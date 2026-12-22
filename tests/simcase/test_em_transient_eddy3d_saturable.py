@@ -248,6 +248,29 @@ def test_s6_the_saturable_iron_results(example, record_property):
     assert summary["field_units"]["magnetic_coenergy"] == "J"
 
 
+def test_s6b_the_peak_is_taken_over_the_iron_only(record_property):
+    # post hoc (amendment 5): a case whose largest |B| lies outside the iron, so that the iron's peak and the mesh's
+    # differ; a weak curve in the outer shell (outside the winding, r 2-3 mm; a strong one would carry the return
+    # flux), the rod air, 20 A for a few steps
+    data = with_steps(_load(INRUSH), 4)
+    features = data["geometry"]["components"]["coax"]["features"]
+    features[0]["material"], features[3]["material"] = "iron", "air"
+    data["materials"]["iron"]["bh_model"] = {"type": "frohlich", "initial_relative_permeability": 1.5,
+                                             "saturation_flux_density": "0.01 T"}
+    coil = data["physics"]["field"]["coils"]["solenoid"]
+    for key in ("voltage", "resistance"):
+        del coil[key]
+    coil["current"] = "20 A"
+    data["physics"]["field"]["backward_euler_steps"] = 2
+    r = result(data)
+    shell = np.asarray(r.mesh.regions) == list(r.mesh.region_names).index("shell")
+    norms = np.linalg.norm(r.magnetic_flux_density, axis=2)
+    iron, everywhere = norms[:, shell].max(axis=1), norms.max(axis=1)
+    record_property("S6b", {"iron": float(iron.max()), "mesh": float(everywhere.max())})
+    assert np.all(iron[1:] < 0.1 * everywhere[1:])
+    assert np.array_equal(r.maximum_magnetic_flux_density, iron)
+
+
 def test_s6_a_linear_document_keeps_its_arrays_and_summary():
     r = run(Document.load(str(LINEAR[0])), verbose=False)
     assert r.magnetic_coenergy is None and r.iteration_count is None and r.maximum_magnetic_flux_density is None
@@ -360,7 +383,7 @@ def test_s13_the_energy_balance_in_the_summary(example, record_property):
     summary = example.summary()
     work = float(example.solved.source_work[-1])
     loss = float(np.trapezoid(example.joule_power, example.time))
-    expected = (work - example.magnetic_energy[-1] - loss) / work
+    expected = (work - example.magnetic_energy[-1] - loss) / float(np.max(np.abs(example.solved.source_work)))
     balance = summary["relative_energy_balance"]["value"]
     record_property("S13", balance)
     assert summary["source_work_at_end"]["value"] == work
