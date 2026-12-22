@@ -1483,6 +1483,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D transient Navier–Stokes flow (Taylor–Hood tetrahedra, BDF2): not established: "it is 322 times on n = 4 and **12 times on n = 8 (registered, not met)**"
 
+### [verification_collection.md](../packages/galerkin/verification_collection.md)
+
+- **Item** ([NAFEMS fracture tests 1.1, 2.1 and 3: cracks in plates](../packages/galerkin/verification_collection.md#nafems-fracture-tests-11-21-and-3-cracks-in-plates)): Criterion, fixed before the run: S5-a, edge crack: within 1 %; Measured at a/80: 1.54 %; Verdict: **registered, not met**
+  - **Cause:** "Refining only the tip leaves the error of the coarse plate."
+  - **Next action:** "with the whole plate refined too"
+  - **Impact:** Verification collection: published problems to run yourself: not established: "S5-a, edge crack: within 1 %"
+- **Item** ([NAFEMS fracture tests 1.1, 2.1 and 3: cracks in plates](../packages/galerkin/verification_collection.md#nafems-fracture-tests-11-21-and-3-cracks-in-plates)): Criterion, fixed before the run: S5-b, 67.5°: K_I within 0.015; Measured at a/80: 0.0202; Verdict: **registered, not met**
+  - **Cause:** "The plate stands on rollers along its lower edge, so the two crack tips differ, and the source does not say which one it means."
+  - **Next action:** not documented
+  - **Impact:** Verification collection: published problems to run yourself: not established: "S5-b, 67.5°: K_I within 0.015"
+
 ### [vibroacoustics3d.md](../packages/galerkin/vibroacoustics3d.md)
 
 - **Item** ([Validation](../packages/galerkin/vibroacoustics3d.md#validation)): Criterion: V1, P1; Reference: ; Threshold: order (48 → 96) ≥ 1.8; Result: **not met**: 1.04 / 1.26 anechoic, 1.29 / 1.15 rigid
