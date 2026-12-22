@@ -188,7 +188,7 @@ fn repaired(
     let (sewn, report) = match kernel::repair(&target.body, &options) {
         Ok((body, report)) => (body, report),
         Err(kernel::KernelError::Repair(kernel::RepairRefusal::NothingToRepair)) => {
-            let reply = json!({"id": id, "nothing": true, "path": "kernel", "repaired": null});
+            let reply = json!({"id": id, "nothing": true, "method": "kernel", "repaired": null});
             return Ok((target.clone(), Vec::new(), reply));
         }
         // Nothing sewn: the free edges bound holes. Patched below when asked, else still open.
@@ -254,6 +254,18 @@ fn repaired(
     if !failed.is_empty() {
         return Err(refused("invalid", message.clone(), json!({"checks": failed, "message": message})));
     }
+    // A closed, valid body that encloses no volume (v16 section 5.1): unmeasurable, or at most 1e-9 of
+    // the cube of its bounding-box diagonal.
+    let volume = kernel::measure(&body).ok().filter(|m| m.volume.is_finite()).map(|m| {
+        let (lo, hi) = (m.bbox.min, m.bbox.max);
+        let diagonal = ((hi.x - lo.x).powi(2) + (hi.y - lo.y).powi(2) + (hi.z - lo.z).powi(2)).sqrt();
+        (m.volume, diagonal)
+    });
+    if !volume.is_some_and(|(v, d)| d.is_finite() && v > 1e-9 * d.powi(3)) {
+        let message = "The repaired body encloses no volume";
+        let volume_mm3 = volume.map(|(v, _)| v);
+        return Err(refused("invalid", message, json!({"checks": ["volume"], "message": message, "volume_mm3": volume_mm3})));
+    }
     let made: Vec<String> = (0..patched).map(|k| format!("{id}/patch/{k}")).collect();
     let mut sources: Vec<Vec<String>> = kept.iter().map(|&f| target.sources.get(f).cloned().unwrap_or_default()).collect();
     sources.extend(made.iter().map(|s| vec![s.clone()]));
@@ -263,7 +275,7 @@ fn repaired(
     let reply = json!({
         "id": id,
         "nothing": false,
-        "path": if patched > 0 { "worker_patch" } else { "kernel" },
+        "method": if patched > 0 { "worker" } else { "kernel" },
         "repaired": {
             "rebuilt": report.rebuilt.len(),
             "refused": report.refused.len(),
