@@ -165,22 +165,28 @@ the shell closes is the `repair`'s result (section 5.1 lists gaps that the stitc
 passes the validity check only under section 5.1's excuse of the kernel's tolerance tests (Q14). In the document this is the `import` followed by a `repair` of the
 same body: where the first command after an `import` that names its body is a `repair`, the import's
 `open` refusal is deferred and the open body is handed to that `repair`, which closes it or is refused
-with its own `open`; with any other command first, the import is refused with `open` as before. This
-hand-over is for an `open_solid` only: a `surface_model` declares no solid, so its import stays refused
+with its own `open`; with any other command first, the import is refused with `open` as before. Of the
+open bodies, this hand-over is for an `open_solid` only (a closed solid is handed over below): a `surface_model` declares no solid, so its import stays refused
 with `open` whatever follows, and no `repair` is offered for it. A face set with no shell at all is a
 `surface_model`.
 
-**A closed solid refused for its gaps (draft).** A closed solid that version 7's import repair (0.001 mm)
-leaves failing only the kernel's tests of gaps and tolerances (the tolerance-bound and gap tests of edges and
-vertices; track F names their numbers from the kernel's check) is handed to a `repair` the same way: where
-the first command after the `import` that names its body is a `repair`, the import's `invalid` refusal is
+**A closed solid refused for its gaps.** A closed solid that version 7's import repair (0.001 mm) leaves
+failing only the kernel's tolerance tests is handed to a `repair` the same way. These are the four tests of
+the `SmBrep` class that Q14 names, as the check reports them: `SmBrep::Test #5` and `SmBrep::Test #6`
+(a face's tolerance relative to the body's, above and below), `SmBrep::Test #59` (an edge's) and
+`SmBrep::Test #82` (a vertex's, also reported as "Vertex tolerance is too wide to excuse by clearance"). A
+test of another class with the same number, such as `SmSurface::Test #5`, is not one of them. Where the
+first command after the `import` that names its body is a `repair`, the import's `invalid` refusal is
 deferred and the `repair` closes the body or is refused with its own reason. No test is relaxed: the
 repaired body passes the kernel's whole check (with section 5.1's excuse, Q14, where the repair sewed), or
 the refusal is the import's own `invalid`, as without the `repair`. A solid that also fails another test
 (a self-intersection, a cusp, a face of no area) is refused `invalid` on import as before. Without a
-`repair`, nothing changes, byte for byte. The listing calls such a solid repairable, with the gap, only
-when the worker measured that gap (track E's NIST FTC-11 AP242 edition 2: gaps of 0.0025 to 0.00375 mm,
-closed by a repair at 0.01 mm).
+`repair`, nothing changes, byte for byte. The listing gives such a solid, beside its five keys of this
+section (all `null`, as for a closed solid), `"hand_over": "tolerance"` and `checks`, the names of the
+failing tests as the check reports them; any other solid has neither key. The worker does not measure the
+gap of a closed solid, so the listing gives no `repairable_at_mm` for it, and the `repair`'s `gap_mm` is the
+user's choice (NIST FTC-11, AP242 edition 2: gaps of 0.0025 to 0.00375 mm, closed by a repair at 0.01 mm).
+The worker does not implement the hand-over yet.
 
 **Faces that share an edge with a solid.** Where the reader gives no solid at all (version 7's `empty`)
 and the file's faces have edges each used by three or more faces, the faces could not be split into shells,
