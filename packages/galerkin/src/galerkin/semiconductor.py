@@ -1,0 +1,396 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""2D steady semiconductor drift–diffusion: Poisson with the electron and hole continuity equations.
+
+Solves, per metre of depth on conforming P1 triangles in metres (see docs/packages/galerkin/semiconductor.md):
+
+    -div(eps0 eps_r grad psi) = e (p - n + N_D - N_A),
+    div J_n = e R,   J_n = e mu_n (n E + V_T grad n),
+    div J_p = -e R,  J_p = e mu_p (p E - V_T grad p),   E = -grad psi,   V_T = k T / e,
+
+with Boltzmann statistics, full ionisation, constant mobility per region and
+``R = (n p - ni^2) / (tau_p (n + ni) + tau_n (p + ni)) + (C_n n + C_p p) (n p - ni^2)`` (SRH with the trap at
+the intrinsic level, and Auger). The box method (Voronoi control volumes) on a Delaunay mesh with
+Scharfetter–Gummel edge fluxes keeps the discrete carrier densities positive; a mesh that is not Delaunay for
+the box method is refused. Insulator regions carry Poisson only. Ohmic contacts hold charge neutrality and
+equilibrium (``n p = ni^2``); a gate on an insulator holds ``psi = V_g - phi_ms``; every other boundary is
+insulated. Boltzmann statistics are not valid in degenerate material (near and above about 1e25 m^-3 in
+silicon); with no density-of-states input this solver cannot check it.
+
+The solve starts at equilibrium (every contact at 0 V), then ramps all contacts together to each requested
+bias point with full Newton (default) or Gummel iteration. Contact currents come from the assembled carrier
+residuals at the contact nodes, so their sum vanishes to rounding. NumPy only: a JAX or PyTorch value raises
+TypeError, and so does a str.
+"""
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+from . import _drift_diffusion as _dd
+from ._drift_diffusion import DriftDiffusionConvergenceError
+from ._public import ResultSurface, refuse_text
+from .core.checks import finite_scalar, refuse_live
+from .mesh import Mesh
+
+__all__ = ["DriftDiffusionResult", "DriftDiffusionSweep", "DriftDiffusionConvergenceError",
+           "solve_drift_diffusion"]
+
+_DEFAULT_BIAS_STEP = 0.05
+
+
+@dataclass(frozen=True)
+class DriftDiffusionResult(ResultSurface):
+    """One converged bias point. Node arrays are read-only; n, p, the quasi-Fermi potentials and the
+    recombination rate are NaN at insulator nodes (``semiconductor_nodes`` False).
+
+    Contact currents are per metre of depth, positive when conventional current enters the device from
+    the external circuit through that contact; a gate carries none. ``solver`` holds the iteration count,
+    the final scaled update norms, the rounding scale of each contact current
+    (``64 eps`` times the sum of the magnitudes of its terms before cancellation) and the recombination
+    current ``e * integral(R)``.
+    """
+    electrode_potential: Mapping
+    electric_potential: np.ndarray
+    electron_concentration: np.ndarray
+    hole_concentration: np.ndarray
+    electron_quasi_fermi_potential: np.ndarray
+    hole_quasi_fermi_potential: np.ndarray
+    recombination_rate: np.ndarray
+    semiconductor_nodes: np.ndarray
+    inward_electron_current_per_depth: Mapping
+    inward_hole_current_per_depth: Mapping
+    inward_current_per_depth: Mapping
+    current_imbalance_per_depth: float
+    solver: Mapping
+
+    UNITS = MappingProxyType({
+        "electrode_potential": "V", "electric_potential": "V", "electron_concentration": "1/m^3",
+        "hole_concentration": "1/m^3", "electron_quasi_fermi_potential": "V", "hole_quasi_fermi_potential": "V",
+        "recombination_rate": "1/(m^3 s)", "inward_electron_current_per_depth": "A/m",
+        "inward_hole_current_per_depth": "A/m", "inward_current_per_depth": "A/m",
+        "current_imbalance_per_depth": "A/m"})
+    PER_DEPTH_KIND = "currents"
+
+
+@dataclass(frozen=True)
+class DriftDiffusionSweep:
+    """The equilibrium and one result per requested bias point (``len``, indexing and iteration over
+    the requested points)."""
+    equilibrium: DriftDiffusionResult
+    results: tuple
+
+    def __len__(self):
+        return len(self.results)
+
+    def __getitem__(self, index):
+        return self.results[index]
+
+    def __iter__(self):
+        return iter(self.results)
+
+
+# ---- input checks ---------------------------------------------------------------------------------------
+
+def _element_table(name, value, mesh, needed, *, positive, allow_missing=False):
+    """Per-element float values from a scalar or a region-name table (``needed``: elements that must have one).
+
+    Elements outside ``needed``, or missing from a table with ``allow_missing``, get NaN.
+    """
+    refuse_text(name, value)
+    out = np.full(len(mesh.triangles), np.nan)
+    if isinstance(value, Mapping):
+        if mesh.regions is None or mesh.region_names is None:
+            raise ValueError(f"{name}: a region table needs a mesh with named regions")
+        unknown = sorted(set(value) - set(mesh.region_names))
+        if unknown:
+            raise ValueError(f"{name}: unknown region(s) {unknown}; the mesh has {list(mesh.region_names)}")
+        for k, region in enumerate(mesh.region_names):
+            if region in value:
+                out[mesh.regions == k] = finite_scalar(value[region], f"{name}[{region!r}]")
+        missing = needed & np.isnan(out)
+        if np.any(missing) and not allow_missing:
+            names = sorted({mesh.region_names[r] for r in np.unique(mesh.regions[missing])})
+            raise ValueError(f"{name}: no value for region(s) {names}")
+    else:
+        out[:] = finite_scalar(value, name)
+    used = out[needed & ~np.isnan(out)]
+    if positive and np.any(used <= 0):
+        raise ValueError(f"{name} must be positive")
+    if not positive and np.any(used < 0):
+        raise ValueError(f"{name} must be nonnegative")
+    out[~needed] = np.nan
+    return out
+
+
+def _doping(name, value, mesh, semi):
+    """Doping at each vertex of each element (E, 3), zero off the semiconductor."""
+    pieces = np.zeros(mesh.triangles.shape)
+    if value is None:
+        return pieces
+    refuse_text(name, value)
+    if callable(value) and not isinstance(value, Mapping):
+        raw = value(mesh.nodes[:, 0].copy(), mesh.nodes[:, 1].copy())
+        refuse_live(raw, name)
+        nodal = np.asarray(raw, dtype=float)
+        if nodal.shape == ():
+            nodal = np.full(len(mesh.nodes), float(nodal))
+        if nodal.shape != (len(mesh.nodes),):
+            raise ValueError(f"{name}: the callable must return one value per node, shape ({len(mesh.nodes)},)")
+        used = nodal[np.unique(mesh.triangles[semi])]
+        if not np.all(np.isfinite(used)) or np.any(used < 0):
+            raise ValueError(f"{name} must be finite and nonnegative")
+        pieces[semi] = nodal[mesh.triangles[semi]]
+        return pieces
+    per_element = _element_table(name, value, mesh, semi, positive=False)
+    pieces[semi] = per_element[semi][:, None]
+    return pieces
+
+
+def _voltages(name, value):
+    refuse_text(name, value)
+    refuse_live(value, name)
+    if isinstance(value, (Sequence, np.ndarray)) and not isinstance(value, (str, bytes)):
+        arr = np.asarray(value)
+        if arr.ndim != 1 or len(arr) == 0:
+            raise ValueError(f"{name} must be a voltage or a nonempty sequence of voltages")
+        return [finite_scalar(v, name) for v in arr.tolist()]
+    return [finite_scalar(value, name)]
+
+
+def _contact_nodes(mesh, tag, label):
+    if not isinstance(tag, str) or tag not in mesh.boundary:
+        raise ValueError(f"{label}: {tag!r} is not a boundary node tag of the mesh "
+                         f"(it has {sorted(mesh.boundary)})")
+    return np.unique(np.asarray(mesh.boundary[tag], dtype=int))
+
+
+def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic_carrier_concentration,
+                          electron_mobility, hole_mobility, ohmic_contacts, donor_concentration=None,
+                          acceptor_concentration=None, electron_lifetime=None, hole_lifetime=None,
+                          electron_auger_coefficient=None, hole_auger_coefficient=None, insulator_regions=(),
+                          gate_contacts=None, work_function_difference=None, method="newton", bias_step=None):
+    """Steady drift–diffusion on a 2D Delaunay P1 mesh in metres, in SI, per metre of depth.
+
+    relative_permittivity: eps_r, a positive scalar or a table over every region.
+    temperature: lattice temperature T (K), a positive scalar; V_T = k T / e.
+    intrinsic_carrier_concentration: ni (m^-3), positive; scalar or a table over the semiconductor regions
+        (regions that share a node must have the same ni: heterojunctions are not covered).
+    electron_mobility, hole_mobility: mu_n, mu_p (m^2/(V s)), positive; scalar or semiconductor table.
+    donor_concentration, acceptor_concentration: N_D, N_A (m^-3), nonnegative; scalar, semiconductor table or
+        a callable ``(x, y) -> values`` evaluated at the nodes; None is 0.
+    electron_lifetime, hole_lifetime: tau_n, tau_p (s) of SRH, positive; both None (no SRH), or both scalars
+        or tables. A table may omit a semiconductor region, which then has no SRH (both must omit the same).
+    electron_auger_coefficient, hole_auger_coefficient: C_n, C_p (m^6/s), nonnegative; None is 0.
+    insulator_regions: names of the mesh regions solved for Poisson only (no carriers).
+    ohmic_contacts: ``{boundary node tag: volts}``; each value is one voltage or a sequence, one per bias point.
+    gate_contacts: the same for gates, whose nodes must touch insulator elements only.
+    work_function_difference: ``{gate tag: phi_ms (V)}``; None is 0. The gate holds ``psi = V_g - phi_ms``.
+    method: "newton" (full Newton on psi, n, p) or "gummel".
+    bias_step: the largest change of any contact voltage per continuation step (V); None is 0.05 V. A step
+        that does not converge is halved, at most 8 times, before DriftDiffusionConvergenceError.
+
+    Returns a DriftDiffusionSweep: the equilibrium (all contacts at 0 V) and one DriftDiffusionResult per
+    requested bias point. All contacts move together, linearly in one parameter, from one point to the next.
+    """
+    if not isinstance(mesh, Mesh):
+        raise TypeError("mesh must be a galerkin.mesh.Mesh")
+    if method not in ("newton", "gummel"):
+        raise ValueError(f"method must be 'newton' or 'gummel', got {method!r}")
+    E = len(mesh.triangles)
+    insulators = tuple(insulator_regions) if not isinstance(insulator_regions, str) else (insulator_regions,)
+    if insulators:
+        if mesh.regions is None or mesh.region_names is None:
+            raise ValueError("insulator_regions needs a mesh with named regions")
+        unknown = sorted(set(insulators) - set(mesh.region_names))
+        if unknown:
+            raise ValueError(f"insulator_regions: unknown region(s) {unknown}; the mesh has {list(mesh.region_names)}")
+        codes = [mesh.region_names.index(r) for r in insulators]
+        semi = ~np.isin(mesh.regions, codes)
+    else:
+        semi = np.ones(E, dtype=bool)
+    if not np.any(semi):
+        raise ValueError("every region is an insulator: there is no semiconductor")
+    everywhere = np.ones(E, dtype=bool)
+
+    eps_r = _element_table("relative_permittivity", relative_permittivity, mesh, everywhere, positive=True)
+    refuse_text("temperature", temperature)
+    temperature = finite_scalar(temperature, "temperature")
+    if temperature <= 0:
+        raise ValueError("temperature must be positive (K)")
+    ni = _element_table("intrinsic_carrier_concentration", intrinsic_carrier_concentration, mesh, semi,
+                        positive=True)
+    mu_n = _element_table("electron_mobility", electron_mobility, mesh, semi, positive=True)
+    mu_p = _element_table("hole_mobility", hole_mobility, mesh, semi, positive=True)
+    doping = (_doping("donor_concentration", donor_concentration, mesh, semi)
+              - _doping("acceptor_concentration", acceptor_concentration, mesh, semi))
+    if (electron_lifetime is None) != (hole_lifetime is None):
+        raise ValueError("electron_lifetime and hole_lifetime go together: give both or neither")
+    if electron_lifetime is None:
+        tau_n = np.full(E, np.inf)
+        tau_p = np.full(E, np.inf)
+    else:
+        tau_n = _element_table("electron_lifetime", electron_lifetime, mesh, semi, positive=True, allow_missing=True)
+        tau_p = _element_table("hole_lifetime", hole_lifetime, mesh, semi, positive=True, allow_missing=True)
+        if np.any(np.isnan(tau_n[semi]) != np.isnan(tau_p[semi])):
+            raise ValueError("electron_lifetime and hole_lifetime must cover the same regions")
+        tau_n = np.where(np.isnan(tau_n), np.inf, tau_n)
+        tau_p = np.where(np.isnan(tau_p), np.inf, tau_p)
+    c_n = np.nan_to_num(_element_table("electron_auger_coefficient", 0.0 if electron_auger_coefficient is None
+                                       else electron_auger_coefficient, mesh, semi, positive=False))
+    c_p = np.nan_to_num(_element_table("hole_auger_coefficient", 0.0 if hole_auger_coefficient is None
+                                       else hole_auger_coefficient, mesh, semi, positive=False))
+    refuse_text("bias_step", bias_step)
+    step = _DEFAULT_BIAS_STEP if bias_step is None else finite_scalar(bias_step, "bias_step")
+    if step <= 0:
+        raise ValueError("bias_step must be positive (V)")
+
+    # contacts
+    refuse_text("ohmic_contacts", ohmic_contacts)
+    if not isinstance(ohmic_contacts, Mapping) or not ohmic_contacts:
+        raise ValueError("ohmic_contacts must map at least one boundary node tag to its voltage(s)")
+    gates = {} if gate_contacts is None else gate_contacts
+    if not isinstance(gates, Mapping):
+        raise ValueError("gate_contacts must map boundary node tags to voltage(s)")
+    if gates and not insulators:
+        raise ValueError("a gate contact needs an insulator region (insulator_regions)")
+    phi = {} if work_function_difference is None else work_function_difference
+    refuse_text("work_function_difference", phi)
+    if not isinstance(phi, Mapping):
+        raise ValueError("work_function_difference must map gate tags to volts")
+    extra = sorted(set(phi) - set(gates))
+    if extra:
+        raise ValueError(f"work_function_difference: {extra} are not gate contacts")
+    semi_node = np.zeros(len(mesh.nodes), dtype=bool)
+    semi_node[mesh.triangles[semi]] = True
+    contacts, biases, owner = [], {}, {}
+    for kind, table in (("ohmic", ohmic_contacts), ("gate", gates)):
+        for tag, value in table.items():
+            nodes = _contact_nodes(mesh, tag, f"{kind}_contacts")
+            if tag in biases:
+                raise ValueError(f"{tag!r} is both an ohmic and a gate contact")
+            if kind == "ohmic" and not np.all(semi_node[nodes]):
+                raise ValueError(f"ohmic contact {tag!r} has {int(np.sum(~semi_node[nodes]))} node(s) on no "
+                                 f"semiconductor element; an ohmic contact must lie on the semiconductor")
+            if kind == "gate" and np.any(semi_node[nodes]):
+                raise ValueError(f"gate contact {tag!r} touches the semiconductor at {int(np.sum(semi_node[nodes]))} "
+                                 f"node(s); a gate must lie on an insulator")
+            for node in nodes:
+                if int(node) in owner:
+                    raise ValueError(f"contacts {owner[int(node)]!r} and {tag!r} share node {int(node)}")
+                owner[int(node)] = tag
+            ms = 0.0 if kind == "ohmic" else finite_scalar(phi.get(tag, 0.0), f"work_function_difference[{tag!r}]")
+            contacts.append((tag, nodes, kind, ms))
+            biases[tag] = _voltages(f"{kind}_contacts[{tag!r}]", value)
+    lengths = {len(v) for v in biases.values() if len(v) > 1}
+    if len(lengths) > 1:
+        raise ValueError(f"the contacts' bias sequences have different lengths {sorted(lengths)}")
+    count = lengths.pop() if lengths else 1
+    biases = {k: (v * count if len(v) == 1 else v) for k, v in biases.items()}
+
+    device = _dd.build_device(
+        mesh.nodes, mesh.triangles, semi_elements=semi, eps_r=eps_r, mu_n=np.nan_to_num(mu_n),
+        mu_p=np.nan_to_num(mu_p), tau_n=tau_n, tau_p=tau_p, c_n=c_n, c_p=c_p, doping_pieces=doping,
+        ni_elements=ni, temperature=temperature, contacts=contacts)
+    problem = _dd.Problem(device)
+    zero = {tag: 0.0 for tag in biases}
+    state = problem.neutral_guess(zero)
+    ok, iterations, norms = problem.solve(state, method)
+    if not ok:
+        raise DriftDiffusionConvergenceError(
+            f"the equilibrium (all contacts at 0 V) did not converge with {method} after {iterations} iterations; "
+            f"last scaled updates (psi/V_T, dn/n, dp/p) = {_fmt(norms)}{_worst(problem)}")
+    equilibrium = _result(problem, state, zero, iterations, norms)
+    results, previous = [], zero
+    for k in range(count):
+        target = {tag: biases[tag][k] for tag in biases}
+        iterations, norms = _ramp(problem, state, previous, target, method, step, k, count)
+        results.append(_result(problem, state, target, iterations, norms))
+        previous = target
+    return DriftDiffusionSweep(equilibrium, tuple(results))
+
+
+def _fmt(norms):
+    return "(" + ", ".join(f"{v:.3g}" for v in norms) + ")"
+
+
+def _worst(problem):
+    info = getattr(problem, "last_info", None)
+    if not info:
+        return ""
+    return (f"; largest residual {info['residual_ratio']:.3g} eps (of the {info['residual_equation']} equation at "
+            f"node {info['residual_node']})")
+
+
+def _ramp(problem, state, start, target, method, step, index, count):
+    """Move every contact linearly in one parameter t from ``start`` to ``target``; halve failed steps."""
+    span = max(abs(target[tag] - start[tag]) for tag in target)
+    full = 1.0 if span <= step else step / span
+    t, dt, iterations = 0.0, full, 0
+    while True:
+        t_new = 1.0 if 1.0 - (t + dt) < 1e-12 else t + dt
+        volts = {tag: start[tag] + t_new * (target[tag] - start[tag]) for tag in target}
+        saved = (state.psi.copy(), state.n.copy(), state.p.copy())
+        problem.apply_dirichlet(state, problem.dirichlet(volts))
+        ok, its, norms = problem.solve(state, method)
+        iterations += its
+        if ok:
+            t = t_new
+            if t == 1.0:
+                return iterations, norms
+            dt = min(full, 2.0 * dt)
+            continue
+        state.psi[:], state.n[:], state.p[:] = saved
+        if dt <= full / 2 ** _dd.HALVINGS * (1 + 1e-12):
+            here = {tag: start[tag] + t * (target[tag] - start[tag]) for tag in target}
+            raise DriftDiffusionConvergenceError(
+                f"bias step to point {index + 1} of {count} did not converge with {method}: from {here} V "
+                f"towards {target} V, after {_dd.HALVINGS} halvings (smallest contact step {dt * span:.3g} V); "
+                f"last scaled updates (psi/V_T, dn/n, dp/p) = {_fmt(norms)}{_worst(problem)}")
+        dt /= 2.0
+
+
+def _readonly(a):
+    a = np.array(a, copy=True)
+    a.setflags(write=False)
+    return a
+
+
+def _result(problem, state, volts, iterations, norms):
+    d = problem.d
+    vt, c0 = problem.vt, problem.c0
+    psi = state.psi * vt
+    semi = d.semi_index >= 0
+    n = np.where(semi, state.n * c0, np.nan)
+    p = np.where(semi, state.p * c0, np.nan)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        phin = np.where(semi, psi - vt * np.log(n / d.ni), np.nan)
+        phip = np.where(semi, psi + vt * np.log(p / d.ni), np.nan)
+    r, _, _ = _dd.recombination(d, np.nan_to_num(n), np.nan_to_num(p), d.ni)
+    rv = np.bincount(d.pieces["node"], d.pieces["volume"] * r, minlength=len(d.nodes))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        rate = np.where(semi, rv / d.volume, np.nan)
+    currents, recombination, recombination_magnitude = problem.contact_currents(state)
+    eps = np.finfo(float).eps
+    electron = {k: v[0] for k, v in currents.items()}
+    hole = {k: v[1] for k, v in currents.items()}
+    total = {k: v[0] + v[1] for k, v in currents.items()}
+    info = problem.last_info or {}
+    solver = MappingProxyType({
+        "iterations": int(iterations), "update_norms": tuple(float(v) for v in norms),
+        "rounding_floor": bool(info.get("rounding_floor", False)),
+        "residual_ratio": float(info.get("residual_ratio", np.nan)),
+        "residual_equation": info.get("residual_equation"), "residual_node": info.get("residual_node"),
+        "current_rounding_scale_per_depth": MappingProxyType({k: 64 * eps * v[2] for k, v in currents.items()}),
+        "recombination_current_per_depth": recombination,
+        "recombination_rounding_scale_per_depth": 64 * eps * recombination_magnitude,
+    })
+    return DriftDiffusionResult(
+        electrode_potential=MappingProxyType(dict(volts)), electric_potential=_readonly(psi),
+        electron_concentration=_readonly(n), hole_concentration=_readonly(p),
+        electron_quasi_fermi_potential=_readonly(phin), hole_quasi_fermi_potential=_readonly(phip),
+        recombination_rate=_readonly(rate), semiconductor_nodes=_readonly(semi),
+        inward_electron_current_per_depth=MappingProxyType(electron),
+        inward_hole_current_per_depth=MappingProxyType(hole), inward_current_per_depth=MappingProxyType(total),
+        current_imbalance_per_depth=float(sum(total.values())), solver=solver)
+

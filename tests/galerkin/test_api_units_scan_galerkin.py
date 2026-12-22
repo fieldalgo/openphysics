@@ -1414,6 +1414,17 @@ def _ec_tertiary():
         prescribed_electric_potential={"right": 0.0}, inward_species_flux={"bottom": {"M": 0.0}},
         species_source_density={"M": lambda p: np.zeros(len(p))}, initial_concentration={"M": 100.0},
         time=np.array([0.0, 1.0]))
+def _drift_diffusion():
+    from galerkin.mesh import layered_rectangle_mesh
+    from galerkin.semiconductor import solve_drift_diffusion
+    mesh = layered_rectangle_mesh([1e-6, 2e-6], 1e-7, [8, 8], 1, region_names=["p", "n"])
+    return solve_drift_diffusion, dict(mesh=mesh, relative_permittivity=11.7, temperature=300.0,
+                                       intrinsic_carrier_concentration=1e16, electron_mobility=0.14,
+                                       hole_mobility=0.045, donor_concentration={"p": 0.0, "n": 1e22},
+                                       acceptor_concentration={"p": 1e22, "n": 0.0}, electron_lifetime=1e-7,
+                                       hole_lifetime=1e-7, electron_auger_coefficient=1e-43,
+                                       hole_auger_coefficient=1e-43, ohmic_contacts={"left": 0.1, "right": 0.0},
+                                       bias_step=0.05)
 
 
 def _induction_heat():
@@ -2093,6 +2104,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.level_set:advect_level_set": _advect_level_set,
                 "galerkin.level_set:redistance_level_set": _redistance_level_set,
                 "galerkin.level_set:solve_two_phase_flow": _two_phase_flow,
+                "galerkin.semiconductor:solve_drift_diffusion": _drift_diffusion,
                 # 3D induction heating (2026-12-19)
                 "galerkin.induction_heating3d:induction_loss_density_3d": _induction_loss_density_3d,
                 "galerkin.induction_heating3d:induction_current_density_3d": _induction_current_density_3d,
