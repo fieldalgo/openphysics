@@ -25,6 +25,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.linalg import LinAlgWarning, lu_factor, lu_solve
 from scipy.spatial import cKDTree
+from scipy.special import spherical_jn
 import warnings
 
 from .core.threads import ordered_stream, thread_count
@@ -515,15 +516,16 @@ def layer_potential(geometry, k, pressure, derivative, point, points_per_directi
     return total
 
 
-def far_amplitude(geometry, k, pressure, derivative, directions, rule=None):
-    """F with p ~ F exp(i k r)/r, r measured from ``origin``, for unit ``directions`` (D, 3)."""
+def far_amplitude(geometry, k, pressure, derivative, directions, rule=None, pick=slice(None), centre=0.0):
+    """F with p ~ F exp(i k r)/r, r measured from ``centre`` (relative to ``origin``), for unit ``directions`` (D, 3);
+    ``pick`` limits the surface to some triangles."""
     g = geometry
     points, weights = triangle_rule(4) if rule is None else rule
-    x = g.points(points).reshape(-1, 3)
-    w = (g.area[:, None] * weights).ravel()
-    p = (pressure[g.triangles] @ points.T).ravel() * w
-    q = np.repeat(derivative, len(weights)) * w
-    moment = p[:, None] * np.repeat(g.normal, len(weights), axis=0)
+    x = np.einsum("qa,tai->tqi", points, g.corners[pick]).reshape(-1, 3) - centre
+    w = (g.area[pick][:, None] * weights).ravel()
+    p = (pressure[g.triangles[pick]] @ points.T).ravel() * w
+    q = np.repeat(derivative[pick], len(weights)) * w
+    moment = p[:, None] * np.repeat(g.normal[pick], len(weights), axis=0)
     out = np.empty(len(directions), dtype=complex)
     for start in range(0, len(directions), 8):
         part = directions[start:start + 8].T
@@ -531,10 +533,14 @@ def far_amplitude(geometry, k, pressure, derivative, directions, rule=None):
     return out / (4.0 * np.pi)
 
 
-def sphere_rule(size):
-    """Directions (D, 3) and weights summing to 4 pi that integrate |F|^2 of a body of k * radius = ``size``: exact for
-    products of two harmonics of degree L = size + 6 size^(1/3) + 4, beyond which the far field has no content."""
-    count = int(np.ceil(size + 6.0 * np.cbrt(size) + 4.0)) + 1
+def far_degree(size):
+    """Harmonic degree beyond which the far field of a body of k * radius = ``size`` has no content."""
+    return int(np.ceil(size + 6.0 * np.cbrt(size) + 4.0))
+
+
+def sphere_rule(count):
+    """Directions (D, 3) and weights summing to 4 pi, ``count`` Gauss points in cos(theta) by twice as many in phi:
+    exact to degree 2 count - 1."""
     z, w = np.polynomial.legendre.leggauss(count)
     phi = np.pi * np.arange(2 * count) / count
     s = np.sqrt(1.0 - z * z)
@@ -543,9 +549,124 @@ def sphere_rule(size):
     return directions, np.repeat(w * np.pi / count, len(phi))
 
 
-def far_intensity(geometry, k, pressure, derivative):
-    """The integral of |F|^2 over all directions, Pa^2 m^2."""
-    radius = np.sqrt(np.max(np.sum(geometry.nodes ** 2, axis=1)))
-    directions, weights = sphere_rule(k * radius)
+def finer_directions(values, count):
+    """``values`` on sphere_rule(n), of a function without harmonics above degree n - 1, on sphere_rule(count): exact.
+
+    Its Fourier coefficient of order m in phi is a polynomial of cos(theta) of degree below n, times sin(theta) for odd
+    m: Lagrange interpolation in cos(theta), order by order."""
+    coarse = int(round(np.sqrt(len(values) / 2)))
+    if coarse == count:
+        return values
+    z, w = np.polynomial.legendre.leggauss(coarse)
+    fine = np.polynomial.legendre.leggauss(count)[0]
+    barycentric = (-1.0) ** np.arange(coarse) * np.sqrt((1.0 - z * z) * w)
+    gap = fine[:, None] - z[None, :]
+    exact = gap == 0.0                                                                # both rules hold z = 0
+    ratio = barycentric / np.where(exact, 1.0, gap)
+    matrix = np.where(exact.any(axis=1)[:, None], exact, ratio / ratio.sum(axis=1)[:, None])
+    order = np.rint(np.fft.fftfreq(2 * coarse) * 2 * coarse).astype(int)
+    odd = order % 2 != 0
+    modes = np.fft.fft(values.reshape(coarse, 2 * coarse), axis=1) / (2 * coarse)
+    modes[:, odd] /= np.sqrt(1.0 - z * z)[:, None]
+    modes = matrix @ modes
+    modes[:, odd] *= np.sqrt(1.0 - fine * fine)[:, None]
+    padded = np.zeros((count, 2 * count), dtype=complex)
+    inside = np.abs(order) < coarse                                            # order n itself is empty
+    padded[:, order[inside]] = modes[:, inside]
+    return (np.fft.ifft(padded, axis=1) * (2 * count)).ravel()
+
+
+_MOST_DIRECTIONS = 100_000
+_MOST_AMPLITUDES = 4_000_000    # 64 MiB: bodies times directions kept at once
+
+
+def _body_degrees(geometry, k, body):
+    """((M, 3) centres of the bodies' boxes, (M,) degrees of their far fields about them)."""
+    corners = geometry.corners.reshape(-1, 3)
+    owner = np.repeat(body, 3)
+    bodies = int(body.max()) + 1
+    low, high = np.full((bodies, 3), np.inf), np.full((bodies, 3), -np.inf)
+    np.minimum.at(low, owner, corners)
+    np.maximum.at(high, owner, corners)
+    centres = 0.5 * (low + high)
+    radius = np.zeros(bodies)
+    np.maximum.at(radius, owner, np.sqrt(np.sum((corners - centres[owner]) ** 2, axis=1)))
+    return centres, np.array([far_degree(k * r) for r in radius])
+
+
+def _intensity_plan(geometry, k, body):
+    """("whole" | "bodies" | None, count of the direction rule): the cheaper way to integrate |F|^2, or None when either
+    would take more than a small part of the solve (or, on few triangles, a few seconds)."""
+    g = geometry
+    triangles = len(g.triangles)
+    samples = len(_FAR_RULES[6][1]) * triangles
+    limit = max(2e8, 2.0 * triangles ** 2)
+    whole = far_degree(k * np.sqrt(np.max(np.sum(g.nodes ** 2, axis=1)))) + 1
+    options = [(samples * 2.0 * whole ** 2, "whole", whole)] if 2 * whole ** 2 <= _MOST_DIRECTIONS else []
+    bodies = int(body.max()) + 1
+    if bodies > 1:
+        degrees = _body_degrees(g, k, body)[1]
+        top = int(np.sort(degrees)[-2:].sum())
+        count = top + 1                       # the product of two amplitudes and the cut plane wave: degree 2 top
+        directions = 2 * count ** 2
+        if directions <= _MOST_DIRECTIONS and bodies * directions <= _MOST_AMPLITUDES:
+            pairs = 0.5 * bodies * (bodies - 1)
+            own = len(_FAR_RULES[6][1]) * np.sum(np.bincount(body) * 2.0 * (degrees + 1.0) ** 2)
+            options.append((own + directions * pairs * top / 5.0, "bodies", count))
+    work, way, count = min(options, default=(np.inf, None, None))
+    return (way, count) if work <= limit else (None, None)
+
+
+def _plane_wave_part(degree, argument, cosine):
+    """exp(-i ``argument`` ``cosine``) without its harmonics above ``degree``."""
+    order = np.arange(degree + 1)
+    weight = (2 * order + 1) * (-1j) ** order * spherical_jn(order, argument)
+    before, legendre = np.zeros_like(cosine), np.ones_like(cosine)
+    total = np.zeros(len(cosine), dtype=complex)
+    for n in range(degree + 1):
+        total += weight[n] * legendre
+        before, legendre = legendre, ((2 * n + 1) * cosine * legendre - n * before) / (n + 1)
+    return total
+
+
+def _whole_intensity(geometry, k, pressure, derivative, count):
+    directions, weights = sphere_rule(count)
     amplitude = far_amplitude(geometry, k, pressure, derivative, directions, _FAR_RULES[6])
     return float(np.sum(weights * (amplitude.real ** 2 + amplitude.imag ** 2)))
+
+
+def _intensity_by_body(geometry, k, pressure, derivative, body, count):
+    """With f_a the amplitude of body a about its own centre, of degree L_a, the cross term of a and b is the integral
+    of f_a conj(f_b) exp(-i k x.d), d the vector between their centres. The product has no harmonics above L_a + L_b, so
+    those of the plane wave above it integrate to zero and are left out: the directions depend on the bodies' sizes
+    only, not on their distances, and the result is the same integral, not an approximation of it. Each amplitude is
+    computed on the directions of its own degree and carried to the common ones."""
+    centres, degrees = _body_degrees(geometry, k, body)
+    directions, weights = sphere_rule(count)
+    amplitudes = [finer_directions(far_amplitude(geometry, k, pressure, derivative, sphere_rule(degrees[n] + 1)[0],
+                                                 _FAR_RULES[6], np.flatnonzero(body == n), centres[n]), count)
+                  for n in range(len(centres))]
+    total = sum(float(np.sum(weights * (f.real ** 2 + f.imag ** 2))) for f in amplitudes)
+    for a in range(len(centres)):
+        for b in range(a):
+            vector = centres[a] - centres[b]
+            distance = float(np.sqrt(vector @ vector))
+            cosine = directions @ (vector / distance) if distance > 0.0 else np.ones(len(directions))
+            phase = _plane_wave_part(int(degrees[a] + degrees[b]), k * distance, cosine)
+            fa, fb = amplitudes[a], amplitudes[b]
+            real, imag = fa.real * fb.real + fa.imag * fb.imag, fa.imag * fb.real - fa.real * fb.imag
+            total += 2.0 * float(np.sum(weights * (real * phase.real - imag * phase.imag)))
+    return total
+
+
+def far_intensity(geometry, k, pressure, derivative, body):
+    """The integral of |F|^2 over all directions, Pa^2 m^2, or None when it would take too long.
+
+    ``body`` (T,) numbers the triangles' bodies. The directions that the whole amplitude needs grow with the square of
+    the group's extent; far-apart bodies are integrated by body instead (the same value to rounding)."""
+    way, count = _intensity_plan(geometry, k, body)
+    if way is None:
+        return None
+    if way == "whole":
+        return _whole_intensity(geometry, k, pressure, derivative, count)
+    return _intensity_by_body(geometry, k, pressure, derivative, body, count)

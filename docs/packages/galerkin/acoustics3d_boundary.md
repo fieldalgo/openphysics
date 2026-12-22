@@ -65,10 +65,11 @@ echo = solve_acoustic_exterior_3d(surface, frequency=1000.0, mass_density=1.2, s
 - **Memory.** The matrix is dense: 16 bytes per pair of nodes. The estimated peak (the matrix, factored in place, and
   the integration's temporary arrays) is compared with `memory_limit` before the matrix is allocated, and a larger
   problem raises `MemoryError`. The default, 4 GiB, admits about 16,000 nodes.
-- **Warnings.** The computation goes on, with a warning, in four cases:
+- **Warnings.** The computation goes on, with a warning, in five cases:
   - the longest edge is over 1/6 of the wavelength;
   - two bodies are closer than the longest edge there (the message names the smallest gap);
   - facing surfaces of one body, across a thin part or a slit, are closer than half the longest edge there;
+  - the far-field integral of `radiated_power` would take too long (see [Method](#method));
   - a field point is closer to the surface than the longest edge of its nearest triangle.
 
 Not in this version: impedance surfaces, open or thin sheets, half-spaces, point-source incidence, coupling to
@@ -97,6 +98,13 @@ integrals remain.
   velocity is the same quantity, but at low frequency the part of the pressure in phase with the velocity is far below
   the discretization error: for a sphere of 642 nodes translating at ka = 0.01 it gives 77 times the power. Only the
   work of an incident wave is integrated on the surface.
+  - Bodies far apart are integrated one by one, with cross terms. The product of two bodies' amplitudes has harmonics up
+    to a degree set by their sizes, so the harmonics of the phase between them above it integrate to zero. The number of
+    directions therefore does not depend on the distance, and the value is that of the whole integral.
+  - The integral is bounded: its evaluations (surface points times directions, and the pairs) may not exceed the larger
+    of 2e8 and 2T², T the number of triangles, nor the directions 100,000. Beyond that `radiated_power` is integrated on
+    the surface, with a warning. This happens with meshes far too coarse for the frequency or with very many bodies, and
+    is unreliable where the bodies are small against the wavelength.
 - **Points near the surface.** Triangles are cut into pieces no longer than their distance to the point before they are
   integrated, so the quadrature holds at any distance.
 
@@ -119,6 +127,9 @@ halving of the mesh.
 | optical theorem of the rigid sphere, ka = 3 | extinction = scattering | ≤ 1e-2 | 8.1e-5 |
 | power of a translating and a pulsating sphere, ka = 1e-3 to 3, 642 nodes | closed form | ≤ 3e-2; order ≥ 1.8 from 162 nodes | at most 1.7e-2 and 9.6e-3; 1.96 to 1.98 |
 | power of a sphere translating in a plane wave, ka = 0.01 to 3, four phases, 642 nodes | closed form | ≤ 3e-2 of own power + size of the wave's work | at most 1.3e-2; at most 3.0e-2 of the total, also with 1,000 times more work than own power |
+| power of two spheres with point sources of equal or opposite strength inside: k = 0.01 at 2.5 m, k = 3 rad/m at 2.5, 100 and 1,000 m; 1,284 nodes | closed form | ≤ 3e-2 | at most 9.9e-4 |
+| power by body against the whole integral: two and three bodies of different size, 2.5 to 30 m, k = 0.01 to 3 | the whole integral | ≤ 1e-9 | 2.2e-12 |
+| time of the power, two spheres of 2,884 nodes, 100 and 1,000 m apart, ka = 3 | — | ≤ 10 % of the solve | at most 4.1 % |
 | pressure 1e-1 to 1e-6 m from a cube with a point source inside, k = 2 rad/m, 98 to 1,538 nodes | exact | ≤ 2 times the mesh's largest nodal error; quadrature ≤ 1e-6 | at most 1.15 times; 2.0e-11 |
 | interior resonances | see below | see below | met |
 | 61 frequencies, ka = 2 to 7, 162 nodes, rigid sphere | mean of the two neighbours | error ≤ 1.2 times; condition number ≤ 10 | at most 1.00 times; at most 3.94 |
@@ -132,7 +143,8 @@ halving of the mesh.
 | peak memory, 2,562 and 10,242 nodes | the estimate | ≤ 1.15 times | 0.47, 0.86 times |
 
 The power and near-point rows, the warning for thin parts and the refusal of touching bodies were registered on
-2026-12-23, after an independent review found those defects in the first version. The values are the same, to the
+2026-12-23, after an independent review found those defects in the first version; the rows on two
+and three bodies followed the same day, when the direction count was found to grow with the distance. The values are the same, to the
 digits shown, with OpenBLAS's Haswell and SkylakeX kernels.
 
 ### Interior resonances
