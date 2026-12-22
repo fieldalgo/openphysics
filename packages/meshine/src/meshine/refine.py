@@ -375,7 +375,8 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
 
     mesh = _assemble(P, T, rid, regions, segs, on_segment)
     if smooth > 0:
-        _laplacian_smooth(mesh, on_segment[_used_nodes(P, T)], sweeps=smooth, min_angle_deg=min_angle)
+        _laplacian_smooth(mesh, on_segment[_used_nodes(P, T)], sweeps=smooth, min_angle_deg=min_angle,
+                          segment_edges=_segment_edges(mesh))
     return mesh
 
 
@@ -864,12 +865,66 @@ def _boundary_curves(segs) -> dict[str, tuple[tuple[float, float], float]]:
     return {k: v for k, v in found.items() if v is not None}
 
 
+def _segment_edges(mesh: TriMesh) -> np.ndarray:
+    """(E, 2) sorted node pairs of the mesh edges that lie on input segments: the outer boundary and the
+    region interfaces."""
+    parts = [np.asarray(e, dtype=np.int64).reshape(-1, 2) for e in mesh.boundary_edges.values()]
+    parts += [np.asarray(e, dtype=np.int64).reshape(-1, 2) for e in mesh.interfaces.values()]
+    if not parts:
+        return np.zeros((0, 2), dtype=np.int64)
+    return np.unique(np.sort(np.concatenate(parts), axis=1), axis=0)
+
+
+#: an edge is Delaunay when its opposite cotangent (segment) or cotangent sum (interior) is above minus this
+#: fraction of the largest one in the mesh; a right angle's cotangent rounds to ~1e-17
+DELAUNAY_TOLERANCE = 1e-12
+
+
+class _DelaunayEdges:
+    """Which triangles touch an edge that is not conforming Delaunay, for a fixed topology.
+
+    Interior edges: the two opposite cotangents must sum to >= 0 (opposite angles <= 180 degrees).
+    Segment edges (boundary and region interfaces): each opposite cotangent must be >= 0 (angle <= 90 degrees)."""
+
+    def __init__(self, T: np.ndarray, segment_edges: np.ndarray):
+        self.T = T
+        opp_a, opp_b = T[:, [1, 2, 0]], T[:, [2, 0, 1]]        # edge opposite local vertex k
+        pairs = np.sort(np.stack([opp_a, opp_b], axis=-1), axis=-1).reshape(-1, 2)
+        self.edges, inverse = np.unique(pairs, axis=0, return_inverse=True)
+        self.edge_of = inverse.reshape(-1, 3)
+        count = np.bincount(self.edge_of.ravel(), minlength=len(self.edges))
+        key = self.edges[:, 0] * (int(self.edges.max(initial=0)) + 1) + self.edges[:, 1]
+        seg_key = segment_edges[:, 0] * (int(self.edges.max(initial=0)) + 1) + segment_edges[:, 1]
+        self.segment = np.isin(key, seg_key) | (count == 1)
+
+    def bad_triangles(self, X: np.ndarray) -> np.ndarray:
+        p = X[self.T]
+        u = p[:, [1, 2, 0]] - p
+        v = p[:, [2, 0, 1]] - p
+        cross = u[..., 0] * v[..., 1] - u[..., 1] * v[..., 0]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            cot = np.einsum("tkd,tkd->tk", u, v) / cross
+        cot = np.where(cross > 0, cot, -np.inf)             # an inverted triangle is never Delaunay
+        summed = np.bincount(self.edge_of.ravel(), np.where(np.isfinite(cot), cot, 0.0).ravel(),
+                             minlength=len(self.edges))
+        finite = np.isfinite(cot)
+        scale = float(np.max(np.abs(cot[finite]))) if finite.any() else 1.0
+        limit = -DELAUNAY_TOLERANCE * scale
+        bad_edge = ~self.segment & (summed < limit)
+        bad = bad_edge[self.edge_of].any(axis=1)
+        bad |= (self.segment[self.edge_of] & (cot < limit)).any(axis=1)
+        return bad
+
+
 def _laplacian_smooth(mesh: TriMesh, fixed: np.ndarray, sweeps: int, omega: float = 0.5,
-                      min_angle_deg: float = 28.0):
-    """Move free nodes toward the average of their neighbours, accepting a move only
-    where no incident triangle's smallest angle gets worse (below the target)."""
+                      min_angle_deg: float = 28.0, segment_edges: np.ndarray | None = None):
+    """Move free nodes toward the average of their neighbours, accepting a move only where no incident
+    triangle's smallest angle gets worse (below the target) and no edge becomes non-Delaunay (an interior edge
+    whose opposite angles sum to more than 180 degrees, or a boundary or interface edge facing an angle above
+    90 degrees). A sweep that starts conforming Delaunay therefore ends so."""
     T = mesh.triangles
     n = mesh.num_nodes
+    delaunay = _DelaunayEdges(T, np.zeros((0, 2), dtype=np.int64) if segment_edges is None else segment_edges)
     e = np.vstack([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]])
     rows = np.concatenate([e[:, 0], e[:, 1]])
     cols = np.concatenate([e[:, 1], e[:, 0]])
@@ -894,6 +949,7 @@ def _laplacian_smooth(mesh: TriMesh, fixed: np.ndarray, sweeps: int, omega: floa
     for _ in range(sweeps):
         old = mesh.nodes
         amin_old = tri_min_angle(old)
+        bad_old = delaunay.bad_triangles(old)
         avg = np.zeros_like(old)
         np.add.at(avg, rows, old[cols])
         avg /= deg[:, None]
@@ -904,6 +960,7 @@ def _laplacian_smooth(mesh: TriMesh, fixed: np.ndarray, sweeps: int, omega: floa
             new[allowed] += omega * (avg[allowed] - old[allowed])
             amin_new = tri_min_angle(new)
             worse = amin_new < np.minimum(amin_old, theta)
+            worse |= delaunay.bad_triangles(new) & ~bad_old    # only violations this move creates
             if not worse.any():
                 break
             allowed[np.unique(T[worse])] = False     # freeze nodes of worsened triangles, retry
