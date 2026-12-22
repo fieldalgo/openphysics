@@ -315,6 +315,7 @@ impl Features {
             .collect();
         Features {
             splits,
+            imported: step::Reads::new(commands),
             multiplier: 1,
             ..Features::default()
         }
@@ -1094,11 +1095,11 @@ impl Features {
         // STEP translation, its faces named by their IGES directory entries (iges.rs).
         let imported = self
             .imported
-            .import(&file, item, &positions, open_ok, || {
+            .import(&file, item, &positions, open_ok, |solids| {
                 if crate::iges::is_iges(&entry.text) {
-                    crate::iges::import_with(&entry.text, item, &positions, open_ok)
+                    crate::iges::import_with(&entry.text, item, &positions, open_ok, solids)
                 } else {
-                    step::import_file(&entry.text, item, &positions, open_ok)
+                    step::import_file(&entry.text, item, &positions, open_ok, solids)
                 }
             })
             .map_err(|e| at(&path, e))?;
