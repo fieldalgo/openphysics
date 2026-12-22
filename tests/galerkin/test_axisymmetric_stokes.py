@@ -348,6 +348,31 @@ def test_injection_axis_condition_measured(monkeypatch, record_property):
     assert np.all(np.isfinite(errors))
 
 
+def _axis_radial_velocity(rho, n, mu=0.05):
+    """(largest |u_r| at the velocity points on r = 0, largest |u|) of the second manufactured solution."""
+    u, _g, _p, force, traction = ac.manufactured(rho, mu, second=True)
+    mesh = ac.grid(1.0, 1.0, n, n)
+    common_ = dict(dynamic_viscosity=mu, prescribed_velocity={t: u for t in A3_WALLS}, traction={"top": traction},
+                   body_force_density=force, coordinate_system="axisymmetric")
+    result = (solve_navier_stokes(mesh, mass_density=rho, **common_) if rho else solve_stokes(mesh, **common_))
+    axis = sc.p2_points(mesh, result.edges)[:, 0] == 0.0
+    assert axis.sum() == 2 * n + 1
+    return float(np.abs(result.velocity[axis, 0]).max()), float(np.abs(result.velocity).max())
+
+
+@pytest.mark.parametrize("rho", [0.0, 1.0], ids=["stokes", "navier_stokes"])
+@pytest.mark.parametrize("n", [8, 16])
+def test_the_radial_velocity_is_exactly_zero_on_the_axis(rho, n, monkeypatch, record_property):
+    """Registered after the two injections above failed to show a missing axis condition through the orders: look at
+    the condition itself. u_r is exactly 0.0 at every axis point; with the condition off it is not (>= 1e-9 max |u|)."""
+    held, speed = _axis_radial_velocity(rho, n)
+    monkeypatch.setattr(common, "_AXIS_CONDITION", False)
+    free, _ = _axis_radial_velocity(rho, n)
+    record_property("axis_u_r", dict(held=held, free=free, speed=speed))
+    assert held == 0.0
+    assert free >= 1e-9 * speed
+
+
 @pytest.mark.slow
 def test_injection_pressure_in_the_traction_breaks_a3(record_property):
     """Injection (iv), registered in revision 2: the test's traction data without -p n must break A3."""
