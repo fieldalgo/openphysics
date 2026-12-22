@@ -54,6 +54,7 @@ BUILTIN = {
     "mechanics.explicit_dynamics3d": {"mechanics.explicit_dynamics3d"},
     "mechanics_contact2d": {"mechanics.contact2d"},
     "thermal_phase_change2d": {"thermal.phase_change2d"},
+    "species_transport2d": {"species.transport2d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -118,6 +119,7 @@ def test_stage_refusals_keep_their_messages():
         "mechanics_contact2d": "{stage} is not a stage of mechanics.contact2d; use run(document)",
         "thermal_phase_change2d": "{stage} is an EM 2D stage; use run(document) for thermal.phase_change2d",
         "mechanics.explicit_dynamics3d": "{stage} is an EM 2D stage; use run(document) for mechanics.explicit_dynamics3d",
+        "species_transport2d": "{stage} is not a species stage; use run(document) for species.transport2d",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -132,7 +134,8 @@ def test_stage_refusals_keep_their_messages():
         "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d", "porous2d",
         "frame3d", "thermal.conjugate2d", "thermal.conjugate3d",
         "transient_flow", "semiconductor2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d",
-        "thermal_phase_change2d"]
+        "thermal_phase_change2d",
+        "species_transport2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -197,8 +200,9 @@ def test_unknown_type_error_lists_every_registered_type():
     # 49 until the two electrochemistry types, 51 until the three porous-media types, 54 until the three frame types,
     # 57 until mechanics.finite_strain_plasticity3d, 58 until the two conjugate heat types,
     # 60 until the two transient flow types, 62 until semiconductor.steady2d,
-    # 63 until mechanics.contact2d, 64 until thermal.phase_change2d, 65 until mechanics.explicit_dynamics3d
-    assert len(listed) == 66
+    # 63 until mechanics.contact2d, 64 until thermal.phase_change2d, 65 until mechanics.explicit_dynamics3d,
+    # 66 until species.transport2d
+    assert len(listed) == 67
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
