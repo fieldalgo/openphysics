@@ -875,9 +875,16 @@ conditions. Curved (isoparametric) elements are not in this version.
 `CAD_ELEMENT_ORDER` (new) is a run-time refusal at `/studies/<i>/element_order`, with `params`
 `{"reason", "element_order": 2}`, and with `"study"` (the named heat study's ID) for `heat_study` and
 `"bodies"` and `"properties"` for `tables`. It comes after the material checks (version 11 section 9, step 4) and before
-the anchor check, the first applying in the order of the table. Studio shows it before a run, as it shows
-the other run-time refusals, and the estimate route answers with it. Each refused combination is a
-candidate for a later version once track C has solved it against a reference.
+the anchor check. One reason is given per refusal: the first that applies, in the order `heat_study`,
+`tables`, `meshes` (the coordinator's decision, Q16), so that the server and Studio agree. Studio shows it
+before a run, as it shows the other run-time refusals, and the estimate route answers with it. The shared
+fixture `tests/simcase/cad_v16_element_order.json` holds a document for each reason and one where two apply,
+with the answer both sides give.
+
+**Planned, not promised** (the coordinator's order, Q16): after this section lands, the combinations come in
+this order, each once track C has solved it against a reference: material tables (E(T), α(T), k(T)) at order
+2, then a steady `heat` study of its own at order 2, then a transient heat study, then the transfer between
+different meshes.
 
 ### 15.4 The solve
 
@@ -916,8 +923,10 @@ to the bit:
   - per body, `max_displacement_mm` over every node (an edge node can move more than the vertices);
     `max_von_mises_pa`, `min_principal_pa` and `max_principal_pa` over the tetrahedra of the stress's
     volume mean in each tetrahedron, the value the fields hold (below). The stress varies inside a
-    tetrahedron, and its largest value at a point can exceed the largest mean; Studio says these are
-    element means (question Q15).
+    tetrahedron, and its largest value at a point can exceed the largest mean. The definition is the same at
+    order 1 and 2, so the two can be compared (the coordinator's decision, Q15). It is not a nodal peak: at a
+    stress concentration it is lower than what a tool reports from stress extrapolated to the nodes, and
+    Studio says these are element means. A nodal or recovered peak is a separate, later item.
 - **Fields.** The node arrays hold every node, vertices first, so the first entries are the mesh's nodes in
   their order; `von_mises_pa` and `principal_stress_pa` stay per tetrahedron, from the stress's volume mean;
   `temperature_k` holds every node. `surface` keeps the vertex values only (the surface, cuts and probes
@@ -957,8 +966,11 @@ refused at 2. Both are known before meshing:
 
 ### 15.8 Questions for review
 
-- **Q15 (stress maximum).** The body maxima are over tetrahedra of the stress's volume mean, as the engine
-  records it. Should the record also give the largest value at the vertices or quadrature points, for
-  stress concentrations?
-- **Q16 (refused combinations).** Which of section 15.3's refusals comes first in a later version: a heat
-  study named by `heat`, material tables, or different meshes (a quadratic transfer).
+Answered by the coordinator:
+
+- **Q15 (stress maximum).** Element volume means, at order 1 and 2 alike, stated as not a nodal peak; a
+  nodal or recovered peak is a later item (section 15.5).
+- **Q16 (refused combinations).** One reason per refusal, `heat_study`, then `tables`, then `meshes`, with
+  shared fixtures; the planned order of section 15.3 (section 15.3).
+- **Thresholds.** The 10⁻⁹ thresholds stay; a ratio above them goes to the coordinator with track C's
+  measurement (section 15.5).
