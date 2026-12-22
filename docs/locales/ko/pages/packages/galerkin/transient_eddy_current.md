@@ -6,7 +6,8 @@
 퍼텐셜 `A_z(x, y)`로 시간 조화 [평면 와전류 풀이기](eddy_current.md)와 같고, 축대칭은 한 바퀴 전체에서 고리 퍼텐셜
 `A_phi(r, z)`로 시간 조화 [축대칭 풀이기](eddy_current_axisymmetric.md)와 같습니다. 스위칭 과도, 펄스, 비정현 파형에
 씁니다. 주파수 하나라면 시간 조화 풀이기가 더 쌉니다. 문서로는
-[`em.transient_eddy2d`](../simcase/em_transient_eddy2d.md).
+[`em.transient_eddy2d`](../simcase/em_transient_eddy2d.md). 3D는
+[3D 과도 와전류](transient_eddy_current_3d.md).
 
 ```python
 from galerkin.transient_eddy_current import solve_transient_eddy_current, solve_transient_axisymmetric_eddy_current
