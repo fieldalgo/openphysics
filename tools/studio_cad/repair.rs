@@ -118,55 +118,152 @@ fn largest_sewn_tolerance(body: &kernel::Body, sewn: &[(usize, f64)]) -> Option<
 /// (with a gap the kernel reports) or an end of one, within the factor; the imported body must not fail
 /// these tests itself, and no other test may fail.
 fn excusable(body: &kernel::Body, before: &kernel::Body, sewn: &[(usize, f64)]) -> bool {
-    if sewn.is_empty() {
-        return false;
-    }
-    let only_tolerance = |b: &kernel::Body| -> Option<bool> {
-        match kernel::failing_check(b).ok()? {
-            None => Some(true),
-            Some(f) => Some(f.tests.iter().all(|t| t.number.is_some_and(|n| TOLERANCE_TESTS.contains(&n)))),
-        }
+    let numbers = |b: &kernel::Body| -> Option<Vec<Option<u32>>> {
+        Some(kernel::failing_check(b).ok()?.map_or_else(Vec::new, |f| f.tests.iter().map(|t| t.number).collect()))
     };
-    let failed_tolerance = |b: &kernel::Body| -> Option<bool> {
-        match kernel::failing_check(b).ok()? {
-            None => Some(false),
-            Some(f) => Some(f.tests.iter().any(|t| t.number.is_some_and(|n| TOLERANCE_TESTS.contains(&n)))),
-        }
-    };
-    // only the four tests fail on the result; none of them on the imported body
-    if only_tolerance(body) != Some(true) || failed_tolerance(before) != Some(false) {
-        return false;
-    }
     let (r, t) = (body.record(), before.record());
-    let edge_floor = t.edges.iter().map(|e| e.tolerance).fold(t.tolerance, f64::max);
-    let vertex_floor = t.vertices.iter().map(|v| v.tolerance).fold(t.tolerance, f64::max);
+    let edges: Vec<(f64, [usize; 2])> = r.edges.iter().map(|e| (e.tolerance, [e.vertices[0] as usize, e.vertices[1] as usize])).collect();
+    let vertices: Vec<f64> = r.vertices.iter().map(|v| v.tolerance).collect();
+    let floors = (
+        t.edges.iter().map(|e| e.tolerance).fold(t.tolerance, f64::max),
+        t.vertices.iter().map(|v| v.tolerance).fold(t.tolerance, f64::max),
+    );
+    excuse_holds(numbers(body).as_deref(), numbers(before).as_deref(), &edges, &vertices, floors, sewn)
+}
+
+/// [`excusable`]'s decision on plain values: `result` and `before` the numbers of the tests SMLib's check
+/// fails on the repaired and the imported body (`None`: the check could not run; empty: it passes); `edges`
+/// each edge's tolerance and end vertices, `vertices` each vertex's tolerance; `floors` the widest edge and
+/// vertex tolerance of the imported body; `sewn` the sewn edges with the gap the kernel reports for each.
+fn excuse_holds(
+    result: Option<&[Option<u32>]>,
+    before: Option<&[Option<u32>]>,
+    edges: &[(f64, [usize; 2])],
+    vertices: &[f64],
+    floors: (f64, f64),
+    sewn: &[(usize, f64)],
+) -> bool {
+    let tolerance_test = |n: &Option<u32>| n.is_some_and(|n| TOLERANCE_TESTS.contains(&n));
+    // the result fails some test, and only the four; the imported body fails none of them
+    let (Some(result), Some(before)) = (result, before) else { return false };
+    if sewn.is_empty() || result.is_empty() || !result.iter().all(tolerance_test) || before.iter().any(tolerance_test) {
+        return false;
+    }
     let gap_of_edge: std::collections::HashMap<usize, f64> = sewn.iter().copied().collect();
     let mut gap_of_vertex: std::collections::HashMap<usize, f64> = std::collections::HashMap::new();
     for &(e, gap) in sewn {
-        for v in r.edges[e].vertices {
-            let g = gap_of_vertex.entry(v as usize).or_insert(0.0);
+        let Some((_, ends)) = edges.get(e) else { return false };
+        for &v in ends {
+            let g = gap_of_vertex.entry(v).or_insert(0.0);
             *g = g.max(gap);
         }
     }
+    let within = |tolerance: f64, gap: Option<&f64>| gap.is_some_and(|&g| g.is_finite() && g > 0.0 && tolerance <= EXCUSE_FACTOR * g);
     let mut wide = 0;
-    for (e, edge) in r.edges.iter().enumerate() {
-        if edge.tolerance > edge_floor {
+    for (e, &(tolerance, _)) in edges.iter().enumerate() {
+        if tolerance > floors.0 {
             wide += 1;
-            if !gap_of_edge.get(&e).is_some_and(|&g| edge.tolerance <= EXCUSE_FACTOR * g) {
+            if !within(tolerance, gap_of_edge.get(&e)) {
                 return false;
             }
         }
     }
-    for (v, vertex) in r.vertices.iter().enumerate() {
-        if vertex.tolerance > vertex_floor {
+    for (v, &tolerance) in vertices.iter().enumerate() {
+        if tolerance > floors.1 {
             wide += 1;
-            if !gap_of_vertex.get(&v).is_some_and(|&g| vertex.tolerance <= EXCUSE_FACTOR * g) {
+            if !within(tolerance, gap_of_vertex.get(&v)) {
                 return false;
             }
         }
     }
     // a failure the record does not place on a sewn edge or vertex is not excused
     wide > 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::excuse_holds;
+
+    /// A square's four edges (0-3) round vertices 0-3, all at the imported body's 1e-7, edge 0 sewn at
+    /// 0.05 mm with its vertices 0 and 1.
+    fn square(edge0: f64, v0: f64, v1: f64) -> (Vec<(f64, [usize; 2])>, Vec<f64>) {
+        let edges = vec![(edge0, [0, 1]), (1e-7, [1, 2]), (1e-7, [2, 3]), (1e-7, [3, 0])];
+        (edges, vec![v0, v1, 1e-7, 1e-7])
+    }
+    const FLOORS: (f64, f64) = (1e-7, 1e-7);
+    const TOL: &[Option<u32>] = &[Some(59), Some(82)];
+
+    #[test]
+    fn a_sewn_edge_within_the_factor_is_excused() {
+        let (e, v) = square(0.2, 0.2, 0.2);
+        assert!(excuse_holds(Some(TOL), Some(&[]), &e, &v, FLOORS, &[(0, 0.05)]));
+        // at the factor exactly
+        let (e, v) = square(0.205, 0.205, 0.1);
+        assert!(excuse_holds(Some(TOL), Some(&[]), &e, &v, FLOORS, &[(0, 0.05)]));
+    }
+
+    #[test]
+    fn a_tolerance_above_the_factor_is_not_excused() {
+        let (e, v) = square(0.2051, 0.1, 0.1);
+        assert!(!excuse_holds(Some(TOL), Some(&[]), &e, &v, FLOORS, &[(0, 0.05)]));
+        // the edge within, a vertex of it above
+        let (e, v) = square(0.2, 0.21, 0.1);
+        assert!(!excuse_holds(Some(TOL), Some(&[]), &e, &v, FLOORS, &[(0, 0.05)]));
+    }
+
+    #[test]
+    fn a_wide_edge_the_repair_did_not_sew_is_not_excused() {
+        // edge 2 (not sewn, its vertices 2 and 3 not ends of a sewn edge) is wide
+        let (mut e, mut v) = square(0.2, 0.2, 0.2);
+        e[2].0 = 0.01;
+        assert!(!excuse_holds(Some(TOL), Some(&[]), &e, &v, FLOORS, &[(0, 0.05)]));
+        e[2].0 = 1e-7;
+        v[3] = 0.01;
+        assert!(!excuse_holds(Some(TOL), Some(&[]), &e, &v, FLOORS, &[(0, 0.05)]));
+    }
+
+    #[test]
+    fn the_imported_body_failing_the_tests_itself_is_not_excused() {
+        let (e, v) = square(0.2, 0.2, 0.2);
+        assert!(!excuse_holds(Some(TOL), Some(&[Some(59)]), &e, &v, FLOORS, &[(0, 0.05)]));
+        // other failures of the imported body (an open shell's) do not matter
+        assert!(excuse_holds(Some(TOL), Some(&[Some(22), Some(23)]), &e, &v, FLOORS, &[(0, 0.05)]));
+    }
+
+    #[test]
+    fn another_failing_test_is_not_excused() {
+        let (e, v) = square(0.2, 0.2, 0.2);
+        assert!(!excuse_holds(Some(&[Some(59), Some(70)]), Some(&[]), &e, &v, FLOORS, &[(0, 0.05)]));
+        assert!(!excuse_holds(Some(&[Some(59), None]), Some(&[]), &e, &v, FLOORS, &[(0, 0.05)]));
+    }
+
+    #[test]
+    fn no_gap_no_check_or_nothing_placed_is_not_excused() {
+        let (e, v) = square(0.2, 0.2, 0.2);
+        // no gap reported for the place (nothing sewn, or a gap of 0)
+        assert!(!excuse_holds(Some(TOL), Some(&[]), &e, &v, FLOORS, &[]));
+        assert!(!excuse_holds(Some(TOL), Some(&[]), &e, &v, FLOORS, &[(0, 0.0)]));
+        // a check that could not run
+        assert!(!excuse_holds(None, Some(&[]), &e, &v, FLOORS, &[(0, 0.05)]));
+        assert!(!excuse_holds(Some(TOL), None, &e, &v, FLOORS, &[(0, 0.05)]));
+        // the tests fail, but no tolerance grew: the record places nothing
+        let (e, v) = square(1e-7, 1e-7, 1e-7);
+        assert!(!excuse_holds(Some(TOL), Some(&[]), &e, &v, FLOORS, &[(0, 0.05)]));
+        // nothing fails: nothing to excuse
+        let (e, v) = square(0.2, 0.2, 0.2);
+        assert!(!excuse_holds(Some(&[]), Some(&[]), &e, &v, FLOORS, &[(0, 0.05)]));
+    }
+
+    #[test]
+    fn a_vertex_takes_the_widest_gap_of_its_sewn_edges() {
+        // edges 0 (gap 0.05) and 1 (gap 0.01) meet at vertex 1, tolerance 0.2: within 4.1 x 0.05
+        let edges = vec![(0.2, [0, 1]), (0.04, [1, 2]), (1e-7, [2, 3]), (1e-7, [3, 0])];
+        let vertices = vec![0.2, 0.2, 0.04, 1e-7];
+        assert!(excuse_holds(Some(TOL), Some(&[]), &edges, &vertices, FLOORS, &[(0, 0.05), (1, 0.01)]));
+        // vertex 2 is an end of edge 1 only (gap 0.01): 0.05 is above 4.1 x 0.01
+        let vertices = vec![0.2, 0.2, 0.05, 1e-7];
+        assert!(!excuse_holds(Some(TOL), Some(&[]), &edges, &vertices, FLOORS, &[(0, 0.05), (1, 0.01)]));
+    }
 }
 
 /// The `open` refusal for a body still open after the feature, with section 4.4's measures: of the
