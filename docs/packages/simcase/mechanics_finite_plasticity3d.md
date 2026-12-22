@@ -194,6 +194,11 @@ non-uniform fields.
 - The engine's limits apply ([finite-strain J2 plasticity](../galerkin/finite_strain_plasticity3d.md)): linear
   isotropic hardening only, no kinematic hardening, rate or temperature dependence; with perfect plasticity the
   results depend on how the load path is divided, so compare at a stated factor sequence.
+- Size: the mesh bounds of `mechanics.plasticity3d` (100,000 displacement unknowns at order 1, 76,000 at order 2)
+  and a history bound, load factors × (6 × nodes + 2 × tetrahedra) ≤ 5 × 10⁷ values (`E-MESH-COUNT` at
+  `physics.<name>.load_factors`). At order 1 and 100,000 unknowns (33,333 nodes, about 200,000 tetrahedra) that
+  is 83 load factors; at order 2 the limit of 200 factors binds first. Halved increments add rows the bound
+  does not count.
 - No follower loads: a traction keeps its reference value; a gauge pressure is refused.
 - Curved faces are spherical cavities only. A thick-sphere case cannot be written as a document (simcase geometry
   refuses a sphere that touches the domain, so an octant does not exist), so the documents are checked against
