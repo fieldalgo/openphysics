@@ -1985,6 +1985,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "u_y and the pressure are exactly zero in the closed form and the record holds round-off only"
   - **Next action:** not documented
   - **Impact:** Experimental model workspace: not established: "the Couette record fixture against its float32 maps within 1e-6"
+- **Item** ([3D frames](../packages/simcase/workspace.md#3d-frames)): - a space grid of 16 × 16 bays and 10 storeys split into 24 parts per member (199,920 galerkin members), four runs: the model is drawn a median 0.7 s after the check answers, and a pointer pick takes at most 3.1 ms. **Registered, not met**: the check takes a median 7.3 s, 6.8 to 9.6 s (bound 5 s), and opening to a drawn model 8.2 s (bound 5 s). On the server the check is 2.7 s of reading the document and 2.8 s of building the galerkin members; the rest is sending and reading its answer;
+  - **Cause:** "On the server the check is 2.7 s of reading the document and 2.8 s of building the galerkin members"
+  - **Next action:** not documented
+  - **Impact:** Experimental model workspace: not established: "the check takes a median 7.3 s, 6.8 to 9.6 s (bound 5 s)"
+- **Item** ([3D frames](../packages/simcase/workspace.md#3d-frames)): - at the run bound, a grid of 25 × 24 bays and 12 storeys (22,788 members), four runs: **registered, not met**, a static run from **Run** to drawn results takes a median 61.4 s, 54.2 to 62.1 s (bound 60 s), of which the solve in its child process is 54.0 s; six modes take 104.7 s (bound 120 s); the results are drawn 2.0 s (static) and 1.8 s (modes) after the record arrives (bound 5 s). The run bound was set from runs through the route without the page (23,725 members in 55.0 s); the page adds the child's start, the polling and the drawing.
+  - **Cause:** "the page adds the child's start, the polling and the drawing"
+  - **Next action:** not documented
+  - **Impact:** Experimental model workspace: not established: "a static run from **Run** to drawn results takes a median 61.4 s"
 
 ## docs
 
