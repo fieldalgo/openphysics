@@ -411,7 +411,7 @@ def test_d7_the_kind_is_in_the_slot_table_and_headless_in_studio():
 def d8_doc(steps, mushy):
     """The D8 strip. The energy balance fixes only the mean enthalpy at t_end; "latent = L x area" also needs every
     node above the liquidus. With a constant flux q into one end of a strip of length X, the temperature spread about
-    the mean is at most about the steady q X / (2 k) = (3.6e8 x 0.1 / 36000) x 0.1 / (2 x 200) = 0.25 K (0.26 K
+    the mean is at most about the steady q X / (2 k) = (3.6e8 x 0.1 / 36000) x 0.1 / (2 x 200) = 0.25 K (0.254 K
     mushy), well under the 10 K margin above the liquidus, so the whole strip ends liquid for a physical reason."""
     lo, hi = (273.15, 275.15) if mushy else (273.15, 273.15)
     ks, kl, cs, cl, L = 200.0, 200.0, 2.0e6, 4.0e6, 3.0e8
