@@ -67,6 +67,18 @@ runs: every run, and every point of a sweep, replays its whole document.
   file laid out as the worker's own export a vertex up to 0.002 mm off its edges is still accepted
   (0.00199 mm accepted, 0.00201 mm refused); in U7's file 0.0011 mm is refused.
 
+### IGES files
+
+- The worker reads an IGES file through the pinned kernel, which restates its solids (186) and trimmed
+  or bounded surfaces (144, 143) as a STEP exchange; the STEP path above then reads that exchange,
+  repair included. Studio and the document format do not offer IGES yet.
+- **Tolerance.** An IGES file states one resolution for the whole model (Global field 19). The reader
+  takes it as the import tolerance, capped at 0.05 mm. A part whose edges close only near the
+  tolerance it was modelled at can therefore read as needing repair from IGES while its STEP replays,
+  and is refused with `CAD_IMPORT` `invalid`. NIST CTC-05, written to IGES by cadmpeg from the STEP
+  file in the test data, closes only in a narrow window around its STEP tolerance, which the IGES file
+  does not carry; the worker does not choose a tolerance the file does not state.
+
 ### Known not to work
 
 | Case | What happens |
