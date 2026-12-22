@@ -149,3 +149,61 @@ def test_a_cavity_void_index_beyond_the_count_is_refused(worker):
     reply = replayed(E.box_in_box_boolean(), {"op": "cavity", "id": "cavity50", "body": "body51", "from": "body3", "void": 1})
     assert (reply["ok"], reply["code"]) == (False, "CAD_CAVITY")
     assert reply["params"] == {"reason": "void", "void": 1, "count": 1}
+
+
+def imported_half_cylinder(worker):
+    """The half cylinder of cad_iges_cards (radius 5, height 10; its curved side a free-form face) imported as
+    body3 from its IGES file."""
+    import json as _json
+    import subprocess
+    from cad_iges_cards import half_cylinder
+    text = half_cylinder()[0]
+    listing = _json.loads(subprocess.run([worker, "--iges-list"], input=_json.dumps({"protocol": 8, "text": text}).encode(),
+                                         capture_output=True, timeout=600, check=True).stdout)
+    solid = next(s for s in listing["solids"] if s["closed"])
+    sha256, size = cad_replay.text_digest(text)
+    upgraded = cad_replay.upgrade({"format": "openphysics-cad", "version": 9, "name": "Free form", "unit": "mm", "next_id": 4,
+                                   "files": [{"id": "file1", "name": "part.igs", "sha256": sha256, "bytes": size, "text": text}],
+                                   "workplanes": [], "commands": [{"op": "import", "id": "import2", "file": "file1", "body": "body3",
+                                                                   "item": solid["item"], "occurrence": solid["occurrence"]}],
+                                   "materials": [], "bodies": [], "interfaces": [], "conditions": []})
+    assert upgraded["ok"], upgraded
+    return upgraded["document"]
+
+
+def meshed(doc, h):
+    from fastapi.testclient import TestClient
+    from simcase.studio import app
+    return TestClient(app).post("/api/model3d/cad/mesh", json={"doc": doc, "h_mm": h}).json()
+
+
+@pytest.mark.parametrize("h", [1.0, 0.5])
+def test_an_enclosure_around_a_free_form_part_meshes(worker, h):
+    """Section 6.3 with the coordinator's option (a): the enclosure's inner faces are the kernel cut's copies of the
+    part's faces, the free-form side among them, so the contact on it is meshed; the part and the air fill the box
+    exactly, 24 x 14 x 14 less nothing (1764 mm3), at h 1 and at h 0.5 (where the contact piece's flat quads take
+    12 settle rounds, within the 16 such a mesh is allowed)."""
+    doc = imported_half_cylinder(worker)
+    doc["commands"].append(enclosure(shape="box", margin=2))
+    doc["next_id"] = 200
+    reply = meshed(doc, h)
+    stats = reply.get("stats")
+    assert stats, reply
+    assert stats["volume_mm3"] == pytest.approx(1764.0, rel=1e-12)
+    assert stats["cad_volume_mm3"] == pytest.approx(1764.0, rel=1e-12)
+    part = stats["bodies"]["body3"]
+    assert part["cad_volume_mm3"] == pytest.approx(math.pi * 25 * 10 / 2, rel=1e-9)
+    assert part["volume_mm3"] == pytest.approx(part["cad_volume_mm3"], rel=2e-3)
+
+
+def test_two_independent_free_form_faces_in_contact_stay_refused(worker):
+    """A box cut by a second import of the same part, the first import in the hole: the same surface, but made by
+    a boolean, not by a region of section 6, so the contact on the free-form side is refused as before."""
+    import cad_enclosure_docs as E
+    doc = imported_half_cylinder(worker)
+    doc["commands"].append(dict(doc["commands"][0], id="import20", body="body21"))
+    doc["commands"] += [E.rect("s22", "XY", -8, -2, 8, 8, "B"), dict(E.ext("e23", "s22", "body24", "new", 12)),
+                        {"op": "boolean", "id": "b25", "body": "body24", "operation": "cut", "tools": ["body21"]}]
+    doc["next_id"] = 200
+    reply = meshed(doc, 1.0)
+    assert (reply.get("code"), reply.get("params")) == ("CAD_MESH_UNSUPPORTED", {"reason": "contact", "bodies": ["body3", "body24"]})
