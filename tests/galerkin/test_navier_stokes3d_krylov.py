@@ -74,6 +74,46 @@ def test_k6_iteration_cap_raises_with_history(monkeypatch):
     assert isinstance(info.value.history, tuple)
 
 
+def _plane_poiseuille(aspect):
+    """The extruded plane Poiseuille flow in a 2 x 1 x 1/aspect box with (8, 8, 8) cells (y/z cell ratio aspect)."""
+    from galerkin.mesh3d import box_mesh
+
+    def traction(sign):
+        def f(x):
+            p = 2.0 - x[:, 0]
+            shear = (1 - 2*x[:, 1])/2
+            return np.column_stack([p, -shear, 0*p]) if sign < 0 else np.column_stack([-p, shear, 0*p])
+        return f
+    walls = {"y0": (0.0, 0.0, 0.0), "y1": (0.0, 0.0, 0.0), "z0": (None, None, 0.0), "z1": (None, None, 0.0)}
+    return box_mesh(2.0, 1.0, 1.0/aspect, 8, 8, 8), dict(
+        mass_density=1.0, dynamic_viscosity=0.05, prescribed_velocity=walls,
+        traction={"x0": traction(-1), "x1": traction(+1)})
+
+
+def test_cell_stretch_is_the_largest_edge_ratio():
+    from galerkin.mesh3d import box_mesh
+    assert kr.cell_stretch(box_mesh(1.0, 1.0, 1.0, 2, 2, 2)) == pytest.approx(np.sqrt(3.0), rel=1e-12)
+    assert kr.cell_stretch(_plane_poiseuille(16)[0]) > kr.STRETCH_LIMIT > kr.cell_stretch(_plane_poiseuille(1)[0])
+
+
+def test_a_stall_on_stretched_cells_names_the_cell_shape(monkeypatch):
+    # The stall on cells stretched beyond 4:1 is reported as such, not as a Reynolds-number problem.
+    monkeypatch.setitem(kr.INJECT, "max_iterations", 10)
+    mesh, kwargs = _plane_poiseuille(16)
+    with pytest.raises(NavierStokesConvergenceError) as info:
+        solve_navier_stokes_3d(mesh, solver="gmres", **kwargs)
+    message = str(info.value)
+    assert "times its shortest (above 4)" in message and 'use solver="direct"' in message
+    assert "Reynolds" not in message
+
+
+def test_a_stall_on_regular_cells_keeps_the_reynolds_advice(monkeypatch):
+    monkeypatch.setitem(kr.INJECT, "max_iterations", 10)
+    mesh, kwargs = _plane_poiseuille(1)
+    with pytest.raises(NavierStokesConvergenceError, match="raise the Reynolds number gradually"):
+        solve_navier_stokes_3d(mesh, solver="gmres", **kwargs)
+
+
 def test_k6_iterative_unknown_limit(monkeypatch):
     assert ns3d.MAX_ITERATIVE_UNKNOWNS == 1_000_000
     monkeypatch.setattr(ns3d, "MAX_ITERATIVE_UNKNOWNS", 10)

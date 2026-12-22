@@ -268,9 +268,10 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
                     u, pressure, multiplier, count = krylov.solve(jacobian, problem.setup.load + history + C @ u,
                                                                   _forcing(r), start=start)
                 except _krylov.LinearStall as exc:
+                    advice = _krylov.stall_advice(mesh, "use solver=\"direct\" or a smaller time step")
                     raise TransientNavierStokes3DConvergenceError(
                         f"time step {step} (t = {t[step]:.6g} s): the iterative linear solve did not converge: {exc}; "
-                        "use solver=\"direct\" or a smaller time step", step, residuals) from exc
+                        f"{advice}", step, residuals) from exc
                 LAST["gmres_iterations"].append(count)
             r = problem.residual(u, pressure, multiplier, coefficient, history)
             residuals.append(r)
