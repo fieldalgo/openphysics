@@ -32,7 +32,7 @@ With ``OPENPHYSICS_ELASTIC3D_SOLVER_GATES=1`` (main tier) the same gates run on 
 under their two further loads.
 
 Tests: T1 the boundary; T2 the gates on a cube, on two bonded bodies (two solves a call) and on
-ten-node tetrahedra; T3 a nearly incompressible cube reaches the cap, and one factorization serves
+ten-node tetrahedra; T3 a nearly incompressible cube stops at the first solve's limit, and one factorization serves
 every later load;
 T4 the summed iterations; T5 a check failing on an iterated result, and a refusal that does not come
 from one; T6 a spring interface keeps the factorization at construction; T7 bodies with a rigid
@@ -233,19 +233,33 @@ def test_t2_ten_node_tetrahedra_meet_the_gates():
     gates("T2 ten-node cube", system, fields, exact, record, face)
 
 
-def test_t3_a_nearly_incompressible_cube_reaches_the_cap_and_one_factorization_serves_every_later_load():
+def test_t3_a_nearly_incompressible_cube_stops_early_and_one_factorization_serves_every_later_load():
     mesh, face, build = cube(16, poisson_ratio=0.499)
     system = build()
     solver = system.factor
     assert system.free.size == 13_872 and isinstance(solver, spd.RepeatedSolve)
     first = system.fields(strain_of(mesh))
     cap = spd.iteration_cap(13_872)
-    assert cap == 2_403 and (solver.iterations, solver.iterated, solver.factorizations) == (cap, 0, 1)
+    stop = spd.first_solve_limit(cap)                                  # the factorization can follow: not the whole cap
+    assert (cap, stop) == (2_403, 1_441)
+    assert (solver.iterations, solver.iterated, solver.factorizations) == (stop, 0, 1)
     second = system.fields(strain_of(mesh, 3e-3))
-    assert (solver.iterations, solver.iterated, solver.factorizations) == (cap, 0, 1)
+    assert (solver.iterations, solver.iterated, solver.factorizations) == (stop, 0, 1)
     old = earlier(build)
     same_bytes(first, old.fields(strain_of(mesh)))                                        # E6
     same_bytes(second, old.fields(strain_of(mesh, 3e-3)))
+
+
+def test_t3_a_solve_that_takes_most_of_the_cap_has_the_same_bits_with_and_without_the_early_stop():
+    """Poisson ratio 0.48: about 830 iterations and a correction of about 1,140, of 2,403."""
+    mesh, face, build = cube(16, poisson_ratio=0.48)
+    system, whole = build(), build()
+    assert system.factor.stop_early is True
+    whole.factor.stop_early = False                                    # the solve before the early stop existed
+    fields, before = system.fields(strain_of(mesh)), whole.fields(strain_of(mesh))
+    same_bytes(fields, before)
+    assert system.factor.last == whole.factor.last and system.factor.last["iterations"] > 0.7 * system.factor.last["cap"]
+    assert (system.factor.iterated, system.factor.factorizations) == (1, 0)
 
 
 def test_t4_the_summed_iterations_switch_to_the_factorization():
