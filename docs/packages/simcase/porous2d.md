@@ -12,8 +12,9 @@ Three document kinds solve flow through a saturated porous medium in 2D, per met
 | `flow.darcy_transient2d` | transient Darcy flow with storage, `solve_transient_darcy` |
 | `mechanics.poroelasticity2d` | quasi-static Biot consolidation in plane strain, fully coupled, [`galerkin.poroelasticity.solve_poroelasticity`](../galerkin/poroelasticity.md) (Taylor–Hood P2/P1) |
 
-The kinds run from the command line and the Python API. Studio does not run them: `/api/validate` refuses them
-with the coded headless refusal. Examples:
+The kinds run from the command line and the Python API. Studio's 2D physics page edits and runs `flow.darcy2d`
+([Workspace](workspace.md#porous-media-on-the-2d-page)); Studio does not run the other two: `/api/validate` refuses
+them with the coded headless refusal. Examples:
 - [`porous_terzaghi_column.json`](../../../examples/simcase/porous_terzaghi_column.json): Terzaghi's column;
 - [`porous_sheet_pile_seepage.json`](../../../examples/simcase/porous_sheet_pile_seepage.json): seepage under a
   sheet pile. Its flow is 3% below Harr's closed form because the example's pile is 0.2 m thick and Harr's has
