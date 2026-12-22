@@ -160,8 +160,9 @@ measures of an `open_solid` are checked only on hand-made test files.
 
 ### 4.5 The reader's warnings
 
-The listing's `warnings` (version 7 section 4) become structured, one entry per issue the kernel's import
-report gives: `{"code", "item", "part", "paths", "values", "message"}`. `code` is the kind of the kernel's
+The listing gains `issues`, the reader's warnings as structured entries, one per issue the kernel's import
+report gives; the listing's `warnings` stay version 7's strings (version 7 section 4), unchanged, so a
+reader of version 7's listing reads it as before. Each entry of `issues` is `{"code", "item", "part", "paths", "values", "message"}`. `code` is the kind of the kernel's
 issue, written as a lowercase identifier; `item` the STEP entity number it concerns, or `null`; `part` the
 product name, or `null`; `paths`, for each place the file puts the part, the product names from the root
 to the product that holds it (names, not the positional `occurrence` of version 7, empty for the file as a
@@ -495,7 +496,7 @@ its code and `params`.
 
 Protocol 11 keeps protocol 10's requests ([stage 7c section 1.1](cad_stage7c.md)) and replies and adds: the features of sections 5 and 6 in a
 replay; in `--step-list` and `--iges-list` (section 4.6), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit`, `measure_reliable` and the open-shell keys
-of section 4.4, in `--iges-list` alone `naming` (section 4.6), the structured `warnings` of section 4.5, and the file's product tree (each node's name, its transform in mm and its children); and
+of section 4.4, in `--iges-list` alone `naming` (section 4.6), the structured `issues` of section 4.5 (beside version 7's `warnings` strings), and the file's product tree (each node's name, its transform in mm and its children); and
 the replies of sections 5 and 6 (`repaired`, the groups of `defeature`, the enclosure's and cavity's faces).
 Studio and the Python side check protocol 11 and the pinned kernel, as before.
 

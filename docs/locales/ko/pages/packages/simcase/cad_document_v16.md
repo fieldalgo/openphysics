@@ -144,7 +144,9 @@ Q6). 새 파일이 더하는 인스턴스는 `replaceCadFile`이 만들지 않�
 
 ### 4.5 읽기의 경고
 
-목록의 `warnings`(버전 7 4절)는 구조를 가지며, 커널의 가져오기 보고가 주는 문제마다 항목 하나입니다:
+목록은 읽기 경고를 구조화한 항목의 목록 `issues`를 얻으며, 커널의 가져오기 보고가 주는 문제마다 항목
+하나입니다. 목록의 `warnings`는 버전 7의 문자열(버전 7 4절) 그대로이므로 버전 7 목록을 읽는 쪽은 전처럼
+읽습니다. `issues`의 각 항목은
 `{"code", "item", "part", "paths", "values", "message"}`. `code`는 커널 문제의 종류를 소문자 식별자로 쓴
 것, `item`은 그 문제가 가리키는 STEP 엔티티 번호나 `null`, `part`는 제품 이름이나 `null`, `paths`는 파일이 그
 부품을 놓는 자리마다 뿌리에서 그것을 가진 제품까지의 제품 이름들(버전 7의 위치로 본 `occurrence`가 아니라
@@ -451,7 +453,7 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 
 프로토콜 11은 프로토콜 10의 요청과 응답([7c단계 1.1절](cad_stage7c.md))을 지키고 다음을 더합니다. 재생에서 5절과
 6절의 형상. `--step-list`와 `--iges-list`(4.6절)에서 솔리드마다 `name`, `color`, `instance`, `hidden`, `layer`,
-`unit`, `measure_reliable`과 4.4절의 열린 셸 키, `--iges-list`에서만 `naming`(4.6절), 4.5절의 구조화된 `warnings`, 파일의 제품 트리(마디마다 이름, mm로 본 변환, 자식).
+`unit`, `measure_reliable`과 4.4절의 열린 셸 키, `--iges-list`에서만 `naming`(4.6절), 4.5절의 구조화된 `issues`(버전 7의 `warnings` 문자열 옆), 파일의 제품 트리(마디마다 이름, mm로 본 변환, 자식).
 그리고 5절과 6절의 응답(`repaired`, `defeature`의 묶음, 둘러싼 영역과 공동의 면). Studio와 Python 쪽은 전처럼
 프로토콜 11과 고정 커널을 확인합니다.
 
