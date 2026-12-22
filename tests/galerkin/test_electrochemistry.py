@@ -178,3 +178,44 @@ def test_electroneutrality_with_two_anions():
     c = {k: np.asarray(v) for k, v in r.concentration.items()}
     assert np.abs(2 * c["M"] - c["Y"] - c["X"]).max() <= 1e-12 * np.abs(c["X"]).max()
     assert abs(sum(r.inward_current_per_depth.values())) <= 1e-9 * abs(r.inward_current_per_depth["left"])
+
+
+@pytest.mark.parametrize("fV", [-4.0, -1.0, 1.0])
+def test_three_ion_nernst_layer(fV):
+    """Added after the registered runs (post hoc): a Nernst layer with three ions, M (z = +2, reacting), K (+1) and
+    Y (-2), none of the registered cases. Closed form, p = f phi with p = 0 in the bulk: the inert ions have zero
+    flux, so c_K = c_Kb e^-p and c_Y = c_Yb e^2p; electroneutrality gives c_M = A(p) = (2 c_Yb e^2p - c_Kb e^-p)/2;
+    the cation flux is N = -D (A' + 2A) p' = -D dG/dx with G(p) = 2 c_Yb e^2p + c_Kb e^-p / 2, so
+    N = -(D/delta) [G(0) - G(p0)]; p0 solves 2 F N = BV(V - p0/f; A(p0)/A(0))."""
+    import math
+    from scipy.optimize import brentq
+    D, delta, cK, cY = 1e-9, C.EC5_DELTA, 50.0, 100.0
+    A = lambda p: (2 * cY * math.exp(2 * p) - cK * math.exp(-p)) / 2
+    G = lambda p: 2 * cY * math.exp(2 * p) + cK * math.exp(-p) / 2
+    cb = A(0.0)
+    i0 = 0.1 * 2 * C.F * D * cb / delta
+
+    def g(p0):
+        i_flux = 2 * C.F * (-(D / delta) * (G(0.0) - G(p0)))
+        eta = fV / C.f - p0 / C.f
+        return i_flux - i0 * (math.exp(0.5 * C.f * eta) - A(p0) / cb * math.exp(-0.5 * C.f * eta))
+
+    lo = math.log(cK / (2 * cY)) / 3 + 1e-12  # A(p) > 0 above this
+    grid = [lo + k * (8.0 - lo) / 4000 for k in range(4001)]
+    pairs = [(a, b) for a, b in zip(grid, grid[1:]) if g(a) * g(b) <= 0]
+    assert len(pairs) == 1
+    p0 = brentq(g, *pairs[0], xtol=1e-15, rtol=1e-14)
+    i_exact = 2 * C.F * (-(D / delta) * (G(0.0) - G(p0)))
+    sp = [E.Species(name="M", charge_number=2, diffusion_coefficient=D),
+          E.Species(name="K", charge_number=1, diffusion_coefficient=1.5 * D),
+          E.Species(name="Y", charge_number=-2, diffusion_coefficient=0.8 * D)]
+    rx = E.ElectrodeReaction(electrode_potential=fV / C.f, exchange_current_density=i0, electrons=2,
+                             stoichiometry={"M": 1.0}, cathodic_orders={"M": 1.0}, reference_concentration={"M": cb})
+    errs = []
+    for nx in (64, 128):
+        m = rectangle_mesh(delta, delta / 10, nx, 1)
+        r = E.solve_tertiary_current_distribution(
+            m, species=sp, temperature=C.T, electrodes={"left": rx},
+            bulk={"right": E.ElectrolyteBulk(concentration={"M": cb, "K": cK, "Y": cY}, electric_potential=0.0)})
+        errs.append(abs(r.inward_current_per_depth["left"] / (delta / 10) / i_exact - 1))
+    assert errs[-1] <= 1e-6 and C.order(errs) >= 1.8, errs
