@@ -14,6 +14,9 @@ pairs of nodes that share a tetrahedron, and each node with itself), and the
 element matrices of one chunk of tetrahedra at a time are added into the CSR data
 at their positions. The peak is then the matrix plus one chunk.
 
+The data are float64 for real element values and complex128 as soon as a chunk's values are complex (a complex
+coefficient, such as a narrow duct's equivalent fluid); a complex value is never cast into a real matrix.
+
 Meshes of at most ``COO_UP_TO`` tetrahedra keep the COO route, so their matrices stay bit for bit
 those of before; the callers choose.
 
@@ -134,8 +137,35 @@ def _index_type(fits):
     return np.int32 if fits else np.int64
 
 
+def _values(element_values):
+    """A chunk's element values as float64, or complex128 when they are complex; anything else is refused.
+
+    Real values take the same float64 conversion as before, so a real matrix is unchanged bit for bit.
+    """
+    values = np.asarray(element_values)
+    if values.dtype.kind in "biuf":
+        return values.astype(float, copy=False)
+    if values.dtype.kind == "c":
+        return values.astype(complex, copy=False)
+    raise TypeError(f"element values must be real or complex numbers, not {values.dtype}")
+
+
+def _accumulate(data, positions, values):
+    """``data`` with ``values`` added at ``positions`` (``np.add.at``), promoted to complex128 the first time
+    a chunk is complex (exactly: the real entries summed so far are kept). A complex value is never cast into
+    a real buffer; reaching one is an error, not a dropped imaginary part."""
+    if values.dtype.kind == "c" and data.dtype.kind != "c":
+        data = data.astype(complex)
+    if values.dtype.kind == "c" and data.dtype.kind != "c":       # unreachable: the promotion above
+        raise TypeError("complex element values would be cast into a real matrix")
+    np.add.at(data, positions, values)
+    return data
+
+
 def scalar_csr(pattern, tets, element, coo_length, chunk=None):
     """(data, indices, indptr) of the scalar matrix with element matrices ``element(start, stop)`` (C, 4, 4).
+
+    ``data`` is float64 for real element values and complex128 as soon as any chunk is complex.
 
     ``coo_length`` is the length of the COO list the replaced route built; with the matrix size it decides
     32- or 64-bit indices as that route did.
@@ -148,10 +178,10 @@ def scalar_csr(pattern, tets, element, coo_length, chunk=None):
         t = np.asarray(tets[start:stop], dtype=np.int64)
         rows = np.repeat(t, 4, axis=1).ravel()
         cols = np.tile(t, (1, 4)).ravel()
-        values = np.asarray(element(start, stop), dtype=float).reshape(-1)
+        values = _values(element(start, stop)).reshape(-1)
         return pattern.position(rows, cols), values
     for positions, values in _parallel.ordered_stream(work, range(0, len(tets), chunk)):
-        np.add.at(data, positions, values)
+        data = _accumulate(data, positions, values)
     index = _index_type(max(pattern.num_nodes, coo_length) <= _INT32_MAX)
     return data, pattern.indices.astype(index), pattern.indptr.astype(index)
 
@@ -161,7 +191,8 @@ def vector_csr(pattern, tets, element, coo_length, chunk=None):
 
     ``element(start, stop)`` gives (C, 4, 3, 4, 3) element matrices ``[t, a, i, b, j]`` coupling component
     i of local node a with component j of local node b. Row 3 n + i holds, for each neighbour m of node n
-    in column order, the three columns 3 m, 3 m + 1, 3 m + 2.
+    in column order, the three columns 3 m, 3 m + 1, 3 m + 2. ``data`` is float64 for real element values and
+    complex128 as soon as any chunk is complex.
     """
     n = pattern.num_nodes
     nptr = pattern.indptr
@@ -179,10 +210,10 @@ def vector_csr(pattern, tets, element, coo_length, chunk=None):
         width = 3 * degree[t]                                         # (C, a): entries in each row of node a
         pos = (base[:, :, None, :, None] + (width[:, :, None] * component)[:, :, :, None, None]
                + component[None, None, None, None, :])
-        values = np.asarray(element(start, stop), dtype=float)
+        values = _values(element(start, stop))
         return pos.reshape(-1), values.reshape(-1)
     for positions, values in _parallel.ordered_stream(work, range(0, len(tets), chunk)):
-        np.add.at(data, positions, values)
+        data = _accumulate(data, positions, values)
     index = _index_type(max(3 * n, coo_length) <= _INT32_MAX)
     indptr = np.empty(3 * n + 1, dtype=index)
     indptr[:-1] = (9 * nptr[:-1, None] + 3 * degree[:, None] * component).reshape(-1)
