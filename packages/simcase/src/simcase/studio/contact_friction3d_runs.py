@@ -17,8 +17,10 @@ frictional path along the document's ``load_factors``.
 - Values: Structure's; per pair (``contact``) the friction coefficient, the contact force and area, the stick
   area, the largest pressure and tangential traction, and the multiplier, active, stick and slip node counts; the
   bodies, the force imbalance and the load factors; one row per load factor (``steps``: its factor, Newton
-  iterations, complementarity residual and per pair the contact force and the stick and slip counts). These are
-  the result's own summary, its vectors written ``{"value": [...], "unit": ...}`` as Studio writes vectors.
+  iterations, complementarity residual and per pair the contact force and the stick and slip counts, and the
+  reaction force per support and prescribed name at that factor, ``reaction_force_by_support``, for the load-path
+  curve). These are the result's own summary, its vectors written ``{"value": [...], "unit": ...}`` as Studio
+  writes vectors.
 - Record: ``displacement``, ``von_mises_stress``, ``contact_pressure`` and ``contact_state`` at the last load
   factor, with their ranges.
 """
@@ -169,7 +171,11 @@ def values(result, run, base: dict, mesh: dict) -> dict:
             "bodies": summary["bodies"],
             "force_imbalance": _studio(summary["force_imbalance"]),
             "load_factors": [float(f) for f in summary["load_factors"]],
-            "steps": [{"step": k + 1, **_studio(s)} for k, s in enumerate(summary["steps"])],
+            "steps": [{"step": k + 1, **_studio(s),
+                       # O1 (the load-path curve): the reaction of each support and prescribed name at this factor
+                       "reaction_force_by_support": {key: common.vector(f, "N") for key, f in
+                                                     result._by_name(np.asarray(h.reaction_force)).items()}}
+                      for k, (s, h) in enumerate(zip(summary["steps"], result.history))],
             "mesh": mesh}
 
 
