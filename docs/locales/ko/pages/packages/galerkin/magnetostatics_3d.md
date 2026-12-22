@@ -128,7 +128,8 @@ n = 70에서 −3.71e-3을 주며, 허용 범위는 30 %입니다.
 씁니다. 요구하는 Armijo 감소가 범함수 규모 |a·Ka/2| + |W| + |b·a|의 1e-12배 이하(반올림 아래)이고 30번의 반감이
 모두 실패하면, 선 탐색은 자유 잔차가 현재보다 작은 첫 반감을 받습니다. 이 걸음은 반복을 끝내지 않으며, 수렴은 위의
 정지 규칙이 정합니다. 이 규칙은 자유 잔차 1.6e-10에서 멈춘 비선형 막대 사례 뒤에 더했습니다(허용치 1e-12는 그 사례를
-본 뒤에 고름; `tests/galerkin/test_magnetostatics3d_line_search.py`). 전체 풀이가 이 영역에 닿는지는 플랫폼의 반올림에 달려 있으므로(그 사례는 Linux BLAS 커널 하나에서만 멈춤), 시험은 선 탐색을 만든 입력으로 검사하고 전체 풀이는 수렴만 검사합니다. 트리–코트리 게이지는 그대로이고 접선은 반복마다 다시 분해합니다. 결과에 `magnetic_coenergy`,
+본 뒤에 고름; `tests/galerkin/test_magnetostatics3d_line_search.py`). 전체 풀이가 이 영역에 닿는지는 플랫폼의 반올림에 달려 있으므로(그 사례는 Linux BLAS 커널 하나에서만 멈춤), 시험은 선 탐색을 만든 입력으로 검사하고 전체 풀이는 수렴만 검사합니다. 트리–코트리 게이지는 그대로이고 접선은 반복마다 다시 분해합니다. 재료, 그 접선, 선 탐색은 [3D 과도 엔진](transient_eddy_current_3d.md#포화-철심)과
+바꾸지 않고 함께 씁니다(`galerkin._magnetostatics3d_common`). 결과에 `magnetic_coenergy`,
 `newton_history`, `tangent`, `residual`, `last_step`이 더해집니다. 이산적으로 `I Lambda - (W + W') = a^T r`
 (r는 정지 시 잔차)가 정확히 성립하며, 기록은 항등식 옆에 이 값을 함께 적습니다.
 
