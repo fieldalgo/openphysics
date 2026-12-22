@@ -110,3 +110,8 @@ relative: met at every level, at most 3.9e-13, 2.4e-13 and 9.5e-14.
 - **Stress at centroids.** The P2 stress varies inside the triangle; the result reports it at the
   centroid only.
 - **Linear only.** Shape derivatives and JAX/PyTorch inputs need `element_order=1`.
+
+## Coupled to pore pressure
+
+[`galerkin.poroelasticity`](poroelasticity.md) couples this P2 skeleton to a P1 pore pressure (Biot, plane
+strain); with `biot_coefficient=0` it reproduces `solve_elasticity(element_order=2)` to 1e-12.

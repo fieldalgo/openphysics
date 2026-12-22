@@ -45,6 +45,8 @@ references and fixed thresholds.
 | 2D level sets and two-phase flow with surface tension: P2 level-set advection (SUPG, Crank–Nicolson), geometric redistancing with optional area correction, Taylor–Hood flow with phase-dependent density and viscosity, smoothed-delta Laplace–Beltrami surface tension, gravity and free-slip walls; bubble area, centroid, rise velocity and circularity | `galerkin.level_set.advect_level_set`, `redistance_level_set`, `solve_two_phase_flow` | [Contract and validation](level_set.md) | — |
 | 2D electrochemical current distributions in dilute electrolytes, per metre of depth: primary and secondary (Ohmic electrolyte, Butler–Volmer or linearised kinetics) and tertiary (Nernst–Planck with electroneutrality, or diffusion with a supporting electrolyte; reaction orders, bulk, concentration and flux boundaries, steady or backward Euler); porous electrodes (a solid phase with a volumetric reaction, porosity and effective transport); convection by a given velocity (cell Péclet ≤ 1, no stabilisation); P1 with Newton, currents from the residual | `galerkin.electrochemistry.solve_secondary_current_distribution`, `solve_tertiary_current_distribution` | [Contract and validation](electrochemistry.md) | — |
 | 2D steady conjugate heat transfer, per metre of depth: advection–diffusion of heat through solid and fluid regions together on P1 or P2 triangles, a given velocity (a Navier–Stokes or Stokes result on the fluid sub-mesh, an array or a callable), SUPG or the plain Galerkin form, enthalpy flows and the heat-rate identities | `galerkin.conjugate_heat.solve_conjugate_heat` | [Contract and validation](conjugate_heat.md) | — |
+| 2D Darcy flow in porous media, per metre of depth: steady and transient (BE, BDF2) pore pressure on P1 or P2 triangles, anisotropic permeability per region, gravity, per-tag flow rates and the fluid balance | `galerkin.porous_flow.solve_darcy`, `solve_transient_darcy` | [Contract and validation](porous_flow.md) | — |
+| 2D quasi-static poroelasticity (Biot), plane strain: Taylor–Hood P2/P1, fully coupled BE or BDF2 steps, reactions, effective and total stress, fluid and force balances; Terzaghi, Mandel–Cryer and the undrained limit | `galerkin.poroelasticity.solve_poroelasticity` | [Contract and validation](poroelasticity.md) | — |
 | 2D planar time-harmonic eddy currents (magnetoquasistatic `A_z`, per metre of depth): the series impedance matrix `Z' = R' - i omega L'` of long conductors at each frequency (skin and proximity effects), conductor current density, loss and energy; flux walls or a return conductor | `galerkin.eddy_current.impedance_matrix`, `solve_eddy_current` | [Contract and validation](eddy_current.md) | — |
 | 3D linear magnetostatics on lowest-order Nédélec tetrahedra (internal module until its public SI surface lands): tree–cotree gauge, flux and magnetic walls, region `mu_r`, divergence-free sources from DC conduction (terminals or a loop cut) or `curl(Pi T)`, and the inductance matrix in H by the linkage and energy routes | `galerkin.magnetostatics3d.solve_magnetostatics_3d`, `inductance_matrix_3d` | [Contract and validation](magnetostatics_3d.md) | — |
 | 3D time-harmonic eddy currents (A*–V) on lowest-order Nédélec tetrahedra (internal module, `exp(+j omega t)`): voltage-driven solid conductors or an applied wall field, the impedance matrix `Z = R + j omega L`, loss and B; the gauge tree runs through air only | `galerkin.eddy_current3d.solve_eddy_current_3d` | [Contract and validation](eddy_current_3d.md) | — |
@@ -211,6 +213,9 @@ src/galerkin/
   level_set.py # 2D level sets, redistancing and two-phase flow with surface tension
   electrochemistry.py # 2D current distributions: Nernst–Planck with electroneutrality, Butler–Volmer
   conjugate_heat.py # 2D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
+  porous_flow.py # 2D steady and transient Darcy flow (P1, P2)
+  poroelasticity.py # 2D quasi-static Biot poroelasticity, plane strain (Taylor–Hood)
+  _porous_common.py # Spaces, assembly, boundary data and the equilibrated, refined solve behind porous_flow and poroelasticity (package-private)
   _stokes3d_common.py # The 3D Taylor–Hood Stokes system (quadrature, viscous and divergence matrices, loads, prescribed velocities, input checks, flow and shear summaries) behind stokes3d (package-private)
   navier_stokes3d.py # 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra, Picard then Newton)
   _navier_stokes3d_common.py # The 3D Navier–Stokes system (convection and its Newton part, linear solves, residual, mass density) on the 3D Taylor–Hood system (package-private)
@@ -470,6 +475,10 @@ project.
 [2D electrochemical current distributions: transport, kinetics, porous electrodes, convection, limiting current, Cottrell, validation](electrochemistry.md).
 
 [2D steady conjugate heat transfer: advection–diffusion, SUPG, validation](conjugate_heat.md).
+
+[2D Darcy flow: steady and transient, anisotropic, gravity, validation](porous_flow.md).
+
+[2D poroelasticity (Biot): Terzaghi, Mandel, undrained limit, validation](poroelasticity.md).
 
 [2D eddy currents: series impedance per metre, skin effect and validation](eddy_current.md).
 
