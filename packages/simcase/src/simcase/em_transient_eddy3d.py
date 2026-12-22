@@ -68,7 +68,7 @@ FIELDS = {
     "magnetic_flux_density": ("magnetic_flux_density", "times_tetrahedra", ["x", "y", "z"]),
     "current_density": ("current_density", "times_tetrahedra", ["x", "y", "z"]),
     "current": ("current", "times_ports", None),
-    "voltage": ("electric_potential", "times_ports", None),
+    "electric_potential": ("electric_potential", "times_ports", None),
     "joule_power": ("joule_power", "times", None),
     "magnetic_energy": ("magnetic_energy", "times", None),
 }
@@ -460,7 +460,7 @@ class TransientEddy3DRunResult:
                 "magnetic_flux_density": np.ascontiguousarray(self.magnetic_flux_density, dtype=float),
                 "current_density": np.ascontiguousarray(self.current_density, dtype=float),
                 "current": np.ascontiguousarray(self.current, dtype=float),
-                "voltage": np.ascontiguousarray(self.voltage, dtype=float),
+                "electric_potential": np.ascontiguousarray(self.voltage, dtype=float),
                 "joule_power": np.asarray(self.joule_power, dtype=float),
                 "magnetic_energy": np.asarray(self.magnetic_energy, dtype=float)}
 
