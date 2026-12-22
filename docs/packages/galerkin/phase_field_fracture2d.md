@@ -1,0 +1,148 @@
+# Phase-field brittle fracture of planar bodies
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/phase_field_fracture2d.md)
+
+`galerkin.phase_field_fracture2d.solve_phase_field_fracture_2d` follows quasi-static brittle fracture in a
+planar P1 body where the crack path is not given in advance. A damage field d (0 intact, 1 broken) and the
+displacement minimise the regularised Griffith energy along a sequence of load factors. A crack is a band of
+width about the length scale l where d reaches 1. Small strain, plane strain or plane stress, one isotropic
+linear elastic material.
+
+```python
+from galerkin.phase_field_fracture2d import solve_phase_field_fracture_2d
+
+result = solve_phase_field_fracture_2d(
+    mesh, youngs_modulus=210e9, poisson_ratio=0.3, plane="strain",
+    critical_energy_release_rate=2.7e3, length_scale=15e-6, model="AT2", split="spectral",
+    prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 0): 20e-6, ("top", 1): 0.0},
+    load_factors=[k / 2000 for k in range(1, 2001)],
+    prescribed_damage={n: 1.0 for n in notch_nodes})        # an initial crack: one broken element row
+result.damage_history               # (K, N) damage at the nodes per load factor
+result.reaction_force_per_depth_history   # (K, N, 2) N/m on the prescribed components
+result.strain_energy_per_depth, result.fracture_energy_per_depth, result.external_work_per_depth   # (K,) J/m
+```
+
+## Functional
+
+    E(u, d) = ∫ [ g(d) ψ⁺(ε) + ψ⁻(ε) ] dA + (Gc / c_w) ∫ [ w(d) / l + l |∇d|² ] dA − W(u),   g(d) = (1 − d)² + k
+
+- `model="AT2"`: w(d) = d², c_w = 2. Damage grows from the first load; there is no elastic stage.
+- `model="AT1"`: w(d) = d, c_w = 8/3. Elastic up to the homogeneous critical strain √(3Gc/(8E l)); the bound
+  d ≥ 0 is what keeps d non-negative.
+- `residual_stiffness` k (default 1e-6, 0 to 1e-2) keeps a broken region k times as stiff, so the displacement
+  problem stays definite.
+- In plane strain the energy is that of the 3D state with ε_zz = 0.
+
+### Tension–compression splits (`split`)
+
+Only ψ⁺ is degraded.
+
+| `split` | ψ⁺ | What it gets wrong |
+|---|---|---|
+| `"none"` | ψ | Cracks under compression as under tension: oedometric compression damages exactly as tension of the same size (G5c). |
+| `"volumetric-deviatoric"` (Amor, Marigo and Maurini 2009) | K⟨tr ε⟩₊²/2 + μ\|dev ε\|² | The deviatoric energy is degraded under any compression, so equibiaxial and oedometric compression still damage: \|dev ε\|² = (2/3) e² in both (measured against that closed form, G5). |
+| `"spectral"` (Miehe, Welschinger and Hofacker 2010) | λ⟨tr ε⟩₊²/2 + μ Σ⟨ε_i⟩₊² | A positive principal strain is degraded under uniaxial compression with lateral expansion (splitting cracks parallel to the load); crack faces in contact transmit no shear correctly. Equibiaxial and oedometric compression do not damage (d ≤ 1e-12, G5). |
+
+The splits are offered in plane strain only. In plane stress `split` must be `"none"`: the out-of-plane strain
+of a split plane-stress state is an unknown of the split itself (a local nonlinear solve per point), not done here.
+
+### Irreversibility
+
+A bound d_n ≥ d_(n−1) at every node, and d ≤ 1. Each damage subproblem at fixed u is then a bound-constrained
+convex quadratic program, solved exactly, so every half-step of the alternate minimisation lowers E. The
+history-field alternative (Miehe et al. 2010: drive d with H = max ψ⁺) is not offered: it is not a minimisation
+of E, it can grow damage where E would not, and it overestimates the dissipated energy (Gerasimov and De
+Lorenzis 2019).
+
+## Algorithm
+
+Per load factor, from the previous converged (u, d), alternate minimisation:
+
+1. u at fixed d: Newton's method on the convex, piecewise quadratic energy with an energy backtracking line
+   search (one linear solve for `split="none"`); it stops at a free-residual norm of `relative_tolerance`
+   (1e-10) times the larger of the internal and applied force norms, or at 16 eps of the absolute force sum.
+2. d at fixed u: the bound-constrained QP. A primal–dual active-set method (Hintermüller, Ito and Kunisch 2002)
+   from the previous damage; when 8 sweeps do not settle, a few primal–dual interior-point iterations find the
+   active set of the whole field and the sweeps restart from there (at most 100 sweeps in all). The KKT residual
+   max |min(d − d_lower, max(d − 1, g/A_ii))| must be at most 1e-10 (`KKT_TOLERANCE`); a repeated active set
+   (a cycle), the sweep limit or a larger residual raises `PhaseFieldConvergenceError`, never an accepted step.
+3. Stop when the largest nodal damage change of the iteration is at most `damage_tolerance` (1e-4) and the
+   energy decrease of the iteration is at most `energy_tolerance` (1e-8) of |E|. An energy increase between
+   half-steps beyond 1e-12 of |E| is an internal error. `staggered_iteration_limit` (2000) iterations raise
+   `PhaseFieldConvergenceError` with the last converged step (`load_factor`, `displacement`, `damage`).
+
+Near a crack's onset or a brutal jump, alternate minimisation can need many iterations (G4 used up to
+20000); raise `staggered_iteration_limit` for such steps.
+
+Outputs per step: the strain energy ∫ g ψ⁺ + ψ⁻, the fracture energy (Gc/c_w)∫(w/l + l|∇d|²), the external
+work by the trapezoidal rule from the unloaded state, the staggered iteration count, the histories, the
+reactions on the prescribed components, and `resolution`: the largest h_e / l among triangles with d ≥ 0.5 at a
+node (h_e the longest edge).
+
+## Inputs and refusals
+
+- `prescribed_displacement` {(node or `boundary_edges` tag, component): m} and `traction` {tag: (2,) Pa} are
+  multiplied by each load factor. Any finite sequence of factors: loading, unloading, reloading.
+- `prescribed_damage` {node or tag: value in [0, 1]} is held from the start: an initial crack is one broken
+  element row (d = 1 on both of its node lines), not a single node line, which the first steps would still have
+  to break. `initial_damage` (N,) starts the damage, which then only grows.
+- ValueError: l ≤ 0, Gc ≤ 0, k outside [0, 1e-2], an unknown model or split, a split in plane stress, damage
+  values outside [0, 1], a node given two damage values, non-positive tolerances, an iteration limit below 1, and
+  **a mesh too coarse for l**: no triangle with a longest edge of at most l/2 (`RESOLUTION_LIMIT`).
+- `PhaseFieldResolutionWarning` after a step in which a triangle with d ≥ 0.5 at a node is longer than l/2: the
+  band is not resolved there.
+- TypeError: a mesh that is not a `galerkin.mesh.Mesh`, text quantities, JAX and PyTorch values.
+
+## Validation
+
+Criteria G1–G12 were registered before the solver existed, with one amendment before any code (2026-12-22):
+E = 210 GPa, ν = 0.3, Gc = 2.7 kN/m unless stated; meshes are right-triangle grids of cell size c (longest edge
+√2 c). Tests: `tests/galerkin/test_phase_field_fracture2d.py` (closed forms, profile, compression, splits,
+refusals) and `tests/galerkin/test_phase_field_fracture2d_cracks.py` (cracks; the registered meshes run with
+`OPENPHYSICS_PHASE_FIELD_GATES=1`). "Post hoc" marks what was decided after registration.
+
+| | Check | Criterion | Measured | |
+|---|---|---|---|---|
+| G1 | homogeneous bar (ν = 0, plane stress, L = l/2) against the AT1 and AT2 closed forms, loading to 4 ε_c, unloading to 0, reloading to 4.5 ε_c | stress and damage ≤ 1e-8; damage uniform to 1e-10; AT1 d = 0 below ε_c | stress 4.6e-14 (AT2), 1.2e-13 (AT1); damage 1.4e-14; uniform to 1.8e-15; AT1 d exactly 0 below ε_c | met |
+| G2 | optimal profile on a strip [−10 l, 10 l] with d = 1 held on x = 0, c = l/4 … l/64 | max error ≤ 2e-2 at c = l/16; L2 order over l/8 → l/32 ≥ 1.8 (AT2), ≥ 1.3 (AT1); \|Gc_eff/Gc − 1\| ≤ 0.05 at c = l/8; fitted exponent in [0.8, 2.2] | 1.5e-4 (AT2), 6.6e-15 (AT1, nodally exact); order 1.89 (AT2), 2.00 (AT1); 6.5e-4 (AT2), 4.9e-4 (AT1); exponent 2.00 and 2.00 (Gc_eff/Gc − 1 = 0.042 (c/l)² and 0.031 (c/l)²) | met |
+| G2b | toughness of an opening crack: a bar 8 l × 20 l pulled apart from a d = 1 seed line, c = l/4, l/8, l/16 | Gc_eff/Gc − 1 in [0.5, 2.5] × c/(c_w l); successive halving ratio in [1.6, 2.4] | AT2: 0.1375, 0.0678, 0.0627 (ratios 1.10, 1.09, 2.01); AT1: 0.1054, 0.0499, 0.0470 (ratios 1.12, 1.06, 2.01); halving AT2 2.03, **1.08**; AT1 2.11, **1.06** | **registered, not met** for l/8 → l/16 in both models: at c = l/16 two element rows break (ratio 2.0); the first-order rule holds from l/4 to l/8 only |
+| G2b | the same: the last step's reaction | ≤ 1e-6 of the peak (full separation) | 3.2e-2 to 2.3e-1 | **registered, not met**: the rest is the residual stiffness k of the broken row stretched by the whole opening (k E′ U/c ≈ 7e5 Pa of 1e6 Pa at c = l/4); with k = 1e-6 the condition cannot hold |
+| G3 | surfing: mode I field K = √(E′ Gc_eff) moving 2 units along a strip, l = 0.025, c = l/4, 80 steps (AT1, AT2) | crack speed in [0.95, 1.05]; d(fracture energy)/d(tip) within 3 % of Gc_eff; crack within l of its line | registered run in progress. Reduced case (l = 0.05, 30 steps, AT2): speed 1.0005, release 1.0025 Gc_eff, 0.125 l off the line | reduced case: met; registered: pending |
+| G3 | the same: energy balance at every step | \|E_el + E_frac − E_frac(0) − W\| ≤ 0.02 W | reduced case 7.8 %; the first step jumps from zero to the full field, and the trapezoidal work misses the damage formed in it (0.26 of W at l = 0.1); after it each step balances to under 1 % | **registered, not met** (reduced case); registered run pending |
+| G4 | Griffith load of an edge-cracked plate (a = 0.3, initial crack one broken row) against `crack_tip_integrals` on a sharp notch, U_c = U √(Gc_eff/J(U)) | initiation (tip 2 l past a) within 5 % (AT1), 10 % (AT2) of U_c at l/a = 0.05; energy balance ≤ 0.02 W below initiation | registered runs in progress. Reduced case (l/a = 0.1, AT1, no split): 0.952 U_c, balance 1.1e-4 | reduced case: within 5 %; registered: pending |
+| G5 | homogeneous compression, 10 steps to 10 ε_c (AT1) | spectral: d ≤ 1e-12 (equibiaxial, oedometric); volumetric–deviatoric: the closed form with \|dev ε\|² = (2/3) e² to 1e-8; none: oedometric compression equals tension to 1e-10 | spectral d exactly 0; volumetric–deviatoric within 2.8e-15 of its closed form, which reaches d = 0.95 (AT2) and 0.98 (AT1) under compression; none: equal to tension exactly (d up to 0.98) | met |
+| G6 | single-edge-notched shear (1 × 1 mm, notch to the centre, l = 0.015 mm, AT2, spectral, 2000 steps of 1e-5 mm) | kink angle in [−80°, −40°]; reaches the bottom at x in [0.7, 1.0] mm; against the independent implementation (coarse case) | registered run in progress (about 8 s per step on one thread, over the registered 2 h budget) | pending; comparison **not run** |
+| G7 | energy | every staggered half-step lowers E (≤ 1e-12 increase); balance ≤ 0.02 W in stable propagation; brutal jumps measured | no increase in any run (it would raise); balance: see G3, G4; the notched block of G9 1.6e-3 (post hoc); brutal jumps: pending (G6) | see G3 |
+| G8 | resolution | refuse a mesh with every longest edge > l/2; warn on a damaged coarse triangle; no warning in the registered runs | refused (shortest longest-edge 0.566 l); warned (44 triangles, resolution 0.622); no warning (the tests turn the warning into an error) | met |
+| G9 | independent scikit-fem 12.0.2 implementation (stored values, own splits, Newton and L-BFGS-B bounds), damage change 1e-9 | damage ≤ 1e-5, reactions and energies ≤ 1e-6 | bars: reaction 6.3e-9, damage 2.2e-9; strips: damage 3.6e-8, energy 4.8e-15; notched tension (AT2, spectral): reaction 6.0e-10, energies 4.2e-10, damage 7.1e-8 | met for the cases run; the coarse shear case: **not run** (its generator run would take hours with L-BFGS-B), so G6(c) is not decidable |
+| G10 | nine error injections | each caught by a test | all nine caught: I1 (no bound), I2 (AT1 c_w = 2), I6 (g = 1 − d) by G1; I3 (ψ⁻ degraded) by G5; I5 (no resolution check) by G8; I8 (no l in the gradient term) by G2; I9 (eigenvalues swapped in ψ⁺) by G12; I4 (one staggered iteration) and I7 (reaction sign in the work) by the G9 notched case, post hoc targets (G1 does not see the staggering of a displacement-driven homogeneous bar; G3 and G4 are not in CI) | met |
+| G11 | OpenBLAS Haswell and SkylakeX, one thread, and default threads | the CI gates pass in each | 49 passed in each | met |
+| G12 | stress and tangent of the three splits against central differences at d = 0, 0.3, 0.9 (20 random strains; nearly equal principal strains) | ≤ 1e-6 | within 1e-6 | met |
+| cost | CI: the fast checks and the reduced G3 (l = 0.05, 30 steps) and G4 (l/a = 0.1) | ≤ 6 min in all | CI checks 60 to 75 s in all (G1, G2 to c = l/32, G2b at c = l/4, G5, G8, G9, G12, refusals); reduced G3 1300 s and G4 1623 s, so they run only with the registered cases | **registered, not met** (the reduced G3 and G4) |
+
+Post hoc notes:
+
+- G2: on c ≥ l/32 the AT2 profile error stops at 4.5e-5, the truncation exp(−10) of the strip; against the exact
+  profile of the finite strip, cosh((10 l − |x|)/l)/cosh(10), the L2 order is 2.00 at every mesh.
+- The damage subproblem's interior-point start (when 8 active-set sweeps do not settle) was added after the
+  registration: from the previous damage alone the free set grows by one node layer per sweep (AT1 at c = l/64
+  needed over 100 sweeps). The 100-sweep limit and the KKT tolerance are as registered; no registered run raised a
+  cycle or a KKT error.
+- Toughness: Gc_eff/Gc − 1 is set by the broken row (G2b), not by the profile (G2): 0.1375 against 2.6e-3 at
+  c = l/4 (AT2). G3 and G4 use G2b's value at c = l/4.
+
+
+## Limits
+
+- 2D, P1, small strain, quasi-static, one isotropic material. No dynamics, plasticity, cohesive or anisotropic
+  toughness, thermal or hydraulic loads, no adaptive meshing, no P2.
+- Splits in plane strain only. The history-field variant is not offered.
+- No arc-length or crack-length control: a snap-back is passed by a brutal jump within one load step, and the
+  energy released in the jump is not in the trapezoidal external work.
+- The broken element row costs about Gc c / (c_w l) per unit crack length beyond Gc (G2b): the effective
+  toughness of a structured band at c = l/4 is 1.14 Gc (AT2) and 1.11 Gc (AT1). Compare loads with Gc_eff, or
+  refine the band.
+- Alternate minimisation is slow at a crack's onset (thousands of iterations); each iteration factorises the
+  displacement matrix. The registered shear case took hours on one thread.
+- Non-proportional loads (a moving boundary field) are a sequence of solves chained through `initial_damage`;
+  the solver itself multiplies one load pattern by the load factors.
