@@ -1,0 +1,193 @@
+# 2D 반도체 소자 (`semiconductor.steady2d`)
+
+[English](../../../../../packages/simcase/semiconductor2d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+이 형식은 평면 소자의 정상 상태 drift–diffusion을 깊이 1 m당으로, 공개 함수
+[`galerkin.semiconductor.solve_drift_diffusion`](../galerkin/semiconductor.md)으로 풉니다.
+- 전자·정공 연속 방정식과 함께 푸는 Poisson 방정식;
+- Boltzmann 통계, 완전 이온화, 영역마다 상수인 이동도;
+- SRH와 Auger 재결합;
+- P1 삼각형 위의 Scharfetter–Gummel 박스 방법.
+
+이 kind는 그 함수만 부르고 그 결과 클래스만 읽습니다. 그래서 엔진 내부 변수가 바뀌어도 문서는 바뀌지 않습니다.
+
+```python
+from simcase import Document, run
+
+diode = run(Document.load("examples/simcase/semiconductor_pn_diode.json"))
+diode.currents()["anode"]["inward_current"]   # 점마다 A/m, 평형이 먼저; 0.6 V에서 9.59e-3 A/m
+diode.summary()["contacts"]["anode"]["below_rounding"]
+diode.save("out/diode")                       # summary.json, fields.npz, iv.csv
+```
+
+제공되는 예제:
+- [`semiconductor_pn_diode.json`](../../../../../../examples/simcase/semiconductor_pn_diode.json): 2 µm × 0.1 µm의
+  계단형 실리콘 pn 다이오드. 양쪽 모두 1e16 cm⁻³이고 SRH가 있습니다. 양극은 −0.5, 0, 0.2, 0.4, 0.6 V로 훑습니다.
+- [`semiconductor_mos_capacitor.json`](../../../../../../examples/simcase/semiconductor_mos_capacitor.json):
+  10 nm 산화막(ε_r 3.9) 아래의 p형 1e17 cm⁻³ 몸체. 위쪽 게이트(φ_ms = 0 V)를 −1, −0.5, 0, 0.3 V로 훑고, 아래쪽
+  옴 접촉이 몸체를 잡습니다. 전류는 모두 반올림 한계 아래입니다. 커패시터에는 정상 전류가 흐르지 않습니다.
+
+## 기하와 격자
+
+기하는 `2d` 성분 하나인 version 1 블록입니다.
+- `domain`과 `background` 재료;
+- `rect` 특징. 각각 `material`과 선택적인 `element_size`가 있습니다;
+- 영역의 한 변 위에 있는 `segment` 특징. `boundary_tags`
+  (`{"tag": t, "select": {"boundary": {"feature": <segment>}}}`)로 접촉이 됩니다.
+
+변 `left`, `right`, `bottom`, `top`은 각각 경계입니다. 영역은 배경이거나 이름으로 부르는 rect이고, rect가 겹치면
+나중 rect가 이깁니다. 다른 특징 형식은 거부하고(`E-SHAPE`), 영역 밖으로 나가는 rect도 거부합니다.
+
+메시는 simcase의 영역 메시가 아니라 **텐서 격자**입니다.
+- **격자선:** 영역의 변, 모든 rect 모서리, 모든 segment 끝.
+- **분할:** 연속한 두 선 사이를 ⌈길이 / h⌉개로 똑같이 나눕니다. 이 수는 문서의 숫자에서 정확한 유리수로
+  셉니다. 0.9 µm를 0.03 µm로 나누면 30입니다. 배정밀도로는 0.9/0.03 = 30.000000000000004라서 31이 됩니다. h는
+  그 구간을 덮는 rect들과 배경의 `element_size` 중 가장 작은 값이고, 없으면 `mesh.element_size`입니다.
+- **절점 위치:** galerkin의 `layered_rectangle_mesh`처럼 구간 끝은 정확히 선 위에 놓입니다. 각 칸은
+  `rectangle_mesh`처럼 대각선 하나로 나눕니다.
+- **띠 세분화:** `element_size`는 그 rect가 걸친 x와 y의 띠 전체를 세분화합니다.
+- **크기 제한:** 절점이 50,000개를 넘는 격자는 만들기 전에 거부합니다(`mesh.element_size`에서 `E-DOMAIN`).
+
+텐서 격자를 쓰는 이유: 박스 방법에는 그 방법에 대해 Delaunay인 메시가 필요합니다. 축 방향 선 위의 직각삼각형은
+그 조건을 만족하고, 엔진은 meshine의 영역 메시를 거부합니다(galerkin의 검증 기록이 거부를 적어 둡니다).
+
+## 재료
+
+- **모든 재료:** `relative_permittivity`. 정적 해석이므로 허수부가 0이 아닌 복소수는 거부합니다.
+- **반도체:**
+  - `intrinsic_carrier_concentration`(`1/cm^3` 또는 `1/m^3`);
+  - `electron_mobility`와 `hole_mobility`(`cm^2/(V s)` 또는 `m^2/(V s)`);
+  - SRH에는 `electron_lifetime`과 `hole_lifetime`;
+  - Auger에는 `electron_auger_coefficient`와 `hole_auger_coefficient`.
+- **절연체:** `relative_permittivity`만. 절연체 재료의 캐리어 성질은 읽히지 않으므로 거부합니다(`E-UNREAD`).
+
+## 물리 키
+
+- `temperature`: 필수, 기본값 없음.
+- `statistics`: 필수. `"boltzmann"`만 받고, `"fermi_dirac"`은 이름으로 거부합니다(`E-STATISTICS`).
+- `insulator_regions`: 영역 이름 목록.
+- `recombination`: 필수이고, 두 형식 중 하나입니다.
+  - `["srh", "auger"]`에서 고른 목록은 모든 반도체 영역에 적용합니다. `[]`는 재결합이 없다는 뜻입니다;
+  - 객체 `{"srh": [영역], "auger": [영역]}`는 메커니즘마다 영역을 지정합니다.
+
+  나열한 메커니즘은 그 영역 재료에 계수가 있어야 합니다(`E-KEY-MISSING`). 어떤 메커니즘도 읽지 않는 계수는
+  거부합니다(`E-UNREAD`).
+- **도핑** — 다음 중 하나만 씁니다. 둘 다 쓰면 거부합니다(`E-CONTRACT`).
+  - `doping`: 영역 표 `{영역: {"donor_concentration", "acceptor_concentration"}}`.
+    - 빠진 반도체 영역은 거부합니다. 0을 가정하지 않으므로 `"0 1/cm^3"`라고 적습니다.
+    - 절연체의 도핑은 읽히지 않으므로 거부합니다(`E-UNREAD`).
+  - `doping_profile`: `type: "erf_junction"`, `peak_net_concentration`, `junction`, `transition_length`,
+    `axis`(`"x"` 또는 `"y"`), `donors`(`"above"` 또는 `"below"`)로 적는 erf 접합. 순 도핑은
+    N erf((s − s_j)/a)이고, 양수인 곳이 도너입니다.
+- `contacts: {이름: {...}}`:
+  - `type`: `"ohmic"` 또는 `"gate"`;
+  - `boundary`: 변이나 태그;
+  - `voltage`: 값 하나나 목록;
+  - 게이트에는 `work_function_difference`가 필수이므로, 없으면 `"0 V"`라고 적습니다.
+
+  전압 목록이 바이어스 스윕이고, 목록의 길이는 모두 같아야 합니다(`E-BIAS-LENGTHS`). 값 하나는 스윕 내내 그대로
+  둡니다.
+- `method`: `"newton"`(기본값) 또는 `"gummel"`. `bias_step`: 기본값 `"0.05 V"`.
+- `accept`: 다른 kind처럼 경고를 인정합니다.
+
+**스윕.** 엔진은 먼저 모든 접촉을 0 V로 둔 평형을 풉니다. 그다음 모든 접촉을 함께 각 점까지, 한 번에 `bias_step`
+이하씩 올립니다.
+
+**거부**는 풀기 전에, 코드와 경로로 합니다.
+- **접촉:**
+  - `E-CONTACT-MATERIAL`: 반도체에 닿지 않은 절점이 있는 옴 접촉, 또는 반도체에 닿는 게이트;
+  - `E-CONTACT-SPAN`: 한 변의 일부가 아닌 segment, 또는 절점을 함께 쓰거나 같은 경계를 지정한 두 접촉.
+- **`E-HETEROJUNCTION`:** ni가 다른 두 반도체 영역이 모서리를 포함해 격자 절점을 함께 쓰는 경우.
+  `materials.<m>.intrinsic_carrier_concentration`에서 거부합니다. 메시지는 두 영역과 그 절점을
+  `length_unit`으로 적습니다. 엔진은 이종접합을 모델링하지 않습니다.
+- **엔진의 `ValueError`:** 엔진의 말을 그대로 둔 `E-VALUE`.
+
+**도중에 멈춘 스윕.** 엔진이 8번 반으로 줄인 뒤에도 바이어스 한 단계가 실패하면, 실행은
+`physics.<entry>.contacts`에서 `E-SOLVE-STOPPED`를 냅니다. 결과는 돌려주지 않습니다. 메시지에는 다음이 들어갑니다.
+- 실패한 점과 각 접촉의 전압;
+- 마지막으로 수렴한 점(하나도 없으면 "the equilibrium");
+- 엔진의 메시지.
+
+**`W-DEGENERATE`.** 도핑이 하나라도 1e25 m⁻³ 이상이면 `physics.<entry>.doping`에 붙습니다. 300 K 근처의 실리콘에서
+Boltzmann 통계가 맞지 않기 시작하는 곳입니다. 엔진에는 상태 밀도 입력이 없어 다른 재료는 확인할 수 없습니다. 이
+문턱값이 실리콘의 것이므로 거부가 아니라 경고입니다.
+
+## 결과
+
+`SemiconductorRunResult`는 엔진의 스윕(`sweep`), 메시, 격자를 담습니다. 점은 평형이 먼저이고, 그다음 각 바이어스
+점입니다.
+
+**필드**는 절점에서, 점마다 한 행입니다.
+- `electric_potential`;
+- `electron_concentration`과 `hole_concentration`;
+- `electron_quasi_fermi_potential`과 `hole_quasi_fermi_potential`;
+- `recombination_rate`.
+
+캐리어 필드는 엔진이 주는 대로 절연체 절점에서 NaN입니다.
+
+**요약은 접촉과 점마다** 다음을 줍니다.
+- 전압;
+- 안으로 들어오는 전자, 정공, 전체 전류(A/m, `depth`가 있으면 A);
+- `rounding_bound`, 그 전류에 대한 엔진의 반올림 척도;
+- `below_rounding`, |I| ≤ 한계이면 참.
+
+한계 아래의 전류는 누설이 아니라 반올림 잡음입니다. MOS 커패시터의 몸체 전류 약 5e-15 A/m는 한계 2.7e-10 A/m
+아래입니다. 요약에는 다음도 있습니다.
+- 전류 불균형과 그 한계(반올림 척도에 가장 큰 전류의 1e-12를 더한 값);
+- 전위 범위;
+- Newton 반복 횟수.
+
+**`iv.csv`**에는 점마다 한 행이 있습니다. 접촉마다 전압, 전류, 반올림 한계, 표시를 적습니다.
+
+## 검증
+
+`tests/simcase/test_semiconductor2d.py`와 `tests/simcase/test_crosscheck_semiconductor2d_devsim.py`에 구현 전에
+등록한 검사(2026-12-22, 수정 하나)가 있습니다. Linux x86-64, Python 3.12, BLAS 스레드 하나, 2026-12-22에
+측정했습니다. 아래 숫자는 `OPENBLAS_CORETYPE=SkylakeX`와 `Haswell`에서 모두 같습니다. 예외는 0.6 V에서 S5의
+전류(1.46e-13과 1.94e-13)입니다.
+
+| 검사 | 경우 | 기준 | 측정 |
+|---|---|---|---|
+| S1 | 테스트가 만든 메시에서 `solve_drift_diffusion`과 비교: (a) 바이어스 두 개의 계단형 pn 띠; (b) 위쪽 부분 접촉과 0.03 µm로 나누는 0.9 µm 구간이 있고, 두 접촉에 서로 다른 목록을 거는 2D 다이오드; (c) 10 nm 산화막, φ_ms = −0.3 V의 MOS 커패시터 | 절점 같음; 모든 필드의 SHA-256과 모든 전류의 비트 같음 | 셋 모두 같음 |
+| S2 | µm와 m; `1/cm^3`와 `1/m^3`; `cm^2/(V s)`와 `m^2/(V s)`; ns와 s; mV와 V | 바이트까지 같음 | 다섯 모두 같음 |
+| S3 | S1(a, b)와 S4의 모든 점에서 전류 균형; `depth` 1 µm | \|Σ I\| ≤ 1e-12 max\|I\| + 반올림 한계; depth × 깊이당 전류와 정확히 같음 | 모든 점에서 만족; 정확히 같음 |
+| S3 (H2) | −2 V의 계단형 띠 | 표시가 \|I\| ≤ 한계와 같음 | \|I\|/한계 325(양극)와 105(음극), 표시 없음; 평형에서 0.0098, 표시 |
+| S4(a) | G1, 1e22와 1e24 m⁻³의 평형 | n p/ni² − 1 ≤ 1e-9; 내부 전위 ≤ 1e-12 V; 전류 ≤ 1e-10 I_s | 만족 |
+| S4(b) | G2, 1e23 m⁻³의 공핍층 폭 | 2 V_T 항을 넣은 공핍 근사의 1e-3 이내 | 2.1e-4(0 V), 9.0e-5(1 V), 2.8e-5(5 V) |
+| S4(c) | G3, 긴 다이오드의 이상 법칙, 0.10–0.30 V, SRH는 먼 영역에만(`recombination` 객체 형식) | I_0 1e-2 이내, \|m − 1\| ≤ 5e-3 | −1.6e-3; 1.4e-4 |
+| S4(d) | G10, MOS 표면 전위, galerkin 테스트의 가장 고운 메시 | ≤ 1e-3 V | 2.5e-4 V(−1 V), 6.3e-7 V(0 V), 4.3e-7 V(0.5 V) |
+| S5 | DEVSIM 2.13.1의 erf 경사 다이오드(저장 기록)를 µm 문서로, 100 µm × 0.1 µm, 10행 | 전류 상대 1e-6 이하; 모든 절점에서 ψ ≤ 1e-6 V | −2 V에서 1.0e-7, 나머지 ≤ 1e-10; 3.4e-14 V |
+| S5 | 같은 경우: 맨 아래 행의 x를 기록과 비교 | ≤ 1 ulp | **2 ulp: 등록했으나 미충족.** 601개 중 303개가 다름 |
+| S6 | 풀기 전에 코드와 경로로 하는 모든 거부; `E-VALUE`; `E-SOLVE-STOPPED`(2 V의 MOS 게이트); `W-DEGENERATE`와 그 인정 | 모두 | 20개 모두와 세 경우 |
+
+S5의 좌표 기준은 기록의 절점이 µm 숫자에 가장 가까운 배정밀도 값에서 나온다고 가정했습니다. 기록의 49 µm 층 끝은
+4.9000000000000005e-05 m로, 가장 가까운 배정밀도 값보다 1 ulp 위입니다. 그래서 앞쪽 층 안의 균등 간격이 다르게
+반올림됩니다. 이 개수는 보고만 하고 단언하지 않습니다. 전류와 전위 기준은 이 절점에서 만족합니다.
+
+주입한 결함은 각각 등록한 검사로 실행했고, 모두 잡혔습니다.
+- K1, `1/cm^3`를 `1/m^3`로 읽음: S2. S4(a)는 `1/m^3`로 적혀 있어 볼 수 없습니다.
+- K2, 도핑 표를 영역 순서로 적용: S1(b). 그 표는 영역 순서가 아닙니다.
+- K3, 일함수 차의 부호가 반대: S1(c). G10은 φ_ms = 0 V라서 볼 수 없습니다.
+- K4, 격자선 하나만큼 긴 접촉 범위: S1(b).
+- K5, 도너와 억셉터를 바꾼 erf 프로파일: S5.
+- K6, 이종접합 거부를 없앰: S6.
+- K7, depth를 두 번 곱함: S3.
+- K8, 첫 바이어스 점을 평형으로 보고: S1(a).
+- K9, 문서의 µm 숫자로 배정밀도 분할 수를 셈: S1(b). 같은 수를 미터 배정밀도로 세면 9e-7/3e-8 = 30이 정확히
+  나오므로, 그 변형은 우연히 맞습니다.
+- K10, 두 접촉의 전압 목록을 바꿈: S1(b).
+
+## 한계
+
+- **텐서 격자만.** simcase의 영역 메셔(meshine)는 쓰지 않습니다. 엔진이 그 메시를 박스 방법에 대해 Delaunay가
+  아니라고 거부하기 때문입니다. 곡선 도형과 다각형은 적을 수 없고, 세분화는 x와 y의 띠 전체를 덮습니다.
+- **전류 밀도 필드 없음.** 엔진의 공개 결과에는 접촉 전류만 있습니다. 밀도는 엔진 내부의 플럭스로 다시 만들어야
+  하는데, 이 kind는 그것을 읽지 않습니다.
+- **메시 크기 설정 없음.** 50,000 절점 제한은 고정입니다. `max_nodes` 설정(기본값 50,000으로 등록): 등록했으나
+  미충족.
+- **엔진의 한계.** Boltzmann 통계만(`W-DEGENERATE`는 실리콘의 문턱값을 줍니다); 상수 이동도; 온도 하나; 정상
+  상태; 이종접합과 터널링 없음.
+- **Studio:** headless만. Studio는 코드가 붙은 headless 거부로 이 형식을 거부합니다.
+- **스터디 루프 없음.** 스터디는 `{"type": "single"}`이고, 바이어스 스윕은 접촉의 전압 목록입니다.
