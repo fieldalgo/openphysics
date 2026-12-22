@@ -12,6 +12,7 @@ from collections.abc import Mapping
 
 import numpy as np
 
+from . import _double_double as dd
 from . import _p2_geometry as p2
 from .core.backend import is_live
 from .core.checks import finite_scalar, readonly_copy
@@ -174,22 +175,22 @@ def diffusion(scalar, mob):
     local[:, idx, idx] = 0.0
     local[:, idx, idx] = -local.sum(axis=2)
     H = assemble(scalar.cells, scalar.cells, local, (scalar.size, scalar.size))
-    H.element_matrices = (local, scalar.cells)                  # for level_free_product
+    off = ~np.eye(local.shape[1], dtype=bool)                   # for level_free_product: i, j, H_ij with i != j
+    i, j = np.nonzero(off)
+    H.differences = (local[:, i, j].ravel(), scalar.cells[:, i].ravel(), scalar.cells[:, j].ravel(),
+                     dd.Gather(scalar.cells[:, i].ravel(), scalar.size))
     return H
 
 
 def level_free_product(H, p):
-    """H p in extended precision from the element matrices in difference form, sum_j H_ij (p_j - p_i): the
-    rows of H sum to zero, so this is H p without the absolute level of p entering through the rounding of
-    the assembled row sums (which matters for the reactions of a field held near a large constant level)."""
-    local, cells = H.element_matrices
-    wide = np.longdouble
-    values = np.asarray(p, dtype=wide)[cells]                                    # (T, nloc)
-    differences = values[:, None, :] - values[:, :, None]                        # p_j - p_i
-    rows = np.einsum("tij,tij->ti", local.astype(wide), differences)
-    out = np.zeros(H.shape[0], dtype=wide)
-    np.add.at(out, cells, rows)
-    return out
+    """H p of a double-double pair p (galerkin._double_double) from the element matrices in difference form,
+    sum_j H_ij (p_j - p_i): the rows of H sum to zero, so this is H p without the absolute level of p entering
+    through the rounding of the assembled row sums (which matters for the reactions of a field held near a large
+    constant level)."""
+    values, i, j, gather = H.differences
+    hi, lo = dd.add((p[0][j], p[1][j]), (-p[0][i], -p[1][i]))
+    q, e = dd.two_product(values, hi)
+    return gather.sum((q, e + values * lo))
 
 
 def mass(scalar, coefficient):
@@ -417,15 +418,18 @@ def coefficients(scheme, step):
 
 def constrained_solve(A, rhs, fixed, cache, key, what, apply=None):
     """x with x[row] = value for {row: value} in ``fixed`` and A x = rhs on the other rows; the full residual
-    r = A x - rhs (the reactions on the fixed rows). The free block is equilibrated symmetrically by
+    r = A x - rhs (the reactions on the fixed rows). ``rhs`` is an array or a double-double pair: a right-hand side
+    that holds a product (a storage term of the last step) must be a pair, or its rounding enters r. The free block is equilibrated symmetrically by
     1/sqrt(|diagonal|) (rows of very different units, as displacement and pressure rows, then carry comparable
-    rounding) and factored once per ``key``. The solve is refined with residuals in extended precision
-    (np.longdouble) from ``apply`` (x -> A x in long double; by default the stored A), and the returned residual
-    is the same product: with the level-free diffusion product the absolute pressure level does not enter."""
+    rounding) and factored once per ``key``. The solve is refined with residuals in double-double arithmetic
+    (galerkin._double_double: the same bits on every platform) from ``apply`` (a pair x -> the pair A x; by default
+    the stored A), and the returned residual is the same product: with the level-free diffusion product the
+    absolute pressure level does not enter."""
     from scipy.sparse.linalg import splu
     import scipy.sparse as sp
-    wide = np.longdouble
     n = A.shape[0]
+    rhs = rhs if isinstance(rhs, tuple) else (rhs, np.zeros_like(rhs))
+    minus_rhs = -rhs[0], -rhs[1]
     rows = np.array(sorted(fixed), dtype=int)
     values = np.array([fixed[r] for r in rows], dtype=float)
     free = np.setdiff1d(np.arange(n), rows)
@@ -439,19 +443,19 @@ def constrained_solve(A, rhs, fixed, cache, key, what, apply=None):
         except RuntimeError as exc:
             raise ValueError(f"{what}: the system is singular ({exc}); prescribe a value where the field has "
                              "no other anchor") from exc
-        cache[key] = (lu, scale, A.tocsr().astype(wide))
-    lu, scale, full = cache[key]
-    product = (lambda v: full @ v) if apply is None else apply
-    target = rhs.astype(wide)
-    x = np.zeros(n, dtype=wide)
-    x[rows] = values
+        cache[key] = (lu, scale, dd.Product(A) if apply is None else None)
+    lu, scale, stored = cache[key]
+    product = stored if apply is None else apply
+    x = np.zeros(n), np.zeros(n)
+    x[0][rows] = values
     for _ in range(4):                       # the first pass is the plain solve; then refinement
-        r = product(x) - target
-        x[free] -= (scale * lu.solve(scale * r[free].astype(float))).astype(wide)
-    r = product(x) - target
-    xf = x.astype(float)
-    size = np.abs(A) @ np.abs(xf) + np.abs(rhs)
-    rf = r.astype(float)
+        r = dd.add(product(x), minus_rhs)
+        step = scale * lu.solve(scale * r[0][free])
+        x[0][free], x[1][free] = dd.add((x[0][free], x[1][free]), (-step, 0.0))
+    r = dd.add(product(x), minus_rhs)
+    xf = x[0]
+    size = np.abs(A) @ np.abs(xf) + np.abs(rhs[0])
+    rf = r[0]
     if not np.all(np.isfinite(xf)) or (len(free) and np.any(np.abs(rf[free]) > RESIDUAL_TOLERANCE * np.maximum(
             size[free], 1e-300 + 1e-12 * float(np.max(size[free]))))):
         raise ValueError(f"{what}: the system is singular or ill-conditioned (row residual above "
