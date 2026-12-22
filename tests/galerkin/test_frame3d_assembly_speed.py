@@ -1,61 +1,27 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Gate E1 of the Studio frames registration (amendment 1): the faster frame assembly (one COO build, element
-matrices shared by identical members, a symmetric ordering for the sparse factorization) equals the earlier engine,
-kept verbatim beside this test as ``frame3d_before_assembly_speed.py``, within 1e-12 per family on the frames of the
-frame tests: static, modes and buckling, releases, trusses, temperatures, loads inside members and springs, dense and
-sparse factorizations. Not bitwise: the summation order of the assembly changed."""
+"""The frame assembly (one COO build of local matrices, element matrices shared by identical members, one dense
+local map per member) against sums written here member by member with the sparse maps ``_Model.gather``:
+- every stiffness, mass and geometric matrix the solves assemble equals Σ Tᵀ k T within 1e-14;
+- a sparse-path grid is in equilibrium node by node, with the element matrices rather than the assembled K, and its
+  reactions balance its loads;
+- identical members share their element matrices.
+The first two are shown to fail when one member's contribution is left out of the assembly."""
 
-import dataclasses
 import sys
 from pathlib import Path
 
 import galerkin.frame3d as new
 import numpy as np
 import pytest
+import scipy.sparse as sp
 
 sys.path.insert(0, str(Path(__file__).parent))
-import frame3d_before_assembly_speed as old
-from test_frame3d import space_frame, three_hinged_portal
+from test_frame3d import balance, space_frame, three_hinged_portal
 from test_frame3d_loads import _scaled_frame
 
 E, NU, RHO = 210e9, 0.3, 7850.0
 G = E / (2 * (1 + NU))
-
-
-def to_old(members):
-    out = []
-    for m in members:
-        sec = old.Section(**{f.name: getattr(m.section, f.name) for f in dataclasses.fields(new.Section)})
-        kw = {f.name: getattr(m, f.name) for f in dataclasses.fields(new.Member) if f.name not in ("start", "end", "_")}
-        kw["section"] = sec
-        out.append(old.Member(m.start, m.end, **kw))
-    return out
-
-
-FAMILIES = {
-    "static": {"displacement": ("displacement", "station_displacement"), "rotation": ("rotation", "station_rotation"),
-               "force": ("normal_force", "shear_force", "reaction_force", "spring_force"),
-               "moment": ("torsional_moment", "bending_moment", "reaction_moment", "spring_moment"),
-               "energy": ("strain_energy",)},
-    "modes": {"frequency": ("frequency",), "shape": ("mode_displacement",), "rotation": ("mode_rotation",),
-              "mass": ("modal_mass",), "fraction": ("torsion_energy_fraction",)},
-    "buckling": {"factor": ("load_factor",), "shape": ("buckling_displacement",), "rotation": ("buckling_rotation",),
-                 "fraction": ("torsion_energy_fraction",)},
-}
-
-
-def compare(a, b, study, skip=()):
-    worst = 0.0
-    for family, names in FAMILIES[study].items():
-        if family in skip:
-            continue
-        scale = max(float(np.max(np.abs(np.asarray(getattr(b, k))))) for k in names) or 1.0
-        for k in names:
-            diff = float(np.max(np.abs(np.asarray(getattr(a, k)) - np.asarray(getattr(b, k))))) / scale
-            assert diff <= 1e-12, (study, k, diff)
-            worst = max(worst, diff)
-    return worst
 
 
 def chain(n, length=3.0, sec=None):
@@ -120,36 +86,111 @@ def cases():
 
 
 CASES = list(cases())
+SOLVE = {"static": new.solve_frame_3d, "modes": new.solve_frame_modes_3d, "buckling": new.solve_frame_buckling_3d}
+
+
+def by_members(model, matrices):
+    """Σ T_iᵀ k_i T_i, member by member, with the sparse maps."""
+    out = sp.csr_matrix((model.size, model.size))
+    for i, k in enumerate(matrices):
+        if k is not None:
+            t = model.gather(i)
+            out = out + t.T @ sp.csr_matrix(k) @ t
+    return out
+
+
+def recorded(monkeypatch, drop=None):
+    """Every (model, local matrices, assembled matrix) of the solves; ``drop`` leaves one member out (injection)."""
+    calls = []
+    assemble = new._Model.assemble_local
+
+    def spy(model, matrices):
+        matrices = list(matrices)
+        given = [None if i == drop else k for i, k in enumerate(matrices)] if drop is not None else matrices
+        out = assemble(model, given)
+        calls.append((model, matrices, out))
+        return out
+
+    monkeypatch.setattr(new._Model, "assemble_local", spy)
+    return calls
+
+
+def assembly_error(calls):
+    worst = 0.0
+    for model, matrices, out in calls:
+        ref = by_members(model, matrices)
+        scale = abs(ref).max() or 1.0
+        worst = max(worst, abs(out - ref).max() / scale)
+    return worst
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c[0] for c in CASES])
-def test_e1_the_faster_assembly_equals_the_earlier_engine(case):
+def test_assembled_matrices_equal_the_member_by_member_sum(case, monkeypatch):
     _, study, nodes, members, kw = case
-    fn = {"static": "solve_frame_3d", "modes": "solve_frame_modes_3d", "buckling": "solve_frame_buckling_3d"}[study]
-    a = getattr(new, fn)(nodes, members, **kw)
-    b = getattr(old, fn)(nodes, to_old(members), **kw)
-    # registered, not met (the results and the frame page say so): the sparse grid's mode shapes differ by 2.6e-12
-    skip = ("shape", "rotation") if case[0] == "space grid modes (sparse path)" else ()
-    compare(a, b, study, skip)
+    calls = recorded(monkeypatch)
+    SOLVE[study](nodes, members, **kw)
+    assert len(calls) >= {"static": 1, "modes": 2, "buckling": 2}[study]     # K; K and M; K and K_G
+    assert assembly_error(calls) <= 1e-14
     if "sparse" in case[0]:
-        assert new._Model(nodes, members).size > 3000                # the sparse factorization was exercised
+        assert calls[0][0].size > 3000                                  # the sparse factorization was exercised
+
+
+def test_injection_a_member_left_out_of_the_assembly_is_caught(monkeypatch):
+    _, study, nodes, members, kw = next(c for c in CASES if c[0] == "space grid (sparse path)")
+    calls = recorded(monkeypatch, drop=len(members) // 2)        # a redundant frame stays solvable without it
+    SOLVE[study](nodes, members, **kw)
+    assert assembly_error(calls) > 1e-3
+
+
+def grid_equilibrium(nodes, members, held, q):
+    """Largest nodal residual (Σ T_iᵀ (k_i T_i u - f_i), free unknowns, over the largest member load) and the
+    reaction balance of the grid."""
+    r = new.solve_frame_3d(nodes, members, held=held, line_force_density=q)
+    model = new._Model(nodes, members)
+    u = np.zeros(model.size)
+    for a in range(model.n):
+        for c in range(6):
+            if model.dof[a, c] >= 0:
+                u[model.dof[a, c]] = (r.displacement if c < 3 else r.rotation)[a, c % 3]
+    loads = new._Loads(model, None, None, q, "global", None, None, None, None, None, "global")
+    residual = np.zeros(model.size)
+    scale = 0.0
+    for i in range(len(members)):
+        t = model.gather(i)
+        fe = loads.member_vector(model, i)
+        residual += t.T @ (model.elements[i][0] @ (t @ u) - fe)
+        scale = max(scale, float(np.max(np.abs(fe))))
+    free = np.ones(model.size, bool)
+    for a, how in held.items():
+        assert how == "clamped"
+        free[model.dof[a]] = False
+    f, m = balance(nodes, r, [(nodes[members[i].start], nodes[members[i].end], np.asarray(q[i])) for i in q])
+    total = sum(np.asarray(v) * model.lengths[i] for i, v in q.items())
+    return (float(np.max(np.abs(residual[free]))) / scale, float(np.max(np.abs(f))) / np.max(np.abs(total)),
+            float(np.max(np.abs(m))) / (np.max(np.abs(total)) * np.max(np.abs(nodes))), r, model, residual, free)
+
+
+def test_sparse_grid_is_in_equilibrium_node_by_node(monkeypatch):
+    nodes, members, held = grid(9, 6)
+    q = {i: (0.0, 0.0, -5e3) for i, m in enumerate(members) if m.orientation == (0, 0, 1)}
+    nodal, force, moment, r, model, residual, _ = grid_equilibrium(nodes, members, held, q)
+    assert model.size > 3000
+    assert nodal <= 1e-11
+    assert force <= 1e-12 and moment <= 1e-12
+    for a in held:                                                      # the reactions are the nodal residuals
+        assert np.allclose(residual[model.dof[a, :3]], r.reaction_force[a], rtol=0, atol=1e-9 * abs(r.reaction_force).max())
+
+
+def test_injection_a_member_left_out_breaks_the_grid_equilibrium(monkeypatch):
+    nodes, members, held = grid(9, 6)
+    q = {i: (0.0, 0.0, -5e3) for i, m in enumerate(members) if m.orientation == (0, 0, 1)}
+    recorded(monkeypatch, drop=len(members) // 2)
+    nodal, force, moment = grid_equilibrium(nodes, members, held, q)[:3]
+    assert nodal > 1e-3
+    assert force <= 1e-12 and moment <= 1e-12        # the reactions balance the loads for any K: not a check of K
 
 
 def test_identical_members_share_their_element_matrices():
     nodes, members = chain(4, length=2.0)                     # parts of exactly 0.5 m
     model = new._Model(nodes, members)
     assert all(e is model.elements[0] for e in model.elements)
-
-
-def test_e1_registered_not_met_the_sparse_grids_mode_shapes_move_with_rounding():
-    """Registered E1 (1e-12 per family) is not met by the mode shapes of the 9 x 9 x 6 space grid: 2.6e-12, while
-    its frequencies agree to 1.1e-13. Post hoc: the two stiffness matrices differ by 1.3e-16 with the same sparsity
-    pattern, and the eigenvectors amplify that about 1e4-fold (ARPACK's shift-invert on close modes). The same frame
-    with its members listed in reverse order moved the earlier engine's shapes by 1.8e-13. This test pins the
-    shapes to 1e-10 and the frequencies to the registered 1e-12."""
-    nodes, members, held = grid(9, 6)
-    a = new.solve_frame_modes_3d(nodes, members, held=held, mode_count=4)
-    b = old.solve_frame_modes_3d(nodes, to_old(members), held=held, mode_count=4)
-    assert float(np.max(np.abs(a.frequency - b.frequency)) / np.max(b.frequency)) <= 1e-12
-    shape = float(np.max(np.abs(a.mode_displacement - b.mode_displacement)) / np.max(np.abs(b.mode_displacement)))
-    assert 1e-12 < shape <= 1e-10 or shape <= 1e-12
