@@ -9,6 +9,7 @@ ladder (--quick) with the coarser bounds registered for the test suite.
 import numpy as np
 
 import verification_plate_cracks as plate_cracks
+import verification_skew_plate as skew_plate
 
 
 def test_centre_crack_short_ladder():
@@ -31,3 +32,11 @@ def test_cracked_plates_follow_the_stated_geometry():
         faces = mesh.nodes[mesh.boundary_edges['crack']]
         length = np.linalg.norm(faces[:, 1] - faces[:, 0], axis=1).sum()
         assert np.isclose(length, 2*np.linalg.norm(np.subtract(end, start)), rtol=1e-6)
+
+
+def test_skew_plate_short_ladder():
+    """NAFEMS LE6 as quoted: 0.802 MPa; 6 % on the short ladder. The two criteria of the full ladder are
+    recorded in the documentation with their verdicts and are not asserted here."""
+    values = [skew_plate.solve(n)["principal stress"] for n in skew_plate.CI_LADDER]
+    print("skew plate:", values)
+    assert abs(values[-1] - 0.802) <= 0.06*0.802
