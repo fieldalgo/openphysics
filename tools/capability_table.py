@@ -317,6 +317,8 @@ ROWS: tuple[Row, ...] = (
         "2D", "steady", "nonlinear", G + "fsi.md#validation"),
     Row("fluids", "Compressible inviscid flow (Euler equations)", "압축성 비점성 유동(Euler 방정식)",
         ("compressible_flow",), (), "2D", "transient", "nonlinear", G + "compressible_flow.md#validation"),
+    Row("fluids", "Natural convection (Boussinesq, laminar)", "자연 대류(Boussinesq, 층류)", ("buoyant_flow",), (),
+        "2D", "steady", "nonlinear", G + "buoyant_flow.md#validation"),
     # Chemistry: species transport and electrochemistry
     Row("chemistry", "Transport of diluted species with reactions", "반응이 있는 희석 화학종의 수송",
         ("species_transport",), (), "2D", "steady, transient", "nonlinear", G + "species_transport.md#validation"),
