@@ -535,3 +535,25 @@ def test_x2_a_stopped_path_carries_the_converged_result():
         else:
             assert np.array_equal(a, b), name
     assert np.array_equal(error.displacement, partial.displacement)
+
+
+@pytest.mark.parametrize("quadratic", [False, True])
+def test_the_jacobian_history_is_det_f_at_every_converged_factor(quadratic):
+    """jacobian_history (added with the simcase kind, whose summary reports the smallest det F per factor): its
+    last row is jacobian bit for bit, and each row equals the jacobian of a solve stopped at that factor."""
+    lin = box_mesh(1.0, 0.5, 0.5, 2, 1, 1)
+    mesh = QuadraticMesh3D(lin) if quadratic else lin
+    held = {}
+    for c, tag in enumerate(("x0", "y0", "z0")):
+        held.update({(int(n), c): 0.0 for n in np.unique(np.ravel(mesh.tagged_faces[tag]))})
+    held.update({(int(n), 0): 0.3 for n in np.unique(np.ravel(mesh.tagged_faces["x1"]))})
+    kwargs = dict(youngs_modulus=E, poisson_ratio=NU, yield_stress=SY, isotropic_hardening_modulus=1e10,
+                  prescribed_displacement=held)
+    factors = [0.5, 1.0, 0.9]
+    result = solve_finite_strain_j2_plasticity_3d(mesh, load_factors=factors, **kwargs)
+    assert result.jacobian_history.shape == (len(result.load_factor), len(result.jacobian))
+    assert np.array_equal(result.jacobian_history[-1], result.jacobian)
+    for k in range(len(result.load_factor) - 1):
+        prefix = solve_finite_strain_j2_plasticity_3d(mesh, load_factors=list(result.load_factor[:k + 1]), **kwargs)
+        assert np.array_equal(result.jacobian_history[k], prefix.jacobian), k
+    assert len(set(map(float, result.jacobian_history.min(axis=1)))) == len(result.load_factor)
