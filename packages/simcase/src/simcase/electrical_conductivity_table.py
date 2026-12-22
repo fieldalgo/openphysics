@@ -6,10 +6,11 @@ kinds that evaluate a conductivity at a temperature (``joule.temperature2d`` reg
 
 The reader gives the record's printed points as ``{"model": "temperature_table", "temperature": [...],
 "values": [...], "interpolation": "reciprocal_of_linear", "record": "physmat:<record>"}`` (SI: K and S/m). It
-becomes galerkin's ``temperature_joule_heating.ConductivityModel`` as physmat evaluates the table: the resistivity
-1/sigma linear between the points, sigma its reciprocal, dsigma/dT = -sigma^2 times the resistivity slope of the
-interval (at a point, the interval to its right; at the last point, the last interval), and the range the first
-and last temperatures. Nothing is extrapolated: a temperature outside the range is refused, naming the record.
+becomes galerkin's ``temperature_joule_heating.ConductivityModel`` that evaluates what physmat does: the
+resistivity rho = 1/sigma linear between the points and sigma its reciprocal, dsigma/dT = -sigma^2 drho/dT with
+drho/dT the slope of the interval (at a point, the interval to its right; at the last point, the last interval),
+and the range the first and last temperatures. Nothing is extrapolated: a temperature outside the range is refused,
+naming the record.
 """
 from __future__ import annotations
 
