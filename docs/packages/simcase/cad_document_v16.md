@@ -201,7 +201,7 @@ the worker knows and is refused with `CAD_WORKER` (it does not happen with the p
 |---|---|
 | 186 manifold solid B-rep | a solid |
 | 144 trimmed and 143 bounded surfaces | faces, sewn into a shell by their shared edges; a shell that closes is a solid, else an open body (`open`, section 4.4) |
-| 124 transformation matrix | placements; every 124 that an entity uses must be rigid (a mirror or a scale is `placement`, section 4.2) |
+| 124 transformation matrix | placements: every 124 that places a body (the transform of a 186 solid, a 308 or 408 subfigure, or a 402 group, and the 124s that transform it in turn) must be rigid (a mirror or a scale is `placement`, section 4.2); a 124 that frames a curve, a point or a surface is geometry and is read, the kernel transforming its points as given |
 | 314 colour definitions and the directory entry's colour number | `appearance.color` |
 | 406 form 15 (name), else a 308's own name, else the directory entry's label | `name` |
 | 402 associativity of forms 1, 7, 14 and 15, 308 subfigure definition and 408 singular subfigure instance | the product tree (section 4.2) |
