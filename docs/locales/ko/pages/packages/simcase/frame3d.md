@@ -132,9 +132,10 @@ physmat이 상수로 주는 E, ν, 밀도, 열팽창을 씁니다.
 | 키 | 유형 | 뜻 |
 |---|---|---|
 | `held` | 모두 | `{절점: ["clamped"] 또는 ["pinned"] 또는 성분 목록}`, 0으로 잡음 |
+| `springs` | 모두 | `{절점: {"uz": "5 kN/mm", "ry": "2 kN m"}}`: 전역 축의 탄성 지지(병진 N/m, 회전 rad당 N m). 잡거나 지정한 성분에는 거부 |
 | `prescribed` | 정적, 좌굴 | `{절점: {"uz": "2 mm", "ry": "0.01 rad"}}` |
 | `nodal_loads` | 정적, 좌굴 | 전역 축의 `[{"node": n, "force": [..], "moment": [..]}]`, 절점마다 한 항목 |
-| `member_loads` | 정적, 좌굴 | `[{"member": m, "line_force_density": [..], "axes": "global" 또는 "local", "temperature_change": ΔT, "temperature_gradient": [dT/dy, dT/dz]}]`. 한 부재의 선 하중은 더해집니다 |
+| `member_loads` | 정적, 좌굴 | 부재 하중 목록. 각각 `axes`가 `"global"`(없으면) 또는 `"local"`: 선·온도 하중 `{"member": m, "line_force_density": [..], "temperature_change": ΔT, "temperature_gradient": [dT/dy, dT/dz]}`; 선형·부분 선 하중 `{"member": m, "from": d₁, "to": d₂, "line_force_density": [..], "line_force_density_end": [..]}`(`from`과 `to`가 없으면 부재 전체, `line_force_density_end`가 없으면 균일); 집중 하중 `{"member": m, "distance": d, "force": [..], "moment": [..]}`, 0 < d < L. 거리는 부재 시작에서 잰 길이입니다. 한 부재의 하중은 더해집니다 |
 | `gravitational_acceleration` | 정적, 좌굴 | [x, y, z]: 부재마다 전역 축의 ρ A g |
 | `station_count` | 정적 | galerkin 부재마다 결과를 보고하는 점 수(없으면 11) |
 | `mode_count` | 고유진동, 좌굴 | 꼭 줘야 함 |
@@ -144,6 +145,8 @@ physmat이 상수로 주는 E, ν, 밀도, 열팽창을 씁니다.
 - 국소 선 하중은 부재 자신의 축(`galerkin.frame3d.member_axes`)으로 전역 축으로 바꿉니다. 그래서 국소 하중, 전역 하중,
   중력이 한 부재에 함께 걸릴 수 있습니다.
 - 트러스 부재는 가로 선 하중을 받지 않으므로, 자중은 양 끝 절점에 ρ A g L/2씩 둡니다.
+- 여러 조각으로 나눈 부재에서 집중 하중은 그것이 놓인 조각에, 또는 놓인 내부 절점에 들어갑니다. 부분·선형 하중은 조각의 끝에서
+  잘리고, 그 점의 값은 보간합니다.
 - 고유진동은 하중을 받지 않습니다.
 - 좌굴 문서에는 하중이 적어도 하나 있어야 하고, 어떤 부재도 압축하지 않는 하중은 엔진이 거부합니다.
 
@@ -164,7 +167,7 @@ physmat이 상수로 주는 E, ν, 밀도, 열팽창을 씁니다.
 | `station_displacement`, `station_rotation` | (M, S, 3) | 지점에서 요소의 정확한 장, 전역 축 |
 | `normal_force`, `shear_force`, `torsional_moment`, `bending_moment` | (M, S), (M, S, 2), (M, S), (M, S, 2) | 국소 축, +x̂ 면 |
 | `normal_stress`, `section_point_offsets` | (ΣP, S), (M + 1,) | 부재마다 단면점의 σ(행 `offsets[m]:offsets[m+1]`) |
-| `reaction_force`, `reaction_moment`, `applied_force`, `applied_moment` | (N, 3) | 전역 축 |
+| `reaction_force`, `reaction_moment`, `applied_force`, `applied_moment`, `spring_force`, `spring_moment` | (N, 3) | 전역 축 |
 
 고유진동은 `frequency`, `mode_displacement`, `mode_rotation`, `modal_mass`, `torsion_energy_fraction`을 저장합니다. 좌굴은
 `load_factor`, `buckling_displacement`, `buckling_rotation`, `torsion_energy_fraction`과 사전 응력 상태의 `normal_force`를
@@ -178,8 +181,8 @@ physmat이 상수로 주는 E, ν, 밀도, 열팽창을 씁니다.
 - `maximum_normal_stress`: 단면점이 있는 부재마다 부재를 따라 정확한 최대 |σ|와 그 위치·단면점. 지점에서만이 아니라
   끝이나 σ 이차식의 꼭짓점에서 구합니다. `maximum_normal_stress_not_available`에는 단면점이 없는 부재(`section_points`
   없는 general 단면)를 적습니다;
-- `reactions`: 잡거나 지정한 절점의 반력, 이름별;
-- `equilibrium_residual`: |Σ 가한 하중 + Σ 반력 + Σ 분포 하중|을 크기의 합으로 나눈 값, 힘과 원점에 대한 모멘트
+- `reactions`: 잡거나 지정한 절점의 반력, `springs`: 스프링의 힘과 모멘트, 절점 이름별;
+- `equilibrium_residual`: |Σ 가한 하중 + Σ 반력 + Σ 스프링 + Σ 부재 하중|을 크기의 합으로 나눈 값, 힘과 원점에 대한 모멘트
   각각.
 
 고유진동과 좌굴은 진동수·모드 질량 또는 하중 계수와 `torsion_energy_fraction`을 적습니다.
@@ -207,3 +210,6 @@ member", "node 1 (tip)". 기구이면 자유 운동을 밝힙니다.
 | D1, D4 | 요약의 최대 변위 5wL⁴/384EI + wL²/8κGA와 최대 응력 (wL²/8) c/I | 1e-10, 1e-12 | 충족 |
 
 거부(`R`)와 부재 위 절점 정보(`R2`)는 코드와 경로까지 시험합니다.
+`tests/simcase/test_mechanics_frame_loads.py`는 부재 안의 하중과 스프링을 확인합니다: 문서와 엔진 호출이 같음(모든 배열의
+SHA-256), mm와 kN로 쓴 같은 골조(1e-12), 내부 절점에 하중이 있는 나눈 부재를 부재 하나와 비교(1e-10), 평형 잔차(1e-10),
+스프링이 있는 고유진동, 거부 12개.
