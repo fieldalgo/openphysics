@@ -113,8 +113,9 @@ MATERIAL_READERS = {
                              "physics reads"}
     for name in ("elasticity_tensor", "piezoelectric_stress_coefficient")}
 MATERIAL_READERS.update({
-    name: {"read_types": ["mechanics.plasticity3d"],
-           "unread_message": f"{name} is read by mechanics.plasticity3d only; give the property the physics reads"}
+    name: {"read_types": ["mechanics.plasticity3d", "mechanics.finite_strain_plasticity3d"],
+           "unread_message": f"{name} is read by mechanics.plasticity3d and mechanics.finite_strain_plasticity3d "
+                             "only; give the property the physics reads"}
     for name in ("yield_stress", "isotropic_hardening_modulus", "kinematic_hardening_modulus")})
 MATERIAL_READERS.update({
     name: {"read_types": ["piezoelectric.harmonic3d"],

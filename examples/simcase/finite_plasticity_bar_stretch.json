@@ -1,0 +1,32 @@
+{
+  "openphysics": "0.3",
+  "name": "Steel bar stretched to 1.5 times its length and partly unloaded",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "bar": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 40, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 10},
+        "background": {"material": null},
+        "features": [
+          {"name": "bar", "type": "layers", "z0": 0,
+           "layers": [{"name": "steel", "thickness": 10, "material": "steel"}]}
+        ]
+      }
+    }
+  },
+  "materials": {
+    "steel": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3, "yield_stress": "250 MPa",
+              "isotropic_hardening_modulus": "10 GPa"}
+  },
+  "physics": {
+    "stretch": {
+      "type": "mechanics.finite_strain_plasticity3d",
+      "supports": {"left": "roller", "bottom": "roller", "z0": "roller"},
+      "prescribed_displacement": {"right": {"x": "20 mm"}},
+      "load_factors": {"values": [0.25, 0.5, 0.75, 1, 0.99]}
+    }
+  },
+  "mesh": {"element_size": "5 mm"}
+}

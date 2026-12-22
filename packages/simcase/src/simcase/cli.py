@@ -112,16 +112,22 @@ def main(argv=None) -> int:
 
 
 def _derive(args) -> int:
-    from .derived import DerivedError, evaluate, format_lines, resolve_requests
+    from .derived import DerivedError, evaluate, format_lines, load_result, resolve_requests, stopped_note
     try:
         raw = json.loads(Path(args.requests).read_text(encoding="utf-8"))
-        values = evaluate(Path(args.result), resolve_requests(raw))
+        result = load_result(Path(args.result))
+        values = evaluate(result, resolve_requests(raw))
     except (OSError, json.JSONDecodeError, DerivedError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    note = stopped_note(result)
     if args.json:
+        if note:
+            print(note, file=sys.stderr)
         print(json.dumps(values, allow_nan=False))
     else:
+        if note:
+            print(note)
         for line in format_lines(values):
             print(line)
     return 0
@@ -148,6 +154,23 @@ def _run(args, doc) -> int:
             return 1
     try:
         result = run(doc, verbose=not args.quiet)
+    except DocumentError as exc:
+        partial = getattr(exc, "partial", None)
+        if partial is None:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        # a load path that stopped early: the converged part is saved, and the run still fails
+        try:
+            partial.save(out)
+        except (OSError, ValueError, RuntimeError) as save_exc:
+            print(f"error: {exc}", file=sys.stderr)
+            print(f"error: the converged part could not be saved: {save_exc}", file=sys.stderr)
+            return 2
+        stopped = partial.summary()["stopped"]
+        print(f"error: {exc}", file=sys.stderr)
+        print(f"error: stopped at load factor {stopped['at_load_factor']['value']:.12g} (target "
+              f"{stopped['target']['value']:.12g}); the converged part is in {out}/", file=sys.stderr)
+        return 2
     except JouleConvergenceError as exc:
         print(json.dumps(failure_evidence(exc, method=document_iteration_method(doc)), allow_nan=False), file=sys.stderr)
         return 1
@@ -171,13 +194,25 @@ def _run(args, doc) -> int:
         files.append("fields.npz")
     if results.get("plots", True):
         files.append("results.png")
+    files += [name for name in getattr(result, "extra_files", ()) if (out / name).exists()]
     print(f"results written to {out}/  ({', '.join(files)})")
     if getattr(result, "derived", None):
         from .derived import format_lines
         print("derived values:")
         for line in format_lines(result.derived):
             print(f"  {line}")
+    late = [d for d in getattr(getattr(result, "doc", None), "diagnostics", ()) if d.severity == "warning"
+            and d.acknowledged is None and d.code in LATE_WARNINGS]
+    if getattr(args, "strict", False) and late:
+        print(f"error: refused under --strict: the run raised {', '.join(sorted({d.code for d in late}))} "
+              "(unacknowledged); the results are written; acknowledge it with accept, or run without --strict",
+              file=sys.stderr)
+        return 3
     return 0
+
+
+#: warnings a kind raises after its solve (the document's own warnings are checked before it)
+LATE_WARNINGS = frozenset({"W-P1-LOCKING"})
 
 
 # -- format 0.3 -----------------------------------------------------------------------------------
