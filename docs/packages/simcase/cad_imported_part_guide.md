@@ -38,7 +38,38 @@ Choose **File › Import CAD file…** and pick the STEP file. Studio lists its 
 Import all five. Under **Touching bodies**, every pair that should conduct heat and force must be listed. Touching bodies are
 bonded unless you separate them. A pair that is missing has a gap in the CAD file: close it there.
 
-## 3. Materials, power and cooling
+## 3. Clean up small shapes, and add air if you need it
+
+This package needs neither step; go on to section 4. A machined or moulded part often needs the first one. Both are under
+**Clean-up and regions** in the inspector, and nothing changes until you press **Apply**.
+
+**Remove small features.** Small holes, fillets and chamfers set their own small elements and cost time.
+
+1. Under **Feature** choose **Remove small features**, and under **Body** the part.
+2. Give the **Largest hole diameter (mm)**, **Largest fillet radius (mm)** and **Largest chamfer width (mm)** to remove. Studio
+   proposes 0.05 × the mesh size; type your own. An empty box leaves that kind alone.
+3. Press **Preview**. Studio lists every group it found. Tick **Keep** beside each one that matters: a hole that carries a
+   bolt or a flow, a fillet where you will read the stress, a hole or edge you want to cool or hold.
+4. Compare the volume, area and face count before and after. Tick the box **I have checked this change** and press
+   **Apply** in the bar over the view.
+
+If some groups cannot be removed, the preview is refused and lists them. Press **Keep the … groups that cannot be removed, and
+preview again** to remove the rest.
+
+Do not remove a fillet and then read the stress there: a sharp inner corner has no finite peak stress. To see what a
+clean-up changed, solve both versions once at the same element size.
+
+**Add a region around the part.** Use this when heat must also pass through still air, a gel or a potting compound.
+
+1. Under **Feature** choose **Enclosure**, then a **Shape** (**Box**, **Cylinder** or **Sphere**) and a **Margin** in mm.
+2. Leave **Leave out the enclosed bodies** ticked, so that the new body has the part's shape cut out of it.
+3. Press **Preview**, check the volume, then **Apply**. A new body appears; give it its own material in the next section.
+4. Set the outside temperature or cooling on the faces of the new body, not on the part inside it.
+
+The new body only conducts heat. Air that moves carries far more, so for a part cooled by moving air set convection on the
+part's own faces instead, as this guide does. **Cavity** fills a closed void inside a body in the same way.
+
+## 4. Materials, power and cooling
 
 Give each body its material from the table, with density 2000 kg/m³ and specific heat 900 J/(kg·K) (a steady solve does not
 use them). Then set, on faces picked in the view:
@@ -47,14 +78,14 @@ use them). Then set, on faces picked in the view:
 - the top of the mould: convection, 50 W/(m²·K), ambient 298.15 K;
 - the underside of the substrate: convection, 800 W/(m²·K), ambient 298.15 K.
 
-## 4. Supports and the study
+## 5. Supports and the study
 
 - **Symmetry** on the faces at x = 0 of the substrate, attach, die and mould, and on their faces at y = 0.
 - A **prescribed displacement** with z = 0 on the underside of the post.
 
 Add a **Thermo-structural** study with the stress-free temperature 448.15 K, the temperature at which the mould cured.
 
-## 5. Choose the element size: do not keep the default
+## 6. Choose the element size: do not keep the default
 
 The target size starts at 2 mm for every model, whatever its size. For a thin part that is far too coarse. Studio solves
 with linear tetrahedra, which are too stiff in bending, so a coarse mesh gives **too little warpage and no warning**.
@@ -68,7 +99,7 @@ with linear tetrahedra, which are too stiff in bending, so a coarse mesh gives *
 
 Choose **Run study**.
 
-## 6. Check the result
+## 7. Check the result
 
 **1. Heat balance.** The two cooled faces must carry the heat you put in. Here they carry 0.5 W together. If they do not, a
 source or a power is wrong.
@@ -99,7 +130,7 @@ when a third size confirms that the changes shrink.
 the heat left evenly through the underside, the convection alone would give 1 / (800 × 0.016²) = 4.9 K/W. The result must be
 larger, since heat has to spread from the die, and it is.
 
-## 7. Before you use it on your own part
+## 8. Before you use it on your own part
 
 - **Do not read peak stress at a corner where two materials meet.** In a linear model it grows without limit as the mesh is
   refined. Read deflections, average stresses or stresses away from the corner.
