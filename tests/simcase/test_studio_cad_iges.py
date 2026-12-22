@@ -706,21 +706,20 @@ def test_a_damaged_global_section_is_refused_since_it_states_the_unit(worker, ho
         False, "CAD_IMPORT", "read", "G"), reply
 
 
-@pytest.mark.parametrize("how", ["missing", "doubled"])
-def test_a_directory_card_too_few_or_too_many_is_reported(worker, how):
-    """The last solid's entry loses its half: it was left out of the listing without a word."""
-    text = assembly()[0]
-    whole = iges_list(worker, text)
-    reply = iges_list(worker, _damage(text, "D", how, {"missing": -1, "doubled": -3}[how]))
-    assert reply["ok"] is True and len(reply["solids"]) < len(whole["solids"]), reply
-    assert not any("Directory section" in w for w in whole["warnings"])
-    note = [i for i in reply["issues"] if "Directory section" in i["message"]]
-    assert [i["code"] for i in note] == ["file"] and note[0]["message"] in reply["warnings"]
+@pytest.mark.parametrize("how, at", [("missing", -1), ("missing", 0), ("doubled", -3), ("swapped", 4)])
+def test_a_damaged_directory_section_is_refused_since_every_pointer_is_a_place_in_it(worker, how, at):
+    """With the last solid's entry short of a card, that solid was left out of the listing without a word."""
+    reply = iges_list(worker, _damage(assembly()[0], "D", how, at))
+    assert (reply["ok"], reply["code"], reply["params"]["reason"], reply["params"]["section"]) == (
+        False, "CAD_IMPORT", "read", "D"), reply
 
 
 def test_blank_sequence_numbers_are_not_judged(worker):
-    lines, cards = _section(box()[0], "G")
-    for k in cards:
-        lines[k] = lines[k][:73] + " " * 7
-    reply = iges_list(worker, "\n".join(lines))
+    text = box()[0]
+    for letter in "GD":
+        lines, cards = _section(text, letter)
+        for k in cards:
+            lines[k] = lines[k][:73] + " " * 7
+        text = "\n".join(lines)
+    reply = iges_list(worker, text)
     assert reply["ok"] is True and reply["solids"][0]["measure"]["volume"] == pytest.approx(1000, rel=1e-9)

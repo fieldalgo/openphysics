@@ -205,6 +205,14 @@ pub fn prepare(text: &str) -> Result<Prepared, Error> {
         let message = "The IGES file is damaged: the cards of its Global section, which states its unit, are not numbered 1, 2, 3 and so on (a card is missing, doubled or out of place)";
         return Err(refused("read", message, json!({"message": message, "section": "G"})));
     }
+    // Entities are pairs of Directory cards, named by their place, and every pointer in the file is such a
+    // place: with one card too few or too many the wrong halves are paired from there on, and what they were (a
+    // solid, say) is lost or becomes something else.
+    let d_cards = cards.iter().filter(|l| l.as_bytes().get(72) == Some(&b'D')).count();
+    if d_cards % 2 == 1 || !in_sequence(&cards, b'D') {
+        let message = "The IGES file is damaged: the cards of its Directory section, which lists its entities, are not pairs numbered 1, 2, 3 and so on (a card is missing, doubled or out of place)";
+        return Err(refused("read", message, json!({"message": message, "section": "D"})));
+    }
     let global: String = cards.iter().filter(|l| l.as_bytes().get(72) == Some(&b'G')).map(|l| l.get(0..72).unwrap_or("")).collect();
     let g = global_fields(&global);
     let delim = g[0].chars().next().unwrap_or(',');
@@ -225,12 +233,6 @@ pub fn prepare(text: &str) -> Result<Prepared, Error> {
     rigid(&cards, p_start, &des, delim, rdelim)?;
     let unit = unit_name(g.get(13).map(String::as_str).unwrap_or(""), g.get(14).map(String::as_str).unwrap_or(""));
     let mut notes = Vec::new();
-    // Entities are pairs of Directory cards, named by their place: one card too few or too many pairs the
-    // wrong halves from there on, and what they were (a solid, say) is lost without a word.
-    let d_cards = cards.iter().filter(|l| l.as_bytes().get(72) == Some(&b'D')).count();
-    if d_cards % 2 == 1 || !in_sequence(&cards, b'D') {
-        notes.push("The Directory section is damaged: its cards are not pairs numbered 1, 2, 3 and so on (a card is missing, doubled or out of place), so solids may be missing or wrong".to_string());
-    }
     for e in des.iter().filter(|e| e.typ == 104 && e.form == 0) {
         let p = parameters(&cards, p_start, e, delim, rdelim);
         let c = |k: usize| p.get(k).and_then(|s| real(s)).unwrap_or(0.0);
