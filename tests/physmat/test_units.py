@@ -1346,7 +1346,8 @@ ELECTROCHEMISTRY_MENUS = {"concentration": ("mol/m^3", "mmol/cm^3"), "diffusion_
                           # porous electrodes
                           "porosity": ("1",), "effective_transport_factor": ("1",),
                           "specific_interfacial_area": ("1/m", "1/cm"), "current_source_density": ("A/m^3",)}
-ELECTROCHEMISTRY_OUTPUT_ONLY = {"species_rate_per_depth": "mol/(m s)", "faradaic_current_per_depth": "A/m"}
+ELECTROCHEMISTRY_OUTPUT_ONLY = {"species_rate_per_depth": "mol/(m s)", "faradaic_current_per_depth": "A/m",
+                               "cell_peclet_number": "1"}
 # The registry additions of simcase's electrochemistry2d kind: the document inputs of an electrode reaction and the
 # overpotential and balance results.
 ELECTROCHEMISTRY_DOCUMENT_MENUS = {"stoichiometric_number": ("1",), "reaction_order": ("1",),
@@ -2011,10 +2012,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("arc_angle", "angular_velocity", "radius"):
         assert units.quantity(name).places == ("document", "api"), name
     assert units.quantity("torque").places == ("result",) and units.quantity("induced_voltage").places == ("result",)
+    # its convection adds cell_peclet_number (result, with the maximum_ statistic): 498 and 658 until then.
+    assert units.quantity("maximum_cell_peclet_number").places == ("result",)
     # simcase's electrochemistry2d kind gives the document place to the engine's inputs and to electrical_conductivity
     # (a porous electrode's solid phase in a physics entry), the minimum_ and maximum_ statistics to concentration,
     # and adds stoichiometric_number, reaction_order, electron_number (document), overpotential (result, maximum_),
-    # relative_charge_balance and relative_species_balance (results): 498 and 658 until then.
+    # relative_charge_balance and relative_species_balance (results): 499 and 660 until then.
     for name in ("concentration", "diffusion_coefficient", "species_flux", "exchange_current_density",
                  "anodic_transfer_coefficient", "cathodic_transfer_coefficient", "charge_number",
                  "equilibrium_potential", "electrode_potential", "porosity", "effective_transport_factor",
@@ -2024,7 +2027,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("electron_number").kind == "count"
     assert units.quantity("maximum_overpotential").places == ("result",)
     assert {"minimum_concentration", "maximum_concentration"} <= names
-    assert len(units._ENTRIES) == 504 and len(names) == 667
+    assert len(units._ENTRIES) == 505 and len(names) == 669
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

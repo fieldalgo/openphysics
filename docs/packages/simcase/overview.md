@@ -82,6 +82,7 @@ prints a supplied example.
 | `em.induction_heating3d` | Steady induction heating of one `3d` component: stranded solenoid coils drive 3D eddy currents (lowest-order Nédélec), whose time-averaged loss heats the same mesh, one way; constant σ, μr and k per material, fixed temperatures, inward flux and convection | `induction_rod_in_solenoid` | [3D induction heating](em_induction_heating3d.md) |
 | `em.magnetostatics3d` | 3D magnetostatics of one `3d` component (lowest-order Nédélec): stranded solenoid coils and solid conductors between flux-wall terminals at DC currents; linear μr, Frohlich or tabulated B-H curves (one port) or linear permanent magnets; B, H, energy, flux linkage and the inductance matrix | `magnetostatics_iron_rod_in_solenoid` | [3D magnetostatics and eddy currents](em_magnetic3d.md) |
 | `em.eddy_current3d` | Time-harmonic 3D eddy currents of one `3d` component at one frequency: the same coils and conductors at real current amplitudes, constant σ and μr per material; σE, B, the loss density and the port impedance R − iωL | `eddy_current_coaxial_line` | [3D magnetostatics and eddy currents](em_magnetic3d.md) |
+| `em.transient_eddy3d` | 3D eddy currents in the time domain from rest on one `3d` component: the same coils and conductors, each driven by a current or a voltage (coils through a resistance) with constant, sine or table drives; BDF2 or backward Euler; B, σE, port currents and voltages, loss and energy per instant; not in Studio | — | [3D transient eddy currents](em_transient_eddy3d.md) |
 | `mechanics.elasticity2d` | Static linear elasticity of a homogeneous rectangle: plane stress or strain, side displacement components, Cartesian side tractions, constant body force | `elastic_plate` | [JSON/CLI](mechanics2d.md) |
 | `mechanics.thermoelastic2d` | Steady heat with side-constant boundary data, then thermal stress on the same mesh with total side tractions | `thermoelastic_bar` | [JSON/CLI](mechanics2d.md) |
 | `mechanics.elasticity2d` with regions | Static linear elasticity with named material regions (E and ν from the materials table) and the boundary names of region heat: displacements, Cartesian tractions and gauge pressures | `elastic_regions` | [Region documents](mechanics2d.md#material-regions-and-named-boundaries) |
@@ -736,7 +737,7 @@ and cell arrays in their stored types, and our `units` and `conventions` FieldDa
 inline binary and appended (raw or base64) data, UInt32 or UInt64 headers, zlib compression and either byte
 order, as VTK and ParaView write them. Other `VTKFile` types, several pieces, LZ4 and LZMA compression,
 polygon, polyhedron and quadratic cells, and damaged data are refused by name. Wedges keep VTK's node order;
-meshio's own reader reorders them. `simcase.export.write_vtu(data, path)` writes what `read_vtu` read as
+meshio's own reader reorders them. The VTU fixtures VTK wrote are checked against VTK's stored readings and meshio 5.3.5's. meshio is also read live on the fixtures without an AppendedData section: from CPython 3.13.13 and 3.14.4 (gh-145264) meshio 5.3.5 cannot read appended data, so its readings of every fixture are stored values made on CPython 3.12 (`tests/simcase/reference_values/meshio/`). `simcase.export.write_vtu(data, path)` writes what `read_vtu` read as
 `export_fields` writes (meshio, zlib, the FieldData block; needs `simcase[export]`), so an export read and
 written again has the same bytes.
 
@@ -965,6 +966,7 @@ script / CLI  ->  runs the document      simcase.run
 | Axisymmetric EM documents | [Contract](em_axisymmetric.md) | [한국어](../../locales/ko/pages/packages/simcase/em_axisymmetric.md) |
 | 3D induction heating documents | [Contract](em_induction_heating3d.md) | [한국어](../../locales/ko/pages/packages/simcase/em_induction_heating3d.md) |
 | 3D magnetostatics and eddy-current documents | [Contract](em_magnetic3d.md) | [한국어](../../locales/ko/pages/packages/simcase/em_magnetic3d.md) |
+| 3D transient eddy-current documents | [Contract](em_transient_eddy3d.md) | [한국어](../../locales/ko/pages/packages/simcase/em_transient_eddy3d.md) |
 | Plate and shell documents | [Contract](mechanics_shell.md) | [한국어](../../locales/ko/pages/packages/simcase/mechanics_shell.md) |
 | Steady heat documents | [Contract](thermal_steady2d.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_steady2d.md) |
 | Steady heat validation | [Report](thermal_simcase_independent_validation.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_simcase_independent_validation.md) |

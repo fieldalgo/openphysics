@@ -55,6 +55,7 @@ python -m simcase optimize spec.json                      # 설계 최적화(opt
 | `em.induction_heating3d` | `3d` 구성 요소 하나의 정상 유도 가열: 다발 솔레노이드 코일이 3D 와전류(최저차 Nédélec)를 구동하고 그 시간 평균 손실이 같은 메시를 한 방향으로 가열; 재료마다 상수 σ·μr·k, 고정 온도, 내향 열유속·대류 | `induction_rod_in_solenoid` | [3D 유도 가열](em_induction_heating3d.md) |
 | `em.magnetostatics3d` | `3d` 구성 요소 하나의 3D 정자기(최저차 Nédélec): 직류 전류의 다발 솔레노이드 코일과 자속 벽 단자 사이 고체 도체; 선형 μr, Frohlich 또는 표 B-H 곡선(포트 하나), 선형 영구 자석; B, H, 에너지, 쇄교 자속, 인덕턴스 행렬 | `magnetostatics_iron_rod_in_solenoid` | [3D 정자기와 와전류](em_magnetic3d.md) |
 | `em.eddy_current3d` | 주파수 하나에서 `3d` 구성 요소 하나의 시간 조화 3D 와전류: 같은 코일과 도체를 실수 전류 진폭으로, 재료마다 상수 σ·μr; σE, B, 손실 밀도, 포트 임피던스 R − iωL | `eddy_current_coaxial_line` | [3D 정자기와 와전류](em_magnetic3d.md) |
+| `em.transient_eddy3d` | `3d` 구성 요소 하나에서 정지 상태부터 시간 영역 3D 와전류: 같은 코일과 도체를 전류나 전압(코일은 저항을 거쳐)으로, 상수·사인·표 구동; BDF2 또는 후진 Euler; 시각마다 B, σE, 포트 전류·전압, 손실, 에너지; Studio에 없음 | — | [3D 과도 와전류](em_transient_eddy3d.md) |
 | `mechanics.elasticity2d` | 균질 직사각형의 정적 선형탄성: 평면응력·평면변형률, 변별 변위 성분, 직교좌표계 변 traction, 상수 체적력 | `elastic_plate` | [JSON/CLI](mechanics2d.md) |
 | `mechanics.thermoelastic2d` | 변별 상수 경계 데이터의 정상 열전도 후 같은 메시의 열응력, 전체 변 traction | `thermoelastic_bar` | [JSON/CLI](mechanics2d.md) |
 | 영역이 있는 `mechanics.elasticity2d` | 이름 있는 재료 영역의 정적 선형탄성(E·ν는 재료 표에서), 영역 열전도와 같은 경계 이름의 변위·직교좌표계 traction·계기압 | `elastic_regions` | [영역 문서](mechanics2d.md#재료-영역과-이름-있는-경계) |
@@ -422,6 +423,10 @@ TETRA 측면 번호)과 절점 집합입니다. 파일은 netCDF-3(64-bit offset
 binary, appended(raw 또는 base64) 데이터, UInt32·UInt64 헤더, zlib 압축, 두 바이트 순서를 모두 읽습니다.
 다른 `VTKFile` 종류, 여러 piece, LZ4·LZMA 압축, polygon·polyhedron·2차 셀, 손상된 데이터는 이름을 밝혀
 거절합니다. wedge는 VTK 절점 순서를 유지합니다(meshio 판독기는 순서를 바꿈).
+VTK가 쓴 VTU 고정 파일은 VTK와 meshio 5.3.5의 저장된 판독값과 대조합니다. AppendedData 구역이 없는 고정
+파일은 meshio로도 직접 읽습니다. CPython 3.13.13과 3.14.4부터(gh-145264) meshio 5.3.5는 appended 데이터를
+읽지 못하므로, 모든 고정 파일의 meshio 판독값은 CPython 3.12에서 만든 저장값입니다
+(`tests/simcase/reference_values/meshio/`).
 `simcase.export.write_vtu(data, path)`는 `read_vtu`가 읽은 것을 `export_fields`처럼 씁니다(meshio, zlib,
 FieldData 블록; `simcase[export]` 필요). 그래서 내보낸 파일을 읽고 다시 쓰면 같은 바이트가 됩니다.
 
@@ -592,6 +597,7 @@ script / CLI  ->  runs the document      simcase.run
 | 축대칭 전자기 문서 | [Contract](../../../../../packages/simcase/em_axisymmetric.md) | [한국어](em_axisymmetric.md) |
 | 3D 유도 가열 문서 | [Contract](../../../../../packages/simcase/em_induction_heating3d.md) | [한국어](em_induction_heating3d.md) |
 | 3D 정자기·와전류 문서 | [Contract](../../../../../packages/simcase/em_magnetic3d.md) | [한국어](em_magnetic3d.md) |
+| 3D 과도 와전류 문서 | [Contract](../../../../../packages/simcase/em_transient_eddy3d.md) | [한국어](em_transient_eddy3d.md) |
 | 판·쉘 문서 | [Contract](../../../../../packages/simcase/mechanics_shell.md) | [한국어](mechanics_shell.md) |
 | 정상 열전도 문서 | [Contract](../../../../../packages/simcase/thermal_steady2d.md) | [한국어](thermal_steady2d.md) |
 | 정상 열전도 검증 | [Report](../../../../../packages/simcase/thermal_simcase_independent_validation.md) | [한국어](thermal_simcase_independent_validation.md) |

@@ -5,13 +5,13 @@
 `galerkin.electrochemistry` computes primary, secondary and tertiary current distributions in a dilute electrolyte.
 It solves dilute species transport (Nernst–Planck with electroneutrality, or diffusion with a supporting electrolyte)
 and Butler–Volmer electrode kinetics on P1 triangles, with electrodes on boundary edges or porous electrodes in mesh
-regions. Inputs are SI, and planar results are per metre of depth.
+regions, and convection by a given velocity. Inputs are SI, and planar results are per metre of depth.
 
 ```python
 from galerkin import electrochemistry as ec
 ```
 
-Battery cells (solid-phase diffusion, P2D), flow, concentrated solutions, double layers (Poisson–Nernst–Planck), homogeneous
+Battery cells (solid-phase diffusion, P2D), solving the flow (it is given), concentrated solutions, double layers (Poisson–Nernst–Planck), homogeneous
 reactions, temperature dependence, more than one reaction per electrode, axisymmetric models and 3D are outside this
 module.
 
@@ -31,6 +31,23 @@ f = F/(R T), with T the `temperature`.
   concentrations.
 - **Supporting-electrolyte mode.** With `transport="supporting-electrolyte"`, every species diffuses (N_i = −D_i ∇c_i)
   and the potential solves ∇·(−κ ∇φ) = 0, with κ the `electrical_conductivity`.
+
+**Convection** (`advection_velocity`, tertiary only):
+- **Flux.** Every species is carried by a given velocity u: N_i = −D_i (∇c_i + z_i c_i f ∇φ) + c_i u. The weak form
+  is conservative (−∫ c_i u·∇v plus the outflow term), so the boundary rates from the residual include the advective
+  flux.
+- **Velocity.** u is a callback of the points, evaluated at the nodes, or nodal values (N, 2). Either way the P1
+  interpolant is used. A flow result is passed by its values at the mesh nodes; for galerkin's Taylor–Hood flows
+  these are the first N rows of `velocity`. Nothing imposes ∇·u = 0, and the result reports the discrete ∫∇·u.
+- **Outflow** (`outflow_boundaries`): the diffusive and migration flux is zero there, and c u·n leaves. Inflow is a
+  `bulk` or prescribed-concentration boundary.
+- **No stabilisation.** This is plain P1 Galerkin. Accuracy is claimed where the solution varies only for cell
+  Péclet numbers Pe_K = |u_K| h_K/(2 D_min) ≤ 1:
+  - h_K is the triangle's longest edge, |u_K| its largest nodal speed and D_min the smallest effective diffusivity;
+  - the result reports the largest Pe_K;
+  - the solver does not refuse larger values, since a graded mesh may be coarse where c is flat.
+  Above the range the solution oscillates (CV6).
+- **Porous regions.** u is used as given there: pass the superficial velocity.
 
 **Ohmic electrolyte** (`solve_secondary_current_distribution`): ∇·(−κ ∇φ) = 0 with uniform concentrations. κ is a
 scalar, or one value per mesh region (`{region name: S/m}`), which is how a porous region's effective conductivity
@@ -77,7 +94,8 @@ the current leaves the electrode into the electrolyte.
 - a prescribed species flux (`inward_species_flux`, positive into the electrolyte);
 - a prescribed current density into the electrolyte (`inward_current_density`, in the Ohmic modes);
 - a porous electrode's current collector (`prescribed_electrode_potential`: the solid potential on a tag of the
-  region's nodes). The solid is insulated on every other edge.
+  region's nodes). The solid is insulated on every other edge;
+- an outflow (`outflow_boundaries`, with `advection_velocity`).
 
 Prescribed potentials and current densities are numbers or callbacks of the points (and, for current densities, of
 the outward normals).
@@ -98,13 +116,20 @@ the outward normals).
 - **Time:** backward Euler; the potential is algebraic.
 - **Boundary currents and species rates:** they come from the residual at the constrained nodes (a consistent flux),
   so they balance the domain to the solve's tolerance.
+  - **Shared nodes.** Where tags meet, each row's residual at the shared node is split by lumped edge measure among
+    the tags that prescribe that row, and only those. The current is shared among the tags that prescribe the
+    potential, and each species' rate among the tags that prescribe that species.
+  - **Zero entries.** A bulk or concentration tag that does not prescribe the potential reports a current of 0, its
+    natural condition. A tag reports a rate of 0 for a species it does not prescribe.
+  - **The eliminated species.** With Nernst–Planck it has no row of its own. It counts as prescribed by bulk tags and
+    by prescribed-potential tags, through which it carries the current.
 
 ## API
 
 | Name | What it is |
 |---|---|
 | `solve_secondary_current_distribution(mesh, *, electrical_conductivity, temperature, electrodes=None, prescribed_electric_potential=None, porous_regions=None, prescribed_electrode_potential=None, inward_current_density=None, current_source_density=None)` | primary and secondary distributions |
-| `solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, electrodes=None, transport="nernst-planck", electrical_conductivity=None, prescribed_concentration=None, prescribed_electric_potential=None, inward_species_flux=None, species_source_density=None, initial_concentration=None, time=None, porous_regions=None, prescribed_electrode_potential=None, inward_current_density=None, current_source_density=None)` | tertiary distribution; steady, or backward Euler over `time` (`inward_current_density` and the `"electrolyte"` source only in the supporting-electrolyte mode) |
+| `solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, electrodes=None, transport="nernst-planck", electrical_conductivity=None, prescribed_concentration=None, prescribed_electric_potential=None, inward_species_flux=None, species_source_density=None, initial_concentration=None, time=None, porous_regions=None, prescribed_electrode_potential=None, inward_current_density=None, current_source_density=None, advection_velocity=None, outflow_boundaries=None)` | tertiary distribution; steady, or backward Euler over `time` (`inward_current_density` and the `"electrolyte"` source only in the supporting-electrolyte mode) |
 | `Species(name, charge_number, diffusion_coefficient)` | a dissolved species (keyword-only) |
 | `ElectrodeReaction(exchange_current_density, electrode_potential=None, anodic_transfer_coefficient=0.5, cathodic_transfer_coefficient=0.5, equilibrium_potential=None, electrons=1, stoichiometry, anodic_orders, cathodic_orders, reference_concentration, kinetics="butler-volmer")` | one electrode reaction (keyword-only); `electrode_potential` is required on an edge tag and absent in a porous electrode |
 | `PorousElectrode(specific_interfacial_area, electrical_conductivity, reaction, porosity=1.0, effective_transport_factor=1.0)` | a porous electrode region (keyword-only) |
@@ -125,6 +150,8 @@ the outward normals).
   residual over the lumped edge measure on a prescribed-potential tag.
 - `faradaic_current_per_depth`: porous electrode region → A/m, the integral of a i_n (anodic positive: from the solid
   into the electrolyte).
+- `maximum_cell_peclet_number` and `volumetric_flow_rate_per_depth` (the discrete ∫∇·u, m²/s): with a velocity,
+  else `None`. On an outflow tag, `inward_species_rate_per_depth` is −∫ c_i u·n.
 - `iteration_count` and `relative_residual`.
 
 Arrays are read-only, `.units` gives each field's unit, and a `str` for any quantity raises `TypeError`.
@@ -239,6 +266,65 @@ documented rules: the edge-midpoint rule per triangle and 3-point Gauss per edge
 - electroneutrality written with \|z_i\| (EP6b and EP6d). It fails here because the eliminated ion shares its sign
   with another.
 
+### Convection (CV1–CV6)
+
+The cases, references and thresholds were registered before the convection code. Amendment 1, also written before the
+code, changed two things:
+- CV1 gates the concentration profile, and its flux order applies only above a floor;
+- CV3 moved to Pe_L = 1e4 with an insulated wall upstream, because the registered inflow corner makes the mean flux
+  diverge.
+
+**References** (coded in `tests/galerkin/convection_cases.py`):
+- the 1D through-flow profile c = c_b (1 − e^{−Ux/D})/(1 − e^{−Pe}) and its flux U c_b/(1 − e^{−Pe});
+- the Lévêque mean flux (3/2) D c_b (γ/(9DL))^{1/3}/Γ(4/3), asymptotic for Pe_L → ∞;
+- a manufactured field.
+
+**Runs.** `tests/galerkin/test_electrochemistry_convection.py` asserts every threshold, and CV3 (1.1 million nodes on
+its finest level, about 2 minutes and 8 GB) is marked slow. The results were measured on 2026-12-22 on the code that
+adds them, Linux x86-64, Python 3.12, under `OPENBLAS_CORETYPE=Haswell` and `SkylakeX`, with the same verdicts under
+both.
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| CV1 | 1D through-flow to the electrode, Pe = 1, 10, 50; nx = n₀·{1, 2, 4, 8}, n₀ = max(8, Pe), max Pe_K ≤ 0.71 | profile ≤ 1e-3, order ≥ 1.8; flux ≤ 1e-4, order ≥ 1.8 where the second-finest error exceeds 1e-10 | 2.6e-6, 5.1e-4, 5.1e-4, orders 2.09; 1.2e-5 and 5.9e-7, orders 2.00 and 1.99; at Pe = 50 the flux error is 2.0e-13 (rounding), no order: met |
+| CV1 | Monotonicity, 0 ≤ c_h ≤ c_b at every node | exact | **registered, not met** at Pe = 50 on nx = 400: one node at c_b + 1.20e-13. Pe = 1 and 10 on every level, and Pe = 50 on nx = 50 to 200, are exactly monotone. |
+| CV2 | 2D manufactured Nernst–Planck, three ions (z = +2, −1, −1 eliminated), divergence-free swirl at max Pe_K = 1 on the coarsest (U₁) and on the finest level (U₂) | every unknown L2 ≤ 1e-3, order ≥ 1.8; H1 order ≥ 0.9 | U₁: at most 1.6e-4, orders 2.00; H1 1.00. U₂: at most 2.7e-4, orders 2.00; H1 ≥ 1.00: met |
+| CV3 | Lévêque, Pe_L = 1e4, insulated wall over L/2 upstream, H = 10 δ; Pe_K ≤ 0.96 inside y ≤ 3δ on all 3 levels | mean flux within 3e-2 of Lévêque; change between the last two levels ≤ 1e-2 | +4.05e-3 (levels: 4.06e-3, 4.05e-3, 4.05e-3); 4.7e-6: met |
+| CV4 | Conservation with convection, 128 steps: transient CV1 at Pe = 10, and the CV3 channel with its outflow (Pe_L = 1e3) | per step ≤ 1e-10 of the amount | 1.8e-15 and 2.3e-16: met |
+| CV5 | Poiseuille velocity from galerkin's steady Navier–Stokes (Taylor–Hood, at the P1 nodes) against the parabola as a callback, CV3 geometry at Pe_L = 1e3 | electrode currents within 1e-9 | 1.4e-13 (velocities within 1.6e-12): met |
+
+**The CV1 miss.**
+- **Cause.** It is rounding in the assembled matrix entries, a result of a post hoc check:
+  - the same problem in four other unit scalings (L, D) is exactly monotone;
+  - re-solving with other column orderings gives the same excess;
+  - refining the residual in long double gives the same excess (4.5e-13, the exact solution of the rounded matrix).
+- **Next action.** None planned: the gate stays exact.
+- **The test.** It asserts the exact gate wherever it holds. For the one level it prints the measured excess and
+  asserts only a ceiling of 1e-12 of c_b, chosen post hoc. That ceiling is not the registered gate; another platform's
+  rounding may move the excess.
+- **Margins.** Pe = 50 holds the exact gate at nx = 50, 100 and 200 by 0, 4.4e-16 and 5.6e-16 of c_b, which is ulp
+  level. Pe = 1 and 10 hold it by at least 6.0e-6.
+
+**CV3 local flux (report).** The local flux D c_h(x, y₁)/y₁ at the first row is first order in y₁. Over the Lévêque
+x^{−1/3} law it is 1.007, 0.990, 0.997 and 1.001 at x/L = 0.01, 0.1, 0.5 and 1.
+
+**CV6 (report).** CV1 at Pe = 200√2 gives max Pe_K = 2, 5 and 20 (nx = 100, 40, 10). The Galerkin oscillation shows
+as an overshoot: max c_h/c_b = 1.25, 1.82 and 2.49. The minimum stays 0, at the electrode, so the min c_h < 0 that
+the registration expected does not appear in this case.
+
+**Injected faults.** Each was made on a scratch copy of the solver, and each is caught by its registered check:
+- the advective flux with the wrong sign (CV1; profile errors 0.24 to 1.0);
+- the outflow term dropped (CV4; the channel is off by 3.7e-2 per step);
+- the velocity components swapped when given as nodal values (CV5; the currents differ by 1.0);
+- non-conservative advection: ∫(u·∇c) v in the volume and no outflow term (CV4; the strip is off by 4.3e-2). CV4's
+  velocities are divergence-free in every element, so both forms give the same equations at every free node and the
+  field moves only by rounding (1.9e-15 and 6.7e-15 of c_b). The fault is caught as an accounting fault, through the
+  rates at the Dirichlet tags. Post hoc, as a report: in the CV4 channel with u = (γy(1 + 0.5(x + L/2)/L), 0), whose
+  discrete divergence is not zero, the fault moves the field by 0.11 c_b and breaks the balance (9.2e-4 per step,
+  against 3.5e-16 without it);
+- migration dropped with advection (CV2). Without migration φ leaves the charge equation, and the solve stops on an
+  exactly singular Jacobian.
+
 ## Limits
 
 - **Dilute solutions only:** no activity coefficients, no concentrated-solution transport and no double layer.
@@ -251,4 +337,11 @@ documented rules: the edge-midpoint rule per triangle and 3-point Gauss per edge
   - no solid-phase diffusion inside particles (no P2D battery model);
   - the effective conductivities and ε/τ are given, not derived from a microstructure;
   - the solid is insulated wherever no current collector is prescribed.
+- **Convection:**
+  - no stabilisation, so it is accurate only where Pe_K ≤ 1 and the solution varies;
+  - the velocity is given, not solved, and not coupled back;
+  - near the leading edge of an electrode in a shear flow, the Lévêque flux is integrable but singular, as x^{−1/3}:
+    grade the mesh towards that edge. Where the electrode starts at a boundary carrying the bulk concentration, the
+    concentration jumps at the corner and the total flux diverges logarithmically under refinement. Put an insulated
+    wall upstream, as CV3 does.
 - **Planar 2D only.**

@@ -8,7 +8,8 @@ units. It uses the same unknowns, gauge, terminals and stranded coils as the
 Use it for switching transients, pulses and non-sinusoidal drives; at one frequency the time-harmonic engine is
 cheaper. Like that engine it is an **internal module** (consistent units, not part of `galerkin`'s public API); a
 public surface for both 3D engines is a later step. The 2D counterpart is
-[2D transient eddy currents](transient_eddy_current.md).
+[2D transient eddy currents](transient_eddy_current.md). As a document:
+[`em.transient_eddy3d`](../simcase/em_transient_eddy3d.md).
 
 ```python
 import numpy as np

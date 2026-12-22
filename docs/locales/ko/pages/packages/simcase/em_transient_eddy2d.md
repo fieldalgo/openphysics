@@ -27,6 +27,8 @@ coil.drive                        # (K + 1, 코일) V, 코일마다 단자 전�
 [`transient_eddy_coil_over_plate.json`](../../../../../../examples/simcase/transient_eddy_coil_over_plate.json)은 구리판
 위의 20턴 코일(축대칭)에 1 kHz 1 A를 흘립니다.
 
+3D는 [3D 과도 와전류(`em.transient_eddy3d`)](em_transient_eddy3d.md).
+
 ## 키
 
 | 키 | 뜻 |
