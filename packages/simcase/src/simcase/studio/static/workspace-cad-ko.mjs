@@ -763,7 +763,11 @@ const V6_MESH_REASONS = {
     const bk = bodies.length === 2 ? `${bodies[0]}와(과) ${bodies[1]}` : list(bodies);
     const g = Number.isFinite(p.gap_mm) ? sig3(p.gap_mm) : null, lim = Number.isFinite(p.limit_mm) ? sig3(p.limit_mm) : null;
     const faces = (p.faces ?? []).map(String), area = Number.isFinite(p.area_mm2) && p.area_mm2 > 0 ? String(Number(p.area_mm2.toPrecision(2))) : null;
-    const where = faces.length ? [` (faces ${list(faces)}${area ? `, about ${area} mm²` : ''})`, `(면 ${list(faces)}${area ? `, 약 ${area} mm²` : ''})`] : ['', ''];
+    // a face without a fixed reference comes as "?<body>/<n>" (track C): named by its body, not by the tag
+    const faceEn = f => f.startsWith('?') ? `a face without a name on ${f.slice(1).split('/')[0]}` : f;
+    const faceKo = f => f.startsWith('?') ? `${f.slice(1).split('/')[0]}의 이름 없는 면` : f;
+    const where = faces.length ? [` (${faces.every(f => f.startsWith('?')) ? '' : 'faces '}${faces.map(faceEn).join(', ')}${area ? `, about ${area} mm²` : ''})`,
+      `(${faces.every(f => f.startsWith('?')) ? '' : '면 '}${faces.map(faceKo).join(', ')}${area ? `, 약 ${area} mm²` : ''})`] : ['', ''];
     const below = lim ? [`, closer than the ${lim} mm this mesh size can resolve`, ` 이 메시 크기가 나눌 수 있는 ${lim} mm보다 가깝습니다.`] : ['', ''];
     const used = gapSizeUsed(doc, h_mm, bodies);
     const size = used && Number.isFinite(p.gap_mm) && p.limit_mm > 0 ? sig3(used * p.gap_mm / p.limit_mm) : null;
