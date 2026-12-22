@@ -195,8 +195,10 @@ thread). The analytic models are Python callables through `uncertainty()`.
 | G11 SALib 1.6.0 on the same outputs | S, S_T ≤ 1e-12; Morris ≤ 1e-12 relative | 2.2e-16; 2.5e-16 |
 | G12 k ~ uniform(40, 60) W/(m K) in the material record | G6's thresholds | 3.8e-12; 2.3e-3 σ, 3.4e-3, 6.6e-4; S and S_T ≤ 4.8e-3 |
 
-G6's standard deviation is 0.0204 against the registered 0.02. The exact σ_Y was checked against 2e7
-Monte Carlo samples. The registered seed is kept, and the miss is recorded, not hidden.
+G6's standard deviation is 0.0204 against the registered 0.02: registered, not met. The exact σ_Y was
+checked against 2e7 Monte Carlo samples, and the registered seed is kept. The miss was not attributed:
+it may be the estimate's random error at N = 256, R = 4, or the Latin hypercube's O(1/N) downward
+bias. A run with more samples or replicates would separate the two; none has been run.
 
 Tests: `tests/simcase/test_uncertainty.py`, `test_uncertainty_documents.py`,
 `test_uncertainty_salib.py`, and the material cases of `test_sweep_point.py`. SALib is not a
