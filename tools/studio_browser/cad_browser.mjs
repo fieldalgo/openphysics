@@ -130,6 +130,10 @@
 //    and Korean. A file numbered with zeros (S0000001) lists as IGES, and an assembly of 308/408/402 lists its
 //    solids under the file's products (Fixture › Plate, Fixture › Peg twice) and one outside them. A box with a
 //    vertex 0.01 mm off its edges, which the kernel's check fails, shows its volume and area as uncertain.
+// LT long CAD requests (CAD stage 8): a file's solid list, a mesh and an import's replay, each held back by the page's
+//    route so that it waits: the bar shows what runs, its seconds and the limit for this file or model, and Stop ends
+//    the wait with nothing imported and the model unchanged (the same tree and Undo), said in words; a request that
+//    answers at once shows no bar; in English and Korean.
 // WG WebGL contexts of the results maps: with a structural and a thermo-structural run whose maps are shown, 24
 //    face clicks and 12 language changes (each a full render) create at most 8 WebGL contexts in all, and the
 //    main 3D view (cad-canvas) keeps its context and still draws; each render used to make new map viewers
@@ -2013,6 +2017,76 @@ try {
       && result.en.heat === en && result.en.heatButton === 'Select the two faces'
       && result.ko?.status === ko && result.ko.button === '두 면 선택' && JSON.stringify(result.ko.after) === JSON.stringify(faces)
       && result.ko.heat === ko && result.ko.heatButton === '두 면 선택',
+      result);
+  }
+
+  // ---- LT: long CAD requests, shown with their seconds and limit, and stopped with the model unchanged ----
+  {
+    const box = new URL('../../tests/simcase/data/cad_step/box_mm.step', import.meta.url).pathname;
+    const result = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const r = result[lang] = {};
+      const hold = async route => { await tab.route(`**${route}`, async x => { await new Promise(w => setTimeout(w, 6000)); await x.continue().catch(() => {}); }); };
+      const bar = async () => { await tab.waitForSelector('#cad-task:not([hidden])', {timeout: 5000}).catch(() => {}); await tab.waitForTimeout(1300);
+        return tab.evaluate(() => document.getElementById('cad-task')?.hidden === false ? document.getElementById('cad-task-text').textContent : null); };
+      const stop = async () => { await tab.click('#cad-task-stop').catch(() => {}); await tab.waitForTimeout(800); };
+      const tree = () => tab.evaluate(() => [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span[translate="no"]')].map(s => s.textContent));
+      // the solid list waits; Stop: nothing imported
+      await hold('/api/model3d/cad/step-list');
+      await tab.setInputFiles('#step-file', box);
+      r.listBar = await bar();
+      if (lang === 'en') await tab.screenshot({path: join(out, 'lt-bar.png')});
+      await stop();
+      r.list = await tab.evaluate(() => ({hidden: document.getElementById('cad-task')?.hidden ?? null, dialog: !!document.querySelector('#cad-step-dialog[open]'),
+        status: document.getElementById('file-status').textContent}));
+      await tab.unroute('**/api/model3d/cad/step-list');
+      // at once: no bar
+      await tab.setInputFiles('#step-file', box);
+      await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 60000}).catch(() => {});
+      r.fastHidden = await tab.evaluate(() => document.getElementById('cad-task')?.hidden ?? true);
+      await tab.click('#cad-step-import').catch(() => {});
+      await tab.waitForSelector('#cad-mesh-generate', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1500);
+      const before = {tree: await tree(), undo: await tab.getAttribute('#undo-edit', 'title').catch(() => null)};
+      // the mesh waits; Stop: the form says so and can mesh again
+      await hold('/api/model3d/cad/mesh');
+      await tab.click('#cad-mesh-generate').catch(() => {});
+      r.meshBar = await bar();
+      await stop();
+      r.mesh = await tab.evaluate(() => ({status: document.querySelector('#cad-mesh-form p[role=status]')?.textContent ?? '', again: !document.getElementById('cad-mesh-generate')?.disabled}));
+      await tab.unroute('**/api/model3d/cad/mesh');
+      // a second import into the model: its replay waits; Stop: the same tree and Undo
+      await hold('/api/model3d/cad/replay');
+      await tab.setInputFiles('#step-file', box);
+      await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 60000}).catch(() => {});
+      await tab.click('#cad-step-import').catch(() => {});
+      r.replayBar = await bar();
+      await stop();
+      await tab.unroute('**/api/model3d/cad/replay');
+      r.after = {tree: await tree(), undo: await tab.getAttribute('#undo-edit', 'title').catch(() => null),
+        said: await tab.evaluate(() => document.body.innerText.split('\n').filter(l => /Stopped waiting|기다리기를 멈췄/.test(l)))};
+      r.before = before;
+      await tab.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    const stopped = (t, done, limit) => new RegExp(`^Stopped waiting for the CAD worker after \\d+ s\\. ${done} The CAD worker may still finish this work in the background, for at most ${limit} s from when it started; until then a new CAD request may be refused as busy\\.$`).test(t ?? '');
+    check('LT long CAD requests: the solid list, a mesh and a replay shown with their seconds and limit; Stop leaves nothing imported and the model unchanged, in words; an answer at once shows no bar; in English and Korean',
+      /^Reading box_mm\.step… \d+ s \(the CAD worker may take up to 20 s for this file\)\.$/.test(en.listBar ?? '')
+      && /^box_mm\.step 읽는 중… \d+ s \(CAD 작업기는 이 파일에 20 s까지 걸릴 수 있습니다\)\.$/.test(ko.listBar ?? '')
+      && en.list?.hidden === true && en.list.dialog === false && stopped(en.list.status, 'Nothing was imported\\.', 20)
+      && /^CAD 작업기 기다리기를 멈췄습니다\(\d+ s 뒤\)\. 아무것도 가져오지 않았습니다\./.test(ko.list?.status ?? '')
+      && en.fastHidden === true && ko.fastHidden === true
+      && /^Preparing the faces and meshing… \d+ s \(the CAD worker may take up to 210 s for this model\)\.$/.test(en.meshBar ?? '')
+      && stopped(en.mesh?.status, 'The model is unchanged\\.', 210) && en.mesh.again === true
+      && /^면을 준비하고 메시를 만드는 중… /.test(ko.meshBar ?? '') && /^CAD 작업기 기다리기를 멈췄습니다/.test(ko.mesh?.status ?? '')
+      && /^Rebuilding the model… \d+ s \(the CAD worker may take up to 20 s for this model\)\.$/.test(en.replayBar ?? '')
+      && /^모델을 다시 만드는 중… /.test(ko.replayBar ?? '')
+      && en.before?.tree?.length === 1 && JSON.stringify(en.after?.tree) === JSON.stringify(en.before.tree) && en.after.undo === en.before.undo
+      && JSON.stringify(ko.after?.tree) === JSON.stringify(ko.before?.tree) && ko.after.undo === ko.before.undo
+      && en.after.said.some(t => stopped(t, 'The model is unchanged\\.', 20)),
       result);
   }
 
