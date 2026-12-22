@@ -216,3 +216,44 @@ def test_exclude_withholds_sobol_indices_of_a_replicate_with_fewer_than_two_bloc
     entry = r.sobol_indices["y"]
     assert entry["withheld"].startswith("replicate 1 has 1 successful blocks")
     assert entry["blocks_per_replicate"] == [16, 1]
+
+
+# ----------------------------------------------------------------------------- round-off only (C6)
+
+def _noisy(size):
+    """1 + a deterministic, uniform-looking noise of relative size ``size`` (from the inputs' digits)."""
+    def model(x):
+        u = np.modf(x["x1"] * 1e6 + x["x2"] * 7e5)[0]           # in [0, 1)
+        return {"y": 1.0 + size * (2.0 * np.abs(u) - 1.0)}
+    return model
+
+
+@pytest.mark.parametrize("size", [2e-16, 1e-14, 1e-13])
+def test_an_output_that_varies_only_at_round_off_withholds_its_indices(size):
+    s = spec(method="sobol", samples=64, analysis={"sobol_indices": True})
+    r = uncertainty(s, model=_noisy(size))
+    words = r.sobol_indices["y"].get("withheld", "")
+    std = r.statistics["y"]["std"]["value"]
+    print(f"C6: noise {size:g}: std {std:.3g} relative to max|y| ~1; withheld: {words!r}")
+    assert words.startswith("the output varies only at round-off in replicate 0 (std ")
+    assert "1024 eps max|y|" in words and "so its indices are not defined" in words
+    assert "mean" in r.statistics["y"]
+
+
+def test_an_output_that_varies_above_round_off_keeps_its_indices():
+    s = spec(method="sobol", samples=64, analysis={"sobol_indices": True})
+    r = uncertainty(s, model=lambda x: {"y": 1.0 + 1e-10 * x["x1"]})
+    assert "withheld" not in r.sobol_indices["y"] and r.sobol_indices["y"]["x1"]["total"]["value"] > 0.9
+
+
+def test_an_output_centred_on_zero_keeps_its_indices():
+    s = spec(method="sobol", samples=64, analysis={"sobol_indices": True})
+    r = uncertainty(s, model=lambda x: {"y": x["x1"] - 1.0})          # x1 ~ normal(1, ...): mean near zero
+    assert "withheld" not in r.sobol_indices["y"]
+    assert abs(r.statistics["y"]["mean"]["value"]) < 0.1 * r.statistics["y"]["std"]["value"]
+
+
+def test_an_output_that_is_zero_everywhere_is_withheld_for_zero_variance():
+    s = spec(method="sobol", analysis={"sobol_indices": True})
+    r = uncertainty(s, model=lambda x: {"y": np.zeros(len(x["x1"]))})
+    assert r.sobol_indices["y"]["withheld"].startswith("the output's variance is zero in replicate 0")
