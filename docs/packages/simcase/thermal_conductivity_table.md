@@ -33,8 +33,50 @@ to 1357.6 K, linear, not extrapolated (physmat, relative uncertainty 4.0%; Ho, C
 & Liley, P.E., …)*. A temperature outside the table is refused as for a local table, with
 *"physmat:copper_vs_temperature" is physmat's sourced table and is not extended; give a local
 temperature_table that covers these temperatures, with your own source* in place of *extend the
-table*. Transient heat, Joule, mechanics and multiphysics documents read no library property and
-refuse the reference by name (`E-CONTRACT`); no kind replaces a table by a constant.
+table*. Transient heat, Joule, mechanics and multiphysics documents read no library material and
+refuse such a reference by name (`E-CONTRACT`); no kind replaces a table by a constant.
+
+## One property from physmat
+
+A local record can take one property from a physmat table and give the rest itself. This is how
+transient heat uses physmat's tables: no table gives a volumetric heat capacity as one number, so
+the record states it.
+
+```json
+"materials": {
+  "al": {"thermal_conductivity": "physmat:aluminum_vs_temperature",
+         "volumetric_heat_capacity": "2.4e6 J/(m^3 K)"}
+}
+```
+
+- **Where.** `thermal_conductivity` only, wherever a table of it is read: `thermal.steady2d` and
+  `thermal.transient2d` region documents, `thermal.steady3d` and `thermal.transient3d`. In a steady
+  document the form means what the whole-record reference means (equal results, relative 1e-12).
+  Any other kind refuses it by name with the list of kinds that read the table. A property that
+  takes no reference (such as `volumetric_heat_capacity`) refuses it too.
+- **What.** The record's own printed points in SI, linear, not extrapolated: the same table as the
+  whole-record reference. The record is named in the summary. `thermal_conductivity_model` gains
+  `record`, `relative_uncertainty` and `source`, and a 2D region summary prints the table note.
+- **Refused, with the reason (`E-CONTRACT`).**
+  - A record that gives the property as one constant (*"physmat:copper" gives thermal_conductivity
+    as one constant (396.9 W/(m K) at 293.15 K), not a temperature table*).
+  - A record that gives it as its source's printed equation, such as the Inconel 718 record: an
+    equation is never sampled into a table here.
+  - A record that gives no such property.
+  - An unknown record is `E-LIBRARY-UNKNOWN`, with the "did you mean" hints.
+- **Ranges as entered, before the solve.** With a named table, the inputs are checked before the
+  engine is called: the initial temperature at the nodes of the table's regions, a prescribed
+  temperature there (each study-time sample in 2D), and every constant ambient temperature of
+  convection or radiation. A temperature outside the table is `E-DOMAIN` at
+  `materials.<m>.thermal_conductivity`: *the temperature table (physmat:aluminum_vs_temperature, as
+  entered) covers 150 to 933.52 K and is not extrapolated; the ambient_temperature of convection on
+  'right' is 1200 K; …*.
+- **Ranges during the solve.** A temperature that leaves the table is refused as below. In a
+  transient document the words also name the time step: *… (the last accepted iterate is 300 to
+  933.52 K in region 'slab', …) during the time step from 0 s to 0.5 s; …*. A local table's
+  refusal names the step the same way.
+- A whole-record reference in a transient document stays refused (*library properties for this
+  physics are not supported*). Its words now point to the property-level form.
 
 ## Model
 
@@ -162,6 +204,37 @@ Post hoc (not registered): the refusal of a Newton step that leaves a table name
 steady kinds too; a real steady run leaves a table through the named-model path, so a stand-in engine
 raises galerkin's step message there (2D and 3D).
 
+## Validation: one property from physmat (2026-12-22)
+
+Registered before the implementation (amendment 2 before any run; amendment 3 post hoc, after the
+2D kind refused a flux before any solve); `tests/simcase/test_physmat_property_reference.py`.
+
+| Check | Result |
+|---|---|
+| T1: transient 2D and 3D slabs, written once in mm and degC, with the reference against an inline table of the same SI points, every saved time | ≤ 1e-12 relative (met) |
+| T2: the 10 mm aluminum slab from 300 K to 20 s against the pinned Kirchhoff values, gate 0.3 K at h = 0.5 mm | met, table below |
+| R1: the refusals above, before the solve where the inputs allow it (engine not called); the step named during a transient solve | met |
+| R1: a whole-record reference in transient heat becomes `E-PROPERTY-MISSING` | **registered, not met**: it stays the existing `E-CONTRACT`, now with a hint, so the existing tests run unchanged |
+| R2: the summary names the record, points, range, uncertainty and source | met |
+| A6: steady 2D and 3D with the reference against the whole-record document | ≤ 1e-12 relative (met) |
+| A7: save and load, slot table, Studio's headless validation | met |
+
+T2's steady state is the Kirchhoff profile U(T(x)) = (x / L) U(600 K). In 3D, 300 K is held at
+x = 0 and the inward flux q = U(600 K) / L = 7111960 W/m² (computed from the data alone) enters at
+x = L. In 2D, 300 K is held at both ends at t = 0, and x = L is held at 600 K at every later time.
+The volumetric heat capacity is 2.4e6 J/(m³ K), and 5 L² c / k_min = 5.77 s. Nodal maximum error of
+the 20 s field:
+
+| | h = 1 mm | h = 0.5 mm | last step's largest change |
+|---|---|---|---|
+| 2D | 6.19e-3 K | 3.31e-3 K | 1.1e-4 K |
+| 3D | 2.19e-2 K | 1.30e-2 K | 0.106 K |
+
+The 3D errors at 20 s (2.19e-2 K at h = 1 mm, 1.30e-2 K at 0.5 mm) still include part of the
+transient, left by backward Euler's large final steps, so no order of convergence can be read from
+them: run to 80 s as a diagnostic, the error at h = 1 mm is 1.75e-2 K. The gate (0.3 K) does not
+depend on this.
+
 ## Limits
 
 - An axisymmetric region document runs with a table (the same engine call with
@@ -171,3 +244,7 @@ raises galerkin's step message there (2D and 3D).
   intermediate Newton iterates.
 - Not in multiphysics documents, the shape derivative, Studio, or the physics-level k of a
   rectangle document.
+- A transient document takes one constant volumetric heat capacity: physmat's c_p(T) tables are
+  not read.
+- With a named physmat table, any constant ambient temperature outside the table is refused before
+  the solve. This holds even where the solved temperatures might have stayed inside it.

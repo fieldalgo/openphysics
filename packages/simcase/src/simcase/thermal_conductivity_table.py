@@ -48,28 +48,155 @@ def conductivity_argument(value):
 
 
 def describe(value) -> dict:
-    """The summary entry of a table: its points and range in SI."""
+    """The summary entry of a table: its points and range in SI; for a local record's
+    ``"physmat:<record>"`` property also the record, its relative uncertainty and its source."""
     t, k = table_arrays(value)
-    return {"model": TABLE, "points": int(len(t)), "temperature_range": {"unit": "K", "values": [float(t[0]),
-                                                                                                  float(t[-1])]},
-            "minimum": {"value": float(k.min()), "unit": "W/(m K)"}, "maximum": {"value": float(k.max()),
-                                                                                 "unit": "W/(m K)"}}
+    out = {"model": TABLE, "points": int(len(t)), "temperature_range": {"unit": "K", "values": [float(t[0]),
+                                                                                                 float(t[-1])]},
+           "minimum": {"value": float(k.min()), "unit": "W/(m K)"}, "maximum": {"value": float(k.max()),
+                                                                                "unit": "W/(m K)"}}
+    named = record_of(value)
+    if named is not None:
+        import physmat
+        prop = physmat.material(named[len("physmat:"):]).properties["thermal_conductivity"]
+        out.update(record=named, relative_uncertainty=float(prop.relative_uncertainty), source=prop.source)
+    return out
 
 
 #: galerkin's message when no halving of a Newton step keeps every node in a model's range (no radiation)
 _STEP_LEFT = "Newton step keeps a node outside a thermal conductivity model's range"
 
 
-def _remedy(material) -> str:
-    """What the user can do about a table's range: extend a local table; a physmat table is fixed, so a local
-    table that covers the temperatures (with the user's own source) replaces it."""
-    if str(material).startswith("physmat:"):
-        return (f"\"{material}\" is physmat's sourced table and is not extended; give a local temperature_table that "
+def _remedy(material, value=None) -> str:
+    """What the user can do about a table's range: extend a local table; a physmat table (a library material,
+    or a local record's ``"physmat:<record>"`` property) is fixed, so a local table that covers the temperatures
+    (with the user's own source) replaces it."""
+    named = record_of(value) or (str(material) if str(material).startswith("physmat:") else None)
+    if named is not None:
+        return (f"\"{named}\" is physmat's sourced table and is not extended; give a local temperature_table that "
                 "covers these temperatures, with your own source")
     return "extend the table"
 
 
-def _step_refusal(exc, region_materials, materials, mesh):
+def record_of(value) -> str | None:
+    """The physmat record a read table came from (a local record's ``"physmat:<record>"`` property), or None."""
+    return value.get("record") if is_table(value) else None
+
+
+def _covers(value) -> str:
+    """``the temperature table [("physmat:<record>")] covers a to b K``."""
+    t, _k = table_arrays(value)
+    named = record_of(value)
+    return (f"the temperature table{f' ({named}, as entered)' if named else ''} covers {t[0]:.6g} to {t[-1]:.6g} K "
+            "and is not extrapolated")
+
+
+def _step(chain, times) -> str:
+    """The transient step a refusal happened in, from the engine's words (``time index i, time=t`` in 2D, ``on
+    interval i`` in 3D) and the study times in s; empty when neither is found or there are no times."""
+    import re
+    if not times:
+        return ""
+    for e in chain:
+        found = re.search(r"time index (\d+)", str(e))
+        if found and 0 < int(found.group(1)) < len(times):
+            i = int(found.group(1))
+            return f" during the time step from {times[i - 1]:.6g} s to {times[i]:.6g} s"
+        found = re.search(r"on interval (\d+)", str(e))
+        if found and int(found.group(1)) + 1 < len(times):
+            i = int(found.group(1))
+            return f" during the time step from {times[i]:.6g} s to {times[i + 1]:.6g} s"
+    return ""
+
+
+def _chain(exc) -> list:
+    chain, link = [], exc
+    while link is not None and link not in chain:      # a transient engine wraps the step's error
+        chain.append(link)
+        link = link.__cause__ if link.__cause__ is not None else link.__context__
+    return chain
+
+
+def _element_nodes(mesh):
+    """(elements, region index per element, region names) of a 2D or 3D mesh, or None."""
+    elements = getattr(mesh, "triangles", None)
+    if elements is None:
+        elements = getattr(mesh, "tets", None)
+    regions, names = getattr(mesh, "regions", None), getattr(mesh, "region_names", None)
+    if elements is None or regions is None or names is None:
+        return None
+    return np.asarray(elements), np.asarray(regions), list(names)
+
+
+def input_refusal(arguments: dict, region_materials: dict, materials: dict, mesh):
+    """Before the solve: E-DOMAIN at ``materials.<m>.thermal_conductivity`` when an input temperature lies outside
+    the entered range of a table a local record names as ``"physmat:<record>"`` (the initial temperature at a
+    node of the table's regions, a prescribed temperature at such a node, any constant ambient temperature of
+    convection or radiation), naming the record, the range and the temperature; None otherwise. A prescribed
+    temperature given per study time is read at the study times; other callbacks are not sampled here, and the
+    engine's own range checks still hold for them."""
+    named = {m: materials[m]["thermal_conductivity"] for m in sorted(set(region_materials.values()))
+             if m is not None and record_of(materials.get(m, {}).get("thermal_conductivity"))}
+    if not named:
+        return None
+    layout = _element_nodes(mesh)
+    if layout is None:
+        return None
+    elements, regions, names = layout
+    from .diagnostics import DocumentError
+
+    def refuse(material, what):
+        where = f"materials.{material}.thermal_conductivity"
+        return DocumentError(f"{where}: {_covers(named[material])}; {what}; {_remedy(material, named[material])}",
+                             path=where, code="E-DOMAIN")
+
+    initial = arguments.get("initial_temperature")
+    prescribed = arguments.get("prescribed_temperature") or {}
+    times = list(arguments.get("time", ())) if np.ndim(arguments.get("time", ())) == 1 else []
+    for index, region in enumerate(names):
+        material = region_materials.get(region)
+        if material not in named:
+            continue
+        t, _k = table_arrays(named[material])
+        nodes = np.unique(elements[regions == index])
+        if nodes.size == 0:
+            continue
+        if initial is not None and not callable(initial):
+            values = np.asarray(initial, dtype=float)
+            values = values[nodes] if values.ndim == 1 and values.size > int(nodes.max()) else values.reshape(-1)
+            if values.size and (values.min() < t[0] or values.max() > t[-1]):
+                span = (f"{values.min():.6g} K" if values.min() == values.max()
+                        else f"{values.min():.6g} to {values.max():.6g} K")
+                return refuse(material, f"the initial_temperature in region {region!r} is {span}")
+        if isinstance(prescribed, dict):
+            inside = set(int(n) for n in nodes)
+            for node, value in prescribed.items():
+                if int(node) not in inside or isinstance(value, bool):
+                    continue
+                try:
+                    # a constant, or the document's samples at the study times (simcase's lookup of time)
+                    samples = np.asarray([value(float(t_)) for t_ in times] if callable(value) else value,
+                                         dtype=float).reshape(-1)
+                except (TypeError, ValueError):
+                    continue
+                outside = samples[(samples < t[0]) | (samples > t[-1])]
+                if outside.size:
+                    return refuse(material, f"a prescribed_temperature of {float(outside[0]):.6g} K is fixed at a "
+                                            f"node of region {region!r}")
+    for key in ("convection", "radiation"):
+        given = arguments.get(key) or {}
+        for tag, value in (given.items() if isinstance(given, dict) else ()):
+            ambient = value[-1] if isinstance(value, (tuple, list)) and value else None
+            if isinstance(ambient, (int, float)) and not isinstance(ambient, bool):
+                for material, table in named.items():
+                    t, _k = table_arrays(table)
+                    if not t[0] <= float(ambient) <= t[-1]:
+                        return refuse(material, f"the ambient_temperature of {key} on {tag!r} is "
+                                                f"{float(ambient):.6g} K")
+    return None
+
+
+def _step_refusal(exc, region_materials, materials, mesh, step=""):
     """The refusal of a Newton step that no halving keeps in a table's range: galerkin does not name the
     model, so the table material whose range the last accepted iterate is nearest to leaving is named."""
     temperature = getattr(exc, "last_temperature", None)
@@ -99,13 +226,14 @@ def _step_refusal(exc, region_materials, materials, mesh):
     _margin, material, region, low, high, t = best
     from .diagnostics import DocumentError
     where = f"materials.{material}.thermal_conductivity"
-    return DocumentError(f"{where}: the temperature table covers {t[0]:.6g} to {t[-1]:.6g} K and is not extrapolated; "
-                         f"a Newton step leaves it (the last accepted iterate is {low:.6g} to {high:.6g} K in region "
-                         f"{region!r}, the table region nearest to its range's end); {_remedy(material)}",
+    value = materials[material]["thermal_conductivity"]
+    return DocumentError(f"{where}: {_covers(value)}; a Newton step leaves it (the last accepted iterate is "
+                         f"{low:.6g} to {high:.6g} K in region {region!r}, the table region nearest to its range's "
+                         f"end){step}; {_remedy(material, value)}",
                          path=where, code="E-DOMAIN")
 
 
-def range_refusal(exc, region_materials: dict, materials: dict, mesh=None):
+def range_refusal(exc, region_materials: dict, materials: dict, mesh=None, times=None):
     """The refusal of a k(T) table the solve left (galerkin's ``MaterialStateError``, the cause of its
     ``HeatNewtonError``), or whose range a prescribed temperature lies outside (the engine's ``ValueError``
     before the solve): E-DOMAIN at ``materials.<m>.thermal_conductivity`` with the table's range and the
@@ -124,7 +252,7 @@ def range_refusal(exc, region_materials: dict, materials: dict, mesh=None):
     if cause is None and prescribed is None:
         left = next((e for e in chain if str(e).split(" on interval ")[0] == _STEP_LEFT), None)
         if mesh is not None and left is not None:
-            return _step_refusal(left, region_materials, materials, mesh)
+            return _step_refusal(left, region_materials, materials, mesh, _step(_chain(exc), times))
         return None
     text = str(cause if cause is not None else exc)
     found = re.search(r"model '([^']+)'", text)
@@ -140,5 +268,6 @@ def range_refusal(exc, region_materials: dict, materials: dict, mesh=None):
         reached = f"; a prescribed_temperature of {float(prescribed.group(1)):.6g} K lies"
     from .diagnostics import DocumentError
     where = f"materials.{material}.thermal_conductivity"
-    return DocumentError(f"{where}: the temperature table covers {t[0]:.6g} to {t[-1]:.6g} K and is not extrapolated"
-                         f"{reached} in region {region!r}; {_remedy(material)}", path=where, code="E-DOMAIN")
+    value = materials[material]["thermal_conductivity"]
+    return DocumentError(f"{where}: {_covers(value)}{reached} in region {region!r}{_step(_chain(exc), times)}; "
+                         f"{_remedy(material, value)}", path=where, code="E-DOMAIN")
