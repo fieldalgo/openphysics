@@ -23,7 +23,6 @@ HEADLESS = {"thermal_slab": "thermal.steady2d", "transient_thermal_regions": "th
             "random_vibration_cantilever": "mechanics.random_vibration3d",
             "thermoelectric_generator_leg": "thermoelectric.steady3d",
             "thermoelectric_pulse_cooling": "thermoelectric.transient3d",
-            "conjugate_chip_channel": "thermal.conjugate2d",
             "semiconductor_pn_diode": "semiconductor.steady2d"}
 
 
