@@ -2234,7 +2234,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("backward_euler_step_count").places == ("document",)
     assert "result" in units.quantity("maximum_magnetic_flux_density").places
     assert units.quantity("source_work").places == units.quantity("relative_energy_balance").places == ("result",)
-    assert len(units._ENTRIES) == 619 and len(names) == 807
+    # simcase's mechanics.contact2d documents add contact_force_per_depth, tangential_traction, slip and
+    # slip_increment (results): 594 and 777 until then.
+    for name, unit in (("contact_force_per_depth", "N/m"), ("tangential_traction", "Pa"), ("slip", "m"),
+                       ("slip_increment", "m")):
+        assert (units.quantity(name).unit, units.quantity(name).places) == (unit, ("result",)), name
+    assert len(units._ENTRIES) == 623 and len(names) == 811
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
