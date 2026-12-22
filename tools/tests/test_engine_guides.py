@@ -73,3 +73,9 @@ def test_coupled_traces(tmp_path):
     assert level["self"] == pytest.approx(122.1e-12, rel=0.05)  # the finest mesh of the guide
     assert level["mutual"] > 0 and level["to_ground"] > 0
     assert values["coupling"][1] < 0.5 * values["coupling"][0]
+
+
+def test_shaft_spin_up(tmp_path):
+    (values,) = quick("shaft_spin_up", tmp_path)
+    early, _, late = values["errors"]  # shares of the shaft's speed
+    assert early < 0.08 and late < 0.02
