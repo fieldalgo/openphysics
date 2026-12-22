@@ -99,7 +99,7 @@ class Run:
                     out.update(point=self.point, points=self.points)
                 return out
             if self.status == "done":
-                return dict(ok=True, status="done", record=self.answer["record"])
+                return dict(ok=True, status="done", **{k: self.answer[k] for k in ("record", "amounts") if k in self.answer})
             if self.status == "cancelled":
                 return dict(status="cancelled", **_refused("CAD_RUN_CANCELLED", "Run cancelled; nothing kept."))
             return dict(status="refused", **{k: v for k, v in self.answer.items() if k != "status"})
@@ -256,7 +256,8 @@ class CadRuns:
             record = cad_study.record(run.id, doc, study, built, answer, prepared["solid"], meshed["meshes"])
             record["measured"] = cad_measured.measured(run.t0 if t0 is None else t0, child_start, child)
             record["measured"]["reuse"] = reused
-            return dict(ok=True, record=record)
+            from . import cad_amounts
+            return cad_amounts.beside(dict(ok=True, record=record), prepared["solid"])
         finally:
             self.jobs.release_slot(run.id)
 
