@@ -1318,6 +1318,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 2D transient eddy currents (`em.transient_eddy2d`): not established: "a second form of the study times"
 
+### [em_transient_eddy3d.md](../packages/simcase/em_transient_eddy3d.md)
+
+- **Item** ([Validation](../packages/simcase/em_transient_eddy3d.md#validation)): Injection: J2 the conductor's terminals swapped; Registered gate: K2 voltage error ≥ 1; Result: **registered, not met: K2 passes (3.1e-4)**. Swapping the terminals reverses both the current and the voltage of the port, so the impedance K2 compares is unchanged; K1 detects the swap (the arrays' SHA-256 differ), checked after the results
+  - **Cause:** "Swapping the terminals reverses both the current and the voltage of the port, so the impedance K2 compares is unchanged"
+  - **Next action:** not documented
+  - **Impact:** 3D transient eddy currents (`em.transient_eddy3d`): not established: "J2 the conductor's terminals swapped"
+
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
 - **Item** ([Temperature-dependent conductivity](../packages/simcase/joule_steady3d.md#temperature-dependent-conductivity)): Gate: G-K1 meshloom route (a box); Threshold: as G-K1; Measured: 8.6e-4; orders 1.49, 1.91; **registered, not met: 1.49 < 1.8** (first order; not asserted)

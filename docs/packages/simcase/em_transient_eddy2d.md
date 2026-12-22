@@ -28,6 +28,8 @@ copper bars in a 40 mm flux-wall box carrying ±1 A at 2 kHz (sines with phases 
 [`transient_eddy_coil_over_plate.json`](../../../examples/simcase/transient_eddy_coil_over_plate.json) is a 20-turn
 coil over a copper plate (axisymmetric), 1 A at 1 kHz.
 
+In 3D: [3D transient eddy currents (`em.transient_eddy3d`)](em_transient_eddy3d.md).
+
 ## Keys
 
 | Key | Meaning |
