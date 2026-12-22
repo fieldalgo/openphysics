@@ -89,6 +89,7 @@
 | 형상 미분 | 2D, 3D | 정상 | 선형 | `shape` | Python만 | 아니요 | [문서](packages/galerkin/shape_derivative.md#검증) |
 | **음향** | | | | | | | |
 | 음압과 음향 모드 | 3D | 주파수, 모드 | 선형 | `acoustics3d` | `acoustics.pressure3d`, `acoustics.modes3d` | 예 | [문서](packages/simcase/acoustics3d.md#검증) |
+| 외부 방사와 산란(경계요소) | 3D | 주파수 | 선형 | `acoustics3d_boundary` | Python만 | 아니요 | [문서](packages/galerkin/acoustics3d_boundary.md#검증) |
 | 진동음향(구조와 공기) | 3D | 주파수 | 선형 | `vibroacoustics3d` | `mechanics.vibroacoustic3d` | 아니요 | [문서](packages/simcase/mechanics_vibroacoustic3d.md#검증) |
 | **압전** | | | | | | | |
 | 압전 | 2D | 정상 | 선형 | `piezoelectric` | Python만 | 아니요 | [문서](packages/galerkin/piezoelectric.md#검증) |
