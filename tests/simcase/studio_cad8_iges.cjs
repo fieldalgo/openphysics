@@ -22,7 +22,8 @@ test('an IGES listing\'s `names` is the product path, as STEP\'s; a worker\'s ol
 test('the unit read: one line when every solid has it, a row line when they differ, nothing for STEP',()=>{
  const inch=D.diagnoseReply(reply([solid({unit:'in',measure:measure(50.8,25.4,12.7)})],['IGES units: flag 1, label "IN", 25.4 mm per unit']));
  assert.deepEqual(D.unitLine(inch),{en:'length unit read: in, shown in mm',ko:'읽은 길이 단위: in, mm로 보임'});
- assert.deepEqual(inch.file.map(n=>[n.kind,n.values]),[['units_read',{flag:1,label:'IN',mm:25.4}]]);
+ // the unit comes from `unit` only; a units warning the kernel lists is the reader's text (no such warning in the contract)
+ assert.deepEqual(inch.file.map(n=>[n.kind,n.verbatim]),[['reader',true]]);
  assert.equal(D.rowUnit(inch.rows[0],inch),null);
  const mixed=D.diagnoseReply(reply([solid(),solid({item:203,unit:'in'})]));
  assert.equal(D.unitLine(mixed),null);
