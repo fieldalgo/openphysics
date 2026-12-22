@@ -40,6 +40,7 @@ python examples/galerkin/verification_radiating_bar.py
 | 열 | [NAFEMS T4: 대류가 있는 전도](public_benchmarks.md) | — |
 | 유동 | [Schäfer–Turek 2D-1, 3D-1Z: 원기둥을 지나는 유동](public_benchmarks.md) | — |
 | 유동 | [Re = 1000 덮개 구동 공동](public_benchmarks.md) | — |
+| 전자기 | [두꺼운 L자 공동의 공진](#두꺼운-l자-공동의-공진) (이 쪽) | [`verification_l_cavity_maxwell.py`](../../../../../../examples/galerkin/verification_l_cavity_maxwell.py) |
 | 음향 | [절반 높이 벽이 있는 단단한 공동](#절반-높이-벽이-있는-단단한-공동) (이 쪽) | [`verification_baffled_cavity.py`](../../../../../../examples/galerkin/verification_baffled_cavity.py) |
 | 음향 | [옆면의 압력이 0인 L자 공동](#옆면의-압력이-0인-l자-공동) (이 쪽) | [`verification_l_cavity_acoustics.py`](../../../../../../examples/galerkin/verification_l_cavity_acoustics.py) |
 | 연성 | [NAFEMS T1: 열점 둘레의 열응력](#nafems-t1-열점-둘레의-열응력) (이 쪽) | [`verification_hot_spot.py`](../../../../../../examples/galerkin/verification_hot_spot.py) |
@@ -263,6 +264,30 @@ NAFEMS 목표값, r = z = 0.04 m의 59.82 °C와 비교합니다.**
 | T4-b: 메시를 줄이면 변화가 줄어든다 | 0.094 K, 다음 0.024 K | 충족 |
 
 시험은 전체를 돌립니다.
+
+## 전자기
+
+### 두꺼운 L자 공동의 공진
+
+벽이 완전도체인 마이크로파 공동입니다. 단면은 정사각형 (−1, 1)²에서 1/4인 [0, 1]²을 뺀 L자이고 깊이는 1입니다. **M. Dauge의 Maxwell
+기준 문제에 대한 [M. Durufle의 표](https://math.u-bordeaux.fr/~durufle/eigenvalue.php)의 고윳값 k² = (2π f/c)²와 비교합니다.** 영역은
+[arXiv:2512.15314](https://arxiv.org/abs/2512.15314) 6.2절과 같습니다. Dauge의 페이지는 열리지 않았습니다.
+
+| 모드 | 공개된 k² | 단위 길이에 4개 | 8개 | 12개 | 차이 |
+|---|---|---|---|---|---|
+| 1 | 9.63972 | 9.8207 | 9.7260 | 9.6920 | +0.542 % |
+| 2 | 11.34523 | 10.9700 | 11.2227 | 11.2817 | −0.560 % |
+| 3 | 13.40364 | 13.3873 | 13.4023 | 13.4031 | −0.004 % |
+| 4 | 15.19725 | 14.9433 | 15.1362 | 15.1705 | −0.176 % |
+| 5 | 19.50933 | 19.3531 | 19.6009 | 19.5755 | +0.339 % |
+
+| 실행 전에 정한 기준 | 12개에서 측정 | 판정 |
+|---|---|---|
+| E1-a: 모든 값이 1.5 % 이내 | 최대 0.56 % | 충족 |
+| E1-b: 메시를 줄이면 모든 오차가 줄어든다 | 그렇다 | 충족 |
+
+안쪽 모서리에서 전기장이 무한대라, 값이 위나 아래 어느 쪽에서든 느리게 다가올 수 있습니다. 시험은 단위 길이에 요소 4개로 돌리고 첫 모드에
+6 %까지 허용합니다.
 
 ## 음향
 
