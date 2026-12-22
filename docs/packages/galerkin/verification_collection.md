@@ -41,6 +41,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Heat | [NAFEMS T4: conduction with convection](public_benchmarks.md) | — |
 | Flow | [A skewed lid-driven cavity](#a-skewed-lid-driven-cavity) (this page) | [`verification_skewed_cavity.py`](../../../examples/galerkin/verification_skewed_cavity.py) |
 | Flow | [A triangular lid-driven cavity](#a-triangular-lid-driven-cavity) (this page) | [`verification_triangular_cavity.py`](../../../examples/galerkin/verification_triangular_cavity.py) |
+| Flow | [Flow over a backward-facing step at Re = 800](#flow-over-a-backward-facing-step-at-re--800) (this page) | [`verification_backward_step.py`](../../../examples/galerkin/verification_backward_step.py) |
 | Flow | [Schäfer–Turek 2D-1 and 3D-1Z: flow past a cylinder](public_benchmarks.md) | — |
 | Flow | [Lid-driven cavity at Re = 1000](public_benchmarks.md) | — |
 | Electromagnetics | [Resonances of the thick L-shape](#resonances-of-the-thick-l-shape) (this page) | [`verification_l_cavity_maxwell.py`](../../../examples/galerkin/verification_l_cavity_maxwell.py) |
@@ -344,6 +345,26 @@ The cavity is the equilateral triangle with corners (−√3, 1), (√3, 1) and 
 With 16 elements per side Newton's method does not converge at Re = 500, so meshes below 32 run Re = 100 only. The script puts the nodes of the
 lid at exactly y = 1: with prescribed velocity on the whole boundary, the solver refuses a lid that rounding leaves uneven by 10⁻¹⁶. The test runs Re = 100
 at n = 16 and 32 and allows 3 %.
+
+### Flow over a backward-facing step at Re = 800
+
+A channel is 1 high and 30 long. The flow enters through the upper half of the left end with u = 24 y (0.5 − y), and the lower half
+is the step. Re = 800 with the channel height and the mean inflow speed. **Compared with the eddy lengths of Gartling (1990) quoted in
+[arXiv:2511.18820](https://arxiv.org/abs/2511.18820), Table 3.**
+
+| Length | Quoted | 10 rows | 20 rows | 40 rows | Difference |
+|---|---|---|---|---|---|
+| x1, end of the lower eddy | 6.10 | 5.990 | 6.087 | 6.093 | −0.12 % |
+| x2, start of the upper eddy | 4.85 | 4.743 | 4.845 | 4.849 | −0.01 % |
+| x3, end of the upper eddy | 10.48 | 10.459 | 10.480 | 10.479 | −0.01 % |
+
+| Criterion, fixed before the run | Measured with 40 rows | Verdict |
+|---|---|---|
+| F2-a: each length within 1 % | 0.12 % at most | met |
+| F2-b: every change falls with the mesh size | yes | met |
+
+The eddies end where the wall shear changes sign. The Reynolds number rises in steps from 100 to 800; larger steps failed on the coarse
+mesh. The outflow is free of traction at x = 30. The test runs 10 rows and allows 5 %.
 
 ## Electromagnetics
 

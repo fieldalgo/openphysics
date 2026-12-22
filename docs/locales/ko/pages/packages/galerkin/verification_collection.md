@@ -40,6 +40,7 @@ python examples/galerkin/verification_radiating_bar.py
 | 열 | [NAFEMS T4: 대류가 있는 전도](public_benchmarks.md) | — |
 | 유동 | [기울어진 덮개 구동 공동](#기울어진-덮개-구동-공동) (이 쪽) | [`verification_skewed_cavity.py`](../../../../../../examples/galerkin/verification_skewed_cavity.py) |
 | 유동 | [삼각형 덮개 구동 공동](#삼각형-덮개-구동-공동) (이 쪽) | [`verification_triangular_cavity.py`](../../../../../../examples/galerkin/verification_triangular_cavity.py) |
+| 유동 | [Re = 800 후향 계단 유동](#re--800-후향-계단-유동) (이 쪽) | [`verification_backward_step.py`](../../../../../../examples/galerkin/verification_backward_step.py) |
 | 유동 | [Schäfer–Turek 2D-1, 3D-1Z: 원기둥을 지나는 유동](public_benchmarks.md) | — |
 | 유동 | [Re = 1000 덮개 구동 공동](public_benchmarks.md) | — |
 | 전자기 | [두꺼운 L자 공동의 공진](#두꺼운-l자-공동의-공진) (이 쪽) | [`verification_l_cavity_maxwell.py`](../../../../../../examples/galerkin/verification_l_cavity_maxwell.py) |
@@ -334,6 +335,26 @@ NAFEMS 목표값, r = z = 0.04 m의 59.82 °C와 비교합니다.**
 변마다 요소가 16개면 Re = 500에서 Newton 방법이 수렴하지 않습니다. 그래서 32개보다 성긴 메시는 Re = 100만 풉니다. 스크립트는 덮개의 절점을 정확히 y = 1에 놓습니다.
 경계 전체의 속도를 지정하면, 반올림 때문에 10⁻¹⁶만큼 고르지 않은 덮개도 풀이가 거부하기 때문입니다. 시험은 Re = 100을
 n = 16과 32에서 돌리고 3 %까지 허용합니다.
+
+### Re = 800 후향 계단 유동
+
+높이 1, 길이 30인 채널입니다. 왼쪽 끝의 위 절반으로 u = 24 y (0.5 − y)의 흐름이 들어오고 아래 절반은 계단입니다. Re = 800은 채널 높이와
+평균 유입 속력으로 정의합니다. **[arXiv:2511.18820](https://arxiv.org/abs/2511.18820) 표 3이 인용한 Gartling(1990)의 소용돌이 길이와
+비교합니다.**
+
+| 길이 | 인용값 | 10줄 | 20줄 | 40줄 | 차이 |
+|---|---|---|---|---|---|
+| x1, 아래 소용돌이의 끝 | 6.10 | 5.990 | 6.087 | 6.093 | −0.12 % |
+| x2, 위 소용돌이의 시작 | 4.85 | 4.743 | 4.845 | 4.849 | −0.01 % |
+| x3, 위 소용돌이의 끝 | 10.48 | 10.459 | 10.480 | 10.479 | −0.01 % |
+
+| 실행 전에 정한 기준 | 40줄에서 측정 | 판정 |
+|---|---|---|
+| F2-a: 길이마다 1 % 이내 | 최대 0.12 % | 충족 |
+| F2-b: 메시를 줄이면 변화가 모두 줄어든다 | 그렇다 | 충족 |
+
+소용돌이는 벽 전단응력의 부호가 바뀌는 곳에서 끝납니다. 레이놀즈수는 100에서 800까지 단계로 올리며, 성긴 메시에서 더 크게 올리면
+수렴하지 않았습니다. x = 30의 출구에는 표면력을 주지 않습니다. 시험은 10줄을 돌리고 5 %까지 허용합니다.
 
 ## 전자기
 
