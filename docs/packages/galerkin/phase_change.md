@@ -8,7 +8,9 @@ New here? Start with the guided example: [First freezing calculation: ice growin
 
 - **What it does:** `galerkin.phase_change.solve_phase_change_heat` advances 2D transient heat conduction with solid–liquid phase change on a fixed P1 triangle mesh. Latent heat is absorbed at one melting temperature (isothermal) or released linearly across a mushy range between a solidus and a liquidus temperature. The unknown is the nodal volumetric enthalpy. Each backward-Euler step is solved by a semismooth Newton method.
 - **1D:** solve a 1D problem on a one-cell strip `rectangle_mesh(X, X/n, n, 1)` with its top and bottom edges left insulated. On that mesh the P1 system is the 1D one.
-- **Limits:** planar only; constant boundary data and source; no region tables; no radiation; no density change on melting (no flow, no shrinkage); no 3D. The initial state is given as temperatures, so a node exactly at an isothermal melting temperature starts solid.
+- **Several materials:** `solve_phase_change_heat_regions` takes one material per mesh region, inert or melting, with
+  k(T) tables by phase; see [Several material regions](#several-material-regions).
+- **Limits:** planar only; constant boundary data and source; no radiation; no density change on melting (no flow, no shrinkage); no 3D. The initial state is given as temperatures, so a node exactly at an isothermal melting temperature starts solid.
 - **Validation:** one- and two-phase Stefan problems against the Neumann similarity solution, energy conservation, time and mesh convergence, the zero-latent-heat limit against [transient heat](transient_heat.md), mushy-range smoothing and scikit-fem on the same discretization. Several registered convergence orders were **not met** (see [Validation](#validation)).
 
 ```python
@@ -135,6 +137,50 @@ quantity field to its SI unit. Its fields are:
 
 On every step the sum of storage equals the sum of generated plus reaction minus prescribed minus
 convective rates. Rates are per metre of depth (W/m); multiply by the thickness for W.
+
+## Several material regions
+
+`solve_phase_change_heat_regions(mesh, *, regions, time, initial_temperature, prescribed_temperature,
+heat_source_density=None, inward_heat_flux=None, convection=None, lumped_mass=True)` solves the same problem with
+one material per mesh region (`mesh.regions`, `mesh.region_names`). `regions` maps every region name to a material.
+
+| Material key | Contract |
+|---|---|
+| thermal_conductivity | a value, or `{"solid": v, "liquid": v}` for a melting region; each v a finite > 0 value or a table `{"temperature": [K...], "value": [W/(m K)...]}` with strictly increasing points, linear between them |
+| volumetric_heat_capacity | a value, or `{"solid": v, "liquid": v}` for a melting region |
+| solidus_temperature, liquidus_temperature | both or neither, K; without them the region is inert (one phase, one c, no latent heat) |
+| volumetric_latent_heat | ≥ 0 J/m³, default 0; needs a solidus and a liquidus |
+
+- **One temperature per node.** A node shared by regions has one temperature. Its unknown is the lumped mixture
+  enthalpy H̄_i = Σ_r w_i^r H_r(T_i) / w_i, with w_i^r the node's lumped weight from region r's triangles. The node's
+  T(H̄) is inverted from that monotone law: it has a kink at every solidus and liquidus of its regions, and a flat
+  piece of height w_i^r L_r / w_i at each isothermal melting temperature.
+- **Conduction.** Each region's conduction is evaluated on its own triangles, in edge form, from its Kirchhoff
+  function u_r = ∫ k_r dT at the nodal temperatures. The normal flux is continuous at an interface in the weak
+  sense, with no contact resistance.
+- **References.** A melting region's u and H start at its solidus. An inert region's start at the mean initial
+  temperature of its nodes, which keeps u small (this matters for rounding; see below).
+- **k(T) tables.** Each is integrated exactly. In the mushy range k is linear in T between the solid value at the
+  solidus and the liquid value at the liquidus, as with constants. A temperature outside a table is refused with the
+  region and the temperature, at the step where it happens; it is not extrapolated.
+- **Mass.** `lumped_mass=False` is refused when a node shared by regions belongs to a region with latent heat,
+  because the region's share of the enthalpy at such a node is not fixed by T on a plateau. With inert regions only,
+  the consistent mass is used per region.
+- **Solve.** The Newton method, limits, stopping test and step balance check are those of the one-material solve,
+  so its [Newton failures](#the-conduction-sum-and-the-newton-failures) apply here too.
+- **One region.** It gives the one-material results within 1e-12 relative, not bit for bit. The one-material
+  function itself is unchanged.
+
+`PhaseChangeRegionsHeatResult` has the one-material nodal fields. Two of them are mixture values at a shared node:
+`volumetric_enthalpy` is H̄, and `liquid_fraction` is the latent-heat-weighted mean over the node's regions with
+L > 0. `heat_flux` uses each triangle's own region. It adds, per region in mesh order (Nt, R):
+- `latent_heat_per_depth` = Σ_i w_i^r L_r f_r,i;
+- `sensible_heat_per_depth`, the region's stored heat minus its latent heat;
+- `melted_area` = Σ_i w_i^r f_r,i.
+
+At a shared node on a region's plateau, f_r,i is read from H̄: the share of the plateau height reached. Regions that
+share the same melting temperature at a node split that share in proportion to w_i^r L_r; this is a convention.
+`regions` keeps the material values by name.
 
 ## Validation
 
@@ -283,15 +329,57 @@ across a 2 K mushy range stopped with "residual above 1e-8".
   and today's residual scale and adds only a condition on the residual's sum, or stops on the step's heat balance
   itself.
 
+### Several material regions (registered 2026-12-22)
+
+Registered before the region code; `tests/galerkin/test_phase_change_regions.py`. Linux, one thread. The Haswell and
+SkylakeX kernels give the same verdicts and, except R1, the same digits.
+
+**Reference for R2.** Two semi-infinite media are put in contact at x = 0.
+- The hot inert substrate has k_w 4, c_w 2 and T_w 300 K. The solid PCM has k_s 2, c_s 1.5, k_l 1, c_l 1, L 10 and
+  T_m 273.15 K, and starts at T_i 263.15 K.
+- The similarity solution has an erfc profile in the substrate, an erf profile in the liquid and an erfc profile in
+  the solid. The contact temperature T_c is constant, and the front is 2λ√(α_l t).
+- T_c and λ come from flux continuity at x = 0 and the Stefan condition, solved in the test from the closed form
+  (T_c = 287.47 K, λ = 0.3752).
+- Each half is 6 m long, at least 8√(α t) for every α. The shared node starts at T_c, and the comparison is at
+  0.25 s.
+
+| Gate | Case | Threshold | Measured | |
+|---|---|---|---|---|
+| R1 | one region against the one-material solve: the P1, P2 and P4 cases | ≤ 1e-12 relative | at most 1.9e-13 (P1, heat flux; SkylakeX 1.3e-13) | met |
+| R2 | contact melting, 400 cells per half, 800 steps | front e_s ≤ 1e-2; T_c within 1e-2 of T_w − T_m; L2 ≤ 5e-3, max ≤ 2e-2 of T_w − T_i | e_s 2.6e-3, T_c 1.2e-3, L2 3.3e-4, max 1.4e-3 | met |
+| R2, reported | 100 and 200 cells | – | e_s 2.1e-2 and 4.0e-4; T_c 5.4e-3 and 2.4e-3; L2 1.6e-3 and 6.1e-4; max 1.4e-2 and 4.4e-3 | – |
+| R2, reported | one shared node's law written out by hand; a node between two regions with different T_m | inverse and fractions exact | met | – |
+| R3 | each step: the heat entering the substrate and the PCM sums to zero (100 cells, 200 steps) | ≤ 1e-12 of the step's largest region rate | first, from differences of the regions' stored-heat totals: 2.09e-12, **registered, not met** in that form; post hoc, from each region's per-node storage: 7.1e-14 | see below |
+| R4 | two inert layers with three-point k(T) tables between fixed walls, steady | nodal max ≤ 1e-4 of the wall difference at n = 200; orders ≥ 1.8 at n = 50, 100, 200 | 2.9e-10 at every n; orders −8.8e-5 and 8.1e-5 | magnitude met; orders **registered, not met** |
+| R5 | two inert regions, consistent mass, against `solve_transient_heat` with the same region tables | ≤ 1e-10 | 6.9e-15, one correction per step | met |
+| R6 | refusals | raised by name | as listed in the test | met |
+
+- **R3.** The registered gate was first computed from differences of the regions' stored-heat totals. Those totals
+  are about 1e4 times a step's change, and every node's region enthalpy was rebuilt from T, so the comparison sat
+  at rounding (2.09e-12). Two changes followed, both post hoc. A node inside one region now keeps its own enthalpy,
+  which brings the totals form to 5.4e-13. The rate is now taken per node, Σ_i w_i^r (H_r,i − H_r,i^old)/dt, the
+  region's own storage term, which gives 7.1e-14 (and 7.3e-14 at 400 cells).
+- **R4.** In 1D, P1 with each region's Kirchhoff function is nodally exact for layered steady conduction, so no
+  order can be measured. The 2.9e-10 that remains is the one finite step of 1e8 s used to reach steady state.
+  - As first written, the run took two such steps. The second began at the converged state (normalized residual
+    4.8e-13) and failed the heat balance check (5.3e-9 against 1e-10). That is the stopping-test weakness of
+    [the Newton failures](#the-conduction-sum-and-the-newton-failures): a residual below 1e-12 of the scale can
+    still sum to more than 1e-10 of a near-steady step's rates.
+  - The run was changed to one step afterwards (post hoc). The gate was not.
+
 ## Limitations
 
 - Newton can fail when nearly every node crosses the melting range in the same step, for example a thin, highly
   conducting strip under a constant flux (registered, not met; see
   [The conduction sum](#the-conduction-sum-and-the-newton-failures)). The step raises. In the strip runs, fewer cells
   or fewer, longer steps avoided it, but no rule predicts which runs fail.
-- Planar 2D only (1D through a strip); no axisymmetric or 3D solve. No region tables, time-dependent
-  flux, convection or source, radiation, or JAX/PyTorch inputs.
-- One material: no density change, flow in the melt, supercooling or nucleation.
+- Planar 2D only (1D through a strip); no axisymmetric or 3D solve. No time-dependent flux, convection or
+  source, radiation, or JAX/PyTorch inputs. One heat source density for all regions.
+- Regions share temperatures at their nodes: no contact resistance and no jump in T at an interface. No density
+  change, flow in the melt, supercooling or nucleation.
+- A step that begins at an already converged state can fail the step balance check (R4 above); a run to a steady
+  state should end with the step that reaches it.
 - The initial state comes from temperatures. A node exactly at an isothermal melting temperature starts
   solid; a partly melted isothermal initial state cannot be given.
 - The consistent-mass option oscillates at sharp fronts.
