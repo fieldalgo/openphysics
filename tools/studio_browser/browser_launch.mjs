@@ -1,11 +1,14 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // The browser launch shared by the Studio browser checks: start the browser with a DevTools port
-// and wait until it lists a page. A browser that does not answer within the wait is stopped and
-// started once more, on a new port with a new profile directory; a second failure throws
+// and wait until it lists a page and that page answers its first commands. A browser that does not
+// answer within the wait is stopped and started once more, on a new port with a new profile directory; a second failure throws
 // "Browser DevTools endpoint unavailable", so the check still fails. Each failed attempt is
 // recorded in report.browserLaunch with the command line, the exit code or signal and the tail of
-// the browser's stderr. Only the launch is retried: nothing after it is.
+// the browser's stderr. Only the launch is retried: nothing after it is, and the page asked here is the
+// blank page the browser starts with, before any Studio page is loaded.
+// On 2026-12-22 Chrome listed its page after 0.8 s on macOS and then left Page.enable without an
+// answer for 60 s, which the list alone could not show.
 
 export const LAUNCH_WAIT_MS = 60000;
 export const LAUNCH_ATTEMPTS = 2;
@@ -22,13 +25,28 @@ async function pageTarget(port) {
   }
 }
 
+// Whether the listed page answers the commands every script begins with, within waitMs.
+const FIRST_COMMANDS = ['Runtime.enable', 'Page.enable', 'DOM.enable'];
+function pageAnswers(url, waitMs) {
+  return new Promise(resolve => {
+    const socket = new WebSocket(url), open = new Set(FIRST_COMMANDS.map((_, i) => i + 1));
+    const finish = answered => { clearTimeout(timer); try { socket.close(); } catch {} resolve(answered); };
+    const timer = setTimeout(() => finish(false), waitMs);
+    socket.addEventListener('open', () => FIRST_COMMANDS.forEach((method, i) => socket.send(JSON.stringify({id: i + 1, method}))));
+    socket.addEventListener('message', event => { if (open.delete(JSON.parse(event.data).id) && !open.size) finish(true); });
+    socket.addEventListener('error', () => finish(false));
+    socket.addEventListener('close', () => finish(false));
+  });
+}
+
 /**
  * Starts the browser and returns {target, port, child, attempt}.
  *   launch(command, argv, attempt): starts a process with piped stderr and returns it (the script's own
  *     launcher, which keeps and logs it);
  *   command: the browser; argv(port, attempt): its arguments for that DevTools port and attempt;
  *   freePort(): a free local port; report: the script's report (browserLaunch is added);
- *   waitMs, attempts: the wait per attempt and the number of attempts.
+ *   waitMs, attempts: the wait per attempt, for the list and again for the page's answers, and the number
+ *     of attempts.
  */
 export async function launchBrowser({launch, command, argv, freePort, report, waitMs = LAUNCH_WAIT_MS, attempts = LAUNCH_ATTEMPTS}) {
   report.browserLaunch = [];
@@ -44,13 +62,14 @@ export async function launchBrowser({launch, command, argv, freePort, report, wa
       target = await pageTarget(port);
       if (!target) await sleep(250);
     }
-    if (target) {
+    const listed = Boolean(target);
+    if (listed && await pageAnswers(target.webSocketDebuggerUrl, waitMs)) {
       report.browserLaunch.push({attempt, ok: true, ms: Date.now() - started});
       return {target, port, child, attempt};
     }
     // no answer: stop this browser and keep what it said
     if (!closed) { child.kill(); await Promise.race([done, sleep(5000)]); }
-    report.browserLaunch.push({attempt, ok: false, ms: Date.now() - started, command, args, exit, signal, stderrTail: stderr});
+    report.browserLaunch.push({attempt, ok: false, listed, ms: Date.now() - started, command, args, exit, signal, stderrTail: stderr});
   }
   throw new Error(`Browser DevTools endpoint unavailable after ${attempts} launches of ${Math.round(waitMs / 1000)} s each (see report.json browserLaunch)`);
 }

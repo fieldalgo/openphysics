@@ -82,7 +82,7 @@ NumPy·JAX).
 - **Chrome 또는 Chromium**: 설치 Studio 브라우저 검사는 이미 설치된 브라우저를
   사용합니다. 찾지 못하면 검사가 실패하며, 건너뛰지 않습니다. workspace, multiphysics,
   multiphysics session, project 스크립트는 `tools/studio_browser/browser_launch.mjs`로 브라우저를 띄웁니다. DevTools
-  엔드포인트가 페이지를 나열하기까지 최대 60초 기다리고, 응답이 없으면 그 브라우저를 멈추고 새 포트와 새
+  엔드포인트가 페이지를 나열하기까지 최대 60초, 그 빈 페이지가 첫 명령들에 답하기까지 다시 최대 60초 기다리고, 어느 쪽이든 응답이 없으면 그 브라우저를 멈추고 새 포트와 새
   프로필 디렉터리로 한 번 더 띄웁니다. 실패한 시도는 모두 `report.json`(`browserLaunch`: 명령줄, 종료 코드나
   신호, stderr 마지막 4000자)에 기록되며, 두 번째 실패는 검사를 실패시킵니다. 다시 시도하는 것은 실행
   단계뿐이고 Studio 단계는 다시 하지 않습니다. `tests/simcase/studio_browser_launch.cjs`가 가짜 브라우저로
