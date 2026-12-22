@@ -153,8 +153,9 @@ export const isCadHeatType=type=>type==='cad-steady-heat-v1'||type==='cad-steady
 const positive=x=>Number.isFinite(x)&&x>0;
 const count=x=>Number.isSafeInteger(x)&&x>0;
 const triple=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite);
-/** A face reference: four or more IDs joined by '/' (version 4 section 5, version 5 section 7). */
-const FACE_REFERENCE=/^[A-Za-z0-9_.-]{1,64}(\/[A-Za-z0-9_.-]{1,64}){3,}$/;
+// a face reference: its body, its feature, then at least one part more; an enclosure's faces (version 16 section 6.1)
+// have exactly one, <body>/<enclosure>/<side>, the others two or more (<body>/<feature>/<sketch>/<role>, …)
+const FACE_REFERENCE=/^[A-Za-z0-9_.-]{1,64}(\/[A-Za-z0-9_.-]{1,64}){2,}$/;
 function packed(s,bytes){
  if(typeof s!=='string'||s.length!==4*Math.ceil(bytes/3)||!/^[A-Za-z0-9+/]*={0,2}$/.test(s))return false;
  const padding=s.endsWith('==')?2:s.endsWith('=')?1:0;
