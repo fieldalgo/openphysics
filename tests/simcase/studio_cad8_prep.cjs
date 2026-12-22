@@ -129,3 +129,14 @@ test('a repair report with flat patches and an excused tolerance',()=>{
  assert.equal(lines.at(-1).ko,'꿰맨 자리의 공차가 0.2 mm로 커졌습니다.');
  assert.equal(P.repairReport({op:'repair',nothing:false,tolerance_excused:false,largest_tolerance_mm:null,repaired:{sewn:1}}).length,1);
 });
+
+test('the tree rows of a defeature with a keep list and of a cavity speak as the form does',async()=>{
+ const T=await import(root+'workspace-cad-tree.mjs');
+ const doc={commands:[]};
+ const d={op:'defeature',id:'defeature44',body:'body3',holes_mm:4,keep:['body3/hole15/sketch14/floor/p14','body3/hole15/sketch14/wall/p14']};
+ assert.match(T.featureText(doc,d),/ · keeps 2 faces$/);
+ assert.match(T.featureText(doc,{...d,keep:['body3/hole15/sketch14/floor/p14']}),/ · keeps 1 face$/);
+ // the document's void is 0-based (section 6.2); the form numbers voids from 1, and so does the tree
+ assert.equal(T.featureText(doc,{op:'cavity',id:'cavity100',body:'body101',from:'body3',void:0}),'cavity100 · new body101 · void 1 of body3');
+ assert.equal(T.featureText(doc,{op:'cavity',id:'cavity100',body:'body101',from:'body3',void:2}),'cavity100 · new body101 · void 3 of body3');
+});

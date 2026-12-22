@@ -100,10 +100,10 @@ export function featureText(doc,c){
   case 'repair':return `${c.id} · repair ${c.body} · gaps up to ${c.gap_mm} mm${c.patch_holes?' · holes patched':''}`;
   case 'defeature':{
    const sizes=[['holes_mm','holes ⌀ ≤'],['fillets_mm','fillets r ≤'],['chamfers_mm','chamfers ≤']].filter(([k])=>typeof c[k]==='number').map(([k,w])=>`${w} ${c[k]} mm`);
-   return `${c.id} · defeature ${c.body} · ${sizes.join(' · ')}${c.keep?.length?` · ${c.keep.length} kept`:''}`;
+   return `${c.id} · defeature ${c.body} · ${sizes.join(' · ')}${c.keep?.length?` · keeps ${c.keep.length} face${c.keep.length===1?'':'s'}`:''}`;
   }
   case 'enclosure':return `${c.id} · new ${c.body} · ${c.shape} around ${c.around==='all'?'all bodies':(c.around??[]).join(', ')}${c.subtract===false?' · overlapping':''}`;
-  case 'cavity':return `${c.id} · new ${c.body} · void ${c.void??0} of ${c.from}`;
+  case 'cavity':return `${c.id} · new ${c.body} · void ${(c.void??0)+1} of ${c.from}`;
   default:return c.id??c.op;
  }
 }
