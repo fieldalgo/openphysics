@@ -67,6 +67,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   isotropic Mindlin and laminated plates; isotropic and laminated shells on a plane, cylinder or sphere
 - [2D porous media (`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`)](../packages/simcase/porous2d.md):
   steady and transient Darcy flow and quasi-static Biot consolidation on a rectangle or a 2d component, with time tables
+- [3D frames (`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`)](../packages/simcase/frame3d.md):
+  frames of named nodes and members, written as JSON: statics, natural frequencies and linear buckling
 
 ## Python contracts and formulations
 

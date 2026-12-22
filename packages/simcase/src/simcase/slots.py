@@ -10,7 +10,7 @@ exactly one slot, and a path in no slot is ``E-KEY-UNKNOWN``.
 
 Pattern syntax: dotted segments; ``*`` matches one map key; ``[]`` one list item;
 ``["a.b"]`` a literal key (with or without a dot before it, as in a diagnostic path); ``{type}`` (or ``{type1|type2}``) after ``physics.*`` keeps the
-entry for physics entries of that type; ``<rect>``, ``<regions>`` or ``<v1>`` after
+entry for physics entries of that type; ``<rect>``, ``<regions>``, ``<v1>``, ``<machine>`` or ``<frame>`` after
 ``geometry`` keeps it for that geometry form.
 
 Entry fields: ``pattern``, ``kind`` (``SLOT_KINDS``), ``quantity`` (a registry name),
@@ -48,7 +48,7 @@ SLOT_KINDS = ("structural", "quantity", "material_property", "shape", "length_un
 #: BD dimensionless number, BC count, CX {re, im}, NK {n, k}, MODEL an object with "model",
 #: OBJECT an object whose keys are slots, NULL JSON null, REF a material reference
 FORMS = ("QS", "TA", "SL", "CO", "AV", "BD", "BC", "CX", "NK", "MODEL", "OBJECT", "LIST", "NULL", "REF", "BG", "EX")
-GEOMETRY_FORMS = ("rect", "regions", "v1", "machine")
+GEOMETRY_FORMS = ("rect", "regions", "v1", "machine", "frame")
 
 LENGTH = ("QS", "AV")
 UNITS_MESSAGE = ("units travel with each value; give geometry.length_unit (or geometry.components.<c>.length_unit) "
@@ -87,7 +87,7 @@ _V1_FEATURE_TYPES = ["rect", "circle", "polygon", "trapezoid", "segment", "path"
                      "layers", "ellipse"]
 _RESERVED = "reserved for a later version"
 #: registry properties a material record may name that no physics of this release reads
-NOT_READ_PROPERTIES = ("shear_modulus", "bulk_modulus", "mean_linear_expansion_coefficient",
+NOT_READ_PROPERTIES = ("bulk_modulus", "mean_linear_expansion_coefficient",
                        "volumetric_expansion_coefficient", "reference_resistivity")
 #: material properties of a record and their value forms
 MATERIAL_PROPERTIES = {
@@ -100,7 +100,7 @@ MATERIAL_PROPERTIES = {
     "yield_stress": LENGTH, "isotropic_hardening_modulus": LENGTH, "kinematic_hardening_modulus": LENGTH,
     "mechanical_loss_factor": ("BD", "AV"), "loss_tangent": ("BD", "AV"),
     "remanent_flux_density": ("SL",),
-    "specific_heat_capacity": LENGTH,
+    "specific_heat_capacity": LENGTH, "shear_modulus": LENGTH,
     "permeability": ("QS", "AV", "TA"), "storage_coefficient": LENGTH, "biot_coefficient": ("BD", "AV"),
     "fluid_mass_density": LENGTH,
 }
@@ -135,6 +135,12 @@ MATERIAL_READERS.update({
            "unread_message": f"{name} is a porous-media property read by {', '.join(types)} only; give the property "
                              "the physics reads"}
     for name, types in POROUS_TYPES.items()})
+#: the physics types of the frame documents (``simcase.mechanics_frame``), the only readers of ``shear_modulus``
+FRAME_TYPES = ["mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"]
+MATERIAL_READERS["shear_modulus"] = {
+    "read_types": FRAME_TYPES,
+    "unread_message": "shear_modulus is read by the frame types (mechanics.frame3d, .frame_modes3d, "
+                      ".frame_buckling3d) only; give the property the physics reads"}
 #: the physics types that read a material's ``bh_model`` and ``remanent_flux_density``
 MAGNETIC_MATERIAL_TYPES = ["em.magnetostatics3d"]
 MATERIAL_READERS["remanent_flux_density"] = {
@@ -243,6 +249,43 @@ def _geometry_machine() -> list[dict]:
             _obj(f"{m}.rotor", required=True), *_machine_layers(f"{m}.rotor"),
             _obj(f"{m}.stator", required=True), _leaf(f"{m}.stator.inner_radius", "shape", required=True),
             *_machine_layers(f"{m}.stator")]
+
+
+#: the cross-section shapes of a frame block and the keys each takes (galerkin.frame3d's constructors)
+FRAME_SECTION_KEYS = {
+    "rectangle": ("width", "height"), "circle": ("radius",), "tube": ("tube_outer_radius", "tube_inner_radius"),
+    "i": ("height", "flange_width", "flange_thickness", "web_thickness"),
+    "general": ("cross_section_area", "second_moment_of_area", "torsion_constant", "shear_correction_factor",
+                "section_points")}
+
+
+def _geometry_frame() -> list[dict]:
+    """The ``frame`` block of the frame types: named nodes (bare numbers in the block's length_unit), named
+    cross-sections and named straight members (``simcase.mechanics_frame``)."""
+    g = "geometry<frame>.frame"
+    sec, mem = f"{g}.sections.*", f"{g}.members.*"
+    out = [_obj(g, required=True), _leaf(f"{g}.version", "enum", values=[1], required=True),
+           _leaf(f"{g}.length_unit", "length_unit", required=True),
+           _q(f"{g}.subdivision_count", "subdivision_count", ("BC",)),
+           _obj(f"{g}.nodes", required=True), _list(f"{g}.nodes.*"), _leaf(f"{g}.nodes.*[]", "shape"),
+           _obj(f"{g}.sections", required=True), _obj(sec),
+           _leaf(f"{sec}.shape", "enum", values=list(FRAME_SECTION_KEYS), required=True)]
+    out += [_q(f"{sec}.{k}", k, ("QS",)) for k in ("width", "height", "radius", "tube_outer_radius",
+                                                    "tube_inner_radius", "flange_width", "flange_thickness",
+                                                    "web_thickness", "cross_section_area", "torsion_constant")]
+    out += [_q(f"{sec}.second_moment_of_area", "second_moment_of_area", ("SL",)),
+            _q(f"{sec}.shear_correction_factor", "shear_correction_factor", ("SL",)),
+            _list(f"{sec}.section_points"), _q(f"{sec}.section_points[]", "position", ("SL",)),
+            _obj(f"{g}.members", required=True), _obj(mem),
+            _leaf(f"{mem}.start", "id", required=True), _leaf(f"{mem}.end", "id", required=True),
+            _leaf(f"{mem}.section", "id", required=True), _leaf(f"{mem}.material", "ref", required=True),
+            _q(f"{mem}.orientation", "orientation_vector", ("SL",)),
+            _obj(f"{mem}.released"), _list(f"{mem}.released.start"), _list(f"{mem}.released.end"),
+            _leaf(f"{mem}.released.start[]", "enum", values=["ux", "rx", "ry", "rz"]),
+            _leaf(f"{mem}.released.end[]", "enum", values=["ux", "rx", "ry", "rz"]),
+            _leaf(f"{mem}.kind", "enum", values=["beam", "truss"]),
+            _q(f"{mem}.subdivision_count", "subdivision_count", ("BC",))]
+    return out
 
 
 def _geometry_v1() -> list[dict]:
@@ -412,7 +455,8 @@ def shared_slots() -> list[dict]:
            _q("study.time", "time", ("TA",)),
            _leaf("results.save_fields", "bool"), _leaf("results.plots", "bool")]
     out += _derived()
-    out += (_geometry_flat("rect") + _geometry_flat("regions") + _geometry_v1() + _geometry_machine() + _materials()
+    out += (_geometry_flat("rect") + _geometry_flat("regions") + _geometry_v1() + _geometry_machine() + _geometry_frame()
+           + _materials()
             + _mesh())
     return out
 
@@ -480,12 +524,14 @@ def compile_pattern(pattern: str) -> tuple[Segment, ...]:
 
 
 def geometry_form(geometry) -> str | None:
-    """``machine`` for a block with ``machine``, ``v1`` with ``version``, ``regions`` with a background or shapes,
-    else ``rect``."""
+    """``machine`` for a block with ``machine``, ``frame`` with ``frame``, ``v1`` with ``version``, ``regions`` with
+    a background or shapes, else ``rect``."""
     if not isinstance(geometry, dict):
         return None
     if "machine" in geometry:
         return "machine"
+    if "frame" in geometry:
+        return "frame"
     if "version" in geometry:
         return "v1"
     if "background" in geometry or "shapes" in geometry:

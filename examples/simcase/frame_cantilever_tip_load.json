@@ -1,0 +1,29 @@
+{
+  "openphysics": "0.3",
+  "name": "frame_cantilever_tip_load",
+  "geometry": {
+    "frame": {
+      "version": 1,
+      "length_unit": "m",
+      "nodes": {"root": [0, 0, 0], "tip": [1.5, 0, 0]},
+      "sections": {
+        "bar": {"shape": "rectangle", "width": "100 mm", "height": "300 mm"}
+      },
+      "members": {
+        "cantilever": {"start": "root", "end": "tip", "section": "bar", "material": "steel",
+                       "orientation": [0, 1, 0]}
+      }
+    }
+  },
+  "materials": {
+    "steel": {"youngs_modulus": "210 GPa", "poisson_ratio": 0.3, "mass_density": "7850 kg/m^3"}
+  },
+  "physics": {
+    "frame": {
+      "type": "mechanics.frame3d",
+      "held": {"root": ["clamped"]},
+      "nodal_loads": [{"node": "tip", "force": ["0 kN", "0 kN", "-20 kN"]}]
+    }
+  },
+  "results": {"save_fields": true}
+}

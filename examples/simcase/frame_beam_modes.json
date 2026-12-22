@@ -1,0 +1,27 @@
+{
+  "openphysics": "0.3",
+  "name": "frame_beam_modes",
+  "geometry": {
+    "frame": {
+      "version": 1,
+      "length_unit": "m",
+      "subdivision_count": 32,
+      "nodes": {"left": [0, 0, 0], "right": [10, 0, 0]},
+      "sections": {
+        "square": {"shape": "rectangle", "width": "50 mm", "height": "50 mm"}
+      },
+      "members": {
+        "beam": {"start": "left", "end": "right", "section": "square", "material": "physmat:structural_steel",
+                 "orientation": [0, 1, 0]}
+      }
+    }
+  },
+  "physics": {
+    "frame": {
+      "type": "mechanics.frame_modes3d",
+      "held": {"left": ["ux", "uy", "uz", "rx"], "right": ["uy", "uz"]},
+      "mode_count": 4
+    }
+  },
+  "results": {"save_fields": true}
+}

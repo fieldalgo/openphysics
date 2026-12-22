@@ -99,6 +99,9 @@ DOCUMENTS = {
     "porous2d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "porous_terzaghi_column.json").read_text(encoding="utf-8")),
+    "frame3d": lambda: __import__("json").loads(
+        (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
+         / "frame_cantilever_tip_load.json").read_text(encoding="utf-8")),
 }
 
 
