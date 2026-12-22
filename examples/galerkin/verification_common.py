@@ -6,11 +6,13 @@ Each example defines
 
     TITLE       one line
     REFERENCE   {quantity: (published value, unit)}
+    REFERENCE_KIND optional: what to call those values when they are not published
     LADDER      the mesh levels of the documented result, coarse to fine
     CI_LADDER   the shorter ladder of the test suite (--quick)
+    SMOKE_LEVEL optional: a level coarser than that, for --smoke
     solve(level) -> {quantity: computed value}
 
-and calls ``run(globals())``. ``--smoke`` solves the coarsest level only. Run without a
+and calls ``run(globals())``. ``--smoke`` solves one coarse level only. Run without a
 module this file lists the examples:
 
     python examples/galerkin/verification_common.py
@@ -52,11 +54,22 @@ def carved_box(x, y, z, keep):
     return Mesh3D(nodes[used], tets.reshape(-1, 4))
 
 
+def held_on(mesh, conditions):
+    """{(node, component): 0.0} for ``conditions``, a list of (axis, coordinate, components): the components are held on
+    the nodes of the plane x_axis = coordinate."""
+    import numpy as np
+    held, slack = {}, 1e-9*np.ptp(mesh.nodes)
+    for axis, coordinate, components in conditions:
+        for node in np.flatnonzero(np.abs(mesh.nodes[:, axis] - coordinate) < slack):
+            held |= {(int(node), component): 0.0 for component in components}
+    return held
+
+
 def table(case, results, seconds=None):
     """The rows of ``results`` ({level: {quantity: value}}) beside the published values."""
     lines = [case['TITLE'], '']
     for name, (reference, unit) in case['REFERENCE'].items():
-        lines.append(f"{name}: published {reference:g} {unit}")
+        lines.append(f"{name}: {case.get('REFERENCE_KIND', 'published')} {reference:g} {unit}")
         for level, values in results.items():
             if name in values:
                 off = values[name] - reference
@@ -77,7 +90,7 @@ def run(case, argv=None):
     args = parser.parse_args(argv)
     ladder = case['CI_LADDER'] if args.quick else case['LADDER']
     if args.smoke:
-        ladder = case['CI_LADDER'][:1]
+        ladder = (case.get('SMOKE_LEVEL', case['CI_LADDER'][0]),)
     start, results = time.perf_counter(), {}
     for level in ladder:
         results[level] = case['solve'](level)
