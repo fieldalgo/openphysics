@@ -80,6 +80,7 @@ STUDIO_NAMED_NOT_RUN = {
     "mechanics.poroelasticity2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "semiconductor.steady2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.phase_change2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "mechanics.explicit_dynamics3d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
 
@@ -247,8 +248,8 @@ ROWS: tuple[Row, ...] = (
     Row("structures", "Topology optimization (minimum compliance)", "위상 최적화(최소 컴플라이언스)",
         ("topology_optimization3d",), ("mechanics.topology3d",), "3D", "steady", "linear state",
         S + "mechanics_topology3d.md#validation"),
-    Row("structures", "Explicit dynamics, finite strain", "양해법 동역학(유한 변형률)", ("explicit_dynamics3d",), (),
-        "3D", "transient", "nonlinear", G + "explicit_dynamics3d.md#validation"),
+    Row("structures", "Explicit dynamics, finite strain", "양해법 동역학(유한 변형률)", ("explicit_dynamics3d",),
+        ("mechanics.explicit_dynamics3d",), "3D", "transient", "nonlinear", G + "explicit_dynamics3d.md#validation"),
     Row("structures", "Poroelasticity (Biot), quasistatic", "준정적 다공탄성(Biot)", ("poroelasticity",), ("mechanics.poroelasticity2d",),
         "2D", "transient", "linear", S + "porous2d.md#validation"),
     Row("structures", "Shape derivatives", "형상 미분", ("shape",), (),
