@@ -1100,6 +1100,29 @@ GB = 10^6 kB):
 3.9.2 / 3.10.5, pyamg 5.2.1 / 5.4.0, PyYAML 6.0.2 / 6.0.3입니다. Linux 고정 목록의 모든 버전에 두 휠이
 다 있고(PyTorch CPU 인덱스의 torch 2.14.1+cpu 포함), meshloom 커널은 3.12 이상용 abi3 휠 하나입니다.
 
+### 새 Python에서 전체 시험(수동)
+
+`Full suite on newer Pythons (manual)` 워크플로(`.github/workflows/python-full-suite.yml`)는
+slow 연구를 포함한 소스 시험 전체를, 필수 job이 3.12에서 돌리는 방식 그대로 CPython 3.13.18과
+3.14.6에서 돌립니다. 18개 부분(`--shard k/18`)을 표준 `ubuntu-24.04` 러너마다 한 부분씩 돌리고,
+같은 고정 버전과 고정 RII 데이터베이스를 쓰며 레퍼런스 도구 비교를 필수로 돌립니다. 필수 3.12
+job이 같은 부분을 같은 종류의 러너에서 돌리므로 부분마다 필요한 메모리가 거기에 들어갑니다. 위의
+컨테이너에는 그만한 메모리가 없었습니다.
+
+수동 실행에서만 돌아갑니다. 일정도, push나 PR 트리거도 없고, 자체 동시성 그룹
+(`python-full-suite`, 취소 없음)을 씁니다. 필수 검사 `tests`에 들어가지 않습니다. `control` 입력
+(기본값 켜짐)은 필수 job의 버전인 Python 3.12.14도 함께 돌려, 3.13이나 3.14의 실패를 러너나
+커밋 때문에 3.12에서도 나는 실패와 구별하게 합니다. CAD 작업기는 빌드하지 않으므로 그것이 필요한
+시험은 건너뜁니다. 이름으로 고르거나 빼는 시험은 없습니다. 각 부분은 120분에 멈춥니다.
+
+부분마다 `python-full-<python>-<k>-of-18` 아티팩트에 담기는 것:
+- JUnit 파일;
+- 전체 로그. 버퍼 없이 써서 강제 종료된 부분의 로그는 실행 중이던 시험에서 끝납니다;
+- 기계 정보(`lscpu`, `nproc`, `/proc/meminfo`, `uname -a`, `tools/report_numeric_runtime.py`);
+- `pip freeze`.
+
+step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
+
 ### macOS·Windows의 CAD
 
 `CAD on macOS and Windows` 워크플로(`.github/workflows/cad-platforms.yml`)는

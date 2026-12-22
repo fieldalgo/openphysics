@@ -1388,6 +1388,34 @@ matplotlib 3.9.2 / 3.10.5, pyamg 5.2.1 / 5.4.0 and PyYAML 6.0.2 / 6.0.3; every p
 in the Linux set has both, torch 2.14.1+cpu from the PyTorch CPU index included,
 and meshloom's kernel is one abi3 wheel for 3.12 and later.
 
+### Full suite on newer Pythons (manual)
+
+The `Full suite on newer Pythons (manual)` workflow
+(`.github/workflows/python-full-suite.yml`) runs the whole source suite, slow
+studies included, on CPython 3.13.18 and 3.14.6 the way the required job runs it
+on 3.12. It uses eighteen parts (`--shard k/18`), one part per standard
+`ubuntu-24.04` runner, with the same pins, the pinned RII database and the
+reference-tool comparisons required. The required 3.12 job runs the same parts
+on the same runner type, so each part's memory need fits there; the container
+above did not have that memory.
+
+It runs on manual dispatch only: no schedule, no push or pull-request trigger,
+and its own concurrency group (`python-full-suite`, no cancellation). It is not
+part of the required `tests` check. The `control` input (default on) also runs
+Python 3.12.14, the required job's version, so that a failure on 3.13 or 3.14
+can be told apart from one the runner or the commit causes on 3.12 too. The CAD
+worker is not built, so the tests that need it skip; no test is selected or left
+out by name. Each part stops at 120 minutes.
+
+Per part, the `python-full-<python>-<k>-of-18` artifact holds:
+- the JUnit file;
+- the full log, unbuffered, so a killed part's log ends at the running test;
+- the machine facts (`lscpu`, `nproc`, `/proc/meminfo`, `uname -a` and
+  `tools/report_numeric_runtime.py`);
+- `pip freeze`.
+
+The step summary shows the CPU, the memory and the pytest tally.
+
 ### CAD on macOS and Windows
 
 The `CAD on macOS and Windows` workflow (`.github/workflows/cad-platforms.yml`)
