@@ -632,7 +632,29 @@ class _Walker:
         if slot.get("read_types") is not None and not self._physics_types() & set(slot["read_types"]):
             self.error("E-CONTRACT", path, slot["unread_message"])     # a property no physics of this run reads
             return None
+        if isinstance(value, str) and value.startswith("physmat:"):
+            return self.property_reference(slot, value, path)
         return self.leaf_quantity(slot, value, path)
+
+    def property_reference(self, slot, value, path):
+        """A local record's property written as ``"physmat:<record>"``: the record's temperature table, read
+        where the run's physics reads a table of that property (``materials.property_reference``)."""
+        from .materials import PROPERTY_REFERENCE_KEYS, property_reference
+        name, where = slot["quantity"], display_path(path)
+        if name not in PROPERTY_REFERENCE_KEYS:
+            self.error("E-CONTRACT", path, f'"{value}": a physmat reference is taken by '
+                                           + " and ".join(PROPERTY_REFERENCE_KEYS) + f" only (a temperature table); "
+                                           f"{name} takes a value")
+            return None
+        if slot.get("model_types") is not None and not self._physics_types() & set(slot["model_types"]):
+            self.error("E-CONTRACT", path, f'"{value}" names a temperature table; ' + slot["model_message"])
+            return None
+        table, found = property_reference(value, name, where)
+        self.extend(found, path)
+        if table is None:
+            return None
+        self.record(path, None, {"authored": value, "value": copy.deepcopy(table), "unit": units.quantity(name).unit})
+        return table
 
     def _physics_types(self) -> set:
         physics = self.tree.get("physics") if isinstance(self.tree.get("physics"), dict) else {}

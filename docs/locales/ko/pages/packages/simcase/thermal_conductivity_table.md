@@ -31,8 +31,44 @@ to 1357.6 K, linear, not extrapolated (physmat, relative uncertainty 4.0%; Ho, C
 & Liley, P.E., …)*. 표 밖의 온도는 로컬 표처럼 거부하되, *extend the table* 대신
 *"physmat:copper_vs_temperature" is physmat's sourced table and is not extended; give a local
 temperature_table that covers these temperatures, with your own source*라고 씁니다. 과도 열, Joule,
-역학, 다중물리 문서는 라이브러리 물성을 읽지 않으므로 참조를 이름으로 거부합니다(`E-CONTRACT`).
+역학, 다중물리 문서는 라이브러리 재료를 읽지 않으므로 이런 참조를 이름으로 거부합니다(`E-CONTRACT`).
 어떤 종류도 표를 상수로 바꾸지 않습니다.
+
+## 물성 하나를 physmat에서
+
+로컬 기록은 물성 하나를 physmat 표에서 받고 나머지는 직접 줄 수 있습니다. 과도 열은 이렇게
+physmat의 표를 씁니다. 체적 열용량을 숫자 하나로 주는 표가 없으므로 기록이 직접 적습니다.
+
+```json
+"materials": {
+  "al": {"thermal_conductivity": "physmat:aluminum_vs_temperature",
+         "volumetric_heat_capacity": "2.4e6 J/(m^3 K)"}
+}
+```
+
+- **어디서.** `thermal_conductivity`만, 그 표를 읽는 곳에서: `thermal.steady2d`·`thermal.transient2d`
+  영역 문서, `thermal.steady3d`·`thermal.transient3d`. 정상 문서에서는 기록 전체 참조와 뜻이 같습니다
+  (결과 상대 1e-12 안). 다른 종류는 표를 읽는 종류의 목록과 함께 이름으로 거부합니다. 참조를 받지 않는
+  물성(`volumetric_heat_capacity` 등)도 거부합니다.
+- **무엇을.** 기록 자신의 인쇄 점을 SI로, 선형, 외삽 없이 씁니다. 기록 전체 참조와 같은 표입니다.
+  요약은 기록을 밝힙니다. `thermal_conductivity_model`에 `record`, `relative_uncertainty`, `source`가
+  붙고, 2D 영역 요약은 표 설명을 찍습니다.
+- **이유와 함께 거부(`E-CONTRACT`).**
+  - 그 물성을 상수 하나로 주는 기록(*"physmat:copper" gives thermal_conductivity as one constant
+    (396.9 W/(m K) at 293.15 K), not a temperature table*).
+  - 출처가 인쇄한 식으로 주는 기록(예: Inconel 718 기록). 식을 표로 샘플링하지 않습니다.
+  - 그 물성이 없는 기록.
+  - 없는 기록 이름은 `E-LIBRARY-UNKNOWN`이고 "did you mean" 제안이 붙습니다.
+- **입력된 범위, 풀이 전.** 이름 붙은 표가 있으면 엔진을 부르기 전에 입력을 검사합니다: 표 영역
+  절점의 초기 온도, 거기 지정 온도(2D는 연구 시각별 표본마다), 대류·복사의 상수 주변 온도 전부.
+  표 밖이면 `materials.<m>.thermal_conductivity`에서 `E-DOMAIN`입니다: *the temperature table
+  (physmat:aluminum_vs_temperature, as entered) covers 150 to 933.52 K and is not extrapolated; the
+  ambient_temperature of convection on 'right' is 1200 K; …*.
+- **풀이 중 범위.** 온도가 표를 벗어나면 아래처럼 거부합니다. 과도 문서에서는 시간 걸음도 밝힙니다:
+  *… (the last accepted iterate is 300 to 933.52 K in region 'slab', …) during the time step from 0 s
+  to 0.5 s; …*. 로컬 표의 거부도 같은 방식으로 걸음을 밝힙니다.
+- 과도 문서의 기록 전체 참조는 그대로 거부합니다(*library properties for this physics are not
+  supported*). 이제 그 말이 물성 단위 형식을 가리킵니다.
 
 ## 모형
 
@@ -155,6 +191,35 @@ K3의 닫힌 해 T(x) = T0 + (√(1 + b (2 + b ΔT) ΔT x / L) − 1) / b는 비
 사후(등록 안 함): 표를 벗어나는 Newton 걸음의 거부는 정상 종류에서도 재료를 밝힙니다. 실제 정상 풀이는 모형
 이름이 있는 경로로 표를 벗어나므로, 그곳에서는 대역 엔진이 galerkin의 걸음 문장을 냅니다(2D·3D).
 
+## 검증: 물성 하나를 physmat에서(2026-12-22)
+
+구현 전에 등록했습니다. 수정 2는 첫 실행 전에, 수정 3은 2D 종류가 풀이 전에 열유속을 거부한 뒤 사후로
+적었습니다. 시험은 `tests/simcase/test_physmat_property_reference.py`입니다.
+
+| 검사 | 결과 |
+|---|---|
+| T1: mm·degC로 한 번 쓴 과도 2D·3D 평판, 참조와 같은 SI 점의 인라인 표, 저장한 모든 시각 | 상대 ≤ 1e-12(충족) |
+| T2: 300 K에서 20 s까지의 10 mm 알루미늄 평판을 고정한 Kirchhoff 값과 비교, h = 0.5 mm에서 기준 0.3 K | 충족, 아래 표 |
+| R1: 위의 거부, 입력으로 알 수 있으면 풀이 전(엔진 호출 없음), 과도 풀이 중에는 걸음을 밝힘 | 충족 |
+| R1: 과도 열의 기록 전체 참조가 `E-PROPERTY-MISSING`이 됨 | **등록, 미충족**: 기존 시험을 바꾸지 않으려고 기존 `E-CONTRACT`를 유지하고 안내를 덧붙임 |
+| R2: 요약이 기록, 점, 범위, 불확도, 출처를 밝힘 | 충족 |
+| A6: 참조를 쓴 정상 2D·3D와 기록 전체 문서 | 상대 ≤ 1e-12(충족) |
+| A7: 저장·읽기, 슬롯 표, Studio의 headless 검증 | 충족 |
+
+T2의 정상 상태는 Kirchhoff 해 U(T(x)) = (x / L) U(600 K)입니다. 3D는 x = 0을 300 K로 잡고 x = L로
+열유속 q = U(600 K) / L = 7111960 W/m²(자료만으로 계산)를 넣습니다. 2D는 t = 0에 양 끝을 300 K로 잡고,
+그 뒤 모든 시각에 x = L을 600 K로 잡습니다. 체적 열용량은 2.4e6 J/(m³ K), 5 L² c / k_min = 5.77 s입니다.
+20 s 장의 절점 최대 오차:
+
+| | h = 1 mm | h = 0.5 mm | 마지막 걸음의 최대 변화 |
+|---|---|---|---|
+| 2D | 6.19e-3 K | 3.31e-3 K | 1.1e-4 K |
+| 3D | 2.19e-2 K | 1.30e-2 K | 0.106 K |
+
+3D의 20 s 오차(h = 1 mm에서 2.19e-2 K, 0.5 mm에서 1.30e-2 K)에는 뒤 Euler의 큰 마지막 걸음이 남긴
+과도 성분이 들어 있어서 여기서 수렴 차수를 읽을 수 없습니다: 진단으로 80 s까지 돌리면 h = 1 mm 오차는
+1.75e-2 K입니다. 기준(0.3 K)은 이것과 상관없습니다.
+
 ## 한계
 
 - 축대칭 영역 문서도 표로 풀리지만(같은 엔진 호출, `coordinate_system="axisymmetric"`), 위 검사 중
@@ -162,3 +227,6 @@ K3의 닫힌 해 T(x) = T0 + (√(1 + b (2 + b ΔT) ΔT x / L) − 1) / b는 비
 - 점 사이는 선형 보간입니다. k가 휘는 곳에는 점을 충분히 주세요.
 - 외삽하지 않습니다. 표는 풀이가 닿는 모든 온도(중간 Newton 반복값 포함)를 덮어야 합니다.
 - 다중물리 문서, 형상 미분, Studio, 사각형 문서의 물리 수준 k에서는 쓰지 않습니다.
+- 과도 문서는 체적 열용량을 상수 하나로 받습니다. physmat의 c_p(T) 표는 읽지 않습니다.
+- physmat 표를 이름으로 부르면 표 밖의 상수 주변 온도는 모두 풀이 전에 거부합니다. 풀린 온도가 표 안에
+  머물렀을 경우에도 그렇습니다.

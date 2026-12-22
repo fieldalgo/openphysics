@@ -361,8 +361,14 @@ def run_transient_region_thermal(doc, verbose=True, *, mesh_limits=None):
     mesh_seconds = time.perf_counter()-started
     started = time.perf_counter()
     axisymmetric = is_axisymmetric(h)
+    arguments = views.galerkin_heat_arguments(inputs)
+    from .thermal_conductivity_table import input_refusal
+    refusal = input_refusal(arguments, region_materials, doc.si.get('materials') or {}, mesh)
+    if refusal is not None:
+        raise refusal
+    times = [float(t) for t in arguments.get('time', ())]
     try:
-        solution = solve_transient_heat(mesh, **views.galerkin_heat_arguments(inputs),
+        solution = solve_transient_heat(mesh, **arguments,
                                         coordinate_system='axisymmetric' if axisymmetric else 'cartesian')
     except HeatNewtonError as exc:
         from .thermal_conductivity_table import range_refusal
@@ -370,11 +376,11 @@ def run_transient_region_thermal(doc, verbose=True, *, mesh_limits=None):
         from .thermal_conductivity_table import is_table
         materials = doc.si.get('materials') or {}
         tables = any(is_table(r.get('thermal_conductivity')) for r in materials.values() if isinstance(r, dict))
-        raise (range_refusal(exc, region_materials, materials, mesh)
+        raise (range_refusal(exc, region_materials, materials, mesh, times)
                or newton_refusal(name, PHYSICS, exc, tables=tables)) from exc
     except (ValueError, RuntimeError) as exc:
         from .thermal_conductivity_table import range_refusal
-        refusal = range_refusal(exc, region_materials, doc.si.get('materials') or {}, mesh)
+        refusal = range_refusal(exc, region_materials, doc.si.get('materials') or {}, mesh, times)
         if refusal is not None:
             raise refusal from exc
         newton = exc.__cause__ if isinstance(exc.__cause__, HeatNewtonError) else None
