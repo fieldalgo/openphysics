@@ -27,6 +27,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Field | Problem | Script |
 |---|---|---|
 | Structure | [NAFEMS fracture tests 1.1, 2.1 and 3: cracks in plates](#nafems-fracture-tests-11-21-and-3-cracks-in-plates) (this page) | [`verification_plate_cracks.py`](../../../examples/galerkin/verification_plate_cracks.py) |
+| Structure | [NAFEMS LE6: a skew plate under pressure](#nafems-le6-a-skew-plate-under-pressure) (this page) | [`verification_skew_plate.py`](../../../examples/galerkin/verification_skew_plate.py) |
 | Structure | [NAFEMS LE1: elliptic membrane](public_benchmarks.md) | — |
 | Structure | [NAFEMS LE10: thick plate](public_benchmarks.md) | — |
 | Structure | [Measured warpage of a silicon strip with copper](public_benchmarks.md) | — |
@@ -91,6 +92,32 @@ The columns give the element size at the crack tip. The rest of the plate keeps 
   states. It gave 1.0585 and 0.3978 at 67.5°. The table is the corrected model on the same meshes.
 
 The test runs the centre crack at a/20 and a/40 and allows 3 %.
+
+### NAFEMS LE6: a skew plate under pressure
+
+A rhombus with 1 m sides and angles of 30° and 150° is 0.01 m thick and carries 0.7 kPa (E = 210 GPa, ν = 0.3). Its edges are
+held in deflection only. **Compared with the NAFEMS target 0.802 MPa, the largest principal stress on the lower surface at the
+centre, quoted by the Abaqus Benchmarks Guide 2016, 4.2.6.**
+
+The text of that guide prints 7.0 kPa. Its input files apply 0.7 kPa, and so does another published model of the test (Altair OS-V 0050). With
+7.0 kPa the stress would be ten times the target, so 0.7 kPa is used here.
+
+| Elements per side | Principal stress | Difference |
+|---|---|---|
+| 16 | 0.81298 MPa | +1.37 % |
+| 32 | 0.81595 MPa | +1.74 % |
+| 64 | 0.81765 MPa | +1.95 % |
+| 128 | 0.81959 MPa | +2.19 % |
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| S1-a: within 2 % at n = 128 | 2.19 % | **registered, not met** |
+| S1-b: last change at most 0.7 of the one before | 1.13 | **registered, not met** |
+
+The values have not settled, and we have not found out why. The moments are singular at the two 150° corners, which slows every
+mesh sequence of this plate. The support matters as much: *post hoc*, holding also the rotation along the edges
+(`solve(n, 'simply_supported')`) gives 0.7750, 0.7895, 0.7962 and 0.7996 MPa, 0.30 % below the target at n = 128. The source holds
+the deflection only, so the verdict stays with that model. The test runs n = 16 and 32 and allows 6 %.
 
 ## Heat
 
