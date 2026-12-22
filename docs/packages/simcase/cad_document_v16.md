@@ -975,14 +975,16 @@ to the bit:
 
 ### 15.6 Size and memory
 
-A ten-node mesh has about seven to eight times the unknowns of its vertices (vertices plus edges; a
-tetrahedral mesh has about one edge per vertex plus one per tetrahedron), so a model that runs at 1 can be
-refused at 2. Both are known before meshing:
+A ten-node mesh has about 5.5 to 7 times the nodes of its vertices (vertices plus edges; 5.8 to 7.2 on the
+order 2 calibration meshes, rising with the mesh's size), and three times as many structural unknowns, so a
+model that runs at 1 can be refused at 2. Both are known before meshing:
 
 - **Unknowns.** The estimate of version 12 section 8 gives the expected tetrahedra e; at 2 the run
   estimates the structure's unknowns as 2.5 e + 91.81 e^(2/3), at least the counted unknowns of every order 2
   calibration mesh (15 meshes; 1.11 to 1.26 times the count above e = 50,000). An earlier estimate,
-  3 (N + (N + T)), was 2.2 to 2.7 times too high on large meshes and 0.91 times the count on the coarsest. Above 820,000 displacement unknowns, the engine's bound at order 2 (`mechanics.thermoelastic3d`,
+  3 (N + (N + T)), was 2.2 to 2.7 times too high on large meshes and 0.91 times the count on the coarsest. The
+  heat solve has one unknown per node, a third of the structure's, and no estimate or limit of its own: the
+  structure's binds first. Above 820,000 displacement unknowns, the engine's bound at order 2 (`mechanics.thermoelastic3d`,
   Limitations), the run is refused before meshing with `CAD_MESH_LIMIT` `reason` `unknowns`, `params`
   `{"reason", "estimate", "limit", "element_order"}`, and after meshing with `CAD_RESULT_LIMIT` `reason`
   `unknowns` when the counted unknowns exceed it. The number is provisional: it is the engine's bound, and
