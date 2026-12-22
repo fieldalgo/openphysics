@@ -2,6 +2,8 @@
 
 [English](../../../../../packages/galerkin/phase_change.md) | **한국어**
 
+처음이라면 따라 하기 예제부터 보세요: [첫 응고 해석: 차가운 벽에서 자라는 얼음](phase_change_tutorial.md).
+
 **한눈에**
 
 - **하는 일:** `galerkin.phase_change.solve_phase_change_heat`는 고정 P1 삼각형 메시에서 고체–액체 상변화가 있는 2D 과도 열전도를 계산합니다. 잠열은 한 녹는 온도에서 흡수되거나(등온) 고상선과 액상선 사이의 mushy 구간에서 선형으로 흡수됩니다. 미지수는 노드 체적 엔탈피이고, 후퇴 Euler 각 단계를 반평활 Newton으로 풉니다.
