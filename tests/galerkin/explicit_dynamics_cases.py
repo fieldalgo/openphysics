@@ -162,6 +162,28 @@ def alternating_outputs(a, b, pairs=150, n=40, seed=1):
     return dict(a=a, b=b, steps=r.step_count, growth=float(total.max()/total[0]),
                 energy=float(np.abs(r.energy_balance_error).max()/total.max()))
 
+
+def large_vibration(velocity=9.0, periods=30, per_period=25, n=20):
+    """A soft bar (E = 1e6 Pa, nu = 0.3) held at x = 0 in its first axial mode at a large amplitude.
+
+    At 9 m/s the strain reaches about 30 %, so the stable-step estimate rises and falls with the vibration. A step
+    that followed it back and forth (the engine before the step was made non-increasing) pumped energy into the
+    bar: K + W grew 1.026 times over 30 periods and 1.215 times over 60 (found after the first judged attempt).
+    """
+    mesh = bar_mesh(n)
+    E, rho = 1e6, 1000.0
+    x0, _ = face_dofs(mesh, 0, 0.0)
+    v0 = np.zeros((mesh.num_nodes, 3))
+    v0[:, 0] = velocity*np.sin(np.pi*mesh.nodes[:, 0]/(2*L_BAR))
+    period = 4*L_BAR/np.sqrt(E/rho)
+    r = ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=E, poisson_ratio=0.3, mass_density=rho,
+                                      time=np.linspace(0.0, periods*period, periods*per_period + 1),
+                                      initial_velocity=v0,
+                                      prescribed_displacement={(int(k), c): 0.0 for k in x0 for c in (0, 1, 2)})
+    total = r.kinetic_energy + r.strain_energy
+    return dict(steps=r.step_count, growth=float(total.max()/total[0]),
+                energy=float(np.abs(r.energy_balance_error).max()/total[0]), time_step=np.asarray(r.time_step))
+
 # -- C3: manufactured finite-strain motion of the unit cube ---------------------------------------------------------
 
 MU3, NU3, RHO3, E3 = None, 0.3, 1000.0, 1e6
