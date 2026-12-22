@@ -28,6 +28,7 @@ runs: every run, and every point of a sweep, replays its whole document.
 | Fillet and chamfer on edges, face offset and delete | v7 | edges named by their two faces |
 | Shell, linear, circular and mirror patterns, draft | v8 | |
 | Sweep along a tangent path of lines and arcs, or a helix; loft through closed sections | v9 | |
+| Repair of an imported body; an enclosure or a cavity as a region beside the solid | v16 | one body per command ([below](#clean-up-and-regions)) |
 
 ### Size limits of a document
 
@@ -87,6 +88,20 @@ runs: every run, and every point of a sweep, replays its whole document.
   chord) is settled as written (its direction would otherwise come down to rounding). A file whose faces
   write their holes on different sides of their outer loops, one with and one against, is read as needing
   repair (SMLib Test #98) and refused on import as `CAD_IMPORT` `invalid`.
+
+### Clean-up and regions
+
+- **Repair (stage 8c).** `repair` heals tolerance-scale defects and sews free edges paired within `gap_mm`
+  (at most 1 mm) on one body; with `patch_holes`, a planar loop gets a plane patch and a non-planar loop a
+  tangent patch when the kernel can make one (refused `kernel` otherwise). Bodies whose sewn edges carry
+  the gap as tolerance fail the kernel's tests #59 and #82 and are refused `invalid` (question Q14).
+  Not sewn: gaps from a face lifted off its plane, and in-plane gaps of about 0.3 mm and more; an `open`
+  refusal then reports the imported body's measures (`measured_on` `"import"`).
+- **Enclosure (stage 8d).** `enclosure` makes a box, a cylinder about x, y or z, or a sphere on the exact
+  bounding box of bodies of one part, subtracted by default; inner faces carry no reference (select the
+  shared face through the solid's reference or the contact). Assemblies are planned.
+- **Cavity (stage 8d).** `cavity` makes one void per command, from a body with an inner shell
+  (`BREP_WITH_VOIDS` or a Boolean); a region closed by several bodies together is not supported.
 
 ### Known not to work
 
