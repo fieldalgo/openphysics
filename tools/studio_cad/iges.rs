@@ -222,6 +222,10 @@ pub fn prepare(text: &str) -> Result<Prepared, Error> {
     profiles(&mut cards, p_start, &des, delim, rdelim, &mut notes);
     let fixed: String = cards.iter().map(|l| format!("{l}\n")).collect();
     let (step_text, mut warnings) = kernel::iges_to_step(&fixed).map_err(|e| refused("read", e.clone(), json!({"message": e})))?;
+    // The kernel says which unit a file not in millimetres is in ("IGES units: flag 1, label "IN",
+    // 25.4 mm per unit"); the listing gives it as each solid's `unit` (v16 section 4.6), so the line
+    // is left out. Its warnings that the unit fields disagree or name no unit stay.
+    warnings.retain(|w| !w.starts_with("IGES units: "));
     warnings.extend(notes);
     let solids = names(&cards, p_start, &des, delim, rdelim, &step_text, &warnings);
     Ok(Prepared { step: step_text, warnings, solids, unit })
