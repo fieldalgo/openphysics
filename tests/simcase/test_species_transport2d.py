@@ -1,0 +1,356 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``species.transport2d``: the registered criteria K1-K6 of the document kind.
+
+K1 a rate constant's unit is tied to its reaction's order; K2 the document run equals a direct
+``galerkin.species_transport`` call on the kind's mesh, to the bit; K3 a document written in other units gives
+the same SI results; K4 the Danckwerts closed form through the document; K5 refusals by name; K6 the inflow
+warning.
+"""
+import copy
+
+import numpy as np
+import pytest
+
+from galerkin import species_transport as st
+from refsol import reacting_species as rs
+from simcase import Document, examples, run
+from simcase import species_transport2d as kind
+from simcase.diagnostics import DocumentError
+
+#: one unit string of each order and place, in SI
+UNITS = {("volume", 0): "1 mol/(m^3 s)", ("volume", 1): "1 1/s", ("volume", 2): "1 m^3/(mol s)",
+         ("volume", 3): "1 m^6/(mol^2 s)", ("surface", 0): "1 mol/(m^2 s)", ("surface", 1): "1 m/s",
+         ("surface", 2): "1 m^4/(mol s)", ("surface", 3): "1 m^7/(mol^2 s)"}
+
+
+def base(**physics):
+    """A 10 mm x 2 mm strip of three species, steady, no velocity unless given."""
+    entry = {"type": "species.transport2d",
+             "species": {n: {"diffusion_coefficient": "1e-6 m^2/s"} for n in "ABC"},
+             "prescribed_concentration": {"left": {n: "1 mol/m^3" for n in "ABC"}}}
+    entry.update(physics)
+    return {"openphysics": "0.3", "name": "strip",
+            "geometry": {"version": 1, "components": {"strip": {
+                "dimension": "2d", "length_unit": "mm", "depth": None,
+                "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 2}, "background": {"material": "medium"}}}},
+            "materials": {"medium": {"source": "test medium"}},
+            "physics": {"s": entry}, "mesh": {"element_size": "1 mm"}, "study": {"type": "single"},
+            "results": {"save_fields": False, "plots": False}}
+
+
+def reaction_of_order(n, explicit, direction="forward", place="volume"):
+    """A reaction whose ``direction`` has total order n: by the default orders (|nu|) or explicitly."""
+    if direction == "reverse":
+        rx = {"stoichiometry": {"A": -1, "B": 1}, "forward_rate_constant": UNITS[(place, 1)]}
+        if explicit:
+            rx["reverse_orders"] = {"B": n} if n else {"B": 0}
+            rx["stoichiometry"] = {"A": -1, "B": 1}
+        else:
+            rx["stoichiometry"] = {"A": -1, "B": n} if n else {"A": -1}
+        return rx
+    if explicit:
+        return {"stoichiometry": {"A": -1, "B": 1}, "forward_orders": {"A": n} if n else {"A": 0}}
+    return {"stoichiometry": {"A": -n, "B": 1} if n else {"B": 1}}
+
+
+def place_document(place, rx):
+    return base(reactions=[rx]) if place == "volume" else base(surface_reactions={"top": [rx]})
+
+
+def path(place, direction, key):
+    at = "physics.s.reactions[0]" if place == "volume" else "physics.s.surface_reactions.top[0]"
+    return f"{at}.{direction}_{key}"
+
+
+# ---- K1 units against orders ---------------------------------------------------------------------------
+
+CASES = [(place, n, m, explicit, direction) for place in ("volume", "surface") for n in range(4) for m in range(4)
+         for explicit in (False, True) for direction in ("forward", "reverse")
+         if not (direction == "reverse" and not explicit and n == 0)]
+
+
+@pytest.mark.parametrize("place, n, m, explicit, direction", CASES)
+def test_k1_a_rate_constant_reads_only_as_the_quantity_of_its_order(place, n, m, explicit, direction):
+    rx = reaction_of_order(n, explicit, direction, place)
+    rx[f"{direction}_rate_constant"] = UNITS[(place, m)]
+    if m == n:
+        doc = Document.from_dict(place_document(place, rx))
+        doc.validate()
+        volume, surface = kind.read_reactions(doc)
+        value = (volume[0] if place == "volume" else surface["top"][0])[direction]
+        assert value == 1.0
+    else:
+        with pytest.raises(DocumentError) as error:
+            Document.from_dict(place_document(place, rx)).validate()
+        assert error.value.path == path(place, direction, "rate_constant")
+        expected = kind.RATE_QUANTITIES[(n, place)]
+        assert f"total order n = {n}" in str(error.value) and expected in str(error.value)
+        assert ("as given" in str(error.value)) == explicit
+
+
+@pytest.mark.parametrize("place", ["volume", "surface"])
+def test_k1_an_arrhenius_pre_exponential_factor_follows_the_same_rule(place):
+    rx = {"stoichiometry": {"A": -2, "B": 1},
+          "forward_arrhenius": {"pre_exponential_factor": UNITS[(place, 2)], "activation_energy": "10 kJ/mol"}}
+    good = place_document(place, copy.deepcopy(rx))
+    good["physics"]["s"]["temperature"] = "300 K"
+    Document.from_dict(good).validate()
+    rx["forward_arrhenius"]["pre_exponential_factor"] = UNITS[(place, 1)]
+    bad = place_document(place, rx)
+    bad["physics"]["s"]["temperature"] = "300 K"
+    with pytest.raises(DocumentError) as error:
+        Document.from_dict(bad).validate()
+    assert error.value.path == path(place, "forward", "arrhenius") + ".pre_exponential_factor"
+
+
+def test_k1_a_given_order_sets_n():
+    """2A -> B with an m^3/(mol s) constant: refused with orders {A: 1} (n = 1), accepted without (n = 2)."""
+    rx = {"stoichiometry": {"A": -2, "B": 1}, "forward_rate_constant": "3 m^3/(mol s)", "forward_orders": {"A": 1}}
+    with pytest.raises(DocumentError) as error:
+        Document.from_dict(base(reactions=[rx])).validate()
+    assert str(error.value) == (
+        "physics.s.reactions[0].forward_rate_constant: the forward rate of reactions[0] has total order n = 1 (its "
+        "orders as given), so its constant is a first_order_rate_constant in 1/s (volume reaction); '3 m^3/(mol s)' "
+        "does not read as one (E-UNIT-DIMENSION). With n = 1 the constant's SI unit is 1/s (E-UNIT-DIMENSION)")
+    del rx["forward_orders"]
+    Document.from_dict(base(reactions=[rx])).validate()
+
+
+def test_k1_each_order_runs_and_reaches_the_engine_in_si():
+    for n in range(4):
+        rx = reaction_of_order(n, False)
+        rx["forward_rate_constant"] = UNITS[("volume", n)].replace("1 ", "0.5 ", 1)
+        doc = Document.from_dict(base(reactions=[rx]))
+        result = run(doc, verbose=False)
+        (record,) = result.solver_arguments["reactions"]
+        assert record.forward_rate_constant == 0.5
+        assert result.final.iteration_count >= 1
+
+
+def test_k1_orders_above_three_and_non_integer_orders_are_refused():
+    rx = {"stoichiometry": {"A": -4, "B": 1}, "forward_rate_constant": "1 m^9/(mol^3 s)"}
+    with pytest.raises(DocumentError, match="n = 4; documents take n <= 3"):
+        Document.from_dict(base(reactions=[rx])).validate()
+    rx = {"stoichiometry": {"A": -1, "B": 1}, "forward_rate_constant": "1 1/s", "forward_orders": {"A": 1.5}}
+    with pytest.raises(DocumentError, match="whole number"):
+        Document.from_dict(base(reactions=[rx])).validate()
+
+
+# ---- K2 the document run equals the engine ------------------------------------------------------------------
+
+def engine_run(doc):
+    mesh, _materials = kind.species_transport2d_mesh(doc)
+    kwargs = kind.solver_arguments(Document.from_dict(doc.data), mesh)
+    return st.solve_species_transport(mesh, **kwargs)
+
+
+def same(result, direct):
+    a = result.solved.states[-1] if hasattr(result.solved, "states") else result.solved
+    b = direct.states[-1] if hasattr(direct, "states") else direct
+    for n in a.concentration:
+        assert np.array_equal(a.concentration[n], b.concentration[n]), n
+    assert np.array_equal(a.reaction_rate, b.reaction_rate)
+    for n, table in a.balance.items():
+        assert dict(table) == dict(b.balance[n]), n
+
+
+def danckwerts(element_size="1 mm"):
+    data = base()
+    entry = data["physics"]["s"]
+    entry.pop("prescribed_concentration")
+    entry["species"] = {"A": {"diffusion_coefficient": "1e-4 m^2/s"}}
+    entry["reactions"] = [{"stoichiometry": {"A": -1}, "forward_rate_constant": "0.01 1/s",
+                           "forward_orders": {"A": 1}}]
+    entry["advection_velocity"] = ["1 mm/s", "0 mm/s"]
+    entry["mass_transfer"] = {"left": {"A": {"mass_transfer_coefficient": "1 mm/s",
+                                             "bulk_concentration": "1 mol/m^3"}}}
+    data["geometry"]["components"]["strip"]["domain"] = {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 5}
+    data["mesh"]["element_size"] = element_size
+    return data
+
+
+def test_k2a_danckwerts_steady_equals_the_engine():
+    doc = Document.from_dict(danckwerts())
+    same(run(doc, verbose=False), engine_run(Document.from_dict(danckwerts())))
+
+
+def robertson():
+    data = base()
+    entry = data["physics"]["s"]
+    entry.pop("prescribed_concentration")
+    entry["species"] = {n: {"diffusion_coefficient": "1e-9 m^2/s", "elements": {"X": 1}} for n in "ABC"}
+    entry["reactions"] = [
+        {"stoichiometry": {"A": -1, "B": 1}, "forward_rate_constant": "0.04 1/s"},
+        {"stoichiometry": {"B": -1, "C": 1}, "forward_rate_constant": "3e7 m^3/(mol s)", "forward_orders": {"B": 2}},
+        {"stoichiometry": {"B": -1, "A": 1}, "forward_rate_constant": "1e4 m^3/(mol s)",
+         "forward_orders": {"B": 1, "C": 1}}]
+    entry["initial_concentration"] = {"A": "1 mol/m^3", "B": "0 mol/m^3", "C": "0 mol/m^3"}
+    entry["concentration_tolerance"] = "1e-12 mol/m^3"
+    data["mesh"]["element_size"] = "5 mm"
+    data["study"] = {"type": "transient", "time": {"unit": "s", "values": [0, 0.4, 4, 40, 400]}}
+    return data
+
+
+def test_k2b_robertson_transient_equals_the_engine():
+    result = run(Document.from_dict(robertson()), verbose=False)
+    same(result, engine_run(Document.from_dict(robertson())))
+    # the radau values at t = 40 s (tests/galerkin/test_species_transport_kinetics.py), to the engine's V5 bounds
+    final = result.final.concentration
+    assert abs(final["A"].mean() - 0.4505186684710805) <= 1e-4 * 0.4505186684710805
+
+
+def v9_document(stabilization):
+    data = base(stabilization=stabilization)
+    data["geometry"]["components"]["strip"]["domain"] = {"xmin": 0, "xmax": 1000, "ymin": 0, "ymax": 1000}
+    data["mesh"]["element_size"] = "100 mm"
+    entry = data["physics"]["s"]
+    entry["species"] = {"A": {"diffusion_coefficient": "0.02 m^2/s"}, "B": {"diffusion_coefficient": "0.03 m^2/s"},
+                        "C": {"diffusion_coefficient": "0.015 m^2/s"}}
+    entry["reactions"] = [{"stoichiometry": {"A": -1, "B": -1, "C": 1}, "forward_rate_constant": "2 m^3/(mol s)",
+                           "reverse_rate_constant": "0.5 1/s"}]
+    entry["advection_velocity"] = ["400 mm/s", "100 mm/s"]
+    entry["prescribed_concentration"] = {"right": {"A": "1 mol/m^3", "B": "0.8 mol/m^3", "C": "0.1 mol/m^3"}}
+    entry["mass_transfer"] = {"left": {n: {"mass_transfer_coefficient": "0.4 m/s", "bulk_concentration": "1.2 mol/m^3"}
+                                       for n in "ABC"}}
+    entry["surface_reactions"] = {"top": [{"stoichiometry": {"C": -1, "A": 1}, "forward_rate_constant": "0.3 m/s"}]}
+    return data
+
+
+# the velocity enters the bottom side, which carries a flux only, as in the engine's V9: the engine's own warning is
+# expected from the direct call
+@pytest.mark.filterwarnings("ignore::galerkin.species_transport.InflowWithoutInletValueWarning")
+@pytest.mark.parametrize("stabilization", ["none", "supg"])
+def test_k2c_mass_transfer_and_a_surface_reaction_equal_the_engine(stabilization):
+    result = run(Document.from_dict(v9_document(stabilization)), verbose=False)
+    same(result, engine_run(Document.from_dict(v9_document(stabilization))))
+
+
+# ---- K3 unit invariance ---------------------------------------------------------------------------------------
+
+def test_k3_other_units_give_the_same_si_results():
+    si = robertson()
+    si["study"]["time"] = {"unit": "s", "values": [0, 60, 600]}
+    other = copy.deepcopy(si)
+    entry = other["physics"]["s"]
+    entry["species"] = {n: {"diffusion_coefficient": "1e-5 cm^2/s", "elements": {"X": 1}} for n in "ABC"}
+    entry["reactions"][0]["forward_rate_constant"] = "2.4 1/min"
+    entry["reactions"][1]["forward_rate_constant"] = "3e13 cm^3/(mol s)"
+    entry["reactions"][2]["forward_rate_constant"] = "1e10 cm^3/(mol s)"
+    entry["initial_concentration"] = {"A": "1e-3 mmol/cm^3", "B": "0 mmol/cm^3", "C": "0 mmol/cm^3"}
+    entry["concentration_tolerance"] = "1e-15 mmol/cm^3"
+    other["study"]["time"] = {"unit": "min", "values": [0, 1, 10]}
+    a = run(Document.from_dict(si), verbose=False).final.concentration
+    b = run(Document.from_dict(other), verbose=False).final.concentration
+    for n in "ABC":
+        assert np.max(np.abs(a[n] - b[n])) <= 1e-12 * max(np.max(np.abs(a[n])), 1e-300), n
+
+
+def test_k3_arrhenius_and_enthalpy_in_kj_per_mol():
+    data = v9_document("none")
+    rx = data["physics"]["s"]["reactions"][0]
+    rx.pop("forward_rate_constant")
+    rx["forward_arrhenius"] = {"pre_exponential_factor": "2e3 m^3/(mol s)", "activation_energy": "17.2 kJ/mol"}
+    rx["reaction_enthalpy"] = "-50 kJ/mol"
+    data["physics"]["s"]["temperature"] = "300 K"
+    other = copy.deepcopy(data)
+    other["physics"]["s"]["reactions"][0]["forward_arrhenius"] = {"pre_exponential_factor": "2e9 cm^3/(mol s)",
+                                                                  "activation_energy": "17200 J/mol"}
+    other["physics"]["s"]["reactions"][0]["reaction_enthalpy"] = "-50000 J/mol"
+    a, b = (run(Document.from_dict(d), verbose=False) for d in (data, other))
+    assert np.max(np.abs(a.arrays()["heat_source_density"] - b.arrays()["heat_source_density"])) <= \
+        1e-12 * np.max(np.abs(a.arrays()["heat_source_density"]))
+
+
+# ---- K4 the Danckwerts closed form through the document -------------------------------------------------------
+
+def test_k4_danckwerts_exit_ratio_and_order():
+    ref = rs.danckwerts_reactor(length=0.1, advection_velocity=(1e-3, 0.0), diffusion_coefficient=1e-4,
+                                first_order_rate_constant=0.01, reference_concentration=1.0)
+    l2, exits = [], []
+    for h in ("2 mm", "1 mm", "0.5 mm"):
+        result = run(Document.from_dict(danckwerts(h)), verbose=False)
+        mesh, c = result.mesh, result.concentration["A"]
+        nodes = np.asarray(mesh.nodes)
+        right = np.isclose(nodes[:, 0], 0.1)
+        exits.append(abs(c[right].mean() - ref.exit_ratio) / ref.exit_ratio)
+        tri = np.asarray(mesh.triangles)
+        p = nodes[tri]
+        area = 0.5 * np.abs((p[:, 1, 0] - p[:, 0, 0]) * (p[:, 2, 1] - p[:, 0, 1])
+                            - (p[:, 2, 0] - p[:, 0, 0]) * (p[:, 1, 1] - p[:, 0, 1]))
+        mids = 0.5 * (p + np.roll(p, -1, axis=1))                       # edge midpoints, exact for quadratics
+        ch = 0.5 * (c[tri] + np.roll(c[tri], -1, axis=1))
+        exact = ref.concentration(mids.reshape(-1, 2)).reshape(ch.shape)
+        l2.append(np.sqrt(np.sum(area[:, None] / 3 * (ch - exact) ** 2) / np.sum(area[:, None] / 3 * exact ** 2)))
+    orders = np.log2(np.array(l2[:-1]) / np.array(l2[1:]))
+    print(f"\nK4: L2 {l2}, orders {orders}, exit errors {exits}")
+    assert exits[-1] <= 1e-3
+    assert 1.85 <= orders[-1] <= 2.15
+
+
+# ---- K5 refusals by name --------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("change, where, text", [
+    (lambda e: e["reactions"].append({"stoichiometry": {"A": -1, "Z": 1}, "forward_rate_constant": "1 1/s"}),
+     "physics.s.reactions[0].stoichiometry.Z", "not a name of species"),
+    (lambda e: (e["species"]["A"].update(elements={"X": 1}), e["species"]["B"].update(elements={"X": 2}),
+                e["species"]["C"].update(elements={"X": 1}),
+                e["reactions"].append({"stoichiometry": {"A": -1, "B": 1}, "forward_rate_constant": "1 1/s"})),
+     "physics.s.reactions[0].stoichiometry", "does not conserve the elements"),
+    (lambda e: e["reactions"].append({"stoichiometry": {"A": -1, "B": 1}, "forward_arrhenius": {
+        "pre_exponential_factor": "1 1/s", "activation_energy": "1 kJ/mol", "temperature_exponent": 1},
+        }), "physics.s.reactions[0].forward_arrhenius.temperature_exponent", "exponent 0"),
+    (lambda e: e["reactions"].append({"stoichiometry": {"A": -1, "B": 1}, "forward_arrhenius": {
+        "pre_exponential_factor": "1 1/s", "activation_energy": "1 kJ/mol"}}),
+     "physics.s.reactions[0].forward_arrhenius", "needs the entry's temperature"),
+    (lambda e: e["prescribed_concentration"].update(nowhere={"A": "1 mol/m^3"}),
+     "physics.s.prescribed_concentration.nowhere", ""),
+    (lambda e: e.update(mass_transfer={"left": {"A": {"mass_transfer_coefficient": "1 m/s",
+                                                      "bulk_concentration": "1 mol/m^3"}}}),
+     "physics.s.mass_transfer.left.A", "one condition per boundary"),
+    (lambda e: e.update(species_source_density={"A": "1 mol/(m^3 s)"}), "physics.s.species_source_density",
+     "volume sources"),
+    (lambda e: e.update(initial_concentration={"A": "1 mol/m^3"}), "physics.s.initial_concentration",
+     "transient study"),
+])
+def test_k5_refusals_by_name(change, where, text):
+    data = base(reactions=[])
+    change(data["physics"]["s"])
+    with pytest.raises(DocumentError) as error:
+        Document.from_dict(data).validate()
+    found = [error.value] + list(getattr(error.value, "diagnostics", []) or [])
+    paths = [getattr(d, "path", None) for d in found]
+    assert where in paths, (paths, str(error.value))
+    assert text in str(error.value)
+
+
+def test_k5_axisymmetric_components_are_refused():
+    data = base()
+    data["geometry"]["components"]["strip"]["dimension"] = "axisymmetric"
+    with pytest.raises(DocumentError, match="no axisymmetric form"):
+        Document.from_dict(data)
+
+
+# ---- K6 inflow without an inlet value ---------------------------------------------------------------------------
+
+def test_k6_an_inflow_without_an_inlet_value_is_a_warning_in_validate_and_run():
+    data = base(advection_velocity=["1 mm/s", "0 mm/s"])
+    data["physics"]["s"]["prescribed_concentration"] = {"right": {n: "1 mol/m^3" for n in "ABC"}}
+    doc = Document.from_dict(data)
+    doc.validate()
+    codes = [(d.code, d.path) for d in doc.diagnostics]
+    assert ("W-INFLOW-NO-INLET", "physics.s.prescribed_concentration.left") in codes
+    result = run(Document.from_dict(data), verbose=False)
+    assert ("W-INFLOW-NO-INLET", "physics.s.prescribed_concentration.left") in [
+        (d.code, d.path) for d in result.doc.diagnostics]
+    quiet = Document.from_dict(base(advection_velocity=["1 mm/s", "0 mm/s"]))
+    quiet.validate()
+    assert not [d for d in quiet.diagnostics if d.code == "W-INFLOW-NO-INLET"]
+
+
+def test_the_shipped_example_runs():
+    result = run(Document.from_dict(examples.EXAMPLES["species_tubular_reactor"]), verbose=False)
+    for name, table in result.solved.balance.items():
+        scale = max(abs(v) for v in (*table["diffusive_inflow"].values(), *table["advective_inflow"].values(),
+                                     table["production"]))
+        assert abs(table["closure"]) <= 1e-10 * scale, name

@@ -79,6 +79,7 @@ STUDIO_NAMED_NOT_RUN = {
     "semiconductor.steady2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.phase_change2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.explicit_dynamics3d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "species.transport2d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
 
@@ -293,7 +294,8 @@ ROWS: tuple[Row, ...] = (
         "2D", "steady", "nonlinear", G + "buoyant_flow.md#validation"),
     # Chemistry: species transport and electrochemistry
     Row("chemistry", "Transport of diluted species with reactions", "반응이 있는 희석 화학종의 수송",
-        ("species_transport",), (), "2D", "steady, transient", "nonlinear", G + "species_transport.md#validation"),
+        ("species_transport",), ("species.transport2d",), "2D", "steady, transient", "nonlinear",
+        G + "species_transport.md#validation"),
     Row("chemistry", "Current distribution (dilute transport, Butler-Volmer)", "전류 분포(묽은 용액 수송, Butler-Volmer)",
         ("electrochemistry",), ("electrochemistry.secondary2d", "electrochemistry.tertiary2d"), "2D",
         "steady, transient", "nonlinear", G + "electrochemistry.md#validation"),
