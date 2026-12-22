@@ -193,6 +193,8 @@
     {"module": "refsol.stokes3d", "class": "WallShear", "reason": "returned by rectangular_duct_wall_shear and elliptic_pipe_wall_shear"},
     {"module": "refsol.stokes3d", "class": "EllipticPipeFlow", "reason": "returned by elliptic_pipe"},
     {"module": "refsol.stokes3d", "class": "BeltramiFlow", "reason": "returned by beltrami_flow"},
+    {"module": "refsol.poroelasticity", "class": "TerzaghiConsolidation", "reason": "returned by terzaghi_consolidation"},
+    {"module": "refsol.poroelasticity", "class": "MandelConsolidation", "reason": "returned by mandel"},
     {"module": "refsol.stokes", "class": "ChannelFlow", "reason": "returned by channel_flow"},
     {"module": "refsol.stokes", "class": "PipeFlow", "reason": "returned by pipe_flow"},
     {"module": "refsol.stokes", "class": "TaylorCouetteFlow", "reason": "returned by taylor_couette"},
