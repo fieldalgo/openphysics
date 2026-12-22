@@ -174,7 +174,7 @@ ROWS: tuple[Row, ...] = (
     Row("em", "Transient eddy currents with an electric circuit", "전기 회로와 결합한 과도 와전류", ("circuit_eddy_current",),
         (), "2D, axisymmetric", "transient", "linear", G + "circuit_eddy_current.md#validation"),
     Row("em", "Transient eddy currents with an electric circuit", "전기 회로와 결합한 과도 와전류", ("circuit_eddy_current3d",),
-        (), "3D", "transient", "linear", G + "transient_eddy_current_3d.md#validation"),
+        (), "3D", "transient", "linear", G + "circuit_eddy_current_3d.md#validation"),
     Row("em", "Rotating machine with a prescribed angle", "회전각을 지정한 회전기", ("rotating_machine",),
         ("em.rotating_machine2d", "em.rotating_machine_static2d"), "2D", "steady, transient", "linear",
         G + "rotating_machine.md#validation"),

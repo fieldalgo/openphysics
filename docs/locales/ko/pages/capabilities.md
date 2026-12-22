@@ -52,7 +52,7 @@
 | 과도 와전류 | 2D | 과도 | 선형 | `transient_eddy_current` | `em.transient_eddy2d` | 예 | [문서](packages/galerkin/transient_eddy_current.md#검증) |
 | 과도 와전류 | 3D | 과도 | 선형; 비선형 B-H (Python) | `transient_eddy_current3d` | `em.transient_eddy3d` | 아니요 | [문서](packages/simcase/em_transient_eddy3d.md#검증) |
 | 전기 회로와 결합한 과도 와전류 | 2D, 축대칭 | 과도 | 선형 | `circuit_eddy_current` | Python만 | 아니요 | [문서](packages/galerkin/circuit_eddy_current.md#검증) |
-| 전기 회로와 결합한 과도 와전류 | 3D | 과도 | 선형 | `circuit_eddy_current3d` | Python만 | 아니요 | [문서](packages/galerkin/transient_eddy_current_3d.md#검증) |
+| 전기 회로와 결합한 과도 와전류 | 3D | 과도 | 선형 | `circuit_eddy_current3d` | Python만 | 아니요 | [문서](packages/galerkin/circuit_eddy_current_3d.md#검증) |
 | 회전각을 지정한 회전기 | 2D | 정상, 과도 | 선형 | `rotating_machine` | `em.rotating_machine2d`, `em.rotating_machine_static2d` | 예 | [문서](packages/galerkin/rotating_machine.md#검증) |
 | 전기 회로와 결합한 회전기 | 2D | 과도 | 선형 | `circuit_rotating_machine` | Python만 | 아니요 | [문서](packages/galerkin/circuit_rotating_machine.md#검증) |
 | 유도 가열 | 축대칭 | 주파수, 정상 | 선형 | `induction_heating` | Python만 | 아니요 | [문서](packages/galerkin/induction_heating.md#검증) |
