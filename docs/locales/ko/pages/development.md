@@ -1153,7 +1153,7 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
 실행(6a단계 `EJ2`), 탄성·열탄성 실행(6b단계 `EL1`·`TE2`), STEP 왕복과 문서 저장(5a단계
 `R2`·`V2`), 전기 훑기와 MSH 내보내기(6c단계 `SW8`·`EX1`), replay 시간 사례 `X3t`(NIST CTC-05를 h 8 mm로 메시용 replay해 절대 16.75 s 안,
 7c단계)와 `LM5`(F = 400 모델), 7c단계 접촉 사례
-`test_cad_stage7c_contacts.py`(RC1–RC13b, 시험 21개), 납작한 사면체 제거 `test_studio_cad_flat.py`(시험 11개, 하나는 비트 단위 비교), 7d단계 전달 사례 `test_cad_transfer_runner.py`의
+`test_cad_stage7c_contacts.py`(RC1–RC13b, 시험 21개), 납작한 사면체 제거 `test_studio_cad_flat.py`(시험 14개, 하나는 비트 단위 비교), 7d단계 전달 사례 `test_cad_transfer_runner.py`의
 `TR1`·`TR3a`·`TR6`·`TR7`·`TR8`(보간, 보존 투영, 한도 안에서 원천 메시 밖에 있는 절점, `CAD_TRANSFER` 거부, 버전 14
 기록과 비트 단위로 같음), 그리고 `studio_cad_worker_v8.cjs`입니다. 사례가 건너뛰어지거나 없으면 작업이
 실패합니다. 수동 실행과, 작업기·Studio 서버·meshloom·CAD 사례를 바꾸는 `main` 푸시에서

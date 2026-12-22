@@ -594,7 +594,9 @@ derivation.
   1e-19, refused as `sliver`. A mesh refused for that alone has these tetrahedra, and no others, removed before it is
   refused. First the tetrahedra round one of the flat one's edges are replaced by the best other set on the same nodes;
   where that does not work and its nodes form a convex quadrilateral, one node goes where the diagonals cross and the
-  tetrahedra round both diagonals are cut there. An edge on a body's face or a contact is never removed or cut, so faces,
+  tetrahedra round both diagonals are cut there. Where one diagonal lies on a facet, as when the flat tetrahedron lies on
+  a tilted face whose samples are off its plane by rounding, that one stays, and the tetrahedra round the other are
+  replaced by those from one node inside them to each of their outer triangles. An edge on a body's face or a contact is never removed or cut, so faces,
   contacts, areas and names stay as they were. The floor of 10⁻¹² is unchanged. Every check of version 6 section 8 then
   runs again on the result, and a mesh that cannot be cleaned, or fails a check, is refused as it was. The mesh's `stats`
   gain `flat_removed` `{"flips", "nodes"}`, the edge removals made and the nodes added; a mesh that passed the checks as
