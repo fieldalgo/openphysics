@@ -1330,6 +1330,33 @@ def _transient_axisymmetric_eddy():
                                                            current={"coil": 1.0})
 
 
+def _circuit_element(name, **quantity):
+    def case():
+        from galerkin import circuit_eddy_current
+        return getattr(circuit_eddy_current, name), dict(name="x", positive="a", negative="0", **quantity)
+    return case
+
+
+def _circuit(branch):
+    from galerkin.circuit_eddy_current import Circuit, FieldBranch, Resistor, VoltageSource
+    return Circuit([VoltageSource("v", "a", "0", electric_potential=1.0), Resistor("r", "a", "b", resistance=1.0),
+                    FieldBranch(branch, "b", "0")])
+
+
+def _circuit_eddy():
+    from galerkin.circuit_eddy_current import solve_circuit_eddy_current
+    inputs = _transient_eddy()[1]
+    inputs.pop("current")
+    return solve_circuit_eddy_current, dict(inputs, length=1.0, circuit=_circuit("m"))
+
+
+def _circuit_axisymmetric_eddy():
+    from galerkin.circuit_eddy_current import solve_circuit_axisymmetric_eddy_current
+    inputs = _transient_axisymmetric_eddy()[1]
+    inputs.pop("current")
+    return solve_circuit_axisymmetric_eddy_current, dict(inputs, circuit=_circuit("coil"))
+
+
 def _machine_inputs():
     from galerkin.mesh import disk_mesh, layered_annulus_mesh
     rotor = disk_mesh([0.02, 0.025], [2, 1], 16, ["iron", "rotor_gap"])
@@ -2120,6 +2147,16 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.transient_eddy_current:solve_transient_eddy_current": _transient_eddy,
                 "galerkin.transient_eddy_current:solve_transient_axisymmetric_eddy_current":
                     _transient_axisymmetric_eddy,
+                # circuits coupled to 2D transient eddy currents (2026-12-22)
+                "galerkin.circuit_eddy_current:Resistor": _circuit_element("Resistor", resistance=1.0),
+                "galerkin.circuit_eddy_current:Inductor": _circuit_element("Inductor", inductance=1.0),
+                "galerkin.circuit_eddy_current:Capacitor": _circuit_element("Capacitor", capacitance=1.0,
+                                                                            electric_potential=0.5),
+                "galerkin.circuit_eddy_current:VoltageSource": _circuit_element("VoltageSource",
+                                                                                electric_potential=1.0),
+                "galerkin.circuit_eddy_current:CurrentSource": _circuit_element("CurrentSource", current=1.0),
+                "galerkin.circuit_eddy_current:solve_circuit_eddy_current": _circuit_eddy,
+                "galerkin.circuit_eddy_current:solve_circuit_axisymmetric_eddy_current": _circuit_axisymmetric_eddy,
                 # 2D rotating machine (2026-12-21)
                 "galerkin.rotating_machine:solve_rotating_machine": _rotating_machine,
                 "galerkin.rotating_machine:solve_rotating_machine_static": _rotating_machine_static,
