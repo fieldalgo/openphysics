@@ -1031,11 +1031,12 @@ pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<step::Impor
 /// The IGES DE a note of the worker's pre-pass names ("IGES DE n: …", what it rewrote before the
 /// kernel read the file), or `None` for any other warning.
 fn repaired_note(w: &str) -> Option<u64> {
-    const NOTES: [&str; 4] = [
+    const NOTES: [&str; 5] = [
         ": conic arc of form 0 read as form ",
         ": the line profile of the surface of revolution DE ",
         ": a circular arc under a mirror frame read under a proper frame ",
         " of its model-space curve runs against its parameter-space curve; read the other way round ",
+        " of its model-space curve read as two half circles ",
     ];
     let rest = w.strip_prefix("IGES DE ")?;
     let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
