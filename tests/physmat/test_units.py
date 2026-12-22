@@ -1519,6 +1519,12 @@ SEMICONDUCTOR_MENUS = {
     "work_function_difference": ("mV", "V"), "bias_step": ("mV", "V"),
     "electron_current_per_depth": ("A/m", "mA/mm"), "hole_current_per_depth": ("A/m", "mA/mm")}
 
+# The registry addition of galerkin.phase_field_fracture2d: the toughness, the regularisation length, the
+# residual stiffness and the staggered stopping rule (api), and the regularised surface energy (output).
+PHASE_FIELD_MENUS = {"critical_energy_release_rate": ("N/m",), "length_scale": L_MENU, "residual_stiffness": ("1",),
+                     "damage_tolerance": ("1",), "energy_tolerance": ("1",), "staggered_iteration_limit": ("1",)}
+PHASE_FIELD_OUTPUT_ONLY = {"fracture_energy_per_depth": "J/m"}
+
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
 # and the critical loads (output).
@@ -1672,7 +1678,8 @@ def test_r11_every_menu_equals_the_design_table():
               CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS, FRAME_SPRING_MENUS,
               TRANSIENT_FLOW_OUTPUT_ONLY, EXPLICIT_CONTACT_MENUS, TRANSIENT_EDDY3D_MENUS,
               TRANSIENT_EDDY3D_OUTPUT_ONLY, PHASE_CHANGE_DOCUMENT_MENUS, FSI_MENUS, EXPLICIT_DOCUMENT_MENUS,
-              COMPRESSIBLE_FLOW_MENUS, EXPLICIT_CONTACT_CAP_MENUS, REACTING_SPECIES_OUTPUT_ONLY)
+              COMPRESSIBLE_FLOW_MENUS, EXPLICIT_CONTACT_CAP_MENUS, REACTING_SPECIES_OUTPUT_ONLY, PHASE_FIELD_MENUS,
+              PHASE_FIELD_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1694,7 +1701,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
                        **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS, **FRAME_SPRING_MENUS,
                        **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS, **PHASE_CHANGE_DOCUMENT_MENUS, **FSI_MENUS,
-                       **EXPLICIT_DOCUMENT_MENUS, **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS}.items():
+                       **EXPLICIT_DOCUMENT_MENUS, **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS,
+                       **PHASE_FIELD_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1713,7 +1721,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
                        **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY,
-                       **TRANSIENT_EDDY3D_OUTPUT_ONLY}.items():
+                       **TRANSIENT_EDDY3D_OUTPUT_ONLY, **PHASE_FIELD_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2313,7 +2321,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("document", "api"), name
     assert units.quantity("third_order_rate_constant").unit == "m^6/(mol^2 s)"
     assert units.quantity("reaction_rate_density").places == ("result",)
-    assert len(units._ENTRIES) == 651 and len(names) == 843
+    # galerkin.phase_field_fracture2d adds critical_energy_release_rate, length_scale, residual_stiffness,
+    # damage_tolerance, energy_tolerance and staggered_iteration_limit (api) and fracture_energy_per_depth (output):
+    # 626 and 813 until then.
+    assert units.quantity("fracture_energy_per_depth").places == ("result",)
+    assert len(units._ENTRIES) == 658 and len(names) == 850
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
