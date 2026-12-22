@@ -35,6 +35,7 @@
 - [첫 음향 해석: 소음기](../packages/galerkin/acoustics3d_tutorial.md)
 - [첫 응고 해석: 차가운 벽에서 자라는 얼음](../packages/galerkin/phase_change_tutorial.md)
 - [첫 접촉 해석: 블록을 누르는 롤러](../packages/galerkin/contact2d_tutorial.md)
+- [첫 정전기 해석: 회로 기판 위의 두 배선](../packages/galerkin/electrostatics_tutorial.md)
 
 ## 3. 다음 해석 선택
 
