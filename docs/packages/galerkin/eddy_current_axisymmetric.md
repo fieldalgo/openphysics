@@ -96,9 +96,9 @@ The components are `(B_r, B_z)`, peak phasors in T, real or complex, and `B_r` m
 without currents; the fields and the energy of the result are totals, applied field included.
 
 - Every flux wall holds `A_phi = B_z r / 2` instead of 0. The walls are the far boundary: on the exterior of the mesh, touching no
-  conducting region. A perfectly conducting wall cannot be combined with an applied field.
+  conducting region and no magnetic material (`|mu_r - 1| > 1e-4`), or the result would follow the wall. A perfectly conducting wall cannot be combined with an applied field.
 - An exterior edge that is neither a wall nor on the axis has zero tangential `H`, so it must lie on a plane `z = constant`; others are refused.
-- The wall holds the body's reaction field at 0. For a compact body of radius `a` the error is about `(a/R)^3`: 1.7 %, 0.21 % and
+- The wall holds the body's reaction field at 0. For a compact body of radius `a`, magnetic parts included, in air up to the wall the error is about `(a/R)^3`: 1.7 %, 0.21 % and
   0.027 % of the loss of a copper sphere at `delta/a = 0.3` and `R/a` = 4, 8 and 16. For a long cylinder between natural planes it is about `(a/R)^2`.
 
 The potential is linear in `r`, so the elements hold it exactly. The formulation is that of the [planar solver](eddy_current.md#uniform-applied-field).
@@ -110,7 +110,7 @@ conductivity; `sigma < 0`, `sigma != 0` in a coil; `mu_r <= 0` or complex; turns
 sharing elements; no coil (impedance); nonzero prescribed potential, unknown tags, a wall only on
 the axis, a part of the mesh touching neither the axis nor a wall; JAX/PyTorch values.
 
-With an applied field, also: a value that is not two finite numbers; a missing wall; a wall inside the mesh or touching a conducting region; a natural edge that
+With an applied field, also: a value that is not two finite numbers; a missing wall; a wall inside the mesh or touching a conducting region or magnetic material; a natural edge that
 is not normal to the field; `B_r != 0`.
 
 ## Validation

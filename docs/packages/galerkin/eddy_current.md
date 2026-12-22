@@ -137,11 +137,12 @@ The two components are peak phasors in T, real or complex (`(1, 1j)` is a rotati
 the whole mesh if it were vacuum without currents. The fields and the energy of the result are totals, applied field included.
 
 - **Flux walls carry the field.** Every wall tag holds `A_z = B_x y - B_y x` instead of 0. The walls are the far boundary: they must
-  lie on the exterior of the mesh and touch no conductor. A perfectly conducting wall (`A_z = 0`) cannot be combined with an applied
+  lie on the exterior of the mesh and touch no conductor and no magnetic material (`|mu_r - 1| > 1e-4`, conducting or not): the
+  potential is that of the field in vacuum, and iron that reaches the wall makes the result follow the wall. A perfectly conducting wall (`A_z = 0`) cannot be combined with an applied
   field, and neither can a return conductor (`ground`).
 - **Natural edges are symmetry planes.** They have zero tangential `H`, so each must be normal to the applied field; others are refused.
-- **Distance of the wall.** The wall holds the body's reaction field at 0, an error of about `(a/R)^2` for a body of half-width `a` and
-  a wall at `R`. For the loss of a copper cylinder at `delta/a = 0.3` it is 9.3 %, 2.2 % and 0.55 % at `R/a` = 4, 8 and 16.
+- **Distance of the wall.** The wall holds the body's reaction field at 0, an error of about `(a/R)^2` for a body of half-width `a`, conductors and
+  magnetic parts together, that is surrounded by air up to a wall at `R`. For the loss of a copper cylinder at `delta/a = 0.3` it is 9.3 %, 2.2 % and 0.55 % at `R/a` = 4, 8 and 16.
   Move the wall and compare, as with any truncated exterior.
 - **Currents act together with the field.** A conductor not named in `current` carries no net current.
 - **Conductors joined at their ends are different.** No net current per conductor means long conductors isolated from each other. If two are
@@ -167,7 +168,7 @@ unknown tag, a part of the mesh without a wall; a return conductor with no other
 conductor; a current naming an unknown conductor or an unbalanced return current. JAX
 and PyTorch values are refused (`TypeError`).
 
-With an applied field, also: a value that is not two finite numbers; a missing wall; a wall inside the mesh or touching a conductor; a natural edge that
+With an applied field, also: a value that is not two finite numbers; a missing wall; a wall inside the mesh or touching a conductor or magnetic material; a natural edge that
 is not normal to the field; `ground`.
 
 ## Validation
