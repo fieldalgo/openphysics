@@ -478,6 +478,15 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 2D eddy currents and series impedance: not established: "The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12"
 
+### [drucker_prager3d.md](../packages/galerkin/drucker_prager3d.md)
+- **Item** ([Validation](../packages/galerkin/drucker_prager3d.md#validation)): P5; Check: both angles 1e-6 rad against von Mises perfect plasticity; Criterion: ≤ 1e-5; Measured: uniaxial stress 2.8e-6; simple shear with every node held: stress 2.2e-5, other fields ≤ 2.3e-6; **registered, not met** (shear stress)
+  - **Cause:** "The registered angle was too large for the registered threshold"
+  - **Next action:** "Both are kept"
+  - **Impact:** 3D Drucker–Prager plasticity: not established: "simple shear with every node held: stress 2.2e-5"
+- **Item** ([Validation](../packages/galerkin/drucker_prager3d.md#validation)): T3; Check: Newton order estimated from three successive residuals, sphere n = 4; Criterion: ≥ 90 % with order ≥ 1.8; Measured: 78 % of 18, smallest 0.85; **registered, not met**
+  - **Cause:** "the set of yielding points still changes"
+  - **Next action:** "The threshold is kept"
+  - **Impact:** 3D Drucker–Prager plasticity: not established: "≥ 90 % with order ≥ 1.8"
 ### [eddy_current_3d.md](../packages/galerkin/eddy_current_3d.md)
 
 - **Item** ([Validation](../packages/galerkin/eddy_current_3d.md#validation)): Case: E2, a/delta = 3; Reference: as above; Meshes: s = 1 → 0.18; Finest error: R' 3.2e-4; L' -2.5e-4; Observed orders: R 2.13, 2.37, 1.52, **0.40**; X **1.35, 1.30, 1.20, 1.36**; Extrapolated: R 3.1e-4; X 1.5e-4; Criterion: ≤ 1e-2, order ≥ 1.5, ≤ 2e-3; Verdict: final and extrapolation met; **order not met** (R levels off near 3e-4; the 2D solver on the same cross-section levels off at 2.7e-4, so the floor is the polygonal circle, not the 3D formulation)

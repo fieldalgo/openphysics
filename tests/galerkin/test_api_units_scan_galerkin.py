@@ -475,6 +475,15 @@ def _chaboche_plasticity_3d():
                                                        isotropic_saturation_stress=1e7, isotropic_saturation_rate=10.)
 
 
+def _drucker_prager_3d():
+    from galerkin.drucker_prager3d import solve_drucker_prager_3d
+    _, kwargs = _j2_plasticity_3d()
+    kwargs = {name: value for name, value in kwargs.items() if not name.endswith("hardening_modulus")
+              and name != "yield_stress"}
+    return solve_drucker_prager_3d, kwargs | dict(friction_angle=.4, dilation_angle=.2, cohesion=1e6,
+                                                  cohesion_hardening_modulus=1e6)
+
+
 def _j2_plasticity_3d():
     from galerkin.mesh3d import box_mesh
     from galerkin.plasticity3d import solve_j2_plasticity_3d
@@ -2128,8 +2137,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.non_newtonian:ArrheniusShift": _law(
                     "ArrheniusShift", activation_temperature=1000.0, reference_temperature=300.0),
                 "galerkin.plasticity3d:solve_j2_plasticity_3d": _j2_plasticity_3d,
-                # Chaboche plasticity (2026-12-22)
+                # Chaboche and Drucker-Prager plasticity (2026-12-22)
                 "galerkin.chaboche_plasticity3d:solve_chaboche_plasticity_3d": _chaboche_plasticity_3d,
+                "galerkin.drucker_prager3d:solve_drucker_prager_3d": _drucker_prager_3d,
                 # finite-strain J2 plasticity (2026-12-22)
                 "galerkin.finite_strain_plasticity3d:solve_finite_strain_j2_plasticity_3d": _finite_strain_j2_plasticity_3d,
                 "galerkin.thermoelasticity:TemperatureSnapshot": _snapshot,
