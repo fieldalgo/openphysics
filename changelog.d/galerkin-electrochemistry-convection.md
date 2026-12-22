@@ -12,7 +12,7 @@
     - conservation per step, 1.8e-15;
     - a galerkin Navier–Stokes Poiseuille velocity against the analytic one, 1.4e-13.
     - The five injected faults were all caught.
-  - **Registered, not met.** CV1's exact monotone gate at Pe = 50 on the finest level: one node is 1.2e-13 above the bulk concentration, from rounding of the assembled entries. The test pins it at its value.
+  - **Registered, not met.** CV1's exact monotone gate at Pe = 50 on the finest level: one node is 1.2e-13 above the bulk concentration, from rounding of the assembled entries. The test prints it and asserts only a post hoc ceiling of 1e-12, which is not the registered gate.
 
   `physmat` adds `cell_peclet_number` (with the `maximum_` statistic). [2D electrochemical current distributions](docs/packages/galerkin/electrochemistry.md).
 
@@ -28,6 +28,6 @@
     - 단계별 보존, 1.8e-15;
     - galerkin Navier–Stokes의 Poiseuille 속도 대 해석 속도, 1.4e-13.
     - 주입한 결함 다섯 개는 모두 잡혔습니다.
-  - **등록, 미충족.** Pe = 50의 가장 촘촘한 단계에서 CV1의 정확한 단조성 기준: 한 절점이 bulk 농도보다 1.2e-13 높으며, 조립한 성분의 반올림 때문입니다. 시험은 그 값에 고정합니다.
+  - **등록, 미충족.** Pe = 50의 가장 촘촘한 단계에서 CV1의 정확한 단조성 기준: 한 절점이 bulk 농도보다 1.2e-13 높으며, 조립한 성분의 반올림 때문입니다. 시험은 그 값을 출력하고 사후에 정한 1e-12 상한만 확인하며, 이 상한은 등록 기준이 아닙니다.
 
   `physmat`에 `cell_peclet_number`(`maximum_` 통계 포함)를 더합니다. [2D 전기화학 전류 분포](packages/galerkin/electrochemistry.md).

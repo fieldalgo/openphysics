@@ -292,8 +292,11 @@ both.
   - re-solving with other column orderings gives the same excess;
   - refining the residual in long double gives the same excess (4.5e-13, the exact solution of the rounded matrix).
 - **Next action.** None planned: the gate stays exact.
-- **The test.** It asserts the gate wherever it holds and pins the miss at its measured value, so that a change is
-  noticed.
+- **The test.** It asserts the exact gate wherever it holds. For the one level it prints the measured excess and
+  asserts only a ceiling of 1e-12 of c_b, chosen post hoc. That ceiling is not the registered gate; another platform's
+  rounding may move the excess.
+- **Margins.** Pe = 50 holds the exact gate at nx = 50, 100 and 200 by 0, 4.4e-16 and 5.6e-16 of c_b, which is ulp
+  level. Pe = 1 and 10 hold it by at least 6.0e-6.
 
 **CV3 local flux (report).** The local flux D c_h(x, y₁)/y₁ at the first row is first order in y₁. Over the Lévêque
 x^{−1/3} law it is 1.007, 0.990, 0.997 and 1.001 at x/L = 0.01, 0.1, 0.5 and 1.
@@ -306,7 +309,12 @@ the registration expected does not appear in this case.
 - the advective flux with the wrong sign (CV1; profile errors 0.24 to 1.0);
 - the outflow term dropped (CV4; the channel is off by 3.7e-2 per step);
 - the velocity components swapped when given as nodal values (CV5; the currents differ by 1.0);
-- non-conservative advection: ∫(u·∇c) v in the volume and no outflow term (CV4; the strip is off by 4.3e-2);
+- non-conservative advection: ∫(u·∇c) v in the volume and no outflow term (CV4; the strip is off by 4.3e-2). CV4's
+  velocities are divergence-free in every element, so both forms give the same equations at every free node and the
+  field moves only by rounding (1.9e-15 and 6.7e-15 of c_b). The fault is caught as an accounting fault, through the
+  rates at the Dirichlet tags. Post hoc, as a report: in the CV4 channel with u = (γy(1 + 0.5(x + L/2)/L), 0), whose
+  discrete divergence is not zero, the fault moves the field by 0.11 c_b and breaks the balance (9.2e-4 per step,
+  against 3.5e-16 without it);
 - migration dropped with advection (CV2). Without migration φ leaves the charge equation, and the solve stops on an
   exactly singular Jacobian.
 
