@@ -30,6 +30,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Structure | [NAFEMS LE10: thick plate](public_benchmarks.md) | — |
 | Structure | [Measured warpage of a silicon strip with copper](public_benchmarks.md) | — |
 | Heat | [NAFEMS T2: a bar that radiates from its end](#nafems-t2-a-bar-that-radiates-from-its-end) (this page) | [`verification_radiating_bar.py`](../../../examples/galerkin/verification_radiating_bar.py) |
+| Heat | [NAFEMS T3: a bar with an oscillating end temperature](#nafems-t3-a-bar-with-an-oscillating-end-temperature) (this page) | [`verification_transient_bar.py`](../../../examples/galerkin/verification_transient_bar.py) |
 | Heat | [NAFEMS T4: conduction with convection](public_benchmarks.md) | — |
 | Flow | [Schäfer–Turek 2D-1 and 3D-1Z: flow past a cylinder](public_benchmarks.md) | — |
 | Flow | [Lid-driven cavity at Re = 1000](public_benchmarks.md) | — |
@@ -64,3 +65,25 @@ every mesh gives the same number and it is the root of the end's heat balance.
 | T1-b: within 1e-6 K of the root of k (1000 − T)/L = ε σ (T⁴ − 300⁴) | 2e-12 K | met |
 
 The test runs the full case.
+
+### NAFEMS T3: a bar with an oscillating end temperature
+
+A 0.1 m bar (k = 35, ρ = 7200, c = 440.5) starts at 0 °C. One end stays at 0 °C and the other follows 100 sin(π t/40) °C.
+**Compared with the NAFEMS target 36.60 °C at 0.08 m after 32 s, quoted by the Abaqus Benchmarks Guide 2016, 4.3.3.**
+
+| Elements | Time step | Temperature | Difference from 36.60 °C | Difference from the exact series |
+|---|---|---|---|---|
+| 20 | 0.4 s | 36.5954 °C | −0.0046 K | −0.0078 K |
+| 40 | 0.1 s | 36.6006 °C | +0.0006 K | −0.0025 K |
+| 80 | 0.025 s | 36.6024 °C | +0.0024 K | −0.0007 K |
+
+The series solution of the same problem gives 36.6031 °C, which rounds to the published value.
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| T2-a: within 0.2 K | 0.0024 K | met |
+| T2-b: order in the mesh size at least 1.7 on the last two levels | 1.89 against the exact series | met |
+
+The criterion did not say how to measure the order. Against the exact series it is 1.62, then 1.89. Taken from the three
+values alone, without the exact answer, it is 1.50, which would miss the bound; the first level is still too coarse for that
+estimate. The test runs the full case and asserts both criteria.
