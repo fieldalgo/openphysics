@@ -119,7 +119,8 @@ G1, M1, N1; about 13 min on one thread).
 ## Solid dynamics
 
 `solve_st_venant_kirchhoff_dynamic_2d(mesh, *, youngs_modulus, poisson_ratio, mass_density, time,
-prescribed_displacement, body_force_density=None, initial_displacement=None, initial_velocity=None)` adds inertia
+prescribed_displacement, body_force_density=None, initial_displacement=None, initial_velocity=None,
+spectral_radius=None)` adds inertia
 to the solid, ρ u'' − Div P = b, in the total Lagrangian form on P2 triangles.
 
 - **Time integration.** Newmark's average-acceleration rule (β = 1/4, γ = 1/2) on a uniform `time` grid. It is second
@@ -169,13 +170,42 @@ Fault injections on the final sources:
 - The density left out of one component of the mass: caught by E3 (21.5 Hz against 1.07 Hz), and the CSM3 run
   diverges.
 
+### Generalized-α
+
+`spectral_radius=None` (the default) is the Newmark step above. A number ρ∞ ∈ [0, 1] selects generalized-α
+(Chung and Hulbert 1993):
+- α_m = (2ρ∞ − 1)/(ρ∞ + 1), α_f = ρ∞/(ρ∞ + 1), γ = ½ − α_m + α_f and β = ¼(1 − α_m + α_f)².
+- Each step solves M a_(n+1−α_m) + f_int(u_(n+1−α_f)) = (1 − α_f) f^(n+1) + α_f fⁿ. The Newton tangent is
+  (1 − α_f) K + (1 − α_m)/(βΔt²) M, with the same stopping rule.
+- Prescribed degrees of freedom enter the inertia term with their acceleration at t_(n+1−α_f).
+- It is second order. A mode with ωΔt → ∞ is multiplied by about −ρ∞ per step, so the step-to-step oscillation
+  that a wrong start acceleration or a stiff mode leaves behind is damped.
+- ρ∞ = 1 damps nothing. It is not the same arithmetic as `None`: the internal forces are taken at the mid level.
+- The transient coupling takes the same argument. The fluid's force there is mixed between the two levels like any
+  external force.
+
+| Check | Registered | Measured | Verdict |
+|---|---|---|---|
+| D0, `spectral_radius=None` | the arrays without the argument, bit for bit | equal | met |
+| D1, E2 at Δt = 1/20, 1/40, 1/80 | order ≥ 1.8 at ρ∞ = 1, 0.8, 0.5, 0 | 2.006, 2.006, 2.002, 1.860 | met |
+| D2, the highest mode of a clamped bar (linear amplitude), started from rest with a wrong acceleration, ωΔt = 1000 | over 20 steps, consecutive ratios of the modal acceleration within ±0.03 of −ρ∞ at ρ∞ = 0.8 and 0.5 | from −2.24 to 1.00 (ρ∞ = 0.8) and from −1.25 to 1.00 (ρ∞ = 0.5) | **not met** |
+
+D2 misses because generalized-α places all three roots of a stiff mode near −ρ∞. At ωΔt = 1000 they are
+−0.808 ± 0.014i and −0.785 for ρ∞ = 0.8. The start's components along them nearly cancel, so the consecutive ratios
+of the scheme's own exact recurrence range from −2.24 to 1.00 over these 20 steps, the same as measured.
+- The solid's modal acceleration follows that exact recurrence to 1.4e-5 (ρ∞ = 0.8) and 2.4e-6 (ρ∞ = 0.5).
+- The spectral radius of the exact recurrence at this ωΔt is 0.808 and 0.508, within the band.
+- Newmark's ratio stays at −1.000 to −0.9997, with no damping.
+- At ωΔt = 20 the exact spectral radius is 0.89 (ρ∞ = 0.8) and 0.61 (ρ∞ = 0.5): far from ρ∞, through the finite
+  ωΔt alone. The solid follows the recurrence there to 4e-9.
+
 ## Transient coupling
 
 `solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youngs_modulus,
 poisson_ratio, solid_mass_density, prescribed_displacement, time, body_force_density=None, initial_velocity=None,
 initial_displacement=None, initial_solid_velocity=None, fluid_region="fluid", solid_region="solid",
 coupling="iqn-ils", relative_tolerance=1e-6, iteration_limit=100, reuse_steps=8, mesh_stiffness="area",
-restarts=2)` advances the fluid and the solid together on a uniform `time` grid.
+restarts=2, spectral_radius=None)` advances the fluid and the solid together on a uniform `time` grid.
 
 **Fields.**
 - The fluid is the moving-mesh flow of [the ALE page](ale_navier_stokes.md): the non-conservative form,

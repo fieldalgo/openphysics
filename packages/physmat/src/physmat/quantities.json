@@ -5184,6 +5184,18 @@
    "places": ["document", "api"],
    "description": {"en": "Relaxation factor of an iteration.", "ko": "반복의 이완 계수."}
   },
+  "spectral_radius": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0", "max": "1"},
+   "band": null,
+   "places": ["api"],
+   "symbols": ["rho_inf"],
+   "description": {"en": "High-frequency spectral radius rho_inf of a dissipative time integration (generalized-alpha): 1 damps nothing, 0 damps the highest modes in one step.", "ko": "감쇠가 있는 시간 적분(일반화 알파)의 고주파 스펙트럼 반지름 rho_inf: 1은 감쇠가 없고, 0은 가장 높은 모드를 한 단계에 감쇠한다."}
+  },
   "natural_convection_exponent": {
    "dimension": {},
    "unit": "1",

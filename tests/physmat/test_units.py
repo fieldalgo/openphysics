@@ -1427,7 +1427,7 @@ POROELASTICITY_OUTPUT_ONLY = {"darcy_velocity": "m/s", "effective_stress": "Pa",
                               "force_balance_residual": "1"}
 # The registry addition of galerkin.fsi's transient coupling: the solid's density and its velocity (initial_ role),
 # beside the fluid's mass_density and velocity.
-FSI_MENUS = {"solid_mass_density": ("kg/m^3",), "solid_velocity": ("m/s",)}
+FSI_MENUS = {"solid_mass_density": ("kg/m^3",), "solid_velocity": ("m/s",), "spectral_radius": ("1",)}
 
 # The registry addition of galerkin.frame3d: section dimensions and the torsion constant, the line force density,
 # section forces and nodal moments (outputs), and the mode outputs.
@@ -2186,7 +2186,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # initial_ role): 594 and 777 until then.
     assert units.quantity("solid_mass_density").unit == "kg/m^3"
     assert units.quantity("initial_solid_velocity").unit == "m/s"
-    assert len(units._ENTRIES) == 596 and len(names) == 780
+    # generalized-alpha for galerkin.fsi's solid adds spectral_radius (api): 596 and 780 until then.
+    assert units.quantity("spectral_radius").unit == "1"
+    assert len(units._ENTRIES) == 597 and len(names) == 781
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

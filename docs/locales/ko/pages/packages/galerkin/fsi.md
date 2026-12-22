@@ -105,7 +105,8 @@ Turek, Hron(2006)의 발표 값과 비교했고, 넷 모두 B3에서 등록 기�
 ## 고체 동역학
 
 `solve_st_venant_kirchhoff_dynamic_2d(mesh, *, youngs_modulus, poisson_ratio, mass_density, time,
-prescribed_displacement, body_force_density=None, initial_displacement=None, initial_velocity=None)`는 P2 삼각형 위의
+prescribed_displacement, body_force_density=None, initial_displacement=None, initial_velocity=None,
+spectral_radius=None)`는 P2 삼각형 위의
 total Lagrangian 형태로 고체에 관성을 더합니다: ρ u'' − Div P = b.
 
 - **시간 적분.** 균일한 `time` 격자 위의 Newmark 평균 가속도 규칙(β = 1/4, γ = 1/2)입니다. 2차이고 수치 감쇠가
@@ -151,13 +152,41 @@ u_y(A)의 마지막 온전한 주기에서 Turek, Hron(2006)이 발표한 Δt = 
 - Newmark γ = 0.6(수치 감쇠): E1(드리프트 0.20)과 CSM3 진폭(B2에서 10 % 낮음)이 잡음.
 - 질량의 한 성분에서 밀도를 뺌: E3(1.07 Hz 대신 21.5 Hz)이 잡고, CSM3 실행은 발산함.
 
+### 일반화 알파
+
+`spectral_radius=None`(기본값)은 위의 Newmark 단계입니다. 숫자 ρ∞ ∈ [0, 1]이면 일반화 알파(Chung과 Hulbert
+1993)를 씁니다.
+- α_m = (2ρ∞ − 1)/(ρ∞ + 1), α_f = ρ∞/(ρ∞ + 1), γ = ½ − α_m + α_f, β = ¼(1 − α_m + α_f)²입니다.
+- 각 단계는 M a_(n+1−α_m) + f_int(u_(n+1−α_f)) = (1 − α_f) f^(n+1) + α_f fⁿ을 풉니다. Newton 접선은
+  (1 − α_f) K + (1 − α_m)/(βΔt²) M이고 멈춤 규칙은 같습니다.
+- 지정된 자유도는 관성 항에 t_(n+1−α_f)의 가속도로 들어갑니다.
+- 2차입니다. ωΔt → ∞인 모드는 단계마다 약 −ρ∞배가 되므로, 틀린 시작 가속도나 강성 모드가 남기는 단계 간 진동이
+  감쇠됩니다.
+- ρ∞ = 1은 감쇠가 없습니다. `None`과 같은 연산은 아닙니다. 내부력을 중간 수준에서 계산합니다.
+- 비정상 연성도 같은 인자를 받습니다. 그곳의 유체 힘은 다른 외력처럼 두 수준 사이에서 섞입니다.
+
+| 검사 | 등록 기준 | 측정값 | 판정 |
+|---|---|---|---|
+| D0, `spectral_radius=None` | 인자가 없을 때의 배열과 비트까지 같음 | 같음 | 충족 |
+| D1, Δt = 1/20, 1/40, 1/80의 E2 | ρ∞ = 1, 0.8, 0.5, 0에서 차수 ≥ 1.8 | 2.006, 2.006, 2.002, 1.860 | 충족 |
+| D2, 고정된 막대의 가장 높은 모드(선형 진폭), 틀린 가속도로 정지에서 시작, ωΔt = 1000 | 20단계 동안 모드 가속도의 연속 비가 ρ∞ = 0.8, 0.5에서 −ρ∞의 ±0.03 안 | −2.24에서 1.00(ρ∞ = 0.8), −1.25에서 1.00(ρ∞ = 0.5) | **미충족** |
+
+D2의 원인은 일반화 알파가 강성 모드의 세 근을 모두 −ρ∞ 근처에 둔다는 점입니다. ωΔt = 1000, ρ∞ = 0.8에서 근은
+−0.808 ± 0.014i와 −0.785입니다. 시작 상태의 각 근 방향 성분이 거의 상쇄되므로, 방식 자신의 정확한 점화식에서도 이
+20단계 동안 연속 비가 −2.24에서 1.00까지 퍼지며, 측정값과 같습니다.
+- 고체의 모드 가속도는 그 정확한 점화식을 1.4e-5(ρ∞ = 0.8), 2.4e-6(ρ∞ = 0.5) 안에서 따릅니다.
+- 이 ωΔt에서 정확한 점화식의 스펙트럼 반지름은 0.808, 0.508로 기준 안입니다.
+- Newmark의 비는 −1.000에서 −0.9997로, 감쇠가 없습니다.
+- ωΔt = 20에서는 정확한 스펙트럼 반지름이 0.89(ρ∞ = 0.8), 0.61(ρ∞ = 0.5)로, 유한한 ωΔt만으로 ρ∞와 멉니다. 그곳에서도
+  고체는 점화식을 4e-9 안에서 따릅니다.
+
 ## 비정상 연성
 
 `solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youngs_modulus,
 poisson_ratio, solid_mass_density, prescribed_displacement, time, body_force_density=None, initial_velocity=None,
 initial_displacement=None, initial_solid_velocity=None, fluid_region="fluid", solid_region="solid",
 coupling="iqn-ils", relative_tolerance=1e-6, iteration_limit=100, reuse_steps=8, mesh_stiffness="area",
-restarts=2)`는 균일한 `time` 격자 위에서 유체와 고체를 함께 진행합니다.
+restarts=2, spectral_radius=None)`는 균일한 `time` 격자 위에서 유체와 고체를 함께 진행합니다.
 
 **장.**
 - 유체는 [ALE 페이지](ale_navier_stokes.md)의 움직이는 격자 유동입니다. 비보존형이며, 첫 단계는 후방 오일러, 이후는
