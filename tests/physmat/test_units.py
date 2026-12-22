@@ -926,9 +926,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # mechanics.explicit_dynamics3d: 95, 50, 27 and 18 until then.
     # W-INFLOW-NO-INLET of species.transport2d (the velocity enters where a species has no inlet value): 100 and 30
     # until then.
-    assert len(codes) == 101
+    # W-RESOLUTION of mechanics.phase_field_fracture2d (a mesh or a damaged triangle longer than half the length
+    # scale): 101 and 31 until then.
+    assert len(codes) == 102
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 51
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 31
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 32
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1492,9 +1494,11 @@ SEMICONDUCTOR_MENUS = {
 
 # The registry addition of galerkin.phase_field_fracture2d: the toughness, the regularisation length, the
 # residual stiffness and the staggered stopping rule (api), and the regularised surface energy (output).
-PHASE_FIELD_MENUS = {"critical_energy_release_rate": ("N/m",), "length_scale": L_MENU, "residual_stiffness": ("1",),
+PHASE_FIELD_MENUS = {"critical_energy_release_rate": ("N/m", "kN/m", "kJ/m^2"), "length_scale": L_MENU, "residual_stiffness": ("1",),
                      "damage_tolerance": ("1",), "energy_tolerance": ("1",), "staggered_iteration_limit": ("1",)}
-PHASE_FIELD_OUTPUT_ONLY = {"fracture_energy_per_depth": "J/m"}
+# simcase's mechanics.phase_field_fracture2d documents add kN/m and kJ/m^2 to the toughness menu and the depth total
+# fracture_energy (output).
+PHASE_FIELD_OUTPUT_ONLY = {"fracture_energy_per_depth": "J/m", "fracture_energy": "J"}
 
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
@@ -2271,7 +2275,15 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # damage_tolerance, energy_tolerance and staggered_iteration_limit (api) and fracture_energy_per_depth (output):
     # 626 and 813 until then.
     assert units.quantity("fracture_energy_per_depth").places == ("result",)
-    assert len(units._ENTRIES) == 633 and len(names) == 820
+    # simcase's mechanics.phase_field_fracture2d documents add the depth total fracture_energy (a result) and document
+    # places for length_scale, residual_stiffness, damage_tolerance, energy_tolerance and staggered_iteration_limit
+    # (critical_energy_release_rate becomes a material property): 633 and 820 until then.
+    assert units.quantity("fracture_energy").places == ("result",)
+    assert "material" in units.quantity("critical_energy_release_rate").places
+    for name in ("length_scale", "residual_stiffness", "damage_tolerance", "energy_tolerance",
+                 "staggered_iteration_limit"):
+        assert "document" in units.quantity(name).places, name
+    assert len(units._ENTRIES) == 634 and len(names) == 821
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
