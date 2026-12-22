@@ -20,6 +20,15 @@ comparison: the density-to-alpha rule of a length-held wire, and the spread meas
 - M7: every pair of the surveyed grid (9 alloys x k, c_p, E, alpha) is entered or listed as not entered.
 - M9 (Amendment 1): a synthetic isotropic solid of known alpha, its density from its volume, returns that alpha
   through alpha_from_density; the withdrawn square-root rule returns 1.5 alpha (injection E9).
+
+Stage 2 (Amendments 3 and 4, registered before the comparisons), Inconel 718:
+- B1 c_p (Agazhanov et al. Eq. 1) and B2 k (Eq. 9) against Pawel & Williams Table 5 at 300, 400, 500 K; B3 density
+  as a value at a stated temperature (Pawel & Williams 8.24 Mg/m^3 at 293 K against Agazhanov's 8.17 g/cm^3 at an
+  unstated room temperature). M1 (load, exact conversion, range and kind refusals, the text temperature stays text),
+  M2 (values typed again), M3 (Eqs. 1 and 9 against the source's own Table 2 within half a unit of the last printed
+  digit: the registration's M3 rule, which Amendment 3 named without a number; fixed before the check was run) and
+  M4 (the decision recomputed from the stored numbers): c_p 2.43 % at 300 K, k 9.12 % at 400 K, density 0.85 %,
+  each within the class tolerance and entered.
 """
 import hashlib
 import json
@@ -211,7 +220,10 @@ def test_m7_every_surveyed_pair_is_entered_or_listed():
     data = _raw("structural_alloy_tables.json")
     listed = {(e["name"], e["property"]) for e in data["not_entered"]}
     entered = {(r["name"], k) for r in data["materials"] for k in r["properties"]}
-    assert entered == {(NAME, "specific_heat")}
+    assert entered == {(NAME, "specific_heat"), (IN718, "specific_heat"), (IN718, "thermal_conductivity"),
+                       (IN718, "density")}
+    for key in ("thermal_expansion", "high_temperature_phase"):
+        assert (IN718, key) in listed
     for key in ("thermal_conductivity", "thermal_expansion"):
         assert (NAME, key) in listed
     for key in ("specific_heat", "thermal_conductivity", "thermal_expansion"):
@@ -221,7 +233,7 @@ def test_m7_every_surveyed_pair_is_entered_or_listed():
     assert cryogenic == {f"{k}_cryogenic" for k in ("ss304", "ss316", "al5083", "al6061", "ti64", "cu", "in718",
                                                     "invar")}
     above = next(e for e in data["not_entered"] if e["name"] == "alloys_above_300_k")
-    assert len(above["materials"]) == 7
+    assert len(above["materials"]) == 6 and "Inconel 718" not in above["materials"]   # IN718 has its record
     for entry in data["not_entered"]:
         assert entry["reason"] and "PLACEHOLDER" not in entry["reason"]
         if entry.get("source"):
@@ -249,3 +261,155 @@ def test_m9_alpha_from_density_returns_the_synthetic_alpha(alpha0):
         # E9: the withdrawn square-root rule (diameter strain of a length-held wire) fails by a factor near 1.5
         root = -slope * 7904 ** 0.5 / (2 * density ** 1.5)
         assert abs(root / (1.5 * alpha0(T) * ratio ** 1.5) - 1) <= 1e-9 and abs(root / got - 1) > 0.4
+
+
+# ---- Stage 2: Inconel 718 (Amendments 3 and 4) --------------------------------------------------------------
+
+IN718 = "inconel_718_vs_temperature"
+TOLERANCE_M_STAGE2 = {"specific_heat": 0.03, "thermal_conductivity": 0.10, "density": 0.01}   # typed again
+ONE_SOURCE = ("From 500 K to 800 K these values rest on one source (Agazhanov et al. 2019); the second source covers "
+              "only 300-500 K.")
+
+
+def _in718(key):
+    return next(r for r in tables.ALLOY_DATA["materials"] if r["name"] == IN718)["properties"][key]
+
+
+def _density_entry(**changes):
+    import copy
+    entry = copy.deepcopy(_in718("density"))
+    for k, v in changes.items():
+        if v is None:
+            entry.pop(k, None)
+        else:
+            entry[k] = v
+    return entry
+
+
+def test_stage2_m1_equations_load_and_refuse_outside_298_800_k():
+    material = physmat.material(IN718)
+    assert set(material.properties) == {"specific_heat", "thermal_conductivity", "density"}
+    cp = material.properties["specific_heat"].value
+    k = material.properties["thermal_conductivity"].value
+    assert cp.range_k == (298.0, 800.0) and k.range_k == (298.0, 800.0)
+    assert float(cp(400.0)) == pytest.approx((0.362 + 2.118e-4 * 400) * 1000, rel=1e-15)
+    assert float(k(400.0)) == pytest.approx(5.291 + 0.0152 * 400 + 1.382e-6 * 400 ** 2, rel=1e-15)
+    for table in (cp, k):
+        table(298.0), table(800.0)
+        for T in (297.9, 800.1, 823.15, [500.0, 900.0]):          # F3: into the transformation
+            with pytest.raises(OutOfRange):
+                table(T)
+    assert ONE_SOURCE in material.description
+    for key in ("specific_heat", "thermal_conductivity"):
+        assert ONE_SOURCE in material.properties[key].condition and ONE_SOURCE in _in718(key)["condition"]
+
+
+def test_stage2_m1_density_is_a_constant_at_its_stated_temperature():
+    prop = physmat.material(IN718).properties["density"]
+    assert prop.value == float(Fraction("8.24") * 1000) == 8240.0 and prop.unit == "kg/m^3"
+    assert prop.reference_temperature == 293.0
+    assert not tables.is_table(prop) and not callable(prop.value)
+    for T in (4.0, 293.0, 1500.0):
+        assert prop(temperature=T) == 8240.0
+    assert "temperature dependence is not represented" in prop.condition
+    assert "different temperatures" in prop.cross_check and "+-0.08 g/cm^3" in prop.cross_check
+
+
+@pytest.mark.parametrize("changes, message", [
+    ({"printed": None}, "no printed value"),
+    ({"printed": "nan"}, "finite"),
+    ({"printed": "inf"}, "finite"),
+    ({"printed": 8.24}, "no printed value"),
+    ({"temperature_text": "293 K"}, "exactly one"),                                # both
+    ({"temperature_k": None}, "exactly one"),                                      # neither
+    ({"temperature_k": "0"}, "not positive"),
+    ({"temperature_k": "-5"}, "not positive"),
+    ({"unit": "g/cm^3"}, "unit"),
+    ({"temperature_k": None, "temperature_text": "room temperature"}, "primary source must state"),   # G2
+])
+def test_stage2_m1_value_at_temperature_refusals(changes, message):
+    with pytest.raises(ValueError, match=message):
+        tables._property(IN718, "density", "M", _density_entry(**changes))
+
+
+def test_stage2_m1_value_at_temperature_is_for_density_only():
+    entry = _density_entry()                                                          # G3
+    entry["unit"] = "J/(kg K)"
+    with pytest.raises(ValueError, match="registered for"):
+        tables._property(IN718, "specific_heat", "M", entry)
+    with pytest.raises(ValueError, match="not a temperature table"):
+        tables.table_of(IN718, "density", _density_entry())
+
+
+def test_stage2_m1_the_second_sources_text_temperature_stays_text(monkeypatch):
+    second = _in718("density")["second"]
+    assert second["temperature_text"] == "room temperature (not stated)" and "temperature_k" not in second
+    value, temperature = tables.value_at_temperature(IN718, "density", second, "second")
+    assert value == 8170.0 and temperature is None
+    # a text that looks like a number is still not parsed
+    numeric_looking = dict(second, temperature_text="293")
+    assert tables.value_at_temperature(IN718, "density", numeric_looking, "second")[1] is None
+    # no Fraction or float is ever built from the text
+    seen = []
+    real = tables.Fraction
+
+    def spy(*args):
+        seen.append(args)
+        return real(*args)
+    monkeypatch.setattr(tables, "Fraction", spy)
+    tables.value_at_temperature(IN718, "density", second, "second")
+    tables._property(IN718, "density", "M", _in718("density"))
+    assert all(second["temperature_text"] not in map(str, args) for args in seen)
+    assert "room temperature (not stated)" in physmat.material(IN718).properties["density"].cross_check
+
+
+def test_stage2_m2_values_typed_again_from_the_sources():
+    # Agazhanov et al. 2019, Eq. (1) and Eq. (9), 298 <= T <= 800 K
+    assert _in718("specific_heat")["equation"]["coefficients"] == ["0.362", "2.118e-4"]
+    assert _in718("specific_heat")["equation"]["scale"] == "1000"
+    assert _in718("thermal_conductivity")["equation"]["coefficients"] == ["5.291", "0.0152", "1.382e-6"]
+    for key in ("specific_heat", "thermal_conductivity"):
+        assert _in718(key)["equation"]["range"] == ["298", "800"]
+        assert _in718(key)["comparison_temperatures"] == ["300", "400", "500"]
+    # Pawel & Williams 1985, Table 5
+    assert _in718("specific_heat")["second"]["points"] == [["300", "436"], ["400", "456"], ["500", "479"]]
+    assert _in718("thermal_conductivity")["second"]["points"] == [["300", "10.9"], ["400", "12.7"], ["500", "14.2"]]
+    density = _in718("density")
+    assert (density["printed"], density["scale"], density["temperature_k"]) == ("8.24", "1000", "293")
+    assert (density["second"]["printed"], density["second"]["scale"]) == ("8.17", "1000")
+
+
+AGAZHANOV_TABLE2 = {298: ("9.94", "0.425"), 400: ("11.59", "0.447"), 500: ("13.24", "0.468"),
+                    600: ("14.91", "0.489"), 700: ("16.61", "0.510"), 800: ("18.34", "0.531")}
+
+
+def test_stage2_m3_equations_1_and_9_reproduce_table_2():
+    for T, (k, cp) in AGAZHANOV_TABLE2.items():
+        assert abs(Fraction("0.362") + Fraction("2.118e-4") * T - Fraction(cp)) <= Fraction("0.0005"), T
+        assert abs(Fraction("5.291") + Fraction("0.0152") * T + Fraction("1.382e-6") * T * T
+                   - Fraction(k)) <= Fraction("0.005"), T
+
+
+@pytest.mark.parametrize("key, worst_at, worst", [("specific_heat", 300.0, 0.0243),
+                                                   ("thermal_conductivity", 400.0, 0.0912)])
+def test_stage2_m4_b1_b2_are_entered_within_the_class_tolerance(key, worst_at, worst):
+    printed = {"specific_heat": lambda T: (0.362 + 2.118e-4 * T) * 1000,
+               "thermal_conductivity": lambda T: 5.291 + 0.0152 * T + 1.382e-6 * T ** 2}[key]
+    second = {"specific_heat": {300.0: 436.0, 400.0: 456.0, 500.0: 479.0},
+              "thermal_conductivity": {300.0: 10.9, 400.0: 12.7, 500.0: 14.2}}[key]
+    spreads = {T: spread(key, printed(T), s) for T, s in second.items()}
+    at = max(spreads, key=spreads.get)
+    assert at == worst_at and round(spreads[at], 4) == worst
+    assert spreads[at] <= TOLERANCE_M_STAGE2[key]
+    prop = physmat.material(IN718).properties[key]
+    assert "wide" not in prop.cross_check and "over 3 tabulated temperatures" in prop.cross_check
+    stated = {"specific_heat": 0.03, "thermal_conductivity": 0.05}[key]
+    assert prop.relative_uncertainty == pytest.approx(max(spreads[at], stated), rel=1e-12)
+
+
+def test_stage2_m4_b3_density_is_entered_within_one_percent():
+    s = spread("density", 8240.0, 8170.0)
+    assert round(s, 4) == 0.0085 and s <= TOLERANCE_M_STAGE2["density"]
+    prop = physmat.material(IN718).properties["density"]
+    assert prop.relative_uncertainty == pytest.approx(s, rel=1e-12)   # no uncertainty stated by the primary
+    assert "wide" not in prop.cross_check and "relative spread 0.85%" in prop.cross_check
