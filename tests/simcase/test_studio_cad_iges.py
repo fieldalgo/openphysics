@@ -449,7 +449,7 @@ def test_a_full_circle_written_against_its_loop_is_read_the_way_its_parameter_cu
 
 def test_a_full_circle_written_with_its_loop_is_left_as_written(worker):
     """The same cylinder with its side's bottom circle written the way the loop runs: nothing to turn, no
-    note, and it reads closed with the cylinder's volume."""
+    note of turning, and it reads closed with the cylinder's volume."""
     text, made = sewn_cylinder(bottom_with_loop=True)
     reply = iges_list(worker, text)
     assert reply["ok"], reply
@@ -457,3 +457,28 @@ def test_a_full_circle_written_with_its_loop_is_left_as_written(worker):
     assert (solid["closed"], solid["faces"]) == (True, 3), reply["warnings"]
     assert solid["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
     assert not any("runs against its parameter-space curve" in w for w in reply["warnings"]), reply["warnings"]
+
+
+def test_every_full_circle_of_a_boundary_is_read_as_two_half_circles(worker):
+    """The kernel turns a boundary's pieces to run on by their ends, and a full circle has none: so that it never
+    has to go by a full circle's written direction, the worker hands every full circle of a model-space curve
+    over as two half circles, and halves the side's parameter-space line with it. The cylinder with its side
+    under a mirror frame (its angle clockwise about +z, its normal into the cylinder, as on the hole walls of
+    NIST CTC-03), both circles of the side written the way its loop runs: the side's two circles and the two
+    end plates' circles (their boundary in model space alone) are each read as two halves, none turned, and
+    the cylinder reads closed with its volume and area, and replays."""
+    text, made = sewn_cylinder(side_mirrored=True)
+    reply = iges_list(worker, text)
+    assert reply["ok"], reply
+    [solid] = reply["solids"]
+    assert (solid["naming"], solid["closed"], solid["faces"], solid["measure_reliable"]) == ("translation", True, 3, True), reply["warnings"]
+    assert solid["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
+    assert solid["measure"]["area"] == pytest.approx(made["area"], rel=1e-12)
+    halves = [w for w in reply["warnings"] if "of its model-space curve read as two half circles" in w]
+    assert len(halves) == 4, reply["warnings"]
+    assert sum(w.startswith(f"IGES DE {made['cos']}: the full circle DE {made['bottom']} ") for w in halves) == 1, halves
+    assert not any("runs against its parameter-space curve" in w for w in reply["warnings"]), reply["warnings"]
+    assert not any("one bound" in w or "winding" in w or "left out" in w for w in reply["warnings"]), reply["warnings"]
+    result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="cylinder.igs"))
+    assert result["ok"], result
+    assert result["bodies"][0]["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
