@@ -6,8 +6,12 @@ The problems, their published values and the criteria with every verdict are in
 docs/packages/galerkin/verification_collection.md. The code is the example itself. These tests run its short
 ladder (--quick) with the coarser bounds registered for the test suite.
 """
+import numpy as np
+import pytest
+
 import verification_fichera_cavity as fichera_cavity
 import verification_l_cavity_maxwell as l_cavity_maxwell
+import verification_sphere_shell_eddy as sphere_shell_eddy
 
 
 def test_l_cavity_maxwell_coarse():
@@ -25,3 +29,26 @@ def test_fichera_cavity_coarse():
     assert abs(values["k^2 of mode 1"] - 3.2199) <= 0.10*3.2199
     for a, b in ((2, 3), (5, 6)):
         assert abs(values[f"k^2 of mode {a}"] - values[f"k^2 of mode {b}"]) <= 1e-3*values[f"k^2 of mode {a}"]
+
+
+def test_sphere_shell_eddy_short_ladder():
+    """The variant of TEAM problem 6 against the example's closed form: 5 % on the short ladder."""
+    values = [sphere_shell_eddy.solve(n) for n in sphere_shell_eddy.CI_LADDER]
+    print("sphere shell:", values)
+    for name in ("loss", "current", "field at the centre"):
+        reference = sphere_shell_eddy.REFERENCE[name][0]
+        assert abs(values[-1][name] - reference) <= 0.05*reference
+        assert abs(values[-1][name] - reference) < abs(values[0][name] - reference)
+
+
+def test_sphere_shell_closed_form_limits():
+    """With almost no hole the closed form is the solid sphere of refsol; with little conductivity the loss is that of the
+    undisturbed field."""
+    sphere_response = pytest.importorskip("refsol.eddy_current_3d").sphere_response
+    for conductivity in (1e6, 1e7, 5e7):
+        solid = sphere_response(radius=0.055, electrical_conductivity=conductivity, frequency=50.0, magnetic_flux_density=1.0)
+        loss = sphere_shell_eddy.exact(wall=False, inner=5e-4, sigma=conductivity)[0]
+        assert np.isclose(loss, solid.absorbed_power, rtol=1e-8)
+    weak = sphere_shell_eddy.exact(wall=False, sigma=1e4)[0]
+    undisturbed = 0.5*1e4*(sphere_shell_eddy.OMEGA/2)**2*8*np.pi/3*(0.055**5 - 0.050**5)/5
+    assert np.isclose(weak, undisturbed, rtol=1e-6)
