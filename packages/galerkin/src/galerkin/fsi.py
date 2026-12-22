@@ -7,6 +7,9 @@ straight-sided P2 triangles: div P(F) + b = 0 in the reference configuration, P 
 S = lambda tr(E) I + 2 mu E, E = (F^T F - I)/2, F = I + grad u. Newton's method with the exact element tangent
 (complex-step differentiation of the element residual), with load stepping when a step fails.
 
+``solve_st_venant_kirchhoff_dynamic_2d`` adds inertia, rho u'' - div P = b, integrated in time by Newmark's
+average-acceleration rule (second order, no numerical damping) with Newton's method in every step.
+
 ``solve_fsi_steady_2d`` couples the steady incompressible Navier–Stokes flow of ``galerkin.navier_stokes`` with
 that solid on one conforming mesh holding a fluid and a solid region. Partitioned Dirichlet–Neumann iteration with
 Aitken relaxation:
@@ -40,11 +43,14 @@ from .mesh import Mesh
 from .navier_stokes import solve_navier_stokes
 
 __all__ = ["SolidConvergenceError", "FsiConvergenceError", "StVenantKirchhoff2DResult", "SteadyFsi2DResult",
-           "solve_st_venant_kirchhoff_2d", "solve_fsi_steady_2d", "fluid_boundary_force", "region_submesh"]
+           "StVenantKirchhoffDynamic2DResult", "solve_st_venant_kirchhoff_2d", "solve_st_venant_kirchhoff_dynamic_2d",
+           "solve_fsi_steady_2d", "fluid_boundary_force", "fluid_boundary_force_history", "region_submesh"]
 
 _STEP = 1e-30                       # the complex step
 _NEWTON_TOL = 1e-10                 # the solid residual relative to the load
 _NEWTON_MAX = 30
+_DYNAMIC_TOL = 1e-10                # a dynamic step's residual relative to its force magnitudes
+_ROUNDING = 1e3 * np.finfo(float).eps   # times the magnitudes at which a dynamic step's residual rounds
 _RULE = triangle_symmetric_rule(6)
 
 
@@ -333,10 +339,244 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
                                      load_steps=increments)
 
 
+# ============================================================================= solid dynamics
+
+@dataclass(frozen=True, eq=False)
+class StVenantKirchhoffDynamic2DResult(ResultSurface):
+    """A plane-strain St. Venant–Kirchhoff motion, per metre of depth.
+
+    time (S+1,) s; displacement and velocity (S+1, N + E, 2), m and m/s, at the P2 degrees of freedom of ``mesh``
+    (the nodes, then the midpoints of ``edges``); kinetic_energy and strain_energy (S+1,) J/m; newton_iterations
+    (S,) the Newton solves of every step. ``evaluate(points)`` interpolates the displacement at reference points
+    (M, 2) for every instant, (S+1, M, 2)."""
+    mesh: Mesh
+    edges: np.ndarray
+    time: np.ndarray
+    displacement: np.ndarray
+    velocity: np.ndarray
+    kinetic_energy: np.ndarray
+    strain_energy: np.ndarray
+    newton_iterations: tuple
+
+    UNITS = MappingProxyType({"time": "s", "displacement": "m", "velocity": "m/s", "kinetic_energy": "J/m",
+                              "strain_energy": "J/m", "newton_iterations": "1"})
+
+    def evaluate(self, points):
+        return np.stack([_interpolate_p2(self.mesh, u, points) for u in self.displacement])
+
+
+def _held_tags(solid, prescribed):
+    """[(dofs, value)] per prescribed tag in order (later tags win where they share degrees of freedom)."""
+    if not isinstance(prescribed, Mapping) or not prescribed:
+        raise ValueError("prescribed_displacement must map at least one boundary tag to a displacement (m)")
+    out = []
+    for tag, value in prescribed.items():
+        if tag not in solid.mesh.boundary_edges:
+            raise ValueError(f"prescribed_displacement tag {tag!r} is not a tag of mesh.boundary_edges")
+        edges = np.sort(np.asarray(solid.mesh.boundary_edges[tag], dtype=int).reshape(-1, 2), axis=1)
+        dofs = np.array(sorted(set(edges.ravel().tolist()) | {solid.space.edge_dof[(a, b)] for a, b in edges.tolist()}))
+        out.append((dofs, value))
+    return out
+
+
+def _timed_vectors(value, x, y, t, name):
+    """A constant 2-vector, or a callback (X, Y, t) -> (..., 2), at the points and time t."""
+    if callable(value):
+        return _vector_values(lambda a, b: value(a, b, t), x, y, name)
+    return _vector_values(value, x, y, name)
+
+
+def _time_derivatives(value, x, y, t, h, name):
+    """(velocity, acceleration) of a prescribed motion by five-point central differences of step h; zero for a
+    constant."""
+    if not callable(value):
+        zero = np.zeros(x.shape + (2,))
+        return zero, zero
+    f = [_timed_vectors(value, x, y, t + k * h, name) for k in (-2, -1, 0, 1, 2)]
+    vel = (f[0] - 8 * f[1] + 8 * f[3] - f[4]) / (12 * h)
+    acc = (-f[0] + 16 * f[1] - 30 * f[2] + 16 * f[3] - f[4]) / (12 * h * h)
+    return vel, acc
+
+
+def solve_st_venant_kirchhoff_dynamic_2d(mesh, *, youngs_modulus, poisson_ratio, mass_density, time,
+                                         prescribed_displacement, body_force_density=None, force_per_depth=None,
+                                         initial_displacement=None, initial_velocity=None):
+    """Plane-strain St. Venant–Kirchhoff elastodynamics on ``mesh`` (straight-sided triangles, m), total
+    Lagrangian, P2: rho u'' - div P(F) = b. Returns a :class:`StVenantKirchhoffDynamic2DResult`.
+
+    Time integration: Newmark's average-acceleration rule (beta = 1/4, gamma = 1/2; second order, no numerical
+    damping) on the uniform grid ``time`` (S+1,) s, Newton's method with the exact tangent in every step, to a
+    largest free residual of at most 1e-10 times the largest sum at a degree of freedom of the magnitudes of the
+    inertia, internal and external forces, or of 1e3 eps times the magnitudes at which the residual rounds (the
+    operands of the inertia term, 4/dt^2 M times the new and the predicted displacements, and (lambda + 2 mu)
+    int |grad N|, the scale at which the Green–Lagrange strain rounds), whichever is larger; at most 30 solves, else
+    SolidConvergenceError names the step).
+    youngs_modulus (Pa) > 0, poisson_ratio in (-1, 0.5), mass_density (kg/m^3) > 0: constants.
+    prescribed_displacement {tag: (u_x, u_y) or callable (X, Y, t) -> (..., 2)} (m), at least one tag; the
+    velocity and acceleration of a callable are taken by central differences in time. body_force_density
+    (N/m^3 per reference volume): a constant 2-vector or a callable (X, Y, t) -> (..., 2). force_per_depth: nodal
+    loads (N per metre of depth) at the P2 degrees of freedom, an (N + E, 2) array or a callable t -> (N + E, 2).
+    initial_displacement and initial_velocity: (N + E, 2) arrays (zero by default); the initial acceleration is the
+    one in equilibrium with them."""
+    for name, value in (("prescribed_displacement", prescribed_displacement), ("body_force_density", body_force_density),
+                        ("force_per_depth", force_per_depth), ("initial_displacement", initial_displacement),
+                        ("initial_velocity", initial_velocity), ("time", time)):
+        refuse_text(name, value)
+    if not isinstance(mesh, Mesh):
+        raise ValueError("mesh must be a galerkin.mesh.Mesh")
+    lam, mu = _lame(youngs_modulus, poisson_ratio)
+    rho = _positive(mass_density, "mass_density")
+    t = np.asarray(time, dtype=float)
+    if t.ndim != 1 or len(t) < 2 or not np.all(np.isfinite(t)):
+        raise ValueError("time must be a finite 1D array of at least two instants (s)")
+    steps = np.diff(t)
+    if np.any(steps <= 0) or np.max(np.abs(steps - steps[0])) > 1e-12 * steps[0]:
+        raise ValueError("time must be strictly increasing and uniformly spaced (to 1e-12 relative)")
+    dt = float(steps[0])
+    solid = _Solid(mesh, lam, mu)
+    n2, size = solid.n2, 2 * solid.n2
+    tags = _held_tags(solid, prescribed_displacement)
+    held_dofs = np.array(sorted(set(np.concatenate([d for d, _v in tags]).tolist())), dtype=int)
+    held = np.concatenate([held_dofs, held_dofs + n2])
+    free = np.ones(size, dtype=bool)
+    free[held] = False
+
+    def held_state(tk, derivatives):
+        u = np.zeros((n2, 2))
+        v = np.zeros((n2, 2))
+        a = np.zeros((n2, 2))
+        for dofs, value in tags:
+            x, y = solid.coords[dofs, 0], solid.coords[dofs, 1]
+            u[dofs] = _timed_vectors(value, x, y, tk, "prescribed_displacement")
+            if derivatives:
+                v[dofs], a[dofs] = _time_derivatives(value, x, y, tk, 1e-2 * dt, "prescribed_displacement")
+        flat = lambda z: np.concatenate([z[:, 0], z[:, 1]])                # noqa: E731
+        return flat(u)[held], flat(v)[held], flat(a)[held]
+
+    def start(value, name):
+        if value is None:
+            return np.zeros(size)
+        arr = np.asarray(value, dtype=float)
+        if arr.shape != (n2, 2) or not np.all(np.isfinite(arr)):
+            raise ValueError(f"{name} must be a finite ({n2}, 2) array")
+        return np.concatenate([arr[:, 0], arr[:, 1]])
+
+    rows = np.repeat(solid.dofs, 12, axis=1).ravel()
+    cols = np.tile(solid.dofs, (1, 12)).ravel()
+    nn = rho * np.einsum("tq,qi,qj->tij", solid.w, solid.N, solid.N)
+    Me = np.zeros((len(solid.dofs), 12, 12))
+    Me[:, :6, :6] = nn
+    Me[:, 6:, 6:] = nn
+    M = sp.csr_matrix((Me.ravel(), (rows, cols)), (size, size)).tocsc()
+    Mff, Mfh = M[free][:, free], M[free][:, held]
+
+    def nodal(tk):
+        raw = force_per_depth(tk) if callable(force_per_depth) else force_per_depth
+        if isinstance(raw, str):
+            refuse_text("force_per_depth", raw)
+        arr = np.asarray(raw, dtype=float)
+        if arr.shape != (n2, 2) or not np.all(np.isfinite(arr)):
+            raise ValueError(f"force_per_depth must be a finite ({n2}, 2) array (or a callable t returning one)")
+        return np.concatenate([arr[:, 0], arr[:, 1]])
+
+    def external(tk):
+        out = np.zeros(size)
+        if body_force_density is not None:
+            b = _timed_vectors(body_force_density, solid.points[..., 0], solid.points[..., 1], tk, "body_force_density")
+            local = np.einsum("tq,qi,tqc->tic", solid.w, solid.N, b)
+            out = np.bincount(solid.dofs.ravel(), weights=np.concatenate([local[..., 0], local[..., 1]], axis=1).ravel(),
+                              minlength=size)
+        if force_per_depth is not None:
+            out = out + nodal(tk)
+        return out
+
+    def internal(x):
+        """The assembled internal forces and the assembled sums of their element contributions' magnitudes."""
+        Re = solid.residual(x[solid.dofs], None).ravel()
+        return (np.bincount(solid.dofs.ravel(), weights=Re, minlength=size),
+                np.bincount(solid.dofs.ravel(), weights=np.abs(Re), minlength=size))
+
+    def strain_energy(x):
+        L = x[solid.dofs]
+        U = np.stack([L[:, :6], L[:, 6:]], axis=-1)
+        F = np.eye(2) + np.einsum("tqid,tic->tqcd", solid.G, U)
+        E = 0.5 * (np.einsum("tqki,tqkj->tqij", F, F) - np.eye(2))
+        tr = E[..., 0, 0] + E[..., 1, 1]
+        W = 0.5 * lam * tr ** 2 + mu * np.einsum("tqij,tqij->tq", E, E)
+        return float(np.sum(solid.w * W))
+
+    u = start(initial_displacement, "initial_displacement")
+    v = start(initial_velocity, "initial_velocity")
+    uh, vh, ah = held_state(t[0], True)
+    u[held], v[held] = uh, vh
+    a = np.zeros(size)
+    a[held] = ah
+    a[free] = splu(Mff).solve((external(t[0]) - internal(u)[0])[free] - Mfh @ ah)
+    absM = abs(M)
+    # the rounding of the internal forces: E = (F^T F - I)/2 with F of order one loses about eps in absolute terms,
+    # so the internal forces carry about eps (lambda + 2 mu) int |grad N_i| whatever the strain
+    gsum = np.einsum("tq,tqid->ti", solid.w, np.abs(solid.G))
+    stiff = (lam + 2.0 * mu) * np.bincount(solid.dofs.ravel(), weights=np.concatenate([gsum, gsum], axis=1).ravel(),
+                                           minlength=size)
+    displacements, velocities = [u.copy()], [v.copy()]
+    kinetic, strain = [0.5 * float(v @ (M @ v))], [strain_energy(u)]
+    counts = []
+    for step in range(1, len(t)):
+        uh, vh, ah = held_state(t[step], True)
+        f_ext = external(t[step])
+        predictor = u + dt * v + 0.25 * dt * dt * a
+        x = u + dt * v                  # Newton starts without the acceleration: u + dt v + dt^2 a / 2 is an explicit
+        x[held] = uh                    # step, unstable for the stiff modes (omega dt >> 1) a large step or a point load excites
+        history = []
+        for _it in range(_NEWTON_MAX):
+            acc = 4.0 / (dt * dt) * (x - predictor)                  # a^{n+1} of the Newmark rule
+            acc[held] = ah
+            fi, fi_abs = internal(x)
+            R = (M @ acc + fi - f_ext)[free]
+            forces = float(np.max((absM @ np.abs(acc) + fi_abs + np.abs(f_ext))[free]))
+            operands = 4.0 / (dt * dt) * (np.abs(x) + np.abs(predictor))       # forming a^{n+1} rounds at this size
+            rounding = _ROUNDING * float(np.max((absM @ operands + stiff)[free]))
+            largest = float(np.max(np.abs(R)))
+            norm = largest / max(forces, np.finfo(float).tiny)                    # normalized residual
+            history.append(norm)
+            if not np.isfinite(norm):
+                break
+            if largest <= max(_DYNAMIC_TOL * forces, rounding):
+                break
+            Je = solid.jacobian(x[solid.dofs])
+            K = sp.csr_matrix((Je.ravel(), (rows, cols)), (size, size)).tocsc()
+            x[free] -= splu((K[free][:, free] + 4.0 / (dt * dt) * Mff).tocsc()).solve(R)
+        else:
+            raise SolidConvergenceError(f"the St. Venant–Kirchhoff Newton iteration did not converge in time step {step} "
+                                        f"(t = {t[step]:.6g} s, last residual {history[-1]:.3e})", history)
+        if not np.isfinite(history[-1]):
+            raise SolidConvergenceError(f"the St. Venant–Kirchhoff Newton iteration diverged in time step {step} "
+                                        f"(t = {t[step]:.6g} s)", history)
+        a_new = 4.0 / (dt * dt) * (x - predictor)
+        a_new[held] = ah
+        v = v + 0.5 * dt * (a + a_new)
+        v[held] = vh
+        u, a = x, a_new
+        counts.append(len(history) - 1)
+        displacements.append(u.copy())
+        velocities.append(v.copy())
+        kinetic.append(0.5 * float(v @ (M @ v)))
+        strain.append(strain_energy(u))
+    D, V = np.array(displacements), np.array(velocities)
+    return StVenantKirchhoffDynamic2DResult(
+        mesh=mesh, edges=readonly_copy(solid.space.edges), time=readonly_copy(t),
+        displacement=readonly_copy(np.stack([D[:, :n2], D[:, n2:]], axis=-1)),
+        velocity=readonly_copy(np.stack([V[:, :n2], V[:, n2:]], axis=-1)),
+        kinetic_energy=readonly_copy(np.array(kinetic)), strain_energy=readonly_copy(np.array(strain)),
+        newton_iterations=tuple(counts))
+
+
 # ============================================================================= fluid forces
 
-def _fluid_element_residual(mesh, velocity, pressure, edges, rho, mu, weight):
-    """Assembled momentum residual (N + E, 2) of a flow solution tested with w = weight (N + E,) per component."""
+def _fluid_element_residual(mesh, velocity, pressure, edges, rho, mu, weight, advecting=None, rate=None):
+    """Assembled momentum residual (N + E, 2) of a flow solution tested with w = weight (N + E,) per component;
+    with ``advecting`` (N + E, 2) the convecting velocity (u - w on a moving mesh, else u) and with ``rate``
+    (N + E, 2) the discrete time derivative of the nodal velocities (the inertia term of a transient step)."""
     space = _p2.space(mesh)
     n = len(mesh.nodes)
     own = {tuple(e): n + k for k, e in enumerate(np.asarray(edges).tolist())}
@@ -353,7 +593,10 @@ def _fluid_element_residual(mesh, velocity, pressure, edges, rho, mu, weight):
     u = np.einsum("qi,tic->tqc", N, U)
     gu = np.einsum("tqid,tic->tqcd", G, U)
     p = np.einsum("qa,ta->tq", bary, pressure[np.asarray(mesh.triangles)])
-    conv = np.einsum("tqd,tqcd->tqc", u, gu)
+    a = u if advecting is None else np.einsum("qi,tic->tqc", N, np.asarray(advecting)[cells])
+    conv = np.einsum("tqd,tqcd->tqc", a, gu)
+    if rate is not None:
+        conv = conv + np.einsum("qi,tic->tqc", N, np.asarray(rate)[cells])
     sym = gu + np.swapaxes(gu, -1, -2)
     Re = (np.einsum("tq,qi,tqc->tic", W * rho, N, conv) + np.einsum("tq,tqcd,tqid->tic", W * mu, sym, G)
           - np.einsum("tq,tq,tqic->tic", W, p, G))
@@ -387,6 +630,39 @@ def fluid_boundary_force(result, tags, *, mass_density, dynamic_viscosity):
     R, _cells = _fluid_element_residual(result.mesh, np.asarray(result.velocity), np.asarray(result.pressure),
                                         result.edges, rho, mu, on.astype(float))
     return -R[on].sum(axis=0)
+
+
+def fluid_boundary_force_history(result, tags, *, mass_density, dynamic_viscosity):
+    """The forces (S, 2) in N per metre that the fluid of a ``galerkin.transient_navier_stokes`` result exerts on
+    the boundary ``tags`` at time[1:], each from the discrete momentum residual of its time step tested with w = e
+    on their degrees of freedom: the steady terms on the step's mesh (moved, if the result has node positions, with
+    the convecting velocity u - w) plus the inertia rho D_t u of the scheme (backward Euler in the first step, BDF2
+    after)."""
+    if isinstance(tags, str):
+        tags = (tags,)
+    rho = _positive(mass_density, "mass_density")
+    mu = _positive(dynamic_viscosity, "dynamic_viscosity")
+    t = np.asarray(result.time)
+    dt = float(t[1] - t[0])
+    U = np.asarray(result.velocity)
+    positions = getattr(result, "node_coordinates", None)
+    base = result.mesh
+    on = _tag_dofs(base, result.edges, tags)
+    edges = np.asarray(result.edges)
+    out = np.zeros((len(t) - 1, 2))
+    for k in range(1, len(t)):
+        if positions is None:
+            mesh, adv = base, None
+        else:
+            mesh = Mesh(np.asarray(positions[k]), base.triangles, base.boundary, base.boundary_edges)
+            w = np.asarray(result.mesh_velocity[k])
+            w2 = np.concatenate([w, 0.5 * (w[edges[:, 0]] + w[edges[:, 1]])])
+            adv = U[k] - w2
+        rate = (U[k] - U[k - 1]) / dt if k == 1 else (1.5 * U[k] - 2.0 * U[k - 1] + 0.5 * U[k - 2]) / dt
+        R, _cells = _fluid_element_residual(mesh, U[k], np.asarray(result.pressure[k - 1]), edges, rho, mu,
+                                            on.astype(float), advecting=adv, rate=rate)
+        out[k - 1] = -R[on].sum(axis=0)
+    return out
 
 
 # ============================================================================= mesh motion

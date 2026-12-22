@@ -14,6 +14,8 @@ rho du/dt + rho (u . grad) u - div(2 mu eps(u)) + grad p = f,     div u = 0
 from galerkin.transient_navier_stokes import solve_transient_navier_stokes
 ```
 
+`mesh_displacement`를 주면 격자가 시간에 따라 움직입니다. [움직이는 격자 위의 유동](ale_navier_stokes.md)을 보십시오.
+
 ## 입력
 
 | 인자 | 뜻 |
