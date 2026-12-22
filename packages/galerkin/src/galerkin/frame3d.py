@@ -50,7 +50,20 @@ _PARALLEL = 1e-6
 _SINGULAR = 1e-12
 
 
+#: exact types that are neither text nor a JAX or PyTorch array: a value of one of them (or a tuple of them) is
+#: accepted at once; every other value, subclasses included (bool, an IntEnum member), takes the full check
+_PLAIN_TYPES = frozenset({float, int, np.float64})
+
+
+def _plain(value) -> bool:
+    if value is None or type(value) in _PLAIN_TYPES:
+        return True
+    return type(value) is tuple and all(type(v) in _PLAIN_TYPES for v in value)
+
+
 def _check_inputs(name, value):
+    if _plain(value):
+        return
     refuse_text(name, value)
     inner = list(value.values()) if isinstance(value, Mapping) else [value]
     if any(contains_live(v) for v in inner):
