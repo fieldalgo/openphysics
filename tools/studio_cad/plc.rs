@@ -518,57 +518,131 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
             _ => None,
         })
         .collect();
+    // The pairs in their order: a region's contacts from its construction, or a pair whose boxes meet.
+    enum Job {
+        Built(usize, usize),
+        Pair(usize, usize),
+    }
+    let mut jobs = Vec::new();
     for i in 0..bodies.len() {
         for j in i + 1..bodies.len() {
-            if let Some(contacts) = &built[j] {
-                if made_from[j].contains(&i) {
-                    found.contacts.extend(contacts.iter().filter(|c| c.a == i).cloned());
-                    continue;
-                }
+            if built[j].is_some() && made_from[j].contains(&i) {
+                jobs.push(Job::Built(i, j));
+                continue;
             }
             let (a, b) = (bodies[i], bodies[j]);
             let gap = (a.size().max(b.size()) * 1e-6).max(1e-6);
-            if apart(a, b, gap) {
-                continue;
-            }
-            // An overlap above 1e-9 of the smaller volume is an overlap; below, kernel tolerance.
-            let smaller = volume(a)?.min(volume(b)?);
-            // The intersection and the two imprints are independent kernel calls, each answering
-            // the same on any of the kernel's pooled kernels: they run at once (`at_once`), and
-            // their answers are read in the order the pair was decided one call after another, the
-            // imprints' only where there is no overlap, b's only after a's succeeded.
-            let (common, pa, pb) = std::thread::scope(|s| {
-                let pb = at_once(s, || pieces(b, a, false));
-                let pa = at_once(s, || pieces(a, b, true));
-                let common = kernel::boolean(a, b, BoolOp::Intersect);
-                (common, pa.join(), pb.join())
-            });
-            match common {
-                Ok(Some(common)) if volume(&common)? > 1e-9 * smaller => {
-                    found.overlaps.push((i, j));
-                    continue;
-                }
-                Ok(_) => {}
-                Err(_) => {
-                    // An intersection the kernel refuses decides nothing about overlap; the
-                    // imprint below still finds a contact or reports that it cannot.
-                }
-            }
-            let both = match pa.unwrap_or_else(|panic| std::panic::resume_unwind(panic)) {
-                Err(e) => Err(e),
-                Ok(pa) => pb.unwrap_or_else(|panic| std::panic::resume_unwind(panic)).map(|pb| (pa, pb)),
-            };
-            match both {
-                Ok((pa, pb)) if pa.is_empty() && pb.is_empty() => {}
-                Ok((pa, pb)) => {
-                    let area = pa.iter().map(|p| p.area).sum();
-                    found.contacts.push(Contact { a: i, b: j, area: Some(area), pieces_a: pa, pieces_b: pb, whole: false });
-                }
-                Err(_) => found.contacts.push(Contact { a: i, b: j, area: None, pieces_a: Vec::new(), pieces_b: Vec::new(), whole: false }),
+            if !apart(a, b, gap) {
+                jobs.push(Job::Pair(i, j));
             }
         }
     }
+    // Each body's volume once, for the pairs that need it.
+    let mut volumes: Vec<Option<Result<f64, String>>> = vec![None; bodies.len()];
+    for job in &jobs {
+        if let Job::Pair(i, j) = *job {
+            for k in [i, j] {
+                if volumes[k].is_none() {
+                    volumes[k] = Some(volume(bodies[k]));
+                }
+            }
+        }
+    }
+    let volume_of = |k: usize| -> Result<f64, String> { volumes[k].clone().expect("measured above") };
+    // The kernel calls of the pairs, on up to as many threads as the machine has cores; each result
+    // is read below in the pairs' order, as one call after another read them.
+    let pairs: Vec<(usize, usize)> = jobs.iter().filter_map(|j| if let Job::Pair(i, j) = *j { Some((i, j)) } else { None }).collect();
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(pairs.len()).max(1);
+    type Answer = (kernel::Result<Option<kernel::Body>>, std::thread::Result<Result<Vec<Piece>, String>>, std::thread::Result<Result<Vec<Piece>, String>>);
+    let answers: Vec<std::sync::Mutex<Option<Answer>>> = pairs.iter().map(|_| std::sync::Mutex::new(None)).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let solve = |(i, j): (usize, usize)| -> Answer {
+        let (a, b) = (bodies[i], bodies[j]);
+        // The intersection and the two imprints are independent kernel calls, each answering the
+        // same on any of the kernel's pooled kernels: they run at once (`at_once`), and their
+        // answers are read in the order the pair was decided one call after another, the
+        // imprints' only where there is no overlap, b's only after a's succeeded.
+        std::thread::scope(|s| {
+            let pb = at_once(s, || pieces(b, a, false));
+            let pa = at_once(s, || pieces(a, b, true));
+            let common = kernel::boolean(a, b, BoolOp::Intersect);
+            (common, pa.join(), pb.join())
+        })
+    };
+    std::thread::scope(|s| {
+        let work = || loop {
+            let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let Some(&pair) = pairs.get(k) else { break };
+            let answer = solve(pair);
+            *answers[k].lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(answer);
+        };
+        let handles: Vec<_> = (1..workers).map(|_| at_once(s, work)).collect();
+        work();
+        for h in handles {
+            h.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+        }
+    });
+    let mut answers = answers.into_iter().map(|m| m.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner));
+    for job in jobs {
+        let (i, j) = match job {
+            Job::Built(i, j) => {
+                let contacts = built[j].as_ref().expect("built above");
+                found.contacts.extend(contacts.iter().filter(|c| c.a == i).cloned());
+                continue;
+            }
+            Job::Pair(i, j) => (i, j),
+        };
+        let (common, pa, pb) = answers.next().flatten().expect("every pair answered");
+        // An overlap above 1e-9 of the smaller volume is an overlap; below, kernel tolerance.
+        let smaller = volume_of(i)?.min(volume_of(j)?);
+        match common {
+            Ok(Some(common)) if volume(&common)? > 1e-9 * smaller => {
+                found.overlaps.push((i, j));
+                continue;
+            }
+            Ok(_) => {}
+            Err(_) => {
+                // An intersection the kernel refuses decides nothing about overlap; the
+                // imprint below still finds a contact or reports that it cannot.
+            }
+        }
+        let both = match pa.unwrap_or_else(|panic| std::panic::resume_unwind(panic)) {
+            Err(e) => Err(e),
+            Ok(pa) => pb.unwrap_or_else(|panic| std::panic::resume_unwind(panic)).map(|pb| (pa, pb)),
+        };
+        match both {
+            Ok((pa, pb)) if pa.is_empty() && pb.is_empty() => {}
+            Ok((pa, pb)) => {
+                let area = pa.iter().map(|p| p.area).sum();
+                found.contacts.push(Contact { a: i, b: j, area: Some(area), pieces_a: pa, pieces_b: pb, whole: false });
+            }
+            Err(_) => found.contacts.push(Contact { a: i, b: j, area: None, pieces_a: Vec::new(), pieces_b: Vec::new(), whole: false }),
+        }
+    }
     Ok(found)
+}
+
+/// `f(k)` for each k below `n`, on up to as many threads as the machine has cores, in k's order.
+pub fn each_at_once<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let workers = std::thread::available_parallelism().map_or(1, |c| c.get()).min(n).max(1);
+    let slots: Vec<std::sync::Mutex<Option<T>>> = (0..n).map(|_| std::sync::Mutex::new(None)).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|s| {
+        let work = || loop {
+            let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if k >= n {
+                break;
+            }
+            let value = f(k);
+            *slots[k].lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(value);
+        };
+        let handles: Vec<_> = (1..workers).map(|_| at_once(s, work)).collect();
+        work();
+        for h in handles {
+            h.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+        }
+    });
+    slots.into_iter().map(|m| m.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner).expect("every slot filled")).collect()
 }
 
 /// The tag of a contact area: `~<a>|<b>`.
