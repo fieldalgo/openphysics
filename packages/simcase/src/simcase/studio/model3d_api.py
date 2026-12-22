@@ -1368,6 +1368,17 @@ async def model3d_cad_export_bundle(request: Request):
     return _export_reply(await run_in_threadpool(cad_export.bundle, tree["record"]))
 
 
+@router.post("/api/model3d/cad/amounts")
+async def model3d_cad_amounts(request: Request):
+    """What a saved run's conditions ask for and what its mesh gives them (cad_document_v16.md section 16):
+    ``{record}``, answered ``{ok, amounts}``. A finished run's own answer has ``amounts`` already."""
+    from . import cad_amounts
+    tree, reply = await _export_body(request, ("record",))
+    if reply is not None:
+        return reply
+    return exact_json(await run_in_threadpool(cad_amounts.of_saved, tree["record"]))
+
+
 @router.get("/api/model3d/cad/runs/{run_id}")
 def model3d_cad_run_status(run_id: str):
     return exact_json(cad_run_jobs().status(run_id))
