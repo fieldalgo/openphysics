@@ -38,10 +38,15 @@ fn refused(reason: &str, message: impl Into<String>, params: Value) -> Error {
 /// Whether `text` is an IGES file: its first line has the Start section letter and sequence
 /// number 1 in columns 73 to 80 (IGES 5.3 section 2.1, as the v16 contract section 3 decides it),
 /// whatever its form letter: `S` (Fixed ASCII), `C` (Compressed ASCII) or a Binary file's flag.
+/// The sequence number is a right-justified integer: columns 74 to 79 hold blanks or zeros (both
+/// are common, `S      1` and `S0000001`) and column 80 the digit 1.
 pub fn is_iges(text: &str) -> bool {
     let first = text.lines().next().unwrap_or("");
     let b = first.as_bytes();
-    b.len() >= 80 && b[73..80] == *b"      1" && matches!(b[72], b'S' | b'C' | b'B')
+    b.len() >= 80
+        && matches!(b[72], b'S' | b'C' | b'B')
+        && b[73..79].iter().all(|c| matches!(c, b' ' | b'0'))
+        && b[79] == b'1'
 }
 
 /// The lines of a Fixed ASCII file, each padded to 80 columns (a writer may drop trailing blanks).
