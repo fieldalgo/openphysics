@@ -171,6 +171,7 @@ main.choosing .workspace>.note{display:none}
 .cards button[data-template=heat]::before{content:'∿';background:#f6eee2;color:#ac7941}
 .cards button[data-template=joule]::before{content:'ϟ';background:#f8ebe6;color:#b0603f}
 .cards button[data-template=multi]::before,.cards button[data-template=heated-waveguide]::before{content:'⇄';background:#ecedf6;color:#7973ac}
+.cards button[data-template=transient-magnetics]::before{content:'∮';background:#e7f0ee;color:#3f7d72}
 .cards strong{display:block;font-size:16px;font-weight:600;margin-bottom:10px}
 /* round 16: the description line also says the runs stay; tighter spacing keeps the card height */
 .cards p{font-size:12px;margin:8px 0}
@@ -488,7 +489,7 @@ dialog::backdrop{background:#162a4b66}
 /* one row per port: inputs on the left edge, outputs on the right, each dot on the node edge */
 .mp-stage .graph-ports.mp-ports{grid-template-columns:1fr}
 .mp-neff th:last-child{white-space:normal}
-@media (min-width:1200px){.cards{grid-template-columns:repeat(4,minmax(0,1fr))}.cards button[data-template]::before{height:88px}}
+@media (min-width:1200px){.cards{grid-template-columns:repeat(5,minmax(0,1fr))}.cards button[data-template]::before{height:88px}}
 .mp-file-details{margin:8px 0;font-size:11px}.mp-file-details>summary{cursor:pointer;color:var(--accent);padding:6px 0}
 .next-run{font-weight:600;margin:8px 0}
 
