@@ -1729,6 +1729,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "After that result a run-wide normalisation was added, by the largest reference value over all times (post hoc, gate 1e-9)."
   - **Impact:** Transient heat, then thermal stress at every time, on a 3D component (`mechanics.transient_thermoelastic3d`): not established: "TT4: scikit-fem 12.0.2 P1 with its own backward Euler, then elasticity at every time, same mesh (card 1, case T); Gate: T, u, σ, reactions per time ≤ 1e-9"
 
+### [optimization.md](../packages/simcase/optimization.md)
+
+- **Item** ([Validation](../packages/simcase/optimization.md#validation)): - **At the default 4 OpenBLAS threads**, the 3-variable multi-start and the finishing-order check are **registered, not met**. The serial run's threaded BLAS rounds a few solves differently from a worker's one thread. The reports first differ at start 0, evaluation 24, and a later objective differs by up to 0.35 % as the iterates drift; the optimum agrees within 2e-16.
+  - **Cause:** "The serial run's threaded BLAS rounds a few solves differently from a worker's one thread."
+  - **Next action:** "A serial run that must match a parallel one runs at one thread"
+  - **Impact:** Design optimization: not established: "the 3-variable multi-start and the finishing-order check are"
+
 ### [thermal_conductivity_table.md](../packages/simcase/thermal_conductivity_table.md)
 
 - **Item** ([Validation (2026-12-15)](../packages/simcase/thermal_conductivity_table.md#validation-2026-12-15)): Check: K3: a 10 mm slab, 300 K and 500 K at the ends, k = 10 (1 + 0.004 (T − 300)) W/(m K), against the Kirchhoff closed form; Result: h/2 error gate met; order gate **registered, not met** (below)

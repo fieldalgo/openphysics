@@ -1799,6 +1799,13 @@
   - **다음 조치:** "그 결과를 본 뒤 모든 시각의 참조 최대값으로 나누는 정규화를 더했습니다(사후, 기준 1e-9)."
   - **영향:** 3D 구성 요소의 과도 열 후 시각마다의 열응력(`mechanics.transient_thermoelastic3d`): 확립되지 않음: "TT4: scikit-fem 12.0.2 P1, 자체 후방 Euler 뒤 시각마다 탄성, 같은 메시(card 1, 사례 T); 기준: 시각마다 T, u, σ, 반력 ≤ 1e-9"
 
+### [optimization.md](../packages/simcase/optimization.md)
+
+- **항목** ([검증](../packages/simcase/optimization.md#검증)): - **기본 OpenBLAS 스레드 4개에서는** 변수 3개 다중 시작과 끝나는 순서 검사가 **등록했으나 미충족**이다. 직렬 실행의 여러 스레드 BLAS가 몇몇 풀이를 작업자의 한 스레드와 다르게 반올림하기 때문이다. 보고서는 시작 0의 평가 24에서 처음 다르고, 반복점이 움직이면서 뒤의 목적값이 최대 0.35 % 달라진다. 최적점은 2e-16 안에서 같다.
+  - **원인:** "직렬 실행의 여러 스레드 BLAS가 몇몇 풀이를 작업자의 한 스레드와 다르게 반올림하기 때문이다."
+  - **다음 조치:** "병렬 실행과 맞아야 하는 직렬 실행은 한 스레드로 돌린다"
+  - **영향:** 설계 최적화: 확립되지 않음: "변수 3개 다중 시작과 끝나는 순서 검사가"
+
 ### [thermal_conductivity_table.md](../packages/simcase/thermal_conductivity_table.md)
 
 - **항목** ([검증(2026-12-15)](../packages/simcase/thermal_conductivity_table.md#검증2026-12-15)): 검사: K3: 10 mm 판, 양끝 300 K·500 K, k = 10 (1 + 0.004 (T − 300)) W/(m K), Kirchhoff 닫힌 해와 비교; 결과: h/2 오차 문턱 충족; 차수 문턱 **등록했으나 미충족**(아래)
