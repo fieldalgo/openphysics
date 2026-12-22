@@ -479,19 +479,20 @@ parts:
 The bounding box is the exact axis-aligned box of version 7 (`measures.bbox`), so the enclosure is the same
 on every replay. An enclosure takes a material and conditions like any body.
 
-**Pieces (draft, to be confirmed on track F's worker).** Where `subtract` leaves the enclosure in pieces
-that meet only along lines or at points (a plate whose long edges lie on a cylinder's side, with margin 0),
-the pieces are taken as separate bodies: they share no face, so no contact joins them. A result the kernel
-does not accept is refused `invalid`.
+**Pieces.** One command makes one body. Where `subtract` leaves the enclosure in several pieces (a plate
+whose long edges lie on a cylinder's side, with margin 0: four lumps meeting only along those edges, as
+track F measured), it is refused with `CAD_ENCLOSURE` `pieces`, `params` `{"count", "bodies"}` (the number
+of pieces and the bodies of `around`), and the message asks for a margin above 0.
 
 Faces: the outer faces have the enclosure's own sources: `<enclosure>/x_low`, `x_high`, `y_low`, `y_high`,
 `z_low`, `z_high` for a box; `<enclosure>/side`, `low`, `high` for a cylinder; `<enclosure>/surface` for a
 sphere; references `<body>/<enclosure>/…`. The inner faces left by `subtract` lie on the enclosed bodies'
 faces: they carry no reference of their own, and section 6.3 says how they are selected.
 
-Refusals, `CAD_ENCLOSURE` with `params.reason`: `empty` (no body in `around`), `kernel` (`message`,
-`bodies` the kernel names), `invalid`, and `CAD_RANGE` for a margin outside [0, 1e6] mm, `params`
-`{"value", "value_mm", "limit_mm"}` (`value` in the document unit).
+Refusals, `CAD_ENCLOSURE` with `params.reason`: `empty` (no body in `around`), `pieces` (above), `kernel`
+(`message`, `bodies` the kernel names), `invalid`, and `CAD_RANGE` for a margin outside [0, 1e6] mm, `params`
+`{"value", "value_mm", "limit_mm"}` (`value` in the document unit, `limit_mm` the bound it crosses: 0 below,
+1e6 above).
 
 **Planned: an enclosure around an assembly (stage 8d, second step).** Not in readers or the worker yet: until
 it is implemented, an assembly with the key below is refused as with any unknown key (`CAD_SCHEMA`). It is
@@ -545,7 +546,8 @@ A region enclosed by several bodies together (the fluid inside a pipe with two f
 faces the files do not give; it is left to a later version (Q7).
 
 Refusals, `CAD_CAVITY` with `params.reason`: `none` (the body has no void; `from`), `void` (no void of that
-index; `void`, `count`), `kernel` (`message`, `faces`). The reply gives each body's number of voids,
+index; `void`, `count`), `kernel` (`message`, `faces`; also a void that holds a solid of its own, an island inside it, since no
+piece is then bounded by the void's walls alone). The reply gives each body's number of voids,
 `bodies[i].voids` (0 for a body without one), so Studio can say "void 1 of N".
 
 ### 6.3 Shared faces
@@ -562,6 +564,15 @@ faces two bodies share one surface of the mesh, imprinted on both (version 6 sec
 - a selection by the region's face references selects its outer faces and walls; the shared surface is
   selected through the contact (version 6) or by the solid body's face reference;
 - materials: each body has its own material, and the region's material does not change the solid's.
+
+**Contacts on free-form surfaces (amends version 6 section 8).** Version 6 refuses a contact piece on a
+surface of kind `other` with `CAD_MESH_UNSUPPORTED` `contact`. Version 16 allows it where both faces come
+from one operation, so that they are the same surface by construction: an enclosure's inner faces against
+the bodies of its `around`, and a cavity's walls against its `from` (the coordinator's decision). Two
+independent free-form faces (the bodies of an assembly, separate imports, a body built against an imported
+one) stay refused as in version 6. A mesh with such a piece settles within 16 rounds instead of version 6's
+8 (the coordinator's approval): its sampling chains run longer on free-form surfaces; every other mesh keeps
+8, and a face still changing after its rounds is `surface`, as before.
 
 ## 7. Limits
 
@@ -604,7 +615,7 @@ work. Until then it says the stage is planned.
 | `CAD_IMPORT` | gains `format` (sections 3 and 4.6), `units` (section 4.6), `placement` and `assembly_size` (section 4.2), and `nonmanifold` (section 4.4); `open` gains the keys of section 4.4 |
 | `CAD_REPAIR` (new) | `unsupported`, `open`, `invalid`, `display`, `kernel` |
 | `CAD_DEFEATURE` (new) | `too_many`, `kernel`, `disconnected`, `invalid` |
-| `CAD_ENCLOSURE` (new) | `empty`, `kernel`, `invalid` |
+| `CAD_ENCLOSURE` (new) | `empty`, `pieces`, `kernel`, `invalid` |
 | `CAD_CAVITY` (new) | `none`, `void`, `kernel` |
 | `CAD_MESH_UNSUPPORTED` | gains `gap` (below) |
 | `CAD_ELEMENT_ORDER` (new, draft) | `heat_study`, `tables`, `meshes` (section 15.3) |

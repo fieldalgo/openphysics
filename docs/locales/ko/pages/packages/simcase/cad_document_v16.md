@@ -430,18 +430,19 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 경계 상자는 버전 7의 정확한 축 정렬 상자(`measures.bbox`)이므로 둘러싼 영역은 재생마다 같습니다. 둘러싼 영역은
 다른 바디처럼 재료와 조건을 받습니다.
 
-**조각(초안, 갈래 F의 작업기로 확인할 것).** `subtract`가 둘러싼 영역을 선이나 점으로만 만나는 조각으로 남기면(긴
-모서리가 원기둥 옆면에 놓인 판, 여유 0) 조각은 서로 다른 바디로 봅니다. 면을 함께 갖지 않으므로 접촉이 잇지
-않습니다. 커널이 받지 않는 결과는 `invalid`로 거부됩니다.
+**조각.** 명령 하나가 바디 하나를 만듭니다. `subtract`가 둘러싼 영역을 여러 조각으로 남기면(긴 모서리가 원기둥
+옆면에 놓인 판, 여유 0: 갈래 F가 잰 대로 그 모서리를 따라서만 만나는 덩어리 넷) `CAD_ENCLOSURE` `pieces`로,
+`params` `{"count", "bodies"}`(조각의 수와 `around`의 바디)와 함께 거부하며, 문장은 0보다 큰 여백을 권합니다.
 
 면: 바깥 면은 둘러싼 영역 자신의 출처를 가집니다. 상자는 `<enclosure>/x_low`, `x_high`, `y_low`, `y_high`,
 `z_low`, `z_high`, 원통은 `<enclosure>/side`, `low`, `high`, 구는 `<enclosure>/surface`이고, 참조는
 `<body>/<enclosure>/…`입니다. `subtract`가 남긴 안쪽 면은 둘러싸인 바디의 면 위에 놓이며, 따로 참조를 갖지
 않습니다. 어떻게 고르는지는 6.3절이 말합니다.
 
-거부는 `CAD_ENCLOSURE`와 `params.reason`입니다: `empty`(`around`에 바디가 없음), `kernel`(`message`, 커널이
-가리킨 `bodies`), `invalid`. 여백이 [0, 1e6] mm 밖이면 `CAD_RANGE`, `params`
-`{"value", "value_mm", "limit_mm"}`(`value`는 문서 단위)입니다.
+거부는 `CAD_ENCLOSURE`와 `params.reason`입니다: `empty`(`around`에 바디가 없음), `pieces`(위), `kernel`(`message`,
+커널이 가리킨 `bodies`), `invalid`. 여백이 [0, 1e6] mm 밖이면 `CAD_RANGE`, `params`
+`{"value", "value_mm", "limit_mm"}`(`value`는 문서 단위, `limit_mm`은 넘은 한계: 아래로 넘으면 0, 위로 넘으면
+1e6)입니다.
 
 **계획 중: 조립체를 둘러싼 영역(8d단계 둘째 단계).** 아직 읽기와 작업기에 없습니다. 구현 전까지 아래 키가 있는
 조립체는 모르는 키처럼 거부합니다(`CAD_SCHEMA`). 위의 부품 수준 둘러싼 영역이 들어가 통과한 뒤에 그것을 다시
@@ -485,7 +486,8 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 미룹니다(Q7).
 
 거부는 `CAD_CAVITY`와 `params.reason`입니다: `none`(바디에 공동이 없음, `from`), `void`(그 색인의 공동이
-없음, `void`, `count`), `kernel`(`message`, `faces`). 응답은 바디마다 공동의 수 `bodies[i].voids`(공동이 없으면
+없음, `void`, `count`), `kernel`(`message`, `faces`. 제 솔리드를 담은 공동, 곧 그 안의 섬도 그러하니, 그때는 공동의 벽만으로 둘러싸인
+조각이 없기 때문). 응답은 바디마다 공동의 수 `bodies[i].voids`(공동이 없으면
 0)를 주므로, Studio는 "공동 N개 가운데 1번째"라고 말할 수 있습니다.
 
 ### 6.3 함께 쓰는 면
@@ -500,6 +502,13 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 - 영역의 면 참조로 고르면 그 바깥 면과 벽을 고릅니다. 함께 쓰는 곡면은 접촉(버전 6)이나 솔리드 바디의 면
   참조로 고릅니다.
 - 재료: 각 바디는 자신의 재료를 가지며, 영역의 재료는 솔리드의 것을 바꾸지 않습니다.
+
+**자유 곡면 위의 접촉(버전 6 8절을 고침).** 버전 6은 종류가 `other`인 곡면 위의 접촉 조각을
+`CAD_MESH_UNSUPPORTED` `contact`로 거부합니다. 버전 16은 두 면이 한 연산에서 나와 만들어진 방식으로 같은 곡면일 때
+이를 허용합니다: 둘러싼 영역의 안쪽 면과 그 `around`의 바디, 공동의 벽과 그 `from`(조정의 결정). 서로 무관한 두
+자유 곡면(조립체의 바디들, 따로 가져온 것들, 가져온 바디에 맞대어 만든 바디)은 버전 6처럼 거부합니다. 그런 조각이
+있는 메시는 버전 6의 8회 대신 16회 안에 안정됩니다(조정의 승인): 자유 곡면에서는 표본 연쇄가 더 길게 이어집니다.
+다른 모든 메시는 8회를 지키며, 그 횟수 뒤에도 바뀌는 면은 전처럼 `surface`입니다.
 
 ## 7. 한도
 
@@ -541,7 +550,7 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 | `CAD_IMPORT` | `format`(3절과 4.6절), `units`(4.6절), `placement`와 `assembly_size`(4.2절), `nonmanifold`(4.4절)를 얻음. `open`은 4.4절의 키를 얻음 |
 | `CAD_REPAIR`(새) | `unsupported`, `open`, `invalid`, `display`, `kernel` |
 | `CAD_DEFEATURE`(새) | `too_many`, `kernel`, `disconnected`, `invalid` |
-| `CAD_ENCLOSURE`(새) | `empty`, `kernel`, `invalid` |
+| `CAD_ENCLOSURE`(새) | `empty`, `pieces`, `kernel`, `invalid` |
 | `CAD_CAVITY`(새) | `none`, `void`, `kernel` |
 | `CAD_MESH_UNSUPPORTED` | `gap`을 얻음(아래) |
 | `CAD_ELEMENT_ORDER`(새 코드, 초안) | `heat_study`, `tables`, `meshes`(15.3절) |
