@@ -18,7 +18,7 @@ import sympy as sy
 
 from galerkin import _p2_geometry as p2
 from galerkin.elasticity import solve_elasticity
-from galerkin.mesh import rectangle_mesh
+from galerkin.mesh import Mesh, rectangle_mesh
 from galerkin.poroelasticity import solve_poroelasticity
 from galerkin.porous_flow import solve_transient_darcy
 from refsol.poroelasticity import mandel, terzaghi_consolidation
@@ -187,9 +187,9 @@ def broadcast(fn, pts, t):
     return np.broadcast_to(np.asarray(fn(pts[:, 0], pts[:, 1], t), dtype=float), (len(pts),)).copy()
 
 
-def solve_manufactured(n, steps, Tend, scheme, fields, material=MS):
+def solve_manufactured(n, steps, Tend, scheme, fields, material=MS, mesh=None):
     ux, uy, p, fx, fy, Q = manufactured(*fields, material)
-    mesh = rectangle_mesh(1.0, 1.0, n, n)
+    mesh = rectangle_mesh(1.0, 1.0, n, n) if mesh is None else mesh
     space = p2.space(mesh)
     dofs = np.concatenate([mesh.nodes, mesh.nodes[space.edges].mean(axis=1)])
     u0 = np.column_stack([broadcast(ux, dofs, 0.0), broadcast(uy, dofs, 0.0)])
@@ -242,14 +242,30 @@ def test_b2_time_orders(scheme, bound):
         rates(out, "u_nodal"), rates(out, "p_nodal"))
 
 
+UNDRAINED_FIELDS = (sy.sin(sy.pi * X) ** 2 * sy.sin(2 * sy.pi * Y) * (1 + T),
+                    -sy.sin(2 * sy.pi * X) * sy.sin(sy.pi * Y) ** 2 * (1 + T),
+                    sy.cos(sy.pi * X) * sy.cos(sy.pi * Y) * (1 + T))
+UNDRAINED = {**MS, "storage_coefficient": 0.0, "biot_coefficient": 1.0}
+
+
 def test_b3_undrained_inf_sup():
-    fields = (sy.sin(sy.pi * X) ** 2 * sy.sin(2 * sy.pi * Y) * (1 + T),
-              -sy.sin(2 * sy.pi * X) * sy.sin(sy.pi * Y) ** 2 * (1 + T),
-              sy.cos(sy.pi * X) * sy.cos(sy.pi * Y) * (1 + T))
-    material = {**MS, "storage_coefficient": 0.0, "biot_coefficient": 1.0}
-    out = [solve_manufactured(n, 1, 1e-10, "backward_euler", fields, material) for n in (8, 16, 32)]
+    out = [solve_manufactured(n, 1, 1e-10, "backward_euler", UNDRAINED_FIELDS, UNDRAINED) for n in (8, 16, 32)]
     assert out[-1]["p_l2"] <= 1e-3 and rates(out, "p_l2")[-1] >= 1.9 and rates(out, "u_l2")[-1] >= 2.8, (
         out, rates(out, "p_l2"), rates(out, "u_l2"))
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_the_undrained_balance_does_not_rest_on_the_order_of_the_sums(seed):
+    """B3 at n = 32 with its nodes and triangles renumbered at random, bound B6. In B3's own order the rounding of the
+    last step's storage, over dt = 1e-10, cancelled on some machines only: macOS on ARM read 3.6e-9."""
+    base, rng = rectangle_mesh(1.0, 1.0, 32, 32), np.random.default_rng(seed)
+    order = rng.permutation(base.num_nodes)
+    new = np.argsort(order)
+    turned = np.array([np.roll(t, k) for t, k in zip(new[base.triangles], rng.integers(0, 3, base.num_triangles))])
+    mesh = Mesh(base.nodes[order], turned[rng.permutation(base.num_triangles)],
+                {tag: new[nodes] for tag, nodes in base.boundary.items()},
+                {tag: new[edges] for tag, edges in base.boundary_edges.items()})
+    solve_manufactured(32, 1, 1e-10, "backward_euler", UNDRAINED_FIELDS, UNDRAINED, mesh=mesh)      # asserts B6
 
 
 def test_b4_undrained_terzaghi_away_from_the_drained_face():

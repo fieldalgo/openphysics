@@ -418,7 +418,8 @@ def coefficients(scheme, step):
 
 def constrained_solve(A, rhs, fixed, cache, key, what, apply=None):
     """x with x[row] = value for {row: value} in ``fixed`` and A x = rhs on the other rows; the full residual
-    r = A x - rhs (the reactions on the fixed rows). The free block is equilibrated symmetrically by
+    r = A x - rhs (the reactions on the fixed rows). ``rhs`` is an array or a double-double pair: a right-hand side
+    that holds a product (a storage term of the last step) must be a pair, or its rounding enters r. The free block is equilibrated symmetrically by
     1/sqrt(|diagonal|) (rows of very different units, as displacement and pressure rows, then carry comparable
     rounding) and factored once per ``key``. The solve is refined with residuals in double-double arithmetic
     (galerkin._double_double: the same bits on every platform) from ``apply`` (a pair x -> the pair A x; by default
@@ -427,6 +428,8 @@ def constrained_solve(A, rhs, fixed, cache, key, what, apply=None):
     from scipy.sparse.linalg import splu
     import scipy.sparse as sp
     n = A.shape[0]
+    rhs = rhs if isinstance(rhs, tuple) else (rhs, np.zeros_like(rhs))
+    minus_rhs = -rhs[0], -rhs[1]
     rows = np.array(sorted(fixed), dtype=int)
     values = np.array([fixed[r] for r in rows], dtype=float)
     free = np.setdiff1d(np.arange(n), rows)
@@ -446,12 +449,12 @@ def constrained_solve(A, rhs, fixed, cache, key, what, apply=None):
     x = np.zeros(n), np.zeros(n)
     x[0][rows] = values
     for _ in range(4):                       # the first pass is the plain solve; then refinement
-        r = dd.add(product(x), (-rhs, 0.0))
+        r = dd.add(product(x), minus_rhs)
         step = scale * lu.solve(scale * r[0][free])
         x[0][free], x[1][free] = dd.add((x[0][free], x[1][free]), (-step, 0.0))
-    r = dd.add(product(x), (-rhs, 0.0))
+    r = dd.add(product(x), minus_rhs)
     xf = x[0]
-    size = np.abs(A) @ np.abs(xf) + np.abs(rhs)
+    size = np.abs(A) @ np.abs(xf) + np.abs(rhs[0])
     rf = r[0]
     if not np.all(np.isfinite(xf)) or (len(free) and np.any(np.abs(rf[free]) > RESIDUAL_TOLERANCE * np.maximum(
             size[free], 1e-300 + 1e-12 * float(np.max(size[free]))))):
