@@ -239,3 +239,30 @@ def test_an_occurrence_no_solid_has_is_refused_as_the_document_wrote_it(worker):
     result = cad_replay.replay(document(text, made["peg"], [0, 7], name="fixture.igs"))
     assert (result["ok"], result["code"]) == (False, "CAD_IMPORT"), result
     assert result["params"]["occurrence"] == [0, 7]
+
+
+@pytest.mark.parametrize("zeros", [False, True], ids=["blank-padded", "zero-padded"])
+def test_an_iges_file_is_told_by_its_first_sequence_number_padded_either_way(worker, zeros):
+    """Columns 74 to 80 of the first line hold the sequence number 1, right-justified: many writers pad it with
+    blanks (``S      1``), many with zeros (``S0000001``). Both are IGES, for the listing and for an import."""
+    text, made = box(zeros=zeros)
+    assert text.splitlines()[0][72:80] == ("S0000001" if zeros else "S      1")
+    reply = iges_list(worker, text)
+    assert (reply["ok"], reply["format"]), reply
+    [solid] = reply["solids"]
+    assert (solid["item"], solid["naming"], solid["faces"]) == (made["solid"], "de", 6)
+    result = cad_replay.replay(document(text, solid["item"], solid["occurrence"]))
+    assert result["ok"], result
+    assert result["bodies"][0]["measure"]["volume"] == pytest.approx(1000.0, rel=1e-12)
+
+
+@pytest.mark.parametrize("number", ["      2", "000000X", "  1    "])
+def test_a_first_line_without_sequence_number_1_is_not_iges(worker, number):
+    """Sequence number 2, a letter, or a 1 not in column 80: not IGES, refused with the first 80 characters."""
+    text, _ = box()
+    first, rest = text.split("\n", 1)
+    first = first[:73] + number
+    reply = iges_list(worker, first + "\n" + rest)
+    assert (reply["ok"], reply["code"], reply["params"]["reason"], reply["params"]["format"]) == (
+        False, "CAD_IMPORT", "format", None), reply
+    assert reply["params"]["found"] == first[:80]
