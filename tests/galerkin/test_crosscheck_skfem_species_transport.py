@@ -169,6 +169,9 @@ def _reference(mesh, stabilization):
     return c, rel, iteration
 
 
+# The velocity enters through a side with a given flux (no inlet value): the warning is expected, and this case
+# converges (test_natural_inflow_is_named checks the warning itself).
+@pytest.mark.filterwarnings("ignore::galerkin.species_transport.InflowWithoutInletValueWarning")
 @pytest.mark.parametrize("stabilization", ["none", "supg"])
 def test_v9_same_discretization_as_scikit_fem(stabilization):
     mesh = _mesh()
