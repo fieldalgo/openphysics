@@ -294,14 +294,31 @@ def test_i8_a_failed_solve_and_the_three_fallbacks(small, monkeypatch):
     mesh, kw = small
     direct = solve_transient_eddy_current_3d(mesh, **kw)
     monkeypatch.setattr(spd, "iteration_cap", lambda n: 1)               # every step solve fails
-    with pytest.raises(ValueError, match=r"not accepted at step 1 \(t = "):
+    with pytest.raises(T.TransientEddyCurrent3DConvergenceError, match=r"not accepted at step 1 \(t = "):
         solve_transient_eddy_current_3d(mesh, solver="hx-pcg", fallback="raise", **kw)
     for mode in ("direct", "auto"):
         r = solve_transient_eddy_current_3d(mesh, solver="hx-pcg", fallback=mode, **kw)
         assert r.solver_info["path"] == "direct-fallback" and "step 1" in r.solver_info["failed"]
         assert np.array_equal(r.vector_potential, direct.vector_potential)
     monkeypatch.setattr(T, "_available_memory", lambda: 1024)
-    with pytest.raises(ValueError, match="estimated peak memory .* exceeds the"):
+    with pytest.raises(T.TransientEddyCurrent3DConvergenceError, match="estimated peak memory .* exceeds the"):
         solve_transient_eddy_current_3d(mesh, solver="hx-pcg", **kw)
     r = solve_transient_eddy_current_3d(mesh, solver="hx-pcg", fallback="direct", **kw)
     assert r.solver_info["path"] == "direct-fallback"
+
+
+@pytest.mark.parametrize("files,expected", [
+    ({"/proc/meminfo": "MemTotal: 16000000 kB\nMemAvailable: 8000000 kB"}, 8000000 * 1024),
+    ({"/proc/meminfo": "MemAvailable: 8000000 kB", "/sys/fs/cgroup/memory.max": "2147483648",
+      "/sys/fs/cgroup/memory.current": "1073741824"}, 1073741824),                      # cgroup v2 smaller
+    ({"/proc/meminfo": "MemAvailable: 8000000 kB", "/sys/fs/cgroup/memory.max": "max",
+      "/sys/fs/cgroup/memory.current": "1073741824"}, 8000000 * 1024),                  # v2 without a limit
+    ({"/sys/fs/cgroup/memory/memory.limit_in_bytes": "3221225472",
+      "/sys/fs/cgroup/memory/memory.usage_in_bytes": "1073741824"}, 2147483648),          # cgroup v1 only
+    ({"/sys/fs/cgroup/memory/memory.limit_in_bytes": str(2 ** 63 - 4096),
+      "/sys/fs/cgroup/memory/memory.usage_in_bytes": "1"}, None),                        # v1 "unlimited"
+    ({}, None),                                                                         # nothing readable
+])
+def test_i8_the_memory_available(monkeypatch, files, expected):
+    monkeypatch.setattr(T, "_read_text", files.get)
+    assert T._available_memory() == expected
