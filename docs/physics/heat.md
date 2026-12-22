@@ -30,6 +30,7 @@ Python and JSON/CLI support rectangular and region models. Studio supports recta
 - [Radiation exchange between surfaces in heat documents (`enclosure_radiation`)](../packages/simcase/thermal_enclosure_radiation.md)
 - [Transient heat on a 3D component (`thermal.transient3d`)](../packages/simcase/thermal_transient3d.md)
 - [Effective conductivity of periodic unit cells (`thermal.homogenization2d`, `thermal.homogenization3d`)](../packages/simcase/homogenization.md)
+- [Conjugate heat transfer in a laminar flow (`thermal.conjugate2d`, `thermal.conjugate3d`)](../packages/simcase/conjugate_heat.md)
 - [Multiphysics documents: steady heat coupled to the optical modes](../packages/simcase/multiphysics_document.md)
 - [A finned heat sink, checked by hand](../packages/simcase/thermal_regions2d.md#example-a-finned-heat-sink)
 - [Steady heat in Studio](../packages/simcase/thermal_studio.md)

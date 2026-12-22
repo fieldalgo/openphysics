@@ -64,7 +64,7 @@ import {nonlinearOf,addContact,addPlasticity,addLargeDeformation,removeNonlinear
 import {waveOf,addWave,removeWave,isWaveRecord,STRINGS as WAVE_STRINGS,DRIVEN,INDUCTION,PRESSURE,AMODES,DRIVEN_RECORD,kindName as waveKindName,
  MAGNETOSTATICS,EDDY,PIEZO_MODES,PIEZO_HARMONIC,addConductor,setConductorValue,removeConductor,setRemanence,setBhModel,setSupport as setPiezoSupport,   // M2
  setGroundElectrodes,setTerminalElectrode,setFloatingElectrodes,setElectrodePotential,isComplexKind,isComplexRecord,
- TOPOLOGY,setNarrowDuct,removeNarrowDuct,setTraction as setTopologyTraction,setBodyForce as setTopologyBodyForce,setTopologyValue,   // R12
+ TOPOLOGY,CONJUGATE,waveRows,setNarrowDuct,removeNarrowDuct,setTraction as setTopologyTraction,setBodyForce as setTopologyBodyForce,setTopologyValue,   // R12
  setFrequency as setWaveFrequency,setPorts,setAbsorbing,setElementOrder,setPermittivity,setMaterialValue,addCoil,setCoilValue,removeCoil,setFluxWalls,
  setCondition,setConvection,removeCondition,setWaveModeCount,quantitiesOf as waveQuantitiesOf,quantityOf as waveQuantityOf,menuOf,menuWord,waveSurface,
  waveCut,waveValueRows,scatteringRows,usedMaterials,waveProbeText,waveCompareRows,waveCompleteText,quantityNote,runWords as waveRunWords} from './workspace-model3d-wave.mjs';   // W1
@@ -653,6 +653,7 @@ export function createModel3dView(ctx){
   [EDDY]:'The time-harmonic magnetic field at one frequency (em.eddy_current3d): the induced current, the Joule loss and the port impedance Z = R − iωL. A conductor\'s terminals lie on flux walls.',
   [PIEZO_MODES]:'The resonances (terminal shorted) and antiresonances (terminal open) of a piezoelectric body (piezoelectric.modes3d), paired, with each pair\'s coupling k². The tensors are kept as the file writes them.',
   [PIEZO_HARMONIC]:'The steady response of a piezoelectric body to electrode voltages at each frequency (piezoelectric.harmonic3d), and the admittance Y = I / V of a single driven electrode. The tensors are kept as the file writes them.',
+  [CONJUGATE]:'Steady conjugate heat transfer (thermal.conjugate3d): the document\'s flow block is solved first (laminar Stokes or Navier–Stokes in the fluid regions), and its velocity carries heat through the fluid while the solids conduct, one way, with constant properties and no buoyancy. Every outer face without a heat condition is insulated; every fluid face without a prescribed velocity or a traction is a no-slip wall.',   // C1
   [TOPOLOGY]:'Where to put material so that the solid is as stiff as possible for its loads with a given volume (mechanics.topology3d): SIMP, a density filter of fixed radius and the optimality-criteria update on every tetrahedron. Every outer face without a support or a traction is free; one solid material (E and ν from Materials).'});
  function waveSettings(){
   const e=waveOf(doc),t=e.type,refusedLine=check?.run?.ok===false?`<p class="m3-refused">${esc(check.run.refused)}</p>`:heat.failure?.message?`<p class="m3-refused">${esc(heat.failure.message)}</p>`:'';
@@ -679,6 +680,12 @@ export function createModel3dView(ctx){
    `<label>of <input name="value" value="0 MPa, -1 MPa, 0 MPa" spellcheck="false" aria-label="traction x, y, z"></label><button type="submit">Add traction</button></form>`;
   const potentialForm=()=>`<form class="m3-heat-add" data-m3-wave-potential><label>${esc(VW.electric_potential)} on <input name="name" value="z1" spellcheck="false" aria-label="electrode boundary name"></label>`+
    `<label>of <input name="value" value="1 V" spellcheck="false" aria-label="electrode voltage"></label><button type="submit">Add voltage</button></form>`;
+  if(t===CONJUGATE){   // C1: shown as the file writes it; the page edits none of its keys
+   const row=waveRows(doc,check).find(x=>x.key===selection);
+   return `<h3>${esc(row&&selection!=='wave'?row.label:waveKindName(t))}</h3><p class="muted">${esc(WAVE_WHAT[t])}</p>`+refusedLine+
+    (row&&selection!=='wave'?`<p>${esc(row.note)}</p>`:'')+`<p class="muted">${esc(VW.conjugate_file)}</p>`+
+    `<div class="m3-actions"><button type="button" data-m3-wave="remove">Remove ${esc(waveKindName(t))}</button></div>`;
+  }
   if(selection==='wave'){
    let body='';
    if(t===DRIVEN)body=freq()+heatField('wp','ports',`${VW.ports} (in order)`,list(e.ports))+heatField('wa','absorbing',VW.absorbing,list(e.absorbing))+heatField('wo','order',`${VW.element_order} (1 or 2)`,String(e.element_order??''));

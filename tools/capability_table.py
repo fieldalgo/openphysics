@@ -88,6 +88,7 @@ STUDIO_NAMED_NOT_RUN = {
     "thermal.homogenization3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermoelectric.steady3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermoelectric.transient3d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "thermal.conjugate2d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
 
@@ -132,10 +133,10 @@ ROWS: tuple[Row, ...] = (
         "3D", "transient", "linear; nonlinear k(T), radiation", S + "thermal_transient3d.md#validation"),
     Row("heat", "Phase change (enthalpy method)", "상변화(엔탈피법)", ("phase_change",), (),
         "2D", "transient", "nonlinear", G + "phase_change.md#validation"),
-    Row("heat", "Conjugate heat transfer in a given flow", "주어진 유동 속 복합 열전달", ("conjugate_heat",), (),
-        "2D", "steady", "linear", G + "conjugate_heat.md#validation"),
-    Row("heat", "Conjugate heat transfer in a given flow", "주어진 유동 속 복합 열전달", ("conjugate_heat3d",), (),
-        "3D", "steady", "linear", G + "conjugate_heat3d.md#validation"),
+    Row("heat", "Conjugate heat transfer in a given flow", "주어진 유동 속 복합 열전달", ("conjugate_heat",),
+        ("thermal.conjugate2d",), "2D", "steady", "linear", S + "conjugate_heat.md#validation"),
+    Row("heat", "Conjugate heat transfer in a given flow", "주어진 유동 속 복합 열전달", ("conjugate_heat3d",),
+        ("thermal.conjugate3d",), "3D", "steady", "linear", S + "conjugate_heat.md#validation"),
     Row("heat", "Adaptive mesh refinement for steady heat", "정상 열전도 적응 격자 세분", ("adaptive",), (),
         "2D", "steady", "linear", G + "adaptive2d.md#validation"),
     Row("heat", "Adaptive mesh refinement for steady heat", "정상 열전도 적응 격자 세분", ("adaptive3d",), (),

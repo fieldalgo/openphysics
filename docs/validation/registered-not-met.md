@@ -1786,6 +1786,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "the judged pair moved to h = 0.5 and 0.25 mm (order 1.79 there, independent 1.75)"
   - **Impact:** CAD analysis meshes and steady heat acceptance (pre-registration): not established: "Its order between h = 1 and 0.5 was 1.44, below the registered 1.5."
 
+### [conjugate_heat.md](../packages/simcase/conjugate_heat.md)
+
+- **Item** ([Validation](../packages/simcase/conjugate_heat.md#validation)): Check: K4; Case: `relative_energy_balance`, 3D example at 0.4 mm (P2), the finest of its registered ladder; Threshold: ≤ 1e-3; Measured: 5.25e-3: registered, not met
+  - **Cause:** "the P2 balance follows the flow's discrete divergence, which shrinks slowly with h"
+  - **Next action:** "Judge a 3D result by its energy balance and a second, finer mesh."
+  - **Impact:** Conjugate heat transfer in a laminar flow (`thermal.conjugate2d`, `thermal.conjugate3d`): not established: "5.25e-3: registered, not met"
+- **Item** ([Validation](../packages/simcase/conjugate_heat.md#validation)): Check: K5; Case: 3D example at 1.6, 0.8, 0.4 mm, the same two values; Threshold: ratio ≥ 2; Measured: rise 16.161, 14.812, 16.830 K (ratio 0.67); mixing cup 2.766, 2.022, 1.585 K (ratio 1.70): registered, not met
+  - **Cause:** "the 1.6 mm level has under two elements across the 2 mm duct, too coarse for the flow"
+  - **Next action:** "Judge a 3D result by its energy balance and a second, finer mesh."
+  - **Impact:** Conjugate heat transfer in a laminar flow (`thermal.conjugate2d`, `thermal.conjugate3d`): not established: "rise 16.161, 14.812, 16.830 K (ratio 0.67)"
+- **Item** ([Validation](../packages/simcase/conjugate_heat.md#validation)): Check: K7; Case: injection (a): the fluid's ρc given to the solid; Threshold: caught by K1–K6; Measured: not caught: the temperature is identical bit for bit, since ρc multiplies u = 0 in a solid. Registered, not met
+  - **Cause:** "The kind reads ρc only for fluid regions and u = 0 in a solid, so injection (a) changes nothing that a check could see"
+  - **Next action:** "no check is added for it"
+  - **Impact:** Conjugate heat transfer in a laminar flow (`thermal.conjugate2d`, `thermal.conjugate3d`): not established: "not caught: the temperature is identical bit for bit"
+
 ### [electrochemistry2d.md](../packages/simcase/electrochemistry2d.md)
 
 - **Item** ([Validation](../packages/simcase/electrochemistry2d.md#validation)): Check: T3; Case: Cottrell (a concentration step), dt ∝ h²; Threshold: ≤ 1e-3 at T on the finer level, order ≥ 1.8 at T and T/4; Measured: **at the levels first chosen (h = 0.02, 0.01 mm), 1.19e-3: registered, not met**; orders 2.13 and 2.09. Post hoc, h = 0.005 mm: 3.0e-4, orders 1.99 and 2.00

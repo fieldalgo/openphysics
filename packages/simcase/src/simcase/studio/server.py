@@ -664,7 +664,8 @@ def _headless_thermal_type(doc):
                                     "mechanics.homogenization2d", "thermal.homogenization2d",
                                     "mechanics.homogenization3d", "thermal.homogenization3d",
                                     "mechanics.topology2d",
-                                    "thermoelectric.steady3d", "thermoelectric.transient3d")), None)
+                                    "thermoelectric.steady3d", "thermoelectric.transient3d",
+                                    "thermal.conjugate2d")), None)
 
 
 def _require_studio_physics(doc: Document):

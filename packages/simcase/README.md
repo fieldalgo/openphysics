@@ -76,6 +76,8 @@ source ([which shapes need it](../../docs/capabilities.md#3d-shapes-that-need-me
 | `thermal.homogenization3d` | Effective conductivity (3 × 3) of the same `3d` cells | — | [Homogenization documents](../../docs/packages/simcase/homogenization.md) |
 | `flow.stokes3d` | Steady creeping (Stokes) flow in one `3d` component: prescribed velocities (key order decides shared edges), tractions, a body force; Taylor–Hood P2–P1 tetrahedra, direct solve | `flow_duct_stokes3d` | [3D flow documents](../../docs/packages/simcase/flow3d.md) |
 | `flow.navier_stokes3d` | Steady Navier–Stokes flow on the same documents with `mass_density`: Picard then Newton from the Stokes flow | `flow_duct_navier_stokes3d` | [3D flow documents](../../docs/packages/simcase/flow3d.md) |
+| `thermal.conjugate2d` | Steady conjugate heat on 2D material regions: the flow of the fluid regions (Stokes or Navier–Stokes, in the same document), then the temperature of fluid and solids, one way; constant properties, laminar, no buoyancy | `conjugate_chip_channel` | [Conjugate heat documents](../../docs/packages/simcase/conjugate_heat.md) |
+| `thermal.conjugate3d` | The same in one `3d` component (Taylor–Hood flow, P1 or P2 temperature, direct solves) | `conjugate_block_duct3d` | [Conjugate heat documents](../../docs/packages/simcase/conjugate_heat.md) |
 | `electric.steady2d` | Homogeneous rectangle steady conduction | `electric_rectangle` | [JSON/CLI](../../docs/packages/simcase/electric_joule.md) |
 | `joule.steady2d` | Constant-property steady Joule heating | `joule_rectangle` | [JSON/CLI](../../docs/packages/simcase/electric_joule.md) |
 | `joule.temperature2d` | Temperature-dependent steady Joule heating | `joule_temperature` | [JSON/CLI](../../docs/packages/simcase/electric_joule.md) |
