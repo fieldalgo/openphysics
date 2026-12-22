@@ -46,6 +46,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Electromagnetics | [Variant of TEAM problem 6: a hollow sphere in a uniform field](#variant-of-team-problem-6-a-hollow-sphere-in-a-uniform-field) (this page) | [`verification_sphere_shell_eddy.py`](../../../examples/galerkin/verification_sphere_shell_eddy.py) |
 | Acoustics | [A rigid cavity with a half-height wall](#a-rigid-cavity-with-a-half-height-wall) (this page) | [`verification_baffled_cavity.py`](../../../examples/galerkin/verification_baffled_cavity.py) |
 | Acoustics | [An L-shaped cavity with pressure-release sides](#an-l-shaped-cavity-with-pressure-release-sides) (this page) | [`verification_l_cavity_acoustics.py`](../../../examples/galerkin/verification_l_cavity_acoustics.py) |
+| Acoustics | [End correction of a flanged pipe](#end-correction-of-a-flanged-pipe) (this page) | [`verification_flanged_pipe.py`](../../../examples/galerkin/verification_flanged_pipe.py) |
 | Coupled | [NAFEMS T1: thermal stress around a hot spot](#nafems-t1-thermal-stress-around-a-hot-spot) (this page) | [`verification_hot_spot.py`](../../../examples/galerkin/verification_hot_spot.py) |
 | Coupled | [NAFEMS fracture test 1.2: a crack opened by temperature](#nafems-fracture-test-12-a-crack-opened-by-temperature) (this page) | [`verification_thermal_crack.py`](../../../examples/galerkin/verification_thermal_crack.py) |
 | Coupled | [Resonance of a piezoelectric cube](#resonance-of-a-piezoelectric-cube) (this page) | [`verification_piezoelectric_cube.py`](../../../examples/galerkin/verification_piezoelectric_cube.py) |
@@ -396,6 +397,26 @@ singular at the inner corner.
 | A3-c: order of the third, smooth mode at least 1.8 | 2.00 | met |
 
 The first mode converges with order 1.6, as expected at the corner. The test runs the first two meshes and allows 5 %.
+
+### End correction of a flanged pipe
+
+A sound wave leaves a pipe of radius a through its open end into the half space in front of a rigid wall. The pipe acts as if it were longer
+by l. **Compared with the low-frequency value l/a = 0.8216 of Norris and Sheng (1989), quoted in [arXiv:2612.01816](https://arxiv.org/abs/2612.01816).**
+Here ka = 0.05.
+
+| Elements along the radius | l/a | Difference | Resistance over (ka)²/2 |
+|---|---|---|---|
+| 4 | 0.7558 | −8.01 % | 1.0118 |
+| 8 | 0.8028 | −2.29 % | 1.0027 |
+| 16 | 0.8161 | −0.67 % | 1.0003 |
+
+| Criterion, fixed before the run | Measured with 16 | Verdict |
+|---|---|---|
+| A2-a: within 1.5 % | 0.67 % | met |
+| A2-b: the change falls with the mesh size | 0.0470, then 0.0133 | met |
+
+The last column is a check of its own: at low frequency a flanged opening radiates like (ka)²/2. The mesh opens from the flat mouth to a
+sphere of radius 10a along oblate spheroidal coordinates, which crowd the elements at the sharp rim. The test runs the first two meshes and allows 4 %.
 
 ## Coupled
 

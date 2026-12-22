@@ -7,6 +7,7 @@ docs/packages/galerkin/verification_collection.md. The code is the example itsel
 ladder (--quick) with the coarser bounds registered for the test suite.
 """
 import verification_baffled_cavity as baffled_cavity
+import verification_flanged_pipe as flanged_pipe
 import verification_l_cavity_acoustics as l_cavity_acoustics
 
 
@@ -26,3 +27,12 @@ def test_l_cavity_acoustics_short_ladder():
     for name, (exact, _) in l_cavity_acoustics.REFERENCE.items():
         assert abs(fine[name] - exact) <= 0.05*exact
         assert abs(fine[name] - exact) < abs(coarse[name] - exact)
+
+
+def test_flanged_pipe_short_ladder():
+    """The end correction 0.8216 a as quoted: 4 % on the short ladder, and the sound that leaves the pipe is (ka)^2/2."""
+    coarse, fine = (flanged_pipe.solve(n) for n in flanged_pipe.CI_LADDER)
+    print("flanged pipe:", coarse, fine)
+    assert abs(fine["l/a"] - 0.8216) <= 0.04*0.8216
+    assert abs(fine["l/a"] - 0.8216) < abs(coarse["l/a"] - 0.8216)
+    assert abs(fine["resistance over (ka)^2/2"] - 1.0) <= 0.01
