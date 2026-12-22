@@ -33,12 +33,22 @@ const FACES=[[1,2,3,0],[0,3,2,1],[0,1,3,2],[0,2,1,3]];
  * record keeps no field or no shown body has a tetrahedron.
  */
 export function bodySurface(record,shown){
+ const b=boundary(record,shown);
+ if(!b||!record.field.temperature_k)return null;
+ const T=read(record.field.temperature_k,Float64Array),temp=new Float32Array(b.node.length);
+ let lo=Infinity,hi=-Infinity;
+ b.node.forEach((v,i)=>{temp[i]=T[v];if(T[v]<lo)lo=T[v];if(T[v]>hi)hi=T[v];});
+ return {...b.surface,temperature:toBase64(temp),temperature_min:{value:lo,unit:'K'},temperature_max:{value:hi,unit:'K'}};
+}
+
+/** The boundary of the shown bodies' tetrahedra: {surface (the geometry keys), node (the field node of each surface
+ * vertex), want (the shown region numbers)}, or null. */
+function boundary(record,shown){
  const f=record?.field;
- if(!f?.nodes_m||!f.tetrahedra||!f.regions||!f.temperature_k)return null;
+ if(!f?.nodes_m||!f.tetrahedra||!f.regions)return null;
  const names=f.region_names??[],want=new Set(names.map((n,i)=>shown.includes(n)?i:-1).filter(i=>i>=0));
  if(!want.size)return null;
- const x=read(f.nodes_m,Float64Array),tets=read(f.tetrahedra,Uint32Array),regions=read(f.regions,Uint32Array),T=read(f.temperature_k,Float64Array);
- const n=x.length/3;
+ const x=read(f.nodes_m,Float64Array),tets=read(f.tetrahedra,Uint32Array),regions=read(f.regions,Uint32Array);
  // count each face of a shown tetrahedron by its sorted vertices; a face counted once is on the boundary
  const seen=new Map();
  const key=(a,b,c)=>{const s=[a,b,c].sort((p,q)=>p-q);return s[0]+','+s[1]+','+s[2];};
@@ -64,21 +74,118 @@ export function bodySurface(record,shown){
   byRegion.get(s.region).push(a,b,c);
  }
  if(!byRegion.size)return null;
- const index=new Map(),pos=[],temp=[],ix=[],owner=[],faces=[];
- let lo=Infinity,hi=-Infinity;
+ const index=new Map(),pos=[],node=[],ix=[],owner=[],faces=[];
  for(const r of [...byRegion.keys()].sort((p,q)=>p-q)){
   const list=byRegion.get(r),first=ix.length/3;
   for(const v of list){
-   if(!index.has(v)){index.set(v,pos.length/3);pos.push(x[3*v]-origin[0],x[3*v+1]-origin[1],x[3*v+2]-origin[2]);temp.push(T[v]);
-    if(v<n){lo=Math.min(lo,T[v]);hi=Math.max(hi,T[v]);}}
+   if(!index.has(v)){index.set(v,pos.length/3);pos.push(x[3*v]-origin[0],x[3*v+1]-origin[1],x[3*v+2]-origin[2]);node.push(v);}
    ix.push(index.get(v));
   }
   const id=faces.length;
   for(let t=0;t<list.length/3;t++)owner.push(id);
   faces.push({id,axis:null,minus:[names[r]],plus:[],names:[],first_triangle:first,triangle_count:list.length/3});
  }
- return {origin_m:origin,unit:record.surface?.unit??'mm',faces,regions:[...byRegion.keys()].sort((p,q)=>p-q).map(r=>({name:names[r],void:false})),
+ return {want,node:Uint32Array.from(node),surface:{origin_m:origin,unit:record.surface?.unit??'mm',faces,
+  regions:[...byRegion.keys()].sort((p,q)=>p-q).map(r=>({name:names[r],void:false})),
   counts:{faces:faces.length,triangles:ix.length/3,vertices:pos.length/3,edges:0},
-  positions:toBase64(new Float32Array(pos)),indices:toBase64(new Uint32Array(ix)),triangle_faces:toBase64(new Uint32Array(owner)),
-  temperature:toBase64(new Float32Array(temp)),temperature_min:{value:lo,unit:'K'},temperature_max:{value:hi,unit:'K'}};
+  positions:toBase64(new Float32Array(pos)),indices:toBase64(new Uint32Array(ix)),triangle_faces:toBase64(new Uint32Array(owner))}};
+}
+
+// ---- the same for a study run's maps -----------------------------------------------------------------------
+// A study record's field (sections 10 of versions 10, 11 and 14) keeps, besides the mesh: the temperature at every
+// node (one array, or one per saved time), the potential at every node, the displacement at every node, and the von
+// Mises and the three principal stresses (largest first) on every tetrahedron (one array, or one per saved time).
+// The record's surface holds the same on the model's outer boundary, the stresses as volume-weighted means over the
+// tetrahedra at each vertex. bodyFieldSurface builds that surface for chosen bodies: their own boundary, each value
+// taken at its vertices, and each stress averaged over the chosen bodies' tetrahedra only (so a soft air body around
+// a part does not pull the part's stress at its faces), with the ranges over that surface.
+
+const atAll=(x,f)=>Array.isArray(x)?x.map(f):f(x);
+const flat=x=>Array.isArray(x)?x:[x];
+
+/**
+ * The surface of the bodies `shown` of a study record with a kept field, with the record surface's keys:
+ * positions, indices, triangle_faces, faces, regions, counts, origin_m, unit, and of temperature, potential,
+ * displacement, von_mises, principal_max and principal_min those the field keeps (a list when it keeps one per
+ * saved time), with their ranges over this surface and every saved time (temperature_min/max in K,
+ * potential_min/max in V, von_mises_min/max, principal_min_min and principal_max_max in Pa). Null when the record
+ * keeps no field or no shown body has a tetrahedron.
+ */
+export function bodyFieldSurface(record,shown){
+ const f=record?.field;
+ if(!f?.nodes_m||!f.tetrahedra||!f.regions)return null;
+ const b=boundary(record,shown);
+ if(!b)return null;
+ const out={...b.surface},node=b.node,nv=node.length,want=b.want;
+ const x=read(f.nodes_m,Float64Array),tets=read(f.tetrahedra,Uint32Array),regions=read(f.regions,Uint32Array);
+ const range=(arrays,unit)=>{let lo=Infinity,hi=-Infinity;for(const a of arrays)for(const v of a){if(v<lo)lo=v;if(v>hi)hi=v;}
+  return [{value:lo,unit},{value:hi,unit}];};
+ // values at nodes: one per node, or `k` per node
+ const atNodes=(text,k=1)=>{const a=read(text,Float64Array),o=new Float32Array(nv*k);for(let v=0;v<nv;v++)for(let c=0;c<k;c++)o[k*v+c]=a[k*node[v]+c];return o;};
+ if(f.temperature_k!==undefined){
+  const t=flat(f.temperature_k).map(s=>atNodes(s));
+  out.temperature=Array.isArray(f.temperature_k)?t.map(toBase64):toBase64(t[0]);
+  [out.temperature_min,out.temperature_max]=range(t,'K');
+ }
+ if(typeof f.potential_v==='string'){const p=atNodes(f.potential_v);out.potential=toBase64(p);[out.potential_min,out.potential_max]=range([p],'V');}
+ if(f.displacement_m!==undefined)out.displacement=atAll(f.displacement_m,s=>toBase64(atNodes(s,3)));
+ if(f.von_mises_pa!==undefined||f.principal_stress_pa!==undefined){
+  // volume-weighted means over the shown tetrahedra at each surface vertex, as the server's over all of them
+  const local=new Map();for(let v=0;v<nv;v++)local.set(node[v],v);
+  const weight=new Float64Array(nv),vol=[];
+  for(let t=0;t<regions.length;t++){
+   if(!want.has(regions[t]))continue;
+   const p=j=>[x[3*tets[4*t+j]],x[3*tets[4*t+j]+1],x[3*tets[4*t+j]+2]];
+   const [a,b,c,d]=[0,1,2,3].map(p),u=b.map((q,i)=>q-a[i]),w=c.map((q,i)=>q-a[i]),z=d.map((q,i)=>q-a[i]);
+   const V=Math.abs(u[0]*(w[1]*z[2]-w[2]*z[1])-u[1]*(w[0]*z[2]-w[2]*z[0])+u[2]*(w[0]*z[1]-w[1]*z[0]))/6;
+   vol.push([t,V]);
+   for(let j=0;j<4;j++){const v=local.get(tets[4*t+j]);if(v!==undefined)weight[v]+=V;}
+  }
+  const means=(text,k,pick)=>{const a=read(text,Float64Array),o=new Float32Array(nv),s=new Float64Array(nv);
+   for(const [t,V] of vol)for(let j=0;j<4;j++){const v=local.get(tets[4*t+j]);if(v!==undefined)s[v]+=V*a[k*t+pick];}
+   for(let v=0;v<nv;v++)o[v]=weight[v]>0?s[v]/weight[v]:0;return o;};
+  if(f.von_mises_pa!==undefined){const m=flat(f.von_mises_pa).map(s=>means(s,1,0));out.von_mises=Array.isArray(f.von_mises_pa)?m.map(toBase64):toBase64(m[0]);
+   [out.von_mises_min,out.von_mises_max]=range(m,'Pa');}
+  if(f.principal_stress_pa!==undefined){
+   const hi=flat(f.principal_stress_pa).map(s=>means(s,3,0)),lo=flat(f.principal_stress_pa).map(s=>means(s,3,2));
+   const many=Array.isArray(f.principal_stress_pa);
+   out.principal_max=many?hi.map(toBase64):toBase64(hi[0]);out.principal_min=many?lo.map(toBase64):toBase64(lo[0]);
+   out.principal_max_max=range(hi,'Pa')[1];out.principal_min_min=range(lo,'Pa')[0];
+  }
+ }
+ return out;
+}
+
+/**
+ * The bodies a study map shows: {bodies (all the field names), shown, partial}, from the names hidden (a Set kept
+ * by the caller, cleared of names the record does not have). A record with one body, or without a kept field, is
+ * never partial.
+ */
+export function shownBodies(record,hidden){
+ const bodies=record?.field?fieldBodies(record):[];
+ for(const b of [...hidden])if(!bodies.includes(b))hidden.delete(b);
+ const shown=bodies.filter(b=>!hidden.has(b));
+ return {bodies,shown,partial:bodies.length>1&&hidden.size>0};
+}
+
+/** The words after a partial map's colour range: {en, ko}, naming the bodies shown and the whole run's range text. */
+export const partialScaleText=(shown,whole)=>({en:` · colour scale over the surface of the bodies shown (${shown.join(', ')}); the whole run: ${whole}`,
+ ko:` · 색 범위: 보이는 바디(${shown.join(', ')})의 표면; 실행 전체: ${whole}`});
+export const NO_BODY_TEXT={en:'Choose at least one body to show.',ko:'보일 바디를 하나 이상 고르세요.'};
+
+/**
+ * A "Bodies shown" fieldset (one checkbox per body, data-body) for a map, or null for a record with fewer than two
+ * bodies. Each change updates `hidden` and calls onChange().
+ */
+export function bodyChoice(record,hidden,{word,onChange,className='cad-map-bodies'}){
+ const {bodies}=shownBodies(record,hidden);
+ if(bodies.length<2)return null;
+ const box=document.createElement('fieldset');box.className=className;
+ const legend=document.createElement('legend');legend.textContent=word('Bodies shown','보이는 바디');box.append(legend);
+ for(const b of bodies){
+  const label=document.createElement('label'),tick=document.createElement('input');tick.type='checkbox';tick.checked=!hidden.has(b);tick.dataset.body=b;
+  tick.onchange=()=>{if(tick.checked)hidden.delete(b);else hidden.add(b);onChange();};
+  label.append(tick,' ',b);label.translate=false;box.append(label,' ');
+ }
+ return box;
 }
