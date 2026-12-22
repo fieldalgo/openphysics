@@ -1818,7 +1818,8 @@ impl Features {
                 c.pieces_a.iter().any(|p| faces::freeform(kernels[c.a], p.face))
                     || c.pieces_b.iter().any(|p| faces::freeform(kernels[c.b], p.face))
             };
-            if let Some(c) = meeting.contacts.iter().find(|c| c.area.is_none() || other(c)) {
+            // MEASUREMENT ONLY: FREEFORM_OK lifts the freeform-contact refusal.
+            if let Some(c) = meeting.contacts.iter().find(|c| c.area.is_none() || (std::env::var_os("FREEFORM_OK").is_none() && other(c))) {
                 return Err(Error::coded("CAD_MESH_UNSUPPORTED", "The contact area of two bodies cannot be computed.")
                     .with_params(json!({"reason":"contact","bodies":[ids[c.a], ids[c.b]]})));
             }
