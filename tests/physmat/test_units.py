@@ -912,10 +912,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-NEGATIVE-CONCENTRATION of the electrochemistry2d kind (a solved concentration below zero).
     # I-NODE-ON-MEMBER of simcase's frame documents, a node on a member it does not join (76 until then), and
     # E-PATH-STOPPED and W-P1-LOCKING of mechanics.finite_strain_plasticity3d (a stopped load path; linear tetrahedra
-    # locking): 77 until then.
-    assert len(codes) == 79
+    # locking): 77 until then. W-CURRENT-STEP of em.transient_eddy3d (a current step from rest under BDF2 started
+    # after one backward-Euler step): 79 until then.
+    assert len(codes) == 80
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 20
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 21
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1381,6 +1382,10 @@ SHELL_DOCUMENT_MENUS = {"material_axis": ("1",)}
 # The registry addition of simcase's mechanics.finite_strain_plasticity3d documents: the plastic metric Cp^-1 they
 # save (a result).
 FINITE_PLASTICITY_DOCUMENT_MENUS = {"inverse_plastic_right_cauchy_green": ("1",)}
+#: the registry addition of simcase's em.transient_eddy3d documents: the backward-Euler steps before BDF2 starts
+TRANSIENT_EDDY3D_MENUS = {"backward_euler_step_count": ("1",)}
+#: the outputs of simcase's em.transient_eddy3d documents: the sources' work and the relative energy balance
+TRANSIENT_EDDY3D_OUTPUT_ONLY = {"source_work": "J", "relative_energy_balance": "1"}
 #: the outputs of simcase's piezoelectric.modes3d documents: the coupling of a resonance/antiresonance pair and the
 #: modal assurance criterion of its shapes
 PIEZO_MODES_DOCUMENT_OUTPUT_ONLY = {"electromechanical_coupling_factor": "1", "modal_assurance_criterion": "1"}
@@ -1578,7 +1583,8 @@ def test_r11_every_menu_equals_the_design_table():
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
-              FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS)
+              FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, TRANSIENT_EDDY3D_MENUS,
+              TRANSIENT_EDDY3D_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1615,7 +1621,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
                        **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
-                       **EXPLICIT_DYNAMICS_OUTPUT_ONLY}.items():
+                       **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **TRANSIENT_EDDY3D_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2138,7 +2144,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # simcase's mechanics.finite_strain_plasticity3d documents save the plastic metric inverse_plastic_right_cauchy_green
     # (a result): 580 and 761 until then.
     assert units.quantity("inverse_plastic_right_cauchy_green").places == ("result",)
-    assert len(units._ENTRIES) == 581 and len(names) == 762
+    # simcase's em.transient_eddy3d documents add backward_euler_step_count (document; TRANSIENT_EDDY3D_MENUS), the
+    # maximum_ statistic of magnetic_flux_density, and source_work and relative_energy_balance (results): 581 and 762
+    # until then.
+    assert units.quantity("backward_euler_step_count").places == ("document",)
+    assert "result" in units.quantity("maximum_magnetic_flux_density").places
+    assert units.quantity("source_work").places == units.quantity("relative_energy_balance").places == ("result",)
+    assert len(units._ENTRIES) == 584 and len(names) == 766
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
