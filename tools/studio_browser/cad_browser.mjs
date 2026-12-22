@@ -128,8 +128,8 @@
 // SQ version 16 section 5.1 (CAD stage 8c) on a worker that builds repair: a surface model is offered no repair;
 //    box_missing_face.step is imported with a repair that covers its missing face, in one history entry (a closed
 //    box of 1,000 mm³); the repair's gap edited in the tree is previewed, applied and undone; a second repair that
-//    needs nothing says so and needs no confirmation; sewing the lifted box at its estimate (above the body's tolerance,
-//    within the bound Q14 excuses) imports it, and the tree says the tolerance grew, in English and Korean.
+//    needs nothing says so and needs no confirmation; the lifted box repaired at its estimate is closed exactly by
+//    extending its walls (1,010 mm³), which the tree says, in English and Korean.
 // SX version 16 sections 5.1, 5.2, 6.1 and 6.2 on a worker that builds all four: a plate's holes, fillets and chamfer
 //    found as groups, one kept and the rest applied after the confirmation; a hole the kernel cannot remove named in
 //    the refusal and kept by the button below it; a box enclosure around a cube; the cavity of a hollow box's one void
@@ -2172,8 +2172,8 @@ try {
     result.importUndone = await tree();
     await tab.screenshot({path: join(out, 'sq-repair.png')});
     await tab.close();
-    // sewing at the listing's estimate of the box with its top lifted 0.05 mm: the tolerance it leaves (twice the gap) is
-    // within the bound the contract excuses (Q14), so the box is imported and the tree says the tolerance grew
+    // the box with its top lifted 0.05 mm, repaired at the listing's estimate: the walls are extended up to the lid, so
+    // the box is imported closed exactly (10 x 20 x 5.05 mm) and the tree says the tolerance did not grow
     let lifted = null;
     try {
       lifted = execFileSync(process.env.PYTHON ?? 'python3', ['-c', ['import sys', 'from test_studio_cad_open_shells import lifted_top',
@@ -2195,10 +2195,11 @@ try {
       await t2.waitForTimeout(1500);
       await t2.waitForSelector('li[data-kind="repair"] ul.cad-repair-report', {timeout: 60000}).catch(() => {});
       result[`sewn_${lang}`] = await t2.evaluate(() => ({tree: [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span[translate="no"]')].map(s => s.textContent),
-        report: [...document.querySelectorAll('li[data-kind="repair"] ul.cad-repair-report li')].map(li => li.textContent)}));
+        report: [...document.querySelectorAll('li[data-kind="repair"] ul.cad-repair-report li')].map(li => li.textContent),
+        measure: document.getElementById('cad-measure')?.textContent ?? null}));
       await t2.close();
     }
-    check('SQ repair on the worker: no offer for a surface model; a missing face covered as imported, in one entry; an edit previewed, applied and undone; a repair that needs nothing says so; sewing above the body tolerance, within the excused bound, imports the box and says the tolerance grew',
+    check('SQ repair on the worker: no offer for a surface model; a missing face covered as imported, in one entry; an edit previewed, applied and undone; a repair that needs nothing says so; the lifted box repaired at its estimate is closed exactly, which the tree says',
       result.surfaceOffers === 0
       && result.offer === ' Import with a repair that covers its missing face with a new flat face (if the shell does not close, the import is refused)'
       && result.imported.tree.length === 2 && /^import\d+ · body\d+ “box” from box_missing_face\.step/.test(result.imported.tree[0]) && /^Undo: Import a solid from box_missing_face\.step/.test(result.imported.undo ?? '')
@@ -2210,8 +2211,9 @@ try {
       && result.nothing?.report?.[0]?.startsWith('Nothing to repair: the body was closed and valid.') && result.nothing.confirm === false && result.nothing.apply === false
       && result.added?.length === 3 && result.addUndone?.length === 2 && result.importUndone?.length === 0
       && result.sewn_en?.tree?.length === 2 && /^repair\d+ · repair body3 · gaps up to 0\.05 mm$/.test(result.sewn_en.tree[1])
-      && result.sewn_en.report.includes('The tolerance where it was sewn grew to 0.1 mm.')
-      && result.sewn_ko?.report?.includes('꿰맨 자리의 공차가 0.1 mm로 커졌습니다.'),
+      && result.sewn_en.report[0] === 'Closed exactly: the faces beside each gap were extended on their own surfaces until they met, and the tolerance did not grow.' && !result.sewn_en.report.some(l => /tolerance where it was sewn/.test(l))
+      && /Volume 1,010 mm³/.test(result.sewn_en.measure ?? '')
+      && result.sewn_ko?.report?.[0] === '정확히 닫았습니다. 틈 옆의 면을 제 곡면 위로 늘려 서로 만나게 했고, 공차는 커지지 않았습니다.',
       result);
   }
 
