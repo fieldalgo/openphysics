@@ -2,6 +2,8 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/induction_heating.md)
 
+New here? Start with the guided example: [First induction heating calculation: a rod in a coil](induction_heating_tutorial.md).
+
 An [axisymmetric eddy-current solve](eddy_current_axisymmetric.md) returns the time-averaged
 induced loss of each element as `joule_power_density` (W/m³). `galerkin.induction_heating`
 hands that loss to a steady axisymmetric heat solve on the same mesh as an element heat source:

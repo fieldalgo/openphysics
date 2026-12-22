@@ -29,6 +29,7 @@ and Studio support differ; check the overview feature matrix and each workflowâ€
 - [Tutorial: effective properties of one cell, against laminate theory](../packages/galerkin/unit_cell_tutorial.md)
 
 - [First cooling calculation: a chip in an air channel](../packages/galerkin/conjugate_heat_tutorial.md)
+- [First induction heating calculation: a rod in a coil](../packages/galerkin/induction_heating_tutorial.md)
 
 ## 3. Choose the next workflow
 
