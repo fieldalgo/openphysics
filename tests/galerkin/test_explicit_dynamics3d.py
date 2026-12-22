@@ -17,20 +17,12 @@ import explicit_dynamics_cases as cases
 from galerkin import explicit_dynamics3d as ed
 from galerkin.mesh3d import box_mesh
 
-pytest.importorskip("skfem")
-
 
 def _cube(n=2):
     return box_mesh(1.0, 1.0, 1.0, n, n, n)
 
 
-# -- C12, C13: an independent assembly, the other models ---------------------------------------------------------
-
-def test_c12_scikit_fem_assembly_with_an_independent_leapfrog():
-    row = cases.skfem_comparison(3, 400)
-    assert row["peak_displacement"] > 0.2          # finite strain: the tip moves tens of per cent of the length
-    assert row["rel"] <= 1e-12, row
-
+# -- C13: the other models (C12, an independent assembly, is in test_crosscheck_skfem_explicit_dynamics3d.py) ----
 
 def test_c13_mooney_rivlin_and_ogden():
     for name, row in cases.model_checks().items():

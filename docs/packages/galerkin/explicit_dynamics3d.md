@@ -166,8 +166,8 @@ displacements and velocities are not affected. Judge the energy at strains of ab
 The criteria were registered before the code; an amendment, written before the judged runs, changed the
 C1 pulse, the C3 end time and time-ladder mesh, the meaning of "bounded" and "grows" in C5, the C5-d check,
 the C6 window and the C7-c run, and added C12 and C13. Probes run during development are disclosed with it.
-Test: `tests/galerkin/test_explicit_dynamics3d.py` (cases in `tests/galerkin/explicit_dynamics_cases.py`).
-Measured with one OpenBLAS thread.
+Test: `tests/galerkin/test_explicit_dynamics3d.py` (cases in `tests/galerkin/explicit_dynamics_cases.py`);
+C12 is `tests/galerkin/test_crosscheck_skfem_explicit_dynamics3d.py`. Measured with one OpenBLAS thread.
 
 | | Check | Criterion | Measured |
 |---|---|---|---|
