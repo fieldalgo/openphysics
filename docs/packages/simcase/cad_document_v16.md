@@ -592,6 +592,8 @@ work. Until then it says the stage is planned.
 | `CAD_ENCLOSURE` (new) | `empty`, `kernel`, `invalid` |
 | `CAD_CAVITY` (new) | `none`, `void`, `kernel` |
 | `CAD_MESH_UNSUPPORTED` | gains `gap` (below) |
+| `CAD_ELEMENT_ORDER` (new, draft) | `heat_study`, `tables`, `meshes` (section 15.3) |
+| `CAD_MESH_LIMIT`, `CAD_RESULT_LIMIT` | gain `unknowns` (section 15.6, draft) |
 
 **Gaps without contact (Q10).** Two bodies that do not touch but lie within a small distance of each other
 were meshed as separate bodies with empty space between them, which a run treats as a perfect insulator (no
@@ -648,6 +650,8 @@ with its implementation; the worker does not implement it yet.
   first, then upgraded: `version` becomes 16. Nothing else changes.
 - **Saving** writes version 16. An upgraded file replays with the same measures, references, conditions and
   mesh keys as the original.
+- **Second-order elements (draft).** A study without `element_order`, or with 1, runs and records as in
+  version 15 bit for bit; section 15 gives the rest.
 - **Records.** A run of a version 16 document that uses none of the new features gives the records of
   version 15 bit for bit apart from the embedded document's `version`. A run that uses them embeds its
   document; the record versions are unchanged (the coordinator's decision, Q8).
@@ -741,4 +745,151 @@ Answered:
   files written by other systems (of the NIST CTC 01–05 parts), in a later version (section 4.6). All five
   of those files read as sewn shells (`"naming": "translation"`).
 
-None is open.
+None of these is open; section 15.8 holds the questions of the second-order draft.
+
+## 15. Second-order elements in structural studies (draft)
+
+**Status: draft for review.** The user approved second-order elements for the CAD path on 2026-12-22
+("start with second-order elements"). Nothing reads or writes the key below yet. Track C implements the
+solve, track D the screen, track E registers the cases before they run, and track H compares with an
+independent code. Version 11 section 8 ("tetrahedra are linear (P1)") still holds for every study without
+the key; this section changes it only where `element_order` is 2.
+
+### 15.1 The key
+
+A `structural` or `thermo_structural` study takes an optional `element_order`, the whole number 1 or 2,
+after the study's other keys and before `mesh` (version 15 section 5). Absent, it is 1, and the run is the
+linear run of versions 11 to 15, unchanged to the bit: same mesh, same solve, same record. Writers leave
+it out at 1; readers accept a written 1. One setting serves the whole study: in a `thermo_structural`
+study at 2, its own steady heat solve and the elastic solve are both second order (the engine's
+`mechanics.thermoelastic3d` solves both stages at the same order). A sweep (version 12) solves every point
+at the swept study's order.
+
+Refusals, in the reader, with S the path `/studies/<i>`:
+
+1. `CAD_SCHEMA` at `S/element_order`: the key on another study kind (`heat`, `transient_heat`,
+   `electric`, `joule`), on a document of version 15 or earlier (an unknown key there, as before), a value
+   that is not a whole number, or the key out of order;
+2. `CAD_RANGE` at `S/element_order`: a whole number other than 1 or 2.
+
+Studio and the worker give the same code and path. Editing (`addStudy`, `editStudy`) takes the key like
+any other study field; setting it to 1 removes it.
+
+### 15.2 Elements
+
+At 2 the run lifts the study's kept mesh, once, to ten-node tetrahedra: the mesh's vertices, then one node
+at the midpoint of each edge, in galerkin's order (vertices first; edges (v0 v1), (v1 v2), (v2 v0),
+(v0 v3), (v1 v3), (v2 v3)). The edges are **straight**: an edge node lies on the chord between its
+vertices, not on the curved face. The mesh, its key, its node split at separated contacts and its sharing
+at bonded contacts (version 6 sections 5 and 8) are those of the linear run, so an edge on a bonded
+contact has one node, and an edge of a separated pair has one on each side.
+
+**Curved faces.** A curved face is the polygonal face of the mesh at either order. The geometric error of
+that face, order h² in the distance to the true surface (version 9 section 7), stays as it is at order 2;
+only the field inside each tetrahedron becomes quadratic. Near a curved face the stress therefore does not
+converge faster than the geometry allows, and Studio says so where a study at 2 has curved faces that carry
+conditions. Curved (isoparametric) elements are not in this version.
+
+### 15.3 What it meets
+
+| Combination | At `element_order` 2 |
+|---|---|
+| `structural`, one body or bonded bodies | solved |
+| separated contacts (version 11) | solved; each side's nodes, corner and edge, are its own |
+| `thermo_structural` without `heat` (its own steady heat) | solved; heat and structure both second order |
+| `thermo_structural` with `heat` (a `transient_heat` or `joule` study) | refused `CAD_ELEMENT_ORDER` `heat_study`: the named study is solved at order 1 and the engine's transient thermo-elasticity takes order 1 only |
+| `coupling.thermoelastic` true (version 14) | refused as above, since it needs a transient heat study |
+| a material table (version 14: E(T), α(T), or k(T) for the study's own heat solve) on a body the study reads | refused `CAD_ELEMENT_ORDER` `tables` |
+| heat and structure on different meshes (version 15: the resolved `heat_mesh` differs from `mesh`) | refused `CAD_ELEMENT_ORDER` `meshes`: section 9.2's transfer is P1 |
+| reuse of a stored stage (stage 7d-2) | `element_order` enters the solve key of each unit it changes (heat and structure) and the factorization key, so an order 1 stage never serves an order 2 run, nor the reverse |
+
+`CAD_ELEMENT_ORDER` (new) is a run-time refusal at `/studies/<i>/element_order`, with `params`
+`{"reason", "element_order": 2}`, and with `"study"` (the named heat study's ID) for `heat_study` and
+`"bodies"` and `"properties"` for `tables`. It comes after the material checks (version 11 section 9, step 4) and before
+the anchor check, the first applying in the order of the table. Studio shows it before a run, as it shows
+the other run-time refusals, and the estimate route answers with it. Each refused combination is a
+candidate for a later version once track C has solved it against a reference.
+
+### 15.4 The solve
+
+As version 11 section 9 on the ten-node mesh, with these changes:
+
+- **Every node of a face is held.** A support prescribes its components at every vertex and edge node of
+  its exposed faces, a symmetry condition its normal component there, and a fixed temperature every vertex
+  and edge node of its faces. Holding only the vertices would leave the edge nodes between them free.
+- **Loads.** A `pressure` and a `force` are the same tractions as at order 1, integrated with the six-node
+  shape functions of each face; the exposed area A of a `force` is the mesh's (the faces are flat), so the
+  applied force still sums to F exactly.
+- **Thermal strain.** The temperature is the heat solve's value at every ten-node node, so the thermal
+  strain varies quadratically inside a tetrahedron, `σ = C(ε − α (T − T_ref) I)` at each quadrature point;
+  version 11's mean of the four nodal temperatures applies at order 1 only.
+- **The rigid-motion rule** and the other checks before the solve are those of order 1, on the same faces.
+- **Solver path.** The engine's rule at order 2: a direct factorization up to its factored bound, the
+  iteration alone above it (`mechanics.thermoelastic3d`, Limitations).
+
+### 15.5 Results
+
+The record keeps its kind and version (Q8). Only a study at 2 adds keys, so an order 1 record is unchanged
+to the bit:
+
+- `mesh` gains `"element_order": 2` and `"quadratic_nodes"`, the number of edge nodes;
+- `values` are defined as at order 1, over every node of the ten-node mesh:
+  - `reactions_n`: per support, the reaction summed over the held components of every vertex and edge node
+    of its faces, each component counting for the first support in document order that holds it, as at
+    order 1; they sum to the total reaction;
+  - `loads_n`, `force_balance_n`: as at order 1, from the consistent nodal loads;
+  - `load_work_j`: `Σ (f_applied + f_reaction) · u` over every node, without a factor ½;
+  - `stress_work_j` and `strain_energy_j`: `∫ σ : ε(u) dV` and `½ ∫ σ : ε dV` with the quadrature of the
+    assembly, so that `stress_work_j` equals `load_work_j` and, in a `structural` study, twice the sum of
+    `strain_energy_j`, as at order 1;
+  - `thermal_force_n` and `thermal_work_j`: `Σ_e Σ_a |∫_e C ε_th · ∇N_a dV|` over the ten shape functions,
+    and `Σ_e |∫_e C ε_th : ε dV|`, with the same quadrature;
+  - per body, `max_displacement_mm` over every node (an edge node can move more than the vertices);
+    `max_von_mises_pa`, `min_principal_pa` and `max_principal_pa` over the tetrahedra of the stress's
+    volume mean in each tetrahedron, the value the fields hold (below). The stress varies inside a
+    tetrahedron, and its largest value at a point can exceed the largest mean; Studio says these are
+    element means (question Q15).
+- **Fields.** The node arrays hold every node, vertices first, so the first entries are the mesh's nodes in
+  their order; `von_mises_pa` and `principal_stress_pa` stay per tetrahedron, from the stress's volume mean;
+  `temperature_k` holds every node. `surface` keeps the vertex values only (the surface, cuts and probes
+  read the corner values, linear in each tetrahedron, as Studio's 3D path does at order 2).
+- **Checks.** The relations and thresholds of version 11 section 10 hold unchanged (10⁻⁹ of the force and
+  work scales). Track C measures the ratios on the registered order 2 cases before they are wired; if a
+  ratio exceeds 10⁻⁹ there, the threshold comes back to the coordinator with the measurements, and it is
+  not changed here.
+- **Summary.** The run's summary and the record's `study` echo `element_order` when the document gives it.
+
+### 15.6 Size and memory
+
+A ten-node mesh has about seven to eight times the unknowns of its vertices (vertices plus edges; a
+tetrahedral mesh has about one edge per vertex plus one per tetrahedron), so a model that runs at 1 can be
+refused at 2. Both are known before meshing:
+
+- **Unknowns.** The estimate of version 12 section 8 gives the tetrahedra T and the nodes N; at 2 the run
+  estimates the nodes as `N + (N + T)` and the unknowns as 3 times that for the structure (and once for the
+  heat solve). Above the engine's bound at order 2, 820,000 displacement unknowns (`mechanics.thermoelastic3d`,
+  Limitations), the run is refused before meshing with `CAD_MESH_LIMIT` `reason` `unknowns`, `params`
+  `{"reason", "estimate", "limit", "element_order"}`, and after meshing with `CAD_RESULT_LIMIT` `reason`
+  `unknowns` when the counted unknowns exceed it.
+- **Memory.** Track C fits the memory model `memory_mb = a + b × tetrahedra` of version 12 section 8
+  separately for order 2 (each study kind, each solver path), from the peak memory of registered runs, and
+  states the coefficients in version 12 section 15. The memory limit and its refusals are version 12's.
+- The estimate route answers with the order 2 counts, and Studio shows them before a run.
+
+### 15.7 Who changes what
+
+| Track | Part |
+|---|---|
+| A | this section; readers: the key and its refusals in Studio, the worker's reader and Python, alike |
+| C | the lift, the solve, the record keys, the checks' measurements, the size estimate and memory model, `CAD_ELEMENT_ORDER` |
+| D | the study panel's setting, the notes on curved faces and element means, the estimate before a run |
+| E | the registered cases, before they run: closed forms the linear run misses (a bending strip, a cantilever), a heat-stress layered box, an assembly with a bonded and a separated contact |
+| H | the comparison with an independent code on the same ten-node mesh |
+
+### 15.8 Questions for review
+
+- **Q15 (stress maximum).** The body maxima are over tetrahedra of the stress's volume mean, as the engine
+  records it. Should the record also give the largest value at the vertices or quadrature points, for
+  stress concentrations?
+- **Q16 (refused combinations).** Which of section 15.3's refusals comes first in a later version: a heat
+  study named by `heat`, material tables, or different meshes (a quadratic transfer).
