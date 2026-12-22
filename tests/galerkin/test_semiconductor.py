@@ -14,6 +14,8 @@ amendment 1); they are not changed here. Material numbers are test inputs ("sili
 - G7 the observed order of a 2D diode with a smooth implant (slow).
 - G11 refusals; amendment A3 the insulator nodes; amendment A4 / G14 step independence of the bias ramp.
 """
+import re
+
 import numpy as np
 import pytest
 from scipy.constants import e, epsilon_0, k
@@ -294,9 +296,17 @@ def test_e1_stopping_at_the_floor_agrees_with_the_registered_rule(monkeypatch):
         assert np.max(np.abs(a.electric_potential - b.electric_potential)) <= 1e-9
         for tag, value in a.inward_current_per_depth.items():
             assert b.inward_current_per_depth[tag] == pytest.approx(value, rel=1e-8, abs=0.0)
+    # amendment 2.1: a common +10 V offset on every contact changes no current (or the step is refused)
+    shifted = solve_drift_diffusion(rectangle_mesh(10e-6, 1e-6, 20, 4), intrinsic_carrier_concentration=1e16,
+                                    donor_concentration=1e22, ohmic_contacts={"left": 11.0, "right": 10.0},
+                                    **SILICON_LIKE)[0]
+    for tag, value in registered[1].inward_current_per_depth.items():
+        assert shifted.inward_current_per_depth[tag] == pytest.approx(value, rel=1e-8, abs=0.0)
 
 
 def test_e3_a_wrong_jacobian_is_not_accepted_at_the_floor(monkeypatch):
+    """The factor multiplies the assembled carrier rows; the row equilibration then divides each row and its
+    right-hand side by the row's largest entry, so the carrier step shrinks by 1e9 (amendment 2.1)."""
     jacobian = dd.Problem.jacobian
 
     def wrong(self, state):
@@ -308,8 +318,11 @@ def test_e3_a_wrong_jacobian_is_not_accepted_at_the_floor(monkeypatch):
     pn_strip(1e22, 1e22, 1e16, divisions=40, ohmic_contacts={"left": 0.0, "right": 0.0})
     monkeypatch.setattr(dd.Problem, "jacobian", wrong)
     with pytest.raises(DriftDiffusionConvergenceError,
-                       match=r"bias step to point 1 of 1 .*largest residual .* eps \(of the .* equation at node \d+\)"):
+                       match=r"bias step to point 1 of 1 .*largest residual .* eps \(of the .* equation at node \d+\)") as info:
         pn_strip(1e22, 1e22, 1e16, divisions=40, ohmic_contacts={"left": 0.3, "right": 0.0})
+    # refused because condition 1 fails (the residual is not at rounding), not only by the error type
+    ratio = float(re.search(r"largest residual ([0-9.e+-]+) eps", str(info.value)).group(1))
+    assert ratio > dd.FLOOR_RATIO, ratio
 
 
 # ---- A3: insulator nodes ------------------------------------------------------------------------------------
