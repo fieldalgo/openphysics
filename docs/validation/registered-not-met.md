@@ -174,80 +174,104 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [conjugate_heat.md](../packages/galerkin/conjugate_heat.md)
 
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): Case: V2a uniform wall flux between plates, exact quartic profile, `ny = 8, 16, 32`; Criterion: nodal order P1 `>= 1.9`, P2 `>= 2.9`; Nusselt number at mid-length within `1e-3` (P1) / `1e-5` (P2) of 140/17; Measured: P1 none 1.97, P2 none 2.95, P2 SUPG 3.11; Nu `8.0e-4` (P1), `4.2e-6` (P2); **P1 SUPG order 1.22: not met**
-  - **Cause:** "SUPG on linear elements drops `-k lap T` from its residual."
-  - **Next action:** not documented
+  - **Cause:** "The error therefore arises at the outlet flux condition. Why it arises there was not tested."
+  - **Next action:** "a documented limit (P1 SUPG with an outlet flux condition loses the order at the outlet, Limits)"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "V2a uniform wall flux between plates, exact quartic profile, `ny = 8, 16, 32`; Criterion: nodal order P1 `>= 1.9`"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): Case: V2b the same with solid walls (k 200), exact linear solid field; Criterion: as V2a, and the interface error at the same orders; Measured: P1 none 1.94 (interface 2.47), P2 none 2.96 (3.83), P2 SUPG 2.93 (3.91); Nu as V2a; **P1 SUPG 1.22: not met**
-  - **Cause:** "SUPG on linear elements drops `-k lap T` from its residual."
-  - **Next action:** not documented
+  - **Cause:** "The error therefore arises at the outlet flux condition. Why it arises there was not tested."
+  - **Next action:** "a documented limit (P1 SUPG with an outlet flux condition loses the order at the outlet, Limits)"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "P1 SUPG 1.22: not met"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): Case: V2b with the velocity of `solve_navier_stokes` on the fluid (do-nothing outlet); Criterion: temperatures equal those with the exact profile to `1e-8` of the span; Measured: **not met: 1.3e-2**
-  - **Cause:** "the do-nothing outlet condition `sigma n = 0` does not admit Poiseuille flow"
-  - **Next action:** not documented
+  - **Cause:** "The deviation from Poiseuille flow is confined to the last two channel heights."
+  - **Next action:** "Give a developed channel outlet the traction of the developed flow, not the do-nothing condition"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "V2b with the velocity of `solve_navier_stokes` on the fluid (do-nothing outlet); Criterion: temperatures equal those with the exact profile to `1e-8` of the span"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): Case: V2c-2 P1 SUPG at Pe 1 to 200, `nx = 4, 8, 20`; Criterion: nodally exact (`<= 1e-9`) and `0 <= T <= 1`; Measured: **not met**: errors `3.1e-5` (Pe 1) to `0.23` (Pe 200); undershoot to `-0.18`
-  - **Cause:** "On `rectangle_mesh` it holds in the interior rows, but the rows of the insulated top and bottom edges are one-sided."
-  - **Next action:** not documented
+  - **Cause:** "With exact data on the top and bottom, P1 SUPG is nodally exact and bounded at every Péclet number of V2c-2."
+  - **Next action:** "a documented limit (P1 SUPG is nodally exact for a 1D layer only away from insulated edges parallel to the flow, Limits)"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "V2c-2 P1 SUPG at Pe 1 to 200, `nx = 4, 8, 20`; Criterion: nodally exact (`<= 1e-9`) and `0 <= T <= 1`"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): Case: V6 P1 and P2 chip temperature rise on the finest mesh; Criterion: within 1%; Measured: **not met: 1.31%**
-  - **Cause:** "The P1 chip temperature rise is still converging from below (ratio 3.8)"
-  - **Next action:** not documented
+  - **Cause:** "P1 converges from below."
+  - **Next action:** "a setup change (level 3) for the 1% criterion, met"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "V6 P1 and P2 chip temperature rise on the finest mesh; Criterion: within 1%"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): **Not met: P1 SUPG order (V2a, V2b).** SUPG on linear elements drops `-k lap T` from its residual. The exact quartic profile has `lap T != 0`, and at cell Péclet numbers near 3 that inconsistency costs an order. With P2, where `lap T` is kept, the order is met.
-  - **Cause:** "SUPG on linear elements drops `-k lap T` from its residual."
-  - **Next action:** not documented
+  - **Cause:** "The error therefore arises at the outlet flux condition. Why it arises there was not tested."
+  - **Next action:** "a documented limit (P1 SUPG with an outlet flux condition loses the order at the outlet, Limits)"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "Not met: P1 SUPG order (V2a, V2b)"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): **Not met: Navier–Stokes velocity equals the exact profile (V2b).** In the symmetric-gradient form of `galerkin.navier_stokes`, the do-nothing outlet condition `sigma n = 0` does not admit Poiseuille flow: the shear `mu du/dy` is not zero there. The flow near the outlet deviates, and the temperatures differ by `1.3e-2` of the span. A post hoc check (added after the results) gives the outlet the traction of Poiseuille flow; the temperatures then agree to `4e-14`.
-  - **Cause:** "the do-nothing outlet condition `sigma n = 0` does not admit Poiseuille flow"
-  - **Next action:** not documented
+  - **Cause:** "The deviation from Poiseuille flow is confined to the last two channel heights."
+  - **Next action:** "Give a developed channel outlet the traction of the developed flow, not the do-nothing condition"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "Not met: Navier–Stokes velocity equals the exact profile (V2b)"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): **Not met: P1 SUPG nodally exact (V2c-2).** The registration expected the 1D argument (SUPG with this `tau` is nodally exact in 1D) to carry over. On `rectangle_mesh` it holds in the interior rows, but the rows of the insulated top and bottom edges are one-sided. The field becomes `y`-dependent there, with the largest error at the outflow corners. A polynomial solution in the discrete space is reproduced to `1e-15` with the same insulated edges at any Péclet number, so the scheme is consistent; the deviation belongs to the exponential layer.
-  - **Cause:** "On `rectangle_mesh` it holds in the interior rows, but the rows of the insulated top and bottom edges are one-sided."
-  - **Next action:** not documented
+  - **Cause:** "With exact data on the top and bottom, P1 SUPG is nodally exact and bounded at every Péclet number of V2c-2."
+  - **Next action:** "a documented limit (P1 SUPG is nodally exact for a 1D layer only away from insulated edges parallel to the flow, Limits)"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "Not met: P1 SUPG nodally exact (V2c-2)"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): **Not met: P1 and P2 within 1% (V6).** The P1 chip temperature rise is still converging from below (ratio 3.8); 1.31% remains on the 0.25 mm mesh.
-  - **Cause:** "The P1 chip temperature rise is still converging from below (ratio 3.8)"
-  - **Next action:** not documented
+  - **Cause:** "P1 converges from below."
+  - **Next action:** "a setup change (level 3) for the 1% criterion, met"
   - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "Not met: P1 and P2 within 1% (V6)"
+- **Item** ([Causes of the criteria not met](../packages/galerkin/conjugate_heat.md#causes-of-the-criteria-not-met)): Experiment: D1 ratios over levels 1, 2, 3; Rule or criterion: `>= 2` (P1) / `>= 3` (P2) for the chip rise and the outlet bulk temperature; Result: P1 chip 4.5, P2 bulk 6.6: met; **registered, not met: P2 chip rise ratio 2.76** (211.29, 211.91, 212.14 K) **and P1 bulk ratio 0.52**: its differences, `2.3e-12` and `4.5e-12` K, are rounding
+  - **Cause:** "why the ratio fell below 3 was not tested"
+  - **Next action:** not documented
+  - **Impact:** 2D steady conjugate heat transfer (advection–diffusion): not established: "registered, not met: P2 chip rise ratio 2.76"
 
 ### [conjugate_heat3d.md](../packages/galerkin/conjugate_heat3d.md)
 
 - **Item** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): Case: V2a uniform-flux plates (exact quartic, Nu = 140/17), box cells `(4n, n, 1)`, `n = 4, 8, 16`; Criterion: nodal order P1 none `>= 1.85`, P2 `>= 2.8`; Nu within `2e-3` (P1) / `2e-5` (P2); Measured: **not met**: orders P1 1.10, P2 2.33 (none), 2.52 (SUPG); Nu `3.1e-3` (P1), `1.5e-4` (P2)
-  - **Cause:** "The registered slab meshes keep one 1 mm cell in depth while x and y refine, so the Kuhn tetrahedra become more and more stretched and lose the order."
-  - **Next action:** not documented
+  - **Cause:** "Refining the depth with `y` restores the P1 orders of both slabs and the P2 orders of V2a."
+  - **Next action:** "a setup change (depth refined with `y`) for the P1 orders, met"
   - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "V2a uniform-flux plates (exact quartic, Nu = 140/17), box cells `(4n, n, 1)`, `n = 4, 8, 16`; Criterion: nodal order P1 none `>= 1.85`, P2 `>= 2.8`; Nu within `2e-3` (P1) / `2e-5` (P2)"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): Case: V2b the same with 0.5 mm solid walls (k 200); Criterion: as V2a, interface error at the same orders; Measured: P2 interface orders 3.37 / 3.57 and Nu `5.6e-7` / `2.1e-7`: met; **not met**: nodal orders P1 0.97, P2 2.69 (none), 2.79 (SUPG); P1 interface 1.72
-  - **Cause:** "The registered slab meshes keep one 1 mm cell in depth while x and y refine, so the Kuhn tetrahedra become more and more stretched and lose the order."
-  - **Next action:** not documented
+  - **Cause:** "V2b's P2 nodal order is 2.66 with refined depth and 2.69 with one cell in depth, so the stretched cells do not account for it."
+  - **Next action:** "The P2 order of the conjugate slab and the Nusselt numbers are a documented limit at these mesh sizes."
   - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "V2b the same with 0.5 mm solid walls (k 200); Criterion: as V2a, interface error at the same orders"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): Case: V2e the same with 0.25 mm walls, `k_s / k = 1e4`; Criterion: Nu between 3.091 and 3.608 and within 3% of 3.608 (H1); Measured: **not met: 3.736 (+3.6%)**
-  - **Cause:** "the registered 4 mm duct is not thermally developed with walls this conductive"
-  - **Next action:** not documented
+  - **Cause:** "At 7 mm in the 8 mm duct the bulk gradient is within `0.06%` of the developed value and Nu is within `0.05%` of 3.608."
+  - **Next action:** "a setup change (8 mm duct) for clause (ii), met"
   - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "V2e the same with 0.25 mm walls, `k_s / k = 1e4`; Criterion: Nu between 3.091 and 3.608 and within 3% of 3.608 (H1)"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): Case: V3c P2 on the V6 velocity; Criterion: divergence term `<= 1e-3` of the throughput on the finest mesh and shrinking; Measured: **not met (mesh refused, below)**; measured `1.65e-3`, `6.0e-4` on levels 0, 1; V6′ below
-  - **Cause:** "the `l = 2` flow has 423,328 unknowns, above the 300,000 limit"
-  - **Next action:** "V6′ was registered afterwards on a geometry nobody had run"
+  - **Cause:** "the limit was the cause"
+  - **Next action:** "a setup change (the GMRES flow), met for the chip ratios and V3c"
   - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "V3c P2 on the V6 velocity; Criterion: divergence term `<= 1e-3` of the throughput on the finest mesh and shrinking"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): Case: V6 heated chip in a duct, Navier–Stokes flow at Re 20, box cells `(16, 4, 4) × 2^l`, `l = 0, 1, 2`; Criterion: chip rise and outlet bulk differences shrink by `>= 2` (P1) / `>= 3` (P2); P1 and P2 chip rise within 2% on `l = 2`; Measured: **not met (mesh refused)**: the `l = 2` flow has 423,328 unknowns, above the 300,000 limit; chip rise P1 84.8, 125.9 K, P2 136.8, 149.5 K on `l = 0, 1`
-  - **Cause:** "the `l = 2` flow has 423,328 unknowns, above the 300,000 limit"
-  - **Next action:** "V6′ was registered afterwards on a geometry nobody had run"
+  - **Cause:** "the limit was the cause"
+  - **Next action:** "a setup change (the GMRES flow), met for the chip ratios and V3c"
   - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "V6 heated chip in a duct, Navier–Stokes flow at Re 20, box cells `(16, 4, 4) × 2^l`, `l = 0, 1, 2`; Criterion: chip rise and outlet bulk differences shrink by `>= 2` (P1) / `>= 3` (P2); P1 and P2 chip rise within 2% on `l = 2`"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): Case: V6′ (registered after the V6 refusal, on a geometry not run before): chip 1 mm tall, box cells `(8, 2, 2) × 2^l`, `l = 0, 1, 2`; same criteria; Criterion: as V6, and V3c on `l = 2`; Measured: P1 outlet bulk ratio 11.6: met; V3a, V3b: met; **not met**: chip rise ratio P1 0.53 (64.4, 100.7, 168.9 K), P2 1.33 (127.8, 178.5, 216.7 K); P2 bulk ratio 2.70 (23.77, 26.11, 25.24 K); P1 and P2 chip rise on `l = 2` 22% apart; V3c `2.18e-3` (`1.28e-2`, `4.5e-3`, `2.2e-3`)
-  - **Cause:** "it depends on the thermal boundary layer in the water, which these meshes do not resolve"
-  - **Next action:** not documented
+  - **Cause:** "Both point the stated way, but the gap stays above the registered 11%."
+  - **Next action:** "a documented limit (the chip rise of V6′ is not converged on these meshes)"
   - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "V6′ (registered after the V6 refusal, on a geometry not run before): chip 1 mm tall, box cells `(8, 2, 2) × 2^l`, `l = 0, 1, 2`; same criteria; Criterion: as V6, and V3c on `l = 2`"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): **Not met: the slab orders and Nusselt numbers (V2a, V2b).** The registered slab meshes keep one 1 mm cell in depth while x and y refine, so the Kuhn tetrahedra become more and more stretched and lose the order. Post hoc (not part of the verdict), refining the depth with y (`dz = dy`) gives P1 1.98 and P2 2.85 on V2a. The interface orders of the P2 conjugate slab and its Nusselt number are met.
-  - **Cause:** "The registered slab meshes keep one 1 mm cell in depth while x and y refine, so the Kuhn tetrahedra become more and more stretched and lose the order."
-  - **Next action:** not documented
+  - **Cause:** "V2b's P2 nodal order is 2.66 with refined depth and 2.69 with one cell in depth, so the stretched cells do not account for it."
+  - **Next action:** "The P2 order of the conjugate slab and the Nusselt numbers are a documented limit at these mesh sizes."
   - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "Not met: the slab orders and Nusselt numbers (V2a, V2b)"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): **Not met: the conjugate duct (V2e).** The peripheral wall temperature is uniform to `1e-3` K, as H1 assumes, but the registered 4 mm duct is not thermally developed with walls this conductive: Nu falls along it (5.31, 4.03, 3.74 at 1, 2, 3 mm) and the bulk gradient is 9511 K/m against 10,000 K/m developed. Post hoc, an 8 mm duct gives `+0.38%` at 5 mm and `+0.05%` at 7 mm. An independent finite-difference solve of the fully developed cross-section gives `Nu_H1 = 3.6079`, confirming the reference and the Nusselt definition.
-  - **Cause:** "the registered 4 mm duct is not thermally developed with walls this conductive"
-  - **Next action:** not documented
+  - **Cause:** "At 7 mm in the 8 mm duct the bulk gradient is within `0.06%` of the developed value and Nu is within `0.05%` of 3.608."
+  - **Next action:** "a setup change (8 mm duct) for clause (ii), met"
   - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "Not met: the conjugate duct (V2e)"
 - **Item** ([Validation](../packages/galerkin/conjugate_heat3d.md#validation)): **Not met: V6 and V3c (mesh refused), and V6′.** As registered, the refused V6 is recorded and not replaced. V6′ was registered afterwards on a geometry nobody had run (a 1 mm chip, so that its faces lie on cell faces at every level of the coarser cells; the original V6 levels 0 and 1 had already been measured and are the cells of V6′'s levels 1 and 2 for the 0.5 mm chip). On it the outlet bulk temperature agrees with the energy balance (about 24 K for 4 W over `rho_c U_m A` = 0.167 W/K), but the chip temperature rise is still far from converged on cells of 0.25 mm: it depends on the thermal boundary layer in the water, which these meshes do not resolve.
-  - **Cause:** "it depends on the thermal boundary layer in the water, which these meshes do not resolve"
-  - **Next action:** "V6′ was registered afterwards on a geometry nobody had run"
+  - **Cause:** "the limit was the cause"
+  - **Next action:** "a setup change (the GMRES flow), met for the chip ratios and V3c"
   - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "the chip temperature rise is still far from converged on cells of 0.25 mm"
+- **Item** ([Causes of the criteria not met](../packages/galerkin/conjugate_heat3d.md#causes-of-the-criteria-not-met)): Experiment: E1 V2a on box cells `(4n, n, n)`, `n = 4, 8, 16` (re-registered with the result known); Rule or criterion: nodal order P1 none `>= 1.85`, P2 `>= 2.8`; Nu within `2e-3` (P1) / `2e-5` (P2); Result: orders P1 1.99, P2 2.88 (none), 3.15 (SUPG): met; **registered, not met: Nu `3.2e-3` (P1), `3.4e-5` / `3.2e-5` (P2)**
+  - **Cause:** "The Nusselt numbers converge at second order (P1 `5.3e-2`, `1.3e-2`, `3.2e-3` on V2a) but are still above the bound at `n = 16`."
+  - **Next action:** "The P2 order of the conjugate slab and the Nusselt numbers are a documented limit at these mesh sizes."
+  - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "registered, not met: Nu `3.2e-3` (P1), `3.4e-5` / `3.2e-5` (P2)"
+- **Item** ([Causes of the criteria not met](../packages/galerkin/conjugate_heat3d.md#causes-of-the-criteria-not-met)): Experiment: E1 V2b on the same cells; Rule or criterion: as V2a, and the interface error at the same orders; Result: P1 2.02 (interface 2.46), Nu P2 `3.7e-7`: met; **registered, not met: P2 nodal order 2.66 (none); Nu P1 `3.2e-3`**; P2 SUPG at `n = 16` not evaluated (the LU ran out of a 13 GiB limit; `n = 4, 8` give 2.21, interface 3.59)
+  - **Cause:** "V2b's P2 nodal order is 2.66 with refined depth and 2.69 with one cell in depth, so the stretched cells do not account for it."
+  - **Next action:** "The P2 order of the conjugate slab and the Nusselt numbers are a documented limit at these mesh sizes."
+  - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "registered, not met: P2 nodal order 2.66 (none); Nu P1 `3.2e-3`"
+- **Item** ([Causes of the criteria not met](../packages/galerkin/conjugate_heat3d.md#causes-of-the-criteria-not-met)): Experiment: F1 V2e with an 8 mm duct, P2 on cells `(32, 8)` (re-registered with the result known); Rule or criterion: Nu at 7 mm: (i) between 3.091 and 3.608; (ii) within 3% of 3.608; Result: 3.6096 (none), 3.6097 (SUPG): (ii) met; **registered, not met: clause (i), `+0.044%` above 3.608**, as written before the run
+  - **Cause:** "Whether a conjugate duct's Nu can exceed the H1 value at this wall conductivity was not tested."
+  - **Next action:** "Clause (i)'s upper bound is a separate question, recorded here."
+  - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "registered, not met: clause (i), `+0.044%` above 3.608"
+- **Item** ([Causes of the criteria not met](../packages/galerkin/conjugate_heat3d.md#causes-of-the-criteria-not-met)): Experiment: G1 V6 on `l = 0, 1, 2` with the flow of `solve_navier_stokes_3d(..., solver="gmres")`; Rule or criterion: chip rise and outlet bulk differences shrink by `>= 2` (P1) / `>= 3` (P2); Result: chip P1 84.8, 125.9, 145.5 K (2.10), P2 136.8, 149.5, 151.3 K (6.9), bulk P1 11.32, 11.91, 11.96 K (12.9): met; **registered, not met: P2 bulk ratio 0.17** (12.33, 12.28, 12.02 K)
+  - **Cause:** "P1's bulk follows the energy balance, so the P2 bulk's differences mix two contributions of opposite sign"
+  - **Next action:** not documented
+  - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "registered, not met: P2 bulk ratio 0.17"
+- **Item** ([Causes of the criteria not met](../packages/galerkin/conjugate_heat3d.md#causes-of-the-criteria-not-met)): Experiment: G1, the 2% criterion; Rule or criterion: P1 and P2 chip rise within 2% on `l = 2`; Result: **registered, not met: `3.85%`**
+  - **Cause:** "The P1 chip rise converges from below (ratio 2.10)"
+  - **Next action:** not documented
+  - **Impact:** 3D steady conjugate heat transfer (advection–diffusion): not established: "registered, not met: `3.85%`"
 
 ### [contact2d.md](../packages/galerkin/contact2d.md)
 
