@@ -10,11 +10,11 @@
     - Stokes MINRES growth: SuperLU's ILU fill cap binds at n = 16 (κ 73, against 1.28 with the cap lifted).
     - Stokes duct flow rate: order 3.2–3.6 with a large constant; the P2 interpolant alone misses by 5.2e-5.
     - Navier–Stokes GMRES growth: both the velocity V-cycle and LSC itself degrade with h; K4' did not measure the Schur approximations themselves.
-  - **Located, cause not identified:**
+  - **Located or tested, cause not identified:**
     - M1 at 2.5 T: the error sits in the air share, the same at 1.3 kA.
-    - M2(a): the error sits in the iron sleeve; the jitter test was not decided.
+    - M2(a): the error sits in the iron sleeve; the jitter test was not decided, for the 3D error and for the 3D − 2D clause.
+    - P3 sphere over a μ = ∞ plane: the registered ladder reproduced; the jitter test was not decided.
   - **Refuted, cause not identified:** the pressure-scale MINRES injection; the spectrum does not follow the two-interval bound.
-  - **Not run:** P3 (sphere over a μ = ∞ plane), whose registered setup is not in the repository.
 
 ## 한국어
 
@@ -26,8 +26,8 @@
     - Stokes MINRES 증가: n = 16에서 SuperLU ILU의 fill 상한이 걸립니다(κ 73, 상한을 풀면 1.28).
     - Stokes 관 유량: 차수는 3.2–3.6이지만 상수가 크고, P2 보간만으로도 5.2e-5를 빗나갑니다.
     - Navier–Stokes GMRES 증가: 속도 V-cycle과 LSC 자체가 함께 h에 따라 나빠지며, K4'는 Schur 근사 자체를 재지 않았습니다.
-  - **위치는 찾았고 원인은 밝히지 못함:**
+  - **위치를 찾거나 시험했고 원인은 밝히지 못함:**
     - 2.5 T의 M1: 오차가 공기 몫에 있고 1.3 kA에서도 같습니다.
-    - M2(a): 오차가 철 슬리브에 있고, 지터 시험은 판정 안 됨입니다.
+    - M2(a): 오차가 철 슬리브에 있고, 지터 시험은 3D 오차와 3D − 2D 조항 모두 판정 안 됨입니다.
+    - P3 μ = ∞ 평면 위 구: 등록 사다리를 재현했고, 지터 시험은 판정 안 됨입니다.
   - **반박됨, 원인은 밝히지 못함:** 압력 배율 MINRES 주입. 스펙트럼이 두 구간 한계를 따르지 않습니다.
-  - **실행 안 함:** P3(μ = ∞ 평면 위 구), 등록한 설정이 저장소에 없음.
