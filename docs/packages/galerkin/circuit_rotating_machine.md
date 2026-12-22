@@ -83,7 +83,9 @@ over the speed. A converter that switches faster needs more nodes on the circle,
 
 - A rotor that is held for some steps and then turns on in the same direction is refused with the pitch in the message. Such a run puts
   the whole change of flux into the turning steps, and its currents are wrong by multiples of their size
-  ([numbers](rotating_machine.md#limits)). Angles do not show whether a rotor really stopped; split such a run in two.
+  ([numbers](rotating_machine.md#limits)). Angles do not show whether a rotor really stopped. **A slow start from rest is
+  refused too**, when the rotor stands between its first pitches. There is no restart that takes over currents: every run begins with all
+  winding currents 0, so a run cannot be split at an instant at which they flow.
 - A changing number of pitches per step, a reversal included, gives one `CircuitRotorStepWarning`: the speed is stepped, and so is the
   induced voltage.
 
@@ -103,7 +105,15 @@ over the speed. A converter that switches faster needs more nodes on the circle,
 
 **Interrupted currents** are refused as [for a mesh at rest](circuit_eddy_current.md#diodes-and-switches). With a turning rotor the rule measures the
 energy of the winding currents alone, with the rotor standing where the switch opens: the magnets neither hide an interruption nor
-cause a refusal.
+cause a refusal. Because the step is tied to the pitch, two cases matter here:
+
+- **A breaker that opens near a natural zero of the current can be refused**, at the nearest grid point as well: the rule ignores a
+  current only below 0.1 % of its largest value. SL on 1 Ω, N = 96, opened at the grid point nearest to a zero, at 0.7 % of the peak, was
+  refused. Give the rest of the current a path. A resistance across the winding must be small enough for `L/R` not to be shorter than about 1/240 of
+  a step; here 30 Ω was accepted and 40 Ω refused. A diode also works, but shorts the winding in every other half-wave.
+- **A cut can pass when the circuit's own `L/R` is shorter than about 1/40 of the step** and the current is driven by the rotation. SL
+  opened at the crest was refused with 1 and 2 Ω in series and accepted with 5 Ω and more. The energy in question is small, 0.5 % of one step's heat at 5 Ω, but the
+  voltage across the switch then means nothing.
 
 ## Validation
 
