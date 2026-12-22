@@ -50,13 +50,15 @@ point = sweep_point(tree, "physics.heat1.thermal_conductivity", values[2])
 
 ### 어느 잎인가: 경로 규칙
 
-`parameter`는 잎 하나를 가리킵니다. 형상 매개변수의 값이거나 물리 항목의 물리량 하나입니다.
+`parameter`는 잎 하나를 가리킵니다. 형상 매개변수의 값, 물리 항목의 물리량 하나, 또는 문서에 쓴 재료
+레코드의 스칼라 물성 하나입니다.
 
 | 형태 | 잎 |
 |---|---|
 | `geometry.parameters.<name>.value` | 있는 형상 매개변수의 값 |
 | `physics.<entry>.<key>` | 물리 항목에 바로 쓴 물리량. 예: `physics.heat1.thermal_conductivity` |
 | `physics.<entry>.<key>.<name>` | 이름 아래의 물리량. 예: `physics.heat.prescribed_temperature.z0` |
+| `materials.<material>.<property>` | 문서에 쓴 재료 레코드의 물성. 예: `materials.steel.thermal_conductivity` |
 
 경로는 `.`에서 나눕니다. `physics`, 항목, 키 순서입니다. 키가 객체를 담고 있으면 **키 뒤의 전부가
 점을 포함해 이름 하나**이고, 그 객체의 키여야 합니다. 경계 이름에는 점이 들어가므로
@@ -72,6 +74,11 @@ point = sweep_point(tree, "physics.heat1.thermal_conductivity", values[2])
 `{"value": ..., "accept": {...}}`의 `value`도 그 물리량입니다. 열거값(`type`, `formulation`, 경계
 종류), 객체, 목록, 종류가 모르는 키는 아닙니다. 다중물리 문서는 단일 물리 문서처럼 항목별로
 판단합니다.
+
+재료 잎은 문서의 `materials` 블록에 쓴 레코드의 물성입니다. 물리량 텍스트나 수여야 하고, 문서의 물리
+종류 가운데 하나의 슬롯 표가 그것을 재료 물성으로 읽어야 합니다. 그래서 어느 종류도 읽지 않는 키는
+잎이 아닙니다. 라이브러리 참조(`"physmat:..."`), 표, 모델, 주석이 붙은 값, 레코드 자체는 이름을 밝혀
+거부합니다(아래 표).
 
 아무 데도 쓰이지 않는 매개변수도 받고, 작성 값이 식인 매개변수도 받습니다. 점은 그 식을 값으로
 바꿉니다. 리더는 손으로 고친 문서에서 둘 다 받습니다.
@@ -104,7 +111,11 @@ point = sweep_point(tree, "physics.heat1.thermal_conductivity", values[2])
 |---|---|---|---|
 | `parameter`가 문자열이 아니거나 문서에서 아무것도 가리키지 않음(형상 경로의 오타 포함) | `E-CONTRACT` | `parameter` | `'<path>' names no value of this document; a sweep names geometry.parameters.<name>.value or one quantity of a physics entry` |
 | 문서에 있지만 매개변수의 `value`가 아닌 형상 경로(`.range`, `.kind`, 피처 좌표, `domain.zmax`) | `E-CONTRACT` | `parameter` | `'<path>' is not a value that can be swept; sweep the parameter that feeds it (geometry.parameters.<name>.value)` |
-| `mesh`, `materials` 또는 다른 블록 아래의 경로 | `E-CONTRACT` | `parameter` | `only a geometry parameter or a physics quantity can be swept; '<path>' is neither` |
+| `mesh` 또는 `geometry`, `physics`, `materials`가 아닌 다른 블록 아래의 경로 | `E-CONTRACT` | `parameter` | `only a geometry parameter or a physics quantity can be swept; '<path>' is neither` |
+| `materials.<material>.<property>`가 아닌 재료 경로(레코드 자체, 또는 물성 안쪽의 경로) | `E-CONTRACT` | `parameter` | `'<path>' is not a property of a material record; a sweep names materials.<material>.<property>` |
+| 라이브러리 참조인 재료 물성 | `E-CONTRACT` | `parameter` | `'<path>' is a library reference (physmat:...); only a value written in the document can be swept` |
+| 주석이 붙은 값, 모델, 표, 다른 객체인 재료 물성 | `E-CONTRACT` | `parameter` | `'<path>' is a table, not one scalar property; only a quantity text or a number can be swept` (형태마다 같은 방식) |
+| 문서의 어느 물리 종류도 스칼라 물성으로 읽지 않는 재료 물성 | `E-CONTRACT` | `parameter` | `'<path>' is not a scalar property that this document's physics reads` |
 | 단일 물리량이 아닌 물리 잎 | `E-CONTRACT` | `parameter` | `'<path>' is not a single quantity` |
 | 문서의 study가 스윕하는 잎 | `E-CONTRACT` | `parameter` | `'<path>' is already swept by this document's study (study.parameter); a run would use the study's values, not the point's` |
 | double에 담기에 너무 큰, 정수도 십진수도 아닌 수(`Fraction`): 리더는 그런 수를 double로 읽고 double이 없으면 예외를 내므로, 쓰기 전에 거부함. 지수 한도를 넘는 수는 아래 행의 문구 | `E-VALUE-FORM` | `value` | `the sweep value is beyond the largest double (about 1.8e308); a number that is not an integer or a decimal is read through its double` |
@@ -253,8 +264,9 @@ Studio의 메시 재사용 키와 "No need to run" 검사는 문서의 수를 �
 - **중첩 객체의 잎은 안 됨.** 이름 아래 객체 안의 물리량, 예를 들어
   `physics.heat1.convection.right.heat_transfer_coefficient`는 아직 스윕할 수 없습니다. 그 객체는
   "is not a single quantity"이고 중첩 경로는 "names no value"입니다.
-- **형상은 매개변수로만.** 피처 좌표, 영역 경계, 메시 크기, `materials`의 재료 물성은 스윕 경로가
-  아닙니다.
+- **형상은 매개변수로만.** 피처 좌표, 영역 경계, 메시 크기는 스윕 경로가 아닙니다.
+- **재료 물성은 로컬 레코드의 스칼라만.** 라이브러리 재료의 물성, 온도 표, 모델은 스윕 경로가
+  아닙니다. 대신 로컬 레코드의 스칼라를 스윕합니다.
 - **유효성은 리더가 정함.** `sweep_point`는 요청을 검사하고 모델은 검사하지 않습니다. 단위, 범위,
   모든 기하학적 결과는 점을 읽을 때 검사합니다.
 - **study 블록.** 문서 최상위의 `study` 블록만 봅니다.

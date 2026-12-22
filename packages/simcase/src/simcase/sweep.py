@@ -170,6 +170,8 @@ def _leaf(tree: dict, parameter) -> tuple[dict, str]:
         _names_nothing(parameter)
     block = re.match(r"[^.\[]*", parameter).group(0)
     readings = _spellings(tree, parameter)
+    if block == "materials":
+        return _material_leaf(tree, parameter, readings)
     if block not in ("geometry", "physics"):
         _refuse("E-CONTRACT", "parameter", "only a geometry parameter or a physics quantity can be swept; "
                                            f"{_shown(parameter)} is neither")
@@ -196,6 +198,65 @@ def _leaf(tree: dict, parameter) -> tuple[dict, str]:
 
 
 _QUANTITY_SLOTS = ("quantity", "material_property")
+#: the value forms of a material property slot that are one scalar: a quantity string, a bare number
+_SCALAR_FORMS = ("QS", "BD")
+
+
+def _material_slot(tree: dict, keys: list) -> dict | None:
+    """The slot a physics entry's own kind reads ``materials.<m>.<key>`` with, or None: the first physics
+    entry whose kind's table matches it as one material property (the reader's tables; no kind named)."""
+    from .registry import kind_of_type
+    from .slots import table_for
+    for entry in (tree.get("physics") or {}).values():
+        kind_name = entry.get("type") if isinstance(entry, dict) else None
+        kind = kind_of_type(kind_name) if isinstance(kind_name, str) else None
+        if kind is None or kind.slots is None:
+            continue
+        found = table_for(kind).match(keys, tree)
+        if len(found) == 1 and found[0]["kind"] == "material_property":
+            return found[0]
+    return None
+
+
+def _material_leaf(tree: dict, parameter: str, readings: list) -> tuple[dict, str]:
+    """``materials.<m>.<key>``: a scalar property (a quantity text or a number) of a local material
+    record, as a physics kind of the document reads it. A library reference, a table, a model, an
+    annotated value and a key no kind reads are refused by name."""
+    if not readings:
+        _names_nothing(parameter)
+    keys = readings[0]
+    if len(keys) != 3 or not all(isinstance(k, str) for k in keys):
+        _refuse("E-CONTRACT", "parameter", f"{_shown(parameter)} is not a property of a material record; a sweep "
+                                           "names materials.<material>.<property>")
+    record = tree["materials"][keys[1]]
+    if not isinstance(record, dict):
+        _refuse("E-CONTRACT", "parameter", f"{_shown(parameter)}: material {keys[1]!r} is not a local record of "
+                                           "this document")
+    leaf = record[keys[2]]
+    if isinstance(leaf, str) and leaf.startswith("physmat:"):
+        _refuse("E-CONTRACT", "parameter", f"{_shown(parameter)} is a library reference ({leaf}); only a value "
+                                           "written in the document can be swept")
+    if isinstance(leaf, dict):
+        what = ("an annotated value" if "value" in leaf else "a model" if "model" in leaf
+                else "a table" if any(k in leaf for k in ("table", "values", "temperature", "points")) else "an object")
+        _refuse("E-CONTRACT", "parameter", f"{_shown(parameter)} is {what}, not one scalar property; only a "
+                                           "quantity text or a number can be swept")
+    if isinstance(leaf, bool) or not (isinstance(leaf, str) or _is_number(leaf)):
+        _not_single(parameter)
+    slot = _material_slot(tree, keys)
+    if slot is None or not set(slot.get("forms", ())) & set(_SCALAR_FORMS):
+        _refuse("E-CONTRACT", "parameter", f"{_shown(parameter)} is not a scalar property that this document's "
+                                           "physics reads")
+    return record, keys[2]
+
+
+def material_quantity(tree: dict, parameter: str) -> str:
+    """The registry quantity a sweepable ``materials.<m>.<key>`` leaf is read as."""
+    slot = _material_slot(tree, parameter.split("."))
+    if slot is None or not slot.get("quantity"):
+        _refuse("E-CONTRACT", "parameter", f"{_shown(parameter)} is not a scalar property that this document's "
+                                           "physics reads")
+    return slot["quantity"]
 
 
 def _single_quantity(tree: dict, keys: list) -> bool:
