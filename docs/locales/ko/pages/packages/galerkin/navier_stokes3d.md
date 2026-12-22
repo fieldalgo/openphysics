@@ -82,6 +82,10 @@ result.velocity, result.pressure, result.newton_residuals
 Newton; Stokes 시작 풀이는 `1e-8`). 1,000회 안에 닿지 못하면 `NavierStokesConvergenceError`를 냅니다. 반복 풀이는
 Re = 100까지 검증했습니다.
 
+오류의 안내는 셀에 따라 다릅니다. 어떤 사면체의 가장 긴 모서리가 가장 짧은 모서리의 4배를 넘으면, 메시지가 그 사실을
+알리고 `solver="direct"`를 권합니다. 이 풀이는 늘어난 셀에서 검증하지 않았기 때문입니다. 그렇지 않으면 직접 풀이나
+`initial_velocity`로 Reynolds 수를 서서히 올리기를 권합니다.
+
 ## 검증
 
 사례, 기준과 측정 정의는 2026-12-15에 코드와 결과보다 먼저 등록했습니다. 시험은 `tests/galerkin/test_navier_stokes3d.py`이고, V1 차수는
