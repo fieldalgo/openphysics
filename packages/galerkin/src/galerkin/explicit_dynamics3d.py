@@ -28,10 +28,13 @@ from ._tetra_materials import region_property
 from .core.checks import optional_nonnegative_scalar, real_array, refuse_live
 from .hyperelasticity3d import (MooneyRivlin, NeoHookean, Ogden, mooney_rivlin_stress, neo_hookean_stress,
                                 ogden_stress)
+from . import _explicit_plasticity as _xp
+from . import finite_strain_plasticity3d as _fs
+from ._explicit_plasticity import J2Plasticity, LinearHardening, TabularHardening, VoceHardening
 from .mesh3d import Mesh3D
 
-__all__ = ["ExplicitDynamics3DResult", "ExplicitDynamicsError", "RigidPlane3D", "RigidSphere3D",
-           "solve_explicit_dynamics_3d"]
+__all__ = ["ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity", "LinearHardening", "RigidPlane3D",
+           "RigidSphere3D", "TabularHardening", "VoceHardening", "solve_explicit_dynamics_3d"]
 
 #: largest supported Poisson ratio (linear tetrahedra lock volumetrically as nu -> 0.5)
 MAX_POISSON_RATIO = 0.45
@@ -440,6 +443,9 @@ class _Body:
             c[:, i, :, i, :] += g
         return c.reshape(-1, 9, 9)
 
+    def energy(self, u):
+        return self.internal(u)[1]
+
     def element_force(self, u_element, element):
         """The (4, 3) internal force of one element for its (4, 3) nodal displacements (for checks)."""
         f = _EYE + np.einsum("ai,aj->ij", u_element, self.gradients[element])
@@ -528,6 +534,144 @@ class _Inverted(Exception):
     def __init__(self, element):
         super().__init__(element)
         self.element = element
+
+
+class _InvertedNode(_Inverted):
+    """A nodal volume ratio J_a <= 0 of the nodal-volume plasticity (amendment 1)."""
+
+    def __init__(self, node):
+        super().__init__(-1)
+        self.node = node
+
+
+def _inversion(exc):
+    """The words of an inversion failure: an element with det F <= 0 or a node with J_a <= 0."""
+    if isinstance(exc, _InvertedNode):
+        return f"node {exc.node} has a nodal volume ratio J_a <= 0"
+    return f"element {exc.element} inverted (det F <= 0)"
+
+
+class _PlasticBody(_Body):
+    """The body with J2 plasticity: per-element plastic state (Cp^-1 - I, ep), committed once per step.
+
+    internal(u) returns the force and the elastic energy of the trial return from the committed state and keeps the
+    returned state as pending; commit() makes it the state and returns the plastic work of the step. With
+    nodal_volume the volumetric energy is sum_a V0_a U(J_a), U = K/2 ln^2 J, over (node, region) groups, and each
+    element takes the mean of U'(J_a) over its four corners (average nodal pressure).
+    """
+
+    def __init__(self, mesh, youngs_modulus, poisson_ratio, mass_density, law):
+        super().__init__(mesh, youngs_modulus, poisson_ratio, mass_density, None)
+        self.neo_hookean = False
+        self.law = law
+        self.flow = _xp.FlowStress(law)
+        self.bulk = self.lame + 2.0*self.shear/3.0
+        T = len(self.tets)
+        self.deviation = np.zeros((T, 3, 3))
+        self.ep = np.zeros(T)
+        self.pending = None
+        self.nodal = law.nodal_volume
+        if self.nodal:
+            regions = np.zeros(T, dtype=int) if mesh.regions is None else np.asarray(mesh.regions, dtype=int)
+            key = self.tets.astype(np.int64)*(int(regions.max()) + 1) + regions[:, None]
+            groups, inverse = np.unique(key.ravel(), return_inverse=True)
+            self.corner = inverse.reshape(T, 4)
+            self.group_node = (groups//(int(regions.max()) + 1)).astype(int)
+            self.group_volume = np.bincount(self.corner.ravel(), weights=np.repeat(self.volumes/4, 4),
+                                            minlength=len(groups))
+            # every element of a group has the same bulk modulus only within a region; take the volume mean
+            self.group_bulk = np.bincount(self.corner.ravel(), weights=np.repeat(self.volumes*self.bulk/4, 4),
+                                          minlength=len(groups))/self.group_volume
+
+    def _gradient(self, u):
+        h = np.matmul(np.swapaxes(u[self.tets], 1, 2), self.gradients)
+        return h
+
+    def _volumetric(self, j):
+        """Kirchhoff pressure J p (T,), the volumetric energy and, for the bound, (p_bar, U'' mean) per element."""
+        if not self.nodal:
+            log_j = np.log(j)
+            p = self.bulk*log_j/j
+            second = np.maximum(self.bulk*(1.0 - log_j)/(j*j), 0.0)
+            return p*j, float(self.volumes @ (0.5*self.bulk*log_j*log_j)), p, second
+        ratio = np.bincount(self.corner.ravel(), weights=np.repeat(self.volumes*j/4, 4),
+                            minlength=len(self.group_volume))/self.group_volume
+        bad = np.flatnonzero(~(ratio > 0))
+        if bad.size:
+            raise _InvertedNode(int(self.group_node[bad[0]]))
+        log_r = np.log(ratio)
+        pa = self.group_bulk*log_r/ratio
+        p = pa[self.corner].mean(axis=1)
+        second = np.maximum(self.group_bulk*(1.0 - log_r)/(ratio*ratio), 0.0)[self.corner].mean(axis=1)
+        energy = float(self.group_volume @ (0.5*self.group_bulk*log_r*log_r))
+        return p*j, energy, p, second
+
+    def internal(self, u, keep=True):
+        """(N, 3) internal force and the elastic energy (J) of the return from the committed state."""
+        h = self._gradient(u)
+        bad = np.flatnonzero(~(_xp._jacobian_excess(h) > -1.0))
+        if bad.size:
+            raise _Inverted(int(bad[0]))
+        tau, deviation, ep, j_excess, w_dev, _ = _xp.point_update(h, self.deviation, self.ep, self.shear, self.flow)
+        j = 1.0 + j_excess
+        kirchhoff_pressure, w_vol, _, _ = self._volumetric(j)
+        f_inv_t = np.swapaxes(np.linalg.inv(_EYE + h), 1, 2)
+        p = (tau + kirchhoff_pressure[:, None, None]*_EYE) @ f_inv_t
+        energy = float(self.volumes @ w_dev) + w_vol
+        if keep:
+            self.pending = (deviation, ep)
+        local = np.matmul(p*self.volumes[:, None, None], self.gradients_t)
+        return self.scatter @ np.swapaxes(local, 1, 2).reshape(-1, 3), energy
+
+    def energy(self, u):
+        return self.internal(u, keep=False)[1]
+
+    def commit(self):
+        """Make the pending state the state; the plastic work of the step (J)."""
+        deviation, ep = self.pending
+        work = float(self.volumes @ self.flow.work(self.ep, ep))
+        self.deviation, self.ep, self.pending = deviation, ep, None
+        return work
+
+    def snapshot(self):
+        return self.deviation.copy(), self.ep.copy()
+
+    def restore(self, saved):
+        self.deviation, self.ep = saved[0].copy(), saved[1].copy()
+        self.pending = None
+
+    def element_bounds(self, u, part=slice(None)):
+        """omega_e^2 bound with the elastic Hencky tangent at the committed plastic state: the deviatoric part from
+        the trial return without yielding, the volumetric part from p_bar and the mean nodal U'' (section 3)."""
+        h = self._gradient(u)[part]
+        mu = self.shear[part]
+        j = 1.0 + _xp._jacobian_excess(h)
+        _, _, p_bar, second = self._volumetric(1.0 + _xp._jacobian_excess(self._gradient(u)))
+        p_bar, second = p_bar[part], second[part]
+        a = _fs._point_update(h, self.deviation[part], self.ep[part], -2.0*mu/3.0, mu, np.inf, 0.0,
+                              tangent=True)[6][0]
+        f_inv_t = np.swapaxes(np.linalg.inv(_EYE + h), 1, 2)
+        first = (second*j + p_bar)*j
+        a = a + first[:, None, None, None, None]*np.einsum("tij,tkl->tijkl", f_inv_t, f_inv_t)
+        a = a - (p_bar*j)[:, None, None, None, None]*np.einsum("til,tkj->tijkl", f_inv_t, f_inv_t)
+        s = self.g_half[part]
+        c = np.einsum("tLN,tiMkL->tiMkN", s, np.einsum("tMJ,tiJkL->tiMkL", s, a)).reshape(-1, 9, 9)
+        c = 0.5*(c + np.swapaxes(c, 1, 2))
+        return np.linalg.eigvalsh(c)[:, -1]*4.0/self.density[part]
+
+    def stable_step(self, u, extra=0.0):
+        h = self._gradient(u)
+        j = 1.0 + _xp._jacobian_excess(h)
+        bad = np.flatnonzero(~(j > 0))
+        if bad.size:
+            raise _Inverted(int(bad[0]))
+        if self.nodal:
+            self._volumetric(j)
+        largest = 0.0
+        for part in self._parts():
+            largest = max(largest, float(np.max(self.element_bounds(u, part))))
+        largest += extra
+        return np.inf if not largest > 0 else 2.0/np.sqrt(largest)
 
 
 def _field_history(value, name, points):
@@ -707,7 +851,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             raise ValueError("time_step must be None or a positive finite step in s")
         fixed_step = float(time_step)
     alpha = optional_nonnegative_scalar(mass_proportional_damping_coefficient, "mass_proportional_damping_coefficient")
-    body = _Body(mesh, youngs_modulus, poisson_ratio, mass_density, model)
+    plastic = isinstance(model, J2Plasticity)
+    body = (_PlasticBody(mesh, youngs_modulus, poisson_ratio, mass_density, model) if plastic
+            else _Body(mesh, youngs_modulus, poisson_ratio, mass_density, model))
     n = body.n
     pd = _prescribed(prescribed_displacement, "prescribed_displacement", n)
     pv = _prescribed(prescribed_velocity, "prescribed_velocity", n)
@@ -734,6 +880,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     try:
         f_int, energy = body.internal(u.reshape(-1, 3))
         estimate = body.stable_step(u.reshape(-1, 3))
+    except _InvertedNode as exc:
+        raise ValueError(f"the initial state has a node with J_a <= 0 ({exc.node})") from None
     except _Inverted as exc:
         raise ValueError(f"the initial state has an inverted element ({exc.element})") from None
     # contact: penalty springs k = kappa m_a omega_0^2, omega_0^2 the element bound at the initial state
@@ -875,7 +1023,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             checkpoint = (t, u.copy(), v.copy(), f_int.copy(), f_ext.copy(), energy, dict(acc, imp=acc["imp"].copy()),
                           steps[0], output, {k: len(x) for k, x in record.items()}, h,
                           None if plan is None else list(plan), on_output, last_reaction[0].copy(),
-                          {key: (value.copy() if isinstance(value, np.ndarray) else value) for key, value in cs.items()})
+                          {key: (value.copy() if isinstance(value, np.ndarray) else value) for key, value in cs.items()},
+                          body.snapshot() if plastic else None)
             max_used = 0.0
         cap = fixed_step if fixed_step is not None else min(safety_factor*estimate, contact_cap)
         if h is None:
@@ -931,8 +1080,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             f_int_new, energy_new = body.internal(u_new.reshape(-1, 3))
         except _Inverted as exc:
             raise ExplicitDynamicsError(
-                f"element {exc.element} inverted (det F <= 0) in the step from t = {t:.9g} s",
-                result=failed(t, u, v, energy, estimate), element=exc.element) from None
+                f"{_inversion(exc)} in the step from t = {t:.9g} s",
+                result=failed(t, u, v, energy, estimate),
+                element=None if isinstance(exc, _InvertedNode) else exc.element) from None
         f_int_new = f_int_new.ravel()
         f_ext_new = loads(t_new, n).ravel()
         if touch is None:
@@ -992,7 +1142,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             for k in pv_keys:
                 v_i[k] = pv[k](tau)
             try:
-                w_i = body.internal(u_i.reshape(-1, 3))[1]
+                w_i = body.energy(u_i.reshape(-1, 3))
             except _Inverted:
                 w_i = (1 - q)*energy + q*energy_new
             e_c_new = 0.0 if touch is None else contact_energy_new
@@ -1012,6 +1162,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             store(tau, u_i, v_i, w_i, estimate, interpolated=True, books=books)
             output += 1
         t, u, v, f_int, f_ext, energy = t_new, u_new, v_new, f_int_new, f_ext_new, energy_new
+        if plastic:
+            body.commit()
         last_reaction[0] = r2
         if touch is not None:
             cs.update(f_c=f_c_new, pair=pair_new, stick=stick_new, energy=contact_energy_new, gap=gap_new)
@@ -1031,8 +1183,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             try:
                 estimate = body.stable_step(u.reshape(-1, 3), extra)
             except _Inverted as exc:
-                raise ExplicitDynamicsError(f"element {exc.element} inverted (det F <= 0) at t = {t:.9g} s",
-                                            result=failed(t, u, v, energy, None), element=exc.element) from None
+                raise ExplicitDynamicsError(f"{_inversion(exc)} at t = {t:.9g} s",
+                                            result=failed(t, u, v, energy, None),
+                                            element=None if isinstance(exc, _InvertedNode) else exc.element) from None
             if check_step and max_used > estimate*(1 + 1e-12):
                 if fixed_step is not None:
                     raise ExplicitDynamicsError(
@@ -1045,7 +1198,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                         f"the stable step kept falling below the step used ({ROLLBACK_LIMIT} returns in a row) at "
                         f"t = {t:.9g} s", result=failed(t, u, v, energy, estimate))
                 (t, u, v, f_int, f_ext, energy, acc_saved, steps[0], output, lengths, _, plan, on_output,
-                 reaction_saved, contact_saved) = checkpoint
+                 reaction_saved, contact_saved, plastic_saved) = checkpoint
+                if plastic:
+                    body.restore(plastic_saved)
                 # the contact state too: stick forces, contact force and energy (friction and surface work are in acc)
                 cs.update({key: (value.copy() if isinstance(value, np.ndarray) else value)
                            for key, value in contact_saved.items()})
