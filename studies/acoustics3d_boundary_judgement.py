@@ -12,6 +12,7 @@ monopoles NAME K cube or two spheres with point sources inside (exact outside), 
 quadrature K     the default against the refined quadrature, 642 nodes
 power            radiated power of the translating and the pulsating sphere, ka = 1e-3 to 3, 162 and 642 nodes, and of
                  the sphere translating in a plane wave, against closed forms
+near             pressure 1e-1 to 1e-6 m from a cube with a point source inside, against the exact field
 cost M           time and peak memory of one public solve on the sphere mesh M (10 M^2 + 2 nodes)
 
 Results and thresholds: docs/packages/galerkin/acoustics3d_boundary.md. Prints one line per value; asserts nothing.
@@ -230,6 +231,25 @@ def power():
                   f"{max(total):.3e} of the total", flush=True)
 
 
+def near():
+    k, source = 2.0, np.array([0.1, 0.05, -0.08])
+    for m in (4, 8, 16):
+        mesh = cases.cube_mesh(m)
+        surface = _surface(mesh)
+        q = cases.mean_flux(k, *mesh, [source]).astype(complex)
+        p = module._solve_loads(surface, k, q[:, None], [None])[:, 0]
+        nodal = np.abs(p / cases.monopole(k, surface.nodes, source)[0] - 1).max()
+        origin = surface.geometry.origin
+        for d in (1e-1, 1e-2, 1e-3, 1e-4, 1e-5, 1e-6):
+            points = np.array([[0.5 + d, 0.13, 0.21], [0.5 + d, 0.49, 0.21], [0.5 + d, -0.02, 0.031],
+                               [0.5 + d / 2 ** 0.5, 0.5 + d / 2 ** 0.5, 0.1]])
+            low, high = (np.array([elements.layer_potential(surface.geometry, k, p, q, x - origin, n) for x in points])
+                         for n in (7, 14))
+            error = np.abs(low / cases.monopole(k, points, source)[0] - 1).max()
+            print(f"nodes={surface.num_nodes} d={d:g}: error {error:.3e}, over largest nodal error {error / nodal:.3f}, "
+                  f"quadrature change {np.abs(low / high - 1).max():.1e}", flush=True)
+
+
 def _status(name):
     with open("/proc/self/status", encoding="ascii") as handle:                                    # Linux only
         return next(int(line.split()[1]) * 1024 for line in handle if line.startswith(name))
@@ -261,4 +281,4 @@ def cost(m):
 
 if __name__ == "__main__":
     {"spheres": spheres, "fictitious": fictitious, "sweep": sweep, "monopoles": monopoles, "quadrature": quadrature,
-     "power": power, "cost": cost}[sys.argv[1]](*sys.argv[2:])
+     "power": power, "near": near, "cost": cost}[sys.argv[1]](*sys.argv[2:])
