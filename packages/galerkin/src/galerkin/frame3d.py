@@ -952,7 +952,7 @@ def _scale(model, disp, rot, full):
         full[:, j] /= s
 
 
-def _geometric(model, ends, loads):
+def _geometric(model, ends, loads, torsional_buckling=True):
     total = sp.csr_matrix((model.size, model.size))
     xi = (_GAUSS_X + 1.0) / 2.0
     w01 = _GAUSS_W / 2.0
@@ -966,7 +966,8 @@ def _geometric(model, ends, loads):
         if p.beam:
             for idx, sign, plane, _ in model.elements[i][2]:
                 _place(kg, idx, sign, plane.geometric(n_g))
-            kg[np.ix_(_TO, _TO)] += n_int * p.ip / p.area / length ** 2 * bar
+            if torsional_buckling:
+                kg[np.ix_(_TO, _TO)] += n_int * p.ip / p.area / length ** 2 * bar
         else:
             for c in (1, 2):
                 kg[np.ix_([c, c + 6], [c, c + 6])] += n_int / length ** 2 * bar
@@ -977,10 +978,16 @@ def _geometric(model, ends, loads):
 
 def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force=None, moment=None,
                             line_force_density=None, line_force_axes="global", temperature_change=None,
-                            temperature_gradient=None, mode_count=1) -> FrameBucklingResult:
+                            temperature_gradient=None, mode_count=1, torsional_buckling=True) -> FrameBucklingResult:
     """Linear buckling: the static solve of the given loads (as ``solve_frame_3d``) sets each member's axial force
     N(x); (K + λ K_G) φ = 0 with K_G = ∫ N (v'ᵀ v' + w'ᵀ w') dx + ∫ N (Ip/A) θx'ᵀ θx' dx. Left out: the geometric
-    terms of bending moments (lateral-torsional buckling), warping and a shear-centre offset."""
+    terms of bending moments (lateral-torsional buckling), warping and a shear-centre offset.
+
+    Pure torsional buckling of a member under a uniform axial force is a repeated factor: every torsional shape
+    of the member has λ = G J A/(Ip |N|), one per free twist unknown, so on a section whose torsional load is the
+    lower one (thin-walled open sections) the first modes can all be torsional. ``torsional_buckling=False``
+    leaves the second term out, so the factors are those of bending alone; with the default, ask for more modes
+    than the member has free twist unknowns, or read ``torsion_energy_fraction`` to tell the modes apart."""
     need_alpha = temperature_change is not None or temperature_gradient is not None
     model = _Model(nodes, members, need_alpha=need_alpha)
     h = _held(held, model.n)
@@ -989,7 +996,9 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
     pre, k, free, _, ends = _static(model, h, pres, loads, 11)
     if not any(np.any(pre.normal_force[i] < 0) for i in range(len(model.members))):
         raise ValueError("no member is in compression under the given loads: there is nothing to buckle")
-    kg = _geometric(model, ends, loads)
+    if not isinstance(torsional_buckling, bool):
+        raise ValueError("torsional_buckling must be True or False")
+    kg = _geometric(model, ends, loads, torsional_buckling)
     kff, gff = k[free][:, free], kg[free][:, free]
     count = _mode_count(mode_count, int(free.sum()))
     n = kff.shape[0]
