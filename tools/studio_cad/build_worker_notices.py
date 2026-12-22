@@ -3,7 +3,8 @@
 """Write or check tools/studio_cad/THIRD_PARTY_NOTICES, the notices of the Studio CAD worker.
 
 The optional worker (``openphysics-cad-worker``) is built from source by tools/studio_cad/build.py
-from a pinned SolidCraft checkout; OpenPhysics does not distribute it. It statically links SolidCraft's
+from a pinned SolidCraft checkout; OpenPhysics builds it into a platform wheel only as an artifact of
+its manual CAD worker wheels workflow and has not published that wheel on PyPI yet. It statically links SolidCraft's
 kernel and sketch crates, solidcore (SolidCraft's vendored Rust port of NVIDIA's SMLib), the crates
 they depend on and the Rust standard library, and build.py puts these notices beside the executable
 (``<output>.notices.txt``); ``openphysics-cad-worker --notices`` prints them. This script lists:
@@ -119,7 +120,9 @@ def render(source: Path) -> str:
                  "==============================================\n\n"
                  "The optional Studio CAD worker (openphysics-cad-worker) is built from source by\n"
                  "tools/studio_cad/build.py from SolidCraft v0.55.0 (revision\n"
-                 f"{worker_build.REVISION}); OpenPhysics does not distribute it. Its\n"
+                 f"{worker_build.REVISION}). OpenPhysics builds it into a platform wheel\n"
+                 "(openphysics-cad-worker) only as an artifact of its manual CAD worker wheels\n"
+                 "workflow and has not published that wheel on PyPI yet. Its\n"
                  "own code (tools/studio_cad) is under the Apache License 2.0 (LICENSE, NOTICE). It\n"
                  "statically links the SolidCraft and solidcore crates, the crates and the Rust\n"
                  "standard library components listed below, and dynamically only the system's C\n"

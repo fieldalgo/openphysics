@@ -368,7 +368,11 @@ its own file, are accepted, and the files stay unmodified.
 The optional Studio CAD worker (`openphysics-cad-worker`) is not shipped in any OpenPhysics
 distribution. A user, or the `cad-worker` CI job, builds it with `tools/studio_cad/build.py` from a
 clean SolidCraft checkout at the commit that script pins
-([workspace](packages/simcase/workspace.md#dimensioned-cad-documents)). The executable statically
+([workspace](packages/simcase/workspace.md#dimensioned-cad-documents)). The manual `CAD worker wheels`
+workflow also packs it with `tools/studio_cad/build_wheel.py` into an `openphysics-cad-worker` platform wheel
+with these notices; that wheel is only an artifact of the workflow and is not published on PyPI. The
+license check covers it as the one first-party distribution with an executable
+(`tools/third_party_licenses.json`, `first_party_compiled`). The executable statically
 links the components below and dynamically only the system's C runtime; it contains no C or C++
 source of a third party. Its notices, every license text included, are in
 [`tools/studio_cad/THIRD_PARTY_NOTICES`](../tools/studio_cad/THIRD_PARTY_NOTICES), which
