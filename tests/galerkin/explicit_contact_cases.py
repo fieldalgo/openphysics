@@ -446,6 +446,43 @@ def rollback_stick(kappa=0.5, strain=0.3, speed=0.05, time_step=None):
                 reaction_z=float(r.reaction_force[-1][top, 2].sum()))
 
 
+def compression_force_history(kappa, strain=0.3, speed=0.05):
+    """The K13 cube under three penalty factors (amendment 3, reported): the total normal contact force in every
+    step, from the gaps (k = kappa m_a omega_0^2, as the engine sets it); its peak, its time average (the impulse
+    over the run time) and its final value. Steps undone by a rollback are dropped."""
+    mesh = box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
+    mesh.nodes[:, 2] += LIFT
+    E, nu, rho = 1e6, 0.3, 1000.0
+    body = base.body_of(mesh, E, nu, rho)
+    bottom = np.flatnonzero(np.isclose(mesh.nodes[:, 2], LIFT))
+    k = kappa*body.mass[bottom]*(2/body.stable_step(np.zeros((body.n, 3))))**2
+    lam_ = E*nu/((1 + nu)*(1 - 2*nu))
+    cd = np.sqrt((lam_ + E/(1 + nu))/rho)
+    top = np.flatnonzero(np.isclose(mesh.nodes[:, 2], 1.0 + LIFT))
+    end = strain/(speed*cd)
+    times, forces = [0.0], [0.0]
+
+    def hook(t, u, v):
+        while times and times[-1] >= t:
+            times.pop()
+            forces.pop()
+        gap = mesh.nodes[bottom, 2] + u.reshape(-1, 3)[bottom, 2]
+        times.append(t)
+        forces.append(float(np.sum(k*np.maximum(-gap, 0.0))))
+
+    r = ed._solve(mesh, youngs_modulus=E, poisson_ratio=nu, mass_density=rho, time=np.linspace(0.0, end, 11),
+                  prescribed_velocity={(int(n), 2): -speed*cd for n in top},
+                  contact={"z0": ed.RigidPlane3D([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], friction_coefficient=0.5)},
+                  body_force_density=(0.1*rho*G, 0.0, -rho*G), safety_factor=1.0, contact_penalty_factor=kappa,
+                  _hook=hook)
+    t, f = np.array(times), np.array(forces)
+    impulse = float(np.sum(0.5*(f[1:] + f[:-1])*np.diff(t)))
+    return dict(kappa=kappa, rollbacks=r.rollback_count, steps=len(t) - 1, peak=float(f.max()),
+                mean=impulse/end, impulse=impulse, final=float(f[-1]),
+                final_reported=float(r.contact_force[-1][:, 2].sum()), penetration=float(-np.min(r.minimum_gap)),
+                compression=strain, swing_last_quarter=float(np.ptp(f[t >= 0.75*end])/np.mean(f[t >= 0.75*end])))
+
+
 def rollback_cost():
     """Amendment 3, section 3 (reported): the final total contact force and reaction (z) of the K13 run, and of
     the run at kappa = 0.1, against the same runs at a fixed step just below their smallest step (no rollback)."""

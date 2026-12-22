@@ -120,3 +120,13 @@ def test_k13_rollback_cost_reported():
     row = cases.rollback_cost()[0.5]
     assert row["adaptive"]["rollbacks"] >= 1 and row["fixed"]["rollbacks"] == 0, row
     assert abs(row["force_rel"]) <= 2e-2 and abs(row["reaction_rel"]) <= 2e-2, row
+
+
+@pytest.mark.slow
+def test_k13_contact_force_converges_with_the_penalty():
+    # reported (post hoc): doubling kappa raises the force by about the penetration over the imposed compression,
+    # and the change halves with each doubling (diagnostic guards)
+    rows = [cases.compression_force_history(kappa) for kappa in (1.0, 2.0, 4.0)]
+    first, second = rows[1]["final"]/rows[0]["final"] - 1, rows[2]["final"]/rows[1]["final"] - 1
+    assert 0 < second < 0.7*first and first <= rows[0]["penetration"]/rows[0]["compression"], rows
+    assert rows[0]["peak"] == rows[0]["final"], rows
