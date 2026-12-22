@@ -134,6 +134,8 @@ def files():
                              *top_lifted(lambda x, y: A + 0.02 + 0.003 * y), False),
         "s8_box_open_top.step": ("cube 10 mm, top face missing", CUBE, dict(SIDES), False),
         "s8_box_surface.step": ("cube 10 mm without its top, as a surface model", CUBE, dict(SIDES), True),
+        "s8_square_open_solid.step": ("one 10 mm square declared as a solid", CUBE, {"z0": (0, 1, 2, 3)}, False),
+        "s8_square_surface.step": ("one 10 mm square as a surface model", CUBE, {"z0": (0, 1, 2, 3)}, True),
     }
     for name, (description, vertices, faces, surface) in specs.items():
         text, numbers = write(description, vertices, faces, surface)

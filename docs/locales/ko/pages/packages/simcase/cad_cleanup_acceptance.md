@@ -15,14 +15,14 @@
 없습니다. 계약 글의 빈틈은 아래와 모음에 적었고, 빈틈에 기대는 사례는 그렇다고 적습니다.
 
 모음은 [`tests/simcase/cad_cleanup_cases.json`](../../../../../../tests/simcase/cad_cleanup_cases.json)이고 사례
-40개입니다: IO1–IO6, CR1–CR8, CD1–CD10, RE1–RE9, RC1–RC3, 그리고 RA1, RA1b, RA2, RA2b.
+42개입니다: IO1–IO6, CR1–CR10, CD1–CD10, RE1–RE9, RC1–RC3, 그리고 RA1, RA1b, RA2, RA2b.
 [`test_cad_cleanup_corpus.py`](../../../../../../tests/simcase/test_cad_cleanup_corpus.py)는 구현 없이 사례의 꼴, STEP 파일이
 생성기의 바이트와 같은지, 파일 자체의 꼭짓점에서 구한 자유 모서리·고리·틈·봉합 추정, 그리고 모든 부피·면적·열흐름을 따로 계산해
 확인합니다. 실행기는 구현이 착지하면 씁니다.
 
 ## 파일
 
-[`cad_cleanup_steps.py`](../../../../../../tests/simcase/cad_cleanup_steps.py)가 평면으로 된 10 mm 정육면체 파일 여섯 개를
+[`cad_cleanup_steps.py`](../../../../../../tests/simcase/cad_cleanup_steps.py)가 평면으로 된 10 mm 정육면체나 그 면 하나의 파일 여덟 개를
 `tests/simcase/data/cad_step/stage8/`에 씁니다. 두 면은 같은 두 꼭짓점을 쓸 때만 모서리를 나누므로, 제 꼭짓점을 가진 면은 그
 모서리를 자유롭게 남깁니다:
 
@@ -31,6 +31,7 @@
 - `s8_box_tilt.step`: 윗면이 z = 10.02 + 0.003 y mm, 틈 0.02–0.05 mm
 - `s8_box_open_top.step`: 윗면이 없고, 껍질은 `MANIFOLD_SOLID_BREP` 안에서 여전히 닫혔다고 선언
 - `s8_box_surface.step`: 같은 다섯 면을 `SHELL_BASED_SURFACE_MODEL`의 `OPEN_SHELL`로
+- `s8_square_open_solid.step`, `s8_square_surface.step`: 10 mm 정사각형 하나를 솔리드로, 표면 모델로 선언
 
 ## 허용 오차
 
@@ -74,6 +75,8 @@
 | CR6 | 등록 | 닫힌 정육면체는 할 일 없음: 유지, `nothing` true | 파일, 구성 | Linux, macOS, Windows | 유지, `nothing` true, V 1000 mm³(1e-12), 출처 그대로, 짧은 모서리·조각 0을 줘도 같음 | — |
 | CR7 | 등록 | 허용 오차를 넘는 `short_edge_mm`·`sliver_mm`는 `unsupported` | 파일, 구성 | Linux, macOS, Windows | 각각 `CAD_REPAIR` `unsupported`, `params` 키, 값 1, 몸체 허용 오차 | — |
 | CR8 | 등록 | 덧댄 면을 통한 열: 정육면체를 지나는 10 W가 정확 | 파일, 구성, 닫힌 꼴 | Linux, macOS, Windows | 덧댄 면 400 K, 밑면 300 K, k 10 W/(m K): 10 W(1e-9), T = 300 + 10 z/mm K | — |
+| CR9 | 등록 | 정사각형 하나를 닫는 repair는 부피가 없다: `invalid`, checks에 volume | 파일 | Linux, macOS, Windows | 정사각형은 `open_solid`, 자유 모서리 4, 평면 40 mm 고리 하나, 추정 없음. `patch_holes` `repair`는 `CAD_REPAIR` `invalid`, `checks`에 `"volume"`, `volume_mm3`은 null이거나 1e-9 × (10√2)³ = 2.83e-6 mm³ 이하(`228bedd6a`에 대해 등록) | — |
+| CR10 | 등록 | 표면 모델은 repair로 넘어가지 않는다: 가져오기가 `open`으로 거부 | 파일 | Linux, macOS, Windows | 정사각형 하나와 다섯 면 집합을 각각 표면 모델로 가져온 뒤 repair: 가져오기 위치에 `CAD_IMPORT` `open`, repair에 닿지 않음(`228bedd6a`) | — |
 | CD1 | 등록 | `holes_mm` 5는 지름 2·3(막힌 구멍, 바닥 포함)·4 구멍을 지우고 8은 남김 | 구성 | Linux, macOS, Windows | 지름 2·4·3 mm(막힌 구멍과 바닥) 제거, V = V₀ + 그 부피(1e-9) | G4 |
 | CD2 | 등록 | `fillets_mm` 1은 반지름 0.5·1 필렛을 지움 | 구성 | Linux, macOS, Windows | 반지름 1·0.5 mm 필렛 제거, V = V₀ + 5(1 − π/4)(1 + 0.25) mm³ | G4 |
 | CD3 | 등록 | `chamfers_mm` 1.5는 1.414 mm 모따기를 지우고 1.4는 아무것도 | 구성 | Linux, macOS, Windows | 1.5: √2 mm 모따기 제거, V₀ + 2.5 mm³; 1.4: `removed` [], V₀ | — |
