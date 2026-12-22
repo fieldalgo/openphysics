@@ -65,6 +65,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one `3d` component, per-material E, ν and α, fixed and roller supports, no loads yet
 - [Plates and shells on a rectangle document (`mechanics.plate2d`, `mechanics.shell3d`)](../packages/simcase/mechanics_shell.md):
   isotropic Mindlin and laminated plates; isotropic and laminated shells on a plane, cylinder or sphere
+- [3D frames (`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`)](../packages/simcase/frame3d.md):
+  frames of named nodes and members, written as JSON: statics, natural frequencies and linear buckling
 
 ## Python contracts and formulations
 

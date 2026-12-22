@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- simcase: **3D frame documents** — `mechanics.frame3d` (statics), `mechanics.frame_modes3d` (natural frequencies) and `mechanics.frame_buckling3d` (linear buckling), solved by `galerkin.frame3d` without Python. The geometry is a new `geometry.frame` block of named nodes (in the block's `length_unit`), named cross-sections (rectangle, circle, tube, I or general, every dimension with its unit) and named members (start and end node, section, material, orientation, end releases, beam or truss, and an optional subdivision). The physics entry holds the supports, prescribed values, nodal forces and moments, line loads in local or global axes, gravity, temperature loads and the mode count. Materials are local records or physmat names; `shear_modulus` joins the shared material slot for these types. Results: displacements, the deflection along members, section forces, end forces, the exact largest bending stress, reactions by node name, an equilibrium residual, frequencies and load factors with their torsion share; engine refusals keep galerkin's reason at the document path, and a node drawn on a member it does not join is reported (`I-NODE-ON-MEMBER`). Four examples. [3D frames](docs/packages/simcase/frame3d.md).
+
+## 한국어
+
+- simcase: **3D 골조 문서** — `mechanics.frame3d`(정적), `mechanics.frame_modes3d`(고유진동수), `mechanics.frame_buckling3d`(선형 좌굴)를 Python 없이 `galerkin.frame3d`로 풉니다. 기하는 새 `geometry.frame` 블록입니다: 이름 붙은 절점(블록의 `length_unit`), 이름 붙은 단면(직사각형·원·관·I·일반, 치수마다 단위), 이름 붙은 부재(시작·끝 절점, 단면, 재료, 방향, 끝 해제, 보 또는 트러스, 선택 분할). 물리 항목에는 지지, 지정 값, 절점 힘과 모멘트, 국소·전역 축의 선 하중, 중력, 온도 하중, 모드 수를 둡니다. 재료는 지역 레코드나 physmat 이름이고, 이 유형들을 위해 `shear_modulus`가 공유 재료 슬롯에 들어갑니다. 결과: 변위, 부재 안 처짐, 단면력, 끝단력, 정확한 최대 굽힘 응력, 절점 이름별 반력, 평형 잔차, 진동수와 하중 계수 및 비틀림 비율. 엔진의 거부는 galerkin의 이유를 문서 경로에서 그대로 전하고, 이어지지 않은 부재 위에 그린 절점은 알립니다(`I-NODE-ON-MEMBER`). 예제 넷. [3D 골조](packages/simcase/frame3d.md).

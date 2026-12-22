@@ -43,6 +43,7 @@ BUILTIN = {
     "mechanics_shell": {"mechanics.plate2d", "mechanics.shell3d"},
     "rotating_machine2d": {"em.rotating_machine2d", "em.rotating_machine_static2d"},
     "em.transient_eddy3d": {"em.transient_eddy3d"},
+    "frame3d": {"mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -97,6 +98,7 @@ def test_stage_refusals_keep_their_messages():
         "em.transient_eddy3d": "{stage} is not a stage of em.transient_eddy3d; use run(document)",
         "mechanics_shell": "{stage} is an EM 2D stage; use run(document) for mechanics.plate2d and mechanics.shell3d",
         "rotating_machine2d": "{stage} is not a stage of the machine types; use run(document)",
+        "frame3d": "{stage} is an EM 2D stage; use run(document) for the frame types",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -108,7 +110,7 @@ def test_stage_refusals_keep_their_messages():
         "em.magnetostatics2d", "acoustics3d",
         "flow3d", "em.electrostatics3d", "mechanics_nonlinear3d", "em_induction_heating3d",
         "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell",
-        "rotating_machine2d", "em.transient_eddy3d"]
+        "rotating_machine2d", "em.transient_eddy3d", "frame3d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -170,7 +172,8 @@ def test_unknown_type_error_lists_every_registered_type():
     data = copy.deepcopy(examples.EXAMPLES["cavity_box"])
     data["physics"]["em1"]["type"] = "no.such.type"
     listed = sorted(registry.physics_types())
-    assert len(listed) == 49
+    # 49 until the frame documents (mechanics.frame3d, .frame_modes3d, .frame_buckling3d)
+    assert len(listed) == 52
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
