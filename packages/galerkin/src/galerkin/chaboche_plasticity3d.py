@@ -65,7 +65,8 @@ def _plastic_increment(trial, back, p, shear, yield_stress, modulus, recovery, s
     """Root dp of J(trial - sum theta X) - sigma_y - R(p + dp) - (3G + sum theta C) dp, theta = 1/(1 + gamma dp).
 
     With every J(X_k) <= C_k / gamma_k, which the update preserves from X_k = 0, the function falls at a
-    rate of at least 3G - max(-Q, 0) b, so the root is the only one in [0, value(0) / that rate]; Newton's iteration is kept inside the shrinking bracket.
+    rate of at least 3G - max(-Q, 0) b, so the root is the only one in [0, value(0) / that rate];
+    Newton's iteration is kept inside the shrinking bracket.
     """
     def value(dp):
         theta = 1 / (1 + recovery * dp[..., None])
