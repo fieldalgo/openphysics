@@ -202,7 +202,7 @@ export function createPhysics2dView(ctx){
   const warnings=warningsOf(rec);
   if(warnings.length)html+=`<h3>${esc(W.warnings)}</h3><ul class="p2d-warnings" data-p2d-warnings>${warnings.map(w=>`<li data-p2d-warning="${esc(w.code)}"><strong>${esc(w.code)}</strong> ${esc(w.message)}${w.path===null?'':` <button type="button" class="link-button" data-p2d-warning-row="${esc(adapter().rowOfPath(doc,w.path))}">${esc(words('warning_at',{path:w.path}))}</button>`}</li>`).join('')}</ul>`;
   const balance=balanceText(rec);if(balance)html+=`<p data-p2d-balance><strong>${esc(W.balance)}:</strong> ${esc(balance)}</p>`;
-  const h=historyOf(rec);if(h)html+=`<h3>${esc(W.history)}</h3><p class="note">${esc(h.title)}</p>${h.series?seriesSvg(h,{at:whole.time.values[instant]}):historySvg(h)}`;
+  const h=historyOf(rec);if(h)html+=`<h3>${esc(h.series?W.over_time:W.history)}</h3><p class="note">${esc(h.title)}</p>${h.series?seriesSvg(h,{at:whole.time.values[instant]}):historySvg(h)}`;
   html+=`<h3>${esc(W.values)}</h3><table class="mag-values" data-p2d-values>${valueRows(rec).map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`;
   return html;
  }
@@ -247,9 +247,11 @@ export function createPhysics2dView(ctx){
   if(rec)html+=results(rec);else if(doc)html+=`<p class="note">${esc(W.no_run)}</p>`;
   host.innerHTML=html;
   host.querySelector('[data-p2d-type]')?.addEventListener('change',ev=>{const type=ev.target.value;
-   if(doc&&adapter().types.includes(type)){edit(x=>adapterFor(x).newType(x,type));return;}
-   // another adapter's type: its first shipped example (an adapter's setters do not turn one problem into another)
-   const a=adapters().find(x=>x.types.includes(type)),i=(examples||[]).findIndex(x=>x.adapter===a?.id);
+   if(doc&&adapter().types.includes(type)&&!adapter().opensExampleForType){edit(x=>adapterFor(x).newType(x,type));return;}
+   // another adapter's type, or a type its adapter opens from an example: the first shipped example of that type
+   // (an adapter's setters do not turn one problem into another)
+   const a=adapters().find(x=>x.types.includes(type)),typeOf=x=>Object.values(x.document?.physics||{})[0]?.type;
+   let i=(examples||[]).findIndex(x=>x.adapter===a?.id&&typeOf(x)===type);if(i<0)i=(examples||[]).findIndex(x=>x.adapter===a?.id);
    if(i>=0)open(examples[i].document,{asTitle:examples[i].title});else say(`No shipped example of ${type}.`,'error');});
   host.querySelector('[data-p2d-example]')?.addEventListener('change',ev=>{const i=ev.target.value;if(i!=='')open(examples[Number(i)].document,{asTitle:examples[Number(i)].title});});
   host.querySelector('[data-p2d-file]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,false);});
