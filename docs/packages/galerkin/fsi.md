@@ -121,4 +121,9 @@ G1, M1, N1; about 13 min on one thread).
   slowly or not at all.
 - St. Venant–Kirchhoff equilibria need not be unique at large strain, and a full load applied from rest can reach
   a different one; use `load_steps` there.
+- FSI1's end displacement converges slowly: the u_y error is −1.21, −0.86 and −0.54 % on B1, B2 and B3, an observed
+  order of about 0.5 to 0.7 per halving, not second order. A likely cause, not verified, is the re-entrant corners
+  where the bar meets the cylinder and at the bar's end.
+- The coupling on B3 needs 45 of its 50 iterations, with a plateau near 1e-7; a finer mesh may not converge within
+  the default `iteration_limit`. A tighter fluid tolerance or a quasi-Newton coupling are possible later remedies.
 - Each fluid and solid step factors its system directly, so the cost grows quickly with the mesh.
