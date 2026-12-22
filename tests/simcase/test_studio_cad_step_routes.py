@@ -229,3 +229,33 @@ def test_both_routes_take_the_origin_check(worker, url):
     same = TestClient(app).post(url, json={"name": "a.step", "text": TEXT, "doc": DOC},
                                 headers={"origin": "http://testserver"})
     assert same.status_code == 400                       # the same request from Studio's page is read
+
+
+def _iges_first_line(letter="S"):
+    """The first card of an IGES file: 72 columns of Start text, the section letter, sequence number 1."""
+    return "A box written for a test".ljust(72) + letter + "1".rjust(7)
+
+
+@pytest.mark.parametrize("letter", ["S", "C", "B"])
+def test_an_iges_file_is_listed_by_the_iges_request(worker, letter):
+    """cad_document_v16.md section 3: the format is the first line's, whatever the file is called; the
+    worker refuses the Compressed and Binary forms itself, so they go to it too."""
+    text = _iges_first_line(letter) + "\r\n" + "1H,,1H;;".ljust(72) + "G      1\n"
+    worker.answer(ok(**LISTED, format="iges"))
+    reply = TestClient(app).post(LIST, json={"name": "box.step", "text": text}).json()
+    assert worker.args() == ["--iges-list"]
+    assert reply["format"] == "iges" and reply["solids"] == LISTED["solids"]
+    assert json.loads(worker.input()) == {"protocol": 8, "text": text}
+
+
+@pytest.mark.parametrize("first", [
+    "ISO-10303-21;",
+    "A box written for a test".ljust(72) + "S" + "2".rjust(7),        # not sequence number 1
+    "A box written for a test".ljust(72) + "G" + "1".rjust(7),        # not the Start section
+    "A box written for a test".ljust(72) + "S" + "1".rjust(6),        # 79 columns
+])
+def test_a_file_that_is_not_iges_by_its_first_line_goes_to_the_step_request(worker, first):
+    worker.answer(ok(**LISTED))
+    reply = TestClient(app).post(LIST, json={"name": "box.igs", "text": first + "\nrest\n"}).json()
+    assert worker.args() == ["--step-list"]
+    assert "format" not in reply
