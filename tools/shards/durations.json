@@ -1240,6 +1240,7 @@
     "tests/galerkin/test_non_newtonian_poiseuille.py": 4.0,
     "tests/galerkin/test_non_newtonian_refusals.py": 0.1,
     "tests/galerkin/test_non_newtonian_regularization.py": 6.0,
+    "tests/galerkin/test_non_newtonian_residual_scale.py": 3.2,
     "tests/galerkin/test_non_newtonian_result_surface.py": 0.1
   }
 }

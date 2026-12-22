@@ -55,7 +55,8 @@ fits neither a fixed-unit argument nor the units registry. The power laws theref
 `arrhenius=ArrheniusShift(activation_temperature=E/R in K, reference_temperature=T_ref in K)`:
 time–temperature superposition, `mu(gamma, T) = a_T mu(a_T gamma)`, `a_T = exp(E/R (1/T - 1/T_ref))`.
 `temperature` (K) is then required: a positive constant or a callback `(x, y) -> (...,)` evaluated at the
-quadrature points. The temperature is given, not solved.
+quadrature points and at the wall edge midpoints. An array of values is refused before the solve. The
+temperature is given, not solved.
 
 ## Inputs
 
@@ -86,7 +87,11 @@ residual does not fall by the factor `1 - 1e-4 s` (at most 10 halvings). If Newt
 steps in a row, or the line search exhausted), the solve continues in stages: the flow behaviour index from 1
 to its value in 8 equal steps, and the Papanastasiou time from `1/gamma_scale` up by factors of 10
 (`gamma_scale` the largest shear rate of the start solution). The tolerance is a normalized residual of
-`1e-10`, as in `solve_navier_stokes`. Otherwise `NonNewtonianConvergenceError` (a `RuntimeError`) carries the
+`1e-10`: the momentum residual at the free velocity degrees of freedom, the continuity residual and the
+pressure gauge are each divided by their own scale (the sums of absolute terms), and the largest ratio is
+taken. One common scale would mix N/m with m²/s: in a 1 m cavity at `mu_0 = 1e-7` Pa s it stopped one step
+early, `1.0e-7` (relative velocity) from the solution of the same dimensionless problem at other unit
+scales, which now agree to `1.3e-15`. Otherwise `NonNewtonianConvergenceError` (a `RuntimeError`) carries the
 residual `history` and the `stages` tried; no partial result is returned.
 
 The residual tolerance is not the error of the solution: in the Carreau channel of the tests the last residual

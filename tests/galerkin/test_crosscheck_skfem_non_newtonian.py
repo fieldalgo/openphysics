@@ -120,9 +120,16 @@ def _rows(points, values):
     return rows[np.lexsort((rows[:, 1], rows[:, 0]))]
 
 
-@pytest.mark.parametrize("name", ["carreau_cylinder", "power_cavity_re100", "bingham_channel"])
+RECORDS = {          # each record named literally in its own load_reference call (the reference audit reads these)
+    "carreau_cylinder": lambda: load_reference(HERE / "non_newtonian_carreau_cylinder.json"),
+    "power_cavity_re100": lambda: load_reference(HERE / "non_newtonian_power_cavity_re100.json"),
+    "bingham_channel": lambda: load_reference(HERE / "non_newtonian_bingham_channel.json"),
+}
+
+
+@pytest.mark.parametrize("name", list(RECORDS))
 def test_g6_stored_skfem_non_newtonian(name, record_property):
-    ref = load_reference(HERE / f"non_newtonian_{name}.json")
+    ref = RECORDS[name]()
     record = ref.record
     assert record["comparison"] == "same-discretization"
     assert record["consumers"] == ["tests/galerkin/test_crosscheck_skfem_non_newtonian.py"]

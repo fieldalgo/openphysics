@@ -51,7 +51,8 @@ result.shear_rate, result.dynamic_viscosity, result.volumetric_flow_rate_per_dep
 **온도.** `Carreau`, `CarreauYasuda`, `Cross`는
 `arrhenius=ArrheniusShift(activation_temperature=E/R(K), reference_temperature=T_ref(K))`를 받습니다.
 시간–온도 중첩 `mu(gamma, T) = a_T mu(a_T gamma)`, `a_T = exp(E/R (1/T - 1/T_ref))`입니다. 이때 `temperature`(K)가
-필요합니다. 양의 상수이거나, 적분점에서 계산하는 콜백 `(x, y) -> (...,)`입니다. 온도는 주어지는 값이며 풀지 않습니다.
+필요합니다. 양의 상수이거나, 적분점과 벽 모서리 중점에서 계산하는 콜백 `(x, y) -> (...,)`입니다. 값 배열은 풀기 전에
+거부합니다. 온도는 주어지는 값이며 풀지 않습니다.
 
 ## 입력
 
@@ -79,7 +80,10 @@ d/du [int 2 mu eps(u):eps(v)] [w] = int 2 mu eps(w):eps(v) + int (4 mu'(gamma)/g
 `mu_p + tau_y m_r`; 이동이 있으면 `a_T`를 곱함)으로 푼 뉴턴 유동입니다. 정규화 잔차가 `1 - 1e-4 s` 배로 줄지 않는
 동안 단계를 반으로 줄입니다(최대 10번). Newton이 멈추면(30단계, 느린 단계 5번 연속, 또는 선탐색 소진) 단계별로
 이어 풉니다. 유동 거동 지수는 1에서 목표값까지 8등분하고, Papanastasiou 시간은 `1/gamma_scale`에서 10배씩
-키웁니다(`gamma_scale`은 시작 해의 최대 전단율). 허용 오차는 `solve_navier_stokes`와 같은 정규화 잔차 `1e-10`입니다.
+키웁니다(`gamma_scale`은 시작 해의 최대 전단율). 허용 오차는 정규화 잔차 `1e-10`입니다.
+자유 속도 자유도의 운동량 잔차, 연속 방정식 잔차, 압력 게이지를 각각 자기 척도(절댓값 항의 합)로 나누고, 그중
+가장 큰 비를 씁니다. 척도 하나를 함께 쓰면 N/m와 m²/s가 섞입니다. 1 m 공동에서 `mu_0 = 1e-7` Pa s일 때 한 단계 일찍
+멈춰, 다른 단위 척도에서 푼 같은 무차원 문제의 해와 `1.0e-7`(상대 속도) 차이가 났습니다. 지금은 `1.3e-15`까지 같습니다.
 닿지 못하면 `NonNewtonianConvergenceError`(`RuntimeError`)가 잔차 `history`와 시도한 `stages`를 담아 나옵니다.
 부분 결과는 돌려주지 않습니다.
 

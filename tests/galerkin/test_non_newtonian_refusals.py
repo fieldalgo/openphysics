@@ -72,6 +72,9 @@ def _call(**over):
      "temperature is required"),
     (dict(viscosity_model=nn.Carreau(**CARREAU, arrhenius=nn.ArrheniusShift(activation_temperature=1.0,
                                                                             reference_temperature=300.0)),
+          temperature=np.full(36, 300.0)), "arrays of values are not accepted"),
+    (dict(viscosity_model=nn.Carreau(**CARREAU, arrhenius=nn.ArrheniusShift(activation_temperature=1.0,
+                                                                            reference_temperature=300.0)),
           temperature=-5.0), "finite and > 0"),
     (dict(viscosity_model=nn.Carreau(**CARREAU, arrhenius=nn.ArrheniusShift(activation_temperature=1.0,
                                                                             reference_temperature=300.0)),
@@ -85,6 +88,18 @@ def _call(**over):
 def test_solver_inputs_are_refused(over, match):
     with pytest.raises(ValueError, match=match):
         _call(**over)
+
+
+def test_a_temperature_array_at_the_quadrature_points_is_refused_before_the_solve(monkeypatch):
+    """A (T, 36) array matches the quadrature layout but is refused up front, as a (36,) one: the wall shear stress
+    needs T at edge midpoints, which an array cannot give (review finding, post hoc)."""
+    calls = []
+    monkeypatch.setattr(nn, "_newton", lambda *a, **k: calls.append(1))
+    shifted = nn.Carreau(**CARREAU, arrhenius=nn.ArrheniusShift(activation_temperature=1.0, reference_temperature=300.0))
+    count = len(nc.channel_mesh(4).triangles)
+    with pytest.raises(ValueError, match="arrays of values are not accepted"):
+        _call(viscosity_model=shifted, temperature=np.full((count, 36), 300.0))
+    assert calls == []
 
 
 def test_text_inputs_raise_type_error():

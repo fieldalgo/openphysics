@@ -558,6 +558,10 @@ def _temperature_points(temperature, points, laws):
         return None
     if not shifted:
         raise ValueError("temperature is given but no viscosity law carries an Arrhenius shift")
+    if not callable(temperature) and not is_live(temperature) and not isinstance(temperature, str) \
+            and np.ndim(temperature) != 0:
+        raise ValueError("temperature must be a positive constant (K) or a callback (x, y) -> T evaluated at the "
+                         "points it is given; arrays of values are not accepted (their layout would be ambiguous)")
     raw = temperature(points[..., 0], points[..., 1]) if callable(temperature) else temperature
     if is_live(raw):
         raise TypeError("temperature: galerkin.non_newtonian takes NumPy values only")
@@ -572,7 +576,8 @@ def _temperature_points(temperature, points, laws):
 
 
 def _residual(problem, mu_A, u, pressure, multiplier, gauge, free):
-    """F(u) + B^T p - f and the normalized residual (as galerkin.navier_stokes)."""
+    """The normalized residual: each part (momentum at the free velocity dofs, continuity, gauge) divided by its own
+    scale, the largest ratio. One common bound would mix N/m with m^2/s and make the stop depend on the unit scale."""
     C = problem.oseen(u)
     momentum = mu_A @ u + C @ u + problem.B.T @ pressure - problem.load
     scale = abs(mu_A) @ np.abs(u) + abs(C) @ np.abs(u) + abs(problem.B.T) @ np.abs(pressure) + np.abs(problem.load)
@@ -581,8 +586,8 @@ def _residual(problem, mu_A, u, pressure, multiplier, gauge, free):
     if gauge:
         parts.append(np.array([problem.mean @ pressure]))
         scales.append(np.array([problem.mean @ np.abs(pressure)]))
-    bound = max(max(float(np.max(s)) if len(s) else 0.0 for s in scales), np.finfo(float).tiny)
-    return max(float(np.max(np.abs(r))) if len(r) else 0.0 for r in parts) / bound
+    return max((float(np.max(np.abs(r))) / max(float(np.max(s)), np.finfo(float).tiny) if len(r) else 0.0)
+               for r, s in zip(parts, scales))
 
 
 def _newton(problem, laws, state, gauge, free, history):
