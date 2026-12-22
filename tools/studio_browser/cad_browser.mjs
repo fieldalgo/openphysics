@@ -133,8 +133,9 @@
 // SX version 16 sections 5.1, 5.2, 6.1 and 6.2 on a worker that builds all four: a plate's holes, fillets and chamfer
 //    found as groups, one kept and the rest applied after the confirmation; a hole the kernel cannot remove named in
 //    the refusal and kept by the button below it; a box enclosure around a cube; the cavity of a hollow box's one void
-//    ("of 1"); a repair that sewed an inset top, with its grown tolerance in the tree and in a preview; in English and
-//    Korean.
+//    ("of 1"); a repair that closed an inset top exactly by extending it, said in the tree and in a preview, also when
+//    imported through the dialog's offer at the listing's estimate; a lid both inset and lifted, sewn by the kernel with
+//    its grown tolerance said in the tree; in English and Korean.
 // SR refusals of the public STEP corpus (CAD stage 8): a file with no solid (no_solid.step) says what the file may
 //    hold and to export a solid; a worker timeout while meshing (answered by the mesh route) says it was the
 //    preparation for meshing, its limit, and to export a simpler part; in English and Korean.
@@ -2225,7 +2226,7 @@ try {
     try {
       execFileSync(process.env.PYTHON ?? 'python3', ['-c', ['import json, sys, copy', 'sys.path[:0] = [".", "../_support"]',
         'import test_studio_cad_defeature as D, cad_enclosure_docs as E', 'from simcase.studio import cad_replay',
-        'from test_studio_cad_v16_repair import inset_top',
+        'from test_studio_cad_v16_repair import inset_top, inset_lifted_top',
         'out = {}', 'out["plate"] = D.plate()[0]',
         'd, n = D.plate(holes=[(10, 10, 2, "through"), (20, 20, 4, "through")], fillets=[], chamfers=[], extra=[{"op": "chamfer", "id": "chamfer40", "body": "body3", "distance": 0.5, "edges": [{"id": "e41", "faces": ["body3/hole13/sketch12/wall/p12", "body3/extrude2/sketch1/end"]}]}])',
         'd["next_id"] = 60', 'out["failed"] = d',
@@ -2236,7 +2237,12 @@ try {
         'sha, size = cad_replay.text_digest(text)',
         'inset = cad_replay.upgrade({"format": "openphysics-cad", "version": 9, "name": "Inset", "unit": "mm", "next_id": 5, "files": [{"id": "file1", "name": "inset.step", "sha256": sha, "bytes": size, "text": text}], "workplanes": [], "commands": [{"op": "import", "id": "import2", "file": "file1", "body": "body3", "item": solid["item"], "occurrence": solid["occurrence"]}], "materials": [], "bodies": [], "interfaces": [], "conditions": []})["document"]',
         'inset["commands"].append({"op": "repair", "id": "repair4", "body": "body3", "gap_mm": 0.11})', 'inset["next_id"] = 5',
-        'out["inset"] = inset',
+        'out["inset"] = inset', 'out["insetText"] = text',
+        'both = copy.deepcopy(inset)', 'bt = inset_lifted_top(open("data/cad_step/box_mm.step").read(), 0.05, 0.02)', 'bs = listed(cad_worker.worker_path(), bt)',
+        'sha2, size2 = cad_replay.text_digest(bt)',
+        'both["files"] = [{"id": "file1", "name": "inset_lifted.step", "sha256": sha2, "bytes": size2, "text": bt}]',
+        'both["commands"][0].update(item=bs["item"], occurrence=bs["occurrence"])', 'both["commands"][1]["gap_mm"] = 0.12',
+        'out["both"] = both',
         'json.dump(out, sys.stdout)'].join('\n')],
         {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8', env: {...process.env, PYTHONPATH: process.env.PYTHONPATH ?? ''}})
         .split('\n').filter(Boolean).slice(-1).forEach(line => Object.assign(made, JSON.parse(line)));
@@ -2318,24 +2324,45 @@ try {
       r.cavityApplied = await rows(tab);
       await tab.close();
     }
-    // the box whose top is inset 0.05 mm, imported and repaired at 0.11 mm: sewn with a tolerance above the gap, which the
-    // tree says (Q14); the repair's gap edited to 0.12 mm in the tree is previewed, and the bar says it too
+    // the box whose top is inset 0.05 mm, imported and repaired at 0.11 mm: closed exactly by extending the top, which
+    // the tree says, and so does a preview of the gap edited to 0.12 mm; the same file imported through the dialog's
+    // offer, at the listing's estimate, imports; the lid both inset and lifted, repaired at 0.12 mm, is sewn by the
+    // kernel with the tolerance excused (Q14), which the tree says
     if (made.inset) {
       const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
       tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
       tab.on('pageerror', e => errors.push(String(e)));
       await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+      const report = () => tab.evaluate(() => [...document.querySelectorAll('li[data-kind="repair"] ul.cad-repair-report li')].map(li => li.textContent));
       await open(tab, 'inset', made.inset);
       await tab.waitForSelector('li[data-kind="repair"] ul.cad-repair-report', {timeout: 120000}).catch(() => {});
-      result.insetTree = await tab.evaluate(() => [...document.querySelectorAll('li[data-kind="repair"] ul.cad-repair-report li')].map(li => li.textContent));
+      result.insetTree = await report();
       const form = 'li[data-kind="repair"] form.cad-feature-params';
       await tab.fill(`${form} input[type=number]`, '0.12').catch(() => {});
       result.insetPreview = await preview(tab, `${form} .cad-feature-preview`);
       await tab.screenshot({path: join(out, 'sx-inset.png')});
+      await tab.click('#cad-preview-cancel').catch(() => {});
+      await open(tab, 'both', made.both);
+      await tab.waitForSelector('li[data-kind="repair"] ul.cad-repair-report', {timeout: 120000}).catch(() => {});
+      result.bothTree = await report();
       await tab.close();
+      const t2 = await browser.newPage({viewport: {width: 1440, height: 900}});
+      t2.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      t2.on('pageerror', e => errors.push(String(e)));
+      await t2.goto(base + '/workspace?fresh=1&lang=ko'); await t2.waitForTimeout(800);
+      const file = join(out, 'sx-inset.step'); await writeFile(file, made.insetText);
+      await t2.setInputFiles('#step-file', file);
+      await t2.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+      result.offer = await t2.evaluate(() => document.querySelector('.cad-step-repair')?.closest('label')?.textContent ?? null);
+      await t2.click('.cad-step-repair').catch(() => {});
+      await t2.click('#cad-step-import').catch(() => {});
+      await t2.waitForSelector('li[data-kind="repair"] ul.cad-repair-report', {timeout: 180000}).catch(() => {});
+      result.offerTree = await t2.evaluate(() => ({rows: [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span[translate="no"]')].map(s => s.textContent),
+        report: [...document.querySelectorAll('li[data-kind="repair"] ul.cad-repair-report li')].map(li => li.textContent)}));
+      await t2.close();
     }
     const en = result.en ?? {}, ko = result.ko ?? {};
-    check('SX on the worker with all four: defeature groups with Keep and a confirmation, the groups the kernel cannot remove kept by one button, an enclosure, a cavity of a counted void, a repair whose sewn tolerance grew',
+    check('SX on the worker with all four: defeature groups with Keep and a confirmation, the groups the kernel cannot remove kept by one button, an enclosure, a cavity of a counted void, a repair closed exactly by extending a face (also from the import offer at the listing\'s estimate), and one sewn with its tolerance excused',
       en.defeature?.state === 'shown' && /^5 groups found · 5 removed · 0 kept$/.test(en.defeature.summary ?? '') && en.defeature.confirm === true && en.defeature.apply === true
       && /^body3 · Volume [\d,.]+ → [\d,.]+ mm³/.test(en.defeature.measures ?? '')
       && /^5 groups found · 4 removed · 1 kept$/.test(en.kept?.summary ?? '') && en.confirmed === false
@@ -2347,8 +2374,10 @@ try {
       && en.enclosure?.state === 'shown' && /Volume 7000 mm³/.test(en.enclosure.measures ?? '') && en.enclosureApplied?.some(t => /^enclosure\d+/.test(t))
       && en.voids === 'of 1' && ko.voids === '(1개 중)'
       && en.cavity?.state === 'shown' && /Volume 1000 mm³/.test(en.cavity.measures ?? '') && en.cavityApplied?.some(t => /^cavity\d+/.test(t))
-      && result.insetTree?.some(l => /^The tolerance where it was sewn grew to 0\.14\d* mm\.$/.test(l))
-      && result.insetPreview?.state === 'shown' && result.insetPreview.report.some(l => /^The tolerance where it was sewn grew to 0\.14\d* mm\.$/.test(l)),
+      && result.insetTree?.[0] === 'Closed exactly: the faces beside each gap were extended on their own surfaces until they met, and the tolerance did not grow.' && !result.insetTree.some(l => /tolerance where it was sewn/.test(l))
+      && result.insetPreview?.state === 'shown' && result.insetPreview.report[0] === 'Closed exactly: the faces beside each gap were extended on their own surfaces until they met, and the tolerance did not grow.'
+      && result.bothTree?.some(l => /^The tolerance where it was sewn grew to 0\.14\d* mm\.$/.test(l)) && !result.bothTree.some(l => /^Closed exactly/.test(l))
+      && /0\.0707\d* mm/.test(result.offer ?? '') && result.offerTree?.rows?.length === 2 && result.offerTree.report[0] === '정확히 닫았습니다. 틈 옆의 면을 제 곡면 위로 늘려 서로 만나게 했고, 공차는 커지지 않았습니다.',
       result);
   }
 
