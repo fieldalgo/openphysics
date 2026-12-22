@@ -2008,9 +2008,24 @@ def check_finite_strain_plasticity3d(document, mesh) -> None:
     _prepare_finite(doc, mesh, built, route)
 
 
+class PathStoppedError(DocumentError):
+    """``E-PATH-STOPPED``: a load path that stopped, with the converged part as ``partial``. Pickled (as across a
+    process boundary) it keeps its message, code, path and diagnostics; ``partial`` is dropped there (None)."""
+
+    partial = None
+
+    def __reduce__(self):
+        state = {key: value for key, value in self.__dict__.items() if key != "partial"}
+        return (_path_stopped, (self.message, self.path), state)
+
+
+def _path_stopped(message, path):
+    return PathStoppedError(message, path=path, code="E-PATH-STOPPED")
+
+
 def _stop(doc, result, path, reached, target, reason):
     """Raise ``E-PATH-STOPPED`` carrying the converged part as ``partial``."""
-    exc = DocumentError(f"{path}.load_factors: the path stopped at load factor {reached:.12g} on its way to "
+    exc = PathStoppedError(f"{path}.load_factors: the path stopped at load factor {reached:.12g} on its way to "
                         f"{target:.12g} ({reason}); the converged part is kept with this error (error.partial; "
                         "simcase run saves it)", path=f"{path}.load_factors", code="E-PATH-STOPPED")
     exc.partial = result
