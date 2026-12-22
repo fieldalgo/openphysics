@@ -117,6 +117,15 @@ export function needsConfirmation(change,feature){
  return feature?.op==='defeature'&&Array.isArray(feature.groups)&&feature.groups.some(g=>!g.kept);
 }
 
+/** A defeature refused because the kernel cannot remove some groups (section 5.2, `kernel` with `failed`): the groups'
+ * rows, the face references that keep them, how many have none, and whether the search was complete. */
+export function failedGroups(params){
+ const failed=Array.isArray(params?.failed)?params.failed:[];
+ const rows=groupRows({groups:failed.map(g=>({...g,kept:false}))});
+ const refs=[...new Set(rows.flatMap(r=>r.faces.filter(f=>typeof f==='string'&&!f.startsWith('?'))))];
+ return {rows,refs,unkeepable:rows.filter(r=>!r.keepable).length,complete:params?.complete!==false};
+}
+
 /** The rows of the groups a defeature found: {group, kind, size_mm, faces, kept, keepable (it has a face
  * reference to keep it by), words {en, ko}}, in group order. */
 export function groupRows(feature){
@@ -149,7 +158,15 @@ export function repairReport(feature){
  // method "worker": the worker's planar patch and stitch, not the kernel's repair (section 5.1)
  if(feature.method==='worker')out.unshift({en:'Covered by the worker\'s planar patch and stitch',ko:'작업기의 평면 덮기와 꿰매기로 고침'});
  const n=(k,en,ko)=>{if(Number.isFinite(r[k])&&r[k]>0)out.push({en:`${en}: ${r[k]}`,ko:`${ko}: ${r[k]}`});};
- n('patched','Holes covered with new faces','새 면으로 덮은 구멍');n('collapsed_edges','Short edges collapsed','줄인 짧은 모서리');n('removed_slivers','Sliver faces removed','지운 얇은 면');
+ // planar_patches: of the patched holes, how many got a flat face rather than one meeting its neighbours tangent
+ if(Number.isFinite(r.patched)&&r.patched>0){const flat=Number.isFinite(r.planar_patches)?r.planar_patches:null;
+  out.push({en:`Holes covered with new faces: ${r.patched}${flat!==null?` (${flat} flat)`:''}`,ko:`새 면으로 덮은 구멍: ${r.patched}${flat!==null?`(평면 ${flat})`:''}`});}
+ n('collapsed_edges','Short edges collapsed','줄인 짧은 모서리');n('removed_slivers','Sliver faces removed','지운 얇은 면');
+ // section 5.1 (Q14, the user's decision): a sewn gap whose tolerance check passed only by the excuse; say how large
+ // the tolerance became
+ if(feature.tolerance_excused===true)out.push(Number.isFinite(feature.largest_tolerance_mm)
+  ?{en:`The tolerance where it was sewn grew to ${fmt(feature.largest_tolerance_mm)} mm.`,ko:`꿰맨 자리의 공차가 ${fmt(feature.largest_tolerance_mm)} mm로 커졌습니다.`}
+  :{en:'The tolerance where it was sewn grew beyond the body\'s own.',ko:'꿰맨 자리의 공차가 바디 자체의 공차보다 커졌습니다.'});
  return out.length?out:[{en:'The repair ran; the worker reported no change.',ko:'수리를 했습니다. 작업기는 바뀐 것을 알리지 않았습니다.'}];
 }
 
@@ -269,6 +286,30 @@ export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=
  if(!ops)for(const c of box.querySelectorAll('button,input,select'))c.disabled=true;
  host.append(box);
  return {box};
+}
+
+/**
+ * Beside a defeature preview the kernel refused (`kernel` with `failed`): the groups it cannot remove, and a button that
+ * keeps them (their face references added to `keep`) and previews again (onKeep). Returns a node or null.
+ */
+export function failedGroupsDetails(preview,word,{onKeep=null}={}){
+ const r=preview?.refusal,cmd=changedPrep(preview?.base,preview?.doc);
+ if(!r||r.code!=='CAD_DEFEATURE'||r.params?.reason!=='kernel'||cmd?.op!=='defeature')return null;
+ const f=failedGroups(r.params);
+ if(!f.rows.length)return null;
+ const node=el('div',{id:'cad-prep-failed'});
+ const list=el('ul',{'aria-label':word('Groups that cannot be removed','지울 수 없는 묶음')});
+ for(const g of f.rows)list.append(el('li',{dataset:{group:String(g.group)}},word(g.words.en,g.words.ko),
+  ...(g.keepable?[]:[' ',el('span',{className:'muted'},word('(no face reference: it cannot be kept; use a smaller size)','(면 참조가 없어 남길 수 없음. 크기를 줄이세요)'))])));
+ node.append(list);
+ if(!f.complete)node.append(el('p',{className:'muted'},word('The search stopped at its time limit, so more groups may fail; this answer is not kept.','검색이 시간 한도에서 멈춰 더 많은 묶음이 실패할 수 있습니다. 이 답은 보관하지 않습니다.')));
+ const n=f.rows.length-f.unkeepable;
+ if(n&&onKeep){
+  const keep=el('button',{type:'button',id:'cad-prep-keep-failed'},word(`Keep the ${n} group${n===1?'':'s'} that cannot be removed, and preview again`,`지울 수 없는 묶음 ${n}개를 남기고 다시 미리보기`));
+  keep.onclick=()=>onKeep([...new Set([...(cmd.keep??[]),...f.refs])]);
+  node.append(keep);
+ }
+ return node;
 }
 
 /**

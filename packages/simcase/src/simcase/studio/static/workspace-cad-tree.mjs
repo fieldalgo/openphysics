@@ -16,6 +16,7 @@ import {cadRemapEffects} from './workspace-cad-features.mjs';
 import {CAD_REPLAY} from './workspace-cad-document.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {repairLines} from './workspace-cad-import.mjs';
+import {featureReply,repairReport} from './workspace-cad-prep.mjs';
 import {sketchesOf,loftSkin} from './workspace-cad-sweeps.mjs';
 
 export const FEATURE_OPS=Object.freeze(['extrude','revolve','hole','boolean','split_side','import','fillet','chamfer','offset_faces','delete_faces','shell','pattern','draft','sweep','loft','repair','defeature','enclosure','cavity']);
@@ -216,6 +217,12 @@ export function mountFeatureTree(host,doc,reply,{word,apply,ops=null,openSketch,
    // what repair did, from the model reply (worker protocol 6), once the import replays
    const lines=repairLines(reply?.bodies?.find(b=>b.id===row.command.body)?.import?.repaired);
    if(lines.length){const ul=document.createElement('ul');ul.className='cad-import-repair';ul.setAttribute('aria-label',word('What repair did','복구가 한 일'));
+    for(const l of lines){const li=document.createElement('li');cadText(li,l);ul.append(li);}item.append(ul);}
+  }
+  // version 16 section 5.1: what a repair did, from the model reply (and a sewn tolerance that grew, Q14)
+  if(row.kind==='repair'){
+   const lines=repairReport(featureReply(reply,row.command.id));
+   if(lines.length){const ul=document.createElement('ul');ul.className='cad-repair-report';ul.setAttribute('aria-label',word('What the repair did','수리가 한 일'));
     for(const l of lines){const li=document.createElement('li');cadText(li,l);ul.append(li);}item.append(ul);}
   }
   if(row.kind!=='sketch'&&row.kind!=='split_side'){
