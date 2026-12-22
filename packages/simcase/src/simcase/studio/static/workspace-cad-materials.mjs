@@ -21,6 +21,7 @@ import {isTable,mountTableEditor,TABLE_UNITS} from './workspace-cad-tables.mjs';
 import {unconfirmedRunText} from './workspace-cad-contacts.mjs';
 import {cadFaceLabel} from './workspace-cad-boundaries.mjs';
 import {mountLibraryPicker,libraryProperties} from './workspace-cad-library.mjs';
+import {mountAmounts} from './workspace-cad-amounts.mjs';
 
 // ---- bodies -----------------------------------------------------------------------------------------
 
@@ -265,9 +266,10 @@ const idText=text=>el('span',{translate:false},text);
  * {bodies: Set of selected bodies}), records (saved runs), settings (the run settings shown),
  * notice ({en, ko} of the last edit, or null), onNotice(notice, next) (kept by the caller for the
  * render of next), selection ({faces}: the face selection of the boundary editor), library (the
- * physmat picker's loader, t => reply of GET /api/model3d/cad/materials; fetch by default).
+ * physmat picker's loader, t => reply of GET /api/model3d/cad/materials; fetch by default), amounts (record => the
+ * reply of POST /api/model3d/cad/amounts, for a run whose amounts were not answered with it; null: not asked).
  */
-export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,records=[],settings={},notice=null,onNotice=()=>{},selection={faces:[]},runPoint=null,runFresh=null,running=()=>false,library=undefined}){
+export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,records=[],settings={},notice=null,onNotice=()=>{},selection={faces:[]},runPoint=null,runFresh=null,running=()=>false,library=undefined,amounts=null}){
  state.bodies??=new Set();
  const root=el('div',{className:'cad-physics',id:'cad-physics'});
  const note=el('p',{role:'status',id:'cad-physics-note'});
@@ -281,7 +283,7 @@ export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,rec
  };
  state.tables??=new Set();
  root.append(materialsSection(doc,{word,run,ops,state,say:t=>cadText(note,t),library}),bodiesSection(doc,{word,run,ops,state}),interfacesSection(doc,reply,{word,run,ops}),
-  conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings,state,runPoint,runFresh,running}),note);
+  conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings,state,runPoint,runFresh,running,amounts}),note);
  if(!ops)for(const c of root.querySelectorAll('button,input,select'))if(!c.closest('#cad-results'))c.disabled=true;
  host.append(root);
  return root;
@@ -506,7 +508,7 @@ function coveredSection(reply,{word}){
 }
 
 const DIFFERS={geometry:['geometry','형상'],mesh:['mesh','메시'],physics:['physics','물리'],study:['study','스터디']};
-function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFresh=null,running=()=>false}){
+function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFresh=null,running=()=>false,amounts=null}){
  const box=el('section',{id:'cad-results'},el('h3',{},word('Results','결과')));
  const v6=records.filter(r=>cadResultName(r.result)==='cad-steady-heat-v4');
  const status=v6.map(r=>({record:r,...runStatus(r,doc,settings)}));
@@ -531,6 +533,8 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
    table(word('Bodies','바디'),[word('Body','바디'),word('Generated','발생 열'),word('Volume','부피'),word('Temperature','온도')],
     rows.bodies.map(r=>[idText(r.body),w(r.generated_w),`${Number(r.volume_mm3.toPrecision(6))} mm³`,`${Number(r.minimum_k.toPrecision(6))}–${Number(r.maximum_k.toPrecision(6))} K`])),
    el('p',{id:'cad-results-balance'},word('Balance','수지')+` ${Number((rows.balance_w??0).toPrecision(3))} W`));
+  // version 16 section 16: the conditions whose meshed amount differs from the asked one by more than 1 %
+  mountAmounts(box,current.record,{word,ask:amounts});
   // stage 7c section 1.6: a run started with unconfirmed contact pairs says so
   const unconfirmed=unconfirmedRunText(current.record);
   if(unconfirmed){const p=el('p',{className:'cad-run-unconfirmed'});cadText(p,unconfirmed);box.append(p);}
@@ -569,6 +573,8 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
    if(cadResultName(r.result)!=='cad-sweep-v2')state.reuse??={};mountReuse(d,r,{word,state:state.reuse,again:runFresh&&st.current&&study&&!running()?()=>runFresh(study):null});
    // stage 7c section 1.6: the unconfirmed contact pairs the run used
    const unconfirmed=unconfirmedRunText(r);if(unconfirmed){const p=el('p',{className:'cad-run-unconfirmed'});cadText(p,unconfirmed);d.append(p);}
+   // version 16 section 16: what its conditions asked for and what the mesh gave them, where they differ
+   mountAmounts(d,r,{word,ask:amounts});
    // version 12 (cad_document_v12.md sections 9 and 10): the exports and the comparison with an
    // earlier run of the same study come first, so that the run's maps stay last
    if(doc.version>=12&&cadResultName(r.result)!=='cad-sweep-v2'){mountExportMenu(d,r,{word});state.compare??={};mountCompare(d,records,r,state.compare,{word});}

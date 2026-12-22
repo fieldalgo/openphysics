@@ -86,7 +86,7 @@ export function startCadRun({post,get,doc,study=null,settings,unconfirmed=null,r
    try{st=await get(`${CAD_RUNS}/${encodeURIComponent(id)}`);}
    catch(e){return emit({status:'refused',refusal:null,words:{en:e.message,ko:e.message}});}
    if(st.status==='running'){emit({status:'running',progress:progressText(st),answer:st});await wait(every);continue;}
-   if(st.status==='done')return emit({status:'done',record:st.record});
+   if(st.status==='done')return emit({status:'done',record:st.record,...(st.amounts!==undefined?{amounts:st.amounts}:{})});
    if(st.status==='cancelled')return refusal({code:'CAD_RUN_CANCELLED'});
    return refusal(st);
   }

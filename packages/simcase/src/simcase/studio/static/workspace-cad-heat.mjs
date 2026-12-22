@@ -10,6 +10,7 @@ import {refusalError,refusalFacesButton} from './workspace-cad-mesh.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {bodyRows,runStatus} from './workspace-cad-materials.mjs';
 import {startCadRun,isStudyRecord,estimateCadRun} from './workspace-cad-run.mjs';
+import {keepAmounts} from './workspace-cad-amounts.mjs';
 import {studyText} from './workspace-cad-studies.mjs';
 import {cadContacts,cadContactWarning,cadContactWarningText} from './workspace-cad-contacts.mjs';
 import {bodySurface,fieldBodies} from './workspace-cad-body-surface.mjs';
@@ -51,7 +52,8 @@ export function createCadHeatControls(){
   job=startCadRun({post:ctx.request,get:ctx.get,doc:ran,study,settings,unconfirmed,reuse,onUpdate:st=>{
    jobState=reuse===false?{...st,fresh:true}:st;
    if(st.status==='done'){
-    if(isStudyRecord(st.record,study)){records.push(st.record);shown=records.length-1;ctx.onHistory();}
+    // version 16 section 16: the run's amounts, kept beside its record (none: nothing to compare)
+    if(isStudyRecord(st.record,study)){keepAmounts(st.record,st.amounts??null);records.push(st.record);shown=records.length-1;ctx.onHistory();}
     else jobNotice={en:'The run answered with a record of another kind.',ko:'실행이 다른 종류의 기록으로 답했습니다.'};
     job=null;
    }else if(st.status==='refused'||st.status==='notice'){jobNotice=st.words;job=null;}
@@ -141,6 +143,7 @@ export function createCadHeatControls(){
     if(ticket!==generation)return;
     if(!reply.ok)throw refusalError(reply,old?.document??doc,word('Invalid heat result.','열해석 결과를 확인할 수 없습니다.'),word,settings.h_mm);
     if(!isCadHeatRecord(reply.record))throw new Error(word('Invalid heat result.','열해석 결과를 확인할 수 없습니다.'));
+    keepAmounts(reply.record,reply.amounts??null);
     if(old){records[replace]=reply.record;shown=replace;}
     else{records.push(reply.record);shown=records.length-1;}
     ctx.onHistory();
