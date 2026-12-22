@@ -68,6 +68,13 @@ class ExplicitDynamics3DResult(ResultSurface):
     time_step the step of the last step before it (s). reaction_force (S, N, 3) holds the force (N) the
     prescribed components exert at each output time (zero elsewhere): M a - (f_ext - f_int) there, a from the
     last half-step. step_count counts the steps taken and rollback_count the returns to a checked state.
+
+    interpolated (S,) marks the outputs that fall between two steps of the integrator: they are post-processed
+    states, not states of the integrator. Their displacement and velocity are the cubic Hermite interpolation of
+    the two bracketing steps (fourth order in the step for u, third for v; prescribed displacements take their
+    history); their kinetic and strain energies and momenta are those of that state, while external_work,
+    dissipated_energy, impulse, reaction_force and energy_balance_error are interpolated linearly between the two
+    steps, so energy_balance_error at an interpolated output lies between two values of the integrator's own.
     """
 
     time: np.ndarray
@@ -84,6 +91,7 @@ class ExplicitDynamics3DResult(ResultSurface):
     stable_time_step: np.ndarray
     time_step: np.ndarray
     reaction_force: np.ndarray
+    interpolated: np.ndarray
     step_count: int
     rollback_count: int
 
@@ -271,6 +279,14 @@ class _Body:
         return k.reshape(12, 12)
 
 
+def _hermite(u0, v0, u1, v1, dt, q):
+    """Cubic Hermite interpolation at t0 + q dt of a state given by (u, v) at t0 and t0 + dt: (u, du/dt)."""
+    h00, h10, h01, h11 = 2*q**3 - 3*q**2 + 1, q**3 - 2*q**2 + q, -2*q**3 + 3*q**2, q**3 - q**2
+    d00, d10, d01, d11 = 6*q**2 - 6*q, 3*q**2 - 4*q + 1, -6*q**2 + 6*q, 3*q**2 - 2*q
+    return (h00*u0 + h10*dt*v0 + h01*u1 + h11*dt*v1,
+            (d00*u0 + d10*dt*v0 + d01*u1 + d11*dt*v1)/dt)
+
+
 def _cofactor(f):
     """The cofactor matrix det(F) F^-T and det F of (T, 3, 3) deformation gradients, written out."""
     cof = np.empty_like(f)
@@ -396,18 +412,20 @@ def solve_explicit_dynamics_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
 
     prescribed_displacement (m) and prescribed_velocity (m/s): {(node, component): number or callable(t)}; a
     component in at most one of them; the velocity of a prescribed displacement is the central difference of its
-    history. initial_displacement (m) and initial_velocity (m/s): (N, 3) arrays, zero by default (a prescribed
-    component takes its prescribed value). body_force_density (N/m^3 of reference volume) and traction ({exterior tag: Pa of reference area}):
-    vectors or callables field(points, t) of the reference node positions (P, 3) and the time, returning (P, 3)
-    or a vector; dead loads on the reference configuration, lumped to the nodes like the mass (V/4 per element
-    node, A/3 per face node). mass_proportional_damping_coefficient
-    alpha (1/s): the force -alpha M v on the free components.
+    history (one-sided at time[0] and time[-1], so the history is only evaluated inside the run).
+    initial_displacement (m) and initial_velocity (m/s): (N, 3) arrays, zero by default (a prescribed component
+    takes its prescribed value). body_force_density (N/m^3 of reference volume) and traction ({exterior tag: Pa of
+    reference area}): vectors or callables field(points, t) of the reference node positions (P, 3) and the time,
+    returning (P, 3) or a vector; dead loads on the reference configuration, lumped to the nodes like the mass (V/4
+    per element node, A/3 per face node). mass_proportional_damping_coefficient alpha (1/s): the force -alpha M v
+    on the free components. Every mesh node must belong to a tetrahedron.
 
     time_step: None (automatic, safety_factor times the stable-step estimate, re-estimated every
-    ESTIMATE_INTERVAL steps and at each output) or a fixed step in s, refused if above the estimate. Each output
-    interval is divided into equal steps no larger than that step (an output interval that is not a multiple of a
-    fixed step shortens all of its steps alike, never only the last). If a later
-    estimate falls below the automatic step just used, the run returns to the last checked state and continues
+    ESTIMATE_INTERVAL steps and at each output landed on) or a fixed step in s, refused if above the estimate. The
+    step never increases within a run. Output intervals that are a whole number of steps are landed on with that
+    constant step; after the first one that is not, outputs between two steps are cubic Hermite interpolations of
+    them (result.interpolated), and the last output is landed on with equal steps no larger than the step. If a
+    later estimate falls below the automatic step just used, the run returns to the last checked state and continues
     with the new estimate (at most ROLLBACK_LIMIT times in a row); a fixed step above a later estimate stops the
     run. An element with det F <= 0 stops the run. Both stops raise ExplicitDynamicsError.
     """
@@ -480,30 +498,35 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     f_ext = loads(t, n).ravel()
     f_int = f_int.ravel()
     record = {k: [] for k in ("time", "u", "v", "k", "w", "ext", "damp", "err", "lin", "ang", "imp", "est", "dt",
-                              "reaction")}
+                              "reaction", "interp")}
     last_reaction = [np.zeros(3*n)]
     acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3))
     start_energy = 0.5*float(mass @ (v*v)) + energy
     last_dt = [0.0]
 
-    def store(t, u, v, energy, estimate):
+    def store(t, u, v, energy, estimate, interpolated=False, books=None):
+        """Append an output. books = (ext, damp, imp, err, reaction) overrides the current values (interpolation)."""
         x = body.nodes + u.reshape(-1, 3)
         mv = (mass*v).reshape(-1, 3)
         kin = 0.5*float(mass @ (v*v))
+        ext, damp, imp, err, reaction = books if books is not None else (
+            acc["ext"], acc["damp"], acc["imp"].copy(), kin + energy - acc["ext"] + acc["damp"] - start_energy,
+            last_reaction[0])
         record["time"].append(t)
         record["u"].append(u.reshape(-1, 3).copy())
         record["v"].append(v.reshape(-1, 3).copy())
         record["k"].append(kin)
         record["w"].append(energy)
-        record["ext"].append(acc["ext"])
-        record["damp"].append(acc["damp"])
-        record["err"].append(kin + energy - acc["ext"] + acc["damp"] - start_energy)
+        record["ext"].append(ext)
+        record["damp"].append(damp)
+        record["err"].append(err)
         record["lin"].append(mv.sum(axis=0))
         record["ang"].append(np.cross(x, mv).sum(axis=0))
-        record["imp"].append(acc["imp"].copy())
+        record["imp"].append(imp)
         record["est"].append(estimate)
         record["dt"].append(last_dt[0])
-        record["reaction"].append(last_reaction[0].reshape(-1, 3).copy())
+        record["reaction"].append(reaction.reshape(-1, 3).copy())
+        record["interp"].append(interpolated)
 
     def result():
         if not record["time"]:
@@ -514,10 +537,11 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             strain_energy=arrays["w"], external_work=arrays["ext"], dissipated_energy=arrays["damp"],
             energy_balance_error=arrays["err"], linear_momentum=arrays["lin"], angular_momentum=arrays["ang"],
             impulse=arrays["imp"], stable_time_step=arrays["est"], time_step=arrays["dt"],
-            reaction_force=arrays["reaction"], step_count=steps[0], rollback_count=rollbacks_total[0])
+            reaction_force=arrays["reaction"], interpolated=arrays["interp"].astype(bool), step_count=steps[0],
+            rollback_count=rollbacks_total[0])
         for name in ("time", "displacement", "velocity", "kinetic_energy", "strain_energy", "external_work",
                      "dissipated_energy", "energy_balance_error", "linear_momentum", "angular_momentum",
-                     "impulse", "stable_time_step", "time_step", "reaction_force"):
+                     "impulse", "stable_time_step", "time_step", "reaction_force", "interpolated"):
             getattr(out, name).flags.writeable = False
         return out
 
@@ -530,31 +554,74 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     steps = [0]
     rollbacks_total = [0]
     store(t, u, v, energy, estimate)
+    last = len(times) - 1
+
+    def commensurate(span, step):
+        k = round(span/step)
+        return k if k >= 1 and abs(span - k*step) <= 1e-9*span else 0
+
+    # The step of the run, h, never increases: a step that changes back and forth (unequal output intervals, an
+    # estimate that follows a vibration) pumps energy into a mode at any step size. Each output interval that is a
+    # whole number of steps is landed on exactly; the others are passed with steps of h, and the outputs inside a
+    # step are interpolated. The last output is always landed on, with equal steps. plan is (goal, steps left)
+    # for a landing, or None between plans; free marks steps of h without a landing goal.
+    h = None
+    plan = None
+    on_output = True
     checkpoint = None
     since_check = 0
     rollbacks = 0
     max_used = 0.0
     output = 1
     while output < len(times):
-        target = float(times[output])
         if checkpoint is None:
             checkpoint = (t, u.copy(), v.copy(), f_int.copy(), f_ext.copy(), energy, dict(acc, imp=acc["imp"].copy()),
-                          steps[0], output, {k: len(x) for k, x in record.items()})
+                          steps[0], output, {k: len(x) for k, x in record.items()}, h,
+                          None if plan is None else list(plan), on_output, last_reaction[0].copy())
             max_used = 0.0
         cap = fixed_step if fixed_step is not None else safety_factor*estimate
-        remaining = target - t
-        # equal steps up to the next output: a short landing step next to full ones excites the highest mode
-        # (the products of maps with different steps are not stable near the limit)
-        count = max(1, int(np.ceil(remaining/cap*(1 - 1e-12))))
-        dt = remaining/count
-        landing = count == 1
-        final = landing and output == len(times) - 1
+        if h is None:
+            # a step that divides the median output interval: a uniform list is landed on at every output, and a
+            # single short interval does not set a small step for the whole run
+            span = float(np.median(np.diff(times)))
+            h = span/max(1, int(np.ceil(span/cap*(1 - 1e-12))))
+        if plan is None:
+            span = float(times[output]) - t
+            k = commensurate(span, h) if on_output else 0
+            if output == last:
+                plan = [last, max(1, int(np.ceil((float(times[last]) - t)/h*(1 - 1e-12))))]
+            elif k:
+                plan = [output, k]
+            else:
+                plan = [None, 0]
+        if plan[0] is None and t + h*(1 + 1e-9) >= float(times[last]):
+            plan = [last, max(1, int(np.ceil((float(times[last]) - t)/h*(1 - 1e-12))))]
+        if plan[0] is not None:
+            goal_time = float(times[plan[0]])
+            dt = (goal_time - t)/plan[1]
+            if dt > cap*(1 + 1e-12):
+                # the estimate fell below the step: finish this landing with equal steps under it, then keep a step
+                # that divides the next output interval (uniform lists stay commensurate)
+                plan[1] = max(1, int(np.ceil((goal_time - t)/cap*(1 - 1e-12))))
+                dt = (goal_time - t)/plan[1]
+                if plan[0] < last:
+                    span = float(times[plan[0] + 1]) - goal_time
+                    h = span/max(1, int(np.ceil(span/cap*(1 - 1e-12))))
+                else:
+                    h = dt
+            landing = plan[1] == 1
+        else:
+            if h > cap*(1 + 1e-12):
+                h = cap
+            dt = h
+            landing = False
+        final = landing and plan[0] == last
+        t_new = goal_time if landing else t + dt
         # first half-step
         a = (f_ext - f_int)/mass
         damp = alpha*dt/4
         v_half = np.where(free, ((1 - damp)*v + 0.5*dt*a)/(1 + damp), v + 0.5*dt*a)
         u_new = u + dt*v_half
-        t_new = t + dt if not landing else target
         t_mid = 0.5*(t + t_new)
         for k in pv_keys:
             v_half[k] = pv[k](t_mid)
@@ -584,6 +651,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         # reaction forces on prescribed components over each half-step, and the bookkeeping
         r1 = np.where(free, 0.0, mass*(v_half - v)/(0.5*dt) - (f_ext - f_int))
         r2 = np.where(free, 0.0, mass*(v_new - v_half)/(0.5*dt) - (f_ext_new - f_int_new))
+        before = (acc["ext"], acc["damp"], acc["imp"].copy(),
+                  0.5*float(mass @ (v*v)) + energy - acc["ext"] + acc["damp"] - start_energy, last_reaction[0])
         du = u_new - u
         acc["ext"] += 0.5*float((f_ext + f_ext_new) @ du)
         acc["ext"] += 0.5*dt*float(r1 @ (0.5*(v + v_half)) + r2 @ (0.5*(v_half + v_new)))
@@ -593,6 +662,26 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         acc["imp"] += (0.5*dt*(f_ext + f_ext_new + r1 + r2)).reshape(-1, 3).sum(axis=0)
         if _hook is not None:
             _hook(t_new, u_new, v_new)
+        # outputs strictly inside this step: cubic Hermite interpolation of the two states
+        while output < len(times) and not (landing and output == plan[0]) and float(times[output]) < t_new:
+            tau = float(times[output])
+            q = (tau - t)/dt
+            u_i, v_i = _hermite(u, v, u_new, v_new, dt, q)
+            for k in pd_keys:
+                u_i[k] = pd[k](tau)
+            for k in pv_keys:
+                v_i[k] = pv[k](tau)
+            try:
+                w_i = body.internal(u_i.reshape(-1, 3))[1]
+            except _Inverted:
+                w_i = (1 - q)*energy + q*energy_new
+            after_err = 0.5*float(mass @ (v_new*v_new)) + energy_new - acc["ext"] + acc["damp"] - start_energy
+            books = ((1 - q)*before[0] + q*acc["ext"], (1 - q)*before[1] + q*acc["damp"],
+                     (1 - q)*before[2] + q*acc["imp"], (1 - q)*before[3] + q*after_err,
+                     (1 - q)*before[4] + q*r2)
+            last_dt[0] = dt
+            store(tau, u_i, v_i, w_i, estimate, interpolated=True, books=books)
+            output += 1
         t, u, v, f_int, f_ext, energy = t_new, u_new, v_new, f_int_new, f_ext_new, energy_new
         last_reaction[0] = r2
         steps[0] += 1
@@ -600,6 +689,12 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         max_used = max(max_used, dt)
         since_check += 1
         reached = landing
+        if landing:
+            on_output = True
+        else:
+            on_output = False
+            if plan[0] is not None:
+                plan[1] -= 1
         if since_check >= ESTIMATE_INTERVAL or reached:
             since_check = 0
             try:
@@ -618,8 +713,12 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                     raise ExplicitDynamicsError(
                         f"the stable step kept falling below the step used ({ROLLBACK_LIMIT} returns in a row) at "
                         f"t = {t:.9g} s", result=failed(t, u, v, energy, estimate))
-                (t, u, v, f_int, f_ext, energy, acc_saved, steps[0], output, lengths) = checkpoint
+                (t, u, v, f_int, f_ext, energy, acc_saved, steps[0], output, lengths, _, plan, on_output,
+                 reaction_saved) = checkpoint
+                # the step stays as small as it became (it never increases); the plan is rebuilt under the new estimate
                 u, v, f_int, f_ext = u.copy(), v.copy(), f_int.copy(), f_ext.copy()
+                plan = None if plan is None else list(plan)
+                last_reaction[0] = reaction_saved.copy()
                 acc.update(acc_saved, imp=acc_saved["imp"].copy())
                 for key, length in lengths.items():
                     del record[key][length:]
@@ -630,4 +729,5 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         if reached:
             store(t, u, v, energy, estimate)
             output += 1
+            plan = None
     return result()
