@@ -38,9 +38,11 @@ changing `Cargo.lock` or the toolchain, regenerate the license notices with
 `tools/requirements-py312-linux.txt` pins the validation tools and their transitive
 dependencies, not the packages' runtime requirements. Update pins deliberately
 in a reviewed change and rerun the source and distribution checks. Package
-metadata declares Python >=3.12 and lists the 3.12 classifier only. The required CI tests
+metadata declares Python >=3.12 and lists the 3.12, 3.13 and 3.14 classifiers. The required CI tests
 Python 3.12; a weekly report-only workflow runs the non-slow suite on 3.13 and 3.14
-([Newer Python versions](#newer-python-versions-report-only)). The lower bounds
+([Newer Python versions](#newer-python-versions-report-only)), and the whole suite passed once on both on
+Linux x86_64 ([Full suite on newer Pythons](#full-suite-on-newer-pythons-manual)). macOS and Windows are not
+tested on 3.13 and 3.14. The lower bounds
 numpy 1.26, scipy 1.11.2, shapely 2.0.2 and matplotlib 3.8 are the first
 releases with Python 3.12 wheels. The non-slow suite passed on exactly those
 versions once, by hand (2026-10-21, Linux, Python 3.12); CI tests only the pins.
@@ -1410,8 +1412,8 @@ itself). The meshloom file must match `SHA256SUMS`. meshloom and meshine must im
 built as the package's version. `tests/meshloom` and `tests/meshine` (`-m "not slow"`) must pass with no skip under
 `tests/meshloom`. A second install with the kernel file removed must keep `meshine`'s 2D mesher and extruder working,
 and `generate3d` must raise `KernelUnavailable`. It uploads, tags and releases nothing, and it is not a required check.
-3.12 is the supported version and 3.15 the newest CPython the dependencies publish wheels for; 3.13 and 3.14 are not
-tested.
+It installs on 3.12, the oldest supported version, and 3.15, the newest CPython the dependencies publish wheels for; it
+does not install on 3.13 and 3.14.
 
 The `CAD worker wheels` workflow (`.github/workflows/cad-worker-wheels.yml`) checks the CAD worker's
 platform wheels. It runs only on manual dispatch, publishes nothing and is not a required check.
@@ -1525,8 +1527,8 @@ resident memory from GNU time, in GB = 10^6 kB):
 
 So the full suite on 3.13 and 3.14 is not recorded as passing: one slow study did
 not complete on a 15 GB machine on any version. No product code raised a
-DeprecationWarning on either version. The classifiers stay at 3.12 until the full
-suite passes on both. The first releases with cp313 / cp314 wheels on Linux, macOS
+DeprecationWarning on either version. The classifiers stayed at 3.12 until the full
+suite passed on both ([below](#full-suite-on-newer-pythons-manual)). The first releases with cp313 / cp314 wheels on Linux, macOS
 and Windows are numpy 2.1.0 / 2.3.2, scipy 1.14.1 / 1.16.1, shapely 2.0.6 / 2.1.2,
 matplotlib 3.9.2 / 3.10.5, pyamg 5.2.1 / 5.4.0 and PyYAML 6.0.2 / 6.0.3; every pin
 in the Linux set has both, torch 2.14.1+cpu from the PyTorch CPU index included,
@@ -1559,6 +1561,23 @@ Per part, the `python-full-<python>-<k>-of-18` artifact holds:
 - `pip freeze`.
 
 The step summary shows the CPU, the memory and the pytest tally.
+
+Recorded runs, both at the full selection (slow studies included), with the 3.12 control:
+
+| Run | Commit | 3.12.14 | 3.13.18 | 3.14.6 | Verdict |
+|---|---|---|---|---|---|
+| 50966776324 | `6d1eb8ba3` | 28,575 passed, 0 failed, 814 skipped | 28,571 passed, 4 failed, 814 skipped | 28,571 passed, 4 failed, 814 skipped | **registered, not met** on 3.13 and 3.14 |
+| 51015263265 (2026-12-22) | `3884e2ac4` | 29,004 passed, 0 failed, 814 skipped | 29,004 passed, 0 failed, 814 skipped | 29,004 passed, 0 failed, 814 skipped | met on both |
+
+In the first run the four failures on each newer version were meshio's live readings of VTU files with an
+AppendedData section, which meshio 5.3.5 cannot read from CPython 3.13.13 and 3.14.4 (gh-145264); they pass on
+3.12. Those readings became stored values made on CPython 3.12 (see the
+[simcase overview](packages/simcase/overview.md)), and the second run passed. In both runs the 814 skips are the
+same tests for the same reasons on all three versions, among them the tests that need the CAD worker. No part was
+killed or stopped by its limit; the longest part took 82 minutes, on standard `ubuntu-24.04` runners with 4 CPUs
+and 16 GB of memory. The only DeprecationWarnings came from scikit-fem, on 3.12 as well. On this record the nine
+distributions list the 3.13 and 3.14 classifiers. What was checked is the full test suite on Linux x86_64;
+3.13 and 3.14 on macOS and Windows are not tested.
 
 ### CAD on macOS and Windows
 
