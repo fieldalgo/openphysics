@@ -320,3 +320,5 @@ from .mechanics_explicit3d_examples import EXPLICIT_BAR_IMPACT, EXPLICIT_SPHERE_
 EXAMPLES.update(explicit_bar_impact=EXPLICIT_BAR_IMPACT, explicit_sphere_indentation=EXPLICIT_SPHERE_INDENTATION)
 from .species_transport2d_examples import SPECIES_TUBULAR_REACTOR
 EXAMPLES.update(species_tubular_reactor=SPECIES_TUBULAR_REACTOR)
+from .mechanics_fracture2d_examples import PHASE_FIELD_EDGE_CRACK
+EXAMPLES.update(phase_field_edge_crack=PHASE_FIELD_EDGE_CRACK)
