@@ -25,6 +25,10 @@ from cad_iges_cards import MIRROR_FORMS, assembly, box, d_plate, half_cylinder, 
 
 from simcase.studio import cad_replay  # noqa: E402
 
+# v16 section 4.6 (Q13): the sentence an IGES import refused for a part that does not close ends with
+STEP_HINT = ("The IGES file is read at the resolution it states; the same part saved as a STEP file, which keeps "
+             "its system's own tolerances, may read where this file does not.")
+
 
 def worker_path():
     return os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
@@ -566,6 +570,7 @@ def test_plates_whose_holes_take_opposite_sides_of_their_outer_loops_need_repair
     assert any("SmBrep::Test #98" in w for w in reply["warnings"]), reply["warnings"]
     result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="plate.igs"))
     assert (result["ok"], result["code"], result["params"]["reason"]) == (False, "CAD_IMPORT", "invalid"), result
+    assert result["refused"].endswith(STEP_HINT), result["refused"]
 
 
 @pytest.mark.parametrize("noisy", [None, "bottom", "top"])
@@ -634,3 +639,17 @@ def test_a_step_face_set_sharing_edges_three_ways_is_refused_as_nonmanifold(work
     assert reply["params"]["faces"] == [227, 294, 319]
     for face in reply["params"]["faces"]:
         assert f"#{face}=ADVANCED_FACE(" in text
+
+
+def test_an_iges_part_that_does_not_close_is_refused_with_the_step_hint(worker):
+    """v16 section 4.6 (Q13): the worker reads an IGES file at the resolution the file states and refuses a part
+    that does not close there; the refusal says that the same part saved as STEP may read. The box of six
+    trimmed planes with its top left out is listed as a surface model, and importing it is refused as open,
+    the message ending with that sentence after the reader's own."""
+    text, _ = sewn_box(leave_out=5)
+    reply = iges_list(worker, text)
+    [solid] = reply["solids"]
+    assert (solid["closed"], solid["open_kind"]) == (False, "surface_model")
+    result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="box.igs"))
+    assert (result["ok"], result["code"], result["params"]["reason"]) == (False, "CAD_IMPORT", "open"), result
+    assert result["refused"] == "The solid read is not closed. " + STEP_HINT, result["refused"]
