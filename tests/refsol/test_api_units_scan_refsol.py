@@ -37,7 +37,10 @@ def _case(module, name, **kwargs):
 
 def _instances(mod):
     import numpy as np
-    from refsol import transient_heat_multilayer as ml, transient_heat_robin as rb
+    from refsol import reacting_species as rs, transient_heat_multilayer as ml, transient_heat_robin as rb
+    if mod is rs:
+        return {"RotatingGaussian": rs.rotating_gaussian(angular_velocity=6.283185307179586, diffusion_coefficient=1e-4,
+                                                         length=0.05, position=(0.25, 0.0), reference_concentration=1.0)}
     if mod is ml:
         return {"LayeredWall": ml.LayeredWall(position=[0., .01, .03], thermal_conductivity=[45., .5],
                                               volumetric_heat_capacity=[3.6e6, 1.2e6])}
@@ -554,11 +557,34 @@ _HOMOGENIZATION = [
     ("homogenization", "voigt_reuss_stiffness_3d", dict(**_EPAIR, length=(1.0, 0.5))),
     ("homogenization", "equal_shear_stiffness_3d", dict(**_EQUAL_SHEAR, length=(1.0, 0.5))),
 ]
+_SPECIES = [
+    ("reacting_species", "danckwerts_reactor", dict(length=0.1, advection_velocity=(1e-3, 0.0), diffusion_coefficient=1e-5,
+                                                    first_order_rate_constant=1e-2, reference_concentration=1.0)),
+    ("reacting_species", "thiele_slab", dict(thickness=1e-3, diffusion_coefficient=1e-9, first_order_rate_constant=4e-3,
+                                             prescribed_concentration=1.0)),
+    ("reacting_species", "thiele_cylinder", dict(radius=1e-3, diffusion_coefficient=1e-9, first_order_rate_constant=4e-3,
+                                                 prescribed_concentration=1.0)),
+    ("reacting_species", "linear_network_slab", dict(length=1e-3, diffusion_coefficient=[1e-9, 2e-9],
+                                                     first_order_rate_constant=[[0.0, 3e-6], [1e-6, 0.0]],
+                                                     prescribed_concentration=[1.0, 0.0])),
+    ("reacting_species", "fisher_kpp_front_speed", dict(diffusion_coefficient=1e-4, first_order_rate_constant=1.0,
+                                                        time=30.0)),
+    ("reacting_species", "fisher_kpp_front_position", dict(diffusion_coefficient=1e-4, first_order_rate_constant=1.0,
+                                                           time=[20.0, 30.0])),
+    ("reacting_species", "taylor_aris_dispersion", dict(gap=1e-3, diffusion_coefficient=1e-6,
+                                                        advection_velocity=(0.02, 0.0))),
+    ("reacting_species", "rotating_gaussian", dict(angular_velocity=6.283185307179586, diffusion_coefficient=1e-4,
+                                                   length=0.05, position=(0.25, 0.0), reference_concentration=1.0)),
+    ("reacting_species", "RotatingGaussian.centre", dict(time=0.3)),
+    ("reacting_species", "RotatingGaussian.concentration", dict(points=P2, time=0.3)),
+    ("reacting_species", "outflow_layer", dict(points=P2, length=1.0, advection_velocity=(1.0, 0.0),
+                                               diffusion_coefficient=0.1, prescribed_concentration=(0.0, 1.0))),
+]
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
                 + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR + _BUCKLING + _STOKES + _POROELASTICITY + _PIEZO
                 + _MAGNET + _ACOUSTICS + _VIEW + _ELASTICITY3D + _EDDY3D + _STOKES3D + _HOMOGENIZATION
-                + _TM0 + _EDDYAX + _MINDLIN}
+                + _TM0 + _EDDYAX + _MINDLIN + _SPECIES}
 STRING_CASES.update(_LAMINATED)
 
 
