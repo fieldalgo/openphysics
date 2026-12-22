@@ -40,6 +40,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Heat | [NAFEMS axisymmetric steady: an annulus with a heated band](#nafems-axisymmetric-steady-an-annulus-with-a-heated-band) (this page) | [`verification_heated_annulus.py`](../../../examples/galerkin/verification_heated_annulus.py) |
 | Heat | [NAFEMS T4: conduction with convection](public_benchmarks.md) | — |
 | Flow | [A skewed lid-driven cavity](#a-skewed-lid-driven-cavity) (this page) | [`verification_skewed_cavity.py`](../../../examples/galerkin/verification_skewed_cavity.py) |
+| Flow | [A triangular lid-driven cavity](#a-triangular-lid-driven-cavity) (this page) | [`verification_triangular_cavity.py`](../../../examples/galerkin/verification_triangular_cavity.py) |
 | Flow | [Schäfer–Turek 2D-1 and 3D-1Z: flow past a cylinder](public_benchmarks.md) | — |
 | Flow | [Lid-driven cavity at Re = 1000](public_benchmarks.md) | — |
 | Electromagnetics | [Resonances of the thick L-shape](#resonances-of-the-thick-l-shape) (this page) | [`verification_l_cavity_maxwell.py`](../../../examples/galerkin/verification_l_cavity_maxwell.py) |
@@ -322,6 +323,27 @@ verdict stays with the reading of the script.
 
 `solve_navier_stokes` returns the velocity; the script finds ψ from the flow through every element edge. A solve at n = 128 needs several
 gigabytes of memory. The test runs 45°, Re = 100 at n = 16 and 32 and allows 3 %.
+
+### A triangular lid-driven cavity
+
+The cavity is the equilateral triangle with corners (−√3, 1), (√3, 1) and (0, −2). Its top side moves with speed 1, and Re = 1/ν.
+**Compared with the main eddy computed by Erturk and Gokcol (2007) on a 512 × 512 grid**
+([arXiv:physics/0502149](https://arxiv.org/abs/physics/0502149), Table 1; read from the paper itself).
+
+| Re | ψ published | n = 32 | n = 64 | n = 128 | Difference | Place published | Place, n = 128 |
+|---|---|---|---|---|---|---|---|
+| 100 | −0.2482 | −0.24845 | −0.24843 | −0.24843 | +0.09 % | (0.3315, 0.3555) | (0.3334, 0.3573) |
+| 500 | −0.2774 | −0.28079 | −0.27791 | −0.27781 | +0.15 % | (0.1319, 0.2207) | (0.1323, 0.2177) |
+
+| Criterion, fixed before the run | Measured at n = 128 | Verdict |
+|---|---|---|
+| F3-a: ψ within 1.5 % | 0.15 % at most | met |
+| F3-b: the place within 0.02 in x and y | 0.0030 at most | met |
+| F3-c: every change of ψ falls with the mesh size | yes | met |
+
+With 16 elements per side Newton's method does not converge at Re = 500, so meshes below 32 run Re = 100 only. The script puts the nodes of the
+lid at exactly y = 1: with prescribed velocity on the whole boundary, the solver refuses a lid that rounding leaves uneven by 10⁻¹⁶. The test runs Re = 100
+at n = 16 and 32 and allows 3 %.
 
 ## Electromagnetics
 
