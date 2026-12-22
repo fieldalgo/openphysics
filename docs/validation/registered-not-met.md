@@ -1023,10 +1023,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Its large quadrature value acts as a weak penalty on `u_r` at the axis, which explains why turning the condition off does not break the case."
   - **Next action:** not documented
   - **Impact:** 2D Stokes flow (Taylor–Hood): not established: "the axis values of `u_r` or the H1 order must reveal the missing condition"
-- **Item** ([Limits](../packages/galerkin/stokes.md#limits)): - Axisymmetric form: no test detects a missing axis condition `u_r = 0`. Two registered injections that turn it off were not met: on these smooth cases the hoop term's large axis entries act as a penalty that holds `u_r` near zero by itself, so the condition and its absence give the same orders. The condition is always imposed; the tests that cover it are the refusals and the exact Hagen–Poiseuille case. The registered sphere-drag order was not met on the first ladder (1.51) and met on the registered next ladder (1.82, 1.94); the first verdict stands.
+- **Item** ([Limits](../packages/galerkin/stokes.md#limits)): - Axisymmetric form: the convergence orders do not show a missing axis condition `u_r = 0`. Two registered injections that turn it off were not met: on these smooth cases the hoop term's large axis entries act as a penalty that holds `u_r` near zero by itself, so the condition and its absence give the same orders. The condition is always imposed; a test that reads `u_r` on the axis detects its absence. The registered sphere-drag order was not met on the first ladder (1.51) and met on the registered next ladder (1.82, 1.94); the first verdict stands.
   - **Cause:** "on these smooth cases the hoop term's large axis entries act as a penalty that holds `u_r` near zero by itself, so the condition and its absence give the same orders"
-  - **Next action:** not documented
-  - **Impact:** 2D Stokes flow (Taylor–Hood): not established: "no test detects a missing axis condition `u_r = 0`"
+  - **Next action:** "a test that reads `u_r` on the axis detects its absence"
+  - **Impact:** 2D Stokes flow (Taylor–Hood): not established: "Two registered injections that turn it off were not met"
 
 ### [stokes3d.md](../packages/galerkin/stokes3d.md)
 
