@@ -71,7 +71,8 @@ runs: every run, and every point of a sweep, replays its whole document.
 
 - The worker reads an IGES file through the pinned kernel, which restates its solids (186) and trimmed
   or bounded surfaces (144, 143) as a STEP exchange; the STEP path above then reads that exchange,
-  repair included. Studio and the document format do not offer IGES yet.
+  repair included. In Studio, File › Import CAD file… reads them as it reads STEP files
+  ([workspace](workspace.md)).
 - **Tolerance.** An IGES file states one resolution for the whole model (Global parameter 19), and the
   reader cuts it to 0.05 mm, while a STEP file states the tolerances its own system kept. So a part that
   closes only in a narrow window near its original tolerance can replay from STEP and read as needing
