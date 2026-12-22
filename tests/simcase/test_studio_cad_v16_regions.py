@@ -207,3 +207,15 @@ def test_two_independent_free_form_faces_in_contact_stay_refused(worker):
     doc["next_id"] = 200
     reply = meshed(doc, 1.0)
     assert (reply.get("code"), reply.get("params")) == ("CAD_MESH_UNSUPPORTED", {"reason": "contact", "bodies": ["body3", "body24"]})
+
+
+def test_an_enclosure_in_pieces_is_refused(worker):
+    """Section 6.1, one command one body: a 20 x 10 x 2 plate in the smallest cylinder about x that holds it, at
+    margin 0, leaves four pieces that meet only along the plate's long edges; refused `pieces` with their count
+    and the bodies of `around`. With an axial margin it is one body, pi r^2 (20 + 2) less the plate."""
+    plate = E.doc([E.rect("s1", "XY", 0, 0, 20, 10, "A"), E.ext("e2", "s1", "body3", "new", 2)])
+    reply = replayed(plate, enclosure(shape="cylinder", axis="x", margin={"radial": 0, "axial": [0, 0]}))
+    assert (reply["ok"], reply["code"], reply["path"]) == (False, "CAD_ENCLOSURE", "/commands/2")
+    assert reply["params"] == {"reason": "pieces", "count": 4, "bodies": ["body3"]}
+    air = body(replayed(plate, enclosure(shape="cylinder", axis="x", margin={"radial": 0, "axial": [1, 1]})), "body51")
+    assert air["measure"]["volume"] == pytest.approx(math.pi * (100 + 4) / 4 * 22 - 400, rel=1e-12)
