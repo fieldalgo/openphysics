@@ -9,7 +9,7 @@ first round: what a STEP file brings into a model (stage 8b), the operations tha
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 Studio and the CAD worker do not read or write version 16 yet. The tracks of section 13 implement it, and
 the acceptance cases are registered apart from them (section 12). The user decided Q3, Q5 and Q9 on 2026-12-22
-(stay within the pinned kernel), and the coordinator Q1, Q2, Q4, Q6 to Q8 and Q12; Q4a, Q10, Q11 and Q13 wait for tracks B, C and F
+(stay within the pinned kernel) and Q10, and the coordinator Q1, Q2, Q4, Q6 to Q8 and Q12; Q4a, Q11 and Q13 wait for tracks B, C and F
 (section 14). A later change may amend this page. The amending change must edit this
 page, its Korean counterpart and the affected tests together.
 
@@ -428,6 +428,7 @@ faces two bodies share one surface of the mesh, imprinted on both (version 6 sec
 | features of sections 5 and 6 in one part | counted with every feature in version 8's feature limit | version 8's |
 | worker time | version 7's 20 s plus 3 s per MiB, the replay for meshing 30 s ([stage 7c section 3.6](cad_stage7c.md#36-the-replay-for-meshing-waits-30-s)); a clean-up feature counts toward the replay that holds it | `CAD_WORKER` `timeout` |
 | imported assembly | 64 instances, 32 part definitions (version 13) | `CAD_IMPORT` `assembly_size` |
+| surface samples of the gap check, per pair of bodies (section 9) | 200 000, both bodies together; past it the samples are spaced wider | none: the check stays exact at any spacing |
 
 Each value marked **(to be measured)** is fixed by track B's measurement before implementation lands: the
 time one operation takes on the largest registered case, with the margin [stage 7c section 3.4](cad_stage7c.md#34-x3s-worker-time-is-a-registered-timing-case) uses.
@@ -460,12 +461,22 @@ work. Until then it says the stage is planned.
 | `CAD_DEFEATURE` (new) | `too_many`, `kernel`, `disconnected`, `invalid` |
 | `CAD_ENCLOSURE` (new) | `empty`, `kernel`, `invalid` |
 | `CAD_CAVITY` (new) | `none`, `void`, `kernel` |
+| `CAD_MESH_UNSUPPORTED` | gains `gap` (below) |
 
-**Reserved: gaps without contact (Q10).** Two bodies that do not touch but lie within a small distance of
-each other are meshed today as separate bodies with empty space between them, and a run treats that space as
-a perfect insulator (no condition crosses it). Whether such a gap is refused before meshing, warned about in
-the run's notices, or left as it is, and at what distance, is decided after track C's measurement on the
-registered corpus; the code and its `params` (`bodies`, `gap_mm`, `limit_mm`) are reserved here.
+**Gaps without contact (Q10).** Two bodies that do not touch but lie within a small distance of each other
+were meshed as separate bodies with empty space between them, which a run treats as a perfect insulator (no
+condition crosses it) and whose mesh grows as the gap narrows. Such a gap is refused when the mesh is
+prepared, the user's decision of 2026-12-22: two bodies with no contact between them whose outer faces face
+each other (outward normals with a dot product below −0.9) closer than the limit are refused with
+`CAD_MESH_UNSUPPORTED` `gap`, `params` `{"bodies", "gap_mm", "limit_mm", "area_mm2", "faces"}`: the two
+bodies, the smallest gap found, the limit, the area of the first body's faces that face the second within
+the limit, and the two faces where the gap is smallest. The limit is 0.1 times the smaller of the two
+bodies' mesh sizes, each body's size being h or its own mesh size when that is smaller. Faces in contact
+are left out of the check, and the first such pair in body order is reported. The message says what to do:
+close the gap so that the bodies touch, or set a mesh size that fits the gap.
+
+A gap meant to be there, such as a thin clearance or a film between two parts, is refused all the same:
+thin-film and gap elements are out of scope in this version.
 
 Every new refusal is at `/commands/<i>` of the part (or part definition) that holds the feature, with
 `params.reason`, and leaves the model editable, as version 7's feature refusals do. Studio words each from
@@ -543,6 +554,10 @@ Answered:
 - **Q7 (coordinator).** `cavity` takes one void by index; regions enclosed by several bodies come in a later
   version (section 6.2).
 - **Q8 (coordinator).** The record versions are unchanged (section 11).
+- **Q10 (user, 2026-12-22).** Two bodies without contact whose outer faces face each other closer than 0.1
+  times the smaller of their mesh sizes are refused before meshing with `CAD_MESH_UNSUPPORTED` `gap`
+  (section 9). Models that were meshed before with such a gap are now refused; a gap meant to be there is
+  refused too, thin-film and gap elements being out of scope.
 - **Q9 (user, 2026-12-22).** Mid-surfaces, virtual topology beyond merging faces, and parametric links to
   other CAD systems are out of scope.
 - **Q1 (coordinator, on track F's survey).** IGES is read through the kernel's restatement as STEP; a solid
@@ -569,11 +584,6 @@ stands as written, so this page can be implemented with them open:
 - **Q4a (recognition tolerances).** The angle tolerance within which the worker takes two normals as equal
   (tangency of a fillet), and the position on the axis of the point given to `classify_point` (a hole or a
   boss), after tracks B and C measure them on the NIST MBE PMI test parts (section 5.2).
-- **Q10 (gaps without contact).** Whether a small gap between two bodies that are not in contact, which a
-  run now meshes silently as empty space, is refused or warned about (section 9). **Waits for** track C's
-  gap check on the registered corpus; until then such a gap is meshed as today and the reserved code of
-  section 9 is not raised. If Q10 is answered with a refusal, models that were meshed before become refused,
-  so that answer needs a separate user decision.
 - **Q11 (import preview).** Whether the worker adds `--step-preview` (section 10), a coarse triangulation and
   the free edges of a listed solid before import. **Waits for** track B's measurement of its time on the
   largest registered files; until then the request is not part of protocol 11.
