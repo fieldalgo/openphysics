@@ -82,6 +82,16 @@ def test_a_second_entry_without_type_is_refused_at_its_type(name):
     assert first_error(tree) == needs_type("second")
 
 
+@pytest.mark.parametrize("name", documents())
+@pytest.mark.parametrize("value, path", [(None, "physics"), ([], "physics"), ("x", "physics"), (3, "physics"),
+                                         ({"a": 3}, "physics.a"), ({"a": None}, "physics.a")])
+def test_a_physics_that_is_not_an_object_of_objects_is_refused_in_words(name, value, path):
+    """A geometry form that only some types read is refused after this, not by a crash on the missing entry."""
+    tree = documents()[name]
+    tree["physics"] = value
+    assert ("E-VALUE-FORM", path, "expected an object") in errors(tree)
+
+
 def test_the_first_entry_at_fault_is_the_one_named():
     tree = documents()["soi_strip"]
     tree["physics"] = {"a": {"type": "no.such.type"}, "b": {}}

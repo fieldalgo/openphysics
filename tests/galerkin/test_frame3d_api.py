@@ -173,3 +173,18 @@ def test_live_arrays_raise_type_error():
     import jax.numpy as jnp
     with pytest.raises(TypeError, match="NumPy or Python numbers"):
         solve_frame_3d(NODES, MEMBERS, held={0: "clamped"}, force={2: jnp.array([1.0, 0.0, 0.0])})
+
+
+def test_a_large_frame_buckles_at_the_same_bits_every_time():
+    """Above 3,000 unknowns buckling uses ARPACK: with a fixed start and its own generator two calls agree in every
+    bit, and a cantilever column of 510 members keeps Euler's load (shear lowers it by 3e-5 here)."""
+    count, length = 510, 3.0
+    section = rectangle_section(width=0.02, height=0.03, poisson_ratio=NU)
+    nodes = np.c_[np.linspace(0.0, length, count + 1), np.zeros((count + 1, 2))]
+    members = [beam(i, i + 1, section=section) for i in range(count)]
+    first, second = (solve_frame_buckling_3d(nodes, members, held={0: "clamped"}, force={count: (-1.0, 0, 0)},
+                                             mode_count=2, torsional_buckling=False) for _ in range(2))
+    for name in ("load_factor", "buckling_displacement", "buckling_rotation"):
+        assert getattr(first, name).tobytes() == getattr(second, name).tobytes(), name
+    euler = [math.pi ** 2 * E * i / (4.0 * length ** 2) for i in sorted(section.second_moment_of_area)]
+    np.testing.assert_allclose(first.load_factor, euler, rtol=1e-4)

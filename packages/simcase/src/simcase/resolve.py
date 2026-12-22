@@ -157,10 +157,11 @@ def _resolve(tree, result: Resolution) -> Resolution:
         return result
     form = slots.geometry_form(tree.get("geometry"))
     if form == "frame" and (kind.forms_03 is None or "frame" not in kind.forms_03):
-        diags.append(_frame_block_refusal(tree, kind))     # a frame block is read by the frame types only
+        # a frame block is read by the frame types only
+        diags.append(_bad_physics(tree) or _frame_block_refusal(tree, kind))
         return result
     if kind.forms_03 is not None and form is not None and form not in kind.forms_03:
-        diags.append(_unread_form(tree, kind, form))
+        diags.append(_bad_physics(tree) or _unread_form(tree, kind, form))
         return result
     refusal = kind.refuse_03(tree) if kind.refuse_03 is not None else None
     if refusal is not None:
@@ -238,6 +239,20 @@ def _unread_kind(tree, kind) -> Diagnostic:
 _FORM_WORDS = {"rect": "a flat rectangle", "regions": "flat regions (background and shapes)",
                "v1": "a version 1 geometry block", "machine": "a machine geometry block (geometry.machine)",
                "frame": "a frame geometry block (geometry.frame)"}
+
+
+def _bad_physics(tree) -> Diagnostic | None:
+    """The refusal of a ``physics`` that is absent, not an object or holds an entry that is not an object, in
+    the walk's words: said before a refusal of the geometry block, which has to name the entry's type."""
+    if "physics" not in tree:
+        return Diagnostic("E-KEY-MISSING", "physics", "the document needs physics")
+    physics = tree["physics"]
+    if not isinstance(physics, dict):
+        return Diagnostic("E-VALUE-FORM", "physics", "expected an object")
+    for name, entry in physics.items():
+        if not isinstance(entry, dict):
+            return Diagnostic("E-VALUE-FORM", display_path(["physics", name]), "expected an object")
+    return None
 
 
 def _unread_form(tree, kind, form) -> Diagnostic:
