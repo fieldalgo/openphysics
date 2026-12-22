@@ -322,6 +322,21 @@ steps (Δt = τ/640). Refining the start removes most of the residual, so the co
 effect. The jump's work and loss themselves are not converged at the finest step tried, so the balance of this case
 is not established at any step size tried.
 
+Why, also post hoc. A Newton stop 100 times tighter leaves the 64- and 128-step residuals unchanged to 1e-9, so the
+stop is not the cause. The surface saturates at once (peak |B| 1.55 T, differential μ_r 3.7 there), and the diffusion
+time μσh² of the smallest core cell (h = 4.4 mm) falls from 4.8e-2 s unsaturated to 1.7e-4 s saturated, ten times
+below Δt = 1.7e-3 s at 128 steps; the saturated skin is never resolved in time. The same span with a linear core
+(μ_r 1000, cell time 4.8e-2 s) converges: its residual falls from −7.6e-2 at 2 steps to −3.2e-3 at 128, and its work
+and loss converge at order about 0.6, near the Δt^(1/2) of a loss rate that decays as t^(−1/2) after a step. The
+saturating core's work increments still shrink only at order 0.2–0.4 at 128 steps. The terms are measured by
+different rules: the work by the current trapezoid against the scheme's integral of V, the loss by the time trapezoid
+of the step-end Joule power (zero at rest), the energy at the end.
+
+**Guidance.** To resolve a current step into saturating conducting iron, Δt must fall below μ_d σ h² of the
+saturated surface cells (μ_d the differential permeability there), which can be orders of magnitude below the
+unsaturated time constant. Otherwise drive a short ramp instead of a step, and do not read the loss of the first
+interval to the accuracy of the rest of the run.
+
 ## Limits
 
 - **TEAM problems are not evaluated.** A conductor with a hole, such as a ring or the plate of TEAM 7, can be solved when
