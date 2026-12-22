@@ -63,8 +63,8 @@ def _nernst_planck(config):
         if kind in ("Bphi", "B0"):
             kw["bulk"][side] = E.ElectrolyteBulk(concentration={"M": 10.0, "X": 20.0},
                                                  electric_potential=0.0 if kind == "Bphi" else None)
-        elif kind == "P":
-            kw["prescribed_electric_potential"][side] = 0.0
+        elif kind in ("P", "P+"):
+            kw["prescribed_electric_potential"][side] = 0.0 if kind == "P" else 0.01
         elif kind == "E":
             kw["electrodes"][side] = E.ElectrodeReaction(
                 electrode_potential=-0.02, exchange_current_density=1.0, electrons=2, stoichiometry={"M": 1.0},
@@ -79,7 +79,9 @@ SUPPORTING = [("E", "C_O", "Bphi", "C_R"), ("P", "B0", "J", "C_OR"), ("Bphi", "F
               ("P", "C_O", "E", "Bphi"), ("C_O", "C_R", "Bphi", "E"), ("J", "C_OR", "P", "F"),
               ("C_OR", "Bphi", "C_O", "B0")]
 NERNST_PLANCK = [("E", "B0", "Bphi", "F"), ("P", "Bphi", "E", "B0"), ("B0", "P", "F", "E"),
-                 ("Bphi", "B0", "P", "B0")]
+                 ("Bphi", "B0", "P+", "B0")]
+#: one uniform state at one potential: nothing drives a current or a flux
+AT_REST = ("Bphi", "B0", "P", "B0")
 
 
 def _check(r, kw, names, config):
@@ -112,6 +114,16 @@ def test_corner_sharing_supporting_electrolyte(config):
 @pytest.mark.parametrize("config", NERNST_PLANCK, ids=["-".join(c) for c in NERNST_PLANCK])
 def test_corner_sharing_nernst_planck(config):
     _check(*_nernst_planck(config), config)
+
+
+def test_nothing_flows_at_rest():
+    """Every current and species rate is zero in exact arithmetic, so there is no largest term to compare with
+    (macOS on ARM computed -6e-36 A/m); they are compared with F z^2 D c and D c, the scales of migration and
+    diffusion."""
+    r, _, names = _nernst_planck(AT_REST)
+    diffusion = 2e-9 * 20.0  # D c of X, mol/(m s)
+    assert max(abs(v) for v in r.inward_current_per_depth.values()) <= 1e-12 * 96485.33212 * diffusion
+    assert max(abs(rate[nm]) for rate in r.inward_species_rate_per_depth.values() for nm in names) <= 1e-12 * diffusion
 
 
 def test_concentration_tag_at_a_potential_corner():
