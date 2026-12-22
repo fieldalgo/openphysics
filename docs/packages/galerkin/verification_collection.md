@@ -45,6 +45,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Acoustics | [An L-shaped cavity with pressure-release sides](#an-l-shaped-cavity-with-pressure-release-sides) (this page) | [`verification_l_cavity_acoustics.py`](../../../examples/galerkin/verification_l_cavity_acoustics.py) |
 | Coupled | [NAFEMS T1: thermal stress around a hot spot](#nafems-t1-thermal-stress-around-a-hot-spot) (this page) | [`verification_hot_spot.py`](../../../examples/galerkin/verification_hot_spot.py) |
 | Coupled | [NAFEMS fracture test 1.2: a crack opened by temperature](#nafems-fracture-test-12-a-crack-opened-by-temperature) (this page) | [`verification_thermal_crack.py`](../../../examples/galerkin/verification_thermal_crack.py) |
+| Coupled | [Resonance of a piezoelectric cube](#resonance-of-a-piezoelectric-cube) (this page) | [`verification_piezoelectric_cube.py`](../../../examples/galerkin/verification_piezoelectric_cube.py) |
 | Coupled | [Timoshenko bimetal strip](public_benchmarks.md) | — |
 | Coupled | [NAFEMS LE11: thermal stress in a solid](public_benchmarks.md) | — |
 
@@ -364,3 +365,27 @@ K0 = E α T0/c² (b²/3 − a²/2) √(π a), T0 = 100, c = 100 mm.
 | C4-b: two integration rings agree to 0.5 % | 0.001 % | met |
 
 The whole plate is refined together with the crack tip. The test runs the first two meshes and allows 3 %.
+
+### Resonance of a piezoelectric cube
+
+A 20 mm cube of PZT-4, poled along z, has electrodes over its two z faces. With shorted electrodes it vibrates at its resonance
+frequencies, with one left open at its antiresonance frequencies. **Compared with the first two breathing modes measured by Boucher et al. (1981), as
+quoted by the Abaqus Benchmarks Guide 2016, 1.8.1.** The guide also gives values it computed with 128 twenty-node bricks and the same
+material data; they are listed as a second reference.
+
+| Frequency in kHz | Measured (quoted) | Computed (guide) | 2 per half edge | 4 | 6 | From measured | From the guide's |
+|---|---|---|---|---|---|---|---|
+| shorted, mode 1 | 66.6 | 65.1 | 65.15 | 65.11 | 65.10 | −2.25 % | +0.00 % |
+| shorted, mode 2 | 88.0 | 88.2 | 89.32 | 88.26 | 88.17 | +0.19 % | −0.04 % |
+| open, mode 1 | 81.6 | 80.1 | 80.25 | 79.85 | 79.82 | −2.18 % | −0.35 % |
+| open, mode 2 | 93.4 | 93.7 | 94.43 | 93.67 | 93.60 | +0.21 % | −0.11 % |
+
+| Criterion, fixed before the run | Measured with 6 | Verdict |
+|---|---|---|
+| C3-a: within 4 % of the measured values | 2.25 % at most | met |
+| C3-b: within 1 % of the guide's computed values | 0.35 % at most | met |
+| C3-c: every last change at most 0.3 % | 0.11 % at most | met |
+
+`solve_piezoelectric_modes_3d` runs with quadratic elements on a quarter of the cube. The body has many other modes; the script keeps those that
+are symmetric under the exchange of x and y and odd in u_z about the mid-plane. The density, 7500 kg/m³, is not in the guide's text; it is
+from the guide's input file. The test runs 2 elements and allows 6 %.
