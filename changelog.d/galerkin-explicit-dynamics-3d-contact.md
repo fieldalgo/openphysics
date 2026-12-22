@@ -1,0 +1,39 @@
+# Added
+
+## English
+
+- `galerkin`: **contact with rigid surfaces in explicit dynamics.** `solve_explicit_dynamics_3d(contact=...)` presses the nodes of exterior faces against `RigidPlane3D` and `RigidSphere3D` surfaces that move by a prescribed displacement. It uses a node-to-surface penalty (`contact_penalty_factor`) and Coulomb friction with a stick spring. The stable step includes the penalty springs by Weyl's inequality, so a new contact never invalidates the step. The energy balance books the contact energy, the work of the moving surfaces and the friction dissipation; the dissipation is the work of the tangential forces. New registry quantities: `contact_energy`, `frictional_dissipated_energy`, `rigid_surface_work`, `contact_penalty_factor`, and `minimum_gap`. Registered before the code:
+  - a bar thrown against a wall: contact time within 0.75 % of 2L/c, stress ρcV within 0.1 %, rebound within 0.7 %;
+  - no tension at separation;
+  - the step bound against the exact eigenvalues with the contact springs;
+  - stick on an incline;
+  - eight injected defects caught.
+
+  **Registered, not met:**
+  - K1-d and K1-e: the strain energy left after release is 1.3 % and the energy balance 4.7e-3, because the face nodes chatter at the penalty frequency;
+  - K2-a: the Hertz force is 11 % high on the finest mesh;
+  - K4, K5-b and K12, the rigid-block friction closed forms (off by 1.4–21 %): steady Coulomb sliding of the elastic block is dynamically unstable in this model; a linearised analysis predicts the growth rate, and the mean deceleration stays within 3 % of μg;
+  - K6-a: a moving plane transmits a pulse 1.5 times less accurately than a prescribed velocity;
+  - K7-b: one case's growth stops when its contact opens;
+  - K11: cost.
+
+  [Explicit dynamics](docs/packages/galerkin/explicit_dynamics3d.md#contact-with-rigid-surfaces).
+
+## 한국어
+
+- `galerkin`: **양해법 동역학에 강체 면과의 접촉이 생겼습니다.** `solve_explicit_dynamics_3d(contact=...)`는 외부 면의 절점을 지정 변위로 움직이는 `RigidPlane3D`, `RigidSphere3D` 면에 눌러 줍니다. 절점-면 벌칙(`contact_penalty_factor`)과 고착 스프링이 있는 Coulomb 마찰을 씁니다. 안정 간격은 Weyl 부등식으로 벌칙 스프링을 포함하므로, 새 접촉이 간격을 무효로 만들지 않습니다. 에너지 수지는 접촉 에너지, 움직이는 면이 한 일, 마찰 소산을 장부에 넣으며, 소산은 접선력이 한 일입니다. 새 레지스트리 양: `contact_energy`, `frictional_dissipated_energy`, `rigid_surface_work`, `contact_penalty_factor`, `minimum_gap`. 코드보다 먼저 등록한 기준대로:
+  - 벽에 던진 막대: 접촉 시간 2L/c의 0.75 % 안, 응력 ρcV의 0.1 % 안, 반발 0.7 % 안;
+  - 떨어질 때 인장 없음;
+  - 접촉 스프링이 있는 정확한 고유값 대비 간격 한계;
+  - 경사면 고착;
+  - 주입한 결함 여덟 개를 모두 잡습니다.
+
+  **등록, 미충족:**
+  - K1-d와 K1-e: 끝면 절점이 벌칙 진동수로 들락거려 떨어진 뒤 남는 변형 에너지가 1.3 %, 에너지 수지가 4.7e-3입니다;
+  - K2-a: 가장 고운 메시에서 Hertz 힘이 11 % 큽니다;
+  - K4, K5-b, K12, 강체 블록 마찰의 닫힌 꼴(1.4–21 % 어긋남): 이 모델에서 탄성 블록의 정상 Coulomb 미끄럼은 동역학적으로 불안정하며, 선형화 해석이 성장률을 예측하고 평균 감속도는 μg의 3 % 안에 머뭅니다;
+  - K6-a: 움직이는 평면은 지정 속도보다 펄스를 1.5배 덜 정확하게 전달합니다;
+  - K7-b: 한 사례는 접촉이 열리면서 성장이 멈춥니다;
+  - K11: 비용.
+
+  [양해법 동역학](packages/galerkin/explicit_dynamics3d.md#강체-면과의-접촉).
