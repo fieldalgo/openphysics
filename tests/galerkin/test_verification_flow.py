@@ -8,6 +8,7 @@ ladder (--quick) with the coarser bounds registered for the test suite.
 """
 import numpy as np
 
+import verification_backward_step as backward_step
 import verification_skewed_cavity as skewed_cavity
 import verification_triangular_cavity as triangular_cavity
 
@@ -43,3 +44,11 @@ def test_triangular_cavity_mesh_has_no_triangle_on_the_walls_alone():
     wall[np.concatenate(list(mesh.boundary.values()))] = True
     assert not np.any(wall[mesh.triangles].all(axis=1))
     assert np.isclose(mesh.areas().sum(), 3*np.sqrt(3.0))
+
+
+def test_backward_step_coarse():
+    """Gartling's three lengths as quoted, on ten elements over the height: 5 %."""
+    values = backward_step.solve(backward_step.CI_LADDER[-1])
+    print("backward step:", values)
+    for name, (published, _) in backward_step.REFERENCE.items():
+        assert abs(values[name] - published) <= 0.05*published
