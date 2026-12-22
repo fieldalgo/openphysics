@@ -302,11 +302,14 @@ Checks added after the runs (post hoc):
 - **S from the steady state.** Started from the steady FSI1 state, with zero solid acceleration, 10 steps of 0.5 s
   stay within 1.1e-9 of it.
 
-**The energy defect of E.** It does not fall with Δt. Split at Δt = 0.01, as fractions of E(0), about two thirds is
-at the interface and one third is the ALE form:
-- the two sides' interface work differ by 1.6e-3, and that difference does not fall with Δt either;
-- ½∫ρ|u|² div w, which the non-conservative ALE form does not conserve on a deforming mesh, accounts for 0.77e-3;
-- ½∫ρ|u|² div u (Taylor–Hood is divergence free only weakly) accounts for 0.06e-3.
+**The energy defect of E.** It does not fall with Δt (2.44e-3, 2.30e-3, 2.55e-3 of E(0) at Δt = 0.01, 0.005,
+0.0025), and its cause at small Δt is not established.
+- **The fluid's own balance.** Over the stored states, kinetic-energy change plus dissipation plus outflow flux plus
+  the interface work the fluid receives comes to −0.51e-3, −1.14e-3 and −4.85e-3 of E(0) at the three Δt.
+- That has neither the sign nor the trend of a floor from the moving mesh (½∫ρ|u|² div w, about +0.77e-3).
+- **Withdrawn (2026-12-22):** an earlier version of this page attributed about one third of the defect to that
+  term. The attribution is withdrawn. The measured defects and the verdicts do not change.
+- The two sides' interface work differ by 1.6e-3 at Δt = 0.01, and that difference does not fall with Δt.
 
 At smaller Δt the interface difference grows (6.0e-3 at Δt = 0.0025) beyond the whole defect, so the terms cancel
 there and the smaller defect is not a sign of accuracy. The solid's acceleration alternates from step to step in
