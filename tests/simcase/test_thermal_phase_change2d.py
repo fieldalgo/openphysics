@@ -462,15 +462,14 @@ def test_d8_two_hundred_steps_keep_the_heat_and_do_not_warn(record_property):
 
 @pytest.mark.parametrize("mushy", [False, True])
 def test_d8_one_step_over_the_whole_range_keeps_the_latent_heat_and_warns(mushy, record_property):
-    """The latent part and the warning, as registered. The energy gate (1e-12) is registered, not met in the
-    one-step runs: the stored heat gained differs from the heat put in by 1.45e-11 (isothermal) and 1.77e-11 (mushy)
-    relative, measured on Linux. One step is the whole run, so galerkin's Newton stopping test (normalized free
-    residual 1e-12, or below 1e-8 and no longer halving) and its step balance check (1e-10) set the error; the
-    assertion below holds the engine's own bound, and the registered gate stays unmet in the results."""
+    """The latent part, the warning and the energy gate (1e-12), as registered. The energy gate was first not met:
+    1.45e-11 (isothermal) and 1.77e-11 (mushy), the rounding of galerkin's K1 u with u of about 2000 W/m. Since the
+    engine evaluates the conduction edge by edge (adopted post hoc, after the registered remedies failed), the
+    one-step runs keep the heat to 6.6e-14 on Linux (Haswell and SkylakeX), so the registered gate is met post hoc."""
     r, a, energy, latent, warned = _d8(1, mushy)
     record_property("d8_energy_relative", energy)
-    print(f"D8 one step, mushy={mushy}: energy {energy:.3e} (registered 1e-12, not met), latent {latent:.3e}")
-    assert energy <= 1e-10                                              # the engine's step balance bound
+    print(f"D8 one step, mushy={mushy}: energy {energy:.3e}, latent {latent:.3e}")
+    assert energy <= 1e-12
     assert latent <= 1e-12
     assert float(np.min(a["liquid_fraction"][-1])) == 1.0
     assert len(warned) == 1 and warned[0].path == "study.time", warned
