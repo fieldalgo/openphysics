@@ -131,8 +131,9 @@ export function diagnoseReply(reply){
   if(r.sheet)r.notes.push({kind:'sheet',severity:'info',en:'A single face, not a solid: often a construction or reference surface. Leave it out.',
    ko:'솔리드가 아닌 면 하나입니다. 흔히 작도·기준면이니 빼세요.'});
   if(r.mergeable>0)r.notes.push({kind:'mergeable',severity:'info',values:{faces:r.mergeable},
-   en:`${r.mergeable} face${r.mergeable===1?'':'s'} share a surface with a neighbour: candidates for merging before meshing.`,
-   ko:`면 ${r.mergeable}개가 이웃과 같은 곡면 위에 있습니다. 메시 전에 합칠 후보입니다.`});
+   // a fact only: joining faces (merge_faces) is not in this version (cad_document_v16.md section 5.3)
+   en:`${r.mergeable} face${r.mergeable===1?' lies':'s lie'} on one surface with a neighbour.`,
+   ko:`면 ${r.mergeable}개가 이웃과 같은 곡면 위에 있습니다.`});
   r.notes.sort((a,b)=>SEVERITIES.indexOf(a.severity)-SEVERITIES.indexOf(b.severity));
   r.status=!r.closed?'open':!r.measured?'unmeasured':r.notes.some(n=>n.kind==='needs_repair')?'repair':'ok';
   r.severity=worst(r.notes);
@@ -153,7 +154,7 @@ export function summaryWords(s){
  const ko=[`솔리드 ${s.solids}개`,`가져올 수 있음 ${s.importable}개`];
  if(s.repair){en.push(`${s.repair} repaired on import`);ko.push(`가져올 때 복구 ${s.repair}개`);}
  if(s.open){en.push(`${s.open} open (${s.sheets} single face${s.sheets===1?'':'s'})`);ko.push(`열림 ${s.open}개(면 하나짜리 ${s.sheets}개)`);}
- if(s.mergeable){en.push(`${s.mergeable} faces to merge`);ko.push(`합칠 면 ${s.mergeable}개`);}
+ if(s.mergeable){en.push(`${s.mergeable} ${s.mergeable===1?'face':'faces'} on one surface with a neighbour`);ko.push(`이웃과 같은 곡면 위의 면 ${s.mergeable}개`);}
  return {en:en.join(' · '),ko:ko.join(' · ')};
 }
 
