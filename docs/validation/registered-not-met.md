@@ -1084,7 +1084,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "solve_bvp's collocation does not reach tol 1e-8 at -2, 0 and 0.6 V"
   - **Next action:** "A graded 1D finite-volume"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "current ≤ 1e-3, psi ≤ 1e-4 V, both falling"
-- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: G10; Case: MOS capacitor, 10 nm oxide, eps_ox 3.9 and 11.7, phi_ms 0 and -0.9 V, against the Poisson–Boltzmann first integral; SRH lifetimes added post hoc; Gate: ≤ 1e-3 V on the finest mesh, falling; Measured: accumulation, depletion and weak inversion: 2.2e-7 to 9.6e-4 V, falling as h^2: met. **eps_ox 11.7 at -1 V: 1.6e-3 V, registered, not met. Strong inversion (gate 1 and 2 V; with phi_ms -0.9 V from 0.5 V): registered, not met (did not converge, also under A8)**
+- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: G10; Case: MOS capacitor, 10 nm oxide, eps_ox 3.9 and 11.7, phi_ms 0 and -0.9 V, against the Poisson–Boltzmann first integral; SRH lifetimes added post hoc; Gate: ≤ 1e-3 V on the finest mesh, falling; Measured: accumulation, depletion and weak inversion: 2.2e-7 to 9.6e-4 V, falling as h^2: met. **eps_ox 11.7 at -1 V: 1.6e-3 V, registered, not met. Strong inversion (gate 1 and 2 V; with phi_ms -0.9 V from 0.5 V): registered, not met (did not converge)**. Under A8 and 2.1 (post hoc): eps_ox 3.9 at 1 V, ramped from 0 V, converges with 2.2e-3, 6.0e-4, 1.5e-4 V (the finest by the floor rule), but ramped through -1, 0 and 0.5 V the finest level fails at 0.98 V (largest residual 129 eps); 2 V still fails from 0.98–1.27 V
   - **Cause:** "the updates stall at 2e-7 to 3e-6 of V_T while every residual is at rounding"
   - **Next action:** "The next step is a formulation in the quasi-Fermi potentials throughout"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "≤ 1e-3 V on the finest mesh, falling"
@@ -1096,10 +1096,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "on the stored strip the barycentric and Voronoi volumes differ only per row"
   - **Next action:** "A strip with a spacing ratio of 1.5 in each layer would show the difference"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "each fails its gate"
-- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: E1–E4; Case: A8 evidence (post hoc); Gate: E1 1e-9 V, 1e-8; E2 1e-6; E3 refused; E4 1e-9; Measured: E1, E3, E4: met. **E2: registered, not met (the stalled range does not converge under A8 either)**
+- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: E1–E4; Case: A8 evidence (post hoc), with amendment 2.1; Gate: E1 1e-9 V, 1e-8, and a common +10 V offset to 1e-8; E2 1e-6; E3 refused for its residual; E4 1e-9; Measured: E1, E3, E4: met. E2 at 1.3 V: charge 1.7e-12, surface potential 1.3e-12 V: met. **E2 at 2.0 V: registered, not met (does not converge)**
   - **Cause:** "the updates stall at 2e-7 to 3e-6 of V_T while every residual is at rounding"
   - **Next action:** "The next step is a formulation in the quasi-Fermi potentials throughout"
-  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "E1 1e-9 V, 1e-8; E2 1e-6; E3 refused; E4 1e-9"
+  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "E2 1e-6"
 
 ### [shape_derivative.md](../packages/galerkin/shape_derivative.md)
 

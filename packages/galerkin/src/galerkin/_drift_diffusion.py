@@ -358,7 +358,8 @@ class Problem:
         return out
 
     def floor_reached(self, state, history):
-        """Amendment A8: updates <= FLOOR_UPDATE and flat over FLOOR_WINDOW iterations, every residual at rounding.
+        """Amendments A8 and 2.1: updates <= FLOOR_UPDATE, each at the registered rule or with a running best that has
+        not halved over FLOOR_WINDOW iterations, and every residual at rounding.
 
         Sets ``self.last_info``; returns whether the step may end at the rounding floor."""
         ratios = self.residual_ratios(state)
@@ -368,8 +369,12 @@ class Problem:
                               residual_node=ratios[worst][1])
         if len(history) <= FLOOR_WINDOW or max(history[-1]) > FLOOR_UPDATE:
             return False
-        recent, before = np.array(history[-FLOOR_WINDOW:]), np.array(history[:-FLOOR_WINDOW])
-        if np.any(recent.min(axis=0) < before.min(axis=0)):
+        # amendment 2.1: per update, either it meets the registered rule, or its running best has not improved by
+        # a factor of 2 or more over the last FLOOR_WINDOW iterations
+        h = np.array(history)
+        best_now, best_before = h.min(axis=0), h[:-FLOOR_WINDOW].min(axis=0)
+        flat = (h[-1] <= NEWTON_TOLERANCE) | (best_now > best_before / 2.0)
+        if not np.all(flat):
             return False
         if ratios[worst][0] > FLOOR_RATIO:
             return False
