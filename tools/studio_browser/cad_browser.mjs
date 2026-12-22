@@ -116,6 +116,9 @@
 //    its free edges, loops, largest gap and the worker's estimate of the sewing gap, worded as an estimate;
 //    nist_ctc_01_asme1_rd.stp is repaired on import (seam edges), with its colour and layer under its name and the
 //    reader's text behind "Reader text"; in English and Korean.
+// SA version 16 sections 4.1 and 4.3 (CAD stage 8): importing nist_ctc_01_asme1_rd.stp writes its name and colour into
+//    the import, which the tree shows (name and swatch) and a saved session reopens with; Replace… by the same file
+//    with the solid's colour made red keeps the import's colour and names the file's, in English and Korean.
 // SR refusals of the public STEP corpus (CAD stage 8): a file with no solid (no_solid.step) says what the file may
 //    hold and to export a solid; a worker timeout while meshing (answered by the mesh route) says it was the
 //    preparation for meshing, its limit, and to export a simpler part; in English and Korean.
@@ -1900,6 +1903,64 @@ try {
       && JSON.stringify(en.nist01.notes) === JSON.stringify(['seams_added:info']) && JSON.stringify(en.nist01.reader) === JSON.stringify(['Reader text'])
       && en.nist01.readerHidden === true && en.opened === true
       && ko.nist01?.status === '⟳ 가져올 때 복구' && ko.nist01.shown === '색 #98aaaf · 레이어 1' && JSON.stringify(ko.nist01.reader) === JSON.stringify(['읽기 원문(영어)']),
+      result);
+  }
+
+  // ---- SA: version 16 sections 4.1 and 4.3, an import's name and colour from the file, kept on Replace… ----
+  {
+    const nist = new URL('../../tests/simcase/data/cad_step/nist/nist_ctc_01_asme1_rd.stp', import.meta.url).pathname;
+    // the same file with the solid's colour (Medium Steel) made red
+    const red = join(out, 'sa-red.stp');
+    await writeFile(red, (await readFile(nist, 'utf8')).replace("COLOUR_RGB('Medium Steel',0.596063172350652,0.666666666666667,0.686259250782025)", "COLOUR_RGB('Medium Steel',1.,0.,0.)"));
+    const download = async (tab, trigger) => {
+      const done = tab.waitForEvent('download', {timeout: 60000});
+      await trigger();
+      const asked = await tab.waitForSelector('#save-name-dialog[open], #download-again[open]', {timeout: 3000}).then(h => h.evaluate(d => d.id), () => null);
+      if (asked) await tab.click(asked === 'save-name-dialog' ? '#save-name-download' : '#download-again-confirm');
+      return readFile(await (await done).path(), 'utf8');
+    };
+    const importRow = tab => tab.evaluate(() => { const li = document.querySelector('li[data-kind="import"]'); if (!li) return null;
+      const sw = li.querySelector('.cad-step-swatch');
+      return {title: li.querySelector('span[translate="no"]')?.textContent ?? null, swatch: sw ? getComputedStyle(sw).backgroundColor : null}; });
+    const replaceWith = async (tab, path) => {
+      await tab.setInputFiles('#cad-step-files input[data-replace-file]', path);
+      await tab.waitForSelector('#cad-step-files .cad-step-files-kept', {timeout: 180000}).catch(() => {});
+      return tab.evaluate(() => [...document.querySelectorAll('#cad-step-files .cad-step-files-kept, #cad-step-files .cad-step-files-filled')].map(p => p.textContent));
+    };
+    const result = {};
+    const page2 = async lang => { const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800); return tab; };
+    let tab = await page2('en');
+    await tab.setInputFiles('#step-file', nist);
+    await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+    await tab.click('#cad-step-import').catch(() => {});
+    await tab.waitForSelector('li[data-kind="import"]', {timeout: 180000}).catch(() => {});
+    result.imported = await importRow(tab);
+    const session = await download(tab, async () => { await tab.click('#file-menu-button'); await tab.click('#menu-export'); await tab.click('#menu-export-session'); }).catch(() => null);
+    const doc = session ? JSON.parse(session).document : null;
+    result.saved = doc ? {version: doc.version, import: doc.commands.find(c => c.op === 'import')} : null;
+    result.kept_en = await replaceWith(tab, red);
+    await tab.screenshot({path: join(out, 'sa-replaced-en.png')});
+    await tab.close();
+    // reopened from the saved session, in Korean, and replaced there too
+    tab = await page2('ko');
+    if (session) {
+      await tab.setInputFiles('#session-file', {name: 'sa.json', mimeType: 'application/json', buffer: Buffer.from(session)});
+      await tab.waitForSelector('li[data-kind="import"]', {timeout: 180000}).catch(() => {});
+      result.reopened = await importRow(tab);
+      result.kept_ko = await replaceWith(tab, red);
+    }
+    await tab.close();
+    const color = result.saved?.import?.appearance?.color;
+    check('SA an import takes the file\'s name and colour, shows them in the tree, keeps them on reopening, and on Replace… keeps its own and names the file\'s, in English and Korean',
+      result.saved?.version === 16 && result.saved.import?.name === 'nist_ctc_01_asme1_rd'
+      && Array.isArray(color) && Math.abs(color[0] - 0.5960632) < 1e-6 && Math.abs(color[2] - 0.68625927) < 1e-6
+      && /^import\d+ · body\d+ “nist_ctc_01_asme1_rd” from nist_ctc_01_asme1_rd\.stp · #101/.test(result.imported?.title ?? '') && result.imported.swatch === 'rgb(152, 170, 175)'
+      && result.reopened?.title === result.imported.title && result.reopened.swatch === 'rgb(152, 170, 175)'
+      && result.kept_en?.length === 1 && new RegExp(`^The new file gives ${result.saved.import.id} the colour #ff0000; the model keeps its own \\(#98aaaf\\)\\. Rename or recolour it to take the file's\\.$`).test(result.kept_en[0])
+      && result.kept_ko?.length === 1 && new RegExp(`^새 파일은 ${result.saved.import.id}에 색 #ff0000을\\(를\\) 줍니다\\. 모델은 자기 값\\(#98aaaf\\)을 지킵니다\\.`).test(result.kept_ko[0]),
       result);
   }
 
