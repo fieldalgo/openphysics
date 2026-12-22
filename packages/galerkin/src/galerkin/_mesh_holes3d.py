@@ -100,9 +100,12 @@ def hole_fields(space: EdgeSpace3D, zero_edges) -> np.ndarray:
     return value @ _null_space(np.unique(np.einsum("j,fjp->fp", _SIGN, value[faces]), axis=0))
 
 
-def net_currents(fields, load) -> tuple[np.ndarray, np.ndarray]:
-    """((h,) the net current of an edge load through each hole, (h,) the size of the terms it is summed from)."""
-    return load @ fields, np.abs(load) @ np.abs(fields)
+def net_currents(fields, load) -> np.ndarray:
+    """(h,) the net current of an edge load through each hole.
+
+    Compare it with the largest entry of the load. The terms of the sum itself are no measure: where the load at the
+    hole is only rounding, they are as small as the sum."""
+    return load @ fields
 
 
 def held_edges(fields, edges) -> np.ndarray:
