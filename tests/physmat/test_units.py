@@ -1421,6 +1421,10 @@ FRAME_OUTPUT_ONLY = {"torsion_energy_fraction": "1", "mode_displacement": "1", "
 # (document).
 FRAME_DOCUMENT_MENUS = {"station_displacement": ("um", "mm", "m"), "station_rotation": ("rad", "mrad", "deg"),
                         "orientation_vector": ("1",), "station_count": ("1",)}
+# galerkin.frame3d's elastic springs: the stiffnesses (api, document) and the spring forces and moments (results).
+FRAME_SPRING_MENUS = {"spring_force": ("N", "kN"), "spring_moment": ("N mm", "N m", "kN m"),
+                      "translational_spring_stiffness": ("N/m", "N/mm", "kN/m", "kN/mm"),
+                      "rotational_spring_stiffness": ("N m", "kN m")}
 
 # The registry additions of galerkin.semiconductor (drift-diffusion inputs and outputs).
 SEMICONDUCTOR_MENUS = {
@@ -1578,7 +1582,8 @@ def test_r11_every_menu_equals_the_design_table():
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
-              FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS)
+              FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS,
+              FRAME_SPRING_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1597,7 +1602,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **ELECTROCHEMISTRY_MENUS, **ELECTROCHEMISTRY_DOCUMENT_MENUS, **POROELASTICITY_MENUS,
                        **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
-                       **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS}.items():
+                       **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS,
+                       **FRAME_SPRING_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2138,7 +2144,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # simcase's mechanics.finite_strain_plasticity3d documents save the plastic metric inverse_plastic_right_cauchy_green
     # (a result): 580 and 761 until then.
     assert units.quantity("inverse_plastic_right_cauchy_green").places == ("result",)
-    assert len(units._ENTRIES) == 581 and len(names) == 762
+    # galerkin.frame3d's springs add translational_spring_stiffness and rotational_spring_stiffness (document, api)
+    # and spring_force and spring_moment (results; FRAME_SPRING_MENUS): 581 and 762 until then.
+    assert units.quantity("rotational_spring_stiffness").places == ("document", "api")
+    assert len(units._ENTRIES) == 585 and len(names) == 766
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
