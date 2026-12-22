@@ -1,0 +1,119 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""J2 plasticity for explicit dynamics: the law and the point update (criteria P1 and P10-a of
+docs/packages/galerkin/explicit_dynamics3d.md).
+
+P1 compares the explicit point update with the implicit engine's (galerkin.finite_strain_plasticity3d) on 200
+random paths of the deformation gradient: elastic ones, plastic ones and loaded-then-unloaded ones.
+"""
+import numpy as np
+import pytest
+
+from galerkin import _explicit_plasticity as xp
+from galerkin import finite_strain_plasticity3d as fs
+
+E, NU, SY, H = 200e3, 0.3, 200.0, 0.05*200e3
+MU = E/(2*(1 + NU))
+LAM = E*NU/((1 + NU)*(1 - 2*NU))
+K = LAM + 2*MU/3
+
+
+def _paths(count=200, seed=1):
+    rng = np.random.default_rng(seed)
+    for path in range(count):
+        amp = rng.choice([0.0005, 0.003, 0.5/3])
+        end = rng.uniform(-1, 1, (3, 3))*amp
+        seq = [end*s for s in np.linspace(0, 1, 11)[1:]]
+        if path % 3 == 2:
+            seq += [end*s for s in np.linspace(1, 0.3, 11)[1:]]
+        yield path % 3 == 2, seq
+
+
+def _run(flow, seq):
+    d, ep = np.zeros((1, 3, 3)), np.zeros(1)
+    out, plastic = [], False
+    for h in seq:
+        tau, d, ep, jx, _, pl = xp.point_update(h[None], d, ep, np.array([MU]), flow)
+        f_inv_t = np.swapaxes(np.linalg.inv(np.eye(3) + h[None]), 1, 2)
+        out.append(((tau + (K*np.log1p(jx))[:, None, None]*np.eye(3)) @ f_inv_t, d.copy(), ep.copy()))
+        plastic |= bool(pl[0])
+    return out, plastic
+
+
+def test_p1_point_update_matches_the_implicit_engine():
+    flow = xp.FlowStress(xp.J2Plasticity(SY, xp.LinearHardening(H), nodal_volume=False))
+    kinds = dict(elastic=0, plastic=0, unloaded=0)
+    worst = dict(stress=0.0, cp=0.0, cp_elastic=0.0, ep=0.0)
+    for unloads, seq in _paths():
+        ours, plastic = _run(flow, seq)
+        dev, eq = np.zeros((1, 3, 3)), np.zeros(1)
+        ref = []
+        for h in seq:
+            p, _, _, dev, eq, _, _ = fs._point_update(h[None], dev, eq, LAM, MU, SY, H, tangent=False)
+            ref.append((p, dev.copy(), eq.copy()))
+        p_scale = max(np.max(np.abs(r[0])) for r in ref)
+        d_scale = max(np.max(np.abs(r[1])) for r in ref)
+        for (p, d, ep), (pr, dr, er) in zip(ours, ref):
+            worst["stress"] = max(worst["stress"], np.max(np.abs(p - pr))/p_scale)
+            if d_scale > 1e-9:
+                worst["cp"] = max(worst["cp"], np.max(np.abs(d - dr))/d_scale)
+            else:
+                worst["cp_elastic"] = max(worst["cp_elastic"], np.max(np.abs(d - dr)))
+            if er[0] > 0:
+                worst["ep"] = max(worst["ep"], abs(ep[0] - er[0])/er[0])
+        kinds["unloaded" if plastic and unloads else ("plastic" if plastic else "elastic")] += 1
+    # P1 (amendment 1): how many paths of each kind (recorded: 58 elastic, 92 plastic, 50 loaded then unloaded)
+    assert min(kinds.values()) >= 40 and sum(kinds.values()) == 200, kinds
+    # P1: P, Cp^-1 and ep within 1e-12 relative (P and Cp^-1 - I against their largest value on the path)
+    assert worst["stress"] <= 1e-12 and worst["cp"] <= 1e-12 and worst["ep"] <= 1e-12, worst
+    assert worst["cp_elastic"] <= 1e-15, worst
+
+
+@pytest.mark.parametrize("hardening", [xp.VoceHardening(0.0, 7.0, H), xp.TabularHardening([0.0, 1.0], [SY, SY + H])])
+def test_p1_voce_without_saturation_and_a_one_segment_table_are_linear(hardening):
+    linear = xp.FlowStress(xp.J2Plasticity(SY, xp.LinearHardening(H), nodal_volume=False))
+    other = xp.FlowStress(xp.J2Plasticity(SY, hardening, nodal_volume=False))
+    worst = 0.0
+    for _, seq in _paths(60, seed=4):
+        a, _ = _run(linear, seq)
+        b, _ = _run(other, seq)
+        scale = max(np.max(np.abs(x[0])) for x in a)
+        worst = max(worst, max(np.max(np.abs(x[0] - y[0]))/scale for x, y in zip(a, b)))
+        worst = max(worst, max(abs(x[2][0] - y[2][0])/max(x[2][0], 1e-300) for x, y in zip(a, b) if x[2][0] > 0)
+                    if any(x[2][0] > 0 for x in a) else 0.0)
+    assert worst <= 1e-13, worst
+
+
+@pytest.mark.parametrize("hardening", [xp.LinearHardening(H), xp.VoceHardening(80.0, 12.0, 300.0),
+                                       xp.TabularHardening([0.0, 0.01, 0.05, 0.2], [SY, 230.0, 260.0, 270.0])])
+def test_the_return_lands_on_the_yield_surface_and_books_the_exact_work(hardening):
+    flow = xp.FlowStress(xp.J2Plasticity(SY, hardening))
+    rng = np.random.default_rng(9)
+    q = rng.uniform(1.0, 40.0, 400)*SY
+    ep = rng.uniform(0.0, 0.3, 400)
+    mu = np.full(400, MU)
+    q = np.maximum(q, 1.0001*np.sqrt(2/3)*flow.value(ep))
+    dg = flow.multiplier(q, ep, mu)
+    residual = q - 2*mu*dg - np.sqrt(2/3)*flow.value(ep + np.sqrt(2/3)*dg)
+    assert np.all(dg > 0) and np.max(np.abs(residual)/q) <= 1e-12
+    # the plastic work against a fine trapezoid sum of the flow stress
+    e1 = ep + np.sqrt(2/3)*dg
+    grid = np.linspace(0, 1, 20001)
+    for a, b in zip(ep[:20], e1[:20]):
+        x = a + (b - a)*grid
+        assert abs(flow.work(a, b) - np.trapezoid(flow.value(x), x)) <= 1e-7*flow.work(a, b)
+
+
+@pytest.mark.parametrize("make, message", [
+    (lambda: xp.J2Plasticity(0.0), "yield_stress"),
+    (lambda: xp.LinearHardening(-1.0), "modulus"),
+    (lambda: xp.VoceHardening(10.0, -1.0), "rate"),
+    (lambda: xp.TabularHardening([0.0, 0.2, 0.1], [1.0, 2.0, 3.0]), "increase strictly"),
+    (lambda: xp.TabularHardening([0.0, 0.1], [2.0, 1.0]), "must not decrease"),
+    (lambda: xp.TabularHardening([0.01, 0.1], [1.0, 2.0]), "start at 0"),
+    (lambda: xp.J2Plasticity(1.0, xp.TabularHardening([0.0, 0.1], [2.0, 3.0])), "must equal yield_stress"),
+    (lambda: xp.J2Plasticity(1.0, hardening=3.0), "hardening must be"),
+])
+def test_p10a_bad_hardening_data_are_refused(make, message):
+    with pytest.raises((ValueError, TypeError), match=message):
+        make()
