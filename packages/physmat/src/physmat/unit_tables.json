@@ -3094,6 +3094,7 @@
   "mass_normalized_electric_field": "mass_normalized_electric_field",
   "mass_normalized_electric_field_line_integral": "mass_normalized_electric_field_line_integral",
   "mass_proportional_damping_coefficient": "mass_proportional_damping_coefficient",
+  "material_axis": "material_axis",
   "maximum_contact_pressure": "contact_pressure",
   "maximum_displacement": "displacement",
   "maximum_displacement_r": "displacement",
