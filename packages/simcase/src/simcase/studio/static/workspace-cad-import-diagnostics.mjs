@@ -131,7 +131,7 @@ const worst=notes=>SEVERITIES.find(s=>notes.some(n=>n.severity===s))??null;
  * {shells, edges, vertices, surfaces ({kind: count}), mergeable (faces that share a surface with
  * another face: faces − merged faces), sheet (an open solid of one face), status ('ok' | 'repair' |
  * 'uncertain' (needs repair: the measure stays unreliable; never counted as repaired) | 'open' |
- * 'unmeasured'), severity, notes}, plus {file: notes about no solid, parts: {name: notes}}.
+ * 'blocked' (closed, with a note that blocks its import; it cannot be ticked) | 'unmeasured'), severity, notes}, plus {file: notes about no solid, parts: {name: notes}}.
  * An open solid's volume is null (it has no inside), not 0.
  */
 export function diagnoseReply(reply){
@@ -207,7 +207,10 @@ export function diagnoseReply(reply){
   r.notes.sort((a,b)=>SEVERITIES.indexOf(a.severity)-SEVERITIES.indexOf(b.severity));
   // a solid that needs repair (an unreliable measure) is never counted as repaired on import; "repaired"
   // names section 4.5's `repaired` issue (edges split at a pole, faces turned, gaps covered)
-  r.status=!r.closed?'open':!r.measured?'unmeasured':!r.reliable?'uncertain':r.notes.some(n=>n.code==='repaired')?'repair':'ok';
+  // a closed solid with a note that blocks its import (a length unit the file states and the worker cannot read) is
+  // listed but cannot be ticked: the worker refuses its import whatever the dialog sends
+  if(r.closed&&r.notes.some(n=>n.severity==='blocks'))r.pickable=false;
+  r.status=!r.closed?'open':!r.pickable?'blocked':!r.measured?'unmeasured':!r.reliable?'uncertain':r.notes.some(n=>n.code==='repaired')?'repair':'ok';
   r.severity=worst(r.notes);
  }
  return {rows,file,parts};
@@ -242,7 +245,7 @@ export function summaryWords(s){
  * shown beside its word, never alone. */
 export const STATUS_WORDS=Object.freeze({ok:['✓','Ready','가져올 수 있음'],repair:['⟳','Repaired on import','가져올 때 복구'],
  uncertain:['⚠','Needs repair (measure uncertain)','수리 필요(측정 불확실)'],
- open:['✕','Open shell','열린 셸'],unmeasured:['?','Not measured','측정 안 됨']});
+ open:['✕','Open shell','열린 셸'],blocked:['✕','Cannot be imported','가져올 수 없음'],unmeasured:['?','Not measured','측정 안 됨']});
 export const SEVERITY_WORDS=Object.freeze({blocks:['Blocks','막음'],repair:['Repair','복구'],check:['Check','확인'],info:['Note','참고']});
 const SURFACE_WORDS={plane:['plane','planes','평면'],cylinder:['cylinder','cylinders','원기둥'],cone:['cone','cones','원뿔'],
  sphere:['sphere','spheres','구'],torus:['torus','tori','토러스'],bspline:['B-spline','B-splines','B-스플라인'],other:['other','other','기타']};
