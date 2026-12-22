@@ -240,6 +240,10 @@
     {"module": "galerkin.weak_form", "class": "WeakFormSolution", "reason": "returned by solve"},
     {"module": "physmat.fit", "class": "FitResult", "reason": "returned by fit_drude_lorentz"},
     {"module": "physmat._nonlinear", "class": "MagnetizationCurve", "reason": "the value of a built-in record's magnetization_curve property (physmat.material(name).properties[...].value); built only from the data file"},
-    {"module": "physmat._nonlinear", "class": "OgdenConstants", "reason": "the value of a built-in record's hyperelastic_ogden property; built only from the data file"}
+    {"module": "physmat._nonlinear", "class": "OgdenConstants", "reason": "the value of a built-in record's hyperelastic_ogden property; built only from the data file"},
+    {"module": "galerkin.frame3d", "class": "Section", "reason": "returned by the section constructors of galerkin.frame3d (rectangle_section ... general_section), which check the values"},
+    {"module": "galerkin.frame3d", "class": "FrameResult", "reason": "returned by solve_frame_3d"},
+    {"module": "galerkin.frame3d", "class": "FrameModesResult", "reason": "returned by solve_frame_modes_3d"},
+    {"module": "galerkin.frame3d", "class": "FrameBucklingResult", "reason": "returned by solve_frame_buckling_3d"}
   ]
 }

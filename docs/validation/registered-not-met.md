@@ -571,6 +571,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Crack-tip J-integral and stress intensity factors (2D): not established: "loads that add (not met)"
 
+### [frame3d.md](../packages/galerkin/frame3d.md)
+
+- **Item** ([Validation](../packages/galerkin/frame3d.md#validation)): check: S9; case: cantilever, L/h = 1000, against Euler–Bernoulli; result: **registered, not met**: 1.9e-7 (gate 1e-9). The difference is exactly the shear term E/(4κG)(h/L)², which a correct Timoshenko element keeps. Against the Timoshenko closed form: 4e-16 and 5e-13 with 1 and 10 elements (post hoc)
+  - **Cause:** "The difference is exactly the shear term E/(4κG)(h/L)², which a correct Timoshenko element keeps"
+  - **Next action:** not documented
+  - **Impact:** 3D frames: beams and truss bars: not established: "cantilever, L/h = 1000, against Euler–Bernoulli"
+
 ### [homogenization.md](../packages/galerkin/homogenization.md)
 
 - **Item** ([Validation](../packages/galerkin/homogenization.md#validation)): H4; case: circles f = 0.2, 0.5, k_i/k_m = 10, 0.1, h = 0.04–0.005; criterion: inside the Hashin–Shtrikman bounds at every level; measured: **registered, not met** at f = 0.2: h = 0.04, 0.02 (k = 10) and h = 0.04–0.01 (k = 0.1) lie outside by 2.5e-5 to 2.0e-3 (relative); met at f = 0.5 and at h = 0.005
