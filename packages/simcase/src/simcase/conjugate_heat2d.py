@@ -49,6 +49,9 @@ ENTRY_KEYS = frozenset({"type", "flow", "element_order", "stabilization", *HEAT_
 FLOW_KEYS = frozenset({"model", "prescribed_velocity", "traction", "body_force_density"})
 #: the engine's own Limits (docs/packages/galerkin/conjugate_heat.md): above a cell Peclet number of 1
 PECLET_LIMIT = 1.0
+#: above this relative_energy_balance the run warns W-ENERGY-BALANCE (fixed before measuring; the examples' P2
+#: balances on their own meshes are a few 1e-3, a 3D mesh too coarse for its duct gives 1e-1)
+ENERGY_BALANCE_LIMIT = 1e-2
 #: inflow below this share of the largest boundary throughput is round-off on a wall (amendment A1)
 BACKFLOW_FLOOR = 1e-9
 _EDGE_POINTS, _EDGE_WEIGHTS = np.polynomial.legendre.leggauss(5)
@@ -622,7 +625,14 @@ class ConjugateRunResult:
                                     f"the largest cell Peclet number is {largest:.3g} (region {where!r}); P1 with SUPG "
                                     "loses accuracy where the temperature has curvature at cell Peclet numbers above "
                                     "1: use element_order 2 or a smaller element_size"))
-        for tag, v in self.backflow(self.boundary_flows()).items():
+        flows = self.boundary_flows()
+        imbalance = float(self.energy_balance(flows)["relative_energy_balance"])
+        if imbalance > ENERGY_BALANCE_LIMIT:
+            notes.append(Diagnostic("W-ENERGY-BALANCE", "mesh.element_size",
+                                    f"the relative energy balance is {imbalance:.3g}, above {ENERGY_BALANCE_LIMIT:g}: "
+                                    "the heat entering and leaving disagree by that share, so the mesh is too coarse "
+                                    "for this flow; solve again on a finer mesh (a smaller element_size) and compare"))
+        for tag, v in self.backflow(flows).items():
             notes.append(Diagnostic("W-BACKFLOW-TEMPERATURE", f"{path}.flow",
                                     f"fluid enters through {tag!r} ({v['share']:.3g} of its flow) and {tag!r} has no "
                                     "prescribed_temperature: the temperature of the entering fluid there is what the "

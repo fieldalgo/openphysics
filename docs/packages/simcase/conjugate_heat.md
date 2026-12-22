@@ -98,7 +98,10 @@ come from `materials`). An axisymmetric component and `results.plots` are refuse
 
 The engine's documented Péclet limits give two warnings: `W-CELL-PECLET-UNSTABILIZED` (cell Péclet number above 1
 with `stabilization: none`) and `W-CELL-PECLET-P1-SUPG` (above 1 with P1 SUPG, which loses an order where the
-temperature has curvature).
+temperature has curvature). `W-ENERGY-BALANCE` (at `mesh.element_size`) is raised when `relative_energy_balance`
+exceeds 1e-2, with the value: the mesh is too coarse for the flow, and the run should be repeated on a finer mesh and
+compared. The limit was fixed before measuring; the 3D example at 1.6 mm (0.232) raises it, the 2D example (2.2e-3)
+and the 3D example at its own 0.4 mm (5.25e-3) do not.
 
 `fields.npz` holds the region mesh, `temperature`, `heat_flux` and `cell_peclet_number` per element, and the
 flow on its sub-mesh: `flow_triangles` (2D) or `flow_tetrahedra` (3D), `flow_edges`, `flow_node_to_node` (each flow
