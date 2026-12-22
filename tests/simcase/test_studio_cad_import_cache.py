@@ -16,11 +16,11 @@ without it they are skipped, not passed.
 import copy
 import json
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+import cad_worker
 
 from simcase.studio import cad_replay
 
@@ -33,7 +33,7 @@ ITEM = 6534
 
 @pytest.fixture
 def worker():
-    found = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    found = cad_worker.worker_path()
     if not found:
         pytest.skip("Pinned CAD worker required")
     return found
