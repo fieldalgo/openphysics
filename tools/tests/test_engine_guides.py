@@ -32,3 +32,10 @@ def test_induction_heated_rod(tmp_path):
     assert values["outward_heat_rate"] == pytest.approx(values["joule_power"], rel=1e-9)
     assert values["joule_power"] == pytest.approx(110.9, rel=0.02)  # the finest mesh of the guide
     assert values["maximum_temperature"] - 300 == pytest.approx(541.6, rel=0.01)
+
+
+def test_cantilever_layout_quick_run_is_marked_unconverged(tmp_path, capsys):
+    (values,) = quick("cantilever_layout", tmp_path)
+    assert not values["converged"] and "NOT CONVERGED" in capsys.readouterr().out
+    assert values["volume_fraction"] == pytest.approx(0.4, abs=1e-6)
+    assert values["final_compliance"] < 0.5 * values["initial_compliance"]

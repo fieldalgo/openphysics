@@ -2,6 +2,8 @@
 
 [English](../../../../../packages/galerkin/topology_optimization.md) | **한국어**
 
+처음이라면 따라 하기 예제부터 보세요: [첫 배치 최적화: 단단한 외팔보](topology_optimization_tutorial.md).
+
 [galerkin 개요](overview.md)
 
 `galerkin.topology_optimization`은 주어진 재료 양으로 하중에 대해 가장 단단한 평면 탄성체가 되도록 재료를 어디에

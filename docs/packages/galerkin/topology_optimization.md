@@ -2,6 +2,8 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/topology_optimization.md)
 
+New here? Start with the guided example: [First layout optimization: a stiff cantilever](topology_optimization_tutorial.md).
+
 [galerkin overview](overview.md)
 
 `galerkin.topology_optimization` finds where to put material in a plane elastic body so that it is as stiff
