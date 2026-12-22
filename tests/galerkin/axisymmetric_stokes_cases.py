@@ -81,14 +81,16 @@ def couette(r_inner=0.5, r_outer=1.0, speed=1.0):
     return u, g, p
 
 
-def manufactured(rho=0.0, mu=0.05, pressure_in_traction=True):
-    """A3: psi = r^2 (1 - r^2/2) sin(z + 0.3); (velocity, gradient, pressure, force, traction on z = 1) callables.
+def manufactured(rho=0.0, mu=0.05, pressure_in_traction=True, second=False):
+    """A3: psi = r^2 (1 - r^2/2) sin(z + 0.3), or with second=True r^2 (1 - r^2) cos(2 z); (velocity, gradient, pressure, force, traction on z = 1) callables.
     The force is the sympy-simplified, division-free form (checked before results against a 40-digit evaluation
     of the raw one). The traction is sigma n = -p n + 2 mu eps(u) n with n = (0, 1):
     (mu (d_z u_r + d_r u_z), -p + 2 mu d_z u_z); pressure_in_traction=False drops -p n (injection test (iv))."""
     import sympy as s
     r, z = s.symbols("r z", positive=True)
     psi = r ** 2 * (1 - r ** 2 / 2) * s.sin(z + s.Rational(3, 10))
+    if second:
+        psi = r ** 2 * (1 - r ** 2) * s.cos(2 * z)
     ur, uz = s.simplify(-s.diff(psi, z) / r), s.simplify(s.diff(psi, r) / r)
     p = s.cos(r ** 2) * s.sin(z)
     lap_r = s.diff(r * s.diff(ur, r), r) / r + s.diff(ur, z, 2) - ur / r ** 2
