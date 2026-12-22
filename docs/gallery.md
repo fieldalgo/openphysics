@@ -83,6 +83,7 @@ limits. Each script is run on its own and writes one PNG.
 | Guide | Script | What the picture shows |
 |---|---|---|
 | [First cooling calculation: a chip in an air channel](packages/galerkin/conjugate_heat_tutorial.md) | [`chip_cooling_channel.py`](../examples/galerkin/chip_cooling_channel.py) | Air speed, and temperature in the air, board and chip |
+| [First induction heating calculation: a rod in a coil](packages/galerkin/induction_heating_tutorial.md) | [`induction_heated_rod.py`](../examples/galerkin/induction_heated_rod.py) | Eddy-current loss density in the rod, and the steady temperature |
 
 ## Limits
 

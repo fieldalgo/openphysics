@@ -2,6 +2,8 @@
 
 [English](../../../../../packages/galerkin/induction_heating.md) | **한국어**
 
+처음이라면 따라 하기 예제부터 보세요: [첫 유도 가열 해석: 코일 속의 금속 봉](induction_heating_tutorial.md).
+
 [축대칭 와전류 풀이](eddy_current_axisymmetric.md)는 요소마다 시간 평균 유도 손실을
 `joule_power_density`(W/m³)로 돌려줍니다. `galerkin.induction_heating`은 이 손실을 같은 메시의
 정상 축대칭 열 풀이에 요소 열원으로 넘깁니다. 동축 코일로 회전체를 단방향으로 유도 가열하는

@@ -2,6 +2,8 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/eddy_current_axisymmetric.md)
 
+New here? Start with the guided example: [First induction heating calculation: a rod in a coil](induction_heating_tutorial.md).
+
 `galerkin.eddy_current_axisymmetric` solves time-harmonic eddy currents in a body of
 revolution (the magnetoquasistatic diffusion equation for the hoop vector potential
 `A_phi(r, z)`) on conforming P1 triangles of the meridian plane, in SI units, over the full
