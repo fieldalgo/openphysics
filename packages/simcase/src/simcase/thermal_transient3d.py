@@ -339,6 +339,12 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     from galerkin.thermal3d import HeatNewtonError
+    from .thermal_conductivity_table import input_refusal
+    refusal = input_refusal(kwargs, thermal3d._region_materials(doc, solver_mesh), doc.si.get("materials") or {},
+                            solver_mesh)
+    if refusal is not None:
+        raise refusal
+    times = [float(t) for t in kwargs.get("time", ())]
     try:
         solution = solve_transient_heat_3d(solver_mesh, **kwargs)
     except HeatNewtonError as exc:
@@ -347,12 +353,12 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         materials = doc.si.get("materials") or {}
         tables = any(is_table(r.get("thermal_conductivity")) for r in materials.values() if isinstance(r, dict))
         regions = thermal3d._region_materials(doc, solver_mesh)
-        raise (range_refusal(exc, regions, materials, solver_mesh)
+        raise (range_refusal(exc, regions, materials, solver_mesh, times)
                or newton_refusal(name, PHYSICS, exc, tables=tables)) from exc
     except ValueError as exc:
         from .thermal_conductivity_table import range_refusal
         refusal = range_refusal(exc, thermal3d._region_materials(doc, solver_mesh), doc.si.get("materials") or {},
-                                solver_mesh)
+                                solver_mesh, times)
         raise (refusal or thermal3d.solver_refusal(name, PHYSICS, exc)) from exc
     t_solve = time.perf_counter() - t0
     from galerkin.transient_heat3d import uniform_shift_terms
