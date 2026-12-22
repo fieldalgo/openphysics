@@ -55,7 +55,8 @@ export const STRINGS=Object.freeze({
   mode:'Mode',probe:'Point at a member to read the value at the nearest station.',probe_line:'{member}, part {part} of {parts}, station {distance} m from its start: {value} (a station value; nothing between stations is computed)',
   estimate:'{members} galerkin members; solving takes about {time} (estimated from runs on one machine).',
   too_many:'{members} galerkin members: Studio runs at most {max}.',information:'Information',
-  start:'start',end:'end',axes:'Local axes',sections_drawn:'Sections'}),
+  start:'start',end:'end',axes:'Local axes',sections_drawn:'Sections',
+  rows_note:'End forces of {shown} of {total} member ends; the largest normal stress of the same members.',member_filter:'Members containing',show_all:'Show all rows'}),
  ko:Object.freeze({app:'3D 골조',card_status:'골조와 트러스 · 부재력, 모드, 좌굴',
   card_description:'3D 골조를 만들거나 열고 하중을 준 뒤 실행해 단면력도나 모드를 읽습니다.',
   card_scope:'곧은 보와 트러스 부재 · 정적, 모드, 좌굴 · 부재 안 하중, 스프링',
@@ -76,7 +77,8 @@ export const STRINGS=Object.freeze({
   mode:'모드',probe:'부재를 가리키면 가장 가까운 지점의 값을 읽습니다.',probe_line:'{member}, {parts}조각 중 {part}번째, 시작에서 {distance} m 지점: {value}(지점 값이며, 지점 사이는 계산하지 않습니다)',
   estimate:'galerkin 부재 {members}개. 푸는 데 약 {time} 걸립니다(한 기계에서 잰 실행으로 어림).',
   too_many:'galerkin 부재 {members}개: Studio는 최대 {max}개를 실행합니다.',information:'알림',
-  start:'시작',end:'끝',axes:'국소 축',sections_drawn:'단면'}),
+  start:'시작',end:'끝',axes:'국소 축',sections_drawn:'단면',
+  rows_note:'부재 끝 {total}개 중 {shown}개의 끝단력과, 같은 부재의 가장 큰 수직 응력입니다.',member_filter:'다음을 포함하는 부재',show_all:'모든 행 보기'}),
 });
 let LANGUAGE='en';
 export const setLanguage=l=>{if(!(l in STRINGS))throw new Error(`No words for language ${JSON.stringify(l)}.`);LANGUAGE=l;};
@@ -295,7 +297,7 @@ export function fieldForRefusal(path,shownPaths){
 }
 
 // -- records
-const B64=globalThis.Buffer?(s=>new Uint8Array(globalThis.Buffer.from(s,'base64'))):(s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)));
+const B64=globalThis.Buffer?(s=>new Uint8Array(globalThis.Buffer.from(s,'base64'))):(s=>{const t=atob(s),n=t.length,out=new Uint8Array(n);for(let i=0;i<n;i++)out[i]=t.charCodeAt(i);return out;});
 export function fromB64(s,Type){const bytes=B64(s);return new Type(bytes.buffer,bytes.byteOffset,bytes.byteLength/Type.BYTES_PER_ELEMENT);}
 export const isRecord=r=>isObject(r)&&r.result===RECORD&&TYPES.includes(r.kind);
 /** A record's arrays as typed arrays (flat, row-major, with their shapes). */
@@ -305,7 +307,13 @@ export function decodeModel(model){
  if(model.connectivity){out.connectivity=fromB64(model.connectivity,Int32Array);out.memberOf=fromB64(model.member_of_element,Int32Array);out.part=fromB64(model.element_part,Int32Array);}
  return out;
 }
+const decoded=new WeakMap();
+/** A record's arrays as typed arrays, decoded once per record. */
 export function decode(record){
+ if(decoded.has(record))return decoded.get(record);
+ const out=decodeRecord(record);decoded.set(record,out);return out;
+}
+function decodeRecord(record){
  if(!isRecord(record))fail(`This is not a ${RECORD} record.`);
  const out={kind:record.kind,values:record.values,model:decodeModel(record.model),loads:record.loads};
  if(record.stations){
