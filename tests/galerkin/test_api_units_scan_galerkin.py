@@ -1349,6 +1349,30 @@ def _rotating_machine():
 def _rotating_machine_static():
     from galerkin.rotating_machine import solve_rotating_machine_static
     return solve_rotating_machine_static, dict(_machine_inputs(), rotor_angle=[0.0])
+def _particles():
+    from galerkin.mesh3d import box_mesh
+    return dict(mesh=box_mesh(1.0, 1.0, 1.0, 2, 2, 2), position=[[0.3, 0.4, 0.5]], initial_velocity=(0.1, 0.0, 0.0),
+                time=[0.0, 0.1], electric_field=(0.0, 0.0, 1.0), particle_charge=1.0)
+
+
+def _charged_particles():
+    from galerkin.particle_tracing import trace_charged_particles_3d
+    return trace_charged_particles_3d, dict(_particles(), particle_mass=1.0, magnetic_flux_density=(0.0, 0.0, 1.0))
+
+
+def _drag_particles():
+    from galerkin.particle_tracing import trace_drag_particles_3d
+    return trace_drag_particles_3d, dict(_particles(), particle_diameter=0.01, particle_density=1e3,
+                                         advection_velocity=(0.0, 0.0, 0.0),
+                                         dynamic_viscosity=1.0, mass_density=1.0,
+                                         gravitational_acceleration=(0.0, 0.0, -1.0))
+
+
+def _particle_field():
+    from galerkin.particle_tracing import ParticleField
+    return ParticleField, dict(values=[[[0.0, 0.0, 1.0]], [[0.0, 0.0, 2.0]]], location="element", time=[0.0, 1.0])
+
+
 def _level_set_mesh():
     from galerkin.mesh import rectangle_mesh
     return rectangle_mesh(1.0, 1.0, 24, 24)
@@ -1979,6 +2003,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # frictional contact 3D (2026-12-19): the load-path solver takes friction_coefficient
                 "galerkin.contact3d:solve_frictional_contact_3d": _frictional_contact_3d,
                 # fatigue post-processor (2026-12-19): the damage sums and the stress reduction take quantities
+                # particle tracing (2026-12-22): particle, field and fluid quantities by registry name
+                "galerkin.particle_tracing:trace_charged_particles_3d": _charged_particles,
+                "galerkin.particle_tracing:trace_drag_particles_3d": _drag_particles,
+                "galerkin.particle_tracing:ParticleField": _particle_field,
                 "galerkin.fatigue:basquin_damage": _basquin_damage,
                 "galerkin.fatigue:coffin_manson_damage": _coffin_manson_damage,
                 "galerkin.fatigue:equivalent_stress": _equivalent_stress,

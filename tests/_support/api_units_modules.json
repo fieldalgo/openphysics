@@ -85,6 +85,7 @@
       "galerkin.waveguide",
       "galerkin.stress_optic",
       "galerkin.fatigue",
+      "galerkin.particle_tracing",
       "galerkin.cavity",
       "galerkin.material_cavity",
       "galerkin.panel_electrostatics",

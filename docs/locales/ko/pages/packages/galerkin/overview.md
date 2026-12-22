@@ -31,6 +31,7 @@
 | Taylor–Hood(P2–P1) 삼각형 위 2D 정상 Stokes 유동, 깊이 1 m당: 속도, 압력, 유량, 벽 전단, 점성 소산; 속도 고정, traction(무응력, 압력 출구), 영역 점도 | `galerkin.stokes.solve_stokes` | [계약과 검증](stokes.md) | — |
 | Taylor–Hood(P2–P1) 사면체 위 3D 정상 Stokes 유동: 속도, 압력, 유량, 벽 전단, 점성 소산; 성분별 속도 고정(slip 벽), traction, 영역 점도 | `galerkin.stokes3d.solve_stokes_3d` | [계약과 검증](stokes3d.md) | — |
 | Taylor–Hood(P2–P1) 사면체 위 3D 과도 비압축성 Navier–Stokes 유동: 후진 Euler 한 단계 뒤 BDF2, 단계마다 정확 Jacobian Newton, 시간 의존 경계·하중, 일관 반력으로 구한 벽 힘 | `galerkin.transient_navier_stokes3d.solve_transient_navier_stokes_3d` | [계약과 검증](transient_navier_stokes3d.md) | — |
+| 주어진 3D 장 속 입자(한 방향): 전기장·자기장 속 전하(Boris 단계), Stokes·Schiller–Naumann 항력과 중력·부력·전기력을 받는 유동 속 작은 구. 벽에서 멈춤·반사·유출 | `galerkin.particle_tracing.trace_charged_particles_3d`, `trace_drag_particles_3d` | [계약, 검증, 한계](particle_tracing.md) | — |
 | Taylor–Hood(P2–P1) 삼각형 위 2D 정상 비압축성 Navier–Stokes 유동, 깊이 1 m당: Picard 뒤 정확 Jacobian Newton, Stokes와 같은 경계·결과, 잔차 이력; 초기 속도로 이어 풀기 | `galerkin.navier_stokes.solve_navier_stokes` | [계약과 검증](navier_stokes.md) | — |
 | Taylor–Hood(P2–P1) 삼각형 위 2D 정상 비뉴턴(일반화 뉴턴) 유동, 깊이 1 m당: 영역별 멱법칙, Carreau, Carreau–Yasuda, Cross, 정칙화한 Bingham·Herschel–Bulkley 법칙, 주어진 온도에 대한 Arrhenius 이동; 점성의 정확한 도함수를 쓴 Newton, 선탐색, 이어 풀기; 전단율, 점성, 항복 지도 | `galerkin.non_newtonian.solve_non_newtonian_flow` | [계약과 검증](non_newtonian.md) | — |
 | Taylor–Hood(P2–P1)와 P2 ν̃ 삼각형 위 Spalart–Allmaras 모델(SA-neg, noft2)의 2D 정상 비압축성 RANS, 깊이 1 m당: 메트릭 텐서 SUPG와 기울기 도약 벌칙, 의사 과도 연속법 Newton, 정확한 벽 거리, 벽 전단과 c_f. 실험적: 난류 평판은 수렴하지만 c_f가 아직 등록한 2 % 안으로 격자 수렴하지 않음 | `galerkin.rans.solve_rans_spalart_allmaras_2d` | [계약과 검증](rans.md) | — |
@@ -218,6 +219,8 @@ src/galerkin/
   navier_stokes3d.py # 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra, Picard then Newton)
   _navier_stokes3d_common.py # The 3D Navier–Stokes system (convection and its Newton part, linear solves, residual, mass density) on the 3D Taylor–Hood system (package-private)
   transient_navier_stokes3d.py # 3D transient Navier–Stokes flow (Taylor–Hood tetrahedra, BDF2, Newton per step)
+  particle_tracing.py # Charged and drag particles through given 3D fields, with walls
+  _mesh_walk.py       # Straight segments through a tetrahedral mesh, face by face, to their first wall (package-private)
   conjugate_heat3d.py # 3D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
   piezoelectric.py  # 2D plane-strain linear static piezoelectricity (P1, P2)
   piezoelectric3d.py  # 3D linear static piezoelectricity (P1, P2 tetrahedra)
@@ -435,6 +438,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [3D 정상 Navier–Stokes 유동: Taylor–Hood 사면체, Newton, 검증](navier_stokes3d.md).
 
 [3D 과도 Navier–Stokes 유동: BDF2, 단계별 Newton, 벽 힘, 검증](transient_navier_stokes3d.md).
+
+[주어진 3D 장 속 입자 추적: 전하, 항력, 벽, 검증](particle_tracing.md).
 
 [3D 정상 공액 열전달: 대류–확산, SUPG, 검증](conjugate_heat3d.md).
 [2D 평면 변형률 압전: 규약, 전극, 검증](piezoelectric.md).
