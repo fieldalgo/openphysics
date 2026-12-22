@@ -191,9 +191,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Cohesive-zone delamination of planar elastic bodies: not established: "I irreversibility under unloading and reloading, n_t = 8"
 - **Item** ([Validation results](../packages/galerkin/cohesive_zone2d.md#validation-results)): Criterion: C every registered run finishes; Registered: —; Result: all but the unloading run; dissipation-controlled substeps: DCB n_t = 4/8 60/48, DCB n_t = 16 at 60 MPa 468, step-halving run 128, others 0; Verdict: registered, not met
-  - **Cause:** "the reload from the fully unloaded state does not converge"
-  - **Next action:** not documented
+  - **Cause:** "the first engine did not converge when reloading from the fully unloaded state; with the fix it does"
+  - **Next action:** "On 2026-12-22 the solve with the damage held fixed (above) was added, and the criteria I and C were judged again as registered"
   - **Impact:** Cohesive-zone delamination of planar elastic bodies: not established: "C every registered run finishes"
+- **Item** ([Validation results](../packages/galerkin/cohesive_zone2d.md#validation-results)): Criterion: I3, force at δ = 0; Registered: ≤ 1e-6 P_max; Result: 1.05e-4 P_max, the closing band's force; Verdict: registered, not met
+  - **Cause:** "1.05e-4 P_max, the closing band's force"
+  - **Next action:** not documented
+  - **Impact:** Cohesive-zone delamination of planar elastic bodies: not established: "I3, force at δ = 0; Registered: ≤ 1e-6 P_max"
 
 ### [conjugate_heat.md](../packages/galerkin/conjugate_heat.md)
 

@@ -36,6 +36,9 @@ follows a snap-back of the load-point displacement. Newton's method with the con
 solves the bordered system [[K_t, -f], [c, 0]] each iteration (sparse LU). A step that does not
 converge in ``iteration_limit`` iterations is taken in smaller substeps (the increment halved, converged
 substeps kept, the increment doubled again after a success) down to 1/1024 of the step. Below that the
+rest of the step is tried once with the damage held fixed, a convex problem solved by Newton's method with a
+line search on its potential, and accepted only when the law leaves every damage value unchanged there:
+reopening faces that lie inside the closing band makes the plain iteration cycle. Otherwise the
 controlled displacement itself snaps back (on a coarse interface mesh one point's failure releases more
 energy than the step can take), and the step continues under dissipation control, the arc-length
 method of Gutierrez (Commun. Numer. Meth. Eng. 20 (2004) 19) and Verhoosel, Remmers and Gutierrez
@@ -76,6 +79,8 @@ __all__ = ["CohesiveLaw2D", "CohesiveInterface2D", "split_mesh_at_interface", "C
 
 #: halvings of a load step's displacement increment before the dissipation-controlled fallback
 MAX_STEP_HALVINGS = 10
+#: Newton iterations of a load step solved with the damage held fixed (tried before the dissipation control)
+FIXED_DAMAGE_ITERATIONS = 200
 #: dissipation-controlled substeps of one load step before CohesiveConvergenceError
 MAX_ARC_LENGTH_SUBSTEPS = 2000
 #: half-width of the band, as a fraction of the mode I onset separation N/K, over which the closing
@@ -582,6 +587,67 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
                 return u, lam, state, it
         return None
 
+    def secant_state(u, hist):
+        """Interface forces and stiffness with the damage held at ``hist``: secant faces plus the C1 closing."""
+        k = params[0]
+        sep = np.einsum("pij,pj->pi", bq, u[pdofs])
+        value, slope, _ = _closing(sep[:, 1], CONTACT_BAND * params[1])
+        tr = (1 - hist)[:, None] * k * sep
+        tr[:, 1] += hist * k * value
+        tan = np.zeros((len(sep), 2, 2))
+        tan[:, 0, 0] = (1 - hist) * k
+        tan[:, 1, 1] = (1 - hist) * k + hist * k * slope
+        fi = k_bulk @ u
+        np.add.at(fi, pdofs, np.einsum("pji,pj->pi", bq, tr) * weight[:, None])
+        return fi, np.einsum("pki,pkl,plj->pij", bq, tan, bq) * weight[:, None, None]
+
+    def newton_at_fixed_damage(u, lam, hist, target):
+        """Solve c . u = target with the damage held at ``hist``, or None when the solution would add damage.
+
+        With the damage held the potential is convex (the closing slope lies in [0, 1]), and each Newton direction
+        descends the potential less the work of the updated load P f . u. A line search on that does not cycle
+        where the plain iteration does: a step that opens faces lying inside the closing band. The result counts only if the law, evaluated there, leaves every damage value as it was."""
+        u, lam = u.copy(), float(lam)
+        ru = c_pat[free]
+        du = np.zeros(n_dof)
+        fi, ke = secant_state(u, hist)
+        for it in range(1, FIXED_DAMAGE_ITERATIONS + 1):
+            k_t = tangent_matrix(ke)[free][:, free]
+            aug = sp.bmat([[k_t, sp.csr_matrix(-ff[:, None])], [sp.csr_matrix(ru[None, :]), None]], format="csc")
+            try:
+                with np.errstate(all="ignore"):
+                    sol = spla.splu(aug).solve(-np.concatenate([fi[free] - lam * ff, [c_pat @ u - target]]))
+            except RuntimeError:
+                return None
+            if not np.all(np.isfinite(sol)):
+                return None
+            du[free] = sol[:-1]
+            lam += sol[-1]
+            size = 1.0
+            if it > 1:                                  # the first step meets the constraint; later ones keep it
+                def slope_at(a):                        # of the potential less the work of the new load
+                    return (secant_state(u + a * du, hist)[0] - lam * f_pat) @ du
+
+                start, end = (fi - lam * f_pat) @ du, slope_at(1.0)
+                if abs(end) > 0.5 * abs(start):
+                    low, high = 0.0, 1.0
+                    while end < 0 and high < 64:
+                        low, high = high, 2 * high
+                        end = slope_at(high)
+                    for _ in range(40):
+                        size = 0.5 * (low + high)
+                        middle = slope_at(size)
+                        if abs(middle) <= 0.1 * abs(start):
+                            break
+                        low, high = (size, high) if middle < 0 else (low, size)
+            u += size * du
+            fi, ke = secant_state(u, hist)
+            scale = max(np.linalg.norm(fi[free]), abs(lam) * np.linalg.norm(ff))
+            if np.linalg.norm(fi[free] - lam * ff) <= rtol * scale or scale == 0.0:
+                state = interface_state(u, hist)
+                return (u, lam, state, it) if np.array_equal(state[2], hist) else None
+        return None
+
     d_hist = np.repeat(d_init, 2)
     u = np.zeros(n_dof)
     lam = 0.0
@@ -627,6 +693,12 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
                 continue
             ds /= 2.0
             if abs(ds) >= smallest:
+                continue
+            # reopening faces that lie inside the closing band: no damage grows, but plain Newton cycles
+            solved = newton_at_fixed_damage(u, lam, d_hist, target)
+            if solved is not None:
+                accept(solved)
+                iters, subs, s_cur = iters + solved[3], subs + 1, target
                 continue
             # a snap-back of the controlled displacement itself: dissipation-based arc length until an
             # equilibrium at the target exists from the more damaged state
