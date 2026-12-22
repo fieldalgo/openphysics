@@ -64,8 +64,8 @@ class ChabochePlasticity3DResult(ResultSurface):
 def _plastic_increment(trial, back, p, shear, yield_stress, modulus, recovery, saturation, rate, active):
     """Root dp of J(trial - sum theta X) - sigma_y - R(p + dp) - (3G + sum theta C) dp, theta = 1/(1 + gamma dp).
 
-    The function falls at a rate of at least 3G - max(-Q, 0) b, so the root is the only one in
-    [0, value(0) / that rate]; Newton's iteration is kept inside the shrinking bracket.
+    With every J(X_k) <= C_k / gamma_k, which the update preserves from X_k = 0, the function falls at a
+    rate of at least 3G - max(-Q, 0) b, so the root is the only one in [0, value(0) / that rate]; Newton's iteration is kept inside the shrinking bracket.
     """
     def value(dp):
         theta = 1 / (1 + recovery * dp[..., None])
@@ -168,6 +168,8 @@ def solve_chaboche_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_s
     linear (Prager) hardening; empty sequences give none. isotropic_saturation_stress (Q, Pa) may be
     negative (cyclic softening) as long as yield_stress + Q > 0 and |Q| b < 3G; isotropic_saturation_rate
     is b. None is 0 for either.
+
+    One load factor multiplies every load and prescribed displacement: loading is proportional.
 
     mesh, elasticity, loads, load_factors, curved_faces, the Newton iteration and its tolerances are
     those of ``solve_j2_plasticity_3d``, which also defines PlasticityConvergenceError. The backward
