@@ -805,7 +805,9 @@ const IMPORT_REASONS = {
     `${p.field === 'bytes' ? '파일 텍스트의 길이가 기록과 다릅니다' : '파일 텍스트가 기록된 SHA-256과 맞지 않습니다'}. Studio 밖에서 고쳐진 것이므로 원래 파일을 다시 여세요`],
   read: () => ['the STEP reader cannot read the file (its syntax, a construct this version does not support, or a limit of the reader)',
     'STEP 읽기가 이 파일을 읽지 못합니다(문법, 이 버전이 지원하지 않는 구성, 읽기 한도)'],
-  empty: () => ['the file holds no solid', '파일에 솔리드가 없습니다'],
+  // the reader found no B-rep solid; a file of surfaces, wires, triangles (tessellated AP242) or annotations only
+  empty: () => ['the file holds no solid. It may hold only surfaces, wires, triangle meshes or annotations; export the part from its CAD program as a solid (a B-rep solid model)',
+    '파일에 솔리드가 없습니다. 곡면, 선, 삼각형 메시나 주석만 담고 있을 수 있습니다. 원래 CAD 프로그램에서 부품을 솔리드(B-rep 솔리드 모델)로 내보내세요'],
   item: p => p.import
     // stage 7c section 1.4: a replaced file that numbers its solids differently
     ? [`the new file has no solid ${p.item} at the placement ${p.import} reads: it numbers its solids differently. ${replaceCandidates(p)[0]}`,
@@ -815,8 +817,9 @@ const IMPORT_REASONS = {
     `새 파일의 ${p.item}번은 ${p.import}이(가) 읽는 솔리드가 아닌 다른 솔리드입니다. 파일이 솔리드 번호를 다르게 매깁니다. ${replaceCandidates(p)[1]}`],
   open: p => [`the solid is not closed${Number.isInteger(p.faces) && Number.isInteger(p.file_faces) ? ` (${p.faces} of its ${p.file_faces} faces were read)` : ''}. A surface model or a shell with gaps cannot become a body`,
     `솔리드가 닫혀 있지 않습니다${Number.isInteger(p.faces) && Number.isInteger(p.file_faces) ? `(면 ${p.file_faces}개 중 ${p.faces}개를 읽음)` : ''}. 곡면 모델이나 틈이 있는 셸은 바디가 될 수 없습니다`],
-  invalid: p => [`the solid fails the validity check${p.checks?.length ? ' (' + list(p.checks) + ')' : ''}, and repair does not make it valid`,
-    `솔리드가 유효성 검사${p.checks?.length ? '(' + list(p.checks) + ')' : ''}를 통과하지 못하고, 복구로도 유효해지지 않습니다`],
+  // the import's repair closes gaps up to 0.001 mm (version 7 section 4); the user's way out is the source file
+  invalid: p => [`the solid fails the validity check${p.checks?.length ? ' (' + list(p.checks) + ')' : ''}, and the import's repair (gaps up to 0.001 mm) does not make it valid. Export it again from its CAD program, for example with a tighter tolerance or as a single solid`,
+    `솔리드가 유효성 검사${p.checks?.length ? '(' + list(p.checks) + ')' : ''}를 통과하지 못하고, 가져오기 복구(0.001 mm까지의 틈)로도 유효해지지 않습니다. 원래 CAD 프로그램에서 더 엄격한 허용오차나 솔리드 하나로 다시 내보내 보세요`],
 };
 // CAD_EDGE reasons (section 6)
 const EDGE_REASONS = {
@@ -896,7 +899,7 @@ const materialName = (doc, id) => { const m = (doc?.materials ?? []).find(x => x
  * "The last valid model is kept."; options.kept false leaves that sentence out, for a caller whose own
  * sentence says what is kept (a session, project or recovery that was not opened).
  */
-export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true} = {}) {
+export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null} = {}) {
   const p = params ?? {}, at = cadPathSubject(doc, path);
   const where = at ? [` (${at.en})`, ` (${at.ko})`] : ['', ''];
   const reason = (table, key) => table[key] ?? [String(key ?? 'unknown reason'), String(key ?? '알 수 없는 이유')];
@@ -1166,8 +1169,12 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         return pair(`The model cannot be shown: the CAD kernel draws no part of${f}. A surface that meets its own axis, such as a torus whose tube touches the axis, can do this; for example, move the profile off the axis.`,
           `모델을 표시할 수 없습니다: CAD 커널이 ${p.face ? `면 ${p.face}` : '어느 면'}을(를) 전혀 그리지 못합니다. 자기 축에 닿는 곡면(관이 축에 닿는 토러스 등)에서 이런 일이 생깁니다. 예를 들어 프로파일을 축에서 떼어 놓으세요.`);
       }
-      if (p.reason === 'timeout') return pair('The CAD worker did not answer in time, so the request was stopped. A large STEP file or a dense solid can take long; try a smaller file or fewer solids. The model is unchanged.',
-        'CAD 작업기가 제때 답하지 않아 요청을 멈췄습니다. 큰 STEP 파일이나 촘촘한 솔리드는 오래 걸릴 수 있습니다. 더 작은 파일이나 더 적은 솔리드로 해 보세요. 모델은 바뀌지 않았습니다.', false);
+      // the limits of version 7 section 10 and stage 7c section 3.6; meshing waits longer than the other requests
+      if (p.reason === 'timeout' && during === 'mesh')
+        return pair('The CAD worker did not answer in time while preparing the faces for meshing (it may take 30 s plus 3 s per MiB of file text), so meshing was stopped. The model has too many or too complex faces to prepare in that time; a larger mesh size does not always help. Export a simpler version of the part from its CAD program (fewer faces). The model is unchanged.',
+          'CAD 작업기가 메시를 위해 면을 준비하는 동안 제때 답하지 않아(30 s에 파일 텍스트 MiB당 3 s까지) 메시 생성을 멈췄습니다. 그 시간 안에 준비하기에는 면이 너무 많거나 복잡합니다. 메시 크기를 키워도 늘 도움이 되지는 않습니다. 원래 CAD 프로그램에서 면이 더 적은 단순한 부품으로 내보내세요. 모델은 바뀌지 않았습니다.', false);
+      if (p.reason === 'timeout') return pair('The CAD worker did not answer in time (it may take 20 s plus 3 s per MiB of file text), so the request was stopped. A large STEP file or a dense solid can take long; try a smaller file or fewer solids. The model is unchanged.',
+        'CAD 작업기가 제때 답하지 않아(20 s에 파일 텍스트 MiB당 3 s까지) 요청을 멈췄습니다. 큰 STEP 파일이나 촘촘한 솔리드는 오래 걸릴 수 있습니다. 더 작은 파일이나 더 적은 솔리드로 해 보세요. 모델은 바뀌지 않았습니다.', false);
       return pair('The CAD worker could not build the model.', 'CAD 작업기가 모델을 만들지 못했습니다.');
     case 'CAD_MESH_UNSUPPORTED': {
       if (V6_MESH_REASONS[p.reason]) {
