@@ -23,3 +23,5 @@ packages participate in a calculation, but not every physics combination or inte
 
 Each route links its exact inputs and rejection conditions. The suite-wide availability table is in the [overview](../overview.md).
 Flow, acoustics, vibroacoustics and piezoelectricity have JSON documents but no reading route here yet; they are listed there.
+
+For acoustics, start with [First acoustics calculation: a muffler](../packages/galerkin/acoustics3d_tutorial.md).
