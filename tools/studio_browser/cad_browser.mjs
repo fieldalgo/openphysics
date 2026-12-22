@@ -124,6 +124,11 @@
 //    version 16 model's "Clean-up and regions" proposes 0.05 x the mesh size for each defeature size, switches its
 //    fields by kind, refuses a sewing gap above 1 mm in words, and previews a valid repair, which this worker reads and
 //    refuses as not built yet, with Apply off; in English and Korean.
+// SQ version 16 section 5.1 (CAD stage 8c) on a worker that builds repair: a surface model is offered no repair;
+//    box_missing_face.step is imported with a repair that covers its missing face, in one history entry (a closed
+//    box of 1,000 mm³); the repair's gap edited in the tree is previewed, applied and undone; a second repair that
+//    needs nothing says so and needs no confirmation; sewing the lifted box at its estimate (above the body's tolerance,
+//    Q14) is refused by the kernel's stitch, in words that say what to try.
 // SR refusals of the public STEP corpus (CAD stage 8): a file with no solid (no_solid.step) says what the file may
 //    hold and to export a solid; a worker timeout while meshing (answered by the mesh route) says it was the
 //    preparation for meshing, its limit, and to export a simpler part; in English and Korean.
@@ -2089,6 +2094,108 @@ try {
       && en.preview?.state === 'refused' && en.preview.apply === true && /^This CAD worker does not build repair features yet/.test(en.preview.text ?? '')
       && ko.preview?.state === 'refused' && /^이 CAD 작업기는 아직 repair 형상을 만들지 않습니다/.test(ko.preview.text ?? ''),
 
+      result);
+  }
+
+  // ---- SQ: version 16 section 5.1 with a worker that builds repair: import with repair, edit, preview, apply, undo ----
+  {
+    const stepFile = name => new URL(`../../tests/simcase/data/cad_step/${name}`, import.meta.url).pathname;
+    const result = {};
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    const tree = () => tab.evaluate(() => [...document.querySelectorAll('li[data-kind="import"] > span[translate="no"], li[data-kind="repair"] > span[translate="no"]')].map(s => s.textContent));
+    const measure = () => tab.evaluate(() => document.getElementById('cad-measure')?.textContent ?? null);
+    const settle = async () => { await tab.waitForTimeout(400); await tab.waitForFunction(() => !document.querySelector('#cad-preview-bar[data-state=pending]'), null, {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(600); };
+    // a surface model is offered no repair
+    await tab.setInputFiles('#step-file', stepFile('nist/nist_ctc_05_asme1_rd.stp'));
+    await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+    result.surfaceOffers = await tab.evaluate(() => document.querySelectorAll('tr[data-solid="6535@0"] .cad-step-repair').length);
+    await tab.click('#cad-step-cancel').catch(() => {});
+    // the box without its top, imported into an open version 16 model: covered by a new flat face as it is imported,
+    // in one history entry
+    const held = {format: 'openphysics-cad', version: 16, name: 'Held', unit: 'mm', next_id: 10, workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'p1', xy: [30, 0]}, {id: 'p2', xy: [40, 0]}, {id: 'p3', xy: [40, 10]}, {id: 'p4', xy: [30, 10]}],
+        lines: [{id: 'l1', start: 'p1', end: 'p2'}, {id: 'l2', start: 'p2', end: 'p3'}, {id: 'l3', start: 'p3', end: 'p4'}, {id: 'l4', start: 'p4', end: 'p1'}], arcs: [], circles: [],
+        constraints: ['p1', 'p2', 'p3', 'p4'].flatMap((p, i) => [{id: `c${i}x`, kind: 'coordinate', point: p, axis: 'x', value: [30, 40, 40, 30][i]}, {id: `c${i}y`, kind: 'coordinate', point: p, axis: 'y', value: [0, 0, 10, 10][i]}])},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}],
+      files: [], materials: [], bodies: [], interfaces: [], conditions: [], studies: []};
+    await tab.setInputFiles('#session-file', {name: 'held.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: held}))});
+    await tab.waitForSelector('#cad-prep-editor', {timeout: 120000}).catch(() => {});
+    await tab.setInputFiles('#step-file', stepFile('box_missing_face.step'));
+    await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+    result.offer = await tab.evaluate(() => document.querySelector('.cad-step-repair')?.closest('label')?.textContent ?? null);
+    await tab.click('.cad-step-repair').catch(() => {});
+    await tab.click('#cad-step-import').catch(() => {});
+    await tab.waitForSelector('li[data-kind="repair"]', {timeout: 180000}).catch(() => {});
+    await settle();
+    result.imported = {tree: await tree(), measure: await measure(), undo: await tab.getAttribute('#undo-edit', 'title').catch(() => null)};
+    // the repair's gap edited in the tree: Preview, then the bar's Apply
+    const form = 'li[data-kind="repair"] form.cad-feature-params';
+    result.form = await tab.evaluate(f => { const x = document.querySelector(f); return x ? {previewOnly: x.dataset.previewOnly, buttons: [...x.querySelectorAll('button')].map(b => b.textContent)} : null; }, form);
+    await tab.fill(`${form} input[type=number]`, '0.02').catch(() => {});
+    await tab.click(`${form} .cad-feature-preview`).catch(() => {});
+    await tab.waitForSelector('#cad-preview-bar[data-state=shown]', {timeout: 180000}).catch(() => {});
+    result.editPreview = await tab.evaluate(() => ({bar: document.getElementById('cad-preview-bar')?.dataset.state ?? null, apply: document.getElementById('cad-preview-apply')?.disabled ?? null,
+      measures: document.getElementById('cad-prep-measures')?.textContent ?? null, report: [...document.querySelectorAll('#cad-prep-repair li')].map(li => li.textContent)}));
+    await tab.click('#cad-preview-apply').catch(() => {}); await settle();
+    result.edited = await tree();
+    await tab.click('#undo-edit').catch(() => {}); await settle();
+    result.undone = await tree();
+    // a second repair from the editor: the body needs nothing, which the bar says; Apply needs no confirmation
+    await tab.selectOption('#cad-prep-kind', 'repair').catch(() => {});
+    await tab.fill('#cad-repair-gap', '0.01').catch(() => {}); await tab.dispatchEvent('#cad-repair-gap', 'change').catch(() => {});
+    await tab.click('#cad-prep-preview').catch(() => {});
+    await tab.waitForSelector('#cad-preview-bar[data-state=shown]', {timeout: 180000}).catch(() => {});
+    result.nothing = await tab.evaluate(() => ({report: [...document.querySelectorAll('#cad-prep-repair li')].map(li => li.textContent), confirm: !!document.getElementById('cad-prep-confirm'),
+      apply: document.getElementById('cad-preview-apply')?.disabled ?? null}));
+    await tab.click('#cad-preview-apply').catch(() => {}); await settle();
+    result.added = await tree();
+    await tab.click('#undo-edit').catch(() => {}); await settle();
+    result.addUndone = await tree();
+    // one Undo more removes the import with its repair
+    await tab.click('#undo-edit').catch(() => {}); await settle();
+    result.importUndone = await tree();
+    await tab.screenshot({path: join(out, 'sq-repair.png')});
+    await tab.close();
+    // sewing at the listing's estimate of the box with its top lifted 0.05 mm: refused invalid in this version (Q14)
+    let lifted = null;
+    try {
+      lifted = execFileSync(process.env.PYTHON ?? 'python3', ['-c', ['import sys', 'from test_studio_cad_open_shells import lifted_top',
+        'sys.stdout.write(lifted_top(open("data/cad_step/box_mm.step").read(), 0.05))'].join('\n')],
+        {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8'});
+    } catch (e) { lifted = null; }
+    if (lifted) for (const lang of ['en', 'ko']) {
+      const t2 = await browser.newPage({viewport: {width: 1440, height: 900}});
+      t2.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      t2.on('pageerror', e => errors.push(String(e)));
+      await t2.goto(base + `/workspace?fresh=1&lang=${lang}`); await t2.waitForTimeout(800);
+      const file = join(out, 'sq-lifted.step'); await writeFile(file, lifted);
+      const initial = await t2.evaluate(() => document.getElementById('file-status').textContent);
+      await t2.setInputFiles('#step-file', file);
+      await t2.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+      await t2.click('.cad-step-repair').catch(() => {});
+      await t2.click('#cad-step-import').catch(() => {});
+      await t2.waitForFunction(s0 => document.getElementById('file-status').textContent !== s0, initial, {timeout: 180000}).catch(() => {});
+      await t2.waitForTimeout(1500);
+      result[`sewn_${lang}`] = await t2.evaluate(() => (document.body.innerText.match(/^.*(cannot repair the body|바디를 고치지 못합니다).*$/m) ?? [null])[0]);
+      await t2.close();
+    }
+    check('SQ repair on the worker: no offer for a surface model; a missing face covered as imported, in one entry; an edit previewed, applied and undone; a repair that needs nothing says so; sewing above the body tolerance refused in words that say what to try',
+      result.surfaceOffers === 0
+      && result.offer === ' Import with a repair that covers its missing face with a new flat face (if the shell does not close, the import is refused)'
+      && result.imported.tree.length === 2 && /^import\d+ · body\d+ “box” from box_missing_face\.step/.test(result.imported.tree[0]) && /^Undo: Import a solid from box_missing_face\.step/.test(result.imported.undo ?? '')
+      && /^repair\d+ · repair body\d+ · gaps up to 0\.01 mm · holes patched$/.test(result.imported.tree[1]) && /Faces 12 · Volume 1,500 mm³/.test(result.imported.measure ?? '')
+      && result.form?.previewOnly === 'true' && !result.form.buttons.includes('Apply') && result.form.buttons.includes('Preview')
+      && result.editPreview?.bar === 'shown' && result.editPreview.apply === false
+      && /^repair\d+ · repair body\d+ · gaps up to 0\.02 mm · holes patched$/.test(result.edited?.[1] ?? '')
+      && /gaps up to 0\.01 mm/.test(result.undone?.[1] ?? '')
+      && result.nothing?.report?.[0]?.startsWith('Nothing to repair: the body was closed and valid.') && result.nothing.confirm === false && result.nothing.apply === false
+      && result.added?.length === 3 && result.addUndone?.length === 2 && result.importUndone?.length === 0
+      && /^Feature repair\d+ is refused: the CAD kernel cannot repair the body\. Try a smaller gap or Cover missing faces, or fix the part in the CAD program that wrote it\./.test(result.sewn_en ?? '')
+      && /CAD 커널이 바디를 고치지 못합니다\. 틈을 줄이거나 빠진 면 덮기를 쓰거나/.test(result.sewn_ko ?? ''),
       result);
   }
 
