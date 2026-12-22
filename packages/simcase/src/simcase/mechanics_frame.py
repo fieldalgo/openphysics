@@ -724,6 +724,28 @@ def translate_refusal(message, model, fallback):
     return path, text
 
 
+def _refused_solve(exc, model, path, kind):
+    """The engine's ValueError as the kind's refusal, at the member or node it names."""
+    where, text = translate_refusal(str(exc), model, path)
+    return DocumentError(f"{where}: the {kind} solve refused the document: {text}", path=where, code="E-CONTRACT")
+
+
+def frame_member_axes(doc, model):
+    """The local axes of each document member, (M, 3, 3) rows x', y', z' in ``model.member_names`` order. Axes galerkin
+    refuses (an orientation along its member) raise the refusal a run would give, at the member's path."""
+    import galerkin.frame3d as gf
+    _name, _p, path, kind = _entry(doc)
+    first = [model.members[model.elements_of[name][0]] for name in model.member_names]
+    try:
+        return gf.member_axes(model.nodes, first)
+    except ValueError as exc:
+        try:
+            gf.member_axes(model.nodes, model.members)        # again over every galerkin member, for its index
+        except ValueError as whole:
+            exc = whole
+        raise _refused_solve(exc, model, path, kind) from exc
+
+
 def _engine(function):
     import galerkin.frame3d as gf
     return getattr(gf, function)
@@ -742,9 +764,7 @@ def run_frame(doc, verbose=True):
     try:
         solved = _engine(function)(model.nodes, model.members, **kw)
     except ValueError as exc:
-        where, text = translate_refusal(str(exc), model, path)
-        raise DocumentError(f"{where}: the {kind} solve refused the document: {text}", path=where,
-                            code="E-CONTRACT") from exc
+        raise _refused_solve(exc, model, path, kind) from exc
     result = FrameRunResult(doc, model, solved, function, kw, {"mesh": t_build, "solve": time.perf_counter() - t0})
     printed = [doc.summary(), result.headline()]
     from .thermal import log_lines_03
