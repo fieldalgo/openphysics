@@ -868,7 +868,10 @@ const IMPORT_REASONS = {
     `모델의 파일은 모두 합쳐 ${mib(p.limit ?? 10485760)}까지인데, 이 파일을 더하면 ${mib(p.bytes ?? 0)}가 됩니다`],
   hash: p => [`the text of ${p.field === 'bytes' ? 'a file does not have its recorded length' : 'a file does not match its recorded SHA-256'}, so it was edited outside Studio. Open the original file again`,
     `${p.field === 'bytes' ? '파일 텍스트의 길이가 기록과 다릅니다' : '파일 텍스트가 기록된 SHA-256과 맞지 않습니다'}. Studio 밖에서 고쳐진 것이므로 원래 파일을 다시 여세요`],
-  read: () => ['the STEP reader cannot read the file (its syntax, a construct this version does not support, or a limit of the reader)',
+  // an IGES file whose Global section, which states its unit, has a card missing, doubled or out of place
+  read: p => p.section === 'G' ? ['the IGES file is damaged: a line of its Global section, which states its unit, is missing, doubled or out of place. Get the file again, or export it again from its CAD program',
+    'IGES 파일이 손상되었습니다. 단위를 밝히는 Global 구역의 줄이 빠졌거나 겹쳤거나 자리를 벗어났습니다. 파일을 다시 받거나 원래 CAD 프로그램에서 다시 내보내세요']
+    : ['the STEP reader cannot read the file (its syntax, a construct this version does not support, or a limit of the reader)',
     'STEP 읽기가 이 파일을 읽지 못합니다(문법, 이 버전이 지원하지 않는 구성, 읽기 한도)'],
   // the reader found no B-rep solid; a file of surfaces, wires, triangles (tessellated AP242) or annotations only
   empty: () => ['the file holds no solid. It may hold only surfaces, wires, triangle meshes or annotations; export the part from its CAD program as a solid (a B-rep solid model)',
