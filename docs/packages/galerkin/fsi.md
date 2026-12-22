@@ -213,7 +213,7 @@ Post hoc check, in place of the band: the solid follows the exact recurrence to 
 poisson_ratio, solid_mass_density, prescribed_displacement, time, body_force_density=None, initial_velocity=None,
 initial_displacement=None, initial_solid_velocity=None, fluid_region="fluid", solid_region="solid",
 coupling="iqn-ils", relative_tolerance=1e-6, iteration_limit=100, reuse_steps=8, mesh_stiffness="area",
-restarts=2, spectral_radius=None)` advances the fluid and the solid together on a uniform `time` grid.
+restarts=2, spectral_radius=None, consistent_start=False)` advances the fluid and the solid together on a uniform `time` grid.
 
 **Fields.**
 - The fluid is the moving-mesh flow of [the ALE page](ale_navier_stokes.md): the non-conservative form,
@@ -260,8 +260,16 @@ without data (stress free).
 
 **Start.**
 - The fluid starts from `initial_velocity` on the mesh that the initial interface displacement gives.
-- The solid's initial acceleration is in equilibrium with its own loads only. There is no fluid force at the first
-  instant (see [Limits](#limits)).
+- By default (`consistent_start=False`) the solid's initial acceleration is in equilibrium with its own loads
+  only, with no fluid force at the first instant (see [Limits](#limits)).
+- `consistent_start=True` solves the coupled accelerations at the first instant instead.
+  - The fluid's acceleration problem on the start mesh: ρM a_f + Bᵀp = load − (A + C(u₀ − w₀))u₀, B a_f = 0,
+    with a_f equal to the solid's acceleration on the interface and to the rate of the prescribed velocity
+    elsewhere.
+  - The solid's acceleration is in balance with its loads and that fluid force.
+  - It is iterated by IQN-ILS on the interface acceleration, to `relative_tolerance`.
+  - With generalized-α, the start's fluid force also enters the first step's mixed forces.
+  - From rest it gives zero, like the default.
 
 **Result.** `TransientFsi2DResult` holds:
 - `flow`: a transient flow result with the node coordinates and mesh velocity of every instant;
@@ -356,7 +364,9 @@ interface involves only the cells next to it, which is why leaving it out is not
   run that starts loaded or moving starts with a wrong acceleration, and Newmark's rule carries that error on as an
   undamped step-to-step alternation. In M (added-mass ratio about 100) the face acceleration starts at 283 m/s²,
   about 3000 times the 0.1 m/s² of the impulsively started fluid column (H p/(m_s/3 + ρHL)), and then flips sign every step. A start from a steady coupled state is
-  kicked off it. A consistent start (one coupled solve at the first instant) is a later stage.
+  kicked off it. `consistent_start=True` removes the wrong start, but it does not remove the alternation: in M the coupled run still
+alternates from step to step and the alternation grows: the face acceleration goes 0.13, 0.25, −0.38, 0.82, −0.96,
+1.39, … m/s² over the first steps at p = 1.
 - The transient coupling's energy defect is about 2e-3 of the start energy on E and does not fall with Δt (see
   [Transient coupling](#transient-coupling)).
 - Light, thin structures in a dense fluid (a large added-mass ratio) are the hard case. At a ratio of about 100 the
