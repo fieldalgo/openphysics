@@ -35,6 +35,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "check_thermoelastic3d_supports", "solve_elasticity3d", "elasticity3d_supports", "check_elasticity3d", "solve_modes3d", "modes3d_supports", "check_modes3d", "solve_response_spectrum3d", "check_response_spectrum3d", "solve_random_vibration3d", "check_random_vibration3d", "solve_buckling3d", "buckling3d_supports", "check_buckling3d", "solve_harmonic3d", "harmonic3d_supports", "check_harmonic3d", "solve_vibroacoustic3d", "check_vibroacoustic3d", "solve_transient3d", "transient3d_supports", "check_transient3d", "solve_plasticity3d", "plasticity3d_supports", "check_plasticity3d", "solve_hyperelasticity3d", "hyperelasticity3d_supports", "check_hyperelasticity3d", "solve_contact3d", "contact3d_supports", "check_contact3d", "solve_induction_heating3d", "solve_magnetic3d", "solve_piezoelectric3d", "piezoelectric3d_supports", "check_piezoelectric3d", "solve_piezoelectric_modes3d", "check_piezoelectric_modes3d", "solve_piezoelectric_harmonic3d", "check_piezoelectric_harmonic3d", "solve_acoustics3d", "check_acoustics3d", "solve_em_driven3d", "check_em_driven3d", "solve_topology3d", "check_topology3d", "topology3d_supports", "solve_rotating_machine2d", "machine_meshes", "solve_transient_eddy2d", "transient_eddy2d_mesh", "solve_finite_strain_plasticity3d", "finite_strain_plasticity3d_supports", "check_finite_strain_plasticity3d", "flow2d_mesh", "solve_flow2d", "solve_transient_eddy3d", "build_transient_eddy3d_mesh", "mesh3d_to_arrays", "mesh3d_from_arrays", "reader", "quantities",
            "solve_conjugate_heat3d", "check_conjugate_heat3d",
            "conjugate_heat2d_mesh", "solve_conjugate_heat2d",
+           "solve_flow3d", "check_flow3d",
            "providers", "multiphysics", "result_types", "sweep_point", "sweep_values", "export",
            "optimize", "OptimizationResult", "OptimizationError",
            "uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError",
@@ -125,6 +126,7 @@ def _import_runner() -> None:
     from .em_rotating_machine2d import machine_meshes, solve_rotating_machine2d
     from .em_transient_eddy2d import solve_transient_eddy2d, transient_eddy2d_mesh
     from .flow2d import flow2d_mesh, solve_flow2d
+    from .flow3d import check_flow3d, solve_flow3d
     from .em_transient_eddy3d import build_transient_eddy3d_mesh, solve_transient_eddy3d
     from .mesh3d_arrays import mesh3d_from_arrays, mesh3d_to_arrays
     from . import export, multiphysics, providers, quantities, reader
