@@ -39,6 +39,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Heat | [NAFEMS T4: conduction with convection](public_benchmarks.md) | — |
 | Flow | [Schäfer–Turek 2D-1 and 3D-1Z: flow past a cylinder](public_benchmarks.md) | — |
 | Flow | [Lid-driven cavity at Re = 1000](public_benchmarks.md) | — |
+| Acoustics | [A rigid cavity with a half-height wall](#a-rigid-cavity-with-a-half-height-wall) (this page) | [`verification_baffled_cavity.py`](../../../examples/galerkin/verification_baffled_cavity.py) |
 | Coupled | [NAFEMS T1: thermal stress around a hot spot](#nafems-t1-thermal-stress-around-a-hot-spot) (this page) | [`verification_hot_spot.py`](../../../examples/galerkin/verification_hot_spot.py) |
 | Coupled | [NAFEMS fracture test 1.2: a crack opened by temperature](#nafems-fracture-test-12-a-crack-opened-by-temperature) (this page) | [`verification_thermal_crack.py`](../../../examples/galerkin/verification_thermal_crack.py) |
 | Coupled | [Timoshenko bimetal strip](public_benchmarks.md) | — |
@@ -219,6 +220,30 @@ Conduction".**
 | T4-b: the change falls with the mesh size | 0.094, then 0.024 K | met |
 
 The test runs the full case.
+
+## Acoustics
+
+### A rigid cavity with a half-height wall
+
+A cavity 236 mm long and 113 mm high has a rigid wall, 10 mm thick, at mid-length up to half the height. The gas has density
+1 kg/m³ and bulk modulus 0.1183 MPa. **Compared with the frequencies measured by Petyt et al. (1977), quoted by the Abaqus Benchmarks
+Guide 2016, 2.4.1.** The guide also quotes the frequencies those authors calculated.
+
+| Mode | Measured (quoted) | Calculated (quoted) | 10 mm | 5 mm | 2.5 mm | Difference from measured |
+|---|---|---|---|---|---|---|
+| 1 | 570 Hz | 577 Hz | 582.3 | 577.1 | 575.1 | +0.90 % |
+| 2 | 1470 Hz | 1450 Hz | 1481.2 | 1478.1 | 1477.1 | +0.48 % |
+| 3 | 1534 Hz | 1550 Hz | 1534.5 | 1530.9 | 1529.8 | −0.27 % |
+| 4 | 1555 Hz | 1610 Hz | 1561.6 | 1554.9 | 1552.8 | −0.14 % |
+| 5 | 1840 Hz | 1860 Hz | 1865.2 | 1853.8 | 1850.1 | +0.55 % |
+| 6 | 2120 Hz | 2160 Hz | 2145.3 | 2131.4 | 2127.3 | +0.35 % |
+
+| Criterion, fixed before the run | Measured at 2.5 mm | Verdict |
+|---|---|---|
+| A1-a: every mode within 4 % of the measured value | 0.90 % at most | met |
+| A1-b: every last change at most 0.5 % | 0.35 % at most | met |
+
+The modes are two-dimensional; `solve_acoustic_modes_3d` runs on one layer of elements. The test runs the full case.
 
 ## Coupled
 
