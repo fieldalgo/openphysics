@@ -241,7 +241,7 @@ def upgrade(doc):
         return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
     try:
         job = subprocess.run([worker, "--upgrade"], input=raw, capture_output=True, timeout=time_limit(doc),
-                             check=True, env=worker_env())
+                             check=True, env=worker_env(time_limit(doc)))
         result = json.loads(job.stdout)
         if not result["ok"]:
             return result
@@ -288,7 +288,7 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
                 args.append(f"--curve-tolerance-mm={float(curve_tolerance_mm)!r}")
         job = subprocess.run(args, input=raw, capture_output=True,
                              timeout=plc_time_limit(doc) if for_mesh else time_limit(doc), check=True,
-                             env=worker_env())
+                             env=worker_env(time_limit(doc)))
         result = json.loads(job.stdout)
         if not result["ok"]:
             return result
@@ -345,14 +345,26 @@ def cache_dir():
         return None
 
 
-def worker_env():
+#: The worker keeps what a request read in the import cache only if the request ended within this many
+#: seconds (``worker_env``'s ``budget``).
+CACHE_BUDGET_ENV = "OPENPHYSICS_CAD_STEP_CACHE_BUDGET_S"
+
+
+def worker_env(budget):
     """The worker's environment: the server's, with ``OPENPHYSICS_CAD_STEP_CACHE`` set to the import
     cache directory (section 4) or removed when there is none, so the worker never uses a cache the
-    server did not choose."""
-    env = {k: v for k, v in os.environ.items() if k != "OPENPHYSICS_CAD_STEP_CACHE"}
+    server did not choose.
+
+    ``budget`` (s) is the shortest time limit of any request on the same file text, ``time_limit(doc)``
+    (the ``--plc`` replay waits longer): the worker writes what a request read into the cache only when the
+    request ended within it. A request the server stops at its limit, or one that only a longer limit let
+    finish, so leaves the cache as it was, and a later request on the same text reads as this one did:
+    its result does not depend on what the cache holds."""
+    env = {k: v for k, v in os.environ.items() if k not in ("OPENPHYSICS_CAD_STEP_CACHE", CACHE_BUDGET_ENV)}
     where = cache_dir()
     if where is not None:
         env["OPENPHYSICS_CAD_STEP_CACHE"] = where
+        env[CACHE_BUDGET_ENV] = repr(float(budget))
     return env
 
 
@@ -374,7 +386,7 @@ def _run_step(request, raw, seconds):
         return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
     try:
         job = subprocess.run([worker, request], input=raw, capture_output=True, timeout=seconds, check=True,
-                             env=worker_env())
+                             env=worker_env(seconds))
         result = json.loads(job.stdout)
         if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
             raise ValueError("not a worker reply")
