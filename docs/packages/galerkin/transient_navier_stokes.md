@@ -35,6 +35,13 @@ With `mesh_displacement` the mesh moves in time; see [Flow on a moving mesh](ale
 - `edges`.
 - `pressure` `(S, N)`, where **`pressure[k]` is the pressure at `time[k+1]`**. No pressure is defined at
   `time[0]`, because only a velocity is given there.
+- `wall_force_per_depth` `{tag: (S, 2)}` in N/m, for every `prescribed_velocity` tag: the force per metre of
+  depth the fluid exerts on that part of the boundary at `time[k+1]`. It is minus the sum of the consistent
+  reactions `M du/dt + A u + C(u) u + B^T p - f` at the velocity dofs on the tag's edges (the nodes and edge
+  midpoints), as the 3D `wall_force`. A dof shared by two tags (a corner node) counts in both, so tags that meet at
+  a corner do not add up to their union; prescribe the union as one tag to get its force.
+- `volumetric_flow_rate_per_depth` `{tag: (S+1,)}` in m²/s, for every boundary edge tag of the mesh: the outward
+  flux `∫ u · n ds` at every instant, `time[0]` included, integrated exactly for the P2 velocity.
 - `newton_residuals` `(S,)`: the final normalized residual of every step.
 - `iteration_count`: the number of Newton solves over all steps.
 
@@ -67,6 +74,15 @@ boundary.
 | Jacobian against a central difference; every step's residual | `1e-10` | pass |
 | Impulsively started lid-driven cavity, Re 100, `16 × 16`, 20 steps of `0.05`, against stored values of an independent scikit-fem solve on the same mesh (computed blind; Newton to `1e-12` on both sides; `tests/galerkin/test_crosscheck_skfem_transient_navier_stokes.py`) | velocity and vertex pressure at `t = 1` within `max(1e-10, 10 ×` the two round-off floors`)` = `1e-10` | velocity `5.22e-14`, pressure `9.11e-15` |
 | Refusals, Newton failure | named errors | pass |
+
+The two boundary fields were registered before their code on 2026-12-22 (`tests/galerkin/test_transient_navier_stokes_boundary_fields.py`):
+
+| Case | Criterion | Measured |
+|---|---|---|
+| `wall_force_per_depth` against the exact `-∮ σ n ds` of the Taylor–Green vortex per side at `T`, `n = 16 → 32` (`dt` as for the spatial orders) | order `>= 1.8` | 3.01 (errors `1.58e-4` → `1.96e-5`) |
+| `volumetric_flow_rate_per_depth` against the exact flux per side, Taylor–Green, `n = 16 → 32` | order `>= 2.8` | 4.00 (errors `5.17e-7` → `3.23e-8`) |
+| A steady velocity linear in `x`, `u = (a + b x, -b y)`, prescribed on every side (it is in the P2 space) | each side's flow rate equals its exact flux within `1e-12` of the largest | pass |
+| The per-tag forces against the total reaction of all prescribed dofs, with the corner nodes each tag shares counted once | `1e-12` of the summed reaction magnitudes (the total itself is about `1e-15` by symmetry) | pass |
 
 The spatial-order test takes about an hour on one core, almost all of it at `n = 64` with 181 steps. It is
 defined only with `OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1`, and the main-only job `galerkin-order-gates`
