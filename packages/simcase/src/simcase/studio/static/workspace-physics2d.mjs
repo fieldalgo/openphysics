@@ -114,7 +114,7 @@ export function checkRecord(r,what='The record'){
  const t=u32(m.triangles);if(t.length!==3*m.triangle_count)fail(`${what}'s triangles do not match their count.`);
  for(const f of r.fields){const v=f32(f.values),want=f.where==='triangles'?m.triangle_count:n;
   if(v.length!==want)fail(`${what}'s field ${f.name} has ${v.length} values, not ${want}.`);}
- if(r.vector){const v=f32(r.vector.values),want=2*(n+(r.vector.interpolation==='p2'?m.edge_count:0));
+ if(r.vector){const p=r.vector.interpolation,v=f32(r.vector.values),want=2*(p==='p0'?m.triangle_count:n+(p==='p2'?m.edge_count:0));
   if(v.length!==want)fail(`${what}'s vector field has ${v.length} values, not ${want}.`);}
  if(r.warnings!==undefined&&r.warnings!==null){
   if(!Array.isArray(r.warnings))fail(`${what}'s warnings are a list.`);
@@ -202,13 +202,15 @@ export function requireVector(record){
 }
 const VECTORS=new WeakMap();
 const vectorValues=record=>{const v=requireVector(record);if(!VECTORS.has(v))VECTORS.set(v,f32(v.values));return VECTORS.get(v);};
-/** The vector field at p (P2: vertex and edge-midpoint values; else linear), or null outside. */
+/** The vector field at p (P2: vertex and edge-midpoint values; P0: its triangle's value, as a Darcy velocity is
+ * given; else linear), or null outside. */
 export function vectorAt(record,p,hit=null){
  const spec=requireVector(record),mesh=meshOf(record),h=hit??locate(mesh,p);if(!h)return null;
  const v=vectorValues(record),{tri,n,edgeIndex}=mesh,[l1,l2,l3]=h.lam,t=h.t;
  const a=tri[3*t],b=tri[3*t+1],c=tri[3*t+2];
  let ux,uy;
- if(spec.interpolation==='p2'){
+ if(spec.interpolation==='p0'){ux=v[2*t];uy=v[2*t+1];}
+ else if(spec.interpolation==='p2'){
   const mid=(i,j)=>n+edgeIndex.get(i<j?i*n+j:j*n+i);
   const dofs=[a,b,c,mid(a,b),mid(b,c),mid(c,a)],w=[l1*(2*l1-1),l2*(2*l2-1),l3*(2*l3-1),4*l1*l2,4*l2*l3,4*l3*l1];
   ux=0;uy=0;for(let k=0;k<6;k++){ux+=w[k]*v[2*dofs[k]];uy+=w[k]*v[2*dofs[k]+1];}
