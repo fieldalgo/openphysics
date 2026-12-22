@@ -734,13 +734,15 @@ export function curveSvg(r,{x,y,step=lastStep(r),width=360,height=200}={}){
 }
 /** The statuses of a 3D run the page knows, and what it does with each (heat3d_runs.RUN_STATUSES, the same keys):
  * poll (keep polling), record (read the run's record), stopped (the record is a stopped path's), failure (keep the
- * inputs and the words as the failure), words (the steps line). */
+ * inputs and the words as the failure), ask (3D flow: a long solve waits; ask once, the mesh is kept), words (the
+ * steps line). */
 export const RUN_STATUSES=Object.freeze({
- running:Object.freeze({poll:true,record:false,stopped:false,failure:false,words:'Solving'}),
- done:Object.freeze({poll:false,record:true,stopped:false,failure:false,words:'Done'}),
- stopped:Object.freeze({poll:false,record:true,stopped:true,failure:false,words:'Stopped'}),
- error:Object.freeze({poll:false,record:false,stopped:false,failure:true,words:'Failed'}),
- cancelled:Object.freeze({poll:false,record:false,stopped:false,failure:false,words:'Cancelled'})});
+ running:Object.freeze({poll:true,record:false,stopped:false,failure:false,ask:false,words:'Solving'}),
+ done:Object.freeze({poll:false,record:true,stopped:false,failure:false,ask:false,words:'Done'}),
+ stopped:Object.freeze({poll:false,record:true,stopped:true,failure:false,ask:false,words:'Stopped'}),
+ error:Object.freeze({poll:false,record:false,stopped:false,failure:true,ask:false,words:'Failed'}),
+ cancelled:Object.freeze({poll:false,record:false,stopped:false,failure:false,ask:false,words:'Cancelled'}),
+ confirm:Object.freeze({poll:false,record:false,stopped:false,failure:false,ask:true,words:'Waiting'})});
 /** A status's row; a status the page does not know is an error (the ST test drives every status through it). */
 export function runStatus(status){
  const row=RUN_STATUSES[status];if(!row)throw new Error(`unknown run status ${status}`);return row;

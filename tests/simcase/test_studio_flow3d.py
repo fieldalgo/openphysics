@@ -26,6 +26,9 @@ right (the engine test's case).
   the cut's area equals the cross-section's.
 - P7: the route's record of (d) equals its fixture (studio_flow3d_fixtures.py): float32 maps within 1e-6 of
   their largest entry, float64 values within 1e-9 of their scale; the fixture is under 2 MB.
+- The confirmation: a solve whose estimate's slow end is above 2 minutes
+  asks once; confirmed, it solves on the kept mesh; Cancel during that solve ends the child within 2 s and frees its
+  memory.
 - M3: the route's peak memory (the solve child's) is at most the estimate x 1.25 for (d) and (n); T: (d) <= 30 s,
   (n) <= 90 s from the start to the result.
 """
@@ -33,6 +36,7 @@ import base64
 import copy
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import time
@@ -103,8 +107,9 @@ def finish(client, run_id):
     return status
 
 
-def done(client, doc):
-    reply = client.post("/api/model3d/run", json={"doc": copy.deepcopy(doc)})
+def done(client, doc, confirmed=False):
+    body = {"doc": copy.deepcopy(doc), **({"confirmed": True} if confirmed else {})}
+    reply = client.post("/api/model3d/run", json=body)
     assert reply.status_code == 200, reply.text
     run_id = reply.json()["run"]
     status = finish(client, run_id)
@@ -337,7 +342,7 @@ def test_f5_a_mesh_over_the_bound_is_refused_before_the_solve(client):
     e = status["error"]
     assert e["code"] == "E-MESH-COUNT" and e["path"] == "mesh.element_size"
     assert "12,624 tetrahedra" in e["message"] and "at most 10,000" in e["message"]
-    assert "simcase.run" in e["message"] and "command line" in e["message"]
+    assert "The Python API (simcase.run, simcase.solve_flow3d) and the command line have no such bound" in e["message"]
     assert model3d_api.runs.solve_processes_started == before
     size = e["message"].split("(about ")[1].split(")")[0]
     assert held(reply.json()["run"]).result is None
@@ -351,7 +356,7 @@ def test_f5_a_mesh_over_the_bound_is_refused_before_the_solve(client):
 
 def test_f8_cancel_ends_the_solve_child_and_the_next_run_is_f1_of_n(client):
     doc = shipped("flow_duct_navier_stokes3d")
-    reply = client.post("/api/model3d/run", json={"doc": copy.deepcopy(doc)})
+    reply = client.post("/api/model3d/run", json={"doc": copy.deepcopy(doc), "confirmed": True})
     run_id = reply.json()["run"]
     t0 = time.monotonic()
     while held(run_id).solve_process is None:
@@ -370,7 +375,7 @@ def test_f8_cancel_ends_the_solve_child_and_the_next_run_is_f1_of_n(client):
     assert client.get(f"/api/model3d/runs/{run_id}/record").status_code == 409
     print(f"F8: the solve child ended {took:.3f} s after Cancel")
     # the server runs again: F1 and F4 of (n)
-    again, _ = done(client, doc)
+    again, _ = done(client, doc, confirmed=True)
     whole = run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
     assert held(again).result.extra["digests"] == digests(whole.arrays())
     v = client.get(f"/api/model3d/runs/{again}/values").json()
@@ -450,6 +455,59 @@ def test_f6_a_navier_stokes_run_that_does_not_converge_is_not_a_result(client):
     print(f"F6 (3D): {e['message']}")
 
 
+# ----------------------------------------------------------------------------- the confirmation of a long solve
+
+def _rss_mb(pid):
+    for line in Path(f"/proc/{pid}/status").read_text(encoding="ascii").splitlines():
+        if line.startswith("VmRSS:"):
+            return int(line.split()[1]) / 1024
+    return 0.0
+
+
+def test_a_long_solve_asks_once_and_cancel_frees_its_memory(client):
+    """A solve whose estimate's slow end is above 2 minutes stops after meshing with its estimate (no solve child,
+    the mesh kept); Run with "confirmed" solves on the kept mesh; Cancel during that solve ends the child within 2 s,
+    the child's memory goes with it, and the server's own memory is within 50 MB of before."""
+    doc = shipped("flow_duct_stokes3d", "0.111 mm")
+    doc["geometry"]["components"]["duct"]["domain"]["zmax"] = 1.25
+    doc["geometry"]["components"]["duct"]["features"][0]["layers"][0]["thickness"] = 1.25
+    doc["physics"]["flow"]["type"] = flow3d_runs.NAVIER_STOKES
+    doc["materials"]["water"]["mass_density"] = "1000 kg/m^3"
+    before_rss = _rss_mb(os.getpid())
+    started = model3d_api.runs.solve_processes_started
+    reply = client.post("/api/model3d/run", json={"doc": copy.deepcopy(doc)})
+    status = finish(client, reply.json()["run"])
+    assert status["status"] == "confirm", status
+    est = status["error"]["estimate"]
+    assert status["error"]["code"] == "W-CONFIRM" and est["confirm"] and est["seconds_high"] > flow3d_runs.CONFIRM_SECONDS
+    assert est["seconds_low"] < est["seconds_high"] and est["newton"] is True and est["tetrahedra"] == 9216
+    assert model3d_api.runs.solve_processes_started == started
+    # confirmed: the kept mesh is reused and the solve starts
+    reply = client.post("/api/model3d/run", json={"doc": copy.deepcopy(doc), "confirmed": True})
+    assert reply.json()["reused"] is True
+    run_id = reply.json()["run"]
+    t0 = time.monotonic()
+    while held(run_id).solve_process is None:
+        assert time.monotonic() - t0 < 60
+        time.sleep(0.05)
+    process = held(run_id).solve_process
+    time.sleep(10.0)
+    child_mb = _rss_mb(process.pid)
+    c0 = time.monotonic()
+    client.post(f"/api/model3d/runs/{run_id}/cancel")
+    while process.is_alive():
+        assert time.monotonic() - c0 <= 2.0
+        time.sleep(0.01)
+    took = time.monotonic() - c0
+    assert not Path(f"/proc/{process.pid}").exists() or "Z" not in Path(f"/proc/{process.pid}/stat").read_text()
+    after_rss = _rss_mb(os.getpid())
+    print(f"confirm: estimate {est['seconds_low']}–{est['seconds_high']} s, {est['memory_mb']} MB; Cancel {took:.3f} s; "
+          f"the child held {child_mb:.0f} MB and is gone; server {before_rss:.0f} -> {after_rss:.0f} MB")
+    assert child_mb > 100
+    assert after_rss - before_rss <= 50
+    assert finish(client, run_id)["status"] == "cancelled"
+
+
 # ----------------------------------------------------------------------------- M3, T
 
 PEAK = """
@@ -462,7 +520,7 @@ def main():
     doc = json.loads(open(sys.argv[1], encoding="utf-8").read())
     with TestClient(app) as c:
         t0 = time.monotonic()
-        rid = c.post("/api/model3d/run", json={"doc": doc}).json()["run"]
+        rid = c.post("/api/model3d/run", json={"doc": doc, "confirmed": True}).json()["run"]
         while (st := c.get(f"/api/model3d/runs/{rid}").json())["status"] == "running":
             time.sleep(0.05)
         took = time.monotonic() - t0
@@ -492,7 +550,7 @@ def test_m3_and_t_the_route_s_peak_memory_and_time(name, limit, tmp_path):
     bound = 1.25 * m["estimate"]["memory_mb"]
     print(f"M3/T {name}: {m['estimate']['tetrahedra']:,} tetrahedra, peak {m['peak_mb']:.0f} MB "
           f"(estimate {m['estimate']['memory_mb']} MB, bound {bound:.0f}), {m['seconds']:.1f} s "
-          f"(estimate {m['estimate']['seconds']} s, bound {limit:g} s)")
+          f"(estimate {m['estimate']['seconds_low']}–{m['estimate']['seconds_high']} s, bound {limit:g} s)")
     assert m["peak_mb"] <= bound
     assert m["seconds"] <= limit
 
@@ -518,7 +576,7 @@ def test_m3_the_compact_block_near_the_bound(kind, tmp_path):
     bound = 1.25 * m["estimate"]["memory_mb"]
     print(f"M3 compact {kind}: {m['estimate']['tetrahedra']:,} tetrahedra, peak {m['peak_mb']:.0f} MB "
           f"(estimate {m['estimate']['memory_mb']} MB, bound {bound:.0f}), {m['seconds']:.1f} s "
-          f"(estimate {m['estimate']['seconds']} s)")
+          f"(estimate {m['estimate']['seconds_low']}–{m['estimate']['seconds_high']} s)")
     assert m["estimate"]["tetrahedra"] <= flow3d_runs.MAX_TETRAHEDRA
     assert m["peak_mb"] <= bound
 
