@@ -13,6 +13,7 @@ Supports, prescribed values and loads are on the physics entry. Materials are lo
 
 from __future__ import annotations
 
+
 import difflib
 import re
 import time
@@ -823,6 +824,7 @@ class FrameRunResult:
         self.inputs = inputs
         self.timings = timings
         self.log = []
+        self._summary = None
         self.physics_type = _entry(doc)[3]
         self.result_format = RESULT_FORMATS[self.physics_type]
         self.field_layout = FIELD_LAYOUT
@@ -994,6 +996,13 @@ class FrameRunResult:
         return f"{self.function}: {size}; load factors " + ", ".join(f"{v:.6g}" for v in s.load_factor)
 
     def summary(self) -> dict:
+        """The result's summary, computed once (a run computes it, and a caller asking again gets the same dict:
+        treat it as read-only)."""
+        if self._summary is None:
+            self._summary = self._make_summary()
+        return self._summary
+
+    def _make_summary(self) -> dict:
         from . import results_common
         vo, ta = results_common.value_object, results_common.tagged_array
         doc, m = self.doc, self.model
