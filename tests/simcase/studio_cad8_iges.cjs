@@ -7,12 +7,14 @@ const base='../../packages/simcase/src/simcase/studio/static/';
 let D,I,K;
 test.before(async()=>{D=await import(base+'workspace-cad-import-diagnostics.mjs');I=await import(base+'workspace-cad-import.mjs');K=await import(base+'workspace-cad-ko.mjs');});
 const measure=(x,y,z)=>({volume:x*y*z,area:2*(x*y+y*z+z*x),bbox:{min:[0,0,0],max:[x,y,z]},shells:1,edges:12,vertices:8,faces:6,merged:{faces:6,face_types:{plane:6}}});
-const solid=(over={})=>({item:103,occurrence:[0],names:'de',name:'Body1',closed:true,faces:6,file_faces:6,unit:'mm',measure:measure(20,10,5),validation:null,...over});
+const solid=(over={})=>({item:103,occurrence:[0],names:['Body1'],naming:'de',name:'Body1',closed:true,faces:6,file_faces:6,unit:'mm',measure:measure(20,10,5),validation:null,...over});
 const reply=(solids,warnings=[])=>({ok:true,format:'iges',schema:'AUTOMOTIVE_DESIGN',system:'OpenPhysics',warnings,solids});
 
-test('an IGES listing\'s string `names` is how its faces are named, not a product path',()=>{
+test('an IGES listing\'s `names` is the product path, as STEP\'s; a worker\'s older string `names` is no path',()=>{
  const [row]=I.solidRows(reply([solid()]));
- assert.deepEqual(row.path,[]);assert.equal(row.key,'103@0');
+ assert.deepEqual(row.path,['Body1']);assert.equal(row.key,'103@0');
+ const [older]=I.solidRows(reply([solid({names:'de',naming:undefined})]));
+ assert.deepEqual(older.path,[]);
  const [stepRow]=I.solidRows({solids:[solid({names:['pair','box']})]});
  assert.deepEqual(stepRow.path,['pair','box']);
 });
@@ -25,12 +27,15 @@ test('the unit read: one line when every solid has it, a row line when they diff
  const mixed=D.diagnoseReply(reply([solid(),solid({item:203,unit:'in'})]));
  assert.equal(D.unitLine(mixed),null);
  assert.deepEqual(mixed.rows.map(r=>D.rowUnit(r,mixed)?.en),['read in mm','read in in']);
- const step=D.diagnoseReply({solids:[solid({names:['box'],unit:undefined})],warnings:[]});
+ const step=D.diagnoseReply({solids:[solid({names:['box'],naming:undefined,unit:undefined})],warnings:[]});
  assert.equal(D.unitLine(step),null);assert.equal(D.rowUnit(step.rows[0],step),null);
 });
 
 test('a body sewn from trimmed surfaces says its faces carry the translation\'s numbers',()=>{
- const d=D.diagnoseReply(reply([solid({item:210,names:'translation'})]));
+ const d=D.diagnoseReply(reply([solid({item:210,naming:'translation'})]));
+ assert.equal(d.rows[0].naming,'translation');
+ // a worker built before the `naming` key gave the same in `names`
+ assert.deepEqual(D.diagnoseReply(reply([solid({item:210,names:'translation',naming:undefined})])).rows[0].notes.map(n=>n.kind),['translation_names']);
  assert.deepEqual(d.rows[0].notes.map(n=>[n.kind,n.severity]),[['translation_names','info']]);
  assert.match(d.rows[0].notes[0].ko,/커널 번역의 번호/);
  assert.deepEqual(D.diagnoseReply(reply([solid()])).rows[0].notes,[]);

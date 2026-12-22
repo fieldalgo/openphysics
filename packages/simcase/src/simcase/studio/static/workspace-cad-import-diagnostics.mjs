@@ -106,7 +106,9 @@ export function diagnoseReply(reply){
   const mergedFaces=m.merged?.faces;
   return {...r,shells:m.shells??null,edges:m.edges??null,vertices:m.vertices??null,surfaces,
    // stage 8b: the unit the solid was read in, where the worker knows it (IGES), and how its faces are named
-   unit:typeof s.unit==='string'?s.unit:null,names:typeof s.names==='string'?s.names:null,
+   // `naming` (contract version 16 section 4.6): "de" or "translation"; a worker built before the key gave it
+   // in `names` as a string, which a STEP listing uses for the product names (an array)
+   unit:typeof s.unit==='string'?s.unit:null,naming:typeof s.naming==='string'?s.naming:typeof s.names==='string'?s.names:null,
    mergeable:Number.isFinite(mergedFaces)&&Number.isFinite(m.faces)?Math.max(0,m.faces-mergedFaces):null,
    sheet:!r.closed&&r.faces===1,volume_mm3:r.closed?r.volume_mm3:null,notes:[]};
  });
@@ -139,7 +141,7 @@ export function diagnoseReply(reply){
   if(r.sheet)r.notes.push({kind:'sheet',severity:'info',en:'A single face, not a solid: often a construction or reference surface. Leave it out.',
    ko:'솔리드가 아닌 면 하나입니다. 흔히 작도·기준면이니 빼세요.'});
   // an IGES body sewn from trimmed surfaces is named by the translation's numbers (cad_document_v16.md section 4.6)
-  if(r.names==='translation')r.notes.push({kind:'translation_names',severity:'info',
+  if(r.naming==='translation')r.notes.push({kind:'translation_names',severity:'info',
    en:'Sewn from trimmed surfaces: its faces are numbered by the kernel\'s translation, not by the file\'s entities, so a changed file may number them differently.',
    ko:'다듬은 곡면을 꿰매 만든 솔리드입니다. 면 번호는 파일의 항목이 아니라 커널 번역의 번호라, 파일이 바뀌면 번호가 달라질 수 있습니다.'});
   if(r.mergeable>0)r.notes.push({kind:'mergeable',severity:'info',values:{faces:r.mergeable},
