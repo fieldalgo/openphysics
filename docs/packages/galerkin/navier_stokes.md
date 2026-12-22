@@ -86,6 +86,28 @@ it is **not met** as well. Replacing the Jacobian by the Picard matrix made the 
 measure does detect linear convergence. Neither attempt is asserted by the tests; the measured values
 are reported, and the criteria are not relaxed.
 
+## Residual scales (2026-12-22)
+
+The normalized residual of `solve_navier_stokes`, `solve_navier_stokes_3d`, `solve_transient_navier_stokes`,
+`solve_transient_navier_stokes_3d` and `solve_two_phase_flow` divides each part by its own scale and takes the
+largest ratio. The parts are momentum at the free velocity components, continuity and, for an enclosed flow, the
+pressure gauge; a part's scale is the largest sum of the magnitudes of the terms that make it up. The stop
+therefore does not depend on the units. Until this change one bound served all parts, and when the viscosity was
+small next to the domain (mu / L at or below 1e-6, as for air in a room) the continuity scale hid the momentum
+residual: a solve stopped early, 1e-7 to 6e-6 (dimensionless) from the same problem in other units, and 1e-5 to
+7e-2 at mu / L = 1e-9.
+
+Registered before the change (`tests/galerkin/test_flow_residual_scales_*.py`). The bounds were set after a
+prototype was seen.
+
+| Check | Result |
+|---|---|
+| S1: the same dimensionless problem (Re 100) at five unit scalings, mu / L from 1e-9 to 1e6: direct solvers take the reference's iteration count and agree to 1e-12; gmres within 1e-9 of its reference and within its promise of the direct solve | met: direct at most 3.7e-15; steady 3D gmres at most 1.9e-10 |
+| S1, transient 3D gmres, channel start-up with the mass unit times 1e-7 | **registered, not met**: refused before and after the change; GMRES stalls above its target at a level that grows as 1/k (2.0e-9 to 2.4e-9 at k = 1e-7, by kernel; 9.0e-10 before); cause measured: the linear solve's one relative 2-norm over momentum and continuity rows, as scaling the continuity rows by k in that norm (a scratch test) lets k = 1e-5 and 1e-7 converge in the reference's 14 Newton solves. k = 1e-4 and 1e4 are met |
+| S3: the old common bound restored | caught in all five solvers (21 failures) |
+| S3: continuity removed from the stop | **registered, not met**: no S1 or S2 test fails; each linear solve leaves continuity at rounding level, so that part does not decide the stop in these cases. A unit test of the helper added after this (post hoc, `test_flow_residual_helper.py`) catches it |
+| S4: a flow at rest from a moving start, a creeping flow at its Stokes start | met: zero velocity, no refusal (as before) |
+
 ## Axisymmetric form
 
 `coordinate_system="axisymmetric"` applies here as in [`galerkin.stokes`](stokes.md#axisymmetric-form). The

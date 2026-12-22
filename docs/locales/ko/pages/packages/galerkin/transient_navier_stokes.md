@@ -49,6 +49,9 @@ from galerkin.transient_navier_stokes import solve_transient_navier_stokes
 
 초기 속도를 투영하지 않으므로 첫 단계들의 압력에 초기층이 생길 수 있습니다.
 
+정규화 잔차는 운동량, 연속 방정식, 압력 게이지를 각각 자기 척도로 나누므로 멈춤이 단위에 따라 달라지지 않습니다
+([잔차 척도](navier_stokes.md#잔차-척도-2026-12-22)).
+
 ## 검증
 
 사례, 기준, 위험은 2026-12-07 결과 전에 등록했습니다. 시험은 `tests/galerkin/test_transient_navier_stokes_solver.py`에
