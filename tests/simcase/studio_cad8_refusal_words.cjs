@@ -51,3 +51,13 @@ test('an imported solid too large or small to measure points at its unit, not at
  assert.match(t.ko,/단위가 잘못되었을 가능성이 큽니다/);
  for(const words of [t.en,t.ko])assert.doesNotMatch(words,/SMLib|extrusion|돌출/);
 });
+
+test('a worker that stopped is told apart from a model it could not build, and asks for a report',()=>{
+ for(const opts of [undefined,{during:'mesh'}]){
+  const t=R('CAD_WORKER',{reason:'stopped',exit:101},opts);
+  assert.match(t.en,/^The CAD worker stopped unexpectedly before it could answer\. This is a fault in the program/);
+  assert.match(t.en,/Please report it.*The model is unchanged\.$/);
+  assert.match(t.ko,/예기치 않게 멈췄습니다\. 이 모델이나 파일 때문에 드러난 프로그램의 결함입니다/);
+ }
+ assert.match(R('CAD_WORKER',{}).en,/^The CAD worker could not build the model\./);
+});
