@@ -318,6 +318,167 @@ def plastic_waves(cells, end=60e-6, stations=(0.1, 0.2)):
                 contact_step_limited=bool(r.contact_step_limited[-1]), force_check=check)
 
 
+# -- P5: the Taylor bar ------------------------------------------------------------------------------------------
+
+#: the ANSYS demonstration problem "Impact of a metal bar on a rigid wall" (reference: Hallquist & Benson 1987,
+#: DYNA3D manual, R = 7.02 mm, L = 21.66 mm at 80 us; ANSYS's own elements R 7.17-7.37, L 20.15-20.61)
+TAYLOR = dict(L0=32.4e-3, R0=3.2e-3, V=227.0, E=117e9, nu=0.35, rho=8930.0, sy=400e6, ET=100e6, end=80e-6,
+              R_ref=7.02e-3, L_ref=21.66e-3)
+#: the Abaqus benchmark 1.3.10 variant (reported): perfect plasticity at 314 MPa, its table's shortening
+#: 12.71-13.18 mm and radial spread 5.52-6.06 mm
+TAYLOR_ABAQUS = dict(TAYLOR, E=110e9, nu=0.3, rho=8970.0, sy=314e6, ET=0.0)
+
+
+def quarter_bar(radial_cells, L0, R0):
+    """A quarter cylinder 0 <= x, y, x^2 + y^2 <= R0^2, 0 <= z <= L0: a box mapped onto the quarter disk by
+    (x, y) -> (x sqrt(1 - y^2/2), y sqrt(1 - x^2/2)), radial_cells across the radius."""
+    nz = int(round(L0/(R0/radial_cells)))
+    mesh = box_mesh(1.0, 1.0, L0, radial_cells, radial_cells, nz)
+    x, y = mesh.nodes[:, 0].copy(), mesh.nodes[:, 1].copy()
+    mesh.nodes[:, 0] = R0*x*np.sqrt(1 - y*y/2)
+    mesh.nodes[:, 1] = R0*y*np.sqrt(1 - x*x/2)
+    return mesh
+
+
+def taylor_bar(radial_cells, case=TAYLOR, outputs=9, hook=None):
+    """P5: the quarter bar at V onto a frictionless rigid plane (contact, kappa = 1, default step cap), symmetry
+    planes x = 0 and y = 0, nodal volume, bilinear hardening H = E E_T/(E - E_T). At case["end"]: the final
+    length (the largest z) and the foot radius (the largest radial coordinate of the impact face)."""
+    p = case
+    mesh = quarter_bar(radial_cells, p["L0"], p["R0"])
+    mesh.nodes[:, 2] += 1e-9
+    H = p["E"]*p["ET"]/(p["E"] - p["ET"]) if p["ET"] else 0.0
+    law = ed.J2Plasticity(yield_stress=p["sy"], hardening=xp.LinearHardening(isotropic_hardening_modulus=H))
+    pd = {(int(k), 0): 0.0 for k in np.flatnonzero(np.isclose(mesh.nodes[:, 0], 0.0))}
+    pd.update({(int(k), 1): 0.0 for k in np.flatnonzero(np.isclose(mesh.nodes[:, 1], 0.0))})
+    v0 = np.zeros((mesh.num_nodes, 3))
+    v0[:, 2] = -p["V"]
+    start = _time.perf_counter()
+    r = ed._solve(mesh, youngs_modulus=p["E"], poisson_ratio=p["nu"], mass_density=p["rho"],
+                  time=np.linspace(0.0, p["end"], outputs), model=law, prescribed_displacement=pd, initial_velocity=v0,
+                  contact={"z0": ed.RigidPlane3D([0.0, 0.0, 0.0], [0.0, 0.0, 1.0])}, _hook=hook)
+    seconds = _time.perf_counter() - start
+    x = mesh.nodes + r.displacement[-1]
+    face = np.unique(mesh.tagged_faces["z0"].ravel())
+    length = float(x[:, 2].max())
+    foot = float(np.max(np.hypot(x[face, 0], x[face, 1])))
+    K0 = 0.5*p["rho"]*np.pi*p["R0"]**2*p["L0"]/4*p["V"]**2
+    return dict(radial_cells=radial_cells, tets=mesh.num_tets, steps=r.step_count, seconds=seconds,
+                length=length, foot_radius=foot, length_rel=length/p["L_ref"] - 1 if "L_ref" in p else None,
+                foot_rel=foot/p["R_ref"] - 1 if "R_ref" in p else None,
+                shortening=p["L0"] - length, spread=foot - p["R0"],
+                energy=float(np.max(np.abs(r.energy_balance_error))/K0),
+                plastic_over_K0=float(r.plastic_dissipated_energy[-1]/K0),
+                kinetic_end_over_K0=float(r.kinetic_energy[-1]/K0),
+                ep_max=float(r.equivalent_plastic_strain[-1].max()),
+                contact_step_limited=bool(np.all(r.contact_step_limited[1:])),
+                rollbacks=r.rollback_count)
+
+
+# -- P7: the stable step at a plastic state ------------------------------------------------------------------------
+
+def _shadow(mesh, E, nu, rho, law, stop_time):
+    """A body that replays the run's commits through the test hook, so that its plastic state is the run's; it
+    keeps the displacement at the first step at or after stop_time."""
+    body = ed._PlasticBody(mesh, E, nu, rho, law)
+    seen = {"t": -np.inf, "u": None}
+
+    def hook(t, u, v):
+        if t <= seen["t"]:
+            raise RuntimeError("the run returned to a checked state; the shadow cannot follow it")
+        seen["t"] = t
+        if seen["u"] is None:
+            body.internal(u.reshape(-1, 3))
+            body.commit()
+            if t >= stop_time:
+                seen["u"] = u.reshape(-1, 3).copy()
+
+    return body, seen, hook
+
+
+def step_check(body, u, held, contact_nodes=(), contact_axis=2, kappa=1.0, omega0_sq=None):
+    """Delta t_est against Delta t_true = 2/sqrt(lambda_max(M^-1 K)) with K the finite-difference tangent of the
+    return from the committed state, plus the normal springs of the closed contact nodes; and the velocity-Verlet
+    map of M^-1 K at 0.99 and 1.01 Delta t_true (the frozen state), 2000 steps from a random start."""
+    n = body.n
+    free = np.ones(3*n, bool)
+    free[list(held)] = False
+    base = u.ravel()
+    scale = max(1e-12, 1e-7*float(np.max(np.abs(base))))
+    columns = []
+    for k in np.flatnonzero(free):
+        du = np.zeros(base.size)
+        du[k] = scale
+        plus = body.internal((base + du).reshape(-1, 3), keep=False)[0].ravel()
+        minus = body.internal((base - du).reshape(-1, 3), keep=False)[0].ravel()
+        columns.append((plus - minus)[free]/(2*scale))
+    K = np.array(columns).T
+    K = 0.5*(K + K.T)
+    diag = np.zeros(3*n)
+    for node in contact_nodes:
+        diag[3*node + contact_axis] += kappa*body.mass[node]*omega0_sq
+    K = K + np.diag(diag[free])
+    m = np.repeat(body.mass, 3)[free]
+    a = K/np.sqrt(np.outer(m, m))
+    lam = float(np.linalg.eigvalsh(a)[-1])
+    dt_true = 2/np.sqrt(lam)
+    estimate = body.stable_step(u, kappa*omega0_sq if len(contact_nodes) else 0.0)
+    growth = {}
+    rng = np.random.default_rng(7)
+    for ratio in (0.99, 1.01):
+        dt = ratio*dt_true
+        x = rng.standard_normal(len(m))
+        v = np.zeros(len(m))
+        acc = -a @ x
+        start = np.linalg.norm(x)
+        peak = start
+        for _ in range(2000):
+            v = v + 0.5*dt*acc
+            x = x + dt*v
+            acc = -a @ x
+            v = v + 0.5*dt*acc
+            peak = max(peak, float(np.linalg.norm(x)))
+        growth[ratio] = peak/start
+    return dict(estimate=float(estimate), dt_true=dt_true, ratio=float(estimate/dt_true), dofs=int(free.sum()),
+                growth_099=growth[0.99], growth_101=growth[1.01])
+
+
+def step_check_taylor(radial_cells=4, at=40e-6):
+    p = TAYLOR
+    mesh = quarter_bar(radial_cells, p["L0"], p["R0"])
+    mesh.nodes[:, 2] += 1e-9
+    H = p["E"]*p["ET"]/(p["E"] - p["ET"])
+    law = ed.J2Plasticity(yield_stress=p["sy"], hardening=xp.LinearHardening(isotropic_hardening_modulus=H))
+    body, seen, hook = _shadow(mesh, p["E"], p["nu"], p["rho"], law, at)
+    taylor_bar(radial_cells, dict(p, end=at), outputs=2, hook=hook)
+    u = seen["u"]
+    held = [3*int(k) for k in np.flatnonzero(np.isclose(mesh.nodes[:, 0], 0.0))]
+    held += [3*int(k) + 1 for k in np.flatnonzero(np.isclose(mesh.nodes[:, 1], 0.0))]
+    face = np.unique(mesh.tagged_faces["z0"].ravel())
+    closed = face[(mesh.nodes[face, 2] + u[face, 2]) < 0]
+    omega0_sq = (2/ed._PlasticBody(mesh, p["E"], p["nu"], p["rho"], law).stable_step(np.zeros((mesh.num_nodes, 3))))**2
+    out = step_check(body, u, held, closed, 2, 1.0, omega0_sq)
+    out.update(case="taylor", at=at, plastic_fraction=float(np.mean(body.ep > 0)), closed_nodes=int(len(closed)))
+    return out
+
+
+def step_check_cylinder(nr=8):
+    p = CYLINDER
+    mesh, r, th = annulus(nr, 2*nr)
+    c = np.sqrt(p["E"]*(1 - p["nu"])/((1 + p["nu"])*(1 - 2*p["nu"]))/p["rho"])
+    T = 640.0*(p["b"] - p["a"])/c
+    law = ed.J2Plasticity(yield_stress=p["sy"])
+    body, seen, hook = _shadow(mesh, p["E"], p["nu"], p["rho"], law, T*(1 - 1e-9))
+    pd, inner = _cylinder_supports(mesh, r, th, lambda t: 0.01*min(t/T, 1.0))
+    ed._solve(mesh, youngs_modulus=p["E"], poisson_ratio=p["nu"], mass_density=p["rho"], time=np.linspace(0.0, T, 11),
+              model=law, prescribed_displacement=pd,
+              mass_proportional_damping_coefficient=0.2*np.pi*c/(4*(p["b"] - p["a"])), _hook=hook)
+    held = [3*node + comp for node, comp in pd]
+    out = step_check(body, seen["u"], held)
+    out.update(case="cylinder", plastic_fraction=float(np.mean(body.ep > 0)))
+    return out
+
+
 def run_all(selected):
     out = {}
     if "p1b" in selected:
@@ -328,6 +489,11 @@ def run_all(selected):
         out["p3"] = [limit_load(nr, nodal) for nodal in (True, False) for nr in (4, 8, 16)]
     if "p4" in selected:
         out["p4"] = [plastic_waves(cells) for cells in (200, 400, 800)]
+    if "p5" in selected:
+        out["p5"] = [taylor_bar(n) for n in (4, 8, 12)]
+        out["p5_abaqus"] = [taylor_bar(n, TAYLOR_ABAQUS) for n in (4, 8, 12)]
+    if "p7" in selected:
+        out["p7"] = [step_check_taylor(), step_check_cylinder()]
     return out
 
 
