@@ -2329,7 +2329,7 @@ fn solid_angle(a: Vec3, b: Vec3, c: Vec3) -> f64 {
 /// and was named 4448, so the PLC listed no face 4480. Faces within `tol` are therefore ranked by
 /// the distance from their exact analytic surface (`surface_distance`), then by the kernel's
 /// distance, then by order; a free-form face keeps the kernel's distance.
-fn faces_at(body: &kernel::Body, points: &[Option<Vec3>], tol: f64) -> Vec<Option<usize>> {
+pub(super) fn faces_at(body: &kernel::Body, points: &[Option<Vec3>], tol: f64) -> Vec<Option<usize>> {
     let one = |p: Option<Vec3>| p.and_then(|p| body.face_at(p, tol));
     let at: Vec<(usize, Vec3)> = points.iter().enumerate().filter_map(|(k, p)| p.filter(|p| p.is_finite()).map(|p| (k, p))).collect();
     let batch = body.ops_body().and_then(|form| {

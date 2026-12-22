@@ -286,35 +286,6 @@ pub fn face_starts(body: &kernel::Body) -> Result<Vec<Option<Vec3>>, String> {
     face_centroids(body)
 }
 
-/// [`kernel::Body::face_at`] of each point (the face nearest it within `tol`, the first in face order
-/// among equal distances), from one query of the kernel's distances for all the points: the kernel
-/// solves each face and point alone, so each answer is the one `face_at` gives. Each point alone
-/// when the body has no such form or the query fails.
-fn faces_at(body: &kernel::Body, points: &[Vec3], tol: f64) -> Vec<Option<usize>> {
-    let one = |p: &Vec3| body.face_at(*p, tol);
-    if points.is_empty() || !points.iter().all(|p| p.is_finite()) {
-        return points.iter().map(one).collect();
-    }
-    let batch = body.ops_body().and_then(|form| {
-        let (ops, order) = &*form;
-        ops.face_distances_within(order, &points.iter().map(|p| [p.x, p.y, p.z]).collect::<Vec<_>>(), tol).ok()
-    });
-    let Some(dists) = batch else { return points.iter().map(one).collect() };
-    (0..points.len())
-        .map(|j| {
-            dists
-                .iter()
-                .enumerate()
-                .filter_map(|(f, row)| {
-                    let d = row.get(j).copied().flatten()?;
-                    (d <= tol).then_some((d, f))
-                })
-                .min_by(|a, b| a.0.total_cmp(&b.0))
-                .map(|(_, f)| f)
-        })
-        .collect()
-}
-
 /// The pieces of `a`'s faces that lie on `b`'s boundary facing `b`: imprint `a` with `b`, then
 /// classify an interior point of each piece against `b`. When the faces coincide completely
 /// SMLib's imprint cuts nothing and returns no body; the faces of `a` itself are classified.
@@ -335,7 +306,12 @@ fn pieces(a: &kernel::Body, b: &kernel::Body, with_patch: bool) -> Result<Vec<Pi
     let touching: Vec<(usize, Vec3, Option<Vec3>)> =
         at.into_iter().zip(classes).filter(|(_, class)| matches!(class, kernel::PointClass::OnBoundary)).map(|(x, _)| x).collect();
     let spots: Vec<Vec3> = touching.iter().map(|(_, p, _)| *p).collect();
-    let (faces_a, faces_b) = (faces_at(a, &spots, tol), faces_at(b, &spots, tol));
+    // The face each point lies on, by sample.rs's rule: among the faces within `tol`, the nearest by
+    // the distance from its exact surface, then the kernel's distance, then order. The kernel reads a
+    // distance below its own tolerance as 0, so the nearest by the kernel's distance alone named a
+    // piece of NIST CTC-05's torus face 4480 after its neighbour 4448 (version 9 section 7).
+    let spots: Vec<Option<Vec3>> = spots.into_iter().map(Some).collect();
+    let (faces_a, faces_b) = (sample::faces_at(a, &spots, tol), sample::faces_at(b, &spots, tol));
     let mut out = Vec::new();
     for (((f, p, found), face), other) in touching.into_iter().zip(faces_a).zip(faces_b) {
         let (Some(face), Some(other)) = (face, other) else {
