@@ -3507,6 +3507,7 @@
   "interface_tangential_stiffness": "interface_tangential_stiffness",
   "interface_traction": "interface_traction",
   "intrinsic_carrier_concentration": "intrinsic_carrier_concentration",
+  "inverse_plastic_right_cauchy_green": "inverse_plastic_right_cauchy_green",
   "inward_current": "current",
   "inward_current_density": "current_density",
   "inward_current_per_depth": "current_per_depth",
