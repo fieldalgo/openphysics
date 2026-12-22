@@ -660,7 +660,7 @@ part       := [A-Za-z0-9_-]+
 **스터디.** 스윕은 점마다 문서 하나를 읽는 `simcase.sweep_point`로 `geometry.parameters.<p>.value`를
 가리킬 수 있습니다([스윕 점](sweep_point.md)). 스터디 스윕(`study.type` `"sweep"`)은 메시 하나에서
 돌므로 물리 값만 가리킵니다. 거기서 `geometry.parameters.<p>.value`는 러너가 점마다 다시 메시할 때까지
-`study.parameter`에서 `E-CONTRACT`입니다(`packages/simcase/src/simcase/resolve.py:947-950`).
+`study.parameter`에서 `E-CONTRACT`입니다(`study_values` in `packages/simcase/src/simcase/resolve.py`).
 
 ## 파라미터, 스윕, 미분(동결)
 
