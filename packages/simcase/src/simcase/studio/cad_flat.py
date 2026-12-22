@@ -10,6 +10,9 @@ tetrahedron, in a fixed order:
 1. **Edge removal.** The tetrahedra round one of its edges are replaced by the best other set on the same nodes.
 2. **Crossing node.** When no edge removal works and its nodes form a convex quadrilateral, a node goes where the two
    diagonals cross. Every tetrahedron round either diagonal is cut in two there, and the flat one is dropped.
+3. **Inner node.** When one of the diagonals lies on a facet, it must stay. The tetrahedra round the other one are
+   replaced by the tetrahedra from a node inside them to each of their outer triangles. Such a node exists
+   whenever the others round it have volume: any point of that diagonal, moved off the flat one's plane into them.
 
 No edge on a facet (a body's face or a contact) is ever removed or cut, so faces, contacts, their areas and names, and the
 body of every point stay as they were. The result is only a proposal: the caller runs all its checks on it again.
@@ -24,6 +27,9 @@ import math
 MAX_RING = 8
 #: at most this many removals and nodes per flat tetrahedron the mesher left; past it the mesh is refused as before
 MAX_STEPS = 8
+#: where an inner node is tried: this far along the free diagonal, then this far on toward the middle of the ring (down to 1/500)
+ALONG = (0.5, 0.375, 0.625, 0.25, 0.75)
+INWARD = tuple(0.5 * 0.75 ** i for i in range(20))
 
 
 def volume6(p, q, r, s):
@@ -130,6 +136,38 @@ class _Mesh:
                 return (cell[a], cell[b]), (cell[c], cell[d]), tuple(p[i] + t * u[i] for i in range(3))
         return None
 
+    def star(self, a, b, flat_cell):
+        """The best inner node for the tetrahedra round the edge ``a b``: ``(smallest ratio, ring, point, cells)`` or None.
+
+        In ``cells`` the new node is None. The other two nodes of ``flat_cell`` are left out of the ring's middle, which
+        then lies on the side of its plane where the ring's volume is. A flat cell may have no volume at all, hence no
+        orientation: its two new cells take theirs from the new node, and the ring's volume must stay what it was."""
+        ring = self.ring(a, b)
+        if len({self.regions[i] for i in ring}) != 1:
+            return None
+        inner = sorted({v for i in ring for v in self.cells[i]} - set(flat_cell))
+        if not inner:
+            return None
+        middle = [math.fsum(self.x[v][i] for v in inner) / len(inner) for i in range(3)]
+        cells = [tuple(None if v == end else v for v in self.cells[i]) for i in ring for end in (a, b)]
+        turned = [(c[1], c[0], c[2], c[3]) if set(flat_cell) >= set(c) - {None} else c for c in cells]
+        filled = math.fsum(volume6(*(self.x[v] for v in self.cells[i])) for i in ring)
+        p, d = self.x[a], _sub(self.x[b], self.x[a])
+        best = None
+        for along in ALONG:
+            foot = [p[i] + along * d[i] for i in range(3)]
+            for inward in INWARD:
+                self.x.append(tuple(foot[i] + inward * (middle[i] - foot[i]) for i in range(3)))
+                new = len(self.x) - 1
+                for tried in (cells, turned):
+                    placed = [[new if v is None else v for v in c] for c in tried]
+                    worst = min(self.ratio(c) for c in placed)
+                    if worst > 0 and (best is None or worst > best[0]):
+                        if abs(math.fsum(volume6(*(self.x[v] for v in c)) for c in placed) - filled) <= 1e-9 * filled:
+                            best = (worst, ring, self.x[new], tried)
+                self.x.pop()
+        return best
+
 
 def remove(nodes, cells, regions, facet_faces, flat):
     """The mesh without the tetrahedra for which ``flat`` holds, or None when some cannot be removed.
@@ -176,9 +214,27 @@ def remove(nodes, cells, regions, facet_faces, flat):
             continue
         cell = mesh.cells[i]
         hit = mesh.crossing(cell)
-        if hit is None or added >= budget or any(tuple(sorted(e)) in fixed for e in hit[:2]):
+        if hit is None or added >= budget:
+            return None
+        free = [e for e in hit[:2] if tuple(sorted(e)) not in fixed]
+        if not free:
             return None
         point = len(mesh.x)
+        if len(free) == 1:
+            found = mesh.star(*free[0], cell)
+            if found is None:
+                return None
+            region = mesh.regions[i]
+            mesh.x.append(found[2])
+            mesh.at.append(set())
+            added += 1
+            for j in found[1]:
+                mesh.drop(j)
+            for c in found[3]:
+                k = mesh.add(tuple(point if v is None else v for v in c), region)
+                if is_flat(mesh.cells[k], region):
+                    return None
+            continue
         mesh.x.append(hit[2])
         mesh.at.append(set())
         added += 1
