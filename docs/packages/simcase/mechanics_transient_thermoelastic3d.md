@@ -144,7 +144,8 @@ series integrated term by term), and x0 carries F = −∫σ_xx dA. The errors e
   It gives at most 6.0e-13 for card 1 and 3.9e-14 for case T.
 - Discriminating power was registered as four defects, injected at the verdict and not committed. Each failed
   registered gates:
-  - elastic solves one time behind the heat: TT1, TT2 and TT4;
+  - elastic solves one time behind the heat: TT1, TT2 and TT4 (injected again on 2026-12-22: TT1 and TT2 fail; TT2d
+    does not detect it, its orders are 0.989 and 0.995, since a lag of one step is itself first order);
   - every time at the initial temperature: TT1, TT2, TT2w, TT3 and TT4;
   - the source window ignored: TT0, TT1 and TT2w;
   - the first time's reactions reported for every time: TT2, TT3 and TT4.

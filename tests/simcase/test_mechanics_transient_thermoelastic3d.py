@@ -305,7 +305,8 @@ def test_tt2_time_convergence_on_the_extrude_route():
 def test_tt2_time_order_on_one_mesh():
     """Registered after TT2's stress slope, measured against the closed form, was hidden by the spatial error: the
     differences of runs with dt and dt / 2 on the same mesh at 0.2 tau, relative to the finest run's largest
-    magnitude (temperature rise, stress), fall by a ratio whose log2 lies in [0.8, 1.2]."""
+    magnitude (temperature rise, stress), fall by a ratio whose log2 lies in [0.8, 1.2]. It does not detect a stress
+    taken one step behind the temperature (orders 0.989 and 0.995); TT1 and TT2 do."""
     fields = []
     for steps in (20, 40, 80, 160):
         result, _ = _case("extrude", steps)
