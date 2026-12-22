@@ -228,7 +228,8 @@ and was met after that correction (post hoc). All values are the larger of OpenB
 | That state against scikit-fem 12.0.2 (its own P1 assembly, secant springs of the reported damage) | P within 1e-6 | 7.3e-11 | met |
 | Runs that already converged (DCB n_t = 4 and 8, ENF n_t = 4, the fast tests) | every result array bit-identical | identical by SHA-256; the new solve was tried and dropped 111, 89, 0 and 28 times in them (with the halving), so the ENF run does not exercise it | met |
 | One step from 0, or from 0.3 δ₁, to δ₁ (registered later the same day, after such a step was found to fail; DCB n_t = 4 and 8, ENF n_t = 4 from 0) | finishes; P within 1e-6 of the secant force, damage within 1e-12 | finishes; 7.7e-11, 2.0e-13 | met |
-| The same to 1.05 δ₁, against a run never unloaded | finishes; P within 0.5 %, dissipated energy and damage within 1e-6 | finishes; 6.0e-11, 1.5e-10, 2.8e-10 | met |
+| One step from 0 to the maximum with both arms controlled and only the upper one loaded (mixed mode), DCB n_t = 4, maximum 0.80, 0.85 and 0.90 mm (added by a review) | the same | finishes; 3.4e-11, 2.1e-13 | met |
+| The row before the last to 1.05 δ₁, against a run never unloaded | finishes; P within 0.5 %, dissipated energy and damage within 1e-6 | finishes; 6.0e-11, 1.5e-10, 2.8e-10 | met |
 | Work balance after 0, δ₁ and 1, 2, 4, 8 steps to 1.05 δ₁ (DCB and ENF n_t = 4) | ≤ 0.5 % of the dissipated energy at 8 steps | 0.12 % | met |
 | The same, sequence over 1, 2, 4, 8 steps | never increases | DCB falls; ENF 0.117, 0.117, 0.127, 0.117 %, as in the run never unloaded | registered, not met (ENF) |
 
