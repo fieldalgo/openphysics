@@ -29,6 +29,9 @@ Stage 2 (Amendments 3 and 4, registered before the comparisons), Inconel 718:
   digit: the registration's M3 rule, which Amendment 3 named without a number; fixed before the check was run) and
   M4 (the decision recomputed from the stored numbers): c_p 2.43 % at 300 K, k 9.12 % at 400 K, density 0.85 %,
   each within the class tolerance and entered.
+- Range (ruling after stage 2, before release): single-source values are not entered, so c_p and k are entered only
+  at 300-500 K, the span of the comparison temperatures; 298-300 K and 500-800 K of the stated range are listed under
+  not_entered and refused (M1).
 """
 import hashlib
 import json
@@ -268,7 +271,7 @@ def test_m9_alpha_from_density_returns_the_synthetic_alpha(alpha0):
 IN718 = "inconel_718_vs_temperature"
 TOLERANCE_M_STAGE2 = {"specific_heat": 0.03, "thermal_conductivity": 0.10, "density": 0.01}   # typed again
 ONE_SOURCE = ("From 500 K to 800 K these values rest on one source (Agazhanov et al. 2019); the second source covers "
-              "only 300-500 K.")
+              "only 300-500 K.")         # withdrawn: single-source values are not entered (the sentence must be gone)
 
 
 def _in718(key):
@@ -286,22 +289,34 @@ def _density_entry(**changes):
     return entry
 
 
-def test_stage2_m1_equations_load_and_refuse_outside_298_800_k():
+def test_stage2_m1_equations_are_entered_only_where_compared_300_500_k():
+    """Only the span of the comparison temperatures (300-500 K) is entered; 298-300 K and 500-800 K of the source's
+    stated range rest on one source and are listed under not_entered (single-source values are not entered)."""
     material = physmat.material(IN718)
     assert set(material.properties) == {"specific_heat", "thermal_conductivity", "density"}
     cp = material.properties["specific_heat"].value
     k = material.properties["thermal_conductivity"].value
-    assert cp.range_k == (298.0, 800.0) and k.range_k == (298.0, 800.0)
+    assert cp.range_k == (300.0, 500.0) and k.range_k == (300.0, 500.0)
+    assert cp.stated_range == ("298", "800") and k.stated_range == ("298", "800")
     assert float(cp(400.0)) == pytest.approx((0.362 + 2.118e-4 * 400) * 1000, rel=1e-15)
     assert float(k(400.0)) == pytest.approx(5.291 + 0.0152 * 400 + 1.382e-6 * 400 ** 2, rel=1e-15)
     for table in (cp, k):
-        table(298.0), table(800.0)
-        for T in (297.9, 800.1, 823.15, [500.0, 900.0]):          # F3: into the transformation
-            with pytest.raises(OutOfRange):
+        table(300.0), table(500.0)
+        for T in (299.9, 500.1, 800.0, 823.15, [400.0, 900.0]):   # F3: into the one-source part and the transformation
+            with pytest.raises(OutOfRange, match=r"outside the entered range \[300, 500\] K \(the compared part of "
+                                                 r"the source's stated range \[298, 800\] K\)"):
                 table(T)
-    assert ONE_SOURCE in material.description
+    assert ONE_SOURCE not in material.description
     for key in ("specific_heat", "thermal_conductivity"):
-        assert ONE_SOURCE in material.properties[key].condition and ONE_SOURCE in _in718(key)["condition"]
+        assert ONE_SOURCE not in material.properties[key].condition
+        assert _in718(key)["equation"]["entered_range"] == ["300", "500"]
+        listed = next(e for e in tables.ALLOY_DATA["not_entered"]
+                      if e["name"] == IN718 and e["property"] == f"{key} 298-300 K and 500-800 K")
+        assert listed["not_entered_ranges"] == [["298", "300"], ["500", "800"]]
+        assert listed["equation"]["coefficients"] == _in718(key)["equation"]["coefficients"]
+    with pytest.raises(ValueError, match="inside the source's stated range"):
+        tables.EquationTable("x", "specific_heat", "polynomial", ("1",), ("200", "500"), "1", "J/(kg K)",
+                             stated_range=("298", "800"))
 
 
 def test_stage2_m1_density_is_a_constant_at_its_stated_temperature():
