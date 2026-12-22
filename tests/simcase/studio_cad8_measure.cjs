@@ -17,7 +17,8 @@ test('a solid with an unreliable measure shows no volume or area, says why, and 
  assert.deepEqual([good.reliable,good.volume_mm3,good.area_mm2],[true,1000.4,700.2]);
  assert.deepEqual(bad.notes.map(n=>[n.kind,n.severity]),[['measure_unreliable','check']]);
  assert.match(bad.notes[0].ko,/부피와 넓이가 불확실합니다/);
- assert.deepEqual(D.summaryWords(D.diagnosisSummary(d)),{en:'2 solids · 2 can be imported · 1 with uncertain measures',ko:'솔리드 2개 · 가져올 수 있음 2개 · 측정 불확실 1개'});
+ assert.deepEqual(D.summaryWords(D.diagnosisSummary(d)),{en:'2 solids · 2 can be imported · 1 needs repair (measure uncertain)',ko:'솔리드 2개 · 가져올 수 있음 2개 · 수리 필요(측정 불확실) 1개'});
+ assert.deepEqual([bad.status,good.status],['uncertain','ok']);
  // a listing without the key (an older worker) is taken as reliable
  assert.equal(D.diagnoseReply({solids:[solid()],warnings:[]}).rows[0].reliable,true);
 });

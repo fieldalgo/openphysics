@@ -1785,7 +1785,7 @@ try {
           notes: [...d.querySelectorAll('.cad-step-notes li')].map(li => li.dataset.kind),
           placements: [...d.querySelectorAll('#cad-step-solids tr[data-solid]')].map(tr => tr.cells[2].textContent),
           summary: d.querySelector('#cad-step-summary')?.textContent ?? null,
-          uncertain: [...d.querySelectorAll('#cad-step-solids .cad-step-uncertain')].map(c => c.textContent), warnings: [...d.querySelectorAll('#cad-step-warnings li')].map(li => li.textContent)}; });
+          uncertain: [...d.querySelectorAll('#cad-step-solids .cad-step-uncertain')].map(c => c.textContent), status: [...d.querySelectorAll('#cad-step-solids .cad-step-status')].map(c => c.textContent), warnings: [...d.querySelectorAll('#cad-step-warnings li')].map(li => li.textContent)}; });
     };
     for (const lang of made ? ['en', 'ko'] : []) {
       const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
@@ -1840,9 +1840,9 @@ try {
     check('SG a solid whose measure the kernel does not vouch for shows its volume and area as uncertain, in English and Korean',
       result.cards && JSON.stringify(en.shift?.uncertain) === JSON.stringify(['uncertain (needs repair)', 'uncertain'])
       && JSON.stringify(en.shift.notes) === JSON.stringify(['needs_repair', 'measure_unreliable'])
-      && en.shift.summary === '1 solid · 1 can be imported · 1 repaired on import · 1 with uncertain measures'
+      && en.shift.summary === '1 solid · 1 can be imported · 1 needs repair (measure uncertain)' && JSON.stringify(en.shift.status) === JSON.stringify(['⚠ Needs repair (measure uncertain)'])
       && JSON.stringify(ko.shift?.uncertain) === JSON.stringify(['불확실(수리 필요)', '불확실'])
-      && ko.shift.summary === '솔리드 1개 · 가져올 수 있음 1개 · 가져올 때 복구 1개 · 측정 불확실 1개',
+      && ko.shift.summary === '솔리드 1개 · 가져올 수 있음 1개 · 수리 필요(측정 불확실) 1개' && JSON.stringify(ko.shift.status) === JSON.stringify(['⚠ 수리 필요(측정 불확실)']),
       {en: en.shift ?? null, ko: ko.shift ?? null});
   }
 
