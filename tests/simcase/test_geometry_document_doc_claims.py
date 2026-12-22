@@ -3,10 +3,11 @@
 """Three sentences of the geometry and Studio 3D pages, checked against the code they describe.
 
 - geometry_document.md: an element size is a length with its unit, not an expression;
-- geometry_document.md: a study sweep names a physics value only, and the cited lines are its refusal;
+- geometry_document.md: a study sweep names a physics value only, and the cited function holds its refusal;
 - studio_3d.md: ``suggested_minute`` is the smallest size estimated at most ``MINUTE_SECONDS``.
 Each page is read in English and Korean.
 """
+import ast
 import copy
 import json
 import re
@@ -48,20 +49,20 @@ def test_an_element_size_is_a_length_with_its_unit_not_an_expression(where):
         assert "E-UNIT-UNKNOWN" in page.read_text(encoding="utf-8")
 
 
-def test_a_study_sweep_names_a_physics_value_and_the_cited_lines_are_its_refusal():
+def test_a_study_sweep_names_a_physics_value_and_the_cited_function_is_its_refusal():
     tree = json.loads((ROOT / "examples" / "simcase" / "geometry_v1_soi_strip.json").read_text(encoding="utf-8"))
     tree["study"] = {"type": "sweep", "parameter": "geometry.parameters.w.value", "values": ["0.2 um", "0.3 um"]}
     with pytest.raises(DocumentError) as caught:
         Document.from_dict(tree)
     assert [(d.code, d.path) for d in caught.value.diagnostics] == [("E-CONTRACT", "study.parameter")]
     for page in PAGES["geometry_document.md"]:
-        cited = re.findall(r"packages/simcase/src/simcase/resolve\.py:(\d+)-(\d+)`\)", page.read_text(encoding="utf-8"))
-        assert len(cited) >= 1
-        source = Path(resolve.__file__).read_text(encoding="utf-8")    # the cited file, checkout or installed
-        lines = source.splitlines()
-        hit = [c for c in cited if "only a physics value can be swept" in "\n".join(lines[int(c[0]) - 1:int(c[1])])]
-        assert hit, cited
-        assert "schema.py:367-371" not in page.read_text(encoding="utf-8")
+        text = page.read_text(encoding="utf-8")
+        cited = re.findall(r"`(\w+)` in `packages/simcase/src/simcase/resolve\.py`", text)     # by name: lines move
+        assert cited == ["study_values"]
+        assert "schema.py:367-371" not in text
+    source = Path(resolve.__file__).read_text(encoding="utf-8")        # the cited file, checkout or installed
+    (function,) = [n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.FunctionDef) and n.name == cited[0]]
+    assert "only a physics value can be swept" in ast.get_source_segment(source, function)
 
 
 def test_the_suggested_minute_is_the_documented_number_of_seconds():
