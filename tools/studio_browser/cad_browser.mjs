@@ -1818,7 +1818,7 @@ try {
       result.cards && en.box?.title === 'Import IGES' && /^sg-box\.igs · IGES · /.test(en.box.facts) && en.box.units === 'length unit read: mm, shown in mm'
       && en.inch?.units === 'length unit read: in, shown in mm' && en.inch.size === '50.8 × 25.4 × 12.7'
       // the unit is `unit`'s; the kernel's own units line is shown as the reader's text (the contract has no such warning)
-      && JSON.stringify(en.inch.warnings) === JSON.stringify(['Note: IGES units: flag 1, label "IN", 25.4 mm per unit (reader text)'])
+      && JSON.stringify(en.inch.warnings) === '[]' && JSON.stringify(ko.inch?.warnings) === '[]'
       && JSON.stringify(en.sewn?.notes) === JSON.stringify(['translation_names'])
       && en.compressed === 'This file cannot be added: the file is IGES in the Compressed ASCII form, which this version does not read. Save it from its CAD program as IGES in the Fixed ASCII form (the usual one), or as STEP.'
       && en.scale === "The import cannot be made: the IGES file's model space scale is 2, so its lengths are not in the unit it states. Export it again with a model space scale of 1. The last valid model is kept."
