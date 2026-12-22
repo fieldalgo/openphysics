@@ -1103,7 +1103,7 @@ Answered by the coordinator:
 
 ## 16. Condition amounts on the mesh
 
-**Status: planned.** The server side is being built; Studio's display follows it. A curved face is meshed as
+**Status: the server side is built; Studio's display is not yet.** A curved face is meshed as
 flat triangles whose vertices lie on the face (version 9 section 7), so the mesh's area of a curved face,
 and its volume of a curved body, are smaller than the geometry's. A condition given per area or per volume
 then applies less than the amount the user meant: a round end face of 8 segments gets about 90 %. The
