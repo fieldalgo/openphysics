@@ -221,6 +221,13 @@ each against its exact share.
     +1.5e-3, −9.3e-4, −4.4e-4). Its faceted volume is off by only 1.8e-4 there.
   - The registered 0.035 mesh is itself an outlier among its re-meshed neighbours (−9.6e-4 against −1.4e-3
     to −1.7e-3). The cause of the sign change is not identified.
+  - The clause's own quantity, d = 3D/2D − 1, was also measured per sample. The 2D twin is the 3D mesh's z0
+    triangulation, as in the registered check (public commit 4bb397d4c), so each re-meshed sample moves both.
+    The ladder is d = 2.96e-3, 1.73e-3, 3.46e-3, 1.91e-3. At clmax 0.035, R = 6.1e-4 against the flagged step
+    1.7e-3 (0.35 times): not decided.
+  - The rule is "noise" if R ≥ 0.5 × the largest flagged step and "not noise" if R ≤ 0.2 × the smallest; five
+    samples can underestimate the range. M1 at I3 has two flagged steps, 3.5e-3 and 8.6e-3. R is 0.15 and 0.06
+    times them, so "not noise" holds against the smaller one too.
 
 ## Permanent magnets and force
 
@@ -288,9 +295,21 @@ At s = 0.63 × 0.98 … 1.02, the 0.03 m shell force error is +9.3e-3, −1.7e-3
 R = 3.6e-2 against S = 9.2e-3, that is 3.9 S. The 0.06 m shell gives R = 1.8e-2 against S = 2.3e-3
 (7.5 S). Both are confirmed as noise. A 2 % change of the mesh size moves the force by up to 2.8 %, more
 than the steps between ladder levels, so orders and three-point extrapolations taken from single meshes of
-this family do not measure convergence. P3 was not tested: its registered mesh and wall data are not
-in the repository, and an unverified reconstruction would not reproduce the registered values that the rule
-starts from. Its cause stays undocumented.
+this family do not measure convergence. Supporting observation: at a fixed size the P1 mesh at s = 0.8
+came out with 24,966 or 24,994 tetrahedra depending only on how the numbers were written in the .geo.
+
+The verdict rule used here is "noise" if R ≥ 0.5 × the largest flagged step and "not noise" if R ≤ 0.2 × the
+smallest. Five samples can underestimate the range, so "not noise" is the weaker verdict. Against every flagged
+pair, P2 gives R = 1.18 and 3.9 times the steps (0.03 m) and 1.26 and 7.5 times (0.06 m).
+
+P3, the sphere over the μ = ∞ plane, follows the same rule. Its registered ladder was reproduced: −2.47e-2,
+−3.58e-2, +1.85e-2, −1.27e-3 (0.03 m shell) and −1.38e-2, −1.77e-2, +6.55e-3, −3.73e-3 (0.06 m shell), at
+s = 1, 0.8, 0.63, 0.5.
+- Shell 0.03 m: re-meshed at s = 0.5 × 0.98 … 1.02, R = 8.8e-3 against the flagged step 2.0e-2 (0.45 times).
+- Shell 0.06 m: at s = 0.63, R = 7.9e-3 against 2.4e-2 (0.33 times).
+
+Both are not decided. The error also changes sign between s = 0.8 and 0.63 on both shells. The cause of the P3
+extrapolation failure is not identified.
 
 ## Iterative solve (hx-pcg)
 
