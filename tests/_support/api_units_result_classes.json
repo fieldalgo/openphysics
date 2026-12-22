@@ -149,6 +149,7 @@
     {"module": "galerkin.fatigue", "class": "FatigueDamage", "reason": "returned by basquin_damage and coffin_manson_damage"},
     {"module": "galerkin.response_spectrum3d", "class": "ResponseSpectrum3DResult", "reason": "returned by solve_response_spectrum_3d"},
     {"module": "galerkin.hyperelasticity3d", "class": "NeoHookean3DResult", "reason": "returned by solve_neo_hookean_3d"},
+    {"module": "galerkin.explicit_dynamics3d", "class": "ExplicitDynamics3DResult", "reason": "returned by solve_explicit_dynamics_3d"},
     {"module": "galerkin.hyperelasticity3d", "class": "HyperelasticConvergenceError", "reason": "raised by solve_neo_hookean_3d with its last converged state"},
     {"module": "galerkin.plasticity3d", "class": "J2Plasticity3DResult", "reason": "returned by solve_j2_plasticity_3d"},
     {"module": "galerkin.plasticity3d", "class": "PlasticityConvergenceError", "reason": "raised by solve_j2_plasticity_3d with its last converged state"},
