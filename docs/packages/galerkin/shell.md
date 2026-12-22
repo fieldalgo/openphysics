@@ -135,6 +135,18 @@ shell does not have; its membrane energy stiffens the bending layer. With ν = 0
 error falls to 3e-4 to 1.4e-3, so the ν > 0 centre error also contains the axial restraint's
 effect on w_∞ that the registered reference neglects.
 
+**Why the sphere misses (study after the results).** A study registered after these results, before its
+own experiments, varied the thickness, the drilling modulus and the mesh
+(`studies/shell_unmet_causes.py sphere`; Haswell and SkylakeX give identical digits).
+- The error divided by R/h is the same within 5 % for R/h = 25, 100 and 400: 2.9e-3 at n = 16 and 7.5e-4
+  at n = 32. It falls at order 2 in n.
+- The drilling modulus times 1e-4 or 1e2 leaves it unchanged.
+- At n = 32 its maximum, 0.074, is on the fan of facets around the pole of the (θ, φ) grid. Elsewhere it
+  is at most 4.8e-3 (polar angle 10–45°) and 8.4e-3 (45–90°).
+
+So the cause is the flat-facet discretization, an error like (R/h) Δθ², largest on the pole fan of this
+grid. It is a limit of the registered mesh. The engine is not at fault.
+
 ## Laminated shells
 
 `galerkin.shell.solve_laminated_shell(mesh, *, layers, material_axis, ...)` takes the plies of
@@ -193,6 +205,33 @@ them (stated before the results). Tests: `tests/galerkin/test_laminated_shell.py
 | Plate, laminated-plate and stage-one shell result hashes (5 + 3) | SHA-256 before this change | met: unchanged (the ply arithmetic moved to a private module unchanged) |
 | A constant temperature as a callable against the scalar path | equal | **registered, not met: 4.3e-9 (bound 1e-13)**, the same rounding sensitivity |
 | Inputs: an axis along a facet normal, empty or non-ply layers, wrong temperature callables, text, JAX and PyTorch values | refused with a reason | met |
+
+**Causes of three of these rows (study after the results).** A study registered after these results,
+before its own experiments, reran them (`studies/shell_unmet_causes.py cylinder rounding`; Haswell and
+SkylakeX give identical digits).
+
+- The free expansion of [0/90/90/0] at 30° and the bimetal twist are limited by floating-point rounding
+  of the assembled system.
+  - The values above were taken before compensated-residual refinement was added to the shared plate and
+    shell solve (commit bea11138c). On today's code the same cases give u 5.97e-9, θ 7.72e-9 and a twist
+    of 5.49e-11 and 5.38e-12 of κ.
+  - 1e-15 random noise in the load, and a residual refinement in extended precision, move none of them
+    beyond their third digit.
+  - A random one-ulp change of every stored entry of the assembled matrix moves them over the same
+    range: u 7.9e-10 to 9.0e-9, and twist 8.6e-11 to 1.5e-10 (a/h = 100) and 4.5e-12 to 7.7e-12
+    (a/h = 10).
+  - On the plane z = 0 the twist is 5.32e-11 and 5.62e-13: it grows like (a/h)², as the rounding of the
+    near-cancelling transverse shear does.
+  - Post hoc, a one-ulp change of the node coordinates alone, another rotation, or the centre clamped
+    instead of a corner change them by up to a factor of 35.
+  - The registered bounds lie below the system's rounding sensitivity.
+- The [0/90/90/0] cylinder's cause is not established.
+  - Against w = pR²/A₂₂ the error falls with n_x (n_θ = 32: 5.91e-3, 2.05e-3, 7.84e-4 at n_x = 32, 64,
+    128) and with n_θ (n_x = 128: 5.48e-3, 1.82e-3, 7.84e-4, 3.75e-4 at n_θ = 8, 16, 32, 64).
+  - It is the same along the whole cylinder, so it is not an end layer. It depends on n_x, so it is not
+    the facet angle alone.
+  - It is a discretization error that converges in both directions. At n_x = 128, n_θ = 64 it is 7.4e-4
+    against the registered reference.
 
 ## Limits
 
