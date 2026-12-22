@@ -116,6 +116,13 @@ the outward normals).
 - **Time:** backward Euler; the potential is algebraic.
 - **Boundary currents and species rates:** they come from the residual at the constrained nodes (a consistent flux),
   so they balance the domain to the solve's tolerance.
+  - **Shared nodes.** Where tags meet, each row's residual at the shared node is split by lumped edge measure among
+    the tags that prescribe that row, and only those. The current is shared among the tags that prescribe the
+    potential, and each species' rate among the tags that prescribe that species.
+  - **Zero entries.** A bulk or concentration tag that does not prescribe the potential reports a current of 0, its
+    natural condition. A tag reports a rate of 0 for a species it does not prescribe.
+  - **The eliminated species.** With Nernst–Planck it has no row of its own. It counts as prescribed by bulk tags and
+    by prescribed-potential tags, through which it carries the current.
 
 ## API
 
