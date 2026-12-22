@@ -2,6 +2,8 @@
 
 [English original](../../../../../packages/galerkin/eddy_current_3d.md)
 
+같은 미지수와 게이지로 시간 영역에서 풀려면: [3D 과도 와전류](transient_eddy_current_3d.md).
+
 ## 정식화와 규약
 
 `galerkin.eddy_current3d`는 미터 단위 최저차 Nédélec 사면체에서 수정 벡터 퍼텐셜 A에 대한 시간 조화

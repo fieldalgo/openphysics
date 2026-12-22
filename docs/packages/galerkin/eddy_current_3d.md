@@ -2,6 +2,8 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/eddy_current_3d.md)
 
+Time-domain solves on the same unknowns and gauge: [3D transient eddy currents](transient_eddy_current_3d.md).
+
 ## Formulation and conventions
 
 `galerkin.eddy_current3d` solves the time-harmonic, quasi-static (no displacement current) problem
