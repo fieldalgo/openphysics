@@ -156,6 +156,12 @@
 //    chamfers to 1.5 mm (5 groups, confirmed before Apply) and adds a box enclosure of air 5 mm around it; Materials
 //    adds aluminium and air, the bodies take them and the plate 1 MW/m³; the enclosure's six outer faces are held at
 //    300 K; the volume mesh is made at 3 mm; Run steady heat answers a run from 300 K up; in English and Korean.
+// EO second-order elements in structural studies (cad_document_v16.md section 15, draft), on a server that solves them:
+//    the shared fixture's plate with a structural study at element_order 2 shows Element order 2 and what it costs
+//    (the ratio before a mesh, then the unknowns the run's mesh gives exactly); the run says it solved at second order
+//    with its edge nodes, and that the stresses are element means; Element order set to first order and applied runs a
+//    first-order study (no order line, the means line still); a study refused with CAD_ELEMENT_ORDER (a Young's modulus
+//    table) is worded by its reason; in English and Korean.
 // WG WebGL contexts of the results maps: with a structural and a thermo-structural run whose maps are shown, 24
 //    face clicks and 12 language changes (each a full render) create at most 8 WebGL contexts in all, and the
 //    main 3D view (cad-canvas) keeps its context and still draws; each render used to make new map viewers
@@ -2554,6 +2560,81 @@ try {
       && en.run?.error === null && range(en.run.result)?.[0] === 300 && range(en.run.result)[1] > 300
       && ko.defeature?.summary === '찾은 묶음 5개 · 지움 5개 · 남김 0개' && ko.picked?.length === 6
       && ko.run?.error === null && range(ko.run.result)?.[0] === 300 && Math.abs(range(ko.run.result)[1] - range(en.run.result)[1]) < 1e-6,
+      result);
+  }
+
+  // ---- EO: second-order elements in structural studies ----
+  {
+    const fixture = JSON.parse(await readFile(new URL('../../tests/simcase/cad_v16_element_order.json', import.meta.url), 'utf8'));
+    const docOf = c => ({...fixture.base, ...(c.materials ? {materials: c.materials} : {}), studies: c.studies});
+    const result = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const r = result[lang] = {};
+      const open = async doc => { await tab.setInputFiles('#session-file', {name: 'eo.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+        await tab.waitForSelector('#cad-study-list', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1500); };
+      const pick = async id => { await tab.click(`#cad-study-list button[data-study="${id}"]`).catch(() => {}); await tab.waitForTimeout(800); };
+      const panel = () => tab.evaluate(() => ({order: document.getElementById('cad-study-order')?.value ?? null, shown: document.getElementById('cad-study-element-order')?.hidden === false,
+        notes: [...document.querySelectorAll('#cad-study-order-notes p')].map(p => ({key: p.dataset.note, text: p.textContent}))}));
+      const runs = () => tab.evaluate(() => document.querySelectorAll('#cad-results details[data-run]').length);
+      const runOnce = async count => {
+        await tab.click('#cad-study-run-button').catch(() => {});
+        for (let i = 0; i < 480 && (await runs()) < count; i++) {
+          await tab.waitForTimeout(250);
+          if (/second order|2차로 풀 수/.test(await tab.evaluate(() => document.getElementById('cad-study-run-status')?.textContent ?? ''))) break;
+        }
+        await tab.waitForTimeout(800);
+        return tab.evaluate(() => { const d = [...document.querySelectorAll('#cad-results details[data-run]')].at(-1); if (!d) return null; d.open = true;
+          return {count: document.querySelectorAll('#cad-results details[data-run]').length, order: d.querySelector('.cad-structure-order')?.textContent ?? null,
+            means: d.querySelector('.cad-structure-means')?.textContent ?? null}; });
+      };
+      // the structural study at 2: the ratio before a mesh, the count after it, a run at second order
+      await open(docOf(fixture.run[0])); await pick('study15');
+      r.before = await panel();
+      await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '3').catch(() => {}); await tab.click('#cad-mesh-generate').catch(() => {});
+      await tab.waitForTimeout(500); await tab.waitForFunction(() => !document.getElementById('cad-mesh-generate')?.disabled, null, {timeout: 300000}).catch(() => {});
+      await pick('study15');
+      r.after = await panel();
+      r.second = await runOnce(1);
+      // first order: Apply removes the key; the next run has no order line
+      await pick('study15');
+      await tab.selectOption('#cad-study-order', '1').catch(() => {});
+      await tab.click('#cad-study-form button[type=submit]').catch(() => {}); await tab.waitForTimeout(2500);
+      await pick('study15');
+      r.first = {panel: await panel(), run: await runOnce(2)};
+      if (lang === 'en') await tab.screenshot({path: join(out, 'eo-results.png')});
+      await tab.close();
+      // a table of Young's modulus, in a tab of its own: refused by its reason
+      const t2 = await browser.newPage({viewport: {width: 1440, height: 900}});
+      t2.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      t2.on('pageerror', e => errors.push(String(e)));
+      await t2.goto(base + `/workspace?fresh=1&lang=${lang}`); await t2.waitForTimeout(800);
+      await t2.setInputFiles('#session-file', {name: 'eo-table.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: docOf(fixture.run[3])}))});
+      await t2.waitForSelector('#cad-study-list button[data-study="study15"]', {timeout: 60000}).catch(() => {}); await t2.waitForTimeout(1500);
+      await t2.click('#cad-study-list button[data-study="study15"]').catch(() => {}); await t2.waitForTimeout(800);
+      await t2.click('#cad-study-run-button').catch(() => {});
+      await t2.waitForFunction(() => /second order|2차로 풀 수/.test(document.getElementById('cad-study-run-status')?.textContent ?? ''), null, {timeout: 120000}).catch(() => {});
+      r.tables = await t2.evaluate(() => document.getElementById('cad-study-run-status')?.textContent ?? null);
+      await t2.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    const unknowns = t => Number((t?.match(/about ([\d,]+) unknowns|약 ([\d,]+)개입니다/) ?? []).slice(1).find(Boolean)?.replace(/,/g, '') ?? NaN);
+    const edgeNodes = t => Number((t?.match(/([\d,]+) edge nodes|모서리 절점 ([\d,]+)개/) ?? []).slice(1).find(Boolean)?.replace(/,/g, '') ?? NaN);
+    check('EO second-order elements: the order and its cost (exact for one body), a run at second order with element means, back to first order, and a table refused by its reason, in English and Korean',
+      en.before?.order === '2' && en.before.shown && en.before.notes[0]?.key === 'cost-mesh' && /about seven to eight times/.test(en.before.notes[0].text)
+      && en.after?.notes[0]?.key === 'cost' && /instead of 366\./.test(en.after.notes[0].text)
+      && /^Solved at second order: ten-node tetrahedra, [\d,]+ edge nodes added to the mesh's 122\.$/.test(en.second?.order ?? '')
+      && unknowns(en.after.notes[0].text) === 3 * (122 + edgeNodes(en.second.order))
+      && /^Stresses are each tetrahedron's mean/.test(en.second.means ?? '')
+      && en.first?.panel?.order === '1' && en.first.panel.notes.length === 0 && en.first.run?.count === 2 && en.first.run.order === null && /^Stresses are each/.test(en.first.run.means ?? '')
+      && /^Study study15 \(Plate\) cannot be solved at second order yet: body body3 has a material whose Young's modulus is a table against temperature/.test(en.tables ?? '')
+      && /^2차로 풀었습니다: 10절점 사면체/.test(ko.second?.order ?? '') && unknowns(ko.after?.notes?.[0]?.text) === unknowns(en.after.notes[0].text)
+      && ko.first?.run?.order === null && /^스터디 study15\(Plate\): 아직 2차로 풀 수 없습니다/.test(ko.tables ?? ''),
       result);
   }
 
