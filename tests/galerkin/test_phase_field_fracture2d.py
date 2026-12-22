@@ -1,0 +1,307 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""galerkin.phase_field_fracture2d: closed forms, profile, compression, stress/tangent and refusals.
+
+Criteria registered before the solver existed (2026-12-22, with amendment 1; thresholds as registered):
+G1 homogeneous bar against the closed forms of AT1 and AT2 with unloading and reloading (1e-8); G2 the optimal
+damage profile and its surface energy on a strip (profile max error 2e-2 at c = l/16, L2 order >= 1.8 (AT2) and
+>= 1.3 (AT1) over c = l/8 -> l/32, |Gc_eff/Gc - 1| <= 0.05 at c = l/8 and a fitted mesh exponent in [0.8, 2.2],
+the last over five meshes only with OPENPHYSICS_PHASE_FIELD_GATES=1); G5 compression with the splits; G8 the
+resolution refusal and warning; G12 the splits' stress and tangent against central differences. The opening
+crack (G2b), surfing, Griffith and shear cases are in test_phase_field_fracture2d_cracks.py;
+docs/packages/galerkin/phase_field_fracture2d.md records every measured value.
+"""
+import os
+import warnings
+
+import numpy as np
+import pytest
+
+from galerkin.mesh import Mesh, rectangle_mesh
+from galerkin.phase_field_fracture2d import (PhaseFieldConvergenceError, PhaseFieldFracture2DResult,
+                                             PhaseFieldResolutionWarning, _Body, energy_density,
+                                             solve_phase_field_fracture_2d)
+from phase_field_meshes import C_W, E, GC, NU, affine, graded, tensor_mesh
+
+ELL = 1e-3
+GATES = os.environ.get("OPENPHYSICS_PHASE_FIELD_GATES") == "1"
+pytestmark = pytest.mark.filterwarnings("error::galerkin.phase_field_fracture2d.PhaseFieldResolutionWarning")
+TIGHT = dict(damage_tolerance=1e-12, energy_tolerance=1e-14)
+
+
+def _solve(mesh, **kw):
+    base = dict(youngs_modulus=E, poisson_ratio=NU, plane="strain", critical_energy_release_rate=GC,
+                length_scale=ELL)
+    base.update(kw)
+    return solve_phase_field_fracture_2d(mesh, **base)
+
+
+# ------------------------------------------------------------------------------------------------ G1
+def _critical_strain(model):
+    return np.sqrt(GC / (3 * E * ELL)) if model == "AT2" else np.sqrt(3 * GC / (8 * E * ELL))
+
+
+def _homogeneous_damage(model, eps):
+    if model == "AT2":
+        return E * eps ** 2 * ELL / (E * eps ** 2 * ELL + GC)
+    return max(0.0, 1 - 3 * GC / (8 * E * ELL * eps ** 2)) if eps > 0 else 0.0
+
+
+@pytest.mark.parametrize("model", ["AT2", "AT1"])
+def test_g1_homogeneous_bar_follows_the_closed_form_with_unloading(model):
+    length = ELL / 2
+    mesh = rectangle_mesh(length, length / 2, 4, 2)
+    ec = _critical_strain(model)
+    path = (list(np.linspace(0, 4 * ec, 41)[1:]) + list(np.linspace(4 * ec, 0, 11)[1:])
+            + list(np.linspace(0, 4.5 * ec, 21)[1:]))
+    r = _solve(mesh, poisson_ratio=0.0, plane="stress", model=model, residual_stiffness=0.0,
+               prescribed_displacement={("left", 0): 0.0, ("bottom", 1): 0.0, ("right", 0): length},
+               load_factors=path, **TIGHT)
+    assert isinstance(r, PhaseFieldFracture2DResult) and np.allclose(r.load_factor, path)
+    envelope = 0.0
+    right = mesh.boundary["right"]
+    for k, eps in enumerate(path):
+        envelope = max(envelope, _homogeneous_damage(model, eps))
+        sigma = (1 - envelope) ** 2 * E * eps
+        measured = r.reaction_force_per_depth_history[k][right, 0].sum() / (length / 2)
+        assert abs(measured - sigma) <= 1e-8 * max(abs(sigma), (9 / 16) * np.sqrt(E * GC / (3 * ELL)) * 1e-6)
+        assert np.abs(r.damage_history[k] - envelope).max() <= 1e-8
+        assert np.ptp(r.damage_history[k]) <= 1e-10
+        if model == "AT1" and eps < ec * (1 - 1e-12) and k < 40:
+            assert np.all(r.damage_history[k] == 0.0)
+    peak = max(r.reaction_force_per_depth_history[k][right, 0].sum() / (length / 2) for k in range(40))
+    closed = (9 / 16) * np.sqrt(E * GC / (3 * ELL)) if model == "AT2" else np.sqrt(3 * E * GC / (8 * ELL))
+    assert peak <= closed * (1 + 1e-8)
+
+
+# ------------------------------------------------------------------------------------------------ G2
+_A1, _B1 = 0.059715871789770, 0.470142064105115
+_A2, _B2 = 0.797426985353087, 0.101286507323456
+_BARY = np.array([[1 / 3, 1 / 3, 1 / 3], [_A1, _B1, _B1], [_B1, _A1, _B1], [_B1, _B1, _A1],
+                  [_A2, _B2, _B2], [_B2, _A2, _B2], [_B2, _B2, _A2]])
+_W7 = np.array([0.225] + [0.132394152788506] * 3 + [0.125939180544827] * 3)
+
+
+def _profile(x, model):
+    return np.exp(-np.abs(x) / ELL) if model == "AT2" else np.clip(1 - np.abs(x) / (2 * ELL), 0, None) ** 2
+
+
+def _l2(mesh, d, model):
+    q = mesh.nodes[mesh.triangles]
+    area = 0.5 * np.abs((q[:, 1, 0] - q[:, 0, 0]) * (q[:, 2, 1] - q[:, 0, 1])
+                        - (q[:, 2, 0] - q[:, 0, 0]) * (q[:, 1, 1] - q[:, 0, 1]))
+    points = np.einsum("qk,tkd->tqd", _BARY, q)
+    dh = np.einsum("qk,tk->tq", _BARY, d[mesh.triangles])
+    return np.sqrt((area[:, None] * _W7 * (dh - _profile(points[..., 0], model)) ** 2).sum() / area.sum())
+
+
+def _strip_run(model, cells):
+    c = ELL / cells
+    base = rectangle_mesh(20 * ELL, 4 * ELL, 20 * cells, 4 * cells)
+    mesh = Mesh(base.nodes - [10 * ELL, 0], base.triangles, base.boundary, base.boundary_edges)
+    crack = np.flatnonzero(np.isclose(mesh.nodes[:, 0], 0.0, atol=1e-9 * c, rtol=0))
+    held = {(int(n), comp): 0.0 for n in range(len(mesh.nodes)) for comp in (0, 1)}
+    r = _solve(mesh, model=model, residual_stiffness=0.0, prescribed_displacement=held, load_factors=[1.0],
+               prescribed_damage={int(n): 1.0 for n in crack}, **TIGHT)
+    d = r.damage
+    linf = float(np.abs(d - _profile(mesh.nodes[:, 0], model)).max())
+    return linf, _l2(mesh, d, model), r.fracture_energy_per_depth[-1] / (GC * 4 * ELL) - 1
+
+
+@pytest.mark.parametrize("model", ["AT2", "AT1"])
+def test_g2_optimal_profile_and_surface_energy(model):
+    cells = [4, 8, 16, 32] + ([64] if GATES else [])
+    runs = {k: _strip_run(model, k) for k in cells}
+    assert runs[16][0] <= 2e-2
+    order = np.log2(runs[8][1] / runs[32][1]) / 2
+    assert order >= (1.8 if model == "AT2" else 1.3), order
+    assert abs(runs[8][2]) <= 0.05
+    if GATES:
+        h = np.array([1 / k for k in cells])
+        p = np.polyfit(np.log(h), np.log(np.abs([runs[k][2] for k in cells])), 1)[0]
+        assert 0.8 <= p <= 2.2, p
+
+
+# ------------------------------------------------------------------------------------------------ G5
+def _patch():
+    return rectangle_mesh(ELL / 2, ELL / 2, 2, 2)
+
+
+def _patch_damage(model, split, strains, **kw):
+    mesh = _patch()
+    out = []
+    d_hist = None
+    for strain in strains:
+        r = _solve(mesh, model=model, split=split, residual_stiffness=0.0, prescribed_displacement=affine(mesh, strain),
+                   load_factors=[1.0], initial_damage=d_hist, **TIGHT, **kw)
+        d_hist = r.damage.copy()
+        out.append((r.damage.copy(), r.stress.mean(axis=0)))
+    return out
+
+
+def _vd_closed(model, e, kind):
+    lam, mu = E * NU / ((1 + NU) * (1 - 2 * NU)), E / (2 * (1 + NU))
+    k = lam + 2 * mu / 3
+    psi_p = 2 / 3 * mu * e ** 2
+    if model == "AT2":
+        d = 2 * psi_p / (2 * psi_p + GC / ELL)
+    else:
+        d = 0.0 if 2 * psi_p <= 3 * GC / (8 * ELL) else 1 - 3 * GC / (16 * ELL * psi_p)
+    if kind == "equibiaxial":
+        tr, dev = -2 * e, np.array([-e / 3, -e / 3])
+    else:
+        tr, dev = -e, np.array([-2 * e / 3, e / 3])
+    sxx_yy = (1 - d) ** 2 * 2 * mu * dev + k * tr
+    return d, sxx_yy
+
+
+@pytest.mark.parametrize("model", ["AT2", "AT1"])
+@pytest.mark.parametrize("kind", ["equibiaxial", "oedometric"])
+def test_g5_compression_with_the_splits(model, kind):
+    ec = np.sqrt(3 * GC / (8 * E * ELL))
+    es = np.linspace(0, 10 * ec, 11)[1:]
+    strains = [(-e, -e, 0.0) if kind == "equibiaxial" else (-e, 0.0, 0.0) for e in es]
+    for d, _ in _patch_damage(model, "spectral", strains):
+        assert d.max() <= 1e-12
+    envelope = 0.0
+    for e, (d, stress) in zip(es, _patch_damage(model, "volumetric-deviatoric", strains)):
+        closed, sigma = _vd_closed(model, e, kind)
+        envelope = max(envelope, closed)
+        assert np.abs(d - envelope).max() <= 1e-8 * max(envelope, 1.0)
+        assert np.abs(stress[[0, 1], [0, 1]] - sigma).max() <= 1e-8 * np.abs(sigma).max()
+
+
+@pytest.mark.parametrize("model", ["AT2", "AT1"])
+def test_g5c_without_a_split_compression_damages_as_tension(model):
+    ec = np.sqrt(3 * GC / (8 * E * ELL))
+    es = np.linspace(0, 10 * ec, 11)[1:]
+    comp = _patch_damage(model, "none", [(-e, 0.0, 0.0) for e in es])
+    tens = _patch_damage(model, "none", [(e, 0.0, 0.0) for e in es])
+    assert max(d.max() for d, _ in comp) > 0.5
+    for (dc, _), (dt, _) in zip(comp, tens):
+        assert np.abs(dc - dt).max() <= 1e-10
+
+
+# ------------------------------------------------------------------------------------------------ G12
+def _random_strains(rng, count, scale=1e-3):
+    out = []
+    while len(out) < count:
+        s = rng.normal(size=3) * scale
+        tr = s[0] + s[1]
+        m, r = tr / 2, np.hypot((s[0] - s[1]) / 2, s[2] / 2)
+        size = np.abs(s).max()
+        if min(abs(tr), abs(m + r), abs(m - r), 2 * r) > 1e-3 * size:
+            out.append(s)
+    return np.array(out)
+
+
+def _material(d, strain, split, part):
+    psi_p, psi_m, sig_p, sig_m, c_p, c_m = energy_density(strain[None], youngs_modulus=E, poisson_ratio=NU,
+                                                          plane="strain", split=split)
+    g = (1 - d) ** 2
+    return {"energy": g * psi_p[0] + psi_m[0], "stress": g * sig_p[0] + sig_m[0],
+            "tangent": g * c_p[0] + c_m[0]}[part]
+
+
+def _check_derivatives(strain, split, d):
+    h = 1e-7 * np.abs(strain).max()
+    stress = _material(d, strain, split, "stress")
+    tangent = _material(d, strain, split, "tangent")
+    fd_s, fd_t = np.zeros(3), np.zeros((3, 3))
+    for j in range(3):
+        step = np.zeros(3)
+        step[j] = h
+        fd_s[j] = (_material(d, strain + step, split, "energy") - _material(d, strain - step, split, "energy")) / (2 * h)
+        fd_t[:, j] = (_material(d, strain + step, split, "stress") - _material(d, strain - step, split, "stress")) / (2 * h)
+    assert np.all(np.isfinite(stress)) and np.all(np.isfinite(tangent))
+    assert np.abs(stress - fd_s).max() <= 1e-6 * np.abs(stress).max()
+    assert np.abs(tangent - fd_t).max() <= 1e-6 * np.abs(tangent).max()
+
+
+@pytest.mark.parametrize("split", ["none", "volumetric-deviatoric", "spectral"])
+@pytest.mark.parametrize("d", [0.0, 0.3, 0.9])
+def test_g12a_stress_and_tangent_are_the_energy_derivatives(split, d):
+    for strain in _random_strains(np.random.default_rng(20261222), 20):
+        _check_derivatives(strain, split, d)
+
+
+@pytest.mark.parametrize("split", ["none", "volumetric-deviatoric", "spectral"])
+@pytest.mark.parametrize("sign", [1.0, -1.0])
+def test_g12b_nearly_equal_principal_strains(split, sign):
+    for theta in (0.0, 0.3, 1.1):
+        rot = np.array([[np.cos(theta), -np.sin(theta)], [np.sin(theta), np.cos(theta)]])
+        eps = rot @ np.diag([sign * 1e-3 * (1 + 1e-9), sign * 1e-3]) @ rot.T
+        strain = np.array([eps[0, 0], eps[1, 1], 2 * eps[0, 1]])
+        for d in (0.0, 0.3, 0.9):
+            _check_derivatives(strain, split, d)
+
+
+# ------------------------------------------------------------------------------------------------ G8
+def test_g8a_a_mesh_too_coarse_for_the_length_scale_is_refused():
+    mesh = rectangle_mesh(4 * ELL, 4 * ELL, 10, 10)        # cell 0.4 l, longest edge 0.57 l
+    with pytest.raises(ValueError, match="too coarse"):
+        _solve(mesh, prescribed_displacement={("left", 0): 0.0, ("bottom", 1): 0.0}, load_factors=[1.0])
+
+
+def test_g8b_damage_in_a_coarse_region_warns():
+    xs = graded(0.0, 8 * ELL, 0.0, 0.5 * ELL, ELL / 8, 0.6 * ELL)
+    mesh = tensor_mesh(xs, np.linspace(0, ELL / 4, 3))
+    length = xs[-1]
+    ec = _critical_strain("AT2")
+    with pytest.warns(PhaseFieldResolutionWarning, match="damaged triangle"):
+        r = _solve(mesh, poisson_ratio=0.0, plane="stress", prescribed_displacement={
+            ("left", 0): 0.0, ("bottom", 1): 0.0, ("right", 0): length}, load_factors=[ec, 2 * ec])
+    assert r.resolution.max() > 0.5
+
+
+# ------------------------------------------------------------------------------------------------ refusals
+@pytest.mark.parametrize("kwargs, error, text", [
+    ({"length_scale": 0.0}, ValueError, "length_scale"),
+    ({"critical_energy_release_rate": -1.0}, ValueError, "critical_energy_release_rate"),
+    ({"residual_stiffness": 0.02}, ValueError, "residual_stiffness"),
+    ({"model": "AT3"}, ValueError, "model"),
+    ({"split": "rankine"}, ValueError, "split"),
+    ({"plane": "stress", "split": "spectral"}, ValueError, "plane stress"),
+    ({"prescribed_damage": {0: 1.5}}, ValueError, "prescribed_damage"),
+    ({"initial_damage": np.full(25, 2.0)}, ValueError, "initial_damage"),
+    ({"damage_tolerance": 0.0}, ValueError, "damage_tolerance"),
+    ({"staggered_iteration_limit": 0}, ValueError, "staggered_iteration_limit"),
+    ({"youngs_modulus": "210 GPa"}, TypeError, "SI numbers"),
+    ({"load_factors": []}, ValueError, "load_factors"),
+])
+def test_invalid_input_is_refused(kwargs, error, text):
+    mesh = rectangle_mesh(ELL, ELL, 4, 4)
+    options = dict(prescribed_displacement={("left", 0): 0.0, ("bottom", 1): 0.0}, load_factors=[1.0])
+    options.update(kwargs)
+    with pytest.raises(error, match=text):
+        _solve(mesh, **options)
+
+
+def test_two_damage_values_for_a_node_and_a_non_mesh_are_refused():
+    mesh = rectangle_mesh(ELL, ELL, 4, 4)
+    with pytest.raises(ValueError, match="two damage values"):
+        _solve(mesh, prescribed_displacement={("left", 0): 0.0, ("bottom", 1): 0.0}, load_factors=[1.0],
+               prescribed_damage={"left": 1.0, 0: 0.5})
+    with pytest.raises(TypeError):
+        _solve(object(), prescribed_displacement={}, load_factors=[1.0])
+
+
+def test_the_staggered_limit_raises_with_the_last_converged_state():
+    length = ELL / 2
+    mesh = rectangle_mesh(length, length / 2, 4, 2)
+    ec = _critical_strain("AT2")
+    with pytest.raises(PhaseFieldConvergenceError) as info:
+        # a homogeneous bar needs two staggered iterations per step; one is not enough
+        _solve(mesh, poisson_ratio=0.0, plane="stress", prescribed_displacement={
+            ("left", 0): 0.0, ("bottom", 1): 0.0, ("right", 0): length}, load_factors=[ec, 2 * ec],
+            staggered_iteration_limit=1)
+    assert info.value.step_index == 0 and info.value.load_factor == 0.0
+    assert info.value.damage.shape == (len(mesh.nodes),) and np.all(info.value.damage == 0)
+
+
+def test_the_result_units():
+    mesh = rectangle_mesh(ELL / 2, ELL / 4, 4, 2)
+    r = _solve(mesh, prescribed_displacement={("left", 0): 0.0, ("bottom", 1): 0.0, ("right", 0): 1e-7},
+               load_factors=[1.0])
+    assert r.units["fracture_energy_per_depth"] == "J/m" and r.units["damage"] == "1"
+    assert r.stress.shape == (len(mesh.triangles), 2, 2) and r.model == "AT2" and r.split == "none"
