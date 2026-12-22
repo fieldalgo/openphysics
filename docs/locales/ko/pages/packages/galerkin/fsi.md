@@ -193,7 +193,7 @@ D2의 원인은 일반화 알파가 강성 모드의 세 근을 모두 −ρ∞ 
 poisson_ratio, solid_mass_density, prescribed_displacement, time, body_force_density=None, initial_velocity=None,
 initial_displacement=None, initial_solid_velocity=None, fluid_region="fluid", solid_region="solid",
 coupling="iqn-ils", relative_tolerance=1e-6, iteration_limit=100, reuse_steps=8, mesh_stiffness="area",
-restarts=2, spectral_radius=None)`는 균일한 `time` 격자 위에서 유체와 고체를 함께 진행합니다.
+restarts=2, spectral_radius=None, consistent_start=False)`는 균일한 `time` 격자 위에서 유체와 고체를 함께 진행합니다.
 
 **장.**
 - 유체는 [ALE 페이지](ale_navier_stokes.md)의 움직이는 격자 유동입니다. 비보존형이며, 첫 단계는 후방 오일러, 이후는
@@ -238,7 +238,15 @@ d의 변화가 그 크기의 `relative_tolerance` 이하가 되면 한 단계를
 
 **시작.**
 - 유체는 초기 경계면 변위가 주는 격자 위에서 `initial_velocity`로 시작합니다.
-- 고체의 초기 가속도는 고체 자신의 하중하고만 평형입니다. 첫 시각에는 유체의 힘이 없습니다([한계](#한계) 참고).
+- 기본값(`consistent_start=False`)에서 고체의 초기 가속도는 자신의 하중하고만 평형이며, 첫 시각에 유체의 힘이
+  없습니다([한계](#한계) 참고).
+- `consistent_start=True`이면 대신 첫 시각의 연성 가속도를 풉니다.
+  - 시작 격자 위 유체의 가속도 문제: ρM a_f + Bᵀp = load − (A + C(u₀ − w₀))u₀, B a_f = 0. a_f는 경계면에서
+    고체의 가속도와 같고, 다른 곳에서는 지정 속도의 변화율과 같습니다.
+  - 고체의 가속도는 자신의 하중과 그 유체 힘과 평형입니다.
+  - 경계면 가속도에 대한 IQN-ILS로 `relative_tolerance`까지 반복합니다.
+  - 일반화 알파에서는 시작의 유체 힘이 첫 단계의 섞인 힘에도 들어갑니다.
+  - 정지 상태에서는 기본값처럼 0입니다.
 
 **결과.** `TransientFsi2DResult`에는 다음이 있습니다.
 - `flow`: 모든 시각의 절점 좌표와 격자 속도를 가진 비정상 유동 결과;
@@ -325,7 +333,8 @@ M의 부가 질량은 풀린 유체 기둥의 압력이 나릅니다. 경계면�
 - 고체의 초기 가속도는 자신의 하중과만 평형이며, 첫 시각에 유체 힘이 없습니다. 하중이 걸리거나 움직이는 상태에서
   시작하는 모든 실행은 틀린 가속도로 시작하고, Newmark 규칙은 그 오차를 감쇠 없이 단계마다 번갈아 바뀌는 형태로
   이어 갑니다. M(부가 질량비 약 100)에서 면의 가속도는 283 m/s²로, 갑자기 출발한 유체 기둥의 0.1 m/s²(H p/(m_s/3 + ρHL))의 약 3000배에서 시작해 매 단계 부호가
-  바뀝니다. 정상 연성 상태에서 시작해도 그 상태에서 밀려납니다. 일관된 시작(첫 시각의 연성 풀이 한 번)은 다음 단계입니다.
+  바뀝니다. 정상 연성 상태에서 시작해도 그 상태에서 밀려납니다. `consistent_start=True`는 틀린 시작을 없애지만 교대 진동은 없애지 못합니다. M에서 연성 실행은 여전히 단계마다
+번갈아 바뀌고, 그 진동은 커집니다. p = 1에서 첫 단계들의 면 가속도는 0.13, 0.25, −0.38, 0.82, −0.96, 1.39, … m/s²입니다.
 - 비정상 연성의 에너지 결손은 E에서 시작 에너지의 약 2e-3이며 Δt에 따라 줄지 않습니다([비정상 연성](#비정상-연성) 참고).
 - 무거운 유체 속의 가볍고 얇은 구조(큰 부가 질량비)가 어려운 경우입니다. 비가 약 100이면 비정상 연성은 기본 허용
   오차에서 실패하며(M), `restarts`로는 해결되지 않습니다. 시험한 사례에서는 더 작은 `relative_tolerance`(1e-9)나 더 작은
