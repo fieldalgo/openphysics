@@ -13,9 +13,10 @@ the latent heat. Each backward-Euler step solves
     M (H - H_old)/dt + K1 u(H) + Hc T(H) - B + G - F = 0
 
 by a semismooth Newton method with a backtracking line search, K1 the P1 stiffness of
-k = 1, M the lumped (default) or consistent P1 mass of density 1, Hc the convection
-edge mass, B its ambient load, G the outward prescribed flux load and F the source load.
-Dirichlet nodes hold H = H(T_D). Cartesian (planar) only, constant boundary data and
+k = 1 (K1 u is evaluated edge by edge: one flux K1_ij (u_j - u_i) per edge, used with
+both signs, so its node sum is zero), M the lumped (default) or consistent P1 mass of
+density 1, Hc the convection edge mass, B its ambient load, G the outward prescribed
+flux load and F the source load. Dirichlet nodes hold H = H(T_D). Cartesian (planar) only, constant boundary data and
 source, no region tables; 1D problems are solved on a one-cell strip.
 """
 from dataclasses import dataclass, fields
@@ -253,6 +254,30 @@ def _element_system(mesh, lumped):
     return K1, M, weights
 
 
+def _edge_form(K1, n):
+    """K1 with each diagonal set to minus its row's off-diagonal sum, and its upper edges (i, j, K1_ij).
+
+    The conduction residual is then sum over edges of K1_ij (u_j - u_i), added to row i and subtracted
+    from row j: the same as K1 u in exact arithmetic, but its node sum is exactly zero and rounding
+    sees differences of u rather than u. With u near k x 10 K, K1 u lost about 1e-11 of a step's
+    heat to rounding; the edge form keeps it near 1e-13.
+    """
+    c = K1.tocoo()
+    off = c.row != c.col
+    rows, cols, values = c.row[off], c.col[off], c.data[off]
+    offsum = np.bincount(rows, weights=values, minlength=n)
+    zero_sum = (coo_array((values, (rows, cols)), shape=(n, n)) + diags_array(-offsum)).tocsr()
+    upper = rows < cols
+    return zero_sum, (rows[upper], cols[upper], values[upper])
+
+
+def _edge_conduction(edges, u, n):
+    """sum over edges of K1_ij (u_j - u_i), into row i with + and row j with -."""
+    i, j, w = edges
+    flux = w * (u[j] - u[i])
+    return np.bincount(i, weights=flux, minlength=n) - np.bincount(j, weights=flux, minlength=n)
+
+
 def _edges(mesh, tag, name):
     if not isinstance(tag, str) or tag not in mesh.boundary_edges:
         raise ValueError(f"{name}: unknown boundary_edges tag {tag!r}; this mesh carries {sorted(mesh.boundary_edges)}")
@@ -377,6 +402,7 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
     fixed = np.array(list(dirichlet), dtype=int)
     free = np.setdiff1d(np.arange(n), fixed)
     K1, M, weights = _element_system(mesh, lumped_mass)
+    K1, edges = _edge_form(K1, n)
     G, Hc, B = _boundary(mesh, inward_heat_flux, convection)
     natural = bool(inward_heat_flux) or bool(convection)
     F = source * weights            # integral of Q N_i for a constant Q (exact)
@@ -403,7 +429,7 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
         u, du = law.kirchhoff(H, side)
         T, dT = law.temperature(H, side)
         storage = M @ (H - H_old) / dt
-        R = storage + K1 @ u + G - F
+        R = storage + _edge_conduction(edges, u, n) + G - F
         scale = abs_M @ np.abs(H - H_old) / dt + abs_K1 @ np.abs(u) + np.abs(G) + np.abs(F)
         conv = None
         if Hc is not None:
