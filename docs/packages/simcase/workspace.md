@@ -512,8 +512,12 @@ defeature removes, needs the box *I have checked this change* before **Apply**.
 - **Repair** (`repair`): the sewing gap (at most 1 mm), **Cover missing faces**, and, under *Short edges and
   slivers*, the two heal sizes, limited to the body's tolerance in this version. The preview lists what the
   repair did, or that there was nothing to repair. In **Import CAD file…**, an open solid whose listing estimates
-  a sewing gap within 1 mm offers *Import with a repair at a sewing gap of about X mm*; ticking it imports the
-  solid followed by that repair in one history entry, and the replay decides whether the shell closes.
+  a sewing gap within 1 mm offers *Import with a repair at a sewing gap of about X mm*, and one whose free edges
+  form planar loops (a missing flat face) offers *Import with a repair that covers its missing face with a new
+  flat face*; ticking it imports the solid followed by that repair in one history entry (the contract hands an
+  open solid to a repair that follows it), and the replay decides whether the shell closes. A surface model is
+  offered no repair: its import is refused whatever follows. In this version a gap sewn wider than the body's own
+  tolerance is refused as invalid (question Q14), so covering a missing face is the case that closes today.
 - **Enclosure** (`enclosure`): a box, cylinder or sphere around all bodies or the ones ticked, with one margin
   or, for a box, one per side, for a cylinder a radial and two axial margins about an axis; *Leave out the
   enclosed bodies* is on by default.
