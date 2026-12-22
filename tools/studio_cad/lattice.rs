@@ -814,11 +814,24 @@ pub fn torus_seam_step(rev: &Revolution, a: Vec3, b: Vec3, h: f64, tolerance: Op
 /// ∫ r dψ / (R + r cos ψ) = 2 r / √(R² - r²) · atan(√((R - r) / (R + r)) tan(ψ / 2)), continued
 /// across ψ = ±π.
 fn torus_u(major: f64, minor: f64, s: f64) -> f64 {
+    if major < minor {
+        return spindle_u(major, minor, s);
+    }
     let c = ((major - minor) / (major + minor)).sqrt();
     let x = s / minor / 2.;
     let g = (c * x.sin()).atan2(x.cos());
     let g = g + 2. * PI * ((x - g) / (2. * PI)).round();
     2. * minor / (major * major - minor * minor).sqrt() * g
+}
+
+/// `torus_u` on a spindle torus (0 < R < r), on its outer sheet where ρ > 0, |ψ| < ψc with cos ψc = -R / r:
+/// ∫ r dψ / (R + r cos ψ) = 2 r / √(r² - R²) · atanh(√((r - R) / (r + R)) tan(ψ / 2)), the argument within
+/// (-1, 1) exactly where ρ > 0 (NIST FTC-07 face 1889: R 1.4819, r 3.0518). Not periodic: `s` is taken in
+/// (-π r, π r].
+fn spindle_u(major: f64, minor: f64, s: f64) -> f64 {
+    let psi = (s / minor + PI).rem_euclid(2. * PI) - PI;
+    let k = ((minor - major) / (minor + major)).sqrt();
+    2. * minor / (minor * minor - major * major).sqrt() * (k * (psi / 2.).tan()).atanh()
 }
 
 /// The triangles of a face of a torus (stage 5d2): rows on circles about the axis, equally spaced
@@ -836,7 +849,9 @@ fn fill_torus(
     add: &mut dyn FnMut(Vec3) -> u32,
 ) -> Result<Vec<[u32; 3]>, NotLattice> {
     let Shape::Torus { major, minor } = rev.shape else { return Err(NotLattice::Area) };
-    if !(major > minor && minor > 0.) {
+    // a ring torus, or a spindle torus's outer sheet away from the axis (`spindle_u`); a horn torus
+    // (R = r) and the major radius 0 are not laid
+    if !(major > 0. && minor > 0. && major != minor) {
         return Err(NotLattice::Area);
     }
     let mut loops = unwrap(rev, loops, size)?;
@@ -857,6 +872,15 @@ fn fill_torus(
     let t1 = loops[0].points.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
     let s0 = loops[0].points.iter().map(|p| p.2).fold(f64::INFINITY, f64::min);
     let s1 = loops[0].points.iter().map(|p| p.2).fold(f64::NEG_INFINITY, f64::max);
+    if major < minor {
+        // the face within one turn of the tube's meridian, where ρ > 0: from the tube's middle
+        // (ψ = 0) to either side less than ψc, every loop's points
+        let psi_c = (-major / minor).acos();
+        let mid = ((s0 + s1) / 2. / (2. * PI * minor)).round() * 2. * PI * minor;
+        if loops.iter().flat_map(|l| l.points.iter()).any(|p| ((p.2 - mid) / minor).abs() >= psi_c || !(rev.rho(p.2) > 1e-9 * size)) {
+            return Err(NotLattice::Area);
+        }
+    }
     let xy = |t: f64, s: f64| (t - t0, torus_u(major, minor, s));
     let polys: Vec<Vec<(f64, f64)>> = loops.iter().map(|l| l.points.iter().map(|&(_, t, s)| xy(t, s)).collect()).collect();
     let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
@@ -1583,6 +1607,36 @@ mod tests {
             assert!(got < area && got > 0.99 * area, "{d}: {got} of {area}");
             assert!(least > 20., "{d}: smallest angle {least}");
         }
+    }
+
+    #[test]
+    fn a_spindle_torus_conformal_coordinate_has_the_slope_one_over_rho() {
+        use super::{spindle_u, torus_u};
+        // FTC-07 face 1889's torus, and a lattice one: du/ds = 1 / rho(s) = 1 / (R + r cos(s / r)) by central
+        // differences, u odd with u(0) = 0, over the outer sheet up to near psi_c (cos psi_c = -R / r)
+        for (major, minor) in [(1.4819f64, 3.051819f64), (1.5, 3.0)] {
+            let psi_c = (-major / minor).acos();
+            assert_eq!(spindle_u(major, minor, 0.), 0.);
+            for k in -19..=19 {
+                let psi = psi_c * k as f64 / 20.;
+                let s = minor * psi;
+                let d = 1e-6 * minor;
+                let slope = (torus_u(major, minor, s + d) - torus_u(major, minor, s - d)) / (2. * d);
+                let rho = major + minor * psi.cos();
+                assert!((slope * rho - 1.).abs() < 1e-6, "{major} {psi}: {slope} vs {}", 1. / rho);
+                assert!((spindle_u(major, minor, -s) + spindle_u(major, minor, s)).abs() < 1e-12);
+                // a whole turn of the tube on: the same value
+                assert!((spindle_u(major, minor, s + 2. * std::f64::consts::PI * minor) - spindle_u(major, minor, s)).abs() < 1e-9);
+            }
+        }
+        // a ring torus keeps its own formula, to the bit
+        assert_eq!(torus_u(5., 2., 1.3).to_bits(), {
+            let c = ((5f64 - 2.) / (5. + 2.)).sqrt();
+            let x = 1.3f64 / 2. / 2.;
+            let g = (c * x.sin()).atan2(x.cos());
+            let g = g + 2. * std::f64::consts::PI * ((x - g) / (2. * std::f64::consts::PI)).round();
+            (2. * 2. / (25f64 - 4.).sqrt() * g).to_bits()
+        });
     }
 
     #[test]
