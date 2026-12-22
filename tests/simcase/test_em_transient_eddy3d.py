@@ -493,9 +493,9 @@ def test_k10_explain_fix_and_the_saved_files(rod_example, coax_example, tmp_path
     with np.load(out / "fields.npz") as z:
         assert z["magnetic_flux_density"].shape == (steps, tets, 3)
         assert z["current_density"].shape == (steps, tets, 3)
-        assert z["current"].shape == z["voltage"].shape == (steps, 1)
+        assert z["current"].shape == z["electric_potential"].shape == (steps, 1)
         for name, array in rod_example.arrays().items():
             assert np.array_equal(z[name], array), name
-    assert summary["field_units"]["magnetic_flux_density"] == "T" and summary["field_units"]["voltage"] == "V"
+    assert summary["field_units"]["magnetic_flux_density"] == "T" and summary["field_units"]["electric_potential"] == "V"
     assert summary["ports"]["solenoid"]["drive"] == "current" and summary["steps"] == steps - 1
     assert rod_example.magnetic_field().shape == (steps, tets, 3)
