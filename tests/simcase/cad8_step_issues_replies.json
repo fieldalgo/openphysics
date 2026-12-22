@@ -1,0 +1,1109 @@
+{
+ "about": "Worker --step-list and --iges-list replies with the contract version 16 keys (issues, open_kind and the open-shell measures, measure_reliable, color, layer, hidden, instance), from a worker built with tools/studio_cad/build.py on the pinned SolidCraft v0.55.0 from the IGES issues branch at b43ae2d22. Files of tests/simcase/data/cad_step by name; lifted_top is box_mm.step with its top face lifted 0.05 mm (lifted_top of test_studio_cad_open_shells.py); iges_shift and iges_assembly are box(vertex_shift=(0, (0.01, 0, 0))) and assembly() of cad_iges_cards.py.",
+ "replies": {
+  "box_vertex_off": {
+   "ok": true,
+   "schema": "AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }",
+   "system": "",
+   "warnings": [
+    "solid 'box': needs repair before it can be modelled: SMLib's check fails it: 3 failed tests: SmBrep::Test #61 Valid: Bad Edge fails pE->ValidateGeometry(FALSE) check (×2); SmBrep::Test #82 Tolerance: Vertex tolerance is too wide to excuse by clearance"
+   ],
+   "solids": [
+    {
+     "closed": true,
+     "color": null,
+     "face_colors": [],
+     "faces": 6,
+     "file_faces": 6,
+     "free_edges": null,
+     "hidden": false,
+     "instance": null,
+     "item": 164,
+     "largest_gap_mm": null,
+     "layer": null,
+     "loops": null,
+     "measure": {
+      "area": 700.0037500000001,
+      "bbox": {
+       "max": [
+        20.0005,
+        10.0,
+        5.0
+       ],
+       "min": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "centroid": [
+       10.0,
+       5.0,
+       2.5
+      ],
+      "edges": 12,
+      "faces": 6,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 12,
+       "face_types": {
+        "plane": 6
+       },
+       "faces": 6,
+       "vertices": 8
+      },
+      "shells": 1,
+      "vertices": 8,
+      "volume": 1000.0
+     },
+     "measure_reliable": false,
+     "name": "box",
+     "names": [
+      "box"
+     ],
+     "occurrence": [
+      0
+     ],
+     "open_kind": null,
+     "repairable_at_mm": null,
+     "validation": null
+    }
+   ],
+   "issues": [
+    {
+     "code": "needs_repair",
+     "item": 164,
+     "message": "solid 'box': needs repair before it can be modelled: SMLib's check fails it: 3 failed tests: SmBrep::Test #61 Valid: Bad Edge fails pE->ValidateGeometry(FALSE) check (×2); SmBrep::Test #82 Tolerance: Vertex tolerance is too wide to excuse by clearance",
+     "part": "box",
+     "paths": [],
+     "values": {
+      "times": 1
+     }
+    }
+   ],
+   "sha256": "eaac960e866d83068af06b003ab703ff6e37940a0f8b288310bf4cc5fd74638b",
+   "bytes": 6515
+  },
+  "box_missing_face": {
+   "ok": true,
+   "schema": "AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }",
+   "system": "",
+   "warnings": [
+    "solid 'box': imported as surfaces: the outer shell is not closed"
+   ],
+   "solids": [
+    {
+     "closed": false,
+     "color": null,
+     "face_colors": [],
+     "faces": 5,
+     "file_faces": 5,
+     "free_edges": 4,
+     "hidden": false,
+     "instance": null,
+     "item": 156,
+     "largest_gap_mm": 10.0,
+     "layer": null,
+     "loops": [
+      {
+       "edges": 4,
+       "length_mm": 60.0,
+       "planar": true
+      }
+     ],
+     "measure": {
+      "area": 500.0,
+      "bbox": {
+       "max": [
+        20.0,
+        10.0,
+        5.0
+       ],
+       "min": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "centroid": [
+       10.0,
+       5.0,
+       1.4999999999999998
+      ],
+      "edges": 12,
+      "faces": 5,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 12,
+       "face_types": {
+        "plane": 5
+       },
+       "faces": 5,
+       "vertices": 8
+      },
+      "shells": 1,
+      "vertices": 8,
+      "volume": 0.0
+     },
+     "measure_reliable": true,
+     "name": "box",
+     "names": [
+      "box"
+     ],
+     "occurrence": [
+      0
+     ],
+     "open_kind": "open_solid",
+     "repairable_at_mm": null,
+     "validation": null
+    }
+   ],
+   "issues": [
+    {
+     "code": "imported_as_surfaces",
+     "item": 156,
+     "message": "solid 'box': imported as surfaces: the outer shell is not closed",
+     "part": "box",
+     "paths": [
+      [
+       "box"
+      ]
+     ],
+     "values": {
+      "times": 1
+     }
+    }
+   ],
+   "sha256": "dd6d9834653c371d146f1be848f8a480d0a9eccea613fac3690ddcee9a132c3e",
+   "bytes": 6050
+  },
+  "lifted_top": {
+   "ok": true,
+   "schema": "AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }",
+   "system": "",
+   "warnings": [
+    "solid 'box': imported as surfaces: the outer shell is not closed"
+   ],
+   "solids": [
+    {
+     "closed": false,
+     "color": null,
+     "face_colors": [],
+     "faces": 6,
+     "file_faces": 6,
+     "free_edges": 8,
+     "hidden": false,
+     "instance": null,
+     "item": 168,
+     "largest_gap_mm": 0.04999999999999982,
+     "layer": null,
+     "loops": [
+      {
+       "edges": 4,
+       "length_mm": 60.0,
+       "planar": true
+      },
+      {
+       "edges": 4,
+       "length_mm": 60.0,
+       "planar": true
+      }
+     ],
+     "measure": {
+      "area": 700.0,
+      "bbox": {
+       "max": [
+        20.0,
+        10.0,
+        5.05
+       ],
+       "min": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "centroid": [
+       10.0,
+       5.0,
+       2.5142857142857142
+      ],
+      "edges": 16,
+      "faces": 6,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 13,
+       "face_types": {
+        "plane": 6
+       },
+       "faces": 6,
+       "vertices": 9
+      },
+      "shells": 1,
+      "vertices": 12,
+      "volume": 0.0
+     },
+     "measure_reliable": true,
+     "name": "box",
+     "names": [
+      "part"
+     ],
+     "occurrence": [
+      0
+     ],
+     "open_kind": "open_solid",
+     "repairable_at_mm": 0.04999999999999982,
+     "validation": null
+    }
+   ],
+   "issues": [
+    {
+     "code": "imported_as_surfaces",
+     "item": 168,
+     "message": "solid 'box': imported as surfaces: the outer shell is not closed",
+     "part": "box",
+     "paths": [
+      [
+       "part"
+      ]
+     ],
+     "values": {
+      "times": 1
+     }
+    }
+   ],
+   "sha256": "605c5523346532ade66b7bf872fe65d6ef530227da727d8dde240ec63c01ffef",
+   "bytes": 7238
+  },
+  "grooved_two_bands": {
+   "ok": true,
+   "schema": "AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }",
+   "system": "",
+   "warnings": [
+    "solid 'grooved': 1 faces on a periodic surface with several bands split into one face per band",
+    "solid 'grooved': 3 seam edges added to faces that wind around their surface"
+   ],
+   "solids": [
+    {
+     "closed": true,
+     "color": null,
+     "face_colors": [],
+     "faces": 7,
+     "file_faces": 7,
+     "free_edges": null,
+     "hidden": false,
+     "instance": null,
+     "item": 140,
+     "largest_gap_mm": null,
+     "layer": null,
+     "loops": null,
+     "measure": {
+      "area": 546.637121724624,
+      "bbox": {
+       "max": [
+        5.0,
+        5.000000000000001,
+        10.000000000000002
+       ],
+       "min": [
+        -5.0,
+        -5.0,
+        0.0
+       ]
+      },
+      "centroid": [
+       -2.5449842900230062e-16,
+       5.205778354616229e-17,
+       5.000000000000001
+      ],
+      "edges": 9,
+      "faces": 7,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 9,
+       "face_types": {
+        "cylinder": 3,
+        "plane": 4
+       },
+       "faces": 7,
+       "vertices": 6
+      },
+      "shells": 1,
+      "vertices": 6,
+      "volume": 684.8671984825748
+     },
+     "measure_reliable": true,
+     "name": "grooved",
+     "names": [
+      "grooved"
+     ],
+     "occurrence": [
+      0
+     ],
+     "open_kind": null,
+     "repairable_at_mm": null,
+     "validation": null
+    }
+   ],
+   "issues": [
+    {
+     "code": "repaired",
+     "item": 140,
+     "message": "solid 'grooved': 1 faces on a periodic surface with several bands split into one face per band",
+     "part": "grooved",
+     "paths": [
+      [
+       "grooved"
+      ]
+     ],
+     "values": {
+      "times": 1
+     }
+    },
+    {
+     "code": "repaired",
+     "item": 140,
+     "message": "solid 'grooved': 3 seam edges added to faces that wind around their surface",
+     "part": "grooved",
+     "paths": [
+      [
+       "grooved"
+      ]
+     ],
+     "values": {
+      "times": 1
+     }
+    }
+   ],
+   "sha256": "ce0726415f5afe3b7405b1abc129c20ead69764fc3b0abd695b303d788c9bf97",
+   "bytes": 5622
+  },
+  "assembly_pair": {
+   "ok": true,
+   "schema": "AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }",
+   "system": "",
+   "warnings": [],
+   "solids": [
+    {
+     "closed": true,
+     "color": null,
+     "face_colors": [],
+     "faces": 6,
+     "file_faces": 6,
+     "free_edges": null,
+     "hidden": false,
+     "instance": "left",
+     "item": 168,
+     "largest_gap_mm": null,
+     "layer": null,
+     "loops": null,
+     "measure": {
+      "area": 700.0,
+      "bbox": {
+       "max": [
+        50.0,
+        10.0,
+        5.0
+       ],
+       "min": [
+        30.0,
+        0.0,
+        0.0
+       ]
+      },
+      "centroid": [
+       40.0,
+       5.0,
+       2.5
+      ],
+      "edges": 12,
+      "faces": 6,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 12,
+       "face_types": {
+        "plane": 6
+       },
+       "faces": 6,
+       "vertices": 8
+      },
+      "shells": 1,
+      "vertices": 8,
+      "volume": 1000.0
+     },
+     "measure_reliable": true,
+     "name": "box",
+     "names": [
+      "pair",
+      "box"
+     ],
+     "occurrence": [
+      0,
+      0
+     ],
+     "open_kind": null,
+     "repairable_at_mm": null,
+     "validation": null
+    },
+    {
+     "closed": true,
+     "color": null,
+     "face_colors": [],
+     "faces": 6,
+     "file_faces": 6,
+     "free_edges": null,
+     "hidden": false,
+     "instance": "right",
+     "item": 168,
+     "largest_gap_mm": null,
+     "layer": null,
+     "loops": null,
+     "measure": {
+      "area": 700.0,
+      "bbox": {
+       "max": [
+        0.0,
+        70.0,
+        15.0
+       ],
+       "min": [
+        -10.0,
+        50.0,
+        10.0
+       ]
+      },
+      "centroid": [
+       -5.0,
+       60.0,
+       12.5
+      ],
+      "edges": 12,
+      "faces": 6,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 12,
+       "face_types": {
+        "plane": 6
+       },
+       "faces": 6,
+       "vertices": 8
+      },
+      "shells": 1,
+      "vertices": 8,
+      "volume": 1000.0
+     },
+     "measure_reliable": true,
+     "name": "box",
+     "names": [
+      "pair",
+      "box"
+     ],
+     "occurrence": [
+      0,
+      1
+     ],
+     "open_kind": null,
+     "repairable_at_mm": null,
+     "validation": null
+    }
+   ],
+   "issues": [],
+   "sha256": "65754a3fea247b817ac20f1caf8cc9db2bf7f6f6b9e77ce7b559c089e1457d63",
+   "bytes": 8108
+  },
+  "nist_ctc_05_asme1_rd": {
+   "ok": true,
+   "schema": "AP203_CONFIGURATION_CONTROLLED_3D_DESIGN_OF_MECHANICAL_PARTS_AND_ASSEMBLIES_MIM_LF { 1 0 10303 403 2 1 2 }",
+   "system": "",
+   "warnings": [
+    "part 'NIST_CTC_05_ASME1_RD': the file states its surface area as 862855.816539 mm²; it imported as 861242.913902 mm² (0.187% off)",
+    "solid #6535: imported as an open body (the shell is not closed)"
+   ],
+   "solids": [
+    {
+     "closed": false,
+     "color": null,
+     "face_colors": [],
+     "faces": 1,
+     "file_faces": 1,
+     "free_edges": null,
+     "hidden": false,
+     "instance": null,
+     "item": 6535,
+     "largest_gap_mm": null,
+     "layer": null,
+     "loops": null,
+     "measure": {
+      "area": 1612.8999999999999,
+      "bbox": {
+       "max": [
+        263.525,
+        25.4,
+        45.72
+       ],
+       "min": [
+        263.525,
+        -25.4,
+        13.97
+       ]
+      },
+      "centroid": [
+       263.525,
+       0.0,
+       29.845
+      ],
+      "edges": 4,
+      "faces": 1,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 1,
+       "face_types": {
+        "plane": 1
+       },
+       "faces": 1,
+       "vertices": 1
+      },
+      "shells": 1,
+      "vertices": 4,
+      "volume": 0.0
+     },
+     "measure_reliable": true,
+     "name": "NIST_CTC_05_ASME1_RD",
+     "names": [
+      "NIST_CTC_05_ASME1_RD"
+     ],
+     "occurrence": [
+      0
+     ],
+     "open_kind": "surface_model",
+     "repairable_at_mm": null,
+     "validation": null
+    },
+    {
+     "closed": true,
+     "color": null,
+     "face_colors": [],
+     "faces": 208,
+     "file_faces": 208,
+     "free_edges": null,
+     "hidden": false,
+     "instance": null,
+     "item": 6534,
+     "largest_gap_mm": null,
+     "layer": null,
+     "loops": null,
+     "measure": {
+      "area": 861242.9139019653,
+      "bbox": {
+       "max": [
+        263.5250000000028,
+        279.4,
+        482.60000000004186
+       ],
+       "min": [
+        -263.5250000000029,
+        -279.4,
+        0.0
+       ]
+      },
+      "centroid": [
+       -0.004456220183446717,
+       -1.0106201498368361,
+       99.72358225142781
+      ],
+      "edges": 510,
+      "faces": 208,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 355,
+       "face_types": {
+        "cone": 13,
+        "cylinder": 67,
+        "other": 15,
+        "plane": 62,
+        "sphere": 4
+       },
+       "faces": 161,
+       "vertices": 258
+      },
+      "shells": 1,
+      "vertices": 329,
+      "volume": 12694908.879106976
+     },
+     "measure_reliable": true,
+     "name": "NIST_CTC_05_ASME1_RD",
+     "names": [
+      "NIST_CTC_05_ASME1_RD"
+     ],
+     "occurrence": [
+      0
+     ],
+     "open_kind": null,
+     "repairable_at_mm": null,
+     "validation": null
+    }
+   ],
+   "issues": [
+    {
+     "code": "file",
+     "item": null,
+     "message": "part 'NIST_CTC_05_ASME1_RD': the file states its surface area as 862855.816539 mm²; it imported as 861242.913902 mm² (0.187% off)",
+     "part": null,
+     "paths": [],
+     "values": {
+      "times": 1
+     }
+    },
+    {
+     "code": "open_body",
+     "item": 6535,
+     "message": "solid #6535: imported as an open body (the shell is not closed)",
+     "part": null,
+     "paths": [
+      [
+       "NIST_CTC_05_ASME1_RD"
+      ]
+     ],
+     "values": {
+      "times": 1
+     }
+    }
+   ],
+   "sha256": "a7480c28ea406791bcce8ac6fc871cc7e991ba69c2432ca320161a674c1da36b",
+   "bytes": 319812
+  },
+  "nist_ctc_01_asme1_rd": {
+   "ok": true,
+   "schema": "AP203_CONFIGURATION_CONTROLLED_3D_DESIGN_OF_MECHANICAL_PARTS_AND_ASSEMBLIES_MIM_LF { 1 0 10303 403 2 1 2}",
+   "system": "",
+   "warnings": [
+    "solid #101: 12 seam edges added to faces that wind around their surface"
+   ],
+   "solids": [
+    {
+     "closed": true,
+     "color": [
+      0.5960632,
+      0.6666667,
+      0.68625927
+     ],
+     "face_colors": [],
+     "faces": 139,
+     "file_faces": 139,
+     "free_edges": null,
+     "hidden": false,
+     "instance": null,
+     "item": 101,
+     "largest_gap_mm": null,
+     "layer": "1",
+     "loops": null,
+     "measure": {
+      "area": 807968.5543836039,
+      "bbox": {
+       "max": [
+        400.0,
+        225.0,
+        50.0
+       ],
+       "min": [
+        -400.0,
+        -225.0,
+        -100.0
+       ]
+      },
+      "centroid": [
+       -2.3475912917557893,
+       -1.353680634698158,
+       -32.298522837462386
+      ],
+      "edges": 386,
+      "faces": 139,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 384,
+       "face_types": {
+        "cone": 2,
+        "cylinder": 57,
+        "plane": 80
+       },
+       "faces": 139,
+       "vertices": 252
+      },
+      "shells": 1,
+      "vertices": 254,
+      "volume": 14642817.647319032
+     },
+     "measure_reliable": true,
+     "name": "nist_ctc_01_asme1_rd",
+     "names": [
+      "nist_ctc_01_asme1_rd"
+     ],
+     "occurrence": [
+      0
+     ],
+     "open_kind": null,
+     "repairable_at_mm": null,
+     "validation": null
+    }
+   ],
+   "issues": [
+    {
+     "code": "repaired",
+     "item": 101,
+     "message": "solid #101: 12 seam edges added to faces that wind around their surface",
+     "part": null,
+     "paths": [
+      [
+       "nist_ctc_01_asme1_rd"
+      ]
+     ],
+     "values": {
+      "times": 1
+     }
+    }
+   ],
+   "sha256": "b516dcb3567c4bfea6614bcf0a8109d71981a4449e94bb21941b16aca95cae63",
+   "bytes": 229665
+  },
+  "iges_shift": {
+   "ok": true,
+   "schema": "AUTOMOTIVE_DESIGN",
+   "system": "OpenPhysics",
+   "warnings": [
+    "solid 'Body1': needs repair before it can be modelled: SMLib's check fails it: 3 failed tests: SmBrep::Test #61 Valid: Bad Edge fails pE->ValidateGeometry(FALSE) check (×2); SmBrep::Test #82 Tolerance: Vertex tolerance relative to brep tolerance"
+   ],
+   "solids": [
+    {
+     "closed": true,
+     "color": null,
+     "face_colors": [],
+     "faces": 6,
+     "file_faces": 6,
+     "free_edges": null,
+     "hidden": false,
+     "instance": null,
+     "item": 103,
+     "largest_gap_mm": null,
+     "layer": null,
+     "loops": null,
+     "measure": {
+      "area": 699.925,
+      "bbox": {
+       "max": [
+        20.0,
+        10.0,
+        5.0
+       ],
+       "min": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "centroid": [
+       10.0,
+       5.0,
+       2.5
+      ],
+      "edges": 12,
+      "faces": 6,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 12,
+       "face_types": {
+        "plane": 6
+       },
+       "faces": 6,
+       "vertices": 8
+      },
+      "shells": 1,
+      "vertices": 8,
+      "volume": 1000.0
+     },
+     "measure_reliable": false,
+     "name": "Body1",
+     "names": [],
+     "naming": "de",
+     "occurrence": [],
+     "open_kind": null,
+     "repairable_at_mm": null,
+     "unit": "mm",
+     "validation": null
+    }
+   ],
+   "format": "iges",
+   "issues": [
+    {
+     "code": "needs_repair",
+     "item": 103,
+     "message": "solid 'Body1': needs repair before it can be modelled: SMLib's check fails it: 3 failed tests: SmBrep::Test #61 Valid: Bad Edge fails pE->ValidateGeometry(FALSE) check (×2); SmBrep::Test #82 Tolerance: Vertex tolerance relative to brep tolerance",
+     "part": "Body1",
+     "paths": [],
+     "values": {
+      "times": 1
+     }
+    }
+   ],
+   "sha256": "bdf460fe97884e8137fc16ce89a85d87b90c8fcfb4cd7960bb58a9d5b9656400",
+   "bytes": 13284
+  },
+  "iges_assembly": {
+   "ok": true,
+   "schema": "AUTOMOTIVE_DESIGN",
+   "system": "OpenPhysics",
+   "warnings": [],
+   "solids": [
+    {
+     "closed": true,
+     "color": null,
+     "face_colors": [],
+     "faces": 6,
+     "file_faces": 6,
+     "free_edges": null,
+     "hidden": false,
+     "instance": null,
+     "item": 327,
+     "largest_gap_mm": null,
+     "layer": null,
+     "loops": null,
+     "measure": {
+      "area": 6.0,
+      "bbox": {
+       "max": [
+        101.0,
+        1.0,
+        1.0
+       ],
+       "min": [
+        100.0,
+        0.0,
+        0.0
+       ]
+      },
+      "centroid": [
+       100.5,
+       0.5,
+       0.5
+      ],
+      "edges": 12,
+      "faces": 6,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 12,
+       "face_types": {
+        "plane": 6
+       },
+       "faces": 6,
+       "vertices": 8
+      },
+      "shells": 1,
+      "vertices": 8,
+      "volume": 1.0
+     },
+     "measure_reliable": true,
+     "name": "Body3",
+     "names": [],
+     "naming": "de",
+     "occurrence": [],
+     "open_kind": null,
+     "repairable_at_mm": null,
+     "unit": "mm",
+     "validation": null
+    },
+    {
+     "closed": true,
+     "color": null,
+     "face_colors": [],
+     "faces": 6,
+     "file_faces": 6,
+     "free_edges": null,
+     "hidden": false,
+     "instance": "213",
+     "item": 103,
+     "largest_gap_mm": null,
+     "layer": null,
+     "loops": null,
+     "measure": {
+      "area": 700.0,
+      "bbox": {
+       "max": [
+        20.0,
+        10.0,
+        5.0
+       ],
+       "min": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "centroid": [
+       10.0,
+       5.0,
+       2.5
+      ],
+      "edges": 12,
+      "faces": 6,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 12,
+       "face_types": {
+        "plane": 6
+       },
+       "faces": 6,
+       "vertices": 8
+      },
+      "shells": 1,
+      "vertices": 8,
+      "volume": 1000.0
+     },
+     "measure_reliable": true,
+     "name": "Body1",
+     "names": [
+      "Fixture",
+      "Plate"
+     ],
+     "naming": "de",
+     "occurrence": [
+      0,
+      0
+     ],
+     "open_kind": null,
+     "repairable_at_mm": null,
+     "unit": "mm",
+     "validation": null
+    },
+    {
+     "closed": true,
+     "color": null,
+     "face_colors": [],
+     "faces": 6,
+     "file_faces": 6,
+     "free_edges": null,
+     "hidden": false,
+     "instance": "215",
+     "item": 207,
+     "largest_gap_mm": null,
+     "layer": null,
+     "loops": null,
+     "measure": {
+      "area": 96.0,
+      "bbox": {
+       "max": [
+        6.0,
+        7.0,
+        9.0
+       ],
+       "min": [
+        2.0,
+        3.0,
+        5.0
+       ]
+      },
+      "centroid": [
+       4.0,
+       5.0,
+       7.0
+      ],
+      "edges": 12,
+      "faces": 6,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 12,
+       "face_types": {
+        "plane": 6
+       },
+       "faces": 6,
+       "vertices": 8
+      },
+      "shells": 1,
+      "vertices": 8,
+      "volume": 64.0
+     },
+     "measure_reliable": true,
+     "name": "Body2",
+     "names": [
+      "Fixture",
+      "Peg"
+     ],
+     "naming": "de",
+     "occurrence": [
+      0,
+      1
+     ],
+     "open_kind": null,
+     "repairable_at_mm": null,
+     "unit": "mm",
+     "validation": null
+    },
+    {
+     "closed": true,
+     "color": null,
+     "face_colors": [],
+     "faces": 6,
+     "file_faces": 6,
+     "free_edges": null,
+     "hidden": false,
+     "instance": "217",
+     "item": 207,
+     "largest_gap_mm": null,
+     "layer": null,
+     "loops": null,
+     "measure": {
+      "area": 96.0,
+      "bbox": {
+       "max": [
+        18.0,
+        7.0,
+        9.0
+       ],
+       "min": [
+        14.0,
+        3.0,
+        5.0
+       ]
+      },
+      "centroid": [
+       16.0,
+       5.0,
+       7.0
+      ],
+      "edges": 12,
+      "faces": 6,
+      "measured_by": "smlib",
+      "merged": {
+       "edges": 12,
+       "face_types": {
+        "plane": 6
+       },
+       "faces": 6,
+       "vertices": 8
+      },
+      "shells": 1,
+      "vertices": 8,
+      "volume": 64.0
+     },
+     "measure_reliable": true,
+     "name": "Body2",
+     "names": [
+      "Fixture",
+      "Peg"
+     ],
+     "naming": "de",
+     "occurrence": [
+      0,
+      2
+     ],
+     "open_kind": null,
+     "repairable_at_mm": null,
+     "unit": "mm",
+     "validation": null
+    }
+   ],
+   "format": "iges",
+   "issues": [],
+   "sha256": "8313f22d997aa83a5644e3a441685541909b6386dae8931f7168df1835665e92",
+   "bytes": 41148
+  }
+ }
+}

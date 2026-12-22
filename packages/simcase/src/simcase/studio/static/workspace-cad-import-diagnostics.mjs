@@ -45,10 +45,19 @@ const PATTERNS=[
    ko:`파일이 밝힌 ${area?'넓이':'부피'}는 ${fmt(num(m[3]))} ${m[4]}이고, 읽은 솔리드는 ${fmt(num(m[5]))} ${m[4]}입니다(${m[6]} % 차이).`};}},
 ];
 
-// the coded kinds worded here (the kernel report's kinds; cad_document_v16, to be confirmed by the contract)
+// contract version 16 section 4.5: the codes of the listing's `issues`, the kernel's issue kinds on the pin.
+// Each is worded from its code and values; the kernel's `message` is kept beside it (note.text). A code a
+// later kernel adds is shown by its message.
 const OPEN={kind:'open_shell',severity:'blocks',en:'The shell does not close, so the solid has no inside and cannot become a body.',
  ko:'셸이 닫히지 않아 안쪽이 없으므로 바디가 될 수 없습니다.'};
+const plural=(n,one,many)=>n===1?one:many;
 const CODED={
+ not_imported:()=>({kind:'not_imported',severity:'blocks',
+  en:'This part could not be read from the file and is not in the model.',ko:'이 부품은 파일에서 읽지 못해 모델에 없습니다.'}),
+ refused:()=>({kind:'refused',severity:'blocks',
+  en:"The CAD kernel refuses this part's geometry, so it is not in the model; the reader's reason is given with it.",
+  ko:'CAD 커널이 이 부품의 형상을 받지 않아 모델에 없습니다. 읽기가 밝힌 이유를 함께 보입니다.'}),
+ // worded on the row from the solid's open_kind (section 4.4), not from these codes
  open_body:()=>({...OPEN}),
  imported_as_surfaces:()=>({...OPEN}),
  needs_repair:()=>({kind:'needs_repair',severity:'repair',
@@ -56,24 +65,45 @@ const CODED={
   ko:'커널 검사가 이 솔리드를 통과시키지 않습니다. 가져올 때 꼭짓점을 맞추고 0.001 mm까지의 틈을 고치며, 그래도 유효하지 않으면 거절됩니다.'}),
  face_left_out:v=>Number.isFinite(v.faces)?{kind:'face_left_out',severity:'check',values:{faces:v.faces},
   en:`${v.faces} face${v.faces===1?'':'s'} of the file could not be read and ${v.faces===1?'was':'were'} left out.`,
-  ko:`파일의 면 ${v.faces}개를 읽지 못해 뺐습니다.`}:null,
+  ko:`파일의 면 ${v.faces}개를 읽지 못해 뺐습니다.`}
+  :{kind:'face_left_out',severity:'check',en:'A face of the file could not be read or made and was left out.',ko:'파일의 면 하나를 읽거나 만들지 못해 뺐습니다.'},
+ faces_not_shown:v=>{const n=Number.isFinite(v.faces)?v.faces:null;return {kind:'faces_not_shown',severity:'info',...(n===null?{}:{values:{faces:n}}),
+  en:`${n===null?'Some faces':`${n} ${plural(n,'face','faces')}`} could not be divided into triangles for display and ${n===1?'is':'are'} not shown; ${n===1?'it is':'they are'} still part of the solid.`,
+  ko:`${n===null?'일부 면을':`면 ${n}개를`} 화면용 삼각형으로 나누지 못해 보이지 않습니다. 솔리드에는 그대로 있습니다.`};},
+ repaired:()=>({kind:'repaired',severity:'info',
+  en:'The reader repaired something on the way (edges split at a pole, faces turned or gaps covered); its text is given with it.',
+  ko:'읽는 도중 무언가를 고쳤습니다(극점에서 모서리를 나눔, 면을 뒤집음, 틈을 덮음). 읽기 원문을 함께 보입니다.'}),
+ file:()=>({kind:'file',severity:'check',
+  en:"A note about the file as a whole (its assembly structure, its limits or its entity ids); the reader's text is given with it.",
+  ko:'파일 전체에 대한 알림입니다(조립 구조, 한도, 항목 번호). 읽기 원문을 함께 보입니다.'}),
 };
+// a repaired or file issue whose message the patterns above know keeps their finer words (seams added,
+// bands split, a stated area that open sheets explain)
+const BY_MESSAGE=new Set(['repaired','file']);
 
 /** One reader warning as {solid: {name}|{item}|null, part: name|null, note}; an unknown text gives a
- * note of kind `reader` that keeps the text (in English, translate=no in the page). */
+ * note of kind `reader` that keeps the text (in English, translate=no in the page). A section 4.5 issue
+ * ({code, item, part, paths, values: {times, faces}, message}) gives a note with its `code`, its `times`
+ * when more than one, and the kernel's `message` as `text`. */
 export function warningNote(text){
- // a coded warning, in the shape the worker track plans for the stage 8 contract: {code (the kernel
- // report's kind), item, part, paths, values: {faces, times}, message (the kernel's detail)}; an older
- // {solid} names the solid by item or name. The kinds whose meaning is fixed are worded here; the others
- // (and every figure that is only in the detail, such as a stated area) keep the reader's text.
  if(text&&typeof text==='object'){
   const by=text.item??text.solid;
   const solid=by===undefined||by===null?null:typeof by==='number'?{item:by}:{name:String(by)};
-  const message=String(text.message??text.code??'');
-  const worded=CODED[text.code]?.(text.values??{});
-  const note=worded?{...worded,code:text.code,text:message}:{kind:'reader',code:text.code??null,severity:text.code==='file'?'check':'info',text:message,en:message,ko:message,verbatim:true};
-  return {solid,part:solid?null:text.part??null,note};
+  const message=String(text.message??text.code??''),values=text.values??{};
+  const times=Number.isInteger(values.times)&&values.times>1?values.times:null;
+  if(BY_MESSAGE.has(text.code)){
+   const known=fromPatterns(message);
+   if(known){known.note={...known.note,code:text.code,text:message,...(times?{times}:{})};
+    if(!known.solid&&!known.part&&solid)known.solid=solid;return known;}
+  }
+  const worded=CODED[text.code]?.(values);
+  const note=worded?{...worded,code:text.code,text:message,...(times?{times}:{})}
+   :{kind:'reader',code:text.code??null,severity:text.code==='file'?'check':'info',text:message,en:message,ko:message,verbatim:true};
+  return {solid,part:text.part??null,note};
  }
+ return fromPatterns(text)??{solid:null,part:null,note:{kind:'reader',severity:'info',text,en:text,ko:text,verbatim:true}};
+}
+function fromPatterns(text){
  for(const p of PATTERNS){
   const m=p.re.exec(text);
   if(!m)continue;
@@ -81,7 +111,7 @@ export function warningNote(text){
   if(p.part)return {solid:null,part:m[1],note};
   return {solid:m[1]!==undefined?{name:m[1]}:{item:num(m[2])},part:null,note};
  }
- return {solid:null,part:null,note:{kind:'reader',severity:'info',text,en:text,ko:text,verbatim:true}};
+ return null;
 }
 
 const worst=notes=>SEVERITIES.find(s=>notes.some(n=>n.severity===s))??null;
@@ -105,6 +135,14 @@ export function diagnoseReply(reply){
    // in `names` as a string, which a STEP listing uses for the product names (an array)
    unit:typeof s.unit==='string'?s.unit:null,naming:typeof s.naming==='string'?s.naming:typeof s.names==='string'?s.names:null,
    mergeable:Number.isFinite(mergedFaces)&&Number.isFinite(m.faces)?Math.max(0,m.faces-mergedFaces):null,
+   // version 16 section 4.4: what an entry that is not closed is and what it misses (null, or absent from an
+   // older worker, for a closed solid)
+   open_kind:s.open_kind==='surface_model'||s.open_kind==='open_solid'?s.open_kind:null,
+   free_edges:Number.isInteger(s.free_edges)?s.free_edges:null,largest_gap_mm:Number.isFinite(s.largest_gap_mm)?s.largest_gap_mm:null,
+   loops:Array.isArray(s.loops)?s.loops:null,repairable_at_mm:Number.isFinite(s.repairable_at_mm)?s.repairable_at_mm:null,
+   // version 16 sections 4.5 and 10: the solid's presentation in the file, display only
+   color:Array.isArray(s.color)&&s.color.length===3&&s.color.every(c=>Number.isFinite(c)&&c>=0&&c<=1)?s.color:null,
+   layer:typeof s.layer==='string'&&s.layer?s.layer:null,hidden:s.hidden===true,instance:typeof s.instance==='string'&&s.instance?s.instance:null,
    // cad_document_v16.md section 4.5: a solid the kernel's check fails (needs_repair) is listed with
    // measure_reliable false; its volume and area are not shown and reach nothing else (a missing key: true)
    reliable:s.measure_reliable!==false,
@@ -112,8 +150,12 @@ export function diagnoseReply(reply){
    area_mm2:s.measure_reliable!==false?r.area_mm2:null,notes:[]};
  });
  const file=[],parts={};
- for(const text of reply?.warnings??[]){
+ // contract version 16 section 4.5: the structured `issues` when the listing has them, else version 7's strings
+ const source=Array.isArray(reply?.issues)?reply.issues:reply?.warnings??[];
+ for(const text of source){
   const w=warningNote(text);
+  const at=w.solid?rows.filter(r=>w.solid.name!==undefined?r.name===w.solid.name:r.item===w.solid.item):[];
+  if(at.length){for(const row of at)row.notes.push(w.note);continue;}
   if(w.part!==null){
    const holders=rows.filter(r=>r.path.includes(w.part)||r.name===w.part);
    const note={...w.note};
@@ -133,8 +175,7 @@ export function diagnoseReply(reply){
    (parts[w.part]??=[]).push(note);
    continue;
   }
-  const row=w.solid&&rows.find(r=>w.solid.name!==undefined?r.name===w.solid.name:r.item===w.solid.item);
-  if(row)row.notes.push(w.note);else file.push(w.note);
+  file.push(w.note);
  }
  for(const r of rows){
   if(r.sheet)r.notes.push({kind:'sheet',severity:'info',en:'A single face, not a solid: often a construction or reference surface. Leave it out.',
@@ -155,9 +196,8 @@ export function diagnoseReply(reply){
    ko:`면 ${r.mergeable}개가 이웃과 같은 곡면 위에 있습니다.`});
   r.notes.sort((a,b)=>SEVERITIES.indexOf(a.severity)-SEVERITIES.indexOf(b.severity));
   // a solid that needs repair (an unreliable measure) is never counted as repaired on import; "repaired"
-  // names section 4.5's `repaired` issue (edges split at a pole, faces turned, gaps covered), whose note
-  // kind is `repaired` once the structured issues are read
-  r.status=!r.closed?'open':!r.measured?'unmeasured':!r.reliable?'uncertain':r.notes.some(n=>n.kind==='repaired')?'repair':'ok';
+  // names section 4.5's `repaired` issue (edges split at a pole, faces turned, gaps covered)
+  r.status=!r.closed?'open':!r.measured?'unmeasured':!r.reliable?'uncertain':r.notes.some(n=>n.code==='repaired')?'repair':'ok';
   r.severity=worst(r.notes);
  }
  return {rows,file,parts};
@@ -168,7 +208,8 @@ export function diagnosisSummary({rows}){
  const count=s=>rows.filter(r=>r.status===s).length;
  return {solids:rows.length,importable:rows.filter(r=>r.pickable).length,open:count('open'),repair:count('repair'),
   uncertain:count('uncertain'),
-  sheets:rows.filter(r=>r.sheet).length,mergeable:rows.reduce((a,r)=>a+(r.mergeable??0),0)};
+  sheets:rows.filter(r=>r.sheet).length,
+  surface_models:rows.filter(r=>!r.closed&&r.open_kind==='surface_model').length,open_solids:rows.filter(r=>!r.closed&&r.open_kind==='open_solid').length,mergeable:rows.reduce((a,r)=>a+(r.mergeable??0),0)};
 }
 
 /** The summary line in both languages. */
@@ -177,7 +218,12 @@ export function summaryWords(s){
  const ko=[`솔리드 ${s.solids}개`,`가져올 수 있음 ${s.importable}개`];
  if(s.repair){en.push(`${s.repair} repaired on import`);ko.push(`가져올 때 복구 ${s.repair}개`);}
  if(s.uncertain){en.push(`${s.uncertain} ${s.uncertain===1?'needs':'need'} repair (measure uncertain)`);ko.push(`수리 필요(측정 불확실) ${s.uncertain}개`);}
- if(s.open){en.push(`${s.open} open (${s.sheets} single face${s.sheets===1?'':'s'})`);ko.push(`열림 ${s.open}개(면 하나짜리 ${s.sheets}개)`);}
+ // version 16 section 4.4: an open entry by what the listing says it is; an older listing by its single faces
+ if(s.open&&(s.surface_models||s.open_solids)){
+  const e=[s.surface_models?`${s.surface_models} surface model${s.surface_models===1?'':'s'}`:'',s.open_solids?`${s.open_solids} open solid${s.open_solids===1?'':'s'}`:''].filter(Boolean);
+  const k=[s.surface_models?`곡면 모델 ${s.surface_models}개`:'',s.open_solids?`열린 솔리드 ${s.open_solids}개`:''].filter(Boolean);
+  en.push(`${s.open} open (${e.join(', ')})`);ko.push(`열림 ${s.open}개(${k.join(', ')})`);}
+ else if(s.open){en.push(`${s.open} open (${s.sheets} single face${s.sheets===1?'':'s'})`);ko.push(`열림 ${s.open}개(면 하나짜리 ${s.sheets}개)`);}
  if(s.mergeable){en.push(`${s.mergeable} ${s.mergeable===1?'face':'faces'} on one surface with a neighbour`);ko.push(`이웃과 같은 곡면 위의 면 ${s.mergeable}개`);}
  return {en:en.join(' · '),ko:ko.join(' · ')};
 }

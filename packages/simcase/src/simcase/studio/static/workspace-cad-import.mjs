@@ -5,6 +5,7 @@
 // and the export file name. The document operations (adding a file with its imports in one history
 // entry, reusing a file of the same SHA-256) are track A's.
 
+import {openShellWords} from './workspace-cad-ko.mjs';
 import {diagnoseReply,diagnosisSummary,summaryWords,surfacesText,unitLine,rowUnit,STATUS_WORDS,SEVERITY_WORDS} from './workspace-cad-import-diagnostics.mjs';
 
 /** The files of a document hold at most this many bytes together (section 3). */
@@ -105,8 +106,24 @@ export const shownVolume=row=>row.closed?row.volume_mm3:null;
 
 /** Why a row cannot be picked, {en, ko}, or null for a closed solid: its shell does not close, and how
  * many of the file's faces were read when some were left out. */
+/** #rrggbb of a colour [r, g, b], each 0 to 1. */
+export function hexColor(c){return '#'+c.map(x=>Math.round(x*255).toString(16).padStart(2,'0')).join('');}
+/** The presentation line of a listed solid, {en, ko}, or null: its instance name, colour, layer and whether
+ * the file hides it (contract version 16 section 4.5); display only, none of it reaches the model. */
+export function presentationWords(r){
+ const en=[],ko=[];
+ if(r.instance){en.push(`instance ${r.instance}`);ko.push(`인스턴스 ${r.instance}`);}
+ if(r.color){en.push(`colour ${hexColor(r.color)}`);ko.push(`색 ${hexColor(r.color)}`);}
+ if(r.layer){en.push(`layer ${r.layer}`);ko.push(`레이어 ${r.layer}`);}
+ if(r.hidden){en.push('hidden in the file');ko.push('파일에서 숨김');}
+ return en.length?{en:en.join(' · ').replace(/^./,c=>c.toUpperCase()),ko:ko.join(' · ')}:null;
+}
+
 export function openShellLine(row){
  if(row.closed)return null;
+ // version 16 section 4.4: what the listing says the open entry is, and what is missing
+ if(row.open_kind==='surface_model'||row.open_kind==='open_solid'){const [en,ko]=openShellWords(row);
+  return {en:`${en} It cannot be imported as it is.`,ko:`${ko} 이대로는 가져올 수 없습니다.`};}
  const left=Number.isFinite(row.file_faces)&&Number.isFinite(row.faces)&&row.faces<row.file_faces;
  return {en:`Open shell: its faces do not close, so it has no inside and no volume, and cannot be imported.${left?` ${row.faces} of its ${row.file_faces} faces were read.`:''}`,
   ko:`열린 셸: 면이 닫히지 않아 안쪽도 부피도 없으므로 가져올 수 없습니다.${left?` 면 ${row.file_faces}개 중 ${row.faces}개를 읽었습니다.`:''}`};
@@ -144,6 +161,9 @@ function noteList(notes,word,className){
   const li=el('li',{dataset:{kind:n.kind,severity:n.severity}},el('span',{className:'cad-step-severity'},word(`${en}:`,`${ko}:`)),' ');
   if(n.verbatim)li.append(el('span',{translate:false},n.en),el('span',{className:'muted'},word(' (reader text)',' (읽기 원문, 영어)')));
   else li.append(word(n.en,n.ko));
+  // version 16 section 4.5: an issue that came more than once, and the kernel's message beside the words
+  if(n.times)li.append(el('span',{className:'muted cad-step-times'},word(` (${n.times} times)`,` (${n.times}번)`)));
+  if(!n.verbatim&&n.text)li.append(' ',el('details',{className:'cad-step-reader'},el('summary',{},word('Reader text','읽기 원문(영어)')),el('span',{translate:false},n.text)));
   ul.append(li);
  }
  return ul;
@@ -175,6 +195,10 @@ export function chooseSolids(reply,fileName,word){
   const [symbol,en,ko]=STATUS_WORDS[r.status];
   const nameCell=el('td',{},el('span',{translate:false},`${r.name||'—'} · #${r.item}`),' ',
    el('span',{className:'cad-step-status',dataset:{status:r.status}},el('span',{'aria-hidden':'true'},symbol),' ',word(en,ko)));
+  // version 16 sections 4.5 and 10: the solid's colour, layer, visibility and instance name in the file (display only)
+  const shown=presentationWords(r);
+  if(shown)nameCell.append(el('br'),el('span',{className:'muted cad-step-presentation'},
+   ...(r.color?[el('span',{className:'cad-step-swatch',style:`background:${hexColor(r.color)}`,'aria-hidden':'true'}),' ']:[]),word(shown.en,shown.ko)));
   const open=openShellLine(r);
   if(open)nameCell.append(el('br'),el('span',{className:'muted cad-step-open'},word(open.en,open.ko)));
   // the row's own notes (a part's are listed once below the table); the open shell's is the line above
