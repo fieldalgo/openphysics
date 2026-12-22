@@ -248,3 +248,72 @@ def test_assembly_refusals():
                                     prescribed_displacement=clamp(a.boundary["x1"], (2,)))
     with pytest.raises(ValueError, match="supported in only some directions"):
         solve_assembled_modes_3d([partly], connections=[], mode_count=1, placements=[(QUARTER, [0, 0, 0])])
+
+
+def glued(offset, cells=1):
+    """Two equal blocks in one mesh, the second moved by offset, coincident nodes merged."""
+    one = box_mesh(.04, .02, .02, 2*cells, cells, cells)
+    points = np.vstack([one.nodes, one.nodes + np.asarray(offset)])
+    _, first, index = np.unique(np.round(points*1e9).astype(int), axis=0, return_index=True, return_inverse=True)
+    mesh = Mesh3D(points[first], index.ravel()[np.vstack([one.tets, one.tets + one.num_nodes])])
+    ends = {name: np.flatnonzero(np.abs(mesh.nodes[:, 0] - x) < 1e-9) for name, x in (("left", 0.), ("right", .08))}
+    return mesh, ends
+
+
+HINGES = {"edge": ((.04, 0, .02), 7), "corner": ((.04, .02, .02), 9)}
+
+
+@pytest.mark.parametrize("cells", [1, 2])
+@pytest.mark.parametrize("count", [0, 3])
+@pytest.mark.parametrize("hinge", HINGES)
+def test_a_hinge_inside_a_mesh_is_refused_or_counted(hinge, count, cells):
+    offset, zero_energy = HINGES[hinge]
+    mesh, ends = glued(offset, cells)
+    kw = dict(**ALUMINIUM, mode_count=count)
+    with pytest.raises(ValueError, match="hinge between solids that share only a node or an edge"):
+        reduce_substructure_3d(mesh, interface_nodes={"left": ends["left"]}, **kw)
+    # Held at both ends nothing moves inside: the reduction is sound and the assembly has the hinge.
+    part = reduce_substructure_3d(mesh, interface_nodes=ends, **kw)
+    modes = solve_assembled_modes_3d([part], connections=[], mode_count=2)
+    assert modes.rigid_mode_count == zero_energy
+    assert np.all(modes.frequency[zero_energy:] > 100.) and np.max(modes.relative_residual) < 1e-9
+    # A support that stops the second block makes the one-sided interface enough.
+    held = clamp(ends["right"])
+    reduce_substructure_3d(mesh, interface_nodes={"left": ends["left"]}, prescribed_displacement=held, **kw)
+
+
+def rigid_mass_ratios(part, mesh):
+    volume = np.sum(np.abs(np.linalg.det(mesh.nodes[mesh.tets[:, 1:]] - mesh.nodes[mesh.tets[:, :1]])))/6
+    ratios = []
+    for axis in range(3):
+        motion = (part.interface_component[:, 1] == axis).astype(float)
+        ratios.append(motion @ part.interface_mass @ motion/(ALUMINIUM["mass_density"]*volume))
+    return ratios
+
+
+@pytest.mark.parametrize("hinge", ["edge", "corner", "line"])
+def test_the_solve_itself_refuses_a_singular_stiffness(monkeypatch, hinge):
+    """With the geometric check switched off, the check of the factorization still stops the reduction."""
+    monkeypatch.setattr("galerkin.substructuring3d._check_held", lambda mesh, held: None)
+    if hinge == "line":
+        mesh = blocks()[0]
+        end = mesh.boundary["x1"]
+        nodes = end[mesh.nodes[end, 2] < 1e-9]
+    else:
+        mesh, ends = glued(HINGES[hinge][0])
+        nodes = ends["left"]
+    with pytest.raises(ValueError, match="numerically singular"):
+        reduce_substructure_3d(mesh, **ALUMINIUM, interface_nodes={"joint": nodes}, mode_count=0)
+
+
+def test_sound_parts_are_not_refused():
+    """A face joint in one mesh, separate solids each with an interface, and a bar 500 times as long as thick."""
+    joined, ends = glued((.04, 0, 0))
+    slender = box_mesh(1., .002, .002, 100, 1, 1)
+    one = box_mesh(.04, .02, .02, 2, 1, 1)
+    apart = Mesh3D(np.vstack([one.nodes, one.nodes + [0, 1e3, 0]]), np.vstack([one.tets, one.tets + one.num_nodes]))
+    both = np.concatenate([one.boundary["x0"], one.boundary["x0"] + one.num_nodes])
+    for mesh, nodes, zero_energy in ((joined, ends["left"], 6), (slender, slender.boundary["x0"], 6), (apart, both, 12)):
+        part = reduce_substructure_3d(mesh, **ALUMINIUM, interface_nodes={"joint": nodes}, mode_count=0)
+        np.testing.assert_allclose(rigid_mass_ratios(part, mesh), 1., rtol=1e-6)
+        assert solve_assembled_modes_3d([part], connections=[], mode_count=1).rigid_mode_count == zero_energy
