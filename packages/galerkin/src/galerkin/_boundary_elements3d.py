@@ -405,7 +405,7 @@ def solve(matrix, loads):
 
 
 def closest_distance(point, corners):
-    """(T,) distances from ``point`` to the triangles ``corners`` (T, 3, 3)."""
+    """(T,) distances from ``point``, one (3,) or one per triangle (T, 3), to the triangles ``corners`` (T, 3, 3)."""
     a, b, c = corners[:, 0], corners[:, 1], corners[:, 2]
     normal = np.cross(b - a, c - a)
     square = np.sum(normal ** 2, axis=1)
@@ -421,6 +421,36 @@ def closest_distance(point, corners):
     return np.where(inside, np.abs(offset) / np.sqrt(square), best)
 
 
+def pair_gaps(geometry, i, j):
+    """((P,) gaps, (P,) longest edges) of the triangle pairs (i, j): the smallest distance from the corners and the
+    centroid of either triangle to the other one."""
+    g = geometry
+    gap = np.full(len(i), np.inf)
+    for a, b in ((i, j), (j, i)):
+        for point in (*(g.corners[a, c] for c in range(3)), g.centroid[a]):
+            gap = np.minimum(gap, closest_distance(point, g.corners[b]))
+    longest = np.maximum(g.longest[i], g.longest[j])
+    return gap, longest
+
+
+def facing_distance(geometry, i, j):
+    """(P,) distance from the centroid of triangle i, along its normal to either side, to where the line meets
+    triangle j (inf where it does not): the local thickness of a body, or the width of a slit in it. Only triangles
+    whose normals are opposite within 30 degrees face each other, so that the sides of an ordinary edge do not."""
+    g = geometry
+    a, b, c = (g.corners[j, n] for n in range(3))
+    normal = g.normal[i]
+    along = np.sum(normal * g.normal[j], axis=1)
+    offset = np.sum((a - g.centroid[i]) * g.normal[j], axis=1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        distance = np.where(along < -np.sqrt(0.75), offset / along, np.inf)
+    hit = g.centroid[i] + np.where(np.isfinite(distance), distance, 0.0)[:, None] * normal
+    inside = np.isfinite(distance)
+    for p, q in ((a, b), (b, c), (c, a)):
+        inside &= np.sum(np.cross(q - p, hit - p) * g.normal[j], axis=1) >= 0.0
+    return np.where(inside, np.abs(distance), np.inf)
+
+
 def winding_number(point, corners):
     """Signed number of turns of the closed surface about ``point`` (1 inside a body, 0 outside): solid angles."""
     a, b, c = (corners[:, i] - point for i in range(3))
@@ -430,22 +460,58 @@ def winding_number(point, corners):
     return float(np.sum(2.0 * np.arctan2(top, bottom)) / (4.0 * np.pi))
 
 
-def layer_potential(geometry, k, pressure, derivative, point):
-    """int p dG/dn_y - q G dS at an exterior ``point`` (relative to ``origin``), finer rules on closer triangles."""
+def _split(corners):
+    """Every triangle (T, 3, 3) cut into four by its edges' midpoints."""
+    a, b, c = corners[:, 0], corners[:, 1], corners[:, 2]
+    ab, bc, ca = 0.5 * (a + b), 0.5 * (b + c), 0.5 * (c + a)
+    return np.concatenate([np.stack(t, axis=1) for t in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))])
+
+
+def _graded_pieces(corners, point):
+    """(pieces (S, 3, 3), owner (S,)): the triangles cut into pieces no longer than their distance to ``point``."""
+    owner = np.arange(len(corners))
+    pieces, owners = [np.empty((0, 3, 3))], [np.empty(0, dtype=np.int64)]
+    while len(corners):
+        longest = np.sqrt(np.max(np.sum((corners - np.roll(corners, 1, axis=1)) ** 2, axis=2), axis=1))
+        done = closest_distance(point, corners) >= longest
+        pieces.append(corners[done])
+        owners.append(owner[done])
+        corners, owner = _split(corners[~done]), np.tile(owner[~done], 4)
+    return np.concatenate(pieces), np.concatenate(owners)
+
+
+def layer_potential(geometry, k, pressure, derivative, point, points_per_direction=7):
+    """int p dG/dn_y - q G dS at an exterior ``point`` (relative to ``origin``). Triangles within three longest edges are
+    cut into pieces no longer than their distance to the point, so that the rule holds however close the point is."""
     g = geometry
     distance = np.sqrt(np.sum((g.centroid - point) ** 2, axis=1)) / g.longest
+    close = np.flatnonzero(distance < 3.0)
+    pieces, owner = _graded_pieces(g.corners[close], point)
+    work = [(g.corners[pick], pick, n) for pick, n in ((np.flatnonzero(distance >= 8.0), 3),
+                                                       (np.flatnonzero((distance >= 3.0) & (distance < 8.0)), 5))]
+    work.append((pieces, close[owner], points_per_direction))
     total = 0.0 + 0.0j
-    for low, high, n in ((8.0, np.inf, 3), (3.0, 8.0, 5), (0.0, 3.0, 14)):
-        pick = np.flatnonzero((distance >= low) & (distance < high))
+    for corners, pick, n in work:
         if len(pick) == 0:
             continue
         rule, weights = triangle_rule(n)
-        d = np.einsum("qa,tai->tqi", rule, g.corners[pick]) - point
+        y = np.einsum("qa,tai->tqi", rule, corners)
+        # barycentric coordinates in the whole triangle
+        edge = y - g.corners[pick, 0][:, None, :]
+        first, second = g.corners[pick, 1] - g.corners[pick, 0], g.corners[pick, 2] - g.corners[pick, 0]
+        twice = 2.0 * g.area[pick][:, None]
+        normal = g.normal[pick]
+        one = np.einsum("tqi,ti->tq", edge, np.cross(second, normal)) / twice
+        two = np.einsum("tqi,ti->tq", edge, np.cross(normal, first)) / twice
+        nodal = pressure[g.triangles[pick]]
+        p = nodal[:, :1] * (1.0 - one - two) + nodal[:, 1:2] * one + nodal[:, 2:] * two
+        area = 0.5 * np.sqrt(np.sum(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]) ** 2, axis=1))
+        d = y - point
+        dn = np.sum((g.corners[pick, 0] - point) * normal, axis=1)[:, None]                  # one value per triangle
         r = np.sqrt(np.sum(d ** 2, axis=2))
         green = np.exp(1j * k * r) / (4.0 * np.pi * r)
-        radial = green * (1j * k * r - 1.0) / (r * r) * np.einsum("tqi,ti->tq", d, g.normal[pick])
-        value = radial * (pressure[g.triangles[pick]] @ rule.T) - green * derivative[pick][:, None]
-        total += np.sum(value * weights * g.area[pick][:, None])
+        value = green * ((1j * k * r - 1.0) / (r * r) * dn * p - derivative[pick][:, None])
+        total += np.sum(value * weights * area[:, None])
     return total
 
 
