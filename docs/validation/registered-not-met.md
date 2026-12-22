@@ -186,6 +186,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Circuits coupled to 2D transient eddy currents: not established: "smallest dissipation"
 
+### [circuit_rotating_machine.md](../packages/galerkin/circuit_rotating_machine.md)
+
+- **Item** ([Validation](../packages/galerkin/circuit_rotating_machine.md#validation)): Id: M4; Check: Phase currents against the lumped machine in 64 times finer steps, N = 192, second period, largest difference over the peak: S6; G3; Gate: ≤ 3e-2; Measured: 8.9e-3; **G3 0.40: registered, not met**
+  - **Cause:** "The capacitor rings with the windings at a period of 0.69 ms, 3.3 steps at N = 192. The step does not resolve it."
+  - **Next action:** "Compare the period of `sqrt(L C)` with the step before you trust the ripple of a rectifier."
+  - **Impact:** Circuits coupled to a 2D rotating machine: not established: "Phase currents against the lumped machine in 64 times finer steps, N = 192, second period, largest difference over the peak: S6; G3"
+- **Item** ([Validation](../packages/galerkin/circuit_rotating_machine.md#validation)): Id: M7; Check: Sum of `numerical_dissipation` over the heat, second period, N = 192, BDF2: G1; G3; Gate: ≤ 1e-2; Measured: 2.2e-3; **G3 1.7e-2: registered, not met**
+  - **Cause:** "The capacitor rings with the windings at a period of 0.69 ms, 3.3 steps at N = 192. The step does not resolve it."
+  - **Next action:** "Compare the period of `sqrt(L C)` with the step before you trust the ripple of a rectifier."
+  - **Impact:** Circuits coupled to a 2D rotating machine: not established: "Sum of `numerical_dissipation` over the heat, second period, N = 192, BDF2: G1; G3"
+- **Item** ([Validation](../packages/galerkin/circuit_rotating_machine.md#validation)): Id: M9; Check: A current that rises while an unrelated switch opens: accepted, and equal to the run in which that switch stays closed; Gate: ≤ 1e-10; Measured: backward Euler 7.6e-16; **BDF2 2.6e-2: registered, not met**
+  - **Cause:** "The registration overlooked that an opening switch restarts BDF2 with a backward-Euler step."
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to a 2D rotating machine: not established: "equal to the run in which that switch stays closed"
+
 ### [cohesive_zone2d.md](../packages/galerkin/cohesive_zone2d.md)
 
 - **Item** ([Validation results](../packages/galerkin/cohesive_zone2d.md#validation-results)): Criterion: D3 DCB propagation vs same-mesh LEFM, n_t = 8/16; Registered: ≤ 2 %; Result: 2.25 % / 0.57 %; Verdict: registered, not met (n_t = 8)
