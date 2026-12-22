@@ -1218,7 +1218,8 @@ async def model3d_section(request: Request):
 @router.post("/api/model3d/cad/replay")
 async def model3d_cad_replay(request: Request):
     from . import cad_replay
-    return await _cad_request(request, cad_replay.replay)
+    # version 16 section 5.2: an optional survey of one body's defeature groups, passed to the worker
+    return await _cad_request(request, cad_replay.replay, optional=("defeature_survey",))
 
 
 @router.post("/api/model3d/cad/mesh")

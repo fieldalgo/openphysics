@@ -43,6 +43,8 @@ _slots = threading.BoundedSemaphore(2)
 current_task = contextvars.ContextVar("openphysics_cad_task", default=None)
 #: a task id as the page writes it (a UUID, or any id of letters, digits and hyphens)
 TASK_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
+#: the form of the body ID a replay's ``defeature_survey`` names, before the worker checks that the document makes it
+SURVEY_BODY = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 _tasks = {}                    # task id -> its running process
 _cancelled_tasks = set()       # task ids whose process ``cancel`` killed
 _tasks_lock = threading.Lock()
@@ -392,15 +394,21 @@ def upgrade(doc):
         _slots.release()
 
 
-def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
+def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, defeature_survey=None):
     """Replay ``doc`` in the worker; with ``for_mesh``, ask for its PLC (version 6 section 8).
 
     ``h_mm`` is the run's target size and ``curve_tolerance_mm`` the optional chord tolerance on
-    curved faces; both go to the worker's ``--plc`` request, which checks them.
+    curved faces; both go to the worker's ``--plc`` request, which checks them. ``defeature_survey``, a
+    body's ID, asks the worker to survey that body's defeature groups as well (cad_document_v16.md
+    section 5.2, "The sizes a body has"); the worker answers a body the document does not make.
     """
     def refused(code, message):
         return dict(ok=False, code=code, refused=message)
 
+    if defeature_survey is not None and not (isinstance(defeature_survey, str)
+                                             and SURVEY_BODY.fullmatch(defeature_survey)):
+        return dict(ok=False, code="CAD_SCHEMA", path="/defeature_survey",
+                    refused="defeature_survey is a body's ID.")
     problem = check_document(doc)
     if problem:
         return problem
@@ -414,6 +422,8 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
         return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
     try:
         args = [worker]
+        if defeature_survey is not None:
+            args.append(f"--defeature-survey={defeature_survey}")
         if for_mesh:
             args.append("--plc")
             if h_mm is not None:
