@@ -3,8 +3,8 @@
 """Second-order (ten-node) structural solves of a CAD study (cad_document_v16.md section 15).
 
 A study with ``element_order`` 2 lifts its kept mesh once to straight-sided ten-node tetrahedra
-(``galerkin.QuadraticMesh3D``: the vertices, then the midpoint of each edge) and solves on it with galerkin's
-public ``solve_elasticity_3d`` or ``solve_thermoelasticity_3d``. Every vertex and edge node of a support's
+(``simcase.quadratic_mesh3d``: the vertices, then the midpoint of each edge) and solves on it with
+``simcase.solve_linear_elastic3d_p2``. Every vertex and edge node of a support's
 exposed faces is held (section 15.4); the rigid-motion check is that of order 1, on the vertices of the same
 faces. The values of section 15.5 integrate with the five-point degree-3 rule of galerkin's ten-node fields,
 so that the stress work is the work of the internal forces. Order 1 never enters this module.
@@ -60,9 +60,9 @@ class Lifted:
     """The ten-node mesh of a study's kept mesh (``cad_study.Mesh``) and what the record reads of it."""
 
     def __init__(self, mesh):
-        from galerkin import QuadraticMesh3D
+        from simcase import quadratic_mesh3d
         self.mesh = mesh
-        self.q = QuadraticMesh3D.from_mesh(mesh.galerkin)
+        self.q = quadratic_mesh3d(mesh.galerkin)
         if not np.array_equal(self.q.tets[:, :4], mesh.cells):
             raise RuntimeError("the ten-node mesh's corners differ from the kept mesh's tetrahedra")
         self.nodes, self.tets = np.asarray(self.q.nodes), np.asarray(self.q.tets)
@@ -178,27 +178,21 @@ def solve(lifted, el, temperature=None):
     """``(solution, version, prescribed, owner, work, thermal_force, thermal_work)`` of the elastic problem
     ``el`` (cad_structure._Elastic: its moduli, its vertex supports for the rigid-motion check and its
     tractions) on the ten-node mesh, at the temperature of every node or without one."""
-    from galerkin import __version__ as version
-    from simcase import structure3d
+    from simcase import solve_linear_elastic3d_p2
     mesh, s = lifted.mesh, el.s
-    structure3d._check_supports(mesh.galerkin, el.prescribed)      # order 1's rule, on the vertices
     prescribed, owner = supports(lifted, s)
     E = {b: float(s["bodies"][b]["E"]) for b in mesh.bodies}
-    common = dict(youngs_modulus=E, poisson_ratio=dict(el.nu), prescribed_displacement=prescribed,
-                  traction=el.traction or None,
-                  direct_fallback=lifted.unknowns <= MAXIMUM_FACTORED_UNKNOWNS)
     _, _, alpha, shear, lame = moduli(mesh, s)
-    theta = None
-    if temperature is None:
-        from galerkin.elasticity3d import solve_elasticity_3d
-        solution = solve_elasticity_3d(lifted.q, **common)
-    else:
-        from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+    thermal, theta = {}, None
+    if temperature is not None:
         temperature = np.asarray(temperature, dtype=float)
-        solution = solve_thermoelasticity_3d(lifted.q, temperature=temperature, stress_free_temperature=float(el.tref),
-                                             linear_expansion_coefficient={b: float(s["bodies"][b]["alpha"])
-                                                                           for b in mesh.bodies}, **common)
+        thermal = dict(temperature=temperature, stress_free_temperature=float(el.tref),
+                       linear_expansion_coefficient={b: float(s["bodies"][b]["alpha"]) for b in mesh.bodies})
         theta = thermal_strain(lifted, temperature, float(el.tref), alpha)
+    # the rigid-motion check is order 1's, on the vertices
+    solution, version = solve_linear_elastic3d_p2(
+        lifted.q, mesh.galerkin, el.prescribed, prescribed, youngs_modulus=E, poisson_ratio=dict(el.nu),
+        traction=el.traction, direct_fallback=lifted.unknowns <= MAXIMUM_FACTORED_UNKNOWNS, **thermal)
     u = np.asarray(solution.displacement, dtype=float)
     work, force, twork = integrals(lifted, u, shear, lame, theta)
     thermal_force = math.fsum(force) if force is not None else 0.0
@@ -338,7 +332,7 @@ def _areas(nodes, faces):
 
 def _natural(lifted, sides, b, heat, T, residual):
     """Subtract the flux and convection loads of body b's six-node faces at temperature T from ``residual``."""
-    from simcase.thermal3d import FACE_LOAD_P2, FACE_MASS_P2
+    from simcase import FACE_LOAD_P2, FACE_MASS_P2
     for tag, faces in sides.get(b, {}).items():
         if tag in heat["flux"]:
             area = _areas(lifted.nodes, faces)
@@ -354,7 +348,7 @@ def held_rates(nodes, sides, bodies, residuals, held, bonded):
     """``cad_heat.held_rates`` on six-node faces (``sides``: each body's (F, 6) faces by tag) over every node,
     with ``heat_rates_by_name_p2``: the rate into the solid through each held face and out of body a through
     each bonded contact, by the same shares."""
-    from simcase.thermal3d import heat_rates_by_name_p2
+    from simcase import heat_rates_by_name_p2
     from . import cad_mesh
     R = np.zeros(len(nodes))
     for b in bodies:
@@ -385,7 +379,7 @@ def steady_heat(lifted, inputs):
     """The steady heat at order 2 on the ten-node mesh: ``(temperature at every node, values)``, the values
     those of an order 1 steady heat record (``cad_study._steady_values``) from each body's ten-node residual,
     six-node face loads and the consistent rates of held faces. ``ValueError`` as the order 1 solve raises."""
-    from galerkin.thermal3d import solve_steady_heat_3d
+    from simcase import solve_steady_heat3d_p2
     from . import cad_study as study_runs
     mesh, heat = lifted.mesh, inputs["heat"]
     k = {b: heat["bodies"][b]["k"] for b in mesh.bodies}
@@ -394,11 +388,10 @@ def steady_heat(lifted, inputs):
     for tag, kelvin in heat["fixed"].items():
         for node in lifted.face_nodes(mesh.exposed[tag]):
             prescribed[int(node)] = kelvin
-    solution = solve_steady_heat_3d(mesh.galerkin, thermal_conductivity=k, prescribed_temperature=dict(sorted(prescribed.items())),
-                                    heat_source_density=q if q.any() else None,
-                                    inward_heat_flux=dict(heat["flux"]) or None,
-                                    convection={t: tuple(v) for t, v in heat["convection"].items()} or None,
-                                    element_order=2)
+    solution, _ = solve_steady_heat3d_p2(mesh.galerkin, dict(sorted(prescribed.items())), k,
+                                         heat_source_density=q if q.any() else None,
+                                         inward_heat_flux=dict(heat["flux"]) or None,
+                                         convection={t: tuple(v) for t, v in heat["convection"].items()} or None)
     if not np.array_equal(np.asarray(solution.quadratic_mesh.nodes), lifted.nodes):
         raise RuntimeError("the heat solve's ten-node mesh differs from the structure's")
     T = np.asarray(solution.full_temperature, dtype=float)
