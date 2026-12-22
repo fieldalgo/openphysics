@@ -45,15 +45,26 @@ def test_c5d_estimate_tangent_matches_finite_differences():
     assert cases.tangent_check()["worst"] <= 1e-6
 
 
+def _graded_cube(n=5):
+    # element sizes from about 0.008 to 0.5 of the side: x -> x^3 in each direction
+    mesh = _cube(n)
+    mesh.nodes[:] = mesh.nodes**3
+    return mesh
+
+
+@pytest.mark.parametrize("graded", [False, True])
 @pytest.mark.parametrize("nu", [-0.5, 0.0, 0.3, 0.45])
-def test_screened_stable_step_equals_the_full_maximum(nu):
+def test_screened_stable_step_equals_the_full_maximum(nu, graded):
     # The Neo-Hookean screening bound is above every element's 9 x 9 value, and the screened search returns the
-    # maximum of the generic route (tangent of hyperelasticity3d) over all elements.
+    # maximum of the generic route (tangent of hyperelasticity3d) over all elements: on a regular and a strongly
+    # graded mesh, at rest, at random small and finite strains and at a 20 % stretch with a shear.
     rng = np.random.default_rng(11)
-    mesh = _cube(5)
+    mesh = _graded_cube() if graded else _cube(5)
     body = ed._Body(mesh, 1e6, nu, 1000.0, None)
-    for amplitude in (0.0, 1e-4, 0.01, 0.03):
-        u = amplitude*rng.standard_normal((mesh.num_nodes, 3))
+    stretch = mesh.nodes @ np.array([[0.2, 0.05, 0.0], [0.0, -0.06, 0.0], [0.0, 0.0, -0.06]])
+    h = np.min(body.volumes)**(1/3)
+    for u in [amplitude*h*rng.standard_normal((mesh.num_nodes, 3)) for amplitude in (0.0, 1e-4, 0.01, 0.05)] + [
+            stretch, stretch + 0.02*h*rng.standard_normal((mesh.num_nodes, 3))]:
         fast = np.concatenate([body.element_bounds(u, part) for part in body._parts()])
         assert np.all(body.screening_bounds(u) >= fast)
         screened = body.stable_step(u)
@@ -70,6 +81,7 @@ def test_screened_stable_step_equals_the_full_maximum(nu):
         assert np.max(np.abs(f1 - f0)) <= 1e-14*(np.max(np.abs(f0)) + 1e6*0.2**2)
         assert abs(w1 - w0) <= 1e-14*(abs(w0) + 1e6)
 
+
 def test_c5e_fast_compression_returns_to_a_checked_state():
     row = cases.rollback_case()
     assert row["rollbacks"] >= 1, row
@@ -81,6 +93,61 @@ def test_equal_steps_keep_dense_outputs_stable():
     row = cases.bar_vibration(40, periods=8, per_period=50)
     assert abs(row["vs_discrete"]) <= 1e-3, row
 
+
+@pytest.mark.parametrize("a, b", [(1.05, 2.95), (1.0, 0.55)])
+def test_unequal_output_intervals_keep_the_step_stable(a, b):
+    # Regression (found after the first judged attempt): output intervals alternating 1.05 and 2.95 of the step
+    # gave a periodic pattern of unequal steps that grew the energy 2e6 times on this bar.
+    row = cases.alternating_outputs(a, b)
+    assert row["growth"] <= 1.01 and row["energy"] <= 1e-3, row
+
+
+def test_the_step_never_increases_in_a_large_vibration():
+    # Registered after the first judged attempt: the estimate follows the strain of a large vibration, and a step
+    # that followed it up and down grew K + W 1.026 times in these 30 periods. The step is now non-increasing.
+    row = cases.large_vibration()
+    assert row["growth"] <= 1.005, row
+    assert np.all(np.diff(row["time_step"][1:]) <= 1e-12*row["time_step"][1]), row
+
+
+def test_hermite_interpolation_orders_on_the_bar_mode():
+    # The interpolation of outputs between two steps: fourth order in the step for u, third for v, on the exact
+    # first axial mode of the bar, u = A sin(w t) sin(pi X / 2L).
+    w = np.pi*cases.C_BAR/(2*cases.L_BAR)
+    x = np.linspace(0.0, cases.L_BAR, 11)
+    exact = lambda t: (np.sin(w*t)*np.sin(np.pi*x/2), w*np.cos(w*t)*np.sin(np.pi*x/2))
+    errors = []
+    for dt in (0.1/w, 0.05/w, 0.025/w):
+        t0, q = 0.3/w, 0.37
+        (u0, v0), (u1, v1), (ue, ve) = exact(t0), exact(t0 + dt), exact(t0 + q*dt)
+        ui, vi = ed._hermite(u0, v0, u1, v1, dt, q)
+        errors.append((np.max(np.abs(ui - ue)), np.max(np.abs(vi - ve))/w))
+    eu, ev = np.array(errors).T
+    assert np.all(np.log2(eu[:-1]/eu[1:]) >= 3.8) and np.all(np.log2(ev[:-1]/ev[1:]) >= 2.8), errors
+
+
+def test_outputs_between_steps_are_interpolated_and_marked():
+    # A list with a gap shorter than the step and an interval that is not a whole number of steps: those outputs
+    # are interpolated, the steps stay equal, and the last output is landed on exactly.
+    mesh = cases.bar_mesh(20)
+    body = cases.body_of(mesh, cases.E_STEEL, 0.0, cases.RHO_STEEL)
+    h = 0.9*body.stable_step(np.zeros((body.n, 3)))
+    x0, _ = cases.face_dofs(mesh, 0, 0.0)
+    v0 = np.zeros((mesh.num_nodes, 3))
+    v0[:, 0] = cases.V0*np.sin(np.pi*mesh.nodes[:, 0]/2)
+    # 100 intervals of one step (the median, so the run's step is h), a gap of 0.3 h, then 20 intervals of 2.37 h
+    times = np.unique(np.concatenate([np.arange(0, 101)*h, [100.3*h], np.arange(0, 21)*h*2.37 + 101*h,
+                                      [160.0*h]]))
+    ts = []
+    r = ed._solve(mesh, youngs_modulus=cases.E_STEEL, poisson_ratio=0.0, mass_density=cases.RHO_STEEL, time=times,
+                  initial_velocity=v0, prescribed_displacement={(int(k), c): 0.0 for k in x0 for c in (0, 1, 2)},
+                  _hook=lambda t, u, v: ts.append(t))
+    steps = np.diff(np.concatenate([[0.0], ts]))
+    assert not r.interpolated[:101].any() and r.interpolated[101:-1].all() and not r.interpolated[-1]
+    assert r.time[-1] == times[-1] and np.allclose(r.time, times, rtol=0, atol=0)
+    assert np.all(np.diff(steps[:-3]) <= 1e-12*h) and np.all(steps <= h*(1 + 1e-12))
+    # the interpolated states agree with the integrator's trajectory to the interpolation error
+    assert np.max(np.abs(r.energy_balance_error))/np.max(r.kinetic_energy + r.strain_energy) <= 1e-3
 
 # -- C8: stops and refusals --------------------------------------------------------------------------------------------
 
