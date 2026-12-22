@@ -121,7 +121,7 @@ def test_a_missing_planar_face_is_patched_in_its_plane(worker):
                           {"gap_mm": 0.01, "patch_holes": True}))
     assert body["measure"]["volume"] == pytest.approx(1000.0, rel=1e-12)
     assert body["measure"]["area"] == pytest.approx(700.0, rel=1e-12)
-    assert body["repairs"] == [{"id": "repair4", "nothing": False, "path": "worker_patch", "repaired": {
+    assert body["repairs"] == [{"id": "repair4", "nothing": False, "method": "worker", "repaired": {
         "rebuilt": 0, "refused": 0, "sewn": 0, "healed": False, "moved_vertices": 0, "grown_vertices": 0,
         "grown_edges": 0, "largest_gap_mm": None, "patched": 1, "planar_patches": 1, "collapsed_edges": 0,
         "removed_slivers": 0}}]
@@ -176,11 +176,41 @@ def test_an_open_import_without_a_repair_is_refused_as_before(worker):
     assert (reply["ok"], reply["code"], reply["path"], reply["params"]["reason"]) == (False, "CAD_IMPORT", "/commands/0", "open")
 
 
+def test_an_open_import_is_handed_only_to_a_repair_that_comes_first(worker):
+    """Section 4.4: the open import is deferred only when the first command after it that names its body is the
+    repair; with another command between them (a defeature of the body), the import is refused open as before."""
+    text = (DATA / "box_missing_face.step").read_text(encoding="utf-8")
+    solid = listed(worker, text)
+    sha256, size = cad_replay.text_digest(text)
+    doc = cad_replay.upgrade({"format": "openphysics-cad", "version": 9, "name": "Repair", "unit": "mm", "next_id": 4,
+                              "files": [{"id": "file1", "name": "part.step", "sha256": sha256, "bytes": size, "text": text}],
+                              "workplanes": [], "commands": [{"op": "import", "id": "import2", "file": "file1", "body": "body3",
+                                                              "item": solid["item"], "occurrence": solid["occurrence"]}],
+                              "materials": [], "bodies": [], "interfaces": [], "conditions": []})["document"]
+    doc["commands"] += [{"op": "defeature", "id": "defeature4", "body": "body3", "holes_mm": 1},
+                        {"op": "repair", "id": "repair5", "body": "body3", "gap_mm": 0.01, "patch_holes": True}]
+    doc["next_id"] = 6
+    reply = cad_replay.replay(doc)
+    assert (reply["ok"], reply["code"], reply["path"], reply["params"]["reason"]) == (False, "CAD_IMPORT", "/commands/0", "open")
+
+
+def test_a_surface_model_is_not_handed_to_a_repair(worker):
+    """Section 4.4: a surface model (the box's five faces as a SHELL_BASED_SURFACE_MODEL, no solid) stays refused
+    open at its import, even with a repair after it."""
+    text = (DATA / "box_missing_face.step").read_text(encoding="utf-8")
+    text = text.replace("#155=CLOSED_SHELL(", "#155=OPEN_SHELL(").replace(
+        "#156=MANIFOLD_SOLID_BREP('box',#155);", "#156=SHELL_BASED_SURFACE_MODEL('box',(#155));")
+    assert "SHELL_BASED_SURFACE_MODEL" in text and "MANIFOLD_SOLID_BREP" not in text
+    reply = replayed(worker, text, {"gap_mm": 0.01, "patch_holes": True})
+    assert (reply["ok"], reply["code"], reply["path"], reply["params"]["reason"]) == (False, "CAD_IMPORT", "/commands/0", "open")
+    assert reply["params"]["open_kind"] == "surface_model"
+
+
 def test_a_body_that_needs_nothing_is_kept(worker):
     """The closed box: the repair changes nothing and says so."""
     body = entry(replayed(worker, (DATA / "box_mm.step").read_text(encoding="utf-8"), {"gap_mm": 0.01}))
     assert body["measure"]["volume"] == pytest.approx(1000.0, rel=1e-12)
-    assert body["repairs"] == [{"id": "repair4", "nothing": True, "path": "kernel", "repaired": None}]
+    assert body["repairs"] == [{"id": "repair4", "nothing": True, "method": "kernel", "repaired": None}]
 
 
 @pytest.mark.parametrize("key", ["short_edge_mm", "sliver_mm"])
