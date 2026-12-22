@@ -355,3 +355,17 @@ def test_i8_an_increment_whose_corrections_never_meet_the_full_field_b_is_refuse
     monkeypatch.setattr(H.StepSolver, "solve", increment_only)
     with pytest.raises(T.TransientEddyCurrent3DConvergenceError, match=r"step 2 .*no correction accepted"):
         solve_transient_eddy_current_3d(mesh, solver="hx-pcg", fallback="raise", **kw)
+
+
+def test_i8_steps_stopped_at_the_floor_are_reported():
+    """Amendment 2: a run that settles (a constant current long after its step) lists its floor steps and their
+    residuals over the full load."""
+    mesh, term, _ = wire_case(0.01 / 6)
+    r = solve_transient_eddy_current_3d(mesh, time=np.linspace(0, 6 * wire_tau(), 61),
+                                        electrical_conductivity=region_conductivity(mesh, {"wire": SIGMA}),
+                                        flux_walls=["z0", "z1", "side"], conductors=[Conductor("wire", term)],
+                                        conductor_current={0: 1.0}, solver="hx-pcg")
+    info = r.solver_info
+    assert info["increment"] and len(info["floor_steps"]) == len(info["floor_residuals"])
+    assert info["floor_steps"] and all(2 <= k <= 60 for k in info["floor_steps"])
+    assert info["floor_residual_max"] == max(info["floor_residuals"]) and np.isfinite(info["floor_residual_max"])
