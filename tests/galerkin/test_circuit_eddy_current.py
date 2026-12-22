@@ -168,6 +168,12 @@ def test_e9_open_secondary(transformer, record_property):
 
 # -- E10 and the power checks ----------------------------------------------------------------------------------------
 
+def _check_identity(identity):
+    """E13: the summed and the largest step residual, and no step whose dissipation (by subtraction) is negative."""
+    assert max(max(v[:2]) for v in identity.values()) <= 1e-11 and min(v[2] for v in identity.values()) >= -1e-14, \
+        identity
+
+
 @pytest.mark.parametrize("name", [pytest.param("plate", marks=pytest.mark.slow), "bars"])
 def test_e10_e13_steady_state_and_power_identity(name, record_property):
     case = {"plate": c.plate, "bars": c.bars}[name]
@@ -181,7 +187,7 @@ def test_e10_e13_steady_state_and_power_identity(name, record_property):
     identity["backward_euler"] = c.power_identity(r, energy, "backward_euler", **roles)
     record_property("e10-e13", {"case": name, "errors": [coarse, fine], "identity": identity})
     assert fine <= 1e-3 and coarse/fine >= 3.5, (coarse, fine)
-    assert max(v[0] for v in identity.values()) <= 1e-11 and min(v[1] for v in identity.values()) >= -1e-14, identity
+    _check_identity(identity)
 
 
 @pytest.mark.parametrize("scheme", ["bdf2", "backward_euler"])
@@ -209,7 +215,7 @@ def test_e13_e14_e15_balances(scheme, record_property):
                   for e, (p, q) in circuit.items())/max(np.max(np.abs(x)) for x in v.values())
     record_property("e13-e15", {"scheme": scheme, "identity": identity, "balance": balance,
                                 "kirchhoff": [current_sum, voltage]})
-    assert max(r[0] for r in identity.values()) <= 1e-11 and min(r[1] for r in identity.values()) >= -1e-14, identity
+    _check_identity(identity)
     assert scheme != "bdf2" or balance <= 1e-3, balance
     assert max(current_sum, voltage) <= 1e-10, (current_sum, voltage)
 
