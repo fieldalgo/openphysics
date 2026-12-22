@@ -26,6 +26,7 @@ python examples/galerkin/verification_radiating_bar.py
 
 | Field | Problem | Script |
 |---|---|---|
+| Structure | [NAFEMS fracture tests 1.1, 2.1 and 3: cracks in plates](#nafems-fracture-tests-11-21-and-3-cracks-in-plates) (this page) | [`verification_plate_cracks.py`](../../../examples/galerkin/verification_plate_cracks.py) |
 | Structure | [NAFEMS LE1: elliptic membrane](public_benchmarks.md) | — |
 | Structure | [NAFEMS LE10: thick plate](public_benchmarks.md) | — |
 | Structure | [Measured warpage of a silicon strip with copper](public_benchmarks.md) | — |
@@ -51,6 +52,44 @@ python examples/galerkin/verification_radiating_bar.py
 - **Tests.** The gates are in `tests/galerkin/test_verification_*.py`. They run the `--quick` ladder with coarser bounds,
   given in each section.
 - **Machine.** The numbers were computed on Linux, Python 3.12, one thread. Times are from that machine only.
+
+## Structure
+
+### NAFEMS fracture tests 1.1, 2.1 and 3: cracks in plates
+
+Plates of steel (E = 207 GPa, ν = 0.3, plane strain) with a crack are pulled with 100 MPa. The stress intensity factors come
+from `crack_tip_integrals` and are divided by K0 = σ √(π a). **Compared with the NAFEMS R0020 targets quoted by the Abaqus
+Benchmarks Guide 2016, 4.7.1, 4.7.3 and 4.7.4.**
+
+| Plate | Quantity | Target | a/20 | a/40 | a/80 |
+|---|---|---|---|---|---|
+| 1.1, centre crack, a/b = 0.5, h/b = 1 | K_I/K0 | 1.325 | 1.3117 | 1.3191 | 1.3225 |
+| 2.1, edge crack, a/b = 0.5, h/b = 0.5 | K_I/K0 | 3.0 | 2.8781 | 2.9169 | 2.9538 |
+| 3, crack at 22.5° to the load | K_I/K0 | 0.190 | 0.1833 | 0.1845 | 0.1848 |
+| | K_II/K0 | 0.405 | 0.4002 | 0.4018 | 0.4027 |
+| 3, crack at 67.5° to the load | K_I/K0 | 1.030 | 1.0428 | 1.0478 | 1.0502 |
+| | K_II/K0 | 0.370 | 0.3709 | 0.3720 | 0.3734 |
+
+The columns give the element size at the crack tip. The rest of the plate keeps its mesh.
+
+| Criterion, fixed before the run | Measured at a/80 | Verdict |
+|---|---|---|
+| S5-a, centre crack: within 1 % | 0.19 % | met |
+| S5-a, edge crack: within 1 % | 1.54 % | **registered, not met** |
+| S5-b, 22.5°: K_I and K_II within 0.015 | 0.0052, 0.0023 | met |
+| S5-b, 67.5°: K_I within 0.015 | 0.0202 | **registered, not met** |
+| S5-b, 67.5°: K_II within 0.015 | 0.0034 | met |
+| S5-c: two integration rings agree to 0.5 % of K0 | 0.12 % at most | met |
+
+- **Edge crack.** Refining only the tip leaves the error of the coarse plate. *Post hoc*, with the whole plate refined
+  too (`plate("edge crack", 80, bulk=64)`), it is 2.9823, 0.59 % below the target.
+- **67.5° crack.** Refining the whole plate does not help: 1.0548. The plate stands on rollers along its lower edge, so the two crack
+  tips differ, and the source does not say which one it means. The table gives the upper tip. The lower tip gives
+  K_I 1.0275 and K_II 0.3920 on the refined plate, so there K_II is the one outside 0.015.
+- **Corrected after the first run.** Our first model of test 3 pulled the lower edge instead of holding it on rollers, as the source
+  states. It gave 1.0585 and 0.3978 at 67.5°. The table is the corrected model on the same meshes.
+
+The test runs the centre crack at a/20 and a/40 and allows 3 %.
 
 ## Heat
 
