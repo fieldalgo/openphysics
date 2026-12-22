@@ -903,8 +903,12 @@ As version 11 section 9 on the ten-node mesh, with these changes:
   strain varies quadratically inside a tetrahedron, `σ = C(ε − α (T − T_ref) I)` at each quadrature point;
   version 11's mean of the four nodal temperatures applies at order 1 only.
 - **The rigid-motion rule** and the other checks before the solve are those of order 1, on the same faces.
-- **Solver path.** The engine's rule at order 2: a direct factorization up to its factored bound, the
-  iteration alone above it (`mechanics.thermoelastic3d`, Limitations).
+- **Solver path.** The engine's rule at order 2: a direct factorization up to 76,000 ten-node unknowns (its
+  factored bound), the iteration alone above it, with no fall back to a factorization
+  (`mechanics.thermoelastic3d`, Limitations); the order 1 path keeps its own rule.
+- **Loads not yet checked by the engine.** The engine's order 2 path was checked under thermal strain only;
+  the pressure and force loads above are compared with an independent ten-node solve (track H) before their
+  cases are wired.
 
 ### 15.5 Results
 
@@ -918,11 +922,14 @@ to the bit:
     order 1; they sum to the total reaction;
   - `loads_n`, `force_balance_n`: as at order 1, from the consistent nodal loads;
   - `load_work_j`: `Σ (f_applied + f_reaction) · u` over every node, without a factor ½;
-  - `stress_work_j` and `strain_energy_j`: `∫ σ : ε(u) dV` and `½ ∫ σ : ε dV` with the quadrature of the
-    assembly, so that `stress_work_j` equals `load_work_j` and, in a `structural` study, twice the sum of
+  - `stress_work_j` and `strain_energy_j`: `∫ σ : ε(u) dV` and `½ ∫ σ : ε dV` with galerkin's third-order
+    rule (the one of its thermal load and internal force, exact for these degrees), `stress_work_j` being
+    `u` times the internal force, so that it equals `load_work_j` and, in a `structural` study, twice the sum of
     `strain_energy_j`, as at order 1;
   - `thermal_force_n` and `thermal_work_j`: `Σ_e Σ_a |∫_e C ε_th · ∇N_a dV|` over the ten shape functions,
-    and `Σ_e |∫_e C ε_th : ε dV|`, with the same quadrature;
+    and `Σ_e |∫_e C ε_th : ε dV|`, with the same rule;
+  - `overlaps`: over every coincident node of a separated pair, vertex and edge alike;
+  - for `thermo_structural`, the heat part's rates per name from every held node, vertex and edge;
   - per body, `max_displacement_mm` over every node (an edge node can move more than the vertices);
     `max_von_mises_pa`, `min_principal_pa` and `max_principal_pa` over the tetrahedra of the stress's
     volume mean in each tetrahedron, the value the fields hold (below). The stress varies inside a
@@ -930,9 +937,12 @@ to the bit:
     order 1 and 2, so the two can be compared (the coordinator's decision, Q15). It is not a nodal peak: at a
     stress concentration it is lower than what a tool reports from stress extrapolated to the nodes, and
     Studio says these are element means. A nodal or recovered peak is a separate, later item.
-- **Fields.** The node arrays hold every node, vertices first, so the first entries are the mesh's nodes in
-  their order; `von_mises_pa` and `principal_stress_pa` stay per tetrahedron, from the stress's volume mean;
-  `temperature_k` holds every node. `surface` keeps the vertex values only (the surface, cuts and probes
+- **Fields.** `nodes_m` and `tetrahedra` stay the linear mesh's (its N vertices, four per tetrahedron), so a
+  reader of order 1 fields reads the first N entries of each node array as before; `displacement_m` and
+  `temperature_k` hold every node, the N vertices first, then the E edge nodes; a new field
+  `quadratic_edges` (E rows of two vertex indices, in galerkin's order of its `QuadraticMesh3D`) places edge
+  node N + k and rebuilds the ten-node tetrahedra. `von_mises_pa` and `principal_stress_pa` stay per
+  tetrahedron, from the stress's volume mean. A VTU export at 2 writes ten-node tetrahedra (VTK cell type 24). `surface` keeps the vertex values only (the surface, cuts and probes
   read the corner values, linear in each tetrahedron, as Studio's 3D path does at order 2).
 - **Checks.** The relations and thresholds of version 11 section 10 hold unchanged (10⁻⁹ of the force and
   work scales). Track C measures the ratios on the registered order 2 cases before they are wired; if a
