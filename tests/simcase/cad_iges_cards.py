@@ -132,3 +132,33 @@ def box(size=(20.0, 10.0, 5.0), order=None, translate=None, rotation=None, conic
     for A, B, C in conics:
         w.add(104, [A, B, C, 0, 0, -1.0, 0, 1.0, 0, 1.0, 0], form=0)
     return w.text(**text_options), dict(solid=solid, faces=faces)
+
+
+def sewn_box(size=(20.0, 10.0, 5.0), **text_options):
+    """``(text, surfaces)``: the same box as six trimmed planes (144) and no B-rep: each a plane (190)
+    bounded by a curve on the surface (142) whose model-space curve is a composite (102) of four lines
+    (110), the sides meeting at shared corners so that the kernel sews them into a closed shell.
+    ``surfaces`` lists the 144 DE numbers."""
+    w = Writer()
+    sides = [(0, 0, -1.0), (0, size[0], 1.0), (1, 0, -1.0), (1, size[1], 1.0), (2, 0, -1.0), (2, size[2], 1.0)]
+    surfaces = []
+    for axis, at, sign in sides:
+        normal = [0.0, 0.0, 0.0]
+        normal[axis] = sign
+        u, v = [(axis + 1) % 3, (axis + 2) % 3] if sign > 0 else [(axis + 2) % 3, (axis + 1) % 3]
+        point = [0.0, 0.0, 0.0]
+        point[axis] = at
+        ref = [0.0, 0.0, 0.0]
+        ref[u] = 1.0
+        plane = w.add(190, [w.add(116, point), w.add(123, normal), w.add(123, ref)], form=1)
+        corners = []
+        for du, dv in ((0, 0), (1, 0), (1, 1), (0, 1)):
+            q = list(point)
+            q[u] = size[u] * du
+            q[v] = size[v] * dv
+            corners.append(q)
+        lines = [w.add(110, corners[k] + corners[(k + 1) % 4]) for k in range(4)]
+        composite = w.add(102, [4] + lines)
+        curve = w.add(142, [0, plane, 0, composite, 2])
+        surfaces.append(w.add(144, [plane, 1, 0, curve]))
+    return w.text(**text_options), surfaces
