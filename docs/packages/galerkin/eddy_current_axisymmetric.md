@@ -40,6 +40,7 @@ the eddy-current loss) and `L` (H) are also returned as real matrices.
 | `prescribed_magnetic_vector_potential` | Flux walls `{tag: 0.0}` on tags of `mesh.boundary_edges` or `mesh.boundary`. Every other exterior edge is natural (zero tangential `H`). Every part of the mesh must touch the axis or a wall. |
 | `current` | `solve_axisymmetric_eddy_current`: `{coil: phasor in A}`; a coil not named carries 0 A. |
 | `current_density` | `solve_axisymmetric_eddy_current`: an optional impressed hoop current density (A/m², `exp(-i omega t)`, real or complex): a scalar, a region table or a callback `(r, z) -> J` sampled at the edge midpoints. |
+| `applied_magnetic_flux_density` | `solve_axisymmetric_eddy_current`: an optional uniform applied field `(0, B_z)` in T, carried by the walls; see [Uniform applied field](#uniform-applied-field). |
 
 The coil voltage is the induced one, `V_k = i omega int_k (N_k / S_k) A_phi 2 pi r dS` per unit
 current: the winding wire's own resistance is not modelled (add it to `R`).
@@ -79,12 +80,38 @@ within `3 delta` of it on the coarsest mesh) and refine. A truncated exterior (f
 finite box) is part of the model: the coil-over-plate validation below needed a box 40 times the
 coil radius before the plate's inductance change stopped moving.
 
+## Uniform applied field
+
+`solve_axisymmetric_eddy_current(..., applied_magnetic_flux_density=(0.0, B_z))` puts the conducting bodies in a uniform axial field, with or
+without coil currents (`coils={}`, `current={}` when there is none):
+
+```python
+result = solve_axisymmetric_eddy_current(mesh, frequency=50.0, electrical_conductivity={"ball": 5.8e7, "air": 0.0},
+                                         coils={}, current={}, prescribed_magnetic_vector_potential={"far": 0.0},
+                                         applied_magnetic_flux_density=(0.0, 0.1))
+result.joule_power   # W
+```
+
+The components are `(B_r, B_z)`, peak phasors in T, real or complex, and `B_r` must be 0. They are the field that would be in the whole mesh if it were vacuum
+without currents; the fields and the energy of the result are totals, applied field included.
+
+- Every flux wall holds `A_phi = B_z r / 2` instead of 0. The walls are the far boundary: on the exterior of the mesh, touching no
+  conducting region. A perfectly conducting wall cannot be combined with an applied field.
+- An exterior edge that is neither a wall nor on the axis has zero tangential `H`, so it must lie on a plane `z = constant`; others are refused.
+- The wall holds the body's reaction field at 0. For a compact body of radius `a` the error is about `(a/R)^3`: 1.7 %, 0.21 % and
+  0.027 % of the loss of a copper sphere at `delta/a = 0.3` and `R/a` = 4, 8 and 16. For a long cylinder between natural planes it is about `(a/R)^2`.
+
+The potential is linear in `r`, so the elements hold it exactly. The formulation is that of the [planar solver](eddy_current.md#uniform-applied-field).
+
 ## Refusals
 
 `ValueError` (`TypeError` for text): a negative, nonfinite or complex frequency; a scalar
 conductivity; `sigma < 0`, `sigma != 0` in a coil; `mu_r <= 0` or complex; turns `<= 0`; coils
 sharing elements; no coil (impedance); nonzero prescribed potential, unknown tags, a wall only on
 the axis, a part of the mesh touching neither the axis nor a wall; JAX/PyTorch values.
+
+With an applied field, also: a value that is not two finite numbers; a missing wall; a wall inside the mesh or touching a conducting region; a natural edge that
+is not normal to the field; `B_r != 0`.
 
 ## Validation
 
@@ -182,6 +209,37 @@ permeability was available):
 | 1 mm, 0.3 | `1.1222e-02` vs `1.1219e-02` (+2.9e-04) | `1.2662e-05` vs `1.2662e-05` (+2.7e-06) |
 
 (160 mm box, level 3; refsol.eddy_current_axisymmetric includes permeability. Not judged.)
+
+### Applied field
+
+Registered on 2026-12-22 together with the [planar cases](eddy_current.md#applied-field), with the same criteria and the same reservation: most
+were chosen after a prototype had been measured. Closed forms of the truncated domain (sphere and shell 0.8 to 1 mm: wall sphere at 4a; infinite cylinder: wall at 3a);
+finest relative error, last order, Richardson error:
+
+| Case | `mu_r`, `delta/a` | loss | energy change |
+|---|---|---|---|
+| sphere | 1, 3 | `-2.49e-4`, 2.00, `8.1e-8` | `-2.28e-3`, 1.98, `3.7e-5` |
+| sphere | 1, 1 | `-1.72e-4`, 2.00, `4.1e-7` | `-1.35e-3`, 2.00, `3.6e-6` |
+| sphere | 1, 0.3 | `3.38e-4`, 2.01, `2.9e-6` | `-9.30e-5`, 2.01, `7.0e-7` |
+| sphere | 1, 0.1 | `3.70e-4`, 2.01, `2.1e-6` | `-8.89e-8`, 2.54, `5.3e-8` |
+| sphere | 50, 1 | `-4.11e-3`, 1.98, `9.1e-5` | `-2.08e-3`, 1.98, `3.9e-5` |
+| sphere | 50, 0.3 | `-8.70e-4`, 2.00, `3.3e-6` | `-5.21e-4`, 2.00, `2.2e-6` |
+| sphere | 50, 0 Hz | no loss | `-2.08e-3`, 1.98, `3.9e-5` |
+| spherical shell | 1, 1 | `-2.45e-4`, 2.00, `1.1e-7` | `-5.21e-4`, 2.00, `5.1e-7` |
+| spherical shell | 1, 0.3 | `6.47e-5`, 2.00, `1.1e-7` | `-2.07e-4`, 2.00, `8.4e-8` |
+| infinite cylinder | 1, 3 | `6.06e-7`, 2.01, `3.6e-9` | `-2.78e-4`, 2.01, `2.1e-6` |
+| infinite cylinder | 1, 1 | `4.48e-5`, 2.01, `2.8e-7` | `-2.37e-4`, 2.01, `1.9e-6` |
+| infinite cylinder | 1, 0.3 | `2.98e-4`, 2.01, `2.9e-6` | `6.33e-5`, 2.00, `6.2e-8` |
+| infinite cylinder | 1, 0.1 | `2.59e-4`, 2.01, `1.6e-6` | `3.03e-5`, 2.00, `4.4e-8` |
+| infinite cylinder | 50, 0.3 | `1.43e-4`, 2.00, `6.3e-7` | `-2.95e-5`, 1.96, `1.0e-6` |
+
+| Check | Criterion | Measured |
+|---|---|---|
+| F1, F17 vacuum: `B` equals the applied complex field | `<= 1e-11`, `<= 1e-12` | `4.4e-15` |
+| F7 order of the wall's effect in `R`, sphere, `R/a` 4, 8, 16 | 3 ± 0.15 | 3.02, 3.02 |
+| F13 scikit-fem P1 forms, same mesh, sphere (`A/r` by quadrature) | `<= 1e-10` | `2.1e-12` |
+| F15 half sphere on a natural plane, twice its loss against the whole | `<= 1e-3` | pass |
+| F16 coil current and field superpose (not measured before the registration) | `<= 1e-11` | `5.8e-15` |
 
 ## Limits
 

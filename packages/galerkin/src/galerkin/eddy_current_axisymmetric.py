@@ -29,6 +29,7 @@ import numpy as np
 from scipy.constants import mu_0
 from scipy.sparse.linalg import splu
 
+from . import _applied_field as _applied
 from . import _magnetostatics_common as _common
 from . import magnetostatics as _magnetostatics
 from .core import kernels as _kernels
@@ -312,7 +313,7 @@ def coil_impedance_matrix(mesh, *, frequency, electrical_conductivity, coils, re
 
 def solve_axisymmetric_eddy_current(mesh, *, frequency, electrical_conductivity, coils, current,
                                     relative_permeability=1.0, prescribed_magnetic_vector_potential=None,
-                                    current_density=None):
+                                    current_density=None, applied_magnetic_flux_density=None):
     """The fields, loss and energy of given coil currents at one frequency, in SI.
 
     The arguments are those of ``coil_impedance_matrix`` (``frequency`` a single number) and
@@ -322,10 +323,20 @@ def solve_axisymmetric_eddy_current(mesh, *, frequency, electrical_conductivity,
         ``(r, z) -> J`` sampled at the edge midpoints. It drives the field like a coil but
         has no voltage of its own; ``joule_power`` and ``joule_power_density`` remain the
         induced loss only.
+    applied_magnetic_flux_density: None, or a uniform applied field (B_r, B_z) in T with
+        B_r = 0, real or complex (exp(-i omega t)): the field there would be in the whole mesh
+        if it were vacuum without currents. The flux walls then carry its potential
+        ``A_phi = B_z r / 2`` instead of 0: they are the far boundary, which must lie well
+        outside the conducting regions and touch none. Every other exterior edge must be
+        normal to the field (a plane z = constant) or on the axis. The fields and the energy
+        are totals, applied field included; ``coils`` and ``current`` may be empty.
 
     Returns an AxisymmetricEddyCurrentResult.
     """
     f = float(_frequencies(frequency, scalar=True)[0])
+    applied = None
+    if applied_magnetic_flux_density is not None:
+        applied = _applied.components(applied_magnetic_flux_density, True)
     problem = _coil_problem(mesh, frequency, electrical_conductivity, coils, relative_permeability,
                             prescribed_magnetic_vector_potential, current)
     if current_density is not None and not callable(current_density):
@@ -346,6 +357,8 @@ def solve_axisymmetric_eddy_current(mesh, *, frequency, electrical_conductivity,
     a = problem.unit_potentials(omega) @ phasors
     if np.any(source != 0):
         a = a + problem.solve(omega, source)
+    if applied is not None:
+        a = a + _applied.solve_axisymmetric(problem, omega, applied)
     system, t = problem.system, problem.system.triangles
     b = (problem.system.fields(a.real, problem.mu_r)[0]
          + 1j * problem.system.fields(a.imag, problem.mu_r)[0])
