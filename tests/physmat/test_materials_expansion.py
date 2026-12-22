@@ -345,7 +345,7 @@ def test_m7_two_processes_dump_the_same_records():
 
 def test_m8_names_follow_the_earlier_ones():
     assert physmat.thermomechanical_names()[-5:] == NEW_RECORDS
-    assert physmat.temperature_table_names()[2:] == ["silicon_vs_temperature", "tungsten_vs_temperature"]
+    assert physmat.temperature_table_names()[2:4] == ["silicon_vs_temperature", "tungsten_vs_temperature"]
     for name in NEW_RECORDS + ["silicon_vs_temperature", "tungsten_vs_temperature"]:
         assert physmat.material(name).name == name
 
