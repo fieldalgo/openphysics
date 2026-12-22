@@ -1076,6 +1076,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The log-ratio measure assumes that constant is near 1, and the residuals here are only `1e-3` to `1e-5`."
   - **Next action:** "A second attempt, registered before it ran on a new case (a manufactured flow at Re 100 on a `24 × 24` mesh, Newton from the Stokes solution), judged `K_k = r_{k+1} / r_k²` over the steps with `1e-10 < r_k < 1e-2`: `max K / min K <= 10` and `K_max <= 10`."
   - **Impact:** 2D steady Navier–Stokes flow (Taylor–Hood): not established: "The registered measure `log r_{k+1} / log r_k >= 1.8` gave 1.57 and 1.77"
+- **Item** ([Residual scales (2026-12-22)](../packages/galerkin/navier_stokes.md#residual-scales-2026-12-22)): Check: S1, transient 3D gmres, channel start-up with the mass unit times 1e-7; Result: **registered, not met**: refused before and after the change; GMRES stalls above its target at a level that grows as 1/k (2.0e-9 to 2.4e-9 at k = 1e-7, by kernel; 9.0e-10 before); cause measured: the linear solve's one relative 2-norm over momentum and continuity rows, as scaling the continuity rows by k in that norm (a scratch test) lets k = 1e-5 and 1e-7 converge in the reference's 14 Newton solves. k = 1e-4 and 1e4 are met
+  - **Cause:** "the linear solve's one relative 2-norm over momentum and continuity rows"
+  - **Next action:** not documented
+  - **Impact:** 2D steady Navier–Stokes flow (Taylor–Hood): not established: "transient 3D gmres, channel start-up with the mass unit times 1e-7"
+- **Item** ([Residual scales (2026-12-22)](../packages/galerkin/navier_stokes.md#residual-scales-2026-12-22)): Check: S3: continuity removed from the stop; Result: **registered, not met**: no S1 or S2 test fails; each linear solve leaves continuity at rounding level, so that part does not decide the stop in these cases. A unit test of the helper added after this (post hoc, `test_flow_residual_helper.py`) catches it
+  - **Cause:** "each linear solve leaves continuity at rounding level, so that part does not decide the stop in these cases"
+  - **Next action:** not documented
+  - **Impact:** 2D steady Navier–Stokes flow (Taylor–Hood): not established: "continuity removed from the stop"
 
 ### [navier_stokes3d.md](../packages/galerkin/navier_stokes3d.md)
 
