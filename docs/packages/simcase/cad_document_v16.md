@@ -993,9 +993,11 @@ As version 11 section 9 on the ten-node mesh, with these changes:
   strain varies quadratically inside a tetrahedron, `σ = C(ε − α (T − T_ref) I)` at each quadrature point;
   version 11's mean of the four nodal temperatures applies at order 1 only.
 - **The rigid-motion rule** and the other checks before the solve are those of order 1, on the same faces.
-- **Solver path.** The engine's rule at order 2: a direct factorization up to 76,000 ten-node unknowns (its
-  factored bound), the iteration alone above it, with no fall back to a factorization
-  (`mechanics.thermoelastic3d`, Limitations); the order 1 path keeps its own rule.
+- **Solver path.** As at order 1: the iteration first, a body whose supports reach far factored at once,
+  and a factorization when the iteration is not accepted. A factorization is used only where its memory
+  model, 145 + 6.269 × 10⁻⁷ n² MB for n unknowns (the most compact body measured), is within the run's memory
+  limit (about 113,000 unknowns at 8,192 MB); otherwise the iteration alone, and a system it does not solve is
+  refused (section 15.6). The engine's factored bound of 76,000 unknowns does not apply on the CAD path.
 - **Loads not yet checked by the engine.** The engine's order 2 path was checked under thermal strain only;
   the pressure and force loads above are compared with an independent ten-node solve (track H) before their
   cases are wired.
@@ -1050,24 +1052,27 @@ A ten-node mesh has about seven to eight times the unknowns of its vertices (ver
 tetrahedral mesh has about one edge per vertex plus one per tetrahedron), so a model that runs at 1 can be
 refused at 2. Both are known before meshing:
 
-- **Unknowns.** The estimate of version 12 section 8 gives the tetrahedra T and the nodes N; at 2 the run
-  estimates the nodes as `N + (N + T)` and the unknowns as 3 times that for the structure (and once for the
-  heat solve). Above 820,000 displacement unknowns, the engine's bound at order 2 (`mechanics.thermoelastic3d`,
+- **Unknowns.** The estimate of version 12 section 8 gives the expected tetrahedra e; at 2 the run
+  estimates the structure's unknowns as 2.5 e + 91.81 e^(2/3), at least the counted unknowns of every order 2
+  calibration mesh (15 meshes; 1.11 to 1.26 times the count above e = 50,000). An earlier estimate,
+  3 (N + (N + T)), was 2.2 to 2.7 times too high on large meshes and 0.91 times the count on the coarsest. Above 820,000 displacement unknowns, the engine's bound at order 2 (`mechanics.thermoelastic3d`,
   Limitations), the run is refused before meshing with `CAD_MESH_LIMIT` `reason` `unknowns`, `params`
   `{"reason", "estimate", "limit", "element_order"}`, and after meshing with `CAD_RESULT_LIMIT` `reason`
   `unknowns` when the counted unknowns exceed it. The number is provisional: it is the engine's bound, and
   the user has not decided it.
 - **Memory and time.** The models of version 12 section 8, fitted separately for order 2 by its rule (the
   largest excess over the base per 1000 tetrahedra, over runs above 5000) from 33 measured order 2 runs
-  (`tests/simcase/data/cad_memory_calibration_p2.json`): the structure's solve 43.771 MB and 4.925 s per 1000
-  tetrahedra, a `thermo_structural` study's own heat solve 20.759 MB and 0.665 s. The order 1 coefficients
-  are unchanged. The memory limit and its refusals are version 12's.
-- **An iteration that is not accepted.** Above the factored bound of section 15.4 the solve iterates; when
-  the iteration is not accepted, the run is refused with `CAD_STRUCTURE` `reason` `unsolved`, `params`
-  `{"reason", "unknowns", "factored_limit", "element_order"}`, and the advice to use a larger mesh size or
+  (`tests/simcase/data/cad_memory_calibration_p2.json`). Memory is the larger of the base plus 20.522 MB per
+  1000 tetrahedra for the structure (20.759 MB for a `thermo_structural` study's own heat solve) and, where a
+  factorization fits the limit, its model of section 15.4. Time is 4.925 s per 1000 tetrahedra for the
+  structure and 0.665 s for the own heat solve. The order 1 coefficients are unchanged. The memory limit and its refusals are version 12's.
+- **A system that is not solved.** Where the iteration is not accepted and a factorization would not fit the
+  memory limit (section 15.4), the run is refused with `CAD_STRUCTURE` `reason` `unsolved`, `params`
+  `{"reason", "unknowns", "factor_mb", "limit_mb", "element_order"}` (`factor_mb` the factorization's model,
+  `limit_mb` the run's memory limit), and the advice to use a larger mesh size or
   element order 1.
 - The estimate route answers with the order 2 counts (`element_order`, `quadratic_nodes`, `unknowns` and
-  `limits.unknowns`). Studio's study panel shows the ratio before a mesh and the unknowns after one; its
+  `limits.unknowns`); `quadratic_nodes` is then max(0, ⌈unknowns / 3 − N⌉), N the estimated nodes. Studio's study panel shows the ratio before a mesh and the unknowns after one; its
   estimate before a run does not show the order 2 counts yet.
 
 ### 15.7 Who changes what
