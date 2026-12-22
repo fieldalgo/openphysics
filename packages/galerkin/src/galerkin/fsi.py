@@ -408,6 +408,12 @@ def _generalized_alpha(spectral_radius):
     return am, af, gamma, 0.25 * (1.0 - am + af) ** 2
 
 
+def _flag(value, name):
+    if not isinstance(value, (bool, np.bool_)):
+        raise ValueError(f"{name} must be True or False")
+    return bool(value)
+
+
 def _spectral_radius(value):
     if value is None:
         return None
@@ -1059,7 +1065,7 @@ class _Coupling:
     def __init__(self, fluid, fmap, solid, smap, t, dt, rho, mu, prescribed_velocity, open_tags, lam, mus, rhos,
                  prescribed_displacement, body_force_density, initial_velocity, initial_displacement,
                  initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, mesh_stiffness, restarts=2,
-                 spectral_radius=None):
+                 spectral_radius=None, consistent_start=False):
         from . import _transient_flow as _flow
         self.fluid, self.fmap, self.solid, self.smap = fluid, fmap, solid, smap
         self.t, self.dt, self.rho, self.mu = t, dt, rho, mu
@@ -1108,6 +1114,107 @@ class _Coupling:
         self.iterations, self.histories, self.restart_counts = [], [], []
         self.old_V, self.old_W = [], []
         self.v_prev = None
+        self.start_iterations = 0
+        if consistent_start:
+            self._consistent_start()
+
+    def _interface_values(self, x, nodal):
+        """A callable (x, y, t) giving the interface nodes' values ``nodal`` (in iface_f order) at the nodes and their
+        averages at the edge midpoints of the interface at positions x."""
+        from scipy.spatial import cKDTree
+        ie, pos = self.ie, self.pos_in_iface
+        mids = 0.5 * (nodal[[pos[a] for a in ie[:, 0]]] + nodal[[pos[b] for b in ie[:, 1]]])
+        tree = cKDTree(np.concatenate([x[self.iface_f], 0.5 * (x[ie[:, 0]] + x[ie[:, 1]])]))
+        vals = np.concatenate([nodal, mids])
+
+        def value(px, py, _t):
+            _dist, idx = tree.query(np.stack([np.ravel(px), np.ravel(py)], axis=-1))
+            return vals[idx].reshape(np.shape(px) + (2,))
+        return value
+
+    def _consistent_start(self):
+        """The coupled accelerations at time[0]: the solid's interface acceleration alpha is the unknown; the fluid's
+        acceleration a_f (equal to alpha on the interface, to the time derivative of the prescribed velocity
+        elsewhere) solves rho M a_f + B^T p = load - (A + C(u0 - w0)) u0 with B a_f = 0 on the start mesh, its
+        force on the interface (the stepping's residual with inertia) loads the solid, whose acceleration
+        M a_s = f_ext - f_int(u0) + F closes the loop; IQN-ILS on alpha, to the coupling tolerance. Replaces the
+        solid's dry start acceleration and, for generalized-alpha, adds the start's fluid force to its forces."""
+        from . import _transient_flow as _flow
+        sstep, fstep, fluid, t0 = self.sstep, self.fstep, self.fluid, self.t[0]
+        x0, u0 = fstep.xs[-1], fstep.us[-1]
+        n2f = self.n2f
+        w_nodes = _extend(fluid, np.concatenate([self.other_f, self.iface_f]),
+                          np.concatenate([np.zeros((len(self.other_f), 2)), self.d_of(sstep.v)]), self.mesh_stiffness)
+        w_full = np.concatenate([w_nodes, 0.5 * (w_nodes[self.edges[:, 0]] + w_nodes[self.edges[:, 1]])])
+        w = np.concatenate([w_full[:, 0], w_full[:, 1]])
+        h = 1e-2 * self.dt
+
+        def rate_of_value(value):
+            if not callable(value):
+                return (0.0, 0.0)
+            return lambda px, py, t: (np.asarray(value(px, py, t + h)) - np.asarray(value(px, py, t - h))) / (2 * h)
+        rates = {tag: rate_of_value(v) for tag, v in self.base_bc.items()}
+        held, free = sstep.held, sstep.free
+        _uh, _vh, ah = sstep.held_state(t0)
+        f0 = sstep.f_prev
+        fi = sstep.internal(sstep.u)[0]
+        mff = splu(sstep.Mff)
+
+        class _Rate:
+            def __init__(self, a):
+                self.a = a
+
+            def rate_of(self, _state):
+                return self.a
+
+        def response(alpha):
+            bc = dict(rates)
+            bc["interface"] = self._interface_values(x0, alpha)
+            problem = _flow.Transient(_flow.moved(fluid, x0), self.rho, self.mu, bc, None, None, t0)
+            problem.at_time(t0)
+            C = problem.oseen(u0 - w)
+            a_f, pressure, _m, _r = problem.solve(problem.M, problem.load - (problem.A + C) @ u0)
+            state = {"u": u0, "w": w, "pressure": pressure, "x": x0}
+            load = _interface_force(_Rate(a_f), state, fluid, self.edges, self.rho, self.mu, self.on, self.iface_f,
+                                    self.iface_s, self.pairs, self.n2s)
+            nodal = np.concatenate([load[:, 0], load[:, 1]])
+            a = np.zeros(sstep.size)
+            a[held] = ah
+            a[free] = mff.solve((f0 + nodal - fi)[free] - sstep.Mfh @ ah)
+            return a, nodal
+
+        alpha = np.zeros((len(self.iface_f), 2))
+        res_hist, out_hist, change = [], [], []
+        for k in range(self.iteration_limit + 1):
+            a, nodal = response(alpha)
+            out = self.d_of(a)
+            r = (out - alpha).ravel()
+            size_ = float(np.linalg.norm(out))
+            change.append(float(np.linalg.norm(r)) / max(size_, np.finfo(float).tiny))
+            if float(np.linalg.norm(r)) <= self.tol * size_ or not np.any(r):
+                break
+            if k == self.iteration_limit:
+                raise FsiConvergenceError(f"the consistent start did not converge in {self.iteration_limit} iterations "
+                                          f"(last change {change[-1]:.3e})", change)
+            res_hist.append(r)
+            out_hist.append(out.ravel())
+            V = [res_hist[i] - res_hist[i - 1] for i in range(len(res_hist) - 1, 0, -1)][:len(r)]
+            W = [out_hist[i] - out_hist[i - 1] for i in range(len(out_hist) - 1, 0, -1)][:len(r)]
+            while V:
+                Q, Rm = np.linalg.qr(np.stack(V, axis=1))
+                diag = np.abs(np.diag(Rm))
+                bad = np.nonzero(diag < _IQN_FILTER * max(float(diag.max()), np.finfo(float).tiny))[0]
+                if not len(bad):
+                    break
+                del V[int(bad.max())], W[int(bad.max())]
+            if V:
+                alpha = (out.ravel() + np.stack(W, axis=1) @ np.linalg.solve(Rm, -(Q.T @ r))).reshape(alpha.shape)
+            else:
+                alpha = alpha + _IQN_FIRST_RELAXATION * (out - alpha)
+        sstep.a = a
+        sstep.f_prev = f0 + nodal
+        self.start_iterations = len(change)
+        self.start_history = tuple(change)
 
     def d_of(self, flat):
         return np.stack([flat[:self.n2s], flat[self.n2s:]], axis=-1)[self.iface_s]
@@ -1323,7 +1430,7 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                            initial_velocity=None, initial_displacement=None, initial_solid_velocity=None,
                            fluid_region="fluid", solid_region="solid", coupling="iqn-ils", relative_tolerance=1e-6,
                            iteration_limit=100, reuse_steps=8, mesh_stiffness="area", restarts=2,
-                           spectral_radius=None):
+                           spectral_radius=None, consistent_start=False):
     """Transient fluid–structure interaction on one conforming mesh with a fluid and a solid region; returns a
     :class:`TransientFsi2DResult`.
 
@@ -1342,7 +1449,11 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     ``restarts`` times per step (0: never; the step's count is in ``coupling_restarts``, and when nothing restarts
     the result is the same, bit for bit, as with 0). ``spectral_radius`` selects the solid's time integration as in
     ``solve_st_venant_kirchhoff_dynamic_2d`` (None, the default: Newmark's average acceleration; a number in [0, 1]:
-    generalized-alpha, the fluid's force mixed between the two levels like any external force). More than
+    generalized-alpha, the fluid's force mixed between the two levels like any external force).
+    ``consistent_start``: False (default) starts the solid from the acceleration in equilibrium with its own loads
+    (no fluid force at time[0]); True solves the coupled accelerations at time[0] instead (the fluid's acceleration
+    problem on the start mesh and the solid's, iterated by IQN-ILS on the interface acceleration to
+    ``relative_tolerance``), so that a start loaded or moving begins with the fluid's force and added mass. More than
     ``iteration_limit`` iterations in an attempt, a
     failure after the last restart, or one at the prediction itself raise FsiConvergenceError naming the step and
     the cause (the fluid's or solid's own error chained); fluid and solid errors never escape on their own. The first step's prediction is d + dt v, later ones
@@ -1396,7 +1507,7 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     coupled = _Coupling(fluid, fmap, solid, smap, t, dt, rho, mu, prescribed_velocity, open_tags, lam, mus, rhos,
                         prescribed_displacement, body_force_density, initial_velocity, initial_displacement,
                         initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, mesh_stiffness,
-                        int(restarts), _spectral_radius(spectral_radius))
+                        int(restarts), _spectral_radius(spectral_radius), _flag(consistent_start, "consistent_start"))
     for step in range(1, len(t)):
         coupled.step(step)
     return coupled.result()
