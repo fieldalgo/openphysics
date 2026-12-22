@@ -415,7 +415,7 @@ parts:
   enclosure is built on, or `"all"`, every body before the enclosure in the part (enclosures and cavities
   made earlier included). Each body is named once (`CAD_SCHEMA` at `/around`); an empty list, or `"all"`
   with no body before it, is `CAD_ENCLOSURE` `empty`. **Implemented for the bodies of one part only:**
-  qualified IDs of an assembly are planned and refused with `CAD_ID_UNKNOWN` in this version.
+  qualified IDs of an assembly are planned (below) and refused with `CAD_ID_UNKNOWN` in this version.
 - `margin`: for a box, either one length or `{"x": [low, high], "y": [low, high], "z": [low, high]}`, each
   ≥ 0, added beyond the bounding box on each side; for a cylinder `{"radial", "axial": [low, high]}` beyond
   the smallest cylinder about `axis` (`"x"`, `"y"` or `"z"`, default `"z"`; only a cylinder has one, and a
@@ -436,6 +436,41 @@ faces: they carry no reference of their own, and section 6.3 says how they are s
 Refusals, `CAD_ENCLOSURE` with `params.reason`: `empty` (no body in `around`), `kernel` (`message`,
 `bodies` the kernel names), `invalid`, and `CAD_RANGE` for a margin outside [0, 1e6] mm, `params`
 `{"value", "value_mm", "limit_mm"}` (`value` in the document unit).
+
+**Planned: an enclosure around an assembly (stage 8d, second step).** Not in readers or the worker yet: until
+it is implemented, an assembly with the key below is refused as with any unknown key (`CAD_SCHEMA`). It is
+built after the part-level enclosure above has landed and passed, and reuses it.
+
+- **Where it lives.** An assembly gains an optional key `regions`, after `constraints`: a list of
+  enclosures `{"op": "enclosure", "id", "body", "shape", "around", "margin", "axis"?, "subtract"?}` with the
+  keys and rules above. A part definition cannot hold it, since a part definition replays on its own,
+  without the other instances (version 13 section 9). A cavity stays in its part definition, since it lies
+  within one body. The document version stays 16.
+- **Names.** `id` and `body` come from the assembly's `next_id`, so they are unique across the assembly
+  and never equal an instance ID. The region's body is named, wherever an assembly names a body, by the
+  region's `id` as qualifier: `enclosure12:body13`; its faces `enclosure12:body13/enclosure12/x_low` and
+  so on (the names above). No word is reserved, so every version 13 to 15 file, whatever its instance
+  IDs, opens unchanged.
+- **`around`.** Qualified body IDs of instances (`inst4:body3`), regions listed before it, or `"all"`
+  (every placed instance body and every earlier region).
+- **The box.** The worker places the instances by their stored placements (version 13 section 4), then
+  takes the exact axis-aligned box of the placed bodies, not the box of a turned box; the stored numbers
+  make it the same on every replay. When the constraint solve changes a placement, the region follows on
+  the next replay and its face names stay.
+- **`subtract` and shared faces.** With `subtract` the placed bodies are cut from the region. Its inner
+  faces lie on the instances' faces, so version 13 section 7 finds those contacts as between any two
+  bodies (bonded by default, `interfaces` to separate them), and section 6.3 applies unchanged. Without
+  `subtract` the overlap is refused as version 13 interference.
+- **Body order and pairs.** The region bodies come after every instance body (version 13 section 7), in
+  `regions` order. A pair is written in body order wherever version 13 writes one: a contact tag
+  `~inst4:body3|enclosure12:body13`, an `interfaces` entry
+  `{"bodies": ["inst4:body3", "enclosure12:body13"]}`, and the `bodies` of a refusal or of the reply's
+  `contacts`. Which list holds the
+  qualifier decides what it names, as for part definitions and instances (version 13 section 7): a region's
+  `id` is in neither. A region takes its own body entry (material, heat source, mesh size); it has no part
+  definition default.
+- **Editing.** Deleting an instance or region a later region names in `around` is `CAD_FEATURE_IN_USE`,
+  as for features.
 
 ### 6.2 `cavity`
 
