@@ -645,8 +645,9 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         initial inside area after each redistancing.
     surface_tension_scheme: "explicit" (the default) or "semi_implicit", which adds
         ``dt sigma int delta_eps (grad(u - u*) P) : (grad v P)`` (P = I - n n, u* the extrapolated velocity that
-        moved the interface): the implicit part of the interface displaced by the new velocity, so that steps above
-        the explicit capillary bound stay stable; it vanishes when u = u*.
+        moved the interface): the implicit part of the interface displaced by the new velocity; it vanishes when
+        u = u*. It delays the growth of spurious currents above the explicit capillary bound and does not stop it:
+        keep the step below that bound beyond a few tens of steps.
     redistancing: "geometric" (the default) or "interface_preserving", as in advect_level_set.
     newton_jacobian: "exact" (a new Jacobian every Newton solve; the default) or "reused" (one factorization per step
         at the step's first iterate, Newton corrections with it, a fresh factorization if a correction does not reduce
