@@ -30,7 +30,7 @@ import pytest
 import piezoelectric3d_cases as cases
 import piezoelectric_cases as pc
 from galerkin.mesh import Mesh
-from galerkin.mesh3d import box_mesh
+from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.piezoelectric import solve_piezoelectric
 from galerkin.piezoelectric3d import solve_piezoelectric_3d
 from refsol.piezoelectric import thickness_mode
@@ -94,6 +94,30 @@ def test_s2_quadratic_patch(dirichlet, record_property):
     if not dirichlet:
         assert eu1 > 1e-6
     # (a): registered P1 control > 1e-6 not met (1.8e-16), see the module docstring; reported only
+
+
+def test_s2_p1_control_on_a_disturbed_mesh(record_property):
+    """Registered after S2(a)'s control was exact by accident on a translation-invariant mesh: the all-Dirichlet
+    quadratic patch on 4 x 4 x 4 cells whose interior nodes move by up to 0.15 cell. P2 stays exact, P1 does not."""
+    voigt, tensors = cases.rotated_pzt4()
+    closed = cases.quadratic(tensors)
+    size = np.array([2e-3, 1.5e-3, 1e-3])
+    regular = box_mesh(*size, 4, 4, 4)
+    nodes = regular.nodes.copy()
+    inside = np.all((nodes > 1e-9) & (nodes < size - 1e-9), axis=1)
+    assert inside.sum() == 27
+    nodes[inside] += 0.15 * size / 4 * np.random.default_rng(0).uniform(-1, 1, (27, 3))
+    corners = nodes[regular.tets]
+    assert np.linalg.det(corners[:, 1:] - corners[:, :1]).min() > 0
+    mesh = Mesh3D(nodes, regular.tets, tagged_faces=regular.tagged_faces)
+    _, r2 = _patch(2, closed, voigt, dirichlet=True, mesh=mesh)
+    _, r1 = _patch(1, closed, voigt, dirichlet=True, mesh=mesh)
+    eu2, ep2 = rel(r2.displacement, closed.u(r2.dof_coordinates)), rel(r2.electric_potential,
+                                                                      closed.phi(r2.dof_coordinates))
+    eu1 = rel(r1.displacement, closed.u(r1.dof_coordinates))
+    record_property("errors", dict(p2_u=eu2, p2_phi=ep2, p1_u=eu1))
+    assert eu2 <= 1e-10 and ep2 <= 1e-10
+    assert eu1 > 1e-6
 
 
 def _thickness(order, kind, voigt=None):
