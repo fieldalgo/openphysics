@@ -67,6 +67,9 @@ Picard 단계로 시작해 정규화 잔차 1e-10까지 Newton 단계를 밟습�
   벡터 꼴 `["1 mm/s", "0 mm/s"]` 또는 `{"unit": "mm/s", "values": [1, 0]}`. 벽은 `[0, 0]`입니다.
 - **`traction`**: `{경계: 벡터}`, Pa, 바깥 법선 `n`에 대한 `sigma n`, 상수. 곧은 경계의 압력 출구는 `-p n`을 성분으로
   적습니다(`right`에서 `p = 2 Pa`이면 `["-2 Pa", "0 Pa"]`).
+  압력만 준 끝 옆에서는 발달한(푸아죄유) 흐름이 되지 않습니다. 발달한 흐름은 그 끝에 점성 전단 응력 μ ∂u/∂n도
+  있는데, 끝을 가로질러 달라지므로 상수 견인으로 적을 수 없습니다. 그런 끝 근처에서는 흐름이 휘니, 관심 영역을
+  끝에서 떨어뜨리려면 채널을 길게 하세요.
 - **`body_force_density`**: 상수 벡터, N/m³.
 - 경계 이름은 영역의 변, `boundary_tags` 태그, `outer`, 바깥 경계 선택입니다. 어느 키에도 없는 경계는 **응력 없음**
   (견인 0)이라 유체가 통과할 수 있으며, 각각 `physics.<n>.traction.<경계>`의 `I-DEFAULT-BOUNDARY`로 알립니다. 장애물
@@ -91,6 +94,12 @@ Picard 단계로 시작해 정규화 잔차 1e-10까지 Newton 단계를 밟습�
 둘이 아닌 벡터(`E-VALUE-FORM`), 두 키에 함께 있는 이름, 0 이하(`E-DOMAIN`)이거나 없는(`E-PROPERTY-MISSING`) 점성,
 배경 재료 없음, 평면 형상 블록, `{"type": "single"}`이 아닌 연구, `results.plots`. 메시 뒤: galerkin 자체 거부를
 `physics.<n>`의 `E-CONTRACT`로 그 문장 그대로(모든 곳이 지정된 경계의 0 아닌 알짜 유량, 끊긴 메시).
+
+## 한 번 메시하고 그 위에서 풀기(Python)
+
+`simcase.flow2d_mesh(doc)`는 `run`이 만드는 영역 메시(모서리 분할 전)와 `{영역: 재료}`를 `(mesh, {region: material})`로
+돌려주고, `simcase.solve_flow2d(doc, meshed)`는 그 위에서 풉니다: 모서리 분할, galerkin 풀이, 결과가 `run`의 배열과
+비트 단위로 같습니다(`tests/simcase/test_flow2d_exports.py`). 메시 변이 없는 경계 이름은 `run`처럼 둘 다 거부합니다.
 
 ## 결과
 
