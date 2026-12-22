@@ -1457,6 +1457,23 @@ def _st_venant_kirchhoff_dynamic():
         initial_displacement=np.zeros((n, 2)), initial_velocity=np.zeros((n, 2)))
 
 
+def _fsi_transient():
+    import numpy as np
+    from galerkin import _p2_geometry as p2
+    from galerkin.fsi import region_submesh, solve_transient_fsi_2d
+    import fsi_transient_cases as c
+    mesh = c.plate_cavity()
+    fluid, solid = region_submesh(mesh, "fluid")[0], region_submesh(mesh, "solid")[0]
+    nf, ns = p2.space(fluid).size, p2.space(solid).size
+    return solve_transient_fsi_2d, dict(
+        mesh=mesh, mass_density=c.RHO_F, dynamic_viscosity=c.MU_F,
+        prescribed_velocity={"left": (0.0, 0.0), "bottom": (0.0, 0.0), "top": (0.0, 0.0)}, youngs_modulus=c.E_S,
+        poisson_ratio=c.NU_S, solid_mass_density=c.RHO_S, prescribed_displacement={"clamp": (0.0, 0.0)},
+        time=np.array([0.0, 0.01]), body_force_density=(0.0, 0.0), initial_velocity=np.zeros((nf, 2)),
+        initial_displacement=np.zeros((ns, 2)), initial_solid_velocity=np.zeros((ns, 2)), relative_tolerance=1e-6,
+        iteration_limit=100)
+
+
 def _fluid_boundary_force_history():
     import numpy as np
     from galerkin.fsi import fluid_boundary_force_history, region_submesh
@@ -2526,6 +2543,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.fsi:solve_st_venant_kirchhoff_dynamic_2d": _st_venant_kirchhoff_dynamic,
                 "galerkin.fsi:fluid_boundary_force_history": _fluid_boundary_force_history,
                 "galerkin.fsi:fluid_boundary_force": _fluid_boundary_force,
+                # transient 2D FSI (2026-12-22)
+                "galerkin.fsi:solve_transient_fsi_2d": _fsi_transient,
                 # 3D Navier–Stokes (2026-12-15)
                 "galerkin.navier_stokes3d:solve_navier_stokes_3d": _navier_stokes_3d,
                 # 3D transient Navier–Stokes (2026-12-15)
