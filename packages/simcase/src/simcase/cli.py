@@ -350,7 +350,7 @@ def _optimize(args) -> int:
 
 
 def _uncertainty(args) -> int:
-    from .uncertainty import uncertainty, uncertainty_plan
+    from .uncertainty_analysis import uncertainty, uncertainty_plan
     try:
         plan = uncertainty_plan(args.spec)
     except DocumentError as exc:

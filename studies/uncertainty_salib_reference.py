@@ -8,7 +8,7 @@ Two steps, in two environments (SALib is not a dependency of any package or requ
     python studies/uncertainty_salib_reference.py salib   out.json ref.json # an environment with SALib 1.6.0
 
 ``export`` runs the G2 (Ishigami) and G3 (g-function) Sobol designs and the G3 Morris design through
-``simcase.uncertainty`` (tests/simcase/test_salib_reference.py names the same specs) and writes every
+``simcase.uncertainty`` (tests/simcase/test_uncertainty_salib.py names the same specs) and writes every
 replicate's outputs in SALib's layouts, with the SHA-256 of each array. ``salib`` runs SALib's
 ``sobol.analyze`` (``calc_second_order=False``) on each replicate and ``morris.analyze`` on the
 trajectories, and writes tests/simcase/uncertainty_salib_reference.json: the arrays' digests, SALib's
