@@ -399,13 +399,35 @@ def _time_derivatives(value, x, y, t, h, name):
     return vel, acc
 
 
+def _generalized_alpha(spectral_radius):
+    """(alpha_m, alpha_f, gamma, beta) of generalized-alpha for the high-frequency spectral radius rho_inf
+    (Chung and Hulbert 1993): second order, and the least dissipation at low frequency for that rho_inf."""
+    r = float(spectral_radius)
+    am, af = (2.0 * r - 1.0) / (r + 1.0), r / (r + 1.0)
+    gamma = 0.5 - am + af
+    return am, af, gamma, 0.25 * (1.0 - am + af) ** 2
+
+
+def _spectral_radius(value):
+    if value is None:
+        return None
+    if isinstance(value, str):
+        refuse_text("spectral_radius", value)
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, float, np.integer, np.floating)):
+        raise ValueError("spectral_radius must be None (Newmark's average acceleration) or a number in [0, 1]")
+    r = float(value)
+    if not np.isfinite(r) or r < 0.0 or r > 1.0:
+        raise ValueError("spectral_radius must be None (Newmark's average acceleration) or a number in [0, 1]")
+    return r
+
+
 class _Newmark:
     """The St. Venant–Kirchhoff Newmark (average acceleration) step with its state u, v, a kept between steps.
     ``trial`` solves one step without changing the state; ``accept`` commits a trial. The public dynamic solver and the
     transient coupling both step through it."""
 
     def __init__(self, mesh, lam, mu, rho, dt, prescribed_displacement, body_force_density, t0, initial_displacement,
-                 initial_velocity, nodal_load=None):
+                 initial_velocity, nodal_load=None, spectral_radius=None):
         self.solid = solid = _Solid(mesh, lam, mu)
         self.lam, self.mu, self.rho, self.dt = lam, mu, rho, dt
         self.n2 = n2 = solid.n2
@@ -442,6 +464,8 @@ class _Newmark:
         f0 = self.external(t0, None if nodal_load is None else self.nodal_at(t0))
         a[free] = splu(self.Mff).solve((f0 - self.internal(u)[0])[free] - self.Mfh @ ah)
         self.u, self.v, self.a, self.t = u, v, a, t0
+        self.alpha = None if spectral_radius is None else _generalized_alpha(spectral_radius)
+        self.f_prev = f0                # the external forces of the committed state (generalized-alpha mixes them)
 
     def _start(self, value, name):
         if value is None:
@@ -509,7 +533,9 @@ class _Newmark:
 
     def trial(self, t_new, nodal, step):
         """One Newmark step from the committed state to t_new with nodal loads (N + E, 2) or None; returns the new
-        state without committing it."""
+        state without committing it. With a spectral radius, a generalized-alpha step instead."""
+        if self.alpha is not None:
+            return self._trial_alpha(t_new, nodal, step)
         dt, M, held, free, solid = self.dt, self.M, self.held, self.free, self.solid
         u, v, a = self.u, self.v, self.a
         uh, vh, ah = self.held_state(t_new)
@@ -550,6 +576,57 @@ class _Newmark:
 
     def accept(self, state):
         self.u, self.v, self.a, self.t = state["u"], state["v"], state["a"], state["t"]
+        if "f_ext" in state:
+            self.f_prev = state["f_ext"]
+
+    def _trial_alpha(self, t_new, nodal, step):
+        """One generalized-alpha step (Chung and Hulbert 1993): M a_(n+1-am) + f_int(u_(n+1-af)) = f_ext mixed
+        (1 - af) f^(n+1) + af f^n, with x_(n+1-a) = (1 - a) x_(n+1) + a x_n and Newmark's update in beta, gamma."""
+        am, af, gamma, beta = self.alpha
+        dt, M, held, free, solid = self.dt, self.M, self.held, self.free, self.solid
+        u, v, a = self.u, self.v, self.a
+        uh, vh, ah = self.held_state(t_new)
+        # the mixed inertia term stands for the acceleration at the force level t_(n+1-af): the prescribed degrees of
+        # freedom take theirs there (mixing the exact accelerations of t_n and t_(n+1) with am would be first order)
+        ah_mid = self.held_state(t_new - af * dt)[2]
+        f_new = self.external(t_new, nodal)
+        f_mix = (1.0 - af) * f_new + af * self.f_prev
+        predictor = u + dt * v + (0.5 - beta) * dt * dt * a
+        c = 1.0 / (beta * dt * dt)
+        x = u + dt * v
+        x[held] = uh
+        history = []
+        for _it in range(_NEWTON_MAX):
+            acc = c * (x - predictor)
+            mixed = (1.0 - am) * acc + am * a
+            mixed[held] = ah_mid
+            xm = (1.0 - af) * x + af * u
+            fi, fi_abs = self.internal(xm)
+            R = (M @ mixed + fi - f_mix)[free]
+            forces = float(np.max((self.absM @ np.abs(mixed) + fi_abs + np.abs(f_mix))[free]))
+            operands = (1.0 - am) * c * (np.abs(x) + np.abs(predictor)) + abs(am) * np.abs(a)
+            rounding = _ROUNDING * float(np.max((self.absM @ operands + self.stiff)[free]))
+            largest = float(np.max(np.abs(R)))
+            norm = largest / max(forces, np.finfo(float).tiny)
+            history.append(norm)
+            if not np.isfinite(norm):
+                break
+            if largest <= max(_DYNAMIC_TOL * forces, rounding):
+                break
+            Je = solid.jacobian(xm[solid.dofs])
+            K = sp.csr_matrix((Je.ravel(), (self.rows, self.cols)), (self.size, self.size)).tocsc()
+            x[free] -= splu(((1.0 - af) * K[free][:, free] + (1.0 - am) * c * self.Mff).tocsc()).solve(R)
+        else:
+            raise SolidConvergenceError(f"the St. Venant–Kirchhoff Newton iteration did not converge in time step {step} "
+                                        f"(t = {t_new:.6g} s, last residual {history[-1]:.3e})", history)
+        if not np.isfinite(history[-1]):
+            raise SolidConvergenceError(f"the St. Venant–Kirchhoff Newton iteration diverged in time step {step} "
+                                        f"(t = {t_new:.6g} s)", history)
+        a_new = c * (x - predictor)
+        a_new[held] = ah
+        v_new = v + dt * ((1.0 - gamma) * a + gamma * a_new)
+        v_new[held] = vh
+        return {"u": x, "v": v_new, "a": a_new, "t": t_new, "newton": len(history) - 1, "f_ext": f_new}
 
     def displacement(self, x):
         return np.stack([x[:self.n2], x[self.n2:]], axis=-1)
@@ -557,7 +634,7 @@ class _Newmark:
 
 def solve_st_venant_kirchhoff_dynamic_2d(mesh, *, youngs_modulus, poisson_ratio, mass_density, time,
                                          prescribed_displacement, body_force_density=None, force_per_depth=None,
-                                         initial_displacement=None, initial_velocity=None):
+                                         initial_displacement=None, initial_velocity=None, spectral_radius=None):
     """Plane-strain St. Venant–Kirchhoff elastodynamics on ``mesh`` (straight-sided triangles, m), total
     Lagrangian, P2: rho u'' - div P(F) = b. Returns a :class:`StVenantKirchhoffDynamic2DResult`.
 
@@ -578,10 +655,18 @@ def solve_st_venant_kirchhoff_dynamic_2d(mesh, *, youngs_modulus, poisson_ratio,
     (N/m^3 per reference volume): a constant 2-vector or a callable (X, Y, t) -> (..., 2). force_per_depth: nodal
     loads (N per metre of depth) at the P2 degrees of freedom, an (N + E, 2) array or a callable t -> (N + E, 2).
     initial_displacement and initial_velocity: (N + E, 2) arrays (zero by default); the initial acceleration is the
-    one in equilibrium with them."""
+    one in equilibrium with them.
+    spectral_radius: None (default) for Newmark's average acceleration as above, or rho_inf in [0, 1] for
+    generalized-alpha (Chung and Hulbert 1993; alpha_m = (2 rho_inf - 1)/(rho_inf + 1), alpha_f =
+    rho_inf/(rho_inf + 1), gamma = 1/2 - alpha_m + alpha_f, beta = (1 - alpha_m + alpha_f)^2 / 4): second order,
+    and a mode with omega dt -> infinity is multiplied by about -rho_inf per step, so the step-to-step oscillation
+    that a wrong start or a stiff mode leaves is damped; rho_inf = 1 damps nothing (it is not the same arithmetic as
+    None: the internal forces are taken at the mid level). The balance M a_(n+1-alpha_m) + f_int(u_(n+1-alpha_f)) =
+    (1 - alpha_f) f^(n+1) + alpha_f f^n is solved by Newton's method with the tangent (1 - alpha_f) K +
+    (1 - alpha_m)/(beta dt^2) M, to the stopping rule above."""
     for name, value in (("prescribed_displacement", prescribed_displacement), ("body_force_density", body_force_density),
                         ("force_per_depth", force_per_depth), ("initial_displacement", initial_displacement),
-                        ("initial_velocity", initial_velocity), ("time", time)):
+                        ("initial_velocity", initial_velocity), ("time", time), ("spectral_radius", spectral_radius)):
         refuse_text(name, value)
     if not isinstance(mesh, Mesh):
         raise ValueError("mesh must be a galerkin.mesh.Mesh")
@@ -597,7 +682,8 @@ def solve_st_venant_kirchhoff_dynamic_2d(mesh, *, youngs_modulus, poisson_ratio,
     stepper = _Newmark(mesh, lam, mu, rho, dt, prescribed_displacement, body_force_density, t[0],
                        initial_displacement, initial_velocity,
                        None if force_per_depth is None else (lambda tk: force_per_depth(tk) if callable(force_per_depth)
-                                                             else force_per_depth))
+                                                             else force_per_depth),
+                       spectral_radius=_spectral_radius(spectral_radius))
     n2 = stepper.n2
     displacements, velocities = [stepper.u.copy()], [stepper.v.copy()]
     kinetic, strain = [stepper.kinetic(stepper.v)], [stepper.strain_energy(stepper.u)]
@@ -972,7 +1058,8 @@ class _Coupling:
 
     def __init__(self, fluid, fmap, solid, smap, t, dt, rho, mu, prescribed_velocity, open_tags, lam, mus, rhos,
                  prescribed_displacement, body_force_density, initial_velocity, initial_displacement,
-                 initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, mesh_stiffness, restarts=2):
+                 initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, mesh_stiffness, restarts=2,
+                 spectral_radius=None):
         from . import _transient_flow as _flow
         self.fluid, self.fmap, self.solid, self.smap = fluid, fmap, solid, smap
         self.t, self.dt, self.rho, self.mu = t, dt, rho, mu
@@ -991,7 +1078,7 @@ class _Coupling:
         self.edges = edges = np.asarray(_p2.space(fluid).edges)
         self.on = _tag_dofs(fluid, edges, ("interface",))
         self.sstep = sstep = _Newmark(solid, lam, mus, rhos, dt, prescribed_displacement, body_force_density, t[0],
-                                      initial_displacement, initial_solid_velocity)
+                                      initial_displacement, initial_solid_velocity, spectral_radius=spectral_radius)
         self.n2s = sstep.n2
         x0 = self.positions(self.d_of(sstep.u))
         self.n2f = n2f = len(fluid.nodes) + len(edges)
@@ -1235,7 +1322,8 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                            poisson_ratio, solid_mass_density, prescribed_displacement, time, body_force_density=None,
                            initial_velocity=None, initial_displacement=None, initial_solid_velocity=None,
                            fluid_region="fluid", solid_region="solid", coupling="iqn-ils", relative_tolerance=1e-6,
-                           iteration_limit=100, reuse_steps=8, mesh_stiffness="area", restarts=2):
+                           iteration_limit=100, reuse_steps=8, mesh_stiffness="area", restarts=2,
+                           spectral_radius=None):
     """Transient fluid–structure interaction on one conforming mesh with a fluid and a solid region; returns a
     :class:`TransientFsi2DResult`.
 
@@ -1252,7 +1340,10 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     more than tenfold between two iterates, or whose fluid or solid trial fails (a Newton failure, or a moved fluid
     mesh that inverts a triangle), restarts the step from the prediction with no columns and relaxation 0.1, at most
     ``restarts`` times per step (0: never; the step's count is in ``coupling_restarts``, and when nothing restarts
-    the result is the same, bit for bit, as with 0). More than ``iteration_limit`` iterations in an attempt, a
+    the result is the same, bit for bit, as with 0). ``spectral_radius`` selects the solid's time integration as in
+    ``solve_st_venant_kirchhoff_dynamic_2d`` (None, the default: Newmark's average acceleration; a number in [0, 1]:
+    generalized-alpha, the fluid's force mixed between the two levels like any external force). More than
+    ``iteration_limit`` iterations in an attempt, a
     failure after the last restart, or one at the prediction itself raise FsiConvergenceError naming the step and
     the cause (the fluid's or solid's own error chained); fluid and solid errors never escape on their own. The first step's prediction is d + dt v, later ones
     d + dt (3 v^n - v^(n-1)) / 2 from the solid velocity.
@@ -1271,7 +1362,7 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                         ("body_force_density", body_force_density), ("initial_velocity", initial_velocity),
                         ("initial_displacement", initial_displacement), ("initial_solid_velocity", initial_solid_velocity),
                         ("time", time), ("iteration_limit", iteration_limit), ("reuse_steps", reuse_steps),
-                        ("restarts", restarts)):
+                        ("restarts", restarts), ("spectral_radius", spectral_radius)):
         refuse_text(name, value)
     from . import _transient_flow as _flow
     if not isinstance(mesh, Mesh):
@@ -1305,7 +1396,7 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     coupled = _Coupling(fluid, fmap, solid, smap, t, dt, rho, mu, prescribed_velocity, open_tags, lam, mus, rhos,
                         prescribed_displacement, body_force_density, initial_velocity, initial_displacement,
                         initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, mesh_stiffness,
-                        int(restarts))
+                        int(restarts), _spectral_radius(spectral_radius))
     for step in range(1, len(t)):
         coupled.step(step)
     return coupled.result()
