@@ -2416,6 +2416,10 @@ fn study_mesh_keys(kind: &str) -> &'static [&'static str] {
 }
 /// The study kinds that take `element_order` from version 16 on (version 16 section 15.1).
 const ELEMENT_ORDER_KINDS: [&str; 2] = ["structural", "thermo_structural"];
+/// The first document version whose studies take `element_order` (version 16 section 15.1). It is one
+/// constant so that moving the key to a later version, should version 16 be released without it, is one
+/// change (version 16 section 11).
+const ELEMENT_ORDER_SINCE: u64 = 16;
 /// The keys that follow a study's `element_order`: its mesh settings, then its coupling (version 15
 /// section 5, version 16 section 15.1).
 const AFTER_ELEMENT_ORDER: [&str; 4] = ["mesh", "electric_mesh", "heat_mesh", "coupling"];
@@ -2554,7 +2558,7 @@ fn check_study(x: &Value, q: &str, grammar: u64, assembly: bool) -> Result<()> {
     })?;
     let allowed = if grammar >= 14 { coupling_keys(kind) } else { None };
     let meshes: &[&str] = if grammar >= 15 { study_mesh_keys(kind) } else { &[] };
-    let ordered = grammar >= 16 && ELEMENT_ORDER_KINDS.contains(&kind);
+    let ordered = grammar >= ELEMENT_ORDER_SINCE && ELEMENT_ORDER_KINDS.contains(&kind);
     let mut optional = study_optional(kind).to_vec();
     if ordered {
         optional.push("element_order");
