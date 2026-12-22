@@ -919,18 +919,20 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FATIGUE-UNBOUNDED of results.fatigue (an infinite Miner sum): 81 until then.
     # W-LAMINAR-LIMIT of flow.navier_stokes2d (a pipe or channel above the laminar range) and
     # W-PRESCRIBED-FLOW of the 2D flow kinds (the solved flow rate is off the prescribed one): 82 until then.
-    assert len(codes) == 88
+    assert len(codes) == 89
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 29
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 30
     # The conjugate heat kinds add W-CELL-PECLET-UNSTABILIZED, W-CELL-PECLET-P1-SUPG (the engine's documented
     # Peclet limits) and W-BACKFLOW-TEMPERATURE (fluid entering where no temperature is given): 79 and 20 until then.
     assert len(codes) == 83
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 24
     # Peclet limits) and W-BACKFLOW-TEMPERATURE (fluid entering where no temperature is given): 79 and 20 until then;
-    # W-ENERGY-BALANCE (a relative energy balance above 1e-2): 82 and 23 until then.
-    assert len(codes) == 84
+    # W-ENERGY-BALANCE (a relative energy balance above 1e-2): 82 and 23 until then;
+    # W-CURRENT-STEP of em.transient_eddy3d (a current step from rest under BDF2 started after one backward-Euler
+    # step): 83 and 24 until then.
+    assert len(codes) == 85
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 25
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 26
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1434,6 +1436,10 @@ STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY = {
     "participation_factor": "kg^(1/2)", "effective_mass": "kg", "effective_mass_ratio": "1",
     "modal_coordinate": "kg^(1/2) m", "base_shear": "N", "displacement_spectral_density": "m^2/Hz",
     "acceleration_spectral_density": "m^2/s^3", "miner_sum": "1", "repeats_to_failure": "1"}
+#: the registry addition of simcase's em.transient_eddy3d documents: the backward-Euler steps before BDF2 starts
+TRANSIENT_EDDY3D_MENUS = {"backward_euler_step_count": ("1",)}
+#: the outputs of simcase's em.transient_eddy3d documents: the sources' work and the relative energy balance
+TRANSIENT_EDDY3D_OUTPUT_ONLY = {"source_work": "J", "relative_energy_balance": "1"}
 #: the outputs of simcase's piezoelectric.modes3d documents: the coupling of a resonance/antiresonance pair and the
 #: modal assurance criterion of its shapes
 PIEZO_MODES_DOCUMENT_OUTPUT_ONLY = {"electromechanical_coupling_factor": "1", "modal_assurance_criterion": "1"}
@@ -1646,7 +1652,8 @@ def test_r11_every_menu_equals_the_design_table():
               FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, RAY_MENUS, RAY_OUTPUT_ONLY, APPLIED_FIELD_MENUS,
               CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS, THERMOELECTRIC_MENUS, MOISTURE_MENUS,
               MOISTURE_OUTPUT_ONLY, STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY, DUCT_FLOW_MENUS, FRAME_SPRING_MENUS,
-              TRANSIENT_FLOW_OUTPUT_ONLY, EXPLICIT_CONTACT_MENUS)
+              TRANSIENT_FLOW_OUTPUT_ONLY, EXPLICIT_CONTACT_MENUS, TRANSIENT_EDDY3D_MENUS,
+              TRANSIENT_EDDY3D_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1667,7 +1674,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
                        **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS, **THERMOELECTRIC_MENUS,
-                       **MOISTURE_MENUS, **FRAME_SPRING_MENUS, **EXPLICIT_CONTACT_MENUS}.items():
+                       **MOISTURE_MENUS, **FRAME_SPRING_MENUS, **EXPLICIT_CONTACT_MENUS,
+                       **TRANSIENT_EDDY3D_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1686,7 +1694,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
                        **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **MOISTURE_OUTPUT_ONLY,
-                       **STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY}.items():
+                       **STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY,
+                       **TRANSIENT_EDDY3D_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2270,7 +2279,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("wall_force_per_depth").unit == "N/m"
     # explicit-dynamics contact adds the four bases of EXPLICIT_CONTACT_MENUS and the statistic name minimum_gap:
     # 587 and 768 until then.
-    assert len(units._ENTRIES) == 635 and len(names) == 879
+    # simcase's em.transient_eddy3d documents add backward_euler_step_count (document; TRANSIENT_EDDY3D_MENUS), the
+    # maximum_ statistic of magnetic_flux_density, and source_work and relative_energy_balance (results): 591 and 773
+    # until then.
+    assert units.quantity("backward_euler_step_count").places == ("document",)
+    assert "result" in units.quantity("maximum_magnetic_flux_density").places
+    assert units.quantity("source_work").places == units.quantity("relative_energy_balance").places == ("result",)
+    assert len(units._ENTRIES) == 638 and len(names) == 883
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

@@ -269,6 +269,8 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 `mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`,
 `mechanics.response_spectrum3d`와 `mechanics.random_vibration3d`의 `W-MODES-INCOMPLETE`,
 `results.fatigue`의 `W-FATIGUE-UNBOUNDED`, `simcase validate`의 `W-MESHER-MISSING`, 유동 문서의 `W-LAMINAR-LIMIT`과 `W-PRESCRIBED-FLOW`입니다. 이 모듈은 그중 16개를
+`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `simcase validate`의 `W-MESHER-MISSING`입니다. 이 모듈은 그중 16개를
+`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `em.transient_eddy3d`의 `W-CURRENT-STEP`입니다. 이 모듈은 그중 16개를
 냅니다(`E-VALUE-FORM`과 `E-GAIN`은 `convert_array`와 `convert_complex`에서).
 
 **fix**는 닫힌 목록에서만 나옵니다: 복합 단위 안의 `degC`를 `K`로, 빠진 공백
@@ -350,6 +352,9 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 주었습니다. 또 `stoichiometric_number`, `reaction_order`, `electron_number`(문서)와 결과 `overpotential`(V,
 메뉴 `mV V`, `maximum_`), `relative_charge_balance`, `relative_species_balance`, 진단
 `W-NEGATIVE-CONCENTRATION`을 더했습니다.
+
+`em.transient_eddy3d`의 포화 철심은 `backward_euler_step_count`(문서, 1부터의 개수), `magnetic_flux_density`의
+`maximum_` 통계(결과 `maximum_magnetic_flux_density`), 진단 `W-CURRENT-STEP`을 더했습니다.
 
 메뉴 일부:
 

@@ -301,6 +301,8 @@ loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT
 documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-MODES-INCOMPLETE` of
 `mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of `results.fatigue`, `W-MESHER-MISSING` of `simcase validate`, and
 `W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents. This module raises 16 of them
+documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, and `W-MESHER-MISSING` of `simcase validate`. This module raises 16 of them
+documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, and `W-CURRENT-STEP` of `em.transient_eddy3d`. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English.
 
@@ -404,6 +406,10 @@ the symbol `mmol` was added, and there is no litre), `diffusion_coefficient` (`c
 (document), and the results `overpotential` (V, menu `mV V`, `maximum_`),
 `relative_charge_balance` and `relative_species_balance`, and the diagnostic
 `W-NEGATIVE-CONCENTRATION`.
+
+The saturable iron of `em.transient_eddy3d` added `backward_euler_step_count` (document, a count from 1), the
+`maximum_` statistic to `magnetic_flux_density` (the result `maximum_magnetic_flux_density`), and the diagnostic
+`W-CURRENT-STEP`.
 
 Selected menus:
 

@@ -435,7 +435,8 @@ REFUSALS = [  # (physics changes, study, material changes, code, path)
     ({}, None, {"electrical_conductivity": "-1 S/m"}, "E-DOMAIN", "materials.copper.electrical_conductivity"),
     ({}, None, {"relative_permeability": {"re": 2, "im": 1}}, "E-CONTRACT", "materials.copper.relative_permeability"),
     ({}, None, {"bh_model": {"type": "frohlich", "initial_relative_permeability": 1000,
-                             "saturation_flux_density": "1.5 T"}}, "E-CONTRACT", "materials.copper.bh_model"),
+                             "saturation_flux_density": "1.5 T"}, "relative_permeability": 2}, "E-CONTRACT",
+     "materials.copper.relative_permeability"),
 ]
 
 
