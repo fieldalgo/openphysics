@@ -58,8 +58,10 @@ A conducting body that is not named among the `conductors` carries its eddy curr
 Where such a body touches a wall that varies in time, the wall sets its electric field: it is not an insulated body there.
 
 **Holes through the mesh.** A void shaped like a ring leaves the field matrix singular. A coil whose current goes through it has no finite inductance, as around a core
-of infinite permeability, and is **refused by name with its ampere-turns** before anything is factorized. Mesh the void with its material. Other
-problems on such a mesh are solved. The test reads the faces of the mesh in integers and takes 0.7 s for 138,861 edges. As a safety net every field solve must reach a relative
+of infinite permeability, and is **refused by name with its ampere-turns** before anything is factorized. Mesh the void with its material; if coils in series
+cancel there, give them as one coil with the sum of their current densities. Other
+problems on such a mesh are solved. The test reads the faces of the mesh in integers and takes 0.7 s for 138,861 edges with the default `tree="bfs"`. With `"dfs"` it can take much longer: 11 s instead of
+0.2 s on an unstructured mesh of 48,033 edges. As a safety net every field solve must reach a relative
 residual of 1e-8, or the run stops with `CircuitFieldSolveError`; sound models stayed below 4e-12.
 
 ## Inputs
@@ -138,11 +140,12 @@ times: a one-way coupling would fail.
 | V10 | Injected faults: coil's reaction, sign of the induced current, conductance, unconverged trial, a wrong BDF2 coefficient, too few iterations | each ≥ 10 times its gate; order < 1.5; named error | ≥ 19 times; −5.8; met |
 | V11, V12 | Identical bytes in one process and a fresh one; refusals by name | met | met |
 | V13 | Reciprocity of B's four branches: unit responses at three coefficients; currents of exchanged branches | ≤ 1e-10 | 6.5e-15; 4.8e-14 |
-
 | V14 | A ring void: a coil through it; a coil beside it and a post, unit responses against a solve without a gauge; between two trees; a conducting ring driven by walls, likewise | refused; ≤ 1e-8; ≤ 1e-10; ≤ 1e-8 | met; 1.1e-14; 2.2e-13; 5.4e-13 |
 | V14 | Number of holes of seven meshes, 0 to 2; both checks switched off | exact; ≥ 10 times wrong | met; −1.7e7 H instead of 1.1e-7 H |
+| V15 | A void in the bore of a coaxial coil, the model turned and scaled by 1e−6 and 1e6; an unstructured mesh; one turn through a void beside 1e8 turns elsewhere; two coils whose links cancel, as one coil | solved, ≤ 1e-10; solved; refused; ≤ 1e-8 | 8.1e-15; met; met; 1.6e-15 |
 
-V14 was registered after an independent review had found that a coil through a hole gave such a value without an error.
+V14 was registered after an independent review had found that a coil through a hole gave such a value without an error, V15 after its
+re-check had found that the first form of the test refused sound models.
 
 The causes of the misses were found after the result (*post hoc*); no gate was changed.
 
