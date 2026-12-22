@@ -339,7 +339,7 @@ Refusals, `CAD_REPAIR` at `/commands/<i>` with `params.reason`, the first that a
 | Reason | When | Extra `params` |
 |---|---|---|
 | `unsupported` | above | `key`, `value`, `tolerance_mm` |
-| `open` | the body is still open after the feature | `free_edges`, `largest_gap_mm`, `repairable_at_mm` (section 4.4) |
+| `open` | the body is still open after the feature | `free_edges`, `largest_gap_mm`, `repairable_at_mm` (section 4.4), and `measured_on`: `"result"`, or `"import"` when the repaired body cannot be measured (the kernel's open-edge count fails on it) and the keys are the imported body's |
 | `invalid` | the result fails the validity check, or is closed and valid but encloses no volume: its volume cannot be measured or is at most 1e-9 of the cube of its bounding-box diagonal (`checks` then holds `"volume"`) | `checks`, `message`, and `volume_mm3` (`null` when it cannot be measured) for `"volume"` |
 | `kernel` | the kernel refuses | `message`, and `faces` and `edges` the kernel names (references or tags; empty when it names none) |
 

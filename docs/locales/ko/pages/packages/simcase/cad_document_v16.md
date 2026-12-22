@@ -309,7 +309,7 @@ code에만 줍니다. 이 표에 없는 code는 나중 커널과 함께 올 수 
 | 이유 | 언제 | 더하는 `params` |
 |---|---|---|
 | `unsupported` | 위 | `key`, `value`, `tolerance_mm` |
-| `open` | 형상 뒤에도 바디가 열려 있음 | `free_edges`, `largest_gap_mm`, `repairable_at_mm`(4.4절) |
+| `open` | 형상 뒤에도 바디가 열려 있음 | `free_edges`, `largest_gap_mm`, `repairable_at_mm`(4.4절), 그리고 `measured_on`: `"result"`, 또는 고친 바디를 잴 수 없어(커널의 열린 모서리 세기가 실패) 키가 가져온 바디의 것이면 `"import"` |
 | `invalid` | 결과가 유효성 검사를 통과하지 못하거나, 닫히고 유효하지만 부피를 감싸지 않음: 부피를 잴 수 없거나 경계 상자 대각선 세제곱의 1e-9 이하(이때 `checks`에 `"volume"`) | `checks`, `message`, 그리고 `"volume"`이면 `volume_mm3`(잴 수 없으면 `null`) |
 | `kernel` | 커널이 거부함 | `message`, 그리고 커널이 가리킨 `faces`와 `edges`(참조나 태그, 가리킨 것이 없으면 빈 목록) |
 
