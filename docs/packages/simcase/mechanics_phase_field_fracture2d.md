@@ -94,6 +94,31 @@ A segment's ends may lie on the boundary of the domain (the closed domain counts
 The held band raises the energy of the initial crack above Gc times its length: in the example, the band's
 fracture energy at the first factor is 1.14 J/m against Gc a = 0.81 J/m, 1.41 times.
 
+## Mesh resolution
+
+The engine resolves the damage band only on triangles whose longest edge h_e is at most l/2, and the document
+uses that bound and no other (the band rule of [phase-field fracture](../galerkin/phase_field_fracture2d.md)):
+h_e ≤ l/2 wherever a crack starts or may run. Coarser meshes give these, by code and path:
+- no triangle at all with h_e ≤ l/2: the engine's refusal, `E-DOMAIN` at `physics.<name>.length_scale`;
+- before the solve, the longest edge of the mesh above l/2: `W-RESOLUTION` at `mesh`, with the ratio. A mesh fine
+  only along the expected path gives it too; it is a reminder, not a refusal;
+- after the solve, a load step that leaves a damaged triangle (d ≥ 0.5 at a node) longer than l/2: `W-RESOLUTION`
+  at `physics.<name>.load_factors`, naming the steps (counted from 0) and the largest ratio. This one says the
+  crack ran where the mesh is too coarse, so the fields there are not resolved.
+
+The shipped example has l = 0.06 mm, so h_e ≤ 0.03 mm near the crack. Its control grades the triangles from
+0.012 mm along the path to 0.1 mm beyond 0.3 mm from it, and the run gives both warnings:
+
+```text
+W-RESOLUTION at mesh: the longest triangle edge is 1.51 length_scale (above 0.5): ...
+W-RESOLUTION at physics.crack.load_factors: load steps [2] leave damaged triangles (damage >= 0.5 at a node)
+  longer than 0.5 length_scale (largest 0.533); ...
+```
+
+At its last factor (1.6, step 2) the crack reaches triangles of 0.533 l at the edge of the graded zone. To trust
+the fields there, raise the control's `refinement_distance` or lower its `far` size until the second warning goes: with
+`refinement_distance` 0.6 mm it goes and only the first remains (40 s on one thread).
+
 ## Run
 
 The runner meshes once and, before any solve:
