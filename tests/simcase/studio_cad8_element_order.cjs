@@ -12,7 +12,10 @@ const fixture=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v16_element_or
 let O,K;
 test.before(async()=>{O=await import(root+'workspace-cad-element-order.mjs');K=await import(root+'workspace-cad-ko.mjs');});
 
-test('the unknowns at each order: three per node, the edges estimated as nodes plus tetrahedra',()=>{
+test('the unknowns at each order: three per node, the edges from Euler\'s relation',()=>{
+ // the shared fixture's plate meshed at 3 mm: 122 nodes, 315 tetrahedra, 216 boundary triangles; the server's run
+ // at order 2 added 544 edge nodes, which Euler's relation gives exactly for one body
+ assert.deepEqual(O.orderUnknowns({nodes:122,tetrahedra:315,triangles:216},'structural'),{first:366,second:3*(122+544),heat:null,about:true});
  assert.equal(O.orderUnknowns(null,'structural'),null);
  assert.deepEqual(O.orderUnknowns({nodes:1000,tetrahedra:5000},'structural'),{first:3000,second:21000,heat:null,about:true});
  assert.deepEqual(O.orderUnknowns({nodes:1000,tetrahedra:5000},'thermo_structural').heat,{first:1000,second:7000});
