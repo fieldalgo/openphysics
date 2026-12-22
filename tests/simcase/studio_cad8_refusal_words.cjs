@@ -88,3 +88,16 @@ test('a damaged IGES Global or Directory section is worded as a damaged file',()
  assert.match(d.en,/a line of its Directory section, which lists everything in the file, is missing/);assert.match(d.ko,/디렉터리 구역의 줄이 빠졌거나/);
  assert.match(R('CAD_IMPORT',{reason:'read'}).en,/the STEP reader cannot read the file/);
 });
+
+test('a closed solid whose stated unit cannot be read is listed and cannot be ticked',async()=>{
+ const D=await import(base+'workspace-cad-import-diagnostics.mjs');
+ const box={min:[0,0,0],max:[10,10,10]};
+ const solid=(item,extra={})=>({item,occurrence:[0],name:`s${item}`,names:['part'],closed:true,faces:6,file_faces:6,
+  measure:{volume:1000,area:600,bbox:box,faces:6},...extra});
+ const reply={solids:[solid(24),solid(30)],issues:[{code:'unit_unreadable',item:24,message:'#3 has an SI prefix that does not exist'},
+  {code:'unit_missing',item:30,message:'no unit'}]};
+ const {rows}=D.diagnoseReply(reply);
+ assert.deepEqual(rows.map(r=>[r.item,r.pickable,r.status,r.severity]),[[24,false,'blocked','blocks'],[30,true,'ok','check']]);
+ assert.deepEqual(D.STATUS_WORDS.blocked,['✕','Cannot be imported','가져올 수 없음']);
+ assert.equal(D.diagnosisSummary({rows}).importable,1);
+});
