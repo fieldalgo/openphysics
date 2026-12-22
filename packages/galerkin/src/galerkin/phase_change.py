@@ -14,7 +14,7 @@ the latent heat. Each backward-Euler step solves
 
 by a semismooth Newton method with a backtracking line search, K1 the P1 stiffness of
 k = 1 (K1 u is evaluated edge by edge: one flux K1_ij (u_j - u_i) per edge, used with
-both signs, so its node sum is zero), M the lumped (default) or consistent P1 mass of
+both signs, so each pair cancels exactly), M the lumped (default) or consistent P1 mass of
 density 1, Hc the convection edge mass, B its ambient load, G the outward prescribed
 flux load and F the source load. Dirichlet nodes hold H = H(T_D). Cartesian (planar) only, constant boundary data and
 source, no region tables; 1D problems are solved on a one-cell strip.
@@ -259,8 +259,9 @@ def _edge_form(K1, n):
     """K1 with each diagonal set to minus its row's off-diagonal sum, and its upper edges (i, j, K1_ij).
 
     The conduction residual is then sum over edges of K1_ij (u_j - u_i), added to row i and subtracted
-    from row j: the same as K1 u in exact arithmetic, but its node sum is exactly zero and rounding
-    sees differences of u rather than u. With u near k x 10 K, K1 u lost about 1e-11 of a step's
+    from row j: the same as K1 u in exact arithmetic. Each pair of fluxes cancels exactly; only the
+    additions into a row round, so the node sum is of the order of eps x sum |f_ij|, which depends on
+    differences of u rather than u. With u near k x 10 K, K1 u lost about 1e-11 of a step's
     heat to rounding; the edge form keeps it near 1e-13.
     """
     c = K1.tocoo()
