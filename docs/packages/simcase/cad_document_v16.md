@@ -9,7 +9,7 @@ first round: what a STEP file brings into a model (stage 8b), the operations tha
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 Studio and the CAD worker do not read or write version 16 yet. The tracks of section 13 implement it, and
 the acceptance cases are registered apart from them (section 12). The user decided Q3, Q5 and Q9 on 2026-12-22
-(stay within the pinned kernel), and the coordinator Q1, Q6 to Q8 and Q12; Q2, Q4, Q10, Q11 and Q13 wait for tracks B, C and F
+(stay within the pinned kernel), and the coordinator Q1, Q4, Q6 to Q8 and Q12; Q2, Q4a, Q10, Q11 and Q13 wait for tracks B, C and F
 (section 14). A later change may amend this page. The amending change must edit this
 page, its Korean counterpart and the affected tests together.
 
@@ -282,18 +282,25 @@ A body that needs nothing is not refused: the feature is kept, changes nothing a
 features by size, at least one of the three sizes given (`CAD_SCHEMA` otherwise), each > 0 and at most the
 body's bounding-box diagonal (`CAD_RANGE`):
 
-- **holes**: a hole is a set of faces that the kernel's face deletion can remove as one, whose wall is one
-  or more cylindrical faces of one axis and radius r, with 2r ≤ `holes_mm`, together with its bottom (a
-  plane or cone) when it is blind. Through and blind holes are both found; a counterbore is two holes.
-- **fillets**: a blend face (a cylinder or torus face whose two long edges are tangent to its neighbours)
-  of radius ≤ `fillets_mm`, with the corner faces that join it to other blends.
-- **chamfers**: a planar face between two neighbours whose width across, measured from edge to edge, is
-  ≤ `chamfers_mm` and whose two long edges are the only edges it shares with them.
+- **holes**: a hole is a set of cylindrical faces of one radius r on one axis (the kernel's `common_axis`)
+  that form a closed ring by adjacency (`face_neighbours`), each end of the ring bounded by circular edges
+  (`edge_circle`: a full circle or arcs that join into one), with 2r ≤ `holes_mm`, together with its bottom
+  (a plane or cone on the same axis) when it is blind. A hole is told from a boss by the kernel's
+  `classify_point` at a point on the axis within the ring: outside the body is a hole, inside it a boss,
+  which is not removed. Through and blind holes are both found; a counterbore is two holes.
+- **fillets**: a blend face, a cylinder or torus face (`face_surface`) of radius (a torus's minor radius)
+  ≤ `fillets_mm` with exactly two neighbours besides its corner faces, tangent to each along the edges it
+  shares with it, with the corner faces (a sphere or torus) that join it to other blends. The kernel has no
+  tangency call: the worker compares the two surfaces' normals at points of each shared edge, within an
+  angle tolerance the worker sets and reports in the reply's `params` (Q4a).
+- **chamfers**: a planar face between two neighbours whose width across, measured by the worker as the
+  distance between its two long edges, is ≤ `chamfers_mm` and whose two long edges are the only edges it
+  shares with them.
 - `keep`: face references (version 5 and 7) never removed, such as a hole a condition needs. A group
   (below) any of whose faces is in `keep` is kept whole, so a hole's wall is never left without its bottom.
 
 The faces are chosen at replay, from the body as it is, in face order: the same body and sizes give the
-same choice. They are removed by the kernel's face deletion, which closes each gap by extending the
+same choice. They are removed by the kernel's face deletion (`delete_faces`, one call per group), which closes each gap by extending the
 neighbours; a gap the neighbours cannot close is refused (`kernel`). The neighbours keep their sources
 (modified); the removed faces lose theirs. Each hole, fillet (with its corner faces) or chamfer found is
 one **group**, removed or kept whole. The reply lists the groups found, removed and kept:
@@ -305,10 +312,20 @@ Refusals, `CAD_DEFEATURE` with `params.reason`: `too_many` (more than the limit 
 `limit`), `kernel` (`message`, `group` and `faces`: the group that could not be removed), `disconnected`
 (the result falls into pieces; `pieces`), `invalid`. Nothing found is not refused: `"removed": []`.
 
-**Recognition.** The pinned kernel has no public feature recognition for the CAD route; the rules above are
-stated so the worker can find these faces from the face kinds, radii and adjacency it already reads.
-Whether the kernel's hole and blend recognition (if any is public) should be used instead, and how a hole
-that meets a fillet is counted, is **question Q4**.
+**Recognition (Q4).** The pinned kernel has no public feature recognition, and no call that tells a convex
+edge from a concave one. The rules above are the worker's, on the kernel's public face classification and
+adjacency (`face_surface`, `face_neighbours`, `face_edge_indices`, `edge_circle`, `common_axis`,
+`classify_point`) and its face deletion; the kernel's own fillet records (`rounds`) cover only fillets it
+built itself, so they are not used. Not found in this version: holes and fillets on spline faces (which
+have no analytic surface), variable-radius fillets, bosses, ribs and slots. Features that meet are not
+separated: a hole that meets a fillet is two groups, removed in face order, and a removal the kernel cannot
+make is refused (`kernel`). The normals' angle tolerance and the position of the axis point given to
+`classify_point` are set after tracks B and C measure them on the NIST MBE PMI test parts (Q4a).
+
+**Sizes.** `holes_mm`, `fillets_mm` and `chamfers_mm` are absolute sizes and are not tied to a mesh size, so
+the document and its mesh keys do not depend on a mesh setting. Studio may propose each size from the mesh
+size (by default 0.05 h, track C's measurement); the document stores the size the user applies, as an
+absolute size.
 
 ### 5.3 Merging faces (not in this version)
 
@@ -406,7 +423,7 @@ time one operation takes on the largest registered case, with the margin [stage 
 | IGES | `iges_import` (restated as STEP) | yes (section 4.6) |
 | `repair` gaps, patches | `repair` (`gap`, `patch_holes`, `heal_first`) | yes |
 | `repair` short edges, slivers above tolerance | none | no: limited to tolerance (Q3) |
-| `defeature` | `delete_faces` (gap closed by extending neighbours) | yes; recognition by the worker **(Q4)** |
+| `defeature` | `delete_faces` (gap closed by extending neighbours) | yes; recognition by the worker (Q4), its tolerances **(Q4a)** |
 | merging faces | internal only | no: not in this version (Q5) |
 | `enclosure` | box, cylinder and sphere builders; Boolean cut | yes |
 | `cavity` | the body's shells; a solid from an inner shell | to confirm by track B |
@@ -508,6 +525,11 @@ Answered:
 - **Q1 (coordinator, on track F's survey).** IGES is read through the kernel's restatement as STEP; a solid
   is named by its 186 DE number and its faces by their 510 DE numbers, in an order track F's test fixes;
   compressed and binary files and a scale other than 1 are refused (section 4.6).
+- **Q4 (coordinator, 2026-12-22).** Holes, fillets and chamfers are found by the worker's rules on the
+  kernel's face classification, with its public calls only; spline-face features, variable-radius fillets,
+  bosses, ribs and slots are out of scope, and features that meet are separate groups. Studio proposes each
+  size from the mesh size (by default 0.05 h); the document stores it as an absolute size (section 5.2). The
+  tolerances wait for Q4a.
 - **Q12 (coordinator).** In this version a shell sewn from 144 and 143 surfaces keeps the restated numbers,
   marked `"naming": "translation"`; matching them back to DE numbers waits for third-party IGES files, in a
   later version (section 4.6).
@@ -517,8 +539,9 @@ Open, to be decided on the reports of tracks B, C and F:
 - **Q2 (open-shell diagnostics).** Whether the free-edge measures of section 4.4 come from the worker's own
   pass over the reader's open body (proposed) or wait for a kernel call, and whether `repairable_at_mm` is
   worth its cost on files with many free edges (the kernel pairs at most 20 000).
-- **Q4 (recognition).** Whether holes, fillets and chamfers are found by the worker's rules of section 5.2
-  (proposed) or by a kernel recognizer, and how a hole that meets a fillet is counted.
+- **Q4a (recognition tolerances).** The angle tolerance within which the worker takes two normals as equal
+  (tangency of a fillet), and the position on the axis of the point given to `classify_point` (a hole or a
+  boss), after tracks B and C measure them on the NIST MBE PMI test parts (section 5.2).
 - **Q10 (gaps without contact).** Whether a small gap between two bodies that are not in contact, which a
   run now meshes silently as empty space, is refused or warned about (section 9), after track C's
   measurement on the corpus.
