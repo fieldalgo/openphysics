@@ -5,13 +5,21 @@ import {meshBlock} from './workspace-cad-selection.mjs';
 import {refusalText} from './workspace-cad-boundaries.mjs';
 import {cadRefusal} from './workspace-cad-ko.mjs';
 
+/** Whether two documents differ at most in their imports' display keys, name and appearance (version 16
+ * section 4.1): such a change touches no face, condition or mesh key. */
+export function sameApartFromDisplay(a,b){
+ const view=d=>JSON.stringify({...d,commands:(d?.commands??[]).map(c=>c?.op==='import'?Object.fromEntries(Object.entries(c).filter(([k])=>k!=='name'&&k!=='appearance')):c)});
+ return view(a)===view(b);
+}
+
 export function createCadMeshControls(){
  let current=null,size='2',tolerance='',generation=0,result=null,busy=false,visible=false,error='';
  function clear(){
   generation++;result=null;busy=false;visible=false;error='';
  }
  function reset(h=2,t=null){current=null;size=String(h);tolerance=t===null||t===undefined?'':String(t);clear();}
- function documentChanged(doc){if(doc!==current){current=doc;clear();}}
+ // a rename or recolour of an import (version 16 section 4.1, display only) keeps the mesh shown
+ function documentChanged(doc){if(doc!==current){const kept=current&&sameApartFromDisplay(current,doc);current=doc;if(!kept)clear();}}
  function render(inspector,ctx,doc,drafts,word){
   const form=document.createElement('form');form.id='cad-mesh-form';
   const heading=document.createElement('h3');heading.textContent=word('Volume mesh','체적 메시');

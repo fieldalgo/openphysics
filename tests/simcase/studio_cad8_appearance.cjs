@@ -57,3 +57,16 @@ test('the refusals of the two keys are worded in English and Korean',()=>{
  assert.match(refusal({appearance:{color:[0,0,1.5]}}).en,/^Each value of the import's colour must be from 0 to 1/);
  assert.match(refusal({appearance:{colour:[0,0,1]}}).ko,/^가져오기의 표시 설정\(appearance\)은 0~1의 수 세 개로 된/);
 });
+
+test('renaming or recolouring an import keeps a saved run current and the mesh shown',async()=>{
+ const M=await import(root+'workspace-cad-materials.mjs'),Me=await import(root+'workspace-cad-mesh.mjs');
+ const doc=imported({name:'Slab',appearance:{color:[0.5,0.25,1]}});
+ const renamed={...doc,commands:doc.commands.map(c=>c.op==='import'?{...c,name:'Lid',appearance:{color:[1,0,0]}}:c)};
+ const record={document:doc,settings:{h_mm:2},study:null};
+ assert.deepEqual(M.runStatus(record,renamed,{h_mm:2}),{current:true,differs:[]});
+ assert.equal(Me.sameApartFromDisplay(doc,renamed),true);
+ // another solid is a geometry change: the run is earlier and the mesh is cleared
+ const moved={...doc,commands:doc.commands.map(c=>c.op==='import'?{...c,item:2}:c)};
+ assert.deepEqual(M.runStatus(record,moved,{h_mm:2}).differs,['geometry']);
+ assert.equal(Me.sameApartFromDisplay(doc,moved),false);
+});

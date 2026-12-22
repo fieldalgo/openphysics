@@ -507,7 +507,7 @@ are display only: they change no face, condition or mesh key, and a saved run st
 change. **Import CAD file…** fills them from the listing: the solid's label, else its part's name, cut to 80
 characters, and the file's colour of the solid when it gives one; the feature tree shows the name and a swatch
 of the colour. A renamed or recoloured import is not a geometry edit, so conditions are not carried across for
-it. **Replace…** keeps an import's name and colour: when the new file gives another, the files panel names both
+it and the mesh shown stays. **Replace…** keeps an import's name and colour: when the new file gives another, the files panel names both
 and says the model kept its own; an import without them (made before version 16) takes the new file's, and the
 panel says so. Studio does not yet edit them by hand; the rest of version 16 is planned.
 
