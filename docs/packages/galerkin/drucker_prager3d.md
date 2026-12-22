@@ -91,8 +91,11 @@ The G2 threshold was set from the J2 solver's results, before this model was mea
 - With `dilation_angle = 0` the flow rule has no volume change and cannot reach the apex. A point past the apex is then cut
   to the apex stress and the removed volume strain becomes plastic. That is a tension cut-off, not dilatancy. Hardening is
   refused in this case.
+- **Proportional loading only.** One load factor multiplies every load, so all loads and prescribed displacements change
+  together. A triaxial test with constant confining pressure and a rising axial load, or gravity first and then a
+  footing load, cannot be given. The initial state is free of stress and there is no input for in-situ stress.
 - Small strain. No cohesion softening, compression cap, separate tension cut-off, Mohr–Coulomb corners, pore pressure or
-  rate dependence. The initial state is free of stress, so in-situ stress has to be applied as a first load.
+  rate dependence.
 - Dilation continues without limit under continued shear.
 - No simcase document or Studio page. JAX and PyTorch values are refused.
 - Verified on Linux.
