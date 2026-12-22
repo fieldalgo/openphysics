@@ -557,7 +557,13 @@ fn main() {
         return;
     }
     let result = plc::Request::parse(std::env::args().skip(1)).and_then(|request| {
-        read_input(&mut raw).and_then(|()| document::read(&raw)).and_then(|doc| match doc.kind {
+        read_input(&mut raw).and_then(|()| document::read(&raw)).and_then(|doc| {
+            // the server's limit on this request, which bounds the defeature's search (defeature.rs)
+            let base = if request.is_some() { 30.0 } else { 20.0 };
+            let text: usize = doc.files.iter().map(|f| f.text.len()).sum();
+            defeature::set_time_limit(started, base + 3.0 * text as f64 / (1024.0 * 1024.0));
+            Ok(doc)
+        }).and_then(|doc| match doc.kind {
             // Version 13: an assembly document goes to protocol 9 (assembly.rs).
             document::Kind::Assembly => placement::replay(doc, request),
             document::Kind::Part => replay(doc, request, false),
