@@ -83,7 +83,7 @@
 | 골조와 트러스: 부재력, 모드, 좌굴 | 3D 보 | 정상, 모드 | 선형 | `frame3d` | Python만 | 아니요 | [문서](packages/galerkin/frame3d.md#검증) |
 | 위상 최적화(최소 컴플라이언스) | 2D | 정상 | 선형 상태 | `topology_optimization` | Python만 | 아니요 | [문서](packages/galerkin/topology_optimization.md#검증) |
 | 위상 최적화(최소 컴플라이언스) | 3D | 정상 | 선형 상태 | `topology_optimization3d` | `mechanics.topology3d` | 예 | [문서](packages/simcase/mechanics_topology3d.md#검증) |
-| 준정적 다공탄성(Biot) | 2D | 과도 | 선형 | `poroelasticity` | Python만 | 아니요 | [문서](packages/galerkin/poroelasticity.md#검증) |
+| 준정적 다공탄성(Biot) | 2D | 과도 | 선형 | `poroelasticity` | `mechanics.poroelasticity2d` | 아니요 | [문서](packages/simcase/porous2d.md#검증) |
 | 형상 미분 | 2D, 3D | 정상 | 선형 | `shape` | Python만 | 아니요 | [문서](packages/galerkin/shape_derivative.md#검증) |
 | **음향** | | | | | | | |
 | 음압과 음향 모드 | 3D | 주파수, 모드 | 선형 | `acoustics3d` | `acoustics.pressure3d`, `acoustics.modes3d` | 예 | [문서](packages/simcase/acoustics3d.md#검증) |
@@ -99,7 +99,7 @@
 | 비뉴턴 유동 | 2D | 정상 | 비선형 | `non_newtonian` | Python만 | 아니요 | [문서](packages/galerkin/non_newtonian.md#검증) |
 | 난류(RANS, Spalart-Allmaras) | 2D | 정상 | 비선형 | `rans` | Python만 | 아니요 | [문서](packages/galerkin/rans.md#검증) |
 | 표면장력이 있는 2상 유동(레벨셋) | 2D | 과도 | 비선형 | `level_set` | Python만 | 아니요 | [문서](packages/galerkin/level_set.md#검증) |
-| 다공성 매질의 Darcy 유동 | 2D | 정상, 과도 | 선형 | `porous_flow` | Python만 | 아니요 | [문서](packages/galerkin/porous_flow.md#검증) |
+| 다공성 매질의 Darcy 유동 | 2D | 정상, 과도 | 선형 | `porous_flow` | `flow.darcy2d`, `flow.darcy_transient2d` | 아니요 | [문서](packages/simcase/porous2d.md#검증) |
 | 유체-구조 연성 | 2D | 정상 | 비선형 | `fsi` | Python만 | 아니요 | [문서](packages/galerkin/fsi.md#검증) |
 | **전기화학** | | | | | | | |
 | 전류 분포(묽은 용액 수송, Butler-Volmer) | 2D | 정상, 과도 | 비선형 | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | 아니요 | [문서](packages/galerkin/electrochemistry.md#검증) |
