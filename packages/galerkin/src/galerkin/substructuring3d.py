@@ -217,8 +217,6 @@ def _interior_block(stiffness, mass, coupling, count):
         raise ValueError("the stiffness of the part is numerically singular with its interface and supports held; "
                          "check for parts of the mesh that can still move and for degenerate elements")
 
-    def solve(load):
-        return scale * factor.solve(scale * np.ravel(load))
     # In place, column-major: the static shapes are the largest array of a reduction.
     static = coupling.toarray(order="F")
     static *= -scale[:, None]
@@ -226,15 +224,21 @@ def _interior_block(stiffness, mass, coupling, count):
     static *= scale[:, None]
     if not count:
         return static, np.empty(0), np.empty((size, 0))
+    # The same scaling for the eigenproblem, with a mean mass diagonal of 1. Lanczos stops on an absolute
+    # floor when 1/eigenvalue is tiny, and in SI units a part of a few micrometres would fall below it.
+    inertia = mass.tocsc(copy=True)
+    inertia.data *= scale[inertia.indices] * np.repeat(scale, np.diff(inertia.indptr))
+    unit = 1 / inertia.diagonal().mean()
+    inertia *= unit
     if size <= _DENSE_BLOCK or 2 * count >= size:
-        values, vectors = linalg.eigh(stiffness.toarray(), mass.toarray(), subset_by_index=(0, count - 1))
+        values, vectors = linalg.eigh(scaled.toarray(), inertia.toarray(), subset_by_index=(0, count - 1))
     else:
-        values, vectors = eigsh(stiffness, k=count, M=mass, sigma=0., which="LM",
-                                OPinv=LinearOperator((size, size), matvec=solve, dtype=float),
+        values, vectors = eigsh(scaled, k=count, M=inertia, sigma=0., which="LM",
+                                OPinv=LinearOperator((size, size), matvec=factor.solve, dtype=float),
                                 v0=np.random.default_rng(0).standard_normal(size), **arpack_rng("eigsh"))
         order = np.argsort(values)
         values, vectors = values[order], vectors[:, order]
-    return static, values, vectors
+    return static, values * unit, np.sqrt(unit) * scale[:, None] * vectors
 
 
 def reduce_substructure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, interface_nodes,
@@ -479,13 +483,16 @@ def solve_assembled_modes_3d(parts, *, connections, mode_count, placements=None)
     rigid = motion.shape[1]
     if count > active.size - rigid:
         raise ValueError(f"mode_count must not exceed the elastic size of the reduced assembly ({active.size - rigid})")
-    k, m = stiffness[np.ix_(active, active)], mass[np.ix_(active, active)]
+    # Interface coordinates carry masses in kg and modal ones a mass of 1. Scale both to a unit mass
+    # diagonal, so that neither the size of the parts nor the unit of length decides the rounding.
+    scaling = 1 / np.sqrt(np.diag(mass)[active])
+    k, m = (scaling[:, None] * matrix[np.ix_(active, active)] * scaling for matrix in (stiffness, mass))
     try:
         vectors = np.zeros((active.size, rigid + count))
         if rigid:
             shape = np.zeros((modal[-1], rigid))
             shape[:3 * joints] = motion
-            shape = shape[active]
+            shape = shape[active] / scaling[:, None]
             factor = linalg.cholesky(shape.T @ m @ shape, lower=True)
             vectors[:, :rigid] = linalg.solve_triangular(factor, shape.T, lower=True).T
             # Elastic modes are mass-orthogonal to the rigid ones: solve in that complement.
@@ -507,7 +514,7 @@ def solve_assembled_modes_3d(parts, *, connections, mode_count, placements=None)
         raise ValueError("assembled eigenpair residual exceeds 1e-6; check the parts and their placement")
 
     coordinates = np.zeros((modal[-1], rigid + count))
-    coordinates[active] = vectors
+    coordinates[active] = scaling[:, None] * vectors
     fields = []
     for p, part in enumerate(parts):
         used, turn = maps[p]
