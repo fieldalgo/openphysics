@@ -141,6 +141,7 @@ is nonzero.
 |---|---|---|---|
 | S1 | uniform patch, rotated PZT-4, P1 and P2: (a) `u`, `phi` on all faces; (b) on `x = 0`, with traction and surface charge elsewhere | `u`, `phi` `<= 1e-10`; stress, `D` `<= 1e-9` | met; worst P2 (b) `9.7e-14` |
 | S2 | quadratic patch with constant body force and free charge | P2 `u`, `phi` `<= 1e-10`; P1 control error `> 1e-6` | P2 met (`7.4e-14`); P1 control (b) `0.23` met; **(a) `1.8e-16`, not met** (see below) |
+| S2d | S2(a) on `4 × 4 × 4` cells whose 27 interior nodes move by up to 0.15 cell (registered 2026-12-22 after S2(a)) | P2 `u`, `phi` `<= 1e-10`; P1 control error `> 1e-6` | met: `1.2e-15`, `3.8e-15`; P1 `2.7e-3` |
 | S3 | thickness modes against `refsol.thickness_mode` (voltage, short circuit, open circuit), rollers on the sides, P1 and P2 | `u_z`, `phi`, top charge, open-circuit potential `<= 1e-10` | met; worst `9.1e-15` |
 | S4 | electrode bookkeeping: grounded bottom, a 50 V and a floating top electrode, side traction, P1 and P2 | floating potential exactly shared; floating charge and charge balance `<= 1e-10`; energy identity `<= 1e-9`; stored energy from the element fields `<= 1e-9` | met (`5.8e-16` or less); **the element-field energy on P2: `7.1e-2`, not met** (see below) |
 | S5 | manufactured solution on the 1 mm cube, rotated PZT-4: (a) Dirichlet on all faces; (b) traction and surface charge on `z = L`; P1 `n = 4, 8, 16`, P2 `n = 3, 6, 12` | orders of the two finest: P1 L2 `>= 1.8`, H1 `>= 0.85`; P2 L2 `>= 2.7`, H1 `>= 1.75` (`u` and `phi`) | P1 (a) 1.95 / 1.00 / 1.91 / 1.01, (b) 1.91 / 1.00 / 1.90 / 1.34; P2 (a) 3.03 / 1.99 / 3.36 / 2.20, (b) 3.06 / 1.99 / 3.45 / 2.28 (L2 u, H1 u, L2 phi, H1 phi) |
@@ -160,7 +161,7 @@ unchanged.
 - S2(a), the P1 control. On the all-Dirichlet quadratic patch the P1 error is `1.8e-16`, not
   above `1e-6`. The `3 × 2 × 2` Kuhn mesh has two interior vertices, and the constant-coefficient P1
   stencil of this translation-invariant mesh reproduces the quadratic field there. The mixed
-  variant (b) separates P1 (`0.23`) from P2.
+  variant (b) separates P1 (`0.23`) from P2, and so does the disturbed mesh of S2d (`2.7e-3`).
 - S4(iv) on P2. The P2 element fields are volume means, and the mean of a product is not the
   product of the means, so the registered metric holds only for P1 (`4.1e-16`, met). Post hoc, the
   same integral taken by quadrature from the degree-of-freedom values agrees to `1.5e-15`.
