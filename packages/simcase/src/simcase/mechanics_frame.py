@@ -172,8 +172,9 @@ class FrameModel:
         self.element_part = element_part
         self.doc_nodes = doc_nodes
         self.node_index = {n: i for i, n in enumerate(node_names)}
-        self.elements_of = {m: [i for i, j in enumerate(element_member) if j == k]
-                            for k, m in enumerate(member_names)}
+        self.elements_of = {m: [] for m in member_names}      # one pass: galerkin members in order, per member
+        for i, j in enumerate(element_member):
+            self.elements_of[member_names[j]].append(i)
 
     def element_words(self, i):
         name = self.member_names[self.element_member[i]]
