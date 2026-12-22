@@ -541,8 +541,9 @@ Studio reads each feature's reply from its body's entry, as the contract gives i
 `voids`). The browser suite checks these screens against a CAD worker that builds the four commands: a plate's
 holes, fillets and chamfer listed as groups with **Keep** and a confirmation before **Apply**; a hole the kernel
 cannot remove, named in the refusal and kept by the button below it, after which the rest is removed; a box
-enclosure 5 mm around a 10 mm cube (7000 mm³); the cavity of the one void of a hollow box (1000 mm³, "of 1"); and a
-repair that sewed a box's inset top, whose tolerance line shows in the tree and in the preview. A worker that reads
+enclosure 5 mm around a 10 mm cube (7000 mm³); the cavity of the one void of a hollow box (1000 mm³, "of 1"); a box
+whose top is inset or lifted closed exactly, which the tree and the preview say, also when imported through the
+dialog's offer; and a lid both inset and lifted, sewn with its tolerance excused, whose tolerance line the tree shows. A worker that reads
 the commands and does not build them refuses each by name, and **Apply** stays off.
 
 ### Imported solid names and colours (version 16)
