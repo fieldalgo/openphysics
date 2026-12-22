@@ -7,8 +7,9 @@
 ## Status and scope
 
 This page fixes the case corpus for Studio CAD's stage 8c (`repair`, `defeature`) and 8d (`enclosure`, `cavity`), with
-the open-shell listing of version 16 section 4.4 that `repair` builds on. Assemblies (IA) and IGES are out of scope
-here.
+the open-shell listing of version 16 section 4.4 that `repair` builds on. The RA cases cover the planned enclosure around an
+assembly (section 6.1's last paragraph), registered on 2026-12-22 against its text at `claude/cad8-prep-grammar`
+`096093fc3`, before readers or worker know the `regions` key. Assembly import (IA) and IGES are out of scope here.
 
 The corpus was registered on 2026-12-22 against `claude/cad8-batch-3` at `66b7e552d`
 (cad_document_v16.md sections 4.4, 5, 6, 7, 9 and 12), before any implementation of those sections. Every expected
@@ -17,7 +18,7 @@ fitted or read from an implementation. Gaps found in the contract text are liste
 that depends on one says so.
 
 The corpus is [`tests/simcase/cad_cleanup_cases.json`](../../../tests/simcase/cad_cleanup_cases.json) with
-36 cases: IO1 to IO6, CR1 to CR8, CD1 to CD10, RE1 to RE9 and RC1 to RC3.
+40 cases: IO1 to IO6, CR1 to CR8, CD1 to CD10, RE1 to RE9, RC1 to RC3, and RA1, RA1b, RA2 and RA2b.
 [`test_cad_cleanup_corpus.py`](../../../tests/simcase/test_cad_cleanup_corpus.py) checks, without any implementation,
 each case's shape, that the STEP files are the generator's bytes, the files' free edges, loops, gaps and sewing
 estimates from their own vertices, and every volume, area and heat flow by a route of its own. A runner is written when
@@ -101,3 +102,7 @@ outside its sizes are not in the reply.
 | RC1 | registered | The cavity of a hollow sphere is the inner ball: 288 pi mm3 | construction | Linux, macOS, Windows | 288π mm³; from unchanged, 4π(1000 − 216)/3 mm³; walls `<cavity>/wall/<n>`; 1 bonded contact | — |
 | RC2 | registered | A box with two voids: void 0 and void 1 are the two, a third is refused | construction | Linux, macOS, Windows | void 0 and 1: 64 and 96 mm³ in the kernel's order, 6 walls each, sum 160; void 2 `CAD_CAVITY` `void` (count 2) | — |
 | RC3 | registered | A solid body has no void: refused none | construction | Linux, macOS, Windows | `CAD_CAVITY` `none` | — |
+| RA1 | registered | An air box around two instances placed apart: volume and contact areas exact | construction | Linux, macOS, Windows | the region `<id>:<body>`; box [−5, 55] × [−5, 15] × [−5, 10]; 16000 mm³; two bonded contacts of 700 mm² each | — |
+| RA1b | registered | Two instances touching face to face: the region touches 650 mm² of each, they share 50 mm² | construction | Linux, macOS, Windows | box [−5, 45] × [−5, 15] × [−5, 10]; 13000 mm³; contacts 50, 650 and 650 mm² | — |
+| RA2 | registered | A turned rod: the region's box is the placed cylinder's exact box, not the turned box's box | construction | Linux, macOS, Windows | a rod r 5, L 20 mm turned 90° about (1, 1, 1): per axis centre ± (L/2 \|aᵢ\| + r √(1 − aᵢ²)) + 2 mm (1e-9 mm); the turned local box's box, recorded, is larger by over 0.5 mm per side; volume minus 500π mm³; contact 250π mm² | — |
+| RA2b | registered | A plate turned 45 degrees about z: the region's box from the placed corners | construction | Linux, macOS, Windows | box [−10/√2 − 2, 20/√2 + 2] × [−2, 30/√2 + 2] × [−2, 7]; (30/√2 + 4)² × 9 − 1000 mm³; contact 700 mm² | — |

@@ -28,8 +28,8 @@ def generator():
 
 def test_ids_families_statuses_and_gaps():
     ids = [c["id"] for c in CORPUS["cases"]]
-    assert len(ids) == len(set(ids)) == 36
-    assert {c["family"] for c in CORPUS["cases"]} == {"IO", "CR", "CD", "RE", "RC"}
+    assert len(ids) == len(set(ids)) == 40
+    assert {c["family"] for c in CORPUS["cases"]} == {"IO", "CR", "CD", "RE", "RC", "RA"}
     for c in CORPUS["cases"]:
         assert c["id"].startswith(c["family"]) and c["status"] == "registered"
         assert set(c["platforms"]) <= set(CORPUS["platforms"])
@@ -313,3 +313,36 @@ def test_cavity_volumes():
     assert CASES["RC1"]["expect"]["volume_mm3"]["value"] == pytest.approx(4 / 3 * math.pi * 216, rel=1e-11)
     assert CASES["RC1"]["expect"]["from_volume_mm3"]["value"] == pytest.approx(4 / 3 * math.pi * 784, rel=1e-11)
     assert CASES["RC2"]["expect"]["sum_mm3"]["value"] == 4 ** 3 + 6 * 4 * 4
+
+
+def test_assembly_regions():
+    """RA: the boxes of placed instances, the region volumes and contact areas, by a route of their own."""
+    plate = 20 * 10 * 5
+    assert CASES["RA1"]["expect"]["volume_mm3"]["value"] == enclosed("box", (0, 0, 0), (50, 10, 5), 5) - 2 * plate
+    assert CASES["RA1"]["expect"]["contact_area_total_mm2"]["value"] == 2 * 2 * (200 + 100 + 50)
+    assert CASES["RA1b"]["expect"]["volume_mm3"]["value"] == enclosed("box", (0, 0, 0), (40, 10, 5), 5) - 2 * plate
+    shared = 10 * 5
+    areas = [c["area_mm2"]["value"] for c in CASES["RA1b"]["expect"]["contacts"]]
+    assert areas == [shared, 700 - shared, 700 - shared]
+    # RA2: the turned rod's exact box from its two rim circles sampled densely, turned by scipy's rotation
+    from scipy.spatial.transform import Rotation
+    turn = Rotation.from_rotvec(np.radians(90) * np.array([1, 1, 1]) / math.sqrt(3))
+    t = np.linspace(0, 2 * math.pi, 400001)
+    rims = np.concatenate([np.stack([5 * np.cos(t), 5 * np.sin(t), np.full_like(t, z)], axis=1) for z in (0, 20)])
+    placed = turn.apply(rims)
+    e = CASES["RA2"]["expect"]
+    lo, hi = placed.min(axis=0) - 2, placed.max(axis=0) + 2
+    assert np.allclose(e["bbox_mm"]["value"], [lo, hi], atol=1e-8)      # sampling at 400001 points: 1e-9 of r
+    assert np.prod(hi - lo) - math.pi * 25 * 20 == pytest.approx(e["volume_mm3"]["value"], rel=1e-8)
+    assert e["contacts"][0]["area_mm2"]["value"] == pytest.approx(2 * math.pi * 5 * 20 + 2 * math.pi * 25, rel=1e-12)
+    corners = turn.apply(np.array([[x, y, z] for x in (-5, 5) for y in (-5, 5) for z in (0, 20)]))
+    not_half = (corners.max(axis=0) - corners.min(axis=0)) / 2
+    assert np.allclose(e["not_bbox_half_extents_mm"], not_half, atol=1e-9)
+    assert (not_half - (hi - lo - 4) / 2).min() > 0.5           # the turned box's box is visibly larger
+    # RA2b: the plate's placed corners
+    corners = Rotation.from_rotvec(np.radians(45) * np.array([0, 0, 1])).apply(
+        np.array([[x, y, z] for x in (0, 20) for y in (0, 10) for z in (0, 5)]))
+    lo, hi = corners.min(axis=0) - 2, corners.max(axis=0) + 2
+    e = CASES["RA2b"]["expect"]
+    assert np.allclose(e["bbox_mm"]["value"], [lo, hi], atol=1e-9)
+    assert e["volume_mm3"]["value"] == pytest.approx(np.prod(hi - lo) - plate, rel=1e-11)
