@@ -12,6 +12,7 @@ import {bodyRows,runStatus} from './workspace-cad-materials.mjs';
 import {startCadRun,isStudyRecord,estimateCadRun} from './workspace-cad-run.mjs';
 import {studyText} from './workspace-cad-studies.mjs';
 import {cadContacts,cadContactWarning,cadContactWarningText} from './workspace-cad-contacts.mjs';
+import {bodySurface,fieldBodies} from './workspace-cad-body-surface.mjs';
 
 const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
 // six significant digits, as the Results tables write a value (stage 8: nine gave "300–610.383131 K")
@@ -25,6 +26,8 @@ function range(v){
 }
 export function createCadHeatControls(){
  let active=null,generation=0,busy=false,error='',errorFaces=null,conductivity='10',source='0',shown=null,viewer=null,loaded=null;
+ // stage 8: the bodies left out of the temperature field shown (an air region hides the part inside it)
+ let hiddenBodies=new Set();
  // version 10: the study run going (a job), its last state, and the notice of the last one that ended without a record
  let job=null,jobState=null,jobNotice=null;
  // version 12: the last estimate asked for, by the run it is for (document, study and settings)
@@ -226,12 +229,38 @@ export function createCadHeatControls(){
   const r=shown===null?null:records[shown];
   if(r?.surface&&!isStudyRecord(r)){
    const [lo,hi]=range(r.values),d=depth(r.document);
-   host.replaceChildren(element('h3',word('Temperature field','온도장')+' · '+word('Run','결과')+' '+(shown+1)+(d===null?'':' · '+format(d)+' mm')),
-    element('p',word('Blue','파랑')+' '+format(lo)+' K — '+word('Red','빨강')+' '+format(hi)+' K'));
+   // stage 8: which bodies are drawn. All of them: the run's outer surface, coloured over the whole run's range.
+   // Some: their own boundary, built from the kept field, coloured over that surface's range, which the legend says
+   const bodies=fieldBodies(r).filter(b=>r.field);
+   for(const b of [...hiddenBodies])if(!bodies.includes(b))hiddenBodies.delete(b);
+   const shownBodies=bodies.filter(b=>!hiddenBodies.has(b));
+   const partial=bodies.length>1&&hiddenBodies.size>0;
+   const surface=partial?(shownBodies.length?bodySurface(r,shownBodies):null):r.surface;
+   const legend=element('p','');legend.id='cad-temperature-legend';
+   if(!partial)legend.textContent=word('Blue','파랑')+' '+format(lo)+' K — '+word('Red','빨강')+' '+format(hi)+' K · '+
+    word('colour scale over the whole run','색 범위: 실행 전체');
+   else if(surface)legend.textContent=word('Blue','파랑')+' '+format(surface.temperature_min.value)+' K — '+word('Red','빨강')+' '+format(surface.temperature_max.value)+' K · '+
+    word(`colour scale over the surface of the bodies shown (${shownBodies.join(', ')}); the whole run: ${format(lo)}–${format(hi)} K`,
+     `색 범위: 보이는 바디(${shownBodies.join(', ')})의 표면; 실행 전체: ${format(lo)}–${format(hi)} K`);
+   else legend.textContent=word('Choose at least one body to show.','보일 바디를 하나 이상 고르세요.');
+   host.replaceChildren(element('h3',word('Temperature field','온도장')+' · '+word('Run','결과')+' '+(shown+1)+(d===null?'':' · '+format(d)+' mm')),legend);
+   if(bodies.length>1){
+    const box=document.createElement('fieldset');box.id='cad-temperature-bodies';
+    const legendOf=document.createElement('legend');legendOf.textContent=word('Bodies shown','보이는 바디');box.append(legendOf);
+    for(const b of bodies){
+     const label=document.createElement('label'),tick=document.createElement('input');tick.type='checkbox';tick.checked=!hiddenBodies.has(b);tick.dataset.body=b;
+     tick.onchange=()=>{if(tick.checked)hiddenBodies.delete(b);else hiddenBodies.add(b);ctx.render();};
+     label.append(tick,' ',b);label.translate=false;box.append(label,' ');
+    }
+    host.append(box);
+   }
    if(!viewer){const canvas=document.createElement('canvas');canvas.id='cad-temperature-canvas';canvas.tabIndex=0;
     canvas.setAttribute('aria-label',word('Saved temperature field','저장된 온도장'));viewer=new TemperatureView3D(canvas,{});}
-   host.append(viewer.canvas);
-   if(loaded!==r){viewer.load(r.surface);loaded=r;}else viewer.render();
+   if(surface){
+    host.append(viewer.canvas);
+    const key=r.run+'|'+shownBodies.join(',')+'|'+partial;
+    if(loaded!==key){viewer.load(surface,{keep:loaded?.startsWith?.(r.run+'|')});loaded=key;}else viewer.render();
+   }
   }
  }
  return {render,reset,documentChanged,runPoint,runFresh,running:()=>!!job};
