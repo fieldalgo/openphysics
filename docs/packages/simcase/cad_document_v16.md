@@ -176,8 +176,9 @@ Studio shows it by its `message`.
 The pinned kernel reads IGES 5.3 by restating it as an equivalent STEP exchange, read by the STEP reader
 (`iges_import`). The worker lists an IGES file with its own request `--iges-list` (the protocol of the STEP
 requests), whose reply is `--step-list`'s for the restated exchange with `"format": "iges"` and, per solid,
-`"names"`: `"de"` for a solid named by its IGES numbers, `"translation"` for one named by the restated
-exchange (below). The bodies, the product tree and the refusals therefore have the shape of STEP's
+`"naming"`: `"de"` for a solid named by its IGES numbers, `"translation"` for one named by the restated
+exchange (below). `names` keeps its meaning in both formats: the product names along the solid's path
+(version 7 section 4); `naming` is only in `--iges-list`. The bodies, the product tree and the refusals therefore have the shape of STEP's
 (sections 4.1 to 4.5), and no other reader is added. What Studio accepts:
 
 | IGES | Read as |
@@ -201,7 +202,7 @@ then the voids), leaving out a face it cannot read with the warning "face <DE>: 
 counts; track F's test fixes this order (each face's centroid lies on its 510's surface, whatever order the
 file lists the faces in). For a shell sewn from 144 and 143 surfaces, which faces fall into which shell is
 not given by the restatement: `item` and n are the numbers of the restated exchange, and the listing marks
-such a solid `"names": "translation"`; matching them back to the DE numbers of the 144 and 143 entities waits
+such a solid `"naming": "translation"`; matching them back to the DE numbers of the 144 and 143 entities waits
 for third-party IGES files, in a later version (Q12).
 
 **Refusals.** As STEP's (section 4.1), and: a compressed or binary file is `CAD_IMPORT` `format` (section 3);
@@ -439,7 +440,7 @@ its code and `params`.
 
 Protocol 11 keeps protocol 10's requests ([stage 7c section 1.1](cad_stage7c.md)) and replies and adds: the features of sections 5 and 6 in a
 replay; in `--step-list` and `--iges-list` (section 4.6), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit` and the open-shell keys
-of section 4.4, the structured `warnings` of section 4.5, and the file's product tree (each node's name, its transform in mm and its children); and
+of section 4.4, in `--iges-list` alone `naming` (section 4.6), the structured `warnings` of section 4.5, and the file's product tree (each node's name, its transform in mm and its children); and
 the replies of sections 5 and 6 (`repaired`, the groups of `defeature`, the enclosure's and cavity's faces).
 Studio and the Python side check protocol 11 and the pinned kernel, as before.
 
@@ -508,7 +509,7 @@ Answered:
   is named by its 186 DE number and its faces by their 510 DE numbers, in an order track F's test fixes;
   compressed and binary files and a scale other than 1 are refused (section 4.6).
 - **Q12 (coordinator).** In this version a shell sewn from 144 and 143 surfaces keeps the restated numbers,
-  marked `"names": "translation"`; matching them back to DE numbers waits for third-party IGES files, in a
+  marked `"naming": "translation"`; matching them back to DE numbers waits for third-party IGES files, in a
   later version (section 4.6).
 
 Open, to be decided on the reports of tracks B, C and F:
