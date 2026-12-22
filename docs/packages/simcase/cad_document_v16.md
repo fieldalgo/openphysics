@@ -146,30 +146,48 @@ the same keys. Studio offers, beside the refusal, to import it with a `repair` a
 The listing's `warnings` (version 7 section 4) become structured, one entry per issue the kernel's import
 report gives: `{"code", "item", "part", "paths", "values", "message"}`. `code` is the kind of the kernel's
 issue, written as a lowercase identifier; `item` the STEP entity number it concerns, or `null`; `part` the
-product name, or `null`; `paths` the occurrence paths (version 7 section 4) of the solids it touches;
-`values` the numbers the issue gives (such as a gap or a tolerance, in mm), as an object; `message` the
-kernel's English text. Studio words an issue from `code` and `values` and shows `message` beside it. `values` may be empty even
+product name, or `null`; `paths`, for each place the file puts the part, the product names from the root
+to the product that holds it (names, not the positional `occurrence` of version 7, empty for the file as a
+whole); `values` the counts the issue gives, as an object (below); `message` the kernel's English text. Studio words an issue from `code` and `values` and shows `message` beside it. `values` may be empty even
 where the message gives a number (the kernel keeps some figures, such as an area difference, only in its
-text), so Studio does not promise a number for every code. The
-list of codes is the kernel's and is given with the worker (track B); a code Studio does not know is shown
-by its message. The listing also gives, per solid, `name`, `color`, `layer`, `hidden`, `instance` and
-`unit` (sections 4.6 and 10). This section follows track B's implementation and is checked against it before the contract
-settles.
+text), so Studio does not promise a number for every code. The codes are the kernel's issue kinds on the
+pin:
+
+| `code` | The kernel's issue | `values` |
+|---|---|---|
+| `not_imported` | the part could not be read from the file and is not in the model | `times` |
+| `refused` | the kernel refuses the part's B-rep and its faces; it is not in the model, and `message` gives the reason | `times` |
+| `imported_as_surfaces` | no solid could be made of the part: it came in as surfaces of its faces (an open body) | `times` |
+| `face_left_out` | a face of the part could not be read or made and is left out | `faces` (1), `times` |
+| `open_body` | the part's shell is not closed: it came in as an open body (section 4.4) | `times` |
+| `faces_not_shown` | faces of the part could not be triangulated for display and are not shown | `faces` (the count), `times` |
+| `needs_repair` | the kernel's check fails the part: modelling operations on it fail until it is repaired | `times` |
+| `repaired` | something was repaired on the way (edges split at a pole, faces turned, gaps covered) | `times` |
+| `file` | the file as a whole: its assembly structure, its limits, its entity ids (`item` and `part` `null`) | `times` |
+
+`times` is how many times the issue came (a part not imported says so at each of its placements); `faces`
+is given only for the two codes that concern faces. A code not in this table may come with a later kernel:
+Studio shows it by its `message`.
+ The listing also gives, per solid, `name`, `color`, `layer`, `hidden`, `instance` and
+`unit` (sections 4.6 and 10).
 
 ### 4.6 IGES
 
 The pinned kernel reads IGES 5.3 by restating it as an equivalent STEP exchange, read by the STEP reader
-(`iges_import`). The listing, the bodies, the product tree and the refusals therefore have the shape of
-STEP's (sections 4.1 to 4.5), and no other reader is added. What Studio accepts:
+(`iges_import`). The worker lists an IGES file with its own request `--iges-list` (the protocol of the STEP
+requests), whose reply is `--step-list`'s for the restated exchange with `"format": "iges"` and, per solid,
+`"names"`: `"de"` for a solid named by its IGES numbers, `"translation"` for one named by the restated
+exchange (below). The bodies, the product tree and the refusals therefore have the shape of STEP's
+(sections 4.1 to 4.5), and no other reader is added. What Studio accepts:
 
 | IGES | Read as |
 |---|---|
 | 186 manifold solid B-rep | a solid |
 | 144 trimmed and 143 bounded surfaces | faces, sewn into a shell by their shared edges; a shell that closes is a solid, else an open body (`open`, section 4.4) |
-| 124 transformation matrix | placements, rigid only (a mirror or a scale is `placement`, section 4.2) |
+| 124 transformation matrix | placements; every 124 that an entity uses must be rigid (a mirror or a scale is `placement`, section 4.2) |
 | 314 colour definitions and the directory entry's colour number | `appearance.color` |
-| 406 form 15 (name) and the directory entry's label | `name` |
-| 402 associativity, 308 subfigure definition and 408 singular subfigure instance | the product tree (section 4.2) |
+| 406 form 15 (name), else a 308's own name, else the directory entry's label | `name` |
+| 402 associativity of forms 1, 7, 14 and 15, 308 subfigure definition and 408 singular subfigure instance | the product tree (section 4.2) |
 | Global parameters 14 and 15 (unit flag and unit name) | the length unit, converted to millimetres as STEP's |
 
 Not read: levels (the directory entry's level number and 406 form 3 lists), so a body's layer is `null`.
@@ -197,8 +215,11 @@ IGES; in this version such a part is refused as a wide gap is (Q13).
 
 **The unit read.** Every length the listing and the reply give is in millimetres, converted from the file's
 unit. The listing also gives the unit each solid was read in, `unit` (such as `"mm"` or `"in"`), only where
-the worker knows it, else `null`, so Studio shows it only when it is known: IGES gives it in its Global parameters; for STEP the pinned
-kernel keeps no record of it, so it is `null` until the worker reads it from the file itself (track B).
+the worker knows it, else `null`, so Studio shows it only when it is known. IGES gives it in its Global
+parameters: the unit flag (14) decides when it is valid, else a known unit name (15); `unit` is one of
+`"in"`, `"mm"`, `"ft"`, `"mi"`, `"m"`, `"km"`, `"mil"`, `"um"`, `"cm"` and `"uin"`, else `null` (the kernel then reads
+millimetres and warns). For STEP the pinned kernel keeps no record of it, so it is `null` until the worker
+reads it from the file itself (track B).
 
 ## 5. Clean-up features (stage 8c)
 
@@ -417,7 +438,7 @@ its code and `params`.
 ## 10. Worker protocol 11
 
 Protocol 11 keeps protocol 10's requests ([stage 7c section 1.1](cad_stage7c.md)) and replies and adds: the features of sections 5 and 6 in a
-replay; in `--step-list` (for STEP and IGES files), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit` and the open-shell keys
+replay; in `--step-list` and `--iges-list` (section 4.6), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit` and the open-shell keys
 of section 4.4, the structured `warnings` of section 4.5, and the file's product tree (each node's name, its transform in mm and its children); and
 the replies of sections 5 and 6 (`repaired`, the groups of `defeature`, the enclosure's and cavity's faces).
 Studio and the Python side check protocol 11 and the pinned kernel, as before.
