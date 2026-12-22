@@ -257,7 +257,39 @@ code에만 줍니다. 이 표에 없는 code는 나중 커널과 함께 올 수 
 보입니다. IGES는 Global 매개변수로 알려 줍니다. 단위 표지(14)가 유효하면 그것이 정하고, 아니면 알려진 단위 이름(15)이
 정합니다. `unit`은 `"in"`, `"mm"`, `"ft"`, `"mi"`, `"m"`, `"km"`, `"mil"`, `"um"`, `"cm"`, `"uin"` 가운데
 하나이고, 아니면 `null`입니다(그때 커널은 밀리미터로 읽고 경고함). STEP은 고정 커널이 기록을 남기지 않으므로
-작업기가 파일을 직접 읽기 전까지 `null`입니다(갈래 B).
+작업기가 파일을 직접 읽습니다(4.7절).
+
+### 4.7 단위, 읽을 수 없는 솔리드, 멈춘 작업기
+
+갈래 I의 가져오기 검사(8단계 작업기와 Studio)가 다음 이름을 더합니다.
+
+**STEP 솔리드의 단위.** 작업기는 각 솔리드의 길이 단위를 파일 자체에서 읽으며, 표현마다 제 단위로 읽고, 목록의
+`unit`(4.6절)이 STEP에서도 그것을 줍니다: 파일이 단위를 밝히지 않거나 4.6절의 목록에 없는 이름의 크기를 밝히면
+`null`입니다. 단위를 밝히지 않은 솔리드는 밀리미터로 읽습니다.
+
+**거부.**
+
+| 코드와 이유 | 언제 | `params` |
+|---|---|---|
+| `CAD_IMPORT` `units`(STEP) | 솔리드에 밝힌 단위가 모르는 SI 접두사나 이름, 없거나 양이 아닌 환산 계수를 가지거나, 그 표현이나 맥락이 서로 다른 길이 단위 둘을 밝힘 | `format` `"step"`, `item`, `message` |
+| `CAD_IMPORT` `units`(IGES) | 4.6절과 같이 | `scale`, 배율이 수가 아니면 `null` |
+| `CAD_IMPORT` `read`(IGES) | Global 카드나 Directory 카드가 1부터 n까지 번호가 매겨지지 않음(Directory 카드는 그 수가 홀수일 때도). 빈 번호는 따지지 않음 | `section`, `"G"`나 `"D"`를 얻음 |
+| `CAD_IMPORT` `unmeasured` | 커널이 가져온 솔리드를 잴 수 없음(상자로 잼: 0.0001 mm에서 1 km는 정확히 재고 0.00001 mm와 2 km는 실패). 전에는 `CAD_EXTRUDE`로 거부됨 | `body`, `message` |
+| `CAD_WORKER` `stopped` | 작업기가 응답 없이 끝남 | `exit` |
+
+**작업기 자신의 issue.** 4.5절의 커널 code 옆에, 목록의 `issues`는 작업기의 code 셋을 받으며 각각 `item`을
+가집니다:
+
+| `code` | 내용 | `values` |
+|---|---|---|
+| `unit_missing` | 파일이 솔리드의 단위를 밝히지 않음. 밀리미터로 읽음 | 없음 |
+| `unit_unreadable` | 솔리드에 밝힌 단위를 읽을 수 없음(위 `units`처럼): 그 솔리드는 가져올 수 없고 `measure_reliable`은 `false`. 쓸 수 있는 솔리드가 하나도 없을 때만 목록 전체를 거부함 | 없음 |
+| `outside_products` | 솔리드가 조립체의 어느 제품에도 속하지 않아 그 배치를 모름 | 없음 |
+
+code `file`(4.5절)은 문장 둘을 얻습니다: 파일이 담지 않은 엔티티를 가리킴, 파일의 솔리드가 목록에 없음.
+
+**알려진 한계.** 잘렸지만 그 자체로 온전한 STEP 파일과 철자가 틀린 조립 키워드는 여전히 경고 없이 솔리드나 배치를
+잃습니다.
 
 ## 5. 해석용 정리 형상(8c단계)
 
@@ -554,11 +586,12 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 
 | 코드 | 이유 |
 |---|---|
-| `CAD_IMPORT` | `format`(3절과 4.6절), `units`(4.6절), `placement`와 `assembly_size`(4.2절), `nonmanifold`(4.4절)를 얻음. `open`은 4.4절의 키를 얻음 |
+| `CAD_IMPORT` | `format`(3절과 4.6절), `units`(4.6절과 4.7절), `unmeasured`(4.7절), `placement`와 `assembly_size`(4.2절), `nonmanifold`(4.4절)를 얻음. `open`은 4.4절의 키를 얻음 |
 | `CAD_REPAIR`(새) | `unsupported`, `open`, `invalid`, `display`, `kernel` |
 | `CAD_DEFEATURE`(새) | `too_many`, `kernel`(바디를 조각내거나 유효하지 않게 하는 묶음은 그 `failed`에 있음) |
 | `CAD_ENCLOSURE`(새) | `empty`, `pieces`, `kernel`, `invalid` |
 | `CAD_CAVITY`(새) | `none`, `void`, `kernel` |
+| `CAD_WORKER` | `stopped`를 얻음(4.7절) |
 | `CAD_MESH_UNSUPPORTED` | `gap`을 얻음(아래) |
 | `CAD_ELEMENT_ORDER`(새 코드, 초안) | `heat_study`, `tables`, `meshes`(15.3절) |
 | `CAD_MESH_LIMIT`, `CAD_RESULT_LIMIT` | `unknowns`를 얻음(15.6절, 초안) |

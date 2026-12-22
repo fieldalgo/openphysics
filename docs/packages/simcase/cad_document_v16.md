@@ -281,8 +281,42 @@ unit. The listing also gives the unit each solid was read in, `unit` (such as `"
 the worker knows it, else `null`, so Studio shows it only when it is known. IGES gives it in its Global
 parameters: the unit flag (14) decides when it is valid, else a known unit name (15); `unit` is one of
 `"in"`, `"mm"`, `"ft"`, `"mi"`, `"m"`, `"km"`, `"mil"`, `"um"`, `"cm"` and `"uin"`, else `null` (the kernel then reads
-millimetres and warns). For STEP the pinned kernel keeps no record of it, so it is `null` until the worker
-reads it from the file itself (track B).
+millimetres and warns). For STEP the pinned kernel keeps no record of it, so the worker reads it from the file itself (section
+4.7).
+
+### 4.7 Units, unreadable solids and a worker that stops
+
+Track I's import checks (on the worker of stage 8 and Studio) add these names.
+
+**The unit of a STEP solid.** The worker reads each solid's length unit from the file itself, each
+representation with its own unit, and the listing's `unit` (section 4.6) gives it for STEP too: `null` where
+the file states none, or where it states a size whose name is not in section 4.6's list. A solid with no
+stated unit is read in millimetres.
+
+**Refusals.**
+
+| Code and reason | When | `params` |
+|---|---|---|
+| `CAD_IMPORT` `units` (STEP) | the unit stated for the solid has an unknown SI prefix or name, a missing or non-positive conversion factor, or its representations or context state two different length units | `format` `"step"`, `item`, `message` |
+| `CAD_IMPORT` `units` (IGES) | as section 4.6 | `scale`, `null` when the scale is not a number |
+| `CAD_IMPORT` `read` (IGES) | the Global cards, or the Directory cards, are not numbered 1 to n (the Directory cards also when they are odd in number); blank numbers are not judged | gains `section`, `"G"` or `"D"` |
+| `CAD_IMPORT` `unmeasured` | the kernel cannot measure the imported solid (measured with boxes: 0.0001 mm to 1 km measure exactly, 0.00001 mm and 2 km fail); it was refused before as `CAD_EXTRUDE` | `body`, `message` |
+| `CAD_WORKER` `stopped` | the worker ended without a reply | `exit` |
+
+**Issues of the worker's own.** Beside the kernel's codes of section 4.5, the listing's `issues` take three
+codes of the worker, each with `item`:
+
+| `code` | The issue | `values` |
+|---|---|---|
+| `unit_missing` | the file states no unit for the solid; it is read in millimetres | none |
+| `unit_unreadable` | the solid's stated unit cannot be read (as `units` above): that solid cannot be imported and its `measure_reliable` is `false`; the whole listing is refused only when no solid is usable | none |
+| `outside_products` | the solid belongs to none of an assembly's products, so its placements are unknown | none |
+
+The code `file` (section 4.5) gains two messages: the file refers to entities it does not hold, and solids of
+the file are not listed.
+
+**Known limits.** A STEP file cut short that is still complete in itself, and a misspelt assembly keyword,
+still lose a solid or a placement without a warning.
 
 ## 5. Clean-up features (stage 8c)
 
@@ -620,11 +654,12 @@ work. Until then it says the stage is planned.
 
 | Code | Reasons |
 |---|---|
-| `CAD_IMPORT` | gains `format` (sections 3 and 4.6), `units` (section 4.6), `placement` and `assembly_size` (section 4.2), and `nonmanifold` (section 4.4); `open` gains the keys of section 4.4 |
+| `CAD_IMPORT` | gains `format` (sections 3 and 4.6), `units` (sections 4.6 and 4.7), `unmeasured` (section 4.7), `placement` and `assembly_size` (section 4.2), and `nonmanifold` (section 4.4); `open` gains the keys of section 4.4 |
 | `CAD_REPAIR` (new) | `unsupported`, `open`, `invalid`, `display`, `kernel` |
 | `CAD_DEFEATURE` (new) | `too_many`, `kernel` (a group that leaves the body in pieces or not valid is in its `failed`) |
 | `CAD_ENCLOSURE` (new) | `empty`, `pieces`, `kernel`, `invalid` |
 | `CAD_CAVITY` (new) | `none`, `void`, `kernel` |
+| `CAD_WORKER` | gains `stopped` (section 4.7) |
 | `CAD_MESH_UNSUPPORTED` | gains `gap` (below) |
 | `CAD_ELEMENT_ORDER` (new, draft) | `heat_study`, `tables`, `meshes` (section 15.3) |
 | `CAD_MESH_LIMIT`, `CAD_RESULT_LIMIT` | gain `unknowns` (section 15.6, draft) |
