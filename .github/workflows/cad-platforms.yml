@@ -81,6 +81,11 @@ jobs:
           test -f "$worker"
           ls -l "$worker"
           echo "OPENPHYSICS_CAD_WORKER=$worker" >> "$GITHUB_ENV"
+      - name: Run the worker's unit tests
+        run: |
+          tests="$RUNNER_TEMP/cad-worker-tests${{ runner.os == 'Windows' && '.exe' || '' }}"
+          python tools/studio_cad/build.py "$RUNNER_TEMP/solidcraft" "$tests" --test
+          "$tests"
       - name: Install the packages
         run: |
           python -m pip install -r tools/requirements-py312-windows-thermal.txt -r tools/requirements-py312-studio.txt \
