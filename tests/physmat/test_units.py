@@ -1354,6 +1354,8 @@ ELECTROCHEMISTRY_DOCUMENT_MENUS = {"stoichiometric_number": ("1",), "reaction_or
                                    "electron_number": ("1",), "overpotential": ("mV", "V"),
                                    "electrode_potential": ("mV", "V")}
 ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY = {"relative_charge_balance": "1", "relative_species_balance": "1"}
+# The registry addition of refsol.reacting_species (api input of its first-order closed forms).
+REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s",)}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -1547,7 +1549,7 @@ def test_r11_every_menu_equals_the_design_table():
               ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
               ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
-              POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS)
+              POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1564,7 +1566,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
                        **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS,
                        **ELECTROCHEMISTRY_MENUS, **ELECTROCHEMISTRY_DOCUMENT_MENUS, **POROELASTICITY_MENUS,
-                       **FRAME_MENUS, **NON_NEWTONIAN_MENUS}.items():
+                       **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2077,7 +2079,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("equivalent_stress").places == ("result",)
     assert units.quantity("minimum_dynamic_viscosity").unit == "Pa s"
     assert units.q("2 ms", "time_constant") == 0.002
-    assert len(units._ENTRIES) == 551 and len(names) == 724
+    # refsol.reacting_species adds first_order_rate_constant (api): 551 and 724 until then.
+    assert units.quantity("first_order_rate_constant").unit == "1/s"
+    assert units.quantity("first_order_rate_constant").places == ("api",)
+    assert len(units._ENTRIES) == 552 and len(names) == 725
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

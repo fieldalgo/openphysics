@@ -125,6 +125,7 @@
       "refsol.metallic",
       "refsol.permanent_magnet_3d",
       "refsol.piezoelectric",
+      "refsol.reacting_species",
       "refsol.mindlin_plate",
       "refsol.laminated_plate",
       "refsol.scattering",
