@@ -921,6 +921,15 @@ starts on the von Mises stress, drawn on the deformed shape; the largest and sma
 stresses share one colour range, and the displacement and, for a thermo-structural run, the load
 temperature are maps too. The deformation scale is automatic (the largest displacement drawn as 5 % of
 the model's diagonal), can be typed (1 is true scale) and is not saved with the model.
+**Bodies shown** works on every study map as on the steady heat field: structural and thermo-structural maps,
+transient heat maps at each saved time, and the temperature and potential of electric and Joule runs. Leaving a
+body out (an air region around a part, for one) draws the boundary of the bodies left, built from the run's kept
+field. Each stress there is the volume-weighted mean over those bodies' tetrahedra only, the rule the run's own
+surface uses over all of them, so a soft body no longer pulls down the stress on a part's faces. With every
+body shown, the map is the run's own surface; with one body of a one-body run, the surface built this way equals
+it value for value. A partial map is coloured over its own range, and the legend gives the whole run's range
+beside it. Leaving every body out asks for one. A node an insulating body holds has no potential and is drawn
+grey.
 A 3D model's session keeps its structural runs beside its study and steady heat runs, and writing
 then reading it gives back the document and every record exactly.
 
