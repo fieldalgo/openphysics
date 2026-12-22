@@ -75,9 +75,10 @@ export const listHeader=reply=>({schema:reply?.schema??null,system:reply?.system
  * section 4.1: each also gives the name the import is filled with (the solid's label, else its part's name, cut to
  * 80 characters at a character boundary; none when that is empty or only spaces) and, when the file colours the
  * solid, its appearance; the operation writes them into a version 16 document only. */
-export const pickedSelections=(rows,picked)=>rows.filter(r=>r.pickable&&picked.has(r.key)).map(r=>{
+export const pickedSelections=(rows,picked)=>rows.filter(r=>(r.pickable||r.repairGap)&&picked.has(r.key)).map(r=>{
  const name=importName(r),color=Array.isArray(r.color)?[...r.color]:null;
- return {item:r.item,occurrence:[...r.occurrence],...(name?{name}:{}),...(color?{appearance:{color}}:{})};
+ // version 16 section 4.4: an open solid the user chose to import with a repair at the listing's estimate
+ return {item:r.item,occurrence:[...r.occurrence],...(name?{name}:{}),...(color?{appearance:{color}}:{}),...(r.repairGap?{repair:{gap_mm:r.repairGap}}:{})};
 });
 /** The display name an import of a listed solid starts with (version 16 section 4.1), or null. */
 export function importName(r){
@@ -187,7 +188,14 @@ function noteList(notes,word,className){
  * Show the solid list of a --step-list reply in a modal dialog; resolves with the picked selections
  * (in listed order) or null on Cancel. A single closed solid starts picked.
  */
-export function chooseSolids(reply,fileName,word){
+/** The sewing gap Studio offers to import an open solid with (version 16 section 4.4): the listing's estimate
+ * repairable_at_mm, to 3 significant digits, when it is within the repair's 1 mm; else null. */
+export function repairOffer(row){
+ const r=row?.repairable_at_mm;
+ return row?.open_kind==='open_solid'&&Number.isFinite(r)&&r>0&&r<=1?Number(r.toPrecision(3)):null;
+}
+
+export function chooseSolids(reply,fileName,word,{repair=false}={}){
  // stage 8: each row carries its status and the reader's warnings about it (workspace-cad-import-diagnostics.mjs)
  const diagnosis=diagnoseReply(reply),rows=diagnosis.rows,head=listHeader(reply),picked=new Set();
  // stage 8b: an IGES file (the server chose --iges-list from its first line) is listed as STEP's, read
@@ -215,6 +223,15 @@ export function chooseSolids(reply,fileName,word){
    ...(r.color?[el('span',{className:'cad-step-swatch',style:`background:${hexColor(r.color)}`,'aria-hidden':'true'}),' ']:[]),word(shown.en,shown.ko)));
   const open=openShellLine(r);
   if(open)nameCell.append(el('br'),el('span',{className:'muted cad-step-open'},word(open.en,open.ko)));
+  // version 16 section 4.4: an open solid the listing estimates sewing closes may be imported with a repair at that gap,
+  // as one history entry; the user ticks it, and the replay decides (an estimate, never applied silently)
+  const offer=repair?repairOffer(r):null;
+  if(offer){
+   const box=el('input',{type:'checkbox',className:'cad-step-repair'});box.dataset.solid=r.key;
+   box.onchange=()=>{r.repairGap=box.checked?offer:null;pick.disabled=!box.checked;pick.checked=box.checked;if(box.checked)picked.add(r.key);else picked.delete(r.key);update();};
+   nameCell.append(el('br'),el('label',{className:'cad-step-repair-offer'},box,' ',word(`Import with a repair at a sewing gap of about ${offer} mm (an estimate; if the shell does not close, the import is refused)`,
+    `틈 약 ${offer} mm로 꿰매는 수리와 함께 가져오기(추정값이며, 셸이 닫히지 않으면 가져오기가 거부됩니다)`)));
+  }
   // the row's own notes (a part's are listed once below the table); the open shell's is the line above
   const notes=r.notes.filter(n=>n.kind!=='open_shell');
   if(notes.length)nameCell.append(noteList(notes,word,'cad-step-notes'));
@@ -266,11 +283,18 @@ export async function importStepFile(file,{into,ops,request,word,apply,openNew,s
  try{reply=await request('/api/model3d/cad/step-list',{name:file.name,text});}
  catch(e){return say({en:e.message,ko:e.message});}
  if(!reply?.ok)return say(refusal({code:reply?.code,params:reply?.params,path:reply?.path,message:reply?.refused},into));
- const solids=await chooseSolids(reply,file.name,word);
+ const base0=into??null;
+ // version 16: an open solid may be imported with a repair, offered only where the model can hold one
+ const canRepair=typeof ops.addFeature==='function'&&(base0?base0.version>=16:true);
+ const solids=await chooseSolids(reply,file.name,word,{repair:canRepair});
  if(!solids?.length)return;
  const base=into??ops.blankCadDocument(modelNameOf(file.name),'mm');
  let next;
- try{next=ops.addImport(base,{name:file.name,text,solids}).doc;}
+ try{
+  const made=ops.addImport(base,{name:file.name,text,solids});next=made.doc;
+  // each import with a repair is followed by that repair, in the same history entry
+  solids.forEach((s,i)=>{if(s.repair&&made.bodies?.[i])next=ops.addFeature(next,{op:'repair',body:made.bodies[i],gap_mm:s.repair.gap_mm}).doc;});
+ }
  catch(e){return say(refusal(e,base));}
  // the notice once the model replays: a refused replay (a worker timeout, an invalid solid) shows its own
  // refusal, and Messages must not say the import was made. A host that answers nothing (undefined) is
