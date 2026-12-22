@@ -1494,11 +1494,11 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Verification collection: published problems to run yourself: not established: "S5-b, 67.5°: K_I within 0.015"
 - **Item** ([NAFEMS LE6: a skew plate under pressure](../packages/galerkin/verification_collection.md#nafems-le6-a-skew-plate-under-pressure)): Criterion, fixed before the run: S1-a: within 2 % at n = 128; Measured: 2.19 %; Verdict: **registered, not met**
-  - **Cause:** "The values have not settled, and we have not found out why."
+  - **Cause:** "This model and the target do not have the same answer."
   - **Next action:** not documented
   - **Impact:** Verification collection: published problems to run yourself: not established: "S1-a: within 2 % at n = 128"
 - **Item** ([NAFEMS LE6: a skew plate under pressure](../packages/galerkin/verification_collection.md#nafems-le6-a-skew-plate-under-pressure)): Criterion, fixed before the run: S1-b: last change at most 0.7 of the one before; Measured: 1.13; Verdict: **registered, not met**
-  - **Cause:** "The values have not settled, and we have not found out why."
+  - **Cause:** "This model and the target do not have the same answer."
   - **Next action:** not documented
   - **Impact:** Verification collection: published problems to run yourself: not established: "S1-b: last change at most 0.7 of the one before"
 - **Item** ([NAFEMS T3: a bar with an oscillating end temperature](../packages/galerkin/verification_collection.md#nafems-t3-a-bar-with-an-oscillating-end-temperature)): Criterion, fixed before the run: T2-b: order in the mesh size at least 1.7 on the last two levels; Measured: 1.89 against the exact series, 1.50 from the three values alone; Verdict: **not decidable as registered**
