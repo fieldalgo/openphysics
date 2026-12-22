@@ -41,6 +41,7 @@ python examples/galerkin/verification_radiating_bar.py
 | 유동 | [Schäfer–Turek 2D-1, 3D-1Z: 원기둥을 지나는 유동](public_benchmarks.md) | — |
 | 유동 | [Re = 1000 덮개 구동 공동](public_benchmarks.md) | — |
 | 전자기 | [두꺼운 L자 공동의 공진](#두꺼운-l자-공동의-공진) (이 쪽) | [`verification_l_cavity_maxwell.py`](../../../../../../examples/galerkin/verification_l_cavity_maxwell.py) |
+| 전자기 | [Fichera 모서리가 있는 공동의 공진](#fichera-모서리가-있는-공동의-공진) (이 쪽) | [`verification_fichera_cavity.py`](../../../../../../examples/galerkin/verification_fichera_cavity.py) |
 | 음향 | [절반 높이 벽이 있는 단단한 공동](#절반-높이-벽이-있는-단단한-공동) (이 쪽) | [`verification_baffled_cavity.py`](../../../../../../examples/galerkin/verification_baffled_cavity.py) |
 | 음향 | [옆면의 압력이 0인 L자 공동](#옆면의-압력이-0인-l자-공동) (이 쪽) | [`verification_l_cavity_acoustics.py`](../../../../../../examples/galerkin/verification_l_cavity_acoustics.py) |
 | 연성 | [NAFEMS T1: 열점 둘레의 열응력](#nafems-t1-열점-둘레의-열응력) (이 쪽) | [`verification_hot_spot.py`](../../../../../../examples/galerkin/verification_hot_spot.py) |
@@ -288,6 +289,30 @@ NAFEMS 목표값, r = z = 0.04 m의 59.82 °C와 비교합니다.**
 
 안쪽 모서리에서 전기장이 무한대라, 값이 위나 아래 어느 쪽에서든 느리게 다가올 수 있습니다. 시험은 단위 길이에 요소 4개로 돌리고 첫 모드에
 6 %까지 허용합니다.
+
+### Fichera 모서리가 있는 공동의 공진
+
+정육면체 (−1, 1)³에서 1/8인 [0, 1]³을 뺀 공동이고 벽은 완전도체입니다. 안쪽 모서리 세 개가 한 꼭짓점에서 만납니다. 정확한 값은 알려져
+있지 않습니다. **M. Durufle이 M. Dauge의 Maxwell 기준 문제에 대해 계산한 k² = (2π f/c)²와 비교합니다.** 값은
+[Durufle의 페이지](https://math.u-bordeaux.fr/~durufle/eigenvalue.php)와 [arXiv:2512.15314](https://arxiv.org/abs/2512.15314) 표 1에 있고,
+첫 값은 네 자리까지 믿을 만하다고 적혀 있습니다.
+
+| 모드 | 공개된 k² | 단위 길이에 4개 | 8개 | 12개 | 차이 |
+|---|---|---|---|---|---|
+| 1 | 3.2199 | 2.9948 | 3.1323 | 3.1695 | −1.564 % |
+| 2 | 5.88042 | 5.9047 | 5.8863 | 5.8830 | +0.044 % |
+| 3 | 5.88042 | 5.9047 | 5.8863 | 5.8830 | +0.044 % |
+| 4 | 10.6854 | 10.7123 | 10.7053 | 10.6987 | +0.125 % |
+| 5 | 10.6938 | 10.8110 | 10.7606 | 10.7353 | +0.388 % |
+| 6 | 10.6938 | 10.8110 | 10.7606 | 10.7353 | +0.388 % |
+
+| 실행 전에 정한 기준 | 12개에서 측정 | 판정 |
+|---|---|---|
+| E2-a: 첫 값은 3 %, 나머지는 1.5 % 이내 | 1.56 %, 0.39 % | 충족 |
+| E2-b: 메시를 줄이면 모든 오차가 줄어든다 | 그렇다 | 충족 |
+| E2-c: 이중 값의 갈라짐이 0.1 %보다 작다 | 반올림 수준 | 충족 |
+
+첫 모드가 가장 특이해서 아래쪽에서 가장 느리게 수렴합니다. 시험은 단위 길이에 요소 4개로 돌리고 첫 모드에 10 %까지 허용합니다.
 
 ## 음향
 
