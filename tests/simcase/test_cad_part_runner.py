@@ -290,7 +290,7 @@ def check_reference(run, step):
 def one_instance_assembly(doc, instance):
     """The part ``doc`` as the one fixed instance ``instance`` of an assembly (contract version 13)."""
     part = {k: copy.deepcopy(doc[k]) for k in ("next_id", "files", "workplanes", "commands")}
-    return {"format": "openphysics-cad", "version": 15, "kind": "assembly", "name": "Acceptance assembly", "unit": "mm",
+    return {"format": "openphysics-cad", "version": 16, "kind": "assembly", "name": "Acceptance assembly", "unit": "mm",
             "next_id": 1000, "parts": [dict(id="partdef1", name="partdef1", **part)],
             "instances": [{"id": instance, "part": "partdef1"}],
             "constraints": [{"id": "ac1", "kind": "fixed", "instance": instance}], "materials": [], "bodies": [],
@@ -609,7 +609,7 @@ def heat(run, step):
             held = [f for f in table(replay(run.doc)) if f.get("reference") == item["faces"][0]]
             assert len(held) == item["faces_of_group"], held
         if item["quantity"] == "record_document":
-            # V4: the record embeds the current (version 15) document with its files' text
+            # V4: the record embeds the current (version 16) document with its files' text
             doc = record["document"]
             assert doc["version"] == item["version"]
             got = [hashlib.sha256(f["text"].encode("utf-8")).hexdigest() for f in doc["files"]]
@@ -628,12 +628,12 @@ def upgrade(run, step):
     10 in stage 6a, 11 in stage 6b, 12 in stage 6c, 13 in stage 7a, 14 since stage 7b) is the oracle's upgrade (files [] after next_id, then the version,
     then studies [] after conditions, then the version), and replays and meshes as the fixture does on the same worker: the same measures
     and the same mesh key."""
-    from cad_parametric_oracle import upgrade_v4, upgrade_v5, upgrade_v6, upgrade_v7, upgrade_v8, upgrade_v9, upgrade_v10, upgrade_v11, upgrade_v12, upgrade_v13, upgrade_v14
+    from cad_parametric_oracle import upgrade_v4, upgrade_v5, upgrade_v6, upgrade_v7, upgrade_v8, upgrade_v9, upgrade_v10, upgrade_v11, upgrade_v12, upgrade_v13, upgrade_v14, upgrade_v15
     raw = CORPUS["fixtures"][run.case["start"]]
     expect = step["expect"]
     old = upgrade_v5(upgrade_v4(raw) if raw["version"] == 4 else raw) if raw["version"] < 6 else raw
     want = old
-    for version, step_up in ((6, upgrade_v6), (7, upgrade_v7), (8, upgrade_v8), (9, upgrade_v9), (10, upgrade_v10), (11, upgrade_v11), (12, upgrade_v12), (13, upgrade_v13), (14, upgrade_v14)):
+    for version, step_up in ((6, upgrade_v6), (7, upgrade_v7), (8, upgrade_v8), (9, upgrade_v9), (10, upgrade_v10), (11, upgrade_v11), (12, upgrade_v12), (13, upgrade_v13), (14, upgrade_v14), (15, upgrade_v15)):
         if want["version"] == version:
             want = step_up(want)
     assert json.dumps(run.doc) == json.dumps(want), "the upgrade is not the oracle's, key order included"

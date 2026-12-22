@@ -14,7 +14,7 @@ test.before(async()=>{
 });
 
 /** A document of the current version (10 since stage 6a; the stage 3 sketcher rules apply unchanged). */
-const doc9=(commands,extra={})=>({format:'openphysics-cad',version:15,name:'Part',unit:'mm',next_id:10,files:[],workplanes:[],commands,
+const doc9=(commands,extra={})=>({format:'openphysics-cad',version:16,name:'Part',unit:'mm',next_id:10,files:[],workplanes:[],commands,
  materials:[],bodies:[],interfaces:[],conditions:[],studies:[],...extra});
 const sketch=(id,plane,more={})=>({op:'sketch',id,plane,points:[],lines:[],arcs:[],circles:[],constraints:[],...more});
 /** The 40 × 20 rectangle of the contract's example, anchored at the origin. */

@@ -94,7 +94,7 @@ class Model:
         from simcase.studio import cad_heat
         doc, refusal = cad_heat.upgrade_to_v6(copy.deepcopy(CORPUS["fixtures"][start]))
         assert refusal is None, refusal
-        self.doc = dict(doc, version=15, materials=[], bodies=[], interfaces=[], conditions=[], studies=[])
+        self.doc = dict(doc, version=16, materials=[], bodies=[], interfaces=[], conditions=[], studies=[])
 
     def set_material(self, step):
         mid = f"mat9{len(self.doc['materials']) + 1}"
