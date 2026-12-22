@@ -1358,6 +1358,8 @@
     "tests/galerkin/test_anisotropic_elasticity3d.py": 1.1,
     "tests/galerkin/test_anisotropic_elasticity3d_convergence.py": 6.5,
     "tests/galerkin/test_crosscheck_skfem_anisotropic_elasticity3d.py": 0.5,
-    "tests/refsol/test_anisotropic_elasticity_reference.py": 0.5
+    "tests/refsol/test_anisotropic_elasticity_reference.py": 0.5,
+    "tests/galerkin/test_circuit_eddy_current.py": 56.0,
+    "tests/galerkin/test_crosscheck_circuit_eddy_current.py": 6.5
   }
 }
