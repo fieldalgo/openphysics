@@ -16,7 +16,7 @@ before any result):
   model (the engine's test): w within 5e-3, u within 1e-2 of the largest stored value.
 - V3: the summary's A, B, D of [0/90] graphite/epoxy against D. Roylance's printed values (half a unit of the last
   printed digit).
-- I2: the same documents in mm within 1e-10. R: the refusals. S: explain, fix and the saved files.
+- I2: each document written all in m and all in mm (geometry, thicknesses, radius) within 1e-10. R: the refusals. S: explain, fix and the saved files.
 """
 import copy
 import hashlib
@@ -176,35 +176,49 @@ def test_v3_the_summarys_laminate_stiffness_against_roylance():
 
 # ----------------------------------------------------------------------------- I2
 
-def _scale_text(text, unit):
-    value = float(text.split()[0])
-    return f"{value * 1000!r} {unit}"
+METRES_PER = {"m": 1.0, "mm": 1e-3}
 
 
-def in_mm(data):
-    data = copy.deepcopy(data)
-    g = data["geometry"]
-    g["length_unit"] = "mm"
-    g["domain"] = {k: v * 1000 for k, v in g["domain"].items()}
+def _length_in(text, unit):
+    value, written = text.split()
+    return f"{float(value) * METRES_PER[written] / METRES_PER[unit]!r} {unit}"
+
+
+def _section_lengths(data):
+    """Yield (holder, key) for every authored length outside the geometry block."""
     for p in data["physics"].values():
         if "thickness" in p:
-            p["thickness"] = _scale_text(p["thickness"], "mm") if p["thickness"].endswith(" m") else p["thickness"]
+            yield p, "thickness"
         for layer in p.get("layers") or []:
-            if layer["thickness"].endswith(" m"):
-                layer["thickness"] = _scale_text(layer["thickness"], "mm")
+            yield layer, "thickness"
         if "radius" in p.get("surface", {}):
-            p["surface"]["radius"] = _scale_text(p["surface"]["radius"], "mm")
+            yield p["surface"], "radius"
+
+
+def with_lengths(data, unit):
+    """The same document with the geometry, thicknesses, ply thicknesses and radius all in ``unit``."""
+    data = copy.deepcopy(data)
+    g = data["geometry"]
+    assert g["length_unit"] == "m"
+    g["length_unit"] = unit
+    g["domain"] = {k: v / METRES_PER[unit] for k, v in g["domain"].items()}
+    for holder, key in _section_lengths(data):
+        holder[key] = _length_in(holder[key], unit)
     return data
 
 
 @pytest.mark.parametrize("name", ["plate_mindlin_square", "shell_cross_ply_panel"])
-def test_i2_the_same_documents_in_mm_give_the_same_fields(results, name):
-    metres = results[name].arrays()
-    mm = run(Document.from_dict(in_mm(_load(name))), verbose=False).arrays()
+def test_i2_the_same_documents_in_mm_give_the_same_fields(name):
+    metres, millimetres = with_lengths(_load(name), "m"), with_lengths(_load(name), "mm")
+    # Every length really changes unit between the two documents, thicknesses and radius included.
+    lengths = [(a[k], b[k]) for (a, k), (b, _) in zip(_section_lengths(metres), _section_lengths(millimetres))]
+    assert lengths and all(m.endswith(" m") and mm.endswith(" mm") for m, mm in lengths), lengths
+    a = run(Document.from_dict(millimetres), verbose=False).arrays()
+    b = run(Document.from_dict(metres), verbose=False).arrays()
     for key in ("deflection", "rotation", "displacement", "moment_per_width"):
-        if key in metres:
-            a, b = np.asarray(mm[key]), np.asarray(metres[key])
-            assert np.max(np.abs(a - b)) <= 1e-10 * np.max(np.abs(b)), key
+        if key in b:
+            x, y = np.asarray(a[key]), np.asarray(b[key])
+            assert np.max(np.abs(x - y)) <= 1e-10 * np.max(np.abs(y)), key
 
 
 # ----------------------------------------------------------------------------- R

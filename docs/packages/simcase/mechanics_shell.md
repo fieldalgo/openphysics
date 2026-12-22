@@ -120,7 +120,7 @@ Criteria were registered before the implementation (2026-12-22, amended the same
 | V1 (report) | the same roof built with the angle as parameter (as the engine's test) | not asserted | vertices within 2.3e-13 m; midpoint displacement within 4.5e-11 m |
 | V2 | [45/−45], E2 = 1 MPa, E1 = 25 E2, h = 0.1, clamped and held in plane, 1 Pa, 64 × 64, against the stored values of an independent scikit-fem model (the engine's [test](../galerkin/laminated_plate.md#validation)) | w ≤ 5e-3, u ≤ 1e-2 of the largest stored value | w 1.1e-3, u 7.6e-4 |
 | V3 | the summary's A, B, D of [0/90] graphite/epoxy against D. Roylance's printed values (*Laminated Composite Plates*, MIT 3.11 notes, 2000) | half a unit of the last printed digit | within 0.97 of it |
-| I2 | the isotropic plate and the laminated panel with lengths and thicknesses in mm | ≤ 1e-10 | 0 (identical) |
+| I2 | the isotropic plate and the laminated panel written all in metres against all in millimetres (geometry, plate thickness, ply thickness and radius) | ≤ 1e-10 | 0 (identical) |
 | post hoc | a one-ply isotropic laminate with a temperature gradient, in mm, against the engine called directly (added after an injected error in the isotropic-ply path went uncaught: no example used an isotropic ply) | SHA-256 equal | equal |
 | R | the refusals above, before any solve; an off-grid point force and an unsupported plate | one error each, its code and path | met |
 | S | `simcase fix` writes `"0.25mm"` as `"0.25 mm"`; `simcase explain` lists the plies, the surface radius, the orthotropic record and the material axis in SI; the saved arrays equal the result's | | met |
