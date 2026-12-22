@@ -99,6 +99,8 @@ class ExplicitDynamics3DResult(ResultSurface):
     frictional_dissipated_energy: np.ndarray
     rigid_surface_work: np.ndarray
     minimum_gap: np.ndarray
+    contact_step_limited: np.ndarray
+    contact_step_product: np.ndarray
     step_count: int
     rollback_count: int
 
@@ -108,7 +110,8 @@ class ExplicitDynamics3DResult(ResultSurface):
         "external_work": "J", "dissipated_energy": "J", "energy_balance_error": "J",
         "linear_momentum": "kg m/s", "angular_momentum": "kg m^2/s", "impulse": "N s", "stable_time_step": "s",
         "time_step": "s", "reaction_force": "N", "contact_force": "N", "contact_energy": "J",
-        "frictional_dissipated_energy": "J", "rigid_surface_work": "J", "minimum_gap": "m"})
+        "frictional_dissipated_energy": "J", "rigid_surface_work": "J", "minimum_gap": "m",
+        "contact_step_product": "1"})
 
 
 
@@ -622,7 +625,7 @@ def solve_explicit_dynamics_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
                                prescribed_displacement=None, prescribed_velocity=None, initial_displacement=None,
                                initial_velocity=None, body_force_density=None, traction=None,
                                mass_proportional_damping_coefficient=None, time_step=None, safety_factor=0.9,
-                               contact=None, contact_penalty_factor=1.0):
+                               contact=None, contact_penalty_factor=1.0, contact_step_limit=0.5):
     """Explicit finite-strain dynamics on linear tetrahedra (Mesh3D), in SI units.
 
     youngs_modulus (Pa), poisson_ratio (-1 < nu <= 0.45; above is refused: linear tetrahedra lock) and
@@ -648,6 +651,13 @@ def solve_explicit_dynamics_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
     later estimate falls below the automatic step just used, the run returns to the last checked state and continues
     with the new estimate (at most ROLLBACK_LIMIT times in a row); a fixed step above a later estimate stops the
     run. An element with det F <= 0 stops the run. Both stops raise ExplicitDynamicsError.
+
+    contact_step_limit beta (default 0.5; None removes it): while contact is declared, the step is also capped so
+    that omega_c dt <= beta, omega_c^2 = kappa omega_0^2 p_max being the contact springs' term of the stable-step
+    bound. Velocity Verlet gains energy each time a one-sided penalty spring opens or closes, and the gain grows
+    steeply with omega_c dt (one mass: +5e-4 per bounce at 0.5, +6.6 % at 1.27). A fixed time_step above this cap is
+    refused like one above the estimate. result.contact_step_limited marks the outputs whose last step was set by
+    the cap, and result.contact_step_product is omega_c dt of that step.
     """
     return _solve(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, mass_density=mass_density,
                   time=time, model=model, prescribed_displacement=prescribed_displacement,
@@ -655,21 +665,27 @@ def solve_explicit_dynamics_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
                   initial_velocity=initial_velocity, body_force_density=body_force_density, traction=traction,
                   mass_proportional_damping_coefficient=mass_proportional_damping_coefficient, time_step=time_step,
                   safety_factor=safety_factor, contact=contact, contact_penalty_factor=contact_penalty_factor,
-                  check_step=True)
+                  contact_step_limit=contact_step_limit, check_step=True)
 
 
 def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=None, prescribed_displacement=None,
            prescribed_velocity=None, initial_displacement=None, initial_velocity=None, body_force_density=None,
            traction=None, mass_proportional_damping_coefficient=None, time_step=None, safety_factor=0.9,
-           contact=None, contact_penalty_factor=1.0, check_step=True, _hook=None):
+           contact=None, contact_penalty_factor=1.0, contact_step_limit=0.5, check_step=True, _hook=None):
     """The integrator; check_step=False (tests only) runs a fixed step without the stable-step check."""
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("mass_density", mass_density), ("time", time), ("initial_displacement", initial_displacement),
                         ("initial_velocity", initial_velocity), ("body_force_density", body_force_density),
                         ("traction", traction), ("time_step", time_step), ("safety_factor", safety_factor),
                         ("mass_proportional_damping_coefficient", mass_proportional_damping_coefficient),
-                        ("contact_penalty_factor", contact_penalty_factor)):
+                        ("contact_penalty_factor", contact_penalty_factor), ("contact_step_limit", contact_step_limit)):
         refuse_text(name, value)
+    refuse_live(contact_step_limit, "contact_step_limit")
+    if contact_step_limit is not None and (
+            isinstance(contact_step_limit, (bool, np.bool_))
+            or not isinstance(contact_step_limit, (int, float, np.integer, np.floating))
+            or not 0 < contact_step_limit < 2):
+        raise ValueError("contact_step_limit must be None or a number in (0, 2)")
     refuse_live(contact_penalty_factor, "contact_penalty_factor")
     if isinstance(contact_penalty_factor, (bool, np.bool_)) or not isinstance(
             contact_penalty_factor, (int, float, np.integer, np.floating)) \
@@ -723,6 +739,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     # contact: penalty springs k = kappa m_a omega_0^2, omega_0^2 the element bound at the initial state
     touch = None
     extra = 0.0
+    omega_c = np.nan
+    contact_cap = np.inf
     if contact is not None:
         touch = _Contact(mesh, body, contact, float(contact_penalty_factor), (2.0/estimate)**2,
                          [k//3 for k in list(pd) + list(pv)])
@@ -740,15 +758,21 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                              "every contact node on or outside its surfaces")
         stick = np.zeros((len(touch.node), 3))
         pair_force = np.zeros((len(touch.node), 3))
+        omega_c = float(np.sqrt(touch.extra))
+        if contact_step_limit is not None:
+            contact_cap = float(contact_step_limit)/omega_c
         f_c = np.zeros(3*n)
         contact_energy = 0.0
         min_gap = float(np.min(gap0))
     if check_step and fixed_step is not None and fixed_step > estimate:
         raise ValueError(f"time_step {fixed_step:.6g} s is above the stable-step estimate {estimate:.6g} s")
+    if check_step and fixed_step is not None and fixed_step > contact_cap:
+        raise ValueError(f"time_step {fixed_step:.6g} s is above the contact step cap {contact_cap:.6g} s "
+                         f"(contact_step_limit {contact_step_limit:g} over omega_c {omega_c:.6g} 1/s)")
     f_ext = loads(t, n).ravel()
     f_int = f_int.ravel()
     record = {k: [] for k in ("time", "u", "v", "k", "w", "ext", "damp", "err", "lin", "ang", "imp", "est", "dt",
-                              "reaction", "interp", "fc", "ec", "df", "ws", "gap")}
+                              "reaction", "interp", "fc", "ec", "df", "ws", "gap", "climit", "cprod")}
     last_reaction = [np.zeros(3*n)]
     acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3), fric=0.0, surf=0.0)
     # the contact state at the current step: nodal contact force, pair forces, stick forces, energy, smallest gap
@@ -792,6 +816,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         record["df"].append(d_f)
         record["ws"].append(w_s)
         record["gap"].append(gap)
+        record["climit"].append(fixed_step is None and contact_cap < safety_factor*estimate)
+        record["cprod"].append(omega_c*last_dt[0])
 
     def result():
         if not record["time"]:
@@ -804,12 +830,15 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             impulse=arrays["imp"], stable_time_step=arrays["est"], time_step=arrays["dt"],
             reaction_force=arrays["reaction"], interpolated=arrays["interp"].astype(bool),
             contact_force=arrays["fc"], contact_energy=arrays["ec"], frictional_dissipated_energy=arrays["df"],
-            rigid_surface_work=arrays["ws"], minimum_gap=arrays["gap"], step_count=steps[0],
+            rigid_surface_work=arrays["ws"], minimum_gap=arrays["gap"],
+            contact_step_limited=arrays["climit"].astype(bool), contact_step_product=arrays["cprod"],
+            step_count=steps[0],
             rollback_count=rollbacks_total[0])
         for name in ("time", "displacement", "velocity", "kinetic_energy", "strain_energy", "external_work",
                      "dissipated_energy", "energy_balance_error", "linear_momentum", "angular_momentum",
                      "impulse", "stable_time_step", "time_step", "reaction_force", "interpolated", "contact_force",
-                     "contact_energy", "frictional_dissipated_energy", "rigid_surface_work", "minimum_gap"):
+                     "contact_energy", "frictional_dissipated_energy", "rigid_surface_work", "minimum_gap",
+                     "contact_step_limited", "contact_step_product"):
             getattr(out, name).flags.writeable = False
         return out
 
@@ -848,7 +877,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                           None if plan is None else list(plan), on_output, last_reaction[0].copy(),
                           {key: (value.copy() if isinstance(value, np.ndarray) else value) for key, value in cs.items()})
             max_used = 0.0
-        cap = fixed_step if fixed_step is not None else safety_factor*estimate
+        cap = fixed_step if fixed_step is not None else min(safety_factor*estimate, contact_cap)
         if h is None:
             # a step that divides the median output interval: a uniform list is landed on at every output, and a
             # single short interval does not set a small step for the whole run
