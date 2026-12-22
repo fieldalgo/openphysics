@@ -78,7 +78,8 @@ steel then carries a higher `B` than the smeared field.
 **iGSE.** Along one axis `P = (1/T) int k_i |dB/dt|^alpha (Delta B)^(beta - alpha) dt` with
 `k_i = k / ((2 pi)^(alpha - 1) int_0^{2 pi} |cos x|^alpha 2^(beta - alpha) dx)` (read in Mühlethaler, Biela, Kolar and Ecklebe,
 IEEE Trans. Power Electron. 27 (2012) 964, Eqs. 1–3). The path starts at its largest value. When it leaves a branch, turns and comes back to the
-value it left, that closed minor loop is cut out and charged with its own `Delta B` and its own time; loops may be nested. The idea of splitting
+value it left, that closed minor loop is cut out and charged with its own `Delta B` and its own time; loops may be nested. Where the largest value is reached again, the path is divided and each excursion is closed by
+itself, so the loss does not depend on the instant the period starts at. The idea of splitting
 minor loops is attributed there to Venkatachalam et al. (2002), which was not read; the rule is this module's own statement of it. Bertotti's
 book was not read either: the excess term is the commonly quoted form, and its coefficient is defined only by the reference point.
 
@@ -97,8 +98,11 @@ refused, unless the element's range is below 1e-6 of the largest. At 1e-2 a deca
   and a period that starts at a zero crossing can give no gap at all. The first period after a circuit is switched on usually has a gap of 6e-2 or more and is refused; its
   loss would be 3 % to 29 % low. Compare the loss of two successive periods.
 - **Minor loops: an uncertainty of the method.** How a minor loop is cut out is a convention, and it shows in irregular waveforms: played backwards, the same random waveform (40 steps, exponents 1.45 and
-  2.6) gives a loss that differs by 1.7 % in the median and up to 8.6 % over 100 waveforms, although nothing physical in the law prefers a direction. Read the loss of a waveform with many minor loops with that
+  2.6) gives a loss that differs by 1.7 % in the median and 8.6 % at most in one sample of 100 waveforms, although nothing physical in the law prefers a direction. That maximum is not a bound: an independent sample of 100 other waveforms
+  gave 2.3 % and 13.1 %, and other waveforms can differ more. Read the loss of a waveform with many minor loops with that
   uncertainty, on top of that of the coefficients. Without minor loops, and in the Bertotti hysteresis part, there is none.
+- **Nearly equal peaks: a jump.** Values within 1e-12 of the range count as equal, and a peak reached twice divides the period there. When two peaks differ by more than that, the lower one belongs to a minor loop or not depending on which comes
+  first, so the loss can jump as they cross: by 8.7 % for the path 1, 0, 1, −1, 1 T with steps of 1, 1, 8 and 10 ms.
 - **Rotating fields: a convention.** A circular field loses twice the linear loss. Real rotational hysteresis loss falls near saturation.
 - **No principal axis, no unique split.** When the covariance is the same in every direction the two-axis sum depends on an arbitrary axis. Over all axis
   angles the loss changes by 0 for a circle, −2.2 % to +1.2 % for a circle with 10 % seventh harmonic, −4.3 % to +2.1 % with 20 % counter-rotating fifth harmonic
@@ -129,6 +133,7 @@ and C14 had not been measured. Tests: `tests/galerkin/test_core_loss.py`. Expone
 | C3 iGSE of a sine with 400 samples against Steinmetz; gain from 100 samples | `<= 1e-4`; `>= 8` | `1.6e-5`; 22 |
 | C4 one minor loop against a hand calculation (not splitting it: `1.1e-1` off) | `<= 1e-12` | `4.4e-16` |
 | C5 100 random waveforms: path and time kept, starting sample, offset | `<= 1e-11` | `1.8e-15` |
+| C5 200 waveforms with many equal extrema: every starting sample, sign, axes rotated by 30° | `<= 1e-11` | `1.3e-15` |
 | C6 classical part against the solved lamination of [the applied-field cases](eddy_current.md#applied-field), `delta/d = 10` | `<= 1e-4` | `1.6e-7` |
 | C7 excess part: ellipses by quadrature; a sampled sine | `<= 1e-12`; `<= 1e-4` | pass; `1.5e-5` |
 | C8 hysteresis part of three waveforms with the same reversals | `<= 1e-12` | `1.1e-16` |
@@ -141,5 +146,8 @@ and C14 had not been measured. Tests: `tests/galerkin/test_core_loss.py`. Expone
 | C15 six injected errors, each caught at ten times its bound or more | all | all |
 | C18 a linear drift removed; a switched-on first period refused | `<= 1e-12`; refused | `2.2e-16`; refused |
 
-C5 under time reversal: registered, not met. Reversing a random waveform changes its loss by up to 8.6e-2 > 1e-11 (median 1.7e-2), because a minor loop closes on the return to the value it left, so
+The starting sample was first tested without equal extrema. An independent review found that a largest value reached twice made the loss depend on the start (8.7 % in its example); the division above corrects it, with identical bytes for
+waveforms without equal extrema.
+
+C5 under time reversal: registered, not met. Reversing a random waveform changes its loss by up to 8.6e-2 > 1e-11 in this sample (median 1.7e-2), because a minor loop closes on the return to the value it left, so
 another piece of the reversed path closes it. The expectation was wrong and the rule was kept. Waveforms without minor loops and the Bertotti hysteresis part do not depend on the direction.

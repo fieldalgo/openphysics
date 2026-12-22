@@ -404,10 +404,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [core_loss.md](../packages/galerkin/core_loss.md)
 
-- **Item** ([Validation](../packages/galerkin/core_loss.md#validation)): C5 under time reversal: registered, not met. Reversing a random waveform changes its loss by up to 8.6e-2 > 1e-11 (median 1.7e-2), because a minor loop closes on the return to the value it left, so another piece of the reversed path closes it. The expectation was wrong and the rule was kept. Waveforms without minor loops and the Bertotti hysteresis part do not depend on the direction.
+- **Item** ([Validation](../packages/galerkin/core_loss.md#validation)): C5 under time reversal: registered, not met. Reversing a random waveform changes its loss by up to 8.6e-2 > 1e-11 in this sample (median 1.7e-2), because a minor loop closes on the return to the value it left, so another piece of the reversed path closes it. The expectation was wrong and the rule was kept. Waveforms without minor loops and the Bertotti hysteresis part do not depend on the direction.
   - **Cause:** "The expectation was wrong and the rule was kept."
   - **Next action:** not documented
-  - **Impact:** Core loss of a magnetic field solve: not established: "Reversing a random waveform changes its loss by up to 8.6e-2 > 1e-11 (median 1.7e-2)"
+  - **Impact:** Core loss of a magnetic field solve: not established: "Reversing a random waveform changes its loss by up to 8.6e-2 > 1e-11 in this sample (median 1.7e-2)"
 
 ### [creep.md](../packages/galerkin/creep.md)
 
