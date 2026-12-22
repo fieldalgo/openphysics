@@ -247,6 +247,17 @@ A second set of gates (G1–G12) was registered before the stage-2 code. Stage-1
 - **Time step.** With explicit surface tension, keep the time step below the capillary and viscous-capillary bounds.
   `semi_implicit` delays spurious currents but does not stop them, so it allows larger steps for short runs only
   (G2).
+- **Spurious currents at large Laplace numbers** (post hoc, measured after the stage-2 verdicts). The surface-tension
+  force is not balanced exactly by the discrete pressure. The spurious velocity this causes grows like σ/μ in the
+  usual analysis.
+  - **The case.** On the oscillating drop at La = σρR/μ² = 2500 with n = 40 (h = R/5), the spurious currents reach a
+    largest speed of about 0.9, some 15 times the physical velocity aRω ≈ 0.06. This holds even at half the capillary
+    bound, with either scheme. The area drifts by 6.5% over two periods.
+  - **What it rules out.** The velocity field and the decay rate of such a case cannot be used, and the period error
+    (−13%) is not a measure of the method.
+  - **Where the stage-2 results stand.** The cases met in stage 2 have smaller Laplace numbers, using the outer
+    fluid: the static bubble La = 25, Hysing test case 1 La = 61 (612 with the bubble's fluid) and test case 2
+    La = 4.9 (49).
 - **Mass.** Area is conserved only to the accuracy of the advection and redistancing unless `area_correction` is on.
   The correction is global (one constant).
 - **Interface width.** The interface is smeared over `2 eps = 3 h`, so the pressure jump is spread over that width.
