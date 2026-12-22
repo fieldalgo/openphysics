@@ -1,6 +1,6 @@
 {
  "format": 1,
- "note": "Temperature tables of structural alloys, read by _temperature_tables.py with temperature_tables.json. A property is either the source's printed points (linear between them) or its printed equation with a named exact rule; both are refused outside the source's range. Entered only with an independent second source whose terms are recorded; every other pair of the surveyed grid (9 alloys x k, c_p, E, alpha) is listed under not_entered with the reason. Class tolerances are those of thermomechanical.json; the spread is |p - s| / ((p + s) / 2).",
+ "note": "Temperature tables of structural alloys, read by _temperature_tables.py with temperature_tables.json. A property is either the source's printed points (linear between them) or its printed equation with a named exact rule; both are refused outside the source's range. A density may be a value at a stated temperature (a constant with its reference temperature; a source that states no number keeps its text and may only be the second source). Entered only with an independent second source whose terms are recorded; every other pair of the surveyed grid (9 alloys x k, c_p, E, alpha) is listed under not_entered with the reason. Class tolerances are those of thermomechanical.json; the spread is |p - s| / ((p + s) / 2).",
  "materials": [
   {
    "name": "stainless_steel_316l_vs_temperature",
@@ -375,6 +375,170 @@
       "note": "Kim's solid-region values are estimates: least-squares fits to older measurements (c_p: Douglas & Victor, WADC TR-57-374, to 1170 K for Type 316; density and expansion: Hull's estimate and WADC/WADD data; k: Matolich, NASA CR-54151, to 1200 K for Type 316, and Feith et al., GEMP-643, to 1600 K for Type 304L), extrapolated to the melting range. Kim recommends the same values for 316 and 316L (and for 304 and 304L)."
      },
      "independence": "Independent: Pichler et al. measured SRM 1155a by DSC and do not cite Kim or Douglas & Victor; Kim's c_p is his fit to Douglas & Victor (WADC TR-57-374)."
+    }
+   }
+  },
+  {
+   "name": "inconel_718_vs_temperature",
+   "class": "M",
+   "base": null,
+   "description": "Inconel 718 (wrought bar): specific heat capacity and thermal conductivity versus temperature from the printed equations of Agazhanov et al. (2019), 298 K to 800 K (low-temperature phase), and the density at 293 K (Pawel & Williams 1985). From 500 K to 800 K these values rest on one source (Agazhanov et al. 2019); the second source covers only 300-500 K. Thermal expansion, Young's modulus and the high-temperature phase are not entered (see not_entered).",
+   "properties": {
+    "specific_heat": {
+     "kind": "equation",
+     "unit": "J/(kg K)",
+     "temperature_unit": "K",
+     "equation": {
+      "form": "polynomial",
+      "coefficients": [
+       "0.362",
+       "2.118e-4"
+      ],
+      "range": [
+       "298",
+       "800"
+      ],
+      "source_unit": "J/(g K)",
+      "scale": "1000",
+      "rule": {
+       "name": "identity"
+      }
+     },
+     "comparison_temperatures": [
+      "300",
+      "400",
+      "500"
+     ],
+     "source": "Agazhanov, A.Sh., Samoshkin, D.A. & Kozlovskii, Yu.M., 'Thermophysical properties of Inconel 718 alloy', J. Phys.: Conf. Ser. 1382, 012175 (2019), doi:10.1088/1742-6596/1382/1/012175",
+     "url": "https://iopscience.iop.org/article/10.1088/1742-6596/1382/1/012175",
+     "where": "Eq. (1): c_p(T) = 0.362 + 2.118x10^-4 T, 298 <= T <= 800 K, c_p in J/(g K)",
+     "condition": "Inconel 718, 'the common bar', heat treatment not stated; the second source is the aged condition (it notes that aged material conducts about 2 % more). Measured by DSC. The low-temperature phase only: the source's equations end at 800 K; it places the onset of a phase transformation at 760 K on heating (dilatometer) and the first DSC peak onset at 823.15 K; the high-temperature phase (1070-1473 K) is not entered. From 500 K to 800 K these values rest on one source (Agazhanov et al. 2019); the second source covers only 300-500 K.",
+     "stated_relative_uncertainty": [
+      [
+       "298",
+       "800",
+       0.03
+      ]
+     ],
+     "how_obtained": "Coefficients read from the PDF text layer and checked against a 250 dpi page image (p. 3). The band is the upper end of the stated 2-3 %; the rms deviation of the points from Eq. (1) is 0.43 %.",
+     "redistribution": "Open access under the Creative Commons Attribution 3.0 licence; the paper states: 'Content from this work may be used under the terms of the Creative Commons Attribution 3.0 licence. Any further distribution of this work must maintain attribution to the author(s) and the title of the work, journal citation and DOI.' Coefficients reproduced with that attribution; changes: units converted to SI as stated in this record.",
+     "second": {
+      "form": "points",
+      "points": [
+       [
+        "300",
+        "436"
+       ],
+       [
+        "400",
+        "456"
+       ],
+       [
+        "500",
+        "479"
+       ]
+      ],
+      "source_unit": "J/(kg K)",
+      "scale": "1",
+      "source": "Pawel, R.E. & Williams, R.K., 'Survey of Physical Property Data for Several Alloys', ORNL/TM-9616, Oak Ridge National Laboratory (1985), Table 5 'Physical properties of Inconel 718'",
+      "url": "https://digital.library.unt.edu/ark:/67531/metadc1067653/",
+      "where": "Table 5, printed points 300, 400, 500 K (smoothed recommended values, aged condition)",
+      "redistribution": "Report of a US Department of Energy contractor laboratory; its notice reads: 'This report was prepared as an account of work sponsored by an agency of the United States Government. Neither the United States Government nor any agency thereof, nor any of their employees, makes any warranty, express or implied, or assumes any legal liability or responsibility for the accuracy, completeness, or usefulness of any information, apparatus, product, or process disclosed, or represents that its use would not infringe privately owned rights.' No copyright is claimed. Numerical facts quoted with citation and table number; no figure or text reproduced.",
+      "note": "Pawel & Williams print no uncertainty for c_p; values below 300 K are marked estimated and are not used."
+     },
+     "independence": "Independent: Agazhanov et al. measured their own bar (laser flash, DSC, dilatometry) and cite later work only for comparison; Pawel & Williams (1985) compile Tye et al., McElroy et al., Sparks, Hust et al. and the INCO bulletin. They share no data."
+    },
+    "thermal_conductivity": {
+     "kind": "equation",
+     "unit": "W/(m K)",
+     "temperature_unit": "K",
+     "equation": {
+      "form": "polynomial",
+      "coefficients": [
+       "5.291",
+       "0.0152",
+       "1.382e-6"
+      ],
+      "range": [
+       "298",
+       "800"
+      ],
+      "source_unit": "W/(m K)",
+      "scale": "1",
+      "rule": {
+       "name": "identity"
+      }
+     },
+     "comparison_temperatures": [
+      "300",
+      "400",
+      "500"
+     ],
+     "source": "Agazhanov, A.Sh., Samoshkin, D.A. & Kozlovskii, Yu.M., 'Thermophysical properties of Inconel 718 alloy', J. Phys.: Conf. Ser. 1382, 012175 (2019), doi:10.1088/1742-6596/1382/1/012175",
+     "url": "https://iopscience.iop.org/article/10.1088/1742-6596/1382/1/012175",
+     "where": "Eq. (9): lambda(T) = 5.291 + 0.0152 T + 1.382x10^-6 T^2, 298 <= T <= 800 K, in W/(m K)",
+     "condition": "Inconel 718, 'the common bar', heat treatment not stated; the second source is the aged condition (it notes that aged material conducts about 2 % more). Calculated by the authors as lambda = a rho c_p from their measured thermal diffusivity (laser flash), their Eq. (1) c_p and density. The low-temperature phase only: the source's equations end at 800 K; it places the onset of a phase transformation at 760 K on heating (dilatometer) and the first DSC peak onset at 823.15 K; the high-temperature phase (1070-1473 K) is not entered. From 500 K to 800 K these values rest on one source (Agazhanov et al. 2019); the second source covers only 300-500 K.",
+     "stated_relative_uncertainty": [
+      [
+       "298",
+       "800",
+       0.05
+      ]
+     ],
+     "how_obtained": "Coefficients read from the PDF text layer and checked against a 250 dpi page image (p. 5). The band is the upper end of the stated 3-5 %; the rms deviation of the calculated points from Eq. (9) is 0.5 %.",
+     "redistribution": "Open access under the Creative Commons Attribution 3.0 licence; the paper states: 'Content from this work may be used under the terms of the Creative Commons Attribution 3.0 licence. Any further distribution of this work must maintain attribution to the author(s) and the title of the work, journal citation and DOI.' Coefficients reproduced with that attribution; changes: units converted to SI as stated in this record.",
+     "second": {
+      "form": "points",
+      "points": [
+       [
+        "300",
+        "10.9"
+       ],
+       [
+        "400",
+        "12.7"
+       ],
+       [
+        "500",
+        "14.2"
+       ]
+      ],
+      "source_unit": "W/(m K)",
+      "scale": "1",
+      "source": "Pawel, R.E. & Williams, R.K., 'Survey of Physical Property Data for Several Alloys', ORNL/TM-9616, Oak Ridge National Laboratory (1985), Table 5 'Physical properties of Inconel 718'",
+      "url": "https://digital.library.unt.edu/ark:/67531/metadc1067653/",
+      "where": "Table 5, printed points 300, 400, 500 K (smoothed recommended values, aged condition)",
+      "redistribution": "Report of a US Department of Energy contractor laboratory; its notice reads: 'This report was prepared as an account of work sponsored by an agency of the United States Government. Neither the United States Government nor any agency thereof, nor any of their employees, makes any warranty, express or implied, or assumes any legal liability or responsibility for the accuracy, completeness, or usefulness of any information, apparatus, product, or process disclosed, or represents that its use would not infringe privately owned rights.' No copyright is claimed. Numerical facts quoted with citation and table number; no figure or text reproduced.",
+      "note": "Pawel & Williams: 'a single curve with an error band of about +-5 %' (quoted, not used in the decision)."
+     },
+     "independence": "Independent: Agazhanov et al. measured their own bar (laser flash, DSC, dilatometry) and cite later work only for comparison; Pawel & Williams (1985) compile Tye et al., McElroy et al., Sparks, Hust et al. and the INCO bulletin. They share no data."
+    },
+    "density": {
+     "kind": "value_at_temperature",
+     "unit": "kg/m^3",
+     "printed": "8.24",
+     "source_unit": "Mg/m^3",
+     "scale": "1000",
+     "temperature_k": "293",
+     "source": "Pawel, R.E. & Williams, R.K., 'Survey of Physical Property Data for Several Alloys', ORNL/TM-9616, Oak Ridge National Laboratory (1985), Table 5 'Physical properties of Inconel 718'",
+     "url": "https://digital.library.unt.edu/ark:/67531/metadc1067653/",
+     "where": "Table 5 header: 'Density = 8.24 Mg/m3 (293 K)'",
+     "condition": "Inconel 718, aged condition, at 293 K (compiled value). The value is stated at 293 K only; its temperature dependence is not represented.",
+     "stated_relative_uncertainty": "not stated",
+     "redistribution": "Report of a US Department of Energy contractor laboratory; its notice reads: 'This report was prepared as an account of work sponsored by an agency of the United States Government. Neither the United States Government nor any agency thereof, nor any of their employees, makes any warranty, express or implied, or assumes any legal liability or responsibility for the accuracy, completeness, or usefulness of any information, apparatus, product, or process disclosed, or represents that its use would not infringe privately owned rights.' No copyright is claimed. Numerical facts quoted with citation and table number; no figure or text reproduced.",
+     "second": {
+      "printed": "8.17",
+      "source_unit": "g/cm^3",
+      "scale": "1000",
+      "unit": "kg/m^3",
+      "temperature_text": "room temperature (not stated)",
+      "stated_uncertainty": "+-0.08 g/cm^3",
+      "source": "Agazhanov, A.Sh., Samoshkin, D.A. & Kozlovskii, Yu.M., 'Thermophysical properties of Inconel 718 alloy', J. Phys.: Conf. Ser. 1382, 012175 (2019), doi:10.1088/1742-6596/1382/1/012175",
+      "url": "https://iopscience.iop.org/article/10.1088/1742-6596/1382/1/012175",
+      "where": "Section 2: 'the alloy density at room temperature (rho0) was determined: rho0 = 8.17+-0.08 g/cm3', from the measured mass and dimensions of the samples",
+      "redistribution": "Open access under the Creative Commons Attribution 3.0 licence; the paper states: 'Content from this work may be used under the terms of the Creative Commons Attribution 3.0 licence. Any further distribution of this work must maintain attribution to the author(s) and the title of the work, journal citation and DOI.' Coefficients reproduced with that attribution; changes: units converted to SI as stated in this record."
+     },
+     "independence": "Independent: Agazhanov et al. measured their own bar (laser flash, DSC, dilatometry) and cite later work only for comparison; Pawel & Williams (1985) compile Tye et al., McElroy et al., Sparks, Hust et al. and the INCO bulletin. They share no data."
     }
    }
   }
@@ -800,7 +964,6 @@
     "aluminium 5083",
     "aluminium 6061-T6",
     "Ti-6Al-4V",
-    "Inconel 718",
     "Invar (Fe-36Ni)",
     "OFHC copper (alloy record; the element tables of copper_vs_temperature exist)"
    ],
@@ -2161,6 +2324,49 @@
     ]
    ],
    "redistribution": "NIST Cryogenic Material Properties pages carry no notice of their own and are not Standard Reference Data; NIST's statement for non-SRD data applies: 'This data/work was created by employees of the National Institute of Standards and Technology (NIST), an agency of the Federal Government. Pursuant to title 17 United States Code Section 105, works of NIST employees are not subject to copyright protection in the United States. This data/work may be subject to foreign copyright.'"
+  },
+  {
+   "name": "inconel_718_vs_temperature",
+   "property": "thermal_expansion",
+   "class": "M",
+   "reason": "no second source in the form of alpha: Pawel & Williams (Table 5) print % expansion (strain) at 300, 400 and 500 K (0, 0.131, 0.171), not alpha; an alpha from three strain points would be a derivative of a table, not a printed value, and the 500 K strain looks inconsistent with the 400 K one. Agazhanov et al. print Eq. (4) alpha = 10.747 + 0.01 T - 4.2x10^-6 T^2 (10^-6 1/K), 298-760 K, and Eq. (5) 1180-1473 K.",
+   "source": "Agazhanov, A.Sh., Samoshkin, D.A. & Kozlovskii, Yu.M., 'Thermophysical properties of Inconel 718 alloy', J. Phys.: Conf. Ser. 1382, 012175 (2019), doi:10.1088/1742-6596/1382/1/012175",
+   "url": "https://iopscience.iop.org/article/10.1088/1742-6596/1382/1/012175",
+   "redistribution": "Open access under the Creative Commons Attribution 3.0 licence; the paper states: 'Content from this work may be used under the terms of the Creative Commons Attribution 3.0 licence. Any further distribution of this work must maintain attribution to the author(s) and the title of the work, journal citation and DOI.' Coefficients reproduced with that attribution; changes: units converted to SI as stated in this record."
+  },
+  {
+   "name": "inconel_718_vs_temperature",
+   "property": "high_temperature_phase",
+   "class": "M",
+   "reason": "no second source: Agazhanov et al. Eqs. (3) (c_p, 1070-1361 K), (5) (alpha, 1180-1473 K), (10) (k, 1173-1375 K) and Table 2 at 1100-1400 K; between 760 K and 1180 K the alloy transforms on heating and the source states alpha 'has no physical meaning' there.",
+   "source": "Agazhanov, A.Sh., Samoshkin, D.A. & Kozlovskii, Yu.M., 'Thermophysical properties of Inconel 718 alloy', J. Phys.: Conf. Ser. 1382, 012175 (2019), doi:10.1088/1742-6596/1382/1/012175",
+   "url": "https://iopscience.iop.org/article/10.1088/1742-6596/1382/1/012175",
+   "redistribution": "Open access under the Creative Commons Attribution 3.0 licence; the paper states: 'Content from this work may be used under the terms of the Creative Commons Attribution 3.0 licence. Any further distribution of this work must maintain attribution to the author(s) and the title of the work, journal citation and DOI.' Coefficients reproduced with that attribution; changes: units converted to SI as stated in this record."
+  },
+  {
+   "name": "inconel_718_ti64_316l_elastic_modulus",
+   "property": "youngs_modulus",
+   "class": "M",
+   "reason": "one source each: Rehmer et al. (BAM) give E(T) and G(T) by dynamic resonance for conventional and PBF-LB/M variants in workbooks on Zenodo (data, not figures); no independent openly licensed printed second source was found.",
+   "source": "Rehmer, B., Bayram, F., Avila Calderon, L.A., Mohr, G. & Skrotzki, B., 'Elastic modulus data for additively and conventionally manufactured variants of Ti-6Al-4V, IN718 and AISI 316 L', Sci. Data 10, 474 (2023), doi:10.1038/s41597-023-02387-6",
+   "url": "https://doi.org/10.1038/s41597-023-02387-6",
+   "redistribution": "Open Access under the Creative Commons Attribution 4.0 International License; the article states that it 'permits use, sharing, adaptation, distribution and reproduction in any medium or format, as long as you give appropriate credit to the original author(s) and the source'."
+  },
+  {
+   "name": "stainless_steel_304_model",
+   "property": "specific_heat, thermal_conductivity",
+   "class": "M",
+   "reason": "Tuli, Dutta & Mukherjee, Mater. Res. Express 13, 086501 (2026), CC BY 4.0: fitted coefficients of a base-10 log polynomial of model output (Debye/Callaway below room temperature, CALPHAD above), RMSE 55 J/(kg K) (c_p) and 1.6 W/(m K) (SS 304 k); the form is printed only as an image (not verifiable verbatim) and the independence from Kim (ANL-75-55) is not decidable. Kim's 304L stays without an independent second source.",
+   "source": "Tuli, Dutta & Mukherjee, 'Specific heat and thermal conductivity variations from absolute zero to solidus temperature for standard stainless steels and aluminum alloys', Mater. Res. Express 13, 086501 (2026)",
+   "url": "https://iopscience.iop.org/article/10.1088/2053-1591/ae5d08",
+   "redistribution": "The article states: 'Original content from this work may be used under the terms of the Creative Commons Attribution 4.0 license.'"
+  },
+  {
+   "name": "ti64_6061_carbon_steel_copper",
+   "property": "youngs_modulus, thermal_expansion (and Ti-6Al-4V all)",
+   "class": "M",
+   "reason": "no pair under the rules: the openly licensed Ti-6Al-4V papers found are on additively manufactured, porous or as-built material (not wrought); the wrought Ti-6Al-4V and IN718 measurement papers found (Boivineau et al.; Basak et al.; Lee et al.; Sweet et al.; Pottlacher et al.) are not openly licensed; the NASA Materials Data Handbooks give figures only; producer data sheets are excluded (owner decision).",
+   "source": null
   }
  ]
 }
