@@ -1414,6 +1414,7 @@
     "tests/galerkin/test_compressible_flow_clawpack.py": 55.2,
     "tests/galerkin/test_compressible_flow_injections.py": 25.9,
     "tests/galerkin/test_fsi_generalized_alpha.py": 93.7,
-    "tests/galerkin/test_fsi_transient_start.py": 11.8
+    "tests/galerkin/test_fsi_transient_start.py": 11.8,
+    "tests/simcase/test_species_transport2d.py": 20.0
   }
 }
