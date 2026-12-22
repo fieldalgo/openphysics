@@ -187,8 +187,10 @@ requests), whose reply is `--step-list`'s for the restated exchange with `"forma
 `"naming"`: `"de"` for a solid named by its IGES numbers, `"translation"` for one named by the restated
 exchange (below). `names` keeps its meaning in both formats: the product names along the solid's path
 (version 7 section 4); `naming` is only in `--iges-list`. The restatement puts every IGES model under one root product of its own
-(`Import`), which is not in the file: the worker leaves it out, so an IGES solid's `names` and `occurrence`
-start at the file's own top product, as a STEP solid's do. The bodies, the product tree and the refusals therefore have the shape of STEP's
+(`Import`), which is not in the file: `--iges-list` leaves it out of `occurrence` and `names`, so they start at
+the file's own top product, as a STEP solid's do, and a solid in none of the file's products (402, 308) has
+`[]` for both, as a STEP solid outside every product (version 7 section 4). An import puts the root back
+before it reads the restatement; a refusal for an occurrence gives it as the document wrote it. The bodies, the product tree and the refusals therefore have the shape of STEP's
 (sections 4.1 to 4.5), and no other reader is added. What Studio accepts:
 
 | IGES | Read as |
@@ -210,7 +212,8 @@ referenced as `<body>/<import>/face/<n>`, n the DE number of its face entity (51
 kernel restates the solids in DE order and each solid's faces in the order of its shells (the outer shell,
 then the voids), leaving out a face it cannot read with the warning "face <DE>: not read", which the worker
 counts; track F's test fixes this order (each face's centroid lies on its 510's surface, whatever order the
-file lists the faces in). For a shell sewn from 144 and 143 surfaces, which faces fall into which shell is
+file lists the faces in), and the worker pairs the 186 solids with the restated ones in that order, which a
+round trip of a hand-written assembly (402, 308) of several solids fixes. For a shell sewn from 144 and 143 surfaces, which faces fall into which shell is
 not given by the restatement: `item` and n are the numbers of the restated exchange, and the listing marks
 such a solid `"naming": "translation"`; matching them back to the DE numbers of the 144 and 143 entities waits
 for third-party IGES files, in a later version (Q12).
