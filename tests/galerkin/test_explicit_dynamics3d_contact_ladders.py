@@ -1,0 +1,83 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Explicit dynamics with rigid contact: the judgement ladders (slow).
+
+Each test asserts the registered bound of a criterion that the judged run met. For a criterion recorded as
+registered, not met (docs/packages/galerkin/explicit_dynamics3d.md), it asserts only a diagnostic guard, labelled
+as such, never the registered bound.
+"""
+import pytest
+
+import explicit_contact_cases as cases
+
+
+@pytest.mark.slow
+def test_k1_bar_rebound():
+    rows = [cases.bar_rebound(n) for n in (40, 80, 160)]
+    fine = rows[-1]
+    assert abs(fine["contact_time_rel"]) <= 1.5e-2
+    assert abs(rows[0]["contact_time_rel"]) > abs(rows[1]["contact_time_rel"]) > abs(fine["contact_time_rel"])
+    assert abs(fine["stress_over_rhocV"] - 1) <= 2e-2
+    assert abs(fine["rebound_over_V"] - 1) <= 1e-2
+    # K1-d and K1-e are registered, not met (1.30 %, 4.7e-3): diagnostic guards only
+    assert fine["strain_after"] <= 3e-2 and fine["energy"] <= 1e-2, fine
+
+
+@pytest.mark.slow
+def test_k3_no_tension_at_separation():
+    row = cases.bar_rebound(80, keep=True)
+    assert row["min_normal_force"] >= 0.0 and row["force_where_open"] == 0.0
+    assert row["force_after_release"] == 0.0 and row["off_contact_force"] == 0.0
+
+
+@pytest.mark.slow
+def test_k4_sliding_block_diagnostics():
+    row = cases.sliding_block()
+    assert abs(row["dissipation_rel"]) <= 1e-2 and row["drift"] <= 1e-3, row
+    # K4-a and K4-c are registered, not met (frictional sliding is unstable in this model): diagnostic guards only
+    assert abs(row["distance_rel"]) <= 5e-2 and abs(row["mean_deceleration_over_mu_g"] - 1) <= 5e-2, row
+
+
+@pytest.mark.slow
+def test_k5_stick_and_slip_on_an_incline():
+    stick, slip = cases.inclined_block(0.2), cases.inclined_block(0.5)
+    assert stick["stick_slide_over_size"] <= 1e-3, stick
+    # K5-b is registered, not met (+1.40 %): a diagnostic guard only
+    assert abs(slip["acceleration_rel"]) <= 5e-2, slip
+
+
+@pytest.mark.slow
+def test_k6_moving_plane_as_a_piston():
+    row = cases.piston(80)
+    assert abs(row["work_rel"]) <= 2e-2 and row["energy"] <= 1e-3, row
+    # K6-a is registered, not met (1.52 x the stage-1 value): a diagnostic guard only
+    assert row["rel"] <= 3*row["stage1_rel"], row
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", ["bar", "cube"])
+def test_k7_stable_step_with_contact_springs(name):
+    row = cases.contact_step(name)
+    assert 0.5 <= row["ratio"] <= 1.0, row
+    below = row["runs"][0.99]
+    assert below["stopped"] is None and below["shadow_rise"] <= 1e-4 and below["open_contact_nodes"] == 0, row
+    if name == "bar":
+        above = row["runs"][1.01]
+        assert above["stopped"] is not None or above["growth"] >= 1e6, row
+
+
+@pytest.mark.slow
+def test_k12_moving_plane_with_friction_diagnostics():
+    row = cases.moving_plane()
+    assert abs(row["dissipation_rel"]) <= 1e-2 and abs(row["work_rel"]) <= 1e-2, row
+    assert row["velocity_after"] <= 1e-3, row
+    # K12-a and K12-d are registered, not met: diagnostic guards only
+    assert abs(row["slide_rel"]) <= 5e-2 and row["energy"] <= 1e-2, row
+
+
+@pytest.mark.slow
+def test_friction_instability_growth_matches_the_linearised_mode():
+    # post hoc (amendment 2): the fastest mode of linearised steady sliding grows in the explicit run at the rate
+    # of the central-difference map
+    row = cases.measured_swing_growth(0.1, end=2.5, v0=3.0, swing_floor=0.01)
+    assert abs(row["mode_rate"]/row["predicted"]["discrete"] - 1) <= 0.1, row
