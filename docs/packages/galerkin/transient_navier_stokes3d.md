@@ -31,6 +31,8 @@ result.velocity[-1], result.pressure[-1], result.wall_force["y0"][-1]
 A tetrahedron whose four vertices all lie on fully prescribed faces is refused, as in
 [`solve_stokes_3d`](stokes3d.md); split such tetrahedra first (the tests use a centroid split).
 
+As a document: [transient flow documents (`flow.transient_navier_stokes3d`)](../simcase/transient_flow.md).
+
 ## Inputs
 
 | Argument | Meaning |

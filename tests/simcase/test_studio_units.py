@@ -64,7 +64,9 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             # the plates-and-shells page checks these through /api/shell/check, outside this round trip
             "mechanics.plate2d", "mechanics.shell3d",
             # the porous-media kinds are documents for the command line and the API (simcase.porous2d)
-            "flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"}
+            "flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d",
+            # the transient flow kinds are documents for the command line and the API (simcase.transient_flow)
+            "flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d"}
 
 
 @pytest.fixture

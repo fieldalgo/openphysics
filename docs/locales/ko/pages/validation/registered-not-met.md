@@ -1890,6 +1890,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 구성 요소의 정상 열(`thermal.steady3d`): 확립되지 않음: "등록했으나 미달입니다(1.92e-3 > 상승의 1e-3)"
 
+### [transient_flow.md](../packages/simcase/transient_flow.md)
+
+- **항목** ([검증](../packages/simcase/transient_flow.md#검증)): 사례: C5, 운동량: 단계마다 −(전체 벽 힘) + ∫ f + Σ 견인력 − ρ ∫ (u의 BDF2 차분) − ρ ∫ (u · ∇) u = 0, 적분은 독립 구적; 기준: 가장 큰 항의 1e-10 이하; 측정: **등록, 미충족:** 1.91e-10(2D), 3.16e-10(3D)
+  - **원인:** "그래서 기준이 풀이기 자체의 정지 수준에 놓였습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 과도 유동 문서(`flow.transient_navier_stokes2d`, `flow.transient_navier_stokes3d`): 확립되지 않음: "1.91e-10(2D), 3.16e-10(3D)"
+
 ### [uncertainty.md](../packages/simcase/uncertainty.md)
 
 - **항목** ([검증](../packages/simcase/uncertainty.md#검증)): 검사: G6 라틴 하이퍼큐브 N = 256, R = 4; 문턱: 평균 ≤ 0.01 σ, 표준편차 ≤ 0.02, P(T > 322 K) ≤ 0.02; 측정: 1.6e-3 σ; **0.0204, 등록했으나 미충족**; 3.8e-3
