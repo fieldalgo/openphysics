@@ -296,6 +296,80 @@ def _solve_all(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity,
     return problem, t, np.array(velocities), np.array(pressures), finals, counts, forces, flows
 
 
+class _AleStepper:
+    """Moving-mesh steps of the flow (backward Euler first, BDF2 after) with the history kept between steps: the last
+    two node positions and velocities. ``trial`` solves one step on given node positions without changing the history
+    (prescribed values may be replaced for that step); ``accept`` commits a trial. The moving-mesh solve and the
+    transient fluid–structure coupling both step through it."""
+
+    def __init__(self, mesh, density, viscosity, prescribed, traction, force, t0, dt, x0, u0):
+        self.mesh, self.density, self.viscosity = mesh, density, viscosity
+        self.prescribed, self.traction, self.force = prescribed, traction, force
+        self.dt = dt
+        self.xs, self.us, self.t = [np.asarray(x0, dtype=float)], [np.asarray(u0, dtype=float)], t0
+
+    def trial(self, t_new, x_new, step, prescribed=None):
+        dt = self.dt
+        problem = _Transient(_moved(self.mesh, x_new), self.density, self.viscosity,
+                             self.prescribed if prescribed is None else prescribed, self.traction, self.force,
+                             t_new)                                           # every matrix on the new configuration
+        problem.at_time(t_new)
+        n2 = problem.n2
+        fixed = np.concatenate([problem.fixed, problem.fixed + n2])
+        free = np.setdiff1d(np.arange(2 * n2), fixed)
+        gauge = problem.enclosed()
+        if len(self.us) == 1:                                     # backward Euler start
+            coefficient, history = 1.0 / dt, problem.M @ self.us[-1] / dt
+            u = self.us[-1].copy()
+            w_nodes = (x_new - self.xs[-1]) / dt
+            rate = (1.0 / dt, -1.0 / dt, 0.0)
+        else:                                                     # BDF2 of the nodal values and of the positions
+            coefficient = 1.5 / dt
+            history = problem.M @ (2.0 * self.us[-1] - 0.5 * self.us[-2]) / dt
+            u = 2.0 * self.us[-1] - self.us[-2]
+            w_nodes = (3.0 * x_new - 4.0 * self.xs[-1] + self.xs[-2]) / (2.0 * dt)
+            rate = (1.5 / dt, -2.0 / dt, 0.5 / dt)
+        w = _p2_vector(problem, w_nodes)
+        residuals = []
+        pressure, multiplier = None, 0.0
+        for _ in range(_NEWTON_STEPS):
+            N = problem.newton_part(u)
+            matrix = coefficient * problem.M + problem.A + problem.oseen(u - w) + N
+            u, pressure, multiplier, _reaction = problem.solve(matrix, problem.load + history + N @ u)
+            r = problem.step_residual(u, pressure, multiplier, gauge, free, coefficient, history, advecting=u - w)
+            residuals.append(r)
+            if r <= _TOLERANCE:
+                break
+        else:
+            raise TransientNavierStokesConvergenceError(
+                f"time step {step} (t = {t_new:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves "
+                f"(normalized residual {residuals[-1]:.3e} > {_TOLERANCE:g}); a smaller time step may help",
+                step, residuals)
+        return {"problem": problem, "u": u, "pressure": pressure, "w_nodes": w_nodes, "w": w, "x": x_new,
+                "t": t_new, "residuals": residuals, "rate": rate, "coefficient": coefficient, "history": history}
+
+    def mesh_velocity(self, x_new):
+        """The scheme's mesh velocity (N, 2) for new node positions (backward Euler of the positions in the first
+        step, BDF2 after), written with differences so that a node that does not move has exactly zero velocity; it
+        equals the velocity ``trial`` uses up to rounding. The coupling sets the fluid's interface velocity from it, so
+        that a corner shared with a no-slip wall gets exactly the wall's zero."""
+        step = x_new - self.xs[-1]
+        if len(self.xs) == 1:
+            return step / self.dt
+        return (3.0 * step - (self.xs[-1] - self.xs[-2])) / (2.0 * self.dt)
+
+    def accept(self, state):
+        self.xs = (self.xs + [state["x"]])[-2:]
+        self.us = (self.us + [state["u"]])[-2:]
+        self.t = state["t"]
+
+    def rate_of(self, state):
+        """The scheme's discrete time derivative of the nodal velocities in a trial (2 n2,)."""
+        c = state["rate"]
+        out = c[0] * state["u"] + c[1] * self.us[-1]
+        return out + c[2] * self.us[-2] if c[2] else out
+
+
 def _solve_ale(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, prescribed_velocity, traction,
                body_force_density, element_order, mesh_displacement):
     """As _solve on the moving mesh; also returns the node positions and mesh velocities (S+1, N, 2)."""
@@ -319,52 +393,29 @@ def _solve_ale(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity,
     if start.shape != (n2, 2) or not np.all(np.isfinite(start)):
         raise ValueError(f"initial_velocity must be a finite ({n2}, 2) array at the P2 degrees of freedom (the "
                          "nodes, then the edge midpoints), or a callback (x, y) -> (..., 2)")
-    velocities = [np.concatenate([start[:, 0], start[:, 1]])]
+    stepper = _AleStepper(mesh, mass_density, dynamic_viscosity, prescribed_velocity, traction, body_force_density,
+                          t[0], dt, x[0], np.concatenate([start[:, 0], start[:, 1]]))
+    velocities = [stepper.us[-1]]
     w_nodes = np.zeros_like(x)
     pressures, finals, counts = [], [], []
     forces = {tag: [] for tag in problem.tag_dofs}
     flows = {tag: [value] for tag, value in problem.flows(velocities[0]).items()}     # on the mesh of time[0]
     for step in range(1, len(t)):
-        problem = _Transient(_moved(mesh, x[step]), mass_density, dynamic_viscosity, prescribed_velocity, traction,
-                             body_force_density, t[step])                 # every matrix on the new configuration
-        problem.at_time(t[step])
-        fixed = np.concatenate([problem.fixed, problem.fixed + n2])
-        free = np.setdiff1d(np.arange(2 * n2), fixed)
-        gauge = problem.enclosed()
-        if step == 1:                                             # backward Euler start
-            coefficient, history = 1.0 / dt, problem.M @ velocities[-1] / dt
-            u = velocities[-1].copy()
-            w_nodes[step] = (x[step] - x[step - 1]) / dt
-        else:                                                     # BDF2 of the nodal values and of the positions
-            coefficient = 1.5 / dt
-            history = problem.M @ (2.0 * velocities[-1] - 0.5 * velocities[-2]) / dt
-            u = 2.0 * velocities[-1] - velocities[-2]
-            w_nodes[step] = (3.0 * x[step] - 4.0 * x[step - 1] + x[step - 2]) / (2.0 * dt)
-        w = _p2_vector(problem, w_nodes[step])
-        residuals = []
-        pressure, multiplier = None, 0.0
-        for _ in range(_NEWTON_STEPS):
-            N = problem.newton_part(u)
-            matrix = coefficient * problem.M + problem.A + problem.oseen(u - w) + N
-            u, pressure, multiplier, _reaction = problem.solve(matrix, problem.load + history + N @ u)
-            r = problem.step_residual(u, pressure, multiplier, gauge, free, coefficient, history, advecting=u - w)
-            residuals.append(r)
-            if r <= _TOLERANCE:
-                break
-        else:
-            raise TransientNavierStokesConvergenceError(
-                f"time step {step} (t = {t[step]:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves "
-                f"(normalized residual {residuals[-1]:.3e} > {_TOLERANCE:g}); a smaller time step may help",
-                step, residuals)
+        state = stepper.trial(t[step], x[step], step)
+        stepper.accept(state)
+        problem = state["problem"]
+        w_nodes[step] = state["w_nodes"]
+        u, pressure = state["u"], state["pressure"]
         # the step's own system on its new configuration, convecting velocity u - w
-        for tag, force in problem.forces(u, pressure, coefficient, history, advecting=u - w).items():
+        for tag, force in problem.forces(u, pressure, state["coefficient"], state["history"],
+                                         advecting=u - state["w"]).items():
             forces[tag].append(force)
         for tag, value in problem.flows(u).items():                  # u . n on the moved mesh
             flows[tag].append(value)
         velocities.append(u)
         pressures.append(pressure)
-        finals.append(residuals[-1])
-        counts.append(len(residuals))
+        finals.append(state["residuals"][-1])
+        counts.append(len(state["residuals"]))
     return problem, t, np.array(velocities), np.array(pressures), finals, counts, x, w_nodes, forces, flows
 
 
