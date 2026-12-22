@@ -389,6 +389,7 @@ def _materials() -> list[dict]:
     out += temperature_table_slots(f"{m}.thermal_conductivity")
     out += temperature_table_slots(f"{m}.seebeck_coefficient", "seebeck_coefficient")
     out += bh_model_slots(f"{m}.bh_model")
+    out += phase_change_slots(f"{m}.phase_change")
     out += orthotropic_ply_slots(f"{m}.orthotropic")
     return out
 
@@ -407,6 +408,28 @@ def orthotropic_ply_slots(m: str) -> list[dict]:
             _q(f"{m}.poisson_ratio", "poisson_ratio", ("BD",), required=True),
             _q(f"{m}.shear_modulus", "shear_modulus", ("SL",), required=True),
             _q(f"{m}.linear_expansion_coefficient", "linear_expansion_coefficient", ("SL",))]
+
+
+#: the physics types that read a material's ``phase_change`` record
+PHASE_CHANGE_TYPES = ["thermal.phase_change2d"]
+
+
+def phase_change_slots(m: str) -> list[dict]:
+    """A material's ``phase_change`` record, read by thermal.phase_change2d only: the solid and liquid
+    ``thermal_conductivity`` and ``volumetric_heat_capacity``, the ``volumetric_latent_heat`` and either a
+    ``melting_temperature`` or a ``solidus_temperature`` and ``liquidus_temperature`` (the kind checks which)."""
+    out = [_obj(m, read_types=PHASE_CHANGE_TYPES,
+                unread_message="phase_change (melting and freezing) is read by thermal.phase_change2d only; give the "
+                               "properties the physics reads")]
+    for phase in ("solid", "liquid"):
+        out += [_obj(f"{m}.{phase}", required=True),
+                _q(f"{m}.{phase}.thermal_conductivity", "thermal_conductivity", LENGTH, required=True),
+                _q(f"{m}.{phase}.volumetric_heat_capacity", "volumetric_heat_capacity", LENGTH, required=True)]
+    out += [_q(f"{m}.volumetric_latent_heat", "volumetric_latent_heat", LENGTH, required=True),
+            _q(f"{m}.melting_temperature", "temperature", LENGTH),
+            _q(f"{m}.solidus_temperature", "solidus_temperature", LENGTH),
+            _q(f"{m}.liquidus_temperature", "liquidus_temperature", LENGTH)]
+    return out
 
 
 def bh_model_slots(m: str) -> list[dict]:
