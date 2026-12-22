@@ -1,0 +1,365 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""3D transient (time-domain) eddy currents (A*) on lowest-order Nedelec tetrahedra.
+
+Internal module, consistent units (SI here: metres, siemens per metre, volts, amperes, seconds), like the 3D
+time-harmonic engine galerkin.eddy_current3d: not part of galerkin's public API. See
+docs/packages/galerkin/transient_eddy_current_3d.md.
+
+Equation, for the modified vector potential A (E = -dA/dt - sum_k V_k grad phi0_k):
+
+    curl(nu curl A) + sigma dA/dt = -sigma sum_k V_k(t) grad phi0_k + sum_c I_c(t) w_c,     nu = 1/(mu0 mu_r)
+
+- phi0_k is the unit-voltage DC potential of solid conductor k between its terminal faces on flux walls
+  (galerkin.magnetostatics3d.conduction_current_density); V_k its terminal voltage; its current is the variationally
+  consistent I_k = -int sigma E . grad phi0_k. Each conductor is driven by V_k(t) (``conductor_voltage``; the
+  default is 0 V, shorted through its walls) or by I_k(t) (``conductor_current``; V_k is then an unknown).
+- w_c is the divergence-free current density per ampere of stranded coil c (sigma = 0 in its region), its flux
+  linkage lambda_c = int w_c . A and terminal voltage V_c = R_c I_c + d lambda_c/dt. Each coil is driven by I_c(t)
+  (``coil_current``; the default is 0 A, open) or by V_c(t) with R_c > 0 (``coil_voltage``; I_c is an unknown).
+- Flux walls carry n x A = n x A_wall(x, t) (``wall_vector_potential(points, t) -> (P, 3)``, or zero); every other
+  exterior face is natural (n x H = 0).
+- Gauge: the tree-cotree gauge of galerkin.eddy_current3d, with the conducting tetrahedra's edges joined into super
+  nodes, so the tree runs through air only and every conductor edge is an unknown (sigma M / dt removes the gradient
+  kernel there). The step matrix K + c M_sigma on the cotree is symmetric positive definite; the driven circuits
+  border it with one row and column each. A singular cotree block raises (a domain with a hole).
+
+Time integration on a uniform grid from rest (A = 0 at time[0]; sources and wall values act from the first step):
+backward Euler, or BDF2 (3 A^{n+1} - 4 A^n + A^{n-1}) / (2 dt) after one backward-Euler step (the default), as
+galerkin.transient_eddy_current. dA/dt in E, the currents, the loss and the coil voltages is the scheme's own
+difference quotient. Each distinct step coefficient is factorized once (sparse LU). Displacement current is absent;
+sigma and mu_r are real, linear and constant per tetrahedron. NumPy and SciPy only.
+"""
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+import numpy as np
+import scipy.sparse as sp
+from scipy.sparse.linalg import splu
+
+from ._magnetostatics3d_common import curls as _curls
+from ._magnetostatics3d_common import current_load as _load
+from ._magnetostatics3d_common import gauge as _gauge
+from ._magnetostatics3d_common import region_mask as _region_mask
+from ._magnetostatics3d_common import reluctivity as _nu
+from ._magnetostatics3d_common import wall_faces as _wall_faces
+from .core.backend import is_live
+from .core.checks import real_array
+from .core.spaces import EdgeSpace3D
+from .core.tets import tet_gradients
+from .eddy_current3d import Conductor, StrandedCoil
+from .edge3d import assemble_curlcurl_3d, assemble_edge_mass_3d
+from .magnetostatics3d import compatibility_residual, conduction_current_density
+from .mesh3d import Mesh3D
+
+__all__ = ["TransientEddyCurrent3DResult", "solve_transient_eddy_current_3d"]
+
+_UNIFORM = 1e-12
+_SCHEMES = ("bdf2", "backward_euler")
+
+#: test hooks for the registered injection checks (never set outside tests)
+INJECT = {"mass": 1.0, "bdf2": 1.5, "current_sign": 1.0, "resistance": 1.0, "wall_time": True, "merge": True}
+
+
+@dataclass(frozen=True, eq=False)
+class TransientEddyCurrent3DResult:
+    """A 3D transient eddy-current solve; index 0 of every series is the rest state at time[0].
+
+    time (S+1,) s; vector_potential (S+1, E) edge dofs of A in Wb; magnetic_flux_density (S+1, T, 3) T per
+    tetrahedron; electric_field (S+1, E) edge dofs of E in V; conductor_voltage, conductor_current (S+1, n) V and A
+    of the solid conductors; coil_current, coil_voltage (S+1, m) A and V of the stranded coils; joule_power (S+1,) W,
+    int sigma |E|^2 plus sum R_c I_c^2; magnetic_energy (S+1,) J, 1/2 a^T K a. potentials (N, n) the unit DC
+    potentials, coil_load (E, m) the coil loads b_c, conductance (E, E) the sigma edge mass and stiffness K (for
+    post-processing). Arrays are read-only.
+    """
+
+    mesh: Mesh3D
+    space: EdgeSpace3D
+    gauge: object
+    time: np.ndarray
+    vector_potential: np.ndarray
+    magnetic_flux_density: np.ndarray
+    electric_field: np.ndarray
+    conductor_voltage: np.ndarray
+    conductor_current: np.ndarray
+    coil_current: np.ndarray
+    coil_voltage: np.ndarray
+    joule_power: np.ndarray
+    magnetic_energy: np.ndarray
+    potentials: np.ndarray
+    coil_load: np.ndarray
+    conductance: sp.csr_array
+    stiffness: sp.csr_array
+    time_integration: str
+
+
+# -- inputs --------------------------------------------------------------------------------------------------------
+
+def _refuse_text(name, value):
+    if isinstance(value, (str, bytes)):
+        raise TypeError(f"{name} must be a number, not text ({value!r})")
+
+
+def _times(time):
+    _refuse_text("time", time)
+    if is_live(time):
+        raise TypeError("time: galerkin.transient_eddy_current3d takes NumPy values only")
+    t = np.array(time, dtype=float)
+    if t.ndim != 1 or len(t) < 2 or not np.all(np.isfinite(t)):
+        raise ValueError("time must be a finite 1D array of at least two instants (s)")
+    dt = np.diff(t)
+    if np.any(dt <= 0):
+        raise ValueError("time must be strictly increasing")
+    if np.max(np.abs(dt - dt[0])) > _UNIFORM * dt[0]:
+        raise ValueError("time must be uniformly spaced (to 1e-12 relative)")
+    return t, float(dt[0])
+
+
+def _scheme(value):
+    if not isinstance(value, str) or value not in _SCHEMES:
+        raise ValueError(f"time_integration must be one of {_SCHEMES}, not {value!r}")
+    return value
+
+
+def _signal(value, name):
+    """A source of time: a finite real number (constant) or a callback t -> number."""
+    if callable(value):
+        def at(t):
+            out = value(t)
+            if is_live(out) or isinstance(out, (str, bytes, bool, np.bool_)) or np.ndim(out) != 0 \
+                    or np.asarray(out).dtype.kind not in "iuf" or not np.isfinite(out):
+                raise ValueError(f"{name} must return a finite real number at t = {t:.6g} s")
+            return float(out)
+        return at
+    _refuse_text(name, value)
+    if is_live(value) or isinstance(value, (bool, np.bool_)) or np.ndim(value) != 0 \
+            or np.asarray(value).dtype.kind not in "iuf" or not np.isfinite(value):
+        raise ValueError(f"{name} must be a finite real number or a callback t -> number")
+    constant = float(value)
+    return lambda t: constant
+
+
+def _drives(count, current, voltage, what, current_name, voltage_name, default):
+    """Per port (kind, signal): kind 'current' or 'voltage'; ports not named take ``default`` at zero."""
+    for label, data in ((current_name, current), (voltage_name, voltage)):
+        if data is None:
+            continue
+        if not isinstance(data, Mapping):
+            raise TypeError(f"{label} must map {what} indices (0 to {count - 1}) to numbers or callbacks t -> number")
+        bad = [k for k in data if isinstance(k, bool) or not isinstance(k, (int, np.integer)) or not 0 <= k < count]
+        if bad:
+            raise ValueError(f"{label} names unknown {what} indices {bad} (there are {count})")
+    both = sorted(set(current or {}) & set(voltage or {}))
+    if both:
+        raise ValueError(f"{what}s {both} are given both a current and a voltage")
+    out = []
+    for k in range(count):
+        if voltage is not None and k in voltage:
+            out.append(("voltage", _signal(voltage[k], f"{voltage_name}[{k}]")))
+        elif current is not None and k in current:
+            out.append(("current", _signal(current[k], f"{current_name}[{k}]")))
+        else:
+            out.append((default, _signal(0.0, what)))
+    return out
+
+
+def _conductivity(mesh, value):
+    if isinstance(value, Mapping):
+        raise TypeError("electrical_conductivity: a scalar or a per-tetrahedron array "
+                        "(galerkin.eddy_current3d.region_conductivity builds one from region names)")
+    _refuse_text("electrical_conductivity", value)
+    sigma = real_array(value, "electrical_conductivity")
+    if sigma.ndim == 0:
+        sigma = np.full(mesh.num_tets, float(sigma))
+    if sigma.shape != (mesh.num_tets,):
+        raise ValueError(f"electrical_conductivity must be a scalar or shape ({mesh.num_tets},), got {sigma.shape}")
+    if not np.all(np.isfinite(sigma)) or np.any(sigma < 0):
+        raise ValueError("electrical_conductivity must be finite and >= 0")
+    return sigma
+
+
+def _wall_dofs(space, edges, field, t):
+    """Line integrals of field(points, t) along the given edges (6-point Gauss)."""
+    p = space.mesh.nodes
+    lo, hi = p[space.edges[edges, 0]], p[space.edges[edges, 1]]
+    dofs = np.zeros(len(edges))
+    x, wq = np.polynomial.legendre.leggauss(6)
+    for ti, wi in zip(0.5 * (x + 1.0), wq):
+        F = np.asarray(field(lo + ti * (hi - lo), t))
+        if F.shape != lo.shape or np.iscomplexobj(F) or not np.all(np.isfinite(F)):
+            raise ValueError(f"wall_vector_potential must return finite real values of shape (P, 3) at t = {t:.6g} s")
+        dofs += 0.5 * wi * np.einsum("ed,ed->e", F.astype(float), hi - lo)
+    return dofs
+
+
+# -- the solve -----------------------------------------------------------------------------------------------------
+
+def _steps(t, dt, scheme):
+    """Per step: (coefficient c, weights (w1, w2) of A^n, A^{n-1}) so that dA/dt ~ c A^{n+1} - (w1 A^n + w2 A^{n-1})."""
+    out = []
+    for k in range(1, len(t)):
+        if scheme == "backward_euler" or k == 1:
+            out.append((1.0 / dt, (1.0 / dt, 0.0)))
+        else:
+            out.append((INJECT["bdf2"] / dt, (2.0 / dt, -0.5 / dt)))
+    return out
+
+
+def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivity, relative_permeability=1.0,
+                                    flux_walls=(), conductors=(), conductor_voltage=None, conductor_current=None,
+                                    stranded_coils=(), coil_current=None, coil_voltage=None,
+                                    wall_vector_potential=None, time_integration="bdf2", tree="bfs",
+                                    space: EdgeSpace3D | None = None) -> TransientEddyCurrent3DResult:
+    """3D transient eddy currents from rest; see the module docstring.
+
+    conductors: galerkin.eddy_current3d.Conductor entries; conductor_voltage / conductor_current map their indices to
+    numbers (constant) or callbacks t -> number (V, A); a conductor named in neither is held at 0 V. stranded_coils:
+    StrandedCoil entries (current density per ampere, winding resistance); coil_current / coil_voltage likewise, a coil
+    named in neither carries 0 A; a voltage-driven coil needs a resistance > 0. wall_vector_potential: callable
+    (points (P, 3), t) -> (P, 3) Wb/m imposed (tangentially) on the flux walls, or None for zero.
+    """
+    if not isinstance(mesh, Mesh3D):
+        raise TypeError("mesh must be a galerkin Mesh3D")
+    t, dt = _times(time)
+    scheme = _scheme(time_integration)
+    sigma = _conductivity(mesh, electrical_conductivity)
+    _refuse_text("relative_permeability", relative_permeability)
+    _, nu = _nu(mesh, relative_permeability)
+    conductors, stranded = list(conductors), list(stranded_coils)
+    if wall_vector_potential is not None and not callable(wall_vector_potential):
+        raise TypeError("wall_vector_potential must be a callable (points, t) -> (P, 3), or None")
+    cdrive = _drives(len(conductors), conductor_current, conductor_voltage, "conductor", "conductor_current",
+                     "conductor_voltage", "voltage")
+    kdrive = _drives(len(stranded), coil_current, coil_voltage, "coil", "coil_current", "coil_voltage", "current")
+
+    space = space or EdgeSpace3D(mesh)
+    walls = _wall_faces(mesh, flux_walls)
+    conducting = sigma > 0
+    merged = np.unique(space.tet_edges[conducting]) if conducting.any() and INJECT["merge"] else None
+    gauge = _gauge(space, walls, tree, merged_edges=merged)
+    wall_nodes = np.unique(walls) if len(gauge.wall_edges) else np.zeros(0, dtype=int)
+
+    potentials = []
+    for c in conductors:
+        if not isinstance(c, Conductor):
+            raise TypeError("conductors must be galerkin.eddy_current3d.Conductor(regions, terminals) entries")
+        mask = _region_mask(mesh, c.regions)
+        if not np.all(sigma[mask] > 0):
+            raise ValueError(f"conductor {c.regions!r} has tetrahedra with zero conductivity")
+        for f in c.terminals:
+            if not np.isin(np.unique(np.asarray(f, dtype=int)), wall_nodes).all():
+                raise ValueError("a driven conductor's terminals must lie on flux walls")
+        _, info = conduction_current_density(mesh, c.regions, current=1.0, terminals=c.terminals)
+        potentials.append(info["potential"])
+    n, m = len(conductors), len(stranded)
+    phi = np.stack(potentials, axis=1) if potentials else np.zeros((mesh.num_nodes, 0))
+    d = phi[space.edges[:, 1]] - phi[space.edges[:, 0]]          # (E, n): grad phi0 as edge dofs
+
+    bw = np.zeros((space.num_edges, m))
+    res = np.zeros(m)
+    for k, c in enumerate(stranded):
+        if not isinstance(c, StrandedCoil):
+            raise TypeError("stranded_coils must be galerkin.eddy_current3d.StrandedCoil entries")
+        J = real_array(c.current_density, "current_density")
+        if J.shape != (mesh.num_tets, 3):
+            raise ValueError(f"a stranded coil's current_density must be ({mesh.num_tets}, 3)")
+        if np.abs(J[conducting]).max(initial=0.0) > 1e-9 * np.abs(J).max(initial=0.0):
+            raise ValueError("a stranded coil's current density must vanish where sigma > 0")
+        _refuse_text("resistance", c.resistance)
+        res[k] = float(real_array(c.resistance, "resistance"))
+        if not np.isfinite(res[k]) or res[k] < 0:
+            raise ValueError("a stranded coil's resistance must be finite and >= 0")
+        if kdrive[k][0] == "voltage" and not res[k] > 0:
+            raise ValueError(f"coil {k} is voltage-driven: it needs a resistance > 0")
+        bw[:, k] = _load(space, J)[:, 0]
+    compat = max((compatibility_residual(gauge, bw[:, k]) for k in range(m)), default=0.0)
+    if compat > 1e-10:
+        raise ValueError(f"a stranded coil's current density is not divergence free on the mesh "
+                         f"(compatibility {compat:.2e})")
+
+    K = assemble_curlcurl_3d(space, nu).tocsr()
+    M = assemble_edge_mass_3d(space, sigma).tocsr()
+    cot, we = gauge.cotree_edges, gauge.wall_edges
+    vc = [k for k in range(n) if cdrive[k][0] == "voltage"]        # known conductor voltages
+    cc = [k for k in range(n) if cdrive[k][0] == "current"]        # unknown conductor voltages
+    kc = [k for k in range(m) if kdrive[k][0] == "current"]        # known coil currents
+    kv = [k for k in range(m) if kdrive[k][0] == "voltage"]        # unknown coil currents
+    Md = M @ d                                                     # (E, n)
+    G = d.T @ Md                                                   # (n, n) DC conductance matrix
+
+    lus = {}
+
+    def factor(c):
+        if c in lus:
+            return lus[c]
+        S = (K + c * INJECT["mass"] * M).tocsr()
+        Scc = S[cot][:, cot]
+        blocks = [[Scc, sp.csr_matrix(Md[cot][:, cc]), sp.csr_matrix(-bw[cot][:, kv])],
+                  [sp.csr_matrix(INJECT["current_sign"] * c * Md[cot][:, cc].T), sp.csr_matrix(G[np.ix_(cc, cc)]),
+                   None],
+                  [sp.csr_matrix(c * bw[cot][:, kv].T), None,
+                   sp.diags(INJECT["resistance"] * res[kv]) if kv else None]]
+        rows = [b for b, keep in zip(blocks, (True, bool(cc), bool(kv))) if keep]
+        rows = [[b for b, keep in zip(r, (True, bool(cc), bool(kv))) if keep] for r in rows]
+        system = sp.bmat(rows, format="csc") if (cc or kv) else Scc.tocsc()
+        if not np.all(np.isfinite(system.data)):
+            raise ValueError("transient eddy-current step matrix exceeds floating-point range")
+        lu = splu(system, permc_spec="MMD_AT_PLUS_A")
+        lus[c] = (S, lu)
+        return lus[c]
+
+    S_steps = len(t)
+    E = space.num_edges
+    a = np.zeros((S_steps, E))
+    dadt = np.zeros((S_steps, E))
+    V = np.zeros((S_steps, n))
+    I = np.zeros((S_steps, n))
+    Ic = np.zeros((S_steps, m))
+    Vc = np.zeros((S_steps, m))
+    for k, (c, (w1, w2)) in enumerate(_steps(t, dt, scheme), start=1):
+        tk = t[k]
+        S, lu = factor(c)
+        hist = w1 * a[k - 1] + (w2 * a[k - 2] if k >= 2 and w2 else 0.0)
+        x = np.zeros(E)
+        if wall_vector_potential is not None and len(we):
+            x[we] = _wall_dofs(space, we, wall_vector_potential, tk if INJECT["wall_time"] else t[1])
+        for j in vc:
+            V[k, j] = cdrive[j][1](tk)
+        for j in cc:
+            I[k, j] = cdrive[j][1](tk)
+        for j in kc:
+            Ic[k, j] = kdrive[j][1](tk)
+        for j in kv:
+            Vc[k, j] = kdrive[j][1](tk)
+        rhs_full = M @ hist - Md[:, vc] @ V[k, vc] + bw[:, kc] @ Ic[k, kc]
+        rhs = [rhs_full[cot] - S[cot][:, we] @ x[we]]
+        if cc:
+            # I_j = d_j^T M (c a - hist) + sum_i G_ji V_i, the voltage-driven V_i known
+            r = I[k, cc] + Md[:, cc].T @ hist - INJECT["current_sign"] * c * (Md[we][:, cc].T @ x[we]) \
+                - G[np.ix_(cc, vc)] @ V[k, vc]
+            rhs.append(r)
+        if kv:
+            rhs.append(Vc[k, kv] + bw[:, kv].T @ hist - c * (bw[we][:, kv].T @ x[we]))
+        sol = lu.solve(np.concatenate(rhs))
+        if not np.all(np.isfinite(sol)):
+            raise ValueError("the cotree block is singular: the domain is not topologically trivial")
+        x[cot] = sol[:len(cot)]
+        if cc:
+            V[k, cc] = sol[len(cot):len(cot) + len(cc)]
+        if kv:
+            Ic[k, kv] = sol[len(cot) + len(cc):]
+        a[k] = x
+        dadt[k] = c * x - hist
+        I[k, vc] = Md[:, vc].T @ dadt[k] + G[np.ix_(vc, range(n))] @ V[k]
+        Vc[k, kc] = res[kc] * Ic[k, kc] + bw[:, kc].T @ dadt[k]
+    e = -dadt - V @ d.T
+    power = np.einsum("se,se->s", e, (M @ e.T).T) + (Ic ** 2) @ res
+    energy = 0.5 * np.einsum("se,se->s", a, (K @ a.T).T)
+    g, _ = tet_gradients(mesh)
+    B = np.einsum("ste,ted->std", a[:, space.tet_edges], _curls(g, space.signs))
+    for arr in (t, a, B, e, V, I, Ic, Vc, power, energy, phi, bw):
+        arr.flags.writeable = False
+    return TransientEddyCurrent3DResult(mesh, space, gauge, t, a, B, e, V, I, Ic, Vc, power, energy, phi, bw, M, K,
+                                        scheme)
