@@ -1,0 +1,52 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// Studio's 2D physics page shell, two additive record keys (pre-registered 2026-12-22, S1 and S2):
+//  S1  a record's warnings ({code, path or null, message}) are read as they are; an older record has none; the record
+//      check refuses a malformed warning in named words.
+//  S2  the balance line reads the record's balance of energy (balance.what 'energy'); a flow balance, or one without
+//      `what` (every older record), reads as before; any other kind of balance is refused by the record check.
+//  A dimensionless field (unit '') shows no unit in the probe.
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const root='../../packages/simcase/src/simcase/studio/static/';
+let P;
+test.before(async()=>{P=await import(root+'workspace-physics2d.mjs');});
+const b64=(Array,values)=>Buffer.from(new Array(values).buffer).toString('base64');
+function record(extra={}){
+ return {result:P.RECORD,run:'p2d-test',adapter:'scalar-test',kind:'test.scalar2d',document:{physics:{s:{type:'test.scalar2d'}}},
+  mesh:{nodes:b64(Float64Array,[0,0,1,0,0,1]),node_count:3,triangles:b64(Uint32Array,[0,1,2]),triangle_count:1,boundary:{}},
+  fields:[{name:'f',title:'f',unit:'K',where:'nodes',values:b64(Float32Array,[1,2,3])},
+   {name:'pe',title:'Cell Peclet number',unit:'',where:'triangles',values:b64(Float32Array,[4.5])}],
+  default_field:'f',values:[],...extra};
+}
+
+test('S1: warnings are read as the record gives them; an older record has none',()=>{
+ assert.deepEqual(P.warningsOf(record()),[]);
+ const w=[{code:'W-CELL-PECLET-P1-SUPG',path:'physics.c.element_order',message:'use P2'},{code:'W-X',path:null,message:'m'}];
+ assert.deepEqual(P.warningsOf(record({warnings:w})),w);
+ assert.equal(P.checkRecord(record({warnings:w})).warnings,w);
+});
+
+test('S1: the record check refuses a malformed warning in named words',()=>{
+ for(const bad of [{warnings:{}},{warnings:[{code:'W-X',message:'m'}]},{warnings:[{code:1,path:null,message:'m'}]},{warnings:['W-X']}])
+  assert.throws(()=>P.checkRecord(record(bad)),/The record's warnings (are a list|each give a code, a path \(or null\) and a message)\./);
+});
+
+test('S2: an energy balance reads source, conduction, enthalpy, their sum and its share',()=>{
+ const r=record({balance:{what:'energy',source:30,conductive_in:-6e-21,enthalpy_outflow:30.0668689944,sum:-0.0668689944,ratio:0.002224009,unit:'W/m'}});
+ assert.equal(P.balanceText(r),'source 30 W/m + heat in by conduction -6e-21 W/m − enthalpy out 30.0669 W/m = -0.066869 W/m; 0.00222 of the largest term');
+ assert.equal(P.STRINGS.ko.balance_energy.includes('{ratio}'),true);
+});
+
+test('S2: a flow balance, with or without `what`, reads as before; another kind is refused',()=>{
+ const flow={sum:1e-12,largest_inflow:2,ratio:5e-13,unit:'m^2/s'};
+ const before='sum of the outward flow rates 1e-12 m²/s; 5e-13 of the largest inflow (2 m²/s)';
+ assert.equal(P.balanceText(record({balance:flow})),before);
+ assert.equal(P.balanceText(record({balance:{...flow,what:'flow'}})),before);
+ assert.throws(()=>P.checkRecord(record({balance:{...flow,what:'momentum'}})),/The record's balance is of flow or energy, not "momentum"\./);
+});
+
+test('a dimensionless field shows no unit in the probe',()=>{
+ assert.match(P.probeText(record(),'pe',[0.2,0.2]),/^Cell Peclet number = 4\.5 at x = 0\.2 m, y = 0\.2 m$/);
+ assert.match(P.probeText(record(),'f',[0.2,0.2]),/^f = 1\.6 K at/);
+});

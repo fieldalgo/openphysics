@@ -700,3 +700,7 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .p2d-table{max-width:100%;overflow-x:auto}
 .p2d-history{display:block;width:100%;max-width:360px;height:auto}
 .shell-gradient.p2d-flat{background:#4dba5c}
+.p2d-warnings{margin:4px 0 10px;padding-left:18px;color:#7a4a00}
+.p2d-warnings li{margin:3px 0;overflow-wrap:anywhere}
+.p2d-tree li.p2d-warned{box-shadow:inset 3px 0 0 #c98a00}
+.p2d-warn-mark{color:#a86a00}

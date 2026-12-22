@@ -6,9 +6,10 @@
 // check's refusal shown at the row its path names); runs (POST /api/physics2d/run, a child process that Cancel
 // ends), then the run's record; draws the field map on its own canvas (zoom and pan, by pointer and keyboard), the
 // arrows and streamlines of the record's vector field, the probe, the boundary table, the balance and the
-// convergence history; labels every result out of date after an edit; saves and opens sessions.
+// convergence history and the record's warnings (each names the tree row of its path, which the tree marks); labels
+// every result out of date after an edit; saves and opens sessions.
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,meshOf,fieldSpec,fieldModel,
- makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,colourOf,
+ makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,colourOf,warningsOf,
  ARROW_SPACING_PX} from './workspace-physics2d.mjs';
 import {FLOW_ADAPTER} from './workspace-physics2d-flow.mjs';
 import {writePhysics2dSession,readPhysics2dSession,sessionFileName} from './workspace-physics2d-session.mjs';
@@ -60,6 +61,13 @@ export function createPhysics2dView(ctx){
   catch(e){say(e.message,'error');render();}
  }
  const record=()=>viewed===null?null:records[viewed];
+ /** The tree rows the shown record's warnings name ({row: codes}), when that record was run on this document. */
+ function warnedRows(){
+  const rec=record(),out=new Map();
+  if(!rec||!doc||!matches(rec,doc))return out;
+  for(const w of warningsOf(rec)){if(w.path===null)continue;const row=adapter().rowOfPath(doc,w.path);out.set(row,out.has(row)?`${out.get(row)}, ${w.code}`:w.code);}
+  return out;
+ }
  async function run(){
   if(running)return say(W.running);
   if(!doc)return;
@@ -125,10 +133,10 @@ export function createPhysics2dView(ctx){
  function drawTree(){
   const host=$('tree');
   if(!doc){host.innerHTML='';return;}
-  const rows=adapter().treeRows(doc,refusal,record());
+  const rows=adapter().treeRows(doc,refusal,record()),warned=warnedRows();
   if(!rows.some(([k])=>k===selection))selection=rows[0][0];
   host.innerHTML=`<ul class="mag-tree p2d-tree" role="tree" aria-label="${esc(W.app)}">`+rows.map(([key,label,text])=>
-   `<li role="treeitem" aria-selected="${key===selection}" tabindex="${key===selection?0:-1}" data-p2d-select="${esc(key)}">${esc(label)} <span class="tree-detail">${esc(text)}</span></li>`).join('')+`</ul>`;
+   `<li role="treeitem" aria-selected="${key===selection}" tabindex="${key===selection?0:-1}" data-p2d-select="${esc(key)}"${warned.has(key)?` class="p2d-warned" data-p2d-warned="${esc(warned.get(key))}"`:''}>${esc(label)} <span class="tree-detail">${esc(text)}</span>${warned.has(key)?` <span class="p2d-warn-mark" aria-label="${esc(W.warnings)}: ${esc(warned.get(key))}">⚠</span>`:''}</li>`).join('')+`</ul>`;
   const items=[...host.querySelectorAll('[data-p2d-select]')];
   const choose=el=>{selection=el.dataset.p2dSelect;message='';render();requestAnimationFrame(()=>$('tree').querySelector(`[data-p2d-select="${CSS.escape(selection)}"]`)?.focus());};
   items.forEach((el,i)=>{el.onclick=()=>choose(el);el.onkeydown=ev=>{const k=ev.key;let next=null;
@@ -153,7 +161,7 @@ export function createPhysics2dView(ctx){
   let html=`<p class="p2d-run-label${ok?'':' p2d-stale'}" role="status" data-p2d-stale="${ok?'false':'true'}">${esc(staleLabel(rec,doc,n))}</p>`;
   if(!field||!rec.fields.some(f=>f.name===field))field=rec.default_field;
   const spec=fieldSpec(rec,field);
-  html+=`<div class="mag-menus p2d-menus"><label>${esc(W.field)} <select data-p2d-field>${rec.fields.map(f=>`<option value="${esc(f.name)}"${f.name===field?' selected':''}>${esc(f.title)} (${esc(f.unit)})</option>`).join('')}</select></label>`+
+  html+=`<div class="mag-menus p2d-menus"><label>${esc(W.field)} <select data-p2d-field>${rec.fields.map(f=>`<option value="${esc(f.name)}"${f.name===field?' selected':''}>${esc(f.title)}${f.unit?` (${esc(f.unit)})`:''}</option>`).join('')}</select></label>`+
    (rec.vector?`<label><input type="checkbox" data-p2d-arrows${showArrows?' checked':''}> ${esc(W.arrows)}</label>`+
     `<fieldset class="p2d-click"><legend>${esc(W.click_mode)}</legend><label><input type="radio" name="p2d-click" value="probe" data-p2d-click${clickMode==='probe'?' checked':''}> ${esc(W.click_probe)}</label> <label><input type="radio" name="p2d-click" value="seed" data-p2d-click${clickMode==='seed'?' checked':''}> ${esc(W.click_seed)}</label></fieldset>`+
     `<button type="button" data-p2d-clear${lines.length?'':' disabled'}>${esc(W.clear_streamlines)}</button>`:'')+
@@ -163,6 +171,8 @@ export function createPhysics2dView(ctx){
    `<p class="note" data-p2d-flat hidden></p><p class="note" id="p2d-view-help">${esc(W.view_help)}</p><p class="note" data-p2d-probe aria-live="polite">${esc(probe||W.probe)}</p>`;
   const table=boundaryTable(rec);
   if(table)html+=`<h3>${esc(W.boundaries)}</h3><div class="p2d-table"><table class="mag-values" data-p2d-boundaries><thead><tr>${table.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${table.rows.map(r=>`<tr>${r.map((v,i)=>i?`<td>${esc(v)}</td>`:`<th scope="row">${esc(v)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`+(table.note?`<p class="note" data-p2d-force-note>${esc(table.note)}</p>`:'');
+  const warnings=warningsOf(rec);
+  if(warnings.length)html+=`<h3>${esc(W.warnings)}</h3><ul class="p2d-warnings" data-p2d-warnings>${warnings.map(w=>`<li data-p2d-warning="${esc(w.code)}"><strong>${esc(w.code)}</strong> ${esc(w.message)}${w.path===null?'':` <button type="button" class="link-button" data-p2d-warning-row="${esc(adapter().rowOfPath(doc,w.path))}">${esc(words('warning_at',{path:w.path}))}</button>`}</li>`).join('')}</ul>`;
   const balance=balanceText(rec);if(balance)html+=`<p data-p2d-balance><strong>${esc(W.balance)}:</strong> ${esc(balance)}</p>`;
   const h=historyOf(rec);if(h)html+=`<h3>${esc(W.history)}</h3><p class="note">${esc(h.title)}</p>${historySvg(h)}`;
   html+=`<h3>${esc(W.values)}</h3><table class="mag-values" data-p2d-values>${valueRows(rec).map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`;
@@ -220,11 +230,14 @@ export function createPhysics2dView(ctx){
   host.querySelector('[data-p2d-arrows]')?.addEventListener('change',ev=>{showArrows=ev.target.checked;render();});
   host.querySelectorAll('[data-p2d-click]').forEach(r=>r.onchange=()=>{clickMode=r.value;});
   host.querySelector('[data-p2d-clear]')?.addEventListener('click',()=>{seeds=[];lines=[];render();});
+  host.querySelectorAll('[data-p2d-warning-row]').forEach(b=>b.onclick=()=>{selection=b.dataset.p2dWarningRow;message='';render();
+   requestAnimationFrame(()=>$('tree').querySelector(`[data-p2d-select="${CSS.escape(selection)}"]`)?.focus());});
   const canvas=host.querySelector('[data-p2d-canvas]'),model=fieldModel(rec,field);
-  const top=model.flat?`0 ${model.unit}`:`${sig(model.max)} ${model.unit}`,bottom=model.flat?`0 ${model.unit}`:`${sig(model.min)} ${model.unit}`;
+  const unit=model.unit?` ${model.unit}`:'';   // a dimensionless field (a Peclet number) has no unit
+  const top=model.flat?`0${unit}`:`${sig(model.max)}${unit}`,bottom=model.flat?`0${unit}`:`${sig(model.min)}${unit}`;
   host.querySelector('[data-p2d-bar]').innerHTML=`<span data-p2d-bar-max>${esc(top)}</span><span class="shell-gradient${model.flat?' p2d-flat':''}" aria-hidden="true"></span><span data-p2d-bar-min>${esc(bottom)}</span>`;
   const flatLine=host.querySelector('[data-p2d-flat]');if(flatLine){flatLine.hidden=!model.flat;flatLine.textContent=model.flatNote;}
-  canvas.setAttribute('aria-label',model.flat?model.flatNote:`${model.title} (${model.unit}) from ${sig(model.min)} to ${sig(model.max)} ${model.unit}`);
+  canvas.setAttribute('aria-label',model.flat?model.flatNote:`${model.title}${model.unit?` (${model.unit})`:''} from ${sig(model.min)} to ${sig(model.max)}${unit}`);
   let view=draw(canvas,rec);
   resize?.disconnect();resize=new ResizeObserver(()=>{view=draw(canvas,rec);});resize.observe(canvas);
   const worldAt=ev=>{const r=canvas.getBoundingClientRect();return view.tr.toWorld([(ev.clientX-r.left)*view.dpr,(ev.clientY-r.top)*view.dpr]);};
