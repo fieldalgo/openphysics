@@ -44,6 +44,7 @@ BUILTIN = {
     "rotating_machine2d": {"em.rotating_machine2d", "em.rotating_machine_static2d"},
     "electrochemistry2d": {"electrochemistry.secondary2d", "electrochemistry.tertiary2d"},
     "em.transient_eddy3d": {"em.transient_eddy3d"},
+    "porous2d": {"flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -99,6 +100,7 @@ def test_stage_refusals_keep_their_messages():
         "mechanics_shell": "{stage} is an EM 2D stage; use run(document) for mechanics.plate2d and mechanics.shell3d",
         "rotating_machine2d": "{stage} is not a stage of the machine types; use run(document)",
         "electrochemistry2d": "{stage} is not a stage of the electrochemistry types; use run(document)",
+        "porous2d": "{stage} is not a stage of the porous-media kinds; use run(document)",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -110,7 +112,7 @@ def test_stage_refusals_keep_their_messages():
         "em.magnetostatics2d", "acoustics3d",
         "flow3d", "em.electrostatics3d", "mechanics_nonlinear3d", "em_induction_heating3d",
         "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell",
-        "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d"]
+        "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d", "porous2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -172,7 +174,7 @@ def test_unknown_type_error_lists_every_registered_type():
     data = copy.deepcopy(examples.EXAMPLES["cavity_box"])
     data["physics"]["em1"]["type"] = "no.such.type"
     listed = sorted(registry.physics_types())
-    assert len(listed) == 51          # 49 until the two electrochemistry types
+    assert len(listed) == 54          # 49 until the two electrochemistry types, 51 until the three porous-media types
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

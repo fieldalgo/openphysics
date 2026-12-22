@@ -20,6 +20,8 @@ Biot 계수, `S`는 저류 계수입니다. `kappa`, `mu`, `rho_f g`, `Q_f`는 [
 from galerkin.poroelasticity import solve_poroelasticity
 ```
 
+문서로는 [`mechanics.poroelasticity2d`](../simcase/porous2d.md)입니다.
+
 ## 입력
 
 | 인수 | 뜻 |

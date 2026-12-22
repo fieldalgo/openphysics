@@ -96,6 +96,9 @@ DOCUMENTS = {
     "rotating_machine2d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "machine_slotless_4pole.json").read_text(encoding="utf-8")),
+    "porous2d": lambda: __import__("json").loads(
+        (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
+         / "porous_terzaghi_column.json").read_text(encoding="utf-8")),
 }
 
 

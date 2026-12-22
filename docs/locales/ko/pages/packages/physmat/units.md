@@ -426,7 +426,10 @@ Garofalo 크리프 상수(`creep_coefficient`, `creep_stress_scale`, `creep_stre
   경계에서 합한 보고 값은 모두 `outward_`입니다.
 - **통계 정의.** `maximum_displacement`는 절점 변위의 유클리드 노름 가운데 가장 큰 값,
   `maximum_stress`는 요소들에 걸친 면내 직교 응력 성분의 절댓값 가운데 가장 큰 값이며
-  (`Quantity.definition`), 둘 다 스칼라입니다.
+  (`Quantity.definition`), 둘 다 스칼라입니다. `mean_displacement`는 경계 태그의 변에 걸친 변위의 길이
+  가중 평균이며 성분별입니다(다공성 매질 문서에서 하중면의 침하).
+- **다공성 매질.** `pore_pressure`(그 `prescribed_`, `initial_` 역할), `volumetric_flux`(`inward_`),
+  `fluid_source_density`는 `document` 자리를 가집니다. [다공성 매질 문서](../simcase/porous2d.md)가 이를 씁니다.
 - **셀마이어 파라미터** `constant`(A, 타당 범위 ≥ 1), `strength`(Bᵢ ≥ 0),
   `resonance_wavelength`(`nm um m`), `resonance_wavelength_squared`(Cᵢ, `nm^2 um^2 m^2`)는
   `scope`가 `refractive_index` 모델 `sellmeier`이며 차원 힌트에서 밝히지 않습니다.

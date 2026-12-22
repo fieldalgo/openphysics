@@ -854,7 +854,7 @@ if (HARNESS / "compare.py").is_file():
     # -- phase 3: the galerkin step (README "Phase 3") ------------------------------------------
 
     #: P3-1's corpus: the examples and the fixtures/v03 documents, read by both sides
-    PHASE3_CORPUS_SIZE = 134          # 131 until the three electrochemistry examples
+    PHASE3_CORPUS_SIZE = 138          # 131 until the three electrochemistry examples, 134 until the four porous-media ones
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

@@ -192,7 +192,7 @@ def test_a_fake_provider_adds_a_kind_a_document_runs_on(fresh):
                                                   "flow3d", "em.electrostatics3d", "mechanics_nonlinear3d",
                                                   "em_induction_heating3d", "piezoelectric_dynamic3d", "em_magnetic3d",
                                                   "topology3d", "em.transient_eddy2d", "mechanics_shell",
-                                                  "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d",
+                                                  "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d", "porous2d",
                                                   "em.modes2d"]
     doc = Document.from_dict(_echo_document())
     assert doc.summary() == "echo count 2"

@@ -65,6 +65,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one `3d` component, per-material E, ν and α, fixed and roller supports, no loads yet
 - [Plates and shells on a rectangle document (`mechanics.plate2d`, `mechanics.shell3d`)](../packages/simcase/mechanics_shell.md):
   isotropic Mindlin and laminated plates; isotropic and laminated shells on a plane, cylinder or sphere
+- [2D porous media (`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`)](../packages/simcase/porous2d.md):
+  steady and transient Darcy flow and quasi-static Biot consolidation on a rectangle or a 2d component, with time tables
 
 ## Python contracts and formulations
 
