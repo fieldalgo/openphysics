@@ -1269,7 +1269,8 @@ OUTPUT_AND_API = ("unnormalized_electric_field", "unnormalized_electric_field_li
                   "wavenumber_squared", "magnetic_field",       # magnetic_field: the H column of a BHCurve table
                   "surface_charge_density",                     # also a boundary charge load of galerkin.piezoelectric
                   "plastic_strain",                             # also the history of galerkin.fatigue.coffin_manson_damage
-                  "electrode_potential")                        # also the applied potential of galerkin.electrochemistry
+                  "electrode_potential",                        # also the applied potential of galerkin.electrochemistry
+                  "equivalent_plastic_strain")                  # also the strain column of an explicit TabularHardening
 # The registry addition of L3 commit 11d0 (spec rule R(3), map M3 Q18's first name): the fiber core and
 # scattering cylinder radii.
 PHASE3_L3_RADIUS_MENUS = {"radius": L_MENU}
@@ -1409,6 +1410,11 @@ TRANSIENT_FLOW_OUTPUT_ONLY = {"wall_force": "N", "wall_force_per_depth": "N/m"}
 #: surfaces (results) and the penalty factor (api)
 EXPLICIT_CONTACT_MENUS = {"contact_energy": ("mJ", "J", "kJ"), "frictional_dissipated_energy": ("mJ", "J", "kJ"),
                           "rigid_surface_work": ("mJ", "J", "kJ"), "contact_penalty_factor": ("1",)}
+#: the registry additions of explicit-dynamics J2 plasticity: the flow stress of a hardening table, the Voce
+#: saturation stress and rate (api) and the plastic work (result)
+EXPLICIT_PLASTICITY_MENUS = {"flow_stress": ("Pa", "kPa", "MPa", "GPa", "psi", "ksi"),
+                             "saturation_stress": ("Pa", "kPa", "MPa", "GPa", "psi", "ksi"),
+                             "saturation_rate": ("1",), "plastic_dissipated_energy": ("mJ", "J", "kJ")}
 #: galerkin.piezoelectric3d's harmonic loss: the mechanical loss factor (material and api)
 PIEZO_LOSS_MENUS = {"mechanical_loss_factor": ("1",)}
 #: galerkin.topology_optimization3d: the compliance of a solid and its design derivative (output only)
@@ -1601,6 +1607,7 @@ def test_r11_every_menu_equals_the_design_table():
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, TRANSIENT_FLOW_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
               FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, FRAME_SPRING_MENUS, EXPLICIT_CONTACT_MENUS,
+              EXPLICIT_PLASTICITY_MENUS,
               TRANSIENT_EDDY3D_MENUS, TRANSIENT_EDDY3D_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
@@ -1621,7 +1628,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS,
-                       **FRAME_SPRING_MENUS, **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS}.items():
+                       **FRAME_SPRING_MENUS, **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS,
+                       **EXPLICIT_PLASTICITY_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2178,7 +2186,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("backward_euler_step_count").places == ("document",)
     assert "result" in units.quantity("maximum_magnetic_flux_density").places
     assert units.quantity("source_work").places == units.quantity("relative_energy_balance").places == ("result",)
-    assert len(units._ENTRIES) == 594 and len(names) == 777
+    # explicit-dynamics J2 plasticity adds the four bases of EXPLICIT_PLASTICITY_MENUS, and equivalent_plastic_strain
+    # gains the api place (the strain column of TabularHardening): 594 and 777 until then.
+    assert units.quantity("equivalent_plastic_strain").places == ("api", "result")
+    assert len(units._ENTRIES) == 598 and len(names) == 781
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
