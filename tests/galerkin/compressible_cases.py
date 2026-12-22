@@ -301,12 +301,45 @@ def normal_shock(mach, rho1=1.4, p1=1.0, g=1.4):
     return (rho2, u2, p2), mach * c1
 
 
-def quirk(nx=200, ny=20, height=1.0, mach=6.0, travel=0.75, perturbation=1e-6, **options):
-    """Quirk's odd-even test: a planar shock moving down a channel of structured triangles whose centreline nodes
-    are moved by +-1e-6 h alternately. Returns (result, shock speed)."""
+def channel_mesh(kind, nx, ny, height=1.0, seed=20261222):
+    """Structured channels of nx x ny squares: "S" split along one diagonal (rectangle_mesh), "A" alternating
+    diagonals (chequerboard), "X" crossed (a centre node, four triangles per square), "P" S with the interior nodes
+    off the centreline moved by up to 0.2 h (fixed seed)."""
+    h = height / ny
+    base = rectangle_mesh(nx * h, height, nx, ny)
+    if kind == "S":
+        return base
+    if kind == "P":
+        p = base.nodes.copy()
+        inner = ((p[:, 0] > 1e-9 * h) & (p[:, 0] < nx * h - 1e-9 * h) & (p[:, 1] > 1e-9 * h)
+                 & (p[:, 1] < height - 1e-9 * h) & (np.abs(p[:, 1] - 0.5 * height) > 1e-9 * h))
+        rng = np.random.default_rng(seed)
+        p[inner] += 0.2 * h * rng.uniform(-1.0, 1.0, size=(int(inner.sum()), 2))
+        return Mesh(p, base.triangles, base.boundary, base.boundary_edges, base.regions, base.region_names)
+    nid = lambda i, j: j * (nx + 1) + i
+    nodes, tris = [base.nodes], []
+    count = len(base.nodes)
+    for j in range(ny):
+        for i in range(nx):
+            a, b, c, d = nid(i, j), nid(i + 1, j), nid(i + 1, j + 1), nid(i, j + 1)
+            if kind == "A":
+                tris += [[a, b, c], [a, c, d]] if (i + j) % 2 == 0 else [[a, b, d], [b, c, d]]
+            elif kind == "X":
+                nodes.append([[(i + 0.5) * h, (j + 0.5) * h]])
+                m = count
+                count += 1
+                tris += [[a, b, m], [b, c, m], [c, d, m], [d, a, m]]
+            else:
+                raise ValueError(kind)
+    return Mesh(np.concatenate(nodes), np.array(tris), base.boundary, base.boundary_edges)
+
+
+def quirk(nx=200, ny=20, height=1.0, mach=6.0, travel=0.75, perturbation=1e-6, mesh_kind="S", **options):
+    """Quirk's odd-even test: a planar shock moving down a channel of structured triangles (channel_mesh) whose
+    centreline nodes are moved by +-1e-6 h alternately. Returns (result, shock speed)."""
     import galerkin.compressible_flow as cf
     h = height / ny
-    mesh = rectangle_mesh(nx * h, height, nx, ny)
+    mesh = channel_mesh(mesh_kind, nx, ny, height)
     p = mesh.nodes.copy()
     centre = np.flatnonzero(np.abs(p[:, 1] - 0.5 * height) < 1e-9 * h)
     column = np.round(p[centre, 0] / h).astype(int)
