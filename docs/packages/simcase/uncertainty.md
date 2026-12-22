@@ -166,6 +166,30 @@ run's words.
 A Sobol index is not defined when the output does not vary in a replicate (a constant output). The
 indices are then withheld with that reason; the moments are still given.
 
+- **Round-off only.** An output can vary at round-off and nowhere else: a solve whose inputs do not
+  change it, with relative noise of 1e-16 to 1e-13. Its indices would mean nothing, and all S_T would
+  come out near 1. They are withheld when a replicate's standard deviation is at most 1024 ε max|y|
+  (ε = 2.2e-16, so 2.3e-13 max|y|), with max|y| over that replicate's rows.
+- **Why max|y|.** The bound uses max|y|, not the mean, so an output centred on zero that does vary
+  is not caught. Such an output changes sign, so its spread is of the order of max|y|.
+
+## Worker processes
+
+`uncertainty(spec, workers=N)` (`--workers N`) runs a document's samples in N worker processes through
+[`run_points`](sweep_point.md#running-points-run_pointspoints--workersnone-max_nodes50_000-on_resultnone).
+
+- **The same report.** `uncertainty.json` is the same byte for byte as without workers.
+- **Not a spec key.** `workers` is not part of the spec, so a run stopped with 4 workers resumes with
+  1, or with none.
+- **The log.** `samples.jsonl` gets each sample as it finishes, so with workers its lines come in
+  the order the samples finish. Resume reads them by index.
+- **A callable model** is evaluated in this process in one call, so `workers` with a callable is
+  refused.
+- **Requirements.** A script needs the main guard, as described there.
+
+`uncertainty.json` is written whole: first to `uncertainty.json.tmp`, then renamed. An interrupt leaves
+the previous file or none, never half of one.
+
 ## Resume and the report
 
 - **`samples.jsonl`.** With `out`, each finished sample is appended to `out/samples.jsonl` and flushed.
@@ -234,6 +258,7 @@ dependency: `studies/uncertainty_salib_reference.py` ran it once and stored its 
 - **Inputs.** Inputs are independent. Inputs are scalar: no tables, models, library materials or
   categorical inputs.
 - **Methods.** No second-order Sobol indices, no surrogate models, no adaptive sampling.
-- **Running.** Samples run one at a time in one process.
+- **Running.** Samples run one at a time in this process, or in worker processes on one machine with
+  `workers`. There are no remote or cluster workers.
 - **Statistics.** Statistics are of the summary values only, not of fields.
 - **Studio.** Studio does not run these specs yet.
