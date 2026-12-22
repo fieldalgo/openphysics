@@ -744,7 +744,7 @@ MiB당 3초, 한도가 더 긴 `--plc` 재생에도 이 값)이고 단위는 초
 
 읽는 쪽의 거부이며, S는 경로 `/studies/<i>`입니다:
 
-1. `S/element_order`에서 `CAD_SCHEMA`: 다른 연구 종류(`heat`, `transient_heat`, `electric`, `joule`)의 키, 버전 15
+1. `S/element_order`에서 `CAD_SCHEMA`: 다른 연구 종류(`transient_heat`, `electric`, `joule`, `sweep`)의 키, 버전 15
    이하 문서의 키(그 버전에서는 전처럼 모르는 키), 정수가 아닌 값, 순서가 맞지 않는 키;
 2. `S/element_order`에서 `CAD_RANGE`: 1이나 2가 아닌 정수.
 
@@ -773,20 +773,21 @@ Studio와 작업기는 같은 코드와 경로를 냅니다. 편집(`addStudy`, 
 | `heat` 없는 `thermo_structural`(자신의 정상 열) | 풉니다. 열과 구조 모두 2차 |
 | `heat`가 있는 `thermo_structural`(`transient_heat`나 `joule` 연구) | `CAD_ELEMENT_ORDER` `heat_study`로 거부: 이름 붙은 연구는 1차로 풀리고 엔진의 과도 열탄성은 1차만 받습니다 |
 | `coupling.thermoelastic` 참(버전 14) | 과도 열 연구가 필요하므로 위와 같이 거부 |
-| 연구가 읽는 바디의 재료 표(버전 14: E(T), α(T), 또는 연구 자신의 열 풀이의 k(T)) | `CAD_ELEMENT_ORDER` `tables`로 거부 |
+| 연구가 읽는 바디의 재료 표(버전 14: E(T)나 α(T). 버전 14에는 열전도율의 표가 없음) | `CAD_ELEMENT_ORDER` `tables`로 거부 |
 | 열과 구조가 서로 다른 메시(버전 15: 정해진 `heat_mesh`가 `mesh`와 다름) | `CAD_ELEMENT_ORDER` `meshes`로 거부: 9.2절의 전달은 P1입니다 |
 | 저장된 단계의 재사용(7d-2단계) | `element_order`가 그것이 바꾸는 각 단위(열과 구조)의 풀이 키와 분해 키에 들어가므로, 1차 단계가 2차 실행에 쓰이지 않고 반대도 그렇습니다 |
 
 `CAD_ELEMENT_ORDER`(새 코드)는 `/studies/<i>/element_order`에서의 실행 때 거부이며, `params`는
-`{"reason", "element_order": 2}`이고 `heat_study`에는 `"study"`(이름 붙은 열 연구의 ID), `tables`에는 `"bodies"`와
-`"properties"`가 더해집니다. 재료 검사(버전 11 9절, 4단계) 뒤, 고정 검사 앞에 옵니다. 거부 하나에 이유는 하나이며,
+`{"reason", "element_order": 2}`이고 `heat_study`에는 `"study"`(이름 붙은 열 연구의 ID), `tables`에는 `"bodies"`(표를 가진 바디의 ID)와
+`"properties"`(표로 준 성질의 키, 예를 들어 `"young_modulus"`)가 더해집니다. 재료 검사(버전 11 9절, 4단계) 뒤, 고정 검사 앞에 옵니다. 거부 하나에 이유는 하나이며,
 `heat_study`, `tables`, `meshes`의 순서에서 먼저 걸리는 것을 내므로(조정의 결정, Q16) 서버와 Studio가 같습니다.
 Studio는 다른 실행 때 거부처럼 실행 전에 보이고, 추정 경로도 이것으로 답합니다. 함께 쓰는 고정 자료
 `tests/simcase/cad_v16_element_order.json`은 이유마다 문서 하나와 둘이 함께 걸리는 문서 하나를, 양쪽이 주는 답과
 함께 담습니다.
 
 **계획 중이며 약속하지 않음**(조정의 순서, Q16): 이 절이 들어간 뒤 조합은 이 순서로 오며, 각각 갈래 C가 참값과 견주어
-푼 뒤입니다: 2차에서의 재료 표(E(T), α(T), k(T)), 그다음 2차에서 그 자체의 정상 `heat` 연구, 그다음 과도 열 연구,
+푼 뒤입니다: 2차에서의 재료 표(E(T), α(T), 그리고 생기면 열전도율의 표), 그다음 2차에서 실행 자체의 정상
+열(연구 없는 열 실행으로, 지금은 연구 키를 받지 않음), 그다음 과도 열 연구,
 그다음 서로 다른 메시 사이의 전달.
 
 ### 15.4 풀이
