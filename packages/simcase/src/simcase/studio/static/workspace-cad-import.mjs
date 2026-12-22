@@ -225,9 +225,11 @@ export async function importStepFile(file,{into,ops,request,word,apply,openNew,s
  let next;
  try{next=ops.addImport(base,{name:file.name,text,solids}).doc;}
  catch(e){return say(refusal(e,base));}
- // the notice first: a replay that then refuses the model words its refusal over it
- say(importNotice(file.name,into,next));
- if(into)apply(next,label(file.name,solids.length));else openNew(next);
+ // the notice once the model replays: a refused replay (a worker timeout, an invalid solid) shows its own
+ // refusal, and Messages must not say the import was made. A host that answers nothing (undefined) is
+ // taken as accepting.
+ const checked=await (into?apply(next,label(file.name,solids.length)):openNew(next));
+ if(checked===undefined||checked?.ok)say(importNotice(file.name,into,next));
 }
 
 /**
