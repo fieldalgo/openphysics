@@ -71,8 +71,22 @@ export function solidRows(reply){
 /** The reply's header lines: schema, originating system and the reader's warnings. */
 export const listHeader=reply=>({schema:reply?.schema??null,system:reply?.system??null,warnings:[...(reply?.warnings??[])]});
 
-/** The picked rows as import selections, in the order listed (one import each, section 4). */
-export const pickedSelections=(rows,picked)=>rows.filter(r=>r.pickable&&picked.has(r.key)).map(r=>({item:r.item,occurrence:[...r.occurrence]}));
+/** The picked rows as import selections, in the order listed (one import each, section 4). Contract version 16
+ * section 4.1: each also gives the name the import is filled with (the solid's label, else its part's name, cut to
+ * 80 characters at a character boundary; none when that is empty or only spaces) and, when the file colours the
+ * solid, its appearance; the operation writes them into a version 16 document only. */
+export const pickedSelections=(rows,picked)=>rows.filter(r=>r.pickable&&picked.has(r.key)).map(r=>{
+ const name=importName(r),color=Array.isArray(r.color)?[...r.color]:null;
+ return {item:r.item,occurrence:[...r.occurrence],...(name?{name}:{}),...(color?{appearance:{color}}:{})};
+});
+/** The display name an import of a listed solid starts with (version 16 section 4.1), or null. */
+export function importName(r){
+ for(const s of [r.name,(r.path??[]).at(-1)]){
+  const cut=[...String(s??'')].slice(0,80).join('');
+  if(cut.trim())return cut;
+ }
+ return null;
+}
 
 /** The name of a new model made from a file: the file name without its extension (section 4). */
 export function modelNameOf(fileName){
