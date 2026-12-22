@@ -63,7 +63,8 @@ fn checks(body: &kernel::Body) -> (Vec<&'static str>, String) {
 /// How far each face's parameter range is widened before the kernel sews, in multiples of `gap_mm`.
 const WIDEN_FACTOR: f64 = 2.0;
 
-/// `body` with the parameter range of every plane (both directions) and cylinder (along its axis) widened by
+/// `body` with the parameter range of every plane (both directions) and cylinder (along its axis) that has a
+/// free edge widened by
 /// `margin` mm on each side, on the same surfaces: a face's own loops, and so its shape, measures and
 /// order, are unchanged; only the rectangle SMLib checks edge ends against grows. A gap made by a face
 /// moved off its own plane (a lid lifted or tilted) is sewn at the moved face's edges, beyond the walls'
@@ -75,11 +76,22 @@ fn widened(body: &kernel::Body, margin: f64) -> Option<kernel::Body> {
     if body.is_mesh() || !(margin.is_finite() && margin > 0.0) {
         return None;
     }
+    // Only the faces beside a gap: those with a free edge (one face uses it). Every other face keeps its
+    // record to the bit.
+    let topo = body.topology();
+    let mut open = vec![false; body.face_count()];
+    for e in 0..topo.edge_count() {
+        if let [f] = topo.edge_faces(e)[..] {
+            if let Some(slot) = open.get_mut(f) {
+                *slot = true;
+            }
+        }
+    }
     let mut record = body.record().clone();
     let len = |a: [f64; 3]| (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
     let mut changed = false;
-    for face in &mut record.faces {
-        if face.nurbs.is_some() {
+    for (index, face) in record.faces.iter_mut().enumerate() {
+        if face.nurbs.is_some() || !open.get(index).copied().unwrap_or(false) {
             continue;
         }
         let (du, dv) = match &face.surface {
