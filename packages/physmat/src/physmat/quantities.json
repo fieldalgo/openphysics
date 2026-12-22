@@ -1688,6 +1688,17 @@
    "hint": true,
    "description": {"en": "Electrical resistance.", "ko": "전기 저항."}
   },
+  "blocking_resistance": {
+   "dimension": {"M": 1, "L": 2, "T": -3, "I": -2},
+   "unit": "Ohm",
+   "menu": ["Ohm", "kOhm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Resistance of a diode that blocks or of an open switch.", "ko": "차단 상태인 다이오드나 열린 스위치의 저항."}
+  },
   "conductance_per_depth": {
    "dimension": {"M": -1, "L": -3, "T": 3, "I": 2},
    "unit": "S/m",
