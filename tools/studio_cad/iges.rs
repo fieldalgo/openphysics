@@ -974,7 +974,7 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
     let imp = step::read_for_list(&prepared.step)?;
     // The STEP listing's reply (step::list_reply): the same keys, `measure_reliable` and the structured
     // `issues` included, for the translation's solids.
-    let mut reply = step::list_reply(&imp, step::PROTOCOL);
+    let mut reply = step::list_reply(&imp, step::PROTOCOL, &prepared.step);
     reply["format"] = json!("iges");
     let mut warnings = prepared.warnings.clone();
     if let Some(w) = reply["warnings"].as_array() {
