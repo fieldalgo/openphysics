@@ -2,6 +2,8 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/contact2d.md)
 
+New here? Start with the guided example: [First contact calculation: a roller on a block](contact2d_tutorial.md).
+
 `galerkin.contact2d.solve_frictionless_contact_2d` solves small-strain contact
 without friction between planar P1 elastic bodies, or between an elastic body and
 a rigid polyline. The meshes of the bodies need not match. Results are the
