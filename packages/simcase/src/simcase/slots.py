@@ -103,6 +103,9 @@ MATERIAL_PROPERTIES = {
     "specific_heat_capacity": LENGTH, "shear_modulus": LENGTH,
     "permeability": ("QS", "AV", "TA"), "storage_coefficient": LENGTH, "biot_coefficient": ("BD", "AV"),
     "fluid_mass_density": LENGTH,
+    "intrinsic_carrier_concentration": LENGTH, "electron_mobility": LENGTH, "hole_mobility": LENGTH,
+    "electron_lifetime": LENGTH, "hole_lifetime": LENGTH, "electron_auger_coefficient": LENGTH,
+    "hole_auger_coefficient": LENGTH,
 }
 
 #: material properties only some physics types read (``read_types``); for any other type they are refused as
@@ -136,6 +139,14 @@ MATERIAL_READERS.update({
            "unread_message": f"{name} is a porous-media property read by {', '.join(types)} only; give the property "
                              "the physics reads"}
     for name, types in POROUS_TYPES.items()})
+#: the semiconductor properties (``simcase.semiconductor2d``), read by semiconductor.steady2d only
+SEMICONDUCTOR_PROPERTIES = ("intrinsic_carrier_concentration", "electron_mobility", "hole_mobility", "electron_lifetime",
+                            "hole_lifetime", "electron_auger_coefficient", "hole_auger_coefficient")
+MATERIAL_READERS.update({
+    name: {"read_types": ["semiconductor.steady2d"],
+           "unread_message": f"{name} is a semiconductor property read by semiconductor.steady2d only; give the "
+                             "property the physics reads"}
+    for name in SEMICONDUCTOR_PROPERTIES})
 #: the physics types of the frame documents (``simcase.mechanics_frame``), the only readers of ``shear_modulus``
 FRAME_TYPES = ["mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"]
 MATERIAL_READERS["shear_modulus"] = {

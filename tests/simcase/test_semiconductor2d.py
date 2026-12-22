@@ -1,0 +1,581 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``semiconductor.steady2d`` documents (``simcase.semiconductor2d``), the registered gates:
+
+* S1 a document's run equals ``galerkin.semiconductor.solve_drift_diffusion`` on a mesh the test builds, by the
+  SHA-256 of every field and the bits of every contact current (a pn strip at two bias points, a 2D diode with a
+  partial top contact, a MOS capacitor);
+* S2 the same device in other units (um and m, 1/cm^3 and 1/m^3, cm^2/(V s) and m^2/(V s), ns and s, mV and V)
+  gives the same bytes;
+* S3 the contact currents sum to zero within the engine's rounding at every point, a depth scales them exactly,
+  and a current under its rounding bound is flagged (amendment H2, at -2 V);
+* S4 the galerkin gates G1 (equilibrium), G2 (depletion width), G3 (ideal diode law) and G10 (MOS surface
+  potential) through documents, at their thresholds;
+* S6 every refusal by code and path, with no solve started, and W-DEGENERATE.
+
+S5, the stored DEVSIM record, is ``test_crosscheck_semiconductor2d_devsim.py``.
+"""
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import math
+
+import numpy as np
+import pytest
+from scipy.constants import e, epsilon_0, k
+
+from galerkin.mesh import Mesh, layered_rectangle_mesh, rectangle_mesh
+from galerkin.semiconductor import solve_drift_diffusion
+from simcase import Document, DocumentError, run
+import simcase.semiconductor2d as kind
+
+T = 300.0
+VT = k * T / e
+
+
+# ----------------------------------------------------------------------------- documents
+
+def material(ni="1e16 1/m^3", mu_n="0.14 m^2/(V s)", mu_p="0.045 m^2/(V s)", eps=11.7, **extra):
+    return {"relative_permittivity": eps, "intrinsic_carrier_concentration": ni, "electron_mobility": mu_n,
+            "hole_mobility": mu_p, **extra}
+
+
+def document(domain, features, materials, physics, element_size, *, unit="m", depth=None, tags=None,
+             background="si"):
+    comp = {"dimension": "2d", "length_unit": unit, "depth": depth, "domain": domain,
+            "background": {"material": background}, "features": features}
+    if tags:
+        comp["boundary_tags"] = tags
+    return {"openphysics": "0.3", "name": "device",
+            "geometry": {"version": 1, "components": {"dev": comp}}, "materials": materials,
+            "physics": {"dev": {"type": "semiconductor.steady2d", "temperature": "300 K", "statistics": "boltzmann",
+                                **physics}},
+            "mesh": {"element_size": element_size}}
+
+
+def doping(donors, acceptors, unit="1/m^3"):
+    return {"donor_concentration": f"{donors} {unit}", "acceptor_concentration": f"{acceptors} {unit}"}
+
+
+def strip(n_a, n_d, *, length=2e-6, height=1e-8, h=1e-8, volts=(0.0,), recombination=(), extra_material=None,
+          bias_step=None):
+    """An abrupt pn strip, p (background) on the left half, n on the right; one row of cells when height <= h."""
+    physics = {"recombination": list(recombination),
+               "doping": {"background": doping(0, n_a), "n_side": doping(n_d, 0)},
+               "contacts": {"anode": {"type": "ohmic", "boundary": "left",
+                                      "voltage": {"unit": "V", "values": list(volts)}},
+                            "cathode": {"type": "ohmic", "boundary": "right", "voltage": "0 V"}}}
+    if bias_step is not None:
+        physics["bias_step"] = bias_step
+    return document({"xmin": 0, "xmax": length, "ymin": 0, "ymax": height},
+                    [{"name": "n_side", "type": "rect", "x": length / 2, "y": 0, "w": length / 2, "h": height,
+                      "material": "si"}],
+                    {"si": material(**(extra_material or {}))}, physics, f"{h} m")
+
+
+def digest(result) -> dict:
+    """SHA-256 of every field array and the float bits of every contact current, per point."""
+    out = {key: hashlib.sha256(np.ascontiguousarray(getattr(result, "arrays")()[key]).tobytes()).hexdigest()
+           for key in kind.FIELDS}
+    out["currents"] = {c: [float(v).hex() for v in rows["inward_current"]] for c, rows in result.currents().items()}
+    return out
+
+
+def api_digest(sweep, contacts) -> dict:
+    points = [sweep.equilibrium, *sweep.results]
+    out = {key: hashlib.sha256(np.ascontiguousarray(np.stack([np.asarray(getattr(r, key), dtype=float)
+                                                               for r in points])).tobytes()).hexdigest()
+           for key in kind.FIELDS}
+    out["currents"] = {c: [float(r.inward_current_per_depth[tag]).hex() for r in points] for c, tag in contacts.items()}
+    return out
+
+
+# ----------------------------------------------------------------------------- S1
+
+def test_s1a_a_pn_strip_equals_the_api_by_sha256():
+    tree = strip(1e22, 1e22, volts=[0.1, 0.3])
+    result = run(Document.from_dict(copy.deepcopy(tree)), verbose=False)
+    mesh = layered_rectangle_mesh([1e-6, 2e-6], 1e-8, [100, 100], 1, region_names=["background", "n_side"])
+    assert np.array_equal(result.mesh.nodes, mesh.nodes) and np.array_equal(result.mesh.triangles, mesh.triangles)
+    sweep = solve_drift_diffusion(
+        mesh, relative_permittivity={"background": 11.7, "n_side": 11.7}, temperature=T,
+        intrinsic_carrier_concentration={"background": 1e16, "n_side": 1e16},
+        electron_mobility={"background": 0.14, "n_side": 0.14}, hole_mobility={"background": 0.045, "n_side": 0.045},
+        donor_concentration={"background": 0.0, "n_side": 1e22}, acceptor_concentration={"background": 1e22, "n_side": 0.0},
+        ohmic_contacts={"left": [0.1, 0.3], "right": 0.0}, method="newton", bias_step=0.05)
+    assert digest(result) == api_digest(sweep, {"anode": "left", "cathode": "right"})
+    assert_balanced(result)
+    assert len(result.points) == 3 and result.points[0] is result.sweep.equilibrium
+
+
+def partial_contact_diode(well_volts=(0.0, -0.2), substrate_volts=(0.0, 0.1), unit="um"):
+    """A p substrate with an n column; contacts on a top segment over the column and a bottom segment under the
+    substrate. Its y interval, 0.9 um at element_size 0.03 um, is 30 divisions exactly (doubles: 31; K9)."""
+    s = 1.0 if unit == "um" else 1e-6
+    physics = {"recombination": [],
+               "doping": {"column": doping(1e23, 0), "background": doping(0, 1e22)},    # not in region order (K2)
+               "contacts": {"well": {"type": "ohmic", "boundary": "well_pad",
+                                     "voltage": {"unit": "V", "values": list(well_volts)}},
+                            "substrate": {"type": "ohmic", "boundary": "substrate_pad",
+                                          "voltage": {"unit": "V", "values": list(substrate_volts)}}}}
+    return document({"xmin": 0, "xmax": 1.8 * s, "ymin": 0, "ymax": 0.9 * s},
+                    [{"name": "column", "type": "rect", "x": 0.6 * s, "y": 0, "w": 0.6 * s, "h": 0.9 * s,
+                      "material": "si"},
+                     {"name": "well_seg", "type": "segment", "points": [[0.6 * s, 0.9 * s], [1.2 * s, 0.9 * s]]},
+                     {"name": "sub_seg", "type": "segment", "points": [[0, 0], [0.3 * s, 0]]}],
+                    {"si": material()}, physics, f"{0.03 * s:g} {unit}", unit=unit,
+                    tags=[{"tag": "well_pad", "select": {"boundary": {"feature": "well_seg"}}},
+                          {"tag": "substrate_pad", "select": {"boundary": {"feature": "sub_seg"}}}])
+
+
+def test_s1b_a_diode_with_partial_contacts_equals_the_api_by_sha256():
+    result = run(Document.from_dict(partial_contact_diode()), verbose=False)
+    # the substrate segment's end at 0.3 um is a grid line: [0, 0.6] um is two intervals of 10 divisions
+    x = np.concatenate([np.linspace(0.0, 3e-07, 11), np.linspace(3e-07, 6e-07, 11)[1:],
+                        np.linspace(6e-07, 1.2e-06, 21)[1:], np.linspace(1.2e-06, 1.8e-06, 21)[1:]])
+    y = np.linspace(0.0, 9e-07, 31)
+    assert len(y) - 1 == 30                                     # exact rationals; ceil(0.9/0.03) in doubles is 31
+    base = rectangle_mesh(1.0, 1.0, len(x) - 1, len(y) - 1)
+    col = np.rint(base.nodes[:, 0] * (len(x) - 1)).astype(int)
+    row = np.rint(base.nodes[:, 1] * (len(y) - 1)).astype(int)
+    nodes = np.column_stack([x[col], y[row]])
+    tc, tr = np.min(col[base.triangles], axis=1), np.min(row[base.triangles], axis=1)
+    regions = np.where((tc >= 20) & (tc < 40), 1, 0)
+    top = np.flatnonzero((row == len(y) - 1) & (col >= 20) & (col <= 40))
+    top = top[np.argsort(col[top])]
+    bottom = np.flatnonzero((row == 0) & (col <= 10))
+    bottom = bottom[np.argsort(col[bottom])]
+    boundary = dict(base.boundary, well_pad=top, substrate_pad=bottom)
+    edges = dict(base.boundary_edges, well_pad=np.column_stack([top[:-1], top[1:]]),
+                 substrate_pad=np.column_stack([bottom[:-1], bottom[1:]]))
+    mesh = Mesh(nodes, base.triangles, boundary, edges, regions, ["background", "column"])
+    assert np.array_equal(result.mesh.nodes, mesh.nodes)
+    assert np.array_equal(result.mesh.regions, mesh.regions)
+    assert np.array_equal(result.mesh.boundary["well_pad"], top)
+    sweep = solve_drift_diffusion(
+        mesh, relative_permittivity={"background": 11.7, "column": 11.7}, temperature=T,
+        intrinsic_carrier_concentration={"background": 1e16, "column": 1e16},
+        electron_mobility={"background": 0.14, "column": 0.14}, hole_mobility={"background": 0.045, "column": 0.045},
+        donor_concentration={"background": 0.0, "column": 1e23}, acceptor_concentration={"background": 1e22, "column": 0.0},
+        ohmic_contacts={"well_pad": [0.0, -0.2], "substrate_pad": [0.0, 0.1]}, method="newton", bias_step=0.05)
+    assert digest(result) == api_digest(sweep, {"well": "well_pad", "substrate": "substrate_pad"})
+    assert_balanced(result)
+
+
+def mos(oxide_h, near_h, far_h, height, gates, eps_oxide=3.9, phi_ms="0 V", lifetime="1e-07 s"):
+    """The galerkin MOS strip along x: a 10 nm oxide (the gate on its left side), 0.2 um near and 0.8 um far
+    silicon (the body contact on the right); one row of cells (height at most the smallest element size)."""
+    si = material(electron_lifetime=lifetime, hole_lifetime=lifetime)
+    physics = {"recombination": ["srh"], "insulator_regions": ["oxide"],
+               "doping": {"background": doping(0, 1e23), "near": doping(0, 1e23)},
+               "contacts": {"gate": {"type": "gate", "boundary": "left", "work_function_difference": phi_ms,
+                                     "voltage": {"unit": "V", "values": list(gates)}},
+                            "body": {"type": "ohmic", "boundary": "right", "voltage": "0 V"}}}
+    tree = document({"xmin": 0, "xmax": 1.01e-6, "ymin": 0, "ymax": height},
+                    [{"name": "oxide", "type": "rect", "x": 0, "y": 0, "w": 1e-8, "h": height, "material": "sio2",
+                      "element_size": oxide_h},
+                     {"name": "near", "type": "rect", "x": 1e-8, "y": 0, "w": 2e-7, "h": height, "material": "si",
+                      "element_size": near_h}],
+                    {"si": si, "sio2": {"relative_permittivity": eps_oxide}}, physics, far_h)
+    return tree
+
+
+def test_s1c_a_mos_capacitor_equals_the_api_by_sha256():
+    tree = mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [-1.0, 0.0, 0.5], phi_ms="-300 mV")   # a nonzero phi_ms (K3)
+    result = run(Document.from_dict(tree), verbose=False)
+    mesh = layered_rectangle_mesh([1e-8, 2.1e-7, 1.01e-6], 1e-9, [10, 100, 50], 1,
+                                  region_names=["oxide", "near", "background"])
+    assert np.array_equal(result.mesh.nodes, mesh.nodes)
+    sweep = solve_drift_diffusion(
+        mesh, relative_permittivity={"oxide": 3.9, "near": 11.7, "background": 11.7}, temperature=T,
+        intrinsic_carrier_concentration={"near": 1e16, "background": 1e16},
+        electron_mobility={"near": 0.14, "background": 0.14}, hole_mobility={"near": 0.045, "background": 0.045},
+        donor_concentration={"near": 0.0, "background": 0.0}, acceptor_concentration={"near": 1e23, "background": 1e23},
+        electron_lifetime={"near": 1e-7, "background": 1e-7}, hole_lifetime={"near": 1e-7, "background": 1e-7},
+        insulator_regions=["oxide"], ohmic_contacts={"right": 0.0}, gate_contacts={"left": [-1.0, 0.0, 0.5]},
+        work_function_difference={"left": -0.3}, method="newton", bias_step=0.05)
+    assert digest(result) == api_digest(sweep, {"gate": "left", "body": "right"})
+
+
+# ----------------------------------------------------------------------------- S2
+
+def si_strip():
+    return strip(1e22, 1e22, volts=[0.0, 0.1], recombination=["srh"],
+                 extra_material={"electron_lifetime": "1e-07 s", "hole_lifetime": "1e-07 s"})
+
+
+def in_um(tree):
+    comp = tree["geometry"]["components"]["dev"]
+    comp["length_unit"] = "um"
+    comp["domain"] = {"xmin": 0, "xmax": 2, "ymin": 0, "ymax": 0.01}
+    comp["features"][0].update(x=1, w=1, h=0.01)
+    tree["mesh"]["element_size"] = "0.01 um"
+
+
+def in_per_cm3(tree):
+    tree["materials"]["si"]["intrinsic_carrier_concentration"] = "1e10 1/cm^3"
+    tree["physics"]["dev"]["doping"] = {"background": doping(0, "1e16", "1/cm^3"),
+                                        "n_side": doping("1e16", 0, "1/cm^3")}
+
+
+def in_cm2(tree):
+    tree["materials"]["si"].update(electron_mobility="1400 cm^2/(V s)", hole_mobility="450 cm^2/(V s)")
+
+
+def in_ns(tree):
+    tree["materials"]["si"].update(electron_lifetime="100 ns", hole_lifetime="100 ns")
+
+
+def in_mv(tree):
+    contacts = tree["physics"]["dev"]["contacts"]
+    contacts["anode"]["voltage"] = {"unit": "mV", "values": [0, 100]}
+    contacts["cathode"]["voltage"] = "0 mV"
+
+
+@pytest.fixture(scope="module")
+def si_run():
+    return run(Document.from_dict(si_strip()), verbose=False)
+
+
+@pytest.mark.parametrize("change", [in_um, in_per_cm3, in_cm2, in_ns, in_mv], ids=lambda f: f.__name__)
+def test_s2_other_units_give_the_same_bytes(si_run, change):
+    tree = si_strip()
+    change(tree)
+    other = run(Document.from_dict(tree), verbose=False)
+    assert np.array_equal(si_run.mesh.nodes, other.mesh.nodes)
+    assert digest(si_run) == digest(other)
+
+
+# ----------------------------------------------------------------------------- S3
+
+def assert_balanced(result):
+    s = result.summary()
+    imbalance = s["current_imbalance_per_depth" if "current_imbalance_per_depth" in s else "current_imbalance"]
+    for value, bound in zip(imbalance["values"], s["current_imbalance_bound"]["values"]):
+        assert abs(value) <= bound, (value, bound)
+
+
+def test_s3_currents_balance_and_a_depth_scales_them_exactly():
+    a = run(Document.from_dict(partial_contact_diode()), verbose=False)
+    assert_balanced(a)
+    tree = partial_contact_diode()
+    tree["geometry"]["components"]["dev"]["depth"] = "1 um"
+    b = run(Document.from_dict(tree), verbose=False)
+    assert_balanced(b)
+    for c in a.currents():
+        assert b.currents()[c]["inward_current"] == [v * 1e-6 for v in a.currents()[c]["inward_current"]]
+    assert "inward_current" in b.summary()["contacts"]["well"]
+    assert b.summary()["contacts"]["well"]["inward_current"]["unit"] == "A"
+
+
+def test_h2_a_current_under_its_rounding_bound_is_flagged():
+    tree = strip(1e22, 1e22, volts=[-2.0, 0.3], recombination=["srh"],
+                 extra_material={"electron_lifetime": "1e-07 s", "hole_lifetime": "1e-07 s"}, bias_step="0.5 V")
+    result = run(Document.from_dict(tree), verbose=False)
+    assert_balanced(result)
+    for c, rows in result.currents().items():
+        ratios = [abs(i) / b for i, b in zip(rows["inward_current"], rows["rounding_bound"])]
+        print(f"H2 {c}: |I| / bound at the equilibrium, -2 V, 0.3 V: {[f'{r:.3g}' for r in ratios]}")
+        assert rows["below_rounding"] == [abs(i) <= b for i, b in zip(rows["inward_current"], rows["rounding_bound"])]
+        assert rows["below_rounding"][0] is True and rows["below_rounding"][2] is False
+    lines = result.iv_csv().splitlines()
+    assert lines[0].split(",")[1:5] == ["anode_voltage_V", "anode_current_A_per_m", "anode_rounding",
+                                        "anode_below_rounding"]
+    assert lines[1].split(",")[4] == "true"
+
+
+# ----------------------------------------------------------------------------- S4
+
+def contact_nodes(result, tag):
+    return np.asarray(result.mesh.boundary[tag])
+
+
+@pytest.mark.parametrize("n_doping", [1e22, 1e24])
+def test_s4a_g1_the_equilibrium_of_an_abrupt_strip(n_doping):
+    from test_semiconductor import current_scale
+    result = run(Document.from_dict(strip(n_doping, n_doping)), verbose=False)
+    eq = result.sweep.equilibrium
+    semi = eq.semiconductor_nodes
+    np_ratio = eq.electron_concentration[semi] * eq.hole_concentration[semi] / 1e16 ** 2 - 1
+    assert np.max(np.abs(np_ratio)) <= 1e-9
+    psi = eq.electric_potential
+    built = psi[contact_nodes(result, "right")].mean() - psi[contact_nodes(result, "left")].mean()
+    assert abs(built - 2 * VT * math.asinh(n_doping / (2 * 1e16))) <= 1e-12
+    scale = current_scale(n_doping, 1e16)
+    assert all(abs(v) <= 1e-10 * scale for v in eq.inward_current_per_depth.values())
+    assert_balanced(result)
+
+
+def test_s4b_g2_the_depletion_width_of_the_abrupt_junction():
+    from galerkin import _drift_diffusion as dd                 # the test's own measurement of the charge
+    n_doping, ni, length, height = 1e23, 1e16, 4e-6, 5e-9
+    tree = strip(n_doping, n_doping, length=length, height=height, h=5e-9, volts=[0.0, -1.0, -5.0], bias_step="0.5 V")
+    result = run(Document.from_dict(tree), verbose=False)
+    mesh = result.mesh
+    geometry = dd.box_geometry(mesh.nodes, mesh.triangles)
+    n_side = mesh.regions == mesh.region_names.index("n_side")
+    volume = {side: np.bincount(mesh.triangles[mask].ravel(), geometry.piece_volume[mask].ravel(),
+                                minlength=len(mesh.nodes)) for side, mask in (("n", n_side), ("p", ~n_side))}
+    eps = 11.7 * epsilon_0
+    built_in = VT * 2 * np.arcsinh(n_doping / (2 * ni))
+    for r in result.sweep.results:
+        n, p = r.electron_concentration, r.hole_concentration
+        width = (np.sum(volume["n"] * (n_doping - n + p)) + np.sum(volume["p"] * (n_doping + n - p))) / height / n_doping
+        reverse = -r.electrode_potential["left"]
+        expected = np.sqrt(2 * eps * (built_in + reverse - 2 * VT) / e * (2 / n_doping))
+        print(f"G2 reverse {reverse:g} V: width / expected - 1 = {width / expected - 1:.3g}")
+        assert abs(width / expected - 1.0) <= 1e-3
+    assert_balanced(result)
+
+
+def test_s4c_g3_the_ideal_diode_law_of_the_long_diode():
+    from scipy.optimize import least_squares
+    n_doping, ni, mobility, tau, height = 1e23, 1e18, 0.1, 1e-6, 2e-9
+    diffusion = mobility * VT
+    length = math.sqrt(diffusion * tau)
+    far, mid = 1.068e-3, 2e-7                                   # far: 21 L rounded to the picometre grid (21 L = 1.0677 mm)
+    physics = {"recombination": {"srh": ["background", "n_far"]},
+               "doping": {"background": doping(0, n_doping), "p_mid": doping(0, n_doping),
+                          "n_mid": doping(n_doping, 0), "n_far": doping(n_doping, 0)},
+               "contacts": {"anode": {"type": "ohmic", "boundary": "left",
+                                      "voltage": {"unit": "V", "values": [0.1, 0.15, 0.2, 0.25, 0.3]}},
+                            "cathode": {"type": "ohmic", "boundary": "right", "voltage": "0 V"}}}
+    si = material(ni="1e18 1/m^3", mu_n="0.1 m^2/(V s)", mu_p="0.1 m^2/(V s)", electron_lifetime="1e-06 s",
+                  hole_lifetime="1e-06 s")
+    rects = [{"name": "p_mid", "type": "rect", "x": far, "y": 0, "w": mid, "h": height, "material": "si",
+              "element_size": "2e-09 m"},
+             {"name": "n_mid", "type": "rect", "x": far + mid, "y": 0, "w": mid, "h": height, "material": "si",
+              "element_size": "2e-09 m"},
+             {"name": "n_far", "type": "rect", "x": far + 2 * mid, "y": 0, "w": far, "h": height, "material": "si"}]
+    tree = document({"xmin": 0, "xmax": 2 * far + 2 * mid, "ymin": 0, "ymax": height}, rects, {"si": si}, physics,
+                    "3.56e-06 m")
+    result = run(Document.from_dict(tree), verbose=False)
+    assert result.grid.cells.shape == (1, 800)
+    volts = np.array([0.1, 0.15, 0.2, 0.25, 0.3])
+    current = np.array([r.inward_current_per_depth["left"] for r in result.sweep.results])
+    ideal = e * ni ** 2 * 2 * diffusion / (length * n_doping) * height
+    fit = least_squares(lambda q: np.log(current) - np.log(q[0] * ideal * np.expm1(volts / (q[1] * VT))),
+                        [1.0, 1.0], xtol=1e-15, ftol=1e-15, gtol=1e-15)
+    saturation, ideality = fit.x
+    print(f"G3: I_0 / ideal - 1 = {saturation - 1:.3g}, ideality - 1 = {ideality - 1:.3g}")
+    assert abs(saturation - 1.0) <= 1e-2 and abs(ideality - 1.0) <= 5e-3
+    assert_balanced(result)
+
+
+def test_s4d_g10_the_mos_surface_potential_against_the_first_integral():
+    from test_semiconductor import mos_surface_potential_exact
+    gates = [-1.0, 0.0, 0.5]
+    tree = mos("2.5e-10 m", "5e-10 m", "4e-09 m", 2.5e-10, gates)          # the galerkin test's finest level
+    result = run(Document.from_dict(tree), verbose=False)
+    assert result.grid.cells.shape == (1, 640)
+    interface = np.isclose(result.mesh.nodes[:, 0], 1e-8, rtol=0, atol=1e-15)
+    for g, r in zip(gates, result.sweep.results):
+        error = abs(r.electric_potential[interface].mean() - mos_surface_potential_exact(g, 0.0, 3.9))
+        print(f"G10 gate {g:g} V: |psi_s - exact| = {error:.3g} V")
+        assert error <= 1e-3
+    assert_balanced(result)
+
+
+# ----------------------------------------------------------------------------- S6
+
+@pytest.fixture
+def solves(monkeypatch):
+    """Counts the engine calls; a refusal must come before any."""
+    import galerkin.semiconductor as engine
+    calls = []
+    real = engine.solve_drift_diffusion
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return real(*args, **kwargs)
+    monkeypatch.setattr(engine, "solve_drift_diffusion", counted)
+    return calls
+
+
+def refused(tree, solves):
+    with pytest.raises(DocumentError) as caught:
+        run(Document.from_dict(tree), verbose=False)
+    assert solves == []
+    return caught.value.code, caught.value.path, str(caught.value)
+
+
+def pn(**extra):
+    return strip(1e22, 1e22, volts=[0.0, 0.1], **extra)
+
+
+def corner_pair():
+    """Two semiconductor rects of different ni that meet at one corner node only, in an oxide background."""
+    oxide = {"relative_permittivity": 3.9}
+    physics = {"recombination": [], "insulator_regions": ["background"],
+               "doping": {"a": doping(0, 1e22), "b": doping(1e22, 0)},
+               "contacts": {"anode": {"type": "ohmic", "boundary": "pad_a", "voltage": "0 V"},
+                            "cathode": {"type": "ohmic", "boundary": "pad_b", "voltage": "0 V"}}}
+    return document({"xmin": 0, "xmax": 2e-6, "ymin": 0, "ymax": 2e-6},
+                    [{"name": "a", "type": "rect", "x": 0, "y": 0, "w": 1e-6, "h": 1e-6, "material": "si"},
+                     {"name": "b", "type": "rect", "x": 1e-6, "y": 1e-6, "w": 1e-6, "h": 1e-6, "material": "si2"},
+                     {"name": "seg_a", "type": "segment", "points": [[0, 0], [0, 5e-7]]},
+                     {"name": "seg_b", "type": "segment", "points": [[2e-6, 1.5e-6], [2e-6, 2e-6]]}],
+                    {"si": material(), "si2": material(ni="2e16 1/m^3"), "oxide": oxide}, physics, "1e-07 m",
+                    background="oxide",
+                    tags=[{"tag": "pad_a", "select": {"boundary": {"feature": "seg_a"}}},
+                          {"tag": "pad_b", "select": {"boundary": {"feature": "seg_b"}}}])
+
+
+def edit(tree, path, value=None, delete=False):
+    *head, last = path
+    node = tree
+    for key in head:
+        node = node[key]
+    if delete:
+        del node[last]
+    else:
+        node[last] = value
+    return tree
+
+
+P = ["physics", "dev"]
+C = P + ["contacts"]
+M = ["materials"]
+F = ["geometry", "components", "dev", "features"]
+
+
+def heterojunction():
+    tree = pn()
+    tree["materials"]["si2"] = material(ni="2e16 1/m^3")
+    tree["geometry"]["components"]["dev"]["features"][0]["material"] = "si2"
+    return tree
+
+
+def ohmic_on_oxide():
+    tree = mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [0.0])
+    gate = tree["physics"]["dev"]["contacts"]["gate"]
+    gate["type"] = "ohmic"
+    del gate["work_function_difference"]
+    return tree
+
+
+def gate_on_silicon():
+    """A second gate on a top segment over the silicon (the body stays the ohmic contact)."""
+    tree = mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [0.0])
+    comp = tree["geometry"]["components"]["dev"]
+    comp["features"].append({"name": "top_seg", "type": "segment", "points": [[5e-7, 1e-9], [6e-7, 1e-9]]})
+    comp["boundary_tags"] = [{"tag": "top_pad", "select": {"boundary": {"feature": "top_seg"}}}]
+    tree["physics"]["dev"]["contacts"]["top_gate"] = {"type": "gate", "boundary": "top_pad",
+                                                      "work_function_difference": "0 V", "voltage": "0 V"}
+    return tree
+
+
+def shared_node():
+    tree = partial_contact_diode()
+    edit(tree, F + [1, "points"], [[0.3e-6, 0], [0.6e-6, 0]])
+    return tree
+
+
+REFUSALS = {
+    "statistics": (lambda: edit(pn(), P + ["statistics"], "fermi_dirac"), "E-STATISTICS", "physics.dev.statistics"),
+    "heterojunction": (heterojunction, "E-HETEROJUNCTION", "materials.si2.intrinsic_carrier_concentration"),
+    "heterojunction_corner": (corner_pair, "E-HETEROJUNCTION", "materials.si2.intrinsic_carrier_concentration"),
+    "ohmic_on_insulator": (ohmic_on_oxide, "E-CONTACT-MATERIAL", "physics.dev.contacts.gate.boundary"),
+    "gate_on_semiconductor": (gate_on_silicon, "E-CONTACT-MATERIAL", "physics.dev.contacts.top_gate.boundary"),
+    "span_off_its_side": (lambda: edit(partial_contact_diode(), F + [1, "points"], [[0.6e-6, 0.8e-6], [1.2e-6, 0.8e-6]]),
+                          "E-CONTACT-SPAN", "geometry.components.dev.features[1]"),
+    "contacts_share_a_node": (shared_node, "E-CONTACT-SPAN", "physics.dev.contacts.substrate.boundary"),
+    "bias_lengths": (lambda: partial_contact_diode(substrate_volts=(0.0, 0.1, 0.2)), "E-BIAS-LENGTHS",
+                     "physics.dev.contacts"),
+    "polygon": (lambda: edit(pn(), F + [0], {"name": "n_side", "type": "polygon", "material": "si",
+                                             "points": [[1e-6, 0], [2e-6, 0], [2e-6, 1e-8]]}),
+               "E-SHAPE", "geometry.components.dev.features[0].type"),
+    "more_than_50000_nodes": (lambda: edit(pn(), ["mesh", "element_size"], "2e-10 m"), "E-DOMAIN", "mesh.element_size"),
+    "rect_leaves_the_domain": (lambda: edit(pn(), F + [0, "w"], 2e-6), "E-SHAPE", "geometry.components.dev.features[0]"),
+    "no_temperature": (lambda: edit(pn(), P + ["temperature"], delete=True), "E-KEY-MISSING", "physics.dev.temperature"),
+    "no_statistics": (lambda: edit(pn(), P + ["statistics"], delete=True), "E-KEY-MISSING", "physics.dev.statistics"),
+    "no_recombination": (lambda: edit(pn(), P + ["recombination"], delete=True), "E-KEY-MISSING",
+                         "physics.dev.recombination"),
+    "no_work_function": (lambda: edit(mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [0.0]),
+                                      C + ["gate", "work_function_difference"], delete=True),
+                         "E-KEY-MISSING", "physics.dev.contacts.gate.work_function_difference"),
+    "no_region_doping": (lambda: edit(pn(), P + ["doping", "n_side"], delete=True), "E-KEY-MISSING",
+                         "physics.dev.doping.n_side"),
+    "no_lifetime": (lambda: pn(recombination=["srh"]), "E-KEY-MISSING", "materials.si.electron_lifetime"),
+    "carriers_on_an_insulator": (lambda: edit(mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [0.0]),
+                                              M + ["sio2", "electron_mobility"], "0.14 m^2/(V s)"),
+                                 "E-UNREAD", "materials.sio2.electron_mobility"),
+    "insulator_doping": (lambda: edit(mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [0.0]),
+                                      P + ["doping", "oxide"], doping(0, 1e22)), "E-UNREAD", "physics.dev.doping.oxide"),
+    "lifetimes_without_srh": (lambda: pn(extra_material={"electron_lifetime": "1e-07 s", "hole_lifetime": "1e-07 s"}),
+                              "E-UNREAD", "materials.si.electron_lifetime"),
+}
+
+
+@pytest.mark.parametrize("case", list(REFUSALS))
+def test_s6_each_refusal_by_code_and_path_before_any_solve(case, solves):
+    make, code, path = REFUSALS[case]
+    got = refused(make(), solves)
+    print(f"S6 {case}: {got[0]} at {got[1]}: {got[2]}")
+    assert got[:2] == (code, path)
+
+
+def test_h1_the_heterojunction_refusal_names_the_corner_node(solves):
+    code, path, words = refused(corner_pair(), solves)
+    assert code == "E-HETEROJUNCTION"
+    assert "'a' and 'b'" in words and "(1e-06 m, 1e-06 m)" in words
+    tree = corner_pair()                                         # the same in micrometres: the corner in um
+    comp = tree["geometry"]["components"]["dev"]
+    comp["length_unit"] = "um"
+    comp["domain"] = {"xmin": 0, "xmax": 2, "ymin": 0, "ymax": 2}
+    for f in comp["features"]:
+        for key in ("x", "y", "w", "h"):
+            if key in f:
+                f[key] = f[key] * 1e6
+        if "points" in f:
+            f["points"] = [[round(v * 1e6, 9) for v in pt] for pt in f["points"]]
+    tree["mesh"]["element_size"] = "0.1 um"
+    code, _path, words = refused(tree, solves)
+    assert code == "E-HETEROJUNCTION" and "(1 um, 1 um)" in words
+
+
+def test_s6_an_engine_value_error_keeps_its_words(monkeypatch):
+    import galerkin.semiconductor as engine
+
+    def refuses(*args, **kwargs):
+        raise ValueError("the mesh is not Delaunay for the box method: 3 semiconductor node(s)")
+    monkeypatch.setattr(engine, "solve_drift_diffusion", refuses)
+    with pytest.raises(DocumentError) as caught:
+        run(Document.from_dict(pn()), verbose=False)
+    assert caught.value.code == "E-VALUE"
+    assert "the mesh is not Delaunay for the box method: 3 semiconductor node(s)" in str(caught.value)
+
+
+def test_h3_a_sweep_that_stops_names_its_points_and_returns_nothing():
+    tree = mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [0.5, 2.0])          # amendment H3: the gate at 2 V
+    with pytest.raises(DocumentError) as caught:
+        run(Document.from_dict(tree), verbose=False)
+    words = str(caught.value)
+    print("H3:", words)
+    assert caught.value.code == "E-SOLVE-STOPPED" and caught.value.path == "physics.dev.contacts"
+    assert "bias point 2 of 2 (gate 2 V, body 0 V) did not converge" in words
+    assert "the last point that did is point 1 (gate 0.5 V, body 0 V)" in words
+    assert "No result is returned. The engine: bias step to point 2 of 2 did not converge" in words
+
+
+def degenerate(accept=None):
+    tree = strip(1e25, 1e22, volts=[0.0])
+    if accept:
+        tree["physics"]["dev"]["accept"] = {"W-DEGENERATE": accept}
+    doc = Document.from_dict(tree)
+    doc.validate()
+    return [d for d in doc.diagnostics if d.code == "W-DEGENERATE"]
+
+
+def test_s6_w_degenerate_at_1e25_and_accepting_it():
+    found = degenerate()
+    assert len(found) == 1 and found[0].path == "physics.dev.doping" and not found[0].acknowledged
+    assert "1e+25 m^-3" in found[0].message and "silicon near 300 K" in found[0].message
+    accepted = degenerate("a contact layer; the error is known")
+    assert accepted[0].acknowledged == "a contact layer; the error is known"
+    below = strip(9.99e24, 1e22, volts=[0.0])
+    doc = Document.from_dict(below)
+    doc.validate()
+    assert not [d for d in doc.diagnostics if d.code == "W-DEGENERATE"]
