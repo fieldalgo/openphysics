@@ -1942,11 +1942,11 @@ impl Features {
                 Err(plc::Unsampled(k, face, cause)) => Err(refuse(name(k, face), cause)),
             };
         }
-        for (k, ((_, solid), b)) in bodies.iter().zip(out.iter_mut()).enumerate() {
-            let mesh = solid
-                .body
-                .mesh(&kernel::MeshTolerance::chord(0.01))
-                .map_err(|e| e.to_string())?;
+        // The display meshes, one per body, made at once on up to as many threads as the machine has
+        // cores, and read in body order as before (the first failure in that order is the answer).
+        let meshes = plc::each_at_once(bodies.len(), |k| bodies[k].1.body.mesh(&kernel::MeshTolerance::chord(0.01)));
+        for (k, ((_, _solid), b)) in bodies.iter().zip(out.iter_mut()).enumerate() {
+            let mesh = meshes[k].clone().map_err(|e| e.to_string())?;
             if let Some(face) = undrawn(mesh.tri_face.iter().map(|&f| f as usize), tables[k].iter().map(|f| f.index)) {
                 return Err(undrawn_error(name(k, face)));
             }
