@@ -1,0 +1,402 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// 3D frames: its page in the workspace (the Model library's "3D frames" card). It opens a shipped example, a document
+// or a session; renders the fields of the document from the form description (GET /api/form/{type}: the slot table,
+// no rules of its own), writes what is typed into the document and asks POST /api/frame/check after every edit (the
+// refusal shown at the field its path names, information on its node); switches units through POST /api/form/convert;
+// runs (POST /api/frame/run, Cancel, then the run's record); draws the model, the loads, the deformed shape, the
+// section-force diagrams with their point-load jumps, and the mode shapes in a three.js view (vendored 0.186.1), with
+// the probe, the tables and the mode list; saves and opens documents and sessions (workspace-frame-session.mjs).
+import * as THREE from '/vendor/three-0.186.1/three.module.js';
+import {STATIC,MODES,BUCKLING,BLOCK,EXAMPLES_URL,DIAGRAMS,words,setLanguage,shown,shownUnit,entryOf,kindOf,kindWords,blockOf,
+ pathText,parsePath,fieldOf,quantityOf,getAt,edit as editDoc,quantityTexts,unitRequest,applyConverted,fieldForRefusal,
+ decode,decodeModel,extentOf,diagramGeometry,deformedGeometry,modeGeometry,loadArrows,jumpMarkers,informationLines,
+ shownValues,nodeRows,endRows,stressRows,modeRows,probe as probeAt,scaleWords,scalesOf,savedText,outOfDate,documentText,
+ roundScale,autoScale,axisOf,GROUPS,fieldPaths,anchorPaths,shownPaths,groupOfPath,unitGroups} from './workspace-frame.mjs';
+import {writeFrameSession,readFrameSession,sessionFileName} from './workspace-frame-session.mjs';
+
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const POLL_MS=250,DEADLINE_MS=30*60*1000;
+const GROUP_WORDS={document:'Document',nodes:'nodes',sections:'sections',members:'members',supports:'held',loads:'loads',study:'Study',units:'unit'};
+
+/** The value an input's text is written as: by the field's slot kind and forms (the reader judges it next). */
+export function valueOfText(field,text){
+ const t=String(text??'').trim();
+ const number=x=>{const v=Number(x);return x!==''&&Number.isFinite(v)?v:x;};
+ if(!field)return t;
+ const list=(field.forms??[]).includes('SL')&&!(field.forms??[]).includes('QS');
+ if(field.kind==='shape'||field.kind==='index'||(field.forms??[]).includes('BC')||(field.kind==='enum'&&(field.values??[]).every(v=>typeof v==='number')))return number(t);
+ if(field.kind==='bool')return t==='true'?true:t==='false'?false:t;
+ if(list||field.kind==='structural')return t===''?[]:t.split(',').map(x=>x.trim());
+ return t;
+}
+/** The text an input shows for a value. */
+export const textOfValue=v=>Array.isArray(v)?v.join(', '):v===undefined||v===null?'':String(v);
+
+class FrameView{
+ constructor(canvas,onPick){
+  this.canvas=canvas;this.onPick=onPick;
+  this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true});
+  this.renderer.setPixelRatio(globalThis.devicePixelRatio||1);this.renderer.setClearColor(0xfbfcfd,1);
+  this.scene=new THREE.Scene();this.camera=new THREE.OrthographicCamera(-1,1,1,-1,-100,100);
+  this.theta=-Math.PI/3;this.phi=Math.PI/2.6;this.zoom=1;this.objects=[];this.pickable=null;this.centre=[0,0,0];this.radius=1;
+  let drag=null;
+  canvas.addEventListener('pointerdown',ev=>{drag={x:ev.clientX,y:ev.clientY,moved:false};canvas.setPointerCapture?.(ev.pointerId);});
+  canvas.addEventListener('pointermove',ev=>{if(!drag){this.hover(ev);return;}const dx=ev.clientX-drag.x,dy=ev.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>3)drag.moved=true;
+   if(drag.moved){this.theta-=dx*0.01;this.phi=Math.min(Math.PI-0.01,Math.max(0.01,this.phi-dy*0.01));drag.x=ev.clientX;drag.y=ev.clientY;this.render();}});
+  canvas.addEventListener('pointerup',ev=>{const was=drag;drag=null;if(was&&!was.moved)this.pick(ev);});
+  canvas.addEventListener('wheel',ev=>{ev.preventDefault();this.zoom*=ev.deltaY>0?1.1:1/1.1;this.render();},{passive:false});
+  canvas.addEventListener('keydown',ev=>{const k=ev.key;if(k==='ArrowLeft')this.theta+=Math.PI/12;else if(k==='ArrowRight')this.theta-=Math.PI/12;
+   else if(k==='ArrowUp')this.phi=Math.max(0.01,this.phi-Math.PI/12);else if(k==='ArrowDown')this.phi=Math.min(Math.PI-0.01,this.phi+Math.PI/12);
+   else if(k==='+'||k==='=')this.zoom/=1.1;else if(k==='-')this.zoom*=1.1;else return;ev.preventDefault();this.render();});
+  this.resize=new ResizeObserver(()=>this.render());this.resize.observe(canvas);
+ }
+ clear(){for(const o of this.objects){this.scene.remove(o);o.geometry?.dispose?.();o.material?.dispose?.();}this.objects=[];this.pickable=null;}
+ add(o){this.scene.add(o);this.objects.push(o);return o;}
+ frame(nodes){const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(let i=0;i<nodes.length;i+=3)for(let c=0;c<3;c++){lo[c]=Math.min(lo[c],nodes[i+c]);hi[c]=Math.max(hi[c],nodes[i+c]);}
+  this.centre=lo.map((l,c)=>(l+hi[c])/2);this.radius=Math.max(1e-30,Math.hypot(...hi.map((h,c)=>h-lo[c]))/2)*1.15;}
+ lines(positions,colour,opacity=1){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(Float32Array.from(positions),3));
+  return this.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:colour,transparent:opacity<1,opacity})));}
+ points(positions,colour,size){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(Float32Array.from(positions),3));
+  return this.add(new THREE.Points(g,new THREE.PointsMaterial({color:colour,size,sizeAttenuation:false})));}
+ arrow(at,value,length,colour){if(!(length>0))return;const d=new THREE.Vector3(...value).normalize();
+  this.add(new THREE.ArrowHelper(d,new THREE.Vector3(at[0]-d.x*length,at[1]-d.y*length,at[2]-d.z*length),length,colour,Math.min(length*0.3,this.radius*0.06),Math.min(length*0.15,this.radius*0.03)));}
+ render(){
+  const r=this.canvas.getBoundingClientRect(),w=Math.max(1,r.width),h=Math.max(1,r.height);
+  this.renderer.setSize(w,h,false);const s=this.radius*this.zoom,a=w/h;
+  Object.assign(this.camera,{left:-s*a,right:s*a,top:s,bottom:-s,near:-100*this.radius,far:100*this.radius});this.camera.updateProjectionMatrix();
+  const c=this.centre,d=new THREE.Vector3(Math.sin(this.phi)*Math.cos(this.theta),Math.sin(this.phi)*Math.sin(this.theta),Math.cos(this.phi));
+  this.camera.position.set(c[0]+d.x*this.radius*4,c[1]+d.y*this.radius*4,c[2]+d.z*this.radius*4);this.camera.up.set(0,0,1);this.camera.lookAt(c[0],c[1],c[2]);
+  this.renderer.render(this.scene,this.camera);
+ }
+ /** the nearest pickable point to the pointer (screen distance), or null */
+ nearest(ev){
+  if(!this.pickable)return null;const r=this.canvas.getBoundingClientRect(),p=this.pickable,v=new THREE.Vector3();
+  let best=-1,gap=Infinity;const x=ev.clientX-r.left,y=ev.clientY-r.top;
+  for(let j=0;j<p.length/3;j++){v.set(p[3*j],p[3*j+1],p[3*j+2]).project(this.camera);const sx=(v.x+1)/2*r.width,sy=(1-v.y)/2*r.height,d=(sx-x)**2+(sy-y)**2;if(d<gap){gap=d;best=j;}}
+  return best>=0&&gap<=24*24?best:null;
+ }
+ hover(ev){if(this.onHover){const j=this.nearest(ev);if(j!==this.hovered){this.hovered=j;this.onHover(j);}}}
+ pick(ev){this.onPick?.(this.nearest(ev));}
+ dispose(){this.resize.disconnect();this.clear();this.renderer.dispose();}
+}
+
+export function createFrameView(ctx){
+ const $=ctx.$;
+ let visible=false,doc=null,source=null,title='',examples=null,forms={},records=[],viewed=null,show='model',mode=0,scale=null,running=null,
+  message='',refusal=null,checked=null,selection='document',probeText='',view=null,showAxes=false,showSections=false,adding={};
+ const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
+ const form=()=>forms[kindOf(doc)];
+ async function loadExamples(){
+  if(examples)return examples;
+  const reply=await fetch(EXAMPLES_URL,{credentials:'same-origin'});
+  if(!reply.ok)throw new Error('The shipped examples could not be read.');
+  examples=await reply.json();return examples;
+ }
+ async function loadForm(kind){if(!forms[kind])forms[kind]=await ctx.get(`/api/form/${encodeURIComponent(kind)}`);return forms[kind];}
+ async function check(){
+  refusal=null;
+  try{await loadForm(kindOf(doc));const answer=await ctx.request('/api/frame/check',{doc});checked=answer;
+   if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code};
+   else if(!answer.runnable)refusal={...answer.run_refusal,soft:true};}
+  catch(e){refusal={detail:e.message};}
+  render();
+ }
+ function open(next,{asTitle=null,runs=[],text=null}={}){
+  entryOf(next);doc=JSON.parse(JSON.stringify(next));source=text;title=asTitle||doc.name||words('app');records=runs.slice();viewed=records.length?records.length-1:null;
+  show=viewed===null?'model':records[viewed].kind===STATIC?'deformed':'mode';mode=0;scale=null;visible=true;selection='document';probeText='';ctx.ui.page='Model';check();render();
+ }
+ function change(fn,announce=''){
+  try{doc=fn(doc);message=announce;check();}
+  catch(e){say(e.message,'error');render();}
+ }
+ async function switchUnits(group,unit){
+  try{const f=form(),{items,request}=unitRequest(f,doc,group,unit);if(!items.length)return;
+   const answer=await ctx.request('/api/form/convert',request);change(d=>applyConverted(d,items,answer.items),`${items.length} values written in ${unit}.`);}
+  catch(e){say(e.message,'error');render();}
+ }
+ async function run(){
+  if(running)return say(words('running'));
+  if(refusal)return say(refusal.detail,'error');
+  running={started:Date.now(),estimate:checked?.estimated_seconds??null,id:null};render();
+  try{
+   const start=await ctx.request('/api/frame/run',{doc});running.id=start.run;let status;
+   for(;;){
+    status=await ctx.get(`/api/frame/runs/${encodeURIComponent(start.run)}`);
+    if(status.status!=='running')break;
+    if(Date.now()-running.started>DEADLINE_MS)throw new Error('The run did not finish within 30 minutes.');
+    await new Promise(r=>setTimeout(r,POLL_MS));
+   }
+   if(status.status!=='done'){if(status.error?.path)refusal={detail:status.error.detail,path:status.error.path,code:status.error.code};throw new Error(status.error?.detail||'The run failed.');}
+   const record=await ctx.get(`/api/frame/runs/${encodeURIComponent(start.run)}/record`);
+   records.push(record);if(records.length>4)records.shift();viewed=records.length-1;show=record.kind===STATIC?'deformed':'mode';mode=0;scale=null;
+   say(`Run ${records.length} complete: ${kindWords(record.kind)}, ${record.model.galerkin_members} galerkin members in ${shown(status.seconds)} s.`);
+  }catch(e){say(e.message,'error');}
+  finally{running=null;render();}
+ }
+ async function cancel(){if(running?.id){try{await ctx.request(`/api/frame/runs/${encodeURIComponent(running.id)}/cancel`,{});}catch(e){say(e.message,'error');}}}
+ const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
+ const slug=t=>String(t||'frame').toLowerCase().replace(/\.json$/,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'frame';
+ function saveDocument(){const name=`${slug(title)}.json`;download(savedText(doc,source),name);say(`Saved ${name}`);}
+ function saveSession(){try{const text=writeFrameSession(doc,records,source),name=sessionFileName(title);download(text,name);say(`Saved ${name}`);}catch(e){say(e.message,'error');}}
+ async function openFile(file,asSession){
+  try{const text=await file.text(),tree=JSON.parse(text);
+   if(asSession){const s=readFrameSession(tree);open(s.document,{asTitle:file.name,runs:s.runs,text:s.source});}
+   else open(tree,{asTitle:file.name,text});
+   say(`Opened ${file.name}`);}catch(e){say(e.message,'error');}
+ }
+
+ // -- fields, from the form description
+ const entryPath=()=>entryOf(doc).path;
+ const pathsOf=group=>fieldPaths(doc,group);
+ const shownPathsNow=()=>shownPaths(doc);
+ const groupOf=p=>groupOfPath(doc,p);
+ function names(){const b=blockOf(doc);return {nodes:Object.keys(b.nodes??{}),sections:Object.keys(b.sections??{}),members:Object.keys(b.members??{})};}
+ function inputFor(segs){
+  const f=fieldOf(form(),segs),q=quantityOf(form(),f),v=getAt(doc,segs),id=pathText(segs),label=segs.slice(-2).join(' · ');
+  const hint=q?` (${q.description?.en??q.name}; units ${q.menu.join(', ')})`:f?.values?` (${f.values.join(', ')})`:'';
+  let control;
+  if(f?.kind==='enum'&&!Array.isArray(v))control=`<select name="value" aria-label="${esc(label)}">${f.values.map(x=>`<option value="${esc(x)}"${x===v?' selected':''}>${esc(x)}</option>`).join('')}</select>`;
+  else if(f?.kind==='bool')control=`<select name="value" aria-label="${esc(label)}">${['true','false'].map(x=>`<option${String(v)===x?' selected':''}>${x}</option>`).join('')}</select>`;
+  else{const list=f?.kind==='id'?(segs.at(-1)==='section'?names().sections:segs.at(-1)==='member'?names().members:names().nodes):null;
+   control=`<input name="value" value="${esc(textOfValue(v))}" spellcheck="false" aria-label="${esc(label)}"${list?` list="frame-names-${esc(segs.at(-1))}"`:''}>`;}
+  const refused=refusal&&!refusal.soft&&fieldForRefusal(refusal.path,shownPathsNow())===id;
+  const info=(checked?.information??[]).filter(i=>i.path===id).map(i=>`<p class="note" data-frame-info="${esc(id)}">${esc(i.message)}</p>`).join('');
+  return `<form class="frame-field" data-frame-field="${esc(id)}"><label>${esc(label)}${esc(hint)} ${control}</label><button type="submit">Apply</button>`+
+   `<button type="button" data-frame-unset="${esc(id)}" aria-label="${esc(words('remove'))} ${esc(label)}">${esc(words('remove'))}</button></form>`+
+   (refused?`<p class="m3-refused" role="alert" data-frame-refused="${esc(id)}">${esc(refusal.detail)}</p>`:'')+info;
+ }
+ /** the keys a form field below an object pattern names: what "add" offers there */
+ function childKeys(segs){
+  const out=[];
+  for(const f of form().fields){const p=parsePathPattern(f.pattern);if(p.length!==segs.length+1)continue;const last=p.at(-1);
+   if(typeof last!=='string'||last==='*'||last==='[]')continue;if(p.slice(0,-1).every((s,i)=>s==='*'?typeof segs[i]==='string':s==='[]'?typeof segs[i]==='number':s===segs[i])&&f.kind!=='refused')out.push(last);}
+  return [...new Set(out)].filter(k=>getAt(doc,[...segs,k])===undefined);
+ }
+ const parsePathPattern=pattern=>(pattern.match(/\["(?:[^"\\]|\\.)*"\]|\[\]|\*|[A-Za-z_][A-Za-z0-9_]*/g)??[]).map(t=>t.startsWith('["')?JSON.parse(t.slice(1,-1)):t);
+ function addKey(segs){const keys=childKeys(segs);if(!keys.length)return '';const id=pathText(segs);
+  return `<form class="frame-add-key" data-frame-add-key="${esc(id)}"><label>Add to ${esc(segs.at(-1))} <select name="key">${keys.map(k=>`<option>${esc(k)}</option>`).join('')}</select></label><input name="value" aria-label="value" spellcheck="false"><button type="submit">Add</button></form>`;}
+ function unitsPanel(){
+  return `<fieldset data-frame-units><legend>Units</legend>`+unitGroups(form(),doc).map(g=>`<label>${esc(g.names.join(', '))} <select data-frame-unit="${esc(g.names.join(','))}" aria-label="${esc(g.names.join(', '))} unit"><option value="">—</option>${g.menu.map(u=>`<option>${esc(u)}</option>`).join('')}</select></label>`).join('')+`</fieldset>`;
+ }
+ function structure(group){
+  const n=names(),opt=list=>list.map(x=>`<option>${esc(x)}</option>`).join('');
+  const kind=kindOf(doc);
+  if(group==='nodes')return `<form data-frame-op="add_node"><fieldset><legend>${esc(words('add_node'))}</legend><label>${esc(words('name'))} <input name="name"></label><label>x <input name="x"></label><label>y <input name="y"></label><label>z <input name="z"></label><button type="submit">Add</button></fieldset></form>`+
+   n.nodes.map(x=>`<button type="button" data-frame-remove="node" data-name="${esc(x)}">${esc(words('remove'))} ${esc(x)}</button>`).join(' ');
+  if(group==='sections')return `<form data-frame-op="add_section"><fieldset><legend>${esc(words('add_section'))}</legend><label>${esc(words('name'))} <input name="name"></label><label>shape <select name="shape">${opt(fieldOf(form(),[...BLOCK,'sections','x','shape'])?.values??[])}</select></label><button type="submit">Add</button></fieldset></form>`+
+   n.sections.map(x=>addKey([...BLOCK,'sections',x])).join('');
+  if(group==='members')return `<form data-frame-op="add_member"><fieldset><legend>${esc(words('add_member'))}</legend><label>${esc(words('name'))} <input name="name"></label><label>start <select name="start">${opt(n.nodes)}</select></label><label>end <select name="end">${opt(n.nodes)}</select></label><label>section <select name="section">${opt(n.sections)}</select></label><label>material <input name="material" value="physmat:structural_steel"></label><button type="submit">Add</button></fieldset></form>`+
+   `<form data-frame-op="release"><fieldset><legend>${esc(words('releases'))}</legend><label>member <select name="member">${opt(n.members)}</select></label><label>end <select name="end"><option>start</option><option>end</option></select></label><label>component <select name="component">${opt(fieldOf(form(),[...BLOCK,'members','x','released','start',0])?.values??[])}</select></label><button type="submit">Add</button></fieldset></form>`+
+   n.members.map(x=>addKey([...BLOCK,'members',x])).join('');
+  if(group==='supports')return `<form data-frame-op="hold"><fieldset><legend>${esc(words('held'))}</legend><label>node <select name="node">${opt(n.nodes)}</select></label><label>components <input name="components" placeholder="clamped"></label><button type="submit">Add</button></fieldset></form>`+
+   `<form data-frame-op="add_spring"><fieldset><legend>${esc(words('add_spring'))}</legend><label>node <select name="node">${opt(n.nodes)}</select></label><label>component <select name="component">${opt(['ux','uy','uz','rx','ry','rz'])}</select></label><label>stiffness <input name="value"></label><button type="submit">Add</button></fieldset></form>`;
+  if(group==='loads'&&kind!==MODES){const E=entryPath();
+   return `<form data-frame-op="add_nodal_load"><fieldset><legend>${esc(words('add_nodal_load'))}</legend><label>node <select name="node">${opt(n.nodes)}</select></label><label>force <input name="force" placeholder="0 kN, 0 kN, -10 kN"></label><button type="submit">Add</button></fieldset></form>`+
+    `<form data-frame-op="add_member_load"><fieldset><legend>${esc(words('add_member_load'))}</legend><label>member <select name="member">${opt(n.members)}</select></label><label>key <select name="key">${opt(childKeysOfList([...E,'member_loads',0]))}</select></label><label>value <input name="value"></label><button type="submit">Add</button></fieldset></form>`+
+    (entryOf(doc).e.nodal_loads??[]).map((_,i)=>`<button type="button" data-frame-remove-load="nodal_loads" data-index="${i}">${esc(words('remove'))} nodal load ${i+1}</button>`).join(' ')+
+    (entryOf(doc).e.member_loads??[]).map((_,i)=>`<button type="button" data-frame-remove-load="member_loads" data-index="${i}">${esc(words('remove'))} member load ${i+1}</button>`).join(' ')+
+    (entryOf(doc).e.member_loads??[]).map((_,i)=>addKey([...E,'member_loads',i])).join('');}
+  if(group==='study'){const E=entryPath();return addKey(E)+addKey(BLOCK);}
+  return '';
+ }
+ function childKeysOfList(segs){const out=[];for(const f of form().fields){const p=parsePathPattern(f.pattern);if(p.length===segs.length+1&&p.at(-2)==='[]'&&p.slice(0,-2).every((s,i)=>s==='*'?typeof segs[i]==='string':s===segs[i])&&p.at(-1)!=='member')out.push(p.at(-1));}return [...new Set(out)];}
+ function settings(){
+  if(!doc)return `<p>${esc(words('card_description'))}</p>`;
+  if(!form())return `<p>…</p>`;
+  const parts=[`<h3>${esc(kindWords(kindOf(doc)))}</h3>`];
+  const n=names();parts.push(...['nodes','sections','members'].map(k=>`<datalist id="frame-names-${k==='nodes'?'node':k.slice(0,-1)}">${n[k].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`),
+   `<datalist id="frame-names-start">${n.nodes.map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="frame-names-end">${n.nodes.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`);
+  if(selection==='document')parts.push(`<p>${esc(title)}</p><button type="button" data-frame-save-document>${esc(words('save_document'))}</button>`);
+  else if(selection==='units')parts.push(unitsPanel());
+  else{parts.push(structure(selection));
+   const fields=pathsOf(selection).map(p=>[pathText(p),p]),anchors=anchorPaths(doc,selection).map(p=>[pathText(p),p]);
+   for(const [id,a] of anchors){const mine=fields.filter(([f])=>f.startsWith(id+'.')||f.startsWith(id+'[')).filter(([f])=>!anchors.some(([o])=>o.length>id.length&&o.startsWith(id)&&(f.startsWith(o+'.')||f.startsWith(o+'['))));
+    const refused=refusal&&!refusal.soft&&fieldForRefusal(refusal.path,shownPathsNow())===id;
+    parts.push(`<h4 class="frame-anchor" data-frame-anchor="${esc(id)}">${esc(a.slice(2).join(' · ')||a.join('.'))}</h4>`+(refused?`<p class="m3-refused" role="alert" data-frame-refused="${esc(id)}">${esc(refusal.detail)}</p>`:'')+mine.map(([,p])=>inputFor(p)).join(''));}
+   const placed=new Set(anchors.flatMap(([id])=>fields.filter(([f])=>f.startsWith(id+'.')||f.startsWith(id+'[')).map(([f])=>f)));
+   parts.push(...fields.filter(([f])=>!placed.has(f)).map(([,p])=>inputFor(p)));}
+  for(const line of informationLines(checked?.ok?checked:{}))if(line.code==='one-part')parts.push(`<p class="note" data-frame-one-part>${esc(line.text)}</p>`);
+  if(refusal&&!parts.join('').includes('data-frame-refused'))parts.push(`<p class="m3-refused" role="alert" data-frame-refused-elsewhere>${esc(refusal.detail)}</p>`);
+  if(message)parts.push(`<p role="status" data-frame-status>${esc(message)}</p>`);
+  return parts.join('');
+ }
+ function bindSettings(host){
+  host.querySelectorAll('[data-frame-field]').forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const segs=parsePath(f.dataset.frameField),field=fieldOf(form(),segs);
+   change(d=>editDoc(d,{op:'set',path:segs,value:valueOfText(field,new FormData(f).get('value'))}));});
+  host.querySelectorAll('[data-frame-unset]').forEach(b=>b.onclick=()=>change(d=>editDoc(d,{op:'unset',path:parsePath(b.dataset.frameUnset)})));
+  host.querySelectorAll('[data-frame-add-key]').forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const d0=new FormData(f),segs=[...parsePath(f.dataset.frameAddKey),d0.get('key')];
+   change(d=>editDoc(d,{op:'set',path:segs,value:valueOfText(fieldOf(form(),segs),d0.get('value'))}));});
+  host.querySelectorAll('[data-frame-op]').forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const d=Object.fromEntries(new FormData(f)),op=f.dataset.frameOp;
+   const o={op,...d};if(op==='add_node')o.at=[d.x,d.y,d.z].map(v=>valueOfText({kind:'shape'},v));
+   if(op==='add_section')o.values={};if(op==='hold')o.components=String(d.components||'').split(',').map(x=>x.trim()).filter(Boolean);
+   if(op==='add_spring')o.value=d.value;if(op==='add_nodal_load')o.values={force:valueOfText({forms:['SL']},d.force)};
+   if(op==='add_member_load'){const segs=[...entryPath(),'member_loads',0,d.key];o.values={[d.key]:valueOfText(fieldOf(form(),segs),d.value)};}
+   change(x=>editDoc(x,o));});
+  host.querySelectorAll('[data-frame-remove]').forEach(b=>b.onclick=()=>change(d=>editDoc(d,{op:`remove_${b.dataset.frameRemove}`,name:b.dataset.name})));
+  host.querySelectorAll('[data-frame-remove-load]').forEach(b=>b.onclick=()=>change(d=>editDoc(d,{op:'remove_load',list:b.dataset.frameRemoveLoad,index:Number(b.dataset.index)})));
+  host.querySelectorAll('[data-frame-unit]').forEach(s=>s.onchange=()=>{if(s.value)switchUnits(s.dataset.frameUnit.split(','),s.value);});
+  host.querySelector('[data-frame-save-document]')?.addEventListener('click',()=>saveDocument());
+ }
+ function drawTree(){
+  const host=$('tree');if(!doc){host.innerHTML='';return;}
+  const refusedGroup=refusal&&!refusal.soft&&refusal.path?groupOf(parsePath(refusal.path)):null;
+  const rows=GROUPS.filter(g=>g!=='loads'||kindOf(doc)!==MODES).map(g=>[g,g==='document'?title:g==='units'?'Units':g==='study'?'Study':words(GROUP_WORDS[g]),g==='nodes'?names().nodes.length:g==='members'?names().members.length:g==='sections'?names().sections.length:'']);
+  host.innerHTML=`<ul class="mag-tree frame-tree" role="tree" aria-label="${esc(words('app'))}">`+rows.map(([key,label,count])=>
+   `<li role="treeitem" aria-selected="${key===selection}" tabindex="${key===selection?0:-1}" data-frame-select="${esc(key)}"${key===refusedGroup?' data-frame-refused-row':''}>${esc(label)} <span class="tree-detail">${esc(count)}${key===refusedGroup?' ⚠':''}</span></li>`).join('')+`</ul>`;
+  const items=[...host.querySelectorAll('[data-frame-select]')];
+  const choose=el=>{selection=el.dataset.frameSelect;message='';render();requestAnimationFrame(()=>$('tree').querySelector(`[data-frame-select="${CSS.escape(selection)}"]`)?.focus());};
+  items.forEach((el,i)=>{el.onclick=()=>choose(el);el.onkeydown=ev=>{const k=ev.key;let next=null;
+   if(k==='ArrowDown')next=items[Math.min(items.length-1,i+1)];else if(k==='ArrowUp')next=items[Math.max(0,i-1)];else if(k==='Home')next=items[0];else if(k==='End')next=items.at(-1);
+   else if(k==='Enter'||k===' '){ev.preventDefault();choose(el);return;}else return;ev.preventDefault();items.forEach(x=>x.tabIndex=-1);next.tabIndex=0;next.focus();};});
+ }
+
+ // -- graphics
+ function toolbar(){
+  const est=checked?.ok?words(checked.runnable?'estimate':'too_many',{members:checked.galerkin_members,time:`${shown(checked.estimated_seconds??0)} s`,max:29000}):'';
+  return `<div class="mag-toolbar frame-toolbar"><label>${esc(words('open_example'))} <select data-frame-example><option value="">—</option>${(examples||[]).map((x,i)=>`<option value="${i}">${esc(x.title)}</option>`).join('')}</select></label>`+
+   `<label>${esc(words('open_file'))} <input type="file" accept=".json,application/json" data-frame-file></label>`+
+   `<label>${esc(words('open_session'))} <input type="file" accept=".json,application/json" data-frame-session></label>`+
+   `<button type="button" data-frame-run${running||!doc?' disabled':''}>${esc(running?words('running'):words('run'))}</button>`+
+   (running?`<button type="button" data-frame-cancel>${esc(words('cancel'))}</button>`:'')+
+   `<button type="button" data-frame-save${doc?'':' disabled'}>${esc(words('save_session'))}</button>`+
+   (est?`<span class="note" data-frame-estimate>${esc(est)}</span>`:'')+`</div>`;
+ }
+ function scaleLabels(scales){
+  const out=[];if(scales.force)out.push(`<span data-frame-scale="force">${esc(scaleWords('diagram',scales.force,'N'))}</span>`);
+  if(scales.moment)out.push(`<span data-frame-scale="moment">${esc(scaleWords('diagram',scales.moment,'N m'))}</span>`);
+  if(scales.line)out.push(`<span data-frame-scale="line">${esc(scaleWords('diagram',scales.line,'N/m'))}</span>`);
+  return out.length?`<p class="note" data-frame-arrow-scales>${out.join(' · ')}</p>`:'';
+ }
+ function tables(record,dec){
+  let html='';
+  const rows=shownValues(record);
+  if(rows.length)html+=`<h3>${esc(words('summary'))}</h3><table class="mag-values" data-frame-values>${rows.map(r=>`<tr><th>${esc(r.label)}</th><td>${esc(r.text)}</td></tr>`).join('')}</table>`;
+  const nr=nodeRows(record);
+  if(nr.length)html+=`<h3>${esc(words('reactions'))} · ${esc(words('spring_forces'))}</h3><table class="mag-values" data-frame-node-rows><tr><th></th><th>node</th><th></th><th>x</th><th>y</th><th>z</th><th></th></tr>${nr.map(r=>`<tr><td>${esc(words(r.table==='reactions'?'reactions':'spring_forces'))}</td><td>${esc(r.node)}</td><td>${esc(words(r.what))}</td>${r.texts.map(t=>`<td>${esc(t)}</td>`).join('')}<td>${esc(r.unit)}</td></tr>`).join('')}</table>`;
+  if(dec.stations){
+   html+=`<h3>${esc(words('end_forces'))}</h3><table class="mag-values" data-frame-end-rows><tr><th>member</th><th></th>${DIAGRAMS.map(d=>`<th>${d.id} (${d.unit})</th>`).join('')}</tr>${endRows(dec).map(r=>`<tr><td>${esc(r.member)}</td><td>${esc(words(r.end))}</td>${r.texts.map(t=>`<td>${esc(t)}</td>`).join('')}</tr>`).join('')}</table>`;
+   html+=`<h3>${esc(words('stresses'))}</h3><table class="mag-values" data-frame-stress-rows>${stressRows(record).map(r=>`<tr><td>${esc(r.member)}</td><td>${esc(r.text)}</td><td>${esc(r.at??'')}</td><td>${r.point===undefined?'':`point ${r.point}`}</td></tr>`).join('')}</table>`;
+  }
+  return html;
+ }
+ function modeList(dec){
+  const rows=modeRows(dec),factor=dec.kind===MODES?words('frequency'):words('load_factor');
+  return `<h3>${esc(words('mode'))}</h3><table class="mag-values" data-frame-modes><tr><th>${esc(words('mode'))}</th><th>${esc(factor)}</th>${dec.kind===MODES?`<th>${esc(words('modal_mass'))}</th>`:''}<th>${esc(words('torsion_fraction'))}</th></tr>`+
+   rows.map((r,j)=>`<tr><td><label><input type="radio" name="frame-mode" value="${j}" data-frame-mode${j===mode?' checked':''}> ${r.mode}</label></td><td>${esc(r.text)}</td>${dec.kind===MODES?`<td>${esc(r.mass)}</td>`:''}<td>${esc(r.torsion)}</td></tr>`).join('')+`</table>`;
+ }
+ function draw(dec,record){
+  const v=view;v.clear();const nodes=dec.model.nodes;v.frame(nodes);
+  const ends=dec.model.ends,base=[];
+  for(let k=0;k<ends.length/2;k++){const a=ends[2*k],b=ends[2*k+1];base.push(nodes[3*a],nodes[3*a+1],nodes[3*a+2],nodes[3*b],nodes[3*b+1],nodes[3*b+2]);}
+  v.lines(base,0x6b7280,record&&show!=='model'?0.35:1);
+  const docNodes=[],inner=[];for(let a=0;a<nodes.length/3;a++)(a<dec.model.docNodes?docNodes:inner).push(nodes[3*a],nodes[3*a+1],nodes[3*a+2]);
+  v.points(docNodes,0x111827,6);if(inner.length)v.points(inner,0x6b7280,3);
+  if(!record||show==='model')v.pickable=Float64Array.from(docNodes);
+  const scales=scalesOf(dec);
+  if(showAxes){const len=0.06*scales.extent,ax=[[],[],[]];for(let k=0;k<ends.length/2;k++){const a=ends[2*k],b=ends[2*k+1],m=[0,1,2].map(c=>(nodes[3*a+c]+nodes[3*b+c])/2);
+   for(let r=0;r<3;r++){const e=axisOf(dec,k,r);ax[r].push(...m,...m.map((x,c)=>x+len*e[c]));}}
+   v.lines(ax[0],0xd1242f);v.lines(ax[1],0x1a7f37);v.lines(ax[2],0x0969da);}
+  if(showSections)for(let k=0;k<ends.length/2;k++){const s=dec.model.sections?.[dec.model.member_sections?.[k]];if(!s)continue;const a=ends[2*k],b=ends[2*k+1],m=[0,1,2].map(c=>(nodes[3*a+c]+nodes[3*b+c])/2),y=axisOf(dec,k,1),z=axisOf(dec,k,2);
+   const at=(py,pz)=>m.map((x,c)=>x+py*y[c]+pz*z[c]),pts=[];
+   if(s.shape==='circle'||s.shape==='tube'){const r=s.radius??s.tube_outer_radius;for(let t=0;t<24;t++){const u=2*Math.PI*t/24,w=2*Math.PI*(t+1)/24;pts.push(...at(r*Math.cos(u),r*Math.sin(u)),...at(r*Math.cos(w),r*Math.sin(w)));}}
+   else{const hw=(s.width??s.flange_width??Math.sqrt(s.cross_section_area??0))/2,hh=(s.height??Math.sqrt(s.cross_section_area??0))/2,c4=[[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh]];for(let t=0;t<4;t++)pts.push(...at(...c4[t]),...at(...c4[(t+1)%4]));}
+   v.lines(pts,0x7a2e1f);}
+  for(const a of loadArrows(dec,scales))v.arrow(a.at,a.value,a.length,a.what==='moment'?0x8250df:a.what==='gravity'?0x57606a:0xd1242f);
+  if(!record)return scales;
+  if(dec.stations&&show!=='model'){
+   const S=dec.stations.count,n=dec.model.memberOf.length;
+   if(show==='deformed'){const s=scale??scales.deformed,p=deformedGeometry(dec,s),seg=[];
+    for(let i=0;i<n;i++)for(let k=0;k+1<S;k++){const j=i*S+k;seg.push(p[3*j],p[3*j+1],p[3*j+2],p[3*j+3],p[3*j+4],p[3*j+5]);}
+    v.lines(seg,0x0969da);v.points(p,0x0969da,3);v.pickable=p;}
+   else{const d=DIAGRAMS.find(x=>x.id===show),s=scale??scales[d.id],g=diagramGeometry(dec,d,s),seg=[];
+    for(let i=0;i<n;i++)for(let k=0;k<S;k++){const j=i*S+k;seg.push(...g.base.slice(3*j,3*j+3),...g.tip.slice(3*j,3*j+3));if(k+1<S)seg.push(...g.tip.slice(3*j,3*j+3),...g.tip.slice(3*j+3,3*j+6));}
+    v.lines(seg,0x1a7f37);v.pickable=g.tip;
+    const marks=jumpMarkers(dec);if(marks.length)v.points(marks.flatMap(m=>m.at),0xd1242f,9);}
+  }
+  if(dec.modes&&show==='mode'){
+   const N=nodes.length/3,key=dec.kind===MODES?'mode_displacement':'buckling_displacement',phi=dec.modes[key];let peak=0;for(let a=0;a<N;a++)peak=Math.max(peak,Math.hypot(phi[3*(mode*N+a)],phi[3*(mode*N+a)+1],phi[3*(mode*N+a)+2]));
+   const s=scale??autoScale(peak,scales.extent),p=modeGeometry(dec,mode,s),seg=[];
+   for(let i=0;i<dec.model.memberOf.length;i++){const a=dec.model.connectivity[2*i],b=dec.model.connectivity[2*i+1];seg.push(p[3*a],p[3*a+1],p[3*a+2],p[3*b],p[3*b+1],p[3*b+2]);}
+   v.lines(seg,0x8250df);v.pickable=null;scales.mode=s;
+  }
+  return scales;
+ }
+ function graphics(host){
+  const record=viewed===null?null:records[viewed],dec=record?decode(record):checked?.ok?{model:decodeModel(checked.model),loads:checked.loads}:null;
+  let html=toolbar();
+  if(dec){
+   const options=[['model','Model']];
+   if(dec.stations)options.push(['deformed',words('deformed')],...DIAGRAMS.map(d=>[d.id,`${words('diagram')} ${d.id}`]));
+   if(dec.modes)options.push(['mode',words('mode')]);
+   if(!options.some(o=>o[0]===show))show='model';
+   const sc=scalesOf(dec),current=show==='deformed'?sc.deformed:DIAGRAMS.some(d=>d.id===show)?sc[show]:null;
+   html+=`<div class="mag-menus frame-menus"><label>Show <select data-frame-show>${options.map(([v2,t])=>`<option value="${v2}"${v2===show?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`+
+    `<label>${esc(words('scale'))} <input data-frame-scale-input value="${esc(scale??current??'')}" size="9" aria-label="${esc(words('scale'))}"></label>`+
+    `<label><input type="checkbox" data-frame-axes${showAxes?' checked':''}> ${esc(words('axes'))}</label><label><input type="checkbox" data-frame-sections${showSections?' checked':''}> ${esc(words('sections_drawn'))}</label></div>`;
+   if(record&&outOfDate(record,doc))html+=`<p class="m3-refused" data-frame-out-of-date>${esc(words('out_of_date'))}</p>`;
+   html+=`<div class="frame-stage"><canvas class="frame-canvas" data-frame-canvas tabindex="0" aria-label="${esc(words('app'))}"></canvas></div><p class="note" data-frame-scale-label></p>`+scaleLabels(sc)+
+    `<p class="note" data-frame-probe aria-live="polite">${esc(probeText||words('probe'))}</p>`;
+   if(record&&dec.stations&&show!=='model')html+=`<p class="note">${esc(words('polyline'))} ${esc(words('after_load'))}</p>`+
+    (DIAGRAMS.some(d=>d.id===show)?`<ul class="note" data-frame-jumps>${jumpMarkers(dec).map(m=>`<li>${esc(dec.model.memberNames[m.member])} @ ${esc(shown(m.distance))} m: ${esc(m.text)}</li>`).join('')}</ul>`:'');
+   if(record)html+=(dec.modes?modeList(dec):'')+tables(record,dec);
+  }
+  host.innerHTML=html;
+  host.querySelector('[data-frame-example]')?.addEventListener('change',ev=>{const i=ev.target.value;if(i!=='')open(examples[Number(i)].document,{asTitle:examples[Number(i)].title,text:examples[Number(i)].text});});
+  host.querySelector('[data-frame-file]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,false);});
+  host.querySelector('[data-frame-session]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,true);});
+  host.querySelector('[data-frame-run]')?.addEventListener('click',()=>run());
+  host.querySelector('[data-frame-cancel]')?.addEventListener('click',()=>cancel());
+  host.querySelector('[data-frame-save]')?.addEventListener('click',()=>saveSession());
+  host.querySelector('[data-frame-show]')?.addEventListener('change',ev=>{show=ev.target.value;scale=null;probeText='';render();});
+  host.querySelector('[data-frame-scale-input]')?.addEventListener('change',ev=>{const x=Number(ev.target.value);if(Number.isFinite(x)&&x>=0){scale=x;render();}else say('The scale is a number, 0 or more.','error');});
+  host.querySelector('[data-frame-axes]')?.addEventListener('change',ev=>{showAxes=ev.target.checked;render();});
+  host.querySelector('[data-frame-sections]')?.addEventListener('change',ev=>{showSections=ev.target.checked;render();});
+  host.querySelectorAll('[data-frame-mode]').forEach(r=>r.onchange=()=>{mode=Number(r.value);scale=null;render();});
+  const canvas=host.querySelector('[data-frame-canvas]');
+  view?.dispose();view=null;
+  if(canvas&&dec){
+   try{view=new FrameView(canvas,null);const scales=draw(dec,record);
+    const label=host.querySelector('[data-frame-scale-label]');
+    if(record&&show==='deformed')label.textContent=`${words('deformed')}: ${scaleWords('deformed',scale??scales.deformed)}`;
+    else if(record&&show==='mode')label.textContent=`${words('mode')} ${mode+1}: ${scaleWords('deformed',scales.mode)}`;
+    else{const d=DIAGRAMS.find(x=>x.id===show);if(record&&d)label.textContent=`${words('diagram')} ${d.id}: ${scaleWords('diagram',scale??scales[d.id],d.unit)}`;}
+    const S=dec.stations?.count;
+    view.onHover=j=>{if(j===null)return;
+     if(record&&dec.stations&&show!=='model'&&show!=='mode'){const i=Math.floor(j/S),k=j%S,d=DIAGRAMS.find(x=>x.id===show)??DIAGRAMS[0],p=probeAt(dec,d,i,dec.stations.position.values[j]);probeText=show==='deformed'?`${p.member}, part ${p.part} of ${p.parts}, ${shown(p.distance)} m: u = [${[0,1,2].map(c=>shown(dec.stations.station_displacement.values[3*j+c])).join(', ')}] m`:p.text;}
+     else if(show==='model'||!record)probeText=dec.model.nodeNames[j]??'';
+     const el=host.querySelector('[data-frame-probe]');if(el)el.textContent=probeText;};
+    view.render();
+   }catch(e){say(`The 3D view could not start (${e.message}); the tables and the probe text are unchanged.`,'error');}
+  }
+ }
+ function render(){if(visible)ctx.render();}
+ function renderPage(){
+  const page=ctx.ui.page,main=document.querySelector('main');
+  main.dataset.page=page;main.classList.toggle('connecting',false);main.classList.toggle('choosing',page==='Applications');
+  $('view-title').textContent=page==='Applications'?'Model library':words('app');
+  $('view-detail').textContent=page==='Applications'?'Choose a model':(doc?`${kindWords(kindOf(doc))} · ${title}`:words('card_status'));
+  document.querySelectorAll('[data-view]').forEach(b=>b.hidden=true);
+  for(const id of ['run-optical','run-heat','run-joule','run-model3d','run-multiphysics','run-multiphysics-reason','add-physics','add-coupling','run-options','run-baseline-option'])if($(id))$(id).hidden=true;
+  $('breadcrumb').textContent=`${words('app')} / ${selection}`;
+  const note=document.querySelector('.workspace > .note');if(note)note.textContent=words('polyline');
+  drawTree();
+  const inspector=$('inspector');inspector.innerHTML=settings();bindSettings(inspector);
+  const host=$('canvas');
+  if(page==='Applications'){view?.dispose();view=null;ctx.applications(host);return;}
+  if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));
+  if(doc&&!form())loadForm(kindOf(doc)).then(()=>render(),e=>say(e.message,'error'));
+  graphics(host);
+ }
+ return {
+  kind:'frames',active:()=>visible,
+  async openExample(index=0){const list=await loadExamples();open(list[index].document,{asTitle:list[index].title,text:list[index].text});},
+  open,
+  show(){visible=true;ctx.ui.page='Model';ctx.render();},
+  leave(){visible=false;view?.dispose();view=null;},
+  renderPage,run,setLanguage,
+  document:()=>doc,records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
+  sessionText:()=>writeFrameSession(doc,records,source),documentText:()=>savedText(doc,source),
+ };
+}
