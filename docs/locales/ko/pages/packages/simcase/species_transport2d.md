@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/simcase/species_transport2d.md) | **한국어**
 
-[문서 홈](../../README.md) · [simcase 개요](overview.md) · [문서 형식 0.3](document_format.md)
+[문서 홈](../../index.md) · [simcase 개요](overview.md) · [문서 형식 0.3](document_format.md)
 
 이 유형은 재료 영역에서 질량작용 반응이 있는 희석 화학종의 수송을
 [`galerkin.species_transport`](../galerkin/species_transport.md)로 P1 삼각형에서, 깊이 1 m당, 정상 또는 시간에 따라 풉니다.
