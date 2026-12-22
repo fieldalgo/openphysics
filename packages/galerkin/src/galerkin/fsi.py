@@ -888,7 +888,7 @@ class TransientFsi2DResult(ResultSurface):
                               "interface_power_fluid": "W/m"})
 
 
-_IQN_FILTER = 1e-10                 # IQN-ILS: drop columns whose R diagonal is below this fraction of the largest
+_IQN_FILTER = 1e-3                  # IQN-ILS: drop columns whose R diagonal is below this fraction of the largest
 _IQN_FIRST_RELAXATION = 0.1         # the update when no columns exist
 _AITKEN_START = 0.5
 
