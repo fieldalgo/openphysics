@@ -511,7 +511,13 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
         return Err(refused("format", "The file is not an IGES file", json!({"format": null, "found": text.chars().take(80).collect::<String>()})));
     }
     let prepared = prepare(text)?;
-    let mut reply = step::list(&serde_json::to_vec(&json!({"protocol": step::PROTOCOL, "text": prepared.step})).unwrap_or_default())?;
+    let imp = step::read_for_list(&prepared.step)?;
+    let mut reply = step::list_reply(&imp, step::PROTOCOL);
+    // The translated solids whose part the kernel's check fails (its import report's "needs repair",
+    // by item): their measures are not to be trusted.
+    let report = imp.report.settled().unwrap_or_else(|| imp.report.clone());
+    let failing: std::collections::HashSet<u64> =
+        report.issues.iter().filter(|i| i.kind == kernel::IssueKind::NeedsRepair).filter_map(|i| i.item).collect();
     reply["format"] = json!("iges");
     let mut warnings = prepared.warnings.clone();
     if let Some(w) = reply["warnings"].as_array() {
@@ -523,6 +529,7 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
             unroot(s)?;
             s["unit"] = json!(prepared.unit);
             let item = s["item"].as_u64().unwrap_or(0);
+            s["measure_reliable"] = json!(!failing.contains(&item));
             match prepared.solids.get(&item) {
                 Some((de, _)) => {
                     s["item"] = json!(de);

@@ -73,6 +73,14 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
         return Err(Error::new("CAD_WORKER", "/protocol", format!("A STEP list request takes protocol {PROTOCOL}")));
     }
     let text = object.get("text").and_then(Value::as_str).ok_or_else(|| Error::new("CAD_SCHEMA", "/text", "A STEP list request needs its text"))?;
+    let imp = read_for_list(text)?;
+    Ok(list_reply(&imp, PROTOCOL))
+}
+
+/// The reader's import of `text` for a listing: refused when the reader cannot read it (`read`),
+/// when it holds no solid (`empty`) or more than can be listed (`read`); the slot of each solid kept
+/// in the import cache, for the replays that import one of them (section 4).
+pub fn read_for_list(text: &str) -> Result<kernel::StepImport, Error> {
     pin_reader();
     let imp = kernel::step_import(text).map_err(|e| {
         let message = e.to_string();
@@ -95,7 +103,7 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
     if let Some(dir) = cache() {
         keep_slots(&dir, &sha256_hex(text.as_bytes()), &imp);
     }
-    Ok(list_reply(&imp, PROTOCOL))
+    Ok(imp)
 }
 
 /// The `--step-list` reply for a file the reader read: its schema, originating system, warnings and
