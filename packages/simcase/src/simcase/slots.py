@@ -105,7 +105,7 @@ MATERIAL_PROPERTIES = {
     "fluid_mass_density": LENGTH,
     "intrinsic_carrier_concentration": LENGTH, "electron_mobility": LENGTH, "hole_mobility": LENGTH,
     "electron_lifetime": LENGTH, "hole_lifetime": LENGTH, "electron_auger_coefficient": LENGTH,
-    "hole_auger_coefficient": LENGTH,
+    "hole_auger_coefficient": LENGTH, "critical_energy_release_rate": LENGTH,
 }
 
 #: material properties only some physics types read (``read_types``); for any other type they are refused as
@@ -125,6 +125,10 @@ MATERIAL_READERS.update({
            "unread_message": f"{name} is a material loss read by piezoelectric.harmonic3d only; give the property "
                              "the physics reads"}
     for name in ("mechanical_loss_factor", "loss_tangent")})
+MATERIAL_READERS["critical_energy_release_rate"] = {
+    "read_types": ["mechanics.phase_field_fracture2d"],
+    "unread_message": "critical_energy_release_rate is read by mechanics.phase_field_fracture2d only; give the property "
+                      "the physics reads"}
 MATERIAL_READERS["specific_heat_capacity"] = {
     "read_types": ["acoustics.pressure3d"],
     "unread_message": "specific_heat_capacity is read by acoustics.pressure3d only (the gas of a narrow duct); give "
