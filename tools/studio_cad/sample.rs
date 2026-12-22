@@ -1525,11 +1525,45 @@ pub fn build(
             }
         }
         let tol = (size * 1e-6).max(1e-6);
+        // Each neighbour's exact box, grown by more than either tolerance: a point outside it is not on
+        // that body's boundary, so the neighbour is not asked about it, and it is asked about the points
+        // inside in one call (a body with hundreds of neighbours asked every one of them for every piece,
+        // one point at a time).
+        let near: Vec<Option<_>> = neighbours
+            .iter()
+            .map(|&j| bodies[j].exact_bounds().ok().map(|b| b.inflated(tol.max(4. * bodies[j].tolerance()))))
+            .collect();
         let found = super::face_points_normals(&cut, true)?;
         let points: Vec<Option<Vec3>> = found.iter().map(|p| p.map(|(q, _)| q)).collect();
         // Every piece's face of the original body in one query (`faces_at`, as `face_at` answers
         // each point; one call per point made the body's kernel form again each time).
         let originals = faces_at(body, &points, tol);
+        // Which points lie on each neighbour's boundary: the points inside its box, asked in one call.
+        let mut on_boundary: Vec<Vec<bool>> = vec![vec![false; points.len()]; neighbours.len()];
+        for (k, &j) in neighbours.iter().enumerate() {
+            let inside: Vec<(usize, Vec3)> = points
+                .iter()
+                .enumerate()
+                .filter_map(|(f, p)| p.filter(|p| near[k].is_none_or(|b| b.contains(*p))).map(|p| (f, p)))
+                .collect();
+            if inside.is_empty() {
+                continue;
+            }
+            let classes = bodies[j].classify_points(&inside.iter().map(|(_, p)| *p).collect::<Vec<_>>());
+            match classes {
+                Ok(classes) => {
+                    for ((f, _), class) in inside.iter().zip(classes) {
+                        on_boundary[k][*f] = matches!(class, kernel::PointClass::OnBoundary);
+                    }
+                }
+                // a batch the kernel refuses is asked a point at a time, as before
+                Err(_) => {
+                    for (f, p) in &inside {
+                        on_boundary[k][*f] = matches!(bodies[j].classify_point(*p), Ok(kernel::PointClass::OnBoundary));
+                    }
+                }
+            }
+        }
         let mut pieces = Vec::new();
         for (f, p) in points.iter().enumerate() {
             let Some(p) = *p else {
@@ -1560,8 +1594,8 @@ pub fn build(
             };
             // A piece in a contact area with body j: kept once, on the body that comes first.
             let mut contact = None;
-            for &j in &neighbours {
-                if matches!(bodies[j].classify_point(p), Ok(kernel::PointClass::OnBoundary)) {
+            for (k, &j) in neighbours.iter().enumerate() {
+                if on_boundary[k][f] {
                     let other = bodies[j].face_at(p, tol);
                     let facing = match other.map(|o| bodies[j].face_normal_at(o, p)) {
                         Some(Ok(Some(nb))) => dot(outward, nb) < 0.,
