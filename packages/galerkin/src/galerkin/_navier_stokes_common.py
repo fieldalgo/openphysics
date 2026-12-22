@@ -24,12 +24,16 @@ class NavierStokes(_stokes.Stokes):
         self.rho = rho
         self.weights_rho = self.weights * rho[:, None]                   # (T, Q)
 
+    def _weighted_values(self):
+        """(T, Q, 6) rho w_q N_i from the current weights_rho (subclasses such as galerkin.level_set reset it)."""
+        return self.weights_rho[..., None] * self.p2_values[None]
+
     def _fields(self, u):
         """Velocity (T, Q, 2) and its gradient (T, Q, 2, 2) [component, derivative] at the quadrature points."""
         cells = self.space.cells
         uc = np.stack([u[:self.n2][cells], u[self.n2:][cells]], axis=-1)   # (T, 6, 2)
-        w = np.einsum("qi,tic->tqc", self.p2_values, uc)
-        grad = np.einsum("tqid,tic->tqcd", self.gradients, uc)
+        w = np.matmul(self.p2_values, uc)                                  # (Q, 6) @ (T, 6, 2)
+        grad = np.swapaxes(np.matmul(np.swapaxes(self.gradients, 2, 3), uc[:, None]), 2, 3)   # [t, q, c, d]
         return w, grad
 
     def _matrix(self, blocks):
@@ -44,14 +48,20 @@ class NavierStokes(_stokes.Stokes):
     def oseen(self, u):
         """C(w) with w = u: entries int rho N_i (w . grad N_j), the same on both velocity components."""
         w, _grad = self._fields(u)
-        local = np.einsum("tq,qi,tqd,tqjd->tij", self.weights_rho, self.p2_values, w, self.gradients)
+        advect = np.matmul(self.gradients, w[..., None])[..., 0]                 # (T, Q, 6): w . grad N_j
+        local = np.matmul(np.swapaxes(self._weighted_values(), 1, 2), advect)  # sum_q rho w_q N_i (w . grad N_j)
         return self._matrix({(0, 0): local, (1, 1): local})
 
     def newton_part(self, u):
         """N(u): the derivative of c(w; u, v) in w at w = u, entries int rho N_i N_j du_c/dx_d."""
         _w, grad = self._fields(u)
-        nn = np.einsum("tq,qi,qj->tqij", self.weights_rho, self.p2_values, self.p2_values)
-        return self._matrix({(c, d): np.einsum("tqij,tq->tij", nn, grad[..., c, d]) for c in range(2) for d in range(2)})
+        weighted = self._weighted_values()
+        blocks = {}
+        for c in range(2):
+            for d in range(2):
+                scaled = weighted * grad[..., c, d][..., None]                       # (T, Q, 6)
+                blocks[c, d] = np.matmul(np.swapaxes(scaled, 1, 2), self.p2_values)
+        return self._matrix(blocks)
 
     def residual(self, u, pressure, multiplier, gauge, free):
         """The normalized residual of the nonlinear system at the free velocity dofs, continuity and gauge."""
