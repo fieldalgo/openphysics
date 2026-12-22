@@ -326,6 +326,70 @@ Inconel 718에서 500 K부터 800 K까지의 c_p와 k 값은 한 출처(Agazhano
 고지(17 U.S.C. §105)를 수치와 함께 보관합니다. Agazhanov 등: CC BY 3.0 (저자, 제목, 학술지 서지, DOI 표시).
 ORNL/TM-9616: 저작권을 주장하지 않는 미국 에너지부 계약 연구소의 보고서.
 
+### 1 atm 유체
+
+`fluid_tables.json`에는 1 atm의 공기와 액체 물이 있고, 같은 적재기가 읽어 합금 레코드 다음에 나열합니다. 각 물성은
+출처가 인쇄한 점이며(점 사이 선형, 점 밖은 거부), 두 출처가 함께 인쇄한 온도에서 비교한 독립 두 번째 출처가 있어야
+들어갑니다. 물성 하나에 두 번째 출처가 여럿일 수 있고 각각 같은 규칙으로 판정합니다. 두 번째 출처는 밝힌 온도의 인쇄된
+점 하나일 수도 있으며, 그 온도에서만 비교합니다. 키 `dynamic_viscosity`(Pa s)는 새것이고, R등급 허용 오차 2 %를 그
+파일에 저장합니다. 그 밖의 R등급 허용 오차는 밀도 0.5 %, 열전도율 2 %, 비열 1 %입니다. 이 표를 자동으로 읽는 곳은
+없습니다. 유동 엔진은 상수 물성을 받습니다(아래 예). 293.15 K 상수 `dry_air`와 `liquid_water`는 바뀌지 않습니다.
+
+| 이름 | 물성 | 출처 | 범위 | 두 번째 출처, 최대 차이 | 밝힌 불확도 |
+|---|---|---|---|---|---|
+| `dry_air_vs_temperature` | 밀도 | NBS Circular 564 (Hilsenrath 등 1955), Table 2-2, 1 atm | 200–1000 K (800 K까지 10 K, 그 위 50 K) | NASA TP-1906 (Gordon 1982) Table 1A, NASA 몰질량의 이상 기체 식: 200 K에서 0.23 % | 밝히지 않음 (0.5 % 표시) |
+| `dry_air_vs_temperature` | c_p | Circular 564, Table 2-3, 1 atm | 200–1000 K | TP-1906 (JANAF 1977 이상 기체): 310 K에서 0.16 % | 밝히지 않음 (1 % 표시) |
+| `dry_air_vs_temperature` | 점도 | Circular 564, Table 2-8 | 200–1000 K | TP-1906 (Hanley & Ely 1973, 혼합 규칙): 1000 K에서 3.02 %, *wide* | "2 퍼센트 이내" (차이 표시) |
+| `liquid_water_vs_temperature` | 밀도 | Thiesen 1904, NBS Circular 19 (1924), Table 31 | 273.15–314.15 K | Chappuis 1907, 같은 Circular, Table 32: 0.001 % | 밝히지 않음 (0.5 % 표시) |
+| `liquid_water_vs_temperature` | 점도 | Bingham & Jackson 1918, Table 6 (1 °C 간격) | 278.15–368.15 K | Hardy & Cottington 1949: 95 °C에서 0.30 % (독립이 아닐 수 있음: 척도를 비교하지 않는 20 °C의 Bingham & Jackson 값 1.0050 cP에 맞춤); Swindells, Coe & Godfrey 1952, 20 °C 절대 측정: 0.31 % | 밝히지 않음 (2 % 표시) |
+| `liquid_water_vs_temperature` | c_p | Osborne, Stimson & Ginnings 1939, Table 6 | 278.15–368.15 K | Barnes 1909 (같은 논문 Table 9에 실린 값): 95 °C에서 0.28 % | 밝히지 않음 (1 % 표시) |
+
+공기 밀도의 두 번째 출처는 NASA 몰질량(28.9651 g/mol)의 이상 기체 식이므로, 이 쌍은 Circular 564의 몰질량과 1 atm의
+작은 비이상성만 확인합니다. 공기 c_p는 이상 기체 값과 비교하며, 1 atm의 실제 기체 부분은 보정하지 않습니다. 온도는
+출처 자신의 척도(수소 척도, ITS-27, IPTS-48)이며 ITS-90으로 바꾸지 않습니다. 물 밀도는 1901년 리터의 그램/밀리리터
+(1 ml = 1.000028 cm³)이며 정확히 변환합니다.
+
+**등록했으나 넣지 않음.** 각 항목은 이유와, 있으면 수치를 `not_entered`에 남깁니다.
+
+- 공기 열전도율, 200–600 K: Circular 564 Table 2-9와 TP-1906의 비교는 등록했으나 미충족입니다. 최대 차이는 500 K에서
+  4.85 %이고, 400–600 K에서 등급 허용 오차의 두 배(4 %)를 넘습니다. Circular 564는 열전도율을 "4 퍼센트 이내"로 밝힙니다.
+- 물 열전도율: 규칙에 맞는 쌍이 없습니다(NSRDS 총서의 1966년 계약자 편찬물 NSRDS-NBS 8은 쓰지 않고, Jakob 1920은
+  받지 못했습니다).
+- 41 °C 위의 물 밀도: 출처가 하나(Thiesen)입니다. 1939년 증기표 값은 같은 자료를 다시 맞춘 것입니다.
+- MIL-PRF-23699 터빈 오일과 글리콜-물: 쓸 수 있는 쌍이 없습니다(쓸 수 있는 물성이 하나이거나, 자유 출처가 하나).
+
+출처를 그 자신의 식과 대조한 검사 넷은 등록했으나 미충족입니다. 입력된 값은 바뀌지 않습니다. Circular 564의 점도 식은
+입력한 65개 온도 중 20개에서 표와 인쇄된 마지막 자리의 절반보다 더 벗어나고(780 K에서 최대 1.3자리), 열전도율 식은
+41개 중 6개에서 벗어납니다(230 K에서 최대 0.87자리). Bingham & Jackson의 Eq. (10)은 그들이 인쇄한 형태로 입력한 91점 중
+42점에서 Table 6과 다르고(6 °C에서 최대 4.8자리, 0.03 %), Osborne 등의 식은 91점 중 3점에서 Table 6과 다릅니다(0.51자리).
+
+이용 조건. 직원이 쓴 NBS·NIST 간행물은 미국에서 저작권 보호를 받지 않으며, NIST는 기술 총서의 재인쇄를 허락합니다.
+Circular 19 (1924)와 1918년 Bulletin은 연도로도 미국 공유 저작물입니다. NASA TP-1906: NASA의 저작권 판정은 "공공 이용
+허용"입니다. NIST 표준 참조 데이터(Chemistry WebBook)는 저작권이 있어 여기서 쓰지 않습니다.
+
+예: 엔진은 상수를 받으므로, 막 온도에서 표를 계산해 그 수를 넘깁니다. 공기와 물의 열전도율은 넣지 않았으니 직접
+출처를 두고 주십시오.
+
+```python
+import physmat
+
+air = physmat.material("dry_air_vs_temperature").properties
+T_film = 0.5 * (400.0 + 300.0)                                   # 벽과 자유 흐름, K
+mu = float(air["dynamic_viscosity"](temperature=T_film))         # Pa s
+rho = float(air["density"](temperature=T_film))                  # kg/m^3
+cp = float(air["specific_heat"](temperature=T_film))             # J/(kg K)
+
+# flow2d (flow.navier_stokes2d): 상수로 된 문서 재료
+materials = {"air": {"dynamic_viscosity": f"{mu!r} Pa s", "mass_density": f"{rho!r} kg/m^3",
+                     "source": "physmat dry_air_vs_temperature at 350 K"}}
+
+# 복합 열전달 (galerkin.conjugate_heat.solve_conjugate_heat): 영역별 rho c_p
+volumetric_heat_capacity = {"fluid": rho * cp, "solid": 0.0}
+
+water = physmat.material("liquid_water_vs_temperature").properties
+water["density"](temperature=320.0)     # OutOfRange: 물 밀도 표는 314.15 K에서 끝남
+```
+
 ## 비선형 재료 데이터 (출처 있음, 출처 범위 밖은 거부)
 
 `physmat.nonlinear_names()`는 물성이 비선형 재료 데이터인 레코드를 나열합니다: 무방향성 전기강판의 자화
