@@ -9,6 +9,7 @@ ladder (--quick) with the coarser bounds registered for the test suite.
 import numpy as np
 
 import verification_cylinder_heating as cylinder_heating
+import verification_heated_annulus as heated_annulus
 import verification_radiating_bar as radiating_bar
 import verification_transient_bar as transient_bar
 
@@ -51,3 +52,11 @@ def test_cylinder_heating_short_ladder():
     print("cylinder:", values)
     assert abs(values[-1] - 186.5) <= 4.0
     assert abs(values[-1] - 186.5) < abs(values[0] - 186.5)
+
+
+def test_heated_annulus():
+    """NAFEMS axisymmetric steady conduction as quoted: 59.82 degC."""
+    coarse, middle, fine = (heated_annulus.solve(size)["temperature"] for size in heated_annulus.CI_LADDER)
+    print("annulus:", coarse, middle, fine)
+    assert abs(fine - 59.82) <= 0.2
+    assert abs(fine - middle) < abs(middle - coarse)
