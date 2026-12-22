@@ -41,7 +41,7 @@ def _run(flow, seq):
 
 
 def test_p1_point_update_matches_the_implicit_engine():
-    flow = xp.FlowStress(xp.J2Plasticity(SY, xp.LinearHardening(H), nodal_volume=False))
+    flow = xp.FlowStress(xp.J2Plasticity(yield_stress=SY, hardening=xp.LinearHardening(isotropic_hardening_modulus=H), nodal_volume=False))
     kinds = dict(elastic=0, plastic=0, unloaded=0)
     worst = dict(stress=0.0, cp=0.0, cp_elastic=0.0, ep=0.0)
     for unloads, seq in _paths():
@@ -69,10 +69,10 @@ def test_p1_point_update_matches_the_implicit_engine():
     assert worst["cp_elastic"] <= 1e-15, worst
 
 
-@pytest.mark.parametrize("hardening", [xp.VoceHardening(0.0, 7.0, H), xp.TabularHardening([0.0, 1.0], [SY, SY + H])])
+@pytest.mark.parametrize("hardening", [xp.VoceHardening(saturation_stress=0.0, saturation_rate=7.0, isotropic_hardening_modulus=H), xp.TabularHardening(equivalent_plastic_strain=[0.0, 1.0], flow_stress=[SY, SY + H])])
 def test_p1_voce_without_saturation_and_a_one_segment_table_are_linear(hardening):
-    linear = xp.FlowStress(xp.J2Plasticity(SY, xp.LinearHardening(H), nodal_volume=False))
-    other = xp.FlowStress(xp.J2Plasticity(SY, hardening, nodal_volume=False))
+    linear = xp.FlowStress(xp.J2Plasticity(yield_stress=SY, hardening=xp.LinearHardening(isotropic_hardening_modulus=H), nodal_volume=False))
+    other = xp.FlowStress(xp.J2Plasticity(yield_stress=SY, hardening=hardening, nodal_volume=False))
     worst = 0.0
     for _, seq in _paths(60, seed=4):
         a, _ = _run(linear, seq)
@@ -84,10 +84,10 @@ def test_p1_voce_without_saturation_and_a_one_segment_table_are_linear(hardening
     assert worst <= 1e-13, worst
 
 
-@pytest.mark.parametrize("hardening", [xp.LinearHardening(H), xp.VoceHardening(80.0, 12.0, 300.0),
-                                       xp.TabularHardening([0.0, 0.01, 0.05, 0.2], [SY, 230.0, 260.0, 270.0])])
+@pytest.mark.parametrize("hardening", [xp.LinearHardening(isotropic_hardening_modulus=H), xp.VoceHardening(saturation_stress=80.0, saturation_rate=12.0, isotropic_hardening_modulus=300.0),
+                                       xp.TabularHardening(equivalent_plastic_strain=[0.0, 0.01, 0.05, 0.2], flow_stress=[SY, 230.0, 260.0, 270.0])])
 def test_the_return_lands_on_the_yield_surface_and_books_the_exact_work(hardening):
-    flow = xp.FlowStress(xp.J2Plasticity(SY, hardening))
+    flow = xp.FlowStress(xp.J2Plasticity(yield_stress=SY, hardening=hardening))
     rng = np.random.default_rng(9)
     q = rng.uniform(1.0, 40.0, 400)*SY
     ep = rng.uniform(0.0, 0.3, 400)
@@ -105,14 +105,14 @@ def test_the_return_lands_on_the_yield_surface_and_books_the_exact_work(hardenin
 
 
 @pytest.mark.parametrize("make, message", [
-    (lambda: xp.J2Plasticity(0.0), "yield_stress"),
-    (lambda: xp.LinearHardening(-1.0), "modulus"),
-    (lambda: xp.VoceHardening(10.0, -1.0), "rate"),
-    (lambda: xp.TabularHardening([0.0, 0.2, 0.1], [1.0, 2.0, 3.0]), "increase strictly"),
-    (lambda: xp.TabularHardening([0.0, 0.1], [2.0, 1.0]), "must not decrease"),
-    (lambda: xp.TabularHardening([0.01, 0.1], [1.0, 2.0]), "start at 0"),
-    (lambda: xp.J2Plasticity(1.0, xp.TabularHardening([0.0, 0.1], [2.0, 3.0])), "must equal yield_stress"),
-    (lambda: xp.J2Plasticity(1.0, hardening=3.0), "hardening must be"),
+    (lambda: xp.J2Plasticity(yield_stress=0.0), "yield_stress"),
+    (lambda: xp.LinearHardening(isotropic_hardening_modulus=-1.0), "modulus"),
+    (lambda: xp.VoceHardening(saturation_stress=10.0, saturation_rate=-1.0), "rate"),
+    (lambda: xp.TabularHardening(equivalent_plastic_strain=[0.0, 0.2, 0.1], flow_stress=[1.0, 2.0, 3.0]), "increase strictly"),
+    (lambda: xp.TabularHardening(equivalent_plastic_strain=[0.0, 0.1], flow_stress=[2.0, 1.0]), "must not decrease"),
+    (lambda: xp.TabularHardening(equivalent_plastic_strain=[0.01, 0.1], flow_stress=[1.0, 2.0]), "start at 0"),
+    (lambda: xp.J2Plasticity(yield_stress=1.0, hardening=xp.TabularHardening(equivalent_plastic_strain=[0.0, 0.1], flow_stress=[2.0, 3.0])), "must equal yield_stress"),
+    (lambda: xp.J2Plasticity(yield_stress=1.0, hardening=3.0), "hardening must be"),
 ])
 def test_p10a_bad_hardening_data_are_refused(make, message):
     with pytest.raises((ValueError, TypeError), match=message):

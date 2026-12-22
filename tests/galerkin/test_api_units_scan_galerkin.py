@@ -543,6 +543,26 @@ def _rigid_sphere_3d():
                                friction_coefficient=0.3)
 
 
+def _j2_plasticity():
+    from galerkin.explicit_dynamics3d import J2Plasticity, LinearHardening
+    return J2Plasticity, dict(yield_stress=2e8, hardening=LinearHardening(isotropic_hardening_modulus=1e9))
+
+
+def _linear_hardening():
+    from galerkin.explicit_dynamics3d import LinearHardening
+    return LinearHardening, dict(isotropic_hardening_modulus=1e9)
+
+
+def _voce_hardening():
+    from galerkin.explicit_dynamics3d import VoceHardening
+    return VoceHardening, dict(saturation_stress=1e8, saturation_rate=10.0, isotropic_hardening_modulus=1e8)
+
+
+def _tabular_hardening():
+    from galerkin.explicit_dynamics3d import TabularHardening
+    return TabularHardening, dict(equivalent_plastic_strain=[0.0, 0.1], flow_stress=[2e8, 3e8])
+
+
 def _contact_step_cap():
     from galerkin.explicit_dynamics3d import contact_step_cap
     return contact_step_cap, dict(omega0_squared=4.0e12, pairs_per_node=1, contact_penalty_factor=1.0,
@@ -2690,6 +2710,11 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.explicit_dynamics3d:RigidSphere3D": _rigid_sphere_3d,
                 "galerkin.explicit_dynamics3d:contact_step_cap": _contact_step_cap,
                 "galerkin.hyperelasticity3d:MooneyRivlin": _mooney_rivlin,
+                # explicit-dynamics J2 plasticity (2026-12-22): the law and its hardening rules
+                "galerkin._explicit_plasticity:J2Plasticity": _j2_plasticity,
+                "galerkin._explicit_plasticity:LinearHardening": _linear_hardening,
+                "galerkin._explicit_plasticity:VoceHardening": _voce_hardening,
+                "galerkin._explicit_plasticity:TabularHardening": _tabular_hardening,
                 # 2D non-Newtonian flow (2026-12-22): the solve, the laws and the Arrhenius shift
                 "galerkin.non_newtonian:solve_non_newtonian_flow": _non_newtonian_flow,
                 "galerkin.non_newtonian:Newtonian": _law("Newtonian", dynamic_viscosity=1.0),
