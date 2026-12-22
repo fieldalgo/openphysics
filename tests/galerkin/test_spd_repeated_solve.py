@@ -175,3 +175,41 @@ def test_the_residual_limit_from_both_sides(monkeypatch, exponent, accepted):
     x = repeated.solve(b)
     assert (repeated.iterated, direct.built) == ((1, 0) if accepted else (0, 1))
     assert np.array_equal(x, off if accepted else b)
+
+
+def test_the_early_stop_is_three_fifths_of_the_cap():
+    assert [spd.first_solve_limit(cap) for cap in (1, 3, 5, 2_403, 2_647)] == [1, 1, 3, 1_441, 1_588]
+
+
+@pytest.mark.parametrize("preconditioner", [None, "own"])
+def test_the_early_stop_ends_only_a_first_solve_past_its_limit(monkeypatch, preconditioner):
+    """The limit put at, and one below, what the first solve needs: the same bits, or the factorization there."""
+    matrix, b, solves = chain(), np.linspace(1.0, 2.0, 60), []
+    options = {} if preconditioner is None else {
+        "preconditioner": lambda matrix_exponent: (lambda r: r / 2.0 ** (1 - matrix_exponent), 1)}
+    inner = spd.pcg
+
+    def counted(*args):
+        out = inner(*args)
+        solves.append(out[2])
+        return out
+    monkeypatch.setattr(spd, "pcg", counted)
+
+    def solve(stop_early):
+        solves.clear()
+        direct = Direct(matrix)
+        repeated = spd.RepeatedSolve(matrix, direct, correction_limit=1e-10, stop_early=stop_early, **options)
+        repeated.budget = 10 ** 9
+        return repeated.solve(b), repeated, direct
+    x, _, _ = solve(False)
+    needed = solves[0]
+    assert len(solves) >= 2 and needed > 3
+    monkeypatch.setattr(spd, "first_solve_limit", lambda cap: needed)
+    at, repeated, direct = solve(True)
+    assert at.tobytes() == x.tobytes() and (repeated.iterated, direct.built) == (1, 0)
+    monkeypatch.setattr(spd, "first_solve_limit", lambda cap: needed - 1)
+    below, repeated, direct = solve(True)
+    assert (repeated.iterated, repeated.iterations, solves, direct.built) == (0, needed - 1, [needed - 1], 1)
+    assert below.tobytes() == spla.splu(matrix.tocsc()).solve(b).tobytes()
+    without, repeated, direct = solve(False)                           # not asked for: the limit is not looked at
+    assert without.tobytes() == x.tobytes() and (repeated.iterated, direct.built) == (1, 0)

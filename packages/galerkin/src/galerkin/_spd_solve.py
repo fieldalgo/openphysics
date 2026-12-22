@@ -26,6 +26,12 @@ final. The rule (docs/packages/galerkin/thermal3d.md):
   ``max|e| <= correction_limit * max|x|`` (the caller's limit; x is the solver's own variable, the
   increment from the reference temperature). Up to ``CORRECTION_ROUNDS`` corrections;
 - every solve of one call together takes at most ``iteration_cap(n)`` iterations;
+- ``stop_early=True`` (the elastic solve, only while its direct factorization can follow) gives the
+  first solve at most ``first_solve_limit(cap)``, three fifths of the cap. A result is accepted only
+  after a correction (or with a residual of exactly zero), and a correction solves the same operator to
+  the same relative tolerance: past that limit it would have to take less than two thirds of the
+  iterations of the first solve. A first solve that converges within the limit is followed by the same
+  operations as without it, so the result has the same bits;
 - ``preconditioner="amg"`` (heat, opt-in) replaces the diagonal by one V-cycle of smoothed
   aggregation from the optional PyAMG dependency (``galerkin._amg``), built once per call on the
   scaled block; everything else above is unchanged. The elastic solve's ``preconditioner="amg"``
@@ -33,7 +39,7 @@ final. The rule (docs/packages/galerkin/thermal3d.md):
   returning ``(apply, levels)`` for the block scaled by ``2^-matrix_exponent``), called once per
   operator. The default ``"diagonal"`` performs exactly the operations it did before the option existed.
 
-Not accepted: the cap reached; a number that is not finite or a step of the recurrence that is
+Not accepted: the cap reached (or, with ``stop_early``, the first solve's limit); a number that is not finite or a step of the recurrence that is
 not a descent (``p . K p`` or ``r . z`` not positive); a diagonal entry below the floor or not finite;
 the correction test not met; a solution that is zero after a correction; the max-norm residual of
 the returned vector above ``RESIDUAL_LIMIT`` (a check on what is returned: it bounds no error).
@@ -59,6 +65,11 @@ def iteration_cap(n: int) -> int:
     while m > 1 and (m - 1) ** 3 >= target:
         m -= 1
     return m
+
+
+def first_solve_limit(cap: int) -> int:
+    """The iterations the first solve may take under ``stop_early``: three fifths of the cap, at least 1."""
+    return max(3 * int(cap) // 5, 1)
 
 
 def residual_measure(K, V, f, free) -> float:
@@ -128,10 +139,11 @@ def _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target):
     return x, False, maxiter
 
 
-def _iterate(A, b, correction_limit, counts, preconditioner="diagonal"):
+def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_early=False):
     """The accepted solution of ``A x = b`` or None; ``counts`` receives what was done."""
     n = A.shape[0]
     cap = iteration_cap(n)
+    first = first_solve_limit(cap) if stop_early else cap
     counts.update(unknowns=n, cap=cap, iterations=0, corrections=0, last_correction=None)
     if preconditioner != "diagonal":
         counts.update(preconditioner="amg", levels=None)
@@ -152,7 +164,7 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal"):
     elif callable(preconditioner):
         apply, counts["levels"] = preconditioner(matrix_exponent)
     # the default calls keep the exact form of earlier releases (no preconditioner argument)
-    x, converged, used = pcg(A, diagonal, b, cap) if apply is None else pcg(A, diagonal, b, cap, apply)
+    x, converged, used = pcg(A, diagonal, b, first) if apply is None else pcg(A, diagonal, b, first, apply)
     counts["iterations"] = used
     if not converged:
         return None
@@ -238,15 +250,19 @@ class RepeatedSolve:
     ``preconditioner``, when given, is a builder ``build(matrix_exponent) -> (apply, levels)`` (module
     docstring): it is called at the first iterated right-hand side and its result is used for every later
     one (``setups`` counts the calls, 0 or 1). Without it each iteration is the diagonal one, as before.
+
+    ``stop_early`` ends a first solve at ``first_solve_limit`` (module docstring) and goes to ``direct()``
+    there. A caller whose ``direct`` only refuses leaves it False: its iteration may use the whole cap.
     """
 
-    def __init__(self, matrix, direct, *, correction_limit, preconditioner=None):
+    def __init__(self, matrix, direct, *, correction_limit, preconditioner=None, stop_early=False):
         self._build, self._built = preconditioner, None
         self.setups = 0
         self.matrix = matrix.tocsr()
         self.unknowns = self.matrix.shape[0]
         self.budget = iteration_cap(self.unknowns) * self.unknowns // ITERATIVE_ABOVE
         self.correction_limit = correction_limit
+        self.stop_early = stop_early
         self._direct = direct
         self._factor = self._failure = None
         self._kept = (None, None)
@@ -296,8 +312,10 @@ class RepeatedSolve:
     def solve(self, b):
         if self._factor is None and self._failure is None and self.iterations <= self.budget:
             self.last = {}
-            x = (_iterate(self.matrix, b, self.correction_limit, self.last) if self._build is None
-                 else _iterate(self.matrix, b, self.correction_limit, self.last, self._setup))
+            options = () if self._build is None else (self._setup,)
+            if self.stop_early:
+                options = (options or ("diagonal",)) + (True,)
+            x = _iterate(self.matrix, b, self.correction_limit, self.last, *options)
             self.iterations += self.last.get("iterations", 0)
             if x is not None and residual_measure(self.matrix, x, b, np.arange(self.unknowns)) <= RESIDUAL_LIMIT:
                 self.iterated += 1
