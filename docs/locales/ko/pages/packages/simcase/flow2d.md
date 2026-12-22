@@ -117,8 +117,8 @@ Picard 단계로 시작해 정규화 잔차 1e-10까지 Newton 단계를 밟습�
 요약에는 `pressure_gauge`, `corner_points_taken_from`, `split_corner_triangles`, 최소·최대 압력, 경계 태그마다 바깥
 체적 유량(`volumetric_flow_rate_per_depth` m²/s와 깊이에 대한 `volumetric_flow_rate`; 축대칭은 회전 전체 m³/s),
 속도 지정 이름마다 벽 전단 응력의 최소·최대(`wall_shear_stress_range`, Pa), 점성 소산, 축대칭이면 지정 이름별 축
-방향 `reaction_force`가 더해집니다. Studio는 이 문서를 열지 않으며(열 경로는 `unsupported_physics`, 3D 실행은
-"does not take flow.stokes2d documents yet"), `export_fields`는 배치를 이름으로 거부합니다.
+방향 `reaction_force`가 더해집니다. Studio는 이 문서를 [2D 물리](workspace.md#2d-물리) 화면에서 실행합니다(고치기,
+실행, 취소, 장 지도, 화살표, 유선, 경계 유량과 힘). `export_fields`는 배치를 이름으로 거부합니다.
 
 ## 검증(2026-12-15)
 
@@ -129,7 +129,7 @@ Picard 단계로 시작해 정규화 잔차 1e-10까지 Newton 단계를 밟습�
 | F1: `run`과, `run`이 넘긴 메시에서 시험 자체 인자·모서리 콜백으로 galerkin을 직접 부른 결과; 속도·압력 SHA-256 | 같음: 채널, 원통관 |
 | F2: P2–P1이 정확히 담는 닫힌 해, 각 척도의 1e-10: 양끝 견인 ±μU/H인 평면 Couette(속도, 압력, 유량 UH/2, 벽 전단 μU/H); 정수압 상자, 평면·축대칭(평균 0 압력 −ρg(y − ȳ)); 축대칭 강체 이동; 움직이는 뚜껑에서 키 순서 | 충족 |
 | F3: 위 거부 각각(풀이 전 것은 엔진 호출 없음); 닫힌 경계의 0 아닌 알짜 유량, 실제 입력 | 충족 |
-| F4: Studio 경로와 VTU 내보내기가 위처럼 거부 | 충족 |
+| F4: Studio 경로와 VTU 내보내기가 위처럼 거부 | 충족(2026-12-15; 2026-12-22부터 Studio는 2D 물리 화면에서 이 문서를 실행) |
 | F5: 배포 문서 둘 × 크기 10가지 모두 풀림; 개수가 시험 자체 셈과 같음; 남은 것 없음; 영역 면적 1e-12 유지; 나눈 삼각형 16개인 메시에서 Couette 정확 | 충족; 개수 채널 2, 1, 2, 0, 2, 2, 2, 2, 2, 2, 원통관 0, 1, 1, 0, 1, 1, 1, 0, 0, 1(1 mm → 0.2 mm) |
 
 Navier–Stokes 형식(`tests/simcase/test_flow2d_navier_stokes.py`): 기둥 기준 Re 12의 물 채널 F1 비트 일치(충족);
@@ -145,4 +145,5 @@ Re 100 평면 Couette 1e-10 정확(충족); `mass_density` 없음·0·음수 거
 - 정상 유동만(과도 유동 문서 없음); 입구 분포나 위치에 따른 값 없음(상수만); 출구 역류 처리 없음.
 - 곧은 변 삼각형의 P2 속도: 곡선 경계는 다각형입니다.
 - 벽 전단은 변 중점의 galerkin 값이며, 요약은 힘이 아니라 범위를 줍니다.
-- Studio, 다중물리 문서, 형상 미분, VTU 내보내기에서는 쓰지 않습니다.
+- 다중물리 문서, 형상 미분, VTU 내보내기에서는 쓰지 않습니다. Studio는 [2D 물리](workspace.md#2d-물리) 화면에서
+  실행합니다.

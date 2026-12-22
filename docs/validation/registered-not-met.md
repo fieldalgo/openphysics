@@ -1635,6 +1635,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "This was measured after the registration; the verdict does not change, and the threshold stays."
   - **Impact:** Uncertainty and sensitivity analysis: not established: "G6's standard deviation is 0.0204 against the registered 0.02"
 
+### [workspace.md](../packages/simcase/workspace.md)
+
+- **Item** ([2D physics](../packages/simcase/workspace.md#2d-physics)): The boundary force is the direct integral of the stress on the edges. On an axisymmetric component the summary's `reaction_force` is the engine's consistent nodal reaction instead; the two agree as the mesh is refined, not at a given mesh. Registered, not met (2026-12-22): the force on each prescribed name of the shipped pipe against `reaction_force` within 1e-8 (measured 2.5e-2 at the inlet, 6.7e-2 at the wall, 0.24 at the outlet), and the equilibrium of the boundary forces within 1e-8 of the largest (measured 7.3e-3 for the channel past a post, 8.1e-3 for the pipe); for planar Couette flow the forces are the closed forms within 1e-15 and balance to 1e-16.
+  - **Cause:** "the two agree as the mesh is refined, not at a given mesh"
+  - **Next action:** not documented
+  - **Impact:** Experimental model workspace: not established: "against `reaction_force` within 1e-8"
+- **Item** ([2D physics](../packages/simcase/workspace.md#2d-physics)): Registered, not met (2026-12-22): the Couette record fixture against its float32 maps within 1e-6 of each map's largest entry under the Haswell, Sandybridge, Nehalem and Prescott kernels (measured up to 1.3), because u_y and the pressure are exactly zero in the closed form and the record holds round-off only; against the flow's scales (the largest speed, μ U / L) it agrees within 2.2e-14.
+  - **Cause:** "u_y and the pressure are exactly zero in the closed form and the record holds round-off only"
+  - **Next action:** not documented
+  - **Impact:** Experimental model workspace: not established: "the Couette record fixture against its float32 maps within 1e-6"
+
 ## docs
 
 ### [reference-comparisons.md](../reference-comparisons.md)
