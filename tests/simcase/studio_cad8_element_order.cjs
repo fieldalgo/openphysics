@@ -63,7 +63,7 @@ test('every refused run case of the shared fixture is worded in English and Kore
   assert.ok(!/last valid model/.test(t.en),t.en);
   const r=c.expect.params.reason;
   if(r==='heat_study')assert.match(t.en,/comes from study study17 \(Warming\), which is solved at first order.*Temperature from: Steady heat of the thermal conditions/);
-  if(r==='tables')assert.match(t.en,/bodies body3 have a material whose (Young's modulus|thermal expansion coefficient) is a table against temperature/);
+  if(r==='tables')assert.match(t.en,/body body3 has a material whose (Young's modulus|thermal expansion coefficient) is a table against temperature/);
   if(r==='meshes')assert.match(t.en,/its heat and its structure are on different meshes/);
  }
  assert.match(K.cadRefusal({code:'CAD_ELEMENT_ORDER',params:{reason:'heat_study',element_order:2},path:'/studies/0/element_order'},{studies:[{id:'study1',name:'S',kind:'thermo_structural'}]}).en,/thermoelastic heat needs a transient heat study.*clear Thermoelastic heat/);

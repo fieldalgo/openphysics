@@ -1475,7 +1475,7 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         const props = Array.isArray(p.properties) && p.properties.length ? p.properties : [];
         const pe = props.map(k => (PROPERTIES[k] ?? [k, k])[0]).join(', '), pk = props.map(k => (PROPERTIES[k] ?? [k, k])[1]).join(', ');
         const bodies = Array.isArray(p.bodies) && p.bodies.length ? p.bodies.join(', ') : null;
-        return pair(`${who[0]} cannot be solved at second order yet: ${bodies ? `bodies ${bodies} have` : 'a body has'} a material whose ${pe || 'properties'} ${props.length === 1 ? 'is a table' : 'are tables'} against temperature, which this version takes at first order only. ${first[0]}give ${props.length === 1 ? 'this property' : 'these properties'} a single value.`,
+        return pair(`${who[0]} cannot be solved at second order yet: ${bodies ? `${p.bodies.length === 1 ? 'body' : 'bodies'} ${bodies} ${p.bodies.length === 1 ? 'has' : 'have'}` : 'a body has'} a material whose ${pe || 'properties'} ${props.length === 1 ? 'is a table' : 'are tables'} against temperature, which this version takes at first order only. ${first[0]}give ${props.length === 1 ? 'this property' : 'these properties'} a single value.`,
           `${who[1]}: 아직 2차로 풀 수 없습니다. ${bodies ? `바디 ${bodies}의` : '어느 바디의'} 재료에서 ${pk || '속성'}이 온도에 대한 표인데, 이 버전은 표를 1차로만 받습니다. ${first[1]}이 속성을 값 하나로 주세요.`, false);
       }
       if (p.reason === 'meshes')
