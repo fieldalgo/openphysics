@@ -388,6 +388,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 2차(P2) 평면 탄성, 직선 변 또는 곡선 변: 확립되지 않음: "비율은 E-2(2.7, 2.9배)와 E-3(5.9, 4.8배)에서 **등록했으나 미충족**"
 
+### [electrochemistry.md](../packages/galerkin/electrochemistry.md)
+
+- **항목** ([검증](../packages/galerkin/electrochemistry.md#검증)): Id: j6; 사례: \|z_i\|로 쓴 전기중성; 기준: EC5b 또는 EC7c가 실패; 측정: **둘 다 통과: 등록, 미충족.** 이온이 둘인 전해질에서는 \|z_i\|/\|z_S\|가 −z_i/z_S와 같고, 등록한 사례는 모두 이온이 둘입니다.
+  - **원인:** "등록한 사례는 모두 이온이 둘입니다"
+  - **다음 조치:** "이제 `test_electroneutrality_with_two_anions`가 이를 지키지만"
+  - **영향:** 2D 전기화학 전류 분포: 확립되지 않음: "EC5b 또는 EC7c가 실패"
+
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
 
 - **항목** ([검증](../packages/galerkin/electrostatics_3d_open.md#검증)): Id: K7; 경우: 원판 a = 0.5(두께 0), R = 1, h = 0.1, 0.07, 0.05, 8 eps0 a 대비; 기준: h = 0.1 < 5e-2; 감소; 차수 > 0.5; 측정값: 7.26e-2, 4.96e-2, 3.50e-2; 차수 1.04 (0.07에서 0.05); 판정: h = 0.1: registered, not met; 감소·차수: 충족
