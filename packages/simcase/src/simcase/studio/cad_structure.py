@@ -18,7 +18,7 @@ import math
 
 import numpy as np
 
-from . import cad_heat, cad_mesh, cad_replay
+from . import cad_heat, cad_mesh, cad_replay, cad_structure_p2
 from . import cad_study as study_runs
 
 KINDS = ("structural", "thermo_structural")
@@ -218,6 +218,43 @@ def anchor_refusal(doc, solid, bonded):
     return None
 
 
+def element_order_refusal(doc, solid, study, heat, several_meshes):
+    """CAD_ELEMENT_ORDER (cad_document_v16.md section 15.3): a study at order 2 with a combination order 2 does
+    not solve yet, after the material properties and before version 14's table and reference checks (so that
+    a table is answered by this refusal, as the shared fixture cad_v16_element_order.json has it); the first reason that applies, in the order heat_study (a named heat
+    study, or coupling.thermoelastic), tables (a temperature table of a property the study reads, on any of its
+    bodies) and meshes (several meshes)."""
+    if cad_structure_p2.element_order(study) != 2:
+        return None
+    index = next(i for i, s in enumerate(doc["studies"]) if s.get("id") == study["id"])
+    path = f"/studies/{index}/element_order"
+    thermal = study["kind"] == "thermo_structural"
+    if heat is not None or (thermal and study.get("coupling", {}).get("thermoelastic")):
+        params = dict(reason="heat_study", element_order=2, **({"study": heat["id"]} if heat is not None else {}))
+        return dict(ok=False, code="CAD_ELEMENT_ORDER", path=path, params=params,
+                    refused="Second-order elements take the study's own steady heat only; a named heat study or "
+                    "coupled thermo-elasticity is solved at order 1.")
+    properties = ("young_modulus", "thermal_expansion", "thermal_conductivity") if thermal else ("young_modulus",)
+    bodies, tabled = [], []
+    for b in solid["bodies"]:
+        _, m = _material_of(doc, b["id"])
+        mine = [p for p in properties if study_runs.is_table(m.get(p))]
+        if mine:
+            bodies.append(b["id"])
+            tabled.extend(p for p in mine if p not in tabled)
+    if bodies:
+        return dict(ok=False, code="CAD_ELEMENT_ORDER", path=path,
+                    params=dict(reason="tables", element_order=2, bodies=bodies,
+                                properties=[p for p in properties if p in tabled]),
+                    refused="Second-order elements take material properties as numbers; a temperature table is "
+                    "solved at order 1.")
+    if several_meshes:
+        return dict(ok=False, code="CAD_ELEMENT_ORDER", path=path, params=dict(reason="meshes", element_order=2),
+                    refused="Second-order elements take one mesh for the heat and the structure; different meshes "
+                    "are solved at order 1.")
+    return None
+
+
 def symmetry_refusal(doc, solid, axes):
     """CAD_CONDITION_SYMMETRY (section 6): a symmetry face that is not a plane, or whose points do not
     share one coordinate within SYMMETRY_TOLERANCE of the model's size."""
@@ -238,9 +275,10 @@ def symmetry_refusal(doc, solid, axes):
     return None
 
 
-def check(doc, study, h_mm=None, curve_tolerance_mm=None):
+def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
     """Section 9 up to step 6 for a structural study: ``check``'s answer of ``cad_study`` with ``heat``
-    (the named heat study or None), or a refusal."""
+    (the named heat study or None), or a refusal. ``several_meshes``: the run's parts resolve to more than one
+    mesh (cad_document_v15.md section 8), which an order 2 study refuses (cad_document_v16.md section 15.3)."""
     thermal = study["kind"] == "thermo_structural"
     heat, refusal = heat_study(doc, study)
     if refusal:
@@ -270,6 +308,7 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None):
               lambda: support_conflict(model, plc, set(bonded), unit_m, held),
               lambda: cad_heat.material_refusal(model, solid),
               lambda: property_refusal(model, solid, thermal),
+              lambda: element_order_refusal(model, solid, study, heat, several_meshes),
               lambda: study_runs.table_refusal(model, solid, study, ("young_modulus",)) if not thermal else None,
               lambda: reference_refusal(model, solid, study),
               lambda: capacity_refusal(model, solid, study, heat),
@@ -291,7 +330,10 @@ def solver_inputs(model, study, solid, bonded, heat, axes):
         inputs["heat_study"] = study_runs.plain(hv)
     else:
         inputs = study_runs.solver_inputs(model, study, solid, bonded)
-    inputs.update(study=study_runs.plain(study), kind=study["kind"])
+    plain = study_runs.plain(study)
+    if int(plain.get("element_order", 1)) == 1:
+        plain.pop("element_order", None)              # cad_document_v16.md section 15.1: a written 1 is the absent key
+    inputs.update(study=plain, kind=study["kind"])
     materials = {m["id"]: m for m in model.get("materials", [])}
     entries = {e["body"]: e for e in model.get("bodies", [])}
     unit_m = cad_mesh.UNIT_MM[model.get("unit", "mm")] / 1000.0
@@ -589,6 +631,9 @@ def solve(volume_mesh, inputs, report, kept=None):
         mesh = hmesh = emesh = study_runs.Mesh(volume_mesh, inputs)
     s = inputs["structure"]
     el = _Elastic(mesh, s)
+    if cad_structure_p2.element_order(inputs["study"]) == 2:
+        # cad_document_v16.md section 15: one mesh (section 15.3 refuses several), its own steady heat if any
+        return cad_structure_p2.run(mesh, inputs, el, report, kept)
     values, temperature, load_time, version, coupled = {}, None, None, None, False
     electric, heat_temperature = None, None
     try:
