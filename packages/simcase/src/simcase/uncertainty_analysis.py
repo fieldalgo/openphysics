@@ -77,6 +77,11 @@ FAILURES = ("report", "exclude")
 MIN_MASS = 1e-6
 #: the fewest successful samples (or Sobol blocks, or Morris trajectories) a replicate's estimate takes
 MIN_PER_REPLICATE = 2
+#: an output whose standard deviation in a replicate is at most this many machine epsilons times its
+#: largest magnitude varies only at round-off; its Sobol indices are withheld (max|y|, not the mean, so
+#: an output centred on zero that does vary is not caught)
+ROUND_OFF_MULTIPLE = 1024
+ROUND_OFF = ROUND_OFF_MULTIPLE * 2.220446049250313e-16
 DEFAULT_REPLICATES = 8
 DEFAULT_CONFIDENCE = 0.95
 DEFAULT_MAX_RUNS = 20_000
@@ -672,6 +677,11 @@ def _indices(blocks: list, d: int, confidence: float) -> dict:
         v = np.concatenate([a, b]).var(ddof=0)
         if not v > 0:
             raise _Withheld(f"the output's variance is zero in replicate {r}, so its indices are not defined")
+        scale = float(np.max(np.abs(np.concatenate([ya, yb, *yab]))))
+        if math.sqrt(v) <= ROUND_OFF * scale:
+            raise _Withheld(f"the output varies only at round-off in replicate {r} (std {math.sqrt(v):.3g} <= "
+                            f"{ROUND_OFF_MULTIPLE} eps max|y| = {ROUND_OFF * scale:.3g}), so its indices are not "
+                            "defined")
         for i in range(d):
             ab = yab[i] - centre
             first[i].append(float(np.mean(b * (ab - a)) / v))
