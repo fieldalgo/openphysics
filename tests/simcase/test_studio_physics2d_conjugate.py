@@ -86,7 +86,13 @@ def route(client, doc, timeout=300.0):
     return status, record, seconds
 
 
-CASES = {"chip": chip,
+def coarse() -> dict:
+    d = chip()
+    d["mesh"]["element_size"] = "1 mm"            # P2 at 1 mm: relative energy balance 0.074, above 1e-2
+    return d
+
+
+CASES = {"chip": chip, "coarse": coarse,
          "p1": lambda: with_entry(chip(), element_order=1),
          "unstabilized": lambda: with_entry(chip(), stabilization="none")}
 _ROUTED = {}
@@ -246,7 +252,7 @@ def test_n3_the_page_shows_the_records_numbers_to_six_digits(client):
                .replace(";", " ").split() if _number(t)]
     assert numbers[:4] == [float(f"{b[k]:.6g}") for k in ("source", "conductive_in", "enthalpy_outflow", "sum")]
     assert numbers[4] == float(f"{b['ratio']:.3g}")
-    for name, lo, hi, _flat in got["bars"]:
+    for name, lo, hi, _flat, _note in got["bars"]:
         v = f32(next(f for f in record["fields"] if f["name"] == name)["values"])
         assert lo == float(v.min()) and hi == float(v.max())
 
@@ -263,7 +269,8 @@ def _number(t) -> bool:
 
 @pytest.mark.parametrize("name, code, path, row", [
     ("p1", "W-CELL-PECLET-P1-SUPG", "physics.cooling.element_order", "element_order"),
-    ("unstabilized", "W-CELL-PECLET-UNSTABILIZED", "physics.cooling.stabilization", "stabilization")])
+    ("unstabilized", "W-CELL-PECLET-UNSTABILIZED", "physics.cooling.stabilization", "stabilization"),
+    ("coarse", "W-ENERGY-BALANCE", "mesh.element_size", "element_size")])
 def test_w_the_kinds_warnings_are_in_the_record_with_their_rows(client, name, code, path, row):
     doc, _status, record, _ = routed(client, name)
     want = [{"code": d.code, "path": d.path, "message": d.message} for d in direct(name).warnings]
@@ -473,3 +480,10 @@ def test_a_session_keeps_a_conjugate_run(client):
     text = page({"action": "session", "doc": doc, "runs": [record]})["text"]
     back = page({"action": "read", "text": text})
     assert back["document"] == doc and back["runs"] == [record]
+
+
+def test_the_velocity_fields_say_a_solid_carries_no_flow(client):
+    _doc, _status, record, _ = routed(client, "chip")
+    notes = {f["name"]: f.get("note") for f in record["fields"]}
+    for name in ("speed", "velocity_x", "velocity_y"):
+        assert notes[name] == physics2d_conjugate.SOLID_NOTE
