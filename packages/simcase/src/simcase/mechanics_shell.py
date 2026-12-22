@@ -1,0 +1,601 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""``mechanics.plate2d`` and ``mechanics.shell3d``: plates and shells on a rectangle document (format 0.3).
+
+The rectangle (geometry form ``rect``, ``mesh.subdivision_count`` [nx, ny]) is meshed by galerkin's structured grid:
+
+- ``mechanics.plate2d``: the rectangle is the plate's mid-surface, ``galerkin.rectangle_mesh`` as
+  ``mechanics.elasticity2d`` builds it. Without ``layers`` the isotropic Reissner-Mindlin plate
+  (``galerkin.mindlin_plate.solve_mindlin_plate``); with ``layers`` the laminated plate
+  (``galerkin.laminated_plate.solve_laminated_plate``).
+- ``mechanics.shell3d``: the rectangle is the parameter domain (u along x, v along y, both lengths) of a
+  ``surface`` (plane, cylinder about x, sphere), meshed by ``galerkin.mesh.parametric_shell_mesh``. Without
+  ``layers`` ``galerkin.shell.solve_shell``; with ``layers`` and ``material_axis``
+  ``galerkin.shell.solve_laminated_shell``.
+
+The sides are left/right/bottom/top on both. An isotropic section gives ``youngs_modulus``, ``poisson_ratio`` and
+``thickness`` on the physics entry (as every rectangle document gives its material); a laminate gives ``layers``
+whose plies name ``materials`` records (isotropic, or ``orthotropic``). See
+``docs/packages/simcase/mechanics_shell.md``.
+"""
+
+from __future__ import annotations
+
+import time
+
+import numpy as np
+
+from . import views
+from .diagnostics import DocumentError
+from .registry import PhysicsKind, register
+
+PLATE = "mechanics.plate2d"
+SHELL = "mechanics.shell3d"
+TYPES = (PLATE, SHELL)
+KIND_NAME = "mechanics_shell"
+RESULT_FORMATS = {PLATE: "mechanics.plate2d-result-v1", SHELL: "mechanics.shell3d-result-v1"}
+FIELD_LAYOUTS = {PLATE: "plate2d-p2-tri-v1", SHELL: "shell3d-p2-facet-v1"}
+SIDES = ("left", "right", "bottom", "top")
+PLATE_SUPPORTS = ("clamped", "simply_supported", "simply_supported_soft")
+MEMBRANE_SUPPORTS = ("fixed", "normal", "tangential")
+SHELL_COMPONENTS = ("ux", "uy", "uz", "rx", "ry", "rz")
+SURFACES = ("plane", "cylinder", "sphere")
+#: a point force's position must be a mesh vertex to this fraction of the domain's largest extent
+VERTEX_TOLERANCE = 1e-9
+#: the most triangles one document meshes
+MAX_TRIANGLES = 200_000
+ENTRY_KEYS = {
+    PLATE: frozenset({"type", "youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor", "layers",
+                      "supports", "membrane_supports", "gauge_pressure", "point_forces", "temperature_change",
+                      "temperature_gradient"}),
+    SHELL: frozenset({"type", "surface", "youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor",
+                      "layers", "material_axis", "held", "gauge_pressure", "traction", "point_forces",
+                      "temperature_change", "temperature_gradient"})}
+#: result array -> (registry quantity or None for a structural array, location, components)
+FIELDS = {
+    "node_coordinates": ("node_coordinates", "nodes", None),
+    "triangles": (None, "triangle_connectivity", None),
+    "edges": (None, "edge_connectivity", None),
+    "deflection": ("deflection", "nodes", None),
+    "rotation": ("rotation", "p2_nodes", None),
+    "displacement": ("displacement", "p2_nodes", None),
+    "curvature": ("curvature", "triangle_centroids", ["xx", "yy", "xy"]),
+    "strain": ("strain", "triangle_centroids", ["xx", "yy", "xy"]),
+    "membrane_force_per_width": ("membrane_force_per_width", "triangle_centroids", None),
+    "moment_per_width": ("moment_per_width", "triangle_centroids", None),
+    "shear_force_per_width": ("shear_force_per_width", "triangle_centroids", None),
+    "transverse_shear_strain": ("transverse_shear_strain", "triangle_centroids", None),
+    "frame_transform": (None, "triangles", None),
+    "applied_force": ("applied_force", "nodes", None),
+    "reaction_force": ("reaction_force", "nodes", None),
+}
+
+
+def _refuse(message, path=None, code="E-CONTRACT"):
+    raise DocumentError(message, path=path, code=code)
+
+
+# ----------------------------------------------------------------------------- reading
+
+def _slots(kind):
+    p = "physics.*{" + kind + "}"
+
+    def q(key, quantity, forms=("QS", "AV"), **extra):
+        return {"pattern": f"{p}.{key}", "kind": "quantity", "quantity": quantity, "forms": list(forms), **extra}
+
+    def obj(key, **extra):
+        return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], **extra}
+
+    def lst(key, **extra):
+        return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["LIST"], **extra}
+
+    def refused(key, message, code="E-CONTRACT"):
+        return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
+
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [kind], "required": True},
+           {"pattern": f"{p}.youngs_modulus", "kind": "material_property", "quantity": "youngs_modulus",
+            "forms": ["QS", "AV"]},
+           {"pattern": f"{p}.poisson_ratio", "kind": "material_property", "quantity": "poisson_ratio",
+            "forms": ["BD", "AV"]},
+           q("thickness", "thickness"), q("shear_correction_factor", "shear_correction_factor", ("BD",)),
+           lst("layers"), obj("layers[]"),
+           {"pattern": f"{p}.layers[].material", "kind": "ref", "required": True},
+           q("layers[].thickness", "thickness", required=True),
+           q("layers[].rotation", "rotation", default="0 rad", default_reason="a ply along the reference axis"),
+           q("gauge_pressure", "gauge_pressure"),
+           q("temperature_change", "temperature_change"), q("temperature_gradient", "temperature_gradient"),
+           lst("point_forces"), obj("point_forces[]"),
+           q("point_forces[].position", "position", ("SL",), required=True)]
+    if kind == PLATE:
+        out += [q("point_forces[].force", "force", required=True),
+                obj("supports", required=True),
+                {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(PLATE_SUPPORTS)},
+                obj("membrane_supports"),
+                {"pattern": f"{p}.membrane_supports.*", "kind": "enum", "values": list(MEMBRANE_SUPPORTS)},
+                refused("surface", f"a {PLATE} lies in its rectangle; a surface belongs to {SHELL}"),
+                refused("held", f"{PLATE} takes supports (and membrane_supports); held components belong to "
+                        f"{SHELL}"),
+                refused("traction", f"{PLATE} takes a gauge_pressure; a surface traction belongs to {SHELL}"),
+                refused("material_axis", f"{PLATE} measures ply rotations from x; material_axis belongs to {SHELL}")]
+    else:
+        out += [q("point_forces[].force", "force", ("SL",), required=True),
+                obj("surface", required=True),
+                {"pattern": f"{p}.surface.type", "kind": "enum", "values": list(SURFACES), "required": True},
+                q("surface.radius", "radius"),
+                q("material_axis", "material_axis", ("SL",)),
+                q("traction", "traction", ("SL",)),
+                obj("held", required=True), lst("held.*"),
+                {"pattern": f"{p}.held.*[]", "kind": "enum", "values": [*SHELL_COMPONENTS, "clamped"]},
+                refused("supports", f"{SHELL} holds global components per side (held); plate supports belong to "
+                        f"{PLATE}"),
+                refused("membrane_supports", f"{SHELL} holds global components per side (held)")]
+    out += [refused("element_order", f"{kind} uses galerkin's plate and shell elements; element_order is not "
+                    "taken"),
+            refused("prescribed_displacement", f"{kind} holds components at zero; a prescribed displacement is not "
+                    "supported in this release"),
+            refused("body_force_density", f"{kind} is loaded per mid-surface area; give a gauge_pressure"
+                    + (" or a traction" if kind == SHELL else "")),
+            refused("frequency", f"{kind} is static")]
+    return out
+
+
+def all_slots():
+    """The physics slots of both types and the document entries they share (``simcase.slots``), data only."""
+    out = _slots(PLATE) + _slots(SHELL)
+    reads = {t: ["youngs_modulus", "poisson_ratio", "linear_expansion_coefficient"] for t in TYPES}
+    out += [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": reads},
+            {"pattern": "name", "kind": "override", "default": "untitled",
+             "default_reason": "structural default: the document has no name"},
+            {"pattern": "results", "kind": "override", "default": {"save_fields": True, "plots": False},
+             "default_reason": "structural default of plate and shell documents"},
+            {"pattern": "results.save_fields", "kind": "override", "default": True,
+             "default_reason": "structural default of plate and shell documents"},
+            {"pattern": "results.plots", "kind": "override", "default": False,
+             "default_reason": "structural default of plate and shell documents (headless)"},
+            {"pattern": "study", "kind": "override", "default": {"type": "single"},
+             "default_reason": "structural default: one static solve"}]
+    return tuple(out)
+
+
+def _entry(doc):
+    name, p = next(iter(doc.si["physics"].items()))
+    return name, p, f"physics.{name}", p["type"]
+
+
+def _rectangle(doc, kind):
+    """The rectangle checks (flat block or a homogeneous version 1 2d component compiled to it)."""
+    from .steady_boundary_contract import rect_geometry_03
+    base, flat, _depth = rect_geometry_03(doc)
+    dom = flat["domain"]
+    extra = sorted(set(dom) - {"xmin", "xmax", "ymin", "ymax"})
+    if extra:
+        _refuse(f"{base}.domain: unsupported keys {extra}; a {kind} rectangle is 2D", f"{base}.domain")
+    for axis in "xy":
+        if not doc.pm(f"{base}.domain.{axis}min") < doc.pm(f"{base}.domain.{axis}max"):
+            _refuse(f"{base}.domain.{axis} extent: expected a positive extent (xmin < xmax, ymin < ymax)",
+                    f"{base}.domain.{axis}max")
+    mesh = doc.si.get("mesh") or {}
+    if "subdivision_count" not in mesh:
+        _refuse(f"mesh.subdivision_count: a {kind} rectangle needs [nx, ny]", "mesh.subdivision_count",
+                "E-KEY-MISSING")
+    extra = sorted(set(doc.data.get("mesh") or {}) - {"subdivision_count"})
+    if extra:
+        _refuse(f"mesh: a {kind} rectangle takes subdivision_count only, got {extra}", f"mesh.{extra[0]}",
+                "E-KEY-UNKNOWN")
+    counts = mesh["subdivision_count"]
+    if len(counts) != 2 or min(int(c) for c in counts) < 1:
+        _refuse("mesh.subdivision_count: expected [nx, ny], each at least 1", "mesh.subdivision_count", "E-DOMAIN")
+    if 2 * int(counts[0]) * int(counts[1]) > MAX_TRIANGLES:
+        _refuse(f"mesh.subdivision_count: at most {MAX_TRIANGLES} triangles supported", "mesh.subdivision_count",
+                "E-DOMAIN")
+    return base
+
+
+def _ply(doc, where, layer):
+    """galerkin's ``IsotropicPly`` or ``OrthotropicPly`` of one layer (refused with the ply's own message)."""
+    from galerkin.laminated_plate import IsotropicPly, OrthotropicPly
+    mname = layer["material"]
+    materials = doc.si["materials"]
+    if mname not in materials:
+        _refuse(f"layer material {mname} is not in materials (a local record)", f"{where}.material",
+                "E-MATERIAL-UNKNOWN")
+    m = materials[mname]
+    mpath = f"materials.{mname}"
+    iso = [k for k in ("youngs_modulus", "poisson_ratio") if k in m]
+    if "orthotropic" in m:
+        if iso:
+            _refuse(f"a ply material is isotropic or orthotropic: remove {iso[0]} or orthotropic",
+                    f"{mpath}.{iso[0]}")
+        o = m["orthotropic"]
+        for key in ("youngs_modulus", "poisson_ratio", "shear_modulus"):
+            if key not in o:
+                _refuse(f"an orthotropic ply needs {key}", f"{mpath}.orthotropic.{key}", "E-KEY-MISSING")
+        for key, n in (("youngs_modulus", 2), ("shear_modulus", 3), ("linear_expansion_coefficient", 2)):
+            if key in o and len(o[key]) != n:
+                _refuse(f"give {n} values ({'E1, E2' if n == 2 and key == 'youngs_modulus' else ''}"
+                        f"{'G12, G13, G23' if n == 3 else ''}{'alpha1, alpha2' if key[0] == 'l' else ''})",
+                        f"{mpath}.orthotropic.{key}")
+        kw = dict(thickness=float(layer["thickness"]), youngs_modulus=tuple(float(v) for v in o["youngs_modulus"]),
+                  poisson_ratio=float(o["poisson_ratio"]), shear_modulus=tuple(float(v) for v in o["shear_modulus"]),
+                  rotation=float(layer.get("rotation", 0.0)))
+        if "linear_expansion_coefficient" in o:
+            kw["linear_expansion_coefficient"] = tuple(float(v) for v in o["linear_expansion_coefficient"])
+        make = OrthotropicPly
+    else:
+        if len(iso) != 2:
+            _refuse("a ply material gives youngs_modulus and poisson_ratio (isotropic) or orthotropic",
+                    f"{mpath}.youngs_modulus" if "youngs_modulus" not in m else f"{mpath}.poisson_ratio",
+                    "E-PROPERTY-MISSING")
+        kw = dict(thickness=float(layer["thickness"]), youngs_modulus=float(m["youngs_modulus"]),
+                  poisson_ratio=float(m["poisson_ratio"]))
+        if "linear_expansion_coefficient" in m:
+            kw["linear_expansion_coefficient"] = float(m["linear_expansion_coefficient"])
+        make = IsotropicPly
+    try:
+        return make(**kw)
+    except (TypeError, ValueError) as exc:
+        _refuse(f"{mpath}: galerkin cannot use this ply: {exc}", mpath, "E-DOMAIN")
+
+
+def plies(doc):
+    name, p, path, kind = _entry(doc)
+    return [_ply(doc, f"{path}.layers[{i}]", layer) for i, layer in enumerate(p.get("layers") or [])]
+
+
+def validate_shell(doc) -> None:
+    if doc.si is None:
+        _refuse(f"{PLATE} and {SHELL} read format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics",
+                "E-FORMAT")
+    doc.sole_physics()
+    name, p, path, kind = _entry(doc)
+    if not isinstance(name, str) or not name.isidentifier():
+        _refuse("physics: name must be an identifier", path)
+    extra = sorted(set(p) - ENTRY_KEYS[kind])
+    if extra:
+        _refuse(f"{kind} does not take {extra[0]}", f"{path}.{extra[0]}", "E-KEY-UNKNOWN")
+    _rectangle(doc, kind)
+    layered = bool(p.get("layers"))
+    if layered:
+        for key in ("thickness", "youngs_modulus", "poisson_ratio"):
+            if key in p:
+                _refuse(f"a laminate takes its section from layers; remove {key} (or give no layers for an "
+                        "isotropic section)", f"{path}.{key}")
+        plies(doc)
+    else:
+        if "layers" in p:
+            _refuse("give at least one layer, or no layers for an isotropic section", f"{path}.layers", "E-DOMAIN")
+        for key in ("thickness", "youngs_modulus", "poisson_ratio"):
+            if key not in p:
+                _refuse(f"an isotropic {kind} needs {key} (or give layers)", f"{path}.{key}", "E-KEY-MISSING")
+        if not p["thickness"] > 0 or not p["youngs_modulus"] > 0:
+            key = "thickness" if not p["thickness"] > 0 else "youngs_modulus"
+            _refuse("must be positive", f"{path}.{key}", "E-DOMAIN")
+        if doc.si.get("materials"):
+            _refuse(f"materials: an isotropic {kind} gives its material on the physics entry; materials hold the "
+                    "plies of layers", "materials")
+        for key in ("temperature_change", "temperature_gradient"):
+            if key in p:
+                _refuse(f"a temperature load needs layers (the plies give the expansion coefficients)",
+                        f"{path}.{key}")
+    if "shear_correction_factor" in p and not p["shear_correction_factor"] > 0:
+        _refuse("must be positive", f"{path}.shear_correction_factor", "E-DOMAIN")
+    if kind == PLATE:
+        supports = p.get("supports") or {}
+        for group, keys in (("supports", supports), ("membrane_supports", p.get("membrane_supports") or {})):
+            for side in keys:
+                if side not in SIDES:
+                    _refuse(f"a rectangle has the sides {list(SIDES)}", f"{path}.{group}.{side}",
+                            "E-SELECTION-UNKNOWN")
+        if p.get("membrane_supports") and not layered:
+            _refuse("membrane supports hold the in-plane displacement of a laminate; an isotropic plate solves no "
+                    "in-plane displacement (give layers)", f"{path}.membrane_supports")
+        for i, pf in enumerate(p.get("point_forces") or []):
+            if len(pf["position"]) != 2:
+                _refuse("give the position [x, y] in the plate's plane", f"{path}.point_forces[{i}].position")
+    else:
+        surface = p["surface"]
+        stype = surface["type"]
+        if stype == "plane":
+            if "radius" in surface:
+                _refuse("a plane has no radius", f"{path}.surface.radius", "E-KEY-UNKNOWN")
+        else:
+            if "radius" not in surface:
+                _refuse(f"a {stype} needs its radius", f"{path}.surface.radius", "E-KEY-MISSING")
+            radius = float(surface["radius"])
+            if not radius > 0:
+                _refuse("must be positive", f"{path}.surface.radius", "E-DOMAIN")
+            grid = views.rectangle_mesh(doc, "corners")
+            (x0, y0), (x1, y1) = grid.origin, grid.upper
+            limit = np.pi * radius * (1 + 1e-12)
+            if stype == "cylinder" and (abs(y0) > limit or abs(y1) > limit):
+                _refuse(f"the cylinder's arc length v runs from -pi R to pi R ({limit:.6g} m): ymin and ymax must "
+                        "lie in it", f"{path}.surface.radius", "E-DOMAIN")
+            if stype == "sphere" and (x0 < -1e-12 * radius or x1 > limit or abs(y0) > limit or abs(y1) > limit):
+                _refuse(f"the sphere's u (colatitude arc) runs from 0 to pi R and v from -pi R to pi R "
+                        f"({limit:.6g} m)", f"{path}.surface.radius", "E-DOMAIN")
+        if layered and "material_axis" not in p:
+            _refuse("a laminated shell needs material_axis (the direction the ply rotations are measured from)",
+                    f"{path}.material_axis", "E-KEY-MISSING")
+        if "material_axis" in p:
+            if not layered:
+                _refuse("material_axis orients the plies of layers; an isotropic shell takes none",
+                        f"{path}.material_axis")
+            axis = np.asarray(p["material_axis"], dtype=float)
+            if axis.shape != (3,) or not np.linalg.norm(axis) > 0:
+                _refuse("give a nonzero direction [x, y, z]", f"{path}.material_axis")
+        if "traction" in p and len(p["traction"]) != 3:
+            _refuse("give the traction [x, y, z] (Pa per mid-surface area)", f"{path}.traction")
+        for side, comps in (p.get("held") or {}).items():
+            if side not in SIDES:
+                _refuse(f"a rectangle has the sides {list(SIDES)}", f"{path}.held.{side}", "E-SELECTION-UNKNOWN")
+            if not comps or ("clamped" in comps and len(comps) > 1) or len(set(comps)) != len(comps):
+                _refuse('give ["clamped"] or distinct components of ux, uy, uz, rx, ry, rz', f"{path}.held.{side}")
+        for i, pf in enumerate(p.get("point_forces") or []):
+            if len(pf["position"]) != 3 or len(pf["force"]) != 3:
+                key = "position" if len(pf["position"]) != 3 else "force"
+                _refuse("give [x, y, z]", f"{path}.point_forces[{i}].{key}")
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f'study: {kind} supports only {{"type": "single"}}', "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {kind} is headless; plots=true is not supported", "results.plots")
+
+
+# ----------------------------------------------------------------------------- the solves
+
+def surface_map(surface):
+    """``points (n, 2) -> (n, 3)`` of the parameter rectangle onto a surface (u, v lengths in m)."""
+    stype = surface["type"]
+    if stype == "plane":
+        return lambda q: np.stack([q[:, 0], q[:, 1], np.zeros(len(q))], 1)
+    radius = float(surface["radius"])
+    if stype == "cylinder":
+        return lambda q: np.stack([q[:, 0], radius * np.sin(q[:, 1] / radius), radius * np.cos(q[:, 1] / radius)], 1)
+    return lambda q: np.stack([radius * np.sin(q[:, 0] / radius) * np.cos(q[:, 1] / radius),
+                               radius * np.sin(q[:, 0] / radius) * np.sin(q[:, 1] / radius),
+                               radius * np.cos(q[:, 0] / radius)], 1)
+
+
+def build_mesh(doc):
+    """The plate's ``galerkin.Mesh`` or the shell's ``ShellMesh`` of a validated document."""
+    name, p, path, kind = _entry(doc)
+    if kind == PLATE:
+        from .mechanics import build_rectangle
+        return build_rectangle(doc)
+    from galerkin.mesh import parametric_shell_mesh
+    grid = views.rectangle_mesh(doc, "corners")
+    (x0, y0), (x1, y1) = grid.origin, grid.upper
+    nx, ny = grid.subdivisions
+    return parametric_shell_mesh(surface_map(p["surface"]), u_range=(x0, x1), v_range=(y0, y1), nx=nx, ny=ny)
+
+
+def _vertex(mesh, position, where):
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    target = np.asarray([float(v) for v in position])
+    distance = np.linalg.norm(nodes - target, axis=1)
+    k = int(np.argmin(distance))
+    scale = float(np.ptp(nodes, axis=0).max())
+    if distance[k] > VERTEX_TOLERANCE * scale:
+        _refuse(f"no mesh vertex at {target.tolist()} m (the nearest is {distance[k]:.3g} m away); put point forces "
+                "on grid vertices", where)
+    return k
+
+
+def solver_inputs(doc, mesh):
+    """``(engine function name, keyword arguments)`` of the galerkin call for a validated document."""
+    name, p, path, kind = _entry(doc)
+    layered = bool(p.get("layers"))
+    kw = {}
+    if layered:
+        kw["layers"] = plies(doc)
+    else:
+        kw.update(youngs_modulus=float(p["youngs_modulus"]), poisson_ratio=float(p["poisson_ratio"]),
+                  thickness=float(p["thickness"]))
+    if "shear_correction_factor" in p:
+        kw["shear_correction_factor"] = float(p["shear_correction_factor"])
+    if "gauge_pressure" in p:
+        kw["gauge_pressure"] = float(p["gauge_pressure"])
+    for key in ("temperature_change", "temperature_gradient"):
+        if key in p:
+            kw[key] = float(p[key])
+    forces = {}
+    for i, pf in enumerate(p.get("point_forces") or []):
+        k = _vertex(mesh, pf["position"], f"{path}.point_forces[{i}].position")
+        if k in forces:
+            _refuse("two point forces at one vertex; give their sum", f"{path}.point_forces[{i}].position")
+        forces[k] = float(pf["force"]) if kind == PLATE else tuple(float(v) for v in pf["force"])
+    if forces:
+        kw["force"] = forces
+    if kind == PLATE:
+        kw["supports"] = dict(p["supports"])
+        if p.get("membrane_supports"):
+            kw["membrane_supports"] = dict(p["membrane_supports"])
+        return ("solve_laminated_plate" if layered else "solve_mindlin_plate"), kw
+    if "traction" in p:
+        kw["traction"] = tuple(float(v) for v in p["traction"])
+    if layered:
+        kw["material_axis"] = tuple(float(v) for v in p["material_axis"])
+    kw["held"] = {side: ("clamped" if list(comps) == ["clamped"] else tuple(comps))
+                  for side, comps in p["held"].items()}
+    return ("solve_laminated_shell" if layered else "solve_shell"), kw
+
+
+def _engine(function):
+    import galerkin.laminated_plate as lp
+    import galerkin.mindlin_plate as mp
+    import galerkin.shell as sh
+    return {"solve_mindlin_plate": mp.solve_mindlin_plate, "solve_laminated_plate": lp.solve_laminated_plate,
+            "solve_shell": sh.solve_shell, "solve_laminated_shell": sh.solve_laminated_shell}[function]
+
+
+def run_shell(doc, verbose=True):
+    doc.validate()
+    doc = doc.copy()
+    doc.validate()
+    name, p, path, kind = _entry(doc)
+    t0 = time.perf_counter()
+    mesh = build_mesh(doc)
+    function, kw = solver_inputs(doc, mesh)
+    t_mesh = time.perf_counter() - t0
+    t0 = time.perf_counter()
+    try:
+        solved = _engine(function)(mesh, **kw)
+    except ValueError as exc:
+        raise DocumentError(f"{path}: the {kind} solve refused the document: {exc}", path=path,
+                            code="E-CONTRACT") from exc
+    result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": time.perf_counter() - t0})
+    peak = result.peak()
+    printed = [doc.summary(), f"{function}: {len(mesh.triangles)} triangles; largest |displacement| {peak:.6g} m; "
+               f"strain energy {float(solved.strain_energy):.6g} J"]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+# ----------------------------------------------------------------------------- the result
+
+class ShellRunResult:
+    """The result of a ``mechanics.plate2d`` or ``mechanics.shell3d`` run: the mesh (metres), galerkin's result
+    (``solved``: ``MindlinPlateResult``, ``LaminatedPlateResult`` or ``ShellResult``), the engine function and its
+    keyword arguments."""
+
+    def __init__(self, doc, mesh, solved, function, inputs, timings):
+        self.doc = doc
+        self.mesh = mesh
+        self.solved = solved
+        self.function = function
+        self.inputs = inputs
+        self.timings = timings
+        self.log = []
+        self.physics_type = _entry(doc)[3]
+        self.result_format = RESULT_FORMATS[self.physics_type]
+        self.field_layout = FIELD_LAYOUTS[self.physics_type]
+
+    def peak(self) -> float:
+        s = self.solved
+        if self.physics_type == PLATE:
+            return float(np.max(np.abs(s.deflection)))
+        return float(np.max(np.linalg.norm(s.displacement[:len(self.mesh.nodes)], axis=1)))
+
+    def arrays(self) -> dict:
+        s = self.solved
+        out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+               "triangles": np.asarray(self.mesh.triangles, dtype=np.int64),
+               "edges": np.asarray(s.edges, dtype=np.int64)}
+        for key in ("deflection", "rotation", "displacement", "curvature", "strain", "membrane_force_per_width",
+                    "moment_per_width", "shear_force_per_width", "transverse_shear_strain"):
+            if hasattr(s, key):
+                out[key] = np.asarray(getattr(s, key), dtype=float)
+        if hasattr(s, "frame"):
+            out["frame_transform"] = np.asarray(s.frame, dtype=float)
+        out["applied_force"] = np.asarray(s.applied_force, dtype=float)
+        out["reaction_force"] = np.asarray(s.reaction_force, dtype=float)
+        return out
+
+    def laminate(self):
+        """galerkin's ``LaminateStiffness`` of the layers (None for an isotropic section)."""
+        if "layers" not in self.inputs:
+            return None
+        from galerkin.laminated_plate import laminate_stiffness
+        kw = {k: self.inputs[k] for k in ("shear_correction_factor",) if k in self.inputs}
+        return laminate_stiffness(self.inputs["layers"], **kw)
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo = results_common.value_object
+        doc = self.doc
+        name, p, path, kind = _entry(doc)
+        arrays = self.arrays()
+        fields = {k: {"quantity": FIELDS[k][0], "location": FIELDS[k][1], "shape": list(a.shape),
+                      "components": FIELDS[k][2]} for k, a in arrays.items()}
+        maps = results_common.field_maps(fields)
+        del maps["field_time_axes"]
+        s = self.solved
+        result = {"name": doc.si["name"], "physics_name": name, "physics_type": kind,
+                  **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
+                                            timing_=results_common.timing(self.timings["mesh"],
+                                                                          self.timings["solve"])),
+                  **maps,
+                  "engine": f"galerkin.{'shell' if kind == SHELL else self.function.split('solve_')[1]}."
+                            f"{self.function}",
+                  "mesh": {"nodes": int(len(self.mesh.nodes)), "triangles": int(len(self.mesh.triangles)),
+                           "edges": int(len(s.edges))},
+                  "study": {"type": "single"},
+                  "strain_energy": vo(float(s.strain_energy), "strain_energy"),
+                  "maximum_displacement": vo(self.peak(), "maximum_displacement"),
+                  "reaction_force_total": [float(v) for v in np.atleast_1d(
+                      np.sum(np.asarray(s.reaction_force), axis=0))]}
+        if kind == SHELL:
+            result["surface"] = dict(p["surface"])
+        stiffness = self.laminate()
+        if stiffness is not None:
+            result["layers"] = [{"material": layer["material"], "thickness": vo(float(layer["thickness"]), "thickness"),
+                                 "rotation": vo(float(layer.get("rotation", 0.0)), "rotation")}
+                                for layer in p["layers"]]
+            result["laminate"] = {key: [[float(v) for v in row] for row in np.asarray(getattr(stiffness, key))]
+                                  for key in ("extensional_stiffness", "coupling_stiffness", "bending_stiffness",
+                                              "transverse_shear_stiffness")}
+        results_common.dumps_summary(result)
+        return result
+
+    def _array_items(self):
+        yield from self.arrays().items()
+
+    def save(self, outdir):
+        """``summary.json``, ``fields.npz`` (with ``result_format``, ``field_layout`` and ``metadata_json``),
+        ``model.json`` and ``log.txt``, written as ``joule.steady3d`` writes them."""
+        from . import results_common
+        from .joule3d import _write_npz
+        from .thermal import _OwnedOutput, model_bytes_03
+        owned = _OwnedOutput(outdir)
+        try:
+            owned.write(".incomplete", lambda f: f.write(b"incomplete plate or shell result\n"))
+            summary = self.summary()
+            encoded = results_common.dumps_summary(summary).encode("utf-8")
+            model = model_bytes_03(self.doc)
+            owned.write("model.json", lambda f: f.write(model))
+            owned.write("log.txt", lambda f: f.write(("\n".join(self.log) + "\n").encode("utf-8")))
+            if self.doc.si["results"]["save_fields"]:
+                extra = {"result_format": self.result_format, "field_layout": self.field_layout,
+                         "metadata_json": results_common.metadata_json(summary)}
+                owned.write("fields.npz", lambda f: _write_npz(f, self._array_items(), extra))
+            owned.write("summary.json", lambda f: f.write(encoded))
+            owned.finish()
+        except Exception:
+            owned.cleanup()
+            raise
+        finally:
+            owned.close()
+        return owned.path
+
+
+def summary_shell(doc) -> str:
+    doc.validate()
+    from .thermal import _authored
+    name, p, path, kind = _entry(doc)
+    section = (f"{len(p['layers'])} ply laminate" if p.get("layers") else
+               f"isotropic, thickness {_authored(doc, f'{path}.thickness')}")
+    nx, ny = (int(v) for v in doc.si["mesh"]["subdivision_count"])
+    what = "a plate in its rectangle" if kind == PLATE else f"a {p['surface']['type']} shell over its rectangle"
+    out = [f'{doc.si["name"]} (openphysics 0.3)',
+           f"  physics {name}: {kind}, {what}; {section}; {nx} x {ny} cells ({2 * nx * ny} triangles)"]
+    held = p.get("supports") if kind == PLATE else p.get("held")
+    out.append("  " + ("supports " if kind == PLATE else "held ") + ", ".join(
+        f"{side} {v if isinstance(v, str) else '/'.join(v)}" for side, v in (held or {}).items()))
+    loads = [k for k in ("gauge_pressure", "traction", "point_forces", "temperature_change", "temperature_gradient")
+             if k in p]
+    out.append("  loads " + (", ".join(loads) if loads else "none"))
+    out.append(f"  result: {RESULT_FORMATS[kind]}; layout: {FIELD_LAYOUTS[kind]}")
+    return "\n".join(out)
+
+
+KIND = register(PhysicsKind(
+    name=KIND_NAME, types=frozenset(TYPES), precedence=59,
+    validate=validate_shell, run=run_shell, summary=summary_shell,
+    result_types=(ShellRunResult,), fresh_output=True,
+    stage_refusal="{stage} is an EM 2D stage; use run(document) for mechanics.plate2d and mechanics.shell3d",
+    slots=all_slots(), forms_03=frozenset({"rect"})))
+KINDS = (KIND,)

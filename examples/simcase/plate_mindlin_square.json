@@ -1,0 +1,36 @@
+{
+  "openphysics": "0.3",
+  "name": "Clamped steel square plate under pressure",
+  "geometry": {
+    "length_unit": "m",
+    "depth": null,
+    "domain": {
+      "xmin": 0,
+      "xmax": 1,
+      "ymin": 0,
+      "ymax": 1
+    }
+  },
+  "materials": {},
+  "mesh": {
+    "subdivision_count": [
+      16,
+      16
+    ]
+  },
+  "physics": {
+    "plate": {
+      "type": "mechanics.plate2d",
+      "youngs_modulus": "200 GPa",
+      "poisson_ratio": 0.3,
+      "thickness": "10 mm",
+      "supports": {
+        "left": "clamped",
+        "right": "clamped",
+        "bottom": "clamped",
+        "top": "clamped"
+      },
+      "gauge_pressure": "10 kPa"
+    }
+  }
+}

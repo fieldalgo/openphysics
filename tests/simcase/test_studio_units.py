@@ -54,7 +54,8 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "mechanics.vibroacoustic3d", "piezoelectric.static3d", "acoustics.pressure3d", "acoustics.modes3d",
             "em.induction_heating3d", "piezoelectric.modes3d",
             "piezoelectric.harmonic3d", "em.magnetostatics3d", "em.eddy_current3d",
-            "em.driven3d", "mechanics.topology3d", "em.transient_eddy2d"}
+            "em.driven3d", "mechanics.topology3d", "em.transient_eddy2d", "mechanics.plate2d",
+            "mechanics.shell3d"}
 
 
 @pytest.fixture
