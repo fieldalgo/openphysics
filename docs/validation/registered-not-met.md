@@ -825,6 +825,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D J2 (von Mises) plasticity: not established: "the cap without the plastic term is not caught"
 
+### [poroelasticity.md](../packages/galerkin/poroelasticity.md)
+
+- **Item** ([Validation](../packages/galerkin/poroelasticity.md#validation)): Gate: B6; Check: fluid and force balances, every step, on T, M, the manufactured runs and SK; Bound: ≤ 1e-10 of the step's own absolute sum (registered); Measured: under the registered normalization T3's drained steps read 1.0 (every term at rounding): **registered, not met** for those steps, met everywhere else; with the run-wide normalization of `fluid_balance_residual`, chosen after this result (post hoc), all within the bound
+  - **Cause:** "every term at rounding"
+  - **Next action:** not documented
+  - **Impact:** 2D quasi-static poroelasticity (Biot), plane strain: not established: "T3's drained steps read 1.0"
+- **Item** ([Validation](../packages/galerkin/poroelasticity.md#validation)): - I2 the `alpha p` sign flipped, required to fail T1 or M1 by ≥ 10×: **registered, not met** (no factor measurable; caught by refusal: both T1 and M1 refuse the first step as singular).
+  - **Cause:** "refuse the first step as singular"
+  - **Next action:** not documented
+  - **Impact:** 2D quasi-static poroelasticity (Biot), plane strain: not established: "no factor measurable"
+
 ### [public_benchmarks.md](../packages/galerkin/public_benchmarks.md)
 
 - **Item** ([NAFEMS LE10: thick plate under pressure (3D)](../packages/galerkin/public_benchmarks.md#nafems-le10-thick-plate-under-pressure-3d)): Criterion: LE10-b; Registered: Richardson value (n = 2, 4, 8) within 1 % of −5.38; Measured: −5.562 MPa (3.4 %), order 0.51; Verdict: **registered, not met**

@@ -2039,10 +2039,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert {"minimum_concentration", "maximum_concentration"} <= names
     # refsol.poroelasticity adds permeability, biot_coefficient and storage_coefficient (api) and pore_pressure
     # (output): 505 and 669 until then.
-    # (api): 478 and 632 until then. refsol.poroelasticity adds permeability, biot_coefficient and
-    # storage_coefficient (api) and pore_pressure (output): 480 and 634 until then. galerkin's porous flow and
-    # poroelasticity add the bases of POROELASTICITY_MENUS and POROELASTICITY_OUTPUT_ONLY, the roles prescribed_ and
-    # initial_pore_pressure and the outward_ direction of volumetric_flow_rate_per_depth: 484 and 638 until then.
+    # galerkin's porous flow and poroelasticity add the bases of POROELASTICITY_MENUS and POROELASTICITY_OUTPUT_ONLY,
+    # the roles prescribed_ and initial_pore_pressure and the outward_ direction of volumetric_flow_rate_per_depth:
+    # 509 and 673 until then.
     assert len(units._ENTRIES) == 522 and len(names) == 691
 
 

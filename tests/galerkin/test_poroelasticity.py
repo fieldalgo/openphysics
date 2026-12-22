@@ -368,3 +368,26 @@ def test_g2_refusals():
         solve_poroelasticity(mesh, **{**base, "permeability": [[1e-12, 0.0], [0.0, 0.0]]})
     with pytest.raises(ValueError, match="two different"):
         solve_poroelasticity(mesh, **{**base, "prescribed_pore_pressure": {"top": 0.0, "left": 1.0}})
+
+
+def test_tiny_graded_steps_equal_the_scaled_problem():
+    # Review: the factor cache keys dt relatively; 1e-16 and 3e-16 s steps against time scaled by 1e16
+    # (permeability scaled by 1e-16).
+    mesh = rectangle_mesh(2 * H / 8, H, 2, 8)
+    kw = dict(youngs_modulus=1e7, poisson_ratio=0.25, biot_coefficient=1.0, storage_coefficient=2e-8,
+              dynamic_viscosity=1e-3, time_integration="backward_euler",
+              prescribed_displacement={("left", 0): 0.0, ("right", 0): 0.0, ("bottom", 0): 0.0, ("bottom", 1): 0.0},
+              prescribed_pore_pressure={"top": 0.0}, traction={"top": (0.0, -SIGMA)})
+    small = solve_poroelasticity(mesh, permeability=1e3, time=[0.0, 1e-16, 4e-16, 5e-16], **kw)   # c dt ~ h^2
+    scaled = solve_poroelasticity(mesh, permeability=1e-13, time=[0.0, 1.0, 4.0, 5.0], **kw)
+    assert not np.allclose(small.pore_pressure[2], small.pore_pressure[1], rtol=1e-6)
+    assert np.max(np.abs(small.pore_pressure - scaled.pore_pressure)) <= 1e-12 * SIGMA
+    assert np.max(np.abs(small.displacement - scaled.displacement)) <= 1e-12 * np.max(np.abs(scaled.displacement))
+
+
+def test_shared_displacement_values_are_compared_relatively():
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    with pytest.raises(ValueError, match="two different"):
+        solve_poroelasticity(mesh, **TZ, time=[0.0, 1.0], prescribed_pore_pressure={"top": 0.0},
+                             prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 1.0e-9,
+                                                      ("left", 0): 0.0, ("left", 1): 1.0005e-9})

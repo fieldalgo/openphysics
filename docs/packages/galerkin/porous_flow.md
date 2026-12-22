@@ -35,7 +35,7 @@ from galerkin.porous_flow import solve_darcy, solve_transient_darcy
 | `initial_pore_pressure` | Transient only: Pa, a scalar, or `(n,)` at the pressure dofs (`n = N`, or `N + E` with P2). |
 
 **Shared corners.** Two tags that meet at a node may both prescribe the pressure there only if their values agree
-(the same constant, or callbacks that give the same value). Otherwise the solve is refused. A prescribed row's
+to 1e-12 of the larger of the two (an exact zero agrees only with zero). Otherwise the solve is refused. A prescribed row's
 residual is split equally among the tags that prescribe it. A flux tag reports its integrated given flux. So the
 per-tag flow rates always sum to the source rate (steady) or to the source rate minus the storage rate
 (transient).
@@ -74,6 +74,12 @@ Element matrices of the conductance are built with their diagonal set to minus t
 so constants are in the kernel exactly. The step is solved after symmetric diagonal equilibration. Then it is
 refined in long double, with the conductance product in difference form `sum_j H_ij (p_j − p_i)`. That way a large
 absolute pressure level (for example 1e5 Pa) does not enter the flow rates through rounding.
+
+**Extended precision.** The refinement runs in `np.longdouble`. Where that type is plain double (Windows, and
+macOS on ARM), the refinement is plain double and the balances can be larger. Emulating that here (long double
+set to double), every gate held except the fluid balance of B3's undrained step (dt = 1e-10), which read 1.7e-9
+for its 1e-10 bound. The exact gates at 1e-12 (D1, D3, D5, B5, SH and the corner tag sums) passed in the
+emulation but are the ones nearest their bounds. The platform runs will give the numbers; no bound is changed.
 
 ## Validation
 

@@ -363,7 +363,8 @@ def _agree(first, second):
 
     def both(points, normals, t):
         a, b = f1(points, normals, t), f2(points, normals, t)
-        if not np.allclose(a, b, rtol=1e-12, atol=1e-12 * max(1.0, float(np.max(np.abs(a))))):
+        a_, b_ = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+        if not np.all(np.abs(a_ - b_) <= 1e-12 * np.maximum(np.abs(a_), np.abs(b_))):   # relative; 0 equals only 0
             raise ValueError(f"a dof is given two different prescribed values: {float(a[0])!r} from {s1} and "
                              f"{float(b[0])!r} from {s2}")
         return a
@@ -397,6 +398,12 @@ def time_grid(time, scheme):
             raise ValueError("time_integration='bdf2' needs a uniform time grid (relative spread <= 1e-12); "
                              "use 'backward_euler' for a graded grid")
     return t
+
+
+def step_key(dt, a0):
+    """The factor-cache key of a step: dt to 13 significant digits (relative, so steps of any size are told
+    apart, and the rounding spread of a uniform grid shares one factor) and a0."""
+    return (float(f"{dt:.13g}"), a0)
 
 
 def coefficients(scheme, step):

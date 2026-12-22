@@ -272,3 +272,27 @@ def test_refusals():
         solve_transient_darcy(mesh, permeability=1e-12, dynamic_viscosity=MU, storage_coefficient=0.0,
                               time=[0.0, 1.0], initial_pore_pressure=0.0, prescribed_pore_pressure={},
                               inward_volumetric_flux={"left": 1.0})
+
+
+# -- factor cache and shared values (review) -----------------------------------------------------------------------
+
+def test_tiny_graded_steps_equal_the_scaled_problem():
+    # Steps of 1e-16 and 3e-16 s get their own factors: the same problem in time scaled by 1e16 (permeability
+    # scaled by 1e-16, so (a0/dt) S M + H scales as a whole) gives the same pressures.
+    mesh = rectangle_mesh(1.0, 0.5, 6, 3)
+    kw = dict(dynamic_viscosity=MU, storage_coefficient=2e-8, initial_pore_pressure=1e4,
+              prescribed_pore_pressure={"left": 0.0}, time_integration="backward_euler")
+    small = solve_transient_darcy(mesh, permeability=1e3, time=[0.0, 1e-16, 4e-16, 5e-16], **kw)   # c dt ~ h^2
+    scaled = solve_transient_darcy(mesh, permeability=1e-13, time=[0.0, 1.0, 4.0, 5.0], **kw)
+    assert np.max(np.abs(small.pore_pressure - scaled.pore_pressure)) <= 1e-12 * 1e4
+    assert not np.allclose(small.pore_pressure[2], small.pore_pressure[1], rtol=1e-6)
+
+
+def test_shared_corner_values_are_compared_relatively():
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    with pytest.raises(ValueError, match="two different"):
+        solve_darcy(mesh, permeability=1e-12, dynamic_viscosity=MU,
+                    prescribed_pore_pressure={"left": 1.0e-9, "bottom": 1.0005e-9})
+    r = solve_darcy(mesh, permeability=1e-12, dynamic_viscosity=MU,
+                    prescribed_pore_pressure={"left": 1.0e-9, "bottom": 1.0e-9 * (1 + 1e-14)})
+    assert np.all(np.isfinite(r.pore_pressure))
