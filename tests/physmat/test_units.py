@@ -1256,7 +1256,8 @@ PHASE3_L3_OUTPUT_ONLY = {"electric_flux_density": "C/m^2", "applied_charge_per_d
 OUTPUT_AND_API = ("unnormalized_electric_field", "unnormalized_electric_field_line_integral", "resonant_frequency",
                   "wavenumber_squared", "magnetic_field",       # magnetic_field: the H column of a BHCurve table
                   "surface_charge_density",                     # also a boundary charge load of galerkin.piezoelectric
-                  "plastic_strain")                             # also the history of galerkin.fatigue.coffin_manson_damage
+                  "plastic_strain",                             # also the history of galerkin.fatigue.coffin_manson_damage
+                  "electrode_potential")                        # also the applied potential of galerkin.electrochemistry
 # The registry addition of L3 commit 11d0 (spec rule R(3), map M3 Q18's first name): the fiber core and
 # scattering cylinder radii.
 PHASE3_L3_RADIUS_MENUS = {"radius": L_MENU}
@@ -1329,6 +1330,14 @@ RANS_MENUS = {"spalart_allmaras_working_variable": ("m^2/s",), "spalart_allmaras
 ROTATING_MACHINE_MENUS = {"rotor_angle": ("deg", "rad")}
 # The registry additions of galerkin.level_set (api inputs; the level set is also a result, with an initial_ role).
 LEVEL_SET_MENUS = {"level_set": ("mm", "m"), "surface_tension": ("mN/m", "N/m"), "advection_velocity": ("mm/s", "m/s")}
+# The registry additions of galerkin.electrochemistry (api inputs; concentration is also a result, with initial_,
+# prescribed_ and reference_ roles; species_flux has the inward_ direction) and its output species_rate_per_depth.
+ELECTROCHEMISTRY_MENUS = {"concentration": ("mol/m^3",), "diffusion_coefficient": ("m^2/s",),
+                          "species_flux": ("mol/(m^2 s)",), "species_source_density": ("mol/(m^3 s)",),
+                          "exchange_current_density": ("A/m^2", "mA/cm^2", "A/cm^2"),
+                          "anodic_transfer_coefficient": ("1",), "cathodic_transfer_coefficient": ("1",),
+                          "charge_number": ("1",), "equilibrium_potential": ("mV", "V")}
+ELECTROCHEMISTRY_OUTPUT_ONLY = {"species_rate_per_depth": "mol/(m s)"}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -1486,7 +1495,8 @@ def test_r11_every_menu_equals_the_design_table():
               CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS, RESPONSE_SPECTRUM_MENUS,
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
               PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
-              ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS)
+              ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
+              ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1501,7 +1511,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **HYPERELASTICITY_DOCUMENT_MENUS, **CONTACT_DOCUMENT_MENUS,
                        **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS, **RESPONSE_SPECTRUM_MENUS,
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
-                       **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS}.items():
+                       **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS,
+                       **ELECTROCHEMISTRY_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1517,7 +1528,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **PHASE_CHANGE_OUTPUT_ONLY, **PLASTICITY_DOCUMENT_OUTPUT_ONLY,
                        **HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, **CONTACT_DOCUMENT_OUTPUT_ONLY,
                        **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
-                       **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY}.items():
+                       **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1954,7 +1965,14 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("advection_velocity").places == ("api",)
     # galerkin.topology_optimization3d's MMA step adds optimality_residual (output) and optimality_tolerance
     # (api): 478 and 632 until then.
-    assert len(units._ENTRIES) == 480 and len(names) == 634
+    # galerkin.electrochemistry adds concentration (api, result; initial_, prescribed_ and reference_ roles),
+    # diffusion_coefficient, species_flux (inward_), species_source_density, exchange_current_density, the anodic and
+    # cathodic transfer coefficients, charge_number, equilibrium_potential (api), species_rate_per_depth (result,
+    # inward_) and the api place of electrode_potential: 480 and 634 until then.
+    assert units.quantity("prescribed_concentration").places == ("api", "result")
+    assert units.quantity("inward_species_flux").unit == "mol/(m^2 s)"
+    assert units.quantity("electrode_potential").places == ("api", "result")
+    assert len(units._ENTRIES) == 490 and len(names) == 649
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
