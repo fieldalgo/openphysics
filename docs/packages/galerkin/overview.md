@@ -57,6 +57,7 @@ references and fixed thresholds.
 | 3D time-harmonic eddy currents (A*–V) on lowest-order Nédélec tetrahedra (internal module, `exp(+j omega t)`): voltage-driven solid conductors or an applied wall field, the impedance matrix `Z = R + j omega L`, loss and B; the gauge tree runs through air only | `galerkin.eddy_current3d.solve_eddy_current_3d` | [Contract and validation](eddy_current_3d.md) | — |
 | 3D transient (time-domain) eddy currents (A*) on lowest-order Nédélec tetrahedra (internal module): BDF2 or backward Euler from rest, voltage- or current-driven solid conductors, current- or voltage-driven stranded coils with a resistance, time-dependent wall fields; fields, currents, voltages, loss and energy as time series | `galerkin.transient_eddy_current3d.solve_transient_eddy_current_3d` | [Contract and validation](transient_eddy_current_3d.md) | — |
 | Axisymmetric time-harmonic eddy currents (`A_phi`, full revolution): the impedance matrix `Z = R - i omega L` of stranded coaxial coils over conducting plates, cylinders and rings, induced current density, loss and energy; an optional uniform axial applied field | `galerkin.eddy_current_axisymmetric.coil_impedance_matrix`, `solve_axisymmetric_eddy_current` | [Contract and validation](eddy_current_axisymmetric.md) | — |
+| Lumped circuits (R, L, C, sources, diodes, timed switches) solved together with 3D transient eddy currents (internal module): stranded coils and solid conductors of the Nédélec engine | `galerkin.circuit_eddy_current3d.solve_circuit_eddy_current_3d` | [Contract and validation](circuit_eddy_current_3d.md) | — |
 | 2D transient (time-domain) eddy currents, planar `A_z` and axisymmetric `A_phi`: BDF2 or backward Euler from rest, current- or voltage-driven planar conductors with time-varying flux walls, current- or voltage-driven stranded coils with a winding resistance; fields, currents, voltages, loss and energy as time series | `galerkin.transient_eddy_current.solve_transient_eddy_current`, `solve_transient_axisymmetric_eddy_current` | [Contract and validation](transient_eddy_current.md) | — |
 | Lumped circuits (R, L, C, voltage and current sources) solved together with 2D transient eddy currents: planar windings and solid conductors over a length, axisymmetric coils; currents, voltages, powers and energies per element as time series | `galerkin.circuit_eddy_current.Circuit`, `solve_circuit_eddy_current`, `solve_circuit_axisymmetric_eddy_current` | [Contract and validation](circuit_eddy_current.md) | — |
 | 2D rotating machines: rotor and stator meshes on a sliding circle (locked-step rotation), linear iron, permanent magnets, current- or voltage-driven windings and solid conductors; Arkkio torque, flux linkage, back-EMF and cogging sweeps | `galerkin.rotating_machine.solve_rotating_machine`, `solve_rotating_machine_static` | [Contract and validation](rotating_machine.md) | — |
@@ -258,6 +259,7 @@ src/galerkin/
   circuit_eddy_current.py # lumped circuits (R, L, C, sources) coupled to 2D transient eddy currents
   rotating_machine.py # 2D rotating machines: sliding circle, magnets, windings, torque
   circuit_rotating_machine.py # lumped circuits coupled to a 2D rotating machine
+  circuit_eddy_current3d.py # lumped circuits coupled to 3D transient eddy currents (internal)
   induction_heating.py       # axisymmetric eddy-current loss -> steady heat, one way
   electrostatics3d.py # 3D electrostatics on tetrahedra and the capacitance matrix in F
   _electrostatics_common.py # Conductor, gauge and permittivity inputs the 2D and 3D electrostatics share (package-private)
@@ -535,6 +537,8 @@ project.
 [2D rotating machines: torque, back-EMF and cogging with a turning rotor, validation](rotating_machine.md).
 
 [Circuits coupled to a 2D rotating machine: signs, the step and the pitch, validation](circuit_rotating_machine.md).
+
+[Circuits coupled to 3D transient eddy currents: branches, cost, validation](circuit_eddy_current_3d.md).
 
 [Induction heating: the axisymmetric eddy-current loss density as a steady heat source, validation](induction_heating.md).
 
