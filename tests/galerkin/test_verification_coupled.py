@@ -7,6 +7,7 @@ docs/packages/galerkin/verification_collection.md. The code is the example itsel
 ladder (--quick) with the coarser bounds registered for the test suite.
 """
 import verification_hot_spot as hot_spot
+import verification_natural_convection as natural_convection
 import verification_piezoelectric_cube as piezoelectric_cube
 import verification_thermal_crack as thermal_crack
 
@@ -33,3 +34,15 @@ def test_piezoelectric_cube_coarse():
     print("piezoelectric cube:", values)
     for name, measured in piezoelectric_cube.MEASURED.items():
         assert abs(values[name] - measured) <= 0.06*measured
+
+
+def test_natural_convection_coarse():
+    """De Vahl Davis at Ra = 1e3 and 1e4 on 16 x 16 cells: the Nusselt numbers within 4 %. The heat that enters at
+    the hot wall leaves at the cold one."""
+    values = natural_convection.solve(natural_convection.CI_LADDER[-1], natural_convection.CI_NUMBERS)
+    print("natural convection:", values)
+    for ra in natural_convection.CI_NUMBERS:
+        name = f"Nu, Ra = {ra:g}"
+        published = natural_convection.REFERENCE[name][0]
+        assert abs(values[name] - published) <= 0.04*published
+        assert abs(values[name] - values[f"Nu at the cold wall, Ra = {ra:g}"]) <= 0.005*published
