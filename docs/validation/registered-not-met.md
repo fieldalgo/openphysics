@@ -1057,6 +1057,29 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Phase change by the enthalpy method: not established: "Newton can fail when nearly every node crosses the melting range in the same step"
 
+### [phase_field_fracture2d.md](../packages/galerkin/phase_field_fracture2d.md)
+
+- **Item** ([Validation](../packages/galerkin/phase_field_fracture2d.md#validation)): G2b; Check: toughness of an opening crack: a bar 8 l × 20 l pulled apart from a d = 1 seed line, c = l/4, l/8, l/16; Criterion: Gc_eff/Gc − 1 in [0.5, 2.5] × c/(c_w l); successive halving ratio in [1.6, 2.4]; Measured: AT2: 0.1375, 0.0678, 0.0627 (ratios 1.10, 1.09, 2.01); AT1: 0.1054, 0.0499, 0.0470 (ratios 1.12, 1.06, 2.01); halving AT2 2.03, **1.08**; AT1 2.11, **1.06**; **registered, not met** for l/8 → l/16 in both models: at c = l/16 two element rows break (ratio 2.0); the first-order rule holds from l/4 to l/8 only
+  - **Cause:** "at c = l/16 two element rows break (ratio 2.0); the first-order rule holds from l/4 to l/8 only"
+  - **Next action:** not documented
+  - **Impact:** Phase-field brittle fracture of planar bodies: not established: "successive halving ratio in [1.6, 2.4]"
+- **Item** ([Validation](../packages/galerkin/phase_field_fracture2d.md#validation)): G2b; Check: the same: the last step's reaction; Criterion: ≤ 1e-6 of the peak (full separation); Measured: 3.2e-2 to 2.3e-1; **registered, not met**: the rest is the residual stiffness k of the broken row stretched by the whole opening (k E′ U/c ≈ 7e5 Pa of 1e6 Pa at c = l/4); with k = 1e-6 the condition cannot hold
+  - **Cause:** "the rest is the residual stiffness k of the broken row stretched by the whole opening (k E′ U/c ≈ 7e5 Pa of 1e6 Pa at c = l/4); with k = 1e-6 the condition cannot hold"
+  - **Next action:** not documented
+  - **Impact:** Phase-field brittle fracture of planar bodies: not established: "≤ 1e-6 of the peak (full separation)"
+- **Item** ([Validation](../packages/galerkin/phase_field_fracture2d.md#validation)): G3; Check: the same: energy balance at every step; Criterion: \|E_el + E_frac − E_frac(0) − W\| ≤ 0.02 W; Measured: reduced case 7.8 %; the first step jumps from zero to the full field, and the trapezoidal work misses the damage formed in it (0.26 of W at l = 0.1); after it each step balances to under 1 %; **registered, not met** (reduced case); registered run pending
+  - **Cause:** "the first step jumps from zero to the full field, and the trapezoidal work misses the damage formed in it (0.26 of W at l = 0.1)"
+  - **Next action:** not documented
+  - **Impact:** Phase-field brittle fracture of planar bodies: not established: "≤ 0.02 W"
+- **Item** ([Validation](../packages/galerkin/phase_field_fracture2d.md#validation)): G9; Check: independent scikit-fem 12.0.2 implementation (stored values, own splits, Newton and L-BFGS-B bounds), damage change 1e-9; Criterion: damage ≤ 1e-5, reactions and energies ≤ 1e-6; Measured: bars: reaction 6.3e-9, damage 2.2e-9; strips: damage 3.6e-8, energy 4.8e-15; notched tension (AT2, spectral): reaction 6.0e-10, energies 4.2e-10, damage 7.1e-8; met for the cases run; the coarse shear case: **not run** (its generator run would take hours with L-BFGS-B), so G6(c) is not decidable
+  - **Cause:** "its generator run would take hours with L-BFGS-B"
+  - **Next action:** not documented
+  - **Impact:** Phase-field brittle fracture of planar bodies: not established: "so G6(c) is not decidable"
+- **Item** ([Validation](../packages/galerkin/phase_field_fracture2d.md#validation)): cost; Check: CI: the fast checks and the reduced G3 (l = 0.05, 30 steps) and G4 (l/a = 0.1); Criterion: ≤ 6 min in all; Measured: CI checks 60 to 75 s in all (G1, G2 to c = l/32, G2b at c = l/4, G5, G8, G9, G12, refusals); reduced G3 1300 s and G4 1623 s, so they run only with the registered cases; **registered, not met** (the reduced G3 and G4)
+  - **Cause:** "reduced G3 1300 s and G4 1623 s, so they run only with the registered cases"
+  - **Next action:** not documented
+  - **Impact:** Phase-field brittle fracture of planar bodies: not established: "≤ 6 min in all"
+
 ### [piezoelectric.md](../packages/galerkin/piezoelectric.md)
 
 - **Item** ([Validation](../packages/galerkin/piezoelectric.md#validation)): Case: Stored values of an independent scikit-fem mixed `(u, phi)` solve on the same mesh, P1 and P2 (a `20 mm × 2 mm` strip, a driven, a grounded and a floating electrode, traction and surface charge; `tests/galerkin/test_crosscheck_skfem_piezoelectric2d.py`); Criterion: displacement, potential, electrode charges, floating potential: `max; Measured: difference; / max; stored; <= 1e-10`; P1: `8.2e-11`, `3.3e-11`, `5.2e-13`, `5.4e-12`, met. P2: potential `5.4e-11`, charges `3.1e-12`, floating `6.8e-12`, met; **displacement `1.18e-10`, not met** (reported, not asserted)

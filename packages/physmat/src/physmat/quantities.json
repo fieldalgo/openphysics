@@ -5830,6 +5830,83 @@
    "places": ["result"],
    "description": {"en": "Energy release rate of a crack tip from its stress intensity factors, (K_I^2 + K_II^2) / E' (output).", "ko": "응력 확대 계수로 구한 균열 끝의 에너지 해방률 (K_I^2 + K_II^2) / E'(출력)."}
   },
+  "critical_energy_release_rate": {
+   "dimension": {"M": 1, "T": -2},
+   "unit": "N/m",
+   "menu": ["N/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Griffith critical energy release rate (fracture toughness) Gc of a brittle material, J/m^2: the energy a crack takes per unit new crack area.", "ko": "취성 재료의 Griffith 임계 에너지 해방률(파괴 인성) Gc, J/m^2: 균열이 새 균열 면적 단위당 가져가는 에너지."}
+  },
+  "length_scale": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Regularisation length l of a phase-field (diffuse) crack: the width of the damage band.", "ko": "상장(확산) 균열의 정규화 길이 l: 손상 띠의 폭."}
+  },
+  "residual_stiffness": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0", "max": "0.01"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Residual stiffness k of a phase-field damage model: a fully broken material keeps k times its stiffness, g(d) = (1 - d)^2 + k.", "ko": "상장 손상 모델의 잔류 강성 k: 완전히 부서진 재료가 강성의 k배를 남김, g(d) = (1 - d)^2 + k."}
+  },
+  "damage_tolerance": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Largest nodal change of the damage between two iterations at which an iteration is converged.", "ko": "두 반복 사이 절점 손상 변화가 이 값 이하이면 수렴으로 보는 최대값."}
+  },
+  "energy_tolerance": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Largest relative decrease of the total energy over one iteration at which an iteration is converged.", "ko": "한 반복 동안 전체 에너지의 상대 감소가 이 값 이하이면 수렴으로 보는 최대값."}
+  },
+  "staggered_iteration_limit": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "count",
+   "rank": ["scalar"],
+   "domain": {"min": "1"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Largest number of alternate-minimisation (staggered) iterations of one load step.", "ko": "한 하중 단계의 교대 최소화(엇갈림) 반복 최대 횟수."}
+  },
+  "fracture_energy_per_depth": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "J/m",
+   "menu": ["J/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Regularised surface energy of a phase-field crack per metre of depth, Gc / c_w times the integral of w(d) / l + l |grad d|^2 (output).", "ko": "상장 균열의 정규화 표면 에너지(깊이 1 m당), Gc / c_w 곱하기 w(d) / l + l |grad d|^2의 적분(출력)."}
+  },
   "wall_time": {
    "dimension": {"T": 1},
    "unit": "s",
