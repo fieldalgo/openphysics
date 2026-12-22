@@ -18,7 +18,13 @@
 출력을 아래 블록과 비교합니다. Linux에서는 3절과 4절도 브라우저에서 따라 합니다. 두 CI 작업이
 이를 실행합니다.
 
-<!-- first-run-evidence -->
+- **Platform installed packages / first-run**: 고정한 버전으로, 모든 검증 실행에 포함됩니다.
+  2026-12-22에 Ubuntu 24.04(Studio 단계 포함), macOS 15, Windows Server 2022(Windows PowerShell 5.1)에서
+  통과했습니다.
+- **Latest dependencies / first-run**: pip가 찾는 최신 버전으로 매일 실행하며 보고만 합니다. Ubuntu
+  24.04(Studio 단계 포함)와 Windows Server 2022에서 돌고, 2026-12-22 현재 아직 실행된 적이 없습니다.
+
+Studio 단계(3절과 4절)는 Linux에서만 점검합니다.
 
 아래에 적은 시간은 2026-12-22에 손으로 실행한 값입니다(Ubuntu 24.04, Python 3.12.3). 복제 약 4초,
 pip 캐시 없이 설치 23초, 실행 1초 미만입니다.
@@ -189,7 +195,17 @@ Studio는 그 터미널에서 Ctrl+C로 멈춥니다.
   ```
 
   다른 Studio를 멈추거나, 이 Studio를 `--port 8766`으로 시작해 그 포트를 엽니다.
-<!-- first-run-policy -->
+- **Windows: 스크립트 실행이 꺼져 있음.** Restricted 실행 정책(Windows 클라이언트 판의 기본값)에서는
+  `.venv\Scripts\Activate.ps1`이 거부됩니다. CI 러너에서 시험 스크립트로 받은 메시지입니다.
+
+  <!-- first-run: show -->
+  ```text
+  File D:\a\_temp\probe.ps1 cannot be loaded because running scripts is disabled on this system. For more information, 
+  see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170.
+  ```
+
+  점검은 이 문서를 RemoteSigned 정책에서 실행하며, 그 정책은 이를 허용합니다.
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`를 실행한 뒤 PowerShell을 새로 엽니다.
 
 ## 다음
 
