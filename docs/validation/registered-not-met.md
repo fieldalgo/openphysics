@@ -1291,6 +1291,15 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "none planned; the bound stays"
   - **Impact:** meshloom acceptance record: not established: "median 112.1 s on `42233693` (109.7 s on `0250f06ee`), so the ≤ 60 s bound is not met"
 
+## physmat
+
+### [overview.md](../packages/physmat/overview.md)
+
+- **Item** ([Structural alloys](../packages/physmat/overview.md#structural-alloys)): Two checks of the sources against their own printed values are registered, not met. Neither changes an entered value: Kim's Eq. (24) reproduces his Table 7 within half the last printed digit at 12 of 14 temperatures (0.561 digit off at 800 K, 0.500 at 1200 K; Table 7 was computed from densities and Eq. (24) fitted to it), and Pichler's Table 6 V/V0 is not D₀/D to 5×10⁻⁴ (up to 1.44×10⁻³ at 1000 K; the column rises linearly by 0.008 per 100 K).
+  - **Cause:** "Table 7 was computed from densities and Eq. (24) fitted to it"
+  - **Next action:** not documented
+  - **Impact:** physmat — material properties for physics solvers: not established: "Pichler's Table 6 V/V0 is not D₀/D to 5×10⁻⁴"
+
 ## simcase
 
 ### [cad_analysis_acceptance.md](../packages/simcase/cad_analysis_acceptance.md)
