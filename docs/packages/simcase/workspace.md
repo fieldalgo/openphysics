@@ -489,6 +489,16 @@ Status: in Studio (stage 6a). The [version 10 contract](cad_document_v10.md) add
 - **Sizes and balances.** A transient run whose temperature history or saved fields would be too large gives the number of values and the limit, and suggests fewer time steps or a larger saving interval. A transient heat balance that fails names its time step.
 - **Runs.** Cancelling a run saves nothing and is shown as a notice, not an error; so is a run stopped by the server's time limit, and a run asked for while another 3D computation is running.
 
+### Imported solid names and colours (version 16)
+
+CAD document version 16 (stage 8) lets an `import` carry a display `name` (1 to 80 characters, not only
+spaces) and an `appearance` `{"color": [r, g, b]}`, each component from 0 to 1. Studio and the CAD worker
+read, check and save both keys alike; a version 15 import, without them, reads and replays as before, and
+in a version 15 file either key is an unknown key. A wrong type or shape is refused with `CAD_SCHEMA` at the
+key (or at the colour component), a component outside 0 to 1 with `CAD_RANGE` at the component. Both keys
+are display only: they change no face, condition or mesh key, and a saved run stays current when only they
+change. Studio does not yet fill or edit them; the rest of version 16 is planned.
+
 ### Meshes per study (version 15)
 
 CAD document version 15 ([contract](cad_document_v15.md)) lets a study state its own mesh settings, so
