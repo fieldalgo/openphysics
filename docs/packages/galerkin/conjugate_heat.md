@@ -153,6 +153,52 @@ advective rates before taking the absolute value makes the scale itself rounding
 adopted after the first V2b measurement showed a P2 balance of `4e-10` from rounding of absolute temperatures
 near 300 K; it brought every V3a value below `1e-11`.
 
+### Causes of the criteria not met
+
+Each stated cause above was tested on 2026-12-22, and each miss has a next action. A1, C1 and D1 were registered
+before their runs. B1 is re-registered with its result known from the post hoc check above. The verdicts above
+stay as recorded. Tests: `tests/galerkin/test_conjugate_heat_causes.py` (D1 is marked slow).
+
+| Experiment | Rule or criterion | Result |
+|---|---|---|
+| A1 V2a plates and velocity, exact Dirichlet data on the whole boundary, P1 SUPG, `ny = 8, 16, 32`: harmonic `T_h = 300 + c (x^3 - 3 x y^2) / b^3` (`c = 10` K) and `T_h + c (y / b)^4` | cause confirmed if the last nodal order is `>= 1.9` (harmonic) and `<= 1.5` (non-harmonic); refuted if the harmonic order is `<= 1.5` | 2.08 and 2.08: not decided. The harmonic part reaches `10^4` K and the quartic part adds nothing to the error (equal to `1e-9`) |
+| A2 V2a P1 SUPG on `ny = 32, 64, 128` (cell Pe 3.3, 1.6, 0.8), reported | | orders 1.47, 1.77 |
+| B1 V2b with `solve_navier_stokes` and the outlet traction of Poiseuille flow (re-registered with the result known) | temperatures equal those with the exact profile to `1e-8` of the span, P1 and P2 | `4.4e-15`, `8.9e-15`: met |
+| B2 the do-nothing V2b flow against Poiseuille flow | cause confirmed if B1 is met and more than 90% of the L2 velocity deviation lies within two channel heights of the outlet | all but `3e-8` of its square; the deviation falls about 4.5 times per millimetre upstream: confirmed |
+| C1 V2c-2 at Pe 1, 10, 100, 200 on `nx = 4, 8, 20` with `ny = 4` (three interior rows or more), insulated against exact Dirichlet top and bottom | cause confirmed if every Dirichlet case is nodally exact (`<= 1e-9`) and within `[0, 1]` and no insulated case is | Dirichlet `<= 4.4e-16`, all bounded; insulated `3.9e-5` to `0.17`: confirmed. On the V2c-2 meshes the record is reproduced: `3.1e-5` to `0.23`, undershoot `-0.18` |
+| C2 the insulated `ny = 4` runs, reported | | the error on the edge rows is 2.0 to 8.2 times the interior error |
+| D1 V6 with level 3 (`h = 0.125` mm, 320 × 80 cells) | P1 and P2 chip temperature rise within 1% on level 3 | 211.36 and 212.14 K, `0.37%`: met |
+| D1 ratios over levels 1, 2, 3 | `>= 2` (P1) / `>= 3` (P2) for the chip rise and the outlet bulk temperature | P1 chip 4.5, P2 bulk 6.6: met; **registered, not met: P2 chip rise ratio 2.76** (211.29, 211.91, 212.14 K) **and P1 bulk ratio 0.52**: its differences, `2.3e-12` and `4.5e-12` K, are rounding |
+| D1 cause rule | confirmed if P1 < P2 on every level and the level-3 gap is at most half the level-2 gap | P1 < P2 on levels 0–3; gaps `1.31%`, `0.37%`: confirmed |
+
+**P1 SUPG order (A): cause not established.** A1 did not decide it. Three post hoc checks (after A1, not part
+of a verdict) rule out an interior effect on these meshes:
+- With exact Dirichlet data on the whole boundary, the quartic part alone (`lap T != 0`) is nodally exact
+  (`<= 5e-13` K), with and without SUPG.
+- The V2a error is largest on the outlet column: `7.1e-3` K at `ny = 32`, against `1.8e-4` K away from the last two
+  columns.
+- With the exact outlet temperature in place of the outlet flux, P1 SUPG is nodally exact (`<= 1.2e-13` K).
+
+The error therefore arises at the outlet flux condition. Why it arises there was not tested.
+Next action: a documented limit (P1 SUPG with an outlet flux condition loses the order at the outlet, Limits). A
+consistent P1 residual would be an engine change for a later piece.
+
+**The do-nothing outlet (B): cause confirmed.** The deviation from Poiseuille flow is confined to the last two
+channel heights. With the outlet traction of the developed flow (B1), the temperatures equal those of the exact
+profile. Next action: a setup change. Give a developed channel outlet the traction of the developed flow, not the
+do-nothing condition (Limits).
+
+**V2c-2 (C): cause confirmed.** With exact data on the top and bottom, P1 SUPG is nodally exact and bounded at
+every Péclet number of V2c-2. With those edges insulated, it is not. Next action: a documented limit (P1 SUPG is
+nodally exact for a 1D layer only away from insulated edges parallel to the flow, Limits). The V2c-2 verdict
+stays.
+
+**The 2D chip, P1 against P2 (D): cause confirmed.** P1 converges from below. On level 3 the two orders agree to
+`0.37%`. Next action: a setup change (level 3) for the 1% criterion, met. The P2 chip rise ratio over levels 1–3
+is 2.76 for 3: its successive changes are 0.62 K and 0.23 K, and why the ratio fell below 3 was not tested. The P1 bulk
+ratio is 0.52 for 2. The P1 bulk is constant to rounding on levels 1–3, so the ratio of two rounding errors
+decides it. The ratio criterion has no rounding floor, and none is added here.
+
 ## Limits
 
 - Steady, planar 2D, one-way coupling: no buoyancy (Boussinesq), no axisymmetric form, no time dependence,
@@ -162,6 +208,10 @@ near 300 K; it brought every V3a value below `1e-11`.
 - SUPG adds streamline diffusion only. It does not remove crosswind over- and undershoot at sharp layers, P2 SUPG
   is not monotone, and P1 SUPG loses an order where the solution has curvature at cell Péclet numbers above 1
   (V2a, V2c-2, V2c-4).
+- P1 SUPG with an outlet flux condition loses the order at the outlet (A1 and its post hoc check). P1 SUPG is
+  nodally exact for a 1D layer only away from insulated edges parallel to the flow (C1).
+- `solve_navier_stokes`'s do-nothing outlet does not admit developed channel flow. The flow deviates within about
+  two channel heights of the outlet (B2). Give a developed outlet the traction of the developed flow (B1).
 - Boundary data are scalars per tag (no callbacks).
 - The isothermal-wall Nusselt number 7.54 is not checked: conduction along the channel changes the limit with the
   Péclet number, which needs a Péclet-dependent reference.
