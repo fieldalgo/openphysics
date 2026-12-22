@@ -913,9 +913,9 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-NODE-ON-MEMBER of simcase's frame documents, a node on a member it does not join (76 until then), and
     # E-PATH-STOPPED and W-P1-LOCKING of mechanics.finite_strain_plasticity3d (a stopped load path; linear tetrahedra
     # locking): 77 until then. W-MESHER-MISSING of simcase validate (a 3d component that needs meshloom, not installed).
-    assert len(codes) == 96
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 50
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 28
+    assert len(codes) == 101
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 51
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 31
     # locking): 77 until then.
     # The conjugate heat kinds add W-CELL-PECLET-UNSTABILIZED, W-CELL-PECLET-P1-SUPG (the engine's documented
     # Peclet limits) and W-BACKFLOW-TEMPERATURE (fluid entering where no temperature is given): 79 and 20 until then.
@@ -929,10 +929,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # E-UNREAD, E-VALUE and W-DEGENERATE of semiconductor.steady2d: 84, 41 and 25 until then.
     # W-PHASE-STEP of thermal.phase_change2d (many nodes melting or freezing completely within one step): 94 and 26
     # until then.
-    assert len(codes) == 95
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 50
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 27
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
+    # I-EXPLICIT-COST, W-EXPLICIT-COST, E-EXPLICIT-COST, W-EXPLICIT-ENERGY-BALANCE and W-PENETRATION of
+    # mechanics.explicit_dynamics3d: 95, 50, 27 and 18 until then.
+    assert len(codes) == 100
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 51
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 30
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1446,6 +1448,8 @@ TRANSIENT_FLOW_OUTPUT_ONLY = {"wall_force": "N", "wall_force_per_depth": "N/m"}
 #: surfaces (results) and the penalty factor (api)
 EXPLICIT_CONTACT_MENUS = {"contact_energy": ("mJ", "J", "kJ"), "frictional_dissipated_energy": ("mJ", "J", "kJ"),
                           "rigid_surface_work": ("mJ", "J", "kJ"), "contact_penalty_factor": ("1",)}
+#: simcase's mechanics.explicit_dynamics3d documents: the element-step limit of a run (document)
+EXPLICIT_DOCUMENT_MENUS = {"maximum_element_steps": ("1",)}
 #: galerkin.piezoelectric3d's harmonic loss: the mechanical loss factor (material and api)
 PIEZO_LOSS_MENUS = {"mechanical_loss_factor": ("1",)}
 #: galerkin.topology_optimization3d: the compliance of a solid and its design derivative (output only)
@@ -1648,7 +1652,7 @@ def test_r11_every_menu_equals_the_design_table():
               FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, RAY_MENUS, RAY_OUTPUT_ONLY, APPLIED_FIELD_MENUS,
               CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS, FRAME_SPRING_MENUS,
               TRANSIENT_FLOW_OUTPUT_ONLY, EXPLICIT_CONTACT_MENUS, TRANSIENT_EDDY3D_MENUS,
-              TRANSIENT_EDDY3D_OUTPUT_ONLY, PHASE_CHANGE_DOCUMENT_MENUS, FSI_MENUS)
+              TRANSIENT_EDDY3D_OUTPUT_ONLY, PHASE_CHANGE_DOCUMENT_MENUS, FSI_MENUS, EXPLICIT_DOCUMENT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1669,8 +1673,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
                        **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS, **FRAME_SPRING_MENUS,
-                       **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS, **PHASE_CHANGE_DOCUMENT_MENUS,
-                       **FSI_MENUS}.items():
+                       **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS, **PHASE_CHANGE_DOCUMENT_MENUS, **FSI_MENUS,
+                       **EXPLICIT_DOCUMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2266,7 +2270,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # initial_ role): 605 and 789 until then.
     assert units.quantity("solid_mass_density").unit == "kg/m^3"
     assert units.quantity("initial_solid_velocity").unit == "m/s"
-    assert len(units._ENTRIES) == 632 and len(names) == 822
+    # simcase's mechanics.explicit_dynamics3d documents add maximum_element_steps (document;
+    # EXPLICIT_DOCUMENT_MENUS): 607 and 792 until then.
+    assert len(units._ENTRIES) == 633 and len(names) == 823
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
