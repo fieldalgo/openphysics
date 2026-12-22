@@ -1,0 +1,1672 @@
+{
+ "format": "openphysics-cad-cleanup-acceptance",
+ "version": 1,
+ "registered": "2026-12-22",
+ "registered_against": "claude/cad8-batch-3 66b7e552d (docs/packages/simcase/cad_document_v16.md, sections 4.4, 5, 6, 7, 9 and 12)",
+ "page": "docs/packages/simcase/cad_cleanup_acceptance.md",
+ "about": "CAD stage 8c (repair, defeature) and 8d (enclosure, cavity) and section 4.4's open-shell listing. Registered before implementation. Every expected value comes from the construction: the hand-made STEP files of cad_cleanup_steps.py, the documents' dimensions, or a closed form; no value is fitted or taken from an implementation.",
+ "references": {
+  "construction": "exact volumes, areas, counts and gaps from each case's dimensions, recomputed by test_cad_cleanup_corpus.py",
+  "files": "free edges, loops and gaps recomputed from the STEP files' own vertices",
+  "closed_form": "one-dimensional conduction, written in the case and recomputed"
+ },
+ "platforms": {
+  "linux": "Linux (validate.yml)",
+  "macos": "macOS arm64",
+  "windows": "Windows"
+ },
+ "tolerances": {
+  "exact": 1e-09,
+  "basis": "As stage 5a (cad_part_cases.json tolerances.planar_basis): the version 7 measures of bodies bounded by planes and analytic surfaces are exact up to rounding (the W3 measurement there: volumes and analytic faces agree to 1e-15), so 1e-9 relative leaves a margin of 10^6 and catches a missing sliver of 1e-9 of a face. Bounds (min, max) apply where a sewn shell's faces keep their file geometry and the exact solid is only known to lie between the cube and the cube with the gap added; rel_slack widens each end by that factor."
+ },
+ "contract_gaps": {
+  "G1": "Section 4.4 does not say how the distance between two free edges is measured for 'the free edge nearest to it'. By the smallest distance, the lifted top's side edge at x = 0 is as near the top face's edge y = 0 (at the corner, 0.01 mm) as its partner, so repairable_at_mm could be null. Registered under the reading 'the largest distance from a point of the edge to the other edge' (along its length), which gives the partner and the values here.",
+  "G2": "largest_gap_mm for a missing face (every free edge meets its neighbours at vertices) depends on G1; IO4 records it and does not judge it.",
+  "G3": "Section 5.1's patch is 'planar where its neighbours are that plane, else meeting them tangent'. The open cube's loop is planar but its neighbours are perpendicular to it. Registered: a planar patch in the loop's plane (section 12: 'patch_holes on a missing planar face (exact volume)').",
+  "G4": "Section 5.2's reply lists the groups 'found, removed and kept': registered as the groups within the sizes given; whether a group larger than the sizes is also listed is left open."
+ },
+ "cases": [
+  {
+   "id": "IO1",
+   "family": "IO",
+   "title": "A closed cube lists the five open-shell keys as null",
+   "contract": "v16 4.4, 10",
+   "setup": {
+    "file": "tests/simcase/data/cad_step/stage8/s8_box_closed.step",
+    "request": "--step-list"
+   },
+   "expect": {
+    "solids": 1,
+    "closed": true,
+    "open_kind": null,
+    "free_edges": null,
+    "largest_gap_mm": null,
+    "loops": null,
+    "repairable_at_mm": null
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "IO2",
+   "family": "IO",
+   "title": "A top face lifted 0.01 mm: eight free edges, two planar loops, a 0.01 mm gap",
+   "contract": "v16 4.4, 5.1",
+   "setup": {
+    "file": "tests/simcase/data/cad_step/stage8/s8_box_shift_0p01.step",
+    "request": "--step-list",
+    "face_entities": {
+     "x0": 74,
+     "x1": 106,
+     "y0": 128,
+     "y1": 150,
+     "z0": 162,
+     "z1": 194
+    }
+   },
+   "expect": {
+    "solids": 1,
+    "closed": false,
+    "open_kind": "open_solid",
+    "free_edges": 8,
+    "largest_gap_mm": {
+     "value": 0.01,
+     "abs": 1e-06
+    },
+    "loops": {
+     "count": 2,
+     "each": {
+      "edges": 4,
+      "length_mm": {
+       "value": 40.0,
+       "abs": 1e-06
+      },
+      "planar": true
+     }
+    },
+    "repairable_at_mm": {
+     "value": 0.01,
+     "abs": 1e-06
+    },
+    "import": {
+     "code": "CAD_IMPORT",
+     "reason": "open",
+     "params_equal_listing": [
+      "free_edges",
+      "largest_gap_mm",
+      "loops",
+      "repairable_at_mm"
+     ]
+    },
+    "import_with_repair_at_listed_value": {
+     "replays": true,
+     "closed": true,
+     "faces": 6,
+     "volume_mm3": {
+      "min": 1000.0,
+      "max": 1001.0,
+      "rel_slack": 1e-09
+     },
+     "area_mm2": {
+      "min": 600.0,
+      "max": 600.4,
+      "rel_slack": 1e-09
+     }
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [
+    "G1"
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "IO3",
+   "family": "IO",
+   "title": "A tilted top face, gap 0.02 to 0.05 mm: the largest gap is 0.05 mm",
+   "contract": "v16 4.4, 5.1",
+   "setup": {
+    "file": "tests/simcase/data/cad_step/stage8/s8_box_tilt.step",
+    "request": "--step-list",
+    "face_entities": {
+     "x0": 74,
+     "x1": 106,
+     "y0": 128,
+     "y1": 150,
+     "z0": 162,
+     "z1": 194
+    }
+   },
+   "expect": {
+    "solids": 1,
+    "closed": false,
+    "open_kind": "open_solid",
+    "free_edges": 8,
+    "largest_gap_mm": {
+     "value": 0.05,
+     "abs": 1e-06
+    },
+    "loops": {
+     "count": 2,
+     "lengths_mm": [
+      {
+       "value": 40.0,
+       "abs": 1e-06
+      },
+      {
+       "value": 40.0000899998,
+       "abs": 1e-06
+      }
+     ],
+     "each": {
+      "edges": 4,
+      "planar": true
+     }
+    },
+    "repairable_at_mm": {
+     "value": 0.05,
+     "abs": 1e-06
+    },
+    "import_with_repair_at_listed_value": {
+     "replays": true,
+     "closed": true,
+     "faces": 6,
+     "volume_mm3": {
+      "min": 1000.0,
+      "max": 1005.0,
+      "rel_slack": 1e-09
+     }
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [
+    "G1"
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "IO4",
+   "family": "IO",
+   "title": "A missing top face: four free edges in one planar loop, no sewing estimate",
+   "contract": "v16 4.4",
+   "setup": {
+    "file": "tests/simcase/data/cad_step/stage8/s8_box_open_top.step",
+    "request": "--step-list",
+    "face_entities": {
+     "x0": 66,
+     "x1": 98,
+     "y0": 120,
+     "y1": 142,
+     "z0": 154
+    }
+   },
+   "expect": {
+    "solids": 1,
+    "closed": false,
+    "open_kind": "open_solid",
+    "free_edges": 4,
+    "loops": {
+     "count": 1,
+     "each": {
+      "edges": 4,
+      "length_mm": {
+       "value": 40.0,
+       "abs": 1e-06
+      },
+      "planar": true
+     }
+    },
+    "repairable_at_mm": null,
+    "largest_gap_mm": "recorded, not judged (G2)",
+    "import": {
+     "code": "CAD_IMPORT",
+     "reason": "open"
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [
+    "G2"
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "IO5",
+   "family": "IO",
+   "title": "Five faces declared as a surface model list as surface_model, free-edge keys null",
+   "contract": "v16 4.4, 10",
+   "setup": {
+    "file": "tests/simcase/data/cad_step/stage8/s8_box_surface.step",
+    "request": "--step-list"
+   },
+   "expect": {
+    "open_kind": "surface_model",
+    "free_edges": null,
+    "largest_gap_mm": null,
+    "loops": null,
+    "repairable_at_mm": null
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "IO6",
+   "family": "IO",
+   "title": "A top face lifted 0.5 mm: the estimate is 0.5 mm and a repair there closes",
+   "contract": "v16 4.4, 5.1",
+   "setup": {
+    "file": "tests/simcase/data/cad_step/stage8/s8_box_shift_0p5.step",
+    "request": "--step-list",
+    "face_entities": {
+     "x0": 74,
+     "x1": 106,
+     "y0": 128,
+     "y1": 150,
+     "z0": 162,
+     "z1": 194
+    }
+   },
+   "expect": {
+    "open_kind": "open_solid",
+    "free_edges": 8,
+    "largest_gap_mm": {
+     "value": 0.5,
+     "abs": 1e-06
+    },
+    "repairable_at_mm": {
+     "value": 0.5,
+     "abs": 1e-06
+    },
+    "import_with_repair_at_listed_value": {
+     "replays": true,
+     "closed": true,
+     "faces": 6,
+     "volume_mm3": {
+      "min": 1000.0,
+      "max": 1050.0,
+      "rel_slack": 1e-09
+     },
+     "area_mm2": {
+      "min": 600.0,
+      "max": 620.0,
+      "rel_slack": 1e-09
+     }
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [
+    "G1"
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "CR1",
+   "family": "CR",
+   "title": "Repair at 0.02 mm sews a 0.01 mm gap; every face keeps its file source",
+   "contract": "v16 5, 5.1",
+   "setup": {
+    "file": "tests/simcase/data/cad_step/stage8/s8_box_shift_0p01.step",
+    "document": "import the file's solid (version 7), then repair the body",
+    "repair": {
+     "gap_mm": 0.02
+    },
+    "replays": 2
+   },
+   "expect": {
+    "replays": true,
+    "closed": true,
+    "valid": true,
+    "faces": 6,
+    "face_sources": "the six faces' sources are <import>/face/<n> for n in face_entities, none lost",
+    "volume_mm3": {
+     "min": 1000.0,
+     "max": 1001.0,
+     "rel_slack": 1e-09
+    },
+    "area_mm2": {
+     "min": 600.0,
+     "max": 600.4,
+     "rel_slack": 1e-09
+    },
+    "reply": {
+     "repaired": "present",
+     "nothing": "absent or false"
+    },
+    "deterministic": "the two replays give the same faces in the same order and equal measures"
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "CR2",
+   "family": "CR",
+   "title": "Repair at 0.005 mm leaves the 0.01 mm gap open: refused with the listing's keys",
+   "contract": "v16 5.1, 4.4",
+   "setup": {
+    "file": "tests/simcase/data/cad_step/stage8/s8_box_shift_0p01.step",
+    "document": "import the file's solid (version 7), then repair the body",
+    "repair": {
+     "gap_mm": 0.005
+    }
+   },
+   "expect": {
+    "code": "CAD_REPAIR",
+    "pointer": "/commands/<repair>",
+    "reason": "open",
+    "params": {
+     "free_edges": 8,
+     "largest_gap_mm": {
+      "value": 0.01,
+      "abs": 1e-06
+     },
+     "repairable_at_mm": {
+      "value": 0.01,
+      "abs": 1e-06
+     }
+    },
+    "model_editable": true
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [
+    "G1"
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "CR3",
+   "family": "CR",
+   "title": "gap_mm limits: 1 mm accepted and closes 0.5 mm; 0, above 1 mm refused",
+   "contract": "v16 5.1, 7",
+   "setup": {
+    "file": "tests/simcase/data/cad_step/stage8/s8_box_shift_0p5.step",
+    "document": "import the file's solid (version 7), then repair the body",
+    "repair": [
+     {
+      "gap_mm": 1.0
+     },
+     {
+      "gap_mm": 0.0
+     },
+     {
+      "gap_mm": 1.0000001
+     },
+     {
+      "gap_mm": 1.5
+     }
+    ]
+   },
+   "expect": {
+    "gap_mm 1.0": {
+     "replays": true,
+     "closed": true,
+     "volume_mm3": {
+      "min": 1000.0,
+      "max": 1050.0,
+      "rel_slack": 1e-09
+     }
+    },
+    "gap_mm 0.0": {
+     "code": "CAD_RANGE"
+    },
+    "gap_mm 1.0000001": {
+     "code": "CAD_RANGE"
+    },
+    "gap_mm 1.5": {
+     "code": "CAD_RANGE"
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "CR4",
+   "family": "CR",
+   "title": "patch_holes closes a missing planar face: volume and area exact, one patch face",
+   "contract": "v16 5.1, 12",
+   "setup": {
+    "file": "tests/simcase/data/cad_step/stage8/s8_box_open_top.step",
+    "document": "import the file's solid (version 7), then repair the body",
+    "repair": {
+     "gap_mm": 0.01,
+     "patch_holes": true
+    }
+   },
+   "expect": {
+    "replays": true,
+    "closed": true,
+    "valid": true,
+    "faces": 6,
+    "volume_mm3": {
+     "value": 1000.0,
+     "rel": 1e-09
+    },
+    "area_mm2": {
+     "value": 600.0,
+     "rel": 1e-09
+    },
+    "bbox_mm": {
+     "value": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       10,
+       10,
+       10
+      ]
+     ],
+     "abs": 1e-09
+    },
+    "reply": {
+     "patched": 1
+    },
+    "patch_face": {
+     "source": "<repair>/patch/0",
+     "reference": "<body>/<repair>/patch/0",
+     "plane": "z = 10 mm",
+     "area_mm2": {
+      "value": 100.0,
+      "rel": 1e-09
+     }
+    },
+    "other_faces": "the five file faces keep their sources"
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [
+    "G3"
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "CR5",
+   "family": "CR",
+   "title": "Without patch_holes a missing face is refused open, with no sewing estimate",
+   "contract": "v16 5.1",
+   "setup": {
+    "file": "tests/simcase/data/cad_step/stage8/s8_box_open_top.step",
+    "document": "import the file's solid (version 7), then repair the body",
+    "repair": {
+     "gap_mm": 0.01
+    }
+   },
+   "expect": {
+    "code": "CAD_REPAIR",
+    "reason": "open",
+    "params": {
+     "free_edges": 4,
+     "repairable_at_mm": null
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "CR6",
+   "family": "CR",
+   "title": "A closed cube needs nothing: kept, unchanged, nothing true",
+   "contract": "v16 5.1",
+   "setup": {
+    "file": "tests/simcase/data/cad_step/stage8/s8_box_closed.step",
+    "document": "import the file's solid (version 7), then repair the body",
+    "repair": [
+     {
+      "gap_mm": 0.01
+     },
+     {
+      "gap_mm": 0.01,
+      "short_edge_mm": 0,
+      "sliver_mm": 0
+     }
+    ]
+   },
+   "expect": {
+    "replays": true,
+    "reply": {
+     "nothing": true
+    },
+    "faces": 6,
+    "volume_mm3": {
+     "value": 1000.0,
+     "rel": 1e-12
+    },
+    "face_sources": "unchanged, in the same order"
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "CR7",
+   "family": "CR",
+   "title": "short_edge_mm and sliver_mm above the body's tolerance are refused unsupported",
+   "contract": "v16 5.1, 7, Q3",
+   "setup": {
+    "file": "tests/simcase/data/cad_step/stage8/s8_box_closed.step",
+    "document": "import the file's solid (version 7), then repair the body",
+    "repair": [
+     {
+      "gap_mm": 0.01,
+      "short_edge_mm": 1.0
+     },
+     {
+      "gap_mm": 0.01,
+      "sliver_mm": 1.0
+     }
+    ]
+   },
+   "expect": {
+    "each": {
+     "code": "CAD_REPAIR",
+     "reason": "unsupported",
+     "params": {
+      "key": "short_edge_mm or sliver_mm (the one given)",
+      "value": 1.0,
+      "tolerance_mm": "above 0 and below 1"
+     }
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "CR8",
+   "family": "CR",
+   "title": "Heat through a patched face: 10 W across the cube, exact",
+   "contract": "v16 5.1, 9; version 6 heat",
+   "setup": {
+    "file": "tests/simcase/data/cad_step/stage8/s8_box_open_top.step",
+    "document": "import the file's solid (version 7), then repair the body with CR4's repair",
+    "heat": {
+     "k_W_per_mK": 10.0,
+     "held": {
+      "<body>/<repair>/patch/0": 400.0,
+      "file face z0": 300.0
+     },
+     "other_faces": "insulated",
+     "mesh": {
+      "h_mm": 2.5
+     }
+    }
+   },
+   "expect": {
+    "heat_flow_W": {
+     "value": 10.0,
+     "rel": 1e-09,
+     "closed_form": "k A dT / L = 10 * 1e-4 m2 * 100 K / 0.01 m"
+    },
+    "temperature": "T = 300 + 10 z/mm K at every node within 1e-9 of 400 K (P1 holds a linear field)"
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "CD1",
+   "family": "CD",
+   "title": "holes_mm 5 removes the holes of diameter 2, 3 (blind, with its bottom) and 4, not 8",
+   "contract": "v16 5.2",
+   "setup": {
+    "body": {
+     "construction": "sketch on xy: the polygon (0,0) (59,0) (60,1) (60,40) (0,40), extruded 5 mm (z 0 to 5); through holes (hole, depth through) of diameter 2 at (10,10), 4 at (25,10), 8 at (45,20); a blind hole of diameter 3 and depth 2 from the top at (10,30); fillets (version 7 fillet) of radius 1 on the vertical edge at (0,0), 3 at (0,40), 0.5 at (60,40)",
+     "volume_mm3": 11642.4972603,
+     "diagonal_mm": 72.284161474,
+     "chamfer": {
+      "width_mm": 1.41421356237,
+      "removed_volume_mm3": 2.5
+     }
+    },
+    "defeature": {
+     "holes_mm": 5
+    }
+   },
+   "expect": {
+    "groups_removed": [
+     {
+      "kind": "hole",
+      "size_mm": 2.0
+     },
+     {
+      "kind": "hole",
+      "size_mm": 4.0
+     },
+     {
+      "kind": "hole",
+      "size_mm": 3.0
+     }
+    ],
+    "groups_order": "by the face order of each group's first face (recorded)",
+    "volume_mm3": {
+     "value": 11735.1742436,
+     "rel": 1e-09
+    },
+    "kept": "the 8 mm hole, the fillets and the chamfer"
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [
+    "G4"
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "CD2",
+   "family": "CD",
+   "title": "fillets_mm 1 removes the fillets of radius 0.5 and 1, not 3",
+   "contract": "v16 5.2",
+   "setup": {
+    "body": {
+     "construction": "sketch on xy: the polygon (0,0) (59,0) (60,1) (60,40) (0,40), extruded 5 mm (z 0 to 5); through holes (hole, depth through) of diameter 2 at (10,10), 4 at (25,10), 8 at (45,20); a blind hole of diameter 3 and depth 2 from the top at (10,30); fillets (version 7 fillet) of radius 1 on the vertical edge at (0,0), 3 at (0,40), 0.5 at (60,40)",
+     "volume_mm3": 11642.4972603,
+     "diagonal_mm": 72.284161474,
+     "chamfer": {
+      "width_mm": 1.41421356237,
+      "removed_volume_mm3": 2.5
+     }
+    },
+    "defeature": {
+     "fillets_mm": 1
+    }
+   },
+   "expect": {
+    "groups_removed": [
+     {
+      "kind": "fillet",
+      "size_mm": 1.0
+     },
+     {
+      "kind": "fillet",
+      "size_mm": 0.5
+     }
+    ],
+    "volume_mm3": {
+     "value": 11643.8385218,
+     "rel": 1e-09
+    },
+    "params": "the normals' angle tolerance reported (Q4a)"
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [
+    "G4"
+   ],
+   "status": "registered"
+  },
+  {
+   "id": "CD3",
+   "family": "CD",
+   "title": "chamfers_mm 1.5 removes the 1.414 mm chamfer; 1.4 removes nothing and is not refused",
+   "contract": "v16 5.2",
+   "setup": {
+    "body": {
+     "construction": "sketch on xy: the polygon (0,0) (59,0) (60,1) (60,40) (0,40), extruded 5 mm (z 0 to 5); through holes (hole, depth through) of diameter 2 at (10,10), 4 at (25,10), 8 at (45,20); a blind hole of diameter 3 and depth 2 from the top at (10,30); fillets (version 7 fillet) of radius 1 on the vertical edge at (0,0), 3 at (0,40), 0.5 at (60,40)",
+     "volume_mm3": 11642.4972603,
+     "diagonal_mm": 72.284161474,
+     "chamfer": {
+      "width_mm": 1.41421356237,
+      "removed_volume_mm3": 2.5
+     }
+    },
+    "defeature": [
+     {
+      "chamfers_mm": 1.5
+     },
+     {
+      "chamfers_mm": 1.4
+     }
+    ]
+   },
+   "expect": {
+    "chamfers_mm 1.5": {
+     "groups_removed": [
+      {
+       "kind": "chamfer",
+       "size_mm": {
+        "value": 1.41421356237,
+        "abs": 1e-09
+       }
+      }
+     ],
+     "volume_mm3": {
+      "value": 11644.9972603,
+      "rel": 1e-09
+     }
+    },
+    "chamfers_mm 1.4": {
+     "removed": [],
+     "volume_mm3": {
+      "value": 11642.4972603,
+      "rel": 1e-09
+     }
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "CD4",
+   "family": "CD",
+   "title": "Everything removed gives the 60 x 40 x 5 box: volume, area and six faces exact",
+   "contract": "v16 5.2, 12",
+   "setup": {
+    "body": {
+     "construction": "sketch on xy: the polygon (0,0) (59,0) (60,1) (60,40) (0,40), extruded 5 mm (z 0 to 5); through holes (hole, depth through) of diameter 2 at (10,10), 4 at (25,10), 8 at (45,20); a blind hole of diameter 3 and depth 2 from the top at (10,30); fillets (version 7 fillet) of radius 1 on the vertical edge at (0,0), 3 at (0,40), 0.5 at (60,40)",
+     "volume_mm3": 11642.4972603,
+     "diagonal_mm": 72.284161474,
+     "chamfer": {
+      "width_mm": 1.41421356237,
+      "removed_volume_mm3": 2.5
+     }
+    },
+    "defeature": {
+     "holes_mm": 10,
+     "fillets_mm": 5,
+     "chamfers_mm": 2
+    }
+   },
+   "expect": {
+    "groups_removed": {
+     "hole": 4,
+     "fillet": 3,
+     "chamfer": 1
+    },
+    "faces": 6,
+    "volume_mm3": {
+     "value": 12000.0,
+     "rel": 1e-09
+    },
+    "area_mm2": {
+     "value": 5800.0,
+     "rel": 1e-09
+    },
+    "bbox_mm": {
+     "value": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       60.0,
+       40.0,
+       5.0
+      ]
+     ],
+     "abs": 1e-09
+    },
+    "face_sources": "the six faces keep the extrude's sources (modified); every removed face loses its sources"
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "CD5",
+   "family": "CD",
+   "title": "keep holds the 4 mm hole whole while everything else goes",
+   "contract": "v16 5.2",
+   "setup": {
+    "body": {
+     "construction": "sketch on xy: the polygon (0,0) (59,0) (60,1) (60,40) (0,40), extruded 5 mm (z 0 to 5); through holes (hole, depth through) of diameter 2 at (10,10), 4 at (25,10), 8 at (45,20); a blind hole of diameter 3 and depth 2 from the top at (10,30); fillets (version 7 fillet) of radius 1 on the vertical edge at (0,0), 3 at (0,40), 0.5 at (60,40)",
+     "volume_mm3": 11642.4972603,
+     "diagonal_mm": 72.284161474,
+     "chamfer": {
+      "width_mm": 1.41421356237,
+      "removed_volume_mm3": 2.5
+     }
+    },
+    "defeature": {
+     "holes_mm": 10,
+     "fillets_mm": 5,
+     "chamfers_mm": 2,
+     "keep": [
+      "the 4 mm hole's wall face reference"
+     ]
+    }
+   },
+   "expect": {
+    "group_kept": {
+     "kind": "hole",
+     "size_mm": 4.0,
+     "kept": true
+    },
+    "volume_mm3": {
+     "value": 11937.1681469,
+     "rel": 1e-09
+    },
+    "faces": "6 plus the faces of the kept hole's wall, as before the feature"
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "CD6",
+   "family": "CD",
+   "title": "A boss of diameter 3 is not a hole: holes_mm 5 removes only the 2 mm hole",
+   "contract": "v16 5.2",
+   "setup": {
+    "body": {
+     "construction": "a 20 x 20 x 5 mm box (z 0 to 5); a boss: a circle of diameter 3 at (10,10) on the top extruded 2 mm, operation join; a through hole of diameter 2 at (5,5)",
+     "volume_mm3": 1998.42920367
+    },
+    "defeature": {
+     "holes_mm": 5
+    }
+   },
+   "expect": {
+    "groups_removed": [
+     {
+      "kind": "hole",
+      "size_mm": 2.0
+     }
+    ],
+    "volume_mm3": {
+     "value": 2014.13716694,
+     "rel": 1e-09
+    },
+    "boss": "kept: its wall and top face remain"
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "CD7",
+   "family": "CD",
+   "title": "Sizes below every feature find nothing: removed [], unchanged, not refused",
+   "contract": "v16 5.2",
+   "setup": {
+    "body": {
+     "construction": "sketch on xy: the polygon (0,0) (59,0) (60,1) (60,40) (0,40), extruded 5 mm (z 0 to 5); through holes (hole, depth through) of diameter 2 at (10,10), 4 at (25,10), 8 at (45,20); a blind hole of diameter 3 and depth 2 from the top at (10,30); fillets (version 7 fillet) of radius 1 on the vertical edge at (0,0), 3 at (0,40), 0.5 at (60,40)",
+     "volume_mm3": 11642.4972603,
+     "diagonal_mm": 72.284161474,
+     "chamfer": {
+      "width_mm": 1.41421356237,
+      "removed_volume_mm3": 2.5
+     }
+    },
+    "defeature": {
+     "holes_mm": 0.5
+    }
+   },
+   "expect": {
+    "removed": [],
+    "volume_mm3": {
+     "value": 11642.4972603,
+     "rel": 1e-09
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "CD8",
+   "family": "CD",
+   "title": "Refusals: no size, a size of 0, a size above the diagonal",
+   "contract": "v16 5.2",
+   "setup": {
+    "body": {
+     "construction": "sketch on xy: the polygon (0,0) (59,0) (60,1) (60,40) (0,40), extruded 5 mm (z 0 to 5); through holes (hole, depth through) of diameter 2 at (10,10), 4 at (25,10), 8 at (45,20); a blind hole of diameter 3 and depth 2 from the top at (10,30); fillets (version 7 fillet) of radius 1 on the vertical edge at (0,0), 3 at (0,40), 0.5 at (60,40)",
+     "volume_mm3": 11642.4972603,
+     "diagonal_mm": 72.284161474,
+     "chamfer": {
+      "width_mm": 1.41421356237,
+      "removed_volume_mm3": 2.5
+     }
+    },
+    "defeature": [
+     {},
+     {
+      "holes_mm": 0
+     },
+     {
+      "holes_mm": 80
+     },
+     {
+      "holes_mm": 72
+     }
+    ]
+   },
+   "expect": {
+    "{}": {
+     "code": "CAD_SCHEMA"
+    },
+    "holes_mm 0": {
+     "code": "CAD_RANGE"
+    },
+    "holes_mm 80": {
+     "code": "CAD_RANGE"
+    },
+    "holes_mm 72": {
+     "accepted": true,
+     "note": "72 mm is below the diagonal 72.284 mm"
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "CD9",
+   "family": "CD",
+   "title": "Steady heat of the defeatured plate is the box's closed form; the full plate conducts less",
+   "contract": "v16 5.2, 12; version 6 heat",
+   "setup": {
+    "body": {
+     "construction": "sketch on xy: the polygon (0,0) (59,0) (60,1) (60,40) (0,40), extruded 5 mm (z 0 to 5); through holes (hole, depth through) of diameter 2 at (10,10), 4 at (25,10), 8 at (45,20); a blind hole of diameter 3 and depth 2 from the top at (10,30); fillets (version 7 fillet) of radius 1 on the vertical edge at (0,0), 3 at (0,40), 0.5 at (60,40)",
+     "volume_mm3": 11642.4972603,
+     "diagonal_mm": 72.284161474,
+     "chamfer": {
+      "width_mm": 1.41421356237,
+      "removed_volume_mm3": 2.5
+     }
+    },
+    "defeature": {
+     "holes_mm": 10,
+     "fillets_mm": 5,
+     "chamfers_mm": 2
+    },
+    "heat": {
+     "k_W_per_mK": 10.0,
+     "held": {
+      "the extrude's side face at x = 0": 400.0,
+      "the extrude's side face at x = 60 mm": 300.0
+     },
+     "other_faces": "insulated",
+     "mesh": {
+      "h_mm": 2.0
+     }
+    }
+   },
+   "expect": {
+    "conditions": "both held faces resolve after the feature (modified faces keep their sources)",
+    "defeatured_heat_flow_W": {
+     "value": 3.33333333333,
+     "rel": 1e-09,
+     "closed_form": "k W T dT / L"
+    },
+    "full_plate_heat_flow_W": "above 0 and below the defeatured plate's, the same mesh setting"
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "CD10",
+   "family": "CD",
+   "title": "Defeature is deterministic",
+   "contract": "v16 5",
+   "setup": {
+    "body": {
+     "construction": "sketch on xy: the polygon (0,0) (59,0) (60,1) (60,40) (0,40), extruded 5 mm (z 0 to 5); through holes (hole, depth through) of diameter 2 at (10,10), 4 at (25,10), 8 at (45,20); a blind hole of diameter 3 and depth 2 from the top at (10,30); fillets (version 7 fillet) of radius 1 on the vertical edge at (0,0), 3 at (0,40), 0.5 at (60,40)",
+     "volume_mm3": 11642.4972603,
+     "diagonal_mm": 72.284161474,
+     "chamfer": {
+      "width_mm": 1.41421356237,
+      "removed_volume_mm3": 2.5
+     }
+    },
+    "defeature": {
+     "holes_mm": 5,
+     "fillets_mm": 1
+    },
+    "replays": 2
+   },
+   "expect": {
+    "deterministic": "the same groups, faces and face order on both replays"
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "RE1",
+   "family": "RE",
+   "title": "A box enclosure with a 5 mm margin: the region is 8000 mm3",
+   "contract": "v16 6.1",
+   "setup": {
+    "bodies": "the 20 x 10 x 5 mm plate at the origin (x 0 to 20, y 0 to 10, z 0 to 5)",
+    "enclosure": {
+     "shape": "box",
+     "around": [
+      "plate"
+     ],
+     "margin": 5
+    }
+   },
+   "expect": {
+    "volume_mm3": {
+     "value": 8000.0,
+     "rel": 1e-09
+    },
+    "bbox_mm": {
+     "value": [
+      [
+       -5,
+       -5,
+       -5
+      ],
+      [
+       25,
+       15,
+       10
+      ]
+     ],
+     "abs": 1e-09
+    },
+    "outer_faces": {
+     "refs": [
+      "x_low",
+      "x_high",
+      "y_low",
+      "y_high",
+      "z_low",
+      "z_high"
+     ],
+     "area_mm2": {
+      "value": 2700,
+      "rel": 1e-09
+     }
+    },
+    "area_mm2": {
+     "value": 3400,
+     "rel": 1e-09
+    },
+    "plate": "unchanged: volume 1000 mm3"
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "RE2",
+   "family": "RE",
+   "title": "Per-axis box margins, z low 0: the enclosure's floor is the plate's",
+   "contract": "v16 6.1",
+   "setup": {
+    "bodies": "the 20 x 10 x 5 mm plate at the origin (x 0 to 20, y 0 to 10, z 0 to 5)",
+    "enclosure": {
+     "shape": "box",
+     "around": [
+      "plate"
+     ],
+     "margin": {
+      "x": [
+       1,
+       2
+      ],
+      "y": [
+       3,
+       4
+      ],
+      "z": [
+       0,
+       5
+      ]
+     }
+    }
+   },
+   "expect": {
+    "volume_mm3": {
+     "value": 2910.0,
+     "rel": 1e-09
+    },
+    "bbox_mm": {
+     "value": [
+      [
+       -1,
+       -3,
+       0
+      ],
+      [
+       22,
+       14,
+       10
+      ]
+     ],
+     "abs": 1e-09
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "RE3",
+   "family": "RE",
+   "title": "A cylinder about z, radial 2 and axial 1 each side",
+   "contract": "v16 6.1",
+   "setup": {
+    "bodies": "the 20 x 10 x 5 mm plate at the origin (x 0 to 20, y 0 to 10, z 0 to 5)",
+    "enclosure": {
+     "shape": "cylinder",
+     "around": [
+      "plate"
+     ],
+     "axis": "z",
+     "margin": {
+      "radial": 2,
+      "axial": [
+       1,
+       1
+      ]
+     }
+    }
+   },
+   "expect": {
+    "radius_mm": 13.1803398875,
+    "centre_mm": [
+     10,
+     5
+    ],
+    "z_mm": [
+     -1,
+     6
+    ],
+    "volume_mm3": {
+     "value": 2820.33222854,
+     "rel": 1e-09
+    },
+    "outer_faces": {
+     "refs": [
+      "side",
+      "low",
+      "high"
+     ]
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "RE4",
+   "family": "RE",
+   "title": "A cylinder about x with margin 0: the plate's long edges lie on the side",
+   "contract": "v16 6.1",
+   "setup": {
+    "bodies": "the 20 x 10 x 5 mm plate at the origin (x 0 to 20, y 0 to 10, z 0 to 5)",
+    "enclosure": {
+     "shape": "cylinder",
+     "around": [
+      "plate"
+     ],
+     "axis": "x",
+     "margin": {
+      "radial": 0,
+      "axial": [
+       0,
+       0
+      ]
+     }
+    }
+   },
+   "expect": {
+    "radius_mm": 5.59016994375,
+    "volume_mm3": {
+     "value": 963.495408494,
+     "rel": 1e-09
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "RE5",
+   "family": "RE",
+   "title": "A sphere about the box's centre through its corners, margin 1",
+   "contract": "v16 6.1",
+   "setup": {
+    "bodies": "the 20 x 10 x 5 mm plate at the origin (x 0 to 20, y 0 to 10, z 0 to 5)",
+    "enclosure": {
+     "shape": "sphere",
+     "around": [
+      "plate"
+     ],
+     "margin": 1
+    }
+   },
+   "expect": {
+    "radius_mm": 12.4564392374,
+    "centre_mm": [
+     10,
+     5,
+     2.5
+    ],
+    "volume_mm3": {
+     "value": 7095.99723,
+     "rel": 1e-09
+    },
+    "outer_faces": {
+     "refs": [
+      "surface"
+     ]
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "RE6",
+   "family": "RE",
+   "title": "subtract false keeps the overlap; meshing refuses it as overlap",
+   "contract": "v16 6.1; version 6",
+   "setup": {
+    "bodies": "the 20 x 10 x 5 mm plate at the origin (x 0 to 20, y 0 to 10, z 0 to 5)",
+    "enclosure": {
+     "shape": "box",
+     "around": [
+      "plate"
+     ],
+     "margin": 5,
+     "subtract": false
+    }
+   },
+   "expect": {
+    "volume_mm3": {
+     "value": 9000.0,
+     "rel": 1e-09
+    },
+    "mesh": {
+     "code": "version 6's overlap refusal"
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "RE7",
+   "family": "RE",
+   "title": "around all: the box of a plate and a 5 mm cube apart",
+   "contract": "v16 6.1",
+   "setup": {
+    "bodies": "the 20 x 10 x 5 mm plate at the origin (x 0 to 20, y 0 to 10, z 0 to 5); a 5 mm cube at x 30 to 35, y 0 to 5, z 0 to 5",
+    "enclosure": {
+     "shape": "box",
+     "around": "all",
+     "margin": 2
+    }
+   },
+   "expect": {
+    "volume_mm3": {
+     "value": 3789.0,
+     "rel": 1e-09
+    },
+    "bbox_mm": {
+     "value": [
+      [
+       -2,
+       -2,
+       -2
+      ],
+      [
+       37,
+       12,
+       7
+      ]
+     ],
+     "abs": 1e-09
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "RE8",
+   "family": "RE",
+   "title": "Refusals: around empty, a negative margin, a margin above 1e6 mm",
+   "contract": "v16 6.1",
+   "setup": {
+    "bodies": "the 20 x 10 x 5 mm plate at the origin (x 0 to 20, y 0 to 10, z 0 to 5)",
+    "enclosure": [
+     {
+      "around": []
+     },
+     {
+      "margin": -1
+     },
+     {
+      "margin": 2000000.0
+     }
+    ]
+   },
+   "expect": {
+    "around []": {
+     "code": "CAD_ENCLOSURE",
+     "reason": "empty"
+    },
+    "margin -1": {
+     "code": "CAD_RANGE",
+     "params": {
+      "value": -1,
+      "value_mm": -1,
+      "limit_mm": "recorded"
+     }
+    },
+    "margin 2e6": {
+     "code": "CAD_RANGE",
+     "params": {
+      "value": 2000000.0,
+      "value_mm": 2000000.0,
+      "limit_mm": 1000000.0
+     }
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "RE9",
+   "family": "RE",
+   "title": "Heat in series through a bonded region: exact flow and interface temperature",
+   "contract": "v16 6.1, 6.3",
+   "setup": {
+    "bodies": "the 20 x 10 x 5 mm plate at the origin (x 0 to 20, y 0 to 10, z 0 to 5) (k 10 W/(m K))",
+    "enclosure": {
+     "shape": "box",
+     "around": [
+      "plate"
+     ],
+     "margin": {
+      "x": [
+       0,
+       0
+      ],
+      "y": [
+       0,
+       0
+      ],
+      "z": [
+       0,
+       5
+      ]
+     },
+     "material": "k 1 W/(m K)"
+    },
+    "heat": {
+     "held": {
+      "the plate's face z = 0": 400.0,
+      "<enclosure>/z_high": 300.0
+     },
+     "other_faces": "insulated",
+     "mesh": {
+      "h_mm": 1.25
+     }
+    }
+   },
+   "expect": {
+    "region_volume_mm3": {
+     "value": 1000.0,
+     "rel": 1e-09
+    },
+    "contacts": 1,
+    "interface": "bonded",
+    "heat_flow_W": {
+     "value": 3.63636363636,
+     "rel": 1e-09,
+     "closed_form": "100 K / (t1/(k1 A) + t2/(k2 A))"
+    },
+    "interface_temperature_K": {
+     "value": 390.909090909,
+     "abs": 4e-07
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "RC1",
+   "family": "RC",
+   "title": "The cavity of a hollow sphere is the inner ball: 288 pi mm3",
+   "contract": "v16 6.2, 6.3",
+   "setup": {
+    "body": "a sphere of radius 10 mm (revolve of a half disc, 360 degrees) cut by a concentric sphere of radius 6 mm (revolve, operation cut)",
+    "cavity": {
+     "from": "the hollow sphere"
+    }
+   },
+   "expect": {
+    "volume_mm3": {
+     "value": 904.778684234,
+     "rel": 1e-09
+    },
+    "from_volume_mm3": {
+     "value": 3284.01152055,
+     "rel": 1e-09
+    },
+    "walls": "one wall per inner face of from: <cavity>/wall/<n>, n the inner face's index in from's face order",
+    "mesh": {
+     "contacts": 1,
+     "interface": "bonded"
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "RC2",
+   "family": "RC",
+   "title": "A box with two voids: void 0 and void 1 are the two, a third is refused",
+   "contract": "v16 6.2",
+   "setup": {
+    "body": "a 30 x 20 x 10 mm box cut by the boxes [4,8] x [8,12] x [3,7] (64 mm3) and [16,22] x [8,12] x [3,7] (96 mm3), each wholly inside",
+    "cavity": [
+     {
+      "void": null
+     },
+     {
+      "void": 1
+     },
+     {
+      "void": 2
+     }
+    ]
+   },
+   "expect": {
+    "void 0 (default)": {
+     "volume_mm3": "64 or 96 within 1e-9 relative, by the kernel's shell order",
+     "walls": 6
+    },
+    "void 1": {
+     "volume_mm3": "the other of 64 and 96",
+     "walls": 6
+    },
+    "sum_mm3": {
+     "value": 160.0,
+     "rel": 1e-09
+    },
+    "void 2": {
+     "code": "CAD_CAVITY",
+     "reason": "void",
+     "params": {
+      "void": 2,
+      "count": 2
+     }
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
+   "id": "RC3",
+   "family": "RC",
+   "title": "A solid body has no void: refused none",
+   "contract": "v16 6.2",
+   "setup": {
+    "body": "the 20 x 10 x 5 mm plate at the origin (x 0 to 20, y 0 to 10, z 0 to 5)",
+    "cavity": {
+     "from": "plate"
+    }
+   },
+   "expect": {
+    "code": "CAD_CAVITY",
+    "reason": "none",
+    "params": {
+     "from": "the plate's id"
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  }
+ ]
+}
