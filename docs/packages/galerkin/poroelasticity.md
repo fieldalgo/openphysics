@@ -67,8 +67,8 @@ component. The reaction of a row prescribed by several tags is split equally amo
 - Plane strain, linear isotropic skeleton, small strains, and a single saturated phase.
 - Constant material per region.
 - The rigid-motion check treats the mesh as one body.
-- The step refinement uses `np.longdouble`; where it is plain double (Windows, macOS on ARM) the balances can be
-  larger. See [the note on extended precision](porous_flow.md#numerics).
+- The step residual is refined in double-double arithmetic, the same on every platform. See
+  [the note on the refinement](porous_flow.md#numerics).
 
 **Early-time overshoot.** Taylor–Hood is inf-sup stable, but it is not monotone. Next to a drained face, the
 boundary layer `sqrt(c dt)` can be thinner than one cell. A very small first step then overshoots the undrained

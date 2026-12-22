@@ -175,6 +175,7 @@
     "tests/galerkin/test_crosscheck_symfem_elements.py": 23.3,
     "tests/galerkin/test_degenerate_branches.py": 132.6,
     "tests/galerkin/test_dense_residual.py": 0.2,
+    "tests/galerkin/test_double_double.py": 2.0,
     "tests/galerkin/test_eddy_current3d.py": 3.1,
     "tests/galerkin/test_eddy_current3d_dependent_ports.py": 0.5,
     "tests/galerkin/test_eddy_current3d_hx.py": 27.2,

@@ -20,6 +20,7 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 
+from . import _double_double as dd
 from . import _p2_geometry as p2
 from . import _porous_common as pc
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
@@ -193,13 +194,12 @@ class _Mechanics:
 
 
 def _apply(blocks, H, x, offset, a0, dt):
-    """The step matrix times x in long double, with -dt H p in its level-free form."""
+    """The step matrix times the double-double pair x, with -dt H p in its level-free form."""
     K, C, CT, Ms = blocks
-    u, p = x[:offset], x[offset:]
-    wide = np.longdouble
-    top = K @ u - C @ p
-    bottom = -wide(a0) * (CT @ u) - wide(a0) * (Ms @ p) - wide(dt) * pc.level_free_product(H, p)
-    return np.concatenate([top, bottom])
+    u, p = tuple(v[:offset] for v in x), tuple(v[offset:] for v in x)
+    top = dd.add(K(u), dd.scale(C(p), -1.0))
+    storage = dd.scale(dd.add(CT(u), Ms(p)), -a0)
+    return dd.concatenate([top, dd.add(storage, dd.scale(pc.level_free_product(H, p), -dt))])
 
 
 def _normalized(pairs):
@@ -310,8 +310,7 @@ def solve_poroelasticity(mesh, *, youngs_modulus, poisson_ratio, biot_coefficien
     fluid_bal, force_bal = [0.0], [0.0]
     cache = {}
     offset = nu_dof
-    wide = np.longdouble
-    wide_blocks = (K.astype(wide), C.astype(wide), C.T.tocsr().astype(wide), Ms.astype(wide))
+    products = tuple(dd.Product(m) for m in (K, C, C.T, Ms))
     for step in range(1, len(times)):
         dt = times[step] - times[step - 1]
         a0, a1, a2 = pc.coefficients(time_integration, step)
@@ -327,7 +326,7 @@ def solve_poroelasticity(mesh, *, youngs_modulus, poisson_ratio, biot_coefficien
         fixed = dict(mech.rows.values(times[step]))
         fixed.update({offset + row: value for row, value in flow.rows.values(times[step]).items()})
         x, residual = pc.constrained_solve(A, rhs, fixed, cache, pc.step_key(dt, a0), "solve_poroelasticity",
-                                           apply=lambda v, a0=a0, dt=dt: _apply(wide_blocks, H, v, nu_dof, a0, dt))
+                                           apply=lambda v, a0=a0, dt=dt: _apply(products, H, v, nu_dof, a0, dt))
         states.append(x)
         mech_res = residual[:nu_dof]
         flow_res = -residual[nu_dof:] / dt                                    # rate form: the inflow at fixed rows
