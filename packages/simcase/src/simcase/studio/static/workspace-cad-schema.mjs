@@ -223,6 +223,10 @@ export const CAD_STUDY_MESH_KEYS=Object.freeze({transient_heat:Object.freeze(['m
  * 15.1): absent, a study is first order. */
 export const CAD_ELEMENT_ORDER_KINDS=Object.freeze(['structural','thermo_structural']);
 export const CAD_ELEMENT_ORDERS=Object.freeze([1,2]);
+/** The first document version whose studies take `element_order` (version 16 section 15.1). It is one
+ * constant so that moving the key to a later version, should version 16 be released without it, is one
+ * change (version 16 section 11). */
+export const CAD_ELEMENT_ORDER_SINCE=16;
 /** The keys that follow a study's `element_order` (version 15 section 5, version 16 section 15.1): its mesh
  * settings, then its coupling. */
 const AFTER_ELEMENT_ORDER=Object.freeze(['mesh','electric_mesh','heat_mesh','coupling']);
@@ -721,7 +725,7 @@ function checkStudy(x,q,grammar,assembly=false){
  if(!isObject(x))fail('CAD_SCHEMA',q);
  if(!Object.hasOwn(CAD_STUDY_KEYS,x.kind)||grammar<studySince(x.kind))fail('CAD_SCHEMA',q+'/kind',`Unknown CAD study ${JSON.stringify(x.kind)}.`);
  const coupled=grammar>=14&&Object.hasOwn(CAD_COUPLING_KEYS,x.kind),meshes=grammar>=15?CAD_STUDY_MESH_KEYS[x.kind]:[];
- const ordered=grammar>=16&&CAD_ELEMENT_ORDER_KINDS.includes(x.kind);
+ const ordered=grammar>=CAD_ELEMENT_ORDER_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(x.kind);
  shape(x,q,CAD_STUDY_KEYS[x.kind],[...(CAD_STUDY_OPTIONAL[x.kind]??[]),...(ordered?['element_order']:[]),...meshes,...(coupled?['coupling']:[])]);text(x.id,q+'/id');
  if(Object.hasOwn(x,'element_order'))checkElementOrder(x,q);
  for(const key of meshes)if(Object.hasOwn(x,key)){
