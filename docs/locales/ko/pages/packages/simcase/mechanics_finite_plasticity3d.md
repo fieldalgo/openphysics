@@ -104,7 +104,7 @@ result.save("out/")                                # summary.json, fields.npz, m
 - 배열은 수렴한 계수들의 것으로, 그 계수들을 따라 실행한 결과와 비트 단위로 같습니다;
 - `save()`는 모든 파일을 씁니다.
 
-멈춤은 오류이므로 인정할 수 없습니다. `simcase run`은 부분 결과를 출력 디렉터리에 쓰고
+멈춤은 오류이므로 인정할 수 없습니다. 이 오류(`simcase.mechanics_nonlinear3d.PathStoppedError`, `DocumentError`의 하위 클래스)는 프로세스 경계를 넘을 때처럼 pickle해도 메시지, 코드, 경로, 진단을 유지합니다. 그때 `partial`은 버려져 None이 됩니다. `simcase run`은 부분 결과를 출력 디렉터리에 쓰고
 "stopped at load factor x (target y); the converged part is in <dir>"을 출력한 뒤 종료 코드 2를 냅니다. 저장된
 부분 결과에 대한 `simcase derive`는 첫 줄에 "stopped at load factor x of y"를 출력합니다(`--json`에서는 표준
 오류로). 값은 저장된 수렴 상태에서 계산합니다. `simcase optimize`는 그런 평가를 실패(`run_failed`)로 기록합니다.
@@ -162,7 +162,7 @@ linear tetrahedra lock under isochoric plastic flow …; use element_order 2". �
 ## 검증
 
 기준은 구현 전에 등록했습니다(2026-12-22, 코드 전에 수정안 하나). 테스트:
-`tests/simcase/test_mechanics_finite_plasticity3d.py`(테스트 49개, 스레드 하나로 약 90 s).
+`tests/simcase/test_mechanics_finite_plasticity3d.py`(테스트 50개, 스레드 하나로 약 90 s).
 
 | | 확인 | 기준 | 측정 |
 |---|---|---|---|
