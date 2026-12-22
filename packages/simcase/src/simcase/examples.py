@@ -283,3 +283,7 @@ EXAMPLES.update(magnetostatics_iron_rod_in_solenoid=MAGNETOSTATICS_IRON_ROD_IN_S
                 eddy_current_coaxial_line=EDDY_CURRENT_COAXIAL_LINE)
 from .em_driven3d_examples import EM_DRIVEN3D_DIELECTRIC_SLAB
 EXAMPLES.update(em_driven3d_dielectric_slab=EM_DRIVEN3D_DIELECTRIC_SLAB)
+from .mechanics_shell_examples import (PLATE_ANGLE_PLY_CLAMPED, PLATE_MINDLIN_SQUARE, SHELL_CROSS_PLY_PANEL,
+                                       SHELL_SCORDELIS_LO_ROOF)
+EXAMPLES.update(plate_mindlin_square=PLATE_MINDLIN_SQUARE, plate_angle_ply_clamped=PLATE_ANGLE_PLY_CLAMPED,
+                shell_scordelis_lo_roof=SHELL_SCORDELIS_LO_ROOF, shell_cross_ply_panel=SHELL_CROSS_PLY_PANEL)

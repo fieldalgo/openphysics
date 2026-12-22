@@ -1,0 +1,54 @@
+{
+  "openphysics": "0.3",
+  "name": "Scordelis-Lo roof under self-weight",
+  "geometry": {
+    "length_unit": "m",
+    "depth": null,
+    "domain": {
+      "xmin": 0,
+      "xmax": 25,
+      "ymin": 0,
+      "ymax": 17.453292519943
+    }
+  },
+  "materials": {},
+  "mesh": {
+    "subdivision_count": [
+      32,
+      32
+    ]
+  },
+  "physics": {
+    "roof": {
+      "type": "mechanics.shell3d",
+      "surface": {
+        "type": "cylinder",
+        "radius": "25 m"
+      },
+      "youngs_modulus": "432 MPa",
+      "poisson_ratio": 0,
+      "thickness": "0.25 m",
+      "traction": [
+        "0 Pa",
+        "0 Pa",
+        "-90 Pa"
+      ],
+      "held": {
+        "left": [
+          "uy",
+          "uz"
+        ],
+        "right": [
+          "ux",
+          "ry",
+          "rz"
+        ],
+        "bottom": [
+          "uy",
+          "rx",
+          "rz"
+        ]
+      }
+    }
+  }
+}
