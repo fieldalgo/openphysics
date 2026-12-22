@@ -1,0 +1,797 @@
+{
+ "about": "CAD document version 16 section 15 (docs/packages/simcase/cad_document_v16.md): a structural or thermo_structural study's optional element_order. Each case's document is `base` with the case's `studies`, and its `version` and `materials` where given. `reader`: documents with the answer of both readers, Studio's (workspace-cad-schema.mjs) and the CAD worker's (--upgrade): expect null, read as written; else the refusal's code and path (section 15.1). `run`: documents both readers accept, each with the run-time answer of section 15.3: null, the run goes ahead at order 2; else CAD_ELEMENT_ORDER with its path and params, the first reason that applies in the order heat_study, tables, meshes. The readers' test (tests/simcase/test_studio_cad_v16_element_order.py, studio_cad_v16_element_order.cjs) checks the reader answers and that every run document is read; the run and Studio's check before a run use the run answers.",
+ "base": {
+  "format": "openphysics-cad",
+  "version": 16,
+  "name": "Second-order plate",
+  "unit": "mm",
+  "next_id": 20,
+  "files": [],
+  "workplanes": [],
+  "commands": [
+   {
+    "op": "sketch",
+    "id": "sketch1",
+    "plane": "XY",
+    "points": [
+     {
+      "id": "a",
+      "xy": [
+       0.4,
+       -0.2
+      ]
+     },
+     {
+      "id": "b",
+      "xy": [
+       20.7,
+       0.9
+      ]
+     },
+     {
+      "id": "c",
+      "xy": [
+       19.4,
+       10.3
+      ]
+     },
+     {
+      "id": "d",
+      "xy": [
+       -0.5,
+       9.2
+      ]
+     }
+    ],
+    "lines": [
+     {
+      "id": "bottom",
+      "start": "a",
+      "end": "b"
+     },
+     {
+      "id": "right",
+      "start": "b",
+      "end": "c"
+     },
+     {
+      "id": "top",
+      "start": "c",
+      "end": "d"
+     },
+     {
+      "id": "left",
+      "start": "d",
+      "end": "a"
+     }
+    ],
+    "arcs": [],
+    "circles": [],
+    "constraints": [
+     {
+      "id": "origin",
+      "kind": "origin",
+      "point": "a"
+     },
+     {
+      "id": "align-bottom",
+      "kind": "horizontal",
+      "line": "bottom"
+     },
+     {
+      "id": "align-right",
+      "kind": "vertical",
+      "line": "right"
+     },
+     {
+      "id": "align-top",
+      "kind": "horizontal",
+      "line": "top"
+     },
+     {
+      "id": "align-left",
+      "kind": "vertical",
+      "line": "left"
+     },
+     {
+      "id": "width",
+      "kind": "length",
+      "line": "bottom",
+      "value": 20
+     },
+     {
+      "id": "height",
+      "kind": "length",
+      "line": "right",
+      "value": 10
+     }
+    ]
+   },
+   {
+    "op": "extrude",
+    "id": "extrude2",
+    "sketch": "sketch1",
+    "body": "body3",
+    "operation": "new",
+    "depth": 5,
+    "flip": false
+   }
+  ],
+  "materials": [
+   {
+    "id": "mat10",
+    "name": "Steel",
+    "thermal_conductivity": 45.0,
+    "density": 7850.0,
+    "specific_heat": 470.0,
+    "young_modulus": 200000000000.0,
+    "poisson_ratio": 0.3,
+    "thermal_expansion": 1.2e-05
+   }
+  ],
+  "bodies": [
+   {
+    "body": "body3",
+    "material": "mat10"
+   }
+  ],
+  "interfaces": [],
+  "conditions": [
+   {
+    "id": "bc11",
+    "kind": "fixed",
+    "faces": [
+     "body3/extrude2/sketch1/start"
+    ],
+    "unresolved": []
+   },
+   {
+    "id": "bc12",
+    "kind": "pressure",
+    "pa": 1000000.0,
+    "faces": [
+     "body3/extrude2/sketch1/end"
+    ],
+    "unresolved": []
+   },
+   {
+    "id": "bc13",
+    "kind": "fixed_temperature",
+    "kelvin": 350.0,
+    "faces": [
+     "body3/extrude2/sketch1/start"
+    ],
+    "unresolved": []
+   },
+   {
+    "id": "bc14",
+    "kind": "fixed_temperature",
+    "kelvin": 300.0,
+    "faces": [
+     "body3/extrude2/sketch1/end"
+    ],
+    "unresolved": []
+   }
+  ],
+  "studies": []
+ },
+ "reader": [
+  {
+   "name": "absent: first order",
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural"
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "1 written, read as written",
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural",
+     "element_order": 1
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "2 on a structural study",
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural",
+     "element_order": 2
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "2 on a thermo-structural study",
+   "studies": [
+    {
+     "id": "study16",
+     "name": "Warm plate",
+     "kind": "thermo_structural",
+     "reference_kelvin": 293.15,
+     "element_order": 2
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "2 written with a fraction of zero",
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural",
+     "element_order": 2.0
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "2 before mesh, heat_mesh and coupling",
+   "studies": [
+    {
+     "id": "study16",
+     "name": "Warm plate",
+     "kind": "thermo_structural",
+     "reference_kelvin": 293.15,
+     "element_order": 2,
+     "mesh": {
+      "h_mm": 2.0
+     },
+     "heat_mesh": {
+      "h_mm": 2.0
+     },
+     "coupling": {
+      "iterations": 20
+     }
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "2 before coupling, without mesh settings",
+   "studies": [
+    {
+     "id": "study16",
+     "name": "Warm plate",
+     "kind": "thermo_structural",
+     "reference_kelvin": 293.15,
+     "element_order": 2,
+     "coupling": {
+      "iterations": 20
+     }
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "on a transient heat study",
+   "studies": [
+    {
+     "id": "study17",
+     "name": "Warming",
+     "kind": "transient_heat",
+     "initial_kelvin": 293.15,
+     "time": {
+      "end_s": 60.0,
+      "steps": 60
+     },
+     "element_order": 2
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "on an electric study",
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Field",
+     "kind": "electric",
+     "element_order": 2
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "on a Joule study",
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Heater",
+     "kind": "joule",
+     "element_order": 2
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "on a sweep",
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural"
+    },
+    {
+     "id": "study16",
+     "name": "Stiffness",
+     "kind": "sweep",
+     "study": "study15",
+     "parameter": {
+      "kind": "material",
+      "material": "mat10",
+      "key": "young_modulus"
+     },
+     "values": [
+      100000000000.0,
+      200000000000.0
+     ],
+     "element_order": 2
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/1/element_order"
+   }
+  },
+  {
+   "name": "1 on a transient heat study",
+   "studies": [
+    {
+     "id": "study17",
+     "name": "Warming",
+     "kind": "transient_heat",
+     "initial_kelvin": 293.15,
+     "time": {
+      "end_s": 60.0,
+      "steps": 60
+     },
+     "element_order": 1
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "on a version 15 document",
+   "version": 15,
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural",
+     "element_order": 2
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "1 on a version 15 document",
+   "version": 15,
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural",
+     "element_order": 1
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "a string",
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural",
+     "element_order": "2"
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "1.5",
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural",
+     "element_order": 1.5
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "true",
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural",
+     "element_order": true
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "null",
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural",
+     "element_order": null
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "0",
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural",
+     "element_order": 0
+    }
+   ],
+   "expect": {
+    "code": "CAD_RANGE",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "3",
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural",
+     "element_order": 3
+    }
+   ],
+   "expect": {
+    "code": "CAD_RANGE",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "-1",
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural",
+     "element_order": -1
+    }
+   ],
+   "expect": {
+    "code": "CAD_RANGE",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "after mesh",
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural",
+     "mesh": {
+      "h_mm": 2.0
+     },
+     "element_order": 2
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "after coupling",
+   "studies": [
+    {
+     "id": "study16",
+     "name": "Warm plate",
+     "kind": "thermo_structural",
+     "reference_kelvin": 293.15,
+     "coupling": {
+      "iterations": 20
+     },
+     "element_order": 2
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "before another key",
+   "studies": [
+    {
+     "id": "study16",
+     "name": "Warm plate",
+     "kind": "thermo_structural",
+     "element_order": 2,
+     "reference_kelvin": 293.15
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "out of order and out of range: the order first",
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural",
+     "mesh": {
+      "h_mm": 2.0
+     },
+     "element_order": 3
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "on the second study",
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural"
+    },
+    {
+     "id": "study16",
+     "name": "Warm plate",
+     "kind": "thermo_structural",
+     "reference_kelvin": 293.15,
+     "element_order": 5
+    }
+   ],
+   "expect": {
+    "code": "CAD_RANGE",
+    "path": "/studies/1/element_order"
+   }
+  }
+ ],
+ "run": [
+  {
+   "name": "structural at 2: solved",
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural",
+     "element_order": 2
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "thermo-structural at 2 with its own heat on one mesh: solved",
+   "studies": [
+    {
+     "id": "study16",
+     "name": "Warm plate",
+     "kind": "thermo_structural",
+     "reference_kelvin": 293.15,
+     "element_order": 2,
+     "mesh": {
+      "h_mm": 2.0
+     },
+     "heat_mesh": {
+      "h_mm": 2.0
+     }
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "heat_study: a thermo-structural study at 2 over a transient heat study",
+   "studies": [
+    {
+     "id": "study17",
+     "name": "Warming",
+     "kind": "transient_heat",
+     "initial_kelvin": 293.15,
+     "time": {
+      "end_s": 60.0,
+      "steps": 60
+     }
+    },
+    {
+     "id": "study16",
+     "name": "Warm plate",
+     "kind": "thermo_structural",
+     "reference_kelvin": 293.15,
+     "heat": "study17",
+     "element_order": 2
+    }
+   ],
+   "expect": {
+    "code": "CAD_ELEMENT_ORDER",
+    "path": "/studies/1/element_order",
+    "params": {
+     "reason": "heat_study",
+     "element_order": 2,
+     "study": "study17"
+    }
+   }
+  },
+  {
+   "name": "tables: a Young's modulus table on the body a structural study at 2 reads",
+   "materials": [
+    {
+     "id": "mat10",
+     "name": "Steel",
+     "thermal_conductivity": 45.0,
+     "density": 7850.0,
+     "specific_heat": 470.0,
+     "young_modulus": {
+      "kelvin": [
+       250.0,
+       600.0
+      ],
+      "values": [
+       210000000000.0,
+       180000000000.0
+      ]
+     },
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    }
+   ],
+   "studies": [
+    {
+     "id": "study15",
+     "name": "Plate",
+     "kind": "structural",
+     "element_order": 2
+    }
+   ],
+   "expect": {
+    "code": "CAD_ELEMENT_ORDER",
+    "path": "/studies/0/element_order",
+    "params": {
+     "reason": "tables",
+     "element_order": 2,
+     "bodies": [
+      "body3"
+     ],
+     "properties": [
+      "young_modulus"
+     ]
+    }
+   }
+  },
+  {
+   "name": "meshes: a thermo-structural study at 2 whose heat mesh differs from its mesh",
+   "studies": [
+    {
+     "id": "study16",
+     "name": "Warm plate",
+     "kind": "thermo_structural",
+     "reference_kelvin": 293.15,
+     "element_order": 2,
+     "mesh": {
+      "h_mm": 2.0
+     },
+     "heat_mesh": {
+      "h_mm": 3.0
+     }
+    }
+   ],
+   "expect": {
+    "code": "CAD_ELEMENT_ORDER",
+    "path": "/studies/0/element_order",
+    "params": {
+     "reason": "meshes",
+     "element_order": 2
+    }
+   }
+  },
+  {
+   "name": "tables and meshes both apply: tables comes first",
+   "materials": [
+    {
+     "id": "mat10",
+     "name": "Steel",
+     "thermal_conductivity": 45.0,
+     "density": 7850.0,
+     "specific_heat": 470.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": {
+      "kelvin": [
+       250.0,
+       600.0
+      ],
+      "values": [
+       1.1e-05,
+       1.4e-05
+      ]
+     }
+    }
+   ],
+   "studies": [
+    {
+     "id": "study16",
+     "name": "Warm plate",
+     "kind": "thermo_structural",
+     "reference_kelvin": 293.15,
+     "element_order": 2,
+     "mesh": {
+      "h_mm": 2.0
+     },
+     "heat_mesh": {
+      "h_mm": 3.0
+     }
+    }
+   ],
+   "expect": {
+    "code": "CAD_ELEMENT_ORDER",
+    "path": "/studies/0/element_order",
+    "params": {
+     "reason": "tables",
+     "element_order": 2,
+     "bodies": [
+      "body3"
+     ],
+     "properties": [
+      "thermal_expansion"
+     ]
+    }
+   }
+  }
+ ]
+}

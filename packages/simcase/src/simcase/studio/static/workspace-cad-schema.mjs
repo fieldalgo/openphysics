@@ -219,6 +219,13 @@ export const CAD_COUPLING_DEFAULTS=Object.freeze({thermoelastic:false,tolerance_
 export const CAD_STUDY_MESH_KEYS=Object.freeze({transient_heat:Object.freeze(['mesh']),electric:Object.freeze(['mesh']),
  joule:Object.freeze(['mesh','electric_mesh']),structural:Object.freeze(['mesh']),thermo_structural:Object.freeze(['mesh','heat_mesh']),
  sweep:Object.freeze([])});
+/** The study kinds that take `element_order` from version 16 on, and the orders it takes (version 16 section
+ * 15.1): absent, a study is first order. */
+export const CAD_ELEMENT_ORDER_KINDS=Object.freeze(['structural','thermo_structural']);
+export const CAD_ELEMENT_ORDERS=Object.freeze([1,2]);
+/** The keys that follow a study's `element_order` (version 15 section 5, version 16 section 15.1): its mesh
+ * settings, then its coupling. */
+const AFTER_ELEMENT_ORDER=Object.freeze(['mesh','electric_mesh','heat_mesh','coupling']);
 /** The keys of a study's mesh settings, in the writers' order (version 15 section 5). */
 export const CAD_MESH_SETTING_KEYS=Object.freeze(['h_mm','curve_tolerance_mm']);
 /** A material property value of grammar `grammar` that is a temperature table (version 14 section 4). */
@@ -714,7 +721,9 @@ function checkStudy(x,q,grammar,assembly=false){
  if(!isObject(x))fail('CAD_SCHEMA',q);
  if(!Object.hasOwn(CAD_STUDY_KEYS,x.kind)||grammar<studySince(x.kind))fail('CAD_SCHEMA',q+'/kind',`Unknown CAD study ${JSON.stringify(x.kind)}.`);
  const coupled=grammar>=14&&Object.hasOwn(CAD_COUPLING_KEYS,x.kind),meshes=grammar>=15?CAD_STUDY_MESH_KEYS[x.kind]:[];
- shape(x,q,CAD_STUDY_KEYS[x.kind],[...(CAD_STUDY_OPTIONAL[x.kind]??[]),...meshes,...(coupled?['coupling']:[])]);text(x.id,q+'/id');
+ const ordered=grammar>=16&&CAD_ELEMENT_ORDER_KINDS.includes(x.kind);
+ shape(x,q,CAD_STUDY_KEYS[x.kind],[...(CAD_STUDY_OPTIONAL[x.kind]??[]),...(ordered?['element_order']:[]),...meshes,...(coupled?['coupling']:[])]);text(x.id,q+'/id');
+ if(Object.hasOwn(x,'element_order'))checkElementOrder(x,q);
  for(const key of meshes)if(Object.hasOwn(x,key)){
   if(key==='heat_mesh'&&Object.hasOwn(x,'heat'))
    fail('CAD_SCHEMA',q+'/heat_mesh','A thermo-structural study with a heat study meshes its heat with that study\'s mesh.');
@@ -745,6 +754,19 @@ function checkStudy(x,q,grammar,assembly=false){
   for(const key of ['steps','save_every'])if(Object.hasOwn(t,key)&&!Number.isInteger(number(t[key],`${p}/${key}`)))
    fail('CAD_SCHEMA',`${p}/${key}`,`A study's ${key} is a whole number.`);
  }
+}
+
+/**
+ * A structural or thermo-structural study's `element_order` (version 16 section 15.1), at S/element_order:
+ * after the study's other keys and before its mesh settings and coupling, a whole number (CAD_SCHEMA), 1
+ * or 2 (CAD_RANGE). A whole number is judged as a coupling's iterations are.
+ */
+function checkElementOrder(x,q){
+ const keys=Object.keys(x),at=keys.indexOf('element_order');
+ if(keys.slice(0,at).some(k=>AFTER_ELEMENT_ORDER.includes(k))||keys.slice(at+1).some(k=>!AFTER_ELEMENT_ORDER.includes(k)))
+  fail('CAD_SCHEMA',q+'/element_order','A study\'s element_order follows its other keys and comes before its mesh settings and coupling.');
+ if(!Number.isSafeInteger(x.element_order))fail('CAD_SCHEMA',q+'/element_order','A study\'s element_order is a whole number.');
+ if(!CAD_ELEMENT_ORDERS.includes(x.element_order))fail('CAD_RANGE',q+'/element_order','A study\'s element_order is 1 or 2.');
 }
 
 /**

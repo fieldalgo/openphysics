@@ -530,6 +530,16 @@ cavity의 벽)을 말로 적습니다. 작업기는 네 형상을 모두 만듭�
 [지원 문서](cad_support.md)에 있고, 거부 `CAD_REPAIR`, `CAD_DEFEATURE`, `CAD_ENCLOSURE`, `CAD_CAVITY`는 명령과 이유를
 함께 말합니다.
 
+### 구조 스터디의 요소 차수(버전 16)
+
+버전 16 문서의 `structural` 또는 `thermo_structural` 스터디에는 정수 1 또는 2인 `element_order`를 다른 키 뒤,
+`mesh`, `heat_mesh`, `coupling` 앞에 둘 수 있습니다([계약 15절](cad_document_v16.md#15-구조-연구의-2차-요소초안)).
+없으면 지금처럼 1차입니다. 쓰는 쪽은 1을 적지 않고, 읽는 쪽은 적힌 1을 받아들입니다. Studio와 CAD 작업기는 이 키를
+똑같이 읽고 검사합니다. 다른 종류의 스터디, 버전 15 파일, 정수가 아닌 값, 순서가 틀린 자리에서는
+`/studies/<i>/element_order`에서 `CAD_SCHEMA`로, 1과 2가 아닌 정수는 그 자리에서 `CAD_RANGE`로 거부합니다.
+Studio의 `addStudy`와 `editStudy`는 이 키를 다른 스터디 필드처럼 받고, 1로 정하면 키를 지웁니다. 2차 풀이와 스터디
+패널의 설정은 만드는 중이며, 그것이 들어오기 전까지 실행은 키와 상관없이 1차로 풉니다.
+
 ### 스터디별 메시(버전 15)
 
 CAD 문서 버전 15([계약](cad_document_v15.md))에서는 스터디가 자신의 메시 설정을 가질 수 있어, 한 실행의 두
