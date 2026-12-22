@@ -2633,7 +2633,7 @@ setupMenus([$('file-menu-button'),$('edit-menu-button')]);
   if(held&&!isCadDocument(held)){say({en:`This project already holds the 3D model ${m3View.projectTitle()}; a project holds one 3D model. Import the STEP file in a new tab.`,
    ko:`이 프로젝트에는 이미 3D 모델 ${m3View.projectTitle()}이(가) 있습니다. 프로젝트에는 3D 모델이 하나만 들어갑니다. 새 탭에서 STEP 파일을 가져오세요.`});return;}
   if(held&&m3View.drafts()){say({en:'Finish or cancel the current CAD edit first.',ko:'먼저 지금의 CAD 편집을 마치거나 취소하세요.'});return;}
-  await importStepFile(file,{into:held,ops:{addImport:cadFeatureOps.addImport,blankCadDocument},request:post,word,say,refusal,
+  await importStepFile(file,{into:held,ops:{addImport:cadFeatureOps.addImport,addFeature:cadFeatureOps.addFeature,blankCadDocument},request:post,word,say,refusal,
    label:(name,n)=>cadLabel(`Import ${n===1?'a solid':n+' solids'} from ${name}`,`${name}에서 솔리드 ${n}개 가져오기`),
    apply:(next,label)=>m3View.cadEdit(next,label),
    openNew:doc=>{if(!leaveMultiphysics())return {ok:false};fileScope++;projectId(m3Key());const checked=m3View.open(doc,{asTitle:doc.name,card:null});m3Slot().savedRuns='';m3Slot().savedMapless=null;topOfPage();return checked;}});
