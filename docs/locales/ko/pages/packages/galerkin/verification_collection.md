@@ -35,6 +35,7 @@ python examples/galerkin/verification_radiating_bar.py
 | 열 | [NAFEMS T4: 대류가 있는 전도](public_benchmarks.md) | — |
 | 유동 | [Schäfer–Turek 2D-1, 3D-1Z: 원기둥을 지나는 유동](public_benchmarks.md) | — |
 | 유동 | [Re = 1000 덮개 구동 공동](public_benchmarks.md) | — |
+| 연성 | [NAFEMS T1: 열점 둘레의 열응력](#nafems-t1-열점-둘레의-열응력) (이 쪽) | [`verification_hot_spot.py`](../../../../../../examples/galerkin/verification_hot_spot.py) |
 | 연성 | [Timoshenko 바이메탈 띠](public_benchmarks.md) | — |
 | 연성 | [NAFEMS LE11: 고체의 열응력](public_benchmarks.md) | — |
 
@@ -124,3 +125,27 @@ NAFEMS 목표값, r = z = 0.04 m의 59.82 °C와 비교합니다.**
 | T4-b: 메시를 줄이면 변화가 줄어든다 | 0.094 K, 다음 0.024 K | 충족 |
 
 시험은 전체를 돌립니다.
+
+## 연성
+
+### NAFEMS T1: 열점 둘레의 열응력
+
+20 × 20 mm 판 가운데 반지름 1 mm 원판의 열변형률이 10⁻³이고, 둘레의 판은 열변형이 없습니다(E = 100 GPa, ν = 0.3, 평면응력).
+**Abaqus Benchmarks Guide 2016, 4.3.1이 인용한 NAFEMS 목표값, 원판 바로 바깥 D = (1 mm, 0)의 σ_yy = 50.0 MPa와 비교합니다.**
+
+`solve_thermoelasticity`의 응력은 삼각형마다 일정하고 원판 경계에서 뜁니다. 그래서 D의 값은 바로 바깥 삼각형들의 응력을 선형으로 맞춰 구합니다.
+
+| 1/4 원호의 요소 수 | D의 σ_yy | 차이 |
+|---|---|---|
+| 8 | 46.355 MPa | −7.3 % |
+| 16 | 50.015 MPa | +0.03 % |
+| 32 | 50.308 MPa | +0.62 % |
+| 64 | 50.359 MPa | +0.72 % |
+
+| 실행 전에 정한 기준 | 측정 | 판정 |
+|---|---|---|
+| C2-a: 2 % 이내 | 0.72 % | 충족 |
+| C2-b: 메시를 줄이면 변화가 줄어든다 | 3.66, 0.29, 0.05 MPa | 충족 |
+
+값은 50.0이 아니라 50.4 MPa 근처로 모입니다. 무한히 넓은 판에서는 정확한 값이 E ε/2 = 50 MPa입니다. 판의 크기가 유한한 것이 0.7 %의
+원인인지는 확인하지 않았습니다. 시험은 앞의 세 메시를 돌리고 5 %까지 허용합니다.
