@@ -178,6 +178,17 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 고체의 선형 좌굴: 확립되지 않음: "크기로 −1.107 % > 0.5 %, −2.945 % > 1 %; 차수 2.754, 2.214 < 3"
 
+### [buoyant_flow.md](../packages/galerkin/buoyant_flow.md)
+
+- **항목** ([검증](../packages/galerkin/buoyant_flow.md#검증)): 검사: B7; 경우: beta = 0, 체적력, 고체층: 유체 부분 메시의 galerkin.navier_stokes 다음 galerkin.conjugate_heat와 비교; 기준: u, p, T 상대 1e-10 안; 측정: u 1.6e-9, p 2.6e-9, T 1.0e-10: 등록했으나 미충족(아래 참고)
+  - **원인:** "galerkin.navier_stokes는 정규화 잔차가 1e-10 바로 아래일 때 멈추므로 그 해 자체가 수렴값에서 1.6e-9 떨어져 있습니다"
+  - **다음 조치:** "사후 확인으로, 자기 결과에서 한 번 더 푼 navier_stokes와 비교하면 u 9.8e-11, p 8.5e-11, T 9.4e-12입니다."
+  - **영향:** 2D 부력 유동: 정상 층류 자연 대류(Boussinesq): 확립되지 않음: "u 1.6e-9, p 2.6e-9, T 1.0e-10"
+- **항목** ([검증](../packages/galerkin/buoyant_flow.md#검증)): - **B7, 등록했으나 미충족.** galerkin.navier_stokes는 정규화 잔차가 1e-10 바로 아래일 때 멈추므로 그 해 자체가 수렴값에서 1.6e-9 떨어져 있습니다: 자기 결과에서 다시 풀면 그만큼 움직입니다. 사후 확인으로, 자기 결과에서 한 번 더 푼 navier_stokes와 비교하면 u 9.8e-11, p 8.5e-11, T 9.4e-12입니다. 기준 1e-10이 비교 대상 풀이기 자체보다 엄격했습니다.
+  - **원인:** "galerkin.navier_stokes는 정규화 잔차가 1e-10 바로 아래일 때 멈추므로 그 해 자체가 수렴값에서 1.6e-9 떨어져 있습니다"
+  - **다음 조치:** "사후 확인으로, 자기 결과에서 한 번 더 푼 navier_stokes와 비교하면 u 9.8e-11, p 8.5e-11, T 9.4e-12입니다."
+  - **영향:** 2D 부력 유동: 정상 층류 자연 대류(Boussinesq): 확립되지 않음: "그 해 자체가 수렴값에서 1.6e-9 떨어져 있습니다"
+
 ### [cohesive_zone2d.md](../packages/galerkin/cohesive_zone2d.md)
 
 - **항목** ([검증 결과](../packages/galerkin/cohesive_zone2d.md#검증-결과)): 기준: D3 DCB 전파 대 같은 메시 LEFM, n_t = 8/16; 등록값: ≤ 2 %; 결과: 2.25 % / 0.57 %; 판정: 등록, 미충족(n_t = 8)

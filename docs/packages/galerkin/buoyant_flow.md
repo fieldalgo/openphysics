@@ -1,0 +1,128 @@
+# Buoyant flow in 2D: steady laminar natural convection (Boussinesq)
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/buoyant_flow.md)
+
+[Documentation home](../../README.md)
+
+`galerkin.buoyant_flow.solve_buoyant_flow` solves steady natural convection: a fluid that moves because its
+temperature changes its weight, together with heat conduction in solid regions. The flow and the temperature are
+solved together (two-way coupling), unlike [`galerkin.conjugate_heat`](conjugate_heat.md), where the flow is given.
+
+Per metre of depth, on one conforming triangle mesh in metres:
+
+    rho (u . grad) u - div(2 mu eps(u)) + grad p = -rho beta (T - T_ref) g + f,   div u = 0    (fluid regions)
+    rho_c u . grad T - div(k grad T) = Q                                                       (every region)
+
+with u = 0 in the solids and on the fluid–solid interface (no slip) and T continuous across it. rho, mu and the
+thermal expansion coefficient beta are constant per fluid region; k and rho_c per region. This is the Boussinesq
+model: the density changes only in the buoyancy term, and p is the dynamic pressure (the hydrostatic rho g . x at
+T_ref is not included).
+
+```python
+from galerkin.buoyant_flow import solve_buoyant_flow
+
+result = solve_buoyant_flow(
+    mesh, fluid_regions="air",                        # mesh: a galerkin.mesh.Mesh with named regions
+    mass_density=1.2, dynamic_viscosity=1.8e-5, volumetric_expansion_coefficient=1 / 300,
+    thermal_conductivity={"air": 0.026, "wall": 1.0}, volumetric_heat_capacity={"air": 1200.0, "wall": 2e6},
+    reference_temperature=300.0, gravitational_acceleration=(0.0, -9.81),
+    prescribed_velocity={"left": (0, 0), "right": (0, 0), "bottom": (0, 0), "top": (0, 0)},
+    prescribed_temperature={"left": 310.0, "right": 290.0})
+result.velocity            # (n_f + e_f, 2) m/s at the fluid sub-mesh's P2 dofs
+result.temperature         # (N + E,) K at the mesh's P2 dofs
+result.heat                # the galerkin.conjugate_heat result for the converged velocity (heat rates per tag)
+result.relative_energy_balance, result.continuation, result.warnings
+```
+
+## Discretization and solve
+
+- **Spaces.** Velocity P2 and pressure P1 (Taylor–Hood) on the fluid regions' sub-mesh
+  ([`region_submesh`](conjugate_heat.md), interface tag `"interface"`); temperature P2 on the whole mesh. The heat
+  terms, SUPG stabilization (`stabilization="supg"`, the default, or `"none"`) and boundary conditions are
+  `galerkin.conjugate_heat`'s with `element_order=2`; the flow terms are `galerkin.navier_stokes`'s.
+- **Newton.** One system in (u, p, T), solved by Newton's method with the full Jacobian: the convection, the
+  buoyancy's dependence on T and the heat advection's dependence on u. Only the SUPG parameter tau is evaluated at
+  the current iterate and not differentiated, so with `stabilization="none"` the Jacobian is exact (quadratic
+  convergence, check B8a). Converged at a normalized residual of 1e-10.
+- **Continuation.** If Newton does not converge at full gravity, gravity is ramped: g/2^(n−1), …, g/2, g, each step
+  started from the last (`continuation_steps=n`, default 8; `newton_iterations` per step, default 30; a step that has not
+  reduced its residual 1000-fold after 10 iterations stops early). `initial=` starts from an earlier result, for
+  example at a lower Rayleigh number. `result.continuation` lists every step tried (fraction of g, iterations,
+  residual, converged) and `result.continuation_requested` the limit asked for.
+- **Failure.** When no path converges at full gravity, `BuoyantFlowConvergenceError` is raised: its message and its
+  `fraction`, `residual` and `path` say how far gravity got. No result is returned.
+- **Pressure.** When the velocity is prescribed on the whole fluid boundary, one pressure node is held during the
+  solve and the result is shifted to zero mean (the same solution as a mean-value constraint, with a much sparser
+  factorization).
+- **Results.** `heat` is `galerkin.conjugate_heat.solve_conjugate_heat` called with the converged velocity, so its
+  heat rates and identities are as documented there; `temperature` is its temperature, which agrees with the
+  coupled solution to the Newton tolerance (`temperature_agreement`). `relative_energy_balance` is |heat in −
+  enthalpy out| over the largest term; Taylor–Hood's discretely divergence-free velocity is not pointwise
+  divergence-free, so it is not zero on an open domain. `rayleigh_number` is the estimate g beta dT L^3 / (nu alpha)
+  per fluid region (dT its temperature range, L its extent along g).
+- **Warnings** (strings in `result.warnings`): non-Boussinesq when beta · max|T − T_ref| over the fluid exceeds 0.1;
+  turbulence likely when a Rayleigh estimate exceeds 1e8.
+
+A fluid triangle with three vertices on prescribed-velocity edges (a corner) is refused, as in galerkin.stokes:
+split it. `body_force_density` adds a force besides the buoyancy (constant or a callback).
+
+## Validation
+
+`tests/galerkin/test_buoyant_flow.py` and `tests/galerkin/test_crosscheck_skfem_buoyant_flow.py` hold the checks,
+registered before implementation (2026-12-22, with an amendment the same day). Cases are nondimensional unless
+stated: L = 1, k = rho_c = rho = 1, mu = Pr = 0.71, beta = 1e-3 and |g| = Ra Pr / beta, T_ref = 1/2, on
+`rectangle_mesh` with the fluid's corner triangles split at the centroid. Measured on Linux, 2026-12-22.
+
+Cavity references (the originals were not seen; values quoted from the secondary source "Spectral element
+simulations of buoyancy-driven flow", arXiv physics/0305049): Hortmann, Perić and Scheuerer (1990), Int. J. Numer.
+Methods Fluids 11, 189–207, mean Nu 2.245, 4.522, 8.825 at Ra 1e4, 1e5, 1e6; de Vahl Davis (1983), Int. J. Numer.
+Methods Fluids 3, 249–264, 1.118 at Ra 1e3. At Ra 1e6, Le Quéré (1991), Comput. Fluids 20(1), 29–41, 8.8252 (quoted
+from secondary sources; reported, not judged).
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| B1 | manufactured (u, p, T) on the unit square, fluid only and with a solid layer y < 0.25 (k 5, rho_c 0), h = 1/8, 1/16, 1/32, none and SUPG | L2 order of the last pair: u, T ≥ 2.8; p ≥ 1.8; H1 of u and T ≥ 1.8 | u 2.99 (layer 3.02), T 3.00, p 2.02 (2.05), H1 1.99, both stabilizations |
+| B2 | developed vertical slot (height 20 w), v = (g beta dT w² / (12 nu)) xi (1 − xi)(1 − 2 xi), and with a solid layer w/2 on the hot side; w/4, w/8, w/16 | mid-height error / max\|v\| ≤ 1e-3 at the finest, order ≥ 2.8 | ≤ 1.3e-9 at every size (2.4e-15 at w/16). The Galerkin solution of this 1D problem is exact at the nodes, so the order is rounding and says nothing. Post hoc, the L2 error over the fluid: 1.56e-2, 1.95e-3, 2.44e-4 (order 3.00) |
+| B3 | side-heated cavity Ra 1e3, 1e4, 1e5 at h = 1/32, 1/64, 1/128 | finest: \|Nu/ref − 1\| ≤ 1e-2 (Ra 1e3), ≤ 2e-3 (Hortmann); differences shrink by ≥ 2 | 1.117790 (1.9e-4), 2.244816 (8.2e-5), 4.521635 (8.1e-5); ratios 15.6, 15.5, 15.7 |
+| B3 | Ra 1e6 at h = 1/16, 1/32, 1/64 (1/128 exceeds 10 minutes; see below) | ≤ 2e-3 against Hortmann; ratio ≥ 2 | 8.700199, 8.821746, 8.824920 (9.1e-6; Le Quéré 3.2e-5); ratio 38 |
+| B4 | scikit-fem 12.0.2, same discretization (no stabilization), written and stored before this engine computed the cases: the cavity at Ra 1e4 and the same with the solid layer, 16 × 16 | max\|difference\| / range ≤ 1e-9 for u, p (mean-free), T | ≤ 9.1e-11 (see the note below) |
+| B5 | heat-rate identities; energy balance; the two walls | identities ≤ 1e-10; balance ≤ 1e-3 on B3's finest; hot and cold Nu agree within the balance | identities ≤ 1e-13; balance ≤ 4.3e-14 (a closed cavity); hot = cold to that |
+| B6 | (a) rho, mu × k; (b) k, rho_c × s; (c) beta × c with g / c; (d) T_ref ± 0.3 dT; the cavity at Ra 1e4 | u, T (and p, scaled by k in a) equal to 1e-9; in (d) only p changes | (a)–(c) ≤ 2.3e-14; (d) u, T ≤ 1.9e-15, p changes by 1.2 of its range |
+| B7 | beta = 0 with a body force, solid layer: against galerkin.navier_stokes on the fluid sub-mesh, then galerkin.conjugate_heat | u, p, T within 1e-10 relative | u 1.6e-9, p 2.6e-9, T 1.0e-10: registered, not met (see below) |
+| B8a | Newton at Ra 1e5, h = 1/32, none | order of the last three residuals ≥ 1.8 | quadratic (residuals … 5.3e-6, 4.0e-9, 1.1e-15) |
+| B8b | the cavity at Ra 1e9, h = 1/64 (reported) | — | BuoyantFlowConvergenceError: no step converged, the first already stalls at g/128 (residual 0.23), 114 s |
+| B8c | Ra 1e6 with continuation_steps=1 and newton_iterations=4 | the error names the fraction reached and the residual; no result | as required; the defaults converge (8 steps from g/128) |
+| B9 | a cavity heated from above (exact u = 0), Ra 1e4 and 1e6, h = 1/32, 1/64, 1/128 | L2 order of the spurious velocity ≥ 2.5 | 4.00 and 4.00; max\|u\| below in the limits |
+| Injections | (a) buoyancy sign; (b) d(buoyancy)/dT left out of the Jacobian; (c) rho in place of rho_c; (d) T_ref ignored; (e) a free-slip interface | each caught | (a) B2 (1.98) and B1 (u L2 4.4); B3 cannot see it: Nu moves 1e-4, inside its tolerance; (b) B8a: Newton stalls (BuoyantFlowConvergenceError at 1/64 of g); (c) B6a (u 1.0); (d) B6d (the pressure no longer changes); (e) B1 (u L2 3.8e-2 against 9.8e-4) |
+| Warnings | non-Boussinesq at beta dT = 0.5; Ra estimate 2e8 (a stable stratification) | fire there, not on B3 | both |
+
+Notes:
+
+- **B4, post hoc correction of the reference.** The first stored scikit-fem record wrote the convection with
+  scikit-fem's `dot(grad(u), u)`, which contracts the first index and gives (grad u)ᵀ u. The comparison disagreed by
+  6e-2 of the velocity span; each code's residual evaluated at the other's solution put the whole difference in the
+  momentum rows, and the convection term alone matched the transposed form to 5e-15. The reference was corrected to
+  `mul(grad(u), u)` after that comparison and nothing else changed; the record says so (`failed_or_discarded`).
+- **B7, registered, not met.** galerkin.navier_stokes stops at a normalized residual just under 1e-10, which leaves
+  its own solution 1.6e-9 from converged: restarted from its own result it moves by that much. Post hoc, against
+  navier_stokes restarted once from its result, the agreement is u 9.8e-11, p 8.5e-11, T 9.4e-12. The threshold of
+  1e-10 was tighter than the comparison's own solver.
+- **Departures.** The Ra 1e6 ladder is 1/16, 1/32, 1/64: 1/64 took 277 s and 1/128 would exceed the registered 10
+  minutes. B2's order is not informative (nodal exactness); the post hoc L2 row is reported, not judged.
+
+## Limits
+
+- **Steady and laminar.** At high Ra the flow can be unsteady (for the air square cavity, past about 1e8) or have
+  several steady solutions. Newton then fails (`BuoyantFlowConvergenceError`, as at Ra 1e9) or converges to one of
+  them, depending on the start and the continuation path. A converged result does not show that the flow is steady
+  or that it is the solution observed.
+- **Boussinesq.** Constant properties; the density varies only in the buoyancy. Large temperature differences are
+  warned (beta dT > 0.1), not modelled; no turbulence model (a Rayleigh estimate above 1e8 is warned).
+- **Spurious flow at rest.** Where the buoyancy is balanced by a pressure the P1 pressure cannot hold (a fluid
+  heated from above, T linear in y), Taylor–Hood gives a spurious flow. In the closed square cavity, Pr 0.71, its
+  largest speed in units of alpha/L is 5.7e-4, 7.1e-5, 8.9e-6 at h = 1/32, 1/64, 1/128 for Ra 1e4 and 100 times
+  that for Ra 1e6 (5.7e-2, 7.1e-3, 8.9e-4); it falls at order 4 in L2. Compare it with the flow you expect.
+- **Cost.** Direct sparse factorizations of the coupled system: the side-heated cavity at Ra 1e6 takes about 5
+  minutes on 1/64 (about 8,200 triangles, 52,900 unknowns), and 1/128 would take far longer.
+- **SUPG.** tau is lagged (not differentiated), so with SUPG Newton is not quadratic near convergence; it still
+  converges to the tolerance.
