@@ -99,8 +99,10 @@
      }
     },
     "repairable_at_mm": {
-     "value": 0.01,
-     "abs": 1e-06
+     "min": 0.01,
+     "max": 0.010001,
+     "float_slack": 1e-12,
+     "rule": "rounded up to the next micrometre (v16 4.4)"
     },
     "import": {
      "code": "CAD_IMPORT",
@@ -182,8 +184,10 @@
      }
     },
     "repairable_at_mm": {
-     "value": 0.05,
-     "abs": 1e-06
+     "min": 0.05,
+     "max": 0.050001000000000004,
+     "float_slack": 1e-12,
+     "rule": "rounded up to the next micrometre (v16 4.4)"
     },
     "import_with_repair_at_listed_value": {
      "replays": true,
@@ -308,8 +312,10 @@
      "abs": 1e-06
     },
     "repairable_at_mm": {
-     "value": 0.5,
-     "abs": 1e-06
+     "min": 0.5,
+     "max": 0.500001,
+     "float_slack": 1e-12,
+     "rule": "rounded up to the next micrometre (v16 4.4)"
     },
     "import_with_repair_at_listed_value": {
      "replays": true,
@@ -406,8 +412,10 @@
       "abs": 1e-06
      },
      "repairable_at_mm": {
-      "value": 0.01,
-      "abs": 1e-06
+      "min": 0.01,
+      "max": 0.010001,
+      "float_slack": 1e-12,
+      "rule": "rounded up to the next micrometre (v16 4.4)"
      },
      "measured_on": "\"result\" or \"import\""
     },
