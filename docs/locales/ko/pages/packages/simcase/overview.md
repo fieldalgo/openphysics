@@ -96,6 +96,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | 영역이 있는 `thermal.steady2d` | 이름 있는 재료 영역의 정상 열전도: 배경 위 도형, 재료 표, 영역 경계를 따르는 메시 | `thermal_regions` | [영역 문서](thermal_regions2d.md) |
 | `thermal.transient2d` | 균질 직사각형 과도 열전도: 후진 Euler, 명시 시간, 상수 또는 표본 변 Dirichlet, 단열, 상수 외향 열유속·대류 | `transient_thermal_uniform`, `transient_thermal_boundary` | [과도 열전도](thermal_transient2d.md) |
 | 영역이 있는 `thermal.transient2d` | 이름 있는 재료 영역의 과도 열전도, 재료별 열전도율·열용량 | `transient_thermal_regions` | [영역 문서](thermal_regions2d.md) |
+| `thermal.phase_change2d` | 직사각형에서 엔탈피법으로 녹음·얼음: 고체·액체 k와 c, 잠열, 녹는점 또는 혼합 범위를 가진 재료 하나; 액체 비율, 잠열·현열(headless) | `phase_change_neumann_strip` | [상변화](thermal_phase_change2d.md) |
 | `thermal.steady3d` | 버전 1 형상 블록의 `3d` 구성 요소 하나에서 정상 열전도: 고정 온도와 체적 열원, 나머지 외곽 면은 단열 | — | [3D 정상 열](thermal_steady3d.md) |
 | `thermal.transient3d` | `3d` 구성 요소 하나의 과도 열전도: P1 사면체, 후진 Euler, 명시 시간, 균일 초기 온도와 같은 상수 고정 온도, 내향 열유속, 대류, 선택적 켜짐·꺼짐 구간이 있는 체적 열원 | — | [3D 과도 열](thermal_transient3d.md) |
 
@@ -625,6 +626,7 @@ script / CLI  ->  runs the document      simcase.run
 | 열전도 영역 문서 | [Contract](../../../../../packages/simcase/thermal_regions2d.md) | [한국어](thermal_regions2d.md) |
 | 정상 경계조건 검증 | [Report](../../../../../packages/simcase/steady_boundary_independent_validation.md) | [한국어](steady_boundary_independent_validation.md) |
 | 과도 열전도 문서 | [Contract](../../../../../packages/simcase/thermal_transient2d.md) | [한국어](thermal_transient2d.md) |
+| 상변화 문서 | [Contract](../../../../../packages/simcase/thermal_phase_change2d.md) | [한국어](thermal_phase_change2d.md) |
 | 정상 열전도 Studio | [Guide](../../../../../packages/simcase/thermal_studio.md) | [한국어](thermal_studio.md) |
 | 정상 Studio 검증 | [Report](../../../../../packages/simcase/studio_thermal_independent_validation.md) | [한국어](studio_thermal_independent_validation.md) |
 | 과도 열전도 Studio | [Guide](../../../../../packages/simcase/thermal_transient_studio.md) | [한국어](thermal_transient_studio.md) |

@@ -920,9 +920,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # step): 83 and 24 until then.
     # E-BIAS-LENGTHS, E-CONTACT-MATERIAL, E-CONTACT-SPAN, E-HETEROJUNCTION, E-SHAPE, E-SOLVE-STOPPED, E-STATISTICS,
     # E-UNREAD, E-VALUE and W-DEGENERATE of semiconductor.steady2d: 84, 41 and 25 until then.
-    assert len(codes) == 95
+    # W-PHASE-STEP of thermal.phase_change2d (many nodes melting or freezing completely within one step): 94 and 26
+    # until then.
+    assert len(codes) == 96
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 50
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 27
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 28
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1558,6 +1560,10 @@ TOPOLOGY_OUTPUT_ONLY = {"filtered_density": "1", "compliance_per_depth": "J/m",
 PHASE_CHANGE_MENUS = {"volumetric_latent_heat": ("J/m^3", "MJ/m^3"), "solidus_temperature": ("K", "mK", "degC"),
                       "liquidus_temperature": ("K", "mK", "degC")}
 PHASE_CHANGE_OUTPUT_ONLY = {"liquid_fraction": "1", "volumetric_enthalpy": "J/m^3"}
+# simcase's thermal.phase_change2d documents: the latent and sensible parts of the stored heat and the melted area
+# and its length (results).
+PHASE_CHANGE_DOCUMENT_MENUS = {"latent_heat_per_depth": ("J/m",), "sensible_heat_per_depth": ("J/m",),
+                               "melted_area": ("mm^2", "cm^2", "m^2"), "melted_length": ("um", "mm", "cm", "m")}
 
 # The registry addition of galerkin.random_vibration3d: the base-acceleration PSD (api and result), the modal
 # damping ratio (api and result) and the excitation direction (api).
@@ -1629,7 +1635,7 @@ def test_r11_every_menu_equals_the_design_table():
               FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, RAY_MENUS, RAY_OUTPUT_ONLY, APPLIED_FIELD_MENUS,
               CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS, FRAME_SPRING_MENUS,
               TRANSIENT_FLOW_OUTPUT_ONLY, EXPLICIT_CONTACT_MENUS, TRANSIENT_EDDY3D_MENUS,
-              TRANSIENT_EDDY3D_OUTPUT_ONLY)
+              TRANSIENT_EDDY3D_OUTPUT_ONLY, PHASE_CHANGE_DOCUMENT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1650,7 +1656,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
                        **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS, **FRAME_SPRING_MENUS,
-                       **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS}.items():
+                       **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS, **PHASE_CHANGE_DOCUMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2235,7 +2241,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name, unit in (("contact_force_per_depth", "N/m"), ("tangential_traction", "Pa"), ("slip", "m"),
                        ("slip_increment", "m")):
         assert (units.quantity(name).unit, units.quantity(name).places) == (unit, ("result",)), name
-    assert len(units._ENTRIES) == 623 and len(names) == 811
+    # simcase's thermal.phase_change2d documents save latent_heat_per_depth, sensible_heat_per_depth, melted_area and
+    # melted_length (results): 598 and 781 until then.
+    for name in ("latent_heat_per_depth", "sensible_heat_per_depth", "melted_area", "melted_length"):
+        assert units.quantity(name).places == ("result",), name
+    assert len(units._ENTRIES) == 627 and len(names) == 815
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
