@@ -26,7 +26,7 @@ Equation, for the modified vector potential A (E = -dA/dt - sum_k V_k grad phi0_
 
 Time integration on a uniform grid from rest (A = 0 at time[0]; sources and wall values act from the first step):
 backward Euler, or BDF2 (3 A^{n+1} - 4 A^n + A^{n-1}) / (2 dt) after ``backward_euler_steps`` backward-Euler steps
-(the default: BDF2 after one, as galerkin.transient_eddy_current; 2 for a current or voltage step from rest, so that
+(the default: BDF2 after one, as galerkin.transient_eddy_current; 2 for a current step from rest, so that
 BDF2's first difference does not span the jump at t = 0+). dA/dt in E, the currents, the loss and the coil voltages
 is the scheme's own difference quotient. The work of the sources, ``source_work``, is the running sum over steps and
 ports of 1/2 (I_{k-1} + I_k) (psi_k - psi_{k-1}), psi the scheme's own integral of the port voltage (its step
@@ -254,7 +254,7 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
     unchanged.
 
     backward_euler_steps: under BDF2, the number of backward-Euler steps before BDF2 starts (an integer from 1, the
-    default, to the number of steps). Use 2 for a current or voltage step from rest: with 1, BDF2's second step
+    default, to the number of steps). Use 2 for a current step from rest: with 1, BDF2's second step
     differences across the jump at t = 0+ and the port voltage undershoots. Ignored by time_integration =
     "backward_euler".
     """
