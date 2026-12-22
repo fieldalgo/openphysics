@@ -167,6 +167,19 @@ def test_an_open_body_without_patches_is_still_open(worker):
     assert reply["params"]["loops"] == [{"edges": 4, "length_mm": pytest.approx(60.0, abs=1e-9), "planar": True}]
     assert reply["params"]["largest_gap_mm"] == pytest.approx(10.0, abs=1e-9)
     assert reply["params"]["repairable_at_mm"] is None
+    assert reply["params"]["measured_on"] == "result"
+
+
+def test_an_unmeasurable_result_reports_the_imported_body(worker):
+    """The box with its top inset 0.3 mm, repaired at 0.7 mm: the kernel's result is not sewn and its open edges
+    cannot be counted, so the open refusal gives the imported body's measures and says so (`measured_on`
+    `import`, section 5.1): eight free edges in two planar loops, the widest gap 0.3 sqrt 2 at the corners."""
+    reply = replayed(worker, inset_top((DATA / "box_mm.step").read_text(encoding="utf-8"), 0.3), {"gap_mm": 0.7})
+    assert (reply["ok"], reply["code"], reply["path"], reply["params"]["reason"]) == (False, "CAD_REPAIR", "/commands/1", "open")
+    assert reply["params"]["measured_on"] == "import"
+    assert reply["params"]["free_edges"] == 8
+    assert reply["params"]["largest_gap_mm"] == pytest.approx(0.3 * math.sqrt(2), rel=1e-9)
+    assert sorted(loop["edges"] for loop in reply["params"]["loops"]) == [4, 4]
 
 
 def test_an_open_import_without_a_repair_is_refused_as_before(worker):
@@ -192,6 +205,18 @@ def test_an_open_import_is_handed_only_to_a_repair_that_comes_first(worker):
     doc["next_id"] = 6
     reply = cad_replay.replay(doc)
     assert (reply["ok"], reply["code"], reply["path"], reply["params"]["reason"]) == (False, "CAD_IMPORT", "/commands/0", "open")
+
+
+def test_a_one_face_solid_is_not_patched_into_a_body_without_volume(worker):
+    """The box's bottom face alone, declared a closed solid (an open solid for section 4.4, so handed to the
+    repair): the patch of its loop is its own plane, the face again. The result would enclose no volume; the
+    repair must not succeed. The stitch of the patch is refused by the kernel (`kernel`), before the volume check
+    of section 5.1 is reached."""
+    text = (DATA / "box_mm.step").read_text(encoding="utf-8").replace(
+        "#167=CLOSED_SHELL('',(#66,#98,#120,#142,#154,#166));", "#167=CLOSED_SHELL('',(#154));")
+    assert listed(worker, text)["open_kind"] == "open_solid"
+    reply = replayed(worker, text, {"gap_mm": 0.01, "patch_holes": True})
+    assert (reply["ok"], reply["code"], reply["path"], reply["params"]["reason"]) == (False, "CAD_REPAIR", "/commands/1", "kernel")
 
 
 def test_a_surface_model_is_not_handed_to_a_repair(worker):
