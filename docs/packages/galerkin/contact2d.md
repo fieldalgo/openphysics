@@ -587,7 +587,8 @@ linearisation of the geometry.
   (measured: multipliers 2.6e-4, displacement 3.5e-5), and the patch is not
   reproduced to 1e-9 (P1, registered, not met). With equal surface strains the
   patch is exact.
-- Frictionless only. Not supported: friction with large sliding, self contact,
+- Frictionless; for Coulomb friction see [friction with large sliding](#friction-with-large-sliding).
+  Not supported: self contact,
   dynamics, 3D, axisymmetry, P2 elements, and JAX or PyTorch values.
 - Each geometry pass evaluates the mortar pieces in Python: a rigid master with
   20,000 nodes against 512 slave edges takes several seconds per pass.
@@ -723,3 +724,179 @@ thresholds set from it, and are not registered criteria:
 
 The Hertz study H takes about 10 to 60 minutes per level on one thread and is not
 part of the test suite.
+
+## Friction with large sliding
+
+`solve_large_sliding_frictional_contact_2d(steps, *, plane, friction_coefficient,
+multipliers="standard")` adds Coulomb friction to [large sliding](#large-sliding).
+The geometry is that of `solve_large_sliding_contact_2d` (current configuration, a
+fixed-point iteration in every step). The friction is that of
+`solve_frictional_contact_2d`: the same stick and slip sets, semismooth Newton
+iteration and standard or dual multipliers. The bulk stays small strain.
+
+```python
+from galerkin.contact2d import solve_large_sliding_frictional_contact_2d
+
+result = solve_large_sliding_frictional_contact_2d(steps, plane="strain", friction_coefficient=0.3)
+c = result.steps[-1].contact[0]
+c.tangential_traction        # Pa, along each slave edge's tangent (n_y, -n_x)
+c.state                      # 0 open, 1 stick, 2 slip
+c.slip_increment             # m, relative tangential motion in this step
+```
+
+### Inputs, results and method
+
+- `steps`, `plane` and `multipliers` are as for `solve_frictional_contact_2d`;
+  `friction_coefficient` is a scalar ≥ 0 or one value per pair.
+- Returns `LargeSlidingFrictionalContact2DResult(steps, friction_coefficient, plane,
+  multipliers)`. Each step is a `LargeSlidingFrictionalContactStep2DResult`, with the
+  fields of `FrictionalContactStep2DResult` plus `geometry_iterations` and
+  `geometry_change`. The contact surfaces are `FrictionalContactSurface2DResult`;
+  their coordinates are the slave nodes' reference positions.
+- **Slip.** The slip increment of slave node j is the mortar-weighted relative motion
+  of slave and master since the previous step's converged state, ĝ_T,j = t_j · [Σ D_jk
+  (x_k − x̄_k) − Σ M_jl (x_l − x̄_l)]. D and M are the mortar matrices of the current
+  geometry; a rigid master moves by its change of translation. A rigid translation of
+  all bodies together causes no slip. No history of master segments is stored.
+- **First step.** Slip is measured from the reference configuration: the
+  displacement zero and each rigid master at its nodes, as in
+  `solve_frictional_contact_2d`. Tangential motion before the bodies touch therefore
+  counts as slip. If a gap closes with tangential motion in one step, the friction
+  acts as if the bodies had slid over that whole motion. To avoid it, close the gap
+  in a step without tangential motion first, then move tangentially.
+- **Start of a step.** Each step starts from the previous converged displacement
+  plus the change of the contact-free solution. A step that only translates every
+  body starts at its converged geometry and ends after one geometry iteration.
+- The frictional state (stick, slip, the slip direction) is kept per slave node
+  across geometry iterations and steps, as the paired nodes change.
+
+### Limits of friction with large sliding
+
+- Those of [large sliding](#limits-of-large-sliding), including the traction error up
+  to the difference of the two surfaces' tangential strains.
+- **Forces on fixed axes are not exactly μ times each other.** The Coulomb law holds
+  at each node along its slave edge's tangent and normal (to round-off). In the current
+  configuration those edges are tilted, so the total forces along fixed x and y are
+  in the ratio μ only on a flat contact. On a dragged block whose trailing node lifts,
+  Q/N differs from μ by 2.1e-6. Under a sliding cylinder the slave edges follow the
+  curve, and Q/P differs from μ by about −0.077·a/R (−7.7e-4 at a/R = 1 %). In the
+  local frame of the slave edges the ratio is μ to round-off.
+- **A stop on the bound keeps its state.** When a slipping body stops exactly (no load
+  change), every node stays on the Coulomb bound with zero slip, and round-off alone
+  would decide stick or slip; without a rule the set iteration cycled in one case and
+  raised `ContactConvergenceError`. An active node whose trial traction lies within
+  `TIE_TOLERANCE` = 1e-10 (relative) of the bound therefore keeps its current stick or
+  slip state and direction. The hold converges in one geometry iteration and keeps the
+  tangential traction. A state that is genuinely within 1e-10 of the bound is
+  classified by its previous iterate, not by the comparison.
+- Not supported: rolling, rate-dependent friction, 3D, finite strain and large
+  rotations, dynamics, self contact.
+
+### Validation of friction with large sliding
+
+The criteria were registered before the engine code. One rule was corrected after
+results, before the final runs: the first step's slip datum (amendment below). The
+numbers are on Linux, Python 3.12, NumPy 2.5.4 and SciPy 1.18.1, with
+OPENBLAS_NUM_THREADS=1. h is the slave element size.
+
+**Cases.**
+
+- **F1, F3, F4, F6:** the patch and curved bodies of [large sliding](#validation-of-large-sliding),
+  and a 1 × 0.5 block (6 × 3 cells, E 1 GPa, ν 0.3) pressed 0.1 mm onto a rigid line by
+  its top and dragged along it. μ = 0.3.
+- **F2 (small-sliding limit):** the stage-1 Hertz geometry at k = 2, pressed and then
+  shifted tangentially so that Q = 0.5 μP (Cattaneo–Mindlin partial slip), against
+  `solve_frictional_contact_2d`, with the problem scaled by σ = 1, 0.1 and 0.01.
+- **F5 (sliding cylinder):** a rigid cylinder (R 100 mm, a = 1 mm) in full Coulomb
+  sliding over the block of the large-sliding study H (E 1 GPa, ν 0.3, plane strain,
+  k = 0..4). It is pressed at s = −3a and slid to −2a, then measured over s = −2a … 2a in
+  41 steps. At each step the exact half-plane field of the sliding contact is
+  prescribed on the sides and bottom.
+- **F5 reference.** The friction on the block's surface is q = μp. With β = μ(1 − 2ν)/
+  (2(1 − ν)) and tan πγ = β (γ = 0.02722), the contact condition is solved by
+  p(t) = E* cos(πγ)/(2R) · (a + t)^{1/2−γ} (a − t)^{1/2+γ}. The zone centre lies 2γa behind
+  the cylinder axis, and P = πa²E*(1 − 4γ²)/(4R). The pressure centroid lies (8/3)γa =
+  0.0726a behind the axis. The pressure therefore shifts to the trailing side.
+- **F5 reference checks.** Before any engine value: the tangential line-load
+  displacement satisfied Navier's equations to 2.3e-7, the free surface to 6.6e-7 and
+  its resultant to 4.1e-11. The quadrature of the field matched adaptive integration
+  to 1.7e-15 at boundary points. The contact condition held across the zone, with
+  curvature to 2.5e-9, slope to 4.9e-12 and no negative gap outside it. An independent
+  boundary-element solve gave the zone centre to 6.6e-5a, the centroid to 1.1e-4a and
+  the half-width to 1.5e-5a. The boundary-element solve uses the same tangential
+  kernel, so it checks the integration and the zone, not the kernel's sign. The sign's
+  independent test is F5c at k = 4.
+
+| Criterion | Registered | Result |
+|---|---|---|
+| B0 the 13 existing contact2d solves and the large-sliding test cases (1493 hashed fields) | bit-identical, each OpenBLAS kernel | met: default, Haswell and SkylakeX, on the final engine |
+| F1 μ = 0 against `solve_large_sliding_contact_2d`: patch, curved, H path at k = 2 | same sets; displacement and normal multipliers 1e-9; λ_T = 0 | met: patch 3.6e-10, curved 6.8e-10, H path 5.0e-13; λ_T exactly 0 |
+| F2 small-sliding limit, registered datum (contact-free solution) | same sets at every σ; difference ≤ 10·max\|u\|/h; ≥ 5× per decade | **registered, not met**: sets differ at every σ; displacement 4.2e-3, 5.4e-3, 5.6e-3, normal multipliers 4.3e-2, 4.9e-2, 4.9e-2 (bounds 5.9, 0.59, 0.059 met); no fall |
+| F2, corrected datum (reference configuration, post hoc) | as registered | same sets except the press step at σ = 1; differences 3.2e-2, 3.2e-3, 3.2e-4 (bounds met); falls 10.0× per decade |
+| F3 long drag over 5 widths: full slip on the bound | 1e-12 | met: every contact node slips, on the bound exactly |
+| F3 total Q/N = μ | 1e-9 | **registered, not met**: 2.1e-6 (in the slave edges' frame: 1.1e-16) |
+| F3 stress and strain after 5 widths against 1 width | 1e-9 | met: 4.7e-11, 1.1e-10 |
+| F4 both bodies translated 3 widths | no slip; same stick set; tractions 1e-10; one geometry iteration | met: slip 2.1e-15·max\|u\|, tractions 1.5e-12, one iteration |
+| F5a k = 4 force | \|P_h/P − 1\| ≤ 0.5 % | met: 0.240–0.246 % (5.4–6.3 % at k = 0, 0.32–0.34 % at k = 3) |
+| F5a k = 4 force ratio | \|Q_h/P_h − μ\| ≤ 1e-9 | **registered, not met**: −7.78e-4 at every step, about −0.077·a/R (post hoc a/R study below); every contact node slips, on the bound to round-off |
+| F5b pressure L2 order, k = 0..4 | ≥ 0.85 at every step | **registered, not met**: 0.749–0.907. Pairwise 0.65, 0.86, 1.60, 0.19: the error levels off at k = 4 (5.2e3 → 4.5e3 Pa) |
+| F5c pressure centroid against −(8/3)γa | ≤ 0.25 h, k ≥ 1; k = 4 negative and within 30 % | **registered, not met** for ≤ 0.25 h: 0.32 h at k = 4 (≤ 0.15 h at k ≤ 3); met for the sign and 30 %: −0.0822a … −0.0825a against −0.0726a |
+| F5d k = 4 translation invariance | ≤ 0.2 % | met: 0.0056 % |
+| F6 forward then back one width: friction reverses | at every slipping node | met: all 5 slipping nodes reverse |
+| F6 dissipation = μN × total slip | 1e-9 | **registered, not met**: 1.7e-7 (node by node, μΣλ_N\|ĝ_T\|: exact) |
+| C every step: sets settle; λ_N ≥ 0, zeros off the set; \|λ_T\| ≤ μλ_N; slipping nodes on the bound; stick slip ≤ 1e-12·max\|u\|; complementarity, gaps, balance, geometry change | as stage 1 | met: stick slip ≤ 3.0e-14·max\|u\|, gap ≥ −2.5e-13, complementarity ≤ 7.0e-14, balance ≤ 3.3e-11, change ≤ 2.0e-11 |
+| C dissipation ≥ −1e-15 of μ·max λ·max\|u\| | registered | **registered, not met**: −1.8e-14, the round-off slip of stuck nodes (within their 1e-12·max\|u\| bound) times their traction |
+| E injected errors E1–E6, each failing a registered test; E1, E2, E5 failing F3 or F4 | each | **registered, not met for E5** (E1–E4 and E6 met). E5 passes every registered test; a post hoc test catches it |
+| K new tests, B0 and F5 at k = 0..2 under Haswell and SkylakeX | same verdicts; F5 within 1e-9, same sets | met: the 47 contact2d tests pass under both; B0 identical; F5 within 8.2e-14 (Haswell) and identical (SkylakeX), same sets |
+| X0 stored values of another solver | optional | not done |
+
+**Amendment (after results, before the final runs).** The registration measured the
+first step's slip "from the contact-free solution (as `solve_frictional_contact_2d`
+measures from zero)". The sentence contradicts itself: the small-sliding solver
+measures from the reference configuration, and the two agree only when the contact-free
+solution moves the contact surface by nothing tangentially. F2 showed it, because the
+block's sides carry a prescribed field. A diagnostic run, from a temporary copy of the
+module with only that rule changed, behaved as registered. The rule was then changed to
+the reference configuration. F2's registered verdict stays not met. Every other result
+here is from the corrected engine.
+
+**Injected errors**, each applied once to the final engine and reverted, with the 11
+tests of `tests/galerkin/test_contact2d_large_sliding_friction.py`:
+
+- E1, slip from absolute positions: 5 tests failed.
+- E2, the master's motion left out of the slip: 2 failed.
+- E3, the coupling of the previous geometry in the slip: 2 failed.
+- E4, the slip's tangent sign flipped (not the force's): 7 failed.
+- E5, a rigid master's total translation instead of its step increment: only the two
+  post hoc moving-line tests failed.
+- E6, the tangential multipliers at half weight in the displacement: 6 failed.
+
+**Post hoc additions**, made after their first results and labelled in the tests:
+
+- A rigid line moved under a held block gives the dragged block's stresses (1e-9).
+  When it stops under a slightly larger press, the slip is only that of the press
+  (6e-7 measured, bound 1e-5).
+- A gap closed with a sideways motion of 0.1 in one step: every contact node slips on
+  the bound against the motion (the first-step datum).
+- The force ratios in the slave edges' frame, which separate the Coulomb law from the
+  projection on fixed axes: 1.1e-16 for F3. For F5, every contact node is on the bound
+  to round-off (the largest deviation measured is 0), so the frame ratio is μ.
+- The tie rule (after review). The variant tried first, "a node within 1e-10 of the
+  bound sticks", removed the cycle but turned F4's slipping nodes, which are on the
+  bound with zero slip in the translation step, to stick. It was rejected. The variant
+  kept, "keeps its current state", left F1, F3, F4, F6 and the moving-line cases
+  bitwise unchanged. A hold at the same press after a slide is a test.
+- **The F5 offsets are finite contact geometry.** The decision rule was written before
+  the runs. F5 at k = 3, s = −2a, with R = 50, 100 and 200 mm at fixed a gave a centroid
+  excess beyond −(8/3)γa of −0.0190a, −0.0092a and −0.0043a (exponent in a/R 1.06), and
+  Q/P − μ of −1.52e-3, −7.7e-4 and −3.9e-4 (exponent 0.985). Both are first order in
+  a/R: about −0.92·(a/R)·a and −0.077·a/R. They do not fall with h, so the centroid
+  error, measured in h, grows with refinement: 0.15 h at k = 3 and 0.32 h at k = 4.
+  The same kind of mesh-independent part is the likely reason why the pressure L2 error
+  levels off at k = 4 (F5b). That was not measured separately.
+- F3's Q/N and the dissipation of C are checked in the tests against bounds set after
+  their results.
+
+`tests/galerkin/test_contact2d_large_sliding_friction.py` checks F1 (patch and curved),
+F3, F4, F6, C, the post hoc cases and the refusals. The F5 and F2 studies take 10 to 70
+minutes per level on one thread and are not part of the test suite.
