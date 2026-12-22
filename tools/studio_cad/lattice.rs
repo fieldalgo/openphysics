@@ -1010,8 +1010,18 @@ impl Stereo {
 
 /// The plane of a sphere's face and its boundary there: `None` when the face reaches both poles or
 /// its loops do not enclose the face's area (within 5 %). A boundary point at a pole takes the
-/// angle of the point before it, so a seam that runs into the pole ends at the origin.
-fn sphere_plane(rev: &Revolution, loops: &[Vec<(u32, Vec3)>], size: f64, area: f64) -> Result<(Stereo, Vec<Vec<(u32, f64, f64)>>), NotLattice> {
+/// angle of the point before it, so a seam that runs into the pole ends at the origin. `inner` is
+/// the side (along the axis) of a pole that the caller found inside the face, if one is: with no
+/// pole on the boundary, the plane is about that pole, and the third value says it lies inside the
+/// face (a cap bounded by a circle about the axis and no seam: an imported sphere whose own axis
+/// is not the circle's, NIST FTC-06).
+fn sphere_plane(
+    rev: &Revolution,
+    loops: &[Vec<(u32, Vec3)>],
+    size: f64,
+    area: f64,
+    inner: Option<f64>,
+) -> Result<(Stereo, Vec<Vec<(u32, f64, f64)>>, bool), NotLattice> {
     let Shape::Sphere { radius } = rev.shape else { return Err(NotLattice::Area) };
     let tol = 1e-9 * size.max(radius);
     let along = |p: Vec3| dot(p - rev.o, rev.a);
@@ -1021,11 +1031,14 @@ fn sphere_plane(rev: &Revolution, loops: &[Vec<(u32, Vec3)>], size: f64, area: f
     if north && south {
         return Err(NotLattice::Pole);
     }
-    // the pole on the boundary, else the one the face is nearer to (its mean height)
+    // the pole on the boundary, else the one inside the face, else the one the face is nearer to
+    // (its mean height)
     let sign = if north {
         1.
     } else if south {
         -1.
+    } else if let Some(side) = inner {
+        side.signum()
     } else {
         let n = loops.iter().map(|l| l.len()).sum::<usize>().max(1) as f64;
         if loops.iter().flatten().map(|&(_, p)| along(p)).sum::<f64>() / n >= 0. { 1. } else { -1. }
@@ -1075,15 +1088,16 @@ fn sphere_plane(rev: &Revolution, loops: &[Vec<(u32, Vec3)>], size: f64, area: f
     if (total - area).abs() > 0.05 * area {
         return Err(NotLattice::Area);
     }
-    Ok((st, out))
+    let pole_inside = !north && !south && inner.is_some_and(|side| side.signum() == sign);
+    Ok((st, out, pole_inside))
 }
 
 /// Whether a sphere's face can be sampled on its lattice (`fill_sphere`).
-pub fn sphere_eligible(rev: &Revolution, loops: &[Vec<(u32, Vec3)>], size: f64, area: f64) -> Result<(), NotLattice> {
+pub fn sphere_eligible(rev: &Revolution, loops: &[Vec<(u32, Vec3)>], size: f64, area: f64, inner: Option<f64>) -> Result<(), NotLattice> {
     if whole_sphere(rev, loops, size, area)? {
         return Ok(());
     }
-    sphere_plane(rev, loops, size, area).map(|_| ())
+    sphere_plane(rev, loops, size, area, inner).map(|_| ())
 }
 
 /// Whether a sphere's face is the whole sphere cut only along one meridian seam from pole to pole
@@ -1134,8 +1148,10 @@ pub fn sphere_step(radius: f64, h: f64, tolerance: Option<f64>) -> f64 {
 /// and the row next to the pole four or eight), each row's phase chosen as a cone's so that it
 /// shares no plane of symmetry through the axis with the row before it (`mirror_margin`): two rows
 /// that do make isosceles trapezoids, four points on one circle, which the mesher fills with a flat
-/// tetrahedron (the ball in its cup). A pole on the face's boundary is one of its samples; the
-/// triangulation is the constrained Delaunay one in the stereographic plane about that pole.
+/// tetrahedron (the ball in its cup). A pole on the face's boundary is one of its samples, and so is
+/// a pole that `inner` (its side along the axis) says the caller found inside the face, the rows
+/// then running in to it; the triangulation is the constrained Delaunay one in the stereographic
+/// plane about that pole.
 pub fn fill_sphere(
     rev: &Revolution,
     loops: &[Vec<(u32, Vec3)>],
@@ -1143,6 +1159,7 @@ pub fn fill_sphere(
     tolerance: Option<f64>,
     size: f64,
     area: f64,
+    inner: Option<f64>,
     add: &mut dyn FnMut(Vec3) -> u32,
 ) -> Result<Vec<[u32; 3]>, NotLattice> {
     let step = match rev.shape {
@@ -1152,8 +1169,8 @@ pub fn fill_sphere(
     if whole_sphere(rev, loops, size, area)? {
         return fill_whole_sphere(rev, loops, step, size, add);
     }
-    let (st, ploops) = sphere_plane(rev, loops, size, area)?;
-    fill_cap(&st, &ploops, step, add)
+    let (st, ploops, pole) = sphere_plane(rev, loops, size, area, inner)?;
+    fill_cap(&st, &ploops, step, pole, add)
 }
 
 /// A whole sphere cut along one seam from pole to pole (`whole_sphere`): split along the circle of
@@ -1222,7 +1239,7 @@ fn fill_whole_sphere(
         let close = ts + 2. * PI;
         lp.push((middle.0, st.sigma(middle.1), close));
         lp.extend(side.iter().rev().map(|&(v, p, _)| (v, st.sigma(p), close)));
-        tris.extend(fill_cap(st, &[lp], step, add)?);
+        tris.extend(fill_cap(st, &[lp], step, false, add)?);
     }
     Ok(tris)
 }
@@ -1235,7 +1252,13 @@ fn cap_polys(st: &Stereo, ploops: &[Vec<(u32, f64, f64)>]) -> Vec<Vec<(f64, f64)
     ploops.iter().map(|l| l.iter().map(|&(v, sg, t)| *first.entry(v).or_insert_with(|| st.plane(sg, t))).collect()).collect()
 }
 
-fn fill_cap(st: &Stereo, ploops: &[Vec<(u32, f64, f64)>], step: f64, add: &mut dyn FnMut(Vec3) -> u32) -> Result<Vec<[u32; 3]>, NotLattice> {
+fn fill_cap(
+    st: &Stereo,
+    ploops: &[Vec<(u32, f64, f64)>],
+    step: f64,
+    pole: bool,
+    add: &mut dyn FnMut(Vec3) -> u32,
+) -> Result<Vec<[u32; 3]>, NotLattice> {
     let radius = st.radius;
     type Cdt = ConstrainedDelaunayTriangulation<Point2<f64>>;
     // The loops entered and joined (no sample is added before this). Each vertex at its computed position;
@@ -1292,8 +1315,9 @@ fn fill_cap(st: &Stereo, ploops: &[Vec<(u32, f64, f64)>], step: f64, add: &mut d
     let boundary_count = cdt.num_vertices();
     let segments: Vec<((f64, f64), (f64, f64))> = polys.iter().flat_map(|p| (0..p.len()).map(move |i| (p[i], p[(i + 1) % p.len()]))).collect();
     // the polar range of the outer loop: rows from its far edge in to its near edge (the pole when
-    // it is on the boundary)
-    let s_lo = ploops[0].iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
+    // it is on the boundary, or inside the face: `pole`, where the loop's polar distance is all one
+    // value for a circle about the axis and no row would be laid)
+    let s_lo = if pole { 0. } else { ploops[0].iter().map(|p| p.1).fold(f64::INFINITY, f64::min) };
     let s_hi = ploops[0].iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
     let gap = step * 3f64.sqrt() / 2.;
     let n = (((s_hi - s_lo) / gap).ceil() as usize).max(1);
@@ -1350,6 +1374,11 @@ fn fill_cap(st: &Stereo, ploops: &[Vec<(u32, f64, f64)>], step: f64, add: &mut d
             put(&mut cdt, &mut vertex_of, x, y, v)?;
         }
     }
+    // a pole inside the face: the centre of the innermost row
+    if pole && inside(&polys, 0., 0.) && segments.iter().all(|&(a, b)| to_segment(0., 0., a, b) >= 0.4 * step) {
+        let v = add(st.eval(0., 0.));
+        put(&mut cdt, &mut vertex_of, 0., 0., v)?;
+    }
     finish(&cdt, &polys, &vertex_of, boundary_count)
 }
 
@@ -1375,8 +1404,9 @@ impl Plane {
 pub enum Domain {
     Revolution(Revolution),
     Plane(Plane),
-    /// A sphere's face about its axis, with the face's area (for `fill_sphere`).
-    Sphere(Revolution, f64),
+    /// A sphere's face about its axis, with the face's area and the side of a pole inside it (for
+    /// `fill_sphere`).
+    Sphere(Revolution, f64, Option<f64>),
 }
 
 impl Domain {
@@ -1392,7 +1422,7 @@ impl Domain {
         match self {
             Domain::Revolution(rev) => fill(rev, loops, h, tolerance, size, add),
             Domain::Plane(plane) => fill_plane(plane, loops, h, add),
-            Domain::Sphere(rev, area) => fill_sphere(rev, loops, h, tolerance, size, *area, add),
+            Domain::Sphere(rev, area, inner) => fill_sphere(rev, loops, h, tolerance, size, *area, *inner, add),
         }
     }
 }
@@ -1500,6 +1530,58 @@ mod tests {
         let polys = cap_polys(&st, &loops);
         for (p, &(_, sg, t)) in polys[0].iter().zip(&loops[0]) {
             assert_eq!(*p, st.plane(sg, t));
+        }
+    }
+
+    /// The triangles' area on the sphere, their smallest angle (degrees) and whether every vertex is on it.
+    fn cap_measure(points: &[kernel::api::record::Vec3], tris: &[[u32; 3]], center: kernel::api::record::Vec3, r: f64) -> (f64, f64, bool) {
+        use super::{cross, dot, len};
+        let mut area = 0.;
+        let mut least = 180f64;
+        for t in tris {
+            let [a, b, c] = t.map(|v| points[v as usize]);
+            area += len(cross(b - a, c - a)) / 2.;
+            for (p, q, w) in [(a, b, c), (b, c, a), (c, a, b)] {
+                let (u, v) = (q - p, w - p);
+                least = least.min((dot(u, v) / (len(u) * len(v))).clamp(-1., 1.).acos().to_degrees());
+            }
+        }
+        (area, least, points.iter().all(|&p| (len(p - center) - r).abs() < 1e-9 * r))
+    }
+
+    #[test]
+    fn a_cap_bounded_by_one_circle_is_filled_in_to_its_inner_pole() {
+        use super::{fill_sphere, sphere_eligible, Revolution};
+        use kernel::api::record::Vec3;
+        use std::f64::consts::PI;
+        // a sphere of radius 12.7 away from the origin, cut by circles about +y: a great circle (a hemisphere)
+        // and one 4 from the centre (a cap of height 8.7); the boundary sampled every 0.25 turn / 64
+        let (center, r) = (Vec3::new(0., 97.79, -15.875), 12.7);
+        for d in [0.0, 4.0] {
+            let rev = Revolution::sphere(center, Vec3::new(0., 1., 0.), r).expect("a frame");
+            let rr = (r * r - d * d).sqrt();
+            let mut points: Vec<Vec3> = (0..64)
+                .map(|k| {
+                    let t = 2. * PI * k as f64 / 64.;
+                    center + Vec3::new(rr * t.sin(), d, -rr * t.cos())
+                })
+                .collect();
+            let loops = vec![points.iter().enumerate().map(|(i, &p)| (i as u32, p)).collect::<Vec<_>>()];
+            let area = 2. * PI * r * (r - d);
+            sphere_eligible(&rev, &loops, 30., area, Some(1.)).expect("eligible about the inner pole");
+            let tris = fill_sphere(&rev, &loops, 2., None, 30., area, Some(1.), &mut |q| {
+                points.push(q);
+                points.len() as u32 - 1
+            })
+            .expect("filled");
+            let (got, least, on) = cap_measure(&points, &tris, center, r);
+            assert!(on, "every sample on the sphere");
+            // the pole is a sample, and the rows reach it: far more than the boundary's 62 triangles
+            assert!(points.iter().any(|&p| super::len(p - (center + Vec3::new(0., r, 0.))) < 1e-9), "the pole is a sample");
+            assert!(tris.len() > 300, "{d}: {} triangles", tris.len());
+            // flat triangles under the sphere: their area within 1 % of the cap's, and none thinner than 20 degrees
+            assert!(got < area && got > 0.99 * area, "{d}: {got} of {area}");
+            assert!(least > 20., "{d}: smallest angle {least}");
         }
     }
 

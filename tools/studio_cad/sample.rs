@@ -1760,15 +1760,26 @@ pub fn build(
                         _ => false,
                     })
                 };
-                let Some(rev) = axes
+                // the side of the axis's one pole that lies on the face (the kernel gives the face a
+                // normal there), if only one does: a cap whose boundary circle is not about the
+                // sphere's own axis has no seam to its pole, which then is inside the face
+                let inner = |rev: &lattice::Revolution| {
+                    let on: Vec<f64> = [1., -1.]
+                        .into_iter()
+                        .filter(|&side| matches!(cut.face_normal_at(f, center + rev.axis() * (side * radius)), Ok(Some(_))))
+                        .collect();
+                    (on.len() == 1).then(|| on[0])
+                };
+                let Some((rev, inner)) = axes
                     .iter()
                     .filter_map(|&a| lattice::Revolution::sphere(center, a, radius))
-                    .find(|rev| revolved(rev) && lattice::sphere_eligible(rev, &loops, size, area).is_ok())
+                    .map(|rev| (rev, inner(&rev)))
+                    .find(|(rev, inner)| revolved(rev) && lattice::sphere_eligible(rev, &loops, size, area, *inner).is_ok())
                 else {
                     continue;
                 };
                 if s.pieces[piece].kept {
-                    s.pieces[piece].lattice = Some(lattice::Domain::Sphere(rev, area));
+                    s.pieces[piece].lattice = Some(lattice::Domain::Sphere(rev, area, inner));
                 }
                 let step = lattice::sphere_step(radius, s.sizing.h, s.sizing.tolerance);
                 for &e in &edges {
