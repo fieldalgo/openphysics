@@ -884,12 +884,23 @@ The keys and the engine's limits are those of [3D steady flow](flow3d.md).
 
 - **Bound and estimate.** After meshing, `simcase.check_flow3d` counts the tetrahedra after the corner split and
   galerkin's unknowns. Studio solves at most **10,000 tetrahedra**; a larger mesh is refused before the solve
-  (`E-MESH-COUNT` at `mesh.element_size`) with the count, an element size that would fit, and that the document runs
-  as it is with Python (`simcase.run`) or the command line up to the engine's own limit of 300,000 unknowns. Below
-  the bound the run shows an estimate of the solve's memory and time, fitted to runs on one machine and labelled as
-  such: 115 MB + 0.19 MB (Stokes) or 0.21 MB (Navier–Stokes) per tetrahedron, and 0.25 s (Stokes) or 1.3 s
-  (Navier–Stokes) × (tetrahedra / 1000)^2.7. Near the bound a compact block takes about 100 s and 1.8 GB (Stokes),
-  and about 10 min and 2 GB (Navier–Stokes, five Newton steps); a slender duct takes less.
+  (`E-MESH-COUNT` at `mesh.element_size`) with the count and an element size that would fit, and the words say that
+  the Python API (`simcase.run`, `simcase.solve_flow3d`) and the command line have no such bound: the document runs
+  there as it is, up to the engine's own limit of 300,000 unknowns. The bound and the estimate's coefficients are one
+  table per solver (`flow3d_runs.LIMITS`; today galerkin's sparse LU, the only solver a document reaches).
+- **The estimate.** Below the bound the run shows, before the solve, an estimate fitted to runs on one machine and
+  labelled as such: memory up to 115 MB + 0.19 MB (Stokes) or 0.21 MB (Navier–Stokes) per tetrahedron (a compact
+  block's), and a time range from a slender duct to a compact block, a × (tetrahedra / 1000)^b with a from 0.061 to
+  0.31 and b = 2.6 (Stokes), a from 0.16 to 0.49 and b = 3.15 (Navier–Stokes; more Newton steps take longer, which
+  the words say). Measured alone: compact blocks of 9,216 tetrahedra 78–98 s and 1.8 GB (Stokes), 446–530 s and
+  2.0 GB (Navier–Stokes, five Newton steps); the shipped ducts 11.2 s (4,608, Stokes) and 49.3 s (6,144,
+  Navier–Stokes). Near the bound a Navier–Stokes run reads "about 3–9 min". The range covers the solve; meshing comes
+  on top (the shipped Stokes duct took 17.3 s through the route against a range of 3–17 s).
+- **A long solve asks once.** When the estimate's slow end is above 2 minutes, Run meshes, keeps the mesh and stops
+  with the estimate ("Waiting for you to confirm the solve"); **Solve** runs it on the kept mesh, **Not now** leaves
+  it. An edit in between asks for a new Run. The shipped Navier–Stokes duct asks (about 49 s–2 min). While a run
+  solves, the progress line gives the elapsed time and the estimate; galerkin reports no Newton step until the solve
+  ends, so the steps and residuals come with the result. **Cancel** ends the solve process, and its memory with it.
 - **Values.** Per boundary name its outward flow rate and the force on the fluid through it, the integral of σn over
   its triangles (σ = −pI + μ(∇u + ∇uᵀ), n out of the fluid, a 6-point rule on each triangle from its tetrahedron's
   P2 velocity and P1 pressure). The forces are approximate at a given mesh. For Stokes the force balance (the sum
@@ -935,7 +946,7 @@ with a notice that Undo answers.
   traction (x, y, z in Pa, kPa or MPa) per boundary, the body force density (N/m³ or kN/m³), the dynamic viscosity
   (Pa s) and, for Navier–Stokes, the mass density. A boundary takes a velocity or a traction, not both; a value
   outside its form is refused in named words before the document changes.
-- **Run.** While it solves, the progress line gives the estimate. A **Colour by** menu of the five fields, the
+- **Run.** While it solves, the progress line gives the elapsed time and the estimate; a long solve asks once first. A **Colour by** menu of the five fields, the
   values table and the cut with its arrows; the probe answers at the point.
 - **Projects.** The record is a version 2 session; the Studio of the previous release refuses such a file in its own
   words. Compare takes a pair of one kind (flow rates, dissipation, largest pressure).
