@@ -112,6 +112,9 @@
 //    0.187 % gap between the file's stated area and the solids read is that sheet's 1612.9 mm²; in Korean too.
 //    box_vertex_off.step's solid is "Repaired on import" with a worded note, and the kernel's own test text
 //    is no longer shown; the surface kinds of grooved_two_bands.step are listed under its face count.
+// SR refusals of the public STEP corpus (CAD stage 8): a file with no solid (no_solid.step) says what the file may
+//    hold and to export a solid; a worker timeout while meshing (answered by the mesh route) says it was the
+//    preparation for meshing, its limit, and to export a simpler part; in English and Korean.
 // WG WebGL contexts of the results maps: with a structural and a thermo-structural run whose maps are shown, 24
 //    face clicks and 12 language changes (each a full render) create at most 8 WebGL contexts in all, and the
 //    main 3D view (cad-canvas) keeps its context and still draws; each render used to make new map viewers
@@ -1708,6 +1711,42 @@ try {
       && JSON.stringify(repaired.rows[0].notes) === JSON.stringify(['needs_repair:repair']) && repaired.kernelText === false
       && grooved?.rows[0].surfaces === '평면 4, 원기둥 3' && JSON.stringify(grooved.rows[0].notes) === JSON.stringify(['bands_split:info', 'seams_added:info']),
       {nist, nistKo, repaired, grooved});
+  }
+
+  // ---- SR: refusals of the public STEP corpus ----
+  {
+    const stepFile = name => new URL(`../../tests/simcase/data/cad_step/${name}`, import.meta.url).pathname;
+    const result = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const initial = await tab.evaluate(() => document.getElementById('file-status').textContent);
+      await tab.setInputFiles('#step-file', stepFile('no_solid.step'));
+      await tab.waitForFunction(s0 => document.getElementById('file-status').textContent !== s0, initial, {timeout: 60000}).catch(() => {});
+      result[`empty_${lang}`] = await tab.evaluate(() => document.getElementById('file-status').textContent);
+      // a model, then a mesh request the worker times out on
+      await tab.setInputFiles('#step-file', stepFile('box_mm.step'));
+      await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 60000}).catch(() => {});
+      await tab.click('#cad-step-import').catch(() => {});
+      await tab.waitForSelector('#cad-mesh-generate', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1500);
+      await tab.route('**/api/model3d/cad/mesh', r => r.fulfill({status: 200, contentType: 'application/json',
+        body: JSON.stringify({ok: false, code: 'CAD_WORKER', refused: 'The CAD worker took longer than 30 s', params: {reason: 'timeout'}})}));
+      await tab.click('#cad-mesh-generate').catch(() => {});
+      await tab.waitForFunction(() => (document.querySelector('#cad-mesh-form p[role=status]')?.textContent ?? '') !== '', null, {timeout: 60000}).catch(() => {});
+      result[`mesh_${lang}`] = {status: await tab.evaluate(() => document.querySelector('#cad-mesh-form p[role=status]')?.textContent ?? ''),
+        again: await tab.evaluate(() => !document.getElementById('cad-mesh-generate')?.disabled)};
+      await tab.screenshot({path: join(out, `sr-${lang}.png`)});
+      await tab.close();
+    }
+    check('SR corpus refusals say what to do: a file with no solid, and a worker timeout while meshing, in English and Korean',
+      result.empty_en === 'The import cannot be made: the file holds no solid. It may hold only surfaces, wires, triangle meshes or annotations; export the part from its CAD program as a solid (a B-rep solid model). The last valid model is kept.'
+      && result.empty_ko === '가져오기를 할 수 없습니다: 파일에 솔리드가 없습니다. 곡면, 선, 삼각형 메시나 주석만 담고 있을 수 있습니다. 원래 CAD 프로그램에서 부품을 솔리드(B-rep 솔리드 모델)로 내보내세요. 마지막으로 유효한 모델을 유지합니다.'
+      && /^The CAD worker did not answer in time while preparing the faces for meshing \(it may take 30 s plus 3 s per MiB of file text\), so meshing was stopped\./.test(result.mesh_en?.status ?? '')
+      && /Export a simpler version of the part from its CAD program \(fewer faces\)\. The model is unchanged\.$/.test(result.mesh_en.status) && result.mesh_en.again
+      && /메시를 위해 면을 준비하는 동안 제때 답하지 않아\(30 s에 파일 텍스트 MiB당 3 s까지\)/.test(result.mesh_ko?.status ?? ''),
+      result);
   }
 
   // ---- L: Korean from data-cad-ko ----
