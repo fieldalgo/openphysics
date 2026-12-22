@@ -232,6 +232,41 @@ def test_the_first_replay_after_a_listing_uses_the_listings_read(worker, cache, 
     assert run_worker(worker, doc, empty, budget=600) == after
 
 
+def test_two_workers_listing_one_file_at_once_leave_whole_entries(worker, cache):
+    """Each worker writes an entry under a name of its own and then renames it, so whatever is seen under an
+    entry's name, also while both run, is a whole entry: byte for byte the one a worker alone leaves."""
+    text = small_document()["files"][0]["text"]
+    alone = cache / "alone"
+    alone.mkdir()
+    listed = list_solids(worker, text, alone)
+    whole = {name: (alone / name).read_bytes() for name in held(alone)}
+    assert len(whole) == 3, sorted(whole)              # the read, its marker and the slot index
+    raw = json.dumps(dict(protocol=8, text=text)).encode()
+    seen = 0
+    for turn in range(5):
+        both = cache / f"both{turn}"
+        both.mkdir()
+        env = {**os.environ, "OPENPHYSICS_CAD_STEP_CACHE": str(both), cad_replay.CACHE_BUDGET_ENV: "600"}
+        jobs = [subprocess.Popen([worker, "--step-list"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+                for _ in range(2)]
+        for job in jobs:
+            job.stdin.write(raw)
+        for job in jobs:                               # both start reading only now
+            job.stdin.close()
+        replies = [None, None]
+        while None in replies:
+            for name in held(both):
+                if name in whole:
+                    assert (both / name).read_bytes() == whole[name], name
+                    seen += 1
+            for k, job in enumerate(jobs):
+                if replies[k] is None and job.poll() is not None:
+                    replies[k] = job.stdout.read()
+        assert [job.returncode for job in jobs] == [0, 0] and replies == [listed, listed]
+        assert {name: (both / name).read_bytes() for name in held(both)} == whole
+    assert seen
+
+
 def test_a_cache_directory_nobody_can_write_changes_only_the_time(worker, cache):
     """/proc is a directory in which no user, root included, can make a file."""
     if not Path("/proc/self").is_dir():
