@@ -74,6 +74,12 @@ export const PIEZO_HARMONIC_KIND='piezoelectric.harmonic3d';
 // R12: topology optimization
 export const TOPOLOGY_RECORD='mechanics-topology3d-run-v1';
 export const TOPOLOGY_KIND='mechanics.topology3d';
+// 3D flow: Stokes and Navier–Stokes
+export const STOKES3D_RECORD='flow-stokes3d-run-v1';
+export const STOKES3D_KIND='flow.stokes3d';
+export const NAVIER_STOKES3D_RECORD='flow-navier-stokes3d-run-v1';
+export const NAVIER_STOKES3D_KIND='flow.navier_stokes3d';
+const FLOW_FIELDS=Object.freeze(['speed','velocity_x','velocity_y','velocity_z','pressure']);
 const STEADY_KIND='thermal.steady3d';
 /**
  * The kinds this Studio runs, one row per row of the server's kind table (studio/run_kinds.py): its run
@@ -104,7 +110,10 @@ const KIND_TABLE=Object.freeze([
  {kind:PIEZO_MODES_KIND,record:PIEZO_MODES_RECORD,version:2,fields:['mode_shapes'],heat:false},
  {kind:PIEZO_HARMONIC_KIND,record:PIEZO_HARMONIC_RECORD,version:2,fields:['frequency_fields'],heat:false},
  // R12: the densities per surface triangle, |u| of the final design per surface node
- {kind:TOPOLOGY_KIND,record:TOPOLOGY_RECORD,version:2,fields:['filtered_density','design_density','displacement_magnitude'],heat:false}]);
+ {kind:TOPOLOGY_KIND,record:TOPOLOGY_RECORD,version:2,fields:['filtered_density','design_density','displacement_magnitude'],heat:false},
+ // 3D flow: |u|, u_x, u_y, u_z and p per surface node
+ {kind:STOKES3D_KIND,record:STOKES3D_RECORD,version:2,fields:FLOW_FIELDS,heat:false},
+ {kind:NAVIER_STOKES3D_KIND,record:NAVIER_STOKES3D_RECORD,version:2,fields:FLOW_FIELDS,heat:false}]);
 export const MODEL3D_KINDS=Object.freeze([...new Set(KIND_TABLE.map(k=>k.kind))]);   // F1: a kind may have two records
 const rowOfKind=kind=>KIND_TABLE.find(k=>k.kind===kind)||null;
 const rowOfRecord=result=>KIND_TABLE.find(k=>k.record===result)||null;
