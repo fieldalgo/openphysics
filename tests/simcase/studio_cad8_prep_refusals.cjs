@@ -14,7 +14,13 @@ test('the refusals of the four new codes and the ranges are worded in English an
   'Feature repair5 leaves the body open (8 free edges, the largest gap 0.05 mm). Sewing at a gap of about 0.05 mm may close it (an estimate). The last valid model is kept.');
  assert.match(w('CAD_REPAIR',{reason:'open',free_edges:4,largest_gap_mm:10,repairable_at_mm:null},'/commands/0').ko,/"빠진 면 덮기"를 켜세요/);
  assert.match(w('CAD_REPAIR',{reason:'unsupported',key:'sliver_mm',value:0.2,tolerance_mm:0.001},'/commands/0').en,/the sliver width 0\.2 mm is more than the body's tolerance of 0\.001 mm/);
- assert.match(w('CAD_REPAIR',{reason:'invalid',checks:['shell']},'/commands/0').en,/fails the kernel's validity check \(shell\)\. In this version a gap sewn wider than the body's own tolerance fails it/);
+ assert.match(w('CAD_REPAIR',{reason:'invalid',checks:['shell']},'/commands/0').en,/fails the kernel's validity check \(shell\)\. A gap sewn this wide leaves edges the check does not accept; try a smaller gap or Cover missing faces/);
+ // section 5.2: every group the kernel cannot remove, and an incomplete search
+ const failed=[{group:0,kind:'hole',size_mm:4,faces:['body3/hole4/side'],message:'x'},{group:2,kind:'chamfer',size_mm:1.414,faces:['?body3/9'],message:'y'}];
+ assert.equal(w('CAD_DEFEATURE',{reason:'kernel',message:'x',failed,complete:true},'/commands/1').en,
+  'Feature defeature6 is refused: the CAD kernel cannot remove 2 groups (hole 1, chamfer 3). Keep these groups and apply again, or use smaller sizes. The last valid model is kept.');
+ assert.match(w('CAD_DEFEATURE',{reason:'kernel',message:'x',failed,complete:false},'/commands/1').en,/\(hole 1, chamfer 3\)\. The search stopped at its time limit, so more groups may fail\./);
+ assert.match(w('CAD_DEFEATURE',{reason:'kernel',message:'x',failed},'/commands/1').ko,/CAD 커널이 묶음 2개\(구멍 1, 모따기 3\)를 지우지 못합니다\. 이 묶음을 남기고 다시 적용하거나/);
  assert.match(w('CAD_REPAIR',{reason:'invalid',checks:['volume'],volume_mm3:0},'/commands/0').en,/closes the body but it encloses no volume \(0 mm³\), so it is not a solid/);
  assert.match(w('CAD_REPAIR',{reason:'open',free_edges:4,largest_gap_mm:1,measured_on:'import'},'/commands/0').en,/\(4 free edges, the largest gap 1 mm; measured before the repair\)/);
  assert.match(w('CAD_REPAIR',{reason:'open',free_edges:4,largest_gap_mm:1,measured_on:'import'},'/commands/0').ko,/수리 전에 잰 값\)/);
