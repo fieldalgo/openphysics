@@ -26,3 +26,13 @@ def worker_path():
         except FileNotFoundError:
             pass
     return shutil.which("openphysics-cad-worker")
+
+
+def node_env(**extra):
+    """The environment for a Node script that runs the worker itself: Studio's Node drivers and tests read
+    only ``OPENPHYSICS_CAD_WORKER``, so it is set to the worker found here (when there is one)."""
+    env = {**os.environ, **extra}
+    found = worker_path()
+    if found:
+        env["OPENPHYSICS_CAD_WORKER"] = found
+    return env
