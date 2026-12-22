@@ -1459,7 +1459,7 @@ def _st_venant_kirchhoff_dynamic():
     return solve_st_venant_kirchhoff_dynamic_2d, dict(
         mesh=mesh, youngs_modulus=1e6, poisson_ratio=0.3, mass_density=1000.0, time=np.array([0.0, 0.01, 0.02]),
         prescribed_displacement={"left": (0.0, 0.0)}, body_force_density=(0.0, -10.0), force_per_depth=np.zeros((n, 2)),
-        initial_displacement=np.zeros((n, 2)), initial_velocity=np.zeros((n, 2)))
+        initial_displacement=np.zeros((n, 2)), initial_velocity=np.zeros((n, 2)), spectral_radius=0.8)
 
 
 def _fsi_transient():
@@ -1476,7 +1476,7 @@ def _fsi_transient():
         poisson_ratio=c.NU_S, solid_mass_density=c.RHO_S, prescribed_displacement={"clamp": (0.0, 0.0)},
         time=np.array([0.0, 0.01]), body_force_density=(0.0, 0.0), initial_velocity=np.zeros((nf, 2)),
         initial_displacement=np.zeros((ns, 2)), initial_solid_velocity=np.zeros((ns, 2)), relative_tolerance=1e-6,
-        iteration_limit=100)
+        iteration_limit=100, spectral_radius=0.8)
 
 
 def _fluid_boundary_force_history():

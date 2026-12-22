@@ -793,6 +793,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The start from rest excites higher modes besides the first, so a frequency taken from one period carries that spread"
   - **Next action:** not documented
   - **Impact:** 2D fluid–structure interaction: not established: "The frequency (bound 0.5 %) is **registered, not met**"
+- **Item** ([Generalized-α](../packages/galerkin/fsi.md#generalized-α)): Check: D2, the highest mode of a clamped bar (linear amplitude), started from rest with a wrong acceleration, ωΔt = 1000; Registered: over 20 steps, consecutive ratios of the modal acceleration within ±0.03 of −ρ∞ at ρ∞ = 0.8 and 0.5; Measured: from −2.24 to 1.00 (ρ∞ = 0.8) and from −1.25 to 1.00 (ρ∞ = 0.5); Verdict: **not met**
+  - **Cause:** "D2 misses because generalized-α places all three roots of a stiff mode near −ρ∞"
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "consecutive ratios of the modal acceleration within ±0.03 of −ρ∞"
 - **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: E, order; Registered: δ falls with order ≥ 1.5 over Δt = 0.01, 0.005, 0.0025; Registered method: **not met**: 2.44e-3, 2.30e-3, 2.55e-3; With restarts: **not met**, the same
   - **Cause:** "½∫ρ|u|² div w, which the non-conservative ALE form does not conserve on a deforming mesh, accounts for 0.77e-3"
   - **Next action:** not documented
