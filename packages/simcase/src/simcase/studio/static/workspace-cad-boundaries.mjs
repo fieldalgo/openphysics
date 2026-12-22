@@ -156,6 +156,17 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{w
    item.append(button);list.append(item);
   }
   section.append(list);
+  // stage 8 (version 16 section 6.1): an enclosure's outer faces in one click, the faces a condition on an air
+  // region's outside takes (Shift or Ctrl adds them to the selection, as a face does)
+  for(const c of doc.commands??[]){
+   if(c.op!=='enclosure')continue;
+   const outer=[...choices.keys()].filter(r=>{const p=r.split('/');return p.length===3&&p[0]===c.body&&p[1]===c.id;});
+   if(!outer.length)continue;
+   const pick=textNode('button',word(`Select the outer faces of ${c.id} (${c.body}, ${outer.length})`,`${c.id}(${c.body})의 바깥 면 ${outer.length}개 고르기`));
+   pick.type='button';pick.dataset.enclosure=c.id;pick.className='cad-select-enclosure';
+   pick.onclick=e=>choose(e.shiftKey||e.ctrlKey||e.metaKey?[...faces.filter(r=>!outer.includes(r)),...outer]:outer);
+   section.append(pick);
+  }
   const status=textNode('p',note);status.setAttribute('role','status');section.append(status);
   if(!note&&faces.length){
    const area=faces.reduce((a,r)=>choices.get(r).reduce((b,f)=>b+f.area_mm2,a),0);
