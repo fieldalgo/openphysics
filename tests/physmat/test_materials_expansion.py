@@ -325,7 +325,12 @@ for name in physmat.thermomechanical_names() + physmat.temperature_table_names()
     for key in sorted(m.properties):
         p = m.properties[key]
         v = p.value
-        value = [list(v.temperature), list(v.values)] if t.is_table(p) else v
+        if isinstance(v, t.TemperatureTable):
+            value = [list(v.temperature), list(v.values)]
+        elif t.is_table(p):                                   # a printed equation: its stored form and range
+            value = [v.form, list(v.coefficients), list(v.range_text), v.scale, v.rule, list(v.parameters)]
+        else:
+            value = v
         out.append([name, key, p.unit, p.source, repr(value), repr(p.relative_uncertainty), p.cross_check])
 print(json.dumps(out))
 """
