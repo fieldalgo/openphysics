@@ -1395,6 +1395,8 @@
     "tests/galerkin/test_explicit_dynamics3d_contact_hertz.py": 1348.6,
     "tests/galerkin/test_crosscheck_skfem_species_transport.py": 1.3,
     "tests/galerkin/test_species_transport_closed_forms.py": 3.5,
-    "tests/galerkin/test_species_transport_kinetics.py": 32.1
+    "tests/galerkin/test_species_transport_kinetics.py": 32.1,
+    "tests/galerkin/test_fsi_transient_inputs.py": 13.0,
+    "tests/galerkin/test_fsi_transient_safeguard.py": 11.1
   }
 }
