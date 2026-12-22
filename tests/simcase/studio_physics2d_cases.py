@@ -211,12 +211,12 @@ def poiseuille_result():
         flow2d.solver_arguments = original
 
 
-# --------------------------------------------------------------------------- amendment A3.1 (post hoc; not the page's)
+# --------------------------------------------------------------------------- the nodal-residual force (post hoc; not the page's)
 
-"""The nodal-residual boundary force of amendment A3.1 (post hoc, 2026-12-22). It balanced to rounding and was exact
+"""The nodal-residual boundary force (a post hoc analysis, 2026-12-22). It balanced to rounding and was exact
 on Couette and Poiseuille, and the route's residual equals the engine's consistent reaction at a degree of freedom
 held by one name; but it was not closer to a fine-mesh reference than the direct integral at every size (the inlet's
-corner makes the wall shear singular), so by A3's own rule the page keeps the direct integral and says it is
+corner makes the wall shear singular), so by the rule written before it was computed the page keeps the direct integral and says it is
 approximate. Kept here as the analysis behind that decision."""
 import math  # noqa: E402
 
@@ -224,14 +224,21 @@ from simcase.studio import physics2d_flow  # noqa: E402
 
 #: a collapsed (Duffy) 6 × 6 Gauss rule on the triangle: barycentrics (1 − s, s (1 − t), s t), weight w_s w_t s (× 2A);
 #: exact for polynomials of degree 10, more than the residual's integrands (degree 5, 6 with 2π r)
-_G6, _W6 = np.polynomial.legendre.leggauss(6)
-_S, _T = np.meshgrid((_G6 + 1) / 2, (_G6 + 1) / 2, indexing="ij")
-_WS, _WT = np.meshgrid(_W6 / 2, _W6 / 2, indexing="ij")
-TRIANGLE_RULE = (np.stack([1 - _S.ravel(), _S.ravel() * (1 - _T.ravel()), _S.ravel() * _T.ravel()], axis=1),
-                 (_WS * _WT).ravel() * _S.ravel())
+def triangle_rule(n):
+    """The collapsed n × n Gauss rule: exact for polynomials of degree 2n − 2 on the triangle (the Duffy factor s adds
+    one to the s-degree). n = 6: degree 10, above the residual's integrands: σ : ∇φ is degree 2; Navier–Stokes'
+    ρ (u · ∇u) · φ is P2 · P1 · P2, degree 5; 2π r adds one (degree 6)."""
+    g, w = np.polynomial.legendre.leggauss(n)
+    s_, t_ = np.meshgrid((g + 1) / 2, (g + 1) / 2, indexing="ij")
+    ws, wt = np.meshgrid(w / 2, w / 2, indexing="ij")
+    return (np.stack([1 - s_.ravel(), s_.ravel() * (1 - t_.ravel()), s_.ravel() * t_.ravel()], axis=1),
+            (ws * wt).ravel() * s_.ravel())
 
 
-def a3_nodal_residuals(result, dofs=None) -> dict:
+TRIANGLE_RULE = triangle_rule(6)
+
+
+def a3_nodal_residuals(result, dofs=None, rule=None) -> dict:
     """{P2 degree of freedom: (r_x, r_y)}: the momentum equation's weak form tested with that degree of freedom's
     shape function, without boundary loads, ∫ σ : ∇(φ e_i) + (ρ (u · ∇) u − f) · φ e_i dA (2π r dA when
     axisymmetric), on the degrees of freedom ``dofs`` (default: every boundary one). Axisymmetric: the axial (z)
@@ -256,7 +263,7 @@ def a3_nodal_residuals(result, dofs=None) -> dict:
     det = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]
     inv = np.stack([np.stack([d2[:, 1], -d2[:, 0]], -1), np.stack([-d1[:, 1], d1[:, 0]], -1)], 1) / det[:, None, None]
     grad_l = np.stack([-inv[:, 0] - inv[:, 1], inv[:, 0], inv[:, 1]], axis=1)  # (T, 3, 2): ∇L1, ∇L2, ∇L3
-    lam, weight = TRIANGLE_RULE                                              # (Q, 3), (Q,)
+    lam, weight = rule or TRIANGLE_RULE                                              # (Q, 3), (Q,)
     shape = np.concatenate([lam * (2 * lam - 1), 4 * lam[:, [0, 1, 2]] * lam[:, [1, 2, 0]]], axis=1)   # (Q, 6)
     dshape = np.concatenate([(4 * lam - 1)[None, :, :, None] * grad_l[:, None, :, :],
                              4 * (lam[None, :, [0, 1, 2], None] * grad_l[:, None, [1, 2, 0], :]
@@ -282,7 +289,7 @@ def a3_nodal_residuals(result, dofs=None) -> dict:
 
 
 def a3_boundary_forces(result) -> dict:
-    """{"force": {name: (Fx, Fy)}, "direct": {name: (Fx, Fy)}, "body": (Fx, Fy)} (amendment A3.1, post hoc): each
+    """{"force": {name: (Fx, Fy)}, "direct": {name: (Fx, Fy)}, "body": (Fx, Fy)} (post hoc): each
     boundary degree of freedom's nodal residual goes to its name; at a vertex shared by several names (a corner),
     each name gets its direct traction integral against the vertex's shape function over its own edges, plus an equal
     share of the rest (the residual minus those direct parts). Every residual is handed out once, so the forces and
