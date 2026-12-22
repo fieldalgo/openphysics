@@ -3,7 +3,9 @@ Third-party notices for the Studio CAD worker
 
 The optional Studio CAD worker (openphysics-cad-worker) is built from source by
 tools/studio_cad/build.py from SolidCraft v0.55.0 (revision
-021f71592a29056834e713a49926b41980b15825); OpenPhysics does not distribute it. Its
+021f71592a29056834e713a49926b41980b15825). OpenPhysics builds it into a platform wheel
+(openphysics-cad-worker) only as an artifact of its manual CAD worker wheels
+workflow and has not published that wheel on PyPI yet. Its
 own code (tools/studio_cad) is under the Apache License 2.0 (LICENSE, NOTICE). It
 statically links the SolidCraft and solidcore crates, the crates and the Rust
 standard library components listed below, and dynamically only the system's C

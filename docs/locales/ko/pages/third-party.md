@@ -327,6 +327,10 @@ origin에 요청하지 않았음을 확인합니다.
 선택 기능인 Studio CAD 작업기(`openphysics-cad-worker`)는 OpenPhysics 배포판에 들어 있지 않습니다.
 사용자나 CI의 `cad-worker` 작업이 `tools/studio_cad/build.py`로 빌드합니다. 이때 그 스크립트가 고정한
 커밋의 깨끗한 SolidCraft 체크아웃이 필요합니다([워크스페이스](packages/simcase/workspace.md#치수-스케치-cad-문서)).
+수동 `CAD worker wheels` 워크플로는 `tools/studio_cad/build_wheel.py`로 이것을 이 고지와 함께
+`openphysics-cad-worker` 플랫폼 휠로도 묶습니다. 그 휠은 워크플로 산출물일 뿐 PyPI에 발행하지 않습니다.
+라이선스 검사는 그것을 실행 파일을 담은 유일한 자체 배포판으로 다룹니다(`tools/third_party_licenses.json`,
+`first_party_compiled`).
 
 실행 파일은 아래 구성 요소를 정적으로 링크하고, 동적으로는 시스템의 C 런타임만 씁니다. 제3자의
 C·C++ 소스는 들어 있지 않습니다.
