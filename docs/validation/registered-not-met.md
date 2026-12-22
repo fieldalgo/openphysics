@@ -685,7 +685,27 @@ workflow and fails when this page and the documentation disagree in either direc
 - **Item** ([Solid dynamics](../packages/galerkin/fsi.md#solid-dynamics)): - The frequency (bound 0.5 %) is **registered, not met**. Our frequency over the last period on B3 is 1.0911 Hz.
   - **Cause:** "The start from rest excites higher modes besides the first, so a frequency taken from one period carries that spread"
   - **Next action:** not documented
-  - **Impact:** Steady 2D fluid–structure interaction: not established: "The frequency (bound 0.5 %) is **registered, not met**"
+  - **Impact:** 2D fluid–structure interaction: not established: "The frequency (bound 0.5 %) is **registered, not met**"
+- **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: E, order; Registered: δ falls with order ≥ 1.5 over Δt = 0.01, 0.005, 0.0025; Registered method: **not met**: 2.44e-3, 2.30e-3, 2.55e-3; With restarts: **not met**, the same
+  - **Cause:** "½∫ρ|u|² div w, which the non-conservative ALE form does not conserve on a deforming mesh, accounts for 0.77e-3"
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "δ falls with order ≥ 1.5 over Δt = 0.01, 0.005, 0.0025"
+- **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: T; Registered: order ≥ 1.7 of the tip u_y at 0.5 s over Δt down to 0.00125; Registered method: **not decidable**: the Δt = 0.00125 run fails at t = 0.344 s (solid Newton); With restarts: **not decidable**: the same, after 2 restarts
+  - **Cause:** "The registered failures are of the coupling at its default tolerance: an iterate loads the solid beyond what its Newton step converges from"
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "order ≥ 1.7 of the tip u_y at 0.5 s"
+- **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: M; Registered: frequency within 2 % of Re ω at p = 1, Δt = 0.004; Registered method: **not met**: the coupling fails at t = 0.252 s; With restarts: **not met**: fails at t = 0.172 s
+  - **Cause:** "The registered failures are of the coupling at its default tolerance: an iterate loads the solid beyond what its Newton step converges from"
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "frequency within 2 % of Re ω at p = 1, Δt = 0.004"
+- **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: M′; Registered: IQN-ILS converges at every step, and needs fewer iterations than Aitken; Registered method: **not met**; Aitken fails at t = 0.012 s; With restarts: **not met**; Aitken fails at t = 0.008 s
+  - **Cause:** "The registered failures are of the coupling at its default tolerance: an iterate loads the solid beyond what its Newton step converges from"
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "IQN-ILS converges at every step, and needs fewer iterations than Aitken"
+- **Item** ([Validation](../packages/galerkin/fsi.md#validation-1)): Check: S; Registered: FSI1 from rest with a ramped inflow, Δt = 0.5, to 30 s, equals the steady result to 1e-4; Registered method: **not met**: u_x(A) +2.0e-3, u_y(A) −2.9e-4, drag −1.6e-6, lift +1.8e-3; With restarts: —
+  - **Cause:** "S misses because Newmark's average-acceleration rule has no numerical damping"
+  - **Next action:** not documented
+  - **Impact:** 2D fluid–structure interaction: not established: "equals the steady result to 1e-4"
 
 ### [homogenization.md](../packages/galerkin/homogenization.md)
 
@@ -1262,6 +1282,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "A constant temperature as a callable against the scalar path; Reference: equal; Verdict and first-run result: **registered, not met: 4.3e-9 (bound 1e-13)**"
 
+### [species_transport.md](../packages/galerkin/species_transport.md)
+
+- **Item** ([Validation](../packages/galerkin/species_transport.md#validation)): Id: V8b; Case: Outflow layer, cell Péclet 10, 50 × 1 strip of square cells; Gate: SUPG: nodal values within [0, 1] by 1e-3, nodal error ≤ 1e-2; Galerkin: a node below 0 is the expected observation; Measured: SUPG: min −0.1375, max nodal error 0.1925: **registered, not met**; Galerkin min −1.392: observed as expected
+  - **Cause:** "V8b cause: the nodal exactness of SUPG is a 1D property."
+  - **Next action:** "Next action: a crosswind or element-diagonal-aware τ, registered as a stage-2 case"
+  - **Impact:** 2D transport of diluted species with reactions: not established: "SUPG: min −0.1375, max nodal error 0.1925"
+
 ### [stokes.md](../packages/galerkin/stokes.md)
 
 - **Item** ([Axisymmetric form](../packages/galerkin/stokes.md#axisymmetric-form)): Case: Injection: the axis condition off; Criterion: must break the manufactured case; Measured: **not met**: still converges at 2.90 and 2.98
@@ -1673,6 +1700,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "A check added after that result (post hoc) runs the BT4 column with a 1 K rise and a body force of −1e7 N/m³ along z together against scikit-fem"
   - **Impact:** Linear buckling of a supported 3D component (`mechanics.buckling3d`): not established: "**The mechanical loads dropped when a thermal prestress is given failed none of them**"
 
+### [mechanics_contact2d.md](../packages/simcase/mechanics_contact2d.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_contact2d.md#validation)): **D as registered is not met as worded.** The registered test row, "a cylinder translated so that its contact runs off the arc is refused", cannot be built: small sliding ignores a tangential translation, and large sliding moves the arc with the cylinder, so translating it never brings the contact to the arc's end; at this depth the contact is also less than one element wide, so a cylinder placed past the block's corner still runs at R·sin 60° − a. The test places the cylinder instead (post hoc): refused when the corner meets the arc h/20 short of its end, runs at 3a and at a. The refusal itself is met; the registered way of reaching it is not.
+  - **Cause:** "small sliding ignores a tangential translation, and large sliding moves the arc with the cylinder"
+  - **Next action:** not documented
+  - **Impact:** Contact of planar bodies, small or large sliding (`mechanics.contact2d`): not established: "D as registered is not met as worded"
+
 ### [mechanics_explicit3d.md](../packages/simcase/mechanics_explicit3d.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_explicit3d.md#validation)): Check: G4; Case: a free 1000 × 50 × 50 mm steel bar at 1 m/s against a rigid wall, 12.5 mm mesh (13,704 tetrahedra); Threshold: contact time within 1.5 % of 2 L/c; rebound within 1 %; impulse over the contact within 1 % of ρcVA; Measured: +0.00 % / +0.50 % (output spacing 0.5 %); 0.9952 / 0.9993; **registered, not met**: −1.68 % / −1.96 % (below)
@@ -1781,6 +1815,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Radiation exchange between surfaces in heat documents (`enclosure_radiation`): not established: "Per-boundary outward rate in the summary (the registered result)"
 
+### [thermal_phase_change2d.md](../packages/simcase/thermal_phase_change2d.md)
+
+- **Item** ([Phase change on a rectangle (`thermal.phase_change2d`)](../packages/simcase/thermal_phase_change2d.md#phase-change-on-a-rectangle-thermalphase_change2d)): - **Limits:** one material, planar 2D, constant flux, convection and source, no radiation; the engine's registered, not met items apply (below, [front error](../packages/simcase/thermal_phase_change2d.md#front-error-mesh-and-time-step)).
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "the engine's registered, not met items apply"
+- **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): Check: D8 one-step heat kept; Gate: ≤ 1e-12; Measured: 1.45e-11 (isothermal), 1.77e-11 (mushy); **registered, not met**
+  - **Cause:** "The one-step energy error is the engine's Newton stopping test over one huge step"
+  - **Next action:** not documented
+  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "D8 one-step heat kept"
+- **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): Check: D8 mushy strip in 200 steps; Gate: runs; Measured: does not converge: the step ending at 1980 s reaches 50 Newton iterations; **registered, not met**
+  - **Cause:** "a nearly uniform strip that crosses the melting range all at once"
+  - **Next action:** not documented
+  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "D8 mushy strip in 200 steps"
+
 ### [thermal_steady3d.md](../packages/simcase/thermal_steady3d.md)
 
 - **Item** ([Independent reference: scikit-fem on the Studio 3D cards](../packages/simcase/thermal_steady3d.md#independent-reference-scikit-fem-on-the-studio-3d-cards)): Check: G1; Case: card 1 e(10 µm); Threshold: ≤ 1e-2 for q1–q4; Measured (Linux, 2026-11-29): **not met**: 3.9e-2, 4.0e-2, 1.7e-2, 3.9e-2
@@ -1828,6 +1877,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "u_y and the pressure are exactly zero in the closed form and the record holds round-off only"
   - **Next action:** not documented
   - **Impact:** Experimental model workspace: not established: "the Couette record fixture against its float32 maps within 1e-6"
+- **Item** ([3D frames](../packages/simcase/workspace.md#3d-frames)): - a space grid of 16 × 16 bays and 10 storeys split into 24 parts per member (199,920 galerkin members), four runs: the model is drawn a median 0.7 s after the check answers, and a pointer pick takes at most 3.1 ms. **Registered, not met**: the check takes a median 7.3 s, 6.8 to 9.6 s (bound 5 s), and opening to a drawn model 8.2 s (bound 5 s). On the server the check is 2.7 s of reading the document and 2.8 s of building the galerkin members; the rest is sending and reading its answer;
+  - **Cause:** "On the server the check is 2.7 s of reading the document and 2.8 s of building the galerkin members"
+  - **Next action:** not documented
+  - **Impact:** Experimental model workspace: not established: "the check takes a median 7.3 s, 6.8 to 9.6 s (bound 5 s)"
+- **Item** ([3D frames](../packages/simcase/workspace.md#3d-frames)): - at the run bound, a grid of 25 × 24 bays and 12 storeys (22,788 members), four runs: **registered, not met**, a static run from **Run** to drawn results takes a median 61.4 s, 54.2 to 62.1 s (bound 60 s), of which the solve in its child process is 54.0 s; six modes take 104.7 s (bound 120 s); the results are drawn 2.0 s (static) and 1.8 s (modes) after the record arrives (bound 5 s). The run bound was set from runs through the route without the page (23,725 members in 55.0 s); the page adds the child's start, the polling and the drawing.
+  - **Cause:** "the page adds the child's start, the polling and the drawing"
+  - **Next action:** not documented
+  - **Impact:** Experimental model workspace: not established: "a static run from **Run** to drawn results takes a median 61.4 s"
 
 ## docs
 

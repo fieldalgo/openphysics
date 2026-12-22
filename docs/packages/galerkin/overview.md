@@ -36,7 +36,7 @@ references and fixed thresholds.
 | 2D steady incompressible Navier–Stokes flow on Taylor–Hood (P2–P1) triangles, per metre of depth: Picard then Newton with the exact Jacobian, the Stokes boundary conditions and results, residual history; continuation through an initial velocity | `galerkin.navier_stokes.solve_navier_stokes` | [Contract and validation](navier_stokes.md) | — |
 | 2D steady non-Newtonian (generalized Newtonian) flow on Taylor–Hood (P2–P1) triangles, per metre of depth: power law, Carreau, Carreau–Yasuda, Cross, regularized Bingham and Herschel–Bulkley laws per region, an Arrhenius shift for a given temperature; Newton with the exact viscosity derivative, line search and continuation; shear rate, viscosity, yielded map | `galerkin.non_newtonian.solve_non_newtonian_flow` | [Contract and validation](non_newtonian.md) | — |
 | 2D steady incompressible RANS with the Spalart–Allmaras model (SA-neg, noft2) on Taylor–Hood (P2–P1) triangles with P2 ν̃, per metre of depth: metric-tensor SUPG and a gradient-jump penalty, Newton with pseudo-transient continuation, exact wall distance, wall shear and c_f. Experimental: the turbulent flat plate converges but c_f is not yet grid-converged within the registered 2 % | `galerkin.rans.solve_rans_spalart_allmaras_2d` | [Contract and validation](rans.md) | — |
-| 2D steady fluid–structure interaction, per metre of depth: Taylor–Hood flow on the deformed fluid region coupled to a plane-strain St. Venant–Kirchhoff solid (P2, total Lagrangian) by partitioned Dirichlet–Neumann iteration with Aitken relaxation; the Turek–Hron FSI1 benchmark | `galerkin.fsi.solve_fsi_steady_2d`, `solve_st_venant_kirchhoff_2d` | [Contract and validation](fsi.md) | — |
+| 2D fluid–structure interaction, per metre of depth: Taylor–Hood flow on the deformed fluid region coupled to a plane-strain St. Venant–Kirchhoff solid (P2, total Lagrangian) by partitioned Dirichlet–Neumann iteration; steady with Aitken relaxation (the Turek–Hron FSI1 benchmark), transient with BDF2 ALE flow, Newmark solid and IQN-ILS (FSI3 on the coarsest mesh) | `galerkin.fsi.solve_fsi_steady_2d`, `solve_transient_fsi_2d`, `solve_st_venant_kirchhoff_2d` | [Contract and validation](fsi.md) | — |
 | 3D steady incompressible Navier–Stokes flow on Taylor–Hood (P2–P1) tetrahedra: Picard then Newton with the exact Jacobian, the 3D Stokes boundary conditions and results, residual history; continuation through an initial velocity | `galerkin.navier_stokes3d.solve_navier_stokes_3d` | [Contract and validation](navier_stokes3d.md) | — |
 | 3D transient incompressible Navier–Stokes flow on Taylor–Hood (P2–P1) tetrahedra: BDF2 after one backward Euler step, Newton with the exact Jacobian in every step, time-dependent boundary data and loads, wall forces from consistent reactions | `galerkin.transient_navier_stokes3d.solve_transient_navier_stokes_3d` | [Contract and validation](transient_navier_stokes3d.md) | — |
 | 3D steady conjugate heat transfer: advection–diffusion of heat through solid and fluid regions together on P1 or P2 tetrahedra, a given velocity (a 3D Navier–Stokes or Stokes result on the fluid sub-mesh, an array or a callable), SUPG or the plain Galerkin form, enthalpy flows and the heat-rate identities | `galerkin.conjugate_heat3d.solve_conjugate_heat_3d` | [Contract and validation](conjugate_heat3d.md) | — |
@@ -47,6 +47,7 @@ references and fixed thresholds.
 | 2D level sets and two-phase flow with surface tension: P2 level-set advection (SUPG, Crank–Nicolson), geometric redistancing with optional area correction, Taylor–Hood flow with phase-dependent density and viscosity, smoothed-delta Laplace–Beltrami surface tension, gravity and free-slip walls; bubble area, centroid, rise velocity and circularity | `galerkin.level_set.advect_level_set`, `redistance_level_set`, `solve_two_phase_flow` | [Contract and validation](level_set.md) | — |
 | 2D electrochemical current distributions in dilute electrolytes, per metre of depth: primary and secondary (Ohmic electrolyte, Butler–Volmer or linearised kinetics) and tertiary (Nernst–Planck with electroneutrality, or diffusion with a supporting electrolyte; reaction orders, bulk, concentration and flux boundaries, steady or backward Euler); porous electrodes (a solid phase with a volumetric reaction, porosity and effective transport); convection by a given velocity (cell Péclet ≤ 1, no stabilisation); P1 with Newton, currents from the residual | `galerkin.electrochemistry.solve_secondary_current_distribution`, `solve_tertiary_current_distribution` | [Contract and validation](electrochemistry.md) | — |
 | 2D steady semiconductor drift–diffusion on P1 triangles, per metre of depth: Poisson with electron and hole continuity, box method with Scharfetter–Gummel fluxes, Boltzmann statistics, SRH and Auger recombination, ohmic contacts and gates on an insulator, equilibrium then a bias ramp with Newton or Gummel; potential, carriers, quasi-Fermi potentials and contact currents. Strong inversion does not converge yet, and small reverse currents are rounding-limited | `galerkin.semiconductor.solve_drift_diffusion` | [Contract and validation](semiconductor.md) | — |
+| 2D transport of diluted species with mass-action reactions, per metre of depth: scalar, tensor or region-wise diffusion; advection by a given velocity or a Stokes or Navier–Stokes result; Arrhenius rate constants, explicit orders, surface reactions, mass transfer, element balances and a one-way heat of reaction; steady (Newton) or transient (TR-BDF2, fixed or error-controlled steps); optional SUPG; P1, balances from the residual | `galerkin.species_transport.solve_species_transport` | [Contract and validation](species_transport.md) | — |
 | 2D steady conjugate heat transfer, per metre of depth: advection–diffusion of heat through solid and fluid regions together on P1 or P2 triangles, a given velocity (a Navier–Stokes or Stokes result on the fluid sub-mesh, an array or a callable), SUPG or the plain Galerkin form, enthalpy flows and the heat-rate identities | `galerkin.conjugate_heat.solve_conjugate_heat` | [Contract and validation](conjugate_heat.md) | — |
 | 2D Darcy flow in porous media, per metre of depth: steady and transient (BE, BDF2) pore pressure on P1 or P2 triangles, anisotropic permeability per region, gravity, per-tag flow rates and the fluid balance | `galerkin.porous_flow.solve_darcy`, `solve_transient_darcy` | [Contract and validation](porous_flow.md) | — |
 | 2D quasi-static poroelasticity (Biot), plane strain: Taylor–Hood P2/P1, fully coupled BE or BDF2 steps, reactions, effective and total stress, fluid and force balances; Terzaghi, Mandel–Cryer and the undrained limit | `galerkin.poroelasticity.solve_poroelasticity` | [Contract and validation](poroelasticity.md) | — |
@@ -220,6 +221,8 @@ src/galerkin/
   electrochemistry.py # 2D current distributions: Nernst–Planck with electroneutrality, Butler–Volmer
   semiconductor.py # 2D steady drift-diffusion (box method, Scharfetter-Gummel)
   _drift_diffusion.py # its box geometry, residuals, Newton and Gummel
+  species_transport.py # 2D transport of diluted species with mass-action reactions (Newton, TR-BDF2, SUPG)
+  _p1_transport.py # P1 triangle geometry, midpoint and edge rules, streamline length and SUPG tau behind species_transport (package-private)
   conjugate_heat.py # 2D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
   porous_flow.py # 2D steady and transient Darcy flow (P1, P2)
   poroelasticity.py # 2D quasi-static Biot poroelasticity, plane strain (Taylor–Hood)
@@ -467,7 +470,7 @@ project.
 
 [2D RANS with the Spalart–Allmaras model: SUPG, Newton, validation and the flat-plate limit](rans.md).
 
-[Steady 2D fluid–structure interaction: St. Venant–Kirchhoff solid, partitioned coupling, Turek–Hron FSI1](fsi.md).
+[2D fluid–structure interaction: St. Venant–Kirchhoff solid, steady and transient partitioned coupling, Turek–Hron FSI1 and FSI3](fsi.md).
 [3D steady Navier–Stokes flow: Taylor–Hood tetrahedra, Newton, validation](navier_stokes3d.md).
 
 [3D transient Navier–Stokes flow: BDF2, Newton per step, wall forces, validation](transient_navier_stokes3d.md).
@@ -483,6 +486,8 @@ project.
 
 [2D electrochemical current distributions: transport, kinetics, porous electrodes, convection, limiting current, Cottrell, validation](electrochemistry.md).
 [2D semiconductor drift–diffusion: box method, Scharfetter–Gummel, contacts, bias ramp, limits and validation](semiconductor.md).
+
+[2D transport of diluted species with reactions: kinetics, boundary conditions, SUPG, TR-BDF2, balances, validation](species_transport.md).
 
 [2D steady conjugate heat transfer: advection–diffusion, SUPG, validation](conjugate_heat.md).
 

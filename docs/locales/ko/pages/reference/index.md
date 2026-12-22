@@ -100,6 +100,7 @@
 - [3D 구성 요소의 대변형 J2 소성(`mechanics.finite_strain_plasticity3d`)](../packages/simcase/mechanics_finite_plasticity3d.md)
 - [초탄성 3D 구성 요소의 대변형(`mechanics.hyperelasticity3d`)](../packages/simcase/mechanics_hyperelasticity3d.md)
 - [3D 몸체의 접촉, 마찰 없음 또는 Coulomb 마찰(`mechanics.contact3d`)](../packages/simcase/mechanics_contact3d.md)
+- [평면 몸체의 접촉, 작은 미끄러짐 또는 대미끄러짐(`mechanics.contact2d`)](../packages/simcase/mechanics_contact2d.md)
 - [3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`)](../packages/simcase/mechanics_thermoelastic3d.md)
 - [직사각형의 headless 정상 열전도](../packages/simcase/thermal_steady2d.md)
 - [정상 외향 열유속·대류 문서](../packages/simcase/thermal_steady_boundary2d.md)

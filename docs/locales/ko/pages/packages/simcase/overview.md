@@ -48,6 +48,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `mechanics.contact3d` | `3d` 구성 요소 하나의 분리된 몸체 사이, 또는 몸체와 평행 이동하는 강체 평면·구 사이의 마찰 없는 또는 (하중 경로를 따른) Coulomb 마찰 미소 변형 접촉: 지지, 지정 변위, 견인력, 게이지 압력, 체적력; 모르타르, 능동 집합; P1 | `contact_sphere_on_block` | [3D 접촉 문서](mechanics_contact3d.md) |
 | `mechanics.finite_strain_plasticity3d` | `3d` 구성 요소 하나의 대변형 J2(von Mises) 소성을 하중계수 경로를 따라 풂(F = Fe Fp, 로그 탄성 변형률): 재료별 항복 응력과 선형 등방 경화, 지지, 지정 변위, 사하중 공칭 견인력, 체적력; 기본은 평균 팽창을 쓰는 10절점 사면체, 곡면 구형 공동 | `finite_plasticity_bar_stretch`, `finite_plasticity_cavity_block` | [3D 대변형 소성 문서](mechanics_finite_plasticity3d.md) |
 | `semiconductor.steady2d` | `2d` 구성 요소 하나의 정상 2D 드리프트–확산(Poisson과 전자·정공 연속, Boltzmann 통계, 영역별 상수 이동도, SRH와 Auger): 반도체와 절연체 재료의 rect 영역(ni, cm^2/(V s)나 m^2/(V s)의 이동도), 1/cm^3나 1/m^3의 영역별 도핑 또는 erf 접합 분포, 변이나 변의 구간에 놓인 ohmic과 게이트 접촉, I–V 스윕을 위한 전압 목록; 텐서 격자로 메시(엔진의 박스 방법은 Delaunay 메시가 필요함) | `semiconductor_pn_diode`, `semiconductor_mos_capacitor` | [2D 반도체 문서](semiconductor2d.md) |
+| `mechanics.contact2d` | `2d` 구성 요소 하나에서 평면(평면 응력·변형률) 탄성 몸체의 마찰 없는 또는 Coulomb 마찰 접촉: 분리된 몸체 사이 또는 강체 직선·원기둥과, 하중 경로(하중 계수와 강체 평행 이동)를 따른 미소 또는 대 미끄럼; 지정 변위, 견인력, 체적력; 모르타르, 능동 집합; P1 | `contact_cylinder_on_block`, `sliding_cylinder_on_block` | [2D 접촉 문서](mechanics_contact2d.md) |
 | `mechanics.explicit_dynamics3d` | `3d` 구성 요소 하나의 양해법 유한 변형 동역학(중앙 차분, 집중 질량, P1 사면체; Neo-Hookean, Mooney–Rivlin 또는 Ogden): 재료마다 E, ν, ρ, 영역별 초기 속도와 변위, 지지, 상수·사인·표 구동의 변위와 속도 지정, 구동으로 크기를 바꾸는 표면력과 체적력, 질량 비례 감쇠, 움직일 수 있는 마찰 강체 평면과 구; 실행 전에 안정 시간 간격·걸음 수·비용을 추정하고, 실행 뒤에 에너지 수지와 침투를 확인 | `explicit_bar_impact`, `explicit_sphere_indentation` | [3D 양해법 동역학 문서](mechanics_explicit3d.md) |
 | `flow.stokes3d` | `3d` 구성요소 하나의 정상 크리핑(Stokes) 유동: 지정 속도(공유 모서리는 키 순서), 견인력, 체적력; Taylor–Hood P2–P1 사면체, 직접 풀이 | `flow_duct_stokes3d` | [3D 유동 문서](flow3d.md) |
 | `flow.navier_stokes3d` | 같은 문서에 `mass_density`를 더한 정상 Navier–Stokes 유동: Stokes 유동에서 시작하는 Picard, 이어서 Newton | `flow_duct_navier_stokes3d` | [3D 유동 문서](flow3d.md) |
@@ -94,6 +95,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | 영역이 있는 `thermal.steady2d` | 이름 있는 재료 영역의 정상 열전도: 배경 위 도형, 재료 표, 영역 경계를 따르는 메시 | `thermal_regions` | [영역 문서](thermal_regions2d.md) |
 | `thermal.transient2d` | 균질 직사각형 과도 열전도: 후진 Euler, 명시 시간, 상수 또는 표본 변 Dirichlet, 단열, 상수 외향 열유속·대류 | `transient_thermal_uniform`, `transient_thermal_boundary` | [과도 열전도](thermal_transient2d.md) |
 | 영역이 있는 `thermal.transient2d` | 이름 있는 재료 영역의 과도 열전도, 재료별 열전도율·열용량 | `transient_thermal_regions` | [영역 문서](thermal_regions2d.md) |
+| `thermal.phase_change2d` | 직사각형에서 엔탈피법으로 녹음·얼음: 고체·액체 k와 c, 잠열, 녹는점 또는 혼합 범위를 가진 재료 하나; 액체 비율, 잠열·현열(headless) | `phase_change_neumann_strip` | [상변화](thermal_phase_change2d.md) |
 | `thermal.steady3d` | 버전 1 형상 블록의 `3d` 구성 요소 하나에서 정상 열전도: 고정 온도와 체적 열원, 나머지 외곽 면은 단열 | — | [3D 정상 열](thermal_steady3d.md) |
 | `thermal.transient3d` | `3d` 구성 요소 하나의 과도 열전도: P1 사면체, 후진 Euler, 명시 시간, 균일 초기 온도와 같은 상수 고정 온도, 내향 열유속, 대류, 선택적 켜짐·꺼짐 구간이 있는 체적 열원 | — | [3D 과도 열](thermal_transient3d.md) |
 
@@ -622,6 +624,7 @@ script / CLI  ->  runs the document      simcase.run
 | 열전도 영역 문서 | [Contract](../../../../../packages/simcase/thermal_regions2d.md) | [한국어](thermal_regions2d.md) |
 | 정상 경계조건 검증 | [Report](../../../../../packages/simcase/steady_boundary_independent_validation.md) | [한국어](steady_boundary_independent_validation.md) |
 | 과도 열전도 문서 | [Contract](../../../../../packages/simcase/thermal_transient2d.md) | [한국어](thermal_transient2d.md) |
+| 상변화 문서 | [Contract](../../../../../packages/simcase/thermal_phase_change2d.md) | [한국어](thermal_phase_change2d.md) |
 | 정상 열전도 Studio | [Guide](../../../../../packages/simcase/thermal_studio.md) | [한국어](thermal_studio.md) |
 | 정상 Studio 검증 | [Report](../../../../../packages/simcase/studio_thermal_independent_validation.md) | [한국어](studio_thermal_independent_validation.md) |
 | 과도 열전도 Studio | [Guide](../../../../../packages/simcase/thermal_transient_studio.md) | [한국어](thermal_transient_studio.md) |

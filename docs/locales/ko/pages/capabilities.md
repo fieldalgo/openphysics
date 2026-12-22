@@ -25,7 +25,7 @@
 | 과도 열전도 | 2D | 과도 | 선형; 비선형 k(T) | `transient_heat` | `thermal.transient2d` | 예 | [문서](packages/galerkin/transient_heat_validation.md) |
 | 정상 열전도 | 3D | 정상 | 선형; 비선형 k(T), 복사, 자연 대류 | `thermal3d` | `thermal.steady3d` | 예 | [문서](packages/galerkin/thermal3d.md#검증) |
 | 과도 열전도 | 3D | 과도 | 선형; 비선형 k(T), 복사 | `transient_heat3d` | `thermal.transient3d` | 예 | [문서](packages/simcase/thermal_transient3d.md#검증) |
-| 상변화(엔탈피법) | 2D | 과도 | 비선형 | `phase_change` | Python만 | 아니요 | [문서](packages/galerkin/phase_change.md#검증) |
+| 상변화(엔탈피법) | 2D | 과도 | 비선형 | `phase_change` | `thermal.phase_change2d` | 아니요 | [문서](packages/galerkin/phase_change.md#검증) |
 | 주어진 유동 속 복합 열전달 | 2D | 정상 | 선형 | `conjugate_heat` | `thermal.conjugate2d` | 예 | [문서](packages/simcase/conjugate_heat.md#검증) |
 | 주어진 유동 속 복합 열전달 | 3D | 정상 | 선형 | `conjugate_heat3d` | `thermal.conjugate3d` | 예 | [문서](packages/simcase/conjugate_heat.md#검증) |
 | 정상 열전도 적응 격자 세분 | 2D | 정상 | 선형 | `adaptive` | Python만 | 아니요 | [문서](packages/galerkin/adaptive2d.md#검증) |
@@ -74,14 +74,14 @@
 | 유한 변형 소성(J2) | 3D | 정상(하중 단계) | 비선형 | `finite_strain_plasticity3d` | `mechanics.finite_strain_plasticity3d` | 예 | [문서](packages/simcase/mechanics_finite_plasticity3d.md#검증) |
 | 초탄성, 대변형 | 3D | 정상(하중 단계) | 비선형 | `hyperelasticity3d` | `mechanics.hyperelasticity3d` | 예 | [문서](packages/simcase/mechanics_hyperelasticity3d.md#검증) |
 | 접촉(마찰 없음 또는 마찰) | 3D | 정상(하중 단계) | 비선형 | `contact3d` | `mechanics.contact3d` | 예 | [문서](packages/simcase/mechanics_contact3d.md#검증) |
-| 접촉(마찰 없음 또는 마찰, 큰 미끄러짐) | 2D | 정상(하중 단계) | 비선형 | `contact2d` | Python만 | 아니요 | [문서](packages/galerkin/contact2d.md#검증) |
+| 접촉(마찰 없음 또는 마찰, 큰 미끄러짐) | 2D | 정상(하중 단계) | 비선형 | `contact2d` | `mechanics.contact2d` | 아니요 | [문서](packages/galerkin/contact2d.md#검증) |
 | 크리프와 점소성(비공개 API) | 3D | 과도 | 비선형 | `_creep`, `_creep3d`, `_anand` (비공개) | Python만 | 아니요 | [문서](packages/galerkin/creep.md#검증) |
 | 선형 점탄성(비공개 API) | 3D | 과도 | 선형 | `_viscoelastic3d` (비공개) | Python만 | 아니요 | [문서](packages/galerkin/viscoelastic.md#검증) |
 | 응집 영역 박리 | 2D | 정상(하중 단계) | 비선형 | `cohesive_zone2d` | Python만 | 아니요 | [문서](packages/galerkin/cohesive_zone2d.md#검증) |
 | 균열 선단 J 적분과 응력 확대 계수 | 2D | 정상 | 선형 | `fracture` | Python만 | 아니요 | [문서](packages/galerkin/fracture2d.md#검증) |
 | 하중 이력의 피로 수명 | 후처리 | — | — | `fatigue` | Python만 | 아니요 | [문서](packages/galerkin/fatigue.md#검증) |
 | 판과 쉘 | 2D 판, 3D 쉘 | 정상 | 선형 | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | 예 | [문서](packages/simcase/mechanics_shell.md#검증) |
-| 골조와 트러스: 부재력, 모드, 좌굴 | 3D 보 | 정상, 모드 | 선형 | `frame3d` | `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | 아니요 | [문서](packages/simcase/frame3d.md#검증) |
+| 골조와 트러스: 부재력, 모드, 좌굴 | 3D 보 | 정상, 모드 | 선형 | `frame3d` | `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | 예 | [문서](packages/simcase/frame3d.md#검증) |
 | 위상 최적화(최소 컴플라이언스) | 2D | 정상 | 선형 상태 | `topology_optimization` | Python만 | 아니요 | [문서](packages/galerkin/topology_optimization.md#검증) |
 | 위상 최적화(최소 컴플라이언스) | 3D | 정상 | 선형 상태 | `topology_optimization3d` | `mechanics.topology3d` | 예 | [문서](packages/simcase/mechanics_topology3d.md#검증) |
 | 양해법 동역학(유한 변형률) | 3D | 과도 | 비선형 | `explicit_dynamics3d` | `mechanics.explicit_dynamics3d` | 아니요 | [문서](packages/galerkin/explicit_dynamics3d.md#검증) |
@@ -101,9 +101,10 @@
 | 비뉴턴 유동 | 2D | 정상 | 비선형 | `non_newtonian` | Python만 | 아니요 | [문서](packages/galerkin/non_newtonian.md#검증) |
 | 난류(RANS, Spalart-Allmaras) | 2D | 정상 | 비선형 | `rans` | Python만 | 아니요 | [문서](packages/galerkin/rans.md#검증) |
 | 표면장력이 있는 2상 유동(레벨셋) | 2D | 과도 | 비선형 | `level_set` | Python만 | 아니요 | [문서](packages/galerkin/level_set.md#검증) |
-| 다공성 매질의 Darcy 유동 | 2D | 정상, 과도 | 선형 | `porous_flow` | `flow.darcy2d`, `flow.darcy_transient2d` | 아니요 | [문서](packages/simcase/porous2d.md#검증) |
+| 다공성 매질의 Darcy 유동 | 2D | 정상, 과도 | 선형 | `porous_flow` | `flow.darcy2d`, `flow.darcy_transient2d` | 일부 | [문서](packages/simcase/porous2d.md#검증) |
 | 유체-구조 연성 | 2D | 정상 | 비선형 | `fsi` | Python만 | 아니요 | [문서](packages/galerkin/fsi.md#검증) |
-| **전기화학** | | | | | | | |
+| **화학** | | | | | | | |
+| 반응이 있는 희석 화학종의 수송 | 2D | 정상, 과도 | 비선형 | `species_transport` | Python만 | 아니요 | [문서](packages/galerkin/species_transport.md#검증) |
 | 전류 분포(묽은 용액 수송, Butler-Volmer) | 2D | 정상, 과도 | 비선형 | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | 아니요 | [문서](packages/galerkin/electrochemistry.md#검증) |
 | **일반** | | | | | | | |
 | 약형식으로 정의한 사용자 PDE | 2D, 3D | 정상 | 선형 | `weak_form` | Python만 | 아니요 | [문서](packages/galerkin/weak_form.md#검증) |

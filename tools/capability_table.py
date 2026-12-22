@@ -62,6 +62,8 @@ STUDIO_SOURCES = (
     ("simcase.studio.shell_runs", "TYPES", "items"),
     ("simcase.studio.physics2d_flow", "TYPES", "items"),
     ("simcase.studio.physics2d_conjugate", "TYPES", "items"),
+    ("simcase.studio.physics2d_porous", "TYPES", "items"),
+    ("simcase.studio.frame_runs", "TYPES", "items"),
 )
 STUDIO_DIR = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio"
 # Registered types that Studio's source names without running them, with where and why. Any other
@@ -74,10 +76,10 @@ STUDIO_NAMED_NOT_RUN = {
     "em.eddy_current_axisymmetric": "server.py refuses it on the generic 2D routes",
     "em.tm0_axisymmetric": "server.py refuses it on the generic 2D routes",
     "em.cavity3d": "server.py and thermal_api.py refuse it (Python and the CLI only)",
-    "flow.darcy2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "flow.darcy_transient2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.poroelasticity2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "semiconductor.steady2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "thermal.phase_change2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.explicit_dynamics3d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
@@ -103,7 +105,7 @@ AREAS = {
     "acoustics": ("Acoustics", "음향"),
     "piezo": ("Piezoelectricity", "압전"),
     "fluids": ("Fluids", "유체"),
-    "chemistry": ("Electrochemistry", "전기화학"),
+    "chemistry": ("Chemistry", "화학"),
     "general": ("General", "일반"),
 }
 
@@ -120,7 +122,7 @@ ROWS: tuple[Row, ...] = (
         "3D", "steady", "linear; nonlinear k(T), radiation, natural convection", G + "thermal3d.md#validation"),
     Row("heat", "Transient heat conduction", "과도 열전도", ("transient_heat3d",), ("thermal.transient3d",),
         "3D", "transient", "linear; nonlinear k(T), radiation", S + "thermal_transient3d.md#validation"),
-    Row("heat", "Phase change (enthalpy method)", "상변화(엔탈피법)", ("phase_change",), (),
+    Row("heat", "Phase change (enthalpy method)", "상변화(엔탈피법)", ("phase_change",), ("thermal.phase_change2d",),
         "2D", "transient", "nonlinear", G + "phase_change.md#validation"),
     Row("heat", "Conjugate heat transfer in a given flow", "주어진 유동 속 복합 열전달", ("conjugate_heat",),
         ("thermal.conjugate2d",), "2D", "steady", "linear", S + "conjugate_heat.md#validation"),
@@ -223,7 +225,7 @@ ROWS: tuple[Row, ...] = (
     Row("structures", "Contact, frictionless or with friction", "접촉(마찰 없음 또는 마찰)", ("contact3d",), ("mechanics.contact3d",),
         "3D", "steady (load steps)", "nonlinear", S + "mechanics_contact3d.md#validation"),
     Row("structures", "Contact, frictionless or with friction, large sliding",
-        "접촉(마찰 없음 또는 마찰, 큰 미끄러짐)", ("contact2d",), (),
+        "접촉(마찰 없음 또는 마찰, 큰 미끄러짐)", ("contact2d",), ("mechanics.contact2d",),
         "2D", "steady (load steps)", "nonlinear", G + "contact2d.md#validation"),
     Row("structures", "Creep and viscoplasticity (private API)", "크리프와 점소성(비공개 API)",
         ("_creep", "_creep3d", "_anand"), (), "3D", "transient", "nonlinear", G + "creep.md#validation"),
@@ -287,7 +289,9 @@ ROWS: tuple[Row, ...] = (
         ("flow.darcy2d", "flow.darcy_transient2d"), "2D", "steady, transient", "linear", S + "porous2d.md#validation"),
     Row("fluids", "Fluid-structure interaction", "유체-구조 연성", ("fsi",), (),
         "2D", "steady", "nonlinear", G + "fsi.md#validation"),
-    # Electrochemistry
+    # Chemistry: species transport and electrochemistry
+    Row("chemistry", "Transport of diluted species with reactions", "반응이 있는 희석 화학종의 수송",
+        ("species_transport",), (), "2D", "steady, transient", "nonlinear", G + "species_transport.md#validation"),
     Row("chemistry", "Current distribution (dilute transport, Butler-Volmer)", "전류 분포(묽은 용액 수송, Butler-Volmer)",
         ("electrochemistry",), ("electrochemistry.secondary2d", "electrochemistry.tertiary2d"), "2D",
         "steady, transient", "nonlinear", G + "electrochemistry.md#validation"),

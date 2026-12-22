@@ -266,7 +266,8 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 3D 경로의 `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT`, `I-THIN-LAYER`,
 `I-MESH-GRADING-CAPPED`, `thermal.transient3d`의 `I-STEP-SIZES`, `joule.steady3d`와 `joule.transient3d`의 `I-NO-CURRENT`,
 전기화학 문서의 `W-NEGATIVE-CONCENTRATION`, 골조 문서의 `I-NODE-ON-MEMBER`,
-`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `em.transient_eddy3d`의 `W-CURRENT-STEP`입니다. 이 모듈은 그중 16개를
+`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `em.transient_eddy3d`의 `W-CURRENT-STEP`,
+`thermal.phase_change2d`의 `W-PHASE-STEP`입니다. 이 모듈은 그중 16개를
 냅니다(`E-VALUE-FORM`과 `E-GAIN`은 `convert_array`와 `convert_complex`에서).
 
 **fix**는 닫힌 목록에서만 나옵니다: 복합 단위 안의 `degC`를 `K`로, 빠진 공백
@@ -347,6 +348,9 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 주었습니다. 또 `stoichiometric_number`, `reaction_order`, `electron_number`(문서)와 결과 `overpotential`(V,
 메뉴 `mV V`, `maximum_`), `relative_charge_balance`, `relative_species_balance`, 진단
 `W-NEGATIVE-CONCENTRATION`을 더했습니다.
+2D 접촉 문서 kind는 결과 `contact_force_per_depth`(N/m, 벡터; 몸체가 접촉면을 통해 받는 힘),
+`tangential_traction`(Pa; 면 접선 방향의 마찰 견인력), `slip`과 `slip_increment`(m; 다른 면에 대한
+접선 방향 상대 이동, 누적과 한 단계 안)를 더했습니다.
 
 `em.transient_eddy3d`의 포화 철심은 `backward_euler_step_count`(문서, 1부터의 개수), `magnetic_flux_density`의
 `maximum_` 통계(결과 `maximum_magnetic_flux_density`), 결과 `source_work`(J)와 `relative_energy_balance`, 진단

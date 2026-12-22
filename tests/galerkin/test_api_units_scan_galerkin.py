@@ -1158,6 +1158,23 @@ def _st_venant_kirchhoff_dynamic():
         initial_displacement=np.zeros((n, 2)), initial_velocity=np.zeros((n, 2)))
 
 
+def _fsi_transient():
+    import numpy as np
+    from galerkin import _p2_geometry as p2
+    from galerkin.fsi import region_submesh, solve_transient_fsi_2d
+    import fsi_transient_cases as c
+    mesh = c.plate_cavity()
+    fluid, solid = region_submesh(mesh, "fluid")[0], region_submesh(mesh, "solid")[0]
+    nf, ns = p2.space(fluid).size, p2.space(solid).size
+    return solve_transient_fsi_2d, dict(
+        mesh=mesh, mass_density=c.RHO_F, dynamic_viscosity=c.MU_F,
+        prescribed_velocity={"left": (0.0, 0.0), "bottom": (0.0, 0.0), "top": (0.0, 0.0)}, youngs_modulus=c.E_S,
+        poisson_ratio=c.NU_S, solid_mass_density=c.RHO_S, prescribed_displacement={"clamp": (0.0, 0.0)},
+        time=np.array([0.0, 0.01]), body_force_density=(0.0, 0.0), initial_velocity=np.zeros((nf, 2)),
+        initial_displacement=np.zeros((ns, 2)), initial_solid_velocity=np.zeros((ns, 2)), relative_tolerance=1e-6,
+        iteration_limit=100)
+
+
 def _fluid_boundary_force_history():
     import numpy as np
     from galerkin.fsi import fluid_boundary_force_history, region_submesh
@@ -1390,6 +1407,49 @@ def _two_phase_flow():
                                       initial_level_set=lambda x, y: np.hypot(x - 0.5, y - 0.5) - 0.25,
                                       mass_density=(1.0, 1.0), dynamic_viscosity=(0.1, 0.1), surface_tension=1.0,
                                       prescribed_velocity=walls)
+
+
+def _st_species():
+    from galerkin.species_transport import DilutedSpecies
+    return DilutedSpecies, dict(name="A", diffusion_coefficient=1e-9)
+
+
+def _st_arrhenius():
+    from galerkin.species_transport import ArrheniusRateConstant
+    return ArrheniusRateConstant, dict(pre_exponential_factor=2.0, activation_energy=1e4, temperature_exponent=0.0)
+
+
+def _st_reaction():
+    from galerkin.species_transport import MassActionReaction
+    return MassActionReaction, dict(stoichiometry={"A": -1}, forward_rate_constant=1.0, reaction_enthalpy=-1e4)
+
+
+def _st_transfer():
+    from galerkin.species_transport import MassTransfer
+    return MassTransfer, dict(mass_transfer_coefficient=1e-3, bulk_concentration=1.0)
+
+
+def _st_kwargs():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.species_transport import DilutedSpecies, MassActionReaction, MassTransfer
+    return dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), species=[DilutedSpecies(name="A", diffusion_coefficient=1.0)],
+                reactions=[MassActionReaction(stoichiometry={"A": -1}, forward_rate_constant=1.0)],
+                advection_velocity=(0.1, 0.0), temperature=300.0, prescribed_concentration={"left": {"A": 1.0}},
+                inward_species_flux={"top": {"A": 0.1}},
+                mass_transfer={"right": {"A": MassTransfer(mass_transfer_coefficient=0.1, bulk_concentration=0.5)}},
+                species_source_density={"A": 0.2})
+
+
+def _st_solve():
+    from galerkin.species_transport import solve_species_transport
+    return solve_species_transport, dict(_st_kwargs(), initial_concentration={"A": 0.0}, time=[0.0, 0.1],
+                                         relative_tolerance=1e-4, concentration_tolerance=1e-10)
+
+
+def _st_residual():
+    from galerkin.species_transport import species_transport_residual
+    kw = _st_kwargs()
+    return species_transport_residual, dict(kw, concentration={"A": [0.5] * kw["mesh"].nodes.shape[0]})
 
 
 def _ec_species():
@@ -2073,6 +2133,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.fsi:solve_st_venant_kirchhoff_dynamic_2d": _st_venant_kirchhoff_dynamic,
                 "galerkin.fsi:fluid_boundary_force_history": _fluid_boundary_force_history,
                 "galerkin.fsi:fluid_boundary_force": _fluid_boundary_force,
+                # transient 2D FSI (2026-12-22)
+                "galerkin.fsi:solve_transient_fsi_2d": _fsi_transient,
                 # 3D Navier–Stokes (2026-12-15)
                 "galerkin.navier_stokes3d:solve_navier_stokes_3d": _navier_stokes_3d,
                 # 3D transient Navier–Stokes (2026-12-15)
@@ -2147,6 +2209,12 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.electrochemistry:PorousMedium": _ec_medium,
                 "galerkin.electrochemistry:solve_secondary_current_distribution": _ec_secondary,
                 "galerkin.electrochemistry:solve_tertiary_current_distribution": _ec_tertiary,
+                "galerkin.species_transport:DilutedSpecies": _st_species,
+                "galerkin.species_transport:ArrheniusRateConstant": _st_arrhenius,
+                "galerkin.species_transport:MassActionReaction": _st_reaction,
+                "galerkin.species_transport:MassTransfer": _st_transfer,
+                "galerkin.species_transport:solve_species_transport": _st_solve,
+                "galerkin.species_transport:species_transport_residual": _st_residual,
                 # 2D level set and two-phase flow (2026-12-21)
                 "galerkin.level_set:advect_level_set": _advect_level_set,
                 "galerkin.level_set:redistance_level_set": _redistance_level_set,

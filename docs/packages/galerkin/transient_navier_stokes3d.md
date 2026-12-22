@@ -86,7 +86,9 @@ smoothed-aggregation V-cycle on the whole velocity block and a block upper-trian
 (velocity and pressure; for a step's first solve, the start velocity with the previous step's pressure, zero before
 the first step) and stops at the relative residual `max(1e-12, min(1e-4, 1e-2 r))` of that correction system, where
 `r` is the normalized residual of the iterate (inexact Newton). A solve that does not reach it in 1,000 iterations
-raises `TransientNavierStokes3DConvergenceError` for that step. The result agrees with the direct solve's to about
+raises `TransientNavierStokes3DConvergenceError` for that step. Its advice names `solver="direct"`. When some
+tetrahedron's longest edge is more than 4 times its shortest, it states the stretched cells instead of suggesting a
+smaller time step. The result agrees with the direct solve's to about
 `1e-9` of the pressure scale or better (see Validation). Systems above 470,799 unknowns, the largest size measured within
 13 GiB and one hour, are refused.
 

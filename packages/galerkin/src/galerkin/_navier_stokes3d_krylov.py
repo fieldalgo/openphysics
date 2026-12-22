@@ -145,6 +145,29 @@ class LinearStall(RuntimeError):
         self.iterations, self.residual, self.target = iterations, residual, target
 
 
+#: the edge ratio above which a GMRES stall is reported as a stretched-cell limit (docs/packages/galerkin/navier_stokes3d.md)
+STRETCH_LIMIT = 4.0
+
+
+def cell_stretch(mesh):
+    """The largest ratio of a tetrahedron's longest edge to its shortest, over the vertices of ``mesh``."""
+    linear = getattr(mesh, "linear_mesh", mesh)
+    corners = np.asarray(linear.nodes)[np.asarray(linear.tets)]
+    pairs = ((0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3))
+    lengths = np.stack([np.linalg.norm(corners[:, i] - corners[:, j], axis=1) for i, j in pairs], axis=1)
+    return float(np.max(lengths.max(axis=1)/lengths.min(axis=1)))
+
+
+def stall_advice(mesh, otherwise):
+    """The advice of a GMRES stall: the stretched-cell limit and solver="direct" when a tetrahedron's edge ratio
+    exceeds STRETCH_LIMIT, else ``otherwise``."""
+    stretch = cell_stretch(mesh)
+    if stretch > STRETCH_LIMIT:
+        return (f"the mesh has a tetrahedron whose longest edge is {stretch:.3g} times its shortest (above "
+                f"{STRETCH_LIMIT:g}); this iterative solver is not validated on stretched cells, use solver=\"direct\"")
+    return otherwise
+
+
 def velocity_mass_diagonal(problem):
     """The diagonal of the consistent P2 velocity mass, node-major (3 n2,)."""
     points, weights = common.duffy(4)                                        # exact for degree 4

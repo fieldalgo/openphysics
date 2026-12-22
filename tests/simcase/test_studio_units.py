@@ -51,7 +51,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "flow.navier_stokes3d",
             "em.electrostatics3d",
             "mechanics.plasticity3d", "mechanics.hyperelasticity3d", "mechanics.contact3d",
-            "mechanics.finite_strain_plasticity3d",
+            "mechanics.finite_strain_plasticity3d", "mechanics.contact2d",
             "mechanics.vibroacoustic3d", "piezoelectric.static3d", "acoustics.pressure3d", "acoustics.modes3d",
             "em.induction_heating3d", "piezoelectric.modes3d",
             "piezoelectric.harmonic3d", "em.magnetostatics3d", "em.eddy_current3d",
@@ -69,6 +69,8 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d",
             # the semiconductor kind is a document for the command line and the API (simcase.semiconductor2d)
             "semiconductor.steady2d",
+            # the phase-change kind is a document for the command line and the API (simcase.phase_change2d)
+            "thermal.phase_change2d",
             # the explicit dynamics kind is a document for the command line and the API (simcase.mechanics_explicit3d)
             "mechanics.explicit_dynamics3d"}
 

@@ -352,6 +352,41 @@ def test_g14_determinism_in_process(rl10):
     assert _digest(rl10[0]) == _digest(_rl(10, L=rl10[1])[0])
 
 
+@pytest.mark.parametrize("kw,factorizations", [({}, 2), ({"time_integration": "backward_euler"}, 1),
+                                                ({"backward_euler_steps": 3}, 2)])
+def test_one_factorization_is_held_at_a_time(monkeypatch, kw, factorizations):
+    """The backward-Euler factorization is released before BDF2's is built (the peak memory of one)."""
+    import galerkin.transient_eddy_current3d as T
+    live, made = [0], []
+
+    class Held:
+        def __init__(self, lu):
+            self.lu = lu
+            live[0] += 1
+
+        def solve(self, rhs):
+            return self.lu.solve(rhs)
+
+        def __del__(self):
+            live[0] -= 1
+
+    original = T.splu
+
+    def counted(A, **options):
+        made.append(live[0])
+        return Held(original(A, **options))
+    monkeypatch.setattr(T, "splu", counted)
+    mesh, _ = slab_mesh(4)
+    r = solve_transient_eddy_current_3d(mesh, time=np.linspace(0, 1e-4, 6), electrical_conductivity=SIGMA,
+                                        flux_walls=["x0", "x1", "y0", "y1"], wall_vector_potential=slab_wall(), **kw)
+    assert made == [0] * factorizations                     # none alive when the next is built
+    monkeypatch.setattr(T, "splu", original)
+    again = solve_transient_eddy_current_3d(mesh, time=np.linspace(0, 1e-4, 6), electrical_conductivity=SIGMA,
+                                            flux_walls=["x0", "x1", "y0", "y1"], wall_vector_potential=slab_wall(),
+                                            **kw)
+    assert np.array_equal(r.vector_potential, again.vector_potential)
+
+
 def test_results_are_read_only(rl10):
     with pytest.raises(ValueError):
         rl10[0].vector_potential[0, 0] = 1.0
