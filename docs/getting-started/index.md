@@ -36,6 +36,7 @@ and Studio support differ; check the overview feature matrix and each workflowâ€
 - [First freezing calculation: ice growing from a cold wall](../packages/galerkin/phase_change_tutorial.md)
 - [First contact calculation: a roller on a block](../packages/galerkin/contact2d_tutorial.md)
 - [First electrostatics calculation: two traces on a circuit board](../packages/galerkin/electrostatics_tutorial.md)
+- [First flow in time: oil around a shaft that starts to turn](../packages/galerkin/transient_navier_stokes_tutorial.md)
 
 ## 3. Choose the next workflow
 

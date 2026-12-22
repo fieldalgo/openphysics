@@ -2,6 +2,8 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/transient_navier_stokes.md)
 
+New here? Start with the guided example: [First flow in time: oil around a shaft that starts to turn](transient_navier_stokes_tutorial.md).
+
 `galerkin.transient_navier_stokes` solves transient incompressible Navier–Stokes flow in 2D, per
 metre of depth, in SI units. It uses the space discretization of
 [`galerkin.navier_stokes`](navier_stokes.md): Taylor–Hood P2 velocity and P1 pressure, the
