@@ -43,7 +43,7 @@ test('seams and bands are information on the solid they name',()=>{
  assert.deepEqual(d.file,[]);
 });
 
-test('a stated area that an open sheet accounts for is explained, and merge candidates are counted',()=>{
+test('a stated area that an open sheet accounts for is explained, and faces on one surface with a neighbour are counted',()=>{
  const d=D.diagnoseReply(R.nist_ctc_05_asme1_rd);
  const [sheet,solid]=d.rows;
  assert.deepEqual([sheet.item,sheet.sheet,sheet.status,solid.item,solid.status],[6535,true,'open',6534,'ok']);
@@ -54,7 +54,7 @@ test('a stated area that an open sheet accounts for is explained, and merge cand
  assert.match(stated.en,/open sheet #6535 \(1612\.9 mm²\)/);
  assert.equal(solid.mergeable,47);
  assert.deepEqual(D.diagnosisSummary(d),{solids:2,importable:1,open:1,repair:0,sheets:1,mergeable:47});
- assert.equal(D.summaryWords(D.diagnosisSummary(d)).ko,'솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(면 하나짜리 1개) · 합칠 면 47개');
+ assert.equal(D.summaryWords(D.diagnosisSummary(d)).ko,'솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(면 하나짜리 1개) · 이웃과 같은 곡면 위의 면 47개');
 });
 
 test('an unknown warning keeps the reader text, marked verbatim',()=>{
