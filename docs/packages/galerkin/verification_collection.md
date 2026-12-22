@@ -125,10 +125,20 @@ The text of that guide prints 7.0 kPa. Its input files apply 0.7 kPa, and so doe
 | S1-a: within 2 % at n = 128 | 2.19 % | **registered, not met** |
 | S1-b: last change at most 0.7 of the one before | 1.13 | **registered, not met** |
 
-The values have not settled, and we have not found out why. The moments are singular at the two 150° corners, which slows every
-mesh sequence of this plate. The support matters as much: *post hoc*, holding also the rotation along the edges
-(`solve(n, 'simply_supported')`) gives 0.7750, 0.7895, 0.7962 and 0.7996 MPa, 0.30 % below the target at n = 128. The source holds
-the deflection only, so the verdict stays with that model. The test runs n = 16 and 32 and allows 6 %.
+The verdicts stand. We looked for the cause afterwards, so what follows is *post hoc*. **This model and the target do not have the same answer.**
+
+- **The target agrees with thin-plate theory.** A series solution of the thin-plate equation, made without `galerkin`, gives 0.8006 MPa at the centre,
+  0.17 % below the target. (Its script is not part of this repository.)
+- **A plate 10 mm thick, held in deflection only, gives more.** With small cells along the edges (`edge_graded`, smallest cell 0.5 mm) the values settle: 0.8168,
+  0.8198 and 0.8209 MPa, 2.4 % above the target. For plates from 1 to 40 mm thick, the part above 0.8006 follows a·t^0.4 + b·t to 0.5 %. The power 0.4 is the one that the
+  thin-plate singularity at a 150° corner predicts.
+- **The equal cells of the ladder do not resolve the edges.** The effect lives in a strip about 3 mm wide, and the smallest cell of the ladder is 7.8 mm.
+  Each refinement shows a little more of it, so the changes do not fall. Refining further moves the value away from the target.
+- **The measuring point is not the cause.** The centre is a node of every mesh, the shape is the same on every mesh, and the solution is smooth there. The moments of the
+  six triangles around it differ by less than 0.1 % at n = 64.
+
+Holding also the rotation along the edges (`solve(n, 'simply_supported')`) removes most of the thickness effect: 0.7996 MPa at n = 128 and 0.8016 MPa on the finest
+graded mesh, 0.05 % below the target. The source holds the deflection only, so the verdict stays with that model. The test runs n = 16 and 32 and allows 6 %.
 
 ### MacNeal–Harder twisted beam
 
