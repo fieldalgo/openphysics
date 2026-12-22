@@ -44,6 +44,7 @@
 | 2D level set과 표면장력이 있는 2상 유동: P2 level set 이류(SUPG, Crank–Nicolson), 선택적 면적 보정이 있는 기하 재거리화, 상에 따른 밀도·점성의 Taylor–Hood 유동, 매끈한 델타 Laplace–Beltrami 표면장력, 중력과 미끄럼 벽; 기포 면적·무게중심·상승 속도·원형도 | `galerkin.level_set.advect_level_set`, `redistance_level_set`, `solve_two_phase_flow` | [계약과 검증](level_set.md) | — |
 | 희석 전해질의 2D 전기화학 전류 분포, 깊이 1 m당: 1차·2차(옴 전해질, Butler–Volmer 또는 선형화 반응)와 3차(전기중성 Nernst–Planck 또는 지지 전해질 확산; 반응 차수, bulk·농도·플럭스 경계, 정상 또는 후진 Euler); 다공성 전극(부피 반응이 있는 고체상, 기공률과 유효 수송); 주어진 속도의 대류(셀 Péclet ≤ 1, 안정화 없음); Newton을 쓰는 P1, 잔차에서 얻는 전류 | `galerkin.electrochemistry.solve_secondary_current_distribution`, `solve_tertiary_current_distribution` | [계약과 검증](electrochemistry.md) | — |
 | P1 삼각형 위 2D 정상 반도체 drift–diffusion, 깊이 1 m당: Poisson과 전자·정공 연속식, Scharfetter–Gummel 흐름의 box 방법, Boltzmann 통계, SRH와 Auger 재결합, ohmic 접촉과 절연체 위 게이트, 평형 후 Newton 또는 Gummel 바이어스 램프; 전위, 운반자, 준페르미 전위, 접촉 전류. 강한 반전은 아직 수렴하지 않고, 작은 역방향 전류는 반올림에 묶임 | `galerkin.semiconductor.solve_drift_diffusion` | [계약과 검증](semiconductor.md) | — |
+| 희석 화학종의 질량작용 반응 2D 수송, 깊이 1 m당: 스칼라·텐서·영역별 확산; 주어진 속도 또는 Stokes·Navier–Stokes 결과에 의한 이류; Arrhenius 속도 상수, 명시 차수, 표면 반응, 물질 전달, 원소 수지와 단방향 반응열; 정상(Newton) 또는 과도(TR-BDF2, 고정 또는 오차 제어 스텝); 선택적 SUPG; 잔차에서 얻는 수지를 쓰는 P1 | `galerkin.species_transport.solve_species_transport` | [계약과 검증](species_transport.md) | — |
 | 2D 정상 공액 열전달, 깊이 1 m당: P1·P2 삼각형 위에서 고체와 유체 영역을 함께 지나는 열의 대류–확산, 주어진 속도(유체 부분 메시의 Navier–Stokes·Stokes 결과, 배열 또는 호출 가능 객체), SUPG 또는 순수 Galerkin 형식, 엔탈피 유량과 열률 항등식 | `galerkin.conjugate_heat.solve_conjugate_heat` | [계약과 검증](conjugate_heat.md) | — |
 | 2D 다공성 매질의 다르시 유동, 깊이 1 m당: P1·P2 삼각형 위의 정상·과도(BE, BDF2) 간극수압, 영역별 비등방 투수율, 중력, 태그별 유량과 유체 수지 | `galerkin.porous_flow.solve_darcy`, `solve_transient_darcy` | [계약과 검증](porous_flow.md) | — |
 | 2D 준정적 다공 탄성(Biot), 평면 변형: Taylor–Hood P2/P1, 완전 결합 BE·BDF2 단계, 반력, 유효·전응력, 유체·힘 수지; Terzaghi, Mandel–Cryer, 비배수 극한 | `galerkin.poroelasticity.solve_poroelasticity` | [계약과 검증](poroelasticity.md) | — |
@@ -210,6 +211,8 @@ src/galerkin/
   electrochemistry.py # 2D current distributions: Nernst–Planck with electroneutrality, Butler–Volmer
   semiconductor.py # 2D steady drift-diffusion (box method, Scharfetter-Gummel)
   _drift_diffusion.py # its box geometry, residuals, Newton and Gummel
+  species_transport.py # 2D transport of diluted species with mass-action reactions (Newton, TR-BDF2, SUPG)
+  _p1_transport.py # P1 triangle geometry, midpoint and edge rules, streamline length and SUPG tau behind species_transport (package-private)
   conjugate_heat.py # 2D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
   porous_flow.py # 2D steady and transient Darcy flow (P1, P2)
   poroelasticity.py # 2D quasi-static Biot poroelasticity, plane strain (Taylor–Hood)
@@ -447,6 +450,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 
 [2D 전기화학 전류 분포: 수송, 전극 반응, 다공성 전극, 대류, 한계 전류, Cottrell, 검증](electrochemistry.md).
 [2D 반도체 drift–diffusion: box 방법, Scharfetter–Gummel, 접촉, 바이어스 램프, 한계와 검증](semiconductor.md).
+
+[반응이 있는 희석 화학종의 2D 수송: 반응 속도, 경계 조건, SUPG, TR-BDF2, 수지, 검증](species_transport.md).
 
 [2D 정상 공액 열전달: 대류–확산, SUPG, 검증](conjugate_heat.md).
 

@@ -1,0 +1,174 @@
+# 2D transport of diluted species with reactions
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/species_transport.md)
+
+`galerkin.species_transport` solves the transport of N diluted species with mass-action reactions on 2D triangle
+meshes. It covers diffusion (scalar, tensor or region-wise), advection by a given velocity, homogeneous and surface
+reactions with Arrhenius rate constants, mass transfer, steady states and transient runs. Inputs are SI, and planar
+results are per metre of depth.
+
+```python
+from galerkin import species_transport as st
+```
+
+## Formulation
+
+Each species `c_i` (mol/m³) obeys, in the advective form,
+
+```
+∂c_i/∂t + u·∇c_i − ∇·(D_i ∇c_i) = R_i(c, T) + s_i,      R_i = Σ_j ν_ij r_j,
+r_j = k_f,j Π_i c_i^a_ij − k_r,j Π_i c_i^b_ij.
+```
+
+- **Elements:** every unknown is P1. Volume terms use the edge-midpoint rule (exact for quadratics, so the mass
+  matrix is the consistent one); edges use 3-point Gauss.
+- **Orders:** `a_ij` and `b_ij` default to the |ν| of the reactants and of the products. Explicit orders may name any
+  species of the system, catalysts and products included. Integer orders use plain powers; non-integer orders must
+  be at least 1 and use `c|c|^(a−1)`, which is C¹ through zero. Orders below 1 are refused.
+- **Rate constants:** a number, or `ArrheniusRateConstant`: `k = A T^β exp(−E_a/(R T))`, with
+  R = `electrochemistry.MOLAR_GAS_CONSTANT`. The SI unit of a constant is `(mol/m³)^(1−n)/s` for a volume reaction
+  and `(mol/m³)^(1−n) m/s` for a surface reaction, with n the sum of that direction's orders.
+- **Elements (optional):** a species may carry an element composition. Every reaction must then conserve every
+  element, or it is refused by name, and the balance is also given per element.
+- **Boundary conditions,** per boundary tag:
+  - `prescribed_concentration`;
+  - `inward_species_flux` N (mol/(m² s));
+  - `mass_transfer`, `MassTransfer(k_m, c_b)`: the inward flux `k_m (c_b − c)`;
+  - `surface_reactions`, mass-action records whose rates are per area;
+  - no condition: zero diffusive flux (outflow, or symmetry).
+
+  `inward_species_flux` and `mass_transfer` are **diffusive** fluxes, `−n·D∇c`, positive into the body. The equation is
+  advective, so a Danckwerts inlet, whose total flux is `u c_in`, takes `mass_transfer` with `k_m = u` and
+  `c_b = c_in`: the diffusive flux `u (c_in − c)` plus the advective `u c` gives `u c_in`.
+- **Velocity** (`advection_velocity`): a constant vector, a callback `(x, y)` or `(x, y, t)`, a nodal `(N, 2)` array,
+  or a `StokesResult` or `NavierStokesResult` on the same mesh, whose P2 velocity is evaluated at the quadrature
+  points with the P2 basis.
+- **Temperature:** a scalar or a nodal field (K), used by Arrhenius constants only.
+- **Heat of reaction (one way):** with `reaction_enthalpy` ΔH_j (J/mol), a result carries
+  `reaction_heat_source_density = −Σ_j ΔH_j r_j` (W/m³) at the nodes, for a heat solver to use. Temperature does not
+  feed back.
+
+### Stabilisation
+
+`stabilization="supg"` adds the streamline-upwind Petrov–Galerkin test functions `τ_K u·∇w`, applied to the time
+derivative, advection, reaction and source (the P1 element diffusion term is zero). Per element and species:
+
+```
+τ_K = (τ_adv^(−2) + σ_K²)^(−1/2),   τ_adv = h_K/(2|u_K|) (coth Pe_K − 1/Pe_K),   Pe_K = |u_K| h_K/(2 D_u),
+```
+
+with `u_K` the centroid velocity, `h_K = 2|u_K| / Σ_a |u_K·∇λ_a|` the streamline length, `D_u = u_Kᵀ D u_K/|u_K|²`
+and `σ_K = |∂R_i/∂c_i|` at the centroid. τ is held fixed within a Newton iteration, so the Jacobian is exact for it. In
+a transient run τ is held for a whole step at the state at the start of the step; that choice was made after the
+registration and is reported as post hoc. Nothing is clipped: each result reports each species' minimum and the count
+of nodes below zero.
+
+### Solution
+
+- **Newton:** full Newton with the analytic Jacobian of every term, `splu` on the free unknowns and an Armijo line
+  search. Each species has its own residual scale, `max(|J| |c| + |G(0)|)` over its rows, fixed for the iteration.
+  The solve stops when every species' scaled residual is at most 1e-10, and raises `SpeciesTransportConvergenceError`
+  with the history after 50 iterations. Because each species is divided by its own scale, a change of concentration
+  unit gives the same iterates (tested to 3e-16 for a factor 1e6). A steady solve starts from each species at the mean
+  of its prescribed values, otherwise its bulk value, otherwise zero.
+- **TR-BDF2** (γ = 2 − √2): a trapezoidal stage to t + γh, then BDF2 to t + h; L-stable and second order.
+  - `time_stepping="fixed"` steps exactly through `time`.
+  - `"adaptive"` (the default) estimates each step's error from the quadratic interpolant of the right-hand side on
+    the three stage times, filtered by `(M + βJ)⁻¹`, in the weighted RMS norm with `concentration_tolerance` (default
+    1e-12 mol/m³) and `relative_tolerance` (default 1e-6) times the largest |c|. A step is accepted when the norm is
+    at most 1; the next step is `h · min(5, max(0.2, 0.9 err^(−1/3)))`, a failed Newton solve halves it, and every
+    output time is hit exactly.
+- **Balances** (`balance`), per species, in mol/s per metre of depth (steady) or mol per metre of depth (per step,
+  and summed over a run):
+  - `diffusive_inflow` per tag, read from the residual at prescribed nodes and from the conditions elsewhere;
+  - `advective_inflow` per tag, `−∫ c u·n ds`, and `divergence_term`, `∫ c ∇·u_h dA`;
+  - `production`, `source` and `accumulation`;
+  - `closure`, the sum of the reported terms: diffusive inflow − assembled advection `∫ (u·∇c) w dA` + production +
+    source − accumulation. It measures the solve and the table together;
+  - `integration_by_parts_defect`, the boundary form minus the assembled advection. It is non-zero for a velocity
+    that is not exactly solenoidal and from quadrature, and has no bound.
+
+  With element compositions the same table is given per element (`balance["element X"]`).
+
+## API
+
+```
+solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None, temperature=None,
+    prescribed_concentration=None, inward_species_flux=None, mass_transfer=None, surface_reactions=None,
+    species_source_density=None, initial_concentration=None, time=None, time_stepping="adaptive",
+    relative_tolerance=None, concentration_tolerance=None, stabilization="none")
+```
+
+- Records: `DilutedSpecies(name, diffusion_coefficient, elements=None)`, `MassActionReaction(stoichiometry,
+  forward_rate_constant, reverse_rate_constant=None, forward_orders=None, reverse_orders=None,
+  reaction_enthalpy=None)`, `ArrheniusRateConstant(pre_exponential_factor, activation_energy,
+  temperature_exponent=0)`, `MassTransfer(mass_transfer_coefficient, bulk_concentration)`. Every record refuses text
+  when it is made, and the solver refuses other invalid values by name.
+- Boundary inputs are `{tag: {species: value}}`; `surface_reactions` is `{tag: [MassActionReaction]}`;
+  `species_source_density` is `{species: value or callback(points, time)}`.
+- `time=None` gives a `SpeciesTransportResult`: `concentration`, `reaction_rate` (reactions × nodes),
+  `reaction_heat_source_density`, `balance`, `minimum_concentration`, `negative_node_count`,
+  `maximum_cell_peclet_number`, `iteration_count` and `relative_residual`.
+- A `time` sequence gives a `TransientSpeciesTransportResult`: `time`, `states` (one steady-type result per output
+  time), `step_sizes`, `accepted_steps`, `rejected_steps` and `balance` over the run.
+- `species_transport_residual(mesh, *, concentration, ...)` returns the steady residual, its Jacobian and the free
+  unknowns for a given state, for checks and for polishing a solution.
+
+## Validation
+
+The cases, references and bounds were registered before the code, with two amendments before judging: explicit
+orders and the separate balance terms (amendment 1), and strip meshes refined in both directions (amendment 2). The
+closed forms are in [`refsol.reacting_species`](../galerkin-refsol/reacting_species.md), each checked there against an
+independent SciPy solution. The tests are `tests/galerkin/test_species_transport_*.py` and
+`tests/galerkin/test_crosscheck_skfem_species_transport.py`; V4, V6, V7 (temporal) and V8 are marked slow.
+
+The results below were measured on 2026-12-22 on the code that adds this page, Linux x86-64, CPython 3.13, under
+`OPENBLAS_CORETYPE=Haswell`; the same tests pass under `SkylakeX`. Orders are log2 of the error ratio over the last
+two pairs of levels, and each level halves h.
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| V1 | Danckwerts reactor, first order, Da = 1, Pe = 1 and 10; strip meshes (32, 2) to (256, 16) | L2 order in [1.85, 2.15], H1 order in [0.9, 1.1]; finest L2 ≤ 1e-3; exit ratio ≤ 1e-3 | L2 orders 1.99, 2.00 (Pe 1) and 1.98, 1.99 (Pe 10); H1 ≈ 1.00; finest L2 5.2e-7 and 1.6e-6: met |
+| V2 | Thiele effectiveness, slab and disk, φ = 0.5, 2, 5 | slab ≤ 1e-4, order in [1.8, 2.2]; disk ≤ 2e-3, order in [1.7, 2.3] | slab finest 2.9e-7, 2.9e-6, 1.6e-5, orders 2.00; disk 5.7e-6, 6.2e-5, 2.5e-4, orders ≈ 2.0: met |
+| V3 | Series A → B → C and reversible A ⇌ B in a slab | L2 order in [1.85, 2.15]; finest L2 ≤ 1e-3 | orders 2.00; finest B 3.8e-6: met |
+| V4 | Fisher–KPP front, D = 1e-4 m²/s, k = 1 1/s | least-squares speed over 20–40 s within 1.5% of 2√(Dk) of the three-term reference's; min ≥ −1e-6 | 0.0194704 against 0.0196569 m/s, 0.93%; min 0: met |
+| V5 | Robertson kinetics, well mixed, against Radau | A, C ≤ 1e-4, B ≤ 1e-3; spread ≤ 1e-12; ≤ 2000 steps; element closure ≤ 1e-12 | 6.9e-5, 6.9e-5, 2.0e-5; 9.3e-15; 653 accepted, 2 rejected; 1.1e-13: met |
+| V6 | Taylor–Aris dispersion, Pe = 20, 1600 × 16 cells | D_eff within 3% | 2.879e-6 against 2.905e-6 m²/s, 0.89%: met |
+| V7 | Manufactured, three species, anisotropic and region-wise D, non-solenoidal velocity, A + B ⇌ C with Arrhenius rates, every boundary type | L2 order in [1.85, 2.15], H1 in [0.9, 1.1], with and without SUPG; temporal order in [1.85, 2.15] | 2.000 and 1.000 for A, B and C, both: met; temporal: the judged run was still running when this page was written, and its result follows in the next change |
+| V8 | Rotating Gaussian, one revolution, SUPG | L2 at nx = 128 ≤ 0.10; order over 64, 128, 256 ≥ 1.4; min ≥ −1% of the peak | still running when this page was written; Galerkin without SUPG, reported only: L2 3.6e-3 at nx = 128, minimum −2.8e-7 |
+| V8b | Outflow layer, cell Péclet 10, 50 × 1 strip of square cells | SUPG: nodal values within [0, 1] by 1e-3, nodal error ≤ 1e-2; Galerkin: a node below 0 is the expected observation | SUPG: min −0.1375, max nodal error 0.1925: **registered, not met**; Galerkin min −1.392: observed as expected |
+| V9 | scikit-fem, same discretization, A + B ⇌ C, mass transfer and a surface reaction, with and without SUPG | max \|Δc\|/max\|c\| ≤ 1e-9 | 9.6e-16 and 3.6e-12: met |
+| V10 | Balances | closure ≤ 1e-10 of the largest term; element ≤ 1e-12; heat integral ≤ 1e-12 | at most 5.3e-13; 1.1e-13; equal: met |
+| V11 | Jacobian against central differences; Newton iterations | ≤ 1e-6; ≤ 8 iterations | 1.9e-8 and 1.7e-8; ≤ 8 in V1–V3, V7, V10: met |
+| V12 | Refusals by name | each refused | met |
+
+V8b cause: the nodal exactness of SUPG is a 1D property. On the triangulated strip the discrete solution of the layer
+is not uniform across the strip: at x = 0.98 the bottom node is −0.1375 and the top node +0.1925, against the exact
+2e-9. With four elements across, the nodes are −0.1707 and +0.1664. τ in the run equals the registered formula,
+9.0e-3. Next action: a crosswind or element-diagonal-aware τ, registered as a stage-2 case, without changing this
+bound.
+
+Amendment 2 withdrew the registered V1 check that the profile is uniform across the strip to 1e-12: on triangulated
+strips that spread is a discretization effect, not a defect. The measured spread, relative to max c on the finest
+level, is reported here as information: 3.5e-6 (Pe 1) and 1.8e-5 (Pe 10), falling by a factor of about 3 per halving of h. One run
+on the original ny = 2 meshes is also kept as information: its L2 orders were 1.95, 1.83, 1.56 (Pe 1) and 1.89, 1.67,
+1.34 (Pe 10), against 1.99 to 2.00 with the element aspect held fixed.
+
+The injections were each run once, and each made its named check fail: I1 (reaction sign, V2 slab η error 1.27), I2
+(a dropped Jacobian cross-term, V11 1.0), I3 (τ = 0 under SUPG: V8b's minimum falls from −0.1375 to −1.392, the
+Galerkin value; V8b misses its bound without the injection as well), I4 (Arrhenius exponent sign, V7 orders), I5 (error
+estimate × 0.01, V5 error 1.4e-3), I6 (mass-transfer sign, V1 orders), I7 (surface reaction left out of the balance,
+V10 closure 2.1e-2), I8 (a stoichiometric coefficient off by one, refused by the element check) and I9 (Robertson with
+default orders, V5 off by 100%). The first run of I7 passed: `closure` was then the sum of the residual rows, which
+does not see a term missing from the table. It was changed to the sum of the reported terms, as registered, before
+the judged runs; that change is post hoc and is reported here.
+
+## Limits
+
+- **Diluted species only:** no migration (use `electrochemistry`), no Maxwell–Stefan, no porous retardation.
+- **Advective form:** at an inflow boundary, give the concentration or a Danckwerts mass-transfer condition. A natural
+  (zero diffusive flux) condition at an inflow boundary is not coercive in this form, and Newton can stall there.
+- **SUPG:** nodal exactness for outflow layers holds in 1D only; see V8b. At cell Péclet above 1 without SUPG, the
+  solution oscillates, and the result reports its minimum.
+- **Heat:** one way only; there is no two-way thermal coupling or thermal runaway in stage 1.
+- **P1, planar 2D only;** no axisymmetric form.
