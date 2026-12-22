@@ -107,8 +107,9 @@ class ConductivityLaw:
         values = temperature[self.cells[cells]]
         lo, hi = law.temperature_range
         if values.size and (not np.all(np.isfinite(values)) or np.any(values < lo) or np.any(values > hi)):
-            raise MaterialStateError(f"thermal conductivity model {name!r}: temperature "
-                                     f"[{np.min(values)!r}, {np.max(values)!r}] K outside [{lo!r}, {hi!r}] K")
+            found = f"[{float(np.min(values))!r}, {float(np.max(values))!r}]"
+            raise MaterialStateError(f"thermal conductivity model {name!r}: temperature {found} K outside "
+                                     f"[{lo!r}, {hi!r}] K")
         return values.mean(axis=1)
 
     @staticmethod
