@@ -441,14 +441,28 @@ def _hyperelastic_3d():
 
 
 def _explicit_dynamics_3d():
-    from galerkin.explicit_dynamics3d import solve_explicit_dynamics_3d
+    from galerkin.explicit_dynamics3d import RigidPlane3D, solve_explicit_dynamics_3d
     from galerkin.mesh3d import box_mesh
     mesh = box_mesh(1, 1, 1, 1, 1, 1)
     fixed = {(int(node), axis): 0.0 for node in mesh.boundary["x0"] for axis in range(3)}
+    wall = RigidPlane3D([1.001, 0.0, 0.0], [-1.0, 0.0, 0.0])
     return solve_explicit_dynamics_3d, dict(mesh=mesh, youngs_modulus=1e6, poisson_ratio=0.3, mass_density=1000.0,
                                             time=[0.0, 1e-3], prescribed_displacement=fixed,
                                             body_force_density=(0., -1e3, 0.), traction={"x1": (1e3, 0., 0.)},
-                                            mass_proportional_damping_coefficient=1.0, safety_factor=0.9)
+                                            mass_proportional_damping_coefficient=1.0, safety_factor=0.9,
+                                            contact={"x1": wall}, contact_penalty_factor=1.0)
+
+
+def _rigid_plane_3d():
+    from galerkin.explicit_dynamics3d import RigidPlane3D
+    return RigidPlane3D, dict(point=[0.0, 0.0, 0.0], normal=[0.0, 0.0, 1.0], displacement=[0.0, 0.0, 1e-3],
+                              friction_coefficient=0.3)
+
+
+def _rigid_sphere_3d():
+    from galerkin.explicit_dynamics3d import RigidSphere3D
+    return RigidSphere3D, dict(center=[0.0, 0.0, 1.0], radius=0.5, displacement=[0.0, 0.0, -1e-3],
+                               friction_coefficient=0.3)
 
 
 def _mooney_rivlin():
@@ -2205,6 +2219,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.hyperelasticity3d:solve_hyperelastic_3d": _hyperelastic_3d,
                 # explicit finite-strain dynamics on linear tetrahedra (2026-12-22)
                 "galerkin.explicit_dynamics3d:solve_explicit_dynamics_3d": _explicit_dynamics_3d,
+                "galerkin.explicit_dynamics3d:RigidPlane3D": _rigid_plane_3d,
+                "galerkin.explicit_dynamics3d:RigidSphere3D": _rigid_sphere_3d,
                 "galerkin.hyperelasticity3d:MooneyRivlin": _mooney_rivlin,
                 # 2D non-Newtonian flow (2026-12-22): the solve, the laws and the Arrhenius shift
                 "galerkin.non_newtonian:solve_non_newtonian_flow": _non_newtonian_flow,
