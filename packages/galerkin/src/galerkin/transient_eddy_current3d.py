@@ -61,7 +61,8 @@ from .edge3d import assemble_curlcurl_3d, assemble_edge_mass_3d
 from .magnetostatics3d import compatibility_residual, conduction_current_density
 from .mesh3d import Mesh3D
 
-__all__ = ["TransientEddyCurrent3DResult", "solve_transient_eddy_current_3d"]
+__all__ = ["TransientEddyCurrent3DConvergenceError", "TransientEddyCurrent3DResult",
+           "solve_transient_eddy_current_3d"]
 
 _SCHEMES = ("bdf2", "backward_euler")
 
@@ -243,16 +244,50 @@ _FALLBACKS = ("auto", "direct", "raise")
 DIRECT_MEMORY = (2.88e-6, 1.20)
 
 
-def _available_memory():
-    """Bytes the system reports available (Linux MemAvailable), or None where it is unknown."""
+class TransientEddyCurrent3DConvergenceError(RuntimeError):
+    """solver="hx-pcg": a step solve was not accepted and the run was not solved directly instead (fallback "raise",
+    or "auto" with the direct solve's estimated memory above the memory available)."""
+
+
+#: cgroup limits at or above this are "no limit" (cgroup v1 writes a huge number for it)
+_NO_LIMIT = 2 ** 60
+
+
+def _read_text(path):
+    """The stripped text of a file, or None if it cannot be read (the memory probes read through this)."""
     try:
-        with open("/proc/meminfo", encoding="ascii") as f:
-            for line in f:
-                if line.startswith("MemAvailable:"):
-                    return int(line.split()[1]) * 1024
-    except OSError:
+        with open(path, encoding="ascii") as f:
+            return f.read().strip()
+    except (OSError, UnicodeDecodeError):
         return None
-    return None
+
+
+def _available_memory():
+    """Bytes available to this process: the smallest of Linux MemAvailable and the room left under a cgroup v2
+    (memory.max - memory.current) or v1 (memory.limit_in_bytes - memory.usage_in_bytes) limit; None if none of them
+    can be read (then fallback="auto" re-solves directly)."""
+    found = []
+    meminfo = _read_text("/proc/meminfo")
+    if meminfo:
+        for line in meminfo.splitlines():
+            if line.startswith("MemAvailable:"):
+                try:
+                    found.append(int(line.split()[1]) * 1024)
+                except (IndexError, ValueError):
+                    pass
+    for limit_path, usage_path in (("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory.current"),
+                                   ("/sys/fs/cgroup/memory/memory.limit_in_bytes",
+                                    "/sys/fs/cgroup/memory/memory.usage_in_bytes")):
+        limit, usage = _read_text(limit_path), _read_text(usage_path)
+        if limit is None or usage is None or limit == "max":
+            continue
+        try:
+            limit_bytes, used = int(limit), int(usage)
+        except ValueError:
+            continue
+        if limit_bytes < _NO_LIMIT:
+            found.append(max(limit_bytes - used, 0))
+    return min(found) if found else None
 
 
 def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivity, relative_permeability=1.0,
@@ -268,8 +303,10 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
     every edge off the flux walls with the auxiliary-space preconditioner, galerkin._transient_eddy3d_iterative; needs
     the optional PyAMG dependency, galerkin[amg]; linear materials only). fallback, on the hx-pcg path when a step
     solve is not accepted: "auto" (default) solves the whole run directly unless the direct solve's estimated peak
-    memory exceeds the memory available, then raises ValueError naming both; "direct" always solves directly;
-    "raise" raises ValueError naming the step. ``solver_info`` says which path ran.
+    memory (a fit on box meshes) exceeds the memory available (the smaller of MemAvailable and the cgroup's room;
+    when neither can be read it solves directly), then raises TransientEddyCurrent3DConvergenceError naming both;
+    "direct" always solves directly; "raise" raises TransientEddyCurrent3DConvergenceError naming the step.
+    ``solver_info`` says which path ran.
 
     conductors: galerkin.eddy_current3d.Conductor entries; conductor_voltage / conductor_current map their indices to
     numbers (constant) or callbacks t -> number (V, A); a conductor named in neither is held at 0 V. stranded_coils:
@@ -312,14 +349,15 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
     except SolveFailed as failed:
         where = f"step {failed.step} (t = {failed.time:.6g} s): {failed.what}"
         if fallback == "raise":
-            raise ValueError(f'solver="hx-pcg": a step solve was not accepted at {where}') from None
+            raise TransientEddyCurrent3DConvergenceError(
+                f'solver="hx-pcg": a step solve was not accepted at {where}') from None
         estimate = DIRECT_MEMORY[0] * failed.cotree ** DIRECT_MEMORY[1] * 1024 ** 3
         available = _available_memory()
         if fallback == "auto" and available is not None and estimate > available:
-            raise ValueError(f'solver="hx-pcg": a step solve was not accepted at {where}; the direct solve was not '
-                             f"run: its estimated peak memory {estimate / 1024 ** 3:.3g} GiB "
-                             f"({failed.cotree} cotree unknowns) exceeds the {available / 1024 ** 3:.3g} GiB "
-                             "available") from None
+            raise TransientEddyCurrent3DConvergenceError(
+                f'solver="hx-pcg": a step solve was not accepted at {where}; the direct solve was not run: its '
+                f"estimated peak memory {estimate / 1024 ** 3:.3g} GiB ({failed.cotree} cotree unknowns, a fit on box "
+                f"meshes) exceeds the {available / 1024 ** 3:.3g} GiB available") from None
         result = _solve(mesh, hx=False, **args)
         info = {"path": "direct-fallback", "failed": where, "estimated_direct_memory": estimate,
                 "available_memory": available, "hx": failed.info}
