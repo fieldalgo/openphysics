@@ -23,6 +23,9 @@ from ._public import refuse_text
 NAME = "applied_magnetic_flux_density"
 # |B . t| above this fraction of |B| on a natural edge is a tangential applied field (rounded coordinates pass)
 TANGENTIAL_TOLERANCE = 1e-9
+# Largest |mu_r - 1| of an element on a flux wall. It admits air (4e-7), water, copper and aluminium (2e-5); a half-space
+# with mu_r = 1 + 1e-4 up to the wall changes the loss of bars below it by at most 1e-4.
+PERMEABILITY_TOLERANCE = 1e-4
 
 
 def components(value, axisymmetric):
@@ -45,8 +48,9 @@ def components(value, axisymmetric):
     return to_kernel(array.astype(complex))
 
 
-def _check(mesh, fixed, walls, field, carrying, element, edge_dof, axisymmetric):
-    """Refuse a wall inside the mesh, a conductor on a wall and a natural edge with a tangential applied field."""
+def _check(mesh, fixed, walls, field, carrying, element, mu_r, edge_dof, axisymmetric):
+    """Refuse a wall inside the mesh, a conductor or magnetic material on a wall and a natural edge with a tangential
+    applied field."""
     nodes, triangles = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.triangles)
     edges, counts, _ = edge_table(triangles, len(nodes))
     exterior = edges[counts == 1]
@@ -59,6 +63,15 @@ def _check(mesh, fixed, walls, field, carrying, element, edge_dof, axisymmetric)
     if np.any(wall[triangles[carrying]]):
         raise ValueError(f"with {NAME} {element} must not touch a flux wall, which carries the applied field's "
                          "potential: move the wall away from it")
+    magnetic = wall[triangles].any(axis=1) & (np.abs(mu_r - 1) > PERMEABILITY_TOLERANCE)
+    if np.any(magnetic):
+        where = f"relative_permeability up to {mu_r[magnetic].max():g}"
+        if mesh.regions is not None and mesh.region_names is not None:
+            found = np.unique(np.asarray(mesh.regions)[magnetic])
+            where = f"region {', '.join(repr(mesh.region_names[k]) for k in found)}, {where}"
+        raise ValueError(f"with {NAME} magnetic material ({where}) must not touch a flux wall: the wall carries the "
+                         "potential of the field in vacuum, and the result would depend on where the wall is. Surround "
+                         "the material with air and move the wall away from it")
     held = np.zeros(max(int(fixed.max(initial=0)) + 1, len(nodes)), dtype=bool)
     held[fixed] = True
     on_wall = held[exterior].all(axis=1)
@@ -89,8 +102,8 @@ def solve_planar(problem, omega, current, field):
 
     S_ff A_f = Q_f E - S_fw A_w,   D E - i omega Q^T A = I,   S = K + i omega M."""
     mesh, space, walls, free = problem.mesh, problem.space, problem.fixed, problem.free
-    _check(mesh, walls, walls, field, problem.labels >= 0, "a conductor", None if space is None else space.edge_dof,
-           False)
+    _check(mesh, walls, walls, field, problem.labels >= 0, "a conductor", problem.mu_r,
+           None if space is None else space.edge_dof, False)
     points = np.asarray(mesh.nodes, dtype=float)
     if space is not None:
         points = np.concatenate([points, points[space.edges].mean(axis=1)])
@@ -122,7 +135,8 @@ def solve_axisymmetric(problem, omega, field):
     if not len(walls):
         raise ValueError(f"{NAME} needs a flux wall (prescribed_magnetic_vector_potential, {{tag: 0.0}}) that "
                          "carries it")
-    _check(problem.mesh, fixed, walls, field, problem.sigma > 0, "a conducting region", None, True)
+    _check(problem.mesh, fixed, walls, field, problem.sigma > 0, "a conducting region", problem.mu_r, None,
+           True)
     matrix = (system.K + 1j * omega * problem.mass).tocsr()
     a, wall_load = _lift(matrix, free, walls, 0.5 * field[1] * nodes[:, 0])
     a[free] = splu(matrix[free][:, free].tocsc()).solve(wall_load)

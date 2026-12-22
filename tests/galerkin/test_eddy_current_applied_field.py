@@ -363,6 +363,18 @@ def test_f19_refused_setups():
         _bars(mesh, field=(0.0, 1.0), conductors={"all": ["strip0", "strip1", "air"]}, electrical_conductivity=SIGMA)
     with pytest.raises(ValueError, match="a conducting region must not touch"):
         _coil({}, (0.0, 1.0), electrical_conductivity={"cylinder": SIGMA, "gap": 0.0, "coil": 0.0, "outside": 1.0})
+    # magnetic material on the wall, conducting or not: the result would follow the wall (0.40, 0.11, 0.028 and 0.0069 W/m
+    # for three bars under iron that reaches walls at 8, 16, 32 and 64 mm in a field along its face)
+    mu_r = {"strip0": 1.0, "strip1": 1.0, "air": 1000.0}
+    for field in ((0.03, 0.0), (0.0, 0.03)):
+        with pytest.raises(ValueError, match="magnetic material .region 'air', relative_permeability up to 1000. must not"):
+            _bars(mesh, field=field, relative_permeability=mu_r)
+    with pytest.raises(ValueError, match="magnetic material"):
+        _bars(mesh, field=(0.0, 1.0), relative_permeability=1.0 + 2e-4, element_order=2)
+    _bars(mesh, field=(0.0, 1.0), relative_permeability=1.0 + 4e-7)                      # air
+    with pytest.raises(ValueError, match="magnetic material .region 'outside'"):
+        _coil({}, (0.0, 1.0), relative_permeability={"cylinder": 1.0, "gap": 1.0, "coil": 1.0, "outside": 50.0})
+    _coil({}, (0.0, 1.0), relative_permeability={"cylinder": 50.0, "gap": 1.0, "coil": 1.0, "outside": 1.0 + 4e-7})
     # natural edges: the lamination's ends are normal to B_y only, and a natural side face is not normal to B_z
     sheet = cases.lamination_mesh(A, 3 * A, 0.0, A, 0, 0.5e-3)
     kw = dict(frequency=50.0, electrical_conductivity=WIRE, conductors={"wire": "wire"}, current={},
