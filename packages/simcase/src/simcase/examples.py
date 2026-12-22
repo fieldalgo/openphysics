@@ -295,3 +295,5 @@ from .mechanics_frame_examples import (FRAME_BEAM_MODES, FRAME_CANTILEVER_TIP_LO
                                        FRAME_PORTAL_LATERAL_LOAD)
 EXAMPLES.update(frame_cantilever_tip_load=FRAME_CANTILEVER_TIP_LOAD, frame_portal_lateral_load=FRAME_PORTAL_LATERAL_LOAD,
                 frame_column_buckling=FRAME_COLUMN_BUCKLING, frame_beam_modes=FRAME_BEAM_MODES)
+from .mechanics_contact2d_examples import CONTACT_CYLINDER_ON_BLOCK, SLIDING_CYLINDER_ON_BLOCK
+EXAMPLES.update(contact_cylinder_on_block=CONTACT_CYLINDER_ON_BLOCK, sliding_cylinder_on_block=SLIDING_CYLINDER_ON_BLOCK)
