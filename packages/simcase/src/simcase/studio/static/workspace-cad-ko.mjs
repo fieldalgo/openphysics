@@ -818,13 +818,17 @@ const IMPORT_REASONS = {
   format: p => p.format === 'iges'
     ? [`the file is IGES in the ${IGES_FORMS[p.form]?.[0] ?? String(p.form ?? 'unknown')} form, which this version does not read. Save it from its CAD program as IGES in the Fixed ASCII form (the usual one), or as STEP`,
       `이 파일은 ${IGES_FORMS[p.form]?.[1] ?? String(p.form ?? '알 수 없는')} 형식의 IGES로, 이 버전은 읽지 못합니다. 원래 CAD 프로그램에서 고정 ASCII 형식(보통 형식)의 IGES나 STEP으로 저장하세요`]
-    : [`the file is neither STEP (its first line is not ISO-10303-21;) nor IGES (its first line has no S in column 73 and 1 in column 80)${p.found ? `; its first line reads "${String(p.found)}"` : ''}`,
-      `이 파일은 STEP(첫 줄이 ISO-10303-21;)도 IGES(첫 줄 73열에 S, 80열에 1)도 아닙니다${p.found ? `. 첫 줄: "${String(p.found)}"` : ''}`],
+    : [`the file is neither STEP (its first line is not ISO-10303-21;) nor IGES (its first line has no S in column 73 and 1 in column 80)${p.found ? `; its first line begins "${String(p.found)}"` : ''}`,
+      `이 파일은 STEP(첫 줄이 ISO-10303-21;)도 IGES(첫 줄 73열에 S, 80열에 1)도 아닙니다${p.found ? `. 첫 줄의 시작: "${String(p.found)}"` : ''}`],
   units: p => [`the IGES file's model space scale is ${Number.isFinite(Number(p.scale)) ? fmt(p.scale) : 'not 1'}, so its lengths are not in the unit it states. Export it again with a model space scale of 1`,
     `IGES 파일의 모델 공간 축척${Number.isFinite(Number(p.scale)) ? `(${fmt(p.scale)})` : ''}이 1이 아니어서, 길이가 파일이 밝힌 단위로 되어 있지 않습니다. 모델 공간 축척 1로 다시 내보내세요`],
   placement: p => placementWords(p),
-  encoding: () => ['it is not a text file in UTF-8 with only CR, LF and TAB as control characters, as STEP files are. Studio does not convert files',
-    'STEP 파일처럼 제어 문자가 CR, LF, TAB뿐인 UTF-8 텍스트가 아닙니다. Studio는 파일을 변환하지 않습니다'],
+  // cad_document_v16.md sections 4.2 and 9: version 13's limits on an assembly made from a file
+  assembly_size: p => [`the file places ${p.instances ?? '?'} instances of ${p.part_definitions ?? '?'} parts, and an assembly holds at most ${p.instance_limit ?? 64} instances and ${p.part_definition_limit ?? 32} part definitions. Import the solids you need into one part instead`,
+    `파일이 부품 ${p.part_definitions ?? '?'}개의 인스턴스 ${p.instances ?? '?'}개를 배치하는데, 조립체는 인스턴스 ${p.instance_limit ?? 64}개, 부품 정의 ${p.part_definition_limit ?? 32}개까지입니다. 필요한 솔리드만 골라 한 부품으로 가져오세요`],
+  // the text rules of cad_document_v16.md section 3 hold for STEP and IGES alike
+  encoding: () => ['it is not a text file in UTF-8 with only CR, LF and TAB as control characters, as STEP and IGES files are. Studio does not convert files',
+    'STEP·IGES 파일처럼 제어 문자가 CR, LF, TAB뿐인 UTF-8 텍스트가 아닙니다. Studio는 파일을 변환하지 않습니다'],
   size: p => [`the files of a model hold at most ${mib(p.limit ?? 10485760)} together, and this one would make ${mib(p.bytes ?? 0)}`,
     `모델의 파일은 모두 합쳐 ${mib(p.limit ?? 10485760)}까지인데, 이 파일을 더하면 ${mib(p.bytes ?? 0)}가 됩니다`],
   hash: p => [`the text of ${p.field === 'bytes' ? 'a file does not have its recorded length' : 'a file does not match its recorded SHA-256'}, so it was edited outside Studio. Open the original file again`,
@@ -1041,10 +1045,9 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // stage 7c section 1.4: a replacement refused because its imports would read other solids
       if (p.import && ['item', 'renumbered'].includes(p.reason))
         return pair(`This STEP file cannot replace the old one: ${en}.`, `이 STEP 파일로 이전 파일을 바꿀 수 없습니다: ${ko}.`, false);
-      // a file of another format is not a STEP file (cad_document_v16.md section 3)
-      const added = p.reason === 'format' ? ['This file cannot be added', '이 파일을 더할 수 없습니다'] : ['This STEP file cannot be added', '이 STEP 파일을 더할 수 없습니다'];
-      return pair(`${adding ? added[0] : `The import cannot be made${where[0]}`}: ${en}.`,
-        `${adding ? added[1] : `가져오기를 할 수 없습니다${where[1]}`}: ${ko}.`, !adding);
+      // a file that cannot be added may be STEP, IGES or neither (cad_document_v16.md section 3)
+      return pair(`${adding ? 'This file cannot be added' : `The import cannot be made${where[0]}`}: ${en}.`,
+        `${adding ? '이 파일을 더할 수 없습니다' : `가져오기를 할 수 없습니다${where[1]}`}: ${ko}.`, !adding);
     }
     case 'CAD_EDGE': {
       const [en, ko] = EDGE_REASONS[p.reason]?.(p) ?? [String(p.reason ?? 'unknown reason'), String(p.reason ?? '알 수 없는 이유')];
