@@ -12,10 +12,11 @@ export const APPLICATIONS=Object.freeze([
 export const COUPLED_TEMPLATES=Object.freeze([
  Object.freeze({id:'heated-waveguide',title:'Heated silicon waveguide',status:'Heat → optical modes · coupled',available:true,description:'A silicon core under a heater: steady heat gives the temperature, and the optical modes take n(T) from it on one shared mesh.',scope:'500 × 220 nm core on oxide · 2 µm heater 1.1 µm above · bottom at 300 K · λ 1550 nm'})
 ]);
-// Transient magnetics (2D; workspace-magnetics2d-view.mjs): its own page, opened from its card (not a physics
-// selection of the workspace).
+// Transient magnetics (2D; workspace-magnetics2d-view.mjs) and plates and shells (workspace-shell-view.mjs): each its own
+// page, opened from its card (not a physics selection of the workspace).
 export const VIEW_TEMPLATES=Object.freeze([
- Object.freeze({id:'transient-magnetics',title:'Transient magnetics',status:'Transient eddy currents and rotating machines · 2D',available:true,description:'Open an eddy-current or machine example or document, edit its values, run it, and step through its fields in time or by rotor angle.',scope:'2D planar or axisymmetric · eddy currents in time · machines turning or swept by angle · shapes edited in the document'})
+ Object.freeze({id:'transient-magnetics',title:'Transient magnetics',status:'Transient eddy currents and rotating machines · 2D',available:true,description:'Open an eddy-current or machine example or document, edit its values, run it, and step through its fields in time or by rotor angle.',scope:'2D planar or axisymmetric · eddy currents in time · machines turning or swept by angle · shapes edited in the document'}),
+ Object.freeze({id:'plates-shells',title:'Plates and shells',status:'Static plates and shells · laminates',available:true,description:'Open a plate or shell example or document, edit its section, plies, edges and loads, run it, and read the deflection and the forces per width on the deformed surface.',scope:'Rectangular plates · cylinder, sphere or plane shells · isotropic or ply stacks · static only'})
 ]);
 export function templatePhysics(id){
  const application=APPLICATIONS.find(a=>a.id===id);
