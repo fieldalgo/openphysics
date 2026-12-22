@@ -46,3 +46,9 @@ def test_magnet_motor_torque(tmp_path):
     assert values["maximum_torque"] == pytest.approx(0.2272, rel=0.01)  # the finest mesh of the guide
     assert values["difference"] < 0.01  # against the slope of the flux linkage
     assert values["cogging_torque"] < 1e-9
+
+
+def test_muffler_transmission_loss(tmp_path):
+    values = quick("muffler_transmission_loss", tmp_path)
+    assert abs(values["difference"]).max() < 0.5  # dB, all three frequencies are well below the first cross mode
+    assert values["transmission_loss"][1] < 0.2  # a chamber half a wave long lets the sound pass

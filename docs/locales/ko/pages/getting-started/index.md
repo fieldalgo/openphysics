@@ -32,6 +32,7 @@
 - [첫 유도 가열 해석: 코일 속의 금속 봉](../packages/galerkin/induction_heating_tutorial.md)
 - [첫 배치 최적화: 단단한 외팔보](../packages/galerkin/topology_optimization_tutorial.md)
 - [첫 전동기 해석: 자속선과 토크](../packages/galerkin/rotating_machine_tutorial.md)
+- [첫 음향 해석: 소음기](../packages/galerkin/acoustics3d_tutorial.md)
 
 ## 3. 다음 해석 선택
 

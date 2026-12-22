@@ -2,6 +2,8 @@
 
 [한국어](../../locales/ko/pages/packages/galerkin/acoustics3d.md)
 
+New here? Start with the guided example: [First acoustics calculation: a muffler](acoustics3d_tutorial.md).
+
 `galerkin.acoustics3d` solves the scalar Helmholtz equation for the complex pressure
 amplitude p (Pa) on linear (`Mesh3D`) or ten-node (`QuadraticMesh3D`) tetrahedra:
 
