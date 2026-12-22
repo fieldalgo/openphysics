@@ -303,10 +303,25 @@ def native_files(dist, pattern):
     return sorted(f.as_posix() for f in dist.files or () if pattern.search(f.name))
 
 
+def script_launchers(dist):
+    """RECORD paths of the console and GUI script launchers the installer wrote for dist's entry points.
+
+    On Windows pip writes each entry point as a small ``.exe`` launcher in the environment's Scripts
+    folder, outside site-packages. The launcher is the installer's own program, not code the
+    distribution ships, so its machine-code header does not make the distribution compiled.
+    """
+    names = {ep.name.lower() for ep in dist.entry_points if ep.group in ("console_scripts", "gui_scripts")}
+    return {f.as_posix() for f in dist.files or ()
+            if f.parts and f.parts[0] == ".." and f.stem.lower() in names}
+
+
 def first_party_native(dist):
     """A first-party distribution's native files: named as one (COMPILED) or starting with machine code."""
-    found = set(native_files(dist, COMPILED))
+    launchers = script_launchers(dist)
+    found = set(native_files(dist, COMPILED)) - launchers
     for f in dist.files or ():
+        if f.as_posix() in launchers:
+            continue
         try:
             with open(dist.locate_file(f), "rb") as stream:
                 head = stream.read(4)
