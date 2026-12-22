@@ -2629,7 +2629,7 @@ setupMenus([$('file-menu-button'),$('edit-menu-button')]);
   await importStepFile(file,{into:held,ops:{addImport:cadFeatureOps.addImport,blankCadDocument},request:post,word,say,refusal,
    label:(name,n)=>cadLabel(`Import ${n===1?'a solid':n+' solids'} from ${name}`,`${name}에서 솔리드 ${n}개 가져오기`),
    apply:(next,label)=>m3View.cadEdit(next,label),
-   openNew:doc=>{if(!leaveMultiphysics())return;fileScope++;projectId(m3Key());m3View.open(doc,{asTitle:doc.name,card:null});m3Slot().savedRuns='';m3Slot().savedMapless=null;topOfPage();}});
+   openNew:doc=>{if(!leaveMultiphysics())return {ok:false};fileScope++;projectId(m3Key());const checked=m3View.open(doc,{asTitle:doc.name,card:null});m3Slot().savedRuns='';m3Slot().savedMapless=null;topOfPage();return checked;}});
  };
  $('menu-export-step').onclick=async()=>{
   const held=m3View.inProject()?m3View.document():null;

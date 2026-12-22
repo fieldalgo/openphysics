@@ -101,7 +101,8 @@
 // SI STEP import messages (CAD stage 8, item 0): importing the two solids of two_solids.step into a new tab
 //    says so in Messages, in English and in Korean, naming the new model and its bodies (Messages kept the
 //    opening "Choose a model to begin"); importing box_mm.step into the open model names that model and the
-//    new body. An open shell (box_missing_face.step) in the solid list shows no volume ("—", where it showed
+//    new body; an import whose replay the worker refuses shows the refusal and leaves Messages as it was (it
+//    used to say the import was made). An open shell (box_missing_face.step) in the solid list shows no volume ("—", where it showed
 //    0) and says why it cannot be imported. The solid list of nist_ctc_05_asme1_rd.stp (a long schema line)
 //    shows all its columns inside the dialog at 1440 and 700 px, where a 480 px dialog hid Volume, Area and
 //    Size behind a horizontal scroll.
@@ -1612,6 +1613,19 @@ try {
       await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(1000);
       result[`new_${lang}`] = await importInto(tab, 'two_solids.step');
       if (lang === 'en') result.into_en = await importInto(tab, 'box_mm.step');
+      // a replay the worker refuses (the timeout a large file gives): Messages must not say the import was made
+      if (lang === 'en') {
+        const fresh = await browser.newPage({viewport: {width: 1440, height: 900}});
+        fresh.on('pageerror', e => errors.push(String(e)));
+        await fresh.goto(base + '/workspace?fresh=1&lang=en'); await fresh.waitForTimeout(1000);
+        const before = await fresh.evaluate(() => document.getElementById('file-status').textContent);
+        await fresh.route('**/api/model3d/cad/replay', r => r.fulfill({status: 200, contentType: 'application/json',
+          body: JSON.stringify({ok: false, code: 'CAD_WORKER', refused: 'The CAD worker took longer than 20 s', params: {reason: 'timeout'}})}));
+        await importInto(fresh, 'box_mm.step');
+        result.refused_en = {messages: await fresh.evaluate(() => document.getElementById('file-status').textContent), before,
+          shown: await fresh.evaluate(() => document.body.innerText.includes('The CAD worker did not answer in time'))};
+        await fresh.close();
+      }
       // an open shell in the solid list: no volume, and why it cannot be imported
       await tab.setInputFiles('#step-file', stepFile('box_missing_face.step'));
       await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 60000}).catch(() => {});
@@ -1626,6 +1640,9 @@ try {
       && result.new_ko === 'two_solids.step에서 솔리드 2개를 가져와 새 모델 two_solids을(를) 만들었습니다: body3, body5. 솔리드마다 바디 하나이고, 파일은 모델 안에 보관됩니다.'
       && /^Imported 1 solid from box_mm\.step into two_solids: body\d+\. Each solid is one body; the file is kept in the model\.$/.test(result.into_en ?? ''),
       result);
+    check('SI an import whose replay the worker refuses shows the refusal, and Messages does not say the import was made',
+      result.refused_en?.shown === true && result.refused_en.messages === result.refused_en.before && /^Choose a model to begin/.test(result.refused_en.before),
+      result.refused_en);
     check('SI an open shell in the solid list shows no volume and says why it cannot be imported, in English and Korean',
       result.open_en?.volume === '—' && result.open_en?.pickable === false
       && result.open_en?.why === 'Open shell: its faces do not close, so it has no inside and no volume, and cannot be imported.'
