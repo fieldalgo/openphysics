@@ -591,6 +591,16 @@ editor words their faces (a repair's patch, an enclosure's sides, a cavity's wal
 builds all four; what each does not cover is in the [support page](cad_support.md), and the refusals
 `CAD_REPAIR`, `CAD_DEFEATURE`, `CAD_ENCLOSURE` and `CAD_CAVITY` name the command and the reason.
 
+
+**Find this body's sizes** (version 16 section 5.2, draft) asks the replay for the defeature survey of the chosen
+body: which holes, fillets and chamfers it has, with no change to the model. The defeature form then says, for
+example, *On body3: holes ⌀ 3–6 mm (4 groups), fillets R 2 mm (1 group). A size removes the groups of that kind
+up to it; below the smallest, none.* A hole's size is its diameter, a fillet's its radius and a chamfer's its
+width. A body with none says so. When the search stopped at its time limit, the sizes are those found so far
+and the hint says they are not the whole body's. A body the kernel cannot search is worded as such. The answer
+is kept for the same model and body. A server or worker before the survey gives one plain sentence instead.
+The survey is asked only on the button: a server without it refuses the request.
+
 ### Element order of a structural study (version 16)
 
 A `structural` or `thermo_structural` study of a version 16 document may carry `element_order`, the whole

@@ -406,6 +406,60 @@ try {
     && physics.unknown.contact === 'unknown' && physics.unknown.choosable && JSON.stringify(physics.unknown.cover) === '["unknown","unknown","unknown"]', physics);
   await page.evaluate(() => document.querySelector('#v6-check')?.remove());
 
+  // ---- DS: the defeature form's hint from the replay's defeature_survey (section 5.2 draft); the server's replay is
+  // real, the survey is added to its answer here until the worker gives it ----
+  {
+    let plate = null;
+    try {
+      plate = JSON.parse(execFileSync(process.env.PYTHON ?? 'python3', ['-c', 'import json, sys; sys.path[:0] = [".", "../_support"]; import test_studio_cad_defeature as D; from simcase.studio import cad_replay; json.dump(cad_replay.upgrade(D.plate()[0])["document"], sys.stdout)'],
+        {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8', env: {...process.env, PYTHONPATH: process.env.PYTHONPATH ?? ''}}));
+    } catch (e) { plate = null; }
+    const found = {body: 'body3', groups: [], kinds: {hole: {count: 4, smallest_mm: 3, largest_mm: 6}, fillet: {count: 1, smallest_mm: 2, largest_mm: 2}}, complete: true, params: {}};
+    const ds = {asked: []};
+    for (const [lang, answer] of [['en', 'found'], ['ko', 'found'], ['en', 'kernel']]) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.route('**/api/model3d/cad/replay', async route => {
+        const body = JSON.parse(route.request().postData() ?? '{}');
+        if (!('defeature_survey' in body)) return route.continue();
+        ds.asked.push(body.defeature_survey);
+        if (answer === 'kernel') return route.fulfill({status: 200, contentType: 'application/json',
+          body: JSON.stringify({ok: false, code: 'CAD_DEFEATURE', params: {reason: 'kernel', message: 'search failed'}, path: '/defeature_survey', refused: 'x'})});
+        const {defeature_survey, ...rest} = body;
+        const real = await (await route.fetch({postData: JSON.stringify(rest)})).json();
+        return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({...real, defeature_survey: {...found, body: defeature_survey}})});
+      });
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      if (plate) {
+        await tab.setInputFiles('#session-file', {name: 'ds.json', mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: plate}))});
+        await tab.waitForSelector('#cad-prep-editor', {timeout: 120000}).catch(() => {});
+        await tab.waitForTimeout(1500);
+        ds[`${lang}_${answer}_before`] = ds.asked.length;
+        await tab.click('#cad-defeature-survey-ask').catch(() => {});
+        await tab.waitForFunction(() => /\S/.test(document.getElementById('cad-defeature-survey')?.textContent ?? '') && !/…$/.test(document.getElementById('cad-defeature-survey').textContent), null, {timeout: 60000}).catch(() => {});
+        const read = () => tab.evaluate(() => { const p = document.getElementById('cad-defeature-survey'); return p ? {text: p.textContent, complete: p.dataset.complete ?? null} : null; });
+        const key = `${lang}_${answer}`;
+        ds[key] = await read();
+        if (key === 'en_found') {
+          // another kind and back: the answer is kept for the same model and body, not asked again
+          await tab.selectOption('#cad-prep-kind', 'repair'); await tab.selectOption('#cad-prep-kind', 'defeature'); await tab.waitForTimeout(500);
+          ds.again = await read(); ds.askedOnce = ds.asked.length;
+          await tab.screenshot({path: join(out, 'defeature-survey.png')});
+        }
+      }
+      await tab.close();
+    }
+    check('DS Find this body\'s sizes says which holes, fillets and chamfers the body has, asked only on the button and once per model and body; the kernel\'s refusal is worded',
+      plate !== null
+      && ds.en_found?.text === 'On body3: holes ⌀ 3–6 mm (4 groups), fillets R 2 mm (1 group). A size removes the groups of that kind up to it; below the smallest, none.'
+      && ds.en_found.complete === 'true' && ds.again?.text === ds.en_found.text && ds.askedOnce === 1
+      && ds.ko_found?.text === 'body3: 구멍 ⌀ 3–6 mm(4무리), 필렛 R 2 mm(1무리). 크기를 정하면 그 종류에서 그 크기 이하의 무리를 지웁니다. 가장 작은 것보다 작으면 하나도 지우지 않습니다.'
+      && /^The sizes of body3's holes, fillets and chamfers could not be found: the CAD kernel could not search its faces\./.test(ds.en_kernel?.text ?? '')
+      && ds.asked.every(b => b === 'body3') && ds.en_found_before === 0 && ds.ko_found_before === 1, ds);
+  }
+
   // ---- CC: stage 7c contact rows, the warning before a run and Replace of a STEP file ----
   const contacts = await page.evaluate(async () => {
     const C = await import('/workspace-assets/workspace-cad-contacts.mjs');

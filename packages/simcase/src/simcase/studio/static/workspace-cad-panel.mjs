@@ -19,7 +19,7 @@ import {mountPhysicsPanels,pairRows} from './workspace-cad-materials.mjs';
 import {mountEdgeEditor} from './workspace-cad-edges.mjs';
 import {mountStudiesPanel} from './workspace-cad-studies.mjs';
 import {changedShape,mountShapeEditor,previewCandidate,previewFaces} from './workspace-cad-shapes.mjs';
-import {changedPrep,failedGroupsDetails,mountPrepEditor,prepPreviewDetails} from './workspace-cad-prep.mjs';
+import {changedPrep,failedGroupsDetails,mountPrepEditor,prepPreviewDetails,surveyRefusalText} from './workspace-cad-prep.mjs';
 const changedPrepCommand=p=>changedPrep(p?.base,p?.doc);
 import {mountSweepEditor} from './workspace-cad-sweeps.mjs';
 import {mountAssemblyPanels} from './workspace-cad-assembly-panel.mjs';
@@ -347,7 +347,14 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
    }else target.edgePick=null;
    if(doc.version>=8&&!surface){
     mountShapeEditor(inspector,doc,shapeState,{word,ops,selection,label:treeLabels.addFeature,preview:showPreview,apply:(next,label)=>{shapeState.preview=null;treeApply(next,label);}});
-    if(doc.version>=16)mountPrepEditor(inspector,doc,prepState,{word,ops,label:treeLabels.addFeature,preview:showPreview,meshSize:mesh.sizeMm,reply});
+    // section 5.2 (draft): the defeature survey of a body, asked of the replay of the document as it stands
+    const survey=async(d,body)=>{
+     const r=await ctx.request('/api/model3d/cad/replay',{doc:d,defeature_survey:body});
+     if(r?.ok===false){const q={code:r.code,params:r.params??{},path:r.path??null};
+      const t=surveyRefusalText(q,body)??cadRefusal(q,d);return {words:t??{en:r.refused??r.code,ko:r.refused??r.code}};}
+     return {survey:r?.defeature_survey??null};
+    };
+    if(doc.version>=16)mountPrepEditor(inspector,doc,prepState,{word,ops,label:treeLabels.addFeature,preview:showPreview,meshSize:mesh.sizeMm,reply,survey});
     if(doc.version>=9)mountSweepEditor(inspector,doc,sweepState,{word,ops,selection,label:treeLabels.addFeature,preview:showPreview,apply:(next,label)=>{shapeState.preview=null;treeApply(next,label);}});
     // the faces of a previewed pattern's copies, shell's inner walls, or sweep or loft are lit
     const made=preview?.reply&&changedShape(preview.base,preview.doc);
