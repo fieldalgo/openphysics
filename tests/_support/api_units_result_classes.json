@@ -161,6 +161,7 @@
     {"module": "galerkin.hyperelasticity3d", "class": "HyperelasticConvergenceError", "reason": "raised by solve_neo_hookean_3d with its last converged state"},
     {"module": "galerkin.plasticity3d", "class": "J2Plasticity3DResult", "reason": "returned by solve_j2_plasticity_3d"},
     {"module": "galerkin.chaboche_plasticity3d", "class": "ChabochePlasticity3DResult", "reason": "returned by solve_chaboche_plasticity_3d"},
+    {"module": "galerkin.drucker_prager3d", "class": "DruckerPrager3DResult", "reason": "returned by solve_drucker_prager_3d"},
     {"module": "galerkin.plasticity3d", "class": "PlasticityConvergenceError", "reason": "raised by solve_j2_plasticity_3d with its last converged state"},
     {"module": "galerkin.finite_strain_plasticity3d", "class": "FiniteStrainJ2Plasticity3DResult", "reason": "returned by solve_finite_strain_j2_plasticity_3d"},
     {"module": "galerkin.finite_strain_plasticity3d", "class": "FiniteStrainPlasticityConvergenceError", "reason": "raised by solve_finite_strain_j2_plasticity_3d with its last converged state"},
