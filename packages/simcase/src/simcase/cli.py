@@ -4,7 +4,7 @@
 """Command line:  simcase run model.json [-o outdir]  |  simcase validate model.json  |  simcase example NAME
 |  simcase derive <result dir> <requests.json>
 |  simcase optimize spec.json [-o outdir] [--json]
-|  simcase uncertainty spec.json [-o outdir] [--plan] [--resume] [--json]
+|  simcase uncertainty spec.json [-o outdir] [--plan] [--resume] [--workers N] [--json]
 
 Format 0.3 documents (``"openphysics": "0.3"``) also get ``simcase explain`` (every input with
 its authored text and SI value) and ``simcase fix`` (apply the value-preserving fixes);
@@ -68,6 +68,8 @@ def main(argv=None) -> int:
     u.add_argument("-o", "--out", default=None, help="write samples.jsonl and uncertainty.json here")
     u.add_argument("--plan", action="store_true", help="print the run budget and stop")
     u.add_argument("--resume", action="store_true", help="continue the samples recorded in the out folder")
+    u.add_argument("--workers", type=int, default=None, help="run a document's samples in this many worker "
+                   "processes (the same report as without)")
     u.add_argument("--json", action="store_true", help="print the report as JSON")
     args = ap.parse_args(argv)
 
@@ -366,7 +368,7 @@ def _uncertainty(args) -> int:
         return 2
     print(words, file=sys.stderr if args.json else sys.stdout, flush=True)
     try:
-        result = uncertainty(args.spec, out=args.out, resume=args.resume)
+        result = uncertainty(args.spec, out=args.out, resume=args.resume, workers=args.workers)
     except DocumentError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
