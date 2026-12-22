@@ -341,13 +341,14 @@ after the version 7 keys and before `name` and `appearance`; any other value is 
   spline or a polyline of two points) is read as the cylinder, cone or plane it is, where it is one of them
   to 10⁻⁹ of the solid's size. The worker rewrites the surface's definition in the STEP text (a file's own, or an
   IGES file's restatement as STEP, section 4.6) before the kernel reads it; vertices, edges, faces and their
-  numbers stay, so face references do not change. Nothing is fitted. Any other surface stays as written, and
-  so does one that anything other than faces, colours and layers refers to.
+  numbers stay, so face references do not change. Nothing is fitted. Any other surface stays as written, as do
+  a cone whose half angle is within 10⁻⁶ rad of 0 or of a right angle, a cone with vertices on both sides of its
+  apex, and a surface that anything other than faces, colours and layers refers to.
 - **Reply.** The import's reply gains `surfaces`, `{"read", "converted", "kept"}`: `read` is `"analytic"` or
   `"as_written"`, `converted` the number of the solid's faces read as an analytic surface, and `kept` the
   number that stay on the surface of revolution they are written on.
-- **Fallback.** A solid refused when read with its conversions is read again as written, so that nothing
-  that reads without them is lost: `read` is then `"as_written"`, `converted` 0, `kept` counts every such face,
+- **Fallback.** A solid refused when read with its conversions is read again as written, where the
+  request's time allows (below): `read` is then `"as_written"`, `converted` 0, `kept` counts every such face,
   and `fallback` gives the refused reading's `{"code", "reason"}`. If the as-written reading is refused too,
   the import is refused with that refusal, as without the key, except where the file as written has no such
   solid (`reason` `item` or `empty`): then the converted reading's refusal stands, since the listing showed
