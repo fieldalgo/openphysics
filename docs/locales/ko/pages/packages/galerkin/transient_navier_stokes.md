@@ -42,8 +42,10 @@ from galerkin.transient_navier_stokes import solve_transient_navier_stokes
     바꾼 것으로, 3D `wall_force`와 같습니다.
   - 두 태그가 공유하는 자유도(모서리 절점)는 둘 다에 들어갑니다. 그래서 모서리에서 만나는 태그들의 합은 합집합의
     힘과 다릅니다. 합집합의 힘이 필요하면 그 합집합을 한 태그로 지정하십시오.
+  - `mesh_displacement`가 있으면 같은 합을 단계의 이동한 형상에서, 대류 속도 `u − w`로 단계 자체의 계에서 구합니다.
 - `volumetric_flow_rate_per_depth`: 메시의 경계 변 태그마다 `(S+1,)`, 단위 m²/s. `time[0]`을 포함한 모든 시각의
-  바깥 방향 유량 `∫ u · n ds`이며, P2 속도에 대해 정확히 적분합니다.
+  바깥 방향 유량 `∫ u · n ds`이며, P2 속도에 대해 정확히 적분합니다. `mesh_displacement`가 있으면 그 시각의 메시에서
+  구합니다.
 - `newton_residuals` `(S,)`: 단계마다의 최종 정규화 잔차.
 - `iteration_count`: 모든 단계의 Newton 풀이 수.
 
@@ -82,6 +84,7 @@ from galerkin.transient_navier_stokes import solve_transient_navier_stokes
 | `volumetric_flow_rate_per_depth` 대 변별 정확 유량, Taylor–Green, `n = 16 → 32` | 차수 `>= 2.8` | 4.00(오차 `5.17e-7` → `3.23e-8`) |
 | `x`에 선형인 정상 속도 `u = (a + b x, -b y)`를 모든 변에 지정(P2 공간 안) | 변마다 유량이 정확 유량과 최대값의 `1e-12` 안에서 일치 | 통과 |
 | 태그별 힘 대 지정 자유도 전체의 반력(태그가 공유하는 모서리 절점은 한 번만) | 반력 크기 합의 `1e-12`(전체 값 자체는 대칭으로 약 `1e-15`) | 통과 |
+| 사후(2026-12-22, 이동 메시가 엔진에 들어온 뒤): `wall_force_per_depth` 대 같은 태그의 `galerkin.fsi.fluid_boundary_force_history`, 체적력 없는 뚜껑 구동 상자, 고정 메시와 이동 메시 | 가장 큰 힘의 `1e-10` | `1.2e-15`(고정), `1.1e-15`(이동), 힘 `0.44` N/m 대비 |
 
 공간 차수 시험은 한 코어에서 약 한 시간 걸리고, 거의 전부가 181단계인 `n = 64`입니다.
 `OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1`일 때만 정의되며, main 전용 job `galerkin-order-gates`가 main push마다와
