@@ -140,7 +140,20 @@ stopping level. The registered formula also wrote the wall force with a plus sig
 minus the wall force, and the check uses that sign with the bound unchanged.
 
 The Schäfer–Turek 2D-2 benchmark (Re 100, flow around a cylinder) needs a parabolic inflow, which a document
-cannot write, so it is run through the engine API on the document mesh route, outside CI.
+cannot write, so it is run through the engine API on the document mesh route, outside CI. On the registered mesh
+(element size 0.04 m, a 0.0125 m control on the wake, about 25 edges on the cylinder) the Strouhal number is inside
+its published range, but the force maxima fall below theirs (registered, not met). A post hoc run that only adds a
+fluid square with its own control around the cylinder (64 edges on it) brings the drag maximum inside its range and
+the lift maximum to within 0.004 of it:
+
+| Mesh | Strouhal number [0.2950, 0.3050] | c_D,max [3.2200, 3.2400] | c_L,max [0.9900, 1.0100] |
+|---|---|---|---|
+| Registered: about 25 edges on the cylinder | 0.3015 | 3.2025 (0.017 below) | 0.9698 (0.020 below) |
+| Post hoc: 64 edges on the cylinder | 0.3007 | 3.2240 | 0.9862 (0.004 below) |
+
+To refine near a wall, add a fluid feature around it with its own control, for example
+`{"name": "near", "type": "rect", "x": 0.13, "y": 0.13, "w": 0.14, "h": 0.14, "material": "f"}` with
+`"controls": [{"select": "near", "element_size": "0.006 m"}]`.
 
 ## Limits
 
