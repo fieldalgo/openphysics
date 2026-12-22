@@ -78,3 +78,20 @@ test('a coded warning (the stage 8 contract) is attached to its solid and shown 
  assert.deepEqual(d.rows[0].notes.map(n=>[n.kind,n.code,n.en,n.verbatim]),[['reader','future_code','something the reader found',true]]);
  assert.deepEqual(d.file,[]);
 });
+
+test('coded warnings in the worker track\'s planned shape: worded kinds, the rest as the reader wrote them',()=>{
+ const d=D.diagnoseReply({...R.nist_ctc_05_asme1_rd,warnings:[
+  {code:'open_body',item:6535,part:'NIST_CTC_05_ASME1_RD',paths:[[0]],values:{},message:'imported as an open body (the shell is not closed)'},
+  {code:'face_left_out',item:6534,part:'NIST_CTC_05_ASME1_RD',paths:[[0]],values:{faces:2},message:'2 faces left out'},
+  {code:'needs_repair',item:6534,values:{},message:'SMLib check: 3 failed tests'},
+  {code:'faces_not_shown',item:6534,values:{faces:4},message:'4 faces not shown'},
+  {code:'file',part:'NIST_CTC_05_ASME1_RD',values:{},message:'the file states its surface area as 862855.816539 mm²; it imported as 861242.913902 mm² (0.187% off)'}]});
+ const [sheet,solid]=d.rows;
+ assert.deepEqual(sheet.notes.map(n=>[n.kind,n.severity,n.code??null]),[['open_shell','blocks','open_body'],['sheet','info',null]]);
+ assert.deepEqual(solid.notes.map(n=>[n.kind,n.severity,n.code??null]),
+  [['needs_repair','repair','needs_repair'],['face_left_out','check','face_left_out'],['reader','info','faces_not_shown'],['mergeable','info',null]]);
+ assert.equal(solid.notes.find(n=>n.kind==='face_left_out').ko,'파일의 면 2개를 읽지 못해 뺐습니다.');
+ assert.equal(solid.status,'repair');
+ // a part's file warning keeps the kernel's detail: its figures are only in the text
+ assert.deepEqual(d.parts.NIST_CTC_05_ASME1_RD.map(n=>[n.kind,n.severity,n.verbatim]),[['reader','check',true]]);
+});
