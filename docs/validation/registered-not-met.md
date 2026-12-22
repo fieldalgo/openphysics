@@ -1382,14 +1382,18 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [verification_collection.md](../packages/galerkin/verification_collection.md)
 
-- **Item** ([NAFEMS fracture tests 1.1, 2.1 and 3: cracks in plates](../packages/galerkin/verification_collection.md#nafems-fracture-tests-11-21-and-3-cracks-in-plates)): Criterion, fixed before the run: S5-a, edge crack: within 1 %; Measured at a/80: 1.54 %; Verdict: **registered, not met**
+- **Item** ([NAFEMS fracture tests 1.1, 2.1 and 3: cracks in plates](../packages/galerkin/verification_collection.md#nafems-fracture-tests-11-21-and-3-cracks-in-plates)): Criterion, fixed before the run: S5-a, edge crack: within 1 %; Measured at a/80, first model: 1.54 %; Verdict: **registered, not met**; Corrected model, *post hoc*: unchanged
   - **Cause:** "Refining only the tip leaves the error of the coarse plate."
   - **Next action:** "with the whole plate refined too"
   - **Impact:** Verification collection: published problems to run yourself: not established: "S5-a, edge crack: within 1 %"
-- **Item** ([NAFEMS fracture tests 1.1, 2.1 and 3: cracks in plates](../packages/galerkin/verification_collection.md#nafems-fracture-tests-11-21-and-3-cracks-in-plates)): Criterion, fixed before the run: S5-b, 67.5°: K_I within 0.015; Measured at a/80: 0.0202; Verdict: **registered, not met**
-  - **Cause:** "The plate stands on rollers along its lower edge, so the two crack tips differ, and the source does not say which one it means."
+- **Item** ([NAFEMS fracture tests 1.1, 2.1 and 3: cracks in plates](../packages/galerkin/verification_collection.md#nafems-fracture-tests-11-21-and-3-cracks-in-plates)): Criterion, fixed before the run: S5-b, 67.5°: K_I within 0.015; Measured at a/80, first model: 0.0285; Verdict: **registered, not met**; Corrected model, *post hoc*: 0.0202
+  - **Cause:** "On rollers the two crack tips differ, and the source does not say which one it means."
   - **Next action:** not documented
   - **Impact:** Verification collection: published problems to run yourself: not established: "S5-b, 67.5°: K_I within 0.015"
+- **Item** ([NAFEMS fracture tests 1.1, 2.1 and 3: cracks in plates](../packages/galerkin/verification_collection.md#nafems-fracture-tests-11-21-and-3-cracks-in-plates)): Criterion, fixed before the run: S5-b, 67.5°: K_II within 0.015; Measured at a/80, first model: 0.0278; Verdict: **registered, not met**; Corrected model, *post hoc*: 0.0034
+  - **Cause:** "The source holds that edge on rollers, so the model was wrong, and we saw that only after the first results."
+  - **Next action:** "The corrected model, which the script now uses, would bring K_II at 67.5° inside its bound; K_I stays outside."
+  - **Impact:** Verification collection: published problems to run yourself: not established: "S5-b, 67.5°: K_II within 0.015"
 - **Item** ([NAFEMS LE6: a skew plate under pressure](../packages/galerkin/verification_collection.md#nafems-le6-a-skew-plate-under-pressure)): Criterion, fixed before the run: S1-a: within 2 % at n = 128; Measured: 2.19 %; Verdict: **registered, not met**
   - **Cause:** "This model and the target do not have the same answer."
   - **Next action:** not documented
@@ -1406,6 +1410,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the reading jumps from mesh to mesh"
   - **Next action:** not documented
   - **Impact:** Verification collection: published problems to run yourself: not established: "F1-c: every change falls with the mesh size"
+- **Item** ([TEAM problem 30: a three-phase induction motor](../packages/galerkin/verification_collection.md#team-problem-30-a-three-phase-induction-motor)): Criterion, fixed before the run: E4-a: torque and rotor loss within 2 % at both speeds; First model, 384: 2.32 % at most; Verdict: **registered, not met**; Later model, *post hoc*: 0.08 % at most
+  - **Cause:** "Its wall is too close."
+  - **Next action:** "then we moved the wall to 0.6 m"
+  - **Impact:** Verification collection: published problems to run yourself: not established: "E4-a: torque and rotor loss within 2 % at both speeds"
 
 ### [vibroacoustics3d.md](../packages/galerkin/vibroacoustics3d.md)
 
