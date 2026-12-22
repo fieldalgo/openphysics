@@ -150,6 +150,64 @@ def m2a_split(clmax, a=0.1, b=0.3, c=0.4, sleeve=(0.15, 0.25)):
     return out
 
 
+def m2a_twin(clmax):
+    """M2(a): 3D error, 2D twin error and d = 3D/2D - 1, the twin on the 3D mesh's own z0 triangulation (as the
+    registered check, public commit 4bb397d4c, test_m2a_three_d_against_two_d_at_clmax_005)."""
+    from scipy.spatial import cKDTree
+    from magnetostatics3d_cases import coax_iron_mesh, coax_sleeve_reference, region_faces
+    from galerkin.magnetostatics import FrohlichBH, solve_magnetostatics
+    from galerkin.magnetostatics3d import conduction_current_density
+    from galerkin.mesh import Mesh
+    curve = FrohlichBH(initial_relative_permeability=1000.0, saturation_flux_density=1.6)
+    mesh = coax_iron_mesh(clmax, "sleeve")
+    Ji, _ = conduction_current_density(mesh, "inner", current=1.0, terminals=(region_faces(mesh, "inner", "z0"),
+                                                                             region_faces(mesh, "inner", "z1")))
+    Jo, _ = conduction_current_density(mesh, "outer", current=1.0, terminals=(region_faces(mesh, "outer", "z1"),
+                                                                             region_faces(mesh, "outer", "z0")))
+    r = solve_magnetostatics_3d(mesh, current_density=(Ji + Jo)*M2_I, flux_walls=["z0", "z1"],
+                                magnetic_material={"iron": curve})
+    three = float(r.load @ r.vector_potential)/M2_I/clmax
+    f = mesh.tagged_faces["z0"]
+    nodes = np.unique(f)
+    loc = np.full(mesh.num_nodes, -1)
+    loc[nodes] = np.arange(len(nodes))
+    tri = loc[f]
+    xy = mesh.nodes[nodes][:, :2]
+    regions = mesh.regions[cKDTree(mesh.nodes[mesh.tets].mean(axis=1)[:, :2]).query(xy[tri].mean(axis=1))[1]]
+    plane = Mesh(xy, tri, {}, regions=regions, region_names=list(mesh.region_names))
+    two_r = solve_magnetostatics(plane, relative_permeability={"inner": 1.0, "gap": 1.0, "outer": 1.0},
+                                 conductors={"inner": ("inner", M2_I), "outer": ("outer", -M2_I)},
+                                 reference_magnetic_vector_potential={0: 0.0}, magnetic_material={"iron": curve})
+    P = xy[tri]
+    d1, d2 = P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]
+    area = 0.5*np.abs(d1[:, 0]*d2[:, 1] - d1[:, 1]*d2[:, 0])
+    two = float(np.sum(np.asarray(two_r.current_density)*area
+                       *np.asarray(two_r.magnetic_vector_potential)[tri].mean(axis=1)))/M2_I
+    ref = coax_sleeve_reference(M2_I, 1000.0, 1.6)
+    return dict(clmax=clmax, three=three/ref - 1, two=two/ref - 1, d=three/two - 1)
+
+
+def p3(s, shells=(0.03, 0.06)):
+    """P3: sphere (a = 0.1 m) at (0, 0, 0.2) over the natural face z = 0 (mu = infinity plane); the other five faces
+    take the exact A of the dipole plus its image at (0, 0, -0.2); F_z on the sphere per shell."""
+    from magnetostatics3d_cases import dipole_vector_potential, magnet_spheres_mesh, sphere_moment
+    from galerkin.magnetostatics3d import magnetic_force_3d
+    m = sphere_moment(A_R, BR)
+    image = np.array([-m[0], -m[1], m[2]])
+    mesh = magnet_spheres_mesh([(0, 0, 0.2)], A_R, (-.3, -.3, 0.0), (.3, .3, .5), s)
+    A1, A2 = dipole_vector_potential(m, (0, 0, 0.2)), dipole_vector_potential(image, (0, 0, -0.2))
+    r = solve_magnetostatics_3d(mesh, current_density=np.zeros((mesh.num_tets, 3)),
+                                flux_walls=["x0", "x1", "y0", "y1", "z1"], wall_vector_potential=lambda p: A1(p) + A2(p),
+                                permanent_magnet={"sphere0": (BR, 1.0)})
+    ref = -375.00
+    out = dict(s=s, tets=int(mesh.num_tets))
+    for t in shells:
+        fz = float(magnetic_force_3d(r, body="sphere0", thickness=t).force[2])
+        out[f"force {t}"] = fz
+        out[f"error {t}"] = fz/ref - 1
+    return out
+
+
 def p2(s, shells=(0.03, 0.06)):
     """P2: the force on sphere 2 (z component, N) and its relative error per shell."""
     from magnetostatics3d_cases import dipole_force, dipole_vector_potential, magnet_spheres_mesh, sphere_moment
@@ -210,9 +268,10 @@ def ms6(sizes=(2, 4, 6), contrasts=(1.0, 20.0, 50.0, 1000.0)):
 
 if __name__ == "__main__":
     task, *rest = sys.argv[1:]
-    if task in ("m1", "m1_split", "m2a", "m2a_split", "p2"):
+    if task in ("m1", "m1_split", "m2a", "m2a_split", "m2a_twin", "p2", "p3"):
         args = [float(x) for x in rest]
         print(json.dumps({"m1": lambda: m1(*args), "m1_split": lambda: m1_split(*args), "m2a": lambda: m2a(*args), "m2a_split": lambda: m2a_split(*args),
+                          "m2a_twin": lambda: m2a_twin(*args), "p3": lambda: p3(*args),
                           "p2": lambda: p2(*args)}[task]()))
     elif task == "ms1":
         print(json.dumps(ms1(int(rest[0]), *rest[1:])))
