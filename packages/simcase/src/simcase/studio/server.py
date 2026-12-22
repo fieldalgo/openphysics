@@ -667,7 +667,8 @@ def _headless_thermal_type(doc):
                                     "thermoelectric.steady3d", "thermoelectric.transient3d",
                                     "semiconductor.steady2d",
                                     "thermal.phase_change2d",
-                                    "mechanics.explicit_dynamics3d")), None)
+                                    "mechanics.explicit_dynamics3d",
+                                    "species.transport2d")), None)
 
 
 def _require_studio_physics(doc: Document):
