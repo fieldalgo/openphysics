@@ -439,8 +439,7 @@ def test_refusals():
             (dict(electric_field=ParticleField(np.zeros((5, 3)), "vertex")), "has 5 rows"),
             (dict(wall_actions={"top": "stop"}), "unknown face tag"), (dict(wall_actions={"x0": "stick"}), "'escape' or 'stop'"),
             (dict(default_wall_action="absorb"), "default_wall_action"),
-            (dict(initial_velocity=(0.11 * speed_of_light, 0, 0)), "not relativistic"),
-            (dict(electric_field=(1e9, 0, 0)), "not relativistic")):
+            (dict(initial_velocity=(0.11 * speed_of_light, 0, 0)), "not relativistic")):
         with pytest.raises(ValueError, match=message):
             trace_charged_particles_3d(mesh, **(good | change))
     fine = dict(position=[[0, 0, 0.0]], initial_velocity=(0, 0, 0), particle_diameter=1e-5, particle_density=2000.0,
@@ -500,6 +499,26 @@ def test_particles_that_cannot_go_on_are_named(monkeypatch):
     with pytest.warns(RuntimeWarning, match="could not be followed"):
         r = charge(cube(), np.array([[0, 0, 0], [0.0, 0, 0.1]]), np.array([[1.0, 0, 0], [0, 0.2, 0]]), [0, 0.9], 9)
     assert r.status.tolist() == ["lost", "completed"] and r.end_time[0] < 0.5
+
+
+def test_a_charge_that_gets_too_fast_is_ended_alone():
+    """From rest in a uniform field the limit is passed at 0.1 c m / (q E); a slower one goes on, unchanged."""
+    field, steps, end = 1e15, 160, 4e-8
+    dt, reached = end / steps, 0.1 * speed_of_light / field
+    common = dict(particle_mass=1.0, time=np.linspace(0, end, 5), steps_per_interval=steps // 4,
+                  electric_field=(field, 0, 0))
+    x, v = np.array([[-0.5, 0, 0], [-0.5, 0.1, 0]]), np.array([[0, 0, 0], [1e6, 0, 0.0]])
+    with pytest.warns(RuntimeWarning, match="1 particle.s. passed a tenth of the speed of light"):
+        r = trace_charged_particles_3d(cube(), position=x, initial_velocity=v, particle_charge=[1.0, 0.1], **common)
+    assert r.status.tolist() == ["speed_limit", "completed"]
+    t = r.end_time[0]
+    assert reached - dt <= t <= reached
+    assert 0.1 * speed_of_light - field * dt <= r.velocity[-1, 0, 0] <= 0.1 * speed_of_light
+    assert r.velocity[-1, 0, 0] == pytest.approx(field * t, rel=1e-12)          # the state is the one at end_time
+    assert r.position[-1, 0, 0] == pytest.approx(-0.5 + 0.5 * field * t * t, abs=1e-12)
+    alone = trace_charged_particles_3d(cube(), position=x[1:], initial_velocity=v[1:], particle_charge=0.1, **common)
+    np.testing.assert_array_equal(r.position[:, 1], alone.position[:, 0])
+    np.testing.assert_array_equal(r.velocity[:, 1], alone.velocity[:, 0])
 
 
 def test_a_particle_in_a_corner_does_not_hang():
