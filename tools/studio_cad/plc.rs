@@ -286,6 +286,35 @@ pub fn face_starts(body: &kernel::Body) -> Result<Vec<Option<Vec3>>, String> {
     face_centroids(body)
 }
 
+/// [`kernel::Body::face_at`] of each point (the face nearest it within `tol`, the first in face order
+/// among equal distances), from one query of the kernel's distances for all the points: the kernel
+/// solves each face and point alone, so each answer is the one `face_at` gives. Each point alone
+/// when the body has no such form or the query fails.
+fn faces_at(body: &kernel::Body, points: &[Vec3], tol: f64) -> Vec<Option<usize>> {
+    let one = |p: &Vec3| body.face_at(*p, tol);
+    if points.is_empty() || !points.iter().all(|p| p.is_finite()) {
+        return points.iter().map(one).collect();
+    }
+    let batch = body.ops_body().and_then(|form| {
+        let (ops, order) = &*form;
+        ops.face_distances_within(order, &points.iter().map(|p| [p.x, p.y, p.z]).collect::<Vec<_>>(), tol).ok()
+    });
+    let Some(dists) = batch else { return points.iter().map(one).collect() };
+    (0..points.len())
+        .map(|j| {
+            dists
+                .iter()
+                .enumerate()
+                .filter_map(|(f, row)| {
+                    let d = row.get(j).copied().flatten()?;
+                    (d <= tol).then_some((d, f))
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, f)| f)
+        })
+        .collect()
+}
+
 /// The pieces of `a`'s faces that lie on `b`'s boundary facing `b`: imprint `a` with `b`, then
 /// classify an interior point of each piece against `b`. When the faces coincide completely
 /// SMLib's imprint cuts nothing and returns no body; the faces of `a` itself are classified.
@@ -296,20 +325,26 @@ fn pieces(a: &kernel::Body, b: &kernel::Body, with_patch: bool) -> Result<Vec<Pi
         Some(cut) => kernel::body_from_smlib(&cut).map_err(|e| e.to_string())?,
         None => a.clone(),
     };
-    let points = face_points_by(&cut, true)?;
+    // Each face's point with the normal the search found there: the same call on the same point
+    // as `face_normal_at(f, p)` below, so it is not asked again (version 6 section 5).
+    let points = face_points_normals(&cut, true)?;
     let mut mesh = None;
-    let at: Vec<(usize, Vec3)> = points.iter().enumerate().filter_map(|(f, p)| p.map(|p| (f, p))).collect();
-    let classes = b.classify_points(&at.iter().map(|(_, p)| *p).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
+    let at: Vec<(usize, Vec3, Option<Vec3>)> = points.iter().enumerate().filter_map(|(f, p)| p.map(|(p, n)| (f, p, n))).collect();
+    let classes = b.classify_points(&at.iter().map(|(_, p, _)| *p).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
     let tol = (a.size().max(b.size()) * 1e-6).max(1e-6);
+    let touching: Vec<(usize, Vec3, Option<Vec3>)> =
+        at.into_iter().zip(classes).filter(|(_, class)| matches!(class, kernel::PointClass::OnBoundary)).map(|(x, _)| x).collect();
+    let spots: Vec<Vec3> = touching.iter().map(|(_, p, _)| *p).collect();
+    let (faces_a, faces_b) = (faces_at(a, &spots, tol), faces_at(b, &spots, tol));
     let mut out = Vec::new();
-    for ((f, p), class) in at.into_iter().zip(classes) {
-        if !matches!(class, kernel::PointClass::OnBoundary) {
-            continue;
-        }
-        let (Some(face), Some(other)) = (a.face_at(p, tol), b.face_at(p, tol)) else {
+    for (((f, p, found), face), other) in touching.into_iter().zip(faces_a).zip(faces_b) {
+        let (Some(face), Some(other)) = (face, other) else {
             return Err(format!("a contact piece at {p} lies on no face"));
         };
-        let na = cut.face_normal_at(f, p).map_err(|e| e.to_string())?;
+        let na = match found {
+            Some(n) => Some(n),
+            None => cut.face_normal_at(f, p).map_err(|e| e.to_string())?,
+        };
         let nb = b.face_normal_at(other, p).map_err(|e| e.to_string())?;
         // Faces on one surface facing the same way would put the bodies' material on one side:
         // that is an overlap, found before; only opposite normals touch.
@@ -383,6 +418,15 @@ fn patch(cut: &kernel::Body, f: usize, na: Vec3, mesh: &mut Option<Vec<(f64, Vec
     Ok(Patch { centroid, normal, surface })
 }
 
+/// `f` on a thread of its own in scope `s`, with the stack of a kernel job (the 2 MiB of a spawned
+/// thread is less than the main thread the worker's other kernel calls run on).
+fn at_once<'scope, T: Send + 'scope>(
+    s: &'scope std::thread::Scope<'scope, '_>,
+    f: impl FnOnce() -> T + Send + 'scope,
+) -> std::thread::ScopedJoinHandle<'scope, T> {
+    std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, f).expect("a thread for a kernel call")
+}
+
 /// The touching and overlapping pairs of `bodies` (in the order of their `new` features).
 pub fn meeting(bodies: &[&kernel::Body]) -> Result<Meeting, Error> {
     let mut found = Meeting::default();
@@ -395,7 +439,17 @@ pub fn meeting(bodies: &[&kernel::Body]) -> Result<Meeting, Error> {
             }
             // An overlap above 1e-9 of the smaller volume is an overlap; below, kernel tolerance.
             let smaller = volume(a)?.min(volume(b)?);
-            match kernel::boolean(a, b, BoolOp::Intersect) {
+            // The intersection and the two imprints are independent kernel calls, each answering
+            // the same on any of the kernel's pooled kernels: they run at once (`at_once`), and
+            // their answers are read in the order the pair was decided one call after another, the
+            // imprints' only where there is no overlap, b's only after a's succeeded.
+            let (common, pa, pb) = std::thread::scope(|s| {
+                let pb = at_once(s, || pieces(b, a, false));
+                let pa = at_once(s, || pieces(a, b, true));
+                let common = kernel::boolean(a, b, BoolOp::Intersect);
+                (common, pa.join(), pb.join())
+            });
+            match common {
                 Ok(Some(common)) if volume(&common)? > 1e-9 * smaller => {
                     found.overlaps.push((i, j));
                     continue;
@@ -406,7 +460,10 @@ pub fn meeting(bodies: &[&kernel::Body]) -> Result<Meeting, Error> {
                     // imprint below still finds a contact or reports that it cannot.
                 }
             }
-            let both = pieces(a, b, true).and_then(|pa| pieces(b, a, false).map(|pb| (pa, pb)));
+            let both = match pa.unwrap_or_else(|panic| std::panic::resume_unwind(panic)) {
+                Err(e) => Err(e),
+                Ok(pa) => pb.unwrap_or_else(|panic| std::panic::resume_unwind(panic)).map(|pb| (pa, pb)),
+            };
             match both {
                 Ok((pa, pb)) if pa.is_empty() && pb.is_empty() => {}
                 Ok((pa, pb)) => {
