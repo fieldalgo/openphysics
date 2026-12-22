@@ -73,7 +73,9 @@ result.deformation_gradient          # (T, 3, 3)
 내력은 `P(F_bar) : dF_bar/du`의 적분이지 `P(F_bar) : dF/du`의 적분이 아닙니다. 둘은 J_bar를 통한 결합만큼
 다릅니다. 평균 팽창이 없으면 F_bar = F입니다. 요소별 필드는 네 점의 평균이고(곡면 요소는 |det J| 가중),
 `point_inverse_plastic_right_cauchy_green` (T, Q, 3, 3)과 `point_equivalent_plastic_strain` (T, Q)은 점마다의
-상태입니다. 균일한 장에서는 F_bar = F라 이 선택들을 구별할 수 없습니다. 조립 내력의 차분과 비교한 조립 접선(F5b)과,
+상태입니다. 이력 배열은 수렴한 계수마다(반감 증분 포함) 한 행입니다: `displacement_history`,
+`equivalent_plastic_strain_history`, `reaction_force_history`, 그리고 `jacobian`과 같은 det F의 `jacobian_history`
+(K, T)(마지막 행이 `jacobian`). 균일한 장에서는 F_bar = F라 이 선택들을 구별할 수 없습니다. 조립 내력의 차분과 비교한 조립 접선(F5b)과,
 응력장으로 구한 압력과 반력 압력의 비교(아래 G1p)는 구별합니다.
 
 ## 검증

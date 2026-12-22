@@ -84,7 +84,8 @@ class FiniteStrainJ2Plasticity3DResult(ResultSurface):
     reference configuration), residual_force is internal minus applied force at the last factor,
     reaction_force the support force on the prescribed components. History arrays have one entry per
     converged load factor, halved increments included; residual_history holds one tuple of
-    free-residual norms (N) per factor.
+    free-residual norms (N) per factor; jacobian_history (K, T) is det F as jacobian, at every factor
+    (its last row is jacobian).
     """
 
     displacement: np.ndarray
@@ -108,6 +109,7 @@ class FiniteStrainJ2Plasticity3DResult(ResultSurface):
     reaction_force_history: np.ndarray
     residual_history: tuple
     geometry_nodes: np.ndarray
+    jacobian_history: np.ndarray
 
     BASIS = "3d"
     UNITS = MappingProxyType({
@@ -117,7 +119,7 @@ class FiniteStrainJ2Plasticity3DResult(ResultSurface):
         "point_inverse_plastic_right_cauchy_green": "1", "point_equivalent_plastic_strain": "1",
         "applied_force": "N", "reaction_force": "N", "residual_force": "N", "load_factor": "1",
         "displacement_history": "m", "equivalent_plastic_strain_history": "1", "reaction_force_history": "N",
-        "residual_history": "N", "geometry_nodes": "m"})
+        "residual_history": "N", "geometry_nodes": "m", "jacobian_history": "1"})
 
 
 @dataclass(frozen=True)
@@ -362,6 +364,11 @@ class _FiniteBody(Body):
         w = self._point_weights(part) if self.curved else np.broadcast_to(self.weights, values.shape[:2])
         return np.einsum("tq,tq...->t...", w / w.sum(axis=1, keepdims=True), values)
 
+    def jacobians(self, u):
+        """Element means (T,) of det F at a displacement (the ``jacobian`` of a result at its state)."""
+        return np.concatenate([self.mean(1 + _jacobian_excess(self.displacement_gradient(u, part)), part)
+                               for part in self._parts()])
+
     def fields(self, u, state):
         """Per-element means of the fields of the result (at the converged state, a fixed point of the update)."""
         names = ("f", "jac", "piola", "tau", "cauchy", "b", "cp", "ep")
@@ -429,7 +436,7 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
     u = np.zeros(body.size)
     state = body.initial_state()
     s_done = 0.0
-    factors, displacements, plastic, reactions, residuals = [], [], [], [], []
+    factors, displacements, plastic, reactions, residuals, jacobians = [], [], [], [], [], []
     for target in targets:
         cuts = 0
         while s_done != target:
@@ -444,7 +451,7 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
                 cuts += 1
                 if cuts > STEP_CUT_LIMIT:
                     path = None if not factors else _result(body, fixed, u, state, s_done, factors, displacements,
-                                                            plastic, reactions, residuals)
+                                                            plastic, reactions, residuals, jacobians)
                     raise FiniteStrainPlasticityConvergenceError(
                         f"no convergence from load factor {s_done:.6g} towards {target:.6g}",
                         load_factor=s_done, displacement=u.reshape(-1, 3).copy(), residual_history=tuple(history),
@@ -459,10 +466,11 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
             plastic.append(body.mean(state.equivalent))
             reactions.append(reaction.reshape(-1, 3))
             residuals.append(tuple(history))
-    return _result(body, fixed, u, state, s_done, factors, displacements, plastic, reactions, residuals)
+            jacobians.append(body.jacobians(u))
+    return _result(body, fixed, u, state, s_done, factors, displacements, plastic, reactions, residuals, jacobians)
 
 
-def _result(body, fixed, u, state, s_done, factors, displacements, plastic, reactions, residuals):
+def _result(body, fixed, u, state, s_done, factors, displacements, plastic, reactions, residuals, jacobians):
     """The result of the converged path: the state at s_done and the histories of every converged factor."""
     force, _, _ = body.internal(u, state)
     residual = force - s_done * body.applied
@@ -483,4 +491,4 @@ def _result(body, fixed, u, state, s_done, factors, displacements, plastic, reac
         residual_force=residual.reshape(-1, 3), load_factor=np.array(factors),
         displacement_history=np.array(displacements), equivalent_plastic_strain_history=np.array(plastic),
         reaction_force_history=np.array(reactions), residual_history=tuple(residuals),
-        geometry_nodes=np.array(body.geometry, dtype=float))
+        geometry_nodes=np.array(body.geometry, dtype=float), jacobian_history=np.array(jacobians))
