@@ -18,7 +18,7 @@
 
 - [`examples/simcase/conjugate_chip_channel.json`](../../../../../../examples/simcase/conjugate_chip_channel.json)(2D):
   20 × 3 mm 물 채널 바닥의 3 × 1 mm 실리콘 칩, 칩에 1e7 W/m³, 물은 왼쪽에서 5 mm/s, 300 K로 들어옵니다. 요소 0.25 mm,
-  P2, 약 6 s.
+  P2, 약 6 s. Studio의 2D 물리 화면이 열고 고치고 실행합니다([Studio 2D 물리](workspace.md#2d-화면의-공액-열전달)).
 - [`examples/simcase/conjugate_block_duct3d.json`](../../../../../../examples/simcase/conjugate_block_duct3d.json)(3D):
   10 × 2 × 2 mm 물 덕트 바닥의 2 × 2 × 0.6 mm 구리 블록, 블록에 1e8 W/m³, 물은 10 mm/s, 300 K로 들어옵니다. meshloom
   경로의 요소 0.4 mm(사면체 5,489개), P2, 1분 안. Studio의 3D 모형 페이지가 열고 실행합니다
@@ -154,4 +154,5 @@ q = 2000 W/m²; Couette 유동은 양 끝 표면력 ∓μU/H로 움직입니다)
 - 고체에서 유체의 ρc는 영향이 없으므로(K7a) 고체에 유체의 열용량을 준 것을 잡는 검사는 없습니다. 이 종류는 ρc를
   유체 영역에서만 읽습니다.
 - 3D 메시는 온도 미지수 300,000개와 유동 종류의 유동 미지수 한계 300,000개로 제한됩니다.
-- Studio 페이지는 3D 문서를 보여 주고 실행하지만 키는 고치지 않습니다. 2D 종류는 헤드리스입니다.
+- Studio의 3D 페이지는 3D 문서를 보여 주고 실행하지만 키는 고치지 않습니다. Studio의 2D 물리 화면은 2D 문서의 값(모양은
+  아님)을 고치고 실행하며, 메시는 삼각형 20,000개까지입니다.
