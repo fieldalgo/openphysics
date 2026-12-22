@@ -605,7 +605,8 @@ study field; setting it to 1 removes it.
 In the Studies panel, a structural or thermo-structural study of a version 16 model has **Element order**: *First
 order (4-node tetrahedra)* or *Second order (10-node tetrahedra)*; **Apply** writes 2, or removes the key for 1.
 At second order the panel says what the study costs on the mesh shown: about how many unknowns instead of the
-first-order count (three per node; the edge nodes estimated as the mesh's nodes plus its tetrahedra), and, for a
+first-order count (three per node; the edge nodes from Euler's relation, the mesh's nodes plus its tetrahedra plus
+half its boundary triangles less one, exact for one body), and, for a
 thermo-structural study, its heat solve's; that the direct solver's time and memory grow much faster than the count
 (a measured solve of about 70,000 second-order unknowns took 283 s and 4.8 GB); and that above 76,000 unknowns only
 the iterative solver runs, which can fail to converge. Without a mesh it gives the ratio (about seven to eight

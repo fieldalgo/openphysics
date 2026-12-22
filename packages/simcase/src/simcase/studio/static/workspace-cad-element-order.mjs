@@ -15,15 +15,17 @@ export const DIRECT_LIMIT=76000;
 export const MEASURED={unknowns:70000,seconds:283,gib:4.8};
 
 /**
- * The unknowns of a study's solves on a mesh of `stats` {nodes, tetrahedra}, at first and second order: a
- * displacement has three per node, a temperature one. At order 2 every edge gains a node; a mesh of V vertices
- * and T tetrahedra has about V + T edges (Euler's relation for a solid, with about two faces per tetrahedron), so
- * the second-order count is an estimate, `about: true`. null without a mesh.
+ * The unknowns of a study's solves on a mesh of `stats` {nodes, tetrahedra, triangles?}, at first and second
+ * order: a displacement has three per node, a temperature one. At order 2 every edge gains a node. A tetrahedral
+ * mesh of one solid with V vertices, T tetrahedra and B boundary triangles has V + T + B/2 − 1 edges (Euler's
+ * relation, each inner face shared by two tetrahedra): exact for one body, an estimate for several (their
+ * interfaces), so `about` is true. Without B, V + T edges. null without a mesh.
  */
 export function orderUnknowns(stats,kind){
- const v=stats?.nodes,t=stats?.tetrahedra;
+ const v=stats?.nodes,t=stats?.tetrahedra,b=stats?.triangles;
  if(!Number.isSafeInteger(v)||v<=0||!Number.isSafeInteger(t)||t<=0)return null;
- const quadratic=v+(v+t);
+ const edges=v+t+(Number.isSafeInteger(b)&&b>0?b/2-1:0);
+ const quadratic=v+edges;
  return {first:3*v,second:3*quadratic,heat:kind==='thermo_structural'?{first:v,second:quadratic}:null,about:true};
 }
 
