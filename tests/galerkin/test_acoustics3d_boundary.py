@@ -122,7 +122,9 @@ def test_power_and_energy_balance():
     extinction = 4 * np.pi / k * rigid.far_field_amplitude([[0.0, 0.0, 1.0]])[0].imag
     print("power surface, far against exact:", moving.radiated_power / exact - 1, far / exact - 1,
           "optical theorem:", extinction / scattered - 1)
+    surface_work = module._surface_power(surface, moving.acoustic_pressure, moving.outward_normal_velocity)
     assert moving.radiated_power == pytest.approx(exact, rel=4e-2, abs=0)
+    assert moving.radiated_power == pytest.approx(surface_work, rel=1e-3, abs=0)            # both definitions
     assert far == pytest.approx(exact, rel=4e-2, abs=0)
     assert extinction == pytest.approx(scattered, rel=4e-2, abs=0)
     assert rigid.radiated_power == 0.0
@@ -188,8 +190,41 @@ def test_low_frequency(k):
     mesh = cases.sphere_mesh(8)
     result = _solve(ClosedSurface3D(*mesh), k, outward_normal_velocity=np.full(1280, _outward(1.0, k)))
     error = cases.relative_error(*mesh, result.acoustic_pressure, cases.pulsating(k))
-    print(f"pulsating ka={k:g}: {error:.3e}")
+    power = result.radiated_power / (cases.pulsating_power(k) * abs(_outward(1.0, k)) ** 2) - 1
+    print(f"pulsating ka={k:g}: pressure {error:.3e}, power {power:.3e}")
     assert error <= 3e-3
+    assert abs(power) <= 3e-2
+
+
+@pytest.mark.parametrize("k, in_wave", [(1e-2, False), (1e-2, True), (1e-1, False)])
+def test_power_of_a_slow_translation(k, in_wave):
+    """The resistive part of the surface pressure is of order k^3 of it: far below its discretization error."""
+    mesh = cases.sphere_mesh(8)
+    speed = 1e-3 * np.exp(0.25j * np.pi)
+    own, work = cases.translating_power_in_wave(k, speed, 1.0)
+    amplitude = own / abs(work) if in_wave else 0.0                   # the wave does as much work as the sound carries
+    own, work = cases.translating_power_in_wave(k, speed, amplitude)
+    wave = PlaneWave(direction=(0, 0, 1), acoustic_pressure=amplitude) if in_wave else None
+    power = _solve(ClosedSurface3D(*mesh), k, outward_normal_velocity=-speed * cases.normals(*mesh)[:, 2],
+                   incident=wave).radiated_power
+    print(f"translating ka={k:g}, in a wave {in_wave}: {power / (own + work.real) - 1:.3e}")
+    assert abs(power - own - work.real) <= 3e-2 * (own + abs(work))
+
+
+@pytest.mark.parametrize("size", [0.01, 1.0, 20.0])
+def test_power_directions_suffice(size, monkeypatch):
+    nodes, triangles = cases.sphere_mesh(5)
+    nodes = nodes * np.array([1.0, 1.0, 4.0])
+    geometry = ClosedSurface3D(nodes, triangles).geometry
+    k = size / 4.0
+    pressure = np.exp(1j * k * (nodes @ [0.3, 0.5, 0.81])) * (1.0 + nodes[:, 0])
+    derivative = (cases.normals(nodes, triangles) @ [0.2, 0.1, 1.0]).astype(complex)
+    value = elements.far_intensity(geometry, k, pressure, derivative)
+    rule = elements.sphere_rule
+    count = np.sqrt(len(rule(size)[1]) / 2)
+    larger = next(x for x in np.arange(size, size + 40, 0.25) if np.sqrt(len(rule(x)[1]) / 2) >= count + 10)
+    monkeypatch.setattr(elements, "sphere_rule", lambda _: rule(larger))
+    assert elements.far_intensity(geometry, k, pressure, derivative) == pytest.approx(value, rel=1e-10, abs=0)
 
 
 def test_rotation_translation_and_threads(monkeypatch):
