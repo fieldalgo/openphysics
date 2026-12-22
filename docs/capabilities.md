@@ -96,6 +96,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Shape derivatives | 2D, 3D | steady | linear | `shape` | Python only | no | [page](packages/galerkin/shape_derivative.md#validation) |
 | **Acoustics** | | | | | | | |
 | Acoustic pressure and modes | 3D | frequency, modal | linear | `acoustics3d` | `acoustics.pressure3d`, `acoustics.modes3d` | yes | [page](packages/simcase/acoustics3d.md#validation) |
+| Exterior radiation and scattering (boundary elements) | 3D | frequency | linear | `acoustics3d_boundary` | Python only | no | [page](packages/galerkin/acoustics3d_boundary.md#validation) |
 | Vibroacoustics (structure and air) | 3D | frequency | linear | `vibroacoustics3d` | `mechanics.vibroacoustic3d` | no | [page](packages/simcase/mechanics_vibroacoustic3d.md#validation) |
 | **Piezoelectricity** | | | | | | | |
 | Piezoelectricity | 2D | steady | linear | `piezoelectric` | Python only | no | [page](packages/galerkin/piezoelectric.md#validation) |

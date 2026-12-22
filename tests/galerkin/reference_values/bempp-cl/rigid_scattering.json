@@ -1,0 +1,131 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "bempp_rigid_scattering",
+ "physics": "plane-wave scattering by rigid bodies: total surface pressure of the exterior Helmholtz problem",
+ "comparison": "same-discretization",
+ "role": "code-to-code check of the matrices, singular quadrature and solve on the same mesh and P1 space; the analytical gates are sphere series and exterior point sources, not these values",
+ "references": [
+  {
+   "tool": "bempp-cl",
+   "version": "0.4.2",
+   "build": "PyPI wheel bempp-cl-0.4.2 (pure Python, numba 0.68.1)",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "MIT",
+   "source": "https://github.com/bempp/bempp-cl",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install --require-hashes --only-binary :all: -r requirements.txt",
+    "lock": "tests/galerkin/reference_values/bempp-cl/requirements.txt"
+   },
+   "settings": {
+    "operators": "helmholtz.double_layer and hypersingular, assembler='dense', device_interface='numba'",
+    "quadrature": "regular = singular = 8"
+   },
+   "discretization": {
+    "kind": "continuous P1 Galerkin on the test helper's triangles"
+   },
+   "arrays": [
+    "two_spheres_pressure",
+    "cube_pressure"
+   ],
+   "execution": "separate-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "no openphysics package imported; meshes from a NumPy test helper"
+   }
+  }
+ ],
+ "generator": {
+  "path": "tests/galerkin/reference_values/bempp-cl/generate_rigid_scattering.py",
+  "sha256": "0f8eac7319cd7f65d8bcbd9cfa5902dd3de493525668c361c0c2a5a1d5849b5d",
+  "command": "python generate_rigid_scattering.py OUTPUT.json --product-commit SHA",
+  "product_commit": "dbbef98d0ff9459351a6d4bd190edd3ce9163e1f",
+  "clean": true
+ },
+ "generated_utc": "2026-12-22T17:25:48Z",
+ "environment": {
+  "python": "3.12.3",
+  "numpy": "2.5.5",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64/complex128",
+  "backend/device": "cpu"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 61.6,
+  "peak_rss_mb": null,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time",
+   "peak memory",
+   "thread count"
+  ]
+ },
+ "inputs": {
+  "case": "Rigid bodies in a plane wave of 1 Pa, total surface pressure at the nodes (P1 Galerkin)",
+  "wavenumber": {
+   "two_spheres": 2.5,
+   "cube": 5.0
+  },
+  "direction": [
+   0.3333333333333333,
+   0.6666666666666666,
+   0.6666666666666666
+  ],
+  "mesh": {
+   "two_spheres": {
+    "nodes": 324,
+    "triangles_sha256": "ddd5dcf842ee3cf1d6c7442d923ae4cd204c8da6e4700560f3b796789d5c7f12"
+   },
+   "cube": {
+    "nodes": 218,
+    "triangles_sha256": "b3ea0cbdd18b8d97d7ade5585d8e34dcc9a2e10679c6703a31a5443dca93b360"
+   }
+  },
+  "time_convention": "exp(-i omega t)",
+  "coupling": "i divided by the larger of k and the inverse equivalent radius sqrt(4 pi over surface area)"
+ },
+ "matched": [
+  "mesh, P1 space, Burton-Miller equation, coupling, wavenumber, incident wave, exp(-i omega t)"
+ ],
+ "not_matched": [
+  "quadrature rules of the matrix and of the load"
+ ],
+ "reference_self_check": [
+  "two_spheres: relative change of p between quadrature orders 6 and 8 = 3.141e-08",
+  "cube: relative change of p between quadrature orders 6 and 8 = 6.665e-06"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows"
+ ],
+ "payload": {
+  "file": "rigid_scattering.npz",
+  "format": "npz",
+  "file_sha256": "3aff29eee6f89a1386d17673278fef9eb36f61795fe2f5db973a6fed9dd31b9f",
+  "arrays": [
+   "cube_pressure",
+   "two_spheres_pressure"
+  ]
+ },
+ "values_sha256": "675f8a33d880d62f5162d4911221a94acfa5e700e1a97723131521a10b6f1dbf",
+ "content_sha256": "0c0e24089d5543b4a492a0369a692b7ccd1db7e93052d54193b142f123127347",
+ "consumers": [
+  "tests/galerkin/test_reference_bempp_rigid_scattering.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "numba compile not timed; source: generator output",
+  "cost.compute_s": "not timed apart from the wall time; source: generator output",
+  "cost.peak_rss_mb": "not measured; source: generator output",
+  "cost.threads": "not logged; source: generator output"
+ },
+ "regeneration": []
+}

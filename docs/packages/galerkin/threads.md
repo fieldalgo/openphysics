@@ -24,6 +24,8 @@ OPENPHYSICS_GALERKIN_THREADS=4 python my_heat_model.py
   these solves use `galerkin._spd_solve`. In its iterations the CSR matrix-vector product is split into one
   contiguous block of rows per thread. The blocks share the matrix's arrays (no copy), and each row's sum is
   the one SciPy's serial product computes.
+- **The matrix of [exterior 3D acoustics](acoustics3d_boundary.md).** Its blocks are computed on worker threads and added
+  in block order on the calling thread.
 - **The corner solves of [panel electrostatics](panel_electrostatics.md#worker-threads)** (since before this
   page).
 
