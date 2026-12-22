@@ -829,7 +829,7 @@ OPENBLAS_NUM_THREADS=1. h is the slave element size.
 
 | Criterion | Registered | Result |
 |---|---|---|
-| B0 the 13 existing contact2d solves and the large-sliding test cases (1493 hashed fields) | bit-identical, each OpenBLAS kernel | RESULT_B0 |
+| B0 the 13 existing contact2d solves and the large-sliding test cases (1493 hashed fields) | bit-identical, each OpenBLAS kernel | met: default, Haswell and SkylakeX, on the final engine |
 | F1 μ = 0 against `solve_large_sliding_contact_2d`: patch, curved, H path at k = 2 | same sets; displacement and normal multipliers 1e-9; λ_T = 0 | met: patch 3.6e-10, curved 6.8e-10, H path 5.0e-13; λ_T exactly 0 |
 | F2 small-sliding limit, registered datum (contact-free solution) | same sets at every σ; difference ≤ 10·max\|u\|/h; ≥ 5× per decade | **registered, not met**: sets differ at every σ; displacement 4.2e-3, 5.4e-3, 5.6e-3, normal multipliers 4.3e-2, 4.9e-2, 4.9e-2 (bounds 5.9, 0.59, 0.059 met); no fall |
 | F2, corrected datum (reference configuration, post hoc) | as registered | same sets except the press step at σ = 1; differences 3.2e-2, 3.2e-3, 3.2e-4 (bounds met); falls 10.0× per decade |
@@ -837,11 +837,11 @@ OPENBLAS_NUM_THREADS=1. h is the slave element size.
 | F3 total Q/N = μ | 1e-9 | **registered, not met**: 2.1e-6 (in the slave edges' frame: 1.1e-16) |
 | F3 stress and strain after 5 widths against 1 width | 1e-9 | met: 4.7e-11, 1.1e-10 |
 | F4 both bodies translated 3 widths | no slip; same stick set; tractions 1e-10; one geometry iteration | met: slip 2.1e-15·max\|u\|, tractions 1.5e-12, one iteration |
-| F5a k = 4 force | \|P_h/P − 1\| ≤ 0.5 % | RESULT_F5A_P |
-| F5a k = 4 force ratio | \|Q_h/P_h − μ\| ≤ 1e-9 | RESULT_F5A_Q |
-| F5b pressure L2 order, k = 0..4 | ≥ 0.85 at every step | RESULT_F5B |
-| F5c pressure centroid against −(8/3)γa | ≤ 0.25 h, k ≥ 1; k = 4 negative and within 30 % | RESULT_F5C |
-| F5d k = 4 translation invariance | ≤ 0.2 % | RESULT_F5D |
+| F5a k = 4 force | \|P_h/P − 1\| ≤ 0.5 % | met: 0.240–0.246 % (5.4–6.3 % at k = 0, 0.32–0.34 % at k = 3) |
+| F5a k = 4 force ratio | \|Q_h/P_h − μ\| ≤ 1e-9 | **registered, not met**: −7.78e-4 at every step, about −0.077·a/R (post hoc a/R study below); every contact node slips, on the bound to round-off |
+| F5b pressure L2 order, k = 0..4 | ≥ 0.85 at every step | **registered, not met**: 0.749–0.907. Pairwise 0.65, 0.86, 1.60, 0.19: the error levels off at k = 4 (5.2e3 → 4.5e3 Pa) |
+| F5c pressure centroid against −(8/3)γa | ≤ 0.25 h, k ≥ 1; k = 4 negative and within 30 % | **registered, not met** for ≤ 0.25 h: 0.32 h at k = 4 (≤ 0.15 h at k ≤ 3); met for the sign and 30 %: −0.0822a … −0.0825a against −0.0726a |
+| F5d k = 4 translation invariance | ≤ 0.2 % | met: 0.0056 % |
 | F6 forward then back one width: friction reverses | at every slipping node | met: all 5 slipping nodes reverse |
 | F6 dissipation = μN × total slip | 1e-9 | **registered, not met**: 1.7e-7 (node by node, μΣλ_N\|ĝ_T\|: exact) |
 | C every step: sets settle; λ_N ≥ 0, zeros off the set; \|λ_T\| ≤ μλ_N; slipping nodes on the bound; stick slip ≤ 1e-12·max\|u\|; complementarity, gaps, balance, geometry change | as stage 1 | met: stick slip ≤ 3.0e-14·max\|u\|, gap ≥ −2.5e-13, complementarity ≤ 7.0e-14, balance ≤ 3.3e-11, change ≤ 2.0e-11 |
@@ -890,7 +890,10 @@ here is from the corrected engine.
   the runs. F5 at k = 3, s = −2a, with R = 50, 100 and 200 mm at fixed a gave a centroid
   excess beyond −(8/3)γa of −0.0190a, −0.0092a and −0.0043a (exponent in a/R 1.06), and
   Q/P − μ of −1.52e-3, −7.7e-4 and −3.9e-4 (exponent 0.985). Both are first order in
-  a/R: about −0.92·(a/R)·a and −0.077·a/R.
+  a/R: about −0.92·(a/R)·a and −0.077·a/R. They do not fall with h, so the centroid
+  error, measured in h, grows with refinement: 0.15 h at k = 3 and 0.32 h at k = 4.
+  The same kind of mesh-independent part is the likely reason why the pressure L2 error
+  levels off at k = 4 (F5b). That was not measured separately.
 - F3's Q/N and the dissipation of C are checked in the tests against bounds set after
   their results.
 

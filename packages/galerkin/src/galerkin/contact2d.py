@@ -956,6 +956,8 @@ def _use_dual_multipliers(step_data):
 GEOMETRY_TOLERANCE = 1e-10
 #: geometry iterations of one large-sliding step before ContactConvergenceError
 GEOMETRY_ITERATIONS = 50
+#: relative band of the Coulomb bound in which a node of a large-sliding frictional solve keeps its state
+TIE_TOLERANCE = 1e-10
 
 
 @dataclass(frozen=True)
@@ -1303,6 +1305,11 @@ def _frictional_set_solve(lu, BNf, BTf, gap0, slip0, mu, c, state, describe):
         trial = lam_t - c * dslip
         new_stick = new_active & (np.abs(trial) < bound)
         new_xi = np.where(new_active & ~new_stick, np.sign(c * dslip - lam_t), 0.0)
+        # tie rule: an active node whose trial traction is on the Coulomb bound to TIE_TOLERANCE (an arrest: zero
+        # slip on the bound, otherwise decided by round-off) keeps its current stick or slip state and direction
+        tie = new_active & active & (np.abs(np.abs(trial) - bound) <= TIE_TOLERANCE * bound)
+        new_stick = np.where(tie, stick, new_stick)
+        new_xi = np.where(tie, xi, new_xi)
         key = (new_active.tobytes(), new_stick.tobytes(), new_xi.tobytes())
         if np.array_equal(new_active, active) and np.array_equal(new_stick, stick) and np.array_equal(new_xi, xi):
             history.append(history[-1])

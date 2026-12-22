@@ -16,7 +16,8 @@ sliding"):
   (1e-10), and a single geometry iteration (the step starts at its converged geometry).
 - F6: dragged forward and back by one width, the friction reverses at every slipping node.
 - Post hoc: a moving rigid line gives the dragged block's state, and nothing slips when it stops; the first step's
-  slip is measured from the reference configuration (a gap closed with sideways motion slips on the bound).
+  slip is measured from the reference configuration (a gap closed with sideways motion slips on the bound); a hold
+  at the same press after a slide converges and keeps the tangential traction (the tie rule).
 - C: Coulomb admissibility, complementarity, gaps and balance in every step; the registered dissipation bound
   (-1e-15) is not met (-4e-14, round-off slip at stuck nodes) and the small-sliding tests' bound is checked; refusals.
 The Hertz sliding study (F5) and the small-sliding limit (F2) are in the documentation.
@@ -188,7 +189,7 @@ def test_a_moving_rigid_line_that_stops():
     step translation, passed the registered tests): moving the line instead of the block gives the same stresses
     (1e-9), and when the line stops and the block is pressed a little harder, the slip is only that of the press's
     lateral expansion (6e-7 measured; bound 1e-5, set after that result, against the 0.5 of the error). The stop at
-    the same press is a degenerate state (every node on the bound with zero slip)."""
+    the same press is test_hold_at_unchanged_press_after_a_slide."""
     shifts = [0.0, 0.25, 0.5]
     moved = solve_large_sliding_frictional_contact_2d(moving_line(shifts), plane="strain", friction_coefficient=MU)
     dragged = solve_large_sliding_frictional_contact_2d(dragged_block(shifts), plane="strain", friction_coefficient=MU)
@@ -201,6 +202,24 @@ def test_a_moving_rigid_line_that_stops():
     last = stopped.contact[0]
     assert np.any(last.state == 1)
     assert np.abs(last.slip_increment).max() <= 1e-5
+
+
+@pytest.mark.parametrize("case", ["moving line", "dragged block"])
+def test_hold_at_unchanged_press_after_a_slide(case):
+    """Post hoc (the tie rule, after review): a slide, then a hold at the same press. Every node is then on the Coulomb
+    bound with zero slip; without a tie rule round-off decides stick or slip and the set iteration could cycle. With
+    TIE_TOLERANCE a node on the bound keeps its state: the hold converges, nothing slips and lambda_T is kept."""
+    shifts = [0.0, 0.25, 0.5, 0.5]
+    steps = moving_line(shifts) if case == "moving line" else dragged_block(shifts)
+    result = solve_large_sliding_frictional_contact_2d(steps, plane="strain", friction_coefficient=MU)
+    before, hold = result.steps[2], result.steps[3]
+    check_coulomb(hold)
+    umax = max(np.abs(u).max() for u in hold.displacement)
+    lam_max = before.contact[0].contact_pressure.max()
+    assert np.abs(hold.contact[0].slip_increment).max() <= 1e-12 * umax
+    assert np.abs(hold.contact[0].tangential_traction - before.contact[0].tangential_traction).max() <= 1e-12 * lam_max
+    assert np.array_equal(hold.contact[0].state, before.contact[0].state)
+    assert hold.geometry_iterations == 1
 
 
 def test_first_step_slip_is_measured_from_the_reference_configuration():
