@@ -1338,10 +1338,12 @@ fn fill_cap(
     };
     let boundary_count = cdt.num_vertices();
     let segments: Vec<((f64, f64), (f64, f64))> = polys.iter().flat_map(|p| (0..p.len()).map(move |i| (p[i], p[(i + 1) % p.len()]))).collect();
-    // the polar range of the outer loop: rows from its far edge in to its near edge (the pole when
-    // it is on the boundary, or inside the face: `pole`, where the loop's polar distance is all one
-    // value for a circle about the axis and no row would be laid)
-    let s_lo = if pole { 0. } else { ploops[0].iter().map(|p| p.1).fold(f64::INFINITY, f64::min) };
+    // the polar range: rows from the outer loop's far edge in to the face's near edge, the nearest
+    // point of any loop (the pole when it is on the boundary, or inside the face: `pole`, where the
+    // loop's polar distance is all one value for a circle about the axis and no row would be laid;
+    // an inner loop about the pole, a drilled hole's rim with no seam joining it to the outer loop,
+    // is the near edge of a band)
+    let s_lo = if pole { 0. } else { ploops.iter().flatten().map(|p| p.1).fold(f64::INFINITY, f64::min) };
     let s_hi = ploops[0].iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
     let gap = step * 3f64.sqrt() / 2.;
     let n = (((s_hi - s_lo) / gap).ceil() as usize).max(1);
@@ -1607,6 +1609,37 @@ mod tests {
             assert!(got < area && got > 0.99 * area, "{d}: {got} of {area}");
             assert!(least > 20., "{d}: smallest angle {least}");
         }
+    }
+
+    #[test]
+    fn a_band_between_two_circles_with_no_seam_is_filled_between_them() {
+        use super::{fill_sphere, Revolution};
+        use kernel::api::record::Vec3;
+        use std::f64::consts::PI;
+        // a hemisphere of radius 12.7 about +y less a hole of radius 2 about its pole: the equator (64 samples)
+        // and the hole's rim (16), two loops with no seam between them
+        let (center, r, a) = (Vec3::new(0., 97.79, -15.875), 12.7, 2.0);
+        let rev = Revolution::sphere(center, Vec3::new(0., 1., 0.), r).expect("a frame");
+        let ring = |rho: f64, y: f64, n: usize| -> Vec<Vec3> {
+            (0..n).map(|k| { let t = 2. * PI * k as f64 / n as f64; center + Vec3::new(rho * t.sin(), y, -rho * t.cos()) }).collect()
+        };
+        let mut points = ring(r, 0., 64);
+        points.extend(ring(a, (r * r - a * a).sqrt(), 16));
+        let loops = vec![
+            (0..64u32).map(|i| (i, points[i as usize])).collect::<Vec<_>>(),
+            (64..80u32).map(|i| (i, points[i as usize])).collect::<Vec<_>>(),
+        ];
+        let area = 2. * PI * r * (r * r - a * a).sqrt();
+        let tris = fill_sphere(&rev, &loops, 2., None, 30., area, None, &mut |q| {
+            points.push(q);
+            points.len() as u32 - 1
+        })
+        .expect("filled");
+        let (got, least, on) = cap_measure(&points, &tris, center, r);
+        assert!(on, "every sample on the sphere");
+        assert!(points.len() > 80 + 100, "{} interior samples", points.len() - 80);
+        assert!(got < area && got > 0.99 * area, "{got} of {area}");
+        assert!(least > 20., "smallest angle {least}");
     }
 
     #[test]
