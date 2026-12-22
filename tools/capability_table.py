@@ -483,6 +483,15 @@ def headings(path: Path) -> list[str]:
     return found
 
 
+def relative(target: Path, start: Path) -> str:
+    """The link from a page's directory to a file, with forward slashes. Windows has no relative path between two
+    drives (a page in a temporary directory on C:, the checkout on D:): the link is then the file's full path."""
+    try:
+        return Path(os.path.relpath(target, start)).as_posix()
+    except ValueError:
+        return Path(target).as_posix()
+
+
 def link(validation: str, language: str, page_dir: Path, cache: dict[Path, set[str]]) -> str:
     """The validation link for one page. A translated page is used where it exists; its anchor is
     the heading at the same position when both pages have the same number of headings, and the
@@ -498,7 +507,7 @@ def link(validation: str, language: str, page_dir: Path, cache: dict[Path, set[s
                 if anchor and anchor not in anchors(translated, cache):
                     anchor = ""
             target = translated
-    return Path(os.path.relpath(target, page_dir)).as_posix() + (f"#{anchor}" if anchor else "")
+    return relative(target, page_dir) + (f"#{anchor}" if anchor else "")
 
 
 def shown(path: Path) -> str:
@@ -535,7 +544,7 @@ def summary(rows=ROWS) -> dict[str, int]:
 def render_summary(page: Path, language: str, rows=ROWS) -> str:
     """The summary list for a page that links to the capability page of its language."""
     n = summary(rows)
-    target = Path(os.path.relpath(PAGES[language], page.parent)).as_posix()
+    target = relative(PAGES[language], page.parent)
     areas = [AREAS[a][0 if language == "en" else 1] for a in dict.fromkeys(r.area for r in rows) if a != "general"]
     if language == "en":
         listed = ", ".join(a[0].lower() + a[1:] for a in areas[:-1]) + " and " + areas[-1].lower()
