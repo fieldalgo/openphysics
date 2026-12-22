@@ -74,7 +74,7 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
     }
     let text = object.get("text").and_then(Value::as_str).ok_or_else(|| Error::new("CAD_SCHEMA", "/text", "A STEP list request needs its text"))?;
     let imp = read_for_list(text)?;
-    Ok(list_reply(&imp, PROTOCOL))
+    Ok(list_reply(&imp, PROTOCOL, text))
 }
 
 /// The reader's import of `text` for a listing: refused when the reader cannot read it (`read`),
@@ -109,7 +109,7 @@ pub fn read_for_list(text: &str) -> Result<kernel::StepImport, Error> {
 /// The `--step-list` reply for a file the reader read: its schema, originating system, warnings and
 /// solids in reader order. Kept apart from the request so that the listing's shape changes in one
 /// place (track B's import report).
-pub fn list_reply(imp: &kernel::StepImport, protocol: u32) -> Value {
+pub fn list_reply(imp: &kernel::StepImport, protocol: u32, text: &str) -> Value {
     // The import report once SMLib's check of the parts has ended (a whole read waits for it).
     let report = imp.report.settled().unwrap_or_else(|| imp.report.clone());
     let places = placements(imp);
@@ -135,11 +135,16 @@ pub fn list_reply(imp: &kernel::StepImport, protocol: u32) -> Value {
             // needs_repair for the solid's item), so its measures are not to be trusted, closed or not.
             let measure_reliable = !report.issues.iter()
                 .any(|i| i.kind == kernel::IssueKind::NeedsRepair && i.item == Some(b.source_item));
-            json!({"item": b.source_item, "occurrence": occurrence, "names": names, "name": b.name,
+            let mut solid = json!({"item": b.source_item, "occurrence": occurrence, "names": names, "name": b.name,
                    "closed": b.closed, "faces": b.body.face_count(), "file_faces": b.file_faces,
                    "measure": measure, "validation": Value::Null,
                    "color": b.color.map(rgb), "layer": b.layer, "hidden": b.hidden, "instance": b.instance,
-                   "face_colors": face_colors, "measure_reliable": measure_reliable})
+                   "face_colors": face_colors, "measure_reliable": measure_reliable});
+            // cad_document_v16.md section 4.4: what a solid that is not closed is, and what is missing
+            if let (Some(out), Value::Object(open)) = (solid.as_object_mut(), open_report(text, b.source_item, b.closed, &b.body)) {
+                out.extend(open);
+            }
+            solid
         })
         .collect();
     json!({"ok": true, "protocol": protocol, "kernel_commit": env!("SOLIDCRAFT_REVISION"),
@@ -388,7 +393,12 @@ pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<Imported, E
     let (body, face_origin) = settled(&imp, index);
     if !read.closed {
         let message = read.refused.clone().unwrap_or_else(|| "The solid read is not closed".into());
-        return Err(refused("open", message.clone(), json!({"faces": body.face_count(), "file_faces": read.file_faces, "message": message})));
+        let mut params = json!({"faces": body.face_count(), "file_faces": read.file_faces, "message": message});
+        // cad_document_v16.md section 4.4: the refusal names what is missing, as the listing does
+        if let (Some(out), Value::Object(open)) = (params.as_object_mut(), open_report(text, item, false, &body)) {
+            out.extend(open);
+        }
+        return Err(refused("open", message.clone(), params));
     }
     let checks = |b: &kernel::Body| -> (Vec<&'static str>, String) {
         let v = kernel::validity(b);
@@ -454,4 +464,173 @@ pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<Imported, E
         },
     });
     Ok(Imported { body: repaired_body, face_origin, repaired })
+}
+
+// ---- Open shells and face sets (cad_document_v16.md section 4.4) ------------------------------
+
+/// The STEP entity type of instance `#item` in `text` (`MANIFOLD_SOLID_BREP`, `SHELL_BASED_SURFACE_MODEL`,
+/// ...; the first type of a complex instance), or `None` when the text has no such instance.
+fn entity_type(text: &str, item: u64) -> Option<String> {
+    let tag = format!("#{item}");
+    let bytes = text.as_bytes();
+    let mut from = 0;
+    while let Some(at) = text[from..].find(&tag).map(|i| i + from) {
+        from = at + tag.len();
+        let before = if at == 0 { b';' } else { bytes[at - 1] };
+        let after = text[from..].trim_start();
+        let next_digit = bytes.get(from).is_some_and(u8::is_ascii_digit);
+        if next_digit || !(before == b';' || before.is_ascii_whitespace()) || !after.starts_with('=') {
+            continue;
+        }
+        let rest = after[1..].trim_start().trim_start_matches('(').trim_start();
+        let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        return (!name.is_empty()).then_some(name);
+    }
+    None
+}
+
+/// What a solid that is not closed is (section 4.4), from the file's own entity: `surface_model` when the
+/// file gives the faces without a solid, `open_solid` when it gives a solid whose shell does not close.
+fn open_kind(text: &str, item: u64) -> &'static str {
+    const SOLIDS: [&str; 4] = ["MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS", "FACETED_BREP", "SOLID_MODEL"];
+    match entity_type(text, item) {
+        Some(t) if SOLIDS.contains(&t.as_str()) => "open_solid",
+        _ => "surface_model",
+    }
+}
+
+type P3 = [f64; 3];
+
+fn dist_point_segment(p: P3, a: P3, b: P3) -> f64 {
+    let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+    let len2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+    let t = if len2 > 0.0 { ((ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    let q = [a[0] + t * ab[0] - p[0], a[1] + t * ab[1] - p[1], a[2] + t * ab[2] - p[2]];
+    (q[0] * q[0] + q[1] * q[1] + q[2] * q[2]).sqrt()
+}
+
+/// The polyline's points and its segments' midpoints: where the distance to another edge is measured.
+fn samples(line: &[P3]) -> Vec<P3> {
+    let mut out = Vec::with_capacity(line.len() * 2);
+    for w in line.windows(2) {
+        out.push(w[0]);
+        out.push([(w[0][0] + w[1][0]) / 2.0, (w[0][1] + w[1][1]) / 2.0, (w[0][2] + w[1][2]) / 2.0]);
+    }
+    out.extend(line.last().copied());
+    out
+}
+
+/// The largest distance from a point along `a` to the polyline `b` (the directed Hausdorff distance).
+fn reach(a: &[P3], b: &[P3]) -> f64 {
+    samples(a)
+        .into_iter()
+        .map(|p| match b {
+            [] => f64::INFINITY,
+            [q] => dist_point_segment(p, *q, *q),
+            _ => b.windows(2).map(|w| dist_point_segment(p, w[0], w[1])).fold(f64::INFINITY, f64::min),
+        })
+        .fold(0.0, f64::max)
+}
+
+fn length(line: &[P3]) -> f64 {
+    line.windows(2).map(|w| dist_point_segment(w[1], w[0], w[0])).sum()
+}
+
+/// Whether the points lie in one plane: the plane through their centroid normal to the loop's Newell
+/// normal, within 1e-6 of the loop's size.
+fn planar(points: &[P3]) -> bool {
+    let n = points.len();
+    if n < 4 {
+        return true;
+    }
+    let mut normal = [0.0f64; 3];
+    for i in 0..n {
+        let (p, q) = (points[i], points[(i + 1) % n]);
+        normal[0] += (p[1] - q[1]) * (p[2] + q[2]);
+        normal[1] += (p[2] - q[2]) * (p[0] + q[0]);
+        normal[2] += (p[0] - q[0]) * (p[1] + q[1]);
+    }
+    let norm = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
+    let c = points.iter().fold([0.0; 3], |s, p| [s[0] + p[0], s[1] + p[1], s[2] + p[2]]).map(|v| v / n as f64);
+    let size = points.iter().map(|p| dist_point_segment(*p, c, c)).fold(0.0, f64::max);
+    if norm <= 1e-12 * size.max(1.0) * size.max(1.0) {
+        return size <= 1e-9; // collinear points: a plane holds them, but no loop of edges is that
+    }
+    let u = normal.map(|v| v / norm);
+    points.iter().all(|p| ((p[0] - c[0]) * u[0] + (p[1] - c[1]) * u[1] + (p[2] - c[2]) * u[2]).abs() <= 1e-6 * size.max(1.0))
+}
+
+/// The section 4.4 keys of a listed solid: all `null` for a closed solid; for one that is not closed its
+/// `open_kind` and, for an `open_solid`, the worker's own measures of its free edges (the edges of one face
+/// only, the kernel's open-edge count): `free_edges`, `largest_gap_mm` (for each free edge, the directed
+/// distance along it to the free edge nearest in that sense; the largest), `loops` (free edges joined at
+/// their vertices, each `{"edges", "length_mm", "planar"}`) and `repairable_at_mm` (when every free edge
+/// and the free edge nearest to it are each other's nearest and run alongside, the largest distance
+/// between such a pair, at which sewing would join them all; else `null`). The edges are the kernel's
+/// display polylines (chord 0.01 mm), which follow the exact curves.
+pub fn open_report(text: &str, item: u64, closed: bool, body: &kernel::Body) -> Value {
+    let none = json!({"open_kind": null, "free_edges": null, "largest_gap_mm": null, "loops": null, "repairable_at_mm": null});
+    if closed {
+        return none;
+    }
+    let kind = open_kind(text, item);
+    if kind == "surface_model" {
+        return json!({"open_kind": kind, "free_edges": null, "largest_gap_mm": null, "loops": null, "repairable_at_mm": null});
+    }
+    let free_edges = body.open_edge_count().ok();
+    let Ok(mesh) = body.mesh(&kernel::MeshTolerance::chord(0.01)) else {
+        return json!({"open_kind": kind, "free_edges": free_edges, "largest_gap_mm": null, "loops": null, "repairable_at_mm": null});
+    };
+    let topo = body.topology();
+    let free: Vec<usize> = (0..mesh.edges.len()).filter(|&e| mesh.edge_faces.get(e).is_some_and(|f| f.len() == 1)).collect();
+    let lines: Vec<Vec<P3>> = free.iter().map(|&e| mesh.edges[e].iter().map(|q| [q.x, q.y, q.z]).collect()).collect();
+    // Nearest free edge of each, by the distance along it.
+    let k = lines.len();
+    let mut near = vec![(usize::MAX, f64::INFINITY); k];
+    for i in 0..k {
+        for j in 0..k {
+            if i != j {
+                let d = reach(&lines[i], &lines[j]);
+                if d < near[i].1 {
+                    near[i] = (j, d);
+                }
+            }
+        }
+    }
+    let largest = near.iter().map(|&(_, d)| d).filter(|d| d.is_finite()).fold(None, |m: Option<f64>, d| Some(m.map_or(d, |m| m.max(d))));
+    // Loops: free edges joined at shared vertices (the topology's), in components.
+    let ends: Vec<Option<[u32; 2]>> = free.iter().map(|&e| topo.edge_vertices(e).map(|v| [v[0] as u32, v[1] as u32])).collect();
+    let mut seen = vec![false; k];
+    let mut loops = Vec::new();
+    for start in 0..k {
+        if seen[start] {
+            continue;
+        }
+        let mut stack = vec![start];
+        let mut members = Vec::new();
+        seen[start] = true;
+        while let Some(i) = stack.pop() {
+            members.push(i);
+            for j in 0..k {
+                let joined = matches!((ends[i], ends[j]), (Some(a), Some(b)) if a.iter().any(|v| b.contains(v)));
+                if !seen[j] && joined {
+                    seen[j] = true;
+                    stack.push(j);
+                }
+            }
+        }
+        let points: Vec<P3> = members.iter().flat_map(|&i| lines[i].iter().copied()).collect();
+        let total: f64 = members.iter().map(|&i| length(&lines[i])).sum();
+        loops.push(json!({"edges": members.len(), "length_mm": total, "planar": planar(&points)}));
+    }
+    // Sewing pairs: each free edge and its nearest are each other's nearest and run alongside (their
+    // distance at most half the shorter one's length).
+    let paired = k > 0 && (0..k).all(|i| {
+        let (j, d) = near[i];
+        j != usize::MAX && near[j].0 == i && d.max(near[j].1) <= 0.5 * length(&lines[i]).min(length(&lines[j]))
+    });
+    let repairable = paired.then(|| (0..k).map(|i| near[i].1.max(near[near[i].0].1)).fold(0.0, f64::max));
+    json!({"open_kind": kind, "free_edges": free_edges, "largest_gap_mm": largest, "loops": loops,
+           "repairable_at_mm": repairable})
 }
