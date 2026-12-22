@@ -935,6 +935,72 @@ def _shell():
                              force={4: (0.0, 0.0, 1.0)}, held={"left": "clamped"})
 
 
+def _frame_parts():
+    from galerkin.frame3d import Member, rectangle_section
+    sec = rectangle_section(width=0.1, height=0.2, poisson_ratio=0.3)
+    members = [Member(0, 1, section=sec, youngs_modulus=200e9, shear_modulus=80e9, mass_density=7850.0,
+                      linear_expansion_coefficient=1e-5, orientation=(0.0, 1.0, 0.0))]
+    return [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], members, sec
+
+
+def _frame_static():
+    from galerkin.frame3d import solve_frame_3d
+    nodes, members, _ = _frame_parts()
+    return solve_frame_3d, dict(nodes=nodes, members=members, held={0: "clamped"}, prescribed={1: {"ux": 0.0}},
+                                force={1: (0.0, 1.0, 0.0)}, moment={1: (0.0, 0.0, 1.0)},
+                                line_force_density={0: (0.0, 1.0, 0.0)}, temperature_change={0: 1.0},
+                                temperature_gradient={0: (1.0, 0.0)})
+
+
+def _frame_modes():
+    from galerkin.frame3d import solve_frame_modes_3d
+    nodes, members, _ = _frame_parts()
+    return solve_frame_modes_3d, dict(nodes=nodes, members=members, held={0: "clamped"}, mode_count=1)
+
+
+def _frame_buckling():
+    from galerkin.frame3d import solve_frame_buckling_3d
+    nodes, members, _ = _frame_parts()
+    return solve_frame_buckling_3d, dict(nodes=nodes, members=members, held={0: "clamped"}, prescribed={1: {"uy": 0.0}},
+                                         force={1: (-1.0, 0.0, 0.0)}, moment={1: (0.0, 0.0, 0.0)},
+                                         line_force_density={0: (0.0, 0.0, 0.0)}, temperature_change={0: 0.0},
+                                         temperature_gradient={0: (0.0, 0.0)}, mode_count=1)
+
+
+def _frame_member():
+    from galerkin.frame3d import Member
+    _, _, sec = _frame_parts()
+    return Member, dict(start=0, end=1, section=sec, youngs_modulus=200e9, shear_modulus=80e9, mass_density=7850.0,
+                        linear_expansion_coefficient=1e-5, orientation=(0.0, 1.0, 0.0))
+
+
+def _frame_rectangle():
+    from galerkin.frame3d import rectangle_section
+    return rectangle_section, dict(width=0.1, height=0.2, poisson_ratio=0.3)
+
+
+def _frame_circle():
+    from galerkin.frame3d import circle_section
+    return circle_section, dict(radius=0.1, poisson_ratio=0.3)
+
+
+def _frame_tube():
+    from galerkin.frame3d import tube_section
+    return tube_section, dict(tube_outer_radius=0.1, tube_inner_radius=0.08, poisson_ratio=0.3)
+
+
+def _frame_i():
+    from galerkin.frame3d import i_section
+    return i_section, dict(height=0.3, flange_width=0.15, flange_thickness=0.012, web_thickness=0.008,
+                           poisson_ratio=0.3)
+
+
+def _frame_general():
+    from galerkin.frame3d import general_section
+    return general_section, dict(cross_section_area=1e-3, second_moment_of_area=(1e-6, 2e-6), torsion_constant=1e-6,
+                                 shear_correction_factor=(5 / 6, 5 / 6))
+
+
 def _laminated_shell():
     import numpy as np
     from galerkin.laminated_plate import OrthotropicPly
@@ -1919,6 +1985,16 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.shell:solve_shell": _shell,
                 "galerkin.shell:planar_shell_mesh": _planar_shell_mesh,
                 "galerkin.shell:solve_laminated_shell": _laminated_shell,
+                # 3D frames (2026-12-22)
+                "galerkin.frame3d:solve_frame_3d": _frame_static,
+                "galerkin.frame3d:solve_frame_modes_3d": _frame_modes,
+                "galerkin.frame3d:solve_frame_buckling_3d": _frame_buckling,
+                "galerkin.frame3d:Member": _frame_member,
+                "galerkin.frame3d:rectangle_section": _frame_rectangle,
+                "galerkin.frame3d:circle_section": _frame_circle,
+                "galerkin.frame3d:tube_section": _frame_tube,
+                "galerkin.frame3d:i_section": _frame_i,
+                "galerkin.frame3d:general_section": _frame_general,
                 # 2D transient Navier–Stokes (2026-12-07)
                 "galerkin.transient_navier_stokes:solve_transient_navier_stokes": _transient_navier_stokes,
                 "galerkin.magnetostatics:incremental_inductance_matrix": _incremental_inductance,
