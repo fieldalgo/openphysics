@@ -27,7 +27,7 @@ export const STRINGS=Object.freeze({
   balance_none:'sum {sum} {unit}; no inflow',
   balance_energy:'source {source} {unit} + heat in by conduction {conductive} {unit} − enthalpy out {enthalpy} {unit} = {sum} {unit}; {ratio} of the largest term',
   balance_source:'sum of the outward flow rates {sum} {unit} − source {source} {unit} = {net} {unit}; {ratio} of the largest inflow ({inflow} {unit})',
-  warnings:'Warnings',warning_at:'at {path}',time:'Time',over_time:'Over time',time_label:'t = {t} {unit} (instant {k} of {n})',history:'Convergence',values:'Values',stale:'Run {n} does not match the model',
+  warnings:'Warnings',warning_at:'at {path}',time:'Time',over_time:'Over time',time_label:'t = {t} {unit} (instant {k} of {n})',kept_instants:'fields kept at {n} of {m} instants (evenly spaced); the history and the values have every instant',colour_range:'Colour range',range_all:'over all {n} instants',range_instant:'at this instant',range_note_all:'Colour range over all {n} instants: {min} to {max} {unit}',range_note_instant:'Colour range at this instant: {min} to {max} {unit}',history:'Convergence',values:'Values',stale:'Run {n} does not match the model',
   current:'Run {n} matches the model',refused:'Refused',estimate:'Estimate before the run: about {triangles} triangles, about {seconds} s',
   flat_field:'{field} is zero to round-off (|values| ≤ {size} {unit}, below 1e-12 of the flow\'s scale): drawn in one colour.',
   zoom_in:'Zoom in',zoom_out:'Zoom out',zoom_reset:'Fit',view_help:'Arrow keys pan, + and − zoom, Enter places a streamline seed at the centre.',
@@ -49,7 +49,7 @@ export const STRINGS=Object.freeze({
   balance_none:'합 {sum} {unit}; 유입 없음',
   balance_energy:'발열 {source} {unit} + 전도로 들어온 열 {conductive} {unit} − 나간 엔탈피 {enthalpy} {unit} = {sum} {unit}; 가장 큰 항의 {ratio}',
   balance_source:'바깥 방향 유량의 합 {sum} {unit} − 유체 원천 {source} {unit} = {net} {unit}; 가장 큰 유입({inflow} {unit})의 {ratio}',
-  warnings:'경고',warning_at:'위치 {path}',time:'시간',over_time:'시간에 따라',time_label:'t = {t} {unit} ({n}개 중 {k}번째 순간)',history:'수렴',values:'값',stale:'실행 {n}은 모델과 맞지 않습니다',
+  warnings:'경고',warning_at:'위치 {path}',time:'시간',over_time:'시간에 따라',time_label:'t = {t} {unit} ({n}개 중 {k}번째 순간)',kept_instants:'장은 {m}개 순간 중 {n}개만 남김(고르게); 이력과 값은 모든 순간',colour_range:'색 범위',range_all:'{n}개 순간 전체',range_instant:'이 순간',range_note_all:'{n}개 순간 전체의 색 범위: {min}–{max} {unit}',range_note_instant:'이 순간의 색 범위: {min}–{max} {unit}',history:'수렴',values:'값',stale:'실행 {n}은 모델과 맞지 않습니다',
   current:'실행 {n}은 모델과 맞습니다',refused:'거부됨',estimate:'실행 전 추정: 삼각형 약 {triangles}개, 약 {seconds}초',
   flat_field:'{field}는 반올림 오차 수준에서 0입니다(|값| ≤ {size} {unit}, 유동 척도의 1e-12 미만): 한 색으로 그립니다.',
   zoom_in:'확대',zoom_out:'축소',zoom_reset:'맞춤',view_help:'화살표 키로 이동, + 와 − 로 확대·축소, Enter로 가운데에 유선 시작점을 놓습니다.',
@@ -191,13 +191,30 @@ export function fieldValues(record,name){
 /** The drawing model of a field: its values, range, unit and title. A field whose range is at most FLAT_OF_SCALE of
  * the scale the record gives it (exactly zero in theory: Couette's u_y and pressure) is flat: drawn in one colour,
  * its colour bar reading zero, with a note giving the round-off's size. */
-export function fieldModel(record,name){
+const RANGES=new WeakMap();
+/** A field's range over every kept instant of a transient record (built once per record and field). */
+export function rangeOverInstants(whole,name){
+ let cache=RANGES.get(whole);if(!cache){cache=new Map();RANGES.set(whole,cache);}
+ if(cache.has(name))return cache.get(name);
+ let min=Infinity,max=-Infinity;
+ for(let k=0;k<instantsOf(whole);k++)for(const v of fieldValues(atInstant(whole,k),name)){if(v<min)min=v;if(v>max)max=v;}
+ const out={min,max};cache.set(name,out);return out;
+}
+/** The drawing model of a field. At an instant of a transient record the colour range is, by default, one range over
+ * every kept instant (range 'all'), or the instant's own (range 'instant'); `range` and `rangeNote` say which. A record
+ * without time has its own range only (its model is as it always was). */
+export function fieldModel(record,name,{range='all'}={}){
  const f=fieldSpec(record,name),values=fieldValues(record,name);
- let min=Infinity,max=-Infinity;for(const v of values){if(v<min)min=v;if(v>max)max=v;}
+ let min=Infinity,max=-Infinity;
+ if(record.whole&&range==='all')({min,max}=rangeOverInstants(record.whole,name));
+ else for(const v of values){if(v<min)min=v;if(v>max)max=v;}
  const flat=Number.isFinite(f.scale)&&f.scale>=0&&max-min<=FLAT_OF_SCALE*f.scale;   // all zero: flat as well
  const size=Math.max(Math.abs(min),Math.abs(max));
- return {name,title:f.title,unit:f.unit,where:f.where,values,min,max,note:f.note??'',flat,
+ const out={name,title:f.title,unit:f.unit,where:f.where,values,min,max,note:f.note??'',flat,
   flatNote:flat?words('flat_field',{field:f.title,size:sig(size,2),unit:f.unit}):''};
+ if(record.whole){out.range=range==='all'?'all':'instant';
+  out.rangeNote=words(out.range==='all'?'range_note_all':'range_note_instant',{n:instantsOf(record.whole),min:sig(min),max:sig(max),unit:f.unit}).trim();}
+ return out;
 }
 /** A field's value at p: linear in a triangle for a nodal field, the triangle's value otherwise; null outside. */
 export function fieldAt(record,name,p,hit=null){
@@ -252,9 +269,12 @@ export function atInstant(record,k){
   s.fields?.[f.name]?{...f,values:s.fields[f.name][k]}:f);
  const boundary=record.boundary&&s.boundary_rows?{...record.boundary,rows:s.boundary_rows[k]}:record.boundary;
  const out={...record,fields,vector,boundary,values:s.values?s.values[k]:record.values,instant:k};
+ Object.defineProperty(out,'whole',{value:record,enumerable:false});   // the whole run, for its range over instants
  cache.set(k,out);return out;
 }
 /** The words of instant k: "t = … unit (instant k+1 of n)". */
+/** "fields kept at N of M instants …" when a transient record kept fewer instants than its run has (time.of); else ''. */
+export const keptText=record=>{const n=instantsOf(record),m=record?.time?.of;return n&&Number.isInteger(m)&&m>n?words('kept_instants',{n,m}):'';};
 export const instantText=(record,k)=>words('time_label',{t:sig(record.time.values[k]),unit:record.time.unit,k:k+1,n:instantsOf(record)});
 
 // -- the view: world to screen and back, the aspect kept, zoom about a centre
@@ -394,8 +414,8 @@ export function colourOf(v,min,max){
 /** Paint a field into an RGBA image ({width, height, data}): each pixel centre inside a triangle takes the field
  * interpolated there (S4); pixels outside the fluid stay as they are. Returns the number of pixels painted; with
  * sample (a Float64Array of width × height), also the value painted at each pixel. */
-export function paintField(image,record,name,transform,{min=null,max=null,sample=null}={}){
- const mesh=meshOf(record),model=fieldModel(record,name),{xy,tri,nt}=mesh;
+export function paintField(image,record,name,transform,{min=null,max=null,sample=null,range='all'}={}){
+ const mesh=meshOf(record),model=fieldModel(record,name,{range}),{xy,tri,nt}=mesh;
  const lo=model.flat?-1:min??model.min,hi=model.flat?1:max??model.max;   // flat: every value is the middle colour
  const nodal=model.where!=='triangles',v=model.values;let painted=0;
  for(let t=0;t<nt;t++){
