@@ -132,27 +132,46 @@ Studio가 까닭을 말할 수 있게 합니다.
 
 목록의 `warnings`(버전 7 4절)는 구조를 가지며, 커널의 가져오기 보고가 주는 문제마다 항목 하나입니다:
 `{"code", "item", "part", "paths", "values", "message"}`. `code`는 커널 문제의 종류를 소문자 식별자로 쓴
-것, `item`은 그 문제가 가리키는 STEP 엔티티 번호나 `null`, `part`는 제품 이름이나 `null`, `paths`는 그 문제가
-닿는 솔리드의 occurrence 경로(버전 7 4절), `values`는 문제가 주는 수(틈이나 허용 오차 같은 것, mm)를 담은
-객체, `message`는 커널의 영어 원문입니다. Studio는 `code`와 `values`로 문장을 만들고 `message`를 옆에
+것, `item`은 그 문제가 가리키는 STEP 엔티티 번호나 `null`, `part`는 제품 이름이나 `null`, `paths`는 파일이 그
+부품을 놓는 자리마다 뿌리에서 그것을 가진 제품까지의 제품 이름들(버전 7의 위치로 본 `occurrence`가 아니라
+이름이며, 파일 전체에 대해서는 비어 있음), `values`는 문제가 주는 수를 담은 객체(아래), `message`는 커널의 영어
+원문입니다. Studio는 `code`와 `values`로 문장을 만들고 `message`를 옆에
 보입니다. message에 수가 있어도 `values`는 빌 수 있으므로(커널이 넓이 차 같은 수를 원문에만 두는 경우),
-Studio는 모든 code에 수를 약속하지 않습니다. code의 목록은 커널의 것이며 작업기와 함께 주어집니다(갈래 B).
-Studio가 모르는 code는 그 message로 보입니다. 목록은 솔리드마다 `name`, `color`, `layer`, `hidden`, `instance`,
-`unit`도 줍니다(4.6절과 10절). 이 절은 갈래 B의 구현을 따르며, 계약이 굳기 전에 그 구현과 맞춰 봅니다.
+Studio는 모든 code에 수를 약속하지 않습니다. code는 핀의 커널 문제 종류입니다.
+
+| `code` | 커널의 문제 | `values` |
+|---|---|---|
+| `not_imported` | 파일에서 부품을 읽지 못해 모델에 없음 | `times` |
+| `refused` | 커널이 부품의 B-rep과 그 면을 거부해 모델에 없으며, `message`가 까닭을 줌 | `times` |
+| `imported_as_surfaces` | 부품으로 솔리드를 만들지 못해 그 면의 곡면으로 들어옴(열린 바디) | `times` |
+| `face_left_out` | 부품의 면 하나를 읽거나 만들지 못해 뺌 | `faces`(1), `times` |
+| `open_body` | 부품의 셸이 닫히지 않아 열린 바디로 들어옴(4.4절) | `times` |
+| `faces_not_shown` | 부품의 면을 표시용으로 삼각형으로 나누지 못해 보이지 않음 | `faces`(그 수), `times` |
+| `needs_repair` | 커널의 검사가 부품을 통과시키지 않아, 고치기 전까지 모델링 연산이 실패함 | `times` |
+| `repaired` | 읽는 길에 무언가를 고침(극에서 모서리를 나눔, 면을 뒤집음, 틈을 덮음) | `times` |
+| `file` | 파일 전체: 조립 구조, 한도, 엔티티 id(`item`과 `part`는 `null`) | `times` |
+
+`times`는 그 문제가 나온 횟수입니다(읽지 못한 부품은 배치마다 그렇다고 알림). `faces`는 면에 관한 두
+code에만 줍니다. 이 표에 없는 code는 나중 커널과 함께 올 수 있으며, Studio는 그것을 `message`로 보입니다.
+ 목록은 솔리드마다 `name`, `color`, `layer`, `hidden`, `instance`,
+`unit`도 줍니다(4.6절과 10절).
 
 ### 4.6 IGES
 
-고정 커널은 IGES 5.3을 같은 뜻의 STEP 교환으로 바꿔 STEP 읽기로 읽습니다(`iges_import`). 그래서 목록, 바디,
-제품 트리, 거부는 STEP의 모양(4.1절에서 4.5절)이며, 다른 읽기는 더하지 않습니다. Studio가 받는 것:
+고정 커널은 IGES 5.3을 같은 뜻의 STEP 교환으로 바꿔 STEP 읽기로 읽습니다(`iges_import`). 작업기는 IGES 파일을
+자신의 요청 `--iges-list`(STEP 요청의 프로토콜)로 나열하며, 그 응답은 다시 쓴 교환에 대한 `--step-list`의 것에
+`"format": "iges"`와 솔리드마다 `"names"`를 더한 것입니다. `"de"`는 IGES 번호로 부르는 솔리드, `"translation"`은
+다시 쓴 교환으로 부르는 솔리드입니다(아래). 그래서 바디, 제품 트리, 거부는 STEP의 모양(4.1절에서 4.5절)이며,
+다른 읽기는 더하지 않습니다. Studio가 받는 것:
 
 | IGES | 읽는 뜻 |
 |---|---|
 | 186 manifold solid B-rep | 솔리드 |
 | 144 trimmed와 143 bounded 곡면 | 함께 쓰는 모서리로 꿰맨 셸의 면. 닫힌 셸은 솔리드, 아니면 열린 바디(`open`, 4.4절) |
-| 124 변환 행렬 | 배치, 강체만(대칭이나 축척은 `placement`, 4.2절) |
+| 124 변환 행렬 | 배치. 엔티티가 쓰는 모든 124는 강체여야 함(대칭이나 축척은 `placement`, 4.2절) |
 | 314 색 정의와 디렉터리 항목의 색 번호 | `appearance.color` |
-| 406 form 15(이름)와 디렉터리 항목의 라벨 | `name` |
-| 402 연관, 308 subfigure 정의, 408 singular subfigure instance | 제품 트리(4.2절) |
+| 406 form 15(이름), 없으면 308 자신의 이름, 없으면 디렉터리 항목의 라벨 | `name` |
+| form 1, 7, 14, 15의 402 연관, 308 subfigure 정의, 408 singular subfigure instance | 제품 트리(4.2절) |
 | Global 매개변수 14와 15(단위 표지와 단위 이름) | 길이 단위. STEP처럼 밀리미터로 바꿈 |
 
 읽지 않는 것: 레벨(디렉터리 항목의 레벨 번호와 406 form 3 목록). 그래서 바디의 층은 `null`입니다. form 0의
@@ -178,8 +197,10 @@ Studio가 모르는 code는 그 message로 보입니다. 목록은 솔리드마�
 
 **읽은 단위.** 목록과 응답이 주는 모든 길이는 파일 단위에서 바꾼 밀리미터입니다. 목록은 솔리드마다 읽은
 단위 `unit`(`"mm"`이나 `"in"` 같은 것)도 주지만, 작업기가 알 때만 주고 모르면 `null`이므로 Studio는 알 때만
-보입니다. IGES는 Global 매개변수로 알려 주고, STEP은 고정 커널이 기록을 남기지 않으므로 작업기가 파일을 직접
-읽기 전까지 `null`입니다(갈래 B).
+보입니다. IGES는 Global 매개변수로 알려 줍니다. 단위 표지(14)가 유효하면 그것이 정하고, 아니면 알려진 단위 이름(15)이
+정합니다. `unit`은 `"in"`, `"mm"`, `"ft"`, `"mi"`, `"m"`, `"km"`, `"mil"`, `"um"`, `"cm"`, `"uin"` 가운데
+하나이고, 아니면 `null`입니다(그때 커널은 밀리미터로 읽고 경고함). STEP은 고정 커널이 기록을 남기지 않으므로
+작업기가 파일을 직접 읽기 전까지 `null`입니다(갈래 B).
 
 ## 5. 해석용 정리 형상(8c단계)
 
@@ -382,7 +403,7 @@ Q5). `"op": "merge_faces"`를 가진 문서는 다른 모르는 명령처럼 `CA
 ## 10. 작업기 프로토콜 11
 
 프로토콜 11은 프로토콜 10의 요청과 응답([7c단계 1.1절](cad_stage7c.md))을 지키고 다음을 더합니다. 재생에서 5절과
-6절의 형상. `--step-list`(STEP과 IGES 파일)에서 솔리드마다 `name`, `color`, `instance`, `hidden`, `layer`,
+6절의 형상. `--step-list`와 `--iges-list`(4.6절)에서 솔리드마다 `name`, `color`, `instance`, `hidden`, `layer`,
 `unit`과 4.4절의 열린 셸 키, 4.5절의 구조화된 `warnings`, 파일의 제품 트리(마디마다 이름, mm로 본 변환, 자식).
 그리고 5절과 6절의 응답(`repaired`, `defeature`의 묶음, 둘러싼 영역과 공동의 면). Studio와 Python 쪽은 전처럼
 프로토콜 11과 고정 커널을 확인합니다.
