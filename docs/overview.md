@@ -28,7 +28,7 @@ mesh and slab-mode checks that tell you whether to trust them.
 <!-- capability-summary:begin -->
 - **78 capabilities** in the [capability table](capabilities.md): heat, electric conduction and Joule heating, electromagnetics, structures, acoustics, piezoelectricity, fluids and electrochemistry, plus user-defined weak forms.
 - **65 JSON document types**, run from Python or the command line, cover 52 of them; the other 26 are Python engines only.
-- **Studio** runs 36 of the 65 document types (26 capabilities fully), besides the studies of its CAD workspace.
+- **Studio** runs 39 of the 65 document types (27 capabilities fully), besides the studies of its CAD workspace.
 - Every row names its dimension, time behaviour and linearity and links the page with its validation.
 <!-- capability-summary:end -->
 

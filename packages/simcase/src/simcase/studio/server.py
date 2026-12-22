@@ -57,6 +57,8 @@ from . import model3d_api
 from . import magnetics2d_runs
 from . import shell_runs
 from . import physics2d_runs
+from . import form_api
+from . import frame_runs
 from . import multiphysics_api
 
 STATIC = Path(__file__).parent / "static"
@@ -1418,6 +1420,8 @@ model3d_api.install(app)     # its experimental 3D view: /api/model3d/display an
 magnetics2d_runs.install(app)  # 2D transient magnetics: /api/magnetics2d/run and /runs/...
 shell_runs.install(app)  # plates and shells: /api/shell/check, /api/shell/run and /runs/...
 physics2d_runs.install(app)  # 2D physics (adapters; flow first): /api/physics2d/...
+form_api.install(app)  # form descriptions from the slot table: /api/form/{type} and /api/form/convert
+frame_runs.install(app)  # 3D frames: /api/frame/check, /api/frame/run and /runs/...
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 

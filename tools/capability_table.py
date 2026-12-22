@@ -63,6 +63,7 @@ STUDIO_SOURCES = (
     ("simcase.studio.physics2d_flow", "TYPES", "items"),
     ("simcase.studio.physics2d_conjugate", "TYPES", "items"),
     ("simcase.studio.physics2d_porous", "TYPES", "items"),
+    ("simcase.studio.frame_runs", "TYPES", "items"),
 )
 STUDIO_DIR = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio"
 # Registered types that Studio's source names without running them, with where and why. Any other
