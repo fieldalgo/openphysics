@@ -516,24 +516,35 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
     }
     let prepared = prepare(text)?;
     let imp = step::read_for_list(&prepared.step)?;
+    // The STEP listing's reply (step::list_reply): the same keys, `measure_reliable` and the structured
+    // `issues` included, for the translation's solids.
     let mut reply = step::list_reply(&imp, step::PROTOCOL);
-    // The translated solids whose part the kernel's check fails (its import report's "needs repair",
-    // by item): their measures are not to be trusted.
-    let report = imp.report.settled().unwrap_or_else(|| imp.report.clone());
-    let failing: std::collections::HashSet<u64> =
-        report.issues.iter().filter(|i| i.kind == kernel::IssueKind::NeedsRepair).filter_map(|i| i.item).collect();
     reply["format"] = json!("iges");
     let mut warnings = prepared.warnings.clone();
     if let Some(w) = reply["warnings"].as_array() {
         warnings.extend(w.iter().filter_map(Value::as_str).map(String::from));
     }
     reply["warnings"] = json!(warnings);
+    // The translation's own warnings and the worker's notes, first, as whole-file issues (in the same order
+    // as their strings); the kernel's issues after them, their items the 186 DE numbers where the solids'
+    // are.
+    let mut issues: Vec<Value> =
+        prepared.warnings.iter().map(|w| step::issue("file", None, None, &[], json!({"times": 1}), w)).collect();
+    if let Some(found) = reply["issues"].as_array() {
+        for i in found {
+            let mut i = i.clone();
+            if let Some((de, _)) = i["item"].as_u64().and_then(|item| prepared.solids.get(&item)) {
+                i["item"] = json!(de);
+            }
+            issues.push(i);
+        }
+    }
+    reply["issues"] = json!(issues);
     if let Some(solids) = reply["solids"].as_array_mut() {
         for s in solids {
             unroot(s)?;
             s["unit"] = json!(prepared.unit);
             let item = s["item"].as_u64().unwrap_or(0);
-            s["measure_reliable"] = json!(!failing.contains(&item));
             match prepared.solids.get(&item) {
                 Some((de, _)) => {
                     s["item"] = json!(de);
