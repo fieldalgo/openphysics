@@ -1760,6 +1760,14 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [em_transient_eddy3d.md](../packages/simcase/em_transient_eddy3d.md)
 
+- **Item** ([Saturable iron: validation](../packages/simcase/em_transient_eddy3d.md#saturable-iron-validation)): Check: S4; Case: the two linear examples before and after; Threshold: arrays SHA-256 equal; summary: the old keys plus two, old values unchanged; Measured: arrays equal; **registered, not met** on the summary: `defaults_applied` lists `backward_euler_steps: 1` and the rod-step example, itself a 10 A current step from rest, now carries `W-CURRENT-STEP`; every other value is unchanged
+  - **Cause:** "`defaults_applied` lists `backward_euler_steps: 1` and the rod-step example, itself a 10 A current step from rest, now carries `W-CURRENT-STEP`"
+  - **Next action:** not documented
+  - **Impact:** 3D transient eddy currents (`em.transient_eddy3d`): not established: "old values unchanged"
+- **Item** ([Saturable iron: validation](../packages/simcase/em_transient_eddy3d.md#saturable-iron-validation)): Check: S11; Case: injected faults (J1 the curve not passed to the engine; J2 the peak over every tetrahedron); Threshold: each detected; Measured: J1 detected (λ error 0.92); J2 **registered, not met** on S6: on the example the rod holds the largest \|B\|, so both maxima coincide; detected by S6b (post hoc)
+  - **Cause:** "on the example the rod holds the largest \|B\|, so both maxima coincide"
+  - **Next action:** "detected by S6b (post hoc)"
+  - **Impact:** 3D transient eddy currents (`em.transient_eddy3d`): not established: "J2 **registered, not met** on S6"
 - **Item** ([Validation](../packages/simcase/em_transient_eddy3d.md#validation)): Injection: J2 the conductor's terminals swapped; Registered gate: K2 voltage error ≥ 1; Result: **registered, not met: K2 passes (3.1e-4)**. Swapping the terminals reverses both the current and the voltage of the port, so the impedance K2 compares is unchanged; K1 detects the swap (the arrays' SHA-256 differ), checked after the results
   - **Cause:** "Swapping the terminals reverses both the current and the voltage of the port, so the impedance K2 compares is unchanged"
   - **Next action:** not documented
