@@ -1,0 +1,66 @@
+# Verification collection: published problems to run yourself
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/verification_collection.md)
+
+Each problem here has a published answer and one short script that solves it and prints the computed value beside
+the published one. The scripts use only the public functions of `galerkin`. They are meant to be read: copy one and change
+the geometry to start your own model. More published problems are in
+[public-reference benchmarks](public_benchmarks.md); the table below lists both pages.
+
+## Run one
+
+From the repository root, in an environment with the packages installed ([getting started](../../getting-started/index.md)):
+
+```sh
+python examples/galerkin/verification_radiating_bar.py
+```
+
+- without an option it solves the full mesh ladder of this page;
+- `--quick` solves the shorter ladder of the test suite, `--smoke` only the coarsest mesh;
+- `--json FILE` also writes the numbers;
+- `python examples/galerkin/verification_common.py` lists the problems.
+
+## All problems by field
+
+"This page" links to a section below; the others are on the [public-reference benchmarks](public_benchmarks.md) page.
+
+| Field | Problem | Script |
+|---|---|---|
+| Structure | [NAFEMS LE1: elliptic membrane](public_benchmarks.md) | — |
+| Structure | [NAFEMS LE10: thick plate](public_benchmarks.md) | — |
+| Structure | [Measured warpage of a silicon strip with copper](public_benchmarks.md) | — |
+| Heat | [NAFEMS T2: a bar that radiates from its end](#nafems-t2-a-bar-that-radiates-from-its-end) (this page) | [`verification_radiating_bar.py`](../../../examples/galerkin/verification_radiating_bar.py) |
+| Heat | [NAFEMS T4: conduction with convection](public_benchmarks.md) | — |
+| Flow | [Schäfer–Turek 2D-1 and 3D-1Z: flow past a cylinder](public_benchmarks.md) | — |
+| Flow | [Lid-driven cavity at Re = 1000](public_benchmarks.md) | — |
+| Coupled | [Timoshenko bimetal strip](public_benchmarks.md) | — |
+| Coupled | [NAFEMS LE11: thermal stress in a solid](public_benchmarks.md) | — |
+
+## How to read the results
+
+- **Where a published value comes from.** Most original reports are sold or not freely available, and we did not read
+  them. Each section names the document the number was taken from. "The NAFEMS target quoted by ..." means that
+  document's quotation; it does not mean that NAFEMS checked this software. Only numbers are quoted.
+- **Criteria.** The tolerances and mesh ladders were fixed before the first run. A criterion outside its bound stays on
+  the page with its number and is listed in the [register](../../validation/registered-not-met.md). A change made after a result is
+  marked *post hoc* and does not change the verdict.
+- **Tests.** The gates are in `tests/galerkin/test_verification_*.py`. They run the `--quick` ladder with coarser bounds,
+  given in each section.
+- **Machine.** The numbers were computed on Linux, Python 3.12, one thread. Times are from that machine only.
+
+## Heat
+
+### NAFEMS T2: a bar that radiates from its end
+
+A 0.1 m bar (k = 55.6 W/(m K)) is held at 1000 K at one end. The other end radiates to 300 K with emissivity 0.98, and the
+sides are insulated. **Compared with the NAFEMS target 927 K quoted by the Abaqus Benchmarks Guide 2016, 4.3.2.**
+
+`solve_steady_heat` with `radiation` gives 927.004 K on 5, 10 and 20 elements. The temperature is linear along the bar, so
+every mesh gives the same number and it is the root of the end's heat balance.
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| T1-a: within 0.5 K of 927 K | 0.004 K | met |
+| T1-b: within 1e-6 K of the root of k (1000 − T)/L = ε σ (T⁴ − 300⁴) | 2e-12 K | met |
+
+The test runs the full case.
