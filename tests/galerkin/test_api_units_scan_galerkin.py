@@ -1131,6 +1131,34 @@ def _fsi_steady():
         relative_tolerance=1e-6)
 
 
+def _st_venant_kirchhoff_dynamic():
+    import numpy as np
+    from galerkin.fsi import solve_st_venant_kirchhoff_dynamic_2d
+    from galerkin.mesh import rectangle_mesh
+    mesh = rectangle_mesh(1.0, 0.1, 4, 1)
+    n = len(mesh.nodes) + len(np.unique(np.sort(np.concatenate([mesh.triangles[:, [0, 1]], mesh.triangles[:, [1, 2]],
+                                                               mesh.triangles[:, [2, 0]]]), axis=1), axis=0))
+    return solve_st_venant_kirchhoff_dynamic_2d, dict(
+        mesh=mesh, youngs_modulus=1e6, poisson_ratio=0.3, mass_density=1000.0, time=np.array([0.0, 0.01, 0.02]),
+        prescribed_displacement={"left": (0.0, 0.0)}, body_force_density=(0.0, -10.0), force_per_depth=np.zeros((n, 2)),
+        initial_displacement=np.zeros((n, 2)), initial_velocity=np.zeros((n, 2)))
+
+
+def _fluid_boundary_force_history():
+    import numpy as np
+    from galerkin.fsi import fluid_boundary_force_history, region_submesh
+    from galerkin.transient_navier_stokes import solve_transient_navier_stokes
+    from fsi_cases import flow_conditions
+    fluid, _map = region_submesh(_fsi_benchmark_mesh(), "fluid")
+    inflow = flow_conditions(0.2)["inflow"]
+    bc = dict(flow_conditions(0.2), inflow=lambda x, y, t: inflow(x, y), interface=(0.0, 0.0))
+    flow = solve_transient_navier_stokes(fluid, mass_density=1000.0, dynamic_viscosity=1.0, time=np.array([0.0, 0.1]),
+                                         initial_velocity=lambda x, y: np.zeros(np.shape(x) + (2,)),
+                                         prescribed_velocity=bc)
+    return fluid_boundary_force_history, dict(result=flow, tags=("cylinder", "interface"), mass_density=1000.0,
+                                              dynamic_viscosity=1.0)
+
+
 def _fluid_boundary_force():
     from galerkin.fsi import fluid_boundary_force, region_submesh
     from galerkin.navier_stokes import solve_navier_stokes
@@ -1499,7 +1527,8 @@ def _transient_navier_stokes():
     _solve, arguments = _stokes()
     size = p2.space(arguments["mesh"]).size
     return solve_transient_navier_stokes, dict(arguments, mass_density=1e-6, time=np.array([0.0, 0.1, 0.2]),
-                                               initial_velocity=np.zeros((size, 2)))
+                                               initial_velocity=np.zeros((size, 2)),
+                                               mesh_displacement=np.zeros((3, len(arguments["mesh"].nodes), 2)))
 
 
 def _waveguide_modes():
@@ -2025,6 +2054,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # steady 2D FSI (2026-12-22)
                 "galerkin.fsi:solve_st_venant_kirchhoff_2d": _st_venant_kirchhoff,
                 "galerkin.fsi:solve_fsi_steady_2d": _fsi_steady,
+                "galerkin.fsi:solve_st_venant_kirchhoff_dynamic_2d": _st_venant_kirchhoff_dynamic,
+                "galerkin.fsi:fluid_boundary_force_history": _fluid_boundary_force_history,
                 "galerkin.fsi:fluid_boundary_force": _fluid_boundary_force,
                 # 3D Navier–Stokes (2026-12-15)
                 "galerkin.navier_stokes3d:solve_navier_stokes_3d": _navier_stokes_3d,

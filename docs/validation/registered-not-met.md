@@ -126,6 +126,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Adaptive 3D steady heat (a posteriori error estimate and newest-vertex bisection): not established: "B-E′ uniform E slope (theory -2/9); Registered: in [-0.26, -0.18]"
 
+### [ale_navier_stokes.md](../packages/galerkin/ale_navier_stokes.md)
+
+- **Item** ([Validation](../packages/galerkin/ale_navier_stokes.md#validation)): **Input refusals (I).** The following are refused with messages that name the argument (met): a `mesh_displacement` of the wrong shape, a non-finite one, a motion that inverts a triangle (the triangle and the time index are named), and text. The registered refusal of a motion that moves a node of a prescribed-velocity boundary "without a matching boundary velocity" is **registered, not met**. It is not implemented: a mesh may slide along a no-slip wall, so the mesh and fluid velocities may legitimately differ there. A correct rule would compare the normal components only, and is left for the coupling stage.
+  - **Cause:** "It is not implemented: a mesh may slide along a no-slip wall, so the mesh and fluid velocities may legitimately differ there"
+  - **Next action:** "A correct rule would compare the normal components only, and is left for the coupling stage"
+  - **Impact:** 2D Navier–Stokes flow on a moving mesh (arbitrary Lagrangian–Eulerian): not established: "a motion that moves a node of a prescribed-velocity boundary"
+
 ### [axisymmetric_tm0.md](../packages/galerkin/axisymmetric_tm0.md)
 
 - **Item** ([Validation](../packages/galerkin/axisymmetric_tm0.md#validation)): Case: L1 axis patch, V = z, f = 1 Hz to 1 GHz; Gate: after the `omega^2` extrapolation ≤ 1e-8; direct ≤ 2 (kL)^2 + 1e-8; Measured: 3.6e-15 to 3.7e-12 up to 100 MHz; **registered, not met: 3.7e-8 > 1e-8 at 1 GHz** (the O((kL)^4) remainder of the field); direct within the bound everywhere
@@ -611,6 +618,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The difference is exactly the shear term E/(4κG)(h/L)², which a correct Timoshenko element keeps"
   - **Next action:** not documented
   - **Impact:** 3D frames: beams and truss bars: not established: "cantilever, L/h = 1000, against Euler–Bernoulli"
+
+### [fsi.md](../packages/galerkin/fsi.md)
+
+- **Item** ([Solid dynamics](../packages/galerkin/fsi.md#solid-dynamics)): - The frequency (bound 0.5 %) is **registered, not met**. Our frequency over the last period on B3 is 1.0911 Hz.
+  - **Cause:** "The start from rest excites higher modes besides the first, so a frequency taken from one period carries that spread"
+  - **Next action:** not documented
+  - **Impact:** Steady 2D fluid–structure interaction: not established: "The frequency (bound 0.5 %) is **registered, not met**"
 
 ### [homogenization.md](../packages/galerkin/homogenization.md)
 
