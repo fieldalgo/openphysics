@@ -836,8 +836,8 @@ at the swept study's order.
 
 Refusals, in the reader, with S the path `/studies/<i>`:
 
-1. `CAD_SCHEMA` at `S/element_order`: the key on another study kind (`heat`, `transient_heat`,
-   `electric`, `joule`), on a document of version 15 or earlier (an unknown key there, as before), a value
+1. `CAD_SCHEMA` at `S/element_order`: the key on another study kind (`transient_heat`, `electric`,
+   `joule`, `sweep`), on a document of version 15 or earlier (an unknown key there, as before), a value
    that is not a whole number, or the key out of order;
 2. `CAD_RANGE` at `S/element_order`: a whole number other than 1 or 2.
 
@@ -868,13 +868,14 @@ conditions. Curved (isoparametric) elements are not in this version.
 | `thermo_structural` without `heat` (its own steady heat) | solved; heat and structure both second order |
 | `thermo_structural` with `heat` (a `transient_heat` or `joule` study) | refused `CAD_ELEMENT_ORDER` `heat_study`: the named study is solved at order 1 and the engine's transient thermo-elasticity takes order 1 only |
 | `coupling.thermoelastic` true (version 14) | refused as above, since it needs a transient heat study |
-| a material table (version 14: E(T), α(T), or k(T) for the study's own heat solve) on a body the study reads | refused `CAD_ELEMENT_ORDER` `tables` |
+| a material table (version 14: E(T) or α(T); version 14 has no table of the thermal conductivity) on a body the study reads | refused `CAD_ELEMENT_ORDER` `tables` |
 | heat and structure on different meshes (version 15: the resolved `heat_mesh` differs from `mesh`) | refused `CAD_ELEMENT_ORDER` `meshes`: section 9.2's transfer is P1 |
 | reuse of a stored stage (stage 7d-2) | `element_order` enters the solve key of each unit it changes (heat and structure) and the factorization key, so an order 1 stage never serves an order 2 run, nor the reverse |
 
 `CAD_ELEMENT_ORDER` (new) is a run-time refusal at `/studies/<i>/element_order`, with `params`
 `{"reason", "element_order": 2}`, and with `"study"` (the named heat study's ID) for `heat_study` and
-`"bodies"` and `"properties"` for `tables`. It comes after the material checks (version 11 section 9, step 4) and before
+`"bodies"` (the IDs of the bodies with a table) and `"properties"` (the property keys tabled, such as
+`"young_modulus"`) for `tables`. It comes after the material checks (version 11 section 9, step 4) and before
 the anchor check. One reason is given per refusal: the first that applies, in the order `heat_study`,
 `tables`, `meshes` (the coordinator's decision, Q16), so that the server and Studio agree. Studio shows it
 before a run, as it shows the other run-time refusals, and the estimate route answers with it. The shared
@@ -882,8 +883,9 @@ fixture `tests/simcase/cad_v16_element_order.json` holds a document for each rea
 with the answer both sides give.
 
 **Planned, not promised** (the coordinator's order, Q16): after this section lands, the combinations come in
-this order, each once track C has solved it against a reference: material tables (E(T), α(T), k(T)) at order
-2, then a steady `heat` study of its own at order 2, then a transient heat study, then the transfer between
+this order, each once track C has solved it against a reference: material tables (E(T), α(T), and a table of
+the thermal conductivity when one exists) at order 2, then the run's steady heat on its own at order 2 (the
+heat run without a study, which takes no study key today), then a transient heat study, then the transfer between
 different meshes.
 
 ### 15.4 The solve
