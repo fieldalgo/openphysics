@@ -225,6 +225,9 @@ The tests assert the met clauses only; the assertions of the unmet ones are kept
 ## Limits
 
 - **Angles.** Whole pitches only (locked step); no interpolation (mortar or moving band) between pitches.
+- **Current steps.** A current step into a winding gives an impulse in `induced_voltage`, and with BDF2 a false one of the opposite
+  sign in the second step: 1 and −0.5 of `L I/dt` after a step at `time[0]`, 1.5 and −0.5 after a later one (checked on SL at rest);
+  backward Euler gives 1 and 0. See the [transient solver's limits](transient_eddy_current.md#limits).
 - **Torque accuracy.** On the default (uniform) meshes the Arkkio torque has the mesh-orientation offset described
   above; build both meshes with `diagonals="alternating"`. The exact cancellation needs a machine that is itself
   symmetric about a node line; for a skewed or asymmetric design the alternating split removes the mesh's chirality,
