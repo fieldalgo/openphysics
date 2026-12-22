@@ -95,20 +95,26 @@ export function createCadHeatControls(){
   const warning=cadContactWarning(cadContacts.flags());
   if(warning){const w=element('p','');w.id='cad-contact-unconfirmed';w.dataset.code=warning.code;cadText(w,cadContactWarningText(warning));box.append(w);}
   // version 12 (cad_document_v12.md section 8): the calibrated size, memory and time before a run
-  if(doc.version>=12){
-   const key=JSON.stringify([study?.id??null,runSettings()]),same=estimate&&estimate.doc===doc&&estimate.key===key;
-   const ask=element('button',word('Estimate size','크기 추정'));ask.type='button';ask.id='cad-study-estimate';ask.disabled=busy||isChecking();
-   const out=element('p','');out.id='cad-study-estimate-text';out.setAttribute('role','status');
-   if(same&&estimate.words){cadText(out,estimate.words);out.dataset.refused=String(!!estimate.refusal);}
-   // version 14 (cad_document_v14.md section 9): the time warning, beside the estimate; it does not block the run
-   const warn=same&&estimate.warning?element('p',''):null;
-   if(warn){warn.id='cad-study-estimate-warning';warn.className='cad-estimate-warning';warn.dataset.key=estimate.warning.key;cadText(warn,estimate.warning);}
-   ask.onclick=async()=>{ask.disabled=true;const settings=runSettings(),ran=doc;
-    const r=await estimateCadRun({post:ctx.request,doc:ran,study,settings});
-    estimate={doc:ran,key:JSON.stringify([study?.id??null,settings]),...r};ctx.render();};
-   box.append(ask,out);if(warn)box.append(warn);
-  }
+  if(doc.version>=12)box.append(...estimateRow(ctx,doc,study,word,isChecking,runSettings,'cad-study'));
   return box;
+ }
+ /**
+  * The Estimate size button and its answer (cad_document_v12.md section 8) for a run of `study`, or of the steady
+  * heat without one (study null: the estimate route takes no study, as the run); ids under `prefix`. The answer is
+  * kept while the document, the study and the run settings stay the same.
+  */
+ function estimateRow(ctx,doc,study,word,isChecking,runSettings,prefix){
+  const key=JSON.stringify([study?.id??null,runSettings()]),same=estimate&&estimate.doc===doc&&estimate.key===key;
+  const ask=element('button',word('Estimate size','크기 추정'));ask.type='button';ask.id=`${prefix}-estimate`;ask.disabled=busy||isChecking();
+  const out=element('p','');out.id=`${prefix}-estimate-text`;out.setAttribute('role','status');
+  if(same&&estimate.words){cadText(out,estimate.words);out.dataset.refused=String(!!estimate.refusal);}
+  // version 14 (cad_document_v14.md section 9): the time warning, beside the estimate; it does not block the run
+  const warn=same&&estimate.warning?element('p',''):null;
+  if(warn){warn.id=`${prefix}-estimate-warning`;warn.className='cad-estimate-warning';warn.dataset.key=estimate.warning.key;cadText(warn,estimate.warning);}
+  ask.onclick=async()=>{ask.disabled=true;const settings=runSettings(),ran=doc;
+   const r=await estimateCadRun({post:ctx.request,doc:ran,study,settings});
+   estimate={doc:ran,key:JSON.stringify([study?.id??null,settings]),...r};ctx.render();};
+  return warn?[ask,out,warn]:[ask,out];
  }
  // runSettings: the run settings shown (the mesh controls' settings()); a version 6 run takes its
  // materials, sources and conditions from the document (cad_document_v6.md section 9)
@@ -157,6 +163,8 @@ export function createCadHeatControls(){
    const s=runSettings();
    form.append(element('p',word('Run settings','실행 설정')+' · h = '+format(s.h_mm)+' mm'+(s.curve_tolerance_mm?' · '+word('curve tolerance','곡선 허용오차')+' '+format(s.curve_tolerance_mm)+' mm':'')),button);
    section.append(form);
+   // stage 8: the steady heat's own size, memory and time before it runs, as a study run has them
+   if(doc.version>=12){const row=document.createElement('div');row.id='cad-heat-estimate-row';row.append(...estimateRow(ctx,doc,null,word,isChecking,runSettings,'cad-heat'));section.append(row);}
    // stage 7c section 1.5: the unconfirmed contact pairs, beside the run; it never blocks
    const warning=cadContactWarning(cadContacts.flags());
    if(warning){const w=element('p','');w.id='cad-heat-contact-unconfirmed';w.dataset.code=warning.code;cadText(w,cadContactWarningText(warning));section.append(w);}
