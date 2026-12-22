@@ -527,7 +527,9 @@ defeature removes, needs the box *I have checked this change* before **Apply**.
   tolerance it leaves is within the bound the contract excuses (question Q14), and is refused as invalid beyond it.
 - **Enclosure** (`enclosure`): a box, cylinder or sphere around all bodies or the ones ticked, with one margin
   or, for a box, one per side, for a cylinder a radial and two axial margins about an axis; *Leave out the
-  enclosed bodies* is on by default.
+  enclosed bodies* is on by default. Under the face list, *Select the outer faces of enclosure5 (body6, 6)* selects an
+  enclosure's outer faces in one click (with Shift or Ctrl it adds them to the selection), for a condition on the
+  outside of an air region.
 - **Cavity** (`cavity`): the hollow body and the void, counted from 1 (stored from 0), with the body's number of voids
   from the model reply ("of N").
 
