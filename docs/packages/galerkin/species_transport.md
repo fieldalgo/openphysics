@@ -111,6 +111,7 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
   `maximum_cell_peclet_number`, `iteration_count` and `relative_residual`.
 - A `time` sequence gives a `TransientSpeciesTransportResult`: `time`, `states` (one steady-type result per output
   time), `step_sizes`, `accepted_steps`, `rejected_steps` and `balance` over the run.
+- `InflowWithoutInletValueWarning` (a `UserWarning`) names inflow boundaries without an inlet value; see Limits.
 - `species_transport_residual(mesh, *, concentration, ...)` returns the steady residual, its Jacobian and the free
   unknowns for a given state, for checks and for polishing a solution.
 
@@ -120,9 +121,12 @@ The cases, references and bounds were registered before the code, with two amend
 orders and the separate balance terms (amendment 1), and strip meshes refined in both directions (amendment 2). The
 closed forms are in [`refsol.reacting_species`](../galerkin-refsol/reacting_species.md), each checked there against an
 independent SciPy solution. The tests are `tests/galerkin/test_species_transport_*.py` and
-`tests/galerkin/test_crosscheck_skfem_species_transport.py`; V4 and V6 are marked slow. V7's temporal series and V8 run
-for more than an hour each on one core, so they are study runs, `studies/species_transport_long_runs.py`, outside
-required CI; their judged numbers are below.
+`tests/galerkin/test_crosscheck_skfem_species_transport.py`; V4 is marked slow. V6, V7's temporal series and V8 take
+from minutes to hours on one core, so they are judged by hand with `studies/species_transport_long_cases.py`, outside
+required CI, and their rows below give the values measured there. The tests keep one short case of each as a
+regression check, marked slow: V6 on 600 × 12 cells (1.55%, against the registered 3%), V8 for a quarter revolution on
+nx = 64 (L2 0.0355 ≤ 0.05, minimum ≥ −1% of the peak) and V7's temporal order on nx = 16 against T/256 (2.03 and 2.08,
+in the registered band). Their bounds are for regression and are not the judgment; the study runs are.
 
 The results below were measured on 2026-12-22 on the code that adds this page, Linux x86-64, CPython 3.13, under
 `OPENBLAS_CORETYPE=Haswell`; the same tests pass under `SkylakeX`. Orders are log2 of the error ratio over the last
@@ -135,9 +139,9 @@ two pairs of levels, and each level halves h.
 | V3 | Series A → B → C and reversible A ⇌ B in a slab | L2 order in [1.85, 2.15]; finest L2 ≤ 1e-3 | orders 2.00; finest B 3.8e-6: met |
 | V4 | Fisher–KPP front, D = 1e-4 m²/s, k = 1 1/s | least-squares speed over 20–40 s within 1.5% of 2√(Dk) of the three-term reference's; min ≥ −1e-6 | 0.0194704 against 0.0196569 m/s, 0.93%; min 0: met |
 | V5 | Robertson kinetics, well mixed, against Radau | A, C ≤ 1e-4, B ≤ 1e-3; spread ≤ 1e-12; ≤ 2000 steps; element closure ≤ 1e-12 | 6.9e-5, 6.9e-5, 2.0e-5; 9.3e-15; 653 accepted, 2 rejected; 1.1e-13: met |
-| V6 | Taylor–Aris dispersion, Pe = 20, 1600 × 16 cells | D_eff within 3% | 2.879e-6 against 2.905e-6 m²/s, 0.89%: met |
-| V7 | Manufactured, three species, anisotropic and region-wise D, non-solenoidal velocity, A + B ⇌ C with Arrhenius rates, every boundary type | L2 order in [1.85, 2.15], H1 in [0.9, 1.1], with and without SUPG; temporal order in [1.85, 2.15] | 2.000 and 1.000 for A, B and C, both: met; temporal (study run): still running when this page was written; its result follows in the next change |
-| V8 | Rotating Gaussian, one revolution, SUPG | L2 at nx = 128 ≤ 0.10; order over 64, 128, 256 ≥ 1.4; min ≥ −1% of the peak | L2 0.0883, 0.0152, 0.00268, order 2.50; minimum −0.32% (nx = 64): met (study run, 85 min). Without SUPG, reported only: L2 3.6e-3 at nx = 128, minimum −2.8e-7, cell Péclet up to 244 |
+| V6 | Taylor–Aris dispersion, Pe = 20, 1600 × 16 cells | D_eff within 3% | measured in studies: 2.879e-6 against 2.905e-6 m²/s, 0.89%: met |
+| V7 | Manufactured, three species, anisotropic and region-wise D, non-solenoidal velocity, A + B ⇌ C with Arrhenius rates, every boundary type | L2 order in [1.85, 2.15], H1 in [0.9, 1.1], with and without SUPG; temporal order in [1.85, 2.15] | 2.000 and 1.000 for A, B and C, both: met; temporal, measured in studies: still running when this page was written; its result follows in the next change |
+| V8 | Rotating Gaussian, one revolution, SUPG | L2 at nx = 128 ≤ 0.10; order over 64, 128, 256 ≥ 1.4; min ≥ −1% of the peak | measured in studies: L2 0.0883, 0.0152, 0.00268, order 2.50; minimum −0.32% (nx = 64): met (85 min). Without SUPG, reported only: L2 3.6e-3 at nx = 128, minimum −2.8e-7, cell Péclet up to 244 |
 | V8b | Outflow layer, cell Péclet 10, 50 × 1 strip of square cells | SUPG: nodal values within [0, 1] by 1e-3, nodal error ≤ 1e-2; Galerkin: a node below 0 is the expected observation | SUPG: min −0.1375, max nodal error 0.1925: **registered, not met**; Galerkin min −1.392: observed as expected |
 | V9 | scikit-fem, same discretization, A + B ⇌ C, mass transfer and a surface reaction, with and without SUPG | max \|Δc\|/max\|c\| ≤ 1e-9 | 9.6e-16 and 3.6e-12: met |
 | V10 | Balances | closure ≤ 1e-10 of the largest term; element ≤ 1e-12; heat integral ≤ 1e-12 | at most 5.3e-13; 1.1e-13; equal: met |
@@ -148,7 +152,7 @@ V8b cause: the nodal exactness of SUPG is a 1D property. On the triangulated str
 is not uniform across the strip: at x = 0.98 the bottom node is −0.1375 and the top node +0.1925, against the exact
 2e-9. With four elements across, the nodes are −0.1707 and +0.1664. τ in the run equals the registered formula,
 9.0e-3, and the same τ on a 1D line of linear elements gives nodal values exact to 1.8e-16
-(`species_transport_long_runs.py v8b-1d`), so the parameter is the nodally exact one and the miss is the 2D effect:
+(`species_transport_long_cases.py v8b-1d`), so the parameter is the nodally exact one and the miss is the 2D effect:
 the error sits in the outflow layer, in the last column of nodes before the outflow boundary, with opposite signs at
 the two edges of the strip. Next action: a crosswind or element-diagonal-aware τ, registered as a stage-2 case, without changing this
 bound.
@@ -172,8 +176,12 @@ the judged runs; that change is post hoc and is reported here.
 
 - **Diluted species only:** no migration (use `electrochemistry`), no Maxwell–Stefan, no porous retardation.
 - **Advective form:** at an inflow boundary, give the concentration or a Danckwerts mass-transfer condition. A natural
-  (zero diffusive flux) condition at an inflow boundary is not coercive in this form, and Newton can stall there.
-- **SUPG:** nodal exactness for outflow layers holds in 1D only; see V8b. At cell Péclet above 1 without SUPG, the
-  solution oscillates, and the result reports its minimum.
+  (zero diffusive flux) or flux condition at an inflow boundary is not coercive in this form, and Newton can stall
+  there. Before solving, `solve_species_transport` warns with `InflowWithoutInletValueWarning`, naming each tagged
+  boundary where the velocity enters (u·n < 0) and the species that have neither a prescribed concentration nor a
+  mass transfer there.
+- **SUPG:** nodal exactness for outflow layers holds in 1D only. With SUPG on, negative concentrations can remain in
+  an outflow layer: in V8b the minimum is −14% of the maximum. Resolve the layer with the mesh, or check
+  `minimum_concentration` and `negative_node_count`. At cell Péclet above 1 without SUPG, the solution oscillates.
 - **Heat:** one way only; there is no two-way thermal coupling or thermal runaway in stage 1.
 - **P1, planar 2D only;** no axisymmetric form.

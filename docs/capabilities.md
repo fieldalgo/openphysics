@@ -103,7 +103,8 @@ Studio runs those documents. The last column links the page that holds its valid
 | Two-phase flow with surface tension (level set) | 2D | transient | nonlinear | `level_set` | Python only | no | [page](packages/galerkin/level_set.md#validation) |
 | Darcy flow in porous media | 2D | steady, transient | linear | `porous_flow` | `flow.darcy2d`, `flow.darcy_transient2d` | partly | [page](packages/simcase/porous2d.md#validation) |
 | Fluid-structure interaction | 2D | steady | nonlinear | `fsi` | Python only | no | [page](packages/galerkin/fsi.md#validation) |
-| **Electrochemistry** | | | | | | | |
+| **Chemistry** | | | | | | | |
+| Transport of diluted species with reactions | 2D | steady, transient | nonlinear | `species_transport` | Python only | no | [page](packages/galerkin/species_transport.md#validation) |
 | Current distribution (dilute transport, Butler-Volmer) | 2D | steady, transient | nonlinear | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | no | [page](packages/galerkin/electrochemistry.md#validation) |
 | **General** | | | | | | | |
 | User-defined PDEs as weak forms | 2D, 3D | steady | linear | `weak_form` | Python only | no | [page](packages/galerkin/weak_form.md#validation) |
