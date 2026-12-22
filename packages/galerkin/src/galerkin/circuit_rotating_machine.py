@@ -235,14 +235,14 @@ class _TurningField:
         y = np.stack([self._values(c, k, none, d) for d in np.eye(len(self.scale))], axis=1)
         return self.depth*(y.T @ (self.stiffness @ y))
 
-    def interruption(self, k, before, after, earlier, now, largest):
+    def interruption(self, k, change, drives, before, earlier, largest):
         """The winding currents alone, with their energies at the position of step k: the magnets keep theirs."""
-        change, static = self._unit_energy(self.coefficient, k), self._unit_energy(0.0, k)
+        response, static = self._unit_energy(self.coefficient, k), self._unit_energy(0.0, k)
 
         def energy(matrix, i):
             return 0.5*float(i @ matrix @ i)
         past = [energy(static, i) for i in earlier.T]
-        return energy(change, now - earlier[:, -1]), past[-1], energy(static, now), max(past)
+        return energy(response, drives), past[-1], max(past)
 
 
 def _coupling_work(field, a, rate, shifts, dt):
