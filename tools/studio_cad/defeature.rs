@@ -545,6 +545,51 @@ fn refuse(reason: &str, message: impl Into<String>, params: Value) -> Error {
 /// How long the search for the groups the kernel cannot remove may take: well inside the replay's 20 s
 /// limit, so that a refusal names what it found (`"complete": false`) rather than ending in a timeout.
 pub const SEARCH_BUDGET: std::time::Duration = std::time::Duration::from_secs(8);
+/// What the search leaves of the request's time limit for the rest of the request and its reply.
+const AFTER_SEARCH: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// When the server stops this request (its time limit from the request's start), once the replay has
+/// read its document; unset outside a replay.
+static DEADLINE: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// Record the request's time limit: `limit_s` seconds from `started`, the limit the server applies
+/// (cad_document_v7.md section 10: 20 s plus 3 s per MiB of file text; 30 s plus 3 s per MiB for the
+/// replay for meshing, stage 7c).
+pub fn set_time_limit(started: std::time::Instant, limit_s: f64) {
+    let _ = DEADLINE.set(started + std::time::Duration::from_secs_f64(limit_s.max(0.0)));
+}
+
+/// The search's budget now: `SEARCH_BUDGET`, or less where the request has less time left (an import
+/// that took 15 s of a 20 s limit leaves the search 3 s, then `"complete": false`, not a timeout).
+fn search_budget() -> std::time::Duration {
+    budget_left(DEADLINE.get().map(|d| d.saturating_duration_since(std::time::Instant::now())))
+}
+
+/// The search's budget with `left` of the request's time still to run (`None`: no limit known).
+fn budget_left(left: Option<std::time::Duration>) -> std::time::Duration {
+    match left {
+        Some(left) => SEARCH_BUDGET.min(left.saturating_sub(AFTER_SEARCH)),
+        None => SEARCH_BUDGET,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn the_search_never_outlasts_the_request() {
+        assert_eq!(budget_left(None), SEARCH_BUDGET);
+        // a fresh 20 s replay: the whole 8 s
+        assert_eq!(budget_left(Some(Duration::from_secs(20))), Duration::from_secs(8));
+        // an import that took 15 s of 20: 5 s left, 3 s for the search, 2 s for the rest
+        assert_eq!(budget_left(Some(Duration::from_secs(5))), Duration::from_secs(3));
+        // past the margin or the limit: no search, `"complete": false` at once
+        assert_eq!(budget_left(Some(Duration::from_secs(1))), Duration::ZERO);
+        assert_eq!(budget_left(Some(Duration::ZERO)), Duration::ZERO);
+    }
+}
 
 /// Remove the groups of `target` that `keep` does not hold, all in one kernel face deletion (on a plate
 /// of 100 holes it takes 3 ms, where one deletion per group takes 29 s, each costing in proportion to
@@ -575,7 +620,7 @@ pub fn remove(target: &Solid, groups: &[Group], keep: &dyn Fn(usize) -> bool, na
         return Ok((target.clone(), json!({"groups": listed, "params": params})));
     }
     let made = kernel::delete_faces(&target.body, &faces_of(groups, &todo)).map_err(|e| {
-        let (failed, complete) = failing(&target.body, groups, &todo, e.to_string(), SEARCH_BUDGET);
+        let (failed, complete) = failing(&target.body, groups, &todo, e.to_string(), search_budget());
         let failed: Vec<Value> = failed
             .iter()
             .map(|(i, message)| {
