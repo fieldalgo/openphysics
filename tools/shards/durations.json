@@ -1232,6 +1232,8 @@
     "tests/galerkin/test_circuit_eddy_current.py": 56.0,
     "tests/galerkin/test_crosscheck_circuit_eddy_current.py": 6.5,
     "tests/galerkin/test_circuit_switching.py": 40.0,
-    "tests/galerkin/test_circuit_rotating_machine.py": 40.0
+    "tests/galerkin/test_circuit_rotating_machine.py": 40.0,
+    "tests/galerkin/test_circuit_eddy_current3d.py": 80.0,
+    "tests/galerkin/test_crosscheck_circuit_eddy_current3d.py": 1.0
   }
 }

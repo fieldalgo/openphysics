@@ -175,6 +175,6 @@ The new tests run in 52 s by default, single thread; the fine meshes are marked 
 - The direct sparse LU limits the mesh size as for the time-harmonic engine (see its
   [size limits](eddy_current_3d.md#size-limits)). There is no iterative solve.
 - Linear materials only. Not offered: motion, P2 edges, adaptive time steps, or external circuits beyond one
-  resistance per coil. Losses inside the strands are not modelled.
+  resistance per coil (use [`galerkin.circuit_eddy_current3d`](circuit_eddy_current_3d.md)). Losses inside the strands are not modelled.
 - An internal module: no unit surface or registry names yet.
 - Validated on Linux. Other platforms are checked by the project's platform tests.

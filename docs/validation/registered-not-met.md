@@ -179,6 +179,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Circuits coupled to 2D transient eddy currents: not established: "smallest dissipation"
 
+### [circuit_eddy_current_3d.md](../packages/galerkin/circuit_eddy_current_3d.md)
+
+- **Item** ([Validation](../packages/galerkin/circuit_eddy_current_3d.md#validation)): Id: V5; Check: The exact power identity of every step, W, T, A2, both schemes; Gate: ≤ 1e-11 of the largest energy; Measured: W, T 8.6e-14; **A2 2.9e-10: registered, not met**
+  - **Cause:** "The rest is the rounding of the small circuit system."
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "The exact power identity of every step, W, T, A2, both schemes"
+- **Item** ([Validation](../packages/galerkin/circuit_eddy_current_3d.md#validation)): Id: V7; Check: A current that ramped walls drive, cut, `L/R` of 1/10 step; 1/100 step; Gate: refused; accepted; Measured: **both accepted: registered, not met**
+  - **Cause:** "The field counts as one group, and the walls' own field is most of its energy."
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "A current that ramped walls drive, cut, `L/R` of 1/10 step"
+- **Item** ([Validation](../packages/galerkin/circuit_eddy_current_3d.md#validation)): Id: V8; Check: `"one"` against `"two"`, W with switch and diode: currents; identity; Gate: ≤ 1e-10; ≤ 1e-11; Measured: wire 2.1e-11, **resistor and diode 2.8e-10; 3.5e-11: registered, not met**
+  - **Cause:** "In V8 the node voltages across a resistance of 1.7e-7 Ohm round"
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "`"one"` against `"two"`, W with switch and diode: currents; identity"
+
 ### [circuit_rotating_machine.md](../packages/galerkin/circuit_rotating_machine.md)
 
 - **Item** ([Validation](../packages/galerkin/circuit_rotating_machine.md#validation)): Id: M4; Check: Phase currents against the lumped machine in 64 times finer steps, N = 192, second period, largest difference over the peak: S6; G3; Gate: ≤ 3e-2; Measured: 8.9e-3; **G3 0.40: registered, not met**

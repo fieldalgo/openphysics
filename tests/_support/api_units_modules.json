@@ -154,6 +154,7 @@
     "galerkin": [
       "galerkin.assembly",
       "galerkin.assembly3d",
+      "galerkin.circuit_eddy_current3d",
       "galerkin.core",
       "galerkin.core.backend",
       "galerkin.core.boundary",
