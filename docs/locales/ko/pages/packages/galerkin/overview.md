@@ -111,6 +111,7 @@
 | 직선 Timoshenko 보와 트러스 부재로 된 3D 골조: 단면(직사각형, 원, 관, I, 일반), 끝단 해제, 절점·선 하중, 온도; 정해석, 고유진동수, 선형 좌굴, 단면력과 섬유 응력 | `galerkin.frame3d.solve_frame_3d`, `solve_frame_modes_3d`, `solve_frame_buckling_3d`, `Member`, 단면 생성자 | [계약, 검증, 한계](frame3d.md) | — |
 | 압축성 Neo-Hookean, Mooney–Rivlin, Ogden 고체의 3D 대변형 정적 해석(전체 Lagrange, P1과 곧은 변 P2 사면체, 사하중, 선 탐색과 하중 단계를 쓰는 Newton) | `galerkin.hyperelasticity3d.solve_neo_hookean_3d`, `solve_hyperelastic_3d` | [계약, 검증, 한계](hyperelasticity3d.md) | — |
 | 하중 경로를 따르는 3D 고체의 소변형 J2(von Mises) 소성(선형 등방·운동 경화, 제하·역하중, P1과 곧은 변 P2 사면체) | `galerkin.plasticity3d.solve_j2_plasticity_3d` | [계약, 검증, 한계](plasticity3d.md) | — |
+| 3D 고체의 대변형 J2(von Mises) 소성(F = Fe Fp, 로그 탄성 변형률, 선형 등방 경화, 10절점 사면체의 평균 팽창) | `galerkin.finite_strain_plasticity3d.solve_finite_strain_j2_plasticity_3d` | [계약, 검증, 한계](finite_strain_plasticity3d.md) | — |
 | 2D 적응 정상 열(P1·P2, 잔차 오차 추정, Dörfler 표시, 호출자 메시 생성기로 재메시) | `galerkin.adaptive.solve_steady_heat_adaptive` | [계약, 검증, 한계](adaptive2d.md) | — |
 | 3D 적응 정상 열(P1 사면체, 잔차 오차 추정, Dörfler 표시, Kuhn 메시의 newest-vertex bisection) | `galerkin.adaptive3d.solve_steady_heat_adaptive_3d`, `kuhn_mesh` | [계약, 검증, 한계](adaptive3d.md) | — |
 | 영역별 전도도 스윕을 위한 축소 기저 정상 열(평면·3D P1, greedy 또는 POD, 엄밀한 오차 한계) | `galerkin.reduced_basis.AffineSteadyHeat`, `reduce_steady_heat` | [계약, 검증, 한계](reduced_basis.md) | — |

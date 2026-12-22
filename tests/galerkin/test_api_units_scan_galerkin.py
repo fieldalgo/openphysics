@@ -388,6 +388,17 @@ def _mooney_rivlin():
     return MooneyRivlin, dict(c01_fraction=0.5)
 
 
+def _finite_strain_j2_plasticity_3d():
+    from galerkin.finite_strain_plasticity3d import solve_finite_strain_j2_plasticity_3d
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(1, 1, 1, 1, 1, 1)
+    fixed = {(node, axis): 0.0 for node in mesh.boundary["x0"] for axis in range(3)}
+    return solve_finite_strain_j2_plasticity_3d, dict(
+        mesh=mesh, youngs_modulus=2e11, poisson_ratio=0.3, yield_stress=2.5e8, isotropic_hardening_modulus=1e9,
+        prescribed_displacement=fixed, body_force_density=(0., -1e3, 0.), traction={"x1": (1e3, 0., 0.)},
+        load_factors=[1.0])
+
+
 def _j2_plasticity_3d():
     from galerkin.mesh3d import box_mesh
     from galerkin.plasticity3d import solve_j2_plasticity_3d
@@ -1915,6 +1926,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.hyperelasticity3d:solve_hyperelastic_3d": _hyperelastic_3d,
                 "galerkin.hyperelasticity3d:MooneyRivlin": _mooney_rivlin,
                 "galerkin.plasticity3d:solve_j2_plasticity_3d": _j2_plasticity_3d,
+                # finite-strain J2 plasticity (2026-12-22)
+                "galerkin.finite_strain_plasticity3d:solve_finite_strain_j2_plasticity_3d": _finite_strain_j2_plasticity_3d,
                 "galerkin.thermoelasticity:TemperatureSnapshot": _snapshot,
                 "galerkin.thermoelasticity:freeze_temperature": _freeze,
                 "galerkin.thermoelasticity:solve_thermoelasticity": _thermoelasticity,

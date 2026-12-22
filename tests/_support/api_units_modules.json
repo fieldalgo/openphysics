@@ -93,7 +93,8 @@
       "galerkin.cohesive_zone2d",
       "galerkin.contact3d",
       "galerkin.hyperelasticity3d",
-      "galerkin.plasticity3d"
+      "galerkin.plasticity3d",
+      "galerkin.finite_strain_plasticity3d"
     ],
     "refsol": [
       "refsol",
