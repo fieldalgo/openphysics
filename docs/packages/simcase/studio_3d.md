@@ -870,11 +870,76 @@ temperature unknowns on that mesh before Run.
 - **Identity with the engine.** The route's arrays have the SHA-256 of `simcase.solve_conjugate_heat3d` on the
   route's kept mesh and of `simcase.run` on the same document.
 
-`thermal.conjugate2d` is a document kind for the command line and the API only; the Studio refuses it as headless.
+`thermal.conjugate2d` runs on the 2D physics page ([workspace](workspace.md)).
 
 Checks: `tests/simcase/test_studio_conjugate3d.py` (identity and the record, the surface fields against numpy, the
 menu refusal and the probe) and the screen's kind and session tests (`studio_model3d_session_kinds.cjs` and the
 other model3d session tests).
+
+### Steady flow (Stokes and Navier–Stokes)
+
+The 3D run also takes `flow.stokes3d` and `flow.navier_stokes3d`. They mesh as `thermal.steady3d` (Mesh 1 is shared
+and reused); the solve runs in a child process that **Cancel** ends, through `simcase.solve_flow3d` on the kept mesh.
+The keys and the engine's limits are those of [3D steady flow](flow3d.md).
+
+- **Bound and estimate.** After meshing, `simcase.check_flow3d` counts the tetrahedra after the corner split and
+  galerkin's unknowns. Studio solves at most **10,000 tetrahedra**; a larger mesh is refused before the solve
+  (`E-MESH-COUNT` at `mesh.element_size`) with the count, an element size that would fit, and that the document runs
+  as it is with Python (`simcase.run`) or the command line up to the engine's own limit of 300,000 unknowns. Below
+  the bound the run shows an estimate of the solve's memory and time, fitted to runs on one machine and labelled as
+  such: 115 MB + 0.19 MB (Stokes) or 0.21 MB (Navier–Stokes) per tetrahedron, and 0.25 s (Stokes) or 1.3 s
+  (Navier–Stokes) × (tetrahedra / 1000)^2.7. Near the bound a compact block takes about 100 s and 1.8 GB (Stokes),
+  and about 10 min and 2 GB (Navier–Stokes, five Newton steps); a slender duct takes less.
+- **Values.** Per boundary name its outward flow rate and the force on the fluid through it, the integral of σn over
+  its triangles (σ = −pI + μ(∇u + ∇uᵀ), n out of the fluid, a 6-point rule on each triangle from its tetrahedron's
+  P2 velocity and P1 pressure). The forces are approximate at a given mesh. For Stokes the force balance (the sum
+  of the forces and the body force) is shown with its size against the largest force; for Navier–Stokes no balance is
+  computed, because the momentum flux through the boundaries would have to be added. Also the mass balance (the sum
+  of the flow rates against the largest inflow), the pressure range and gauge, the viscous dissipation, the corner
+  tetrahedra split and, for Navier–Stokes, the Newton steps and the last residual.
+- **Fields.** |u| (the default), u_x, u_y, u_z (m/s) and p (Pa) at the nodes; the record keeps the five per surface
+  node (`flow-stokes3d-run-v1`, `flow-navier-stokes3d-run-v1`). The probe gives the P2 velocity and the P1 pressure
+  at the point.
+- **Cut.** A section x, y or z = const is cut through every tetrahedron. The velocity fields on it are the P2 field
+  of each point's tetrahedron (a point on a face two tetrahedra share takes the lower index; the field is continuous
+  there); the pressure is the exact P1 slice. Arrows draw the in-plane velocity on a regular grid (24 bases across
+  the cut's larger extent), each base inside a cut triangle (on an edge two triangles share, the lower tetrahedron
+  index), scaled so the longest is 0.9 of the grid spacing; the legend names their number and the longest in-plane
+  speed. A plane through a layer of mesh nodes takes each face lying in it once.
+- **Identity with the engine.** Every result array of the solve child has the SHA-256 of `simcase.solve_flow3d` on
+  the route's kept mesh and of `simcase.run` on the same document.
+
+Checks: `tests/simcase/test_studio_flow3d.py` (identity, 3D Couette through the route, the cut against galerkin's
+own P2 basis, the arrows' bases, a plane on a node layer, the bound, Cancel, peak memory against the estimate,
+time, the record fixture), `studio_model3d_flow3d.cjs` (the screen) and `tools/studio_browser/model3d_flow3d_browser.mjs`
+(a local browser check).
+
+Measured on the development machine (Linux x86_64, one OpenBLAS thread): the shipped Stokes duct (4,608
+tetrahedra) 15.9 s and 617 MB through the route, the shipped Navier–Stokes duct (6,144) 64.1 s and 905 MB; the
+compact block (9,216) 94.6 s and 1,824 MB (Stokes), 575 s and 2,028 MB (Navier–Stokes).
+
+The boundary forces are the direct integral of the stress, which carries the discretization error of the stress
+(and, where an inlet meets a no-slip wall, its singular shear). Registered, not met (2026-12-22): the force balance
+of the shipped Stokes duct within 1e-8 of the largest force (measured 1.5e-3 at 0.25 mm); on 3D Couette flow the
+forces are the closed forms within 2.3e-15 and balance to 3.1e-15.
+
+#### On the screen (steady flow)
+
+The heat page also has **Add Stokes flow** and **Add Navier–Stokes flow**; each replaces the model's physics entry
+with a notice that Undo answers.
+
+- **Tree.** The velocities in the document's order (the first one notes that it holds at edges it shares with a
+  later one), the tractions, the body force density and the fluid values (η and, for Navier–Stokes, ρ). Without a
+  velocity the kind's row says so and is marked; a row the check refuses is marked.
+- **Setup.** The type (switching keeps the conditions), a velocity (x, y, z in m/s or mm/s; a wall is 0, 0, 0) or a
+  traction (x, y, z in Pa, kPa or MPa) per boundary, the body force density (N/m³ or kN/m³), the dynamic viscosity
+  (Pa s) and, for Navier–Stokes, the mass density. A boundary takes a velocity or a traction, not both; a value
+  outside its form is refused in named words before the document changes.
+- **Run.** While it solves, the progress line gives the estimate. A **Colour by** menu of the five fields, the
+  values table and the cut with its arrows; the probe answers at the point.
+- **Projects.** The record is a version 2 session; the Studio of the previous release refuses such a file in its own
+  words. Compare takes a pair of one kind (flow rates, dissipation, largest pressure).
+- **Words.** The screen words join the English and Korean tables (the same keys); the screen shows the English ones.
 
 ## Cylinders and spheres
 

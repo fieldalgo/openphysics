@@ -42,6 +42,11 @@
 // C1: Conjugate heat (thermal.conjugate3d, conjugate3d_runs) is shown, run and compared here; its document is
 // written as a file (the flow block, the fluid and solid materials and the heat conditions), so this page adds no
 // entry for it and edits none of its keys. The record keeps the temperature and the flow speed per surface node.
+// 3D flow (flow.stokes3d and flow.navier_stokes3d, flow3d_runs): the type (switching keeps the conditions), a
+// prescribed velocity (x, y, z) or a traction (x, y, z) per boundary, in the document's order (at an edge two
+// velocity boundaries share, the one written first holds), a body force, each material's dynamic viscosity and,
+// for Navier–Stokes, its mass density. The record keeps |u|, u_x, u_y, u_z and p per surface node; the values list
+// each boundary's flow rate and force, the mass balance and, for Stokes, the force balance.
 import {perTriangle} from './workspace-model3d-fields.mjs';
 import {modesSurface} from './workspace-model3d-modes.mjs';
 
@@ -65,12 +70,21 @@ export const TOPOLOGY='mechanics.topology3d';
 export const TOPOLOGY_RECORD='mechanics-topology3d-run-v1';
 export const CONJUGATE='thermal.conjugate3d';
 export const CONJUGATE_RECORD='thermal-conjugate3d-run-v1';
-export const WAVE_KINDS=Object.freeze([DRIVEN,INDUCTION,PRESSURE,AMODES,MAGNETOSTATICS,EDDY,PIEZO_MODES,PIEZO_HARMONIC,TOPOLOGY,CONJUGATE]);
+export const STOKES3D='flow.stokes3d';
+export const NAVIER_STOKES3D='flow.navier_stokes3d';
+export const STOKES3D_RECORD='flow-stokes3d-run-v1';
+export const NAVIER_STOKES3D_RECORD='flow-navier-stokes3d-run-v1';
+const FLOW=Object.freeze([STOKES3D,NAVIER_STOKES3D]);
+const FLOW_RECORDS=Object.freeze([STOKES3D_RECORD,NAVIER_STOKES3D_RECORD]);
+export const WAVE_KINDS=Object.freeze([DRIVEN,INDUCTION,PRESSURE,AMODES,MAGNETOSTATICS,EDDY,PIEZO_MODES,PIEZO_HARMONIC,TOPOLOGY,CONJUGATE,...FLOW]);
 export const WAVE_RECORDS=Object.freeze([DRIVEN_RECORD,INDUCTION_RECORD,PRESSURE_RECORD,AMODES_RECORD,MAGNETOSTATICS_RECORD,EDDY_RECORD,
- PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD,TOPOLOGY_RECORD,CONJUGATE_RECORD]);
+ PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD,TOPOLOGY_RECORD,CONJUGATE_RECORD,...FLOW_RECORDS]);
+export const isFlowKind=type=>FLOW.includes(type);
+export const isFlowRecord=r=>FLOW_RECORDS.includes(r?.result);
 /** The physics entry name Studio writes for each kind. */
 export const ENTRY_KEY=Object.freeze({[DRIVEN]:'guide',[INDUCTION]:'heat',[PRESSURE]:'acoustics',[AMODES]:'modes',
- [MAGNETOSTATICS]:'field',[EDDY]:'field',[PIEZO_MODES]:'piezo',[PIEZO_HARMONIC]:'piezo',[TOPOLOGY]:'design',[CONJUGATE]:'cooling'});
+ [MAGNETOSTATICS]:'field',[EDDY]:'field',[PIEZO_MODES]:'piezo',[PIEZO_HARMONIC]:'piezo',[TOPOLOGY]:'design',[CONJUGATE]:'cooling',
+  [STOKES3D]:'flow',[NAVIER_STOKES3D]:'flow'});
 const COIL_KINDS=Object.freeze([INDUCTION,MAGNETOSTATICS,EDDY]);
 const MAGNETIC=Object.freeze([MAGNETOSTATICS,EDDY]);
 const PIEZO=Object.freeze([PIEZO_MODES,PIEZO_HARMONIC]);
@@ -136,10 +150,18 @@ export const STRINGS=Object.freeze({
   conjugate:'Conjugate heat (3D)',run_conjugate:'Conjugate heat · T',navier_stokes:'Navier–Stokes',stokes:'Stokes',
   supg:'SUPG',none:'no stabilization',other_faces_insulated:'every other outer face is a wall, insulated',
   no_inlet:'not set: the flow block needs a prescribed velocity',no_fixed_temperature:'no fixed temperature: an inlet needs one',
-  prescribed_velocity:'Prescribed velocity',heat_source:'Heat source density',flow_speed:'Flow speed |u|',tmean:'Mean T',
+  conjugate_velocity:'Prescribed velocity',heat_source:'Heat source density',flow_speed:'Flow speed |u|',tmean:'Mean T',
   mixing_cup:'Mixing-cup T at',solid_to_fluid:'Heat to the fluid from',pressure_drop:'Pressure drop',
   energy_balance:'Relative energy balance',cell_peclet:'Largest cell Péclet number',warning:'Warning',
   conjugate_file:'This page shows and runs a conjugate heat document; write its keys in the file (Open, or Examples) and open it again.',
+  stokes3d:'Stokes flow (3D)',navier_stokes3d:'Navier–Stokes flow (3D)',add_stokes3d:'Add Stokes flow',
+  add_navier_stokes3d:'Add Navier–Stokes flow',flow_type:'Type',prescribed_velocity:'Velocity',no_velocity:'not set: add a velocity (a wall is 0, 0, 0)',
+  other_faces_stress_free:'every other outer face is stress free (fluid may cross it)',first_holds:'written first, holds at shared edges',
+  speed:'Speed |u|',velocity_x:'Velocity u_x',velocity_y:'Velocity u_y',velocity_z:'Velocity u_z',flow_pressure:'Pressure p',
+  run_flow:'Flow · |u|',flow_rate:'Flow rate (outward)',force_on_fluid:'Force on the fluid',mass_balance:'Mass balance',
+  force_balance:'Force balance (with the body force)',pressure_range:'Pressure',pressure_gauge:'Pressure gauge',
+  dissipation:'Viscous dissipation',split_tetrahedra:'Corner tetrahedra split',newton_steps:'Newton steps',
+  last_residual:'Last Newton residual',largest_speed:'Largest |u|',estimate:'Estimate before the solve',about_forces:'About the forces',
  }),
  ko:Object.freeze({
   driven:'구동 도파관 (3D)',induction:'유도 가열 (3D)',pressure:'음압 (3D)',modes:'음향 모드 (3D)',
@@ -198,10 +220,18 @@ export const STRINGS=Object.freeze({
   conjugate:'공액 열전달 (3D)',run_conjugate:'공액 열전달 · T',navier_stokes:'나비에–스토크스',stokes:'스토크스',
   supg:'SUPG 안정화',none:'안정화 없음',other_faces_insulated:'나머지 바깥 면은 단열된 벽입니다',
   no_inlet:'미설정: flow 블록에 지정 속도가 필요합니다',no_fixed_temperature:'고정 온도 없음: 입구에 하나가 필요합니다',
-  prescribed_velocity:'지정 속도',heat_source:'열원 밀도',flow_speed:'유속 |u|',tmean:'평균 T',
+  conjugate_velocity:'지정 속도',heat_source:'열원 밀도',flow_speed:'유속 |u|',tmean:'평균 T',
   mixing_cup:'혼합 평균 온도:',solid_to_fluid:'유체로 가는 열:',pressure_drop:'압력 강하',
   energy_balance:'상대 에너지 수지',cell_peclet:'최대 셀 페클레 수',warning:'경고',
   conjugate_file:'이 페이지는 공액 열전달 문서를 보여 주고 실행합니다. 키는 파일에 쓰고(열기 또는 예제) 다시 여세요.',
+  stokes3d:'스토크스 유동 (3D)',navier_stokes3d:'나비에–스토크스 유동 (3D)',add_stokes3d:'스토크스 유동 추가',
+  add_navier_stokes3d:'나비에–스토크스 유동 추가',flow_type:'유형',prescribed_velocity:'속도',no_velocity:'미설정: 속도를 추가하세요(벽은 0, 0, 0)',
+  other_faces_stress_free:'나머지 바깥 면은 응력이 없습니다(유체가 지나갈 수 있음)',first_holds:'먼저 쓴 것이 공유 모서리에서 우선',
+  speed:'속력 |u|',velocity_x:'속도 u_x',velocity_y:'속도 u_y',velocity_z:'속도 u_z',flow_pressure:'압력 p',
+  run_flow:'유동 · |u|',flow_rate:'유량(바깥 방향)',force_on_fluid:'유체가 받는 힘',mass_balance:'질량 수지',
+  force_balance:'힘의 균형(체적력 포함)',pressure_range:'압력',pressure_gauge:'압력 기준',
+  dissipation:'점성 소산',split_tetrahedra:'나눈 모서리 사면체',newton_steps:'뉴턴 반복',
+  last_residual:'마지막 뉴턴 잔차',largest_speed:'최대 |u|',estimate:'풀기 전 추정',about_forces:'힘에 대해',
  })});
 const W=STRINGS.en;
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -214,7 +244,8 @@ const keyOf=doc=>{const p=doc?.physics;const keys=isObject(p)?Object.keys(p).fil
 export const waveOf=doc=>{const e=entryOf(doc);return e&&WAVE_KINDS.includes(e.type)?e:null;};
 export const kindName=type=>({[DRIVEN]:W.driven,[INDUCTION]:W.induction,[PRESSURE]:W.pressure,[AMODES]:W.modes,
  [MAGNETOSTATICS]:W.magnetostatics,[EDDY]:W.eddy,[PIEZO_MODES]:W.piezo_modes,[PIEZO_HARMONIC]:W.piezo_harmonic,
- [TOPOLOGY]:W.topology,[CONJUGATE]:W.conjugate})[type]??null;
+ [TOPOLOGY]:W.topology,[CONJUGATE]:W.conjugate,
+  [STOKES3D]:W.stokes3d,[NAVIER_STOKES3D]:W.navier_stokes3d})[type]??null;
 export const isWaveRecord=r=>WAVE_RECORDS.includes(r?.result);
 
 // ---- adding and removing a kind --------------------------------------------------------------------
@@ -228,7 +259,9 @@ const DEFAULTS=Object.freeze({
  [EDDY]:()=>({type:EDDY,frequency:'50 Hz'}),
  [PIEZO_MODES]:()=>({type:PIEZO_MODES,mode_count:6}),
  [PIEZO_HARMONIC]:()=>({type:PIEZO_HARMONIC,frequency:'1 kHz'}),
- [TOPOLOGY]:()=>({type:TOPOLOGY,volume_fraction:0.3})});
+ [TOPOLOGY]:()=>({type:TOPOLOGY,volume_fraction:0.3}),
+ [STOKES3D]:()=>({type:STOKES3D,prescribed_velocity:{}}),
+ [NAVIER_STOKES3D]:()=>({type:NAVIER_STOKES3D,prescribed_velocity:{}})});
 /** Add one of the eight kinds in place of the model's physics entry: {doc, notice}; a document already of the kind
  * is returned as it is. */
 export function addWave(doc,type){
@@ -271,6 +304,8 @@ const UNITS=Object.freeze({
  impedance:{'Pa s/m':1},
  flux_density:{T:1,mT:1e-3},
  viscosity:{'Pa s':1,'mPa s':1e-3},
+ flow_viscosity:{'Pa s':1},
+ flow_stress:{Pa:1,kPa:1e3,MPa:1e6},
  heat_capacity:{'J/(kg K)':1,'kJ/(kg K)':1e3},
  stress:{Pa:1,kPa:1e3,MPa:1e6,GPa:1e9},
  force_density:{'N/m^3':1,'kN/m^3':1e3},
@@ -388,14 +423,16 @@ const MATERIAL_KEYS=Object.freeze({
  electrical_conductivity:{kinds:[INDUCTION,EDDY],kind:'conductivity',what:W.conductivity,sign:'nonnegative'},
  relative_permeability:{kinds:COIL_KINDS,number:true,what:W.permeability,sign:'positive'},
  thermal_conductivity:{kinds:[INDUCTION,PRESSURE],kind:'thermal',what:W.thermal_conductivity,sign:'positive'},
- dynamic_viscosity:{kinds:[PRESSURE],kind:'viscosity',what:W.dynamic_viscosity,sign:'positive'},
+ dynamic_viscosity:{kinds:[PRESSURE],kind:'viscosity',what:W.dynamic_viscosity,sign:'positive',
+  flow:{kinds:FLOW,kind:'flow_viscosity'}},   // 3D flow reads Pa s only
  specific_heat_capacity:{kinds:[PRESSURE],kind:'heat_capacity',what:W.specific_heat,sign:'positive'},
  speed_of_sound:{kinds:[PRESSURE,AMODES],kind:'speed',what:W.speed_of_sound,sign:'positive'},
- mass_density:{kinds:[PRESSURE,AMODES,...PIEZO],kind:'density',what:W.mass_density,sign:'positive'}});
+ mass_density:{kinds:[PRESSURE,AMODES,...PIEZO,NAVIER_STOKES3D],kind:'density',what:W.mass_density,sign:'positive'}});
 /** A material's value for the kind: σ (S/m, ≥ 0), μr (a number > 0), k (W/(m K), > 0), c (m/s, > 0) or ρ (kg/m^3,
  * > 0). Empty removes it (the engine's default applies, or it refuses by name). */
 export function setMaterialValue(doc,name,key,raw){
- const spec=MATERIAL_KEYS[key];if(!spec)fail(`Not a material value of these kinds: ${key}.`);
+ let spec=MATERIAL_KEYS[key];if(!spec)fail(`Not a material value of these kinds: ${key}.`);
+ if(spec.flow&&isFlowKind(waveOf(doc)?.type))spec={...spec,...spec.flow};
  const {out}=withEntry(doc,spec.kinds,spec.what);
  const text=String(raw??'').trim(),r=material(out,name);
  if(text===''){delete r[key];return out;}
@@ -640,17 +677,40 @@ function vector3(raw,kind,what,unit){
  if(parts.length!==3||parts.some(p=>!p))fail(`Enter ${what.toLowerCase()} as three components x, y, z, such as 0 ${unit}, -1 ${unit}, 0 ${unit}.`);
  return parts.map((p,k)=>quantity(p,kind,`${what} ${'xyz'[k]}`,{sign:'any',unit}).text);
 }
-/** A traction on a boundary (Topology optimization): "x, y, z" in Pa, kPa, MPa or GPa; empty removes it. */
+/** A traction on a boundary (Topology optimization: Pa, kPa, MPa or GPa; 3D flow: Pa, kPa or MPa, the stress σn
+ * with n out of the fluid): "x, y, z"; empty removes it. A flow boundary with a velocity takes no traction. */
 export function setTraction(doc,boundary,raw){
- const {out,e}=withEntry(doc,[TOPOLOGY],W.traction);
+ const {out,e}=withEntry(doc,[TOPOLOGY,...FLOW],W.traction);
  const b=names(boundary,'boundary',{atLeastOne:true});if(b.length!==1)fail('Name one boundary.');
  if(String(raw??'').trim()===''){if(isObject(e.traction))delete e.traction[b[0]];if(isObject(e.traction)&&!Object.keys(e.traction).length)delete e.traction;return out;}
+ const flow=isFlowKind(e.type);
+ if(flow&&e.prescribed_velocity?.[b[0]]!==undefined)fail(`${b[0]} has a velocity; a boundary takes a velocity or a traction, not both (delete its velocity first).`);
+ const value=vector3(raw,flow?'flow_stress':'stress',W.traction,flow?'Pa':'MPa');
  if(!isObject(e.traction))e.traction={};
- e.traction[b[0]]=vector3(raw,'stress',W.traction,'MPa');return out;
+ e.traction[b[0]]=value;return out;
 }
-/** The body force density (Topology optimization): "x, y, z" in N/m^3; empty removes it. */
+/** A prescribed velocity on a boundary (3D flow): "x, y, z" in m/s or mm/s (a wall is 0, 0, 0); empty removes it. A
+ * new boundary goes last (at an edge two velocity boundaries share, the one written first holds); an edited one keeps
+ * its place. A boundary with a traction takes no velocity. */
+export function setFlowVelocity(doc,boundary,raw){
+ const {out,e}=withEntry(doc,FLOW,W.prescribed_velocity);
+ const b=names(boundary,'boundary',{atLeastOne:true});if(b.length!==1)fail('Name one boundary.');
+ if(!isObject(e.prescribed_velocity))e.prescribed_velocity={};
+ if(String(raw??'').trim()===''){delete e.prescribed_velocity[b[0]];return out;}
+ if(e.traction?.[b[0]]!==undefined)fail(`${b[0]} has a traction; a boundary takes a velocity or a traction, not both (delete its traction first).`);
+ e.prescribed_velocity[b[0]]=vector3(raw,'velocity',W.prescribed_velocity,'m/s');return out;
+}
+/** The type of a 3D flow entry: flow.stokes3d or flow.navier_stokes3d; the conditions and materials are kept
+ * (Navier–Stokes also reads each fluid's mass density). */
+export function setFlowType(doc,raw){
+ const {out,e}=withEntry(doc,FLOW,W.flow_type);
+ const t=String(raw??'').trim();
+ if(!FLOW.includes(t))fail(`The type is ${FLOW.join(' or ')}.`);
+ e.type=t;return out;
+}
+/** The body force density (Topology optimization, 3D flow): "x, y, z" in N/m^3; empty removes it. */
 export function setBodyForce(doc,raw){
- const {out,e}=withEntry(doc,[TOPOLOGY],W.body_force);
+ const {out,e}=withEntry(doc,[TOPOLOGY,...FLOW],W.body_force);
  if(String(raw??'').trim()===''){delete e.body_force_density;return out;}
  e.body_force_density=vector3(raw,'force_density',W.body_force,'N/m^3');return out;
 }
@@ -696,6 +756,8 @@ export function markedWaveRows(check){
  m=/^physics\.[^.]+\.(ground_electrodes|terminal_electrode|floating_electrodes)/.exec(path);if(m)marks.add(`wave:${m[1]}`);
  m=/^physics\.[^.]+\.narrow_ducts\.([^.\[]+)/.exec(path);if(m)marks.add(`wave:narrow:${m[1]}`);
  m=/^physics\.[^.]+\.traction\.([^.\[]+)/.exec(path);if(m)marks.add(`wave:traction:${m[1]}`);
+ m=/^physics\.[^.]+\.prescribed_velocity\.([^.\[]+)/.exec(path);if(m)marks.add(`wave:velocity:${m[1]}`);
+ if(/^physics\.[^.]+\.(prescribed_velocity|traction)$/.test(path))marks.add('wave');
  m=/^physics\.[^.]+\.(body_force_density|volume_fraction|filter_radius)/.exec(path);if(m)marks.add(`wave:${m[1]}`);
  m=/^physics\.[^.]+\.(penalization_exponent|minimum_stiffness_ratio|move_limit|relative_tolerance|iteration_limit)/.exec(path);if(m)marks.add('wave:optimizer');
  m=/^physics\.[^.]+\.(prescribed_temperature|inward_heat_flux|convection|prescribed_acoustic_pressure|outward_normal_velocity|specific_acoustic_impedance)\.([^.\[]+)/.exec(path);
@@ -739,6 +801,13 @@ export function waveRows(doc,check=null){
   coils.forEach(([n,c])=>row(`wave:coil:${n}`,`${W.coil} ${n}`,3,`${c.turns} turn${c.turns===1?'':'s'} · ${c.current} · r ${c.inner_radius} to ${c.outer_radius}`));
   if(e.flux_walls?.length)row('wave:flux_walls',W.flux_walls,3,e.flux_walls.join(', '));
   row('wave:material',W.materials,3,usedMaterials(doc).map(n=>`${n} ${magneticWords(doc.materials?.[n],e.type)}`).join(' · '));
+ }else if(isFlowKind(e.type)){
+  const velocities=Object.entries(e.prescribed_velocity||{});
+  row('wave',kindName(e.type),2,velocities.length?W.other_faces_stress_free:W.no_velocity,!velocities.length);
+  velocities.forEach(([b,v],k)=>row(`wave:velocity:${b}`,W.prescribed_velocity,3,`${b} · (${v.join(', ')})${k===0&&velocities.length>1?` · ${W.first_holds}`:''}`));
+  for(const [b,v] of Object.entries(e.traction||{}))row(`wave:traction:${b}`,W.traction,3,`${b} · (${v.join(', ')})`);
+  if(e.body_force_density)row('wave:body_force_density',W.body_force,3,`(${e.body_force_density.join(', ')})`);
+  row('wave:material',W.materials,3,usedMaterials(doc).map(n=>`${n} η ${doc.materials?.[n]?.dynamic_viscosity??'—'}${e.type===NAVIER_STOKES3D?`, ρ ${doc.materials?.[n]?.mass_density??'—'}`:''}`).join(' · '));
  }else if(e.type===TOPOLOGY){
   const supports=Object.keys(e.supports||{}),loads=Object.keys(e.traction||{}).length+(e.body_force_density?1:0);
   row('wave',W.topology,2,!supports.length?W.no_support:!loads?W.no_load:`f ${e.volume_fraction??'—'} · ${W.other_faces_traction_free}`,!supports.length||!loads);
@@ -753,7 +822,7 @@ export function waveRows(doc,check=null){
   const f=isObject(e.flow)?e.flow:{},inlets=Object.keys(f.prescribed_velocity||{}),fixed=Object.keys(e.prescribed_temperature||{});
   const model=/(^|\.)stokes(2d|3d)?$/.test(f.model??'')?W.stokes:W.navier_stokes;
   row('wave',W.conjugate,2,inlets.length?`${model} · ${W.other_faces_insulated}`:W.no_inlet,!inlets.length);
-  for(const [b,v] of Object.entries(f.prescribed_velocity||{}))row(`wave:velocity:${b}`,W.prescribed_velocity,3,`${b} · ${Array.isArray(v)?`(${v.join(', ')})`:v}`);
+  for(const [b,v] of Object.entries(f.prescribed_velocity||{}))row(`wave:velocity:${b}`,W.conjugate_velocity,3,`${b} · ${Array.isArray(v)?`(${v.join(', ')})`:v}`);
   for(const [b,v] of Object.entries(f.traction||{}))row(`wave:traction:${b}`,W.traction,3,`${b} · ${Array.isArray(v)?`(${v.join(', ')})`:v}`);
   for(const key of ['prescribed_temperature','inward_heat_flux'])
    for(const [b,v] of Object.entries(e[key]||{}))row(`wave:bc:${key}:${b}`,CONDITION_LABEL[key],3,`${b} · ${v}`);
@@ -798,11 +867,14 @@ function magneticWords(m,type){
 /** The run row's words of a record. */
 export const runWords=r=>({[DRIVEN_RECORD]:W.run_driven,[INDUCTION_RECORD]:W.run_induction,[PRESSURE_RECORD]:W.run_pressure,
  [AMODES_RECORD]:W.run_modes,[MAGNETOSTATICS_RECORD]:W.run_magnetostatics,[EDDY_RECORD]:W.run_eddy,[PIEZO_MODES_RECORD]:W.run_piezo_modes,
- [PIEZO_HARMONIC_RECORD]:W.run_piezo_harmonic,[TOPOLOGY_RECORD]:W.run_topology,[CONJUGATE_RECORD]:W.run_conjugate})[r?.result]??'';
+ [PIEZO_HARMONIC_RECORD]:W.run_piezo_harmonic,[TOPOLOGY_RECORD]:W.run_topology,[CONJUGATE_RECORD]:W.run_conjugate,
+  [STOKES3D_RECORD]:W.run_flow,[NAVIER_STOKES3D_RECORD]:W.run_flow})[r?.result]??'';
 
 // ---- results -------------------------------------------------------------------------------------
 
 const q=(field,label,unit,where)=>Object.freeze({field,label,unit,title:label,where});
+const FLOW_QUANTITIES=Object.freeze([q('speed',W.speed,'m/s','nodes'),q('velocity_x',W.velocity_x,'m/s','nodes'),
+ q('velocity_y',W.velocity_y,'m/s','nodes'),q('velocity_z',W.velocity_z,'m/s','nodes'),q('pressure',W.flow_pressure,'Pa','nodes')]);
 /** The quantities of each record, the default first. */
 export const QUANTITIES=Object.freeze({
  [DRIVEN_RECORD]:Object.freeze([q('electric_field_magnitude',W.electric_field,'V/m','triangles'),
@@ -825,7 +897,8 @@ export const QUANTITIES=Object.freeze({
   q('electric_potential_magnitude',W.potential_magnitude,'V','nodes'),q('electric_potential_phase',W.potential_phase,'degrees','nodes')]),
  [TOPOLOGY_RECORD]:Object.freeze([q('filtered_density',W.filtered_density,'1','triangles'),q('design_density',W.design_density,'1','triangles'),
   q('displacement_magnitude',W.displacement_final,'m','nodes')]),
- [CONJUGATE_RECORD]:Object.freeze([q('temperature',W.temperature,'K','nodes'),q('velocity_magnitude',W.flow_speed,'m/s','nodes')])});
+ [CONJUGATE_RECORD]:Object.freeze([q('temperature',W.temperature,'K','nodes'),q('velocity_magnitude',W.flow_speed,'m/s','nodes')]),
+ [STOKES3D_RECORD]:FLOW_QUANTITIES,[NAVIER_STOKES3D_RECORD]:FLOW_QUANTITIES});
 export const quantitiesOf=r=>QUANTITIES[r?.result]??[];
 export const quantityOf=(r,field)=>quantitiesOf(r).find(x=>x.field===field)??quantitiesOf(r)[0]??null;
 
@@ -965,6 +1038,7 @@ export function waveValueRows(values,result){
   [W.updates,`${values.iterations} (${W.stopped.toLowerCase()}: ${values.reason})`],[W.final_volume,String(sig(values.final_volume_fraction,6))],
   [W.last_update,values.last_relative_update===null?'—':String(sig(values.last_relative_update,4))],[W.largest_u,`${sig(values.maximum_displacement.value)} m`]];
  if(result===AMODES_RECORD)return (values.frequencies||[]).map(f=>[`${W.natural_frequency} ${f.mode}`,frequencyText(f.frequency.value)]);
+ if(FLOW_RECORDS.includes(result))return flowValueRows(values);
  if(result===MAGNETOSTATICS_RECORD)return [
   ...(values.ports||[]).map(p=>[`${W.flux_linkage}, ${p.port} (${p.current.value} A)`,`${sig(p.flux_linkage.value)} Wb`]),
   [W.magnetic_energy,`${sig(values.magnetic_energy.value)} J`],
@@ -989,11 +1063,29 @@ export function waveValueRows(values,result){
     [`${W.impedance_z} at ${frequencyText(f.frequency.value)}`,f.impedance?complexText(f.impedance,'Ω'):'—']]:[])])];
  return [];
 }
+const vectorText=(v,unit)=>`(${v.map(x=>sig(x,4)).join(', ')}) ${unit}`;
+/** The values of a 3D flow run: per boundary its outward flow rate and the force on the fluid through it; the mass
+ * balance; for Stokes the force balance with the body force (both with the run's words: the forces are approximate
+ * at a given mesh); the pressure range and gauge, the dissipation, the corner split and the Newton history. */
+function flowValueRows(values){
+ const b=values.balance,eq=values.equilibrium;
+ return [...(values.boundaries||[]).flatMap(x=>[[`${W.flow_rate}, ${x.name}`,`${sig(x.flow_rate.value)} m³/s`],
+   [`${W.force_on_fluid}, ${x.name}`,vectorText(x.force.value,'N')]]),
+  [W.mass_balance,b.ratio===null?`${sig(b.sum.value)} m³/s`:`${sig(b.sum.value)} m³/s (${Number(b.ratio).toExponential(2)} of the largest inflow)`],
+  ...(eq?[[W.force_balance,`${vectorText(eq.sum,'N')}${eq.ratio===null?'':` (${Number(eq.ratio).toExponential(2)} of the largest force)`}`]]:[]),
+  ...(values.force_note?[[W.about_forces,values.force_note]]:[]),
+  [W.pressure_range,`${sig(values.minimum_pressure.value)} to ${sig(values.maximum_pressure.value)} Pa`],
+  ...(values.pressure_gauge?[[W.pressure_gauge,values.pressure_gauge]]:[]),
+  [W.dissipation,`${sig(values.viscous_dissipation.value)} W`],[W.split_tetrahedra,String(values.split_corner_tetrahedra)],
+  ...(values.newton_residuals?[[W.newton_steps,String(values.iteration_count)],
+   [W.last_residual,Number(values.newton_residuals.at(-1)).toExponential(2)]]:[])];
+}
 /** The probe's line of a run of one of these kinds. */
 export function waveProbeText(answer,unitShown){
  const at=`at (${answer.point.map(x=>sig(x,4)).join(', ')}) ${unitShown}, in ${answer.region}.`;
  if(answer.electric_field_magnitude)return `${W.port} ${answer.port_index} (${answer.port}): |E| = ${sig(answer.electric_field_magnitude.value,4)} V/m, `+
   `phases ${answer.electric_field_phase.value.map(v=>v===null?'—':`${sig(v,4)}°`).join(', ')} ${at}`;
+ if(answer.velocity&&answer.speed)return `u = ${vectorText(answer.velocity.value,'m/s')}, |u| = ${sig(answer.speed.value,4)} m/s, p = ${sig(answer.pressure.value,4)} Pa ${at}`;
  if(answer.fields_saved===false)return `${W.port} ${answer.port_index} (${answer.port}): ${W.no_fields} ${at}`;
  if(answer.filtered_density)return `ρ = ${sig(answer.filtered_density.value,4)}, x = ${sig(answer.design_density.value,4)}, |u| = ${sig(answer.displacement_magnitude.value,4)} m ${at}`;   // R12
  if(answer.displacement_magnitude){const p=answer.electric_potential;
@@ -1033,6 +1125,13 @@ export function waveCompareRows(a,b){
  if(a.result===CONJUGATE_RECORD){const ra=va.temperature_by_region||{},rb=vb.temperature_by_region||{};   // C1
   return [...[...new Set([...Object.keys(ra),...Object.keys(rb)])].map(r=>row(`${W.region} ${r}: ${W.tmax}`,ra[r]?.maximum?.value,rb[r]?.maximum?.value,' K')),
    row(W.pressure_drop,va.pressure_drop?.value,vb.pressure_drop?.value,' Pa')];}
+ if(FLOW_RECORDS.includes(a.result)){
+  const rate=v=>Object.fromEntries((v.boundaries||[]).map(x=>[x.name,x.flow_rate.value]));
+  const ra=rate(va),rb=rate(vb);
+  return [...[...new Set([...Object.keys(ra),...Object.keys(rb)])].filter(k=>ra[k]||rb[k]).map(k=>row(`${W.flow_rate}, ${k}`,ra[k],rb[k],' m³/s')),
+   row(W.dissipation,va.viscous_dissipation?.value,vb.viscous_dissipation?.value,' W'),
+   row(`${W.pressure_range} (max)`,va.maximum_pressure?.value,vb.maximum_pressure?.value,' Pa')];
+ }
  if(a.result===TOPOLOGY_RECORD)return [row(W.compliance,va.compliance?.value,vb.compliance?.value,' J'),
   row(W.final_volume,va.final_volume_fraction,vb.final_volume_fraction,''),row(W.updates,va.iterations,vb.iterations,'')];
  if(a.result===PIEZO_HARMONIC_RECORD){const fa=va.frequencies||[],fb=vb.frequencies||[],out=[];
@@ -1051,8 +1150,8 @@ export function waveCompleteText(i,r){
  return `Run ${i+1} done: ${kindName(r.document&&entryOf(r.document)?.type)??''}${first?`, ${first[0]} ${first[1]}`:''}.`;
 }
 /** Whether a kind's values are complex (a static or modal kind has no exp(−iωt) note). */
-export const isComplexKind=type=>![MAGNETOSTATICS,PIEZO_MODES,TOPOLOGY,CONJUGATE].includes(type);
-export const isComplexRecord=r=>![MAGNETOSTATICS_RECORD,PIEZO_MODES_RECORD,TOPOLOGY_RECORD,CONJUGATE_RECORD].includes(r?.result);
+export const isComplexKind=type=>![MAGNETOSTATICS,PIEZO_MODES,TOPOLOGY,CONJUGATE,...FLOW].includes(type);
+export const isComplexRecord=r=>![MAGNETOSTATICS_RECORD,PIEZO_MODES_RECORD,TOPOLOGY_RECORD,CONJUGATE_RECORD,...FLOW_RECORDS].includes(r?.result);
 /** The words under a result quantity (the phase and level notes), or ''. */
 export function quantityNote(field){
  if(/phase/.test(field))return W.phase_note;

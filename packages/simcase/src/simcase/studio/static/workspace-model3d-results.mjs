@@ -10,6 +10,23 @@ import {View3D} from '/model3d-assets/model3d-view.mjs';
 import {SHADE,decode,pick,rayAt,viewCamera} from '/model3d-assets/model3d-model.mjs';
 import {temperatureColor,cutColor,srgbToLinear,UNITS} from './workspace-model3d.mjs';
 
+/** 3D flow: the cut's arrows as line segments (a shaft and two head strokes each, in the plane x_axis = const):
+ * bases from the cut's origin_m shifted by ``shift``, the in-plane velocity scaled so the longest arrow is 0.9 of
+ * the grid spacing. */
+export function cutArrows(arrows,axis,shift=[0,0,0]){
+ const b=decode(arrows.bases,Float32Array),v=decode(arrows.vectors,Float32Array),n=arrows.count,big=arrows.largest_in_plane?.value||0;
+ const scale=big>0?0.9*arrows.spacing_m/big:0,c='xyz'.indexOf(axis),i1=(c+1)%3,i2=(c+2)%3,seg=[];
+ for(let i=0;i<n;i++){
+  const p=[0,1,2].map(a=>b[3*i+a]+shift[a]),d=[0,1,2].map(a=>a===c?0:v[3*i+a]*scale),len=Math.hypot(...d);
+  if(!(len>0))continue;
+  const q=p.map((x,a)=>x+d[a]),u=d.map(x=>x/len),perp=[0,0,0];
+  perp[i1]=-u[i2];perp[i2]=u[i1];
+  seg.push(...p,...q);
+  for(const sgn of [1,-1])seg.push(...q,...q.map((x,a)=>x-0.3*len*u[a]+sgn*0.15*len*perp[a]));
+ }
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(seg),3));return g;
+}
+
 export class TemperatureView3D extends View3D{
  constructor(canvas,options){super(canvas,options);this.colorOf=options?.color||temperatureColor;   /* Y4: Compare's ΔT passes its own map */this.cut=null;this.lastHit=null;
   this.outlineMaterial3=new THREE.LineBasicMaterial({color:0x111827});}   // X2: near-black, on neither colour map
@@ -83,6 +100,7 @@ export class TemperatureView3D extends View3D{
   g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(col,3));
   this.cutMesh=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}));
   this.scene.add(this.cutMesh);
+  if(cut.arrows?.count){const a=cutArrows(cut.arrows,cut.axis,shift);this.cutArrows=new THREE.LineSegments(a,this.outlineMaterial3);this.cutMesh.add(this.cutArrows);}   // 3D flow
   this.setSection({axis:cut.axis,at:cut.at});
  }
 
