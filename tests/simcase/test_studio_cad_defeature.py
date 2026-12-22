@@ -132,7 +132,6 @@ def test_small_holes_fillets_and_chamfers_go_and_the_volume_is_exact(built):
         {"group": 4, "kind": "chamfer", "size_mm": pytest.approx(math.sqrt(2), abs=1e-12), "kept": False,
          "faces": ["body3/chamfer22/bevel/e23"]},
     ]
-    assert done["removed"] == [0, 1, 2, 3, 4]
     assert done["id"] == f"defeature{n}"
     assert done["params"] == {"tangent_deg": 0.5, "axis_point": 0.5}
     assert b["measure"]["volume"] == pytest.approx(DEFEATURED, abs=EXACT)
@@ -150,7 +149,6 @@ def test_a_kept_group_stays_whole(built):
     b = body(defeature(doc, n, holes_mm=4, keep=["body3/hole15/sketch14/floor/p14"]))
     (done,) = b["defeatures"]
     assert [(g["group"], g["size_mm"], g["kept"]) for g in done["groups"]] == [(0, 4.0, True), (1, 3.0, False), (2, 2.0, False)]
-    assert done["removed"] == [1, 2]
     assert b["measure"]["volume"] == pytest.approx(BUILT + math.pi / 4 * (2 ** 2 + 3 ** 2) * T, abs=EXACT)
     assert {"body3/hole15/sketch14/wall/p14", "body3/hole15/sketch14/floor/p14"} <= references(b)
 
@@ -158,7 +156,7 @@ def test_a_kept_group_stays_whole(built):
 def test_nothing_found_is_not_refused(built):
     doc, n = built
     b = body(defeature(doc, n, holes_mm=1.5, fillets_mm=0.5))
-    assert b["defeatures"] == [{"id": f"defeature{n}", "groups": [], "removed": [], "params": {"tangent_deg": 0.5, "axis_point": 0.5}}]
+    assert b["defeatures"] == [{"id": f"defeature{n}", "groups": [], "params": {"tangent_deg": 0.5, "axis_point": 0.5}}]
     assert b["measure"]["volume"] == pytest.approx(BUILT, abs=EXACT)
 
 
@@ -180,20 +178,51 @@ def test_a_boss_is_not_a_hole(built):
     assert b["measure"]["volume"] == pytest.approx(W * H * T + math.pi * 2 ** 2 * 3, abs=EXACT)
 
 
-def test_a_group_the_kernel_cannot_remove_is_refused_by_name(built):
-    # a 4 mm through hole with a 0.5 mm chamfer at its mouth: the wall alone cannot be deleted
-    doc, n = plate(holes=[(20, 20, 4, "through")], fillets=[], chamfers=[], extra=[
+def test_every_group_the_kernel_cannot_remove_is_named_and_keeping_them_lets_the_rest_go(built):
+    # a plain 2 mm through hole, and a 4 mm one with a 0.5 mm chamfer at its mouth, whose wall alone
+    # cannot be deleted (the kernel will not close a gap beside the cone)
+    doc, n = plate(holes=[(10, 10, 2, "through"), (20, 20, 4, "through")], fillets=[], chamfers=[], extra=[
         {"op": "chamfer", "id": "chamfer40", "body": "body3", "distance": 0.5,
-         "edges": [{"id": "e41", "faces": ["body3/hole11/sketch10/wall/p10", "body3/extrude2/sketch1/end"]}]}])
+         "edges": [{"id": "e41", "faces": ["body3/hole13/sketch12/wall/p12", "body3/extrude2/sketch1/end"]}]}])
     doc["next_id"] = 60
     reply = defeature(doc, 50, holes_mm=5)
     assert (reply["ok"], reply["code"], reply["path"]) == (False, "CAD_DEFEATURE", f"/commands/{len(doc['commands'])}")
     params = reply["params"]
-    assert (params["reason"], params["group"], params["faces"]) == ("kernel", 0, ["body3/hole11/sketch10/wall/p10"])
+    assert (params["reason"], params["complete"]) == ("kernel", True)
     assert params["message"]
-    # kept, the same hole lets the defeature through with nothing removed
-    b = body(defeature(doc, 50, holes_mm=5, keep=["body3/hole11/sketch10/wall/p10"]))
-    assert b["defeatures"][0]["removed"] == [] and b["defeatures"][0]["groups"][0]["kept"] is True
+    (failed,) = params["failed"]
+    assert (failed["kind"], failed["size_mm"], failed["faces"]) == ("hole", 4.0, ["body3/hole13/sketch12/wall/p12"])
+    assert failed["message"] and isinstance(failed["group"], int)
+    # the failed group kept, the rest goes in one deletion: the 2 mm hole's volume comes back exactly
+    before = body(cad_replay.replay(doc))["measure"]["volume"]
+    b = body(defeature(doc, 50, holes_mm=5, keep=["body3/hole13/sketch12/wall/p12"]))
+    (done,) = b["defeatures"]
+    assert [(g["size_mm"], g["kept"]) for g in sorted(done["groups"], key=lambda g: g["size_mm"])] == [(2.0, False), (4.0, True)]
+    assert b["measure"]["volume"] == pytest.approx(before + math.pi * 1 ** 2 * T, abs=EXACT)
+
+
+def test_the_outer_wall_of_a_ring_part_is_not_a_hole(built):
+    # a 20 mm disc, 5 mm thick, with a 6 mm bore: the point halfway along the outer wall's axis lies in
+    # the bore, outside the body, yet the material is inside that wall; only the bore is a hole
+    doc = {"format": "openphysics-cad", "version": 8, "name": "Ring part", "unit": "mm", "next_id": 40, "files": [],
+           "workplanes": [{"id": "wp4", "on_face": "body3/extrude2/sketch1/end", "offset": 0}],
+           "commands": [
+               {"op": "sketch", "id": "sketch1", "plane": "XY", "points": [{"id": "o", "xy": [0, 0]}], "lines": [], "arcs": [],
+                "circles": [{"id": "rim", "center": "o", "r": 10}],
+                "constraints": [{"id": "origin", "kind": "origin", "point": "o"},
+                                {"id": "dia", "kind": "diameter", "curve": "rim", "value": 20}]},
+               {"op": "extrude", "id": "extrude2", "sketch": "sketch1", "body": "body3", "operation": "new", "depth": T, "flip": False},
+               sketch("sketch10", {"p10": (0, 0)}),
+               {"op": "hole", "id": "hole11", "sketch": "sketch10", "body": "body3", "diameter": 6, "depth": "through"}],
+           "materials": [], "bodies": [], "interfaces": [], "conditions": []}
+    upgraded = cad_replay.upgrade(doc)
+    assert upgraded["ok"], upgraded
+    doc = upgraded["document"]
+    doc["next_id"] = 40
+    b = body(defeature(doc, 30, holes_mm=25))
+    (done,) = b["defeatures"]
+    assert [(g["kind"], g["size_mm"], g["faces"]) for g in done["groups"]] == [("hole", 6.0, ["body3/hole11/sketch10/wall/p10"])]
+    assert b["measure"]["volume"] == pytest.approx(math.pi * 10 ** 2 * T, abs=EXACT)
 
 
 def test_a_size_above_the_box_diagonal_is_out_of_range(built):
@@ -202,7 +231,8 @@ def test_a_size_above_the_box_diagonal_is_out_of_range(built):
     reply = defeature(doc, n, holes_mm=4, fillets_mm=diagonal * 1.001)
     index = len(doc["commands"])
     assert (reply["ok"], reply["code"], reply["path"]) == (False, "CAD_RANGE", f"/commands/{index}/fillets_mm")
-    assert body(defeature(doc, n, holes_mm=diagonal))["defeatures"][0]["removed"] == [0, 1, 2, 3]
+    (done,) = body(defeature(doc, n, holes_mm=diagonal))["defeatures"]
+    assert sorted(g["size_mm"] for g in done["groups"] if not g["kept"]) == pytest.approx([2, 3, 4, 6], abs=1e-9)
 
 
 def test_more_than_500_faces_are_refused():
