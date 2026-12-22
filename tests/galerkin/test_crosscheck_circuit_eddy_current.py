@@ -21,18 +21,25 @@ VALUES = Path(__file__).parent/"reference_values"
 MATCHED = ["geometry, materials, circuit values and the source step"]
 
 
-def _half_solenoid(case):
-    nodes, triangles = np.array(case["nodes_m"]), np.array(case["triangles"])
-    left = np.flatnonzero(nodes[:, 0] == 0.0)
-    mesh = Mesh(nodes, triangles, {"left": left}, {"left": left[None, :]}, regions=np.array(case["region"]),
+def _half_solenoid(case, second_turns=0.0, second_load=None):
+    nx = case["cells_x"]
+    x = np.linspace(0, case["core_m"] + case["gap_m"] + case["winding_m"], nx + 1)
+    nodes = np.array([[a, b] for b in (0.0, case["height_m"]) for a in x])
+    i = np.arange(nx)
+    lower, upper = np.stack([i, i + 1, nx + 2 + i], axis=1), np.stack([i, nx + 2 + i, nx + 1 + i], axis=1)
+    triangles = np.stack([lower, upper], axis=1).reshape(-1, 3)
+    middle = nodes[triangles].mean(axis=1)[:, 0]
+    regions = np.where(middle < case["core_m"], 0, np.where(middle < case["core_m"] + case["gap_m"], 1, 2))
+    left = np.array([0, nx + 1])
+    mesh = Mesh(nodes, triangles, {"left": left}, {"left": left[None, :]}, regions=regions,
                 region_names=["core", "gap", "winding"])
     windings = {"w": {"winding": case["turns"]}}
     elements = [VoltageSource("v", "a", "0", electric_potential=case["source_V"]),
                 Resistor("r", "a", "b", resistance=case["resistance_ohm"]), FieldBranch("w", "b", "c"),
                 Capacitor("c", "c", "0", capacitance=case["capacitance_F"]), FieldBranch("core", "0", "0")]
-    if case["second_winding_turns"]:
-        windings["w2"] = {"gap": case["second_winding_turns"]}
-        elements += [FieldBranch("w2", "e", "0"), Resistor("r3", "e", "0", resistance=case["second_load_ohm"])]
+    if second_turns:
+        windings["w2"] = {"gap": second_turns}
+        elements += [FieldBranch("w2", "e", "0"), Resistor("r3", "e", "0", resistance=second_load)]
     return solve_circuit_eddy_current(
         mesh, time=np.linspace(0.0, case["end_time_s"], case["steps"] + 1), length=case["length_m"], windings=windings,
         conductors={"core": "core"}, electrical_conductivity=case["conductivity_S_m"], circuit=Circuit(elements),
@@ -53,12 +60,14 @@ def _compare(pairs, gate, clock, ref, tool, api, discretization, not_matched):
 def test_e11_getdp_on_the_same_mesh(record_property):
     ref = load_reference(VALUES/"getdp"/"circuit_half_solenoid.json")
     clock, pairs = Stopwatch(), {}
-    for name in ("one_winding", "two_windings"):
+    every = ref.inputs["stored_every"]
+    second = (ref.inputs["second_winding_turns"], ref.inputs["second_load_ohm"])
+    for name, extra in (("one_winding", ()), ("two_windings", second)):
         with clock("openphysics"):
-            r = _half_solenoid(ref.inputs[name])
-        pairs[f"{name} current"] = (r.current["w"], ref.arrays[f"{name}_current"], "A")
-        pairs[f"{name} capacitor"] = (r.electric_potential["c"], ref.arrays[f"{name}_capacitor_voltage"], "V")
-    pairs["second current"] = (r.current["w2"], ref.arrays["two_windings_second_current"], "A")
+            r = _half_solenoid(ref.inputs["common"], *extra)
+        pairs[f"{name} current"] = (r.current["w"][::every], ref.arrays[f"{name}_current"], "A")
+        pairs[f"{name} capacitor"] = (r.electric_potential["c"][::every], ref.arrays[f"{name}_capacitor_voltage"], "V")
+    pairs["second current"] = (r.current["w2"][::every], ref.arrays["two_windings_second_current"], "A")
     found = _compare(pairs, 1e-9, clock, ref, "getdp", "galerkin.circuit_eddy_current.solve_circuit_eddy_current",
                      {"kind": "P1 triangles, backward Euler"}, ["linear solver", "circuit equations"])
     record_property("e11", found)
@@ -74,12 +83,10 @@ def test_e12_ngspice_on_the_equivalent_circuit(record_property):
         tau, r = c.transformer("r", 2000, setup)
     late = ref.arrays["time"] >= 0.1*tau
     t = ref.arrays["time"][late]
-    # the 300 output intervals and the 2,000 steps meet at every third output; compare there
-    k = np.rint(t/r.time[1])
-    same = np.abs(t/r.time[1] - k) < 1e-6
-    k = k[same].astype(int)
-    assert len(k) >= 90
-    pairs = {f"{side} current": (r.current[side[0]][k], ref.arrays[f"{side}_current"][late][same], "A")
+    # every 15th of the 300 output intervals is every 100th of the 2,000 steps
+    k = np.rint(t/r.time[1]).astype(int)
+    assert len(k) >= 18 and np.max(np.abs(t/r.time[1] - k)) < 1e-6
+    pairs = {f"{side} current": (r.current[side[0]][k], ref.arrays[f"{side}_current"][late], "A")
              for side in ("primary", "secondary")}
     found = _compare(pairs, None, clock, ref, "ngspice",
                      "galerkin.circuit_eddy_current.solve_circuit_axisymmetric_eddy_current",
