@@ -118,7 +118,7 @@ def _import_runner() -> None:
     from .registry import result_types
     from .sweep import sweep_point, sweep_values
     from .optimization import OptimizationError, OptimizationResult, optimize
-    from .uncertainty import UncertaintyError, UncertaintyResult, uncertainty, uncertainty_plan
+    from .uncertainty_analysis import UncertaintyError, UncertaintyResult, uncertainty, uncertainty_plan
     names = dict(locals())
     globals().update({k: names[k] for k in __all__ if k != "__version__"})
 
