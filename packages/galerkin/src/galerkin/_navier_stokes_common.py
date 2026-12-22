@@ -10,6 +10,7 @@ from galerkin.navier_stokes.
 import numpy as np
 import scipy.sparse as sp
 
+from . import _flow_residual
 from . import _stokes_common as _stokes
 from .core.materials import region_property
 
@@ -54,7 +55,8 @@ class NavierStokes(_stokes.Stokes):
         return self._matrix({(c, d): np.einsum("tqij,tq->tij", nn, grad[..., c, d]) for c in range(2) for d in range(2)})
 
     def residual(self, u, pressure, multiplier, gauge, free):
-        """The normalized residual of the nonlinear system at the free velocity dofs, continuity and gauge."""
+        """The normalized residual of the nonlinear system: momentum at the free velocity dofs, continuity and the
+        gauge, each relative to its own scale (galerkin._flow_residual)."""
         C = self.oseen(u)
         momentum = self.A @ u + C @ u + self.B.T @ pressure - self.load
         scale = (abs(self.A) @ np.abs(u) + abs(C) @ np.abs(u) + abs(self.B.T) @ np.abs(pressure) + np.abs(self.load))
@@ -63,5 +65,4 @@ class NavierStokes(_stokes.Stokes):
         if gauge:
             parts.append(np.array([self.mean @ pressure]))
             scales.append(np.array([self.mean @ np.abs(pressure)]))
-        bound = max(max(float(np.max(s)) if len(s) else 0.0 for s in scales), np.finfo(float).tiny)
-        return max(float(np.max(np.abs(r))) if len(r) else 0.0 for r in parts) / bound
+        return _flow_residual.normalized(parts, scales)
