@@ -101,7 +101,8 @@
 // SI STEP import messages (CAD stage 8, item 0): importing the two solids of two_solids.step into a new tab
 //    says so in Messages, in English and in Korean, naming the new model and its bodies (Messages kept the
 //    opening "Choose a model to begin"); importing box_mm.step into the open model names that model and the
-//    new body.
+//    new body. An open shell (box_missing_face.step) in the solid list shows no volume ("—", where it showed
+//    0) and says why it cannot be imported.
 // WG WebGL contexts of the results maps: with a structural and a thermo-structural run whose maps are shown, 24
 //    face clicks and 12 language changes (each a full render) create at most 8 WebGL contexts in all, and the
 //    main 3D view (cad-canvas) keeps its context and still draws; each render used to make new map viewers
@@ -1603,6 +1604,12 @@ try {
       await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(1000);
       result[`new_${lang}`] = await importInto(tab, 'two_solids.step');
       if (lang === 'en') result.into_en = await importInto(tab, 'box_mm.step');
+      // an open shell in the solid list: no volume, and why it cannot be imported
+      await tab.setInputFiles('#step-file', stepFile('box_missing_face.step'));
+      await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 60000}).catch(() => {});
+      result[`open_${lang}`] = await tab.evaluate(() => { const row = document.querySelector('#cad-step-solids tr[data-closed="false"]');
+        return row ? {volume: row.cells[4].textContent, why: row.querySelector('.cad-step-open')?.textContent ?? null, pickable: !row.querySelector('input').disabled} : null; });
+      await tab.click('#cad-step-cancel').catch(() => {}); await tab.waitForTimeout(300);
       await tab.screenshot({path: join(out, `si-import-${lang}.png`)});
       await tab.close();
     }
@@ -1611,6 +1618,11 @@ try {
       && result.new_ko === 'two_solids.step에서 솔리드 2개를 가져와 새 모델 two_solids을(를) 만들었습니다: body3, body5. 솔리드마다 바디 하나이고, 파일은 모델 안에 보관됩니다.'
       && /^Imported 1 solid from box_mm\.step into two_solids: body\d+\. Each solid is one body; the file is kept in the model\.$/.test(result.into_en ?? ''),
       result);
+    check('SI an open shell in the solid list shows no volume and says why it cannot be imported, in English and Korean',
+      result.open_en?.volume === '—' && result.open_en?.pickable === false
+      && result.open_en?.why === 'Open shell: its faces do not close, so it has no inside and no volume, and cannot be imported.'
+      && result.open_ko?.volume === '—' && result.open_ko?.why === '열린 셸: 면이 닫히지 않아 안쪽도 부피도 없으므로 가져올 수 없습니다.',
+      {open_en: result.open_en, open_ko: result.open_ko});
   }
 
   // ---- L: Korean from data-cad-ko ----
