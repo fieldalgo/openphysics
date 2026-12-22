@@ -381,10 +381,50 @@ pub fn commit_cache(elapsed: std::time::Duration) {
     if budget.is_some_and(|b| !(elapsed.as_secs_f64() <= b)) {
         return;
     }
+    let mut dirs = std::collections::BTreeSet::new();
     for (path, bytes) in entries {
         let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
-        if std::fs::write(&tmp, &bytes).is_ok() {
-            let _ = std::fs::rename(&tmp, &path);
+        // A directory that cannot be written, or a full disk: nothing is kept, and nothing is left behind.
+        if std::fs::write(&tmp, &bytes).and_then(|()| std::fs::rename(&tmp, &path)).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        if let Some(dir) = path.parent() {
+            dirs.insert(dir.to_path_buf());
+        }
+    }
+    for dir in dirs {
+        trim(&dir, CACHE_BYTES);
+    }
+}
+
+/// The most the cache directory holds, in bytes; a NIST file's whole read takes 0.7 to 2.5 MB.
+const CACHE_BYTES: u64 = 1 << 30;
+
+/// Remove the cache's files written longest ago until `dir` holds at most `limit` bytes. Only files named as
+/// the cache names them (64 hexadecimal digits, then nothing or a dot) are counted or removed. A file
+/// removed while another worker looks for it is a read again there.
+fn trim(dir: &std::path::Path, limit: u64) {
+    let Ok(list) = std::fs::read_dir(dir) else { return };
+    let mut files: Vec<(std::time::SystemTime, u64, std::path::PathBuf)> = list
+        .flatten()
+        .filter(|f| {
+            let name = f.file_name();
+            let name = name.to_string_lossy().into_owned().into_bytes();
+            name.len() >= 64 && name[..64].iter().all(u8::is_ascii_hexdigit) && name.get(64).is_none_or(|&c| c == b'.')
+        })
+        .filter_map(|f| {
+            let about = f.metadata().ok()?;
+            about.is_file().then(|| Some((about.modified().ok()?, about.len(), f.path())))?
+        })
+        .collect();
+    let mut total: u64 = files.iter().map(|&(_, bytes, _)| bytes).sum();
+    files.sort();
+    for (_, bytes, path) in files {
+        if total <= limit {
+            return;
+        }
+        if std::fs::remove_file(path).is_ok() {
+            total -= bytes;
         }
     }
 }
@@ -989,6 +1029,30 @@ mod tests {
         let first = super::read_whole(&text, &sha, None).ok().unwrap();
         let second = super::read_whole(&text, &sha, None).ok().unwrap();
         assert!(std::sync::Arc::ptr_eq(&first, &second) && super::held(&sha).is_some());
+    }
+
+    #[test]
+    fn the_cache_directory_is_trimmed_to_its_limit_oldest_first() {
+        let dir = std::env::temp_dir().join(format!("openphysics-trim-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let name = |k: usize| format!("{k:064x}");
+        let mut all = vec![name(1), format!("{}.slots.json", name(2)), name(3), "notes.txt".to_string()];
+        for (k, file) in all.iter().enumerate() {
+            std::fs::write(dir.join(file), [0u8; 100]).unwrap();
+            let when = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1000 + k as u64);
+            std::fs::File::options().write(true).open(dir.join(file)).unwrap().set_modified(when).unwrap();
+        }
+        let left = || {
+            let mut names: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).collect();
+            names.sort();
+            names
+        };
+        super::trim(&dir, 300);
+        all.sort();
+        assert_eq!(left(), all); // at the limit: nothing removed, and a file of another name is not counted
+        super::trim(&dir, 150);
+        assert_eq!(left(), [name(3), "notes.txt".to_string()]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
