@@ -6,6 +6,7 @@ No network and no install: the page's commands are not run here (CI's first-run 
 
 from __future__ import annotations
 
+import importlib.resources
 import re
 import shutil
 import socket
@@ -20,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import first_run_check as frc  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-STUDIO_HTML = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio" / "static" / "index.html"
+STUDIO_HTML = importlib.resources.files("simcase") / "studio" / "static" / "index.html"
 
 
 def blocks():
@@ -95,17 +96,29 @@ def test_f3_a_korean_block_that_differs_is_caught(tmp_path):
 
 
 def test_f4_a_command_that_exits_non_zero_with_the_right_output_is_caught(tmp_path):
+    """Run in the shell the page uses on this system: Windows PowerShell on Windows, bash elsewhere."""
     found = blocks()
     expected = by_id(found, "run-output").text
-    lines = [f"printf '%s\\n' {shlex_quote(line)}" for line in expected.split("\n")]
-    fake = [frc.Block("install-posix", ("linux",), "bash", "true", 1),
-            frc.Block("run", ("linux",), "bash", "\n".join(lines + ["false"]), 2),
+    if sys.platform == "win32":
+        system, install, info = "windows", "install-windows", "powershell"
+        lines = ["Write-Output '" + line.replace("'", "''") + "'" for line in expected.split("\n")]
+        nothing, fails = "Write-Output ''", "cmd /c exit 1"
+        script = tmp_path / "page.ps1"
+        argv = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)]
+    else:
+        system, install, info = "linux", "install-posix", "bash"
+        lines = [f"printf '%s\\n' {shlex_quote(line)}" for line in expected.split("\n")]
+        nothing, fails = "true", "false"
+        script = tmp_path / "page.sh"
+        argv = ["bash", str(script)]
+    fake = [frc.Block(install, (system,), info, nothing, 1),
+            frc.Block("run", (system,), info, "\n".join(lines + [fails]), 2),
             frc.Block("run-output", (), "text", expected, 3)]
-    script = tmp_path / "page.sh"
-    script.write_text(frc.script(fake, "linux", "unused"), encoding="utf-8")
-    result = subprocess.run(["bash", str(script)], capture_output=True, text=True)
-    assert expected in result.stdout and result.returncode != 0
-    problems = frc.evaluate(fake, "linux", result.returncode, result.stdout)
+    script.write_text(frc.script(fake, system, "unused"), encoding="utf-8-sig" if system == "windows" else "utf-8",
+                      newline="\n")
+    result = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    assert expected in result.stdout and result.returncode != 0, (result.stdout, result.stderr)
+    problems = frc.evaluate(fake, system, result.returncode, result.stdout)
     assert problems[0] == "the page's commands exited with 1 in block run; see stderr.txt"
 
 
