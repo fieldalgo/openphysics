@@ -10,10 +10,11 @@ from ``GET /api/form/{type}`` (``form_api``).
   the information items (``I-NODE-ON-MEMBER``, shown on the node its path names), the model the page draws (nodes in
   metres, the document members' ends and each document member's local axes from ``galerkin.frame3d.member_axes``),
   the members of a modes or buckling document that are solved in one part, and an estimated solve time.
-- Studio runs at most ``N_RUN`` galerkin members: the smaller of the size whose static run took at most 60 s on one
-  thread (29,862 members took 51.1 s, 34,510 took 64.8 s; rounded down to a thousand) and what a record of
-  ``RECORD_BYTES`` holds (about 50,000 members). Time binds. A larger document is refused in Studio's words before
-  solving; the kind's own bound is 200,000.
+- Studio runs at most ``N_RUN`` galerkin members: the smaller of the size whose static run through this route (read,
+  solve, summary and record, one thread) took at most 60 s (23,725 members took 55.0 s and 27,729 took 80.0 s;
+  rounded down to a thousand) and what a record of ``RECORD_BYTES`` holds (2.1 kB per member: 27,729 members wrote
+  59.5 MB, 29,862 more than 64 MB). Time binds. A larger document is refused in Studio's words before solving; the
+  kind's own bound is 200,000.
 - A run solves in a **spawn child process** (``Cancel`` terminates it); the parent keeps the record. At most one run
   runs; finished runs are kept up to ``HELD_BYTES`` of records, the oldest freed first (the newest always kept).
 
@@ -52,7 +53,7 @@ STATIC, MODES, BUCKLING = "mechanics.frame3d", "mechanics.frame_modes3d", "mecha
 TYPES = (STATIC, MODES, BUCKLING)
 BLOCK = "geometry.frame"
 #: Studio's run bound in galerkin members (time binds; see the module docstring)
-N_RUN = 29_000
+N_RUN = 23_000
 RECORD_BYTES = 64_000_000
 HELD_BYTES = 256_000_000
 MAX_DONE, MAX_FAILED = 8, 4
@@ -60,9 +61,10 @@ RUN_PREFIX = "frame-"
 BUSY = "A frame run is running; wait for it to finish or cancel it."
 UNKNOWN = "No such run (finished runs are kept a short while; run again)."
 CANCELLED = "The run was cancelled; nothing was solved to the end and no result was kept."
-#: estimated seconds a (M / 8330) ** b of M galerkin members, fitted to static runs of 8,330 to 45,136 members and
-#: six-mode runs of 3,848 to 45,136 members on one thread (one machine); buckling is their sum
-ESTIMATE = {STATIC: (4.70, 1.94), MODES: (9.38, 2.20)}
+#: estimated seconds a (M / 8330) ** b of M galerkin members on one thread (one machine): static runs through this
+#: route (18,492 to 27,729 members: read, solve, summary and record), and six-mode engine solves of 3,848 to 45,136
+#: members (the route's reading and summary add to those); buckling is their sum
+ESTIMATE = {STATIC: (7.01, 2.00), MODES: (9.38, 2.20)}
 #: the station arrays of a static record (float64) and the nodal arrays
 STATION = ("position", "station_displacement", "station_rotation", "normal_force", "shear_force", "torsional_moment",
            "bending_moment")
@@ -145,15 +147,16 @@ def one_part_members(doc: dict, model) -> list[str]:
 
 
 def drawn_model(model, document) -> dict:
-    """What the page draws before a run: the galerkin nodes (m), the document members' ends and axes, and each
-    document member's section (shape and SI dimensions) for the true-size outline."""
+    """What the page draws before a run: the galerkin nodes (m; the document's nodes first, by name, then the interior
+    nodes of split members), the document members' ends and axes, and each document member's section (shape and SI
+    dimensions) for the true-size outline."""
     from galerkin.frame3d import member_axes
     first = [model.elements_of[name][0] for name in model.member_names]
     last = [model.elements_of[name][-1] for name in model.member_names]
     axes = member_axes(model.nodes, [model.members[i] for i in first])
     ends = np.array([[model.members[i].start, model.members[j].end] for i, j in zip(first, last)], dtype=np.int64)
     return {"nodes": b64(model.nodes, "f8"), "node_count": int(len(model.nodes)), "doc_nodes": int(model.doc_nodes),
-            "node_names": list(model.node_names), "member_names": list(model.member_names),
+            "node_names": list(model.node_names[:model.doc_nodes]), "member_names": list(model.member_names),
             "member_ends": b64(ends, "i4"), "axes": b64(np.asarray(axes).reshape(len(first), 9), "f8"),
             "parts": [len(model.elements_of[name]) for name in model.member_names],
             "sections": {name: {k: v for k, v in sec.items()} for name, sec in document.si["geometry"]["frame"]["sections"].items()},
@@ -240,6 +243,7 @@ def check(doc: dict) -> dict:
     except ValueError:
         raise axes_refusal(document, model) from None
     return {"ok": True, "kind": kind_of(doc), "members": len(model.member_names), "galerkin_members": count,
+            "run_bound": N_RUN,
             "nodes": int(len(model.nodes)), "document_nodes": int(model.doc_nodes), "information": info,
             "one_part_members": one_part_members(doc, model), "estimated_seconds": estimate(kind_of(doc), count),
             "runnable": over is None, "run_refusal": None if over is None else
@@ -290,15 +294,22 @@ def record_body(result) -> dict:
     return out
 
 
+def record_text(record) -> str:
+    """The record as the record route sends it (``reader.dumps``, as ``exact_json`` writes a reply)."""
+    from simcase import reader
+    return reader.dumps(record, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+
+
 def record_of(run_id, doc_tree, body, seconds=None, keep_size=False) -> dict:
     out = {"result": RECORD, "run": run_id, "document": doc_tree,
            "document_sha256": hashlib.sha256(text_of(doc_tree).encode("utf-8")).hexdigest(), "seconds": seconds,
            **body}
-    size = len(text_of(out))
+    text = record_text(out)
+    size = len(text.encode("utf-8"))
     if size > RECORD_BYTES:
         raise Refused(400, f"the record has {size} bytes; Studio keeps at most {RECORD_BYTES} (fewer parts per "
                            "member)", code="E-DOMAIN", path=f"{BLOCK}.subdivision_count")
-    return {**out, "_bytes": size} if keep_size else out
+    return {**out, "_text": text} if keep_size else out
 
 
 # ----------------------------------------------------------------------------- the child
@@ -335,7 +346,7 @@ class Run:
     def __init__(self, run_id, doc):
         self.id, self.doc = run_id, doc
         self.status, self.error, self.record, self.process = "running", None, None, None
-        self.started, self.seconds, self.members, self.nbytes = time.monotonic(), None, None, 0
+        self.started, self.seconds, self.members, self.nbytes, self.text = time.monotonic(), None, None, 0, None
 
 
 class FrameRuns:
@@ -402,7 +413,8 @@ class FrameRuns:
                     if kind == "done":
                         try:
                             run.record = record_of(run.id, run.doc, body["body"], body["seconds"], keep_size=True)
-                            run.nbytes = run.record.pop("_bytes")
+                            run.text = run.record.pop("_text").encode("utf-8")      # sent as it is, once made
+                            run.nbytes = len(run.text)
                             run.seconds, run.status = body["seconds"], "done"
                             self._prune()
                         except Refused as exc:
@@ -454,6 +466,11 @@ class FrameRuns:
         if run.status != "done":
             raise Refused(409, f"run {run_id} is {run.status}; its record exists once it is done")
         return run.record
+
+    def record_bytes(self, run_id) -> bytes:
+        """The record's JSON as the route sends it (written once, when the run finished)."""
+        self.record(run_id)
+        return self.get(run_id).text
 
 
 runs = FrameRuns()
@@ -515,8 +532,9 @@ def frame_status(run_id: str):
 
 @router.get("/api/frame/runs/{run_id}/record")
 def frame_record(run_id: str):
+    from fastapi.responses import Response
     try:
-        return exact_json(runs.record(run_id))
+        return Response(runs.record_bytes(run_id), media_type="application/json", headers={"Cache-Control": "no-store"})
     except Refused as exc:
         return _refusal(exc)
 
