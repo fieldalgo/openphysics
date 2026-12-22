@@ -81,6 +81,20 @@ elasticity, through one adapter, `galerkin/_stokes3d_adapter.py`.
     iterations on one thread and 4,285 on four. The solution agrees with the direct solve either way.
   - The pressure block is weakly felt: scaling `P_p` by 100 raised the count only 1.59 times (registered: at least
     2 times, **not met**).
+    - **Cause (post hoc, 2026-12-22): not identified.** The explanation tested was that a constant scale only moves
+      the negative eigenvalue cluster toward zero. It predicts that the cluster scales as 1/s, and that MINRES
+      follows the two-interval bound on the measured spectrum. That was measured on D2 at n = 4 and 8, with the
+      negative and positive ends of P⁻¹K by shift-invert Lanczos.
+    - The inner negative end does scale as 1/s: −0.0333 at s = 1, −3.42e-4 at s = 100.
+    - The outer negative end does not: −0.548 at s = 1 against −7.8e-3 at s = 100 at n = 8, 43 % off 1/s.
+      The positive interval narrows from [0.62, 2.46] to [0.53, 2.01].
+    - The bound predicts 8.6 times more iterations at s = 100, but the count rose 1.59 times (145, 178, 230,
+      292 for s = 1, 10, 100, 1000; 118 to 224 at n = 4).
+    - So the counts do not follow the bound: Q/Q_bound = 0.18, against the registered window of 0.5 to 2.
+      The rule fixed before the runs therefore refutes this explanation. The count grows by about 50
+      iterations per factor of 10 in s, which is recorded but not explained. The sentence under Validation,
+      "A constant scale only moves the negative eigenvalue cluster…", is the explanation that this
+      measurement does not support.
   - **Iteration growth with the first factor.** With the incomplete factor first registered (drop tolerance 1e-4,
     fill factor 10) the count grew faster than predicted: 118, 145 and 590 iterations for D2 at n = 4, 8 and 16
     (registered: n = 16 at most 3 times n = 4, **not met**). A retry at drop 1e-6, fill 30 also failed on a duct
@@ -127,6 +141,15 @@ Relative errors and observed orders (finest pair 8 → 16; gates ≥ 2.8, ≥ 1.
 - **Flow rate.** At n = 16 the gate was ≤ 1e-4. The aspect-2 duct gives −1.17e-4, so **this clause is not met**
   (prediction about 1e-5). The failing assertion is kept in a separate commit outside the batch. The square duct
   at n = 16 is not evaluable, and neither is its wall-shear report.
+- **Cause of the flow-rate miss (post hoc, 2026-12-22; the verdict stands).** The flow-rate error converges
+  fast but with a large constant. On the aspect-2 duct it is:
+  - with the solve: −1.47e-1, −1.64e-2, −1.46e-3, −1.17e-4 at n = 2, 4, 8, 16 (orders 3.16, 3.49, 3.64; n = 16
+    by MINRES, which reproduces −1.17e-4);
+  - with the P2 interpolant of the exact profile, no solve: −1.02e-1, −8.7e-3, −6.9e-4, −5.2e-5 (orders 3.5–3.7).
+
+  A corner-limited order near 2 is ruled out. The interpolant alone misses by 5.2e-5 at n = 16, about half the
+  solve's error, so the predicted 1e-5 was below what this mesh's P2 space reaches by interpolation. The origin of
+  that prediction is not recorded in the repository.
 - **E1.** Exact: velocity 2.4e-15 and pressure 6.7e-16 of their scales, sections at z = 0, 0.25, 0.5 ≤ 2.4e-15.
   The 2D `solve_stokes` on the matching triangles gives 4.0e-15.
 - **Identities.** Weak divergence ≤ 3.1e-16. Global divergence against the net flux ≤ 6.2e-16 of `int |u.n|`.
@@ -183,6 +206,23 @@ thread with identical results, and reproduced independently.
   - Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**; kept
     as a failing assertion in a separate commit outside the batch).
   - These n = 16 numbers were measured with the first factor (drop 1e-4, fill 10).
+  - **Cause of the iteration growth (post hoc, 2026-12-22; the verdict stands).** SuperLU's incomplete factor
+    keeps at most `fill_factor` times the nonzeros of each column of the matrix. At n = 16 that cap binds and
+    entries beyond the drop tolerance are dropped as well. Measured on the scalar P2 stiffness of D2, using
+    the engine's construction (L and the diagonal of U), as the condition of the preconditioned stiffness:
+
+    | Factor | n = 4 | n = 8 | n = 16 |
+    |---|---|---|---|
+    | drop 1e-4, fill 10 (the first factor) | 1.001 | 1.018 | 73.4 |
+    | drop 1e-4, fill 1000 | 1.001 | 1.018 | 1.28 |
+    | drop 1e-6, fill 30 (the retry) | 1.000 | 1.000 | 30.4 |
+    | no dropping | 1 | 1 | 1 |
+
+    At n = 4 and 8 the first factor is the same with fill 10 and fill 1000 (the cap does not bind). At n = 16
+    the cap leaves 8.4 nonzeros per matrix entry, where the drop tolerance alone keeps 11.4. Its smallest
+    eigenvalue falls to 0.025, and the L D Lᵀ that the engine takes from L and diag(U) departs from L U by
+    7.2e-2 (4.1e-4 without the cap). The retry's fill 30 is below the 41 that exact elimination needs at
+    n = 16, so it is capped too. The cause is the fill cap, not the drop tolerance.
 - **Iteration growth with the factor without dropping (registered after the two failures above).** The judgement
   case is the duct of aspect 0.75 (N1), its n = 16 mesh hashed before any solve with this factor; memory is judged
   on the square duct at n = 16. Every solve runs alone in a child process on one BLAS thread.
