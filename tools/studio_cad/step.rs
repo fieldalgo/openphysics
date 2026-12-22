@@ -7,6 +7,7 @@
 //! the settings the contract fixes: tolerance healing on, the default validation mode and rigor.
 use crate::document::Error;
 use crate::snap;
+use std::collections::HashMap;
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
 
@@ -28,6 +29,86 @@ fn refused(reason: &str, message: impl Into<String>, params: Value) -> Error {
     let mut params = params;
     params["reason"] = json!(reason);
     Error::coded("CAD_IMPORT", message).with_params(params)
+}
+
+/// The most faces a `nonmanifold` refusal names (v16 section 4.4).
+pub const MAX_NONMANIFOLD_FACES: usize = 20;
+
+/// The refusal of a file from which the reader made no solid (v16 section 4.4): `nonmanifold` when
+/// edges are each used by three or more faces (a solid and a face beside it that shares its edges came
+/// in as one face set), with their count and the faces using them (at most 20, increasing); else
+/// version 7's `empty`.
+pub fn no_solid(text: &str) -> Error {
+    match edges_over_two(text) {
+        Some((n, mut faces)) => {
+            faces.truncate(MAX_NONMANIFOLD_FACES);
+            nonmanifold(n, &faces)
+        }
+        None => refused("empty", "The STEP file has no solid", json!({})),
+    }
+}
+
+/// The `nonmanifold` refusal for `n` edges used by three or more faces, naming `faces`.
+pub fn nonmanifold(n: usize, faces: &[u64]) -> Error {
+    let message = format!(
+        "The file has no solid: {n} edge{} used by three or more faces, so a solid and a face sharing its edges could not be told apart",
+        if n == 1 { " is" } else { "s are" }
+    );
+    refused("nonmanifold", message, json!({"edges_over_two": n, "faces": faces}))
+}
+
+/// The edges of a STEP text each used by three or more faces: their number and the faces (face
+/// entity numbers, `ADVANCED_FACE` or `FACE_SURFACE`) that use them, increasing; `None` when no
+/// edge is.
+pub fn edges_over_two(text: &str) -> Option<(usize, Vec<u64>)> {
+    let entities: HashMap<u64, &str> = text
+        .lines()
+        .filter_map(|l| {
+            let l = l.trim().strip_prefix('#')?;
+            let (n, rest) = l.split_once('=')?;
+            Some((n.trim().parse().ok()?, rest.trim()))
+        })
+        .collect();
+    let refs = |t: &str| -> Vec<u64> {
+        let b = t.as_bytes();
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < b.len() {
+            if b[i] == b'#' {
+                let j = (i + 1..b.len()).find(|&j| !b[j].is_ascii_digit()).unwrap_or(b.len());
+                if let Ok(n) = t[i + 1..j].parse() {
+                    out.push(n);
+                }
+                i = j;
+            } else {
+                i += 1;
+            }
+        }
+        out
+    };
+    let is = |id: u64, kind: &str| entities.get(&id).is_some_and(|t| t.starts_with(kind) && t[kind.len()..].trim_start().starts_with('('));
+    let mut uses: HashMap<u64, Vec<u64>> = HashMap::new();
+    for (&face, t) in &entities {
+        if !(t.starts_with("ADVANCED_FACE") || t.starts_with("FACE_SURFACE")) || !(is(face, "ADVANCED_FACE") || is(face, "FACE_SURFACE")) {
+            continue;
+        }
+        for bound in refs(t).into_iter().filter(|&b| is(b, "FACE_BOUND") || is(b, "FACE_OUTER_BOUND")) {
+            let Some(loop_) = entities.get(&bound).and_then(|b| refs(b).into_iter().find(|&l| is(l, "EDGE_LOOP"))) else { continue };
+            for oe in entities.get(&loop_).map(|l| refs(l)).unwrap_or_default().into_iter().filter(|&o| is(o, "ORIENTED_EDGE")) {
+                if let Some(edge) = entities.get(&oe).and_then(|o| refs(o).into_iter().find(|&e| is(e, "EDGE_CURVE"))) {
+                    uses.entry(edge).or_default().push(face);
+                }
+            }
+        }
+    }
+    let over: Vec<&Vec<u64>> = uses.values().filter(|f| f.len() >= 3).collect();
+    if over.is_empty() {
+        return None;
+    }
+    let mut faces: Vec<u64> = over.iter().flat_map(|f| f.iter().copied()).collect();
+    faces.sort_unstable();
+    faces.dedup();
+    Some((over.len(), faces))
 }
 
 /// The placement path of every body the reader made: (occurrence, product names), by body
@@ -87,13 +168,13 @@ pub fn read_for_list(text: &str) -> Result<kernel::StepImport, Error> {
         // The pinned reader refuses a file that holds no body with this sentence rather than
         // returning an empty list (cad_document_v7.md section 13): that is `empty`, not `read`.
         if message.contains("STEP import: no bodies") {
-            refused("empty", "The STEP file has no solid", json!({}))
+            no_solid(text)
         } else {
             refused("read", message.clone(), json!({"message": message}))
         }
     })?;
     if imp.bodies.is_empty() {
-        return Err(refused("empty", "The STEP file has no solid", json!({})));
+        return Err(no_solid(text));
     }
     if imp.bodies.len() > MAX_SOLIDS {
         let message = format!("The STEP file has {} solids, more than the {MAX_SOLIDS} that can be listed", imp.bodies.len());
@@ -391,7 +472,7 @@ pub fn import(text: &str, item: u64, occurrence: &[usize]) -> Result<Imported, E
     let read_error = |e: kernel::KernelError| {
         let message = e.to_string();
         if message.contains("STEP import: no bodies") {
-            refused("empty", "The STEP file has no solid", json!({}))
+            no_solid(text)
         } else {
             refused("read", message.clone(), json!({"message": message}))
         }
