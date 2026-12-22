@@ -1363,6 +1363,9 @@ CONTACT_DOCUMENT_MENUS = {"normal_direction": ("1",)}
 # The registry addition of simcase's mechanics.plate2d and mechanics.shell3d documents: a laminated shell's material
 # axis (a document direction); thickness, radius and shear_correction_factor gain the document place.
 SHELL_DOCUMENT_MENUS = {"material_axis": ("1",)}
+#: the outputs of galerkin's transient Navier-Stokes engines and simcase's transient flow documents: the force a
+#: flow exerts on a boundary with a prescribed velocity, per depth in 2D
+TRANSIENT_FLOW_OUTPUT_ONLY = {"wall_force": "N", "wall_force_per_depth": "N/m"}
 #: the outputs of simcase's piezoelectric.modes3d documents: the coupling of a resonance/antiresonance pair and the
 #: modal assurance criterion of its shapes
 PIEZO_MODES_DOCUMENT_OUTPUT_ONLY = {"electromechanical_coupling_factor": "1", "modal_assurance_criterion": "1"}
@@ -1505,7 +1508,8 @@ def test_r11_every_menu_equals_the_design_table():
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
               PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
               ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
-              ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS)
+              ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
+              TRANSIENT_FLOW_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1537,7 +1541,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **PHASE_CHANGE_OUTPUT_ONLY, **PLASTICITY_DOCUMENT_OUTPUT_ONLY,
                        **HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, **CONTACT_DOCUMENT_OUTPUT_ONLY,
                        **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
-                       **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY}.items():
+                       **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
+                       **TRANSIENT_FLOW_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1999,7 +2004,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("torque").places == ("result",) and units.quantity("induced_voltage").places == ("result",)
     # its convection adds cell_peclet_number (result, with the maximum_ statistic): 498 and 658 until then.
     assert units.quantity("maximum_cell_peclet_number").places == ("result",)
-    assert len(units._ENTRIES) == 499 and len(names) == 660
+    # galerkin's transient Navier-Stokes boundary fields and simcase's transient flow documents add wall_force and
+    # wall_force_per_depth (results): 499 and 660 until then.
+    assert units.quantity("wall_force").places == ("result",) and units.quantity("wall_force").unit == "N"
+    assert units.quantity("wall_force_per_depth").unit == "N/m"
+    assert len(units._ENTRIES) == 501 and len(names) == 662
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

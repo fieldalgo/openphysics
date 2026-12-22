@@ -1,0 +1,126 @@
+{
+  "openphysics": "0.3",
+  "name": "Start-up of flow in a square duct from a ramped inlet (3D transient Navier-Stokes)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "duct": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 1,
+          "ymin": 0,
+          "ymax": 1,
+          "zmin": 0,
+          "zmax": 3
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "fluid",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "fluid",
+                "thickness": 3,
+                "material": "water"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "water": {
+      "dynamic_viscosity": "1e-3 Pa s",
+      "mass_density": "1000 kg/m^3",
+      "source": "document value (water near 20 C)"
+    }
+  },
+  "physics": {
+    "flow": {
+      "type": "flow.transient_navier_stokes3d",
+      "prescribed_velocity": {
+        "z0": {
+          "x": "0 m/s",
+          "y": "0 m/s",
+          "z": {
+            "waveform": "table",
+            "time": {
+              "unit": "s",
+              "values": [
+                0,
+                0.2
+              ]
+            },
+            "values": {
+              "unit": "mm/s",
+              "values": [
+                0,
+                10
+              ]
+            }
+          }
+        },
+        "left": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ],
+        "right": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ],
+        "bottom": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ],
+        "top": [
+          "0 m/s",
+          "0 m/s",
+          "0 m/s"
+        ]
+      },
+      "traction": {
+        "z1": [
+          "0 Pa",
+          "0 Pa",
+          "0 Pa"
+        ]
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.5 mm"
+  },
+  "study": {
+    "type": "transient",
+    "time": {
+      "unit": "s",
+      "values": [
+        0.0,
+        0.05,
+        0.1,
+        0.15,
+        0.2,
+        0.25,
+        0.3,
+        0.35,
+        0.4,
+        0.45,
+        0.5
+      ]
+    }
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

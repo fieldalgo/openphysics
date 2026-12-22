@@ -14,6 +14,8 @@ rho du/dt + rho (u . grad) u - div(2 mu eps(u)) + grad p = f,     div u = 0
 from galerkin.transient_navier_stokes import solve_transient_navier_stokes
 ```
 
+문서로는 [과도 유동 문서(`flow.transient_navier_stokes2d`)](../simcase/transient_flow.md)에서 풉니다.
+
 ## 입력
 
 | 인자 | 뜻 |

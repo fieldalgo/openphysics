@@ -70,7 +70,7 @@ mesh and slab-mode checks that tell you whether to trust them.
 | 2D and axisymmetric magnetostatics | `simcase.run` | [`em.magnetostatics2d`](packages/simcase/em_magnetostatics2d.md) | No |
 | Axisymmetric eddy currents and TM0 ports | `simcase.run` | [`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`](packages/simcase/em_axisymmetric.md) | No |
 | Driven 3D guide with TE10 ports | `simcase.run` | [`em.driven3d`](packages/simcase/em_driven3d.md) | No |
-| Stokes and Navier–Stokes flow | `simcase.run` | [`flow.stokes2d`, `flow.navier_stokes2d`](packages/simcase/flow2d.md); [`flow.stokes3d`, `flow.navier_stokes3d`](packages/simcase/flow3d.md) | No |
+| Stokes and Navier–Stokes flow | `simcase.run` | [`flow.stokes2d`, `flow.navier_stokes2d`](packages/simcase/flow2d.md); [`flow.stokes3d`, `flow.navier_stokes3d`](packages/simcase/flow3d.md); transient [`flow.transient_navier_stokes2d`, `flow.transient_navier_stokes3d`](packages/simcase/transient_flow.md) | No |
 | 3D acoustics and vibroacoustics | `simcase.run` | [`acoustics.pressure3d`, `acoustics.modes3d`](packages/simcase/acoustics3d.md); [`mechanics.vibroacoustic3d`](packages/simcase/mechanics_vibroacoustic3d.md) | No |
 | 3D linear buckling and transient structural response | `simcase.run` | [`mechanics.buckling3d`](packages/simcase/mechanics_buckling3d.md); [`mechanics.transient3d`](packages/simcase/mechanics_transient3d.md) | No |
 | 3D piezoelectricity: static, natural frequencies, harmonic response | [Static, modes and harmonic](packages/galerkin/piezoelectric3d.md) | Static only: [`piezoelectric.static3d`](packages/simcase/piezoelectric_static3d.md) | No |

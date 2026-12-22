@@ -66,7 +66,7 @@ Python API를 직접 호출하거나, 지원하는 모델을 JSON으로 실행�
 | 2D·축대칭 정자기 | `simcase.run` | [`em.magnetostatics2d`](packages/simcase/em_magnetostatics2d.md) | 미지원 |
 | 축대칭 와전류와 TM0 포트 | `simcase.run` | [`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`](packages/simcase/em_axisymmetric.md) | 미지원 |
 | TE10 포트가 있는 3D 구동 도파관 | `simcase.run` | [`em.driven3d`](packages/simcase/em_driven3d.md) | 미지원 |
-| Stokes·Navier–Stokes 유동 | `simcase.run` | [`flow.stokes2d`, `flow.navier_stokes2d`](packages/simcase/flow2d.md); [`flow.stokes3d`, `flow.navier_stokes3d`](packages/simcase/flow3d.md) | 미지원 |
+| Stokes·Navier–Stokes 유동 | `simcase.run` | [`flow.stokes2d`, `flow.navier_stokes2d`](packages/simcase/flow2d.md); [`flow.stokes3d`, `flow.navier_stokes3d`](packages/simcase/flow3d.md); 과도 [`flow.transient_navier_stokes2d`, `flow.transient_navier_stokes3d`](packages/simcase/transient_flow.md) | 미지원 |
 | 3D 음향과 진동음향 | `simcase.run` | [`acoustics.pressure3d`, `acoustics.modes3d`](packages/simcase/acoustics3d.md); [`mechanics.vibroacoustic3d`](packages/simcase/mechanics_vibroacoustic3d.md) | 미지원 |
 | 3D 선형 좌굴과 과도 구조 응답 | `simcase.run` | [`mechanics.buckling3d`](packages/simcase/mechanics_buckling3d.md); [`mechanics.transient3d`](packages/simcase/mechanics_transient3d.md) | 미지원 |
 | 3D 압전: 정적, 고유진동수, 조화 응답 | [정적·모드·조화](packages/galerkin/piezoelectric3d.md) | 정적만: [`piezoelectric.static3d`](packages/simcase/piezoelectric_static3d.md) | 미지원 |

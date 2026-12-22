@@ -93,6 +93,9 @@ DOCUMENTS = {
     "rotating_machine2d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "machine_slotless_4pole.json").read_text(encoding="utf-8")),
+    "transient_flow": lambda: __import__("json").loads(
+        (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
+         / "transient_duct_startup3d.json").read_text(encoding="utf-8")),
 }
 
 

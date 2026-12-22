@@ -1437,6 +1437,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Steady heat on a 3D component (`thermal.steady3d`): not established: "**registered, not met: 1.92e-3 > 1e-3 of the rise**"
 
+### [transient_flow.md](../packages/simcase/transient_flow.md)
+
+- **Item** ([Validation](../packages/simcase/transient_flow.md#validation)): Case: C5, momentum: −(total wall force) + ∫ f + Σ tractions − ρ ∫ (BDF2 difference of u) − ρ ∫ (u · ∇) u = 0 per step, integrals by an independent quadrature; Criterion: ≤ 1e-10 of the largest term; Measured: **registered, not met:** 1.91e-10 (2D), 3.16e-10 (3D)
+  - **Cause:** "The momentum rows are solved to the engine's stopping residual of 1e-10 of each row's terms, and the gate compares their sum over all rows with the largest integrated term, so it was set at the solver's own stopping level."
+  - **Next action:** not documented
+  - **Impact:** Transient flow documents (`flow.transient_navier_stokes2d`, `flow.transient_navier_stokes3d`): not established: "1.91e-10 (2D), 3.16e-10 (3D)"
+
 ## docs
 
 ### [reference-comparisons.md](../reference-comparisons.md)
