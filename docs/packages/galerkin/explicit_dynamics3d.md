@@ -358,13 +358,35 @@ Measured with one OpenBLAS thread. Tests:
 | K4 | a block 0.1 × 0.1 × 0.05 m (E = 1e7 Pa) sliding at 1 m/s on a plane, μ = 0.3, gravity ramped over 0.05 s | a: stop time and distance within 1 %; b: D_f within 1 % of ½mv₀²; c: energy ≤ 1e-3; d: drift after the stop ≤ 1e-3 | a: **registered, not met**, +14.5 %, +1.45 %; b: +0.42 %; c: **registered, not met**, 4.2e-3; d: 7.9e-5 |
 | K5 | the block on an incline, μ = 0.3 | a: stick at tan θ = 0.2, slide ≤ 1e-3 of its size; b: slip at tan θ = 0.5, acceleration within 1 % | a: 5.6e-6; b: **registered, not met**, +1.40 % |
 | K6 | a plane at x = 0 driving the C1 pulse into the bar, n = 80 | a: rel against d'Alembert ≤ 1.2 × the stage-1 C1 value (0.0316); b: W_s within 2 % of the stage-1 work; c: energy ≤ 1e-3 | a: **registered, not met**, 0.0480 (1.52 ×); b: −0.05 %; c: 1.9e-4 |
-| K7 | the C5 bar and cube pressed onto a plane (all contact nodes closed) | a: Δt_est ≤ Δt_true of (K + C, M), ≥ 0.5 Δt_true; b: at 0.99 Δt_true the conserved energy rises ≤ 1e-4, at 1.01 the run grows; c: Weyl's bound with two planes on a node | a: 0.880, 0.824; b: rise 9.1e-6, 5.3e-8; 1.01: the bar inverts an element; the cube **registered, not met**: it grows 40 times, then its contact nodes open; c: 0.822, 0.838 |
+| K7 | the C5 bar and cube pressed onto a plane (all contact nodes closed) | a: Δt_est ≤ Δt_true of (K + C, M), ≥ 0.5 Δt_true; b: at 0.99 Δt_true the conserved energy rises ≤ 1e-4; at 1.01, as replaced post hoc (below), the top mode grows within 10 % of the scheme's rate over at least one decade with every contact node closed; c: Weyl's bound with two planes on a node | a: 0.880, 0.824; b: rise 9.1e-6, 5.3e-8, every contact node closed; 1.01: the bar 1.32713 per step against 1.32658 (rate +0.15 %) over 1.4 decades; the cube **registered, not met**: its contact nodes stay closed for 47 steps only, and the stated fit window is empty; c: 0.822, 0.838 |
 | K8 | refusals and stops | refused or stopped as listed above | all |
 | K9 | eight injected defects | each named criterion fails | all eight caught (below) |
 | K10 | determinism; no contact | bit-identical repeats; stage 1 unchanged | both |
 | K11 | cost | see below | non-slow contact tests 4 s; slow: **registered, not met**, about 33 min of process time against 20 min; K2 finest 17.1 min against 12 |
 | K12 | the block at rest on a plane moving along x at 0.5 m/s, μ = 0.3 | a: time to reach the plane's speed and relative slide within 1 %; b: D_f within 1 % of ½mV_p²; c: W_s within 1 % of mV_p²; d: energy ≤ 1e-3; e: velocity after sticking within 1e-3 | a: **registered, not met**, +20.6 %, +1.44 %; b: +0.33 %; c: −1.9e-5; d: **registered, not met**, 3.3e-3; e: 5.5e-4 |
-| K13 | a sticking cube compressed fast enough to roll back (κ = 0.5) | rollback ≥ 1; energy ≤ 1e-3 | 1 rollback; 1.1e-4 |
+| K13 | a sticking cube compressed fast enough to roll back (κ = 0.5) | rollback ≥ 1; energy ≤ 1e-3 | 1 rollback; 1.1e-4; reported (below): the final contact force within 0.5 % of a run without rollback |
+
+**K7-b at 1.01 Δt_true, post hoc.** The registered "the run grows" was replaced after the judged runs by a growth
+rate: while every contact node is closed, the top mode of the pencil (K + C, M) must grow within 10 % of the rate
+of the central-difference map, 1.32658 per step at 1.01 Δt_true for both bodies.
+- The run starts at rest, without the random initial velocity of the judged run, so that the mode grows from
+  the push alone. The mode is the projection of each step's velocity on the top eigenvector.
+- The fit window was stated before the run: the steps with every contact node closed, between 1e3 times the first
+  value and 1e-3 times the value at the first opening, at least one decade.
+- The bar: 1.32713 per step (rate +0.15 %) over 1.4 decades in 12 steps. Its contact nodes open after 73 steps.
+- The cube: its contact nodes open after 47 steps, a growth of 5.8 decades. The window needs seven (six for its
+  margins, one to fit), so it is empty. Fitted over the second half of those steps instead (reported, not judged): 1.32716 per step (+0.15 %)
+  over 3.0 decades.
+- At 0.99 Δt_true, every contact node stays closed at every output after the push.
+
+**K13, what a rollback costs (reported, post hoc).** The final total contact force and the reaction on the
+compressed face (z), against runs at a fixed step just below the smallest step of the adaptive run, which do not
+roll back:
+- κ = 0.5: −0.48 % and −0.43 %.
+- κ = 0.1: −0.03 % and +1.03 %. This run also rolls back once, unlike what was expected when the comparison was
+  set.
+- κ = 0.5 against κ = 0.1 without rollback: +41 % and +31 %. That difference comes from the penalty, not from the
+  rollback.
 
 **K1-d and K1-e, measured.**
 - K1-d: the strain energy left after release falls slowly with the mesh (2.6, 1.8, 1.3 %), as the P1 stress step
@@ -403,10 +425,28 @@ unstable in this model, and the integrator is not the cause.
   - 8.37 1/s continuous and 8.89 1/s for the central-difference map, at 1.63 kHz, with μ = 0.1;
   - 138 1/s at 422 Hz with μ = 0.3;
   - rounding level for μ ≤ 0.01: on this mesh growth starts near μ = 0.017.
-- **Against the explicit run on the same mesh (μ = 0.1):**
-  - The mode's amplitude, projected on its left eigenvector, grows at 8.68 1/s, within 2.3 % of the discrete rate.
-  - The swing of the total normal force, the measure stated in advance, grows at 7.3 to 7.9 1/s, 11 to 18 % below
-    it. The 10 % agreement stated in advance is therefore not met by that measure.
+- **The first test, stated in advance, missed.** On the same mesh at μ = 0.1, the swing of the total normal
+  force grows at 7.90 1/s with a floor of 0.02 mg (11 % low) and 7.32 1/s with a floor of 0.01 mg (18 % low),
+  against 8.89 1/s. So the 10 % agreement is not met by that measure. The swing mixes many modes and the
+  windows' floor, so it does not isolate the growing mode.
+- **Confirmation on two cases stated before they were run (post hoc).** The measure is the amplitude of the
+  fastest linear mode: the projection of the state on its left eigenvector, less its forced part. The forced part
+  is the exact particular solution of the projected equation for the cubic gravity ramp. The fit runs over at
+  least one decade, with every bottom node closed and sliding.
+  - (A) 8 × 8 × 4 cells, μ = 0.1: 47.61 1/s against 47.53 1/s (+0.16 %), over 1.9 decades.
+  - (B) 4 × 4 × 2 cells, μ = 0.3: 138.89 1/s against 138.83 1/s (+0.04 %), over 1.3 decades.
+  - The cause is established by this confirmation. Two points of the measure were set after the first run of
+    (B), which had no fit window: the forced part is removed, and the fit starts at 10 times the window's first
+    value. The plain projection is dominated by the forced response to gravity. With only the quasi-static part
+    removed, (A) gives +0.16 % over 1.4 decades and (B) −3.3 % over 1.0 decade.
+- **Refinement makes the instability stronger.** The discrete rate at μ = 0.1, each at its own step:
+  0.85 1/s (2 × 2 × 1 cells), 8.89 (4 × 4 × 2), 47.5 (8 × 8 × 4) and 44.5 (16 × 16 × 8, at 441 Hz). From 8 × 8 × 4 to
+  16 × 16 × 8 it stays at the same level rather than rising further.
+- **The friction law itself is right.** On K4 at μ = 0.1 (8 × 8 × 4), from the end of the ramp to the first opening
+  (0.05 to 0.143 s), D_f equals Σ μ |f_N| |Δu_t| to 1.7e-8 relative. The negative per-pair dissipations sum to
+  6.1e-5 of D_f over the run (the smallest −1.6e-7 J).
+- **For users:** the mean friction force is right to 1 to 3 %. Do not use the local contact pressure history in
+  long sliding.
 - What a user sees is swings of the contact force. The total energy still closes to the same few 1e-3 as without
   sliding, and the mean deceleration is close to μg: 0.969 μg at μ = 0.3 and 0.991 μg at μ = 0.1.
 - The rigid-block closed forms of K4, K5-b and K12 therefore hold only to a few per cent. Their registered 1 %
@@ -460,6 +500,7 @@ Post hoc, after the first review:
 - **Contact** is node-to-surface penalty contact with prescribed rigid planes and spheres. There is no contact
   between bodies, no self-contact, no triangulated or rotating surfaces, no free rigid impactor and no adhesion.
   The contact pressure is nodal force over nodal area, not a continuous field. Steady frictional sliding is
-  dynamically unstable in this model (above).
+  dynamically unstable in this model, more so on finer meshes (above). The mean friction force is right to 1 to 3 %,
+  but the local contact pressure history in long sliding is not.
 - One process, one thread for the element loops (NumPy vectorised): about 0.14 s per step at 105,456
   tetrahedra on a 4-core Linux machine, including the re-estimates.
