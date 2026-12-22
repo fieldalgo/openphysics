@@ -5351,6 +5351,10 @@
    "band": null,
    "places": ["result"],
    "description": {"en": "Number of dissipation-controlled (arc-length) substeps a load step needed (output).", "ko": "하중 단계에 필요했던 소산 제어(호장법) 하위 단계 수(출력)."}
-  }
+  },
+  "particle_charge": {"dimension": {"I": 1, "T": 1}, "unit": "C", "menu": ["C"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Signed electric charge of one traced particle.", "ko": "추적하는 입자 하나의 전하(부호 포함)."}},
+  "particle_mass": {"dimension": {"M": 1}, "unit": "kg", "menu": ["kg"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Mass of one traced particle.", "ko": "추적하는 입자 하나의 질량."}},
+  "particle_diameter": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Diameter of one traced spherical particle.", "ko": "추적하는 구형 입자 하나의 지름."}},
+  "particle_density": {"dimension": {"M": 1, "L": -3}, "unit": "kg/m^3", "menu": ["kg/m^3", "g/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Mass density of the material of a traced particle (the fluid's is mass_density).", "ko": "추적하는 입자 재질의 질량 밀도(유체의 밀도는 mass_density)."}}
  }
 }

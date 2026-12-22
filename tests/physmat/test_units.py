@@ -1332,6 +1332,9 @@ ROTATING_MACHINE_MENUS = {"rotor_angle": ("deg", "rad"),
                           "torque": ("N mm", "N m"), "induced_voltage": ("mV", "V")}
 # The registry additions of galerkin.level_set (api inputs; the level set is also a result, with an initial_ role).
 LEVEL_SET_MENUS = {"level_set": ("mm", "m"), "surface_tension": ("mN/m", "N/m"), "advection_velocity": ("mm/s", "m/s")}
+# The registry additions of galerkin.particle_tracing (api inputs).
+PARTICLE_MENUS = {"particle_charge": ("C",), "particle_mass": ("kg",), "particle_diameter": L_MENU,
+                  "particle_density": ("kg/m^3", "g/cm^3")}
 # The registry additions of galerkin.electrochemistry (api inputs; concentration is also a result, with initial_,
 # prescribed_ and reference_ roles; species_flux has the inward_ direction) and its output species_rate_per_depth.
 ELECTROCHEMISTRY_MENUS = {"concentration": ("mol/m^3",), "diffusion_coefficient": ("m^2/s",),
@@ -1505,7 +1508,7 @@ def test_r11_every_menu_equals_the_design_table():
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
               PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
               ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
-              ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS)
+              ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS, PARTICLE_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1521,7 +1524,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS, **RESPONSE_SPECTRUM_MENUS,
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
                        **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS,
-                       **ELECTROCHEMISTRY_MENUS}.items():
+                       **ELECTROCHEMISTRY_MENUS, **PARTICLE_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1999,7 +2002,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("torque").places == ("result",) and units.quantity("induced_voltage").places == ("result",)
     # its convection adds cell_peclet_number (result, with the maximum_ statistic): 498 and 658 until then.
     assert units.quantity("maximum_cell_peclet_number").places == ("result",)
-    assert len(units._ENTRIES) == 499 and len(names) == 660
+    # galerkin.particle_tracing adds particle_charge, particle_mass, particle_diameter and particle_density (api):
+    # 499 and 660 until then.
+    for name in PARTICLE_MENUS:
+        assert units.quantity(name).places == ("api",), name
+    assert len(units._ENTRIES) == 503 and len(names) == 664
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

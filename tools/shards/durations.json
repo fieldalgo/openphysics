@@ -1228,6 +1228,9 @@
     "tests/galerkin/test_acoustics3d_reregistration.py": 577.9,
     "tests/galerkin/test_electrochemistry_convection.py": 171.0,
     "tests/simcase/test_em_transient_eddy3d.py": 26.0,
-    "tests/galerkin/test_electrochemistry_corners.py": 0.7
+    "tests/galerkin/test_electrochemistry_corners.py": 0.7,
+    "tests/galerkin/test_mesh_walk.py": 3.0,
+    "tests/galerkin/test_particle_tracing.py": 25.0,
+    "tests/galerkin/test_reference_particle_tracing.py": 1.0
   }
 }

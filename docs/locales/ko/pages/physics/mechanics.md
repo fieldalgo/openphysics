@@ -78,6 +78,7 @@
 - [2D 평면 변형률 압전](../packages/galerkin/piezoelectric.md)
 - [3D 압전](../packages/galerkin/piezoelectric3d.md)
 - [2D 과도 Navier–Stokes 유동](../packages/galerkin/transient_navier_stokes.md)
+- [주어진 유동에 실려 가는 작은 입자](../packages/galerkin/particle_tracing.md)
 
 
 ## 검증 기록
