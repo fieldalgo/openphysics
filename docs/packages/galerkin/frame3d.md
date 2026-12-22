@@ -126,7 +126,13 @@ the member. Shear stresses are not reported.
 - unknown components or releases, and release mechanisms;
 - a transverse load or a temperature gradient on a truss bar;
 - node indices out of range, and nodes that no member uses;
-- a frame that is a mechanism or not supported enough (the free motions are named);
+- a frame that is a mechanism or not supported enough (the free motions are named). The test does not depend on
+  the unit of length: the free stiffness is Jacobi-scaled (D^-1/2 K D^-1/2, unit diagonal) before it is
+  factored, and a scaled pivot at or below 1e-12 marks a mechanism. The static, modal and buckling solves use
+  the scaled matrices too, and a static solve is refined with a compensated (twice working precision) residual. The same frame
+  at lengths from 1e-5 m to 1e3 m gives the same dimensionless results to 1e-9
+  (`tests/galerkin/test_frame3d_scale.py`). Good cantilevers of 3000 members keep scaled pivots above 1e-8;
+  their rounding error is near the chain's n^4 condition number (up to 3e-6 of the tip deflection at 600 members);
 - a component that is both held and prescribed;
 - `mode_count` < 1 or above the free unknowns;
 - `stations` < 2;
