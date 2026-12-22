@@ -382,7 +382,7 @@
    "name": "inconel_718_vs_temperature",
    "class": "M",
    "base": null,
-   "description": "Inconel 718 (wrought bar): specific heat capacity and thermal conductivity versus temperature from the printed equations of Agazhanov et al. (2019), 298 K to 800 K (low-temperature phase), and the density at 293 K (Pawel & Williams 1985). From 500 K to 800 K these values rest on one source (Agazhanov et al. 2019); the second source covers only 300-500 K. Thermal expansion, Young's modulus and the high-temperature phase are not entered (see not_entered).",
+   "description": "Inconel 718 (wrought bar): specific heat capacity and thermal conductivity versus temperature from the printed equations of Agazhanov et al. (2019), entered at 300-500 K, the temperatures compared with the second source (the equations are stated for 298-800 K, low-temperature phase), and the density at 293 K (Pawel & Williams 1985). Thermal expansion, Young's modulus and the high-temperature phase are not entered (see not_entered).",
    "properties": {
     "specific_heat": {
      "kind": "equation",
@@ -402,7 +402,11 @@
       "scale": "1000",
       "rule": {
        "name": "identity"
-      }
+      },
+      "entered_range": [
+       "300",
+       "500"
+      ]
      },
      "comparison_temperatures": [
       "300",
@@ -412,7 +416,7 @@
      "source": "Agazhanov, A.Sh., Samoshkin, D.A. & Kozlovskii, Yu.M., 'Thermophysical properties of Inconel 718 alloy', J. Phys.: Conf. Ser. 1382, 012175 (2019), doi:10.1088/1742-6596/1382/1/012175",
      "url": "https://iopscience.iop.org/article/10.1088/1742-6596/1382/1/012175",
      "where": "Eq. (1): c_p(T) = 0.362 + 2.118x10^-4 T, 298 <= T <= 800 K, c_p in J/(g K)",
-     "condition": "Inconel 718, 'the common bar', heat treatment not stated; the second source is the aged condition (it notes that aged material conducts about 2 % more). Measured by DSC. The low-temperature phase only: the source's equations end at 800 K; it places the onset of a phase transformation at 760 K on heating (dilatometer) and the first DSC peak onset at 823.15 K; the high-temperature phase (1070-1473 K) is not entered. From 500 K to 800 K these values rest on one source (Agazhanov et al. 2019); the second source covers only 300-500 K.",
+     "condition": "Inconel 718, 'the common bar', heat treatment not stated; the second source is the aged condition (it notes that aged material conducts about 2 % more). Measured by DSC. The low-temperature phase only: the source's equations end at 800 K; it places the onset of a phase transformation at 760 K on heating (dilatometer) and the first DSC peak onset at 823.15 K; the high-temperature phase (1070-1473 K) is not entered. Entered at 300-500 K only, the span of the comparison temperatures; 298-300 K and 500-800 K rest on one source and are not entered (see not_entered).",
      "stated_relative_uncertainty": [
       [
        "298",
@@ -467,7 +471,11 @@
       "scale": "1",
       "rule": {
        "name": "identity"
-      }
+      },
+      "entered_range": [
+       "300",
+       "500"
+      ]
      },
      "comparison_temperatures": [
       "300",
@@ -477,7 +485,7 @@
      "source": "Agazhanov, A.Sh., Samoshkin, D.A. & Kozlovskii, Yu.M., 'Thermophysical properties of Inconel 718 alloy', J. Phys.: Conf. Ser. 1382, 012175 (2019), doi:10.1088/1742-6596/1382/1/012175",
      "url": "https://iopscience.iop.org/article/10.1088/1742-6596/1382/1/012175",
      "where": "Eq. (9): lambda(T) = 5.291 + 0.0152 T + 1.382x10^-6 T^2, 298 <= T <= 800 K, in W/(m K)",
-     "condition": "Inconel 718, 'the common bar', heat treatment not stated; the second source is the aged condition (it notes that aged material conducts about 2 % more). Calculated by the authors as lambda = a rho c_p from their measured thermal diffusivity (laser flash), their Eq. (1) c_p and density. The low-temperature phase only: the source's equations end at 800 K; it places the onset of a phase transformation at 760 K on heating (dilatometer) and the first DSC peak onset at 823.15 K; the high-temperature phase (1070-1473 K) is not entered. From 500 K to 800 K these values rest on one source (Agazhanov et al. 2019); the second source covers only 300-500 K.",
+     "condition": "Inconel 718, 'the common bar', heat treatment not stated; the second source is the aged condition (it notes that aged material conducts about 2 % more). Calculated by the authors as lambda = a rho c_p from their measured thermal diffusivity (laser flash), their Eq. (1) c_p and density. The low-temperature phase only: the source's equations end at 800 K; it places the onset of a phase transformation at 760 K on heating (dilatometer) and the first DSC peak onset at 823.15 K; the high-temperature phase (1070-1473 K) is not entered. Entered at 300-500 K only, the span of the comparison temperatures; 298-300 K and 500-800 K rest on one source and are not entered (see not_entered).",
      "stated_relative_uncertainty": [
       [
        "298",
@@ -2367,6 +2375,77 @@
    "class": "M",
    "reason": "no pair under the rules: the openly licensed Ti-6Al-4V papers found are on additively manufactured, porous or as-built material (not wrought); the wrought Ti-6Al-4V and IN718 measurement papers found (Boivineau et al.; Basak et al.; Lee et al.; Sweet et al.; Pottlacher et al.) are not openly licensed; the NASA Materials Data Handbooks give figures only; producer data sheets are excluded (owner decision).",
    "source": null
+  },
+  {
+   "name": "inconel_718_vs_temperature",
+   "property": "specific_heat 298-300 K and 500-800 K",
+   "class": "M",
+   "reason": "one source: Agazhanov et al. state c_p, Eq. (1) for 298-800 K, but the second source (Pawel & Williams, Table 5) prints 300, 400 and 500 K only; single-source values are not entered, so the table is entered at 300-500 K and these parts are listed here.",
+   "source": "Agazhanov, A.Sh., Samoshkin, D.A. & Kozlovskii, Yu.M., 'Thermophysical properties of Inconel 718 alloy', J. Phys.: Conf. Ser. 1382, 012175 (2019), doi:10.1088/1742-6596/1382/1/012175",
+   "url": "https://iopscience.iop.org/article/10.1088/1742-6596/1382/1/012175",
+   "redistribution": "Open access under the Creative Commons Attribution 3.0 licence; the paper states: 'Content from this work may be used under the terms of the Creative Commons Attribution 3.0 licence. Any further distribution of this work must maintain attribution to the author(s) and the title of the work, journal citation and DOI.' Coefficients reproduced with that attribution; changes: units converted to SI as stated in this record.",
+   "equation": {
+    "form": "polynomial",
+    "coefficients": [
+     "0.362",
+     "2.118e-4"
+    ],
+    "range": [
+     "298",
+     "800"
+    ],
+    "source_unit": "J/(g K)",
+    "scale": "1000",
+    "rule": {
+     "name": "identity"
+    }
+   },
+   "not_entered_ranges": [
+    [
+     "298",
+     "300"
+    ],
+    [
+     "500",
+     "800"
+    ]
+   ]
+  },
+  {
+   "name": "inconel_718_vs_temperature",
+   "property": "thermal_conductivity 298-300 K and 500-800 K",
+   "class": "M",
+   "reason": "one source: Agazhanov et al. state k, Eq. (9) for 298-800 K, but the second source (Pawel & Williams, Table 5) prints 300, 400 and 500 K only; single-source values are not entered, so the table is entered at 300-500 K and these parts are listed here.",
+   "source": "Agazhanov, A.Sh., Samoshkin, D.A. & Kozlovskii, Yu.M., 'Thermophysical properties of Inconel 718 alloy', J. Phys.: Conf. Ser. 1382, 012175 (2019), doi:10.1088/1742-6596/1382/1/012175",
+   "url": "https://iopscience.iop.org/article/10.1088/1742-6596/1382/1/012175",
+   "redistribution": "Open access under the Creative Commons Attribution 3.0 licence; the paper states: 'Content from this work may be used under the terms of the Creative Commons Attribution 3.0 licence. Any further distribution of this work must maintain attribution to the author(s) and the title of the work, journal citation and DOI.' Coefficients reproduced with that attribution; changes: units converted to SI as stated in this record.",
+   "equation": {
+    "form": "polynomial",
+    "coefficients": [
+     "5.291",
+     "0.0152",
+     "1.382e-6"
+    ],
+    "range": [
+     "298",
+     "800"
+    ],
+    "source_unit": "W/(m K)",
+    "scale": "1",
+    "rule": {
+     "name": "identity"
+    }
+   },
+   "not_entered_ranges": [
+    [
+     "298",
+     "300"
+    ],
+    [
+     "500",
+     "800"
+    ]
+   ]
   }
  ]
 }

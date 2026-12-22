@@ -365,21 +365,22 @@ are, with no correction for the different temperatures.
 | name | property | source | range | second source, largest spread | stated uncertainty |
 |---|---|---|---|---|---|
 | `stainless_steel_316l_vs_temperature` | c_p | Pichler, Simonds, Sowards & Pottlacher 2020 (NIST SRM 1155a, AISI 316L, DSC), Table 7 (CC BY 4.0) | 473–1253 K, 40 points | Kim 1975, ANL-75-55, Eq. (7) (an estimate fitted to older data, thermochemical calorie): 3.47 % at 893 K, *wide* (independent) | ±2.1 % (largest printed k = 2 value relative to its point) |
-| `inconel_718_vs_temperature` | c_p | Agazhanov, Samoshkin & Kozlovskii 2019, Eq. (1), printed equation (bar, heat treatment not stated; DSC) (CC BY 3.0) | 298–800 K | Pawel & Williams 1985, ORNL/TM-9616, Table 5 (aged condition), compared at 300, 400, 500 K: 2.43 % at 300 K (independent) | 2–3 % (3 % shown) |
-| `inconel_718_vs_temperature` | k | same paper, Eq. (9), calculated by the authors from their measured diffusivity, c_p and density | 298–800 K | same table, at 300, 400, 500 K: 9.12 % at 400 K (independent) | 3–5 % (spread shown) |
+| `inconel_718_vs_temperature` | c_p | Agazhanov, Samoshkin & Kozlovskii 2019, Eq. (1), printed equation (bar, heat treatment not stated; DSC) (CC BY 3.0) | 300–500 K (stated 298–800 K) | Pawel & Williams 1985, ORNL/TM-9616, Table 5 (aged condition), compared at 300, 400, 500 K: 2.43 % at 300 K (independent) | 2–3 % (3 % shown) |
+| `inconel_718_vs_temperature` | k | same paper, Eq. (9), calculated by the authors from their measured diffusivity, c_p and density | 300–500 K (stated 298–800 K) | same table, at 300, 400, 500 K: 9.12 % at 400 K (independent) | 3–5 % (spread shown) |
 | `inconel_718_vs_temperature` | density | Pawel & Williams 1985, Table 5: 8.24 Mg/m³ at 293 K (aged condition), a value at a stated temperature | 293 K only | Agazhanov et al. 2019: 8.17 ± 0.08 g/cm³ at an unstated room temperature: 0.85 % (temperatures differ, not adjusted) | not stated (spread shown) |
 
 Kim recommends the same values for Type 316 and 316L, so the table also stands for 316 within its
 spread. Kim's values are estimates: least-squares fits to older measurements, extrapolated to the
 melting range.
 
-For Inconel 718, from 500 K to 800 K the c_p and k values rest on one source (Agazhanov et al.
-2019); the second source covers only 300-500 K. The equations cover the low-temperature phase only.
-The paper places the onset of a phase transformation at 760 K on heating and the first DSC peak at
+For Inconel 718, the c_p and k equations are stated for 298–800 K, but the second source prints
+300, 400 and 500 K only, so the tables are entered at 300–500 K; 298–300 K and 500–800 K rest on one
+source and are listed under `not_entered`, and a temperature there is refused (`OutOfRange`). The
+equations cover the low-temperature phase only. The paper places the onset of a phase transformation at 760 K on heating and the first DSC peak at
 823.15 K, and its equations end at 800 K. The second source is the aged condition, and it notes
 that aged material conducts about 2 % more. The k spread of 9.12 % is close to the class tolerance
 (10 %), and the second source is higher at all three temperatures. A transient heat run with this
-record covers 298-800 K: galerkin's transient heat solve takes k(T) as a `ThermalConductivityModel`
+record covers 300–500 K: galerkin's transient heat solve takes k(T) as a `ThermalConductivityModel`
 over that range and refuses an initial or prescribed temperature outside it; it takes the volumetric
 heat capacity as a constant, so ρ c_p enters at one chosen temperature (the density is the 293 K
 constant). simcase's transient heat kinds read no library material.
@@ -397,6 +398,8 @@ constant). simcase's transient heat kinds read no library material.
   machinery handbook, TPRC) are in those pages' own reference lists.
 - Carbon steel, aluminium 5083 and 6061, Ti-6Al-4V, Invar and copper above 300 K: no printed table
   from a US-government or openly licensed source; producer data sheets are not used.
+- Inconel 718 c_p and k at 298–300 K and 500–800 K: one source (Agazhanov et al. 2019); the
+  second source covers 300–500 K.
 - Inconel 718 thermal expansion: the second source prints strain (% expansion) at three
   temperatures, not α; an α from it would be a derivative of a table. The high-temperature phase
   (Agazhanov et al. Eqs. (3), (5), (10), 1070-1473 K) has no second source.
