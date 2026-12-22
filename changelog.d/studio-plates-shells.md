@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase` Studio: **Plates and shells page.** A Model library card opens `mechanics.plate2d` and `mechanics.shell3d` documents on their own page: every key is edited on screen (rectangle, cells, surface, isotropic section or a ply stack with an ordered ply editor, ply materials, material axis, supports or held components, pressure, traction, temperatures, point forces at grid vertices), unit menus rewrite the document without changing the case, every edit is checked and a refusal is shown at the field its path names, the estimated solve time is shown before a run, and grids over 8,192 triangles are refused before solving. The deformed surface is drawn in a 3D view coloured by any nodal or per-triangle field and component (shell components in the facet frame); a click reads the value; the values list the strain energy, largest displacement, summed reaction and a ply stack's A, B, D and A_s; a sketch draws the plies through the thickness with ε(z) = ε⁰ + z κ for ply-stack plates. Sessions are saved and opened (`/api/shell/check`, `/api/shell/run`, record `studio-shell-run-v1`). The chooser shows six cards in one row on wide screens. [Workspace: plates and shells](docs/packages/simcase/workspace.md#plates-and-shells).
+
+## 한국어
+
+- `simcase` Studio: **판과 셸 화면.** Model library 카드가 `mechanics.plate2d`와 `mechanics.shell3d` 문서를 전용 화면에서 엽니다. 모든 키를 화면에서 고치고(직사각형, 칸, 곡면, 등방성 단면 또는 순서를 바꾸는 플라이 편집기가 있는 플라이 적층, 플라이 재료, 재료 축, 지지 또는 고정 성분, 압력, 표면력, 온도, 격자 꼭짓점의 집중력), 단위 메뉴는 경우를 바꾸지 않고 문서를 다시 쓰며, 고칠 때마다 검사해 거부를 그 경로가 가리키는 칸에 보이고, 실행 전에 어림한 풀이 시간을 보이며, 삼각형 8,192개를 넘는 격자는 풀기 전에 거부합니다. 변형된 면을 3D 보기에서 꼭짓점이나 삼각형 장과 성분으로 칠하고(셸 성분은 면 좌표계), 누르면 값을 읽고, 값 표에는 변형 에너지, 가장 큰 변위, 반력 합, 플라이 적층의 A, B, D, A_s가 있으며, 두께 방향 그림은 플라이를 그리고 플라이 적층 판이면 ε(z) = ε⁰ + z κ를 함께 그립니다. 세션을 저장하고 엽니다(`/api/shell/check`, `/api/shell/run`, 기록 `studio-shell-run-v1`). 넓은 화면의 선택 화면은 카드 여섯을 한 줄에 보입니다. [작업 공간: 판과 셸](packages/simcase/workspace.md#판과-셸).

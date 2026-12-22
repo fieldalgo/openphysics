@@ -14,7 +14,8 @@
   `galerkin.mesh.parametric_shell_mesh`로 메시합니다. `layers`가 없으면 등방 [쉘](../galerkin/shell.md)
   (`galerkin.shell.solve_shell`), `layers`와 `material_axis`가 있으면 적층 쉘(`galerkin.shell.solve_laminated_shell`)입니다.
 
-두 형식 모두 헤드리스이며 Studio는 열지 않습니다. 직사각형의 변은 `left`, `right`, `bottom`, `top`입니다.
+Studio는 [판과 셸](workspace.md#판과-셸) 화면에서 두 형식을 실행합니다(고치기, 실행, 변형된 면, 플라이 적층). Studio 없이는
+다른 문서처럼 헤드리스로 실행합니다. 직사각형의 변은 `left`, `right`, `bottom`, `top`입니다.
 
 ```json
 {
