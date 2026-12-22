@@ -73,7 +73,7 @@ def plate(features, **extra):
 
 def test_all_current_documents_are_walked():
     # 51 until the plate and shell documents came (four built-in examples and their four files)
-    assert len(DOCS) == 59
+    assert len(DOCS) == 60
 
 
 @pytest.mark.parametrize("name", sorted(DOCS))
