@@ -184,7 +184,8 @@ python -m pytest -q
 
 설치 수용 검사는 macOS나 Windows 전체 회귀 시험이 아닙니다. 패키지 metadata는
 Python 3.12 이상을 요구하고 필수 CI는 Python 3.12만 시험합니다(주 1회 보고 전용 실행이 slow가 아닌 시험을
-3.13과 3.14에서 돌립니다). `OS Independent` 분류와
+3.13과 3.14에서 돌리며, 시험 전체는 Linux x86_64에서 두 버전 모두 한 번 통과했습니다. macOS와 Windows는 두 버전에서 시험하지
+않았습니다). `OS Independent` 분류와
 `py3-none-any` wheel은 metadata이며 검증된 플랫폼 목록이 아닙니다. meshloom의 컴파일
 wheel은 manylinux 2.17 x86_64·aarch64, macOS 11 x86_64·arm64, Windows x64용으로 만들며, CI는 자기
 러너에 맞는 것만 설치해 시험합니다. 커밋별 결과는
