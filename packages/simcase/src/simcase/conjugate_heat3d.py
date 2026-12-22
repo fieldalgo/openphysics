@@ -720,4 +720,4 @@ KIND = register(PhysicsKind(
     name="thermal.conjugate3d", types=frozenset({TYPE}), precedence=66,
     validate=validate, run=run, summary=summary_text, result_types=(Conjugate3DRunResult,), fresh_output=True,
     stage_refusal="{stage} is not a conjugate heat stage; use run(document)",
-    slots=c2.conjugate_slots(TYPE), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
+    slots=c2.conjugate_heat_slots(TYPE), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
