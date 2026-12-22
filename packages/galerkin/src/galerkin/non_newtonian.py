@@ -131,17 +131,10 @@ class ArrheniusShift:
         object.__setattr__(self, "reference_temperature",
                            _positive(self.reference_temperature, "reference_temperature"))
 
-    def _factor(self, temperature):
-        return np.exp(self.activation_temperature * (1.0 / temperature - 1.0 / self.reference_temperature))
 
-
-def _shifted(law, gamma, temperature):
-    """mu and dmu/dgamma of a law with an optional Arrhenius shift (the law's own _base gives the unshifted pair)."""
-    if law.arrhenius is None:
-        return law._base(gamma)
-    a = law.arrhenius._factor(temperature)
-    mu, d = law._base(a * gamma)
-    return a * mu, a * a * d
+def _arrhenius_factor(shift, temperature):
+    """a_T of an ArrheniusShift at the temperature (K)."""
+    return np.exp(shift.activation_temperature * (1.0 / temperature - 1.0 / shift.reference_temperature))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -153,19 +146,6 @@ class Newtonian:
         object.__setattr__(self, "dynamic_viscosity", _positive(self.dynamic_viscosity, "dynamic_viscosity"))
 
     arrhenius = None
-    _yield_stress = None
-
-    def _base(self, gamma):
-        return np.full_like(gamma, self.dynamic_viscosity), np.zeros_like(gamma)
-
-    def _viscosity(self, gamma, temperature=None):
-        return _shifted(self, gamma, temperature)
-
-    def _start_viscosity(self):
-        return self.dynamic_viscosity
-
-    def _stages(self, gamma_scale):
-        return [self]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -183,7 +163,6 @@ class PowerLaw:
     maximum_dynamic_viscosity: float
 
     arrhenius = None
-    _yield_stress = None
 
     def __post_init__(self):
         for name in ("reference_dynamic_viscosity", "reference_shear_rate", "flow_behavior_index",
@@ -191,21 +170,6 @@ class PowerLaw:
             object.__setattr__(self, name, _positive(getattr(self, name), name))
         if not self.minimum_dynamic_viscosity < self.maximum_dynamic_viscosity:
             raise ValueError("minimum_dynamic_viscosity must be < maximum_dynamic_viscosity")
-
-    def _base(self, gamma):
-        return _clipped_power(gamma, self.reference_dynamic_viscosity, self.reference_shear_rate,
-                              self.flow_behavior_index, self.minimum_dynamic_viscosity, self.maximum_dynamic_viscosity)
-
-    def _viscosity(self, gamma, temperature=None):
-        return _shifted(self, gamma, temperature)
-
-    def _start_viscosity(self):
-        return min(max(self.reference_dynamic_viscosity, self.minimum_dynamic_viscosity),
-                   self.maximum_dynamic_viscosity)
-
-    def _stages(self, gamma_scale):
-        n = self.flow_behavior_index
-        return [replace(self, flow_behavior_index=1 + (n - 1) * k / _INDEX_STAGES) for k in range(1, _INDEX_STAGES + 1)]
 
 
 def _check_family(law, names):
@@ -231,27 +195,8 @@ class Carreau:
     flow_behavior_index: float
     arrhenius: ArrheniusShift = None
 
-    _yield_stress = None
-
     def __post_init__(self):
         _check_family(self, ("zero_shear_viscosity", "time_constant", "flow_behavior_index"))
-
-    def _base(self, gamma):
-        lam, n = self.time_constant, self.flow_behavior_index
-        span = self.zero_shear_viscosity - self.infinite_shear_viscosity
-        s = 1 + (lam * gamma) ** 2
-        return (self.infinite_shear_viscosity + span * s ** ((n - 1) / 2),
-                span * (n - 1) * lam * lam * gamma * s ** ((n - 3) / 2))
-
-    def _viscosity(self, gamma, temperature=None):
-        return _shifted(self, gamma, temperature)
-
-    def _start_viscosity(self):
-        return self.zero_shear_viscosity
-
-    def _stages(self, gamma_scale):
-        n = self.flow_behavior_index
-        return [replace(self, flow_behavior_index=1 + (n - 1) * k / _INDEX_STAGES) for k in range(1, _INDEX_STAGES + 1)]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -266,30 +211,8 @@ class CarreauYasuda:
     transition_exponent: float
     arrhenius: ArrheniusShift = None
 
-    _yield_stress = None
-
     def __post_init__(self):
         _check_family(self, ("zero_shear_viscosity", "time_constant", "flow_behavior_index", "transition_exponent"))
-
-    def _base(self, gamma):
-        lam, n, a = self.time_constant, self.flow_behavior_index, self.transition_exponent
-        span = self.zero_shear_viscosity - self.infinite_shear_viscosity
-        lg = lam * gamma
-        s = 1 + lg ** a
-        with np.errstate(divide="ignore", invalid="ignore"):
-            d = np.where(gamma > 0, span * (n - 1) * lam * np.where(gamma > 0, lg, 1.0) ** (a - 1)
-                         * s ** ((n - 1 - a) / a), 0.0)
-        return self.infinite_shear_viscosity + span * s ** ((n - 1) / a), d
-
-    def _viscosity(self, gamma, temperature=None):
-        return _shifted(self, gamma, temperature)
-
-    def _start_viscosity(self):
-        return self.zero_shear_viscosity
-
-    def _stages(self, gamma_scale):
-        n = self.flow_behavior_index
-        return [replace(self, flow_behavior_index=1 + (n - 1) * k / _INDEX_STAGES) for k in range(1, _INDEX_STAGES + 1)]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -303,28 +226,8 @@ class Cross:
     rate_exponent: float
     arrhenius: ArrheniusShift = None
 
-    _yield_stress = None
-
     def __post_init__(self):
         _check_family(self, ("zero_shear_viscosity", "time_constant", "rate_exponent"))
-
-    def _base(self, gamma):
-        lam, m = self.time_constant, self.rate_exponent
-        span = self.zero_shear_viscosity - self.infinite_shear_viscosity
-        lg = lam * gamma
-        s = 1 + lg ** m
-        with np.errstate(divide="ignore", invalid="ignore"):
-            d = np.where(gamma > 0, -span * m * lam * np.where(gamma > 0, lg, 1.0) ** (m - 1) / s ** 2, 0.0)
-        return self.infinite_shear_viscosity + span / s, d
-
-    def _viscosity(self, gamma, temperature=None):
-        return _shifted(self, gamma, temperature)
-
-    def _start_viscosity(self):
-        return self.zero_shear_viscosity
-
-    def _stages(self, gamma_scale):
-        return [self]
 
 
 def _regularization_stages(law, gamma_scale):
@@ -354,24 +257,6 @@ class Bingham:
         for name in ("plastic_viscosity", "yield_stress", "regularization_time"):
             object.__setattr__(self, name, _positive(getattr(self, name), name))
 
-    @property
-    def _yield_stress(self):
-        return self.yield_stress
-
-    def _base(self, gamma):
-        mu, d = _papanastasiou(gamma, self.yield_stress, self.regularization_time)
-        return self.plastic_viscosity + mu, d
-
-    def _viscosity(self, gamma, temperature=None):
-        return _shifted(self, gamma, temperature)
-
-    def _start_viscosity(self):
-        return min(self.plastic_viscosity + self.yield_stress * self.regularization_time,
-                   _START_CAP * self.plastic_viscosity)
-
-    def _stages(self, gamma_scale):
-        return _regularization_stages(self, gamma_scale)
-
 
 @dataclass(frozen=True, kw_only=True)
 class HerschelBulkley:
@@ -396,31 +281,92 @@ class HerschelBulkley:
         if not self.minimum_dynamic_viscosity < self.maximum_dynamic_viscosity:
             raise ValueError("minimum_dynamic_viscosity must be < maximum_dynamic_viscosity")
 
-    @property
-    def _yield_stress(self):
-        return self.yield_stress
-
-    def _base(self, gamma):
-        mu, d = _clipped_power(gamma, self.reference_dynamic_viscosity, self.reference_shear_rate,
-                               self.flow_behavior_index, self.minimum_dynamic_viscosity, self.maximum_dynamic_viscosity)
-        mu2, d2 = _papanastasiou(gamma, self.yield_stress, self.regularization_time)
-        return mu + mu2, d + d2
-
-    def _viscosity(self, gamma, temperature=None):
-        return _shifted(self, gamma, temperature)
-
-    def _start_viscosity(self):
-        power = min(max(self.reference_dynamic_viscosity, self.minimum_dynamic_viscosity),
-                    self.maximum_dynamic_viscosity)
-        return min(power + self.yield_stress * self.regularization_time, _START_CAP * power)
-
-    def _stages(self, gamma_scale):
-        n = self.flow_behavior_index
-        out = [replace(self, flow_behavior_index=1 + (n - 1) * k / _INDEX_STAGES) for k in range(1, _INDEX_STAGES + 1)]
-        return out[:-1] + _regularization_stages(self, gamma_scale)
-
 
 _LAWS = (Newtonian, PowerLaw, Carreau, CarreauYasuda, Cross, Bingham, HerschelBulkley)
+
+
+def _base(law, gamma):
+    """mu and dmu/dgamma of a law without its Arrhenius shift."""
+    if isinstance(law, Newtonian):
+        return np.full_like(gamma, law.dynamic_viscosity), np.zeros_like(gamma)
+    if isinstance(law, PowerLaw):
+        return _clipped_power(gamma, law.reference_dynamic_viscosity, law.reference_shear_rate,
+                              law.flow_behavior_index, law.minimum_dynamic_viscosity, law.maximum_dynamic_viscosity)
+    if isinstance(law, Carreau):
+        lam, n = law.time_constant, law.flow_behavior_index
+        span = law.zero_shear_viscosity - law.infinite_shear_viscosity
+        s = 1 + (lam * gamma) ** 2
+        return (law.infinite_shear_viscosity + span * s ** ((n - 1) / 2),
+                span * (n - 1) * lam * lam * gamma * s ** ((n - 3) / 2))
+    if isinstance(law, CarreauYasuda):
+        lam, n, a = law.time_constant, law.flow_behavior_index, law.transition_exponent
+        span = law.zero_shear_viscosity - law.infinite_shear_viscosity
+        lg = lam * gamma
+        s = 1 + lg ** a
+        with np.errstate(divide="ignore", invalid="ignore"):
+            d = np.where(gamma > 0, span * (n - 1) * lam * np.where(gamma > 0, lg, 1.0) ** (a - 1)
+                         * s ** ((n - 1 - a) / a), 0.0)
+        return law.infinite_shear_viscosity + span * s ** ((n - 1) / a), d
+    if isinstance(law, Cross):
+        lam, m = law.time_constant, law.rate_exponent
+        span = law.zero_shear_viscosity - law.infinite_shear_viscosity
+        lg = lam * gamma
+        s = 1 + lg ** m
+        with np.errstate(divide="ignore", invalid="ignore"):
+            d = np.where(gamma > 0, -span * m * lam * np.where(gamma > 0, lg, 1.0) ** (m - 1) / s ** 2, 0.0)
+        return law.infinite_shear_viscosity + span / s, d
+    if isinstance(law, Bingham):
+        mu, d = _papanastasiou(gamma, law.yield_stress, law.regularization_time)
+        return law.plastic_viscosity + mu, d
+    mu, d = _clipped_power(gamma, law.reference_dynamic_viscosity, law.reference_shear_rate,
+                           law.flow_behavior_index, law.minimum_dynamic_viscosity, law.maximum_dynamic_viscosity)
+    mu2, d2 = _papanastasiou(gamma, law.yield_stress, law.regularization_time)
+    return mu + mu2, d + d2
+
+
+def _viscosity(law, gamma, temperature=None):
+    """mu and dmu/dgamma of a law with its optional Arrhenius shift."""
+    if law.arrhenius is None:
+        return _base(law, gamma)
+    a = _arrhenius_factor(law.arrhenius, temperature)
+    mu, d = _base(law, a * gamma)
+    return a * mu, a * a * d
+
+
+def _start_viscosity(law):
+    """The viscosity of the Newtonian start solve."""
+    if isinstance(law, Newtonian):
+        return law.dynamic_viscosity
+    if isinstance(law, PowerLaw):
+        return min(max(law.reference_dynamic_viscosity, law.minimum_dynamic_viscosity), law.maximum_dynamic_viscosity)
+    if isinstance(law, (Carreau, CarreauYasuda, Cross)):
+        return law.zero_shear_viscosity
+    if isinstance(law, Bingham):
+        return min(law.plastic_viscosity + law.yield_stress * law.regularization_time,
+                   _START_CAP * law.plastic_viscosity)
+    power = min(max(law.reference_dynamic_viscosity, law.minimum_dynamic_viscosity), law.maximum_dynamic_viscosity)
+    return min(power + law.yield_stress * law.regularization_time, _START_CAP * power)
+
+
+def _index_stages(law):
+    n = law.flow_behavior_index
+    return [replace(law, flow_behavior_index=1 + (n - 1) * k / _INDEX_STAGES) for k in range(1, _INDEX_STAGES + 1)]
+
+
+def _stages(law, gamma_scale):
+    """The continuation stages of a law, ending with the law itself."""
+    if isinstance(law, (Newtonian, Cross)):
+        return [law]
+    if isinstance(law, (PowerLaw, Carreau, CarreauYasuda)):
+        return _index_stages(law)
+    if isinstance(law, Bingham):
+        return _regularization_stages(law, gamma_scale)
+    return _index_stages(law)[:-1] + _regularization_stages(law, gamma_scale)
+
+
+def _yield_stress(law):
+    """tau_y of a yield-stress law, else None."""
+    return law.yield_stress if isinstance(law, (Bingham, HerschelBulkley)) else None
 
 
 # -- result ----------------------------------------------------------------------------------------
@@ -492,7 +438,7 @@ class _Problem(_ns_common.NavierStokes):
     """The Navier–Stokes system with the viscous block assembled at the quadrature points."""
 
     def __init__(self, mesh, density, laws, law_index, temperature, prescribed, traction, force):
-        start = np.array([law._start_viscosity() for law in laws])[law_index]
+        start = np.array([_start_viscosity(law) for law in laws])[law_index]
         self.laws, self.law_index = list(laws), law_index
         super().__init__(mesh, density, 1.0, prescribed, traction, force, False)
         self.mu = start.copy()               # per element, for the start solution's A (rebuilt below)
@@ -518,7 +464,7 @@ class _Problem(_ns_common.NavierStokes):
             if not np.any(sel):
                 continue
             temp = None if self.temperature is None else self.temperature[sel]
-            mu[sel], d[sel] = law._viscosity(gamma[sel], temp)
+            mu[sel], d[sel] = _viscosity(law, gamma[sel], temp)
         return mu, d
 
     def _blocks_matrix(self, blocks):
@@ -548,6 +494,37 @@ class _Problem(_ns_common.NavierStokes):
         s = np.einsum("tqcb,tqib->tqic", eps, self.gradients)             # eps(u) : eps(N_i e_c)
         return self._blocks_matrix({(c, d): np.einsum("tq,tqi,tqj->tij", coef, s[..., c], s[..., d])
                                     for c in range(2) for d in range(2)})
+
+    def wall_shear(self, u, edges, listed):
+        """(-sigma n) . t at each edge midpoint, with the viscosity at that point (the owning triangle's gradient)."""
+        from . import _electrostatics_p2 as _p2
+        dofs, _values, _pts, _length, normal = self._edge_basis(edges)
+        owner = {}
+        for k, tri in enumerate(self.t.tolist()):
+            for x, y in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
+                owner[(x, y)] = k
+        grad, _area, _bary, _w, _pts2 = _p2.affine_geometry(self.mesh)
+        out = []
+        for (a, b), n in zip(edges.tolist(), normal):
+            k = owner[(a, b)]
+            tri = self.t[k].tolist()
+            bary = np.zeros((1, 3))
+            bary[0, tri.index(a)] = bary[0, tri.index(b)] = 0.5
+            g = _p2.basis_gradients(grad[k:k + 1], bary)[0, 0]
+            cell = self.space.cells[k]
+            du = np.stack([g.T @ u[cell + c * self.n2] for c in range(2)])
+            strain = 0.5 * (du + du.T)
+            gamma = np.array([np.sqrt(2.0 * np.sum(strain * strain))])
+            law = self.laws[self.law_index[k]]
+            temp = None
+            if self.temperature is not None:
+                mid = 0.5 * (self.mesh.nodes[a] + self.mesh.nodes[b])
+                temp = _temperature_points(self.temperature_input, mid[None, None, :], self.laws)[0]
+            mu = float(_viscosity(law, gamma, temp)[0][0])
+            s = np.array([-n[1], n[0]])
+            out.append(-2 * mu * s @ strain @ n)
+        out = np.array(out)
+        return out * np.where(np.asarray(listed)[:, 0] == edges[:, 0], 1.0, -1.0)
 
 
 def _temperature_points(temperature, points, laws):
@@ -666,38 +643,6 @@ def _start(problem, initial_velocity, mass_density):
     return u, pressure, multiplier
 
 
-def _wall_shear(problem, u, edges, listed):
-    """(-sigma n) . t at each edge midpoint, with the viscosity at that point (the owning triangle's gradient)."""
-    from . import _electrostatics_p2 as _p2
-    dofs, _values, _pts, _length, normal = problem._edge_basis(edges)
-    owner = {}
-    for k, tri in enumerate(problem.t.tolist()):
-        for x, y in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
-            owner[(x, y)] = k
-    grad, _area, _bary, _w, _pts2 = _p2.affine_geometry(problem.mesh)
-    out = []
-    for (a, b), n in zip(edges.tolist(), normal):
-        k = owner[(a, b)]
-        tri = problem.t[k].tolist()
-        bary = np.zeros((1, 3))
-        bary[0, tri.index(a)] = bary[0, tri.index(b)] = 0.5
-        g = _p2.basis_gradients(grad[k:k + 1], bary)[0, 0]
-        cell = problem.space.cells[k]
-        du = np.stack([g.T @ u[cell + c * problem.n2] for c in range(2)])
-        strain = 0.5 * (du + du.T)
-        gamma = np.array([np.sqrt(2.0 * np.sum(strain * strain))])
-        law = problem.laws[problem.law_index[k]]
-        temp = None
-        if problem.temperature is not None:
-            mid = 0.5 * (problem.mesh.nodes[a] + problem.mesh.nodes[b])
-            temp = _temperature_points(problem.temperature_input, mid[None, None, :], problem.laws)[0]
-        mu = float(law._viscosity(gamma, temp)[0][0])
-        s = np.array([-n[1], n[0]])
-        out.append(-2 * mu * s @ strain @ n)
-    out = np.array(out)
-    return out * np.where(np.asarray(listed)[:, 0] == edges[:, 0], 1.0, -1.0)
-
-
 def _solve(mesh, *, viscosity_model, mass_density, prescribed_velocity=None, traction=None,
            body_force_density=None, temperature=None, initial_velocity=None, element_order=2,
            coordinate_system="cartesian"):
@@ -733,7 +678,7 @@ def _solve(mesh, *, viscosity_model, mass_density, prescribed_velocity=None, tra
         for k, law in enumerate(laws):
             sel = law_index == k
             if law.arrhenius is not None and np.any(sel):
-                problem.mu[sel] = law.arrhenius._factor(mean_t[sel]) * law._start_viscosity()
+                problem.mu[sel] = _arrhenius_factor(law.arrhenius, mean_t[sel]) * _start_viscosity(law)
     problem.temperature_input = temperature
     n_u = 2 * problem.n2
     fixed = np.concatenate([problem.fixed, problem.fixed + problem.n2])
@@ -747,7 +692,7 @@ def _solve(mesh, *, viscosity_model, mass_density, prescribed_velocity=None, tra
     result = _newton(problem, laws, state, gauge, free, history)
     stages_done = ["target"]
     if result is None and _CONTINUATION_ON:
-        paths = [law._stages(gamma_scale) for law in laws]
+        paths = [_stages(law, gamma_scale) for law in laws]
         count = max(len(p) for p in paths)
         result, stages_done = state, []
         for k in range(count):
@@ -771,18 +716,23 @@ def _solve(mesh, *, viscosity_model, mass_density, prescribed_velocity=None, tra
 
 
 def _newtonian(mesh, mu, laws, law_index, mass_density, prescribed, traction, force, initial_velocity):
-    """The Newtonian path: galerkin.stokes (rho = 0 and no initial velocity) or galerkin.navier_stokes, unchanged."""
+    """The Newtonian path: galerkin.stokes.solve_stokes (rho = 0 and no initial velocity) or
+    galerkin.navier_stokes.solve_navier_stokes, unchanged; the problem carries their result as ``newtonian_result``
+    and gives the quadrature-point kinematics."""
     rho_zero = not isinstance(mass_density, Mapping) and finite_scalar(mass_density, "mass_density") == 0.0
     if rho_zero and initial_velocity is None:
-        problem, u, pressure, multiplier, _reaction = _stokes_solver._solve(
-            mesh, dynamic_viscosity=mu, prescribed_velocity=prescribed, traction=traction, body_force_density=force)
+        result = _stokes_solver.solve_stokes(mesh, dynamic_viscosity=mu, prescribed_velocity=prescribed,
+                                             traction=traction, body_force_density=force)
         history = []
     else:
-        problem, u, pressure, multiplier, _reaction, history = _navier_stokes._solve(
+        result = _navier_stokes.solve_navier_stokes(
             mesh, mass_density=mass_density, dynamic_viscosity=mu, prescribed_velocity=prescribed, traction=traction,
             body_force_density=force, initial_velocity=initial_velocity)
-    problem.laws, problem.law_index, problem.temperature = list(laws), law_index, None
-    return problem, u, pressure, multiplier, list(history), (), True
+        history = list(result.newton_residuals)
+    problem = _Problem(mesh, mass_density, laws, law_index, None, prescribed, traction, force)
+    problem.newtonian_result = result
+    u = np.concatenate([result.velocity[:, 0], result.velocity[:, 1]])
+    return problem, u, np.array(result.pressure), 0.0, history, (), True
 
 
 def solve_non_newtonian_flow(mesh, *, viscosity_model, mass_density, prescribed_velocity=None, traction=None,
@@ -810,11 +760,12 @@ def solve_non_newtonian_flow(mesh, *, viscosity_model, mass_density, prescribed_
         initial_velocity=initial_velocity, element_order=element_order, coordinate_system=coordinate_system)
     n2 = problem.n2
     if newtonian:
-        flow, shear = _stokes.boundary_summaries(problem, mesh, u)
-        _w, grad = _ns_common.NavierStokes._fields(problem, u)
-        eps = 0.5 * (grad + np.swapaxes(grad, -1, -2))
-        gamma = np.sqrt(2.0 * np.einsum("tqab,tqab->tq", eps, eps))
-        mu = np.broadcast_to(problem.mu[:, None], gamma.shape).copy()
+        public = problem.newtonian_result
+        flow, shear = dict(public.volumetric_flow_rate_per_depth), dict(public.wall_shear_stress)
+        dissipation = public.viscous_dissipation_per_depth
+        _eps, gamma = problem.strain(u)
+        values = np.array([law.dynamic_viscosity for law in problem.laws])[problem.law_index]
+        mu = np.broadcast_to(values[:, None], gamma.shape).copy()
     else:
         flow = {}
         shear = {}
@@ -823,11 +774,12 @@ def solve_non_newtonian_flow(mesh, *, viscosity_model, mass_density, prescribed_
             if len(edges):
                 flow[tag] = problem.boundary_flux(u, edges)
                 listed = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
-                shear[tag] = readonly_copy(_wall_shear(problem, u, edges, listed))
+                shear[tag] = readonly_copy(problem.wall_shear(u, edges, listed))
         _eps, gamma = problem.strain(u)
         mu, _d = problem.viscosity(gamma)
+        dissipation = problem.dissipation(u)
     stress = mu * gamma
-    yield_laws = [getattr(law, "_yield_stress", None) for law in problem.laws]
+    yield_laws = [_yield_stress(law) for law in problem.laws]
     if any(v is not None for v in yield_laws):
         tau_y = np.array([np.inf if v is None else v for v in yield_laws])[problem.law_index]
         yielded = readonly_copy(np.where(np.isfinite(tau_y)[:, None], stress > tau_y[:, None], True))
@@ -839,4 +791,4 @@ def solve_non_newtonian_flow(mesh, *, viscosity_model, mass_density, prescribed_
     return NonNewtonianFlowResult(
         snapshot, readonly_copy(np.stack([u[:n2], u[n2:]], axis=1)), readonly_copy(problem.space.edges),
         readonly_copy(pressure), readonly_copy(problem.points), readonly_copy(gamma), readonly_copy(mu),
-        readonly_copy(stress), yielded, flow, shear, problem.dissipation(u), tuple(history), len(history), stages)
+        readonly_copy(stress), yielded, flow, shear, dissipation, tuple(history), len(history), stages)

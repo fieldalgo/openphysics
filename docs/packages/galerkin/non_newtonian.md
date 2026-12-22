@@ -143,6 +143,10 @@ gate is not met the test records "registered, not met" and pins the measured val
 
 ## Limitations
 
+- **A flow at rest from a moving start.** When the solution is at rest (every prescribed velocity 0, no
+  traction or body force) and `initial_velocity` is not zero, the solve ends in `NonNewtonianConvergenceError`:
+  the iterate goes to zero with its own scales, so the normalized residual stays near 0.2 (measured on a
+  Carreau cavity). Started from `None`, the same flow returns at once with zero velocity.
 - **Planar only.** The axisymmetric (r, z) form is refused: its hoop term uses its own quadrature rule, where
   the viscosity and its derivative would need their own checks. No 3D, no transient flow.
 - **Generalized Newtonian only.** No viscoelasticity, thixotropy, wall slip or pressure-dependent viscosity;
