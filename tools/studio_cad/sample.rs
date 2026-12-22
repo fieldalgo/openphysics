@@ -1466,6 +1466,20 @@ pub fn build(
     let mut body_lines: Vec<Vec<Option<usize>>> = Vec::new();
     let mut body_points: Vec<Vec<Option<Vec3>>> = Vec::new();
     let mut regions = Vec::new();
+    // Each body's exact box grown by twice its tolerance: a point outside it is farther than the
+    // tolerance from every face, edge and vertex, never on the boundary (`classify_point`), so the
+    // contact test below asks only the neighbours whose box holds the point (a hub body of 256
+    // flip-chip bumps asked every neighbour for every piece: 18.6 s).
+    let near: Vec<Option<(Vec3, Vec3)>> = bodies
+        .iter()
+        .map(|b| {
+            b.exact_bounds().ok().map(|q| {
+                let m = 2. * b.tolerance() + 1e-9 * size;
+                (Vec3::new(q.min.x - m, q.min.y - m, q.min.z - m), Vec3::new(q.max.x + m, q.max.y + m, q.max.z + m))
+            })
+        })
+        .collect();
+    let within = |j: usize, p: Vec3| near[j].is_none_or(|(lo, hi)| p.x >= lo.x && p.y >= lo.y && p.z >= lo.z && p.x <= hi.x && p.y <= hi.y && p.z <= hi.z);
     for (i, body) in bodies.iter().enumerate() {
         let neighbours: Vec<usize> = meeting
             .contacts
@@ -1526,7 +1540,7 @@ pub fn build(
             // A piece in a contact area with body j: kept once, on the body that comes first.
             let mut contact = None;
             for &j in &neighbours {
-                if matches!(bodies[j].classify_point(p), Ok(kernel::PointClass::OnBoundary)) {
+                if within(j, p) && matches!(bodies[j].classify_point(p), Ok(kernel::PointClass::OnBoundary)) {
                     let other = bodies[j].face_at(p, tol);
                     let facing = match other.map(|o| bodies[j].face_normal_at(o, p)) {
                         Some(Ok(Some(nb))) => dot(outward, nb) < 0.,
