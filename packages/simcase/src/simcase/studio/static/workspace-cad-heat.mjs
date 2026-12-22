@@ -129,7 +129,7 @@ export function createCadHeatControls(){
     const unconfirmed=old?[]:cadContacts.flags();
     const reply=await ctx.request('/api/model3d/cad/heat',{doc:old?.document??doc,...settings,...(unconfirmed.length?{unconfirmed_contacts:unconfirmed}:{})});
     if(ticket!==generation)return;
-    if(!reply.ok)throw refusalError(reply,old?.document??doc,word('Invalid heat result.','열해석 결과를 확인할 수 없습니다.'),word);
+    if(!reply.ok)throw refusalError(reply,old?.document??doc,word('Invalid heat result.','열해석 결과를 확인할 수 없습니다.'),word,settings.h_mm);
     if(!isCadHeatRecord(reply.record))throw new Error(word('Invalid heat result.','열해석 결과를 확인할 수 없습니다.'));
     if(old){records[replace]=reply.record;shown=replace;}
     else{records.push(reply.record);shown=records.length-1;}

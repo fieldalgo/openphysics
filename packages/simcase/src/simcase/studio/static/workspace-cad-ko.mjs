@@ -755,23 +755,32 @@ const V6_MESH_REASONS = {
     return [`${en} cannot be sampled within the element limit. Try a larger size or curve tolerance`, `${ko} 요소 한도 안에서 나눌 수 없습니다. 크기나 곡선 허용오차를 키워 보세요`];
   },
   // stage 8 (track C's prototype, cad_mesh.near_contact_gap): two bodies whose outer faces face each other
-  // closer than GAP_FRACTION times the smaller body size without touching. A gap is resolved once the
-  // size of either body drops below gap / GAP_FRACTION, so a target size below that always meshes it.
-  gap: p => {
+  // closer than a fraction of the smaller body size without touching. The limit scales with the mesh size
+  // used for the pair (the target size, or a body's smaller mesh_size), so a target size below that size
+  // times gap_mm / limit_mm resolves the gap; without the size the run used, no number is given.
+  gap: (p, {doc = null, h_mm = null} = {}) => {
     const bodies = (p.bodies ?? []).map(String), b = bodies.length === 2 ? `${bodies[0]} and ${bodies[1]}` : list(bodies);
     const bk = bodies.length === 2 ? `${bodies[0]}와(과) ${bodies[1]}` : list(bodies);
     const g = Number.isFinite(p.gap_mm) ? sig3(p.gap_mm) : null, lim = Number.isFinite(p.limit_mm) ? sig3(p.limit_mm) : null;
     const faces = (p.faces ?? []).map(String), area = Number.isFinite(p.area_mm2) && p.area_mm2 > 0 ? String(Number(p.area_mm2.toPrecision(2))) : null;
     const where = faces.length ? [` (faces ${list(faces)}${area ? `, about ${area} mm²` : ''})`, `(면 ${list(faces)}${area ? `, 약 ${area} mm²` : ''})`] : ['', ''];
     const below = lim ? [`, closer than the ${lim} mm this mesh size can resolve`, ` 이 메시 크기가 나눌 수 있는 ${lim} mm보다 가깝습니다.`] : ['', ''];
-    const size = Number.isFinite(p.gap_mm) ? sig3(p.gap_mm / GAP_FRACTION) : null;
+    const used = gapSizeUsed(doc, h_mm, bodies);
+    const size = used && Number.isFinite(p.gap_mm) && p.limit_mm > 0 ? sig3(used * p.gap_mm / p.limit_mm) : null;
     const fix = size ? [`a target size below ${size} mm`, `목표 요소 크기를 ${size} mm보다 작게`] : ['a smaller target size', '목표 요소 크기를 더 작게'];
     return [`bodies ${b} face each other ${g ?? 'closely'}${g ? ' mm apart' : ''} without touching${where[0]}${below[0]}. Close the gap so that the faces touch, or use ${fix[0]} so that the mesh resolves it`,
       `바디 ${bk}이(가) 닿지 않은 채 ${g ? g + ' mm 떨어져 ' : '가깝게 '}마주 봅니다${where[1]}.${below[1]} 면이 닿도록 틈을 없애거나, 메시가 틈을 나눌 수 있게 ${fix[1]} 하세요`];
   },
 };
-// track C's GAP_FRACTION (cad_mesh.py, stage 8 prototype): the gap limit is this times the smaller body size
-const GAP_FRACTION = 0.1;
+// the mesh size used for a pair of bodies, in mm, as the server's SizeField.body_size: the smaller of the
+// target size and each body's mesh_size (in the document unit); null without a target size
+const UNIT_MM = {mm: 1, cm: 10, m: 1000, in: 25.4};
+function gapSizeUsed(doc, h_mm, bodies) {
+  if (!(Number(h_mm) > 0)) return null;
+  const scale = UNIT_MM[doc?.unit ?? 'mm'] ?? 1;
+  const caps = (doc?.bodies ?? []).filter(e => bodies.includes(String(e.body)) && Number(e.mesh_size) > 0).map(e => Number(e.mesh_size) * scale);
+  return Math.min(Number(h_mm), ...caps);
+}
 const sig3 = x => String(Number(Number(x).toPrecision(3)));
 const QUALITY_REASONS = {
   orientation: ['a tetrahedron has no positive volume', '부피가 양수가 아닌 사면체가 있습니다'],
@@ -966,7 +975,7 @@ const materialName = (doc, id) => { const m = (doc?.materials ?? []).find(x => x
  * "The last valid model is kept."; options.kept false leaves that sentence out, for a caller whose own
  * sentence says what is kept (a session, project or recovery that was not opened).
  */
-export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null} = {}) {
+export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null, h_mm = null} = {}) {
   const p = params ?? {}, at = cadPathSubject(doc, path);
   const where = at ? [` (${at.en})`, ` (${at.ko})`] : ['', ''];
   const reason = (table, key) => table[key] ?? [String(key ?? 'unknown reason'), String(key ?? '알 수 없는 이유')];
@@ -1246,7 +1255,7 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       return pair('The CAD worker could not build the model.', 'CAD 작업기가 모델을 만들지 못했습니다.');
     case 'CAD_MESH_UNSUPPORTED': {
       if (V6_MESH_REASONS[p.reason]) {
-        const [en, ko] = V6_MESH_REASONS[p.reason](p);
+        const [en, ko] = V6_MESH_REASONS[p.reason](p, {doc, h_mm});
         return pair(`This model cannot be meshed: ${en}. The model itself is valid; you can keep editing and saving it.`,
           `이 모델의 메시를 만들 수 없습니다: ${ko}. 모델 자체는 유효하므로 계속 편집하고 저장할 수 있습니다.`, false);
       }
