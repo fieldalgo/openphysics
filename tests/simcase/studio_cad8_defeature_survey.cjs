@@ -12,16 +12,16 @@ const survey=(over={})=>({body:'body3',groups:[],kinds:{hole:{count:4,smallest_m
 
 test('each kind with its smallest and largest size and its groups, in the contract\'s order',()=>{
  assert.deepEqual(P.surveyText(survey()),{
-  en:'On body3: holes ⌀ 3–6 mm (4 groups), fillets R 2 mm (1 group), chamfers 1.414 mm wide (2 groups). A size removes the groups of that kind up to it; below the smallest, none.',
-  ko:'body3: 구멍 ⌀ 3–6 mm(4무리), 필렛 R 2 mm(1무리), 모따기 너비 1.414 mm(2무리). 크기를 정하면 그 종류에서 그 크기 이하의 무리를 지웁니다. 가장 작은 것보다 작으면 하나도 지우지 않습니다.'});
- assert.match(P.surveyText(survey({kinds:{fillet:{count:5,smallest_mm:0.5,largest_mm:1.25}}})).en,/^On body3: fillets R 0\.5–1\.25 mm \(5 groups\)\./);
+  en:'Sizes on body3: smallest hole ⌀ 3 mm (largest 6 mm, 4 found); smallest fillet R 2 mm (1 found); smallest chamfer 1.414 mm wide (2 found). A defeature at other sizes may group faces differently.',
+  ko:'body3의 크기: 가장 작은 구멍 ⌀ 3 mm(가장 큰 것 6 mm, 4개 찾음); 가장 작은 필렛 R 2 mm(1개 찾음); 가장 작은 모따기 너비 1.414 mm(2개 찾음). 다른 크기로 지우면 면을 다르게 묶을 수 있습니다.'});
+ assert.match(P.surveyText(survey({kinds:{fillet:{count:5,smallest_mm:0.5,largest_mm:1.25}}})).en,/^Sizes on body3: smallest fillet R 0\.5 mm \(largest 1\.25 mm, 5 found\)\./);
 });
 
 test('nothing found, an incomplete search, and no survey',()=>{
  assert.deepEqual(P.surveyText(survey({kinds:{}})),{en:'body3 has no holes, fillets or chamfers to remove.',ko:'body3에는 지울 구멍·필렛·모따기가 없습니다.'});
  const part=P.surveyText(survey({complete:false,kinds:{hole:{count:2,smallest_mm:3,largest_mm:4}}}));
- assert.equal(part.en,'The search stopped at its time limit; so far body3 has at least holes ⌀ 3–4 mm (2 groups). Sizes from it are not the whole body\'s.');
- assert.match(part.ko,/^탐색이 시간 한도에서 멈췄습니다\. 지금까지 body3에서 찾은 것은 적어도 구멍 ⌀ 3–4 mm\(2무리\)입니다\./);
+ assert.equal(part.en,'The search stopped at its time limit; sizes on body3 so far: smallest hole ⌀ 3 mm (largest 4 mm, 2 found). They are not the whole body\'s.');
+ assert.match(part.ko,/^탐색이 시간 한도에서 멈췄습니다\. 지금까지 body3에서 찾은 크기: 가장 작은 구멍 ⌀ 3 mm\(가장 큰 것 4 mm, 2개 찾음\)\. 바디 전체의 크기가 아닙니다\.$/);
  assert.match(P.surveyText(survey({complete:false,kinds:{}})).en,/^The search of body3 stopped at its time limit before it found/);
  assert.equal(P.surveyText(null),null);
  assert.equal(P.surveyText(survey({kinds:{boss:{count:1,smallest_mm:1,largest_mm:1}}})).en,'body3 has no holes, fillets or chamfers to remove.','a kind the hint does not know is left out');
