@@ -25,6 +25,7 @@
 - [Paris 법칙으로 구하는 피로 균열 진전 수명](../packages/galerkin/crack_growth.md)
 
 - [첫 열탄성 해석: 열전도에서 역학으로](../packages/galerkin/thermoelastic_tutorial.md)
+- [첫 배치 최적화: 단단한 외팔보](../packages/galerkin/topology_optimization_tutorial.md)
 
 ## 실행 경로와 한계
 

@@ -79,6 +79,7 @@ PNG 하나를 씁니다.
 |---|---|---|
 | [첫 냉각 해석: 공기 채널 속의 칩](packages/galerkin/conjugate_heat_tutorial.md) | [`chip_cooling_channel.py`](../../../../examples/galerkin/chip_cooling_channel.py) | 공기 속력, 공기·기판·칩의 온도 |
 | [첫 유도 가열 해석: 코일 속의 금속 봉](packages/galerkin/induction_heating_tutorial.md) | [`induction_heated_rod.py`](../../../../examples/galerkin/induction_heated_rod.py) | 봉의 와전류 손실 밀도와 정상 온도 |
+| [첫 배치 최적화: 단단한 외팔보](packages/galerkin/topology_optimization_tutorial.md) | [`cantilever_layout.py`](../../../../examples/galerkin/cantilever_layout.py) | 최적화한 재료 배치와 갱신마다의 순응도 |
 
 ## 한계
 
