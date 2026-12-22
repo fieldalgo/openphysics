@@ -7,7 +7,7 @@ first round: what a STEP file brings into a model (stage 8b), the operations tha
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 Studio and the CAD worker do not read or write version 16 yet. The tracks of section 13 implement it, and
 the acceptance cases are registered apart from them (section 12). The user decided Q3, Q5 and Q9 on 2026-12-22
-(stay within the pinned kernel), and the coordinator Q1 and Q6 to Q8; Q2, Q4 and Q10 wait for tracks B and C
+(stay within the pinned kernel), and the coordinator Q1 and Q6 to Q8; Q2, Q4, Q10 and Q11 wait for tracks B and C
 (section 14). The Korean counterpart is
 written when the contract settles. A later change may amend this page. The amending change must edit this
 page, its Korean counterpart and the affected tests together.
@@ -68,8 +68,9 @@ does not decode, or holds a control character other than TAB, LF and CR, is refu
 `format` is chosen when the file is added, from its first line and not from its name: a file whose first
 line is `ISO-10303-21;` is STEP; a file whose line 1 has `S` in column 73 and `1` in column 80 (the
 fixed-column ASCII form) is IGES. A compressed IGES file (`C` in column 73) or a binary one (`B`) is refused
-with `CAD_IMPORT` `format`, `params` `{"found": "iges_compressed"}` or `{"found": "iges_binary"}`. Any other
-file is refused with `CAD_IMPORT` `format`, `params` `{"found"}` (the first 80 characters).
+with `CAD_IMPORT` `format`, `params` `{"format": "iges", "form": "compressed"}` or `{"format": "iges",
+"form": "binary"}`. Any other file is refused with `CAD_IMPORT` `format`, `params` `{"format": null,
+"found"}`, `found` the first 80 characters.
 
 ## 4. Import
 
@@ -80,7 +81,7 @@ file is refused with `CAD_IMPORT` `format`, `params` `{"found"}` (the first 80 c
 
 - `name`: the solid's display name, 1 to 80 characters, not only spaces; Studio fills it from the reader
   (the solid's label, else its part's name) and the user may edit it. It is not a reference: renaming
-  changes no face, condition or mesh key.
+  changes no face, condition or mesh key. Renaming is one history entry, undone like any edit.
 - `appearance`: `{"color": [r, g, b]}`, each 0 to 1, from the file's presentation style of the solid
   (the kernel's surface colour), or as the user sets it. Display only: it is in no mesh key and no record.
 
@@ -109,7 +110,7 @@ A placement must be a proper rigid motion. A transform that mirrors (determinant
 not of unit length within 1e-9) is refused with `CAD_IMPORT` `placement`, `params` `{"occurrence",
 "determinant", "scale"}`: version 13 has no mirrored instance. Version 13's limits hold: more than 64
 instances or 32 part definitions is refused with `CAD_IMPORT` `assembly_size`, `params` `{"instances",
-"part_definitions", "limit"}`, before any part is read. The user may instead import chosen solids into a
+"instance_limit", "part_definitions", "part_definition_limit"}`, before any part is read. The user may instead import chosen solids into a
 part document as in version 7 (section 4.1).
 
 Names: a part definition's or instance's name is the file's, cut to 80 characters (at a character
@@ -149,7 +150,9 @@ report gives: `{"code", "item", "part", "paths", "values", "message"}`. `code` i
 issue, written as a lowercase identifier; `item` the STEP entity number it concerns, or `null`; `part` the
 product name, or `null`; `paths` the occurrence paths (version 7 section 4) of the solids it touches;
 `values` the numbers the issue gives (such as a gap or a tolerance, in mm), as an object; `message` the
-kernel's English text. Studio words an issue from `code` and `values` and shows `message` beside it. The
+kernel's English text. Studio words an issue from `code` and `values` and shows `message` beside it. `values` may be empty even
+where the message gives a number (the kernel keeps some figures, such as an area difference, only in its
+text), so Studio does not promise a number for every code. The
 list of codes is the kernel's and is given with the worker (track B); a code Studio does not know is shown
 by its message. The listing also gives, per solid, `name`, `color`, `layer`, `hidden`, `instance` and
 `unit` (sections 4.6 and 10). This section follows track B's implementation and is checked against it before the contract
@@ -186,8 +189,9 @@ the face's entity in the restated exchange instead, decided before implementatio
 a Global parameter 13 (model space scale) other than 1 is `CAD_IMPORT` `units`, `params` `{"scale"}`, since
 the file's lengths would then not be in its stated unit.
 
-**The unit read.** The listing gives the length unit each solid was read in, `unit` (such as `"mm"` or
-`"in"`), where the worker knows it, else `null`: IGES gives it in its Global parameters; for STEP the pinned
+**The unit read.** Every length the listing and the reply give is in millimetres, converted from the file's
+unit. The listing also gives the unit each solid was read in, `unit` (such as `"mm"` or `"in"`), only where
+the worker knows it, else `null`, so Studio shows it only when it is known: IGES gives it in its Global parameters; for STEP the pinned
 kernel keeps no record of it, so it is `null` until the worker reads it from the file itself (track B).
 
 ## 5. Clean-up features (stage 8c)
@@ -197,6 +201,12 @@ otherwise), in place: it is a `modify` feature in the sense of version 5 (its re
 the body's ID stays). Each is deterministic: the same document, kernel and worker give the same faces in
 the same order. Each replays; none stores a shape. Undo is version 4's: adding, editing or deleting the
 feature is one history entry, and undo restores the document before it.
+
+**Preview and apply.** A preview of a feature is the replay of the document with the feature added; applying
+it adds the same command as one history entry. Both give the same answer, so a preview is never kept and
+needs no key of its own, as for version 8's shell, pattern and draft. Studio shows what changed from the
+body's measures before and after (volume, area, number of faces); a threshold on that change, such as a
+largest volume change to confirm, is a setting of Studio, not of the document, so it is in no mesh key.
 
 Face tracking follows version 5 section 7 and version 7 section 5: a face the feature keeps or modifies one
 to one keeps its sources; a face it makes has the feature's own source (below); a face it removes loses its
@@ -231,9 +241,9 @@ Refusals, `CAD_REPAIR` at `/commands/<i>` with `params.reason`, the first that a
 | Reason | When | Extra `params` |
 |---|---|---|
 | `unsupported` | above | `key`, `value`, `tolerance_mm` |
-| `open` | the body is still open after the feature | `free_edges`, `largest_gap_mm` |
+| `open` | the body is still open after the feature | `free_edges`, `largest_gap_mm`, `repairable_at_mm` (section 4.4) |
 | `invalid` | the result fails the validity check | `checks`, `message` |
-| `kernel` | the kernel refuses | `message` |
+| `kernel` | the kernel refuses | `message`, and `faces` and `edges` the kernel names (references or tags; empty when it names none) |
 
 A body that needs nothing is not refused: the feature is kept, changes nothing and its reply says
 `"nothing": true`, so a model built before a file was fixed replays.
@@ -251,17 +261,21 @@ body's bounding-box diagonal (`CAD_RANGE`):
   of radius ≤ `fillets_mm`, with the corner faces that join it to other blends.
 - **chamfers**: a planar face between two neighbours whose width across, measured from edge to edge, is
   ≤ `chamfers_mm` and whose two long edges are the only edges it shares with them.
-- `keep`: face references (version 5 and 7) never removed, such as a hole a condition needs.
+- `keep`: face references (version 5 and 7) never removed, such as a hole a condition needs. A group
+  (below) any of whose faces is in `keep` is kept whole, so a hole's wall is never left without its bottom.
 
 The faces are chosen at replay, from the body as it is, in face order: the same body and sizes give the
 same choice. They are removed by the kernel's face deletion, which closes each gap by extending the
 neighbours; a gap the neighbours cannot close is refused (`kernel`). The neighbours keep their sources
-(modified); the removed faces lose theirs. The reply lists the removed faces by reference or tag, by kind
-and size, so Studio can show what went.
+(modified); the removed faces lose theirs. Each hole, fillet (with its corner faces) or chamfer found is
+one **group**, removed or kept whole. The reply lists the groups found, removed and kept:
+`[{"group", "kind", "size_mm", "faces", "kept"}]`, `group` its index in face order of its first face, `kind`
+`hole`, `fillet` or `chamfer`, `size_mm` the diameter, radius or width, `faces` its faces by reference or tag,
+`kept` true for a group `keep` holds; so Studio can show each and let the user keep it.
 
 Refusals, `CAD_DEFEATURE` with `params.reason`: `too_many` (more than the limit of section 7; `count`,
-`limit`), `kernel` (`message`, `faces`: the group that could not be removed), `disconnected` (the result
-falls into pieces), `invalid`. Nothing found is not refused: `"removed": []`.
+`limit`), `kernel` (`message`, `group` and `faces`: the group that could not be removed), `disconnected`
+(the result falls into pieces; `pieces`), `invalid`. Nothing found is not refused: `"removed": []`.
 
 **Recognition.** The pinned kernel has no public feature recognition for the CAD route; the rules above are
 stated so the worker can find these faces from the face kinds, radii and adjacency it already reads.
@@ -302,8 +316,9 @@ Faces: the outer faces have the enclosure's own sources: `<enclosure>/x_low`, `x
 sphere; references `<body>/<enclosure>/…`. The inner faces left by `subtract` lie on the enclosed bodies'
 faces: they carry no reference of their own, and section 6.3 says how they are selected.
 
-Refusals, `CAD_ENCLOSURE` with `params.reason`: `empty` (no body in `around`), `kernel`, `invalid`, and
-`CAD_RANGE` for a margin outside [0, 1e6] mm.
+Refusals, `CAD_ENCLOSURE` with `params.reason`: `empty` (no body in `around`), `kernel` (`message`,
+`bodies` the kernel names), `invalid`, and `CAD_RANGE` for a margin outside [0, 1e6] mm, `params`
+`{"value", "value_mm", "limit_mm"}` (`value` in the document unit).
 
 ### 6.2 `cavity`
 
@@ -322,7 +337,7 @@ A region enclosed by several bodies together (the fluid inside a pipe with two f
 faces the files do not give; it is left to a later version (Q7).
 
 Refusals, `CAD_CAVITY` with `params.reason`: `none` (the body has no void; `from`), `void` (no void of that
-index), `kernel`.
+index; `void`, `count`), `kernel` (`message`, `faces`).
 
 ### 6.3 Shared faces
 
@@ -333,9 +348,8 @@ faces two bodies share one surface of the mesh, imprinted on both (version 6 sec
 - such a pair is a **contact** of version 6, between the region body and the other body, with the default
   interface state of version 6 section 5 (`bonded`); a region body has no `separated` interface by default,
   since nothing lies between them;
-- a condition on a face of the solid body applies to that face; on the shared surface it is an interface
-  condition and is refused, as version 6 refuses a condition on a contact area, unless the condition kind
-  is one version 6 allows there;
+- a condition on a face of the solid body applies to that face; on the shared surface it is refused with
+  version 6's refusal of a condition on a contact area, worded as version 6 words it;
 - a selection by the region's face references selects its outer faces and walls; the shared surface is
   selected through the contact (version 6) or by the solid body's face reference;
 - materials: each body has its own material, and the region's material does not change the solid's.
@@ -399,8 +413,12 @@ its code and `params`.
 Protocol 11 keeps protocol 10's requests ([stage 7c section 1.1](cad_stage7c.md)) and replies and adds: the features of sections 5 and 6 in a
 replay; in `--step-list` (for STEP and IGES files), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit` and the open-shell keys
 of section 4.4, the structured `warnings` of section 4.5, and the file's product tree (each node's name, its transform in mm and its children); and
-the replies of sections 5 and 6 (`repaired`, `removed`, the merged face, the enclosure's and cavity's faces).
+the replies of sections 5 and 6 (`repaired`, the groups of `defeature`, the enclosure's and cavity's faces).
 Studio and the Python side check protocol 11 and the pinned kernel, as before.
+
+**Reserved: `--step-preview`.** A request for a coarse triangulation and the free edges of a listed solid,
+so Studio can show it before importing, is reserved for protocol 11; whether it is added is decided after
+track B measures its cost (Q11).
 
 ## 11. Compatibility
 
@@ -474,3 +492,5 @@ Open, to be decided on the reports of track B and C:
 - **Q10 (gaps without contact).** Whether a small gap between two bodies that are not in contact, which a
   run now meshes silently as empty space, is refused or warned about (section 9), after track C's
   measurement on the corpus.
+- **Q11 (import preview).** Whether the worker adds `--step-preview` (section 10), a coarse triangulation and
+  the free edges of a listed solid before import, after track B measures its time on the largest files.
