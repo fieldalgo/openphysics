@@ -21,11 +21,6 @@ const fmt=(x,digits=6)=>Number.isFinite(x)?Number(x.toPrecision(digits)):null;
 // The reader's warning texts that this prototype words (the worker's step.rs phrasing). Each gives
 // the solid or part it is about and a note {kind, severity, en, ko, values}.
 const PATTERNS=[
- // an IGES file's unit (the worker's iges.rs, Global fields 14 and 15): shown as the unit read, not as a warning
- {re:/^IGES units: flag (\d+), label "([^"]*)", ([\d.e+-]+) mm per unit$/,file:true,
-  note:m=>({kind:'units_read',severity:'info',values:{flag:num(m[1]),label:m[2],mm:num(m[3])},
-   en:`The file's lengths are in ${m[2].toLowerCase()} (${fmt(num(m[3]))} mm each); they are shown in mm.`,
-   ko:`파일의 길이 단위는 ${m[2].toLowerCase()}(1 = ${fmt(num(m[3]))} mm)이며, mm로 바꿔 보입니다.`})},
  {re:/^solid (?:'([^']*)'|#(\d+)): imported as (?:surfaces: the outer shell is not closed|an open body \(the shell is not closed\))$/,
   note:()=>({kind:'open_shell',severity:'blocks',
    en:'The shell does not close, so the solid has no inside and cannot become a body.',
@@ -84,7 +79,6 @@ export function warningNote(text){
   if(!m)continue;
   const note=p.note(m);
   if(p.part)return {solid:null,part:m[1],note};
-  if(p.file)return {solid:null,part:null,note};
   return {solid:m[1]!==undefined?{name:m[1]}:{item:num(m[2])},part:null,note};
  }
  return {solid:null,part:null,note:{kind:'reader',severity:'info',text,en:text,ko:text,verbatim:true}};
