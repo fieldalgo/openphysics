@@ -463,7 +463,7 @@ def _pre_pass_issues(reply):
     return [i for i in reply["issues"] if i["code"] == "repaired" and i["message"].startswith("IGES DE ")]
 
 
-@pytest.mark.parametrize("case", ["conic", "line_profile", "mirrored_arc", "full_circle"])
+@pytest.mark.parametrize("case", ["conic", "line_profile", "mirrored_arc", "full_circle", "two_arcs"])
 def test_each_pre_pass_note_is_a_repaired_issue_naming_its_entity(worker, case):
     """cad_document_v16.md section 4.5: the worker's notes on what it rewrote before the kernel read the file
     are issues of code "repaired" whose item is the IGES DE the note names, each with its warning string
@@ -474,6 +474,8 @@ def test_each_pre_pass_note_is_a_repaired_issue_naming_its_entity(worker, case):
         text, made = revolved_cone()
     elif case == "mirrored_arc":
         text, _ = half_cylinder(arc_frame=True)
+    elif case == "two_arcs":
+        text, made = holed_plate(bottom_hole="arcs_noisy")
     else:
         text, made = sewn_cylinder()
     reply = iges_list(worker, text)
@@ -487,6 +489,8 @@ def test_each_pre_pass_note_is_a_repaired_issue_naming_its_entity(worker, case):
         assert [i["item"] for i in notes] == [made["line"]]
     if case == "full_circle":
         assert [i["item"] for i in notes] == [made["cos"]]
+    if case == "two_arcs":
+        assert [i["item"] for i in notes] == [made["hole"]]
     # the issues from the worker's and the translation's warnings come first, in the warnings' order
     head = reply["issues"][:len(notes)]
     assert [i["message"] for i in head] == reply["warnings"][:len(notes)]
