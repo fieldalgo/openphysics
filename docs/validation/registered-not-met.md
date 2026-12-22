@@ -683,10 +683,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Through the penalty compliance, the moving plane transmits the pulse as a slightly smoothed version of the prescribed one"
   - **Next action:** not documented
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "0.0480 (1.52 ×)"
-- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K7; Check: the C5 bar and cube pressed onto a plane (all contact nodes closed); Criterion: a: Δt_est ≤ Δt_true of (K + C, M), ≥ 0.5 Δt_true; b: at 0.99 Δt_true the conserved energy rises ≤ 1e-4, at 1.01 the run grows; c: Weyl's bound with two planes on a node; Measured: a: 0.880, 0.824; b: rise 9.1e-6, 5.3e-8; 1.01: the bar inverts an element; the cube **registered, not met**: it grows 40 times, then its contact nodes open; c: 0.822, 0.838
-  - **Cause:** not documented
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K7; Check: the C5 bar and cube pressed onto a plane (all contact nodes closed); Criterion: a: Δt_est ≤ Δt_true of (K + C, M), ≥ 0.5 Δt_true; b: at 0.99 Δt_true the conserved energy rises ≤ 1e-4; at 1.01, as replaced post hoc (below), the top mode grows within 10 % of the scheme's rate over at least one decade with every contact node closed; c: Weyl's bound with two planes on a node; Measured: a: 0.880, 0.824; b: rise 9.1e-6, 5.3e-8, every contact node closed; 1.01: the bar 1.32713 per step against 1.32658 (rate +0.15 %) over 1.4 decades; the cube **registered, not met**: its contact nodes stay closed for 47 steps only, and the stated fit window is empty; c: 0.822, 0.838
+  - **Cause:** "its contact nodes open after 47 steps, a growth of 5.8 decades"
   - **Next action:** not documented
-  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "grows 40 times, then its contact nodes open"
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "the stated fit window is empty"
 - **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K11; Check: cost; Criterion: see below; Measured: non-slow contact tests 4 s; slow: **registered, not met**, about 33 min of process time against 20 min; K2 finest 17.1 min against 12
   - **Cause:** not documented
   - **Next action:** not documented
@@ -695,10 +695,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Steady Coulomb sliding of the elastic block is dynamically unstable in this model, and the integrator is not the cause."
   - **Next action:** not documented
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "+20.6 %, +1.44 %"
-- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): - The swing of the total normal force, the measure stated in advance, grows at 7.3 to 7.9 1/s, 11 to 18 % below it. The 10 % agreement stated in advance is therefore not met by that measure.
-  - **Cause:** not documented
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): - **The first test, stated in advance, missed.** On the same mesh at μ = 0.1, the swing of the total normal force grows at 7.90 1/s with a floor of 0.02 mg (11 % low) and 7.32 1/s with a floor of 0.01 mg (18 % low), against 8.89 1/s. So the 10 % agreement is not met by that measure. The swing mixes many modes and the windows' floor, so it does not isolate the growing mode.
+  - **Cause:** "so it does not isolate the growing mode"
   - **Next action:** not documented
-  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "11 to 18 % below it"
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "11 % low"
 - **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): - The rigid-block closed forms of K4, K5-b and K12 therefore hold only to a few per cent. Their registered 1 % bounds stay registered, not met, with this cause.
   - **Cause:** "Steady Coulomb sliding of the elastic block is dynamically unstable in this model, and the integrator is not the cause."
   - **Next action:** not documented
