@@ -12,6 +12,8 @@ Choose steady or transient heat, then rectangular or material-region geometry. B
 
 - [Transient heat tutorial: where the input energy goes](../packages/galerkin/transient_tutorial.md)
 
+- [First cooling calculation: a chip in an air channel](../packages/galerkin/conjugate_heat_tutorial.md)
+
 ## Execution routes and limits
 
 Python and JSON/CLI support rectangular and region models. Studio supports rectangular models, and region models within its [region limits](../packages/simcase/thermal_studio.md#region-documents). Transient heat takes flux/Robin sides in Python (constant, spatially varying or time-dependent) and as constants in JSON/CLI (not in Studio), and has no restart. For a subsequent mechanical solve, use the explicit coupling route below.

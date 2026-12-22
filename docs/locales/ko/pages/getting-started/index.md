@@ -28,6 +28,8 @@
 - [튜토리얼: STEP 파일에서 브래킷의 응력까지](../packages/galerkin/step_stress_tutorial.md)
 - [튜토리얼: 셀 하나의 유효 물성과 층판 이론 비교](../packages/galerkin/unit_cell_tutorial.md)
 
+- [첫 냉각 해석: 공기 채널 속의 칩](../packages/galerkin/conjugate_heat_tutorial.md)
+
 ## 3. 다음 해석 선택
 
 [사용 안내](../guide/index.md)에서 해석을 선택하고 [API·문서 계약](../reference/index.md)에서 입력을 확인하세요.

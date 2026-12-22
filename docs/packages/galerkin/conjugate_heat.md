@@ -2,6 +2,8 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/conjugate_heat.md)
 
+New here? Start with the guided example: [First cooling calculation: a chip in an air channel](conjugate_heat_tutorial.md).
+
 `galerkin.conjugate_heat` solves steady heat transport through solid and fluid regions together, in 2D, per
 metre of depth, in SI units. The fluid carries heat with a given velocity, and every region conducts:
 
