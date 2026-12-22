@@ -42,6 +42,8 @@
 | 2D level set과 표면장력이 있는 2상 유동: P2 level set 이류(SUPG, Crank–Nicolson), 선택적 면적 보정이 있는 기하 재거리화, 상에 따른 밀도·점성의 Taylor–Hood 유동, 매끈한 델타 Laplace–Beltrami 표면장력, 중력과 미끄럼 벽; 기포 면적·무게중심·상승 속도·원형도 | `galerkin.level_set.advect_level_set`, `redistance_level_set`, `solve_two_phase_flow` | [계약과 검증](level_set.md) | — |
 | 희석 전해질의 2D 전기화학 전류 분포, 깊이 1 m당: 1차·2차(옴 전해질, Butler–Volmer 또는 선형화 반응)와 3차(전기중성 Nernst–Planck 또는 지지 전해질 확산; 반응 차수, bulk·농도·플럭스 경계, 정상 또는 후진 Euler); 다공성 전극(부피 반응이 있는 고체상, 기공률과 유효 수송); 주어진 속도의 대류(셀 Péclet ≤ 1, 안정화 없음); Newton을 쓰는 P1, 잔차에서 얻는 전류 | `galerkin.electrochemistry.solve_secondary_current_distribution`, `solve_tertiary_current_distribution` | [계약과 검증](electrochemistry.md) | — |
 | 2D 정상 공액 열전달, 깊이 1 m당: P1·P2 삼각형 위에서 고체와 유체 영역을 함께 지나는 열의 대류–확산, 주어진 속도(유체 부분 메시의 Navier–Stokes·Stokes 결과, 배열 또는 호출 가능 객체), SUPG 또는 순수 Galerkin 형식, 엔탈피 유량과 열률 항등식 | `galerkin.conjugate_heat.solve_conjugate_heat` | [계약과 검증](conjugate_heat.md) | — |
+| 2D 다공성 매질의 다르시 유동, 깊이 1 m당: P1·P2 삼각형 위의 정상·과도(BE, BDF2) 간극수압, 영역별 비등방 투수율, 중력, 태그별 유량과 유체 수지 | `galerkin.porous_flow.solve_darcy`, `solve_transient_darcy` | [계약과 검증](porous_flow.md) | — |
+| 2D 준정적 다공 탄성(Biot), 평면 변형: Taylor–Hood P2/P1, 완전 결합 BE·BDF2 단계, 반력, 유효·전응력, 유체·힘 수지; Terzaghi, Mandel–Cryer, 비배수 극한 | `galerkin.poroelasticity.solve_poroelasticity` | [계약과 검증](poroelasticity.md) | — |
 | 2D 평면 시간 조화 와전류(자기준정적 `A_z`, 깊이 1 m당): 긴 도체의 주파수별 직렬 임피던스 행렬 `Z' = R' - i omega L'`(표피·근접 효과), 도체 전류 밀도, 손실, 에너지; 자속 벽 또는 귀로 도체 | `galerkin.eddy_current.impedance_matrix`, `solve_eddy_current` | [계약과 검증](eddy_current.md) | — |
 | 최저차 Nédélec 사면체 위 3D 선형 정자기(공개 SI 표면이 들어오기 전까지 내부 모듈): 트리–코트리 게이지, 자속 벽과 자기 벽, 영역별 `mu_r`, 직류 전도(단자 또는 고리 절단면)나 `curl(Pi T)`로 만든 발산 0 원천, 쇄교·에너지 두 경로로 확인한 H 단위 인덕턴스 행렬 | `galerkin.magnetostatics3d.solve_magnetostatics_3d`, `inductance_matrix_3d` | [계약과 검증](magnetostatics_3d.md) | — |
 | 최저차 Nédélec 사면체 위 3D 시간 조화 와전류(A*–V; 내부 모듈, `exp(+j omega t)`): 전압 구동 고체 도체나 인가 벽 장, 임피던스 행렬 `Z = R + j omega L`, 손실과 B; 게이지 트리는 공기만 지남 | `galerkin.eddy_current3d.solve_eddy_current_3d` | [계약과 검증](eddy_current_3d.md) | — |
@@ -201,6 +203,9 @@ src/galerkin/
   level_set.py # 2D level sets, redistancing and two-phase flow with surface tension
   electrochemistry.py # 2D current distributions: Nernst–Planck with electroneutrality, Butler–Volmer
   conjugate_heat.py # 2D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
+  porous_flow.py # 2D steady and transient Darcy flow (P1, P2)
+  poroelasticity.py # 2D quasi-static Biot poroelasticity, plane strain (Taylor–Hood)
+  _porous_common.py # Spaces, assembly, boundary data and the equilibrated, refined solve behind porous_flow and poroelasticity (package-private)
   _stokes3d_common.py # The 3D Taylor–Hood Stokes system (quadrature, viscous and divergence matrices, loads, prescribed velocities, input checks, flow and shear summaries) behind stokes3d (package-private)
   navier_stokes3d.py # 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra, Picard then Newton)
   _navier_stokes3d_common.py # The 3D Navier–Stokes system (convection and its Newton part, linear solves, residual, mass density) on the 3D Taylor–Hood system (package-private)
@@ -434,6 +439,10 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [2D 전기화학 전류 분포: 수송, 전극 반응, 다공성 전극, 대류, 한계 전류, Cottrell, 검증](electrochemistry.md).
 
 [2D 정상 공액 열전달: 대류–확산, SUPG, 검증](conjugate_heat.md).
+
+[2D 다르시 유동: 정상과 과도, 비등방, 중력, 검증](porous_flow.md).
+
+[2D 다공 탄성(Biot): Terzaghi, Mandel, 비배수 극한, 검증](poroelasticity.md).
 
 [2D 와전류: 단위 길이당 직렬 임피던스, 표피 효과와 검증](eddy_current.md).
 

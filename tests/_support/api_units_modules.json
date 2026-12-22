@@ -41,6 +41,8 @@
       "galerkin.induction_heating3d",
       "galerkin.transient_navier_stokes",
       "galerkin.conjugate_heat",
+      "galerkin.porous_flow",
+      "galerkin.poroelasticity",
       "galerkin.joule_heating",
       "galerkin.temperature_joule_heating",
       "galerkin.elasticity",

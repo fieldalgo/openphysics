@@ -103,3 +103,8 @@ E-1을 n = 2, 4, 8, 16, 곡선과 직선 변으로 풀었습니다(`tests/galerk
 - **원만.** 열·정전기처럼 다른 곡선은 다각형으로 남습니다.
 - **무게중심 응력.** P2 응력은 삼각형 안에서 변하지만 결과는 무게중심 값만 줍니다.
 - **선형만.** 형상 미분과 JAX·PyTorch 입력은 `element_order=1`이 필요합니다.
+
+## 간극수압과의 결합
+
+[`galerkin.poroelasticity`](poroelasticity.md)는 이 P2 골격을 P1 간극수압과 결합합니다(Biot, 평면
+변형). `biot_coefficient=0`이면 `solve_elasticity(element_order=2)`를 1e-12까지 재현합니다.
