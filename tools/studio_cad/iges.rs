@@ -122,6 +122,7 @@ fn real(s: &str) -> Option<f64> {
 struct Entry {
     seq: usize,
     typ: i64,
+    xform: i64,
     form: i64,
     param_line: usize,
     param_count: usize,
@@ -140,6 +141,7 @@ fn directory(cards: &[String]) -> Vec<Entry> {
         .map(|(k, pair)| Entry {
             seq: 2 * k + 1,
             typ: field(&cards[pair[0]], 0).parse().unwrap_or(0),
+            xform: field(&cards[pair[0]], 6).parse().unwrap_or(0),
             form: field(&cards[pair[1]], 4).parse().unwrap_or(0),
             param_line: field(&cards[pair[0]], 1).parse().unwrap_or(0),
             param_count: field(&cards[pair[1]], 3).parse().unwrap_or(0),
@@ -169,14 +171,16 @@ pub struct Prepared {
     /// Per translated solid item: the 186 DE number, and per face (in the solid's face order) the
     /// 510 DE number; `None` for a body sewn from surfaces (named by the translation).
     pub solids: HashMap<u64, (u64, Vec<u64>)>,
+    /// The file's length unit (Global fields 14 and 15), v16 section 4.6's `unit`.
+    pub unit: Option<String>,
 }
 
 /// The checks and the conic forms, then the translation and its names (module comment).
 pub fn prepare(text: &str) -> Result<Prepared, Error> {
     let first = text.lines().next().unwrap_or("").as_bytes();
     match first.get(72) {
-        Some(b'C') => return Err(refused("format", "Compressed ASCII IGES files are not read; save the file as Fixed ASCII IGES", json!({"found": "iges_compressed"}))),
-        Some(b'B') => return Err(refused("format", "Binary IGES files are not read; save the file as Fixed ASCII IGES", json!({"found": "iges_binary"}))),
+        Some(b'C') => return Err(refused("format", "Compressed ASCII IGES files are not read; save the file as Fixed ASCII IGES", json!({"format": "iges", "form": "compressed"}))),
+        Some(b'B') => return Err(refused("format", "Binary IGES files are not read; save the file as Fixed ASCII IGES", json!({"format": "iges", "form": "binary"}))),
         _ => {}
     }
     let mut cards = cards(text);
@@ -195,6 +199,8 @@ pub fn prepare(text: &str) -> Result<Prepared, Error> {
     }
     let p_start = cards.iter().position(|l| l.as_bytes().get(72) == Some(&b'P')).unwrap_or(cards.len());
     let des = directory(&cards);
+    rigid(&cards, p_start, &des, delim, rdelim)?;
+    let unit = unit_name(g.get(13).map(String::as_str).unwrap_or(""), g.get(14).map(String::as_str).unwrap_or(""));
     let mut notes = Vec::new();
     for e in des.iter().filter(|e| e.typ == 104 && e.form == 0) {
         let p = parameters(&cards, p_start, e, delim, rdelim);
@@ -211,7 +217,49 @@ pub fn prepare(text: &str) -> Result<Prepared, Error> {
     let (step_text, mut warnings) = kernel::iges_to_step(&fixed).map_err(|e| refused("read", e.clone(), json!({"message": e})))?;
     warnings.extend(notes);
     let solids = names(&cards, p_start, &des, delim, rdelim, &step_text, &warnings);
-    Ok(Prepared { step: step_text, warnings, solids })
+    Ok(Prepared { step: step_text, warnings, solids, unit })
+}
+
+/// The length unit of Global fields 14 (flag) and 15 (name), as v16 section 4.6's `unit`: the flag's
+/// unit (IGES 5.3 table 3), the name for flag 3, `None` when neither is known.
+fn unit_name(flag: &str, name: &str) -> Option<String> {
+    let known = ["in", "mm", "", "ft", "mi", "m", "km", "mil", "um", "cm", "uin"];
+    let from_name = |n: &str| -> Option<String> {
+        let n = n.trim().to_ascii_lowercase();
+        let n = match n.as_str() { "inch" => "in", "mm" | "in" | "ft" | "mi" | "m" | "km" | "mil" | "um" | "cm" | "uin" => n.as_str(), _ => return None };
+        Some(n.to_string())
+    };
+    match flag.trim().parse::<usize>() {
+        Ok(3) => from_name(name),
+        Ok(k) if (1..=11).contains(&k) && !known[k - 1].is_empty() => Some(known[k - 1].to_string()),
+        _ => from_name(name),
+    }
+}
+
+/// v16 section 4.6: the transformation matrices (124) that entities use as their transform (directory
+/// entry field 7) must be proper rigid motions: a mirror (determinant -1) or a scale (a column not of
+/// unit length within 1e-9) is `CAD_IMPORT` `placement`, `params` `{"occurrence", "determinant", "scale"}`
+/// as section 4.2's, `occurrence` null (the matrix is the entity's own, not a product's) and `scale` the
+/// three column lengths.
+fn rigid(cards: &[String], p_start: usize, des: &[Entry], delim: char, rdelim: char) -> Result<(), Error> {
+    let used: std::collections::BTreeSet<usize> = des.iter().filter_map(|e| (e.xform > 0).then_some(e.xform as usize)).collect();
+    for e in des.iter().filter(|e| e.typ == 124 && used.contains(&e.seq)) {
+        let p = parameters(cards, p_start, e, delim, rdelim);
+        let m = |k: usize| p.get(1 + k).and_then(|s| real(s)).unwrap_or(0.0);
+        // rows (R11 R12 R13 T1), (R21 R22 R23 T2), (R31 R32 R33 T3)
+        let r = [[m(0), m(1), m(2)], [m(4), m(5), m(6)], [m(8), m(9), m(10)]];
+        let det = r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0])
+            + r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0]);
+        let cols: Vec<f64> = (0..3).map(|j| (0..3).map(|i| r[i][j] * r[i][j]).sum::<f64>().sqrt()).collect();
+        if det < 0.0 || cols.iter().any(|c| (c - 1.0).abs() > 1e-9) {
+            return Err(refused(
+                "placement",
+                format!("IGES DE {}: the transformation matrix is not a proper rigid motion (determinant {det})", e.seq),
+                json!({"occurrence": null, "determinant": det, "scale": cols}),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The translated solids that come from 186 entities, by item: the DE of each and of its faces.
@@ -318,7 +366,7 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
     }
     let text = object.get("text").and_then(Value::as_str).ok_or_else(|| Error::new("CAD_SCHEMA", "/text", "An IGES list request needs its text"))?;
     if !is_iges(text) {
-        return Err(refused("format", "The file is not an IGES file", json!({"found": text.chars().take(80).collect::<String>()})));
+        return Err(refused("format", "The file is not an IGES file", json!({"format": null, "found": text.chars().take(80).collect::<String>()})));
     }
     let prepared = prepare(text)?;
     let mut reply = step::list(&serde_json::to_vec(&json!({"protocol": step::PROTOCOL, "text": prepared.step})).unwrap_or_default())?;
@@ -330,6 +378,7 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
     reply["warnings"] = json!(warnings);
     if let Some(solids) = reply["solids"].as_array_mut() {
         for s in solids {
+            s["unit"] = json!(prepared.unit);
             let item = s["item"].as_u64().unwrap_or(0);
             match prepared.solids.get(&item) {
                 Some((de, _)) => {

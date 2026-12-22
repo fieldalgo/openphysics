@@ -65,9 +65,10 @@ class Writer:
         return "\n".join(lines) + "\n"
 
 
-def box(size=(20.0, 10.0, 5.0), order=None, translate=None, conics=(), **text_options):
+def box(size=(20.0, 10.0, 5.0), order=None, translate=None, rotation=None, conics=(), **text_options):
     """``(text, faces)``: the box [0, a] x [0, b] x [0, c] (before ``translate``), its shell listing
-    the faces in ``order`` (indices into the six faces: -x, +x, -y, +y, -z, +z; default as listed);
+    the faces in ``order`` (indices into the six faces: -x, +x, -y, +y, -z, +z; default as listed),
+    placed by a 124 of ``rotation`` (3 x 3 rows, default the identity) and ``translate`` when either is given;
     ``faces`` maps each face's 510 DE number to its outward normal. ``conics``: (A, B, C) triples
     written as unused conic arcs of form 0."""
     a, b, c = size
@@ -123,8 +124,10 @@ def box(size=(20.0, 10.0, 5.0), order=None, translate=None, conics=(), **text_op
     order = list(range(6)) if order is None else list(order)
     shell = w.add(514, [6] + [x for k in order for x in (face_de[k], 1)], form=1)
     xform = 0
-    if translate is not None:
-        xform = w.add(124, [1, 0, 0, translate[0], 0, 1, 0, translate[1], 0, 0, 1, translate[2]])
+    if translate is not None or rotation is not None:
+        t = translate or (0.0, 0.0, 0.0)
+        r = rotation or ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+        xform = w.add(124, [x for i in range(3) for x in (*r[i], t[i])])
     solid = w.add(186, [shell, 1, 0], xform=xform)
     for A, B, C in conics:
         w.add(104, [A, B, C, 0, 0, -1.0, 0, 1.0, 0, 1.0, 0], form=0)
