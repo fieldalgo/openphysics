@@ -24,6 +24,8 @@ and Studio support differ; check the overview feature matrix and each workflowâ€
 - [Transient heat tutorial: where the input energy goes](../packages/galerkin/transient_tutorial.md)
 - [Temperature-dependent Joule tutorial: feedback and convergence](../packages/galerkin/temperature_joule_tutorial.md)
 
+- [First cooling calculation: a chip in an air channel](../packages/galerkin/conjugate_heat_tutorial.md)
+
 ## 3. Choose the next workflow
 
 Choose a workflow in the [user guide](../guide/index.md), then check its [API and document contract](../reference/index.md).
