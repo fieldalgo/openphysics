@@ -1,0 +1,968 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""Uncertainty and sensitivity analysis: inputs with distributions, statistics and Sobol indices of outputs.
+
+    from simcase import uncertainty, uncertainty_plan
+    spec = {"model": "slab.json",
+            "inputs": [{"name": "q", "path": "physics.heat1.inward_heat_flux.right",
+                        "distribution": {"type": "lognormal", "median": "1e5 W/m^2", "sigma_log": 0.1}}],
+            "outputs": [{"name": "T_max", "result": "maximum_temperature"}],
+            "design": {"method": "sobol", "samples": 256, "replicates": 8, "seed": 1}}
+    uncertainty_plan(spec)["total"]                 # the runs, before any run
+    result = uncertainty(spec, out="uq")            # uq/uncertainty.json, uq/samples.jsonl
+    result.statistics["T_max"]["mean"]              # {"value": ..., "interval": [lo, hi]}
+
+A sample is a sweep point (``simcase.sweep_point``): the model document with each input's leaf replaced
+by a quantity text, read by the public reader and run as the optimizer runs a point
+(``optimization._run_point``); outputs are scalar entries of the run's ``summary.json``
+(``optimization._scalar``). A model may instead be a Python callable that maps ``{name: SI array}`` to
+``{output: array}``: everything but the evaluation is the same code.
+
+Inputs are independent. A value is drawn in SI (each distribution's parameters converted exactly to
+SI, then ``scipy.stats`` ``ppf`` of a design point in (0, 1)) and written as the shortest decimal text in
+the input's unit that the reader reads back as that SI float. A spread (``std``) written in an offset
+temperature unit is a difference (2 degC is 2 K).
+
+The design is R independent replicates of a Latin hypercube or a scrambled Sobol sequence
+(``scipy.stats.qmc``), their seeds spawned from one integer. Every interval is a Student t interval
+over the replicate estimates. Sobol indices use the Saltelli 2010 layout (matrices A, B and AB_i,
+N (d + 2) runs per replicate), the outputs centred by their replicate mean over all those rows, the
+first-order estimator of Saltelli 2010 and the total estimator of Jansen, both divided by the
+variance (ddof 0) of the A and B rows: SALib 1.6.0's computation. Morris screening (bounded inputs)
+uses r one-at-a-time trajectories on a p-level grid; an elementary effect is
+(y at the higher level - y at the lower) / delta, delta = p / (2 (p - 1)).
+
+A failed sample is never dropped silently: it is listed by number and reason. With ``failures``
+``"report"`` (the default) the statistics of its output are withheld; with ``"exclude"`` they use the
+successful samples (a Sobol block or a Morris trajectory with a failed run is excluded whole) and say
+that they are conditional on the run succeeding.
+
+docs/packages/simcase/uncertainty.md has the rules.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import inspect
+import json
+import math
+from dataclasses import dataclass
+from fractions import Fraction
+from pathlib import Path
+from typing import Any, Callable
+
+from physmat import units
+
+from .diagnostics import DocumentError
+
+__all__ = ["uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError", "DISTRIBUTIONS",
+           "METHODS", "FORMAT"]
+
+FORMAT = "simcase-uncertainty-v1"
+SAMPLES_FORMAT = "simcase-uncertainty-samples-v1"
+#: each distribution's parameters, in the order they are written
+DISTRIBUTIONS = {"normal": ("mean", "std"), "lognormal": ("median", "sigma_log"), "uniform": ("lower", "upper"),
+                 "triangular": ("lower", "mode", "upper"), "truncated_normal": ("mean", "std", "lower", "upper")}
+#: the parameters that are spreads: a difference of the input's quantity
+SPREADS = ("std",)
+#: the parameters that are plain numbers whatever the input's unit
+NUMBERS = ("sigma_log",)
+#: inputs of bounded support, the ones Morris screening takes
+BOUNDED = ("uniform", "triangular", "truncated_normal")
+METHODS = ("latin_hypercube", "sobol")
+FAILURES = ("report", "exclude")
+#: the smallest probability mass a truncated normal may keep
+MIN_MASS = 1e-6
+DEFAULT_REPLICATES = 8
+DEFAULT_CONFIDENCE = 0.95
+DEFAULT_MAX_RUNS = 20_000
+DEFAULT_QUANTILES = (0.05, 0.5, 0.95)
+MORRIS_LEVELS = 4
+CONDITIONAL = "conditional on the run succeeding: {k} of {n} samples failed and are excluded"
+RULE_OF_THREE = ("no sample exceeds the threshold; the upper limit 3 / (N R) is a conservative figure from the rule "
+                 "of three (which assumes independent samples), not an exact bound for this design")
+
+_SPEC_KEYS = {"model", "inputs", "outputs", "design", "analysis", "failures", "max_runs", "max_nodes"}
+_INPUT_KEYS = {"name", "path", "distribution"}
+_OUTPUT_KEYS = {"name", "result"}
+_DESIGN_KEYS = {"method", "samples", "replicates", "seed"}
+_ANALYSIS_KEYS = {"sobol_indices", "morris", "quantiles", "exceedance", "confidence"}
+_MORRIS_KEYS = {"trajectories", "levels"}
+
+#: called after each recorded sample with its index (tests use it to interrupt a run); None: nothing
+_after_sample: Callable[[int], None] | None = None
+
+
+class UncertaintyError(DocumentError):
+    """A spec the driver cannot run, named by its path in the spec (``inputs[0].distribution.std``)."""
+
+    def __init__(self, path: str, message: str):
+        super().__init__(f"{path}: {message}" if path else message)
+        self.spec_path = path
+
+
+def _require(value, kind, path: str, what: str):
+    if not isinstance(value, kind) or isinstance(value, bool) and kind is not bool:
+        raise UncertaintyError(path, f"must be {what}")
+    return value
+
+
+def _keys(entry: dict, allowed: set, path: str) -> None:
+    unknown = sorted(set(entry) - allowed)
+    if "correlation" in unknown:
+        raise UncertaintyError(f"{path}.correlation" if path else "correlation",
+                               "inputs are independent in this version; a correlation is not taken")
+    if unknown:
+        raise UncertaintyError(path, f"has unknown keys {unknown}; it takes {sorted(allowed)}")
+
+
+def _number(value, path: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise UncertaintyError(path, f"must be a finite number; got {value!r}")
+    return float(value)
+
+
+# -- inputs ------------------------------------------------------------------------------------------
+
+@dataclass
+class _Input:
+    name: str
+    path: str | None              # None for a callable model
+    quantity: str | None
+    unit: str                     # the unit the parameters are written in ("1" for a callable's numbers)
+    kind: str
+    params: dict                  # SI floats
+    scale: Fraction = Fraction(1)     # SI = scale * x + offset, x a number in ``unit``
+    offset: Fraction = Fraction(0)
+
+    def frozen(self):
+        from scipy import stats
+        p = self.params
+        if self.kind == "normal":
+            return stats.norm(loc=p["mean"], scale=p["std"])
+        if self.kind == "lognormal":
+            return stats.lognorm(s=p["sigma_log"], scale=p["median"])
+        if self.kind == "uniform":
+            return stats.uniform(loc=p["lower"], scale=p["upper"] - p["lower"])
+        if self.kind == "triangular":
+            width = p["upper"] - p["lower"]
+            return stats.triang(c=(p["mode"] - p["lower"]) / width, loc=p["lower"], scale=width)
+        return stats.truncnorm(a=(p["lower"] - p["mean"]) / p["std"], b=(p["upper"] - p["mean"]) / p["std"],
+                               loc=p["mean"], scale=p["std"])
+
+    def text(self, si: float) -> str | None:
+        """The shortest text in ``unit`` that the reader reads as ``si`` (None for a callable's input)."""
+        if self.path is None:
+            return None
+        from decimal import Decimal
+        from .optimization import _decimal_text, shortest_text
+        in_unit = (Fraction(si) - self.offset) / self.scale
+        written = shortest_text(in_unit, self.unit, self.quantity, si)
+        if written is None:
+            # no text reads back: the quantity's own range refuses the value (a negative conductivity), so
+            # the reader refuses the point too and the sample fails in the reader's words
+            written = f"{_decimal_text(Decimal(repr(float(in_unit))))} {self.unit}"
+        return written
+
+    def describe(self) -> dict:
+        return {"name": self.name, "path": self.path, "type": self.kind, "unit": self.unit,
+                "parameters_si": dict(self.params)}
+
+
+def _affine(unit: str, quantity: str, where: str) -> tuple[Fraction, Fraction]:
+    """(scale, offset) of ``unit``: SI = scale * x + offset, exactly."""
+    # two points the quantity's own range takes (a temperature, for one, has no 0 K)
+    one, two = units.convert(f"1 {unit}", quantity), units.convert(f"2 {unit}", quantity)
+    if not (one.ok and two.ok):
+        raise UncertaintyError(where, f"{unit!r} is not a unit of {quantity}")
+    scale = Fraction(two.exact) - Fraction(one.exact)
+    return scale, Fraction(one.exact) - scale
+
+
+def _parameter(raw, quantity: str | None, where: str, spread: bool, affine=None):
+    """(SI value, unit text) of one parameter: a quantity text for a document input, a number for a
+    callable's; a spread in an offset unit is a difference."""
+    if quantity is None:
+        return _number(raw, where), "1"
+    if not isinstance(raw, str):
+        raise UncertaintyError(where, f"must be a quantity text such as \"2 mm\"; got {raw!r}")
+    read = units.convert(raw, quantity, path=where)
+    if not read.ok:
+        raise UncertaintyError(where, f"{read.error.message} ({read.error.code})")
+    if not math.isfinite(read.value):
+        raise UncertaintyError(where, f"{raw!r} is not finite")
+    if spread:
+        scale, _offset = _affine(read.unit_text, quantity, where)
+        value = scale * units.exact_number(read.number_text)
+        return float(value), read.unit_text
+    return float(Fraction(read.exact)), read.unit_text
+
+
+def _inputs(spec: dict, tree: dict | None) -> list[_Input]:
+    from .optimization import _quantity_of, tree_value
+    from .sweep import sweep_point
+    entries = _require(spec.get("inputs"), list, "inputs", "a non-empty list of inputs")
+    if not entries:
+        raise UncertaintyError("inputs", "must name at least one input")
+    out, names = [], set()
+    for i, entry in enumerate(entries):
+        where = f"inputs[{i}]"
+        _require(entry, dict, where, "an object")
+        _keys(entry, _INPUT_KEYS, where)
+        name = _require(entry.get("name"), str, f"{where}.name", "a name")
+        if name in names:
+            raise UncertaintyError(f"{where}.name", f"repeats the input name {name!r}")
+        names.add(name)
+        dist = _require(entry.get("distribution"), dict, f"{where}.distribution", "an object with a type")
+        kind = dist.get("type")
+        if kind not in DISTRIBUTIONS:
+            raise UncertaintyError(f"{where}.distribution.type",
+                                   f"{kind!r} is not one of {', '.join(DISTRIBUTIONS)}")
+        wanted = DISTRIBUTIONS[kind]
+        extra = sorted(set(dist) - set(wanted) - {"type"})
+        missing = [k for k in wanted if k not in dist]
+        if extra or missing:
+            raise UncertaintyError(f"{where}.distribution", f"a {kind} input takes {', '.join(wanted)}"
+                                   + (f"; missing {', '.join(missing)}" if missing else "")
+                                   + (f"; unknown {', '.join(extra)}" if extra else ""))
+        quantity = None
+        path = entry.get("path")
+        if tree is not None:
+            path = _require(path, str, f"{where}.path", "a dotted document path")
+            try:
+                current = tree_value(tree, path)
+            except (KeyError, IndexError, TypeError, ValueError):
+                raise UncertaintyError(f"{where}.path", f"{path!r} names nothing in the model") from None
+            try:
+                sweep_point(tree, path, current, check=False)
+            except DocumentError as exc:
+                raise UncertaintyError(f"{where}.path", str(exc)) from None
+            try:
+                if path.startswith("materials."):
+                    from .sweep import material_quantity
+                    quantity = material_quantity(tree, path)
+                else:
+                    quantity = _quantity_of(tree, path)
+            except DocumentError as exc:
+                raise UncertaintyError(f"{where}.path", str(exc)) from None
+        elif path is not None:
+            raise UncertaintyError(f"{where}.path", "a callable model's inputs have no document path")
+        params, unit_texts = {}, {}
+        for key in wanted:
+            pw = f"{where}.distribution.{key}"
+            if key in NUMBERS:
+                params[key] = _number(dist[key], pw)
+                continue
+            params[key], unit_texts[key] = _parameter(dist[key], quantity, pw, key in SPREADS)
+        if len(set(unit_texts.values())) > 1:
+            raise UncertaintyError(f"{where}.distribution", "writes its parameters in "
+                                   f"{', '.join(sorted(set(unit_texts.values())))}; write them in one unit")
+        unit = next(iter(unit_texts.values()), "1")
+        scale, offset = (Fraction(1), Fraction(0)) if quantity is None else _affine(unit, quantity, where)
+        if kind == "lognormal" and offset != 0:
+            raise UncertaintyError(f"{where}.distribution", f"a lognormal input in {unit} (an offset unit) is not "
+                                   "taken: ln of an offset temperature is not meant; write it in K")
+        _check(kind, params, f"{where}.distribution")
+        out.append(_Input(name, path, quantity, unit, kind, params, scale, offset))
+    return out
+
+
+def _check(kind: str, p: dict, where: str) -> None:
+    from scipy import stats
+    for key in ("std", "sigma_log"):
+        if key in p and not p[key] > 0:
+            raise UncertaintyError(f"{where}.{key}", "must be above 0")
+    if kind == "lognormal" and not p["median"] > 0:
+        raise UncertaintyError(f"{where}.median", "must be above 0 (in SI)")
+    if "lower" in p and not p["lower"] < p["upper"]:
+        raise UncertaintyError(f"{where}.upper", "must be above lower")
+    if kind == "triangular" and not p["lower"] <= p["mode"] <= p["upper"]:
+        raise UncertaintyError(f"{where}.mode", "must be within [lower, upper]")
+    if kind == "truncated_normal":
+        a, b = (p["lower"] - p["mean"]) / p["std"], (p["upper"] - p["mean"]) / p["std"]
+        mass = float(stats.norm.cdf(b) - stats.norm.cdf(a))
+        if not mass >= MIN_MASS:
+            raise UncertaintyError(where, f"the truncation keeps {mass:.3g} of the probability; at least {MIN_MASS} "
+                                   "is needed")
+
+
+# -- outputs, design, analysis -----------------------------------------------------------------------
+
+@dataclass
+class _Output:
+    name: str
+    result: str | None             # summary path (None for a callable)
+    unit: str = "1"
+
+
+def _outputs(spec: dict, callable_model: bool) -> list[_Output]:
+    entries = _require(spec.get("outputs"), list, "outputs", "a non-empty list of outputs")
+    if not entries:
+        raise UncertaintyError("outputs", "must name at least one output")
+    out, names = [], set()
+    for i, entry in enumerate(entries):
+        where = f"outputs[{i}]"
+        _require(entry, dict, where, "an object")
+        _keys(entry, _OUTPUT_KEYS, where)
+        name = _require(entry.get("name"), str, f"{where}.name", "a name")
+        if name in names:
+            raise UncertaintyError(f"{where}.name", f"repeats the output name {name!r}")
+        names.add(name)
+        result = entry.get("result")
+        if callable_model:
+            if result is not None:
+                raise UncertaintyError(f"{where}.result", "a callable model names its outputs; give no result path")
+        else:
+            result = _require(result, str, f"{where}.result", "a dotted path into the run's summary.json")
+        out.append(_Output(name, result))
+    return out
+
+
+@dataclass
+class _Design:
+    method: str
+    samples: int
+    replicates: int
+    seed: int
+
+
+def _design(spec: dict) -> _Design:
+    d = _require(spec.get("design"), dict, "design", "an object with method, samples and seed")
+    _keys(d, _DESIGN_KEYS, "design")
+    method = d.get("method")
+    if method not in METHODS:
+        raise UncertaintyError("design.method", f"{method!r} is not one of {', '.join(METHODS)}")
+    samples = d.get("samples")
+    if isinstance(samples, bool) or not isinstance(samples, int) or samples < 2:
+        raise UncertaintyError("design.samples", "must be an integer of at least 2")
+    if method == "sobol" and samples & (samples - 1):
+        raise UncertaintyError("design.samples", f"{samples} is not a power of 2; a Sobol design takes 2, 4, 8, ...")
+    replicates = d.get("replicates", DEFAULT_REPLICATES)
+    if isinstance(replicates, bool) or not isinstance(replicates, int) or replicates < 2:
+        raise UncertaintyError("design.replicates", "must be an integer of at least 2 (the intervals need two)")
+    seed = d.get("seed")
+    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+        raise UncertaintyError("design.seed", "must be a non-negative integer")
+    return _Design(method, samples, replicates, seed)
+
+
+@dataclass
+class _Analysis:
+    sobol_indices: bool
+    morris: dict | None
+    quantiles: tuple
+    exceedance: dict
+    confidence: float
+
+
+def _analysis(spec: dict, outputs: list[_Output], inputs: list[_Input]) -> _Analysis:
+    a = spec.get("analysis", {})
+    _require(a, dict, "analysis", "an object")
+    _keys(a, _ANALYSIS_KEYS, "analysis")
+    sobol = a.get("sobol_indices", False)
+    _require(sobol, bool, "analysis.sobol_indices", "true or false")
+    morris = a.get("morris")
+    if morris is not None:
+        _require(morris, dict, "analysis.morris", "an object with trajectories (and levels), or null")
+        _keys(morris, _MORRIS_KEYS, "analysis.morris")
+        r = morris.get("trajectories")
+        if isinstance(r, bool) or not isinstance(r, int) or r < 2:
+            raise UncertaintyError("analysis.morris.trajectories", "must be an integer of at least 2")
+        p = morris.get("levels", MORRIS_LEVELS)
+        if isinstance(p, bool) or not isinstance(p, int) or p < 2 or p % 2:
+            raise UncertaintyError("analysis.morris.levels", "must be an even integer of at least 2")
+        for x in inputs:
+            if x.kind not in BOUNDED:
+                raise UncertaintyError("analysis.morris", f"input {x.name!r} is {x.kind} (unbounded); Morris takes "
+                                       f"bounded inputs only: {', '.join(BOUNDED)}")
+        morris = {"trajectories": r, "levels": p}
+    quantiles = a.get("quantiles", list(DEFAULT_QUANTILES))
+    _require(quantiles, list, "analysis.quantiles", "a list of probabilities")
+    for i, q in enumerate(quantiles):
+        if not 0 < _number(q, f"analysis.quantiles[{i}]") < 1:
+            raise UncertaintyError(f"analysis.quantiles[{i}]", "must be between 0 and 1")
+    confidence = _number(a.get("confidence", DEFAULT_CONFIDENCE), "analysis.confidence")
+    if not 0 < confidence < 1:
+        raise UncertaintyError("analysis.confidence", "must be between 0 and 1")
+    exceedance = a.get("exceedance", {})
+    _require(exceedance, dict, "analysis.exceedance", "an object {output: threshold}")
+    known = {o.name for o in outputs}
+    for name in exceedance:
+        if name not in known:
+            raise UncertaintyError(f"analysis.exceedance.{name}", f"names no output; the outputs are {sorted(known)}")
+    return _Analysis(sobol, morris, tuple(float(q) for q in quantiles), dict(exceedance), confidence)
+
+
+# -- the plan and the design points ------------------------------------------------------------------
+
+def _parts(design: _Design, analysis: _Analysis, d: int) -> list[tuple[str, int]]:
+    """(part, rows per replicate) in run order; Morris is one block of its own."""
+    if analysis.sobol_indices:
+        return [("A", design.samples), ("B", design.samples)] + [(f"AB{i}", design.samples) for i in range(d)]
+    return [("moments", design.samples)]
+
+
+def _plan(design: _Design, analysis: _Analysis, d: int) -> dict:
+    per = sum(n for _, n in _parts(design, analysis, d))
+    plan = {"replicates": design.replicates, "per_replicate": per, "sampling": per * design.replicates}
+    plan["morris"] = analysis.morris["trajectories"] * (d + 1) if analysis.morris else 0
+    plan["total"] = plan["sampling"] + plan["morris"]
+    return plan
+
+
+def _engine(kind: str, dim: int, rng):
+    from scipy.stats import qmc
+    cls = qmc.Sobol if kind == "sobol" else qmc.LatinHypercube
+    arg = "rng" if "rng" in inspect.signature(cls.__init__).parameters else "seed"
+    return cls(dim, **({"scramble": True} if kind == "sobol" else {}), **{arg: rng})
+
+
+def _units(design: _Design, analysis: _Analysis, d: int):
+    """The design points in (0, 1), in run order: replicate by replicate, part by part, row by row, as
+    columns ``{"u", "part", "replicate", "row", "parts"}``; and the Morris trajectories
+    ``[(trajectory, step, u, changed input or None, +1/-1)]``."""
+    import numpy as np
+    seeds = np.random.SeedSequence(design.seed).spawn(design.replicates + 1)
+    n = design.samples
+    parts = [p for p, _ in _parts(design, analysis, d)]
+    blocks = []
+    for r in range(design.replicates):
+        rng = np.random.default_rng(seeds[r])
+        dim = 2 * d if analysis.sobol_indices else d
+        engine = _engine(design.method, dim, rng)
+        x = engine.random_base2(int(math.log2(n))) if design.method == "sobol" else engine.random(n)
+        if analysis.sobol_indices:
+            a, b = x[:, :d], x[:, d:]
+            blocks.extend([a, b])
+            for i in range(d):
+                ab = a.copy()
+                ab[:, i] = b[:, i]
+                blocks.append(ab)
+        else:
+            blocks.append(x)
+    per = len(parts) * n
+    total = per * design.replicates
+    k = np.arange(total)
+    rows = {"u": np.concatenate(blocks).reshape(total, d), "replicate": k // per, "part": (k % per) // n,
+            "row": k % n, "parts": parts}
+    morris = []
+    if analysis.morris:
+        rng = np.random.default_rng(seeds[-1])
+        p, r = analysis.morris["levels"], analysis.morris["trajectories"]
+        delta = p / (2 * (p - 1))
+        grid = np.arange(p) / (p - 1)
+        for t in range(r):
+            x = rng.choice(grid, size=d)
+            order = rng.permutation(d)
+            morris.append((t, 0, x.copy(), None, 0))
+            for s, i in enumerate(order, start=1):
+                step = delta if x[i] + delta <= 1 + 1e-12 else -delta
+                x = x.copy()
+                x[i] = min(max(x[i] + step, 0.0), 1.0)
+                morris.append((t, s, x.copy(), int(i), 1 if step > 0 else -1))
+    return rows, morris
+
+
+# -- evaluation --------------------------------------------------------------------------------------
+
+def _si_values(inputs: list[_Input], u):
+    """SI values of design points ``u`` (n x d): each input's ppf, in SI."""
+    import numpy as np
+    u = np.atleast_2d(np.asarray(u, dtype=np.float64))
+    return {x.name: np.asarray(x.frozen().ppf(u[:, i]), dtype=np.float64) for i, x in enumerate(inputs)}
+
+
+@dataclass
+class _Model:
+    tree: dict | None
+    function: Callable | None
+    max_nodes: int | None
+    digest: str
+
+
+def _load(spec, model) -> tuple[dict, _Model]:
+    from .optimization import MAX_NODES
+    base = None
+    if isinstance(spec, (str, Path)):
+        path = Path(spec)
+        try:
+            spec = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise UncertaintyError("", f"cannot read the spec {str(path)!r}: {exc}") from None
+        base = path.parent
+    _require(spec, dict, "", "an object (the spec)")
+    _keys(spec, _SPEC_KEYS, "")
+    if model is None:
+        if "model" not in spec:
+            raise UncertaintyError("model", "is missing: name the model document")
+        model = spec["model"]
+        if isinstance(model, str) and base is not None:
+            model = base / model
+    elif "model" in spec:
+        raise UncertaintyError("model", "is given twice: in the spec and as an argument")
+    max_nodes = spec.get("max_nodes", MAX_NODES)
+    if max_nodes is not None and (isinstance(max_nodes, bool) or not isinstance(max_nodes, int) or max_nodes < 1):
+        raise UncertaintyError("max_nodes", "must be a positive integer, or null for no node limit")
+    if callable(model) and not isinstance(model, (str, Path)) and not hasattr(model, "data"):
+        name = getattr(model, "__qualname__", type(model).__name__)
+        return spec, _Model(None, model, max_nodes, hashlib.sha256(f"callable {name}".encode()).hexdigest())
+    if isinstance(model, (str, Path)):
+        try:
+            model = json.loads(Path(model).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise UncertaintyError("model", f"cannot read {str(model)!r}: {exc}") from None
+    if hasattr(model, "data") and not isinstance(model, dict):
+        model = model.data
+    _require(model, dict, "model", "a document (an object) or a callable")
+    tree = copy.deepcopy(model)
+    return spec, _Model(tree, None, max_nodes, _digest(tree))
+
+
+def _canonical(value) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False, default=str)
+
+
+def _digest(value) -> str:
+    return hashlib.sha256(_canonical(value).encode("utf-8")).hexdigest()
+
+
+def _evaluate_document(model: _Model, inputs, outputs, values: dict, k: int, bound: dict):
+    """(outputs {name: float}, error None) or (None, words) of design row ``k``."""
+    from .optimization import _run_point, _scalar
+    from .sweep import sweep_point
+    point = model.tree
+    try:
+        for x in inputs:
+            point = sweep_point(point, x.path, values[x.name]["text"], check=False)
+        summary = _run_point(point, model.max_nodes)
+    except Exception as exc:                          # noqa: BLE001 - recorded and reported, never hidden
+        return None, f"{type(exc).__name__}: {exc}"
+    got = {}
+    for o in outputs:
+        value, unit = _scalar_or_refuse(_scalar, summary, o)
+        if o.name not in bound:
+            bound[o.name] = unit
+        got[o.name] = value
+    return got, None
+
+
+def _scalar_or_refuse(read, summary, o):
+    from .optimization import OptimizationError
+    try:
+        return read(summary, o.result, f"outputs.{o.name}")
+    except OptimizationError as exc:
+        raise UncertaintyError(f"outputs.{o.name}", str(exc).split(": ", 1)[-1]) from None
+
+
+def _evaluate_function(model: _Model, outputs, si: dict):
+    """Outputs of all rows at once {name: array}, with per-row errors {row: words} when the call
+    raises or returns a non-finite value: the rows are then evaluated one by one."""
+    import numpy as np
+    n = len(next(iter(si.values())))
+
+    def call(values):
+        got = model.function(values)
+        if not isinstance(got, dict) or set(got) != {o.name for o in outputs}:
+            raise UncertaintyError("outputs", f"the callable returned {sorted(got) if isinstance(got, dict) else got!r}; "
+                                   f"the outputs are {[o.name for o in outputs]}")
+        return {k: np.broadcast_to(np.asarray(v, dtype=np.float64), (len(next(iter(values.values()))),))
+                for k, v in got.items()}
+    try:
+        got = call(si)
+        if all(np.isfinite(v).all() for v in got.values()):
+            return got, {}
+    except UncertaintyError:
+        raise
+    except Exception:                                 # noqa: BLE001 - found row by row below
+        pass
+    got = {o.name: np.full(n, np.nan) for o in outputs}
+    errors = {}
+    for j in range(n):
+        try:
+            one = call({k: v[j:j + 1] for k, v in si.items()})
+        except UncertaintyError:
+            raise
+        except Exception as exc:                      # noqa: BLE001 - recorded and reported, never hidden
+            errors[j] = f"{type(exc).__name__}: {exc}"
+            continue
+        bad = [k for k, v in one.items() if not np.isfinite(v[0])]
+        if bad:
+            errors[j] = f"the output {bad[0]} is not finite"
+            continue
+        for k, v in one.items():
+            got[k][j] = v[0]
+    return got, errors
+
+
+# -- statistics --------------------------------------------------------------------------------------
+
+def _interval(estimates, confidence: float) -> dict:
+    """Mean of the replicate estimates and its Student t interval."""
+    import numpy as np
+    from scipy import stats
+    e = np.asarray(estimates, dtype=np.float64)
+    m = float(e.mean())
+    half = float(stats.t.ppf(0.5 + confidence / 2, len(e) - 1) * e.std(ddof=1) / math.sqrt(len(e)))
+    return {"value": m, "interval": [m - half, m + half], "replicates": [float(v) for v in e]}
+
+
+def _moments(per_replicate: list, analysis: _Analysis, threshold, unit: str, n_rows: int) -> dict:
+    """Statistics of one output from the replicate samples ``[array]``."""
+    import numpy as np
+    c = analysis.confidence
+    out = {"unit": unit, "mean": _interval([y.mean() for y in per_replicate], c),
+           "std": _interval([y.std(ddof=0) for y in per_replicate], c),
+           "quantiles": {repr(q): _interval([np.quantile(y, q, method="hazen") for y in per_replicate], c)
+                         for q in analysis.quantiles}}
+    if threshold is not None:
+        fractions = [float((y > threshold[0]).mean()) for y in per_replicate]
+        found = _interval(fractions, c)
+        if found["interval"] is not None:
+            found["interval"] = [max(0.0, found["interval"][0]), min(1.0, found["interval"][1])]
+        if not any(fractions):
+            found = {"value": 0.0, "interval": [0.0, 3.0 / n_rows], "replicates": fractions, "note": RULE_OF_THREE}
+        out["exceedance"] = {"threshold": threshold[1], **found}
+    return out
+
+
+def _indices(blocks: list, d: int, confidence: float) -> dict:
+    """First-order and total Sobol indices of one output from each replicate's
+    ``(yA, yB, [yAB_i])`` (rows excluded already)."""
+    import numpy as np
+    first, total = [[] for _ in range(d)], [[] for _ in range(d)]
+    for ya, yb, yab in blocks:
+        centre = np.concatenate([ya, yb, *yab]).mean()
+        a, b = ya - centre, yb - centre
+        v = np.concatenate([a, b]).var(ddof=0)
+        for i in range(d):
+            ab = yab[i] - centre
+            first[i].append(float(np.mean(b * (ab - a)) / v) if v > 0 else float("nan"))
+            total[i].append(float(0.5 * np.mean((a - ab) ** 2) / v) if v > 0 else float("nan"))
+    return {i: {"first": _interval(first[i], confidence), "total": _interval(total[i], confidence)}
+            for i in range(d)}
+
+
+def _morris(effects: list, names: list) -> dict:
+    import numpy as np
+    out = {}
+    for i, name in enumerate(names):
+        e = np.asarray(effects[i], dtype=np.float64)
+        out[name] = {"mu": float(e.mean()), "mu_star": float(np.abs(e).mean()),
+                     "sigma": float(e.std(ddof=1)) if len(e) > 1 else None, "trajectories": int(len(e))}
+    return out
+
+
+# -- the result --------------------------------------------------------------------------------------
+
+class UncertaintyResult:
+    """The plan, the failures, the statistics and the indices; every sample on request (``samples``),
+    and the report as JSON data (``as_dict``, ``save``)."""
+
+    def __init__(self, status, plan, failures, statistics, sobol_indices, morris, head, samples_of, count):
+        self.status, self.plan, self.failures = status, plan, failures
+        self.statistics, self.sobol_indices, self.morris = statistics, sobol_indices, morris
+        self._head, self._samples_of, self.count = head, samples_of, count
+        self._samples = None
+
+    @property
+    def samples(self) -> list[dict]:
+        if self._samples is None:
+            self._samples = self._samples_of()
+        return self._samples
+
+    def as_dict(self) -> dict:
+        return {**self._head, "samples": self.samples}
+
+    def save(self, out) -> Path:
+        out = Path(out)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "uncertainty.json").write_text(json.dumps(self.as_dict(), indent=1, allow_nan=False) + "\n",
+                                              encoding="utf-8")
+        return out
+
+    def report(self) -> str:
+        lines = [f"uncertainty {self.status}: {self.count} samples, {len(self.failures)} failed"]
+        for name, s in self.statistics.items():
+            if "withheld" in s:
+                lines.append(f"  {name}: statistics withheld ({s['withheld']})")
+                continue
+            m, sd = s["mean"], s["std"]
+            lines.append(f"  {name}: mean {m['value']:.6g} {s['unit']} [{m['interval'][0]:.6g}, {m['interval'][1]:.6g}], "
+                         f"std {sd['value']:.6g}")
+            if "note" in s:
+                lines.append(f"    ({s['note']})")
+        for name, by_input in self.sobol_indices.items():
+            for x, v in by_input.items():
+                if isinstance(v, dict):
+                    lines.append(f"  {name} / {x}: S {v['first']['value']:.4f}, S_T {v['total']['value']:.4f}")
+        for f in self.failures:
+            lines.append(f"  sample {f['index']} failed: {f['error']}")
+        return "\n".join(lines)
+
+
+# -- the driver --------------------------------------------------------------------------------------
+
+def _prepare(spec, model):
+    spec, m = _load(spec, model)
+    inputs = _inputs(spec, m.tree)
+    outputs = _outputs(spec, m.function is not None)
+    design = _design(spec)
+    analysis = _analysis(spec, outputs, inputs)
+    failures = spec.get("failures", "report")
+    if failures not in FAILURES:
+        raise UncertaintyError("failures", f"{failures!r} is not one of {', '.join(FAILURES)}")
+    max_runs = spec.get("max_runs", DEFAULT_MAX_RUNS)
+    if isinstance(max_runs, bool) or not isinstance(max_runs, int) or max_runs < 1:
+        raise UncertaintyError("max_runs", "must be a positive integer")
+    plan = _plan(design, analysis, len(inputs))
+    if plan["total"] > max_runs:
+        parts = f"{plan['sampling']} sampling runs ({plan['replicates']} replicates of {plan['per_replicate']})"
+        if plan["morris"]:
+            parts += f" and {plan['morris']} Morris runs"
+        raise UncertaintyError("max_runs", f"the plan needs {plan['total']} runs: {parts}; the limit is {max_runs}")
+    if m.function is None:
+        for name, text in analysis.exceedance.items():
+            _require(text, str, f"analysis.exceedance.{name}", "a quantity text such as \"350 K\"")
+    else:
+        for name, value in analysis.exceedance.items():
+            _number(value, f"analysis.exceedance.{name}")
+    return spec, m, inputs, outputs, design, analysis, failures, plan
+
+
+def uncertainty_plan(spec, model=None) -> dict:
+    """The run budget of ``spec``, before any run: runs per replicate, sampling, Morris, total.
+    Raises ``UncertaintyError`` for a spec the driver would refuse."""
+    _spec, _m, _inputs_, _outputs_, _design_, _analysis_, _failures, plan = _prepare(spec, model)
+    return plan
+
+
+def _threshold(text, unit: str, name: str, result_path: str):
+    """The exceedance threshold in the output's unit: (value, text)."""
+    from .optimization import _quantities_for
+    if not isinstance(text, str):
+        return float(text), repr(text)
+    for quantity in _quantities_for(unit, result_path):
+        read = units.convert(text, quantity)
+        if read.ok:
+            return float(read.value), text
+    raise UncertaintyError(f"analysis.exceedance.{name}", f"{text!r} is not a value in {unit}, the output's unit")
+
+
+def uncertainty(spec, model=None, out=None, resume: bool = False) -> UncertaintyResult:
+    """Run the analysis ``spec`` describes (a dict, or a JSON file whose ``model`` is relative to it).
+
+    ``model`` (a document dict, a ``Document``, a path or a callable) replaces the spec's ``model``.
+    ``out``: a folder for ``samples.jsonl`` (written as the samples finish) and ``uncertainty.json``;
+    ``resume``: continue the samples recorded there. Raises ``UncertaintyError`` for a spec it cannot
+    run, before any run (an output path the first run's summary does not hold: after that run)."""
+    import numpy as np
+    spec, m, inputs, outputs, design, analysis, failures_mode, plan = _prepare(spec, model)
+    d = len(inputs)
+    spec_digest = _digest({"spec": {k: v for k, v in spec.items() if k != "model"}, "model": m.digest})
+    rows, morris_rows = _units(design, analysis, d)
+    sampling = len(rows["u"])
+    u = np.concatenate([rows["u"], np.array([t[2] for t in morris_rows], dtype=np.float64).reshape(-1, d)])
+    count = len(u)
+    si = _si_values(inputs, u)
+    texts = {x.name: [x.text(float(v)) for v in si[x.name]] for x in inputs} if m.function is None else None
+    ok = np.zeros(count, dtype=bool)
+    y = {o.name: np.full(count, np.nan) for o in outputs}
+    errors: dict[int, str] = {}
+    bound: dict = {} if m.function is None else {o.name: "1" for o in outputs}
+
+    def where(k: int) -> dict:
+        if k < sampling:
+            return {"part": rows["parts"][rows["part"][k]], "replicate": int(rows["replicate"][k]),
+                    "row": int(rows["row"][k])}
+        t = morris_rows[k - sampling]
+        return {"part": "morris", "trajectory": t[0], "step": t[1]}
+
+    def sample(k: int) -> dict:
+        values = {x.name: {"si": float(si[x.name][k]), **({"text": texts[x.name][k]} if texts else {})}
+                  for x in inputs}
+        out_ = {"index": k, **where(k), "inputs": values}
+        if ok[k]:
+            out_.update(status="ok", outputs={o.name: float(y[o.name][k]) for o in outputs},
+                        units={o.name: bound[o.name] for o in outputs})
+        else:
+            out_.update(status="failed", error=errors[k])
+        return out_
+
+    def record(k: int, got, error) -> None:
+        if error is None:
+            ok[k] = True
+            for o in outputs:
+                y[o.name][k] = got[o.name]
+        else:
+            errors[k] = error
+
+    done: set[int] = set()
+    log = None
+    if out is not None:
+        folder = Path(out)
+        folder.mkdir(parents=True, exist_ok=True)
+        log_path = folder / "samples.jsonl"
+        if resume and log_path.exists():
+            lines = log_path.read_text(encoding="utf-8").splitlines()
+            head = json.loads(lines[0]) if lines else {}
+            if head.get("format") != SAMPLES_FORMAT or head.get("spec_sha256") != spec_digest:
+                raise UncertaintyError("resume", f"{log_path} holds samples of another spec (sha256 "
+                                       f"{head.get('spec_sha256')}); this spec is {spec_digest}")
+            for line in lines[1:]:
+                if not line.strip():
+                    continue
+                kept = json.loads(line)
+                k = kept["index"]
+                if kept["status"] == "ok":
+                    record(k, kept["outputs"], None)
+                    for o in outputs:
+                        bound.setdefault(o.name, kept["units"][o.name])
+                else:
+                    record(k, None, kept["error"])
+                done.add(k)
+            log = log_path.open("a", encoding="utf-8")
+        else:
+            log = log_path.open("w", encoding="utf-8")
+            log.write(json.dumps({"format": SAMPLES_FORMAT, "spec_sha256": spec_digest}) + "\n")
+            log.flush()
+    try:
+        if m.function is None:
+            for k in range(count):
+                if k in done:
+                    continue
+                values = {x.name: {"text": texts[x.name][k]} for x in inputs}
+                got, error = _evaluate_document(m, inputs, outputs, values, k, bound)
+                record(k, got, error)
+                if log is not None:
+                    log.write(json.dumps(sample(k), allow_nan=False) + "\n")
+                    log.flush()
+                if _after_sample is not None:
+                    _after_sample(k)
+        else:
+            todo = np.array([k for k in range(count) if k not in done], dtype=np.int64)
+            if len(todo):
+                got, failed = _evaluate_function(m, outputs, {x.name: si[x.name][todo] for x in inputs})
+                good = np.ones(len(todo), dtype=bool)
+                for j, words in failed.items():
+                    good[j] = False
+                    errors[int(todo[j])] = words
+                ok[todo[good]] = True
+                for o in outputs:
+                    y[o.name][todo[good]] = got[o.name][good]
+                if log is not None:
+                    for k in todo:
+                        log.write(json.dumps(sample(int(k)), allow_nan=False) + "\n")
+                    log.flush()
+                if _after_sample is not None:
+                    _after_sample(int(todo[-1]))
+    finally:
+        if log is not None:
+            log.close()
+    for o in outputs:
+        o.unit = bound.get(o.name, "1")
+
+    failures = [{"index": k, **where(k), "error": errors[k]} for k in sorted(errors)]
+    statistics, sobol, morris = _analyse(ok, y, sampling, rows, morris_rows, inputs, outputs, design, analysis,
+                                         failures_mode, m)
+    status = "complete" if not failures else "failed_samples"
+    head = {"format": FORMAT, "status": status, "spec": {k: v for k, v in spec.items() if k != "model"},
+            "spec_sha256": spec_digest, "model_sha256": m.digest, "plan": plan,
+            "inputs": [x.describe() for x in inputs], "outputs": [{"name": o.name, "result": o.result,
+                                                                   "unit": o.unit} for o in outputs],
+            "design": {"method": design.method, "samples": design.samples, "replicates": design.replicates,
+                       "seed": design.seed},
+            "failures_mode": failures_mode, "statistics": statistics, "sobol_indices": sobol, "morris": morris,
+            "failures": failures, "versions": _versions()}
+    result = UncertaintyResult(status, plan, failures, statistics, sobol, morris, head,
+                               lambda: [sample(k) for k in range(count)], count)
+    if out is not None:
+        result.save(out)
+    return result
+
+
+def _versions() -> dict:
+    import numpy
+    import scipy
+    return {"numpy": numpy.__version__, "scipy": scipy.__version__, "format": FORMAT}
+
+
+def _analyse(ok, y, sampling, rows, morris_rows, inputs, outputs, design, analysis, failures_mode, m):
+    import numpy as np
+    d = len(inputs)
+    n = design.samples
+    parts = rows["parts"]
+    per = len(parts) * n
+
+    def at(part: str, r: int):
+        start = r * per + parts.index(part) * n
+        return np.arange(start, start + n)
+
+    statistics, sobol, morris = {}, {}, {}
+    moment_part = "A" if analysis.sobol_indices else "moments"
+    failed_sampling = int((~ok[:sampling]).sum())
+    for o in outputs:
+        threshold = None
+        if o.name in analysis.exceedance:
+            threshold = (_threshold(analysis.exceedance[o.name], o.unit, o.name, o.result or "")
+                         if m.function is None else (float(analysis.exceedance[o.name]),
+                                                     repr(analysis.exceedance[o.name])))
+        if failed_sampling and failures_mode == "report":
+            statistics[o.name] = {"unit": o.unit, "withheld": f"{failed_sampling} samples failed"}
+            if analysis.sobol_indices:
+                sobol[o.name] = {"withheld": f"{failed_sampling} samples failed"}
+            continue
+        values = y[o.name]
+        per_replicate, used = [], 0
+        for r in range(design.replicates):
+            ks = at(moment_part, r)
+            ks = ks[ok[ks]]
+            used += len(ks)
+            per_replicate.append(values[ks])
+        stats_o = _moments(per_replicate, analysis, threshold, o.unit, used)
+        if failed_sampling:
+            stats_o["conditional_on_success"] = True
+            stats_o["note"] = CONDITIONAL.format(k=n * design.replicates - used, n=n * design.replicates)
+        stats_o["samples"] = used
+        statistics[o.name] = stats_o
+        if analysis.sobol_indices:
+            blocks, excluded = [], 0
+            for r in range(design.replicates):
+                good = np.ones(n, dtype=bool)
+                for p in parts:
+                    good &= ok[at(p, r)]
+                excluded += int(n - good.sum())
+                take = lambda p: values[at(p, r)[good]]  # noqa: E731
+                blocks.append((take("A"), take("B"), [take(f"AB{i}") for i in range(d)]))
+            found = _indices(blocks, d, analysis.confidence)
+            entry = {x.name: found[i] for i, x in enumerate(inputs)}
+            if excluded:
+                entry["excluded_blocks"] = excluded
+                entry["note"] = CONDITIONAL.format(k=excluded, n=n * design.replicates).replace("samples", "blocks")
+                entry["conditional_on_success"] = True
+            sobol[o.name] = entry
+    if analysis.morris:
+        p = analysis.morris["levels"]
+        delta = p / (2 * (p - 1))
+        trajectories: dict[int, list] = {}
+        for j, t in enumerate(morris_rows):
+            trajectories.setdefault(t[0], []).append((sampling + j, t))
+        for o in outputs:
+            effects = [[] for _ in range(d)]
+            dropped = 0
+            for _t, steps in sorted(trajectories.items()):
+                if not all(ok[k] for k, _ in steps):
+                    dropped += 1
+                    continue
+                for (k0, _s0), (k1, s1) in zip(steps, steps[1:]):
+                    y0, y1 = float(y[o.name][k0]), float(y[o.name][k1])
+                    effects[s1[3]].append((y1 - y0) / delta if s1[4] > 0 else (y0 - y1) / delta)
+            if dropped and failures_mode == "report":
+                morris[o.name] = {"withheld": f"{dropped} trajectories have a failed run"}
+                continue
+            morris[o.name] = _morris(effects, [x.name for x in inputs])
+            if dropped:
+                morris[o.name]["excluded_trajectories"] = dropped
+                morris[o.name]["conditional_on_success"] = True
+    return statistics, sobol, morris
