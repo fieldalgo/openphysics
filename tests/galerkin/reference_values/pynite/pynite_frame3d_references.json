@@ -1,0 +1,502 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "pynite_frame3d_references",
+ "physics": "linear static 3D frame of straight members (Euler-Bernoulli bending, axial, Saint-Venant torsion)",
+ "comparison": "same-discretization",
+ "role": "independent frame solver reference for galerkin.frame3d (gate T1): nodal displacements and rotations and local member end forces of one space frame with releases and member loads",
+ "references": [
+  {
+   "tool": "pynite",
+   "version": "3.3.0",
+   "build": "PyPI wheel PyNiteFEA-3.3.0",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "MIT",
+   "source": "https://github.com/JWock82/Pynite",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install --require-hashes --only-binary :all: -r requirements.txt",
+    "lock": "tests/galerkin/reference_values/pynite/requirements.txt"
+   },
+   "settings": {
+    "analysis": "FEModel3D.analyze_linear(check_statics=True)",
+    "member rotation": "solved per member so PyNite's local y equals galerkin's",
+    "rotation_deg": [
+     -73.300755766006,
+     -73.300755766006,
+     -73.131301085994,
+     -11.292966996162,
+     90.0,
+     111.489918342242,
+     -90.0,
+     -116.501618167473,
+     89.293890223056
+    ]
+   },
+   "discretization": {
+    "kind": "one two-node member per frame member (exact for these loads)"
+   },
+   "arrays": [
+    "*"
+   ],
+   "execution": "separate-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "no openphysics code imported; geometry, sections and loads written here"
+   }
+  }
+ ],
+ "generator": {
+  "path": "tests/galerkin/reference_values/pynite/generate_frame3d_references.py",
+  "sha256": "c8fa3ae4f5b4af00a50874889c1d9e8eae3a979063b1f7b49787ee7b59a4bb90",
+  "command": "python generate_frame3d_references.py OUTPUT.json --product-commit SHA",
+  "product_commit": "6d1eb8ba3605df756995bbf6f33f2aa46be8ea8c",
+  "clean": true
+ },
+ "generated_utc": "2026-12-22T05:15:08Z",
+ "environment": {
+  "python": "3.12.3",
+  "numpy": "2.5.5",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 0.19,
+  "peak_rss_mb": null,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time apart from wall time",
+   "peak memory",
+   "threads"
+  ]
+ },
+ "inputs": {
+  "nodes_m": [
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    4,
+    0,
+    0
+   ],
+   [
+    4,
+    3,
+    0
+   ],
+   [
+    0,
+    3,
+    0
+   ],
+   [
+    0,
+    0,
+    3.5
+   ],
+   [
+    4,
+    0,
+    3.2
+   ],
+   [
+    4.5,
+    3,
+    3.4
+   ],
+   [
+    0.2,
+    3,
+    3.6
+   ]
+  ],
+  "members": [
+   {
+    "start": 0,
+    "end": 4,
+    "section": "rect",
+    "orientation": [
+     1.0,
+     0.3,
+     0.0
+    ],
+    "released": []
+   },
+   {
+    "start": 1,
+    "end": 5,
+    "section": "tube",
+    "orientation": [
+     1.0,
+     0.3,
+     0.0
+    ],
+    "released": []
+   },
+   {
+    "start": 2,
+    "end": 6,
+    "section": "i",
+    "orientation": [
+     1.0,
+     0.3,
+     0.0
+    ],
+    "released": []
+   },
+   {
+    "start": 3,
+    "end": 7,
+    "section": "rect",
+    "orientation": [
+     0.2,
+     1.0,
+     0.0
+    ],
+    "released": []
+   },
+   {
+    "start": 4,
+    "end": 5,
+    "section": "i",
+    "orientation": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "released": []
+   },
+   {
+    "start": 5,
+    "end": 6,
+    "section": "i",
+    "orientation": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "released": [
+     [
+      "ry",
+      "end"
+     ],
+     [
+      "rz",
+      "end"
+     ]
+    ]
+   },
+   {
+    "start": 6,
+    "end": 7,
+    "section": "rect",
+    "orientation": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "released": []
+   },
+   {
+    "start": 7,
+    "end": 4,
+    "section": "tube",
+    "orientation": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "released": [
+     [
+      "rx",
+      "start"
+     ]
+    ]
+   },
+   {
+    "start": 4,
+    "end": 6,
+    "section": "tube",
+    "orientation": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "released": []
+   }
+  ],
+  "sections": {
+   "rect": {
+    "A": 0.06,
+    "Iy": 0.00044999999999999993,
+    "Iz": 0.00020000000000000006,
+    "J": 0.00046982570130131227
+   },
+   "tube": {
+    "A": 0.006832964021557799,
+    "Iy": 1.8150060682262906e-05,
+    "Iz": 1.8150060682262906e-05,
+    "J": 3.630012136452581e-05
+   },
+   "i": {
+    "A": 0.005808,
+    "Iy": 8.870918400000003e-05,
+    "Iz": 6.761775999999999e-06,
+    "J": 2.1990399999999998e-07
+   }
+  },
+  "youngs_modulus_Pa": 210000000000.0,
+  "shear_modulus_Pa": 80769230769.23077,
+  "supports": "nodes 0-3 clamped (all six components)",
+  "force_N": {
+   "4": [
+    20000.0,
+    -10000.0,
+    -30000.0
+   ],
+   "6": [
+    0.0,
+    15000.0,
+    -20000.0
+   ]
+  },
+  "moment_N_m": {
+   "7": [
+    3000.0,
+    -2000.0,
+    4000.0
+   ]
+  },
+  "line_force_density_N_per_m_global": {
+   "4": [
+    0.0,
+    0.0,
+    -6000.0
+   ],
+   "6": [
+    1000.0,
+    0.0,
+    -4000.0
+   ]
+  },
+  "member_end_forces": "PyNite Member3D.f(): local end forces (Fx, Fy, Fz, Mx, My, Mz) at i, then j, the forces the nodes apply to the member"
+ },
+ "matched": [
+  "geometry, local axes, sections (A, Iy, Iz, J), material, supports, releases and loads"
+ ],
+ "not_matched": [
+  "PyNite's members are Euler-Bernoulli: the consumer makes galerkin's shear stiffness 1e9 times larger instead"
+ ],
+ "reference_self_check": [
+  "local frames equal galerkin's rule: largest difference 2.2e-16",
+  "PyNite statics check passed (check_statics=True)"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows"
+ ],
+ "values": [
+  {
+   "name": "displacement_rotation",
+   "unit": "m, rad",
+   "dtype": "<f8",
+   "shape": [
+    8,
+    6
+   ],
+   "data": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.004471260061117589,
+    -0.00013081612257014643,
+    -1.0814712505206909e-05,
+    7.634452722943462e-05,
+    0.001925249049957388,
+    0.0007333902124163037,
+    0.004453995695756994,
+    0.003934823574969154,
+    -2.796263809181741e-05,
+    -0.0014136783469250612,
+    6.201910028772795e-05,
+    0.0011085900138326922,
+    0.001395080659162858,
+    0.004473988069566016,
+    -0.0002944773617413766,
+    -0.0009847519757920362,
+    -0.0004147786324818726,
+    0.001120278781786301,
+    0.0014025852245685645,
+    8.3233094064669e-05,
+    -8.034532413022798e-05,
+    -7.256504467650267e-05,
+    0.0005366487182868841,
+    0.0009472810626617134
+   ]
+  },
+  {
+   "name": "member_end_forces_local",
+   "unit": "N, N m",
+   "dtype": "<f8",
+   "shape": [
+    9,
+    12
+   ],
+   "data": [
+    38932.96501874487,
+    -12418.047957487417,
+    8305.228940795958,
+    -7951.51317406173,
+    -31445.358688782057,
+    -43596.98441167052,
+    -38932.96501874487,
+    12418.047957487417,
+    -8305.228940795958,
+    7951.51317406173,
+    2377.057395996191,
+    133.81656046458778,
+    12538.817814418217,
+    -6493.097749948553,
+    -490.0040864165094,
+    -1015.7223473055163,
+    2375.5956634087597,
+    -10943.55652700414,
+    -12538.817814418217,
+    6493.097749948553,
+    490.0040864165094,
+    1015.7223473055163,
+    -807.582586875933,
+    -9834.35627283123,
+    31362.888734104847,
+    -1165.1032713905383,
+    -9868.44487702404,
+    -4.987909799820666,
+    23508.869432498494,
+    -1974.3272911407485,
+    -31362.888734104847,
+    1165.1032713905383,
+    9868.44487702404,
+    4.987909799820666,
+    10404.7129892257,
+    -2029.6293926644441,
+    8457.625894950643,
+    577.4332000285848,
+    11051.219199169336,
+    -9912.165129207742,
+    -33074.32634982661,
+    -1611.0607960933203,
+    -8457.625894950643,
+    -577.4332000285848,
+    -11051.219199169336,
+    9912.165129207742,
+    -6771.411129170527,
+    3693.025806951636,
+    3944.8421384831895,
+    10952.574453190073,
+    2016.8166760843403,
+    6.703496479858756,
+    -5265.038007947046,
+    5262.1522828786565,
+    -5744.842138483189,
+    13047.425546809925,
+    -2016.816676084339,
+    -6.703496479858756,
+    -2824.886066749437,
+    -9463.62148336211,
+    -4560.082967163995,
+    -603.800740953797,
+    -592.0331347796373,
+    2.320257363287982,
+    1804.4874706046903,
+    -1840.3545473827403,
+    4560.082967163995,
+    603.800740953797,
+    592.0331347796373,
+    -2.320257363287982,
+    0.0,
+    0.0,
+    -4628.379983750638,
+    8803.63464729931,
+    728.3662508001065,
+    8103.5201398580775,
+    1295.6380125587752,
+    -2531.2031893034373,
+    9728.379983750638,
+    8196.36535270069,
+    -728.3662508001077,
+    -8103.5201398580775,
+    -4430.998810775556,
+    3838.2436638955123,
+    -3402.529551826796,
+    287.0210234407425,
+    1129.5361890128147,
+    0.0,
+    -1369.3862617297427,
+    502.94511635800643,
+    3402.529551826796,
+    -287.0210234407425,
+    -1129.5361890128147,
+    0.0,
+    -2028.6220697374984,
+    360.5064830195094,
+    1.3960561618441716,
+    -1294.1291675864568,
+    150.5760321955739,
+    1185.7700683248347,
+    -651.4087515077795,
+    -4457.323678844026,
+    -1.3960561618441716,
+    1294.1291675864568,
+    -150.5760321955739,
+    -1185.7700683248347,
+    -163.09485159276483,
+    -2542.9462479635067
+   ]
+  }
+ ],
+ "values_sha256": "64e2090a6dfd5d2a805604c23c66d1225971ded10f5587a3e49a87b42cf9c225",
+ "content_sha256": "975ac5fca2a0e13fc0598e7466b3ed2e8bee680e9d82d582f0bc0b664d995b21",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_pynite_frame3d.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator",
+  "cost.compute_s": "only the wall time was recorded; source: generator",
+  "cost.peak_rss_mb": "not measured; source: generator",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator"
+ },
+ "regeneration": []
+}
