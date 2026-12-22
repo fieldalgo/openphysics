@@ -1388,7 +1388,12 @@ TOPOLOGY_MMA_MENUS = {"optimality_tolerance": ("1",)}
 # The registry additions of refsol.poroelasticity (and galerkin's porous flow and poroelasticity): the Biot
 # material inputs and the pore pressure (an output with display units).
 POROELASTICITY_MENUS = {"permeability": ("m^2",), "biot_coefficient": ("1",), "storage_coefficient": ("1/Pa",),
-                        "pore_pressure": ("Pa", "kPa", "MPa")}
+                        "pore_pressure": ("Pa", "kPa", "MPa"), "volumetric_flux": ("m/s",),
+                        "fluid_source_density": ("1/s",), "fluid_mass_density": ("kg/m^3",)}
+POROELASTICITY_OUTPUT_ONLY = {"darcy_velocity": "m/s", "effective_stress": "Pa", "total_stress": "Pa",
+                              "volumetric_strain": "1", "fluid_content": "1", "fluid_source_rate_per_depth": "m^2/s",
+                              "fluid_volume_per_depth": "m^2", "balance_residual": "1", "fluid_balance_residual": "1",
+                              "force_balance_residual": "1"}
 
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
@@ -1522,7 +1527,8 @@ def test_r11_every_menu_equals_the_design_table():
               PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
               ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
               ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
-              ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS)
+              ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
+              POROELASTICITY_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1555,7 +1561,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, **CONTACT_DOCUMENT_OUTPUT_ONLY,
                        **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
                        **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
-                       **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY}.items():
+                       **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2033,7 +2039,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert {"minimum_concentration", "maximum_concentration"} <= names
     # refsol.poroelasticity adds permeability, biot_coefficient and storage_coefficient (api) and pore_pressure
     # (output): 505 and 669 until then.
-    assert len(units._ENTRIES) == 509 and len(names) == 673
+    # galerkin's porous flow and poroelasticity add the bases of POROELASTICITY_MENUS and POROELASTICITY_OUTPUT_ONLY,
+    # the roles prescribed_ and initial_pore_pressure and the outward_ direction of volumetric_flow_rate_per_depth:
+    # 509 and 673 until then.
+    assert len(units._ENTRIES) == 522 and len(names) == 691
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
