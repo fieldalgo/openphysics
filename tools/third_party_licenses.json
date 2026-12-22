@@ -49,7 +49,7 @@
                                               "openphysics_cad_worker/bin/openphysics-cad-worker.exe"],
                                "notices": "THIRD_PARTY_NOTICES",
                                "linked": "The Studio CAD worker (tools/studio_cad/build.py): SolidCraft v0.55.0 (MIT OR Apache-2.0), its solidcore crates (Apache-2.0), their Rust crates from SolidCraft's Cargo.lock and the Rust standard library, statically; every component offers a permissive license. tools/studio_cad/build_worker_notices.py generates THIRD_PARTY_NOTICES from the lockfile and the toolchain's rust-src and refuses anything else.",
-                               "review": "Stage 8 prototype: tools/studio_cad/build_wheel.py builds this wheel in the manual 'CAD worker wheels' workflow only, and it is not published. Publishing it, a second first-party distribution with compiled code, waits for the project owner's decision; this entry lets the license check cover the built wheel until then."}
+                               "review": "The worker executable statically contains third-party code (SolidCraft, solidcore and their Rust crates). Every bundled component offers a permissive license, so redistribution follows the checklist (SBOM, license texts, notices) instead of a legal review, as for meshloom (project owner, 2026-12-22). A copyleft or unlisted license, or a change of the SolidCraft pin or its Cargo.lock, needs a new review. The wheel is built only by the manual CAD worker wheels workflow; publishing it is separate from the first release and follows install tests on each release OS."}
   },
   "external_tools": {
     "ngsolve": {
