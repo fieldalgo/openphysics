@@ -335,6 +335,19 @@ It prints `contact from 0.02 to 2.04 L/c, rebound 0.977 m/s, energy balance 4.1e
       omega_max^2 <= max_e omega_e^2 + kappa omega_0^2 max_a p_a.
 
   The estimate always includes this term, so a node that comes into contact never invalidates the current step.
+- **Contact step cap.** While contact is declared, the step is also capped so that `omega_c dt <= contact_step_limit`
+  (default 0.5), with `omega_c^2 = kappa omega_0^2 max_a p_a`, the contact term of the bound above.
+  - Why: velocity Verlet gains energy each time a one-sided penalty spring opens or closes, and the gain grows
+    steeply with `omega_c dt`. For one mass bouncing on such a spring, averaged over the entry phase, the gain is
+    +5e-4 per bounce at 0.5, +1.5 % at 0.9, +6.6 % at 1.27 (where the default κ = 1 sat without the cap) and +107 %
+    at 1.8.
+  - An unstructured face whose nodes chatter adds these gains up. On a free steel bar thrown at a wall (25 and
+    12.5 mm unstructured meshes) the energy error was 6.4e-2 and 1.5e-1 of the kinetic energy. The extra energy
+    went into spurious high-frequency ringing, up to 7 % of the kinetic energy against 1 % converged, and the
+    rebound rose by up to 1.6 %. The ledger reports this energy truthfully: it was created, not miscounted.
+  - Cost: 2 to 2.7 times the steps on those bars. `contact_step_limit=None` removes the cap. A fixed
+    `time_step` above the cap is refused. `contact_step_limited` and `contact_step_product` record which limit set
+    each step and its `omega_c dt`.
   kappa = 1 makes the step about 1/sqrt(2) shorter. The stage-1 step rules (the step never increases, landing,
   interpolation, rollback) hold unchanged, and a rollback restores the contact state.
 - **Energy.** `energy_balance_error = K + W + E_c - W_ext - W_s + D + D_f - (K + W + E_c)(t0)`, where:

@@ -185,3 +185,52 @@ def test_contact_setup_is_linear_in_the_prescribed_components():
         seconds.append(best)
     # the growth for 4 times the nodes, best of three (wall clock alone is unreliable on a loaded machine)
     assert seconds[1] < 8*seconds[0], seconds
+
+
+def _one_sided_bounce(omega_dt, phase):
+    """KE out over KE in of one mass on a one-sided spring (omega = 1) under velocity Verlet, entering at 1 m/s
+    from a gap of phase*dt."""
+    dt = omega_dt
+    x, v = phase*dt, -1.0
+    a = -min(x, 0.0)
+    while True:
+        v_half = v + 0.5*dt*a
+        x += dt*v_half
+        a = -min(x, 0.0)
+        v = v_half + 0.5*dt*a
+        if x > 0 and v > 0 and x > dt*abs(v):
+            return v*v
+
+
+@pytest.mark.parametrize("omega_dt, capped", [(0.5, True), (0.9, False), (1.8, False)])
+def test_e2_one_sided_spring_energy_gain_against_omega_dt(omega_dt, capped):
+    # E2: velocity Verlet gains energy each time a one-sided spring opens and closes; at the cap (omega dt = 0.5)
+    # the mean gain over random entry phases is <= 1e-3, without it (0.9, and 0.9 x 2) it is not
+    phases = np.random.default_rng(0).random(2000)
+    mean_gain = float(np.mean([_one_sided_bounce(omega_dt, p) for p in phases]) - 1.0)
+    assert (mean_gain <= 1e-3) == capped, mean_gain
+
+
+def test_the_contact_step_cap_sets_and_records_the_step():
+    mesh = cases.base.bar_mesh(20)
+    v = np.zeros((mesh.num_nodes, 3))
+    v[:, 0] = -1.0
+    kw = dict(youngs_modulus=cases.base.E_STEEL, poisson_ratio=0.0, mass_density=cases.base.RHO_STEEL,
+              time=np.linspace(0, 0.5*cases.base.L_BAR/cases.base.C_BAR, 6), initial_velocity=v,
+              contact={"x0": ed.RigidPlane3D([-1e-6, 0, 0], [1, 0, 0])})
+    capped = ed.solve_explicit_dynamics_3d(mesh, **kw)
+    free = ed.solve_explicit_dynamics_3d(mesh, **kw, contact_step_limit=None)
+    assert np.all(capped.contact_step_limited[1:]) and not np.any(free.contact_step_limited)
+    assert np.all(capped.contact_step_product[1:] <= 0.5*(1 + 1e-12))
+    assert np.all(free.contact_step_product[1:] > 0.5) and capped.step_count > free.step_count
+    # a fixed step above the cap is refused with the cap named
+    with pytest.raises(ValueError, match="above the contact step cap"):
+        ed.solve_explicit_dynamics_3d(mesh, **kw, time_step=float(free.time_step[-1]))
+    with pytest.raises(ValueError, match="contact_step_limit must be None or a number in"):
+        ed.solve_explicit_dynamics_3d(mesh, **kw, contact_step_limit=2.0)
+
+
+def test_runs_without_contact_do_not_see_the_cap():
+    mesh = _cube()
+    r = ed.solve_explicit_dynamics_3d(mesh, **_kwargs(initial_velocity=np.ones((mesh.num_nodes, 3))))
+    assert not np.any(r.contact_step_limited) and np.all(np.isnan(r.contact_step_product))
