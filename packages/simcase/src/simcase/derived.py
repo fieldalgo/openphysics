@@ -805,6 +805,16 @@ def attach(result, requests) -> None:
     object.__setattr__(result, "save", save)
 
 
+def stopped_note(result):
+    """``"stopped at load factor x of y"`` for a saved partial path (its summary's ``stopped``), else None."""
+    stopped = result.summary.get("stopped") if isinstance(result, SavedResult) else None
+    if not isinstance(stopped, dict):
+        return None
+    def number(value):
+        return float(value["value"] if isinstance(value, dict) else value)
+    return f"stopped at load factor {number(stopped['at_load_factor']):.12g} of {number(stopped['target']):.12g}"
+
+
 def format_lines(values) -> list:
     """One printed line per derived value (the CLI's ``run`` and ``derive`` output)."""
     lines = []

@@ -1,0 +1,31 @@
+{
+  "openphysics": "0.3",
+  "name": "Steel block with a spherical cavity pulled past yield",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "block": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 40, "ymin": 0, "ymax": 40, "zmin": 0, "zmax": 40},
+        "background": {"material": "steel"},
+        "features": [
+          {"name": "hole", "type": "sphere", "cx": 20, "cy": 20, "cz": 20, "r": 8, "material": null}
+        ]
+      }
+    }
+  },
+  "materials": {
+    "steel": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3, "yield_stress": "250 MPa",
+              "isotropic_hardening_modulus": "10 GPa"}
+  },
+  "physics": {
+    "pull": {
+      "type": "mechanics.finite_strain_plasticity3d",
+      "supports": {"x0": "roller", "y0": "roller", "z0": "roller"},
+      "prescribed_displacement": {"x1": {"x": "2 mm"}},
+      "load_factors": {"values": [0.25, 0.5, 0.75, 1]}
+    }
+  },
+  "mesh": {"element_size": "8 mm"}
+}
