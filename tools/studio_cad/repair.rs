@@ -121,6 +121,45 @@ fn widened(body: &kernel::Body, margin: f64) -> Option<kernel::Body> {
     kernel::Body::from_record(record).ok().filter(|b| b.face_count() == body.face_count())
 }
 
+/// Whether every face of `body` is a plane and every vertex lies within 1e-9 of the bounding-box diagonal of
+/// the first face's plane, so that any closed body made of these faces and patches of their loops encloses at
+/// most about 1e-9 of the diagonal cubed (section 5.1's volume bound).
+fn flat(body: &kernel::Body) -> bool {
+    use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+    let mut planes = Vec::new();
+    for f in 0..body.face_count() {
+        match kernel::face_surface_kind(body, f) {
+            K::Analytic(S::Plane { normal, point }) => planes.push((normal.vec(), point)),
+            _ => return false,
+        }
+    }
+    let points: Vec<Vec3> = body.record().vertices.iter().map(|v| Vec3::new(v.point[0], v.point[1], v.point[2])).collect();
+    let Some(&(normal, point)) = planes.first() else { return false };
+    coplanar(normal, point, &points)
+}
+
+/// [`flat`]'s test on plain values: every point within 1e-9 of the points' bounding-box diagonal of the plane
+/// through `point` with unit normal `normal`.
+fn coplanar(normal: Vec3, point: Vec3, points: &[Vec3]) -> bool {
+    if points.is_empty() {
+        return false;
+    }
+    let (mut lo, mut hi) = (points[0], points[0]);
+    for p in points {
+        lo = Vec3::new(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
+        hi = Vec3::new(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
+    }
+    let diagonal = ((hi.x - lo.x).powi(2) + (hi.y - lo.y).powi(2) + (hi.z - lo.z).powi(2)).sqrt();
+    let n = (normal.x * normal.x + normal.y * normal.y + normal.z * normal.z).sqrt();
+    if !(diagonal > 0.0 && n > 0.0) {
+        return false;
+    }
+    points.iter().all(|p| {
+        let off = ((p.x - point.x) * normal.x + (p.y - point.y) * normal.y + (p.z - point.z) * normal.z).abs() / n;
+        off <= 1e-9 * diagonal
+    })
+}
+
 /// Section 5.1's volume check: `Err` with the volume (`None` when it cannot be measured) when the body
 /// encloses none, its volume at most 1e-9 of the cube of its bounding-box diagonal.
 fn encloses_volume(body: &kernel::Body) -> Result<(), Option<f64>> {
@@ -339,6 +378,28 @@ mod tests {
     }
 
     #[test]
+    fn points_in_one_plane_are_flat_far_from_the_origin_too() {
+        use super::coplanar;
+        use solidcraft_kernel::api::record::Vec3;
+        let n = Vec3::new(0., 0., 1.);
+        // a 20 x 10 rectangle at z = 5, and the same 1e5 mm from the origin
+        for o in [0.0, 1e5] {
+            let pts = [Vec3::new(o, o, 5.), Vec3::new(o + 20., o, 5.), Vec3::new(o + 20., o + 10., 5.), Vec3::new(o, o + 10., 5.)];
+            assert!(coplanar(n, Vec3::new(o, o, 5.), &pts), "{o}");
+        }
+        // one point off the plane by more than 1e-9 of the diagonal (22.36 mm: 2.2e-8 mm) is not flat
+        let pts = [Vec3::new(0., 0., 5.), Vec3::new(20., 0., 5.), Vec3::new(20., 10., 5. + 3e-8), Vec3::new(0., 10., 5.)];
+        assert!(!coplanar(n, Vec3::new(0., 0., 5.), &pts));
+        let pts = [Vec3::new(0., 0., 5.), Vec3::new(20., 0., 5.), Vec3::new(20., 10., 5. + 1e-8), Vec3::new(0., 10., 5.)];
+        assert!(coplanar(n, Vec3::new(0., 0., 5.), &pts));
+        // a tilted plane: x + z = 0
+        let t = Vec3::new(std::f64::consts::FRAC_1_SQRT_2, 0., std::f64::consts::FRAC_1_SQRT_2);
+        let pts = [Vec3::new(0., 0., 0.), Vec3::new(10., 0., -10.), Vec3::new(10., 7., -10.), Vec3::new(0., 7., 0.)];
+        assert!(coplanar(t, Vec3::new(0., 0., 0.), &pts));
+        assert!(!coplanar(n, Vec3::new(0., 0., 0.), &pts));
+    }
+
+    #[test]
     fn a_vertex_takes_the_widest_gap_of_its_sewn_edges() {
         // edges 0 (gap 0.05) and 1 (gap 0.01) meet at vertex 1, tolerance 0.2: within 4.1 x 0.05
         let edges = vec![(0.2, [0, 1]), (0.04, [1, 2]), (1e-7, [2, 3]), (1e-7, [3, 0])];
@@ -485,6 +546,13 @@ fn repaired(
         }
     }
     // The kernel's repair, its own patches off: heal, gap repair, faces rebuilt, edges sewn.
+    // A body whose faces all lie in one plane closes, whatever patches it gets, into no volume (section 5.1
+    // `invalid`, checks ["volume"]): said before sewing, which would fail inside the kernel (a single
+    // rectangle with patch_holes).
+    if patch_holes && target.body.open_edge_count().unwrap_or(0) > 0 && flat(&target.body) {
+        let message = "The body's faces all lie in one plane: no repair of it encloses a volume";
+        return Err(refused("invalid", message, json!({"checks": ["volume"], "message": message, "volume_mm3": null})));
+    }
     // The exact path first (section 5.1): the faces beside each gap extended on their own surfaces until
     // they meet, no tolerance widened and nothing excused; the result must pass every check below.
     if target.body.open_edge_count().unwrap_or(0) > 0 {
