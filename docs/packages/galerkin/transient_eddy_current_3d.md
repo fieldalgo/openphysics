@@ -47,7 +47,7 @@ For the modified vector potential `A` (`E = -dA/dt - sum_k V_k grad phi0_k`):
 - **Time integration** is the same as the 2D module. The grid is uniform ([to rounding](transient_eddy_current.md#time-grid)) and starts from rest:
   `A = 0` at `time[0]`, and sources and wall values act from the first step. The scheme is backward Euler, or BDF2
   `(3 A^{n+1} - 4 A^n + A^{n-1}) / (2 dt)` after `backward_euler_steps` backward-Euler steps (the default is one;
-  use two for a current or voltage step, see [A current or voltage step](#a-current-or-voltage-step)). `dA/dt` in `E`, the currents,
+  use two for a current step, see [A current step](#a-current-step)). `dA/dt` in `E`, the currents,
   the loss and the coil voltages is the scheme's own difference quotient. Each distinct step coefficient is factorized
   once (sparse LU), which gives two factorizations at most.
 
@@ -66,7 +66,7 @@ Displacement current is neglected. `sigma` and `mu_r` are real, linear and const
 | `stranded_coils` | `StrandedCoil(current_density, resistance)` entries: A/m² per ampere per tetrahedron, and Ω. |
 | `coil_current`, `coil_voltage` | Likewise. A coil named in neither carries 0 A (open). A voltage-driven coil needs a resistance > 0, and its current is an unknown. |
 | `time_integration` | `"bdf2"` (default) or `"backward_euler"`. |
-| `backward_euler_steps` | Under BDF2, the backward-Euler steps before BDF2 starts: an integer from 1 (default) to the number of steps. 2 for a current or voltage step from rest. |
+| `backward_euler_steps` | Under BDF2, the backward-Euler steps before BDF2 starts: an integer from 1 (default) to the number of steps. 2 for a current step from rest. |
 | `tree` | `"bfs"` (default) or `"dfs"`. The results do not depend on it (G12). |
 
 Refused with a named error:
@@ -94,7 +94,7 @@ Refused with a named error:
 | `coil_current`, `coil_voltage` | (S+1, m) A and V |
 | `joule_power` | (S+1,) W: `int sigma \|E\|^2` plus `sum R_c I_c^2` |
 | `magnetic_energy` | (S+1,) J: `1/2 a^T K a` |
-| `source_work` | (S+1,) J: the work of the conductor and coil sources from rest (see [A current or voltage step](#a-current-or-voltage-step)) |
+| `source_work` | (S+1,) J: the work of the conductor and coil sources from rest (see [A current step](#a-current-step)) |
 | `backward_euler_steps`, `time_integration` | The step rule used |
 | `potentials`, `coil_load`, `conductance`, `stiffness`, `gauge`, `space` | For post-processing: the unit DC potentials, the coil loads, the sigma edge mass, `K`, the gauge and the edge space |
 
@@ -257,9 +257,9 @@ extrapolate. An estimate from the linear engine's records: a complex sparse LU o
 real one needs about half the memory per entry. That puts about 2.5e5 cotree unknowns in 13 GB for one factorisation,
 plus the time series, about 8 (K + 1)(3E + 3T) bytes. This is an estimate, not a measurement.
 
-## A current or voltage step
+## A current step
 
-A source switched on at t = 0 from rest makes the flux linkage jump at t = 0⁺: the air part of the inductance acts
+A current switched on at t = 0 from rest makes the flux linkage jump at t = 0⁺: the air part of the inductance acts
 at once. BDF2 started after a single backward-Euler step differences across that jump at its first BDF2 step, so
 the port voltage undershoots: −1.28 V after +2.57 V on a linear coil, −0.26 V after +0.65 V on a saturating core.
 For such a drive, start BDF2 after two backward-Euler steps:
@@ -348,7 +348,7 @@ interval to the accuracy of the rest of the run.
 - Saturable iron through single-valued isotropic B–H curves ([Saturable iron](#saturable-iron)). Not offered:
   hysteresis, anisotropy, laminated cores (no homogenisation), temperature dependence, rejected or adaptive steps.
   A current step into a conducting saturating core misses the energy bound (N6, and C1 with
-  `backward_euler_steps=2`); see [A current or voltage step](#a-current-or-voltage-step).
+  `backward_euler_steps=2`); see [A current step](#a-current-step).
 - A current-driven solid conductor that fills the whole domain (no air for the gauge tree) leaves the step matrix
   singular; the gauge needs air around a current-driven conductor.
 - Not offered: motion, P2 edges, adaptive time steps, or external circuits beyond one
