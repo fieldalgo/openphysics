@@ -4,10 +4,11 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 15](cad_document_v15.md) · [Version 13](cad_document_v13.md) · [Version 7](cad_document_v7.md) · [Support](cad_support.md)
 
-**Status: implemented, apart from three parts.** The CAD worker and Studio read, check and run sections 3 to 7:
+**Status: implemented, apart from two parts.** The CAD worker and Studio read, check and run sections 3 to 7:
 the IGES listing and import, the listing's `issues`, per-solid keys and open-shell keys, and the `repair`,
 `defeature`, `enclosure` and `cavity` commands. Not built yet: the enclosure around an assembly (section 6.1,
-planned), the import preview (section 10, planned, Q11) and second-order elements (section 15, a draft). This page is the contract for stage 8 of Studio CAD, its
+planned) and the import preview (section 10, planned, Q11). Second-order elements (section 15) are built apart from
+the parts that section names. This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The tracks of section 13 implement it, and
