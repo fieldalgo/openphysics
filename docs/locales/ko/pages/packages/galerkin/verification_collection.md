@@ -37,6 +37,7 @@ python examples/galerkin/verification_radiating_bar.py
 | 유동 | [Schäfer–Turek 2D-1, 3D-1Z: 원기둥을 지나는 유동](public_benchmarks.md) | — |
 | 유동 | [Re = 1000 덮개 구동 공동](public_benchmarks.md) | — |
 | 연성 | [NAFEMS T1: 열점 둘레의 열응력](#nafems-t1-열점-둘레의-열응력) (이 쪽) | [`verification_hot_spot.py`](../../../../../../examples/galerkin/verification_hot_spot.py) |
+| 연성 | [NAFEMS 균열 시험 1.2: 온도가 여는 균열](#nafems-균열-시험-12-온도가-여는-균열) (이 쪽) | [`verification_thermal_crack.py`](../../../../../../examples/galerkin/verification_thermal_crack.py) |
 | 연성 | [Timoshenko 바이메탈 띠](public_benchmarks.md) | — |
 | 연성 | [NAFEMS LE11: 고체의 열응력](public_benchmarks.md) | — |
 
@@ -186,3 +187,22 @@ NAFEMS 목표값, r = z = 0.04 m의 59.82 °C와 비교합니다.**
 
 값은 50.0이 아니라 50.4 MPa 근처로 모입니다. 무한히 넓은 판에서는 정확한 값이 E ε/2 = 50 MPa입니다. 판의 크기가 유한한 것이 0.7 %의
 원인인지는 확인하지 않았습니다. 시험은 앞의 세 메시를 돌리고 5 %까지 허용합니다.
+
+### NAFEMS 균열 시험 1.2: 온도가 여는 균열
+
+폭 200 mm, 높이 500 mm인 판 가운데에 20 mm 균열이 있고, 온도는 0.01 x²입니다(x는 균열 중심에서 잰 mm; E = 207 GPa, ν = 0.3,
+α = 1.35·10⁻⁵ 1/K, 평면응력). 뜨거운 가장자리가 차가운 가운데를 당겨 균열을 엽니다. **Abaqus Benchmarks Guide 2016, 4.7.2가
+인용한 NAFEMS R0020 목표값 K_I/K0 = 1.000과 비교합니다.** K0 = E α T0/c² (b²/3 − a²/2) √(π a), T0 = 100, c = 100 mm입니다.
+
+| 균열 끝의 요소 | K_I/K0 | 차이 |
+|---|---|---|
+| a/20 | 1.0017 | +0.17 % |
+| a/40 | 1.0042 | +0.42 % |
+| a/80 | 1.0053 | +0.53 % |
+
+| 실행 전에 정한 기준 | a/80에서 측정 | 판정 |
+|---|---|---|
+| C4-a: 1.5 % 이내 | 0.53 % | 충족 |
+| C4-b: 두 적분 고리의 차이가 0.5 % 이내 | 0.001 % | 충족 |
+
+균열 끝과 함께 판 전체의 메시도 줄입니다. 시험은 앞의 두 메시를 돌리고 3 %까지 허용합니다.
