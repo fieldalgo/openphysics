@@ -1239,6 +1239,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The values have not settled, and we have not found out why."
   - **Next action:** not documented
   - **Impact:** Verification collection: published problems to run yourself: not established: "S1-b: last change at most 0.7 of the one before"
+- **Item** ([NAFEMS T3: a bar with an oscillating end temperature](../packages/galerkin/verification_collection.md#nafems-t3-a-bar-with-an-oscillating-end-temperature)): Criterion, fixed before the run: T2-b: order in the mesh size at least 1.7 on the last two levels; Measured: 1.89 against the exact series, 1.50 from the three values alone; Verdict: **not decidable as registered**
+  - **Cause:** "The criterion did not say how to measure the order, and the two usual ways fall on either side of the bound."
+  - **Next action:** not documented
+  - **Impact:** Verification collection: published problems to run yourself: not established: "T2-b: order in the mesh size at least 1.7 on the last two levels"
 
 ### [vibroacoustics3d.md](../packages/galerkin/vibroacoustics3d.md)
 
