@@ -125,13 +125,20 @@ Registered before the implementation (registration and amendments 1 and 2), with
 | D7 slot table, Studio's headless refusal | as listed | met | met |
 | D8 flux-heated strip from 10 K below to 10 K above the melting range, 200 steps (isothermal) | heat kept ≤ 1e-12; latent = L × area; no W-PHASE-STEP | met | met |
 | D8 the same in ONE step (isothermal and mushy) | latent = L × area; W-PHASE-STEP | met (latent 1.2e-15) | met |
-| D8 one-step heat kept | ≤ 1e-12 | 1.45e-11 (isothermal), 1.77e-11 (mushy) | **registered, not met** |
+| D8 one-step heat kept | ≤ 1e-12 | first 1.45e-11 (isothermal) and 1.77e-11 (mushy); 6.6e-14 since the engine's edge-form conduction | met post hoc |
 | D8 mushy strip in 200 steps | runs | does not converge: the step ending at 1980 s reaches 50 Newton iterations | **registered, not met** |
 
-The one-step energy error is the engine's Newton stopping test over one huge step. The engine checks each step's
-balance to 1e-10, and the result is inside that. The mushy 200-step strip shows a weakness of the engine: a nearly
-uniform strip that crosses the melting range all at once. A scan of strip widths and conductivities (post hoc) found
-no setting in which all four D8 runs converge, and the document refuses the failing step by name.
+The one-step energy error was the rounding of the engine's conduction term K1 u, with u of about 2000 W/m here, not
+its Newton stopping test. galerkin now evaluates that term edge by edge, which keeps the one-step runs to 6.6e-14 on
+both OpenBLAS kernels. The engine adopted it post hoc, after the registered remedies failed (see
+[the engine page](../galerkin/phase_change.md#the-conduction-sum-and-the-newton-failures)).
+
+The mushy 200-step strip shows a weakness of the engine: a nearly uniform strip that crosses the melting range all at
+once. A scan of strip widths and conductivities (post hoc) found no setting in which all four D8 runs converge, and
+the document refuses the failing step by name. The engine's study traced it to the full Newton step overshooting the
+solidus kink at almost every node. None of the candidate cures passed its gates. Next action: a new engine
+registration that keeps the clipped Newton step and adds only a condition on the residual's sum, or stops on the
+step's heat balance.
 
 Amendment 3 records two post hoc changes, made after a first run:
 - D3 uses MJ instead of kJ, which the registry does not accept for these quantities.
