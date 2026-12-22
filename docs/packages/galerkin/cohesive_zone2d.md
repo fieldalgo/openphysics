@@ -279,7 +279,11 @@ What the numbers say:
 - `external_work_per_depth` is a trapezoidal sum over the substeps, so one large step that both reloads and adds
   damage makes it wrong: from zero to 1.05 times the largest earlier displacement in one step, by 2.0 % to 5.6 %
   of the dissipated energy in the runs below; from 0.3 times, by up to 8.2 %. The force, damage and dissipated energy are
-  not affected. Put a step at the earlier maximum when you need the work: the balance then closes within 0.13 %.
+  not affected. Put a step at the earlier maximum when you need the work: the balance then closes within 0.13 % in those runs.
+- `dissipated_energy_per_depth` takes each substep at the mode mixity of its end, so it is low where the mixity
+  changes while the damage grows. A 30 mm DCB (n_t = 4) with only the upper arm loaded, in steps of 10, 5 and
+  2.5 µm to 0.85 mm, leaves external work minus strain and dissipated energy at 1.5, 0.8 and 0.4 % of the dissipated energy
+  when both arms are controlled, and 2.6, 1.6 and 1.2 % when the upper one is. Use smaller steps in mixed mode.
 - The first reload step from zero is slow, since every smaller plain step is tried first.
 - The closing band leaves a small force at zero load after unloading (1e-4 of the peak in the study).
 - NumPy values only (no JAX or PyTorch derivatives).
