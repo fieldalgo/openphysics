@@ -259,6 +259,57 @@ documented rules: the edge-midpoint rule per triangle and 3-point Gauss per edge
 - electroneutrality written with \|z_i\| (EP6b and EP6d). It fails here because the eliminated ion shares its sign
   with another.
 
+### Convection (CV1–CV6)
+
+The cases, references and thresholds were registered before the convection code. Amendment 1, also written before the
+code, changed two things:
+- CV1 gates the concentration profile, and its flux order applies only above a floor;
+- CV3 moved to Pe_L = 1e4 with an insulated wall upstream, because the registered inflow corner makes the mean flux
+  diverge.
+
+**References** (coded in `tests/galerkin/convection_cases.py`):
+- the 1D through-flow profile c = c_b (1 − e^{−Ux/D})/(1 − e^{−Pe}) and its flux U c_b/(1 − e^{−Pe});
+- the Lévêque mean flux (3/2) D c_b (γ/(9DL))^{1/3}/Γ(4/3), asymptotic for Pe_L → ∞;
+- a manufactured field.
+
+**Runs.** `tests/galerkin/test_electrochemistry_convection.py` asserts every threshold, and CV3 (1.1 million nodes on
+its finest level, about 2 minutes and 8 GB) is marked slow. The results were measured on 2026-12-22 on the code that
+adds them, Linux x86-64, Python 3.12, under `OPENBLAS_CORETYPE=Haswell` and `SkylakeX`, with the same verdicts under
+both.
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| CV1 | 1D through-flow to the electrode, Pe = 1, 10, 50; nx = n₀·{1, 2, 4, 8}, n₀ = max(8, Pe), max Pe_K ≤ 0.71 | profile ≤ 1e-3, order ≥ 1.8; flux ≤ 1e-4, order ≥ 1.8 where the second-finest error exceeds 1e-10 | 2.6e-6, 5.1e-4, 5.1e-4, orders 2.09; 1.2e-5 and 5.9e-7, orders 2.00 and 1.99; at Pe = 50 the flux error is 2.0e-13 (rounding), no order: met |
+| CV1 | Monotonicity, 0 ≤ c_h ≤ c_b at every node | exact | **registered, not met** at Pe = 50 on nx = 400: one node at c_b + 1.20e-13. Pe = 1 and 10 on every level, and Pe = 50 on nx = 50 to 200, are exactly monotone. |
+| CV2 | 2D manufactured Nernst–Planck, three ions (z = +2, −1, −1 eliminated), divergence-free swirl at max Pe_K = 1 on the coarsest (U₁) and on the finest level (U₂) | every unknown L2 ≤ 1e-3, order ≥ 1.8; H1 order ≥ 0.9 | U₁: at most 1.6e-4, orders 2.00; H1 1.00. U₂: at most 2.7e-4, orders 2.00; H1 ≥ 1.00: met |
+| CV3 | Lévêque, Pe_L = 1e4, insulated wall over L/2 upstream, H = 10 δ; Pe_K ≤ 0.96 inside y ≤ 3δ on all 3 levels | mean flux within 3e-2 of Lévêque; change between the last two levels ≤ 1e-2 | +4.05e-3 (levels: 4.06e-3, 4.05e-3, 4.05e-3); 4.7e-6: met |
+| CV4 | Conservation with convection, 128 steps: transient CV1 at Pe = 10, and the CV3 channel with its outflow (Pe_L = 1e3) | per step ≤ 1e-10 of the amount | 1.8e-15 and 2.3e-16: met |
+| CV5 | Poiseuille velocity from galerkin's steady Navier–Stokes (Taylor–Hood, at the P1 nodes) against the parabola as a callback, CV3 geometry at Pe_L = 1e3 | electrode currents within 1e-9 | 1.4e-13 (velocities within 1.6e-12): met |
+
+**The CV1 miss.**
+- **Cause.** It is rounding in the assembled matrix entries, a result of a post hoc check:
+  - the same problem in four other unit scalings (L, D) is exactly monotone;
+  - re-solving with other column orderings gives the same excess;
+  - refining the residual in long double gives the same excess (4.5e-13, the exact solution of the rounded matrix).
+- **Next action.** None planned: the gate stays exact.
+- **The test.** It asserts the gate wherever it holds and pins the miss at its measured value, so that a change is
+  noticed.
+
+**CV3 local flux (report).** The local flux D c_h(x, y₁)/y₁ at the first row is first order in y₁. Over the Lévêque
+x^{−1/3} law it is 1.007, 0.990, 0.997 and 1.001 at x/L = 0.01, 0.1, 0.5 and 1.
+
+**CV6 (report).** CV1 at Pe = 200√2 gives max Pe_K = 2, 5 and 20 (nx = 100, 40, 10). The Galerkin oscillation shows
+as an overshoot: max c_h/c_b = 1.25, 1.82 and 2.49. The minimum stays 0, at the electrode, so the min c_h < 0 that
+the registration expected does not appear in this case.
+
+**Injected faults.** Each was made on a scratch copy of the solver, and each is caught by its registered check:
+- the advective flux with the wrong sign (CV1; profile errors 0.24 to 1.0);
+- the outflow term dropped (CV4; the channel is off by 3.7e-2 per step);
+- the velocity components swapped when given as nodal values (CV5; the currents differ by 1.0);
+- non-conservative advection: ∫(u·∇c) v in the volume and no outflow term (CV4; the strip is off by 4.3e-2);
+- migration dropped with advection (CV2). Without migration φ leaves the charge equation, and the solve stops on an
+  exactly singular Jacobian.
+
 ## Limits
 
 - **Dilute solutions only:** no activity coefficients, no concentrated-solution transport and no double layer.
