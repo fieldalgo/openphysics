@@ -70,6 +70,8 @@ pub struct RefineStats {
     pub smooth_moves: u32,
     /// volume vertex moves of the floor repair (tetrahedra below Q_FLOOR or DIHEDRAL_MIN at the end)
     pub floor_moves: u32,
+    /// compass searches the floor repair made, a vertex and its star each
+    pub floor_searches: u32,
     /// 2-3 and 3-2 flips that improved quality (M6 step 3)
     pub flips: u32,
     /// edge removals (rings of 4 or more tetrahedra) that improved quality
@@ -1286,17 +1288,25 @@ impl State<'_> {
     /// neither floor that held in the star is broken, and the radius-edge ratio stays within
     /// rho_cap (V7). Only these
     /// tetrahedra are touched: a mesh meeting both floors is returned as it was.
+    ///
+    /// The search of a vertex depends on its star alone (the positions of the star's vertices;
+    /// no tetrahedron changes here), not on the tetrahedron it was started for. One that moved
+    /// nothing is therefore not made again until a vertex of the star moves: where a fine
+    /// surface faces a coarse interior, thousands of low tetrahedra share one vertex, and each
+    /// repeated the same search over the same thousands.
     fn floor_repair(&mut self) {
         let below = |st: &Self, t: u32| st.cx.alive[t as usize] && st.inside[t as usize]
             && (st.tet_q(t) < Q_FLOOR || st.min_dihedral(t) < DIHEDRAL_MIN);
         let bad: Vec<u32> = (0..self.cx.tets.len() as u32).filter(|&t| below(self, t)).collect();
+        // vertices whose last search moved nothing, their stars unchanged since
+        let mut settled: std::collections::HashSet<u32> = std::collections::HashSet::new();
         for t in bad {
             if !below(self, t) {
                 continue;
             }
             let w = self.cx.tets[t as usize];
             for v in w {
-                if !self.movable(v) {
+                if settled.contains(&v) || !self.movable(v) {
                     continue;
                 }
                 let star: Vec<u32> = self.cx.star[v as usize].iter().copied()
@@ -1304,6 +1314,7 @@ impl State<'_> {
                 if star.is_empty() || star.iter().any(|&u| !self.inside[u as usize]) {
                     continue;
                 }
+                self.stats.floor_searches += 1;
                 let measure = |st: &Self| {
                     let q = star.iter().map(|&u| st.tet_q(u)).fold(1.0f64, f64::min);
                     let d = star.iter().map(|&u| st.min_dihedral(u)).fold(180.0f64, f64::min);
@@ -1357,6 +1368,13 @@ impl State<'_> {
                 }
                 if at != p0 {
                     self.stats.floor_moves += 1;
+                    for &u in &star {
+                        for x in &self.cx.tets[u as usize] {
+                            settled.remove(x);
+                        }
+                    }
+                } else {
+                    settled.insert(v);
                 }
                 if !below(self, t) {
                     break;
