@@ -613,3 +613,20 @@ def test_an_extra_face_sharing_the_solids_edges_empties_the_listing(worker):
     text, _ = holed_plate(extra_ring="shared")
     reply = iges_list(worker, text)
     assert (reply["ok"], reply["code"], reply["params"]["reason"]) == (False, "CAD_IMPORT", "empty"), reply
+
+
+def test_a_step_face_set_sharing_edges_three_ways_is_refused_as_nonmanifold(worker):
+    """The same holed plate with its extra ring sharing the hole's edges, as the kernel's STEP restatement of the
+    file (data/cad_step/holed_plate_shared_ring.step: cad_iges_cards.holed_plate(extra_ring="shared") restated
+    by the pinned kernel's IGES reader, a surface model of its eight faces). Read as STEP, the reader makes no
+    solid and two edges are each used by three faces: refused as nonmanifold (cad_document_v16.md section 4.4),
+    the faces named by their STEP face entity numbers, increasing."""
+    text = (Path(__file__).parent / "data" / "cad_step" / "holed_plate_shared_ring.step").read_text(encoding="utf-8")
+    done = subprocess.run([worker, "--step-list"], input=json.dumps({"protocol": 8, "text": text}).encode(),
+                          capture_output=True, timeout=600, check=True)
+    reply = json.loads(done.stdout)
+    assert (reply["ok"], reply["code"], reply["params"]["reason"]) == (False, "CAD_IMPORT", "nonmanifold"), reply
+    assert reply["params"]["edges_over_two"] == 2
+    assert reply["params"]["faces"] == [227, 294, 319]
+    for face in reply["params"]["faces"]:
+        assert f"#{face}=ADVANCED_FACE(" in text

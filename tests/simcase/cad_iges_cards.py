@@ -428,7 +428,8 @@ def holed_plate(top_outer="ccw", top_hole="circle", bottom_outer="ccw", bottom_h
     face): a flat ring on the bottom plate's plane, from the hole's circle out to twice its radius, each circle two
     arcs in model space alone. ``"shared"``: its inner arcs meet where the wall's do, so it shares the hole's two
     edges with the solid (each then used by three faces); ``"apart"``: its inner arcs meet a quarter turn on, so
-    its edges are its own. ``made["ring"]`` gives its 144.
+    its edges are its own. ``made["ring"]`` gives its 144, ``made["wall"]`` and ``made["bottom"]`` the hole wall's
+    and the bottom plate's.
 
     ``made`` gives the bottom plate's hole 142 and its two arcs, the volume and the area."""
     w = Writer()
@@ -451,7 +452,7 @@ def holed_plate(top_outer="ccw", top_hole="circle", bottom_outer="ccw", bottom_h
     up, down = arc(0.0, 0.0, math.pi), arc(0.0, math.pi, tau)
     c = w.add(102, [5, up, w.add(110, [r, 0.0, 0.0, r, 0.0, h]), arc(h, 0.0, 0.0), w.add(110, [r, 0.0, h, r, 0.0, 0.0]),
                     down])
-    w.add(144, [wall, 1, 0, w.add(142, [0, wall, b, c, 3])])
+    made = {"wall": w.add(144, [wall, 1, 0, w.add(142, [0, wall, b, c, 3])])}
     corners = [(-a, -a), (a, -a), (a, a), (-a, a)]
     for (x0, y0), (x1, y1) in zip(corners, corners[1:] + corners[:1]):
         nx, ny = (y1 - y0) / (2 * a), -(x1 - x0) / (2 * a)
@@ -463,8 +464,6 @@ def holed_plate(top_outer="ccw", top_hole="circle", bottom_outer="ccw", bottom_h
     def square(z, way):
         pts = corners if way == "ccw" else corners[::-1]
         return w.add(102, [4] + [w.add(110, [*pts[i], z, *pts[(i + 1) % 4], z]) for i in range(4)])
-
-    made = {}
 
     def hole(z, how):
         if how in ("circle", "circle_cw"):
@@ -482,9 +481,9 @@ def holed_plate(top_outer="ccw", top_hole="circle", bottom_outer="ccw", bottom_h
         plane = w.add(108, [0.0, 0.0, n, n * z, 0, 0.0, 0.0, 0.0, 0.0])
         outer = w.add(142, [0, plane, 0, square(z, way), 2])
         inner = w.add(142, [0, plane, 0, hole(z, how), 2])
+        plate = w.add(144, [plane, 1, 1, outer, inner])
         if z == 0.0:
-            made["hole"] = inner
-        w.add(144, [plane, 1, 1, outer, inner])
+            made["hole"], made["bottom"] = inner, plate
     if extra_ring:
         turn = 0.0 if extra_ring == "shared" else math.pi / 2
         ring = w.add(108, [0.0, 0.0, -1.0, 0.0, 0, 0.0, 0.0, 0.0, 0.0])
