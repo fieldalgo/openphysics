@@ -191,12 +191,14 @@ class Stokes:
         self.gradients, self.weights, self.p1_values, self.points, self.p2_values = gradients, weights, p1, points, p2
         mu = self.mu
         # 2 mu eps(u):eps(v) = mu (grad u : grad v + grad u : grad v^T); blocks (c, d) of the 12 x 12 element matrix
-        gg = np.einsum("tq,tqid,tqjd->tij", weights, gradients, gradients)
+        weighted = gradients * weights[..., None, None]                          # (T, Q, 6, 2)
+        per = [np.matmul(np.swapaxes(weighted[..., d], 1, 2), gradients[..., c]) for d in range(2) for c in range(2)]
+        part = {(d, c): per[2 * d + c] for d in range(2) for c in range(2)}     # sum_q w_q dN_i/dx_d dN_j/dx_c
+        gg = part[0, 0] + part[1, 1]
         blocks = {}
         for c in range(2):
             for d in range(2):
-                cross = np.einsum("tq,tqi,tqj->tij", weights, gradients[..., d], gradients[..., c])
-                blocks[c, d] = mu[:, None, None] * ((gg if c == d else 0.0) + cross)
+                blocks[c, d] = mu[:, None, None] * ((gg if c == d else 0.0) + part[d, c])
         cells = space.cells
         rows, cols, vals = [], [], []
         for (c, d), block in blocks.items():
@@ -212,7 +214,7 @@ class Stokes:
         # B[q, (d, i)] = -int psi_q dphi_i/dx_d
         brows, bcols, bvals = [], [], []
         for d in range(2):
-            block = -np.einsum("tq,qa,tqi->tai", weights, p1, gradients[..., d])
+            block = -np.matmul(np.swapaxes(weights[..., None] * p1[None], 1, 2), gradients[..., d])
             brows.append(np.repeat(t, 6, axis=1).ravel())
             bcols.append((np.tile(cells, (1, 3)) + d * self.n2).ravel())
             bvals.append(block.ravel())
@@ -232,7 +234,7 @@ class Stokes:
         if force is not None:
             f = vector_field(force, points[..., 0], points[..., 1], "body_force_density")    # (T, Q, 2)
             for d in range(2):
-                local = np.einsum("tq,qi,tq->ti", weights, p2, f[..., d])
+                local = np.matmul(weights * f[..., d], p2)
                 load += np.bincount((cells + d * self.n2).ravel(), weights=local.ravel(), minlength=n_u)
         for tag, (edges, value) in self.traction.items():
             load += self._edge_load(edges, value, f"traction[{tag!r}]")
