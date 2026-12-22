@@ -723,7 +723,7 @@ def add_file(run, step):
         assert pad > len(b"/**/\n") and marker in source
         data = source.replace(marker, marker + b"/*" + b" " * (pad - len(b"/**/\n")) + b"*/\n", 1)
         assert len(data) == step["generate"]["pad_comment_to_bytes"]
-    # the bytes as Studio's File › Import STEP… reads them: strict UTF-8, no control character, one file's
+    # the bytes as Studio's File › Import CAD file… reads them: strict UTF-8, no control character, one file's
     # limit (J1's encoding refusal comes from here, before any request)
     before = copy.deepcopy(run.doc)
     decoded = driver("decode", bytes_b64=base64.b64encode(data).decode("ascii"))

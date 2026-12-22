@@ -56,6 +56,10 @@ const labels = new Map(Object.entries({
   Library: '라이브러리', Model: '모델', Connections: '연결', Results: '결과', Compare: '비교',
   File: '파일', Edit: '편집', 'Open…': '열기…', 'Open file…': '파일 열기…', Save: '저장',
   'Save As…': '다른 이름으로 저장…', Export: '내보내기', 'Model file…': '모델 파일…',
+  // stage 8b: one command for STEP and IGES files
+  'Import CAD file…': 'CAD 파일 가져오기…',
+  'Adds the solids of a STEP or IGES file (.step, .stp, .igs, .iges) to the open CAD model as bodies, or opens them as a new CAD model.':
+    'STEP 또는 IGES 파일(.step, .stp, .igs, .iges)의 솔리드를 열린 CAD 모델에 바디로 더하거나, 새 CAD 모델로 엽니다.',
   'Session file…': '세션 파일…', 'Reset design': '설계 초기화', 'Save draft': '초안 저장',
   Project: '프로젝트', Undo: '실행 취소', Redo: '다시 실행', Geometry: '형상', Materials: '재료',
   Mesh: '메시', Study: '해석', 'Model setup': '모델 설정', Installed: '설치 목록', Physics: '물리',

@@ -1902,7 +1902,7 @@ export function createModel3dView(ctx){
   contentStamp:()=>doc?documentDigest(doc)+'|'+heat.records.map(r=>r.run).join(','):null,
   sessionText:()=>writeModel3dSession(doc,null,heat.records),
   document:()=>doc,
-  /** One CAD edit from outside the panel (File › Import STEP…): replayed, then one history entry. */
+  /** One CAD edit from outside the panel (File › Import CAD file…): replayed, then one history entry. */
   cadEdit:(next,label)=>isCadDocument(doc)&&!checking?checkCad(next,true,label):Promise.resolve({ok:false}),
   /** V2: the kept run records (for Replace's Undo). */
   records:()=>heat.records.slice(),

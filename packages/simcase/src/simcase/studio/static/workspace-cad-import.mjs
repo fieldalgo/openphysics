@@ -212,7 +212,7 @@ export function chooseSolids(reply,fileName,word){
 }
 
 /**
- * File › Import STEP…: read the chosen file strictly, list its solids, and add the picked ones in one
+ * File › Import CAD file… (a STEP or IGES file): read the chosen file strictly, list its solids, and add the picked ones in one
  * history entry. into: the open CAD document, or null to make a new version 7 model named after the
  * file. ops: track A's operations ({addImport, blankCadDocument}). Returns nothing; reports through
  * say({en, ko}).

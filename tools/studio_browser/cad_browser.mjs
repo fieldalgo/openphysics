@@ -40,7 +40,7 @@
 //    interface and body. Separating the pair makes the run an earlier one (changed: physics).
 // V  version 7 (cad_document_v7.md sections 3, 4, 6, 7 and 9), needing the stage 5a worker and
 //    routes: File > Export > STEP file of the two-box model saves "Two boxes.step" with two solids;
-//    File > Import STEP in a fresh tab lists both (20 x 10 x 5 and 10 x 10 x 5 mm) and imports them as
+//    File > Import CAD file in a fresh tab lists both (20 x 10 x 5 and 10 x 10 x 5 mm) and imports them as
 //    a new model "Two boxes" in one history entry (12 faces, 1500 mm3); a file with a control
 //    character is refused before any request; Pick edges then a click near an edge picks one
 //    referenced edge and draws it; a 1 mm fillet on it removes (1 - pi/4) x 1 x L of volume for its
