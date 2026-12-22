@@ -189,6 +189,54 @@ because the error depends on where the front lies inside a cell when the compari
 staircase behaviour of fixed-grid enthalpy schemes). Refining the time step alone (P3) gives a clean
 first order. These are observations after the results; the gates stand as registered.
 
+### Causes of the missed gates (study after the results)
+
+A study registered after these results, before its own experiments, tested the staircase reading above and the
+mushy-width explanation of P6. `studies/phase_change_unmet_causes.py` reruns it (about 5 minutes on one thread). Each
+experiment decides a cause only when its predicted signature appears and the competing one does not. The gates
+and thresholds above are unchanged. Linux, one OpenBLAS thread: the Haswell and SkylakeX kernels give the same
+verdicts and the same digits.
+
+The study's measurements reproduced the gates first: P1 e_s 3.06e-7, P2 2.05e-3, P7 6.09e-3, P6 D(0.4 K) 1.324e-2.
+
+**Staircase (P1, P2, P7): not decided for any of the three.**
+
+- **The test.** Compare at every time step of a window holding at least five cell crossings: n = 200 over
+  [0.20, 0.25] s for P1, [0.05, 0.25] s for P2 and n_x = 256 for P7. From the detrended error, measure the
+  period, twice the mean zero-crossing spacing, and compare it with the mean time the front takes to cross one
+  cell.
+- **Melted length.** The period matches the cell-crossing time within 0.5 % (P1), 0.6 % (P2) and 1.4 % (P7).
+- **Temperature L2 error.** The period matches it within 0.6 % for P1, but is half of it for P2 and P7 (ratio 0.49).
+- **Across 60 mesh sizes (P1).** The error scaled by n is not a function of the front's position in its cell. The
+  spread inside eight position bins is 0.62 (melted length) and 0.37 (temperature) of the spread between bins,
+  against 0.3 for the staircase.
+- **Rivals in P1.** At P1's small errors (about 1e-4), four times as many steps changes e_s by 1.2e-4, and moving
+  the start time to 0.005 or 0.02 s changes it by up to 1.1e-3. Both exceed the oscillation amplitude (8.8e-5), so
+  the time step and the start time matter as much as the front's position.
+- **Rivals in P2 and P7.** The step and the start time change e_s and the temperature error by at most 9 % of the amplitude (P2 1.3e-2,
+  P7 6.0e-3).
+- **Post hoc** (not part of the decision): binning across mesh sizes, as for P1, gives 0.14 and 0.22 (P2) and 0.06
+  and 0.12 (P7).
+- **Reading.** For P2's melted length and for P7, every signature measured on that case points to the staircase,
+  but the cross-size test was registered on P1, where it fails. For P2's temperature error, the oscillation has
+  half the cell-crossing period. No next action is established.
+
+**P6, mushy width: the mesh-dependent part dominates.**
+
+- D(δ) at 0.1, 0.2 and 0.4 K is:
+
+  | Mesh | 0.1 K | 0.2 K | 0.4 K |
+  |---|---|---|---|
+  | n = 200 | 6.41e-3 | 1.13e-2 | 1.77e-2 |
+  | n = 400 | 4.90e-3 | 8.15e-3 | 1.32e-2 |
+  | n = 800 | 3.54e-3 | 5.96e-3 | 1.02e-2 |
+
+- From n = 400 to 800, D falls by 28 %, 27 % and 23 %, against at most 10 % for a model effect.
+- The registered D(δ) at n = 400 is therefore largely a discretization error of the mushy front, not the
+  continuous problem's response to δ.
+- Its log–log slope over the six registered widths is 0.76, so D is not proportional to δ either.
+- The guidance on δ above comes from the n = 400 values.
+
 ## Limitations
 
 - Planar 2D only (1D through a strip); no axisymmetric or 3D solve. No region tables, time-dependent
