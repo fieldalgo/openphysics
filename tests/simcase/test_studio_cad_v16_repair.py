@@ -231,16 +231,23 @@ def test_an_open_import_is_handed_only_to_a_repair_that_comes_first(worker):
     assert (reply["ok"], reply["code"], reply["path"], reply["params"]["reason"]) == (False, "CAD_IMPORT", "/commands/0", "open")
 
 
-def test_a_one_face_solid_is_not_patched_into_a_body_without_volume(worker):
+@pytest.mark.parametrize("shift", [0.0, 1e5])
+def test_a_one_face_solid_is_not_patched_into_a_body_without_volume(worker, shift):
     """The box's bottom face alone, declared a closed solid (an open solid for section 4.4, so handed to the
     repair): the patch of its loop is its own plane, the face again. The result would enclose no volume; the
-    repair must not succeed. The stitch of the patch is refused by the kernel (`kernel`), before the volume check
-    of section 5.1 is reached."""
+    repair is refused `invalid` with checks ["volume"] (section 5.1) before any sewing, here and 1e5 mm from
+    the origin, where the vertices' rounding is far above the volume bound's absolute size."""
     text = (DATA / "box_mm.step").read_text(encoding="utf-8").replace(
         "#167=CLOSED_SHELL('',(#66,#98,#120,#142,#154,#166));", "#167=CLOSED_SHELL('',(#154));")
+    if shift:
+        text = re.sub(r"CARTESIAN_POINT\('([^']*)',\(([^,]+),([^,]+),([^)]+)\)\)",
+                      lambda m: f"CARTESIAN_POINT('{m[1]}',({float(m[2]) + shift!r},{float(m[3]) + shift!r},"
+                                f"{float(m[4]) + shift!r}))", text)
     assert listed(worker, text)["open_kind"] == "open_solid"
     reply = replayed(worker, text, {"gap_mm": 0.01, "patch_holes": True})
-    assert (reply["ok"], reply["code"], reply["path"], reply["params"]["reason"]) == (False, "CAD_REPAIR", "/commands/1", "kernel")
+    assert (reply["ok"], reply["code"], reply["path"], reply["params"]["reason"]) == (False, "CAD_REPAIR", "/commands/1", "invalid")
+    assert reply["params"]["checks"] == ["volume"]
+    assert reply["params"]["volume_mm3"] is None
 
 
 def test_a_surface_model_is_not_handed_to_a_repair(worker):
