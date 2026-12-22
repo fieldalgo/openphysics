@@ -44,6 +44,7 @@
 | 2D 평면 시간 조화 와전류(자기준정적 `A_z`, 깊이 1 m당): 긴 도체의 주파수별 직렬 임피던스 행렬 `Z' = R' - i omega L'`(표피·근접 효과), 도체 전류 밀도, 손실, 에너지; 자속 벽 또는 귀로 도체 | `galerkin.eddy_current.impedance_matrix`, `solve_eddy_current` | [계약과 검증](eddy_current.md) | — |
 | 최저차 Nédélec 사면체 위 3D 선형 정자기(공개 SI 표면이 들어오기 전까지 내부 모듈): 트리–코트리 게이지, 자속 벽과 자기 벽, 영역별 `mu_r`, 직류 전도(단자 또는 고리 절단면)나 `curl(Pi T)`로 만든 발산 0 원천, 쇄교·에너지 두 경로로 확인한 H 단위 인덕턴스 행렬 | `galerkin.magnetostatics3d.solve_magnetostatics_3d`, `inductance_matrix_3d` | [계약과 검증](magnetostatics_3d.md) | — |
 | 최저차 Nédélec 사면체 위 3D 시간 조화 와전류(A*–V; 내부 모듈, `exp(+j omega t)`): 전압 구동 고체 도체나 인가 벽 장, 임피던스 행렬 `Z = R + j omega L`, 손실과 B; 게이지 트리는 공기만 지남 | `galerkin.eddy_current3d.solve_eddy_current_3d` | [계약과 검증](eddy_current_3d.md) | — |
+| 최저차 Nédélec 사면체 위 3D 과도(시간 영역) 와전류(A*; 내부 모듈): 정지 상태에서 BDF2 또는 후진 Euler, 전압·전류 구동 고체 도체, 저항을 가진 전류·전압 구동 연선 코일, 시간에 따라 바뀌는 벽 장; 장·전류·전압·손실·에너지 시계열 | `galerkin.transient_eddy_current3d.solve_transient_eddy_current_3d` | [계약과 검증](transient_eddy_current_3d.md) | — |
 | 축대칭 시간 조화 와전류(`A_phi`, 전체 회전): 도체 판·원통·고리 위 동축 감은 선 코일의 임피던스 행렬 `Z = R - i omega L`, 유도 전류 밀도, 손실, 에너지 | `galerkin.eddy_current_axisymmetric.coil_impedance_matrix`, `solve_axisymmetric_eddy_current` | [계약과 검증](eddy_current_axisymmetric.md) | — |
 | 2D 과도(시간 영역) 와전류, 평면 `A_z`와 축대칭 `A_phi`: 정지 상태에서 BDF2 또는 후진 Euler, 시간 변화 자속벽과 전류·전압 구동 평면 도체, 권선 저항을 가진 전류·전압 구동 권선 코일; 장·전류·전압·손실·에너지 시계열 | `galerkin.transient_eddy_current.solve_transient_eddy_current`, `solve_transient_axisymmetric_eddy_current` | [계약과 검증](transient_eddy_current.md) | — |
 | 2D 회전기: 미끄럼 원에서 만나는 회전자·고정자 메시(고정 걸음 회전), 선형 철, 영구 자석, 전류·전압 구동 권선과 고체 도체; Arkkio 토크·쇄교 자속·역기전력·코깅 스윕 | `galerkin.rotating_machine.solve_rotating_machine`, `solve_rotating_machine_static` | [계약과 검증](rotating_machine.md) | — |
@@ -438,6 +439,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [3D 정자기: Nédélec 사면체, 트리–코트리 게이지, 인덕턴스와 검증](magnetostatics_3d.md).
 
 [3D 와전류: Nédélec 사면체 위 A*–V, 임피던스와 검증](eddy_current_3d.md).
+
+[3D 과도 와전류: Nédélec 사면체 위 시간 영역 A*, 검증](transient_eddy_current_3d.md).
 
 [주파수 영역 축대칭 TM0: 포트, 열린 경계, S 파라미터와 검증](axisymmetric_tm0.md).
 
