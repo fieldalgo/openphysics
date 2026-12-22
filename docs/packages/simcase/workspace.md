@@ -489,6 +489,13 @@ Status: in Studio (stage 6a). The [version 10 contract](cad_document_v10.md) add
 - **Sizes and balances.** A transient run whose temperature history or saved fields would be too large gives the number of values and the limit, and suggests fewer time steps or a larger saving interval. A transient heat balance that fails names its time step.
 - **Runs.** Cancelling a run saves nothing and is shown as a notice, not an error; so is a run stopped by the server's time limit, and a run asked for while another 3D computation is running.
 
+### Imports, clean-up and regions (version 16, planned)
+
+CAD document version 16 ([contract](cad_document_v16.md)) is the planned next version, partly
+implemented: STEP assemblies, open-shell diagnostics and structured reader warnings on import, IGES files,
+clean-up for analysis (`repair`, `defeature`) and regions (`enclosure`, `cavity`). Of these, the IGES
+listing and import are in the CAD worker and Studio; the rest is planned.
+
 ### Meshes per study (version 15)
 
 CAD document version 15 ([contract](cad_document_v15.md)) lets a study state its own mesh settings, so
