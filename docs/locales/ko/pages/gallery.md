@@ -83,6 +83,7 @@ PNG 하나를 씁니다.
 | [첫 전동기 해석: 자속선과 토크](packages/galerkin/rotating_machine_tutorial.md) | [`magnet_motor_torque.py`](../../../../examples/galerkin/magnet_motor_torque.py) | 자속선과 회전자 각도에 따른 토크 |
 | [첫 음향 해석: 소음기](packages/galerkin/acoustics3d_tutorial.md) | [`muffler_transmission_loss.py`](../../../../examples/galerkin/muffler_transmission_loss.py) | 소음기 내부 압력, 투과 손실과 평면파 식의 비교 |
 | [첫 응고 해석: 차가운 벽에서 자라는 얼음](packages/galerkin/phase_change_tutorial.md) | [`freezing_front.py`](../../../../examples/galerkin/freezing_front.py) | 온도와 얼음 두께, 계산값과 정확해 |
+| [첫 접촉 해석: 블록을 누르는 롤러](packages/galerkin/contact2d_tutorial.md) | [`roller_contact.py`](../../../../examples/galerkin/roller_contact.py) | 롤러 아래의 전단 응력, 접촉 압력과 Hertz 식의 비교 |
 
 ## 한계
 

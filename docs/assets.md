@@ -26,6 +26,7 @@ validation run.
 | `docs/gallery/magnet_motor_torque.png` | Drawn by `examples/galerkin/magnet_motor_torque.py` (default meshes; the finest is drawn). Numbers in the [guide](packages/galerkin/rotating_machine_tutorial.md). Material values are approximate example inputs |
 | `docs/gallery/muffler_transmission_loss.png` | Drawn by `examples/galerkin/muffler_transmission_loss.py` (default mesh). Numbers in the [guide](packages/galerkin/acoustics3d_tutorial.md). Material values are approximate example inputs |
 | `docs/gallery/freezing_front.png` | Drawn by `examples/galerkin/freezing_front.py` (default meshes; the finest is drawn). Numbers in the [guide](packages/galerkin/phase_change_tutorial.md). Material values are approximate example inputs |
+| `docs/gallery/roller_contact.png` | Drawn by `examples/galerkin/roller_contact.py` (default meshes; the finest is drawn). Numbers in the [guide](packages/galerkin/contact2d_tutorial.md). Material values are approximate example inputs |
 | `tests/gmshio/data/unit_square.geo`, `unit_square.msh` | Unit-square geometry and its mesh fixture, introduced together with the reader and assertions in commit `b2fe26a`; the `.geo` supplies the points, edges and physical tags |
 | `tests/gmshio/data/meshine_utf8_names.msh` | One tetrahedron written by meshine's `write_msh` (region `공동`, boundary `é`), 365 bytes of UTF-8; read by `tests/gmshio/test_gmshio_file_encoding.py` so gmshio's tests need not import meshine |
 
