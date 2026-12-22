@@ -7,6 +7,7 @@ skipped, not passed, without them."""
 import hashlib
 import itertools
 import json
+import math
 import random
 from pathlib import Path
 
@@ -90,6 +91,43 @@ def test_a_node_where_the_diagonals_cross_removes_what_no_flip_does(monkeypatch)
 def test_an_edge_on_a_facet_is_neither_removed_nor_cut():
     nodes, cells = two_sided()
     assert cad_flat.remove(nodes, cells, [0] * 7, [(0, 1, 2), (0, 2, 3), (0, 1, 3)], flat) is None
+
+
+ON_FACE = [(0, 1, 3), (1, 2, 3)]                     # the square is part of a face, cut along 1-3: only 0-2 is free
+
+
+def test_a_node_inside_removes_a_flat_tetrahedron_that_lies_on_a_face(monkeypatch):
+    nodes = SQUARE + [(0.9, 0.1, 1.0), (0.1, 0.9, 1.0)]
+    cells = oriented(nodes, [(0, 1, 2, 4), (0, 2, 3, 5), (0, 2, 4, 5), (0, 1, 2, 3)])
+    monkeypatch.setattr(cad_flat._Mesh, "removal", lambda self, a, b: None)
+    out = cad_flat.remove(nodes, cells, [0] * 4, ON_FACE, flat)
+    assert out[3] == {"flips": 0, "nodes": 1} and len(out[1]) == 8
+    check(nodes, cells, out)
+    assert set(ON_FACE) <= set(faces(out[1])) and 0 < out[0][-1][2] < 1                  # the face's triangles; the node is inside
+    assert cad_flat.remove(nodes, cells, [0] * 4, ON_FACE + [(0, 1, 2)], flat) is None   # both diagonals on a facet
+    assert cad_flat.remove(nodes, cells, [0, 1, 0, 0], ON_FACE, flat) is None            # two bodies round the diagonal
+
+
+def test_random_rings_on_a_face_always_take_an_inner_node():
+    """A flat tetrahedron on a face with one to five nodes over its free diagonal, at random: a node is always found, every new
+    tetrahedron has volume, and the outer triangles are the same."""
+    rng, done = random.Random(7), 0
+    for _ in range(300):
+        turns = sorted(rng.uniform(0.15, 0.85) for _ in range(rng.randint(1, 5)))
+        nodes = [(-1.0, 0.0, 0.0), (0.0, -rng.uniform(0.3, 2.0), 0.0), (1.0, 0.0, 0.0), (0.0, rng.uniform(0.3, 2.0), 0.0)]
+        for u in turns:
+            r = rng.uniform(0.2, 2.0)
+            nodes.append((rng.uniform(-0.8, 0.8), -r * math.cos(math.pi * u), r * math.sin(math.pi * u)))
+        loop = [1, *range(4, len(nodes)), 3]
+        cells = oriented(nodes, [(0, 2, a, b) for a, b in zip(loop, loop[1:])] + [(0, 1, 2, 3)])
+        if any(cad_flat.volume6(*(nodes[v] for v in c)) < 1e-3 for c in cells[:-1]):
+            continue
+        done += 1
+        ratio, ring, point, new = cad_flat._Mesh(nodes, cells, [0] * len(cells), set()).star(0, 2, cells[-1])
+        got = [tuple(len(nodes) if v is None else v for v in c) for c in new]
+        assert ratio > FLOOR and ring == list(range(len(cells)))
+        check(nodes, cells, (nodes + [point], got, [0] * len(got), {"nodes": 1}))
+    assert done > 200
 
 
 def test_a_flat_tetrahedron_with_a_node_inside_its_triangle_is_left_for_refusal(monkeypatch):
@@ -202,3 +240,16 @@ def test_a_stack_with_a_thin_layer_meshes_and_keeps_its_faces(native, monkeypatc
 def test_a_mesh_that_passes_is_not_touched(native, monkeypatch):
     monkeypatch.setattr(cad_mesh, "_without_flat", lambda *a: pytest.fail("a good mesh was cleaned"))
     assert "flat_removed" not in built(stack((1, 0.1, 0.5), 5), 0.5)
+
+
+def test_a_thin_plate_at_45_degrees_meshes(native):
+    """Its large faces are off their planes by rounding. At this size the mesher leaves flat tetrahedra lying on them on
+    Linux x86_64, which only the inner node removes; the checks below hold however the mesher cuts the plate."""
+    doc, c = stack((1, 3), 84), 0.5 ** 0.5
+    doc["commands"] = doc["commands"][2:]
+    doc["workplanes"][0].update(origin=[0, 0, 0], x_axis=[c, 0, c], normal=[-c, 0, c])
+    mesh = built(doc, 14)
+    x, cells = mesh["nodes_m"] * 1e3, mesh["tetrahedra"]
+    v = np.linalg.det(x[cells][:, 1:] - x[cells][:, :1]) / 6
+    assert v.min() / 14 ** 3 >= cad_mesh.SLIVER_RATIO and v.sum() == pytest.approx(84 * 84 * 3, rel=1e-9)
+    print("CAD-FLAT-TILTED", mesh.get("flat_removed"), v.min() / 14 ** 3)
