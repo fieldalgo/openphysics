@@ -104,6 +104,7 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
   `maximum_cell_peclet_number`, `iteration_count`, `relative_residual`.
 - `time` 수열을 주면 `TransientSpeciesTransportResult`: `time`, `states`(출력 시각마다 정상형 결과 하나), `step_sizes`,
   `accepted_steps`, `rejected_steps`, 계산 전체의 `balance`.
+- `InflowWithoutInletValueWarning`(`UserWarning`)은 유입 값이 없는 유입 경계를 알립니다. 한계 절을 보십시오.
 - `species_transport_residual(mesh, *, concentration, ...)`은 주어진 상태의 정상 잔차, 야코비안, 자유 미지수를 돌려줍니다.
   점검과 해의 다듬기에 씁니다.
 
@@ -112,8 +113,11 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
 사례, 기준해, 한계는 코드보다 먼저 등록했고, 판정 전에 두 번 수정했습니다. 명시 차수와 수지 항 분리(수정 1), 그리고
 양방향으로 세분하는 띠 메시(수정 2)입니다. 닫힌 형태는 [`refsol.reacting_species`](../galerkin-refsol/reacting_species.md)에
 있으며, 각각 그곳에서 독립적인 SciPy 해와 비교했습니다. 시험은 `tests/galerkin/test_species_transport_*.py`와
-`tests/galerkin/test_crosscheck_skfem_species_transport.py`이며, V4와 V6은 slow로 표시되어 있습니다. V7의 시간 계열과 V8은 한 코어에서
-각각 한 시간 넘게 걸리므로, 필수 CI 밖의 연구 실행 `studies/species_transport_long_runs.py`로 돌리며, 판정한 수치는 아래에 있습니다.
+`tests/galerkin/test_crosscheck_skfem_species_transport.py`이며, V4는 slow로 표시되어 있습니다. V6, V7의 시간 계열, V8은 한 코어에서
+몇 분에서 몇 시간이 걸리므로, 필수 CI 밖에서 `studies/species_transport_long_cases.py`로 사람이 돌려 판정하며, 아래 행은 거기서 잰
+값입니다. 시험에는 각각 짧은 경우를 하나씩 회귀 점검으로 남기고 slow로 표시합니다. V6은 600 × 12 셀(1.55%, 등록 기준 3%), V8은
+nx = 64에서 4분의 1 바퀴(L2 0.0355 ≤ 0.05, 최솟값 ≥ 정점의 −1%), V7 시간 차수는 nx = 16에서 T/256 대비(2.03과 2.08, 등록 범위
+안)입니다. 이 한계는 회귀용이며 판정 기준이 아닙니다. 판정은 연구 실행이 정합니다.
 
 아래 결과는 2026-12-22에 이 페이지를 추가하는 코드로, Linux x86-64, CPython 3.13, `OPENBLAS_CORETYPE=Haswell`에서
 측정했습니다. 같은 시험이 `SkylakeX`에서도 통과합니다. 차수는 마지막 두 쌍의 수준에서 오차 비의 log2이며, 수준마다
@@ -126,9 +130,9 @@ h가 반으로 줄어듭니다.
 | V3 | 평판 안의 직렬 A → B → C와 가역 A ⇌ B | L2 차수 [1.85, 2.15]; 가장 고운 L2 ≤ 1e-3 | 차수 2.00; 가장 고운 B 3.8e-6: 충족 |
 | V4 | Fisher–KPP 전선, D = 1e-4 m²/s, k = 1 1/s | 20–40 s 최소제곱 속도가 세 항 기준해의 값과 2√(Dk)의 1.5% 이내; 최솟값 ≥ −1e-6 | 0.0194704 대 0.0196569 m/s, 0.93%; 최솟값 0: 충족 |
 | V5 | Robertson 반응, 완전 혼합, Radau와 비교 | A, C ≤ 1e-4, B ≤ 1e-3; 퍼짐 ≤ 1e-12; ≤ 2000 스텝; 원소 수지 ≤ 1e-12 | 6.9e-5, 6.9e-5, 2.0e-5; 9.3e-15; 653 수락, 2 기각; 1.1e-13: 충족 |
-| V6 | Taylor–Aris 분산, Pe = 20, 1600 × 16 셀 | D_eff 3% 이내 | 2.879e-6 대 2.905e-6 m²/s, 0.89%: 충족 |
-| V7 | 제조해, 세 화학종, 이방성·영역별 D, 솔레노이드가 아닌 속도, Arrhenius 속도의 A + B ⇌ C, 모든 경계 유형 | L2 차수 [1.85, 2.15], H1 [0.9, 1.1], SUPG 있음과 없음; 시간 차수 [1.85, 2.15] | A, B, C 모두 2.000과 1.000, 둘 다: 충족; 시간(연구 실행): 이 페이지를 쓸 때 진행 중이었으며 결과는 다음 변경에 싣습니다 |
-| V8 | 회전 Gauss, 한 바퀴, SUPG | nx = 128에서 L2 ≤ 0.10; 64, 128, 256에서 차수 ≥ 1.4; 최솟값 ≥ 정점의 −1% | L2 0.0883, 0.0152, 0.00268, 차수 2.50; 최솟값 −0.32%(nx = 64): 충족(연구 실행, 85분). SUPG 없음(보고만): nx = 128에서 L2 3.6e-3, 최솟값 −2.8e-7, 셀 Péclet 최대 244 |
+| V6 | Taylor–Aris 분산, Pe = 20, 1600 × 16 셀 | D_eff 3% 이내 | studies에서 잰 값: 2.879e-6 대 2.905e-6 m²/s, 0.89%: 충족 |
+| V7 | 제조해, 세 화학종, 이방성·영역별 D, 솔레노이드가 아닌 속도, Arrhenius 속도의 A + B ⇌ C, 모든 경계 유형 | L2 차수 [1.85, 2.15], H1 [0.9, 1.1], SUPG 있음과 없음; 시간 차수 [1.85, 2.15] | A, B, C 모두 2.000과 1.000, 둘 다: 충족; 시간, studies에서 잰 값: 이 페이지를 쓸 때 진행 중이었으며 결과는 다음 변경에 싣습니다 |
+| V8 | 회전 Gauss, 한 바퀴, SUPG | nx = 128에서 L2 ≤ 0.10; 64, 128, 256에서 차수 ≥ 1.4; 최솟값 ≥ 정점의 −1% | studies에서 잰 값: L2 0.0883, 0.0152, 0.00268, 차수 2.50; 최솟값 −0.32%(nx = 64): 충족(85분). SUPG 없음(보고만): nx = 128에서 L2 3.6e-3, 최솟값 −2.8e-7, 셀 Péclet 최대 244 |
 | V8b | 유출 경계층, 셀 Péclet 10, 정사각 셀 50 × 1 띠 | SUPG: 절점 값이 [0, 1]에서 1e-3 이내, 절점 오차 ≤ 1e-2; Galerkin: 0 아래 절점이 예상 관찰 | SUPG: 최솟값 −0.1375, 최대 절점 오차 0.1925: **등록, 미충족**; Galerkin 최솟값 −1.392: 예상대로 관찰 |
 | V9 | scikit-fem, 같은 이산화, A + B ⇌ C, 물질 전달과 표면 반응, SUPG 있음과 없음 | max \|Δc\|/max\|c\| ≤ 1e-9 | 9.6e-16과 3.6e-12: 충족 |
 | V10 | 수지 | closure ≤ 가장 큰 항의 1e-10; 원소 ≤ 1e-12; 열 적분 ≤ 1e-12 | 최대 5.3e-13; 1.1e-13; 같음: 충족 |
@@ -138,7 +142,7 @@ h가 반으로 줄어듭니다.
 V8b 원인: SUPG의 절점 정확성은 1D 성질입니다. 삼각형으로 나눈 띠에서는 경계층의 이산 해가 띠를 가로질러 균일하지
 않습니다. x = 0.98에서 아래 절점은 −0.1375, 위 절점은 +0.1925이며, 정확해는 2e-9입니다. 가로로 요소 넷이면 절점은
 −0.1707과 +0.1664입니다. 계산의 τ는 등록한 식과 같은 9.0e-3이며, 같은 τ로 1D 선형 요소 선을 풀면 절점 값이 1.8e-16까지 정확합니다
-(`species_transport_long_runs.py v8b-1d`). 따라서 매개변수는 절점 정확한 값이고, 한계를 넘는 것은 2D 효과입니다. 오차는 유출 경계 바로
+(`species_transport_long_cases.py v8b-1d`). 따라서 매개변수는 절점 정확한 값이고, 한계를 넘는 것은 2D 효과입니다. 오차는 유출 경계 바로
 앞 절점 열의 유출 경계층에 있으며, 띠의 두 가장자리에서 부호가 반대입니다. 다음 조치: 횡방향이나 요소 대각선을 고려하는 τ를
 2단계 사례로 등록하며, 이 한계는 바꾸지 않습니다.
 
@@ -157,9 +161,12 @@ I7의 첫 실행은 통과했습니다. 당시 `closure`는 잔차 행의 합이
 ## 한계
 
 - **희석 화학종만:** 이동(migration)은 없고(`electrochemistry`를 쓰십시오), Maxwell–Stefan과 다공성 지연도 없습니다.
-- **이류형:** 유입 경계에는 농도나 Danckwerts 물질 전달 조건을 주십시오. 유입 경계의 자연 조건(확산 플럭스 0)은 이
-  형식에서 강제적(coercive)이지 않아 Newton이 멈출 수 있습니다.
-- **SUPG:** 유출 경계층의 절점 정확성은 1D에서만 성립합니다(V8b 참조). SUPG 없이 셀 Péclet이 1을 넘으면 해가
-  진동하며, 결과는 그 최솟값을 보고합니다.
+- **이류형:** 유입 경계에는 농도나 Danckwerts 물질 전달 조건을 주십시오. 유입 경계의 자연 조건(확산 플럭스 0)이나
+  플럭스 조건은 이 형식에서 강제적(coercive)이지 않아 Newton이 멈출 수 있습니다. `solve_species_transport`는 풀기 전에
+  `InflowWithoutInletValueWarning`으로 경고하며, 속도가 들어오는(u·n < 0) 태그 경계와 그곳에 지정 농도도 물질 전달도 없는
+  화학종을 이름으로 댑니다.
+- **SUPG:** 유출 경계층의 절점 정확성은 1D에서만 성립합니다. SUPG를 켜도 유출 경계층에는 음의 농도가 남을 수 있습니다.
+  V8b에서 최솟값은 최댓값의 −14%입니다. 경계층을 격자로 풀거나 `minimum_concentration`과 `negative_node_count`를
+  확인하십시오. SUPG 없이 셀 Péclet이 1을 넘으면 해가 진동합니다.
 - **열:** 단방향뿐입니다. 1단계에는 양방향 열 결합이나 열폭주가 없습니다.
 - **P1, 평면 2D만;** 축대칭 형식은 없습니다.
