@@ -782,6 +782,66 @@
    "status": "registered"
   },
   {
+   "id": "CR11",
+   "family": "CR",
+   "title": "Lids lifted 0.2 and 0.3 mm close by extension: exact volume and area, nothing excused",
+   "contract": "v16 5.1 (extension first)",
+   "setup": {
+    "registered_against": "claude/cad8-prep-grammar c7ed82cef (cad_document_v16.md section 5.1, Extension first)",
+    "files": [
+     "tests/simcase/data/cad_step/stage8/s8_box_shift_0p2.step",
+     "tests/simcase/data/cad_step/stage8/s8_box_shift_0p3.step"
+    ],
+    "document": "import the file's solid (version 7), then repair the body, gap_mm the listed repairable_at_mm",
+    "face_entities": {
+     "x0": 74,
+     "x1": 106,
+     "y0": 128,
+     "y1": 150,
+     "z0": 162,
+     "z1": 194
+    }
+   },
+   "expect": {
+    "each": {
+     "listing": {
+      "open_kind": "open_solid",
+      "free_edges": 8,
+      "repairable_at_mm": "the lift g within 1e-6 mm (the listing rounds up to the next micrometre)"
+     },
+     "replays": true,
+     "closed": true,
+     "valid": true,
+     "faces": 6,
+     "volume_mm3": "1000 + 100 g, relative 1e-9 (the side faces extended to the lid's plane: a box 10 x 10 x (10 + g))",
+     "area_mm2": "600 + 40 g, relative 1e-9",
+     "repair": {
+      "method": "extend",
+      "tolerance_excused": false,
+      "largest_tolerance_mm": "null, or at most 1e-3 mm (no edge tolerance above the body's own; version 7's import repair works at 1e-3 mm)"
+     },
+     "face_sources": "the six file faces keep their sources (extended faces keep theirs)"
+    },
+    "values": {
+     "0.2": {
+      "volume_mm3": 1020.0,
+      "area_mm2": 608.0
+     },
+     "0.3": {
+      "volume_mm3": 1030.0,
+      "area_mm2": 612.0
+     }
+    }
+   },
+   "platforms": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "contract_gaps": [],
+   "status": "registered"
+  },
+  {
    "id": "CD1",
    "family": "CD",
    "title": "holes_mm 5 removes the holes of diameter 2, 3 (blind, with its bottom) and 4, not 8",
@@ -1491,7 +1551,7 @@
   {
    "id": "RE4",
    "family": "RE",
-   "title": "A cylinder about x with margin 0: the plate's long edges lie on the side",
+   "title": "A cylinder about x with margin 0 leaves the region in four pieces: refused pieces",
    "contract": "v16 6.1",
    "setup": {
     "bodies": "the 20 x 10 x 5 mm plate at the origin (x 0 to 20, y 0 to 10, z 0 to 5)",
@@ -1511,12 +1571,21 @@
     }
    },
    "expect": {
-    "radius_mm": 5.59016994375,
-    "volume_mm3": {
-     "value": 963.495408494,
-     "rel": 1e-09
+    "code": "CAD_ENCLOSURE",
+    "reason": "pieces",
+    "params": {
+     "count": 4,
+     "bodies": [
+      "the plate's body"
+     ]
     },
-    "risk": "the cut leaves pieces touching along the plate's long edges; the contract says nothing of a region in pieces, so the outcome depends on track F's result (track A's review)"
+    "message": "asks for a margin above 0",
+    "geometry": {
+     "radius_mm": 5.59016994375,
+     "cylinder_minus_plate_mm3": 963.495408494,
+     "pieces": "the four segments between the cylinder and the plate's four faces, touching only along the plate's long edges"
+    },
+    "amended": "2026-12-22, the coordinator's decision: registered first expecting a region of volume pi R^2 20 - 1000 mm3 with a risk note that the contract said nothing of pieces; section 6.1 now refuses an enclosure left in pieces (one command makes one body)"
    },
    "platforms": [
     "linux",
