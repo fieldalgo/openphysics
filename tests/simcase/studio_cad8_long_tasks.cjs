@@ -45,7 +45,7 @@ test('a request that answers in time is passed through; a worker timeout gains t
 
 test('a stopped wait words what did not happen and that the worker may still be busy',()=>{
  const e=T.cancelledError('list',38,12.6);
- assert.equal(e.code,'CAD_CANCELLED');assert.deepEqual(e.params,{kind:'list',limit_s:38,elapsed_s:12});
+ assert.equal(e.code,'CAD_CANCELLED');assert.deepEqual(e.params,{kind:'list',limit_s:38,elapsed_s:12,stopped:false});
  const t=K.cadRefusal({code:e.code,params:e.params});
  assert.equal(t.en,'Stopped waiting for the CAD worker after 12 s. Nothing was imported. The CAD worker may still finish this work in the background, for at most 38 s from when it started; until then a new CAD request may be refused as busy.');
  assert.equal(t.ko,'CAD 작업기 기다리기를 멈췄습니다(12 s 뒤). 아무것도 가져오지 않았습니다. CAD 작업기는 이 일을 뒤에서 마저 할 수 있으며, 시작부터 최대 38 s까지입니다. 그동안 새 CAD 요청은 작업기가 사용 중이라며 거부될 수 있습니다.');
@@ -65,12 +65,36 @@ test('a timeout with its limit says what to try: a simpler part, or the solids f
  assert.match(K.cadRefusal({code:'CAD_WORKER',params:{reason:'timeout',limit_s:216,kind:'mesh'}},null,{during:'mesh'}).en,/while preparing the faces for meshing/);
 });
 
+test('a request stopped on the server ends the worker, and the words say so without the busy sentence',async()=>{
+ const sent=[];let release;
+ const tasks=T.createCadTasks({word:(en)=>en,later:f=>{f();return 0;},cancelLater:()=>{},every:()=>0,clear:()=>{},
+  send:(method,url,body,opts)=>{sent.push([url,opts?.headers?.['X-CAD-Task']??null]);
+   if(url.endsWith('/cancel')){release?.({ok:false,code:'CAD_WORKER',params:{reason:'cancelled'}});return Promise.resolve({ok:true,stopped:true});}
+   return new Promise((resolve,reject)=>{release=resolve;opts.signal.addEventListener('abort',()=>reject(Object.assign(new Error('aborted'),{name:'AbortError'})));});}});
+ const shownDoc=globalThis.document;
+ // no DOM in node: a minimal one for the bar
+ const el=()=>({append(){},querySelector:()=>({set textContent(v){}}),setAttribute(){},isConnected:true,hidden:true,set onclick(v){}});
+ globalThis.document={createElement:el,body:{append(){}}};
+ try{
+  const pending=tasks.request('/api/model3d/cad/replay',{doc:{files:[]}});
+  assert.equal(tasks.running().length,1);
+  await tasks.stop();
+  await assert.rejects(pending,e=>e.code==='CAD_CANCELLED'&&e.params.stopped===true&&e.params.kind==='replay');
+  const id=sent[0][1];
+  assert.match(id,/^[A-Za-z0-9-]{1,64}$/);
+  assert.deepEqual(sent,[['/api/model3d/cad/replay',id],[`/api/model3d/cad/tasks/${id}/cancel`,null]]);
+  assert.deepEqual(tasks.running(),[]);
+ }finally{globalThis.document=shownDoc;}
+ const t=K.cadRefusal({code:'CAD_CANCELLED',params:{kind:'list',limit_s:38,elapsed_s:4,stopped:true}});
+ assert.deepEqual(t,{en:'Stopped the CAD worker after 4 s. Nothing was imported.',ko:'CAD 작업기를 멈췄습니다(4 s 뒤). 아무것도 가져오지 않았습니다.'});
+});
+
 test('an edit whose transfer request is stopped is a refusal that keeps its code, not a thrown error',async()=>{
  const C=await import(base+'workspace-cad-changes.mjs');
  const e=T.cancelledError('replay',20,2);
  const out=await C.transferThroughEdit({},null,{commands:[]},async()=>{throw e;});
- assert.deepEqual(out,{ok:false,refused:'Stopped waiting for the CAD worker.',code:'CAD_CANCELLED',path:null,params:{kind:'replay',limit_s:20,elapsed_s:2}});
+ assert.deepEqual(out,{ok:false,refused:'Stopped waiting for the CAD worker.',code:'CAD_CANCELLED',path:null,params:{kind:'replay',limit_s:20,elapsed_s:2,stopped:false}});
  const H=await import(base+'workspace-cad-history.mjs');
  const at=await H.replayAt(async()=>{throw e;},{},7);
- assert.deepEqual(at,{revision:7,ok:false,refused:'Stopped waiting for the CAD worker.',code:'CAD_CANCELLED',path:null,params:{kind:'replay',limit_s:20,elapsed_s:2}});
+ assert.deepEqual(at,{revision:7,ok:false,refused:'Stopped waiting for the CAD worker.',code:'CAD_CANCELLED',path:null,params:{kind:'replay',limit_s:20,elapsed_s:2,stopped:false}});
 });

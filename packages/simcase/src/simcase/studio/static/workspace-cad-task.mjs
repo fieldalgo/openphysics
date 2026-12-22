@@ -4,8 +4,9 @@
 // request: a replay, a file's solid list, a STEP export and a mesh (whose faces the worker prepares first). Each
 // can take tens of seconds on a large file. A request that has not answered within SHOW_AFTER_MS is shown in a
 // status bar with what it is doing, the seconds it has taken and the longest it may take for this document (the
-// server's limits, which this module does not change), and a Stop button. Stop ends the wait: the caller gets a
-// CAD_CANCELLED error and, as for any refused request, changes nothing.
+// server's limits, which this module does not change), and a Stop button. Each request carries an id in the
+// X-CAD-Task header; Stop asks the server to end that request's worker (POST /api/model3d/cad/tasks/{id}/cancel),
+// then ends the wait: the caller gets a CAD_CANCELLED error and, as for any refused request, changes nothing.
 
 export const SHOW_AFTER_MS=800;
 const MIB=1024*1024;
@@ -47,16 +48,21 @@ export function cadTaskLine(kind,body,elapsed_s,limit_s){
   ko:`${w.ko}… ${s} s (CAD 작업기는 이 ${kind==='list'?'파일':'모델'}에 ${limit_s} s까지 걸릴 수 있습니다).`};
 }
 
-/** The error a stopped request ends with: code CAD_CANCELLED, params {kind, limit_s, elapsed_s}. */
-export function cancelledError(kind,limit_s,elapsed_s){
- return Object.assign(new Error('Stopped waiting for the CAD worker.'),{code:'CAD_CANCELLED',params:{kind,limit_s,elapsed_s:Math.floor(elapsed_s)}});
+/** The error a stopped request ends with: code CAD_CANCELLED, params {kind, limit_s, elapsed_s, stopped} (stopped:
+ * whether the server says it ended the worker; false when it had nothing running or could not be asked). */
+export function cancelledError(kind,limit_s,elapsed_s,stopped=false){
+ return Object.assign(new Error('Stopped waiting for the CAD worker.'),{code:'CAD_CANCELLED',params:{kind,limit_s,elapsed_s:Math.floor(elapsed_s),stopped:stopped===true}});
 }
+/** The route that ends the worker of the request sent with X-CAD-Task: id. */
+export const cancelRoute=id=>`/api/model3d/cad/tasks/${encodeURIComponent(id)}/cancel`;
+const newId=()=>globalThis.crypto?.randomUUID?.()??Array.from({length:4},()=>Math.random().toString(16).slice(2,10)).join('-');
 
 /**
  * The running CAD requests of a page and their status bar. send(method, url, body, {signal}) makes the request;
  * word(en, ko) picks the language; host is the element the bar goes in (document.body by default). Returns
  * {request(url, body), running(), stop()}: request is send's POST, shown and stoppable when it is a CAD request
- * that waits on the worker; stop() ends every one shown.
+ * that waits on the worker (send(method, url, body, {signal, headers})); stop() asks the server to end every one
+ * shown, then ends their waits.
  */
 export function createCadTasks({send,word,host=null,now=()=>performance.now(),every=(f,ms)=>setInterval(f,ms),clear=id=>clearInterval(id),later=(f,ms)=>setTimeout(f,ms),cancelLater=id=>clearTimeout(id)}){
  const tasks=new Set();let bar=null,tick=null;
@@ -67,7 +73,7 @@ export function createCadTasks({send,word,host=null,now=()=>performance.now(),ev
   const stop=document.createElement('button');stop.type='button';stop.id='cad-task-stop';stop.onclick=()=>api.stop();
   bar.append(text,' ',stop);(host??document.body).append(bar);return bar;
  };
- const shown=()=>[...tasks].filter(t=>t.shown);
+ const shown=()=>[...tasks].filter(t=>t.shown&&!t.stopped);
  const draw=()=>{
   const list=shown();
   if(!list.length){if(bar)bar.hidden=true;if(tick!==null){clear(tick);tick=null;}return;}
@@ -82,23 +88,32 @@ export function createCadTasks({send,word,host=null,now=()=>performance.now(),ev
   async request(url,body){
    const kind=cadTaskKind(url);
    if(!kind)return send('POST',url,body);
-   const controller=new AbortController(),t={kind,body,limit:cadTaskLimit(kind,cadTaskBytes(body)),started:now(),shown:false,controller,stopped:false};
+   const controller=new AbortController(),t={id:newId(),kind,body,limit:cadTaskLimit(kind,cadTaskBytes(body)),started:now(),shown:false,controller,stopped:false,ended:false};
    tasks.add(t);
    const timer=later(()=>{t.shown=true;draw();},SHOW_AFTER_MS);
    try{
-    const reply=await send('POST',url,body,{signal:controller.signal});
-    if(t.stopped)throw cancelledError(kind,t.limit,(now()-t.started)/1000);
+    const reply=await send('POST',url,body,{signal:controller.signal,headers:{'X-CAD-Task':t.id}});
+    // a request the server ended answers before the cancel route does: wait for Stop to know what it did
+    if(t.stopped){await t.stopping;throw cancelledError(kind,t.limit,(now()-t.started)/1000,t.ended);}
     // a worker timeout: the limit it reached, so that the refusal can say it (the server gives only the reason)
     if(reply&&reply.ok===false&&reply.code==='CAD_WORKER'&&reply.params?.reason==='timeout')
      return {...reply,params:{...reply.params,limit_s:t.limit,kind}};
     return reply;
    }catch(e){
-    if(t.stopped||e?.name==='AbortError')throw cancelledError(kind,t.limit,(now()-t.started)/1000);
+    if(t.stopped||e?.name==='AbortError'){await t.stopping;throw cancelledError(kind,t.limit,(now()-t.started)/1000,t.ended);}
     throw e;
    }finally{cancelLater(timer);tasks.delete(t);draw();}
   },
   running:()=>shown().map(t=>({kind:t.kind,limit_s:t.limit,elapsed_s:(now()-t.started)/1000})),
-  stop(){for(const t of shown()){t.stopped=true;t.controller.abort();}}
+  // ask the server to end each shown request's worker, then end the waits (whatever the server answers)
+  async stop(){
+   const list=shown();for(const t of list)t.stopped=true;draw();
+   for(const t of list)t.stopping=(async()=>{
+    try{t.ended=(await send('POST',cancelRoute(t.id),{}))?.stopped===true;}catch{t.ended=false;}
+    t.controller.abort();
+   })();
+   await Promise.all(list.map(t=>t.stopping));
+  }
  };
  return api;
 }
