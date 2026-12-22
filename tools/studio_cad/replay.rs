@@ -222,6 +222,7 @@ pub fn replay_commands(
                 body,
                 item,
                 occurrence,
+                .. // version 16's name and appearance are display only
             } => model.import(&mut ids, files, index, id, file, body, item, occurrence)?,
             Command::Fillet { id, body, radius, edges } => {
                 model.blend(&mut ids, index, features::Blend::Fillet, id, body, radius, edges, scale)?

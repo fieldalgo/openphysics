@@ -89,6 +89,13 @@ const RULES5={...RULES4,coincident:['id','kind','points'],point_on:['id','kind',
 const OPS7={...OPS5,import:['op','id','file','body','item','occurrence'],
  fillet:['op','id','body','radius','edges'],chamfer:['op','id','body','distance','edges'],
  offset_faces:['op','id','body','distance','faces'],delete_faces:['op','id','body','faces']};
+/**
+ * The display keys an import may carry from version 16 on, in the writers' order after the version 7 keys
+ * (version 16 section 4.1): `name` and `appearance`. Display only: no mesh key or record reads them.
+ */
+export const CAD_IMPORT_DISPLAY_KEYS=Object.freeze(['name','appearance']);
+/** The keys of an import's appearance (version 16 section 4.1). */
+export const CAD_APPEARANCE_KEYS=Object.freeze(['color']);
 /** The keys of a pattern by kind (version 8 section 4). */
 export const CAD_PATTERN_KEYS=Object.freeze({
  linear:Object.freeze(['op','id','body','features','kind','direction','spacing','count']),
@@ -237,6 +244,16 @@ function direction(value,path){
  if(typeof value.flip!=='boolean')fail('CAD_SCHEMA',path+'/flip');
 }
 function pair(value,path){list(value,path,2);if(value.length!==2)fail('CAD_SCHEMA',path);value.forEach((x,k)=>text(x,`${path}/${k}`));}
+/**
+ * An import's appearance at path q (version 16 section 4.1): exactly {color}, CAD_SCHEMA at q (or at the
+ * unknown or missing key); `color` an array of 3 finite numbers, CAD_SCHEMA at q/color (or at q/color/i);
+ * then each component in [0, 1], CAD_RANGE at q/color/i.
+ */
+function appearance(a,q){
+ shape(a,q,CAD_APPEARANCE_KEYS);
+ vector(a.color,q+'/color',3);
+ a.color.forEach((x,i)=>{if(!(x>=0&&x<=1))fail('CAD_RANGE',`${q}/color/${i}`,'A colour component is a number from 0 to 1.');});
+}
 function construction(curve,q){if(Object.hasOwn(curve,'construction')&&typeof curve.construction!=='boolean')fail('CAD_SCHEMA',q+'/construction');}
 
 /** Keys and types of the commands of one grammar; pointers into the file as written. */
@@ -246,7 +263,7 @@ function checkCommands(commands,grammar){
   const path='/commands/'+i;
   if(!isObject(c)||!Object.hasOwn(ops,c.op))fail('CAD_SCHEMA',path+'/op',`Unknown CAD command ${JSON.stringify(c?.op)}.`);
   if(c.op==='pattern'&&!Object.hasOwn(CAD_PATTERN_KEYS,c.kind))fail('CAD_SCHEMA',path+'/kind',`Unknown CAD pattern kind ${JSON.stringify(c.kind)}.`);
-  shape(c,path,c.op==='pattern'?CAD_PATTERN_KEYS[c.kind]:ops[c.op]);
+  shape(c,path,c.op==='pattern'?CAD_PATTERN_KEYS[c.kind]:ops[c.op],c.op==='import'&&grammar>=16?CAD_IMPORT_DISPLAY_KEYS:[]);
   // a pattern's axis is an object (version 8 section 3); every other of these keys is text
   for(const key of ['id','plane','sketch','body','line','target','axis','neutral'])
    if(Object.hasOwn(c,key)&&!(c.op==='pattern'&&key==='axis'))text(c[key],pointer(path,key));
@@ -286,6 +303,9 @@ function checkCommands(commands,grammar){
    text(c.file,path+'/file');
    if(!Number.isSafeInteger(c.item)||c.item<1)fail('CAD_SCHEMA',path+'/item','A STEP item is a positive entity number.');
    list(c.occurrence,path+'/occurrence',64).forEach((x,k)=>{if(!Number.isSafeInteger(x)||x<0)fail('CAD_SCHEMA',`${path}/occurrence/${k}`);});
+   // version 16 section 4.1: the display name and appearance (the keys are unknown before grammar 16)
+   if(Object.hasOwn(c,'name')&&!materialName(c.name))fail('CAD_SCHEMA',path+'/name','An import name is 1 to 80 characters, not only spaces.');
+   if(Object.hasOwn(c,'appearance'))appearance(c.appearance,path+'/appearance');
   }
   if(c.op==='fillet'||c.op==='chamfer'){
    number(c.op==='fillet'?c.radius:c.distance,path+(c.op==='fillet'?'/radius':'/distance'));
