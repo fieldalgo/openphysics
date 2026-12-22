@@ -67,8 +67,10 @@ does not decode, or holds a control character other than TAB, LF and CR, is refu
 `encoding`). The 10 MiB total of version 7 is unchanged.
 
 `format` is chosen when the file is added, from its first line and not from its name: a file whose first
-line is `ISO-10303-21;` is STEP; a file whose line 1 has `S` in column 73 and `1` in column 80 (the
-fixed-column ASCII form) is IGES. A compressed IGES file (`C` in column 73) or a binary one (`B`) is refused
+line is `ISO-10303-21;` is STEP; a file whose first line is at least 80 characters long and has the letter
+`S`, `C` or `B` in column 73 and the sequence number 1, right-justified, in columns 74 to 80 (blanks or zeros
+before it, so both `S      1` and `S0000001`) is IGES. `S` is the fixed-column ASCII form; a compressed IGES
+file (`C` in column 73) or a binary one (`B`) is refused
 with `CAD_IMPORT` `format`, `params` `{"format": "iges", "form": "compressed"}` or `{"format": "iges", "form": "binary"}`. Any other file is refused with `CAD_IMPORT` `format`, `params` `{"format": null, "found"}`, `found` the first 80 characters.
 
 ## 4. Import
