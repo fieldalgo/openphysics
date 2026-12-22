@@ -121,18 +121,26 @@ class _Variable:
 
     def text(self, si: Fraction) -> str:
         """The shortest quantity text in ``unit`` that the reader reads as float(si)."""
-        target = float(si)
         in_unit = self.lower_number + (si - self.lower) * (self.upper_number - self.lower_number) / (
             self.upper - self.lower)
-        for digits in range(1, 40):
-            with localcontext() as context:
-                context.prec = digits
-                number = +Decimal(in_unit.numerator) / Decimal(in_unit.denominator)
-            text = f"{_decimal_text(number)} {self.unit}"
-            read = units.convert(text, self.quantity)
-            if read.ok and read.value == target:
-                return text
-        raise OptimizationError(f"variables.{self.name}", f"no text in {self.unit} reads back as {target!r}")
+        text = shortest_text(in_unit, self.unit, self.quantity, float(si))
+        if text is None:
+            raise OptimizationError(f"variables.{self.name}", f"no text in {self.unit} reads back as {float(si)!r}")
+        return text
+
+
+def shortest_text(in_unit: Fraction, unit: str, quantity: str, target: float) -> str | None:
+    """The shortest decimal text of ``in_unit`` (a number in ``unit``) that the reader reads as the SI
+    float ``target``, or None. Shared by the optimizer and the uncertainty driver."""
+    for digits in range(1, 40):
+        with localcontext() as context:
+            context.prec = digits
+            number = +Decimal(in_unit.numerator) / Decimal(in_unit.denominator)
+        text = f"{_decimal_text(number)} {unit}"
+        read = units.convert(text, quantity)
+        if read.ok and read.value == target:
+            return text
+    return None
 
 
 def _decimal_text(d: Decimal) -> str:
