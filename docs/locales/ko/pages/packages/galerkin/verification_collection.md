@@ -29,6 +29,7 @@ python examples/galerkin/verification_radiating_bar.py
 | 구조 | [NAFEMS LE10: 두꺼운 판](public_benchmarks.md) | — |
 | 구조 | [구리 막을 입힌 실리콘 띠의 측정 휨](public_benchmarks.md) | — |
 | 열 | [NAFEMS T2: 끝에서 복사하는 막대](#nafems-t2-끝에서-복사하는-막대) (이 쪽) | [`verification_radiating_bar.py`](../../../../../../examples/galerkin/verification_radiating_bar.py) |
+| 열 | [NAFEMS T3: 끝 온도가 진동하는 막대](#nafems-t3-끝-온도가-진동하는-막대) (이 쪽) | [`verification_transient_bar.py`](../../../../../../examples/galerkin/verification_transient_bar.py) |
 | 열 | [NAFEMS T4: 대류가 있는 전도](public_benchmarks.md) | — |
 | 유동 | [Schäfer–Turek 2D-1, 3D-1Z: 원기둥을 지나는 유동](public_benchmarks.md) | — |
 | 유동 | [Re = 1000 덮개 구동 공동](public_benchmarks.md) | — |
@@ -61,3 +62,24 @@ python examples/galerkin/verification_radiating_bar.py
 | T1-b: k (1000 − T)/L = ε σ (T⁴ − 300⁴)의 근에서 1e-6 K 이내 | 2e-12 K | 충족 |
 
 시험은 전체를 돌립니다.
+
+### NAFEMS T3: 끝 온도가 진동하는 막대
+
+길이 0.1 m 막대(k = 35, ρ = 7200, c = 440.5)가 0 °C에서 시작합니다. 한쪽 끝은 0 °C에 머물고 다른 끝은 100 sin(π t/40) °C를 따릅니다.
+**Abaqus Benchmarks Guide 2016, 4.3.3이 인용한 NAFEMS 목표값, 32초 뒤 0.08 m 지점의 36.60 °C와 비교합니다.**
+
+| 요소 수 | 시간 간격 | 온도 | 36.60 °C와의 차이 | 정확한 급수해와의 차이 |
+|---|---|---|---|---|
+| 20 | 0.4 s | 36.5954 °C | −0.0046 K | −0.0078 K |
+| 40 | 0.1 s | 36.6006 °C | +0.0006 K | −0.0025 K |
+| 80 | 0.025 s | 36.6024 °C | +0.0024 K | −0.0007 K |
+
+같은 문제의 급수해는 36.6031 °C이고, 반올림하면 공개된 값과 같습니다.
+
+| 실행 전에 정한 기준 | 측정 | 판정 |
+|---|---|---|
+| T2-a: 0.2 K 이내 | 0.0024 K | 충족 |
+| T2-b: 마지막 두 단계에서 메시 크기에 대한 차수 1.7 이상 | 급수해 대비 1.89 | 충족 |
+
+기준에는 차수를 재는 방법이 적혀 있지 않았습니다. 급수해와 비교하면 1.62, 1.89입니다. 정확한 답 없이 세 값만으로 재면 1.50이라
+범위를 벗어납니다. 첫 단계가 그 추정을 하기에는 아직 성깁니다. 시험은 전체를 돌리고 두 기준을 모두 확인합니다.
