@@ -1357,6 +1357,10 @@ TOPOLOGY3D_OUTPUT_ONLY = {"compliance": "J", "compliance_sensitivity": "J"}
 #: galerkin.topology_optimization3d's MMA step: the optimality residual (output) and its stop tolerance (api)
 TOPOLOGY_MMA_OUTPUT_ONLY = {"optimality_residual": "1"}
 TOPOLOGY_MMA_MENUS = {"optimality_tolerance": ("1",)}
+# The registry additions of refsol.poroelasticity (and galerkin's porous flow and poroelasticity): the Biot
+# material inputs and the pore pressure (an output with display units).
+POROELASTICITY_MENUS = {"permeability": ("m^2",), "biot_coefficient": ("1",), "storage_coefficient": ("1/Pa",),
+                        "pore_pressure": ("Pa", "kPa", "MPa")}
 
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
@@ -1486,7 +1490,8 @@ def test_r11_every_menu_equals_the_design_table():
               CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS, RESPONSE_SPECTRUM_MENUS,
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
               PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
-              ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS)
+              ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
+              POROELASTICITY_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1501,7 +1506,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **HYPERELASTICITY_DOCUMENT_MENUS, **CONTACT_DOCUMENT_MENUS,
                        **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS, **RESPONSE_SPECTRUM_MENUS,
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
-                       **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS}.items():
+                       **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS,
+                       **POROELASTICITY_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1953,8 +1959,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("surface_tension").places == ("api",)
     assert units.quantity("advection_velocity").places == ("api",)
     # galerkin.topology_optimization3d's MMA step adds optimality_residual (output) and optimality_tolerance
-    # (api): 478 and 632 until then.
-    assert len(units._ENTRIES) == 480 and len(names) == 634
+    # (api): 478 and 632 until then. refsol.poroelasticity adds permeability, biot_coefficient and
+    # storage_coefficient (api) and pore_pressure (output): 480 and 634 until then.
+    assert len(units._ENTRIES) == 484 and len(names) == 638
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
