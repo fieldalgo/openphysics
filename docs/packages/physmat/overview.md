@@ -423,10 +423,49 @@ their numbers. Agazhanov et al.: CC BY 3.0 (attribution to the authors, title, j
 DOI). ORNL/TM-9616: a report of a US Department of Energy contractor laboratory whose notice claims no
 copyright.
 
+### Further metals
+
+`metal_tables.json` holds five more element records and adds properties to the records above, read by the same
+loader. New records are listed after the alloys. An addition appends a property to an existing record and never
+replaces one. A table is entered only over the span of the temperatures compared, inside one solid phase and, for
+iron, below the Curie point. Class M tolerance: specific heat 3 %.
+
+| name | property | source | range | second source, largest spread | stated uncertainty |
+|---|---|---|---|---|---|
+| `iron_vs_temperature` | c_p (alpha phase) | Desai 1986, Table 2 | 298.15–1000 K, 18 points | NIST-JANAF Fe(cr): 0.21 % at 500 K (partly dependent) | ±2 % |
+| `molybdenum_vs_temperature` | c_p | Desai 1987, Table 14 | 298.15–2800 K, 34 points | NIST-JANAF Mo(cr): 0.98 % at 1900 K (partly dependent) | ±2 % |
+| `magnesium_vs_temperature` | c_p | NASA/TP-3287/REV1 (2001), Table III.28 | 298.15–900 K, 10 points | NIST-JANAF Mg(cr): 0.38 % at 298.15 K (partly dependent) | not stated (3 % shown) |
+| `lead_vs_temperature` | c_p | same report, Table III.38 | 298.15–600 K, 8 points | NIST-JANAF Pb(cr): 1.12 % at 600 K (partly dependent) | not stated (3 % shown) |
+| `zinc_vs_temperature` | c_p | same report, Table III.51 | 298.15–600 K, 5 points | NIST-JANAF Zn(cr): 0.79 % at 600 K (partly dependent) | not stated (3 % shown) |
+| `aluminum_vs_temperature` (added) | c_p | same report, Table III.2 | 298.15–900 K, 8 points | NIST-JANAF Al(cr): 2.75 % at 900 K (partly dependent) | not stated (3 % shown) |
+
+"Partly dependent" means that two groups evaluated partly the same measurements and neither took the other's values.
+The structural alloys above use a stricter reading: there, a source that only appears in the primary's reference list
+does not count as a second source. For iron, Desai is also a co-author of the Hultgren compilation on which JANAF's
+values rest above 400 K. All pairs were registered before the differences were computed. Molybdenum's printed value
+at 1900 K lies below a smooth curve through its neighbours, and the table's own enthalpies suggest a misprint; it is
+kept as printed.
+
+**Registered, not entered.** Each item keeps its reason under `not_entered`:
+
+- Titanium c_p (alpha phase), 298.15–1100 K: NASA/TP-3287/REV1 Table III.46 against NIST-JANAF is registered, not met.
+  The largest spread is 13.29 % at 1100 K, beyond twice the class tolerance (6 %); it is 3.28 % at 800 K and at most
+  1.91 % at the other eight temperatures. The registered range is not shortened after the comparison.
+- Iron thermal conductivity: registered, not met. The second source's equation (Hust & Lankford 1984) had to reproduce
+  its report's own Table 4.4.1 within 0.5 W/(m K) at 30 points before any comparison; one misses (78.48 against 79 at
+  300 K, RRR 100). The pair with Ho, Powell & Liley was not compared.
+- Iron electrical conductivity: no source with established copying terms to compare Hust & Lankford's equation with.
+- Magnesium oxide and aluminum oxide c_p: USGS Bulletin 2131 and NIST-JANAF rest on the same measurements.
+
+Terms. NASA/TP-3287/REV1: the NASA Technical Reports Server marks it public use permitted. The Desai articles
+(*J. Phys. Chem. Ref. Data* **15**, 967 and **16**, 91; © the U.S. Secretary of Commerce, assigned to the American
+Institute of Physics and the American Chemical Society) are quoted as the other tables: one column of selected rows,
+with page and table. NIST-JANAF appears only as comparison values at the temperatures both sources print.
+
 ### Fluids at 1 atm
 
-`fluid_tables.json` holds air and liquid water at 1 atm, read by the same loader and listed after the alloy
-records. Each property is the source's printed points (linear between them, refused outside them), entered only
+`fluid_tables.json` holds air and liquid water at 1 atm, read by the same loader and listed last.
+Each property is the source's printed points (linear between them, refused outside them), entered only
 with an independent second source compared at the temperatures both print. A property may have several second
 sources, each judged by the same rule; a second source may be one printed point at a stated temperature, compared
 there only. The key `dynamic_viscosity` (Pa s) is new, with a class R tolerance of 2 %, stored in that file. Class R
