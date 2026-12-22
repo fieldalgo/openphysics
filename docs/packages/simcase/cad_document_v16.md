@@ -186,7 +186,9 @@ The pinned kernel reads IGES 5.3 by restating it as an equivalent STEP exchange,
 requests), whose reply is `--step-list`'s for the restated exchange with `"format": "iges"` and, per solid,
 `"naming"`: `"de"` for a solid named by its IGES numbers, `"translation"` for one named by the restated
 exchange (below). `names` keeps its meaning in both formats: the product names along the solid's path
-(version 7 section 4); `naming` is only in `--iges-list`. The bodies, the product tree and the refusals therefore have the shape of STEP's
+(version 7 section 4); `naming` is only in `--iges-list`. The restatement puts every IGES model under one root product of its own
+(`Import`), which is not in the file: the worker leaves it out, so an IGES solid's `names` and `occurrence`
+start at the file's own top product, as a STEP solid's do. The bodies, the product tree and the refusals therefore have the shape of STEP's
 (sections 4.1 to 4.5), and no other reader is added. What Studio accepts:
 
 | IGES | Read as |
@@ -561,7 +563,8 @@ stands as written, so this page can be implemented with them open:
 - **Q10 (gaps without contact).** Whether a small gap between two bodies that are not in contact, which a
   run now meshes silently as empty space, is refused or warned about (section 9). **Waits for** track C's
   gap check on the registered corpus; until then such a gap is meshed as today and the reserved code of
-  section 9 is not raised.
+  section 9 is not raised. If Q10 is answered with a refusal, models that were meshed before become refused,
+  so that answer needs a separate user decision.
 - **Q11 (import preview).** Whether the worker adds `--step-preview` (section 10), a coarse triangulation and
   the free edges of a listed solid before import. **Waits for** track B's measurement of its time on the
   largest registered files; until then the request is not part of protocol 11.
