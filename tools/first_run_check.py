@@ -60,6 +60,11 @@ FENCE = re.compile(r"^( *)(```+|~~~+)(.*)$")
 TAG = re.compile(r"^ *<!--\s*first-run:\s*(\S+)(?:\s+([a-z,]+))?\s*-->\s*$")
 NUMBER = re.compile(r"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?")
 TOLERANCE = 1e-9
+# The page's own packages and the virtual environment's pip are not third-party dependencies
+OWN_DISTRIBUTIONS = {"galerkin", "galerkin-refsol", "meshine", "gmshio", "physmat", "simcase", "sipi", "pip"}
+LIST_DISTRIBUTIONS = ("import importlib.metadata as m\n"
+                      "for d in sorted(m.distributions(), key=lambda d: d.metadata['Name'].lower()):\n"
+                      "    print(d.metadata['Name'] + '==' + d.version)")
 MARK = "@@first-run:{} {}@@"
 
 
@@ -391,15 +396,17 @@ def run(system: str, output: Path, constraints: list[Path], studio: bool, worksp
         report["user_site"] = probe.stdout.strip()
         if probe.stdout.split()[:1] != ["1"] or "True" in probe.stdout:
             problems.append(f"the user site is not off in the page's environment: {probe.stdout.strip()!r}")
-        # pip may print the folder's name in the ANSI code page on Windows: decode leniently, and
-        # never let an empty or failed freeze pass the pin check
-        frozen = subprocess.run([str(python), "-m", "pip", "freeze", "--exclude-editable"], env=env,
-                                capture_output=True, text=True, encoding="utf-8", errors="replace")
-        freeze = frozen.stdout
+        # The installed distributions, read by importlib.metadata in the page's environment. Not
+        # `pip freeze`: on Windows it fails in a folder whose name is not ASCII (pip's editable-VCS
+        # lookup; first CI run 51003066136), and an empty or failed listing must not pass the pin check.
+        listing = subprocess.run([str(python), "-c", LIST_DISTRIBUTIONS], env=env, capture_output=True,
+                                 text=True, encoding="utf-8", errors="replace")
+        freeze = "\n".join(line for line in listing.stdout.splitlines()
+                           if line.split("==")[0].lower().replace("_", "-") not in OWN_DISTRIBUTIONS)
         report["freeze"] = freeze.splitlines()
-        report["freeze_stderr"] = frozen.stderr[-4000:]
-        if frozen.returncode or not any("==" in line for line in freeze.splitlines()):
-            problems.append(f"pip freeze gave no packages (exit {frozen.returncode}); the pin check cannot run")
+        report["freeze_stderr"] = listing.stderr[-4000:]
+        if listing.returncode or not any("==" in line for line in freeze.splitlines()):
+            problems.append(f"no installed distributions listed (exit {listing.returncode}); the pin check cannot run")
         if constraints:
             problems += [f"installed but pinned by no constraint file: {p}" for p in unpinned(freeze, constraints)]
         if studio and not problems:
