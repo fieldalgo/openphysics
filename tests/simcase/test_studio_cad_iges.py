@@ -399,3 +399,26 @@ def test_the_unreliable_measure_is_marked_on_the_solid_that_needs_repair_only(wo
     assert reply["ok"], reply
     marks = sorted((s["item"], s["measure_reliable"]) for s in reply["solids"])
     assert marks == sorted([(made["plate"], False), (made["peg"], True), (made["peg"], True), (made["loose"], True)])
+
+
+@pytest.mark.parametrize("mirrored", [False, True], ids=["plain", "mirrored"])
+def test_arcs_written_under_a_mirror_frame_join_their_faces_the_right_way_round(worker, mirrored):
+    """The half cylinder's two half circles (100) written under a frame that mirrors in y, their own
+    coordinates mirrored back, as OCCT writes arcs. The kernel restates such an arc as a circle that turns
+    right-handed about the mapped axis, against the arc's own turn, so the faces met it the wrong way round:
+    the reader turned three faces over and the shell outward (on NIST CTC-03 written by OCCT the same left a
+    full circle wrong, SmBrep Test #98, the volume off). The worker hands the arcs over under a proper frame,
+    the same points along the same turn, and says so: the solid reads closed with its volume and area, and
+    nothing is turned over."""
+    text, made = half_cylinder(mirrored=mirrored, arc_frame=True)
+    reply = iges_list(worker, text)
+    assert reply["ok"], reply
+    [solid] = reply["solids"]
+    assert (solid["item"], solid["closed"], solid["faces"], solid["measure_reliable"]) == (made["solid"], True, 4, True)
+    assert solid["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
+    assert solid["measure"]["area"] == pytest.approx(made["area"], rel=1e-12)
+    assert not any("turned over" in w or "turned outward" in w for w in reply["warnings"]), reply["warnings"]
+    assert sum("a circular arc under a mirror frame read under a proper frame" in w for w in reply["warnings"]) == 2
+    result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="half.igs"))
+    assert result["ok"], result
+    assert result["bodies"][0]["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
