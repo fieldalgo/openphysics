@@ -469,6 +469,14 @@ built after the part-level enclosure above has landed and passed, and reuses it.
   faces lie on the instances' faces, so version 13 section 7 finds those contacts as between any two
   bodies (bonded by default, `interfaces` to separate them), and section 6.3 applies unchanged. Without
   `subtract` the overlap is refused as version 13 interference.
+- **Body order and pairs.** The region bodies come after every instance body (version 13 section 7), in
+  `regions` order. A pair is written in body order wherever version 13 writes one: a contact tag
+  `~inst4:body3|enclosure12:body13`, an `interfaces` entry
+  `{"bodies": ["inst4:body3", "enclosure12:body13"]}`, and the `bodies` of a refusal or of the reply's
+  `contacts`. Which list holds the
+  qualifier decides what it names, as for part definitions and instances (version 13 section 7): a region's
+  `id` is in neither. A region takes its own body entry (material, heat source, mesh size); it has no part
+  definition default.
 - **Editing.** Deleting an instance or region a later region names in `around` is `CAD_FEATURE_IN_USE`,
   as for features.
 
