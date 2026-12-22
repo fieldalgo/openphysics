@@ -23,6 +23,7 @@
 - [첫 열탄성 해석: 열전도에서 역학으로](../packages/galerkin/thermoelastic_tutorial.md)
 - [첫 배치 최적화: 단단한 외팔보](../packages/galerkin/topology_optimization_tutorial.md)
 - [첫 접촉 해석: 블록을 누르는 롤러](../packages/galerkin/contact2d_tutorial.md)
+- [첫 대변형 해석: 크게 휘는 무른 띠](../packages/galerkin/hyperelasticity3d_tutorial.md)
 
 ## 실행 경로와 한계
 

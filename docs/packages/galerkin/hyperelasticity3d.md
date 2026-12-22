@@ -2,6 +2,8 @@
 
 [한국어](../../locales/ko/pages/packages/galerkin/hyperelasticity3d.md)
 
+New here? Start with the guided example: [First large deformation: a soft strip bent far](hyperelasticity3d_tutorial.md).
+
 `galerkin.hyperelasticity3d.solve_neo_hookean_3d` solves static equilibrium of a solid whose
 deformation is too large for [linear elasticity](elasticity3d.md): rubber, silicone potting,
 gaskets, flexible substrates. It is galerkin's first geometrically nonlinear material.
