@@ -164,6 +164,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Linear buckling of 3D solids: not established: "Simply supported square plate (soft support: w = 0 on the edge faces), t/b = 0.02 and 0.05, m = 8, 16, 32; Reference: Bryan's load reduced by a Mindlin estimate"
 
+### [circuit_eddy_current.md](../packages/galerkin/circuit_eddy_current.md)
+
+- **Item** ([Validation of diodes and switches](../packages/galerkin/circuit_eddy_current.md#validation-of-diodes-and-switches)): Id: W5; Check: E current, 1,200 steps per period; slope as in W3; Gate: ≤ 2e-4; ≥ 1.7; Measured: 1.1e-4; **slope 1.69: registered, not met**
+  - **Cause:** "The largest error follows a turn-on, where the field enters the core in a thin layer that the coarser of the seven step counts do not resolve."
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 2D transient eddy currents: not established: "slope as in W3"
+- **Item** ([Validation of diodes and switches](../packages/galerkin/circuit_eddy_current.md#validation-of-diodes-and-switches)): Id: W9; Check: A cut primary, its flux taken over by the secondary: the energy lost against `½ L₁ I² (1 − k²)`; order in the step at 4e-3, 2e-3 and 1e-3 of the secondary's time constant; Gate: ≤ 1e-2; ≥ 0.9; Measured: 9.1e-5; **orders 0.79, −0.43: registered, not met**
+  - **Cause:** "The open switch's blocking resistance passes a current that grows as the step shrinks."
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 2D transient eddy currents: not established: "order in the step at 4e-3, 2e-3 and 1e-3"
+- **Item** ([Validation of diodes and switches](../packages/galerkin/circuit_eddy_current.md#validation-of-diodes-and-switches)): Id: W11; Check: The exact power identity of every step, by its own scheme (H, F, K, X); smallest dissipation; Gate: ≤ 1e-11; ≥ −1e-14; Measured: 6.2e-13; **−5.1e-14: registered, not met**
+  - **Cause:** "The dissipation is a difference of much larger numbers, and its rounding is about 5e-14 of the stored energy"
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 2D transient eddy currents: not established: "smallest dissipation"
+
 ### [cohesive_zone2d.md](../packages/galerkin/cohesive_zone2d.md)
 
 - **Item** ([Validation results](../packages/galerkin/cohesive_zone2d.md#validation-results)): Criterion: D3 DCB propagation vs same-mesh LEFM, n_t = 8/16; Registered: ≤ 2 %; Result: 2.25 % / 0.57 %; Verdict: registered, not met (n_t = 8)
