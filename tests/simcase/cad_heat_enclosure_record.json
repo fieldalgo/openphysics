@@ -1,0 +1,292 @@
+{
+ "result": "cad-steady-heat-v4",
+ "run": "aace102b578c4cbab476705a90690102",
+ "document": {
+  "format": "openphysics-cad",
+  "version": 16,
+  "name": "stage8",
+  "unit": "mm",
+  "next_id": 20,
+  "files": [],
+  "workplanes": [],
+  "commands": [
+   {
+    "op": "sketch",
+    "id": "s1",
+    "plane": "XY",
+    "points": [
+     {
+      "id": "A0",
+      "xy": [
+       0.0,
+       -0.01
+      ]
+     },
+     {
+      "id": "A1",
+      "xy": [
+       10.01,
+       -0.01
+      ]
+     },
+     {
+      "id": "A2",
+      "xy": [
+       10.0,
+       9.99
+      ]
+     },
+     {
+      "id": "A3",
+      "xy": [
+       0.01,
+       9.99
+      ]
+     }
+    ],
+    "lines": [
+     {
+      "id": "Al0",
+      "start": "A0",
+      "end": "A1"
+     },
+     {
+      "id": "Al1",
+      "start": "A1",
+      "end": "A2"
+     },
+     {
+      "id": "Al2",
+      "start": "A2",
+      "end": "A3"
+     },
+     {
+      "id": "Al3",
+      "start": "A3",
+      "end": "A0"
+     }
+    ],
+    "arcs": [],
+    "circles": [],
+    "constraints": [
+     {
+      "id": "Ax0",
+      "kind": "coordinate",
+      "point": "A0",
+      "axis": "x",
+      "value": 0
+     },
+     {
+      "id": "Ay0",
+      "kind": "coordinate",
+      "point": "A0",
+      "axis": "y",
+      "value": 0
+     },
+     {
+      "id": "Ax1",
+      "kind": "coordinate",
+      "point": "A1",
+      "axis": "x",
+      "value": 10
+     },
+     {
+      "id": "Ay1",
+      "kind": "coordinate",
+      "point": "A1",
+      "axis": "y",
+      "value": 0
+     },
+     {
+      "id": "Ax2",
+      "kind": "coordinate",
+      "point": "A2",
+      "axis": "x",
+      "value": 10
+     },
+     {
+      "id": "Ay2",
+      "kind": "coordinate",
+      "point": "A2",
+      "axis": "y",
+      "value": 10
+     },
+     {
+      "id": "Ax3",
+      "kind": "coordinate",
+      "point": "A3",
+      "axis": "x",
+      "value": 0
+     },
+     {
+      "id": "Ay3",
+      "kind": "coordinate",
+      "point": "A3",
+      "axis": "y",
+      "value": 10
+     }
+    ]
+   },
+   {
+    "op": "extrude",
+    "id": "e2",
+    "sketch": "s1",
+    "body": "body3",
+    "operation": "new",
+    "depth": 10,
+    "flip": false
+   },
+   {
+    "op": "enclosure",
+    "id": "enclosure4",
+    "body": "body5",
+    "around": "all",
+    "shape": "box",
+    "margin": 5
+   }
+  ],
+  "materials": [
+   {
+    "id": "mat6",
+    "name": "Aluminium",
+    "thermal_conductivity": 200
+   },
+   {
+    "id": "mat7",
+    "name": "Air",
+    "thermal_conductivity": 0.026
+   }
+  ],
+  "bodies": [
+   {
+    "body": "body3",
+    "material": "mat6",
+    "heat_source_density": 1000000
+   },
+   {
+    "body": "body5",
+    "material": "mat7"
+   }
+  ],
+  "interfaces": [],
+  "conditions": [
+   {
+    "id": "bc8",
+    "kind": "fixed_temperature",
+    "kelvin": 300,
+    "faces": [
+     "body5/enclosure4/x_low",
+     "body5/enclosure4/x_high",
+     "body5/enclosure4/y_low",
+     "body5/enclosure4/y_high",
+     "body5/enclosure4/z_low",
+     "body5/enclosure4/z_high"
+    ],
+    "unresolved": []
+   }
+  ],
+  "studies": []
+ },
+ "settings": {
+  "h_mm": 4.0
+ },
+ "mesh_key": "e623e6982feca5d439793e5fe0281ddc0e7390f8e84933504607bacb97b3d736",
+ "mesh": {
+  "nodes": 380,
+  "tetrahedra": 1311,
+  "volume_mm3": 8000.0,
+  "cad_volume_mm3": 8000.0,
+  "min_signed_volume_mm3": 1.0046476827475102,
+  "bodies": {
+   "body3": {
+    "tetrahedra": 161,
+    "volume_mm3": 1000.0,
+    "cad_volume_mm3": 1000.0
+   },
+   "body5": {
+    "tetrahedra": 1150,
+    "volume_mm3": 7000.0,
+    "cad_volume_mm3": 7000.0
+   }
+  }
+ },
+ "versions": {
+  "cad_kernel": "021f71592a29056834e713a49926b41980b15825",
+  "cad_protocol": 10,
+  "plc": 2,
+  "adapter": 4,
+  "meshloom": "0.0.2",
+  "meshloom_kernel": "0.0.2",
+  "galerkin": "0.0.2",
+  "heat_adapter": 3
+ },
+ "values": {
+  "outward_w": {
+   "body5/enclosure4/z_high": 0.16701521680385462,
+   "body5/enclosure4/y_high": 0.1676440440634432,
+   "body5/enclosure4/x_low": 0.16529582181855576,
+   "body5/enclosure4/y_low": 0.16611304771963406,
+   "body5/enclosure4/x_high": 0.16795277489011282,
+   "body5/enclosure4/z_low": 0.16597909470440003
+  },
+  "conditions_w": {
+   "bc8": 1.0000000000000004
+  },
+  "interfaces": {
+   "~body3|body5": {
+    "w": 0.9999999999995607,
+    "area_mm2": 600.0,
+    "state": "bonded"
+   }
+  },
+  "bodies": {
+   "body3": {
+    "generated_w": 1.0000000000000004,
+    "volume_mm3": 1000.0000000000003,
+    "minimum_k": 457.6069478739925,
+    "maximum_k": 457.8148696880553
+   },
+   "body5": {
+    "generated_w": 0.0,
+    "volume_mm3": 7000.0,
+    "minimum_k": 300.0,
+    "maximum_k": 457.7900951072793
+   }
+  },
+  "balance_w": 0.0
+ },
+ "maps": "not kept",
+ "measured": {
+  "elapsed_s": 2.487,
+  "phases": {
+   "mesh": 1.297,
+   "heat": 0.057
+  },
+  "max_rss_mb": 119.7,
+  "factors": {},
+  "reuse": {
+   "keys": {
+    "meshes": [
+     "e623e6982feca5d439793e5fe0281ddc0e7390f8e84933504607bacb97b3d736"
+    ],
+    "units": {
+     "heat": "f6a7df53fd5c4e04f945212e78b615a2ba2324f03a7438a9091251c072043007"
+    },
+    "transfers": []
+   },
+   "reused": [],
+   "recomputed": [
+    {
+     "stage": "mesh",
+     "of": "0",
+     "reason": "no_entry"
+    },
+    {
+     "stage": "solve",
+     "of": "heat",
+     "reason": "not_kept"
+    }
+   ]
+  }
+ }
+}
