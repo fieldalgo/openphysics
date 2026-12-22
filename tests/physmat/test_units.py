@@ -1457,6 +1457,9 @@ POROELASTICITY_OUTPUT_ONLY = {"darcy_velocity": "m/s", "effective_stress": "Pa",
                               "volumetric_strain": "1", "fluid_content": "1", "fluid_source_rate_per_depth": "m^2/s",
                               "fluid_volume_per_depth": "m^2", "balance_residual": "1", "fluid_balance_residual": "1",
                               "force_balance_residual": "1"}
+# The registry addition of galerkin.fsi's transient coupling: the solid's density and its velocity (initial_ role),
+# beside the fluid's mass_density and velocity.
+FSI_MENUS = {"solid_mass_density": ("kg/m^3",), "solid_velocity": ("m/s",)}
 
 # The registry addition of galerkin.frame3d: section dimensions and the torsion constant, the line force density,
 # section forces and nodal moments (outputs), and the mode outputs.
@@ -1640,7 +1643,7 @@ def test_r11_every_menu_equals_the_design_table():
               FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, RAY_MENUS, RAY_OUTPUT_ONLY, APPLIED_FIELD_MENUS,
               CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS, FRAME_SPRING_MENUS,
               TRANSIENT_FLOW_OUTPUT_ONLY, EXPLICIT_CONTACT_MENUS, TRANSIENT_EDDY3D_MENUS,
-              TRANSIENT_EDDY3D_OUTPUT_ONLY, PHASE_CHANGE_DOCUMENT_MENUS,
+              TRANSIENT_EDDY3D_OUTPUT_ONLY, PHASE_CHANGE_DOCUMENT_MENUS, FSI_MENUS,
               EXPLICIT_CONTACT_CAP_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
@@ -1663,6 +1666,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
                        **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS, **FRAME_SPRING_MENUS,
                        **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS, **PHASE_CHANGE_DOCUMENT_MENUS,
+                       **FSI_MENUS,
                        **EXPLICIT_CONTACT_CAP_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
@@ -2255,9 +2259,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.species_transport adds mass_transfer_coefficient, reaction_enthalpy, concentration_tolerance (api)
     # and the bulk_ role of concentration: 602 and 785 until then.
     assert units.quantity("bulk_concentration").unit == "mol/m^3"
+    # galerkin.fsi's transient coupling adds solid_mass_density (material, api) and solid_velocity (api, with the
+    # initial_ role): 605 and 789 until then.
+    assert units.quantity("solid_mass_density").unit == "kg/m^3"
+    assert units.quantity("initial_solid_velocity").unit == "m/s"
     # the contact step cap of explicit dynamics adds contact_step_limit (api) and contact_step_product (result):
     # 627 and 815 until then.
-    assert len(units._ENTRIES) == 632 and len(names) == 821
+    assert len(units._ENTRIES) == 634 and len(names) == 824
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

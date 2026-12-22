@@ -52,6 +52,7 @@
     {"module": "galerkin.fsi", "class": "StVenantKirchhoff2DResult", "reason": "returned by solve_st_venant_kirchhoff_2d"},
     {"module": "galerkin.fsi", "class": "SteadyFsi2DResult", "reason": "returned by solve_fsi_steady_2d"},
     {"module": "galerkin.fsi", "class": "StVenantKirchhoffDynamic2DResult", "reason": "returned by solve_st_venant_kirchhoff_dynamic_2d"},
+    {"module": "galerkin.fsi", "class": "TransientFsi2DResult", "reason": "returned by solve_transient_fsi_2d"},
     {"module": "galerkin.transient_navier_stokes3d", "class": "TransientNavierStokes3DResult", "reason": "returned by solve_transient_navier_stokes_3d"},
     {"module": "galerkin.conjugate_heat3d", "class": "ConjugateHeat3DResult", "reason": "returned by solve_conjugate_heat_3d"},
     {"module": "galerkin.piezoelectric", "class": "PiezoelectricResult", "reason": "returned by solve_piezoelectric"},
