@@ -474,15 +474,15 @@ try {
     await page.waitForSelector('#cad-physics', {timeout: 30000});
     await page.click('#cad-heat-run');
     await page.waitForSelector('#cad-results table', {timeout: 240000}).catch(() => {});
-    const rows = await page.evaluate(() => [...document.querySelectorAll('#cad-results table')].map(t => [...t.rows].slice(1).map(r => [...r.cells].map(c => c.textContent))));
+    const rows = await page.evaluate(() => [...document.querySelectorAll('#cad-results table')].map(t => [...t.rows].slice(1).map(r => [r.dataset.face ?? null, ...[...r.cells].map(c => c.textContent)])));
     const pair = await page.evaluate(() => document.querySelector('#cad-interfaces li')?.textContent ?? '');
     await page.screenshot({path: join(out, 'r-results.png')});
     await page.selectOption('#cad-interfaces select', 'separated');
     await page.waitForSelector('#cad-earlier-runs', {timeout: 20000}).catch(() => {});
     const earlier = await page.evaluate(() => document.querySelector('#cad-earlier-runs')?.textContent ?? '');
-    const face = f => rows[0]?.find(r => r[0] === f), cond = c => rows[1]?.find(r => r[0] === c);
+    const face = f => rows[0]?.find(r => r[0] === f)?.slice(1), cond = c => rows[1]?.find(r => r[1] === c)?.slice(1);
     const real = {pair, a4: face('body3/extrude2/sketch1/side/a4'), b2: face('body6/extrude5/sketch4/side/b2'), bc9: cond('bc9'), bc10: cond('bc10'),
-      interface: rows[2]?.[0], bodies: rows[3], earlier};
+      interface: rows[2]?.[0]?.slice(1), bodies: rows[3]?.map(r => r.slice(1)), earlier};
     check('R a real version 6 run: 1/3 W through two bonded boxes, 313.333 K at the contact, then an earlier run',
       /50 mm²/.test(pair) && real.a4?.[2] === '0.333333 W' && real.b2?.[2] === '-0.333333 W' && real.bc9?.[3] === '0.333333 W' && real.bc10?.[3] === '-0.333333 W'
       && JSON.stringify(real.interface) === JSON.stringify(['body3 → body6', 'bonded', '-0.333333 W', '50 mm²', '-6666.67 W/m²'])
