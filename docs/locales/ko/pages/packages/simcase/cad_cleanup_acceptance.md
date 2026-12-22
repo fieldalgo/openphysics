@@ -96,7 +96,7 @@
 | RE1 | 등록 | 여백 5 mm 상자 둘러싸기: 영역 8000 mm³ | 구성 | Linux, macOS, Windows | 영역 8000 mm³, 상자 [−5, 25] × [−5, 15] × [−5, 10], 바깥 참조 6·2700 mm², 전체 면적 3400 mm² | — |
 | RE2 | 등록 | 축별 여백, z 아래 0: 둘러싸기 바닥이 판의 바닥 | 구성 | Linux, macOS, Windows | 2910 mm³, 상자 [−1, 22] × [−3, 14] × [0, 10] | — |
 | RE3 | 등록 | z축 원통, 반경 여백 2, 축 여백 양쪽 1 | 구성 | Linux, macOS, Windows | R = √125 + 2 mm, 중심 (10, 5), z −1–6, V = 7πR² − 1000 mm³, `side`·`low`·`high` | — |
-| RE4 | 등록 | 여백 0 x축 원통: 판의 긴 모서리가 옆면 위 | 구성 | Linux, macOS, Windows | R = √31.25 mm, 길이 20 mm, V = 20πR² − 1000 mm³ | — |
+| RE4 | 등록 | 여백 0 x축 원통은 영역을 네 조각으로 남김: `pieces` 거부 | 구성 | Linux, macOS, Windows | R = √31.25 mm, 길이 20 mm, 자르면 판의 긴 모서리를 따라서만 닿는 네 조각이 남음: `CAD_ENCLOSURE` `pieces`, `count` 4, `bodies`는 판의 것(2026-12-22 수정, 원래 기대는 20πR² − 1000 mm³의 영역, 6.1절이 조각을 거부로 정한 뒤) | — |
 | RE5 | 등록 | 상자 중심에서 모서리를 지나는 구, 여백 1 | 구성 | Linux, macOS, Windows | R = √131.25 + 1 mm, 중심 (10, 5, 2.5), V = 4πR³/3 − 1000 mm³, `surface` | — |
 | RE6 | 등록 | `subtract` false는 겹침을 두고 메싱이 겹침으로 거부 | 구성 | Linux, macOS, Windows | 9000 mm³, 메싱은 버전 6 겹침으로 거부 | — |
 | RE7 | 등록 | `around` all: 판과 떨어진 5 mm 정육면체를 감쌈 | 구성 | Linux, macOS, Windows | 3789 mm³, 상자 [−2, 37] × [−2, 12] × [−2, 7] | — |
