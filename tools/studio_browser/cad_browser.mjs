@@ -121,7 +121,8 @@
 //    50.8 x 25.4 x 12.7 mm; a box sewn from trimmed surfaces says its faces carry the translation's numbers; a
 //    Compressed ASCII file, a model space scale of 2 and a mirroring transform are refused in words; English
 //    and Korean. A file numbered with zeros (S0000001) lists as IGES, and an assembly of 308/408/402 lists its
-//    solids under the file's products (Fixture › Plate, Fixture › Peg twice) and one outside them.
+//    solids under the file's products (Fixture › Plate, Fixture › Peg twice) and one outside them. A box with a
+//    vertex 0.01 mm off its edges, which the kernel's check fails, shows its volume and area as uncertain.
 // WG WebGL contexts of the results maps: with a structural and a thermo-structural run whose maps are shown, 24
 //    face clicks and 12 language changes (each a full render) create at most 8 WebGL contexts in all, and the
 //    main 3D view (cad-canvas) keeps its context and still draws; each render used to make new map viewers
@@ -1766,7 +1767,7 @@ try {
         'import json, sys', 'from cad_iges_cards import assembly, box, sewn_box',
         'print(json.dumps({"box": box()[0], "inch": box(size=(2.0, 1.0, 0.5), units="in")[0], "sewn": sewn_box()[0],',
         '  "compressed": box(first_letter="C")[0], "scale": box(scale=2.0)[0], "mirror": box(rotation=((1, 0, 0), (0, 1, 0), (0, 0, -1)))[0],',
-        '  "zeros": box(zeros=True)[0], "assembly": assembly()[0]}))'].join('\n')],
+        '  "zeros": box(zeros=True)[0], "assembly": assembly()[0], "shift": box(vertex_shift=(0, (0.01, 0.0, 0.0)))[0]}))'].join('\n')],
         {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8'}));
     } catch (e) { made = null; }
     const files = {};
@@ -1782,7 +1783,9 @@ try {
         return {title: d.querySelector('#cad-step-title').textContent, facts: d.querySelector('#cad-step-facts').textContent,
           units: d.querySelector('.cad-step-units')?.textContent ?? null, size: d.querySelector('#cad-step-solids tr[data-solid]')?.cells[6].textContent ?? null,
           notes: [...d.querySelectorAll('.cad-step-notes li')].map(li => li.dataset.kind),
-          placements: [...d.querySelectorAll('#cad-step-solids tr[data-solid]')].map(tr => tr.cells[2].textContent), warnings: [...d.querySelectorAll('#cad-step-warnings li')].map(li => li.textContent)}; });
+          placements: [...d.querySelectorAll('#cad-step-solids tr[data-solid]')].map(tr => tr.cells[2].textContent),
+          summary: d.querySelector('#cad-step-summary')?.textContent ?? null,
+          uncertain: [...d.querySelectorAll('#cad-step-solids .cad-step-uncertain')].map(c => c.textContent), warnings: [...d.querySelectorAll('#cad-step-warnings li')].map(li => li.textContent)}; });
     };
     for (const lang of made ? ['en', 'ko'] : []) {
       const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
@@ -1796,6 +1799,7 @@ try {
         r.zeros = await listOf(tab, 'zeros'); await tab.click('#cad-step-cancel').catch(() => {});
         r.assembly = await listOf(tab, 'assembly'); await tab.click('#cad-step-cancel').catch(() => {});
       }
+      r.shift = await listOf(tab, 'shift'); await tab.click('#cad-step-cancel').catch(() => {});
       for (const key of ['compressed', 'scale', 'mirror']) r[key] = (await listOf(tab, key)).status ?? null;
       r.box = await listOf(tab, 'box');
       await tab.click('#cad-step-import').catch(() => {});
@@ -1831,6 +1835,15 @@ try {
       result.cards && en.zeros?.title === 'Import IGES'
       && JSON.stringify(en.assembly?.placements) === JSON.stringify(['not in a product', 'Fixture › Plate [0.0]', 'Fixture › Peg [0.1]', 'Fixture › Peg [0.2]']),
       {zeros: en.zeros ?? null, assembly: en.assembly ?? null});
+    // cad_document_v16.md section 4.5: a solid the kernel's check fails (a vertex 0.01 mm off its edges) is
+    // listed with measure_reliable false; its volume and area show as uncertain, in English and Korean
+    check('SG a solid whose measure the kernel does not vouch for shows its volume and area as uncertain, in English and Korean',
+      result.cards && JSON.stringify(en.shift?.uncertain) === JSON.stringify(['uncertain (needs repair)', 'uncertain'])
+      && JSON.stringify(en.shift.notes) === JSON.stringify(['needs_repair', 'measure_unreliable'])
+      && en.shift.summary === '1 solid · 1 can be imported · 1 repaired on import · 1 with uncertain measures'
+      && JSON.stringify(ko.shift?.uncertain) === JSON.stringify(['불확실(수리 필요)', '불확실'])
+      && ko.shift.summary === '솔리드 1개 · 가져올 수 있음 1개 · 가져올 때 복구 1개 · 측정 불확실 1개',
+      {en: en.shift ?? null, ko: ko.shift ?? null});
   }
 
   // ---- L: Korean from data-cad-ko ----
