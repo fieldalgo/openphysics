@@ -154,7 +154,7 @@ def test_g4_sphere_in_a_stepped_field(record_property):
 
 # ------------------------------------------------------------------------------------------------------ sine
 
-def _sine(per_period, periods=5, tree="bfs", **kw):
+def _sine(per_period, periods=5, tree="bfs", **solve_kw):
     from refsol.eddy_current_3d import sphere_fields
     a, b0 = SPHERE["a"], SPHERE["b0"]
     w = 2 / (mu_0 * SIGMA * (a / 2) ** 2)
@@ -167,7 +167,7 @@ def _sine(per_period, periods=5, tree="bfs", **kw):
     t = np.linspace(0, periods * 2 * np.pi / w, periods * per_period + 1)
     r = solve_transient_eddy_current_3d(mesh, time=t, electrical_conductivity=sig, flux_walls=["box"], tree=tree,
                                         wall_vector_potential=lambda p, s: (field(p) * np.exp(1j * w * s)).real,
-                                        **kw)
+                                        **solve_kw)
     return r, mesh, sig, field, w, t
 
 
