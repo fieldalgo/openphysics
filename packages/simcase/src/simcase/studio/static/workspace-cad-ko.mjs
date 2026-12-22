@@ -1157,6 +1157,12 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       return pair(`${subject[0]} is refused: the CAD kernel cannot build it along this path. Try another path or profile.`,
         `${subject[1]}을(를) 할 수 없습니다: CAD 커널이 이 경로를 따라 만들지 못합니다. 다른 경로나 단면으로 해 보세요.`);
     }
+    // version 16 section 6.1
+    case 'CAD_ENCLOSURE':
+      if (p.reason === 'empty')
+        return pair(`The enclosure${where[0]} has no body to be built around: name an earlier body, or put the enclosure after one.`,
+          `외곽 영역${where[1]}을(를) 둘러쌀 바디가 없습니다: 앞선 바디를 지정하거나 외곽 영역을 바디 뒤에 두세요.`);
+      return null;
     case 'CAD_LOFT': {
       const c = doc?.commands?.[Number(/^\/commands\/(\d+)/.exec(path ?? '')?.[1])];
       const name = c?.op === 'loft' && c.id ? c.id : null;
@@ -1243,6 +1249,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       return pair(`The model cannot be exported to STEP: the STEP writer cannot write ${p.body ?? 'a body'}. The model is unchanged.`,
         `모델을 STEP으로 내보낼 수 없습니다: STEP 작성기가 ${p.body ?? '바디'}을(를) 쓰지 못합니다. 모델은 바뀌지 않았습니다.`, false);
     case 'CAD_WORKER':
+      // version 16 sections 5 and 6: a feature the worker reads and does not build yet
+      if (p.reason === 'not_implemented')
+        return pair(`This CAD worker does not build ${p.op} features yet${where[0]}. Delete the ${p.op} feature to replay the rest of the model; the document keeps it otherwise.`,
+          `이 CAD 작업기는 아직 ${p.op} 형상을 만들지 않습니다${where[1]}. 나머지 모델을 재생하려면 ${p.op} 형상을 지우세요. 지우지 않으면 문서에 그대로 남습니다.`);
       if (p.reason === 'history') return pair(`The feature is refused${where[0]}: ${REASONS.history[0]}.`, `형상을 만들 수 없습니다${where[1]}: ${REASONS.history[1]}.`);
       // a face the kernel's display mesh leaves undrawn (cad_document_v9.md section 8, display; a horn torus)
       if (p.reason === 'display') {

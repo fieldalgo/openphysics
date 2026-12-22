@@ -456,6 +456,33 @@ CAD 문서 버전 16(8단계)에서는 `import`가 표시용 `name`(1~80자, 공
 가져오기(버전 16 이전에 만든 것)는 새 파일의 값을 받고 패널이 그렇게 알립니다. Studio는 아직 이 값을 손으로
 편집하지 않으며, 버전 16의 나머지는 계획입니다.
 
+### 정리 명령과 영역 명령(버전 16)
+
+Studio와 CAD 작업기는 버전 16의 5절과 6절에 있는 네 명령을 같은 코드, 포인터, `params`로 똑같이 읽고
+검사하고 저장합니다. 이 명령을 담은 버전 15 파일은 알 수 없는 명령으로(`op`에서 `CAD_SCHEMA`) 거부하며,
+`merge_faces`는 어느 버전에서든 그렇게 거부합니다.
+
+- `repair` `{"op", "id", "body", "gap_mm", "short_edge_mm"?, "sliver_mm"?, "patch_holes"?}`와 `defeature`
+  `{"op", "id", "body", "holes_mm"?, "fillets_mm"?, "chamfers_mm"?, "keep"?}`는 앞선 바디를 그 자리에서
+  고칩니다(그 바디를 만드는 형상이 없으면 `body`에서 `CAD_ID_UNKNOWN`). `gap_mm`은 0보다 크고 1 mm 이하,
+  `short_edge_mm`와 `sliver_mm`는 0 이상, 각 defeature 크기는 0보다 커야 합니다(그 키에서 `CAD_RANGE`). 이
+  크기는 문서 단위와 상관없이 밀리미터입니다. defeature는 크기를 하나 이상 주어야 하고(명령에서
+  `CAD_SCHEMA`) `keep`에는 면 참조를 128개까지 둡니다(`keep`에서 `CAD_SCHEMA`).
+- `enclosure` `{"op", "id", "body", "shape", "around", "margin", "axis"?, "subtract"?}`와 `cavity`
+  `{"op", "id", "body", "from", "void"?}`는 새 바디를 만듭니다. `around`는 `"all"`이거나 앞선 바디를 64개까지
+  한 번씩 적은 목록입니다(`CAD_SCHEMA`, 없는 바디는 `around/<k>`에서 `CAD_ID_UNKNOWN`). 둘러쌀 바디가 없는
+  외곽 영역은 `CAD_ENCLOSURE` `empty`입니다. 상자는 여유 하나 또는 `[low, high]`로 된 `{"x", "y", "z"}`, 원기둥은
+  `axis`(`x`, `y`, `z`, 기본값 `z`)에 대한 `{"radial", "axial"}`, 구는 여유 하나를 받습니다. 여유는 문서 단위이며
+  0부터 10^6 mm까지이고(`value`, `value_mm`, `limit_mm`와 함께 `CAD_RANGE`), 단위를 바꾸면 함께 바뀝니다.
+  `from`은 앞선 바디를 가리키고 `void`는 0부터의 정수입니다.
+
+바디를 고치거나 가리키는 형상은 그 바디에 딸린 형상입니다. 그 바디를 만드는 형상을 지우면 `CAD_FEATURE_IN_USE`로
+거부하고, `keep`이 패치를 가리키는 repair를 지울 때도 그렇습니다. 형상을 그것이 가리키는 것보다 앞으로 옮기면
+`CAD_FEATURE_ORDER`입니다. 형상 트리는 네 명령을 보이고, 조건 편집기는 그 면(repair의 패치, enclosure의 옆면,
+cavity의 벽)을 말로 적습니다. 작업기는 아직 이 형상을 만들지 않습니다. 이런 명령을 담은 문서를 재생하면 그 명령에서
+`CAD_WORKER`, `params` `{"reason": "not_implemented", "op"}`로 거부하며, 정리 형상(트랙 B는 `defeature`, 트랙 F는
+`repair`)과 영역 형상(트랙 F)이 들어올 때까지 그렇습니다.
+
 ### 스터디별 메시(버전 15)
 
 CAD 문서 버전 15([계약](cad_document_v15.md))에서는 스터디가 자신의 메시 설정을 가질 수 있어, 한 실행의 두

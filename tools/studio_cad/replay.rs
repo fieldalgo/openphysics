@@ -370,7 +370,7 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool) -> Result<
         require(
             doc.commands
                 .iter()
-                .any(|c| matches!(c, Command::Extrude { .. } | Command::Revolve { .. } | Command::Import { .. } | Command::Sweep { .. } | Command::Loft { .. })),
+                .any(|c| matches!(c, Command::Extrude { .. } | Command::Revolve { .. } | Command::Import { .. } | Command::Sweep { .. } | Command::Loft { .. } | Command::Enclosure { .. } | Command::Cavity { .. })),
             "A CAD boundary condition requires a solid",
         )?;
     }

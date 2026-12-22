@@ -24,13 +24,13 @@ def _refused(code, message, path=None, **params):
 
 
 def part_bodies(part):
-    """The number of bodies a part definition makes (section 9): its ``new`` features and imports, less the
-    bodies its booleans consume."""
+    """The number of bodies a part definition makes (section 9): its ``new`` features, imports, enclosures and
+    cavities (cad_document_v16.md section 6), less the bodies its booleans consume."""
     made = consumed = 0
     for c in part.get("commands", []):
         if not isinstance(c, dict):
             continue
-        if c.get("op") == "import" or c.get("operation") == "new":
+        if c.get("op") in ("import", "enclosure", "cavity") or c.get("operation") == "new":
             made += 1
         elif c.get("op") == "boolean":
             consumed += len(c.get("tools", []))
