@@ -27,6 +27,17 @@ with its numbers and is not a record.
 
 The records have new names (``*_vs_temperature``) and no optical model; the constant records
 of ``thermomechanical.json`` and the optical library are unchanged.
+
+The structural-alloy records live in ``structural_alloy_tables.json`` (same record shape) and add a second kind
+of table: a source's **printed equation** (``EquationTable``), its coefficients stored verbatim as strings with
+the printed form (a polynomial in T), the stated range and the exact scale to SI. It is evaluated on demand,
+refused outside the stated range and never joined with another source. A closed list of exact rules turns the
+printed quantity into physmat's (``RULES``): ``identity``; ``alpha_from_mean_coefficient`` (a mean expansion
+coefficient B referred to ``t_ref`` gives the instantaneous alpha = B + (T - t_ref) B'); ``alpha_from_density``
+(a density D with room-temperature D_0 gives the strain (D_0/D)^(1/3) - 1 of a free isotropic solid and
+alpha = -D' D_0^(1/3) / (3 D^(4/3))). A primary equation is compared with its second source at the record's
+registered ``comparison_temperatures``; a second equation is evaluated at the primary's temperatures inside its
+own range.
 """
 
 from __future__ import annotations
@@ -49,6 +60,14 @@ def _data() -> dict:
 
 
 DATA = _data()
+
+
+def _alloy_data() -> dict:
+    text = resources.files(__package__).joinpath("structural_alloy_tables.json").read_text(encoding="utf-8")
+    return json.loads(text)
+
+
+ALLOY_DATA = _alloy_data()
 
 #: the unit string of each property key a table may hold: the constants file's, and electrical conductivity
 UNIT = {**_thermomechanical.UNIT, "electrical_conductivity": "S/m"}
@@ -117,16 +136,137 @@ class TemperatureTable:
         return np.interp(T, t, v)
 
 
+#: the printed equation forms a record may use
+EQUATION_FORMS = ("polynomial",)
+
+
+def _polynomial(coefficients, T):
+    """(y, dy/dT) of y = sum c_n T^n, Horner's scheme."""
+    y = np.zeros_like(T)
+    dy = np.zeros_like(T)
+    for c in reversed(coefficients):
+        dy = dy * T + y
+        y = y * T + c
+    return y, dy
+
+
+def _rule_identity(y, dy, T, parameters):
+    return y
+
+
+def _rule_alpha_from_mean_coefficient(y, dy, T, parameters):
+    t_ref = float(Fraction(parameters["t_ref"]))
+    return y + (T - t_ref) * dy
+
+
+def _rule_alpha_from_density(y, dy, T, parameters):
+    d0 = float(Fraction(parameters["d_0"]))
+    return -dy * d0 ** (1 / 3) / (3 * y ** (4 / 3))
+
+
+def _strain_alpha_from_mean_coefficient(y, T, parameters):
+    return y * (T - float(Fraction(parameters["t_ref"])))
+
+
+def _strain_alpha_from_density(y, T, parameters):
+    return (float(Fraction(parameters["d_0"])) / y) ** (1 / 3) - 1
+
+
+#: name -> (value from the printed y and dy/dT, thermal strain from y or None)
+RULES = {"identity": (_rule_identity, None),
+         "alpha_from_mean_coefficient": (_rule_alpha_from_mean_coefficient, _strain_alpha_from_mean_coefficient),
+         "alpha_from_density": (_rule_alpha_from_density, _strain_alpha_from_density)}
+
+
+@dataclass(frozen=True)
+class EquationTable:
+    """A property versus temperature in kelvin from a source's printed equation: refused outside its range.
+
+    ``coefficients`` are the printed coefficients (in the source's unit, increasing powers of T in K) as
+    strings; ``scale`` the exact factor to SI of the printed quantity; ``rule`` the closed-form transform to the
+    stored quantity (``RULES``) with its ``parameters``. Calling it with a temperature (a number or an array,
+    K) evaluates the equation; a temperature outside ``range_k`` raises ``OutOfRange``, a NaN ``ValueError``.
+    """
+    name: str
+    key: str
+    form: str
+    coefficients: tuple[str, ...]
+    range_text: tuple[str, str]
+    scale: str
+    unit: str
+    rule: str = "identity"
+    parameters: tuple = ()
+
+    def __post_init__(self):
+        if self.form not in EQUATION_FORMS:
+            raise ValueError(f"{self.name}.{self.key}: equation form {self.form!r}; one of {EQUATION_FORMS}")
+        if self.rule not in RULES:
+            raise ValueError(f"{self.name}.{self.key}: rule {self.rule!r}; one of {tuple(RULES)}")
+        if not self.coefficients:
+            raise ValueError(f"{self.name}.{self.key}: an equation needs coefficients")
+        lo, hi = self.range_k
+        if not 0 < lo < hi:
+            raise ValueError(f"{self.name}.{self.key}: the stated range must be positive and increasing")
+
+    @property
+    def range_k(self) -> tuple[float, float]:
+        """The source's stated range, K: the only temperatures the equation answers for."""
+        return (float(Fraction(self.range_text[0])), float(Fraction(self.range_text[1])))
+
+    def _check(self, temperature):
+        T = np.asarray(temperature, dtype=float)
+        if np.any(np.isnan(T)):
+            raise ValueError(f"{self.name}.{self.key}: temperature is NaN")
+        lo, hi = self.range_k
+        if np.any(T < lo) or np.any(T > hi):
+            outside = T[(T < lo) | (T > hi)]
+            raise OutOfRange(f"{self.name}.{self.key}: temperature {float(outside.flat[0]):g} K outside the "
+                             f"equation's stated range [{lo:g}, {hi:g}] K; it is not extrapolated")
+        return T
+
+    def printed(self, temperature):
+        """``(y, dy/dT)`` of the printed equation in SI at ``temperature`` (K)."""
+        T = self._check(temperature)
+        scale = float(Fraction(self.scale))
+        y, dy = _polynomial([float(Fraction(c)) for c in self.coefficients], T)
+        return y * scale, dy * scale
+
+    def strain(self, temperature):
+        """The thermal strain the rule implies (expansion rules only), referred to the rule's reference state."""
+        strain = RULES[self.rule][1]
+        if strain is None:
+            raise ValueError(f"{self.name}.{self.key}: rule {self.rule!r} has no strain")
+        y, _dy = self.printed(temperature)
+        return strain(y, self._check(temperature), dict(self.parameters))
+
+    def __call__(self, temperature):
+        T = self._check(temperature)
+        y, dy = self.printed(T)
+        return RULES[self.rule][0](y, dy, T, dict(self.parameters))
+
+
+def equation_of(name: str, key: str, equation: dict, unit: str) -> EquationTable:
+    """The ``EquationTable`` of a stored printed equation."""
+    rule = equation.get("rule", {"name": "identity"})
+    parameters = tuple(sorted((k, v) for k, v in rule.items() if k != "name"))
+    return EquationTable(name, key, equation["form"], tuple(equation["coefficients"]), tuple(equation["range"]),
+                         equation["scale"], unit, rule["name"], parameters)
+
+
 def _bands(entry: dict) -> list[tuple[float, float, float]]:
+    if entry.get("stated_relative_uncertainty") == "not stated":
+        return []
     return [(float(Fraction(lo)), float(Fraction(hi)), float(u)) for lo, hi, u in entry.get("stated_relative_uncertainty") or []]
 
 
-def table_of(name: str, key: str, entry: dict) -> TemperatureTable:
-    """The table of one stored property (points converted to SI)."""
+def table_of(name: str, key: str, entry: dict) -> TemperatureTable | EquationTable:
+    """The table of one stored property (points converted to SI, or a printed equation)."""
     if entry["unit"] != UNIT[key]:
         raise ValueError(f"{name}.{key}: unit {entry['unit']!r}, expected {UNIT[key]!r}")
     if entry["temperature_unit"] != "K":
         raise ValueError(f"{name}.{key}: temperature_unit {entry['temperature_unit']!r}; the tables are in K")
+    if entry.get("kind") == "equation":
+        return equation_of(name, key, entry["equation"], entry["unit"])
     t = tuple(float(Fraction(T)) for T, _v in entry["source_points"])
     if entry.get("conversion") == "reciprocal":
         v = tuple(float(1 / (Fraction(value) * Fraction(entry["scale"]))) for _T, value in entry["source_points"])
@@ -163,9 +303,20 @@ def hust_lankford_resistivity(metal: str, T, rrr: float, parameters, exponent: s
     return rho0 + rhoi + p7 * rhoi * rho0 / (rhoi + rho0)
 
 
-def second_values(entry: dict, table: TemperatureTable) -> list[tuple[float, float]]:
+def comparison_temperatures(entry: dict, table) -> tuple[float, ...]:
+    """The primary's temperatures: its printed points, or for a printed equation the registered grid."""
+    if isinstance(table, EquationTable):
+        return tuple(float(Fraction(T)) for T in entry["comparison_temperatures"])
+    return table.temperature
+
+
+def second_values(entry: dict, table) -> list[tuple[float, float]]:
     """``(temperature K, second-source value in SI)`` at the primary's temperatures inside the second's range."""
     second = entry["second"]
+    if second.get("form") == "equation":
+        model = equation_of(table.name, table.key, second["equation"], table.unit)
+        lo, hi = model.range_k
+        return [(T, float(model(T))) for T in comparison_temperatures(entry, table) if lo <= T <= hi]
     if second.get("model") == "hust_lankford":
         model = thermal.HustLankford(second["metal"], float(second["rrr"]))
         lo, hi = model.range_k
@@ -208,7 +359,8 @@ def assess(key: str, klass: str, entry: dict, table: TemperatureTable) -> tuple[
     if worst > 2 * tol:
         raise ValueError(f"{table.name}.{key}: spread {worst:.4g} at {at:g} K exceeds twice the class {klass} "
                          f"tolerance {tol}: not entered")
-    stated = max((u for _lo, _hi, u in _bands(entry)), default=0.0)
+    stated = tol if entry.get("stated_relative_uncertainty") == "not stated" else \
+        max((u for _lo, _hi, u in _bands(entry)), default=0.0)
     relative = worst / abs(float(table(at))) if key == "poisson_ratio" else worst
     return worst, at, len(pairs), max(relative, stated), worst > tol
 
@@ -236,12 +388,16 @@ def _material(record: dict) -> Material:
     if unknown:
         raise ValueError(f"{record['name']}: unknown property keys {unknown}")
     props = {key: _property(record["name"], key, record["class"], entry) for key, entry in record["properties"].items()}
-    source = ("temperature tables: each property the source's own points, linear between them, refused outside "
-              "them, with an independent cross-check")
+    if any(entry.get("kind") == "equation" for entry in record["properties"].values()):
+        source = ("temperature tables: each property the source's own points (linear between them) or its printed "
+                  "equation, refused outside the source's range, with an independent cross-check")
+    else:
+        source = ("temperature tables: each property the source's own points, linear between them, refused outside "
+                  "them, with an independent cross-check")
     return Material(record["name"], None, source, properties=props, description=record["description"])
 
 
-MATERIALS: list[Material] = [_material(r) for r in DATA["materials"]]
+MATERIALS: list[Material] = [_material(r) for r in DATA["materials"] + ALLOY_DATA["materials"]]
 BY_NAME: dict[str, Material] = {m.name: m for m in MATERIALS}
 
 
@@ -251,5 +407,5 @@ def names() -> list[str]:
 
 
 def is_table(prop: Property) -> bool:
-    """True for a property whose value is a temperature table."""
-    return isinstance(prop.value, TemperatureTable)
+    """True for a property whose value is a temperature table (printed points or a printed equation)."""
+    return isinstance(prop.value, (TemperatureTable, EquationTable))

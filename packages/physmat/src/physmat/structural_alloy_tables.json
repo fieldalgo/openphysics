@@ -1,0 +1,2166 @@
+{
+ "format": 1,
+ "note": "Temperature tables of structural alloys, read by _temperature_tables.py with temperature_tables.json. A property is either the source's printed points (linear between them) or its printed equation with a named exact rule; both are refused outside the source's range. Entered only with an independent second source whose terms are recorded; every other pair of the surveyed grid (9 alloys x k, c_p, E, alpha) is listed under not_entered with the reason. Class tolerances are those of thermomechanical.json; the spread is |p - s| / ((p + s) / 2).",
+ "materials": [
+  {
+   "name": "stainless_steel_316l_vs_temperature",
+   "class": "M",
+   "base": null,
+   "description": "AISI 316L stainless steel (NIST SRM 1155a: Cr 17.80, Ni 12.47, Mo 2.19, Mn 1.59, C 0.026 mass %): specific heat capacity versus temperature, 473 K to 1253 K (measured points). Kim (ANL-75-55), its second source, recommends the same values for Type 316. Thermal expansion was registered but not entered (see not_entered).",
+   "properties": {
+    "specific_heat": {
+     "unit": "J/(kg K)",
+     "source_unit": "kJ/(kg K)",
+     "scale": "1000",
+     "temperature_unit": "K",
+     "interpolation": "linear",
+     "source_points": [
+      [
+       "473",
+       "0.528"
+      ],
+      [
+       "493",
+       "0.529"
+      ],
+      [
+       "513",
+       "0.530"
+      ],
+      [
+       "533",
+       "0.532"
+      ],
+      [
+       "553",
+       "0.534"
+      ],
+      [
+       "573",
+       "0.537"
+      ],
+      [
+       "593",
+       "0.541"
+      ],
+      [
+       "613",
+       "0.544"
+      ],
+      [
+       "633",
+       "0.547"
+      ],
+      [
+       "653",
+       "0.550"
+      ],
+      [
+       "673",
+       "0.553"
+      ],
+      [
+       "693",
+       "0.556"
+      ],
+      [
+       "713",
+       "0.559"
+      ],
+      [
+       "733",
+       "0.561"
+      ],
+      [
+       "753",
+       "0.564"
+      ],
+      [
+       "773",
+       "0.566"
+      ],
+      [
+       "793",
+       "0.569"
+      ],
+      [
+       "813",
+       "0.572"
+      ],
+      [
+       "833",
+       "0.578"
+      ],
+      [
+       "853",
+       "0.587"
+      ],
+      [
+       "873",
+       "0.595"
+      ],
+      [
+       "893",
+       "0.598"
+      ],
+      [
+       "913",
+       "0.599"
+      ],
+      [
+       "933",
+       "0.600"
+      ],
+      [
+       "953",
+       "0.601"
+      ],
+      [
+       "973",
+       "0.603"
+      ],
+      [
+       "993",
+       "0.605"
+      ],
+      [
+       "1013",
+       "0.606"
+      ],
+      [
+       "1033",
+       "0.608"
+      ],
+      [
+       "1053",
+       "0.610"
+      ],
+      [
+       "1073",
+       "0.611"
+      ],
+      [
+       "1093",
+       "0.613"
+      ],
+      [
+       "1113",
+       "0.614"
+      ],
+      [
+       "1133",
+       "0.615"
+      ],
+      [
+       "1153",
+       "0.617"
+      ],
+      [
+       "1173",
+       "0.619"
+      ],
+      [
+       "1193",
+       "0.620"
+      ],
+      [
+       "1213",
+       "0.621"
+      ],
+      [
+       "1233",
+       "0.622"
+      ],
+      [
+       "1253",
+       "0.624"
+      ]
+     ],
+     "point_uncertainty_k2": [
+      [
+       "473",
+       "0.011"
+      ],
+      [
+       "493",
+       "0.009"
+      ],
+      [
+       "513",
+       "0.007"
+      ],
+      [
+       "533",
+       "0.006"
+      ],
+      [
+       "553",
+       "0.005"
+      ],
+      [
+       "573",
+       "0.006"
+      ],
+      [
+       "593",
+       "0.006"
+      ],
+      [
+       "613",
+       "0.006"
+      ],
+      [
+       "633",
+       "0.006"
+      ],
+      [
+       "653",
+       "0.006"
+      ],
+      [
+       "673",
+       "0.006"
+      ],
+      [
+       "693",
+       "0.005"
+      ],
+      [
+       "713",
+       "0.005"
+      ],
+      [
+       "733",
+       "0.005"
+      ],
+      [
+       "753",
+       "0.005"
+      ],
+      [
+       "773",
+       "0.005"
+      ],
+      [
+       "793",
+       "0.006"
+      ],
+      [
+       "813",
+       "0.006"
+      ],
+      [
+       "833",
+       "0.007"
+      ],
+      [
+       "853",
+       "0.006"
+      ],
+      [
+       "873",
+       "0.005"
+      ],
+      [
+       "893",
+       "0.005"
+      ],
+      [
+       "913",
+       "0.005"
+      ],
+      [
+       "933",
+       "0.005"
+      ],
+      [
+       "953",
+       "0.004"
+      ],
+      [
+       "973",
+       "0.004"
+      ],
+      [
+       "993",
+       "0.005"
+      ],
+      [
+       "1013",
+       "0.005"
+      ],
+      [
+       "1033",
+       "0.005"
+      ],
+      [
+       "1053",
+       "0.005"
+      ],
+      [
+       "1073",
+       "0.005"
+      ],
+      [
+       "1093",
+       "0.006"
+      ],
+      [
+       "1113",
+       "0.006"
+      ],
+      [
+       "1133",
+       "0.006"
+      ],
+      [
+       "1153",
+       "0.008"
+      ],
+      [
+       "1173",
+       "0.009"
+      ],
+      [
+       "1193",
+       "0.010"
+      ],
+      [
+       "1213",
+       "0.012"
+      ],
+      [
+       "1233",
+       "0.013"
+      ],
+      [
+       "1253",
+       "0.015"
+      ]
+     ],
+     "source": "Pichler, P., Simonds, B.J., Sowards, J.W. & Pottlacher, G., 'Measurements of thermophysical properties of solid and liquid NIST SRM 316L stainless steel', J. Mater. Sci. 55 (2020), doi:10.1007/s10853-019-04261-6",
+     "url": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8193647/",
+     "where": "Table 7 (DSC), solid",
+     "condition": "NIST SRM 1155a (AISI 316L), measured by DSC from 473 K to 1253 K",
+     "stated_relative_uncertainty": [
+      [
+       "473",
+       "1253",
+       0.024
+      ]
+     ],
+     "how_obtained": "Parsed twice, independently, from the PMC HTML table and the Europe PMC JATS XML (both renderings of the NIH author manuscript; the publisher's PDF could not be fetched): 40 points identical. The band is the largest printed k = 2 uncertainty relative to its value (0.024 at 473 K).",
+     "redistribution": "Official contribution of the National Institute of Standards and Technology; not subject to copyright in the United States. Open Access under the Creative Commons Attribution 4.0 International License (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/): values reproduced with attribution to the authors and the source; changes: units converted to SI as stated in this record.",
+     "second": {
+      "form": "equation",
+      "equation": {
+       "form": "polynomial",
+       "coefficients": [
+        "0.1097",
+        "3.174e-5"
+       ],
+       "range": [
+        "298.15",
+        "1700"
+       ],
+       "source_unit": "cal/(g K)",
+       "scale": "4184",
+       "rule": {
+        "name": "identity"
+       }
+      },
+      "source": "Kim, C.S., 'Thermophysical Properties of Stainless Steels', ANL-75-55, Argonne National Laboratory (1975), OSTI 4152287, Eq. (7), Type 316L, solid region (thermochemical calorie, 4.184 J)",
+      "url": "https://www.osti.gov/servlets/purl/4152287",
+      "redistribution": "Contractor report under ERDA contract W-31-109-Eng-38; its notice reads: 'This report was prepared as an account of work sponsored by the United States Government. Neither the United States nor the United States Energy Research and Development Administration, nor any of their employees, nor any of their contractors, subcontractors, or their employees, makes any warranty, express or implied, or assumes any legal liability or responsibility for the accuracy, completeness or usefulness of any information, apparatus, product or process disclosed, or represents that its use would not infringe privately-owned rights.' No copyright is claimed. Numerical facts quoted with citation, equation and table number; no figure or text reproduced.",
+      "note": "Kim's solid-region values are estimates: least-squares fits to older measurements (c_p: Douglas & Victor, WADC TR-57-374, to 1170 K for Type 316; density and expansion: Hull's estimate and WADC/WADD data; k: Matolich, NASA CR-54151, to 1200 K for Type 316, and Feith et al., GEMP-643, to 1600 K for Type 304L), extrapolated to the melting range. Kim recommends the same values for 316 and 316L (and for 304 and 304L)."
+     },
+     "independence": "Independent: Pichler et al. measured SRM 1155a by DSC and do not cite Kim or Douglas & Victor; Kim's c_p is his fit to Douglas & Victor (WADC TR-57-374)."
+    }
+   }
+  }
+ ],
+ "not_entered": [
+  {
+   "name": "stainless_steel_316l_vs_temperature",
+   "property": "thermal_expansion",
+   "class": "M",
+   "reason": "registered, not met: the spread between the primary (Pichler et al., density fit, alpha_from_density) and the second (Kim Eq. 24, alpha_from_mean_coefficient) is 20.96 % at 500 K (|s/p - 1| 18.97 %), falling to 0.37 % at 1650 K; it exceeds twice the class M tolerance (10 %) at 500-1050 K and the tolerance (5 %) at 500-1350 K (25 registered comparison temperatures, 500-1650 K by 50 K and 1675 K). Pichler's solid density is a straight line in T, so its alpha rises only 13 % over the range; Kim's rises 40 %.",
+   "record": {
+    "kind": "equation",
+    "unit": "1/K",
+    "temperature_unit": "K",
+    "equation": {
+     "form": "polynomial",
+     "coefficients": [
+      "8052",
+      "-0.564"
+     ],
+     "range": [
+      "500",
+      "1675"
+     ],
+     "source_unit": "kg/m^3",
+     "scale": "1",
+     "rule": {
+      "name": "alpha_from_density",
+      "d_0": "7904"
+     }
+    },
+    "comparison_temperatures": [
+     "500",
+     "550",
+     "600",
+     "650",
+     "700",
+     "750",
+     "800",
+     "850",
+     "900",
+     "950",
+     "1000",
+     "1050",
+     "1100",
+     "1150",
+     "1200",
+     "1250",
+     "1300",
+     "1350",
+     "1400",
+     "1450",
+     "1500",
+     "1550",
+     "1600",
+     "1650",
+     "1675"
+    ],
+    "source": "Pichler, P., Simonds, B.J., Sowards, J.W. & Pottlacher, G., 'Measurements of thermophysical properties of solid and liquid NIST SRM 316L stainless steel', J. Mater. Sci. 55 (2020), doi:10.1007/s10853-019-04261-6",
+    "url": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8193647/",
+    "where": "Table 3, solid density fit D(T) = 8052 - 0.564 T, 500 K <= T <= T_s (T_s = 1675 K, Table 2); D_0 = (7904 +- 25) kg/m^3 measured at room temperature (text, 'Material and experimental methods')",
+    "condition": "NIST SRM 1155a (AISI 316L), pulse heating (wire, length held: V/V0 = (d/d0)^2, Eq. 8). physmat's instantaneous alpha of a free isotropic solid: strain (D_0/D)^(1/3) - 1, alpha = -D' D_0^(1/3) / (3 D^(4/3)). D_0 is the measured room-temperature density, not the fit at 298 K (7883.9): alpha is 0.085 % higher with it, and the strain at 298 K is +8.5e-4. The strain is referred to about 298 K, not 293.15 K (a factor within 1e-4).",
+    "stated_relative_uncertainty": "not stated",
+    "how_obtained": "Coefficients read twice (PMC HTML and Europe PMC JATS XML of Table 3, identical). The source states 2.5 % for the density (Table 4) but no uncertainty for its slope or for alpha; the band shown is the class M tolerance of thermal expansion (5 %), labelled so.",
+    "redistribution": "Official contribution of the National Institute of Standards and Technology; not subject to copyright in the United States. Open Access under the Creative Commons Attribution 4.0 International License (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/): values reproduced with attribution to the authors and the source; changes: units converted to SI as stated in this record.",
+    "second": {
+     "form": "equation",
+     "equation": {
+      "form": "polynomial",
+      "coefficients": [
+       "1.7887e-5",
+       "2.3977e-9",
+       "3.2692e-13"
+      ],
+      "range": [
+       "298.15",
+       "1700"
+      ],
+      "source_unit": "1/K",
+      "scale": "1",
+      "rule": {
+       "name": "alpha_from_mean_coefficient",
+       "t_ref": "298.15"
+      }
+     },
+     "source": "Kim, C.S., 'Thermophysical Properties of Stainless Steels', ANL-75-55, Argonne National Laboratory (1975), OSTI 4152287, Eq. (24), Type 316L, solid region: mean linear expansion coefficient from 298.15 K (Eq. 20); instantaneous alpha = B + (T - 298.15) B'",
+     "url": "https://www.osti.gov/servlets/purl/4152287",
+     "redistribution": "Contractor report under ERDA contract W-31-109-Eng-38; its notice reads: 'This report was prepared as an account of work sponsored by the United States Government. Neither the United States nor the United States Energy Research and Development Administration, nor any of their employees, nor any of their contractors, subcontractors, or their employees, makes any warranty, express or implied, or assumes any legal liability or responsibility for the accuracy, completeness or usefulness of any information, apparatus, product or process disclosed, or represents that its use would not infringe privately-owned rights.' No copyright is claimed. Numerical facts quoted with citation, equation and table number; no figure or text reproduced.",
+     "note": "Kim's solid-region values are estimates: least-squares fits to older measurements (c_p: Douglas & Victor, WADC TR-57-374, to 1170 K for Type 316; density and expansion: Hull's estimate and WADC/WADD data; k: Matolich, NASA CR-54151, to 1200 K for Type 316, and Feith et al., GEMP-643, to 1600 K for Type 304L), extrapolated to the melting range. Kim recommends the same values for 316 and 316L (and for 304 and 304L)."
+    },
+    "independence": "Independent: Pichler et al. measured the wire diameter by pulse heating; Kim's expansion comes from a density estimate (Hull) and WADC/WADD data, not cited by Pichler et al."
+   },
+   "comparison": "the record's comparison_temperatures; spread |p - s| / ((p + s) / 2)"
+  },
+  {
+   "name": "stainless_steel_316l_vs_temperature",
+   "property": "thermal_conductivity",
+   "class": "M",
+   "reason": "no independent second source: Kim's own data source is Matolich, NASA CR-54151; Pichler et al. print electrical resistivity, not k (a Wiedemann-Franz value would be a model of the second source, not a source)",
+   "source": "Kim, C.S., 'Thermophysical Properties of Stainless Steels', ANL-75-55, Argonne National Laboratory (1975), OSTI 4152287, Table 10, Type 316L, solid",
+   "url": "https://www.osti.gov/servlets/purl/4152287",
+   "unit": "W/(m K)",
+   "source_unit": "W/(cm K)",
+   "scale": "100",
+   "temperature_unit": "K",
+   "source_points": [
+    [
+     "300",
+     "0.1396"
+    ],
+    [
+     "400",
+     "0.1553"
+    ],
+    [
+     "500",
+     "0.1710"
+    ],
+    [
+     "600",
+     "0.1868"
+    ],
+    [
+     "700",
+     "0.2025"
+    ],
+    [
+     "800",
+     "0.2182"
+    ],
+    [
+     "900",
+     "0.2339"
+    ],
+    [
+     "1000",
+     "0.2496"
+    ],
+    [
+     "1100",
+     "0.2653"
+    ],
+    [
+     "1200",
+     "0.2810"
+    ],
+    [
+     "1300",
+     "0.2967"
+    ],
+    [
+     "1400",
+     "0.3125"
+    ],
+    [
+     "1500",
+     "0.3282"
+    ],
+    [
+     "1600",
+     "0.3439"
+    ],
+    [
+     "1700",
+     "0.3596"
+    ]
+   ],
+   "note": "Kim's solid-region values are estimates: least-squares fits to older measurements (c_p: Douglas & Victor, WADC TR-57-374, to 1170 K for Type 316; density and expansion: Hull's estimate and WADC/WADD data; k: Matolich, NASA CR-54151, to 1200 K for Type 316, and Feith et al., GEMP-643, to 1600 K for Type 304L), extrapolated to the melting range. Kim recommends the same values for 316 and 316L (and for 304 and 304L).",
+   "redistribution": "Contractor report under ERDA contract W-31-109-Eng-38; its notice reads: 'This report was prepared as an account of work sponsored by the United States Government. Neither the United States nor the United States Energy Research and Development Administration, nor any of their employees, nor any of their contractors, subcontractors, or their employees, makes any warranty, express or implied, or assumes any legal liability or responsibility for the accuracy, completeness or usefulness of any information, apparatus, product or process disclosed, or represents that its use would not infringe privately-owned rights.' No copyright is claimed. Numerical facts quoted with citation, equation and table number; no figure or text reproduced."
+  },
+  {
+   "name": "stainless_steel_304l_vs_temperature",
+   "property": "specific_heat",
+   "class": "M",
+   "reason": "primary only: no independent second source above 300 K found (Pichler et al. measured 316L only)",
+   "source": "Kim, C.S., 'Thermophysical Properties of Stainless Steels', ANL-75-55, Argonne National Laboratory (1975), OSTI 4152287, Table 2, Type 304L, solid",
+   "url": "https://www.osti.gov/servlets/purl/4152287",
+   "unit": "J/(kg K)",
+   "source_unit": "cal/(g K)",
+   "scale": "4184",
+   "temperature_unit": "K",
+   "source_points": [
+    [
+     "300",
+     "0.1219"
+    ],
+    [
+     "400",
+     "0.1251"
+    ],
+    [
+     "500",
+     "0.1283"
+    ],
+    [
+     "600",
+     "0.1315"
+    ],
+    [
+     "700",
+     "0.1348"
+    ],
+    [
+     "800",
+     "0.1380"
+    ],
+    [
+     "900",
+     "0.1412"
+    ],
+    [
+     "1000",
+     "0.1444"
+    ],
+    [
+     "1100",
+     "0.1476"
+    ],
+    [
+     "1200",
+     "0.1509"
+    ],
+    [
+     "1300",
+     "0.1541"
+    ],
+    [
+     "1400",
+     "0.1573"
+    ],
+    [
+     "1500",
+     "0.1605"
+    ],
+    [
+     "1600",
+     "0.1638"
+    ],
+    [
+     "1700",
+     "0.1670"
+    ]
+   ],
+   "note": "Kim's solid-region values are estimates: least-squares fits to older measurements (c_p: Douglas & Victor, WADC TR-57-374, to 1170 K for Type 316; density and expansion: Hull's estimate and WADC/WADD data; k: Matolich, NASA CR-54151, to 1200 K for Type 316, and Feith et al., GEMP-643, to 1600 K for Type 304L), extrapolated to the melting range. Kim recommends the same values for 316 and 316L (and for 304 and 304L).",
+   "redistribution": "Contractor report under ERDA contract W-31-109-Eng-38; its notice reads: 'This report was prepared as an account of work sponsored by the United States Government. Neither the United States nor the United States Energy Research and Development Administration, nor any of their employees, nor any of their contractors, subcontractors, or their employees, makes any warranty, express or implied, or assumes any legal liability or responsibility for the accuracy, completeness or usefulness of any information, apparatus, product or process disclosed, or represents that its use would not infringe privately-owned rights.' No copyright is claimed. Numerical facts quoted with citation, equation and table number; no figure or text reproduced."
+  },
+  {
+   "name": "stainless_steel_304l_vs_temperature",
+   "property": "thermal_conductivity",
+   "class": "M",
+   "reason": "primary only: no independent second source above 300 K found (NBS SP 260-46, SRM 735/798, is a 20Ni-16Cr steel, not 304)",
+   "source": "Kim, C.S., 'Thermophysical Properties of Stainless Steels', ANL-75-55, Argonne National Laboratory (1975), OSTI 4152287, Table 10, Type 304L, solid",
+   "url": "https://www.osti.gov/servlets/purl/4152287",
+   "unit": "W/(m K)",
+   "source_unit": "W/(cm K)",
+   "scale": "100",
+   "temperature_unit": "K",
+   "source_points": [
+    [
+     "300",
+     "0.1297"
+    ],
+    [
+     "400",
+     "0.1459"
+    ],
+    [
+     "500",
+     "0.1620"
+    ],
+    [
+     "600",
+     "0.1782"
+    ],
+    [
+     "700",
+     "0.1944"
+    ],
+    [
+     "800",
+     "0.2106"
+    ],
+    [
+     "900",
+     "0.2267"
+    ],
+    [
+     "1000",
+     "0.2429"
+    ],
+    [
+     "1100",
+     "0.2591"
+    ],
+    [
+     "1200",
+     "0.2753"
+    ],
+    [
+     "1300",
+     "0.2914"
+    ],
+    [
+     "1400",
+     "0.3076"
+    ],
+    [
+     "1500",
+     "0.3238"
+    ],
+    [
+     "1600",
+     "0.3400"
+    ],
+    [
+     "1700",
+     "0.3561"
+    ]
+   ],
+   "note": "Kim's solid-region values are estimates: least-squares fits to older measurements (c_p: Douglas & Victor, WADC TR-57-374, to 1170 K for Type 316; density and expansion: Hull's estimate and WADC/WADD data; k: Matolich, NASA CR-54151, to 1200 K for Type 316, and Feith et al., GEMP-643, to 1600 K for Type 304L), extrapolated to the melting range. Kim recommends the same values for 316 and 316L (and for 304 and 304L).",
+   "redistribution": "Contractor report under ERDA contract W-31-109-Eng-38; its notice reads: 'This report was prepared as an account of work sponsored by the United States Government. Neither the United States nor the United States Energy Research and Development Administration, nor any of their employees, nor any of their contractors, subcontractors, or their employees, makes any warranty, express or implied, or assumes any legal liability or responsibility for the accuracy, completeness or usefulness of any information, apparatus, product or process disclosed, or represents that its use would not infringe privately-owned rights.' No copyright is claimed. Numerical facts quoted with citation, equation and table number; no figure or text reproduced."
+  },
+  {
+   "name": "stainless_steel_304l_vs_temperature",
+   "property": "thermal_expansion",
+   "class": "M",
+   "reason": "primary only: no independent second source above 300 K found",
+   "source": "Kim, C.S., 'Thermophysical Properties of Stainless Steels', ANL-75-55, Argonne National Laboratory (1975), OSTI 4152287, Table 7 and Eq. (22), Type 304L, solid: mean coefficient from 298.15 K (not instantaneous)",
+   "url": "https://www.osti.gov/servlets/purl/4152287",
+   "unit": "1/K",
+   "source_unit": "1e-5/K (mean from 298.15 K)",
+   "scale": "1/100000",
+   "temperature_unit": "K",
+   "source_points": [
+    [
+     "400",
+     "1.468"
+    ],
+    [
+     "500",
+     "1.524"
+    ],
+    [
+     "600",
+     "1.581"
+    ],
+    [
+     "700",
+     "1.639"
+    ],
+    [
+     "800",
+     "1.699"
+    ],
+    [
+     "900",
+     "1.759"
+    ],
+    [
+     "1000",
+     "1.821"
+    ],
+    [
+     "1100",
+     "1.885"
+    ],
+    [
+     "1200",
+     "1.949"
+    ],
+    [
+     "1300",
+     "2.016"
+    ],
+    [
+     "1400",
+     "2.084"
+    ],
+    [
+     "1500",
+     "2.154"
+    ],
+    [
+     "1600",
+     "2.225"
+    ],
+    [
+     "1700",
+     "2.299"
+    ]
+   ],
+   "equation": {
+    "form": "polynomial",
+    "coefficients": [
+     "1.2632e-5",
+     "4.8544e-9",
+     "7.2376e-13"
+    ],
+    "range": [
+     "298.15",
+     "1700"
+    ],
+    "rule": {
+     "name": "alpha_from_mean_coefficient",
+     "t_ref": "298.15"
+    }
+   },
+   "note": "Kim's solid-region values are estimates: least-squares fits to older measurements (c_p: Douglas & Victor, WADC TR-57-374, to 1170 K for Type 316; density and expansion: Hull's estimate and WADC/WADD data; k: Matolich, NASA CR-54151, to 1200 K for Type 316, and Feith et al., GEMP-643, to 1600 K for Type 304L), extrapolated to the melting range. Kim recommends the same values for 316 and 316L (and for 304 and 304L).",
+   "redistribution": "Contractor report under ERDA contract W-31-109-Eng-38; its notice reads: 'This report was prepared as an account of work sponsored by the United States Government. Neither the United States nor the United States Energy Research and Development Administration, nor any of their employees, nor any of their contractors, subcontractors, or their employees, makes any warranty, express or implied, or assumes any legal liability or responsibility for the accuracy, completeness or usefulness of any information, apparatus, product or process disclosed, or represents that its use would not infringe privately-owned rights.' No copyright is claimed. Numerical facts quoted with citation, equation and table number; no figure or text reproduced."
+  },
+  {
+   "name": "stainless_steel_304_316_vs_temperature",
+   "property": "youngs_modulus",
+   "class": "M",
+   "reason": "no US-government or openly licensed printed source of E(T) above 300 K found",
+   "source": null
+  },
+  {
+   "name": "alloys_above_300_k",
+   "property": "all",
+   "materials": [
+    "carbon steel",
+    "aluminium 5083",
+    "aluminium 6061-T6",
+    "Ti-6Al-4V",
+    "Inconel 718",
+    "Invar (Fe-36Ni)",
+    "OFHC copper (alloy record; the element tables of copper_vs_temperature exist)"
+   ],
+   "reason": "no printed table from a US-government or openly licensed source found; the NASA Materials Data Handbooks (Muraca & Whittick 1972, NTRS: public use permitted) give Ti-6Al-4V, Inconel 718 and 6061 only as figures, which may serve only as a second source; producer data sheets are excluded (owner decision)",
+   "source": null
+  },
+  {
+   "name": "ss304_cryogenic",
+   "property": "as printed: Linear expansion, Specific Heat, Thermal Conductivity, Young's Modulus",
+   "range": "4-300 K (see each table)",
+   "reason": "no independent second source: the candidates found (NBS Monograph 29, NIST Monograph 177, 'LNG Materials and Fluids' (NBS 1977), the Battelle 'Handbook on Materials for Superconducting Machinery', Touloukian/TPRC) are in the page's own reference list, hence shared (https://trc.nist.gov/cryogenics/materials/references.htm)",
+   "source": "NIST Cryogenic Material Properties, 'Material Properties: 304 Stainless (UNS S30400)'",
+   "url": "https://trc.nist.gov/cryogenics/materials/304Stainless/304Stainless_rev.htm",
+   "printed_tables": [
+    [
+     [
+      "",
+      "Thermal Conductivity",
+      "Specific Heat"
+     ],
+     [
+      "UNITS",
+      "W/(m-K)",
+      "J/(kg-K)"
+     ],
+     [
+      "a",
+      "-1.4087",
+      "22.0061"
+     ],
+     [
+      "b",
+      "1.3982",
+      "-127.5528"
+     ],
+     [
+      "c",
+      "0.2543",
+      "303.647"
+     ],
+     [
+      "d",
+      "-0.6260",
+      "-381.0098"
+     ],
+     [
+      "e",
+      "0.2334",
+      "274.0328"
+     ],
+     [
+      "f",
+      "0.4256",
+      "-112.9212"
+     ],
+     [
+      "g",
+      "-0.4658",
+      "24.7593"
+     ],
+     [
+      "h",
+      "0.1650",
+      "-2.239153"
+     ],
+     [
+      "i",
+      "-0.0199",
+      "0"
+     ],
+     [
+      "data range",
+      "4-300",
+      "4-300"
+     ],
+     [
+      "equation range",
+      "1-300",
+      "4-300"
+     ],
+     [
+      "curve fit % error relative to data",
+      "2",
+      "5"
+     ]
+    ],
+    [
+     [
+      "Curve fit equation of the form: log10 y = a+b(log10T) + c(log10T) 2 + d(log10T) 3 + e(log10T) 4 + f(log10T) 5 + g(log10T) 6 + h(log10T) 7 + i(log10T) 8 Solves as: y = 10 a+b(log10T) + c(log10T) 2 + d(log10T) 3 + e(log10T) 4 + f(log10T) 5 + g(log10T) 6 + h(log10T) 7 + i(log10T) 8 Where: Coefficients a - i are summarized in the appropriate table and T is the temperature in K (x-axis), and y is the property to solve for."
+     ]
+    ],
+    [
+     [
+      "",
+      "Young's Modulus",
+      "Young's Modulus",
+      "Linear expansion"
+     ],
+     [
+      ".Units",
+      "units: GPa",
+      "units: GPa",
+      "[(L-L293)/L293] x 105 unitless, eg. m/m"
+     ],
+     [
+      "a",
+      "2.098145E2",
+      "2.100593E2",
+      "-2.9554E2"
+     ],
+     [
+      "b",
+      "1.217019E-1",
+      "1.534883E-1",
+      "-3.9811E-1"
+     ],
+     [
+      "c",
+      "-1.146999E-2",
+      "-1.617390E-3",
+      "9.2683E-3"
+     ],
+     [
+      "d",
+      "3.605430E-4",
+      "5.117060E-6",
+      "-2.0261E-5"
+     ],
+     [
+      "e",
+      "-3.017900E-6",
+      "-6.154600E-9",
+      "1.7127E-8"
+     ],
+     [
+      "Tlow (K)",
+      ".",
+      ".",
+      "23"
+     ],
+     [
+      "f>",
+      ".",
+      ".",
+      "-300.04"
+     ],
+     [
+      "data range (K)",
+      "5-65",
+      "48-293",
+      "4-300"
+     ],
+     [
+      "equation range (K)",
+      "5-57",
+      "57-293",
+      "4-300"
+     ],
+     [
+      "curve fit % error relative to data",
+      "1",
+      "1",
+      "5"
+     ]
+    ],
+    [
+     [
+      "equation of the form:"
+     ],
+     [
+      "y = a + bT + cT 2 + dT 3 + eT 4",
+      ">T > Tlow"
+     ],
+     [
+      "y = f",
+      "T < Tlow"
+     ],
+     [
+      "solves as expected: Where: Coefficients a-e are summarized in the appropriate table and T is the temperature in K (x-axis), and y is the property to solve for."
+     ]
+    ]
+   ],
+   "redistribution": "NIST Cryogenic Material Properties pages carry no notice of their own and are not Standard Reference Data; NIST's statement for non-SRD data applies: 'This data/work was created by employees of the National Institute of Standards and Technology (NIST), an agency of the Federal Government. Pursuant to title 17 United States Code Section 105, works of NIST employees are not subject to copyright protection in the United States. This data/work may be subject to foreign copyright.'"
+  },
+  {
+   "name": "ss316_cryogenic",
+   "property": "as printed: Linear expansion, Specific Heat 1, Specific Heat 2, Thermal Conductivity, Young's Modulus",
+   "range": "4-300 K (see each table)",
+   "reason": "no independent second source: the candidates found (NBS Monograph 29, NIST Monograph 177, 'LNG Materials and Fluids' (NBS 1977), the Battelle 'Handbook on Materials for Superconducting Machinery', Touloukian/TPRC) are in the page's own reference list, hence shared (https://trc.nist.gov/cryogenics/materials/references.htm)",
+   "source": "NIST Cryogenic Material Properties, 'Material Properties: 316 Stainless'",
+   "url": "https://trc.nist.gov/cryogenics/materials/316Stainless/316Stainless_rev.htm",
+   "printed_tables": [
+    [
+     [
+      "",
+      "Thermal Conductivity",
+      "Specific Heat 1",
+      "Specific Heat 2"
+     ],
+     [
+      "UNITS",
+      "W/(m-K)",
+      "J/(kg-K)",
+      "J/(kg-K)"
+     ],
+     [
+      "a",
+      "-1.4087",
+      "12.2486",
+      "-1879.464"
+     ],
+     [
+      "b",
+      "1.3982",
+      "-80.6422",
+      "3643.198"
+     ],
+     [
+      "c",
+      "0.2543",
+      "218.743",
+      "76.70125"
+     ],
+     [
+      "d",
+      "-0.6260",
+      "-308.854",
+      "-6176.028"
+     ],
+     [
+      "e",
+      "0.2334",
+      "239.5296",
+      "7437.6247"
+     ],
+     [
+      "f",
+      "0.4256",
+      "-89.9982",
+      "-4305.7217"
+     ],
+     [
+      "g",
+      "-0.4658",
+      "3.15315",
+      "1382.4627"
+     ],
+     [
+      "h",
+      "0.1650",
+      "8.44996",
+      "-237.22704"
+     ],
+     [
+      "i",
+      "-0.0199",
+      "-1.91368",
+      "17.05262"
+     ],
+     [
+      "data range",
+      "4-300",
+      "4-300",
+      "4-300"
+     ],
+     [
+      "equation range",
+      "1-300",
+      "4-50",
+      "50-300"
+     ],
+     [
+      "curve fit % error relative to data",
+      "2",
+      "2",
+      "2"
+     ]
+    ],
+    [
+     [
+      "Curve fit equation of the form: log10 y = a+b(log10T) + c(log10T) 2 + d(log10T) 3 + e(log10T) 4 + f(log10T) 5 + g(log10T) 6 + h(log10T) 7 + i(log10T) 8 Solves as: y = 10 a+b(log10T) + c(log10T) 2 + d(log10T) 3 + e(log10T) 4 + f(log10T) 5 + g(log10T) 6 + h(log10T) 7 + i(log10T) 8 Where: Coefficients a - i are summarized in the appropriate table and T is the temperature in K (x-axis), and y is the property to solve for."
+     ]
+    ],
+    [
+     [
+      "",
+      "Young's Modulus",
+      "Young's Modulus",
+      "Linear expansion"
+     ],
+     [
+      ".Units",
+      "GPa",
+      "GPa",
+      "[(L-L293)/L293] x 105 unitless, eg. m/m"
+     ],
+     [
+      "a",
+      "2.084729E2",
+      "2.079488E2",
+      "-2.9554E2"
+     ],
+     [
+      "b",
+      "-1.358965E-1",
+      "7.394241E-2",
+      "-3.9811E-1"
+     ],
+     [
+      "c",
+      "8.368629E-3",
+      "-9.627200E-4",
+      "9.2683E-3"
+     ],
+     [
+      "d",
+      "-1.381700E-4",
+      "2.845560E-6",
+      "-2.0261E-5"
+     ],
+     [
+      "e",
+      "6.831930E-7",
+      "-3.240800E-9",
+      "1.7127E-8"
+     ],
+     [
+      "Tlow (K)",
+      ".",
+      ".",
+      "23"
+     ],
+     [
+      "f>",
+      ".",
+      ".",
+      "-300.04"
+     ],
+     [
+      "data range (K)",
+      "5-60",
+      "48-294",
+      "4-300"
+     ],
+     [
+      "equation range (K)",
+      "8-50",
+      "50-294",
+      "4-300"
+     ],
+     [
+      "curve fit % error relative to data",
+      "1",
+      "1",
+      "5"
+     ]
+    ],
+    [
+     [
+      "equation of the form:"
+     ],
+     [
+      "y = a + bT + cT 2 + dT 3 + eT 4",
+      ">T > Tlow"
+     ],
+     [
+      "y = f",
+      "T < Tlow"
+     ],
+     [
+      "solves as expected: Where: Coefficients a-e are summarized in the appropriate table and T is the temperature in K (x-axis), and y is the property to solve for."
+     ]
+    ]
+   ],
+   "redistribution": "NIST Cryogenic Material Properties pages carry no notice of their own and are not Standard Reference Data; NIST's statement for non-SRD data applies: 'This data/work was created by employees of the National Institute of Standards and Technology (NIST), an agency of the Federal Government. Pursuant to title 17 United States Code Section 105, works of NIST employees are not subject to copyright protection in the United States. This data/work may be subject to foreign copyright.'"
+  },
+  {
+   "name": "al5083_cryogenic",
+   "property": "as printed: Linear expansion, Specific Heat, Thermal Conductivity, Young's Modulus",
+   "range": "4-300 K (see each table)",
+   "reason": "no independent second source: the candidates found (NBS Monograph 29, NIST Monograph 177, 'LNG Materials and Fluids' (NBS 1977), the Battelle 'Handbook on Materials for Superconducting Machinery', Touloukian/TPRC) are in the page's own reference list, hence shared (https://trc.nist.gov/cryogenics/materials/references.htm)",
+   "source": "NIST Cryogenic Material Properties, 'Material Properties: 5083 Aluminum (UNS A95083)'",
+   "url": "https://trc.nist.gov/cryogenics/materials/5083%20Aluminum/5083Aluminum_rev.htm",
+   "printed_tables": [
+    [
+     [
+      "",
+      "Thermal Conductivity",
+      "Specific Heat"
+     ],
+     [
+      "UNITS",
+      "W/(m-K)",
+      "J/(kg-K)"
+     ],
+     [
+      "a",
+      "-0.90933",
+      "46.6467"
+     ],
+     [
+      "b",
+      "5.751",
+      "-314.292"
+     ],
+     [
+      "c",
+      "-11.112",
+      "866.662"
+     ],
+     [
+      "d",
+      "13.612",
+      "-1298.3"
+     ],
+     [
+      "e",
+      "-9.3977",
+      "1162.27"
+     ],
+     [
+      "f",
+      "3.6873",
+      "-637.795"
+     ],
+     [
+      "g",
+      "-0.77295",
+      "210.351"
+     ],
+     [
+      "h",
+      "0.067336",
+      "-38.3094"
+     ],
+     [
+      "i",
+      "0",
+      "2.96344"
+     ],
+     [
+      "data range",
+      "4-300",
+      "4-300"
+     ],
+     [
+      "equation range",
+      "1-300",
+      "4-300"
+     ],
+     [
+      "curve fit % error relative to data",
+      "1",
+      "5"
+     ]
+    ],
+    [
+     [
+      "Curve fit equation of the form: log10 y = a+b(log10T) + c(log10T) 2 + d(log10T) 3 + e(log10T) 4 + f(log10T) 5 + g(log10T) 6 + h(log10T) 7 + i(log10T) 8 Solves as: y = 10 a+b(log10T) + c(log10T) 2 + d(log10T) 3 + e(log10T) 4 + f(log10T) 5 + g(log10T) 6 + h(log10T) 7 + i(log10T) 8 Where: Coefficients a - i are summarized in the appropriate table and T is the temperature in K (x-axis), and y is the property to solve for."
+     ]
+    ],
+    [
+     [
+      "",
+      "Young's Modulus",
+      "Linear expansion"
+     ],
+     [
+      ".UNITS",
+      "GPa",
+      "[(L-L293)/L293] x 105 unitless, eg. m/m"
+     ],
+     [
+      "a",
+      "8.083212E1",
+      "-4.1277E2"
+     ],
+     [
+      "b",
+      "1.061708E-2",
+      "-3.0389E-1"
+     ],
+     [
+      "c",
+      "-3.016100E-4",
+      "8.7696E-3"
+     ],
+     [
+      "d",
+      "7.561340E-7",
+      "-9.9821E-6"
+     ],
+     [
+      "e",
+      "-6.994800E-10",
+      "0"
+     ],
+     [
+      "Tlow (K)",
+      "..",
+      "18"
+     ],
+     [
+      "f>",
+      "..",
+      "-415.45"
+     ],
+     [
+      "data range (K)",
+      "0-300",
+      "4-300"
+     ],
+     [
+      "equation range (K)",
+      "2-295",
+      "4-300"
+     ],
+     [
+      "curve fit % error relative to data",
+      "1",
+      "4"
+     ]
+    ],
+    [
+     [
+      "equation of the form:"
+     ],
+     [
+      "y = a + bT + cT 2 + dT 3 + eT 4",
+      ">T > Tlow"
+     ],
+     [
+      "y = f",
+      "T < Tlow"
+     ],
+     [
+      "solves as expected, Where: Coefficients a-e are summarized in the appropriate table and T is the temperature in K (x-axis), and y is the property to solve for."
+     ]
+    ]
+   ],
+   "redistribution": "NIST Cryogenic Material Properties pages carry no notice of their own and are not Standard Reference Data; NIST's statement for non-SRD data applies: 'This data/work was created by employees of the National Institute of Standards and Technology (NIST), an agency of the Federal Government. Pursuant to title 17 United States Code Section 105, works of NIST employees are not subject to copyright protection in the United States. This data/work may be subject to foreign copyright.'"
+  },
+  {
+   "name": "al6061_cryogenic",
+   "property": "as printed: Linear expansion, Specific Heat, Thermal Conductivity, Young's Modulus",
+   "range": "4-300 K (see each table)",
+   "reason": "no independent second source: the candidates found (NBS Monograph 29, NIST Monograph 177, 'LNG Materials and Fluids' (NBS 1977), the Battelle 'Handbook on Materials for Superconducting Machinery', Touloukian/TPRC) are in the page's own reference list, hence shared (https://trc.nist.gov/cryogenics/materials/references.htm)",
+   "source": "NIST Cryogenic Material Properties, 'Material Properties: 6061-T6 Aluminum (UNS A96061)'",
+   "url": "https://trc.nist.gov/cryogenics/materials/6061%20Aluminum/6061_T6Aluminum_rev.htm",
+   "printed_tables": [
+    [
+     [
+      "",
+      "Thermal Conductivity",
+      "Specific Heat"
+     ],
+     [
+      "UNITS",
+      "W/(m-K)",
+      "J/(kg-K)"
+     ],
+     [
+      "a",
+      "0.07918",
+      "46.6467"
+     ],
+     [
+      "b",
+      "1.0957",
+      "-314.292"
+     ],
+     [
+      "c",
+      "-0.07277",
+      "866.662"
+     ],
+     [
+      "d",
+      "0.08084",
+      "-1298.3"
+     ],
+     [
+      "e",
+      "0.02803",
+      "1162.27"
+     ],
+     [
+      "f",
+      "-0.09464",
+      "-637.795"
+     ],
+     [
+      "g",
+      "0.04179",
+      "210.351"
+     ],
+     [
+      "h",
+      "-0.00571",
+      "-38.3094"
+     ],
+     [
+      "i",
+      "0",
+      "2.96344"
+     ],
+     [
+      "data range",
+      "4-300",
+      "4-300"
+     ],
+     [
+      "equation range",
+      "1-300",
+      "4-300"
+     ],
+     [
+      "curve fit % error relative to data",
+      "0.5",
+      "5"
+     ]
+    ],
+    [
+     [
+      "Curve fit equation of the form: log10 y = a+b(log10T) + c(log10T) 2 + d(log10T) 3 + e(log10T) 4 + f(log10T) 5 + g(log10T) 6 + h(log10T) 7 + i(log10T) 8 Solves as: y = 10 a+b(log10T) + c(log10T) 2 + d(log10T) 3 + e(log10T) 4 + f(log10T) 5 + g(log10T) 6 + h(log10T) 7 + i(log10T) 8 Where: Coefficients a - i are summarized in the appropriate table and T is the temperature in K (x-axis), and y is the property to solve for."
+     ]
+    ],
+    [
+     [
+      "",
+      "Young's Modulus",
+      "Linear expansion"
+     ],
+     [
+      ".UNITS",
+      "GPa",
+      "[(L-L293)/L293] x 105 unitless, eg. m/m"
+     ],
+     [
+      "a",
+      "7.771221E1",
+      "-4.1277E2"
+     ],
+     [
+      "b",
+      "1.030646E-2",
+      "-3.0389E-1"
+     ],
+     [
+      "c",
+      "-2.924100E-4",
+      "8.7696E-3"
+     ],
+     [
+      "d",
+      "8.993600E-7",
+      "-9.9821E-6"
+     ],
+     [
+      "e",
+      "-1.070900E-9",
+      "0"
+     ],
+     [
+      "Tlow (K)",
+      ".",
+      "18"
+     ],
+     [
+      "f>",
+      ".",
+      "-415.45"
+     ],
+     [
+      "data range (K)",
+      "0-299",
+      "4-300"
+     ],
+     [
+      "equation range (K)",
+      "2-295",
+      "4-300"
+     ],
+     [
+      "curve fit % error relative to data",
+      "1",
+      "4"
+     ]
+    ],
+    [
+     [
+      "equation of the form:"
+     ],
+     [
+      "y = a + bT + cT 2 + dT 3 + eT 4",
+      ">T > Tlow"
+     ],
+     [
+      "y = f",
+      "T < Tlow"
+     ],
+     [
+      "solves as expected: Where: Coefficients a-e are summarized in the appropriate table and T is the temperature in K (x-axis), and y is the property to solve for."
+     ]
+    ]
+   ],
+   "redistribution": "NIST Cryogenic Material Properties pages carry no notice of their own and are not Standard Reference Data; NIST's statement for non-SRD data applies: 'This data/work was created by employees of the National Institute of Standards and Technology (NIST), an agency of the Federal Government. Pursuant to title 17 United States Code Section 105, works of NIST employees are not subject to copyright protection in the United States. This data/work may be subject to foreign copyright.'"
+  },
+  {
+   "name": "ti64_cryogenic",
+   "property": "as printed: Linear Expansion, Thermal Conductivity",
+   "range": "4-300 K (see each table)",
+   "reason": "no independent second source: the candidates found (NBS Monograph 29, NIST Monograph 177, 'LNG Materials and Fluids' (NBS 1977), the Battelle 'Handbook on Materials for Superconducting Machinery', Touloukian/TPRC) are in the page's own reference list, hence shared (https://trc.nist.gov/cryogenics/materials/references.htm)",
+   "source": "NIST Cryogenic Material Properties, 'Material Properties: Ti 6Al 4V (UNS R56400)'",
+   "url": "https://trc.nist.gov/cryogenics/materials/Ti6Al4V/Ti6Al4V_rev.htm",
+   "printed_tables": [
+    [
+     [
+      "",
+      "Thermal Conductivity"
+     ],
+     [
+      "UNITS",
+      "units:W/(m•K)"
+     ],
+     [
+      "a",
+      "-5107.8774"
+     ],
+     [
+      "b",
+      "19240.422"
+     ],
+     [
+      "c",
+      "-30789.064"
+     ],
+     [
+      "d",
+      "27134.756"
+     ],
+     [
+      "e",
+      "-14226.379"
+     ],
+     [
+      "f",
+      "4438.2154"
+     ],
+     [
+      "g",
+      "-763.07767"
+     ],
+     [
+      "h",
+      "55.796592"
+     ],
+     [
+      "i",
+      "0"
+     ],
+     [
+      "data range",
+      "23-300"
+     ],
+     [
+      "equation range",
+      "20-300"
+     ],
+     [
+      "curve fit % error relative to data",
+      "2"
+     ]
+    ],
+    [
+     [
+      "Curve fit equation of the form: log10 y = a+b(log10T) + c(log10T) 2 + d(log10T) 3 + e(log10T) 4 + f(log10T) 5 + g(log10T) 6 + h(log10T) 7 + i(log10T) 8 Solves as: y = 10 a+b(log10T) + c(log10T) 2 + d(log10T) 3 + e(log10T) 4 + f(log10T) 5 + g(log10T) 6 + h(log10T) 7 + i(log10T) 8 Where: Coefficients a - i are summarized in the appropriate table and T is the temperature in K (x-axis), and y is the property to solve for."
+     ]
+    ],
+    [
+     [
+      "",
+      "Linear Expansion"
+     ],
+     [
+      ".UNITS",
+      "[(L-L293)/L293] x 105 unitless, eg. m/m"
+     ],
+     [
+      "a",
+      "-1.711E2"
+     ],
+     [
+      "b",
+      "-2.140E-1"
+     ],
+     [
+      "c",
+      "4.807E-3"
+     ],
+     [
+      "d",
+      "-7.111E-6"
+     ],
+     [
+      "e",
+      "0"
+     ],
+     [
+      "Tlow (K)",
+      "24"
+     ],
+     [
+      "f>",
+      "-173.61"
+     ],
+     [
+      "data range (K)",
+      "4-300"
+     ],
+     [
+      "equation range (K)",
+      "4-300"
+     ],
+     [
+      "curve fit % error relative to data",
+      "1.5"
+     ]
+    ],
+    [
+     [
+      "equation of the form:"
+     ],
+     [
+      "y = a + bT + cT 2 + dT 3 + eT 4",
+      ">T > Tlow"
+     ],
+     [
+      "y = f",
+      "T < Tlow"
+     ],
+     [
+      "solves as expected: Where: Coefficients a-e are summarized in the appropriate table and T is the temperature in K (x-axis), and y is the property to solve for."
+     ]
+    ]
+   ],
+   "redistribution": "NIST Cryogenic Material Properties pages carry no notice of their own and are not Standard Reference Data; NIST's statement for non-SRD data applies: 'This data/work was created by employees of the National Institute of Standards and Technology (NIST), an agency of the Federal Government. Pursuant to title 17 United States Code Section 105, works of NIST employees are not subject to copyright protection in the United States. This data/work may be subject to foreign copyright.'"
+  },
+  {
+   "name": "cu_cryogenic",
+   "property": "as printed: Expansion Coefficient, Specific Heat, Thermal Conductivity RRR = 100, Thermal Conductivity RRR = 150, Thermal Conductivity RRR = 300, Thermal Conductivity RRR = 50, Thermal Conductivity RRR = 500",
+   "range": "4-300 K (see each table)",
+   "reason": "no independent second source: the candidates found (NBS Monograph 29, NIST Monograph 177, 'LNG Materials and Fluids' (NBS 1977), the Battelle 'Handbook on Materials for Superconducting Machinery', Touloukian/TPRC) are in the page's own reference list, hence shared (https://trc.nist.gov/cryogenics/materials/references.htm)",
+   "source": "NIST Cryogenic Material Properties, 'Material Properties: OFHC Copper (UNS C10100/C10200)'",
+   "url": "https://trc.nist.gov/cryogenics/materials/OFHC%20Copper/OFHC_Copper_rev1.htm",
+   "printed_tables": [
+    [
+     [
+      "",
+      "Thermal Conductivity RRR = 50",
+      "Thermal Conductivity RRR = 100",
+      "Thermal Conductivity RRR = 150",
+      "Thermal Conductivity RRR = 300",
+      "Thermal Conductivity RRR = 500"
+     ],
+     [
+      "UNITS",
+      "W/(m-K)",
+      "W/(m-K)",
+      "W/(m-K)",
+      "W/(m-K)",
+      "W/(m-K)"
+     ],
+     [
+      "a",
+      "1.8743",
+      "2.2154",
+      "2.3797",
+      "1.357",
+      "2.8075"
+     ],
+     [
+      "b",
+      "-0.41538",
+      "-0.47461",
+      "-0.4918",
+      "0.3981",
+      "-0.54074"
+     ],
+     [
+      "c",
+      "-0.6018",
+      "-0.88068",
+      "-0.98615",
+      "2.669",
+      "-1.2777"
+     ],
+     [
+      "d",
+      "0.13294",
+      "0.13871",
+      "0.13942",
+      "-0.1346",
+      "0.15362"
+     ],
+     [
+      "e",
+      "0.26426",
+      "0.29505",
+      "0.30475",
+      "-0.6683",
+      "0.36444"
+     ],
+     [
+      "f",
+      "-0.0219",
+      "-0.02043",
+      "-0.019713",
+      "0.01342",
+      "-0.02105"
+     ],
+     [
+      "g",
+      "-0.051276",
+      "-0.04831",
+      "-0.046897",
+      "0.05773",
+      "-0.051727"
+     ],
+     [
+      "h",
+      "0.0014871",
+      "0.001281",
+      "0.0011969",
+      "0.0002147",
+      "0.0012226"
+     ],
+     [
+      "i",
+      "0.003723",
+      "0.003207",
+      "0.0029988",
+      "0",
+      "0.0030964"
+     ],
+     [
+      "low range",
+      "4K",
+      "4K",
+      "4K",
+      "4K",
+      "4K"
+     ],
+     [
+      "high range",
+      "300K",
+      "300K",
+      "300K",
+      "300K",
+      "300K"
+     ],
+     [
+      "curve fit % error relative to data",
+      "2",
+      "1",
+      "2",
+      "1",
+      "2"
+     ]
+    ],
+    [
+     [
+      "For Thermal Conductivity only: Curve fit equation of the form: log10 k = (a + cT 0.5 + eT + gT 1.5 + iT 2)/(1 + bT 0.5 + dT + f T 1.5 + hT 2) solves as: k = 10 ( a + cT 0.5 + eT + g T 1.5 + iT 2 ) / ( 1+ bT 0.5 + d T + f T 1.5 + hT 2 )"
+     ]
+    ],
+    [
+     [
+      "",
+      "Specific Heat",
+      "Expansion Coefficient"
+     ],
+     [
+      "UNITS",
+      "J/(kg-K)",
+      "10-6 /K"
+     ],
+     [
+      "a",
+      "-1.91844",
+      "-17.9081289"
+     ],
+     [
+      "b",
+      "-0.15973",
+      "67.131914"
+     ],
+     [
+      "c",
+      "8.61013",
+      "-118.809316"
+     ],
+     [
+      "d",
+      "-18.996",
+      "109.9845997"
+     ],
+     [
+      "e",
+      "21.9661",
+      "-53.8696089"
+     ],
+     [
+      "f",
+      "-12.7328",
+      "13.30247491"
+     ],
+     [
+      "g",
+      "3.54322",
+      "-1.30843441"
+     ],
+     [
+      "h",
+      "-0.3797",
+      "---"
+     ],
+     [
+      "i",
+      "0",
+      "---"
+     ],
+     [
+      "data range",
+      "4-300",
+      "4-300"
+     ],
+     [
+      "equation range",
+      "4-300",
+      "4-300"
+     ],
+     [
+      "curve fit % error relative to data",
+      "10 (T T ≥ 15K)",
+      "10 (T T ≥ 50K)"
+     ]
+    ],
+    [
+     [
+      "For properties: specific heat and expansion coefficient curve fit equation of the form: Curve fit equation of the form: log10 y = a+b(log10T) + c(log10T) 2 + d(log10T) 3 + e(log10T) 4 + f(log10T) 5 + g(log10T) 6 + h(log10T) 7 + i(log10T) 8 Solves as: y = 10 a+b(log10T) + c(log10T) 2 + d(log10T) 3 + e(log10T) 4 + f(log10T) 5 + g(log10T) 6 + h(log10T) 7 + i(log10T) 8 Where: Coefficients a - i are summarized in the appropriate table and T is the temperature in K (x-axis), and y is the property to solve for."
+     ]
+    ]
+   ],
+   "redistribution": "NIST Cryogenic Material Properties pages carry no notice of their own and are not Standard Reference Data; NIST's statement for non-SRD data applies: 'This data/work was created by employees of the National Institute of Standards and Technology (NIST), an agency of the Federal Government. Pursuant to title 17 United States Code Section 105, works of NIST employees are not subject to copyright protection in the United States. This data/work may be subject to foreign copyright.'"
+  },
+  {
+   "name": "in718_cryogenic",
+   "property": "as printed: Linear Expansion, Thermal Conductivity",
+   "range": "4-300 K (see each table)",
+   "reason": "no independent second source: the candidates found (NBS Monograph 29, NIST Monograph 177, 'LNG Materials and Fluids' (NBS 1977), the Battelle 'Handbook on Materials for Superconducting Machinery', Touloukian/TPRC) are in the page's own reference list, hence shared (https://trc.nist.gov/cryogenics/materials/references.htm)",
+   "source": "NIST Cryogenic Material Properties, 'Material Properties: Inconel 718 (UNS N107718)'",
+   "url": "https://trc.nist.gov/cryogenics/materials/Iconel%20718/Inconel718_rev.htm",
+   "printed_tables": [
+    [
+     [
+      "",
+      "Thermal Conductivity"
+     ],
+     [
+      "UNITS",
+      "W/(m-K)"
+     ],
+     [
+      "a",
+      "-8.28921"
+     ],
+     [
+      "b",
+      "39.4470"
+     ],
+     [
+      "c",
+      "-83.4353"
+     ],
+     [
+      "d",
+      "98.1690"
+     ],
+     [
+      "e",
+      "-67.2088"
+     ],
+     [
+      "f",
+      "26.7082"
+     ],
+     [
+      "g",
+      "-5.7205"
+     ],
+     [
+      "h",
+      "0.51115"
+     ],
+     [
+      "i",
+      "0"
+     ],
+     [
+      "data range",
+      "6-275"
+     ],
+     [
+      "equation range",
+      "4-300"
+     ],
+     [
+      "curve fit % error relative to data",
+      "2"
+     ]
+    ],
+    [
+     [
+      "Curve fit equation of the form: log10 y = a+b(log10T) + c(log10T) 2 + d(log10T) 3 + e(log10T) 4 + f(log10T) 5 + g(log10T) 6 + h(log10T) 7 + i(log10T) 8 Solves as: y = 10 a+b(log10T) + c(log10T) 2 + d(log10T) 3 + e(log10T) 4 + f(log10T) 5 + g(log10T) 6 + h(log10T) 7 + i(log10T) 8 Where: Coefficients a - i are summarized in the appropriate table and T is the temperature in K (x-axis), and y is the property to solve for."
+     ]
+    ],
+    [
+     [
+      "",
+      "Linear Expansion"
+     ],
+     [
+      ".UNITS",
+      "[(L-L293)/L293] x 105 unitless, eg. m/m"
+     ],
+     [
+      "a",
+      "-2.368E2"
+     ],
+     [
+      "b",
+      "-2.120E-1"
+     ],
+     [
+      "c",
+      "5.497E-3"
+     ],
+     [
+      "d",
+      "-6.882E-6"
+     ],
+     [
+      "e",
+      "0"
+     ],
+     [
+      "Tlow (K)",
+      "20"
+     ],
+     [
+      "f>",
+      "-238.87"
+     ],
+     [
+      "data range (K)",
+      "4-300"
+     ],
+     [
+      "equation range (K)",
+      "4-300"
+     ],
+     [
+      "curve fit % error relative to data",
+      "1.1"
+     ]
+    ],
+    [
+     [
+      "equation of the form:"
+     ],
+     [
+      "y = a + bT + cT 2 + dT 3 + eT 4",
+      ">T > Tlow"
+     ],
+     [
+      "y = f",
+      "T < Tlow"
+     ],
+     [
+      "solves as expected: Where: Coefficients a-e are summarized in the appropriate table and T is the temperature in K (x-axis), and y is the property to solve for."
+     ]
+    ]
+   ],
+   "redistribution": "NIST Cryogenic Material Properties pages carry no notice of their own and are not Standard Reference Data; NIST's statement for non-SRD data applies: 'This data/work was created by employees of the National Institute of Standards and Technology (NIST), an agency of the Federal Government. Pursuant to title 17 United States Code Section 105, works of NIST employees are not subject to copyright protection in the United States. This data/work may be subject to foreign copyright.'"
+  },
+  {
+   "name": "invar_cryogenic",
+   "property": "as printed: Linear expansion, Specific Heat, Thermal Conductivity, Young's Modulus",
+   "range": "4-300 K (see each table)",
+   "reason": "no independent second source: the candidates found (NBS Monograph 29, NIST Monograph 177, 'LNG Materials and Fluids' (NBS 1977), the Battelle 'Handbook on Materials for Superconducting Machinery', Touloukian/TPRC) are in the page's own reference list, hence shared (https://trc.nist.gov/cryogenics/materials/references.htm)",
+   "source": "NIST Cryogenic Material Properties, 'Material Properties: Invar (Fe-36Ni) (UNS K93600)'",
+   "url": "https://trc.nist.gov/cryogenics/materials/Invar(Fe-36Ni)/Invar_rev.htm",
+   "printed_tables": [
+    [
+     [
+      "",
+      "Thermal Conductivity",
+      "Specific Heat"
+     ],
+     [
+      "UNITS",
+      "W/(m-K)",
+      "J/(kg-K)"
+     ],
+     [
+      "a",
+      "-2.7064",
+      "28.08"
+     ],
+     [
+      "b",
+      "8.5191",
+      "-228.23"
+     ],
+     [
+      "c",
+      "-15.923",
+      "777.587"
+     ],
+     [
+      "d",
+      "18.276",
+      "-1448.423"
+     ],
+     [
+      "e",
+      "-11.9116",
+      "1596.567"
+     ],
+     [
+      "f",
+      "4.40318",
+      "-1040.294"
+     ],
+     [
+      "g",
+      "-0.86018",
+      "371.2125"
+     ],
+     [
+      "h",
+      "0.068508",
+      "-56.004"
+     ],
+     [
+      "i",
+      "0",
+      "0"
+     ],
+     [
+      "data range",
+      "4-300",
+      "4-20"
+     ],
+     [
+      "equation range",
+      "4-300",
+      "4-27"
+     ],
+     [
+      "curve fit % error relative to data",
+      "2",
+      "2"
+     ]
+    ],
+    [
+     [
+      "Curve fit equation of the form: log10 y = a+b(log10T) + c(log10T) 2 + d(log10T) 3 + e(log10T) 4 + f(log10T) 5 + g(log10T) 6 + h(log10T) 7 + i(log10T) 8 Solves as: y = 10 a+b(log10T) + c(log10T) 2 + d(log10T) 3 + e(log10T) 4 + f(log10T) 5 + g(log10T) 6 + h(log10T) 7 + i(log10T) 8 Where: Coefficients a - i are summarized in the appropriate table and T is the temperature in K (x-axis), and y is the property to solve for."
+     ]
+    ],
+    [
+     [
+      "",
+      "Young's Modulus",
+      "Linear expansion"
+     ],
+     [
+      ".Units",
+      "GPa",
+      "[(L-L293)/L293] x 105 unitless, eg. m/m"
+     ],
+     [
+      "a",
+      "1.41565E2",
+      "-5.265E1"
+     ],
+     [
+      "b",
+      "2.54435E-2",
+      "1.009E-1"
+     ],
+     [
+      "c",
+      "-1.00842E-3",
+      "8.395E-4"
+     ],
+     [
+      "d",
+      "6.72797E-6",
+      "-1.973E-6"
+     ],
+     [
+      "e",
+      "-1.08230E-8",
+      "8.794E-11"
+     ],
+     [
+      "Tlow (K)",
+      ".",
+      "80"
+     ],
+     [
+      "f>",
+      ".",
+      "-40"
+     ],
+     [
+      "data range (K)",
+      "1-298",
+      "4-300"
+     ],
+     [
+      "equation range (K)",
+      "3-298",
+      "4-300"
+     ],
+     [
+      "curve fit % error relative to data",
+      "1",
+      "5"
+     ]
+    ],
+    [
+     [
+      "equation of the form:"
+     ],
+     [
+      "y = a + bT + cT 2 + dT 3 + eT 4",
+      ">T > Tlow"
+     ],
+     [
+      "y = f",
+      "T < Tlow"
+     ],
+     [
+      "solves as expected: Where: Coefficients a-e are summarized in the appropriate table and T is the temperature in K (x-axis), and y is the property to solve for."
+     ]
+    ]
+   ],
+   "redistribution": "NIST Cryogenic Material Properties pages carry no notice of their own and are not Standard Reference Data; NIST's statement for non-SRD data applies: 'This data/work was created by employees of the National Institute of Standards and Technology (NIST), an agency of the Federal Government. Pursuant to title 17 United States Code Section 105, works of NIST employees are not subject to copyright protection in the United States. This data/work may be subject to foreign copyright.'"
+  }
+ ]
+}
