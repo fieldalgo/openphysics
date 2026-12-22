@@ -3,7 +3,8 @@
 // The page's own answers for test_studio_physics2d_porous.py: reads one JSON request on stdin, runs the 2D physics
 // page modules (workspace-physics2d.mjs with the flow, conjugate heat and porous-media adapters, the session) on it and writes one
 // JSON answer on stdout. Actions:
-//   tables   {record}            -> the boundary table, balance line, value rows and warnings, as the page shows them (N3)
+//   tables   {record, instant?}  -> the boundary table, balance line, value rows and warnings, as the page shows them (N3),
+//                                  at a transient record's instant when one is given, with its words and the history
 //   check    {record}            -> {ok} or {error}: the shell's record check (S1, S2)
 //   edit     {doc, ops}          -> {doc} or {error}
 //   units                        -> the porous-media adapter's unit spellings
@@ -23,12 +24,13 @@ P.registerAdapter(F.FLOW_ADAPTER);P.registerAdapter(C0.CONJUGATE_ADAPTER);P.regi
 const S=await import(root+'workspace-physics2d-session.mjs');
 const request=JSON.parse(readFileSync(0,'utf8'));
 const SETTERS={setMedium:C.setMedium,setBoundary:C.setBoundary,setSource:C.setSource,setElementOrder:C.setElementOrder,
- setElementSize:C.setElementSize,setSubdivisions:C.setSubdivisions,setType:C.setType};
+ setElementSize:C.setElementSize,setSubdivisions:C.setSubdivisions,setType:C.setType,setInitialPressure:C.setInitialPressure,
+ setIntegration:C.setIntegration,setStudyTimes:C.setStudyTimes};
 let answer;
 const a=request.action;
 if(a==='tables'){
- const r=request.record;
- answer={boundary:P.boundaryTable(r),balance:P.balanceText(r),values:P.valueRows(r),warnings:P.warningsOf(r),
+ const r=request.instant===undefined?request.record:P.atInstant(request.record,request.instant);
+ answer={instants:P.instantsOf(request.record),time:request.instant===undefined?null:P.instantText(request.record,request.instant),history:P.historyOf(r),boundary:P.boundaryTable(r),balance:P.balanceText(r),values:P.valueRows(r),warnings:P.warningsOf(r),
   bars:r.fields.map(f=>{const m=P.fieldModel(r,f.name);return [f.name,m.min,m.max,m.flat];})};
 }else if(a==='check'){
  try{P.checkRecord(request.record);answer={ok:true};}catch(e){answer={error:e.message};}
