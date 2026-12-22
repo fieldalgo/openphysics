@@ -236,6 +236,16 @@
   "E-TEMPERATURE-NONPOSITIVE": {"severity": "error", "en": "A solved temperature is at or below 0 K.", "ko": "풀이 결과 온도가 0 K 이하."},
   "E-FORMAT": {"severity": "error", "en": "Missing or unsupported document format.", "ko": "문서 형식 표시가 없거나 지원하지 않는 형식."},
   "E-JSON": {"severity": "error", "en": "Not valid JSON (NaN, Infinity and undecodable bytes included).", "ko": "올바른 JSON이 아님(NaN, Infinity, 해독할 수 없는 바이트 포함)."},
+  "E-BIAS-LENGTHS": {"severity": "error", "en": "The contacts' voltage lists of a bias sweep have different lengths.", "ko": "바이어스 스윕에서 접촉들의 전압 목록 길이가 서로 다름.", "raised_by": ["simcase.semiconductor2d"]},
+  "E-CONTACT-MATERIAL": {"severity": "error", "en": "A contact lies on the wrong material: an ohmic contact off the semiconductor, or a gate on it.", "ko": "접촉이 잘못된 재료 위에 있음: 반도체 밖의 ohmic 접촉, 또는 반도체 위의 게이트.", "raised_by": ["simcase.semiconductor2d"]},
+  "E-CONTACT-SPAN": {"severity": "error", "en": "A contact's boundary is not a span of one side, or two contacts share a node or a boundary.", "ko": "접촉의 경계가 한 변의 구간이 아니거나, 두 접촉이 절점이나 경계를 함께 씀.", "raised_by": ["simcase.semiconductor2d"]},
+  "E-HETEROJUNCTION": {"severity": "error", "en": "Two semiconductor regions with different intrinsic carrier concentrations meet; heterojunctions are not covered.", "ko": "진성 운반자 농도가 다른 두 반도체 영역이 만남. 이종 접합은 다루지 않음.", "raised_by": ["simcase.semiconductor2d"]},
+  "E-SHAPE": {"severity": "error", "en": "A geometry feature this kind cannot mesh, or one outside the domain.", "ko": "이 종류가 메시로 만들 수 없는 형상 요소, 또는 영역 밖의 요소.", "raised_by": ["simcase.semiconductor2d"]},
+  "E-SOLVE-STOPPED": {"severity": "error", "en": "A continuation (a bias sweep) stopped at a point that did not converge; no partial result is returned.", "ko": "연속법(바이어스 스윕)이 수렴하지 않은 점에서 멈춤. 부분 결과는 돌려주지 않음.", "raised_by": ["simcase.semiconductor2d"]},
+  "E-STATISTICS": {"severity": "error", "en": "Carrier statistics the engine does not solve.", "ko": "엔진이 풀지 않는 운반자 통계.", "raised_by": ["simcase.semiconductor2d"]},
+  "E-UNREAD": {"severity": "error", "en": "A value the physics would not read (a property of the wrong region or mechanism).", "ko": "물리가 읽지 않을 값(잘못된 영역이나 메커니즘의 속성).", "raised_by": ["simcase.semiconductor2d"]},
+  "E-VALUE": {"severity": "error", "en": "The engine refused a value of the document.", "ko": "엔진이 문서의 값을 거부함.", "raised_by": ["simcase.semiconductor2d"]},
+  "W-DEGENERATE": {"severity": "warning", "en": "Doping at or above 1e25 m^-3, where Boltzmann statistics are not valid in silicon near 300 K.", "ko": "1e25 m^-3 이상의 도핑. 300 K 근처의 실리콘에서 Boltzmann 통계가 맞지 않는 범위.", "raised_by": ["simcase.semiconductor2d"]},
   "E-VALUE-FORM": {"severity": "error", "en": "A JSON value of a form the slot does not take.", "ko": "자리가 받지 않는 형태의 JSON 값.", "raised_by": ["physmat.units"]},
   "E-MATERIAL-UNKNOWN": {"severity": "error", "en": "A local material reference has no record.", "ko": "로컬 재료 참조에 해당하는 기록이 없음."},
   "E-CONTRACT": {"severity": "error", "en": "A kind-specific refusal that no unit or naming code covers.", "ko": "단위·이름 코드가 다루지 않는 문서 종류별 거부."},
@@ -6158,7 +6168,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["material", "api"],
+   "places": ["document", "material", "api"],
    "description": {"en": "Donor concentration N_D (fully ionised).", "ko": "도너 농도 N_D(완전 이온화)."}
   },
   "acceptor_concentration": {
@@ -6169,7 +6179,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["material", "api"],
+   "places": ["document", "material", "api"],
    "description": {"en": "Acceptor concentration N_A (fully ionised).", "ko": "억셉터 농도 N_A(완전 이온화)."}
   },
   "electron_concentration": {
@@ -6301,7 +6311,7 @@
    "rank": ["scalar"],
    "domain": null,
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Work-function difference phi_ms between a gate and the semiconductor; the gate holds psi = V_g - phi_ms.", "ko": "게이트와 반도체의 일함수 차 phi_ms. 게이트는 psi = V_g - phi_ms를 유지함."}
   },
   "bias_step": {
@@ -6312,7 +6322,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api"],
    "description": {"en": "Largest change of any contact voltage in one continuation step of a bias ramp.", "ko": "바이어스 램프의 한 연속 단계에서 접촉 전압이 바뀌는 최대 크기."}
   },
   "electron_current_per_depth": {
