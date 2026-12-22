@@ -1473,9 +1473,16 @@ pub fn build(
             .filter_map(|c| if c.a == i { Some(c.b) } else if c.b == i { Some(c.a) } else { None })
             .collect();
         // The body imprinted with each body it touches, in turn: its faces cut at every contact
-        // outline.
+        // outline. A contact made of whole faces (version 16 section 6.3: a region and a body it was cut
+        // from, `Contact::whole`) has no outline inside a face, so imprinting would cut nothing there.
+        let whole: Vec<usize> = meeting
+            .contacts
+            .iter()
+            .filter(|c| c.whole && (c.a == i || c.b == i))
+            .map(|c| if c.a == i { c.b } else { c.a })
+            .collect();
         let mut cut = (*body).clone();
-        for &j in &neighbours {
+        for &j in neighbours.iter().filter(|j| !whole.contains(j)) {
             let tool = bodies[j].smlib().map_err(|e| e.to_string())?;
             let next = cut.smlib().map_err(|e| e.to_string())?.imprint(&tool).map_err(|e| e.to_string())?;
             if let Some(next) = next {
