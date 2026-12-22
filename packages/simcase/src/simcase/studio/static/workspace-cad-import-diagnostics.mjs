@@ -21,6 +21,11 @@ const fmt=(x,digits=6)=>Number.isFinite(x)?Number(x.toPrecision(digits)):null;
 // The reader's warning texts that this prototype words (the worker's step.rs phrasing). Each gives
 // the solid or part it is about and a note {kind, severity, en, ko, values}.
 const PATTERNS=[
+ // an IGES file's unit (the worker's iges.rs, Global fields 14 and 15): shown as the unit read, not as a warning
+ {re:/^IGES units: flag (\d+), label "([^"]*)", ([\d.e+-]+) mm per unit$/,file:true,
+  note:m=>({kind:'units_read',severity:'info',values:{flag:num(m[1]),label:m[2],mm:num(m[3])},
+   en:`The file's lengths are in ${m[2].toLowerCase()} (${fmt(num(m[3]))} mm each); they are shown in mm.`,
+   ko:`파일의 길이 단위는 ${m[2].toLowerCase()}(1 = ${fmt(num(m[3]))} mm)이며, mm로 바꿔 보입니다.`})},
  {re:/^solid (?:'([^']*)'|#(\d+)): imported as (?:surfaces: the outer shell is not closed|an open body \(the shell is not closed\))$/,
   note:()=>({kind:'open_shell',severity:'blocks',
    en:'The shell does not close, so the solid has no inside and cannot become a body.',
@@ -79,6 +84,7 @@ export function warningNote(text){
   if(!m)continue;
   const note=p.note(m);
   if(p.part)return {solid:null,part:m[1],note};
+  if(p.file)return {solid:null,part:null,note};
   return {solid:m[1]!==undefined?{name:m[1]}:{item:num(m[2])},part:null,note};
  }
  return {solid:null,part:null,note:{kind:'reader',severity:'info',text,en:text,ko:text,verbatim:true}};
@@ -99,6 +105,8 @@ export function diagnoseReply(reply){
   const surfaces={...(m.merged?.face_types??{})};
   const mergedFaces=m.merged?.faces;
   return {...r,shells:m.shells??null,edges:m.edges??null,vertices:m.vertices??null,surfaces,
+   // stage 8b: the unit the solid was read in, where the worker knows it (IGES), and how its faces are named
+   unit:typeof s.unit==='string'?s.unit:null,names:typeof s.names==='string'?s.names:null,
    mergeable:Number.isFinite(mergedFaces)&&Number.isFinite(m.faces)?Math.max(0,m.faces-mergedFaces):null,
    sheet:!r.closed&&r.faces===1,volume_mm3:r.closed?r.volume_mm3:null,notes:[]};
  });
@@ -130,6 +138,10 @@ export function diagnoseReply(reply){
  for(const r of rows){
   if(r.sheet)r.notes.push({kind:'sheet',severity:'info',en:'A single face, not a solid: often a construction or reference surface. Leave it out.',
    ko:'솔리드가 아닌 면 하나입니다. 흔히 작도·기준면이니 빼세요.'});
+  // an IGES body sewn from trimmed surfaces is named by the translation's numbers (cad_document_v16.md section 4.6)
+  if(r.names==='translation')r.notes.push({kind:'translation_names',severity:'info',
+   en:'Sewn from trimmed surfaces: its faces are numbered by the kernel\'s translation, not by the file\'s entities, so a changed file may number them differently.',
+   ko:'다듬은 곡면을 꿰매 만든 솔리드입니다. 면 번호는 파일의 항목이 아니라 커널 번역의 번호라, 파일이 바뀌면 번호가 달라질 수 있습니다.'});
   if(r.mergeable>0)r.notes.push({kind:'mergeable',severity:'info',values:{faces:r.mergeable},
    // a fact only: joining faces (merge_faces) is not in this version (cad_document_v16.md section 5.3)
    en:`${r.mergeable} face${r.mergeable===1?' lies':'s lie'} on one surface with a neighbour.`,
@@ -172,4 +184,18 @@ export function surfacesText(row){
  if(!kinds.length)return null;
  const word=(k,n,i)=>(SURFACE_WORDS[k]??[k,k,k])[i===2?2:n===1?0:1];
  return {en:kinds.map(([k,n])=>`${n} ${word(k,n,0)}`).join(', '),ko:kinds.map(([k,n])=>`${word(k,n,2)} ${n}`).join(', ')};
+}
+
+/** The length unit the solids were read in, {en, ko}, when the worker knows it (IGES; STEP gives none):
+ * one line for the dialog's facts when every solid has the same unit, else null (each row then says its own). */
+export function unitLine({rows}){
+ const units=[...new Set(rows.map(r=>r.unit).filter(u=>typeof u==='string'))];
+ if(units.length!==1||rows.some(r=>r.unit===null))return null;
+ return {en:`length unit read: ${units[0]}, shown in mm`,ko:`읽은 길이 단위: ${units[0]}, mm로 보임`};
+}
+
+/** A row's own unit line, {en, ko}, when the solids of a file were read in different units. */
+export function rowUnit(row,{rows}){
+ if(!row.unit||unitLine({rows}))return null;
+ return {en:`read in ${row.unit}`,ko:`${row.unit}로 읽음`};
 }
