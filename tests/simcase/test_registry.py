@@ -47,6 +47,7 @@ BUILTIN = {
     "em.transient_eddy3d": {"em.transient_eddy3d"},
     "porous2d": {"flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"},
     "frame3d": {"mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"},
+    "thermal_phase_change2d": {"thermal.phase_change2d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -104,6 +105,7 @@ def test_stage_refusals_keep_their_messages():
         "electrochemistry2d": "{stage} is not a stage of the electrochemistry types; use run(document)",
         "porous2d": "{stage} is not a stage of the porous-media kinds; use run(document)",
         "frame3d": "{stage} is an EM 2D stage; use run(document) for the frame types",
+        "thermal_phase_change2d": "{stage} is an EM 2D stage; use run(document) for thermal.phase_change2d",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -116,7 +118,7 @@ def test_stage_refusals_keep_their_messages():
         "flow3d", "em.electrostatics3d", "mechanics_nonlinear3d", "em_induction_heating3d",
         "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell",
         "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d", "porous2d",
-        "frame3d"]
+        "frame3d", "thermal_phase_change2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -179,8 +181,8 @@ def test_unknown_type_error_lists_every_registered_type():
     data["physics"]["em1"]["type"] = "no.such.type"
     listed = sorted(registry.physics_types())
     # 49 until the two electrochemistry types, 51 until the three porous-media types, 54 until the three frame types,
-    # 57 until mechanics.finite_strain_plasticity3d
-    assert len(listed) == 58
+    # 57 until mechanics.finite_strain_plasticity3d, 58 until thermal.phase_change2d
+    assert len(listed) == 59
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
