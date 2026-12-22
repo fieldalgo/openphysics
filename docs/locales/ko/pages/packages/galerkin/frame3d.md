@@ -44,6 +44,10 @@ r.reaction_force[0], r.reaction_moment[0]
   - 주어진 하중의 정해석이 부재마다 축력 N(x)를 정합니다.
   - 문제는 (K + λ K_G) φ = 0이고, K_G = ∫ N (v'ᵀv' + w'ᵀw') dx + ∫ N (Ip/A) θx'ᵀθx' dx입니다. 둘째 항이 이중
     대칭 기둥의 순수 비틀림 좌굴 P = G J A/Ip를 줍니다.
+  - 이 비틀림 계수는 **중복**됩니다: 균일 축력에서 부재의 모든 비틀림 형상이 같은 λ를 가지며, 자유 비틀림
+    미지수마다 하나씩입니다. 비틀림 하중이 더 낮은 단면(얇은 벽 열린 단면)에서는 처음 모드들이 모두 비틀림이 되어
+    굽힘 하중을 가릴 수 있습니다. 굽힘 하중을 얻으려면 부재의 자유 비틀림 미지수보다 많은 모드를 요청해
+    `torsion_energy_fraction`(비틀림 ≈ 1, 굽힘 ≈ 0)을 읽거나, 비틀림 항을 빼는 `torsional_buckling=False`를 주세요.
   - **빠진 것:**
     - 굽힘 모멘트의 기하 항, 그래서 횡-비틀림 좌굴이 없습니다;
     - 뒤틀림 강성, 그래서 I형처럼 열린 단면의 순수 비틀림 좌굴을 낮게 봅니다(Vlasov 뒤틀림이 이를 높입니다);
@@ -79,6 +83,7 @@ r.reaction_force[0], r.reaction_moment[0]
 | `temperature_gradient` | {부재: (∂T/∂y, ∂T/∂z)} 국소 축의 단면 가로 방향 K/m. 더운 쪽이 늘어나므로 부재는 그 반대쪽으로 휩니다: 열 곡률 κz = −α ∂T/∂y, κy = +α ∂T/∂z |
 | `stations` | 단면력을 보고하는 부재별 점의 개수(기본 11) |
 | `mode_count` | 원하는 모드 또는 좌굴 계수의 개수 |
+| `torsional_buckling` | 좌굴만: 축력 비틀림 항을 넣음(기본 `True`); `False`면 굽힘 계수만 |
 
 **`FrameResult`가 담는 것:**
 - `displacement`, `rotation` (N, 3)과 부재마다 국소 축 행 x̂, ŷ, ẑ인 `frame` (M, 3, 3);
@@ -140,6 +145,7 @@ Haswell과 SkylakeX에서 결과가 같습니다.
 | B1 | Euler 좌굴 L/h = 5000, 요소 64개, 네 끝 조건 | ≤ 2.7e-7(기준 1e-6) |
 | B2 | Engesser 좌굴(refsol) L/h = 5, 요소 64·128개 사이 차수와 Richardson | 차수 2.000, Richardson ≤ 1.0e-8(기준 1e-5) |
 | B3 | 얇은 플랜지 I 기둥의 순수 비틀림 좌굴 P = G J A/Ip, 요소 4·32개; 휨 모드가 먼저인 관 | ≤ 1e-10; torsion_energy_fraction ≥ 0.999, ≤ 1e-3 |
+| B3, 사후 | 그 I 기둥, 요소 16개: 처음 15개 계수는 중복된 비틀림 계수; 가장 낮은 굽힘 하중은 항이 있으면 모드 16, `torsional_buckling=False`면 모드 1 | 1e-10까지 같음; torsion_energy_fraction ≤ 1e-3; Engesser(강축)와 1.5e-3 안 |
 | C1 | 직사각형 J를 Timoshenko와 Goodier의 β(b/h = 1, 2, 4, 10)와 비교; 원과 관 | 인쇄 자릿수; ≤ 1e-14 |
 | X1 | 가는 외팔보(L/h = 20)를 `galerkin.elasticity3d` P2 고체(40 × 2 × 2, 80 × 4 × 4)와 비교 | 보가 세밀한 고체보다 0.40 % 큼(기준 1 %); 고체 변화 0.15 % |
 | T1 | 트러스 부재와 온도를 뺀 S5 골조를 저장한 PyNite 3.3.0 값과 비교(Euler–Bernoulli 부재; 여기서 κ = 1e9) | 변위, 회전, 부재 끝단력 ≤ 1e-8 |
