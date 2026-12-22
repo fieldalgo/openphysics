@@ -24,7 +24,8 @@ HEIGHT = 1e-7
 
 def test_g9_against_stored_devsim():
     ref = load_reference(HERE / "devsim_erf_diode_1d.json")
-    assert ref.record["consumers"] == ["tests/galerkin/test_crosscheck_devsim_diode.py"]
+    assert ref.record["consumers"] == ["tests/galerkin/test_crosscheck_devsim_diode.py",
+                                      "tests/simcase/test_crosscheck_semiconductor2d_devsim.py"]
     inputs = ref.inputs
     device, doping, material = inputs["device"], inputs["doping"], inputs["material"]
     mesh = layered_rectangle_mesh(device["layers_m"], HEIGHT, device["divisions"], 1)
