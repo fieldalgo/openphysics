@@ -486,6 +486,7 @@ def test_f6_studios_size_bound_is_refused_before_solving(client):
     assert answer["ok"] and not answer["runnable"]
     refusal = answer["run_refusal"]
     assert refusal["path"] == "geometry.frame.subdivision_count" and f"at most {fr.N_RUN}" in refusal["detail"]
+    assert "simcase.run" in refusal["detail"] and "python -m simcase run" in refusal["detail"]
     run_id, status = c.done(client, doc)
     assert status["status"] == "failed" and status["error"]["path"] == refusal["path"]
     assert status["error"]["detail"] == refusal["detail"]
