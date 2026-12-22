@@ -530,6 +530,11 @@ kept mesh as the other kinds. None has a temperature: Studio writes its one phys
   (*field: stress_xx is kept at the end of the load path only; ask for step 4*). A query refuses
   `step` outside the range (*step: 1 to 4*), `step` on any kind without load steps (*step: a
   mechanics.contact3d run has no load steps*), and `mode` on these three kinds.
+- **Held load paths.** The finished runs of the kinds with a history per load factor (plasticity, large
+  deformation, frictional contact) are capped at 512 MiB held in server memory together
+  (`heat3d_runs.HELD_STEP_BYTES`), counting every array of each result. The oldest go first and the
+  newest is always kept. A run that goes is answered like one past the newest 10: the page keeps its
+  record (the last step, the tables) and offers Recompute for another step, a cut, a probe or an export.
 - **Records.** `mechanics-contact3d-run-v1`, `mechanics-plasticity3d-run-v1` and
   `mechanics-hyperelasticity3d-run-v1` keep, at the end of the path, `u` per surface node and the von
   Mises stress per surface triangle, as Structure's, and the kind's own field: `contact_pressure` per
