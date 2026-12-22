@@ -129,7 +129,7 @@
 //    box_missing_face.step is imported with a repair that covers its missing face, in one history entry (a closed
 //    box of 1,000 mm³); the repair's gap edited in the tree is previewed, applied and undone; a second repair that
 //    needs nothing says so and needs no confirmation; sewing the lifted box at its estimate (above the body's tolerance,
-//    Q14) is refused by the kernel's stitch, in words that say what to try.
+//    within the bound Q14 excuses) imports it, and the tree says the tolerance grew, in English and Korean.
 // SX version 16 sections 5.1, 5.2, 6.1 and 6.2 on a worker that builds all four: a plate's holes, fillets and chamfer
 //    found as groups, one kept and the rest applied after the confirmation; a hole the kernel cannot remove named in
 //    the refusal and kept by the button below it; a box enclosure around a cube; the cavity of a hollow box's one void
@@ -2172,7 +2172,8 @@ try {
     result.importUndone = await tree();
     await tab.screenshot({path: join(out, 'sq-repair.png')});
     await tab.close();
-    // sewing at the listing's estimate of the box with its top lifted 0.05 mm: refused invalid in this version (Q14)
+    // sewing at the listing's estimate of the box with its top lifted 0.05 mm: the tolerance it leaves (twice the gap) is
+    // within the bound the contract excuses (Q14), so the box is imported and the tree says the tolerance grew
     let lifted = null;
     try {
       lifted = execFileSync(process.env.PYTHON ?? 'python3', ['-c', ['import sys', 'from test_studio_cad_open_shells import lifted_top',
@@ -2192,10 +2193,12 @@ try {
       await t2.click('#cad-step-import').catch(() => {});
       await t2.waitForFunction(s0 => document.getElementById('file-status').textContent !== s0, initial, {timeout: 180000}).catch(() => {});
       await t2.waitForTimeout(1500);
-      result[`sewn_${lang}`] = await t2.evaluate(() => (document.body.innerText.match(/^.*(cannot repair the body|바디를 고치지 못합니다).*$/m) ?? [null])[0]);
+      await t2.waitForSelector('li[data-kind="repair"] ul.cad-repair-report', {timeout: 60000}).catch(() => {});
+      result[`sewn_${lang}`] = await t2.evaluate(() => ({tree: [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span[translate="no"]')].map(s => s.textContent),
+        report: [...document.querySelectorAll('li[data-kind="repair"] ul.cad-repair-report li')].map(li => li.textContent)}));
       await t2.close();
     }
-    check('SQ repair on the worker: no offer for a surface model; a missing face covered as imported, in one entry; an edit previewed, applied and undone; a repair that needs nothing says so; sewing above the body tolerance refused in words that say what to try',
+    check('SQ repair on the worker: no offer for a surface model; a missing face covered as imported, in one entry; an edit previewed, applied and undone; a repair that needs nothing says so; sewing above the body tolerance, within the excused bound, imports the box and says the tolerance grew',
       result.surfaceOffers === 0
       && result.offer === ' Import with a repair that covers its missing face with a new flat face (if the shell does not close, the import is refused)'
       && result.imported.tree.length === 2 && /^import\d+ · body\d+ “box” from box_missing_face\.step/.test(result.imported.tree[0]) && /^Undo: Import a solid from box_missing_face\.step/.test(result.imported.undo ?? '')
@@ -2206,8 +2209,9 @@ try {
       && /gaps up to 0\.01 mm/.test(result.undone?.[1] ?? '')
       && result.nothing?.report?.[0]?.startsWith('Nothing to repair: the body was closed and valid.') && result.nothing.confirm === false && result.nothing.apply === false
       && result.added?.length === 3 && result.addUndone?.length === 2 && result.importUndone?.length === 0
-      && /^Feature repair\d+ is refused: the CAD kernel cannot repair the body\. Try a smaller gap or Cover missing faces, or fix the part in the CAD program that wrote it\./.test(result.sewn_en ?? '')
-      && /CAD 커널이 바디를 고치지 못합니다\. 틈을 줄이거나 빠진 면 덮기를 쓰거나/.test(result.sewn_ko ?? ''),
+      && result.sewn_en?.tree?.length === 2 && /^repair\d+ · repair body3 · gaps up to 0\.05 mm$/.test(result.sewn_en.tree[1])
+      && result.sewn_en.report.includes('The tolerance where it was sewn grew to 0.1 mm.')
+      && result.sewn_ko?.report?.includes('꿰맨 자리의 공차가 0.1 mm로 커졌습니다.'),
       result);
   }
 
