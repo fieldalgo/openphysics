@@ -515,6 +515,69 @@ try {
       && /^Blue .+ K — Red .+ K · colour scale over the surface of the bodies shown \(body7\); the whole run: .+ K$/.test(sb.jTemperature ?? '') && sb.jCanvas, sb);
   }
 
+  // ---- AM: what the conditions asked for and what the mesh gave them (section 16, track H), on a cylinder of radius
+  // 1 mm meshed at 2 mm: a flux on its round end, a convection on its side and a source in it come out smaller; a run
+  // reopened from its session asks the server for the same table ----
+  {
+    const R = 1, H = 2;
+    const doc = {format: 'openphysics-cad', version: 16, name: 'Cylinder', unit: 'mm', next_id: 50, files: [], workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', arcs: [], points: [{id: 's-c', xy: [0, 0]}], lines: [], circles: [{id: 's-o', center: 's-c', r: R}],
+        constraints: [{id: 's-at', kind: 'origin', point: 's-c'}, {id: 's-r', kind: 'radius', curve: 's-o', value: R}]},
+        {op: 'extrude', id: 'extrude1', sketch: 'sketch1', body: 'body1', operation: 'new', depth: H, flip: false}],
+      materials: [{id: 'mat1', name: 'M', thermal_conductivity: 100}], bodies: [{body: 'body1', material: 'mat1', heat_source_density: 1e8}],
+      interfaces: [], conditions: [], studies: []};
+    const am = {};
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    const table = await tab.evaluate(async d => (await (await fetch('/api/model3d/cad/replay', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({doc: d})})).json()).bodies?.[0]?.face_table ?? [], doc);
+    const plane = f => f.surface === 'plane', low = table.filter(f => plane(f) && Math.abs(f.centroid_mm[2]) < 1e-9), top = table.filter(f => plane(f) && Math.abs(f.centroid_mm[2] - H) < 1e-9);
+    const side = table.filter(f => !low.includes(f) && !top.includes(f)), refs = l => l.map(f => f.reference);
+    doc.conditions = [{id: 'bc1', kind: 'fixed_temperature', kelvin: 300, faces: refs(low), unresolved: []},
+      {id: 'bc2', kind: 'heat_flux', flux: 1e5, faces: refs(top), unresolved: []},
+      {id: 'bc3', kind: 'convection', coefficient: 50, ambient_kelvin: 280, faces: refs(side), unresolved: []}];
+    await tab.setInputFiles('#session-file', {name: 'cylinder.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+    await tab.waitForSelector('#cad-heat-run', {timeout: 120000}).catch(() => {});
+    await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '2').catch(() => {});
+    await tab.waitForTimeout(800);
+    await tab.click('#cad-heat-run').catch(() => {});
+    await tab.waitForSelector('#cad-results .cad-amounts li', {timeout: 300000}).catch(() => {});
+    const lines = () => tab.evaluate(() => [...document.querySelectorAll('#cad-results > .cad-amounts li')].map(li => [li.dataset.condition ?? li.dataset.body, li.textContent]));
+    am.run = await lines();
+    await tab.screenshot({path: join(out, 'condition-amounts.png')});
+    // the session with its run, opened again: the record has no amounts, the server is asked
+    const done = tab.waitForEvent('download', {timeout: 60000}).catch(() => null);
+    await tab.click('#file-menu-button'); await tab.click('#menu-export'); await tab.click('#menu-export-session');
+    const asked = await tab.waitForSelector('#save-name-dialog[open], #download-again[open]', {timeout: 3000}).then(h => h.evaluate(d => d.id), () => null);
+    if (asked) await tab.click(asked === 'save-name-dialog' ? '#save-name-download' : '#download-again-confirm');
+    const d = await done;
+    const session = d ? await readFile(await d.path(), 'utf8') : null;
+    await tab.close();
+    if (session) {
+      const again = await browser.newPage({viewport: {width: 1440, height: 900}});
+      again.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      again.on('pageerror', e => errors.push(String(e)));
+      const posted = [];
+      again.on('request', q => { if (q.url().endsWith('/api/model3d/cad/amounts')) posted.push(q.method()); });
+      await again.goto(base + '/workspace?fresh=1&lang=ko'); await again.waitForTimeout(800);
+      await again.setInputFiles('#session-file', {name: 'cylinder-runs.json', mimeType: 'application/json', buffer: Buffer.from(session)});
+      await again.waitForSelector('#cad-results .cad-amounts li', {timeout: 120000}).catch(() => {});
+      am.reopened = await again.evaluate(() => [...document.querySelectorAll('#cad-results > .cad-amounts li')].map(li => [li.dataset.condition ?? li.dataset.body, li.textContent]));
+      am.posted = posted;
+      await again.close();
+    }
+    const pct = t => { const m = t.match(/([\d.]+) (?:W|mm²) of the ([\d.]+) (?:W|mm²)/); return m ? Number(m[1]) / Number(m[2]) : null; };
+    check('AM a flux on a round end, a convection on a round side and a source in a round body name what the mesh gave them; a reopened run asks the server, in Korean',
+      JSON.stringify(am.run?.map(([k]) => k)) === '["bc2","bc3","body1"]'
+      && /^bc2 \(heat flux\): [\d.]+ W of the 0\.314\d? W asked went in: round faces are meshed as polygons\.$/.test(am.run[0][1]) && pct(am.run[0][1]) < 0.99
+      && /^bc3 \(convection\): its faces are meshed with [\d.]+ mm² of the 12\.57 mm² they have/.test(am.run[1][1]) && pct(am.run[1][1]) < 0.99
+      && /^body1 \(heat source\): [\d.]+ W of the 0\.6283 W asked is generated/.test(am.run[2][1])
+      && JSON.stringify(am.reopened?.map(([k]) => k)) === '["bc2","bc3","body1"]' && /^bc2\(열유속\): 0\.314\d? W 중 [\d.]+ W가 들어감: 둥근 면이 다각형으로 메시됨\.$/.test(am.reopened[0][1])
+      && am.posted?.length === 1, am);
+  }
+
   // ---- CC: stage 7c contact rows, the warning before a run and Replace of a STEP file ----
   const contacts = await page.evaluate(async () => {
     const C = await import('/workspace-assets/workspace-cad-contacts.mjs');
