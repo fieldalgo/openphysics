@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-from cad_iges_cards import MIRROR_FORMS, assembly, box, half_cylinder, revolved_cone, revolved_cylinder, sewn_box  # noqa: E402
+from cad_iges_cards import MIRROR_FORMS, assembly, box, half_cylinder, revolved_cone, revolved_cylinder, sewn_box, sewn_cylinder  # noqa: E402
 
 from simcase.studio import cad_replay  # noqa: E402
 
@@ -422,3 +422,38 @@ def test_arcs_written_under_a_mirror_frame_join_their_faces_the_right_way_round(
     result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="half.igs"))
     assert result["ok"], result
     assert result["bodies"][0]["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
+
+
+def test_a_full_circle_written_against_its_loop_is_read_the_way_its_parameter_curve_runs(worker):
+    """A cylinder of three trimmed surfaces whose side's model-space loop has its bottom full circle written
+    counter-clockwise, against the loop, the loop's direction given by the parameter-space curve, as OCCT
+    writes it. The kernel turns the pieces of a loop to run on by their ends, and a full circle, which has no
+    ends to go by, kept its written direction: the side wound twice around its surface and was left out (on
+    NIST CTC-03 a hole wall's full circle met its plate the wrong way round, SmBrep Test #98). The worker
+    reads such a circle the way its parameter-space piece runs, and says so: the cylinder reads closed with
+    its volume and area, and replays."""
+    text, made = sewn_cylinder()
+    reply = iges_list(worker, text)
+    assert reply["ok"], reply
+    [solid] = reply["solids"]
+    assert (solid["naming"], solid["closed"], solid["faces"], solid["measure_reliable"]) == ("translation", True, 3, True), reply["warnings"]
+    assert solid["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
+    assert solid["measure"]["area"] == pytest.approx(made["area"], rel=1e-12)
+    note = f"IGES DE {made['cos']}: the full circle DE {made['bottom']} of its model-space curve runs against its parameter-space curve"
+    assert sum(w.startswith(note) for w in reply["warnings"]) == 1, reply["warnings"]
+    assert not any("one bound" in w or "winding" in w or "left out" in w for w in reply["warnings"]), reply["warnings"]
+    result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="cylinder.igs"))
+    assert result["ok"], result
+    assert result["bodies"][0]["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
+
+
+def test_a_full_circle_written_with_its_loop_is_left_as_written(worker):
+    """The same cylinder with its side's bottom circle written the way the loop runs: nothing to turn, no
+    note, and it reads closed with the cylinder's volume."""
+    text, made = sewn_cylinder(bottom_with_loop=True)
+    reply = iges_list(worker, text)
+    assert reply["ok"], reply
+    [solid] = reply["solids"]
+    assert (solid["closed"], solid["faces"]) == (True, 3), reply["warnings"]
+    assert solid["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
+    assert not any("runs against its parameter-space curve" in w for w in reply["warnings"]), reply["warnings"]

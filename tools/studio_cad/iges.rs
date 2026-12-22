@@ -225,6 +225,7 @@ pub fn prepare(text: &str) -> Result<Prepared, Error> {
     let des = directory(&cards);
     let mut edits = Edits::new(&des);
     mirrored_arcs(&cards, p_start, &des, delim, rdelim, &mut edits, &mut notes);
+    closed_pieces(&cards, p_start, &des, delim, rdelim, &mut edits, &mut notes);
     edits.apply(&mut cards, &des, delim, rdelim);
     let p_start = cards.iter().position(|l| l.as_bytes().get(72) == Some(&b'P')).unwrap_or(cards.len());
     let des = directory(&cards);
@@ -292,7 +293,7 @@ struct Edits {
     /// (DE, new type, new form, the record's tokens, its type first, a new transform DE if any)
     rewrites: Vec<(usize, i64, i64, Vec<String>, Option<usize>)>,
     /// (the entry to copy, the record's tokens, a new transform DE if any, a new form if any): the
-    /// k-th gets DE `first_new + 2k`
+    /// k-th gets DE `first_new + 2k`; its type is the record's first token
     copies: Vec<(usize, Vec<String>, Option<usize>, Option<i64>)>,
     first_new: usize,
 }
@@ -347,7 +348,9 @@ impl Edits {
             let de = self.first_new + 2 * k;
             let (first, n) = put(de, tokens, &mut new_p);
             let (mut one, mut two) = (cards[e.second - 1].clone(), cards[e.second].clone());
-            one.replace_range(8..16, &format!("{first:>8}"));
+            let typ: i64 = tokens.first().and_then(|t| t.parse().ok()).unwrap_or(0);
+            one.replace_range(0..16, &format!("{typ:>8}{first:>8}"));
+            two.replace_range(0..8, &format!("{typ:>8}"));
             if let Some(x) = xform {
                 one.replace_range(48..56, &format!("{x:>8}"));
             }
@@ -417,6 +420,159 @@ fn mirrored_arcs(cards: &[String], p_start: usize, des: &[Entry], delim: char, r
         p[1] = format!("{:?}", -zt);
         notes.push(format!("IGES DE {}: a circular arc under a mirror frame read under a proper frame (DE {frame})", e.seq));
         edits.rewrites.push((e.seq, 100, e.form, p, Some(frame)));
+    }
+}
+
+/// A curve on a surface (142) gives its curve twice, in the surface's parameter space (B) and in
+/// model space (C), piece for piece. The kernel takes C and turns its pieces to run on from one
+/// another by their ends; a closed piece (a full circle) has no ends to go by and keeps the
+/// direction it is written in. Some writers (OCCT) write every piece of C in its own direction and
+/// leave the loop's direction to B, so a full circle the loop runs the other way round is read
+/// backwards: the face winds wrongly and is left out, or meets its neighbour the wrong way round
+/// (NIST CTC-03 written by OCCT: a hole wall's full circle, SMLib's check failing the solid).
+///
+/// On a surface of revolution (120) the loop's turn about the axis along a closed piece is the sign
+/// of the angle's change along its B piece, times the handedness of the surface's frame. A closed
+/// circular arc (100) of C that turns the other way about the axis is replaced, in that C only, by
+/// the same circle turning the other way: a copy under its frame times diag(1, -1, -1) with y and
+/// ZT negated, M' (x, -y, -ZT) = M (x, y, ZT) along the opposite turn (diag(1, -1, 1) and y alone
+/// when its frame mirrors, so that the copy's frame is proper).
+fn closed_pieces(cards: &[String], p_start: usize, des: &[Entry], delim: char, rdelim: char, edits: &mut Edits, notes: &mut Vec<String>) {
+    let by_seq: HashMap<usize, &Entry> = des.iter().map(|e| (e.seq, e)).collect();
+    let rec = |e: &Entry| parameters(cards, p_start, e, delim, rdelim);
+    let num = |v: &[String], k: usize| v.get(k).and_then(|s| real(s));
+    let ptr = |v: &[String], k: usize| v.get(k).and_then(|s| s.parse::<usize>().ok()).and_then(|s| by_seq.get(&s).copied());
+    let det3 = |m: &[[f64; 4]; 3]| {
+        m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+            + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+    };
+    let then = |outer: &[[f64; 4]; 3], inner: &[[f64; 4]; 3]| -> [[f64; 4]; 3] {
+        let mut out = [[0.0; 4]; 3];
+        for i in 0..3 {
+            for j in 0..4 {
+                out[i][j] = (0..3).map(|k| outer[i][k] * inner[k][j]).sum::<f64>() + if j == 3 { outer[i][3] } else { 0.0 };
+            }
+        }
+        out
+    };
+    let own = |seq: usize| own_matrix(cards, p_start, &by_seq, seq, delim, rdelim);
+    // the trimmed surface (144) that each curve on a surface bounds
+    let mut user: HashMap<usize, usize> = HashMap::new();
+    for e in des.iter().filter(|e| e.typ == 144) {
+        let p = rec(e);
+        let n2 = num(&p, 3).unwrap_or(0.0).max(0.0) as usize;
+        for k in std::iter::once(4).chain(5..5 + n2.min(10_000)) {
+            if let Some(c) = ptr(&p, k) {
+                user.entry(c.seq).or_insert(e.seq);
+            }
+        }
+    }
+    let pieces = |e: &Entry| -> Vec<usize> {
+        if e.typ == 102 {
+            let p = rec(e);
+            let n = num(&p, 1).unwrap_or(0.0).max(0.0) as usize;
+            (0..n.min(10_000)).filter_map(|k| p.get(2 + k).and_then(|s| s.parse().ok())).collect()
+        } else {
+            vec![e.seq]
+        }
+    };
+    for cos in des.iter().filter(|e| e.typ == 142) {
+        let p = rec(cos);
+        let (Some(surface), Some(b), Some(c), Some(&face)) = (ptr(&p, 2), ptr(&p, 3), ptr(&p, 4), user.get(&cos.seq)) else { continue };
+        if surface.typ != 120 {
+            continue;
+        }
+        let sp = rec(surface);
+        let Some(axis) = ptr(&sp, 1).filter(|a| a.typ == 110) else { continue };
+        let (bp, cp) = (pieces(b), pieces(c));
+        if bp.len() != cp.len() {
+            continue;
+        }
+        let face_m = own(face);
+        let surf_m = then(&face_m, &own(surface.seq));
+        let handed = det3(&surf_m).signum();
+        let ap = rec(axis);
+        let (Some(a), Some(z)) = ((1..4).map(|k| num(&ap, k)).collect::<Option<Vec<f64>>>(), (4..7).map(|k| num(&ap, k)).collect::<Option<Vec<f64>>>()) else { continue };
+        let axis_m = then(&surf_m, &own(axis.seq));
+        let o = apply(&axis_m, [a[0], a[1], a[2]]);
+        let top = apply(&axis_m, [z[0], z[1], z[2]]);
+        let d = [top[0] - o[0], top[1] - o[1], top[2] - o[2]];
+        let curve_m = then(&face_m, &own(cos.seq));
+        let mut replaced: Vec<(usize, usize)> = Vec::new();
+        for (k, (&bk, &ck)) in bp.iter().zip(&cp).enumerate() {
+            let (Some(be), Some(ce)) = (by_seq.get(&bk), by_seq.get(&ck)) else { continue };
+            if ce.typ != 100 {
+                continue;
+            }
+            let q = rec(ce);
+            let Some(v) = (1..8).map(|i| num(&q, i)).collect::<Option<Vec<f64>>>() else { continue };
+            let (zt, cx, cy, sx, sy, ex, ey) = (v[0], v[1], v[2], v[3], v[4], v[5], v[6]);
+            let r = (sx - cx).hypot(sy - cy);
+            if !(r > 0.0) || (ex - sx).hypot(ey - sy) > 1e-9 * (1.0 + r) {
+                continue; // not a full circle
+            }
+            // the B piece's ends in (u, v)
+            let bq = rec(be);
+            let ends = match be.typ {
+                110 => (num(&bq, 2), num(&bq, 5)),
+                100 => (num(&bq, 5), num(&bq, 7)),
+                126 => {
+                    let kk = num(&bq, 1).unwrap_or(0.0) as usize;
+                    let m = num(&bq, 2).unwrap_or(0.0) as usize;
+                    let at = 7 + (kk + m + 2) + (kk + 1);
+                    (num(&bq, at + 1), num(&bq, at + 3 * kk + 1))
+                }
+                _ => (None, None),
+            };
+            let (Some(v0), Some(v1)) = ends else { continue };
+            let dv = v1 - v0;
+            if !(dv.abs() > 1e-9) {
+                continue;
+            }
+            let loop_turn = dv.signum() * handed;
+            let cm = then(&curve_m, &own(ce.seq));
+            let a0 = (sy - cy).atan2(sx - cx);
+            let p0 = apply(&cm, [sx, sy, zt]);
+            let p1 = apply(&cm, [cx + r * (a0 + std::f64::consts::FRAC_PI_2).cos(), cy + r * (a0 + std::f64::consts::FRAC_PI_2).sin(), zt]);
+            let (w0, w1) = ([p0[0] - o[0], p0[1] - o[1], p0[2] - o[2]], [p1[0] - o[0], p1[1] - o[1], p1[2] - o[2]]);
+            let cr = [w0[1] * w1[2] - w0[2] * w1[1], w0[2] * w1[0] - w0[0] * w1[2], w0[0] * w1[1] - w0[1] * w1[0]];
+            let circle_turn = (cr[0] * d[0] + cr[1] * d[1] + cr[2] * d[2]).signum();
+            if circle_turn == 0.0 || circle_turn == loop_turn {
+                continue;
+            }
+            // the same circle the other way round, under a proper frame: its own frame M times
+            // diag(1, -1, -1) (y and ZT negated), or diag(1, -1, 1) when M mirrors (y negated)
+            let m = own(ce.seq);
+            let zs = if det3(&m) < 0.0 { 1.0 } else { -1.0 };
+            let mut frame = vec!["124".to_string()];
+            for row in &m {
+                frame.extend([row[0], -row[1], zs * row[2], row[3]].map(|x| format!("{x:?}")));
+            }
+            let f = edits.copy(ce.seq, frame, Some(0), Some(0));
+            let tokens: Vec<String> = std::iter::once("100".to_string()).chain([zs * zt, cx, -cy, sx, -sy, ex, -ey].map(|x| format!("{x:?}"))).collect();
+            let copy = edits.copy(ce.seq, tokens, Some(f), Some(0));
+            replaced.push((k, copy));
+            notes.push(format!(
+                "IGES DE {}: the full circle DE {} of its model-space curve runs against its parameter-space curve; read the other way round (DE {copy})",
+                cos.seq, ce.seq
+            ));
+        }
+        if replaced.is_empty() {
+            continue;
+        }
+        if c.typ == 102 {
+            let mut record = rec(c);
+            for (k, copy) in replaced {
+                if let Some(slot) = record.get_mut(2 + k) {
+                    *slot = copy.to_string();
+                }
+            }
+            edits.rewrites.push((c.seq, 102, c.form, record, None));
+        } else if let Some((_, copy)) = replaced.first() {
+            let mut record = p.clone();
+            record[4] = copy.to_string();
+            edits.rewrites.push((cos.seq, 142, cos.form, record, None));
+        }
     }
 }
 
