@@ -1029,7 +1029,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["document", "api"],
+   "places": ["document", "api", "result"],
    "symbols": ["dt"],
    "description": {"en": "Time step.", "ko": "시간 간격."}
   },
@@ -3203,6 +3203,72 @@
    "band": null,
    "places": ["result"],
    "description": {"en": "Nodal Cartesian acceleration of a solid.", "ko": "고체 절점의 직교좌표계 가속도."}
+  },
+  "stable_time_step": {
+   "dimension": {"T": 1},
+   "unit": "s",
+   "menu": ["ns", "us", "ms", "s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Estimated largest stable step of an explicit time integration (output).", "ko": "양해법 시간 적분의 안정한 가장 큰 시간 간격 추정값(출력)."}
+  },
+  "energy_balance_error": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "J",
+   "menu": ["mJ", "J", "kJ"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Kinetic plus strain energy minus external work plus dissipated energy, less its initial value (output).", "ko": "운동 에너지와 변형 에너지에서 외부 일을 빼고 소산 에너지를 더한 값의 초기값 대비 변화(출력)."}
+  },
+  "linear_momentum": {
+   "dimension": {"M": 1, "L": 1, "T": -1},
+   "unit": "kg m/s",
+   "menu": ["kg m/s"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Total linear momentum of a body (output).", "ko": "물체 전체의 선운동량(출력)."}
+  },
+  "angular_momentum": {
+   "dimension": {"M": 1, "L": 2, "T": -1},
+   "unit": "kg m^2/s",
+   "menu": ["kg m^2/s"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Total angular momentum of a body about the origin (output).", "ko": "원점에 대한 물체 전체의 각운동량(출력)."}
+  },
+  "impulse": {
+   "dimension": {"M": 1, "L": 1, "T": -1},
+   "unit": "N s",
+   "menu": ["N s"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Time integral of the applied and reaction forces (output).", "ko": "가한 힘과 반력의 시간 적분(출력)."}
+  },
+  "safety_factor": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0", "max": "1"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Fraction of the stable-step estimate used as the step of an explicit time integration.", "ko": "양해법 시간 적분에서 시간 간격으로 쓰는 안정 간격 추정값의 비율."}
   },
   "kinetic_energy": {
    "dimension": {"M": 1, "L": 2, "T": -2},
