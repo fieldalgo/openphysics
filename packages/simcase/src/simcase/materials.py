@@ -123,7 +123,10 @@ def resolve_reference(ref, local: dict, path: str, policy: str) -> tuple[tuple |
 
 
 #: the physmat property names of the registry quantities a kind may read from the library
-_LIBRARY_PROPERTY = {"thermal_conductivity": ("thermal_conductivity", "W/(m K)")}
+_LIBRARY_PROPERTY = {"thermal_conductivity": ("thermal_conductivity", "W/(m K)"),
+                     "youngs_modulus": ("youngs_modulus", "Pa"), "poisson_ratio": ("poisson_ratio", "-"),
+                     "mass_density": ("density", "kg/m^3"),
+                     "linear_expansion_coefficient": ("thermal_expansion", "1/K")}
 
 
 def library_constant(name: str, key: str) -> float | None:

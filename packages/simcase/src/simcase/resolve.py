@@ -156,6 +156,9 @@ def _resolve(tree, result: Resolution) -> Resolution:
         diags.append(_unread_kind(tree, kind))
         return result
     form = slots.geometry_form(tree.get("geometry"))
+    if form == "frame" and (kind.forms_03 is None or "frame" not in kind.forms_03):
+        diags.append(_frame_block_refusal(tree, kind))     # a frame block is read by the frame types only
+        return result
     if kind.forms_03 is not None and form is not None and form not in kind.forms_03:
         diags.append(_unread_form(tree, kind, form))
         return result
@@ -233,7 +236,8 @@ def _unread_kind(tree, kind) -> Diagnostic:
 
 
 _FORM_WORDS = {"rect": "a flat rectangle", "regions": "flat regions (background and shapes)",
-               "v1": "a version 1 geometry block", "machine": "a machine geometry block (geometry.machine)"}
+               "v1": "a version 1 geometry block", "machine": "a machine geometry block (geometry.machine)",
+               "frame": "a frame geometry block (geometry.frame)"}
 
 
 def _unread_form(tree, kind, form) -> Diagnostic:
@@ -248,6 +252,17 @@ def _unread_form(tree, kind, form) -> Diagnostic:
     return Diagnostic("E-CONTRACT", "geometry", f"geometry: {_FORM_WORDS[form]} is not read in format 0.3 yet")
 
 
+def _frame_block_refusal(tree, kind) -> Diagnostic:
+    """``E-CONTRACT`` at ``geometry.frame`` for a frame block under a physics type that is not a frame type."""
+    read = ", ".join(slots.FRAME_TYPES)
+    for name, entry in tree["physics"].items():
+        if isinstance(entry, dict) and entry.get("type") in kind.types:
+            return Diagnostic("E-CONTRACT", "geometry.frame",
+                              f"geometry.frame: a frame block (named nodes and members) is read by {read} only; "
+                              f"{entry['type']!r} documents describe regions ({display_path(['physics', name, 'type'])})")
+    return Diagnostic("E-CONTRACT", "geometry.frame", f"geometry.frame: a frame block is read by {read} only")
+
+
 # -- the walk -------------------------------------------------------------------------------------
 
 class _Walker:
@@ -257,9 +272,9 @@ class _Walker:
         self.table = result.table
         self.form = slots.geometry_form(self.tree.get("geometry"))
         geometry = self.tree.get("geometry")
-        if self.form == "machine":            # the machine block's radii are read in its own length_unit
-            machine = geometry.get("machine")
-            unit = machine.get("length_unit") if isinstance(machine, dict) else None
+        if self.form in ("machine", "frame"):   # the block's shape numbers are read in its own length_unit
+            block = geometry.get(self.form)
+            unit = block.get("length_unit") if isinstance(block, dict) else None
         else:
             unit = geometry.get("length_unit") if isinstance(geometry, dict) and self.form != "v1" else None
         grid = units.length_to_pm(1, unit) if isinstance(unit, str) else None
