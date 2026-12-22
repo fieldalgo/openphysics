@@ -38,7 +38,9 @@ references take `advection_velocity = (u, 0)`, along x.
   - Each D_i c_i″ = Σ_j (k_ij c_i − k_ji c_j), where k_ij converts species i into species j.
   - Solution: one cosh(√λ (L − x)) mode per positive eigenvalue λ of diag(1/D) K, plus a constant for a zero
     eigenvalue.
-  - A network without a real, nonnegative eigen-decomposition is refused.
+  - The closed form needs real, nonnegative eigenvalues and independent eigenvectors. A cycle such as
+    A → B → C → A with equal rates (complex eigenvalues) and a defective matrix (A → B → C with
+    k₁/D_A = k₂/D_B) are refused.
 - **Fisher–KPP** (Fisher 1937; Kolmogorov, Petrovsky and Piskunov 1937; Bramson 1983; Ebert and van
   Saarloos 2000).
   - The pulled front of c_t = D c_xx + k c(1 − c/c_ref) moves at 2√(Dk). Bramson's correction is
@@ -54,6 +56,16 @@ references take `advection_velocity = (u, 0)`, along x.
 - **Outflow layer.**
   - c = c₀ + (c_L − c₀)(e^{Pe x/L} − 1)/(e^{Pe} − 1).
   - It is evaluated as (e^{Pe(x/L−1)} − e^{−Pe}) / (1 − e^{−Pe}), which does not overflow.
+
+## Large parameters
+
+Every profile and factor is evaluated without overflow at large Pe, φ or √λ L:
+- the Danckwerts exit ratio as 4q e^{(1−q)Pe/2} / ((1+q)² − (1−q)² e^{−qPe});
+- the slab and network modes with their growing exponential factored out;
+- the cylinder with the exponentially scaled Bessel functions `i0e` and `i1e`.
+
+`first_order_rate_constant` may be 0 in `linear_network_slab`, where 0 means "no such reaction". The other
+functions need it positive.
 
 ## Checks
 

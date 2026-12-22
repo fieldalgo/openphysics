@@ -37,10 +37,9 @@ def test_danckwerts_profile_and_exit_ratio_against_solve_bvp(peclet):
                     xi, np.vstack([np.full_like(xi, 2.0), np.zeros_like(xi)]), tol=1e-10, max_nodes=1000000)
     assert sol.status == 0, sol.message
     x, points = _grid(L, 2001)
-    sol.sol = (lambda f: (lambda x: f(x / L)))(sol.sol)
     exact = ref.concentration(points)
     assert np.all(np.isfinite(exact))
-    assert np.max(np.abs(sol.sol(x)[0] - exact)) <= BOUND * 2.0
+    assert np.max(np.abs(sol.sol(x / L)[0] - exact)) <= BOUND * 2.0
     assert abs(exact[-1] / 2.0 - ref.exit_ratio) <= BOUND
     assert ref.peclet_number == pytest.approx(peclet) and ref.damkohler_number == pytest.approx(1.0)
 
@@ -188,3 +187,45 @@ def test_text_quantities_raise_type_error(call):
 def test_velocity_must_be_along_x():
     with pytest.raises(ValueError):
         rs.taylor_aris_dispersion(gap=1e-3, diffusion_coefficient=1e-6, advection_velocity=(0.02, 0.001))
+
+
+def test_large_parameters_do_not_overflow():
+    """At parameters where the direct formulas overflow to nan, the results are finite and match asymptotics."""
+    # Danckwerts, Pe = 2000, Da = 1: the exit ratio equals the profile at x = L, and tends to plug flow e^{-Da}
+    L, u, k = 0.1, 1e-3, 1e-2
+    reactor = rs.danckwerts_reactor(length=L, advection_velocity=(u, 0.0), diffusion_coefficient=u * L / 2000,
+                                    first_order_rate_constant=k, reference_concentration=1.0)
+    ratio = reactor.exit_ratio
+    assert np.isfinite(ratio) and ratio == pytest.approx(reactor.concentration(np.array([[L, 0.0]]))[0], rel=1e-12)
+    assert ratio == pytest.approx(np.exp(-1.0), rel=1e-3)
+    # Thiele, phi = 1000: the profile is e^{-phi (1 - x/L)} near the surface; the factors tend to 1/phi and 2/phi
+    slab = rs.thiele_slab(thickness=1.0, diffusion_coefficient=1.0, first_order_rate_constant=1e6,
+                          prescribed_concentration=1.0)
+    x = np.array([[0.0, 0.0], [0.999, 0.0], [1.0, 0.0]])
+    assert np.allclose(slab.concentration(x), [2 * np.exp(-1000.0) / (1 + np.exp(-2000.0)), np.exp(-1.0), 1.0],
+                       rtol=1e-12, atol=0)
+    assert slab.effectiveness_factor == pytest.approx(1e-3, rel=1e-12)
+    cyl = rs.thiele_cylinder(radius=1.0, diffusion_coefficient=1.0, first_order_rate_constant=1e6,
+                             prescribed_concentration=1.0)
+    c = cyl.concentration(np.array([[0.0, 0.0], [0.999, 0.0], [1.0, 0.0]]))
+    assert np.all(np.isfinite(c)) and c[2] == pytest.approx(1.0) and c[1] == pytest.approx(np.exp(-1.0) / np.sqrt(0.999),
+                                                                                           rel=2e-3)
+    assert cyl.effectiveness_factor == pytest.approx(2e-3 * (1 - 0.5e-3), rel=1e-6)   # 2 I1/(phi I0) ~ (2/phi)(1 - 1/(2 phi))
+    # linear network with sqrt(lambda) L = 3000: the modes stay finite
+    net = rs.linear_network_slab(length=1.0, diffusion_coefficient=[1.0, 1.0], first_order_rate_constant=[[0, 9e6], [0, 0]],
+                                 prescribed_concentration=[1.0, 0.0])
+    values = net.concentration(np.array([[0.0, 0.0], [0.5, 0.0], [1.0, 0.0]]))
+    assert np.all(np.isfinite(values)) and values[0, 0] == pytest.approx(1.0) and values[0, 1] == pytest.approx(0.0, abs=1e-300)
+
+
+@pytest.mark.parametrize("case", ["cycle", "defective"])
+def test_linear_network_slab_refuses_networks_without_a_closed_form(case):
+    if case == "cycle":                       # A -> B -> C -> A, equal rates: complex eigenvalues
+        D, k = [1e-9] * 3, [[0, 1e-6, 0], [0, 0, 1e-6], [1e-6, 0, 0]]
+        message = "complex or negative"
+    else:                                     # A -> B -> C with k1/D_A = k2/D_B: one repeated eigenvalue
+        D, k = [1e-9, 2e-9, 1.5e-9], [[0, 4e-6, 0], [0, 0, 8e-6], [0, 0, 0]]
+        message = "defective"
+    with pytest.raises(ValueError, match=message):
+        rs.linear_network_slab(length=1e-3, diffusion_coefficient=D, first_order_rate_constant=k,
+                               prescribed_concentration=[1.0, 0.0, 0.0])
