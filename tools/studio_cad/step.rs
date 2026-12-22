@@ -463,7 +463,13 @@ fn whole_kept(dir: &std::path::Path, sha: &str) -> bool {
 /// The whole file read through the kernel's import store: from the cache when it holds this read, with
 /// the result of the reader's check and the parts it healed; else from the text, and then kept with its
 /// marker. The bodies are as read: `settled` gives each with its heal.
+///
+/// The read stays in memory until the request ends, so that another solid of the file is taken from it with
+/// or without a cache (the kernel itself keeps only reads of up to 1 MiB of text).
 pub fn read_whole(text: &str, sha: &str, dir: Option<&std::path::Path>) -> Result<std::sync::Arc<kernel::StepImport>, kernel::KernelError> {
+    if let Some(imp) = held(sha) {
+        return Ok(imp);
+    }
     if let Some(dir) = dir {
         install_store(dir, Some(sha));
     }
@@ -471,7 +477,18 @@ pub fn read_whole(text: &str, sha: &str, dir: Option<&std::path::Path>) -> Resul
     if let Some(dir) = dir {
         install_store(dir, None);
     }
+    if let (Ok(imp), Ok(mut all)) = (&read, HELD.lock()) {
+        all.push((sha.to_string(), imp.clone()));
+    }
     read
+}
+
+/// The whole reads of this request, by the text's SHA-256 (`read_whole`).
+static HELD: std::sync::Mutex<Vec<(String, std::sync::Arc<kernel::StepImport>)>> = std::sync::Mutex::new(Vec::new());
+
+/// This request's whole read of the text, if it made one.
+fn held(sha: &str) -> Option<std::sync::Arc<kernel::StepImport>> {
+    HELD.lock().ok()?.iter().find(|(s, _)| s == sha).map(|(_, imp)| imp.clone())
 }
 
 /// The reader's body slot of each solid, in its walk order: every solid of every product, read or
@@ -539,7 +556,33 @@ fn settled(imp: &kernel::StepImport, index: usize) -> (kernel::Body, Vec<u64>) {
     }
 }
 
+/// The solids one replay has imported, by file, item, occurrence and whether an open solid was allowed: a
+/// document that imports one of them again (a package places one bump many times) takes the first result,
+/// which the same text gives every time, instead of reading, checking and repairing it again.
+#[derive(Default)]
+pub struct Reads(HashMap<(String, u64, Vec<usize>, bool), Imported>);
+
+impl Reads {
+    /// The solid imported before, else what `read` gives, kept unless it is a refusal (which ends the
+    /// replay). `file` is the document's file ID, so it names one text.
+    pub fn import(
+        &mut self,
+        file: &str,
+        item: u64,
+        occurrence: &[usize],
+        open_ok: bool,
+        read: impl FnOnce() -> Result<Imported, Error>,
+    ) -> Result<Imported, Error> {
+        use std::collections::hash_map::Entry;
+        Ok(match self.0.entry((file.to_string(), item, occurrence.to_vec(), open_ok)) {
+            Entry::Occupied(done) => done.get().clone(),
+            Entry::Vacant(empty) => empty.insert(read()?).clone(),
+        })
+    }
+}
+
 /// One imported solid: the placed body, the STEP face of each of its faces, and what repair did.
+#[derive(Clone)]
 pub struct Imported {
     pub body: kernel::Body,
     pub face_origin: Vec<u64>,
@@ -578,7 +621,7 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -
     let mut chosen: Option<(std::sync::Arc<kernel::StepImport>, usize)> = None;
     // A whole read already in the cache is used as it is; the selected read below would read the text and
     // run the reader's check again.
-    let whole = dir.as_deref().is_some_and(|d| whole_kept(d, &sha));
+    let whole = held(&sha).is_some() || dir.as_deref().is_some_and(|d| whole_kept(d, &sha));
     if let Some(slot) = dir.as_deref().filter(|_| !whole).and_then(|d| cached_slot(d, &sha, item, occurrence)) {
         if let Ok(one) = kernel::step_import_selection_shared(text, Some(slot)) {
             let names = placements(&one).into_iter().next().map(|(_, names)| names);
@@ -919,6 +962,33 @@ mod tests {
         let mut p = rectangle(1.0);
         p[7][2] += 5e-6;
         assert!(planar(&p));
+    }
+
+    #[test]
+    fn a_solid_imported_again_is_read_once() {
+        let text = include_str!("../../tests/simcase/data/cad_step/nist/nist_ftc_11_asme1_rb.stp");
+        let mut reads = super::Reads::default();
+        let mut count = 0;
+        for (file, open_ok) in [("file1", false), ("file1", false), ("file2", false), ("file1", true), ("file1", false)] {
+            let solid = reads.import(file, 189, &[0], open_ok, || {
+                count += 1;
+                super::import_file(text, 189, &[0], open_ok)
+            });
+            assert_eq!(solid.map(|s| s.face_origin.len()).ok(), Some(6));
+        }
+        assert_eq!(count, 3); // one for each file and option
+    }
+
+    #[test]
+    fn a_whole_read_is_held_for_the_request_without_a_cache() {
+        // over 1 MiB of text, which the kernel does not keep by itself
+        let text = include_str!("../../tests/simcase/data/cad_step/nist/nist_ftc_11_asme1_rb.stp");
+        let text = text.replacen("DATA;", &format!("DATA;\n/* {} */", "x".repeat(1 << 20)), 1);
+        let sha = super::sha256_hex(text.as_bytes());
+        assert!(super::held(&sha).is_none());
+        let first = super::read_whole(&text, &sha, None).ok().unwrap();
+        let second = super::read_whole(&text, &sha, None).ok().unwrap();
+        assert!(std::sync::Arc::ptr_eq(&first, &second) && super::held(&sha).is_some());
     }
 
     #[test]
