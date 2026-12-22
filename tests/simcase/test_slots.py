@@ -73,6 +73,8 @@ def test_the_frozen_table_equals_its_generator():
                                            "mechanics.poroelasticity2d"],
                               "frame3d": ["mechanics.frame3d", "mechanics.frame_buckling3d",
                                           "mechanics.frame_modes3d"],
+                              "thermal.conjugate2d": ["thermal.conjugate2d"],
+                              "thermal.conjugate3d": ["thermal.conjugate3d"],
                               "mechanics_nonlinear3d": ["mechanics.contact3d",
                                                         "mechanics.finite_strain_plasticity3d",
                                                         "mechanics.hyperelasticity3d", "mechanics.plasticity3d"],

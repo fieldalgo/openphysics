@@ -1,0 +1,168 @@
+# Conjugate heat transfer in a laminar flow (`thermal.conjugate2d`, `thermal.conjugate3d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/conjugate_heat.md)
+
+[Documentation home](../../README.md)
+
+`thermal.conjugate2d` and `thermal.conjugate3d` solve steady heat transfer through solids and a fluid that flows
+past them. One document holds both: its `flow` block is a laminar Stokes or Navier–Stokes solve on the fluid regions
+(the keys of [`flow.navier_stokes2d`](flow2d.md) and [`flow.navier_stokes3d`](flow3d.md)), and that velocity then carries heat
+through the fluid while the solids conduct. The coupling is one way: the flow does not depend on the temperature.
+The heat solve is [`galerkin.conjugate_heat`](../galerkin/conjugate_heat.md) in 2D and
+[`galerkin.conjugate_heat3d`](../galerkin/conjugate_heat3d.md) in 3D, on one mesh of every region, with the
+temperature continuous across each fluid–solid interface.
+
+The limits are the engines': constant properties, laminar flow, no buoyancy, steady. A document that asks for more
+is refused by name (see [Keys](#keys)).
+
+Two examples:
+
+- [`examples/simcase/conjugate_chip_channel.json`](../../../examples/simcase/conjugate_chip_channel.json) (2D): a
+  silicon chip 3 × 1 mm on the floor of a 20 × 3 mm water channel, 1e7 W/m³ in the chip, water entering on the
+  left at 5 mm/s and 300 K. 0.25 mm elements, P2, about 6 s.
+- [`examples/simcase/conjugate_block_duct3d.json`](../../../examples/simcase/conjugate_block_duct3d.json) (3D): a
+  copper block 2 × 2 × 0.6 mm on the floor of a 10 × 2 × 2 mm water duct, 1e8 W/m³ in the block, water entering
+  at 10 mm/s and 300 K. 0.4 mm elements on the meshloom route (5,489 tetrahedra), P2, under a minute. Studio's 3D
+  model page opens and runs it ([Studio 3D](studio_3d.md#conjugate-heat)).
+
+```python
+from simcase import Document, run
+
+result = run(Document.load("examples/simcase/conjugate_chip_channel.json"))
+s = result.summary()
+s["temperature_by_region"]["chip"]["maximum"]      # {"value": ..., "unit": "K"}
+s["mixing_cup_temperature"]                        # per outflow boundary
+s["energy_balance"]["relative_energy_balance"]
+```
+
+## Keys
+
+The geometry is a version 1 block with one component: `2d` (planar, with a `depth`) for `thermal.conjugate2d`;
+`3d` for `thermal.conjugate3d` (the layered and extruded routes of `thermal.steady3d` and the meshloom route
+with named selections). Region and boundary names are those of the steady heat kinds.
+
+`materials.<m>` gives `thermal_conductivity` for every region. A material that also gives `dynamic_viscosity` is a
+fluid: it needs `volumetric_heat_capacity` (ρc_p, J/(m³ K)) and, for Navier–Stokes, `mass_density`. Every property
+is one constant; a temperature table or a model is refused at its path. A fluid with
+`linear_expansion_coefficient` is refused (buoyancy is not modelled). A document needs at least one fluid region and
+one solid region.
+
+`physics.<n>`:
+
+| Key | Meaning |
+|---|---|
+| `type` | `thermal.conjugate2d` or `thermal.conjugate3d` |
+| `flow.model` | `flow.navier_stokes2d`/`3d` (default) or `flow.stokes2d`/`3d` |
+| `flow.prescribed_velocity` | required: `{boundary: [x, y(, z)]}`, the inlets and any moving or no-slip walls of the fluid |
+| `flow.traction` | `{boundary: [x, y(, z)]}`, the outlets (a zero traction is an open outlet) |
+| `flow.body_force_density` | `[x, y(, z)]` in N/m³, constant |
+| `prescribed_temperature` | `{boundary: T}` |
+| `inward_heat_flux` | `{boundary: q}` in W/m² |
+| `convection` | `{boundary: {heat_transfer_coefficient, ambient_temperature}}` |
+| `heat_source_density` | a value for every region, or `{region: value}` in W/m³ |
+| `element_order` | 1 or 2 (default 2: P2 temperature, Taylor–Hood flow) |
+| `stabilization` | `supg` (default) or `none` |
+
+Every fluid face without a `flow.prescribed_velocity` or a `flow.traction` is a no-slip wall; the fluid–solid
+interface is always no-slip (the name `interface` is reserved). Every outer face without a heat condition is
+insulated. The flow's corner rule is the flow kinds' (a fluid element with all its vertices on walls is split).
+
+A boundary through which fluid enters needs a `prescribed_temperature`; a document whose inlet has none is refused
+before meshing (`E-CONTRACT` at `physics.<n>.prescribed_temperature`, naming the boundary). If the solved flow also
+enters through an outlet (backflow), the run warns `W-BACKFLOW-TEMPERATURE` with that boundary's share of the
+inflow, and the mixing-cup temperature is taken on the net flow.
+
+Refused by name (`E-CONTRACT`): `radiation`, `enclosure_radiation`, `natural_convection`, `buoyancy`,
+`turbulence`, `initial_temperature`, and `thermal_conductivity` or `volumetric_heat_capacity` on the entry (they
+come from `materials`). An axisymmetric component and `results.plots` are refused. The study is
+`{"type": "single"}`. A 3D mesh with more than 300,000 temperature unknowns is refused before the solve
+(`E-MESH-COUNT`), as is a flow above the flow kinds' bound.
+
+## Results
+
+`summary.json`:
+
+- `temperature_by_region`: per region, the minimum and maximum over its temperature unknowns and the
+  area- (2D) or volume-weighted (3D) mean.
+- `inward_heat_rate`: the heat entering through each named boundary (W in 3D). In 2D every heat rate and flow rate
+  is per metre of depth, and its key ends in `_per_depth` (`inward_heat_rate_per_depth` and so on).
+- `solid_to_fluid_heat_rate` and `solid_balance`: per solid region, the heat it gives the fluid and its own balance
+  (source + heat in through its outer faces − heat to the fluid, relative to the largest term).
+- `outward_enthalpy_flow`, `volumetric_flow_rate`, `mean_pressure` per flow boundary; `pressure_drop` (the
+  flow-weighted mean pressure of the inflow boundaries minus that of the outflow boundaries);
+  `mixing_cup_temperature` per outflow boundary.
+- `energy_balance`: source, conductive and advective terms, the engine's two heat-rate identities and
+  `relative_energy_balance`.
+- `maximum_cell_peclet_number` (overall and per region), the flow model, element order and stabilization, the
+  corner split, and `warnings`.
+
+The engine's documented Péclet limits give two warnings: `W-CELL-PECLET-UNSTABILIZED` (cell Péclet number above 1
+with `stabilization: none`) and `W-CELL-PECLET-P1-SUPG` (above 1 with P1 SUPG, which loses an order where the
+temperature has curvature).
+
+`fields.npz` holds the region mesh, `temperature`, `heat_flux` and `cell_peclet_number` per element, and the
+flow on its sub-mesh: `flow_triangles` (2D) or `flow_tetrahedra` (3D), `flow_edges`, `flow_node_to_node` (each flow
+node's index in the region mesh, so its coordinates are `node_coordinates[flow_node_to_node]`), `velocity` (at the
+flow nodes, then the edge midpoints) and `pressure` (at the flow nodes).
+`simcase.solve_conjugate_heat3d(doc, mesh)` solves a 3D document on an existing mesh, and
+`simcase.check_conjugate_heat3d(doc, mesh)` refuses as `run` does before the solve.
+
+## Validation
+
+`tests/simcase/test_conjugate_heat.py` and `tests/simcase/test_studio_conjugate3d.py` hold the checks, registered
+before implementation (2026-12-22). The closed form is plane Couette flow of height H over a solid layer of
+thickness t, the fluid heated through the solid's floor by a flux q and leaving through an insulated top wall:
+T = A x + f(y) + C with A = 2q/(ρc U H), f = q y³/(3 k_f H²) − q y/k_f in the fluid and slope −q/k_s in the solid
+(L = 60 mm, H = 2 mm, t = 1 mm, U = 1 mm/s, k_f = 0.6, k_s = 2 W/(m K), ρc = 4.18e6 J/(m³ K), q = 2000 W/m²; the
+Couette flow is driven by end tractions ∓μU/H). The error is the largest deviation over the nodes with
+0.4 L ≤ x ≤ 0.6 L, C fitted, relative to the span of f. Measured on Linux, 2026-12-22:
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| K1 | `run` against the flow solve on the fluid sub-mesh and then `solve_conjugate_heat[_3d]` called with the test's own arguments; 2D and 3D, P1 and P2 | SHA-256 of temperature, velocity and pressure identical | 4 of 4 identical |
+| K2 | 2D closed form, unstructured h = 1, 0.5, 0.25 mm (H/2, H/4, H/8) | P2 (SUPG and none) ≤ 1e-3 at H/8 and observed order ≥ 1.8 over the last pair; P1 reported | P2 SUPG 6.64e-4, 1.93e-4, 2.55e-5 (orders 1.78, 2.92); P2 none 8.42e-4, 1.64e-4, 2.22e-5 (2.36, 2.88); Navier–Stokes equals Stokes. P1 SUPG 1.27e-2, 7.85e-3, 2.42e-3 (0.69, 1.70); P1 none 1.31e-2, 5.44e-3, 1.70e-3 (1.27, 1.68) |
+| K3 | 3D closed form on layers in z, h = 1.5, 0.75, 0.375 mm (see below) | P2 SUPG ≤ 3e-3 at the finest and order ≥ 1.5 over the last pair; P1 reported | P2 3.39e-3, 7.83e-4, 1.29e-4 (orders 2.12, 2.61; 111 s at the finest). P1 3.78e-2, 1.68e-2, 5.16e-3 |
+| K4 | the engine's two heat-rate identities, every run of K1–K3 and the examples | ≤ 1e-10 of the absolute sums | ≤ 2.1e-13 |
+| K4 | `relative_energy_balance`, the closed forms (2D at 1, 0.5, 0.25 mm; 3D at 1.5, 0.75 mm), P1 and P2 | P1 ≤ 1e-6; P2 ≤ 1e-3 on the finest mesh | ≤ 6.3e-14 |
+| K4 | `relative_energy_balance`, 2D example at 0.125 mm (P2) | ≤ 1e-3 | 1.10e-4 |
+| K4 | `relative_energy_balance`, 3D example at 0.4 mm (P2), the finest of its registered ladder | ≤ 1e-3 | 5.25e-3: registered, not met |
+| K5 | 2D example at 0.5, 0.25, 0.125 mm: the chip's largest temperature rise and the outlet mixing-cup rise | successive differences shrink by a ratio ≥ 2 | rise 4.6786, 4.6493, 4.6405 K (ratio 3.31); mixing cup 0.5102, 0.4897, 0.4835 K (ratio 3.25) |
+| K5 | 3D example at 1.6, 0.8, 0.4 mm, the same two values | ratio ≥ 2 | rise 16.161, 14.812, 16.830 K (ratio 0.67); mixing cup 2.766, 2.022, 1.585 K (ratio 1.70): registered, not met |
+| K6 | refusals: each key beyond the limits, a fluid expansion coefficient, a temperature table, an inlet without a temperature, no fluid or no ρc, an axisymmetric component, plots, a 3D mesh above the temperature bound | code and path | all |
+| K6 | warnings: `W-CELL-PECLET-UNSTABILIZED`, `W-CELL-PECLET-P1-SUPG`, `W-BACKFLOW-TEMPERATURE` | raised where the case asks, not on the example | all three; backflow share 0.3 to 0.7 of the inflow |
+| K7 | injections: (b) the interface not a wall; (c) the corner split skipped; (d) the pressure drop with inlet and outlet swapped; (e) the solid's source moved into the fluid | caught by K1–K6 | (b) refused as no-slip; (c) refused (`E-CONTRACT`); (d) differs from the independent pressure drop; (e) the chip's balance 0.957 against 1.2e-12 |
+| K7 | injection (a): the fluid's ρc given to the solid | caught by K1–K6 | not caught: the temperature is identical bit for bit, since ρc multiplies u = 0 in a solid. Registered, not met |
+| Studio | the 3D example at 0.8 mm through Studio's 3D route | SHA-256 of every array equal to `solve_conjugate_heat3d` on the kept mesh and to `simcase.run`; record equal to the direct one; surface fields against numpy rel ≤ 1e-6 | 12 of 12 arrays identical; record equal; 4.8e-8 and 2.9e-8 |
+| Examples | each on this machine (4 cores) | ≤ 2 min | 2D 5.5 s, 3D 48.6 s; the 3D one opens and runs in Studio (37 s, both fields drawn) |
+
+Departures from the registration, recorded as found:
+
+- K3 used 1.5, 0.75 and 0.375 mm: H/8 = 0.25 mm gives 496,701 flow unknowns, above the flow kinds' bound of
+  300,000, and 0.375 mm is the finest halving ladder under it.
+- The registration named the fluid's expansion key `thermal_expansion_coefficient`; the materials registry's key is
+  `linear_expansion_coefficient`, and that is what a fluid is refused for (corrected after the registration).
+- The 2D example test also compares the mixing-cup temperature with ρc-weighted hand sums of the outlet flux. They
+  agree within twice the relative energy balance; this tolerance was set after measuring (post hoc).
+
+Post hoc, after the 3D example missed K5 and K4: the same example at 0.8, 0.4 and 0.2 mm (31,281 tetrahedra at
+0.2 mm, 18 minutes). The block's rise is 14.812, 16.830, 17.207 K (ratio 5.36) and the mixing-cup rise 2.022, 1.585,
+1.510 K (ratio 5.85), so the example converges once the coarsest level resolves the duct; `relative_energy_balance`
+is 2.23e-3 at 0.2 mm, still above 1e-3 (heat-rate identities 1.7e-12). These runs do not change the registered
+verdicts above.
+
+Why the K4, K5 and K7(a) items above fail, and what follows: the 1.6 mm level has under two
+elements across the 2 mm duct, too coarse for the flow, and the P2 balance follows the flow's discrete divergence,
+which shrinks slowly with h. Judge a 3D result by its energy balance and a second, finer mesh. The kind reads ρc only
+for fluid regions and u = 0 in a solid, so injection (a) changes nothing that a check could see; no check is added
+for it.
+
+## Limitations
+
+- Constant properties, laminar flow, no buoyancy, steady, one way: the flow does not see the temperature.
+- The 3D example does not converge in its registered ladder (K5) and its energy balance at 0.4 mm is 5.25e-3
+  (K4). The 2 mm duct with 1.6 mm elements is too coarse to resolve the flow, and the balance follows the P2 flow's
+  discrete divergence. Use the balance and a second mesh to judge a 3D result.
+- The fluid's ρc in a solid has no effect (K7a), so no check can detect a solid given a fluid's heat capacity; the
+  kind reads ρc only for fluid regions.
+- A 3D mesh is bounded by 300,000 temperature unknowns and by the flow kinds' bound of 300,000 flow unknowns.
+- The Studio page shows and runs a 3D document but does not edit its keys; the 2D kind is headless.
