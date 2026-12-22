@@ -547,3 +547,31 @@ def test_c1_circle_and_tube_exact():
     t = tube_section(tube_outer_radius=0.05, tube_inner_radius=0.04, poisson_ratio=NU)
     assert rel(t.torsion_constant, math.pi * (0.05 ** 4 - 0.04 ** 4) / 2) <= 1e-14
     assert rel(t.cross_section_area, math.pi * (0.05 ** 2 - 0.04 ** 2)) <= 1e-14
+
+
+def test_b3_repeated_torsional_factor_does_not_hide_the_bending_load():
+    """Post hoc (coordinator's note on amendment 1): the torsional factor of a uniformly compressed member is
+    repeated once per free twist unknown (15 here), so the first 15 modes of this I column are torsional. The
+    lowest bending load is found as mode 16 with the torsional term, labelled by torsion_energy_fraction, and as
+    mode 1 with torsional_buckling=False; both give the same factor."""
+    ibeam = i_section(height=0.3, flange_width=0.3, flange_thickness=0.006, web_thickness=0.005, poisson_ratio=NU)
+    n = 16
+    x = line(n, 1.0)
+    held = {0: "clamped", n: ("uy", "uz", "rx", "ry", "rz")}
+    load = {n: (-1.0, 0.0, 0.0)}
+    with_t = solve_frame_buckling_3d(x, chain(n, ibeam), held=held, force=load, mode_count=n)
+    p_t = G * ibeam.torsion_constant * ibeam.cross_section_area / ibeam.polar_moment_of_area
+    assert rel(with_t.load_factor[:n - 1], np.full(n - 1, p_t)) <= 1e-10
+    assert np.all(with_t.torsion_energy_fraction[:n - 1] >= 0.999)
+    assert with_t.torsion_energy_fraction[n - 1] <= 1e-3
+    without = solve_frame_buckling_3d(x, chain(n, ibeam), held=held, force=load, mode_count=1, torsional_buckling=False)
+    assert without.torsion_energy_fraction[0] <= 1e-3
+    assert rel(without.load_factor[0], with_t.load_factor[n - 1]) <= 1e-10
+    # the lower of the two bending planes (here the strong axis: the web's small shear factor softens it)
+    ref = min(shear_column(youngs_modulus=E, shear_modulus=G, second_moment_of_area=i,
+                           cross_section_area=ibeam.cross_section_area, shear_correction_factor=k, length=1.0,
+                           kind="clamped-clamped", shear_model="engesser").critical_force
+              for i, k in zip(ibeam.second_moment_of_area, ibeam.shear_correction_factor[::-1]))
+    assert rel(without.load_factor[0], ref) <= 1e-2          # 16 elements: an informative bound (1.5e-3 measured)
+    with pytest.raises(ValueError, match="torsional_buckling"):
+        solve_frame_buckling_3d(x, chain(n, ibeam), held=held, force=load, torsional_buckling=1)
