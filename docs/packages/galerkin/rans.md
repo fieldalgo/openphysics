@@ -58,9 +58,9 @@ d is the wall distance: the exact Euclidean distance to the union of the wall ed
 
   On an equilateral triangle of side h this is [(2|u|/(h/2))² + (4ν/(h/2)²)²]^(−1/2); on a thin wall cell the
   advective part takes the length along u and the viscous part the wall-normal length.
-- **Gradient-jump penalty:** γ ∫_e ν_eff h_⊥ [∂_n φ][∂_n ψ] over every interior edge e, for φ = u, v and ν̃, with
-  γ = 1, [∂_n φ] the jump of the normal derivative, h_⊥ the mean height of the two triangles across e and
-  ν_eff = ν + ν̃ f_v1 on the edge. It damps the oscillation of the P2 fields between vertices and edge midpoints
+- **Gradient-jump penalty:** γ ∫_e c ν_eff h_⊥ [∂_n φ][∂_n ψ] over every interior edge e, for φ = u, v and ν̃, with
+  γ = 1, [∂_n φ] the jump of the normal derivative, h_⊥ the mean height of the two triangles across e,
+  ν_eff = ν + ν̃ f_v1 on the edge, and c = ρ for u and v (the momentum equation's units) and 1 for ν̃. It damps the oscillation of the P2 fields between vertices and edge midpoints
   along thin wall cells, and it vanishes for any field with a continuous gradient.
 - **Nonlinear solution:** Newton's method on the coupled system with pseudo-transient continuation.
   - The element Jacobians are the exact derivatives of the element residuals, by complex-step differentiation.
@@ -122,6 +122,31 @@ for mesh in meshes[1:]:
 `evaluate(points)` interpolates velocity, pressure and ν̃ at points.
 
 ## Validation
+
+### Unit invariance (2026-12-22)
+
+Earlier development versions weighted the penalty of u and v by ν_eff alone, so in the momentum equation it was
+weaker by the factor ρ, and the solution depended on ρ at a fixed ν. This holds for the development versions since the
+second stage (2026-12-21), which added the penalty; no release contained the module. Results computed at ρ = 1
+(nondimensionalized, as in every case below) are not affected; dimensional results with ρ ≠ 1 from those versions
+should be run again. On M2 of the flat plate (ν = 2e-7, the default
+start) water (ρ = 998) converged to reversed near-wall flow: 10 wall points with c_f < 0, the smallest u −0.078 and
+c_f(0.97) = 5.21e-4 against 2.720e-3 at ρ = 1 (−81 %). Air (ρ = 1.2) moved the velocity by 1.6 %. With the weight ρ
+ν_eff every ρ = 1 solve is bit-identical to before, so the validation below is unchanged. Checks registered
+2026-12-22, before the fix ran as product code (`tests/galerkin/test_rans_unit_invariance.py`; flat plate M1,
+ν = 2e-7, the default start; max-norm differences relative to ρ = 1):
+
+| Check | Case | Registered | Measured | Verdict |
+|---|---|---|---|---|
+| U1 | mass unit × 1e-4, 1e4 and (slow) × 1e-3, 1e3, 2^-10, 2^10 (ρ and μ scaled, ν unchanged) | velocity, ν̃ and p/k within 1e-8 | velocity 1.59e-8, 1.60e-8, 1.45e-8, 1.60e-8, 1.56e-8, 1.60e-8; ν̃ 7.82e-8, 7.85e-8, 7.15e-8, 7.85e-8, 7.67e-8, 7.85e-8; p/k 3.5e-9 to 3.9e-9 | registered, not met |
+| U4 | ρ = 998 and 1.2, the same ν | as U1 | water: velocity 1.60e-8, ν̃ 7.83e-8, p/ρ 3.91e-9; air: 4.5e-10, 2.2e-9, 1.6e-10 | registered, not met (water); met (air) |
+| U4 | ρ = 998 on M2 | no wall point with c_f < 0; c_f(0.97) within 1e-6 of 2.72039757e-3 (ρ = 1, measured before the fix) | 0 points; 2.7203975713e-3 | met |
+
+The differences that remain are of the size the stopping tolerance allows: the run at ρ = 1 stops at a normalized
+residual of 6.8e-9, the others below 1e-10. With the tolerance tightened to 1e-12 in a study (not a solver
+option), they fall to at most 1.3e-11 in velocity and 3.2e-10 in ν̃. The tests assert 1e-7 as a regression limit. The
+next action is a stopping test and a step control that measure each block of the residual in its own units,
+registered separately.
 
 ### Second stage (2026-12-21)
 
@@ -347,4 +372,9 @@ the Haswell and SkylakeX kernels; the plate runs used SkylakeX only.
   `initial_spalart_allmaras_working_variable`), for example the previous mesh's solution, is more reliable.
 - Planar, steady, incompressible, fully turbulent (no trip, no transition), and SA-noft2 only. There is
   no wall function, no compressibility and no rotation or curvature correction, and no simcase document type.
+- Every validation case runs at ρ = 1. The solution is independent of ρ and of the mass unit only to the stopping
+  tolerance (U1, U4 above).
+- **Give lengths in metres.** With another length unit the solver may not converge: the flat plate with its
+  coordinates in millimetres (or in units of 1e3 m) stops at 400 steps without converging, because the step control
+  and the stopping test combine residual rows of different units.
 - Each Newton step factors the coupled system directly, so the cost grows quickly with the mesh.
