@@ -244,6 +244,9 @@ pub struct Study {
     pub study: Option<String>,
     pub parameter: Option<Value>,
     pub values: Option<Vec<f64>>,
+    /// A structural or thermo_structural study's element order, 1 or 2 (version 16 section 15.1); a whole
+    /// number that JSON may write with a fraction of zero.
+    pub element_order: Option<f64>,
     /// The study's mesh settings, a joule study's electric part's and a thermo_structural study's own
     /// heat part's (version 15 section 5).
     pub mesh: Option<MeshSettings>,
@@ -2235,9 +2238,13 @@ thread_local! {
     /// not keep it. Empty when no document is being read (a check of a built value).
     static KEY_ORDERS: RefCell<HashMap<String, Vec<String>>> = RefCell::new(HashMap::new());
 }
-/// Whether the key order of the object at `path` is part of the grammar.
+/// Whether the key order of the object at `path` is part of the grammar: a study's, for its
+/// `element_order` (version 16 section 15.1), and those below.
 fn ordered_path(path: &str) -> bool {
     let p: Vec<&str> = path.split('/').collect();
+    if p.len() == 3 && p[1] == "studies" && p[2].parse::<usize>().is_ok() {
+        return true;
+    }
     p.len() == 4
         && p[2].parse::<usize>().is_ok()
         && ((p[1] == "materials" && TABLE_PROPERTIES.contains(&p[3]))
@@ -2407,6 +2414,37 @@ fn study_mesh_keys(kind: &str) -> &'static [&'static str] {
         _ => &["mesh"],
     }
 }
+/// The study kinds that take `element_order` from version 16 on (version 16 section 15.1).
+const ELEMENT_ORDER_KINDS: [&str; 2] = ["structural", "thermo_structural"];
+/// The keys that follow a study's `element_order`: its mesh settings, then its coupling (version 15
+/// section 5, version 16 section 15.1).
+const AFTER_ELEMENT_ORDER: [&str; 4] = ["mesh", "electric_mesh", "heat_mesh", "coupling"];
+/// A structural or thermo_structural study's `element_order` at `q/element_order` (version 16 section
+/// 15.1): after the study's other keys and before its mesh settings and coupling, a whole number
+/// (CAD_SCHEMA), 1 or 2 (CAD_RANGE). A whole number is judged as a coupling's iterations are. The key
+/// order is checked when the document being read gives it.
+fn check_element_order(map: &Map<String, Value>, q: &str) -> Result<()> {
+    let path = format!("{q}/element_order");
+    if let Some(keys) = written_order(q) {
+        let at = keys.iter().position(|k| k == "element_order").unwrap_or(0);
+        let after = |k: &String| AFTER_ELEMENT_ORDER.contains(&k.as_str());
+        if keys[..at].iter().any(after) || !keys[at + 1..].iter().all(after) {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                path,
+                "A study's element_order follows its other keys and comes before its mesh settings and coupling.",
+            ));
+        }
+    }
+    let safe = |x: f64| x.fract() == 0. && x.abs() <= MAX_SAFE as f64;
+    let Some(x) = map["element_order"].as_f64().filter(|x| safe(*x)) else {
+        return Err(Error::new("CAD_SCHEMA", path, "A study's element_order is a whole number."));
+    };
+    if x != 1. && x != 2. {
+        return Err(range(path, "A study's element_order is 1 or 2."));
+    }
+    Ok(())
+}
 /// The keys of a study's mesh settings, in the writers' order (version 15 section 5).
 const MESH_SETTING_KEYS: [&str; 2] = ["h_mm", "curve_tolerance_mm"];
 /// A study's mesh settings at `path` (version 15 section 5): an object of `h_mm` and
@@ -2516,13 +2554,20 @@ fn check_study(x: &Value, q: &str, grammar: u64, assembly: bool) -> Result<()> {
     })?;
     let allowed = if grammar >= 14 { coupling_keys(kind) } else { None };
     let meshes: &[&str] = if grammar >= 15 { study_mesh_keys(kind) } else { &[] };
+    let ordered = grammar >= 16 && ELEMENT_ORDER_KINDS.contains(&kind);
     let mut optional = study_optional(kind).to_vec();
+    if ordered {
+        optional.push("element_order");
+    }
     optional.extend_from_slice(meshes);
     if allowed.is_some() {
         optional.push("coupling");
     }
     let map = object(x, q, keys, &optional)?;
     text(&map["id"], &format!("{q}/id"))?;
+    if map.contains_key("element_order") {
+        check_element_order(map, q)?;
+    }
     for k in meshes {
         if let Some(m) = map.get(*k) {
             if *k == "heat_mesh" && map.contains_key("heat") {
@@ -4561,7 +4606,7 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
             keys
         }
         Place::Unresolved => vec!["face", "reason", "candidates", "part"],
-        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat", "study", "parameter", "values", "mesh", "electric_mesh", "heat_mesh", "coupling"],
+        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat", "study", "parameter", "values", "element_order", "mesh", "electric_mesh", "heat_mesh", "coupling"],
         // version 14 section 5
         Place::Coupling => vec!["thermoelastic", "tolerance_k", "iterations", "relaxation"],
         // version 15 section 5
