@@ -107,7 +107,7 @@ of the converged part:
 - its arrays are those of the converged factors, equal bit for bit to a run along those factors;
 - its `save()` writes every file.
 
-The stop is an error and cannot be acknowledged. `simcase run` writes the partial result to its output directory,
+The stop is an error and cannot be acknowledged. The error (`simcase.mechanics_nonlinear3d.PathStoppedError`, a `DocumentError`) survives pickling, as across a process boundary, with its message, code, path and diagnostics; `partial` is dropped there and reads None. `simcase run` writes the partial result to its output directory,
 prints "stopped at load factor x (target y); the converged part is in <dir>" and exits 2. `simcase derive` on a
 saved partial prints "stopped at load factor x of y" as its first line (on standard error with `--json`); the
 values are computed from the saved converged state. `simcase optimize` records such an evaluation as failed
@@ -169,7 +169,7 @@ stretch of 1.5. The cavity example: 2,237 nodes, 1,185 tetrahedra, 18 s; every t
 ## Validation
 
 Criteria were registered before the implementation (2026-12-22, with one amendment before any code). Tests:
-`tests/simcase/test_mechanics_finite_plasticity3d.py` (49 tests, about 90 s at one thread).
+`tests/simcase/test_mechanics_finite_plasticity3d.py` (50 tests, about 90 s at one thread).
 
 | | Check | Criterion | Measured |
 |---|---|---|---|

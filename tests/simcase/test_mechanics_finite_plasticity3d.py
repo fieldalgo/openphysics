@@ -559,6 +559,16 @@ def test_x1_a_stopped_path_raises_with_the_converged_part(stop):
     assert f"{reached:.12g}" in str(stop) and "no convergence" in s["stopped"]["reason"]
 
 
+def test_x1_the_stop_survives_pickling_without_the_partial(stop):
+    """A parallel point crosses a process boundary: the error keeps its message, code, path and diagnostics; the
+    partial result (the document and the mesh) is dropped there."""
+    import pickle
+    back = pickle.loads(pickle.dumps(stop))
+    assert isinstance(back, DocumentError) and type(back) is type(stop)
+    assert (str(back), back.code, back.path, back.diagnostics) == (str(stop), stop.code, stop.path, stop.diagnostics)
+    assert back.partial is None and stop.partial is not None
+
+
 def test_x1_the_partial_saves_every_file(stop, tmp_path):
     out = Path(stop.partial.save(tmp_path / "partial"))
     assert sorted(p.name for p in out.iterdir()) == ["fields.npz", "force_displacement.csv", "log.txt",
