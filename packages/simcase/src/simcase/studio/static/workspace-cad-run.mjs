@@ -120,7 +120,8 @@ export function estimateText(a,{transient=false}={}){
  if(!a)return null;
  const base0=estimateBase(a);if(!base0)return null;
  const meshes=meshesText(a),base=meshes?{en:`${base0.en} ${meshes.en}`,ko:`${base0.ko} ${meshes.ko}`}:base0;
- const advice=adviceText(a),words=advice?{en:`${base.en} ${advice.en}`,ko:`${base.ko} ${advice.ko}`}:base;
+ const order=orderText(a),ordered=order?{en:`${base.en} ${order.en}`,ko:`${base.ko} ${order.ko}`}:base;
+ const advice=adviceText(a),words=advice?{en:`${ordered.en} ${advice.en}`,ko:`${ordered.ko} ${advice.ko}`}:ordered;
  // version 14 (cad_document_v14.md section 9, track C's names): a coupled study's time_s is the typical
  // time; `coupling` gives the typical and worst iteration counts and the worst time (a sweep: time_worst_s)
  const c=a.coupling,worst=Number.isFinite(c?.time_worst_s)?c.time_worst_s:Number.isFinite(a.time_worst_s)?a.time_worst_s:null;
@@ -129,6 +130,16 @@ export function estimateText(a,{transient=false}={}){
    ko:`${words.ko} 시간은 보통 반복 ${c.iterations}회${transient?'(시간 단계마다)':''} 기준입니다. 한도인 반복 ${nk(c.iterations_worst)}회이면 약 ${nk(worst)}초입니다.`};
  if(worst!==null)return {en:`${words.en} Coupled points take longer if they iterate to their limit: about ${n(worst)} s in all.`,ko:`${words.ko} 연성 점이 반복 한도까지 가면 더 걸립니다: 모두 약 ${nk(worst)}초.`};
  return words;
+}
+/**
+ * A second-order study's counts (cad_document_v16.md section 15.6, track C's estimate keys at element_order 2:
+ * element_order, quadratic_nodes, unknowns, limits.unknowns), {en, ko}, or null at order 1 or without them.
+ */
+function orderText(a){
+ if(a?.element_order!==2||!Number.isFinite(a.unknowns))return null;
+ const lim=a.limits?.unknowns,nodes=Number.isFinite(a.quadratic_nodes);
+ return {en:`Second-order elements: about ${n(a.unknowns)} unknowns${nodes?` on ${n(a.quadratic_nodes)} nodes with the edge nodes`:''}${Number.isFinite(lim)?` (limit ${n(lim)})`:''}.`,
+  ko:`2차 요소: 미지수 약 ${nk(a.unknowns)}개${nodes?`(모서리 절점을 더한 절점 ${nk(a.quadratic_nodes)}개)`:''}${Number.isFinite(lim)?`, 한도 ${nk(lim)}개`:''}.`};
 }
 /**
  * The meshes of a study on several meshes (cad_document_v15.md section 8, track C's `meshes` after
