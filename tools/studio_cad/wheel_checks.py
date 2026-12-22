@@ -1,8 +1,13 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The installed ``openphysics-cad-worker`` wheel (stage 8a): simcase finds its executable when
+"""The installed ``openphysics-cad-worker`` wheel (stage 8): simcase finds its executable when
 OPENPHYSICS_CAD_WORKER is not set, the executable prints the notices the wheel carries, and Studio's routes
-replay and mesh a CAD document with it. Skipped, not passed, without the wheel installed."""
+replay and mesh a CAD document with it.
+
+Not a ``test_*`` file, so neither the default run nor the installed run (which has no wheel) collects it:
+tools/check_cad_worker_wheels.py copies it into the test suite of a venv that has the wheel and runs it by
+name, with no skip allowed. The lookup order itself is tested without a wheel in
+tests/simcase/test_studio_cad_replay.py."""
 import json
 import os
 import subprocess

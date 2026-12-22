@@ -5,7 +5,7 @@
 ``simcase.studio.cad_replay.worker_path`` looks for ``OPENPHYSICS_CAD_WORKER``, then the executable of an
 installed ``openphysics-cad-worker`` wheel, then ``openphysics-cad-worker`` on PATH. Importing it imports
 the Studio server (FastAPI), which tests that only need the worker's path may not have, so this module
-repeats the lookup; ``tests/simcase/test_cad_worker_wheel.py`` checks that the two agree.
+repeats the lookup; ``tests/simcase/test_studio_cad_replay.py`` checks that the two agree.
 """
 import os
 import shutil
