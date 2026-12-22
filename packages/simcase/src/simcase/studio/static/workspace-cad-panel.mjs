@@ -36,6 +36,8 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
  let facePick=null,pickNote=null,knownSketches=null;
  const controls={onPick:i=>facePick?facePick.pick(i):editor?.pick(i),onCamera:kind=>editor?.camera(kind)};
  const selection={face:null,faces:[],camera:'iso'};
+ // stage 8: a refusal's faces (the gap refusal) selected in the face list and marked in the view
+ const selectFaces=ctx=>faces=>{selection.faces=faces;ctx.render();};
  // version 6: the bodies selected for settings, and the notice of the last physics edit with its document
  const physicsState={bodies:new Set()};let physicsNotice=null;
  // version 7: the edge editor's state (kind, picking, picked pairs), kept across renders
@@ -125,7 +127,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
    const m={faces:reply.bodies.reduce((n,b)=>n+b.measure.faces,0),volume:reply.bodies.reduce((v,b)=>v+b.measure.volume,0)};
    metrics.textContent=word('Faces','면')+' '+m.faces+' · '+word('Volume','부피')+' '+m.volume.toLocaleString(ko?'ko-KR':'en-US',{maximumSignificantDigits:12})+' mm³';
    host.append(metrics);
-   const surface=mesh.render(inspector,ctx,doc,drafts,word);
+   const surface=mesh.render(inspector,ctx,doc,drafts,word,selectFaces(ctx));
    const display=surface||reply.display;
    if(surface)meshViewer??=new MeshView3D(document.createElement('canvas'),controls);
    else if(!viewer){
@@ -177,7 +179,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   // the unit of every part, placement and offset at once (track A's changeCadUnit takes an assembly)
   if(reply)unitSelect(inspector,doc,drafts,apply,word);
   if(reply?.display){
-   const surface=mesh.render(inspector,ctx,doc,drafts,word),display=surface||reply.display;
+   const surface=mesh.render(inspector,ctx,doc,drafts,word,selectFaces(ctx)),display=surface||reply.display;
    if(surface)meshViewer??=new MeshView3D(document.createElement('canvas'),controls);
    else viewer??=new View3D(document.createElement('canvas'),controls);
    const target=surface?meshViewer:viewer,canvas=target.canvas;
@@ -199,7 +201,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
    const separated=pairRows(doc,reply).filter(r=>r.touching&&!r.unknown&&r.state==='separated').map(r=>r.bodies);
    mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,run:mesh.settings(),onSelect:()=>ctx.render()});
   }
-  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState);
+  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx));
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
   const text=refusal?.code?cadRefusal(refusal,refusal.doc??doc):null;
@@ -263,7 +265,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   if(reply)unitSelect(inspector,doc,drafts,apply,word);
   if(sketching.open)mountSketcher(host,doc,reply,sketching.open,{word,apply,state:sketching});
   else if(reply?.display){
-   const surface=mesh.render(inspector,ctx,doc,drafts,word),display=surface||(preview?.reply?.display??reply.display);
+   const surface=mesh.render(inspector,ctx,doc,drafts,word,selectFaces(ctx)),display=surface||(preview?.reply?.display??reply.display);
    if(surface)meshViewer??=new MeshView3D(document.createElement('canvas'),controls);
    else if(!viewer){
     viewer=new View3D(document.createElement('canvas'),controls);
@@ -350,7 +352,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   // version 11: the touching pairs set as separated, which a structural study warns about
   const separated=doc.version>=11?pairRows(doc,reply).filter(r=>r.touching&&!r.unknown&&r.state==='separated').map(r=>r.bodies):[];
   if(doc.version>=10&&reply)mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,run:mesh.settings(),onSelect:()=>ctx.render()});
-  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState);
+  if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx));
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
   const text=refusal?.code?cadRefusal(refusal,refusal.doc??doc):null;
