@@ -44,7 +44,8 @@ a unit displacement of one interface component with the others held. The columns
 - `mode_count` runs from 0 (static condensation) to the number of free interior components, where nothing is
   lost any more.
 - With the interface and supports held, no rigid motion may remain. An interface of one node or of nodes on one
-  line is refused unless supports hold the rest.
+  line is refused unless supports hold the rest. So is a mesh in which one solid hangs on another by a single node or
+  edge and is not held itself. A singular interior stiffness of any other origin is refused as well.
 
 | Field of `ReducedSubstructure3D` | Meaning | Unit |
 |---|---|---|
@@ -74,7 +75,8 @@ solved exactly by `interface_stiffness`.
 ## How many modes to keep
 
 Frequencies of the assembly are never below those of the full mesh and fall towards them as modes are added.
-`retained_frequency_limit` is the lowest, over the parts, of the highest kept fixed-interface frequency. In the
+`retained_frequency_limit` is the lowest, over the parts, of the highest kept fixed-interface frequency: 0 when a part
+keeps no mode (`mode_count=0`), and a part that keeps every mode does not limit it. In the
 three cases measured here, every mode up to a third of that limit was within 0.53% of the full mesh. This is a
 measured guide, not a bound: at half the limit one mode was 3.1% off. Repeat with more modes to check.
 
@@ -91,16 +93,18 @@ These are errors of the reduction. The mesh adds its own, as in the [supported s
 ## Verification
 
 - Reduced matrices and assembled frequencies agree with a separate dense reduction of scikit-fem matrices to
-  1.5e−12 and 3.3e−11.
+  1.7e−12 and 3.7e−11.
 - With every mode kept, the frequencies equal those of the full scikit-fem model and of
-  `solve_structural_modes_3d` to 1e−12.
+  `solve_structural_modes_3d` to 2.2e−12.
 - An axial rod in two parts converges, with order 2.02 to 2.06, to the exact Craig–Bampton frequencies of a
   uniform rod, truncation included. At 40 divisions the first three elastic modes are within 0.19%.
-- Rigid motions carry no interface force (1.9e−15) and give the scikit-fem mass and inertia (2.3e−14).
+- Rigid motions carry no interface force (2.5e−15) and give the scikit-fem mass and inertia (2.6e−14).
 - Zero-energy modes: 6 for a free pair, 0 clamped, 3 on a roller face, 7 for two blocks sharing an edge, 12 for
   two unjoined parts.
-- A part reduced once and placed twice equals parts meshed in place to 6.4e−14. Turning the whole assembly by
-  37° about (1, 2, 3) and moving it changes the frequencies by 1.6e−12.
+- A part reduced once and placed twice equals parts meshed in place to 5.7e−13. Turning the whole assembly by
+  37° about (1, 2, 3) and moving it changes the frequencies by 5.8e−13.
+- One mesh of two solids that share only an edge: refused with one end as the interface; with both ends it has 7
+  zero-energy modes, and every elastic frequency equals the full scikit-fem model to 1e−9.
 
 ## Limits
 
@@ -108,7 +112,7 @@ These are errors of the reduction. The mesh adds its own, as in the [supported s
 - Interfaces need matching nodes.
 - The static shapes are stored as a dense array of all displacement components times the interface components,
   and the reduced problem is solved densely. Keep interfaces small. On one core, a part with 18,360 interior and
-  459 interface components took 5.3 s and 0.41 GB with 20 modes; 34,650 and 693 took 24.3 s and 0.96 GB. Larger
+  459 interface components took 5.1 s and 0.48 GB with 20 modes; 34,650 and 693 took 21.4 s and 1.15 GB. Larger
   parts were not measured.
 - If the last kept mode splits a pair of equal fixed-interface frequencies, the direction kept within the pair is
   arbitrary and the assembled frequencies can depend on it. Keep one mode more or fewer.
