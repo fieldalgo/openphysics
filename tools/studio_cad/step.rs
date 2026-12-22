@@ -679,7 +679,8 @@ pub fn planar(points: &[P3]) -> bool {
         return size <= 1e-9; // collinear points: a plane holds them, but no loop of edges is that
     }
     let u = normal.map(|v| v / norm);
-    points.iter().all(|p| ((p[0] - c[0]) * u[0] + (p[1] - c[1]) * u[1] + (p[2] - c[2]) * u[2]).abs() <= 1e-6 * size.max(1.0))
+    // within 1e-6 of the loop's size (v16 sections 4.4 and 5.1), however small the loop
+    points.iter().all(|p| ((p[0] - c[0]) * u[0] + (p[1] - c[1]) * u[1] + (p[2] - c[2]) * u[2]).abs() <= 1e-6 * size)
 }
 
 /// The section 4.4 keys of a listed solid: all `null` for a closed solid; for one that is not closed its
