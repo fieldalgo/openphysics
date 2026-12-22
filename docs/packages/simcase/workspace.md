@@ -540,6 +540,18 @@ build them yet: a replay of a document that holds one is refused at that command
 `params` `{"reason": "not_implemented", "op"}`, until the clean-up (track B, `defeature`; track F,
 `repair`) and region (track F) features land.
 
+### Element order of a structural study (version 16)
+
+A `structural` or `thermo_structural` study of a version 16 document may carry `element_order`, the whole
+number 1 or 2, after its other keys and before `mesh`, `heat_mesh` and `coupling`
+([contract section 15](cad_document_v16.md#15-second-order-elements-in-structural-studies-draft)). Absent,
+the study is first order, as before; writers leave out a 1, and readers accept a written 1. Studio and the
+CAD worker read and check the key alike: on another study kind, in a version 15 file, as a value that is not
+a whole number or out of order it is refused with `CAD_SCHEMA` at `/studies/<i>/element_order`, and a whole
+number other than 1 or 2 with `CAD_RANGE` there. Studio's `addStudy` and `editStudy` take it as any other
+study field; setting it to 1 removes it. The second-order solve and the study panel's setting are being
+built; until they land, a run solves at first order whatever the key says.
+
 ### Meshes per study (version 15)
 
 CAD document version 15 ([contract](cad_document_v15.md)) lets a study state its own mesh settings, so
