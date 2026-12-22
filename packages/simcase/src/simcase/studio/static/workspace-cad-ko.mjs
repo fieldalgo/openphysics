@@ -1475,6 +1475,9 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
     case 'CAD_PLANE_INVALID':
       return pair(`The workplane needs nonzero, perpendicular x and normal axes${where[0]}.`, `작업 평면의 x축과 법선은 0이 아니고 서로 수직이어야 합니다${where[1]}.`);
     case 'CAD_RANGE': {
+      // version 16 section 4.1: an import's colour value
+      if (/\/commands\/\d+\/appearance\/color\/\d+$/.test(path ?? ''))
+        return pair(`Each value of the import's colour must be from 0 to 1${where[0]}.`, `가져오기 색의 각 값은 0~1이어야 합니다${where[1]}.`);
       // version 14: a table's temperature or value, a coupling field (cad_document_v14.md sections 3 to 5)
       const tr = /^\/materials\/\d+\/(\w+)\/(kelvin|values)\/\d+$/.exec(path ?? '');
       if (tr && TABLE_PROPERTIES.includes(tr[1])) {
@@ -1524,6 +1527,11 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       return pair(`Two entities have the same ID${where[0]}.`, `두 항목의 ID가 같습니다${where[1]}.`);
     case 'CAD_SCHEMA':
     {
+      // version 16 section 4.1: an import's display name and colour
+      if (/\/commands\/\d+\/name$/.test(path ?? ''))
+        return pair(`The import's name must be 1 to 80 characters, not only spaces${where[0]}.`, `가져오기 이름은 공백만이 아닌 1~80자여야 합니다${where[1]}.`);
+      if (/\/commands\/\d+\/appearance(\/.*)?$/.test(path ?? ''))
+        return pair(`The import's appearance must be {"color": [r, g, b]}, three numbers from 0 to 1${where[0]}.`, `가져오기의 표시 설정(appearance)은 0~1의 수 세 개로 된 {"color": [r, g, b]}여야 합니다${where[1]}.`);
       // version 14: a temperature table (section 4) and a study's coupling (section 5)
       const tp = /^\/materials\/\d+\/(\w+)(?:\/(kelvin|values)\/\d+)?$/.exec(path ?? '');
       if (tp && TABLE_PROPERTIES.includes(tp[1]) && at) {

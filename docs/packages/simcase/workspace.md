@@ -504,7 +504,12 @@ read, check and save both keys alike; a version 15 import, without them, reads a
 in a version 15 file either key is an unknown key. A wrong type or shape is refused with `CAD_SCHEMA` at the
 key (or at the colour component), a component outside 0 to 1 with `CAD_RANGE` at the component. Both keys
 are display only: they change no face, condition or mesh key, and a saved run stays current when only they
-change. Studio does not yet fill or edit them; the rest of version 16 is planned.
+change. **Import CAD file…** fills them from the listing: the solid's label, else its part's name, cut to 80
+characters, and the file's colour of the solid when it gives one; the feature tree shows the name and a swatch
+of the colour. A renamed or recoloured import is not a geometry edit, so conditions are not carried across for
+it. **Replace…** keeps an import's name and colour: when the new file gives another, the files panel names both
+and says the model kept its own; an import without them (made before version 16) takes the new file's, and the
+panel says so. Studio does not yet edit them by hand; the rest of version 16 is planned.
 
 ### Meshes per study (version 15)
 
