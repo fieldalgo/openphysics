@@ -107,7 +107,8 @@ export function createModel3dView(ctx){
     contacts:contacts&&{match:cadAssembly.applyCadContactMatch,scope:contacts.scope??null}},candidate)
    :await checkCadAt(h,ctx.request,{current});
   if(edit&&answer.doc)candidate=answer.doc;
-  if(answer.status==='stale')return;
+  // resolves to {ok}: whether the model now on screen is this replay's (a STEP import says so only then)
+  if(answer.status==='stale')return {ok:false,stale:true};
   if(answer.ok){
    if(edit){
     const pendingDepth=cadDrafts.get('new-depth');
@@ -129,6 +130,7 @@ export function createModel3dView(ctx){
   }else{if(edit&&h.state?.contacts)cadContacts.restore(h.state.contacts);      // a refused choice confirms nothing
    cadMessage=answer.refused;cadCode=answer.code;cadRefused={code:answer.code,params:answer.params??{},path:answer.path??null,doc:edit?candidate:null};}
   checking=false;ctx.onHistory();if(shown)ctx.render();
+  return {ok:!!answer.ok};
  }
  const currentComponent=()=>doc.geometry.components[componentName(doc)];
  function startSketch(){
@@ -201,8 +203,9 @@ export function createModel3dView(ctx){
   check=null;refused=null;lastGood=null;routeMemo=null;selection='geometry';face=null;hidden=new Set();drafts.clear();lastNotice=null;
   if(!isCadDocument(doc)&&doc.name===BLANK3D.title&&!currentComponent().features.length&&Object.values(currentComponent().domain).every(Number.isFinite))
    sketch=newSketch(currentComponent().domain,Object.keys(doc.materials)[0]);
-  inProject=true;shown=true;ctx.ui.page='Model';if(!cadReplay)runCheck();ctx.render();
+  inProject=true;shown=true;ctx.ui.page='Model';const checked=cadReplay?null:runCheck();ctx.render();
   ctx.onOpened?.();      // R2: the app takes this as the model's opened state (browser recovery's baseline)
+  return checked;        // a CAD document's check: resolves to {ok} (see checkCad)
  }
  // ---- the tree ----
  function rows(){const failure=heat.failure&&canonicalJson(heat.failure.document)===canonicalJson(doc)?heat.failure:null;   // J1: a failed run's mark
@@ -1900,7 +1903,7 @@ export function createModel3dView(ctx){
   sessionText:()=>writeModel3dSession(doc,null,heat.records),
   document:()=>doc,
   /** One CAD edit from outside the panel (File › Import STEP…): replayed, then one history entry. */
-  cadEdit:(next,label)=>{if(isCadDocument(doc)&&!checking)checkCad(next,true,label);},
+  cadEdit:(next,label)=>isCadDocument(doc)&&!checking?checkCad(next,true,label):Promise.resolve({ok:false}),
   /** V2: the kept run records (for Replace's Undo). */
   records:()=>heat.records.slice(),
   /** S16: the index of the run shown in Results (Save keeps its map first), or null. */
