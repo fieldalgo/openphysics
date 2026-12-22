@@ -13,7 +13,7 @@ The model is the stage 6a plate (20 x 10 x 5 mm, one body) of test_studio_cad_st
 The synthetic material (E 1 GPa, nu 0.25, alpha 1e-3, rho c 3.8e6) makes the coupling strong: beta 2e6 Pa/K,
 3 T0 alpha beta 1.8e6, rho c_eps 2e6.
 
-The tests need OPENPHYSICS_CAD_WORKER and the compiled mesher; without them they are skipped, not passed.
+The tests need the CAD worker and the compiled mesher; without them they are skipped, not passed.
 """
 import copy
 import math

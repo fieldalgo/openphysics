@@ -14,6 +14,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import cad_worker
+
 
 pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
@@ -34,7 +36,7 @@ SETTINGS = dict(h_mm=2, conductivity=10)
 
 @pytest.fixture
 def native():
-    if not os.environ.get("OPENPHYSICS_CAD_WORKER") or not pytest.importorskip("meshloom").kernel_available():
+    if not cad_worker.worker_path() or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
     if not shutil.which("node"):
         pytest.skip("Node.js runs the corpus steps")

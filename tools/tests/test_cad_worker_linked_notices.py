@@ -11,11 +11,12 @@ runs it with both and fails on a skip.
 """
 import json
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+import cad_worker
+
 
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = json.loads((ROOT / "tests/simcase/cad_sweep_cases.json").read_text(encoding="utf-8"))
@@ -109,7 +110,7 @@ def std_crates(toolchain, tmp):
 def notices(step, tmp):
     import re
     expect = step["expect"]
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = cad_worker.worker_path()
     source = os.environ.get("OPENPHYSICS_SOLIDCRAFT_SOURCE")
     if not source:
         pytest.skip("OPENPHYSICS_SOLIDCRAFT_SOURCE (the pinned SolidCraft checkout) is needed for its graph")
@@ -139,7 +140,7 @@ def notices(step, tmp):
 @pytest.mark.parametrize("cid", WIRED)
 def test_case(cid, tmp_path):
     assert CASES[cid]["runner"] == f"pytest:tools/tests/{Path(__file__).name}::test_case[{cid}]"
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = cad_worker.worker_path()
     if not worker:
         pytest.skip("The pinned CAD worker is required")
     for step in CASES[cid]["steps"]:

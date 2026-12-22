@@ -12,17 +12,17 @@ q / (rho c) exactly under backward Euler; two blocks in series carry V / (L1/(si
 The heat ledger of a transient run closes interval by interval (stored heat change plus outward heat
 equals generated heat).
 
-The tests need OPENPHYSICS_CAD_WORKER and the compiled mesher; without them they are skipped, not
+The tests need the CAD worker and the compiled mesher; without them they are skipped, not
 passed.
 """
 import copy
 import json
-import os
-import shutil
 from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_heat, cad_study
 
@@ -42,7 +42,7 @@ class Jobs:
 
 @pytest.fixture
 def native():
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = cad_worker.worker_path()
     if not worker or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
 

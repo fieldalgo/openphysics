@@ -9,12 +9,12 @@ field of the source at its nodes (the 1D P1 solution is nodally exact), so the r
 solver's precision."""
 import copy
 import json
-import os
-import shutil
 import sys
 from pathlib import Path
 
 import pytest
+import cad_worker
+
 
 sys.path.insert(0, str(Path(__file__).parent / "lib"))
 from cad_plc_v2 import hollow_box, parallelepiped, single_box, stacked  # noqa: E402
@@ -214,9 +214,9 @@ def test_a_version_1_to_4_run_needs_the_worker_upgrade(plc, monkeypatch):
         assert run(v4, conductivity=10)["code"] == "CAD_WORKER"
         return
     # with the upgrade: the worker upgrades the document (the PLC replay stays the hand-built one)
-    # the worker as cad_replay finds it: OPENPHYSICS_CAD_WORKER, else openphysics-cad-worker on PATH
-    if not (os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")):
-        pytest.skip("the worker's --upgrade needs the CAD worker (OPENPHYSICS_CAD_WORKER or on PATH)")
+    # the worker as cad_replay finds it (tests/_support/cad_worker.py)
+    if not cad_worker.worker_path():
+        pytest.skip("the worker's --upgrade needs the CAD worker (OPENPHYSICS_CAD_WORKER, the installed wheel or PATH)")
     # the run embeds the upgraded document, at the current version, with the run material
     document = run(v4, conductivity=10)["record"]["document"]
     assert document["version"] == cad_mesh.cad_replay.DOCUMENT_VERSION and document["next_id"] == 7

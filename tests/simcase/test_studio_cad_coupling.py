@@ -8,7 +8,7 @@ simcase.solve_joule3d_coupled; its reference is R2, the one-dimensional boundary
 at T0 at both electrodes (test_coupled3d.steady_reference). A coupled study with no table gives the version
 13 record; a table in a study that solves no temperature, and a loop that does not converge, are refused.
 
-The tests need OPENPHYSICS_CAD_WORKER and the compiled mesher; without them they are skipped, not passed.
+The tests need the CAD worker and the compiled mesher; without them they are skipped, not passed.
 """
 import copy
 

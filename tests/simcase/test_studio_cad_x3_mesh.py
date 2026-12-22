@@ -21,18 +21,18 @@ at least 0.0204 h). The smallest ratios measured are 1.9e-6 (h 8), 9.6e-7 (h 10)
 6.7e-8 (h 15) and 1.1e-7 (h 20); at h 10 the worst one is at a torus face's 3 degree cusp beside
 that edge. Each run prints its ratio.
 
-The tests need OPENPHYSICS_CAD_WORKER and the compiled mesher; without them they are skipped,
+The tests need the CAD worker and the compiled mesher; without them they are skipped,
 not passed. Each one takes about a minute (the worker's PLC and 35 to 50 s of meshing), so they
 are marked slow.
 """
 import copy
 import json
-import os
-import shutil
 from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_limits, cad_mesh, cad_replay
 
@@ -53,7 +53,7 @@ COUNT_BAND = (0.789, cad_limits.ESTIMATE_FACTOR)
 
 @pytest.fixture
 def worker():
-    if not (os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")):
+    if not cad_worker.worker_path():
         pytest.skip("Pinned CAD worker required")
 
 

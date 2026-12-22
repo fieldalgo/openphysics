@@ -15,7 +15,7 @@ absent (contract sections 3.1 and 5). Each stage's reason is the first that
 applies in section 5's order, and a unit that no other unit reads is never kept (the coordinator's ruling of
 2026-12-17), so every expected reason is a single one.
 
-``test_case`` uses the guard of the other CAD runners: without OPENPHYSICS_CAD_WORKER (or the worker on PATH)
+``test_case`` uses the guard of the other CAD runners: without the CAD worker
 and the compiled mesher (the ``native`` fixture) it is skipped, and a skip is not a pass. The tests that need no
 implementation (test_runners_cover_the_corpus, test_documents_are_version_15) run without them.
 
@@ -25,13 +25,13 @@ starts from an empty store) and ``alter_kept`` (PR10), as track C named them.
 """
 import copy
 import json
-import os
-import shutil
 import time
 from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 HERE = Path(__file__).parent
 CORPUS = json.loads((HERE / "cad_partial_cases.json").read_text(encoding="utf-8"))
@@ -601,7 +601,7 @@ def test_documents_are_version_15():
 
 @pytest.fixture
 def native():
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = cad_worker.worker_path()
     if not worker or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
 

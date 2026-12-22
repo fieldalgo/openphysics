@@ -18,6 +18,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import cad_worker
+
 
 import simcase
 from simcase.studio import cad_replay
@@ -51,8 +53,8 @@ FILES = files()
 
 @pytest.fixture
 def tools():
-    if not os.environ.get("OPENPHYSICS_CAD_WORKER"):
-        pytest.skip("OPENPHYSICS_CAD_WORKER is not set")
+    if not cad_worker.worker_path():
+        pytest.skip("the CAD worker is not installed")
     if not shutil.which("node"):
         pytest.skip("Node.js runs Studio's reader")
 
@@ -119,7 +121,7 @@ def test_the_run_material_reference(tools):
 def test_the_upgrade_request_takes_no_option(tools):
     # Studio builds the worker's arguments, so an extra one is a worker error (CAD_WORKER) refused
     # before the document is read, as an unknown option of --plc is
-    worker = os.environ["OPENPHYSICS_CAD_WORKER"]
+    worker = cad_worker.worker_path()
     v5 = json.dumps(STAGE3["fixtures"]["v5_plate_caps"])
     for extra in (["--h-mm=1"], ["--plc"], ["x", "y"]):
         job = subprocess.run([worker, "--upgrade", *extra], input=v5, capture_output=True, text=True, timeout=20)
@@ -492,7 +494,7 @@ def assembly_faces(doc, extra=None):
 
 def worker_diagnostics(doc, faces):
     """The worker's diagnostics of an assembly from its stored placements (--assembly-diagnostics)."""
-    job = subprocess.run([os.environ["OPENPHYSICS_CAD_WORKER"], "--assembly-diagnostics"],
+    job = subprocess.run([cad_worker.worker_path(), "--assembly-diagnostics"],
                          input=json.dumps({"document": doc, "faces": faces}), capture_output=True, text=True,
                          timeout=60, check=True)
     return json.loads(job.stdout)

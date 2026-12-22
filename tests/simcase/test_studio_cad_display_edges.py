@@ -5,11 +5,12 @@
 and ``edge_first`` the index of each edge's first segment in ``edges``."""
 import base64
 import json
-import os
 from pathlib import Path
 
 import numpy as np
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_replay
 
@@ -78,7 +79,7 @@ def test_lines_and_faces_must_pair_up():
 
 def test_a_replayed_ring_keeps_both_faces_of_each_edge():
     """The pinned worker: the N1 ring's edges each bound two faces, and a seam bounds one."""
-    if not os.environ.get("OPENPHYSICS_CAD_WORKER"):
+    if not cad_worker.worker_path():
         pytest.skip("Pinned CAD worker required")
     corpus = json.loads((Path(__file__).parent / "cad_analysis_cases.json").read_text(encoding="utf-8"))
     reply = cad_replay.replay(corpus["fixtures"]["ring"])

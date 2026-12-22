@@ -9,17 +9,17 @@ reference (c9_sweep_bend: a tube along a line, a quarter arc and a line, three f
 197.39 + 125.66 mm²), and its PLC tag covers them all. The exact area was the first such face's
 alone, so the volume bound was 2.3 times too small there and the reported area was the bend's.
 
-The first tests need no worker; the last needs OPENPHYSICS_CAD_WORKER and the compiled mesher, and
+The first tests need no worker; the last needs the CAD worker and the compiled mesher, and
 without them is skipped, not passed.
 """
 import copy
 import json
 import math
-import os
-import shutil
 from pathlib import Path
 
 import pytest
+import cad_worker
+
 
 from simcase.studio import cad_mesh
 
@@ -59,7 +59,7 @@ class Jobs:
 
 @pytest.fixture
 def native():
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = cad_worker.worker_path()
     if not worker or not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("Pinned CAD worker and compiled mesher required")
 
