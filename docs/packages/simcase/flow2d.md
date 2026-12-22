@@ -74,6 +74,9 @@ JSON objects keep their key order when simcase reads and writes them (`model.jso
   `{"unit": "mm/s", "values": [1, 0]}`. A wall is `[0, 0]`.
 - **`traction`**: `{boundary: vector}` in Pa, `sigma n` with `n` outward, constant. A pressure outlet
   on a straight boundary is `-p n` written out (for `p = 2 Pa` on `right`, `["-2 Pa", "0 Pa"]`).
+  A pressure-only end does not give developed (Poiseuille) flow next to it: the developed flow also has a viscous
+  shear stress μ ∂u/∂n on that end, which varies across it and cannot be written as a constant traction. Expect the
+  flow to turn near such an end; a longer channel keeps it away from the region of interest.
 - **`body_force_density`**: a constant vector in N/m³.
 - A boundary name is a side of the domain, a `boundary_tags` tag, `outer` or an exterior boundary
   selection. A boundary that no key names is **stress-free** (traction 0), so fluid may cross it;
@@ -106,6 +109,13 @@ both keys; a viscosity ≤ 0 (`E-DOMAIN`) or missing (`E-PROPERTY-MISSING`); no 
 flat geometry block; a study other than `{"type": "single"}`; `results.plots`. After meshing,
 galerkin's own refusals at `physics.<n>` (`E-CONTRACT`) in its words: a nonzero net flux through a
 boundary that is prescribed everywhere, a disconnected mesh.
+
+## Mesh once, solve on it (Python)
+
+`simcase.flow2d_mesh(doc)` returns `(mesh, {region: material})`, the region mesh `run` meshes (before its corner
+split), and `simcase.solve_flow2d(doc, meshed)` solves on it: the corner split, galerkin's solve and the result, equal
+to `run`'s arrays bit for bit (`tests/simcase/test_flow2d_exports.py`). A boundary name without mesh edges is refused
+by both, as by `run`.
 
 ## Results
 
