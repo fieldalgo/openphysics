@@ -367,7 +367,7 @@ class _Plane:
                       [0.0, 1.0 / L, 2.0 / L, 3.0 / L + 6.0 * g / L ** 3]])
         self.a = np.linalg.solve(c, np.eye(4))           # basis coefficients of the four nodal functions
 
-    def _rows(self, xi):
+    def rows(self, xi):
         L, g = self.L, self.g
         xi = np.asarray(xi, float)
         o, z = np.ones_like(xi), np.zeros_like(xi)
@@ -382,7 +382,7 @@ class _Plane:
         L = self.L
         xi = (_GAUSS_X + 1.0) / 2.0
         w = _GAUSS_W * L / 2.0
-        v, dv, th, dth, gam = self._rows(xi)
+        v, dv, th, dth, gam = self.rows(xi)
         k = ei * np.einsum("q,qa,qb->ab", w, dth, dth) + kga * np.einsum("q,qa,qb->ab", w, gam, gam)
         m = rho_a * np.einsum("q,qa,qb->ab", w, v, v) + rho_i * np.einsum("q,qa,qb->ab", w, th, th)
         return k, m, v, dv, dth, w, xi
@@ -391,7 +391,7 @@ class _Plane:
         L = self.L
         xi = (_GAUSS_X + 1.0) / 2.0
         w = _GAUSS_W * L / 2.0
-        _, dv, _, _, _ = self._rows(xi)
+        _, dv, _, _, _ = self.rows(xi)
         return np.einsum("q,q,qa,qb->ab", w, n_at_gauss, dv, dv)
 
 
@@ -479,15 +479,15 @@ def _extra_loads(p, length, planes, extra):
         for (idx, sign, plane, _), comp, mcomp, msign in zip(planes, (1, 2), (2, 1), (1.0, -1.0)):
             fp = np.zeros(4)
             for a, F in extra["points"]:
-                v, _, th, _, _ = plane._rows(np.array([a / length]))
+                v, _, th, _, _ = plane.rows(np.array([a / length]))
                 fp += F[comp] * v[0]
             for a, C in extra["moments"]:
-                v, _, th, _, _ = plane._rows(np.array([a / length]))
+                v, _, th, _, _ = plane.rows(np.array([a / length]))
                 fp += msign * C[mcomp] * th[0]
             for a, b, qa, qb in extra["segments"]:
                 x, w = _segment_rule(a, b)
                 qx = qa[comp] + (qb[comp] - qa[comp]) * (x - a) / (b - a)
-                v, _, _, _, _ = plane._rows(x / length)
+                v, _, _, _, _ = plane.rows(x / length)
                 fp += (w * qx) @ v
             f[idx] += sign * fp
     return f
@@ -1434,7 +1434,7 @@ def _geometric(model, ends, loads, torsional_buckling=True):
         if p.beam:
             for idx, sign, plane, _ in model.elements[i][2]:
                 if loads.has_extra[i]:
-                    _, dv, _, _, _ = plane._rows(x / length)
+                    _, dv, _, _, _ = plane.rows(x / length)
                     _place(kg, idx, sign, np.einsum("q,q,qa,qb->ab", w, n_g, dv, dv))
                 else:
                     _place(kg, idx, sign, plane.geometric(n_g))
