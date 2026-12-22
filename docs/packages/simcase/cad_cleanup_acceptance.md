@@ -55,6 +55,12 @@ faces, so its solid is only known to lie between the cube and the cube with the 
 - **G3.** Section 5.1's patch is 'planar where its neighbours are that plane, else meeting them tangent'. The open cube's loop is planar but its neighbours are perpendicular to it. Registered: a planar patch in the loop's plane (section 12: 'patch_holes on a missing planar face (exact volume)').
 - **G4.** Section 5.2's reply lists the groups 'found, removed and kept': registered as the groups within the sizes given; whether a group larger than the sizes is also listed is left open.
 
+The coordinator decided all four on 2026-12-22, pending track A's contract text: G1, the largest distance along the
+edge (to be judged again if the implementation differs); G2, the contract states what follows from that; G3, a loop on
+one plane is patched by a plane (track F checks the kernel); G4, the reply lists only the groups within the sizes given,
+removed or kept. Each matches the registered reading, so no expected value changed; CD1's wording now says the groups
+outside its sizes are not in the reply.
+
 ## Cases
 
 | Case | Status | Title | References | Systems | Expected | Contract gaps |
