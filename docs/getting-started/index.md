@@ -34,6 +34,7 @@ and Studio support differ; check the overview feature matrix and each workflowâ€
 - [First acoustics calculation: a muffler](../packages/galerkin/acoustics3d_tutorial.md)
 - [First freezing calculation: ice growing from a cold wall](../packages/galerkin/phase_change_tutorial.md)
 - [First contact calculation: a roller on a block](../packages/galerkin/contact2d_tutorial.md)
+- [First electrostatics calculation: two traces on a circuit board](../packages/galerkin/electrostatics_tutorial.md)
 
 ## 3. Choose the next workflow
 

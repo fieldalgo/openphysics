@@ -2,6 +2,8 @@
 
 [English original](../../../../../packages/galerkin/electrostatics.md)
 
+처음이라면 따라 하기 예제부터 보세요: [첫 정전기 해석: 회로 기판 위의 두 배선](electrostatics_tutorial.md).
+
 ## 정식화와 규약
 
 `galerkin.electrostatics`는 m 단위의 적합 P1 삼각형 메시에서, 면 밖 축 방향

@@ -69,6 +69,8 @@ Waveguide documents and sweeps have JSON/CLI and Studio routes; 3D cavities have
 
 - [Panel electrostatics: the public SI API of the boundary-panel solvers](../packages/galerkin/panel_electrostatics.md)
 
+- [First electrostatics calculation: two traces on a circuit board](../packages/galerkin/electrostatics_tutorial.md)
+
 - [2D electrostatics: conductors at fixed potentials in linear dielectrics](../packages/galerkin/electrostatics.md); as a document: [2D electrostatics documents (`em.electrostatics2d`)](../packages/simcase/em_electrostatics2d.md)
 - [2D semiconductor drift–diffusion: steady pn junctions, diodes and MOS capacitors](../packages/galerkin/semiconductor.md)
 
