@@ -317,3 +317,53 @@ def test_sound_parts_are_not_refused():
         part = reduce_substructure_3d(mesh, **ALUMINIUM, interface_nodes={"joint": nodes}, mode_count=0)
         np.testing.assert_allclose(rigid_mass_ratios(part, mesh), 1., rtol=1e-6)
         assert solve_assembled_modes_3d([part], connections=[], mode_count=1).rigid_mode_count == zero_energy
+
+
+def scaled_assembly(length, count, clamped, joined):
+    """Free or clamped bar of the given length, alone or with a turned second one: its dimensionless
+    elastic eigenvalues f L / sqrt(E/rho) and the mass-normalized shapes times the root of the total mass."""
+    bar = box_mesh(length, .3*length, .2*length, 5, 2, 2)
+    ends = {"joint": bar.boundary["x0"], "end": bar.boundary["x1"]}
+    kept = 3*(bar.num_nodes - 18) if count is None else count
+    held = clamp(bar.boundary["x1"]) if clamped else None
+    first = reduce_substructure_3d(bar, **ALUMINIUM, interface_nodes=ends, prescribed_displacement=held,
+                                   mode_count=kept)
+    parts, places, joints = [first], [None], []
+    if joined:
+        # The second bar continues the first one backwards: turned by half a turn about z.
+        parts.append(reduce_substructure_3d(bar, **STEEL, interface_nodes=ends, mode_count=kept))
+        places.append((np.diag([-1., -1., 1.]), [0., .3*length, 0.]))
+        joints = [((0, "joint"), (1, "joint"))]
+    modes = solve_assembled_modes_3d(parts, connections=joints, placements=places, mode_count=12)
+    speed = np.sqrt(ALUMINIUM["youngs_modulus"]/ALUMINIUM["mass_density"])
+    shapes = np.concatenate([field.reshape(len(modes.frequency), -1)
+                             for field in modes.mass_normalized_displacement], axis=1)
+    rigid = modes.rigid_mode_count
+    return rigid, modes.frequency[rigid:]*length/speed, shapes[rigid:]*np.sqrt(ALUMINIUM["mass_density"]*length**3)
+
+
+@pytest.mark.parametrize("joined", [False, True])
+@pytest.mark.parametrize("clamped", [False, True])
+@pytest.mark.parametrize("count", [20, None])
+def test_the_size_of_the_parts_does_not_matter(count, clamped, joined):
+    """Micrometres to a kilometre: the same dimensionless frequencies and shapes, all modes kept or 20."""
+    rigid, reference, shapes = scaled_assembly(1., count, clamped, joined)
+    assert rigid == (0 if clamped else 6)
+    for length in (1e-6, 1e-4, 1e-3, 1e3):
+        found, frequency, moved = scaled_assembly(length, count, clamped, joined)
+        assert found == rigid
+        np.testing.assert_allclose(frequency, reference, rtol=1e-9)
+        np.testing.assert_allclose(np.abs(moved), np.abs(shapes), atol=1e-6*np.abs(shapes).max())
+
+
+def test_fixed_interface_modes_are_as_accurate_in_a_small_part():
+    """The static shapes, frequencies and kept modes of a 1 um part are those of a 1 m part, scaled."""
+    def reduced(length):
+        bar = box_mesh(length, .3*length, .2*length, 5, 2, 2)
+        return reduce_substructure_3d(bar, **ALUMINIUM, interface_nodes={"joint": bar.boundary["x0"]}, mode_count=20)
+    large, small = reduced(1.), reduced(1e-6)
+    np.testing.assert_allclose(small.constraint_modes, large.constraint_modes, atol=1e-9)
+    np.testing.assert_allclose(small.fixed_interface_frequency*1e-6, large.fixed_interface_frequency, rtol=1e-9)
+    # Vectors show an early stop of the eigensolver to first order, frequencies only to second.
+    np.testing.assert_allclose(small.modal_coupling*1e9, large.modal_coupling,
+                               atol=1e-9*np.abs(large.modal_coupling).max())
