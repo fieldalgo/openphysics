@@ -1407,6 +1407,9 @@ POROELASTICITY_OUTPUT_ONLY = {"darcy_velocity": "m/s", "effective_stress": "Pa",
                               "volumetric_strain": "1", "fluid_content": "1", "fluid_source_rate_per_depth": "m^2/s",
                               "fluid_volume_per_depth": "m^2", "balance_residual": "1", "fluid_balance_residual": "1",
                               "force_balance_residual": "1"}
+# The registry addition of galerkin.fsi's transient coupling: the solid's density and its velocity (initial_ role),
+# beside the fluid's mass_density and velocity.
+FSI_MENUS = {"solid_mass_density": ("kg/m^3",), "solid_velocity": ("m/s",)}
 
 # The registry addition of galerkin.frame3d: section dimensions and the torsion constant, the line force density,
 # section forces and nodal moments (outputs), and the mode outputs.
@@ -1578,7 +1581,7 @@ def test_r11_every_menu_equals_the_design_table():
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
-              FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS)
+              FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, FSI_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1597,7 +1600,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **ELECTROCHEMISTRY_MENUS, **ELECTROCHEMISTRY_DOCUMENT_MENUS, **POROELASTICITY_MENUS,
                        **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
-                       **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS}.items():
+                       **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **FSI_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2138,7 +2141,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # simcase's mechanics.finite_strain_plasticity3d documents save the plastic metric inverse_plastic_right_cauchy_green
     # (a result): 580 and 761 until then.
     assert units.quantity("inverse_plastic_right_cauchy_green").places == ("result",)
-    assert len(units._ENTRIES) == 581 and len(names) == 762
+    # galerkin.fsi's transient coupling adds solid_mass_density (material, api) and solid_velocity (api, with the
+    # initial_ role): 581 and 762 until then.
+    assert units.quantity("solid_mass_density").unit == "kg/m^3"
+    assert units.quantity("initial_solid_velocity").unit == "m/s"
+    assert len(units._ENTRIES) == 583 and len(names) == 765
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

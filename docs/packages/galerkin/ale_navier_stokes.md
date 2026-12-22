@@ -5,7 +5,7 @@
 [`solve_transient_navier_stokes`](transient_navier_stokes.md) takes a `mesh_displacement` keyword. It moves
 the mesh in time and solves the flow in the arbitrary Lagrangian–Eulerian (ALE) form. Without the keyword
 the solver is the fixed-mesh one, unchanged. A moving mesh is what a flow next to a deforming body needs;
-the transient [fluid–structure coupling](fsi.md) is a later stage.
+the transient [fluid–structure coupling](fsi.md#transient-coupling) steps it together with the solid.
 
 ```text
 rho (du/dt|_mesh + ((u - w) . grad) u) - div(2 mu eps(u)) + grad p = f,     div u = 0
@@ -118,6 +118,5 @@ inflow ramp of Turek et al. (2010, eq. (11)). It was run on the fixed meshes B1 
 - The non-conservative form preserves a uniform flow by construction. Mass and momentum are conserved on a moving
   mesh only to the accuracy of the time steps.
 - The P2 midpoints follow the straight edges. A moving curved boundary is represented by straight-sided triangles.
-- The transient fluid–structure coupling (the oscillating Turek–Hron benchmarks FSI2 and FSI3) is a later stage.
-  Measured on one thread here, one fluid step on the 1791-triangle mesh takes about 1 s. With an assumed 10–20
-  coupling iterations per step, a partitioned FSI3 run is estimated at 15–50 h on that mesh alone.
+- The flow is the non-conservative ALE form. On a deforming mesh it does not conserve ½∫ρ|u|² div w, which is part
+  of the transient coupling's energy defect ([transient coupling](fsi.md#transient-coupling)).
