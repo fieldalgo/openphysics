@@ -466,19 +466,43 @@ class _TwoPhase(_ns_common.NavierStokes):
         return (np.array(sorted(fixed[0]), dtype=int), np.array(sorted(fixed[1]), dtype=int),
                 (fixed[0], fixed[1]))
 
+    # The element integrals below are batched matrix products over the quadrature points (the same sums as the
+    # einsum forms of galerkin's Navier–Stokes system, in a faster order).
     def set_phase(self, rho_q, mu_q):
         self.weights_rho = self.weights*rho_q
-        self.M = self._matrix({(0, 0): np.einsum("tq,qij->tij", self.weights_rho, self._nn),
-                               (1, 1): np.einsum("tq,qij->tij", self.weights_rho, self._nn)})
-        wm = self.weights*mu_q
-        g = self.gradients
-        gg = np.einsum("tq,tqid,tqjd->tij", wm, g, g)
+        weighted = self.weights_rho[:, :, None]*self.p2_values[None]                      # (T, Q, 6)
+        mass = np.swapaxes(weighted, 1, 2) @ self.p2_values[None]
+        self.M = self._matrix({(0, 0): mass, (1, 1): mass})
+        wm = (self.weights*mu_q)[:, :, None]
+        g = self.gradients                                                                  # (T, Q, 6, 2)
+        gx, gy = g[..., 0], g[..., 1]
+        xx, yy = np.swapaxes(wm*gx, 1, 2) @ gx, np.swapaxes(wm*gy, 1, 2) @ gy
+        xy = np.swapaxes(wm*gx, 1, 2) @ gy                                                  # int mu dNi/dx dNj/dy
+        gg = xx + yy
+        # blocks (c, d): mu (delta_cd grad Ni . grad Nj + dNi/dx_d dNj/dx_c)
+        self.A = self._matrix({(0, 0): gg + xx, (1, 1): gg + yy, (0, 1): np.swapaxes(xy, 1, 2),
+                               (1, 0): xy})
+
+    def oseen(self, u):
+        """C(w) with w = u: entries int rho N_i (w . grad N_j), the same on both velocity components."""
+        cells = self.space.cells
+        w = np.stack([self.p2_values @ u[:self.n2][cells].T, self.p2_values @ u[self.n2:][cells].T], axis=-1)
+        w = np.swapaxes(w, 0, 1)                                                            # (T, Q, 2)
+        adv = np.einsum("tqd,tqjd->tqj", w, self.gradients)
+        local = np.swapaxes(self.weights_rho[:, :, None]*self.p2_values[None], 1, 2) @ adv
+        return self._matrix({(0, 0): local, (1, 1): local})
+
+    def newton_part(self, u):
+        """N(u): entries int rho N_i N_j du_c/dx_d."""
+        cells = self.space.cells
+        uc = np.stack([u[:self.n2][cells], u[self.n2:][cells]], axis=-1)                     # (T, 6, 2)
+        grad = np.einsum("tqid,tic->tqcd", self.gradients, uc)
+        weighted = self.weights_rho[:, :, None]*self.p2_values[None]
         blocks = {}
         for c in range(2):
             for d in range(2):
-                cross = np.einsum("tq,tqi,tqj->tij", wm, g[..., d], g[..., c])
-                blocks[c, d] = (gg if c == d else 0.0) + cross
-        self.A = self._matrix(blocks)
+                blocks[c, d] = np.swapaxes(weighted*grad[..., c, d][..., None], 1, 2) @ self.p2_values[None]
+        return self._matrix(blocks)
 
     def loads(self, rho_q, gravity, sigma, delta_q, normal_q):
         out = np.zeros(2*self.n2)
