@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `galerkin.phase_change`: **`solve_phase_change_heat_regions`, phase change over several material regions.** Each mesh region takes its own material: inert (one phase) or melting (isothermal or a mushy range, with a latent heat), with k and c per phase and k(T) tables, integrated exactly and refused outside their range rather than extrapolated. Regions share one temperature per node; the node's unknown is its lumped mixture enthalpy, and each region's conduction is evaluated on its own triangles (no contact resistance). The result (`PhaseChangeRegionsHeatResult`) adds per-region latent heat, sensible heat and melted area. Validated against a contact-melting similarity solution (a hot substrate melting a solid: front within 2.6e-3, contact temperature within 1.2e-3 at 400 cells), one region against the one-material solve (1.9e-13), and inert regions against `solve_transient_heat` (6.9e-15). Two items are registered, not met in their first form: the interface balance as first computed (2.09e-12; 7.1e-14 post hoc), and the orders of a layered steady case that the scheme solves nodally exactly ([details](docs/packages/galerkin/phase_change.md#several-material-regions)).
+
+## 한국어
+
+- `galerkin.phase_change`: **여러 재료 영역의 상변화 `solve_phase_change_heat_regions`.** 메시 영역마다 자기 재료를 받습니다. 비활성(상 하나)이거나 녹는 재료(등온 또는 mushy 구간, 잠열 있음)이며, 상마다 k와 c, 그리고 k(T) 표를 받습니다. 표는 정확히 적분하고, 범위 밖은 외삽하지 않고 거부합니다. 영역은 노드마다 온도 하나를 나누고, 노드의 미지수는 집중 혼합 엔탈피이며, 영역마다 자기 삼각형에서 전도를 계산합니다(접촉 저항 없음). 결과(`PhaseChangeRegionsHeatResult`)는 영역별 잠열, 현열, 녹은 면적을 더합니다. 접촉 녹음 상사해(뜨거운 기판이 고체를 녹임: 400칸에서 경계 2.6e-3, 접촉 온도 1.2e-3 안), 한 재료 풀이와 비교한 영역 하나(1.9e-13), `solve_transient_heat`와 비교한 비활성 영역(6.9e-15)으로 검증했습니다. 두 항목은 처음 형식에서 registered, not met입니다. 처음 계산한 경계면 수지(2.09e-12; 사후 7.1e-14)와, 이 방식이 노드에서 정확히 푸는 층 정상 사례의 차수입니다([자세히](packages/galerkin/phase_change.md#여러-재료-영역)).
