@@ -91,8 +91,8 @@ def test_a_studio_route_missing_from_the_run_tables_is_reported(monkeypatch):
     monkeypatch.setattr(table, "STUDIO_SOURCES", sources)
     problems = table.check()
     for t in ("mechanics.plate2d", "mechanics.shell3d"):
-        assert any(p.startswith(f"packages/simcase/src/simcase/studio/shell_runs.py names document type {t}, which "
-                                "no run table in STUDIO_SOURCES") for p in problems), t
+        assert any(f"studio/shell_runs.py names document type {t}, which no run table in STUDIO_SOURCES" in p
+                   for p in problems), t
 
 
 def test_a_stale_page_is_reported(tmp_path, monkeypatch):

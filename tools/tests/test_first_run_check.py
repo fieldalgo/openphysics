@@ -6,6 +6,7 @@ No network and no install: the page's commands are not run here (CI's first-run 
 
 from __future__ import annotations
 
+import importlib.resources
 import re
 import shutil
 import socket
@@ -20,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import first_run_check as frc  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-STUDIO_HTML = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio" / "static" / "index.html"
+STUDIO_HTML = importlib.resources.files("simcase") / "studio" / "static" / "index.html"
 
 
 def blocks():
