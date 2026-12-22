@@ -416,6 +416,10 @@ TETRA 측면 번호)과 절점 집합입니다. 파일은 netCDF-3(64-bit offset
 binary, appended(raw 또는 base64) 데이터, UInt32·UInt64 헤더, zlib 압축, 두 바이트 순서를 모두 읽습니다.
 다른 `VTKFile` 종류, 여러 piece, LZ4·LZMA 압축, polygon·polyhedron·2차 셀, 손상된 데이터는 이름을 밝혀
 거절합니다. wedge는 VTK 절점 순서를 유지합니다(meshio 판독기는 순서를 바꿈).
+VTK가 쓴 VTU 고정 파일은 VTK와 meshio 5.3.5의 저장된 판독값과 대조합니다. AppendedData 구역이 없는 고정
+파일은 meshio로도 직접 읽습니다. CPython 3.13.13과 3.14.4부터(gh-145264) meshio 5.3.5는 appended 데이터를
+읽지 못하므로, 모든 고정 파일의 meshio 판독값은 CPython 3.12에서 만든 저장값입니다
+(`tests/simcase/reference_values/meshio/`).
 `simcase.export.write_vtu(data, path)`는 `read_vtu`가 읽은 것을 `export_fields`처럼 씁니다(meshio, zlib,
 FieldData 블록; `simcase[export]` 필요). 그래서 내보낸 파일을 읽고 다시 쓰면 같은 바이트가 됩니다.
 
