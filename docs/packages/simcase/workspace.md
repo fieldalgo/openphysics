@@ -517,16 +517,17 @@ defeature removes, needs the box *I have checked this change* before **Apply**.
 - **Enclosure** (`enclosure`): a box, cylinder or sphere around all bodies or the ones ticked, with one margin
   or, for a box, one per side, for a cylinder a radial and two axial margins about an axis; *Leave out the
   enclosed bodies* is on by default.
-- **Cavity** (`cavity`): the hollow body and the void, counted from 1 (stored from 0).
+- **Cavity** (`cavity`): the hollow body and the void, counted from 1 (stored from 0), with the body's number of voids
+  from the model reply ("of N").
 
 In the feature tree each of the four has its own fields (the sizes, gap and heal sizes, a margin as the command holds it,
 a cylinder's axis, *Leave out the enclosed bodies*, the hollow body and void number, and the kept faces or enclosed
 bodies, each with **Drop**); a change to them is made only through **Preview** and the preview bar's **Apply**.
 
 Not yet checked against the worker: the CAD worker reads the four commands and refuses each as not built yet,
-which the preview bar shows (Apply stays off); the features' replies (the groups, the repair's report) are read
-from a `features` list in the model reply, a shape the worker tracks have not fixed; until they do, these parts
-were built and tested on fixtures of contract sections 5 and 6.
+which the preview bar shows (Apply stays off). Studio reads each feature's reply from its body's entry, as the
+contract gives it (`repairs`, `defeatures`, `voids`); until the worker builds a feature, that part is tested on
+fixtures of contract sections 5 and 6.
 
 ### Imported solid names and colours (version 16)
 

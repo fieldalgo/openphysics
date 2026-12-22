@@ -1218,14 +1218,21 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
           `${subject[1]}을(를) 할 수 없습니다: ${key[1]}${Number.isFinite(p.value) ? ` ${fmt(p.value)} mm` : ''}이(가) 바디의 허용오차${tol[1]}보다 큽니다. 이 버전에서는 짧은 모서리와 얇은 면을 바디의 허용오차 안에서만 고칩니다. 그 이하로 하거나 비워 두세요.`);
       }
       if (p.reason === 'open') {
-        const edges = Number.isInteger(p.free_edges) ? [` (${p.free_edges} free edge${p.free_edges === 1 ? '' : 's'}${Number.isFinite(p.largest_gap_mm) ? `, the largest gap ${fmt(p.largest_gap_mm)} mm` : ''})`, `(자유 모서리 ${p.free_edges}개${Number.isFinite(p.largest_gap_mm) ? `, 가장 큰 틈 ${fmt(p.largest_gap_mm)} mm` : ''})`] : ['', ''];
+        // measured_on "import": the kernel could not measure the repaired body, so the figures are the imported body's
+        const before = p.measured_on === 'import' ? ['; measured before the repair', ', 수리 전에 잰 값'] : ['', ''];
+        const edges = Number.isInteger(p.free_edges) ? [` (${p.free_edges} free edge${p.free_edges === 1 ? '' : 's'}${Number.isFinite(p.largest_gap_mm) ? `, the largest gap ${fmt(p.largest_gap_mm)} mm` : ''}${before[0]})`, `(자유 모서리 ${p.free_edges}개${Number.isFinite(p.largest_gap_mm) ? `, 가장 큰 틈 ${fmt(p.largest_gap_mm)} mm` : ''}${before[1]})`] : ['', ''];
         const est = Number.isFinite(p.repairable_at_mm) ? [` Sewing at a gap of about ${fmt(p.repairable_at_mm)} mm may close it (an estimate).`, ` 틈 약 ${fmt(p.repairable_at_mm)} mm로 꿰매면 닫힐 수 있습니다(추정).`]
           : [' Its free edges do not pair up; turn on "Cover missing faces" to close a hole with a new face.', ' 자유 모서리가 짝을 이루지 않습니다. 구멍을 새 면으로 닫으려면 "빠진 면 덮기"를 켜세요.'];
         return pair(`${subject[0]} leaves the body open${edges[0]}.${est[0]}`, `${subject[1]} 뒤에도 바디가 열려 있습니다${edges[1]}.${est[1]}`);
       }
+      // section 5.1: "volume" when the result is closed and valid but encloses no volume
+      if (p.reason === 'invalid' && (p.checks ?? []).includes('volume'))
+        return pair(`${subject[0]} closes the body but it encloses no volume${Number.isFinite(p.volume_mm3) ? ` (${fmt(p.volume_mm3)} mm³)` : ''}, so it is not a solid. The faces may not form one closed region; fix the part in the CAD program that wrote it.`,
+          `${subject[1]}로 바디는 닫히지만 감싼 부피가 없어${Number.isFinite(p.volume_mm3) ? `(${fmt(p.volume_mm3)} mm³)` : ''} 솔리드가 아닙니다. 면들이 닫힌 영역 하나를 이루지 않을 수 있습니다. 부품을 쓴 CAD 프로그램에서 고치세요.`);
+      // a gap sewn wider than the body's own tolerance fails the kernel's tolerance tests in this version (Q14)
       if (p.reason === 'invalid')
-        return pair(`${subject[0]} gives a body that fails the validity check${p.checks?.length ? ' (' + list(p.checks) + ')' : ''}. Try another gap, or fix the part in the CAD program that wrote it.`,
-          `${subject[1]}의 결과 바디가 유효성 검사${p.checks?.length ? '(' + list(p.checks) + ')' : ''}를 통과하지 못합니다. 다른 틈으로 해 보거나, 부품을 쓴 CAD 프로그램에서 고치세요.`);
+        return pair(`${subject[0]} gives a body that fails the kernel's validity check${p.checks?.length ? ' (' + list(p.checks) + ')' : ''}. In this version a gap sewn wider than the body's own tolerance fails it; use a smaller gap or Cover missing faces, or fix the part in the CAD program that wrote it.`,
+          `${subject[1]}의 결과 바디가 커널의 유효성 검사${p.checks?.length ? '(' + list(p.checks) + ')' : ''}를 통과하지 못합니다. 이 버전에서는 바디 자체의 허용오차보다 넓은 틈을 꿰매면 통과하지 못합니다. 틈을 줄이거나 빠진 면 덮기를 쓰거나, 부품을 쓴 CAD 프로그램에서 고치세요.`);
       return pair(`${subject[0]} is refused: the CAD kernel cannot repair the body${p.faces?.length ? ' (at ' + list(p.faces) + ')' : ''}.`,
         `${subject[1]}을(를) 할 수 없습니다: CAD 커널이 바디를 고치지 못합니다${p.faces?.length ? '(' + list(p.faces) + ')' : ''}.`);
     }
