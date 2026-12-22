@@ -1436,6 +1436,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // version 9: {reason elements | time, estimate, limit}; older replies carry no numbers
       const n = x => Number(x).toLocaleString('en-US', {maximumFractionDigits: 0}), nk = x => Number(x).toLocaleString('ko-KR', {maximumFractionDigits: 0});
       const has = Number.isFinite(p.estimate) && Number.isFinite(p.limit);
+      // version 16 section 15.6: at element_order 2, the estimated displacement unknowns before meshing
+      if (p.reason === 'unknowns')
+        return pair(`Second-order elements would need about ${has ? `${n(p.estimate)} unknowns, more than the ${n(p.limit)} the solver takes` : 'more unknowns than the solver takes'}. Use a larger mesh size or element order 1.`,
+          `2차 요소로는 미지수가 ${has ? `약 ${nk(p.estimate)}개로, 풀이기가 받는 ${nk(p.limit)}개를 넘습니다` : '풀이기가 받는 수를 넘습니다'}. 메시 크기를 키우거나 요소 차수를 1로 하세요.`, false);
       // version 12: the calibrated memory estimate, in MB
       if (p.reason === 'memory')
         return pair(`Solving this model would need more memory than the server allows for one run${has ? ` (about ${n(p.estimate)} MB, limit ${n(p.limit)} MB)` : ''}. Use a larger size, or larger body and face mesh sizes.`,
@@ -1548,6 +1552,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
     case 'CAD_RESULT_LIMIT': {
       const n = x => Number(x).toLocaleString('en-US'), nk = x => Number(x).toLocaleString('ko-KR');
       const has = Number.isFinite(p.values) && Number.isFinite(p.limit);
+      // version 16 section 15.6: at element_order 2, the unknowns of the mesh made (3 × (nodes + edges))
+      if (p.reason === 'unknowns')
+        return pair(`The mesh is made, but second-order elements on it have ${has ? `${n(p.values)} unknowns, more than the ${n(p.limit)} the solver takes` : 'more unknowns than the solver takes'}. Use a larger mesh size or element order 1.`,
+          `메시는 만들었지만 그 위의 2차 요소는 미지수가 ${has ? `${nk(p.values)}개로, 풀이기가 받는 ${nk(p.limit)}개를 넘습니다` : '풀이기가 받는 수를 넘습니다'}. 메시 크기를 키우거나 요소 차수를 1로 하세요.`, false);
       // version 14 (cad_document_v14.md section 9): the solve child reached the memory cap while solving
       // ({limit, mechanism, peak_mb}; mechanism and peak_mb null for the listed OpenBLAS abort), no record saved
       if (p.reason === 'memory' && Object.hasOwn(p, 'mechanism')) {
@@ -1626,6 +1634,13 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         const pct = Number.isFinite(x) ? `${x < 0.01 ? x.toExponential(1).replace('e+', 'e') : Number(x.toPrecision(2))} %` : null;
         return pair(`The structural solution failed its force balance or work check${pct ? ` (error ${pct})` : ''}. ${RETRY[0]}`,
           `구조 해가 힘 평형 또는 일 검사를 통과하지 못했습니다${pct ? `(오차 ${pct})` : ''}. ${RETRY[1]}`, false);
+      }
+      // version 16 section 15.6: an order 2 solve above the direct solver's bound whose iteration was not accepted
+      if (p.reason === 'unsolved') {
+        const n = x => Number(x).toLocaleString('en-US'), nk = x => Number(x).toLocaleString('ko-KR');
+        const has = Number.isFinite(p.unknowns) && Number.isFinite(p.factored_limit);
+        return pair(`The second-order structural solve did not converge${has ? `: its ${n(p.unknowns)} unknowns are more than the ${n(p.factored_limit)} solved directly, and the iterative solve was not accepted` : ''}. Use a larger mesh size or element order 1.`,
+          `2차 구조 해석이 수렴하지 않았습니다${has ? `. 미지수 ${nk(p.unknowns)}개가 직접 푸는 한도 ${nk(p.factored_limit)}개를 넘고, 반복 풀이는 받아들여지지 않았습니다` : ''}. 메시 크기를 키우거나 요소 차수를 1로 하세요.`, false);
       }
       return pair(`The structural solve failed. ${RETRY[0]}`, `구조 해석이 실패했습니다. ${RETRY[1]}`, false);
     }
