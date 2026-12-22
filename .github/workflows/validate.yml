@@ -186,6 +186,10 @@ jobs:
         run: |
           python -m pytest -q -ra -p no:cacheprovider tools/tests/test_capability_table.py
           python tools/capability_table.py --check
+      - name: Check the first-15-minutes page's tagged blocks (EN and KO) and its checker
+        run: |
+          python -m pytest -q -ra -p no:cacheprovider tools/tests/test_first_run_check.py
+          python tools/first_run_check.py --check-pages
       - name: Check the register of criteria not met against the docs
         run: |
           python -m pytest -q -ra -p no:cacheprovider tools/tests/test_registered_not_met.py

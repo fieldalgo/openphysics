@@ -3,6 +3,11 @@ name: Platform installed packages
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      first_run_only:
+        description: Run only the first-15-minutes page check (first-run), not the installed-package jobs
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,7 +19,7 @@ permissions:
 
 jobs:
   platform-install:
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    if: ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && !inputs.first_run_only }}
     strategy:
       fail-fast: false
       # The three platforms run at the same time. One at a time (max-parallel: 1, set on
@@ -66,5 +71,59 @@ jobs:
         with:
           name: installed-packages-${{ matrix.os }}-${{ matrix.shard }}-${{ github.run_id }}
           path: .validation-platform/
+          include-hidden-files: true
+          if-no-files-found: error
+
+  # The first-15-minutes page run as written (tools/first_run_check.py): a clone of this commit in
+  # a fresh folder whose name holds a space and a non-ASCII letter, the page's own install, run and
+  # comparison commands in the shell the page names (bash; Windows PowerShell 5.1 on Windows), a
+  # fresh HOME and no user site-packages, the printed output compared with the page; on Linux also
+  # the page's Studio steps in the runner's Chrome (tools/studio_browser/first_run_browser.mjs).
+  # The install is held to the pins through PIP_CONSTRAINT and every installed package must be pinned;
+  # latest-deps.yml runs the same check without the pins. No Rust, no pin install of its own.
+  first-run:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, system: linux, studio: "--studio"}
+          - {os: macos-15, system: macos, studio: ""}
+          - {os: windows-2022, system: windows, studio: ""}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      # The Python the page asks for (python3.12, or py -3.12 on Windows); the driver runs on it too.
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.10"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        if: ${{ matrix.system == 'linux' }}
+        with:
+          node-version: "24.19.0"
+      - name: Run the first-15-minutes page as written
+        run: >-
+          python -X utf8 tools/first_run_check.py --run --system ${{ matrix.system }}
+          --output .validation-first-run/${{ matrix.system }}
+          --constraint tools/requirements-py312-linux.txt
+          --constraint tools/requirements-py312-windows-thermal.txt
+          ${{ matrix.studio }}
+      # What a stranger meets under Windows PowerShell's default policy on a client Windows
+      # (Restricted): recorded for the page's troubleshooting list, never failing the job.
+      - name: Record the message of a Restricted execution policy
+        if: ${{ always() && matrix.system == 'windows' }}
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          New-Item -ItemType Directory -Force .validation-first-run/windows | Out-Null
+          Set-Content -Path "$env:RUNNER_TEMP\probe.ps1" -Value 'Write-Output ok'
+          powershell.exe -NoProfile -ExecutionPolicy Restricted -File "$env:RUNNER_TEMP\probe.ps1" *> .validation-first-run/windows/restricted-policy.txt
+          Get-Content .validation-first-run/windows/restricted-policy.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: first-run-${{ matrix.system }}-${{ github.run_id }}
+          path: .validation-first-run/
           include-hidden-files: true
           if-no-files-found: error
