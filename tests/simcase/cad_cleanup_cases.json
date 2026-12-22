@@ -1491,7 +1491,7 @@
   {
    "id": "RE4",
    "family": "RE",
-   "title": "A cylinder about x with margin 0: the plate's long edges lie on the side",
+   "title": "A cylinder about x with margin 0 leaves the region in four pieces: refused pieces",
    "contract": "v16 6.1",
    "setup": {
     "bodies": "the 20 x 10 x 5 mm plate at the origin (x 0 to 20, y 0 to 10, z 0 to 5)",
@@ -1511,12 +1511,21 @@
     }
    },
    "expect": {
-    "radius_mm": 5.59016994375,
-    "volume_mm3": {
-     "value": 963.495408494,
-     "rel": 1e-09
+    "code": "CAD_ENCLOSURE",
+    "reason": "pieces",
+    "params": {
+     "count": 4,
+     "bodies": [
+      "the plate's body"
+     ]
     },
-    "risk": "the cut leaves pieces touching along the plate's long edges; the contract says nothing of a region in pieces, so the outcome depends on track F's result (track A's review)"
+    "message": "asks for a margin above 0",
+    "geometry": {
+     "radius_mm": 5.59016994375,
+     "cylinder_minus_plate_mm3": 963.495408494,
+     "pieces": "the four segments between the cylinder and the plate's four faces, touching only along the plate's long edges"
+    },
+    "amended": "2026-12-22, the coordinator's decision: registered first expecting a region of volume pi R^2 20 - 1000 mm3 with a risk note that the contract said nothing of pieces; section 6.1 now refuses an enclosure left in pieces (one command makes one body)"
    },
    "platforms": [
     "linux",

@@ -291,8 +291,14 @@ def test_enclosure_volumes():
         enclosed("box", lo, hi, [[1, 2], [3, 4], [0, 5]]) - plate)
     assert CASES["RE3"]["expect"]["volume_mm3"]["value"] == pytest.approx(
         enclosed("cylinder", lo, hi, {"radial": 2, "axial": [1, 1]}) - plate, rel=1e-11)
-    assert CASES["RE4"]["expect"]["volume_mm3"]["value"] == pytest.approx(
+    re4 = CASES["RE4"]["expect"]
+    assert re4["geometry"]["cylinder_minus_plate_mm3"] == pytest.approx(
         enclosed("cylinder", lo, hi, {"radial": 0, "axial": [0, 0]}, "x") - plate, rel=1e-11)
+    # the four long edges of the plate lie on the cylinder (radius = the corners' distance from the axis), so the
+    # region between them is four circular segments touching only along those edges
+    corners = [math.hypot(y - 5, z - 2.5) for y in (0, 10) for z in (0, 5)]
+    assert all(c == pytest.approx(re4["geometry"]["radius_mm"], rel=1e-12) for c in corners)
+    assert re4["params"]["count"] == len(corners) == 4
     assert CASES["RE5"]["expect"]["volume_mm3"]["value"] == pytest.approx(
         enclosed("sphere", lo, hi, 1) - plate, rel=1e-11)
     assert CASES["RE6"]["expect"]["volume_mm3"]["value"] == enclosed("box", lo, hi, 5)
