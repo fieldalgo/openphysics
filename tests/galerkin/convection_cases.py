@@ -49,7 +49,8 @@ def cv1_run(pe, nx, time=None, initial=None):
     m = rectangle_mesh(CV_L, CV_L / nx, nx, 1)
     r = E.solve_tertiary_current_distribution(
         m, species=_neutral(), temperature=T, bulk={}, transport="supporting-electrolyte", electrical_conductivity=1.0,
-        prescribed_concentration={"left": {"O": 0.0}, "right": {"O": CV_CB}}, prescribed_electric_potential={"left": 0.0},
+        prescribed_concentration={"left": {"O": 0.0}, "right": {"O": CV_CB}},
+        prescribed_electric_potential={"left": 0.0},
         initial_concentration={"O": CV_CB if initial is None else initial}, advection_velocity=_uniform((-U, 0.0)),
         time=time)
     return m, r, U
@@ -122,7 +123,8 @@ def cv2(U, levels=CV2_LEVELS):
     out = {k: [] for k in keys + ["peclet", "divergence", "neutrality"]}
     for n in levels:
         m = rectangle_mesh(1.0, 1.0, n, n)
-        bulk = {tag: E.ElectrolyteBulk(concentration=fl["c"], electric_potential=fl["phi"]) for tag in ("left", "bottom")}
+        bulk = {tag: E.ElectrolyteBulk(concentration=fl["c"], electric_potential=fl["phi"])
+                for tag in ("left", "bottom")}
         r = E.solve_tertiary_current_distribution(
             m, species=P.ep6_species(), temperature=T, bulk=bulk,
             inward_species_flux={tag: fl["flux"] for tag in ("right", "top")}, species_source_density=fl["src"],
@@ -237,12 +239,12 @@ def cv3(levels=(0, 1, 2)):
     # report: local flux D c(x, y_1)/y_1 at the first row against the Leveque x^{-1/3} law, finest level
     c = np.asarray(r.concentration["O"])
     y1 = np.unique(m.nodes[:, 1])[1]
-    row = np.isclose(m.nodes[:, 1], y1)
+    row = np.isclose(m.nodes[:, 1], y1) & (m.nodes[:, 0] > 0)
     xs = m.nodes[row, 0]
-    local = CV_D * c[row] / y1
-    lev_local = CV_D * CV_CB * (gamma / (9 * CV_D * np.maximum(xs, 1e-300))) ** (1 / 3) / math.gamma(4 / 3)
-    out["local"] = {f"{xf:g}": float(np.interp(xf * CV3_L, xs, local / np.where(xs > 0, lev_local, np.nan)))
-                    for xf in (0.01, 0.1, 0.5, 1.0)}
+    order_ = np.argsort(xs)
+    xs, local = xs[order_], (CV_D * c[row] / y1)[order_]
+    lev_local = CV_D * CV_CB * (gamma / (9 * CV_D * xs)) ** (1 / 3) / math.gamma(4 / 3)
+    out["local"] = {f"{xf:g}": float(np.interp(xf * CV3_L, xs, local / lev_local)) for xf in (0.01, 0.1, 0.5, 1.0)}
     return out
 
 
