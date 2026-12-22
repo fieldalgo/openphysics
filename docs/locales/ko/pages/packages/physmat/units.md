@@ -336,6 +336,15 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 권선 쇄교 자속의 d lambda/dt)를 더했고, `geometry.machine`과
 회전자 속도를 위해 `angular_velocity`(메뉴 `deg/s rad/s`), `rotor_angle`, `arc_angle`,
 `radius`에 문서 자리를 주었습니다.
+전기화학 문서 kind는 엔진 입력(농도, `diffusion_coefficient`, `species_flux`,
+`exchange_current_density`, 전달 계수, `charge_number`, `equilibrium_potential`, `electrode_potential`,
+`porosity`, `effective_transport_factor`, `specific_interfacial_area`, `electrical_conductivity`)에 문서
+자리를 주었고, `concentration`(`mmol/cm^3`, 곧 mol/L. 기호 `mmol`을 더했고 리터는 없음),
+`diffusion_coefficient`(`cm^2/s`), `species_flux`(`mol/(cm^2 s)`), `electrode_potential`(`mV`),
+`specific_interfacial_area`(`1/cm`)에 둘째 단위를, `concentration`에 `minimum_`과 `maximum_` 통계를
+주었습니다. 또 `stoichiometric_number`, `reaction_order`, `electron_number`(문서)와 결과 `overpotential`(V,
+메뉴 `mV V`, `maximum_`), `relative_charge_balance`, `relative_species_balance`, 진단
+`W-NEGATIVE-CONCENTRATION`을 더했습니다.
 
 메뉴 일부:
 

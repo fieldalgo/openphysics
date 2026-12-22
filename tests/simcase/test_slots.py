@@ -67,6 +67,7 @@ def test_the_frozen_table_equals_its_generator():
                               "mechanics_shell": ["mechanics.plate2d", "mechanics.shell3d"],
                               "em.transient_eddy2d": ["em.transient_eddy2d"],
                               "rotating_machine2d": ["em.rotating_machine2d", "em.rotating_machine_static2d"],
+                              "electrochemistry2d": ["electrochemistry.secondary2d", "electrochemistry.tertiary2d"],
                               "mechanics_nonlinear3d": ["mechanics.contact3d", "mechanics.hyperelasticity3d",
                                                         "mechanics.plasticity3d"],
                               "thermal.steady3d": ["thermal.steady3d"],

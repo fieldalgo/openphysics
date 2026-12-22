@@ -1,0 +1,66 @@
+{
+  "openphysics": "0.3",
+  "name": "A 2 mm cell with an insulating rod: secondary current distribution at a Butler-Volmer anode",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "cell": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": "10 mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 2,
+          "ymin": 0,
+          "ymax": 1
+        },
+        "background": {
+          "material": "electrolyte"
+        },
+        "features": [
+          {
+            "type": "circle",
+            "name": "rod",
+            "material": null,
+            "cx": 1,
+            "cy": 0.5,
+            "r": 0.25
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "electrolyte": {
+      "electrical_conductivity": "1 S/m"
+    }
+  },
+  "physics": {
+    "cell": {
+      "type": "electrochemistry.secondary2d",
+      "temperature": "298.15 K",
+      "electrodes": {
+        "left": {
+          "exchange_current_density": "1 A/m^2",
+          "electrode_potential": "0.1 V",
+          "kinetics": "butler-volmer",
+          "anodic_transfer_coefficient": 0.3,
+          "cathodic_transfer_coefficient": 0.7
+        }
+      },
+      "prescribed_electric_potential": {
+        "right": "0 V"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.05 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
