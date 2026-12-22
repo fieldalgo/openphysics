@@ -150,13 +150,14 @@ class KernelProjection:
         return r - self.G @ full
 
 
-def projected_pcg(A, b, maxiter, apply, project, counts, x0=None):
+def projected_pcg(A, b, maxiter, apply, project, counts, x0=None, floor=0.0):
     """``(x, converged, iterations)``: conjugate gradients with the residual and the preconditioner
     output projected onto the range each iteration (module docstring). ``project(v, counts)`` is one
     pass of KernelProjection; None from it ends the iteration as not converged. x0: a starting value
-    (default zero); the target stays CG_RTOL times the norm of the load b, not of the starting residual."""
+    (default zero); the target stays CG_RTOL times the norm of the load b, not of the starting residual.
+    floor: an absolute residual target below which the iteration also stops (default 0, none)."""
     x = np.zeros(len(b)) if x0 is None else np.array(x0, dtype=float)
-    target = CG_RTOL * float(np.linalg.norm(b))
+    target = max(CG_RTOL * float(np.linalg.norm(b)), floor)
     r = project(b if x0 is None else b - A @ x, counts)
     if r is None or not np.isfinite(target):
         return x, False, 0
