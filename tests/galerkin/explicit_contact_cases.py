@@ -103,14 +103,16 @@ def graded_quarter_block(n, power, L=HERTZ["L"]):
     return mesh
 
 
-def hertz_indentation(level, outputs=201):
-    """level 0, 1, 2: h_min = a_max/3, a_max/6, a_max/12 at the contact point."""
-    p = HERTZ
+def hertz_indentation(level, outputs=201, L=None, cells=None):
+    """level 0, 1, 2: h_min = a_max/3, a_max/6, a_max/12 at the contact point. L: the block size (default
+    HERTZ["L"] = 20 a_max) and cells the cells per edge (default 12, 16, 24), with the same h_min; for 2L, cells
+    18, 24, 36 keep the grading power, so the nodes near the contact stay where they are (post hoc, K2-a)."""
+    p = dict(HERTZ) if L is None else dict(HERTZ, L=L)
     a_max = np.sqrt(p["R"]*p["delta"])
-    n = (12, 16, 24)[level]
+    n = (12, 16, 24)[level] if cells is None else cells
     target = a_max/(3, 6, 12)[level]
     power = np.log(p["L"]/target)/np.log(n)
-    mesh = graded_quarter_block(n, power)
+    mesh = graded_quarter_block(n, power, L=p["L"])
     lam = p["E"]*p["nu"]/((1 + p["nu"])*(1 - 2*p["nu"]))
     mu = p["E"]/(2*(1 + p["nu"]))
     cd = np.sqrt((lam + 2*mu)/p["rho"])
