@@ -220,6 +220,14 @@ pub fn prepare(text: &str) -> Result<Prepared, Error> {
         notes.push(format!("IGES DE {}: conic arc of form 0 read as form {form}", e.seq));
     }
     profiles(&mut cards, p_start, &des, delim, rdelim, &mut notes);
+    // The rewrites above changed directory entries in place; read them again for the arcs, which
+    // add entries, then once more for the names below.
+    let des = directory(&cards);
+    let mut edits = Edits::new(&des);
+    mirrored_arcs(&cards, p_start, &des, delim, rdelim, &mut edits, &mut notes);
+    edits.apply(&mut cards, &des, delim, rdelim);
+    let p_start = cards.iter().position(|l| l.as_bytes().get(72) == Some(&b'P')).unwrap_or(cards.len());
+    let des = directory(&cards);
     let fixed: String = cards.iter().map(|l| format!("{l}\n")).collect();
     let (step_text, mut warnings) = kernel::iges_to_step(&fixed).map_err(|e| refused("read", e.clone(), json!({"message": e})))?;
     // The kernel says which unit a file not in millimetres is in ("IGES units: flag 1, label "IN",
@@ -256,6 +264,160 @@ fn own_matrix(cards: &[String], p_start: usize, by_seq: &HashMap<usize, &Entry>,
 
 fn apply(m: &[[f64; 4]; 3], p: [f64; 3]) -> [f64; 3] {
     [0, 1, 2].map(|i| m[i][0] * p[0] + m[i][1] * p[1] + m[i][2] * p[2] + m[i][3])
+}
+
+/// A free-format parameter record of `tokens` cut into lines of at most 64 columns, each piece
+/// whole (a parameter is never split across lines), the last ended by `rdelim`.
+fn records(tokens: &[String], delim: char, rdelim: char) -> Vec<String> {
+    let mut out = vec![String::new()];
+    for (k, t) in tokens.iter().enumerate() {
+        let piece = format!("{t}{}", if k + 1 == tokens.len() { rdelim } else { delim });
+        if out.last().is_some_and(|r| !r.is_empty() && r.len() + piece.len() > 64) {
+            out.push(String::new());
+        }
+        if let Some(r) = out.last_mut() {
+            r.push_str(&piece);
+        }
+    }
+    out
+}
+
+/// Edits to the text handed to the kernel, applied together by [`Edits::apply`]: entities whose
+/// parameters are rewritten in place (their directory entry points at new Parameter lines appended
+/// to the section, the old lines left unread), and new entities copied from an existing entry's
+/// directory fields with parameters of their own, appended to the Directory section. The kernel reads
+/// a parameter record by its entry's pointer and line count, and numbers entries by their place, so
+/// every entity that names an entry by its number sees the rewritten one.
+struct Edits {
+    /// (DE, new type, new form, the record's tokens, its type first, a new transform DE if any)
+    rewrites: Vec<(usize, i64, i64, Vec<String>, Option<usize>)>,
+    /// (the entry to copy, the record's tokens, a new transform DE if any, a new form if any): the
+    /// k-th gets DE `first_new + 2k`
+    copies: Vec<(usize, Vec<String>, Option<usize>, Option<i64>)>,
+    first_new: usize,
+}
+
+impl Edits {
+    fn new(des: &[Entry]) -> Self {
+        Edits { rewrites: Vec::new(), copies: Vec::new(), first_new: 2 * des.len() + 1 }
+    }
+
+    /// The DE number the next copy gets.
+    fn copy(&mut self, from: usize, tokens: Vec<String>, xform: Option<usize>, form: Option<i64>) -> usize {
+        self.copies.push((from, tokens, xform, form));
+        self.first_new + 2 * (self.copies.len() - 1)
+    }
+
+    fn apply(self, cards: &mut Vec<String>, des: &[Entry], delim: char, rdelim: char) {
+        if self.rewrites.is_empty() && self.copies.is_empty() {
+            return;
+        }
+        let by_seq: HashMap<usize, &Entry> = des.iter().map(|e| (e.seq, e)).collect();
+        let is = |l: &String, c: u8| l.as_bytes().get(72) == Some(&c);
+        let last_p = cards.iter().rposition(|l| is(l, b'P')).unwrap_or(cards.len().saturating_sub(1));
+        let zeros = cards.get(last_p).and_then(|l| l.get(73..74)) == Some("0");
+        let seq_field = |n: usize| if zeros { format!("{n:0>7}") } else { format!("{n:>7}") };
+        let mut p_count = cards.iter().filter(|l| is(l, b'P')).count();
+        let mut d_count = cards.iter().filter(|l| is(l, b'D')).count();
+        let mut new_p = Vec::new();
+        let mut put = |de: usize, tokens: &[String], new_p: &mut Vec<String>| -> (usize, usize) {
+            let lines = records(tokens, delim, rdelim);
+            let first = p_count + 1;
+            for r in &lines {
+                p_count += 1;
+                new_p.push(format!("{r:<64}{de:>8}P{}", seq_field(p_count)));
+            }
+            (first, lines.len())
+        };
+        // Directory fields are right-justified integers; blanks before them are always read.
+        for (seq, typ, form, tokens, xform) in &self.rewrites {
+            let Some(e) = by_seq.get(seq) else { continue };
+            let (first, n) = put(*seq, tokens, &mut new_p);
+            let (one, two) = (e.second - 1, e.second);
+            cards[one].replace_range(0..16, &format!("{typ:>8}{first:>8}"));
+            if let Some(x) = xform {
+                cards[one].replace_range(48..56, &format!("{x:>8}"));
+            }
+            cards[two].replace_range(0..8, &format!("{typ:>8}"));
+            cards[two].replace_range(24..40, &format!("{n:>8}{form:>8}"));
+        }
+        let mut new_d = Vec::new();
+        for (k, (from, tokens, xform, form)) in self.copies.iter().enumerate() {
+            let Some(e) = by_seq.get(from) else { continue };
+            let de = self.first_new + 2 * k;
+            let (first, n) = put(de, tokens, &mut new_p);
+            let (mut one, mut two) = (cards[e.second - 1].clone(), cards[e.second].clone());
+            one.replace_range(8..16, &format!("{first:>8}"));
+            if let Some(x) = xform {
+                one.replace_range(48..56, &format!("{x:>8}"));
+            }
+            two.replace_range(24..32, &format!("{n:>8}"));
+            if let Some(f) = form {
+                two.replace_range(32..40, &format!("{f:>8}"));
+            }
+            for line in [&mut one, &mut two] {
+                d_count += 1;
+                line.replace_range(73..80, &seq_field(d_count));
+            }
+            new_d.extend([one, two]);
+        }
+        let at = last_p + 1;
+        cards.splice(at..at, new_p);
+        if !new_d.is_empty() {
+            let last_d = cards.iter().rposition(|l| is(l, b'D')).unwrap_or(0);
+            cards.splice(last_d + 1..last_d + 1, new_d);
+        }
+        if let Some(t) = cards.iter_mut().find(|l| is(l, b'T')) {
+            for (at, count) in [(16, d_count), (24, p_count)] {
+                if t.get(at..at + 1).is_some_and(|c| c == "D" || c == "P") {
+                    t.replace_range(at + 1..at + 8, &seq_field(count));
+                }
+            }
+        }
+    }
+}
+
+/// The kernel restates a circular arc (100) under a frame M (its 124 chain) as a STEP circle about
+/// M z from M x, which turns right-handed about M z; a mirror (determinant below 0) maps the arc's
+/// counter-clockwise turn to the other way about M z, so the circle the kernel writes runs against
+/// the arc as the file traverses it, while the points it samples along the arc to match shared
+/// edges run with it. A closed arc (a full circle) then joins its neighbours the wrong way round:
+/// the reader turns faces over by their loops, which does not always hold (NIST CTC-03 written by
+/// OCCT: a hole's full circle used the same way as the plate it bounds, SMLib's check failing it and
+/// the volume off). Such an arc is handed over under M' = M diag(1, 1, -1), a proper frame, with
+/// its height ZT negated: M' (x, y, -ZT) = M (x, y, ZT), the same points along the same turn. One
+/// new 124 is written per mirrored frame (a copy of the frame's last 124 with the composed matrix),
+/// and the arc's directory entry points at it.
+fn mirrored_arcs(cards: &[String], p_start: usize, des: &[Entry], delim: char, rdelim: char, edits: &mut Edits, notes: &mut Vec<String>) {
+    let by_seq: HashMap<usize, &Entry> = des.iter().map(|e| (e.seq, e)).collect();
+    let mut frames: HashMap<i64, usize> = HashMap::new();
+    for e in des.iter().filter(|e| e.typ == 100 && e.xform > 0) {
+        let m = own_matrix(cards, p_start, &by_seq, e.seq, delim, rdelim);
+        let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+            + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+        if !(det < 0.0) {
+            continue;
+        }
+        let mut p = parameters(cards, p_start, e, delim, rdelim);
+        let Some(zt) = p.get(1).and_then(|s| real(s)) else { continue };
+        let frame = match frames.get(&e.xform) {
+            Some(f) => *f,
+            None => {
+                // M diag(1, 1, -1): the third column negated, the translation kept
+                let mut tokens = vec!["124".to_string()];
+                for row in &m {
+                    tokens.extend([row[0], row[1], -row[2], row[3]].map(|v| format!("{v:?}")));
+                }
+                // form 0: a proper rotation and a translation
+                let f = edits.copy(e.xform as usize, tokens, Some(0), Some(0));
+                frames.insert(e.xform, f);
+                f
+            }
+        };
+        p[1] = format!("{:?}", -zt);
+        notes.push(format!("IGES DE {}: a circular arc under a mirror frame read under a proper frame (DE {frame})", e.seq));
+        edits.rewrites.push((e.seq, 100, e.form, p, Some(frame)));
+    }
 }
 
 /// The kernel restates a surface of revolution (120) whose profile is a line (110) as a STEP

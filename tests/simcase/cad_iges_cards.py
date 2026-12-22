@@ -302,13 +302,15 @@ def revolved_cone(radius=5.0, height=10.0, apex_first=False, frame=None, mirror_
                                         area=math.pi * r * slant + math.pi * r * r)
 
 
-def half_cylinder(radius=5.0, height=10.0, mirrored=False, mirror_form="kept", **text_options):
+def half_cylinder(radius=5.0, height=10.0, mirrored=False, mirror_form="kept", arc_frame=False, **text_options):
     """``(text, made)``: a half cylinder (y >= 0, axis z, from z = 0 to ``height``) as a 186: its side a surface
     of revolution (120) of a line turned from 0 to pi, its ends half discs, its flat side the plane y = 0.
 
     ``mirrored``: the whole solid mirrored in y (y <= 0), written as a consistent file does: every point,
     curve and plane mirrored, the 120 written as before under a frame (124) that mirrors in y. The mirror runs
     every loop the other way; the 120's side face is written as ``mirror_form`` says (see ``MIRROR_FORMS``).
+    ``arc_frame``: the two half circles (100) are written under a frame (124) that mirrors in y, their own
+    coordinates mirrored so that they are the same arcs, run the same way (as OCCT writes arcs).
     ``made`` gives the solid's and the 120's DE and the volume and area."""
     s = -1.0 if mirrored else 1.0
     r, h = radius, height
@@ -320,8 +322,16 @@ def half_cylinder(radius=5.0, height=10.0, mirrored=False, mirror_form="kept", *
     verts = [at(r, 0, 0), at(-r, 0, 0), at(r, 0, h), at(-r, 0, h)]
     vl = w.add(502, [4] + [c for v in verts for c in v], form=1)
 
+    arc_mirror = w.add(124, [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0], form=1) if arc_frame else 0
+
     def arc(z):  # through +y from (r, 0) to (-r, 0); mirrored the same points run counter-clockwise from (-r, 0)
-        return w.add(100, [z, 0.0, 0.0, -r, 0.0, r, 0.0] if mirrored else [z, 0.0, 0.0, r, 0.0, -r, 0.0])
+        start, end = ((-r, 0.0), (r, 0.0)) if mirrored else ((r, 0.0), (-r, 0.0))
+        if arc_frame:
+            # under the frame's mirror in y, the arc counter-clockwise from (x0, -y0) to (x1, -y1) about the
+            # local z is the arc clockwise in the model: write it from the end to the start
+            (x0, y0), (x1, y1) = end, start
+            return w.add(100, [z, 0.0, 0.0, x0, -y0, x1, -y1], xform=arc_mirror)
+        return w.add(100, [z, 0.0, 0.0, *start, *end])
 
     curves = [arc(0.0), arc(h), w.add(110, at(r, 0, 0) + at(r, 0, h)), w.add(110, at(-r, 0, 0) + at(-r, 0, h)),
               w.add(110, at(-r, 0, 0) + at(r, 0, 0)), w.add(110, at(-r, 0, h) + at(r, 0, h))]
