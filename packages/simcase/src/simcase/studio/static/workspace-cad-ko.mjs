@@ -907,7 +907,7 @@ const IMPORT_REASONS = {
     return [`the solid is not closed${Number.isInteger(p.faces) && Number.isInteger(p.file_faces) ? ` (${p.faces} of its ${p.file_faces} faces were read)` : ''}. A surface model or a shell with gaps cannot become a body`,
       `솔리드가 닫혀 있지 않습니다${Number.isInteger(p.faces) && Number.isInteger(p.file_faces) ? `(면 ${p.file_faces}개 중 ${p.faces}개를 읽음)` : ''}. 곡면 모델이나 틈이 있는 셸은 바디가 될 수 없습니다`];
   },
-  // the kernel's mass properties fail from about 2 km down to about 0.00001 mm: nearly always a wrong unit
+  // boxes from 0.0001 mm to 1 km are measured; one of 0.00001 mm and one of 2 km are not: nearly always a wrong unit
   unmeasured: () => ['the solid cannot be measured: it is far larger or smaller than the CAD kernel handles (about 0.0001 mm to 1 km). Its unit is probably wrong; check the unit in its CAD program and export it again',
     '솔리드를 잴 수 없습니다. CAD 커널이 다루는 크기(약 0.0001 mm에서 1 km)보다 훨씬 크거나 작습니다. 단위가 잘못되었을 가능성이 큽니다. 원래 CAD 프로그램에서 단위를 확인하고 다시 내보내세요'],
   // the import's repair closes gaps up to 0.001 mm (version 7 section 4); the user's way out is the source file
