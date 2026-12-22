@@ -118,5 +118,30 @@ def test_a_solid_cut_off_from_the_assembly_that_places_it_is_reported(client):
     assert reply["ok"] is True, reply
     (solid,) = reply["solids"]
     assert solid["occurrence"] == [] and solid["unit"] is None
-    assert [i["code"] for i in reply["issues"]] == ["unit_missing", "outside_products"]
-    assert all(i["item"] == solid["item"] for i in reply["issues"])
+    assert [(i["code"], i["item"]) for i in reply["issues"]] == [
+        ("file", None), ("unit_missing", solid["item"]), ("outside_products", solid["item"])]
+
+
+TWO = (DATA / "two_solids.step").read_text(encoding="utf-8")
+
+
+def test_a_solid_no_representation_reaches_is_reported(client):
+    """Two boxes in one representation, whose second item now names the representation itself."""
+    text = re.sub(r"(#(\d+)=ADVANCED_BREP_SHAPE_REPRESENTATION\('part',\(#\d+,#\d+,)#\d+", r"\1#\2", TWO)
+    lost = re.search(r"#(\d+)=MANIFOLD_SOLID_BREP\('small'", TWO)[1]
+    assert text != TWO and listed(client, TWO)["issues"] == []
+    reply = listed(client, text)
+    assert reply["ok"] is True and [s["name"] for s in reply["solids"]] == ["large"], reply
+    (issue,) = reply["issues"]
+    assert issue["code"] == "file" and f"1 solid of the file (#{lost})" in issue["message"]
+    assert issue["message"] in reply["warnings"]
+
+
+def test_a_file_that_refers_to_entities_it_lacks_is_reported(client):
+    """The line that places the box a second time is gone: its other lines still point at it."""
+    text = re.sub(r"#197=NEXT_ASSEMBLY_USAGE_OCCURRENCE[^;]*;\n", "", PAIR)
+    assert text != PAIR
+    reply = listed(client, text)
+    assert reply["ok"] is True and len(reply["solids"]) == 1, reply
+    assert ["file"] == [i["code"] for i in reply["issues"]]
+    assert "refers to 1 entity that it does not hold (#197)" in reply["issues"][0]["message"]
