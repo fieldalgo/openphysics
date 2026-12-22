@@ -68,7 +68,12 @@ is used with a subsonic state (the ends of a shock tube, gas at rest) a reconstr
 
 **Use `SupersonicOutflow` only where gas leaves.** Where gas enters through it, the boundary triangle's average is
 not the state across the edge (on split squares it sits h/3 along the wall), so a shock that crosses such a side
-feeds an error into the domain (X1 below). Give the state with `SupersonicInflow` there.
+feeds an error into the domain (X1 below). Give the state with `SupersonicInflow` there. The result counts such
+edge-stages in `extrapolated_inflow_edge_stages` (a boundary cell moving inward by more than 1e-3 of its sound
+speed); it is 0 in a correct use.
+
+**When the gas pushes back at a `SubsonicInflow`** (it moves outward through the edge, so no inflow speed fits the
+totals), the inflow speed is clipped at 0 and the edge-stage is counted in `clipped_inflow_edge_stages`.
 
 **These conditions reflect.** They are not non-reflecting. A sound wave reaching `SubsonicOutflow` comes back with
 its pressure amplitude reversed (reflection coefficient −1, the fixed pressure), and one reaching `SubsonicInflow`
@@ -109,6 +114,7 @@ keyword only.
 | `density_residual` | kg/(m^3 s) | (steps,) area-weighted RMS of `d rho/dt` at the start of each step |
 | `boundary_impulse_per_depth`, `boundary_tags` | N s/m, — | (B, 2) the momentum passed out through each tag over the run (on a slip wall, the time integral of the pressure force on it) |
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | as above |
+| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages` | — | boundary misuse counts (Boundary conditions); 0 in a correct use |
 
 Arrays are read-only.
 
@@ -139,6 +145,7 @@ most gates are slow tests.
 | C2 | Closed box of slip walls, 233 steps | mass and energy ≤ 1e-13; momentum change minus the wall impulse ≤ 1e-12 | 8.5e-15, 8.4e-15; 2.6e-16 (the change itself 0.24 and 0.12): met |
 | B1 | Uniform M = 0.3 channel between SubsonicInflow and SubsonicOutflow, 2,000 steps; a pressure pulse of 1e-4 sent to each end | uniform to 1e-11; reflected/incident within 0.05 of −1 (outlet) and −0.538 (inlet) | 2.1e-14; −0.986 and −0.538: met |
 | K1 | Quirk's odd–even test: Mach-6 shock down a channel of 200 × 20 split squares, centreline nodes moved by ±1e-6 h | with the remedy, max \|v\| / shock speed ≤ 1e-3 | **0.244 with the remedy (0.078 with pure HLLC): registered, not met** |
+| K1′ | Second registration after K1: the same test on a 400 × 20 channel to 0.85 of its length, meshes S (one diagonal), A (alternating diagonals), X (crossed), P (perturbed); paired difference D of v with and without the ±1e-6 h perturbation, over the shock speed | pure HLLC grows on some mesh (D ≥ 1e-3, growth ≥ 10×); there the remedy and HLLE stay ≤ 1e-5 | pure HLLC: A 7.6e-2 (233×), X 3.3e-2 (10×); the remedy 1.5e-7 and 4.5e-8, HLLE 1.1e-7 and 4.3e-8: met; the default `carbuncle_remedy=True` stays |
 | Q1 | Slender nozzle (half-angle ≤ 3°), SubsonicInflow to SupersonicOutflow, h = 0.05 | exit-plane mean Mach within 2 % of the area–Mach relation | 1.4647 against 1.4674 (−0.18 %): met |
 | X1 | Lax–Liu configuration 3 against stored Clawpack 5.15.0 values (HLLE, 1200 × 1200), our n = 50, 100, 200 split squares | L1 rel(ρ) difference at n = 200 ≤ 3.0e-2; decreasing over the ladder | **6.9e-2, 6.4e-2, 6.3e-2 (decreasing): registered, not met** |
 | S1 | Refusals and positivity | refused before stepping; a non-positive state raises `CompressibleFlowPositivityError` with its place | every case: met |
@@ -152,6 +159,21 @@ does not isolate the odd–even instability it was meant to catch. First-order H
 *Post hoc*: the same runs without the ±1e-6 h perturbation differ from the perturbed ones by at most 2.8e-7 of the
 shock speed with the remedy and 9.2e-8 without, so the perturbation does not grow; the tests assert that (≤ 1e-5)
 as a regression guard. The hybrid flux makes the wall effect larger (0.244 against 0.078), not smaller.
+
+**K1′, the remedy's default.** A second registration after K1, run before any change of the default. The paired
+difference D of v (with and without the ±1e-6 h perturbation) at the end, over the shock speed, its growth from the
+first output, and the single-run max |v| / shock speed:
+
+| Mesh | Pure HLLC | Remedy (default) | HLLE |
+|---|---|---|---|
+| S, one diagonal (K1's) | 4.9e-8 (0.5×); 0.100 | 4.2e-8 (1.0×); 0.371 | 2.1e-8 (0.5×); 0.077 |
+| A, alternating diagonals | **7.6e-2 (233×)**; 0.223 | 1.5e-7 (1.1×); 0.048 | 1.1e-7 (1.2×); 0.040 |
+| X, crossed | **3.3e-2 (10×)**; 0.152 | 4.5e-8 (1.1×); 0.044 | 4.3e-8 (1.0×); 0.045 |
+| P, perturbed 0.2 h | 7.1e-8 (0.9×); 0.055 | 4.4e-8 (1.5×); 0.096 | 4.2e-8 (1.4×); 0.062 |
+
+The odd–even mode grows under pure HLLC on the alternating and crossed meshes and not on K1's mesh, and the remedy
+stops it, so the remedy stays on by default. On K1's mesh the remedy makes the wall effect larger (0.371 against
+0.100); K1's verdict, at the default setting, is unchanged.
 
 **X1, not met.** The cause was found *post hoc*. Clawpack's own solution is converged to 0.55 % (its 400 × 400 run
 against the stored 1200 × 1200 one), and our HLLE flux gives the same difference as HLLC (6.1e-2 at n = 200). The
@@ -190,6 +212,12 @@ ghost helped (the latter is unstable). Prescribe the state (`SupersonicInflow`) 
   budget) and our X1 ladder (n = 50, 100, 200; 400 was over the budget), and the B1 probe method.
 
 The tests assert the met clauses only; the assertions of the unmet ones are kept outside the test suite.
+
+**Study runs, not in the test suite.** The test suite keeps the cheaper levels: W1 and P1 at h = 1/40 and 1/80, V1 at
+n = 32 → 64 (one n = 128 case), K1 on a channel of nx = 100, Q1 at h = 0.1, X1 at n = 50 and 100, B1 at
+h = 1/400. The finest levels in the table above (W1, P1 at 1/160; V1 at 128 on the perturbed mesh and with the
+limiter; K1 at nx = 200; Q1 at h = 0.05; X1 at n = 200) and the five-period V1 run are study runs with the stage-1
+code; their numbers are those above.
 
 ## Limitations
 
