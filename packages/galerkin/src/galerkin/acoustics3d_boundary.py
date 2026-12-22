@@ -360,7 +360,14 @@ def solve_acoustic_exterior_3d(surface, *, frequency, mass_density, speed_of_sou
     pressure = parts.sum(axis=1)
     power = 0.0
     if moving:
-        power = elements.far_intensity(surface.geometry, k, parts[:, 0], derivative) / (2.0 * rho * c)
+        intensity = elements.far_intensity(surface.geometry, k, parts[:, 0], derivative, surface.triangle_body)
+        if intensity is None:
+            warnings.warn("the far-field integral of radiated_power would take too many directions for this frequency, "
+                          "size and number of bodies; radiated_power is integrated on the surface instead, which is "
+                          "unreliable where the bodies are small against the wavelength", stacklevel=2)
+            power = _surface_power(surface, parts[:, 0], velocity)
+        else:
+            power = intensity / (2.0 * rho * c)
         if incident is not None:
             power += _surface_power(surface, parts[:, 1], velocity)
     return AcousticExterior3DResult(surface, frequency, rho, c, incident, readonly_copy(pressure),
