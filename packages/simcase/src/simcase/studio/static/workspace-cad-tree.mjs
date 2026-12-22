@@ -69,7 +69,8 @@ export function featureText(doc,c){
   case 'hole':return `${c.id} · ${c.body} · ⌀ ${c.diameter} ${u} · ${c.depth==='through'?'through':'depth '+c.depth+' '+u}`;
   case 'boolean':return `${c.id} · ${c.operation} ${c.body} with ${c.tools.join(', ')}`;
   case 'split_side':return `split ${c.line} into ${c.children.join(', ')}`;
-  case 'import':{const f=(doc.files??[]).find(x=>x.id===c.file);return `${c.id} · ${c.body} from ${f?.name??c.file} · #${c.item}${c.occurrence?.length?' ['+c.occurrence.join('.')+']':''}`;}
+  // version 16 section 4.1: the import's display name, when it has one
+  case 'import':{const f=(doc.files??[]).find(x=>x.id===c.file);return `${c.id} · ${c.body}${typeof c.name==='string'?` “${c.name}”`:''} from ${f?.name??c.file} · #${c.item}${c.occurrence?.length?' ['+c.occurrence.join('.')+']':''}`;}
   case 'fillet':return `${c.id} · round ${c.body} · r ${c.radius} ${u} · ${c.edges.length} ${c.edges.length===1?'edge':'edges'}`;
   case 'chamfer':return `${c.id} · bevel ${c.body} · ${c.distance} ${u} · ${c.edges.length} ${c.edges.length===1?'edge':'edges'}`;
   case 'offset_faces':return `${c.id} · ${c.body} · ${c.faces.length} ${c.faces.length===1?'face':'faces'} by ${c.distance} ${u}`;
@@ -193,6 +194,10 @@ export function mountFeatureTree(host,doc,reply,{word,apply,ops=null,openSketch,
   title.textContent=row.kind==='sketch'?`${row.command.id} · ${planeText(doc,row.command.plane)}`:featureText(doc,row.command);
   item.append(title);
   if(row.kind==='import'){
+   // version 16 section 4.1: the import's colour, display only
+   const color=row.command.appearance?.color;
+   if(Array.isArray(color)&&color.length===3){const sw=document.createElement('span');sw.className='cad-step-swatch';sw.setAttribute('aria-hidden','true');
+    sw.style.background='#'+color.map(x=>Math.round(Math.min(1,Math.max(0,x))*255).toString(16).padStart(2,'0')).join('');title.before(sw,' ');}
    // what repair did, from the model reply (worker protocol 6), once the import replays
    const lines=repairLines(reply?.bodies?.find(b=>b.id===row.command.body)?.import?.repaired);
    if(lines.length){const ul=document.createElement('ul');ul.className='cad-import-repair';ul.setAttribute('aria-label',word('What repair did','복구가 한 일'));
