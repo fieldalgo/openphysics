@@ -277,7 +277,7 @@ ROWS: tuple[Row, ...] = (
     Row("structures", "Contact, frictionless or with friction", "접촉(마찰 없음 또는 마찰)", ("contact3d",), ("mechanics.contact3d",),
         "3D", "steady (load steps)", "nonlinear", S + "mechanics_contact3d.md#validation"),
     Row("structures", "Contact, frictionless or with friction, large sliding",
-        "접촉(마찰 없음 또는 마찰, 큰 미끄러짐)", ("contact2d",), (),
+        "접촉(마찰 없음 또는 마찰, 큰 미끄러짐)", ("contact2d",), ("mechanics.contact2d",),
         "2D", "steady (load steps)", "nonlinear", G + "contact2d.md#validation"),
     Row("structures", "Creep and viscoplasticity (private API)", "크리프와 점소성(비공개 API)",
         ("_creep", "_creep3d", "_anand"), (), "3D", "transient", "nonlinear", G + "creep.md#validation"),
