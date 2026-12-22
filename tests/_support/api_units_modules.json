@@ -42,6 +42,7 @@
       "galerkin.circuit_rotating_machine",
       "galerkin.level_set",
       "galerkin.electrochemistry",
+      "galerkin.compressible_flow",
       "galerkin.species_transport",
       "galerkin.induction_heating",
       "galerkin.induction_heating3d",
