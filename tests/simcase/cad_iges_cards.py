@@ -88,30 +88,36 @@ class Writer:
         return "\n".join(lines) + "\n"
 
 
-def box(size=(20.0, 10.0, 5.0), order=None, translate=None, rotation=None, conics=(), **text_options):
+def box(size=(20.0, 10.0, 5.0), order=None, translate=None, rotation=None, conics=(), vertex_shift=None,
+        **text_options):
     """``(text, faces)``: the box [0, a] x [0, b] x [0, c] (before ``translate``), its shell listing
     the faces in ``order`` (indices into the six faces: -x, +x, -y, +y, -z, +z; default as listed),
     placed by a 124 of ``rotation`` (3 x 3 rows, default the identity) and ``translate`` when either is given;
     ``faces`` maps each face's 510 DE number to its outward normal. ``conics``: (A, B, C) triples
-    written as unused conic arcs of form 0."""
+    written as unused conic arcs of form 0. ``vertex_shift``: (index, (dx, dy, dz)) moves one vertex of the
+    vertex list (502) off the lines that end there, which stay where they were."""
     w = Writer()
     xform = 0
     if translate is not None or rotation is not None:
         t = translate or (0.0, 0.0, 0.0)
         r = rotation or ((1, 0, 0), (0, 1, 0), (0, 0, 1))
         xform = w.add(124, [x for i in range(3) for x in (*r[i], t[i])])
-    solid, faces = _brep_box(w, size, order, xform)
+    solid, faces = _brep_box(w, size, order, xform, vertex_shift)
     for A, B, C in conics:
         w.add(104, [A, B, C, 0, 0, -1.0, 0, 1.0, 0, 1.0, 0], form=0)
     return w.text(**text_options), dict(solid=solid, faces=faces)
 
 
-def _brep_box(w, size, order=None, xform=0):
+def _brep_box(w, size, order=None, xform=0, vertex_shift=None):
     """The box [0, a] x [0, b] x [0, c] as a 186 in ``w``, placed by the 124 ``xform`` (0: none):
     ``(solid DE, {510 DE: outward normal})``."""
     a, b, c = size
     verts = [(x, y, z) for z in (0, c) for y in (0, b) for x in (0, a)]
-    vl = w.add(502, [len(verts)] + [v for p in verts for v in p], form=1)
+    listed = [list(p) for p in verts]
+    if vertex_shift is not None:
+        k, d = vertex_shift
+        listed[k] = [a + b for a, b in zip(listed[k], d)]
+    vl = w.add(502, [len(verts)] + [v for p in listed for v in p], form=1)
     idx = {p: i + 1 for i, p in enumerate(verts)}
     edges, lines = {}, []
     for p in verts:
@@ -163,7 +169,7 @@ def _brep_box(w, size, order=None, xform=0):
     return w.add(186, [shell, 1, 0], xform=xform), faces
 
 
-def assembly(instance_transform=None, **text_options):
+def assembly(instance_transform=None, plate_vertex_shift=None, **text_options):
     """``(text, made)``: a fixture of a plate and two pegs, and one loose box outside it.
 
     The plate (20 x 10 x 5) and the peg (4 x 4 x 4) are each a 186 inside a subfigure definition (308,
@@ -172,9 +178,10 @@ def assembly(instance_transform=None, **text_options):
     named "Fixture" groups the three instances. A third box (1 x 1 x 1), placed by a 124 at (100, 0, 0),
     belongs to no group. ``made`` gives the DE numbers and each placed solid's box ``(min, max)`` by
     name: "plate", "peg 1", "peg 2" and "loose". ``instance_transform``: 3 x 4 rows of a 124 that the
-    second peg's instance (408) uses as its own transform."""
+    second peg's instance (408) uses as its own transform. ``plate_vertex_shift``: as ``box``'s
+    ``vertex_shift``, on the plate."""
     w = Writer()
-    plate, _ = _brep_box(w, (20.0, 10.0, 5.0))
+    plate, _ = _brep_box(w, (20.0, 10.0, 5.0), vertex_shift=plate_vertex_shift)
     peg, _ = _brep_box(w, (4.0, 4.0, 4.0))
     plate_def = w.add(308, [0, _hollerith("Plate"), 1, plate])
     peg_def = w.add(308, [0, _hollerith("Peg"), 1, peg])

@@ -368,3 +368,29 @@ def test_a_one_bound_cone_written_with_the_flipped_mirror_form_reads_open(worker
     [solid] = reply["solids"]
     assert (solid["closed"], solid["faces"]) == (False, 1), reply["warnings"]
     assert any("one bound" in w for w in reply["warnings"]), reply["warnings"]
+
+
+def test_a_solid_the_kernel_s_check_fails_is_listed_with_its_measure_unreliable(worker):
+    """A box whose last vertex lies 0.01 mm off the three lines that end there reads closed with the box's
+    volume, but the kernel's check fails it ("needs repair before it can be modelled"). Its measures are not
+    to be trusted (third-party IGES files read closed with their areas right and their volumes off, only in
+    solids that need repair; coordinator's decision, 2026-12-22): the listing says "measure_reliable": false,
+    from the import report's issue for that solid, not from the warning's text. A box that passes says true."""
+    good = iges_list(worker, box()[0])["solids"][0]
+    assert good["measure_reliable"] is True
+    reply = iges_list(worker, box(vertex_shift=(7, (0.01, 0.0, 0.0)))[0])
+    assert reply["ok"], reply
+    [solid] = reply["solids"]
+    assert (solid["closed"], solid["measure_reliable"]) == (True, False), reply["warnings"]
+    assert any("needs repair" in w for w in reply["warnings"]), reply["warnings"]
+
+
+def test_the_unreliable_measure_is_marked_on_the_solid_that_needs_repair_only(worker):
+    """In the fixture assembly, the plate with a vertex moved needs repair and is marked; the two placements
+    of the peg (one solid) and the loose box, which pass the check, are not: the mark follows the kernel's
+    issue for the solid's item."""
+    text, made = assembly(plate_vertex_shift=(7, (0.01, 0.0, 0.0)))
+    reply = iges_list(worker, text)
+    assert reply["ok"], reply
+    marks = sorted((s["item"], s["measure_reliable"]) for s in reply["solids"])
+    assert marks == sorted([(made["plate"], False), (made["peg"], True), (made["peg"], True), (made["loose"], True)])
