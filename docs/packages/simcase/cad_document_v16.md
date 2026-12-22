@@ -5,8 +5,9 @@
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 15](cad_document_v15.md) · [Version 13](cad_document_v13.md) · [Version 7](cad_document_v7.md) · [Support](cad_support.md)
 
 **Status: partly implemented.** Version 16 is partly implemented: the IGES listing and import (sections 3
-and 4.6) in the CAD worker and Studio; the other sections are planned, and Studio and the worker do not read
-or write them yet. This page is the contract for stage 8 of Studio CAD, its
+and 4.6) in the CAD worker and Studio; the reader's structured `issues` and the per-solid keys of section 4.5
+(`color`, `layer`, `hidden`, `instance`, `face_colors`, `measure_reliable`) in the CAD worker's listing; the
+other sections are planned, and Studio and the worker do not read or write them yet. This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The tracks of section 13 implement it, and
