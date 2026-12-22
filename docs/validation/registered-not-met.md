@@ -339,6 +339,42 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The displacement error is at most 3.5e-5 of the largest displacement, which is below the relative stretch mismatch of the two surfaces, 3.1e-4."
   - **Next action:** not documented
   - **Impact:** Frictionless contact of planar elastic bodies: not established: "P1 displacement, stress and multipliers exact; Registered: 1e-9 at every T, path and single step, 0° and 30°"
+- **Item** ([Validation of friction with large sliding](../packages/galerkin/contact2d.md#validation-of-friction-with-large-sliding)): Criterion: F2 small-sliding limit, registered datum (contact-free solution); Registered: same sets at every σ; difference ≤ 10·max\|u\|/h; ≥ 5× per decade; Result: **registered, not met**: sets differ at every σ; displacement 4.2e-3, 5.4e-3, 5.6e-3, normal multipliers 4.3e-2, 4.9e-2, 4.9e-2 (bounds 5.9, 0.59, 0.059 met); no fall
+  - **Cause:** "the two agree only when the contact-free solution moves the contact surface by nothing tangentially"
+  - **Next action:** "The rule was then changed to the reference configuration."
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "F2 small-sliding limit, registered datum (contact-free solution)"
+- **Item** ([Validation of friction with large sliding](../packages/galerkin/contact2d.md#validation-of-friction-with-large-sliding)): Criterion: F3 total Q/N = μ; Registered: 1e-9; Result: **registered, not met**: 2.1e-6 (in the slave edges' frame: 1.1e-16)
+  - **Cause:** "which separate the Coulomb law from the projection on fixed axes: 1.1e-16 for F3"
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "F3 total Q/N = μ"
+- **Item** ([Validation of friction with large sliding](../packages/galerkin/contact2d.md#validation-of-friction-with-large-sliding)): Criterion: F5a k = 4 force ratio; Registered: \|Q_h/P_h − μ\| ≤ 1e-9; Result: **registered, not met**: −7.78e-4 at every step, about −0.077·a/R (post hoc a/R study below); every contact node slips, on the bound to round-off
+  - **Cause:** "Both are first order in a/R: about −0.92·(a/R)·a and −0.077·a/R."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "F5a k = 4 force ratio"
+- **Item** ([Validation of friction with large sliding](../packages/galerkin/contact2d.md#validation-of-friction-with-large-sliding)): Criterion: F5b pressure L2 order, k = 0..4; Registered: ≥ 0.85 at every step; Result: **registered, not met**: 0.749–0.907. Pairwise 0.65, 0.86, 1.60, 0.19: the error levels off at k = 4 (5.2e3 → 4.5e3 Pa)
+  - **Cause:** "The same kind of mesh-independent part is the likely reason why the pressure L2 error levels off at k = 4 (F5b)."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "F5b pressure L2 order, k = 0..4"
+- **Item** ([Validation of friction with large sliding](../packages/galerkin/contact2d.md#validation-of-friction-with-large-sliding)): Criterion: F5c pressure centroid against −(8/3)γa; Registered: ≤ 0.25 h, k ≥ 1; k = 4 negative and within 30 %; Result: **registered, not met** for ≤ 0.25 h: 0.32 h at k = 4 (≤ 0.15 h at k ≤ 3); met for the sign and 30 %: −0.0822a … −0.0825a against −0.0726a
+  - **Cause:** "They do not fall with h, so the centroid error, measured in h, grows with refinement: 0.15 h at k = 3 and 0.32 h at k = 4."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "F5c pressure centroid against −(8/3)γa"
+- **Item** ([Validation of friction with large sliding](../packages/galerkin/contact2d.md#validation-of-friction-with-large-sliding)): Criterion: F6 dissipation = μN × total slip; Registered: 1e-9; Result: **registered, not met**: 1.7e-7 (node by node, μΣλ_N\|ĝ_T\|: exact)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "F6 dissipation = μN × total slip"
+- **Item** ([Validation of friction with large sliding](../packages/galerkin/contact2d.md#validation-of-friction-with-large-sliding)): Criterion: C dissipation ≥ −1e-15 of μ·max λ·max\|u\|; Registered: registered; Result: **registered, not met**: −1.8e-14, the round-off slip of stuck nodes (within their 1e-12·max\|u\| bound) times their traction
+  - **Cause:** "the round-off slip of stuck nodes (within their 1e-12·max\|u\| bound) times their traction"
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "C dissipation ≥ −1e-15 of μ·max λ·max\|u\|"
+- **Item** ([Validation of friction with large sliding](../packages/galerkin/contact2d.md#validation-of-friction-with-large-sliding)): Criterion: E injected errors E1–E6, each failing a registered test; E1, E2, E5 failing F3 or F4; Registered: each; Result: **registered, not met for E5** (E1–E4 and E6 met). E5 passes every registered test; a post hoc test catches it
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "E injected errors E1–E6, each failing a registered test; E1, E2, E5 failing F3 or F4"
+- **Item** ([Validation of friction with large sliding](../packages/galerkin/contact2d.md#validation-of-friction-with-large-sliding)): **Amendment (after results, before the final runs).** The registration measured the first step's slip "from the contact-free solution (as `solve_frictional_contact_2d` measures from zero)". The sentence contradicts itself: the small-sliding solver measures from the reference configuration, and the two agree only when the contact-free solution moves the contact surface by nothing tangentially. F2 showed it, because the block's sides carry a prescribed field. A diagnostic run, from a temporary copy of the module with only that rule changed, behaved as registered. The rule was then changed to the reference configuration. F2's registered verdict stays not met. Every other result here is from the corrected engine.
+  - **Cause:** "The sentence contradicts itself"
+  - **Next action:** "The rule was then changed to the reference configuration."
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "F2's registered verdict stays not met"
 
 ### [contact3d.md](../packages/galerkin/contact3d.md)
 
