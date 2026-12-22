@@ -816,6 +816,25 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra): not established: "the registered mesh-independence gate is not met"
 
+### [non_newtonian.md](../packages/galerkin/non_newtonian.md)
+
+- **Item** ([Validation](../packages/galerkin/non_newtonian.md#validation)): Gate: G3; Check: plane Poiseuille against closed forms and 1D root solutions at ny = 32: ≤ 1e-4 (Carreau, Carreau–Yasuda, Cross, power law n = 1.5), ≤ 1e-3 (power law n = 0.5, Bingham, Herschel–Bulkley); wall shear ≤ 1e-3; plug half-width within H/32; Result: met except the power law n = 1.5 velocity: 1.78e-4 > 1e-4, **registered, not met** (its flow rate and wall shear meet theirs; the error sits at the centre line, and a mesh graded toward it lowers it to 2.9e-5)
+  - **Cause:** "the error sits at the centre line, and a mesh graded toward it lowers it to 2.9e-5"
+  - **Next action:** not documented
+  - **Impact:** 2D non-Newtonian (generalized Newtonian) flow: not established: "the power law n = 1.5 velocity: 1.78e-4 > 1e-4"
+- **Item** ([Validation](../packages/galerkin/non_newtonian.md#validation)): Gate: G5 (b); Check: quadratic convergence, last two ratios ≥ 1.8; Result: 1.743 and 1.935, **registered, not met** (full Newton steps; measured with a tighter tolerance, the ratios run 1.35, 1.74, 1.93 before rounding: the approach to the asymptotic rate)
+  - **Cause:** "the approach to the asymptotic rate"
+  - **Next action:** not documented
+  - **Impact:** 2D non-Newtonian (generalized Newtonian) flow: not established: "quadratic convergence, last two ratios ≥ 1.8"
+- **Item** ([Validation](../packages/galerkin/non_newtonian.md#validation)): Gate: G7; Check: lid-driven cavity Re 100 against Ghia et al. (1982), within 0.02 U; Result: n = 1 met (−0.2140 and −0.2091 against −0.2109 and −0.2058); n = 0.5 and 1.5 **registered, not met: no source** (no published table reachable)
+  - **Cause:** "no published table reachable"
+  - **Next action:** not documented
+  - **Impact:** 2D non-Newtonian (generalized Newtonian) flow: not established: "n = 0.5 and 1.5 **registered, not met: no source**"
+- **Item** ([Validation](../packages/galerkin/non_newtonian.md#validation)): Gate: G9; Check: Arrhenius: uniform T equals the rescaled law ≤ 1e-14; temperature across a channel ≤ 1e-4; Result: 3.49e-14 on Linux, **registered, not met** (rounding, estimated); 9.996e-5, met
+  - **Cause:** "rounding, estimated"
+  - **Next action:** not documented
+  - **Impact:** 2D non-Newtonian (generalized Newtonian) flow: not established: "uniform T equals the rescaled law ≤ 1e-14"
+
 ### [panel_electrostatics.md](../packages/galerkin/panel_electrostatics.md)
 
 - **Item** ([Grounded corner solve time](../packages/galerkin/panel_electrostatics.md#grounded-corner-solve-time)): The goal committed before these measurements, at most 0.5 times the previous time on each of the microstrip, the coupled microstrip and the 16 mm grounded coplanar line, was **not met** (the v1-box grounded coplanar line, SIPI's timing input, was measured afterwards); the bit-identity and memory (≤ 1.25×) criteria were met. Most of the remaining time is in the half-space pair integrals, which cannot be shortened further without changing the result's bits in one thread.
@@ -1597,6 +1616,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Explains how unmet gates are handled (reported, not loosened); the unmet gate is listed as its own item.
 - **Line** ([Validation](../packages/galerkin/navier_stokes3d.md#validation)): The GMRES rows are in `test_navier_stokes3d_krylov.py`, `_krylov_mesh.py`, `_krylov_reynolds.py`, `_krylov_pressure_mass.py`, `_krylov_orders.py` and `_krylov_orders_beltrami.py`. The two unmet gates are reported there without being asserted. A post hoc diagnosis, not part of the registered checks: with the velocity block solved exactly, the manufactured counts are 18.8 at n = 4 and 24.8 at n = 8 (1.32), so the single smoothed-aggregation V-cycle on the P2 velocity block causes most of the growth. In this Reynolds range the pressure-mass approximation did not degrade (69 iterations at Re 1, 65 at Re 100), so LSC showed no advantage. The direct solver's results are unchanged by the `solver` option (identical bytes on six cases).
   - **Why not an item:** Says where the two unmet GMRES gates are reported in the tests and adds a post hoc diagnosis; the outcomes (G2, G4) are listed as their own items.
+- **Line** ([Validation](../packages/galerkin/non_newtonian.md#validation)): The tests are `tests/galerkin/test_non_newtonian_*.py` and `test_crosscheck_skfem_non_newtonian.py`. Where a gate is not met the test records "registered, not met" and pins the measured value (labelled post hoc).
+  - **Why not an item:** Says which tests hold the gates and that an unmet gate is recorded with its pinned value; the outcomes are listed as their own items.
 - **Line** ([Phase change by the enthalpy method](../packages/galerkin/phase_change.md#phase-change-by-the-enthalpy-method)): - **Validation:** one- and two-phase Stefan problems against the Neumann similarity solution, energy conservation, time and mesh convergence, the zero-latent-heat limit against [transient heat](../packages/galerkin/transient_heat.md), mushy-range smoothing and scikit-fem on the same discretization. Several registered convergence orders were **not met** (see [Validation](../packages/galerkin/phase_change.md#validation)).
   - **Why not an item:** Introduces the outcomes listed as their own items.
 - **Line** ([Validation](../packages/galerkin/piezoelectric3d.md#validation)): **Registered, not met.** Both misses are reported by the tests and not asserted; the gates are unchanged.
