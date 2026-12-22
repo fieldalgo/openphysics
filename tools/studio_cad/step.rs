@@ -95,7 +95,14 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
     if let Some(dir) = cache() {
         keep_slots(&dir, &sha256_hex(text.as_bytes()), &imp);
     }
-    let places = placements(&imp);
+    Ok(list_reply(&imp, PROTOCOL))
+}
+
+/// The `--step-list` reply for a file the reader read: its schema, originating system, warnings and
+/// solids in reader order. Kept apart from the request so that the listing's shape changes in one
+/// place (track B's import report).
+pub fn list_reply(imp: &kernel::StepImport, protocol: u32) -> Value {
+    let places = placements(imp);
     let solids: Vec<Value> = imp
         .bodies
         .iter()
@@ -110,8 +117,13 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
                    "measure": measure, "validation": Value::Null})
         })
         .collect();
-    Ok(json!({"ok": true, "protocol": PROTOCOL, "kernel_commit": env!("SOLIDCRAFT_REVISION"),
-              "schema": imp.schema, "system": imp.system, "warnings": imp.warnings, "solids": solids}))
+    json!({"ok": true, "protocol": protocol, "kernel_commit": env!("SOLIDCRAFT_REVISION"),
+           "schema": imp.schema, "system": imp.system, "warnings": warnings_reply(imp), "solids": solids})
+}
+
+/// The listing's warnings: the reader's, as its text.
+pub fn warnings_reply(imp: &kernel::StepImport) -> Vec<Value> {
+    imp.warnings.iter().map(|w| json!(w)).collect()
 }
 
 /// The lowercase hexadecimal SHA-256 of `bytes`.
