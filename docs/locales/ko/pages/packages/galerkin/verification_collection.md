@@ -39,6 +39,7 @@ python examples/galerkin/verification_radiating_bar.py
 | 유동 | [Schäfer–Turek 2D-1, 3D-1Z: 원기둥을 지나는 유동](public_benchmarks.md) | — |
 | 유동 | [Re = 1000 덮개 구동 공동](public_benchmarks.md) | — |
 | 음향 | [절반 높이 벽이 있는 단단한 공동](#절반-높이-벽이-있는-단단한-공동) (이 쪽) | [`verification_baffled_cavity.py`](../../../../../../examples/galerkin/verification_baffled_cavity.py) |
+| 음향 | [옆면의 압력이 0인 L자 공동](#옆면의-압력이-0인-l자-공동) (이 쪽) | [`verification_l_cavity_acoustics.py`](../../../../../../examples/galerkin/verification_l_cavity_acoustics.py) |
 | 연성 | [NAFEMS T1: 열점 둘레의 열응력](#nafems-t1-열점-둘레의-열응력) (이 쪽) | [`verification_hot_spot.py`](../../../../../../examples/galerkin/verification_hot_spot.py) |
 | 연성 | [NAFEMS 균열 시험 1.2: 온도가 여는 균열](#nafems-균열-시험-12-온도가-여는-균열) (이 쪽) | [`verification_thermal_crack.py`](../../../../../../examples/galerkin/verification_thermal_crack.py) |
 | 연성 | [Timoshenko 바이메탈 띠](public_benchmarks.md) | — |
@@ -235,6 +236,26 @@ NAFEMS 목표값, r = z = 0.04 m의 59.82 °C와 비교합니다.**
 | A1-b: 마지막 변화가 모두 0.5 % 이하 | 최대 0.35 % | 충족 |
 
 모드가 2차원이라 `solve_acoustic_modes_3d`를 요소 한 층에서 돌립니다. 시험은 전체를 돌립니다.
+
+### 옆면의 압력이 0인 L자 공동
+
+단면은 정사각형 (−1, 1)²에서 1/4인 [0, 1]²을 뺀 L자이고, 옆면은 p = 0, 양 끝면은 단단합니다. 가장 낮은 모드들은 깊이 방향으로 변하지
+않으므로 k² = (2π f/c)²는 L자의 라플라시안 고윳값입니다. **[arXiv:2512.15314](https://arxiv.org/abs/2512.15314) 6.2절에 실린 고윳값과
+비교합니다.** 셋째는 2π²이고 매끄러운 모드이며, 첫째는 안쪽 모서리에서 특이합니다.
+
+| 모드 | 공개된 k² | m당 8개 | m당 16개 | m당 32개 | 차이 |
+|---|---|---|---|---|---|
+| 1 | 9.63972384 | 9.96466 | 9.74072 | 9.67294 | +0.345 % |
+| 2 | 15.19725193 | 15.5538 | 15.2877 | 15.2200 | +0.150 % |
+| 3 | 19.73920880 | 20.4931 | 19.9289 | 19.7867 | +0.241 % |
+
+| 실행 전에 정한 기준 | 측정 | 판정 |
+|---|---|---|
+| A3-a: 모든 값이 1 % 이내 | 최대 0.35 % | 충족 |
+| A3-b: 메시를 줄이면 모든 오차가 줄어든다 | 그렇다 | 충족 |
+| A3-c: 매끄러운 셋째 모드의 차수 1.8 이상 | 2.00 | 충족 |
+
+첫째 모드의 차수는 1.6이고, 모서리 때문에 예상한 대로입니다. 시험은 앞의 두 메시를 돌리고 5 %까지 허용합니다.
 
 ## 연성
 

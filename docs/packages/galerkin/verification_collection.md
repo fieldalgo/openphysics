@@ -40,6 +40,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Flow | [Schäfer–Turek 2D-1 and 3D-1Z: flow past a cylinder](public_benchmarks.md) | — |
 | Flow | [Lid-driven cavity at Re = 1000](public_benchmarks.md) | — |
 | Acoustics | [A rigid cavity with a half-height wall](#a-rigid-cavity-with-a-half-height-wall) (this page) | [`verification_baffled_cavity.py`](../../../examples/galerkin/verification_baffled_cavity.py) |
+| Acoustics | [An L-shaped cavity with pressure-release sides](#an-l-shaped-cavity-with-pressure-release-sides) (this page) | [`verification_l_cavity_acoustics.py`](../../../examples/galerkin/verification_l_cavity_acoustics.py) |
 | Coupled | [NAFEMS T1: thermal stress around a hot spot](#nafems-t1-thermal-stress-around-a-hot-spot) (this page) | [`verification_hot_spot.py`](../../../examples/galerkin/verification_hot_spot.py) |
 | Coupled | [NAFEMS fracture test 1.2: a crack opened by temperature](#nafems-fracture-test-12-a-crack-opened-by-temperature) (this page) | [`verification_thermal_crack.py`](../../../examples/galerkin/verification_thermal_crack.py) |
 | Coupled | [Timoshenko bimetal strip](public_benchmarks.md) | — |
@@ -244,6 +245,27 @@ Guide 2016, 2.4.1.** The guide also quotes the frequencies those authors calcula
 | A1-b: every last change at most 0.5 % | 0.35 % at most | met |
 
 The modes are two-dimensional; `solve_acoustic_modes_3d` runs on one layer of elements. The test runs the full case.
+
+### An L-shaped cavity with pressure-release sides
+
+The cross-section is the square (−1, 1)² without its quarter [0, 1]², with p = 0 on its sides and rigid ends. The lowest modes do not
+vary along the depth, so k² = (2π f/c)² are the eigenvalues of the Laplacian of the L. **Compared with the eigenvalues listed in
+[arXiv:2512.15314](https://arxiv.org/abs/2512.15314), section 6.2.** The third one is 2π², a smooth mode; the first is
+singular at the inner corner.
+
+| Mode | Published k² | 8 per m | 16 per m | 32 per m | Difference |
+|---|---|---|---|---|---|
+| 1 | 9.63972384 | 9.96466 | 9.74072 | 9.67294 | +0.345 % |
+| 2 | 15.19725193 | 15.5538 | 15.2877 | 15.2200 | +0.150 % |
+| 3 | 19.73920880 | 20.4931 | 19.9289 | 19.7867 | +0.241 % |
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| A3-a: every value within 1 % | 0.35 % at most | met |
+| A3-b: every error falls with the mesh size | yes | met |
+| A3-c: order of the third, smooth mode at least 1.8 | 2.00 | met |
+
+The first mode converges with order 1.6, as expected at the corner. The test runs the first two meshes and allows 5 %.
 
 ## Coupled
 
