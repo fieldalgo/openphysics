@@ -150,7 +150,9 @@ grid. It is a limit of the registered mesh. The engine is not at fault.
 Post hoc, with its rule fixed before the run: an octant with no pole fan, made of three cube faces projected
 onto the sphere at about the same edge length, gives a maximum error of 0.242 (n = 16) and 0.049 (n = 32).
 That is more than twice the (θ, φ) grid's maximum away from the pole (0.107 and 0.0083), and it also scales
-with R/h. So the pole fan is not the whole cause, and the wording above stands.
+with R/h. So the pole fan is not the whole cause, and the wording above stands. The constant of the
+(R/h) Δθ² error depends strongly on the triangle layout: away from its pole the (θ, φ) grid is 2.3 times
+(n = 16) and 5.9 times (n = 32) more accurate than the cube-face octant at about the same edge length.
 
 ## Laminated shells
 
