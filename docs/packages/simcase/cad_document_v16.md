@@ -531,7 +531,8 @@ Faces: the outer faces have the enclosure's own sources: `<enclosure>/x_low`, `x
 sphere; references `<body>/<enclosure>/…`. The inner faces left by `subtract` lie on the enclosed bodies'
 faces: they carry no reference of their own, and section 6.3 says how they are selected.
 
-Refusals, `CAD_ENCLOSURE` with `params.reason`: `empty` (no body in `around`), `pieces` (above), `kernel`
+Refusals, `CAD_ENCLOSURE` with `params.reason`: `empty` (no body in `around`, or `subtract` leaves no
+region, as a box with margin 0 around a box does; `bodies` the bodies of `around`), `pieces` (above), `kernel`
 (`message`, `bodies` the kernel names), `invalid`, and `CAD_RANGE` for a margin outside [0, 1e6] mm, `params`
 `{"value", "value_mm", "limit_mm"}` (`value` in the document unit, `limit_mm` the bound it crosses: 0 below,
 1e6 above).
