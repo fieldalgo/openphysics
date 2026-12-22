@@ -1,0 +1,178 @@
+# 3D frames: beams and truss bars
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/frame3d.md)
+
+`galerkin.frame3d` solves frames of straight two-node members in space: Timoshenko beams and truss bars. It covers
+linear statics (`solve_frame_3d`), natural frequencies (`solve_frame_modes_3d`) and linear buckling
+(`solve_frame_buckling_3d`). Each member uses one of five cross-sections, and can have end releases (hinges), line loads
+and temperature changes.
+
+```python
+import numpy as np
+from galerkin.frame3d import Member, i_section, solve_frame_3d
+
+nodes = np.array([[0, 0, 0], [0, 4, 0], [6, 4, 0], [6, 0, 0]], float)      # m; a portal in the x-y plane
+sec = i_section(height=0.3, flange_width=0.15, flange_thickness=0.012, web_thickness=0.008, poisson_ratio=0.3)
+steel = dict(section=sec, youngs_modulus=210e9, shear_modulus=81e9, mass_density=7850.0)
+members = [Member(0, 1, orientation=(-1, 0, 0), **steel), Member(1, 2, orientation=(0, 1, 0), **steel),
+           Member(2, 3, orientation=(1, 0, 0), **steel)]
+held = {0: "clamped", 3: "clamped", 1: ("uz", "rx", "ry"), 2: ("uz", "rx", "ry")}
+r = solve_frame_3d(nodes, members, held=held, force={1: (2e4, 0, 0)}, line_force_density={1: (0, -5e3, 0)})
+r.displacement[1]            # m, global axes
+r.bending_moment[1][:, 1]    # Mz along the beam, N m, at 11 stations
+r.reaction_force[0], r.reaction_moment[0]
+```
+
+## Model
+
+- **Unknowns.** Each node has (ux, uy, uz, rx, ry, rz) in global axes, in m and rad. A node that only truss bars
+  meet has no rotations. Rotations of a node that every member meeting it releases are dropped as unknowns; a
+  moment applied there is refused.
+- **Local axes.** x̂ runs from a member's `start` node to its `end` node. ŷ is the part of the member's
+  `orientation` vector orthogonal to x̂, and ẑ = x̂ × ŷ. A beam needs `orientation`; a truss bar ignores it.
+- **Beam.** A two-node 3D Timoshenko element whose functions are the exact homogeneous solution of the Timoshenko
+  equations: cubic deflection and quadratic section rotation, coupled through Φ = 12 E I/(κ G A L²) in each
+  bending plane (Przemieniecki 1968, §5.6; Friedman and Kosmatka 1993). Bending in the x–y plane uses Iz and κy;
+  bending in the x–z plane uses Iy and κz. Axial stretching (EA) and Saint-Venant torsion (GJ) are linear.
+  - The stiffness is exact. Nodal values are therefore exact for nodal loads and, with the consistent loads of the
+    same functions, for uniform member loads.
+  - The element does not lock in shear: as Φ → 0 it becomes the Euler–Bernoulli Hermite element.
+- **Truss bar** (`kind="truss"`). Axial stiffness only, pin-jointed. It takes no releases, no transverse line force
+  and no temperature gradient.
+- **End releases.** `released=(("rz", "end"), ...)` frees a local component (`ux`, `rx`, `ry` or `rz`) at the
+  member's `"start"` or `"end"` from its node. The released end gets its own unknown, so stiffness, mass and
+  geometric stiffness stay consistent; nothing is condensed. A member released in `rx` (or `ux`) at both ends is
+  refused as a mechanism.
+- **Mass.** Consistent mass of the same functions: translational ρA, rotary ρIy and ρIz, and torsional
+  ρ(Iy + Iz), the polar moment of area, not J. A truss bar has linear translational mass.
+- **Buckling.**
+  - The static solve of the given loads sets each member's axial force N(x).
+  - The problem is (K + λ K_G) φ = 0, with K_G = ∫ N (v'ᵀv' + w'ᵀw') dx + ∫ N (Ip/A) θx'ᵀθx' dx. The second term
+    gives pure torsional buckling of a doubly symmetric column, P = G J A/Ip.
+  - **Left out:**
+    - the geometric terms of bending moments, so there is no lateral–torsional buckling;
+    - warping stiffness, so pure torsional buckling of open sections such as I-sections is underestimated, where
+      Vlasov warping raises it;
+    - a shear-centre offset;
+    - P-Δ and large rotation.
+
+## Cross-sections
+
+Each constructor returns a `Section`: A, (Iy, Iz) about ŷ and ẑ, J, (κy, κz) for shear along ŷ and ẑ, and section
+points for stresses. The table states which values are exact.
+
+| constructor | geometry | exact | approximate |
+|---|---|---|---|
+| `rectangle_section(width=b, height=h, poisson_ratio=ν)` | b along ŷ, h along ẑ | A, Iy = b h³/12, Iz = h b³/12; J by the Saint-Venant series (Timoshenko and Goodier 1970, §109), summed until a term < 1e-16 of the sum | κ = 10(1 + ν)/(12 + 11ν), Cowper (1966) |
+| `circle_section(radius=r, poisson_ratio=ν)` | solid | A, I = π r⁴/4, J = π r⁴/2 | κ = 6(1 + ν)/(7 + 6ν), Cowper |
+| `tube_section(tube_outer_radius=ro, tube_inner_radius=ri, poisson_ratio=ν)` | circular tube | A, I, J = π(ro⁴ − ri⁴)/2 | κ of Cowper's hollow circle, m = ri/ro |
+| `i_section(height=h, flange_width=b, flange_thickness=tf, web_thickness=tw, poisson_ratio=ν)` | doubly symmetric, web along ẑ, no fillets | A, Iy, Iz of the three rectangles | J = (2 b tf³ + (h − 2tf) tw³)/3, thin-walled (Young and Budynas, *Roark's* 7th ed., Table 10.7); κz Cowper's thin-walled I, κy 5/6 of the flange area over A |
+| `general_section(cross_section_area=, second_moment_of_area=(Iy, Iz), torsion_constant=, shear_correction_factor=(κy, κz), section_points=None)` | any, in principal centroidal axes | as given | — |
+
+Not taken: sections whose axes are not principal (Iyz ≠ 0), and sections whose shear centre is off the centroid.
+
+## Inputs and outputs
+
+| keyword | meaning |
+|---|---|
+| `nodes` | (N, 3) m |
+| `members` | `Member(start, end, section=, youngs_modulus=, shear_modulus=, mass_density=, linear_expansion_coefficient=, orientation=, released=(), kind="beam")` |
+| `held` | {node: `"clamped"` \| `"pinned"` (translations) \| component names}, held at zero |
+| `prescribed` | {node: {component: value}} m or rad |
+| `force`, `moment` | {node: (3,)} N and N m in global axes |
+| `line_force_density` | {member: (3,)} N/m, uniform along the member, in `line_force_axes` `"global"` (default) or `"local"` |
+| `temperature_change` | {member: ΔT} K, uniform |
+| `temperature_gradient` | {member: (∂T/∂y, ∂T/∂z)} K/m across the section, in local axes. The hotter side expands, so the member bends away from it: thermal curvatures κz = −α ∂T/∂y and κy = +α ∂T/∂z |
+| `stations` | points along each member where section forces are reported (default 11) |
+| `mode_count` | modes or buckling factors wanted |
+
+**`FrameResult` holds:**
+- `displacement`, `rotation` (N, 3) and `frame` (M, 3, 3), the rows x̂, ŷ, ẑ of each member;
+- `position` (M, S), the distance from the start node;
+- section forces on the face whose outward normal is +x̂, in local axes: `normal_force` (M, S) (tension positive),
+  `shear_force` (M, S, 2) (Vy, Vz), `torsional_moment` (M, S) and `bending_moment` (M, S, 2) (My, Mz). Moments are
+  right-handed about x̂, ŷ and ẑ;
+- `reaction_force` and `reaction_moment` (N, 3) at held and prescribed components;
+- `applied_force` and `applied_moment`, the nodal loads given;
+- `strain_energy`, ∫ (N²/EA + V²/κGA + T²/GJ + M²/EI)/2;
+- `normal_stress(member, section_points=None)`, which returns σ = N/A − Mz y/Iz + My z/Iy at each station and
+  section point.
+
+Section forces come from each member's end forces and the exact statics of its line load, so they are exact within
+the member. Shear stresses are not reported.
+
+**`FrameModesResult` holds:**
+- `frequency` (Hz);
+- `mode_displacement` and `mode_rotation` (1/m), scaled to a largest translation of +1 (a largest rotation of +1
+  for a mode without translation);
+- `modal_mass` (kg) = φᵀMφ of that shape;
+- `torsion_energy_fraction`, the share of the mode's elastic energy in torsion.
+
+**`FrameBucklingResult` holds:** `load_factor`, `buckling_displacement` and `buckling_rotation` on the same scale,
+`torsion_energy_fraction`, and `prestress` (the static `FrameResult`).
+
+**Refused, each by name (`ValueError`):**
+- zero-length members;
+- an orientation parallel to the member, or a missing one on a beam;
+- non-positive or non-finite properties;
+- ν outside (−1, 0.5);
+- I or tube dimensions that do not fit;
+- unknown components or releases, and release mechanisms;
+- a transverse load or a temperature gradient on a truss bar;
+- node indices out of range, and nodes that no member uses;
+- a frame that is a mechanism or not supported enough (the free motions are named);
+- a component that is both held and prescribed;
+- `mode_count` < 1 or above the free unknowns;
+- `stations` < 2;
+- buckling without any compressed member, or without a positive factor.
+
+Text values and JAX or PyTorch values raise `TypeError`.
+
+## Validation
+
+Registered before implementation, in the beams/frames pre-registration and its amendment 1. Linux x86_64,
+Python 3.12.3, one thread; the same results under OpenBLAS Haswell and SkylakeX.
+
+| check | case | result |
+|---|---|---|
+| S1 | cantilever, tip force, L/h = 3 (Φ = 0.34), both planes, 1 and 7 elements, against PL³/(3EI) + PL/(κGA) | ≤ 5e-14 (gate 1e-12) |
+| S2 | simple span, uniform load, 2 and 6 elements: midspan deflection, M and V at 11 stations per member | ≤ 1e-12 |
+| S3 | axial, torsion (circle, tube, rectangle, I), uniform ΔT free and clamped, signed thermal-gradient tip values | ≤ 1e-12 |
+| S4 | three-hinged portal (bases pinned, crown released): reactions and the moments along every member against statics | ≤ 1e-12 |
+| S5 | space frame, 8 nodes and 10 members (oblique members, releases, a truss bar, line loads, ΔT), against a dense matrix solution written in the test from textbook element matrices | 2.9e-14 (gate 1e-10) |
+| S6 | that frame under 3 random rotations: displacements rotate; section forces and frequencies unchanged | 1.4e-13 (gate 1e-11) |
+| S7 | force and moment balance of reactions, nodal and member loads | moment 1.0e-9 N m in loads of 3e4 N over 5 m |
+| S8 | determinate 6-bar space truss against the method of joints | ≤ 1e-12 |
+| S9 | cantilever, L/h = 1000, against Euler–Bernoulli | **registered, not met**: 1.9e-7 (gate 1e-9). The difference is exactly the shear term E/(4κG)(h/L)², which a correct Timoshenko element keeps. Against the Timoshenko closed form: 4e-16 and 5e-13 with 1 and 10 elements (post hoc) |
+| F1, F2 | Timoshenko frequencies, L/h = 5, pinned–pinned (exact quadratic) and clamped–free (Huang's equation): order between 64 and 128 elements, and the Richardson value | order 2.001–2.002; Richardson ≤ 4.9e-8 (gate 1e-5) |
+| F3 | axial and torsional modes of a clamped–free bar against the discrete dispersion (ω h/c)² = 6(1 − cos kh)/(2 + cos kh) at 32 elements, and their order | ≤ 1e-10; order in [1.9, 2.1] |
+| B1 | Euler buckling, L/h = 5000, 64 elements, four end conditions | ≤ 2.7e-7 (gate 1e-6) |
+| B2 | Engesser buckling (refsol), L/h = 5, order and Richardson between 64 and 128 elements | order 2.000; Richardson ≤ 1.0e-8 (gate 1e-5) |
+| B3 | pure torsional buckling of a thin-flanged I column, P = G J A/Ip, 4 and 32 elements; a tube whose flexural mode comes first | ≤ 1e-10; torsion_energy_fraction ≥ 0.999 and ≤ 1e-3 |
+| C1 | rectangle J against Timoshenko and Goodier's β (b/h = 1, 2, 4, 10); circle and tube | printed digits; ≤ 1e-14 |
+| X1 | slender cantilever (L/h = 20) against `galerkin.elasticity3d` P2 solids (40 × 2 × 2 and 80 × 4 × 4) | beam 0.40 % above the finer solid (gate 1 %); solid change 0.15 % |
+
+**Frequency error per mesh** (relative error of the frequency, L/h = 5, rectangle 0.1 × 0.2 m bending about its weak
+axis). The error falls as the square of the element length: a mode needs roughly 30 elements per half-wave for
+1e-4.
+
+| elements | pinned–pinned modes 1, 2, 3 | clamped–free modes 1, 2, 3 |
+|---|---|---|
+| 16 | 4.0e-5, 5.8e-4, 2.5e-3 | 5.2e-6, 1.8e-4, 1.2e-3 |
+| 32 | 9.8e-6, 1.4e-4, 6.2e-4 | 1.3e-6, 4.5e-5, 3.1e-4 |
+| 64 | 2.4e-6, 3.5e-5, 1.5e-4 | 3.2e-7, 1.1e-5, 7.6e-5 |
+| 128 | 6.1e-7, 8.8e-6, 3.9e-5 | 7.9e-8, 2.8e-6, 1.9e-5 |
+
+The buckling load of a stocky column (L/h = 5) also converges at order 2: clamped–clamped needs 128 elements for
+4e-5.
+
+Not covered:
+- warping torsion and bimoments;
+- unsymmetric and non-principal sections, and shear-centre offsets;
+- tapered or curved members, and rigid end offsets;
+- point loads inside a member (place a node there);
+- nonlinear analysis, lateral–torsional buckling and transient dynamics;
+- shear stresses;
+- simcase documents and Studio.
+
+macOS and Windows are checked by CI, not here.

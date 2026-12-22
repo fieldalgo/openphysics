@@ -577,6 +577,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 균열 끝 J 적분과 응력 확대 계수 (2D): 확립되지 않음: "더해지는 하중(미달)"
 
+### [frame3d.md](../packages/galerkin/frame3d.md)
+
+- **항목** ([검증](../packages/galerkin/frame3d.md#검증)): 확인: S9; 사례: 외팔보 L/h = 1000을 Euler–Bernoulli와 비교; 결과: **등록, 미충족**: 1.9e-7(기준 1e-9). 차이는 정확히 전단 항 E/(4κG)(h/L)²이며, 올바른 Timoshenko 요소는 이 항을 남깁니다. Timoshenko 닫힌 해와는 요소 1·10개에서 4e-16과 5e-13(사후)
+  - **원인:** "차이는 정확히 전단 항 E/(4κG)(h/L)²이며, 올바른 Timoshenko 요소는 이 항을 남깁니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 골조: 보와 트러스 부재: 확립되지 않음: "외팔보 L/h = 1000을 Euler–Bernoulli와 비교"
+
 ### [homogenization.md](../packages/galerkin/homogenization.md)
 
 - **항목** ([검증](../packages/galerkin/homogenization.md#검증)): H4; 경우: 원 f = 0.2, 0.5, k_i/k_m = 10, 0.1, h = 0.04–0.005; 기준: 모든 단계에서 Hashin–Shtrikman 경계 안; 측정: **registered, not met** (f = 0.2): h = 0.04, 0.02 (k = 10), h = 0.04–0.01 (k = 0.1)이 상대 2.5e-5–2.0e-3만큼 밖; f = 0.5와 h = 0.005에서는 충족
