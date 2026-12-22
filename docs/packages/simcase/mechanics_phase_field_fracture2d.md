@@ -1,0 +1,190 @@
+# Phase-field brittle fracture of a 2D component (`mechanics.phase_field_fracture2d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/mechanics_phase_field_fracture2d.md)
+
+[Documentation home](../../README.md)
+
+`mechanics.phase_field_fracture2d` follows a brittle crack through one `2d` component of a version 1 geometry
+block along a path of load factors. The crack path is not given: a damage field d (0 intact, 1 broken) grows where
+the regularised Griffith energy says it should. The solve is
+[`galerkin.phase_field_fracture2d.solve_phase_field_fracture_2d`](../galerkin/phase_field_fracture2d.md) on linear
+triangles, per metre of depth. It is the kind `phase_field_fracture2d`. Geometry, the region mesh route, boundary
+names and the displacement and traction rules are those of
+[`mechanics.elasticity2d` regions](mechanics2d.md). Studio does not open this kind.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Edge-cracked steel plate pulled until the crack runs",
+  "geometry": {"version": 1, "components": {"plate": {
+    "dimension": "2d", "length_unit": "mm", "depth": null,
+    "domain": {"xmin": 0, "xmax": 1, "ymin": -1, "ymax": 1},
+    "background": {"material": "steel"},
+    "features": [{"name": "path", "type": "segment", "points": [[0, 0], [1, 0]]}]}}},
+  "materials": {"steel": {"youngs_modulus": "210 GPa", "poisson_ratio": 0.3,
+                          "critical_energy_release_rate": "2.7 kJ/m^2"}},
+  "physics": {"crack": {"type": "mechanics.phase_field_fracture2d", "plane": "strain",
+    "crack_density": "AT2", "split": "volumetric-deviatoric", "length_scale": "0.06 mm",
+    "prescribed_displacement": {"bottom": {"x": "0 mm", "y": "0 mm"}, "top": {"y": "5 um"}},
+    "initial_cracks": [{"from": ["0 mm", "0 mm"], "to": ["0.3 mm", "0 mm"]}],
+    "load_factors": {"values": [0.4, 0.8, 1.6]}}},
+  "mesh": {"element_size": "0.1 mm",
+           "controls": [{"select": {"provenance": "path.line"}, "near": "0.012 mm", "far": "0.1 mm",
+                         "refinement_distance": "0.3 mm"}]}
+}
+```
+
+This is `examples/simcase/phase_field_edge_crack.json`. A 1 × 2 mm plate with an edge crack of 0.3 mm is pulled
+apart. The `segment` feature along y = 0 puts mesh edges on the crack line, and its `mesh.controls` grading
+refines the mesh there to 0.012 mm (l/5). At factors 0.4 and 0.8 the crack stays put. At 1.6 it runs through the
+ligament, and the top reaction falls from 347 kN/m to 3.4 kN/m.
+
+```python
+from simcase import Document, run
+result = run(Document.load("phase_field_edge_crack.json"))
+result.damage, result.displacement                          # at the end of the path: (N,), (N, 2) m
+result.solid.damage_history                                 # (K, N): every load factor
+result.reaction_by_boundary()["top"]                        # (K, 2) N/m: the reaction curve
+result.summary()["steps"]                                   # per factor: iterations, reactions, energies
+result.save("out/")                                         # summary.json, fields.npz, model.json, log.txt
+```
+
+## Keys
+
+None of the regularisation keys has a default: the length scale, the crack density, the split and the toughness
+decide the answer, so a document states them.
+
+| Key | Meaning |
+|---|---|
+| `materials.<m>.youngs_modulus`, `poisson_ratio` | as `mechanics.elasticity2d` regions |
+| `materials.<m>.critical_energy_release_rate` | required, > 0: the Griffith toughness Gc (`N/m`, `kN/m` or `kJ/m^2`) |
+| `physics.<name>.plane` | required: `"strain"` or `"stress"` |
+| `physics.<name>.crack_density` | required: `"AT1"` (an elastic stage, then damage) or `"AT2"` (damage from the first load) |
+| `physics.<name>.split` | required: `"none"`, `"volumetric-deviatoric"` or `"spectral"`; the last two in plane strain only |
+| `physics.<name>.length_scale` | required, > 0: the regularisation length l, the width of the damage band |
+| `physics.<name>.prescribed_displacement` | required: `{boundary: {"x"?: L, "y"?: L}}` at load factor 1, the names and rules of `mechanics.elasticity2d` regions; x and y must both be held somewhere |
+| `physics.<name>.traction` | `{boundary: [tx, ty]}` at load factor 1, a fixed global vector |
+| `physics.<name>.load_factors` | required: 1 to 500 finite numbers; every prescribed displacement and traction is multiplied by each in turn (it may fall: unloading) |
+| `physics.<name>.initial_cracks` | 0 to 20 straight segments `{"from": [x, y], "to": [x, y]}` (lengths with units) |
+| `physics.<name>.residual_stiffness` | k in [0, 0.01], absent 1e-6: a broken element keeps k times its stiffness |
+| `physics.<name>.damage_tolerance`, `energy_tolerance` | the staggered stopping rule, absent 1e-4 and 1e-8 |
+| `physics.<name>.staggered_iteration_limit` | at least 1, absent 2000: the iterations of one load step |
+| `mesh.element_size`, `mesh.controls`, `mesh.minimum_angle` | the region route; refine where a crack may run (a `segment` feature on the path with a distance grading, or a region with its own `element_size`) |
+
+The component has one material (void features are holes). A second material, `supports`, `gauge_pressure`, a
+body force, gravity, heat keys and the material constants on the physics entry are refused by name. Absent
+optional keys are listed in `defaults_applied`.
+
+## Initial cracks
+
+A segment becomes held damage. Every triangle the segment crosses along a positive length is found, and its
+longest edge r is taken (the largest over the crossed triangles). The damage is held at 1, from the first load
+factor, on every node within r of the segment. A node of a crossed triangle lies within that triangle's longest
+edge of the crossing point, so every crossed triangle is broken on all its nodes. The band is one to two elements
+on each side of the segment; the summary reports per crack its `hold_radius`, `held_nodes` and
+`crossed_triangles`, and `fields.npz` the `held_damage_nodes`.
+
+A segment's ends may lie on the boundary of the domain (the closed domain counts as inside). Refused with
+`E-DOMAIN` at `physics.<name>.initial_cracks[i]`:
+- before meshing: an end outside the domain's box, or a segment of no length;
+- after meshing, before the solve: a segment that leaves the meshed body (it crosses a void feature), and a
+  segment that runs along a region boundary or the body's boundary (a mesh edge between two regions, or one with a
+  single triangle). A crack lies inside one region.
+
+The held band raises the energy of the initial crack above Gc times its length: in the example, the band's
+fracture energy at the first factor is 1.14 J/m against Gc a = 0.81 J/m, 1.41 times.
+
+## Run
+
+The runner meshes once and, before any solve:
+- refuses a mesh of more than 200,000 triangles (`E-DOMAIN` at `mesh.element_size`);
+- bounds the history: the load factors × (damage N + displacement 2N + reaction 2N) × 8 bytes must be at most
+  400 MB (`E-DOMAIN` at `physics.<name>.load_factors`, with the size);
+- builds the prescribed displacements (sorted by node and component; a node two names hold with different values,
+  and a part of the body free to move rigidly, are refused by name) and the held damage;
+- warns `W-RESOLUTION` at `mesh` when the longest triangle edge exceeds l/2, with the ratio. A graded mesh warns
+  too when it is fine only along the crack path; the warning says so.
+
+It then calls `solve_phase_field_fracture_2d` with E, ν, plane, Gc, l, the model and split, the displacements and
+tractions at factor 1, the load factors, the held damage and the optional keys. A document run and this direct
+call give byte-identical arrays.
+
+After the solve, each load step that leaves a damaged triangle (d ≥ 0.5 at a node) longer than l/2 is reported
+once as `W-RESOLUTION` at `physics.<name>.load_factors`, naming the steps (the engine's
+`PhaseFieldResolutionWarning`).
+
+Refusals of the solve:
+- the engine's coarse-mesh refusal (no triangle with a longest edge of at most l/2) → `E-DOMAIN` at
+  `physics.<name>.length_scale`;
+- a load step that does not converge (the staggered iteration limit, an active-set cycle or a KKT residual,
+  galerkin's `PhaseFieldConvergenceError`) → **`E-PATH-STOPPED`** at `physics.<name>.load_factors`. The message names
+  the step, the engine's reason and the advice "raise staggered_iteration_limit or lower the load step". The
+  converged steps are kept as the error's `partial` result: the runner solves them again (the same arithmetic,
+  so the same arrays), and `simcase run` saves them with `summary.json` `complete: false` and
+  `stopped: {at_load_factor, target, reason}`, as [finite-strain plasticity](mechanics_finite_plasticity3d.md)
+  does. A path that stops at its first factor keeps nothing;
+- a result that is not finite → `E-DOMAIN`; any other `ValueError` of the engine → `E-CONTRACT` at
+  `physics.<name>`.
+
+## Results
+
+`mechanics.phase_field_fracture2d-result-v1`, layout `phase-field-fracture2d-p1-node-cell-regions-v1`.
+
+| Array | Shape | Unit | |
+|---|---|---|---|
+| `node_coordinates`, `triangles`, `triangle_regions` | (N, 2), (T, 3), (T,) | m | the mesh |
+| `load_factor` | (K,) | 1 | the converged factors |
+| `displacement` | (K, N, 2) | m | at every factor (time axis `load_factor`) |
+| `damage` | (K, N) | 1 | at every factor |
+| `reaction_force_per_depth` | (K, N, 2) | N/m | at every factor, zero off the prescribed components |
+| `stress` | (T, 3) | Pa | xx, yy, xy at the end: the degraded stress g(d) σ⁺ + σ⁻ |
+| `held_damage_nodes` | (H,) | | the nodes the initial cracks hold |
+
+The summary adds the regularisation (`plane`, `crack_density`, `split`, `length_scale` and the optional keys),
+`initial_cracks`, `load_factors`, `complete` and `steps`: per converged factor its value, the staggered
+iterations, the last damage change, the largest damage, the reaction of each prescribed boundary
+(`reaction_force_per_depth`; a (node, component) two names hold counts for the first name), and the strain energy,
+fracture energy and external work per depth. With a component `depth` each per-depth value is followed by its
+total (`reaction_force` in N, `fracture_energy` in J, …).
+
+The example: 1,569 nodes, 3,024 triangles; 4, 5 and 103 staggered iterations; about 12 s at one thread.
+
+## Validation
+
+Criteria were registered before the implementation (2026-12-22). Tests:
+`tests/simcase/test_mechanics_phase_field_fracture2d.py` (39 tests, about 55 s at one thread).
+
+| | Check | Criterion | Measured |
+|---|---|---|---|
+| S1 | the example against `solve_phase_field_fracture_2d` called by the test with its own arguments: held nodes found another way (the triangles containing 4,001 points of the segment), displacements per node, constants; also on the mesh read back from `fields.npz` | SHA-256 of every array equal | equal; every crossed triangle d = 1 at every step |
+| S2 | the same body in mm and in m (one factor) | ≤ 1e-10 relative (damage absolute) | identical meshes and arrays |
+| S3 | the homogeneous bar of the engine's G1 as a document (AT1 and AT2, plane stress, ν = 0, k = 0), 70 factors with unloading and reloading: the stress from the reaction on `right` | ≤ 1e-8 relative (the engine's floor near zero stress) | met |
+| S4 | the edge-cracked plate (a = 0.3 of the width, l/a = 0.2, the example's graded mesh) in one step to 0.8 and 1.3 of the Griffith displacement U_c = U √(Gc / J(U)) of a sharp notch (`galerkin.fracture.crack_tip_integrals`, 100 × 200 grid, U_c = 7.066 µm), split `"none"`; tip = the largest x of a node with d ≥ 0.9 outside the held band | advance < 2 l at 0.8, ≥ 2 l at 1.3, both models | AT2 and AT1: 0 at 0.8 (no such node), 11.7 l at 1.3 (through the ligament) |
+| S5 | refusals and warnings by code and path; before the solve where stated (the engine replaced by a function that fails if called); W-RESOLUTION on a mesh between l/2 and l; the coarse-mesh refusal; a stopped path; an oedometric body with the spectral split | as registered | met |
+| S6 | the four files, the result format, the unit of every saved field from the registry; the per-boundary reactions sum to the engine's | exact; ≤ 1e-12 of the reactions | met |
+
+Fault injections, each applied to the module and reverted: l read in the component unit without conversion
+(13 tests fail, S2, S3 and S4 among them); the hold radius halved (2: S1 and the crossed triangles); the load factor
+applied twice (5: S1 and S3); the convergence error swallowed and the last step saved (1: the stopped path);
+the W-RESOLUTION threshold l instead of l/2 (1); the split ignored (3: S1 and the oedometric body).
+
+Measured, not gated: the toughness the document's crack shows on that mesh. Bisecting the one-step load at which
+the tip first advances 2 l gives 1.003 to 1.005 (AT2) and 0.970 to 0.972 (AT1) of U_c, a toughness of 1.01
+and 0.94 Gc (the square). The held band does not raise the toughness of growth: the new crack forms its own band. The engine's own measures of the effective toughness and of
+initiation against the J-integral are in its [validation](../galerkin/phase_field_fracture2d.md#validation).
+
+The oedometric body: ψ⁺ is zero in exact arithmetic, and the unstructured mesh leaves a damage of 2.6e-32 (the
+test asserts ≤ 1e-20; the same body with split `"none"` damages everywhere, ≥ 1e-6).
+
+## Limitations
+
+- The engine's limits apply ([phase-field fracture](../galerkin/phase_field_fracture2d.md)): quasi-static, small
+  strain, P1, no adaptive refinement, alternate minimisation that slows near a critical load.
+- One material per component; straight initial cracks only (no curved or branched cracks); loads proportional to
+  one load factor (no moving boundary field); no history-field irreversibility; plane stress takes split
+  `"none"` only.
+- A crack band held on an unstructured mesh is one to two elements wide on each side, so the initial crack's
+  energy is above Gc a (1.41 times in the example); refine where the crack lies.
+- No `refine near initial_cracks` mesh key: refine with a `segment` feature on the expected path and its distance
+  grading, or a region with its own `element_size`.
+- Not in Studio.

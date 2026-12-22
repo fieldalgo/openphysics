@@ -5,7 +5,7 @@
 `galerkin.phase_field_fracture2d.solve_phase_field_fracture_2d`는 균열 경로를 미리 정하지 않고 평면 P1 물체의
 준정적 취성 파괴를 따라갑니다. 손상장 d(0은 온전, 1은 부서짐)와 변위가 하중 계수의 순서를 따라 정규화된 Griffith
 에너지를 최소화합니다. 균열은 d가 1에 이르는, 폭이 길이 척도 l 정도인 띠입니다. 소변형, 평면 변형 또는 평면 응력,
-등방 선형 탄성 재료 하나입니다.
+등방 선형 탄성 재료 하나입니다. 문서로는 [`mechanics.phase_field_fracture2d`](../simcase/mechanics_phase_field_fracture2d.md).
 
 ```python
 from galerkin.phase_field_fracture2d import solve_phase_field_fracture_2d
