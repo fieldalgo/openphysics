@@ -39,9 +39,12 @@ With `mesh_displacement` the mesh moves in time; see [Flow on a moving mesh](ale
   depth the fluid exerts on that part of the boundary at `time[k+1]`. It is minus the sum of the consistent
   reactions `M du/dt + A u + C(u) u + B^T p - f` at the velocity dofs on the tag's edges (the nodes and edge
   midpoints), as the 3D `wall_force`. A dof shared by two tags (a corner node) counts in both, so tags that meet at
-  a corner do not add up to their union; prescribe the union as one tag to get its force.
+  a corner do not add up to their union; prescribe the union as one tag to get its force. With
+  `mesh_displacement` it is the same sum of the step's own system on the step's moved configuration, with the
+  convecting velocity `u − w`.
 - `volumetric_flow_rate_per_depth` `{tag: (S+1,)}` in m²/s, for every boundary edge tag of the mesh: the outward
-  flux `∫ u · n ds` at every instant, `time[0]` included, integrated exactly for the P2 velocity.
+  flux `∫ u · n ds` at every instant, `time[0]` included, integrated exactly for the P2 velocity; with
+  `mesh_displacement`, on the mesh of that instant.
 - `newton_residuals` `(S,)`: the final normalized residual of every step.
 - `iteration_count`: the number of Newton solves over all steps.
 
@@ -83,6 +86,7 @@ The two boundary fields were registered before their code on 2026-12-22 (`tests/
 | `volumetric_flow_rate_per_depth` against the exact flux per side, Taylor–Green, `n = 16 → 32` | order `>= 2.8` | 4.00 (errors `5.17e-7` → `3.23e-8`) |
 | A steady velocity linear in `x`, `u = (a + b x, -b y)`, prescribed on every side (it is in the P2 space) | each side's flow rate equals its exact flux within `1e-12` of the largest | pass |
 | The per-tag forces against the total reaction of all prescribed dofs, with the corner nodes each tag shares counted once | `1e-12` of the summed reaction magnitudes (the total itself is about `1e-15` by symmetry) | pass |
+| Post hoc (2026-12-22, after the moving mesh joined the engine): `wall_force_per_depth` against `galerkin.fsi.fluid_boundary_force_history` on the same tags, a lid-driven box without body force, on a fixed and on a moving mesh | `1e-10` of the largest force | `1.2e-15` (fixed), `1.1e-15` (moving), of `0.44` N/m |
 
 The spatial-order test takes about an hour on one core, almost all of it at `n = 64` with 181 steps. It is
 defined only with `OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1`, and the main-only job `galerkin-order-gates`
