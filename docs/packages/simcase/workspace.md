@@ -2394,8 +2394,8 @@ Choose **Library → 2D physics** to run a 2D problem on its own page. The page 
 type is an adapter that gives its values, fields and boundary rows, and the page draws them the same way. This
 release has three adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
 flow](flow2d.md), `flow.stokes2d` and `flow.navier_stokes2d` (planar or axisymmetric); conjugate heat,
-`thermal.conjugate2d` ([below](#conjugate-heat-on-the-2d-page)); and porous media, `flow.darcy2d`
-([below](#porous-media-on-the-2d-page)). It opens with the channel past a post.
+`thermal.conjugate2d` ([below](#conjugate-heat-on-the-2d-page)); and porous media, `flow.darcy2d` and
+`flow.darcy_transient2d` ([below](#porous-media-on-the-2d-page)). It opens with the channel past a post.
 
 - **Open.** **Open example** lists the three shipped flow documents (the channel past a post, the axisymmetric pipe
   inlet and the lid-driven cavity at Re 100) and planar Couette flow with end tractions ±μU/H. **Open document**
@@ -2518,8 +2518,19 @@ page's numbers are `simcase.run`'s bit for bit; the record keeps the SHA-256 of 
   is the sum of the outward flow rates, less the fluid source when there is one, against the largest inflow; the
   values add the engine's balance residual.
 
+**In time** (`flow.darcy_transient2d`; **Problem types → Darcy flow in time (storage)** opens the shipped drained
+layer, whose top pressure falls by a time table). The tree adds the storage coefficient, the initial pore pressure,
+the time integration (BDF2 or backward Euler) and the study times (even times from 0 to an end time in a number of
+steps; uneven times are edited in the document). A **Time** slider, at the last instant first, shows the fields, the
+arrows, the boundary rows and the values at an instant (the keyboard's arrows, Home and End move it); **Over time**
+draws each named boundary's outward flow rate against time and marks the shown instant. The record keeps the fields
+of at most 101 instants (all of them when there are no more; otherwise evenly spaced, the first and the last
+included), and the history and the values every instant; a run whose record would still exceed 8 MB is refused after
+meshing and before the solve, at `study.time.values`, with its estimated size. There is no balance line in time:
+storage changes the fluid volume, which the values give with the engine's fluid balance residual at each instant.
+
 Checks: `tests/simcase/test_studio_physics2d_porous.py` and `tools/studio_browser/physics2d_porous_browser.mjs` (the
-sheet pile at 1440 and 390 pixels wide).
+sheet pile and the drained layer at 1440 and 390 pixels wide).
 
 ## 3D frames
 
