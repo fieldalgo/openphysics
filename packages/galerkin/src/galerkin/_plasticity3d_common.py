@@ -401,6 +401,10 @@ def _load_factors(load_factors):
     return factors.astype(float)
 
 
+class InadmissibleState(ValueError):
+    """A trial displacement the body cannot evaluate (an element inverts); Newton shortens the step instead."""
+
+
 class _Newton:
     def __init__(self, body, fixed, values, rtol, iteration_limit):
         self.body, self.fixed, self.values = body, fixed, values
@@ -419,6 +423,14 @@ class _Newton:
             return True
         return len(history) > 2 and norm <= 1e-9 * history[0] and norm >= 0.5 * history[-2]
 
+    def _evaluate(self, u, state):
+        """(internal force, trial state) at u, or None where the body cannot evaluate u."""
+        try:
+            force, trial, _ = self.body.internal(u, state)
+        except InadmissibleState:
+            return None
+        return force, trial
+
     def step(self, u_start, state, s_start, s):
         """Converged (displacement, state) at load factor s from the converged state at s_start, or None."""
         body, free, fixed = self.body, self.free, self.fixed
@@ -435,7 +447,17 @@ class _Newton:
             return None, history
         del k
         u = u_start + increment
-        force, trial, _ = body.internal(u, state)
+        evaluated = self._evaluate(u, state)
+        alpha = 1.0
+        while evaluated is None:            # an element inverts: shorten the free part, keep the prescribed values
+            alpha /= 2
+            if alpha < _SMALLEST_STEP:
+                return None, history
+            u = u_start.copy()
+            u[fixed] += increment[fixed]
+            u[free] += alpha * increment[free]
+            evaluated = self._evaluate(u, state)
+        force, trial = evaluated
         residual = force - s * body.applied
         history.append(float(np.linalg.norm(residual[free])))
         for _ in range(self.iteration_limit):
@@ -453,7 +475,11 @@ class _Newton:
             while alpha >= _SMALLEST_STEP:
                 candidate = u.copy()
                 candidate[free] += alpha * direction
-                c_force, c_trial, _ = body.internal(candidate, state)
+                evaluated = self._evaluate(candidate, state)
+                if evaluated is None:         # an element inverts: a failed step length
+                    alpha /= 2
+                    continue
+                c_force, c_trial = evaluated
                 c_residual = c_force - s * body.applied
                 norm = float(np.linalg.norm(c_residual[free]))
                 if norm <= (1 - _ARMIJO * alpha) * history[-1]:

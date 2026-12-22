@@ -30,7 +30,7 @@ import numpy as np
 from . import _elasticity3d
 from ._public import ResultSurface, refuse_text
 from .core.checks import refuse_live
-from ._plasticity3d_common import Body, Newton, State, positive_integer, return_map
+from ._plasticity3d_common import Body, InadmissibleState, Newton, State, positive_integer, return_map
 from ._plasticity3d_common import load_factors as factor_path
 
 __all__ = ["FiniteStrainJ2Plasticity3DResult", "FiniteStrainPlasticityConvergenceError",
@@ -152,7 +152,7 @@ def _point_update(h, deviation, equivalent, lame, shear, yield_stress, h_iso, *,
     excess = (excess + _t(excess)) / 2
     mu_b, vec = np.linalg.eigh(excess)
     if not np.all(mu_b > -1):
-        raise ValueError("a trial elastic stretch is not positive definite")
+        raise InadmissibleState("a trial elastic stretch is not positive definite")
     lam = 1 + mu_b
     e_trial = 0.5 * np.log1p(mu_b)                                        # principal trial log strains
     flat = int(np.prod(lead)) if lead else 1
@@ -240,7 +240,7 @@ class _FiniteBody(Body):
         jac_excess = _jacobian_excess(h)
         jac = 1 + jac_excess
         if not np.all(jac > 0):
-            raise ValueError("an element is inverted (det F <= 0)")
+            raise InadmissibleState("an element is inverted (det F <= 0)")
         mat = (self.lame[part, None], self.shear[part, None], self.yield_stress[part, None], self.h_iso[part, None])
         dev_p, ep = state.plastic_deviation[part], state.equivalent[part]
         if not self.mean_dilatation:
@@ -396,8 +396,10 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
     F_bar = (J_bar/J)^(1/3) F at every point, J_bar the element's ratio of current to reference
     volume, which removes the volumetric locking of isochoric plastic flow; False uses F. Linear
     tetrahedra lock in that flow. curved_faces maps exterior face tags of a QuadraticMesh3D to
-    spheres as in ``solve_j2_plasticity_3d``. An element that inverts (det F <= 0) is refused
-    (ValueError) and its increment halved. Each disconnected part must have its six rigid modes held.
+    spheres as in ``solve_j2_plasticity_3d``. A trial displacement that inverts an element (det F <= 0)
+    is a failed step length: the step (the predictor's free part, or a Newton update) is halved like a
+    rejected line-search step, and the increment is halved only when the step falls below 1/256. Each
+    disconnected part must have its six rigid modes held.
     JAX and PyTorch values are refused (TypeError).
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
@@ -431,12 +433,7 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
         cuts = 0
         while s_done != target:
             s = target if cuts == 0 else s_done + (target - s_done) / 2 ** cuts
-            try:
-                new, history = newton.step(u, state, s_done, s)
-            except ValueError as error:
-                if "inverted" not in str(error) and "positive definite" not in str(error):
-                    raise
-                new, history = None, []
+            new, history = newton.step(u, state, s_done, s)
             if new is None:
                 cuts += 1
                 if cuts > STEP_CUT_LIMIT:

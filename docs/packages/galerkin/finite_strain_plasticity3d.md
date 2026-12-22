@@ -65,8 +65,10 @@ plasticity) and `ep` the accumulated plastic strain. A small deformation gives t
   density per reference volume, tractions per reference area), all scaled by the load factor; the
   factors may rise, fall and change sign.
 - **Solver.** Newton's method with the consistent tangent, the line search, the halving (at most 8
-  in a row, `STEP_CUT_LIMIT`) and the acceptance rules of `solve_j2_plasticity_3d`. An increment
-  whose iterate inverts an element (det F <= 0) is halved. A failure raises
+  in a row, `STEP_CUT_LIMIT`) and the acceptance rules of `solve_j2_plasticity_3d`. A trial
+  displacement that inverts an element (det F <= 0) counts as a failed step length: the predictor's
+  free part or the Newton update is halved as in the line search, and the increment is halved only
+  when the step falls below 1/256. A failure raises
   `FiniteStrainPlasticityConvergenceError` with the last converged factor and displacement.
 
 ## Result fields with the mean dilatation

@@ -19,6 +19,7 @@ from galerkin import _elasticity3d
 from galerkin.finite_strain_plasticity3d import (
     FiniteStrainJ2Plasticity3DResult, _FiniteBody, _point_update, solve_finite_strain_j2_plasticity_3d)
 from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin._plasticity3d_common import InadmissibleState, Newton
 from galerkin.plasticity3d import _Newton, solve_j2_plasticity_3d
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 
@@ -509,3 +510,33 @@ def test_mean_dilatation_changes_nothing_on_linear_tetrahedra():
                                              mean_dilatation=False)
     assert np.array_equal(a.displacement, b.displacement)
     assert np.array_equal(a.cauchy_stress, b.cauchy_stress)
+
+
+
+class _StiffeningSpring:
+    """One free unknown with internal force u^3 - 1 (one fixed unknown); a trial above 1.5 cannot be evaluated."""
+
+    size = 2
+    applied = np.zeros(2)
+    rounding_scale = 0.0
+
+    def plastic_rounding_scale(self, state):
+        return 0.0
+
+    def internal(self, u, state, *, tangent=False):
+        from scipy import sparse
+        if u[1] > 1.5:
+            raise InadmissibleState("an element is inverted (det F <= 0)")
+        force = np.array([0.0, u[1] ** 3 - 1.0])
+        if not tangent:
+            return force, state, 0
+        return force, state, 0, sparse.csr_matrix(np.diag([1.0, 3 * u[1] ** 2]))
+
+
+def test_a_trial_that_inverts_an_element_shortens_the_step():
+    """Post hoc (after the line-search change): Newton from u = 0.1 first proposes u ~ 33; the refused trials count as
+    failed step lengths and the step converges to u = 1 instead of the increment being abandoned."""
+    newton = Newton(_StiffeningSpring(), np.array([0]), np.array([0.0]), 1e-12, 25)
+    result, history = newton.step(np.array([0.0, 0.1]), None, 0.0, 1.0)
+    assert result is not None, history
+    assert abs(result[0][1] - 1.0) <= 1e-12
