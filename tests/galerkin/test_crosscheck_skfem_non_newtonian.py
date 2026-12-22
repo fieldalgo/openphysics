@@ -8,7 +8,9 @@ scikit-fem as its quadrature (each triangle in its own vertex order, since the r
 (i) Carreau Stokes flow past a cylinder in a channel (an unstructured meshine mesh), (ii) the power-law (n = 0.5)
 lid-driven cavity at Re = 100, (iii) the Papanastasiou-regularized Bingham channel. The mesh arrays are checked
 first through their SHA-256 (nodes then triangles, as built); values are compared at coordinate keys rounded to
-1e-12, keys matched before values.
+1e-12, keys matched before values. The cylinder mesh's last digits follow the C library's sin and cos, so macOS and
+Windows solve on the registered mesh, stored in ``platform_values/carreau_cylinder_mesh.npz`` and checked against the
+same hash (``tests/_support/platform_values.py``); Linux builds it, and the stored file must equal the built one.
 
 Threshold, registered: max(1e-9, 10 (floor of this engine + floor of the stored solve)) on velocity (every P2
 location) and vertex pressure, as max |difference| / max |stored|. The floors are each side's largest difference
@@ -24,12 +26,14 @@ import numpy as np
 import pytest
 
 import stokes_cases as cases
+from platform_values import ON_LINUX
 from reference_loader import load_reference
 from galerkin.mesh import Mesh
 import galerkin.non_newtonian as nn
 
 HERE = Path(__file__).parent / "reference_values" / "scikit-fem"
 THRESHOLD = 1e-9
+CYLINDER_MESH = Path(__file__).parent / "platform_values" / "carreau_cylinder_mesh.npz"
 
 
 def _array_sha(nodes, triangles):
@@ -87,6 +91,18 @@ def cylinder_arrays():
     return nodes, np.array(out, dtype=np.int64)
 
 
+def registered_cylinder_arrays():
+    """(nodes, triangles) of the registered cylinder mesh: built on Linux and equal to the stored file; the stored
+    file elsewhere."""
+    with np.load(CYLINDER_MESH, allow_pickle=False) as z:
+        stored = z["nodes"], z["triangles"]
+    if not ON_LINUX:
+        return stored
+    built = cylinder_arrays()
+    assert all(np.array_equal(a, b) for a, b in zip(built, stored)), f"{CYLINDER_MESH.name} differs from the built mesh"
+    return built
+
+
 def _case(name):
     """(mesh, law, solve keyword arguments) of each registered case."""
     if name == "bingham_channel":
@@ -104,7 +120,7 @@ def _case(name):
         law = nn.PowerLaw(reference_dynamic_viscosity=0.01, reference_shear_rate=1.0, flow_behavior_index=0.5,
                           minimum_dynamic_viscosity=1e-5, maximum_dynamic_viscosity=10.0)
         return mesh, law, kwargs
-    nodes, tri = cylinder_arrays()
+    nodes, tri = registered_cylinder_arrays()
     side = _box_namer(3.0, 1.0)
     mesh = _tagged(nodes, tri, lambda m: "cylinder" if np.hypot(m[0] - 1.0, m[1] - 0.5) < 0.3 else side(m))
     inlet = lambda x, y: np.stack([4 * y * (1 - y), 0 * x], axis=-1)                     # noqa: E731
