@@ -494,6 +494,14 @@ of section 4.4, in `--iges-list` alone `naming` (section 4.6), the structured `w
 the replies of sections 5 and 6 (`repaired`, the groups of `defeature`, the enclosure's and cavity's faces).
 Studio and the Python side check protocol 11 and the pinned kernel, as before.
 
+**The import cache.** Version 7's cache of STEP reads ([version 7 section 10](cad_document_v7.md)) holds as
+there, and no result depends on it. With a cache
+the server also gives `OPENPHYSICS_CAD_STEP_CACHE_BUDGET_S`, the shortest time limit, in seconds, of any
+request on the same text (20 s + 3 s per MiB, also for the `--plc` replay, whose own limit is longer). The
+worker keeps what a request read in memory and writes it into the cache only when the request ends within
+that budget, so a request the server stops at its limit, or one that only a longer limit let finish, leaves
+the cache as it was, and the next request on the text reads as it did.
+
 **Changed in protocol 11: `surface_model` → `open_kind`.** The boolean `surface_model` of earlier drafts of
 section 4.4 is replaced by `open_kind` (`"surface_model"` or `"open_solid"`), and the free-edge keys are
 `null` for a surface model. A reader of the earlier key breaks, so the worker's listing and Studio's reading
