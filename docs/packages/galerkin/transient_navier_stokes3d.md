@@ -86,6 +86,9 @@ raises `TransientNavierStokes3DConvergenceError` for that step. The result agree
 Cost, one thread: a linear solve takes about 0.35 s at 2,984 unknowns (`box_mesh` n = 4 on a cube) and
 about 5.4 s at 16,908 unknowns (n = 8), and each step takes one to three solves.
 
+The normalized residual divides momentum, continuity and the pressure gauge each by its own scale, so the stop
+does not depend on the units ([Residual scales](navier_stokes.md#residual-scales-2026-12-22)).
+
 ## Validation
 
 The cases, criteria and their risks were registered before results on 2026-12-15. The tests are

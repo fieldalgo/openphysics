@@ -33,6 +33,7 @@ from types import MappingProxyType
 
 import numpy as np
 
+from . import _flow_residual
 from . import _navier_stokes_common as _ns_common
 from . import _stokes_common as _stokes
 from .core.checks import readonly_copy, uniform_step
@@ -129,7 +130,8 @@ class _Transient(_ns_common.NavierStokes):
     def step_residual(self, u, pressure, multiplier, gauge, free, mass_coefficient, history_load, advecting=None):
         """The normalized residual of one time step's nonlinear system:
         mass_coefficient M u + A u + C(a) u + B^T p - load - history_load at the free dofs, continuity, gauge, with
-        the advecting velocity a = u (a = u - w on a moving mesh)."""
+        the advecting velocity a = u (a = u - w on a moving mesh), each relative to its own scale
+        (galerkin._flow_residual)."""
         C = self.oseen(u if advecting is None else advecting)
         mu_ = mass_coefficient * (self.M @ u)
         momentum = mu_ + self.A @ u + C @ u + self.B.T @ pressure - self.load - history_load
@@ -140,8 +142,7 @@ class _Transient(_ns_common.NavierStokes):
         if gauge:
             parts.append(np.array([self.mean @ pressure]))
             scales.append(np.array([self.mean @ np.abs(pressure)]))
-        bound = max(max(float(np.max(s)) if len(s) else 0.0 for s in scales), np.finfo(float).tiny)
-        return max(float(np.max(np.abs(r))) if len(r) else 0.0 for r in parts) / bound
+        return _flow_residual.normalized(parts, scales)
 
 
 def _times(time):
