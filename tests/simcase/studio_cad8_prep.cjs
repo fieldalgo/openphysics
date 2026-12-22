@@ -115,3 +115,17 @@ test('with track A\'s grammar the four commands are added, edited and undone thr
  const refused=await H.applyCadEdit(h,async()=>({ok:false,code:'CAD_WORKER',params:{reason:'not_implemented',op:'repair'},path:'/commands/2'}),F.addFeature(h.doc,specs[0]).doc);
  assert.equal(refused.status,'refused');assert.deepEqual(h.doc,doc);
 });
+
+test('the groups defeature cannot remove: rows, the references that keep them, an incomplete search',()=>{
+ const f=P.failedGroups({reason:'kernel',failed:[{group:0,kind:'hole',size_mm:4,faces:['body3/hole4/side','body3/hole4/bottom'],message:'x'},
+  {group:2,kind:'fillet',size_mm:1,faces:['?body3/40'],message:'y'}],complete:false});
+ assert.deepEqual([f.rows.map(r=>r.group),f.refs,f.unkeepable,f.complete],[[0,2],['body3/hole4/side','body3/hole4/bottom'],1,false]);
+ assert.equal(P.failedGroups({reason:'kernel',failed:[]}).complete,true);
+});
+
+test('a repair report with flat patches and an excused tolerance',()=>{
+ const lines=P.repairReport({op:'repair',nothing:false,method:'worker',tolerance_excused:true,largest_tolerance_mm:0.2,repaired:{patched:2,planar_patches:1,sewn:3}});
+ assert.deepEqual(lines.map(l=>l.en),["Covered by the worker's planar patch and stitch",'Free-edge pairs sewn: 3','Holes covered with new faces: 2 (1 flat)','The tolerance where it was sewn grew to 0.2 mm.']);
+ assert.equal(lines.at(-1).ko,'꿰맨 자리의 공차가 0.2 mm로 커졌습니다.');
+ assert.equal(P.repairReport({op:'repair',nothing:false,tolerance_excused:false,largest_tolerance_mm:null,repaired:{sewn:1}}).length,1);
+});
