@@ -112,6 +112,9 @@ DOCUMENTS = {
     "thermoelectric3d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "thermoelectric_generator_leg.json").read_text(encoding="utf-8")),
+    "transient_flow": lambda: __import__("json").loads(
+        (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
+         / "transient_duct_startup3d.json").read_text(encoding="utf-8")),
 }
 
 

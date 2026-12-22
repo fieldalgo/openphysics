@@ -860,8 +860,9 @@ if (HARNESS / "compare.py").is_file():
     #: 148 until the three homogenization ones,
     #: 151 until the 2D topology optimization one,
     #: 152 until the four thermoelectric ones,
-    #: 156 until the two conjugate heat ones
-    PHASE3_CORPUS_SIZE = 158
+    #: 156 until the two conjugate heat ones,
+    #: 158 until the two transient flow ones
+    PHASE3_CORPUS_SIZE = 160
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

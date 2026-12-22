@@ -343,6 +343,9 @@ _BUILTIN_MANIFEST = {
     # 3D flow: the pressure is a node field, as in flow2d
     "flow3d": {"field": "flow", "engine": "galerkin", "process": "in_process",
                "ports": [_out("pressure", "pressure", "Pa", "node")]},
+    # transient Navier-Stokes flow (2D and 3D): the pressure per vertex at every instant after the first
+    "transient_flow": {"field": "flow", "engine": "galerkin", "process": "in_process",
+                       "ports": [_out("pressure", "pressure", "Pa", "node")]},
     "em.electrostatics2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("electric_potential", "electric_potential", "V", "node"),
                                       _out("electric_field", "electric_field", "V/m", "element")]},

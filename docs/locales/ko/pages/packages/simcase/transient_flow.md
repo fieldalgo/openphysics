@@ -1,0 +1,140 @@
+# 과도 유동 문서(`flow.transient_navier_stokes2d`, `flow.transient_navier_stokes3d`)
+
+[English original](../../../../../packages/simcase/transient_flow.md)
+
+`flow.transient_navier_stokes2d`와 `flow.transient_navier_stokes3d`는 관성이 있는 비압축성 점성 유체의 시간
+의존 유동을 풉니다. 대상은 차원 `2d`(깊이 1 m당) 또는 `3d`인 버전 1 구성 요소 하나입니다. 풀이는 galerkin의
+[`solve_transient_navier_stokes`](../galerkin/transient_navier_stokes.md)와
+[`solve_transient_navier_stokes_3d`](../galerkin/transient_navier_stokes3d.md)입니다. Taylor–Hood P2–P1 요소를
+쓰고, 시간은 첫 단계만 후진 Euler이고 이후 BDF2입니다. 단계마다 Newton법을 쓰고, 선형계는 모두 희소 LU로 풉니다.
+
+문서는 정상 [`flow.navier_stokes2d`](flow2d.md)·[`flow.navier_stokes3d`](flow3d.md)의 문서와 같고, 여기에 과도
+study, 선택 사항인 초기 속도, 시간표를 따를 수 있는 경계값이 더해집니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Start-up of channel flow driven by a body force (2D transient Navier-Stokes)",
+  "geometry": {"version": 1, "components": {"channel": {
+    "dimension": "2d", "length_unit": "m", "depth": null,
+    "domain": {"xmin": 0, "xmax": 6, "ymin": 0, "ymax": 1},
+    "background": {"material": "fluid"}, "features": []}}},
+  "materials": {"fluid": {"mass_density": "1 kg/m^3", "dynamic_viscosity": "0.1 Pa s"}},
+  "physics": {"flow": {
+    "type": "flow.transient_navier_stokes2d",
+    "prescribed_velocity": {"bottom": ["0 m/s", "0 m/s"], "top": ["0 m/s", "0 m/s"]},
+    "traction": {"left": ["0 Pa", "0 Pa"], "right": ["0 Pa", "0 Pa"]},
+    "body_force_density": ["1 N/m^3", "0 N/m^3"]}},
+  "mesh": {"element_size": "0.25 m"},
+  "study": {"type": "transient", "time": {"unit": "s", "values": [0, 0.025, 0.05, "...", 2.5]}}
+}
+```
+
+이 문서는 `examples/simcase/transient_channel_startup.json`이며, 0에서 2.5 s까지 시각 101개입니다. 유체는 정지
+상태에서 출발하고, 체적력이 평면 Poiseuille 유동 쪽으로 몰아갑니다. 1스레드에서 약 12 s 걸립니다.
+`examples/simcase/transient_duct_startup3d.json`은 3D 예제입니다. 1 × 1 × 3 mm 정사각 덕트에 물을 채우고 거친
+메시(요소 크기 0.5 mm)를 씁니다. 입구 속도는 시간표로 0.2 s 동안 0에서 10 mm/s까지 선형으로 오르고, 0.5 s까지
+10단계를 약 8 s에 풉니다.
+
+## 입력
+
+- **형상, 메시, 재료:** 정상 Navier–Stokes 종류와 같으며, `2d` 또는 `3d` 구성 요소를 받습니다. 유체 재료마다
+  `mass_density`(kg/m³, > 0)와 `dynamic_viscosity`(Pa s, > 0)를 줍니다. 과도 엔진은 직교좌표계만 다루므로
+  `axisymmetric` 구성 요소는 거부합니다.
+- **`prescribed_velocity`, `traction`, `body_force_density`:** 정상 종류와 같은 키와 경계 이름입니다. 값은 정상
+  종류처럼 상수 벡터이거나, 성분 객체 `{"x": .., "y": .. (, "z": ..)}`입니다. 객체의 각 성분은 상수이거나
+  시간표입니다.
+
+  ```json
+  "z0": {"x": "0 m/s", "y": "0 m/s",
+         "z": {"waveform": "table", "time": {"unit": "s", "values": [0, 0.2]},
+               "values": {"unit": "mm/s", "values": [0, 10]}}}
+  ```
+
+  표는 점 사이에서 선형이고, 범위 밖에서는 처음 값과 마지막 값을 유지합니다. 모든 성분을 지정해야 합니다.
+  `flow.navier_stokes3d`처럼 자유(미끄럼) 성분은 거부합니다.
+- **`initial_velocity`:** 상수 벡터(기본 0 m/s)이며, 첫 시각에 그대로 씁니다.
+- **`study`:** `{"type": "transient", "time": [...]}`. 시각은 등간격으로 최대 20,001개입니다. 엔진의 BDF2는 간격이
+  고정이므로, (상대 1e-12까지) 등간격이 아닌 격자는 메시 생성 뒤 엔진의 문구로 `E-CONTRACT` 거부합니다. 모든
+  시각을 저장하며, 출력 간격은 없습니다.
+- **공유점:** 두 `prescribed_velocity` 이름이 함께 가진 점은 정상 종류처럼 모든 시각에 먼저 쓴 이름의 값을
+  따릅니다.
+- **크기:** 풀이 전에 저장 필드를 8 bytes × 시각 수 × (d (N + E) + N)으로 추정합니다(N은 꼭짓점, E는 변 수).
+  2 GiB를 넘으면 추정값과 함께 `physics.<name>`에서 `E-DOMAIN`으로 거부합니다. study 시각을 줄이거나 메시를
+  거칠게 하십시오. 3D 종류는 직접 풀이의 미지수 300,000개 한도도 정상 종류와 같이 유지합니다.
+- **받지 않는 키:** `element_order`, `time_integration`, `solver`, `schur_complement`, `supports`,
+  `gauge_pressure`, `coordinate_system`은 이름으로 거부합니다. Newton 설정은 없으며 엔진의 고정 설정을 씁니다.
+  Newton 반복이 수렴하지 않는 단계는 그 시각과 엔진 잔차와 함께 물리 항목에서 `E-DOMAIN`으로 거부합니다.
+
+## 결과
+
+`fields.npz`에 들어 있는 것:
+- `node_coordinates` `(N + E, d)`: P2 절점, 즉 꼭짓점 다음에 `edges`의 중점;
+- `triangles` `(T, 6)` 또는 `tetrahedra` `(T, 10)`: P2 요소(꼭짓점 다음에 국소 변의 중점)와 그 영역;
+- `time` `(S + 1,)`;
+- `velocity` `(S + 1, N + E, d)`, 단위 m/s;
+- `pressure` `(S, N)`, 꼭짓점의 Pa. **`pressure[k]`는 `time[k + 1]`의 값**입니다. 엔진은 첫 시각에 압력을 풀지
+  않습니다. 필드 맵은 시간 축을 `time[1:]`로 줍니다.
+
+요약에는 모든 시각에서 각 경계 이름과 각 응력 없는 경계의 바깥 방향 체적 유량이 들어 있습니다(2D는
+`volumetric_flow_rate_per_depth`이며 구성 요소에 `depth`가 있으면 전체 값도, 3D는 `volumetric_flow_rate`). 각
+`prescribed_velocity` 이름에 대해서는 단계마다 유체가 가하는 힘이 들어 있습니다(2D `wall_force_per_depth` N/m,
+3D `wall_force` N; 행 k는 `time[k + 1]`). 그 밖에 `mass_balance_residual`, galerkin의 `newton_residuals`(단계마다의
+최종 잔차), `iteration_count`가 들어 있습니다.
+
+- **벽 힘:** 이름의 변 또는 면 위 속도 자유도의 일관 반력에 부호를 바꾼 값입니다. 두 이름이 공유하는 자유도
+  (모서리 절점, 3D에서는 공유 모서리의 절점과 중점)는 둘 다에 들어갑니다. 그래서 만나는 이름들의 합은 합집합의
+  힘과 다릅니다. 합집합의 힘이 필요하면 합집합을 한 이름으로 지정하십시오.
+- **질량 균형:** `mass_balance_residual`은 시각마다 모든 외부 변 또는 면에 대한 |Σ ∫ u · n|를 Σ |∫ u · n|로 나눈
+  값이며, 둘 다 P2 속도에 대해 정확히 적분합니다.
+- **점 탐침:** `results.derived` 탐침은 `time_index`(기본은 마지막)의 필드를 씁니다. 예:
+  `{"name": "centre", "type": "probe", "field": "velocity", "points": [[3, 0.5]], "time_index": 40}`. `velocity`의
+  유속, 적분, 최댓값도 같은 방식입니다. `pressure`는 꼭짓점에만 있으므로 그 파생 값은 이름으로 거부합니다.
+
+## 출발 예제와 응력 없는 끝
+
+평면 Poiseuille 유동의 출발에는 급수해가 있습니다:
+`u = G H²/(2μ) [η(1 − η) − Σ_{n 홀수} 8/(nπ)³ sin(nπη) exp(−(nπ)² ν t/H²)]`, η = y/H. 예제는 이 해와 조금 다르며,
+그 차이는 풀이 오차가 아니라 모델의 효과입니다.
+
+열린 끝은 엔진의 대칭 응력 형식에서 응력이 없는 경계입니다. 그 자연 조건(전단 견인력 0)은 정확한 포물선
+분포를 허용하지 않으므로, 끝에 생긴 압력장이 채널 안까지 미칩니다. 정상 상태에서 채널 중앙 부근의 포물선 대비
+차이는 다음과 같습니다.
+- L = 6 H, h = H/8에서 u_max의 0.37%;
+- L = 16 H, h = H/4에서 0.13%;
+- 구조 메시의 정상 Stokes 유동, L = 6 H에서 1.2%.
+
+이 차이는 시간 간격을 줄여도 줄지 않으므로, 적분이 아니라 끝에서 생깁니다. 문서는 위치에 따라 변하는 경계값을
+쓸 수 없으므로 정확한 끝 견인력을 적을 수 없습니다. 시간 적분의 정확한 검사는 아래의 균일 유동 사례입니다.
+
+## 검증
+
+기준은 2026-12-22 코드보다 먼저 등록했습니다. 시험은 `tests/simcase/test_transient_flow.py`에 있습니다. 시험이
+쓰는 엔진 필드는 `tests/galerkin/test_transient_navier_stokes_boundary_fields.py`에서 검증합니다.
+
+| 사례 | 기준 | 측정 |
+|---|---|---|
+| C1: 구간 선형 표의 균일 유동 U(t)를 2 × 1 m 채널의 모든 변에 지정(ρ = 2 kg/m³) | 모든 자유도에서 속도 = U(t), max U의 1e-12 안; 압력 기울기 = −ρ × U의 BDF2 차분, 1e-12 안, 모든 단계 | 속도 2.2e-15; 기울기는 증가 구간에서 −12(정확값 −12), 꺾인 뒤 단계에서 +6(정확값 +6), 이후 0 |
+| C2: 출발 예제 대 급수해, \|x − L/2\| ≤ H/2인 모든 속도 자유도 | 0.625, 1.25, 2.5 s에서 max \|u − u_series\| / u_max ≤ 6e-3(기준에 끝 효과 포함) | 1.09e-3, 2.70e-3, 3.89e-3 |
+| C3(slow): 예제의 시간 차수, 자기 수렴, 25에서 200단계 | 마지막 두 차수 ≥ 1.8 | 2.06, 2.05 |
+| C4: 2D 예제, 3D 예제(slow), 표 사례 셋(체적력, 견인력, 표가 끝난 뒤 유지되는 지정 속도) 대 시험 자체 메시의 직접 작성 엔진 호출 | 바이트 동일, 아니면 1e-12 안 | 통과. 표가 끝난 뒤의 속도는 정확히 표의 마지막 값 |
+| C5, 질량: 두 예제 | 모든 시각에서 `mass_balance_residual` ≤ 1e-10 | 4.3e-16(2D), 2.5e-16(3D) |
+| C5, 운동량: 단계마다 −(전체 벽 힘) + ∫ f + Σ 견인력 − ρ ∫ (u의 BDF2 차분) − ρ ∫ (u · ∇) u = 0, 적분은 독립 구적 | 가장 큰 항의 1e-10 이하 | **등록, 미충족:** 1.91e-10(2D), 3.16e-10(3D) |
+| P: `velocity`의 `results.derived` 탐침 대 저장 필드의 P2 보간 | 1e-12 | 통과 |
+| R: 거부(축대칭, 자유 성분, 표인 초기 속도, 시각 과다, 크기 추정, 비등간격 격자, 모르는 키, 잘못된 단위, 거부 키, 잘못된 차원, 빠진 성분, 정상 study) | 각각의 코드 | 통과 |
+| G: 결정성, 한 프로세스에서 두 번과 새 프로세스 | 바이트 동일 | 통과 |
+
+C5 운동량 불균형은 각 단계의 엔진 최종 Newton 잔차를 따릅니다(2D에서 로그의 상관 0.99). 운동량 행은 엔진의
+정지 잔차, 즉 각 행 항의 1e-10까지 풀리는데, 기준은 모든 행의 합을 가장 큰 적분 항과 비교합니다. 그래서 기준이
+풀이기 자체의 정지 수준에 놓였습니다. 등록한 식은 벽 힘을 더하기 부호로 적었습니다. 유체에 작용하는 힘은 벽
+힘에 부호를 바꾼 것이므로, 검사는 그 부호를 쓰고 기준은 바꾸지 않았습니다.
+
+Schäfer–Turek 2D-2 벤치마크(Re 100, 원기둥 주위 유동)는 문서로 쓸 수 없는 포물선 유입이 필요하므로, CI 밖에서 문서
+메시 경로와 엔진 API로 실행합니다.
+
+## 한계
+
+- 물성은 상수이고, 난류 모델은 없으며, 직교좌표계만 다룹니다.
+- 경계값은 이름마다 공간적으로 일정합니다. 경계를 따라 변하는 분포(포물선 입구)는 엔진 API가 필요합니다.
+- 모든 시각을 저장하므로 세밀한 메시의 긴 계산은 크기 한도에 닿습니다. 짧은 문서 여러 개로 나누십시오.
+- 자유(미끄럼) 속도 성분과 저장 결과에서의 이어 풀기는 제공하지 않습니다.
