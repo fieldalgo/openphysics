@@ -171,8 +171,9 @@ registered. With the uncorrected root, P2 stayed at 13–14 % on every mesh.
 | P8 | scikit-fem 12.0.2 (BSD-3-Clause), P7 n_x = 64, 20 steps, own laws and a relaxation solve | ≤ 1e-9 | T 5.1e-14, H 2.9e-12 | passed |
 | P9 | refusals and non-convergence | errors raised | as listed in the test | passed |
 
-**Smoothing width.** In P6 (wall superheat 10 K) the melted length moves away from the isothermal
-result roughly in proportion to the mushy width δ:
+**Smoothing width.** In P6 (wall superheat 10 K, n = 400) the melted length moves away from the
+isothermal result as the mushy width δ grows. The study below finds this shift mostly a discretization
+error of the mushy front (it falls by about a quarter from n = 400 to 800), not proportional to δ:
 
 | δ (K) | 0.05 | 0.1 | 0.2 | 0.4 | 0.8 | 1.6 |
 |---|---|---|---|---|---|---|
