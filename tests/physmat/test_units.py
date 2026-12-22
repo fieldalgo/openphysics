@@ -1257,7 +1257,8 @@ OUTPUT_AND_API = ("unnormalized_electric_field", "unnormalized_electric_field_li
                   "wavenumber_squared", "magnetic_field",       # magnetic_field: the H column of a BHCurve table
                   "surface_charge_density",                     # also a boundary charge load of galerkin.piezoelectric
                   "plastic_strain",                             # also the history of galerkin.fatigue.coffin_manson_damage
-                  "electrode_potential")                        # also the applied potential of galerkin.electrochemistry
+                  "electrode_potential",                        # also the applied potential of galerkin.electrochemistry
+                  "capacitance")                                # also a lumped capacitor of a circuit
 # The registry addition of L3 commit 11d0 (spec rule R(3), map M3 Q18's first name): the fiber core and
 # scattering cylinder radii.
 PHASE3_L3_RADIUS_MENUS = {"radius": L_MENU}

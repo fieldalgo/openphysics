@@ -1890,11 +1890,11 @@
    "unit": "F",
    "menu": ["F"],
    "kind": "ordinary",
-   "rank": ["matrix"],
+   "rank": ["scalar", "matrix"],
    "domain": null,
    "band": null,
-   "places": ["result"],
-   "description": {"en": "Capacitance matrix between conductors (output).", "ko": "도체 사이 정전용량 행렬(출력)."}
+   "places": ["api", "result"],
+   "description": {"en": "Capacitance: of a lumped capacitor (input), or the matrix between conductors (output).", "ko": "정전용량: 집중 소자 콘덴서의 값(입력) 또는 도체 사이 행렬(출력)."}
   },
   "capacitance_per_depth": {
    "dimension": {"M": -1, "L": -3, "T": 4, "I": 2},
@@ -2013,11 +2013,11 @@
    "unit": "H",
    "menu": ["nH", "uH", "mH", "H"],
    "kind": "ordinary",
-   "rank": ["matrix"],
+   "rank": ["scalar", "matrix"],
    "domain": null,
    "band": null,
-   "places": ["result"],
-   "description": {"en": "Inductance of a solve over a full body of revolution: the matrix between conductors of an axisymmetric magnetostatic solve, or the self-inductance of an axisymmetric loop current (output).", "ko": "회전체 전체에 대한 풀이의 인덕턴스: 축대칭 정자기 풀이의 도체 사이 행렬 또는 축대칭 고리 전류의 자기 인덕턴스(출력)."}
+   "places": ["api", "result"],
+   "description": {"en": "Inductance: of a lumped inductor (input), or of a solve over a full body of revolution: the matrix between conductors of an axisymmetric magnetostatic solve, or the self-inductance of an axisymmetric loop current (output).", "ko": "인덕턴스: 집중 소자 인덕터의 값(입력) 또는 회전체 전체에 대한 풀이의 값. 축대칭 정자기 풀이의 도체 사이 행렬 또는 축대칭 고리 전류의 자기 인덕턴스(출력)."}
   },
   "inductance_per_depth": {
    "dimension": {"M": 1, "L": 1, "T": -2, "I": -2},
