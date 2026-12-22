@@ -15,7 +15,7 @@
 없습니다. 계약 글의 빈틈은 아래와 모음에 적었고, 빈틈에 기대는 사례는 그렇다고 적습니다.
 
 모음은 [`tests/simcase/cad_cleanup_cases.json`](../../../../../../tests/simcase/cad_cleanup_cases.json)이고 사례
-42개입니다: IO1–IO6, CR1–CR10, CD1–CD10, RE1–RE9, RC1–RC3, 그리고 RA1, RA1b, RA2, RA2b.
+43개입니다: IO1–IO6, CR1–CR10, CD1–CD11, RE1–RE9, RC1–RC3, 그리고 RA1, RA1b, RA2, RA2b.
 [`test_cad_cleanup_corpus.py`](../../../../../../tests/simcase/test_cad_cleanup_corpus.py)는 구현 없이 사례의 꼴, STEP 파일이
 생성기의 바이트와 같은지, 파일 자체의 꼭짓점에서 구한 자유 모서리·고리·틈·봉합 추정, 그리고 모든 부피·면적·열흐름을 따로 계산해
 확인합니다. 실행기는 구현이 착지하면 씁니다.
@@ -87,6 +87,7 @@
 | CD8 | 등록 | 거부: 크기 없음, 0, 대각선 초과 | 구성 | Linux, macOS, Windows | {}는 `CAD_SCHEMA`, 0과 80 mm는 `CAD_RANGE`, 72 mm는 받음(대각선 72.284 mm) | — |
 | CD9 | 등록 | 형상 단순화한 판의 정상 열은 상자의 닫힌 꼴, 원래 판은 덜 전도 | 구성, 닫힌 꼴 | Linux, macOS, Windows | 두 고정 면이 해석됨, 단순화 판 3.3333 W(1e-9), 원래 판은 0보다 크고 그보다 작음 | — |
 | CD10 | 등록 | 형상 단순화는 결정적 | 구성 | Linux, macOS, Windows | 두 재생에서 같은 묶음·면·순서 | — |
+| CD11 | 등록 | 지울 수 있는 구멍 옆에 커널이 닫지 못하는 접시 구멍: failed는 그 묶음만, keep에 넣으면 성공 | 구성 | Linux, macOS, Windows | 20 × 20 × 5 mm 판, 2 mm 구멍과 위 1 mm를 45°로 6 mm까지 접시 낸 4 mm 구멍(원뿔은 평면이 아니라 모따기가 아님). `holes_mm` 5는 `CAD_DEFEATURE` `kernel`, `failed`는 4 mm 구멍 묶음 하나뿐, `complete` true, 몸체 그대로. 그 묶음의 면을 `keep`에 넣으면 2 mm 구멍만 지우고 4 mm는 남김, V = 2000 − 20π − 7π/3 mm³(1e-9)(`c062ae46a`에 대해 등록. 커널이 구멍을 닫을 수 있는지는 커널의 성질이라 결과가 다르면 다시 등록하지 않고 보고함) | — |
 | RE1 | 등록 | 여백 5 mm 상자 둘러싸기: 영역 8000 mm³ | 구성 | Linux, macOS, Windows | 영역 8000 mm³, 상자 [−5, 25] × [−5, 15] × [−5, 10], 바깥 참조 6·2700 mm², 전체 면적 3400 mm² | — |
 | RE2 | 등록 | 축별 여백, z 아래 0: 둘러싸기 바닥이 판의 바닥 | 구성 | Linux, macOS, Windows | 2910 mm³, 상자 [−1, 22] × [−3, 14] × [0, 10] | — |
 | RE3 | 등록 | z축 원통, 반경 여백 2, 축 여백 양쪽 1 | 구성 | Linux, macOS, Windows | R = √125 + 2 mm, 중심 (10, 5), z −1–6, V = 7πR² − 1000 mm³, `side`·`low`·`high` | — |

@@ -28,7 +28,7 @@ def generator():
 
 def test_ids_families_statuses_and_gaps():
     ids = [c["id"] for c in CORPUS["cases"]]
-    assert len(ids) == len(set(ids)) == 42
+    assert len(ids) == len(set(ids)) == 43
     assert {c["family"] for c in CORPUS["cases"]} == {"IO", "CR", "CD", "RE", "RC", "RA"}
     for c in CORPUS["cases"]:
         assert c["id"].startswith(c["family"]) and c["status"] == "registered"
@@ -361,3 +361,17 @@ def test_thin_and_surface_repairs():
     for f in CASES["CR10"]["setup"]["files"]:
         _, shell, solid = parse(ROOT / f)
         assert not solid and shell == "OPEN_SHELL"
+
+
+def test_countersunk_plate():
+    """CD11: the countersink beyond the 4 mm bore by quadrature of the cone's radius, r(z) = 2 + (z - 4) on
+    z 4 to 5, against the bore r = 2."""
+    from scipy.integrate import quad
+    countersink = quad(lambda z: math.pi * ((2 + (z - 4)) ** 2 - 2 ** 2), 4, 5, epsabs=1e-14)[0]
+    c = CASES["CD11"]
+    assert c["setup"]["body"]["countersink_volume_mm3"] == pytest.approx(countersink, rel=1e-11)
+    full = 20 * 20 * 5 - math.pi * 1 * 5 - math.pi * 4 * 5 - countersink
+    assert c["setup"]["body"]["volume_mm3"] == pytest.approx(full, rel=1e-11)
+    kept = c["expect"]["holes_mm 5, keep the failed faces"]
+    assert kept["volume_mm3"]["value"] == pytest.approx(full + math.pi * 1 * 5, rel=1e-11)
+    assert c["expect"]["holes_mm 5"]["params"]["complete"] is True
