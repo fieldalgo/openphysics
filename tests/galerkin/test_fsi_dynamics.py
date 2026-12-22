@@ -103,6 +103,21 @@ def test_i_nodal_and_body_loads_agree():
     nodal = solve_st_venant_kirchhoff_dynamic_2d(mesh, **base, force_per_depth=load)
     assert np.allclose(np.asarray(nodal.displacement), np.asarray(body.displacement), rtol=1e-9, atol=1e-15)
 
+def test_i_ramp_constant_before_the_start_starts_at_rest():
+    """A prescribed ramp, zero for t <= 0 and 0.01 t^2 after (zero slope at the start), evaluated by central
+    differences that reach before time[0]: the start velocity is the stencil's error across the kink, h / 300 with
+    h = dt / 100 (1.7e-6 m/s here, against the ramp's 1e-2 m/s at the end), and the held displacement follows the
+    ramp."""
+    mesh = rectangle_mesh(1.0, 0.2, 4, 2)
+    ramp = lambda X, Y, t: np.stack(np.broadcast_arrays(0.0 * X, 0.0 * X + (0.01 * t * t if t > 0 else 0.0)), -1)  # noqa: E731
+    r = solve_st_venant_kirchhoff_dynamic_2d(mesh, **dict(BASE, time=np.linspace(0.0, 0.5, 11),
+                                                          prescribed_displacement={"left": ramp}))
+    assert np.max(np.abs(np.asarray(r.velocity)[0])) <= 2e-6
+    u = np.asarray(r.displacement)
+    nodes = np.asarray(mesh.nodes)
+    left = np.nonzero(np.isclose(nodes[:, 0], 0.0))[0]
+    assert np.allclose(u[-1, left, 1], 0.01 * 0.25, rtol=1e-12)
+
 def test_i_rest_stays_at_rest():
     """No load and a rest start leave the bar at rest: both energies are zero at every instant."""
     mesh = rectangle_mesh(1.0, 0.2, 4, 2)

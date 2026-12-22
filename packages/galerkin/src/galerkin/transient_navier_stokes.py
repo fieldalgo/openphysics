@@ -84,6 +84,9 @@ class TransientNavierStokesResult(ResultSurface):
     PER_DEPTH_KIND = "flow rates and powers"
     UNITS = MappingProxyType({"time": "s", "velocity": "m/s", "pressure": "Pa", "iteration_count": "1",
                               "node_coordinates": "m"})
+    # mesh_velocity (m/s) is not in UNITS: UNITS lists the physmat registry quantities among the fields, and the
+    # mesh velocity is a structural field (tests/_support/api_units_structural.json), the motion of the mesh itself;
+    # its unit is stated in the docstring above.
 
 
 def _at(value, t):

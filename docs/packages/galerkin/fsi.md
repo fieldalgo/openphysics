@@ -130,8 +130,11 @@ to the solid, ρ u'' − Div P = b, in the total Lagrangian form on P2 triangles
   - 1e-10 of the largest force magnitude at a degree of freedom;
   - the rounding level of the residual, 1e3 eps times the magnitudes at which it rounds. These are the operands of
     the inertia term and (λ + 2μ) ∫ |∇N|, the scale at which the Green–Lagrange strain rounds.
-- **Prescribed displacements.** A callable `(X, Y, t)` is allowed; its velocity and acceleration are taken by central
-  differences. `body_force_density` may also depend on t.
+- **Prescribed displacements.** A callable `(X, Y, t)` is allowed. Its velocity and acceleration are taken by central
+  differences of step Δt/100, so it is also evaluated up to Δt/50 before the first instant and after the last. Make it
+  defined and constant before the first instant: a jump or an undefined value there gives a wrong start velocity
+  and acceleration. A ramp with zero slope at the start then starts at rest, up to the stencil's error of about
+  Δt/100 times its acceleration. `body_force_density` may also depend on t.
 - **Result.** `StVenantKirchhoffDynamic2DResult` holds:
   - `time`;
   - `displacement` and `velocity` (S+1, N + E, 2);
