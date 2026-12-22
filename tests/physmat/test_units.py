@@ -926,6 +926,8 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # step): 83 and 24 until then.
     # E-BIAS-LENGTHS, E-CONTACT-MATERIAL, E-CONTACT-SPAN, E-HETEROJUNCTION, E-SHAPE, E-SOLVE-STOPPED, E-STATISTICS,
     # E-UNREAD, E-VALUE and W-DEGENERATE of semiconductor.steady2d: 84, 41 and 25 until then.
+    # W-PHASE-STEP of thermal.phase_change2d (many nodes melting or freezing completely within one step): 94 and 26
+    # until then.
     assert len(codes) == 99
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 50
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 31
@@ -1409,6 +1411,9 @@ HYPERELASTIC_DOCUMENT_MENUS = {"ogden_relative_weight": ("1",), "ogden_exponent"
 # plane (a document key); gap gains the result place.
 CONTACT_DOCUMENT_OUTPUT_ONLY = {"contact_pressure": "Pa", "contact_force": "N", "contact_area": "m^2"}
 CONTACT_DOCUMENT_MENUS = {"normal_direction": ("1",)}
+#: the outputs of simcase's mechanics.contact2d documents: the nodal contact force per depth and the friction fields
+CONTACT2D_DOCUMENT_OUTPUT_ONLY = {"contact_force_per_depth": "N/m", "tangential_traction": "Pa", "slip": "m",
+                                  "slip_increment": "m"}
 # The registry addition of simcase's mechanics.plate2d and mechanics.shell3d documents: a laminated shell's material
 # axis (a document direction); thickness, radius and shear_correction_factor gain the document place.
 SHELL_DOCUMENT_MENUS = {"material_axis": ("1",)}
@@ -1579,6 +1584,10 @@ TOPOLOGY_OUTPUT_ONLY = {"filtered_density": "1", "compliance_per_depth": "J/m",
 PHASE_CHANGE_MENUS = {"volumetric_latent_heat": ("J/m^3", "MJ/m^3"), "solidus_temperature": ("K", "mK", "degC"),
                       "liquidus_temperature": ("K", "mK", "degC")}
 PHASE_CHANGE_OUTPUT_ONLY = {"liquid_fraction": "1", "volumetric_enthalpy": "J/m^3"}
+# simcase's thermal.phase_change2d documents: the latent and sensible parts of the stored heat and the melted area
+# and its length (results).
+PHASE_CHANGE_DOCUMENT_MENUS = {"latent_heat_per_depth": ("J/m",), "sensible_heat_per_depth": ("J/m",),
+                               "melted_area": ("mm^2", "cm^2", "m^2"), "melted_length": ("um", "mm", "cm", "m")}
 
 # The registry addition of galerkin.random_vibration3d: the base-acceleration PSD (api and result), the modal
 # damping ratio (api and result) and the excitation direction (api).
@@ -1639,7 +1648,7 @@ def test_r11_every_menu_equals_the_design_table():
               PHASE_CHANGE_MENUS, PHASE_CHANGE_OUTPUT_ONLY, RANDOM_VIBRATION_MENUS, STRESS_OPTIC_MENUS,
               COHESIVE_MENUS, PLASTICITY_DOCUMENT_OUTPUT_ONLY, PLASTICITY_DOCUMENT_MENUS,
               HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, HYPERELASTICITY_DOCUMENT_MENUS, CONTACT_DOCUMENT_OUTPUT_ONLY,
-              CONTACT_DOCUMENT_MENUS, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS, RESPONSE_SPECTRUM_MENUS,
+              CONTACT_DOCUMENT_MENUS, CONTACT2D_DOCUMENT_OUTPUT_ONLY, HYPERELASTIC_MODEL_MENUS, FATIGUE_MENUS, RESPONSE_SPECTRUM_MENUS,
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
               PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
               ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
@@ -1688,7 +1697,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **PLATE_OUTPUT_ONLY, **ADAPTIVE_OUTPUT_ONLY, **TOPOLOGY_OUTPUT_ONLY,
                        **PHASE_CHANGE_OUTPUT_ONLY, **PLASTICITY_DOCUMENT_OUTPUT_ONLY,
                        **HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, **CONTACT_DOCUMENT_OUTPUT_ONLY,
-                       **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
+                       **CONTACT2D_DOCUMENT_OUTPUT_ONLY, **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
                        **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
                        **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **MOISTURE_OUTPUT_ONLY,
@@ -2283,13 +2292,23 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("backward_euler_step_count").places == ("document",)
     assert "result" in units.quantity("maximum_magnetic_flux_density").places
     assert units.quantity("source_work").places == units.quantity("relative_energy_balance").places == ("result",)
+    # simcase's mechanics.contact2d documents add contact_force_per_depth, tangential_traction, slip and
+    # slip_increment (results): 594 and 777 until then.
+    for name, unit in (("contact_force_per_depth", "N/m"), ("tangential_traction", "Pa"), ("slip", "m"),
+                       ("slip_increment", "m")):
+        assert (units.quantity(name).unit, units.quantity(name).places) == (unit, ("result",)), name
+    # simcase's thermal.phase_change2d documents save latent_heat_per_depth, sensible_heat_per_depth, melted_area and
+    # melted_length (results): 598 and 781 until then.
+    for name in ("latent_heat_per_depth", "sensible_heat_per_depth", "melted_area", "melted_length"):
+        assert units.quantity(name).places == ("result",), name
     # the contact step cap of explicit dynamics adds contact_step_limit (api) and contact_step_product (result):
     # 619 and 807 until then.
     # simcase's semiconductor.steady2d documents name the gate's work function from the intrinsic level,
     # gate_work_function_from_midgap (a document place; work_function_difference stays the engine keyword):
     # 621 and 809 until then.
     assert units.quantity("gate_work_function_from_midgap").places == ("document",)
-    assert len(units._ENTRIES) == 641 and len(names) == 886
+    # 627 and 815 until then.
+    assert len(units._ENTRIES) == 645 and len(names) == 890
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
