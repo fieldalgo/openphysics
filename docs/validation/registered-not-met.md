@@ -1936,6 +1936,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the existing nonlinear heat code `E-DOMAIN` is kept for consistency"
   - **Next action:** not documented
   - **Impact:** Temperature-dependent conductivity in heat documents (`temperature_table`): not established: "a stand-in Newton failure, raised directly and inside the 2D step error → `E-DOMAIN` at `physics.<n>`"
+- **Item** ([Validation: one property from physmat (2026-12-22)](../packages/simcase/thermal_conductivity_table.md#validation-one-property-from-physmat-2026-12-22)): Check: R1: a whole-record reference in transient heat becomes `E-PROPERTY-MISSING`; Result: **registered, not met**: it stays the existing `E-CONTRACT`, now with a hint, so the existing tests run unchanged
+  - **Cause:** "it stays the existing `E-CONTRACT`, now with a hint, so the existing tests run unchanged"
+  - **Next action:** not documented
+  - **Impact:** Temperature-dependent conductivity in heat documents (`temperature_table`): not established: "a whole-record reference in transient heat becomes `E-PROPERTY-MISSING`"
 
 ### [thermal_enclosure_radiation.md](../packages/simcase/thermal_enclosure_radiation.md)
 
