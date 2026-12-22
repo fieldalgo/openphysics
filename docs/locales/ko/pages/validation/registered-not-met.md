@@ -1716,6 +1716,21 @@
 
 ## simcase
 
+### [conjugate_heat.md](../packages/simcase/conjugate_heat.md)
+
+- **항목** ([검증](../packages/simcase/conjugate_heat.md#검증)): 검사: K4; 경우: `relative_energy_balance`, 3D 예제 0.4 mm(P2), 등록한 단계 중 가장 고운 것; 기준: ≤ 1e-3; 측정: 5.25e-3: 등록했으나 미충족
+  - **원인:** "P2 수지는 h와 함께 천천히 줄어드는 유동의 이산 발산을 따릅니다"
+  - **다음 조치:** "3D 결과는 에너지 수지와 더 고운 두 번째 메시로 판단하세요."
+  - **영향:** 층류 유동 속 공액 열전달(`thermal.conjugate2d`, `thermal.conjugate3d`): 확립되지 않음: "5.25e-3: 등록했으나 미충족"
+- **항목** ([검증](../packages/simcase/conjugate_heat.md#검증)): 검사: K5; 경우: 3D 예제 1.6, 0.8, 0.4 mm, 같은 두 값; 기준: 비 ≥ 2; 측정: 상승 16.161, 14.812, 16.830 K(비 0.67); 혼합 평균 2.766, 2.022, 1.585 K(비 1.70): 등록했으나 미충족
+  - **원인:** "1.6 mm 단계는 2 mm 덕트를 가로질러 요소가 둘도 안 되어 유동에 너무 거칠고"
+  - **다음 조치:** "3D 결과는 에너지 수지와 더 고운 두 번째 메시로 판단하세요."
+  - **영향:** 층류 유동 속 공액 열전달(`thermal.conjugate2d`, `thermal.conjugate3d`): 확립되지 않음: "상승 16.161, 14.812, 16.830 K(비 0.67)"
+- **항목** ([검증](../packages/simcase/conjugate_heat.md#검증)): 검사: K7; 경우: 주입 (a): 유체의 ρc를 고체에 줌; 기준: K1–K6이 잡음; 측정: 잡지 못함: 고체에서 ρc는 u = 0에 곱해지므로 온도가 비트 단위로 같습니다. 등록했으나 미충족
+  - **원인:** "이 종류는 ρc를 유체 영역에서만 읽고 고체에서 u = 0이므로 주입 (a)는 검사가 볼 수 있는 것을 아무것도 바꾸지 않으며"
+  - **다음 조치:** "그것을 위한 검사는 더하지 않습니다"
+  - **영향:** 층류 유동 속 공액 열전달(`thermal.conjugate2d`, `thermal.conjugate3d`): 확립되지 않음: "잡지 못함: 고체에서 ρc는 u = 0에 곱해지므로 온도가 비트 단위로 같습니다"
+
 ### [electrochemistry2d.md](../packages/simcase/electrochemistry2d.md)
 
 - **항목** ([검증](../packages/simcase/electrochemistry2d.md#검증)): 검사: T3; 사례: Cottrell(농도 계단), dt ∝ h²; 기준: 고운 수준에서 T에서 ≤ 1e-3, T와 T/4에서 차수 ≥ 1.8; 측정: **처음 고른 수준(h = 0.02, 0.01 mm)에서 1.19e-3: registered, not met**; 차수 2.13, 2.09. 사후로 h = 0.005 mm: 3.0e-4, 차수 1.99, 2.00

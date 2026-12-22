@@ -385,6 +385,14 @@ _BUILTIN_MANIFEST = {
     # 2D electrochemistry: the electrolyte potential at the nodes (concentrations are saved per species by name)
     "electrochemistry2d": {"field": "electrochemistry", "engine": "galerkin", "process": "in_process",
                            "ports": [_out("electric_potential", "electric_potential", "V", "node")]},
+    # 2D conjugate heat: the temperature at the mesh vertices and the flow's velocity at its own nodes
+    "thermal.conjugate2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
+                            "ports": [_out("temperature", "temperature", "K", "node"),
+                                      _out("velocity", "velocity", "m/s", "node")]},
+    # 3D conjugate heat: the temperature at the mesh vertices and the flow's velocity at its own nodes
+    "thermal.conjugate3d": {"field": "heat", "engine": "galerkin", "process": "in_process",
+                            "ports": [_out("temperature", "temperature", "K", "node"),
+                                      _out("velocity", "velocity", "m/s", "node")]},
     "em.modes2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",

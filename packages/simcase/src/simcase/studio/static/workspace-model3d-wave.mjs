@@ -39,6 +39,9 @@
 // (mechanics.topology3d, topology3d_runs): fixed supports, tractions, a body force, the volume fraction, the
 // filter radius and the optimizer's limits; the record keeps the filtered and design densities per surface
 // triangle and |u| of the final design per surface node.
+// C1: Conjugate heat (thermal.conjugate3d, conjugate3d_runs) is shown, run and compared here; its document is
+// written as a file (the flow block, the fluid and solid materials and the heat conditions), so this page adds no
+// entry for it and edits none of its keys. The record keeps the temperature and the flow speed per surface node.
 import {perTriangle} from './workspace-model3d-fields.mjs';
 import {modesSurface} from './workspace-model3d-modes.mjs';
 
@@ -60,12 +63,14 @@ export const PIEZO_MODES_RECORD='piezoelectric-modes3d-run-v1';
 export const PIEZO_HARMONIC_RECORD='piezoelectric-harmonic3d-run-v1';
 export const TOPOLOGY='mechanics.topology3d';
 export const TOPOLOGY_RECORD='mechanics-topology3d-run-v1';
-export const WAVE_KINDS=Object.freeze([DRIVEN,INDUCTION,PRESSURE,AMODES,MAGNETOSTATICS,EDDY,PIEZO_MODES,PIEZO_HARMONIC,TOPOLOGY]);
+export const CONJUGATE='thermal.conjugate3d';
+export const CONJUGATE_RECORD='thermal-conjugate3d-run-v1';
+export const WAVE_KINDS=Object.freeze([DRIVEN,INDUCTION,PRESSURE,AMODES,MAGNETOSTATICS,EDDY,PIEZO_MODES,PIEZO_HARMONIC,TOPOLOGY,CONJUGATE]);
 export const WAVE_RECORDS=Object.freeze([DRIVEN_RECORD,INDUCTION_RECORD,PRESSURE_RECORD,AMODES_RECORD,MAGNETOSTATICS_RECORD,EDDY_RECORD,
- PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD,TOPOLOGY_RECORD]);
+ PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD,TOPOLOGY_RECORD,CONJUGATE_RECORD]);
 /** The physics entry name Studio writes for each kind. */
 export const ENTRY_KEY=Object.freeze({[DRIVEN]:'guide',[INDUCTION]:'heat',[PRESSURE]:'acoustics',[AMODES]:'modes',
- [MAGNETOSTATICS]:'field',[EDDY]:'field',[PIEZO_MODES]:'piezo',[PIEZO_HARMONIC]:'piezo',[TOPOLOGY]:'design'});
+ [MAGNETOSTATICS]:'field',[EDDY]:'field',[PIEZO_MODES]:'piezo',[PIEZO_HARMONIC]:'piezo',[TOPOLOGY]:'design',[CONJUGATE]:'cooling'});
 const COIL_KINDS=Object.freeze([INDUCTION,MAGNETOSTATICS,EDDY]);
 const MAGNETIC=Object.freeze([MAGNETOSTATICS,EDDY]);
 const PIEZO=Object.freeze([PIEZO_MODES,PIEZO_HARMONIC]);
@@ -128,6 +133,13 @@ export const STRINGS=Object.freeze({
   final_volume:'Final volume fraction',last_update:'Largest change of the last update',largest_u:'Largest |u|',
   run_topology:'Topology optimization · ρ',topology_note:'ρ is the filtered density: 0 is void, 1 is solid; gray values lie between. Judge convergence on the compliance as well.',
   other_faces_traction_free:'every other outer face is traction free',solid_kept:'E and ν from the material',
+  conjugate:'Conjugate heat (3D)',run_conjugate:'Conjugate heat · T',navier_stokes:'Navier–Stokes',stokes:'Stokes',
+  supg:'SUPG',none:'no stabilization',other_faces_insulated:'every other outer face is a wall, insulated',
+  no_inlet:'not set: the flow block needs a prescribed velocity',no_fixed_temperature:'no fixed temperature: an inlet needs one',
+  prescribed_velocity:'Prescribed velocity',heat_source:'Heat source density',flow_speed:'Flow speed |u|',tmean:'Mean T',
+  mixing_cup:'Mixing-cup T at',solid_to_fluid:'Heat to the fluid from',pressure_drop:'Pressure drop',
+  energy_balance:'Relative energy balance',cell_peclet:'Largest cell Péclet number',warning:'Warning',
+  conjugate_file:'This page shows and runs a conjugate heat document; write its keys in the file (Open, or Examples) and open it again.',
  }),
  ko:Object.freeze({
   driven:'구동 도파관 (3D)',induction:'유도 가열 (3D)',pressure:'음압 (3D)',modes:'음향 모드 (3D)',
@@ -183,6 +195,13 @@ export const STRINGS=Object.freeze({
   final_volume:'최종 부피 비율',last_update:'마지막 갱신의 최대 변화',largest_u:'최대 |u|',
   run_topology:'위상 최적화 · ρ',topology_note:'ρ는 필터한 밀도입니다: 0은 빈 곳, 1은 고체, 그 사이는 회색입니다. 수렴은 순응도로도 판단하세요.',
   other_faces_traction_free:'나머지 바깥 면은 표면력이 없습니다',solid_kept:'E와 ν는 재료에서',
+  conjugate:'공액 열전달 (3D)',run_conjugate:'공액 열전달 · T',navier_stokes:'나비에–스토크스',stokes:'스토크스',
+  supg:'SUPG 안정화',none:'안정화 없음',other_faces_insulated:'나머지 바깥 면은 단열된 벽입니다',
+  no_inlet:'미설정: flow 블록에 지정 속도가 필요합니다',no_fixed_temperature:'고정 온도 없음: 입구에 하나가 필요합니다',
+  prescribed_velocity:'지정 속도',heat_source:'열원 밀도',flow_speed:'유속 |u|',tmean:'평균 T',
+  mixing_cup:'혼합 평균 온도:',solid_to_fluid:'유체로 가는 열:',pressure_drop:'압력 강하',
+  energy_balance:'상대 에너지 수지',cell_peclet:'최대 셀 페클레 수',warning:'경고',
+  conjugate_file:'이 페이지는 공액 열전달 문서를 보여 주고 실행합니다. 키는 파일에 쓰고(열기 또는 예제) 다시 여세요.',
  })});
 const W=STRINGS.en;
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -195,7 +214,7 @@ const keyOf=doc=>{const p=doc?.physics;const keys=isObject(p)?Object.keys(p).fil
 export const waveOf=doc=>{const e=entryOf(doc);return e&&WAVE_KINDS.includes(e.type)?e:null;};
 export const kindName=type=>({[DRIVEN]:W.driven,[INDUCTION]:W.induction,[PRESSURE]:W.pressure,[AMODES]:W.modes,
  [MAGNETOSTATICS]:W.magnetostatics,[EDDY]:W.eddy,[PIEZO_MODES]:W.piezo_modes,[PIEZO_HARMONIC]:W.piezo_harmonic,
- [TOPOLOGY]:W.topology})[type]??null;
+ [TOPOLOGY]:W.topology,[CONJUGATE]:W.conjugate})[type]??null;
 export const isWaveRecord=r=>WAVE_RECORDS.includes(r?.result);
 
 // ---- adding and removing a kind --------------------------------------------------------------------
@@ -213,7 +232,7 @@ const DEFAULTS=Object.freeze({
 /** Add one of the eight kinds in place of the model's physics entry: {doc, notice}; a document already of the kind
  * is returned as it is. */
 export function addWave(doc,type){
- if(!WAVE_KINDS.includes(type))fail(`Not a kind this page adds: ${type}.`);
+ if(!WAVE_KINDS.includes(type)||!DEFAULTS[type])fail(`Not a kind this page adds: ${type}.`);
  if(entryOf(doc)?.type===type)return {doc,notice:null};
  const out=copy(doc),had=entryOf(doc)!==null;
  out.physics={[ENTRY_KEY[type]]:DEFAULTS[type]()};
@@ -730,6 +749,18 @@ export function waveRows(doc,check=null){
   row('wave:filter_radius',W.filter_radius,3,String(e.filter_radius??'—'),e.filter_radius===undefined);
   row('wave:optimizer',W.optimizer,3,`p ${e.penalization_exponent??3} · ${W.iteration_limit.toLowerCase()} ${e.iteration_limit??200}`);
   row('wave:material',W.materials,3,W.solid_kept);
+ }else if(e.type===CONJUGATE){   // C1
+  const f=isObject(e.flow)?e.flow:{},inlets=Object.keys(f.prescribed_velocity||{}),fixed=Object.keys(e.prescribed_temperature||{});
+  const model=/(^|\.)stokes(2d|3d)?$/.test(f.model??'')?W.stokes:W.navier_stokes;
+  row('wave',W.conjugate,2,inlets.length?`${model} · ${W.other_faces_insulated}`:W.no_inlet,!inlets.length);
+  for(const [b,v] of Object.entries(f.prescribed_velocity||{}))row(`wave:velocity:${b}`,W.prescribed_velocity,3,`${b} · ${Array.isArray(v)?`(${v.join(', ')})`:v}`);
+  for(const [b,v] of Object.entries(f.traction||{}))row(`wave:traction:${b}`,W.traction,3,`${b} · ${Array.isArray(v)?`(${v.join(', ')})`:v}`);
+  for(const key of ['prescribed_temperature','inward_heat_flux'])
+   for(const [b,v] of Object.entries(e[key]||{}))row(`wave:bc:${key}:${b}`,CONDITION_LABEL[key],3,`${b} · ${v}`);
+  for(const [b,v] of Object.entries(e.convection||{}))row(`wave:bc:convection:${b}`,W.convection,3,`${b} · ${v.heat_transfer_coefficient}, ${v.ambient_temperature}`);
+  for(const [r,v] of Object.entries(e.heat_source_density||{}))row(`wave:source:${r}`,W.heat_source,3,`${r} · ${v}`);
+  row('wave:element_order',W.element_order,3,`${e.element_order??2} · ${W[e.stabilization??'supg']??e.stabilization}`);
+  row('wave:material',W.materials,3,fixed.length?'k, ρc, η, ρ':W.no_fixed_temperature,!fixed.length);
  }else if(PIEZO.includes(e.type)){
   const modes=e.type===PIEZO_MODES,el=electrodesOf(e),drive=modes?el.ground.length&&el.terminal.length:el.driven.length;
   row('wave',kindName(e.type),2,drive?W.other_faces_free:modes?W.no_electrode:W.no_potential,!drive);
@@ -767,7 +798,7 @@ function magneticWords(m,type){
 /** The run row's words of a record. */
 export const runWords=r=>({[DRIVEN_RECORD]:W.run_driven,[INDUCTION_RECORD]:W.run_induction,[PRESSURE_RECORD]:W.run_pressure,
  [AMODES_RECORD]:W.run_modes,[MAGNETOSTATICS_RECORD]:W.run_magnetostatics,[EDDY_RECORD]:W.run_eddy,[PIEZO_MODES_RECORD]:W.run_piezo_modes,
- [PIEZO_HARMONIC_RECORD]:W.run_piezo_harmonic,[TOPOLOGY_RECORD]:W.run_topology})[r?.result]??'';
+ [PIEZO_HARMONIC_RECORD]:W.run_piezo_harmonic,[TOPOLOGY_RECORD]:W.run_topology,[CONJUGATE_RECORD]:W.run_conjugate})[r?.result]??'';
 
 // ---- results -------------------------------------------------------------------------------------
 
@@ -793,7 +824,8 @@ export const QUANTITIES=Object.freeze({
  [PIEZO_HARMONIC_RECORD]:Object.freeze([q('displacement_magnitude',W.displacement,'m','nodes'),
   q('electric_potential_magnitude',W.potential_magnitude,'V','nodes'),q('electric_potential_phase',W.potential_phase,'degrees','nodes')]),
  [TOPOLOGY_RECORD]:Object.freeze([q('filtered_density',W.filtered_density,'1','triangles'),q('design_density',W.design_density,'1','triangles'),
-  q('displacement_magnitude',W.displacement_final,'m','nodes')])});
+  q('displacement_magnitude',W.displacement_final,'m','nodes')]),
+ [CONJUGATE_RECORD]:Object.freeze([q('temperature',W.temperature,'K','nodes'),q('velocity_magnitude',W.flow_speed,'m/s','nodes')])});
 export const quantitiesOf=r=>QUANTITIES[r?.result]??[];
 export const quantityOf=(r,field)=>quantitiesOf(r).find(x=>x.field===field)??quantitiesOf(r)[0]??null;
 
@@ -903,6 +935,16 @@ const matrixRows=(m,ports,label,unit)=>!m||!Array.isArray(m.values)?[]:m.values.
  [`${label}[${ports?.[i]?.port??i+1}, ${ports?.[j]?.port??j+1}]`,`${sig(v)} ${unit}`]));
 /** The values table of a record: [label, value] rows. */
 export function waveValueRows(values,result){
+ if(result===CONJUGATE_RECORD){   // C1
+  const v=x=>x&&typeof x.value==='number'?`${sig(x.value)} ${x.unit??''}`.trim():'—';
+  return [...Object.entries(values.temperature_by_region||{}).flatMap(([r,t])=>[[`${W.region} ${r}: ${W.tmax}`,v(t.maximum)],
+    [`${W.region} ${r}: ${W.tmean}`,v(t.mean)]]),
+   ...Object.entries(values.mixing_cup_temperature||{}).map(([b,t])=>[`${W.mixing_cup} ${b}`,v(t)]),
+   ...Object.entries(values.solid_to_fluid_heat_rate||{}).map(([r,q])=>[`${W.solid_to_fluid} ${r}`,v(q)]),
+   [W.pressure_drop,v(values.pressure_drop)],[W.energy_balance,Number(values.relative_energy_balance).toExponential(2)],
+   [W.cell_peclet,String(sig(values.maximum_cell_peclet_number,4))],
+   ...(values.warnings||[]).map(w=>[W.warning,typeof w==='string'?w:`${w.code??''} ${w.message??''}`.trim()])];
+ }
  if(result===DRIVEN_RECORD)return [[W.frequency,frequencyText(values.frequency.value)],[W.element_order,String(values.element_order)],
   [W.ports,(values.ports||[]).join(', ')],
   ...(values.lost_power_fraction||[]).map(l=>[`${W.lost_power}, ${W.port.toLowerCase()} ${l.port}`,String(sig(l.value,6))]),
@@ -988,6 +1030,9 @@ export function waveCompareRows(a,b){
   for(let i=0;i<Math.max(ma.length,mb.length);i++)out.push(row(`${W.mode} ${i+1}: ${W.resonant}`,ma[i]?.resonant_frequency?.value,mb[i]?.resonant_frequency?.value,' Hz'),
    row(`${W.mode} ${i+1}: ${W.antiresonant}`,ma[i]?.antiresonant_frequency?.value,mb[i]?.antiresonant_frequency?.value,' Hz'));
   return out;}
+ if(a.result===CONJUGATE_RECORD){const ra=va.temperature_by_region||{},rb=vb.temperature_by_region||{};   // C1
+  return [...[...new Set([...Object.keys(ra),...Object.keys(rb)])].map(r=>row(`${W.region} ${r}: ${W.tmax}`,ra[r]?.maximum?.value,rb[r]?.maximum?.value,' K')),
+   row(W.pressure_drop,va.pressure_drop?.value,vb.pressure_drop?.value,' Pa')];}
  if(a.result===TOPOLOGY_RECORD)return [row(W.compliance,va.compliance?.value,vb.compliance?.value,' J'),
   row(W.final_volume,va.final_volume_fraction,vb.final_volume_fraction,''),row(W.updates,va.iterations,vb.iterations,'')];
  if(a.result===PIEZO_HARMONIC_RECORD){const fa=va.frequencies||[],fb=vb.frequencies||[],out=[];
@@ -1006,8 +1051,8 @@ export function waveCompleteText(i,r){
  return `Run ${i+1} done: ${kindName(r.document&&entryOf(r.document)?.type)??''}${first?`, ${first[0]} ${first[1]}`:''}.`;
 }
 /** Whether a kind's values are complex (a static or modal kind has no exp(−iωt) note). */
-export const isComplexKind=type=>![MAGNETOSTATICS,PIEZO_MODES,TOPOLOGY].includes(type);
-export const isComplexRecord=r=>![MAGNETOSTATICS_RECORD,PIEZO_MODES_RECORD,TOPOLOGY_RECORD].includes(r?.result);
+export const isComplexKind=type=>![MAGNETOSTATICS,PIEZO_MODES,TOPOLOGY,CONJUGATE].includes(type);
+export const isComplexRecord=r=>![MAGNETOSTATICS_RECORD,PIEZO_MODES_RECORD,TOPOLOGY_RECORD,CONJUGATE_RECORD].includes(r?.result);
 /** The words under a result quantity (the phase and level notes), or ''. */
 export function quantityNote(field){
  if(/phase/.test(field))return W.phase_note;

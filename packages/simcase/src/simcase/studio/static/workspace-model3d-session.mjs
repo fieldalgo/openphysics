@@ -74,6 +74,9 @@ export const PIEZO_HARMONIC_KIND='piezoelectric.harmonic3d';
 // R12: topology optimization
 export const TOPOLOGY_RECORD='mechanics-topology3d-run-v1';
 export const TOPOLOGY_KIND='mechanics.topology3d';
+// C1: conjugate heat
+export const CONJUGATE_RECORD='thermal-conjugate3d-run-v1';
+export const CONJUGATE_KIND='thermal.conjugate3d';
 const STEADY_KIND='thermal.steady3d';
 /**
  * The kinds this Studio runs, one row per row of the server's kind table (studio/run_kinds.py): its run
@@ -104,7 +107,9 @@ const KIND_TABLE=Object.freeze([
  {kind:PIEZO_MODES_KIND,record:PIEZO_MODES_RECORD,version:2,fields:['mode_shapes'],heat:false},
  {kind:PIEZO_HARMONIC_KIND,record:PIEZO_HARMONIC_RECORD,version:2,fields:['frequency_fields'],heat:false},
  // R12: the densities per surface triangle, |u| of the final design per surface node
- {kind:TOPOLOGY_KIND,record:TOPOLOGY_RECORD,version:2,fields:['filtered_density','design_density','displacement_magnitude'],heat:false}]);
+ {kind:TOPOLOGY_KIND,record:TOPOLOGY_RECORD,version:2,fields:['filtered_density','design_density','displacement_magnitude'],heat:false},
+ // C1: the temperature (as a heat record keeps it) and the flow speed per surface node
+ {kind:CONJUGATE_KIND,record:CONJUGATE_RECORD,version:2,fields:['velocity_magnitude']}]);
 export const MODEL3D_KINDS=Object.freeze([...new Set(KIND_TABLE.map(k=>k.kind))]);   // F1: a kind may have two records
 const rowOfKind=kind=>KIND_TABLE.find(k=>k.kind===kind)||null;
 const rowOfRecord=result=>KIND_TABLE.find(k=>k.record===result)||null;
