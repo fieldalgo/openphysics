@@ -32,6 +32,7 @@
       "galerkin.mindlin_plate",
       "galerkin.laminated_plate",
       "galerkin.shell",
+      "galerkin.hexahedra",
       "galerkin.eddy_current_axisymmetric",
       "galerkin.transient_eddy_current",
       "galerkin.rotating_machine",
