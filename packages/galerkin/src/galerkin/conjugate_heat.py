@@ -28,21 +28,21 @@ from scipy.spatial import cKDTree
 from . import _electrostatics_p2 as _p2
 from .core.backend import is_live
 from .core.checks import finite_scalar, readonly_copy
-from .core.materials import region_property
 from .core.triangles import triangle_geometry
 from .mesh import Mesh
 from .navier_stokes import NavierStokesResult
 from .stokes import StokesResult
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS as _EDGE_WEIGHTS,
+                                     exterior_mask as _exterior_mask, local_edges as _local_edges,
+                                     per_triangle as _per_triangle, prescribed_temperatures as _prescribed,
+                                     source_values as _source, tag_edges as _tag_edges, supg_tau as _tau)
 
 __all__ = ["ConjugateHeatResult", "region_submesh", "solve_conjugate_heat"]
 
-_EDGE_POINTS, _EDGE_WEIGHTS = np.polynomial.legendre.leggauss(5)
-_EDGE_POINTS, _EDGE_WEIGHTS = (_EDGE_POINTS + 1) / 2, _EDGE_WEIGHTS / 2
 _RESIDUAL_TOLERANCE = 1e-10       # normalized free residual, as galerkin.thermal
 _MATCH = 1e-12                    # coordinate match of a sub-mesh, relative to the mesh extent
 _NO_SLIP = 1e-12                  # interface speed, relative to the largest speed of the sub-mesh result
-_SERIES = 1e-3                    # below this cell Peclet number, coth(Pe) - 1/Pe by its series
 
 
 @dataclass(frozen=True)
@@ -99,17 +99,6 @@ class ConjugateHeatResult(ResultSurface):
 
 # -- sub-mesh --------------------------------------------------------------------------------
 
-def _local_edges(triangles):
-    """(T, 3, 2) local edges (v0 v1), (v1 v2), (v2 v0), oriented as the triangle."""
-    return np.stack([triangles[:, list(pair)] for pair in _p2.LOCAL_EDGES], axis=1)
-
-
-def _exterior_mask(triangles):
-    """(T, 3) True where a triangle's local edge is on the exterior (belongs to no other triangle)."""
-    key = np.sort(_local_edges(triangles), axis=2).reshape(-1, 2)
-    _uniq, inverse, counts = np.unique(key, axis=0, return_inverse=True, return_counts=True)
-    return (counts[inverse.ravel()] == 1).reshape(-1, 3)
-
 
 def region_submesh(mesh, kept_regions, interface_tag="interface"):
     """The mesh of the triangles in the regions named by ``kept_regions`` (for example the fluid, to solve the flow on).
@@ -158,41 +147,6 @@ def region_submesh(mesh, kept_regions, interface_tag="interface"):
 
 
 # -- inputs ----------------------------------------------------------------------------------
-
-def _per_triangle(mesh, value, label, positive):
-    if is_live(value) or (isinstance(value, Mapping) and any(is_live(v) for v in value.values())):
-        raise TypeError(f"{label}: galerkin.conjugate_heat takes NumPy values only")
-    out = region_property(mesh, value, label, positive=positive)
-    out = np.broadcast_to(np.asarray(out, dtype=float), (len(mesh.triangles),)).copy()
-    if np.any(out < 0):
-        raise ValueError(f"{label} must be >= 0")
-    return out
-
-
-def _source(mesh, value, points):
-    """Q at the quadrature points (T, Q)."""
-    shape = points.shape[:2]
-    if value is None:
-        return np.zeros(shape)
-    if callable(value):
-        raw = value(readonly_copy(points.reshape(-1, 2)))
-        if is_live(raw):
-            raise TypeError("heat_source_density: galerkin.conjugate_heat takes NumPy values only")
-        array = np.asarray(raw)
-        if array.dtype.kind not in "iuf" or array.shape != (points.shape[0] * points.shape[1],):
-            raise ValueError("a heat_source_density callback must return a real (Q,) array for (Q, 2) positions")
-        array = array.astype(float).reshape(shape)
-        if not np.all(np.isfinite(array)):
-            raise ValueError("heat_source_density must be finite")
-        return array
-    return np.broadcast_to(_signed_per_triangle(mesh, value, "heat_source_density")[:, None], shape).copy()
-
-
-def _signed_per_triangle(mesh, value, label):
-    if is_live(value) or (isinstance(value, Mapping) and any(is_live(v) for v in value.values())):
-        raise TypeError(f"{label}: galerkin.conjugate_heat takes NumPy values only")
-    out = region_property(mesh, value, label)
-    return np.broadcast_to(np.asarray(out, dtype=float), (len(mesh.triangles),)).copy()
 
 
 def _local_points(p, t):
@@ -281,75 +235,8 @@ def _from_flow_result(mesh, result, p, t, space):
 
 # -- boundary data ---------------------------------------------------------------------------
 
-def _tag_edges(mesh, exterior_oriented, exterior_key, tag, name):
-    if tag in mesh.boundary_edges:
-        out = []
-        for a, b in np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2).tolist():
-            key = (min(a, b), max(a, b))
-            if key not in exterior_key:
-                raise ValueError(f"{name} tag {tag!r} holds an edge ({a}, {b}) that is not on the exterior boundary")
-            out.append(exterior_key[key])
-        return np.array(out, dtype=int).reshape(-1, 3)
-    if tag in mesh.boundary:
-        nodes = set(np.asarray(mesh.boundary[tag], dtype=int).tolist())
-        return np.array([row for row in exterior_oriented.tolist() if row[0] in nodes and row[1] in nodes],
-                        dtype=int).reshape(-1, 3)
-    raise ValueError(f"{name} tag {tag!r} is not a tag of mesh.boundary_edges or mesh.boundary")
-
-
-def _prescribed(mesh, prescribed, order, space, n_dof, exterior_edges, tag_edges):
-    if not isinstance(prescribed, Mapping):
-        raise ValueError("prescribed_temperature must map boundary tags or dof indices to temperatures in K")
-    fixed, origin = {}, {}
-
-    def put(dofs, value, source):
-        for dof in dofs:
-            if fixed.setdefault(dof, value) != value:
-                raise ValueError(f"prescribed_temperature gives dof {dof} two temperatures: {fixed[dof]!r} K from "
-                                 f"{origin[dof]} and {value!r} K from {source}")
-            origin.setdefault(dof, source)
-
-    for key, value in prescribed.items():
-        if is_live(value):
-            raise TypeError("prescribed_temperature: galerkin.conjugate_heat takes NumPy values only")
-        value = finite_scalar(value, "prescribed_temperature value")
-        if isinstance(key, str):
-            rows = tag_edges(key, "prescribed_temperature")
-            if not len(rows):
-                raise ValueError(f"prescribed_temperature tag {key!r} holds no exterior edge")
-            dofs = rows[:, :2].ravel().tolist()
-            if order == 2:
-                dofs += [space.edge_dof[(min(a, b), max(a, b))] for a, b in rows[:, :2].tolist()]
-            put(sorted(set(dofs)), value, f"tag {key!r}")
-            continue
-        if isinstance(key, (bool, np.bool_)) or not isinstance(key, (int, np.integer)):
-            raise ValueError("prescribed_temperature keys must be boundary tags (str) or dof indices (int)")
-        if not 0 <= key < n_dof:
-            raise ValueError(f"prescribed_temperature dof {key} is outside the {n_dof} temperature dofs")
-        put([int(key)], value, "its own entry")
-    if order == 2 and fixed and not any(isinstance(k, str) for k in prescribed) and max(fixed) < space.nodes:
-        member = np.zeros(space.nodes, dtype=bool)
-        member[list(fixed)] = True
-        both = exterior_edges[member[exterior_edges].all(axis=1)]
-        if len(both):
-            a, b = (int(i) for i in both[0])
-            raise ValueError(f"prescribed_temperature names both ends of {len(both)} exterior edge(s) "
-                             f"(e.g. ({a}, {b})) "
-                             "and no midpoint dof; with element_order=2 give the tag ({'left': 300.0}) or the midpoint "
-                             "dofs (N + the edge's index in result.edges) as well")
-    return fixed
-
 
 # -- the solve -------------------------------------------------------------------------------
-
-def _tau(speed, h, rho_c, k, order):
-    """The SUPG parameter per triangle."""
-    tau = np.zeros_like(speed)
-    on = (speed > 0) & (rho_c > 0) & (h > 0)
-    pe = rho_c[on] * speed[on] * h[on] / (2 * order * k[on])
-    xi = np.where(pe < _SERIES, pe / 3 - pe**3 / 45, 1 / np.tanh(np.maximum(pe, _SERIES)) - 1 / np.maximum(pe, _SERIES))
-    tau[on] = h[on] / (2 * order * speed[on]) * xi
-    return tau
 
 
 def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity, prescribed_velocity,
