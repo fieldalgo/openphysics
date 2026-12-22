@@ -910,10 +910,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # joule.steady3d and joule.transient3d (every fixed potential equal), and
     # I-MESH-GRADING-CAPPED, a 3d distance grading meshed with a longer distance (parent + 1), and
     # W-NEGATIVE-CONCENTRATION of the electrochemistry2d kind (a solved concentration below zero).
-    assert len(codes) == 76
+    # I-NODE-ON-MEMBER of simcase's frame documents, a node on a member it does not join (76 until then).
+    assert len(codes) == 77
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 40
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 19
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 17
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1411,6 +1412,10 @@ FRAME_MENUS = {"width": ('um', 'mm', 'cm', 'm', 'in'), "height": ('um', 'mm', 'c
                "normal_stress": ("Pa", "kPa", "MPa", "GPa")}
 FRAME_OUTPUT_ONLY = {"torsion_energy_fraction": "1", "mode_displacement": "1", "mode_rotation": "1/m",
                      "buckling_rotation": "1/m", "modal_mass": "kg"}
+# simcase's frame documents: the station fields along a member (results), the orientation and the station count
+# (document).
+FRAME_DOCUMENT_MENUS = {"station_displacement": ("um", "mm", "m"), "station_rotation": ("rad", "mrad", "deg"),
+                        "orientation_vector": ("1",), "station_count": ("1",)}
 
 # The registry additions of galerkin.semiconductor (drift-diffusion inputs and outputs).
 SEMICONDUCTOR_MENUS = {
@@ -1567,7 +1572,8 @@ def test_r11_every_menu_equals_the_design_table():
               ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
-              EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS)
+              EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
+              FRAME_DOCUMENT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1585,7 +1591,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS,
                        **ELECTROCHEMISTRY_MENUS, **ELECTROCHEMISTRY_DOCUMENT_MENUS, **POROELASTICITY_MENUS,
                        **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
-                       **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS}.items():
+                       **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
+                       **FRAME_DOCUMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2116,7 +2123,14 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("electron_mobility").places == ("material", "api")
     assert units.q("1400 cm^2/(V s)", "electron_mobility") == 0.14
     assert units.q("1e16 1/cm^3", "donor_concentration") == 1e22
-    assert len(units._ENTRIES) == 576 and len(names) == 756
+    # simcase's frame documents add station_displacement and station_rotation (results), orientation_vector and
+    # station_count (document; FRAME_DOCUMENT_MENUS), the maximum_ statistic of normal_stress, and document places
+    # for the section dimensions, torsion_constant, line_force_density and applied_moment: 576 and 756 until then.
+    for name in ("width", "flange_thickness", "cross_section_area", "second_moment_of_area", "torsion_constant",
+                 "line_force_density", "applied_moment"):
+        assert "document" in units.quantity(name).places, name
+    assert units.quantity("maximum_normal_stress").places == ("result",)
+    assert len(units._ENTRIES) == 580 and len(names) == 761
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
