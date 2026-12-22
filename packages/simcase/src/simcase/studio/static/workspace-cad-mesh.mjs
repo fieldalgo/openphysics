@@ -56,7 +56,7 @@ export function createCadMeshControls(){
    try{
     const response=await ctx.request('/api/model3d/cad/mesh',{doc,h_mm:h,...(t===null?{}:{curve_tolerance_mm:t})});
     if(ticket!==generation)return;
-    if(!response.ok)throw refusalError(response,doc,word('Meshing failed.','메시를 생성하지 못했습니다.'),word);
+    if(!response.ok)throw refusalError(response,doc,word('Meshing failed.','메시를 생성하지 못했습니다.'),word,h);
     result=response;visible=true;
    }catch(e){if(ticket===generation){result=null;visible=false;error=e.message;errorFaces=e.faces??null;}}
    finally{if(ticket===generation){busy=false;ctx.render();}}
@@ -92,13 +92,13 @@ export function refusalFacesButton(faces,select,word){
 const V6_CODES=new Set(['CAD_MESH_QUALITY','CAD_CONDITION_INTERFACE','CAD_CONDITION_CONFLICT','CAD_MATERIAL_MISSING','CAD_HEAT']);
 /** A refusal reply {code, params, refused} as an Error worded in the page language: from the code and
  * params for a version 6 document or a stage 4 code, else the reply's own sentence. */
-export function refusalError(reply,doc,fallback,word){
+export function refusalError(reply,doc,fallback,word,h_mm=null){
  // stage 8: the gap refusal (track C's prototype) is worded for every version, as it meets version 5 documents too
  const gap=reply.code==='CAD_MESH_UNSUPPORTED'&&reply.params?.reason==='gap';
  const byCode=reply.code&&(doc?.version>=6||V6_CODES.has(reply.code)||gap);
  // both callers (the mesh form, the steady heat run) wait on the worker's replay for meshing, so a timeout
  // is worded as meshing's (cad_stage7c.md section 3.6)
- const t=byCode?cadRefusal({code:reply.code,params:reply.params,path:reply.path},doc,{during:'mesh'}):null;
+ const t=byCode?cadRefusal({code:reply.code,params:reply.params,path:reply.path},doc,{during:'mesh',h_mm}):null;
  const e=new Error(t?word(t.en,t.ko):(reply.refused||fallback));e.code=reply.code;
  if(gap&&Array.isArray(reply.params.faces))e.faces=reply.params.faces.filter(f=>typeof f==='string');
  return e;
