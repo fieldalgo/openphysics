@@ -121,7 +121,8 @@ def test_a_missing_planar_face_is_patched_in_its_plane(worker):
                           {"gap_mm": 0.01, "patch_holes": True}))
     assert body["measure"]["volume"] == pytest.approx(1000.0, rel=1e-12)
     assert body["measure"]["area"] == pytest.approx(700.0, rel=1e-12)
-    assert body["repairs"] == [{"id": "repair4", "nothing": False, "method": "worker", "repaired": {
+    assert body["repairs"] == [{"id": "repair4", "nothing": False, "method": "worker", "tolerance_excused": False,
+                                "largest_tolerance_mm": None, "repaired": {
         "rebuilt": 0, "refused": 0, "sewn": 0, "healed": False, "moved_vertices": 0, "grown_vertices": 0,
         "grown_edges": 0, "largest_gap_mm": None, "patched": 1, "planar_patches": 1, "collapsed_edges": 0,
         "removed_slivers": 0}}]
@@ -235,7 +236,8 @@ def test_a_body_that_needs_nothing_is_kept(worker):
     """The closed box: the repair changes nothing and says so."""
     body = entry(replayed(worker, (DATA / "box_mm.step").read_text(encoding="utf-8"), {"gap_mm": 0.01}))
     assert body["measure"]["volume"] == pytest.approx(1000.0, rel=1e-12)
-    assert body["repairs"] == [{"id": "repair4", "nothing": True, "method": "kernel", "repaired": None}]
+    assert body["repairs"] == [{"id": "repair4", "nothing": True, "method": "kernel", "repaired": None,
+                                "tolerance_excused": False, "largest_tolerance_mm": None}]
 
 
 @pytest.mark.parametrize("key", ["short_edge_mm", "sliver_mm"])
@@ -249,13 +251,100 @@ def test_a_size_above_the_body_tolerance_is_unsupported(worker, key):
     assert 0 < params["tolerance_mm"] < 1
 
 
-def test_a_gap_sewn_above_the_body_tolerance_is_refused_invalid(worker):
+def sewn_entry(reply):
+    body = entry(reply)
+    (rep,) = body["repairs"]
+    return body, rep
+
+
+def top_face(body, z):
+    return next(f for f in body["face_table"] if abs(f["centroid_mm"][2] - z) < 1e-9)
+
+
+def test_a_gap_sewn_above_the_body_tolerance_is_excused_within_four_point_one_times(worker):
     """The box whose top lies 0.05 mm inside the walls' edges, repaired at 0.11 mm: the kernel sews the four
-    pairs and the box closes, but each sewn edge carries its gap as its tolerance, above the body's, so the
-    kernel's check fails its tolerance tests #59 and #82 and nothing else; section 5.1 refuses that as invalid
-    in this version (Q14)."""
+    pairs (each 0.05 sqrt 2 at its corner), and each sewn edge carries 4 x 0.05 mm, 2.83 times its gap. The
+    kernel's check fails only its tolerance tests #59 and #82 there, which section 5.1 excuses (Q14): the box is
+    kept, 1000 mm3, and the reply says so. The top keeps its own source through the kernel's reordering."""
     text = inset_top((DATA / "box_mm.step").read_text(encoding="utf-8"), 0.05)
-    reply = replayed(worker, text, {"gap_mm": 0.11})
+    body, rep = sewn_entry(replayed(worker, text, {"gap_mm": 0.11}))
+    assert body["measure"]["volume"] == pytest.approx(1000.0, rel=1e-12)
+    assert rep["tolerance_excused"] is True
+    assert rep["repaired"]["sewn"] == 4
+    assert rep["repaired"]["largest_gap_mm"] == pytest.approx(0.05 * math.sqrt(2), rel=1e-9)
+    assert rep["largest_tolerance_mm"] == pytest.approx(0.2, rel=1e-9)
+    assert rep["largest_tolerance_mm"] <= 4.1 * rep["repaired"]["largest_gap_mm"]
+    assert top_face(body, 5.0)["reference"] == "body3/import2/face/166"
+    assert top_face(body, 0.0)["reference"] == "body3/import2/face/154"
+
+
+def inset_cylinder(worker, g, r=5.0, h=10.0):
+    """A cylinder r x h exported by the worker as STEP, its top face bounded by its own circle of radius r - g in
+    its own plane: one curved free edge on each side, g apart."""
+    import cad_enclosure_docs as E
+    doc = cad_replay.upgrade(E.doc([E.circle("s1", "XY", 0, 0, r, "A"), E.ext("e2", "s1", "body3", "new", h)]))["document"]
+    text = cad_replay.step_export(doc)["text"]
+    ents = {int(m.group(1)): m.group(2) for m in re.finditer(r"#(\d+)=(.*?);\s*$", text, re.M)}
+    ref = lambda i: [int(x) for x in re.findall(r"#(\d+)", ents[i])]
+    face = next(i for i, b in ents.items() if b.startswith("ADVANCED_FACE('body3/e2/s1/end'"))
+    oriented = ref(ref(ref(face)[0])[0])[0]
+    edge = ref(oriented)[0]
+    curve = ref(edge)[2]
+    circle = ref(curve)[0] if ents[curve].startswith("SURFACE_CURVE") else curve
+    n = max(ents) + 1
+    ents[n] = f"CIRCLE('',#{ref(circle)[0]},{r - g!r})"
+    ents[n + 1] = f"CARTESIAN_POINT('',({r - g!r},0.0,{h!r}))"
+    ents[n + 2] = f"VERTEX_POINT('',#{n + 1})"
+    ents[n + 3] = f"EDGE_CURVE('',#{n + 2},#{n + 2},#{n},.T.)"
+    ents[oriented] = re.sub(rf"#{edge}\b", f"#{n + 3}", ents[oriented])
+    head, _, rest = text.partition("DATA;")
+    return f"{head}DATA;\n" + "".join(f"#{i}={b};\n" for i, b in sorted(ents.items())) + rest[rest.index("ENDSEC;"):]
+
+
+def test_a_sewn_curved_edge_is_excused(worker):
+    """The cylinder r 5 with its top circle 0.05 mm short: the sewn circle carries 4.006 times its gap, within
+    4.1; excused, 250 pi mm3, the top at z = 10 still the export's end face."""
+    body, rep = sewn_entry(replayed(worker, inset_cylinder(worker, 0.05), {"gap_mm": 0.11}))
+    assert body["measure"]["volume"] == pytest.approx(250 * math.pi, rel=1e-12)
+    assert rep["tolerance_excused"] is True
+    assert rep["repaired"]["largest_gap_mm"] == pytest.approx(0.05, rel=1e-9)
+    assert 4.0 * 0.05 < rep["largest_tolerance_mm"] <= 4.1 * 0.05
+    assert top_face(body, 10.0)["area_mm2"] == pytest.approx(25 * math.pi, rel=1e-9)
+
+
+def test_an_excused_body_takes_later_features_exactly(worker):
+    """After the excused repair of the inset box, a 2 mm hole cut through it by an extrusion and by a boolean
+    leaves 1000 - 5 pi exactly, and the box exported as STEP reads back at 1000 mm3."""
+    import cad_enclosure_docs as E
+    text = inset_top((DATA / "box_mm.step").read_text(encoding="utf-8"), 0.05)
+    solid = listed(worker, text)
+    sha256, size = cad_replay.text_digest(text)
+    base = cad_replay.upgrade({"format": "openphysics-cad", "version": 9, "name": "Repair", "unit": "mm", "next_id": 4,
+                               "files": [{"id": "file1", "name": "part.step", "sha256": sha256, "bytes": size, "text": text}],
+                               "workplanes": [], "commands": [{"op": "import", "id": "import2", "file": "file1", "body": "body3",
+                                                               "item": solid["item"], "occurrence": solid["occurrence"]}],
+                               "materials": [], "bodies": [], "interfaces": [], "conditions": []})["document"]
+    base["commands"].append({"op": "repair", "id": "repair4", "body": "body3", "gap_mm": 0.11})
+    base["next_id"] = 30
+    for extra in ([E.circle("sketch11", "XY", 5, 5, 1, "H"), E.ext("e12", "sketch11", "body3", "cut", 5)],
+                  [E.circle("sketch11", "XY", 5, 5, 1, "H"), E.ext("e12", "sketch11", "body13", "new", 5),
+                   {"op": "boolean", "id": "b14", "body": "body3", "operation": "cut", "tools": ["body13"]}]):
+        doc = copy.deepcopy(base)
+        doc["commands"] += extra
+        body = next(b for b in cad_replay.replay(doc)["bodies"] if b["id"] == "body3")
+        assert body["measure"]["volume"] == pytest.approx(1000 - 5 * math.pi, rel=1e-12)
+    exported = cad_replay.step_export(base)
+    assert exported["ok"], exported
+    assert entry(replayed(worker, exported["text"]))["measure"]["volume"] == pytest.approx(1000.0, rel=1e-12)
+
+
+def test_a_sewn_result_the_stitch_finds_worse_is_invalid(worker):
+    """The box with its top lifted 0.05 mm off the walls' edges: sewn at 0.05 mm the kernel's check also fails
+    its face-domain tests #70 to #72, which no excuse covers, so the stitch keeps nothing and the repair is
+    refused invalid with the check's tests in its message."""
+    from test_studio_cad_open_shells import lifted_top
+    text = lifted_top((DATA / "box_mm.step").read_text(encoding="utf-8"), 0.05)
+    reply = replayed(worker, text, {"gap_mm": 0.05})
     assert (reply["ok"], reply["code"], reply["path"], reply["params"]["reason"]) == (False, "CAD_REPAIR", "/commands/1", "invalid")
     assert reply["params"]["checks"] == ["smlib"]
-    assert set(re.findall(r"Test #(\d+)", reply["params"]["message"])) == {"59", "82"}
+    assert {"59", "70"} <= set(re.findall(r"Test #(\d+)", reply["params"]["message"]))
