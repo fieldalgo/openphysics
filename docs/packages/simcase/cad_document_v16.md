@@ -191,8 +191,10 @@ exchange (below). `names` keeps its meaning in both formats: the product names a
 (version 7 section 4); `naming` is only in `--iges-list`. The restatement puts every IGES model under one root product of its own
 (`Import`), which is not in the file: `--iges-list` leaves it out of `occurrence` and `names`, so they start at
 the file's own top product, as a STEP solid's do, and a solid in none of the file's products (402, 308) has
-`[]` for both, as a STEP solid outside every product (version 7 section 4). An import puts the root back
-before it reads the restatement; a refusal for an occurrence gives it as the document wrote it. The bodies, the product tree and the refusals therefore have the shape of STEP's
+`[]` for both, as a STEP solid outside every product (version 7 section 4). An import puts the root's index 0
+back at the head of the occurrence (the listing and the import read the same restatement); a refusal for an
+occurrence gives it as the document wrote it. A restatement whose paths do not start at that root is not one
+the worker knows and is refused with `CAD_WORKER` (it does not happen with the pinned kernel). The bodies, the product tree and the refusals therefore have the shape of STEP's
 (sections 4.1 to 4.5), and no other reader is added. What Studio accepts:
 
 | IGES | Read as |
@@ -207,7 +209,7 @@ before it reads the restatement; a refusal for an occurrence gives it as the doc
 
 Not read: levels (the directory entry's level number and 406 form 3 lists), so a body's layer is `null`.
 A 104 conic arc of form 0 (a general conic) is restated by the worker as the conic it is before the kernel
-reads the file **(the worker's preprocessing, track B)**.
+reads the file **(the worker's preprocessing, track F)**.
 
 **References.** For a solid (186), `item` is the solid's directory entry (DE) number and a face is
 referenced as `<body>/<import>/face/<n>`, n the DE number of its face entity (510), the decision on Q1. The
