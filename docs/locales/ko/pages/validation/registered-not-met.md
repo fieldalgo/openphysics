@@ -169,6 +169,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 고체의 선형 좌굴: 확립되지 않음: "크기로 −1.107 % > 0.5 %, −2.945 % > 1 %; 차수 2.754, 2.214 < 3"
 
+### [chaboche_plasticity3d.md](../packages/galerkin/chaboche_plasticity3d.md)
+
+- **항목** ([검증](../packages/galerkin/chaboche_plasticity3d.md#검증)): T3; 확인: 이어진 잔차 셋에서 추정한 뉴턴 차수, 구 n = 4; 기준: ≥ 90 %가 차수 ≥ 1.8; 측정: 24개 중 50 %, 최소 1.64; **등록했으나 미충족**
+  - **원인:** "이 배수가 1에 가깝거나 크면, 등록한 추정값은 잔차가 이미 아주 작을 때에야 2에 이릅니다"
+  - **다음 조치:** "문턱은 그대로 둡니다"
+  - **영향:** 3D Chaboche 반복 소성: 확립되지 않음: "≥ 90 %가 차수 ≥ 1.8"
+
 ### [cohesive_zone2d.md](../packages/galerkin/cohesive_zone2d.md)
 
 - **항목** ([검증 결과](../packages/galerkin/cohesive_zone2d.md#검증-결과)): 기준: D3 DCB 전파 대 같은 메시 LEFM, n_t = 8/16; 등록값: ≤ 2 %; 결과: 2.25 % / 0.57 %; 판정: 등록, 미충족(n_t = 8)

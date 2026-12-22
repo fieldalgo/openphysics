@@ -467,6 +467,14 @@ def _finite_strain_j2_plasticity_3d():
         load_factors=[1.0])
 
 
+def _chaboche_plasticity_3d():
+    from galerkin.chaboche_plasticity3d import solve_chaboche_plasticity_3d
+    _, kwargs = _j2_plasticity_3d()
+    kwargs = {name: value for name, value in kwargs.items() if not name.endswith("hardening_modulus")}
+    return solve_chaboche_plasticity_3d, kwargs | dict(back_stress_modulus=[1e10], back_stress_recovery=[100.],
+                                                       isotropic_saturation_stress=1e7, isotropic_saturation_rate=10.)
+
+
 def _j2_plasticity_3d():
     from galerkin.mesh3d import box_mesh
     from galerkin.plasticity3d import solve_j2_plasticity_3d
@@ -2120,6 +2128,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.non_newtonian:ArrheniusShift": _law(
                     "ArrheniusShift", activation_temperature=1000.0, reference_temperature=300.0),
                 "galerkin.plasticity3d:solve_j2_plasticity_3d": _j2_plasticity_3d,
+                # Chaboche plasticity (2026-12-22)
+                "galerkin.chaboche_plasticity3d:solve_chaboche_plasticity_3d": _chaboche_plasticity_3d,
                 # finite-strain J2 plasticity (2026-12-22)
                 "galerkin.finite_strain_plasticity3d:solve_finite_strain_j2_plasticity_3d": _finite_strain_j2_plasticity_3d,
                 "galerkin.thermoelasticity:TemperatureSnapshot": _snapshot,
