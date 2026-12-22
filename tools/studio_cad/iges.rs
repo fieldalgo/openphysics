@@ -549,6 +549,16 @@ pub fn list(raw: &[u8]) -> Result<Value, Error> {
                 Some((de, _)) => {
                     s["item"] = json!(de);
                     s["naming"] = json!("de");
+                    // cad_document_v16.md section 4.5: a face colour names its face as the solid's naming
+                    // does, here the face's 510 DE (from the translation's face, by the translated item)
+                    let names = face_names(&prepared, item);
+                    if let Some(colours) = s["face_colors"].as_array_mut() {
+                        for c in colours {
+                            if let Some(de) = c["face"].as_u64().and_then(|f| names.get(&f)) {
+                                c["face"] = json!(de);
+                            }
+                        }
+                    }
                 }
                 None => s["naming"] = json!("translation"),
             }
