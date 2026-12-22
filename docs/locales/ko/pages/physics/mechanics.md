@@ -21,6 +21,7 @@
 - [응력 이력의 피로 수명: rainflow 세기와 Miner 손상](../packages/galerkin/fatigue.md)
 
 - [첫 열탄성 해석: 열전도에서 역학으로](../packages/galerkin/thermoelastic_tutorial.md)
+- [첫 배치 최적화: 단단한 외팔보](../packages/galerkin/topology_optimization_tutorial.md)
 
 ## 실행 경로와 한계
 
