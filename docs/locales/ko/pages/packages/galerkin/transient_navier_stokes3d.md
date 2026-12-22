@@ -59,6 +59,10 @@ result.velocity[-1], result.pressure[-1], result.wall_force["y0"][-1]
   - 태그의 지정 성분에서 일관 반력 `M du/dt + A u + C(u) u + B^T p - f`를 더한 값에 부호를 바꾼 것입니다.
   - 두 태그가 공유하는 절점은 둘 다에 들어갑니다. 그래서 모서리를 공유하는 태그들의 합은 합집합의 힘과 다릅니다.
     합집합의 힘이 필요하면 그 합집합을 한 태그로 지정하십시오.
+- `volumetric_flow_rate`: 메시의 면 태그마다 `(S+1,)`, 단위 m³/s. `time[0]`을 포함한 모든 시각의 바깥 방향 유량
+  `∫ u · n dA`입니다. 측정(2026-12-22 등록, `tests/galerkin/test_transient_navier_stokes_boundary_fields.py`): 면별
+  Beltrami 정확 유량 대비 `4 → 8`에서 차수 4.01(오차 `3.10e-4` → `1.92e-5`, 기준 `>= 2.8`), `x`에 선형인 속도
+  `u = (a + b x, -b y/2, -b z/2)`에서 `1e-12` 안에서 정확.
 - `newton_residuals` `(S,)`: 단계마다의 최종 정규화 잔차.
 - `iteration_count`: 모든 단계의 Newton 풀이 수.
 

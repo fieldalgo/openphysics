@@ -34,6 +34,14 @@ from galerkin.transient_navier_stokes import solve_transient_navier_stokes
 - `edges`.
 - `pressure` `(S, N)`. **`pressure[k]`는 `time[k+1]`의 압력**입니다. `time[0]`에는 속도만 주어지므로 압력을 정의하지
   않습니다.
+- `wall_force_per_depth`: `prescribed_velocity` 태그마다 `(S, 2)`, 단위 N/m.
+  - `time[k+1]`에서 유체가 그 경계 부분에 주는 깊이 1 m당 힘입니다.
+  - 태그 변의 속도 자유도(절점과 변 중점)에서 일관 반력 `M du/dt + A u + C(u) u + B^T p - f`를 더한 값에 부호를
+    바꾼 것으로, 3D `wall_force`와 같습니다.
+  - 두 태그가 공유하는 자유도(모서리 절점)는 둘 다에 들어갑니다. 그래서 모서리에서 만나는 태그들의 합은 합집합의
+    힘과 다릅니다. 합집합의 힘이 필요하면 그 합집합을 한 태그로 지정하십시오.
+- `volumetric_flow_rate_per_depth`: 메시의 경계 변 태그마다 `(S+1,)`, 단위 m²/s. `time[0]`을 포함한 모든 시각의
+  바깥 방향 유량 `∫ u · n ds`이며, P2 속도에 대해 정확히 적분합니다.
 - `newton_residuals` `(S,)`: 단계마다의 최종 정규화 잔차.
 - `iteration_count`: 모든 단계의 Newton 풀이 수.
 
@@ -63,6 +71,15 @@ from galerkin.transient_navier_stokes import solve_transient_navier_stokes
 | Jacobian 대 중앙차분; 단계마다의 잔차 | `1e-10` | 통과 |
 | 충격 출발 뚜껑 구동 공동, Re 100, `16 × 16`, `0.05` 간격 20단계, 같은 메시에서 독립 scikit-fem 풀이의 저장값과 비교(맹검 계산, 양쪽 Newton `1e-12`; `tests/galerkin/test_crosscheck_skfem_transient_navier_stokes.py`) | `t = 1`의 속도와 꼭짓점 압력이 `max(1e-10, 10 ×` 두 반올림 바닥`)` = `1e-10` 안 | 속도 `5.22e-14`, 압력 `9.11e-15` |
 | 거부, Newton 실패 | 지정한 오류 | 통과 |
+
+두 경계 필드는 2026-12-22 코드보다 먼저 등록했습니다(`tests/galerkin/test_transient_navier_stokes_boundary_fields.py`).
+
+| 사례 | 기준 | 측정 |
+|---|---|---|
+| `wall_force_per_depth` 대 Taylor–Green 와류의 변별 정확값 `-∮ σ n ds`(`T`), `n = 16 → 32`(`dt`는 공간 차수와 같음) | 차수 `>= 1.8` | 3.01(오차 `1.58e-4` → `1.96e-5`) |
+| `volumetric_flow_rate_per_depth` 대 변별 정확 유량, Taylor–Green, `n = 16 → 32` | 차수 `>= 2.8` | 4.00(오차 `5.17e-7` → `3.23e-8`) |
+| `x`에 선형인 정상 속도 `u = (a + b x, -b y)`를 모든 변에 지정(P2 공간 안) | 변마다 유량이 정확 유량과 최대값의 `1e-12` 안에서 일치 | 통과 |
+| 태그별 힘 대 지정 자유도 전체의 반력(태그가 공유하는 모서리 절점은 한 번만) | 반력 크기 합의 `1e-12`(전체 값 자체는 대칭으로 약 `1e-15`) | 통과 |
 
 공간 차수 시험은 한 코어에서 약 한 시간 걸리고, 거의 전부가 181단계인 `n = 64`입니다.
 `OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1`일 때만 정의되며, main 전용 job `galerkin-order-gates`가 main push마다와
