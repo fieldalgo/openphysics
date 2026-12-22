@@ -171,6 +171,18 @@ hand-over is for an `open_solid` only: a `surface_model` declares no solid, so i
 with `open` whatever follows, and no `repair` is offered for it. A face set with no shell at all is a
 `surface_model`.
 
+**A closed solid refused for its gaps (draft).** A closed solid that version 7's import repair (0.001 mm)
+leaves failing only the kernel's tests of gaps and tolerances (the tolerance-bound and gap tests of edges and
+vertices; track F names their numbers from the kernel's check) is handed to a `repair` the same way: where
+the first command after the `import` that names its body is a `repair`, the import's `invalid` refusal is
+deferred and the `repair` closes the body or is refused with its own reason. No test is relaxed: the
+repaired body passes the kernel's whole check (with section 5.1's excuse, Q14, where the repair sewed), or
+the refusal is the import's own `invalid`, as without the `repair`. A solid that also fails another test
+(a self-intersection, a cusp, a face of no area) is refused `invalid` on import as before. Without a
+`repair`, nothing changes, byte for byte. The listing calls such a solid repairable, with the gap, only
+when the worker measured that gap (track E's NIST FTC-11 AP242 edition 2: gaps of 0.0025 to 0.00375 mm,
+closed by a repair at 0.01 mm).
+
 **Faces that share an edge with a solid.** Where the reader gives no solid at all (version 7's `empty`)
 and the file's faces have edges each used by three or more faces, the faces could not be split into shells,
 so a solid and a face beside it that shares its edges (a fill or construction surface) came in as one face
