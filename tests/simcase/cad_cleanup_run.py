@@ -43,6 +43,17 @@ def near(got, want, rel=1e-9, abs_=0.0):
     return got is not None and abs(got - want) <= max(abs_, rel * abs(want))
 
 
+def in_band(got, want):
+    """A registered value: None, {"value", "abs"}, or {"min", "max", "float_slack"} (an estimate rounded up)."""
+    if want is None:
+        return got is None
+    if got is None:
+        return False
+    if "min" in want:
+        return want["min"] - want["float_slack"] <= got <= want["max"] + want["float_slack"]
+    return abs(got - want["value"]) <= want["abs"]
+
+
 def within(got, lo, hi, slack=1e-9):
     return got is not None and lo * (1 - slack) <= got <= hi * (1 + slack)
 
@@ -97,9 +108,7 @@ def check_listing(cid, sol, e):
             out.append((key, sol.get(key) == e[key], sol.get(key)))
     for key in ("largest_gap_mm", "repairable_at_mm"):
         if key in e and not isinstance(e[key], str):
-            want = e[key]
-            ok = sol.get(key) is None if want is None else near(sol.get(key), want["value"], 0, want["abs"])
-            out.append((key, ok, sol.get(key)))
+            out.append((key, in_band(sol.get(key), e[key]), sol.get(key)))
     if "loops" in e and e["loops"] is not None:
         loops = sol.get("loops") or []
         out.append(("loops.count", len(loops) == e["loops"]["count"], len(loops)))
@@ -224,7 +233,8 @@ def cr2():
         ("pointer", r.get("path") == "/commands/1", r.get("path")),
         ("free_edges", p.get("free_edges") == 8, p.get("free_edges")),
         ("largest_gap", near(p.get("largest_gap_mm"), 0.01, 0, 1e-6), p.get("largest_gap_mm")),
-        ("repairable_at", near(p.get("repairable_at_mm"), 0.01, 0, 1e-6), p.get("repairable_at_mm")),
+        ("repairable_at", in_band(p.get("repairable_at_mm"), C["CR2"]["expect"]["params"]["repairable_at_mm"]),
+         p.get("repairable_at_mm")),
         ("measured_on", p.get("measured_on") in ("result", "import"), p.get("measured_on")),
     ]
 
