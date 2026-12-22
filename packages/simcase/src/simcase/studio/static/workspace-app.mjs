@@ -135,7 +135,7 @@ function active(){return ['Electric currents',...(state.heat?['Heat transfer']:[
 // ---- Steady heat plate: a form over the public thermal.steady2d routes (thermal.js controller). ----
 const HEAT_NODES=['Geometry','Materials','Heat transfer','Mesh','Study'];
 const heatDrafts=new Map();let heatSide='left',heatField='temperature',heatArrows=true,heatRun=null,heatState={supported:false,busy:false,error:null,result:null},heatProbe=null,heatResize=null;
-async function studioRequest(method,url,body,{signal}={}){const response=await fetch(url,method==='GET'?{signal}:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal});let reply;try{reply=await response.json();}catch{throw new Error('Use the Studio server for heat and Joule calculations. Response is not JSON.');}if(!response.ok)throw new Error(reply.error?.message||reply.detail||('HTTP '+response.status));return reply;}
+async function studioRequest(method,url,body,{signal,headers={}}={}){const response=await fetch(url,method==='GET'?{signal}:{method,headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body),signal});let reply;try{reply=await response.json();}catch{throw new Error('Use the Studio server for heat and Joule calculations. Response is not JSON.');}if(!response.ok)throw new Error(reply.error?.message||reply.detail||('HTTP '+response.status));return reply;}
 // stage 8: the CAD requests that wait on the worker (replay, solid list, STEP export, mesh), shown with their seconds
 // and limit once they take long, and stoppable (workspace-cad-task.mjs)
 const cadTasks=createCadTasks({send:studioRequest,word:(en,ko)=>document.documentElement.lang==='ko'?ko:en});

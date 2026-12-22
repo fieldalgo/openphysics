@@ -1267,13 +1267,14 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       if (p.reason === 'timeout') return pair('The CAD worker did not answer in time (it may take 20 s plus 3 s per MiB of file text), so the request was stopped. A large STEP file or a dense solid can take long; try a smaller file or fewer solids. The model is unchanged.',
         'CAD 작업기가 제때 답하지 않아(20 s에 파일 텍스트 MiB당 3 s까지) 요청을 멈췄습니다. 큰 STEP 파일이나 촘촘한 솔리드는 오래 걸릴 수 있습니다. 더 작은 파일이나 더 적은 솔리드로 해 보세요. 모델은 바뀌지 않았습니다.', false);
       return pair('The CAD worker could not build the model.', 'CAD 작업기가 모델을 만들지 못했습니다.');
-    // stage 8 (workspace-cad-task.mjs): the user stopped waiting. The page changed nothing; the server's worker may
-    // still be busy with the request until it ends or reaches its limit
+    // stage 8 (workspace-cad-task.mjs): the user stopped the request. The page changed nothing. params.stopped: the
+    // server ended the worker; otherwise it may still be busy with the request until it ends or reaches its limit
     case 'CAD_CANCELLED': {
       const after = Number.isFinite(p.elapsed_s) ? [` after ${p.elapsed_s} s`, `(${p.elapsed_s} s 뒤)`] : ['', ''];
       const done = p.kind === 'list' ? ['Nothing was imported.', '아무것도 가져오지 않았습니다.'] : p.kind === 'export' ? ['No file was written; the model is unchanged.', '파일을 쓰지 않았고 모델은 바뀌지 않았습니다.'] : ['The model is unchanged.', '모델은 바뀌지 않았습니다.'];
       const busy = Number.isFinite(p.limit_s) ? [` The CAD worker may still finish this work in the background, for at most ${p.limit_s} s from when it started; until then a new CAD request may be refused as busy.`,
         ` CAD 작업기는 이 일을 뒤에서 마저 할 수 있으며, 시작부터 최대 ${p.limit_s} s까지입니다. 그동안 새 CAD 요청은 작업기가 사용 중이라며 거부될 수 있습니다.`] : ['', ''];
+      if (p.stopped === true) return pair(`Stopped the CAD worker${after[0]}. ${done[0]}`, `CAD 작업기를 멈췄습니다${after[1]}. ${done[1]}`, false);
       return pair(`Stopped waiting for the CAD worker${after[0]}. ${done[0]}${busy[0]}`, `CAD 작업기 기다리기를 멈췄습니다${after[1]}. ${done[1]}${busy[1]}`, false);
     }
     case 'CAD_BUSY':
