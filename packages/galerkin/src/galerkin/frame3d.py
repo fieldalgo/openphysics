@@ -31,7 +31,7 @@ import scipy.sparse as sp
 
 from .core.checks import contains_live
 from ._public import ResultSurface, refuse_text
-from ._plate_common import _compensated_residual
+from ._plate_common import refine
 from ._structural_eigen import lowest_modes
 
 __all__ = ["COMPONENTS", "Section", "rectangle_section", "circle_section", "tube_section", "i_section",
@@ -828,32 +828,6 @@ def _internal(fe, q, s):
     return np.vstack([f, m])
 
 
-def _refined(solve, kff, rhs, steps=3):
-    """solve(rhs) refined as ``galerkin._plate_common.solve_refined`` refines: up to ``steps`` rounds with the
-    working-precision residual while it falls, then up to ``steps`` rounds with a compensated (twice working
-    precision) residual while the correction shrinks, so the result does not depend on the BLAS kernel."""
-    x = solve(rhs)
-    r = rhs - kff @ x
-    norm = np.linalg.norm(r)
-    for _ in range(steps):
-        x_new = x + solve(r)
-        r_new = rhs - kff @ x_new
-        norm_new = np.linalg.norm(r_new)
-        if not norm_new < norm:
-            break
-        x, r, norm = x_new, r_new, norm_new
-    previous = np.inf
-    for _ in range(steps):
-        dx = solve(_compensated_residual(kff, x, rhs))
-        size = np.linalg.norm(dx)
-        if not size < previous:
-            break
-        x, previous = x + dx, size
-        if size <= 1e-17 * np.linalg.norm(x):
-            break
-    return x
-
-
 def _static(model, held, prescribed, loads, stations):
     k = model.assemble(0)
     f = loads.vector(model)
@@ -866,7 +840,7 @@ def _static(model, held, prescribed, loads, stations):
     rhs = f[free] - k[free][:, fixed] @ value[fixed]
     solve, _, _ = _factor(kff, free_index, model)
     if solve is not None:
-        u[free] = _refined(solve, kff, rhs)
+        u[free] = refine(solve, kff, rhs)
     residual = k @ u - f
     n = model.n
     disp = np.zeros((n, 3))

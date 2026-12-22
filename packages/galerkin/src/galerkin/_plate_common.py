@@ -289,6 +289,32 @@ def _compensated_residual(matrix, x, rhs):
     return s + c
 
 
+def refine(solve, matrix, rhs, steps=3):
+    """``solve(rhs)`` with iterative refinement: up to ``steps`` rounds with the working-precision residual (stops
+    when the residual stops falling), then up to ``steps`` rounds with a compensated residual, stopping when the
+    correction stops shrinking. ``solve`` applies an approximate inverse of ``matrix``."""
+    x = solve(rhs)
+    r = rhs - matrix @ x
+    norm = np.linalg.norm(r)
+    for _ in range(steps):
+        x_new = x + solve(r)
+        r_new = rhs - matrix @ x_new
+        norm_new = np.linalg.norm(r_new)
+        if not norm_new < norm:
+            break
+        x, r, norm = x_new, r_new, norm_new
+    previous = np.inf
+    for _ in range(steps):
+        dx = solve(_compensated_residual(matrix, x, rhs))
+        size = np.linalg.norm(dx)
+        if not size < previous:
+            break
+        x, previous = x + dx, size
+        if size <= 1e-17 * np.linalg.norm(x):
+            break
+    return x
+
+
 def solve_refined(matrix, rhs, steps=3):
     """Sparse LU solve with iterative refinement.
 
@@ -300,23 +326,4 @@ def solve_refined(matrix, rhs, steps=3):
     1000); the compensated residual takes it to the error of the assembled system itself.
     """
     lu = spla.splu(matrix)
-    x = lu.solve(rhs)
-    r = rhs - matrix @ x
-    norm = np.linalg.norm(r)
-    for _ in range(steps):
-        x_new = x + lu.solve(r)
-        r_new = rhs - matrix @ x_new
-        norm_new = np.linalg.norm(r_new)
-        if not norm_new < norm:
-            break
-        x, r, norm = x_new, r_new, norm_new
-    previous = np.inf
-    for _ in range(steps):
-        dx = lu.solve(_compensated_residual(matrix, x, rhs))
-        size = np.linalg.norm(dx)
-        if not size < previous:
-            break
-        x, previous = x + dx, size
-        if size <= 1e-17 * np.linalg.norm(x):
-            break
-    return x
+    return refine(lu.solve, matrix, rhs, steps)
