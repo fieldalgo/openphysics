@@ -283,6 +283,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The interpolation error on the aligned mesh is much smaller than on the uniform one, while the discrete error, set by where the discrete stick boundary lands, is not."
   - **Next action:** not documented
   - **Impact:** Frictionless contact of planar elastic bodies: not established: "**Discrete over interpolation error.** The ratio is 5–13 at k ≥ 1. Expected: 1.0–1.6"
+- **Item** ([Limits of large sliding](../packages/galerkin/contact2d.md#limits-of-large-sliding)): - **The bulk and the contact measure lengths differently.** The bulk is linearised on the reference mesh, so the exact small-strain solution transmits the same traction per reference length on both sides of the interface. The pairing in the current configuration transmits the same force per current length. When the two surfaces stretch by different amounts, the two differ by the relative stretch (1 + ε_master)/(1 + ε_slave). For the two materials of the patch test below that is 3.1e-4, and the patch is not reproduced to 1e-9 (P1, registered, not met). With equal surface strains the patch is exact.
+  - **Cause:** "When the two surfaces stretch by different amounts, the two differ by the relative stretch (1 + ε_master)/(1 + ε_slave)."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "the patch is not reproduced to 1e-9"
+- **Item** ([Validation of large sliding](../packages/galerkin/contact2d.md#validation-of-large-sliding)): Criterion: P1 displacement, stress and multipliers exact; Registered: 1e-9 at every T, path and single step, 0° and 30°; Result: **registered, not met**: displacement 3.5e-5, stress 2.7e-4, multipliers 2.6e-4 (against P/(1 + ε_xx,slave))
+  - **Cause:** "The displacement error is at most 3.5e-5 of the largest displacement, which is below the relative stretch mismatch of the two surfaces, 3.1e-4."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "P1 displacement, stress and multipliers exact; Registered: 1e-9 at every T, path and single step, 0° and 30°"
 
 ### [contact3d.md](../packages/galerkin/contact3d.md)
 
