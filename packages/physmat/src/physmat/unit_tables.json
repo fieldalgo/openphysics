@@ -3270,6 +3270,7 @@
   "bending_stiffness": "bending_stiffness",
   "bias_step": "bias_step",
   "biot_coefficient": "biot_coefficient",
+  "blocking_resistance": "blocking_resistance",
   "body_force_density": "body_force_density",
   "bond_force": "bond_force",
   "box_size": "box_size",
