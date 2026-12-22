@@ -1454,7 +1454,7 @@ save (stage 5a, `R2`, `V2`), an electric sweep and an MSH export (stage 6c,
 `SW8`, `EX1`), the replay-time cases `X3t` (NIST CTC-05 replayed for meshing at h 8 mm within an
 absolute 16.75 s, stage 7c) and `LM5` (the F = 400 model), the stage 7c contact cases of
 `test_cad_stage7c_contacts.py` (RC1 to RC13b, 21 tests), the removal of flat tetrahedra
-(`test_studio_cad_flat.py`, 11 tests, one of them to the last bit), the stage 7d transfer cases `TR1`, `TR3a`, `TR6`,
+(`test_studio_cad_flat.py`, 14 tests, one of them to the last bit), the stage 7d transfer cases `TR1`, `TR3a`, `TR6`,
 `TR7` and `TR8` of `test_cad_transfer_runner.py` (an interpolation, a conservative projection, nodes outside the
 source mesh within the limit, the `CAD_TRANSFER` refusal, version 14 records to the bit), the 172 broken STEP and
 IGES files of `test_studio_cad_broken_files.py` (4 tests, against the answers recorded on Linux), the unit and size
