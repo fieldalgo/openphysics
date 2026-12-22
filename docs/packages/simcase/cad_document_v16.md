@@ -962,7 +962,11 @@ to the bit:
   work scales). Track C measures the ratios on the registered order 2 cases before they are wired; if a
   ratio exceeds 10⁻⁹ there, the threshold comes back to the coordinator with the measurements, and it is
   not changed here.
-- **Summary.** The run's summary and the record's `study` echo `element_order` when the document gives it.
+- **Summary.** The run's summary (`cadRecordSummary` and `cad_sweep.record_summary`) echoes `element_order`
+  as its first pair, `["element_order", n]` without a unit, when the run's study in the record's `document`
+  has the key: a written 1 echoes 1, an absent key echoes nothing, so the summaries of existing runs do not
+  change. The record adds no key: its `document` holds the study as written, and its `study` stays the
+  study's ID.
 
 ### 15.6 Size and memory
 
