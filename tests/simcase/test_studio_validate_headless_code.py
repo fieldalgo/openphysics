@@ -23,7 +23,8 @@ HEADLESS = {"thermal_slab": "thermal.steady2d", "transient_thermal_regions": "th
             "random_vibration_cantilever": "mechanics.random_vibration3d",
             "thermoelectric_generator_leg": "thermoelectric.steady3d",
             "thermoelectric_pulse_cooling": "thermoelectric.transient3d",
-            "semiconductor_pn_diode": "semiconductor.steady2d"}
+            "semiconductor_pn_diode": "semiconductor.steady2d",
+            "explicit_sphere_indentation": "mechanics.explicit_dynamics3d"}
 
 
 @pytest.fixture(scope="module")
