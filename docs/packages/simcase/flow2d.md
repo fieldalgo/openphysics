@@ -135,9 +135,9 @@ minimum and maximum pressure, the outward volumetric flow rate through every bou
 (`volumetric_flow_rate_per_depth` in m²/s with `volumetric_flow_rate` for the depth; m³/s over the
 revolution on an axisymmetric component), the minimum and maximum wall shear stress along each
 prescribed-velocity name (`wall_shear_stress_range`, Pa), the viscous dissipation, and on an
-axisymmetric component the axial `reaction_force` per prescribed name. Studio does not open these
-documents (its heat routes answer `unsupported_physics`; its 3D run "does not take flow.stokes2d
-documents yet"), and `export_fields` refuses the layout by name.
+axisymmetric component the axial `reaction_force` per prescribed name. Studio runs these documents on
+its [2D physics](workspace.md#2d-physics) page (edit, run, Cancel, field maps, arrows, streamlines, boundary flow
+rates and forces), and `export_fields` refuses the layout by name.
 
 ## Validation (2026-12-15)
 
@@ -149,7 +149,7 @@ Registered before the implementation, with an addendum for the corner split;
 | F1: `run` against a direct galerkin call on the mesh `run` passed, with the test's own arguments and corner callbacks; SHA-256 of velocity and pressure | equal: the channel and the pipe |
 | F2: closed forms P2–P1 holds exactly, to 1e-10 of their scales: planar Couette with end tractions ±μU/H (velocity, pressure, flow rate UH/2, wall shear μU/H); hydrostatic box, planar and axisymmetric (zero-mean pressure −ρg(y − ȳ)); axisymmetric rigid translation; key order on a driven lid | met |
 | F3: each refusal above (the engine not called before the solve); a nonzero net flux through a closed boundary, real input | met |
-| F4: Studio routes and VTU export refuse as described | met |
+| F4: Studio routes and VTU export refuse as described | met (2026-12-15; since 2026-12-22 Studio runs these documents on its 2D physics page) |
 | F5: both shipped documents at ten sizes solve; the count equals the test's own count; none remains; region areas kept to 1e-12; Couette exact on a mesh with 16 split triangles | met; counts channel 2, 1, 2, 0, 2, 2, 2, 2, 2, 2 and pipe 0, 1, 1, 0, 1, 1, 1, 0, 0, 1 (1 mm to 0.2 mm) |
 
 The Navier–Stokes type (`tests/simcase/test_flow2d_navier_stokes.py`): F1 bit equality for the channel with
@@ -168,4 +168,5 @@ result bit for bit; the split leaves the region mesh unsplit; two runs give the 
   position-dependent values (constants only); no outlet backflow treatment.
 - P2 velocity on straight-sided triangles: a curved boundary is its polygon.
 - The wall shear is galerkin's value at the edge midpoints; the summary gives its range, not a force.
-- Not in Studio, multiphysics documents, the shape derivative or VTU export.
+- Not in multiphysics documents, the shape derivative or VTU export. Studio runs them on its
+  [2D physics](workspace.md#2d-physics) page.
