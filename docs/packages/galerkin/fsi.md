@@ -200,6 +200,13 @@ of the scheme's own exact recurrence range from −2.24 to 1.00 over these 20 st
 - At ωΔt = 20 the exact spectral radius is 0.89 (ρ∞ = 0.8) and 0.61 (ρ∞ = 0.5): far from ρ∞, through the finite
   ωΔt alone. The solid follows the recurrence there to 4e-9.
 
+Post hoc check, in place of the band: the solid follows the exact recurrence to 1e-4 at ρ∞ = 0.8 and 0.5 and
+ωΔt = 1000 and 20, and the exact spectral radius at ωΔt = 1000 is within ±0.03 of ρ∞. **Met.**
+- What a user means by damping, the decay of the mode per step over 50 steps (not asserted): 0.838 at ρ∞ = 0.8 and
+  ωΔt = 1000, equal to the exact recurrence's; Newmark 0.9996.
+- At ρ∞ = 0.5 the mode reaches the solid's stopping level, about 3e-6 of its start, within 50 steps. From there the
+  measured decay stalls (0.77 against the exact 0.54), and over 200 steps it stalls for both ρ∞.
+
 ## Transient coupling
 
 `solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youngs_modulus,
