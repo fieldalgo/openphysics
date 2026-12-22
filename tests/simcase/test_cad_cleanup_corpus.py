@@ -252,7 +252,7 @@ def test_defeature_volumes():
     assert CASES["CD5"]["expect"]["volume_mm3"]["value"] == pytest.approx(
         plate_volume(everything - {("hole", 4.0)}), rel=1e-11)
     assert CASES["CD7"]["expect"]["volume_mm3"]["value"] == pytest.approx(plate_volume(), rel=1e-11)
-    chamfer = CASES["CD3"]["expect"]["chamfers_mm 1.5"]["groups_removed"][0]["size_mm"]["value"]
+    chamfer = CASES["CD3"]["expect"]["chamfers_mm 1.5"]["groups"][0]["size_mm"]["value"]
     assert chamfer == pytest.approx(math.dist((59, 0), (60, 1)), abs=1e-11) and 1.4 < chamfer < 1.5
     diagonal = CASES["CD1"]["setup"]["body"]["diagonal_mm"]
     assert diagonal == pytest.approx(math.dist((0, 0, 0), (60, 40, 5)), rel=1e-11) and 72 < diagonal < 80

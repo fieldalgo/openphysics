@@ -57,6 +57,11 @@
 응답이 준 크기 안의 묶음만 적습니다(지운 것이든 남긴 것이든). 넷 모두 등록한 해석과 같아서 기대값은 바뀌지 않았습니다. CD1의 문구만
 크기 밖의 묶음은 응답에 없다고 고쳤습니다.
 
+**`cac40af20`에 맞춘 수정**(트랙 A의 검토, 2026-12-22): 응답 키를 계약의 자리로 옮겼습니다(`bodies[i].repairs[j]`의 `nothing`,
+`method`, `repaired.patched`, `tolerance_excused`, `largest_tolerance_mm`; `bodies[i].defeatures[j].groups`의 `kept`와
+`params` `{"tangent_deg": 0.5, "axis_point": 0.5}`; repair `open`의 `measured_on`). IO4와 CR5는 이제 구멍 폭 10 mm(G2)를
+판정합니다. 등록된 값은 바뀌지 않았습니다.
+
 ## 사례
 
 | 사례 | 상태 | 제목 | 기준 | 시스템 | 기대 | 계약 빈틈 |
@@ -64,14 +69,14 @@
 | IO1 | 등록 | 닫힌 정육면체는 열린 껍질 다섯 키가 null | 파일 | Linux, macOS, Windows | 닫힌 솔리드 하나, 다섯 키 모두 null | — |
 | IO2 | 등록 | 윗면을 0.01 mm 띄우면 자유 모서리 8, 평면 고리 2, 틈 0.01 mm | 파일 | Linux, macOS, Windows | `open_solid`, 자유 모서리 8, 4모서리·40 mm·평면 고리 2, 최대 틈과 추정값 0.01 mm(1e-6 mm), 가져오기는 같은 키로 `CAD_IMPORT` `open`, 나열된 추정값으로 `repair`하면 닫힘: 면 6, 1000 ≤ V ≤ 1001 mm³, 600 ≤ A ≤ 600.4 mm² | G1 |
 | IO3 | 등록 | 기운 윗면(틈 0.02–0.05 mm)의 최대 틈은 0.05 mm | 파일 | Linux, macOS, Windows | 자유 모서리 8, 40·40.00009 mm 평면 고리, 최대 틈과 추정값 0.05 mm, 그 값의 `repair`로 닫힘, 1000 ≤ V ≤ 1005 mm³ | G1 |
-| IO4 | 등록 | 윗면이 없으면 자유 모서리 4, 평면 고리 1, 봉합 추정 없음 | 파일 | Linux, macOS, Windows | `open_solid`, 자유 모서리 4가 평면 40 mm 고리 하나, `repairable_at_mm` null, `largest_gap_mm`은 기록만(G2), 가져오기는 `open` | G2 |
+| IO4 | 등록 | 윗면이 없으면 자유 모서리 4, 평면 고리 1, 봉합 추정 없음 | 파일 | Linux, macOS, Windows | `open_solid`, 자유 모서리 4가 평면 40 mm 고리 하나, `repairable_at_mm` null, `largest_gap_mm`은 구멍 폭 10 mm(G2, v16 4.4), 가져오기는 `open` | G2 |
 | IO5 | 등록 | 표면 모델로 선언된 다섯 면은 `surface_model` | 파일 | Linux, macOS, Windows | `surface_model`, 나머지 네 키 null | — |
 | IO6 | 등록 | 윗면을 0.5 mm 띄우면 추정 0.5 mm, 그 값의 `repair`로 닫힘 | 파일 | Linux, macOS, Windows | 자유 모서리 8, 최대 틈과 추정값 0.5 mm, 그 값의 `repair`로 닫힘: 1000 ≤ V ≤ 1050 mm³, 600 ≤ A ≤ 620 mm² | G1 |
 | CR1 | 등록 | 0.02 mm `repair`가 0.01 mm 틈을 꿰매고 면 출처는 유지 | 파일, 구성 | Linux, macOS, Windows | 닫힘·유효, 면 6이 파일 출처 유지, 1000 ≤ V ≤ 1001 mm³, 600 ≤ A ≤ 600.4 mm², 응답에 `repaired`, 두 재생 동일 | — |
 | CR2 | 등록 | 0.005 mm `repair`는 0.01 mm 틈을 못 닫아 `open`으로 거부 | 파일, 구성 | Linux, macOS, Windows | `repair` 명령 위치에 `CAD_REPAIR` `open`, `params` 자유 모서리 8, 틈과 추정 0.01 mm, 모델은 편집 가능 | G1 |
 | CR3 | 등록 | `gap_mm` 한계: 1 mm는 받고 0과 1 mm 초과는 거부 | 파일, 구성 | Linux, macOS, Windows | `gap_mm` 1은 0.5 mm 파일을 닫음, 0·1.0000001·1.5는 `CAD_RANGE` | — |
 | CR4 | 등록 | `patch_holes`가 빠진 평면을 메우고 부피·면적이 정확 | 파일, 구성 | Linux, macOS, Windows | 닫힘·유효, V 1000 mm³·A 600 mm²(1e-9), 상자 정확, `patched` 1, 덧댄 면 출처 `<repair>/patch/0`, 참조 `<body>/<repair>/patch/0`, z = 10 mm 평면, 100 mm² | G3 |
-| CR5 | 등록 | `patch_holes` 없이 빠진 면은 `open` | 파일, 구성 | Linux, macOS, Windows | `CAD_REPAIR` `open`, 자유 모서리 4, 추정 null | — |
+| CR5 | 등록 | `patch_holes` 없이 빠진 면은 `open` | 파일, 구성 | Linux, macOS, Windows | `CAD_REPAIR` `open`, 자유 모서리 4, 최대 틈 10 mm, 추정 null, `measured_on` 있음 | — |
 | CR6 | 등록 | 닫힌 정육면체는 할 일 없음: 유지, `nothing` true | 파일, 구성 | Linux, macOS, Windows | 유지, `nothing` true, V 1000 mm³(1e-12), 출처 그대로, 짧은 모서리·조각 0을 줘도 같음 | — |
 | CR7 | 등록 | 허용 오차를 넘는 `short_edge_mm`·`sliver_mm`는 `unsupported` | 파일, 구성 | Linux, macOS, Windows | 각각 `CAD_REPAIR` `unsupported`, `params` 키, 값 1, 몸체 허용 오차 | — |
 | CR8 | 등록 | 덧댄 면을 통한 열: 정육면체를 지나는 10 W가 정확 | 파일, 구성, 닫힌 꼴 | Linux, macOS, Windows | 덧댄 면 400 K, 밑면 300 K, k 10 W/(m K): 10 W(1e-9), T = 300 + 10 z/mm K | — |
