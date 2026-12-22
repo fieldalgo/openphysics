@@ -226,7 +226,10 @@ class CurrentDistributionResult(ResultSurface):
     -> (N,) mol/m^3 (the eliminated species included). inward_current_per_depth: edge tag -> the current entering
     the domain through it, A/m: into the electrolyte, plus into a porous electrode's solid on a tag where the solid
     potential is prescribed (a current collector); on an inward_current_density tag, the prescribed total.
-    inward_species_rate_per_depth: edge tag -> {species name -> mol/(m s) entering the electrolyte}.
+    inward_species_rate_per_depth: edge tag -> {species name -> mol/(m s) entering the electrolyte}. At a node
+    shared by constrained tags, each row's residual goes only to the tags that prescribe that row: the current to the
+    potential tags (a bulk or concentration tag without a potential reports 0), each species' rate to the tags that
+    prescribe it (0 for the others; with Nernst-Planck the eliminated species also to the potential tags).
     inward_current_density: edge tag -> (node ids, A/m^2 entering the domain): i_n at the nodes of a kinetic
     electrode, the residual over the lumped edge measure on a prescribed-potential tag. faradaic_current_per_depth:
     porous electrode region -> the integral of a i_n, A/m, the current passing from the solid into the electrolyte
@@ -895,9 +898,14 @@ def _check_reaction(tag, rx, names, species, mode, porous=False):
             raise ValueError(f"electrodes[{tag!r}]: sum z_j nu_j = {balance} must equal electrons = {rx.electrons}")
 
 
-def _result(asm, solver, u, it, rel, prev=None, dt=None, potential_tags=(), bulk_tags=(), conc_tags=(),
+def _result(asm, solver, u, it, rel, prev=None, dt=None, potential_tags=(), bulk_tags=(), conc_tags=None,
             solid_tags=()):
+    """potential_tags: the tags that prescribe the electrolyte potential (prescribed potentials and bulk tags that
+    give one); bulk_tags: every bulk tag (it prescribes every species); conc_tags: tag -> the species names it
+    prescribes; solid_tags: the tags that prescribe the solid potential. Each row's residual at a node is shared
+    only among the tags that prescribe that row, by their lumped edge measure there."""
     N = asm.N
+    conc_tags = dict(conc_tags or {})
     Rs, R, A, J = solver.system(u, prev, dt)
     c, phi = asm.split(u)
     conc = {sp.name: _ro(c[i]) for i, sp in enumerate(asm.species)}
@@ -924,14 +932,29 @@ def _result(asm, solver, u, it, rel, prev=None, dt=None, potential_tags=(), bulk
             out[tag] = (nodes, lumped[tag][nodes] / total[nodes], lumped[tag][nodes])
         return out
 
-    ptags = set(potential_tags) | set(bulk_tags)
-    electrolyte = shares(sorted(ptags | set(conc_tags)))
-    for tag, (nodes, share, lump) in electrolyte.items():
-        if tag in ptags:
-            current[tag] = float((Rq[nodes] * share).sum())
-            density[tag] = Rq[nodes] * share / lump
-        sflux[tag] = MappingProxyType({sp.name: float((Rs[i][nodes] * share).sum())
-                                       for i, sp in enumerate(asm.species)})
+    # the charge (potential) row: shared among the tags that prescribe the potential
+    for tag, (nodes, share, lump) in shares(sorted(set(potential_tags))).items():
+        current[tag] = float((Rq[nodes] * share).sum())
+        density[tag] = Rq[nodes] * share / lump
+    # a bulk or concentration tag that does not prescribe the potential passes no current (its natural condition)
+    for tag in set(bulk_tags) | set(conc_tags):
+        current.setdefault(tag, 0.0)
+    # each species row: shared among the tags that prescribe that species; the others report 0 for it
+    reporting = set(potential_tags) | set(bulk_tags) | set(conc_tags)
+    rates = {tag: {} for tag in reporting}
+    for i, sp in enumerate(asm.species):
+        tags = set(bulk_tags) | {t for t, names in conc_tags.items() if sp.name in names}
+        if i >= asm.unknown_species:
+            # the eliminated species has no row: its residual is (charge row - sum z_j R_j)/z_S, constrained wherever
+            # the potential is, and it carries the current through a prescribed-potential tag
+            tags |= set(potential_tags)
+        tags = sorted(tags)
+        for tag, (nodes, share, _) in shares(tags).items():
+            rates[tag][sp.name] = float((Rs[i][nodes] * share).sum())
+        for tag in reporting:
+            rates[tag].setdefault(sp.name, 0.0)
+    for tag, per in rates.items():
+        sflux[tag] = MappingProxyType(per)
     for tag, (nodes, share, lump) in shares(sorted(solid_tags)).items():
         current[tag] = current.get(tag, 0.0) + float((R1[nodes] * share).sum())
         density[tag] = density.get(tag, 0.0) + R1[nodes] * share / lump
@@ -1262,7 +1285,7 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
         u0[asm.phi * N:(asm.phi + 1) * N] = _at(first.electric_potential, geo.nodes, "bulk electric_potential")
     ptags = tuple(potential) + tuple(t for t, b in bulk.items() if b.electric_potential is not None)
     btags = tuple(bulk)
-    ctags = tuple(prescribed_concentration)
+    ctags = {tag: tuple(per) for tag, per in prescribed_concentration.items()}
     stags = tuple(solid_potential)
     if time is None:
         u, it, rel = solver.solve(u0)
