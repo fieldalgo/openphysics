@@ -1352,6 +1352,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 2D 과도 와전류(시간 영역): 확립되지 않음: "32 → 64 차수 ≥ 1.8"
 
+### [transient_eddy_current_3d.md](../packages/galerkin/transient_eddy_current_3d.md)
+
+- **항목** ([포화 철심: 검증](../packages/galerkin/transient_eddy_current_3d.md#포화-철심-검증)): 판정: N6; 사례와 기준: 에너지 수지 ∫ Σ V I dt = W(T) + ∫ P dt(BDF2); 기준값: ≤ 1e-2; 측정: 돌입 −1.4e-3; 전도 철심 −4.0e-4; 전류 구동 철 도선 −5.3e-3; **DC 극한(전류 계단) −2.87e-2**; 결과: DC 극한 사례 **등록 미달(registered, not met)**; 나머지 셋 충족
+  - **원인:** "둘 다 불연속 전류 구동을 시간으로 나눈 탓입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 과도 와전류(시간 영역): 확립되지 않음: "DC 극한(전류 계단) −2.87e-2"
+
 ### [transient_navier_stokes3d.md](../packages/galerkin/transient_navier_stokes3d.md)
 
 - **항목** ([검증](../packages/galerkin/transient_navier_stokes3d.md#검증)): 사례: 충격 출발 매끈한 덮개 공동, Re 100, 단위 정육면체 `n = 4`, `0.05` 간격 20단계, 독립 scikit-fem 풀이와 비교; 기준: `t = 1`의 속도·꼭짓점 압력이 `1e-10` 안; 측정: 등록 미충족: 대류항을 덜 적분한 첫 독립 실행과 `4.3e-4` / `1.0e-3`. 사후: 같은 도구를 정확한 규칙으로 다시 돌린 값과 `4.0e-14` / `3.8e-14`

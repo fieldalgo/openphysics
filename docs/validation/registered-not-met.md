@@ -1298,6 +1298,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 2D transient eddy currents (time domain): not established: "order 32 → 64 ≥ 1.8"
 
+### [transient_eddy_current_3d.md](../packages/galerkin/transient_eddy_current_3d.md)
+
+- **Item** ([Saturable iron: validation](../packages/galerkin/transient_eddy_current_3d.md#saturable-iron-validation)): Gate: N6; Case and reference: energy balance ∫ Σ V I dt = W(T) + ∫ P dt (BDF2); Criterion: ≤ 1e-2; Measured: inrush −1.4e-3; conducting core −4.0e-4; current-driven iron wire −5.3e-3; **DC limit (a current step) −2.87e-2**; Verdict: **registered, not met** on the DC-limit case; met on the other three
+  - **Cause:** "Both come from discretising a discontinuous current drive in time: the coil's air flux jumps at t = 0⁺."
+  - **Next action:** not documented
+  - **Impact:** 3D transient eddy currents (time domain): not established: "DC limit (a current step) −2.87e-2"
+
 ### [transient_navier_stokes3d.md](../packages/galerkin/transient_navier_stokes3d.md)
 
 - **Item** ([Validation](../packages/galerkin/transient_navier_stokes3d.md#validation)): Case: Impulsively started smooth-lid cavity, Re 100, unit cube `n = 4`, 20 steps of `0.05`, against an independent scikit-fem solve; Criterion: velocity and vertex pressure at `t = 1` within `1e-10`; Measured: registered, not met: `4.3e-4` / `1.0e-3` against the first independent run, which under-integrated the convection term; post hoc, against the same tool's rerun with an exact rule: `4.0e-14` / `3.8e-14`
