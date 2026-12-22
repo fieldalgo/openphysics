@@ -11,6 +11,8 @@ directory entry (DE) number and its outward normal, so a test can tell which 510
 imported solid came from. ``assembly`` writes boxes inside subfigures (308, 408) and a group (402).
 """
 
+import math
+
 UNITS = {"mm": (2, "MM"), "in": (1, "IN"), "m": (6, "M")}
 
 
@@ -143,7 +145,7 @@ def _brep_box(w, size, order=None, xform=0):
     return w.add(186, [shell, 1, 0], xform=xform), faces
 
 
-def assembly(**text_options):
+def assembly(instance_transform=None, **text_options):
     """``(text, made)``: a fixture of a plate and two pegs, and one loose box outside it.
 
     The plate (20 x 10 x 5) and the peg (4 x 4 x 4) are each a 186 inside a subfigure definition (308,
@@ -151,7 +153,8 @@ def assembly(**text_options):
     peg at (2, 3, 5) and (14, 3, 5), so one peg solid is used twice; an associativity of form 7 (402)
     named "Fixture" groups the three instances. A third box (1 x 1 x 1), placed by a 124 at (100, 0, 0),
     belongs to no group. ``made`` gives the DE numbers and each placed solid's box ``(min, max)`` by
-    name: "plate", "peg 1", "peg 2" and "loose"."""
+    name: "plate", "peg 1", "peg 2" and "loose". ``instance_transform``: 3 x 4 rows of a 124 that the
+    second peg's instance (408) uses as its own transform."""
     w = Writer()
     plate, _ = _brep_box(w, (20.0, 10.0, 5.0))
     peg, _ = _brep_box(w, (4.0, 4.0, 4.0))
@@ -159,7 +162,8 @@ def assembly(**text_options):
     peg_def = w.add(308, [0, _hollerith("Peg"), 1, peg])
     placed = [w.add(408, [plate_def, 0.0, 0.0, 0.0, 1.0]),
               w.add(408, [peg_def, 2.0, 3.0, 5.0, 1.0]),
-              w.add(408, [peg_def, 14.0, 3.0, 5.0, 1.0])]
+              w.add(408, [peg_def, 14.0, 3.0, 5.0, 1.0],
+                    xform=w.add(124, [x for row in instance_transform for x in row]) if instance_transform else 0)]
     # the group's name: a name property (406 form 15) behind its member list, no back pointers
     name = w.add(406, [1, _hollerith("Fixture")], form=15)
     fixture = w.add(402, [len(placed)] + placed + [0, 1, name], form=7)
@@ -198,3 +202,38 @@ def sewn_box(size=(20.0, 10.0, 5.0), **text_options):
         curve = w.add(142, [0, plane, 0, composite, 2])
         surfaces.append(w.add(144, [plane, 1, 0, curve]))
     return w.text(**text_options), surfaces
+
+
+def revolved_cylinder(radius=5.0, height=10.0, frame=None, placement=None, **text_options):
+    """``(text, made)``: a closed cylinder (axis z, from z = 0 to ``height``) as a 186, whose side is a surface
+    of revolution (120 form 0: a line turned about the z axis) and whose ends are planes.
+
+    ``frame``: 3 x 4 rows of a 124 that the 120 uses as its own transform, a definition frame of the surface
+    (a mirror in y keeps the same surface as a point set). ``placement``: 3 x 4 rows of a 124 on the solid
+    itself. The edges are two full circles (100) and a seam line (110)."""
+    w = Writer()
+    r, h = radius, height
+    vl = w.add(502, [2, r, 0.0, 0.0, r, 0.0, h], form=1)
+    bottom = w.add(100, [0.0, 0.0, 0.0, r, 0.0, r, 0.0])
+    top = w.add(100, [h, 0.0, 0.0, r, 0.0, r, 0.0])
+    seam = w.add(110, [r, 0.0, 0.0, r, 0.0, h])
+    el = w.add(504, [3, bottom, vl, 1, vl, 1, top, vl, 2, vl, 2, seam, vl, 1, vl, 2], form=1)
+    axis = w.add(110, [0.0, 0.0, 0.0, 0.0, 0.0, 1.0])
+    generatrix = w.add(110, [r, 0.0, 0.0, r, 0.0, h])
+    frame_de = w.add(124, [x for row in frame for x in row]) if frame is not None else 0
+    side = w.add(120, [axis, generatrix, 0.0, 2 * math.pi], xform=frame_de)
+
+    def plane(z, nz):
+        return w.add(190, [w.add(116, [0.0, 0.0, z]), w.add(123, [0.0, 0.0, nz]), w.add(123, [1.0, 0.0, 0.0])], form=1)
+
+    # loops: (edge index in the list, agrees with the edge's direction)
+    faces = []
+    for surface, loop in ((plane(0.0, -1.0), [(1, 0)]), (plane(h, 1.0), [(2, 1)]),
+                          (side, [(1, 1), (3, 1), (2, 0), (3, 0)])):
+        lp = w.add(508, [len(loop)] + [x for e, s in loop for x in (0, el, e, s, 0)], form=1)
+        faces.append(w.add(510, [surface, 1, 1, lp], form=1))
+    shell = w.add(514, [3] + [x for f in faces for x in (f, 1)], form=1)
+    xform = w.add(124, [x for row in placement for x in row]) if placement is not None else 0
+    solid = w.add(186, [shell, 1, 0], xform=xform)
+    return w.text(**text_options), dict(solid=solid, side=side, volume=math.pi * r * r * h,
+                                        area=2 * math.pi * r * h + 2 * math.pi * r * r)
