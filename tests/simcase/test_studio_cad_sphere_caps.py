@@ -149,22 +149,32 @@ def test_a_sphere_cap_bounded_by_one_circle_meshes(worker, name):
     assert errors[0] / errors[1] > 3, errors
 
 
-def test_a_cap_with_a_hole_beside_its_pole_meshes(worker):
-    """The FTC-06 layout (sphere axis in the cut plane) with a hole of radius 2 drilled along y at x = 5, beside the
-    cap's pole: the hole's edge on the sphere is no circle about the axis, so the cap keeps the projection, and
-    meshes. The reference is the hemisphere less the drilled part, the integral over the hole's disc of the
-    cap's height sqrt(R^2 - x^2 - z^2), by 200 x 200 Gauss-Legendre points in polar coordinates about the hole.
-    (A hole about the pole instead leaves a band between two circles about the axis, refused CAD_MESH_QUALITY
-    `angle` at 2.84 degrees at h 1; a later item.)"""
-    from fastapi.testclient import TestClient
-    from simcase.studio import app
+def removed(cx):
+    """The drilled part of the hemisphere: the integral over the hole's disc (radius 2 about (cx, 0) in the cut
+    plane's x and z about the centre) of the cap's height sqrt(R^2 - x^2 - z^2), by 200 x 200 Gauss-Legendre
+    points in polar coordinates about the hole."""
     g, wg = np.polynomial.legendre.leggauss(200)
     rr, wr, th, wt = (g + 1) / 2 * 2.0, wg * 2.0 / 2, (g + 1) * math.pi, wg * math.pi
     radii, angles = np.meshgrid(rr, th, indexing="ij")
-    x, z = 5.0 + radii * np.cos(angles), radii * np.sin(angles)
-    exact = 2 / 3 * math.pi * R ** 3 - float(np.sum(np.outer(wr, wt) * radii * np.sqrt(R * R - x * x - z * z)))
+    x, z = cx + radii * np.cos(angles), radii * np.sin(angles)
+    return float(np.sum(np.outer(wr, wt) * radii * np.sqrt(R * R - x * x - z * z)))
+
+
+@pytest.mark.parametrize("cx", [0.0, 5.0])
+def test_a_cap_with_a_hole_meshes(worker, cx):
+    """The FTC-06 layout (sphere axis in the cut plane) with a hole of radius 2 drilled along y at x = cx. About
+    the pole (cx 0) the cap is a band between two circles about the axis, with no seam joining them: its rows run
+    from the equator in to the hole's rim (it was refused CAD_MESH_QUALITY `angle`, 2.84 degrees at h 1, the
+    rows having been laid between the outer loop's own ends); the reference is also the closed form
+    2/3 pi (R^2 - 2^2)^(3/2). Beside it (cx 5) the hole's edge is no circle about the axis and the cap keeps
+    the projection. The hemisphere less `removed`."""
+    from fastapi.testclient import TestClient
+    from simcase.studio import app
+    exact = 2 / 3 * math.pi * R ** 3 - removed(cx)
+    if cx == 0.0:
+        assert exact == pytest.approx(2 / 3 * math.pi * (R * R - 4) ** 1.5, rel=1e-12)
     doc = imported(worker, cap_step([0.0, 0.0, -1.0], 0.0, [0.0, 0.0, -1.0]),
-                   E.circle("sketch5", "wp4", 5.0, -CENTER[2], 2.0, "H"),
+                   E.circle("sketch5", "wp4", cx, -CENTER[2], 2.0, "H"),
                    {"op": "extrude", "id": "extrude6", "sketch": "sketch5", "body": "body3", "operation": "cut", "depth": 40, "flip": False},
                    workplanes=[{"id": "wp4", "origin": [0, 90, 0], "x_axis": [1, 0, 0], "normal": [0, 1, 0]}])
     errors = []
