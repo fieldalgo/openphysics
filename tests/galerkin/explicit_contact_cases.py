@@ -103,10 +103,14 @@ def graded_quarter_block(n, power, L=HERTZ["L"]):
     return mesh
 
 
-def hertz_indentation(level, outputs=201, L=None, cells=None):
+def hertz_indentation(level, outputs=201, L=None, cells=None, contact_step_limit=None):
     """level 0, 1, 2: h_min = a_max/3, a_max/6, a_max/12 at the contact point. L: the block size (default
     HERTZ["L"] = 20 a_max) and cells the cells per edge (default 12, 16, 24), with the same h_min; for 2L, cells
-    18, 24, 36 keep the grading power, so the nodes near the contact stay where they are (post hoc, K2-a)."""
+    18, 24, 36 keep the grading power, so the nodes near the contact stay where they are (post hoc, K2-a).
+
+    contact_step_limit defaults to None here: K2 was judged without the contact step cap, and its sphere contact
+    does not chatter (energy error 2.9e-8 of the surface work without the cap). The default cap of 0.5 is measured
+    and reported beside it (docs: validation of contact)."""
     p = dict(HERTZ) if L is None else dict(HERTZ, L=L)
     a_max = np.sqrt(p["R"]*p["delta"])
     n = (12, 16, 24)[level] if cells is None else cells
@@ -133,7 +137,8 @@ def hertz_indentation(level, outputs=201, L=None, cells=None):
     start = _time.perf_counter()
     r = ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=p["E"], poisson_ratio=p["nu"], mass_density=p["rho"],
                                       time=times, prescribed_displacement=fixed, contact={"z1": sphere},
-                                      mass_proportional_damping_coefficient=0.5/T)
+                                      mass_proportional_damping_coefficient=0.5/T,
+                                      contact_step_limit=contact_step_limit)
     seconds = _time.perf_counter() - start
     estar = p["E"]/(1 - p["nu"]**2)
     delta = speed*r.time - p["lift"]
@@ -419,10 +424,14 @@ def corner_bound(coincident=False, kappa=1.0):
 
 # -- K13: rollback with a sticking contact --------------------------------------------------------------------------
 
-def rollback_stick(kappa=0.5, strain=0.3, speed=0.05, time_step=None):
+def rollback_stick(kappa=0.5, strain=0.3, speed=0.05, time_step=None, contact_step_limit=None):
     """K13: a cube sticking on a plane (tangential body force below the slip limit), compressed fast from above so
     that the run returns to checked states; the energy balance must hold across the returns (amendment 2). With
-    time_step, the same run at that fixed step (amendment 3: the cost of a rollback)."""
+    time_step, the same run at that fixed step (amendment 3: the cost of a rollback).
+
+    contact_step_limit defaults to None: K13 was judged without the contact step cap, and its purpose is a return
+    to a checked state with contact. With the default cap of 0.5 the step stays below the falling element estimate
+    and the case does not roll back (reported: 0 rollbacks, energy 2.2e-5, contact force +1.0 %)."""
     mesh = box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
     mesh.nodes[:, 2] += LIFT
     E, nu, rho = 1e6, 0.3, 1000.0
@@ -436,7 +445,8 @@ def rollback_stick(kappa=0.5, strain=0.3, speed=0.05, time_step=None):
     r = ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=E, poisson_ratio=nu, mass_density=rho,
                                       time=np.linspace(0.0, end, 11), prescribed_velocity=pv, contact={"z0": plane},
                                       body_force_density=(0.1*rho*G, 0.0, -rho*G), safety_factor=1.0,
-                                      contact_penalty_factor=kappa, time_step=time_step)
+                                      contact_penalty_factor=kappa, time_step=time_step,
+                                      contact_step_limit=contact_step_limit)
     scale = np.max(np.abs(r.external_work)) + np.max(r.strain_energy)
     return dict(rollbacks=r.rollback_count, steps=r.step_count,
                 energy=float(np.max(np.abs(r.energy_balance_error))/scale),
@@ -446,7 +456,7 @@ def rollback_stick(kappa=0.5, strain=0.3, speed=0.05, time_step=None):
                 reaction_z=float(r.reaction_force[-1][top, 2].sum()))
 
 
-def compression_force_history(kappa, strain=0.3, speed=0.05):
+def compression_force_history(kappa, strain=0.3, speed=0.05, contact_step_limit=None):
     """The K13 cube under three penalty factors (amendment 3, reported): the total normal contact force in every
     step, from the gaps (k = kappa m_a omega_0^2, as the engine sets it); its peak, its time average (the impulse
     over the run time) and its final value. Steps undone by a rollback are dropped."""
@@ -474,6 +484,7 @@ def compression_force_history(kappa, strain=0.3, speed=0.05):
                   prescribed_velocity={(int(n), 2): -speed*cd for n in top},
                   contact={"z0": ed.RigidPlane3D([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], friction_coefficient=0.5)},
                   body_force_density=(0.1*rho*G, 0.0, -rho*G), safety_factor=1.0, contact_penalty_factor=kappa,
+                  contact_step_limit=contact_step_limit,
                   _hook=hook)
     t, f = np.array(times), np.array(forces)
     impulse = float(np.sum(0.5*(f[1:] + f[:-1])*np.diff(t)))
