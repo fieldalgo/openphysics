@@ -1847,6 +1847,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "A serial run that must match a parallel one runs at one thread"
   - **Impact:** Design optimization: not established: "the 3-variable multi-start and the finishing-order check are"
 
+### [semiconductor2d.md](../packages/simcase/semiconductor2d.md)
+
+- **Item** ([Validation](../packages/simcase/semiconductor2d.md#validation)): Check: S5; Case: the same: bottom-row x against the record's; Threshold: ≤ 1 ulp; Measured: **2 ulp: registered, not met.** 303 of 601 differ
+  - **Cause:** "The record's 49 µm layer end is 4.9000000000000005e-05 m, 1 ulp above the nearest double, so the equal spacings inside the first layers round differently."
+  - **Next action:** not documented
+  - **Impact:** 2D semiconductor devices (`semiconductor.steady2d`): not established: "bottom-row x against the record's"
+- **Item** ([Limitations](../packages/simcase/semiconductor2d.md#limitations)): - **No mesh-size setting.** The 50,000-node limit is fixed. A `max_nodes` setting (registered with a default of 50,000): registered, not met.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D semiconductor devices (`semiconductor.steady2d`): not established: "A `max_nodes` setting"
+
 ### [studio_3d.md](../packages/simcase/studio_3d.md)
 
 - **Item** ([Large-strain plasticity and the load-path curve](../packages/simcase/studio_3d.md#large-strain-plasticity-and-the-load-path-curve)): B1's last item, a check of the page in Korean, is **registered, not met**: the 3D model page shows the English word table for every kind (the Korean table is kept key for key, and L3 checks it), so there was no Korean page to check.
