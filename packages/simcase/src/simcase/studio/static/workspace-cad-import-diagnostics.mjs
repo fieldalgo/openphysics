@@ -1,13 +1,14 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// Stage 8 prototype (not wired into Studio): the import diagnostics of a STEP file from the worker's
+// CAD stage 8: the import diagnostics of a STEP file from the worker's
 // --step-list reply as it is today (protocol 8, cad_document_v7.md section 10). Each solid's row gains
 // its shells, edges, vertices, surface kinds and merge candidates from the reply's measure, a status
 // (importable, repaired on import, open), and the reader's warnings attached to it as worded notes in
 // English and Korean with a severity. A warning this module does not know keeps the reader's English
-// text, marked as such. Nothing here reads the file or calls the worker; the stage 8 contract (v16)
-// may add per-face and per-edge findings, which would extend `notes` and `focus` without changing the
-// shape below.
+// text, marked as such. Nothing here reads the file or calls the worker. The solid list of
+// workspace-cad-import.mjs shows these rows. The stage 8 contract (v16) is expected to give warnings codes
+// and to add per-face and per-edge findings; warningNote has a place for a coded warning, worded as the
+// reader's text until the codes are fixed.
 import {solidRows} from './workspace-cad-import.mjs';
 
 /** Severities, most serious first: a note that blocks the import, one the import repairs, one to
@@ -47,6 +48,13 @@ const PATTERNS=[
 /** One reader warning as {solid: {name}|{item}|null, part: name|null, note}; an unknown text gives a
  * note of kind `reader` that keeps the text (in English, translate=no in the page). */
 export function warningNote(text){
+ // placeholder for the stage 8 contract: a coded warning {code, solid?, part?, message?}; its words come
+ // with the codes, until then its message is shown as the reader's text
+ if(text&&typeof text==='object'){
+  const solid=text.solid===undefined?null:typeof text.solid==='number'?{item:text.solid}:{name:String(text.solid)};
+  const message=String(text.message??text.code??'');
+  return {solid,part:text.part??null,note:{kind:'reader',code:text.code??null,severity:'info',text:message,en:message,ko:message,verbatim:true}};
+ }
  for(const p of PATTERNS){
   const m=p.re.exec(text);
   if(!m)continue;
@@ -128,4 +136,20 @@ export function summaryWords(s){
  if(s.open){en.push(`${s.open} open (${s.sheets} single face${s.sheets===1?'':'s'})`);ko.push(`열림 ${s.open}개(면 하나짜리 ${s.sheets}개)`);}
  if(s.mergeable){en.push(`${s.mergeable} faces to merge`);ko.push(`합칠 면 ${s.mergeable}개`);}
  return {en:en.join(' · '),ko:ko.join(' · ')};
+}
+
+/** The words of a row's status, a note's severity and a surface kind, [en, ko]; a status's symbol is
+ * shown beside its word, never alone. */
+export const STATUS_WORDS=Object.freeze({ok:['✓','Ready','가져올 수 있음'],repair:['⟳','Repaired on import','가져올 때 복구'],
+ open:['✕','Open shell','열린 셸'],unmeasured:['?','Not measured','측정 안 됨']});
+export const SEVERITY_WORDS=Object.freeze({blocks:['Blocks','막음'],repair:['Repair','복구'],check:['Check','확인'],info:['Note','참고']});
+const SURFACE_WORDS={plane:['plane','planes','평면'],cylinder:['cylinder','cylinders','원기둥'],cone:['cone','cones','원뿔'],
+ sphere:['sphere','spheres','구'],torus:['torus','tori','토러스'],bspline:['B-spline','B-splines','B-스플라인'],other:['other','other','기타']};
+
+/** A row's surface kinds as one line, {en, ko}, most faces first (then by name), or null when none are known. */
+export function surfacesText(row){
+ const kinds=Object.entries(row?.surfaces??{}).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+ if(!kinds.length)return null;
+ const word=(k,n,i)=>(SURFACE_WORDS[k]??[k,k,k])[i===2?2:n===1?0:1];
+ return {en:kinds.map(([k,n])=>`${n} ${word(k,n,0)}`).join(', '),ko:kinds.map(([k,n])=>`${word(k,n,2)} ${n}`).join(', ')};
 }
