@@ -42,6 +42,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Flow | [Schäfer–Turek 2D-1 and 3D-1Z: flow past a cylinder](public_benchmarks.md) | — |
 | Flow | [Lid-driven cavity at Re = 1000](public_benchmarks.md) | — |
 | Electromagnetics | [Resonances of the thick L-shape](#resonances-of-the-thick-l-shape) (this page) | [`verification_l_cavity_maxwell.py`](../../../examples/galerkin/verification_l_cavity_maxwell.py) |
+| Electromagnetics | [Resonances of a cavity with a Fichera corner](#resonances-of-a-cavity-with-a-fichera-corner) (this page) | [`verification_fichera_cavity.py`](../../../examples/galerkin/verification_fichera_cavity.py) |
 | Acoustics | [A rigid cavity with a half-height wall](#a-rigid-cavity-with-a-half-height-wall) (this page) | [`verification_baffled_cavity.py`](../../../examples/galerkin/verification_baffled_cavity.py) |
 | Acoustics | [An L-shaped cavity with pressure-release sides](#an-l-shaped-cavity-with-pressure-release-sides) (this page) | [`verification_l_cavity_acoustics.py`](../../../examples/galerkin/verification_l_cavity_acoustics.py) |
 | Coupled | [NAFEMS T1: thermal stress around a hot spot](#nafems-t1-thermal-stress-around-a-hot-spot) (this page) | [`verification_hot_spot.py`](../../../examples/galerkin/verification_hot_spot.py) |
@@ -299,6 +300,30 @@ domain is as in [arXiv:2512.15314](https://arxiv.org/abs/2512.15314), section 6.
 
 The electric field is infinite at the inner edge, so a value can approach from either side and slowly. The test runs 4 elements per unit and
 allows 6 % for the first mode.
+
+### Resonances of a cavity with a Fichera corner
+
+The cavity is the cube (−1, 1)³ without its eighth [0, 1]³, with perfectly conducting walls; three inner edges meet in one inner corner. No
+exact values are known. **Compared with the values k² = (2π f/c)² that M. Durufle computed for M. Dauge's Maxwell benchmarks, as listed on
+[Durufle's page](https://math.u-bordeaux.fr/~durufle/eigenvalue.php) and in [arXiv:2512.15314](https://arxiv.org/abs/2512.15314), Table 1.** They
+give the first with four reliable digits.
+
+| Mode | Published k² | 4 per unit | 8 | 12 | Difference |
+|---|---|---|---|---|---|
+| 1 | 3.2199 | 2.9948 | 3.1323 | 3.1695 | −1.564 % |
+| 2 | 5.88042 | 5.9047 | 5.8863 | 5.8830 | +0.044 % |
+| 3 | 5.88042 | 5.9047 | 5.8863 | 5.8830 | +0.044 % |
+| 4 | 10.6854 | 10.7123 | 10.7053 | 10.6987 | +0.125 % |
+| 5 | 10.6938 | 10.8110 | 10.7606 | 10.7353 | +0.388 % |
+| 6 | 10.6938 | 10.8110 | 10.7606 | 10.7353 | +0.388 % |
+
+| Criterion, fixed before the run | Measured with 12 | Verdict |
+|---|---|---|
+| E2-a: the first within 3 %, the others within 1.5 % | 1.56 % and 0.39 % | met |
+| E2-b: every error falls with the mesh size | yes | met |
+| E2-c: the double values split by less than 0.1 % | to rounding | met |
+
+The first mode is the most singular and converges the slowest, from below. The test runs 4 elements per unit and allows 10 % for it.
 
 ## Acoustics
 
