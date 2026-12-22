@@ -1,0 +1,993 @@
+{
+ "format": 1,
+ "note": "Temperature tables of further metals and further properties of the metal records of temperature_tables.json, read by _temperature_tables.py. 'materials' are new records; 'additions' add property keys (never replace one) to a record of temperature_tables.json, and their description is appended to its description. Record shape, class tolerances and the two-source rule are those of temperature_tables.json; a table is entered only over the span of the temperatures compared.",
+ "materials": [
+  {
+   "name": "iron_vs_temperature",
+   "class": "M",
+   "base": null,
+   "description": "High-purity iron, alpha phase; specific heat capacity versus temperature, 298.15 K to 1000 K (below the Curie point, about 1043 K).",
+   "properties": {
+    "specific_heat": {
+     "unit": "J/(kg K)",
+     "source_unit": "J/(mol K)",
+     "scale": "1000000/55847",
+     "molar_mass": "55.847 g/mol",
+     "temperature_unit": "K",
+     "interpolation": "linear",
+     "source_points": [
+      [
+       "298.15",
+       "25.084"
+      ],
+      [
+       "300",
+       "25.131"
+      ],
+      [
+       "350",
+       "26.321"
+      ],
+      [
+       "400",
+       "27.427"
+      ],
+      [
+       "450",
+       "28.532"
+      ],
+      [
+       "500",
+       "29.639"
+      ],
+      [
+       "550",
+       "30.810"
+      ],
+      [
+       "600",
+       "32.008"
+      ],
+      [
+       "650",
+       "33.260"
+      ],
+      [
+       "700",
+       "34.618"
+      ],
+      [
+       "750",
+       "36.153"
+      ],
+      [
+       "800",
+       "37.924"
+      ],
+      [
+       "850",
+       "40.170"
+      ],
+      [
+       "900",
+       "43.157"
+      ],
+      [
+       "925",
+       "45.152"
+      ],
+      [
+       "950",
+       "47.642"
+      ],
+      [
+       "975",
+       "50.691"
+      ],
+      [
+       "1000",
+       "54.458"
+      ]
+     ],
+     "source": "Desai, P.D., 'Thermodynamic Properties of Iron and Silicon', J. Phys. Chem. Ref. Data 15, 967 (1986), doi:10.1063/1.555761, Table 2 (condensed phase, Cp)",
+     "url": "https://srd.nist.gov/jpcrdreprint/1.555761.pdf",
+     "where": "Table 2, p. 973, alpha iron, T = 298.15-1000 K",
+     "condition": "solid, alpha phase, below the Curie point",
+     "stated_relative_uncertainty": [
+      [
+       "298.15",
+       "1000",
+       0.02
+      ]
+     ],
+     "how_obtained": "Read from the page image (300 dpi or more) and checked against an independent OCR pass and, where they disagreed, an enlarged image. The source states +-2 % in this range.",
+     "second": {
+      "form": "points",
+      "source": "NIST-JANAF Thermochemical Tables (NIST SRD 13; M.W. Chase, J. Phys. Chem. Ref. Data Monograph 9, 1998), table Fe(cr)",
+      "url": "https://janaf.nist.gov/tables/Fe-004.txt",
+      "source_unit": "J/(mol K)",
+      "scale": "1000000/55847",
+      "molar_mass": "55.847 g/mol",
+      "points": [
+       [
+        "298.15",
+        "25.094"
+       ],
+       [
+        "300",
+        "25.140"
+       ],
+       [
+        "350",
+        "26.287"
+       ],
+       [
+        "400",
+        "27.386"
+       ],
+       [
+        "450",
+        "28.518"
+       ],
+       [
+        "500",
+        "29.702"
+       ],
+       [
+        "600",
+        "32.049"
+       ],
+       [
+        "700",
+        "34.602"
+       ],
+       [
+        "800",
+        "37.949"
+       ],
+       [
+        "900",
+        "43.095"
+       ],
+       [
+        "1000",
+        "54.434"
+       ]
+      ],
+      "note": "JANAF Cp is used only at the temperatures both sources print, as comparison values; the JANAF table is not reproduced."
+     },
+     "independence": "Partly dependent: JANAF adopts Hultgren's selection and Orr & Chipman above 400 K; Desai evaluates about 20 measurements himself, but is a co-author of the Hultgren compilation.",
+     "redistribution": "J. Phys. Chem. Ref. Data, (c) U.S. Secretary of Commerce, assigned to AIP and ACS: numerical facts quoted with citation, page and table; one column of selected rows, no figure or text. JANAF (NIST SRD 13, copyright under 15 U.S.C. 290e) only as comparison values at common temperatures."
+    }
+   }
+  },
+  {
+   "name": "molybdenum_vs_temperature",
+   "class": "M",
+   "base": "molybdenum",
+   "description": "Molybdenum; specific heat capacity versus temperature, 298.15 K to 2800 K.",
+   "properties": {
+    "specific_heat": {
+     "unit": "J/(kg K)",
+     "source_unit": "J/(mol K)",
+     "scale": "50000/4797",
+     "molar_mass": "95.94 g/mol",
+     "temperature_unit": "K",
+     "interpolation": "linear",
+     "source_points": [
+      [
+       "298.15",
+       "23.900"
+      ],
+      [
+       "300",
+       "23.918"
+      ],
+      [
+       "350",
+       "24.555"
+      ],
+      [
+       "400",
+       "25.078"
+      ],
+      [
+       "450",
+       "25.507"
+      ],
+      [
+       "500",
+       "25.874"
+      ],
+      [
+       "550",
+       "26.192"
+      ],
+      [
+       "600",
+       "26.470"
+      ],
+      [
+       "650",
+       "26.721"
+      ],
+      [
+       "700",
+       "26.960"
+      ],
+      [
+       "750",
+       "27.197"
+      ],
+      [
+       "800",
+       "27.432"
+      ],
+      [
+       "850",
+       "27.671"
+      ],
+      [
+       "900",
+       "27.905"
+      ],
+      [
+       "950",
+       "28.139"
+      ],
+      [
+       "1000",
+       "28.380"
+      ],
+      [
+       "1100",
+       "28.900"
+      ],
+      [
+       "1200",
+       "29.481"
+      ],
+      [
+       "1300",
+       "30.129"
+      ],
+      [
+       "1400",
+       "30.849"
+      ],
+      [
+       "1500",
+       "31.647"
+      ],
+      [
+       "1600",
+       "32.500"
+      ],
+      [
+       "1700",
+       "33.398"
+      ],
+      [
+       "1800",
+       "34.367"
+      ],
+      [
+       "1900",
+       "35.145"
+      ],
+      [
+       "2000",
+       "36.540"
+      ],
+      [
+       "2100",
+       "37.748"
+      ],
+      [
+       "2200",
+       "39.074"
+      ],
+      [
+       "2300",
+       "40.503"
+      ],
+      [
+       "2400",
+       "42.058"
+      ],
+      [
+       "2500",
+       "43.830"
+      ],
+      [
+       "2600",
+       "45.900"
+      ],
+      [
+       "2700",
+       "48.390"
+      ],
+      [
+       "2800",
+       "51.485"
+      ]
+     ],
+     "source": "Desai, P.D., 'Thermodynamic Properties of Manganese and Molybdenum', J. Phys. Chem. Ref. Data 16, 91 (1987), doi:10.1063/1.555794, Table 14 (condensed phase, Cp)",
+     "url": "https://srd.nist.gov/jpcrdreprint/1.555794.pdf",
+     "where": "Table 14, p. 106, solid, T = 298.15-2800 K",
+     "condition": "solid",
+     "stated_relative_uncertainty": [
+      [
+       "298.15",
+       "2800",
+       0.02
+      ]
+     ],
+     "how_obtained": "Read from the page image (300 dpi or more) and checked against an independent OCR pass and, where they disagreed, an enlarged image. The source states +-2 % in this range. The printed value at 1900 K (35.145) lies below a smooth curve through its neighbours, and the table's own enthalpies suggest a misprint; it is kept as printed.",
+     "second": {
+      "form": "points",
+      "source": "NIST-JANAF Thermochemical Tables (NIST SRD 13; M.W. Chase, J. Phys. Chem. Ref. Data Monograph 9, 1998), table Mo(cr)",
+      "url": "https://janaf.nist.gov/tables/Mo-002.txt",
+      "source_unit": "J/(mol K)",
+      "scale": "50000/4797",
+      "molar_mass": "95.94 g/mol",
+      "points": [
+       [
+        "298.15",
+        "23.933"
+       ],
+       [
+        "300",
+        "23.958"
+       ],
+       [
+        "350",
+        "24.580"
+       ],
+       [
+        "400",
+        "25.080"
+       ],
+       [
+        "450",
+        "25.500"
+       ],
+       [
+        "500",
+        "25.850"
+       ],
+       [
+        "600",
+        "26.460"
+       ],
+       [
+        "700",
+        "26.980"
+       ],
+       [
+        "800",
+        "27.440"
+       ],
+       [
+        "900",
+        "27.890"
+       ],
+       [
+        "1000",
+        "28.370"
+       ],
+       [
+        "1100",
+        "28.900"
+       ],
+       [
+        "1200",
+        "29.490"
+       ],
+       [
+        "1300",
+        "30.140"
+       ],
+       [
+        "1400",
+        "30.860"
+       ],
+       [
+        "1500",
+        "31.650"
+       ],
+       [
+        "1600",
+        "32.500"
+       ],
+       [
+        "1700",
+        "33.420"
+       ],
+       [
+        "1800",
+        "34.420"
+       ],
+       [
+        "1900",
+        "35.490"
+       ],
+       [
+        "2000",
+        "36.650"
+       ],
+       [
+        "2100",
+        "37.900"
+       ],
+       [
+        "2200",
+        "39.240"
+       ],
+       [
+        "2300",
+        "40.670"
+       ],
+       [
+        "2400",
+        "42.210"
+       ],
+       [
+        "2500",
+        "43.890"
+       ],
+       [
+        "2600",
+        "45.880"
+       ],
+       [
+        "2700",
+        "48.370"
+       ],
+       [
+        "2800",
+        "51.570"
+       ]
+      ],
+      "note": "JANAF Cp is used only at the temperatures both sources print, as comparison values; the JANAF table is not reproduced."
+     },
+     "independence": "Partly dependent: JANAF adopts the values selected by Ditmars et al. (NBS SP 260-55) up to 2800 K; Desai evaluates about 18 data sets, theirs among them, and adopts none of them.",
+     "redistribution": "J. Phys. Chem. Ref. Data, (c) U.S. Secretary of Commerce, assigned to AIP and ACS: numerical facts quoted with citation, page and table; one column of selected rows, no figure or text. JANAF (NIST SRD 13, copyright under 15 U.S.C. 290e) only as comparison values at common temperatures."
+    }
+   }
+  },
+  {
+   "name": "magnesium_vs_temperature",
+   "class": "M",
+   "base": null,
+   "description": "Magnesium; specific heat capacity versus temperature, 298.15 K to 900 K.",
+   "properties": {
+    "specific_heat": {
+     "unit": "J/(kg K)",
+     "source_unit": "J/(mol K)",
+     "scale": "200000/4861",
+     "molar_mass": "24.3050 g/mol",
+     "temperature_unit": "K",
+     "interpolation": "linear",
+     "source_points": [
+      [
+       "298.15",
+       "24.775"
+      ],
+      [
+       "300",
+       "24.862"
+      ],
+      [
+       "350",
+       "25.642"
+      ],
+      [
+       "400",
+       "26.234"
+      ],
+      [
+       "450",
+       "26.741"
+      ],
+      [
+       "500",
+       "27.218"
+      ],
+      [
+       "600",
+       "28.192"
+      ],
+      [
+       "700",
+       "29.284"
+      ],
+      [
+       "800",
+       "30.548"
+      ],
+      [
+       "900",
+       "32.010"
+      ]
+     ],
+     "source": "McBride, B.J., Gordon, S. & Reno, M.A., 'Thermodynamic Data for Fifty Reference Elements', NASA/TP-3287/REV1 (2001), Table III.28, crystal, Cp (its source: Alcock, Chase & Itkin, J. Phys. Chem. Ref. Data (reference code 'SRD 92'))",
+     "url": "https://ntrs.nasa.gov/citations/20010021116",
+     "where": "Table III.28, solid phase, T = 298.15-900 K",
+     "condition": "solid",
+     "stated_relative_uncertainty": "not stated",
+     "how_obtained": "Read from the page image (300 dpi or more) and checked against an independent OCR pass and, where they disagreed, an enlarged image. The source states no uncertainty.",
+     "second": {
+      "form": "points",
+      "source": "NIST-JANAF Thermochemical Tables (NIST SRD 13; M.W. Chase, J. Phys. Chem. Ref. Data Monograph 9, 1998), table Mg(cr)",
+      "url": "https://janaf.nist.gov/tables/Mg-002.txt",
+      "source_unit": "J/(mol K)",
+      "scale": "200000/4861",
+      "molar_mass": "24.305 g/mol",
+      "points": [
+       [
+        "298.15",
+        "24.869"
+       ],
+       [
+        "300",
+        "24.897"
+       ],
+       [
+        "350",
+        "25.568"
+       ],
+       [
+        "400",
+        "26.144"
+       ],
+       [
+        "450",
+        "26.668"
+       ],
+       [
+        "500",
+        "27.171"
+       ],
+       [
+        "600",
+        "28.184"
+       ],
+       [
+        "700",
+        "29.279"
+       ],
+       [
+        "800",
+        "30.507"
+       ],
+       [
+        "900",
+        "31.895"
+       ]
+      ],
+      "note": "JANAF Cp is used only at the temperatures both sources print, as comparison values; the JANAF table is not reproduced."
+     },
+     "independence": "Partly dependent: separate evaluations of partly the same calorimetry; JANAF fits named measurements (Craig et al., Saba et al., McDonald and others).",
+     "redistribution": "NASA technical report; the NASA Technical Reports Server marks it public use permitted. JANAF (NIST SRD 13, copyright under 15 U.S.C. 290e) only as comparison values at common temperatures."
+    }
+   }
+  },
+  {
+   "name": "lead_vs_temperature",
+   "class": "M",
+   "base": null,
+   "description": "Lead; specific heat capacity versus temperature, 298.15 K to 600 K.",
+   "properties": {
+    "specific_heat": {
+     "unit": "J/(kg K)",
+     "source_unit": "J/(mol K)",
+     "scale": "1250/259",
+     "molar_mass": "207.2 g/mol",
+     "temperature_unit": "K",
+     "interpolation": "linear",
+     "source_points": [
+      [
+       "298.15",
+       "26.650"
+      ],
+      [
+       "300",
+       "26.673"
+      ],
+      [
+       "350",
+       "27.254"
+      ],
+      [
+       "400",
+       "27.788"
+      ],
+      [
+       "450",
+       "28.295"
+      ],
+      [
+       "500",
+       "28.785"
+      ],
+      [
+       "550",
+       "29.264"
+      ],
+      [
+       "600",
+       "29.736"
+      ]
+     ],
+     "source": "McBride, B.J., Gordon, S. & Reno, M.A., 'Thermodynamic Data for Fifty Reference Elements', NASA/TP-3287/REV1 (2001), Table III.38, crystal, Cp (its source: Gurvich et al., Thermodynamic Properties of Individual Substances (1991, code 'TPIS91'))",
+     "url": "https://ntrs.nasa.gov/citations/20010021116",
+     "where": "Table III.38, solid phase, T = 298.15-600 K",
+     "condition": "solid",
+     "stated_relative_uncertainty": "not stated",
+     "how_obtained": "Read from the page image (300 dpi or more) and checked against an independent OCR pass and, where they disagreed, an enlarged image. The source states no uncertainty.",
+     "second": {
+      "form": "points",
+      "source": "NIST-JANAF Thermochemical Tables (NIST SRD 13; M.W. Chase, J. Phys. Chem. Ref. Data Monograph 9, 1998), table Pb(cr)",
+      "url": "https://janaf.nist.gov/tables/Pb-002.txt",
+      "source_unit": "J/(mol K)",
+      "scale": "1250/259",
+      "molar_mass": "207.2 g/mol",
+      "points": [
+       [
+        "298.15",
+        "26.836"
+       ],
+       [
+        "300",
+        "26.853"
+       ],
+       [
+        "350",
+        "27.288"
+       ],
+       [
+        "400",
+        "27.723"
+       ],
+       [
+        "450",
+        "28.139"
+       ],
+       [
+        "500",
+        "28.549"
+       ],
+       [
+        "600",
+        "29.404"
+       ]
+      ],
+      "note": "JANAF Cp is used only at the temperatures both sources print, as comparison values; the JANAF table is not reproduced."
+     },
+     "independence": "Partly dependent: separate evaluations of partly the same calorimetry; JANAF rests on Meads et al. and Douglas & Dever.",
+     "redistribution": "NASA technical report; the NASA Technical Reports Server marks it public use permitted. JANAF (NIST SRD 13, copyright under 15 U.S.C. 290e) only as comparison values at common temperatures."
+    }
+   }
+  },
+  {
+   "name": "zinc_vs_temperature",
+   "class": "M",
+   "base": null,
+   "description": "Zinc; specific heat capacity versus temperature, 298.15 K to 600 K.",
+   "properties": {
+    "specific_heat": {
+     "unit": "J/(kg K)",
+     "source_unit": "J/(mol K)",
+     "scale": "100000/6539",
+     "molar_mass": "65.39 g/mol",
+     "temperature_unit": "K",
+     "interpolation": "linear",
+     "source_points": [
+      [
+       "298.15",
+       "25.390"
+      ],
+      [
+       "300",
+       "25.410"
+      ],
+      [
+       "400",
+       "26.226"
+      ],
+      [
+       "500",
+       "27.220"
+      ],
+      [
+       "600",
+       "28.820"
+      ]
+     ],
+     "source": "McBride, B.J., Gordon, S. & Reno, M.A., 'Thermodynamic Data for Fifty Reference Elements', NASA/TP-3287/REV1 (2001), Table III.51, crystal, Cp (its source: CODATA Key Values (Cox, Wagman & Medvedev 1989))",
+     "url": "https://ntrs.nasa.gov/citations/20010021116",
+     "where": "Table III.51, solid phase, T = 298.15-600 K",
+     "condition": "solid",
+     "stated_relative_uncertainty": "not stated",
+     "how_obtained": "Read from the page image (300 dpi or more) and checked against an independent OCR pass and, where they disagreed, an enlarged image. The source states no uncertainty.",
+     "second": {
+      "form": "points",
+      "source": "NIST-JANAF Thermochemical Tables (NIST SRD 13; M.W. Chase, J. Phys. Chem. Ref. Data Monograph 9, 1998), table Zn(cr)",
+      "url": "https://janaf.nist.gov/tables/Zn-002.txt",
+      "source_unit": "J/(mol K)",
+      "scale": "50000/3269",
+      "molar_mass": "65.38 g/mol",
+      "points": [
+       [
+        "298.15",
+        "25.387"
+       ],
+       [
+        "300",
+        "25.406"
+       ],
+       [
+        "400",
+        "26.346"
+       ],
+       [
+        "500",
+        "27.386"
+       ],
+       [
+        "600",
+        "28.588"
+       ]
+      ],
+      "note": "JANAF Cp is used only at the temperatures both sources print, as comparison values; the JANAF table is not reproduced."
+     },
+     "independence": "Partly dependent: separate evaluations of partly the same calorimetry; JANAF rests on low-temperature data and four enthalpy studies.",
+     "redistribution": "NASA technical report; the NASA Technical Reports Server marks it public use permitted. JANAF (NIST SRD 13, copyright under 15 U.S.C. 290e) only as comparison values at common temperatures."
+    }
+   }
+  }
+ ],
+ "additions": [
+  {
+   "name": "aluminum_vs_temperature",
+   "description": "Specific heat capacity versus temperature, 298.15 K to 900 K.",
+   "properties": {
+    "specific_heat": {
+     "unit": "J/(kg K)",
+     "source_unit": "J/(mol K)",
+     "scale": "1000000000/26981539",
+     "molar_mass": "26.981539 g/mol",
+     "temperature_unit": "K",
+     "interpolation": "linear",
+     "source_points": [
+      [
+       "298.15",
+       "24.200"
+      ],
+      [
+       "300",
+       "24.234"
+      ],
+      [
+       "400",
+       "25.735"
+      ],
+      [
+       "500",
+       "26.911"
+      ],
+      [
+       "600",
+       "28.043"
+      ],
+      [
+       "700",
+       "29.345"
+      ],
+      [
+       "800",
+       "31.006"
+      ],
+      [
+       "900",
+       "33.210"
+      ]
+     ],
+     "source": "McBride, B.J., Gordon, S. & Reno, M.A., 'Thermodynamic Data for Fifty Reference Elements', NASA/TP-3287/REV1 (2001), Table III.2, crystal, Cp (its source: CODATA Key Values (Cox, Wagman & Medvedev 1989))",
+     "url": "https://ntrs.nasa.gov/citations/20010021116",
+     "where": "Table III.2, solid phase, T = 298.15-900 K",
+     "condition": "solid",
+     "stated_relative_uncertainty": "not stated",
+     "how_obtained": "Read from the page image (300 dpi or more) and checked against an independent OCR pass and, where they disagreed, an enlarged image. The source states no uncertainty.",
+     "second": {
+      "form": "points",
+      "source": "NIST-JANAF Thermochemical Tables (NIST SRD 13; M.W. Chase, J. Phys. Chem. Ref. Data Monograph 9, 1998), table Al(cr)",
+      "url": "https://janaf.nist.gov/tables/Al-002.txt",
+      "source_unit": "J/(mol K)",
+      "scale": "50000000/1349077",
+      "molar_mass": "26.98154 g/mol",
+      "points": [
+       [
+        "298.15",
+        "24.209"
+       ],
+       [
+        "300",
+        "24.247"
+       ],
+       [
+        "400",
+        "25.784"
+       ],
+       [
+        "500",
+        "26.842"
+       ],
+       [
+        "600",
+        "27.886"
+       ],
+       [
+        "700",
+        "29.100"
+       ],
+       [
+        "800",
+        "30.562"
+       ],
+       [
+        "900",
+        "32.308"
+       ]
+      ],
+      "note": "JANAF Cp is used only at the temperatures both sources print, as comparison values; the JANAF table is not reproduced."
+     },
+     "independence": "Partly dependent: CODATA and JANAF are separate evaluations of partly the same calorimetry; JANAF states that its entropy differs from CODATA's and why.",
+     "redistribution": "NASA technical report; the NASA Technical Reports Server marks it public use permitted. JANAF (NIST SRD 13, copyright under 15 U.S.C. 290e) only as comparison values at common temperatures."
+    }
+   }
+  }
+ ],
+ "not_entered": [
+  {
+   "name": "titanium_vs_temperature",
+   "property": "specific_heat",
+   "class": "M",
+   "reason": "registered, not met: NASA/TP-3287/REV1 Table III.46 (alpha phase) against NIST-JANAF Ti(cr, alpha) at 298.15-1100 K (10 common temperatures): largest spread 13.29 % at 1100 K, beyond twice the class M tolerance (6 %); 3.28 % at 800 K is beyond the tolerance (3 %); at most 1.91 % at the other eight. The registered range is not shortened after the comparison.",
+   "record": {
+    "unit": "J/(kg K)",
+    "source_unit": "J/(mol K)",
+    "scale": "25000/1197",
+    "molar_mass": "47.88 g/mol",
+    "temperature_unit": "K",
+    "interpolation": "linear",
+    "source_points": [
+     [
+      "298.15",
+      "25.060"
+     ],
+     [
+      "300",
+      "25.095"
+     ],
+     [
+      "400",
+      "26.380"
+     ],
+     [
+      "500",
+      "27.349"
+     ],
+     [
+      "600",
+      "28.411"
+     ],
+     [
+      "700",
+      "29.511"
+     ],
+     [
+      "800",
+      "30.456"
+     ],
+     [
+      "900",
+      "31.002"
+     ],
+     [
+      "1000",
+      "32.681"
+     ],
+     [
+      "1100",
+      "39.222"
+     ]
+    ],
+    "source": "McBride, B.J., Gordon, S. & Reno, M.A., 'Thermodynamic Data for Fifty Reference Elements', NASA/TP-3287/REV1 (2001), Table III.46, crystal, Cp (its source: CODATA Key Values (Cox, Wagman & Medvedev 1989))",
+    "url": "https://ntrs.nasa.gov/citations/20010021116",
+    "where": "Table III.46, solid phase, T = 298.15-1100 K",
+    "condition": "solid, alpha phase",
+    "stated_relative_uncertainty": "not stated",
+    "how_obtained": "Read from the page image (300 dpi or more) and checked against an independent OCR pass and, where they disagreed, an enlarged image. The source states no uncertainty.",
+    "second": {
+     "form": "points",
+     "source": "NIST-JANAF Thermochemical Tables (NIST SRD 13; M.W. Chase, J. Phys. Chem. Ref. Data Monograph 9, 1998), table Ti(cr)",
+     "url": "https://janaf.nist.gov/tables/Ti-002.txt",
+     "source_unit": "J/(mol K)",
+     "scale": "25000/1197",
+     "molar_mass": "47.88 g/mol",
+     "points": [
+      [
+       "298.15",
+       "25.238"
+      ],
+      [
+       "300",
+       "25.276"
+      ],
+      [
+       "400",
+       "26.862"
+      ],
+      [
+       "500",
+       "27.877"
+      ],
+      [
+       "600",
+       "28.596"
+      ],
+      [
+       "700",
+       "29.135"
+      ],
+      [
+       "800",
+       "29.472"
+      ],
+      [
+       "900",
+       "30.454"
+      ],
+      [
+       "1000",
+       "32.074"
+      ],
+      [
+       "1100",
+       "34.334"
+      ]
+     ],
+     "note": "JANAF Cp is used only at the temperatures both sources print, as comparison values; the JANAF table is not reproduced."
+    },
+    "independence": "Partly dependent: separate evaluations of partly the same calorimetry.",
+    "redistribution": "NASA technical report; the NASA Technical Reports Server marks it public use permitted. JANAF (NIST SRD 13, copyright under 15 U.S.C. 290e) only as comparison values at common temperatures."
+   }
+  },
+  {
+   "name": "iron_vs_temperature",
+   "property": "thermal_conductivity",
+   "class": "M",
+   "reason": "registered, not met: the second source's iron equation (Hust & Lankford, NBSIR 84-3007, Section 4.1) had to reproduce the report's own Table 4.4.1 within 0.5 W/(m K) at 30 points (RRR 30, 100, 300; 200-1000 K) before any comparison; 29 do, one misses (RRR 100, 300 K: 78.48 against the printed 79, 0.52). The pair with Ho, Powell & Liley (1972) was therefore not compared."
+  },
+  {
+   "name": "iron_vs_temperature",
+   "property": "electrical_conductivity",
+   "class": "M",
+   "reason": "no usable pair: the candidate to compare Hust & Lankford's iron resistivity equation (NBSIR 84-3007, Section 4.3) with is a contractor report (CINDAS Report 60, 1982) whose permission to copy values is not established; without its values the loader cannot recompute the spread."
+  },
+  {
+   "name": "magnesium_oxide",
+   "property": "specific_heat",
+   "class": "C",
+   "reason": "shared sources: USGS Bulletin 2131 and NIST-JANAF both rest on Victor & Douglas, J. Res. NBS 67A, 325 (1963) above 270 K; not compared."
+  },
+  {
+   "name": "aluminum_oxide",
+   "property": "specific_heat",
+   "class": "C",
+   "reason": "shared sources: USGS Bulletin 2131 and NIST-JANAF both take the values of NBS SRM 720 (Ditmars et al. 1982); not compared."
+  }
+ ]
+}
