@@ -97,7 +97,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Topology optimization (minimum compliance) | 2D | steady | linear state | `topology_optimization` | Python only | no | [page](packages/galerkin/topology_optimization.md#validation) |
 | Topology optimization (minimum compliance) | 3D | steady | linear state | `topology_optimization3d` | `mechanics.topology3d` | yes | [page](packages/simcase/mechanics_topology3d.md#validation) |
 | Explicit dynamics, finite strain | 3D | transient | nonlinear | `explicit_dynamics3d` | `mechanics.explicit_dynamics3d` | no | [page](packages/galerkin/explicit_dynamics3d.md#validation) |
-| Poroelasticity (Biot), quasistatic | 2D | transient | linear | `poroelasticity` | `mechanics.poroelasticity2d` | no | [page](packages/simcase/porous2d.md#validation) |
+| Poroelasticity (Biot), quasistatic | 2D | transient | linear | `poroelasticity` | `mechanics.poroelasticity2d` | yes | [page](packages/simcase/porous2d.md#validation) |
 | Shape derivatives | 2D, 3D | steady | linear | `shape` | Python only | no | [page](packages/galerkin/shape_derivative.md#validation) |
 | **Acoustics** | | | | | | | |
 | Acoustic pressure and modes | 3D | frequency, modal | linear | `acoustics3d` | `acoustics.pressure3d`, `acoustics.modes3d` | yes | [page](packages/simcase/acoustics3d.md#validation) |
