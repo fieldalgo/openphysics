@@ -10,7 +10,10 @@ distance from the axis stays above 0 up to 120 degrees. The reference volume is 
 of x^2 dy around the profile, the arc's part by Simpson's rule on 200000 intervals. The tests need the CAD
 worker; without it they are skipped, not passed.
 """
+import json
 import math
+import re
+import subprocess
 
 import pytest
 import cad_worker
@@ -81,6 +84,73 @@ def test_a_spindle_torus_face_meshes(worker, angle, p1, p2):
     for h in (1.0, 0.5):
         stats = TestClient(app).post("/api/model3d/cad/mesh", json={"doc": doc, "h_mm": h}).json().get("stats")
         assert stats, (angle, p1, p2, h)
+        assert stats["volume_mm3"] < ref
+        errors.append((ref - stats["volume_mm3"]) / ref)
+    assert errors[0] < 2e-2, errors
+    assert errors[0] / errors[1] > 3, errors
+
+
+# NIST FTC-07 face 1889's torus: its axis and centre (mm)
+FTC07_AXIS = (0.000484, 0.262104, 0.965039)
+FTC07_CENTRE = (149.345791, -1.858005, -110.606352)
+
+
+def turned(text):
+    """STEP text with every 3D point and direction turned by the rotation taking +y to FTC-07's torus axis
+    (about y x axis), and the points then moved by FTC-07's torus centre; 2D parameter-space points are kept."""
+    n = math.sqrt(sum(x * x for x in FTC07_AXIS))
+    ax = [x / n for x in FTC07_AXIS]
+    k = [ax[2], 0.0, -ax[0]]
+    s = math.sqrt(sum(x * x for x in k))
+    k = [x / s for x in k]
+    c = ax[1]
+
+    def rot(v):
+        kv = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]]
+        kd = sum(k[i] * v[i] for i in range(3))
+        return [v[i] * c + kv[i] * s + k[i] * kd * (1 - c) for i in range(3)]
+
+    def sub(m, move):
+        v = [float(x) for x in m.group(3).split(",")]
+        if len(v) != 3:
+            return m.group(0)
+        v = rot(v)
+        if move:
+            v = [v[i] + FTC07_CENTRE[i] for i in range(3)]
+        return f"{m.group(1)}('{m.group(2)}',({','.join(repr(x) for x in v)}))"
+
+    text = re.sub(r"(CARTESIAN_POINT)\('([^']*)',\(([^()]*)\)\)", lambda m: sub(m, True), text)
+    return re.sub(r"(DIRECTION)\('([^']*)',\(([^()]*)\)\)", lambda m: sub(m, False), text)
+
+
+def test_a_spindle_torus_face_on_a_tilted_axis_meshes(worker):
+    """The 90-degree part (arc 60 to 100), exported to STEP, turned onto FTC-07 face 1889's torus axis and moved to
+    its centre, then imported: its torus face is laid as on the y axis, at the same accuracy."""
+    from fastapi.testclient import TestClient
+    from simcase.studio import app
+    exported = json.loads(subprocess.run([worker, "--step-export"], input=json.dumps(document(90, 60, 100)).encode(),
+                                         capture_output=True, timeout=600, check=True).stdout)
+    text = turned(next(v for v in exported.values() if isinstance(v, str) and v.startswith("ISO-10303")))
+    listing = json.loads(subprocess.run([worker, "--step-list"], input=json.dumps({"protocol": 8, "text": text}).encode(),
+                                        capture_output=True, timeout=600, check=True).stdout)
+    solid = listing["solids"][0]
+    sha256, size = cad_replay.text_digest(text)
+    upgraded = cad_replay.upgrade({"format": "openphysics-cad", "version": 9, "name": "Tilted", "unit": "mm", "next_id": 4,
+                                   "files": [{"id": "file1", "name": "part.step", "sha256": sha256, "bytes": size, "text": text}],
+                                   "workplanes": [], "commands": [{"op": "import", "id": "import2", "file": "file1", "body": "body3",
+                                                                   "item": solid["item"], "occurrence": solid["occurrence"]}],
+                                   "materials": [], "bodies": [], "interfaces": [], "conditions": []})
+    assert upgraded["ok"], upgraded
+    doc = upgraded["document"]
+    ref = exact(90, 60, 100)
+    replay = cad_replay.replay(doc)
+    assert replay["ok"], replay
+    assert replay["bodies"][0]["measure"]["volume"] == pytest.approx(ref, rel=1e-9)
+    assert [f["surface"] for f in replay["bodies"][0]["face_table"]].count("torus") == 1
+    errors = []
+    for h in (1.0, 0.5):
+        stats = TestClient(app).post("/api/model3d/cad/mesh", json={"doc": doc, "h_mm": h}).json().get("stats")
+        assert stats, h
         assert stats["volume_mm3"] < ref
         errors.append((ref - stats["volume_mm3"]) / ref)
     assert errors[0] < 2e-2, errors
