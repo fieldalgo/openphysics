@@ -185,8 +185,10 @@ python -m simcase uncertainty spec.json -o uq --resume     # 중단된 실행을
 | G11 같은 출력에서 SALib 1.6.0 | S, S_T ≤ 1e-12; Morris 상대 ≤ 1e-12 | 2.2e-16; 2.5e-16 |
 | G12 재료 레코드의 k ~ uniform(40, 60) W/(m K) | G6의 문턱 | 3.8e-12; 2.3e-3 σ, 3.4e-3, 6.6e-4; S와 S_T ≤ 4.8e-3 |
 
-G6의 표준편차는 등록한 0.02에 대해 0.0204입니다. 정확한 σ_Y는 Monte Carlo 표본 2e7개로 확인했습니다.
-등록한 시드를 그대로 두고, 미충족을 숨기지 않고 기록합니다.
+G6의 표준편차는 등록한 0.02에 대해 0.0204이며, 등록했으나 미충족입니다. 정확한 σ_Y는 Monte Carlo
+표본 2e7개로 확인했고, 등록한 시드를 그대로 둡니다. 미충족의 원인은 가리지 않았습니다. N = 256,
+R = 4에서 추정의 무작위 오차일 수도 있고, 라틴 하이퍼큐브의 O(1/N) 아래쪽 치우침일 수도 있습니다.
+표본이나 반복을 늘린 실행이면 둘을 가를 수 있지만, 아직 실행하지 않았습니다.
 
 시험: `tests/simcase/test_uncertainty.py`, `test_uncertainty_documents.py`,
 `test_uncertainty_salib.py`, 그리고 `test_sweep_point.py`의 재료 사례. SALib은 의존성이 아닙니다.

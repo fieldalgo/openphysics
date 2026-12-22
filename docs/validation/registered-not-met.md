@@ -1549,6 +1549,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Steady heat on a 3D component (`thermal.steady3d`): not established: "**registered, not met: 1.92e-3 > 1e-3 of the rise**"
 
+### [uncertainty.md](../packages/simcase/uncertainty.md)
+
+- **Item** ([Validation](../packages/simcase/uncertainty.md#validation)): check: G6 Latin hypercube N = 256, R = 4; threshold: mean ≤ 0.01 σ, std ≤ 0.02, P(T > 322 K) ≤ 0.02; measured: 1.6e-3 σ; **0.0204, registered, not met**; 3.8e-3
+  - **Cause:** "The miss was not attributed: it may be the estimate's random error at N = 256, R = 4, or the Latin hypercube's O(1/N) downward bias."
+  - **Next action:** "A run with more samples or replicates would separate the two; none has been run."
+  - **Impact:** Uncertainty and sensitivity analysis: not established: "std ≤ 0.02"
+- **Item** ([Validation](../packages/simcase/uncertainty.md#validation)): G6's standard deviation is 0.0204 against the registered 0.02: registered, not met. The exact σ_Y was checked against 2e7 Monte Carlo samples, and the registered seed is kept. The miss was not attributed: it may be the estimate's random error at N = 256, R = 4, or the Latin hypercube's O(1/N) downward bias. A run with more samples or replicates would separate the two; none has been run.
+  - **Cause:** "The miss was not attributed: it may be the estimate's random error at N = 256, R = 4, or the Latin hypercube's O(1/N) downward bias."
+  - **Next action:** "A run with more samples or replicates would separate the two; none has been run."
+  - **Impact:** Uncertainty and sensitivity analysis: not established: "G6's standard deviation is 0.0204 against the registered 0.02"
+
 ## docs
 
 ### [reference-comparisons.md](../reference-comparisons.md)
