@@ -325,7 +325,9 @@ def solve_acoustic_exterior_3d(surface, *, frequency, mass_density, speed_of_sou
 
     frequency: Hz; mass_density: kg/m^3 and speed_of_sound: m/s of the fluid, positive.
     outward_normal_velocity: {face tag: complex m/s} or (T,) complex, constant per triangle, zero (rigid) where not
-    given. For a rigid motion U of the body, give -(normals @ U), the normals pointing into the fluid.
+    given. For a rigid motion U of the body, give -(normals @ U), the normals pointing into the fluid. At low
+    frequency check the net flow, the sum of velocity times area over each body: a mode that should displace no volume
+    but leaves a remainder when sampled per triangle radiates mostly that remainder.
     incident: a PlaneWave, or None.
     memory_limit: bytes. The estimated peak, the dense matrix (16 bytes per node pair, factored in place) with the
     integration's temporary arrays, is compared with it before the matrix is allocated; a larger problem raises
