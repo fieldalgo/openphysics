@@ -61,6 +61,26 @@ def _without_text(doc):
                             for f in files])
 
 
+def worker_path():
+    """The CAD worker to run, or None: ``OPENPHYSICS_CAD_WORKER`` when set, else the executable of the installed
+    ``openphysics-cad-worker`` wheel (its ``openphysics_cad_worker`` package), else ``openphysics-cad-worker`` on
+    PATH. The installed wheel comes before PATH so that the worker installed with simcase is the one it was
+    released with; the variable still names any other build."""
+    named = os.environ.get("OPENPHYSICS_CAD_WORKER")
+    if named:
+        return named
+    try:
+        from openphysics_cad_worker import executable
+    except ImportError:
+        pass
+    else:
+        try:
+            return str(executable())
+        except FileNotFoundError:
+            pass
+    return shutil.which("openphysics-cad-worker")
+
+
 def time_limit(doc):
     """Seconds Studio waits for the worker on a request carrying ``doc``: 20 s plus 3 s per MiB of
     file text (cad_document_v7.md section 10)."""
@@ -234,7 +254,7 @@ def upgrade(doc):
     raw, too_large = _encoded(doc)
     if too_large:
         return too_large
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = worker_path()
     if not worker:
         return refused("CAD_WORKER", "The SolidCore worker is not installed on this Studio server.")
     if not _slots.acquire(blocking=False):
@@ -273,7 +293,7 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
     raw, too_large = _encoded(doc)
     if too_large:
         return too_large
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = worker_path()
     if not worker:
         return refused("CAD_WORKER", "The SolidCore worker is not installed on this Studio server.")
     if not _slots.acquire(blocking=False):
@@ -367,7 +387,7 @@ def _run_step(request, raw, seconds):
     def refused(code, message):
         return dict(ok=False, code=code, refused=message)
 
-    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    worker = worker_path()
     if not worker:
         return refused("CAD_WORKER", "The SolidCore worker is not installed on this Studio server.")
     if not _slots.acquire(blocking=False):

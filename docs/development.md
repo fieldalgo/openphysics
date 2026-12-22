@@ -1291,6 +1291,15 @@ and `generate3d` must raise `KernelUnavailable`. It uploads, tags and releases n
 3.12 is the supported version and 3.15 the newest CPython the dependencies publish wheels for; 3.13 and 3.14 are not
 tested.
 
+The `CAD worker wheels` workflow (`.github/workflows/cad-worker-wheels.yml`) is a draft. It runs only on manual
+dispatch, publishes nothing and is not a required check. It builds the CAD worker with
+`tools/studio_cad/build_wheel.py` from SolidCraft at the pinned revision into one `openphysics-cad-worker` wheel per
+platform (`manylinux_2_17` x86_64 and aarch64 in the manylinux2014 containers, `macosx_11_0` arm64 and x86_64,
+`win_amd64`). Then, on a runner of each platform with Python 3.12 and 3.15, it installs that wheel into a fresh venv
+from the built files only, installs the packages from source, and runs `tests/simcase/test_cad_worker_wheel.py` and
+`tests/simcase/test_studio_cad_replay.py` from a copy of the tests with `OPENPHYSICS_CAD_WORKER` unset. A run of it
+has not been read, so the wheels on macOS, Windows and Linux aarch64 are **unverified**.
+
 #### Tests pinned by a Linux hash
 
 Some tests pin a mesh or a drawing by the SHA-256 of its arrays as Linux makes them. On Linux
