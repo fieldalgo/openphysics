@@ -13,14 +13,15 @@ export function sameApartFromDisplay(a,b){
 }
 
 export function createCadMeshControls(){
- let current=null,size='2',tolerance='',generation=0,result=null,busy=false,visible=false,error='';
+ let current=null,size='2',tolerance='',generation=0,result=null,busy=false,visible=false,error='',errorFaces=null;
  function clear(){
-  generation++;result=null;busy=false;visible=false;error='';
+  generation++;result=null;busy=false;visible=false;error='';errorFaces=null;
  }
  function reset(h=2,t=null){current=null;size=String(h);tolerance=t===null||t===undefined?'':String(t);clear();}
  // a rename or recolour of an import (version 16 section 4.1, display only) keeps the mesh shown
  function documentChanged(doc){if(doc!==current){const kept=current&&sameApartFromDisplay(current,doc);current=doc;if(!kept)clear();}}
- function render(inspector,ctx,doc,drafts,word){
+ // select: (faces) => void, which selects faces in the face list and the view (the gap refusal's two faces)
+ function render(inspector,ctx,doc,drafts,word,select=null){
   const form=document.createElement('form');form.id='cad-mesh-form';
   const heading=document.createElement('h3');heading.textContent=word('Volume mesh','체적 메시');
   const label=document.createElement('label');label.textContent=word('Target size (mm) ','목표 요소 크기 (mm) ');
@@ -51,16 +52,17 @@ export function createCadMeshControls(){
    if(!(h>0)){status.textContent=word('Enter a positive size.','양수 크기를 입력하세요.');return;}
    const t=v6&&tol.value!==''?tol.valueAsNumber:null;
    if(t!==null&&!(t>0&&t<=h)){status.textContent=word('Provide a curve tolerance in mm that is positive and at most the target size.','곡선 허용오차(mm)는 0보다 크고 목표 요소 크기 이하인 값으로 입력하세요.');return;}
-   const ticket=++generation;busy=true;error='';ctx.render();
+   const ticket=++generation;busy=true;error='';errorFaces=null;ctx.render();
    try{
     const response=await ctx.request('/api/model3d/cad/mesh',{doc,h_mm:h,...(t===null?{}:{curve_tolerance_mm:t})});
     if(ticket!==generation)return;
     if(!response.ok)throw refusalError(response,doc,word('Meshing failed.','메시를 생성하지 못했습니다.'),word);
     result=response;visible=true;
-   }catch(e){if(ticket===generation){result=null;visible=false;error=e.message;}}
+   }catch(e){if(ticket===generation){result=null;visible=false;error=e.message;errorFaces=e.faces??null;}}
    finally{if(ticket===generation){busy=false;ctx.render();}}
   };
   form.append(heading,label,...(v6?[' ',tolLabel]:[]),go,status);inspector.append(form);
+  const show=error&&select?refusalFacesButton(errorFaces,select,word):null;if(show){show.id='cad-mesh-refusal-faces';form.append(show);}
   if(!result)return null;
   const {stats,reused}=result;
   const summary=document.createElement('p');summary.id='cad-mesh-stats';
@@ -78,14 +80,26 @@ export function createCadMeshControls(){
  return {documentChanged,render,reset,sizeMm:()=>Number(size),settings};
 }
 
+/** A button that selects the faces a refusal names (the gap refusal's two faces), or null without them. */
+export function refusalFacesButton(faces,select,word){
+ if(!Array.isArray(faces)||!faces.length)return null;
+ const b=document.createElement('button');b.type='button';
+ b.textContent=faces.length===2?word('Select the two faces','두 면 선택'):word('Select these faces','이 면들 선택');
+ b.onclick=()=>select(faces.slice());return b;
+}
+
 // the stage 4 codes and params (cad_document_v6.md section 10), which a version 5 document can meet too
 const V6_CODES=new Set(['CAD_MESH_QUALITY','CAD_CONDITION_INTERFACE','CAD_CONDITION_CONFLICT','CAD_MATERIAL_MISSING','CAD_HEAT']);
 /** A refusal reply {code, params, refused} as an Error worded in the page language: from the code and
  * params for a version 6 document or a stage 4 code, else the reply's own sentence. */
 export function refusalError(reply,doc,fallback,word){
- const byCode=reply.code&&(doc?.version>=6||V6_CODES.has(reply.code));
+ // stage 8: the gap refusal (track C's prototype) is worded for every version, as it meets version 5 documents too
+ const gap=reply.code==='CAD_MESH_UNSUPPORTED'&&reply.params?.reason==='gap';
+ const byCode=reply.code&&(doc?.version>=6||V6_CODES.has(reply.code)||gap);
  // both callers (the mesh form, the steady heat run) wait on the worker's replay for meshing, so a timeout
  // is worded as meshing's (cad_stage7c.md section 3.6)
  const t=byCode?cadRefusal({code:reply.code,params:reply.params,path:reply.path},doc,{during:'mesh'}):null;
- const e=new Error(t?word(t.en,t.ko):(reply.refused||fallback));e.code=reply.code;return e;
+ const e=new Error(t?word(t.en,t.ko):(reply.refused||fallback));e.code=reply.code;
+ if(gap&&Array.isArray(reply.params.faces))e.faces=reply.params.faces.filter(f=>typeof f==='string');
+ return e;
 }

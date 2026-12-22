@@ -1964,6 +1964,58 @@ try {
       result);
   }
 
+  // ---- GP: stage 8, two bodies 0.1 mm apart refused before meshing (track C's gap guard) ----
+  {
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const box = (id, x, w, p) => { const n = ['a', 'b', 'c', 'd'].map(s => p + s), xy = [[x, 0], [x + w, 0], [x + w, 10], [x, 10]];
+      const l = [[p + '1', n[0], n[1]], [p + '2', n[1], n[2]], [p + '3', n[2], n[3]], [p + '4', n[3], n[0]]];
+      return {op: 'sketch', id, plane: 'XY', points: n.map((id, i) => ({id, xy: xy[i]})), lines: l.map(([id, start, end]) => ({id, start, end})), arcs: [], circles: [],
+        constraints: n.flatMap((q, i) => [k(q + 'x', 'coordinate', {point: q, axis: 'x', value: xy[i][0]}), k(q + 'y', 'coordinate', {point: q, axis: 'y', value: xy[i][1]})])}; };
+    const extrude = (id, sketch, body) => ({op: 'extrude', id, sketch, body, operation: 'new', depth: 5, flip: false});
+    // body3 ends at x = 20 and body6 starts at x = 20.1: at h 2 mm the limit is 0.2 mm
+    const gapDoc = {format: 'openphysics-cad', version: 6, name: 'Gap', unit: 'mm', next_id: 100, workplanes: [],
+      commands: [box('sketch1', 0, 20, 'a'), extrude('extrude2', 'sketch1', 'body3'), box('sketch4', 20.1, 10, 'b'), extrude('extrude5', 'sketch4', 'body6')],
+      materials: [{id: 'mat8', name: 'Steel', thermal_conductivity: 10}], bodies: [{body: 'body3', material: 'mat8'}, {body: 'body6', material: 'mat8'}], interfaces: [],
+      conditions: [{id: 'bc9', kind: 'fixed_temperature', kelvin: 300, faces: ['body3/extrude2/sketch1/side/a4'], unresolved: []},
+        {id: 'bc10', kind: 'fixed_temperature', kelvin: 320, faces: ['body6/extrude5/sketch4/side/b2'], unresolved: []}]};
+    const result = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'gap.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: gapDoc}))});
+      await tab.waitForSelector('#cad-mesh-generate', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1000);
+      await tab.click('#cad-mesh-generate').catch(() => {});
+      await tab.waitForFunction(() => (document.querySelector('#cad-mesh-form p[role=status]')?.textContent ?? '') !== '', null, {timeout: 240000}).catch(() => {});
+      const pressed = () => tab.evaluate(() => [...document.querySelectorAll('#cad-face-list button[aria-pressed=true]')].map(b => b.dataset.face));
+      const r = {status: await tab.evaluate(() => document.querySelector('#cad-mesh-form p[role=status]')?.textContent ?? ''),
+        button: await tab.evaluate(() => document.getElementById('cad-mesh-refusal-faces')?.textContent ?? null), before: await pressed()};
+      await tab.click('#cad-mesh-refusal-faces').catch(() => {}); await tab.waitForTimeout(500);
+      r.after = await pressed();
+      r.marked = await tab.evaluate(() => document.querySelector('#cad-boundaries p[role=status]')?.textContent ?? '');
+      await tab.screenshot({path: join(out, `gp-${lang}.png`)});
+      // the steady heat run meets the same refusal, with the same button beside it
+      await tab.click('#cad-heat-run').catch(() => {});
+      await tab.waitForSelector('#cad-heat-refusal-faces', {timeout: 240000}).catch(() => {});
+      r.heat = await tab.evaluate(() => document.querySelector('#cad-heat > p[role=status]')?.textContent ?? '');
+      r.heatButton = await tab.evaluate(() => document.getElementById('cad-heat-refusal-faces')?.textContent ?? null);
+      result[lang] = r;
+      await tab.close();
+    }
+    const faces = ['body3/extrude2/sketch1/side/a2', 'body6/extrude5/sketch4/side/b4'];
+    const en = 'This model cannot be meshed: bodies body3 and body6 face each other 0.1 mm apart without touching (faces body3/extrude2/sketch1/side/a2, body6/extrude5/sketch4/side/b4, about 50 mm²), closer than the 0.2 mm this mesh size can resolve. Close the gap so that the faces touch, or use a target size below 1 mm so that the mesh resolves it. The model itself is valid; you can keep editing and saving it.';
+    const ko = '이 모델의 메시를 만들 수 없습니다: 바디 body3와(과) body6이(가) 닿지 않은 채 0.1 mm 떨어져 마주 봅니다(면 body3/extrude2/sketch1/side/a2, body6/extrude5/sketch4/side/b4, 약 50 mm²). 이 메시 크기가 나눌 수 있는 0.2 mm보다 가깝습니다. 면이 닿도록 틈을 없애거나, 메시가 틈을 나눌 수 있게 목표 요소 크기를 1 mm보다 작게 하세요. 모델 자체는 유효하므로 계속 편집하고 저장할 수 있습니다.';
+    check('GP two bodies 0.1 mm apart: the mesh and heat refusals name the bodies, gap, faces and the two fixes, and select the two faces, in English and Korean',
+      result.en?.status === en && result.en.button === 'Select the two faces' && result.en.before.length === 0
+      && JSON.stringify(result.en.after) === JSON.stringify(faces) && /^2 faces · /.test(result.en.marked)
+      && result.en.heat === en && result.en.heatButton === 'Select the two faces'
+      && result.ko?.status === ko && result.ko.button === '두 면 선택' && JSON.stringify(result.ko.after) === JSON.stringify(faces)
+      && result.ko.heat === ko && result.ko.heatButton === '두 면 선택',
+      result);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});

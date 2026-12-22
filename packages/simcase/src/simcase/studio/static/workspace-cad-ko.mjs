@@ -754,7 +754,25 @@ const V6_MESH_REASONS = {
         `${ko} 나눌 수 없습니다: CAD 커널이 그 면을 전혀 그리지 못합니다. 이 곡면 모양은 지원하지 않습니다. 자기 축에 닿는 곡면(관이 축에 닿는 토러스 등)이 이렇습니다. 모양을 바꾸세요. 예를 들어 프로파일을 축에서 떼어 놓으세요`];
     return [`${en} cannot be sampled within the element limit. Try a larger size or curve tolerance`, `${ko} 요소 한도 안에서 나눌 수 없습니다. 크기나 곡선 허용오차를 키워 보세요`];
   },
+  // stage 8 (track C's prototype, cad_mesh.near_contact_gap): two bodies whose outer faces face each other
+  // closer than GAP_FRACTION times the smaller body size without touching. A gap is resolved once the
+  // size of either body drops below gap / GAP_FRACTION, so a target size below that always meshes it.
+  gap: p => {
+    const bodies = (p.bodies ?? []).map(String), b = bodies.length === 2 ? `${bodies[0]} and ${bodies[1]}` : list(bodies);
+    const bk = bodies.length === 2 ? `${bodies[0]}와(과) ${bodies[1]}` : list(bodies);
+    const g = Number.isFinite(p.gap_mm) ? sig3(p.gap_mm) : null, lim = Number.isFinite(p.limit_mm) ? sig3(p.limit_mm) : null;
+    const faces = (p.faces ?? []).map(String), area = Number.isFinite(p.area_mm2) && p.area_mm2 > 0 ? String(Number(p.area_mm2.toPrecision(2))) : null;
+    const where = faces.length ? [` (faces ${list(faces)}${area ? `, about ${area} mm²` : ''})`, `(면 ${list(faces)}${area ? `, 약 ${area} mm²` : ''})`] : ['', ''];
+    const below = lim ? [`, closer than the ${lim} mm this mesh size can resolve`, ` 이 메시 크기가 나눌 수 있는 ${lim} mm보다 가깝습니다.`] : ['', ''];
+    const size = Number.isFinite(p.gap_mm) ? sig3(p.gap_mm / GAP_FRACTION) : null;
+    const fix = size ? [`a target size below ${size} mm`, `목표 요소 크기를 ${size} mm보다 작게`] : ['a smaller target size', '목표 요소 크기를 더 작게'];
+    return [`bodies ${b} face each other ${g ?? 'closely'}${g ? ' mm apart' : ''} without touching${where[0]}${below[0]}. Close the gap so that the faces touch, or use ${fix[0]} so that the mesh resolves it`,
+      `바디 ${bk}이(가) 닿지 않은 채 ${g ? g + ' mm 떨어져 ' : '가깝게 '}마주 봅니다${where[1]}.${below[1]} 면이 닿도록 틈을 없애거나, 메시가 틈을 나눌 수 있게 ${fix[1]} 하세요`];
+  },
 };
+// track C's GAP_FRACTION (cad_mesh.py, stage 8 prototype): the gap limit is this times the smaller body size
+const GAP_FRACTION = 0.1;
+const sig3 = x => String(Number(Number(x).toPrecision(3)));
 const QUALITY_REASONS = {
   orientation: ['a tetrahedron has no positive volume', '부피가 양수가 아닌 사면체가 있습니다'],
   missing: ['a body or a face is missing from the mesh', '메시에 빠진 바디나 면이 있습니다'],
