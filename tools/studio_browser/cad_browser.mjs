@@ -1657,8 +1657,8 @@ try {
       result.refused_en);
     check('SI an open shell in the solid list shows no volume and says why it cannot be imported, in English and Korean',
       result.open_en?.volume === '—' && result.open_en?.pickable === false
-      && result.open_en?.why === 'Open shell: its faces do not close, so it has no inside and no volume, and cannot be imported.'
-      && result.open_ko?.volume === '—' && result.open_ko?.why === '열린 셸: 면이 닫히지 않아 안쪽도 부피도 없으므로 가져올 수 없습니다.',
+      && result.open_en?.why === 'Open solid: the file gives a solid whose shell does not close: 4 free edges in 1 loop (60 mm), the largest gap 10 mm. Sewing cannot close it: its free edges do not pair up, as where a face is missing. Fix the part in its CAD program. It cannot be imported as it is.'
+      && result.open_ko?.volume === '—' && result.open_ko?.why === '열린 솔리드: 파일이 준 솔리드의 셸이 닫히지 않습니다(자유 모서리 4개, 고리 1개 60 mm, 가장 큰 틈 10 mm). 꿰매서는 닫을 수 없습니다. 면이 빠진 경우처럼 자유 모서리가 짝을 이루지 않습니다. 원래 CAD 프로그램에서 부품을 고치세요. 이대로는 가져올 수 없습니다.',
       {open_en: result.open_en, open_ko: result.open_ko});
     // every column of the solid list inside the dialog, on a wide and a narrow window (a long schema line)
     const widths = {};
@@ -1700,7 +1700,7 @@ try {
             surfaces: tr.querySelector('.cad-step-surfaces')?.textContent ?? null})),
           parts: [...d.querySelectorAll('#cad-step-part-notes > li')].map(li => li.textContent),
           warnings: [...d.querySelectorAll('#cad-step-warnings li')].map(li => li.textContent),
-          kernelText: /SmBrep|SMLib/.test(d.textContent)};
+          kernelText: /SmBrep|SMLib/.test(d.innerText), readerText: d.querySelectorAll('details.cad-step-reader').length};
       });
       await tab.locator('#cad-step-dialog').screenshot({path: join(out, `sd-${name.replace(/^.*\//, '').replace(/\.\w+$/, '')}-${lang}.png`)}).catch(() => {});
       await tab.close();
@@ -1709,15 +1709,15 @@ try {
     const nist = await listOf('en', 'nist/nist_ctc_05_asme1_rd.stp'), nistKo = await listOf('ko', 'nist/nist_ctc_05_asme1_rd.stp');
     const repaired = await listOf('en', 'box_vertex_off.step'), grooved = await listOf('ko', 'grooved_two_bands.step');
     check('SD the STEP solid list sums up the file, marks each solid, explains a stated area by an open sheet, and words the repair, in English and Korean',
-      nist?.summary === '2 solids · 1 can be imported · 1 open (1 single face) · 47 faces on one surface with a neighbour'
+      nist?.summary === '2 solids · 1 can be imported · 1 open (1 surface model) · 47 faces on one surface with a neighbour'
       && JSON.stringify(nist.rows.map(r => [r.key, r.status, r.word, r.notes])) === JSON.stringify([
         ['6535@0', 'open', '✕ Open shell', ['sheet:info']], ['6534@0', 'ok', '✓ Ready', ['mergeable:info']]])
       && nist.parts.length === 1 && nist.parts[0].includes('The difference is the area of the open sheet #6535 (1612.9 mm²), which the file counts and the bodies leave out.')
       && nist.warnings.length === 0
-      && nistKo?.summary === '솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(면 하나짜리 1개) · 이웃과 같은 곡면 위의 면 47개'
+      && nistKo?.summary === '솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(곡면 모델 1개) · 이웃과 같은 곡면 위의 면 47개'
       && nistKo.rows[0].word === '✕ 열린 셸' && nistKo.parts[0].includes('차이는 열린 면 #6535의 넓이(1612.9 mm²)로, 파일은 이를 세고 바디에서는 빠집니다.')
       && repaired?.summary === '1 solid · 1 can be imported · 1 needs repair (measure uncertain)' && repaired.rows[0].status === 'uncertain'
-      && JSON.stringify(repaired.rows[0].notes) === JSON.stringify(['needs_repair:repair', 'measure_unreliable:check']) && repaired.kernelText === false
+      && JSON.stringify(repaired.rows[0].notes) === JSON.stringify(['needs_repair:repair', 'measure_unreliable:check']) && repaired.kernelText === false && repaired.readerText === 1
       && grooved?.rows[0].surfaces === '평면 4, 원기둥 3' && JSON.stringify(grooved.rows[0].notes) === JSON.stringify(['bands_split:info', 'seams_added:info']),
       {nist, nistKo, repaired, grooved});
   }
