@@ -409,8 +409,49 @@ def run(doc, verbose=True):
     except GeometryError as exc:
         raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    return _finish(doc, mesh, route, built, t0, verbose)
+
+
+def solve_flow3d(doc, mesh, verbose=True):
+    """Solve a ``flow.stokes3d`` or ``flow.navier_stokes3d`` document on an existing mesh: ``build_thermal3d_mesh``'s
+    result for the document (the route the kind meshes on), or its ``mesh3d_from_arrays`` read-back. The boundary
+    names are tagged, the corner tetrahedra split and the size bound checked as ``run`` does; the result is
+    ``simcase.run``'s, bit for bit, with no mesh time. A mesh of another route or component is refused."""
+    document, mesh, route, built = _accepted(doc, mesh, "solve_flow3d")
+    document.diagnostics.extend(t3.mesh_diagnostics(document, mesh, route, built))
+    return _finish(document, mesh, route, built, None, verbose)
+
+
+def check_flow3d(doc, mesh) -> dict:
+    """A ``flow.stokes3d`` or ``flow.navier_stokes3d`` document on a kept mesh as ``solve_flow3d`` takes it, without
+    solving: the boundary names tagged, the corner tetrahedra split and galerkin's size bound checked (refused as
+    ``run`` refuses them). Returns ``{"tetrahedra", "split_corner_tetrahedra", "velocity_nodes", "pressure_nodes",
+    "unknowns"}`` of the mesh the solve would run on."""
+    document, mesh, route, built = _accepted(doc, mesh, "check_flow3d")
+    solve_mesh, quadratic, _materials, _kwargs, _taken, split, _tags = prepare(document, mesh, route, built)
+    nv, n2 = int(solve_mesh.num_nodes), int(quadratic.num_nodes)
+    return {"tetrahedra": int(len(solve_mesh.tets)), "split_corner_tetrahedra": int(split), "velocity_nodes": n2,
+            "pressure_nodes": nv, "unknowns": 3 * n2 + nv}
+
+
+def _accepted(doc, mesh, name):
+    from .schema import Document as _Document
+    document = doc if isinstance(doc, _Document) else _Document.from_dict(copy.deepcopy(doc))
+    document.validate()
+    if document.sole_physics()[1].get("type") not in TYPES:
+        raise DocumentError(f"{name} takes a {STOKES} or {NAVIER_STOKES} document", path="physics",
+                            code="E-CONTRACT")
+    document = document.copy()
+    document.validate()
+    mesh, route, built = t3._accept(document, mesh)
+    return document, mesh, route, built
+
+
+def _finish(doc, mesh, route, built, t0, verbose):
+    """Tag, split, bound, solve and the result, on a built mesh (``t0`` the mesh's start time, None for none)."""
+    name, p, path = _entry(doc)
     solve_mesh, quadratic, region_materials, kwargs, taken, split, tag_of = prepare(doc, mesh, route, built)
-    t_mesh = time.perf_counter() - t0
+    t_mesh = 0.0 if t0 is None else time.perf_counter() - t0
     start = time.perf_counter()
     from galerkin.navier_stokes import NavierStokesConvergenceError
     try:
