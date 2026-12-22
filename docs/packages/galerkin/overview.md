@@ -58,6 +58,7 @@ references and fixed thresholds.
 | 2D transient (time-domain) eddy currents, planar `A_z` and axisymmetric `A_phi`: BDF2 or backward Euler from rest, current- or voltage-driven planar conductors with time-varying flux walls, current- or voltage-driven stranded coils with a winding resistance; fields, currents, voltages, loss and energy as time series | `galerkin.transient_eddy_current.solve_transient_eddy_current`, `solve_transient_axisymmetric_eddy_current` | [Contract and validation](transient_eddy_current.md) | — |
 | Lumped circuits (R, L, C, voltage and current sources) solved together with 2D transient eddy currents: planar windings and solid conductors over a length, axisymmetric coils; currents, voltages, powers and energies per element as time series | `galerkin.circuit_eddy_current.Circuit`, `solve_circuit_eddy_current`, `solve_circuit_axisymmetric_eddy_current` | [Contract and validation](circuit_eddy_current.md) | — |
 | 2D rotating machines: rotor and stator meshes on a sliding circle (locked-step rotation), linear iron, permanent magnets, current- or voltage-driven windings and solid conductors; Arkkio torque, flux linkage, back-EMF and cogging sweeps | `galerkin.rotating_machine.solve_rotating_machine`, `solve_rotating_machine_static` | [Contract and validation](rotating_machine.md) | — |
+| Lumped circuits (R, L, C, sources, diodes, timed switches) solved together with a 2D rotating machine: rectifiers, block-commutated drives, cages with end rings; torque and all circuit quantities as time series | `galerkin.circuit_rotating_machine.solve_circuit_rotating_machine` | [Contract and validation](circuit_rotating_machine.md) | — |
 | Axisymmetric induction heating (one way, steady): the eddy-current loss density as an element heat source of axisymmetric steady heat on the same mesh | `galerkin.induction_heating.solve_steady_induction_heat` | [Contract and validation](induction_heating.md) | — |
 | 3D induction heating (one way, or with sigma(T) by Picard): the exact element loss density of a 3D eddy-current solve as the heat source of 3D steady heat on the same tetrahedra; total and per-region loss | `galerkin.induction_heating3d.solve_steady_induction_heat_3d`, `solve_steady_temperature_induction_heat_3d`, `induction_loss_density_3d`, `induction_flux_density_3d`, `induction_port_impedance_3d` | [Contract and validation](induction_heating_3d.md) | — |
 | Waveguide cutoffs and dielectric waveguide modes: scalar P1 and full-vector mixed Nédélec/nodal | `solve_waveguide_modes` (SI, exp(−iωt); `ModalPML`, `Bend`) → `WaveguideModes`; the kernel `galerkin.kernels.solve_modes` | [Waveguide formulation](waveguide_formulation.md), [eigenspace reliability](eigenspace_reliability.md), [milestone validation](milestone_validation.md) | `examples/galerkin/fiber_modes.py`, `examples/galerkin/waveguide_modes.py` |
@@ -240,6 +241,7 @@ src/galerkin/
   transient_eddy_current.py # 2D transient (time-domain) eddy currents, planar and axisymmetric
   circuit_eddy_current.py # lumped circuits (R, L, C, sources) coupled to 2D transient eddy currents
   rotating_machine.py # 2D rotating machines: sliding circle, magnets, windings, torque
+  circuit_rotating_machine.py # lumped circuits coupled to a 2D rotating machine
   induction_heating.py       # axisymmetric eddy-current loss -> steady heat, one way
   electrostatics3d.py # 3D electrostatics on tetrahedra and the capacitance matrix in F
   _electrostatics_common.py # Conductor, gauge and permittivity inputs the 2D and 3D electrostatics share (package-private)
@@ -511,6 +513,8 @@ project.
 [Circuits coupled to 2D transient eddy currents: elements, signs, limits and validation](circuit_eddy_current.md).
 
 [2D rotating machines: torque, back-EMF and cogging with a turning rotor, validation](rotating_machine.md).
+
+[Circuits coupled to a 2D rotating machine: signs, the step and the pitch, validation](circuit_rotating_machine.md).
 
 [Induction heating: the axisymmetric eddy-current loss density as a steady heat source, validation](induction_heating.md).
 

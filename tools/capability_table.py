@@ -176,6 +176,8 @@ ROWS: tuple[Row, ...] = (
     Row("em", "Rotating machine with a prescribed angle", "회전각을 지정한 회전기", ("rotating_machine",),
         ("em.rotating_machine2d", "em.rotating_machine_static2d"), "2D", "steady, transient", "linear",
         G + "rotating_machine.md#validation"),
+    Row("em", "Rotating machine with an electric circuit", "전기 회로와 결합한 회전기", ("circuit_rotating_machine",), (),
+        "2D", "transient", "linear", G + "circuit_rotating_machine.md#validation"),
     Row("em", "Induction heating", "유도 가열", ("induction_heating",), (),
         "axisymmetric", "frequency, steady", "linear", G + "induction_heating.md#validation"),
     Row("em", "Induction heating", "유도 가열", ("induction_heating3d",), ("em.induction_heating3d",),
