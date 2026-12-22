@@ -105,6 +105,9 @@ result.save("out/impact")                          # summary.json, fields.npz, h
 - **`W-EXPLICIT-ENERGY-BALANCE`**(`physics.<e>`): 가장 큰 |`energy_balance_error`|가 에너지 척도의 1e-3을 넘음. 척도는 출력에
   걸친 K + W + E_c + |W_ext| + |W_s|의 최댓값입니다. 엔진 페이지가 매끄러운 사례에 쓰는 수준에 접촉 항을 더한
   것입니다.
+  접촉 실행에서 이 경고가 나오면 `safety_factor`를 0.5로 낮추세요. 에너지는 면 절점이 접촉에 드나드는 곳에서
+  생기고, 간격에 따라 가파르게 커집니다. 25 mm 메시의 막대 예제는 κ = 1에서 충돌 에너지의 6.4e-2에서 8.9e-4로
+  줄어듭니다.
 - **`W-PENETRATION`**(`physics.<e>.contact`): 가장 큰 침투가 접촉면의 가장 짧은 변의 5 %를 넘음. 벌칙 접촉력은
   침투를 접촉을 일으키는 운동으로 나눈 만큼 낮게 나옵니다. `contact_penalty_factor`를 두 배로 하고 비교하세요.
 

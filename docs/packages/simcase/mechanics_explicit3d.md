@@ -108,6 +108,9 @@ estimates again from the state it starts in.
 - **`W-EXPLICIT-ENERGY-BALANCE`** at `physics.<e>`: the largest |`energy_balance_error`| is above 1e-3 of the energy scale,
   max over the outputs of K + W + E_c + |W_ext| + |W_s|. That is the engine page's level for its smooth cases, with
   the contact terms added.
+  In a contact run with this warning, lower `safety_factor` to 0.5. The energy is made where face nodes enter and
+  leave contact, and it grows steeply with the step: the bar example on a 25 mm mesh goes from 6.4e-2 to 8.9e-4 of
+  its impact energy at κ = 1.
 - **`W-PENETRATION`** at `physics.<e>.contact`: the largest penetration is above 5 % of the smallest edge of the
   contact faces. A penalty contact force is low by about the penetration over the motion that drives the contact.
   Double `contact_penalty_factor` and compare.
