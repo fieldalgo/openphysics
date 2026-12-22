@@ -1,0 +1,686 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Hexahedral meshes with steady heat conduction and isotropic linear elasticity on them, in SI units.
+
+``HexMesh3D`` (8 nodes a cell) and ``QuadraticHexMesh3D`` (27) are separate from the tetrahedral ``Mesh3D``, and
+the two solvers here are separate from ``solve_steady_heat_3d`` and ``solve_elasticity_3d``, which take tetrahedra only.
+The mesh given sets the element order. See docs/packages/galerkin/hexahedra.md.
+"""
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType, SimpleNamespace
+import warnings
+
+import numpy as np
+from scipy import sparse
+from scipy.sparse.csgraph import connected_components
+
+from . import _hex_elements as _cells
+from . import _spd_solve
+from ._elasticity3d import (_CORRECTION_LIMIT, _REACH_LIMIT, _check_constraints, _check_parts_held, _factor,
+                            constrained_dofs, elastic_moduli, load_vector, refuse_mechanical_text, solid_components,
+                            support_reach)
+from ._heat_balance import balance_decision
+from ._public import ResultSurface, refuse_text
+from ._tetra_materials import region_property
+from ._thermal3d import fully_prescribed_tag, prescribed_nodes
+from .core.checks import finite_scalar, readonly_copy, real_array
+from .core.solve import scipy_solve_dirichlet
+from .mesh3d import MeshCheckError
+
+__all__ = ["HexMesh3D", "QuadraticHexMesh3D", "HexDistortionWarning", "HexSteadyHeat3DResult",
+           "HexElasticity3DResult", "box_hex_mesh", "extrude_quads", "solve_steady_heat_hex_3d",
+           "solve_elasticity_hex_3d"]
+
+_RESIDUAL_TOLERANCE = 1e-10
+#: above this ``bending_distortion`` a first-order elastic cell can lose more than about a tenth of its bending
+_DISTORTION_LIMIT = 0.2
+
+
+class HexDistortionWarning(UserWarning):
+    """First-order elastic hexahedra are distorted enough to be much too stiff in bending."""
+
+
+def _canonical_quads(faces):
+    """Each (a, b, c, d) turned to start at its smallest node, winding kept."""
+    first = np.argmin(faces, axis=1)
+    return np.take_along_axis(faces, (first[:, None] + np.arange(4)) % 4, axis=1)
+
+
+def _single_faces(hexes):
+    """Outward faces (F, 4) of exactly one cell, ordered by their sorted nodes, and the largest number of cells at a face."""
+    faces = hexes[:, _cells.FACES].reshape(-1, 4)
+    _, first, count = np.unique(np.sort(faces, axis=1), axis=0, return_index=True, return_counts=True)
+    return faces[first[count == 1]], int(count.max(initial=0))
+
+
+def _index_array(value, width, name):
+    array = np.asarray(value)
+    if array.ndim != 2 or array.shape[1] != width or (array.size and array.dtype.kind not in "iu"):
+        raise ValueError(f"{name} must be an integer (n, {width}) array, got shape {array.shape} of {array.dtype}")
+    return array.astype(np.int64, copy=True)
+
+
+class HexMesh3D:
+    """Conforming 8-node hexahedra: nodes (N, 3) in metres, hexes (H, 8), optional regions and named faces.
+
+    A cell lists its bottom face 0-1-2-3, counter-clockwise seen from above, then 4-5-6-7 above those: the order of
+    VTK and Gmsh. A cell listed as its mirror image is turned (its two faces swapped). A cell whose Jacobian
+    determinant is not positive at its eight corners and 3 x 3 x 3 Gauss points is refused; that is a sample, not a
+    proof for every point of the cell. Faces need not be plane: neighbours share the same bilinear face.
+
+    tagged_faces: {name: (F, 4)} exterior faces, wound outward, each exterior face named exactly once.
+    boundary: {name: node ids}; derived from the faces when they are given and it is not.
+    regions, region_names: a region id per cell and the names they index.
+    interfaces: {(a, b): (F, 4)}, stored and not verified.
+    """
+
+    def __init__(self, nodes, hexes, boundary=None, regions=None, region_names=None, tagged_faces=None,
+                 interfaces=None):
+        self.nodes = np.array(nodes, dtype=float)
+        if self.nodes.ndim != 2 or self.nodes.shape[1] != 3 or not np.all(np.isfinite(self.nodes)):
+            raise ValueError(f"nodes must be a finite (N, 3) array, got shape {self.nodes.shape}")
+        self.hexes = _index_array(hexes, 8, "hexes")
+        if not len(self.hexes):
+            raise ValueError("a hexahedral mesh needs at least one cell")
+        if self.hexes.min() < 0 or self.hexes.max() >= self.num_nodes:
+            raise ValueError(f"hexes reference node indices outside [0, {self.num_nodes})")
+        self.tagged_faces = {str(k): _index_array(v, 4, f"tagged_faces[{k!r}]") if len(v) else np.zeros((0, 4), int)
+                             for k, v in (tagged_faces or {}).items()}
+        if boundary is None:
+            boundary = {k: np.unique(v) for k, v in self.tagged_faces.items()}
+        self.boundary = {str(k): np.asarray(v, dtype=int) for k, v in boundary.items()}
+        self.interfaces = {tuple(k): _index_array(v, 4, f"interfaces[{k!r}]") for k, v in (interfaces or {}).items()}
+        self.regions = None if regions is None else np.array(regions, dtype=int)
+        self.region_names = None if region_names is None else list(region_names)
+        self._check_regions()
+        self._orient()
+
+    @property
+    def num_nodes(self):
+        return len(self.nodes)
+
+    @property
+    def num_hexes(self):
+        return len(self.hexes)
+
+    def _check_regions(self):
+        names = self.region_names
+        if names is not None and (not all(isinstance(n, str) for n in names) or len(set(names)) != len(names)):
+            raise ValueError("region_names must be unique strings")
+        if self.regions is None:
+            return
+        if self.regions.shape != (self.num_hexes,):
+            raise ValueError(f"regions must hold one id per hexahedron: got shape {self.regions.shape} for "
+                             f"{self.num_hexes} hexahedra")
+        negative = int(np.count_nonzero(self.regions < 0))
+        if negative:
+            raise ValueError(f"{negative} hexahedra carry a negative region id; name every volume or drop them "
+                             "before building the mesh")
+        if names is not None and self.regions.max() >= len(names):
+            raise ValueError(f"region ids must lie in [0, {len(names)}) = range(len(region_names)); "
+                             f"got {self.regions.max()}")
+
+    def _orient(self):
+        samples = np.vstack([_cells.CORNERS, _cells.gauss(3, 3)[0]])
+        bad = 0
+        for start in range(0, self.num_hexes, 1 << 14):
+            part = self.hexes[start:start + (1 << 14)]
+            determinant = np.linalg.det(_cells.jacobians(self.nodes[part], samples))
+            mirrored = np.all(determinant < 0, axis=1)
+            part[mirrored] = part[mirrored][:, [4, 5, 6, 7, 0, 1, 2, 3]]
+            bad += int(np.count_nonzero(~(mirrored | np.all(determinant > 0, axis=1))))
+        if bad:
+            raise ValueError(f"{bad} of {self.num_hexes} hexahedra are folded or flat: their Jacobian determinant is "
+                             "not positive at every corner and Gauss point (the corner order must be the bottom "
+                             "face 0-1-2-3, then the top face 4-5-6-7 above it)")
+
+    def volumes(self):
+        """(H,) cell volumes in m^3, exact for the trilinear geometry."""
+        points, weights = _cells.gauss(2, 3)
+        return np.linalg.det(_cells.jacobians(self.nodes[self.hexes], points)) @ weights
+
+    def by_region(self, values):
+        """(H,) coefficients from a {region name: value} mapping or a sequence indexed by region id."""
+        if self.regions is None:
+            raise ValueError("this mesh carries no region information")
+        if isinstance(values, Mapping):
+            if self.region_names is None:
+                raise ValueError("this mesh has no region names to look up")
+            missing = set(self.region_names) - set(values)
+            if missing:
+                raise KeyError(f"no value given for region(s) {sorted(missing)}")
+            values = [values[name] for name in self.region_names]
+        table = np.asarray(values)
+        if self.regions.max() >= len(table):
+            raise ValueError(f"region id {self.regions.max()} has no entry among {len(table)} values")
+        return table[self.regions]
+
+    def outward_boundary_faces(self):
+        """(F, 4) outward-wound faces that belong to exactly one cell."""
+        return _single_faces(self.hexes)[0]
+
+    def validate(self):
+        """Every violation of the face rules; empty when the mesh satisfies them or names no faces."""
+        exterior, shared = _single_faces(self.hexes)
+        problems = []
+        if shared > 2:
+            problems.append(f"a face belongs to {shared} hexahedra")
+        if not self.tagged_faces:
+            return problems
+        for tag, faces in self.tagged_faces.items():
+            if len(faces) and (faces.min() < 0 or faces.max() >= self.num_nodes):
+                problems.append(f"tagged_faces[{tag!r}] references node indices outside [0, {self.num_nodes})")
+        if problems:
+            return problems
+        tags = list(self.tagged_faces)
+        given = np.concatenate([self.tagged_faces[t] for t in tags])
+        owner = np.repeat(np.arange(len(tags)), [len(self.tagged_faces[t]) for t in tags])
+        both = np.sort(np.concatenate([exterior, given]), axis=1)
+        _, inverse = np.unique(both, axis=0, return_inverse=True)
+        inverse = inverse.reshape(-1)
+        position = np.full(int(inverse.max()) + 1, -1)
+        position[inverse[:len(exterior)]] = np.arange(len(exterior))
+        where = position[inverse[len(exterior):]]
+        inside = where < 0
+        if inside.any():
+            problems.append(f"{int(inside.sum())} tagged faces are not exterior faces (interior or unknown), e.g. "
+                            f"{given[inside][:3].tolist()}")
+        hits = np.bincount(where[~inside], minlength=len(exterior))
+        if np.any(hits == 0):
+            problems.append(f"{int(np.count_nonzero(hits == 0))} exterior faces carry no tag, e.g. "
+                            f"{exterior[hits == 0][:3].tolist()}")
+        if np.any(hits > 1):
+            face = np.flatnonzero(hits > 1)[0]
+            names = sorted({tags[o] for o in owner[where == face]})
+            problems.append(f"{int(np.count_nonzero(hits > 1))} exterior faces are tagged more than once, e.g. "
+                            f"{exterior[face].tolist()} by {names}")
+        listed, true = _canonical_quads(given[~inside]), _canonical_quads(exterior[where[~inside]])
+        inward = np.all(listed == true[:, [0, 3, 2, 1]], axis=1)
+        crossed = ~inward & ~np.all(listed == true, axis=1)
+        if inward.any():
+            problems.append(f"{int(inward.sum())} tagged faces are wound inward, e.g. "
+                            f"{given[~inside][inward][:3].tolist()}")
+        if crossed.any():
+            problems.append(f"{int(crossed.sum())} tagged faces do not list their nodes around the face, e.g. "
+                            f"{given[~inside][crossed][:3].tolist()}")
+        if set(self.boundary) != set(tags):
+            problems.append("boundary (node sets) and tagged_faces have different tags: "
+                            f"{sorted(set(self.boundary) ^ set(tags))}")
+        for tag in tags:
+            if tag in self.boundary and not np.array_equal(np.unique(self.boundary[tag]),
+                                                           np.unique(self.tagged_faces[tag])):
+                problems.append(f"boundary[{tag!r}] is not the node set of tagged_faces[{tag!r}]")
+        return problems
+
+    def check(self):
+        """The mesh itself, or ``MeshCheckError`` listing every violation of ``validate``."""
+        problems = self.validate()
+        if problems:
+            error = MeshCheckError(problems)
+            error.args = ("hexahedral mesh contract violated:\n- " + "\n- ".join(problems),)
+            raise error
+        return self
+
+
+class QuadraticHexMesh3D:
+    """27-node cells on the trilinear geometry of a ``HexMesh3D``; build one with ``from_mesh``.
+
+    ``nodes`` lists the vertices of ``linear_mesh``, then the midpoints of ``edges`` (sorted vertex pairs), one node
+    per face and one per cell. ``hexes`` (H, 27) follows VTK's triquadratic order: corners, edges 01 12 23 30 45 56 67
+    74 04 15 26 37, faces -x +x -y +y -z +z, centre. A tagged face (F, 9) lists its corners, its edges 01 12 23 30 and
+    its centre, wound outward; ``boundary[name]`` holds every node of the name's faces.
+    """
+
+    @classmethod
+    def from_mesh(cls, mesh):
+        """Copy a HexMesh3D and add its edge, face and cell nodes."""
+        return cls(mesh)
+
+    def __init__(self, mesh):
+        if not isinstance(mesh, HexMesh3D):
+            raise TypeError("QuadraticHexMesh3D requires a galerkin.hexahedra.HexMesh3D")
+        mesh.check()
+        self.linear_mesh = linear = HexMesh3D(mesh.nodes, mesh.hexes, mesh.boundary, mesh.regions, mesh.region_names,
+                                              mesh.tagged_faces, mesh.interfaces)
+        n, cells = linear.num_nodes, linear.num_hexes
+        pairs = np.sort(linear.hexes[:, _cells.EDGES].reshape(-1, 2), axis=1)
+        self.edges, edge_of = np.unique(pairs, axis=0, return_inverse=True)
+        quads = np.sort(linear.hexes[:, _cells.FACES].reshape(-1, 4), axis=1)
+        self._faces, face_of = np.unique(quads, axis=0, return_inverse=True)
+        first_face = n + len(self.edges)
+        first_cell = first_face + len(self._faces)
+        self.nodes = np.vstack([linear.nodes, linear.nodes[self.edges].mean(axis=1),
+                                linear.nodes[self._faces].mean(axis=1), linear.nodes[linear.hexes].mean(axis=1)])
+        self.hexes = np.column_stack([linear.hexes, n + edge_of.reshape(-1, 12), first_face + face_of.reshape(-1, 6),
+                                      first_cell + np.arange(cells)])
+        faces = {tag: readonly_copy(self._lift(f)) for tag, f in linear.tagged_faces.items()}
+        boundary = {tag: readonly_copy(np.unique(f)) for tag, f in faces.items()}
+        if not faces:
+            boundary = {tag: readonly_copy(ids) for tag, ids in linear.boundary.items()}
+        for array in (self.nodes, self.hexes, self.edges, linear.nodes, linear.hexes):
+            array.flags.writeable = False
+        self.tagged_faces, self.boundary = MappingProxyType(faces), MappingProxyType(boundary)
+
+    def _lift(self, faces):
+        def rows(table, wanted):
+            both = np.concatenate([table, np.sort(wanted, axis=1)])
+            inverse = np.unique(both, axis=0, return_inverse=True)[1].reshape(-1)
+            return inverse[len(table):]              # every wanted row is one of the sorted table's
+        n = self.linear_mesh.num_nodes
+        edges = rows(self.edges, faces[:, [[0, 1], [1, 2], [2, 3], [3, 0]]].reshape(-1, 2)).reshape(-1, 4)
+        return np.column_stack([faces, n + edges, n + len(self.edges) + rows(self._faces, faces)])
+
+    @property
+    def num_nodes(self):
+        return len(self.nodes)
+
+    @property
+    def num_hexes(self):
+        return len(self.hexes)
+
+
+def _levels(value, name):
+    levels = real_array(value, name)
+    if levels.ndim != 1 or len(levels) < 2 or not np.all(np.diff(levels) > 0):
+        raise ValueError(f"{name} must be a one-dimensional, strictly increasing array of at least two coordinates")
+    return levels
+
+
+def box_hex_mesh(x, y, z):
+    """Box of cells between the increasing coordinates ``x``, ``y`` and ``z`` in metres, spaced as given.
+
+    One region ``domain``; faces ``x0``, ``x1``, ``y0``, ``y1``, ``z0``, ``z1``.
+    """
+    x, y, z = _levels(x, "x"), _levels(y, "y"), _levels(z, "z")
+    nx, ny = len(x) - 1, len(y) - 1
+    X, Y = np.meshgrid(x, y, indexing="ij")
+    i, j = (a.ravel() for a in np.meshgrid(np.arange(nx), np.arange(ny), indexing="ij"))
+    at = lambda a, b: a * (ny + 1) + b
+    quads = np.column_stack([at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)])
+    a, b = np.arange(nx), np.arange(ny)
+    sides = {"x0": np.column_stack([at(0, b), at(0, b + 1)]), "x1": np.column_stack([at(nx, b), at(nx, b + 1)]),
+             "y0": np.column_stack([at(a, 0), at(a + 1, 0)]), "y1": np.column_stack([at(a, ny), at(a + 1, ny)])}
+    return extrude_quads(np.column_stack([X.ravel(), Y.ravel()]), quads, z, sides=sides)
+
+
+def extrude_quads(nodes, quads, z, *, cell_regions=None, region_names=None, sides=None, bottom="z0", top="z1",
+                  void="void"):
+    """Extrude a plane quadrilateral mesh through the levels ``z``, one layer of cells between two levels.
+
+    nodes (N, 2) in metres and quads (Q, 4), listed around each quadrilateral in either sense. ``cell_regions`` is an
+    integer (Q, L) array: the region of each quadrilateral in each of the L layers, or -1 to leave that cell out;
+    ``region_names`` names the ids. Without them everything is the region ``domain``. ``sides`` maps names to (E, 2)
+    node pairs and must cover every outer edge exactly once; without it the sides are one face set ``side``. The
+    first and last level's faces are named ``bottom`` and ``top``, faces against a left-out cell ``void``.
+    Quadrilaterals are not generated here.
+    """
+    z = _levels(z, "z")
+    nodes = real_array(nodes, "nodes")
+    if nodes.ndim != 2 or nodes.shape[1] != 2:
+        raise ValueError(f"nodes must be an (N, 2) array, got shape {nodes.shape}")
+    quads = _index_array(quads, 4, "quads")
+    if not len(quads) or quads.min() < 0 or quads.max() >= len(nodes):
+        raise ValueError(f"quads must hold at least one row of node indices in [0, {len(nodes)})")
+    p = nodes[quads]
+    turn = np.stack([np.linalg.det(np.stack([p[:, (k + 1) % 4] - p[:, k], p[:, (k + 3) % 4] - p[:, k]], axis=1))
+                     for k in range(4)], axis=1)
+    clockwise = np.all(turn < 0, axis=1)
+    bad = int(np.count_nonzero(~(clockwise | np.all(turn > 0, axis=1))))
+    if bad:
+        raise ValueError(f"{bad} quadrilaterals are not strictly convex")
+    quads[clockwise] = quads[clockwise][:, ::-1]
+    layers = len(z) - 1
+    if (cell_regions is None) != (region_names is None):
+        raise ValueError("give cell_regions and region_names together")
+    if cell_regions is None:
+        cell_regions, region_names = np.zeros((len(quads), layers), dtype=int), ["domain"]
+    cell_regions = np.asarray(cell_regions)
+    if cell_regions.shape != (len(quads), layers) or cell_regions.dtype.kind not in "iu" or cell_regions.min() < -1:
+        raise ValueError(f"cell_regions must be an integer array of shape ({len(quads)}, {layers}) with ids >= -1")
+    if not np.any(cell_regions >= 0):
+        raise ValueError("cell_regions leaves no cell")
+
+    edges = quads[:, [[0, 1], [1, 2], [2, 3], [3, 0]]].reshape(-1, 2)
+    _, first, count = np.unique(np.sort(edges, axis=1), axis=0, return_index=True, return_counts=True)
+    outer = {tuple(sorted(e)) for e in edges[first[count == 1]].tolist()}
+    names = {}
+    if sides is None:
+        names, sides = dict.fromkeys(outer, "side"), {"side": None}
+    else:
+        for name, given in sides.items():
+            for edge in _index_array(given, 2, f"sides[{name!r}]").tolist():
+                key = tuple(sorted(edge))
+                if key not in outer or key in names:
+                    raise ValueError(f"sides[{name!r}]: {edge} is " + ("named twice" if key in names
+                                                                       else "not an outer edge of the quadrilaterals"))
+                names[key] = name
+        if len(names) != len(outer):
+            raise ValueError(f"{len(outer) - len(names)} outer edges carry no side name")
+    labels = [*sides, bottom, top, void]
+    if not all(isinstance(n, str) for n in labels) or len(set(labels)) != len(labels):
+        raise ValueError(f"sides, bottom, top and void need different names, got {labels}")
+
+    n = len(nodes)
+    points = np.column_stack([np.tile(nodes, (len(z), 1)), np.repeat(z, n)])
+    layer, quad = np.nonzero(cell_regions.T >= 0)
+    hexes = np.column_stack([quads[quad] + (layer * n)[:, None], quads[quad] + ((layer + 1) * n)[:, None]])
+    exterior = _single_faces(hexes)[0]
+    level, base = np.divmod(exterior, n)
+    label = np.empty(len(exterior), dtype=object)
+    for f in range(len(exterior)):
+        if np.all(level[f] == level[f, 0]):
+            label[f] = bottom if level[f, 0] == 0 else top if level[f, 0] == layers else void
+        else:
+            label[f] = names.get(tuple(sorted(set(base[f].tolist()))), void)
+        # a horizontal face on the first or last level is the stack's own; every other one looks into a gap
+    tagged = {name: exterior[label == name] for name in labels if np.any(label == name)}
+    used, renumbered = np.unique(hexes, return_inverse=True)
+    new = np.full(len(points), -1)
+    new[used] = np.arange(len(used))
+    return HexMesh3D(points[used], renumbered.reshape(hexes.shape), regions=cell_regions[quad, layer],
+                     region_names=region_names, tagged_faces={k: new[v] for k, v in tagged.items()}).check()
+
+
+def _solver_mesh(mesh, caller):
+    """``(linear mesh, element order, view)``; the view is what the shared tetrahedral helpers read of a mesh."""
+    if isinstance(mesh, QuadraticHexMesh3D):
+        linear, order = mesh.linear_mesh, 2
+    elif isinstance(mesh, HexMesh3D):
+        linear, order = mesh.check(), 1
+    else:
+        raise TypeError(f"{caller} takes a galerkin.hexahedra.HexMesh3D or QuadraticHexMesh3D")
+    volumes = linear.volumes()
+    if np.any(volumes < np.finfo(float).tiny):
+        raise ValueError("a hexahedron volume is below the smallest normal floating-point number; the mesh is too "
+                         "small to solve in metres")
+    if len(np.unique(mesh.hexes)) != mesh.num_nodes:
+        raise ValueError("every node must belong to a hexahedron")
+    view = SimpleNamespace(nodes=mesh.nodes, tets=mesh.hexes, num_nodes=mesh.num_nodes, num_tets=mesh.num_hexes,
+                           regions=linear.regions, region_names=linear.region_names, by_region=linear.by_region)
+    return linear, order, view
+
+
+def _tag_faces(mesh, tag, label):
+    if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
+        raise ValueError(f"{label} needs a nonempty exterior face tag, got {tag!r}")
+    return mesh.tagged_faces[tag]
+
+
+@dataclass(frozen=True, eq=False)
+class HexSteadyHeat3DResult(ResultSurface):
+    """temperature (N,) K, heat_flux (H, 3) W/m^2 as cell-volume means, and nodal heat rates (N,) W.
+
+    The reaction is positive into the domain and zero at free nodes. ``relative_conservation_residual`` is the sum of
+    generated plus reaction minus both outward rates over the sum of their magnitudes.
+    """
+    temperature: np.ndarray
+    heat_flux: np.ndarray
+    generated_heat_rate: np.ndarray
+    reaction_heat_rate: np.ndarray
+    residual_heat_rate: np.ndarray
+    outward_prescribed_heat_rate: np.ndarray
+    outward_convective_heat_rate: np.ndarray
+    relative_conservation_residual: float
+    prescribed_node_ids: np.ndarray
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({"temperature": "K", "heat_flux": "W/m^2", "generated_heat_rate": "W",
+                              "reaction_heat_rate": "W", "residual_heat_rate": "W",
+                              "outward_prescribed_heat_rate": "W", "outward_convective_heat_rate": "W",
+                              "relative_conservation_residual": "1"})
+
+
+def solve_steady_heat_hex_3d(mesh, *, thermal_conductivity, prescribed_temperature, heat_source_density=None,
+                             inward_heat_flux=None, convection=None):
+    """Solve -div(k grad T) = Q on hexahedra; ``HexMesh3D`` gives 8-node cells, ``QuadraticHexMesh3D`` 27-node cells.
+
+    thermal_conductivity: k > 0 in W/(m K), or {region name: k} over every region.
+    prescribed_temperature: {node: K} at exterior nodes; ``mesh.boundary[name]`` lists the nodes of a named face,
+        edge, face and cell nodes included on a quadratic mesh.
+    heat_source_density: Q in W/m^3, or {region name: Q}; None is no source.
+    inward_heat_flux: {face name: W/m^2}, positive into the mesh.
+    convection: {face name: (h W/(m^2 K), ambient K)}, h >= 0. Unnamed faces are insulated.
+
+    Every connected component needs a prescribed node or positive convection. NumPy numbers only. Raises ValueError
+    on invalid input or when the residual (1e-10) or the heat balance (1e-10) of the solve is not met.
+    """
+    for name, value in (("thermal_conductivity", thermal_conductivity),
+                        ("prescribed_temperature", prescribed_temperature),
+                        ("heat_source_density", heat_source_density), ("inward_heat_flux", inward_heat_flux),
+                        ("convection", convection)):
+        refuse_text(name, value)
+    linear, order, view = _solver_mesh(mesh, "solve_steady_heat_hex_3d")
+    k = region_property(view, thermal_conductivity, "thermal_conductivity", positive=True)
+    source = region_property(view, 0.0 if heat_source_density is None else heat_source_density,
+                             "heat_source_density", positive=False)
+    n, cells = mesh.num_nodes, mesh.hexes
+    outside = linear.outward_boundary_faces() if order == 1 else mesh._lift(linear.outward_boundary_faces())
+    prescribed = prescribed_nodes(view, outside, prescribed_temperature)
+    fixed = np.array(sorted(prescribed), dtype=int)
+    is_fixed = np.zeros(n, dtype=bool)
+    is_fixed[fixed] = True
+
+    samples = []
+    for kind, data in (("inward_heat_flux", inward_heat_flux), ("convection", convection)):
+        if data is not None and not isinstance(data, Mapping):
+            raise ValueError(f"{kind} must map exterior face tags to boundary values")
+        for tag, value in (data or {}).items():
+            label = f"{kind} on {tag!r}"
+            faces = _tag_faces(mesh, tag, label)
+            if np.all(is_fixed[faces]):
+                raise ValueError(fully_prescribed_tag(label))
+            if kind == "inward_heat_flux":
+                value = finite_scalar(value, label), None
+            else:
+                try:
+                    h, ambient = value
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(f"{label} must be a (h, ambient_temperature) pair") from exc
+                value = finite_scalar(h, f"{label} coefficient"), finite_scalar(ambient, f"{label} ambient temperature")
+                if value[0] < 0:
+                    raise ValueError(f"{label} coefficient must be >= 0")
+            samples.append((faces, *value))
+
+    # Solve for the rise above one reference temperature per connected component: conduction annihilates constants.
+    count, labels = solid_components(view)
+    reference, anchored = np.zeros(count), np.zeros(count, dtype=bool)
+    for node in fixed[::-1]:
+        reference[labels[node]], anchored[labels[node]] = prescribed[node], True
+    for faces, value, ambient in samples:
+        if ambient is not None and value > 0:
+            for part in np.unique(labels[faces[:, 0]]):
+                if not anchored[part]:
+                    reference[part], anchored[part] = ambient, True
+    if not anchored.all():
+        raise ValueError("each connected component of the mesh needs a prescribed node or positive convection; "
+                         f"components {np.flatnonzero(~anchored).tolist()} have neither")
+    offset = reference[labels]
+
+    rule = _cells.Rule(order)
+    corners = linear.nodes[linear.hexes]
+    conduction = _cells.assemble(cells, corners, n, 1, lambda part, x: _cells.conduction_blocks(rule, x, k[part]))
+    generated = np.zeros(n)
+    for part in _cells.chunks(len(cells), cells.shape[1], 1):
+        weights = rule.geometry(corners[part])[1]
+        np.add.at(generated, cells[part], source[part, None] * (weights @ rule.value))
+    outward, ambient_load, robin = np.zeros(n), np.zeros(n), sparse.csr_matrix((n, n))
+    for faces, value, ambient in samples:
+        basis, _, _, area = _cells.face_samples(mesh.nodes, faces)
+        if ambient is None:
+            np.add.at(outward, faces, -value * (area @ basis))
+        else:
+            np.add.at(ambient_load, faces, value * (ambient - offset[faces[:, :1]]) * (area @ basis))
+            robin = robin + _cells._assembled(faces, value * np.einsum("fq,qa,qb->fab", area, basis, basis,
+                                                                       optimize=True), 1, n)
+    stiffness = conduction + robin
+    rhs = generated - outward + ambient_load
+    if not (np.all(np.isfinite(stiffness.data)) and np.all(np.isfinite(rhs))):
+        raise ValueError("assembled heat system exceeds floating-point range")
+    values = {node: prescribed[node] - offset[node] for node in fixed}
+
+    def finish(rise):
+        residual = stiffness @ rise - rhs
+        scale = abs(stiffness) @ np.abs(rise) + np.abs(rhs)
+        largest = max(float(np.max(scale)), np.finfo(float).tiny)
+        if not np.all(np.isfinite(residual)) or np.max(np.abs(residual[~is_fixed]), initial=0) > _RESIDUAL_TOLERANCE * largest:
+            raise ValueError("heat solve failed the normalized free residual tolerance")
+        reaction = np.where(is_fixed, residual, 0.0)
+        convective = robin @ rise - ambient_load
+        rates = generated, reaction, -outward, -convective
+        total = max(sum(float(np.abs(r).sum()) for r in rates), np.finfo(float).tiny)
+        imbalance = sum(float(r.sum()) for r in rates)
+        error = abs(imbalance) / total
+        if balance_decision(error, total, imbalance, float(scale.sum())) is None:
+            raise ValueError("heat solve failed the normalized heat balance tolerance")
+        temperature = rise + offset
+        temperature[fixed] = [prescribed[node] for node in fixed]
+        return temperature, residual, reaction, convective, error
+
+    fields = None
+    if n - len(fixed) > _spd_solve.ITERATIVE_ABOVE:
+        rise = _spd_solve.iterate_dirichlet(stiffness, rhs, values, correction_limit=_CORRECTION_LIMIT)
+        if rise is not None:
+            try:
+                fields = finish(rise)
+            except ValueError:
+                pass                                 # the direct solve decides
+    if fields is None:
+        fields = finish(scipy_solve_dirichlet(stiffness, rhs, values, spd=True))
+    temperature, residual, reaction, convective, error = fields
+
+    flux = np.empty((len(cells), 3))
+    for part in _cells.chunks(len(cells), cells.shape[1], 1):
+        gradients, weights, _ = rule.geometry(corners[part])
+        local = temperature[cells[part]]
+        slope = np.einsum("eq,eqac,ea->ec", weights, gradients, local - local[:, :1], optimize=True)
+        flux[part] = -k[part, None] * slope / weights.sum(axis=1)[:, None]
+    return HexSteadyHeat3DResult(temperature=temperature, heat_flux=flux, generated_heat_rate=generated,
+                                 reaction_heat_rate=reaction, residual_heat_rate=residual,
+                                 outward_prescribed_heat_rate=outward, outward_convective_heat_rate=convective,
+                                 relative_conservation_residual=error, prescribed_node_ids=fixed)
+
+
+@dataclass(frozen=True, eq=False)
+class HexElasticity3DResult(ResultSurface):
+    """displacement (N, 3) m, strain and stress (H, 3, 3) as cell-volume means, nodal forces (N, 3) N.
+
+    Strain and stress are those the element works with, its internal modes or projected dilatation included; stress
+    is in Pa, tension positive. The residual is internal minus applied force; the reaction is the force of the
+    supports on the body, zero on free components.
+    """
+    displacement: np.ndarray
+    strain: np.ndarray
+    stress: np.ndarray
+    applied_force: np.ndarray
+    reaction_force: np.ndarray
+    residual_force: np.ndarray
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({"displacement": "m", "strain": "1", "stress": "Pa", "applied_force": "N",
+                              "reaction_force": "N", "residual_force": "N"})
+
+
+def _face_parts(linear):
+    """The number of groups of cells joined through common faces, and the group of each cell."""
+    faces = np.sort(linear.hexes[:, _cells.FACES].reshape(-1, 4), axis=1)
+    _, face = np.unique(faces, axis=0, return_inverse=True)
+    order = np.argsort(face.reshape(-1), kind="stable")
+    same = face.reshape(-1)[order][1:] == face.reshape(-1)[order][:-1]
+    owner = order // 6
+    graph = sparse.coo_matrix((np.ones(int(same.sum()), dtype=bool), (owner[:-1][same], owner[1:][same])),
+                              shape=(linear.num_hexes,) * 2)
+    return connected_components(graph, directed=False)
+
+
+def solve_elasticity_hex_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density=None,
+                            traction=None):
+    """Solve small-strain isotropic elasticity on hexahedra in metres; the mesh sets the element.
+
+    ``HexMesh3D``: 8-node cells with twelve internal modes, made for bending with one straight-sided cell through the
+    thickness. **They lose that on tapered cells**: a 6 x 0.2 x 0.1 cantilever of six cells whose sides lean 45 degrees
+    in alternation deflects 3 % to 5 % of the exact value, against 98 % with straight cells. A ``HexDistortionWarning``
+    is issued when a cell's bending distortion exceeds 0.2 (a loss of about a tenth of the deflection and more); the
+    result is not changed. ``QuadraticHexMesh3D``: 27-node cells with the dilatation projected on {1, x, y, z}, which
+    give 98 % on that cantilever. Both take Poisson ratios close to 0.5.
+
+    youngs_modulus > 0 in Pa and poisson_ratio in (-1, 0.5): scalars, or {region name: value} over every region.
+    prescribed_displacement: {(node, component): m}, components 0, 1, 2; ``mesh.boundary[name]`` lists a face's nodes.
+        The supports must hold all six rigid motions of every connected component.
+    body_force_density: constant Cartesian vector in N/m^3.
+    traction: {face name: vector in Pa, or field(points (Q, 3), outward_normals (Q, 3)) -> (Q, 3) in Pa}. The field is
+        called once per name with the 4 x 4 Gauss points of its faces.
+
+    NumPy numbers only. Up to 10,000 free unknowns, and for a body that reaches further from its supports than 3.5
+    times its thickness, the system is factored; otherwise it is solved by conjugate gradients accepted by a correction,
+    with that factorization as the fallback, as in ``solve_elasticity_3d``.
+    """
+    refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction)
+    linear, order, view = _solver_mesh(mesh, "solve_elasticity_hex_3d")
+    _, _, shear, lame = elastic_moduli(view, youngs_modulus, poisson_ratio)
+    held = constrained_dofs(view, prescribed_displacement, allow_rigid_modes=True)
+    components = _check_constraints(view, held, None)
+    parts, part_of = _face_parts(linear)
+    if parts != components:
+        _check_parts_held(view, held, None, solid_components(view)[1], part_of)
+    n, cells, corners = mesh.num_nodes, mesh.hexes, linear.nodes[linear.hexes]
+    if order == 1:
+        distortion = _cells.bending_distortion(corners)
+        over = int(np.count_nonzero(distortion > _DISTORTION_LIMIT))
+        if over:
+            warnings.warn(f"{over} of {len(cells)} first-order hexahedra are distorted (bending distortion up to "
+                          f"{distortion.max():.2g}, limit {_DISTORTION_LIMIT}) and can be much too stiff in bending; "
+                          "use QuadraticHexMesh3D.from_mesh(mesh)", HexDistortionWarning, stacklevel=2)
+
+    rule = _cells.Rule(order)
+    applied = np.zeros((n, 3))
+    if body_force_density is not None:
+        body = load_vector(body_force_density, "body_force_density")
+        for part in _cells.chunks(len(cells), cells.shape[1], 3):
+            shares = rule.geometry(corners[part])[1] @ rule.value
+            np.add.at(applied, cells[part], shares[..., None] * body)
+    if traction is not None and not isinstance(traction, Mapping):
+        raise ValueError("traction must map exterior face tags to Cartesian vectors")
+    for tag, value in (traction or {}).items():
+        faces = _tag_faces(mesh, tag, "traction")
+        basis, points, normals, area = _cells.face_samples(mesh.nodes, faces)
+        if callable(value):
+            field = np.asarray(value(points.reshape(-1, 3).copy(), normals.reshape(-1, 3).copy()))
+            if field.dtype.kind not in "iuf" or field.shape != (area.size, 3) or not np.all(np.isfinite(field)):
+                raise ValueError(f"a traction callback must return finite real values of shape ({area.size}, 3) in Pa")
+            field = field.astype(float).reshape(points.shape)
+        else:
+            field = np.broadcast_to(load_vector(value, "traction"), points.shape)
+        np.add.at(applied, faces, np.einsum("fq,qa,fqc->fac", area, basis, field, optimize=True))
+
+    stiffness = _cells.assemble(cells, corners, n, 3, lambda part, x: _cells.ElasticCells(
+        rule, x, shear[part], lame[part]).condensed())
+    supports = np.array(sorted(held), dtype=int)
+    free = np.setdiff1d(np.arange(3 * n), supports)
+    solution = np.zeros(3 * n)
+    solution[supports] = [held[dof] for dof in supports]
+    if len(free):
+        rows = stiffness[free]
+        operator, load = rows[:, free].tocsc(), applied.ravel()[free] - rows[:, supports] @ solution[supports]
+        if not (np.all(np.isfinite(operator.data)) and np.all(np.isfinite(load))):
+            raise ValueError("elastic stiffness or prescribed displacement load exceeds floating-point range")
+        if len(free) > _spd_solve.ITERATIVE_ABOVE and support_reach(mesh.nodes, supports) <= _REACH_LIMIT:
+            solver = _spd_solve.RepeatedSolve(operator, lambda: _factor(operator), correction_limit=_CORRECTION_LIMIT)
+        else:
+            solver = _factor(operator)
+        solution[free] = solver.solve(load)
+    displacement = solution.reshape(n, 3)
+    residual = (stiffness @ solution).reshape(n, 3) - applied
+    scale = float(np.max(abs(stiffness) @ np.abs(solution) + np.abs(applied.ravel()), initial=0))
+    if not np.all(np.isfinite(residual)) or np.max(np.abs(residual.ravel()[free]), initial=0) > _RESIDUAL_TOLERANCE * scale:
+        raise ValueError("elasticity solve failed the normalized free residual tolerance")
+    reaction = np.zeros((n, 3))
+    reaction.ravel()[supports] = residual.ravel()[supports]
+    strain, stress = np.empty((len(cells), 3, 3)), np.empty((len(cells), 3, 3))
+    for part in _cells.chunks(len(cells), cells.shape[1], 3):
+        chunk = _cells.ElasticCells(rule, corners[part], shear[part], lame[part])
+        share = chunk.weights / chunk.weights.sum(axis=1)[:, None]
+        for mean, field in zip((strain, stress), chunk.strain_stress(displacement[cells[part]])):
+            mean[part] = np.einsum("eq,eqij->eij", share, field)
+    return HexElasticity3DResult(displacement=displacement, strain=strain, stress=stress, applied_force=applied,
+                                 reaction_force=reaction, residual_force=residual)
