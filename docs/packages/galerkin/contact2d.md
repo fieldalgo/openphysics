@@ -779,13 +779,16 @@ c.slip_increment             # m, relative tangential motion in this step
   configuration those edges are tilted, so the total forces along fixed x and y are
   in the ratio μ only on a flat contact. On a dragged block whose trailing node lifts,
   Q/N differs from μ by 2.1e-6. Under a sliding cylinder the slave edges follow the
-  curve, and Q/P differs from μ by about RESULT_F5A_SHORT. In the local frame of the
-  slave edges the ratio is μ to 1e-16.
-- **A stop on the bound can cycle.** When a slipping body stops exactly (no load
-  change), every node stays on the Coulomb bound with zero slip. Stick and slip are
-  then decided by round-off, and the set iteration can revisit a state and raise
-  `ContactConvergenceError`. This was observed in one case, a rigid line stopped under
-  a dragged block at the same press. Change the load slightly in a stopping step.
+  curve, and Q/P differs from μ by about −0.077·a/R (−7.7e-4 at a/R = 1 %). In the
+  local frame of the slave edges the ratio is μ to round-off.
+- **A stop on the bound keeps its state.** When a slipping body stops exactly (no load
+  change), every node stays on the Coulomb bound with zero slip, and round-off alone
+  would decide stick or slip; without a rule the set iteration cycled in one case and
+  raised `ContactConvergenceError`. An active node whose trial traction lies within
+  `TIE_TOLERANCE` = 1e-10 (relative) of the bound therefore keeps its current stick or
+  slip state and direction. The hold converges in one geometry iteration and keeps the
+  tangential traction. A state that is genuinely within 1e-10 of the bound is
+  classified by its previous iterate, not by the comparison.
 - Not supported: rolling, rate-dependent friction, 3D, finite strain and large
   rotations, dynamics, self contact.
 
@@ -827,9 +830,9 @@ OPENBLAS_NUM_THREADS=1. h is the slave element size.
 | Criterion | Registered | Result |
 |---|---|---|
 | B0 the 13 existing contact2d solves and the large-sliding test cases (1493 hashed fields) | bit-identical, each OpenBLAS kernel | RESULT_B0 |
-| F1 μ = 0 against `solve_large_sliding_contact_2d`: patch, curved, H path at k = 2 | same sets; displacement and normal multipliers 1e-9; λ_T = 0 | RESULT_F1 |
+| F1 μ = 0 against `solve_large_sliding_contact_2d`: patch, curved, H path at k = 2 | same sets; displacement and normal multipliers 1e-9; λ_T = 0 | met: patch 3.6e-10, curved 6.8e-10, H path 5.0e-13; λ_T exactly 0 |
 | F2 small-sliding limit, registered datum (contact-free solution) | same sets at every σ; difference ≤ 10·max\|u\|/h; ≥ 5× per decade | **registered, not met**: sets differ at every σ; displacement 4.2e-3, 5.4e-3, 5.6e-3, normal multipliers 4.3e-2, 4.9e-2, 4.9e-2 (bounds 5.9, 0.59, 0.059 met); no fall |
-| F2, corrected datum (reference configuration, post hoc) | as registered | RESULT_F2 |
+| F2, corrected datum (reference configuration, post hoc) | as registered | same sets except the press step at σ = 1; differences 3.2e-2, 3.2e-3, 3.2e-4 (bounds met); falls 10.0× per decade |
 | F3 long drag over 5 widths: full slip on the bound | 1e-12 | met: every contact node slips, on the bound exactly |
 | F3 total Q/N = μ | 1e-9 | **registered, not met**: 2.1e-6 (in the slave edges' frame: 1.1e-16) |
 | F3 stress and strain after 5 widths against 1 width | 1e-9 | met: 4.7e-11, 1.1e-10 |
@@ -841,7 +844,7 @@ OPENBLAS_NUM_THREADS=1. h is the slave element size.
 | F5d k = 4 translation invariance | ≤ 0.2 % | RESULT_F5D |
 | F6 forward then back one width: friction reverses | at every slipping node | met: all 5 slipping nodes reverse |
 | F6 dissipation = μN × total slip | 1e-9 | **registered, not met**: 1.7e-7 (node by node, μΣλ_N\|ĝ_T\|: exact) |
-| C every step: sets settle; λ_N ≥ 0, zeros off the set; \|λ_T\| ≤ μλ_N; slipping nodes on the bound; stick slip ≤ 1e-12·max\|u\|; complementarity, gaps, balance, geometry change | as stage 1 | RESULT_C |
+| C every step: sets settle; λ_N ≥ 0, zeros off the set; \|λ_T\| ≤ μλ_N; slipping nodes on the bound; stick slip ≤ 1e-12·max\|u\|; complementarity, gaps, balance, geometry change | as stage 1 | met: stick slip ≤ 3.0e-14·max\|u\|, gap ≥ −2.5e-13, complementarity ≤ 7.0e-14, balance ≤ 3.3e-11, change ≤ 2.0e-11 |
 | C dissipation ≥ −1e-15 of μ·max λ·max\|u\| | registered | **registered, not met**: −1.8e-14, the round-off slip of stuck nodes (within their 1e-12·max\|u\| bound) times their traction |
 | E injected errors E1–E6, each failing a registered test; E1, E2, E5 failing F3 or F4 | each | **registered, not met for E5** (E1–E4 and E6 met). E5 passes every registered test; a post hoc test catches it |
 | K new tests, B0 and F5 at k = 0..2 under Haswell and SkylakeX | same verdicts; F5 within 1e-9, same sets | RESULT_K |
@@ -876,7 +879,18 @@ here is from the corrected engine.
 - A gap closed with a sideways motion of 0.1 in one step: every contact node slips on
   the bound against the motion (the first-step datum).
 - The force ratios in the slave edges' frame, which separate the Coulomb law from the
-  projection on fixed axes: 1.1e-16 for F3, RESULT_F5_LOCAL for F5.
+  projection on fixed axes: 1.1e-16 for F3. For F5, every contact node is on the bound
+  to round-off (the largest deviation measured is 0), so the frame ratio is μ.
+- The tie rule (after review). The variant tried first, "a node within 1e-10 of the
+  bound sticks", removed the cycle but turned F4's slipping nodes, which are on the
+  bound with zero slip in the translation step, to stick. It was rejected. The variant
+  kept, "keeps its current state", left F1, F3, F4, F6 and the moving-line cases
+  bitwise unchanged. A hold at the same press after a slide is a test.
+- **The F5 offsets are finite contact geometry.** The decision rule was written before
+  the runs. F5 at k = 3, s = −2a, with R = 50, 100 and 200 mm at fixed a gave a centroid
+  excess beyond −(8/3)γa of −0.0190a, −0.0092a and −0.0043a (exponent in a/R 1.06), and
+  Q/P − μ of −1.52e-3, −7.7e-4 and −3.9e-4 (exponent 0.985). Both are first order in
+  a/R: about −0.92·(a/R)·a and −0.077·a/R.
 - F3's Q/N and the dissipation of C are checked in the tests against bounds set after
   their results.
 

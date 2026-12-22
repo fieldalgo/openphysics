@@ -187,9 +187,8 @@ def test_a_moving_rigid_line_that_stops():
     """Post hoc (added after the injected error E5, a rigid master's slip measured from its total instead of its
     step translation, passed the registered tests): moving the line instead of the block gives the same stresses
     (1e-9), and when the line stops and the block is pressed a little harder, the slip is only that of the press's
-    lateral expansion (6e-7 measured; bound 1e-5, set after that result, against the 0.5 of the error). A stop at the
-    same press leaves every node exactly on the bound with zero slip, a degenerate state in which the set iteration
-    can cycle; see the limits in the documentation."""
+    lateral expansion (6e-7 measured; bound 1e-5, set after that result, against the 0.5 of the error). The stop at
+    the same press is a degenerate state (every node on the bound with zero slip)."""
     shifts = [0.0, 0.25, 0.5]
     moved = solve_large_sliding_frictional_contact_2d(moving_line(shifts), plane="strain", friction_coefficient=MU)
     dragged = solve_large_sliding_frictional_contact_2d(dragged_block(shifts), plane="strain", friction_coefficient=MU)
