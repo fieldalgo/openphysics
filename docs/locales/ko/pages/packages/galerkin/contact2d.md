@@ -2,6 +2,8 @@
 
 [English](../../../../../packages/galerkin/contact2d.md) | **한국어**
 
+처음이라면 따라 하기 예제부터 보세요: [첫 접촉 해석: 블록을 누르는 롤러](contact2d_tutorial.md).
+
 `galerkin.contact2d.solve_frictionless_contact_2d`는 평면 P1 탄성체끼리, 또는 탄성체와
 강체 꺾은선 사이의 마찰 없는 소변형 접촉을 풉니다. 물체들의 메시는 서로 맞지 않아도
 됩니다. 결과는 물체별 변위·변형률·응력, 접촉 경계를 따른 접촉압, 접촉 폭, 접촉력, 지지

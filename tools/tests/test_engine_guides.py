@@ -58,3 +58,10 @@ def test_freezing_front(tmp_path):
     (values,) = quick("freezing_front", tmp_path)
     assert abs(values["relative_front_error"]) < 0.005
     assert values["maximum_temperature_error"] < 0.5  # K, of a 15 K range
+
+
+def test_roller_contact(tmp_path):
+    (values,) = quick("roller_contact", tmp_path)
+    assert values["force_per_depth"] == pytest.approx(238.0e3, rel=0.03)  # the finest mesh of the guide
+    assert values["support_force_per_depth"] == pytest.approx(values["force_per_depth"], rel=1e-8)
+    assert values["peak_pressure"] == pytest.approx(values["hertz_peak"], rel=0.05)
