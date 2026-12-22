@@ -2082,7 +2082,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # refsol.reacting_species adds first_order_rate_constant (api): 551 and 724 until then.
     assert units.quantity("first_order_rate_constant").unit == "1/s"
     assert units.quantity("first_order_rate_constant").places == ("api",)
-    assert len(units._ENTRIES) == 552 and len(names) == 725
+    # simcase's porous kinds add the document place of pore_pressure, volumetric_flux and fluid_source_density
+    # and the mean_ statistic of displacement (mean_displacement and its components, results): 552 and 725 until
+    # then.
+    for name in ("prescribed_pore_pressure", "initial_pore_pressure", "inward_volumetric_flux", "fluid_source_density"):
+        assert "document" in units.quantity(name).places, name
+    assert units.quantity("mean_displacement").unit == "m"
+    assert len(units._ENTRIES) == 552 and len(names) == 730
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

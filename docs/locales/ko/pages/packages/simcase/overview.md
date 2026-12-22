@@ -64,6 +64,9 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `mechanics.modes3d` | 지지된 `3d` 구성 요소 하나의 가장 낮은 고유진동수와 질량 정규화 모드 형상: 재료별 E·ν·밀도, `"fixed"`·`"roller"` 지지, 1–100 모드, P1 사면체 | — | [3D 고유진동수](mechanics_modes3d.md) |
 | `mechanics.buckling3d` | 지지된 `3d` 구성 요소 하나가 자기 하중의 예응력 아래에서 갖는 가장 낮은 양의 선형 좌굴 하중 배수와 모드 형상: 재료별 E·ν, `"fixed"`·`"roller"` 지지, 견인력·게이지 압력·체적력, 1–100 모드, P1 사면체 | — | [3D 선형 좌굴](mechanics_buckling3d.md) |
 | `mechanics.topology3d` | 지지된 `3d` 구성 요소 하나에서 고체 재료 하나의 최소 순응도 위상 최적화: SIMP, 물리 반지름 밀도 필터, 최적성 기준 갱신, 고정 지지, 견인력·체적력, 부피 분율; 마지막 밀도·변위·순응도 이력, P1 사면체 | — | [3D 위상 최적화](mechanics_topology3d.md) |
+| `flow.darcy2d` | 깊이 1 m당 다공성 매질의 정상 다르시 유동: 직사각형 또는 버전 1 `2d` 구성 요소(영역, 불투수 구멍, 변의 일부 태그); 영역별 등방·텐서 투수율, 중력, 지정 압력과 유입 유속; P1 또는 P2; 태그별 유량과 수지; Studio에 없음 | — | [다공성 매질](porous2d.md) |
+| `flow.darcy_transient2d` | 같은 형상에서 저류가 있는 과도 다르시 유동: 상수 또는 시간 표 경계 값, BDF2 또는 후진 Euler; 시각마다 압력과 속도, 유량과 저류 부피 이력; Studio에 없음 | — | [다공성 매질](porous2d.md) |
+| `mechanics.poroelasticity2d` | 평면 변형의 준정적 Biot 압밀, 완전 결합(Taylor–Hood): 변마다 지지와 표면력, 배수면, 상수 또는 시간 표 값, 중력; 시각마다 변위·응력·간극수압, 반력·평균 변위(침하)·유출 이력; Studio에 없음 | — | [다공성 매질](porous2d.md) |
 | `mechanics.plate2d` | 직사각형 문서의 정적 판: 등방 Reissner–Mindlin 판, 또는 등방·직교 이방 층의 적층(신장–굽힘 결합, 균일 온도); 고정·단순 지지 변, 균일 압력, 격자 꼭짓점의 점하중 | `plate_mindlin_square`, `plate_angle_ply_clamped` | [판과 쉘](mechanics_shell.md) |
 | `mechanics.shell3d` | 중립면이 평면·원통·구면에 옮긴 직사각형인 정적 쉘(평면 면): 등방, 또는 재료 축이 있는 적층; 변마다 고정 성분, 균일 압력·표면력, 점하중 | `shell_scordelis_lo_roof`, `shell_cross_ply_panel` | [판과 쉘](mechanics_shell.md) |
 | `mechanics.harmonic3d` | 지지된 `3d` 구성 요소 하나가 주파수 1–100개에서 같은 위상의 하중에 내는 정상 조화 응답: 재료별 E·ν·밀도, `"fixed"`·`"roller"` 지지, 견인력·게이지 압력·체적력, Rayleigh 감쇠, 복소 변위·응력·반력, P1 사면체 | — | [3D 조화 응답](mechanics_harmonic3d.md) |
@@ -600,6 +603,7 @@ script / CLI  ->  runs the document      simcase.run
 | 3D 유도 가열 문서 | [Contract](../../../../../packages/simcase/em_induction_heating3d.md) | [한국어](em_induction_heating3d.md) |
 | 3D 정자기·와전류 문서 | [Contract](../../../../../packages/simcase/em_magnetic3d.md) | [한국어](em_magnetic3d.md) |
 | 3D 과도 와전류 문서 | [Contract](../../../../../packages/simcase/em_transient_eddy3d.md) | [한국어](em_transient_eddy3d.md) |
+| 다공성 매질 문서 | [Contract](../../../../../packages/simcase/porous2d.md) | [한국어](porous2d.md) |
 | 판·쉘 문서 | [Contract](../../../../../packages/simcase/mechanics_shell.md) | [한국어](mechanics_shell.md) |
 | 정상 열전도 문서 | [Contract](../../../../../packages/simcase/thermal_steady2d.md) | [한국어](thermal_steady2d.md) |
 | 정상 열전도 검증 | [Report](../../../../../packages/simcase/thermal_simcase_independent_validation.md) | [한국어](thermal_simcase_independent_validation.md) |

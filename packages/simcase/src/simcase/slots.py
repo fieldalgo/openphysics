@@ -101,6 +101,8 @@ MATERIAL_PROPERTIES = {
     "mechanical_loss_factor": ("BD", "AV"), "loss_tangent": ("BD", "AV"),
     "remanent_flux_density": ("SL",),
     "specific_heat_capacity": LENGTH,
+    "permeability": ("QS", "AV", "TA"), "storage_coefficient": LENGTH, "biot_coefficient": ("BD", "AV"),
+    "fluid_mass_density": LENGTH,
 }
 
 #: material properties only some physics types read (``read_types``); for any other type they are refused as
@@ -123,6 +125,16 @@ MATERIAL_READERS["specific_heat_capacity"] = {
     "read_types": ["acoustics.pressure3d"],
     "unread_message": "specific_heat_capacity is read by acoustics.pressure3d only (the gas of a narrow duct); give "
                       "the property the physics reads"}
+#: the porous-media types (``simcase.porous2d``) and the properties each reads
+POROUS_TYPES = {"permeability": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"],
+                "fluid_mass_density": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"],
+                "storage_coefficient": ["flow.darcy_transient2d", "mechanics.poroelasticity2d"],
+                "biot_coefficient": ["mechanics.poroelasticity2d"]}
+MATERIAL_READERS.update({
+    name: {"read_types": types,
+           "unread_message": f"{name} is a porous-media property read by {', '.join(types)} only; give the property "
+                             "the physics reads"}
+    for name, types in POROUS_TYPES.items()})
 #: the physics types that read a material's ``bh_model`` and ``remanent_flux_density``
 MAGNETIC_MATERIAL_TYPES = ["em.magnetostatics3d"]
 MATERIAL_READERS["remanent_flux_density"] = {
