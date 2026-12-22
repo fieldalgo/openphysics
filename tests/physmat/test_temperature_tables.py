@@ -178,7 +178,11 @@ def test_p4_not_entered_tables_are_not_records():
     for item in tables.DATA["not_entered"]:
         assert item["reason"] and item["source"]
         if item["name"] in physmat.temperature_table_names():
-            assert item["property"] not in physmat.material(item["name"]).properties, item
+            # a later file may enter it with a second source found since, and must then say which reason it resolves
+            resolved = {(a["name"], key) for a in tables.METAL_DATA["additions"] for key, entry in a["properties"].items()
+                        if entry.get("resolves_not_entered")}
+            assert (item["property"] not in physmat.material(item["name"]).properties
+                    or (item["name"], item["property"]) in resolved), item
         else:
             with pytest.raises(KeyError):
                 physmat.material(item["name"])
