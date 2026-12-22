@@ -59,6 +59,9 @@ runs: every run, and every point of a sweep, replays its whole document.
 - A file is read once per run; the worker keeps an index of a file's solids in its cache
   (`OPENPHYSICS_CAD_STEP_CACHE`, chosen by the server), keyed by the file's SHA-256, so that a file
   with many solids reads only the chosen one again. At most 10,000 solids are listed per file.
+- **Damaged files.** The listing says when the file refers to entities it does not hold, and which of its solids are
+  not listed. Two losses it cannot tell: a file cut short that is complete in itself, and a misspelt keyword of an
+  assembly's occurrence, whose placement is then missing. Compare the listed solids with the part.
 - **Size.** A solid the kernel cannot measure, far outside about 0.0001 mm to 1 km, is `CAD_IMPORT` `unmeasured`;
   its unit is then usually wrong.
 - **Length unit.** Lengths are converted to millimetres from the unit the file states for each solid, which the
