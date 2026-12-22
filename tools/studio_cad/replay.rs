@@ -129,9 +129,20 @@ pub fn replay_commands(
     sketches: &mut sketch::Sketches,
 ) -> Result<(), Error> {
     let mut ids = HashSet::new();
-    // Version 16 section 4.4: an import whose solid is not closed is refused `open`, unless a `repair`
-    // of its body follows, which then answers for it (section 5.1).
-    let repaired: HashSet<String> = commands.iter().filter_map(|c| match c { Command::Repair { body, .. } => Some(body.clone()), _ => None }).collect();
+    // Version 16 section 4.4: an import whose solid is not closed is refused `open`, unless the first
+    // command after it that names its body is a `repair`, which then answers for it (section 5.1).
+    let handed: HashSet<usize> = commands
+        .iter()
+        .enumerate()
+        .filter_map(|(i, c)| match c {
+            Command::Import { body, .. } => commands[i + 1..]
+                .iter()
+                .find(|n| names_body(n, body))
+                .is_some_and(|n| matches!(n, Command::Repair { .. }))
+                .then_some(i),
+            _ => None,
+        })
+        .collect();
     for (index, cmd) in commands.into_iter().enumerate() {
         match cmd {
             Command::Sketch {
@@ -230,7 +241,7 @@ pub fn replay_commands(
                 occurrence,
                 .. // version 16's name and appearance are display only
             } => {
-                let open_ok = repaired.contains(&body);
+                let open_ok = handed.contains(&index);
                 model.import(&mut ids, files, index, id, file, body, item, occurrence, open_ok)?
             }
             Command::Fillet { id, body, radius, edges } => {
@@ -557,4 +568,32 @@ fn main() {
         "{}",
         result.unwrap_or_else(|e| e.reply())
     );
+}
+
+/// Whether command `c` names body `b` (as its own body, a Boolean tool, an enclosure's `around`, `"all"`
+/// included, or a cavity's `from`): the commands that would see an open import's body.
+fn names_body(c: &Command, b: &str) -> bool {
+    match c {
+        Command::Sketch { .. } | Command::SplitSide { .. } => false,
+        Command::Boolean { body, tools, .. } => body == b || tools.iter().any(|t| t == b),
+        Command::Enclosure { body, around, .. } => {
+            body == b || matches!(around, document::Around::All) || matches!(around, document::Around::Bodies(v) if v.iter().any(|t| t == b))
+        }
+        Command::Cavity { body, from, .. } => body == b || from == b,
+        Command::Extrude { body, .. }
+        | Command::Revolve { body, .. }
+        | Command::Hole { body, .. }
+        | Command::Import { body, .. }
+        | Command::Fillet { body, .. }
+        | Command::Chamfer { body, .. }
+        | Command::OffsetFaces { body, .. }
+        | Command::DeleteFaces { body, .. }
+        | Command::Sweep { body, .. }
+        | Command::Loft { body, .. }
+        | Command::Shell { body, .. }
+        | Command::Pattern { body, .. }
+        | Command::Draft { body, .. }
+        | Command::Repair { body, .. }
+        | Command::Defeature { body, .. } => body == b,
+    }
 }
