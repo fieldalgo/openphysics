@@ -922,9 +922,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # E-UNREAD, E-VALUE and W-DEGENERATE of semiconductor.steady2d: 84, 41 and 25 until then.
     # W-PHASE-STEP of thermal.phase_change2d (many nodes melting or freezing completely within one step): 94 and 26
     # until then.
-    assert len(codes) == 95
+    # W-INFLOW-NO-INLET of species.transport2d (the velocity enters where a species has no inlet value): 95 and 27
+    # until then.
+    assert len(codes) == 96
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 50
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 27
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 28
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1367,10 +1369,20 @@ ELECTROCHEMISTRY_DOCUMENT_MENUS = {"stoichiometric_number": ("1",), "reaction_or
                                    "electrode_potential": ("mV", "V")}
 ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY = {"relative_charge_balance": "1", "relative_species_balance": "1"}
 # The registry addition of refsol.reacting_species (api input of its first-order closed forms).
-REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s",),
+REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s", "1/min"),
                           # galerkin.species_transport (api inputs; concentration gains the bulk_ role)
-                          "mass_transfer_coefficient": ("m/s",), "reaction_enthalpy": ("J/mol",),
-                          "concentration_tolerance": ("mol/m^3",)}
+                          "mass_transfer_coefficient": ("m/s", "cm/s", "mm/s"), "reaction_enthalpy": ("J/mol", "kJ/mol"),
+                          "concentration_tolerance": ("mol/m^3", "mmol/cm^3"),
+                          # simcase's species.transport2d: one rate-constant quantity per total order and place
+                          "zeroth_order_rate_constant": ("mol/(m^3 s)", "mmol/(cm^3 s)"),
+                          "second_order_rate_constant": ("m^3/(mol s)", "cm^3/(mol s)"),
+                          "third_order_rate_constant": ("m^6/(mol^2 s)", "cm^6/(mol^2 s)"),
+                          "surface_zeroth_order_rate_constant": ("mol/(m^2 s)", "mol/(cm^2 s)"),
+                          "surface_first_order_rate_constant": ("m/s", "cm/s"),
+                          "surface_second_order_rate_constant": ("m^4/(mol s)", "cm^4/(mol s)"),
+                          "surface_third_order_rate_constant": ("m^7/(mol^2 s)", "cm^7/(mol^2 s)")}
+# simcase's species.transport2d saves each reaction's rate per unit volume (output only).
+REACTING_SPECIES_OUTPUT_ONLY = {"reaction_rate_density": "mol/(m^3 s)"}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -1613,7 +1625,7 @@ def test_r11_every_menu_equals_the_design_table():
               ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
               ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
-              POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
+              POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS, REACTING_SPECIES_OUTPUT_ONLY,
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, TRANSIENT_FLOW_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
               FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, FRAME_SPRING_MENUS, EXPLICIT_CONTACT_MENUS,
               TRANSIENT_EDDY3D_MENUS, TRANSIENT_EDDY3D_OUTPUT_ONLY, PHASE_CHANGE_DOCUMENT_MENUS, FSI_MENUS)
@@ -1974,7 +1986,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # creep_stress_exponent and activation_energy (material and api places): 374 and 517 until then.
     for name, unit in (("creep_coefficient", "1/s"), ("creep_stress_scale", "1/Pa"),
                        ("creep_stress_exponent", "1"), ("activation_energy", "J/mol")):
-        assert (units.quantity(name).unit, units.quantity(name).places) == (unit, ("material", "api"))
+        assert units.quantity(name).unit == unit and {"material", "api"} <= set(units.quantity(name).places)
+    assert units.quantity("activation_energy").places == ("document", "material", "api")   # since species.transport2d
     assert units.q("0.0356 1/MPa", "creep_stress_scale") == 3.56e-08
     assert units.q("67.9 kJ/mol", "activation_energy") == 67900.0
     # galerkin 3D enclosure radiation adds enclosure_radiative_heat_rate (output only, with its outward
@@ -2089,7 +2102,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # 475 and 628 until then.
     assert units.quantity("level_set").places == ("api", "result")
     assert units.quantity("surface_tension").places == ("api",)
-    assert units.quantity("advection_velocity").places == ("api",)
+    assert "api" in units.quantity("advection_velocity").places   # document too since species.transport2d
     # galerkin.topology_optimization3d's MMA step adds optimality_residual (output) and optimality_tolerance
     # (api): 478 and 632 until then.
     # galerkin.electrochemistry adds concentration (api, result; initial_, prescribed_ and reference_ roles),
@@ -2153,7 +2166,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.q("2 ms", "time_constant") == 0.002
     # refsol.reacting_species adds first_order_rate_constant (api): 551 and 724 until then.
     assert units.quantity("first_order_rate_constant").unit == "1/s"
-    assert units.quantity("first_order_rate_constant").places == ("api",)
+    assert "api" in units.quantity("first_order_rate_constant").places   # document too since species.transport2d
     # simcase's porous kinds add the document place of pore_pressure, volumetric_flux and fluid_source_density
     # and the mean_ statistic of displacement (mean_displacement and its components, results): 552 and 725 until
     # then.
@@ -2210,7 +2223,16 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # initial_ role): 605 and 789 until then.
     assert units.quantity("solid_mass_density").unit == "kg/m^3"
     assert units.quantity("initial_solid_velocity").unit == "m/s"
-    assert len(units._ENTRIES) == 607 and len(names) == 792
+    # simcase's species.transport2d adds the zeroth-, second- and third-order rate constants and the four surface
+    # ones (document, api) and the document place of the first-order constant, mass_transfer_coefficient,
+    # reaction_enthalpy, activation_energy, concentration_tolerance and advection_velocity: 607 and 792 until then.
+    for name in ("first_order_rate_constant", "mass_transfer_coefficient", "reaction_enthalpy",
+                 "concentration_tolerance", "advection_velocity", "second_order_rate_constant",
+                 "surface_first_order_rate_constant"):
+        assert units.quantity(name).places == ("document", "api"), name
+    assert units.quantity("third_order_rate_constant").unit == "m^6/(mol^2 s)"
+    assert units.quantity("reaction_rate_density").places == ("result",)
+    assert len(units._ENTRIES) == 615 and len(names) == 800
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

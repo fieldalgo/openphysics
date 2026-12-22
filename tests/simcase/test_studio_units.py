@@ -70,7 +70,9 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             # the semiconductor kind is a document for the command line and the API (simcase.semiconductor2d)
             "semiconductor.steady2d",
             # the phase-change kind is a document for the command line and the API (simcase.phase_change2d)
-            "thermal.phase_change2d"}
+            "thermal.phase_change2d",
+            # the species kind is a document for the command line and the API (simcase.species_transport2d)
+            "species.transport2d"}
 
 
 @pytest.fixture

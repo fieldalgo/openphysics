@@ -305,3 +305,5 @@ from .mechanics_contact2d_examples import CONTACT_CYLINDER_ON_BLOCK, SLIDING_CYL
 EXAMPLES.update(contact_cylinder_on_block=CONTACT_CYLINDER_ON_BLOCK, sliding_cylinder_on_block=SLIDING_CYLINDER_ON_BLOCK)
 from .phase_change2d_examples import PHASE_CHANGE_NEUMANN_STRIP
 EXAMPLES.update(phase_change_neumann_strip=PHASE_CHANGE_NEUMANN_STRIP)
+from .species_transport2d_examples import SPECIES_TUBULAR_REACTOR
+EXAMPLES.update(species_tubular_reactor=SPECIES_TUBULAR_REACTOR)

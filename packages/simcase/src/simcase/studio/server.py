@@ -661,7 +661,8 @@ def _headless_thermal_type(doc):
                                     "mechanics.elasticity2d", "mechanics.thermoelastic2d",
                                     "em.eddy_current_axisymmetric", "em.tm0_axisymmetric",
                                     "flow.darcy_transient2d", "mechanics.poroelasticity2d",
-                                    "semiconductor.steady2d", "thermal.phase_change2d")), None)
+                                    "semiconductor.steady2d", "thermal.phase_change2d",
+                                    "species.transport2d")), None)
 
 
 def _require_studio_physics(doc: Document):
