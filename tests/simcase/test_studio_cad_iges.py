@@ -459,6 +459,60 @@ def test_a_full_circle_written_with_its_loop_is_left_as_written(worker):
     assert not any("runs against its parameter-space curve" in w for w in reply["warnings"]), reply["warnings"]
 
 
+def _pre_pass_issues(reply):
+    return [i for i in reply["issues"] if i["code"] == "repaired" and i["message"].startswith("IGES DE ")]
+
+
+@pytest.mark.parametrize("case", ["conic", "line_profile", "mirrored_arc", "full_circle", "two_arcs", "arc_and_line"])
+def test_each_pre_pass_note_is_a_repaired_issue_naming_its_entity(worker, case):
+    """cad_document_v16.md section 4.5: the worker's notes on what it rewrote before the kernel read the file
+    are issues of code "repaired" whose item is the IGES DE the note names, each with its warning string
+    beside it, in the same order; the translation's own warnings stay "file"."""
+    if case == "conic":
+        text, _ = box(conics=[(1.0, 0.0, 1.0)])
+    elif case == "line_profile":
+        text, made = revolved_cone()
+    elif case == "mirrored_arc":
+        text, _ = half_cylinder(arc_frame=True)
+    elif case == "two_arcs":
+        text, made = holed_plate(bottom_hole="arcs_noisy")
+    elif case == "arc_and_line":
+        text, made = d_plate("bottom")
+    else:
+        text, made = sewn_cylinder()
+    reply = iges_list(worker, text)
+    assert reply["ok"], reply
+    notes = _pre_pass_issues(reply)
+    assert notes, reply["issues"]
+    for i in notes:
+        de = int(i["message"][len("IGES DE "):].split(":")[0])
+        assert (i["item"], i["part"], i["paths"], i["values"]) == (de, None, [], {"times": 1})
+    if case == "line_profile":
+        assert [i["item"] for i in notes] == [made["line"]]
+    if case == "full_circle":
+        assert [i["item"] for i in notes] == [made["cos"]]
+    if case == "two_arcs":
+        assert [i["item"] for i in notes] == [made["hole"]]
+    if case == "arc_and_line":
+        assert sorted(i["item"] for i in notes if "an arc and a line" in i["message"]) == sorted(
+            made[p]["outer"] for p in ("bottom", "top"))
+    # the issues from the worker's and the translation's warnings come first, in the warnings' order
+    head = reply["issues"][:len(notes)]
+    assert [i["message"] for i in head] == reply["warnings"][:len(notes)]
+
+
+def test_a_face_colour_names_its_face_by_its_510(worker):
+    """A box whose top face's 510 carries colour number 2 (red): the listing's face_colors names that face
+    by its 510 DE, as the solid's naming does (cad_document_v16.md section 4.5)."""
+    text, made = box(face_colors={5: 2})
+    reply = iges_list(worker, text)
+    assert reply["ok"], reply
+    [solid] = reply["solids"]
+    top = next(de for de, n in made["faces"].items() if n == (0.0, 0.0, 1.0))
+    assert solid["naming"] == "de"
+    assert solid["face_colors"] == [{"face": top, "color": [1.0, 0.0, 0.0], "opacity": 1.0}]
+
+
 # The plate's two holes taken the same way relative to their outer loops (as the file writes them), the bottom
 # hole two arcs: (top outer, top hole, bottom outer); see cad_iges_cards.holed_plate.
 HOLES_ALIKE = [("ccw", "circle", "ccw"), ("ccw", "circle_cw", "cw"), ("cw", "circle", "cw"), ("cw", "circle_cw", "ccw")]
@@ -536,46 +590,3 @@ def test_a_loop_of_an_arc_and_its_chord_is_read_the_way_the_file_writes_it(worke
         note = f"IGES DE {made[plate]['outer']}: the loop of {kinds} DE {a} and {b} read as written"
         assert sum(w.startswith(note) for w in reply["warnings"]) == 1, reply["warnings"]
     assert not any("SmBrep" in w for w in reply["warnings"]), reply["warnings"]
-def _pre_pass_issues(reply):
-    return [i for i in reply["issues"] if i["code"] == "repaired" and i["message"].startswith("IGES DE ")]
-
-
-@pytest.mark.parametrize("case", ["conic", "line_profile", "mirrored_arc", "full_circle"])
-def test_each_pre_pass_note_is_a_repaired_issue_naming_its_entity(worker, case):
-    """cad_document_v16.md section 4.5: the worker's notes on what it rewrote before the kernel read the file
-    are issues of code "repaired" whose item is the IGES DE the note names, each with its warning string
-    beside it, in the same order; the translation's own warnings stay "file"."""
-    if case == "conic":
-        text, _ = box(conics=[(1.0, 0.0, 1.0)])
-    elif case == "line_profile":
-        text, made = revolved_cone()
-    elif case == "mirrored_arc":
-        text, _ = half_cylinder(arc_frame=True)
-    else:
-        text, made = sewn_cylinder()
-    reply = iges_list(worker, text)
-    assert reply["ok"], reply
-    notes = _pre_pass_issues(reply)
-    assert notes, reply["issues"]
-    for i in notes:
-        de = int(i["message"][len("IGES DE "):].split(":")[0])
-        assert (i["item"], i["part"], i["paths"], i["values"]) == (de, None, [], {"times": 1})
-    if case == "line_profile":
-        assert [i["item"] for i in notes] == [made["line"]]
-    if case == "full_circle":
-        assert [i["item"] for i in notes] == [made["cos"]]
-    # the issues from the worker's and the translation's warnings come first, in the warnings' order
-    head = reply["issues"][:len(notes)]
-    assert [i["message"] for i in head] == reply["warnings"][:len(notes)]
-
-
-def test_a_face_colour_names_its_face_by_its_510(worker):
-    """A box whose top face's 510 carries colour number 2 (red): the listing's face_colors names that face
-    by its 510 DE, as the solid's naming does (cad_document_v16.md section 4.5)."""
-    text, made = box(face_colors={5: 2})
-    reply = iges_list(worker, text)
-    assert reply["ok"], reply
-    [solid] = reply["solids"]
-    top = next(de for de, n in made["faces"].items() if n == (0.0, 0.0, 1.0))
-    assert solid["naming"] == "de"
-    assert solid["face_colors"] == [{"face": top, "color": [1.0, 0.0, 0.0], "opacity": 1.0}]
