@@ -847,6 +847,34 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "each fails its gate by the factor"
+- **Item** ([Stage 2: semi-implicit surface tension, interface-preserving redistancing, reused Jacobian](../packages/galerkin/level_set.md#stage-2-semi-implicit-surface-tension-interface-preserving-redistancing-reused-jacobian)): Id: G2; Case: The same at n = 40, dt = 0.05 (about 30 times the capillary bound), 100 steps; Gate: Ca ≤ 5e-3 at every step; jump ≤ 2e-2 at t = 5; Measured: **Ca grows from 1.8e-4 to 0.13; jump 0.73: registered, not met**
+  - **Cause:** "does not suppress the slow growth of spurious currents over long runs at steps above the explicit bound"
+  - **Next action:** "A surface-tension coupling that stays stable over long runs at steps above the capillary bound is the"
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "Ca ≤ 5e-3 at every step; jump ≤ 2e-2 at t = 5"
+- **Item** ([Stage 2: semi-implicit surface tension, interface-preserving redistancing, reused Jacobian](../packages/galerkin/level_set.md#stage-2-semi-implicit-surface-tension-interface-preserving-redistancing-reused-jacobian)): Id: G3; Case: Capillary oscillation, mode 2, semi-implicit, dt = T/100; Gate: period within 3% of 0.49085 s; Measured: **no period: registered, not met.** The second moment crosses zero at t = 0.120 (T/4 = 0.123) but then grows to −8.2e-4, 3.3 times its initial 2.45e-4, instead of returning; it crosses again only at t = 0.830, so only 2 of the 4 crossings occur in 2 T. dt = 4.9e-3 is 3.1 times the capillary bound (1.9 h)
+  - **Cause:** "The miss agrees with G2"
+  - **Next action:** "G2, G3 and G11 (iv) are judged again with it"
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "period within 3% of 0.49085 s"
+- **Item** ([Stage 2: semi-implicit surface tension, interface-preserving redistancing, reused Jacobian](../packages/galerkin/level_set.md#stage-2-semi-implicit-surface-tension-interface-preserving-redistancing-reused-jacobian)): Id: G5b; Case: Cost per step at h = 1/40; Gate: reused ≥ 2× faster; Measured: **1.57× (9.03 against 5.76 s/step): registered, not met**. Old main with the stage-1 defaults, measured the same way afterwards: 10.04 s/step, so `reused` with the new options is 1.74× faster than before
+  - **Cause:** "Reusing the Jacobian removes only the repeated factorizations, so the speedup is bounded by the share of the rest."
+  - **Next action:** "A profile after the batched rewrite is the next step for"
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "reused ≥ 2× faster"
+- **Item** ([Stage 2: semi-implicit surface tension, interface-preserving redistancing, reused Jacobian](../packages/galerkin/level_set.md#stage-2-semi-implicit-surface-tension-interface-preserving-redistancing-reused-jacobian)): Id: G7; Case: Rising bubble, case 2, h = 1/40; Gate: first rise-velocity maximum within 3% and its time within 0.03; y_c(3) within 1.5%; minimum circularity reported; Measured: 0.2500 (−0.97%) at t = 0.7325 (−0.0007): met. **y_c(3) 1.1073 (−2.7%): registered, not met**. Minimum circularity 0.487 at t = 3 (reported)
+  - **Cause:** not documented
+  - **Next action:** "Test case 2 at h = 1/80 is the next run for its centroid (G7)."
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "y_c(3) within 1.5%"
+- **Item** ([Stage 2: semi-implicit surface tension, interface-preserving redistancing, reused Jacobian](../packages/galerkin/level_set.md#stage-2-semi-implicit-surface-tension-interface-preserving-redistancing-reused-jacobian)): Id: G8; Case: Single vortex without area correction, interface-preserving; Gate: area ≤ 1e-2 at n = 128; shape order 64 → 128 ≥ 1.5; Measured: area 2.3e-2, 1.3e-3, 5.8e-3 (n = 32, 64, 128); shape 1.0e-2, 3.3e-3, 1.3e-3, orders 1.59 and **1.37: registered, not met** (stage-1 geometric: 2.6e-2, order 0.90). Registered budget of 6 h exceeded (6.9 h)
+  - **Cause:** "the cause of its drop at n = 128 is not determined"
+  - **Next action:** "The single vortex at n = 256 would"
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "shape order 64 → 128 ≥ 1.5"
+- **Item** ([Stage 2: semi-implicit surface tension, interface-preserving redistancing, reused Jacobian](../packages/galerkin/level_set.md#stage-2-semi-implicit-surface-tension-interface-preserving-redistancing-reused-jacobian)): Id: G11; Case: Injections: (i) flipped semi-implicit sign; (ii) a single reused solve; (iii) geometric instead of interface-preserving; (iv) σ × 4 in G3; Gate: each detected; Measured: (i) Newton fails at step 3; (ii) 1.8e-5 (≥ 1e-6); (iii) area change 1.6e-4 (≥ 1e-6): detected; (iv) **not decidable**: the run with σ × 4 fails at step 49 (t = 0.24 s, Newton residual 2.9e-10), but the uninjected G3 gives no period either, so the rule (period error ≥ 10 times the gate) cannot be applied
+  - **Cause:** "the uninjected G3 gives no period either"
+  - **Next action:** "G2, G3 and G11 (iv) are judged again with it"
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "(iv) σ × 4 in G3"
+- **Item** ([Stage 2: semi-implicit surface tension, interface-preserving redistancing, reused Jacobian](../packages/galerkin/level_set.md#stage-2-semi-implicit-surface-tension-interface-preserving-redistancing-reused-jacobian)): - **Stage-1 defaults.** Stage 2 registered that the stage-1 defaults stay byte-identical. That is **registered, not met**: their results change by up to 6e-13 relative, because the two-phase element integrals are now summed in a different order (batched products). Added after that measurement: the stage-1 pins still hold at their 1e-8 tolerance, and no pin was regenerated.
+  - **Cause:** "summed in a different order (batched products)"
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "Stage 2 registered that the stage-1 defaults stay byte-identical"
 
 ### [magnetostatics.md](../packages/galerkin/magnetostatics.md)
 
