@@ -136,9 +136,9 @@ both OpenBLAS kernels. The engine adopted it post hoc, after the registered reme
 The mushy 200-step strip shows a weakness of the engine: a nearly uniform strip that crosses the melting range all at
 once. A scan of strip widths and conductivities (post hoc) found no setting in which all four D8 runs converge, and
 the document refuses the failing step by name. The engine's study traced it to the full Newton step overshooting the
-solidus kink at almost every node. None of the candidate cures passed its gates. Next action: a new engine
-registration that keeps the clipped Newton step and adds only a condition on the residual's sum, or stops on the
-step's heat balance.
+solidus kink at almost every node. None of the candidate cures passed its gates, including a second registration of
+the clipped step with a stop on the step's heat balance. The engine page lists the strip runs that fail and how
+often each change helped.
 
 Amendment 3 records two post hoc changes, made after a first run:
 - D3 uses MJ instead of kJ, which the registry does not accept for these quantities.
