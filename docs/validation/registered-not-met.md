@@ -1070,6 +1070,37 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Alternating-diagonal meshes remove the offset."
   - **Impact:** 2D rotating machines (magnetic transient with rotor motion): not established: "≤ 1e-2 (BDF2)"
 
+### [semiconductor.md](../packages/galerkin/semiconductor.md)
+
+- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: G5; Case: Zero current at zero bias, 2D diode with a partial top contact; Gate: ≤ 1e-10 I_s; Measured: 1.2e-15 I_s on the structured mesh: met. **meshine mesh: registered, not met (the mesh is refused as not Delaunay, which is the correct behaviour)**
+  - **Cause:** "meshine's final mesh keeps edges that are not Delaunay"
+  - **Next action:** "The fix belongs to meshine"
+  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "≤ 1e-10 I_s"
+- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: G6; Case: Resistor limit, uniform n bar, 0.01, 1, 10 V; Gate: within 1e-10; Measured: Newton 9.9e-15, 2.2e-16, 4.4e-16: met; Gummel 1.4e-12 at 0.01 V: met. **Gummel at 1 and 10 V: registered, not met (no convergence within 500 iterations). meshine mesh: registered, not met (refused)**
+  - **Cause:** "its decoupled iteration converges slowly"
+  - **Next action:** "meshine's final mesh keeps edges that are not Delaunay"
+  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "within 1e-10"
+- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: G8; Case: scipy `solve_bvp` (tol 1e-8) on the same 1D equations, long diode (inputs chosen post hoc); Gate: current ≤ 1e-3, psi ≤ 1e-4 V, both falling; Measured: 0.3 V: 1.9e-5 and 2.4e-6 V, falling as h^2: met. **-2, 0, 0.6 V: registered, not met (solve_bvp does not reach tol 1e-8: residuals 1.5e-6, 7.8e-4, 0.96); against those solutions the differences still fall as h^2 (current 7.1e-6 at -2 V, 2.1e-5 at 0.6 V)**
+  - **Cause:** "solve_bvp's collocation does not reach tol 1e-8 at -2, 0 and 0.6 V"
+  - **Next action:** "A graded 1D finite-volume"
+  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "current ≤ 1e-3, psi ≤ 1e-4 V, both falling"
+- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: G10; Case: MOS capacitor, 10 nm oxide, eps_ox 3.9 and 11.7, phi_ms 0 and -0.9 V, against the Poisson–Boltzmann first integral; SRH lifetimes added post hoc; Gate: ≤ 1e-3 V on the finest mesh, falling; Measured: accumulation, depletion and weak inversion: 2.2e-7 to 9.6e-4 V, falling as h^2: met. **eps_ox 11.7 at -1 V: 1.6e-3 V, registered, not met. Strong inversion (gate 1 and 2 V; with phi_ms -0.9 V from 0.5 V): registered, not met (did not converge, also under A8)**
+  - **Cause:** "the updates stall at 2e-7 to 3e-6 of V_T while every residual is at rounding"
+  - **Next action:** "The next step is a formulation in the quasi-Fermi potentials throughout"
+  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "≤ 1e-3 V on the finest mesh, falling"
+- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: G14; Case: Bias step 0.05 against 0.0125 V; Gate: 1e-8 in every current, 1e-8 V_T in psi; Measured: 0.3 and 0.5 V: 1.9e-9 at most, psi 1.6e-15 V_T: met. **-1 V leakage: 7.7e-7, registered, not met (a 2.9e-15 A/m difference, 7000 times below its rounding scale)**
+  - **Cause:** "a contact current from the contact residual cancels majority"
+  - **Next action:** "A weighted-residual current over the whole device is the"
+  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "1e-8 in every current, 1e-8 V_T in psi"
+- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: J1–J6; Case: Injections; Gate: each fails its gate; Measured: J1 central differences: G9 fails (1.4e-1); J2 Einstein × 1.01: G1 fails; J3 hole recombination dropped: G4 fails; J4 log contact potential: G1 fails; J5 Delaunay check off: G11 fails. **J6 barycentric volumes: G9 passes (7.1e-7), registered, not met**; the A3 volume check catches it (post hoc)
+  - **Cause:** "on the stored strip the barycentric and Voronoi volumes differ only per row"
+  - **Next action:** "A strip with a spacing ratio of 1.5 in each layer would show the difference"
+  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "each fails its gate"
+- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: E1–E4; Case: A8 evidence (post hoc); Gate: E1 1e-9 V, 1e-8; E2 1e-6; E3 refused; E4 1e-9; Measured: E1, E3, E4: met. **E2: registered, not met (the stalled range does not converge under A8 either)**
+  - **Cause:** "the updates stall at 2e-7 to 3e-6 of V_T while every residual is at rounding"
+  - **Next action:** "The next step is a formulation in the quasi-Fermi potentials throughout"
+  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "E1 1e-9 V, 1e-8; E2 1e-6; E3 refused; E4 1e-9"
+
 ### [shape_derivative.md](../packages/galerkin/shape_derivative.md)
 
 - **Item** ([3D steady heat](../packages/galerkin/shape_derivative.md#3d-steady-heat)): Check: Order; Criterion: central-difference error orders at steps 1e-3, 5e-4, 2.5e-4 in [1.8, 2.2]; Result: weighted temperature: pass. Total convective rate: 1.996 and 2.301, **registered, not met: 2.301 > 2.2** (not asserted): the last step sits near the rounding of a rate computed as H T − hT∞A/3 (at steps 4e-3 to 5e-4 the orders are 2.000, 1.996, 1.994); its derivative is checked by the Richardson row

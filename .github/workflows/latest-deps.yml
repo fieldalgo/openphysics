@@ -260,7 +260,9 @@ jobs:
               tests/galerkin/test_cavity_wall_loss.py \
               tests/galerkin/test_acoustics3d_independent_assembly.py \
               tests/refsol/test_fiber_group_index.py \
-              tests/refsol/test_fiber_fields.py
+              tests/refsol/test_fiber_fields.py \
+              tests/galerkin/test_semiconductor.py \
+              tests/galerkin/test_crosscheck_devsim_diode.py
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
