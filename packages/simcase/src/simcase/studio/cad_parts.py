@@ -96,4 +96,4 @@ def kinds_of(parts, kinds):
 
 
 def part_of_kind(kind):
-    return "electric" if kind == "electric" else "structure" if kind == "structural" else "heat"
+    return "electric" if kind == "electric" else "structure" if kind.startswith("structural") else "heat"
