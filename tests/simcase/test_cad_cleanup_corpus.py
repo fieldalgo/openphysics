@@ -28,7 +28,7 @@ def generator():
 
 def test_ids_families_statuses_and_gaps():
     ids = [c["id"] for c in CORPUS["cases"]]
-    assert len(ids) == len(set(ids)) == 43
+    assert len(ids) == len(set(ids)) == 44
     assert {c["family"] for c in CORPUS["cases"]} == {"IO", "CR", "CD", "RE", "RC", "RA"}
     for c in CORPUS["cases"]:
         assert c["id"].startswith(c["family"]) and c["status"] == "registered"
@@ -381,3 +381,15 @@ def test_countersunk_plate():
     kept = c["expect"]["holes_mm 5, keep the failed faces"]
     assert kept["volume_mm3"]["value"] == pytest.approx(full + math.pi * 1 * 5, rel=1e-11)
     assert c["expect"]["holes_mm 5"]["params"]["complete"] is True
+
+
+def test_lids_lifted_0p2_and_0p3_close_by_extension_to_a_box():
+    """CR11: each file's free edges and gap from its own vertices, and the extended box's volume and area."""
+    c = CASES["CR11"]
+    for f, g in zip(c["setup"]["files"], (0.2, 0.3)):
+        m = measures(ROOT / f)
+        assert m["free_edges"] == 8 and m["largest_gap_mm"] == pytest.approx(g, abs=1e-9)
+        assert m["repairable_at_mm"] == pytest.approx(g, abs=1e-9)
+        want = c["expect"]["values"][str(g)]
+        assert want["volume_mm3"] == pytest.approx(10 * 10 * (10 + g), rel=1e-15)
+        assert want["area_mm2"] == pytest.approx(2 * 10 * 10 + 4 * 10 * (10 + g), rel=1e-15)
