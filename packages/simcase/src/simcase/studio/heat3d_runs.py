@@ -142,6 +142,7 @@ class Run:
     solve_process: object = field(default=None, repr=False)     # a transient run's solve child
     solve_dir: str | None = None
     tri_tets: object = field(default=None, repr=False)          # J1: the tetrahedron of each surface triangle
+    solve_estimate: dict | None = None                          # a kind's estimate before its solve child
     nbytes: int = 0                                             # the bytes of a stepped kind's held result
 
 
@@ -300,7 +301,8 @@ class Heat3DRuns:
                       pm_per_unit=int(model_comp.pm_per_unit))
             kept = self.meshes.kept_for(doc, comp)
             if kept is not None and run_kinds.for_document(doc).child_solve:
-                over = heat3d_transient.size_refusal(doc, len(kept.nodes))
+                answers = run_kinds.for_document(doc).answers
+                over = None if hasattr(answers, "solve_check") else heat3d_transient.size_refusal(doc, len(kept.nodes))
                 if over:                                           # the mesh is kept: before any process
                     raise Refused(400, over, code="E-CONTRACT")
                 if self.meshes.child_running():                    # its solve child needs the one child slot
@@ -426,10 +428,27 @@ class Heat3DRuns:
         """A transient run's solve: after the size check, ``heat3d_transient.child`` in a spawn child that
         holds the one child slot; Cancel ends it. The child's files are read back and removed."""
         kept = run.kept
-        over = heat3d_transient.size_refusal(run.doc, len(kept.nodes))
-        if over:                                    # after the mesh step, before the solve child
-            self._finish(run, error={"message": over, "code": "E-CONTRACT"})
-            return
+        a = _answers(run)
+        if hasattr(a, "solve_check"):               # a kind's own bound and estimate on the kept mesh (3D flow)
+            try:
+                over, est = a.solve_check(copy.deepcopy(run.doc), mesh3d_from_arrays(kept.mesh_arrays, copy.deepcopy(run.doc),
+                                                                                     run.component))
+            except (DocumentError, GeometryError) as exc:
+                self._finish(run, error={"message": str(exc), "code": getattr(exc, "code", None),
+                                         "path": getattr(exc, "path", None)})
+                return
+            if over:
+                self._finish(run, error={"message": over, "code": "E-MESH-COUNT", "path": "mesh.element_size"})
+                return
+            with self.lock:
+                run.solve_estimate = est
+        else:
+            over = heat3d_transient.size_refusal(run.doc, len(kept.nodes))
+            if over:                                # after the mesh step, before the solve child
+                self._finish(run, error={"message": over, "code": "E-CONTRACT"})
+                return
+        child = getattr(a, "child", heat3d_transient.child)
+        held_from = getattr(a, "held_from", heat3d_transient.held_from)
         if not self.meshes.claim_slot(run.id):
             self._finish(run, error={"message": BUSY, "code": None})
             return
@@ -438,7 +457,7 @@ class Heat3DRuns:
             workdir = tempfile.mkdtemp(prefix="openphysics-solve3d-")
             np.savez(f"{workdir}/{heat3d_transient.MESH}", **kept.mesh_arrays)
             receive, send = self.meshes.ctx.Pipe(duplex=False)
-            process = self.meshes.ctx.Process(target=heat3d_transient.child,
+            process = self.meshes.ctx.Process(target=child,
                                               args=(copy.deepcopy(run.doc), run.component, workdir, send),
                                               daemon=True, name=f"openphysics-solve3d-{run.id}")
             with self.lock:
@@ -462,10 +481,12 @@ class Heat3DRuns:
                 return
             value = outcome[1] or {}
             if outcome[0] == "done":
-                held = heat3d_transient.held_from(workdir, kept.mesh_arrays, copy.deepcopy(run.doc), run.component)
+                held = held_from(workdir, kept.mesh_arrays, copy.deepcopy(run.doc), run.component)
                 finish = {"result": held, "values": self._values(run, held, kept)}
             elif outcome[0] == "error" and value.get("message"):
                 finish = {"error": {"message": value["message"], "code": value.get("code")}}
+                if getattr(a, "ERROR_PATH", False) and value.get("path"):
+                    finish["error"]["path"] = value["path"]
             elif outcome[0] == "error":
                 _log.warning("3D heat run %s: the solve child failed: %s", run.id, value.get("detail"))
                 finish = {"error": {"message": "The run failed unexpectedly; the server log has the details.",
@@ -601,7 +622,8 @@ class Heat3DRuns:
                     "longer_than_estimate": run.status == "running" and run.step == "mesh"
                     and elapsed > 2 * run.expected,
                     "reused": run.reused, "route": run.route, "error": run.error,
-                    "has_result": _is(run.status, "result"), "key": run.key, "mesh_job": run.mesh_job}
+                    "has_result": _is(run.status, "result"), "key": run.key, "mesh_job": run.mesh_job,
+                    **({"solve_estimate": run.solve_estimate} if run.solve_estimate is not None else {})}
 
     def cancel(self, run_id: str) -> dict:
         run = self.get(run_id)
@@ -834,6 +856,8 @@ class Heat3DRuns:
         a = _answers(run)
         if a.FIELDS[name][0] == "nodes":
             cut, at_m = self._cut(run, axis, at, a.node_values(run.result, name))
+            if hasattr(a, "cut_values"):            # 3D flow: the P2 velocity in each point's tetrahedron
+                return cut, a.cut_values(run.result, cut, name), at_m
             return cut, cut.values, at_m
         cut, at_m = self._cut(run, axis, at)
         return cut, a.tet_values(run.result, name)[cut.tetrahedra], at_m
@@ -842,12 +866,18 @@ class Heat3DRuns:
         cut, values, at_m = self._cut_field(run, axis, at, name)
         where, unit, _ = _answers(run).FIELDS[name]
         origin = np.asarray(run.kept.answer["origin_m"], dtype=np.float64)
+        extra = {}
+        if hasattr(_answers(run), "cut_extra"):     # 3D flow: arrows of the in-plane velocity
+            extra = _answers(run).cut_extra(run.result, cut, axis, at_m, origin)
+            if extra.get("arrows"):
+                extra["arrows"] = {**extra["arrows"], "bases": _b64(extra["arrows"]["bases"], "f4"),
+                                   "vectors": _b64(extra["arrows"]["vectors"], "f4")}
         return {"ok": True, "run": run.id, "field": name, "location": "points" if where == "nodes" else "triangles",
                 "axis": axis, "at": at, "at_m": at_m, "unit": run.unit, "origin_m": origin.tolist(),
                 "counts": {"points": int(len(cut.points)), "triangles": int(len(cut.triangles))},
                 "positions": _b64((cut.points - origin).astype(np.float32), "f4"),
                 "indices": _b64(cut.triangles, "u4"), "values": _b64(np.asarray(values).astype(np.float32), "f4"),
-                **_extremes(values, unit)}
+                **_extremes(values, unit), **extra}
 
     def probe(self, run_id: str, point, time=None, mode=None, step=None) -> dict:
         run = self._mode(self.done(run_id, time), mode, time, step)
