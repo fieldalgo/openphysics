@@ -314,7 +314,7 @@ interface involves only the cells next to it, which is why leaving it out is not
 - The solid's initial acceleration balances its own loads only: there is no fluid force at the first instant. Every
   run that starts loaded or moving starts with a wrong acceleration, and Newmark's rule carries that error on as an
   undamped step-to-step alternation. In M (added-mass ratio about 100) the face acceleration starts at 283 m/s²,
-  about 100 times the consistent value, and then flips sign every step. A start from a steady coupled state is
+  about 3000 times the 0.1 m/s² of the impulsively started fluid column (H p/(m_s/3 + ρHL)), and then flips sign every step. A start from a steady coupled state is
   kicked off it. A consistent start (one coupled solve at the first instant) is a later stage.
 - The transient coupling's energy defect is about 2e-3 of the start energy on E and does not fall with Δt (see
   [Transient coupling](#transient-coupling)).
