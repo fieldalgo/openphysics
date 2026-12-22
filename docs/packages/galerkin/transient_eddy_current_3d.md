@@ -46,7 +46,8 @@ For the modified vector potential `A` (`E = -dA/dt - sum_k V_k grad phi0_k`):
   these cases.
 - **Time integration** is the same as the 2D module. The grid is uniform ([to rounding](transient_eddy_current.md#time-grid)) and starts from rest:
   `A = 0` at `time[0]`, and sources and wall values act from the first step. The scheme is backward Euler, or BDF2
-  `(3 A^{n+1} - 4 A^n + A^{n-1}) / (2 dt)` after one backward-Euler step (the default). `dA/dt` in `E`, the currents,
+  `(3 A^{n+1} - 4 A^n + A^{n-1}) / (2 dt)` after `backward_euler_steps` backward-Euler steps (the default is one;
+  use two for a current or voltage step, see [A current or voltage step](#a-current-or-voltage-step)). `dA/dt` in `E`, the currents,
   the loss and the coil voltages is the scheme's own difference quotient. Each distinct step coefficient is factorized
   once (sparse LU), which gives two factorizations at most.
 
@@ -65,12 +66,14 @@ Displacement current is neglected. `sigma` and `mu_r` are real, linear and const
 | `stranded_coils` | `StrandedCoil(current_density, resistance)` entries: A/m² per ampere per tetrahedron, and Ω. |
 | `coil_current`, `coil_voltage` | Likewise. A coil named in neither carries 0 A (open). A voltage-driven coil needs a resistance > 0, and its current is an unknown. |
 | `time_integration` | `"bdf2"` (default) or `"backward_euler"`. |
+| `backward_euler_steps` | Under BDF2, the backward-Euler steps before BDF2 starts: an integer from 1 (default) to the number of steps. 2 for a current or voltage step from rest. |
 | `tree` | `"bfs"` (default) or `"dfs"`. The results do not depend on it (G12). |
 
 Refused with a named error:
 - a time grid that is not uniform, not increasing, not finite or shorter than two instants;
 - a port given both a current and a voltage;
 - a voltage-driven coil without a resistance;
+- a `backward_euler_steps` that is not an integer, or outside 1 to the number of steps;
 - a coil current density that does not vanish where `sigma > 0`, or that is not divergence free on the mesh;
 - conductor terminals off the walls;
 - negative or non-finite conductivity;
@@ -91,6 +94,8 @@ Refused with a named error:
 | `coil_current`, `coil_voltage` | (S+1, m) A and V |
 | `joule_power` | (S+1,) W: `int sigma \|E\|^2` plus `sum R_c I_c^2` |
 | `magnetic_energy` | (S+1,) J: `1/2 a^T K a` |
+| `source_work` | (S+1,) J: the work of the conductor and coil sources from rest (see [A current or voltage step](#a-current-or-voltage-step)) |
+| `backward_euler_steps`, `time_integration` | The step rule used |
 | `potentials`, `coil_load`, `conductance`, `stiffness`, `gauge`, `space` | For post-processing: the unit DC potentials, the coil loads, the sigma edge mass, `K`, the gauge and the edge space |
 
 ## Validation
@@ -252,6 +257,63 @@ extrapolate. An estimate from the linear engine's records: a complex sparse LU o
 real one needs about half the memory per entry. That puts about 2.5e5 cotree unknowns in 13 GB for one factorisation,
 plus the time series, about 8 (K + 1)(3E + 3T) bytes. This is an estimate, not a measurement.
 
+## A current or voltage step
+
+A source switched on at t = 0 from rest makes the flux linkage jump at t = 0⁺: the air part of the inductance acts
+at once. BDF2 started after a single backward-Euler step differences across that jump at its first BDF2 step, so
+the port voltage undershoots: −1.28 V after +2.57 V on a linear coil, −0.26 V after +0.65 V on a saturating core.
+For such a drive, start BDF2 after two backward-Euler steps:
+
+```python
+r = solve_transient_eddy_current_3d(mesh, time=t, electrical_conductivity=sigma, stranded_coils=[coil],
+                                    coil_current={0: 20.0}, backward_euler_steps=2)
+balance = (r.source_work[-1] - r.magnetic_energy[-1] - np.trapezoid(r.joule_power, r.time)) / r.source_work[-1]
+```
+
+The default stays one step, so existing results do not change. Three or more steps add numerical dissipation: on the
+saturating core a third step moved the balance to +4.7e-2 in the probe.
+
+**The work of the sources.** A time trapezoid of Σ V I misprices the jump: its first interval gives ½ V₁ I₁ Δt for
+a step whose work is ∫ I dλ. `source_work` is the running sum over steps and ports of
+½ (I_{k−1} + I_k)(ψ_k − ψ_{k−1}), where ψ is the scheme's own integral of the port voltage: the step's coefficients
+applied to ψ, so ψ_k − ψ_{k−1} = V_k Δt on a backward-Euler step. For a coil ψ is its flux linkage plus R times the
+scheme's integral of its current, so the magnetic part is ½ (I_{k−1} + I_k)(λ_k − λ_{k−1}). The rule is exact for the
+jump of a linear inductance and second order under BDF2. A solid conductor has no flux linkage of its own; ψ serves
+every port alike.
+
+**Validation (registered before the code, 2026-12-22, with one amendment before the code).** The gates came after a
+probe that patched the step schedule in memory on the unchanged engine. C2b's bound was set from that probe. The
+amendment replaced the work formula ½ (I_{k−1} + I_k) V_k Δt, which is first order on BDF2 steps, with the one above,
+and added C7b. Cases: RL, the air toroid coil (R = 1 mΩ) under a 1 A current step, 100 steps to 5 µs; wire, the
+round wire of G6 under a 1 A conductor current step, 400 steps to τ_w; core, the saturating conducting core of N1
+under a 20 A coil current step, 300 steps to 30 τ. Measured on Linux with the Haswell and SkylakeX OpenBLAS kernels
+(one thread), equal to the digits shown:
+
+| Gate | Check | Criterion | Measured | Verdict |
+|---|---|---|---|---|
+| C1 | energy balance with `source_work` and the trapezoid loss, `backward_euler_steps=2` | ≤ 1e-2 | RL 1.2e-14; wire −1.17e-3; **core +4.88e-2** | **registered, not met** on the core; met on RL and the wire |
+| C2a | the voltage after the first step does not go negative, RL and wire, two start steps | min V ≥ 0 | RL +1.0e-3 V (= R I); wire +9.2e-8 V | met |
+| C2b | the same on the core, two start steps (bound set after the probe) | min V ≥ −5e-2 × the first step's voltage | −1.54e-2 V against 0.655 V (−2.3e-2 of it) | met |
+| C2c | backward Euler throughout, all three | min V ≥ 0 | RL 1.0e-3 V; wire 9.2e-8 V; core 0 | met |
+| C3 | the default unchanged | the linear digest under each kernel; N2, N3 to the last digit | identical | met |
+| C4 | BDF2's order with two start steps (G3's slab, 25 → 200 steps) | last order ≥ 1.8 | 2.05, 2.02 | met |
+| C5 | G5's sinusoidal steady state with two start steps | G5's bounds | 1.8e-5, 4.5e-4, 2.6e-4; ratios 100 → 200 ≥ 3.9 | met |
+| C6 | refusals of `backward_euler_steps` | named errors | named | met |
+| C7 | `source_work` is the formula above, zero at rest; for a coil ψ − R ψ^I = b·a | 1e-12 relative | within the bound (asserted) | met |
+| C7b | `source_work` under smooth drives against closed forms (RL under I = sin ωt and V = sin ωt, with the mesh's inductance) and the wire at 1600 steps; one and two start steps | order 100 → 200 ≥ 1.8 | RL current 1.97, 1.94; RL voltage 1.95, 2.08; wire 1.98, 1.92 | met |
+| C8 | three injected faults | each detected | J1 the keyword ignored: C2a −1.28 V (RL); J2 the end-of-step current: C1 on RL 0.48 (48 × its bound); J3 the point formula V_k Δt on BDF2 steps: C7b orders 1.00, 0.98 | met |
+
+"The voltage does not go negative" is therefore met on the linear cases and **registered, not met** on the saturating
+core with two start steps. There BDF2, which is not monotone, still undershoots by 2.3 % of the first voltage; C2b's tolerance
+was set after the probe. Where strict non-negativity matters, use `time_integration="backward_euler"` (C2c), which is
+first order.
+
+**C1 on the core, investigated before the code (probe, not a gate).** At 300 steps the first two steps carry 99 % of
+the core's loss (0.551 of 0.554 J). With 600 and 1200 steps the work (0.80, 0.91, 1.05 J) and the loss (0.55, 0.75,
+0.86 J) still rise, and the residual changes sign (+4.9e-2, −4.7e-2, −2.1e-2). The eddy loss of a current step into
+a conducting saturating core is concentrated at t = 0⁺ and is not resolved in time at 300 steps. The earlier
+formula's −4.1e-3 on this case was a cancellation of its first-order error against that, not a balance.
+
 ## Limits
 
 - **TEAM problems are not evaluated.** A conductor with a hole, such as a ring or the plate of TEAM 7, can be solved when
@@ -262,7 +324,8 @@ plus the time series, about 8 (K + 1)(3E + 3T) bytes. This is an estimate, not a
   [size limits](eddy_current_3d.md#size-limits)). There is no iterative solve.
 - Saturable iron through single-valued isotropic B–H curves ([Saturable iron](#saturable-iron)). Not offered:
   hysteresis, anisotropy, laminated cores (no homogenisation), temperature dependence, rejected or adaptive steps.
-  A current step's energy balance misses its bound (N6); prefer a voltage drive or a ramp.
+  A current step into a conducting saturating core misses the energy bound (N6, and C1 with
+  `backward_euler_steps=2`); see [A current or voltage step](#a-current-or-voltage-step).
 - A current-driven solid conductor that fills the whole domain (no air for the gauge tree) leaves the step matrix
   singular; the gauge needs air around a current-driven conductor.
 - Not offered: motion, P2 edges, adaptive time steps, or external circuits beyond one
