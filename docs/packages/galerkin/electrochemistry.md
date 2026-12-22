@@ -5,13 +5,13 @@
 `galerkin.electrochemistry` computes primary, secondary and tertiary current distributions in a dilute electrolyte.
 It solves dilute species transport (Nernst–Planck with electroneutrality, or diffusion with a supporting electrolyte)
 and Butler–Volmer electrode kinetics on P1 triangles, with electrodes on boundary edges or porous electrodes in mesh
-regions. Inputs are SI, and planar results are per metre of depth.
+regions, and convection by a given velocity. Inputs are SI, and planar results are per metre of depth.
 
 ```python
 from galerkin import electrochemistry as ec
 ```
 
-Battery cells (solid-phase diffusion, P2D), flow, concentrated solutions, double layers (Poisson–Nernst–Planck), homogeneous
+Battery cells (solid-phase diffusion, P2D), solving the flow (it is given), concentrated solutions, double layers (Poisson–Nernst–Planck), homogeneous
 reactions, temperature dependence, more than one reaction per electrode, axisymmetric models and 3D are outside this
 module.
 
@@ -31,6 +31,23 @@ f = F/(R T), with T the `temperature`.
   concentrations.
 - **Supporting-electrolyte mode.** With `transport="supporting-electrolyte"`, every species diffuses (N_i = −D_i ∇c_i)
   and the potential solves ∇·(−κ ∇φ) = 0, with κ the `electrical_conductivity`.
+
+**Convection** (`advection_velocity`, tertiary only):
+- **Flux.** Every species is carried by a given velocity u: N_i = −D_i (∇c_i + z_i c_i f ∇φ) + c_i u. The weak form
+  is conservative (−∫ c_i u·∇v plus the outflow term), so the boundary rates from the residual include the advective
+  flux.
+- **Velocity.** u is a callback of the points, evaluated at the nodes, or nodal values (N, 2). Either way the P1
+  interpolant is used. A flow result is passed by its values at the mesh nodes; for galerkin's Taylor–Hood flows
+  these are the first N rows of `velocity`. Nothing imposes ∇·u = 0, and the result reports the discrete ∫∇·u.
+- **Outflow** (`outflow_boundaries`): the diffusive and migration flux is zero there, and c u·n leaves. Inflow is a
+  `bulk` or prescribed-concentration boundary.
+- **No stabilisation.** This is plain P1 Galerkin. Accuracy is claimed where the solution varies only for cell
+  Péclet numbers Pe_K = |u_K| h_K/(2 D_min) ≤ 1:
+  - h_K is the triangle's longest edge, |u_K| its largest nodal speed and D_min the smallest effective diffusivity;
+  - the result reports the largest Pe_K;
+  - the solver does not refuse larger values, since a graded mesh may be coarse where c is flat.
+  Above the range the solution oscillates (CV6).
+- **Porous regions.** u is used as given there: pass the superficial velocity.
 
 **Ohmic electrolyte** (`solve_secondary_current_distribution`): ∇·(−κ ∇φ) = 0 with uniform concentrations. κ is a
 scalar, or one value per mesh region (`{region name: S/m}`), which is how a porous region's effective conductivity
@@ -77,7 +94,8 @@ the current leaves the electrode into the electrolyte.
 - a prescribed species flux (`inward_species_flux`, positive into the electrolyte);
 - a prescribed current density into the electrolyte (`inward_current_density`, in the Ohmic modes);
 - a porous electrode's current collector (`prescribed_electrode_potential`: the solid potential on a tag of the
-  region's nodes). The solid is insulated on every other edge.
+  region's nodes). The solid is insulated on every other edge;
+- an outflow (`outflow_boundaries`, with `advection_velocity`).
 
 Prescribed potentials and current densities are numbers or callbacks of the points (and, for current densities, of
 the outward normals).
@@ -104,7 +122,7 @@ the outward normals).
 | Name | What it is |
 |---|---|
 | `solve_secondary_current_distribution(mesh, *, electrical_conductivity, temperature, electrodes=None, prescribed_electric_potential=None, porous_regions=None, prescribed_electrode_potential=None, inward_current_density=None, current_source_density=None)` | primary and secondary distributions |
-| `solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, electrodes=None, transport="nernst-planck", electrical_conductivity=None, prescribed_concentration=None, prescribed_electric_potential=None, inward_species_flux=None, species_source_density=None, initial_concentration=None, time=None, porous_regions=None, prescribed_electrode_potential=None, inward_current_density=None, current_source_density=None)` | tertiary distribution; steady, or backward Euler over `time` (`inward_current_density` and the `"electrolyte"` source only in the supporting-electrolyte mode) |
+| `solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, electrodes=None, transport="nernst-planck", electrical_conductivity=None, prescribed_concentration=None, prescribed_electric_potential=None, inward_species_flux=None, species_source_density=None, initial_concentration=None, time=None, porous_regions=None, prescribed_electrode_potential=None, inward_current_density=None, current_source_density=None, advection_velocity=None, outflow_boundaries=None)` | tertiary distribution; steady, or backward Euler over `time` (`inward_current_density` and the `"electrolyte"` source only in the supporting-electrolyte mode) |
 | `Species(name, charge_number, diffusion_coefficient)` | a dissolved species (keyword-only) |
 | `ElectrodeReaction(exchange_current_density, electrode_potential=None, anodic_transfer_coefficient=0.5, cathodic_transfer_coefficient=0.5, equilibrium_potential=None, electrons=1, stoichiometry, anodic_orders, cathodic_orders, reference_concentration, kinetics="butler-volmer")` | one electrode reaction (keyword-only); `electrode_potential` is required on an edge tag and absent in a porous electrode |
 | `PorousElectrode(specific_interfacial_area, electrical_conductivity, reaction, porosity=1.0, effective_transport_factor=1.0)` | a porous electrode region (keyword-only) |
@@ -125,6 +143,8 @@ the outward normals).
   residual over the lumped edge measure on a prescribed-potential tag.
 - `faradaic_current_per_depth`: porous electrode region → A/m, the integral of a i_n (anodic positive: from the solid
   into the electrolyte).
+- `maximum_cell_peclet_number` and `volumetric_flow_rate_per_depth` (the discrete ∫∇·u, m²/s): with a velocity,
+  else `None`. On an outflow tag, `inward_species_rate_per_depth` is −∫ c_i u·n.
 - `iteration_count` and `relative_residual`.
 
 Arrays are read-only, `.units` gives each field's unit, and a `str` for any quantity raises `TypeError`.
@@ -251,4 +271,11 @@ documented rules: the edge-midpoint rule per triangle and 3-point Gauss per edge
   - no solid-phase diffusion inside particles (no P2D battery model);
   - the effective conductivities and ε/τ are given, not derived from a microstructure;
   - the solid is insulated wherever no current collector is prescribed.
+- **Convection:**
+  - no stabilisation, so it is accurate only where Pe_K ≤ 1 and the solution varies;
+  - the velocity is given, not solved, and not coupled back;
+  - near the leading edge of an electrode in a shear flow, the Lévêque flux is integrable but singular, as x^{−1/3}:
+    grade the mesh towards that edge. Where the electrode starts at a boundary carrying the bulk concentration, the
+    concentration jumps at the corner and the total flux diverges logarithmically under refinement. Put an insulated
+    wall upstream, as CV3 does.
 - **Planar 2D only.**

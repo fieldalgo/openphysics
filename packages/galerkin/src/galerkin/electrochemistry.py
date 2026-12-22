@@ -230,7 +230,11 @@ class CurrentDistributionResult(ResultSurface):
     inward_current_density: edge tag -> (node ids, A/m^2 entering the domain): i_n at the nodes of a kinetic
     electrode, the residual over the lumped edge measure on a prescribed-potential tag. faradaic_current_per_depth:
     porous electrode region -> the integral of a i_n, A/m, the current passing from the solid into the electrolyte
-    (anodic positive). iteration_count, relative_residual: the Newton solve's. Arrays are read-only.
+    (anodic positive). maximum_cell_peclet_number: max over triangles of |u_K| h_K/(2 D_min) with a given advection
+    velocity (h_K the longest edge, |u_K| the largest nodal speed, D_min the smallest effective diffusivity), else
+    None. volumetric_flow_rate_per_depth: the discrete int div(u) dA of the P1 velocity, m^2/s (the net outflow; 0
+    for a divergence-free field), else None. iteration_count, relative_residual: the Newton solve's. Arrays are
+    read-only.
     """
     electric_potential: np.ndarray
     electrode_potential: np.ndarray | None
@@ -239,6 +243,8 @@ class CurrentDistributionResult(ResultSurface):
     inward_species_rate_per_depth: Mapping
     inward_current_density: Mapping
     faradaic_current_per_depth: Mapping
+    maximum_cell_peclet_number: float | None
+    volumetric_flow_rate_per_depth: float | None
     iteration_count: int
     relative_residual: float
 
@@ -248,6 +254,7 @@ class CurrentDistributionResult(ResultSurface):
     UNITS = MappingProxyType({"electric_potential": "V", "electrode_potential": "V", "concentration": "mol/m^3",
                               "inward_current_per_depth": "A/m", "inward_species_rate_per_depth": "mol/(m s)",
                               "inward_current_density": "A/m^2", "faradaic_current_per_depth": "A/m",
+                              "maximum_cell_peclet_number": "1", "volumetric_flow_rate_per_depth": "m^2/s",
                               "iteration_count": "1", "relative_residual": "1"})
 
 
@@ -364,7 +371,7 @@ class _Assembler:
     """Residual, Jacobian and scales of the coupled system."""
 
     def __init__(self, geo, species, mode, kappa, temperature, electrodes, sources, fluxes, porous=None,
-                 current_sources=None, current_fluxes=None):
+                 current_sources=None, current_fluxes=None, velocity=None, outflow=()):
         self.geo = geo
         self.N = len(geo.nodes)
         T = len(geo.tris)
@@ -406,6 +413,22 @@ class _Assembler:
         # nodal load of a prescribed inward electrolyte current density, per tag and in total
         self.current_flux_loads = {tag: _edge_load(geo, tag, g) for tag, g in (current_fluxes or {}).items()}
         self.current_fluxes = sum(self.current_flux_loads.values(), np.zeros(self.N))
+        # convection by a given P1 velocity (N, 2): conservative element matrix C_ab = -int c u . grad(lambda_a) per
+        # unit nodal c_b, and the outflow edge matrices int (u . n) psi_a psi_b
+        self.velocity = velocity
+        self.advection = None
+        self.outflow = {}
+        if velocity is not None:
+            uk = velocity[geo.tris]  # (T, 3, 2)
+            # int lambda_b u = area/12 (sum_c u_c + u_b) for the P1 interpolant u
+            w = geo.area[:, None, None] / 12.0 * (uk.sum(1, keepdims=True) + uk)
+            self.advection = -np.einsum("tad,tbd->tab", geo.grad, w)
+            psi = np.stack([1 - _G, _G], axis=1)  # (q, 2)
+            for tag in outflow:
+                e, length, n = geo.edges(tag)
+                un = np.einsum("eqd,ed->eq", np.einsum("qa,ead->eqd", psi, velocity[e]), n)
+                B = np.einsum("e,q,eq,qa,qb->eab", length, _GW, un, psi, psi)
+                self.outflow[tag] = (e, B)
         self.sources = {self.index[name]: _volume_load(geo, g) for name, g in (sources or {}).items()}
         self.fluxes = {}  # species index -> nodal load of a prescribed inward flux
         for tag, per in (fluxes or {}).items():
@@ -471,6 +494,10 @@ class _Assembler:
                 jp = None
             elem = flux_term
             absel = size
+            if self.advection is not None:
+                elem = elem + np.einsum("tab,tb->ta", self.advection, cs)
+                absel = absel + np.einsum("tab,tb->ta", np.abs(self.advection), np.abs(cs))
+                jc = jc + self.advection
             if dt is not None:
                 cp = u_prev[s][t]
                 mterm = np.einsum("tab,tb->ta", mass, cs - cp) / dt
@@ -483,6 +510,13 @@ class _Assembler:
                 add(("s", s), j, geo.rows, geo.cols, w * jc)
             if jp is not None:
                 add(("s", s), self.phi, geo.rows, geo.cols, jp)
+            for tag, (e, B) in self.outflow.items():
+                ce = c[s][e]
+                np.add.at(Rs[s], e, np.einsum("eab,eb->ea", B, ce))
+                np.add.at(As[s], e, np.einsum("eab,eb->ea", np.abs(B), np.abs(ce)))
+                rows, cols = np.repeat(e, 2, axis=1), np.tile(e, (1, 2))
+                for j, w in self.dspecies(s).items():
+                    add(("s", s), j, rows, cols, w * B)
             if s in self.sources:
                 Rs[s] -= self.sources[s]
                 As[s] += np.abs(self.sources[s])
@@ -539,6 +573,20 @@ class _Assembler:
                     for j, wj in self.dspecies(self.index[nm2]).items():
                         add("p", j, rows, cols, -wj * jcm)
         return Rs, As, Rp, Ap, trip, (R1, A1)
+
+    def convection_summary(self):
+        """(max cell Peclet number |u_K| h_K/(2 D_min), h_K the longest edge, |u_K| the largest nodal speed;
+        the discrete int div(u) dA) or (None, None) without a velocity."""
+        if self.velocity is None:
+            return None, None
+        geo = self.geo
+        x = geo.nodes[geo.tris]
+        h = np.max(np.stack([np.hypot(*(x[:, (k + 1) % 3] - x[:, k]).T) for k in range(3)], 1), 1)
+        speed = np.hypot(*self.velocity.T)[geo.tris].max(1)
+        dmin = min(sp.diffusion_coefficient for sp in self.species) * self.transport_factor
+        pe = float(np.max(speed * h / (2.0 * dmin)))
+        div = float((geo.area * np.einsum("tkd,tkd->t", self.velocity[geo.tris], geo.grad)).sum())
+        return pe, div
 
     def solid_potential(self, u):
         return None if self.solid is None else u[self.solid * self.N:(self.solid + 1) * self.N]
@@ -904,7 +952,13 @@ def _result(asm, solver, u, it, rel, prev=None, dt=None, potential_tags=(), bulk
         nodes = np.unique(e)
         ni, _, _ = asm.kinetics(rx, phi[nodes], {nm: c[asm.index[nm]][nodes] for nm in cq})
         density[tag] = (_ro(nodes, int), _ro(ni))
+    for tag, (e, B) in asm.outflow.items():
+        rates = {sp.name: -float(np.einsum("eab,eb->", B, c[i][e])) for i, sp in enumerate(asm.species)}
+        sflux[tag] = MappingProxyType(rates)
+        if asm.mode == "nernst-planck":
+            current[tag] = FARADAY_CONSTANT * sum(sp.charge_number * rates[sp.name] for sp in asm.species)
     faradaic = {name: float((w * i_n).sum()) for name, (_, _, i_n, _, _, w) in asm.faradaic(u).items()}
+    peclet, divergence = asm.convection_summary()
     solid = None
     if asm.solid is not None:
         solid = np.full(N, np.nan)
@@ -916,6 +970,7 @@ def _result(asm, solver, u, it, rel, prev=None, dt=None, potential_tags=(), bulk
                                      inward_species_rate_per_depth=MappingProxyType(sflux),
                                      inward_current_density=MappingProxyType(density),
                                      faradaic_current_per_depth=MappingProxyType(faradaic),
+                                     maximum_cell_peclet_number=peclet, volumetric_flow_rate_per_depth=divergence,
                                      iteration_count=int(it), relative_residual=float(rel))
 
 
@@ -992,6 +1047,32 @@ def _solid_dirichlet(asm, geo, prescribed):
     return out
 
 
+def _velocity(geo, value, outflow):
+    """The nodal P1 velocity (N, 2) or None, and the outflow tags."""
+    refuse_text("advection_velocity", value)
+    if isinstance(outflow, (str, bytes)):
+        raise TypeError("outflow_boundaries must be a sequence of edge tags")
+    outflow = tuple(outflow or ())
+    for tag in outflow:
+        geo.edges(tag)
+    if value is None:
+        if outflow:
+            raise ValueError("outflow_boundaries needs an advection_velocity")
+        return None, ()
+    N = len(geo.nodes)
+    if callable(value):
+        u = np.asarray(value(geo.nodes), dtype=float)
+    else:
+        u = np.array(value, dtype=float)
+        if u.shape != (N, 2):
+            raise ValueError(f"advection_velocity: nodal values must have shape ({N}, 2), got {u.shape}")
+    if u.shape != (N, 2):
+        raise ValueError("advection_velocity: the callback must return one (u_x, u_y) per point")
+    if not np.all(np.isfinite(u)):
+        raise ValueError("advection_velocity must be finite")
+    return u, outflow
+
+
 def _current_sources(value):
     sources = _mapping(value, "current_source_density")
     for phase, g in sources.items():
@@ -1053,7 +1134,8 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
                                         inward_species_flux=None, species_source_density=None,
                                         initial_concentration=None, time=None, porous_regions=None,
                                         prescribed_electrode_potential=None, inward_current_density=None,
-                                        current_source_density=None):
+                                        current_source_density=None, advection_velocity=None,
+                                        outflow_boundaries=None):
     """Tertiary current distribution with dilute species transport, per metre of depth.
 
     species: sequence of Species (with ``transport="nernst-planck"`` the last one is eliminated by
@@ -1072,6 +1154,11 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
     effective conductivity comes from ``electrical_conductivity``, a scalar or region name -> S/m).
     prescribed_electrode_potential, current_source_density: as in solve_secondary_current_distribution (the
     "electrolyte" source and inward_current_density only in the supporting-electrolyte mode).
+    advection_velocity: a given velocity u in m/s that carries every species (N_i gains c_i u), a callback(points
+    (k, 2)) -> (k, 2) evaluated at the nodes or nodal values (N, 2); either way the P1 interpolant is used, with no
+    stabilisation (accuracy is claimed for cell Peclet numbers <= 1; the result reports the largest).
+    outflow_boundaries: edge tags where the diffusive and migration flux is zero and the advective flux c u.n
+    leaves.
 
     Returns a CurrentDistributionResult (steady) or a TransientCurrentDistributionResult. A str for a quantity
     raises TypeError.
@@ -1089,6 +1176,7 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
     sources = _current_sources(current_source_density)
     geo = _Geometry(mesh)
     T = _positive(temperature, "temperature")
+    velocity, outflow = _velocity(geo, advection_velocity, outflow_boundaries)
     species = tuple(species)
     if not species or not all(isinstance(s, Species) for s in species):
         raise TypeError("species must be a non-empty sequence of Species")
@@ -1140,7 +1228,7 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
                 raise ValueError(f"bulk[{tag!r}] is not electroneutral (max |sum z c| = {np.abs(q).max()})")
         bulk_values[tag] = (nodes, vals, pot)
     asm = _Assembler(geo, species, transport, kappa, T, electrodes, species_source_density, inward_species_flux,
-                     porous, sources, current_flux)
+                     porous, sources, current_flux, velocity, outflow)
     N = asm.N
     dirichlet = {}
     for tag, (nodes, vals, pot) in bulk_values.items():
@@ -1185,6 +1273,7 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
         raise ValueError("time must be an increasing sequence of at least two values")
     # state 0 records the initial concentrations and the start potential (the potential is algebraic)
     c0, p0 = asm.split(u0)
+    pe0, div0 = asm.convection_summary()
     s0 = None
     if asm.solid is not None:
         s0 = np.full(N, np.nan)
@@ -1195,7 +1284,8 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
         concentration=MappingProxyType({sp.name: _ro(c0[i]) for i, sp in enumerate(species)}),
         inward_current_per_depth=MappingProxyType({}), inward_species_rate_per_depth=MappingProxyType({}),
         inward_current_density=MappingProxyType({}), faradaic_current_per_depth=MappingProxyType({}),
-        iteration_count=0, relative_residual=0.0)]
+        maximum_cell_peclet_number=pe0, volumetric_flow_rate_per_depth=div0, iteration_count=0,
+        relative_residual=0.0)]
     u = u0
     for k in range(1, len(times)):
         dt = times[k] - times[k - 1]

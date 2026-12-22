@@ -1340,7 +1340,8 @@ ELECTROCHEMISTRY_MENUS = {"concentration": ("mol/m^3",), "diffusion_coefficient"
                           # porous electrodes
                           "porosity": ("1",), "effective_transport_factor": ("1",),
                           "specific_interfacial_area": ("1/m",), "current_source_density": ("A/m^3",)}
-ELECTROCHEMISTRY_OUTPUT_ONLY = {"species_rate_per_depth": "mol/(m s)", "faradaic_current_per_depth": "A/m"}
+ELECTROCHEMISTRY_OUTPUT_ONLY = {"species_rate_per_depth": "mol/(m s)", "faradaic_current_per_depth": "A/m",
+                               "cell_peclet_number": "1"}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -1975,7 +1976,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # electrode_potential: 488 and 647 until then.
     assert units.quantity("prescribed_electrode_potential").places == ("api", "result")
     assert units.quantity("faradaic_current_per_depth").places == ("result",)
-    assert len(units._ENTRIES) == 493 and len(names) == 653
+    # its convection adds cell_peclet_number (result, with the maximum_ statistic): 493 and 653 until then.
+    assert units.quantity("maximum_cell_peclet_number").places == ("result",)
+    assert len(units._ENTRIES) == 494 and len(names) == 655
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
