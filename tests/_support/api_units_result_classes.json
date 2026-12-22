@@ -92,6 +92,7 @@
     {"module": "galerkin.level_set", "class": "TwoPhaseFlowResult", "reason": "returned by solve_two_phase_flow"},
     {"module": "galerkin.electrochemistry", "class": "CurrentDistributionResult", "reason": "returned by solve_secondary_current_distribution and solve_tertiary_current_distribution"},
     {"module": "galerkin.electrochemistry", "class": "TransientCurrentDistributionResult", "reason": "returned by solve_tertiary_current_distribution with time"},
+    {"module": "galerkin.compressible_flow", "class": "CompressibleFlow2DResult", "reason": "returned by solve_compressible_flow_2d"},
     {"module": "galerkin.induction_heating", "class": "SteadyInductionHeatResult", "reason": "returned by solve_steady_induction_heat"},
     {"module": "galerkin.induction_heating3d", "class": "SteadyInductionHeat3DResult", "reason": "returned by solve_steady_induction_heat_3d"},
     {"module": "galerkin.induction_heating3d", "class": "SteadyTemperatureInductionHeat3DResult", "reason": "returned by solve_steady_temperature_induction_heat_3d"},
