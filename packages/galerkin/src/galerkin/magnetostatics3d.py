@@ -54,7 +54,7 @@ import scipy.sparse.linalg as spla
 from scipy.constants import mu_0
 from scipy.sparse.csgraph import connected_components
 
-from . import _bh_laws
+from . import _magnetostatics3d_common as _common
 from ._magnetostatics3d_live import live_inputs, solve_magnetostatics_3d_live
 from .core.checks import readonly_copy, real_array, refuse_live
 from .core.spaces import EdgeSpace3D
@@ -434,93 +434,14 @@ def _magnets(mesh, permanent_magnet, mur):
 
 # ----------------------------------------------------------------------------- nonlinear B-H
 
-#: Newton stops at the first iterate whose free residual (max-norm over the load scale) and Newton
-#: correction (max-norm over max |a|) are both at most this; the rule of galerkin.magnetostatics.
-NEWTON_TOLERANCE = 1e-10
-_ARMIJO = 1e-4
-_HALVINGS = 30
-#: the line search's round-off regime: when the Armijo decrease it asks for, _ARMIJO |slope|, is at most this
-#: times the functional's scale |a.K0 a / 2| + |W| + |b . a|, the energy cannot tell a decrease from rounding. If the
-#: Armijo halvings then all fail, a trial is accepted when its free residual is below the current one; convergence is
-#: still decided only by NEWTON_TOLERANCE. Chosen after a Frohlich case that stalled with a free residual of
-#: 1.65e-10 and a slope of 1.3e-13 times the scale (energy noise about 1e-13 times the scale).
-_ROUNDOFF = 1e-12
-
-
-class _Material3D:
-    """Nonlinear tetrahedra: B = curl A is constant on each, so every integral below is exact.
-
-    Functional: 1/2 a.K0 a + sum_T V_T [w(|B_T|) - nu0_T |B_T|^2/2] - b.a, K0 the curl-curl matrix
-    with the curves' initial reluctivity nu0 on these tetrahedra.
-    """
-
-    def __init__(self, space, curves, tets, vol, curls):
-        self.space, self.tets = space, tets
-        self.vol, self.curls = vol[tets], curls[tets]            # (n,), (n, 6, 3)
-        self.edges = space.tet_edges[tets]
-        self.groups = curves                                       # [(B-H law, local index array)]
-        self.nu0 = np.empty(len(tets))
-        for law, local in curves:
-            self.nu0[local] = law.nu0()
-
-    def state(self, a):
-        B = np.einsum("te,ted->td", a[self.edges], self.curls)
-        size = np.linalg.norm(B, axis=1)
-        H, dH, w = (np.empty_like(size) for _ in range(3))
-        for law, local in self.groups:
-            H[local], dH[local], w[local] = law.h(size[local]), law.dh(size[local]), law.w(size[local])
-        nu = np.where(size > 0, H / np.where(size > 0, size, 1.0), dH)
-        return B, size, H, dH, w, nu
-
-    def force(self, st):
-        B, _, _, _, _, nu = st
-        local = (self.vol * (nu - self.nu0))[:, None] * np.einsum("ted,td->te", self.curls, B)
-        return np.bincount(self.edges.ravel(), weights=local.ravel(), minlength=self.space.num_edges)
-
-    def tangent(self, st):
-        B, size, _, dH, _, nu = st
-        unit = np.where(size[:, None] > 0, B / np.where(size > 0, size, 1.0)[:, None], 0.0)
-        D = (nu - self.nu0)[:, None, None] * np.eye(3)[None] + (dH - nu)[:, None, None] * np.einsum(
-            "tk,tl->tkl", unit, unit)
-        local = self.vol[:, None, None] * np.einsum("tek,tkl,tfl->tef", self.curls, D, self.curls)
-        rows = np.repeat(self.edges, 6, axis=1).ravel()
-        cols = np.tile(self.edges, (1, 6)).ravel()
-        n = self.space.num_edges
-        return sp.coo_array((local.ravel(), (rows, cols)), shape=(n, n)).tocsr()
-
-    def energy(self, st):
-        _, size, _, _, w, _ = st
-        return float(np.sum(self.vol * (w - 0.5 * self.nu0 * size * size)))
-
-    def coenergy(self, st):
-        _, size, H, _, _, _ = st
-        ws = np.empty_like(size)
-        for law, local in self.groups:
-            ws[local] = law.coenergy(size[local], H[local])
-        return float(np.sum(self.vol * ws))
-
-
-def _material_tets(mesh, magnetic_material, mur):
-    from .magnetostatics import BHCurve, FrohlichBH
-    if not isinstance(magnetic_material, dict) or not magnetic_material:
-        raise ValueError("magnetic_material must map region names to FrohlichBH or BHCurve curves")
-    curves, tets = [], []
-    taken = np.zeros(mesh.num_tets, dtype=bool)
-    offset = 0
-    for name, curve in magnetic_material.items():
-        if not isinstance(curve, (FrohlichBH, BHCurve)):
-            raise ValueError(f"magnetic_material[{name!r}] must be a FrohlichBH or a BHCurve")
-        mask = _region_mask(mesh, name)
-        if np.any(mur[mask] != 1.0):
-            raise ValueError(f"region {name!r} has both a relative_permeability and a magnetic_material")
-        if np.any(taken & mask):
-            raise ValueError(f"region {name!r} is named twice in magnetic_material")
-        taken |= mask
-        ids = np.flatnonzero(mask)
-        curves.append((_bh_laws.material_law(curve), offset + np.arange(len(ids))))
-        tets.append(ids)
-        offset += len(ids)
-    return curves, np.concatenate(tets)
+#: Newton's stop, the line search's constants, the nonlinear material and the curves' tetrahedra live in
+#: galerkin._magnetostatics3d_common (shared with galerkin.transient_eddy_current3d); the private names stay here.
+NEWTON_TOLERANCE = _common.NEWTON_TOLERANCE
+_ARMIJO = _common.ARMIJO
+_HALVINGS = _common.HALVINGS
+_ROUNDOFF = _common.ROUNDOFF
+_Material3D = _common.NonlinearMaterial3D
+_material_tets = _common.material_tets
 
 
 def _solve_nonlinear(mesh, *, current_density, relative_permeability, flux_walls, wall_vector_potential,
@@ -609,33 +530,11 @@ def _solve_nonlinear(mesh, *, current_density, relative_permeability, flux_walls
 
 
 def _line_search(a, step, *, slope, current, relative, count, energy, free_residual, scale):
-    """(trial a + fraction step, fraction) of a Newton iterate.
-
-    First the Armijo halvings on the energy functional (``energy(x)``), with the bailout for a slope at the
-    rounding of ``current``. If they all fail and the decrease they ask for, _ARMIJO |slope|, is at most
-    _ROUNDOFF times the functional's scale (``scale()``), the energy cannot tell a decrease from rounding: the
-    halvings run again and accept the first trial whose free residual (``free_residual(x)``) is below
-    ``relative``. Otherwise, or if none is below, the solve is refused. The step is never a convergence exit:
-    the caller's NEWTON_TOLERANCE test decides convergence.
-    """
-    fraction = 1.0
-    for _ in range(_HALVINGS):
-        trial = a + fraction * step
-        value = energy(trial)
-        if value <= current + _ARMIJO * fraction * slope or abs(slope) <= 1e-13 * max(abs(current), 1e-300):
-            return trial, fraction
-        fraction *= 0.5
-    if not _ARMIJO * abs(slope) <= _ROUNDOFF * scale():
-        raise ValueError(f"the line search found no decrease of the energy after {_HALVINGS} halvings "
-                         f"at Newton iteration {count}")
-    fraction = 1.0                     # round-off regime: the free residual decides instead
-    for _ in range(_HALVINGS):
-        trial = a + fraction * step
-        if free_residual(trial) < relative:
-            return trial, fraction
-        fraction *= 0.5
-    raise ValueError(f"the line search found no decrease of the energy or the free residual after "
-                     f"{_HALVINGS} halvings at Newton iteration {count}")
+    """galerkin._magnetostatics3d_common.line_search with this module's _ARMIJO, _HALVINGS and _ROUNDOFF (read at
+    each call, so they can be set here)."""
+    return _common.line_search(a, step, slope=slope, current=current, relative=relative, count=count, energy=energy,
+                               free_residual=free_residual, scale=scale, armijo=_ARMIJO, halvings=_HALVINGS,
+                               roundoff=_ROUNDOFF)
 
 
 def inductance_matrix_3d(mesh: Mesh3D, *, current_densities, currents, relative_permeability=1.0,
