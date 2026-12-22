@@ -63,7 +63,8 @@ def main(argv=None) -> int:
     o.add_argument("-o", "--out", default=None, help="write optimization.json and the optimum's model.json here")
     o.add_argument("--json", action="store_true", help="print the result as JSON")
     o.add_argument("--workers", type=int, default=None, help="run SLSQP's gradient points, or each start of a "
-                   "multi-start, in this many worker processes (the same result as without)")
+                   "multi-start, in this many worker processes (the same result as a serial run at one BLAS "
+                   "thread)")
     u = sub.add_parser("uncertainty", help="run an uncertainty and sensitivity spec (its model path is relative to "
                                            "the spec)")
     u.add_argument("spec")
@@ -71,7 +72,7 @@ def main(argv=None) -> int:
     u.add_argument("--plan", action="store_true", help="print the run budget and stop")
     u.add_argument("--resume", action="store_true", help="continue the samples recorded in the out folder")
     u.add_argument("--workers", type=int, default=None, help="run a document's samples in this many worker "
-                   "processes (the same report as without)")
+                   "processes (the same report as a serial run at one BLAS thread)")
     u.add_argument("--json", action="store_true", help="print the report as JSON")
     args = ap.parse_args(argv)
 

@@ -482,6 +482,8 @@ def _settings(spec: dict, tree: dict) -> dict:
 
 def _slsqp_takes_workers() -> bool:
     """Whether this SciPy's SLSQP evaluates its difference points through a ``workers`` option (1.16+)."""
+    # a private module: acceptable because a SciPy that moves or renames it only loses the parallel
+    # gradient points; the run then warns once and runs serially, with the same result
     try:
         from scipy.optimize._slsqp_py import _minimize_slsqp
     except ImportError:                               # pragma: no cover - a SciPy that moved it
@@ -492,7 +494,8 @@ def _slsqp_takes_workers() -> bool:
 def _search(tree: dict, s: dict, start, workers=None) -> dict:
     """One search from ``start`` (scaled): {"status", "message", "history", "scipy", "best",
     "unrecorded_runs"}. With ``workers`` (SLSQP), the difference points of each gradient run in a
-    worker pool, and each is recorded when SciPy asks for it: the serial search, run for run."""
+    worker pool, and each is recorded when SciPy asks for it: the serial search at one BLAS thread, run for
+    run."""
     import numpy as np
     from scipy import optimize as scipy_optimize
     from .sweep import sweep_point
@@ -676,8 +679,9 @@ def optimize(spec, model=None, workers=None) -> OptimizationResult:
     an objective or constraint path that the first run's summary does not hold as a scalar.
 
     ``workers``: None runs every point here, one after another. N runs SLSQP's gradient points, or
-    with ``starts`` each start's search, in N worker processes (``simcase.run_points``), with the same
-    result run for run; COBYLA and Nelder-Mead with one start have nothing to run in parallel."""
+    with ``starts`` each start's search, in N worker processes (``simcase.run_points``). The result is
+    that of a serial run at one BLAS thread, run for run (a serial run with a threaded BLAS can round a
+    solve differently); COBYLA and Nelder-Mead with one start have nothing to run in parallel."""
     import numpy as np
     from .points import check_workers
     try:
