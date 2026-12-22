@@ -32,6 +32,7 @@ and Studio support differ; check the overview feature matrix and each workflowâ€
 - [First induction heating calculation: a rod in a coil](../packages/galerkin/induction_heating_tutorial.md)
 - [First layout optimization: a stiff cantilever](../packages/galerkin/topology_optimization_tutorial.md)
 - [First motor calculation: flux lines and torque](../packages/galerkin/rotating_machine_tutorial.md)
+- [First acoustics calculation: a muffler](../packages/galerkin/acoustics3d_tutorial.md)
 
 ## 3. Choose the next workflow
 
