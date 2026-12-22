@@ -84,7 +84,7 @@ export function createCadMeshControls(){
 export function refusalFacesButton(faces,select,word){
  if(!Array.isArray(faces)||!faces.length)return null;
  const b=document.createElement('button');b.type='button';
- b.textContent=faces.length===2?word('Select the two faces','두 면 선택'):word('Select these faces','이 면들 선택');
+ b.textContent=faces.length===2?word('Select the two faces','두 면 선택'):faces.length===1?word('Select the face','면 선택'):word('Select these faces','이 면들 선택');
  b.onclick=()=>select(faces.slice());return b;
 }
 
@@ -100,6 +100,7 @@ export function refusalError(reply,doc,fallback,word,h_mm=null){
  // is worded as meshing's (cad_stage7c.md section 3.6)
  const t=byCode?cadRefusal({code:reply.code,params:reply.params,path:reply.path},doc,{during:'mesh',h_mm}):null;
  const e=new Error(t?word(t.en,t.ko):(reply.refused||fallback));e.code=reply.code;
- if(gap&&Array.isArray(reply.params.faces))e.faces=reply.params.faces.filter(f=>typeof f==='string');
+ // only faces with a reference can be selected; one without ("?<body>/<n>") is named in the sentence only
+ if(gap&&Array.isArray(reply.params.faces))e.faces=reply.params.faces.filter(f=>typeof f==='string'&&!f.startsWith('?'));
  return e;
 }
