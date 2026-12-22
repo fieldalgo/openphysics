@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-from cad_iges_cards import MIRROR_FORMS, assembly, box, half_cylinder, revolved_cone, revolved_cylinder, sewn_box, sewn_cylinder  # noqa: E402
+from cad_iges_cards import MIRROR_FORMS, assembly, box, half_cylinder, holed_plate, revolved_cone, revolved_cylinder, sewn_box, sewn_cylinder  # noqa: E402
 
 from simcase.studio import cad_replay  # noqa: E402
 
@@ -502,3 +502,58 @@ def test_a_face_colour_names_its_face_by_its_510(worker):
     top = next(de for de, n in made["faces"].items() if n == (0.0, 0.0, 1.0))
     assert solid["naming"] == "de"
     assert solid["face_colors"] == [{"face": top, "color": [1.0, 0.0, 0.0], "opacity": 1.0}]
+
+
+# The plate's two holes taken the same way relative to their outer loops (as the file writes them), the bottom
+# hole two arcs: (top outer, top hole, bottom outer); see cad_iges_cards.holed_plate.
+HOLES_ALIKE = [("ccw", "circle", "ccw"), ("ccw", "circle_cw", "cw"), ("cw", "circle", "cw"), ("cw", "circle_cw", "ccw")]
+
+
+@pytest.mark.parametrize("bottom_hole", ["arcs", "arcs_noisy"])
+@pytest.mark.parametrize("top_outer,top_hole,bottom_outer", HOLES_ALIKE)
+def test_a_hole_of_two_arcs_is_read_the_way_the_file_writes_it(worker, top_outer, top_hole, bottom_outer, bottom_hole):
+    """A plate with a round hole through it, as nine trimmed surfaces, the bottom plate's hole two arcs given in
+    model space alone, written the way the top plate's hole is relative to its outer loop. The kernel turns a
+    loop's pieces to run on by their ends; two arcs share both ends, and which of the first arc's ends it starts
+    from came down to the two shared ends' rounding distances. With the second arc's start 1e-9 off (NIST
+    CTC-02, 03 and 04 written by OCCT have such holes, at rounding distances), it ran the hole the other way: the
+    plates' holes took opposite sides of their outer loops, and the kernel, which turns whole faces only, used
+    an edge the same way from both its faces (SMLib's Test #98). The worker settles the hole as written and says
+    so: the plate reads closed with its volume and area."""
+    text, made = holed_plate(top_outer, top_hole, bottom_outer, bottom_hole)
+    reply = iges_list(worker, text)
+    assert reply["ok"], reply
+    [solid] = reply["solids"]
+    assert (solid["closed"], solid["faces"], solid["measure_reliable"]) == (True, 7, True), reply["warnings"]
+    assert solid["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
+    assert solid["measure"]["area"] == pytest.approx(made["area"], rel=1e-12)
+    note = f"IGES DE {made['hole']}: the loop of two arcs DE {made['arcs'][0]} and {made['arcs'][1]} read as written"
+    assert sum(w.startswith(note) for w in reply["warnings"]) == 1, reply["warnings"]
+    assert not any("SmBrep" in w for w in reply["warnings"]), reply["warnings"]
+
+
+def test_a_plate_with_a_settled_hole_of_two_arcs_replays(worker):
+    """The plate whose hole's arcs meet at rounding distances replays with its volume."""
+    text, made = holed_plate(bottom_hole="arcs_noisy")
+    reply = iges_list(worker, text)
+    [solid] = reply["solids"]
+    result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="plate.igs"))
+    assert result["ok"], result
+    assert result["bodies"][0]["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
+
+
+@pytest.mark.parametrize("bottom_hole", ["arcs", "arcs_noisy"])
+def test_plates_whose_holes_take_opposite_sides_of_their_outer_loops_need_repair(worker, bottom_hole):
+    """A known limit, kept as it reads: the same plate written with its two holes on opposite sides of their outer
+    loops (the top hole counter-clockwise with its outer loop, the bottom hole's arcs against its outer loop).
+    The kernel turns whole faces only, so one of the plates' edges is used the same way from both its faces;
+    the worker reads the loops as written and does not turn a hole to match the other face, and the plate is
+    listed as needing repair, its volume not measured as reliable, and refused on import (`CAD_IMPORT` `invalid`)."""
+    text, made = holed_plate("ccw", "circle", "cw", bottom_hole)
+    reply = iges_list(worker, text)
+    assert reply["ok"], reply
+    [solid] = reply["solids"]
+    assert (solid["closed"], solid["measure_reliable"]) == (True, False), reply["warnings"]
+    assert any("SmBrep::Test #98" in w for w in reply["warnings"]), reply["warnings"]
+    result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="plate.igs"))
+    assert (result["ok"], result["code"], result["params"]["reason"]) == (False, "CAD_IMPORT", "invalid"), result

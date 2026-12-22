@@ -406,3 +406,78 @@ def sewn_cylinder(radius=5.0, height=10.0, bottom_with_loop=False, **text_option
         w.add(144, [plane, 1, 0, w.add(142, [0, plane, 0, circle(z), 2])])
     return w.text(**text_options), dict(cos=side_cos, bottom=bottom, volume=math.pi * r * r * h,
                                         area=2 * math.pi * r * h + 2 * math.pi * r * r)
+
+
+def holed_plate(top_outer="ccw", top_hole="circle", bottom_outer="ccw", bottom_hole="arcs", radius=3.0, height=5.0,
+                half=10.0, **text_options):
+    """``(text, made)``: a square plate (``2 half`` square, ``height`` thick, z from 0) with a round hole of
+    ``radius`` through it on the z axis, as nine trimmed surfaces (144) and no B-rep, as OCCT writes them: four
+    side planes; the hole wall a surface of revolution (120) of a line, bounded by a curve on the surface (142)
+    given in its parameter space (B: u along the profile, v the angle) and in model space (C), piece for piece:
+    the bottom circle as two arcs met by the seam at v = 0, the seam, the top full circle, the seam back; and the
+    two end plates (108), each bounded by its square and its hole in model space alone (142s with no B).
+
+    Every loop is written in a direction of its own, as a writer that leaves directions to the reader would:
+    ``*_outer`` the square counter-clockwise (``"ccw"``) or clockwise (``"cw"``) about +z; ``top_hole`` a full
+    circle either way (``"circle"``, ``"circle_cw"``: under a frame turning it over, diag(1, -1, -1));
+    ``bottom_hole`` two arcs (100) each counter-clockwise (``"arcs"``, the wall's own arcs), each clockwise
+    (``"arcs_cw"``), or counter-clockwise arcs of their own whose second starts 1e-9 past where the first ends
+    (``"arcs_noisy"``: two shared ends at rounding distances, the farther at the second arc's start).
+
+    ``made`` gives the bottom plate's hole 142 and its two arcs, the volume and the area."""
+    w = Writer()
+    r, h, a = radius, height, half
+    tau = 2 * math.pi
+    turned = w.add(124, [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0])
+
+    def arc(z, s, e, cw=False):
+        if cw:
+            return w.add(100, [-z, 0.0, 0.0, r * math.cos(s), -r * math.sin(s), r * math.cos(e), -r * math.sin(e)],
+                         xform=turned)
+        return w.add(100, [z, 0.0, 0.0, r * math.cos(s), r * math.sin(s), r * math.cos(e), r * math.sin(e)])
+
+    axis = w.add(110, [0.0, 0.0, 0.0, 0.0, 0.0, 1.0])
+    wall = w.add(120, [axis, w.add(110, [r, 0.0, 0.0, r, 0.0, h]), 0.0, tau])
+    b_pieces = [((0, math.pi), (0, 0)), ((0, 0), (1, 0)), ((1, 0), (1, tau)), ((1, tau), (0, tau)),
+                ((0, tau), (0, math.pi))]
+    b = w.add(102, [5] + [w.add(110, [p[0], p[1], 0.0, q[0], q[1], 0.0]) for p, q in b_pieces])
+    up, down = arc(0.0, 0.0, math.pi), arc(0.0, math.pi, tau)
+    c = w.add(102, [5, up, w.add(110, [r, 0.0, 0.0, r, 0.0, h]), arc(h, 0.0, 0.0), w.add(110, [r, 0.0, h, r, 0.0, 0.0]),
+                    down])
+    w.add(144, [wall, 1, 0, w.add(142, [0, wall, b, c, 3])])
+    corners = [(-a, -a), (a, -a), (a, a), (-a, a)]
+    for (x0, y0), (x1, y1) in zip(corners, corners[1:] + corners[:1]):
+        nx, ny = (y1 - y0) / (2 * a), -(x1 - x0) / (2 * a)
+        plane = w.add(108, [nx, ny, 0.0, nx * x0 + ny * y0, 0, 0.0, 0.0, 0.0, 0.0])
+        loop = w.add(102, [4, w.add(110, [x0, y0, 0.0, x1, y1, 0.0]), w.add(110, [x1, y1, 0.0, x1, y1, h]),
+                           w.add(110, [x1, y1, h, x0, y0, h]), w.add(110, [x0, y0, h, x0, y0, 0.0])])
+        w.add(144, [plane, 1, 0, w.add(142, [0, plane, 0, loop, 2])])
+
+    def square(z, way):
+        pts = corners if way == "ccw" else corners[::-1]
+        return w.add(102, [4] + [w.add(110, [*pts[i], z, *pts[(i + 1) % 4], z]) for i in range(4)])
+
+    made = {}
+
+    def hole(z, how):
+        if how in ("circle", "circle_cw"):
+            return arc(z, 0.0, 0.0, cw=how == "circle_cw")
+        if how == "arcs":
+            pieces = [up, down]
+        elif how == "arcs_cw":
+            pieces = [arc(z, 0.0, math.pi, cw=True), arc(z, math.pi, tau, cw=True)]
+        else:
+            pieces = [arc(z, 0.0, math.pi), arc(z, math.pi + 1e-9 / r, tau)]
+        made["arcs"] = pieces
+        return w.add(102, [2] + pieces)
+
+    for z, n, how, way in ((0.0, -1.0, bottom_hole, bottom_outer), (h, 1.0, top_hole, top_outer)):
+        plane = w.add(108, [0.0, 0.0, n, n * z, 0, 0.0, 0.0, 0.0, 0.0])
+        outer = w.add(142, [0, plane, 0, square(z, way), 2])
+        inner = w.add(142, [0, plane, 0, hole(z, how), 2])
+        if z == 0.0:
+            made["hole"] = inner
+        w.add(144, [plane, 1, 1, outer, inner])
+    made["volume"] = (2 * a) ** 2 * h - math.pi * r * r * h
+    made["area"] = 2 * ((2 * a) ** 2 - math.pi * r * r) + 4 * (2 * a) * h + 2 * math.pi * r * h
+    return w.text(**text_options), made
