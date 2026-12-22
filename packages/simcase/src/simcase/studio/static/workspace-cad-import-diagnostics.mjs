@@ -143,8 +143,9 @@ export function diagnoseReply(reply){
    en:'Sewn from trimmed surfaces: its faces are numbered by the kernel\'s translation, not by the file\'s entities, so a changed file may number them differently.',
    ko:'다듬은 곡면을 꿰매 만든 솔리드입니다. 면 번호는 파일의 항목이 아니라 커널 번역의 번호라, 파일이 바뀌면 번호가 달라질 수 있습니다.'});
   if(r.mergeable>0)r.notes.push({kind:'mergeable',severity:'info',values:{faces:r.mergeable},
-   en:`${r.mergeable} face${r.mergeable===1?'':'s'} share a surface with a neighbour: candidates for merging before meshing.`,
-   ko:`면 ${r.mergeable}개가 이웃과 같은 곡면 위에 있습니다. 메시 전에 합칠 후보입니다.`});
+   // a fact only: joining faces (merge_faces) is not in this version (cad_document_v16.md section 5.3)
+   en:`${r.mergeable} face${r.mergeable===1?' lies':'s lie'} on one surface with a neighbour.`,
+   ko:`면 ${r.mergeable}개가 이웃과 같은 곡면 위에 있습니다.`});
   r.notes.sort((a,b)=>SEVERITIES.indexOf(a.severity)-SEVERITIES.indexOf(b.severity));
   r.status=!r.closed?'open':!r.measured?'unmeasured':r.notes.some(n=>n.kind==='needs_repair')?'repair':'ok';
   r.severity=worst(r.notes);
@@ -165,7 +166,7 @@ export function summaryWords(s){
  const ko=[`솔리드 ${s.solids}개`,`가져올 수 있음 ${s.importable}개`];
  if(s.repair){en.push(`${s.repair} repaired on import`);ko.push(`가져올 때 복구 ${s.repair}개`);}
  if(s.open){en.push(`${s.open} open (${s.sheets} single face${s.sheets===1?'':'s'})`);ko.push(`열림 ${s.open}개(면 하나짜리 ${s.sheets}개)`);}
- if(s.mergeable){en.push(`${s.mergeable} faces to merge`);ko.push(`합칠 면 ${s.mergeable}개`);}
+ if(s.mergeable){en.push(`${s.mergeable} ${s.mergeable===1?'face':'faces'} on one surface with a neighbour`);ko.push(`이웃과 같은 곡면 위의 면 ${s.mergeable}개`);}
  return {en:en.join(' · '),ko:ko.join(' · ')};
 }
 

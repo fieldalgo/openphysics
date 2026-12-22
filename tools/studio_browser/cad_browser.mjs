@@ -107,7 +107,7 @@
 //    shows all its columns inside the dialog at 1440 and 700 px, where a 480 px dialog hid Volume, Area and
 //    Size behind a horizontal scroll.
 // SD STEP import diagnostics (CAD stage 8, item 1): the solid list of nist_ctc_05_asme1_rd.stp sums up the
-//    file (2 solids, 1 can be imported, 1 open single face, 47 faces to merge), marks each solid's status with
+//    file (2 solids, 1 can be imported, 1 open single face, 47 faces on one surface with a neighbour), marks each solid's status with
 //    a symbol and a word, says the open face is a sheet to leave out, and explains under the part that the
 //    0.187 % gap between the file's stated area and the solids read is that sheet's 1612.9 mm²; in Korean too.
 //    box_vertex_off.step's solid is "Repaired on import" with a worded note, and the kernel's own test text
