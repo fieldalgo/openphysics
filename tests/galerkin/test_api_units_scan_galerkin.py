@@ -1051,6 +1051,34 @@ def _conjugate_heat():
                                       inward_heat_flux={"top": 1.0}, convection={"bottom": (1.0, 290.0)})
 
 
+
+def _darcy():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.porous_flow import solve_darcy
+    return solve_darcy, dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), permeability=1e-12, dynamic_viscosity=1e-3,
+                             prescribed_pore_pressure={"left": 1.0}, inward_volumetric_flux={"top": 1e-9},
+                             fluid_source_density=1e-10, fluid_mass_density=1000.0,
+                             gravitational_acceleration=(0.0, -9.81))
+
+
+def _transient_darcy():
+    from galerkin.porous_flow import solve_transient_darcy
+    solve, arguments = _darcy()
+    return solve_transient_darcy, dict(arguments, storage_coefficient=1e-9, time=[0.0, 1.0], initial_pore_pressure=0.0)
+
+
+def _poroelasticity():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.poroelasticity import solve_poroelasticity
+    return solve_poroelasticity, dict(
+        mesh=rectangle_mesh(1.0, 1.0, 2, 2), youngs_modulus=1e7, poisson_ratio=0.25, biot_coefficient=1.0,
+        storage_coefficient=1e-9, permeability=1e-12, dynamic_viscosity=1e-3, time=[0.0, 1.0],
+        prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0}, prescribed_pore_pressure={"top": 0.0},
+        traction={"top": (0.0, -1e3)}, inward_volumetric_flux={"left": 0.0}, body_force_density=(0.0, -1.0),
+        fluid_source_density=0.0, fluid_mass_density=1000.0, gravitational_acceleration=(0.0, -9.81),
+        initial_displacement=None, initial_pore_pressure=0.0)
+
+
 def _navier_stokes_3d():
     from galerkin.navier_stokes3d import solve_navier_stokes_3d
     solve, arguments = _stokes_3d()
@@ -1857,6 +1885,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
 
                 # 2D conjugate heat (2026-12-15)
                 "galerkin.conjugate_heat:solve_conjugate_heat": _conjugate_heat,
+                "galerkin.porous_flow:solve_darcy": _darcy,
+                "galerkin.porous_flow:solve_transient_darcy": _transient_darcy,
+                "galerkin.poroelasticity:solve_poroelasticity": _poroelasticity,
 
 
                 # 3D conjugate heat (2026-12-15)
