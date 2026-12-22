@@ -527,7 +527,8 @@ the same code, pointer and `params`; a version 15 file holding one is refused as
   `{"op", "id", "body", "from", "void"?}` make a new body. `around` is `"all"` or up to 64 earlier bodies,
   each once (`CAD_SCHEMA`; an unknown one `CAD_ID_UNKNOWN` at `around/<k>`); an enclosure with no body to
   build around is `CAD_ENCLOSURE` `empty`. A box takes one margin or `{"x", "y", "z"}` of `[low, high]`, a
-  cylinder `{"radial", "axial"}` about `axis` (`x`, `y` or `z`, default `z`), a sphere one margin; each
+  cylinder `{"radial", "axial"}` about `axis` (`x`, `y` or `z`, default `z`; a box or sphere given `axis` is
+  `CAD_SCHEMA` at `axis`, and changing an enclosure to one drops its axis), a sphere one margin; each
   margin is in the document unit, from 0 to 10^6 mm (`CAD_RANGE` with `value`, `value_mm` and `limit_mm`),
   and a unit change scales it. `from` names an earlier body and `void` is a whole number from 0.
 

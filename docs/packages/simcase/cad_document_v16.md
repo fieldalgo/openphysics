@@ -286,6 +286,10 @@ the body's ID stays). Each is deterministic: the same document, kernel and worke
 the same order. Each replays; none stores a shape. Undo is version 4's: adding, editing or deleting the
 feature is one history entry, and undo restores the document before it.
 
+The sizes of these features named `*_mm` (`gap_mm`, `short_edge_mm`, `sliver_mm`, `holes_mm`, `fillets_mm`,
+`chamfers_mm`) are absolute millimetres whatever the document unit, as a mesh size `h_mm` is: a unit change
+leaves them as they are. An enclosure's `margin` is a length in the document unit (section 6.1).
+
 **Preview and apply.** A preview of a feature is the replay of the document with the feature added; applying
 it adds the same command as one history entry. Both give the same answer, so a preview is never kept and
 needs no key of its own, as for version 8's shell, pattern and draft. Studio shows what changed from the
@@ -408,10 +412,14 @@ parts:
 
 - `shape`: `box`, `cylinder` or `sphere`.
 - `around`: the bodies (IDs of this part, or qualified IDs in an assembly) whose bounding box the
-  enclosure is built on, or `"all"`.
+  enclosure is built on, or `"all"`, every body before the enclosure in the part (enclosures and cavities
+  made earlier included). Each body is named once (`CAD_SCHEMA` at `/around`); an empty list, or `"all"`
+  with no body before it, is `CAD_ENCLOSURE` `empty`. **Implemented for the bodies of one part only:**
+  qualified IDs of an assembly are planned and refused with `CAD_ID_UNKNOWN` in this version.
 - `margin`: for a box, either one length or `{"x": [low, high], "y": [low, high], "z": [low, high]}`, each
   ≥ 0, added beyond the bounding box on each side; for a cylinder `{"radial", "axial": [low, high]}` beyond
-  the smallest cylinder about `axis` (`"x"`, `"y"` or `"z"`, default `"z"`) that holds the box; for a sphere
+  the smallest cylinder about `axis` (`"x"`, `"y"` or `"z"`, default `"z"`; only a cylinder has one, and a
+  box or sphere given `axis` is refused with `CAD_SCHEMA` at `/commands/<i>/axis`) that holds the box; for a sphere
   one length beyond the sphere about the box's centre through its corners. Lengths are in the document unit.
 - `subtract` (default true): the bodies of `around` are removed from the enclosure, so the region is the
   space between them and its outer surface. With false the enclosure overlaps them, and the overlap is
