@@ -85,6 +85,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one `3d` component, Neo-Hookean, Mooney–Rivlin or Ogden, per-material E and ν, supports and prescribed displacements, dead nominal traction and body force, load steps
 - [Contact of 3D bodies, frictionless or with Coulomb friction (`mechanics.contact3d`)](../packages/simcase/mechanics_contact3d.md):
   the separate bodies of one `3d` component, or a body and a rigid plane or sphere, per-material E and ν, small strain, Coulomb friction along a load path
+- [Contact of planar bodies, small or large sliding (`mechanics.contact2d`)](../packages/simcase/mechanics_contact2d.md):
+  the separate bodies of one `2d` component, or a body and a rigid line or cylinder, per-material E and ν, plane stress or strain, small or large sliding, Coulomb friction along a load path of load factors and rigid translations
 - [Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`)](../packages/simcase/mechanics_thermoelastic3d.md):
   one `3d` component, per-material E, ν and α, fixed and roller supports, no loads yet
 - [Plates and shells on a rectangle document (`mechanics.plate2d`, `mechanics.shell3d`)](../packages/simcase/mechanics_shell.md):
