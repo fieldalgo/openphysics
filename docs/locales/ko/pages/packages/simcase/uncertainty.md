@@ -51,6 +51,9 @@ python -m simcase uncertainty spec.json -o uq --resume     # 중단된 실행을
     하나, 또는 로컬 재료 레코드의 스칼라 물성(`materials.<m>.<key>`).
   - 라이브러리 재료(`physmat:…`), 표, 모델, 주석이 붙은 값은 이름을 밝혀 거부합니다.
   - 입력은 서로 독립입니다. `correlation`은 거부합니다.
+  - 모델의 같은 값을 가리키는 두 입력은 두 이름을 밝혀 거부합니다. 경로는 스윕의 규칙으로 풀므로
+    `physics.heat1.prescribed_temperature.left`와 따옴표 표기
+    `physics.heat1.prescribed_temperature["left"]`는 같은 값입니다.
 - **`outputs`.** 출력마다 `name`과 `result`가 있습니다. `result`는 실행 `summary.json`의 스칼라 하나를
   가리키는 점 경로이고, 최적화기가 읽듯 읽습니다. 호출 가능 객체는 자기 출력에 이름을 붙입니다.
 - **`design`.**
@@ -62,7 +65,8 @@ python -m simcase uncertainty spec.json -o uq --resume     # 중단된 실행을
   - `sobol_indices`(참 또는 거짓);
   - `morris`(`{"trajectories": r, "levels": p}`, 유계 입력만);
   - `quantiles`(기본 0.05, 0.5, 0.95);
-  - `exceedance`(`{출력: 문턱}`);
+  - `exceedance`(`{출력: 문턱}`). 문서 출력의 단위는 첫 번째 성공한 실행에서 정해지므로, 다른
+    단위로 쓴 문턱은 그때, 나머지 실행 전에 거부합니다.
   - `confidence`(기본 0.95).
 - **`failures`.** `report`(기본) 또는 `exclude`. [실패한 표본](#실패한-표본)을 봅니다.
 - **`max_runs`.** 기본 20,000. 이보다 큰 계획은 실행 전에 거부합니다.
@@ -143,14 +147,31 @@ python -m simcase uncertainty spec.json -o uq --resume     # 중단된 실행을
   A, B, AB_i 실행)이나 Morris 궤적은 통째로 뺍니다. 그런 통계는 모두 `"conditional_on_success": true`와
   "conditional on the run succeeding: k of n samples failed and are excluded"라는 문구를 답니다. 이
   통계는 성공한 실행을 서술할 뿐, 입력 분포를 서술하지 않습니다.
+  - **개수.** `samples_per_replicate`는 반복마다 추정에 쓴 표본 수를, `blocks_per_replicate`는 Sobol
+    블록 수를 줍니다.
+  - **크기가 다른 반복.** 크기가 다른 반복도 온전한 설계의 추정처럼 t 구간에 같은 무게로 들어갑니다.
+  - **너무 적게 남은 경우.** 반복마다 성공한 표본이나 블록이 2개 이상 있어야 하고, Morris 궤적은 모두
+    합쳐 2개 이상이어야 합니다. 그보다 적으면 그 통계를 개수와 함께 보류합니다.
+
+반복 안에서 출력이 변하지 않으면(상수 출력) Sobol 지수는 정의되지 않습니다. 그때는 그 이유와 함께
+지수를 보류하고, 적률은 그대로 줍니다.
 
 ## 이어 실행과 보고서
 
 - **`samples.jsonl`.** `out`이 있으면 끝난 표본을 `out/samples.jsonl`에 하나씩 덧붙이고 flush합니다.
-  첫 줄에는 spec과 모델의 SHA-256이 있습니다.
-- **이어 실행.** `resume=True`(`--resume`)는 그 다이제스트를 확인하고, 기록되지 않은 표본만 실행합니다.
-  마지막 `uncertainty.json`은 중단되지 않은 실행의 것과 바이트 단위로 같습니다. 폴더에 다른 spec의
-  표본이 있으면 거부합니다.
+  첫 줄에는 spec과 모델의 SHA-256, 그리고 numpy와 scipy 버전이 있습니다.
+- **표본이 있는 폴더.** 이어 실행이 아니면 그런 폴더는 덮어쓰지 않고 거부합니다. 이어 실행하거나, 다른
+  폴더에서(또는 그 파일을 지운 뒤) 다시 시작합니다.
+- **이어 실행.** `resume=True`(`--resume`)는 다이제스트를 확인하고, 기록되지 않은 표본만 실행합니다.
+  마지막 `uncertainty.json`은 중단되지 않은 실행의 것과 바이트 단위로 같습니다.
+  - **다른 spec.** 폴더에 다른 spec의 표본이 있으면 거부합니다.
+  - **기록된 행마다 확인합니다.** 지금 설계와 비교하는 것은 행의 자리(부분, 반복, 행, 또는 궤적과
+    걸음)와 입력의 SI 값입니다. 다르면 그 줄 번호와 기록된 버전, 지금 버전을 밝혀 거부합니다. 다른
+    SciPy는 같은 시드에서 다른 설계를 뽑을 수 있기 때문입니다.
+  - **중단된 실행.** 줄바꿈 없는 마지막 줄은 버리고 그 표본을 다시 실행합니다. 마지막 줄보다 앞의
+    깨진 줄은 그 번호를 밝혀 거부합니다.
+  - **호출 가능 객체의 다이제스트**는 코드가 아니라 한정된 이름입니다. 같은 이름의 함수가 이제 다른
+    것을 계산해도 이어 실행은 알지 못합니다.
 - **`uncertainty.json`.** 형식 `simcase-uncertainty-v1`. 담는 것:
   - spec, 그 다이제스트, 모델의 다이제스트;
   - 계획, SI 매개변수를 붙인 입력, 단위를 붙인 출력;
@@ -186,12 +207,14 @@ python -m simcase uncertainty spec.json -o uq --resume     # 중단된 실행을
 | G12 재료 레코드의 k ~ uniform(40, 60) W/(m K) | G6의 문턱 | 3.8e-12; 2.3e-3 σ, 3.4e-3, 6.6e-4; S와 S_T ≤ 4.8e-3 |
 
 G6의 표준편차는 등록한 0.02에 대해 0.0204이며, 등록했으나 미충족입니다. 정확한 σ_Y는 Monte Carlo
-표본 2e7개로 확인했고, 등록한 시드를 그대로 둡니다. 미충족의 원인은 가리지 않았습니다. N = 256,
-R = 4에서 추정의 무작위 오차일 수도 있고, 라틴 하이퍼큐브의 O(1/N) 아래쪽 치우침일 수도 있습니다.
-표본이나 반복을 늘린 실행이면 둘을 가를 수 있지만, 아직 실행하지 않았습니다.
+표본 2e7개로 확인했고, 등록한 시드를 그대로 둡니다. 미충족은 치우침이 아니라 N = 256, R = 4에서
+추정의 무작위 오차입니다. `studies/uncertainty_g6_attribution.py`가 평판의 정확한 출력을 호출 가능
+객체로 삼아 G6의 설계로 시드 400개를 실행했습니다. 시드 31은 −0.0204를 그대로 냅니다. 추정의 치우침은
+−0.0016 ± 0.0009, 퍼짐은 0.018(반복 하나는 0.036)이어서 시드의 31.5 %가 0.02를 넘습니다. 이것은 등록
+뒤에 잰 것입니다. 판정은 바뀌지 않고 문턱도 그대로입니다.
 
 시험: `tests/simcase/test_uncertainty.py`, `test_uncertainty_documents.py`,
-`test_uncertainty_salib.py`, 그리고 `test_sweep_point.py`의 재료 사례. SALib은 의존성이 아닙니다.
+`test_uncertainty_salib.py`, `test_uncertainty_edges.py`(검토에서 찾은 위 사례들), 그리고 `test_sweep_point.py`의 재료 사례. SALib은 의존성이 아닙니다.
 `studies/uncertainty_salib_reference.py`가 한 번 실행해 그 값을 저장했습니다.
 
 ## 한계

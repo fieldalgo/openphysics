@@ -75,6 +75,8 @@ METHODS = ("latin_hypercube", "sobol")
 FAILURES = ("report", "exclude")
 #: the smallest probability mass a truncated normal may keep
 MIN_MASS = 1e-6
+#: the fewest successful samples (or Sobol blocks, or Morris trajectories) a replicate's estimate takes
+MIN_PER_REPLICATE = 2
 DEFAULT_REPLICATES = 8
 DEFAULT_CONFIDENCE = 0.95
 DEFAULT_MAX_RUNS = 20_000
@@ -201,12 +203,10 @@ def _parameter(raw, quantity: str | None, where: str, spread: bool, affine=None)
 
 
 def _inputs(spec: dict, tree: dict | None) -> list[_Input]:
-    from .optimization import _quantity_of, tree_value
-    from .sweep import sweep_point
     entries = _require(spec.get("inputs"), list, "inputs", "a non-empty list of inputs")
     if not entries:
         raise UncertaintyError("inputs", "must name at least one input")
-    out, names = [], set()
+    out, names, leaves = [], set(), {}
     for i, entry in enumerate(entries):
         where = f"inputs[{i}]"
         _require(entry, dict, where, "an object")
@@ -231,22 +231,13 @@ def _inputs(spec: dict, tree: dict | None) -> list[_Input]:
         path = entry.get("path")
         if tree is not None:
             path = _require(path, str, f"{where}.path", "a dotted document path")
-            try:
-                current = tree_value(tree, path)
-            except (KeyError, IndexError, TypeError, ValueError):
-                raise UncertaintyError(f"{where}.path", f"{path!r} names nothing in the model") from None
-            try:
-                sweep_point(tree, path, current, check=False)
-            except DocumentError as exc:
-                raise UncertaintyError(f"{where}.path", str(exc)) from None
-            try:
-                if path.startswith("materials."):
-                    from .sweep import material_quantity
-                    quantity = material_quantity(tree, path)
-                else:
-                    quantity = _quantity_of(tree, path)
-            except DocumentError as exc:
-                raise UncertaintyError(f"{where}.path", str(exc)) from None
+            leaf, quantity = _resolve(tree, path, f"{where}.path")
+            if leaf in leaves:
+                first, first_path = leaves[leaf]
+                raise UncertaintyError(f"{where}.path", f"input {name!r} ({path!r}) and input {first!r} "
+                                       f"({first_path!r}) name the same value of the model; one value takes one "
+                                       "input")
+            leaves[leaf] = (name, path)
         elif path is not None:
             raise UncertaintyError(f"{where}.path", "a callable model's inputs have no document path")
         params, unit_texts = {}, {}
@@ -267,6 +258,36 @@ def _inputs(spec: dict, tree: dict | None) -> list[_Input]:
         _check(kind, params, f"{where}.distribution")
         out.append(_Input(name, path, quantity, unit, kind, params, scale, offset))
     return out
+
+
+def _resolve(tree: dict, path: str, where: str) -> tuple[tuple, str]:
+    """(the leaf's identity, its registry quantity) by the sweep's own path rule, so two spellings of
+    one leaf are one leaf (a boundary name with dots, the reader's quoted spelling)."""
+    from .sweep import _leaf, _material_slot, _spellings
+    if not _spellings(tree, path):
+        raise UncertaintyError(where, f"{path!r} names nothing in the model")
+    try:
+        holder, key = _leaf(tree, path)
+    except DocumentError as exc:
+        raise UncertaintyError(where, str(exc)) from None
+    keys = _spellings(tree, path)[0]
+    if keys[0] == "geometry":
+        quantity = "length"
+    elif keys[0] == "materials":
+        slot = _material_slot(tree, keys)
+        quantity = slot.get("quantity") if slot else None
+    else:
+        from .registry import kind_of_type
+        from .slots import table_for
+        entry = tree.get("physics", {}).get(keys[1])
+        kind = kind_of_type(entry.get("type")) if isinstance(entry, dict) and isinstance(entry.get("type"), str) \
+            else None
+        found = table_for(kind).match(keys, tree) if kind is not None and kind.slots is not None else []
+        quantity = found[0].get("quantity") if len(found) == 1 else None
+    if not quantity:
+        raise UncertaintyError(where, f"{path!r}: the quantity this value is read as is not known (its physics "
+                                      "kind reads no format 0.3 slots)")
+    return (id(holder), key), quantity
 
 
 def _check(kind: str, p: dict, where: str) -> None:
@@ -627,19 +648,34 @@ def _moments(per_replicate: list, analysis: _Analysis, threshold, unit: str, n_r
     return out
 
 
+class _Withheld(Exception):
+    """A statistic that the samples cannot define; its words go into the report in its place."""
+
+
+def _too_few(counts: list, what: str):
+    """The words for a replicate with fewer than MIN_PER_REPLICATE successful samples, or None."""
+    for r, c in enumerate(counts):
+        if c < MIN_PER_REPLICATE:
+            return (f"replicate {r} has {c} successful {what}; each replicate needs at least {MIN_PER_REPLICATE} "
+                    f"(per replicate: {counts})")
+    return None
+
+
 def _indices(blocks: list, d: int, confidence: float) -> dict:
     """First-order and total Sobol indices of one output from each replicate's
     ``(yA, yB, [yAB_i])`` (rows excluded already)."""
     import numpy as np
     first, total = [[] for _ in range(d)], [[] for _ in range(d)]
-    for ya, yb, yab in blocks:
+    for r, (ya, yb, yab) in enumerate(blocks):
         centre = np.concatenate([ya, yb, *yab]).mean()
         a, b = ya - centre, yb - centre
         v = np.concatenate([a, b]).var(ddof=0)
+        if not v > 0:
+            raise _Withheld(f"the output's variance is zero in replicate {r}, so its indices are not defined")
         for i in range(d):
             ab = yab[i] - centre
-            first[i].append(float(np.mean(b * (ab - a)) / v) if v > 0 else float("nan"))
-            total[i].append(float(0.5 * np.mean((a - ab) ** 2) / v) if v > 0 else float("nan"))
+            first[i].append(float(np.mean(b * (ab - a)) / v))
+            total[i].append(float(0.5 * np.mean((a - ab) ** 2) / v))
     return {i: {"first": _interval(first[i], confidence), "total": _interval(total[i], confidence)}
             for i in range(d)}
 
@@ -694,6 +730,8 @@ class UncertaintyResult:
             if "note" in s:
                 lines.append(f"    ({s['note']})")
         for name, by_input in self.sobol_indices.items():
+            if "withheld" in by_input:
+                lines.append(f"  {name}: Sobol indices withheld ({by_input['withheld']})")
             for x, v in by_input.items():
                 if isinstance(v, dict):
                     lines.append(f"  {name} / {x}: S {v['first']['value']:.4f}, S_T {v['total']['value']:.4f}")
@@ -790,6 +828,17 @@ def uncertainty(spec, model=None, out=None, resume: bool = False) -> Uncertainty
             out_.update(status="failed", error=errors[k])
         return out_
 
+    checked: set = set()
+
+    def check_thresholds(_ignored) -> None:
+        """An exceedance threshold is read as soon as its output's unit is bound (the first successful
+        run), so a threshold in a wrong unit is refused before the other runs."""
+        for o in outputs:
+            if o.name in analysis.exceedance and o.name in bound and o.name not in checked:
+                if m.function is None:
+                    _threshold(analysis.exceedance[o.name], bound[o.name], o.name, o.result or "")
+                checked.add(o.name)
+
     def record(k: int, got, error) -> None:
         if error is None:
             ok[k] = True
@@ -804,17 +853,20 @@ def uncertainty(spec, model=None, out=None, resume: bool = False) -> Uncertainty
         folder = Path(out)
         folder.mkdir(parents=True, exist_ok=True)
         log_path = folder / "samples.jsonl"
-        if resume and log_path.exists():
-            lines = log_path.read_text(encoding="utf-8").splitlines()
-            head = json.loads(lines[0]) if lines else {}
+        versions = _versions()
+        header = {"format": SAMPLES_FORMAT, "spec_sha256": spec_digest, "numpy": versions["numpy"],
+                  "scipy": versions["scipy"]}
+        if not resume and log_path.exists() and log_path.read_bytes().count(b"\n") > 1:
+            raise UncertaintyError("out", f"{log_path} already holds samples; continue them with resume=True "
+                                   "(--resume), or start again in another folder (or after deleting that file)")
+        kept_lines, keep_bytes = _read_log(log_path) if resume and log_path.exists() else (None, 0)
+        if kept_lines:
+            head = kept_lines[0][1]
             if head.get("format") != SAMPLES_FORMAT or head.get("spec_sha256") != spec_digest:
                 raise UncertaintyError("resume", f"{log_path} holds samples of another spec (sha256 "
                                        f"{head.get('spec_sha256')}); this spec is {spec_digest}")
-            for line in lines[1:]:
-                if not line.strip():
-                    continue
-                kept = json.loads(line)
-                k = kept["index"]
+            for number, kept in kept_lines[1:]:
+                k = _check_kept(kept, number, log_path, count, done, where, inputs, si, outputs, head, versions)
                 if kept["status"] == "ok":
                     record(k, kept["outputs"], None)
                     for o in outputs:
@@ -822,11 +874,14 @@ def uncertainty(spec, model=None, out=None, resume: bool = False) -> Uncertainty
                 else:
                     record(k, None, kept["error"])
                 done.add(k)
+            with log_path.open("r+b") as f:           # drop an incomplete last line before appending
+                f.truncate(keep_bytes)
             log = log_path.open("a", encoding="utf-8")
         else:
             log = log_path.open("w", encoding="utf-8")
-            log.write(json.dumps({"format": SAMPLES_FORMAT, "spec_sha256": spec_digest}) + "\n")
+            log.write(json.dumps(header) + "\n")
             log.flush()
+    check_thresholds(set())
     try:
         if m.function is None:
             for k in range(count):
@@ -838,6 +893,7 @@ def uncertainty(spec, model=None, out=None, resume: bool = False) -> Uncertainty
                 if log is not None:
                     log.write(json.dumps(sample(k), allow_nan=False) + "\n")
                     log.flush()
+                check_thresholds(None)
                 if _after_sample is not None:
                     _after_sample(k)
         else:
@@ -882,6 +938,58 @@ def uncertainty(spec, model=None, out=None, resume: bool = False) -> Uncertainty
     return result
 
 
+def _read_log(path: Path) -> tuple[list, int]:
+    """The complete lines of ``samples.jsonl`` as ``[(line number, record)]`` and the byte length they
+    take. A last line without its newline (a run killed while writing it) is dropped, and its sample
+    runs again; a broken line before it is refused by its number."""
+    data = path.read_bytes()
+    end = data.rfind(b"\n") + 1                    # 0 when no line is complete
+    lines = []
+    for number, raw in enumerate(data[:end].split(b"\n")[:-1], start=1):
+        if not raw.strip():
+            continue
+        try:
+            lines.append((number, json.loads(raw.decode("utf-8"))))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise UncertaintyError("resume", f"{path} line {number} is not a complete record; only an incomplete "
+                                   "last line is dropped on resume") from None
+    if lines and lines[0][0] != 1:
+        raise UncertaintyError("resume", f"{path} line 1 is not the header")
+    return lines, end
+
+
+def _check_kept(kept, number, path, count, done, where, inputs, si, outputs, head, versions) -> int:
+    """The design row a recorded line belongs to, once its row and inputs are this design's own."""
+    def refuse(why: str):
+        raise UncertaintyError("resume", f"{path} line {number}: {why}. The samples were recorded with numpy "
+                               f"{head.get('numpy', 'unknown')} and scipy {head.get('scipy', 'unknown')}; this "
+                               f"run has numpy {versions['numpy']} and scipy {versions['scipy']}")
+    k = kept.get("index") if isinstance(kept, dict) else None
+    if isinstance(k, bool) or not isinstance(k, int) or not 0 <= k < count:
+        refuse(f"index {k!r} is not a row of this design (0 to {count - 1})")
+    if k in done:
+        refuse(f"row {k} is recorded twice")
+    here = where(k)
+    if any(kept.get(key) != value for key, value in here.items()):
+        refuse(f"row {k} is recorded as {({key: kept.get(key) for key in here})}, and this design has "
+               f"{here} there")
+    recorded = kept.get("inputs")
+    if not isinstance(recorded, dict) or set(recorded) != {x.name for x in inputs}:
+        refuse(f"row {k} records the inputs {sorted(recorded) if isinstance(recorded, dict) else recorded!r}")
+    for x in inputs:
+        value = recorded[x.name].get("si") if isinstance(recorded[x.name], dict) else None
+        if value != float(si[x.name][k]):
+            refuse(f"row {k} records {x.name} = {value!r} (SI), and this design draws {float(si[x.name][k])!r}")
+    status = kept.get("status")
+    if status == "ok":
+        if not isinstance(kept.get("outputs"), dict) or set(kept["outputs"]) != {o.name for o in outputs} \
+                or not isinstance(kept.get("units"), dict):
+            refuse(f"row {k} does not record the outputs {[o.name for o in outputs]}")
+    elif status != "failed" or not isinstance(kept.get("error"), str):
+        refuse(f"row {k} has no status ok or failed with its words")
+    return k
+
+
 def _versions() -> dict:
     import numpy
     import scipy
@@ -920,11 +1028,17 @@ def _analyse(ok, y, sampling, rows, morris_rows, inputs, outputs, design, analys
             ks = ks[ok[ks]]
             used += len(ks)
             per_replicate.append(values[ks])
-        stats_o = _moments(per_replicate, analysis, threshold, o.unit, used)
+        counts = [len(v) for v in per_replicate]
+        few = _too_few(counts, "samples")
+        if few:
+            stats_o = {"unit": o.unit, "withheld": few}
+        else:
+            stats_o = _moments(per_replicate, analysis, threshold, o.unit, used)
         if failed_sampling:
             stats_o["conditional_on_success"] = True
             stats_o["note"] = CONDITIONAL.format(k=n * design.replicates - used, n=n * design.replicates)
         stats_o["samples"] = used
+        stats_o["samples_per_replicate"] = counts
         statistics[o.name] = stats_o
         if analysis.sobol_indices:
             blocks, excluded = [], 0
@@ -935,8 +1049,16 @@ def _analyse(ok, y, sampling, rows, morris_rows, inputs, outputs, design, analys
                 excluded += int(n - good.sum())
                 take = lambda p: values[at(p, r)[good]]  # noqa: E731
                 blocks.append((take("A"), take("B"), [take(f"AB{i}") for i in range(d)]))
-            found = _indices(blocks, d, analysis.confidence)
-            entry = {x.name: found[i] for i, x in enumerate(inputs)}
+            block_counts = [len(b[0]) for b in blocks]
+            try:
+                few = _too_few(block_counts, "blocks")
+                if few:
+                    raise _Withheld(few)
+                found = _indices(blocks, d, analysis.confidence)
+                entry = {x.name: found[i] for i, x in enumerate(inputs)}
+            except _Withheld as why:
+                entry = {"withheld": str(why)}
+            entry["blocks_per_replicate"] = block_counts
             if excluded:
                 entry["excluded_blocks"] = excluded
                 entry["note"] = CONDITIONAL.format(k=excluded, n=n * design.replicates).replace("samples", "blocks")
@@ -960,6 +1082,11 @@ def _analyse(ok, y, sampling, rows, morris_rows, inputs, outputs, design, analys
                     effects[s1[3]].append((y1 - y0) / delta if s1[4] > 0 else (y0 - y1) / delta)
             if dropped and failures_mode == "report":
                 morris[o.name] = {"withheld": f"{dropped} trajectories have a failed run"}
+                continue
+            complete = len(trajectories) - dropped
+            if complete < MIN_PER_REPLICATE:
+                morris[o.name] = {"withheld": f"{complete} trajectories ran completely; at least "
+                                              f"{MIN_PER_REPLICATE} are needed", "excluded_trajectories": dropped}
                 continue
             morris[o.name] = _morris(effects, [x.name for x in inputs])
             if dropped:
