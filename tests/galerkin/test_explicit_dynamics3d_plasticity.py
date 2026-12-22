@@ -24,7 +24,7 @@ def _compressed_cube(nodal, strain=0.01, n=3, outputs=21):
     for axis in range(3):
         pd.update({(int(k), axis): 0.0 for k in np.flatnonzero(np.isclose(m.nodes[:, axis], 0.0))})
     pd.update({(int(k), 0): (lambda t: -strain*t/T) for k in np.flatnonzero(np.isclose(m.nodes[:, 0], 1.0))})
-    law = ed.J2Plasticity(SY, ed.LinearHardening(0.0), nodal_volume=nodal)
+    law = ed.J2Plasticity(yield_stress=SY, hardening=ed.LinearHardening(isotropic_hardening_modulus=0.0), nodal_volume=nodal)
     r = ed.solve_explicit_dynamics_3d(m, youngs_modulus=E, poisson_ratio=NU, mass_density=RHO,
                                       time=np.linspace(0, T, outputs), model=law, prescribed_displacement=pd,
                                       mass_proportional_damping_coefficient=0.5*C)
@@ -72,5 +72,56 @@ def test_an_inverted_element_stops_the_nodal_variant_with_its_name():
     v[centre, 0] = 50*C
     with pytest.raises(ed.ExplicitDynamicsError, match=r"element \d+ inverted \(det F <= 0\) in the step from t = ") as info:
         ed.solve_explicit_dynamics_3d(m, youngs_modulus=E, poisson_ratio=NU, mass_density=RHO,
-                                      time=np.linspace(0, 2/C, 3), model=ed.J2Plasticity(SY), initial_velocity=v)
+                                      time=np.linspace(0, 2/C, 3), model=ed.J2Plasticity(yield_stress=SY), initial_velocity=v)
     assert info.value.element is not None and info.value.result is not None
+
+
+def _cube_with_velocity(speed, strain, hardening):
+    m = box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
+    x1 = np.flatnonzero(np.isclose(m.nodes[:, 0], 1.0))
+    pd = {}
+    for axis in range(3):
+        pd.update({(int(k), axis): 0.0 for k in np.flatnonzero(np.isclose(m.nodes[:, axis], 0.0))})
+    pv = {(int(k), 0): -speed*C for k in x1}
+    return ed.solve_explicit_dynamics_3d(m, youngs_modulus=E, poisson_ratio=NU, mass_density=RHO,
+                                         time=np.linspace(0, strain/(speed*C), 11),
+                                         model=ed.J2Plasticity(yield_stress=SY, hardening=hardening), prescribed_displacement=pd,
+                                         prescribed_velocity=pv, safety_factor=1.0)
+
+
+@pytest.mark.parametrize("nodal", [False, True])
+@pytest.mark.parametrize("hardening", [ed.LinearHardening(isotropic_hardening_modulus=2000.0), ed.VoceHardening(saturation_stress=80.0, saturation_rate=20.0, isotropic_hardening_modulus=500.0),
+                                       ed.TabularHardening(equivalent_plastic_strain=[0.0, 0.01, 0.1], flow_stress=[SY, 240.0, 280.0])])
+def test_the_plastic_work_closes_the_energy_balance(nodal, hardening):
+    m = box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
+    T = 40/C
+    pd = {}
+    for axis in range(3):
+        pd.update({(int(k), axis): 0.0 for k in np.flatnonzero(np.isclose(m.nodes[:, axis], 0.0))})
+    pd.update({(int(k), 0): (lambda t: -0.05*t/T) for k in np.flatnonzero(np.isclose(m.nodes[:, 0], 1.0))})
+    r = ed.solve_explicit_dynamics_3d(m, youngs_modulus=E, poisson_ratio=NU, mass_density=RHO,
+                                      time=np.linspace(0, T, 21), model=ed.J2Plasticity(yield_stress=SY, hardening=hardening, nodal_volume=nodal),
+                                      prescribed_displacement=pd, mass_proportional_damping_coefficient=0.5*C)
+    work = abs(r.external_work[-1])
+    # measured 1.05e-4 to 1.16e-4 of the work; the plastic work is most of it
+    assert np.max(np.abs(r.energy_balance_error)) <= 1e-3*work
+    assert 0.7*work < r.plastic_dissipated_energy[-1] < work
+    assert np.all(np.diff(r.plastic_dissipated_energy) >= 0) and np.all(np.diff(r.equivalent_plastic_strain, axis=0) >= 0)
+    assert r.equivalent_plastic_strain.shape == r.pressure.shape == (21, m.num_tets)
+
+
+def test_a_rollback_restores_the_plastic_state():
+    # P9-f: a cube compressed to 50 % at 0.02 c rolls back 6 times; without the restore of the plastic state the
+    # balance is off by 0.63 of the work and the largest ep doubles (1.45 against 0.74)
+    r = _cube_with_velocity(0.02, 0.5, ed.LinearHardening(isotropic_hardening_modulus=2000.0))
+    assert r.rollback_count >= 1
+    assert np.max(np.abs(r.energy_balance_error)) <= 1e-3*abs(r.external_work[-1])
+    assert r.equivalent_plastic_strain[-1].max() < 1.0
+
+
+def test_elastic_runs_carry_empty_plastic_fields():
+    m = box_mesh(1.0, 1.0, 1.0, 2, 2, 2)
+    r = ed.solve_explicit_dynamics_3d(m, youngs_modulus=E, poisson_ratio=NU, mass_density=RHO,
+                                      time=np.linspace(0, 1/C, 3), initial_velocity=np.ones((m.num_nodes, 3)))
+    assert r.plastic_dissipated_energy.shape == (3,) and not np.any(r.plastic_dissipated_energy)
+    assert r.equivalent_plastic_strain.shape == r.pressure.shape == (3, 0)
