@@ -4,8 +4,11 @@
 
 The first tests need numpy only. Those taking ``native`` mesh drawn stacks through the CAD worker and meshloom, and are
 skipped, not passed, without them."""
+import hashlib
 import itertools
+import json
 import random
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -15,6 +18,9 @@ from simcase.studio import cad_flat, cad_mesh
 import cad_worker
 
 FLOOR = 1e-12
+#: test_the_answer_is_the_same_on_every_platform, made on Linux x86_64
+COUNTS = {"flips": 6, "nodes": 1}
+DIGEST = "f516b79cf1568f809192e6afefb715a1188137fbc328a6a4359d433974fef67e"
 
 
 def flat(points, region):
@@ -121,6 +127,18 @@ def test_random_rings_keep_volume_boundary_and_orientation():
         a, b = faces(cells), faces(found[2])
         assert {f for f, k in a.items() if k == 1} == {f for f, k in b.items() if k == 1} and max(b.values()) <= 2
     assert done > 100
+
+
+def test_the_answer_is_the_same_on_every_platform():
+    """Part of a real mesh, stored as the mesher made it: the removals, the added nodes and the order of the answer are
+    fixed to the last bit, whatever the platform's libraries are."""
+    data = json.loads((Path(__file__).parent / "data" / "cad_flat_patch.json").read_text(encoding="utf-8"))
+    nodes, cells = data["nodes"], data["tetrahedra"]
+    x, got, regions, counts = cad_flat.remove(nodes, cells, data["regions"], data["facet_faces"], flat)
+    check(nodes, cells, (x, got, regions, counts))
+    assert counts == COUNTS
+    text = json.dumps([[[c.hex() for c in p] for p in x], [list(c) for c in got], regions])
+    assert hashlib.sha256(text.encode()).hexdigest() == DIGEST
 
 
 # ---- through the worker and the mesher -----------------------------------------------------------------
