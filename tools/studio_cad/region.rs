@@ -221,7 +221,18 @@ fn enclosed(
     let mut made = Solid { body: outer, sources };
     if subtract {
         for (b, tool) in named.iter().zip(solids) {
+            let before = made.body.clone();
             made = faces::combine_with(&made, tool, BoolOp::Cut, "CAD_ENCLOSURE", false).map_err(|e| {
+                // One command, one body (section 6.1): a cut that leaves pieces meeting only along lines or
+                // at points (a plate whose edges lie on a cylinder at margin 0) is `pieces`.
+                if e.params.as_ref().and_then(|p| p["reason"].as_str()) == Some("disconnected") {
+                    let count = kernel::boolean(&before, &tool.body, BoolOp::Cut).ok().flatten().map(|r| r.material_region_count());
+                    let message = format!(
+                        "The enclosure falls into {} pieces around the bodies; give a margin above 0.",
+                        count.map_or_else(|| "several".to_string(), |n| n.to_string())
+                    );
+                    return refused("CAD_ENCLOSURE", "pieces", message, json!({"count": count, "bodies": named}));
+                }
                 let message = e.message.clone();
                 refused("CAD_ENCLOSURE", "kernel", message.clone(), json!({"message": message, "bodies": [b]}))
             })?;
