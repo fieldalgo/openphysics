@@ -189,7 +189,8 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               "mode_count_policy", "normalization", "search", "electric_field_location",
               "contact_node_ids", "contact_pair_index", "contact_active", "pairing_status",
               "ports", "element_order",   # em.driven3d's saved fields: the port names in order and the element order
-              "member_connectivity", "member_of_element", "section_point_offsets"}   # the frame documents' members
+              "member_connectivity", "member_of_element", "section_point_offsets",   # the frame documents' members
+              "semiconductor_nodes"}   # semiconductor.steady2d: the mask of the nodes that carry carriers
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
 EXAMPLES = sorted((ROOT / "examples" / "simcase").glob("*.json"))

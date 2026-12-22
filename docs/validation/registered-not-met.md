@@ -1623,6 +1623,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "After that result a run-wide normalisation was added, by the largest reference value over all times (post hoc, gate 1e-9)."
   - **Impact:** Transient heat, then thermal stress at every time, on a 3D component (`mechanics.transient_thermoelastic3d`): not established: "TT4: scikit-fem 12.0.2 P1 with its own backward Euler, then elasticity at every time, same mesh (card 1, case T); Gate: T, u, σ, reactions per time ≤ 1e-9"
 
+### [semiconductor2d.md](../packages/simcase/semiconductor2d.md)
+
+- **Item** ([Validation](../packages/simcase/semiconductor2d.md#validation)): Check: S5; Case: the same: bottom-row x against the record's; Threshold: ≤ 1 ulp; Measured: **2 ulp: registered, not met.** 303 of 601 differ
+  - **Cause:** "The record's 49 µm layer end is 4.9000000000000005e-05 m, 1 ulp above the nearest double, so the equal spacings inside the first layers round differently."
+  - **Next action:** not documented
+  - **Impact:** 2D semiconductor devices (`semiconductor.steady2d`): not established: "bottom-row x against the record's"
+- **Item** ([Limitations](../packages/simcase/semiconductor2d.md#limitations)): - **No mesh-size setting.** The 50,000-node limit is fixed. A `max_nodes` setting (registered with a default of 50,000): registered, not met.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D semiconductor devices (`semiconductor.steady2d`): not established: "A `max_nodes` setting"
+
 ### [thermal_conductivity_table.md](../packages/simcase/thermal_conductivity_table.md)
 
 - **Item** ([Validation (2026-12-15)](../packages/simcase/thermal_conductivity_table.md#validation-2026-12-15)): Check: K3: a 10 mm slab, 300 K and 500 K at the ends, k = 10 (1 + 0.004 (T − 300)) W/(m K), against the Kirchhoff closed form; Result: h/2 error gate met; order gate **registered, not met** (below)

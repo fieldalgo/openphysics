@@ -1693,6 +1693,17 @@
   - **다음 조치:** "그 결과를 본 뒤 모든 시각의 참조 최대값으로 나누는 정규화를 더했습니다(사후, 기준 1e-9)."
   - **영향:** 3D 구성 요소의 과도 열 후 시각마다의 열응력(`mechanics.transient_thermoelastic3d`): 확립되지 않음: "TT4: scikit-fem 12.0.2 P1, 자체 후방 Euler 뒤 시각마다 탄성, 같은 메시(card 1, 사례 T); 기준: 시각마다 T, u, σ, 반력 ≤ 1e-9"
 
+### [semiconductor2d.md](../packages/simcase/semiconductor2d.md)
+
+- **항목** ([검증](../packages/simcase/semiconductor2d.md#검증)): 검사: S5; 경우: 같은 경우: 맨 아래 행의 x를 기록과 비교; 기준: ≤ 1 ulp; 측정: **2 ulp: 등록했으나 미충족.** 601개 중 303개가 다름
+  - **원인:** "기록의 49 µm 층 끝은 4.9000000000000005e-05 m로, 가장 가까운 배정밀도 값보다 1 ulp 위입니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 반도체 소자 (`semiconductor.steady2d`): 확립되지 않음: "맨 아래 행의 x를 기록과 비교"
+- **항목** ([한계](../packages/simcase/semiconductor2d.md#한계)): - **메시 크기 설정 없음.** 50,000 절점 제한은 고정입니다. `max_nodes` 설정(기본값 50,000으로 등록): 등록했으나 미충족.
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 반도체 소자 (`semiconductor.steady2d`): 확립되지 않음: "`max_nodes` 설정"
+
 ### [thermal_conductivity_table.md](../packages/simcase/thermal_conductivity_table.md)
 
 - **항목** ([검증(2026-12-15)](../packages/simcase/thermal_conductivity_table.md#검증2026-12-15)): 검사: K3: 10 mm 판, 양끝 300 K·500 K, k = 10 (1 + 0.004 (T − 300)) W/(m K), Kirchhoff 닫힌 해와 비교; 결과: h/2 오차 문턱 충족; 차수 문턱 **등록했으나 미충족**(아래)
