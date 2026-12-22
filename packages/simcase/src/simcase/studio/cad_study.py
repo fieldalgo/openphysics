@@ -296,7 +296,13 @@ def check(doc, study_id, h_mm=None, curve_tolerance_mm=None):
     if study is None:
         return dict(refusal=dict(ok=False, code="CAD_ID_UNKNOWN", path="/study",
                                  refused=f"The document has no study {study_id}."))
-    parts, refusal = cad_parts.resolved(doc, study, h_mm, curve_tolerance_mm)
+    try:
+        parts, refusal = cad_parts.resolved(doc, study, h_mm, curve_tolerance_mm)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        reply = cad_replay.replay(doc)           # the worker's reader names what is wrong with the study
+        if reply.get("ok"):
+            raise
+        return dict(refusal=reply)
     if refusal and refusal["code"] != "CAD_MESH_SIZE":
         return dict(refusal=refusal)
     if parts is None:            # the run's own settings: refused where version 14 refuses them
@@ -407,7 +413,7 @@ def estimate(doc, study=None, h_mm=None, curve_tolerance_mm=None):
     limit, ``warning`` (``time_warning``) follows ``limits``; it never stops the run (v14 section 9)."""
     from . import cad_sweep
     entry = find_study(doc, study) if study is not None and isinstance(doc, dict) else None
-    if entry is not None and entry["kind"] == "sweep":
+    if entry is not None and entry.get("kind") == "sweep":
         try:
             docs = [cad_sweep.sweep_point(doc, entry, k) for k in range(len(entry["values"]))]
         except (StopIteration, KeyError, TypeError, ValueError, AttributeError):
