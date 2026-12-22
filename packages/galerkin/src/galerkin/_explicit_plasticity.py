@@ -8,12 +8,13 @@ Fh = J^(-1/3) F (the backward exponential map; det Cp^-1 = 1 is kept because the
 volumetric part is not touched by the return: it is K ln J per element or, with nodal_volume, the derivative of a
 nodal energy (galerkin.explicit_dynamics3d). The flow stress sigma_f(ep) hardens isotropically.
 """
-from dataclasses import dataclass
+from dataclasses import KW_ONLY, dataclass
 from typing import Any
 
 import numpy as np
 
-from .core.checks import finite_scalar, real_array
+from ._public import refuse_text
+from .core.checks import finite_scalar, real_array, refuse_live
 
 __all__ = ["J2Plasticity", "LinearHardening", "TabularHardening", "VoceHardening"]
 
@@ -24,73 +25,97 @@ _NEWTON_TOL = 1e-14
 
 
 def _nonnegative(value, name):
+    """A finite number >= 0; None is 0."""
+    if value is None:
+        return 0.0
     x = finite_scalar(value, name)
     if not x >= 0:
         raise ValueError(f"{name} must be a finite number >= 0")
     return float(x)
 
 
+def _plain(name, value):
+    """SI numbers only: no text, no JAX or PyTorch values."""
+    refuse_text(name, value)
+    refuse_live(value, name)
+
+
 @dataclass(frozen=True)
 class LinearHardening:
-    """sigma_f = sigma_y + modulus ep (modulus in Pa, >= 0; 0 is perfect plasticity)."""
-    modulus: Any = 0.0
+    """sigma_f = sigma_y + H ep, H = isotropic_hardening_modulus (Pa, >= 0; 0 is perfect plasticity)."""
+    _: KW_ONLY
+    isotropic_hardening_modulus: Any = None
 
     def __post_init__(self):
-        object.__setattr__(self, "modulus", _nonnegative(self.modulus, "LinearHardening modulus"))
+        _plain("isotropic_hardening_modulus", self.isotropic_hardening_modulus)
+        object.__setattr__(self, "isotropic_hardening_modulus",
+                           _nonnegative(self.isotropic_hardening_modulus, "LinearHardening isotropic_hardening_modulus"))
 
 
 @dataclass(frozen=True)
 class VoceHardening:
-    """sigma_f = sigma_y + saturation (1 - exp(-rate ep)) + modulus ep (saturation and modulus in Pa, rate
-    dimensionless; all >= 0)."""
-    saturation: Any
-    rate: Any
-    modulus: Any = 0.0
+    """sigma_f = sigma_y + Q (1 - exp(-b ep)) + H ep with Q = saturation_stress (Pa), b = saturation_rate
+    (dimensionless) and H = isotropic_hardening_modulus (Pa); all >= 0."""
+    _: KW_ONLY
+    saturation_stress: Any
+    saturation_rate: Any
+    isotropic_hardening_modulus: Any = None
 
     def __post_init__(self):
-        for name in ("saturation", "rate", "modulus"):
+        for name in ("saturation_stress", "saturation_rate", "isotropic_hardening_modulus"):
+            _plain(name, getattr(self, name))
+        for name in ("saturation_stress", "saturation_rate"):
+            if getattr(self, name) is None:
+                raise ValueError(f"VoceHardening {name} must be a finite number >= 0")
+        for name in ("saturation_stress", "saturation_rate", "isotropic_hardening_modulus"):
             object.__setattr__(self, name, _nonnegative(getattr(self, name), f"VoceHardening {name}"))
 
 
 @dataclass(frozen=True)
 class TabularHardening:
-    """sigma_f piecewise linear through (plastic_strains[i], stresses[i]) in Pa, constant after the last point.
+    """sigma_f piecewise linear through (equivalent_plastic_strain[i], flow_stress[i] in Pa), constant after the
+    last point.
 
-    plastic_strains starts at 0 and increases strictly; stresses do not decrease, and stresses[0] is the yield
-    stress (J2Plasticity's yield_stress must equal it).
+    equivalent_plastic_strain starts at 0 and increases strictly; flow_stress does not decrease, and its first value
+    is the yield stress (J2Plasticity's yield_stress must equal it).
     """
-    plastic_strains: Any
-    stresses: Any
+    _: KW_ONLY
+    equivalent_plastic_strain: Any
+    flow_stress: Any
 
     def __post_init__(self):
-        e = real_array(self.plastic_strains, "TabularHardening plastic_strains")
-        s = real_array(self.stresses, "TabularHardening stresses")
+        _plain("equivalent_plastic_strain", self.equivalent_plastic_strain)
+        _plain("flow_stress", self.flow_stress)
+        e = real_array(self.equivalent_plastic_strain, "TabularHardening equivalent_plastic_strain")
+        s = real_array(self.flow_stress, "TabularHardening flow_stress")
         if e.ndim != 1 or s.shape != e.shape or e.size < 2:
             raise ValueError("TabularHardening needs two 1D arrays of equal length >= 2")
         if not (np.all(np.isfinite(e)) and np.all(np.isfinite(s))):
             raise ValueError("TabularHardening values must be finite")
         if e[0] != 0 or not np.all(np.diff(e) > 0):
-            raise ValueError("TabularHardening plastic_strains must start at 0 and increase strictly")
+            raise ValueError("TabularHardening equivalent_plastic_strain must start at 0 and increase strictly")
         if not s[0] > 0 or not np.all(np.diff(s) >= 0):
-            raise ValueError("TabularHardening stresses must be > 0 and must not decrease (no softening)")
-        object.__setattr__(self, "plastic_strains", e.copy())
-        object.__setattr__(self, "stresses", s.copy())
+            raise ValueError("TabularHardening flow_stress must be > 0 and must not decrease (no softening)")
+        object.__setattr__(self, "equivalent_plastic_strain", e.copy())
+        object.__setattr__(self, "flow_stress", s.copy())
 
 
 @dataclass(frozen=True)
 class J2Plasticity:
     """Finite-strain J2 plasticity with isotropic hardening for solve_explicit_dynamics_3d(model=...).
 
-    yield_stress (Pa, > 0, a scalar); hardening is a LinearHardening (default: perfect plasticity),
+    yield_stress (Pa, > 0, a scalar, by keyword); hardening is a LinearHardening (default: perfect plasticity),
     VoceHardening or TabularHardening. nodal_volume (default True) takes the volumetric energy at the nodes
     (average nodal pressure), which keeps isochoric plastic flow from locking linear tetrahedra; False uses the
     element volume ratio.
     """
+    _: KW_ONLY
     yield_stress: Any
     hardening: Any = None
     nodal_volume: bool = True
 
     def __post_init__(self):
+        _plain("yield_stress", self.yield_stress)
         y = finite_scalar(self.yield_stress, "yield_stress")
         if not y > 0:
             raise ValueError("yield_stress must be a finite number > 0")
@@ -98,8 +123,8 @@ class J2Plasticity:
         h = LinearHardening() if self.hardening is None else self.hardening
         if not isinstance(h, (LinearHardening, VoceHardening, TabularHardening)):
             raise TypeError("hardening must be LinearHardening, VoceHardening or TabularHardening")
-        if isinstance(h, TabularHardening) and h.stresses[0] != y:
-            raise ValueError(f"TabularHardening stresses[0] ({h.stresses[0]:.6g} Pa) must equal yield_stress "
+        if isinstance(h, TabularHardening) and h.flow_stress[0] != y:
+            raise ValueError(f"TabularHardening flow_stress[0] ({h.flow_stress[0]:.6g} Pa) must equal yield_stress "
                              f"({y:.6g} Pa)")
         object.__setattr__(self, "hardening", h)
         if not isinstance(self.nodal_volume, (bool, np.bool_)):
@@ -114,7 +139,7 @@ class FlowStress:
         self.y = law.yield_stress
         self.h = law.hardening
         if isinstance(self.h, TabularHardening):
-            e, s = self.h.plastic_strains, self.h.stresses
+            e, s = self.h.equivalent_plastic_strain, self.h.flow_stress
             self.e, self.s = e, s
             self.slope = np.diff(s)/np.diff(e)
             # the integral of sigma_f from 0 to each point
@@ -123,17 +148,17 @@ class FlowStress:
     def value(self, ep):
         h = self.h
         if isinstance(h, LinearHardening):
-            return self.y + h.modulus*ep
+            return self.y + h.isotropic_hardening_modulus*ep
         if isinstance(h, VoceHardening):
-            return self.y + h.saturation*(-np.expm1(-h.rate*ep)) + h.modulus*ep
+            return self.y + h.saturation_stress*(-np.expm1(-h.saturation_rate*ep)) + h.isotropic_hardening_modulus*ep
         return np.interp(ep, self.e, self.s)
 
     def slope_at(self, ep):
         h = self.h
         if isinstance(h, LinearHardening):
-            return np.full_like(ep, h.modulus)
+            return np.full_like(ep, h.isotropic_hardening_modulus)
         if isinstance(h, VoceHardening):
-            return h.saturation*h.rate*np.exp(-h.rate*ep) + h.modulus
+            return h.saturation_stress*h.saturation_rate*np.exp(-h.saturation_rate*ep) + h.isotropic_hardening_modulus
         k = np.clip(np.searchsorted(self.e, ep, side="right") - 1, 0, len(self.e) - 1)
         return np.where(k < len(self.slope), self.slope[np.minimum(k, len(self.slope) - 1)], 0.0)
 
@@ -141,11 +166,11 @@ class FlowStress:
         """int_0^ep sigma_f."""
         h = self.h
         if isinstance(h, LinearHardening):
-            return self.y*ep + 0.5*h.modulus*ep*ep
+            return self.y*ep + 0.5*h.isotropic_hardening_modulus*ep*ep
         if isinstance(h, VoceHardening):
-            r = h.rate
-            sat = h.saturation*(ep + np.expm1(-r*ep)/r) if r > 0 else 0.0*ep
-            return self.y*ep + sat + 0.5*h.modulus*ep*ep
+            r = h.saturation_rate
+            sat = h.saturation_stress*(ep + np.expm1(-r*ep)/r) if r > 0 else 0.0*ep
+            return self.y*ep + sat + 0.5*h.isotropic_hardening_modulus*ep*ep
         k = np.clip(np.searchsorted(self.e, ep, side="right") - 1, 0, len(self.e) - 1)
         base = self.area[k] + self.s[k]*(ep - self.e[k])
         inside = k < len(self.slope)
@@ -161,7 +186,7 @@ class FlowStress:
         for trial norms q > sqrt(2/3) sigma_f(ep) (1D arrays)."""
         h = self.h
         if isinstance(h, LinearHardening):
-            return (q - _SQ23*(self.y + h.modulus*ep))/(2*mu + 2.0/3.0*h.modulus)
+            return (q - _SQ23*(self.y + h.isotropic_hardening_modulus*ep))/(2*mu + 2.0/3.0*h.isotropic_hardening_modulus)
         if isinstance(h, VoceHardening):
             # g is convex and decreasing in dgamma, so Newton from 0 rises monotonically to the root
             g0 = np.zeros_like(q)
