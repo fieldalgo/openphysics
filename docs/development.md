@@ -258,8 +258,8 @@ not run it. It has five parts, run in parallel:
 | Job | Platform | What it checks |
 |---|---|---|
 | `linux-py312` | Ubuntu 24.04 | License, release-version, changelog fragment, meshloom kernel and Markdown link checks; fast preflight groups; all nine distributions; Studio Node checks; one steady, transient and region Studio resource observation each |
-| `linux-py312-tests` | Ubuntu 24.04, eighteen jobs | The full source suite with the pinned RII database, in eighteen time-balanced parts run at the same time |
-| `installed-tests` | Ubuntu 24.04, eighteen jobs | Every Python test in `tests/` against all nine wheels, built from sdists and installed with all their extras outside the checkout, in eighteen time-balanced parts run at the same time |
+| `linux-py312-tests` | Ubuntu 24.04, twenty-two jobs | The full source suite with the pinned RII database, in twenty-two time-balanced parts run at the same time |
+| `installed-tests` | Ubuntu 24.04, twenty-two jobs | Every Python test in `tests/` against all nine wheels, built from sdists and installed with all their extras outside the checkout, in twenty-two time-balanced parts run at the same time |
 | `blas-kernels` | Ubuntu 24.04, two jobs | Numerically sensitive tracking, eigenspace, material-cavity (complex dense and sparse eigensolves), acoustics independent-assembly, fiber-reference, length-unit independence and semiconductor drift-diffusion tests under two forced OpenBLAS kernels |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, three jobs each | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout. Each OS runs the workspace session, the independent optical browser scenarios, and the other consumer checks in parallel. The Windows and macOS consumer jobs then install the pinned `gmsh` wheel (`--gmsh`, check `installed-gmsh`), audit the licenses again and run gmshio's Gmsh cases with real Gmsh, with the wheel not on PATH and the temporary folder (`%TEMP%`, `TMPDIR`) under a folder name that is not ASCII; each fails on any skip |
 | `pyodide-smoke` | Ubuntu 24.04; not needed by `tests` | One small meshine and galerkin case under Pyodide (CPython on wasm32, where NumPy's index type is 32-bit) in Node, compared with the same case under the job's Python (browser-runtime smoke check, below) |
@@ -276,7 +276,7 @@ not run it. It has five parts, run in parallel:
 | `Validate main-only` (`validate-main-only.yml`) | Ubuntu 24.04; manual dispatch only | The jobs of `main-only.yml` for a branch, without the rest of `validate.yml`, and the gate `main-only-gate`; evidence only together with a green pull request run on the same head SHA (see below) |
 
 The single required check is **`tests`**. It passes only when all six parts
-succeed (all eighteen jobs of each split part, all nine installed-platform jobs and the Studio 3D faces browser check among them); a failed, cancelled or skipped part fails it. On main
+succeed (all twenty-two jobs of each split part, all nine installed-platform jobs and the Studio 3D faces browser check among them); a failed, cancelled or skipped part fails it. On main
 pushes and manual dispatch it also needs the job `main-only` to succeed: it calls
 `.github/workflows/main-only.yml` (the three meshloom V26 jobs, the fifteen `geometry3d-full-*` jobs, the five solver-gate jobs
 `heat3d-solver-gates`, `heat3d-solver-hard`, `elastic3d-solver-gates`, `elastic3d-amg-gates` and `electrostatics3d-gates`, `studio-mesh3d-w8`, `studio-stress3d-caps` and `galerkin-order-gates`), whose own gate job fails unless every one of them succeeded. On pull requests
@@ -412,13 +412,13 @@ and the resource observations follow. Without the source suite the job took 8 to
 runner speed varies.
 
 **Source tests** (`linux-py312-tests`). The whole suite, `python -m pytest` with
-the root configuration (every test in `tests/` and `tools/tests/`), runs in eighteen
+the root configuration (every test in `tests/` and `tools/tests/`), runs in twenty-two
 jobs at once. Each job collects the whole suite and keeps the test files that
 `tools/shards/openphysics_shard.py` assigns to its part: whole files, largest
 first, each to the part with the least time so far, by the per-file seconds in
 `tools/shards/durations.json` (a file missing from the table counts as the
 median). Every part computes the same assignment from the same collected files,
-so together the eighteen run every collected test exactly once; no test is
+so together the twenty-two run every collected test exactly once; no test is
 selected by name. The end of each log names the part's files, tests and
 estimated time. On one job the suite took 44 to 70 minutes on 2026-11-20,
 depending on the runner CPU, and its four parts 10 to 21 minutes on 2026-11-21;
@@ -478,7 +478,7 @@ the cached solve their tests share, never test by test, which would repeat those
 other parts. To run a part locally:
 
 ```bash
-PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/18
+PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/22
 ```
 
 On 2026-12-04 the weights were extended with all 18 source and 18 installed parts from each
@@ -488,8 +488,19 @@ in the former run. Replaying the latter run's test-case times with weights learn
 through the former reduced the longest source part from 21.0 to 19.1 minutes and the
 longest installed part from 22.2 to 20.4 minutes. Setup and runner waits are excluded.
 
+On 2026-12-22 the table was rebuilt from two complete runs, main's 51037771451 (`cd0bd97d3`) and pull request
+run 51018727206 (`10edb50d4`): per file, the longest of their source and installed parts' sums. The 65 test
+files those runs did not contain keep their earlier entries (1311 files, 1231 minutes). In those runs the
+eighteen parts balanced by the earlier table took 28.8 to 80.3 minutes (source) and 29.5 to 76.7 minutes
+(installed), with 2.7 to 5.7 minutes of setup per job. Replaying both runs' per-file times, the new table at
+eighteen parts gives a longest part of 71 minutes; at twenty-two, 60 minutes (source) and 60 minutes
+(installed); at twenty-four, 56 minutes. The largest file, `tests/galerkin/test_stokes3d_minres.py` at 50.3
+minutes, sets the floor at about 55 minutes however many parts there are. CI runs twenty-two parts, so that a
+part stays under 65 minutes with room for added tests, against the 90-minute limit. The run's jobs reached 52 at
+once; twenty-two parts of each split job add eight.
+
 When the suite's balance drifts, rebuild the table from the JUnit files of one
-complete run (the eighteen `source-tests-<k>-of-18` artifacts, unpacked in one
+complete run (the twenty-two `source-tests-<k>-of-22` artifacts, unpacked in one
 folder), from the repository root:
 
 ```bash
@@ -499,8 +510,8 @@ python tools/shards/openphysics_shard.py --update source-tests-*.xml --source "V
 A part runs on one runner, and the times of one run come from a mix of fast and slow
 runners, so a part balanced by them can take far longer than planned on a slow runner.
 `--slowest` instead keeps each file's longest time over several complete sets of
-parts, each unpacked in its own folder (the `source-tests-<k>-of-18` artifacts of one run,
-or its `installed-test-results-<k>-of-18`; `-of-16` before 2026-12-02); the parts are then balanced for the slowest
+parts, each unpacked in its own folder (the `source-tests-<k>-of-22` artifacts of one run,
+or its `installed-test-results-<k>-of-22`; `-of-18` before 2026-12-22, `-of-16` before 2026-12-02); the parts are then balanced for the slowest
 runner seen:
 
 ```bash
@@ -563,11 +574,11 @@ and `PHYSMAT_RII_PATH`, because tests that need them skip otherwise and a skip
 fails the run. It is verified on Linux only. The source suite runs in
 `linux-py312-tests`.
 
-In CI the job runs as eighteen parts, `installed-tests (1/18)` to `(18/18)`, with
-`--shard K/18`. Each part builds and installs its own wheels (about 2 minutes)
+In CI the job runs as twenty-two parts, `installed-tests (1/22)` to `(22/22)`, with
+`--shard K/22`. Each part builds and installs its own wheels (about 2 minutes)
 and passes pytest the test files `tools/shards/openphysics_shard.py` assigns to
 it from every copied test file, by the same table as the source tests; the
-result check then requires results from each of those files. The eighteen parts
+result check then requires results from each of those files. The twenty-two parts
 together run every test file once, and each writes `shard.json` with its files
 and estimated time. In one job the run took 39 to 71 minutes on 2026-11-20,
 depending on the runner CPU; the eight parts of a 63-minute run would be 7.1 to
@@ -1256,10 +1267,15 @@ validation. It installs the same pins as the Linux source jobs
 from the PyTorch CPU index on Windows, from PyPI on macOS) with Python 3.12.10,
 the version `platform-install.yml` uses there, builds meshloom's kernel with the
 pinned Rust toolchain, fetches the pinned RII database and requires the
-reference-tool comparisons. Each platform runs eight parts at once, assigned by
-`tools/shards/openphysics_shard.py` as for the canary (`--shard k/8`), each
-stopped at 90 minutes; the JUnit file of each part goes to the
-`platform-tests-<os>-<k>-of-8` artifact and `pip freeze` to the step summary. It
+reference-tool comparisons. Each platform runs ten parts at once, assigned by
+`tools/shards/openphysics_shard.py` (`--shard k/10`) and balanced by
+`tools/shards/durations-platform.json` (`--shard-durations`), the non-slow times on these runners, not by the
+full-suite table, each stopped at 90 minutes; the JUnit file of each part goes to the
+`platform-tests-<os>-<k>-of-10` artifact and `pip freeze` to the step summary. The table takes each file's
+longer time on `windows-2022` and `macos-15` in run 51031508137 (`809b626c6`), where eight parts balanced by
+the full-suite table took 22.5 to 83.5 minutes on Windows and 35.6 to 82.4 minutes on macOS. Replaying that
+run, ten parts by the platform table give a longest part of about 60 minutes on Windows and 55 on macOS
+(estimates; the replay over-predicted the eight-part run's longest part by about a fifth). It
 opens no issue. A failure is a report to read, not a verdict on the commit.
 
 Part 1 of each platform adds two report-only steps (a failure marks the step, not the job). The
@@ -1418,7 +1434,7 @@ and meshloom's kernel is one abi3 wheel for 3.12 and later.
 The `Full suite on newer Pythons (manual)` workflow
 (`.github/workflows/python-full-suite.yml`) runs the whole source suite, slow
 studies included, on CPython 3.13.18 and 3.14.6 the way the required job runs it
-on 3.12. It uses eighteen parts (`--shard k/18`), one part per standard
+on 3.12. It uses twenty-two parts (`--shard k/22`), one part per standard
 `ubuntu-24.04` runner, with the same pins, the pinned RII database and the
 reference-tool comparisons required. The required 3.12 job runs the same parts
 on the same runner type, so each part's memory need fits there; the container
@@ -1432,7 +1448,7 @@ can be told apart from one the runner or the commit causes on 3.12 too. The CAD
 worker is not built, so the tests that need it skip; no test is selected or left
 out by name. Each part stops at 120 minutes.
 
-Per part, the `python-full-<python>-<k>-of-18` artifact holds:
+Per part, the `python-full-<python>-<k>-of-22` artifact holds:
 - the JUnit file;
 - the full log, unbuffered, so a killed part's log ends at the running test;
 - the machine facts (`lscpu`, `nproc --all`, `/proc/meminfo`, `uname -a` and
@@ -1486,10 +1502,10 @@ Each job uploads its artifacts, even after a failure:
 - Linux: `distributions-and-test-results`, the `.validation/` directory with
   JUnit XML per preflight group, distribution checksums and reports, and
   `numeric-runtime.json`.
-- Source tests: `source-tests-<k>-of-18` for each part, the `.validation/`
+- Source tests: `source-tests-<k>-of-22` for each part, the `.validation/`
   directory with `source-tests-<k>.xml`, the cross-check records and
   `numeric-runtime.json`.
-- Installed tests: `installed-test-results-<k>-of-18` for each part, the
+- Installed tests: `installed-test-results-<k>-of-22` for each part, the
   `.validation/` directory with the built distributions, `installed-tests.xml`,
   `shard.json`, `installed-origins.json`, `suite-file-hashes.json`, the license
   report and the cross-check records.
