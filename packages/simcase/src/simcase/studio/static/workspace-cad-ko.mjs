@@ -838,6 +838,18 @@ const IMPORT_REASONS = {
   // the reader found no B-rep solid; a file of surfaces, wires, triangles (tessellated AP242) or annotations only
   empty: () => ['the file holds no solid. It may hold only surfaces, wires, triangle meshes or annotations; export the part from its CAD program as a solid (a B-rep solid model)',
     '파일에 솔리드가 없습니다. 곡면, 선, 삼각형 메시나 주석만 담고 있을 수 있습니다. 원래 CAD 프로그램에서 부품을 솔리드(B-rep 솔리드 모델)로 내보내세요'],
+  // version 16 sections 4.4 and 9: faces of the file share edges three or more times (a fill or construction face
+  // on a solid's edges), so no solid could be made; params {edges_over_two, faces (the format's face numbers, at most 20)}
+  nonmanifold: p => {
+    const n = Number.isInteger(p.edges_over_two) && p.edges_over_two > 0 ? p.edges_over_two : null;
+    const faces = Array.isArray(p.faces) ? p.faces.filter(f => Number.isInteger(f) || typeof f === 'string') : [];
+    const shown = faces.slice(0, 5).map(f => '#' + f).join(', '), more = faces.length > 5 ? faces.length - 5 : 0;
+    const fe = faces.length ? `; faces ${shown}${more ? ` and ${more} more` : ''}` : '', fk = faces.length ? `, 면 ${shown}${more ? ` 외 ${more}개` : ''}` : '';
+    const ee = n ? ` (${n} edge${n === 1 ? '' : 's'} used by three or more faces${fe})` : faces.length ? ` (${fe.slice(2)})` : '';
+    const ek = n ? `(세 면 이상이 쓰는 모서리 ${n}개${fk})` : faces.length ? `(${fk.slice(2)})` : '';
+    return [`the file has a face that shares edges with the solid${ee}, so no solid could be made. Remove the extra face, often a fill or construction face, in the CAD program that wrote the file`,
+      `파일에 솔리드와 모서리를 나눠 쓰는 면이 있어${ek} 솔리드를 만들 수 없습니다. 파일을 쓴 CAD 프로그램에서 덧붙은 면(흔히 채움면이나 작도면)을 지우세요`];
+  },
   item: p => p.import
     // stage 7c section 1.4: a replaced file that numbers its solids differently
     ? [`the new file has no solid ${p.item} at the placement ${p.import} reads: it numbers its solids differently. ${replaceCandidates(p)[0]}`,
