@@ -1215,6 +1215,17 @@ async def model3d_section(request: Request):
     return exact_json(await run_in_threadpool(_reply, section_view, tree["doc"], tree.get("component"), axis, at))
 
 
+@router.get("/api/model3d/cad/materials")
+def model3d_cad_materials(temperature_k: float = 300.0):
+    """The physmat values a CAD material can take, each with its unit, source and temperature
+    (cad_library.library); a temperature law is evaluated at ``temperature_k``."""
+    from . import cad_library
+    try:
+        return cad_library.library(temperature_k)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @router.post("/api/model3d/cad/replay")
 async def model3d_cad_replay(request: Request):
     from . import cad_replay

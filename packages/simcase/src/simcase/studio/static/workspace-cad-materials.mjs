@@ -20,6 +20,7 @@ import {mountTransfers} from './workspace-cad-transfers.mjs';
 import {isTable,mountTableEditor,TABLE_UNITS} from './workspace-cad-tables.mjs';
 import {unconfirmedRunText} from './workspace-cad-contacts.mjs';
 import {cadFaceLabel} from './workspace-cad-boundaries.mjs';
+import {mountLibraryPicker,libraryProperties} from './workspace-cad-library.mjs';
 
 // ---- bodies -----------------------------------------------------------------------------------------
 
@@ -263,9 +264,10 @@ const idText=text=>el('span',{translate:false},text);
  * label), ops (track A's workspace-cad-physics.mjs module; null: read-only), state (kept across renders:
  * {bodies: Set of selected bodies}), records (saved runs), settings (the run settings shown),
  * notice ({en, ko} of the last edit, or null), onNotice(notice, next) (kept by the caller for the
- * render of next), selection ({faces}: the face selection of the boundary editor).
+ * render of next), selection ({faces}: the face selection of the boundary editor), library (the
+ * physmat picker's loader, t => reply of GET /api/model3d/cad/materials; fetch by default).
  */
-export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,records=[],settings={},notice=null,onNotice=()=>{},selection={faces:[]},runPoint=null,runFresh=null,running=()=>false}){
+export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,records=[],settings={},notice=null,onNotice=()=>{},selection={faces:[]},runPoint=null,runFresh=null,running=()=>false,library=undefined}){
  state.bodies??=new Set();
  const root=el('div',{className:'cad-physics',id:'cad-physics'});
  const note=el('p',{role:'status',id:'cad-physics-note'});
@@ -278,7 +280,7 @@ export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,rec
   onNotice(typeof after==='function'?after(next):after,next);apply(next,label);
  };
  state.tables??=new Set();
- root.append(materialsSection(doc,{word,run,ops,state,say:t=>cadText(note,t)}),bodiesSection(doc,{word,run,ops,state}),interfacesSection(doc,reply,{word,run,ops}),
+ root.append(materialsSection(doc,{word,run,ops,state,say:t=>cadText(note,t),library}),bodiesSection(doc,{word,run,ops,state}),interfacesSection(doc,reply,{word,run,ops}),
   conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings,state,runPoint,runFresh,running}),note);
  if(!ops)for(const c of root.querySelectorAll('button,input,select'))if(!c.closest('#cad-results'))c.disabled=true;
  host.append(root);
@@ -288,7 +290,7 @@ export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,rec
 const PROPERTY_FIELDS=[['density','Density','밀도','kg/m³'],['specific_heat','Specific heat','비열','J/(kg·K)'],['electrical_conductivity','Electrical conductivity','전기 전도율','S/m']];
 // version 11 (cad_document_v11.md section 4): the elastic properties, after those of version 10
 const ELASTIC_FIELDS=[['young_modulus',"Young's modulus",'영률','Pa'],['poisson_ratio',"Poisson's ratio",'푸아송 비',''],['thermal_expansion','Thermal expansion coefficient','열팽창 계수','1/K']];
-function materialsSection(doc,{word,run,ops,state={tables:new Set()},say=()=>{}}){
+function materialsSection(doc,{word,run,ops,state={tables:new Set()},say=()=>{},library}){
  const box=el('section',{id:'cad-materials'},el('h3',{},word('Materials','재료')));
  const list=el('ul',{'aria-label':word('Materials','재료')});
  for(const m of doc.materials??[]){
@@ -339,9 +341,17 @@ function materialsSection(doc,{word,run,ops,state={tables:new Set()},say=()=>{}}
  const add=el('form',{id:'cad-material-add',className:'cad-dimensions'});
  const name=el('input',{type:'text',required:true,maxLength:80,'aria-label':word('New material name','새 재료 이름'),placeholder:word('New material name','새 재료 이름')});
  const k=numberInput('',word('Thermal conductivity (W/(m·K))','열전도율 (W/(m·K))'));k.required=true;
+ const fromLibrary=el('div',{className:'cad-library'});
  add.append(name,' ',k,' W/(m·K) ',el('button',{},word('Add material','재료 추가')));
- add.onsubmit=e=>{e.preventDefault();run(()=>ops.addMaterial(doc,{name:name.value,thermal_conductivity:k.valueAsNumber}).doc,PHYSICS_LABELS.addMaterial(name.value));};
- box.append(list,add);
+ // a physmat material fills the name and conductivity (both still editable) and adds the other values
+ // it lists in the same history entry; the document keeps the numbers, not their source
+ const picker=mountLibraryPicker(fromLibrary,{word,state,version:doc.version,load:library,disabled:!ops,
+  pick:m=>{if(!m)return;name.value=m.name.replace(/^physmat:/,'');k.value=String(m.properties.thermal_conductivity.value);}});
+ add.onsubmit=e=>{e.preventDefault();const m=picker.picked();
+  run(()=>{const made=ops.addMaterial(doc,{name:name.value,thermal_conductivity:k.valueAsNumber});let d=made.doc;
+   if(m)for(const [key,value] of libraryProperties(m,doc.version).set)d=ops.setMaterialProperty(d,made.id,key,value);
+   state.library.name='';return d;},PHYSICS_LABELS.addMaterial(name.value));};
+ box.append(list,fromLibrary,add);
  return box;
 }
 
