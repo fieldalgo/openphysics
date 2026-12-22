@@ -1682,7 +1682,7 @@
    "title": "An air box around two instances placed apart: volume and contact areas exact",
    "contract": "v16 6.1 (planned: assembly regions), 6.3; version 13 sections 4 and 7",
    "setup": {
-    "registered_against": "claude/cad8-prep-grammar 096093fc3 (cad_document_v16.md section 6.1, 'Planned: an enclosure around an assembly')",
+    "registered_against": "claude/cad8-prep-grammar 096093fc3 (cad_document_v16.md section 6.1, 'Planned: an enclosure around an assembly'); pair order from 1e1d7ab7e",
     "parts": {
      "partdef1": "the stage 7a fixture plate (cad_assembly_cases.json fixtures.plate: 20 x 10 x 5 mm, x 0 to 20, y 0 to 10, z 0 to 5)"
     },
@@ -1712,6 +1712,7 @@
    },
    "expect": {
     "region_body": "named <enclosure id>:<body id>, its faces <enclosure id>:<body id>/<enclosure id>/x_low ... z_high",
+    "pair_order": "body order: every instance body, then the region bodies in regions order (1e1d7ab7e); <region> is the region's qualified body id, so a contact tag reads ~inst1:body3|<region>",
     "bbox_mm": {
      "value": [
       [
@@ -1734,8 +1735,8 @@
     "contacts": [
      {
       "between": [
-       "region",
-       "inst1:body3"
+       "inst1:body3",
+       "<region>"
       ],
       "area_mm2": {
        "value": 700.0,
@@ -1745,8 +1746,8 @@
      },
      {
       "between": [
-       "region",
-       "inst2:body3"
+       "inst2:body3",
+       "<region>"
       ],
       "area_mm2": {
        "value": 700.0,
@@ -1774,7 +1775,7 @@
    "title": "Two instances touching face to face: the region touches 650 mm2 of each, they share 50 mm2",
    "contract": "v16 6.1 (planned), 6.3; version 13 section 7",
    "setup": {
-    "registered_against": "claude/cad8-prep-grammar 096093fc3 (cad_document_v16.md section 6.1, 'Planned: an enclosure around an assembly')",
+    "registered_against": "claude/cad8-prep-grammar 096093fc3 (cad_document_v16.md section 6.1, 'Planned: an enclosure around an assembly'); pair order from 1e1d7ab7e",
     "parts": {
      "partdef1": "the stage 7a fixture plate (cad_assembly_cases.json fixtures.plate: 20 x 10 x 5 mm, x 0 to 20, y 0 to 10, z 0 to 5)"
     },
@@ -1835,8 +1836,8 @@
      },
      {
       "between": [
-       "region",
-       "inst1:body3"
+       "inst1:body3",
+       "<region>"
       ],
       "area_mm2": {
        "value": 650.0,
@@ -1846,8 +1847,8 @@
      },
      {
       "between": [
-       "region",
-       "inst2:body3"
+       "inst2:body3",
+       "<region>"
       ],
       "area_mm2": {
        "value": 650.0,
@@ -1871,7 +1872,7 @@
    "title": "A turned rod: the region's box is the placed cylinder's exact box, not the turned box's box",
    "contract": "v16 6.1 (planned: 'not the box of a turned box'); version 13 section 4",
    "setup": {
-    "registered_against": "claude/cad8-prep-grammar 096093fc3 (cad_document_v16.md section 6.1, 'Planned: an enclosure around an assembly')",
+    "registered_against": "claude/cad8-prep-grammar 096093fc3 (cad_document_v16.md section 6.1, 'Planned: an enclosure around an assembly'); pair order from 1e1d7ab7e",
     "parts": {
      "partdef1": "a rod: a circle of radius 5 mm at the origin on XY extruded 20 mm (z 0 to 20)"
     },
@@ -1935,8 +1936,8 @@
     "contacts": [
      {
       "between": [
-       "region",
-       "inst1:body3"
+       "inst1:body3",
+       "<region>"
       ],
       "area_mm2": {
        "value": 785.398163397,
@@ -1960,7 +1961,7 @@
    "title": "A plate turned 45 degrees about z: the region's box from the placed corners",
    "contract": "v16 6.1 (planned); version 13 section 4",
    "setup": {
-    "registered_against": "claude/cad8-prep-grammar 096093fc3 (cad_document_v16.md section 6.1, 'Planned: an enclosure around an assembly')",
+    "registered_against": "claude/cad8-prep-grammar 096093fc3 (cad_document_v16.md section 6.1, 'Planned: an enclosure around an assembly'); pair order from 1e1d7ab7e",
     "parts": {
      "partdef1": "the stage 7a fixture plate (cad_assembly_cases.json fixtures.plate: 20 x 10 x 5 mm, x 0 to 20, y 0 to 10, z 0 to 5)"
     },
@@ -2013,8 +2014,8 @@
     "contacts": [
      {
       "between": [
-       "region",
-       "inst1:body3"
+       "inst1:body3",
+       "<region>"
       ],
       "area_mm2": {
        "value": 700.0,
