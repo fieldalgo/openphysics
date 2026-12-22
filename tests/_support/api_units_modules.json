@@ -97,6 +97,7 @@
       "galerkin.hyperelasticity3d",
       "galerkin.plasticity3d",
       "galerkin.chaboche_plasticity3d",
+      "galerkin.drucker_prager3d",
       "galerkin.finite_strain_plasticity3d",
       "galerkin.explicit_dynamics3d"
     ],
