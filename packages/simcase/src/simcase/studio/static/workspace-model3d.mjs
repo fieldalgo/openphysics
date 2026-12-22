@@ -805,7 +805,10 @@ export function model3dSequenceHeading(doc,records){
  * cut's temperatures often cluster mid-range, where a light-centred map reads as white).
  */
 const MAP_STOPS=[[0.231,0.298,0.753],[0.100,0.600,0.850],[0.200,0.720,0.400],[0.950,0.800,0.200],[0.920,0.450,0.120],[0.706,0.016,0.150]];
+/** The colour of a node the map has no value for (NaN: the potential of an insulating body), a neutral grey. */
+export const NO_VALUE_COLOR=Object.freeze([0.62,0.62,0.62]);
 export function temperatureColor(t,tmin,tmax){
+ if(!Number.isFinite(t))return [...NO_VALUE_COLOR];
  const u=tmax>tmin?Math.min(1,Math.max(0,(t-tmin)/(tmax-tmin))):0.5,n=MAP_STOPS.length-1,x=u*n,i=Math.min(n-1,Math.floor(x)),f=x-i;
  return MAP_STOPS[i].map((c,k)=>Number((c+(MAP_STOPS[i+1][k]-c)*f).toFixed(3)));
 }
