@@ -656,7 +656,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "1.8e-3, 2.5e-3, 4.7e-3"
 - **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K2; Check: Hertz: a rigid sphere R = 0.1 m pressed to δ = 2.5e-4 m into a graded quarter block (E = 1e6 Pa, ν = 0.3) at h_min = a/3, a/6, a/12; Criterion: a: force at δ/2 and δ within 5 % on the finest mesh; b: decreasing with refinement; d: energy ≤ 2e-3 of W_s; Measured: a: **registered, not met**, +11.7 % and +10.5 % on the finest mesh; b: +29.6, +20.1, +11.7 % (δ/2) and +15.2, +11.4, +10.5 % (δ), decreasing; c (reported): contact radius 1.10, 0.78, 0.95 a; d: 2.9e-8
-  - **Cause:** "The cause is not established."
+  - **Cause:** "The finite block gives about half: +4.6 % at δ."
   - **Next action:** not documented
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "+11.7 % and +10.5 % on the finest mesh"
 - **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K4; Check: a block 0.1 × 0.1 × 0.05 m (E = 1e7 Pa) sliding at 1 m/s on a plane, μ = 0.3, gravity ramped over 0.05 s; Criterion: a: stop time and distance within 1 %; b: D_f within 1 % of ½mv₀²; c: energy ≤ 1e-3; d: drift after the stop ≤ 1e-3; Measured: a: **registered, not met**, +14.5 %, +1.45 %; b: +0.42 %; c: **registered, not met**, 4.2e-3; d: 7.9e-5
@@ -675,7 +675,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "its contact nodes open after 47 steps, a growth of 5.8 decades"
   - **Next action:** not documented
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "the stated fit window is empty"
-- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K11; Check: cost; Criterion: see below; Measured: non-slow contact tests 4 s; slow: **registered, not met**, about 33 min of process time against 20 min; K2 finest 17.1 min against 12
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): K11; Check: cost; Criterion: see below; Measured: non-slow contact tests 4 s; slow: **registered, not met**, about 33 min of process time against 20 min; K2 finest 17.1 min against 12; post hoc, with the finest K1 and K2 runs moved to a study, the three files take 8.4 min
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "about 33 min of process time against 20 min"
