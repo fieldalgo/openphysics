@@ -102,7 +102,19 @@ Not taken: sections whose axes are not principal (Iyz ≠ 0), and sections whose
 - `applied_force` and `applied_moment`, the nodal loads given;
 - `strain_energy`, ∫ (N²/EA + V²/κGA + T²/GJ + M²/EI)/2;
 - `normal_stress(member, section_points=None)`, which returns σ = N/A − Mz y/Iz + My z/Iy at each station and
-  section point.
+  section point;
+- `largest_normal_stress(member, section_points=None)`, which returns (σ, x, point index) of the largest |σ| along the
+  member. Under uniform member loads σ at a section point is a quadratic in x, so it is evaluated at both ends and at
+  the vertex: the result is exact, not the largest at the stations;
+- `station_displacement` and `station_rotation` (M, S, 3) in global axes: the element's exact displacement and
+  rotation at the stations, integrated from the member's end values (a released end's own unknowns) and its section
+  forces: u' = N/EA + αΔT, φ' = T/GJ, θ' = M/EI plus the thermal curvature, w' = θ + V/κGA. Nodal displacements
+  alone miss the deflection inside a member: a simply supported beam of one member under a uniform load has zero
+  nodal deflection, and its midspan station gives 5wL⁴/384EI + wL²/8κGA. A truss bar has no rotation field
+  (zeros) and a linear transverse displacement.
+
+`member_axes(nodes, members)` returns the (M, 3, 3) axes the solves use, as `FrameResult.frame` reports them,
+without solving; a load q_local in local axes is `R.T @ q_local` in global axes.
 
 Section forces come from each member's end forces and the exact statics of its line load, so they are exact within
 the member. Shear stresses are not reported.

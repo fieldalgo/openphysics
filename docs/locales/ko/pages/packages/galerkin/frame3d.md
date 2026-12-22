@@ -93,7 +93,17 @@ r.reaction_force[0], r.reaction_moment[0]
 - 고정·지정 성분의 `reaction_force`와 `reaction_moment` (N, 3);
 - 준 절점 하중 `applied_force`와 `applied_moment`;
 - `strain_energy` ∫ (N²/EA + V²/κGA + T²/GJ + M²/EI)/2;
-- `normal_stress(member, section_points=None)`: 각 지점과 단면점에서 σ = N/A − Mz y/Iz + My z/Iy를 돌려줍니다.
+- `normal_stress(member, section_points=None)`: 각 지점과 단면점에서 σ = N/A − Mz y/Iz + My z/Iy를 돌려줍니다;
+- `largest_normal_stress(member, section_points=None)`: 부재를 따라 |σ|가 가장 큰 값의 (σ, x, 단면점 번호)를
+  돌려줍니다. 균일 부재 하중에서 한 단면점의 σ는 x의 이차식이므로 양 끝과 꼭짓점에서 계산합니다. 그래서 지점에서의
+  최대가 아니라 정확한 최대입니다;
+- `station_displacement`, `station_rotation` (M, S, 3), 전역 축: 지점에서 요소의 정확한 변위와 회전. 부재의 끝값(해제한
+  끝은 그 끝의 미지수)과 단면력에서 적분합니다: u' = N/EA + αΔT, φ' = T/GJ, θ' = M/EI + 열 곡률, w' = θ + V/κGA.
+  절점 변위만으로는 부재 안의 처짐을 놓칩니다. 부재 하나로 된 단순 지지 보에 균일 하중을 주면 절점 처짐은 0이고,
+  가운데 지점이 5wL⁴/384EI + wL²/8κGA를 줍니다. 트러스 부재에는 회전 장이 없고(0), 가로 변위는 선형입니다.
+
+`member_axes(nodes, members)`는 풀지 않고 풀이가 쓰는 (M, 3, 3) 축을 `FrameResult.frame`과 같게 돌려줍니다. 국소 축의
+하중 q_local은 전역 축에서 `R.T @ q_local`입니다.
 
 단면력은 부재의 끝단력과 선 하중의 정확한 정역학에서 나오므로 부재 안에서 정확합니다. 전단 응력은 보고하지 않습니다.
 
