@@ -51,6 +51,7 @@
 | 최저차 Nédélec 사면체 위 3D 선형 정자기(공개 SI 표면이 들어오기 전까지 내부 모듈): 트리–코트리 게이지, 자속 벽과 자기 벽, 영역별 `mu_r`, 직류 전도(단자 또는 고리 절단면)나 `curl(Pi T)`로 만든 발산 0 원천, 쇄교·에너지 두 경로로 확인한 H 단위 인덕턴스 행렬 | `galerkin.magnetostatics3d.solve_magnetostatics_3d`, `inductance_matrix_3d` | [계약과 검증](magnetostatics_3d.md) | — |
 | 최저차 Nédélec 사면체 위 3D 시간 조화 와전류(A*–V; 내부 모듈, `exp(+j omega t)`): 전압 구동 고체 도체나 인가 벽 장, 임피던스 행렬 `Z = R + j omega L`, 손실과 B; 게이지 트리는 공기만 지남 | `galerkin.eddy_current3d.solve_eddy_current_3d` | [계약과 검증](eddy_current_3d.md) | — |
 | 최저차 Nédélec 사면체 위 3D 과도(시간 영역) 와전류(A*; 내부 모듈): 정지 상태에서 BDF2 또는 후진 Euler, 전압·전류 구동 고체 도체, 저항을 가진 전류·전압 구동 연선 코일, 시간에 따라 바뀌는 벽 장; 장·전류·전압·손실·에너지 시계열 | `galerkin.transient_eddy_current3d.solve_transient_eddy_current_3d` | [계약과 검증](transient_eddy_current_3d.md) | — |
+| 3D 과도 와전류와 함께 푸는 집중 소자 회로(R, L, C, 전원, 다이오드, 시각이 정해진 스위치; 내부 모듈): Nédélec 엔진의 연선 코일과 고체 도체 | `galerkin.circuit_eddy_current3d.solve_circuit_eddy_current_3d` | [계약과 검증](circuit_eddy_current_3d.md) | — |
 | 축대칭 시간 조화 와전류(`A_phi`, 전체 회전): 도체 판·원통·고리 위 동축 감은 선 코일의 임피던스 행렬 `Z = R - i omega L`, 유도 전류 밀도, 손실, 에너지 | `galerkin.eddy_current_axisymmetric.coil_impedance_matrix`, `solve_axisymmetric_eddy_current` | [계약과 검증](eddy_current_axisymmetric.md) | — |
 | 2D 과도(시간 영역) 와전류, 평면 `A_z`와 축대칭 `A_phi`: 정지 상태에서 BDF2 또는 후진 Euler, 시간 변화 자속벽과 전류·전압 구동 평면 도체, 권선 저항을 가진 전류·전압 구동 권선 코일; 장·전류·전압·손실·에너지 시계열 | `galerkin.transient_eddy_current.solve_transient_eddy_current`, `solve_transient_axisymmetric_eddy_current` | [계약과 검증](transient_eddy_current.md) | — |
 | 2D 과도 와전류와 함께 푸는 집중 소자 회로(R, L, C, 전압원, 전류원): 길이를 가진 평면 권선과 고체 도체, 축대칭 코일; 소자별 전류·전압·전력·에너지 시계열 | `galerkin.circuit_eddy_current.Circuit`, `solve_circuit_eddy_current`, `solve_circuit_axisymmetric_eddy_current` | [계약과 검증](circuit_eddy_current.md) | — |
@@ -232,6 +233,7 @@ src/galerkin/
   circuit_eddy_current.py # lumped circuits (R, L, C, sources) coupled to 2D transient eddy currents
   rotating_machine.py # 2D rotating machines: sliding circle, magnets, windings, torque
   circuit_rotating_machine.py # lumped circuits coupled to a 2D rotating machine
+  circuit_eddy_current3d.py # lumped circuits coupled to 3D transient eddy currents (internal)
   induction_heating.py       # axisymmetric eddy-current loss -> steady heat, one way
   electrostatics3d.py # 3D electrostatics on tetrahedra and the capacitance matrix in F
   _electrostatics_common.py # Conductor, gauge and permittivity inputs the 2D and 3D electrostatics share (package-private)
@@ -479,6 +481,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [2D 회전기: 회전자가 도는 토크·역기전력·코깅과 검증](rotating_machine.md).
 
 [2D 회전기와 회로의 결합: 부호, 시간 간격과 피치, 검증](circuit_rotating_machine.md).
+
+[3D 과도 와전류와 회로의 결합: 가지, 비용, 검증](circuit_eddy_current_3d.md).
 
 [유도 가열: 축대칭 와전류 손실 밀도를 정상 열원으로, 검증](induction_heating.md).
 

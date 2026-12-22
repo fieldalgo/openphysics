@@ -518,7 +518,7 @@ NGSolve is stored-only and has no value records yet. basix (`fenics-basix`) is s
 | `devsim` | stored | Separate generation environment, with scipy-openblas32; one value record (`tests/galerkin/reference_values/devsim/devsim_erf_diode_1d.json`); the tracked generator beside it is its only importer |
 | `vtk` | stored | Separate generation environment; three value records (`tests/simcase/reference_values/vtk/exodus_simcase_files.json`, `exodus_foreign_files.json`, `vtu_written_by_vtk.json`); no tracked importer |
 | `netCDF4` | stored | Separate generation environment, with vtk and meshio; one value record (`tests/simcase/reference_values/vtk/exodus_foreign_files.json`); no tracked importer |
-| `getdp` | stored | Separate program (GPL), run outside this repository; one value record (`tests/galerkin/reference_values/getdp/circuit_half_solenoid.json`); no tracked importer |
+| `getdp` | stored | Separate program (GPL), run outside this repository; two value records (`circuit_half_solenoid.json` and `circuit_wire_3d.json` in `tests/galerkin/reference_values/getdp/`); no tracked importer |
 | `ngspice` | stored | Separate program, run outside this repository; one value record (`tests/galerkin/reference_values/ngspice/circuit_transformer.json`); no tracked importer |
 
 The static zone check reads git-tracked Python source without importing it.
