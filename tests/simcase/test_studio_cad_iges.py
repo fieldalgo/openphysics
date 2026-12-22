@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-from cad_iges_cards import box, sewn_box  # noqa: E402
+from cad_iges_cards import assembly, box, sewn_box  # noqa: E402
 
 from simcase.studio import cad_replay  # noqa: E402
 
@@ -62,6 +62,8 @@ def test_a_box_lists_as_one_solid_named_by_its_186(worker):
     # names keeps --step-list's meaning: the product names along the solid's path, as many as its occurrence
     assert isinstance(solid["names"], list) and all(isinstance(n, str) for n in solid["names"])
     assert len(solid["names"]) == len(solid["occurrence"])
+    # outside every product of the file: the restatement's own root is not listed (version 7 section 4's shape)
+    assert (solid["occurrence"], solid["names"]) == ([], [])
     assert solid["unit"] == "mm"
     assert solid["measure"]["volume"] == pytest.approx(20 * 10 * 5, rel=1e-12)
     assert solid["measure"]["area"] == pytest.approx(2 * (20 * 10 + 10 * 5 + 5 * 20), rel=1e-12)
@@ -186,3 +188,54 @@ def test_a_body_sewn_from_trimmed_surfaces_keeps_the_translation_s_numbers(worke
     result = cad_replay.replay(document(text, solid["item"], solid["occurrence"]))
     assert result["ok"], result
     assert result["bodies"][0]["measure"]["volume"] == pytest.approx(1000.0, rel=1e-12)
+
+
+def _box_of(measure):
+    return tuple(measure["bbox"]["min"]), tuple(measure["bbox"]["max"])
+
+
+def test_an_assembly_lists_each_solid_under_its_de_and_the_file_s_products(worker):
+    """Two 186 boxes in subfigures (308) placed by instances (408) in a group (402 form 7, "Fixture"), the peg
+    placed twice, and a third box in no group. Each solid is listed under its own 186 DE, with the product
+    names and child positions of the file's own tree: the restatement's root product is left out, so the
+    loose box has occurrence [] and names [] (coordinator's decision, 2026-12-22)."""
+    text, made = assembly()
+    reply = iges_list(worker, text)
+    assert reply["ok"], reply
+    listed = {_box_of(s["measure"]): s for s in reply["solids"]}
+    expected = {made["boxes"]["plate"]: (made["plate"], ["Fixture", "Plate"]),
+                made["boxes"]["peg 1"]: (made["peg"], ["Fixture", "Peg"]),
+                made["boxes"]["peg 2"]: (made["peg"], ["Fixture", "Peg"]),
+                made["boxes"]["loose"]: (made["loose"], [])}
+    want = {(tuple(map(float, lo)), tuple(map(float, hi))): v for (lo, hi), v in expected.items()}
+    assert set(listed) == set(want), listed.keys()
+    for where, (item, names) in want.items():
+        s = listed[where]
+        assert (s["item"], s["names"], s["naming"], s["closed"]) == (item, names, "de", True)
+        assert len(s["occurrence"]) == len(names)
+    # the plate and both pegs hang under the one fixture, at three different child positions
+    fixed = [listed[w]["occurrence"] for w, (_, names) in want.items() if names]
+    assert len({o[0] for o in fixed}) == 1 and len({tuple(o) for o in fixed}) == 3
+
+
+def test_each_listed_occurrence_of_an_assembly_imports_that_solid(worker):
+    """The round trip: a document importing a solid by the item and occurrence the listing gave replays that
+    solid, where the listing placed it. The two placements of the one peg tell occurrences apart."""
+    text, _ = assembly()
+    for s in iges_list(worker, text)["solids"]:
+        result = cad_replay.replay(document(text, s["item"], s["occurrence"], name="fixture.igs"))
+        assert result["ok"], (s["item"], s["occurrence"], result)
+        [body] = result["bodies"]
+        for got, want in zip(_box_of(body["measure"]), _box_of(s["measure"])):
+            assert got == pytest.approx(want, abs=1e-9)
+        assert body["measure"]["volume"] == pytest.approx(s["measure"]["volume"], rel=1e-12)
+        assert body["measure"]["faces"] == s["faces"] == 6
+
+
+def test_an_occurrence_no_solid_has_is_refused_as_the_document_wrote_it(worker):
+    """An import of the peg at a child position the fixture does not have is refused with the occurrence
+    the document gave, not the restatement's path with its root."""
+    text, made = assembly()
+    result = cad_replay.replay(document(text, made["peg"], [0, 7], name="fixture.igs"))
+    assert (result["ok"], result["code"]) == (False, "CAD_IMPORT"), result
+    assert result["params"]["occurrence"] == [0, 7]
