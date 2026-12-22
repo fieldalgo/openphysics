@@ -579,9 +579,21 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -
     };
     // Repair once with the fixed options (section 4); a valid result is accepted.
     let options = kernel::RepairOptions { gap: GAP_MM, patch_holes: false, heal_first: true };
-    let (repaired_body, report) = kernel::repair(&body, &options).map_err(|_| invalid(failed.clone(), message.clone()))?;
+    let (repaired_body, report) = match kernel::repair(&body, &options) {
+        Ok(done) => done,
+        Err(_) => {
+            // the checks of the body kept here (a snap may have moved vertices since `failed`)
+            if diagnose(&checks(&body).0, &body, &face_origin, "as read or snapped") {
+                return Ok(Imported { body, face_origin, repaired: json!({"diagnostic_invalid": true}) });
+            }
+            return Err(invalid(failed.clone(), message.clone()));
+        }
+    };
     let (still, after) = checks(&repaired_body);
     if !still.is_empty() {
+        if repaired_body.face_count() == face_origin.len() && diagnose(&still, &repaired_body, &face_origin, "after repair") {
+            return Ok(Imported { body: repaired_body, face_origin, repaired: json!({"diagnostic_invalid": true}) });
+        }
         return Err(invalid(still, after));
     }
     // Repair keeps the faces of the body it repairs, in order, unless it rebuilt them; the STEP
@@ -601,6 +613,51 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -
         },
     });
     Ok(Imported { body: repaired_body, face_origin, repaired })
+}
+
+/// DIAGNOSTIC, never land. With this variable set, an imported body that fails only SMLib's own check is
+/// let through, and what it fails is printed to stderr, one JSON object a line.
+const DIAGNOSE_ENV: &str = "OPENPHYSICS_CAD_DIAG_INVALID";
+
+/// Whether to let `body` through although `failed` names failed checks: only with [`DIAGNOSE_ENV`] set and
+/// when SMLib's check is the only one that fails. Prints the whole check, then the tests each face (with
+/// its loops) and each edge (with its vertices) fails when the kernel checks that entity alone. A test of
+/// the body as a whole appears only in the first; the lines of an entity give no test the whole check has
+/// not run, but may repeat one failure for each entity it touches.
+fn diagnose(failed: &[&str], body: &kernel::Body, face_origin: &[u64], stage: &str) -> bool {
+    use solidcraft_smlib::CheckLevel::All;
+    if std::env::var_os(DIAGNOSE_ENV).is_none() || failed != ["smlib"] {
+        return false;
+    }
+    let Ok(brep) = body.smlib() else { return false };
+    let lines = |text: &str| text.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect::<Vec<_>>();
+    match brep.check(All) {
+        Ok(r) => eprintln!("{}", json!({"diag": "body", "stage": stage, "failures": r.failures, "tests": lines(&r.text)})),
+        Err(e) => eprintln!("{}", json!({"diag": "body", "stage": stage, "error": e.to_string()})),
+    }
+    for f in 0..body.face_count() {
+        let row = json!({"diag": "face", "face": f, "step_face": face_origin.get(f), "surface": crate::faces::surface(body, f)});
+        report(row, brep.check_local(&[f], &[], All).map(|r| (r.failures, lines(&r.text))).map_err(|e| e.to_string()));
+    }
+    for e in 0..body.edge_count() {
+        let curve = body.edge_curve(e).map(|c| format!("{:?}", c.kind()));
+        let row = json!({"diag": "edge", "edge": e, "faces": body.topology().edge_faces(e), "curve": curve});
+        report(row, brep.check_local(&[], &[e], All).map(|r| (r.failures, lines(&r.text))).map_err(|e| e.to_string()));
+    }
+    true
+}
+
+/// One entity's line of [`diagnose`]: printed only when its check fails or cannot run.
+fn report(mut row: Value, found: Result<(usize, Vec<String>), String>) {
+    match found {
+        Ok((0, _)) => return,
+        Ok((failures, tests)) => {
+            row["failures"] = json!(failures);
+            row["tests"] = json!(tests);
+        }
+        Err(e) => row["error"] = json!(e),
+    }
+    eprintln!("{row}");
 }
 
 // ---- Open shells and face sets (cad_document_v16.md section 4.4) ------------------------------
