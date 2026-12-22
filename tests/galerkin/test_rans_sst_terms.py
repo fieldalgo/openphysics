@@ -88,6 +88,33 @@ def test_terms_do_not_depend_on_the_units(length, time, tolerance):
     assert np.max(np.abs(new.g_source * root - base.g_source) / size) <= tolerance
 
 
+@pytest.mark.parametrize("length, time", [(2.0 ** 10, 1.0), (2.0 ** -10, 1.0), (1.0, 2.0 ** 10), (1.0, 2.0 ** -10)])
+def test_complex_step_derivatives_do_not_depend_on_the_units(length, time):
+    """The derivatives by an unscaled complex step are bit-identical for powers of two. Slopes below 1e-250 are left
+    out: times the step 1e-30 and the products inside the model they fall into the subnormal numbers."""
+    q = _points()
+    g, dg = q["w"] ** -0.5, -0.5 * (q["w"] ** -1.5)[:, None] * q["dw"]
+    fields = {"k": q["k"], "g": g, "dk": q["dk"], "dg": dg, "S": q["S"], "Om": q["Om"]}
+    root = np.sqrt(time)
+    units = {"k": length ** 2 / time ** 2, "g": root, "dk": length / time ** 2, "dg": root / length, "S": 1 / time,
+             "Om": 1 / time}
+    results = {"eddy_viscosity": length ** 2 / time, "k_production": length ** 2 / time ** 3,
+               "k_destruction": length ** 2 / time ** 3, "f1": 1.0, "f2": 1.0, "g_source": 1 / root}
+
+    def slopes(scale, which):
+        a = {n: v * scale.get(n, 1.0) for n, v in fields.items()}
+        a[which] = a[which] + 1e-30j
+        ll, tt = (length, time) if scale else (1.0, 1.0)
+        out = sst_terms(a["k"], a["g"], a["dk"], a["dg"], a["S"], a["Om"], q["d"] * ll, q["nu"] * ll ** 2 / tt,
+                        g * scale.get("g", 1.0))
+        return {n: np.imag(getattr(out, n)) * scale.get(which, 1.0) / (results[n] if scale else 1.0) for n in results}
+    for which in fields:
+        base, new = slopes({}, which), slopes(units, which)
+        for name in results:
+            resolved = (np.abs(base[name]) > 1e-250) | (np.abs(new[name]) > 1e-250)
+            assert np.array_equal(base[name][resolved], new[name][resolved]), (which, name)
+
+
 def test_complex_step_derivatives_match_differences():
     q = _points()
     g, dg = q["w"] ** -0.5, -0.5 * (q["w"] ** -1.5)[:, None] * q["dw"]
