@@ -10,9 +10,11 @@
   boundary, ∫ σ n ds with σ = −p I + μ (∇u + ∇uᵀ) and n outward, from the P2 velocity and the P1 pressure on the
   edges (3-point Gauss): planar per metre of depth; axisymmetric its axial component over the revolution (2π r ds).
   It is approximate at a given mesh: for Stokes the record states how far the forces and the body force are from
-  balance (``equilibrium``), and the page says so beside the table (amendment A3.1's fallback: a nodal-residual
-  force balanced to rounding but did not meet its convergence gate).
-- Each field's physical scale (``scale``, amendment A3.3): for the velocity fields the larger of the largest speed and
+  balance (``equilibrium``), and the page says so beside the table. (A force from the nodal residuals, with each
+  corner shared, balances to rounding; it was not adopted because, where an inlet meets a wall, neither it nor the
+  direct integral converges as the mesh is refined, and it was not closer to a fine-mesh value at every size.)
+- Each field's physical scale (``scale``, so that a field that is zero in theory and holds round-off only is not
+  drawn as a pattern): for the velocity fields the larger of the largest speed and
   the loads' speed f L² / μ and |t| L / μ (a fluid at rest has round-off speeds), μ U / L for the pressure (μ the
   largest viscosity, U the largest speed, L the domain's smallest extent); the page draws a field whose range is at
   most 1e-12 of it flat, as zero to round-off. The pressure's scale is the largest of μ U / L, |f| L and |t|.
@@ -85,7 +87,8 @@ def check_extra(document) -> dict:
         return {**out, "reynolds": None, "reynolds_note": "no estimate (the fluid gives no mass_density)"
                 if rho is None else "no estimate"}
     return {**out, "reynolds": float(rho) * max(speeds) * extent / float(mu),
-            "reynolds_note": "estimate ρ U L / μ: U the largest prescribed speed, L the smallest extent of the domain"}
+            "reynolds_note": "estimate ρ U L / μ of the background material: U the largest prescribed speed, L the "
+                             "smallest extent of the domain"}
 
 
 def _owner_and_midpoints(arrays):
@@ -113,7 +116,7 @@ def _materials(result, arrays):
 def direct_forces(result):
     """``(forces, parts)``: forces {name: (Fx, Fy)} on the fluid through each boundary name, ∫ σ n ds on its P2 edges
     (3-point Gauss), planar per metre of depth, axisymmetric with 2π r ds; and parts {(name, vertex): (Fx, Fy)}, the
-    same integral against the vertex's shape function over the name's edges at that vertex (A3.1's corner parts)."""
+    same integral against the vertex's shape function over the name's edges at that vertex (the corner parts a nodal-residual force would share)."""
     a = result.arrays()
     x, tris = a["node_coordinates"], a["triangles"]
     u, p = a["velocity"], a["pressure"]
@@ -157,8 +160,8 @@ def direct_forces(result):
 
 def equilibrium(result, forces) -> dict | None:
     """Stokes: the sum of the boundary forces plus the body force over the fluid, against the largest boundary force
-    (the direct integral does not balance exactly at a given mesh; amendment A3.1). None for Navier–Stokes, whose
-    boundary forces also balance the net momentum flux."""
+    (the direct integral does not balance exactly at a given mesh). None for Navier–Stokes: no balance is
+    computed there, because the momentum flux through the boundaries would have to be added."""
     if result.physics_type == "flow.navier_stokes2d":
         return None
     a = result.arrays()
@@ -185,7 +188,7 @@ def record(result) -> dict:
     axisymmetric = result.axisymmetric
     comps = ["r", "z"] if axisymmetric else ["x", "y"]
     nodal = np.asarray(vel[:n], float)
-    # each field's physical scale (amendment A3.3): a field whose range is round-off is drawn flat against it
+    # each field's physical scale: a field whose range is round-off is drawn flat against it
     speed = float(np.hypot(vel[:, 0], vel[:, 1]).max()) if len(vel) else 0.0
     extent = float(min(np.ptp(x[:, 0]), np.ptp(x[:, 1])))
     mu = max(float(v) for v in result.solver_arguments["dynamic_viscosity"].values())
@@ -263,7 +266,9 @@ def record(result) -> dict:
                          "note": ("The forces are the stress integrated on each boundary's edges, which is approximate "
                                   "at a given mesh: " + (f"with the body force they balance to {balance['ratio']:.2g} "
                                                          "of the largest force." if balance and balance["ratio"] is not None
-                                                         else "they also balance the net momentum flux, not shown."))},
+                                                         else "no balance is computed for Navier–Stokes, because the "
+                                                              "momentum flux through the boundaries would have to be "
+                                                              "added."))},
             "balance": {"sum": total, "largest_inflow": inflow, "ratio": total / inflow if inflow else None,
                         "unit": rate_unit},
             "history": ({"title": "Nonlinear residual (normalized)", "values": list(s["newton_residuals"]),

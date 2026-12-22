@@ -12,7 +12,7 @@ export const ARROW_SPACING_PX=28;          // the arrow grid's spacing in screen
 export const STEP_OF_EDGE=0.25;            // a streamline step: a quarter of the median edge length
 export const MAX_STREAMLINE_STEPS=3000;
 export const BARYCENTRIC_TOLERANCE=1e-12;
-export const FLAT_OF_SCALE=1e-12;          // a field whose range is at most this share of its scale is round-off (A3.3)
+export const FLAT_OF_SCALE=1e-12;          // a field whose range is at most this share of its scale is round-off
 
 export const STRINGS=Object.freeze({
  en:Object.freeze({app:'2D physics',card_status:'Problem types on a 2D mesh',
@@ -170,7 +170,7 @@ export function fieldValues(record,name){
 }
 /** The drawing model of a field: its values, range, unit and title. A field whose range is at most FLAT_OF_SCALE of
  * the scale the record gives it (exactly zero in theory: Couette's u_y and pressure) is flat: drawn in one colour,
- * its colour bar reading zero, with a note giving the round-off's size (A3.3). */
+ * its colour bar reading zero, with a note giving the round-off's size. */
 export function fieldModel(record,name){
  const f=fieldSpec(record,name),values=fieldValues(record,name);
  let min=Infinity,max=-Infinity;for(const v of values){if(v<min)min=v;if(v>max)max=v;}

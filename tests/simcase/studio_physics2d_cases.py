@@ -211,12 +211,12 @@ def poiseuille_result():
         flow2d.solver_arguments = original
 
 
-# --------------------------------------------------------------------------- amendment A3.1 (post hoc; not the page's)
+# --------------------------------------------------------------------------- the nodal-residual force (post hoc; not the page's)
 
-"""The nodal-residual boundary force of amendment A3.1 (post hoc, 2026-12-22). It balanced to rounding and was exact
+"""The nodal-residual boundary force (a post hoc analysis, 2026-12-22). It balanced to rounding and was exact
 on Couette and Poiseuille, and the route's residual equals the engine's consistent reaction at a degree of freedom
 held by one name; but it was not closer to a fine-mesh reference than the direct integral at every size (the inlet's
-corner makes the wall shear singular), so by A3's own rule the page keeps the direct integral and says it is
+corner makes the wall shear singular), so by the rule written before it was computed the page keeps the direct integral and says it is
 approximate. Kept here as the analysis behind that decision."""
 import math  # noqa: E402
 
@@ -289,7 +289,7 @@ def a3_nodal_residuals(result, dofs=None, rule=None) -> dict:
 
 
 def a3_boundary_forces(result) -> dict:
-    """{"force": {name: (Fx, Fy)}, "direct": {name: (Fx, Fy)}, "body": (Fx, Fy)} (amendment A3.1, post hoc): each
+    """{"force": {name: (Fx, Fy)}, "direct": {name: (Fx, Fy)}, "body": (Fx, Fy)} (post hoc): each
     boundary degree of freedom's nodal residual goes to its name; at a vertex shared by several names (a corner),
     each name gets its direct traction integral against the vertex's shape function over its own edges, plus an equal
     share of the rest (the residual minus those direct parts). Every residual is handed out once, so the forces and
