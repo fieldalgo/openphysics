@@ -378,7 +378,11 @@ For Inconel 718, from 500 K to 800 K the c_p and k values rest on one source (Ag
 The paper places the onset of a phase transformation at 760 K on heating and the first DSC peak at
 823.15 K, and its equations end at 800 K. The second source is the aged condition, and it notes
 that aged material conducts about 2 % more. The k spread of 9.12 % is close to the class tolerance
-(10 %), and the second source is higher at all three temperatures.
+(10 %), and the second source is higher at all three temperatures. A transient heat run with this
+record covers 298-800 K: galerkin's transient heat solve takes k(T) as a `ThermalConductivityModel`
+over that range and refuses an initial or prescribed temperature outside it; it takes the volumetric
+heat capacity as a constant, so ρ c_p enters at one chosen temperature (the density is the 293 K
+constant). simcase's transient heat kinds read no library material.
 
 **Registered, not entered.** Each item keeps its numbers under `not_entered` in the data file:
 
