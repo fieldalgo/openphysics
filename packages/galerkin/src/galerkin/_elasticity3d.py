@@ -679,6 +679,8 @@ class ElasticEquilibrium:
         # accepted by a correction of at most _CORRECTION_LIMIT of the largest unknown; this
         # factorization is then built only when that is not accepted. A body that reaches further
         # than _REACH_LIMIT converges slowly and its factorization is cheap: it is factored here.
+        # A first solve still not converged at three fifths of the cap leaves too little for its correction
+        # and goes to the factorization there (stop_early); without the factorization it runs to the cap.
         # preconditioner="amg" changes only the preconditioner of that iteration (_amg.elastic_preconditioner,
         # built once per operator); which systems are iterated, and everything that decides, is the same.
         #
@@ -695,9 +697,10 @@ class ElasticEquilibrium:
             if getattr(self, "preconditioner", "diagonal") == "amg":
                 build = _amg_builder(mesh, reduced, held, None if bonds is None else groups)
                 self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=_CORRECTION_LIMIT,
-                                                       preconditioner=build)
+                                                       preconditioner=build, stop_early=not no_fallback)
             else:
-                self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=_CORRECTION_LIMIT)
+                self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=_CORRECTION_LIMIT,
+                                                       stop_early=not no_fallback)
         elif no_fallback:
             raise ValueError(_NO_FALLBACK.format(unknowns=unknowns, why="this system cannot be given to the "
                                                  "iteration (a spring interface, or parts joined by less than a face)"))

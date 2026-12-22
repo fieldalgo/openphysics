@@ -84,6 +84,8 @@ bonded and ten-node solves make against the element stresses) is solved by an it
    added, and the result is accepted when that correction changed no unknown by more than `1e-10` of
    the largest unknown. Up to three corrections; all solves of one right-hand side together take at
    most `ceil(100 n^(1/3))` iterations (2,980 at 26,460 unknowns, 4,298 at 79,380).
+   While the factorization below can follow, the first solve gets at most three fifths of that number:
+   one that needs more leaves its correction, which takes about as many iterations again, too few.
 
 The factorization of earlier releases is built once per operator, at the first of: a right-hand side
 whose iteration is not accepted; the iterations summed over the operator's right-hand sides passing
@@ -137,7 +139,9 @@ releases, before the reach was part of the rule):
 | Ten-node cantilever 3:1, 3.5:1 (two solves a call) | 3, 3.5 | 3,853, 3,713 in two solves, yes | 8.4, 5.5 | 16.7, 5.9 |
 
 Computing the reach (three nearest-neighbour searches) took 10 to 30 ms at 11,000 to 24,000 nodes, and counting the rigid parts 8 to 60 ms at 25,000 to 144,000 tetrahedra and about 2 s at two million (two tied bodies, 362,952 nodes). What the reach does not see still enters the
-iteration and, when it is not accepted, costs the iterations of the cap before the factorization:
+iteration and, when it is not accepted, costs up to the iterations of the cap before the factorization
+(three fifths of them when the first solve does not converge within that; the table above and the times
+below were measured before that limit, when such a solve ran to the cap):
 
 - a Poisson ratio toward 0.5. A 26,460-unknown cube is accepted at 0.40, 0.45 and 0.48 (1,257, 1,665
   and 2,510 of 2,980 iterations) and not at 0.49, where the solve took 11.0 s against 10.1 s;
