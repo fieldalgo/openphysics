@@ -197,3 +197,23 @@ def energy_residual(result):
         + np.einsum("sk,sk->s", result.coil_voltage, result.coil_current)
     work = np.trapezoid(supply, t)
     return float((work - result.magnetic_energy[-1] - np.trapezoid(result.joule_power, t)) / work)
+
+
+def work_residual(result):
+    """(source_work(T) - W(T) - int P dt) / source_work(T): the engine's own source work, the loss by the trapezoid."""
+    work = result.source_work[-1]
+    return float((work - result.magnetic_energy[-1] - np.trapezoid(result.joule_power, result.time)) / work)
+
+
+def scheme_integral(result, values):
+    """psi with c psi_k - w1 psi_{k-1} - w2 psi_{k-2} = values_k (psi_0 = 0), recomputed from the step rule: backward
+    Euler for the first ``backward_euler_steps`` steps (all of them under backward Euler), then BDF2."""
+    t = result.time
+    dt = t[1] - t[0]
+    psi = np.zeros_like(np.asarray(values, dtype=float))
+    for k in range(1, len(t)):
+        if result.time_integration == "backward_euler" or k <= result.backward_euler_steps:
+            psi[k] = psi[k - 1] + dt * values[k]
+        else:
+            psi[k] = (2 * dt * values[k] + 4 * psi[k - 1] - psi[k - 2]) / 3
+    return psi
