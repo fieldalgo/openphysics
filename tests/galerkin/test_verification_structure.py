@@ -1,0 +1,33 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Verification collection, structures.
+
+The problems, their published values and the criteria with every verdict are in
+docs/packages/galerkin/verification_collection.md. The code is the example itself. These tests run its short
+ladder (--quick) with the coarser bounds registered for the test suite.
+"""
+import numpy as np
+
+import verification_plate_cracks as plate_cracks
+
+
+def test_centre_crack_short_ladder():
+    """NAFEMS fracture test 1.1 as quoted: K_I/K0 = 1.325; 3 % on the short ladder."""
+    values = [plate_cracks.solve(refinement, ("centre crack",)) for refinement in plate_cracks.CI_LADDER]
+    print("centre crack:", values)
+    assert abs(values[-1]["centre crack K_I/K0"] - 1.325) <= 0.03*1.325
+    assert values[-1]["centre crack annulus change"] <= 0.005
+
+
+def test_cracked_plates_follow_the_stated_geometry():
+    """The area is that of the plate, both crack faces have the crack's length, and the edge crack opens at x = -b/2."""
+    for name, (b, h, a, angle) in plate_cracks.PLATES.items():
+        edge = name == "edge crack"
+        along = np.array((np.cos(angle), np.sin(angle)))
+        start, end = ((-b/2, 0.0), (a - b/2, 0.0)) if edge else (-a*along, a*along)
+        width = b if edge else 2*b
+        mesh = plate_cracks.cracked_plate(width, 2*h, start, end, [np.array(end)] if edge else [start, end], a/20)
+        assert np.isclose(mesh.areas().sum(), 2*h*width, rtol=1e-8)
+        faces = mesh.nodes[mesh.boundary_edges['crack']]
+        length = np.linalg.norm(faces[:, 1] - faces[:, 0], axis=1).sum()
+        assert np.isclose(length, 2*np.linalg.norm(np.subtract(end, start)), rtol=1e-6)
