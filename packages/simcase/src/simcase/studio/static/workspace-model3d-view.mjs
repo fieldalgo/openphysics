@@ -130,7 +130,8 @@ export function createModel3dView(ctx){
   }else{if(edit&&h.state?.contacts)cadContacts.restore(h.state.contacts);      // a refused choice confirms nothing
    cadMessage=answer.refused;cadCode=answer.code;cadRefused={code:answer.code,params:answer.params??{},path:answer.path??null,doc:edit?candidate:null};}
   checking=false;ctx.onHistory();if(shown)ctx.render();
-  return {ok:!!answer.ok};
+  // the replay's bodies go along with an accepted answer: a STEP import reads how its surfaces were read
+  return answer.ok?{ok:true,bodies:answer.reply?.bodies??[]}:{ok:false};
  }
  const currentComponent=()=>doc.geometry.components[componentName(doc)];
  function startSketch(){
