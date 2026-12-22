@@ -336,6 +336,8 @@ main.comparing>.divider-inspector{left:calc(var(--inspector-width,320px) - 3px)}
 .load-summary dt{color:var(--muted)}
 .load-summary dd{margin:0;overflow-wrap:anywhere}
 dialog{background:white;border:1px solid #bac8da;border-radius:4px;max-width:480px;padding:24px;box-shadow:0 20px 60px #1d304f33;color:var(--text)}
+/* the STEP solid list (cad_document_v7.md section 4): seven columns do not fit the 480 px of a dialog; the long schema line wraps */
+#cad-step-dialog{max-width:min(960px,calc(100vw - 32px))}#cad-step-facts{overflow-wrap:anywhere}#cad-step-solids td{white-space:nowrap}#cad-step-solids td:nth-child(2),#cad-step-solids td:nth-child(3),#cad-step-solids td:nth-child(7){white-space:normal}
 dialog::backdrop{background:#162a4b66}
 /* Physics connections share the workbench surface and selection language. */
 .connecting .canvas{padding:0}
