@@ -8,9 +8,9 @@ Diagnostic only: it asserts nothing and required CI never runs it. Run from the 
     python studies/creep3d_unmet_causes.py b3      # B3(b), the Anand global Newton order (seconds)
     python studies/creep3d_unmet_causes.py b7      # B7, the energy balance under step halving (about 1 minute)
 
-b2: the original 200-vs-400 measurement, then the reference at 100 to 1600 elements for both laws and the
-elastic B2(a) case (successive differences, their orders, and 4 d(400/800) against d(200/400)), and an
-exactness check with a temperature linear in r, whose exact field the P2 reference represents.
+b2: the reference at 100 to 1600 elements for both laws and the elastic B2(a) case (successive
+differences, their orders, and 4 d(400/800) against d(200/400)), and an exactness check with a temperature
+linear in r, whose exact field the P2 reference represents, also against the exact stress (post hoc).
 b3: the original measurement (residuals above 1e-13 r0), larger load steps, and Anand's local stopping
 tolerance scaled from 2 eps to 1e-10 (a patch of the private module constant inside this process only).
 b7: the original measurement (12-tetrahedron bar, 10 * 2^k steps) extended to k = 6, the per-step residual
@@ -59,6 +59,12 @@ def b2():
             for n in (100, 200, 400)}
     print(f"linear temperature (exact in P2): d(100/200) {_rel(sols[100], sols[200]):.3g}, "
           f"d(200/400) {_rel(sols[200], sols[400]):.3g}")
+    # post hoc: the same against the exact stress of a free solid cylinder, K = alpha E / (1 - nu)
+    c, b, k = 100.0 / cyl.B, cyl.B, cyl.CTE * cyl.E / (1 - cyl.NU)
+    exact = np.stack([k * c * (b - probes) / 3, k * c * (b - 2 * probes) / 3, k * c * (2 * b / 3 - probes)], axis=1)
+    for n in (100, 200, 400):
+        stress = sols[n][-1][:, :3]
+        print(f"   (post hoc) N = {n} against the exact stress: {np.max(np.abs(stress - exact)) / np.max(np.abs(exact)):.3g}")
 
 
 def _anand_block(stretch=1.0, gradient=1.0):

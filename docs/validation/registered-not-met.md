@@ -330,7 +330,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "B2 (a) elastic 1D reference; Reference: Timoshenko, generalized plane strain; Threshold: ≤ 1e-8"
 - **Item** ([3D creep on linear tetrahedra (`galerkin._creep3d`, private)](../packages/galerkin/creep.md#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private)): Check: B2 1D reference, 200 vs 400 elements; Reference: —; Threshold: ≤ 1e-6; Result: **registered, not met**: 2.5e-5 (Garofalo), 7.1e-5 (Anand) > 1e-6
-  - **Cause:** "The reference itself converges at order 2 in the compared stress."
+  - **Cause:** "the exactness check missed, the cause is not formally confirmed by the study's own rule."
   - **Next action:** "1e-6 between two halvings needs about 800 elements without creep and more than 1600 with it."
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "B2 1D reference, 200 vs 400 elements; Reference: —; Threshold: ≤ 1e-6"
 - **Item** ([3D creep on linear tetrahedra (`galerkin._creep3d`, private)](../packages/galerkin/creep.md#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private)): Check: B2 (b) quarter cylinder, nr = 8, 16, 32, thermal cycling; Reference: 1D axisymmetric reference on the same time grid; Threshold: order ≥ 0.9, ≤ 2e-2 at nr = 32; Result: **registered, not met**: 0.239, 0.155, 0.0908 (orders 0.62, 0.77) Garofalo; 0.596, 0.420, 0.275 (orders 0.51, 0.61) Anand
@@ -345,10 +345,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Per step, the residual of the balance is −½ Δσ:Δε_c V, the energy defect of backward Euler"
   - **Next action:** not documented
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "order 1 ± 0.1"
-- **Item** ([Causes of three B misses (study after the results)](../packages/galerkin/creep.md#causes-of-three-b-misses-study-after-the-results)): - An exactness check: with a temperature linear in r (exact u_r quadratic, which P2 represents), the reference at 100, 200 and 400 elements agrees to 1.74e-12 and 2.95e-12 (Haswell), 1.22e-12 and 4.93e-13 (SkylakeX). That check's registered bound, ≤ 1e-12, is registered, not met. Its values change with the BLAS kernel and grow with the element count, which is rounding in the reference's dense solve.
-  - **Cause:** "which is rounding in the reference's dense solve"
+- **Item** ([Causes of three B misses (study after the results)](../packages/galerkin/creep.md#causes-of-three-b-misses-study-after-the-results)): - An exactness check: with a temperature linear in r (exact u_r quadratic, which P2 represents), the reference at 100, 200 and 400 elements agrees to 1.74e-12 and 2.95e-12 (Haswell), 1.22e-12 and 4.93e-13 (SkylakeX). That check's registered bound, ≤ 1e-12, is registered, not met, by up to a factor of 3 at rounding level. Its values change with the BLAS kernel.
+  - **Cause:** "Its values change with the BLAS kernel."
   - **Next action:** not documented
-  - **Impact:** Garofalo creep at a material point (first step, private): not established: "That check's registered bound, ≤ 1e-12, is registered, not met"
+  - **Impact:** Garofalo creep at a material point (first step, private): not established: "is registered, not met, by up to a factor of 3"
 - **Item** ([Why B2(b) converges slowly (registered study C1–C3)](../packages/galerkin/creep.md#why-b2b-converges-slowly-registered-study-c1c3)): Check: C3 B2 with Garofalo, nr = 8–64; Threshold: order ≥ 0.9 at 32 → 64; Result: **registered, not met**: errors 0.239, 0.155, 0.0908, 0.0492; orders 0.62, 0.77, 0.885
   - **Cause:** "By the reading registered with the criteria, C1 (a) and (b) both met means the cause is (i): P1's pre-asymptotic range, not a model difference."
   - **Next action:** not documented
