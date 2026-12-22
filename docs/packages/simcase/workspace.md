@@ -622,8 +622,9 @@ what to change. The structural results say, at either order, that the stresses l
 `element_order`, `quadratic_nodes`, `unknowns` and `limits.unknowns`): *Second-order elements: about 74,175
 unknowns on 24,725 nodes with the edge nodes (limit 820,000).* Three refusals are worded in English and Korean.
 Before meshing, `CAD_MESH_LIMIT` reason `unknowns` gives the estimated unknowns over the limit. After meshing,
-`CAD_RESULT_LIMIT` reason `unknowns` gives the mesh's count. A solve above the direct solver's bound whose
-iteration was not accepted is `CAD_STRUCTURE` reason `unsolved`, with the unknowns and the bound. Each says to
+`CAD_RESULT_LIMIT` reason `unknowns` gives the mesh's count. A second-order solve whose iteration was not accepted
+and whose factorization would pass the memory limit is `CAD_STRUCTURE` reason `unsolved`, with the unknowns,
+the factorization's memory and the limit (an earlier server gave the direct solver's bound instead, also worded). Each says to
 use a larger mesh size or element order 1.
 
 ### Meshes per study (version 15)
