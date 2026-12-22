@@ -3011,6 +3011,7 @@
   "field_overlap": "field_overlap",
   "filter_radius": "filter_radius",
   "filtered_density": "filtered_density",
+  "first_order_rate_constant": "first_order_rate_constant",
   "first_piola_kirchhoff_stress": "first_piola_kirchhoff_stress",
   "flux_linkage": "flux_linkage",
   "flux_linkage_per_depth": "flux_linkage_per_depth",
