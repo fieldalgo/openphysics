@@ -388,6 +388,18 @@ The rotating-machine document kinds added the results `torque` (N m, menu
 `induced_voltage` (V, menu `mV V`; d lambda/dt of a winding's flux linkage), and gave
 `angular_velocity` (menu `deg/s rad/s`), `rotor_angle`, `arc_angle` and `radius`
 document places for `geometry.machine` and the rotor speed.
+The electrochemistry document kinds gave document places to the engine's inputs (the
+concentrations, `diffusion_coefficient`, `species_flux`, `exchange_current_density`, the
+transfer coefficients, `charge_number`, `equilibrium_potential`, `electrode_potential`,
+`porosity`, `effective_transport_factor`, `specific_interfacial_area` and
+`electrical_conductivity`), a second unit to `concentration` (`mmol/cm^3`, which is mol/L;
+the symbol `mmol` was added, and there is no litre), `diffusion_coefficient` (`cm^2/s`),
+`species_flux` (`mol/(cm^2 s)`), `electrode_potential` (`mV`) and
+`specific_interfacial_area` (`1/cm`), and the `minimum_` and `maximum_` statistics to
+`concentration`. They added `stoichiometric_number`, `reaction_order` and `electron_number`
+(document), and the results `overpotential` (V, menu `mV V`, `maximum_`),
+`relative_charge_balance` and `relative_species_balance`, and the diagnostic
+`W-NEGATIVE-CONCENTRATION`.
 
 Selected menus:
 

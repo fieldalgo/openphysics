@@ -1374,6 +1374,17 @@
 
 ## simcase
 
+### [electrochemistry2d.md](../packages/simcase/electrochemistry2d.md)
+
+- **항목** ([검증](../packages/simcase/electrochemistry2d.md#검증)): 검사: T3; 사례: Cottrell(농도 계단), dt ∝ h²; 기준: 고운 수준에서 T에서 ≤ 1e-3, T와 T/4에서 차수 ≥ 1.8; 측정: **처음 고른 수준(h = 0.02, 0.01 mm)에서 1.19e-3: registered, not met**; 차수 2.13, 2.09. 사후로 h = 0.005 mm: 3.0e-4, 차수 1.99, 2.00
+  - **원인:** 문서에 없음
+  - **다음 조치:** "사후로 h = 0.005 mm: 3.0e-4, 차수 1.99, 2.00"
+  - **영향:** 2D 전기화학 (`electrochemistry.secondary2d`, `electrochemistry.tertiary2d`): 확립되지 않음: "처음 고른 수준(h = 0.02, 0.01 mm)에서 1.19e-3"
+- **항목** ([검증](../packages/simcase/electrochemistry2d.md#검증)): - **G6, φ − V_e + U로 쓴 과전압: registered, not met.** 요약은 가장 큰 |η|를 주므로 부호가 어떤 출력도 바꾸지 않고, K1의 검사는 이를 보지 못합니다. 사후로 `overpotentials`의 절점별 η를 보는 시험을 더했고, 그 시험이 G6을 잡습니다.
+  - **원인:** "요약은 가장 큰 |η|를 주므로 부호가 어떤 출력도 바꾸지 않고, K1의 검사는 이를 보지 못합니다."
+  - **다음 조치:** "사후로 `overpotentials`의 절점별 η를 보는 시험을 더했고, 그 시험이 G6을 잡습니다."
+  - **영향:** 2D 전기화학 (`electrochemistry.secondary2d`, `electrochemistry.tertiary2d`): 확립되지 않음: "φ − V_e + U로 쓴 과전압"
+
 ### [em_axisymmetric.md](../packages/simcase/em_axisymmetric.md)
 
 - **항목** ([측정](../packages/simcase/em_axisymmetric.md#측정)): 검사: D2 불변; 측정: `slot_table.json`은 이전 줄을 순서대로 모두 지키고, 머리글의 kinds 표에 두 종류가 더해짐(등록 문구 "줄 추가만"은 머리글 줄에서 충족하지 못함). 이전 예제 35개를 기준과 이 변경에서 `python -m simcase run`으로 돌림: 출력 파일 목록이 같음(새 예제 둘이 제 파일을 더함). 벽시계 시간과 출력 경로를 빼면 모든 파일이 같음. 바이트 단위로는 기준을 두 번 돌려도 달라지는 파일과, 벽시계 시간만 다르고 기준 두 번에서는 우연히 같게 찍힌 `log.txt` 두 개(`hadley_rib`, `vector_slab`)를 빼고 모두 같음(이 두 파일에서 등록 문구는 충족하지 못함)

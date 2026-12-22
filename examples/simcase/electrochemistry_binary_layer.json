@@ -1,0 +1,80 @@
+{
+  "openphysics": "0.3",
+  "name": "A binary electrolyte (z+ = 2, z- = -1) depositing its cation through a 1 mm Nernst layer",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "layer": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": "10 mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 1,
+          "ymin": 0,
+          "ymax": 0.25
+        },
+        "background": {
+          "material": "electrolyte"
+        }
+      }
+    }
+  },
+  "materials": {
+    "electrolyte": {}
+  },
+  "physics": {
+    "layer": {
+      "type": "electrochemistry.tertiary2d",
+      "temperature": "298.15 K",
+      "transport": "nernst-planck",
+      "species": {
+        "M": {
+          "charge_number": 2,
+          "diffusion_coefficient": "1e-9 m^2/s"
+        },
+        "A": {
+          "charge_number": -1,
+          "diffusion_coefficient": "2e-9 m^2/s"
+        }
+      },
+      "eliminated_species": "A",
+      "bulk": {
+        "right": {
+          "concentration": {
+            "M": "100 mol/m^3",
+            "A": "200 mol/m^3"
+          },
+          "electric_potential": "0 V"
+        }
+      },
+      "electrodes": {
+        "left": {
+          "exchange_current_density": "10 A/m^2",
+          "electrode_potential": "-0.05 V",
+          "kinetics": "butler-volmer",
+          "electrons": 2,
+          "stoichiometry": {
+            "M": 1
+          },
+          "cathodic_orders": {
+            "M": 1
+          },
+          "reference_concentration": {
+            "M": "100 mol/m^3"
+          }
+        }
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.05 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
