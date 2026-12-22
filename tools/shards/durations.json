@@ -1230,6 +1230,7 @@
     "tests/simcase/test_em_transient_eddy3d.py": 26.0,
     "tests/galerkin/test_electrochemistry_corners.py": 0.7,
     "tests/galerkin/test_circuit_eddy_current.py": 56.0,
-    "tests/galerkin/test_crosscheck_circuit_eddy_current.py": 6.5
+    "tests/galerkin/test_crosscheck_circuit_eddy_current.py": 6.5,
+    "tests/galerkin/test_circuit_switching.py": 40.0
   }
 }
