@@ -6,6 +6,14 @@ The cases (D1 duct, D2 manufactured, E1 extrusion), gates and the inf-sup predic
 any code or result; see docs/packages/galerkin/stokes3d.md. Inlet and outlet tractions are the closed-form
 sigma n (pressure drop and the viscous shear of the developed profile).
 """
+import json
+import os
+import subprocess
+import sys
+from functools import lru_cache
+from pathlib import Path
+from types import MappingProxyType
+
 import numpy as np
 import pytest
 
@@ -325,13 +333,54 @@ def solve_manufactured(n, regions):
     return mesh, result, (velocity, gradient, pressure)
 
 
+_LARGEST_CHILD = r"""
+import json, time
+import test_stokes3d as cases
+try:
+    import resource
+except ImportError:  # Windows: the errors are judged there too, the peak memory is not measured
+    resource = None
+start = time.perf_counter()
+mesh, result, exact = cases.solve_manufactured(16, False)
+largest = {"unknowns": 3*result.mesh.num_nodes + result.mesh.linear_mesh.num_nodes,
+           "seconds": time.perf_counter() - start,
+           "peak_rss_mb": resource and resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024}
+(eu, eg, ep), (nu, ng, np_) = cases.errors(result, *exact)
+print(json.dumps({**largest, "locked": cases.locked_tetrahedra(mesh, cases.MANUFACTURED_WALLS),
+                  "errors": [eu/nu, eg/ng, ep/np_]}))
+"""
+
+
+@lru_cache(maxsize=1)
+def largest_manufactured():
+    """D2 with mu = 1 at n = 16, solved once per process for the two tests that need it, alone in a child process.
+
+    Read-only numbers, no arrays. "seconds" and "peak_rss_mb" are the child's, read right after its solve and
+    before the error norms, so no other test's memory is in them. A failed child raises and is not cached."""
+    path = os.pathsep.join([str(Path(__file__).parent), os.environ.get("PYTHONPATH", "")])
+    done = subprocess.run([sys.executable, "-c", _LARGEST_CHILD], capture_output=True, text=True,
+                          env=dict(os.environ, PYTHONPATH=path))
+    assert done.returncode == 0, done.stderr[-4000:]
+    row = json.loads(done.stdout.strip().splitlines()[-1])
+    return MappingProxyType({**row, "errors": tuple(np.float64(value) for value in row["errors"])})
+
+
+def _manufactured_level(n, regions):
+    """(tetrahedra locked by the prescribed walls, relative velocity L2, H1 and pressure L2 errors) of one level."""
+    if n == 16 and not regions:
+        row = largest_manufactured()
+        return row["locked"], row["errors"]
+    mesh, result, exact = solve_manufactured(n, regions)
+    (eu, eg, ep), (nu, ng, np_) = errors(result, *exact)
+    return locked_tetrahedra(mesh, MANUFACTURED_WALLS), (eu/nu, eg/ng, ep/np_)
+
+
 def _check_manufactured(regions, levels, record_property):
     rows = []
     for n in levels:
-        mesh, result, exact = solve_manufactured(n, regions)
-        assert locked_tetrahedra(mesh, ("x0", "x1", "y0", "y1", "z0")) == 0
-        (eu, eg, ep), (nu, ng, np_) = errors(result, *exact)
-        rows.append((n, eu/nu, eg/ng, ep/np_))
+        locked, relative = _manufactured_level(n, regions)
+        assert locked == 0
+        rows.append((n, *relative))
     record_property(f"manufactured_regions_{regions}", rows)
     errs = np.array([r[1:] for r in rows])
     ou, og, op = (orders(errs[:, k]) for k in range(3))
@@ -559,10 +608,8 @@ def test_size_and_memory_reported(record_property):
     # Reported: the largest registered system that fits (D2 n = 16, 115,700 unknowns), time and peak memory.
     # The square duct at n = 16 (about 2.2e5 unknowns) exceeded the 15 GB memory limit and is not evaluable here;
     # its wall-shear report (clarification 2) is not evaluable either.
-    import resource
-    import time
-    start = time.perf_counter()
-    mesh, result, _ = solve_manufactured(16, False)
-    record_property("largest", {"unknowns": 3*result.mesh.num_nodes + result.mesh.linear_mesh.num_nodes,
-                                "seconds": time.perf_counter() - start,
-                                "peak_rss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024})
+    # Time and peak memory are those of the child process that runs this one solve (largest_manufactured), whichever
+    # test asks for it first; test_d2_manufactured_converges_to_n16[False] judges the errors of the same solve.
+    row = largest_manufactured()
+    assert row["peak_rss_mb"] is not None, "peak memory is not measured without the resource module"
+    record_property("largest", {key: row[key] for key in ("unknowns", "seconds", "peak_rss_mb")})

@@ -355,10 +355,21 @@ def run_child(task):
     return json.loads(done.stdout.strip().splitlines()[-1])
 
 
+#: the MINRES iteration count of D2 mu = 1, n = 16, once test_large_agreement's child has solved it in this process
+_LARGE_ITERATIONS = []
+
+
+def large_iterations():
+    """That count, or the count of a child that runs only this MINRES solve when no test has solved it yet (the test
+    run alone or first). Both children solve the same system with the same call."""
+    return _LARGE_ITERATIONS[0] if _LARGE_ITERATIONS else run_child("D2_iterations")["iterations"]
+
+
 @pytest.mark.slow
 def test_large_agreement(record_property):
     # Registered gate 1 on D2 mu = 1, n = 16 (115,700 unknowns), alone in a subprocess.
     row = run_child("D2_compare")
+    _LARGE_ITERATIONS[:] = [row["iterations"]]
     record_property("D2 mu1 n16", row)
     assert row["residual_2"] <= 10*TOLERANCE, row
     assert row["difference_1"] <= 10*row["kappa_1"]*row["r_rel"], row
@@ -370,7 +381,7 @@ def test_iterations_against_h(record_property):
     # Registered gate 4: D2 mu = 1, count(n = 16) <= 3 count(n = 4) (prediction: about 2 times). Measured 118, 145
     # and 590 (5.0 times): not met, reported; the assertion is in a separate commit outside the batch.
     counts = {"n4": iterations_of("D2 mu1 n4"), "n8": iterations_of("D2 mu1 n8"),
-              "n16": run_child("D2_iterations")["iterations"]}
+              "n16": large_iterations()}
     record_property("iterations", counts)
 
 
