@@ -140,3 +140,12 @@ test('the tree rows of a defeature with a keep list and of a cavity speak as the
  assert.equal(T.featureText(doc,{op:'cavity',id:'cavity100',body:'body101',from:'body3',void:0}),'cavity100 · new body101 · void 1 of body3');
  assert.equal(T.featureText(doc,{op:'cavity',id:'cavity100',body:'body101',from:'body3',void:2}),'cavity100 · new body101 · void 3 of body3');
 });
+
+test('a repair closed exactly by extending the faces beside the gap says so, and no tolerance line follows',()=>{
+ const lines=P.repairReport({op:'repair',nothing:false,method:'extend',tolerance_excused:false,largest_tolerance_mm:1.6e-5,
+  repaired:{sewn:4,largest_gap_mm:0.05,patched:0,planar_patches:0}});
+ assert.deepEqual(lines.map(l=>l.en),['Closed exactly: the faces beside each gap were extended on their own surfaces until they met, and the tolerance did not grow.',
+  'Free-edge pairs sewn: 4','Largest gap closed: 0.05 mm']);
+ assert.equal(lines[0].ko,'정확히 닫았습니다. 틈 옆의 면을 제 곡면 위로 늘려 서로 만나게 했고, 공차는 커지지 않았습니다.');
+ assert.ok(!lines.some(l=>/tolerance where it was sewn/.test(l.en)));
+});
