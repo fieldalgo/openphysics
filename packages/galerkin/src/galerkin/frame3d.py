@@ -251,6 +251,29 @@ def _rotation(xi, xj, member, index):
     return np.stack([ex, ey, ez]), length
 
 
+def member_axes(nodes, members):
+    """(M, 3, 3) local axes of each member, rows x̂, ŷ, ẑ in global axes, exactly as the solves use them (and as
+    ``FrameResult.frame`` reports them): x̂ from start to end, ŷ from ``orientation`` (beams), ẑ = x̂ × ŷ. A line
+    force q_local in local axes is R.T @ q_local in global axes. Refuses as the solves refuse."""
+    _check_inputs("nodes", nodes)
+    x = np.asarray(nodes, dtype=float)
+    if x.ndim != 2 or x.shape[1] != 3 or len(x) < 2 or not np.all(np.isfinite(x)):
+        raise ValueError("nodes must be a finite (N, 3) array in m, N >= 2")
+    out = []
+    for i, mbr in enumerate(members):
+        if not isinstance(mbr, Member):
+            raise TypeError(f"member {i}: expected a galerkin.frame3d.Member")
+        for end in (mbr.start, mbr.end):
+            if not (isinstance(end, (int, np.integer)) and 0 <= end < len(x)):
+                raise ValueError(f"member {i}: node index {end!r} is out of range 0..{len(x) - 1}")
+        if mbr.start == mbr.end:
+            raise ValueError(f"member {i}: zero length (start and end are the same node)")
+        out.append(_rotation(x[mbr.start], x[mbr.end], mbr, i)[0])
+    if not out:
+        raise ValueError("a frame needs at least one member")
+    return np.array(out)
+
+
 @dataclass
 class _Props:
     ea: float
@@ -737,11 +760,14 @@ class FrameResult(ResultSurface):
     bars meet); per member (M members, S stations): frame (M, 3, 3) rows x̂, ŷ, ẑ; position (M, S) distance from
     the start node (m); normal_force (M, S) N; shear_force (M, S, 2) (Vy, Vz) N; torsional_moment (M, S) N m;
     bending_moment (M, S, 2) (My, Mz) N m; reaction_force and reaction_moment (N, 3) at the held and prescribed
-    components; applied_force and applied_moment (N, 3), the nodal loads given; strain_energy (J)."""
+    components; applied_force and applied_moment (N, 3), the nodal loads given; strain_energy (J);
+    station_displacement and station_rotation (M, S, 3) in global axes, the element's exact displacement and rotation
+    at the stations, integrated from the member's end values and its section forces (a released end's own values)."""
     UNITS = MappingProxyType({"displacement": "m", "rotation": "rad", "position": "m", "normal_force": "N",
                               "shear_force": "N", "torsional_moment": "N m", "bending_moment": "N m",
                               "reaction_force": "N", "reaction_moment": "N m", "applied_force": "N",
-                              "applied_moment": "N m", "strain_energy": "J"})
+                              "applied_moment": "N m", "strain_energy": "J", "station_displacement": "m",
+                              "station_rotation": "rad"})
     BASIS = "3d"
 
     displacement: np.ndarray
@@ -758,6 +784,8 @@ class FrameResult(ResultSurface):
     applied_moment: np.ndarray
     strain_energy: float
     sections: tuple = field(repr=False, default=())
+    station_displacement: np.ndarray = None
+    station_rotation: np.ndarray = None
 
     def normal_stress(self, member, section_points=None):
         """σ = N/A - Mz y/Iz + My z/Iy (Pa) at every station of ``member`` and section point (y, z) in m (default:
@@ -768,6 +796,33 @@ class FrameResult(ResultSurface):
         n = self.normal_force[member][:, None]
         my, mz = self.bending_moment[member][:, 0][:, None], self.bending_moment[member][:, 1][:, None]
         return n / sec.cross_section_area - mz * pts[None, :, 0] / iz + my * pts[None, :, 1] / iy
+
+    def largest_normal_stress(self, member, section_points=None):
+        """``(σ, x, point)``: the normal stress of largest magnitude along ``member`` at its section points (default:
+        the section's), its distance x from the start (m) and the point's index. Under uniform member loads N is
+        linear and the moments quadratic in x, so σ at a point is a quadratic: it is evaluated at both ends and at
+        its vertex when that lies inside, which gives the exact largest value, not the largest at the stations."""
+        sec = self.sections[member]
+        pts = sec.section_points if section_points is None else np.asarray(section_points, dtype=float).reshape(-1, 2)
+        if len(pts) == 0:
+            raise ValueError(f"member {member}: its section has no section points; give section_points")
+        c = self._polynomials[member]                       # (6, 3): N, Vy, Vz, T, My, Mz as c0 + c1 x + c2 x^2
+        iy, iz = sec.second_moment_of_area
+        coef = (c[0][None, :] / sec.cross_section_area - c[5][None, :] * pts[:, 0:1] / iz
+                + c[4][None, :] * pts[:, 1:2] / iy)          # (P, 3)
+        length = float(self.position[member][-1])
+        best = (0.0, 0.0, 0)
+        for k, (a0, a1, a2) in enumerate(coef):
+            xs = [0.0, length]
+            if a2 != 0:
+                vertex = -a1 / (2.0 * a2)
+                if 0.0 < vertex < length:
+                    xs.append(vertex)
+            for x in xs:
+                value = a0 + a1 * x + a2 * x * x
+                if abs(value) > abs(best[0]):
+                    best = (float(value), float(x), k)
+        return best
 
 
 @dataclass(frozen=True)
@@ -828,6 +883,68 @@ def _internal(fe, q, s):
     return np.vstack([f, m])
 
 
+def _polynomial(fe, q):
+    """(6, 3) coefficients c0, c1, c2 in x of N, Vy, Vz, T, My, Mz (``_internal`` as polynomials)."""
+    c = np.zeros((6, 3))
+    c[0:3, 0] = -fe[0:3]
+    c[0:3, 1] = -q
+    c[3, 0] = -fe[3]
+    c[4] = (-fe[4], -fe[2], -q[2] / 2.0)
+    c[5] = (-fe[5], fe[1], q[1] / 2.0)
+    return c
+
+
+def _integrals(c, s):
+    """∫_0^s and ∫_0^s∫_0^t of c0 + c1 x + c2 x^2 at the points s."""
+    one = c[0] * s + c[1] * s ** 2 / 2.0 + c[2] * s ** 3 / 3.0
+    two = c[0] * s ** 2 / 2.0 + c[1] * s ** 3 / 6.0 + c[2] * s ** 4 / 12.0
+    return one, two
+
+
+def _station_fields(model, u, loads, polys, position):
+    """(M, S, 3) displacement and rotation along each member, global axes: the element's exact field from its local
+    end values ue (a released end's own unknowns) and its section forces. Kinematics of the element (local axes):
+    u' = N/EA + α ΔT; φ' = T/GJ; x-y plane θ = rz, θ' = Mz/EIz + c_y, v' = θ + Vy/(κy G A); x-z plane θ = -ry,
+    θ' = -My/EIy + c_z, w' = θ + Vz/(κz G A); c the thermal curvature targets of ``_element_loads``."""
+    m_count, stations = position.shape
+    disp = np.zeros((m_count, stations, 3))
+    rot = np.zeros((m_count, stations, 3))
+    for i in range(m_count):
+        p, length, c = model.props[i], model.lengths[i], polys[i]
+        s = position[i]
+        ue = model.gather(i) @ u
+        alpha_dt = p.alpha * loads.d_t[i]
+        n1, _ = _integrals(c[0], s)
+        local_u = np.zeros((stations, 3))
+        local_r = np.zeros((stations, 3))
+        local_u[:, 0] = ue[0] + n1 / p.ea + alpha_dt * s
+        if p.beam:
+            t1, _ = _integrals(c[3], s)
+            local_r[:, 0] = ue[3] + t1 / p.gj
+            targets = (-p.alpha * loads.grad[i][0], -p.alpha * loads.grad[i][1])
+            # x-y plane: v = local y, θ = rz
+            mz1, mz2 = _integrals(c[5], s)
+            vy1, _ = _integrals(c[1], s)
+            theta0, v0 = ue[5], ue[1]
+            local_r[:, 2] = theta0 + mz1 / p.ei[1] + targets[0] * s
+            local_u[:, 1] = v0 + theta0 * s + mz2 / p.ei[1] + targets[0] * s ** 2 / 2.0 + vy1 / p.ga[0]
+            # x-z plane: w = local z, θ = -ry
+            my1, my2 = _integrals(c[4], s)
+            vz1, _ = _integrals(c[2], s)
+            theta0, w0 = -ue[4], ue[2]
+            theta = theta0 - my1 / p.ei[0] + targets[1] * s
+            local_r[:, 1] = -theta
+            local_u[:, 2] = w0 + theta0 * s - my2 / p.ei[0] + targets[1] * s ** 2 / 2.0 + vz1 / p.ga[1]
+        else:
+            frac = s / length
+            for k in (1, 2):
+                local_u[:, k] = ue[k] * (1.0 - frac) + ue[6 + k] * frac
+        r = model.frames[i]
+        disp[i] = local_u @ r
+        rot[i] = local_r @ r
+    return disp, rot
+
+
 def _static(model, held, prescribed, loads, stations):
     k = model.assemble(0)
     f = loads.vector(model)
@@ -877,6 +994,11 @@ def _static(model, held, prescribed, loads, stations):
     result = FrameResult(disp, rot, np.array(model.frames), position, sec_forces[:, 0], sec_forces[:, 1:3].transpose(0, 2, 1),
                          sec_forces[:, 3], sec_forces[:, 4:6].transpose(0, 2, 1), react_f, react_m, loads.force.copy(),
                          loads.moment.copy(), energy, tuple(mbr.section for mbr in model.members))
+    polys = np.array([_polynomial(ends[i], loads.q_local[i]) for i in range(m_count)])
+    station_disp, station_rot = _station_fields(model, u, loads, polys, position)
+    object.__setattr__(result, "station_displacement", station_disp)
+    object.__setattr__(result, "station_rotation", station_rot)
+    object.__setattr__(result, "_polynomials", polys)
     return result, k, free, u, ends
 
 
