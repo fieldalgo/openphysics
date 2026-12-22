@@ -2544,6 +2544,8 @@ try {
       await tab.waitForSelector('article[data-cad-heat-result]', {timeout: 300000}).catch(() => {});
       await tab.waitForTimeout(1000);
       r.run = await tab.evaluate(() => ({result: document.querySelector('article[data-cad-heat-result]')?.innerText ?? null,
+        message: document.getElementById('file-status').textContent,
+        faces: [...document.querySelectorAll('#cad-results table')][0] ? [...[...document.querySelectorAll('#cad-results table')][0].rows].slice(1).map(tr => [tr.dataset.face, tr.cells[0].textContent, tr.cells[0].querySelector('[title]')?.title ?? null]) : [],
         error: document.getElementById('cad-heat')?.innerText.match(/Invalid heat result\.|열해석 결과를 확인할 수 없습니다\./)?.[0] ?? null}));
       await tab.screenshot({path: join(out, `cp-path-${lang}.png`)});
       await tab.close();
@@ -2558,6 +2560,9 @@ try {
       && en.bodies?.length === 2 && /Aluminium \(mat\d+\) · 1000000 W\/m³/.test(en.bodies[0]) && /Air \(mat\d+\)/.test(en.bodies[1])
       && en.picked?.length === 6 && /^(Nodes|절점) \d+/.test(en.mesh ?? '')
       && en.run?.error === null && range(en.run.result)?.[0] === 300 && range(en.run.result)[1] > 300
+      && /^h = 3 mm · 300–\d{3}\.\d{1,3} K$/m.test(en.run.result) && /^Steady heat run 1 finished: 300–\d{3}\.\d{1,3} K\. It is listed under Steady heat and in Results\.$/.test(en.run.message)
+      && en.run.faces.length === 6 && en.run.faces.every(([f, text, title]) => title === f && text === `${f.split('/')[0]} · Enclosure · ${f.split('/')[2].replace('_', ' ')}`)
+      && /^정상 열해석 결과 1을\(를\) 마쳤습니다\. 300–\d{3}\.\d{1,3} K\. 정상 열해석과 결과에 나옵니다\.$/.test(ko.run?.message ?? '') && ko.run.faces.every(([f, text]) => /· 외곽 영역 · /.test(text))
       && ko.defeature?.summary === '찾은 묶음 5개 · 지움 5개 · 남김 0개' && ko.picked?.length === 6
       && ko.run?.error === null && range(ko.run.result)?.[0] === 300 && Math.abs(range(ko.run.result)[1] - range(en.run.result)[1]) < 1e-6,
       result);
