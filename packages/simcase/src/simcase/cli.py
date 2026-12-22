@@ -3,7 +3,7 @@
 
 """Command line:  simcase run model.json [-o outdir]  |  simcase validate model.json  |  simcase example NAME
 |  simcase derive <result dir> <requests.json>
-|  simcase optimize spec.json [-o outdir] [--json]
+|  simcase optimize spec.json [-o outdir] [--workers N] [--json]
 |  simcase uncertainty spec.json [-o outdir] [--plan] [--resume] [--workers N] [--json]
 
 Format 0.3 documents (``"openphysics": "0.3"``) also get ``simcase explain`` (every input with
@@ -62,6 +62,8 @@ def main(argv=None) -> int:
     o.add_argument("spec")
     o.add_argument("-o", "--out", default=None, help="write optimization.json and the optimum's model.json here")
     o.add_argument("--json", action="store_true", help="print the result as JSON")
+    o.add_argument("--workers", type=int, default=None, help="run SLSQP's gradient points, or each start of a "
+                   "multi-start, in this many worker processes (the same result as without)")
     u = sub.add_parser("uncertainty", help="run an uncertainty and sensitivity spec (its model path is relative to "
                                            "the spec)")
     u.add_argument("spec")
@@ -373,9 +375,18 @@ def _fix(args, raw: bytes) -> int:
 
 
 def _optimize(args) -> int:
-    from .optimization import optimize
+    from .optimization import MAX_EVALUATIONS, optimize
     try:
-        result = optimize(args.spec)
+        spec = json.loads(Path(args.spec).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        spec = None                                   # optimize refuses it in its own words
+    if isinstance(spec, dict) and isinstance(spec.get("starts"), dict):
+        count, budget = spec["starts"].get("count"), spec.get("max_evaluations", MAX_EVALUATIONS)
+        if isinstance(count, int) and isinstance(budget, int):
+            print(f"budget: {count} starts x {budget} = {count * budget} runs",
+                  file=sys.stderr if args.json else sys.stdout)
+    try:
+        result = optimize(args.spec, workers=args.workers)
     except DocumentError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
