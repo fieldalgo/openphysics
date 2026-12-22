@@ -7,9 +7,9 @@
   - a fillet is a cylinder or torus face tangent to two faces that are not small blends themselves, by the kernel's own tangency test (0.5° at eight stations of each edge), with its corner faces;
   - a chamfer is a planar face between two planar, non-parallel neighbours, leaning toward both, whose width between its two long edges is at most the size.
 
-  The groups that `keep` does not hold go in one kernel face deletion. Only when the kernel refuses that are they removed one by one, which names the group it cannot remove (`CAD_DEFEATURE` `kernel`). More than 500 faces is `too_many`, and a size above the body's box diagonal is `CAD_RANGE`. The model reply lists each defeature under its body (`bodies[i].defeatures`: `id`, `groups`, `removed`, `params`). Neighbours keep their references, and removed faces lose theirs.
+  The groups that `keep` does not hold go in one kernel face deletion. When the kernel refuses, the worker finds every group it cannot remove by growing a set the kernel deletes together and halving the rest, and refuses with `CAD_DEFEATURE` `kernel`, naming them all in `failed`. `complete` is false when the 8 s search budget ran out first. With those groups added to `keep`, the next replay removes the rest in one call. More than 500 faces is `too_many`, and a size above the body's box diagonal is `CAD_RANGE`. The model reply lists each defeature under its body (`bodies[i].defeatures`: `id`, `groups`, `params`). Neighbours keep their references, and removed faces lose theirs.
 
-  New tests use a plate whose volumes follow from construction: holes of 2, 3, 4 (blind) and 6 mm, fillets of 1 and 2 mm, and a 1 mm chamfer. They check the exact volume after removal, a kept group, a boss, a refused chamfered hole, the range check and a 504-face refusal. On a 500-hole plate, the defeature takes 0.65 s. [CAD document version 16](docs/packages/simcase/cad_document_v16.md).
+  New tests use a plate whose volumes follow from construction: holes of 2, 3, 4 (blind) and 6 mm, fillets of 1 and 2 mm, and a 1 mm chamfer. They check the exact volume after removal, a kept group, a boss, the outer wall of a ring part (not a hole), a chamfered hole named in `failed` and the rest removed once it is kept, the range check and a 504-face refusal. On a 500-hole plate, the defeature takes 0.65 s. [CAD document version 16](docs/packages/simcase/cad_document_v16.md).
 
 ## 한국어
 
@@ -18,6 +18,6 @@
   - 필렛: 작은 블렌드가 아닌 두 면에 접하는 원기둥이나 토러스 면이며, 모서리 면도 함께 묶습니다. 접함은 커널 자체의 판정(모서리마다 여덟 곳에서 0.5°)으로 정합니다.
   - 모따기: 평행하지 않은 두 평면 이웃 사이에서 두 이웃 쪽으로 기운 평면입니다. 두 긴 모서리 사이의 폭이 크기 이하여야 합니다.
 
-  `keep`이 잡지 않은 묶음은 커널의 면 삭제 한 번으로 지웁니다. 커널이 그것을 거부할 때만 하나씩 지우며, 이때 지울 수 없는 묶음을 이름으로 밝힙니다(`CAD_DEFEATURE` `kernel`). 500면을 넘으면 `too_many`, 크기가 몸체 상자 대각선보다 크면 `CAD_RANGE`입니다. 모델 응답은 몸체마다 defeature를 나열합니다(`bodies[i].defeatures`: `id`, `groups`, `removed`, `params`). 이웃 면은 참조를 지키고, 지운 면은 참조를 잃습니다.
+  `keep`이 잡지 않은 묶음은 커널의 면 삭제 한 번으로 지웁니다. 커널이 거부하면, 함께 지워지는 묶음을 늘려 가며 나머지를 반씩 나눠 지울 수 없는 묶음을 모두 찾습니다. 그 묶음을 모두 `failed`에 담아 `CAD_DEFEATURE` `kernel`로 거부합니다. 8초 찾기 예산이 먼저 끝나면 `complete`가 false입니다. 그 묶음을 `keep`에 넣으면 다음 재생은 나머지를 한 번에 지웁니다. 500면을 넘으면 `too_many`, 크기가 몸체 상자 대각선보다 크면 `CAD_RANGE`입니다. 모델 응답은 몸체마다 defeature를 나열합니다(`bodies[i].defeatures`: `id`, `groups`, `params`). 이웃 면은 참조를 지키고, 지운 면은 참조를 잃습니다.
 
-  새 시험은 부피가 만든 방식에서 바로 나오는 판을 씁니다. 2, 3, 4(막힘), 6 mm 구멍, 1·2 mm 필렛, 1 mm 모따기가 있습니다. 지운 뒤의 정확한 부피, 남긴 묶음, 보스, 거부되는 모따기 구멍, 범위 검사, 504면 거부를 확인합니다. 구멍 500개짜리 판에서 defeature는 0.65초 걸립니다. [CAD 문서 버전 16](packages/simcase/cad_document_v16.md).
+  새 시험은 부피가 만든 방식에서 바로 나오는 판을 씁니다. 2, 3, 4(막힘), 6 mm 구멍, 1·2 mm 필렛, 1 mm 모따기가 있습니다. 지운 뒤의 정확한 부피, 남긴 묶음, 보스, 고리 부품의 바깥 벽(구멍 아님), `failed`에 이름이 오르고 남기면 나머지가 지워지는 모따기 구멍, 범위 검사, 504면 거부를 확인합니다. 구멍 500개짜리 판에서 defeature는 0.65초 걸립니다. [CAD 문서 버전 16](packages/simcase/cad_document_v16.md).

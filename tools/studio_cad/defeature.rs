@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The `defeature` feature (CAD document version 16 section 5.2; owner: track B): small holes,
 //! fillets and chamfers found on a body by size, and removed by the kernel's face deletion, which closes
-//! each gap by extending the neighbours: all groups in one deletion, or one group at a time where the
-//! kernel refuses that; the groups `keep` holds stay.
+//! each gap by extending the neighbours, all groups in one deletion; where the kernel refuses, every
+//! group it cannot remove is named, for the user to keep; the groups `keep` holds stay.
 //!
 //! The pinned kernel has no feature recognition, so the rules are the worker's, on the kernel's public
 //! face classification and adjacency (`face_surface`, `face_neighbours`, `face_edge_indices`,
@@ -16,7 +16,7 @@ use crate::faces::{self, Solid};
 use crate::features;
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
 
 /// The most faces one `defeature` removes (version 16 section 7).
 pub const MAX_FACES: usize = 500;
@@ -542,12 +542,16 @@ fn refuse(reason: &str, message: impl Into<String>, params: Value) -> Error {
     Error::coded("CAD_DEFEATURE", message).with_params(params)
 }
 
-/// Remove the groups of `target` that `keep` does not hold: all in one kernel face deletion, or, where
-/// the kernel refuses that, one deletion per group in order, each group's faces carried to the body as
-/// it is by the kernel's history. `name` writes a face
-/// of `target` (a reference or tag) for the reply. The reply's `groups` lists every group found,
-/// `removed` the indices of those removed. Refusals: `too_many`, `kernel`, `disconnected`, `invalid`,
-/// and `CAD_WORKER` when the kernel's history does not carry a group's faces one to one.
+/// How long the search for the groups the kernel cannot remove may take: well inside the replay's 20 s
+/// limit, so that a refusal names what it found (`"complete": false`) rather than ending in a timeout.
+pub const SEARCH_BUDGET: std::time::Duration = std::time::Duration::from_secs(8);
+
+/// Remove the groups of `target` that `keep` does not hold, all in one kernel face deletion (on a plate
+/// of 100 holes it takes 3 ms, where one deletion per group takes 29 s, each costing in proportion to
+/// the body). `name` writes a face of `target` (a reference or tag) for the reply. The reply's `groups`
+/// lists every group found. Refusals: `too_many`; `kernel` with every group the kernel cannot remove
+/// (`failed`, found by [`failing`]) and whether every group was tried (`complete`); `disconnected`;
+/// `invalid`; and `CAD_WORKER` `history` when the kernel gives no exact history.
 pub fn remove(target: &Solid, groups: &[Group], keep: &dyn Fn(usize) -> bool, name: &dyn Fn(usize) -> Value) -> Result<(Solid, Value), Error> {
     let kept: Vec<bool> = groups.iter().map(|g| g.faces.iter().any(|&f| keep(f))).collect();
     let count: usize = groups.iter().zip(&kept).filter(|(_, k)| !**k).map(|(g, _)| g.faces.len()).sum();
@@ -558,76 +562,83 @@ pub fn remove(target: &Solid, groups: &[Group], keep: &dyn Fn(usize) -> bool, na
             json!({"count": count, "limit": MAX_FACES}),
         ));
     }
+    let names = |g: &Group| g.faces.iter().map(|&f| name(f)).collect::<Vec<_>>();
     let listed: Vec<Value> = groups
         .iter()
         .zip(&kept)
         .enumerate()
-        .map(|(i, (g, k))| {
-            json!({"group": i, "kind": g.kind.name(), "size_mm": g.size, "faces": g.faces.iter().map(|&f| name(f)).collect::<Vec<_>>(),
-                   "kept": k})
-        })
+        .map(|(i, (g, k))| json!({"group": i, "kind": g.kind.name(), "size_mm": g.size, "faces": names(g), "kept": k}))
         .collect();
     let params = json!({"tangent_deg": TANGENT_DEG, "axis_point": AXIS_POINT});
     let todo: Vec<usize> = kept.iter().enumerate().filter(|(_, k)| !**k).map(|(i, _)| i).collect();
     if todo.is_empty() {
-        return Ok((target.clone(), json!({"groups": listed, "removed": [], "params": params})));
+        return Ok((target.clone(), json!({"groups": listed, "params": params})));
     }
-    // All groups in one face deletion first: on a plate of 100 holes it takes 3 ms where one
-    // deletion per group takes 29 s, each costing in proportion to the body. Only when the kernel
-    // refuses it, or its result is in pieces or not valid, are the groups removed one by one, which
-    // names the group the kernel cannot remove.
-    let all: Vec<usize> = todo.iter().flat_map(|&i| groups[i].faces.iter().copied()).collect();
-    if let Ok(made) = kernel::delete_faces(&target.body, &all)
-        && made.material_region_count() == 1
-        && made.validity().is_empty()
-    {
-        let solid = faces::modified(target, made, &|_| None)?;
-        return Ok((solid, json!({"groups": listed, "removed": todo, "params": params})));
-    }
-    // where each face of `target` is in the body as it is (None: removed)
-    let mut now: Vec<Option<usize>> = (0..target.body.face_count()).map(Some).collect();
-    let mut solid = target.clone();
-    let mut removed = Vec::new();
-    for (i, (g, k)) in groups.iter().zip(&kept).enumerate() {
-        if *k {
-            continue;
-        }
-        let faces: Vec<usize> = g
-            .faces
+    let made = kernel::delete_faces(&target.body, &faces_of(groups, &todo)).map_err(|e| {
+        let (failed, complete) = failing(&target.body, groups, &todo, e.to_string(), SEARCH_BUDGET);
+        let failed: Vec<Value> = failed
             .iter()
-            .map(|&f| now[f])
-            .collect::<Option<Vec<usize>>>()
-            .ok_or_else(|| Error::coded("CAD_WORKER", "The CAD kernel's history does not carry a defeature group's faces.").with_params(json!({"reason": "history", "group": i})))?;
-        let made = kernel::delete_faces(&solid.body, &faces).map_err(|e| {
-            refuse("kernel", format!("The CAD kernel could not remove a {}: {e}", g.kind.name()),
-                   json!({"message": e.to_string(), "group": i, "faces": g.faces.iter().map(|&f| name(f)).collect::<Vec<_>>()}))
-        })?;
-        let pieces = made.material_region_count();
-        if pieces != 1 {
-            return Err(refuse("disconnected", "The defeature leaves the body in pieces.", json!({"pieces": pieces})));
+            .map(|(i, message)| {
+                let g = &groups[*i];
+                json!({"group": i, "kind": g.kind.name(), "size_mm": g.size, "faces": names(g), "message": message})
+            })
+            .collect();
+        let n = failed.len();
+        refuse(
+            "kernel",
+            format!("The CAD kernel cannot remove {n} of the defeature's groups{}: {e}", if complete { "" } else { " found so far" }),
+            json!({"message": e.to_string(), "failed": failed, "complete": complete}),
+        )
+    })?;
+    let pieces = made.material_region_count();
+    if pieces != 1 {
+        return Err(refuse("disconnected", "The defeature leaves the body in pieces.", json!({"pieces": pieces})));
+    }
+    let invalid = made.validity();
+    if !invalid.is_empty() {
+        return Err(refuse("invalid", format!("The defeatured body is not valid: {}", invalid.join("; ")), json!({"message": invalid.join("; ")})));
+    }
+    let solid = faces::modified(target, made, &|_| None)?;
+    Ok((solid, json!({"groups": listed, "params": params})))
+}
+
+/// The faces of the groups `set`.
+fn faces_of(groups: &[Group], set: &[usize]) -> Vec<usize> {
+    set.iter().flat_map(|&i| groups[i].faces.iter().copied()).collect()
+}
+
+/// The groups of `todo` (whose deletion together the kernel refused with `refused`) that the kernel
+/// cannot remove, each with the kernel's message, and whether every group was tried within `budget`.
+/// The search grows a set of groups that the kernel deletes together: it tries the set with a run of
+/// candidates, takes the run when the kernel accepts it, and otherwise halves the run, down to the one
+/// group that fails with the set. A group that the kernel refuses only beside others is named, so the
+/// groups not named delete together in one call; the calls number about the failing groups times the
+/// logarithm of the groups, each on the body before the defeature.
+fn failing(body: &kernel::Body, groups: &[Group], todo: &[usize], refused: String, budget: std::time::Duration) -> (Vec<(usize, String)>, bool) {
+    let start = std::time::Instant::now();
+    if todo.len() == 1 {
+        return (vec![(todo[0], refused)], true);
+    }
+    let mut accepted: Vec<usize> = Vec::new();
+    let mut failed = Vec::new();
+    let half = todo.len() / 2;
+    let mut runs: Vec<Vec<usize>> = vec![todo[half..].to_vec(), todo[..half].to_vec()];
+    while let Some(run) = runs.pop() {
+        if start.elapsed() > budget {
+            failed.sort_by_key(|(i, _)| *i);
+            return (failed, false);
         }
-        let invalid = made.validity();
-        if !invalid.is_empty() {
-            return Err(refuse("invalid", format!("The defeatured body is not valid: {}", invalid.join("; ")), json!({"message": invalid.join("; ")})));
-        }
-        // the history over the body before this deletion: each new face's origin there
-        let history = made.history().ok_or_else(|| Error::coded("CAD_WORKER", "The CAD kernel gave no history for a defeature.").with_params(json!({"reason": "history"})))?;
-        let mut moved: HashMap<usize, Vec<usize>> = HashMap::new();
-        for (j, face) in history.faces.iter().enumerate() {
-            for origin in &face.origins {
-                if let kernel::history::FaceOrigin::Face { operand: 0, face: old } = *origin {
-                    moved.entry(old).or_default().push(j);
-                }
+        let trial: Vec<usize> = accepted.iter().chain(&run).copied().collect();
+        match kernel::delete_faces(body, &faces_of(groups, &trial)) {
+            Ok(_) => accepted.extend(run),
+            Err(e) if run.len() == 1 => failed.push((run[0], e.to_string())),
+            Err(_) => {
+                let half = run.len() / 2;
+                runs.push(run[half..].to_vec());
+                runs.push(run[..half].to_vec());
             }
         }
-        for slot in now.iter_mut() {
-            *slot = slot.and_then(|old| match moved.get(&old).map(Vec::as_slice) {
-                Some([one]) => Some(*one),
-                _ => None,
-            });
-        }
-        solid = faces::modified(&solid, made, &|_| None)?;
-        removed.push(i);
     }
-    Ok((solid, json!({"groups": listed, "removed": removed, "params": params})))
+    failed.sort_by_key(|(i, _)| *i);
+    (failed, true)
 }
