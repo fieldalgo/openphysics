@@ -369,6 +369,20 @@ def test_first_party_distribution_must_not_contain_native_files(tmp_path, native
     assert any("first-party distribution contains native files" in e and native in e for e in errors)
 
 
+def test_windows_script_launchers_are_not_first_party_native_code(tmp_path):
+    # pip writes each console script as an .exe launcher (machine code) in Scripts, outside site-packages.
+    site = tmp_path / "Lib" / "site-packages"
+    launcher, stray = "../../Scripts/galerkin-run.exe", "../../Scripts/helper.exe"
+    install(site, "galerkin", license="Apache-2.0", files=["galerkin/__init__.py", launcher, stray])
+    info = site / "galerkin-1.0.dist-info"
+    (info / "entry_points.txt").write_text("[console_scripts]\ngalerkin-run = galerkin:main\n", encoding="utf-8")
+    for path in (launcher, stray):
+        (site / path).write_bytes(b"MZ\x90\x00launcher")
+    errors = check_licenses.check([str(site)], inventory(), check_docs=False, platform="windows")[0]
+    native = [e for e in errors if "first-party distribution contains native files" in e]
+    assert len(native) == 1 and stray in native[0] and launcher not in native[0]
+
+
 @pytest.mark.parametrize("extension", ["meshloom/_kernel.abi3.so", "meshloom/_kernel.pyd"])
 def test_listed_first_party_extension_passes_with_its_notices(tmp_path, extension):
     files = ["meshloom/__init__.py", extension, "meshloom-1.0.dist-info/licenses/THIRD_PARTY_NOTICES"]
