@@ -4,6 +4,7 @@
 import base64
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -116,7 +117,9 @@ def _timed_out():
 def _stopped(error):
     """The refusal for a worker that ended without a reply (a crash, or a kill by the system): it answers every
     request it can judge, a refusal included, with exit code 0. ``exit`` is its exit code, negative for a signal
-    on POSIX."""
+    on POSIX. What it wrote to stderr goes to the server's log, not into the reply."""
+    log = (error.stderr or b"")[-2000:].decode("utf-8", "replace").strip()
+    logging.getLogger(__name__).error("The CAD worker stopped with exit code %s: %s", error.returncode, log)
     return dict(ok=False, code="CAD_WORKER", params=dict(reason="stopped", exit=error.returncode),
                 refused="The CAD worker stopped unexpectedly before it could answer.")
 
