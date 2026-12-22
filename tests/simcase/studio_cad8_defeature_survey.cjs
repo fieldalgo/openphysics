@@ -38,3 +38,9 @@ test('the kernel\'s refusal of the survey has its own words; a defeature\'s kern
 test('a server or worker before the survey: one plain sentence, and the sizes stay the user\'s',()=>{
  assert.deepEqual(P.NO_SURVEY,{en:'This server does not give the sizes a body has yet; give the sizes by hand.',ko:'이 서버는 아직 바디의 크기를 알려 주지 않습니다. 크기를 직접 주세요.'});
 });
+
+test('a body the sent document does not make yet (CAD_ID_UNKNOWN at defeature_survey) is said as such',()=>{
+ const t=P.surveyRefusalText({code:'CAD_ID_UNKNOWN',params:{},path:'/defeature_survey'},'body7');
+ assert.deepEqual(t,{en:'body7 is not made yet at this point of the model, so its sizes cannot be found here.',ko:'body7은(는) 모델의 이 지점에서 아직 만들어지지 않아 여기서는 크기를 찾을 수 없습니다.'});
+ assert.equal(P.surveyRefusalText({code:'CAD_ID_UNKNOWN',params:{},path:'/commands/2/body'},'body7'),null,'another path is the replay\x27s own');
+});

@@ -406,8 +406,8 @@ try {
     && physics.unknown.contact === 'unknown' && physics.unknown.choosable && JSON.stringify(physics.unknown.cover) === '["unknown","unknown","unknown"]', physics);
   await page.evaluate(() => document.querySelector('#v6-check')?.remove());
 
-  // ---- DS: the defeature form's hint from the replay's defeature_survey (section 5.2 draft); the server's replay is
-  // real, the survey is added to its answer here until the worker gives it ----
+  // ---- DS: the defeature form's hint from the replay's defeature_survey (section 5.2); the server's replay is real,
+  // the survey is added to its answer here until the worker gives it ----
   {
     let plate = null;
     try {
@@ -435,9 +435,6 @@ try {
         await tab.setInputFiles('#session-file', {name: 'ds.json', mimeType: 'application/json',
           buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: plate}))});
         await tab.waitForSelector('#cad-prep-editor', {timeout: 120000}).catch(() => {});
-        await tab.waitForTimeout(1500);
-        ds[`${lang}_${answer}_before`] = ds.asked.length;
-        await tab.click('#cad-defeature-survey-ask').catch(() => {});
         await tab.waitForFunction(() => /\S/.test(document.getElementById('cad-defeature-survey')?.textContent ?? '') && !/…$/.test(document.getElementById('cad-defeature-survey').textContent), null, {timeout: 60000}).catch(() => {});
         const read = () => tab.evaluate(() => { const p = document.getElementById('cad-defeature-survey'); return p ? {text: p.textContent, complete: p.dataset.complete ?? null} : null; });
         const key = `${lang}_${answer}`;
@@ -451,13 +448,13 @@ try {
       }
       await tab.close();
     }
-    check('DS Find this body\'s sizes says which holes, fillets and chamfers the body has, asked only on the button and once per model and body; the kernel\'s refusal is worded',
+    check('DS the defeature form names the sizes the body has, asked when it opens and once per model and body; the kernel\'s refusal is worded',
       plate !== null
-      && ds.en_found?.text === 'On body3: holes ⌀ 3–6 mm (4 groups), fillets R 2 mm (1 group). A size removes the groups of that kind up to it; below the smallest, none.'
+      && ds.en_found?.text === 'Sizes on body3: smallest hole ⌀ 3 mm (largest 6 mm, 4 found); smallest fillet R 2 mm (1 found). A defeature at other sizes may group faces differently.'
       && ds.en_found.complete === 'true' && ds.again?.text === ds.en_found.text && ds.askedOnce === 1
-      && ds.ko_found?.text === 'body3: 구멍 ⌀ 3–6 mm(4무리), 필렛 R 2 mm(1무리). 크기를 정하면 그 종류에서 그 크기 이하의 무리를 지웁니다. 가장 작은 것보다 작으면 하나도 지우지 않습니다.'
+      && ds.ko_found?.text === 'body3의 크기: 가장 작은 구멍 ⌀ 3 mm(가장 큰 것 6 mm, 4개 찾음); 가장 작은 필렛 R 2 mm(1개 찾음). 다른 크기로 지우면 면을 다르게 묶을 수 있습니다.'
       && /^The sizes of body3's holes, fillets and chamfers could not be found: the CAD kernel could not search its faces\./.test(ds.en_kernel?.text ?? '')
-      && ds.asked.every(b => b === 'body3') && ds.en_found_before === 0 && ds.ko_found_before === 1, ds);
+      && ds.asked.every(b => b === 'body3') && ds.asked.length === 3, ds);
   }
 
   // ---- CC: stage 7c contact rows, the warning before a run and Replace of a STEP file ----

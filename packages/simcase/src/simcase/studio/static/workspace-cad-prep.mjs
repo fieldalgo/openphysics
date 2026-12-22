@@ -175,14 +175,14 @@ export function repairReport(feature){
 }
 
 // ---- the sizes a body has (section 5.2, "The sizes a body has (draft)"): the defeature survey ---------------------
-/** The words of each kind's sizes in a survey: [en noun, ko noun, en mark, how a size reads]. */
-const SURVEY_KINDS={hole:['holes','구멍','⌀'],fillet:['fillets','필렛','R'],chamfer:['chamfers','모따기','']};
-const span=(k,a,b)=>{const m=SURVEY_KINDS[k][2],w=k==='chamfer';
- const v=a===b?`${fmt(a)} mm`:`${fmt(a)}–${fmt(b)} mm`;return {en:w?`${v} wide`:`${m} ${v}`,ko:w?`너비 ${v}`:`${m} ${v}`};};
+/** The words of each kind in a survey: [en, ko, how a size reads]. */
+const SURVEY_KINDS={hole:['hole','구멍',v=>`⌀ ${v}`],fillet:['fillet','필렛',v=>`R ${v}`],chamfer:['chamfer','모따기',v=>v]};
 /**
  * The hint of a defeature survey (the replay reply's `defeature_survey` {body, groups, kinds, complete}), {en, ko}:
- * each kind found with its smallest and largest size and its number of groups; none found says so; an incomplete
- * search (`complete` false: it hit its time budget) says that what it lists is only what it found so far.
+ * the sizes the body has, each kind's smallest with its largest and how many were found, in the contract's order. It
+ * names sizes, not which groups a defeature will remove: the survey groups faces at the largest sizes, holes before
+ * fillets before chamfers, and a defeature at smaller sizes can group a face otherwise (track B). None found says so;
+ * an incomplete search (`complete` false: it hit its time budget) says the sizes are those found so far.
  */
 export function surveyText(survey){
  if(!survey||typeof survey!=='object')return null;
@@ -191,13 +191,17 @@ export function surveyText(survey){
  if(!kinds.length)return partial
   ?{en:`The search of ${b} stopped at its time limit before it found a hole, fillet or chamfer.`,ko:`${b} 탐색이 시간 한도에서 멈췄고, 그때까지 구멍·필렛·모따기를 찾지 못했습니다.`}
   :{en:`${b} has no holes, fillets or chamfers to remove.`,ko:`${b}에는 지울 구멍·필렛·모따기가 없습니다.`};
- const parts=kinds.map(([k,v])=>{const s=span(k,v.smallest_mm,v.largest_mm),n=v.count;
-  return {en:`${SURVEY_KINDS[k][0]} ${s.en} (${n} ${n===1?'group':'groups'})`,ko:`${SURVEY_KINDS[k][1]} ${s.ko}(${n}무리)`};});
- const list={en:parts.map(p=>p.en).join(', '),ko:parts.map(p=>p.ko).join(', ')};
- if(partial)return {en:`The search stopped at its time limit; so far ${b} has at least ${list.en}. Sizes from it are not the whole body's.`,
-  ko:`탐색이 시간 한도에서 멈췄습니다. 지금까지 ${b}에서 찾은 것은 적어도 ${list.ko}입니다. 이 크기는 바디 전체의 것이 아닙니다.`};
- return {en:`On ${b}: ${list.en}. A size removes the groups of that kind up to it; below the smallest, none.`,
-  ko:`${b}: ${list.ko}. 크기를 정하면 그 종류에서 그 크기 이하의 무리를 지웁니다. 가장 작은 것보다 작으면 하나도 지우지 않습니다.`};
+ const mm=x=>`${fmt(x)} mm`;
+ const parts=kinds.map(([k,v])=>{const [en,ko,size]=SURVEY_KINDS[k],w=k==='chamfer';
+  const lo=w?`${mm(v.smallest_mm)} wide`:size(mm(v.smallest_mm)),loKo=w?`너비 ${mm(v.smallest_mm)}`:size(mm(v.smallest_mm));
+  const more=v.largest_mm>v.smallest_mm;
+  return {en:`smallest ${en} ${lo} (${more?`largest ${mm(v.largest_mm)}, `:''}${v.count} found)`,
+   ko:`가장 작은 ${ko} ${loKo}(${more?`가장 큰 것 ${mm(v.largest_mm)}, `:''}${v.count}개 찾음)`};});
+ const list={en:parts.map(p=>p.en).join('; '),ko:parts.map(p=>p.ko).join('; ')};
+ if(partial)return {en:`The search stopped at its time limit; sizes on ${b} so far: ${list.en}. They are not the whole body's.`,
+  ko:`탐색이 시간 한도에서 멈췄습니다. 지금까지 ${b}에서 찾은 크기: ${list.ko}. 바디 전체의 크기가 아닙니다.`};
+ return {en:`Sizes on ${b}: ${list.en}. A defeature at other sizes may group faces differently.`,
+  ko:`${b}의 크기: ${list.ko}. 다른 크기로 지우면 면을 다르게 묶을 수 있습니다.`};
 }
 
 /** A server (or worker) before the survey: its replay refuses the request key, or answers without the survey. */
@@ -210,6 +214,10 @@ export function surveyRefusalText(r,body){
  if(r?.code==='CAD_DEFEATURE'&&r.params?.reason==='kernel'&&!Array.isArray(r.params?.failed))
   return {en:`The sizes of ${body}'s holes, fillets and chamfers could not be found: the CAD kernel could not search its faces. The sizes can still be given by hand.`,
    ko:`${body}의 구멍·필렛·모따기 크기를 찾지 못했습니다: CAD 커널이 그 면을 살피지 못했습니다. 크기는 직접 줄 수 있습니다.`};
+ // the worker's: the document sent does not make the body (cut before it exists)
+ if(r?.code==='CAD_ID_UNKNOWN'&&/^\/?defeature_survey$/.test(r.path??''))
+  return {en:`${body} is not made yet at this point of the model, so its sizes cannot be found here.`,
+   ko:`${body}은(는) 모델의 이 지점에서 아직 만들어지지 않아 여기서는 크기를 찾을 수 없습니다.`};
  return null;
 }
 
@@ -244,29 +252,27 @@ export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=
  const defeature=el('div',{dataset:{kind:'defeature'}},labelled(word('Largest hole diameter (mm)','가장 큰 구멍 지름 (mm)'),holes),' ',
   labelled(word('Largest fillet radius (mm)','가장 큰 필렛 반지름 (mm)'),fillets),' ',labelled(word('Largest chamfer width (mm)','가장 큰 모따기 너비 (mm)'),chamfers),
   el('p',{className:'cad-shape-hint',id:'cad-defeature-hint'},hint));
- // section 5.2 (draft): the sizes the chosen body has, asked with a button (a server before the survey refuses the
- // request) and kept for the same document and body; nothing is removed or saved by asking
+ // section 5.2: the sizes the chosen body has, asked when the defeature form shows a body (once per document and body;
+ // the replay route passes the key to the worker); nothing is removed or saved by asking
  const found=el('p',{className:'cad-shape-hint',id:'cad-defeature-survey',role:'status'});
- const ask=el('button',{type:'button',id:'cad-defeature-survey-ask'},word("Find this body's sizes",'이 바디의 크기 찾기'));
- if(survey)defeature.append(el('p',{},ask),found);
+ if(survey)defeature.append(found);
  const showSurvey=()=>{
-  const r=state.survey;found.removeAttribute('data-complete');
-  const here=r?.doc===doc&&r.body===body.value;
-  ask.disabled=!body.value||!!(here&&r.pending);
-  if(!here){found.textContent='';return;}
+  found.removeAttribute('data-complete');
+  if(!survey||kind.value!=='defeature'||!body.value){found.textContent='';return;}
+  let r=state.survey;
+  if(!(r?.doc===doc&&r.body===body.value)){
+   const asked={doc,body:body.value,pending:true};state.survey=r=asked;
+   Promise.resolve().then(()=>survey(doc,asked.body)).then(out=>{
+    if(state.survey!==asked)return;
+    state.survey={doc,body:asked.body,survey:out?.survey??null,words:out?.survey?surveyText(out.survey):out?.words??NO_SURVEY};
+    if(found.isConnected)showSurvey();
+   },()=>{if(state.survey===asked){state.survey={doc,body:asked.body,words:NO_SURVEY};if(found.isConnected)showSurvey();}});
+  }
   if(r.pending){cadText(found,{en:`Looking for the holes, fillets and chamfers of ${r.body}…`,ko:`${r.body}의 구멍·필렛·모따기를 찾는 중…`});return;}
   if(r.words)cadText(found,r.words);else found.textContent='';
   if(r.survey)found.dataset.complete=String(r.survey.complete!==false);
  };
- ask.onclick=()=>{
-  if(!survey||!body.value)return;
-  const asked={doc,body:body.value,pending:true};state.survey=asked;showSurvey();
-  Promise.resolve().then(()=>survey(doc,asked.body)).then(out=>{
-   if(state.survey!==asked)return;
-   state.survey={doc,body:asked.body,survey:out?.survey??null,words:out?.survey?surveyText(out.survey):out?.words??NO_SURVEY};
-   if(found.isConnected)showSurvey();
-  },()=>{if(state.survey===asked){state.survey={doc,body:asked.body,words:NO_SURVEY};if(found.isConnected)showSurvey();}});
- };
+
  // repair: the gap proposed from the listing's estimate when there is one
  if(F.gap_mm===undefined&&positive(estimate)&&estimate<=REPAIR_GAP_LIMIT_MM)F.gap_mm=Number(estimate.toPrecision(3));
  const gap=number('cad-repair-gap',F.gap_mm,word('Sewing gap (mm)','꿰매기 틈 (mm)'));

@@ -592,14 +592,16 @@ builds all four; what each does not cover is in the [support page](cad_support.m
 `CAD_REPAIR`, `CAD_DEFEATURE`, `CAD_ENCLOSURE` and `CAD_CAVITY` name the command and the reason.
 
 
-**Find this body's sizes** (version 16 section 5.2, draft) asks the replay for the defeature survey of the chosen
-body: which holes, fillets and chamfers it has, with no change to the model. The defeature form then says, for
-example, *On body3: holes ⌀ 3–6 mm (4 groups), fillets R 2 mm (1 group). A size removes the groups of that kind
-up to it; below the smallest, none.* A hole's size is its diameter, a fillet's its radius and a chamfer's its
-width. A body with none says so. When the search stopped at its time limit, the sizes are those found so far
-and the hint says they are not the whole body's. A body the kernel cannot search is worded as such. The answer
-is kept for the same model and body. A server or worker before the survey gives one plain sentence instead.
-The survey is asked only on the button: a server without it refuses the request.
+When the clean-up form shows **Remove small features** for a body, Studio asks the replay for that body's defeature
+survey (version 16 section 5.2), which removes and saves nothing, and names the sizes it has, for example *Sizes on
+body3: smallest hole ⌀ 3 mm (largest 6 mm, 4 found); smallest fillet R 2 mm (1 found). A defeature at other sizes
+may group faces differently.* A hole's size is its diameter, a fillet's its radius and a chamfer's its width. The
+hint names sizes, not the groups a defeature will remove: the survey groups faces at the largest sizes, holes before
+fillets before chamfers, so smaller sizes can group a face otherwise. A body with none says so. When the search
+stopped at its time limit, the sizes are those found so far and the hint says they are not the whole body's. A
+body the kernel cannot search, and one the model does not make yet at that point (`CAD_ID_UNKNOWN` at
+`/defeature_survey`), are worded as such. The answer is kept for the same model and body. A server or worker
+before the survey gives one plain sentence instead.
 
 ### Element order of a structural study (version 16)
 
