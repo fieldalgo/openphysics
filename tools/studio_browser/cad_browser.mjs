@@ -98,6 +98,10 @@
 //    model to begin" in Messages; the conditions list names electric and structural kinds with their values
 //    (in English and Korean); a study run in the steady heat list cannot be recomputed there, which had
 //    replaced its record with a steady heat one, while a steady run still can.
+// SI STEP import messages (CAD stage 8, item 0): importing the two solids of two_solids.step into a new tab
+//    says so in Messages, in English and in Korean, naming the new model and its bodies (Messages kept the
+//    opening "Choose a model to begin"); importing box_mm.step into the open model names that model and the
+//    new body.
 // WG WebGL contexts of the results maps: with a structural and a thermo-structural run whose maps are shown, 24
 //    face clicks and 12 language changes (each a full render) create at most 8 WebGL contexts in all, and the
 //    main 3D view (cad-canvas) keeps its context and still draws; each render used to make new map viewers
@@ -1577,6 +1581,36 @@ try {
     check('WX a refused export (HTTP 200, JSON) is worded beside the buttons and saves no file',
       refusedDownload === null && refusal?.code === 'CAD_EXPORT' && /^This export cannot be written: result files need the optional extra simcase\[export\] \(meshio\)/.test(refusal?.text ?? ''),
       {downloaded: refusedDownload?.suggestedFilename() ?? null, refusal});
+  }
+
+  // ---- SI: STEP import messages and dialog ----
+  {
+    const stepFile = name => new URL(`../../tests/simcase/data/cad_step/${name}`, import.meta.url).pathname;
+    const result = {};
+    // pick every closed solid of a chosen file and import them; Messages once the dialog has closed
+    const importInto = async (tab, name) => {
+      await tab.setInputFiles('#step-file', stepFile(name));
+      if (!await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 60000}).then(() => true).catch(() => false)) return null;
+      for (const box of await tab.$$('#cad-step-solids input[type=checkbox]:not([disabled])')) await box.check();
+      await tab.click('#cad-step-import');
+      await tab.waitForSelector('#cad-canvas', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(2500);
+      return tab.evaluate(() => document.getElementById('file-status').textContent);
+    };
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(1000);
+      result[`new_${lang}`] = await importInto(tab, 'two_solids.step');
+      if (lang === 'en') result.into_en = await importInto(tab, 'box_mm.step');
+      await tab.screenshot({path: join(out, `si-import-${lang}.png`)});
+      await tab.close();
+    }
+    check('SI STEP import says what it made: the new model and its bodies, or the model the solids went into',
+      result.new_en === 'Imported 2 solids from two_solids.step into the new model two_solids: body3, body5. Each solid is one body; the file is kept in the model.'
+      && result.new_ko === 'two_solids.step에서 솔리드 2개를 가져와 새 모델 two_solids을(를) 만들었습니다: body3, body5. 솔리드마다 바디 하나이고, 파일은 모델 안에 보관됩니다.'
+      && /^Imported 1 solid from box_mm\.step into two_solids: body\d+\. Each solid is one body; the file is kept in the model\.$/.test(result.into_en ?? ''),
+      result);
   }
 
   // ---- L: Korean from data-cad-ko ----
