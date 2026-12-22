@@ -2064,9 +2064,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "On the server the check is 2.7 s of reading the document and 2.8 s of building the galerkin members"
   - **Next action:** not documented
   - **Impact:** Experimental model workspace: not established: "the check takes a median 7.3 s, 6.8 to 9.6 s (bound 5 s)"
-- **Item** ([3D frames](../packages/simcase/workspace.md#3d-frames)): - at the run bound, a grid of 25 × 24 bays and 12 storeys (22,788 members), four runs: **registered, not met**, a static run from **Run** to drawn results takes a median 61.4 s, 54.2 to 62.1 s (bound 60 s), of which the solve in its child process is 54.0 s; six modes take 104.7 s (bound 120 s); the results are drawn 2.0 s (static) and 1.8 s (modes) after the record arrives (bound 5 s). The run bound was set from runs through the route without the page (23,725 members in 55.0 s); the page adds the child's start, the polling and the drawing.
+- **Item** ([3D frames](../packages/simcase/workspace.md#3d-frames)): - at the registered run bound of 23,000, a grid of 25 × 24 bays and 12 storeys (22,788 members), four runs: **registered, not met**, a static run from **Run** to drawn results takes a median 61.4 s, 54.2 to 62.1 s (bound 60 s), of which the solve in its child process is 54.0 s; six modes take 104.7 s (bound 120 s); the results are drawn 2.0 s (static) and 1.8 s (modes) after the record arrives (bound 5 s). The run bound was set from runs through the route without the page (23,725 members in 55.0 s); the page adds the child's start, the polling and the drawing. After this measurement the bound was lowered to 21,000 (a choice made after it; the gate is not judged again). For information, through the page 21,900 members took a median 57.0 s, and the grid of 24 × 22 bays and 12 storeys (20,124 members) 50.7 s static and 86.7 s for six modes (three runs).
   - **Cause:** "the page adds the child's start, the polling and the drawing"
-  - **Next action:** not documented
+  - **Next action:** "the bound was lowered to 21,000 (a choice made after it; the gate is not judged again)"
   - **Impact:** Experimental model workspace: not established: "a static run from **Run** to drawn results takes a median 61.4 s"
 
 ## docs
