@@ -41,6 +41,7 @@
 | Taylor–Hood(P2–P1) 삼각형 위 2D 과도 비압축성 Navier–Stokes 유동, 깊이 1 m당: 후진 Euler 한 단계 뒤 BDF2, 단계마다 정확 Jacobian Newton, 시간 의존 경계·하중 | `galerkin.transient_navier_stokes.solve_transient_navier_stokes` | [계약과 검증](transient_navier_stokes.md) | — |
 | 2D level set과 표면장력이 있는 2상 유동: P2 level set 이류(SUPG, Crank–Nicolson), 선택적 면적 보정이 있는 기하 재거리화, 상에 따른 밀도·점성의 Taylor–Hood 유동, 매끈한 델타 Laplace–Beltrami 표면장력, 중력과 미끄럼 벽; 기포 면적·무게중심·상승 속도·원형도 | `galerkin.level_set.advect_level_set`, `redistance_level_set`, `solve_two_phase_flow` | [계약과 검증](level_set.md) | — |
 | 희석 전해질의 2D 전기화학 전류 분포, 깊이 1 m당: 1차·2차(옴 전해질, Butler–Volmer 또는 선형화 반응)와 3차(전기중성 Nernst–Planck 또는 지지 전해질 확산; 반응 차수, bulk·농도·플럭스 경계, 정상 또는 후진 Euler); 다공성 전극(부피 반응이 있는 고체상, 기공률과 유효 수송); 주어진 속도의 대류(셀 Péclet ≤ 1, 안정화 없음); Newton을 쓰는 P1, 잔차에서 얻는 전류 | `galerkin.electrochemistry.solve_secondary_current_distribution`, `solve_tertiary_current_distribution` | [계약과 검증](electrochemistry.md) | — |
+| 희석 화학종의 질량작용 반응 2D 수송, 깊이 1 m당: 스칼라·텐서·영역별 확산; 주어진 속도 또는 Stokes·Navier–Stokes 결과에 의한 이류; Arrhenius 속도 상수, 명시 차수, 표면 반응, 물질 전달, 원소 수지와 단방향 반응열; 정상(Newton) 또는 과도(TR-BDF2, 고정 또는 오차 제어 스텝); 선택적 SUPG; 잔차에서 얻는 수지를 쓰는 P1 | `galerkin.species_transport.solve_species_transport` | [계약과 검증](species_transport.md) | — |
 | 2D 정상 공액 열전달, 깊이 1 m당: P1·P2 삼각형 위에서 고체와 유체 영역을 함께 지나는 열의 대류–확산, 주어진 속도(유체 부분 메시의 Navier–Stokes·Stokes 결과, 배열 또는 호출 가능 객체), SUPG 또는 순수 Galerkin 형식, 엔탈피 유량과 열률 항등식 | `galerkin.conjugate_heat.solve_conjugate_heat` | [계약과 검증](conjugate_heat.md) | — |
 | 2D 평면 시간 조화 와전류(자기준정적 `A_z`, 깊이 1 m당): 긴 도체의 주파수별 직렬 임피던스 행렬 `Z' = R' - i omega L'`(표피·근접 효과), 도체 전류 밀도, 손실, 에너지; 자속 벽 또는 귀로 도체 | `galerkin.eddy_current.impedance_matrix`, `solve_eddy_current` | [계약과 검증](eddy_current.md) | — |
 | 최저차 Nédélec 사면체 위 3D 선형 정자기(공개 SI 표면이 들어오기 전까지 내부 모듈): 트리–코트리 게이지, 자속 벽과 자기 벽, 영역별 `mu_r`, 직류 전도(단자 또는 고리 절단면)나 `curl(Pi T)`로 만든 발산 0 원천, 쇄교·에너지 두 경로로 확인한 H 단위 인덕턴스 행렬 | `galerkin.magnetostatics3d.solve_magnetostatics_3d`, `inductance_matrix_3d` | [계약과 검증](magnetostatics_3d.md) | — |
@@ -200,6 +201,8 @@ src/galerkin/
   transient_navier_stokes.py # 2D transient Navier–Stokes flow (BDF2, Newton per step)
   level_set.py # 2D level sets, redistancing and two-phase flow with surface tension
   electrochemistry.py # 2D current distributions: Nernst–Planck with electroneutrality, Butler–Volmer
+  species_transport.py # 2D transport of diluted species with mass-action reactions (Newton, TR-BDF2, SUPG)
+  _p1_transport.py # P1 triangle geometry, midpoint and edge rules, streamline length and SUPG tau behind species_transport (package-private)
   conjugate_heat.py # 2D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
   _stokes3d_common.py # The 3D Taylor–Hood Stokes system (quadrature, viscous and divergence matrices, loads, prescribed velocities, input checks, flow and shear summaries) behind stokes3d (package-private)
   navier_stokes3d.py # 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra, Picard then Newton)
@@ -432,6 +435,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [2D level set과 2상 유동: 이류, 재거리화, 표면장력, 상승 기포와 검증](level_set.md).
 
 [2D 전기화학 전류 분포: 수송, 전극 반응, 다공성 전극, 대류, 한계 전류, Cottrell, 검증](electrochemistry.md).
+
+[반응이 있는 희석 화학종의 2D 수송: 반응 속도, 경계 조건, SUPG, TR-BDF2, 수지, 검증](species_transport.md).
 
 [2D 정상 공액 열전달: 대류–확산, SUPG, 검증](conjugate_heat.md).
 
