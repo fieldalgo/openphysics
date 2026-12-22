@@ -122,8 +122,9 @@
 // SP version 16 sections 4.4, 5 and 6 (CAD stage 8c, 8d), before the worker has the features: box_mm.step with its top
 //    lifted 0.05 mm offers "Import with a repair at a sewing gap of about 0.05 mm", which makes the open solid pickable; a
 //    version 16 model's "Clean-up and regions" proposes 0.05 x the mesh size for each defeature size, switches its
-//    fields by kind, refuses a sewing gap above 1 mm in words, and previews a valid repair, which this worker reads and
-//    refuses as not built yet, with Apply off; in English and Korean.
+//    fields by kind, refuses a sewing gap above 1 mm in words, and previews a valid repair: refused by name with Apply
+//    off by a worker that reads repair and does not build it, or "Nothing to repair" with Apply on by one that builds it;
+//    in English and Korean.
 // SQ version 16 section 5.1 (CAD stage 8c) on a worker that builds repair: a surface model is offered no repair;
 //    box_missing_face.step is imported with a repair that covers its missing face, in one history entry (a closed
 //    box of 1,000 mm³); the repair's gap edited in the tree is previewed, applied and undone; a second repair that
@@ -2074,9 +2075,10 @@ try {
       // bar shows that refusal and Apply stays off
       await tab.fill('#cad-repair-gap', '0.05').catch(() => {}); await tab.dispatchEvent('#cad-repair-gap', 'change').catch(() => {});
       await tab.click('#cad-prep-preview').catch(() => {});
-      await tab.waitForSelector('#cad-preview-bar[data-state=refused]', {timeout: 120000}).catch(() => {});
+      await tab.waitForSelector('#cad-preview-bar[data-state=refused], #cad-preview-bar[data-state=shown]', {timeout: 120000}).catch(() => {});
       r.preview = await tab.evaluate(() => ({state: document.getElementById('cad-preview-bar')?.dataset.state ?? null,
-        text: document.getElementById('cad-preview-text')?.textContent ?? null, apply: document.getElementById('cad-preview-apply')?.disabled ?? null}));
+        text: document.getElementById('cad-preview-text')?.textContent ?? null, apply: document.getElementById('cad-preview-apply')?.disabled ?? null,
+        report: [...document.querySelectorAll('#cad-prep-repair li')].map(li => li.textContent)}));
       await tab.click('#cad-preview-cancel').catch(() => {});
       await tab.locator('#cad-prep-editor').screenshot({path: join(out, `sp-editor-${lang}.png`)}).catch(() => {});
       await tab.close();
@@ -2091,8 +2093,13 @@ try {
       && JSON.stringify(ko.editor?.kinds) === JSON.stringify(['작은 형상 지우기', '수리', '둘러싼 영역', '빈 공간'])
       && en.enclosure?.shown === true && en.enclosure.bodyRow === false
       && en.gapNote === 'The sewing gap must be more than 0 and at most 1 mm.' && ko.gapNote === '꿰매기 틈은 0보다 크고 1 mm 이하여야 합니다.'
-      && en.preview?.state === 'refused' && en.preview.apply === true && /^This CAD worker does not build repair features yet/.test(en.preview.text ?? '')
-      && ko.preview?.state === 'refused' && /^이 CAD 작업기는 아직 repair 형상을 만들지 않습니다/.test(ko.preview.text ?? ''),
+      // a worker that reads repair and does not build it refuses it by name (Apply off); one that builds it repairs the
+      // closed box with nothing to do (Apply on, no confirmation needed)
+      && (en.preview?.state === 'refused'
+        ? en.preview.apply === true && /^This CAD worker does not build repair features yet/.test(en.preview.text ?? '')
+          && ko.preview?.state === 'refused' && /^이 CAD 작업기는 아직 repair 형상을 만들지 않습니다/.test(ko.preview.text ?? '')
+        : en.preview?.state === 'shown' && en.preview.apply === false && /^Nothing to repair: the body was closed and valid\./.test(en.preview.report?.[0] ?? '')
+          && ko.preview?.state === 'shown' && /^고칠 것이 없습니다\./.test(ko.preview.report?.[0] ?? '')),
 
       result);
   }
