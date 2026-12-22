@@ -264,11 +264,13 @@ Studio의 메시 재사용 키와 "No need to run" 검사는 문서의 수를 �
 실행합니다.
 
 ```python
-from simcase import run_points, sweep_point, sweep_values
-values = sweep_values({"unit": "W/m^2", "from": 1e4, "to": 1e5, "count": 10}, base=base)
-points = [sweep_point(tree, "physics.heat1.inward_heat_flux.right", v) for v in values]
-if __name__ == "__main__":                    # workers에는 필요함: 아래 참고
-    results = run_points(points, workers=4)
+from simcase import examples, run_points, sweep_point, sweep_values
+
+tree = examples.EXAMPLES["thermal_boundary"]
+values = sweep_values({"unit": "W/(m K)", "values": [1, 2, 4, 8]}, base="2 W/(m K)")
+points = [sweep_point(tree, "physics.heat1.thermal_conductivity", v) for v in values]
+if __name__ == "__main__":                    # workers를 쓰는 스크립트에는 이 가드가 필요함: 아래 참고
+    results = run_points(points, workers=2)
     for r in results:
         print(r["index"], r["status"], r["summary"]["maximum_temperature"] if r["status"] == "ok" else r["error"])
 ```
