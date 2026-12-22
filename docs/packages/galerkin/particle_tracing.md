@@ -73,6 +73,7 @@ Every particle ends with one `status`:
 | `completed` | followed to the last time |
 | `stopped`, `escaped` | ended at a wall, named by `wall_tag`, at `end_time` |
 | `reflection_limit` | met walls more than 100 times in one step; a `RuntimeWarning` says so |
+| `speed_limit` | a charge would have passed a tenth of the speed of light; it keeps the state before that step, and a `RuntimeWarning` says so. The others go on |
 | `lost` | the walk through the mesh failed; a `RuntimeWarning` says so |
 
 `position` and `velocity` keep the last values after `end_time`.
@@ -86,7 +87,8 @@ Every particle ends with one `status`:
   fluid's density a warning gives the size of the missing added mass; a steady settling speed does not depend on it.
 - **Drag laws** hold up to Re = 1000 (Schiller–Naumann) and 0.1 (Stokes, then 3 % low). Beyond that the same
   formula is used, with a warning; `maximum_reynolds_number` gives each particle's largest value.
-- **Speed.** Charges above a tenth of the speed of light are refused.
+- **Speed.** A charge that starts above a tenth of the speed of light is refused; one accelerated to it ends as
+  `speed_limit`.
 - **Stiff Schiller–Naumann drag.** When the step is much longer than the relaxation time and the particle starts
   with slip, the unresolved start makes the method first order.
 - **Reflection in a field.** The bounce of a charge uses the constant velocity of its half drift, so its path is first

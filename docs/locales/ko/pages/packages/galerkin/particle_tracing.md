@@ -67,6 +67,7 @@ paths.status, paths.wall_tag, paths.end_time                     # stopped at x1
 | `completed` | 마지막 시각까지 따라감 |
 | `stopped`, `escaped` | `end_time`에 `wall_tag` 벽에서 끝남 |
 | `reflection_limit` | 한 단계에 벽을 100번 넘게 만남. `RuntimeWarning`으로 알림 |
+| `speed_limit` | 전하가 광속의 10분의 1을 넘으려 함. 그 단계 직전의 상태를 남기고 `RuntimeWarning`으로 알림. 다른 입자는 계속함 |
 | `lost` | 메시 안 걷기가 실패함. `RuntimeWarning`으로 알림 |
 
 `end_time` 뒤의 `position`과 `velocity`는 마지막 값을 유지합니다.
@@ -78,7 +79,7 @@ paths.status, paths.wall_tag, paths.end_time                     # stopped at x1
   거부합니다. 밀도가 유체의 10배보다 작으면 빠진 부가 질량의 크기를 경고로 알립니다. 정상 침강 속도에는 영향이 없습니다.
 - **항력 법칙**은 Schiller–Naumann이 Re = 1000, Stokes가 0.1(이때 3% 작음)까지 유효합니다. 넘으면 같은 식을 쓰면서 경고합니다.
   입자별 최댓값은 `maximum_reynolds_number`에 있습니다.
-- **속력.** 광속의 10분의 1을 넘는 전하는 거부합니다.
+- **속력.** 광속의 10분의 1을 넘는 속력으로 출발하는 전하는 거부합니다. 도중에 가속되어 넘는 전하는 `speed_limit`으로 끝납니다.
 - **뻣뻣한 Schiller–Naumann 항력.** 단계가 이완 시간보다 훨씬 길고 입자가 미끄러지며 출발하면, 풀리지 않은 출발 구간 때문에
   1차 정확도가 됩니다.
 - **장 속의 반사.** 전하의 반사는 반 이동의 일정한 속도를 쓰므로 반사 뒤의 경로는 1차 정확도입니다.
