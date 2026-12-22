@@ -287,3 +287,7 @@ from .mechanics_shell_examples import (PLATE_ANGLE_PLY_CLAMPED, PLATE_MINDLIN_SQ
                                        SHELL_SCORDELIS_LO_ROOF)
 EXAMPLES.update(plate_mindlin_square=PLATE_MINDLIN_SQUARE, plate_angle_ply_clamped=PLATE_ANGLE_PLY_CLAMPED,
                 shell_scordelis_lo_roof=SHELL_SCORDELIS_LO_ROOF, shell_cross_ply_panel=SHELL_CROSS_PLY_PANEL)
+from .mechanics_frame_examples import (FRAME_BEAM_MODES, FRAME_CANTILEVER_TIP_LOAD, FRAME_COLUMN_BUCKLING,
+                                       FRAME_PORTAL_LATERAL_LOAD)
+EXAMPLES.update(frame_cantilever_tip_load=FRAME_CANTILEVER_TIP_LOAD, frame_portal_lateral_load=FRAME_PORTAL_LATERAL_LOAD,
+                frame_column_buckling=FRAME_COLUMN_BUCKLING, frame_beam_modes=FRAME_BEAM_MODES)
