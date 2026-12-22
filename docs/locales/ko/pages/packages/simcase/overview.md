@@ -15,6 +15,7 @@ python -m simcase run model.json                          # -> model_results/
 python -m simcase geometry model.json                     # 버전 1 형상 블록의 영역 복합체
 python -m simcase derive model_results requests.json      # 저장된 결과의 파생값
 python -m simcase optimize spec.json                      # 설계 최적화(optimization.md)
+python -m simcase uncertainty spec.json -o uq             # 불확도와 민감도(uncertainty.md)
 ```
 
 패키지와 CLI의 이름은 `simcase`입니다. JSON 버전 필드는 `"openphysics": "0.3"`이며 import나 배포판 이름이 아닙니다. 형식 `"0.3"`(단위를 함께 쓴 값, 등록부 물리량 이름, 형상 구성 요소마다의 `length_unit`, 코드가 붙은 진단)은 열(`thermal.steady2d`, `thermal.transient2d`: 직사각형, 재료 영역, 버전 1 블록, 축대칭 형식)과 전기 전도·Joule 가열(`electric.steady2d`, `joule.steady2d`, `joule.temperature2d`: 직사각형과 재료 영역), 역학(`mechanics.elasticity2d`, `mechanics.thermoelastic2d`: 직사각형과 재료 영역), 도파 모드(`em.modes2d`: 평면 형상과 버전 1 블록, 스칼라, 벡터, PML, 굽힘, 추적·부분공간 sweep), 직육면체 공진기(`em.cavity3d`: 진공 PEC 상자, 상자 재료, 도체 벽)에서 읽습니다. 이제 어떤 종류도 형식 0.2를 읽지 않습니다. 0.2 문서는 무엇을 대신 써야 하는지와 함께 이름을 밝혀 거부합니다(`E-FORMAT`): [문서 형식 0.3](document_format.md). 별도의 `openphysics` 배포판은 0.0.2부터 완제품으로, OpenPhysics 패키지들을 Studio와 함께 설치하고 `openphysics` 명령을 제공합니다. PyPI의 0.0.1은 빈 이름 예약입니다. 전체 개발 설치는 [저장소 설치 안내](https://github.com/fieldalgo/openphysics/blob/main/docs/locales/ko/pages/overview.md)를 참조하세요. 위 편집 가능 경로에는 모노레포 checkout이 필요합니다. 개별 sdist에는 형제 패키지나 저장소 루트가 없습니다. 내려받은 배포물을 설치할 때는 형제 의존 패키지의 로컬 배포물 경로도 함께 pip에 전달하세요.
@@ -586,6 +587,7 @@ script / CLI  ->  runs the document      simcase.run
 | 물리 공급자 | [Contract](../../../../../packages/simcase/providers.md) | [한국어](providers.md) |
 | AI 에이전트용 MCP 서버 | [Guide](../../../../../packages/simcase/mcp_server.md) | [한국어](mcp_server.md) |
 | 설계 최적화 | [Guide](../../../../../packages/simcase/optimization.md) | [한국어](optimization.md) |
+| 불확도와 민감도 분석 | [Guide](../../../../../packages/simcase/uncertainty.md) | [한국어](uncertainty.md) |
 | 다중물리 문서 | [Contract](../../../../../packages/simcase/multiphysics_document.md) | [한국어](multiphysics_document.md) |
 | 다른 프로그램이 읽는 층 적층과 재료 값 | [Contract](../../../../../packages/simcase/stack.md) | [한국어](stack.md) |
 | 매개변수 스윕의 한 점 | [Contract](../../../../../packages/simcase/sweep_point.md) | [한국어](sweep_point.md) |
