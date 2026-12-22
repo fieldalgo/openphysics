@@ -48,8 +48,15 @@ export function curvedConditionFaces(doc,reply){
  * What the editor says of a study at element_order 2, [{en, ko}]: its cost on the current mesh (or that the mesh
  * gives it), and its curved faces that carry conditions. Nothing at order 1.
  */
+/**
+ * Bending at first order (track H's measurements on public parts): the deflection of a bending part at first order
+ * came out 21 to 73 % below second order's on the same mesh. One line beside the Element order of a first-order
+ * structural or thermo-structural study; the default order does not change.
+ */
+export const BENDING_NOTE=Object.freeze({key:'bending',en:'First-order elements can give much too small a bending deflection: on public parts it came out 21–73 % below second order. Second order is recommended where the part bends.',
+ ko:'1차 요소는 굽힘 처짐을 너무 작게 낼 수 있습니다. 공개 부품에서 2차보다 21–73 % 작게 나왔습니다. 부품이 굽는 경우 2차를 권합니다.'});
 export function orderNotes(doc,study,reply,stats){
- if(study?.element_order!==2)return [];
+ if(study?.element_order!==2)return ['structural','thermo_structural'].includes(study?.kind)?[{...BENDING_NOTE}]:[];
  const out=[];
  const u=orderUnknowns(stats,study.kind);
  const measured={en:` The direct solver's time and memory grow much faster than the count: a solve of about ${n(MEASURED.unknowns,'en')} second-order unknowns took ${MEASURED.seconds} s and ${MEASURED.gib} GB. Above ${n(DIRECT_LIMIT,'en')} unknowns only the iterative solver runs, and it can fail to converge.`,
