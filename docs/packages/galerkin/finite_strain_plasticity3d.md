@@ -170,6 +170,11 @@ updates and 311 s with MD and 162 s without; P1 n = 16 (7803 unknowns) 168 s.
   dilatation. There is no F-bar for linear tetrahedra.
 - The stress of a perfectly plastic state carries the rounding of `K ln J_bar` (F1: up to 2.0e-10
   of the stress on one OpenBLAS kernel).
+- With perfect plasticity the result depends on how the load path is divided into increments,
+  halved ones included: on the G1 sphere at n = 4 the inner-pressure error at u(a) = 0.2a moved by a
+  factor of about 8 (5.4e-3 to 7.0e-4) when a different line-search rule changed which increments
+  were halved. Compare perfectly plastic results at a stated sequence of load factors, and check
+  `load_factor` of the result for the halved ones.
 - Under perfect plasticity the mean-dilatation Newton iteration needs several line-search
   updates before its quadratic phase (F5c).
 - One sparse LU per Newton update, as in plasticity3d. JAX and PyTorch values are refused
