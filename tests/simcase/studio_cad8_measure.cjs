@@ -1,0 +1,24 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// Contract version 16 section 4.5 (draft): a solid the kernel's check fails is listed with measure_reliable
+// false. Studio shows its volume and area as uncertain and uses them nowhere: not in the solid list, and not in
+// the measures that confirm a solid when a file is replaced (stage 7c section 1.4).
+const test=require('node:test'),assert=require('node:assert/strict');
+const base='../../packages/simcase/src/simcase/studio/static/';
+let D;
+test.before(async()=>{D=await import(base+'workspace-cad-import-diagnostics.mjs');});
+const measure={volume:1000.4,area:700.2,bbox:{min:[0,0,0],max:[20,10,5]},centroid:[10,5,2.5],shells:1,edges:12,vertices:8,faces:6,merged:{faces:6,face_types:{plane:6}}};
+const solid=(over={})=>({item:103,occurrence:[],names:[],naming:'de',name:'Body1',closed:true,faces:6,file_faces:6,unit:'mm',measure,validation:null,...over});
+
+test('a solid with an unreliable measure shows no volume or area, says why, and is counted',()=>{
+ const d=D.diagnoseReply({ok:true,format:'iges',warnings:[],solids:[solid({measure_reliable:false}),solid({item:203,measure_reliable:true})]});
+ const [bad,good]=d.rows;
+ assert.deepEqual([bad.reliable,bad.volume_mm3,bad.area_mm2,bad.pickable],[false,null,null,true]);
+ assert.deepEqual([good.reliable,good.volume_mm3,good.area_mm2],[true,1000.4,700.2]);
+ assert.deepEqual(bad.notes.map(n=>[n.kind,n.severity]),[['measure_unreliable','check']]);
+ assert.match(bad.notes[0].ko,/부피와 넓이가 불확실합니다/);
+ assert.deepEqual(D.summaryWords(D.diagnosisSummary(d)),{en:'2 solids · 2 can be imported · 1 with uncertain measures',ko:'솔리드 2개 · 가져올 수 있음 2개 · 측정 불확실 1개'});
+ // a listing without the key (an older worker) is taken as reliable
+ assert.equal(D.diagnoseReply({solids:[solid()],warnings:[]}).rows[0].reliable,true);
+});
+

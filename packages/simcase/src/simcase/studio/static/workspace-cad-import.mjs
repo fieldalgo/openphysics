@@ -182,7 +182,9 @@ export function chooseSolids(reply,fileName,word){
   if(notes.length)nameCell.append(noteList(notes,word,'cad-step-notes'));
   const kinds=surfacesText(r);
   table.append(el('tr',{dataset:{solid:r.key,closed:String(r.closed)}},el('td',{},pick),nameCell,el('td',{},where),el('td',{},faces,...(kinds?[el('br'),el('span',{className:'muted cad-step-surfaces'},word(kinds.en,kinds.ko))]:[])),
-   el('td',{},num(shownVolume(r))),el('td',{},num(r.area_mm2)),el('td',{},r.size_mm?r.size_mm.join(' × '):'—',...unitNote(r))));
+   // the columns keep their places (one cell each), so a row reads the same for every solid
+   ...(r.reliable===false?[el('td',{className:'cad-step-uncertain'},word('uncertain (needs repair)','불확실(수리 필요)')),el('td',{className:'cad-step-uncertain'},word('uncertain','불확실'))]
+    :[el('td',{},num(shownVolume(r))),el('td',{},num(r.area_mm2))]),el('td',{},r.size_mm?r.size_mm.join(' × '):'—',...unitNote(r))));
  }
  const facts=el('p',{id:'cad-step-facts'},el('span',{translate:false},fileName),` · ${iges?'IGES':head.schema??'—'}${head.system?' · '+head.system:''}`,
   ...(units?[' · ',el('span',{className:'cad-step-units'},word(units.en,units.ko))]:[]));
