@@ -138,7 +138,7 @@ The verdicts stand. We looked for the cause afterwards, so what follows is *post
   0.8198 and 0.8209 MPa, 2.4 % above the target. For plates from 1 to 40 mm thick, the part above 0.8006 follows a·t^0.4 + b·t to 0.5 %. The power 0.4 is the one that the
   thin-plate singularity at a 150° corner predicts.
 - **The equal cells of the ladder do not resolve the edges.** The effect lives in a strip about 3 mm wide, and the smallest cell of the ladder is 7.8 mm.
-  Each refinement shows a little more of it, so the changes do not fall. Refining further moves the value away from the target.
+  Each refinement shows a little more of it, so the changes do not fall. Refining further moves the value away from the target: 0.8208 MPa at n = 256.
 - **The measuring point is not the cause.** The centre is a node of every mesh, the shape is the same on every mesh, and the solution is smooth there. The moments of the
   six triangles around it differ by less than 0.1 % at n = 64.
 - **A second code points the same way.** A separate scikit-fem program for the same model, with quartic elements, comes down from above: 0.8549, 0.8401, 0.8303,
