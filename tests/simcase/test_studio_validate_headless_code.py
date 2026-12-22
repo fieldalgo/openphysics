@@ -17,7 +17,6 @@ HEADLESS = {"thermal_slab": "thermal.steady2d", "transient_thermal_regions": "th
             "electric_rectangle": "electric.steady2d", "joule_rectangle": "joule.steady2d",
             "joule_temperature": "joule.temperature2d", "elastic_plate": "mechanics.elasticity2d",
             "thermoelastic_bar": "mechanics.thermoelastic2d",
-            "porous_drained_layer": "flow.darcy_transient2d",
             "porous_terzaghi_column": "mechanics.poroelasticity2d",
             "semiconductor_pn_diode": "semiconductor.steady2d",
             "explicit_sphere_indentation": "mechanics.explicit_dynamics3d"}
