@@ -82,3 +82,29 @@ test('the import dialog offers a repair only for an open solid the listing estim
  const rows=[{key:'168@0',item:168,occurrence:[0],name:'box',path:['part'],pickable:false,repairGap:0.05,color:null},{key:'9@',item:9,occurrence:[],name:'b',path:[],pickable:false,color:null}];
  assert.deepEqual(I.pickedSelections(rows,new Set(['168@0','9@'])),[{item:168,occurrence:[0],name:'box',repair:{gap_mm:0.05}}]);
 });
+
+test('with track A\'s grammar the four commands are added, edited and undone through the history, one entry each',async()=>{
+ const F=await import(root+'workspace-cad-features.mjs'),D=await import(root+'workspace-cad-document.mjs');
+ const M=await import(root+'workspace-model3d.mjs'),H=await import(root+'workspace-cad-history.mjs'),T=await import(root+'workspace-cad-tree.mjs');
+ let doc=D.blankCadDocument('m','mm');
+ doc=F.addSketch(doc,{plane:'XY',points:[{id:'p1',xy:[0,0]},{id:'p2',xy:[10,0]},{id:'p3',xy:[10,10]},{id:'p4',xy:[0,10]}],
+  lines:[{id:'l1',start:'p1',end:'p2'},{id:'l2',start:'p2',end:'p3'},{id:'l3',start:'p3',end:'p4'},{id:'l4',start:'p4',end:'p1'}]}).doc;
+ doc=F.addFeature(doc,{op:'extrude',sketch:doc.commands.at(-1).id,depth:5}).doc;
+ const body=doc.commands.at(-1).body,h=new M.Model3dHistory(doc,undefined,H.OPEN_LABEL),ok=async()=>({ok:true});
+ const specs=[P.repairSpec({body,gap_mm:0.05}),P.defeatureSpec({body,holes_mm:1}),P.enclosureSpec({shape:'box',margin:5}),P.cavitySpec({from:body})];
+ const edits={repair:{gap_mm:0.1,patch_holes:true},defeature:{holes_mm:2,keep:[]},enclosure:{margin:{x:[1,2],y:[3,4],z:[0,5]}},cavity:{void:1}};
+ for(const spec of specs){
+  const start=h.doc;
+  let out=await H.applyCadEdit(h,ok,F.addFeature(h.doc,spec).doc,{label:T.treeLabels.addFeature(spec.op)});
+  assert.equal(out.status,'recorded',spec.op);const c=h.doc.commands.at(-1);assert.equal(c.op,spec.op);
+  out=await H.applyCadEdit(h,ok,F.editFeature(h.doc,c.id,edits[spec.op]),{label:T.treeLabels.edit(c.id,Object.keys(edits[spec.op]))});
+  assert.equal(out.status,'recorded',spec.op);
+  for(const [k,v] of Object.entries(edits[spec.op]))assert.deepEqual(h.doc.commands.at(-1)[k],v,`${spec.op} ${k}`);
+  h.undo();assert.deepEqual(h.doc.commands.at(-1),c,`${spec.op}: one Undo restores the added command`);
+  h.undo();assert.deepEqual(h.doc,start,`${spec.op}: a second Undo removes it`);
+ }
+ assert.deepEqual(T.treeLabels.addFeature('defeature'),{en:'Add small-feature removal',ko:'작은 형상 지우기 추가'});
+ // a worker that does not build the feature yet: the replay is refused and nothing is recorded
+ const refused=await H.applyCadEdit(h,async()=>({ok:false,code:'CAD_WORKER',params:{reason:'not_implemented',op:'repair'},path:'/commands/2'}),F.addFeature(h.doc,specs[0]).doc);
+ assert.equal(refused.status,'refused');assert.deepEqual(h.doc,doc);
+});
