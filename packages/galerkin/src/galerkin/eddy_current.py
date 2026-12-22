@@ -34,6 +34,7 @@ import scipy.sparse as sp
 from scipy.constants import mu_0
 from scipy.sparse.linalg import splu
 
+from . import _applied_field as _applied
 from . import _electrostatics_p2 as _p2
 from . import _magnetostatics_common as _common
 from . import assembly as _assembly
@@ -425,7 +426,8 @@ def impedance_matrix(mesh, *, frequency, electrical_conductivity, conductors, re
 
 
 def solve_eddy_current(mesh, *, frequency, electrical_conductivity, conductors, current, relative_permeability=1.0,
-                       prescribed_magnetic_vector_potential=None, ground=None, element_order=1, curved_edges=None):
+                       prescribed_magnetic_vector_potential=None, ground=None, element_order=1, curved_edges=None,
+                       applied_magnetic_flux_density=None):
     """The fields, loss and energy of given conductor currents at one frequency, in SI.
 
     The arguments are those of ``impedance_matrix`` (``frequency`` a single number) and
@@ -434,6 +436,14 @@ def solve_eddy_current(mesh, *, frequency, electrical_conductivity, conductors, 
     the sum of the others (to 1e-12 of their largest magnitude). With element_order=2 the
     vector potential is returned at the mesh nodes and B, J at the element centroid / as
     the element mean.
+    applied_magnetic_flux_density: None, or a uniform applied field (B_x, B_y) in T, real or
+        complex (exp(-i omega t)): the field there would be in the whole mesh if it were
+        vacuum without currents. The flux walls then carry its potential
+        ``A_z = B_x y - B_y x`` instead of 0: they are the far boundary, which must lie well
+        outside the conductors and touch none. A return conductor (ground) is refused, and so
+        is a natural exterior edge that is not normal to the field. A conductor not named in
+        ``current`` carries no net current, as a long conductor isolated from the others does.
+        The fields and the energy are totals, applied field included.
 
     Returns an EddyCurrentResult.
     """
@@ -443,6 +453,12 @@ def solve_eddy_current(mesh, *, frequency, electrical_conductivity, conductors, 
     _refuse_live(frequency=frequency, electrical_conductivity=electrical_conductivity,
                  relative_permeability=relative_permeability, current=current)
     f = float(_frequencies(frequency, scalar=True)[0])
+    applied = None
+    if applied_magnetic_flux_density is not None:
+        applied = _applied.components(applied_magnetic_flux_density, False)
+        if ground is not None or not prescribed_magnetic_vector_potential:
+            raise ValueError("applied_magnetic_flux_density needs flux walls (prescribed_magnetic_vector_potential, "
+                             "{tag: 0.0}) that carry it, not a return conductor (ground)")
     problem = Problem(mesh, electrical_conductivity, relative_permeability, conductors,
                        prescribed_magnetic_vector_potential, ground, element_order, curved_edges)
     if not isinstance(current, Mapping):
@@ -463,7 +479,10 @@ def solve_eddy_current(mesh, *, frequency, electrical_conductivity, conductors, 
         if abs(given + np.sum(loop)) > 1e-12 * scale:
             raise ValueError("the return conductor's current must equal minus the sum of the others")
     omega = 2 * np.pi * f
-    a, e, recovered = problem.fields(omega, loop)
+    if applied is None:
+        a, e, recovered = problem.fields(omega, loop)
+    else:
+        a, e, recovered = _applied.solve_planar(problem, omega, loop, applied)
     b, j, loss, energy = problem.post(omega, a, e)
     frozen = lambda value: readonly_copy(to_public(value))   # noqa: E731
     return EddyCurrentResult(

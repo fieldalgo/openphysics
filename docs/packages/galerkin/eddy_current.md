@@ -44,6 +44,7 @@ values: the time-averaged loss is `Re(I^H Z' I) / 2`.
 | `prescribed_magnetic_vector_potential` | Flux walls `{tag: 0.0}` on tags of `mesh.boundary_edges` or `mesh.boundary`: `A_z = 0`, the surface of a perfectly conducting return. Every connected part of the mesh needs one. Other values are refused. |
 | `ground` | Instead of walls: the name of the conductor that carries the return current. Every exterior boundary is then natural (zero tangential `H`) and the mesh must be connected. |
 | `current` | `solve_eddy_current` only: `{conductor: phasor in A}`; a signal not named carries 0 A. With a return conductor its current may be omitted; if given it must equal minus the sum of the others. |
+| `applied_magnetic_flux_density` | `solve_eddy_current` only: a uniform applied field `(B_x, B_y)` in T, carried by the walls; see [Uniform applied field](#uniform-applied-field). |
 
 Exactly one return path is given: walls (every conductor is then a signal) or a return
 conductor (the others are the signals, and their loop impedances are taken against it).
@@ -119,6 +120,43 @@ product rule) through the same element map, so the current constraint and the co
 the curved conductor area, not the polygon's. `A` is returned at the mesh nodes, `B` at the
 element centroid and `J` as the element mean. The default stays P1.
 
+## Uniform applied field
+
+`solve_eddy_current(..., applied_magnetic_flux_density=(B_x, B_y))` puts the conductors in a uniform in-plane field,
+for example a bar in the field of a distant winding or the loss of a lamination in an alternating flux:
+
+```python
+result = solve_eddy_current(mesh, frequency=50.0, electrical_conductivity={"bar": 5.8e7, "air": 0.0},
+                            conductors={"bar": "bar"}, current={},
+                            prescribed_magnetic_vector_potential={"far": 0.0},
+                            applied_magnetic_flux_density=(0.0, 0.1))
+result.joule_power_per_depth   # W/m
+```
+
+The two components are peak phasors in T, real or complex (`(1, 1j)` is a rotating field). They are the field that would be in
+the whole mesh if it were vacuum without currents. The fields and the energy of the result are totals, applied field included.
+
+- **Flux walls carry the field.** Every wall tag holds `A_z = B_x y - B_y x` instead of 0. The walls are the far boundary: they must
+  lie on the exterior of the mesh and touch no conductor. A perfectly conducting wall (`A_z = 0`) cannot be combined with an applied
+  field, and neither can a return conductor (`ground`).
+- **Natural edges are symmetry planes.** They have zero tangential `H`, so each must be normal to the applied field; others are refused.
+- **Distance of the wall.** The wall holds the body's reaction field at 0, an error of about `(a/R)^2` for a body of half-width `a` and
+  a wall at `R`. For the loss of a copper cylinder at `delta/a = 0.3` it is 9.3 %, 2.2 % and 0.55 % at `R/a` = 4, 8 and 16.
+  Move the wall and compare, as with any truncated exterior.
+- **Currents act together with the field.** A conductor not named in `current` carries no net current.
+- **Conductors joined at their ends are different.** No net current per conductor means long conductors isolated from each other. If two are
+  joined at their ends, the field drives a circulating current that this solver does not find by itself. If it is known, give it in
+  `current` (`+I`, `-I`). Otherwise, for short end connections without impedance, solve with the field alone and take
+  `I = -(E_1 - E_2) / (Z_11 + Z_22 - Z_12 - Z_21)` from the two `electric_field` values and `impedance_matrix` with the same walls; with
+  that current both conductors have the same `electric_field` (checked, F20). The loss can change a lot: by a factor 2.2 in that check.
+- **`electric_field` depends on the origin.** Shifting the coordinates adds a constant to `A_z` and `i omega` times it to every `E_k`. `B`, `J`,
+  the currents, the loss, the energy and the difference of two `E_k` do not change.
+
+With `S = K + i omega M`, free nodes f and wall nodes w, the applied potential `A_w` adds one right-hand side:
+`S_ff A_f = Q_f E - S_fw A_w` with the current constraint above. The potential is linear in the coordinates, so P1 and P2 triangles, curved
+ones included, hold it exactly. The loss equals `Re(I^H E)/2 + omega Im(A_w^H r_w)/2` with the wall reaction `r = S A - Q E` in the
+discrete problem.
+
 ## Refusals
 
 Each raises a `ValueError` (a `str` for a quantity raises `TypeError`): a negative,
@@ -128,6 +166,9 @@ return path, both walls and a return conductor, a nonzero prescribed potential, 
 unknown tag, a part of the mesh without a wall; a return conductor with no other
 conductor; a current naming an unknown conductor or an unbalanced return current. JAX
 and PyTorch values are refused (`TypeError`).
+
+With an applied field, also: a value that is not two finite numbers; a missing wall; a wall inside the mesh or touching a conductor; a natural edge that
+is not normal to the field; `ground`.
 
 ## Validation
 
@@ -193,6 +234,52 @@ The pre-registered comparison with an independent tool on cases without a closed
 quadratic triangles on their own graded grid against galerkin's P1 series, with the
 extrapolated values compared.
 
+### Applied field
+
+Cases and criteria (F0–F20) were registered before the code, on 2026-12-22; most were chosen after a prototype had been measured, so they are
+not blind. F14, F16, F17 and F20 had not been measured beforehand. Tests: `tests/galerkin/test_eddy_current_applied_field.py`
+(closed forms and meshes in `applied_field_cases.py`) and `test_crosscheck_skfem_applied_field.py`. `sigma = 5.8e7 S/m`, body size 1 mm, 1 T,
+levels 0–3. The closed forms are those of the truncated domain (cylinder: wall circle at 4a; lamination: walls 3 thicknesses away,
+natural ends). Finest relative error, last order and Richardson error of the loss, then of the energy change caused by the conductor:
+
+| Case | `mu_r`, `delta/a` | loss | energy change |
+|---|---|---|---|
+| cylinder, transverse field | 1, 3 | `-7.98e-4`, 2.00, `1.1e-6` | `-2.91e-3`, 1.99, `2.5e-5` |
+| cylinder | 1, 1 | `-5.01e-4`, 2.00, `1.2e-6` | `-2.13e-3`, 2.00, `5.7e-6` |
+| cylinder | 1, 0.3 | `9.41e-4`, 2.00, `3.9e-6` | `5.36e-5`, 1.99, `6.9e-7` |
+| cylinder | 1, 0.1 | `9.92e-4`, 2.00, `2.7e-6` | `2.06e-4`, 2.00, `5.1e-8` |
+| cylinder | 50, 1 | `-2.66e-3`, 1.99, `2.7e-5` | `-1.35e-3`, 1.99, `1.0e-5` |
+| cylinder | 50, 0.3 | `-1.26e-3`, 1.99, `6.4e-6` | `-9.01e-4`, 2.00, `3.4e-6` |
+| cylinder | 50, 0 Hz | no loss | `-1.35e-3`, 1.99, `1.0e-5` |
+| lamination | 1, 3 | `5.79e-7`, 2.00, `2.3e-9` | `-7.92e-4`, 2.01, `4.6e-6` |
+| lamination | 1, 1 | `4.55e-5`, 2.00, `1.9e-7` | `-7.46e-4`, 2.01, `4.6e-6` |
+| lamination | 1, 0.3 | `4.43e-4`, 2.01, `3.3e-6` | `1.83e-4`, 2.00, `4.8e-7` |
+| lamination | 1, 0.1 | `2.36e-4`, 2.01, `1.5e-6` | `2.82e-5`, 2.00, `4.2e-8` |
+| lamination | 50, 0.3 | `4.68e-4`, 2.01, `2.8e-6` | `5.05e-5`, 2.02, `1.1e-6` |
+
+Criteria: loss `<= 2e-3` and energy change `<= 4e-3` with `mu_r = 1`, both `<= 6e-3` with `mu_r = 50`; order `>= 1.9`; Richardson `<= 2e-4`.
+
+| Check | Criterion | Measured |
+|---|---|---|
+| F0 fifteen existing calls (both eddy-current solvers and both 2D transient solvers), before against after | identical bytes | identical |
+| F1 vacuum: `B` equals the applied field, P1; P2 | `<= 1e-11` | `1.9e-13`; `1.3e-12` |
+| F6 P2 with curved edges, cylinder loss, level 2, `delta/a` 1 and 0.3; order | `<= 5e-5`; `>= 3.5` | `1.1e-6`, `7.6e-6`; 3.9, 4.0 |
+| F7 order of the wall's effect in `R`, cylinder, `R/a` 4, 8, 16 (solver's Richardson values against the unbounded closed form) | 2 ± 0.15 | 2.07, 2.02 |
+| F8 power identity | `<= 1e-10` | `9.7e-14` |
+| F9 currents and field superpose; net currents | `<= 1e-11` | `3.1e-15`; `1.8e-14` |
+| F10 a rotating field loses the sum of its components, two bars without a mirror plane (cross loss `-1.96e-2`) | `<= 1e-12` | `2.2e-16` |
+| F11 shifted coordinates: `B`, `J`, loss | `<= 1e-10` | `2.7e-13` |
+| F12 wire with 2 A and 1 mT: the two losses add | `<= 2e-3` | `8.9e-4` |
+| F13 scikit-fem P1 forms, one monolithic system, same mesh, two bars | `<= 1e-10` | `5.4e-14` |
+| F14 scikit-fem P2 on its own meshes against the P1 Richardson loss, two bars (run outside this repository) | `<= 1e-3` | `1.9e-5` |
+| F18 five injected errors, each caught at ten times its bound or more | all | all |
+| F20 joined conductors: equal `electric_field` with the circulating current | `<= 1e-9` | `2.8e-16` |
+
+F17 on P2 triangles: registered, not met. The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12, the rounding of the direct
+solve. P1 (`1.9e-13`) and the axisymmetric solver (`4.4e-15`) meet it.
+
+F7 as first registered compared closed forms only; it was corrected after the first run with the criterion unchanged.
+
 ## Limits
 
 - P1 or P2 (`element_order=2`), NumPy, planar only: no axisymmetric eddy currents, no 3D, no
@@ -209,7 +296,7 @@ extrapolated values compared.
   permeability, no permanent magnets.
 - Magnetoquasistatic: no displacement current, no radiation, no dielectric; the line's
   capacitance and conductance come from a separate electrostatic solve.
-- Conductors are driven only by their net currents (no imposed source current density or
-  external field); touching conductors must be merged into one.
+- Conductors are driven by their net currents and a uniform applied field (`solve_eddy_current` only; no imposed source current
+  density, no non-uniform applied field); touching conductors must be merged into one.
 - The finite exterior (walls or a closed natural boundary) is part of the model: refine
   the domain as well as the mesh when the return path is an approximation of open space.
