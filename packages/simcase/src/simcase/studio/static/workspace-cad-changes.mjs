@@ -396,7 +396,10 @@ export function transferRecorded(before,beforeReply,after,afterReply){
  * path, params}: the edit is refused and nothing else changes.
  */
 export async function transferThroughEdit(before,beforeReply,after,request){
- const afterReply=await request({...after,conditions:[]});
+ // a request that throws (a stopped wait, CAD_CANCELLED, or a failed connection) is a refusal: nothing changes
+ let afterReply;
+ try{afterReply=await request({...after,conditions:[]});}
+ catch(e){return {ok:false,refused:e?.message??String(e),code:e?.code??null,path:null,params:e?.params??null};}
  if(!afterReply?.ok){
   const {refused=null,code=null,path=null,params=null}=afterReply||{};
   return {ok:false,refused,code,path,params};

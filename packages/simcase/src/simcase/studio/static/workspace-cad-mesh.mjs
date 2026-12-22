@@ -58,7 +58,9 @@ export function createCadMeshControls(){
     if(ticket!==generation)return;
     if(!response.ok)throw refusalError(response,doc,word('Meshing failed.','메시를 생성하지 못했습니다.'),word,h);
     result=response;visible=true;
-   }catch(e){if(ticket===generation){result=null;visible=false;error=e.message;errorFaces=e.faces??null;}}
+   }catch(e){if(ticket===generation){result=null;visible=false;errorFaces=e.faces??null;
+    // a stopped wait (workspace-cad-task.mjs) in the page's words
+    const stopped=e?.code==='CAD_CANCELLED'?cadRefusal({code:e.code,params:e.params},doc):null;error=stopped?word(stopped.en,stopped.ko):e.message;}}
    finally{if(ticket===generation){busy=false;ctx.render();}}
   };
   form.append(heading,label,...(v6?[' ',tolLabel]:[]),go,status);inspector.append(form);
