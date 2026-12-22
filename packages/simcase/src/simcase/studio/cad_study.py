@@ -309,7 +309,8 @@ def check(doc, study_id, h_mm=None, curve_tolerance_mm=None):
                         curve_tolerance_mm=primary["settings"].get("curve_tolerance_mm"))
     if study["kind"] in STRUCTURAL_KINDS:
         from . import cad_structure
-        checked = cad_structure.check(doc, study, settings["h_mm"], settings["curve_tolerance_mm"])
+        checked = cad_structure.check(doc, study, settings["h_mm"], settings["curve_tolerance_mm"],
+                                      several_meshes=meshes is not None and len(meshes) > 1)
     else:
         checked = check_study(doc, study, settings["h_mm"], settings["curve_tolerance_mm"])
     if "refusal" in checked or meshes is None:
@@ -1405,7 +1406,8 @@ def record(run_id, model, study, built, solved, solid, meshes=None):
     versions = dict(**built["versions"], galerkin=solved["solver_version"], analysis_adapter=adapter)
     from . import cad_assembly
     out = dict(result=solved.get("result", RESULTS[study["kind"]]), run=run_id, document=model, study=study["id"],
-               settings=settings, mesh_key=built["key"], mesh=built["stats"])
+               settings=settings, mesh_key=built["key"],
+               mesh=dict(built["stats"], **solved["mesh"]) if "mesh" in solved else built["stats"])
     if meshes:
         maps = solved.get("meshes", {})
         entries = []

@@ -138,6 +138,9 @@ def _unit_inputs(name, inputs):
         rest = {k: v for k, v in inputs.items() if k not in ("structure", "study", "kind", "meshes", "electric",
                                                             "heat_study")}
         out = dict(rest, study=study, kind=study["kind"])
+        if int(inputs["study"].get("element_order", 1)) == 2:
+            # cad_document_v16.md section 15.3: an order 2 heat unit never serves an order 1 run, nor the reverse
+            out["element_order"] = 2
         if name == "coupled" and "electric" in inputs:
             out["electric"] = inputs["electric"]
         return out
