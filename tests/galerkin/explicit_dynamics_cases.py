@@ -139,6 +139,29 @@ def bar_vibration(n, periods=20, per_period=50, amplitude=1.0):
                 energy=float(np.max(np.abs(r.energy_balance_error))/np.max(total)))
 
 
+
+def alternating_outputs(a, b, pairs=150, n=40, seed=1):
+    """The C2 bar with output intervals alternating a and b times the automatic step (0.9 of the initial estimate).
+
+    Unequal steps repeated periodically can pump energy into a mode at any step size (parametric resonance of the
+    central difference); 1.05 and 2.95 gave steps of 0.525, 0.525, 0.983, 0.983, 0.983 and a growth of 2e6 over
+    300 pairs on the landing that split each interval into equal steps (found after the first judged attempt).
+    """
+    mesh = bar_mesh(n)
+    body = body_of(mesh, E_STEEL, 0.0, RHO_STEEL)
+    cap = 0.9*body.stable_step(np.zeros((body.n, 3)))
+    x0, _ = face_dofs(mesh, 0, 0.0)
+    v0 = np.zeros((mesh.num_nodes, 3))
+    v0[:, 0] = V0*np.sin(np.pi*mesh.nodes[:, 0]/(2*L_BAR))
+    v0 += 1e-6*np.random.default_rng(seed).standard_normal(v0.shape)
+    times = np.concatenate([[0.0], np.cumsum(np.tile([a*cap, b*cap], pairs))])
+    r = ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=E_STEEL, poisson_ratio=0.0, mass_density=RHO_STEEL,
+                                      time=times, initial_velocity=v0,
+                                      prescribed_displacement={(int(k), c): 0.0 for k in x0 for c in (0, 1, 2)})
+    total = r.kinetic_energy + r.strain_energy
+    return dict(a=a, b=b, steps=r.step_count, growth=float(total.max()/total[0]),
+                energy=float(np.abs(r.energy_balance_error).max()/total.max()))
+
 # -- C3: manufactured finite-strain motion of the unit cube ---------------------------------------------------------
 
 MU3, NU3, RHO3, E3 = None, 0.3, 1000.0, 1e6
