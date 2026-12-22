@@ -27,6 +27,7 @@ python examples/galerkin/verification_radiating_bar.py
 |---|---|---|
 | 구조 | [NAFEMS 균열 시험 1.1, 2.1, 3: 판의 균열](#nafems-균열-시험-11-21-3-판의-균열) (이 쪽) | [`verification_plate_cracks.py`](../../../../../../examples/galerkin/verification_plate_cracks.py) |
 | 구조 | [NAFEMS LE6: 압력을 받는 기울어진 판](#nafems-le6-압력을-받는-기울어진-판) (이 쪽) | [`verification_skew_plate.py`](../../../../../../examples/galerkin/verification_skew_plate.py) |
+| 구조 | [MacNeal–Harder 비틀린 보](#macnealharder-비틀린-보) (이 쪽) | [`verification_twisted_beam.py`](../../../../../../examples/galerkin/verification_twisted_beam.py) |
 | 구조 | [NAFEMS LE1: 타원 막](public_benchmarks.md) | — |
 | 구조 | [NAFEMS LE10: 두꺼운 판](public_benchmarks.md) | — |
 | 구조 | [구리 막을 입힌 실리콘 띠의 측정 휨](public_benchmarks.md) | — |
@@ -112,6 +113,26 @@ K0 = σ √(π a)로 나눕니다. **Abaqus Benchmarks Guide 2016, 4.7.1, 4.7.3,
 지지 방식의 영향도 그만큼 큽니다. *사후*에 가장자리 방향 회전까지 구속하면(`solve(n, 'simply_supported')`) 0.7750, 0.7895, 0.7962,
 0.7996 MPa이고, n = 128에서 목표값보다 0.30 % 작습니다. 출처는 처짐만 구속하므로 판정은 그 모델을 따릅니다. 시험은 n = 16과 32를
 돌리고 6 %까지 허용합니다.
+
+### MacNeal–Harder 비틀린 보
+
+길이 12 in, 폭 1.1 in인 보가 고정된 뿌리에서 끝까지 90° 비틀려 있습니다(E = 29·10⁶ psi, ν = 0.22). 끝 단면 가운데에 1 lb의 하중을 끝
+단면의 폭 방향(면내) 또는 폭에 수직인 방향(면외)으로 줍니다. `solve_shell`은 SI로 풀고, 단위는 스크립트가 바꿉니다. **Abaqus
+Benchmarks Guide 2016, 2.3.7이 인용한 MacNeal·Harder(1985)와 Simo 외(1989)의 값과 비교합니다.**
+
+| 끝 변위 | 인용값 | 2 × 12 | 4 × 24 | 8 × 48 | 16 × 96 | 차이 |
+|---|---|---|---|---|---|---|
+| h = 0.32 in, 면내 | 5.424·10⁻³ in | 5.4140 | 5.4255 | 5.4266 | 5.4275 | +0.06 % |
+| h = 0.32 in, 면외 | 1.754·10⁻³ in | 1.7422 | 1.7529 | 1.7550 | 1.7556 | +0.09 % |
+| h = 0.05 in, 면내 | 1.390 in | 1.2222 | 1.3774 | 1.3871 | 1.3875 | −0.18 % |
+| h = 0.05 in, 면외 | 0.3431 in | 0.3052 | 0.3397 | 0.3426 | 0.3429 | −0.07 % |
+
+| 실행 전에 정한 기준 | 측정 | 판정 |
+|---|---|---|
+| S2-a: 16 × 96에서 네 값 모두 2 % 이내 | 최대 0.18 % | 충족 |
+| S2-b: 네 값 모두 마지막 변화가 그 앞 변화보다 작다 | 그렇다 | 충족 |
+
+시험은 두꺼운 보를 앞의 두 메시에서 돌리고 10 %까지 허용합니다.
 
 ## 열
 
