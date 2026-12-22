@@ -1002,6 +1002,15 @@ impl Sampler {
             let Some(d) = self.tris[t2].into_iter().find(|&v| v != p && v != q) else { continue };
             let centre = (self.p(p) + self.p(q) + self.p(b) + self.p(d)) * 0.25;
             let at = surf.project(&self.cuts, centre).ok_or_else(|| self.unsampled(a, c))?.0;
+            // A centre that stays in the quad's plane leaves four flat quads where there was one, and the rounds
+            // multiply them without end: a face the kernel holds as a spline (or any surface) that is flat
+            // here, as a planar end written as a line revolved about the axis. As on a planar face above, the
+            // flips make its triangles Delaunay instead.
+            let (pp, pq, pb, pd) = (self.p(p), self.p(q), self.p(b), self.p(d));
+            let longest = [pq - pp, pb - pp, pd - pp, pb - pq, pd - pq, pd - pb].into_iter().map(len).fold(0., f64::max);
+            if dot(at - pp, cross(pq - pp, pb - pp)).abs() <= 1e-9 * longest.powi(3) {
+                continue;
+            }
             // On a contact area only a quad whose fan is well shaped: the mesher could not
             // recover thin fans there (near a sphere's pole, centres 0.05 mm from the shared
             // meridian edges, fan triangles of quality 0.25 to 0.46).
