@@ -41,6 +41,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Heat | [NAFEMS T4: conduction with convection](public_benchmarks.md) | — |
 | Flow | [Schäfer–Turek 2D-1 and 3D-1Z: flow past a cylinder](public_benchmarks.md) | — |
 | Flow | [Lid-driven cavity at Re = 1000](public_benchmarks.md) | — |
+| Electromagnetics | [Resonances of the thick L-shape](#resonances-of-the-thick-l-shape) (this page) | [`verification_l_cavity_maxwell.py`](../../../examples/galerkin/verification_l_cavity_maxwell.py) |
 | Acoustics | [A rigid cavity with a half-height wall](#a-rigid-cavity-with-a-half-height-wall) (this page) | [`verification_baffled_cavity.py`](../../../examples/galerkin/verification_baffled_cavity.py) |
 | Acoustics | [An L-shaped cavity with pressure-release sides](#an-l-shaped-cavity-with-pressure-release-sides) (this page) | [`verification_l_cavity_acoustics.py`](../../../examples/galerkin/verification_l_cavity_acoustics.py) |
 | Coupled | [NAFEMS T1: thermal stress around a hot spot](#nafems-t1-thermal-stress-around-a-hot-spot) (this page) | [`verification_hot_spot.py`](../../../examples/galerkin/verification_hot_spot.py) |
@@ -274,6 +275,30 @@ Conduction".**
 | T4-b: the change falls with the mesh size | 0.094, then 0.024 K | met |
 
 The test runs the full case.
+
+## Electromagnetics
+
+### Resonances of the thick L-shape
+
+A microwave cavity with perfectly conducting walls: the square (−1, 1)² without its quarter [0, 1]², one unit deep. **Compared with the
+eigenvalues k² = (2π f/c)² in [M. Durufle's table](https://math.u-bordeaux.fr/~durufle/eigenvalue.php) for M. Dauge's Maxwell benchmarks**; the
+domain is as in [arXiv:2512.15314](https://arxiv.org/abs/2512.15314), section 6.2. Dauge's own page did not open.
+
+| Mode | Published k² | 4 per unit | 8 | 12 | Difference |
+|---|---|---|---|---|---|
+| 1 | 9.63972 | 9.8207 | 9.7260 | 9.6920 | +0.542 % |
+| 2 | 11.34523 | 10.9700 | 11.2227 | 11.2817 | −0.560 % |
+| 3 | 13.40364 | 13.3873 | 13.4023 | 13.4031 | −0.004 % |
+| 4 | 15.19725 | 14.9433 | 15.1362 | 15.1705 | −0.176 % |
+| 5 | 19.50933 | 19.3531 | 19.6009 | 19.5755 | +0.339 % |
+
+| Criterion, fixed before the run | Measured with 12 | Verdict |
+|---|---|---|
+| E1-a: every value within 1.5 % | 0.56 % at most | met |
+| E1-b: every error falls with the mesh size | yes | met |
+
+The electric field is infinite at the inner edge, so a value can approach from either side and slowly. The test runs 4 elements per unit and
+allows 6 % for the first mode.
 
 ## Acoustics
 
