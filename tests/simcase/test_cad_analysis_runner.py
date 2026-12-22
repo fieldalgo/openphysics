@@ -34,7 +34,6 @@ import base64
 import copy
 import json
 import math
-import os
 import re
 import shutil
 import subprocess
@@ -59,7 +58,7 @@ from cad_analysis_oracle import evaluate  # noqa: E402
 HERE = Path(__file__).parent
 DRIVER = HERE / "drivers" / "cad_analysis_driver.cjs"
 STATIC = Path(simcase.__file__).parent / "studio" / "static"
-NODE_ENV = {**os.environ, "OPENPHYSICS_STUDIO_STATIC": str(STATIC)}
+NODE_ENV = cad_worker.node_env(OPENPHYSICS_STUDIO_STATIC=str(STATIC))  # the worker for the Node driver too
 CORPUS = json.loads((HERE / "cad_analysis_cases.json").read_text(encoding="utf-8"))
 STAGE3 = json.loads((HERE / "cad_parametric_cases.json").read_text(encoding="utf-8"))
 CASES = {c["id"]: c for c in CORPUS["cases"]}

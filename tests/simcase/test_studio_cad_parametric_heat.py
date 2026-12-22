@@ -8,7 +8,6 @@ exactly as in the Node runner (drivers/cad_parametric_driver.cjs, lib/cad_parame
 runner skips these cases ("runs in pytest").
 """
 import json
-import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -27,7 +26,7 @@ DRIVER = HERE / "drivers" / "cad_parametric_driver.cjs"
 # The Studio modules the steps import: the imported simcase package's, so the installed-package run
 # uses the installed wheel's (lib/cad_parametric_apply.cjs reads OPENPHYSICS_STUDIO_STATIC).
 STATIC = Path(simcase.__file__).parent / "studio" / "static"
-NODE_ENV = {**os.environ, "OPENPHYSICS_STUDIO_STATIC": str(STATIC)}
+NODE_ENV = cad_worker.node_env(OPENPHYSICS_STUDIO_STATIC=str(STATIC))  # the worker for the Node driver too
 CORPUS = json.loads((HERE / "cad_parametric_cases.json").read_text(encoding="utf-8"))
 # The heat route's settings: inputs of the run, not expected values (the cases check codes, a
 # meshed solve and the saved record's names).

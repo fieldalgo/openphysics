@@ -12,7 +12,6 @@ by Studio and the worker with the same code and pointer.
 """
 import copy
 import json
-import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -34,7 +33,7 @@ def to_current(doc):
 HERE = Path(__file__).parent
 DRIVER = HERE / "drivers" / "cad_document_driver.cjs"
 STATIC = Path(simcase.__file__).parent / "studio" / "static"
-NODE_ENV = {**os.environ, "OPENPHYSICS_STUDIO_STATIC": str(STATIC)}
+NODE_ENV = cad_worker.node_env(OPENPHYSICS_STUDIO_STATIC=str(STATIC))  # the worker for the Node driver too
 STAGE2 = json.loads((HERE / "cad_face_tracking_cases.json").read_text(encoding="utf-8"))
 STAGE3 = json.loads((HERE / "cad_parametric_cases.json").read_text(encoding="utf-8"))
 
