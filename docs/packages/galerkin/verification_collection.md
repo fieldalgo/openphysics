@@ -30,6 +30,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Structure | [NAFEMS LE6: a skew plate under pressure](#nafems-le6-a-skew-plate-under-pressure) (this page) | [`verification_skew_plate.py`](../../../examples/galerkin/verification_skew_plate.py) |
 | Structure | [MacNeal–Harder twisted beam](#macnealharder-twisted-beam) (this page) | [`verification_twisted_beam.py`](../../../examples/galerkin/verification_twisted_beam.py) |
 | Structure | [NAFEMS test 21: frequencies of a thick plate](#nafems-test-21-frequencies-of-a-thick-plate) (this page) | [`verification_thick_plate_modes.py`](../../../examples/galerkin/verification_thick_plate_modes.py) |
+| Structure | [NAFEMS tests 5, 5H and 5T: vibration of a deep beam](#nafems-tests-5-5h-and-5t-vibration-of-a-deep-beam) (this page) | [`verification_deep_beam_vibration.py`](../../../examples/galerkin/verification_deep_beam_vibration.py) |
 | Structure | [NAFEMS LE1: elliptic membrane](public_benchmarks.md) | — |
 | Structure | [NAFEMS LE10: thick plate](public_benchmarks.md) | — |
 | Structure | [Measured warpage of a silicon strip with copper](public_benchmarks.md) | — |
@@ -164,6 +165,34 @@ solid need not reproduce them exactly.
 Linear tetrahedra are too stiff in bending, so every frequency comes from above; look at the extrapolated column, not at one mesh. The model is a
 quarter of the upper half of the plate, with symmetry conditions that pick one mode each. The test runs the first two meshes and allows 12 %
 for the first mode.
+
+### NAFEMS tests 5, 5H and 5T: vibration of a deep beam
+
+A simply supported beam 10 m long with a 2 × 2 m section (E = 200 GPa, ν = 0.3, 8000 kg/m³) vibrates freely, under a harmonic load and under
+a load that appears at once. The load is 1 MN/m and the damping 2 % of critical at the first mode. **Compared with the NAFEMS R0016
+values quoted by the Abaqus Benchmarks Guide 2016, 4.5.1 to 4.5.3.** The beam is solved as a solid with linear tetrahedra.
+
+| Quantity | Quoted | 2 per m | 4 per m | 8 per m | Extrapolated | Difference of the extrapolated value |
+|---|---|---|---|---|---|---|
+| first bending frequency | 42.65 Hz | 47.86 | 44.11 | 43.06 | 42.65 | +0.00 % |
+| static displacement | 0.538 mm | 0.4229 | 0.4997 | 0.5253 | 0.5381 | +0.01 % |
+| harmonic peak displacement | 13.45 mm | 10.57 | 12.57 | 13.22 | 13.53 | +0.61 % |
+| harmonic peak stress | 241.9 MPa | 214.6 | 234.3 | 240.9 | 244.3 | +0.98 % |
+| step-load peak displacement | 1.043 mm | 0.8223 | 0.9715 | 1.021 | 1.046 | +0.30 % |
+| step-load peak stress | 18.76 MPa | 16.46 | 17.85 | 18.34 | 18.61 | −0.80 % |
+
+The step response peaks after 0.0116 s on the finest mesh; the quoted time is 0.0117 s.
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| S4-a: extrapolated frequency within 1 % | 0.00 % | met |
+| S4-b: extrapolated harmonic peak within 3 % | 0.61 % | met |
+| S4-c: extrapolated step peak and static displacement within 2 % | 0.30 % and 0.01 % | met |
+| S4-c: time of the peak on the finest mesh within 4 % | 0.9 % | met |
+| S4-d: extrapolated stresses at the extreme fibre within 5 % | 0.98 % and 0.80 % | met |
+
+One mesh is not enough here either: on the finest one the displacements are still about 2 % low. The harmonic peak is taken around the
+model's own resonance. The test runs the first two meshes for the frequency (10 %) and the coarsest for the loaded cases.
 
 ## Heat
 
