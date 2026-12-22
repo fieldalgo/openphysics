@@ -333,7 +333,7 @@ enters only with an independent second source, as the constants do; a single sou
 entered, not even flagged. Not entered for that reason: silicon's thermal conductivity versus
 temperature (Ho, Powell & Liley 1972, 300–1000 K, ±5 %; its numbers are kept under
 `not_entered` in the data file), silicon's thermal expansion versus temperature (Swenson 1983)
-and copper's thermal expansion versus temperature (NIST SRM 736). The SAC solder modulus versus
+and copper's thermal expansion above 560 K (NIST SRM 736; 293–560 K is [entered](#further-metals)). The SAC solder modulus versus
 temperature and polymer properties across the glass transition are not in this release.
 
 A steady heat document names a table as `"physmat:copper_vs_temperature"`; simcase hands its
@@ -428,7 +428,8 @@ copyright.
 `metal_tables.json` holds five more element records and adds properties to the records above, read by the same
 loader. New records are listed after the alloys. An addition appends a property to an existing record and never
 replaces one. A table is entered only over the span of the temperatures compared, inside one solid phase and, for
-iron, below the Curie point. Class M tolerance: specific heat 3 %.
+iron, below the Curie point. Class M tolerances: specific heat 3 %, thermal expansion
+5 %.
 
 | name | property | source | range | second source, largest spread | stated uncertainty |
 |---|---|---|---|---|---|
@@ -438,6 +439,8 @@ iron, below the Curie point. Class M tolerance: specific heat 3 %.
 | `lead_vs_temperature` | c_p | same report, Table III.38 | 298.15–600 K, 8 points | NIST-JANAF Pb(cr): 1.12 % at 600 K (partly dependent) | not stated (3 % shown) |
 | `zinc_vs_temperature` | c_p | same report, Table III.51 | 298.15–600 K, 5 points | NIST-JANAF Zn(cr): 0.79 % at 600 K (partly dependent) | not stated (3 % shown) |
 | `aluminum_vs_temperature` (added) | c_p | same report, Table III.2 | 298.15–900 K, 8 points | NIST-JANAF Al(cr): 2.75 % at 900 K (partly dependent) | not stated (3 % shown) |
+| `copper_vs_temperature` (added) | α | NIST SRM 736 certificate (1990) | 293–560 K, 15 points | Hidnert 1922, length equation of hot-rolled electrolytic copper, 16–300 °C: 1.76 % at 560 K (independent) | ±0.03×10⁻⁶ 1/K |
+| `tungsten_vs_temperature` (added) | α | NBS SRM 737 certificate (1976) | 180–750 K, 17 points | Hidnert & Sweeney 1925, length equation, −105 to 502 °C: 4.96 % at 180 K (independent) | ±0.03×10⁻⁶ 1/K |
 
 "Partly dependent" means that two groups evaluated partly the same measurements and neither took the other's values.
 The structural alloys above use a stricter reading: there, a source that only appears in the primary's reference list
@@ -445,6 +448,12 @@ does not count as a second source. For iron, Desai is also a co-author of the Hu
 values rest above 400 K. All pairs were registered before the differences were computed. Molybdenum's printed value
 at 1900 K lies below a smooth curve through its neighbours, and the table's own enthalpies suggest a misprint; it is
 kept as printed.
+
+The second sources for α print a length, L = L₀ (1 + a t + b t²) with t in °C. The exact rule
+`alpha_from_length_polynomial` gives α = a + 2 b t; the different reference lengths (0 °C and 293 K) change α by less
+than 0.05 % and are not adjusted. The certificates reach further (copper 20–800 K, tungsten 80–1800 K), but outside the
+ranges above they are the only source, so those parts are not entered. Tungsten's spread at 180 K is close to the
+tolerance.
 
 **Registered, not entered.** Each item keeps its reason under `not_entered`:
 
@@ -457,7 +466,8 @@ kept as printed.
 - Iron electrical conductivity: no source with established copying terms to compare Hust & Lankford's equation with.
 - Magnesium oxide and aluminum oxide c_p: USGS Bulletin 2131 and NIST-JANAF rest on the same measurements.
 
-Terms. NASA/TP-3287/REV1: the NASA Technical Reports Server marks it public use permitted. The Desai articles
+Terms. The SRM certificates and the Bureau of Standards papers are works of the U.S. Government (17 U.S.C. 105).
+NASA/TP-3287/REV1: the NASA Technical Reports Server marks it public use permitted. The Desai articles
 (*J. Phys. Chem. Ref. Data* **15**, 967 and **16**, 91; © the U.S. Secretary of Commerce, assigned to the American
 Institute of Physics and the American Chemical Society) are quoted as the other tables: one column of selected rows,
 with page and table. NIST-JANAF appears only as comparison values at the temperatures both sources print.

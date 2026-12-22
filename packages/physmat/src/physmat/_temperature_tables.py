@@ -37,7 +37,9 @@ source is not entered. A closed list of exact rules turns the
 printed quantity into physmat's (``RULES``): ``identity``; ``alpha_from_mean_coefficient`` (a mean expansion
 coefficient B referred to ``t_ref`` gives the instantaneous alpha = B + (T - t_ref) B'); ``alpha_from_density``
 (a density D with room-temperature D_0 gives the strain (D_0/D)^(1/3) - 1 of a free isotropic solid and
-alpha = -D' D_0^(1/3) / (3 D^(4/3))). A primary equation is compared with its second source at the record's
+alpha = -D' D_0^(1/3) / (3 D^(4/3))); ``alpha_from_length_polynomial`` (a printed relative length change
+y = L/L_0 - 1 gives alpha = y'). An equation printed in another temperature variable t = T - ``origin_k`` (273.15 for
+degrees Celsius) keeps its coefficients as printed; its range is stated in K. A primary equation is compared with its second source at the record's
 registered ``comparison_temperatures``; a second equation is evaluated at the primary's temperatures inside its
 own range, and a second table must print each of those temperatures.
 
@@ -202,6 +204,14 @@ def _rule_alpha_from_density(y, dy, T, parameters):
     return -dy * d0 ** (1 / 3) / (3 * y ** (4 / 3))
 
 
+def _rule_alpha_from_length_polynomial(y, dy, T, parameters):
+    return dy
+
+
+def _strain_alpha_from_length_polynomial(y, T, parameters):
+    return y
+
+
 def _strain_alpha_from_mean_coefficient(y, T, parameters):
     return y * (T - float(Fraction(parameters["t_ref"])))
 
@@ -213,7 +223,8 @@ def _strain_alpha_from_density(y, T, parameters):
 #: name -> (value from the printed y and dy/dT, thermal strain from y or None)
 RULES = {"identity": (_rule_identity, None),
          "alpha_from_mean_coefficient": (_rule_alpha_from_mean_coefficient, _strain_alpha_from_mean_coefficient),
-         "alpha_from_density": (_rule_alpha_from_density, _strain_alpha_from_density)}
+         "alpha_from_density": (_rule_alpha_from_density, _strain_alpha_from_density),
+         "alpha_from_length_polynomial": (_rule_alpha_from_length_polynomial, _strain_alpha_from_length_polynomial)}
 
 
 @dataclass(frozen=True)
@@ -236,6 +247,8 @@ class EquationTable:
     parameters: tuple = ()
     #: the source's own stated range where only a part of it is entered (``range_text``), else None
     stated_range: tuple[str, str] | None = None
+    #: the printed equation's variable is t = T - origin_k, in K (0: the equation is in K)
+    origin_k: str = "0"
 
     def __post_init__(self):
         if self.form not in EQUATION_FORMS:
@@ -278,7 +291,7 @@ class EquationTable:
         """``(y, dy/dT)`` of the printed equation in SI at ``temperature`` (K)."""
         T = self._check(temperature)
         scale = float(Fraction(self.scale))
-        y, dy = _polynomial([float(Fraction(c)) for c in self.coefficients], T)
+        y, dy = _polynomial([float(Fraction(c)) for c in self.coefficients], T - float(Fraction(self.origin_k)))
         return y * scale, dy * scale
 
     def strain(self, temperature):
@@ -303,9 +316,9 @@ def equation_of(name: str, key: str, equation: dict, unit: str) -> EquationTable
     if "entered_range" in equation:
         return EquationTable(name, key, equation["form"], tuple(equation["coefficients"]),
                              tuple(equation["entered_range"]), equation["scale"], unit, rule["name"], parameters,
-                             tuple(equation["range"]))
+                             tuple(equation["range"]), equation.get("origin_k", "0"))
     return EquationTable(name, key, equation["form"], tuple(equation["coefficients"]), tuple(equation["range"]),
-                         equation["scale"], unit, rule["name"], parameters)
+                         equation["scale"], unit, rule["name"], parameters, origin_k=equation.get("origin_k", "0"))
 
 
 def _bands(entry: dict) -> list[tuple[float, float, float]]:

@@ -847,6 +847,239 @@
      "redistribution": "NASA technical report; the NASA Technical Reports Server marks it public use permitted. JANAF (NIST SRD 13, copyright under 15 U.S.C. 290e) only as comparison values at common temperatures."
     }
    }
+  },
+  {
+   "name": "copper_vs_temperature",
+   "description": "Linear thermal expansion coefficient versus temperature, 293 K to 560 K.",
+   "properties": {
+    "thermal_expansion": {
+     "unit": "1/K",
+     "source_unit": "1e-6/K",
+     "scale": "1e-6",
+     "temperature_unit": "K",
+     "interpolation": "linear",
+     "source_points": [
+      [
+       "293",
+       "16.64"
+      ],
+      [
+       "300",
+       "16.71"
+      ],
+      [
+       "320",
+       "16.90"
+      ],
+      [
+       "340",
+       "17.07"
+      ],
+      [
+       "360",
+       "17.22"
+      ],
+      [
+       "380",
+       "17.38"
+      ],
+      [
+       "400",
+       "17.53"
+      ],
+      [
+       "420",
+       "17.68"
+      ],
+      [
+       "440",
+       "17.82"
+      ],
+      [
+       "460",
+       "17.97"
+      ],
+      [
+       "480",
+       "18.11"
+      ],
+      [
+       "500",
+       "18.25"
+      ],
+      [
+       "520",
+       "18.39"
+      ],
+      [
+       "540",
+       "18.53"
+      ],
+      [
+       "560",
+       "18.67"
+      ]
+     ],
+     "source": "NIST Standard Reference Material 736, 'Copper - Thermal Expansion', certificate (revision of 7 October 1990), expansivity (1/L293) dL/dT",
+     "url": "https://tsapps.nist.gov/srmext/certificates/archives/736.pdf",
+     "where": "p. 1, table 'Thermal Expansion and Expansivity as a Function of Temperature', T = 293-560 K",
+     "condition": "annealed copper rod, 99.99 atomic percent, RRR 62.53; the certificate covers 20-800 K, entered over the compared part only",
+     "stated_relative_uncertainty": [
+      [
+       "293",
+       "560",
+       0.0018
+      ]
+     ],
+     "how_obtained": "Read from the page image (300 dpi) and checked against an independent OCR pass. The certificate states an expansivity uncertainty of 0.03e-6 1/K.",
+     "second": {
+      "form": "equation",
+      "source": "Hidnert, P., 'Thermal expansion of copper and some of its important industrial alloys', Sci. Pap. Bur. Stand. 17, 91 (1922), S410, Table 11, sample S340H (electrolytic copper 99.968 %, hot rolled)",
+      "url": "https://nvlpubs.nist.gov/nistpubs/ScientificPapers/nbsscientificpaper410vol17p91_A2b.pdf",
+      "equation": {
+       "form": "polynomial",
+       "coefficients": [
+        "0",
+        "16.23",
+        "0.00483"
+       ],
+       "origin_k": "273.15",
+       "range": [
+        "289.15",
+        "573.15"
+       ],
+       "scale": "1e-6",
+       "rule": {
+        "name": "alpha_from_length_polynomial"
+       }
+      },
+      "note": "L = L0 (1 + a t + b t^2), t in deg C, +16 to 300 deg C; alpha = a + 2 b t. The length is referred to 0 deg C in the second source and to 293 K in the primary; the effect on alpha is below 0.05 % and is not adjusted."
+     },
+     "independence": "Both are NBS/NIST measurements, on different specimens and apparatus, more than 50 years apart; neither uses the other's values: independent.",
+     "redistribution": "NBS/NIST works (17 U.S.C. 105, not subject to copyright in the United States); quoted with citation and table.",
+     "resolves_not_entered": "temperature_tables.json lists copper's thermal expansion as not entered because no second source above 300 K was found; Hidnert (1922) covers 289-573 K, so 293-560 K is entered here. Above 560 K the listed reason still holds."
+    }
+   }
+  },
+  {
+   "name": "tungsten_vs_temperature",
+   "description": "Linear thermal expansion coefficient versus temperature, 180 K to 750 K.",
+   "properties": {
+    "thermal_expansion": {
+     "unit": "1/K",
+     "source_unit": "1e-6/K",
+     "scale": "1e-6",
+     "temperature_unit": "K",
+     "interpolation": "linear",
+     "source_points": [
+      [
+       "180",
+       "3.97"
+      ],
+      [
+       "200",
+       "4.10"
+      ],
+      [
+       "220",
+       "4.20"
+      ],
+      [
+       "240",
+       "4.27"
+      ],
+      [
+       "270",
+       "4.36"
+      ],
+      [
+       "293",
+       "4.42"
+      ],
+      [
+       "320",
+       "4.47"
+      ],
+      [
+       "360",
+       "4.53"
+      ],
+      [
+       "400",
+       "4.59"
+      ],
+      [
+       "440",
+       "4.63"
+      ],
+      [
+       "480",
+       "4.66"
+      ],
+      [
+       "520",
+       "4.70"
+      ],
+      [
+       "560",
+       "4.73"
+      ],
+      [
+       "600",
+       "4.76"
+      ],
+      [
+       "650",
+       "4.79"
+      ],
+      [
+       "700",
+       "4.83"
+      ],
+      [
+       "750",
+       "4.86"
+      ]
+     ],
+     "source": "NBS Standard Reference Material 737, 'Tungsten - Thermal Expansion' (R.K. Kirby & T.A. Hahn), certificate of 19 May 1976, expansivity (1/L293) dL/dT",
+     "url": "https://tsapps.nist.gov/srmext/certificates/archives/737.pdf",
+     "where": "p. 1, table 'Thermal Expansion and Expansivity as a Function of Temperature (IPTS-68)', T = 180-750 K",
+     "condition": "sintered, swaged tungsten rod, 99.98 wt. %, RRR 60; the certificate covers 80-1800 K, entered over the compared part only",
+     "stated_relative_uncertainty": [
+      [
+       "180",
+       "750",
+       0.0076
+      ]
+     ],
+     "how_obtained": "Read from the page image (300 dpi) and checked against an independent OCR pass. The certificate states an expansivity uncertainty of 0.03e-6 1/K below 1120 K.",
+     "second": {
+      "form": "equation",
+      "source": "Hidnert, P. & Sweeney, W.T., 'Thermal expansion of tungsten', Sci. Pap. Bur. Stand. 20, 483 (1925), S515, empirical equation, p. 486",
+      "url": "https://nvlpubs.nist.gov/nistpubs/ScientificPapers/nbsscientificpaper515vol20p483_A2b.pdf",
+      "equation": {
+       "form": "polynomial",
+       "coefficients": [
+        "0",
+        "4.28",
+        "0.00058"
+       ],
+       "origin_k": "273.15",
+       "range": [
+        "168.15",
+        "775.15"
+       ],
+       "scale": "1e-6",
+       "rule": {
+        "name": "alpha_from_length_polynomial"
+       }
+      },
+      "note": "L = L0 [1 + (4.28 t + 0.00058 t^2) 1e-6], t in deg C, -105 to +502 deg C; alpha = a + 2 b t. The length is referred to 0 deg C in the second source and to 293 K in the primary; the effect on alpha is below 0.05 % and is not adjusted."
+     },
+     "independence": "Both are NBS/NIST measurements, on different specimens and apparatus, more than 50 years apart; neither uses the other's values: independent.",
+     "redistribution": "NBS/NIST works (17 U.S.C. 105, not subject to copyright in the United States); quoted with citation and table."
+    }
+   }
   }
  ],
  "not_entered": [
