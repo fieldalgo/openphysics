@@ -119,6 +119,19 @@ def oscillating_power(k):
     return 0.5 * z.real * 4.0 * np.pi / 3.0
 
 
+def pulsating_power(k):
+    """Radiated power, W, of the unit sphere pulsating with 1 m/s amplitude in the fluid (C, RHO)."""
+    return 0.5 * RHO * C * 4.0 * np.pi * k ** 2 / (1.0 + k ** 2)
+
+
+def translating_power_in_wave(k, speed, amplitude):
+    """(power of its own sound, complex work of the wave) of the unit sphere translating with ``speed`` (complex, m/s)
+    along z in the wave ``amplitude`` exp(i k z): the power given to the fluid is the first plus the second's real part.
+    Only the n = 1 term of the rigid sphere's surface pressure, 3 i (i/k^2)/h_1'(k) cos(theta), works on a translation."""
+    pressure = 3j * (1j / k ** 2) / hankel(1, k, True) * amplitude
+    return abs(speed) ** 2 * oscillating_power(k), 0.5 * pressure * np.conj(speed) * 4.0 * np.pi / 3.0
+
+
 def monopole(k, points, source):
     """(p, grad p) of exp(i k r)/(4 pi r) about ``source``."""
     d = points - source
