@@ -4,8 +4,8 @@
 
 V1 against galerkin.transient_eddy_current3d; V2 against an independent lumped stepper; V3 a solid wire on R and C, V4 a
 current transformer, both against closed forms; V5, V6 energy; V7 interrupted currents; V8 one factorization; V10
-injected faults; V11 determinism; V12 refusals; V13 reciprocity; V14 holes through the mesh, registered after
-an independent review. V0, the modules it builds on unchanged, was judged once.
+injected faults; V11 determinism; V12 refusals; V13 reciprocity; V14, V15 holes through the mesh, registered
+after an independent review. V0, the modules it builds on unchanged, was judged once.
 
 Registered, not met (see the docs): the identity of V5 on A2 and of V8, 2.9e-10 and 3.5e-11 against 1e-11, and the
 currents of V8, 2.8e-10 against 1e-10 on one kernel, by the rounding of the circuit's solve; the refusal of V7 for a
@@ -608,6 +608,98 @@ def test_v14d_the_number_of_holes(tree):
                                                              tree)}
     assert found == {"no void": 0, "ring": 1, "two rings": 2, "plate with two windows": 2, "closed room": 0,
                      "channel between walls": 0, "ring around a post between walls": 0}
+
+
+def _one_coil(mesh, density, **more):
+    """(result, unit response in Wb/A) of a coil on 1 V and a resistance."""
+    r, system = _seen(lambda: solve_circuit_eddy_current_3d(
+        mesh, time=np.arange(3)*1e-3, flux_walls=g3.BOX_WALLS, coils={"a": StrandedCoil(density)}, circuit=Circuit([
+            VoltageSource("v", "x", "0", electric_potential=1.0), Resistor("r", "x", "y", resistance=1e-3),
+            FieldBranch("a", "y", "0")]), **more))
+    return r, float(system.model.rates(1e3, 1)[0, 0]/1e3)
+
+
+TURNS = [((0.3, 0.2, 0.1), 1.0), ((1.1, 0.7, 2.0), 1e-6), ((1.1, 0.7, 2.0), 1e6)]
+
+
+def _void_in_a_bore(angles, factor):
+    """A ring void in the bore of a coaxial coil, the whole model turned and scaled; T goes with the frame."""
+    full = g3.toroid_mesh(14)
+    mesh, matrix = d3.turned(d3.without(full, d3.ring(full)), angles, factor)
+    back = np.linalg.inv(matrix)
+    return mesh, curl_current_density(mesh, lambda p: d3.bore(p @ back.T, (0, 0, 0.3), 0.44) @ back), matrix
+
+
+@pytest.mark.slow
+def test_v15a_a_void_in_the_bore_of_a_coil_is_solved(monkeypatch, record_property):
+    own = _one_coil(*_void_in_a_bore((0, 0, 0), 1.0)[:2])[1]
+    rows = {}
+    for angles, factor in TURNS:
+        mesh, density, _ = _void_in_a_bore(angles, factor)
+        rows[f"{angles} {factor:g}"] = abs(_one_coil(mesh, density)[1]/factor/own - 1)
+    record_property("v15a", rows)
+    assert max(rows.values()) <= 1e-10, rows
+    monkeypatch.setitem(c3.INJECT, "local_scale", True)                                                      # d
+    with pytest.raises(ValueError, match=r"links a hole through the mesh: \d\.?\d*e-\d\d ampere-turns"):
+        for angles, factor in TURNS:
+            _one_coil(*_void_in_a_bore(angles, factor)[:2])
+
+
+@needs_gmsh
+def test_v15a_v15b_an_unstructured_mesh():
+    mesh = d3.torus_mesh()
+    middle = np.array([0.5, 0.5, 0.5])
+    assert _one_coil(mesh, curl_current_density(mesh, lambda p: d3.bore(p, middle, 0.32)))[1] > 0
+    space = EdgeSpace3D(mesh)
+    gauge = common.gauge(space, common.wall_faces(mesh, g3.BOX_WALLS))
+    assert holes.hole_fields(space, np.concatenate([gauge.wall_edges, gauge.tree_edges])).shape[1] == 1
+    axis = np.array([1.0, 0.3, 0.0])/np.hypot(1.0, 0.3)
+    normal = np.array([0, 0, 1])*np.cos(0.4) + np.cross(axis, [0, 0, 1])*np.sin(0.4)
+    first = np.cross(normal, axis)
+    q = mesh.nodes - middle
+    density = d3.linking(mesh, q @ axis, q @ first, q @ normal, (0.11, 0.25, 0.42), (0.08, 0.28))
+    with pytest.raises(ValueError, match="links a hole through the mesh: 1 ampere-turns"):
+        _one_coil(mesh, density)
+
+
+def test_v15b_one_turn_is_found_beside_many():
+    for angles, factor in TURNS:
+        mesh, _, matrix = _void_in_a_bore(angles, factor)
+        straight = d3.without(g3.toroid_mesh(14), d3.ring(g3.toroid_mesh(14)))
+        with pytest.raises(ValueError, match="links a hole through the mesh: 1 ampere-turns"):
+            _one_coil(mesh, d3.through(straight) @ matrix.T/factor**3)
+    # a ring of three cells in a corner, and 1e4 or 1e8 turns in the opposite one
+    full = box_mesh(1.0, 1.0, 1.0, 12, 12, 12)
+    cell = np.floor(full.nodes[full.tets].mean(axis=1)*12).astype(int)
+    mesh = d3.without(full, (np.max(np.abs(cell[:, :2] - 2), axis=1) == 1) & (cell[:, 2] == 2))
+    x, y, z = mesh.nodes.T*12
+    one = d3.linking(mesh, x - 2.5, y - 2.5, z - 2.5, (0.5, 1.5, 2.5), (0.5, 1.5), square=True)
+    many = curl_current_density(mesh, lambda p: d3.bore(p, (0.7, 0.7, 0.6), 0.15))
+    assert _one_coil(mesh, many)[1] > 0
+    for turns in (0.0, 1e4, 1e8):
+        with pytest.raises(ValueError, match="links a hole through the mesh: 1 ampere-turns"):
+            _one_coil(mesh, turns*many + one)
+
+
+@pytest.mark.slow
+def test_v15c_links_that_cancel(record_property):
+    """Two different coils that link the hole in opposite senses are refused one by one; in series they are one coil."""
+    full = g3.toroid_mesh(14)
+    mesh = d3.without(full, d3.ring(full))
+    x, y, z = mesh.nodes.T
+    size = (0.1, 0.3, 0.5)
+    wide = d3.linking(mesh, x, y, z - 0.3, size, (0.1, 0.3), square=True)
+    flat = -d3.linking(mesh, x, y, z - 0.3, size, (0.1, 0.2), square=True)
+    for density in (wide, flat):
+        with pytest.raises(ValueError, match="give them as one coil with the sum of their current densities"):
+            _one_coil(mesh, density)
+    r, system = _seen(lambda: _one_coil(mesh, wide + flat)[0])
+    field = system.model
+    free = np.setdiff1d(np.arange(field.size), r.gauge.wall_edges)
+    exact = (field.load.T @ d3.solve_without_gauge(field.stiffness, field.mass, 1e3, free, field.load))[0, 0]
+    error = abs(field.rates(1e3, 1)[0, 0]/1e3/exact - 1)
+    record_property("v15c", float(error))
+    assert error <= 1e-8
 
 
 def test_v14e_injected_faults(monkeypatch, record_property):
