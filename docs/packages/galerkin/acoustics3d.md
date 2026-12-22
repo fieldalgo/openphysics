@@ -544,25 +544,25 @@ threshold.
 **R3-C5, not met.** Two clauses miss, for two different reasons.
 
 - **P2 at 1 kHz.** The error falls to 7.0e-11 (rigid) and 2.2e-10 (anechoic) at k = 4, then rises to 1.1e-9 and
-  2.5e-10 at k = 8. On those meshes the error has reached the solve's rounding floor. Post hoc evidence: solving
-  the k = 8 rigid case again with the nodes renumbered moves the field by 4.3e-10 of its peak, the size of its
-  error. The lossless solve on the same meshes rises the same way, 3.4e-10 to 4.1e-9. At 10 kHz, where the error
+  2.5e-10 at k = 8. Post hoc evidence points to the solve's rounding floor: solving the k = 8 rigid case again
+  with the nodes renumbered moves the field by 4.3e-10 of its peak, against an error of 1.1e-9 (a ratio of 0.4:
+  the same order, not larger than the error). The lossless solve on the same meshes rises the same way, 3.4e-10 to 4.1e-9. At 10 kHz, where the error
   is 1.5e-8 at k = 8, the orders are 2.99 and 2.98. The 1 kHz order cannot be measured on this ladder.
 - **P1.** The max-norm orders rise along the ladder (1.59, 1.63, 1.70, 1.74 at 1 kHz, rigid) and stay below 1.8
   at k = 16. Post hoc, rigid end: the RMS nodal error converges at order 1.94–2.02 at both frequencies, and the
-  largest error sits at a corner node of the far end, on two side walls. The lag is local to those corners, not a loss of order
-  over the duct. The lossless solve gives the same orders, 1.69–1.75, so the equivalent-fluid model is not the
-  cause.
+  largest error sits at a corner node of the far end, on two side walls. That locates the lag; no test here shows
+  that the corner causes it. The lossless solve gives the same orders, 1.69–1.75, so the equivalent-fluid model is
+  not the cause.
 
-**R3-C3-a, not met.** The order falls from 2.79 (4 → 8) to 1.74 (8 → 16) while R3-C3-b is met. Post hoc
-evidence at m = 8: the largest error is at 0.5 ms, and it grows as the step shrinks, 4.81e-2 at h/(8c), 5.42e-2
-at h/(16c) and 5.83e-2 at h/(32c). At dt = h/(8c) the trapezoidal phase error and the spatial error have opposite
-signs and partly cancel, so the m = 8 value lies below its spatial part. Both parts shrink along the ladder, but at
-different rates, so the last-pair ratio is not the order of either one. An estimate of the time part at m = 16:
-the relative phase error (ωdt)²/12, with ωdt ≈ kh/8 = 0.08 for the Gaussian's k ≈ 3/σ, accumulated over ωt ≈ 17
-to 34 rad by 0.5 to 1 ms, is 0.9e-2 to 1.7e-2 rad, the size of the measured 1.44e-2. A post hoc run of m = 16 at
-h/(16c), to split the error there, was stopped by a restart of the machine and not repeated; the split at
-m = 16 is not measured.
+**R3-C3-a, not met; cause not established.** The order falls from 2.79 (4 → 8) to 1.74 (8 → 16) while R3-C3-b
+is met. A post hoc observation at m = 8: the largest error is at 0.5 ms, and it grows as the step shrinks,
+4.81e-2 at h/(8c), 5.42e-2 at h/(16c) and 5.83e-2 at h/(32c), so there the scheme's phase error and the spatial
+error partly cancel. Whether that cancellation sets the m = 8 → 16 order needs the same split at m = 16. The run
+of m = 16 at h/(16c) that would give it was stopped by a restart of the machine at 10.4 GB; it needs more memory
+than this machine has (twice the stored steps of the 11.9 GB registered run) and was not repeated. The cause is
+therefore not established. A rough estimate of the time part at m = 16, (ωdt)²/12 with ωdt ≈ kh/8 = 0.08 for
+k ≈ 3/σ, accumulated over ωt ≈ 17 to 34 rad, is 0.9e-2 to 1.7e-2 rad, the size of the measured error; it is an
+estimate, not a measurement.
 
 **R3-C5-a, the record.** |p| falls exponentially to 2.9e-14 of its peak at 0.3 s, passes 1e-14 at about
 0.35 s, and then stays at a rounding floor of 1.6e-15–3.5e-15 up to 0.6 s. The identity holds to 1.7e-8 at
