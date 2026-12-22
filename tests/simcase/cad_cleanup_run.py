@@ -851,6 +851,38 @@ def cd9():
     return out
 
 
+def re4():
+    r, _, _ = enclosure({"shape": "cylinder", "around": ["plate"], "axis": "x",
+                            "margin": {"radial": 0, "axial": [0, 0]}})
+    p = r.get("params") or {}
+    return [("refused pieces", refusal(r) == ("CAD_ENCLOSURE", "pieces"), outcome(r)),
+            ("count 4", p.get("count") == 4, p.get("count")),
+            ("bodies the plate's", isinstance(p.get("bodies"), list) and len(p["bodies"]) == 1, p.get("bodies"))]
+
+
+def cr11():
+    out = []
+    for name, g in (("s8_box_shift_0p2.step", 0.2), ("s8_box_shift_0p3.step", 0.3)):
+        _, lst = listing(name)
+        sol = lst["solids"][0]
+        est = sol.get("repairable_at_mm")
+        listed_ok = sol.get("open_kind") == "open_solid" and sol.get("free_edges") == 8
+        out += [(f"{g} listed", listed_ok, sol.get("free_edges")),
+                (f"{g} estimate", est is not None and g - 1e-12 <= est <= g + 1e-6 + 1e-12, est)]   # rounded up to 1e-6
+        r, _ = repaired(name, gap_mm=est)
+        out.append((f"{g} replays", bool(r.get("ok")), outcome(r)))
+        if r.get("ok"):
+            m, rep = measure(r), body(r)["repairs"][0]
+            tol = rep.get("largest_tolerance_mm")
+            out += [(f"{g} volume", near(m["volume"], 1000 + 100 * g), m["volume"]),
+                    (f"{g} area", near(m["area"], 600 + 40 * g), m["area"]),
+                    (f"{g} faces 6", m["faces"] == 6, m["faces"]),
+                    (f"{g} method extend", rep.get("method") == "extend", rep.get("method")),
+                    (f"{g} nothing excused", rep.get("tolerance_excused") is False, rep.get("tolerance_excused")),
+                    (f"{g} tolerance", tol is None or tol <= 1e-3, tol)]
+    return out
+
+
 def plate_re():
     d = Doc("plate")
     _e, b = d.box(0, 0, 20, 10, 0, 5)
@@ -1033,7 +1065,7 @@ CASES = {
     "CR6": cr6,
     "CR7": cr7,
     "CR9": cr9,
-    "CR10": cr10,
+    "CR10": cr10, "CR11": cr11,
     "CD1": cd1,
     "CD2": cd2,
     "CD3": cd3,
@@ -1051,9 +1083,7 @@ CASES = {
     "RE3": lambda: re_simple(
         "RE3", {"shape": "cylinder", "around": ["plate"], "axis": "z", "margin": {"radial": 2, "axial": [1, 1]}}
     ),
-    "RE4": lambda: re_simple(
-        "RE4", {"shape": "cylinder", "around": ["plate"], "axis": "x", "margin": {"radial": 0, "axial": [0, 0]}}
-    ),
+    "RE4": re4,
     "RE5": lambda: re_simple("RE5", {"shape": "sphere", "around": ["plate"], "margin": 1}),
     "RE7": lambda: re_simple(
         "RE7", {"shape": "box", "around": "all", "margin": 2}, bodies=lambda d: d.box(30, 0, 35, 5, 0, 5)
