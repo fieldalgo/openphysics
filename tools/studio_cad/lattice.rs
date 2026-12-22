@@ -1359,7 +1359,9 @@ impl Domain {
 /// The triangles of a planar face whose boundary is `loops`: the plane's coordinates, rows every
 /// step √3/2 along `e2` and points every step along `e1`, every second row half a step on, kept
 /// inside the face and at least 0.4 of a step from its boundary, joined to the boundary by a
-/// constrained Delaunay triangulation. A plane has no curvature, so the step is the size.
+/// constrained Delaunay triangulation. A plane has no curvature, so the step follows its boundary:
+/// twice the median segment of its outline, at least half the size and at most the size (a lattice
+/// at the size beside an outline sampled much finer makes triangles of a few degrees).
 pub fn fill_plane(
     plane: &Plane,
     loops: &[Vec<(u32, Vec3)>],
@@ -1376,7 +1378,14 @@ pub fn fill_plane(
     let all = || coords.iter().flatten();
     let (x0, x1) = all().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.1), hi.max(p.1)));
     let (y0, y1) = all().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.2), hi.max(p.2)));
-    let step = h;
+    let mut lengths: Vec<f64> = loops
+        .iter()
+        .flat_map(|l| (0..l.len()).map(move |i| len(l[(i + 1) % l.len()].1 - l[i].1)))
+        .filter(|d| *d > 0.)
+        .collect();
+    lengths.sort_by(f64::total_cmp);
+    let spacing = lengths.get(lengths.len() / 2).copied().unwrap_or(h);
+    let step = (2. * spacing).clamp(h / 2., h);
     let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
     let mut vertex_of: Vec<u32> = Vec::new();
     let put = |cdt: &mut ConstrainedDelaunayTriangulation<Point2<f64>>, vertex_of: &mut Vec<u32>, x: f64, y: f64, v: u32| {

@@ -52,6 +52,26 @@ fn len(a: Vec3) -> f64 {
 /// A wall thinner than the size over this is thin (version 9 section 7; cad_mesh.THIN_SIZE: the
 /// mesher's cells in such a wall are about this many times its thickness).
 const THIN_SIZE: f64 = 1.26;
+/// A wall is thin only when it is also thinner than this fraction of the spacing of its faces'
+/// boundary samples (the median segment of their outlines): a face whose outline is already
+/// sampled about as finely as twice its wall's thickness (curved edges at the curve tolerance on a
+/// part much larger than the wall) is meshed by the mesher as it is, since locked triangles at the
+/// size would meet those samples at angles of a few degrees.
+const THIN_SPACING: f64 = 0.5;
+
+/// The median length of the segments of `rings` (closed loops of points), infinite without one.
+fn median_segment(rings: &[Vec<Vec3>]) -> f64 {
+    let mut lengths: Vec<f64> = rings
+        .iter()
+        .flat_map(|r| (0..r.len()).map(move |i| len(r[(i + 1) % r.len()] - r[i])))
+        .filter(|l| *l > 0.)
+        .collect();
+    if lengths.is_empty() {
+        return f64::INFINITY;
+    }
+    lengths.sort_by(f64::total_cmp);
+    lengths[lengths.len() / 2]
+}
 
 fn unit(a: Vec3) -> Option<Vec3> {
     let l = len(a);
@@ -1571,7 +1591,7 @@ pub fn build(
         // without such a partner is sampled as before.
         let thin: std::collections::HashSet<usize> = {
             use kernel::{FaceSurface as S, FaceSurfaceKind as K};
-            let mut faces: Vec<(usize, Vec3, Vec3, Vec<Vec3>)> = Vec::new();
+            let mut faces: Vec<(usize, Vec3, Vec3, Vec<Vec3>, f64)> = Vec::new();
             for (f, &piece) in pieces.iter().enumerate() {
                 if s.pieces[piece].surf.is_some() {
                     continue;
@@ -1582,20 +1602,22 @@ pub fn build(
                 let Some(outward) = cut.face_normal_at(f, inner).ok().flatten() else { continue };
                 let Some(n) = unit(normal.vec()) else { continue };
                 let n = if dot(n, outward) < 0. { n * -1. } else { n };
-                faces.push((f, n, point, rings.iter().flatten().map(|&v| s.p(v)).collect()));
+                let loops: Vec<Vec<Vec3>> = rings.iter().map(|r| r.iter().map(|&v| s.p(v)).collect()).collect();
+                let spacing = median_segment(&loops);
+                faces.push((f, n, point, loops.into_iter().flatten().collect(), spacing));
             }
             let reach = s.sizing.h / THIN_SIZE;
             let mut out = std::collections::HashSet::new();
             for a in 0..faces.len() {
                 for b in a + 1..faces.len() {
-                    let (fa, na, pa, ra) = &faces[a];
-                    let (fb, nb, pb, rb) = &faces[b];
+                    let (fa, na, pa, ra, sa) = &faces[a];
+                    let (fb, nb, pb, rb, sb) = &faces[b];
                     if dot(*na, *nb) > -0.99 {
                         continue;
                     }
                     // b lies behind a (inside the body), less than `reach` from it
                     let gap = dot(*pa - *pb, *na);
-                    if !(gap > 1e-9 * reach && gap < reach) {
+                    if !(gap > 1e-9 * reach && gap < reach && gap < THIN_SPACING * sa.min(*sb)) {
                         continue;
                     }
                     let seed = if na.x.abs() < 0.9 { Vec3::new(1., 0., 0.) } else { Vec3::new(0., 1., 0.) };

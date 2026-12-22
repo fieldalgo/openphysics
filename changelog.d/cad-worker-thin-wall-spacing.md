@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- CAD worker: **a wall counts as thin only against its own outline samples too, and a planar lattice follows its outline.** The worker sampled the planar faces of every wall thinner than the size / 1.26 into locked triangles at the size. At the size of a whole machined part (h = its diagonal / 20) that covers most of its walls, whose outlines are curved edges sampled at the curve tolerance: locked triangles at the size met those samples at 1.5 to 3.3 degrees, and the mesher failed (recovery of the locked facets, or a flat tetrahedron) on 11 files of a public STEP corpus of 49 (NIST MBE PMI test models). A wall is now thin only when it is also thinner than half the median segment of its faces' outlines; K3's shell (t = 0.2 mm, outline segments 0.83 mm at h = 1 mm) stays locked. A planar face on the lattice (a thin wall's, or a tilted face's) takes a step of twice its outline's median segment, between half the size and the size, where it took the size. The public corpus meshes 24 files where it meshed 10 (the 14 recovered take 36,189 to 223,628 tetrahedra in 8 to 61 s); the 10 that meshed still do. The 211 mesh settings of the CAD part corpus give the same tetrahedra, quality and point counts.
+
+## 한국어
+
+- CAD 작업기: **벽은 자기 윤곽의 표본에 대해서도 얇아야 얇은 벽이 되고, 평면 격자는 윤곽을 따릅니다.** 작업기는 크기 / 1.26보다 얇은 모든 벽의 평면 면을 크기만 한 잠긴 삼각형으로 표본화했습니다. 기계 가공 부품 전체의 크기(h = 대각선 / 20)에서는 이것이 벽 대부분을 덮습니다. 그 벽의 윤곽은 곡선 공차로 표본화한 곡선 모서리여서, 크기만 한 잠긴 삼각형이 그 표본과 1.5–3.3도로 만났습니다. 그 결과 공개 STEP 모음 49개(NIST MBE PMI 시험 모델) 중 11개에서 메셔가 실패했습니다(잠긴 면의 복원, 또는 납작한 사면체). 이제 벽은 면 윤곽의 선분 중앙값의 절반보다도 얇을 때만 얇은 벽입니다. K3의 셸(t = 0.2 mm, h = 1 mm에서 윤곽 선분 0.83 mm)은 그대로 잠깁니다. 격자 위의 평면 면(얇은 벽의 면, 또는 기울어진 면)은 크기 대신 윤곽 선분 중앙값의 두 배를 간격으로 씁니다. 이 간격은 크기의 절반과 크기 사이로 제한합니다. 공개 모음은 10개 대신 24개를 메시합니다(되살아난 14개는 사면체 36,189–223,628개, 8–61초). 메시되던 10개는 그대로 메시됩니다. CAD 부품 모음의 메시 설정 211개는 사면체 수, 품질, 점 수가 같습니다.
