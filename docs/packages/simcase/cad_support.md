@@ -81,10 +81,10 @@ runs: every run, and every point of a sweep, replays its whole document.
   file in the test data, is such a part; the worker does not choose a tolerance the file does not state.
 - **Loop directions.** IGES leaves the direction of a trimmed surface's loops to the file, and the
   kernel turns whole faces only to make shared edges agree. Each loop is read the way the file writes it;
-  a hole written as two arcs in model space alone is settled as written (its direction would otherwise
-  come down to rounding). A file whose faces write their holes on different sides of their outer loops,
-  one with and one against, is read as needing repair (SMLib Test #98) and refused on import as
-  `CAD_IMPORT` `invalid`.
+  a loop of two pieces sharing both ends in model space alone (a hole of two arcs, a D of an arc and its
+  chord) is settled as written (its direction would otherwise come down to rounding). A file whose faces
+  write their holes on different sides of their outer loops, one with and one against, is read as needing
+  repair (SMLib Test #98) and refused on import as `CAD_IMPORT` `invalid`.
 
 ### Known not to work
 

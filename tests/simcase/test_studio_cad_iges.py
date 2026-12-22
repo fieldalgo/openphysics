@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-from cad_iges_cards import MIRROR_FORMS, assembly, box, half_cylinder, holed_plate, revolved_cone, revolved_cylinder, sewn_box, sewn_cylinder  # noqa: E402
+from cad_iges_cards import MIRROR_FORMS, assembly, box, d_plate, half_cylinder, holed_plate, revolved_cone, revolved_cylinder, sewn_box, sewn_cylinder  # noqa: E402
 
 from simcase.studio import cad_replay  # noqa: E402
 
@@ -512,3 +512,27 @@ def test_plates_whose_holes_take_opposite_sides_of_their_outer_loops_need_repair
     assert any("SmBrep::Test #98" in w for w in reply["warnings"]), reply["warnings"]
     result = cad_replay.replay(document(text, solid["item"], solid["occurrence"], name="plate.igs"))
     assert (result["ok"], result["code"], result["params"]["reason"]) == (False, "CAD_IMPORT", "invalid"), result
+
+
+@pytest.mark.parametrize("noisy", [None, "bottom", "top"])
+@pytest.mark.parametrize("line_first", [False, True])
+def test_a_loop_of_an_arc_and_its_chord_is_read_the_way_the_file_writes_it(worker, line_first, noisy):
+    """A D-shaped plate with a round hole, as trimmed surfaces, each end plate bounded by its D (an arc and its
+    chord, two pieces sharing both ends, in model space alone) and its hole. Like a hole of two arcs, a D's
+    direction came down to rounding: with one plate's chord ending 1e-9 short of its arc (NIST CTC-02 written by
+    OCCT has such D loops beside holes), that plate's D came out the other way from the other's, its hole on the
+    other side of it, and SMLib's Test #98 failed. The worker settles each D as written and says so: the plate
+    reads closed with its volume and area."""
+    text, made = d_plate(noisy, line_first)
+    reply = iges_list(worker, text)
+    assert reply["ok"], reply
+    [solid] = reply["solids"]
+    assert (solid["closed"], solid["faces"], solid["measure_reliable"]) == (True, 5, True), reply["warnings"]
+    assert solid["measure"]["volume"] == pytest.approx(made["volume"], rel=1e-12)
+    assert solid["measure"]["area"] == pytest.approx(made["area"], rel=1e-12)
+    kinds = "a line and an arc" if line_first else "an arc and a line"
+    for plate in ("bottom", "top"):
+        a, b = made[plate]["pieces"]
+        note = f"IGES DE {made[plate]['outer']}: the loop of {kinds} DE {a} and {b} read as written"
+        assert sum(w.startswith(note) for w in reply["warnings"]) == 1, reply["warnings"]
+    assert not any("SmBrep" in w for w in reply["warnings"]), reply["warnings"]
