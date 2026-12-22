@@ -1231,6 +1231,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "This is the cross-section error that [3D acoustics](../packages/galerkin/acoustics3d.md) already diagnosed for its own tube, so the coupling is not the cause."
   - **Next action:** not documented
   - **Impact:** Time-harmonic 3D vibro-acoustics: not established: "V1, P2; Reference: ; Threshold: e(96) ≤ 1e-4, order ≥ 2.7; Result: **not met**: e_p 1.46e-4 and 1.40e-4; orders 2.09 / 2.14, 1.90 / 2.12"
+- **Item** ([Validation](../packages/galerkin/vibroacoustics3d.md#validation)): Criterion: V1r, P1; Reference: ; Threshold: last order ≥ 1.8; Result: **registered, not met**: 1.71 / 1.77 anechoic, 1.87 / 1.77 rigid
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Time-harmonic 3D vibro-acoustics: not established: "Criterion: V1r, P1; Reference: ; Threshold: last order ≥ 1.8"
 - **Item** ([Validation](../packages/galerkin/vibroacoustics3d.md#validation)): Criterion: V2 polymer shell 0.1 < r < 0.2 m in a water shell to 0.5 m, octant with symmetry planes, inner surface free, p = 1 Pa outside, 3400 Hz; (n, m) = (2s, 4s); Reference: radial closed form (below); Threshold: P1: order (s 2 → 4) ≥ 1.7, e(4) ≤ 5e-2, tangential ≤ 5e-2; Result: met: orders 2.12 / 2.12, e_u 4.15e-2, tangential 1.16e-2; **not met**: e_p 5.85e-2
   - **Cause:** "The straight facets bound both elements' order on the curved interface."
   - **Next action:** not documented
