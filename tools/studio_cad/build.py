@@ -19,9 +19,22 @@ def build(source, output):
             or git("status", "--porcelain")):
         raise SystemExit("A clean SolidCraft v0.55.0 checkout with its original lockfile is required")
     pin = "+1.99.1"
+    # No path of the building machine in the executable: panic locations and debug file names name
+    # the sources by these prefixes instead (rustc applies the last match).
+    target = Path(json.loads(subprocess.check_output(
+        ["cargo", pin, "metadata", "--format-version", "1", "--no-deps", "--locked"], cwd=source, text=True)
+    )["target_directory"])
+    cargo_home = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")
+    # the toolchain too: with rust-src installed, rustc names the standard library's sources by their path
+    # under the toolchain's sysroot rather than /rustc/<commit>
+    sysroot = Path(subprocess.check_output(["rustc", pin, "--print", "sysroot"], cwd=source, text=True).strip())
+    remap = [f"--remap-path-prefix={path}=/{name}" for path, name in (
+        (cargo_home.resolve(), "cargo"), (sysroot.resolve(), "rust"), (source, "solidcraft"),
+        (target.resolve(), "target"), (Path(__file__).resolve().parent, "openphysics/tools/studio_cad"))]
+    env = {**os.environ, "CARGO_ENCODED_RUSTFLAGS": "\x1f".join(remap)}
     log = subprocess.check_output(
         ["cargo", pin, "build", "--locked", "-p", "solidcraft-sketch", "-p", "solidcraft-kernel",
-         "--message-format=json-render-diagnostics"], cwd=source, text=True)
+         "--message-format=json-render-diagnostics"], cwd=source, text=True, env=env)
     libs = {row["target"]["name"]: Path(file) for row in map(json.loads, log.splitlines())
             if row["reason"] == "compiler-artifact" for file in row["filenames"] if file.endswith(".rlib")}
     # The worker's own code optimized (opt-level 2), with debug assertions and overflow checks kept
@@ -31,6 +44,7 @@ def build(source, output):
             "-L", f"dependency={libs['serde_json'].parent}"]
     for name in ("solidcraft_sketch", "solidcraft_kernel", "serde", "serde_json", "robust", "sha2", "spade"):
         args += ["--extern", f"{name}={libs[name]}"]
+    args += remap
     output.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([*args, "-o", output], cwd=source, check=True,
                    env={**os.environ, "SOLIDCRAFT_REVISION": REVISION})
