@@ -6,7 +6,7 @@
 planar P1 body where the crack path is not given in advance. A damage field d (0 intact, 1 broken) and the
 displacement minimise the regularised Griffith energy along a sequence of load factors. A crack is a band of
 width about the length scale l where d reaches 1. Small strain, plane strain or plane stress, one isotropic
-linear elastic material.
+linear elastic material. As a document: [`mechanics.phase_field_fracture2d`](../simcase/mechanics_phase_field_fracture2d.md).
 
 ```python
 from galerkin.phase_field_fracture2d import solve_phase_field_fracture_2d
