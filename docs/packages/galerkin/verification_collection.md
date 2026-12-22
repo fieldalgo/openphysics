@@ -136,6 +136,8 @@ The verdicts stand. We looked for the cause afterwards, so what follows is *post
   Each refinement shows a little more of it, so the changes do not fall. Refining further moves the value away from the target.
 - **The measuring point is not the cause.** The centre is a node of every mesh, the shape is the same on every mesh, and the solution is smooth there. The moments of the
   six triangles around it differ by less than 0.1 % at n = 64.
+- **A second code points the same way.** A separate scikit-fem program for the same model, with quartic elements, comes down from above: 0.8549, 0.8401, 0.8303,
+  0.8236 and 0.8221 MPa. Its last value is 0.14 % above ours and still falls a little, so it supports the 2.4 % but does not settle the third digit.
 
 Holding also the rotation along the edges (`solve(n, 'simply_supported')`) removes most of the thickness effect: 0.7996 MPa at n = 128 and 0.8016 MPa on the finest
 graded mesh, 0.05 % below the target. The source holds the deflection only, so the verdict stays with that model. The test runs n = 16 and 32 and allows 6 %.
