@@ -60,16 +60,17 @@ def valid_range_03(doc, used):
     models = [m for m in used if isinstance(materials[m]['electrical_conductivity'], dict)]
     if not models:
         return None
+    from .electrical_conductivity_table import owner as model_owner, temperature_range
     lo, hi = -math.inf, math.inf
     for m in models:
-        a, b = materials[m]['electrical_conductivity']['valid']['temperature']
+        a, b = temperature_range(materials[m]['electrical_conductivity'])
         lo, hi = max(lo, a), min(hi, b)
         if lo > hi:
             where = f'materials.{m}.electrical_conductivity.valid.temperature'
             _refuse(f'{where}: [{a!r}, {b!r}] K does not overlap the valid.temperature of the materials before it '
                     f'({models[:models.index(m)]}); every temperature of the solve must lie in each model\'s range',
                     where)
-    owner = (f"the conductivity model's (materials.{models[0]})" if len(models) == 1 else
+    owner = (model_owner(materials[models[0]]['electrical_conductivity'], models[0]) if len(models) == 1 else
              f'the intersection of the conductivity models\' ({", ".join(f"materials.{m}" for m in models)})')
     return lo, hi, owner
 
@@ -114,7 +115,10 @@ def _material_line(doc, mname, spec):
     for k, value in spec.items():
         if k == 'source':
             continue
-        if isinstance(value, dict):
+        if isinstance(value, dict) and 'record' in value:
+            from .materials import library_table_note
+            out.append(f'{k} {value["record"]} ({library_table_note(value["record"][len("physmat:"):], k, value)})')
+        elif isinstance(value, dict):
             m = f'{where}.{k}'
             lo, hi = doc.authored(f'{m}.valid.temperature')
             out.append(f'{k} {value["model"]} ('
@@ -156,6 +160,9 @@ def regions_block_03(doc, mesh, region_materials):
     def conductivity(value):
         if not isinstance(value, dict):
             return vo(value, 'electrical_conductivity')
+        from .electrical_conductivity_table import describe, is_table
+        if is_table(value):
+            return describe(value)
         return {'model': value['model'], **{k: vo(value[k], k) for k in _MODEL_KEYS},
                 'valid': {'temperature': [vo(t, 'temperature') for t in value['valid']['temperature']]}}
     return {'region_names': list(mesh.region_names),
@@ -205,7 +212,11 @@ def run_region_joule_temperature(doc, verbose=True, *, mesh_limits=None):
     t0 = time.perf_counter()
     try:
         nonlinear = solve_temperature_joule_heat(mesh, **kwargs)
-    except JouleConvergenceError:
+    except JouleConvergenceError as exc:
+        from .electrical_conductivity_table import refusal
+        named = refusal(exc, region_materials, doc.si['materials'])
+        if named is not None:                   # a physmat table's range, named
+            raise named from exc
         raise                                   # its history is the evidence (simcase.cli prints it)
     except ValueError as exc:
         raise ValueError(f'physics.{name} ({PHYSICS}): {exc}') from exc

@@ -58,7 +58,7 @@ result.save("out/")                               # summary.json, fields.npz, mo
 | `physics.<name>.prescribed_temperature` | `{경계 이름: 온도}`, K |
 | `physics.<name>.inward_heat_flux` | `{경계 이름: 열유속}`, W/m², 모델 안쪽이 양 |
 | `physics.<name>.convection` | `{경계 이름: {"heat_transfer_coefficient", "ambient_temperature"}}` |
-| `materials.<m>.electrical_conductivity` | 재료가 `m`인 모든 영역의 상수 값 하나, S/m, 0보다 큼; 또는 `linear_resistivity` 모델([아래](#온도-의존-전도도)) |
+| `materials.<m>.electrical_conductivity` | 재료가 `m`인 모든 영역의 상수 값 하나, S/m, 0보다 큼; 또는 `linear_resistivity` 모델([아래](#온도-의존-전도도)); 또는 physmat σ(T) 표 `"physmat:copper_vs_temperature"`([`joule.temperature2d`](electric_joule.md)처럼 읽음, 1/σ 선형, 외삽 없음) |
 | `physics.<name>.initial_temperature` | K, Picard 반복의 시작; 전도도 모델이 있을 때 필수이고 그때만 받음 |
 | `physics.<name>.iteration` | `temperature_tolerance`(필수), `relative_tolerance`(1e-10), `iteration_limit`(100), `relaxation_factor`(0.5, (0, 1], Picard만), `method`(기본 `"picard"`, 또는 `"newton"`); 전도도 모델이 있을 때 필수이고 그때만 받음 |
 | `materials.<m>.thermal_conductivity` | 재료가 `m`인 모든 영역의 값, W/(m K) |
@@ -267,7 +267,7 @@ with these values (electric solve failed discrete power balance); …`). 시험�
   영역을 댈 수 있습니다(예: 구성 요소 배경의 재료에 대해 `electrical_conductivity['background']`).
 - 자유 온도 미지수가 10,000개를 넘는 열 단계는 [3D 정상 열](thermal_steady3d.md#한계)의 반복법으로 풀고,
   그것이 받아들여지지 않으면 직접 풀이로 풉니다. 전기 단계는 직접 풀이를 그대로 씁니다.
-- σ(T)는 `linear_resistivity` 모델만, Picard나 Newton으로 받습니다. 열전도도는 상수입니다. meshloom 경로와
+- σ(T)는 `linear_resistivity` 모델이나 physmat 표(`"physmat:<record>"`)만, Picard나 Newton으로 받습니다. 열전도도는 상수입니다. meshloom 경로와
   구멍 둘레에서 측정 차수가 등록한 1.8보다 낮습니다(위 검증).
 - 단자 전류나 전류 밀도 입력이 없습니다. 고정 전위가 없는 외부 면은 모두 절연입니다. 고정 전위에는 다른 것과
   닿지 않는 면 묶음이 있어야 합니다.

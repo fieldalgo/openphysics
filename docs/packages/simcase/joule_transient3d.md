@@ -7,7 +7,8 @@
 `joule.transient3d` solves transient heat conduction, C ∂T/∂t − ∇·(k∇T) = J·E, heated by DC
 conduction −∇·(σ(T)∇V) = 0, on one `3d` component of a version 1 geometry block, in format 0.3
 documents. The electrical conductivity may depend on the temperature (the `linear_resistivity`
-model of [`joule.temperature2d`](electric_joule.md#material-regions-temperature-dependent-joule-heating)),
+model of [`joule.temperature2d`](electric_joule.md#material-regions-temperature-dependent-joule-heating),
+or a physmat table such as `"physmat:copper_vs_temperature"`, read as there),
 and each interval is solved implicitly: galerkin's
 [`solve_transient_joule_heat_3d`](../galerkin/transient_joule_heat3d.md) repeats one electric
 solve and one heat step by Picard iteration until the interval-end temperature and σ settle.

@@ -46,7 +46,8 @@ physmat의 표를 씁니다. 체적 열용량을 숫자 하나로 주는 표가 
 }
 ```
 
-- **어디서.** `thermal_conductivity`만, 그 표를 읽는 곳에서: `thermal.steady2d`·`thermal.transient2d`
+- **어디서.** 열 문서에서는 `thermal_conductivity`만(Joule 종류는 `electrical_conductivity`를 같은 방식으로
+  받음: [Joule 가열](electric_joule.md)), 그 표를 읽는 곳에서: `thermal.steady2d`·`thermal.transient2d`
   영역 문서, `thermal.steady3d`·`thermal.transient3d`. 정상 문서에서는 기록 전체 참조와 뜻이 같습니다
   (결과 상대 1e-12 안). 다른 종류는 표를 읽는 종류의 목록과 함께 이름으로 거부합니다. 참조를 받지 않는
   물성(`volumetric_heat_capacity` 등)도 거부합니다.

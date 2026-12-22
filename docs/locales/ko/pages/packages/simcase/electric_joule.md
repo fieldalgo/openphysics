@@ -220,6 +220,48 @@ mm 단위 2 × 1 mm 띠로, 왼쪽 절반의 `linear_resistivity` 금속(300 K�
 유효 범위 250–600 K)과 오른쪽 절반의 500 S/m 저항체가 직렬이고, 300 K와 320 K로 고정한 양 끝 사이에
 0.2 V를 건다. 요소 크기는 0.125 mm다(절점 288개, Picard 반복 30회).
 
+### physmat σ(T) 표
+
+재료는 `electrical_conductivity`를 physmat의 전도도 표(구리, 알루미늄, 텅스텐) 하나에서 받고 상수
+`thermal_conductivity`는 직접 줄 수 있다:
+
+```json
+"materials": {"cu": {"electrical_conductivity": "physmat:copper_vs_temperature",
+                     "thermal_conductivity": "400 W/(m K)"}}
+```
+
+- **어디서.** `joule.temperature2d` 영역 문서, `joule.steady3d`, `joule.transient3d`: 온도에서 σ를 평가하는
+  종류다. 다른 종류는 이름을 밝혀 거부한다(*"physmat:…" names a temperature table; a conductivity model
+  needs an evaluation temperature, …*).
+- **무엇을.** 기록의 인쇄 점을 physmat이 주는 대로 읽는다. 비저항 1/σ가 점 사이에서 선형이고 σ는 그
+  역수이며 외삽하지 않는다. galerkin은 표 범위 위의 `ConductivityModel`을 받고, 그 값은 physmat 자신의
+  평가와 같다. 도함수는 −σ²에 비저항 기울기를 곱한 것으로 Newton이 쓴다.
+- **이유와 함께 거부.**
+  - 그런 표가 없는 기록: `"physmat:copper"`(σ 없음)나 표에 그 물성이 없는 기록.
+  - 참조 옆의 `linear_resistivity` 키(`reference_conductivity`, `resistivity_temperature_coefficient`,
+    `valid`, …): σ(T)를 두 번 정의함(`E-CONTRACT`).
+- **입력된 범위.**
+  - 표 밖의 초기·고정·주위 온도는 풀이 전에 그 값에서 `E-DOMAIN`이다: *initial_temperature: 100.0 K lies
+    outside the electrical conductivity table physmat:copper_vs_temperature (materials.cu, as entered),
+    which covers 150.0 to 1357.6 K and is not extrapolated*.
+  - 풀이가 표를 벗어나면 `materials.<m>.electrical_conductivity`에서 `E-DOMAIN`이며 기록, 범위, 도달한
+    온도를 밝힌다. `joule.steady3d`는 반복 번호를, `joule.transient3d`는 시간 걸음도 밝힌다.
+- **결과.** 요약의 `regions.<r>.electrical_conductivity`는 `{model: "temperature_table", record, points,
+  interpolation, temperature_range, minimum, maximum, relative_uncertainty, source}`이다. 문장 요약은 표
+  설명을 찍는다.
+
+검증(`tests/simcase/test_physmat_sigma_reference.py`, 등록, 수정 4·5는 엔진 실행 전):
+
+| 확인 | 결과 |
+|---|---|
+| J1: mm·degC로 한 번 쓴 2D 띠와 3D 막대, 시험이 직접 만든 표 모형으로 부른 galerkin과 비교 | 온도와 전류/전위 상대 ≤ 1e-12(충족) |
+| J2: 20 × 10 mm 구리 띠, 7.5 V/m, 긴 두 변 300 K, k = 400 W/(m K), 정확한 첫 적분과 비교(T_max = 380.7444630125283 K, 실행 전 고정) | h = 1 mm에서 2.35e-1 K, h = 0.5 mm에서 5.54e-2 K(기준 8.07e-2 K, 충족), 차수 2.09 |
+| 위의 거부, 요약 필드, 저장·읽기 | 충족 |
+
+J2의 기준은 비저항이 선형인 조각마다 (k/2) T'^2 = E^2 ∫σ dT를 정확히 적분한다. 자체 오차는 1e-6 K
+아래다: 두 허용 오차의 구적이 같고 solve_bvp와 7.5e-7 K까지 맞는다. 수정 4는 σ가 T에 선형이라고 보고
+T_max(381.0855 K)를 고정했으나, physmat의 표는 비저항에 선형이므로 엔진 결과가 나오기 전에 철회했다.
+
 ### 문서에서의 Newton 반복
 
 독립 검증(`tests/simcase/test_joule_temperature_newton.py`, 미리 등록한 N1–N8). 두 방법이 모두
