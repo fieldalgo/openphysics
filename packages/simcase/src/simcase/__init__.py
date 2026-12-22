@@ -37,7 +37,8 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "conjugate_heat2d_mesh", "solve_conjugate_heat2d",
            "solve_flow3d", "check_flow3d",
            "porous2d_mesh", "solve_porous2d",
-           "providers", "multiphysics", "result_types", "sweep_point", "sweep_values", "export",
+           "providers", "multiphysics", "registry", "result_types", "slots", "sweep_point", "sweep_values", "export",
+           "frame_model", "frame_member_axes",
            "optimize", "OptimizationResult", "OptimizationError",
            "uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError",
            "run_points", "RunPointsError"]
@@ -114,6 +115,7 @@ def _import_runner() -> None:
     from .mechanics_nonlinear3d import check_contact3d, contact3d_supports, solve_contact3d
     from .mechanics_nonlinear3d import (check_finite_strain_plasticity3d, finite_strain_plasticity3d_supports,
                                         solve_finite_strain_plasticity3d)
+    from .mechanics_frame import build_model as frame_model, frame_member_axes
     from .em_induction_heating3d import solve_induction_heating3d
     from .em_magnetic3d import solve_magnetic3d
     from .piezoelectric3d import check_piezoelectric3d, piezoelectric3d_supports, solve_piezoelectric3d
@@ -131,7 +133,7 @@ def _import_runner() -> None:
     from .flow3d import check_flow3d, solve_flow3d
     from .em_transient_eddy3d import build_transient_eddy3d_mesh, solve_transient_eddy3d
     from .mesh3d_arrays import mesh3d_from_arrays, mesh3d_to_arrays
-    from . import export, multiphysics, providers, quantities, reader
+    from . import export, multiphysics, providers, quantities, reader, registry, slots
     from .registry import result_types
     from .sweep import sweep_point, sweep_values
     from .optimization import OptimizationError, OptimizationResult, optimize
