@@ -4,8 +4,8 @@
 
 V1 against galerkin.transient_eddy_current3d; V2 against an independent lumped stepper; V3 a solid wire on R and C, V4 a
 current transformer, both against closed forms; V5, V6 energy; V7 interrupted currents; V8 one factorization; V10
-injected faults; V11 determinism; V12 refusals; V13 reciprocity. V0, the modules it builds on unchanged, was judged
-once.
+injected faults; V11 determinism; V12 refusals; V13 reciprocity; V14 holes through the mesh, registered after
+an independent review. V0, the modules it builds on unchanged, was judged once.
 
 Registered, not met (see the docs): the identity of V5 on A2 and of V8, 2.9e-10 and 3.5e-11 against 1e-11, and the
 currents of V8, 2.8e-10 against 1e-10 on one kernel, by the rounding of the circuit's solve; the refusal of V7 for a
@@ -28,11 +28,17 @@ import pytest
 import transient_eddy_current3d_cases as t3
 from galerkin import circuit_eddy_current as cec
 from galerkin import circuit_eddy_current3d as c3
+from galerkin import _magnetostatics3d_common as common
+from galerkin import _mesh_holes3d as holes
 from galerkin import transient_eddy_current as plane
 from galerkin.circuit_eddy_current import (Circuit, CircuitInterruptionError, CurrentSource, Diode, FieldBranch,
                                            Resistor, Switch, VoltageSource)
 from galerkin.circuit_eddy_current3d import CircuitFieldSolveError, solve_circuit_eddy_current_3d
+from galerkin.core.spaces import EdgeSpace3D
 from galerkin.eddy_current3d import Conductor, StrandedCoil
+from galerkin.edge3d import assemble_curlcurl_3d
+from galerkin.magnetostatics3d import curl_current_density
+from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.transient_eddy_current3d import solve_transient_eddy_current_3d
 from scipy.constants import mu_0
 from test_circuit_eddy_current import _child_environment
@@ -484,6 +490,140 @@ def test_v13_reciprocity(posts, record_property):
     assert max(unit.values()) <= 1e-10 and max(pairs.values()) <= 1e-10, (unit, pairs)
 
 
+# -- V14 ---------------------------------------------------------------------------------------------------------------
+
+def _hollow(**more):
+    """A coil through a ring void in the box, on 1 V and 1 uOhm; ``more``: further inputs."""
+    full = g3.toroid_mesh(14)
+    mesh = d3.without(full, d3.ring(full))
+    return solve_circuit_eddy_current_3d(
+        mesh, **dict(dict(time=np.arange(5)*1e-3, flux_walls=g3.BOX_WALLS,
+                          coils={"a": StrandedCoil(d3.through(mesh))},
+                          circuit=Circuit([VoltageSource("v", "x", "0", electric_potential=1.0),
+                                           Resistor("r", "x", "y", resistance=1e-6),
+                                           FieldBranch("a", "y", "0")])), **more))
+
+
+@pytest.mark.parametrize("tree", ["bfs", "dfs"])
+def test_v14a_a_coil_through_a_hole_is_refused(tree, monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("factorized")
+    monkeypatch.setattr(c3, "splu", forbidden)
+    for factorizations in ("two", "one"):
+        with pytest.raises(ValueError, match=r"the coil 'a' links a hole through the mesh: 1 ampere-turns per ampere"):
+            _hollow(tree=tree, factorizations=factorizations)
+
+
+def _hollow_with_a_post(tree):
+    """A coil beside the ring void and a post from wall to wall outside it; (unit responses, those without a gauge)."""
+    full = g3.toroid_mesh(14)
+    base = d3.without(full, d3.ring(full))
+    x, y = base.nodes[base.tets].mean(axis=1).T[:2]
+    post = (x > 0.55) & (np.abs(y) < 0.05)
+    mesh = Mesh3D(base.nodes, base.tets, regions=post.astype(int), region_names=["air", "p"],
+                  tagged_faces=base.tagged_faces)
+    ends = (g3.region_faces(mesh, "p", "z0"), g3.region_faces(mesh, "p", "z1"))
+    r, system = _seen(lambda: solve_circuit_eddy_current_3d(
+        mesh, time=np.arange(3)*1e-3, electrical_conductivity=np.where(post, 1e6, 0.0), flux_walls=g3.BOX_WALLS,
+        tree=tree, coils={"a": StrandedCoil(curl_current_density(mesh, d3.aside))},
+        conductors={"p": Conductor("p", ends)},
+        circuit=Circuit([VoltageSource("v", "x", "0", electric_potential=1.0), FieldBranch("a", "x", "0"),
+                         FieldBranch("p", "x", "0"), Resistor("r", "x", "0", resistance=1.0)])))
+    field, c = system.model, 1e3
+    free = np.setdiff1d(np.arange(field.size), r.gauge.wall_edges)
+    x = d3.solve_without_gauge(field.stiffness, field.mass, c, free, field.load)
+    size = np.sqrt(np.diag(field.load.T @ x))
+    return field.rates(c, 1)/c/np.outer(size, size), (field.load.T @ x)/np.outer(size, size), r
+
+
+@pytest.mark.slow
+def test_v14b_a_hole_that_no_coil_links(record_property):
+    first, reference, r = _hollow_with_a_post("bfs")
+    second, _, other = _hollow_with_a_post("dfs")
+    row = {"without a gauge": float(np.max(np.abs(first - reference))), "trees": float(np.max(np.abs(first - second))),
+           "currents": max(off(other.current[n], r.current[n]) for n in ("a", "p"))}
+    record_property("v14b", row)
+    assert row["without a gauge"] <= 1e-8 and max(row["trees"], row["currents"]) <= 1e-10, row
+
+
+@pytest.mark.slow
+def test_v14c_a_ring_beside_a_hole_driven_by_walls(record_property):
+    """A conducting ring above the ring void in a field that the walls ramp, one coil open."""
+    full = g3.toroid_mesh(14)
+    mesh = d3.without(full, d3.ring(full, 0.0, 0.2))
+    sigma = np.where(d3.ring(mesh, 0.4, 0.6), 1e6, 0.0)
+    step = 0.1
+    runs = {tree: _seen(lambda tree=tree: solve_circuit_eddy_current_3d(
+        mesh, time=np.arange(3)*step, electrical_conductivity=sigma, flux_walls=g3.BOX_WALLS, tree=tree,
+        wall_vector_potential=d3.ramp(1.0), time_integration="backward_euler",
+        coils={"a": StrandedCoil(curl_current_density(mesh, _outside))},
+        circuit=Circuit([CurrentSource("open", "0", "x", current=0.0), FieldBranch("a", "x", "0")])))
+        for tree in ("bfs", "dfs")}
+    r, system = runs["bfs"]
+    field = system.model
+    held = field.held(step, np.arange(field.size))
+    free = np.setdiff1d(np.arange(field.size), r.gauge.wall_edges)
+    matrix = field.stiffness + field.mass/step
+    x = held[:, None] + d3.solve_without_gauge(field.stiffness, field.mass, 1/step, free, -(matrix @ held)[:, None])
+    loss = float(x[:, 0] @ (field.mass @ x[:, 0]))/step**2
+    row = {"trees": off(runs["dfs"][0].joule_power, r.joule_power), "without a gauge": abs(r.joule_power[1]/loss - 1)}
+    record_property("v14c", row)
+    assert row["trees"] <= 1e-10 and row["without a gauge"] <= 1e-8, row
+
+
+def _outside(p):
+    """T of a coil around z outside the ring, 0.4 to 0.6 m from the axis."""
+    size = np.maximum(np.abs(p[:, 0]), np.abs(p[:, 1]))
+    w = np.clip((0.6 - size)/0.1, 0, 1)*np.clip(np.minimum(p[:, 2] + 0.2, 0.8 - p[:, 2])/0.1, 0, 1)
+    return np.stack([0*w, 0*w, w], axis=1)
+
+
+def _hole_count(mesh, conducting=None, tree="bfs"):
+    space = EdgeSpace3D(mesh)
+    metal = np.unique(space.tet_edges[conducting]) if conducting is not None else np.zeros(0, dtype=int)
+    gauge = common.gauge(space, common.wall_faces(mesh, g3.BOX_WALLS), tree, merged_edges=metal if len(metal) else None)
+    fields = holes.hole_fields(space, np.concatenate([gauge.wall_edges, gauge.tree_edges, metal]))
+    held = holes.held_edges(fields, gauge.cotree_edges)
+    assert np.linalg.matrix_rank(fields[held]) == fields.shape[1] == len(held)
+    if fields.shape[1]:
+        curl = assemble_curlcurl_3d(space)
+        assert np.max(np.abs(curl @ fields)) <= 1e-12*np.max(np.abs(curl.data))*np.max(np.abs(fields))
+    return fields.shape[1]
+
+
+@pytest.mark.parametrize("tree", ["bfs", "dfs"])
+def test_v14d_the_number_of_holes(tree):
+    mesh = g3.toroid_mesh(14)
+    x, y, z = mesh.nodes[mesh.tets].mean(axis=1).T
+    size = np.maximum(np.abs(x), np.abs(y))
+    plate = (np.abs(x) < 0.5) & (np.abs(y) < 0.3) & (z > 0.2) & (z < 0.4)
+    windows = (np.abs(np.abs(x) - 0.25) < 0.15) & (np.abs(y) < 0.1)
+    post = size < 0.1
+    found = {"no void": _hole_count(mesh, tree=tree), "ring": _hole_count(d3.without(mesh, d3.ring(mesh)), tree=tree),
+             "two rings": _hole_count(d3.without(mesh, d3.ring(mesh, 0.0, 0.2) | d3.ring(mesh, 0.4, 0.6)), tree=tree),
+             "plate with two windows": _hole_count(d3.without(mesh, plate & ~windows), tree=tree),
+             "closed room": _hole_count(d3.without(mesh, (size < 0.2) & (z > 0.2) & (z < 0.4)), tree=tree),
+             "channel between walls": _hole_count(d3.without(mesh, post), tree=tree),
+             "ring around a post between walls": _hole_count(d3.without(mesh, d3.ring(mesh)), post[~d3.ring(mesh)],
+                                                             tree)}
+    assert found == {"no void": 0, "ring": 1, "two rings": 2, "plate with two windows": 2, "closed room": 0,
+                     "channel between walls": 0, "ring around a post between walls": 0}
+
+
+def test_v14e_injected_faults(monkeypatch, record_property):
+    monkeypatch.setitem(c3.INJECT, "holes", False)
+    with pytest.raises(CircuitFieldSolveError, match=r"relative residual of 0\.\d+ only"):
+        _hollow()
+    monkeypatch.setitem(c3.INJECT, "residual", False)
+    full = g3.toroid_mesh(14)
+    sound = float(d3.inductance(full, [d3.through(full)])[0, 0])
+    _, system = _seen(lambda: _hollow(circuit=Circuit([
+        CurrentSource("i", "0", "y", current=1.0), FieldBranch("a", "y", "0")])))
+    wrong = float(system.model.rates(1e3, 1)[0, 0]/1e3)
+    record_property("v14e", {"without the void": sound, "both checks off": wrong})
+    assert abs(wrong) >= 10*sound
+
+
 # -- V12 ---------------------------------------------------------------------------------------------------------------
 
 def _refused(air, **changes):
@@ -531,7 +671,6 @@ def test_v12_refusals(air):
 
 def _pair_of_posts(gap):
     """Two blocks on z between walls, side by side or one cell apart."""
-    from galerkin.mesh3d import Mesh3D, box_mesh
     base = box_mesh(5.0, 3.0, 1.0, 5, 3, 1)
     x, y = base.nodes[base.tets].mean(axis=1).T[:2]
     middle = (y > 1) & (y < 2)
