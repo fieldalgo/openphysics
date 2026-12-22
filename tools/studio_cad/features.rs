@@ -58,6 +58,9 @@ pub struct Features {
     repairs: HashMap<String, Vec<Value>>,
     /// What each `defeature` on a body found and removed, in command order (version 16 section 5.2).
     defeatures: HashMap<String, Vec<Value>>,
+    /// Each region body (version 16 section 6) with the bodies it was cut from: an enclosure's `around`
+    /// when it subtracts them, a cavity's `from`. Their shared faces come from one kernel operation.
+    regions: HashMap<String, Vec<String>>,
     /// What a pattern repeats of each extrusion, revolve or hole, with its body (version 8
     /// section 4).
     repeats: HashMap<String, (String, Repeat)>,
@@ -365,7 +368,8 @@ impl Features {
 
     /// A region body `body` made by command `id` of kind `op` (version 16 section 6: `enclosure` or
     /// `cavity`), with its own sources, a source given to several faces counted as a group.
-    pub fn add_region(&mut self, op: &'static str, id: String, body: String, solid: Solid) {
+    pub fn add_region(&mut self, op: &'static str, id: String, body: String, solid: Solid, from: Vec<String>) {
+        self.regions.insert(body.clone(), from);
         let mut count: HashMap<String, usize> = HashMap::new();
         for s in solid.sources.iter().flatten() {
             *count.entry(s.clone()).or_default() += 1;
@@ -1871,9 +1875,17 @@ impl Features {
                 return Err(Error::coded("CAD_MESH_UNSUPPORTED", "Two bodies overlap; join, cut or move them before meshing.")
                     .with_params(json!({"reason":"overlap","bodies":[ids[i], ids[j]]})));
             }
+            // A contact on a free-form surface is meshed only between a region body and a body it was cut
+            // from (version 16 section 6.3; coordinator decision of 2026-12-22, option (a)): the two faces are
+            // one surface, made by one kernel operation. Two independent free-form faces stay refused.
+            let one_operation = |c: &plc::Contact| {
+                let made = |r: &str, o: &str| self.regions.get(r).is_some_and(|from| from.iter().any(|b| b == o));
+                made(ids[c.a], ids[c.b]) || made(ids[c.b], ids[c.a])
+            };
             let other = |c: &plc::Contact| {
-                c.pieces_a.iter().any(|p| faces::freeform(kernels[c.a], p.face))
-                    || c.pieces_b.iter().any(|p| faces::freeform(kernels[c.b], p.face))
+                (c.pieces_a.iter().any(|p| faces::freeform(kernels[c.a], p.face))
+                    || c.pieces_b.iter().any(|p| faces::freeform(kernels[c.b], p.face)))
+                    && !one_operation(c)
             };
             if let Some(c) = meeting.contacts.iter().find(|c| c.area.is_none() || other(c)) {
                 return Err(Error::coded("CAD_MESH_UNSUPPORTED", "The contact area of two bodies cannot be computed.")

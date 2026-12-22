@@ -123,7 +123,7 @@ pub fn enclosure(
         solids.push(solid);
     }
     let made = enclosed(&id, &named, &solids, shape, &margin, axis, subtract, scale).map_err(|e| at(&path, e))?;
-    model.add_region("enclosure", id, body, made);
+    model.add_region("enclosure", id, body, made, if subtract { named } else { Vec::new() });
     Ok(())
 }
 
@@ -260,7 +260,7 @@ pub fn cavity(
         .ok_or_else(|| Error::new("CAD_ID_UNKNOWN", format!("{path}/from"), "Unknown body"))?
         .clone();
     let made = hollow(&id, &from, &source, void).map_err(|e| at(&path, e))?;
-    model.add_region("cavity", id, body, made);
+    model.add_region("cavity", id, body, made, vec![from]);
     Ok(())
 }
 

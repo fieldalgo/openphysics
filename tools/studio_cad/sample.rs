@@ -2638,7 +2638,12 @@ fn edge_faces(topo: kernel::topology::BodyTopology<'_>) -> Vec<Option<usize>> {
 /// (the first triangle it added that is alive), not merely the first face of the body.
 fn settle(s: &mut Sampler) -> Result<(), Unsampled> {
     let mut from = 0;
-    for _ in 0..8 {
+    // 8 rounds; 16 where a contact area lies on a free-form surface (version 16 section 6.3; coordinator
+    // decision of 2026-12-22): its flat quads are fanned again as the rows of the surface's samples meet,
+    // fewer each round (an imported half cylinder in a box at h 0.5: 12 rounds). No mesh made before has
+    // such a piece (they were refused), so every other mesh keeps the 8 rounds and is unchanged.
+    let rounds = if s.pieces.iter().any(|p| p.tag.starts_with('~') && matches!(p.surf, Some(Surf::Other { .. }))) { 16 } else { 8 };
+    for _ in 0..rounds {
         from = s.tris.len();
         s.refine()?;
         let shared = s.share();
