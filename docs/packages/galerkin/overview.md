@@ -39,6 +39,7 @@ references and fixed thresholds.
 | 2D steady fluid–structure interaction, per metre of depth: Taylor–Hood flow on the deformed fluid region coupled to a plane-strain St. Venant–Kirchhoff solid (P2, total Lagrangian) by partitioned Dirichlet–Neumann iteration with Aitken relaxation; the Turek–Hron FSI1 benchmark | `galerkin.fsi.solve_fsi_steady_2d`, `solve_st_venant_kirchhoff_2d` | [Contract and validation](fsi.md) | — |
 | 3D steady incompressible Navier–Stokes flow on Taylor–Hood (P2–P1) tetrahedra: Picard then Newton with the exact Jacobian, the 3D Stokes boundary conditions and results, residual history; continuation through an initial velocity | `galerkin.navier_stokes3d.solve_navier_stokes_3d` | [Contract and validation](navier_stokes3d.md) | — |
 | 3D transient incompressible Navier–Stokes flow on Taylor–Hood (P2–P1) tetrahedra: BDF2 after one backward Euler step, Newton with the exact Jacobian in every step, time-dependent boundary data and loads, wall forces from consistent reactions | `galerkin.transient_navier_stokes3d.solve_transient_navier_stokes_3d` | [Contract and validation](transient_navier_stokes3d.md) | — |
+| Particles in given 3D fields (one-way): charges in electric and magnetic fields (Boris steps), and small spheres in a flow with Stokes or Schiller–Naumann drag, gravity, buoyancy and an electric force; walls stop, reflect or release them | `galerkin.particle_tracing.trace_charged_particles_3d`, `trace_drag_particles_3d` | [Contract, validation and limits](particle_tracing.md) | — |
 | 3D steady conjugate heat transfer: advection–diffusion of heat through solid and fluid regions together on P1 or P2 tetrahedra, a given velocity (a 3D Navier–Stokes or Stokes result on the fluid sub-mesh, an array or a callable), SUPG or the plain Galerkin form, enthalpy flows and the heat-rate identities | `galerkin.conjugate_heat3d.solve_conjugate_heat_3d` | [Contract and validation](conjugate_heat3d.md) | — |
 | 2D plane-strain linear static piezoelectricity on P1 or P2 triangles, per metre of depth: displacement, potential, stress (with the out-of-plane `sigma_zz`), electric field and flux density, electrode charges and floating-electrode potentials; full Voigt `c^E`, `e`, `eps^S` inputs in the material (1, 3) plane | `galerkin.piezoelectric.solve_piezoelectric` | [Contract and validation](piezoelectric.md) | — |
 | 3D linear static piezoelectricity on P1 or P2 tetrahedra: displacement, potential, stress, electric field and flux density, electrode charges and floating-electrode potentials; fully anisotropic Voigt `c^E`, `e`, `eps^S` in the mesh axes; natural frequencies with shorted or open electrodes and the lossless harmonic response | `galerkin.piezoelectric3d.solve_piezoelectric_3d`, `solve_piezoelectric_modes_3d`, `solve_piezoelectric_harmonic_3d` | [Contract and validation](piezoelectric3d.md) | — |
@@ -228,6 +229,8 @@ src/galerkin/
   navier_stokes3d.py # 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra, Picard then Newton)
   _navier_stokes3d_common.py # The 3D Navier–Stokes system (convection and its Newton part, linear solves, residual, mass density) on the 3D Taylor–Hood system (package-private)
   transient_navier_stokes3d.py # 3D transient Navier–Stokes flow (Taylor–Hood tetrahedra, BDF2, Newton per step)
+  particle_tracing.py # Charged and drag particles through given 3D fields, with walls
+  _mesh_walk.py       # Straight segments through a tetrahedral mesh, face by face, to their first wall (package-private)
   conjugate_heat3d.py # 3D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
   piezoelectric.py  # 2D plane-strain linear static piezoelectricity (P1, P2)
   piezoelectric3d.py  # 3D linear static piezoelectricity (P1, P2 tetrahedra)
@@ -471,6 +474,8 @@ project.
 [3D steady Navier–Stokes flow: Taylor–Hood tetrahedra, Newton, validation](navier_stokes3d.md).
 
 [3D transient Navier–Stokes flow: BDF2, Newton per step, wall forces, validation](transient_navier_stokes3d.md).
+
+[Particle tracing in given 3D fields: charges, drag, walls, validation](particle_tracing.md).
 
 [3D steady conjugate heat transfer: advection–diffusion, SUPG, validation](conjugate_heat3d.md).
 [2D plane-strain piezoelectricity: conventions, electrodes, validation](piezoelectric.md).
