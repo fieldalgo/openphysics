@@ -60,6 +60,115 @@ fn checks(body: &kernel::Body) -> (Vec<&'static str>, String) {
     (names, message.join("; "))
 }
 
+fn no_history(message: String) -> Error {
+    Error::coded("CAD_WORKER", message).with_params(json!({"reason": "history"}))
+}
+
+/// The kernel's tolerance-bound tests (SMLib's), the ones section 5.1's Q14 excuse may excuse.
+const TOLERANCE_TESTS: [u32; 4] = [5, 6, 59, 82];
+/// How wide a sewn edge's or vertex's tolerance may be against the gap it closed (Q14).
+const EXCUSE_FACTOR: f64 = 4.1;
+
+/// The edges of `body` the kernel's repair sewed, each with the gap the kernel reports it closed there:
+/// an edge whose two faces were (through `kept`, the faces of the body before the repair) the two faces
+/// of a sewn pair; of several pairs between the same faces, the one whose reported point is nearest.
+fn sewn_edges(body: &kernel::Body, kept: &[usize], sewn: &[kernel::SewnGap]) -> Vec<(usize, f64)> {
+    if sewn.is_empty() {
+        return Vec::new();
+    }
+    let topo = body.topology();
+    let mesh = body.mesh(&kernel::MeshTolerance::chord(0.01)).ok();
+    let mut out = Vec::new();
+    for e in 0..body.record().edges.len() {
+        let Some([a, b]) = topo.edge_face_pair(e) else { continue };
+        let (Some(&a), Some(&b)) = (kept.get(a as usize), kept.get(b as usize)) else { continue };
+        let near = |p: &Vec3| {
+            mesh.as_ref()
+                .and_then(|m| m.edges.get(e))
+                .map(|line| line.iter().map(|q| ((q.x - p.x).powi(2) + (q.y - p.y).powi(2) + (q.z - p.z).powi(2)).sqrt()).fold(f64::INFINITY, f64::min))
+                .unwrap_or(f64::INFINITY)
+        };
+        let pair = sewn
+            .iter()
+            .filter(|g| (g.faces == [a, b] || g.faces == [b, a]) && g.gap.is_finite() && g.gap > 0.0)
+            .min_by(|x, y| near(&x.at).total_cmp(&near(&y.at)));
+        if let Some(g) = pair {
+            out.push((e, g.gap));
+        }
+    }
+    out
+}
+
+/// The largest tolerance of an edge the repair sewed or an end vertex of one (`largest_tolerance_mm`).
+fn largest_sewn_tolerance(body: &kernel::Body, sewn: &[(usize, f64)]) -> Option<f64> {
+    let r = body.record();
+    sewn.iter()
+        .flat_map(|&(e, _)| {
+            let edge = &r.edges[e];
+            [Some(edge.tolerance), r.vertices.get(edge.vertices[0] as usize).map(|v| v.tolerance), r.vertices.get(edge.vertices[1] as usize).map(|v| v.tolerance)]
+        })
+        .flatten()
+        .fold(None, |m: Option<f64>, t| Some(m.map_or(t, |m| m.max(t))))
+}
+
+/// Section 5.1's Q14 excuse: whether SMLib's failures of `body` are only its tolerance-bound tests, on
+/// edges this repair sewed and their end vertices, each within 4.1 times the gap it closed. SMLib's check
+/// names no entity, so the failures are placed by the record: the tests fail where a tolerance is wide,
+/// and every edge or vertex whose tolerance grew past the widest of the imported body must be a sewn edge
+/// (with a gap the kernel reports) or an end of one, within the factor; the imported body must not fail
+/// these tests itself, and no other test may fail.
+fn excusable(body: &kernel::Body, before: &kernel::Body, sewn: &[(usize, f64)]) -> bool {
+    if sewn.is_empty() {
+        return false;
+    }
+    let only_tolerance = |b: &kernel::Body| -> Option<bool> {
+        match kernel::failing_check(b).ok()? {
+            None => Some(true),
+            Some(f) => Some(f.tests.iter().all(|t| t.number.is_some_and(|n| TOLERANCE_TESTS.contains(&n)))),
+        }
+    };
+    let failed_tolerance = |b: &kernel::Body| -> Option<bool> {
+        match kernel::failing_check(b).ok()? {
+            None => Some(false),
+            Some(f) => Some(f.tests.iter().any(|t| t.number.is_some_and(|n| TOLERANCE_TESTS.contains(&n)))),
+        }
+    };
+    // only the four tests fail on the result; none of them on the imported body
+    if only_tolerance(body) != Some(true) || failed_tolerance(before) != Some(false) {
+        return false;
+    }
+    let (r, t) = (body.record(), before.record());
+    let edge_floor = t.edges.iter().map(|e| e.tolerance).fold(t.tolerance, f64::max);
+    let vertex_floor = t.vertices.iter().map(|v| v.tolerance).fold(t.tolerance, f64::max);
+    let gap_of_edge: std::collections::HashMap<usize, f64> = sewn.iter().copied().collect();
+    let mut gap_of_vertex: std::collections::HashMap<usize, f64> = std::collections::HashMap::new();
+    for &(e, gap) in sewn {
+        for v in r.edges[e].vertices {
+            let g = gap_of_vertex.entry(v as usize).or_insert(0.0);
+            *g = g.max(gap);
+        }
+    }
+    let mut wide = 0;
+    for (e, edge) in r.edges.iter().enumerate() {
+        if edge.tolerance > edge_floor {
+            wide += 1;
+            if !gap_of_edge.get(&e).is_some_and(|&g| edge.tolerance <= EXCUSE_FACTOR * g) {
+                return false;
+            }
+        }
+    }
+    for (v, vertex) in r.vertices.iter().enumerate() {
+        if vertex.tolerance > vertex_floor {
+            wide += 1;
+            if !gap_of_vertex.get(&v).is_some_and(|&g| vertex.tolerance <= EXCUSE_FACTOR * g) {
+                return false;
+            }
+        }
+    }
+    // a failure the record does not place on a sewn edge or vertex is not excused
+    wide > 0
+}
+
 /// The `open` refusal for a body still open after the feature, with section 4.4's measures: of the
 /// result, or of the imported body `before` when the kernel cannot count the result's open edges
 /// (`measured_on` says which, section 5.1).
@@ -159,7 +268,7 @@ pub fn repair(
     crate::register(ids, &id)?;
     let target = model
         .solid(&body)
-        .ok_or_else(|| Error::new("CAD_REF_UNRESOLVED", format!("{path}/body"), "Unknown body"))?
+        .ok_or_else(|| Error::new("CAD_ID_UNKNOWN", format!("{path}/body"), "Unknown body"))?
         .clone();
     let (solid, made, reply) = repaired(&target, &id, gap_mm, short_edge_mm, sliver_mm, patch_holes).map_err(|e| at(&path, e))?;
     model.replace_solid(&body, solid);
@@ -198,7 +307,8 @@ fn repaired(
     let (sewn, report) = match kernel::repair(&target.body, &options) {
         Ok((body, report)) => (body, report),
         Err(kernel::KernelError::Repair(kernel::RepairRefusal::NothingToRepair)) => {
-            let reply = json!({"id": id, "nothing": true, "method": "kernel", "repaired": null});
+            let reply = json!({"id": id, "nothing": true, "method": "kernel", "repaired": null,
+                "tolerance_excused": false, "largest_tolerance_mm": null});
             return Ok((target.clone(), Vec::new(), reply));
         }
         // Nothing sewn: the free edges bound holes. Patched below when asked, else still open.
@@ -206,19 +316,43 @@ fn repaired(
             (target.body.clone(), kernel::RepairReport::default())
         }
         Err(kernel::KernelError::Repair(why @ (kernel::RepairRefusal::CheckFails(_) | kernel::RepairRefusal::GapRepairRefused { .. }))) => {
-            let (failed, message) = checks(&target.body);
+            let (mut failed, message) = checks(&target.body);
             let message = if message.is_empty() { why.to_string() } else { message };
+            // the kernel's own check failed, whatever the record's and SMLib's whole check say here
+            if failed.is_empty() {
+                failed.push("smlib");
+            }
             return Err(refused("invalid", message.clone(), json!({"checks": failed, "message": message})));
+        }
+        // The kernel's stitch keeps a sewn result only when SMLib's check finds it no worse than before:
+        // a result it finds worse fails the validity check (section 5.1 `invalid`), not the kernel.
+        Err(e) if e.to_string().contains("finds the sewn part worse") => {
+            let message = e.to_string();
+            return Err(refused("invalid", message.clone(), json!({"checks": ["smlib"], "message": message})));
         }
         Err(e) => return Err(kernel_refused(e.to_string())),
     };
     // The faces of `sewn`, each the face of `target` it was (the heal's map; the rest keep their places).
-    let kept: Vec<usize> = match &report.healed {
-        Some(h) => h.face_source.clone(),
-        None => (0..target.sources.len()).collect(),
+    // The kernel's sewing reorders faces, so the map is its history over the repair's input when it gives
+    // one; else the heal's map; else (nothing sewn, nothing healed: the body is the input) each face itself.
+    let from_history = sewn.history().filter(|h| h.operands == 1 && h.faces.len() == sewn.face_count()).and_then(|h| {
+        h.faces
+            .iter()
+            .map(|f| match f.origins[..] {
+                [kernel::history::FaceOrigin::Face { operand: 0, face }] if f.change != kernel::history::Change::Generated => Some(face),
+                _ => None,
+            })
+            .collect::<Option<Vec<usize>>>()
+    });
+    let untouched = report.sewn.is_empty() && report.healed.is_none() && report.gap_repaired.is_none();
+    let kept: Vec<usize> = match (from_history, &report.healed) {
+        (Some(map), _) => map,
+        (None, Some(h)) if report.sewn.is_empty() => h.face_source.clone(),
+        (None, None) if untouched => (0..target.sources.len()).collect(),
+        _ => return Err(no_history("The repair gave no exact face history, so the faces' sources would not hold".into())),
     };
     if sewn.face_count() != kept.len() {
-        return Err(kernel_refused(format!(
+        return Err(no_history(format!(
             "The repair gave {} faces where {} were followed, so their sources would not hold",
             sewn.face_count(),
             kept.len()
@@ -248,7 +382,7 @@ fn repaired(
         let tol = patches.iter().map(|p| p.tolerance()).fold(body.tolerance(), f64::max) * 2.0;
         let stitched = kernel::stitch(&parts, tol).map_err(|e| kernel_refused(format!("The patches could not be sewn in: {e}")))?;
         if stitched.face_count() != body.face_count() + patches.len() {
-            return Err(kernel_refused(format!(
+            return Err(no_history(format!(
                 "Sewing the patches in gave {} faces where {} were followed, so their sources would not hold",
                 stitched.face_count(),
                 body.face_count() + patches.len()
@@ -261,7 +395,10 @@ fn repaired(
         return Err(still_open(&body, &target.body));
     }
     let (failed, message) = checks(&body);
-    if !failed.is_empty() {
+    let sewn_edges = sewn_edges(&body, &kept, &report.sewn);
+    let largest_tolerance = largest_sewn_tolerance(&body, &sewn_edges);
+    let excused = !failed.is_empty() && failed == ["smlib"] && excusable(&body, &target.body, &sewn_edges);
+    if !failed.is_empty() && !excused {
         return Err(refused("invalid", message.clone(), json!({"checks": failed, "message": message})));
     }
     // A closed, valid body that encloses no volume (v16 section 5.1): unmeasurable, or at most 1e-9 of
@@ -286,6 +423,8 @@ fn repaired(
         "id": id,
         "nothing": false,
         "method": if patched > 0 { "worker" } else { "kernel" },
+        "tolerance_excused": excused,
+        "largest_tolerance_mm": largest_tolerance,
         "repaired": {
             "rebuilt": report.rebuilt.len(),
             "refused": report.refused.len(),
