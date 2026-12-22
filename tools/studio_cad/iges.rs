@@ -242,13 +242,29 @@ fn unit_name(flag: &str, name: &str) -> Option<String> {
     }
 }
 
-/// v16 section 4.6: the transformation matrices (124) that entities use as their transform (directory
-/// entry field 7) must be proper rigid motions: a mirror (determinant -1) or a scale (a column not of
-/// unit length within 1e-9) is `CAD_IMPORT` `placement`, `params` `{"occurrence", "determinant", "scale"}`
-/// as section 4.2's, `occurrence` null (the matrix is the entity's own, not a product's) and `scale` the
-/// three column lengths.
+/// v16 section 4.6: the transformation matrices (124) that place bodies must be proper rigid
+/// motions: a mirror (determinant -1) or a scale (a column not of unit length within 1e-9) is
+/// `CAD_IMPORT` `placement`, `params` `{"occurrence", "determinant", "scale"}` as section 4.2's,
+/// `occurrence` null (the matrix is the entity's own, not a product's) and `scale` the three column
+/// lengths. A body is placed by the transform (directory entry field 7) of a solid (186), a subfigure
+/// definition or instance (308, 408) or a group (402), and by the 124s that such a 124 is itself
+/// transformed by. A 124 that only frames a curve, a point or a surface (a surface of revolution's,
+/// say) is geometry, not a placement: the kernel maps the entity's points through it, a mirror
+/// included, so it is read and not checked (maintainer decision 2026-12-22; an OCCT-written NIST
+/// CTC-01, whose surfaces of revolution are framed by mirrors, reads to its validation volume).
 fn rigid(cards: &[String], p_start: usize, des: &[Entry], delim: char, rdelim: char) -> Result<(), Error> {
-    let used: std::collections::BTreeSet<usize> = des.iter().filter_map(|e| (e.xform > 0).then_some(e.xform as usize)).collect();
+    let by_seq: HashMap<usize, &Entry> = des.iter().map(|e| (e.seq, e)).collect();
+    let mut used = std::collections::BTreeSet::new();
+    let mut next: Vec<usize> =
+        des.iter().filter(|e| matches!(e.typ, 186 | 308 | 402 | 408) && e.xform > 0).map(|e| e.xform as usize).collect();
+    while let Some(seq) = next.pop() {
+        if !used.insert(seq) {
+            continue;
+        }
+        if let Some(e) = by_seq.get(&seq).filter(|e| e.typ == 124 && e.xform > 0) {
+            next.push(e.xform as usize);
+        }
+    }
     for e in des.iter().filter(|e| e.typ == 124 && used.contains(&e.seq)) {
         let p = parameters(cards, p_start, e, delim, rdelim);
         let m = |k: usize| p.get(1 + k).and_then(|s| real(s)).unwrap_or(0.0);
