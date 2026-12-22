@@ -3,14 +3,14 @@
 [English](../../../../../packages/galerkin/electrochemistry.md) | **한국어**
 
 `galerkin.electrochemistry`는 희석 전해질에서 1차, 2차, 3차 전류 분포를 계산합니다. 희석 화학종 수송(전기중성을
-둔 Nernst–Planck, 또는 지지 전해질에서의 확산)과 Butler–Volmer 전극 반응을 P1 삼각형에서 풉니다. 입력은 SI이고,
-평면 결과는 깊이 1 m당 값입니다.
+둔 Nernst–Planck, 또는 지지 전해질에서의 확산)과 Butler–Volmer 전극 반응을 P1 삼각형에서 풉니다. 전극은 경계
+변에 두거나 메시 영역의 다공성 전극으로 둡니다. 입력은 SI이고, 평면 결과는 깊이 1 m당 값입니다.
 
 ```python
 from galerkin import electrochemistry as ec
 ```
 
-전지 셀, 다공성 전극, 유동, 농후 용액, 이중층(Poisson–Nernst–Planck), 균일 반응, 온도 의존성, 한 전극에서의 여러
+전지 셀(고체상 확산, P2D), 유동, 농후 용액, 이중층(Poisson–Nernst–Planck), 균일 반응, 온도 의존성, 한 전극에서의 여러
 반응, 축대칭 모형과 3D는 이 모듈 밖입니다.
 
 ## 정식화
@@ -29,7 +29,24 @@ f = F/(R T)를 쓰고, T는 `temperature`입니다.
 - **지지 전해질 모드.** `transport="supporting-electrolyte"`이면 모든 화학종이 확산하고(N_i = −D_i ∇c_i), 전위는
   ∇·(−κ ∇φ) = 0을 따릅니다. κ는 `electrical_conductivity`입니다.
 
-**옴 전해질**(`solve_secondary_current_distribution`): 농도가 균일한 ∇·(−κ ∇φ) = 0입니다.
+**옴 전해질**(`solve_secondary_current_distribution`): 농도가 균일한 ∇·(−κ ∇φ) = 0입니다. κ는 스칼라이거나 메시
+영역마다 값 하나(`{영역 이름: S/m}`)이며, 다공성 영역의 유효 전도도는 이렇게 들어갑니다.
+
+**다공성 전극**(`porous_regions={영역 이름: PorousElectrode(...)}`):
+- **상.** 영역은 전해질 전위 φ와 함께 전위 φ₁(결과의 `electrode_potential`)인 고체상을 가집니다. φ₁은 그 영역의
+  절점에만 있는 P1 필드입니다. 자유 전해질 영역에는 φ만 있습니다. 다공성/자유 경계면에서 φ와 전해질 전류는
+  연속이고, 고체는 그곳에서 절연입니다.
+- **식.** a는 `specific_interfacial_area`, σ는 고체의 유효 `electrical_conductivity`입니다.
+  - 고체: ∇·(−σ ∇φ₁) = −a i_n + s₁;
+  - 전해질, 옴: ∇·(−κ ∇φ) = a i_n + s₂;
+  - 수송이 있으면 화학종마다 ε ∂c_i/∂t + ∇·N_i = a ν_i i_n/(n F) + s_i이고, D_i 대신 (ε/τ) D_i를 씁니다.
+- **반응.** i_n은 영역의 `reaction`, 곧 `electrode_potential` 없는 `ElectrodeReaction`이며 η = φ₁ − φ − U입니다.
+- **수송 계수.** ε는 `porosity`로 저장 항에 곱해집니다(자유 전해질에서는 ε = 1). ε/τ는
+  `effective_transport_factor`로, (0, 1]의 수로 직접 주므로 Bruggeman 지수를 내장하지 않습니다.
+- **원천.** s₁, s₂는 `current_source_density`(`{"electrode": …, "electrolyte": …}`, A/m³, div i = s)이며 주지
+  않으면 0입니다. 제조해를 위한 것입니다.
+- **불활성 다공성 영역.** `PorousMedium(porosity, effective_transport_factor)`은 고체상 없이 분리막 기질의 수송만
+  조정합니다.
 
 **전극 반응**(외부 변 태그의 `ElectrodeReaction`). 전류 밀도 i_n은 양극 기준이며, 전류가 전극에서 전해질로 나갈
 때 양수입니다.
@@ -52,14 +69,23 @@ f = F/(R T)를 쓰고, T는 `temperature`입니다.
   Nernst–Planck에서는 값이 1e-12까지 전기중성이어야 합니다;
 - 지정 농도(`prescribed_concentration`, 지지 전해질 모드 전용);
 - 지정 전위(`prescribed_electric_potential`). 1차 분포 전극이나 기준이 됩니다;
-- 지정 화학종 플럭스(`inward_species_flux`, 전해질로 들어가면 양수).
+- 지정 화학종 플럭스(`inward_species_flux`, 전해질로 들어가면 양수);
+- 전해질로 들어가는 지정 전류 밀도(`inward_current_density`, 옴 모드에서);
+- 다공성 전극의 집전체(`prescribed_electrode_potential`: 영역 절점 위 태그의 고체 전위). 다른 변에서 고체는
+  절연입니다.
+
+지정 전위와 전류 밀도는 수이거나 점의 콜백입니다(전류 밀도는 바깥 법선도 받습니다).
 
 **이산화.**
-- **필드:** 모든 미지수가 P1입니다. 전극 항은 변마다 3점 Gauss 구적, 원천은 변 중점 규칙을 씁니다.
+- **필드:** 모든 미지수가 P1입니다. 전극 항은 변마다 3점 Gauss 구적을 씁니다. 원천과 다공성 반응 a i_n은 삼각형마다
+  변 중점 규칙(2차)을 쓰고, Jacobian에는 그 정확한 도함수가 들어갑니다.
 - **Newton:** 정확한 Jacobian과 희소 LU로 단일 Newton을 한 번 풉니다. 역추적 선 탐색은 잔차 노름이 줄 때까지 걸음을
   반으로 줄이며, 최대 30번입니다. 시작은 bulk 상태이고 시간에서는 이전 단계 상태입니다. 가한 전위에서 연속법은
   쓰지 않습니다.
 - **수렴:** 식 블록마다 잔차가 상쇄 전 항 크기(|K||c|, 이동·저장 항)에 대해 1e-10 이하이면 풀이를 받아들입니다.
+  전위와 고체 전위 행은 요소 안의 차이로 K φ를 계산합니다(행 합이 정확히 0인 요소 행렬). 그래서 항 크기는
+  |K||Δφ|이고, φ의 오프셋이 잔차를 반올림 속에 숨기지 않습니다. 두 전류 행 중 하나에 아직 항이 없으면(0에서 시작한
+  고체), 다른 행의 크기를 씁니다.
   50번 반복 안에서, 반복마다 10배씩 줄어드는 동안은 1e-13까지 더 반복합니다. 그렇지 못하면 잔차 이력과 함께
   `ElectrochemistryConvergenceError`를 냅니다.
 - **시간:** 후진 Euler이며, 전위는 대수 변수입니다.
@@ -70,27 +96,34 @@ f = F/(R T)를 쓰고, T는 `temperature`입니다.
 
 | 이름 | 내용 |
 |---|---|
-| `solve_secondary_current_distribution(mesh, *, electrical_conductivity, temperature, electrodes=None, prescribed_electric_potential=None)` | 1차, 2차 분포 |
-| `solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, electrodes=None, transport="nernst-planck", electrical_conductivity=None, prescribed_concentration=None, prescribed_electric_potential=None, inward_species_flux=None, species_source_density=None, initial_concentration=None, time=None)` | 3차 분포. 정상 상태, 또는 `time`에 걸친 후진 Euler |
+| `solve_secondary_current_distribution(mesh, *, electrical_conductivity, temperature, electrodes=None, prescribed_electric_potential=None, porous_regions=None, prescribed_electrode_potential=None, inward_current_density=None, current_source_density=None)` | 1차, 2차 분포 |
+| `solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, electrodes=None, transport="nernst-planck", electrical_conductivity=None, prescribed_concentration=None, prescribed_electric_potential=None, inward_species_flux=None, species_source_density=None, initial_concentration=None, time=None, porous_regions=None, prescribed_electrode_potential=None, inward_current_density=None, current_source_density=None)` | 3차 분포. 정상 상태, 또는 `time`에 걸친 후진 Euler(`inward_current_density`와 `"electrolyte"` 원천은 지지 전해질 모드에서만) |
 | `Species(name, charge_number, diffusion_coefficient)` | 용존 화학종(키워드 전용) |
-| `ElectrodeReaction(electrode_potential, exchange_current_density, anodic_transfer_coefficient=0.5, cathodic_transfer_coefficient=0.5, equilibrium_potential=None, electrons=1, stoichiometry, anodic_orders, cathodic_orders, reference_concentration, kinetics="butler-volmer")` | 전극 반응 하나(키워드 전용) |
+| `ElectrodeReaction(exchange_current_density, electrode_potential=None, anodic_transfer_coefficient=0.5, cathodic_transfer_coefficient=0.5, equilibrium_potential=None, electrons=1, stoichiometry, anodic_orders, cathodic_orders, reference_concentration, kinetics="butler-volmer")` | 전극 반응 하나(키워드 전용). `electrode_potential`은 변 태그에서는 필수이고 다공성 전극에서는 주지 않음 |
+| `PorousElectrode(specific_interfacial_area, electrical_conductivity, reaction, porosity=1.0, effective_transport_factor=1.0)` | 다공성 전극 영역(키워드 전용) |
+| `PorousMedium(porosity=1.0, effective_transport_factor=1.0)` | 불활성 다공성 영역, 수송만(키워드 전용) |
 | `ElectrolyteBulk(concentration, electric_potential=None)` | bulk 경계(키워드 전용) |
 | `CurrentDistributionResult` | 아래 필드 |
 | `TransientCurrentDistributionResult` | `time`과 `states`에 시각마다 `CurrentDistributionResult` 하나. 0번은 초기 상태 |
 
 `CurrentDistributionResult` 필드:
 - `electric_potential`: (N,) V.
+- `electrode_potential`: (N,) V, 고체 전위 φ₁. 다공성 전극 밖에서는 NaN, 다공성 전극이 없으면 `None`.
 - `concentration`: 화학종 이름 → (N,) mol/m³, 소거한 화학종 포함.
-- `inward_current_per_depth`: 변 태그 → 전해질로 들어가는 A/m.
+- `inward_current_per_depth`: 변 태그 → 영역으로 들어가는 A/m. 전해질 전류에 집전체의 고체 전류를 더한 값이며,
+  `inward_current_density` 태그에서는 지정한 합계입니다.
 - `inward_species_rate_per_depth`: 변 태그 → {화학종 이름 → 전해질로 들어가는 mol/(m s)}.
 - `inward_current_density`: 변 태그 → (절점 번호, A/m²). 반응 전극에서는 절점의 i_n, 지정 전위 태그에서는 잔차를
   집중 변 길이로 나눈 값입니다.
+- `faradaic_current_per_depth`: 다공성 전극 영역 → A/m, a i_n의 적분(양극 기준 양수: 고체에서 전해질로).
 - `iteration_count`와 `relative_residual`.
 
 배열은 읽기 전용이고 `.units`가 필드마다 단위를 줍니다. 물리량에 `str`을 주면 `TypeError`입니다.
 
 **1D 문제**는 높이 한 요소의 띠(`rectangle_mesh(L, h, nx, 1)`)에서 풉니다. 위아래가 절연이면 해가 y에 의존하지
-않으므로 띠의 오차가 곧 1D 이산화 오차입니다. 별도 1D 풀이기는 없습니다.
+않으므로 띠의 오차가 곧 1D 이산화 오차입니다. 별도 1D 풀이기는 없습니다. 부피 반응이 있으면 셀을 정사각형으로
+둡니다(h = L/nx). 높이를 고정한 띠에서는 nx가 커질수록 셀이 폭보다 높아집니다. 그러면 대각선 때문에 아래와 위
+절점 값이 달라졌고, EP1에서 η 오차가 1차로 수렴했습니다.
 
 ## 검증
 
@@ -148,6 +181,48 @@ f = F/(R T)를 쓰고, T는 `temperature`입니다.
 - **Newton:** 4, 5, 7회.
 - **전류 밀도**는 음극 양 끝에서 가장 크며, 세 전위에서 끝/중앙 비는 1.06, 1.14, 1.53입니다.
 
+### 다공성 전극(EP1–EP6)
+
+사례, 기준, 문턱값은 다공성 전극 코드보다 먼저 등록했습니다.
+
+**기준.** 이 검증을 위해 유도했고 `tests/galerkin/porous_electrode_cases.py`에 썼습니다. 코드보다 먼저 각각을
+`scipy.integrate.solve_bvp`와 대조했습니다. 선형 사례는 고전적인 Newman–Tobias 다공성 전극이고, Tafel 사례는 tan
+꼴 분포입니다.
+
+**1D 전극**은 x ∈ [0, L]입니다.
+- x = 0은 분리막 쪽입니다. 전해질이 전류 I를 받아들이고, 고체는 절연입니다;
+- x = L은 집전체입니다. φ₁ = 0이고, 전해질은 절연입니다.
+
+**실행.** `tests/galerkin/test_porous_electrode.py`가 모든 문턱값을 확인하며, slow로 표시한 것은 없습니다. 결과는
+2026-12-22에 이를 더하는 코드로 쟀습니다(Linux x86-64, Python 3.12, `OPENBLAS_CORETYPE=Haswell`과 `SkylakeX`). 두
+설정 모두에서 모든 기준이 성립하며, 아래 수치는 Haswell 것입니다. 1D 사례는 정사각형 셀 한 줄에서 nx = 16 … 256,
+2D 사례는 단위 정사각형에서 8² … 128²로 풉니다.
+
+| Id | 사례 | 기준 | 측정 |
+|---|---|---|---|
+| EP1 | 선형 반응, η = A cosh(νx/L) + B sinh(νx/L); ν = 0.5, 2, 10 × σ/κ = 0.1, 1, 10 | η 최대 ≤ max\|η\|의 1e-3, 차수 ≥ 1.8; φ₂(0) ≤ 1e-4, 차수 ≥ 1.8; ∫ a i_n = −I, 1e-9까지 | 최대 1.5e-4, 차수 ≥ 1.97; 최대 3.2e-5, 차수 ≥ 1.98; 3.7e-12: 충족 |
+| EP2 | Tafel 극한(σ/κ = 1e8, f η ≤ −20.9), i₂ = K tan(βK(L − x)); δ = 1, 10 | f max\|η_h − η\| ≤ 1e-3, 차수 ≥ 1.8; i₂ ≤ I의 1e-3 | 5.1e-6, 1.6e-4, 차수 2.00, 1.97; 8.6e-7, 3.3e-5: 충족 |
+| EP3 | 분리막(κ_s = 3κ, L_s = L)과 ν = 2, σ/κ = 1인 EP1 전극 | EP1과 같음; 경계면의 φ₂ ≤ 1e-4 | 6.2e-6, 차수 2.00; 1.7e-6, 차수 2.00; 2.2e-6: 충족 |
+| EP4 | 전류 분배와 보존(EP1–EP3, EP5) | 잔차로 얻은 집전체 전류와 ∫ a i_n이 각각 1e-9까지 I와 같음; EP5의 두 상 수지 1e-9까지 | 1.4e-11; 2.3e-16: 충족 |
+| EP5 | 2D 제조해, 2차, Butler–Volmer(α_a = 0.4, α_c = 0.6, f\|η\| 약 4까지) | φ₁, φ₂ L2 ≤ 1e-3, 차수 ≥ 1.8; H1 차수 ≥ 0.9 | 5.1e-5, 8.5e-6, 차수 2.00; 1.00, 1.00: 충족 |
+| EP6a | 자유층과 다공층을 직렬로 지나는 확산, ε/τ = 0.1, 0.5 | 플럭스 ≤ 1e-9 | 9.1e-13, 2.7e-13: 충족 |
+| EP6b | 2D 제조해 Nernst–Planck, 이온 셋(z = +2 반응, −1, −1 소거), ε = 0.4, ε/τ = 0.25, φ₁과 결합한 Butler–Volmer | 모든 미지수 L2 ≤ 1e-3, 차수 ≥ 1.8; H1 차수 ≥ 0.9 | 최대 1.4e-4(φ₂), 차수 2.00; 1.00: 충족 |
+| EP6c | EP6b 이온의 과도 다공성 전극, 집전체를 −50 mV로 계단 변화, 128단계 | 단계마다 Δ∫ε c_i − dt (유입 + 반응 원천) ≤ ∫ε c_i의 1e-10 | 4.6e-16(c_M 10 % 감소): 충족 |
+| EP6d | 모든 EP6 실행의 전기중성 | max\|Σ z c\| ≤ 1e-12 max c | 0: 충족 |
+
+**EP5, EP6b 구성.** φ₁은 고체가 절연인 두 변에서 법선 도함수가 0이 되도록 골랐습니다. 그래서 그곳의 제조
+플럭스는 0이고, 나머지 두 변은 φ₁을 지정합니다. 전해질은 두 변에 Dirichlet 값, 나머지 두 변에 제조 플럭스를
+둡니다. EP5의 EP4는 주어진 원천을 풀이기가 문서로 밝힌 규칙(삼각형마다 변 중점 규칙, 변마다 3점 Gauss)으로
+적분합니다.
+
+**결함 주입.** 모두 풀이기의 임시 사본에서 했고, 모두 등록한 검사가 잡았습니다.
+- 고체 식의 반응 원천 부호 반전(EP4; 수지가 I의 2.0만큼 어긋남);
+- 1/σ 제거, σ가 유한한데 고체를 등전위로 취급(σ/κ = 0.1의 EP1; η 오차 0.07–0.97);
+- 확산 계수에 ε/τ 미적용(EP6a);
+- 저장 항에서 ε 누락(EP6c);
+- 고체 필드를 모든 절점에 두고 분리막에서도 고체 식과 반응을 조립(EP3; η 오차 0.94);
+- \|z_i\|로 쓴 전기중성(EP6b, EP6d). 소거한 이온이 다른 이온과 부호가 같아서 여기서는 실패합니다.
+
 ## 한계
 
 - **희석 용액만:** 활동도 계수, 농후 용액 수송, 이중층이 없습니다.
@@ -155,4 +230,9 @@ f = F/(R T)를 쓰고, T는 `temperature`입니다.
 - **이산화:** 상류화 없는 P1 Galerkin입니다. 요소당 전위 강하가 f⁻¹보다 크게 이동이 지배하는 경우는 촘촘한 메시가
   필요할 수 있습니다.
 - **닫힌 셀:** bulk 경계가 없는 셀은 여기서 정상해가 없습니다. bulk 경계나 과도 실행을 쓰세요.
+- **다공성 전극:**
+  - 영역마다 반응 하나;
+  - 입자 안의 고체상 확산 없음(P2D 전지 모형 없음);
+  - 유효 전도도와 ε/τ는 주어지며, 미세구조에서 유도하지 않음;
+  - 집전체를 지정하지 않은 곳에서 고체는 절연.
 - **평면 2D만.**
