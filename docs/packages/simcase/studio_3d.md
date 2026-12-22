@@ -142,9 +142,9 @@ the server.
   [conjugate heat](#conjugate-heat).
   A document whose one physics entry is of another kind is refused before anything starts, by the
   check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take thermal.transient2d documents
-  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
+  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
   (cut to 40 characters): *Studio's 3D run takes a physics type written as a name in quotes; this
-  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
+  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
   `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
@@ -611,6 +611,61 @@ does; Contact starts with no pair, Plasticity with the load factors `[1]`, Large
   do.
 - **Projects.** A frictional record is a version 2 session; the Studio of the previous release refuses the file in
   its own words. A model document needs no new record: that Studio reads it.
+
+#### Large-strain plasticity and the load-path curve
+
+`mechanics.finite_strain_plasticity3d` ([its page](mechanics_finite_plasticity3d.md)) runs here as the fourth
+nonlinear solid kind: **Add Large-strain plasticity** writes it at `physics.solid` with the load factors `[1]`.
+
+- **Tree and setup.** *Large-strain plasticity (3D)* with the material (σy and the isotropic hardening modulus; this
+  kind has no kinematic hardening, and its row is not offered), supports, prescribed displacements, the load
+  factors, *Element order* (1 or 2; absent, 2), *Mean dilatation* (absent, on), *Curved cavity faces* when the
+  component has a spherical cavity, and at order 1 the acknowledgement of `W-P1-LOCKING`. A traction is nominal
+  (Pa per reference area), and the setup says so.
+- **Run.** The route solves with `simcase.solve_finite_strain_plasticity3d` on the kept mesh (the record
+  `mechanics-finite-strain-plasticity3d-run-v1`). u, the equivalent plastic strain and det F are kept at every
+  converged load factor. The Cauchy stress (von Mises and its components), the first Piola–Kirchhoff stress, F and
+  Cp⁻¹ are kept at the last one only, and the page says how many fields that is. Before the run the setup shows
+  the estimated tetrahedra and the load factors; the run's mesh line gives the nodes (the unknowns are 3 × the
+  nodes). While it runs, the page says that Cancel marks it cancelled at once and that the solve finishes in the
+  background. The bar example takes 4 s and the cavity example about 20 s at one thread.
+- **The curve.** A force–displacement graph from the kind's own table (the rows of `force_displacement.csv`): x
+  and y are menus over its columns. The default is the first prescribed name with a nonzero value and its
+  first such component (a name prescribed to zero everywhere is a support); without one, the load factor
+  against the support reaction of largest magnitude at the last factor. Each dot is a converged load factor;
+  a click on it shows that step (the step menu, the marked table row, the marker and the 3D view follow).
+  **Force–displacement (CSV)** downloads the same bytes `simcase.run` writes.
+- **A path that stops.** The run ends as *stopped* (a status of its own, never *done*): the banner gives the
+  load factor reached, the target and the kind's words (`E-PATH-STOPPED`). The run row reads *Run n · Stopped at
+  load factor x of y*. The curve, the tables, the exports and the 3D view are the converged part; the exports
+  say so (`# stopped at load factor …`, `"complete": false`). A project keeps a stopped run stopped, and
+  Compare refuses it (*Compare takes complete runs; run n stopped at load factor x.*). A stop before the first
+  converged factor keeps nothing and is an ordinary error.
+- **The P1 warning.** At element order 1, `W-P1-LOCKING` is shown on the run page and at the tree's *Element
+  order* row, acknowledged with its reason when `accept` gives one.
+- **The other nonlinear kinds.** Plasticity draws the same curve from its step rows: the reaction per support
+  per factor against the load factor, or against a prescribed name's value × factor (on a prescribed face the
+  mean node displacement, exactly). Frictional contact does the same, its steps now carrying the reaction by
+  name. Large deformation keeps no reaction per factor; its graph is the strain energy against the load factor.
+  Frictionless contact is one solve and has none.
+
+Checks (registered before the implementation; `tests/simcase/test_studio_finite_plasticity3d.py`, 34 tests; the
+page functions run under node): the route's arrays equal `simcase.run`'s bit for bit (the bar at order 2 and 1,
+the cavity block, the stopping bar's converged part); the record equals the one built from the direct result;
+the curve equals the table; every step's surface (u, ep, det F) equals the history rows within 1e-6; the fields
+kept at the end are refused at an earlier step; every shown number equals the engine's rounded as the page
+rounds; every reader of a run's status knows every status; the CSV equals `simcase.run`'s byte for byte; the
+warning, the stale mark, sessions, the words in both languages, the page's edits and six refusals; sixteen
+injected faults are caught. `tools/studio_browser/model3d_finite_plasticity_browser.mjs` checks the curve, a dot
+click, a field kept at the end, the stopped banner and the warning at 1440 × 900 and 390 × 844.
+
+B1's last item, a check of the page in Korean, is **registered, not met**: the 3D model page shows the English
+word table for every kind (the Korean table is kept key for key, and L3 checks it), so there was no Korean page
+to check.
+
+One item went beyond the registration, as written: before a run the setup shows
+the estimated tetrahedra and the load factors, and the unknowns come with the run, since the mesh estimate
+gives tetrahedra only.
 
 ### Electromagnetic and acoustic kinds
 
