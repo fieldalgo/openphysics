@@ -687,6 +687,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "so it does not isolate the growing mode"
   - **Next action:** not documented
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "11 % low"
+- **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): - **Two cases stated before they were run (post hoc): registered, not met.** The cases are (A) 8 × 8 × 4 cells at μ = 0.1, predicted 47.53 1/s, and (B) 4 × 4 × 2 cells at μ = 0.3, predicted 138.83 1/s. The measure stated before the runs was the projection of the state on the left eigenvector of the fastest mode. It gave no fit window in either case, because the forced response to gravity dominates it until the first node opens.
+  - **Cause:** "because the forced response to gravity dominates it until the first node opens"
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "It gave no fit window in either case"
 - **Item** ([Validation of contact](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact)): - The rigid-block closed forms of K4, K5-b and K12 therefore hold only to a few per cent. Their registered 1 % bounds stay registered, not met, with this cause.
   - **Cause:** "Steady Coulomb sliding of the elastic block is dynamically unstable in this model, and the integrator is not the cause."
   - **Next action:** not documented
