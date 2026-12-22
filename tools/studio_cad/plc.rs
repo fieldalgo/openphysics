@@ -100,6 +100,10 @@ pub struct Contact {
     /// The pieces of a's faces and of b's faces in the contact area.
     pub pieces_a: Vec<Piece>,
     pub pieces_b: Vec<Piece>,
+    /// Version 16 section 6.3: the contact came from a region's construction, and every piece on either
+    /// side is a whole face of its body, one face of a on one face of b. Imprinting either body with the
+    /// other then cuts no face at the contact, so the PLC need not imprint them with each other.
+    pub whole: bool,
 }
 
 /// What the worker finds between the bodies of a model.
@@ -481,8 +485,17 @@ fn construction(bodies: &[&kernel::Body], r: usize, from: &[usize]) -> Option<Ve
         }
         if !pa.is_empty() {
             let area = pa.iter().map(|p| p.area).sum();
-            out.push(Contact { a: i, b: r, area: Some(area), pieces_a: pa, pieces_b: pb });
+            out.push(Contact { a: i, b: r, area: Some(area), pieces_a: pa, pieces_b: pb, whole: false });
         }
+    }
+    let mut covers = vec![0usize; region.face_count()];
+    for c in &out {
+        for p in &c.pieces_b {
+            covers[p.face] += 1;
+        }
+    }
+    for c in &mut out {
+        c.whole = c.pieces_b.iter().all(|p| covers[p.face] == 1);
     }
     for g in 0..region.face_count() {
         let expected = if on_body[g] { region.face_area(g).ok()?? } else { 0. };
@@ -549,9 +562,9 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
                 Ok((pa, pb)) if pa.is_empty() && pb.is_empty() => {}
                 Ok((pa, pb)) => {
                     let area = pa.iter().map(|p| p.area).sum();
-                    found.contacts.push(Contact { a: i, b: j, area: Some(area), pieces_a: pa, pieces_b: pb });
+                    found.contacts.push(Contact { a: i, b: j, area: Some(area), pieces_a: pa, pieces_b: pb, whole: false });
                 }
-                Err(_) => found.contacts.push(Contact { a: i, b: j, area: None, pieces_a: Vec::new(), pieces_b: Vec::new() }),
+                Err(_) => found.contacts.push(Contact { a: i, b: j, area: None, pieces_a: Vec::new(), pieces_b: Vec::new(), whole: false }),
             }
         }
     }
