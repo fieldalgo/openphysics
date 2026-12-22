@@ -96,6 +96,13 @@ runs: every run, and every point of a sweep, replays its whole document.
   file in the test data, is such a part; the worker does not choose a tolerance the file does not state.
   The refusal ends by saying that the same part saved as STEP, whose tolerances are its system's own, may
   read where the IGES file does not.
+- **Revolved lines.** IGES writers give cylinders, cones and flat ends as a line turned about an axis (120), and
+  some STEP files do too. An import with `"surfaces": "analytic"` reads such a face as the cylinder, cone or
+  plane it is, when it is exactly one (to 1e-9 of the part's size); any other line is left as written, and so
+  are splines. Edges and face names stay. A solid that is refused that way is read again as written, and the
+  reply's `surfaces` says which reading it is and why, how many faces were converted and how many stay as
+  written. The listing shows the faces read so
+  (`converted_faces`). An import without the key is read as before.
 - **Loop directions.** IGES leaves the direction of a trimmed surface's loops to the file, and the
   kernel turns whole faces only to make shared edges agree. Each loop is read the way the file writes it;
   a loop of two pieces sharing both ends in model space alone (a hole of two arcs, a D of an arc and its
