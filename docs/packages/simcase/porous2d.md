@@ -16,7 +16,8 @@ The kinds run from the command line and the Python API. Studio does not run them
 with the coded headless refusal. Examples:
 - [`porous_terzaghi_column.json`](../../../examples/simcase/porous_terzaghi_column.json): Terzaghi's column;
 - [`porous_sheet_pile_seepage.json`](../../../examples/simcase/porous_sheet_pile_seepage.json): seepage under a
-  sheet pile;
+  sheet pile. Its flow is 3% below Harr's closed form because the example's pile is 0.2 m thick and Harr's has
+  no thickness; this is not a solver error (see [Validation](#validation));
 - [`porous_drained_layer.json`](../../../examples/simcase/porous_drained_layer.json): a drained layer whose top
   pressure falls along a table;
 - [`porous_drained_layer_step.json`](../../../examples/simcase/porous_drained_layer_step.json): the same layer after
