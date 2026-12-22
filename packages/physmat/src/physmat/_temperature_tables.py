@@ -39,6 +39,12 @@ alpha = -D' D_0^(1/3) / (3 D^(4/3))). A primary equation is compared with its se
 registered ``comparison_temperatures``; a second equation is evaluated at the primary's temperatures inside its
 own range, and a second table must print each of those temperatures.
 
+The fluid records live in ``fluid_tables.json`` (same record shape, 1 atm): air and liquid water against
+temperature, with the key ``dynamic_viscosity`` (Pa s) and its class tolerance stored in that file. A property may
+have several second sources (``second`` a list): each is assessed by the same rule, the largest spread decides, and
+the cross-check names each with its own spread. A second source may be a single printed point at a stated
+temperature (``"form": "point"``), compared at that temperature only, where the registration says so.
+
 A third kind holds a **value at a stated temperature** (``"kind": "value_at_temperature"``, registered for density
 only): the printed value and the exact scale to SI, and the source's temperature, either a number in K
 (``temperature_k``) or, when the source states none, a text (``temperature_text``) that no code path turns into a
@@ -77,8 +83,16 @@ def _alloy_data() -> dict:
 
 ALLOY_DATA = _alloy_data()
 
+
+def _fluid_data() -> dict:
+    text = resources.files(__package__).joinpath("fluid_tables.json").read_text(encoding="utf-8")
+    return json.loads(text)
+
+
+FLUID_DATA = _fluid_data()
+
 #: the unit string of each property key a table may hold: the constants file's, and electrical conductivity
-UNIT = {**_thermomechanical.UNIT, "electrical_conductivity": "S/m"}
+UNIT = {**_thermomechanical.UNIT, "electrical_conductivity": "S/m", "dynamic_viscosity": "Pa s"}
 INTERPOLATIONS = ("linear", "reciprocal_of_linear")
 #: the property keys a value at a stated temperature may hold (registered for density only)
 VALUE_KEYS = ("density",)
@@ -322,9 +336,20 @@ def comparison_temperatures(entry: dict, table) -> tuple[float, ...]:
     return table.temperature
 
 
-def second_values(entry: dict, table) -> list[tuple[float, float]]:
-    """``(temperature K, second-source value in SI)`` at the primary's temperatures inside the second's range."""
+def seconds_of(entry: dict) -> list[dict]:
+    """The second sources of a stored property: one entry, or the list of entries."""
     second = entry["second"]
+    return list(second) if isinstance(second, list) else [second]
+
+
+def second_values(entry: dict, table, second: dict | None = None) -> list[tuple[float, float]]:
+    """``(temperature K, second-source value in SI)`` at the primary's temperatures inside the second's range, for
+    ``second`` (default: the entry's only second source)."""
+    if second is None:
+        seconds = seconds_of(entry)
+        if len(seconds) != 1:
+            raise ValueError(f"{table.name}.{table.key}: several second sources; name the one to compare")
+        second = seconds[0]
     if second.get("form") == "equation":
         model = equation_of(table.name, table.key, second["equation"], table.unit)
         lo, hi = model.range_k
@@ -338,6 +363,13 @@ def second_values(entry: dict, table) -> list[tuple[float, float]]:
         return [(T, float(1.0 / hust_lankford_resistivity(second["metal"], T, second["rrr"], second["parameters"],
                                                           second["exponent"], second.get("rho_c"))))
                 for T in table.temperature if lo <= T <= hi]
+    if second.get("form") == "point":
+        # one printed value at a stated temperature (registered as such); compared there only
+        T = float(Fraction(second["temperature_k"]))
+        if T not in comparison_temperatures(entry, table):
+            raise ValueError(f"{table.name}.{table.key}: the second source's point {T:g} K is not one of the table's "
+                             f"own temperatures")
+        return [(T, si_value(second["printed"], second["scale"]))]
     if second.get("form") == "points":
         # a second table: compared only at the temperatures both sources print, or for a primary equation at its
         # registered grid (no interpolation of the second)
@@ -357,36 +389,62 @@ def second_values(entry: dict, table) -> list[tuple[float, float]]:
 def tolerance(klass: str, key: str) -> float:
     """The class tolerance of ``key``: the constants file's, or this file's own (electrical conductivity,
     registered by amendment before any comparison)."""
-    own = DATA.get("tolerances", {}).get(klass, {})
-    return float(own[key] if key in own else _thermomechanical.DATA["tolerances"][klass][key])
+    for data in (DATA, FLUID_DATA):
+        own = data.get("tolerances", {}).get(klass, {})
+        if key in own:
+            return float(own[key])
+    return float(_thermomechanical.DATA["tolerances"][klass][key])
+
+
+def assess_each(key: str, table, entry: dict) -> list[tuple[dict, float, float, int]]:
+    """``(second source, its largest spread, the temperature, number of points)`` for each second source."""
+    out = []
+    for second in seconds_of(entry):
+        pairs = second_values(entry, table, second)
+        if not pairs:
+            raise ValueError(f"{table.name}.{key}: the second source covers none of the table's temperatures")
+        worst, at = max((_thermomechanical.spread(key, float(table(T)), s), T) for T, s in pairs)
+        out.append((second, worst, at, len(pairs)))
+    return out
 
 
 def assess(key: str, klass: str, entry: dict, table: TemperatureTable) -> tuple[float, float, int, float, bool]:
-    """``(largest spread, its temperature, number of points compared, relative_uncertainty, wide)``; ValueError
-    beyond twice the class tolerance or with no point to compare."""
+    """``(largest spread, its temperature, number of points compared, relative_uncertainty, wide)`` over all second
+    sources; ValueError beyond twice the class tolerance or with no point to compare."""
     tol = tolerance(klass, key)
-    pairs = second_values(entry, table)
-    if not pairs:
-        raise ValueError(f"{table.name}.{key}: the second source covers none of the table's temperatures")
-    spreads = [(_thermomechanical.spread(key, float(table(T)), s), T) for T, s in pairs]
-    worst, at = max(spreads)
+    each = assess_each(key, table, entry)
+    worst, at = max((w, t) for _s, w, t, _n in each)
+    count = sum(n for *_rest, n in each)
     if worst > 2 * tol:
         raise ValueError(f"{table.name}.{key}: spread {worst:.4g} at {at:g} K exceeds twice the class {klass} "
                          f"tolerance {tol}: not entered")
     stated = tol if entry.get("stated_relative_uncertainty") == "not stated" else \
         max((u for _lo, _hi, u in _bands(entry)), default=0.0)
     relative = worst / abs(float(table(at))) if key == "poisson_ratio" else worst
-    return worst, at, len(pairs), max(relative, stated), worst > tol
+    return worst, at, count, max(relative, stated), worst > tol
 
 
-def _cross_check(entry: dict, worst: float, at: float, count: int, wide: bool) -> str:
-    second = entry["second"]
-    text = (f"{second['source']}" + (f" <{second['url']}>" if second.get("url") else "")
-            + f": largest relative spread {worst:.2%} at {at:g} K over {count} tabulated temperatures")
-    independence = entry.get("independence", "").lower()
-    if "not independent" in independence or "partly" in independence or "aggregator" in independence:
-        text += " (possibly not independent of the primary source)"
-    return text + (" (wide: beyond the class tolerance)" if wide else "")
+def _dependent(text: str) -> bool:
+    text = text.lower()
+    return "not independent" in text or "partly" in text or "aggregator" in text
+
+
+def _cross_check(entry: dict, worst: float, at: float, count: int, wide: bool, each=None) -> str:
+    if each is None or len(each) == 1:
+        second = seconds_of(entry)[0]
+        text = (f"{second['source']}" + (f" <{second['url']}>" if second.get("url") else "")
+                + f": largest relative spread {worst:.2%} at {at:g} K over {count} tabulated temperatures")
+        if _dependent(entry.get("independence", "")) or _dependent(second.get("independence", "")):
+            text += " (possibly not independent of the primary source)"
+        return text + (" (wide: beyond the class tolerance)" if wide else "")
+    parts = []
+    for second, w, t, n in each:
+        part = (f"{second['source']}" + (f" <{second['url']}>" if second.get("url") else "")
+                + f": largest relative spread {w:.2%} at {t:g} K over {n} tabulated temperature{'s' if n != 1 else ''}")
+        if _dependent(second.get("independence", "")):
+            part += " (possibly not independent of the primary source)"
+        parts.append(part)
+    return "; ".join(parts) + (" (wide: beyond the class tolerance)" if wide else "")
 
 
 def value_at_temperature(name: str, key: str, entry: dict, role: str = "primary") -> tuple[float, float | None]:
@@ -454,8 +512,9 @@ def _property(name: str, key: str, klass: str, entry: dict) -> Property:
     table = table_of(name, key, entry)
     worst, at, count, uncertainty, wide = assess(key, klass, entry, table)
     source = f"{entry['source']}" + (f" <{entry['url']}>" if entry.get("url") else "")
+    each = assess_each(key, table, entry) if isinstance(entry["second"], list) else None
     return Property(table, entry["unit"], source, condition=entry["condition"], relative_uncertainty=uncertainty,
-                    cross_check=_cross_check(entry, worst, at, count, wide))
+                    cross_check=_cross_check(entry, worst, at, count, wide, each))
 
 
 def _material(record: dict) -> Material:
@@ -477,7 +536,7 @@ def _material(record: dict) -> Material:
     return Material(record["name"], None, source, properties=props, description=record["description"])
 
 
-MATERIALS: list[Material] = [_material(r) for r in DATA["materials"] + ALLOY_DATA["materials"]]
+MATERIALS: list[Material] = [_material(r) for r in DATA["materials"] + ALLOY_DATA["materials"] + FLUID_DATA["materials"]]
 BY_NAME: dict[str, Material] = {m.name: m for m in MATERIALS}
 
 
