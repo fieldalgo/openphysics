@@ -45,6 +45,9 @@ __all__ = ["SteinmetzLoss", "BertottiLoss", "CoreLossResult", "sinusoidal_core_l
 # NEGLIGIBLE_RANGE of the largest one are exempt.
 PERIODICITY_TOLERANCE = 1e-2
 NEGLIGIBLE_RANGE = 1e-6
+# Two levels of a waveform closer than this fraction of its range are the same level when its loops are closed: the
+# rounding of a drift removal or a change of axes (1e-16 to 1e-15) must not decide how a minor loop is cut out.
+EQUAL_LEVELS = 1e-12
 
 
 def _exponent(value, name, least):
@@ -292,11 +295,23 @@ def _closed_loops(y, steps):
     """[(Delta B, pieces)] of the closed loops of one period (y[-1] == y[0]), nested minor loops cut out.
 
     ``pieces`` are (start, end, duration) of the monotone straight parts of the loop. The path starts at the largest
-    value, so the outer loop is one fall and one rise."""
+    value and is divided wherever it reaches that value again: each excursion is closed by itself, so the loops do not
+    depend on the instant the period starts at. Levels within EQUAL_LEVELS of the range count as equal."""
     n = len(steps)
+    tolerance = EQUAL_LEVELS * np.ptp(y)
     start = int(np.argmax(y[:-1]))
-    values = np.concatenate([y[start:n], y[:start + 1]]).tolist()
+    values = np.concatenate([y[start:n], y[:start + 1]])
     steps = np.concatenate([steps[start:], steps[:start]]).tolist()
+    tops = np.flatnonzero(values >= values[0] - tolerance).tolist()          # the first and the last instant included
+    values = values.tolist()
+    loops = []
+    for first, last in zip(tops[:-1], tops[1:]):
+        loops.extend(_excursion_loops(values[first:last + 1], steps[first:last], tolerance))
+    return loops
+
+
+def _excursion_loops(values, steps, tolerance):
+    """The closed loops of a path that leaves the largest value and first reaches it again at its end."""
     loops, stack = [], []                                    # stack of monotone runs [first, last, pieces]
     runs = []
     for p, q, h in zip(values[:-1], values[1:], steps):
@@ -312,7 +327,7 @@ def _closed_loops(y, steps):
         while len(stack) >= 3:
             outer, minor, back = stack[-3:]
             size = abs(minor[1] - minor[0])
-            if size > abs(back[1] - back[0]) or size > abs(outer[1] - outer[0]):
+            if size > abs(back[1] - back[0]) + tolerance or size > abs(outer[1] - outer[0]) + tolerance:
                 break
             closing, rest = _cut(back[2], minor[0])
             loops.append((size, minor[2] + closing))
