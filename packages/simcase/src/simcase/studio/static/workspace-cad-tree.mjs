@@ -32,6 +32,8 @@ export const FEATURE_PARAMETERS=Object.freeze({
  // version 16 (cad_document_v16.md sections 5 and 6): every field but body
  repair:['gap_mm','short_edge_mm','sliver_mm','patch_holes'],defeature:['holes_mm','fillets_mm','chamfers_mm','keep'],
  enclosure:['shape','around','margin','axis','subtract'],cavity:['from','void']});
+// version 16 sections 5 and 6: the clean-up and region features, changed only through their preview
+const PREP_OPS=['repair','defeature','enclosure','cavity'];
 const OPERATIONS={extrude:['new','join','cut','intersect'],revolve:['new','join','cut','intersect'],boolean:['union','cut','intersect'],sweep:['new','join','cut','intersect'],loft:['new','join','cut','intersect']};
 
 /**
@@ -304,6 +306,42 @@ function parameterForm(doc,c,{word,run,ops,preview=null}){
    inputs[key]={composite:parts,read:()=>d.face?{face:d.face,flip:parts.flip.checked}:{plane:parts.plane.value,axis:parts.axis.value,flip:parts.flip.checked}};
   }
  }
+ // version 16 (sections 5 and 6): the *_mm sizes are absolute mm whatever the unit; a margin is in the unit. An optional
+ // size left empty stays as it is (absent stays absent).
+ const optional=(key,caption)=>{const i=numberInput(c[key]);i.required=false;i.min='0';const f=field(form,caption,i);
+  inputs[key]={composite:true,read:()=>i.value===''?c[key]:i.valueAsNumber};return f;};
+ if(c.op==='repair'){
+  inputs.gap_mm=field(form,word('Sewing gap (mm, at most 1)','꿰매기 틈 (mm, 1 이하)'),numberInput(c.gap_mm));
+  const p=document.createElement('input');p.type='checkbox';p.checked=!!c.patch_holes;
+  inputs.patch_holes={composite:true,read:()=>p.checked?true:c.patch_holes===undefined?undefined:false};field(form,word('Cover missing faces','빠진 면 덮기'),p);
+  optional('short_edge_mm',word('Short-edge length (mm)','짧은 모서리 길이 (mm)'));optional('sliver_mm',word('Sliver width (mm)','얇은 면 너비 (mm)'));
+ }
+ if(c.op==='defeature'){
+  optional('holes_mm',word('Largest hole diameter (mm)','가장 큰 구멍 지름 (mm)'));optional('fillets_mm',word('Largest fillet radius (mm)','가장 큰 필렛 반지름 (mm)'));
+  optional('chamfers_mm',word('Largest chamfer width (mm)','가장 큰 모따기 너비 (mm)'));
+ }
+ if(c.op==='enclosure'){
+  const m=c.margin;
+  if(typeof m==='number')inputs.margin=field(form,word(`Margin (${u})`,`여백 (${u})`),numberInput(m));
+  else if(m&&Array.isArray(m.x)){
+   const ends={};for(const a of ['x','y','z'])for(const i of [0,1])ends[a+i]=field(form,word(`${a} ${i?'high':'low'} (${u})`,`${a} ${i?'높은 쪽':'낮은 쪽'} (${u})`),numberInput(m[a][i]));
+   inputs.margin={composite:true,read:()=>Object.fromEntries(['x','y','z'].map(a=>[a,[ends[a+0].valueAsNumber,ends[a+1].valueAsNumber]]))};
+  }else if(m&&Array.isArray(m.axial)){
+   const r=field(form,word(`Radial margin (${u})`,`반지름 방향 여백 (${u})`),numberInput(m.radial));
+   const lo=field(form,word(`Axial low (${u})`,`축 방향 낮은 쪽 (${u})`),numberInput(m.axial[0])),hi=field(form,word(`Axial high (${u})`,`축 방향 높은 쪽 (${u})`),numberInput(m.axial[1]));
+   inputs.margin={composite:true,read:()=>({radial:r.valueAsNumber,axial:[lo.valueAsNumber,hi.valueAsNumber]})};
+  }
+  // a box or a sphere has no axis (the grammar refuses one)
+  if(c.shape==='cylinder')inputs.axis=field(form,word('Axis','축'),selectInput(['x','y','z'],c.axis??'z'));
+  const s=document.createElement('input');s.type='checkbox';s.checked=c.subtract!==false;
+  inputs.subtract={composite:true,read:()=>s.checked?(c.subtract===undefined?undefined:true):false};field(form,word('Leave out the enclosed bodies','둘러싼 바디는 빼기'),s);
+ }
+ if(c.op==='cavity'){
+  const bodies=[...new Set(doc.commands.filter(x=>typeof x.body==='string'&&x.id!==c.id).map(x=>x.body))];
+  inputs.from=field(form,word('Hollow body','속이 빈 바디'),selectInput(bodies,c.from));
+  const n=numberInput((c.void??0)+1);n.step='1';n.min='1';field(form,word('Void number (from 1)','빈 공간 번호 (1부터)'),n);
+  inputs.void={composite:true,read:()=>{const v=n.valueAsNumber-1;return v===0&&c.void===undefined?undefined:v;}};
+ }
  if(c.op==='chamfer'||c.op==='offset_faces')inputs.distance=field(form,word(`Distance (${u})`,`거리 (${u})`),numberInput(c.distance));
  // version 9: a helix's pitch, turns, hand and axis reversal; a loft's sections reordered or dropped
  if(c.op==='sweep'&&c.path&&!c.path.sketch){
@@ -330,22 +368,29 @@ function parameterForm(doc,c,{word,run,ops,preview=null}){
   form.append(order,skin);
  }
  // version 7: an edge or a face is dropped from the list as one edit (adding is done in the 3D view)
- for(const key of ['edges','faces','open','features'])if(Array.isArray(c[key])){
+ for(const key of ['edges','faces','open','features','keep','around'])if(Array.isArray(c[key])){
   const list=document.createElement('ul');list.className='cad-feature-items';list.dataset.key=key;
   c[key].forEach((entry,i)=>{
    const text=key==='edges'?`${entry.id??''} ${entry.faces.join(' ∩ ')}`.trim():entry;
    const li=document.createElement('li'),span=document.createElement('span');span.translate=false;span.textContent=text;
-   const noun={edges:['edge','모서리'],faces:['face','면'],open:['open face','열린 면'],features:['feature','형상']}[key];
+   const noun={edges:['edge','모서리'],faces:['face','면'],open:['open face','열린 면'],features:['feature','형상'],keep:['kept face','남긴 면'],around:['enclosed body','둘러싼 바디']}[key];
    const drop=button(word('Drop','빼기'),word(`Drop ${noun[0]} ${i+1} of ${c.id}`,`${c.id}의 ${noun[1]} ${i+1} 빼기`));
-   drop.disabled=c[key].length===1;
-   drop.onclick=()=>run(()=>ops.editFeature(doc,c.id,{[key]:c[key].filter((_,j)=>j!==i)}),treeLabels.edit(c.id,[key]));
+   // a defeature's keep list may become empty
+   drop.disabled=c[key].length===1&&key!=='keep';
+   const rest=c[key].filter((_,j)=>j!==i);
+   // version 16: a change to a clean-up or region feature is previewed first, as adding one is
+   const set={[key]:rest};
+   drop.onclick=()=>PREP_OPS.includes(c.op)&&preview?run(()=>{preview(ops.editFeature(doc,c.id,set),treeLabels.edit(c.id,[key]));return null;},null)
+    :run(()=>ops.editFeature(doc,c.id,set),treeLabels.edit(c.id,[key]));
    li.append(span,' ',drop);list.append(li);
   });
   form.append(list);
  }
  if(OPERATIONS[c.op])inputs.operation=field(form,word('Operation','연산'),selectInput(OPERATIONS[c.op],c.operation));
  if('flip' in c){const box=document.createElement('input');box.type='checkbox';box.checked=!!c.flip;inputs.flip=field(form,word('Flip','반대 방향'),box);}
- const go=document.createElement('button');go.textContent=word('Apply','적용');form.append(go);
+ const go=document.createElement('button');go.textContent=word('Apply','적용');
+ // version 16: a clean-up or region feature is changed only through its preview (no direct Apply)
+ if(!(PREP_OPS.includes(c.op)&&preview))form.append(go);
  const changes=()=>{
   const set={};
   for(const [key,input] of Object.entries(inputs)){
@@ -354,12 +399,13 @@ function parameterForm(doc,c,{word,run,ops,preview=null}){
   }
   return set;
  };
+ form.dataset.previewOnly=String(PREP_OPS.includes(c.op)&&!!preview);
  form.onsubmit=e=>{e.preventDefault();
   const set=changes();
   if(Object.keys(set).length)run(()=>ops.editFeature(doc,c.id,set),treeLabels.edit(c.id,Object.keys(set)));
  };
  // version 8: a shell, pattern or draft edit is previewed by its replay before it is recorded
- if(preview&&['shell','pattern','draft','sweep','loft'].includes(c.op)){
+ if(preview&&['shell','pattern','draft','sweep','loft',...PREP_OPS].includes(c.op)){
   const look=button(word('Preview','미리보기'),word(`Preview the edit of ${c.id}`,`${c.id} 편집 미리보기`));look.className='cad-feature-preview';
   look.onclick=()=>{const set=changes();if(Object.keys(set).length)run(()=>{preview(ops.editFeature(doc,c.id,set),treeLabels.edit(c.id,Object.keys(set)));return null;},null);};
   form.append(' ',look);
