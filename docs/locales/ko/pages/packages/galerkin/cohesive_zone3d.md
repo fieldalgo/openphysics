@@ -7,17 +7,30 @@
 계면 법칙, 하중 제어, 수치 방법은 [2D 모듈](cohesive_zone2d.md)과 같고, 이 쪽에는 다른 점을 적습니다.
 
 ```python
+import numpy as np
 from galerkin.cohesive_zone3d import CohesiveLaw3D, solve_cohesive_zone_3d
+from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 
-mesh = QuadraticMesh3D.from_mesh(two_body_mesh)      # a Mesh3D with tags "lower" and "upper" on the interface
+# z = 0에서 만나고 절점은 따로인 두 팔(각각 12 x 2 x 1.5 mm): 상자 하나와 그 거울상
+arm = box_mesh(12e-3, 2e-3, 1.5e-3, 12, 1, 1)
+n, swap = len(arm.nodes), [1, 0, 2]
+faces = {f"upper_{tag}": f for tag, f in arm.tagged_faces.items()}             # 팔마다 x0 ... z1
+faces |= {f"lower_{tag}": f[:, swap] + n for tag, f in arm.tagged_faces.items()}
+two_body_mesh = Mesh3D(np.vstack([arm.nodes, arm.nodes * [1, 1, -1]]),
+                       np.vstack([arm.tets, arm.tets[:, swap + [3]] + n]), tagged_faces=faces)
+mesh = QuadraticMesh3D.from_mesh(two_body_mesh)
+middle = two_body_mesh.nodes[faces["lower_z0"]].mean(axis=1)
+precrack = (middle[:, 0] < 6e-3).astype(float)               # 처음 6 mm는 열려 있음
+steps = np.array([0.03, 0.1, 0.15, 0.2, 0.25, 0.3]) * 1e-3    # m, 끝의 벌림
 law = CohesiveLaw3D(cohesive_stiffness=1e16, cohesive_normal_strength=30e6,
                     cohesive_shear_strength=42.4e6, mode_i_fracture_energy=300.0,
                     mode_ii_fracture_energy=600.0, mixed_mode_exponent=2.0)
-opening = {("upper_end", 2): 1.0, ("lower_end", 2): -1.0}
+clamped = {(tag, c): 0.0 for tag in ("upper_x1", "lower_x1") for c in range(3)}
+opening = {("upper_x0", 2): 1.0, ("lower_x0", 2): -1.0}
 result = solve_cohesive_zone_3d(mesh, youngs_modulus=70e9, poisson_ratio=0.3,
-                                cohesive_interface=("lower", "upper"), cohesive_law=law,
-                                prescribed_displacement={("clamped", c): 0.0 for c in range(3)},
+                                cohesive_interface=("lower_z0", "upper_z0"), cohesive_law=law,
+                                prescribed_displacement=clamped,
                                 load_pattern=opening, control_pattern=opening,
                                 control_displacement=steps, initial_damage=precrack)
 result.force                # (S,) N, the load factor P
