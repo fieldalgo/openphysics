@@ -104,6 +104,7 @@ spurious currents grow without bound (see L5 below). The solver does not check t
 | `redistancing` | `"geometric"` (default), `"interface_preserving"` or `"p2_closest"` |
 | `surface_tension_force` | `"laplace_beltrami"` (default) or `"balanced"` |
 | `redistance_when` | `"always"` (default) or `"gradient"` |
+| `capillary_time_step` | `"refuse"` (default) or `"warn"`: what a step above the explicit capillary bound does |
 | `newton_jacobian` | `"exact"` (default) or `"reused"` |
 
 The solvers refuse the following, each with a named error:
@@ -298,6 +299,12 @@ agree to 1e-3. In floating point the floor guards only an exactly zero gradient;
 - **Time step.** With explicit surface tension, keep the time step below the capillary and viscous-capillary bounds.
   `semi_implicit` delays spurious currents but does not stop them, so it allows larger steps for short runs only
   (G2).
+  - **The solver enforces the capillary bound** `sqrt(rho_mean h^3 / (2 pi sigma))`, with rho_mean the mean of the
+    two densities and h the longest mesh edge. With explicit surface tension a larger step raises `ValueError`
+    naming the bound; `capillary_time_step="warn"` runs it with a warning instead. With `semi_implicit` such a step
+    always warns.
+  - **Why.** A resting drop, whose exact speed is 0, reached 0.034, 0.64 and 1.7 m/s after 12 steps at 0.5, 2 and 5
+    times the bound (measured by a reviewer on main).
 - **Spurious currents at large Laplace numbers** (post hoc, measured after the stage-2 verdicts). The surface-tension
   force is not balanced exactly by the discrete pressure. The spurious velocity this causes grows like σ/μ in the
   usual analysis.

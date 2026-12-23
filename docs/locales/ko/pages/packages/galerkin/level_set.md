@@ -98,6 +98,7 @@ from galerkin.level_set import advect_level_set, redistance_level_set, solve_two
 | `redistancing` | `"geometric"`(기본), `"interface_preserving"` 또는 `"p2_closest"` |
 | `surface_tension_force` | `"laplace_beltrami"`(기본) 또는 `"balanced"` |
 | `redistance_when` | `"always"`(기본) 또는 `"gradient"` |
+| `capillary_time_step` | `"refuse"`(기본) 또는 `"warn"`: 명시적 모세관 한계를 넘는 걸음의 처리 |
 | `newton_jacobian` | `"exact"`(기본) 또는 `"reused"` |
 
 다음은 각각 이름 있는 오류로 거부합니다.
@@ -282,6 +283,11 @@ GPL이나 상용 2상 코드는 돌리지도 읽지도 않았습니다.
 
 - **시간 걸음.** 명시적 표면장력이면 모세관·점성-모세관 한계보다 작은 걸음을 쓰십시오. `semi_implicit`은 기생 흐름을 늦출 뿐
   막지 못하므로 짧은 실행에서만 더 큰 걸음을 허용합니다(G2).
+  - **풀이기가 모세관 한계를 지킵니다.** 한계는 `sqrt(rho_mean h^3 / (2 pi sigma))`이고, rho_mean은 두 밀도의 평균,
+    h는 가장 긴 요소 변입니다. 명시적 표면장력에서 이보다 큰 걸음은 한계를 밝힌 `ValueError`를 냅니다.
+    `capillary_time_step="warn"`이면 대신 경고하고 실행합니다. `semi_implicit`에서는 늘 경고합니다.
+  - **이유.** 정확한 속도가 0인 정지 방울이 한계의 0.5, 2, 5배 걸음으로 12걸음 뒤 0.034, 0.64, 1.7 m/s에 이르렀습니다
+    (검토자가 main에서 잼).
 - **큰 Laplace 수의 기생 흐름**(사후, 2단계 판정 뒤에 잼). 표면장력 힘이 이산 압력과 정확히 균형을 이루지 않으며,
   흔한 분석에서 그 기생 속도는 σ/μ처럼 커집니다.
   - **사례.** La = σρR/μ² = 2500, n = 40(h = R/5)인 진동 방울에서 기생 흐름의 최대 속도가 약 0.9로, 물리 속도
