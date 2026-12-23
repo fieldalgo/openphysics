@@ -263,10 +263,15 @@ fn judge(imp: &kernel::StepImport, index: usize) -> Judged {
 /// When this listing started and the server's limit on it; unset outside a listing (the unit tests).
 static LISTING: std::sync::OnceLock<(std::time::Instant, std::time::Duration)> = std::sync::OnceLock::new();
 
-/// Record that a listing of `bytes` of file text starts: the server stops it after 20 s plus 3 s per MiB
-/// (cad_document_v7.md section 10).
+/// The server's limit, in seconds, on a request carrying `bytes` of file text: 60 s plus 3 s per MiB
+/// (cad_document_v7.md section 10; cad_replay.py's `request_limit`).
+pub fn request_limit_s(bytes: usize) -> f64 {
+    60.0 + 3.0 * bytes as f64 / (1024.0 * 1024.0)
+}
+
+/// Record that a listing of `bytes` of file text starts: the server stops it at [`request_limit_s`].
 pub fn listing_started(bytes: usize) {
-    let limit = std::time::Duration::from_secs_f64(20.0 + 3.0 * bytes as f64 / (1024.0 * 1024.0));
+    let limit = std::time::Duration::from_secs_f64(request_limit_s(bytes));
     let _ = LISTING.set((std::time::Instant::now(), limit));
 }
 

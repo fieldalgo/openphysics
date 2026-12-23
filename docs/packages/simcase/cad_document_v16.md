@@ -830,7 +830,7 @@ one) stay refused as in version 6. A mesh with such a piece settles within 16 ro
 | a `defeature` with none of the three sizes | refused | `CAD_SCHEMA` at `/commands/<i>` |
 | bodies an `enclosure` is built around | 64 (version 13's instances) | `CAD_SCHEMA` |
 | features of sections 5 and 6 in one part | counted with every feature in version 8's feature limit | version 8's |
-| worker time | version 7's 20 s plus 3 s per MiB, the replay for meshing 30 s ([stage 7c section 3.6](cad_stage7c.md#36-the-replay-for-meshing-waits-30-s)); a clean-up feature counts toward the replay that holds it | `CAD_WORKER` `timeout` |
+| worker time | 60 s plus 3 s per MiB of file text for every request, the replay for meshing included ([version 7 section 10](cad_document_v7.md); before stage 8, 20 s and 30 s); a clean-up feature counts toward the replay that holds it | `CAD_WORKER` `timeout` |
 | imported assembly | 64 instances, 32 part definitions (version 13) | `CAD_IMPORT` `assembly_size` |
 | surface samples of the gap check, per pair of bodies (section 9) | 200 000, both bodies together; past it the samples are spaced wider | none: the check stays exact at any spacing |
 | commands of a part document or of one part definition; body entries | 512 each; a document of version 15 or earlier keeps 128 (the materials and interfaces lists keep 128 in every version) | `CAD_SCHEMA` at `/commands` (`/parts/<i>/commands`) or `/bodies` |
@@ -912,7 +912,7 @@ planar boundary adapter or the curved edges' points is refused `CAD_VERSION` wit
 **The import cache.** Version 7's cache of STEP reads ([version 7 section 10](cad_document_v7.md)) holds as
 there, and no result depends on it. With a cache
 the server also gives `OPENPHYSICS_CAD_STEP_CACHE_BUDGET_S`, the shortest time limit, in seconds, of any
-request on the same text (20 s + 3 s per MiB, also for the `--plc` replay, whose own limit is longer). The
+request on the same text (60 s + 3 s per MiB). The
 worker keeps what a request read in memory and writes it into the cache only when the request ends within
 that budget, so a request the server stops at its limit, or one that only a longer limit let finish, leaves
 the cache as it was, and the next request on the text reads as it did. An IGES file uses the same cache,
