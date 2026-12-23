@@ -38,7 +38,7 @@ import {MATCH_NOTE,COMPARE_MATCH_TEXT,opticalMatch,compareMatchRows,fieldChoices
 import {sessionFileName,recoveryOffText,modelInProjectTitle,persistenceTitle,persistenceHint,physicsList,untouchedWorkspace,sessionLoadText,leaveConfirmText,opticalRunsStayText,projectTitle,projectHint,projectLeaveText,recoveredProjectName} from './workspace-persistence.mjs';
 import {opticalBlock as opticalSupport,opticalDocument as buildOpticalDocument} from './workspace-optical.mjs';
 import {solverApi} from './workspace-api.mjs';
-import {installProviderList} from './workspace-providers.mjs';
+import {installProviderList,installWorkerInfo} from './workspace-providers.mjs';
 import {renderApplications,templatePhysics,sessionRunNames,sessionLine,cardRecords,APPLICATIONS,pairLine,recoveryReadGate,model3dCardKeptText,viewCardAction,VIEW_TEMPLATES} from './workspace-applications.mjs';
 import {SIDES,SIDE_TYPES,DEFAULT_THERMAL,validateThermal,thermalBlock,heatDocument,sideText,thermalSummary} from './workspace-heat.mjs';
 import {DEFAULT_JOULE,validateJoule} from './workspace-joule.mjs';
@@ -3098,6 +3098,7 @@ function scheduleReconnect(){
 }
 $('connect-workspace').onclick=connectWorkspace;
 installProviderList($('installed-physics'),$('provider-list'),solverApi);
+installWorkerInfo($('installed-physics'),$('cad-worker-lines'),solverApi);
 // The ribbon's Physics → Installed opens the same status-bar panel; one status panel at a time.
 installStatusPanels([$('installed-physics'),$('workspace-tools')],$('open-installed-physics'));
 $('run-heat').onclick=()=>{runHeat().catch(error=>notice('Heat run failed: '+error.message));};heatController?.loadCapability();
