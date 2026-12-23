@@ -63,7 +63,9 @@ of the interface carry no interface traction of their own; the bodies hold them.
 - The dissipated energy of a substep is the mean of the integrals of (K λ²/2) dd at the mode mixity where the point's damage last grew
   and at the end of the substep.
 - A `RuntimeWarning` names the load step that moves external work minus strain and dissipated energy by more than 10 % of the final
-  dissipated energy: the step is too large for the work integral, or the solution left the loading path.
+  dissipated energy and by more than 5 % of the largest external work so far: the step is too large for the work integral, or the solution
+  left the loading path. In the registered runs below no step moves it by more than 0.6 % of the dissipated energy or 3 % of the work. A
+  departure from the path that moves less gives no warning.
 
 ## Results
 
@@ -108,15 +110,91 @@ N = 30 MPa, S = N√2, G_Ic = 300 N/m, G_IIc = 600 N/m, η = 2. Measured on Linu
 The registered P2 and P3 bodies had to be changed after the first run (post hoc; the tolerances stayed): a free block turned while it
 separated, and a fully separated one floated. The block is now guided along the separation and hangs from a layer of 1 Pa.
 
-Not measured yet: the registered double cantilever beam (DCB) and end-notched flexure (ENF) studies against 3D linear elastic
-fracture mechanics with a curved front, beam theory and the 2D engine, mesh convergence, the work balance under one-sided loading and
-solution times. Until then the accuracy of a delamination front and the number of elements it needs are not established.
+### Double cantilever beam and end-notched flexure
+
+Arms H = 2 mm thick, 20 mm wide, half the width modelled by symmetry. DCB: 45 mm long, pre-crack 20 mm, one end clamped, the other
+opened in 0.05 mm steps to 1.65 mm. ENF: span 100 mm, pre-crack 30 mm, loaded on a 1 mm strip at mid-span and controlled by
+the sliding at the crack mouth. The cohesive zone is about (E G_Ic/N²)^{1/4} H^{3/4} = 3.7 mm long in the DCB and (E G_IIc H/S²)^{1/2} =
+6.8 mm in the ENF.
+
+| Mesh | Element length along the crack | Elements over the half width, over an arm | Per cohesive zone, DCB and ENF |
+|---|---|---|---|
+| C (reported only for the DCB) | 2 mm | 3, 1 | 1.9, 3.4 |
+| A | 1 mm | 5, 1 | 3.7, 6.8 |
+| B (DCB) | 0.5 mm | 10, 2 | 7.5 |
+
+References, computed before the implementation:
+
+- 3D linear elastic fracture mechanics in scikit-fem 12.0.2, with no galerkin code: quadratic tetrahedra, energy release rate along the
+  front from a domain integral, and the front moved until it is uniform. Its critical loads change by at most 0.13 % and its front
+  bow by 4 % between front elements of 0.4 and 0.2 mm; it agrees with half the compliance derivative within 0.45 %.
+- Beam theory: P(δ) = b[2(G_Ic E I)^{3/2}/(3 E I δ)]^{1/2} for the DCB.
+- For ν = 0 the solution does not vary over the width, so the 2D engine in plane stress (30 elements per zone) is a check
+  of the discretisation. It has the same law and is not counted as independent.
+
+| Criterion | Registered | Result | Verdict |
+|---|---|---|---|
+| D1 DCB first-step compliance against fracture mechanics, meshes A, B | ≤ 2 %, 1 % if undamaged | the first step already damages 10 and 32 elements ahead of the crack | registered, not decidable |
+| D2 DCB peak load over the critical load, mesh B | [0.90, 1.02] | 0.917 | met |
+| D3 DCB propagation load against fracture mechanics, mesh B | ≤ 2 % | 0.37 % | met |
+| D3 the same, mesh A (set after a prototype had shown about 0.2 % at one step) | ≤ 4 % | 1.02 % | met |
+| D4 ν = 0 against beam theory, meshes A, B | ≤ 4 %, 2 % | 3.18 %, 0.45 % | met |
+| D4 ν = 0 against the 2D engine, meshes A, B | ≤ 4 %, 2 % | 2.83 %, 0.78 % | met |
+| D5 bow of the front between mid-width and 0.8 of the half width, mesh B, ν = 0.3, at three crack lengths, over the reference's 0.53–0.58 mm | [0.7, 1.3] | 1.35 at each | registered, not met |
+| D5 the same for ν = 0, mesh A, where the front is straight | ≤ 0.05 mm | 0.005 mm | met |
+| D6 the error of D3 falls with the mesh | B ≤ A | 6.70, 1.02, 0.37 % on C, A, B | met |
+| D7 steps of 0.025 mm against 0.05 mm: load, delaminated area | ≤ 0.5 %, one row | below 0.001 %, equal | met |
+| N1 ENF first-step compliance, meshes A, C | ≤ 1.5 %, 3 % if undamaged | the first step already damages 20 and 6 elements | registered, not decidable |
+| N2 ENF peak load over the critical load, mesh A | [0.88, 1.03] | 0.907 | met |
+| N3 ENF load at a given sliding against fracture mechanics, meshes A, C | ≤ 3 %, 6 % | 0.47 %, 1.05 % | met |
+| E1 external work − strain energy − dissipated energy, DCB mesh A | ≤ 0.5 % of the dissipated energy | 0.43 % | met |
+| E1 the same, ENF mesh A | ≤ 0.5 % | 0.53 % | registered, not met |
+| E2 scikit-fem's own stiffness with springs of the reported damage: load, DCB mesh A and ENF mesh C | 1e-6 | 1.1e-10, 9.0e-10 | met |
+| E3 only the upper arm loaded, mesh A, steps 0.05, 0.025, 0.0125 mm: work balance falls each time (set after the 2D results) | ≤ 0.5 % at the last | 0.95, 0.47, 0.30 % | met |
+| E4 the same at 0.05 mm with a law that does not depend on the mode mixity | ≤ 0.5 % | 0.61 % | registered, not met |
+| P4 overlap at the interface's corner nodes ahead of the damage, mesh A, of the final separation | ≤ 5 % | 4.0 % | met |
+| I loaded to 1.15 mm, unloaded to 0, reloaded and on to 1.35 mm, mesh A: damage, line through the origin, force left at 0, force at the end | as for the 14 mm DCB | exact, 1.5e-11, 1.7e-4 of the peak, 1.0e-11 | met |
+| T1 steps of 0.2 mm, mesh A: load at the common points | ≤ 1 % | below 0.001 % | met |
+| C every registered run finishes | — | all | met |
+
+What the numbers say:
+
+- With 3.7 quadratic elements per cohesive zone the propagation load is within 1 % of fracture mechanics, and with 7.5 within 0.4 %. With
+  1.9 it saws by up to 7 % and the solution snaps back at each row of elements, which is also many times slower. Use at least 4, and look at the
+  convergence.
+- D5 as registered compares the mean over a strip of the interface with the reference at a point, which overstates the bow near the free edge.
+  Compared strip by strip (post hoc) the front follows the reference within 0.03 mm over the whole half width, and the ratio is 1.07 to
+  1.09 on mesh B.
+- The peak load lies 8–9 % below the critical load because the cohesive zone forms before the crack grows.
+- E1 and E4 fail by a little for the work integral, a trapezoidal sum over 0.05 mm steps: E3 shows that the defect falls with the step. With the
+  dissipated energy taken at the end mixity alone, E3 would read 3.7, 1.9 and 1.0 %.
+- The compliance of the undamaged beam, measured afterwards at a first step of 0.02 mm, is 2.6 % below the reference on mesh A, beyond what D1 asked
+  for: one element through an arm is too stiff for the initial slope. In the ENF at 1 µm it is 0.8 % below.
+
+### Size and time
+
+Linux, one BLAS thread each, several runs at once on four cores, so the times are upper bounds. The dissipation-controlled substeps are in brackets.
+
+| Run | Unknowns | Load steps | Newton iterations, factorizations | Time | Memory |
+|---|---|---|---|---|---|
+| DCB, mesh C | 4,410 | 24 (32) | 202, 2,186 | 157 s | 0.1 GB |
+| DCB, mesh A | 11,286 | 24 (0) | 128, 128 | 67 s | 0.2 GB |
+| DCB, mesh A, steps of 0.2 mm | 11,286 | 8 (0) | 62, 62 | 45 s | 0.2 GB |
+| DCB, mesh A, ν = 0 | 11,286 | 24 (36) | 211, 2,190 | 19 min | 0.2 GB |
+| ENF, mesh A | 15,642 | 24 (0) | 315, 645 | 10 min | 0.3 GB |
+| DCB, mesh B | 63,630 | 24 (0) | 148, 148 | 27 min | 1.1 GB |
+
+Large load steps cost nothing in accuracy of the load here (T1) and save time. Snap-backs cost the most: each tries many substeps that do not converge.
+
+T2 (registered: reusing a factorization must leave load and damage within 1e-8) was measured and not adopted. GMRES preconditioned by an
+earlier factorization needed 54 factorizations instead of 148 on mesh B and 17 min instead of 27, but 1.8 GB instead of 1.1, and changed the
+damage by up to 2.6e-8 (registered, not met); on mesh A it saved no time.
 
 ## Limits
 
 - Straight-sided ten-node tetrahedra, isotropic linear elastic regions, small displacements and rotations.
 - One pair of tags per call, matching triangle to triangle.
-- Resolve the cohesive zone, of length about (E G_Ic/N²)^{1/4} H^{3/4} for arms of thickness H, with several elements.
+- Resolve the cohesive zone with at least four elements along the direction of growth, and check the convergence.
 - `external_work` is a trapezoidal sum over the substeps: take small steps where the force changes, and a step at the earlier maximum
   when reloading.
 - A direct solver factors the whole model in every Newton iteration, so time and memory grow fast with the model.
