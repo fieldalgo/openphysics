@@ -112,6 +112,9 @@ def validate(doc) -> None:
     if "subdivision_count" in mesh_keys:
         _refuse("mesh.subdivision_count: a cavity meshed by mesh.element_size takes no subdivision_count; give one "
                 "of the two", "mesh.subdivision_count")
+    for key in ("minimum_angle", "grading"):
+        if key in mesh_keys:
+            _refuse(f"mesh.{key}: a cavity meshed by mesh.element_size does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
     comp = doc.component
     where = f"geometry.components.{comp.name}"
     if builders.has_curved(comp):

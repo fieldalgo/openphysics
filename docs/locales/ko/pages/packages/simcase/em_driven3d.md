@@ -46,7 +46,7 @@ python -m simcase run examples/simcase/em_driven3d_dielectric_slab.json -o out/s
 메싱 전(따로 적지 않으면 `E-CONTRACT`): 포트 없음(`E-KEY-MISSING`), 경계 이름이 아닌 이름
 (`E-SELECTION-UNKNOWN`), 글자·숫자·`_`·`-`·`.` 밖의 문자가 있는 포트 이름, 두 번 적은 이름이나 포트이면서 흡수 면인 이름, 1이나 2가 아닌 `element_order`
 (`E-VALUE-FORM`), 이득 재료(`E-GAIN`), `relative_permeability`, 한 점이 아닌 study, `mesh.element_size`로
-메싱하는 `3d` 구성 요소 하나가 아닌 형상, 원기둥이나 구.
+메싱하는 `3d` 구성 요소 하나가 아닌 형상, `mesh.minimum_angle`이나 `mesh.grading`(`E-KEY-UNKNOWN`), 원기둥이나 구.
 
 메싱 뒤, 인수분해 전(`E-CONTRACT`, 포트 이름을 밝힘): 축에 수직인 평면 직사각형이 아닌 포트, 정사각형 포트,
 진공이 아닌 영역에 닿는 포트나 흡수 면, 포트의 단일 모드 대역 밖의 주파수(두 차단 주파수를 Hz로 표시). 이
