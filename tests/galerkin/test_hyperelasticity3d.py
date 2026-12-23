@@ -25,8 +25,8 @@ from scipy.optimize import brentq
 from galerkin import hyperelasticity3d
 from galerkin.buckling3d import RULE14
 from galerkin.elasticity3d import solve_elasticity_3d
-from galerkin.hyperelasticity3d import (HyperelasticConvergenceError, MooneyRivlin, NeoHookean3DResult, Ogden, _Solid,
-                                        neo_hookean_stress, solve_hyperelastic_3d, solve_neo_hookean_3d)
+from galerkin.hyperelasticity3d import (HyperelasticConvergenceError, MooneyRivlin, NeoHookean3DResult, Ogden,
+                                        StVenantKirchhoff, _Solid, neo_hookean_stress, solve_hyperelastic_3d, solve_neo_hookean_3d)
 from galerkin.mesh3d import box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 
@@ -395,8 +395,8 @@ def test_mesh_type_and_positive_determinant_are_required():
         neo_hookean_stress(np.diag([1.0, 1.0, -1.0]), MU, LAM)
 
 
-@pytest.mark.parametrize("model", [None, MooneyRivlin(c01_fraction=0.4), Ogden(((1.0, 1.3), (-0.5, -2.0)))],
-                         ids=["neo-hookean", "mooney-rivlin", "ogden"])
+@pytest.mark.parametrize("model", [None, MooneyRivlin(c01_fraction=0.4), Ogden(((1.0, 1.3), (-0.5, -2.0))),
+                                   StVenantKirchhoff()], ids=["neo-hookean", "mooney-rivlin", "ogden", "st-venant-kirchhoff"])
 @pytest.mark.parametrize("load", [1.0, 1e-6, 1e-12, "tip"])
 def test_small_loads_converge_to_linear_elasticity(model, load):
     # Written with F, the stress subtracts numbers of order one, and the own weight of a steel cantilever was refused.
@@ -414,7 +414,7 @@ def test_small_loads_converge_to_linear_elasticity(model, load):
     assert np.abs(result.displacement - linear).max() <= limit * np.abs(linear).max()
 
 
-@pytest.mark.parametrize("name", ["neo-hookean", "mooney-rivlin", "ogden"])
+@pytest.mark.parametrize("name", ["neo-hookean", "mooney-rivlin", "ogden", "st-venant-kirchhoff"])
 def test_the_law_keeps_the_digits_of_small_strains(name):
     # P = C : e + O(|H|^2) and W = e : C : e / 2 + O(|H|^3); det and ln with F alone leave 1e-16 / |H| of relative error
     mu, lam = 0.8, 1.3
@@ -423,7 +423,8 @@ def test_the_law_keeps_the_digits_of_small_strains(name):
     stress = 2 * mu * strain + lam * np.trace(strain) * np.eye(3)
     law = {"neo-hookean": hyperelasticity3d._neo_hookean,
            "mooney-rivlin": hyperelasticity3d._stress_function(MooneyRivlin(c01_fraction=0.4)),
-           "ogden": hyperelasticity3d._stress_function(Ogden(((1.0, 1.3), (-0.5, -2.0))))}[name]
+           "ogden": hyperelasticity3d._stress_function(Ogden(((1.0, 1.3), (-0.5, -2.0)))),
+           "st-venant-kirchhoff": hyperelasticity3d._stress_function(StVenantKirchhoff())}[name]
     for size in (1e-9, 1e-12, 1e-15):
         energy, piola = law(size * h, np.array(mu), np.array(lam))
         assert np.abs(piola / size - stress).max() <= 1e-13 + 30 * size
