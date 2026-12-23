@@ -35,7 +35,7 @@
 | EO5 | 등록 | 2차의 두 재료 띠: 모든 메시에서 1차 오차의 절반 안 | TE4 | 목표 6b의 극한 −0.69214 mm, 2차 오차 ≤ TE4의 1차 오차 / 2 = 0.157, 0.0510, 0.0132(h 2, 1, 0.5) |
 | EO6 | 등록 | 2차의 Lamé: 곧은 변이라 다각형 형상의 h² 오차가 남음 | EL5 | 목표 0.0145 mm, 2차 오차 ≤ EL5의 1차 오차(0.0236, 0.0060, 0.0015), 차수 ≥ 1.5, 가장 고운 메시 ≤ 0.003012 |
 | EO7 | 등록 | 2차에서 접합 접촉 하나와 분리 접촉 하나: 당긴 쌍은 정확, 분리된 블록은 정지 | new (stacked_bond's material) | B 끝면 평균 F·40 mm/(E w t) = 0.04 mm(1e-9), C 변위 0, ~A|B 접합(공유 절점), ~B|C 분리(각자 절점), 반력 −F와 0 |
-| EO8 | 등록 | 1차를 적거나 생략: 기록이 비트까지 같음 | EL1, TE4, EL5 | EL1·TE4·EL5에서 키 생략과 1 기록의 fields·values·mesh·key가 비트까지 같음, 요약만 키를 되돌림 |
+| EO8 | 등록(2026-12-23 고침) | 1차를 적거나 생략: 기록이 비트까지 같음 | EL1, TE4, EL5 | EL1·TE4·EL5에서 키 생략과 1 기록의 fields·values·mesh·key가 비트까지 같음, 요약만 키를 되돌림. 예외(사용자 결정 2026-12-23): 접합으로 표면이 갈라진 기록(`analysis_adapter` 3)에서는 `surface`와 `analysis_adapter`가 달라도 됨; 접합 테두리 밖의 표면 정점은 값이 비트까지 같아야 함. |
 | EO9 | 등록 | 키의 읽기 거부 | EL1 | 0·3은 `CAD_RANGE`, 1.5·"2"·true는 `CAD_SCHEMA`, 열 스터디·버전 15·순서 틀림은 `CAD_SCHEMA`, 경로 `/studies/<i>/element_order` |
 | EO10 | 등록 | CAD_ELEMENT_ORDER: heat_study, tables, meshes와 먼저 해당하는 이유 | TE4, the 7b and 7d studies | 각 이유의 `CAD_ELEMENT_ORDER`와 params, 둘이 해당하면 heat_study, 메싱 전 |
 | EO11 | 2026-12-23 다시 등록 | CAD_MESH_LIMIT unknowns: 1차는 받고 2차는 메싱 전에 거부, 추정은 상한 | EL1 (its plate); EO4–EO6의 메시 | 추정 2.5 e + 91.81 e^(2/3)(15.6절); 현재 한도(820 000, 임시)와 만나는 h보다 0.002 mm 작은 곳에서 2차는 `CAD_MESH_LIMIT` `unknowns`(`estimate`, `limit`, `tetrahedra`, `volume_tetrahedra`), 1차는 통과; 0.002 mm 큰 곳에서 거부 없음; 판(h 2, 1, 0.7)과 EO4–EO6의 모든 실행에서 센 미지수 3 (N + E) ≤ 추정. 이전: 추정 3 (N + (N + T)), 등록 뒤에 바뀜 |

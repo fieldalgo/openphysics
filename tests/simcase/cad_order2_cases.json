@@ -267,14 +267,23 @@
    },
    "expect": {
     "identical": "fields.npz and the record's values, mesh and key bit for bit; only the summary echoes the written key",
-    "absent_is_v15": "with the key absent, the record equals the same document's record before this section (TQ0's rule)"
+    "absent_is_v15": "with the key absent, the record equals the same document's record before this section (TQ0's rule), except, in a record whose surface a bonded contact splits (analysis_adapter 3), its surface and analysis_adapter; field, values, mesh, mesh_key and maps stay equal to the bit there too",
+    "surface_off_the_contact": "in such a record, every surface vertex whose position appears once (off the bonded contact's rim) has the same position, displacement, von_mises, principal_max and principal_min as the vertex at that position in the record before this section, to the bit"
    },
    "contract": "v16 15.1, 15.5",
    "why": null,
    "platforms": [
     "linux"
    ],
-   "status": "registered"
+   "status": "registered",
+   "amended": {
+    "date": "2026-12-23",
+    "decided_by": "the coordinator, after the user's decision of 2026-12-23 ('interface stress per body: write the exception and fix now')",
+    "previous": {
+     "absent_is_v15": "with the key absent, the record equals the same document's record before this section (TQ0's rule)"
+    },
+    "reason": "the user's decision changes the surface of structural records with bonded bodies (one vertex per body at the contact's rim, analysis_adapter 3) and writes that exception into version 16 section 11; TE4 (bonded) differs from its record before section 15 in surface only. The exception is narrow, and the off-contact check keeps it from hiding any other change"
+   }
   },
   {
    "id": "EO9",
