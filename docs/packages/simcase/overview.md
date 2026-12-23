@@ -1049,6 +1049,7 @@ script / CLI  ->  runs the document      simcase.run
 | Frame documents | [Contract](frame3d.md) | [한국어](../../locales/ko/pages/packages/simcase/frame3d.md) |
 | Tracing documents | [Contract](tracing3d.md) | [한국어](../../locales/ko/pages/packages/simcase/tracing3d.md) |
 | Large-displacement frame documents | [Contract](frame_large_displacement3d.md) | [한국어](../../locales/ko/pages/packages/simcase/frame_large_displacement3d.md) |
+| Published problems: heat, flow, devices, frames | [Comparison](published_problems.md) | [한국어](../../locales/ko/pages/packages/simcase/published_problems.md) |
 | Steady heat documents | [Contract](thermal_steady2d.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_steady2d.md) |
 | Steady heat validation | [Report](thermal_simcase_independent_validation.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_simcase_independent_validation.md) |
 | Steady boundaries | [Contract](thermal_steady_boundary2d.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_steady_boundary2d.md) |

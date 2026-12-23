@@ -168,6 +168,8 @@ ohmic 접촉이므로, 그 전류(최대 2.5e-45 A/m)는 두 번째 이유로 �
 
 ## 검증
 
+[공개된 문제를 문서로 풀기](published_problems.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
+
 `tests/simcase/test_semiconductor2d.py`와 `tests/simcase/test_crosscheck_semiconductor2d_devsim.py`에 구현 전에
 등록한 검사(2026-12-22, 수정 하나)가 있습니다. Linux x86-64, Python 3.12, BLAS 스레드 하나, 2026-12-22에
 측정했습니다. 아래 숫자는 `OPENBLAS_CORETYPE=SkylakeX`와 `Haswell`에서 모두 같습니다. 예외는 −2 V에서 S3 (H2)의

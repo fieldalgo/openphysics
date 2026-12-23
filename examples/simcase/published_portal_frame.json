@@ -1,0 +1,151 @@
+{
+  "openphysics": "0.3",
+  "name": "Code_Aster SSLL14: portal frame on hinges under a line load",
+  "geometry": {
+    "frame": {
+      "version": 1,
+      "length_unit": "m",
+      "nodes": {
+        "A": [
+          0,
+          0,
+          0
+        ],
+        "D": [
+          0,
+          8,
+          0
+        ],
+        "C": [
+          10,
+          12,
+          0
+        ],
+        "E": [
+          20,
+          8,
+          0
+        ],
+        "B": [
+          20,
+          0,
+          0
+        ]
+      },
+      "sections": {
+        "column": {
+          "shape": "general",
+          "cross_section_area": "10 m^2",
+          "second_moment_of_area": [
+            "0.0005 m^4",
+            "0.0005 m^4"
+          ],
+          "torsion_constant": "0.001 m^4",
+          "shear_correction_factor": [
+            1,
+            1
+          ]
+        },
+        "rafter": {
+          "shape": "general",
+          "cross_section_area": "10 m^2",
+          "second_moment_of_area": [
+            "0.00025 m^4",
+            "0.00025 m^4"
+          ],
+          "torsion_constant": "0.0005 m^4",
+          "shear_correction_factor": [
+            1,
+            1
+          ]
+        }
+      },
+      "members": {
+        "left": {
+          "start": "A",
+          "end": "D",
+          "section": "column",
+          "material": "steel",
+          "orientation": [
+            0,
+            0,
+            1
+          ]
+        },
+        "loaded": {
+          "start": "D",
+          "end": "C",
+          "section": "rafter",
+          "material": "steel",
+          "orientation": [
+            0,
+            0,
+            1
+          ]
+        },
+        "free": {
+          "start": "C",
+          "end": "E",
+          "section": "rafter",
+          "material": "steel",
+          "orientation": [
+            0,
+            0,
+            1
+          ]
+        },
+        "right": {
+          "start": "E",
+          "end": "B",
+          "section": "column",
+          "material": "steel",
+          "orientation": [
+            0,
+            0,
+            1
+          ]
+        }
+      }
+    }
+  },
+  "materials": {
+    "steel": {
+      "youngs_modulus": "210 GPa",
+      "poisson_ratio": 0.3
+    }
+  },
+  "physics": {
+    "frame": {
+      "type": "mechanics.frame3d",
+      "held": {
+        "A": [
+          "ux",
+          "uy",
+          "uz",
+          "rx",
+          "ry"
+        ],
+        "B": [
+          "ux",
+          "uy",
+          "uz",
+          "rx",
+          "ry"
+        ],
+        "C": [
+          "uz"
+        ]
+      },
+      "member_loads": [
+        {
+          "member": "loaded",
+          "line_force_density": [
+            "0 N/m",
+            "-3000 N/m",
+            "0 N/m"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -283,6 +283,8 @@ member's ends. It is one more solve, and none for a frame that is stable under 2
 
 ## Validation
 
+[Published problems as documents](published_problems.md) compares this page's documents with published values.
+
 `tests/simcase/test_mechanics_frame.py` holds the gates registered before the implementation:
 
 | Gate | Check | Bound | Measured |

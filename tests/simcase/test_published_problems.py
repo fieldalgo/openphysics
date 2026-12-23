@@ -1,0 +1,57 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The documents examples/simcase/published_*.json give the published values of their problems.
+
+The criteria with their verdicts, on fine meshes, are in docs/packages/simcase/published_problems.md. Here the documents that
+take less than a minute run as shipped, with the bounds of that page.
+"""
+from pathlib import Path
+
+import pytest
+
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
+NAMES = sorted(path.stem.removeprefix("published_") for path in EXAMPLES.glob("published_*.json"))
+SLOW = {"duct_startup", "square_cylinder_shedding"}
+
+
+@pytest.fixture
+def problems(monkeypatch):
+    monkeypatch.syspath_prepend(str(EXAMPLES))
+    import published_problems
+    return published_problems
+
+
+def test_every_document_has_its_published_values(problems):
+    assert sorted(problems.CASES) == NAMES
+    for name in NAMES:                                  # a fine mesh changes the mesh only
+        shipped, fine = problems.load(name), problems.load(name, fine=True)
+        for document in (shipped, fine):
+            document.pop("mesh", None)
+            for component in document["geometry"].get("components", {}).values():
+                for feature in component.get("features", ()):
+                    feature.pop("element_size", None)
+        assert shipped == fine
+
+
+@pytest.mark.parametrize("name", [pytest.param(name, marks=pytest.mark.slow) if name in SLOW else name for name in NAMES])
+def test_published_values(name, problems):
+    values = problems.solve(name, problems.load(name))
+    assert values.keys() == problems.CASES[name][1].keys()
+    for key, (published, unit, bound) in problems.CASES[name][1].items():
+        off, limit = problems.difference(values[key], published, bound)
+        print(f"{name}, {key}: {values[key]:.6g} {unit}, published {published:g}, off by {off:.3g}")
+        assert abs(off) <= (0.4 if name == "square_cylinder_shedding" else limit), key
+
+
+def test_the_other_loads_of_the_portal_frame(problems):
+    """The manual's three other loads: ridge displacements (mm), moment at the ridge, thrust and load at the foot."""
+    zero = ["0 N", "0 N", "0 N"]
+    for load, want in (({"node": "C", "force": ["0 N", "-20000 N", "0 N"]}, (0.0, 14.97330, 41422.161, 4881.487, 10000.0)),
+                       ({"node": "D", "force": ["-10000 N", "0 N", "0 N"]}, (-30.00956, 2.99466, 8284.432, 5976.297, 4000.0)),
+                       ({"node": "D", "force": zero, "moment": ["0 N m", "0 N m", "-100000 N m"]}, (27.3532, 1.215646, 4916.724, 4576.394, 5000.0))):
+        document = problems.load("portal_frame")
+        entry = document["physics"]["frame"]
+        del entry["member_loads"]
+        entry["nodal_loads"] = [load]
+        got = list(problems.solve("portal_frame", document).values())
+        assert got == pytest.approx(want, rel=1e-3, abs=1e-9)

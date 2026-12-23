@@ -177,6 +177,8 @@ The new tests run in 42 s by default (one thread); S2's and S3's series and S5 a
 
 ## Validation
 
+[Published problems as documents](published_problems.md) compares this page's documents with published values.
+
 `tests/simcase/test_em_transient_eddy3d.py` holds the checks registered before the implementation (2026-12-22). The
 thresholds of K2 and K3 were set after a probe of the method on these documents, at two to ten times the probe's
 values or at its trend; the other checks are blind. The geometry is the 3D magnetic kinds' (rod a = 1 mm, gap to
