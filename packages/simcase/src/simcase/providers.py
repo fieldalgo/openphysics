@@ -409,6 +409,11 @@ _BUILTIN_MANIFEST = {
     # 2D conduction and radiation in a medium: the temperature at the nodes
     "participating_radiation2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                                   "ports": [*_THERMAL_PORTS]},
+    # liquid metals in a magnetic field: the potential (at the nodes in a duct's section only) and the current
+    "mhd_duct2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
+                   "ports": [_out("current_density", "current_density", "A/m^2", "element")]},
+    "mhd2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
+              "ports": [_out("current_density", "current_density", "A/m^2", "element")]},
     "frame3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                 "ports": [_out("reaction_force", "reaction_force", "N", "node")]},
     # base excitation by modal superposition: response spectrum and random vibration

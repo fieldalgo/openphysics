@@ -1,0 +1,86 @@
+{
+  "openphysics": "0.3",
+  "name": "Electromagnetic brake: liquid lithium enters a channel with a field across it (Ha 20, Re 100)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "channel": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": "1 m",
+        "domain": {
+          "xmin": 0,
+          "xmax": 80,
+          "ymin": -10,
+          "ymax": 10
+        },
+        "background": {
+          "material": "lithium"
+        }
+      }
+    }
+  },
+  "materials": {
+    "lithium": {
+      "dynamic_viscosity": "4.5e-4 Pa s",
+      "electrical_conductivity": "3e6 S/m",
+      "mass_density": "500 kg/m^3",
+      "source": "document values of the size of those of hot liquid lithium; not measured data"
+    }
+  },
+  "physics": {
+    "flow": {
+      "type": "flow.mhd2d",
+      "inertia": true,
+      "magnetic_flux_density": [
+        "0 T",
+        "24.495 mT",
+        "0 T"
+      ],
+      "prescribed_velocity": {
+        "left": [
+          "9 mm/s",
+          "0 m/s"
+        ],
+        "bottom": [
+          "0 m/s",
+          "0 m/s"
+        ],
+        "top": [
+          "0 m/s",
+          "0 m/s"
+        ]
+      },
+      "traction": {
+        "right": [
+          "0 Pa",
+          "0 Pa"
+        ]
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "2.5 mm",
+    "controls": [
+      {
+        "select": "bottom",
+        "near": "0.35 mm",
+        "far": "2.5 mm",
+        "refinement_distance": "7 mm"
+      },
+      {
+        "select": "top",
+        "near": "0.35 mm",
+        "far": "2.5 mm",
+        "refinement_distance": "7 mm"
+      }
+    ]
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

@@ -1476,6 +1476,7 @@
     "tests/simcase/test_fsi2d.py": 45.0,
     "tests/galerkin/test_compressible_flow_boundaries.py": 227.1,
     "tests/galerkin/test_rans_block_scales.py": 50.0,
-    "tests/galerkin/test_flow3d_slip_enclosed.py": 1.5
+    "tests/galerkin/test_flow3d_slip_enclosed.py": 1.5,
+    "tests/simcase/test_mhd2d.py": 36.0
   }
 }

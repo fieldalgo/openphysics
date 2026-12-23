@@ -670,6 +670,7 @@ def _headless_thermal_type(doc):
                                     "mechanics.phase_field_fracture2d",
                                     "flow.thin_film2d",
                                     "fsi.steady2d", "fsi.transient2d",
+                                     "flow.mhd_duct2d", "flow.mhd2d",
                                     "thermal.participating_radiation2d",
                                     "acoustics.thermoviscous2d")), None)
 
