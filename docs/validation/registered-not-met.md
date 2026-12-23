@@ -2797,6 +2797,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "no change is planned"
   - **Impact:** Electrostatic actuation documents (`em.electrostatic_actuation2d`): not established: "new fast tests"
 
+### [em_electrostatics3d.md](../packages/simcase/em_electrostatics3d.md)
+
+- **Item** ([Shared nodes: the order of `prescribed_electric_potential` decides](../packages/simcase/em_electrostatics3d.md#shared-nodes-the-order-of-prescribed_electric_potential-decides)): The gate registered for the division, equal values of two mirrored terminals within 0.1 %, is met in 2D (7e-5 at most). In 3D it is **registered, not met**: two mirrored electrodes differ by 0.46 % at 0.25 mm and 0.28 % at 0.125 mm (27 % and 9 % before), on a tetrahedral mesh that is not itself mirrored.
+  - **Cause:** "on a tetrahedral mesh that is not itself mirrored"
+  - **Next action:** not documented
+  - **Impact:** 3D electrostatics documents (`em.electrostatics3d`): not established: "two mirrored electrodes differ by 0.46 % at 0.25 mm and 0.28 % at 0.125 mm (27 % and 9 % before)"
+
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 
 - **Item** ([Validation](../packages/simcase/em_moving_conductor3d.md#validation)): Check: K4; Case: the sphere's loss against twice the closed-form loss of a sphere in a linear AC field at ω = Ω (a rotating field is two linear ones in quadrature); Gate: ≤ 2e-2 on L2, decreasing; Measured: −0.61, −1.18, −0.12 %; Verdict: value met; **registered, not met: not decreasing**

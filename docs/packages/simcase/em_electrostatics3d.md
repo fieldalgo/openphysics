@@ -62,7 +62,12 @@ outer sphere surface (`shell`). `examples/simcase/em_electrostatics3d_layered_pl
 As in [2D](em_electrostatics2d.md), **a node that two names both hold takes the potential of the
 name written first**; the later conductor leaves it out (galerkin refuses conductors that share a
 node). The summary's `corner_nodes_taken_from` counts these nodes per name. A name left with no node
-of its own is refused. Two names that share mesh faces are refused unless they give the same potential.
+of its own is refused. Two names that share mesh faces are refused unless they give the same potential. The charge of nodes that two names hold at one potential is divided between them in proportion to
+the area of their faces there (whole to the first name until 2026-12-23).
+
+The gate registered for the division, equal values of two mirrored terminals within 0.1 %, is met in 2D (7e-5 at most).
+In 3D it is **registered, not met**: two mirrored electrodes differ by 0.46 % at 0.25 mm and 0.28 % at 0.125 mm (27 % and
+9 % before), on a tetrahedral mesh that is not itself mirrored.
 
 ## Not taken in documents
 

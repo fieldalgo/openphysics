@@ -36,6 +36,7 @@ import numpy as np
 from . import em_axisymmetric as common
 from . import flow2d
 from . import results_common
+from . import shared_nodes
 from ._shared_boundaries import edge_keys, refuse_contradictions
 from .diagnostics import DocumentError, forget
 from .registry import PhysicsKind, register
@@ -654,14 +655,13 @@ class ConjugateRunResult:
                 total += float(h * np.linalg.norm(nodes[b] - nodes[a]) * (_EDGE_WEIGHTS @ (ambient - shape @ T[dofs])))
             out[tag] = total
         reaction = np.asarray(self.heat.reaction_heat_rate_per_depth, dtype=float)
-        claimed = set()
-        for tag in hk["prescribed_temperature"]:            # a shared dof counts to the name written first
-            dofs = set()
-            for a, b, _k in tag_edge_rows(self.mesh, tag, exterior).tolist():
-                dofs.update([a, b] + ([edge_dof[(min(a, b), max(a, b))]] if order == 2 else []))
-            dofs -= claimed
-            claimed |= dofs
-            out[tag] = float(reaction[sorted(dofs)].sum()) if dofs else 0.0
+        rows, sizes = {}, {}
+        for tag in hk["prescribed_temperature"]:
+            rows[tag] = np.array([[a, b] + ([edge_dof[(min(a, b), max(a, b))]] if order == 2 else [])
+                                  for a, b, _k in tag_edge_rows(self.mesh, tag, exterior).tolist()], dtype=int)
+            sizes[tag] = shared_nodes.measures(nodes, rows[tag][:, :2])
+            out[tag] = float(reaction[np.unique(rows[tag])].sum())
+        out.update(shared_nodes.divided(rows, sizes, reaction))         # a dof of two names is divided between them
         return out
 
     def energy_balance(self, flows=None) -> dict:

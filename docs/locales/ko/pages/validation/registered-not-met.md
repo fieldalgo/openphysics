@@ -2855,6 +2855,13 @@
   - **다음 조치:** "바꿀 계획은 없습니다."
   - **영향:** 정전 구동 문서(`em.electrostatic_actuation2d`): 확립되지 않음: "새 빠른 시험"
 
+### [em_electrostatics3d.md](../packages/simcase/em_electrostatics3d.md)
+
+- **항목** ([공유 절점: `prescribed_electric_potential`의 순서가 정함](../packages/simcase/em_electrostatics3d.md#공유-절점-prescribed_electric_potential의-순서가-정함)): 나누기에 등록한 기준은 거울 대칭인 두 단자의 값이 0.1 % 안에서 같은 것이며, 2D에서는 충족합니다(최대 7e-5). 3D에서는 **등록했으나 미충족**입니다. 거울 대칭인 두 전극이 0.25 mm에서 0.46 %, 0.125 mm에서 0.28 % 다릅니다(전에는 27 %와 9 %). 사면체 메시 자체는 거울 대칭이 아닙니다.
+  - **원인:** "사면체 메시 자체는 거울 대칭이 아닙니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정전기 문서(`em.electrostatics3d`): 확립되지 않음: "거울 대칭인 두 전극이 0.25 mm에서 0.46 %, 0.125 mm에서 0.28 % 다릅니다(전에는 27 %와 9 %)"
+
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 
 - **항목** ([검증](../packages/simcase/em_moving_conductor3d.md#검증)): 점검: K4; 경우: 구 손실 대 ω = Ω인 선형 교류 장 속 구의 닫힌 해 손실의 두 배(회전 장은 직교하는 두 선형 장); 기준: L2에서 ≤ 2e-2, 감소; 측정: −0.61, −1.18, −0.12 %; 판정: 값 충족; **등록·미충족: 감소하지 않음**

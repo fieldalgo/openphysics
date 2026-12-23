@@ -98,7 +98,10 @@ come from `materials`). An axisymmetric component and `results.plots` are refuse
 - `temperature_by_region`: per region, the minimum and maximum over its temperature unknowns and the
   area- (2D) or volume-weighted (3D) mean.
 - `inward_heat_rate`: the heat entering through each named boundary (W in 3D). In 2D every heat rate and flow rate
-  is per metre of depth, and its key ends in `_per_depth` (`inward_heat_rate_per_depth` and so on).
+  is per metre of depth, and its key ends in `_per_depth` (`inward_heat_rate_per_depth` and so on). The heat of a point
+  that two names fix is divided between them by the length (in 3D the area) of their edges there. It counted for the
+  name written first until 2026-12-23: two 1.5 mm pads at 320 K side by side in the flow read 80.9 and 48.6 W/m in one
+  order and 78.8 and 50.7 W/m in the other, and read 79.9 and 49.7 W/m in both now. The sum has not changed.
 - `solid_to_fluid_heat_rate` and `solid_balance`: per solid region, the heat it gives the fluid and its own balance
   (source + heat in through its outer faces − heat to the fluid, relative to the largest term).
 - `outward_enthalpy_flow`, `volumetric_flow_rate`, `mean_pressure` per flow boundary; `pressure_drop` (the

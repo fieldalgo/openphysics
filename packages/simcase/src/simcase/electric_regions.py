@@ -222,12 +222,18 @@ def _refuse_floating_parts(mesh, fixed, path):
                             'no fixed potential (it is surrounded by void); give one of its boundaries a potential')
 
 
-def outward_terminal_currents(electric, fixed_by, potentials):
+def outward_terminal_currents(electric, fixed_by, potentials, mesh):
     """The current leaving the conductor through each fixed boundary, A per metre of depth:
-    ``0.0 - (current the fixed potential injects)``; a node two boundaries fix counts for the
-    first of them in name order."""
+    ``0.0 - (current the fixed potential injects)``; the current of a node two boundaries fix is
+    divided between them by the length of their edges there (``shared_nodes``)."""
+    from . import shared_nodes
     reaction = np.asarray(electric.reaction_current_per_depth)
     injected = {tag: float(sum(reaction[n] for n, by in fixed_by.items() if by == tag)) for tag in potentials}
+    selected = getattr(mesh, 'selection_edges', None) or {}
+    edges = {tag: np.asarray(mesh.boundary_edges[tag] if tag in mesh.boundary_edges else selected[tag],
+                             dtype=int).reshape(-1, 2) for tag in potentials}
+    sizes = {tag: shared_nodes.measures(mesh.nodes, e) for tag, e in edges.items()}
+    injected.update(shared_nodes.divided(edges, sizes, reaction))
     return {tag: 0.0 - value for tag, value in injected.items()}
 
 
@@ -273,7 +279,7 @@ def run_region_electric(doc, verbose=True, *, mesh_limits=None, prepared=None):
     arrays = result_arrays(mesh, electric, fixed, regions=mesh.regions)
     balance = electric_balance(electric, fixed, mesh)
     balance['outward_current_per_depth'] = outward_terminal_currents(electric, fixed_by,
-                                                                     doc.si['physics'][name]['prescribed_electric_potential'])
+                                                                     doc.si['physics'][name]['prescribed_electric_potential'], mesh)
     metadata = summary_03(doc, result_format=RESULT_FORMAT, field_layout=FIELD_LAYOUT, arrays=arrays, balance=balance,
                           timings={'mesh': t_mesh, 'solve': t_solve}, mesh=mesh, depth=depth_03(doc),
                           extra=regions_block_03(doc, mesh, region_materials, ('electrical_conductivity',)),
