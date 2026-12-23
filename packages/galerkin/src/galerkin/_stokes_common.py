@@ -57,6 +57,15 @@ def vector_field(value, x, y, name):
     return array
 
 
+def rounded_mesh_hint(flux, swept):
+    """The end of the net-flux refusal when ``flux`` is at most 1e-6 of ``swept``, int |u| over the boundary: so little beside
+    moving walls is most often a mesh file whose coordinates were rounded (galerkin._stokes3d_common uses it too)."""
+    if abs(flux) > 1e-6 * swept:
+        return ""
+    return (". If the walls only slide along themselves, the mesh coordinates may have been rounded: write them with 17 "
+            "digits, or put the boundary nodes back on their line or plane")
+
+
 class Stokes:
     def __init__(self, mesh, viscosity, prescribed, traction, force, axisymmetric=False):
         if not isinstance(mesh, Mesh):
@@ -308,7 +317,8 @@ class Stokes:
             scale = self.boundary_flux(u, absolute=True)
             if abs(flux) > 1e-12 * max(scale, np.finfo(float).tiny) and abs(flux) > self.rounding_flux(u):
                 raise ValueError("with velocity prescribed on the whole boundary it must carry zero net flux "
-                                 f"(it carries {flux:.3e} m^2/s): incompressible flow has nowhere to go")
+                                 f"(it carries {flux:.3e} m^2/s): incompressible flow has nowhere to go"
+                                 + rounded_mesh_hint(flux, self.swept(u)))
         A, B = (self.A if matrix is None else matrix), self.B
         load = self.load if load is None else load
         rhs_u = (load - A @ u)[free]
@@ -353,6 +363,12 @@ class Stokes:
         if absolute:
             un = np.abs(un)
         return float(np.einsum("s,bs,b->", _EDGE_WEIGHTS, un, length))
+
+    def swept(self, u):
+        """int |u| ds with the largest speed of each exterior edge: the flux if every wall's motion went through it."""
+        dofs, _values, pts, length, _normal = self._edge_basis(self.exterior)
+        speed = np.hypot(u[dofs], u[dofs + self.n2]).max(axis=1)
+        return float(np.sum(speed * length * self._edge_measure(pts).max(axis=1)))
 
     def rounding_flux(self, u):
         """A flux that rounded coordinates alone can make: along a wall that slides along itself, int |u . n| is itself
