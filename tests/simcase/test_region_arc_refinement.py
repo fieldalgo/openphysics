@@ -269,3 +269,40 @@ def test_a_circle_refined_on_one_arc_only_is_still_reported():
     doc = Document.from_dict(document([bar, HOLE], [{"select": "bar", "element_size": "0.1 mm"}]))
     run(doc, verbose=False)
     assert [m.split("'")[1] for m in few_sides(doc)] == ["hole"]
+
+
+# ----------------------------------------------------------------------------- the size of a void
+
+SQUARE = {"name": "cut", "type": "rect", "x": -1, "y": -1, "w": 2, "h": 2, "material": None}
+
+
+def edge_lengths(mesh, inside):
+    """The lengths (mm) of the exterior edges whose midpoint ``inside`` (points in mm) accepts."""
+    p = millimetres(mesh)
+    edges, n = np.unique(np.sort(mesh.triangles[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0, return_counts=True)
+    edges = edges[n == 1]
+    edges = edges[inside(p[edges].mean(axis=1))]
+    return np.linalg.norm(p[edges[:, 0]] - p[edges[:, 1]], axis=1)
+
+
+@pytest.mark.parametrize("feature, perimeter", [(HOLE, 2 * math.pi), (NOTCH, math.pi), (SQUARE, 8.0)],
+                         ids=["whole circle", "cut circle", "rectangle"])
+def test_a_size_on_a_void_acts_on_its_edge(feature, perimeter):
+    centre = np.array([feature.get("cx", 0), feature.get("cy", 0)])
+    inside = lambda x: (np.abs(x - centre) < 1.01).all(axis=1) & (x[:, 1] > -HALF + 1e-9)   # noqa: E731
+    name = feature["name"]
+    control = meshed([feature], [{"select": name, "element_size": "0.1 mm"}])
+    own = meshed([{**feature, "element_size": "0.1 mm"}])
+    for mesh in (control, own):
+        found = edge_lengths(mesh, inside)
+        assert found.max() <= 0.05 * (1 + 1e-9) and found.sum() == pytest.approx(perimeter, rel=1e-3)
+        assert violations(mesh) == (0, 0)
+    larger = meshed([feature], [{"select": name, "element_size": "3 mm"}])                  # no smaller than the mesh's 2 mm
+    assert np.array_equal(larger.nodes, meshed([feature]).nodes)
+
+
+def test_a_size_on_a_buried_void_is_refused():
+    big = {**HOLE, "name": "big", "r": 5}
+    with pytest.raises(DocumentError, match="'?hole'?.*is void and no meshed region touches it") as err:
+        Document.from_dict(document([big, HOLE], [{"select": "hole", "element_size": "0.1 mm"}])).validate()
+    assert err.value.path == "mesh.controls[0].select"
