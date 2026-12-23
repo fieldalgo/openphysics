@@ -2301,6 +2301,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 2D 반도체 소자 (`semiconductor.steady2d`): 확립되지 않음: "`max_nodes` 설정"
 
+### [species_transport2d.md](../packages/simcase/species_transport2d.md)
+
+- **항목** ([검증](../packages/simcase/species_transport2d.md#검증)): Id: 예제; 사례: 제공 채널; 기준: closure ≤ 가장 큰 수지 항의 1e-10; 측정: 1.95e-10(A, B), 2.46e-10(C): **등록했으나 미충족**. closure는 Newton 정지 잔차(척도화 3.0e-11)이며 수지의 결함이 아닙니다
+  - **원인:** "closure는 Newton 정지 잔차(척도화 3.0e-11)이며 수지의 결함이 아닙니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 화학종 수송 문서(`species.transport2d`): 확립되지 않음: "제공 채널"
+
 ### [studio_3d.md](../packages/simcase/studio_3d.md)
 
 - **항목** ([대변형 소성과 하중 경로 곡선](../packages/simcase/studio_3d.md#대변형-소성과-하중-경로-곡선)): B1의 마지막 항목인 한국어 페이지 확인은 **등록했으나 미충족**입니다: 3D 모델 페이지는 모든 종류에서 영어 말 표를 보여 주므로(한국어 표는 키 하나하나 같게 두며 L3가 확인함) 확인할 한국어 페이지가 없었습니다.

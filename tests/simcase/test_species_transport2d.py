@@ -354,3 +354,150 @@ def test_the_shipped_example_runs():
         scale = max(abs(v) for v in (*table["diffusive_inflow"].values(), *table["advective_inflow"].values(),
                                      table["production"]))
         assert abs(table["closure"]) <= 1e-10 * scale, name
+
+
+# ---- amendment 1: the flow block -----------------------------------------------------------------------------------
+
+def channel(model="flow.stokes2d", element_size="0.25 mm"):
+    """The shipped channel example with its flow model and element size."""
+    data = copy.deepcopy(examples.EXAMPLES["species_channel_stokes_reactor"])
+    data["physics"]["reactor"]["flow"]["model"] = model
+    if model == "flow.navier_stokes2d":
+        data["materials"]["water"]["mass_density"] = "1000 kg/m^3"
+    data["mesh"]["element_size"] = element_size
+    return data
+
+
+def flow_document(data):
+    """The flow.stokes2d / flow.navier_stokes2d document of the same geometry, materials and flow keys."""
+    flow = copy.deepcopy(data["physics"]["reactor"]["flow"])
+    entry = {"type": flow.pop("model")}
+    entry.update(flow)
+    out = copy.deepcopy(data)
+    out["physics"] = {"f": entry}
+    out["results"] = {"save_fields": False, "plots": False}
+    return out
+
+
+FLOW_CASES = [("flow.stokes2d", "0.25 mm"), ("flow.stokes2d", "1 mm"), ("flow.navier_stokes2d", "0.25 mm")]
+
+
+@pytest.mark.parametrize("model, element_size", FLOW_CASES)
+def test_k2d_the_flow_block_equals_a_flow_document_and_the_species_equal_the_engine(model, element_size):
+    data = channel(model, element_size)
+    result = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+    flow = run(Document.from_dict(flow_document(data)), verbose=False)
+    # (i) the flow, bitwise, against a flow.stokes2d / flow.navier_stokes2d run
+    assert np.array_equal(result.mesh.nodes, flow.mesh.nodes)
+    assert np.array_equal(result.mesh.triangles, flow.mesh.triangles)
+    assert result.flow.split_corner_triangles == flow.split_corner_triangles
+    for key in ("velocity", "pressure", "edges"):
+        assert np.array_equal(getattr(result.flow.solved, key), getattr(flow.solved, key)), key
+    # (ii) the species, bitwise, against a direct engine call with that flow result
+    kwargs = kind.solver_arguments(Document.from_dict(copy.deepcopy(data)), flow.mesh)
+    kwargs["advection_velocity"] = flow.solved
+    same(result, st.solve_species_transport(flow.mesh, **kwargs))
+
+
+def test_k2d_the_coarse_channel_splits_its_corner_triangles():
+    """The 1 mm case of K2(d) goes through flow2d's corner split (otherwise the bitwise check would not see it)."""
+    result = run(Document.from_dict(channel("flow.stokes2d", "1 mm")), verbose=False)
+    assert result.flow.split_corner_triangles > 0
+
+
+def test_amendment1_reports_fields_and_one_way_statement(tmp_path):
+    data = channel()
+    data["results"]["save_fields"] = True
+    result = run(Document.from_dict(data), verbose=False)
+    block = result.summary()["flow"]
+    assert block["model"] == "flow.stokes2d" and "one way" in block["coupling"]
+    assert "P2 velocity" in block["outlet_velocity"]
+    for key in ("net_volume_flow_per_depth", "net_volume_flow_share", "maximum_divergence_ratio",
+                "divergence_term_share", "volumetric_flow_rate_per_depth", "maximum_divergence_ratio_at"):
+        assert key in block, key
+    assert result.summary()["field_layout"] == kind.FIELD_LAYOUT_FLOW
+    out = result.save(tmp_path / "out")
+    with np.load(out / "fields.npz") as saved:
+        assert np.array_equal(saved["velocity"], result.flow.solved.velocity)
+        assert np.array_equal(saved["pressure"], result.flow.solved.pressure)
+        assert np.array_equal(saved["edges"], result.flow.solved.edges)
+        assert saved["velocity"].shape == (len(result.mesh.nodes) + len(saved["edges"]), 2)
+
+
+def test_amendment1_divergence_ratio_is_zero_for_a_divergence_free_p2_field():
+    """divergence_ratio on an exactly divergence-free quadratic field u = (y^2, x^2) and on u = (x, -y), and
+    the value of a field with div u = 2: |div u| h / U per triangle."""
+    from types import SimpleNamespace
+    result = run(Document.from_dict(channel("flow.stokes2d", "1 mm")), verbose=False)
+    mesh, edges = result.mesh, np.asarray(result.flow.solved.edges)
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    points = np.concatenate([nodes, 0.5 * (nodes[edges[:, 0]] + nodes[edges[:, 1]])])
+    x, y = points.T
+    for u in (np.stack([y ** 2, x ** 2], axis=1), np.stack([x, -y], axis=1)):
+        assert kind.divergence_ratio(mesh, SimpleNamespace(velocity=u, edges=edges)) <= 1e-12
+    u = np.stack([x, y], axis=1)
+    tri = np.asarray(mesh.triangles)
+    h = np.max(np.linalg.norm(nodes[tri][:, [1, 2, 0]] - nodes[tri], axis=2), axis=1)
+    expected = 2 * h.max() / np.max(np.hypot(x, y))
+    assert abs(kind.divergence_ratio(mesh, SimpleNamespace(velocity=u, edges=edges)) - expected) <= 1e-12 * expected
+
+
+@pytest.mark.parametrize("change, where, text", [
+    (lambda d: d["physics"]["reactor"]["flow"].update(model="flow.potential2d"), "physics.reactor.flow.model", ""),
+    (lambda d: d["physics"]["reactor"]["flow"].update(inertia=True), "physics.reactor.flow.inertia", "unknown key"),
+    (lambda d: d["physics"]["reactor"].update(advection_velocity=["1 mm/s", "0 mm/s"]), "physics.reactor.flow",
+     "not both"),
+    (lambda d: d["materials"]["water"].pop("dynamic_viscosity"), "materials.water.dynamic_viscosity",
+     "required by the flow block"),
+    (lambda d: d["physics"]["reactor"]["flow"].update(model="flow.navier_stokes2d"), "materials.water.mass_density",
+     "required by the flow block (flow.navier_stokes2d)"),
+    (lambda d: d["physics"]["reactor"]["flow"]["prescribed_velocity"].update(nowhere=["0 m/s", "0 m/s"]),
+     "physics.reactor.flow.prescribed_velocity.nowhere", ""),
+    (lambda d: d["physics"]["reactor"]["flow"].update(traction={"top": ["0 Pa", "0 Pa"]}),
+     "physics.reactor.flow.traction.top", "give each boundary one condition"),
+    (lambda d: d["physics"]["reactor"]["flow"].update(prescribed_velocity={}),
+     "physics.reactor.flow.prescribed_velocity", "at least one boundary"),
+])
+def test_k5_flow_block_refusals_by_name(change, where, text):
+    data = channel()
+    change(data)
+    with pytest.raises(DocumentError) as error:
+        Document.from_dict(data).validate()
+    found = [error.value] + list(getattr(error.value, "diagnostics", []) or [])
+    paths = [getattr(d, "path", None) for d in found]
+    assert where in paths, (paths, str(error.value))
+    assert text in str(error.value) + " ".join(str(getattr(d, "message", "")) for d in found)
+
+
+def test_amendment1_flow_diagnostics_have_paths_in_the_flow_block():
+    doc = Document.from_dict(channel())
+    doc.validate()
+    assert ("I-DEFAULT-BOUNDARY", "physics.reactor.flow.traction.right") in [(d.code, d.path) for d in doc.diagnostics]
+    # a Navier-Stokes iteration that does not converge is refused at the flow block, with its steps
+    data = channel("flow.navier_stokes2d", "1 mm")
+    data["physics"]["reactor"]["flow"]["prescribed_velocity"]["left"] = ["20 m/s", "0 m/s"]
+    with pytest.raises(DocumentError) as error:
+        run(Document.from_dict(data), verbose=False)
+    assert error.value.path == "physics.reactor.flow" and error.value.code == "E-DOMAIN"
+    assert "does not converge" in str(error.value)
+
+
+def test_k6_a_flow_inlet_without_an_inlet_value_warns_in_validate_and_run():
+    data = channel("flow.stokes2d", "1 mm")
+    data["physics"]["reactor"].pop("mass_transfer")
+    data["physics"]["reactor"]["prescribed_concentration"] = {"right": {n: "0 mol/m^3" for n in "ABC"}}
+    doc = Document.from_dict(copy.deepcopy(data))
+    doc.validate()
+    expected = ("W-INFLOW-NO-INLET", "physics.reactor.prescribed_concentration.left")
+    assert expected in [(d.code, d.path) for d in doc.diagnostics]
+    result = run(Document.from_dict(data), verbose=False)
+    assert expected in [(d.code, d.path) for d in result.doc.diagnostics]
+
+
+def test_the_shipped_channel_example_runs():
+    """The example runs and converges. Amendment 1 registered its closure at most 1e-10 of the largest balance term
+    (the tubular example's rule); it is 1.95e-10 (A and B) and 2.46e-10 (C): registered, not met, reported on the
+    page, not gated here. The closure is the Newton stopping residual (scaled 3.0e-11)."""
+    result = run(Document.from_dict(examples.EXAMPLES["species_channel_stokes_reactor"]), verbose=False)
+    assert result.solved.relative_residual < 1e-10
+    assert result.summary()["flow"]["model"] == "flow.stokes2d"

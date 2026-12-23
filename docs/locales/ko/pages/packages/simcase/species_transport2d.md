@@ -19,6 +19,8 @@ reactor.summary()["balance"]["A"]["closure"]   # 깊이 1 m당 화학종 수지
 제공 예제: [`species_tubular_reactor.json`](../../../../../../examples/simcase/species_tubular_reactor.json). 1 mm/s로 흐르는
 100 mm × 5 mm 관에서 직렬 반응 A → B → C이며, 입구는 Danckwerts 조건(k_m = u와 공급 bulk 농도의 물질 전달), 출구는 자연
 조건입니다.
+두 번째 예제: [`species_channel_stokes_reactor.json`](../../../../../../examples/simcase/species_channel_stokes_reactor.json).
+문서가 Stokes 흐름을 함께 푸는 20 mm × 2 mm 채널에서 A + B → C입니다(아래 `flow` 블록).
 
 ## 형상과 격자
 
@@ -37,7 +39,8 @@ reactor.summary()["balance"]["A"]["closure"]   # 깊이 1 m당 화학종 수지
   - 선택적 `reverse_rate_constant` 또는 `reverse_arrhenius`;
   - 선택적 `forward_orders`와 `reverse_orders`(`{화학종: 정수}`). 촉매와 생성물을 포함해 어떤 화학종이든 가리킬 수 있습니다;
   - 선택적 `reaction_enthalpy`(그러면 결과에 반응열 `heat_source_density`가 들어갑니다).
-- `advection_velocity: [x, y]`: 상수 벡터. 없으면 확산만 합니다.
+- `advection_velocity: [x, y]`: 상수 벡터. 이것도 `flow`도 없으면 확산만 합니다.
+- `flow: {...}`: 문서가 푸는 흐름([흐름 블록](#흐름-블록) 참고). `advection_velocity`와 함께 쓸 수 없습니다.
 - `temperature`: Arrhenius 속도에 필요하며, 아니면 쓰지 않는다고 알립니다(`I-UNUSED-PROPERTY`).
 - 경계 지도. 각각 `{경계: {화학종: ...}}`이며, 화학종–경계 쌍은 하나의 지도에만 들어갑니다:
   - `prescribed_concentration`;
@@ -71,13 +74,57 @@ physics.s.reactions[0].forward_rate_constant: the forward rate of reactions[0] h
 차수를 빼면 n은 기본값 2이고, 같은 상수를 받아들입니다. Arrhenius의 `pre_exponential_factor`도 같은 규칙을 따릅니다. 합이
 3을 넘는 차수, 정수가 아닌 차수, 0이 아닌 Arrhenius `temperature_exponent`는 문서에서 거부하며, Python API는 이를 받습니다.
 
+## 흐름 블록
+
+`flow`는 [`thermal.conjugate2d`](conjugate_heat.md)처럼 [`flow.stokes2d`와 `flow.navier_stokes2d`](flow2d.md)의 키와 뜻을
+그대로 받습니다:
+
+- `model`: `"flow.navier_stokes2d"`(기본값) 또는 `"flow.stokes2d"`;
+- `prescribed_velocity`(경계 하나 이상, 벽은 `[0, 0] m/s`), `traction`, `body_force_density`. 두 이름이 공유하는 점은 먼저
+  쓴 이름의 값을 가지므로, 입구보다 벽을 먼저 씁니다;
+- 흐름 키가 이름을 대지 않은 경계는 응력이 없습니다(`physics.<이름>.flow.traction.<변>`에 `I-DEFAULT-BOUNDARY`).
+
+모든 영역의 재료는 `dynamic_viscosity`를, Navier–Stokes이면 `mass_density`도 각각 상수 하나로 줍니다.
+
+**결합은 한 방향입니다.** 농도는 밀도도 점성도 바꾸지 않습니다. 흐름은 화학종 스텝보다 먼저, 정상 상태로 한 번만 풉니다.
+과도 연구에서도 같습니다. 영역 격자는 먼저 flow2d의 모서리 규칙으로 나눕니다(세 꼭짓점 모두에 지정 속도가 있는 삼각형을
+무게중심에서 나눕니다). 그다음 흐름과 화학종을 같은 격자에서 풉니다.
+
+**출구의 속도.** 수송은 경계를 포함한 모든 곳에서 흐름 자신의 P2 속도를 씁니다. 변 위에서 u·n은 두 꼭짓점 값과 중점 값
+사이의 2차식입니다. 응력이 없는 출구에서는 흐름 해석이 그곳에서 준 속도이며, 화학종 유형은 속도를 부과하지 않습니다.
+
+**이산 흐름이 발산 없는 흐름에서 얼마나 떨어져 있는가.** Taylor–Hood P2/P1은 div u_h를 P1 압력 공간에 직교하게 만들 뿐,
+요소마다 0으로 만들지는 않습니다. 요약의 `flow.maximum_divergence_ratio`는 삼각형들 중 |div u_h| · h_T / U의 최댓값입니다
+(|div u_h|는 변 중점에서, h_T는 가장 긴 변, U는 가장 큰 |u_h|. 미끄럼 없는 벽에서 0으로 나누지 않도록 U는 전체 값입니다).
+화학종에 미치는 영향: 방정식이 이류형이므로 수지에 `divergence_term` = ∫ c div u_h dA 항이 들어가며, 이것은 거짓 원천 또는
+흡수원입니다. 농도는 압력과 같은 격자의 P1이므로 이 적분은 반올림 오차 수준으로 사라지고, 수지 closure는 영향을 받지
+않습니다. 국소 오차는 사라지지 않습니다. 각 절점의 방정식은 ∫ w c div u_h dA를 보며, 이는 격자를 줄이면 작아집니다.
+`flow.divergence_term_share`는 화학종마다 이 항을 가장 큰 경계 이류 유량으로 나눈 값이고,
+`flow.maximum_divergence_ratio_at`은 가장 큰 비가 있는 삼각형의 무게중심 (x, y)입니다. 이 비율이 크면 흐름의 질량 오차가
+화학종에 영향을 줍니다. 그 위치 근처에서 격자를 줄이십시오(그곳의 문서 격자 제어, 또는 더 작은 `element_size`). 흐름이 가장 빨리 변하는
+곳으로, 보통 입구가 벽과 만나는 모서리입니다.
+
+기준이 아닌 보고 값: 풀린 흐름에서의 가장 큰 셀 Péclet 수(`maximum_cell_peclet_number`), 경계별 바깥쪽 체적 유량과 그 합
+`flow.net_volume_flow_per_depth` 및 가장 큰 경계 유량에 대한 비율, 압력 범위와 기준, 나눈 삼각형 수, Navier–Stokes이면
+Newton 잔차와 반복 수.
+
+흐름의 거부는 `physics.<이름>.flow`에 붙습니다: 수렴하지 않는 Navier–Stokes 반복(`E-DOMAIN`, 스텝 포함), 흐름 해석기의 거부,
+알 수 없는 키나 모델, 경계 이름. 흐름 자신의 Python 경고는 그대로 전달합니다.
+
+제공 채널, 0.25 mm(삼각형 2332개, 2026-12-22 측정): 가장 큰 |div u_h|·h/U는 0.099, 순 체적 유량은 입구 유량의
+1.3e-15, 발산 항은 가장 큰 이류 유량의 1.5e-16~2.8e-16, 가장 큰 셀 Péclet 수는 17(SUPG), C는 2개 절점에서 0 아래(최소
+−9.1e-5 mol/m^3)입니다. 가장 큰 비는 입구가 위쪽 벽과 만나는 모서리 옆 (0.065, 1.86) mm에 있습니다. 실행은 한 스레드에서
+0.9 s 걸립니다(격자, 흐름, 화학종).
+
 ## 결과
 
-`species.transport2d-result-v1`, 필드 배치 `species-transport2d-p1-v1`. `fields.npz`에는 격자, `concentration`(화학종 × 절점.
+`species.transport2d-result-v1`, 필드 배치 `species-transport2d-p1-v1`(`flow` 블록이 있으면
+`species-transport2d-p1-taylor-hood-flow-v1`). `fields.npz`에는 격자, `concentration`(화학종 × 절점.
 과도 계산에서는 시각 × 화학종 × 절점이며 첫 시각은 초기 상태), `reaction_rate_density`(반응 × 절점, mol/(m^3 s), 마지막 상태),
 그리고 엔탈피가 있으면 `heat_source_density`(W/m^3)가 들어갑니다. 요약에는 화학종별 엔진 수지(경계별 확산·이류 유입, 생성,
 축적, closure, 깊이 1 m당), 최소 농도와 음수 절점 수, 가장 큰 셀 Péclet 수, Newton 반복 수 또는 수락·기각 스텝 수가
-들어갑니다.
+들어갑니다. `flow` 블록이 있으면 `fields.npz`에 `edges`, P2 자유도(절점, 그다음 변 중점)의 흐름 `velocity`, 절점의
+`pressure`도 들어가고, 요약에는 위 보고 값을 담은 `flow` 블록이 있어 화학종을 나른 흐름을 확인할 수 있습니다.
 
 **`W-INFLOW-NO-INLET`.** 속도가 경계로 들어오는데(u·n < 0) 그곳에 지정 농도도 물질 전달도 없는 화학종이 있으면, 그 경계의
 `prescribed_concentration` 경로에 이 경고가 붙습니다. `simcase validate`에서는 영역의 변에 대해, `simcase run`에서는 모든 태그
@@ -97,9 +144,20 @@ physics.s.reactions[0].forward_rate_constant: the forward rate of reactions[0] h
 | K5 | 알 수 없는 화학종, 원소 불균형, 온도 지수, 온도 없는 Arrhenius, 알 수 없는 경계, 두 지도에 든 쌍, 부피 원천, 정상 연구의 과도 키, 축대칭 | 이름으로 거부 | 충족 |
 | K6 | 유입 값이 없는 유입 변 | validate와 run에서 `W-INFLOW-NO-INLET`; 유입 값이 있으면 없음 | 충족 |
 
+`flow` 블록은 수정안 1로 추가했습니다(첫 실행 전에 등록):
+
+| Id | 사례 | 기준 | 측정 |
+|---|---|---|---|
+| K2(d) | 채널: 0.25 mm와 1 mm(모서리 삼각형 분할)의 Stokes, 0.25 mm의 Navier–Stokes | 흐름이 `flow.stokes2d` / `flow.navier_stokes2d` 실행과 비트까지 같음; 화학종이 그 흐름 결과로 한 엔진 직접 호출과 비트까지 같음 | 같음: 충족 |
+| K5 | 알 수 없는 모델이나 키, `advection_velocity`와 함께 쓴 `flow`, 빠진 점성이나 밀도, 알 수 없는 경계, 두 흐름 지도에 든 경계, 지정 속도 없음 | 경로와 함께 이름으로 거부 | 충족 |
+| 진단 | 흐름의 `I-DEFAULT-BOUNDARY`; 수렴하지 않는 Navier–Stokes 반복; 유입 값이 없는 입구 | `physics.<이름>.flow…`에; `physics.<이름>.flow`에 `E-DOMAIN`; validate와 run에서 `W-INFLOW-NO-INLET` | 충족 |
+| 필드 | 속도, 압력, 변 저장 | 흐름 결과와 같음 | 충족 |
+| 예제 | 제공 채널 | closure ≤ 가장 큰 수지 항의 1e-10 | 1.95e-10(A, B), 2.46e-10(C): **등록했으나 미충족**. closure는 Newton 정지 잔차(척도화 3.0e-11)이며 수지의 결함이 아닙니다 |
+
 ## 한계
 
 - 상수 값만: 위치나 시간 콜백, 부피 원천이 없습니다.
 - 합 3 이하의 정수 차수; 지수 0의 Arrhenius.
-- 이 판에서는 상수 속도만.
+- 상수 속도, 또는 `flow` 블록이 한 번 푸는 정상 흐름(한 방향: 농도에 따른 밀도나 점성 없음, 과도 흐름 없음).
+  다중물리 속도 포트는 지금 계획하지 않습니다.
 - 구성요소 하나, 평면 2D. headless입니다(Python과 명령줄; Studio는 돌리지 않습니다).

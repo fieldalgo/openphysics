@@ -107,7 +107,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `thermal.transient2d` | 균질 직사각형 과도 열전도: 후진 Euler, 명시 시간, 상수 또는 표본 변 Dirichlet, 단열, 상수 외향 열유속·대류 | `transient_thermal_uniform`, `transient_thermal_boundary` | [과도 열전도](thermal_transient2d.md) |
 | 영역이 있는 `thermal.transient2d` | 이름 있는 재료 영역의 과도 열전도, 재료별 열전도율·열용량 | `transient_thermal_regions` | [영역 문서](thermal_regions2d.md) |
 | `thermal.phase_change2d` | 직사각형에서 엔탈피법으로 녹음·얼음: 고체·액체 k와 c, 잠열, 녹는점 또는 혼합 범위를 가진 재료 하나; 액체 비율, 잠열·현열(headless) | `phase_change_neumann_strip` | [상변화](thermal_phase_change2d.md) |
-| `species.transport2d` | 재료 영역의 희석 화학종과 질량작용 반응: 화학종별 확산, 상수 속도, 반응 차수와 단위를 대조하는 속도 상수, 표면 반응, 물질 전달과 플럭스; 정상 또는 TR-BDF2; 화학종별 수지(headless) | `species_tubular_reactor` | [화학종 수송](species_transport2d.md) |
+| `species.transport2d` | 재료 영역의 희석 화학종과 질량작용 반응: 화학종별 확산, 상수 속도 또는 문서가 먼저 푸는 Stokes/Navier–Stokes 흐름(한 방향), 반응 차수와 단위를 대조하는 속도 상수, 표면 반응, 물질 전달과 플럭스; 정상 또는 TR-BDF2; 화학종별 수지(headless) | `species_tubular_reactor`, `species_channel_stokes_reactor` | [화학종 수송](species_transport2d.md) |
 | `thermal.steady3d` | 버전 1 형상 블록의 `3d` 구성 요소 하나에서 정상 열전도: 고정 온도와 체적 열원, 나머지 외곽 면은 단열 | — | [3D 정상 열](thermal_steady3d.md) |
 | `thermal.transient3d` | `3d` 구성 요소 하나의 과도 열전도: P1 사면체, 후진 Euler, 명시 시간, 균일 초기 온도와 같은 상수 고정 온도, 내향 열유속, 대류, 선택적 켜짐·꺼짐 구간이 있는 체적 열원 | — | [3D 과도 열](thermal_transient3d.md) |
 
