@@ -402,11 +402,78 @@ class System:
         self.disp_scale = np.where(self.rotational, self.lc, 1.0)
         self.ea_l0 = np.concatenate([self.beams.ea / self.beams.l0 if len(self.beams) else np.zeros(0),
                                      self.bars.ea / self.bars.l0 if len(self.bars) else np.zeros(0)])
+        self._assembly_pattern()
 
-    def evaluate(self, state, tangent=True):
-        """(f_int (size,), K (size, size) dense or None, local results per element kind)."""
+    def _assembly_pattern(self):
+        """Where each entry of the element tangents goes in the free tangent K_ff: dense (nf, nf) up to DENSE_LIMIT
+        free unknowns, else CSC with the pattern fixed here (duplicates summed, in element order either way)."""
+        nf = len(self.free)
+        pos = np.full(self.size, -1)
+        pos[self.free] = np.arange(nf)
+        rows, cols = [], []
+        for idx in ([self.beam_dofs] if len(self.beams) else []) + ([self.bar_dofs] if len(self.bars) else []):
+            m = idx.shape[1]
+            rows.append(np.broadcast_to(idx[:, :, None], (len(idx), m, m)).ravel())
+            cols.append(np.broadcast_to(idx[:, None, :], (len(idx), m, m)).ravel())
+        rows = pos[np.concatenate(rows)] if rows else np.zeros(0, int)
+        cols = pos[np.concatenate(cols)] if cols else np.zeros(0, int)
+        keep = (rows >= 0) & (cols >= 0)
+        self.dense = nf <= DENSE_LIMIT
+        if self.dense:
+            self._bins = nf * nf
+            self._map = np.where(keep, rows * nf + cols, self._bins)
+            return
+        key = cols[keep].astype(np.int64) * nf + rows[keep]          # column-major: CSC order
+        unique, inverse = np.unique(key, return_inverse=True)
+        self._bins = len(unique)
+        self._map = np.full(len(rows), self._bins)
+        self._map[keep] = inverse
+        self._indices = (unique % nf).astype(np.int32)
+        self._indptr = np.zeros(nf + 1, np.int32)
+        np.cumsum(np.bincount(unique // nf, minlength=nf), out=self._indptr[1:])
+
+    def _assemble(self, values):
+        data = np.bincount(self._map, weights=values, minlength=self._bins + 1)[:self._bins]
+        nf = len(self.free)
+        if self.dense:
+            return data.reshape(nf, nf)
+        return sp.csc_matrix((data, self._indices, self._indptr), shape=(nf, nf))
+
+    def free_tangent(self, state):
+        """(f_int (size,), K_ff the tangent on the free unknowns, local results): K_ff dense up to DENSE_LIMIT free
+        unknowns, else sparse (CSC); no dense matrix of the free unknowns is made above the limit."""
         x, rmat = state.x, state.rmat
         f = np.zeros(self.size)
+        local, parts = {}, []
+        if len(self.beams):
+            fb, kb, local["beam"] = beam_forces(self.beams, x, rmat, True)
+            np.add.at(f, self.beam_dofs, fb)
+            parts.append(kb.ravel())
+        if len(self.bars):
+            fr, kr, local["bar"] = bar_forces(self.bars, x, True)
+            np.add.at(f, self.bar_dofs, fr)
+            parts.append(kr.ravel())
+        return f, self._assemble(np.concatenate(parts)), local
+
+    def evaluate(self, state, tangent=True):
+        """(f_int (size,), K (size, size) or None, local results per element kind): K dense when the free tangent is
+        (``free_tangent``), else sparse (CSC). The path uses ``free_tangent``."""
+        x, rmat = state.x, state.rmat
+        f = np.zeros(self.size)
+        if tangent and not self.dense:
+            f, _, local = self.evaluate(state, tangent=False)
+            parts, rows, cols = [], [], []
+            if len(self.beams):
+                parts.append(beam_forces(self.beams, x, rmat, True)[1].ravel())
+                rows.append(np.repeat(self.beam_dofs, 12, axis=1).ravel())
+                cols.append(np.tile(self.beam_dofs, (1, 12)).ravel())
+            if len(self.bars):
+                parts.append(bar_forces(self.bars, x, True)[1].ravel())
+                rows.append(np.repeat(self.bar_dofs, 6, axis=1).ravel())
+                cols.append(np.tile(self.bar_dofs, (1, 6)).ravel())
+            k = sp.csc_matrix((np.concatenate(parts), (np.concatenate(rows), np.concatenate(cols))),
+                              shape=(self.size, self.size))
+            return f, k, local
         k = np.zeros((self.size, self.size)) if tangent else None
         local = {}
         if len(self.beams):
@@ -504,12 +571,13 @@ def factorization_count():
 
 
 class Factor:
-    """LU of the free tangent K_ff (dense to DENSE_LIMIT unknowns, sparse above) and its determinant's sign."""
+    """LU of the free tangent K_ff (dense when K_ff is a dense array, to DENSE_LIMIT unknowns; SuperLU when it is
+    sparse) and its determinant's sign."""
 
     def __init__(self, kff):
         _FACTORIZATIONS[0] += 1
         self.n = kff.shape[0]
-        self.dense = self.n <= DENSE_LIMIT
+        self.dense = not sp.issparse(kff)
         if self.dense:
             self.lu = la.lu_factor(kff, check_finite=False)
             diag = np.diag(self.lu[0])
@@ -518,7 +586,7 @@ class Factor:
             self.smallest_pivot = float(np.min(np.abs(diag))) if self.n else math.inf
             self.sign = int(np.prod(np.sign(diag)) * (-1) ** swaps) if not self.singular else 0
         else:
-            self.lu = spla.splu(sp.csc_matrix(kff))
+            self.lu = spla.splu(kff.tocsc())
             diag = self.lu.U.diagonal()
             self.singular = np.any(diag == 0) or not np.all(np.isfinite(diag))
             self.smallest_pivot = float(np.min(np.abs(diag))) if self.n else math.inf
@@ -548,15 +616,31 @@ def _parity(perm):
     return parity
 
 
+def _dense(k):
+    """A dense copy of a sparse matrix (callers use it only below their dense limits); a dense array as it is."""
+    return k.toarray() if sp.issparse(k) else k
+
+
+def _congruence(k, s):
+    """S K S with S = diag(s), dense or sparse (CSC) as K."""
+    if sp.issparse(k):
+        d = sp.diags(s)
+        return (d @ k @ d).tocsc()
+    return k * s[:, None] * s[None, :]
+
+
 def scaled_symmetric(system, kff):
     """K_s = S (K + Kᵀ)/2 S with S = 1 on translations and 1/L_c on rotations (a congruence: same inertia)."""
     s = system.force_scale[system.free]
-    return 0.5 * (kff + kff.T) * s[:, None] * s[None, :]
+    return _congruence(0.5 * (kff + kff.T), s)
 
 
 def asymmetry(system, kff):
     s = system.force_scale[system.free]
-    ks = kff * s[:, None] * s[None, :]
+    ks = _congruence(kff, s)
+    if sp.issparse(ks):
+        norm = float(spla.norm(ks))
+        return float(spla.norm(ks - ks.T)) / norm if norm > 0 else 0.0
     norm = float(np.linalg.norm(ks))
     return float(np.linalg.norm(ks - ks.T)) / norm if norm > 0 else 0.0
 
@@ -564,10 +648,10 @@ def asymmetry(system, kff):
 def jacobi_scaled(kff):
     """J = S K S with S = |diag K|^(-1/2) (zero where the diagonal is zero): the Jacobi scaling of
     ``galerkin.frame3d``'s mechanism test, with a unit diagonal. Returns (J, s)."""
-    d = np.abs(np.diag(kff))
+    d = np.abs(kff.diagonal())
     s = np.zeros_like(d)
     s[d > 0] = 1.0 / np.sqrt(d[d > 0])
-    return kff * s[:, None] * s[None, :], s
+    return _congruence(kff, s), s
 
 
 #: above DENSE_LIMIT the negative eigenvalues are counted among this many eigenvalues of K_s nearest 0 (``eigsh``)
@@ -586,7 +670,7 @@ def inertia(ksym, dense_limit=None):
         return 0
     if n <= (DENSE_LIMIT if dense_limit is None else dense_limit):
         _FACTORIZATIONS[0] += 1
-        _, d, _ = la.ldl(ksym, lower=True, check_finite=False)
+        _, d, _ = la.ldl(_dense(ksym), lower=True, check_finite=False)
         sub = np.diag(d, -1)
         count, i = 0, 0
         while i < n:
@@ -613,7 +697,7 @@ def smallest_eigenvalue(ksym):
     """The eigenvalue of smallest magnitude of a symmetric matrix (signed)."""
     n = ksym.shape[0]
     if n <= 400:
-        w = la.eigvalsh(ksym, check_finite=False)
+        w = la.eigvalsh(_dense(ksym), check_finite=False)
     else:
         w = spla.eigsh(sp.csc_matrix(ksym), k=min(4, n - 2), sigma=0.0, which="LM",
                        v0=np.random.default_rng(0).standard_normal(n), return_eigenvectors=False,
@@ -674,7 +758,7 @@ class Converged:
 
     def free_factor(self, system):
         if self.factor is None:
-            self.factor = Factor(self.k[np.ix_(system.free, system.free)])
+            self.factor = Factor(self.k)
         return self.factor
 
 
@@ -703,7 +787,7 @@ def newton_load(system, start, load_factor, tol, limit):
     r = f - load_factor * system.q
     history = [system.free_force_norm(r[system.free])]
     for it in range(1, limit + 1):
-        fac = start.free_factor(system) if it == 1 else Factor(k[np.ix_(system.free, system.free)])
+        fac = start.free_factor(system) if it == 1 else Factor(k)
         if fac.singular:
             raise PathError("the tangent is singular")
         delta = np.zeros(system.size)
@@ -713,7 +797,7 @@ def newton_load(system, start, load_factor, tol, limit):
         if max_spin(system, delta) >= SPIN_LIMIT:
             raise PathError("a Newton correction rotates a node by pi or more")
         state = update(system, state, delta)
-        f, k, local = system.evaluate(state)
+        f, k, local = system.free_tangent(state)
         check_local(system, local)
         r = f - load_factor * system.q
         ok, res, floors = _converged(system, state, f, r[system.free], delta[system.free], tol)
@@ -755,7 +839,7 @@ def arc_step(system, start, ds, previous, tol, limit):
     lam = start.load_factor + dlam
     history = []
     for it in range(0, limit + 1):
-        f, k, local = system.evaluate(state)
+        f, k, local = system.free_tangent(state)
         check_local(system, local)
         r = f - lam * system.q
         if it > 0:
@@ -769,7 +853,7 @@ def arc_step(system, start, ds, previous, tol, limit):
             history.append(system.free_force_norm(r[free]))
         if it == limit:
             break
-        fac = Factor(k[np.ix_(free, free)])
+        fac = Factor(k)
         if fac.singular:
             raise PathError("the tangent is singular")
         dur = -fac.solve(r[free])
@@ -801,7 +885,7 @@ def arc_step(system, start, ds, previous, tol, limit):
 
 def indicators(system, conv, enabled):
     """Fill the converged state's negative-eigenvalue count of K_s, the sign of det K and the asymmetry."""
-    kff = conv.k[np.ix_(system.free, system.free)]
+    kff = conv.k
     conv.asymmetry = asymmetry(system, kff)
     if not enabled:
         return
@@ -818,7 +902,7 @@ def check_singular(system, conv):
     from JᵀJ, whose null vectors are K's right null vectors."""
     if system.singular_pivot <= 0.0:
         return
-    kff = conv.k[np.ix_(system.free, system.free)]
+    kff = conv.k
     jac, s = jacobi_scaled(kff)
     pivot = 0.0 if np.any(s == 0) else Factor(jac).smallest_pivot
     if pivot <= system.singular_pivot:
@@ -828,7 +912,7 @@ def check_singular(system, conv):
             why = system.mechanism_message(0.5 * (jac + jac.T))
         else:
             jtj = jac.T @ jac
-            why = system.mechanism_message(jtj / max(float(np.abs(jtj).sum(axis=1).max()), 1e-300))
+            why = system.mechanism_message(jtj / max(float(abs(jtj).sum(axis=1).max()), 1e-300))
         raise StateError(f"the tangent stiffness at the converged state at load factor {conv.load_factor:.9g} is "
                          f"singular by the linear solver's mechanism test ({why}); the path cannot be continued "
                          "from it (the state is in the error's path)")
@@ -864,7 +948,7 @@ def classify(system, conv):
 
 
 def smallest_at(system, conv):
-    return smallest_eigenvalue(scaled_symmetric(system, conv.k[np.ix_(system.free, system.free)]))
+    return smallest_eigenvalue(scaled_symmetric(system, conv.k))
 
 
 #: free unknowns up to which a critical point's crossing eigenpair is taken from a dense eigendecomposition
@@ -873,7 +957,7 @@ CROSSING_LIMIT = 1000
 
 def crossing_eigenpair(system, conv, index):
     """The eigenvalue and unit eigenvector number ``index`` (ascending) of K_s at a converged state."""
-    w, v = la.eigh(scaled_symmetric(system, conv.k[np.ix_(system.free, system.free)]), check_finite=False)
+    w, v = la.eigh(_dense(scaled_symmetric(system, conv.k)), check_finite=False)
     return float(w[index]), v[:, index]
 
 
@@ -949,6 +1033,10 @@ class Run:
             conv.rotvec = np.zeros((system.n, 3))
             self.disagreement.append(False)
         self.records.append(conv)
+        if len(self.records) > 1:
+            # the path goes on from the last state only: the tangent and the factorization of the one before are
+            # released (they are not part of the result)
+            self.records[-2].k = self.records[-2].factor = None
 
 
 def run(system, *, control, load_factors, arc, tol, limit, critical, check_state):
@@ -957,13 +1045,13 @@ def run(system, *, control, load_factors, arc, tol, limit, critical, check_state
     x0 = system.x0.copy()
     quat0 = np.tile([1.0, 0.0, 0.0, 0.0], (system.n, 1))
     s0 = State(x0, quat0)
-    f, k, local = system.evaluate(s0)
+    f, k, local = system.free_tangent(s0)
     c0 = Converged(s0, 0.0, f, k, local, 0, [system.free_force_norm(f[system.free])], system.floors(s0))
     out.append(system, c0)
     system.start = c0
     try:
         if system.mechanism_initial is not None:
-            why = system.mechanism_initial(c0.k[np.ix_(system.free, system.free)])
+            why = system.mechanism_initial(c0.k)
             if why is not None:
                 raise PathError(why)
         indicators(system, c0, critical)

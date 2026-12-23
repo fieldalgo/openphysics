@@ -276,7 +276,10 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
     the mesh.
 - **The tangent** is the consistent derivative of the internal force along spins, with the variation of the
   corotational projector. It is not symmetric away from equilibrium. Newton uses all of it and factors it by LU:
-  dense up to 3000 free unknowns, sparse (`scipy.sparse.linalg.splu`) above.
+  dense up to 3000 free unknowns, sparse (`scipy.sparse.linalg.splu`) above. The element tangents are assembled
+  once into a fixed pattern (duplicates summed in element order): a dense matrix up to 3000 free unknowns, a sparse
+  (CSC) one above, so no dense matrix of the free unknowns is made there. Only the last converged state keeps its
+  tangent and its factorization.
 - **Loads.**
   - **Forces** are dead loads.
   - **Moments** have a fixed global axis. In 3D such a moment does path-dependent work on the spins, so it has no
