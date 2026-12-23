@@ -1067,3 +1067,4 @@ SubproblemFailure = _Failure
 check_positive_scalar = _positive_scalar
 check_load_factors = _load_factors
 solve_damage_subproblem = _solve_d
+flush_step_warnings = _flush_step_warnings
