@@ -36,8 +36,13 @@ __all__ = ["AxisymmetricBoundaryLayerAcousticResult", "AxisymmetricThermoviscous
 #: 1 + alpha^2 c^2 T0 / cp above this with the ideal-gas default alpha = 1/T0 means the fluid is not a gas (a
 #: monatomic gas has 5/3; the margin lets rounded data of one pass)
 LARGEST_GAS_HEAT_CAPACITY_RATIO = 1.70
+#: K; below it a value of ambient_temperature is taken for one in degrees Celsius
+COLDEST_GAS = 60.0
 #: elements per wavelength below which the solves warn: linear pressure, then quadratic pressure
 PRESSURE_ELEMENTS_PER_WAVELENGTH = (10.0, 5.0)
+#: height over the thinner layer of any element reaching within two layers of a wall above which the full solve warns; a
+#: mesh that starts at one layer and grows by 1.5 stays below it
+LARGEST_LAYER_STEP = 2.5
 #: |K| h along a wall above which the full solve warns, K the wavenumber of a channel as narrow as it is there: at 0.3 the
 #: end pressure of a closed 4 um slit, 18 / |K| long, is 0.7 % off, at 0.9 8 %
 LONGEST_CHANNEL_STEP = 0.3
@@ -186,6 +191,9 @@ def _gas(frequency, mass_density, speed_of_sound, dynamic_viscosity, bulk_viscos
                _number("speed_of_sound", speed_of_sound), _number("dynamic_viscosity", dynamic_viscosity),
                0.0 if bulk_viscosity is None else _number("bulk_viscosity", bulk_viscosity, 0.0), _number("thermal_conductivity", thermal_conductivity),
                _number("specific_heat_capacity", specific_heat_capacity), t0, alpha)
+    if t0 < COLDEST_GAS:
+        raise ValueError(f"ambient_temperature is an absolute temperature in K; {t0:g} K is below {COLDEST_GAS:g} K, where this "
+                         "gas model does not hold (was it given in degrees Celsius?)")
     if not given and gas.gamma > LARGEST_GAS_HEAT_CAPACITY_RATIO:
         raise ValueError(f"the ideal-gas default 1/ambient_temperature gives a ratio of specific heats of {gas.gamma:.3g}, "
                          "which no gas has: give isobaric_expansion_coefficient (1/K) for this fluid")
@@ -205,6 +213,20 @@ def _impedances(value):
     return out
 
 
+def _is_zero(value):
+    """Whether a drive is a number or numbers, all 0; anything else is left for the solver to judge."""
+    if isinstance(value, (list, tuple)):
+        return all(_is_zero(v) for v in value)
+    return not callable(value) and np.ndim(value) == 0 and value == 0 or (
+        isinstance(value, np.ndarray) and value.dtype.kind in "iufc" and not np.any(value))
+
+
+def _check_drive(*drives):
+    """A system without a source has the zero solution, which looks like a result."""
+    if all(_is_zero(v) for drive in drives for v in drive.values()):
+        _warn(UserWarning, "nothing drives the gas: no nonzero velocity or pressure is prescribed, so the result is zero")
+
+
 def _check_wavelength(boundary, gas, order):
     needed, longest = PRESSURE_ELEMENTS_PER_WAVELENGTH[order - 1], boundary.longest_edge()
     wavelength = 2 * np.pi * gas.c / gas.omega
@@ -219,6 +241,7 @@ def _solve(mesh, gas, prescribed_velocity=None, prescribed_acoustic_pressure=Non
     velocity = _tag_mapping("prescribed_velocity", prescribed_velocity)
     pressure = _complex_map("prescribed_acoustic_pressure", prescribed_acoustic_pressure)
     impedance = _impedances(specific_acoustic_impedance)
+    _check_drive(velocity, pressure)
     boundary = _Boundary(mesh, axisymmetric, {
         "prescribed_velocity": velocity, "prescribed_acoustic_pressure": pressure,
         "specific_acoustic_impedance": impedance}, slip_walls, adiabatic_walls)
@@ -232,6 +255,11 @@ def _solve(mesh, gas, prescribed_velocity=None, prescribed_acoustic_pressure=Non
         _warn(ThermoviscousResolutionWarning, f"the elements on wall {tag!r} are {coarse[tag]:.3g} times as high as the "
               f"thinner boundary layer, {thinner:.3g} m: the wall losses are not resolved (use at most half a layer at "
               "the wall, growing by at most 1.5 out to five layers)")
+    elif boundary.layer_steps(layered, thinner) > LARGEST_LAYER_STEP * thinner * (1 + 1e-9):
+        step = boundary.layer_steps(layered, thinner) / thinner
+        _warn(ThermoviscousResolutionWarning, f"behind the first elements at the walls, elements inside the boundary layer "
+              f"are up to {step:.3g} times as high as the thinner layer, {thinner:.3g} m: the wall losses are not resolved "
+              "(let heights grow by at most 1.5 from one to the next out to five layers)")
     ends, length = boundary.end_lengths()
     end_ratio = length / thinner
     end_resolution = {tag: float(np.max(end_ratio[at])) for tag, at in boundary.wall_tags(ends).items()}
@@ -315,6 +343,7 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
     velocity = _complex_map("outward_normal_velocity", outward_normal_velocity)
     pressure = _complex_map("prescribed_acoustic_pressure", prescribed_acoustic_pressure)
     impedance = _impedances(specific_acoustic_impedance)
+    _check_drive(velocity, pressure)
     boundary = _Boundary(mesh, axisymmetric, {
         "outward_normal_velocity": velocity, "prescribed_acoustic_pressure": pressure,
         "specific_acoustic_impedance": impedance}, slip_walls, adiabatic_walls)

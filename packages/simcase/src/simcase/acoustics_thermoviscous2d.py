@@ -49,6 +49,8 @@ MAXIMUM_UNKNOWNS = 300_000
 MAXIMUM_SAVED_VALUES = 40_000_000
 #: smallest distance between walls, or radius of curvature, over the thicker layer the wall condition takes
 LEAST_CLEARANCE = 3.0
+#: K; below it an ambient temperature is taken for one in degrees Celsius (the engine's limit)
+COLDEST_GAS = 60.0
 #: 1 + alpha^2 c^2 T0/cp above this with alpha = 1/T0 is no gas (the engine's limit)
 LARGEST_GAS_RATIO = 1.70
 #: relative difference from rho c of the impedance at ``transmission.to`` above which the loss is not the usual one
@@ -170,8 +172,9 @@ def _check_gas(doc, h, p, where):
             _refuse(f"{at}.{key}: must be above 0" if key in GAS_KEYS else f"{at}.{key}: must not be negative",
                     f"{at}.{key}", "E-DOMAIN")
     t0 = float(p["ambient_temperature"])
-    if not t0 > 0:
-        _refuse("ambient_temperature must be above 0 K", f"{common.entry(doc)[2]}.ambient_temperature", "E-DOMAIN")
+    if not t0 >= COLDEST_GAS:
+        _refuse(f"ambient_temperature is an absolute temperature; {t0:g} K is below {COLDEST_GAS:g} K, where this gas model does "
+                "not hold (was it meant in degC?)", f"{common.entry(doc)[2]}.ambient_temperature", "E-DOMAIN")
     ratio = 1 + record["speed_of_sound"] ** 2 / (record["specific_heat_capacity"] * t0)
     if record.get("isobaric_expansion_coefficient") is None and ratio > LARGEST_GAS_RATIO:
         _refuse(f"{at}.isobaric_expansion_coefficient: the ideal gas's 1/T0 gives a ratio of specific heats of {ratio:.3g}, "

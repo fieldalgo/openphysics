@@ -9,13 +9,14 @@ temperature, P1 pressure) and ``solve_layer`` the P2 Helmholtz equation with the
 The full system is complex symmetric: momentum is tested with v, continuity with -q and the energy equation with
 -theta / T0. Powers are written with real and imaginary parts, x_r . A x_r + x_i . A x_i, for real symmetric A.
 """
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 import warnings
 
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
+from scipy.spatial import cKDTree
 from scipy.special import jve
 
 from . import _p2_geometry as _p2
@@ -27,6 +28,7 @@ from .mesh import Mesh
 UNTAGGED = "untagged"           # the key of exterior edges on no named wall tag in the per-wall results
 CORNER_TURN = np.pi / 6         # wall edges that turn by more than this meet at a corner, not on a curve
 AXIS_TOLERANCE = 1e-12           # a node within this share of the largest r lies on the axis (as in axisymmetric_tm0)
+LAYER_SAMPLES = 200_000         # most sample points of ``Boundary.layer_steps``
 _HOOP_RULE = 12                 # Gauss-Duffy rule of the 1/r integrals, collapsed at the vertex of smallest r
 _REFINEMENT_STEPS = 2
 # Always on; the registered error injections of the tests turn them off, and each must break a gate.
@@ -111,10 +113,9 @@ class Boundary:
         for name, mapping in conditions.items():
             for tag in mapping:
                 self.groups[name, tag] = self._claim(name, tag)
-        if isinstance(slip_walls, str):
-            raise TypeError("slip_walls must be a sequence of boundary tags, not a string")
-        if isinstance(adiabatic_walls, str):
-            raise TypeError("adiabatic_walls must be a sequence of boundary tags, not a string")
+        for name, tags in (("slip_walls", slip_walls), ("adiabatic_walls", adiabatic_walls)):
+            if isinstance(tags, str) or not isinstance(tags, Iterable):
+                raise TypeError(f"{name} must be a sequence of boundary tags, such as ('top',); got {tags!r}")
         for tag in slip_walls:
             index = self._claim("slip_walls", tag)
             if np.any(np.min(np.abs(self.normal[index]), axis=1) > 1e-12):
@@ -204,6 +205,25 @@ class Boundary:
         touched[self.edges[open_ends]] = True
         index = self.wall[touched[self.edges[self.wall]].any(axis=1)]
         return index, self.length[index]
+
+    def layer_steps(self, index, thickness, within=2.0):
+        """The largest extent, away from the edges ``index``, of the triangles that reach closer to them than ``within``
+        times ``thickness``: the element heights inside the boundary layer, not at the wall alone."""
+        if not len(index):
+            return 0.0
+        a, d = self.p[self.edges[index, 0]], self.p[self.edges[index, 1]] - self.p[self.edges[index, 0]]
+        count = np.maximum(1, np.ceil(2 * self.length[index] / thickness)).astype(int)
+        count = np.minimum(count, max(1, LAYER_SAMPLES // len(index)))
+        which = np.repeat(np.arange(len(index)), count + 1)
+        share = np.concatenate([np.linspace(0.0, 1.0, n + 1) for n in count.tolist()])
+        samples = a[which] + share[:, None] * d[which]
+        # the nearest sample names the edge; the distance is then exact, to that edge's segment
+        near = which[cKDTree(samples).query(self.p)[1]]
+        along = np.clip(np.einsum("ij,ij->i", self.p - a[near], d[near]) / self.length[index][near] ** 2, 0.0, 1.0)
+        distance = np.linalg.norm(self.p - a[near] - along[:, None] * d[near], axis=1)[self.t]
+        low = distance.min(axis=1)
+        inside = low < within * thickness
+        return float(np.max((distance.max(axis=1) - low)[inside], initial=0.0))
 
     def longest_edge(self):
         d = self.p[self.space.edges[:, 1]] - self.p[self.space.edges[:, 0]]
