@@ -14,7 +14,7 @@
   - An IGES import refused because the part does not close at the resolution the file states (`CAD_IMPORT` `invalid` or `open`) ends its message with: "The IGES file is read at the resolution it states; the same part saved as a STEP file, which keeps its system's own tolerances, may read where this file does not." (contract version 16 section 4.6, Q13: the worker does not widen the resolution).
   - A solid the kernel's check fails ("needs repair before it can be modelled") is listed with `"measure_reliable": false`, closed or not, from the import report's issue for its item rather than the warning's text: on third-party IGES files only such solids read with their areas right and their volumes off. A solid that passes says `true`.
   - Measured on IGES written from NIST CTC-01, CTC-05 and FTC-11 by the kernel's and cadmpeg's IGES writers: volumes and areas agree with the STEP read within 1.3e-12 and 8.2e-8. These are the kernel's measures; the worker's validity check still refuses cadmpeg's CTC-05 file and the kernel writer's CTC-01 file as `invalid`. Without the conic forms, the cadmpeg file of CTC-01 read 125 of its 139 faces.
-  - Studio reads IGES files through File › Import CAD file… (track D), as contract version 16 section 4.6 has it.
+  - Studio reads IGES files through File › Import CAD file…, as contract version 16 section 4.6 has it.
 
 ## 한국어
 
@@ -30,4 +30,4 @@
   - 파일이 적은 해상도에서 부품이 닫히지 않아 IGES 가져오기가 거부되면(`CAD_IMPORT` `invalid` 또는 `open`), 메시지 끝에 "The IGES file is read at the resolution it states; the same part saved as a STEP file, which keeps its system's own tolerances, may read where this file does not."를 붙입니다(계약 버전 16 4.6절, Q13: 작업기는 해상도를 넓히지 않음).
   - 커널의 검사가 실패한 솔리드("needs repair before it can be modelled")는 닫혀 있어도 `"measure_reliable": false`로 나열합니다. 가져오기 보고서에서 그 솔리드 항목의 문제를 보고 정하며, 경고 문장으로 정하지 않습니다. 제3자 IGES 파일에서는 그런 솔리드만 면적은 맞고 부피가 틀렸습니다. 검사를 통과한 솔리드는 `true`입니다.
   - 커널과 cadmpeg의 IGES 작성기로 NIST CTC-01, CTC-05, FTC-11을 쓴 IGES에서 쟀습니다. 부피와 면적이 STEP 읽기와 1.3e-12, 8.2e-8 안에서 맞습니다. 이는 커널의 측정이며, 작업기의 유효성 검사는 cadmpeg의 CTC-05 파일과 커널 작성기의 CTC-01 파일을 여전히 `invalid`로 거부합니다. 원뿔 곡선 form을 고치지 않으면 CTC-01의 cadmpeg 파일은 139면 중 125면만 읽혔습니다.
-  - Studio는 파일 › CAD 파일 가져오기…로 IGES 파일을 읽습니다(갈래 D). 계약 버전 16 4.6절이 정한 대로입니다.
+  - Studio는 파일 › CAD 파일 가져오기…로 IGES 파일을 읽습니다. 계약 버전 16 4.6절이 정한 대로입니다.
