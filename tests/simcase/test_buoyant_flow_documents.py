@@ -378,6 +378,27 @@ def test_review_2_a_fluid_heated_from_below_at_rest_above_onset_is_warned():
     assert "W-REST-ABOVE-ONSET" in [d.code for d in result.warnings], [d.code for d in result.warnings]
 
 
+def test_kind_review_7_the_rest_warning_says_what_a_document_can_do():
+    # the engine's recipe ends in initial=, which no document key gives
+    tree = with_(CAVITY, "physics.convection.prescribed_temperature", {"bottom": "298.15 K", "top": "288.15 K"})
+    result = run(with_(tree, "mesh.element_size", "6.25 mm"))
+    (text,) = [d.message for d in result.warnings if d.code == "W-REST-ABOVE-ONSET"]
+    assert "A document has no initial state" in text and "solve_buoyant_flow" in text, text
+    assert "pass that result as initial=" not in text
+
+
+def test_kind_review_7_adjacent_walls_at_different_temperatures_are_refused_as_the_page_says():
+    tree = with_(CAVITY, "physics.convection.prescribed_temperature", {"left": "298.15 K", "bottom": "288.15 K"})
+    error = refusal(with_(tree, "mesh.element_size", "12.5 mm"))
+    assert ("E-CONTRACT", "physics.convection.prescribed_temperature.bottom") in codes_of(error), codes_of(error)
+    assert "corner" in str(error)
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    for page in ("docs/packages/simcase/buoyant_flow.md", "docs/locales/ko/pages/packages/simcase/buoyant_flow.md"):
+        assert "`W-REST-ABOVE-ONSET`" in (root / page).read_text(encoding="utf-8")
+        assert "adjacent-walls" in (root / page).read_text(encoding="utf-8"), page
+
+
 def test_review_4_fluid_entering_without_a_temperature_is_warned():
     # the top is open (a zero traction): fluid enters there, and the top has no prescribed temperature
     tree = copy.deepcopy(CAVITY)
