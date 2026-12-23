@@ -21,8 +21,14 @@ CORNER = np.pi / 6
 
 #: the largest relative residual of a probe solve with which the factors of a symmetric order are used
 SOUND = 1e-6
-#: the largest relative change that one more round of refinement may make to an answer from factors with pivoting
-SETTLED = 1e-6
+#: corrections stop when the last one was smaller than this part of the answer
+ENOUGH = 1e-10
+#: ... or when this many in a row were no smaller than the smallest
+PATIENCE = 6
+#: ... or after this many
+ROUNDS = 40
+#: the largest last correction, as a part of the answer, with which an answer is given
+SETTLED = 1e-4
 
 # three-point edge-midpoint rule (degree 2) and seven-point rule (degree 5), barycentric
 MID_RULE = (np.array([[0.0, 0.5, 0.5], [0.5, 0.0, 0.5], [0.5, 0.5, 0.0]]), np.full(3, 1.0 / 3.0))
@@ -294,18 +300,80 @@ def compensated_residual(matrix, x, rhs):
     return s + c
 
 
-def solve_refined(matrix, rhs):
-    """The solution of a symmetric positive definite system, refined (``refine``).
+def strain_forces(geo, bending, shear, *, membrane=None, coupling=None, drilling=None):
+    """``forces(u)``: (T, n) element forces K_e u_e of (T, n) element unknowns, through the strains.
+
+    The unknowns are [w (3), beta (12)], then [in-plane displacement (12)] with ``membrane``, then [rotation about the
+    normal (6)] with ``drilling``: 15, 27 or 33. The section matrices are per triangle, (T, 3, 3) and (T, 2, 2) (T may be 1);
+    ``drilling`` (T,) is that penalty's modulus. N = A e - B k and M = B e - D k as in galerkin.laminated_plate.
+
+    The curvature and the shear strain of a thin plate are small differences of large deflections and rotations. The entries
+    of the element stiffness are rounded before those differences are formed, which moves the answer by about
+    1e-16 (span/thickness)^2; here the motion that strains nothing cancels first, so plain double precision is enough."""
+    lam, wq = MID_RULE
+    area = geo.area
+    bb = bending_operator(geo.p2_gradients(lam))                                # (T, 3, 3, 12)
+    bs = shear_operator(geo)                                                     # (T, 3, 15)
+    nw = geo.whitney(lam)
+    mw = np.einsum("q,tqac,tcd,tqbd->tab", wq, nw, np.broadcast_to(shear, (len(area), 2, 2)), nw, optimize=True)
+    mw *= area[:, None, None]
+    weight = area[:, None] * wq                                                  # (T, Q)
+
+    def section(matrix):
+        return np.broadcast_to(matrix, (len(area), 3, 3))
+
+    bending = section(bending)
+    if membrane is not None:
+        membrane = section(membrane)
+        coupling = None if coupling is None else section(coupling)
+    if drilling is not None:
+        l7, w7 = SEVEN_RULE
+        grads = geo.p2_gradients(l7)
+        nfun = np.concatenate([l7 * (2 * l7 - 1), 4 * l7[:, [1, 2, 0]] * l7[:, [2, 0, 1]]], axis=1)
+        bd = np.zeros((len(area), len(w7), 18))
+        bd[:, :, :6] = 0.5 * grads[..., 1]
+        bd[:, :, 6:12] = -0.5 * grads[..., 0]
+        bd[:, :, 12:] = nfun
+        penalty = (drilling * area)[:, None] * w7
+
+    def forces(u):
+        out = np.zeros_like(u)
+        k = np.einsum("tqai,ti->tqa", bb, u[:, 3:15])
+        moment = np.einsum("tab,tqb->tqa", bending, k)
+        if membrane is not None:
+            e = np.einsum("tqai,ti->tqa", bb, u[:, 15:27])
+            normal = np.einsum("tab,tqb->tqa", membrane, e)
+            if coupling is not None:
+                moment -= np.einsum("tab,tqb->tqa", coupling, e)
+                normal -= np.einsum("tab,tqb->tqa", coupling, k)
+            out[:, 15:27] = np.einsum("tqai,tqa->ti", bb, normal * weight[..., None])
+        out[:, 3:15] = np.einsum("tqai,tqa->ti", bb, moment * weight[..., None])
+        gap = np.einsum("tai,ti->ta", bs, u[:, :15])
+        out[:, :15] += np.einsum("tai,ta->ti", bs, np.einsum("tab,tb->ta", mw, gap))
+        if drilling is not None:
+            spin = np.einsum("tqi,ti->tq", bd, u[:, 15:33])
+            out[:, 15:33] += np.einsum("tqi,tq->ti", bd, spin * penalty)
+        return out
+
+    return forces
+
+
+def element_unknowns(dofs, x, low, translations):
+    """(T, n) element values of x + low, each translation (a slice of the element's unknowns) counted from its first node: a
+    displacement common to the element strains nothing, and its rounding would."""
+    u, fine = x[dofs], low[dofs]
+    for part in translations:
+        u[:, part] = (u[:, part] - u[:, part][:, :1]) + (fine[:, part] - fine[:, part][:, :1])
+        fine[:, part] = 0.0
+    return u + fine
+
+
+def positive_solver(matrix):
+    """``solve(rhs)`` from the factors of a symmetric positive definite matrix.
 
     The factors are taken in a symmetric order, which fills in less than the default one, after the diagonal is scaled to
     one, so that deflections and rotations are alike at any length. When they cannot be trusted the matrix is
-    factorized with pivoting (``solve_pivoted``).
-
-    The transverse shear strain is a near-cancellation of beta and grad w for thin plates, so its
-    rounding error grows like (span/thickness)^2. Refinement with a working-precision residual leaves an
-    error of that size that depends on the BLAS kernel (about 1e-10 of the rotation at span/thickness
-    1000); the compensated residual takes it to the error of the assembled system itself.
-    """
+    factorized with pivoting (``pivoted_solver``)."""
     diagonal = matrix.diagonal()
     scale = 1.0 / np.sqrt(np.where(diagonal > 0.0, diagonal, 1.0))
     scaling = sp.diags(scale)
@@ -313,27 +381,47 @@ def solve_refined(matrix, rhs):
     factored = symmetric_factor(0.5 * (scaled + scaled.T), SOUND)
     del scaled
     if factored is None or factored[1]:
-        return solve_pivoted(matrix, rhs, scale, len(rhs), "plate")
+        return pivoted_solver(matrix, scale)
     lu = factored[0]
-    return refine(lambda b: scale * lu.solve(scale * b), matrix, rhs)
+    return lambda b: scale * lu.solve(scale * b)
 
 
-def solve_pivoted(matrix, rhs, scale, size, what):
-    """The refined solution from the factors of diag(scale) matrix diag(scale) with pivoting. Unscaled, the stiffness of a
-    rotation is so much smaller than that of a displacement at small lengths that the pivots would lose it. ValueError
-    when the first ``size`` unknowns, those of the ``what``, still do not settle."""
+def pivoted_solver(matrix, scale):
+    """``solve(rhs)`` from the factors of diag(scale) matrix diag(scale) with pivoting. Unscaled, the stiffness of a
+    rotation is so much smaller than that of a displacement at small lengths that the pivots would lose it."""
     scaling = sp.diags(scale)
     lu = spla.splu((scaling @ matrix @ scaling).tocsc())
+    return lambda b: scale * lu.solve(scale * b)
 
-    def solve(b):
-        return scale * lu.solve(scale * b)
 
-    x = refine(solve, matrix, rhs)
-    left = solve(compensated_residual(matrix, x, rhs))                          # what one more round would change
-    if not np.linalg.norm((left / scale)[:size]) <= SETTLED * np.linalg.norm((x / scale)[:size]):
+def settle(solve, rhs, residual, weight, what):
+    """``(x, low, estimate)``: solve(rhs) corrected by ``solve(residual(x, low))`` until the correction is below ENOUGH or
+    stops falling, and the size of the last correction, which estimates what rounding still leaves. The answer is
+    x + low, ``low`` holding what does not fit into the digits of x.
+
+    Sizes are norms of ``weight`` times the unknowns, relative to the answer: the weights make deflections and rotations
+    comparable. ``residual`` goes through the strains (``strain_forces``), so the corrections remove the rounding of the
+    stored stiffness, however large, as long as its factors are any guide. ValueError when they are not."""
+    x = solve(rhs)
+    low = np.zeros_like(x)
+    best, estimate, since = (x, low), np.inf, 0
+    for _ in range(ROUNDS):
+        dx = solve(residual(x, low))
+        x, low = _two_sum(x, low + dx)
+        size, change = np.linalg.norm(weight * x), np.linalg.norm(weight * dx)
+        if not np.isfinite(change):
+            break
+        change = float(change / size) if size > 0.0 else 0.0 if change == 0.0 else np.inf
+        if change < estimate:
+            best, estimate, since = (x, low), change, 0
+        else:
+            since += 1
+        if estimate <= ENOUGH or since == PATIENCE:
+            break
+    if not estimate <= SETTLED:
         raise ValueError(f"the {what} equations are too ill-conditioned to solve in double precision: the answer changes with "
                          f"every round of refinement. The {what} is very thin for its size; use a larger thickness")
-    return x
+    return (*best, estimate)
 
 
 def symmetric_factor(matrix, trusted):

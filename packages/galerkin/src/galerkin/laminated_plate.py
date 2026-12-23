@@ -37,7 +37,7 @@ from .core.checks import contains_live
 from . import _laminate_common
 from ._public import ResultSurface, refuse_text
 from ._plate_common import (CORNER, MID_RULE, SEVEN_RULE, SUPPORTS, PlateGeometry, bending_operator,
-                            plate_constraints, pressure_load, shear_operator, solve_refined, tag_edges)
+                            element_unknowns, plate_constraints, positive_solver, pressure_load, settle, shear_operator, strain_forces, tag_edges)
 
 __all__ = ["SUPPORTS", "MEMBRANE_SUPPORTS", "HELD_COMPONENTS", "IsotropicPly", "OrthotropicPly",
            "LaminateStiffness", "laminate_stiffness", "LaminatedPlateResult", "solve_laminated_plate"]
@@ -161,12 +161,14 @@ class LaminatedPlateResult(ResultSurface):
     [N_xx, N_yy, N_xy] (N/m), moment_per_width [M_xx, M_yy, M_xy] (N m/m), shear_force_per_width
     [Q_x, Q_y] (N/m) and transverse_shear_strain (gamma_xz, gamma_yz). applied_force and reaction_force
     (N,) are the vertical nodal forces (N). strain_energy is 1/2 u.K.u (J), the mechanical quadratic
-    form; with a temperature load it does not include the thermal terms.
+    form; with a temperature load it does not include the thermal terms. rounding_error_estimate as in
+    galerkin.mindlin_plate.
     """
     UNITS = MappingProxyType({"deflection": "m", "rotation": "rad", "displacement": "m", "curvature": "1/m",
                               "strain": "1", "membrane_force_per_width": "N/m", "moment_per_width": "N",
                               "shear_force_per_width": "N/m", "transverse_shear_strain": "1",
-                              "applied_force": "N", "reaction_force": "N", "strain_energy": "J"})
+                              "applied_force": "N", "reaction_force": "N", "strain_energy": "J",
+                              "rounding_error_estimate": "1"})
     BASIS = "3d"
     PER_DEPTH_KIND = "forces"
 
@@ -183,6 +185,7 @@ class LaminatedPlateResult(ResultSurface):
     applied_force: np.ndarray
     reaction_force: np.ndarray
     strain_energy: float
+    rounding_error_estimate: float
 
 
 def _field_at(geo, value, name, lam):
@@ -461,17 +464,39 @@ def solve_laminated_plate(mesh, *, layers, shear_correction_factor=5.0 / 6.0, ga
     free = np.setdiff1d(np.arange(ndof), held_dofs)
     a_sol = np.zeros(ndof)
     a_sol[held_dofs] = vals
-    a_sol[free] = solve_refined(kr[free][:, free].tocsc(), fr[free] - kr[free][:, held_dofs] @ vals)
-    u = tr @ a_sol
+    element = strain_forces(geo, d_mat[None], s_mat[None], membrane=a_mat[None] if membrane else None,
+                            coupling=b_mat[None] if membrane else None)
+
+    translations = (slice(0, 3), slice(15, 21), slice(21, 27)) if membrane else (slice(0, 3),)
+
+    def unknowns(x, low):
+        """All unknowns of the free ones, and the element's own."""
+        fine = np.zeros(ndof)
+        a_sol[free], fine[free] = x, low
+        v = tr @ a_sol
+        return v, element_unknowns(ldofs, v, tr @ fine, translations)
+
+    def forces(ue):
+        out = np.zeros(ndof)
+        np.add.at(out, ldofs, element(ue))
+        return out
+
+    def residual(x, low):
+        return (tr.T @ (load - forces(unknowns(x, low)[1])))[free]
+
+    weight = np.ones(ndof)
+    weight[n:n + 2 * np2] = np.ptp(geo.nodes, axis=0).max()
+    solve = positive_solver(kr[free][:, free].tocsc())
+    x, low, estimate = settle(solve, fr[free] - kr[free][:, held_dofs] @ vals, residual, weight[free], "plate")
+    u, ue = unknowns(x, low)
     if not np.all(np.isfinite(u)):
         raise ValueError("the plate solve produced non-finite values")
-    residual = stiffness @ u - load
+    internal = forces(ue)
     reaction = np.zeros(n)
     held_w = held_dofs[held_dofs < n]
-    reaction[held_w] = residual[held_w]
+    reaction[held_w] = internal[held_w] - load[held_w]
 
     # element results at the centroid
-    ue = u[ldofs]
     centroid = np.full((1, 3), 1.0 / 3.0)
     bc = bending_operator(geo.p2_gradients(centroid))[:, 0]                # (T, 3, 12)
     kv = np.einsum("tai,ti->ta", bc, ue[:, 3:15])
@@ -488,6 +513,6 @@ def solve_laminated_plate(mesh, *, layers, shear_correction_factor=5.0 / 6.0, ga
     beta = np.stack([u[n:n + np2], u[n + np2:n + 2 * np2]], axis=1)
     disp = np.stack([u[ux0:ux0 + np2], u[uy0:uy0 + np2]], axis=1) if membrane else np.zeros((np2, 2))
     half = np.array([1.0, 1.0, 0.5])
-    energy = 0.5 * float(u @ (stiffness @ u))
+    energy = 0.5 * float(u @ internal)
     return LaminatedPlateResult(w, beta, disp, geo.edges.copy(), kv * half, ev * half, nres, mres,
-                                gamma @ s_mat.T, gamma, load[:n].copy(), reaction, energy)
+                                gamma @ s_mat.T, gamma, load[:n].copy(), reaction, energy, estimate)

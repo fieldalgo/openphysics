@@ -879,7 +879,8 @@ class ShellRunResult:
                 "maximum_displacement": vo(self.peak(), "maximum_displacement"),
                 # a component below 1e-9 of the forces' size is round-off
                 "reaction_force_total": [float(v) if abs(v) > 1e-9 * self.force_size() else 0.0
-                                         for v in np.atleast_1d(self.reaction_total())]}
+                                         for v in np.atleast_1d(self.reaction_total())],
+                "rounding_error_estimate": float(s.rounding_error_estimate)}
 
     def summary(self) -> dict:
         from . import results_common

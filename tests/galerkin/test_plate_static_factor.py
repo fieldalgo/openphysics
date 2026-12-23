@@ -39,13 +39,13 @@ def differ(a, b):
 @pytest.fixture
 def pivoted(monkeypatch):
     """Counts the solves that needed pivoting."""
-    original, calls = common.solve_pivoted, []
+    original, calls = common.pivoted_solver, []
 
     def spy(*args):
-        calls.append(args[-1])
+        calls.append(1)
         return original(*args)
 
-    monkeypatch.setattr(common, "solve_pivoted", spy)
+    monkeypatch.setattr(common, "pivoted_solver", spy)
     return calls
 
 
