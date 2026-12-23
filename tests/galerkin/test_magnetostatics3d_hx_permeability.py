@@ -86,6 +86,9 @@ def test_a_direct_solve_lost_to_rounding_is_refused(tree):
     advice = 'relative_permeability or take tree="bfs"$' if tree == "dfs" else "relative_permeability$"
     with pytest.raises(ValueError, match=r"span a factor of 1e\+1[24], and its correction was .*" + advice):
         solve_magnetostatics_3d(**problem(1e12 if tree == "dfs" else 1e14), tree=tree)
+    if tree == "dfs":                       # a tiny permeability, as of a superconductor, beside 1: the largest is not at fault
+        with pytest.raises(ValueError, match="bring closer together the values of relative_permeability"):
+            solve_magnetostatics_3d(**problem(1e-12), tree=tree)
 
 
 def thin_gap():
