@@ -950,9 +950,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # 22 until then.
     # W-CONTACT-RESOLUTION and W-CONTACT-STEP of mechanics.explicit_dynamics3d (the engine's contact warnings at the
     # document's paths): 124 and 49 until then.
-    assert len(codes) == 126
+    # W-EXPLICIT-PLASTIC-SHOCK of mechanics.explicit_dynamics3d (a velocity step above the Hugoniot elastic limit's
+    # particle velocity in a J2 plasticity run): 126 and 51 until then.
+    assert len(codes) == 127
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 51
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 52
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 23
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -2442,7 +2444,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("result",), name
     # explicit-dynamics J2 plasticity adds the four bases of EXPLICIT_PLASTICITY_MENUS, and equivalent_plastic_strain
     # gains the api place (the strain column of TabularHardening): 659 and 851 until then.
-    assert units.quantity("equivalent_plastic_strain").places == ("api", "result")
+    # simcase's mechanics.explicit_dynamics3d documents read a material's J2 hardening: equivalent_plastic_strain,
+    # flow_stress (its flow_stress_table), saturation_stress and saturation_rate gain the material place ("api",
+    # "result" and "api" until then).
+    assert units.quantity("equivalent_plastic_strain").places == ("material", "api", "result")
+    for name in ("flow_stress", "saturation_stress", "saturation_rate"):
+        assert units.quantity(name).places == ("material", "api"), name
     # galerkin.thermoviscous_acoustics adds bulk_viscosity (material, api) and ten results: 660 and 852 until then.
     # galerkin.thermoviscous_acoustics adds bulk_viscosity (material, api) and fifteen results: 660 and 852 until then.
     # simcase's fsi.steady2d and fsi.transient2d documents add kinetic_energy_per_depth, kinetic_energy_flux_per_depth
