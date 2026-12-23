@@ -1243,6 +1243,7 @@
     "tests/simcase/test_studio_optical_failure_diagnostics.py": 0.0,
     "tests/simcase/test_studio_optical_job_cache.py": 1.3,
     "tests/simcase/test_studio_physics2d.py": 162.2,
+    "tests/simcase/test_studio_tracing.py": 25.0,
     "tests/simcase/test_studio_project_file.py": 0.0,
     "tests/simcase/test_studio_providers.py": 1.9,
     "tests/simcase/test_studio_rectangle_invariants.py": 1.1,

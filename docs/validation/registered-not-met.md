@@ -2007,6 +2007,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "u_y and the pressure are exactly zero in the closed form and the record holds round-off only"
   - **Next action:** not documented
   - **Impact:** Experimental model workspace: not established: "the Couette record fixture against its float32 maps within 1e-6"
+- **Item** ([Particles and rays](../packages/simcase/workspace.md#particles-and-rays)): Registered, not met (2026-12-23): one move of the time slider within 100 ms (median) with 400,000 points drawn, on that machine. Seven sessions of 21 moves gave medians of 76 to 108 ms, two of them above 100 ms, and single moves up to 215 ms. Drawing the lines without a graphics card takes most of it; not measured with one.
+  - **Cause:** "Drawing the lines without a graphics card takes most of it"
+  - **Next action:** not documented
+  - **Impact:** Experimental model workspace: not established: "one move of the time slider within 100 ms (median) with 400,000 points drawn"
 
 ## docs
 

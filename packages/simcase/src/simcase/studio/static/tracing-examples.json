@@ -1,0 +1,478 @@
+[
+ {
+  "name": "tracing_electron_gap",
+  "title": "Electrons between two plates",
+  "document": {
+   "openphysics": "0.3",
+   "name": "Electrons between two plates",
+   "geometry": {
+    "version": 1,
+    "components": {
+     "gap": {
+      "dimension": "3d",
+      "length_unit": "mm",
+      "domain": {
+       "xmin": 0,
+       "xmax": 10,
+       "ymin": 0,
+       "ymax": 10,
+       "zmin": 0,
+       "zmax": 10
+      },
+      "background": {
+       "material": null
+      },
+      "features": [
+       {
+        "name": "stack",
+        "type": "layers",
+        "z0": 0,
+        "layers": [
+         {
+          "name": "vacuum",
+          "thickness": 10,
+          "material": "physmat:vacuum"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "physics": {
+    "beam": {
+     "type": "em.charged_particles3d",
+     "prescribed_electric_potential": {
+      "z0": "0 V",
+      "z1": "100 V"
+     },
+     "releases": {
+      "cathode": {
+       "grid": {
+        "origin": [
+         "2 mm",
+         "2 mm",
+         "1 um"
+        ],
+        "first_edge": [
+         "6 mm",
+         "0 mm",
+         "0 mm"
+        ],
+        "second_edge": [
+         "0 mm",
+         "6 mm",
+         "0 mm"
+        ],
+        "counts": [
+         4,
+         4
+        ]
+       },
+       "initial_velocity": [
+        "0 m/s",
+        "0 m/s",
+        "0 m/s"
+       ],
+       "particle_charge": "-1.602176634e-19 C",
+       "particle_mass": "9.1093837139e-31 kg"
+      }
+     },
+     "wall_actions": {
+      "z1": "stop"
+     },
+     "steps_per_interval": 400
+    }
+   },
+   "mesh": {
+    "element_size": "2.5 mm"
+   },
+   "study": {
+    "type": "transient",
+    "time": {
+     "unit": "ns",
+     "values": [
+      0.0,
+      1.0,
+      2.0,
+      3.0,
+      4.0,
+      5.0
+     ]
+    }
+   },
+   "results": {
+    "save_fields": true,
+    "plots": false
+   }
+  }
+ },
+ {
+  "name": "tracing_proton_cyclotron",
+  "title": "Protons turning in a uniform magnetic field",
+  "document": {
+   "openphysics": "0.3",
+   "name": "Protons turning in a uniform magnetic field",
+   "geometry": {
+    "version": 1,
+    "components": {
+     "chamber": {
+      "dimension": "3d",
+      "length_unit": "mm",
+      "domain": {
+       "xmin": 0,
+       "xmax": 40,
+       "ymin": 0,
+       "ymax": 40,
+       "zmin": 0,
+       "zmax": 20
+      },
+      "background": {
+       "material": null
+      },
+      "features": [
+       {
+        "name": "stack",
+        "type": "layers",
+        "z0": 0,
+        "layers": [
+         {
+          "name": "vacuum",
+          "thickness": 20,
+          "material": "physmat:vacuum"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "physics": {
+    "orbit": {
+     "type": "em.charged_particles3d",
+     "magnetic_flux_density": [
+      "0 T",
+      "0 T",
+      "0.1 T"
+     ],
+     "releases": {
+      "source": {
+       "position": [
+        [
+         "20 mm",
+         "30 mm",
+         "5 mm"
+        ]
+       ],
+       "initial_velocity": [
+        "1e5 m/s",
+        "0 m/s",
+        "0 m/s"
+       ],
+       "particle_charge": "1.602176634e-19 C",
+       "particle_mass": "1.67262192595e-27 kg"
+      }
+     },
+     "steps_per_interval": 20
+    }
+   },
+   "mesh": {
+    "element_size": "10 mm"
+   },
+   "study": {
+    "type": "transient",
+    "time": {
+     "unit": "us",
+     "values": [
+      0.0,
+      0.05,
+      0.1,
+      0.15,
+      0.2,
+      0.25,
+      0.3,
+      0.35,
+      0.4,
+      0.45,
+      0.5,
+      0.55,
+      0.6,
+      0.65,
+      0.7,
+      0.75,
+      0.8,
+      0.85,
+      0.9,
+      0.95,
+      1.0,
+      1.05,
+      1.1,
+      1.15,
+      1.2,
+      1.25,
+      1.3,
+      1.35,
+      1.4,
+      1.45,
+      1.5,
+      1.55,
+      1.6,
+      1.65,
+      1.7,
+      1.75,
+      1.8,
+      1.85,
+      1.9,
+      1.95,
+      2.0
+     ]
+    }
+   },
+   "results": {
+    "save_fields": true,
+    "plots": false
+   }
+  }
+ },
+ {
+  "name": "tracing_settling_duct",
+  "title": "Glass beads settling in a duct flow",
+  "document": {
+   "openphysics": "0.3",
+   "name": "Glass beads settling in a duct flow",
+   "geometry": {
+    "version": 1,
+    "components": {
+     "duct": {
+      "dimension": "3d",
+      "length_unit": "mm",
+      "domain": {
+       "xmin": 0,
+       "xmax": 1,
+       "ymin": 0,
+       "ymax": 1,
+       "zmin": 0,
+       "zmax": 4
+      },
+      "background": {
+       "material": null
+      },
+      "features": [
+       {
+        "name": "stack",
+        "type": "layers",
+        "z0": 0,
+        "layers": [
+         {
+          "name": "water",
+          "thickness": 4,
+          "material": "water"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "materials": {
+    "water": {
+     "dynamic_viscosity": "1e-3 Pa s",
+     "mass_density": "1000 kg/m^3",
+     "source": "document value"
+    }
+   },
+   "physics": {
+    "beads": {
+     "type": "flow.particles3d",
+     "flow_model": "stokes",
+     "prescribed_velocity": {
+      "z0": [
+       "0 m/s",
+       "0 m/s",
+       "2 mm/s"
+      ],
+      "left": [
+       "0 m/s",
+       "0 m/s",
+       "0 m/s"
+      ],
+      "right": [
+       "0 m/s",
+       "0 m/s",
+       "0 m/s"
+      ],
+      "bottom": [
+       "0 m/s",
+       "0 m/s",
+       "0 m/s"
+      ],
+      "top": [
+       "0 m/s",
+       "0 m/s",
+       "0 m/s"
+      ]
+     },
+     "releases": {
+      "beads": {
+       "grid": {
+        "origin": [
+         "0.2 mm",
+         "0.3 mm",
+         "0.2 mm"
+        ],
+        "first_edge": [
+         "0.6 mm",
+         "0 mm",
+         "0 mm"
+        ],
+        "second_edge": [
+         "0 mm",
+         "0.5 mm",
+         "0 mm"
+        ],
+        "counts": [
+         5,
+         4
+        ]
+       },
+       "initial_velocity": [
+        "0 m/s",
+        "0 m/s",
+        "0 m/s"
+       ],
+       "particle_diameter": "20 um",
+       "particle_density": "2500 kg/m^3"
+      }
+     },
+     "gravitational_acceleration": [
+      "0 m/s^2",
+      "-9.81 m/s^2",
+      "0 m/s^2"
+     ],
+     "wall_actions": {
+      "bottom": "stop"
+     },
+     "steps_per_interval": 100
+    }
+   },
+   "mesh": {
+    "element_size": "0.25 mm"
+   },
+   "study": {
+    "type": "transient",
+    "time": {
+     "unit": "s",
+     "values": [
+      0.0,
+      0.5,
+      1.0,
+      2.0,
+      4.0
+     ]
+    }
+   },
+   "results": {
+    "save_fields": true,
+    "plots": false
+   }
+  }
+ },
+ {
+  "name": "tracing_glass_ball_rays",
+  "title": "Parallel rays focused by a glass ball",
+  "document": {
+   "openphysics": "0.3",
+   "name": "Parallel rays focused by a glass ball",
+   "geometry": {
+    "version": 1,
+    "components": {
+     "lens": {
+      "dimension": "3d",
+      "length_unit": "mm",
+      "domain": {
+       "xmin": -6,
+       "xmax": 6,
+       "ymin": -6,
+       "ymax": 6,
+       "zmin": -10,
+       "zmax": 10
+      },
+      "background": {
+       "material": "air"
+      },
+      "features": [
+       {
+        "name": "ball",
+        "type": "sphere",
+        "cx": 0,
+        "cy": 0,
+        "cz": 0,
+        "r": 5,
+        "material": "glass"
+       }
+      ]
+     }
+    }
+   },
+   "materials": {
+    "air": {
+     "refractive_index": 1,
+     "source": "document value"
+    },
+    "glass": {
+     "refractive_index": 1.5,
+     "source": "document value"
+    }
+   },
+   "physics": {
+    "rays": {
+     "type": "em.rays3d",
+     "surface_normals": "smooth",
+     "releases": {
+      "bundle": {
+       "grid": {
+        "origin": [
+         "-2 mm",
+         "-2 mm",
+         "-9 mm"
+        ],
+        "first_edge": [
+         "4 mm",
+         "0 mm",
+         "0 mm"
+        ],
+        "second_edge": [
+         "0 mm",
+         "4 mm",
+         "0 mm"
+        ],
+        "counts": [
+         4,
+         4
+        ]
+       },
+       "ray_direction": [
+        0,
+        0,
+        1
+       ]
+      }
+     },
+     "wall_actions": {
+      "z1": "stop"
+     }
+    }
+   },
+   "mesh": {
+    "element_size": "1.4 mm"
+   },
+   "results": {
+    "save_fields": true,
+    "plots": false
+   },
+   "study": {
+    "type": "single"
+   }
+  }
+ }
+]
