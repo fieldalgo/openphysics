@@ -11,11 +11,14 @@ tetrahedron, to the first exterior face. It counts when that is a no-slip wall f
 crosses: the largest cell, so that small cells at the walls do not hide a large one between them. On a box mesh this is
 the number of divisions; tetrahedra of an unstructured mesh with the nominal size of n cells count between about
 0.6 n and n (a few count lower). Unstructured meshes that are fine enough still have single long tetrahedra, so a
-passage is coarse only where ``SHARE`` of the wall area of the like rays around it has fewer than ``CELLS`` cells.
+passage is coarse only where ``SHARE`` of the wall area of the like rays around it has fewer than ``CELLS`` cells. Only
+rays of the same passage are asked (``_passages``): a resolved duct beside a coarse one says nothing about it.
 
 Two walls that meet at a sharp edge have a gap that closes to nothing on any mesh; the rays between them are left out.
 """
 import numpy as np
+import scipy.sparse as sp
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from .mesh3d import OUTWARD_FACES
@@ -28,6 +31,8 @@ FACING = np.cos(np.pi/6)
 SHARE = 0.75
 #: the rays around one: mid-points within REACH of its lengths, no longer than LIKE of its lengths, as parallel as FACING
 REACH, LIKE = 2.0, 1.5
+#: wall faces that share an edge belong to one passage when their normals are within 60 degrees
+SMOOTH = 0.5
 #: a face through which the velocity passes, by its mean normal part over the largest speed, is an inlet, not a wall
 THROUGH = 0.25
 _GRAZING = 1e-13
@@ -68,14 +73,15 @@ def _neighbours(tets):
 
 
 def _rays(nodes, tets, walls):
-    """Of the rays that end on a facing wall: the start (R, 3), direction (R, 3), length, cells across, area of the start
-    face and outward normal (R, 3) of the face met."""
+    """The wall faces (F, 3) with their unit normals and areas, and the rays from their centroids that end on a facing
+    wall: the wall faces each starts from and ends on (rows of the first), its length and its cells across."""
     across = _neighbours(tets)
     exterior = np.flatnonzero(across < 0)
     corners = tets[exterior[:, None]//4, OUTWARD_FACES[exterior % 4]]
     weight = np.array([len(nodes)**2, len(nodes), 1], dtype=np.int64)
     is_wall = np.isin(np.sort(corners, axis=1) @ weight, np.sort(walls, axis=1) @ weight)
-    slots, corners = exterior[is_wall], nodes[corners[is_wall]]
+    slots, walls = exterior[is_wall], corners[is_wall]
+    corners = nodes[walls]
     normal = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
     area = np.linalg.norm(normal, axis=1)
     normal /= area[:, None]
@@ -114,19 +120,29 @@ def _rays(nodes, tets, walls):
     met[active] = -1                                                      # not settled (rounding circles an edge)
     keep = np.flatnonzero(met >= 0)
     keep = keep[_dot(normal[met[keep]], direction[keep]) >= FACING]
-    return start[keep], direction[keep], length[keep], length[keep]/largest[keep], area[keep], normal[met[keep]]
+    return walls, normal, area, keep, met[keep], length[keep], length[keep]/largest[keep]
 
 
-def _sharp_edges(nodes, walls):
-    """(E, 2, 3) the wall edges whose two wall faces face each other: interior angles below 30 degrees."""
-    corners = nodes[walls]
-    normal = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
-    normal /= np.linalg.norm(normal, axis=1)[:, None]
+def _shared_edges(walls, normal):
+    """The edges (E, 2) that two wall faces share, the two faces (E, 2) and the cosine between their normals."""
     edges = np.sort(np.concatenate([walls[:, [0, 1]], walls[:, [1, 2]], walls[:, [2, 0]]]), axis=1)
     order = np.lexsort((edges[:, 1], edges[:, 0]))
     edges, face = edges[order], np.tile(np.arange(len(walls)), 3)[order]
     pair = np.flatnonzero(np.all(edges[1:] == edges[:-1], axis=1))
-    return nodes[edges[pair[_dot(normal[face[pair]], normal[face[pair + 1]]) <= -FACING]]]
+    both = np.column_stack([face[pair], face[pair + 1]])
+    return edges[pair], both, _dot(normal[both[:, 0]], normal[both[:, 1]])
+
+
+def _passages(walls, first, last, length, both, cosine):
+    """The passage number of every ray. Two rays share a passage when their faces are neighbours on a smooth wall or one
+    starts where the other ends, and one is not longer than LIKE times the other; and so on from ray to ray."""
+    ray = np.full(walls, -1, dtype=np.int64)
+    ray[first] = np.arange(len(first))
+    pairs = np.concatenate([ray[both[cosine >= SMOOTH]], np.column_stack([np.arange(len(first)), ray[last]])])
+    pairs = pairs[np.all(pairs >= 0, axis=1)]
+    a, b = length[pairs[:, 0]], length[pairs[:, 1]]
+    a, b = pairs[np.maximum(a, b) <= LIKE*np.minimum(a, b)].T
+    return connected_components(sp.coo_matrix((np.ones(len(a)), (a, b)), shape=(len(first),)*2), directed=False)[1]
 
 
 def _towards_a_tip(sharp, start, direction, length, far):
@@ -152,14 +168,18 @@ def coarse_passage(mesh, prescribed, velocities):
     if len(walls) < 2:
         return None
     nodes, tets = mesh.linear_mesh.nodes, mesh.linear_mesh.tets
-    start, direction, length, cells, area, far = _rays(nodes, tets, walls)
+    walls, normal, areas, first, last, length, cells = _rays(nodes, tets, walls)
     if not np.any(cells < CELLS):
         return None
-    keep = ~_towards_a_tip(_sharp_edges(nodes, walls), start, direction, length, far)
-    start, direction, length, cells, area = (v[keep] for v in (start, direction, length, cells, area))
+    edges, both, cosine = _shared_edges(walls, normal)
+    start, direction = nodes[walls[first]].mean(axis=1), -normal[first]
+    sharp = nodes[edges[cosine <= -FACING]]                                # interior angles below 30 degrees
+    keep = ~_towards_a_tip(sharp, start, direction, length, normal[last])
+    first, last, start, direction, length, cells = (v[keep] for v in (first, last, start, direction, length, cells))
     few = np.flatnonzero(cells < CELLS)
     if not len(few):
         return None
+    area, passage = areas[first], _passages(len(walls), first, last, length, both, cosine)
     middle = start + 0.5*length[:, None]*direction
     tree = cKDTree(middle)
     confirmed = np.zeros(len(few), dtype=bool)
@@ -168,7 +188,8 @@ def coarse_passage(mesh, prescribed, velocities):
         around = tree.query_ball_point(middle[ray], REACH*length[ray])
         own = np.repeat(np.arange(len(ray)), [len(a) for a in around])
         other = np.concatenate(around).astype(np.int64)
-        like = (length[other] <= LIKE*length[ray][own]) & (np.abs(_dot(direction[other], direction[ray][own])) >= FACING)
+        like = (passage[other] == passage[ray][own]) & (length[other] <= LIKE*length[ray][own])
+        like &= (np.abs(_dot(direction[other], direction[ray][own])) >= FACING)
         own, other = own[like], other[like]
         total = np.bincount(own, weights=area[other], minlength=len(ray))
         short = np.bincount(own, weights=area[other]*(cells[other] < CELLS), minlength=len(ray))
@@ -185,4 +206,4 @@ def message(found):
     return (f"a passage between no-slip walls has about {cells:.1f} cells across (gap {gap:.4g} m near ({x:.4g}, {y:.4g}, "
             f"{z:.4g}) m, counted with the largest cells there), fewer than {CELLS:g}: the flow rate or the pressure drop "
             "can be wrong by tens of per cent (a square duct: flow rate -36 % with 1 cell, about -5 % with 2); "
-            "use at least 2 cells across every passage, better 3")
+            "use at least 2 cells across every passage, better 3, and compare with a finer mesh")
