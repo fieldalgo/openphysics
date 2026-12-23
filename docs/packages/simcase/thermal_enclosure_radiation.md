@@ -59,9 +59,10 @@ per face, so a total per boundary name is not reported. The saved nodal arrays d
 exchange: their nodal balance closes only with it, which the summary holds as a total.
 
 A 3D run adds the diagnostic `W-ENCLOSURE-BALANCE` at `physics.<n>.enclosure_radiation` when galerkin gives its
-`EnclosureBalanceWarning`: surfaces that close on themselves but for at most 2 % of their view exchange with the
-ambient temperature more than 3 % of the heat they exchange with each other. It asks whether there is a real opening
-that small; if not, the heat is an error of the view factors
+`EnclosureBalanceWarning`: surfaces that enclose a cavity, or close on themselves but for at most 2 % of their view, exchange with the ambient
+temperature more than 3 % of the heat they exchange with each other. If they do not enclose the cavity it asks whether
+there is a real opening that small; otherwise the heat is an error of the view factors. Running `result.doc` again
+takes the entry back first
 ([rule and measured errors](../galerkin/enclosure_radiation_3d.md#balance-of-a-closed-enclosure)).
 
 ## Studio
