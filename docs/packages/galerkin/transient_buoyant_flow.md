@@ -237,6 +237,16 @@ The driver computes ψ1, ω1 and ω̂ of T12 not yet: they are not reported.
 
 - **Uniform steps only.** No adaptivity and no error estimate in time. A run continued from a result keeps its
   step.
+- **A jump in time costs the order.** A prescribed value or load that changes discontinuously during the run makes
+  BDF2 first order from there on: with the hot wall of the Ra 1e3 cavity (4 × 4) raised from 1 to 1.5 after
+  t = 0.05, T at t = 0.1 is off by 2.5e-2, 1.06e-2, 4.9e-3 at dt 0.01, 0.005, 0.0025. Restarted at the jump (a run to
+  0.05, then a new one from its last level with `initial_temperature=result.temperature[-1]`,
+  `initial_velocity=result.velocity[-1]`, so backward Euler, then BDF2), it is 7.9e-3, 1.9e-3, 4.6e-4 (order 2.0,
+  2.1). The engine looks for such jumps in the time-dependent inputs it is given: a step whose input change is more
+  than 4 times the previous step's (or the first change) is bisected 30 times, and a change that stays at half or
+  more of the step's down to dt/2^30 is a jump. It is warned with its instant and this advice; a kink (a ramp that
+  starts or stops) is not. A change in the first step of a run from one level is not warned: that run starts at
+  it.
 - **One full Newton sequence per step with a direct factorization.** The cost grows about as unknowns^1.5–1.7 (one
   solve of the 8:1 system: 0.3 s on 16 × 64, 1.1 s on 24 × 96, 3.4 s on 32 × 128, 14.5 s on 48 × 192, 46 s on
   64 × 256). No chord (frozen-Jacobian) option, no projection or splitting.

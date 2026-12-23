@@ -803,3 +803,61 @@ def test_the_enthalpy_outflow_of_fields_exact_in_space():
     assert np.max(np.abs(result.divergence_heat_defect_per_depth)) <= 1e-12 * np.max(
         np.abs(result.advective_heat_rate_per_depth))
     assert not any(w.startswith(("Newton's residual:", "heat balance:")) for w in result.warnings)
+
+
+# ------------------------------------------------------------------------------------------------- jumps in time
+
+JUMP_AT, JUMP_END = 0.05, 0.1
+
+
+def _jump_wall(x, y, t):
+    """The hot wall of the Ra 1e3 cavity, 1 up to t = 0.05 and 1.5 after."""
+    return np.where(t > JUMP_AT + 1e-12, 1.5, 1.0) + 0 * x
+
+
+def _jump_run(dt, start=0.0, end=JUMP_END, **initial):
+    mesh = cases.square(4)
+    data = {**tc.cavity_data(1e3), "prescribed_temperature": {"left": _jump_wall, "right": 0.0}}
+    if not initial:
+        initial = dict(initial_temperature=tc.half_inside(mesh))
+    return solve_transient_buoyant_flow(mesh, time=np.linspace(start, end, int(round((end - start) / dt)) + 1),
+                                        **data, **initial)
+
+
+def _restarted(dt):
+    before = _jump_run(dt, end=JUMP_AT)
+    after = _jump_run(dt, start=JUMP_AT, initial_temperature=np.asarray(before.temperature[-1]),
+                      initial_velocity=np.asarray(before.velocity[-1]))
+    return before, after
+
+
+def test_a_jump_in_the_inputs_is_warned_and_a_restart_is_not():
+    # a prescribed temperature that jumps during the run: BDF2 is first order from there on (below). The jump is found
+    # by bisecting the step; the warning names its instant and advises the restart, whose runs are not warned. A
+    # jump in a heat source is found the same way; the kinked ramp of the page's example is not warned (its test)
+    through = _jump_run(0.01)
+    jumps = [w for w in through.warnings if w.startswith("time-dependent inputs jump")]
+    print(jumps)
+    assert len(jumps) == 1 and "t = 0.05 s" in jumps[0] and "initial_temperature=result.temperature[-1]" in jumps[0]
+    before, after = _restarted(0.01)
+    assert not any(w.startswith("time-dependent inputs jump") for w in before.warnings + after.warnings)
+    mesh = cases.square(4)
+    source = solve_transient_buoyant_flow(
+        mesh, time=np.linspace(0.0, 0.05, 6), initial_temperature=0.5,
+        **{**tc.cavity_data(1e3), "heat_source_density": lambda points, t: np.full(len(points), 5.0 * (t > 0.031))})
+    assert any(w.startswith("time-dependent inputs jump: t = 0.031 s") for w in source.warnings), source.warnings
+
+
+@pytest.mark.slow                  # about 8 s with its reference of 640 steps; placement post hoc
+def test_a_jump_drops_the_order_and_a_restart_recovers_it():
+    # max|T - T_ref| at t = 0.1 against a restarted run at dt 0.01/64: through the jump 2.5e-2, 1.06e-2, 4.9e-3 at
+    # dt 0.01, 0.005, 0.0025 (order 1.2, 1.1); restarted at the jump 7.9e-3, 1.9e-3, 4.6e-4 (order 2.0, 2.1). The
+    # bounds (order <= 1.3 through, >= 1.8 restarted) are post hoc
+    reference = _restarted(0.01 / 64)[1]
+    through, restarted = [], []
+    for dt in (0.01, 0.005, 0.0025):
+        through.append(float(np.max(np.abs(_jump_run(dt).temperature[-1] - reference.temperature[-1]))))
+        restarted.append(float(np.max(np.abs(_restarted(dt)[1].temperature[-1] - reference.temperature[-1]))))
+    orders = np.log2(np.array(through[:-1]) / through[1:]), np.log2(np.array(restarted[:-1]) / restarted[1:])
+    print(f"jump: through {through}, orders {orders[0]}; restarted {restarted}, orders {orders[1]}")
+    assert np.all(orders[0] <= 1.3) and np.all(orders[1] >= 1.8)

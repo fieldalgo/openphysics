@@ -50,6 +50,9 @@ NEWTON_STEPS = _flow.NEWTON_STEPS   # Newton solves per time step, at most (at l
 MATCH = 1e-12                     # equal temperatures of a dof named by two tags, relative
 CONTINUE = 1e-12                  # a continued run's first instant and step against the earlier run's, relative to dt
 HEAT_DEFECT = 1e-3                # relative_heat_defect above this at some step: warned
+JUMP_RATIO = 4.0                  # a step's input change over the previous step's above this is checked for a jump
+JUMP_LEVELS = 30                  # bisections of such a step (to dt / 2^30)
+JUMP_SMALLEST = 1e-12             # input changes below this, relative to the inputs' size, are not checked
 INSIDE = 1e-10                    # a point's barycentric coordinates down to -1e-10 count as inside a triangle
 CANDIDATES = 16                   # nearest triangle centroids tried before every triangle is
 
@@ -470,6 +473,10 @@ def solve_transient_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_v
         largest initial or prescribed velocity, or the free-fall velocity of the temperatures given), so rounding
         at a Kelvin level or at rest is not measured against itself.
 
+    A prescribed value or load that jumps during the run makes BDF2 first order from there on; a jump found in the
+    time-dependent inputs (by bisecting a step whose input change stands out) is warned, with the advice to restart
+    at it from the last level (initial_temperature=..., initial_velocity=...: backward Euler, then BDF2).
+
     Raises TransientBuoyantFlowConvergenceError when a step does not reach newton_tolerance in 10 Newton solves,
     and ValueError for invalid input.
     """
@@ -554,7 +561,59 @@ def solve_transient_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_v
         if dynamic_source:
             system.set_source(lambda points: heat_source_density(points, tn))
 
-    return _march(system, t, dt, start, set_time, temperatures, probe, field_interval, tolerance)
+    def data():
+        """The time-dependent inputs as the step uses them (prescribed temperatures and velocities, the flow loads,
+        the heat source load), for the jump check."""
+        out = []
+        if temperatures.dynamic:
+            out.append(np.array([system.fixed_t[d] for d in sorted(system.fixed_t)], dtype=float))
+        if dynamic_flow:
+            for part in system.parts:
+                fl = part.flow
+                out.append(np.array([fl.held[d] for d in sorted(fl.held)], dtype=float).ravel())
+                out.append(np.asarray(fl.load, dtype=float))
+        if dynamic_source:
+            out.append(np.asarray(system.F, dtype=float))
+        return np.concatenate(out) if out else None
+
+    watch = _Jumps(set_time, data) if (dynamic_flow or temperatures.dynamic or dynamic_source) else None
+    return _march(system, t, dt, start, set_time, temperatures, probe, field_interval, tolerance, watch)
+
+
+class _Jumps:
+    """Finds a discontinuity in time of the time-dependent inputs. A step whose change of the inputs exceeds
+    JUMP_RATIO times the previous step's (or the first step that changes them) is bisected JUMP_LEVELS times,
+    following the half that changes more; a jump keeps at least half of the step's change in the last interval
+    (dt / 2^JUMP_LEVELS), a smooth or kinked input shrinks with it. The inputs are left set at the step's time."""
+
+    def __init__(self, set_time, data):
+        self.set_time, self.data = set_time, data
+        self.levels, self.change, self.found = [data()], None, []
+
+    def step(self, t_old, t_new):
+        value = self.data()
+        change = float(np.max(np.abs(value - self.levels[-1]))) if len(value) else 0.0
+        size = float(np.max(np.abs(value))) if len(value) else 0.0
+        candidate = change > JUMP_SMALLEST * size and (self.change is None or change > JUMP_RATIO * self.change)
+        if candidate:
+            a, b, low, high = t_old, t_new, self.levels[-1], value
+            try:
+                for _ in range(JUMP_LEVELS):
+                    mid = 0.5 * (a + b)
+                    self.set_time(mid)
+                    middle = self.data()
+                    if np.max(np.abs(middle - low)) >= np.max(np.abs(high - middle)):
+                        b, high = mid, middle
+                    else:
+                        a, low = mid, middle
+            except ValueError:                             # the inputs refused at an intermediate instant
+                a = None
+            self.set_time(t_new)
+            if a is not None and float(np.max(np.abs(high - low))) >= 0.5 * change:
+                self.found.append((t_new, 0.5 * (a + b), change))
+        self.levels, self.change = [value], change
+
+
 
 
 # -- the initial state and the probes --------------------------------------------------------------
@@ -657,7 +716,7 @@ def _probes(system, probes):
 
 # -- time stepping ----------------------------------------------------------------------------------
 
-def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, tolerance):
+def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, tolerance, watch=None):
     levels_u, levels_t, pressure, pressure0 = start
     S = len(t) - 1
     n_p_fluid = len(system.fluid.nodes)
@@ -695,6 +754,11 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
     for n in range(1, S + 1):
         tn = float(t[n])
         set_time(tn)
+        if watch is not None and not (n == 1 and len(levels_u) == 1):
+            # (in the first step of a run from one level the inputs may change at once: that run starts at the jump)
+            watch.step(float(t[n - 1]), tn)
+        elif watch is not None:
+            watch.levels, watch.change = [watch.data()], None
         c, h_u, h_t, u, temperature = _scheme(levels_u, levels_t, dt)
         system.set_step(c, h_u, h_t)
         held_u = system.prescribed_velocity_vector()
@@ -744,7 +808,7 @@ def _march(system, t, dt, start, set_time, temperatures, probe, field_interval, 
         keep(n, u, p_fluid, temperature)
         sample(u, temperature, p_fluid)
     return _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, probe_t, probe_p, histories,
-                   solves, levels_u[-1], levels_t[-1])
+                   solves, levels_u[-1], levels_t[-1], () if watch is None else watch.found)
 
 
 def _free_fall(system, spread):
@@ -804,10 +868,18 @@ def _newton(system, u, pressure, temperature, tolerance, step, tn, expected=1):
 
 
 def _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, probe_t, probe_p, histories, solves,
-            u_last, t_last):
+            u_last, t_last, jumps=()):
     steps = np.array(sorted(stored), dtype=int)
     whole = system.P @ u_last
     warnings, rayleigh = flow_warnings(system, t_last, np.stack([whole[:system.n_t], whole[system.n_t:]], axis=1))
+    if jumps:
+        at = ", ".join(f"t = {where:.6g} s (step to {reached:.6g} s, inputs change by {size:.3g})"
+                       for reached, where, size in jumps[:3]) + (f" and {len(jumps) - 3} more" if len(jumps) > 3 else "")
+        warnings.append(
+            f"time-dependent inputs jump: {at}. BDF2 across a discontinuity of the prescribed values or loads is first "
+            "order in time from there on (the error halves, not quarters, with dt). Restart at the jump: end the run "
+            "at its instant and start a new run there from the last level (initial_temperature=result.temperature[-1], "
+            "initial_velocity=result.velocity[-1]: one level, so backward Euler, then BDF2)")
     worst = int(np.argmax(series["heat_defect"]))
     if series["heat_defect"][worst] > HEAT_DEFECT:
         warnings.append(
