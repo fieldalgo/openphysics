@@ -7,7 +7,7 @@
 // python), an interpreter with simcase and meshloom's kernel. From the repository root, with a Studio server running:
 //   python -m simcase.studio --no-browser --port 8770 &
 //   node tools/studio_browser/model3d_moisture_edit_browser.mjs http://127.0.0.1:8770 out-dir
-// Checks, fixed before the implementation (E4, E5, E7, 2026-12-23), one page from first to last:
+// Checks, fixed before the implementation (E4, E5, E7, 2026-12-23), one model from first to last:
 //  U  uptake: the blank model, a box, Moisture diffusion, its values; the advised step shows until a longest step is
 //     given; one Undo and one Redo per edit; the run's masses are those of the saved file.
 //  R  a refused value stays in its field with its reason, blocks Run, and Restore brings the last valid value back.
@@ -15,6 +15,7 @@
 //     masses are those of the saved file.
 //  S  Swelling stress in its place keeps the exposure; supports and elastic values; the largest displacement and von
 //     Mises stress are those of the saved file.
+//  E  every edit of the page is one Undo step, and Redo brings it back; after a reload the recovered model is the edited one.
 // No page error and no console error. It writes report.json and screenshots to out-dir and exits non-zero on a failure.
 import {createRequire} from 'node:module';
 import {spawnSync} from 'node:child_process';
@@ -133,6 +134,43 @@ await check('S', async () => {
   const rows = await run(3), {summary} = await saved('swelling');
   const want = summary.maximum_displacement.values.map((u, k) => [shown(u, 4), shown(summary.maximum_von_mises_stress.values[k], 4)]);
   return {ok: humidity === '10 %' && masses(rows, summary) && JSON.stringify(rows.map(r => [r[3], r[4]])) === JSON.stringify(want), rows, want};
+});
+await check('E', async () => {
+  const tree = () => page.$$eval('[data-m3-node]', list => list.filter(b => !/^(run:|results|mesh)/.test(b.dataset.m3Node)).map(b => b.textContent).join('\n'));
+  const edit = (at, key, value) => async () => { await node(at); await moist(key, value); };
+  const form = (name, values) => async () => {
+    await node(name === 'times' || name === 'list' ? 'study' : 'wave');
+    for (const [k, v] of Object.entries(values)) await (k === 'kind' ? page.selectOption : page.fill).call(page, `[data-m3-moisture-${name}] [name="${k}"]`, v);
+    await page.click(`[data-m3-moisture-${name}] button`); await settled();
+  };
+  const edits = {initial: edit('wave', 'initial', '70 %'), humidity: edit('wave', 'humidity:z1', '20 %'), sfrh: edit('wave', 'sfrh', '30 %'), order: edit('wave', 'order', '2'),
+    diffusion: edit('wave:material', 'mat:Solid:diffusion_coefficient', '2e-12 m^2/s'), saturated: edit('wave:material', 'mat:Solid:saturated_moisture_concentration', '5 kg/m^3'),
+    swelling: edit('wave:material', 'mat:Solid:hygroscopic_expansion_coefficient', '1e-4 m^3/kg'), youngs: edit('wave:material', 'mat:Solid:youngs_modulus', '20 GPa'),
+    poisson: edit('wave:material', 'mat:Solid:poisson_ratio', '0.25'), step: edit('study', 'step', '2 h'), support: edit('wave:support:z0', 'support:z0', 'roller'),
+    add_humidity: form('humidity', {name: 'x1', value: '50 %'}), add_support: form('support', {name: 'x0', kind: 'roller'}),
+    temperatures: form('temperatures', {temperature: '358 K', stress_free: '448 K'}), range: form('times', {from: '0 h', to: '48 h', steps: '4'}), list: form('list', {list: '0, 5, 50 h'}),
+    impermeable: async () => { await node('wave:material'); await page.click('[data-m3-moisture-impermeable="Solid"]'); await settled(); },
+    unhumidity: async () => { await node('wave:humidity:z1'); await page.click('[data-m3-moisture-remove]'); await settled(); },
+    without_stress: async () => { await node('wave'); await page.click('[data-m3-wave="moisture.transient3d"]'); await settled(); },
+    remove: async () => { await node('wave'); await page.click('[data-m3-wave="remove"]'); await settled(); }};
+  const wrong = [];
+  for (const [name, make] of Object.entries(edits)) {
+    const before = await tree(); await make(); const after = await tree();
+    await page.click('#undo-edit'); await settled(); const undone = await tree();
+    await page.click('#redo-edit'); await settled(); const redone = await tree();
+    await page.click('#undo-edit'); await settled();
+    if (after === before || undone !== before || redone !== after || await tree() !== before) wrong.push(name);
+  }
+  // recovery: a tab of its own kind (a fresh card keeps no copy), the saved file opened and edited there
+  await page.goto(base + '/workspace'); await page.waitForSelector('[data-template="physics2d"]');
+  await page.setInputFiles('#session-file', join(out, 'swelling.json')); await page.waitForSelector('[data-m3-node="wave"]'); await settled();
+  await edits.humidity(); await page.waitForTimeout(2500);                          // the copy is written after a pause
+  const last = await tree();
+  await page.goto(base + '/workspace');
+  await page.waitForFunction(() => document.querySelector('#recover-model3d')?.disabled === false, null, {timeout: 10000});
+  await page.$eval('#recover-model3d', b => b.click()); await page.waitForSelector('[data-m3-node="wave"]'); await settled();
+  const back = await tree();
+  return {ok: !wrong.length && back === last && /20 %/.test(back), edits: Object.keys(edits).length, wrong, last, back};
 });
 await browser.close();
 await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1));

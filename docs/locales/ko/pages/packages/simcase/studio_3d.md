@@ -965,8 +965,8 @@ Fröhlich 막대, 표피 깊이 하나인 솔레노이드 속 막대, 두께 모
 File › Open으로 열어 Chromium에서 풀고, 보이는 값을 같은 파일의 `simcase run`과 비교하며, 풀이 중 취소를 확인합니다(검사
 4개, 약 25초). 입력은 `tests/simcase/test_studio_moisture_editing.py`(화면의 함수로 만든 문서와 손으로 쓴 문서의 비교, 값
 63개를 문서 리더와 비교)와 `studio_model3d_moisture_edit.cjs`, 그리고 손으로 돌리는
-`tools/studio_browser/model3d_moisture_edit_browser.mjs`(빈 모델에서 흡습·건조·팽윤 모델을 만들어 풉니다. 검사 4개, 약
-40초)가 확인합니다.
+`tools/studio_browser/model3d_moisture_edit_browser.mjs`(빈 모델에서 흡습·건조·팽윤 모델을 만들어 풀고, 편집 20가지의 Undo와
+Redo, 복구를 봅니다. 검사 5개, 약 2분)가 확인합니다.
 
 ## 원통과 구
 
