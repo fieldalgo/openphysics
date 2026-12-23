@@ -48,9 +48,22 @@ python -m simcase run examples/simcase/layered_wall.json -o out/wall-cli
 `simcase`와 `simcase-run` 명령, `python -m simcase`, Studio(`simcase-studio`,
 `python -m simcase.studio`, `openphysics`)는 BLAS 스레드 하나로 시작합니다. 이들이
 띄우는 프로세스와 MCP 서버의 실행도 같습니다. 다른 작업으로 바쁜 컴퓨터에서는 희소
-행렬 직접 풀이의 스레드들이 서로를 기다리기 때문입니다. 직접 쓴 Python 프로그램에서
-`import simcase`를 하면 아무것도 바뀌지 않습니다. 거기서도 하나로 정하려면 NumPy를
-읽기 전에 `simcase.limit_blas_threads()`를 부릅니다.
+행렬 직접 풀이의 스레드들이 서로를 기다리기 때문입니다.
+
+**직접 쓴 Python 프로그램은 바뀌지 않습니다.** `run(document)`를 부르는 스크립트는 모든
+코어를 쓰며, 바쁜 컴퓨터에서는 명령보다 몇 배 오래 걸릴 수 있습니다. 스크립트도 스레드
+하나로 시작하려면 맨 위에 이렇게 씁니다.
+
+```python
+import simcase
+simcase.limit_blas_threads()   # before NumPy, SciPy and anything that imports them
+
+import numpy as np
+from simcase import Document, run
+```
+
+스레드 수를 정했으면 `True`를 돌려줍니다. NumPy나 SciPy를 이미 읽은 뒤에는 늦습니다. 이때는
+경고를 내고, 아무것도 바꾸지 않고, `False`를 돌려줍니다.
 
 4코어 Linux 컴퓨터 한 대에서, 한가할 때와 다른 계산 셋이 함께 돌 때 세 번씩 쟀습니다.
 다른 운영체제와 코어가 더 많은 컴퓨터에서는 재지 않았습니다.
@@ -63,9 +76,10 @@ python -m simcase run examples/simcase/layered_wall.json -o out/wall-cli
 | 받침대의 진동 모드 | 4~5초 | 5초 | 10~12초 | 12~13초 |
 | 공동 모드 | 10~11초 | 11초 | 12~25초 | 28~39초 |
 
-**손해.** 한가한 컴퓨터에서 크기 한도에 가까운 직접 풀이는 스레드 하나일 때 20~40 %
-느립니다. 전자기 구동 모델 하나가 61~63초 걸렸고, 스레드 둘로는 44~52초였습니다.
-이런 모델에서는 스레드 수를 직접 정합니다.
+**손해.** 이 컴퓨터가 한가할 때, 크기 한도에 가까운 직접 풀이는 스레드 하나로 20~40 %
+느렸습니다. 전자기 구동 모델 하나가 61~63초 걸렸고, 스레드 둘로는 44~52초, 넷으로는
+49~52초였습니다. 다른 4코어 Linux 컴퓨터에서는 같은 모델에서 차이가 뚜렷하지
+않았습니다(43~50, 45~48, 45~55초). 스레드를 늘려 보려면 수를 직접 정합니다.
 
 ```sh
 OPENBLAS_NUM_THREADS=4 python -m simcase run model.json -o out/model
@@ -74,7 +88,12 @@ OPENBLAS_NUM_THREADS=4 python -m simcase run model.json -o out/model
 PowerShell에서는 먼저 `$env:OPENBLAS_NUM_THREADS = "4"`를 실행합니다. 환경에
 `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS`,
 `VECLIB_MAXIMUM_THREADS` 가운데 하나라도 있으면 OpenPhysics는 아무것도 바꾸지
-않습니다. 스레드 수가 다르면 결과의 마지막 자릿수가 다를 수 있습니다. 주파수가 같은
+않습니다. 효과가 있는 것은 쓰고 있는 BLAS가 읽는 변수뿐입니다. Linux에서 pip로 설치한
+NumPy와 SciPy는 `OPENBLAS_NUM_THREADS`를 읽고, 없으면 `OMP_NUM_THREADS`를 읽습니다.
+`MKL_NUM_THREADS=1`만 정하면 모든 코어를 씁니다.
+
+여기서 말하는 것은 선형대수 라이브러리의 스레드입니다. galerkin의
+[작업 스레드](../packages/galerkin/threads.md)는 다른 변수로 정합니다. 스레드 수가 다르면 결과의 마지막 자릿수가 다를 수 있습니다. 주파수가 같은
 모드들은 같은 모드들의 다른 조합으로 나올 수 있습니다.
 
 ## 브라우저 워크플로 구분하기
