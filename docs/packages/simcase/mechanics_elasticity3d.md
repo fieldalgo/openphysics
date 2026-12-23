@@ -55,7 +55,8 @@ Linear tetrahedra are too stiff in bending. The run reports it as `W-P1-LOCKING`
 ([what it counts and misses](../galerkin/stress_recovery.md#in-documents)). A 100 × 10 × 10 mm cantilever
 under an end shear deflects 17.3 % less at its tip than beam theory with 4 elements through its height, 5.2 % less with 8
 and 3.5 % less with 10. The run warns of it ([`W-P1-LOCKING`](#warning-of-too-few-elements-in-bending)).
-Refine until the result stops changing. This kind has no second-order elements;
+Refine until the result stops changing. Or use [hexahedra](#hexahedra) if every
+face is normal to x, y or z. This kind has no second-order tetrahedra;
 [`mechanics.plasticity3d`](mechanics_plasticity3d.md) with `element_order` 2 and a yield stress that is not reached
 gives the linear answer, within 0.2 % of beam theory with 2 elements through the height.
 
@@ -84,6 +85,7 @@ read-back, and returns the result `simcase.run` returns, bit for bit, with no me
 | `physics.<name>.body_force_density` | `[x, y, z]` in N/m³ over every region; absent: none |
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents); `W-SMALL-STRAIN`, of [small-strain theory](#small-strain-theory), likewise |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
+| `mesh.element_type`, `physics.<name>.element_order` | `"hexahedron"` with 1 or 2: a grid of [hexahedra](#hexahedra). Tetrahedra take order 1 only |
 
 Every used material gives E and ν or an `orthotropic` record; a missing one is `E-PROPERTY-MISSING`, for example
 "copper gives no Young's modulus; mechanics.elasticity3d needs youngs_modulus for every
@@ -244,6 +246,101 @@ types do not judge it.** Shells do, at 1 to 2 % of the solve.
 A plate document cannot state whether its edges can move in. The estimate takes the supported edges as unable to (a laminate's
 `membrane_supports` are used as given), so a plate between two opposite supports that can slide in is reported although linear
 theory is right for it. If the supports let the edges move in, accept the warning. Modes, buckling, contact and plasticity documents are not judged.
+
+## Hexahedra
+
+`"mesh": {"element_size": "0.5 mm", "element_type": "hexahedron"}` with `element_order` 1 (8 nodes a cell) or 2 (27 nodes)
+solves the same document on a grid of box cells with [`galerkin.hexahedra`](../galerkin/hexahedra.md). The key is taken by
+`mechanics.elasticity3d`, [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md) (heat and solid on one mesh) and
+[`mechanics.modes3d`](mechanics_modes3d.md); every other type refuses it by name. Absent, or `"tetrahedron"`, nothing changes.
+`element_order` is required with it. No mesher is needed: boxes run without meshloom.
+
+**When to use it.** Tetrahedra of this type are too stiff in bending. The same documents, against a fine 27-node mesh (which is
+0.09 % from beam theory on the cantilever):
+
+| Model, `element_size` | Tetrahedra | Hexahedra, order 1 | Hexahedra, order 2 |
+|---|---|---|---|
+| Cantilever 10 × 1 × 1 mm, end shear, tip deflection, 1 mm | −66 %, 204 unknowns | −0.54 %, 132 | −0.18 %, 567 |
+| the same, 0.25 mm | −17 %, 5,460 | −0.27 %, 3,075 | −0.03 %, 19,683 |
+| Plate 20 × 10 × 0.5 mm clamped on one side, first frequency, 1 mm | +118 %, 3,366 | +0.04 %, 1,386 | +0.07 %, 7,749 |
+
+| Model | Use |
+|---|---|
+| Plates, strips, cantilevers, layer stacks: anything that bends, or cells wider than a layer is thick | hexahedra, `element_order` 2. Across the thickness: 1 cell for displacements, frequencies and `corner_stress`; 6 for the cell means `stress` and `von_mises_stress` |
+| the same where every unknown counts | hexahedra, 1. The cells of this grid are always boxes, so 8-node cells do not lock here |
+| A compact block | hexahedra 2; for thermal stress ten-node tetrahedra are as good |
+| Many small boxes scattered over a wide body | count the cells first (below) |
+| Curved or sloped faces | tetrahedra |
+
+**Shapes.** Boxes, slab layers, rectangular extrudes, a background and voids: every face normal to x, y or z. A cylinder, a sphere, a
+circular, trapezoidal or polygonal extrude and footprint layers are refused as `E-3D-COMBINATION` at the feature, before any
+meshing. They are never meshed with tetrahedra instead.
+
+**The grid.** Grid lines run through every face, across the whole component, and each interval is cut into the fewest equal parts at
+most `mesh.element_size` long; a thin layer gets one cell. Boundary names, selections, boundary tags and region names are
+those of the tetrahedral mesh of the same document. `simcase.build_hexahedra3d(document)` gives the grid without solving. Small
+boxes multiply the cells, because their lines cross the component. A 100 × 100 × 4 µm stack with 2 µm vias at 5 µm:
+
+| Vias | 1 | 4 | 16 | 64 |
+|---|---|---|---|---|
+| Cells | 1,452 | 1,872 | 5,040 | 42,822 |
+
+`I-MESH-ESTIMATE` gives the exact count and the longest side of a cell over its shortest. Above
+`mesh.element_count_limit` the run is refused before any cell is built (`E-MESH-ESTIMATE`). `W-MESH-ASPECT` warns of a cell over
+10,000 times as long as thick and names the two faces that nearly coincide.
+
+**Results.** `fields.npz` holds `hexahedra` (H, 8 or 27) and `hexahedron_regions` in place of the tetrahedra, in the node order of
+[`galerkin.hexahedra`](../galerkin/hexahedra.md#mesh-format), under the layouts `elasticity3d-hex8-node-cell-regions-v1`,
+`-hex27-` and their thermal and modal counterparts. `stress`, `strain` and `von_mises_stress` are the mean of each cell, which leaves out
+the bending inside it. `corner_stress` (H, 8, 3, 3) is the stress at the corners of each cell, `hexahedra[:, :8]`, and
+`maximum_corner_von_mises_stress_by_region` its largest von Mises stress. The largest bending stress of the 10 × 1 × 1 mm cantilever
+under a 1 MPa end shear is 60 MPa at the clamp and 30 MPa halfway by beam theory (Poisson ratio 0.3 here):
+
+| Cells across, `element_order` | Largest cell mean, von Mises | Corner σ_xx at the clamp | Corner σ_xx halfway |
+|---|---|---|---|
+| 1, 1 | 1.7 MPa | 54.4 MPa | 32.8 MPa |
+| 1, 2 | 1.7 MPa | 59.7 MPa | 30.3 MPa |
+| 2, 1 | 28.7 MPa | 57.4 MPa | 31.4 MPa |
+| 2, 2 | 27.6 MPa | 62.9 MPa | 30.1 MPa |
+| 4, 2 | 42.8 MPa | 71.5 MPa | 30.0 MPa |
+
+The value at the clamp grows with refinement because the exact 3D stress is infinite along a clamped edge. `W-CELL-MEAN-STRESS` (a warning, at
+`mesh.element_size`) is raised when a body reaches at least 2 thicknesses from its supports with fewer than 6 cells across; with n cells the
+means leave out about one part in n of the largest bending stress. `accept` acknowledges it, and `simcase run --strict` exits 3 otherwise. A body shorter than
+that is not reported, nor a thin part of a thick body, because the thickness is the whole body's: a 0.5 mm fin on a 4 mm block gave 17.5 MPa as the largest
+cell mean and 135 MPa at the corners, 120 MPa by beam theory, without a word. The load is not looked at, so a bar clamped at one end and only pulled is reported too. `strain_energy` is half the work of the nodal forces.
+
+**Limits.**
+
+- One `mesh.element_size` for the whole grid: `mesh.controls` and a feature's own `element_size` are refused (a lone `layers`
+  feature keeps its own). `results.derived` is refused. A temperature-dependent conductivity table and an
+  `orthotropic` material are refused.
+- Studio does not open these documents and `simcase.export` does not convert these layouts; both name the reason.
+- `solve_elasticity3d` and its siblings take a given mesh of tetrahedra only.
+- Size, in displacement unknowns (3 × nodes): at most 520,000 in a static solve at order 1 and 310,000 at order 2; above 65,000 and 73,000 it is solved by iteration alone, and those are the bounds of `mechanics.modes3d` (`E-MESH-COUNT`, before the mesh is built). They are the largest points of a steel cube that kept the peak memory of a fresh process within 4,096 MiB, one thread: static 526,848 (2,751 MiB, 157 s) and 311,469 (3,772 MiB, 156 s), modes 65,856 (4,077 MiB, 229 s) and 73,167 (3,449 MiB, 200 s). The next points, 862,488, 397,953, 73,167 and 89,373, were over
+- Near a Poisson ratio of 0.5 and for very flat cells see the [limits of the elements](../galerkin/hexahedra.md#limits).
+
+**Validation.** Registered before the implementation; `tests/simcase/test_mechanics_hexahedra3d.py`.
+
+| Check | Registered | Measured |
+|---|---|---|
+| D0 seven documents without the key, before and after | every array identical | identical |
+| D1 a run against `galerkin.hexahedra` called directly, three types, both orders | identical | identical |
+| D2, D3 volumes of regions, areas of boundary names and selections against the geometry's exact integers | 1e-12 | met |
+| D4 uniform tension and free expansion on overlapping boxes | 1e-10 | met |
+| D5 cantilever 10 thicknesses long, 2 cells across, against Timoshenko | 2 % | −1.3 % (order 1), −0.8 % (2) |
+| D6 first frequency of a strip 40 thicknesses long, 2 cells across, against Euler–Bernoulli | 1 % | −0.03 %, −0.04 % |
+| D7 curvature of a three-layer strip (0.5, 0.02, 0.3 mm) at 1 mm | 0.5 % | −0.002 %, 0.000 % |
+| D8 column under its weight: order of the displacement; exact at order 2 | 1.8; 1e-10 | 2.00; met |
+| D8 axial modes of the column: order | 1.8, 3.5 | 2.00, 3.93 |
+| D9 layered wall with fixed temperature or flux, and convection: temperature and heat | 1e-10 | met |
+| D10 reactions against loads and moments; the same model in µm and m | 1e-9 | met |
+| D11–D13 refusals: shapes, orders, other types, free motions | code and path; free motions in the words of the tetrahedral run | met |
+| D14 the count before and after | equal | equal |
+| D15, D16 Studio refuses by name; no meshloom needed | as stated | met |
+
+A box inside another has no exact solution here beyond D4: a via stack was compared with ten-node tetrahedra on finer and finer meshes
+only (largest displacement 9.07e-11 m at order 2 and 0.5 µm against 9.02e-11 m on tetrahedra at 0.6 µm, both still rising).
 
 ## Validation
 

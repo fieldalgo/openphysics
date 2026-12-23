@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from .diagnostics import DiagnosticList, DocumentError
+from .mesh3d_hexahedra import refuse_other_kinds
 from .registry import kind_of, physics_types
 
 #: the document format this release reads (``resolve.FORMAT``); another is refused by name
@@ -475,6 +476,7 @@ class Document:
                 self._read_again()
         kept, self.diagnostics = self.diagnostics, DiagnosticList()
         try:
+            refuse_other_kinds(self.data)
             kind_of(self.data).validate(self)
         finally:
             fresh, self.diagnostics = self.diagnostics, kept

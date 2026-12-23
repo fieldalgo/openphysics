@@ -76,6 +76,11 @@ class Rule:
         self.order = order
         self.points, self.weights = gauss(order + 1, 3)
         self.value, self.slope = lagrange(self.points, CORNERS if order == 1 else LATTICE, order)
+        # values at the Gauss points -> the eight corners, by the trilinear field nearest to them: the interpolant of the
+        # 2 x 2 x 2 points; with 3 x 3 x 3 it gives a quadratic field its values at the 2 x 2 x 2 points, the accurate ones
+        linear = lagrange(self.points, CORNERS, 1)[0]
+        weighted = linear.T * self.weights
+        self.to_corners = np.linalg.solve(weighted @ linear, weighted)
 
     def geometry(self, corners):
         """Physical gradients (E, Q, n, 3), weights times det J (E, Q) and det J (E, Q)."""

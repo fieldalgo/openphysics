@@ -92,6 +92,7 @@ component is refused by name.
 | `physics.<name>.element_order` | `1` (linear tetrahedra; the default when absent) or `2` (ten-node tetrahedra): [element order](#element-order) |
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents); `W-SMALL-STRAIN`, of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory), likewise |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
+| `mesh.element_type` | `"hexahedron"`: both stages on a grid of [hexahedra](mechanics_elasticity3d.md#hexahedra), of 8 or 27 nodes at `element_order` 1 or 2, which is then required |
 
 Every used material gives all four constants, or the conductivity and an `orthotropic` record; a missing one is `E-PROPERTY-MISSING`, for
 example "copper gives no thermal expansion coefficient". Library materials (`physmat:...`)

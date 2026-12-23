@@ -31,6 +31,11 @@ its solves in `with slender_solids_reported():`.
 The 3D structure documents of simcase turn the same result into the warnings
 [`W-P1-LOCKING` and `W-P2-THIN-PLATE`](../simcase/mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending).
 
+On hexahedra bending needs few cells, but a stress averaged over a cell needs more: `cells_across(mesh, *, prescribed_displacement)`
+takes a `HexMesh3D` and gives `(cells, axis, thickness, reach)` for the solid with the fewest cells across its thickness among
+those that reach at least 2 thicknesses from their supports, or None. No solver calls it; simcase warns with it
+([`W-CELL-MEAN-STRESS`](../simcase/mechanics_elasticity3d.md#hexahedra)).
+
 ## What is reported
 
 `slender_solids(mesh, *, prescribed_displacement)` takes a `Mesh3D` or a `QuadraticMesh3D` in metres and the supports as the

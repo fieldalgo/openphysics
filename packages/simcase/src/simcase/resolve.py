@@ -39,6 +39,7 @@ from physmat.units import Diagnostic
 
 from . import _old_keys, reader, slots
 from .diagnostics import DiagnosticList, acknowledge, engine_accept_problem, from_exception, is_engine_code
+from .mesh3d_hexahedra import refuse_other_kinds
 from .reader import display_path
 
 __all__ = ["Resolution", "resolve_text", "resolve_tree", "format_refusal", "FORMAT"]
@@ -1183,6 +1184,7 @@ def _build(result: Resolution) -> None:
     result.diagnostics.accepts = accepts
     try:
         _needs_study(doc)
+        refuse_other_kinds(result.tree)             # by name, before a kind says that it does not know the key
         result.kind.validate(doc)
     except CodedError as exc:
         result.diagnostics.extend(from_exception(exc))

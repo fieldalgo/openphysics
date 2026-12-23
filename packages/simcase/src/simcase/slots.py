@@ -598,6 +598,7 @@ def linear_resistivity_slots(m: str) -> list[dict]:
 def _mesh() -> list[dict]:
     c = "mesh.controls[]"
     out = [_q("mesh.element_size", "element_size"),
+           _leaf("mesh.element_type", "enum", values=["tetrahedron", "hexahedron"]),
            _q("mesh.minimum_angle", "minimum_angle", default="28 deg", default_if="element_size",
               default_reason="dimensionless default (an angle); meshine's quality bound", maximum="33 deg"),
            _leaf("mesh.subdivision_count", "count_list", quantity="subdivision_count"),

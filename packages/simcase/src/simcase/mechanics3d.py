@@ -33,7 +33,7 @@ import warnings
 
 import numpy as np
 
-from . import _small_strain, _stiff_cells, anisotropic3d, fatigue_life, mesh3d_locking, thermal3d as t3, thermal3d_natural
+from . import _small_strain, _stiff_cells, anisotropic3d, fatigue_life, mesh3d_hexahedra, mesh3d_locking, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -210,6 +210,7 @@ def validate_mechanics3d(doc) -> None:
     for key in ("subdivision_count", "minimum_angle", "grading"):
         if key in (doc.data.get("mesh") or {}):
             _refuse(f"mesh.{key}: {PHYSICS} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+    mesh3d_hexahedra.validate(doc, PHYSICS)
     plan = t3._plan(doc)
     comp = doc.component
     check_materials(doc, plan, MATERIAL_KEYS, PHYSICS)
@@ -484,6 +485,18 @@ def lift_faces(quadratic, faces):
     return np.asarray(quadratic.lift_faces(np.asarray(faces, dtype=np.int64).reshape(-1, 3)), dtype=np.int64)
 
 
+def mesh_route_text(doc) -> str:
+    """The mesh route in ``simcase validate``'s words."""
+    if mesh3d_hexahedra.wanted(doc.si):
+        return f"a grid of {mesh3d_hexahedra.NODES[element_order(doc)]}-node hexahedra"
+    return "meshine.extrude" if t3.is_extrude_route(doc.component) else "meshloom (experimental)"
+
+
+def field_layout_text(doc, kind, tetrahedral) -> str:
+    """The field layout ``run`` saves."""
+    return mesh3d_hexahedra.layout(kind, element_order(doc)) if mesh3d_hexahedra.wanted(doc.si) else tetrahedral
+
+
 def element_order(doc) -> int:
     """``physics.<name>.element_order``: 1 when absent."""
     _name, p = next(iter(doc.si["physics"].items()))
@@ -730,6 +743,9 @@ def run_mechanics3d(doc, verbose=True):
     doc.validate()
     doc = doc.copy()
     doc.validate()
+    if mesh3d_hexahedra.wanted(doc.si):
+        from .mechanics_hexahedra3d import solve_thermoelastic
+        return solve_thermoelastic(doc, verbose)
     t0 = time.perf_counter()
     from .geometry_document import GeometryError
     try:
@@ -756,6 +772,9 @@ def _accepted(document, mesh, name, physics=PHYSICS):
     doc.validate()
     if doc.sole_physics()[1].get("type") != physics:
         raise DocumentError(f"{name} takes a {physics} document", path="physics", code="E-CONTRACT")
+    if mesh3d_hexahedra.wanted(doc.si):
+        raise DocumentError(f"{name} takes a mesh of tetrahedra; simcase.run meshes and solves a document with "
+                            'mesh.element_type "hexahedron"', path="mesh.element_type", code="E-CONTRACT")
     doc = doc.copy()
     doc.validate()
     mesh, route, built = t3._accept(doc, mesh)
@@ -848,7 +867,7 @@ def _check_solved(name, solid, fixed, scale):
                 f"physics.{name}")
 
 
-def check_size(mesh, bound=None, quadratic=None):
+def check_size(mesh, bound=None, quadratic=None, comp=None):
     """Refuse, before any solve and on every route, a mesh whose elastic system has more displacement
     unknowns than ``bound`` (``MAXIMUM_UNKNOWNS`` when not given; ``MAXIMUM_UNKNOWNS_P2`` with
     ``quadratic``, whose unknowns are three per ten-node dof)."""
@@ -866,7 +885,10 @@ def check_size(mesh, bound=None, quadratic=None):
     if 3 * n > bound:
         _refuse(f"mesh.element_size: {n:,} nodes × 3 = {3 * n:,} displacement unknowns; the limit is "
                 f"{bound:,}. Use a larger mesh.element_size; the elastic solve's memory and time grow "
-                "quickly with size and depend on shape.", "mesh.element_size", "E-MESH-COUNT")
+                "quickly with size and depend on shape." + (
+                    " Or solve it on hexahedra (mesh.element_type \"hexahedron\", element_order 2): a part that bends needs "
+                    "far fewer of them."
+                    if comp is not None and mesh3d_hexahedra.fits(comp) else ""), "mesh.element_size", "E-MESH-COUNT")
 
 
 def _modes_bound():
@@ -888,7 +910,8 @@ def _refuse_unsolved(mesh, exc):
         f"mesh.element_size: {n:,} nodes × 3 = {3 * n:,} displacement unknowns are above "
         f"{MAXIMUM_FACTORED_UNKNOWNS:,}, where the elastic system is solved by iteration alone, and the iteration "
         "did not solve this model. Use a larger mesh.element_size; very thin or soft layers, and parts far from "
-        "every support, make the iteration slow.", path="mesh.element_size", code="E-MESH-COUNT") from exc
+        "every support, make the iteration slow.", path="mesh.element_size",
+        code="E-MESH-COUNT") from exc
 
 
 def _refuse_unsolved_p2(quadratic, exc):
@@ -926,7 +949,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         return _solve_p2(doc, mesh, route, built, t_mesh, verbose)
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))   # as the 3D heat kinds: I-THIN-LAYER too
     t0 = time.perf_counter()
-    check_size(mesh)
+    check_size(mesh, comp=doc.component)
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
     heat_mesh, heat_kwargs, by_key = heat_inputs(doc, mesh, built)
@@ -1077,7 +1100,21 @@ def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
 
 # ----------------------------------------------------------------------------- the result
 
-class _SolidResult:
+class _Cells:
+    """How a result names, counts and saves its elements: tetrahedra here, hexahedra in ``mechanics_hexahedra3d``."""
+
+    cells = "tetrahedra"
+
+    def cell_count(self) -> int:
+        return int(self.mesh.num_tets)
+
+    def cell_arrays(self) -> dict:
+        quadratic = getattr(self, "quadratic", None)
+        return {"tetrahedra": np.asarray((self.mesh if quadratic is None else quadratic).tets, dtype=np.int64),
+                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64)}
+
+
+class _SolidResult(_Cells):
     """What the two 3D mechanics results share: the elastic fields, the per-support reactions, the
     mechanical summary keys and the saved files. ``self.solid`` is galerkin's ``Elasticity3DResult``."""
 
@@ -1189,6 +1226,8 @@ class Mechanics3DRunResult(_SolidResult):
     heat_rate_rule = t3.HEAT_RATE_RULE
     field_layout = FIELD_LAYOUT_03
 
+    fields = FIELDS
+
     def __init__(self, doc, mesh, heat, solid, route, heat_inputs_, by_key, supports, timings, built=None,
                  axes=None):
         self.doc = doc
@@ -1209,6 +1248,10 @@ class Mechanics3DRunResult(_SolidResult):
     def temperature(self):
         return self.heat.temperature
 
+    @property
+    def conductivity(self):
+        return self.heat.thermal_conductivity
+
     def heat_rates_by_boundary(self) -> dict:
         """W per ``prescribed_temperature`` key, as ``thermal.steady3d``'s (``thermal3d.heat_rates_by_name``)."""
         if getattr(self, "_heat_rates", None) is None:
@@ -1224,8 +1267,7 @@ class Mechanics3DRunResult(_SolidResult):
         fixed = self.heat_inputs["prescribed_temperature"]
         dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
         return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
-                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
-                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+                **self.cell_arrays(),
                 "temperature": np.asarray(self.heat.temperature, dtype=float),
                 "heat_flux": np.asarray(self.heat.heat_flux, dtype=float),
                 "generated_heat_rate": np.asarray(self.heat.generated_heat_rate, dtype=float),
@@ -1251,8 +1293,8 @@ class Mechanics3DRunResult(_SolidResult):
         doc = self.doc
         name, p = next(iter(doc.si["physics"].items()))
         arrays = self.arrays()
-        fields = {k: {"quantity": FIELDS[k][0], "location": FIELDS[k][1], "shape": list(a.shape),
-                      "components": FIELDS[k][2]} for k, a in arrays.items()}
+        fields = {k: {"quantity": self.fields[k][0], "location": self.fields[k][1], "shape": list(a.shape),
+                      "components": self.fields[k][2]} for k, a in arrays.items()}
         maps = results_common.field_maps(fields)
         del maps["field_time_axes"]
         materials = doc.si["materials"]
@@ -1267,7 +1309,7 @@ class Mechanics3DRunResult(_SolidResult):
         outward = outward_reaction + float(out_p.sum()) + float(out_c.sum())
         scale = max(float(np.abs(load).sum() + np.abs(reaction).sum() + np.abs(out_p).sum() + np.abs(out_c).sum()),
                     np.finfo(float).tiny)
-        k = np.asarray(heat.thermal_conductivity)
+        k = np.asarray(self.conductivity)
         result = {"name": doc.si["name"], "physics_name": name, "physics_type": PHYSICS,
                   **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
                                             timing_=results_common.timing(self.timings["mesh"],
@@ -1275,12 +1317,12 @@ class Mechanics3DRunResult(_SolidResult):
                   **maps,
                   "mesh_route": self.route,
                   "region_names": list(self.mesh.region_names),
-                  "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
+                  "regions": {r: {"material": table[r], self.cells: int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
                               for i, r in enumerate(self.mesh.region_names)},
                   "materials": results_common.material_summary(materials),
                   "reaction_sign": REACTION_SIGN,
-                  "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
+                  "mesh": {"nodes": int(self.mesh.num_nodes), self.cells: self.cell_count(),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"}}
         result["stress_free_temperature"] = vo(p["stress_free_temperature"], "stress_free_temperature")
@@ -1399,7 +1441,7 @@ def summary_mechanics3d(doc) -> str:
     from .thermal import _authored
     name, p = next(iter(doc.si["physics"].items()))
     comp = doc.component
-    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    route = mesh_route_text(doc)
     where = f"physics.{name}"
     out = [f'{doc.si["name"]} (openphysics 0.3)',
            f"  physics {name}: steady heat, then thermal stress, on a 3d component",
@@ -1414,7 +1456,7 @@ def summary_mechanics3d(doc) -> str:
     source = p.get("heat_source_density")
     out.append("  no heat_source_density" if source is None else "  heat_source_density given")
     out += anisotropic3d.text_lines(doc)
-    out.append(f"  result: {RESULT_FORMAT_03}; layout: {FIELD_LAYOUT_03}")
+    out.append(f"  result: {RESULT_FORMAT_03}; layout: {field_layout_text(doc, 'thermoelastic3d', FIELD_LAYOUT_03)}")
     return "\n".join(out)
 
 
@@ -1444,6 +1486,9 @@ ELASTIC_FIELDS = {k: v for k, v in FIELDS.items() if k in (
 
 #: what a thin plate on long ten-node tetrahedra is better solved as (``W-P2-THIN-PLATE``)
 THIN_PLATE = "solve it as a shell (mechanics.shell3d)"
+#: what a bent body of boxes and slab layers is better solved on (``mesh3d_hexahedra.fits``)
+ON_HEXAHEDRA = ('hexahedra (mesh.element_type "hexahedron", element_order 2; one cell across the thickness is enough for '
+                "displacements, frequencies and corner_stress, the stress saved as cell means needs six)")
 
 
 def _slots_elastic():
@@ -1468,6 +1513,7 @@ def _slots_elastic():
            q("body_force_density", "body_force_density", ("SL", "TA"), default=None,
              default_reason="absent: no body force (no value is assumed)"),
            *anisotropic3d.physics_slots(p),
+           {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
            refused("prescribed_displacement", component_support_refusal(ELASTIC)),
            refused("gravitational_acceleration", "gravity needs mass_density, which this release does not read; "
                    "give the weight as body_force_density (such as [\"0 N/m^3\", \"0 N/m^3\", \"-77000 N/m^3\"])"),
@@ -1557,6 +1603,7 @@ def validate_elasticity3d(doc) -> None:
     for key in ("subdivision_count", "minimum_angle", "grading"):
         if key in (doc.data.get("mesh") or {}):
             _refuse(f"mesh.{key}: {ELASTIC} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+    mesh3d_hexahedra.validate(doc, ELASTIC)
     plan = t3._plan(doc)
     comp = doc.component
     check_materials(doc, plan, ELASTIC_KEYS, ELASTIC)
@@ -1710,6 +1757,9 @@ def run_elasticity3d(doc, verbose=True):
     doc.validate()
     doc = doc.copy()
     doc.validate()
+    if mesh3d_hexahedra.wanted(doc.si):
+        from .mechanics_hexahedra3d import solve_elastic
+        return solve_elastic(doc, verbose)
     t0 = time.perf_counter()
     from .geometry_document import GeometryError
     try:
@@ -1753,7 +1803,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
     name, _p = doc.sole_physics()
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
-    check_size(mesh)
+    check_size(mesh, comp=doc.component)
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
     traction, load_mesh = _load_inputs(doc, mesh, built, axes)
@@ -1782,6 +1832,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
     t_solve = time.perf_counter() - t0
     _check_solved(name, solid, fixed, _load_scale(mesh, solid))
     _stiff_cells.note(doc, mesh, solid, kwargs, "mesh.element_size",
+                      ON_HEXAHEDRA if mesh3d_hexahedra.fits(doc.component) else
                       "mechanics.plasticity3d with element_order 2 and a yield_stress that is not reached")
     _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
     checked = _small_strain.note_stretching(doc, mesh, solid.displacement, kwargs, direct_fallback=direct_fallback(mesh))
@@ -1806,6 +1857,8 @@ class Elasticity3DRunResult(_SolidResult):
     #: the ``rectangle_mesh_check.FieldCheck`` of ``results.mesh_check``
     mesh_check = None
 
+    fields = ELASTIC_FIELDS
+
     def __init__(self, doc, mesh, solid, route, supports, timings, built=None, axes=None):
         self.doc = doc
         self.mesh = mesh
@@ -1828,8 +1881,7 @@ class Elasticity3DRunResult(_SolidResult):
     def arrays(self) -> dict:
         dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
         return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
-                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
-                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+                **self.cell_arrays(),
                 "displacement": np.asarray(self.solid.displacement, dtype=float),
                 "strain": np.asarray(self.solid.strain, dtype=float),
                 "stress": np.asarray(self.solid.stress, dtype=float),
@@ -1846,8 +1898,8 @@ class Elasticity3DRunResult(_SolidResult):
         doc = self.doc
         name, p = next(iter(doc.si["physics"].items()))
         arrays = self.arrays()
-        fields = {k: {"quantity": ELASTIC_FIELDS[k][0], "location": ELASTIC_FIELDS[k][1], "shape": list(a.shape),
-                      "components": ELASTIC_FIELDS[k][2]} for k, a in arrays.items()}
+        fields = {k: {"quantity": self.fields[k][0], "location": self.fields[k][1], "shape": list(a.shape),
+                      "components": self.fields[k][2]} for k, a in arrays.items()}
         maps = results_common.field_maps(fields)
         del maps["field_time_axes"]
         materials = doc.si["materials"]
@@ -1859,15 +1911,17 @@ class Elasticity3DRunResult(_SolidResult):
                   **maps,
                   "mesh_route": self.route,
                   "region_names": list(self.mesh.region_names),
-                  "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
+                  "regions": {r: {"material": table[r], self.cells: int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
                               for i, r in enumerate(self.mesh.region_names)},
                   "materials": results_common.material_summary(materials),
                   "reaction_sign": REACTION_SIGN,
-                  "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
+                  "mesh": {"nodes": int(self.mesh.num_nodes), self.cells: self.cell_count(),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"}}
         result["supports"] = dict(p["supports"])
+        if "element_order" in p:
+            result["element_order"] = int(p["element_order"])
         result["traction"] = {t: ta(v, "traction") for t, v in (p.get("traction") or {}).items()}
         result["gauge_pressure"] = {t: vo(v, "gauge_pressure") for t, v in (p.get("gauge_pressure") or {}).items()}
         body = p.get("body_force_density")
@@ -1887,7 +1941,7 @@ def summary_elasticity3d(doc) -> str:
     from .thermal import _authored
     name, p = next(iter(doc.si["physics"].items()))
     comp = doc.component
-    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    route = mesh_route_text(doc)
     where = f"physics.{name}"
     out = [f'{doc.si["name"]} (openphysics 0.3)',
            f"  physics {name}: static stress under loads, on a 3d component",
@@ -1906,7 +1960,7 @@ def summary_elasticity3d(doc) -> str:
     out.append("  no body_force_density" if body is None
                else f"  body_force_density {_authored(doc, where + '.body_force_density')}")
     out += anisotropic3d.text_lines(doc)
-    out.append(f"  result: {RESULT_FORMAT_ELASTIC}; layout: {FIELD_LAYOUT_ELASTIC}")
+    out.append(f"  result: {RESULT_FORMAT_ELASTIC}; layout: {field_layout_text(doc, 'elasticity3d', FIELD_LAYOUT_ELASTIC)}")
     return "\n".join(out)
 
 
@@ -1995,6 +2049,7 @@ def validate_modes3d(doc) -> None:
     for key in ("subdivision_count", "minimum_angle", "grading"):
         if key in (doc.data.get("mesh") or {}):
             _refuse(f"mesh.{key}: {MODES} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+    mesh3d_hexahedra.validate(doc, MODES)
     plan = t3._plan(doc)
     comp = doc.component
     check_materials(doc, plan, MODES_KEYS, MODES)
@@ -2047,6 +2102,9 @@ def run_modes3d(doc, verbose=True):
     doc.validate()
     doc = doc.copy()
     doc.validate()
+    if mesh3d_hexahedra.wanted(doc.si):
+        from .mechanics_hexahedra3d import solve_modes
+        return solve_modes(doc, verbose)
     t0 = time.perf_counter()
     from .geometry_document import GeometryError
     try:
@@ -2116,12 +2174,14 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
     return result
 
 
-class Modes3DRunResult:
+class Modes3DRunResult(_Cells):
     """The result of a ``mechanics.modes3d`` run: the mesh, the modes (``StructuralModes3DResult``) and the
     route."""
 
     result_format = RESULT_FORMAT_MODES
     save = _SolidResult.save
+
+    fields = MODES_FIELDS
 
     def __init__(self, doc, mesh, modes, route, supports, timings, built=None, axes=None, quadratic=None):
         self.doc = doc
@@ -2172,8 +2232,7 @@ class Modes3DRunResult:
     def arrays(self) -> dict:
         dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
         return {"node_coordinates": np.asarray(self.node_coordinates, dtype=float),
-                "tetrahedra": np.asarray((self.mesh if self.quadratic is None else self.quadratic).tets, dtype=np.int64),
-                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+                **self.cell_arrays(),
                 "frequency": np.asarray(self.modes.frequency, dtype=float),
                 "mass_normalized_displacement": np.asarray(self.modes.mass_normalized_displacement, dtype=float),
                 "relative_residual": np.asarray(self.modes.relative_residual, dtype=float),
@@ -2186,8 +2245,8 @@ class Modes3DRunResult:
         doc = self.doc
         name, p = next(iter(doc.si["physics"].items()))
         arrays = self.arrays()
-        fields = {k: {"quantity": MODES_FIELDS[k][0], "location": MODES_FIELDS[k][1], "shape": list(a.shape),
-                      "components": MODES_FIELDS[k][2]} for k, a in arrays.items()}
+        fields = {k: {"quantity": self.fields[k][0], "location": self.fields[k][1], "shape": list(a.shape),
+                      "components": self.fields[k][2]} for k, a in arrays.items()}
         maps = results_common.field_maps(fields)
         del maps["field_time_axes"]
         materials = doc.si["materials"]
@@ -2200,11 +2259,11 @@ class Modes3DRunResult:
                   **maps,
                   "mesh_route": self.route,
                   "region_names": list(self.mesh.region_names),
-                  "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
+                  "regions": {r: {"material": table[r], self.cells: int(np.sum(self.mesh.regions == i)),
                                   "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
                               for i, r in enumerate(self.mesh.region_names)},
                   "materials": results_common.material_summary(materials),
-                  "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
+                  "mesh": {"nodes": int(self.mesh.num_nodes), self.cells: self.cell_count(),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"}}
         result.update(supports_echo(p))
@@ -2228,16 +2287,17 @@ def summary_modes3d(doc) -> str:
     from .thermal import _authored
     name, p = next(iter(doc.si["physics"].items()))
     comp = doc.component
-    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    route = mesh_route_text(doc)
     return "\n".join([
         f'{doc.si["name"]} (openphysics 0.3)',
         f"  physics {name}: the lowest {p['mode_count']} natural frequencies of a supported 3d component",
         f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
         f"{_authored(doc, 'mesh.element_size')}",
         f"  {supports_words(p)}; other exterior faces free",
-        *(["  element_order 2 (ten-node tetrahedra)"] if p.get("element_order") == 2 else []),
+        *(["  element_order 2 (ten-node tetrahedra)"]
+          if p.get("element_order") == 2 and not mesh3d_hexahedra.wanted(doc.si) else []),
         f"  result: {RESULT_FORMAT_MODES}; layout: "
-        f"{FIELD_LAYOUT_MODES_P2 if p.get('element_order') == 2 else FIELD_LAYOUT_MODES}"])
+        f"{field_layout_text(doc, 'modes3d', FIELD_LAYOUT_MODES_P2 if p.get('element_order') == 2 else FIELD_LAYOUT_MODES)}"])
 
 
 # ============================================================================= mechanics.buckling3d

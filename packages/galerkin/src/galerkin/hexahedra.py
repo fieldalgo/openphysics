@@ -18,8 +18,9 @@ from scipy.sparse.csgraph import connected_components
 from . import _hex_elements as _cells
 from . import _spd_solve, _structural_eigen
 from ._elasticity3d import (CORRECTION_LIMIT, REACH_LIMIT, ROUNDING_KEPT, accepted_rounding, check_constraints,
-                            check_parts_held, constrained_dofs, correction_sizes, elastic_moduli, factor_operator,
-                            load_vector, refine, refuse_mechanical_text, similar_elements, solid_components, support_reach)
+                            check_parts_held, constrained_dofs, correction_sizes, direct_fallback_option, elastic_moduli,
+                            factor_operator, load_vector, refine, refuse_factor, refuse_mechanical_text, similar_elements,
+                            solid_components, support_reach)
 from ._heat_balance import balance_decision
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
@@ -255,7 +256,7 @@ class QuadraticHexMesh3D:
                                 linear.nodes[self._faces].mean(axis=1), linear.nodes[linear.hexes].mean(axis=1)])
         self.hexes = np.column_stack([linear.hexes, n + edge_of.reshape(-1, 12), first_face + face_of.reshape(-1, 6),
                                       first_cell + np.arange(cells)])
-        faces = {tag: readonly_copy(self._lift(f)) for tag, f in linear.tagged_faces.items()}
+        faces = {tag: readonly_copy(self.lift_faces(f)) for tag, f in linear.tagged_faces.items()}
         boundary = {tag: readonly_copy(np.unique(f)) for tag, f in faces.items()}
         if not faces:
             boundary = {tag: readonly_copy(ids) for tag, ids in linear.boundary.items()}
@@ -263,7 +264,11 @@ class QuadraticHexMesh3D:
             array.flags.writeable = False
         self.tagged_faces, self.boundary = MappingProxyType(faces), MappingProxyType(boundary)
 
-    def _lift(self, faces):
+    def lift_faces(self, faces):
+        """(F, 9) nodes of faces of ``linear_mesh`` given as (F, 4) vertices around the face: the vertices, the edges
+        01 12 23 30 and the centre."""
+        faces = np.asarray(faces, dtype=np.int64).reshape(-1, 4)
+
         def rows(table, wanted):
             both = np.concatenate([table, np.sort(wanted, axis=1)])
             inverse = np.unique(both, axis=0, return_inverse=True)[1].reshape(-1)
@@ -274,7 +279,7 @@ class QuadraticHexMesh3D:
 
     def outward_boundary_faces(self):
         """(F, 9) the exterior faces of ``linear_mesh.outward_boundary_faces()`` with their edge and face nodes."""
-        return self._lift(self.linear_mesh.outward_boundary_faces())
+        return self.lift_faces(self.linear_mesh.outward_boundary_faces())
 
     @property
     def num_nodes(self):
@@ -600,10 +605,13 @@ def solve_steady_heat_hex_3d(mesh, *, thermal_conductivity, prescribed_temperatu
 
 @dataclass(frozen=True, eq=False)
 class HexElasticity3DResult(ResultSurface):
-    """displacement (N, 3) m, strain and stress (H, 3, 3) as cell-volume means, nodal forces (N, 3) N.
+    """displacement (N, 3) m, strain and stress (H, 3, 3) as cell-volume means, corner_stress (H, 8, 3, 3), nodal forces
+    (N, 3) N.
 
     Strain and stress are those the element works with, its internal modes or projected dilatation included; stress
-    is in Pa, tension positive. The residual is internal minus applied force; the reaction is the force of the
+    is in Pa, tension positive. ``corner_stress`` is the stress at the eight corners of each cell (``mesh.hexes[:, :8]``), the
+    trilinear field nearest to the element's Gauss points: read it where a body bends, since the mean of a cell leaves out the
+    bending inside it. It is each cell's own, not averaged between cells. The residual is internal minus applied force; the reaction is the force of the
     supports on the body, zero on free components.
     """
     displacement: np.ndarray
@@ -612,13 +620,14 @@ class HexElasticity3DResult(ResultSurface):
     applied_force: np.ndarray
     reaction_force: np.ndarray
     residual_force: np.ndarray
+    corner_stress: np.ndarray
     _rounding: tuple | None = field(default=None, repr=False, kw_only=True)
 
     relative_rounding_estimate = Elasticity3DResult.relative_rounding_estimate
     relative_strain_rounding_estimate = Elasticity3DResult.relative_strain_rounding_estimate
 
     BASIS = "3d"
-    UNITS = MappingProxyType({"displacement": "m", "strain": "1", "stress": "Pa", "applied_force": "N",
+    UNITS = MappingProxyType({"displacement": "m", "strain": "1", "stress": "Pa", "corner_stress": "Pa", "applied_force": "N",
                               "reaction_force": "N", "residual_force": "N"})
 
 
@@ -685,7 +694,7 @@ def _warn_distortion(corners, depth):
 
 
 def solve_elasticity_hex_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density=None,
-                            traction=None):
+                            traction=None, direct_fallback=True):
     """Solve small-strain isotropic elasticity on hexahedra in metres; the mesh sets the element.
 
     ``HexMesh3D``: 8-node cells with twelve internal modes, made for bending with one straight-sided cell through the
@@ -704,15 +713,16 @@ def solve_elasticity_hex_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_d
 
     NumPy numbers only. Up to 10,000 free unknowns, and for a body that reaches further from its supports than 3.5
     times its thickness, the system is factored; otherwise it is solved by conjugate gradients accepted by a correction,
-    with that factorization as the fallback, as in ``solve_elasticity_3d``.
+    with that factorization as the fallback, as in ``solve_elasticity_3d``. direct_fallback=False changes only a system
+    above 10,000: the iteration alone solves it, whatever the reach, and one it does not accept is refused (ValueError).
     """
     return _equilibrium(mesh, "solve_elasticity_hex_3d", youngs_modulus, poisson_ratio, prescribed_displacement,
-                        body_force_density, traction, None)
+                        body_force_density, traction, None, direct_fallback)
 
 
 def solve_thermoelasticity_hex_3d(mesh, *, temperature, stress_free_temperature, linear_expansion_coefficient,
                                   youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density=None,
-                                  traction=None):
+                                  traction=None, direct_fallback=True):
     """Solve linear elasticity with isotropic free expansion alpha (T - T_ref) on hexahedra; the mesh sets the element.
 
     temperature: (N,) K at the nodes of ``mesh``, such as ``solve_steady_heat_hex_3d(mesh, ...).temperature``. A
@@ -751,13 +761,14 @@ def solve_thermoelasticity_hex_3d(mesh, *, temperature, stress_free_temperature,
         return alpha[:, None] * local
 
     return _equilibrium(mesh, "solve_thermoelasticity_hex_3d", youngs_modulus, poisson_ratio, prescribed_displacement,
-                        body_force_density, traction, expansion)
+                        body_force_density, traction, expansion, direct_fallback)
 
 
 def _equilibrium(mesh, caller, youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction,
-                 expansion):
+                 expansion, direct_fallback):
     """The static solve; ``expansion(mesh, linear, view)`` gives the thermal strain at each cell's nodes (H, n)."""
     refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction)
+    fallback = direct_fallback_option(direct_fallback)
     linear, order, view = _solver_mesh(mesh, caller)
     _, _, shear, lame = elastic_moduli(view, youngs_modulus, poisson_ratio)
     held = _held_dofs(view, linear, prescribed_displacement)
@@ -804,7 +815,11 @@ def _equilibrium(mesh, caller, youngs_modulus, poisson_ratio, prescribed_displac
         operator, load = rows[:, free].tocsc(), loads.ravel()[free] - rows[:, supports] @ solution[supports]
         if not (np.all(np.isfinite(operator.data)) and np.all(np.isfinite(load))):
             raise ValueError("elastic stiffness or prescribed displacement load exceeds floating-point range")
-        if len(free) > _spd_solve.ITERATIVE_ABOVE and support_reach(mesh.nodes, supports) <= REACH_LIMIT:
+        large = len(free) > _spd_solve.ITERATIVE_ABOVE
+        if large and not fallback:                  # the iteration alone, whatever the reach
+            solver = _spd_solve.RepeatedSolve(operator, lambda: refuse_factor(len(free)),
+                                              correction_limit=CORRECTION_LIMIT, stop_early=False)
+        elif large and support_reach(mesh.nodes, supports) <= REACH_LIMIT:
             solver = _spd_solve.RepeatedSolve(operator, lambda: factor_operator(operator),
                                               correction_limit=CORRECTION_LIMIT)
         else:
@@ -812,8 +827,10 @@ def _equilibrium(mesh, caller, youngs_modulus, poisson_ratio, prescribed_displac
         solution[free] = solver.solve(load)
 
     def evaluate():
-        """Cell means of total strain and stress, internal minus applied force of the element stresses."""
+        """Cell means of total strain and stress, the stress at the corners, internal minus applied force of the element
+        stresses."""
         total, stress, force = np.empty((len(cells), 3, 3)), np.empty((len(cells), 3, 3)), -applied
+        corner = np.empty((len(cells), 8, 3, 3))
         for part in _cells.chunks(len(cells), cells.shape[1], 3):
             chunk = _cells.ElasticCells(rule, corners[part], shear[part], lame[part])
             share = chunk.weights / chunk.weights.sum(axis=1)[:, None]
@@ -821,8 +838,9 @@ def _equilibrium(mesh, caller, youngs_modulus, poisson_ratio, prescribed_displac
             fields = chunk.strain_stress(solution.reshape(n, 3)[cells[part]], thermal)
             for mean, value in zip((total, stress), fields):
                 mean[part] = np.einsum("eq,eqij->eij", share, value)
+            corner[part] = np.einsum("aq,eqij->eaij", rule.to_corners, fields[1])
             np.add.at(force, cells[part], chunk.nodal_forces(fields[1]))
-        return total, stress, force
+        return total, stress, corner, force
 
     def correction():
         step = solver.solve(state[-1].ravel()[free])
@@ -846,7 +864,7 @@ def _equilibrium(mesh, caller, youngs_modulus, poisson_ratio, prescribed_displac
             refined = not np.all(sizes <= ROUNDING_KEPT)
             if refined:
                 sizes = refine(step, sizes, apply, correction)
-    total, stress, residual = state
+    total, stress, corner, residual = state
     displacement = solution.reshape(n, 3)
     if not refined:
         residual = (stiffness @ solution).reshape(n, 3) - loads
@@ -856,7 +874,7 @@ def _equilibrium(mesh, caller, youngs_modulus, poisson_ratio, prescribed_displac
     reaction = np.zeros((n, 3))
     reaction.ravel()[supports] = residual.ravel()[supports]
     return HexElasticity3DResult(displacement=displacement, strain=total, stress=stress, applied_force=applied,
-                                 reaction_force=reaction, residual_force=residual,
+                                 reaction_force=reaction, residual_force=residual, corner_stress=corner,
                                  _rounding=None if sizes is None else accepted_rounding(sizes))
 
 

@@ -1016,7 +1016,7 @@ def test_the_size_bound_refuses_above_its_limit_on_every_route_before_any_solve(
                                     _refusal(lambda: simcase.check_thermoelastic3d_supports(
                                         Document.from_dict(copy.deepcopy(data)), built))):
             assert (code, path) == ("E-MESH-COUNT", "mesh.element_size"), route
-            assert message.endswith(words), message
+            assert words in message, message
 
 
 def test_the_size_limit_is_1_500_000_unknowns_by_the_size_check_alone():

@@ -1685,6 +1685,12 @@ def _steady_heat_hex_3d():
                                           inward_heat_flux={"x1": 3.0}, convection={"z1": (4.0, 310.0)})
 
 
+def _cells_across():
+    from galerkin.hexahedra import box_hex_mesh
+    from galerkin.slender_solid3d import cells_across
+    return cells_across, dict(mesh=box_hex_mesh([0.0, 1.0, 2.0], [0.0, 1.0], [0.0, 1.0]), prescribed_displacement={(0, 0): 0.0})
+
+
 def _slender_solids():
     from galerkin.mesh3d import box_mesh
     from galerkin.slender_solid3d import slender_solids
@@ -3546,6 +3552,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # curved shell (2026-12-15)
                 # hexahedra (2026-12-23)
                 "galerkin.hexahedra:solve_steady_heat_hex_3d": _steady_heat_hex_3d,
+                "galerkin.slender_solid3d:cells_across": _cells_across,
                 "galerkin.slender_solid3d:slender_solids": _slender_solids,
                 "galerkin.hexahedra:solve_elasticity_hex_3d": _elasticity_hex_3d,
                 "galerkin.hexahedra:solve_thermoelasticity_hex_3d": _thermoelasticity_hex_3d,

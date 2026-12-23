@@ -28,6 +28,10 @@ for solid in slender_solids(mesh, prescribed_displacement=clamp):
 simcase의 3D 구조 문서는 같은 결과를
 [`W-P1-LOCKING`과 `W-P2-THIN-PLATE`](../simcase/mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고) 경고로 바꿉니다.
 
+육면체는 적은 셀로도 잘 휘지만, 셀마다 평균한 응력에는 셀이 더 필요합니다. `cells_across(mesh, *, prescribed_displacement)`는 `HexMesh3D`를
+받아, 받침에서 두께의 2배 이상 뻗은 고체 가운데 두께에 걸친 셀이 가장 적은 것의 `(cells, axis, thickness, reach)`를 주고, 없으면 None을 줍니다.
+이 함수를 부르는 풀이는 없고, simcase가 이것으로 경고합니다([`W-CELL-MEAN-STRESS`](../simcase/mechanics_elasticity3d.md#육면체)).
+
 ## 알리는 조건
 
 `slender_solids(mesh, *, prescribed_displacement)`는 미터 단위의 `Mesh3D`나 `QuadraticMesh3D`와, 풀이 함수에 주는 것과 같은
