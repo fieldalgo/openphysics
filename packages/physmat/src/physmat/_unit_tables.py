@@ -332,7 +332,7 @@ def build(src: dict) -> dict:
         if "offset" in e:
             entry["offset"] = e["offset"]
         if "note" in e:
-            entry["note"] = e["note"]
+            entry["note"], entry["note_for"] = e["note"], e["note_for"]
         refuse(sym, entry)
     known = dict(symbols)                                  # accepted symbols and SI-prefixed refusals
     for base in sorted(src["prefixable"]):
