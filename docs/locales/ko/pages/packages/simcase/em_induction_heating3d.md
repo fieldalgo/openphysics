@@ -12,8 +12,8 @@
 2. 사면체마다의 시간 평균 유도 손실을 열원으로 하는 정상 열,
    [`galerkin.induction_heating3d.solve_steady_induction_heat_3d`](../galerkin/induction_heating_3d.md).
 
-형상, 메시 경로와 경계 이름은 [`thermal.steady3d`](thermal_steady3d.md)의 것입니다. 이 종류는 헤드리스이며 Studio는
-열지 않습니다.
+형상, 메시 경로와 경계 이름은 [`thermal.steady3d`](thermal_steady3d.md)의 것입니다. Studio의
+[3D 모델](studio_3d.md#전자기와-음향-종류)도 이 종류를 만들어 실행합니다.
 
 ```json
 {
