@@ -131,7 +131,10 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
 - **A steady level that nothing fixes is refused.** Before a steady solve, `undetermined_levels` looks for a species
   with no sink and for a conserved combination that no boundary holds. A species has no sink when it has no
   prescribed concentration, no mass transfer with k_m > 0 and no reaction that consumes it (A → B with only A
-  prescribed: B). An advective outflow does not hold a level: with zero diffusive flux where no condition is given,
+  prescribed: B). A consumption of order 0 in the species is no sink: it runs at a fixed rate whatever the level, so
+  balanced against a source or a flux every level is a root (the solve returned its start, 0.84 to 0.88 minimum on
+  three meshes for an inward flux 1 against A → ∅ of order 0, k = 1; independent review, 2026-12-23). An advective
+  outflow does not hold a level: with zero diffusive flux where no condition is given,
   a constant solves the homogeneous problem at any velocity, since the entering fluid brings the unknown level with
   it (independent re-check). A conserved combination is one that every reaction leaves unchanged while no boundary holds
   any of its species (closed A ⇌ B: A + B). Either is a `ValueError` naming the species. After the solve, a species
