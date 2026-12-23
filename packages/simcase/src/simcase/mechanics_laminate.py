@@ -53,9 +53,14 @@ def _refuse(message, path=None, code="E-CONTRACT"):
     raise DocumentError(message, path=path, code=code)
 
 
-def _note(doc, code, path, message):
+def note(doc, code, path, message):
+    """Add a diagnostic to ``doc``, acknowledged when the physics entry's ``accept`` names its code."""
     from physmat.units import Diagnostic
-    doc.diagnostics.append(Diagnostic(code, path, message))
+
+    from .diagnostics import acknowledge
+    found, (entry,) = Diagnostic(code, path, message), (doc.data.get("physics") or {}).values()
+    reason = (entry.get("accept") or {}).get(code)
+    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
 
 
 # ----------------------------------------------------------------------------- slots
@@ -93,7 +98,8 @@ def material_slots(m, types):
 def physics_slots(p, kind):
     return [{"pattern": f"{p}.laminate", "kind": "ref"},
             {"pattern": f"{p}.failure", "kind": "structural", "forms": ["OBJECT"]},
-            {"pattern": f"{p}.failure.criterion", "kind": "enum", "values": list(CRITERIA), "required": True}]
+            {"pattern": f"{p}.failure.criterion", "kind": "enum", "values": list(CRITERIA), "required": True},
+            {"pattern": f"{p}.accept", "kind": "accept"}]
 
 
 def study_slots():
@@ -362,19 +368,19 @@ def evaluate(doc, p, path, kind, mesh, solve, solved, inputs, plies):
         seen.add(text)
         found = re.match(r"(\w+) = \S+ Pa of ply (\d+) is (below|above)", text)
         if found:
-            _note(doc, "W-STRENGTH-LOW" if found[3] == "below" else "W-LAMINATE-ENGINE",
+            note(doc, "W-STRENGTH-LOW" if found[3] == "below" else "W-LAMINATE-ENGINE",
                   f"materials.{plies[int(found[2])][1]['material']}.strength.{found[1]}", text)
         else:
-            _note(doc, "W-LAMINATE-ENGINE", path, f"{w.category.__name__}: {text}")
+            note(doc, "W-LAMINATE-ENGINE", path, f"{w.category.__name__}: {text}")
     loaded = any(np.any(np.asarray(v, dtype=float)) for key in ("gauge_pressure", "traction", "force") if key in inputs
                  for v in (inputs[key].values() if key == "force" else (inputs[key],)))
     out = Failure(plies, criterion, points, result, loaded)
     if result is not None and result.steps:
-        _note(doc, "W-ULTIMATE-LOAD-MESH", "mesh.subdivision_count", MESH_WARNING.format(count=len(mesh.triangles)))
+        note(doc, "W-ULTIMATE-LOAD-MESH", "mesh.subdivision_count", MESH_WARNING.format(count=len(mesh.triangles)))
         thickness = sum(float(ply["thickness"]) for _, ply in plies)
         moved = float(result.steps[-1].maximum_displacement)
         if moved > thickness:
-            _note(doc, "W-DEFLECTION-LARGE", path,
+            note(doc, "W-DEFLECTION-LARGE", path,
                   f"at the last load factor the largest displacement ({moved:.3g} m) is {moved / thickness:.2g} times the "
                   "laminate's thickness. The shell is solved with small displacements, so it leaves out the stiffening of "
                   "a bent shell that starts to stretch, and the load factors beyond that point are not reliable")

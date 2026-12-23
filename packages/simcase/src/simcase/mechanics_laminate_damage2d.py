@@ -67,11 +67,6 @@ def _refuse(message, path=None, code="E-CONTRACT"):
     common.refuse(message, path, code)
 
 
-def _note(doc, code, path, message):
-    from physmat.units import Diagnostic
-    doc.diagnostics.append(Diagnostic(code, path, message))
-
-
 # ----------------------------------------------------------------------------- slots
 
 def _slots():
@@ -104,7 +99,7 @@ def _slots():
            leaf("held", "structural", forms=["OBJECT"]), leaf("held.*", "structural", forms=["LIST"]),
            leaf("held.*[]", "enum", values=["x", "y"]),
            leaf("symmetry", "structural", forms=["LIST"]), leaf("symmetry[]", "string"),
-           q("temperature_change", "temperature_change")]
+           q("temperature_change", "temperature_change"), leaf("accept", "accept")]
     for key in ("traction", "gauge_pressure", "point_forces", "body_force_density"):
         out.append(refused(key, f"{DAMAGE} is loaded by the displacement of one side (prescribed_displacement)"))
     for key in ("layers", "laminate"):
@@ -557,12 +552,12 @@ def _diagnose(doc, result, texts):
     _name, p, path = common.entry(doc)
     s = result.solved
     if len(s.load_factor):
-        _note(doc, "W-LAMINATE-DAMAGE-EXPERIMENTAL", path, "this kind is experimental. " + MEASURED)
-        _note(doc, "W-ULTIMATE-LOAD-MESH", "mesh.element_size", "the largest force depends on the mesh and on "
+        mechanics_laminate.note(doc, "W-LAMINATE-DAMAGE-EXPERIMENTAL", path, "this kind is experimental. " + MEASURED)
+        mechanics_laminate.note(doc, "W-ULTIMATE-LOAD-MESH", "mesh.element_size", "the largest force depends on the mesh and on "
               f"tooth_count. This run used {len(result.mesh.triangles)} triangles and {result.solver_arguments['tooth_count']} "
               "teeth; repeat it with a smaller element_size and with twice the teeth")
         if np.isin(s.event_mode, MODES[2:]).any():
-            _note(doc, "W-CRACK-MESH-LINES", "mesh", "plies cracked along their fibres, and this mesh follows no fibre "
+            mechanics_laminate.note(doc, "W-CRACK-MESH-LINES", "mesh", "plies cracked along their fibres, and this mesh follows no fibre "
                   "direction. A shear crack that crosses the mesh lines can cost several times its fracture energy, which "
                   "makes the part too strong")
         cracks, energy = result.parallel_cracks(), result.dissipated_estimate()
@@ -570,7 +565,7 @@ def _diagnose(doc, result, texts):
                 if value > MOST_PARALLEL_CRACKS]
         if wide:
             plies = solved_plies(written_plies(doc))[0]
-            _note(doc, "W-CRACKS-SIDE-BY-SIDE", "mesh", "damage is wider than one crack: "
+            mechanics_laminate.note(doc, "W-CRACKS-SIDE-BY-SIDE", "mesh", "damage is wider than one crack: "
                   + "; ".join(f"{value:.2g} {('fibre', 'matrix')[family]} cracks side by side in the ply of "
                               f"{plies[i][1]['material']} at {np.rad2deg(float(plies[i][1].get('rotation', 0.0))):.4g} deg "
                               f"({100 * energy[i, family] / energy.sum():.2g} % of the dissipated energy)"
@@ -578,16 +573,16 @@ def _diagnose(doc, result, texts):
                   + ". Each of them cost its full fracture energy. Real cracks can lie this close, but so does one crack that "
                   "cannot follow the mesh lines, and then the force can be too high, the more the larger the share of the energy. This calculation cannot tell them apart")
         if s.ultimate_load_factor is None:
-            _note(doc, "W-ULTIMATE-NOT-REACHED", path, f"the path ended before the force had passed its largest value: "
+            mechanics_laminate.note(doc, "W-ULTIMATE-NOT-REACHED", path, f"the path ended before the force had passed its largest value: "
                   f"{s.end_reason}")
         if result.solver_arguments["load_factor_window"] > 0:
-            _note(doc, "W-WINDOW-ENERGY", f"{path}.load_factor_window", "triangles within the window lose stiffness "
+            mechanics_laminate.note(doc, "W-WINDOW-ENERGY", f"{path}.load_factor_window", "triangles within the window lose stiffness "
                   "together, so dissipated_energy may count many cracks where the stress is nearly uniform")
     for hole in result.holes_at_first_damage():
         length = f"the mesh edges there are {1e3 * hole['edge_length']:.3g} mm long"
         if hole["ratio"] is not None:
             length += f", {hole['ratio']:.2g} of its radius"
-        _note(doc, "I-FIRST-DAMAGE-AT-HOLE", hole["path"], f"the first damage is at the edge of {hole['name']!r} and "
+        mechanics_laminate.note(doc, "I-FIRST-DAMAGE-AT-HOLE", hole["path"], f"the first damage is at the edge of {hole['name']!r} and "
               f"depends on the triangle that lies there: {length}. Between two models of one coupon with a hole of 1 mm "
               "radius it differed by -7 to +6 % over five meshes with elements of 0.25 to 0.5 mm. Compare more than one mesh")
     if s.lowered_facets:
@@ -596,13 +591,13 @@ def _diagnose(doc, result, texts):
         least = {}
         for (_, ply), row in zip(plies, ratio):
             least[ply["material"]] = min(least.get(ply["material"], 1.0), float(np.maximum(row, 1.0).max()) ** -0.5)
-        _note(doc, "W-STRENGTH-LOWERED", f"{path}.oversized_facets", f"{s.lowered_facets} of {len(result.mesh.triangles)} "
+        mechanics_laminate.note(doc, "W-STRENGTH-LOWERED", f"{path}.oversized_facets", f"{s.lowered_facets} of {len(result.mesh.triangles)} "
               f"triangles ({100 * s.lowered_facets / len(result.mesh.triangles):.3g} %) are too large for the fracture "
               "energies and have lower strengths, at the least "
               + ", ".join(f"{100 * v:.3g} % of a strength of {name}" for name, v in least.items())
               + ". Damage starts too early there")
     for text in texts:
-        _note(doc, "W-LAMINATE-ENGINE", path, text)
+        mechanics_laminate.note(doc, "W-LAMINATE-ENGINE", path, text)
 
 
 def run(doc, verbose=True):

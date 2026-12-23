@@ -119,6 +119,9 @@ ended, `parallel_cracks` and `size_ratio`. If the path ended before the force ha
 | `I-FIRST-DAMAGE-AT-HOLE` | the first damage is at the edge of a hole and depends on the triangle there: the edge length and, for a circle, its ratio to the radius |
 | `W-LAMINATE-ENGINE` | every warning of the engine, in its own words |
 
+`simcase run --strict` stops with exit code 3 on each of these warnings; the results are written. To accept one, give its code and
+your reason: `"accept": {"W-CRACK-MESH-LINES": "one fibre angle, lines drawn along it"}` in the physics entry.
+
 ### Damage wider than one crack
 
 `parallel_cracks` in the summary counts, for each solved ply, how many cracks lie side by side in touching damaged triangles:

@@ -284,6 +284,31 @@ def test_d8_every_warning_is_in_the_summary_the_log_and_the_text(tmp_path, monke
     assert "16 to 29 % above" in summary["largest_force_so_far"]["how_far_to_trust_it"]
 
 
+def test_strict_stops_on_every_warning_of_a_run_and_accept_with_a_reason_lets_it_pass(tmp_path, capsys):
+    from simcase.cli import main
+    tree = changed(HOLE, {"mesh.element_size": "1 mm", PULL+"oversized_facets": "lower_strength",
+                          PULL+"load_factor_window": 0.02, PULL+"step_limit": 20})
+    raised = CODES - {"W-CRACKS-SIDE-BY-SIDE"} | {
+        d.code for d in run(tree).doc.diagnostics if d.severity == "warning"}
+    accepted = {code: f"reason for {code}" for code in raised}
+    one_left = {code: reason for code, reason in accepted.items() if code != "W-ULTIMATE-NOT-REACHED"}
+    for name, accept, code in (("plain", None, 3), ("accepted", accepted, 0), ("one", one_left, 3)):
+        path = tmp_path/f"{name}.json"
+        path.write_text(json.dumps(tree if accept is None else changed(tree, {PULL+"accept": accept})), encoding="utf-8")
+        assert main(["run", "--strict", str(path), "--out", str(tmp_path/name)]) == code, name
+        stderr = capsys.readouterr().err
+        assert (tmp_path/name/"summary.json").exists()
+        for found in raised:
+            assert (f"{found}" in stderr.split("refused under --strict")[-1]) == (code == 3 and found not in (accept or {})), found
+    saved = json.loads((tmp_path/"accepted"/"summary.json").read_text())["diagnostics"]
+    assert all(d["acknowledged"] == accepted[d["code"]] for d in saved if d["severity"] == "warning")
+
+
+def test_every_code_of_this_kind_that_comes_after_the_solve_is_late():
+    from simcase.cli import LATE_WARNINGS
+    assert CODES <= LATE_WARNINGS
+
+
 def test_the_strip_says_where_it_breaks_first(solved):
     summary = solved["strip"].summary()
     first = summary["first_damage"]

@@ -113,6 +113,9 @@ r.solved                              # galerkin의 CrackBandFailure
 | `I-FIRST-DAMAGE-AT-HOLE` | 첫 손상이 구멍 가장자리에서 나며 그곳의 삼각형에 따라 달라짐: 메시 선의 길이, 원이면 반지름에 대한 비 |
 | `W-LAMINATE-ENGINE` | 엔진의 모든 경고, 엔진의 말 그대로 |
 
+`simcase run --strict`는 이 경고마다 종료 코드 3으로 멈추며, 결과는 저장됩니다. 받아들이려면 물리 항목에 코드와 까닭을 적으십시오:
+`"accept": {"W-CRACK-MESH-LINES": "섬유 각도가 하나이고 그 방향으로 선을 그음"}`.
+
 ### 균열 하나보다 넓은 손상
 
 요약의 `parallel_cracks`는 푼 층마다, 서로 맞닿은 손상 삼각형에서 균열 몇 개가 나란한지를 셉니다. 잃은 톱니가 뜻하는 균열 길이를, 손상 구역을
