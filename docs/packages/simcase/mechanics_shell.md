@@ -168,6 +168,10 @@ The same tests pass with the Haswell and SkylakeX OpenBLAS kernels (one thread).
   [their own types](mechanics_shell_modes.md).
   Ply stresses are not saved; `failure` gives [reserve factors, plies and modes](mechanics_laminate.md).
 - One section for the whole plate or shell.
+- A plate's grid has all its cell diagonals in one direction, so on a coarse mesh a mirrored load does not give exactly the
+  mirrored result. The effect falls with refinement. It is largest in shear: the engine's shear
+  [buckling loads](../galerkin/plate_shell_buckling.md#limits) of the two signs differ by 12 to 15 % at 16 × 16
+  cells. A shell on a plane has alternating diagonals.
 - The engines' own limits apply: flat facets need small facet angles in bending boundary layers, coarse meshes of
   very thin bending-dominated shells lock, and rounding grows like (span/thickness)²
   ([shells](../galerkin/shell.md#limits), [laminated plates](../galerkin/laminated_plate.md#limits)).

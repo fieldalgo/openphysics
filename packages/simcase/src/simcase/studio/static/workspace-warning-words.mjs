@@ -50,6 +50,7 @@ export const KOREAN=Object.freeze({
  "W-LAMINATE-ENGINE":"적층 파손 엔진이 이 실행에 대해 경고함. 내용은 메시지에 있음.",
  "W-LARGE-STATIC-DEFORMATION":"도는 물체의 정적 변형이 고른 풀이 방식이 가정한 범위보다 큼.",
  "W-LIBRARY-RATIO":"재정의 값이 라이브러리 기준과 크게 다르거나 뒤바뀐 듯함.",
+ "W-LOAD-ON-SUPPORT":"지지가 잡은 성분에 하중이 있음. 그만큼은 지지로 바로 가서 아무것도 누르지 않음.",
  "W-MAGNITUDE":"값이 물리량의 타당 범위를 벗어남.",
  "W-MESH-ASPECT":"육면체 격자의 셀이 두께에 비해 지나치게 긺. 형상의 두 면이 거의 겹침.",
  "W-MESH-INPUT-UNUSED":"문서에 효과가 없는 메시 입력이 있음: 읽는 물리가 없는 mesh.grading, 또는 선분이나 메시하는 영역과 닿지 않는 빈 곳의 element_size.",
