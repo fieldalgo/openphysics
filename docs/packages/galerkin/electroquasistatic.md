@@ -55,7 +55,9 @@ stored_energy(t) + int joule_power dt = stored_energy(0+) + sum int V dQ
 `time_integration="sdirk2"` (default) is the two-stage diagonally implicit scheme with `gamma = 1 - 1/sqrt(2)`:
 second order, L-stable, one step, so the grid may be non-uniform and a restart needs no special start.
 `"backward_euler"` is first order. The scheme advances the nodal charge, so it conserves charge. Each run of equal
-steps is factorized once.
+steps is factorized once. Steps count as equal when they differ by no more than the rounding of their own instants, and
+never by more than 1e-8 of the step; far from `t = 0`, where that rounding is larger, each different step is factorized. Give
+`time` from 0 when the steps are short.
 
 **Long steps.** L-stable does not mean monotone. One SDIRK2 step of length `dt` leaves the fraction `R` of a charge that
 relaxes with `tau = eps/sigma`:
@@ -177,6 +179,7 @@ matrices, with every diagonal formed as minus its row's sum.
 | C2a two-layer step: capacitive start; resistive end after 60 tau | 1e-12; 1e-10 | 2.8e-16; 1.1e-16 |
 | C2b interface and delivered charge at tau, tau/20 to tau/160 | order 1.9 (SDIRK2), 0.95 (Euler); finest 1e-5 | 2.00, 0.996; 9.2e-7 |
 | C2c sinusoidal voltage; geometrically growing steps | order 1.9 | 2.00; 2.01 |
+| C2d, post hoc: 341 instants from 1e-13 to 1e4 s, six instants ending at 1e6 s, and steps 100 s from zero, against the scheme's own factors; the first against the closed form | 1e-12; 1e-3 | 2.3e-15; 1.2e-4 |
 | C3 uniform charge at every node no conductor holds decays by the scheme's own factor | 1e-11 | 2.8e-15 |
 | C3, post hoc: steps of 8.24 tau reverse the charge by -0.207 and warn; backward Euler keeps its sign | 1e-11 | 1.2e-15 |
 | C4b sphere in a ball held at `-E0 z`, axisymmetric, conductivity ratio 1e-3, 1e3, copper, and a step | order 1.8; finest 1e-3 | 1.91 to 1.94; 5.0e-5 |
@@ -195,7 +198,9 @@ matrices, with every diagonal formed as minus its row's sum.
 **The control of C5.** The same floating copper block at 50 Hz, solved with nodal potentials, is wrong by 0.28 V (2D)
 and 0.40 V (3D) for a 1 V drive, with residuals at rounding level.
 
-The two rows marked post hoc were added after an independent review of the criteria, when the other results were known.
+The rows C3 and C7d marked post hoc were added after an independent review of the criteria, when the other results were
+known. C2d was added after an independent review of the code, which found that a grid ending late solved its early, short
+steps with the wrong length, without a warning: by 0.26 V of a 1 V step on the six instants. The code was corrected.
 C7's energy balance in time counts from the state just after the first jump.
 
 Two checks were strengthened after a first result, neither by moving a bound. An irregular mesh and the current
