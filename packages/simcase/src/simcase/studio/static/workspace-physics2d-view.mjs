@@ -89,7 +89,8 @@ export function createPhysics2dView(ctx){
  const $=ctx.$;
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
   selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',
-  opened=0;   // the open document's token (S0): open() moves it on; a run or check answer for an earlier token is dropped
+  opened=0,   // the open document's token (S0): open() moves it on; a run or check answer for an earlier token is dropped
+  dropping=null;   // the cancel of a run left behind by open(), which a new run waits for (one run at a time)
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
  const adapter=()=>doc?adapterFor(doc):adapters()[0];
  async function loadExamples(){
@@ -107,8 +108,14 @@ export function createPhysics2dView(ctx){
   catch(e){if(asked===doc&&token===opened)refusal={detail:e.message};}
   render();
  }
+ /** A run of the document open() leaves is cancelled and forgotten, so Run works on the new document at once. */
+ function dropRun(){
+  const left=running;if(!left)return;
+  running=null;left.dropped=true;
+  if(left.id)dropping=ctx.request(`/api/physics2d/runs/${encodeURIComponent(left.id)}/cancel`,{}).catch(()=>null);
+ }
  function open(next,{asTitle=null,runs=[]}={}){
-  adapterFor(next);opened++;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
+  adapterFor(next);dropRun();opened++;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
   field=null;probe='';seeds=[];lines=[];zoom=1;center=null;visible=true;selection='type';checked=null;ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
@@ -129,31 +136,37 @@ export function createPhysics2dView(ctx){
   if(running)return say(W.running);
   if(!doc)return;
   if(refusal)return say(refusal.detail,'error');
-  running={started:Date.now(),id:null};render();
-  const token=opened,elsewhere=()=>token!==opened;   // S0: the answer of a run belongs to the document it ran
+  const mine=running={started:Date.now(),id:null},asked=doc;render();
+  // S0: the answer of a run belongs to the document it ran. Another document opened: nothing of it is kept.
+  // The same document edited since: its record is kept (labelled out of date), its refusal is not this text's.
+  const token=opened,elsewhere=()=>token!==opened,lateSay=()=>{if(!running)say(W.run_elsewhere);};
   try{
-   const start=await ctx.request('/api/physics2d/run',{doc});
-   running.id=start.run;let status;
+   if(dropping){const wait=dropping;dropping=null;await wait;}
+   const start=await ctx.request('/api/physics2d/run',{doc:asked});
+   mine.id=start.run;
+   if(mine.dropped){await ctx.request(`/api/physics2d/runs/${encodeURIComponent(start.run)}/cancel`,{}).catch(()=>null);lateSay();return;}
+   let status;
    for(;;){
     status=await ctx.get(`/api/physics2d/runs/${encodeURIComponent(start.run)}`);
     if(status.status!=='running')break;
-    if(Date.now()-running.started>DEADLINE_MS)throw new Error('The run did not finish within 15 minutes.');
+    if(Date.now()-mine.started>DEADLINE_MS)throw new Error('The run did not finish within 15 minutes.');
     await new Promise(r=>setTimeout(r,POLL_MS));
    }
-   if(elsewhere()){say(W.run_elsewhere);return;}
+   if(elsewhere()){lateSay();return;}
    if(status.status==='cancelled'){say(W.cancelled);return;}
    if(status.status!=='done'){
     const e=status.error||{};
+    if(doc!==asked)return say(words('run_refused_edited',{detail:e.detail||'The run failed.'}),'error');
     if(e.path!==undefined&&e.path!==null){refusal={detail:e.detail,path:e.path,code:e.code,...(e.stopped?{stopped:e.stopped}:{})};
      selection=adapter().rowOfPath(doc,e.stopped?.contact?`${e.path}.${e.stopped.contact}`:e.path);}
     throw new Error(e.detail||'The run failed.');
    }
    const rec=await ctx.get(`/api/physics2d/runs/${encodeURIComponent(start.run)}/record`);
-   if(elsewhere()){say(W.run_elsewhere);return;}
+   if(elsewhere()){lateSay();return;}
    records.push(rec);if(records.length>MAX_RECORDS)records.shift();viewed=records.length-1;field=rec.default_field;probe='';seeds=[];lines=[];instant=null;
    say(words('run_done',{n:records.length,seconds:sig(status.seconds,3)}));
-  }catch(e){if(elsewhere())say(W.run_elsewhere);else say(e.message,'error');}
-  finally{running=null;render();}
+  }catch(e){if(elsewhere())lateSay();else say(e.message,'error');}
+  finally{if(running===mine)running=null;render();}
  }
  async function cancel(){
   if(!running?.id)return;
