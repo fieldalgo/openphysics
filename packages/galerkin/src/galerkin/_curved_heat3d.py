@@ -9,7 +9,6 @@ from .core.quadrature import triangle_symmetric_rule
 from .curved_mesh3d import face_shapes, shape_derivatives
 
 _CHUNK = 256
-_CENTROID = shape_derivatives(np.full((1, 4), 0.25))
 
 
 def unit_stiffness(mesh):
@@ -25,7 +24,7 @@ def unit_stiffness(mesh):
 
 def centroid_gradients(mesh):
     """(T, 10, 3) gradients of the shape functions at the centroid of the reference element."""
-    return mesh._gradients(slice(None), _CENTROID)[0][:, 0]
+    return mesh._gradients(slice(None), shape_derivatives(np.full((1, 4), 0.25)))[0][:, 0]
 
 
 def _face_measure(mesh, faces):
