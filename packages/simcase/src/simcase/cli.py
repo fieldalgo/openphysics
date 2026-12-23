@@ -155,6 +155,7 @@ def _run(args, doc) -> int:
         except OSError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
+    before = {_said(d) for d in doc.diagnostics}
     try:
         result = run(doc, verbose=not args.quiet)
     except DocumentError as exc:
@@ -209,7 +210,11 @@ def _run(args, doc) -> int:
         for line in format_lines(result.derived):
             print(f"  {line}")
     late = [d for d in getattr(getattr(result, "doc", None), "diagnostics", ()) if d.severity == "warning"
-            and d.acknowledged is None and d.code in LATE_WARNINGS]
+            and d.acknowledged is None and _said(d) not in before]
+    if late and not args.quiet:
+        from .diagnostics import render_text
+        print("warnings raised by the run:")
+        print(render_text(late))
     if getattr(args, "strict", False) and late:
         print(f"error: refused under --strict: the run raised {', '.join(sorted({d.code for d in late}))} "
               "(unacknowledged); the results are written; acknowledge it with accept, or run without --strict",
@@ -218,13 +223,9 @@ def _run(args, doc) -> int:
     return 0
 
 
-#: warnings a kind raises after its solve (the document's own warnings are checked before it)
-LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBOUNDED", "W-CONTACT-LARGE-SLIDING",
-                           "W-CONTACT-NO-PAIRED", "W-CONTACT-CIRCLE-SIDES", "W-NEGATIVE-CONCENTRATION",
-                           "W-RICHARDS-PONDING", "W-RICHARDS-HEAD-NOT-LEVEL", "W-RICHARDS-RESOLUTION",
-                           "W-STEP-HALVES-DISAGREE", "W-EXTRAPOLATED-INFLOW", "W-INFLOW-CLIPPED",
-                           "W-OUTFLOW-PRESSURE-IGNORED", "W-OUTFLOW-BACKFLOW", "W-INFLOW-SUBSONIC-EDGES", "W-LOW-MACH",
-                           "W-OUTFLOW-SHOCK-HELD"})
+def _said(d):
+    """A diagnostic as a key: a warning a run raises is late unless the document's check raised the same one."""
+    return d.code, d.path, str(d.message)
 
 
 # -- format 0.3 -----------------------------------------------------------------------------------
