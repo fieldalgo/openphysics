@@ -6753,7 +6753,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Initial traction per unit separation of a cohesive law, the same in opening and sliding.", "ko": "응집 법칙의 초기 단위 분리량당 견인력(열림과 미끄럼에 같은 값)."}
   },
   "cohesive_normal_strength": {
@@ -6764,7 +6764,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "hint": false,
    "description": {"en": "Peak normal traction of a cohesive law in pure opening (mode I).", "ko": "순수 열림(모드 I)에서 응집 법칙의 최대 법선 견인력."}
   },
@@ -6776,7 +6776,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "hint": false,
    "description": {"en": "Peak tangential traction of a cohesive law in pure sliding (mode II).", "ko": "순수 미끄럼(모드 II)에서 응집 법칙의 최대 접선 견인력."}
   },
@@ -6788,7 +6788,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Critical energy release rate in pure opening (mode I), J/m^2: the area under the pure-mode cohesive curve.", "ko": "순수 열림(모드 I)의 임계 에너지 해방률, J/m^2: 순수 모드 응집 곡선 아래 넓이."}
   },
   "mode_ii_fracture_energy": {
@@ -6799,7 +6799,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Critical energy release rate in pure in-plane sliding (mode II), J/m^2: the area under the pure-mode cohesive curve.", "ko": "순수 면내 미끄럼(모드 II)의 임계 에너지 해방률, J/m^2: 순수 모드 응집 곡선 아래 넓이."}
   },
   "mixed_mode_exponent": {
@@ -6810,8 +6810,19 @@
    "rank": ["scalar"],
    "domain": {"min": "1"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Exponent eta of the Benzeggagh-Kenane mixed-mode criterion G_c = G_Ic + (G_IIc - G_Ic) B^eta.", "ko": "Benzeggagh-Kenane 혼합 모드 기준 G_c = G_Ic + (G_IIc - G_Ic) B^eta의 지수 eta."}
+  },
+  "load_pattern_weight": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["document"],
+   "description": {"en": "Weight of one displacement component of a boundary in a load or control pattern (cohesive-zone documents): the applied force is the load factor times the weights, the controlled displacement the weighted sum of the boundaries' mean displacements.", "ko": "하중 또는 제어 패턴에서 경계의 변위 성분 하나가 갖는 가중치(응집 영역 문서): 가하는 힘은 하중 계수와 가중치의 곱이고, 제어 변위는 경계 평균 변위의 가중 합."}
   },
   "control_displacement": {
    "dimension": {"L": 1},
@@ -6821,7 +6832,7 @@
    "rank": ["scalar"],
    "domain": null,
    "band": null,
-   "places": ["api", "result"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Controlled displacement of a load step: a weighted sum of nodal displacement components.", "ko": "하중 단계의 제어 변위: 절점 변위 성분의 가중 합."}
   },
   "damage": {
