@@ -654,3 +654,24 @@ def test_s5_a_body_that_separates_under_a_traction_is_told_to_prescribe_a_displa
     with pytest.raises(DocumentError) as err:
         run(Document.from_dict(example()), verbose=False)
     assert err.value.code == "E-PATH-STOPPED" and kind.SEPARATION_ADVICE in str(err.value)
+
+
+def test_accept_acknowledges_the_run_warnings_for_strict(tmp_path):
+    """Review B2: physics.<n>.accept {code: reason} acknowledges this kind's warnings, so run --strict passes; without
+    it the same run is refused under --strict."""
+    from simcase.cli import main
+    data = gate_document()
+    entry(data)["load_factors"] = {"values": [0.1]}
+    entry(data)["length_scale"] = "0.3 mm"
+    path = tmp_path / "plain.json"
+    path.write_text(json.dumps(data))
+    assert main(["run", str(path), "-o", str(tmp_path / "plain"), "--strict"]) == 3
+    entry(data)["accept"] = {"W-LENGTH-SCALE": "a band across the plate on purpose",
+                             "W-RESOLUTION": "the far field is coarse on purpose"}
+    doc = Document.from_dict(data)
+    run(doc, verbose=False)
+    found = [d for d in doc.diagnostics if d.code in ("W-LENGTH-SCALE", "W-RESOLUTION")]
+    assert found and all(d.acknowledged for d in found)
+    path = tmp_path / "accepted.json"
+    path.write_text(json.dumps(data))
+    assert main(["run", str(path), "-o", str(tmp_path / "accepted"), "--strict"]) == 0

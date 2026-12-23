@@ -14,8 +14,8 @@ on every node within the longest edge of the triangles a segment crosses, so eve
 Warnings and refusals: ``W-RESOLUTION`` (path ``mesh``) before the solve when the longest edge of the mesh exceeds
 ``length_scale / 2``, and at ``physics.<n>.load_factors`` for each step that leaves a damaged triangle longer than
 that; the engine's coarse-mesh refusal as ``E-DOMAIN`` at ``physics.<n>.length_scale``; a step that does not
-converge as ``E-PATH-STOPPED`` with the converged steps kept (``error.partial``; ``simcase run`` saves them). The
-history the result keeps is bounded before the solve. See docs/packages/simcase/mechanics_phase_field_fracture2d.md.
+converge as ``E-PATH-STOPPED`` with the converged steps kept (``error.partial``; ``simcase run`` saves them).
+``physics.<n>.accept`` ``{code: reason}`` acknowledges the warnings for ``--strict``. The history the result keeps is bounded before the solve. See docs/packages/simcase/mechanics_phase_field_fracture2d.md.
 """
 
 from __future__ import annotations
@@ -129,7 +129,8 @@ def fracture_slots():
              default_reason="the engine's stopping rule: relative energy decrease 1e-8"),
            q("staggered_iteration_limit", "staggered_iteration_limit", ("BC",),
              default=DEFAULTS["staggered_iteration_limit"],
-             default_reason="the engine's limit of 2000 staggered iterations per load step")]
+             default_reason="the engine's limit of 2000 staggered iterations per load step"),
+           {"pattern": f"{p}.accept", "kind": "accept"}]
     for key in MATERIAL_KEYS:
         out.append(refused(key, f"{FRACTURE} takes {key} from materials.<m>"))
     out += [refused("gauge_pressure", f"{FRACTURE} loads by traction (a fixed global vector); a pressure on a "
@@ -472,6 +473,14 @@ def solver_arguments(doc, mesh, region_materials) -> dict:
     return out
 
 
+def _warn(doc, found):
+    """Append the warning ``found``, acknowledged when ``physics.<n>.accept`` gives a reason for its code."""
+    from .diagnostics import acknowledge
+    name, _p, _path = _entry(doc)
+    reason = (((doc.data.get("physics") or {}).get(name, {}).get("accept")) or {}).get(found.code)
+    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+
+
 def _resolution_before(doc, mesh, ell):
     from physmat.units import Diagnostic
     nodes = np.asarray(mesh.nodes, dtype=float)
@@ -481,7 +490,7 @@ def _resolution_before(doc, mesh, ell):
         found = Diagnostic("W-RESOLUTION", "mesh", f"the longest triangle edge is {longest / ell:.3g} length_scale "
                            f"(above {RESOLUTION_LIMIT:g}): the damage band is resolved only where the triangles are at "
                            "most length_scale / 2; refine the mesh wherever a crack may run")
-        doc.diagnostics.append(found)
+        _warn(doc, found)
 
 
 def _resolution_after(doc, solid, caught=()):
@@ -503,7 +512,7 @@ def _resolution_after(doc, solid, caught=()):
                      f"{RESOLUTION_LIMIT:g} length_scale, so a crack starting there carries a larger load than on a "
                      "fine mesh; refine the mesh where the crack starts")
     if parts:
-        doc.diagnostics.append(Diagnostic("W-RESOLUTION", f"{path}.load_factors", "; ".join(parts)))
+        _warn(doc, Diagnostic("W-RESOLUTION", f"{path}.load_factors", "; ".join(parts)))
 
 
 def _engine_warnings(doc, caught):
@@ -518,14 +527,14 @@ def _engine_warnings(doc, caught):
                     for k in w.message.step_indices})
     if jumps:
         first = next(str(w.message) for w in caught if isinstance(w.message, PhaseFieldLoadStepWarning))
-        doc.diagnostics.append(Diagnostic("W-LOAD-STEP", f"{path}.load_factors", (
+        _warn(doc, Diagnostic("W-LOAD-STEP", f"{path}.load_factors", (
             f"at load steps {jumps} the crack grew by more than {2:g} length_scale in one step while the load rose "
             f"by more than 10 %; the crack path and length then depend on the load step: add load factors there "
             f"(first: {first})")))
     closing = [w.message for w in caught if isinstance(w.message, PhaseFieldCrackClosureWarning)]
     if closing:
         steps = sorted({int(i) for w in closing for i in w.step_indices})
-        doc.diagnostics.append(Diagnostic("W-CRACK-CLOSING", f"{path}.split", (
+        _warn(doc, Diagnostic("W-CRACK-CLOSING", f"{path}.split", (
             f"at load steps {steps} a crack is pressed shut and the split drops part of its contact; the reaction "
             f"there is too low: use split 'spectral' ({closing[0]})")))
     for w in caught:
@@ -539,7 +548,7 @@ def _engine_warnings(doc, caught):
         if text in seen:
             continue
         seen.add(text)
-        doc.diagnostics.append(Diagnostic("W-LENGTH-SCALE", f"{path}.length_scale", text))
+        _warn(doc, Diagnostic("W-LENGTH-SCALE", f"{path}.length_scale", text))
 
 
 def engine():
