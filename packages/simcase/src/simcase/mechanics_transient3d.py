@@ -75,8 +75,7 @@ def _slots():
             {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(m3.SUPPORT_KINDS)},
             refused("element_order", f"{PHYSICS} solves on linear tetrahedra (the 3D transient heat is P1); "
                                      "element_order is not taken"),
-            refused("prescribed_displacement", f"{PHYSICS} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
-                    "a prescribed nonzero displacement is not taken yet"),
+            refused("prescribed_displacement", m3.component_support_refusal(PHYSICS)),
             refused("traction", not_yet), refused("gauge_pressure", not_yet), refused("body_force_density", not_yet),
             refused("gravitational_acceleration", not_yet), refused("force", not_yet)]
     out += [refused(key, f"{PHYSICS} takes it from materials.<m>") for key in SOLID_MATERIAL_KEYS]

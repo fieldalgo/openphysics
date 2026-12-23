@@ -170,8 +170,8 @@ differ along three perpendicular axes 1, 2, 3, such as a carbon-fibre ply. A [0/
   the record, not both.
 - **Refused before any solve**, by name: a record without three values per property (two-value records are the plies of
   [plates and shells](mechanics_shell.md)); axes for a region that does not exist or is isotropic; an `orthotropic`
-  record in any other 3D kind (modes, harmonic, transient, buckling, contact, plasticity, hyperelasticity, topology,
-  transient thermal stress).
+  record in any other 3D kind (modes, prestressed modes (`prestressed_modes3d`), rotating modes (`rotating_modes3d`),
+  harmonic, transient, buckling, contact, plasticity, hyperelasticity, topology, transient thermal stress).
 - **von Mises stress** is a measure for isotropic materials and does not judge the failure of an orthotropic one. The
   summary of a run with such regions says so (`von_mises_note`) and lists the axes it used (`material_axes`). `stress`
   holds global components; this release reports none on the material axes.
