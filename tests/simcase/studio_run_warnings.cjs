@@ -53,7 +53,7 @@ test('a result that stays after a failed run says which run it is',()=>{
  for(const name of ['workspace-shell-view.mjs','workspace-magnetics2d-view.mjs']){
   const text=fs.readFileSync(path.join(DIR,name),'utf8');
   assert.equal(text.split('if(failed)html+=earlierRunHtml(viewed+1);').length,2,name);
-  assert.equal(text.split('catch(e){failed=true;').length,2,name);          // the run's own catch
+  assert.equal(text.split(/catch\(e\)\{(?:if\(mine\.opened===opened\)\{)?failed=true;/).length,2,name);          // the run's own catch
   assert.equal(text.split('failed=false').length,4,name);                   // at the start, a new document and a finished run
  }
 });
