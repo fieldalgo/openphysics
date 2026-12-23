@@ -221,7 +221,9 @@ T1 단계 3은 주파수 하나에 약 3 s, T6 단계 4(노드 200,729개, 주�
 때만 그 부분을 뺍니다. 축소 계는 그 합동 투영이므로 반올림 수준에서 S = Sᵀ입니다. 표본은 양끝과
 가운데에서 시작해, 축소 해의 상대 잔차가 가장 큰 곳에 더하며, 잔차가 `relative_tolerance` 이하가 되거나
 `iteration_limit`개 표본을 풀면 멈춥니다. 3D 스윕과 달리 미분 모멘트는 쓰지 않습니다. 잔차는 한계가 아니라
-추정값입니다.
+추정값입니다. 낮은 주파수(시험한 구조에서 약 10 MHz 아래)에서 시작하는 대역에서는 잔차가 허용값 위의 반올림 바닥에서 멈춰,
+S가 맞아도 `converged = False`를 보고할 수 있습니다. 방사 선로로 가는 비아를 1 MHz–40 GHz로 훑으면 1.4e-6에서 멈추지만 S는
+주파수별 풀이와 1.0e-10 이내입니다.
 
 `AxisymmetricTM0SweepResult`에는 `frequency`, `scattering_parameter`(주파수별 풀이처럼 `reference_impedance`
 반영), `relative_residual`, `sample_frequency`, `basis_size`, `greedy_residuals`, `converged`가 있고,

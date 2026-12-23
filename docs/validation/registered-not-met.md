@@ -40,10 +40,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [acoustics3d.md](../packages/galerkin/acoustics3d.md)
 
-- **Item** ([Discretization](../packages/galerkin/acoustics3d.md#discretization)): The largest measured differences, relative to the largest pressure, are 1.1e-11 in the tests, except the narrow P2 duct of R3-C5 at k = 8 and 1 kHz: 1.0e-9 with the rigid end and 2.3e-10 with the anechoic one. The criterion registered for the change, 1e-10, is **registered, not met** there. That mesh sits on the rounding floor of the previous solve (below): against an iteratively refined solution the previous one is off by 1.0e-9 and 2.1e-10, the new one by 3.1e-11 and 1.4e-11.
-  - **Cause:** "That mesh sits on the rounding floor of the previous solve"
+- **Item** ([Discretization](../packages/galerkin/acoustics3d.md#discretization)): The largest measured differences, relative to the largest pressure, are 8.2e-11 in the tests, except the narrow ducts of R3-C5 on their finest meshes at 1 kHz: 1.0e-9 with the rigid end and 2.3e-10 with the anechoic one in P2, 3.8e-10 with the rigid end in P1. The criterion registered for the change, 1e-10, is **registered, not met** there. Those meshes sit on the rounding floor of the previous solve (below): against an iteratively refined solution the previous one is off by 1.0e-9, 2.1e-10 and 3.8e-10, the new one by 3.1e-11, 1.4e-11 and 5.5e-12.
+  - **Cause:** "Those meshes sit on the rounding floor of the previous solve"
   - **Next action:** not documented
-  - **Impact:** Time-harmonic 3D acoustics: not established: "1.0e-9 with the rigid end and 2.3e-10 with the anechoic one"
+  - **Impact:** Time-harmonic 3D acoustics: not established: "1.0e-9 with the rigid end and 2.3e-10 with the anechoic one in P2, 3.8e-10 with the rigid end in P1"
 - **Item** ([Validation](../packages/galerkin/acoustics3d.md#validation)): Criterion: (b) tube 1 × 0.1 × 0.1 m, f = 343 Hz, Z = ρc, 2ρc, ρc(0.5 + 0.5i); Reference: p = A e^{ikx} + B e^{−ikx}; Threshold: nodal L2 order P1 2 ± 0.2 (N 80 → 160), P2 ≥ 2.7 (N 40 → 80); Result: **not met**: P1 1.12, 1.41, 1.18; P2 2.50, 2.57, 2.47
   - **Cause:** "That variation decays only as h, so it caps the observed order of (b) and the P2 ratios of (d)."
   - **Next action:** not documented
@@ -727,10 +727,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "builder is far cheaper than the check"
   - **Next action:** not documented
   - **Impact:** 3D eddy currents and impedance: not established: "structured TEAM 30a mesh of 152,928 tetrahedra built in 0.18 s it is 36 %"
-- **Item** ([Factorization order](../packages/galerkin/eddy_current_3d.md#factorization-order)): The other results changed by rounding: by at most 5.8e-11 of the largest value in the tests, except a conductor around a void at 1e-3 rad/s, close to the static problem that has no solution there. Its potential differs by 6.3e-10 and its flux density by 3.5e-9: the criterion registered for the change, 1e-10, is **registered, not met** there. Against an iteratively refined solution the previous factor is off by up to 7.7e-10 in the potential and 2.7e-9 in the flux density, the new one by 2.4e-10 and 9.6e-10.
+- **Item** ([Factorization order](../packages/galerkin/eddy_current_3d.md#factorization-order)): The other results changed by rounding: by at most 5.8e-11 of the largest value in the tests, except a conductor around a void at 1e-3 rad/s, close to the static problem that has no solution there. Its potential, electric field and impedance differ by 6.3e-10 and its flux density by 3.5e-9: the criterion registered for the change, 1e-10, is **registered, not met** there. Against an iteratively refined solution the previous factor is off by up to 7.7e-10 in the potential and 2.7e-9 in the flux density, the new one by 2.4e-10 and 9.6e-10.
   - **Cause:** "close to the static problem that has no solution there"
   - **Next action:** not documented
-  - **Impact:** 3D eddy currents and impedance: not established: "Its potential differs by 6.3e-10 and its flux density by 3.5e-9"
+  - **Impact:** 3D eddy currents and impedance: not established: "potential, electric field and impedance differ by 6.3e-10 and its flux density by 3.5e-9"
 
 ### [eddy_current_axisymmetric.md](../packages/galerkin/eddy_current_axisymmetric.md)
 

@@ -241,6 +241,9 @@ without it is at most a hundredth of `relative_tolerance`. The reduced system is
 rounding. The samples start at both ends and the middle and are added where the relative residual of the
 reduced solution is largest, until it is at most `relative_tolerance` or `iteration_limit` samples are
 solved. Unlike the 3D sweep, no derivative moments are used. The residual is an estimate, not a bound.
+In a band that starts at a low frequency (below about 10 MHz in the tested structures) it can stop at its
+rounding floor above the tolerance and report `converged = False` although S is right: 1 MHz to 40 GHz on the
+via into a radial line stopped at 1.4e-6 with S within 1.0e-10 of the per-frequency solver.
 
 `AxisymmetricTM0SweepResult` holds `frequency`, `scattering_parameter` (with `reference_impedance` as in
 the per-frequency solver), `relative_residual`, `sample_frequency`, `basis_size`, `greedy_residuals` and
