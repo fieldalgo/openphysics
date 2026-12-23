@@ -211,8 +211,8 @@ const jouleView=createJouleView({$,pair,ui,escapeHtml:text=>escapeHtml(text),not
  request:studioRequest,active:()=>isJoule(),otherBusy:()=>heatState.busy,onIdle:()=>refreshHeatControls(),beforeRun:()=>edits.record(inputsFile())});
 // A multiphysics model (contract D2) keeps its document in its own view; the other applications
 // do not see it. Names used before their declaration are wrapped.
-// One page at a time: a model opened from a file or a card closes the other views with a page of their own (renderPanels
-// draws the first active one). The multiphysics view closes with its own question: leaveMultiphysics.
+// One page at a time: a view that comes up, whichever way it was opened, closes the other views with a page of their own
+// (renderPanels draws the first active one). The multiphysics view closes with its own question: leaveMultiphysics.
 function onlyPage(view){for(const other of [m3View,magView,shellView,p2dView,frameView,traceView])if(other!==view&&other.active())other.leave();}
 const multiView=createMultiphysicsView({$,ui,notice:(text,more,action)=>notice(text,more,action),announceResult:(text,action)=>announceResult(text,action),request:studioRequest,render:()=>render(),
  // a raw body: the server's reader sees a file's text as written (duplicate keys, digits)
@@ -244,22 +244,22 @@ const m3Key=()=>model3dKey(m3Current);
 // A periodic cell's result as a material: kept for every 3D document this tab opens
 const keptMaterials=createKeptMaterials({request:(url,body)=>studioRequest('POST',url,body),
  async upload(url,blob){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:blob}),reply=await r.json();if(!r.ok)throw new Error(reply.detail||'HTTP '+r.status);return reply;}});
-const m3View=m3Slots[0].view=createModel3dView({$,ui,kept:keptMaterials,notice:text=>notice(text),render:()=>render(),request:(url,body)=>cadTasks.request(url,body),get:url=>studioRequest('GET',url),
+const m3View=m3Slots[0].view=createModel3dView({$,ui,onShow:()=>onlyPage(m3View),kept:keptMaterials,notice:text=>notice(text),render:()=>render(),request:(url,body)=>cadTasks.request(url,body),get:url=>studioRequest('GET',url),
  onDraft:()=>refreshInputIssues(),onHistory:()=>{updateHistory();refreshPersistence();},projectLine:()=>projectLine(),onOpened:()=>{m3Baseline=m3View.contentStamp();},
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // 2D magnetics: its own page, like the 3D view's; Save and Open of its sessions are its own.
-const magView=createMagnetics2dView({$,ui,notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const magView=createMagnetics2dView({$,ui,onShow:()=>onlyPage(magView),notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // Plates and shells: its own page too; Save and Open of its sessions and documents are its own.
-const shellView=createShellView({$,ui,notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const shellView=createShellView({$,ui,onShow:()=>onlyPage(shellView),notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
-const p2dView=createPhysics2dView({$,ui,notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const p2dView=createPhysics2dView({$,ui,onShow:()=>onlyPage(p2dView),notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // 3D frames: its own page too; Save and Open of its sessions and documents are its own.
 const frameView=createFrameView({$,ui,notice:text=>notice(text),onState:()=>{refreshSaveIndicator();updateHistory();},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // Particles and rays: its own page too; it opens and runs documents and edits none.
-const traceView=createTracingView({$,ui,notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const traceView=createTracingView({$,ui,onShow:()=>onlyPage(traceView),notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // The Library's 3D group: its own cards, after the application cards (not an application card).
 function library3d(host){
