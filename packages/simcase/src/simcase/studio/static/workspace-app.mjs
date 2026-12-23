@@ -1182,13 +1182,12 @@ try{recoverable=readRecovery(localStorage);showRecovery();}catch(error){$('recov
 $('recover-inputs').onclick=()=>{try{rejectInvalidInput();if(recoverable)requestLoad(recoverable.input,{saved:false,label:'Recent valid inputs'});}catch(error){notice(error.message);}};
 
 // What Undo and Redo act on: the edits of the model on screen. A page without edits to take back (plates, magnetics, 2D
-// physics, particles; a frame while the Library covers it) has none, so that no model out of sight changes.
+// physics, particles) has none, nor has any model while the Library covers it, so that no model out of sight changes.
 const NO_EDITS=Object.freeze({canUndo:()=>false,canRedo:()=>false,undo(){},redo(){}});
 const WORKSPACE_EDITS=Object.freeze({canUndo:()=>edits.canUndo,canRedo:()=>edits.canRedo,undo(){restoreEdit(edits.undo(),'Undo');offerMatchingRun();},redo(){restoreEdit(edits.redo(),'Redo');offerMatchingRun();}});
 function shownEdits(){
- if([magView,shellView,p2dView,traceView].some(view=>view.active()))return NO_EDITS;
- if(frameView.active())return ui.page==='Applications'?NO_EDITS:frameView;
- return m3View.active()?m3View:multiView.active()?multiView:WORKSPACE_EDITS;
+ if(ui.page==='Applications'||[magView,shellView,p2dView,traceView].some(view=>view.active()))return NO_EDITS;
+ return frameView.active()?frameView:m3View.active()?m3View:multiView.active()?multiView:WORKSPACE_EDITS;
 }
 function updateHistory(){const shown=shownEdits();$('undo-edit').disabled=!shown.canUndo();$('redo-edit').disabled=!shown.canRedo();
  // a labelled entry (CAD) names itself on the button: "Undo: Split side" (the Korean page translates it)

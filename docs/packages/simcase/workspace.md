@@ -2797,7 +2797,8 @@ switch being megabytes; the other pages' body routes keep 1 MiB.
   count, torsional buckling) and the units. A support takes `clamped` (all six components), `pinned` (ux, uy, uz) or a
   list of components, and the page says so beside the field. Removing a member removes its member loads too; the
   supports, springs and loads of its nodes stay, and the page names a node that no member holds any more. **Undo** and
-  **Redo** (Ctrl+Z, Ctrl+Y) step through the edits of the open frame, 100 at most. A refusal is shown in the kind's words at the field its path names, or
+  **Redo** (Ctrl+Z, Ctrl+Y) step through the edits of the open frame, 100 at most. As on every page, they
+  act on the model on screen: they are off while the Library is open, and on the pages that keep no edits. A refusal is shown in the kind's words at the field its path names, or
   at the object it names (a member, a section, a load, the physics entry) when no field holds the path, and its tree
   row is marked. `I-NODE-ON-MEMBER` is shown as information on its node. A modes or buckling document with a member
   solved in one part shows a line recommending at least 16 parts for it, since that member's own modes are not
