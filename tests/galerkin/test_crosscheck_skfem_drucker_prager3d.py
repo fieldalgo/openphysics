@@ -17,11 +17,11 @@ from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from reference_loader import load_reference
 from test_drucker_prager3d import SOIL
 
-RECORD = Path(__file__).parent/"reference_values"/"scikit-fem"/"drucker_prager_pressurised_sphere.json"
+RECORDS = Path(__file__).parent/"reference_values"/"scikit-fem"
 
 
 def test_x1_matches_stored_scikit_fem_values():
-    stored = load_reference(RECORD)
+    stored = load_reference(RECORDS/"drucker_prager_pressurised_sphere.json")
     linear = sphere.sphere_octant(3)
     for name, array in (("nodes_sha256_f8", linear.nodes.astype("<f8")), ("tets_sha256_i8", linear.tets.astype("<i8"))):
         assert hashlib.sha256(np.ascontiguousarray(array).tobytes()).hexdigest() == stored.inputs["mesh"][name]
