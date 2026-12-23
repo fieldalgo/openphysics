@@ -228,7 +228,8 @@ ever returned.
 - `iteration_count` (S,), `residual_history` (S arrays of the scaled residual norm at each iteration) and
   `rounding_floor` (S, 2), the floors of the force test (N) and of the increment test (m);
 - `negative_eigenvalue_count` and `determinant_sign` (S,), the two critical-point indicators;
-  `indicator_disagreement` (S,), True where they changed differently since the previous state;
+  `negative_eigenvalue_count_determined` (S,), True where the count is known (-1 and False where it is not: see
+  Indicators below); `indicator_disagreement` (S,), True where they changed differently since the previous state;
   `tangent_asymmetry` (S,) = ‖K − Kᵀ‖/‖K‖ of the scaled free tangent;
 - `stop_reason`, why the path ended: `"load_factors"` (load control, every load factor solved),
   `"stop_load_factor"` or `"stop_displacement"` (arc length: the last state is on that target), `"max_steps"` (arc
@@ -364,7 +365,10 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
 - **Critical points.** They are evaluated at converged states only.
   - **Indicators.** The number of negative eigenvalues of the symmetric part of the scaled tangent K_s, from its
     LDLᵀ inertia (Bunch–Kaufman; above 3000 unknowns, among its 12 eigenvalues nearest zero). And the sign of det K
-    from the LU. det alone misses an even number of simultaneous crossings; the count catches them when K is
+    from the LU. Above 3000 unknowns the count is not determined when all 12 of those eigenvalues are negative, or
+    when the eigensolver fails: the state's count is then -1 with `negative_eigenvalue_count_determined` False, its
+    stability unknown, and the critical points are found from the sign of det K alone. A negative eigenvalue
+    farther from zero than a positive one among the 12 is still missed, and nothing detects it. det alone misses an even number of simultaneous crossings; the count catches them when K is
     symmetric.
   - **Planar runs with moments.** There K_s is not K, so its count is reported, not trusted. The moment-loaded
     circle's K_s gains negative eigenvalues near ψ = π while det K keeps its sign.
