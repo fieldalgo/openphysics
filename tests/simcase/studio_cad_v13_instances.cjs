@@ -106,7 +106,7 @@ test('a part definition with no instance in the reply is replayed alone for its 
  assert.equal(await A.partDefinitionReferences(doc,'partdef9',{request}),null);
 });
 
-test('the panels drive track A\'s operations: a move keeps free motions, an offset moves along the normal',async()=>{
+test('the panels drive the document operations: a move keeps free motions, an offset moves along the normal',async()=>{
  const A=await import(base+'workspace-cad-assembly.mjs'),I=await import(base+'workspace-cad-instances.mjs');
  const fs=require('node:fs'),path=require('node:path');
  // the version 13 fixture at the current version (16): operations take a document of the current version

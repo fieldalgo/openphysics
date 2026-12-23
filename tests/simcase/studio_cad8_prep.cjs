@@ -90,7 +90,7 @@ test('the import dialog offers a repair only for an open solid the listing estim
  assert.deepEqual(I.pickedSelections(rows,new Set(['168@0','9@'])),[{item:168,occurrence:[0],name:'box',repair:{gap_mm:0.01,patch_holes:true}}]);
 });
 
-test('with track A\'s grammar the four commands are added, edited and undone through the history, one entry each',async()=>{
+test('with the reader\'s grammar the four commands are added, edited and undone through the history, one entry each',async()=>{
  const F=await import(root+'workspace-cad-features.mjs'),D=await import(root+'workspace-cad-document.mjs');
  const M=await import(root+'workspace-model3d.mjs'),H=await import(root+'workspace-cad-history.mjs'),T=await import(root+'workspace-cad-tree.mjs');
  let doc=D.blankCadDocument('m','mm');

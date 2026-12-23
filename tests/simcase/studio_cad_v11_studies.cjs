@@ -51,7 +51,7 @@ test('the stress-free temperature is checked as the reader checks it',()=>{
  assert.equal(S.studyProblem(studies[0],0),null);
 });
 
-test('the panel edits go through track A operations as the reader takes them',()=>{
+test('the panel edits go through the document operations as the reader takes them',()=>{
  const doc={format:'openphysics-cad',version:16,name:'B',unit:'mm',next_id:20,files:[],workplanes:[],commands:[],materials:[],bodies:[],interfaces:[],conditions:[],studies};
  const away=S.changeKind(studies[3],'structural');
  const d=P.editStudy(doc,'study14',away.set);
