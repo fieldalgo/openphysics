@@ -30,7 +30,8 @@ c.elasticity_tensor                               # (3, 3) Pa, [eps_xx, eps_yy, 
 네 꼭짓점을 왼쪽 아래 꼭짓점에 묶습니다. 맞은편 변의 노드가 상자 대각선의 1e-9 안에서 짝을 이루지 않으면 짝 없는 노드 수와
 최대 거리를 적은 `ValueError`를 냅니다. 구조 격자(`rectangle_mesh`, `layered_rectangle_mesh`)는 그대로 맞습니다. 일반 메셔는
 `mirror_quarter_cell(mesh)`로 왼쪽 아래 4분의 1 메시를 오른쪽·위 변에 대해 반사해 쓰면 노드가 짝을 이루고 영역과 영역 이름이
-유지됩니다(두 거울 선에 대칭인 미세 구조용). meshine 자체에는 주기 옵션이 없습니다.
+유지됩니다(두 거울 선에 대칭인 미세 구조용). 그 밖의 2D 셀에는
+[`meshine.generate(periodic=...)`](../meshine/overview.md#짝을-맞춘-변)이 마주 보는 변에 같은 절점을 둡니다.
 
 **열.** 거시 기울기 G에서 온도는 G·x + χ(χ 주기), 모든 주기 v에 대해 ∫ k (G + ∇χ)·∇v = 0. 단위 기울기마다 한 번 풀어
 K_ij = (x_i + χ_i)ᵀA(x_j + χ_j)/|Y|(A는 P1 강성). `thermal_conductivity`는 스칼라나 대칭 양의 정부호 (2, 2) 텐서

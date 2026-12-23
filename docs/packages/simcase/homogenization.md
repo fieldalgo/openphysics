@@ -299,8 +299,7 @@ document is written. That includes the shell among the other two, whose document
 ## Limitations
 
 - Box cells, P1 elements, isotropic constant materials, no voids, no piezoelectric coupling; thermal expansion in 3D cells only.
-- The mesher has no periodic option, so an unsymmetric cell can need several element sizes, and in 3D has worked for
-  layer stacks only.
+- In 3D the mesher does not pair opposite faces: an unsymmetric whole cell has worked for layer stacks only.
 - The 3D direct solve grows quickly: 107,811 elastic unknowns took about 21 minutes and 6 GB on one thread
   ([engine page](../galerkin/homogenization.md)).
 - Not run on macOS or Windows.
