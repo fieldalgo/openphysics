@@ -28,10 +28,14 @@ carrier densities below that range. The other limits:
 - **Strong inversion does not converge.** On a MOS capacitor (1e23 m^-3, 10 nm oxide) Newton stops converging
   once the surface is strongly inverted, between 0.6 and 1.3 V of gate bias depending on the mesh and the oxide.
   The finer the mesh, the earlier it fails. The solve then raises `DriftDiffusionConvergenceError` (below).
-  Accumulation, depletion and weak inversion converge. The cause is conditioning, not the flux formula: the
-  inversion layer is tied to the body contact only through the depletion region, where the electron density is
-  about 1e15 times smaller, so the layer's quasi-Fermi level is nearly free. Its Newton updates stay at 1e-7 to
-  4e-6 V_T while the residuals are at rounding, which the stopping rule does not accept.
+  Accumulation, depletion and weak inversion converge. Strong inversion beyond the gate voltages reached there is
+  not solved. The cause is conditioning, not the flux formula. The hole-continuity rows in the depletion region
+  couple densities near 1e15 m^-3 to 1e23 m^-3. The linear solve's componentwise backward error there is 4e3 to
+  1.4e4 eps (median over the stalled iterates), and iterative refinement in double precision does not reduce it,
+  so that block is ill-conditioned beyond double precision. The hole residual then stays far above rounding.
+  A stopping rule for a nearly free inversion level, with iterative refinement and a line search, was registered
+  and is registered, not met: with it the ramps stop at 0 to 1.02 V. A remedy needs a different treatment of
+  the hole block, such as an elimination without subtractions or extended precision.
 - **Meshes.** The box method needs a Delaunay mesh. galerkin's structured rectangle meshes work. A meshine mesh is
   refused today, because its final mesh keeps a few edges that are not Delaunay; the error names them.
 - **Gummel** converges slowly at high current: on a 10 um resistor it does not reach its tolerance at 1 V within
@@ -202,12 +206,13 @@ solver's, where they differ, are in brackets. Linux container, one BLAS thread; 
 | E1–E4 | A8 evidence (post hoc), with amendment 2.1 | E1 1e-9 V, 1e-8, and a common +10 V offset to 1e-8; E2 1e-6; E3 refused for its residual; E4 1e-9 | E1, E3, E4: met. E2 at 1.3 V: charge 1.7e-12, surface potential 1.3e-12 V: met. **E2 at 2.0 V: registered, not met (does not converge)** |
 
 **Causes and next steps.**
-- Strong inversion (G10, E2 at 2 V, Q1, Q2): the updates stall at 1e-7 to 4e-6 of V_T while every residual is at
-  rounding, and the finer the mesh, the earlier it fails. The quasi-Fermi unknowns do not change it, and neither do
-  damping every unknown, refining the linear solve or a line search (probes). The inversion layer's electron level
-  is tied to the body only through the depletion region, so it is nearly free; the surface potential moves with it
-  by about 1e-6 V_T. The next step is a stopping rule on the predicted change of the reported quantities,
-  registered separately.
+- Strong inversion (G10, E2 at 2 V, Q1, Q2): the finer the mesh, the earlier it fails. The quasi-Fermi unknowns
+  do not change it, and neither do damping every unknown, refining the linear solve or a line search. Measured
+  later, in the separately registered stopping-rule piece: the residual is not at rounding. The hole-continuity
+  rows in the depletion region keep a componentwise backward error of 4e3 to 1.4e4 eps that double-precision
+  refinement does not reduce, and the stopping rule there is registered, not met. The next step is the hole block
+  itself: an elimination of its M-matrix that never subtracts, or extended precision, studied before any product
+  code.
 - Small currents: solved by the quasi-Fermi unknowns (G14 at -1 V, Q4).
 - meshine meshes (G5, G6): meshine's final mesh keeps edges that are not Delaunay. The fix belongs to meshine.
 - Gummel at high current (G6): its decoupled iteration converges slowly; Newton is the default.
