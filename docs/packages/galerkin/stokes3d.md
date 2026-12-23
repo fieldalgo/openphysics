@@ -123,14 +123,18 @@ elasticity, through one adapter, `galerkin/_stokes3d_adapter.py`.
     square neck between two chambers −29 %, −5 % and −1.5 % (post hoc measurements, 2026-12-23).
   - **What is counted:** the gap over the largest cell along it, so small cells at the walls do not hide a large one
     between them (cells of 0.1, 0.8 and 0.1 of the gap count 1.25; that duct is 10 % off). The warning needs three
-    quarters of the wall area around a place to be short of cells. Walls face each other within 30°.
+    quarters of the wall area around a place in the same passage to be short of cells, so a resolved duct beside a
+    coarse one does not hide it. Walls face each other within 30°.
   - **Gmsh tetrahedra** of the nominal size of n cells count between about 0.6 n and n, a few lower. At a nominal
     1.5 and below nearly every duct and pipe warned; at 2 some did; from 2.2 none did.
   - **It can warn where the result is good.** One P2 cell carries the parabola between wide parallel walls: a 1 × 10 slot
-    is 3 % off with one cell, a concentric annulus 0.1 %.
-  - **It misses** walls more than 30° from facing each other (a triangular duct), two walls that meet at a sharper edge
-    than that, and the coarse outline of a round pipe: with 8 points around, the octagon alone carries 19 % less than
-    the circle. Near two cells it is silent, though a neck meshed by Gmsh was still 8 to 13 % off there.
+    is 3 % off with one cell, a concentric annulus 0.1 %. A narrow gap that carries little of the flow warns too: an
+    eccentric annulus with gaps from 0.1 to 0.9 warned while its flow rate was 0.7 % off.
+  - **No warning does not mean an accurate result.** Walls more than 30° from facing each other are not judged: **an
+    equilateral triangular duct meshed with one cell across gives no flow at all (−100 %) and no warning.** Count the
+    cells of such ducts yourself. Two walls that meet at an edge below 30° are not judged either, nor is the coarse
+    outline of a round pipe: with 8 points around, the octagon alone carries 19 % less than the circle. Near two cells
+    it is silent, though a neck meshed by Gmsh was still 8 to 13 % off there. Compare with a finer mesh.
 - Taylor–Hood is weakly, not locally, divergence free. The element integrals of `div u` are about 1e-2 of
   `|u| h^2` (duct, n = 4).
 

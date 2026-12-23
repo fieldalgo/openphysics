@@ -57,7 +57,8 @@ _wall_shear = common.wall_shear
 class CellsAcrossWarning(UserWarning):
     """A passage between facing no-slip walls has fewer than 1.5 cells across: the flow rate through it, or its pressure
     drop, can be wrong by tens of per cent. Given by solve_stokes_3d, galerkin.navier_stokes3d and
-    galerkin.transient_navier_stokes3d; the result does not change."""
+    galerkin.transient_navier_stokes3d; the result does not change. Without it a result can still be wrong: walls that do
+    not face each other, as in a triangular duct, are not judged."""
 
 
 @dataclass(frozen=True, eq=False)
