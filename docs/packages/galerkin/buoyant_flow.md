@@ -43,7 +43,13 @@ result.relative_energy_balance, result.continuation, result.warnings
 - **Newton.** One system in (u, p, T), solved by Newton's method with the full Jacobian: the convection, the
   buoyancy's dependence on T and the heat advection's dependence on u. Only the SUPG parameter tau is evaluated at
   the current iterate and not differentiated, so with `stabilization="none"` the Jacobian is exact (quadratic
-  convergence, check B8a). Converged at a normalized residual of 1e-10.
+  convergence, check B8a). Converged at a normalized residual of 1e-10: each group of rows (a fluid part's
+  momentum rows, its continuity rows, the free temperature rows) has max|r| over the largest row scale, the
+  sum |A||x| + |b| of the row's terms. The heat and momentum scales are at least 100 eps / 1e-10 times the
+  same terms at the absolute temperature level (|A_T||T|, and the buoyancy with |T| + |T_ref|). Temperatures in
+  kelvin are stored at that level, so without the floor a difference of 1e-4 K between walls at 300 K compared
+  rounding (eps 300 K) with |T − 300 K| and never converged. A difference ΔT at a level T0 is resolved to about
+  eps T0 / ΔT: against the same case at 0 K, 1e-4 K at 300 K agrees to 5e-10 and 1e-6 K to 5e-8.
 - **Start.** Newton starts from the prescribed velocities at rest, zero pressure, and every free temperature at
   the mean of the prescribed temperatures in its connected component. A component with none starts at the mean
   ambient temperature of its convection conditions. A start at 0 K would put a false layer of the full temperature
