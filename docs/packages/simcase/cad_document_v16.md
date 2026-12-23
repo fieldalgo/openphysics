@@ -816,7 +816,9 @@ coordinates: a plane `{"point_mm", "normal"}` (the face's outward unit normal), 
 `{"axis_point_mm", "axis", "radius_mm"}`, a cone `{"axis_point_mm", "axis", "half_angle_deg"}` (its axis point the
 apex, as version 13 gives it), a sphere `{"center_mm", "radius_mm"}`; a row of any other face has no `geometry`. An assembly row keeps its
 `geometry` and `placed_geometry` as version 13 gives them, and gains `radius_mm` in both for a cylinder,
-`half_angle_deg` for a cone and the sphere's geometry in both. Part and assembly rows give the same numbers for the
+`half_angle_deg` for a cone and the sphere's geometry in both. A sphere's row thus has a `geometry` with
+neither `normal` nor `axis`: the assembly constraint diagnostics read it as a face of no usable form, as they read
+any other surface, which matters only where a constraint names a sphere face. Part and assembly rows give the same numbers for the
 same face. Without the option nothing changes: no recorded reply differs by a byte. The option is not
 part of the document and enters no mesh key.
 
