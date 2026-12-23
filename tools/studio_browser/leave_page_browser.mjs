@@ -1,0 +1,128 @@
+// Real-browser check of leaving a page of Studio's workspace for another model: nothing is lost or changed unseen.
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+//
+// It needs Playwright with a Chromium it can launch (tools/studio_browser/package-lock.json). From the repository
+// root, with a Studio server running:
+//   python -m simcase.studio --no-browser --port 8769 &
+//   node tools/studio_browser/leave_page_browser.mjs http://127.0.0.1:8769 out-dir
+// Checks:
+//  R   2D physics, plates and shells, 2D magnetics, particles and rays: with a document run, a multiphysics file is
+//      opened; the Library's card says "Return to" and shows the document with its run.
+//  G   a 3D run that is going is not ended by opening a multiphysics file or by a card: the page says to wait, and the
+//      run comes in.
+//  B   a 3D model opened from a file has a way back in the Library.
+//  U   an edited optical model is not changed by Undo (the button, Ctrl+Z) while 2D physics is shown.
+//  J   an optical project opened from the 3D page leaves no 3D Run button.
+//  N   a 2D run that ends after its page was left is not announced on the other model's page, and is there on return.
+// It writes report.json to out-dir and exits non-zero if a check fails.
+import {createRequire} from 'node:module';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const require = createRequire(import.meta.url);
+const {chromium} = require('playwright');
+const base = process.argv[2] || 'http://127.0.0.1:8769', out = process.argv[3] || 'leave-page-browser';
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const example = async name => JSON.parse(await readFile(join(root, 'examples', 'simcase', name + '.json'), 'utf8'));
+await mkdir(out, {recursive: true});
+const report = {base, checks: {}};
+let failed = false;
+const record = (name, ok, detail) => {
+  report.checks[name] = {ok, ...detail}; if (!ok) failed = true;
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' ' + JSON.stringify(detail)}`);
+};
+const TREE = {'3D model': 'm3-node', '2D physics': 'p2d-select', shells: 'shell-select', '2D magnetics': 'mag-select', tracing: 'trace-select', multiphysics: 'mp-node', optical: 'node'};
+const browser = await chromium.launch();
+const wall = await example('layered_wall');
+const optical = JSON.parse(await readFile(join(root, 'tests', 'simcase', 'studio_session_fixtures', 'inputs-v7-optical.json'), 'utf8'));
+
+async function start() {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}}), errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await page.goto(base + '/workspace'); await page.waitForSelector('[data-template="physics2d"]');
+  let n = 0;
+  return {page, errors,
+    shown: () => page.evaluate(tree => Object.keys(tree).filter(k => document.querySelector(`#tree [data-${tree[k]}]`)).join(), TREE),
+    status: () => page.textContent('#file-status'),
+    /** Opens a document as a file, answering the questions; `wait` is what the messages then say (its name). */
+    async open(doc, wait) {
+      const file = `file-${++n}.json`;
+      await page.setInputFiles('#session-file', {name: file, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc))});
+      await page.waitForFunction(text => {
+        for (const id of ['leave-go', 'confirm-load']) { const b = document.getElementById(id); if (b?.offsetParent) { b.click(); return false; } }
+        return document.querySelector('#file-status').textContent.includes(text);
+      }, wait ?? file, {timeout: 20000});
+      await page.waitForTimeout(150);
+    },
+    library: async () => { await page.click('.page-tabs [data-page="Applications"]'); await page.waitForSelector('[data-template="physics2d"]'); },
+  };
+}
+const attempt = async (name, body) => {
+  const s = await start(), detail = {};
+  let ok = false;
+  try { ok = await body(s, detail); } catch (e) { detail.error = String(e).slice(0, 300); detail.said = await s.status(); }
+  record(name, ok && s.errors.length === 0, {...detail, errors: s.errors});
+  await s.page.close();
+};
+
+for (const [name, file, card, run] of [['2D physics', 'flow_channel_post', 'physics2d', '[data-p2d-run]'], ['shells', 'plate_mindlin_square', 'plates-shells', '[data-shell-run]'],
+  ['2D magnetics', 'transient_eddy_busbar_pair', 'transient-magnetics', '[data-mag-run]'], ['tracing', 'tracing_proton_cyclotron', 'tracing', '[data-trace-run]']])
+  await attempt(`R ${name}`, async (s, d) => {
+    const doc = {...await example(file), name: 'my edited one'};
+    await s.open(doc); await s.page.click(run + ':not([disabled])');
+    await s.library(); await s.page.waitForFunction(c => /\(1 run\)/.test(document.querySelector(`[data-template="${c}"]`).textContent) || !document.querySelector('.page-tabs'), card, {timeout: 60000})
+      .catch(() => {});
+    await s.open(wall); d.other = await s.shown();
+    await s.library(); d.card = await s.page.textContent(`[data-template="${card}"] .card-action`);
+    await s.page.click(`[data-template="${card}"]`); await s.page.waitForTimeout(400);
+    d.back = await s.shown(); d.named = (await s.page.textContent('body')).includes('my edited one');
+    return d.other === 'multiphysics' && /^Return to .*\(1 run\)$/.test(d.card) && d.back === name && d.named;
+  });
+
+const bar = await example('plasticity_bar_cycle');
+await attempt('G', async (s, d) => {
+  await s.open(bar); await s.page.click('#m3-run:not([disabled])');
+  await s.open(wall, 'Wait for the 3D run to finish'); d.kept = await s.shown();
+  await s.library(); await s.page.click('[data-template="physics2d"]'); d.card = await s.status(); d.still = await s.shown();
+  await s.page.click('.page-tabs [data-page="Model"]');
+  await s.page.waitForSelector('[data-m3-node="run:1"]', {timeout: 90000});
+  return d.kept === '3D model' && d.still === '3D model' && d.card.includes('Wait for the 3D run to finish');
+});
+await attempt('B', async (s, d) => {
+  await s.open({...bar, name: 'part from a file'}); await s.open(await example('flow_channel_post')); await s.library();
+  d.way = await s.page.textContent('[data-m3-return]').catch(() => null);
+  await s.page.click('[data-m3-return]'); await s.page.waitForTimeout(300); d.back = await s.shown();
+  return d.back === '3D model' && (await s.page.textContent('body')).includes('part from a file');
+});
+await attempt('U', async (s, d) => {
+  const size = () => s.page.inputValue('#core-mesh-number');
+  await s.open(optical); await s.page.click('#tree [data-node="Mesh"]'); await s.page.fill('#core-mesh-number', '33'); await s.page.press('#core-mesh-number', 'Tab');
+  await s.page.waitForTimeout(200); d.before = await s.page.isDisabled('#undo-edit');
+  await s.page.click('.page-tabs [data-page="Applications"]'); await s.page.click('[data-template="physics2d"]'); await s.page.waitForSelector('[data-p2d-select]');
+  d.off = await s.page.isDisabled('#undo-edit'); await s.page.evaluate(() => document.activeElement?.blur()); await s.page.keyboard.press('Control+z');
+  await s.library(); await s.page.click('[data-template="optical"]'); await s.page.waitForSelector('#tree [data-node="Mesh"]'); await s.page.click('#tree [data-node="Mesh"]');
+  d.size = await size(); d.on = await s.page.isDisabled('#undo-edit');
+  return d.before === false && d.off === true && d.size === '33' && d.on === false;
+});
+await attempt('J', async (s, d) => {
+  await s.open(optical); await s.page.evaluate(() => document.querySelector('#save-session').click()); await s.page.waitForSelector('#save-name-dialog[open] input');
+  const [download] = await Promise.all([s.page.waitForEvent('download'), s.page.press('#save-name-dialog input', 'Enter')]);
+  const project = JSON.parse(await readFile(await download.path(), 'utf8'));
+  await s.open(bar); await s.open(project); d.shown = await s.shown(); d.run = await s.page.isVisible('#run-model3d');
+  return d.shown === 'optical' && !d.run;
+});
+await attempt('N', async (s, d) => {
+  await s.open(await example('transient_eddy_busbar_pair')); await s.page.click('[data-mag-run]:not([disabled])'); await s.page.waitForTimeout(150);
+  await s.open(wall); d.said = [];
+  for (let i = 0; i < 120; i++) {
+    await s.page.waitForTimeout(250); const said = await s.status(); if (!d.said.includes(said)) d.said.push(said);
+    if (i % 8 === 7) { await s.library(); const text = await s.page.textContent('[data-template="transient-magnetics"] .card-action'); if (/1 run/.test(text)) break; }
+  }
+  await s.page.click('[data-template="transient-magnetics"]'); await s.page.waitForTimeout(400); d.back = (await s.page.textContent('body')).includes('Run 1 complete');
+  return d.back && !d.said.some(t => /Run 1 complete/.test(t));
+});
+await browser.close();
+await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1));
+process.exit(failed ? 1 : 0);
