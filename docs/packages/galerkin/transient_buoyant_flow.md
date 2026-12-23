@@ -109,6 +109,7 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
 - **Initial state.** `initial_temperature` (a scalar, an (N + E,) array at the mesh's P2 dofs, or a callback
   (x, y)) and `initial_velocity` (default rest; an (n_f + e_f, 2) array at the fluid sub-mesh's P2 dofs, or a
   callback (x, y)), used as given, prescribed dofs included (not projected: an initial pressure layer is possible).
+  Values must be real: a callback (here or in `prescribed_temperature`) that returns complex values is refused.
   Or `initial=` a `BuoyantFlowResult` (one level, so the first step is backward Euler) or a
   `TransientBuoyantFlowResult`: its last two levels continue BDF2, `time[0]` must be its last instant and the step
   is its `time_step`, so a run continued from a result equals an unbroken one bit for bit (check T7). The result

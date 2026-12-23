@@ -1026,3 +1026,20 @@ def test_two_conditions_on_the_same_edges_are_refused():
     result = solve_transient_buoyant_flow(mesh, **{**kwargs, "prescribed_velocity": walls,
                                                    "inward_heat_flux": {"top": 1.0}})
     assert len(result.time) == 3
+
+
+def test_complex_initial_and_prescribed_values_are_refused():
+    # a callback for initial_temperature returning complex values was cast to real with only a NumPy ComplexWarning
+    # (the imaginary part dropped); arrays and scalars were refused already. Callbacks of initial_temperature,
+    # initial_velocity and prescribed_temperature are now refused with the argument named
+    mesh, kwargs = _small()
+    with pytest.raises(ValueError, match="initial_temperature: the callback returned complex"):
+        solve_transient_buoyant_flow(mesh, **{**kwargs, "initial_temperature": lambda x, y: 0.5 + 1e-3j + 0 * x})
+    with pytest.raises(ValueError, match="initial_velocity: the callback returned complex"):
+        solve_transient_buoyant_flow(mesh, **{**kwargs, "initial_velocity": lambda x, y: np.stack(
+            [0 * x + 0j, 0 * x], axis=-1)})
+    with pytest.raises(ValueError, match=r"prescribed_temperature\['left'\]: the callback returned complex"):
+        solve_transient_buoyant_flow(mesh, **{**kwargs, "prescribed_temperature": {
+            "left": lambda x, y, t: 1.0 + 0j + 0 * x, "right": 0.0}})
+    with pytest.raises(ValueError, match="initial_temperature must be"):
+        solve_transient_buoyant_flow(mesh, **{**kwargs, "initial_temperature": 0.5 + 1e-3j})

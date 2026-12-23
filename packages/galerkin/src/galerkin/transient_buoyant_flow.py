@@ -408,6 +408,15 @@ def _arity(value, count):
     return True
 
 
+def _real(values, name):
+    """A callback's values as floats; complex (or other non-real) values are refused, not cast (casting would drop
+    the imaginary part with only a NumPy warning)."""
+    array = np.asarray(values)
+    if array.dtype.kind not in "iuf":
+        raise ValueError(f"{name}: the callback returned {array.dtype} values; give real numbers (K, m/s)")
+    return array.astype(float)
+
+
 def _timed(name, value, what="(x, y, t)", count=3):
     if callable(value) and not _arity(value, count):
         raise ValueError(f"{name}: a callback here takes {what}, evaluated at the new time level; this one does not "
@@ -462,7 +471,7 @@ class _Temperatures:
                 raw = value(readonly_copy(self.coords[dofs, 0]), readonly_copy(self.coords[dofs, 1]), t)
                 if is_live(raw):
                     raise TypeError("prescribed_temperature: galerkin.transient_buoyant_flow takes NumPy values only")
-                values = np.broadcast_to(np.asarray(raw, dtype=float), dofs.shape)
+                values = np.broadcast_to(_real(raw, f"prescribed_temperature[{name!r}]"), dofs.shape)
                 if not np.all(np.isfinite(values)):
                     raise ValueError(f"prescribed_temperature[{name!r}] must be finite (at t = {t:.6g} s)")
             else:
@@ -742,7 +751,7 @@ def _initial_state(system, mesh, t, dt, initial, initial_temperature, initial_ve
         values = initial_temperature(readonly_copy(coords[:, 0]), readonly_copy(coords[:, 1]))
         if is_live(values):
             raise TypeError("initial_temperature: galerkin.transient_buoyant_flow takes NumPy values only")
-        temperature = np.broadcast_to(np.asarray(values, dtype=float), (n_t,)).copy()
+        temperature = np.broadcast_to(_real(values, "initial_temperature"), (n_t,)).copy()
     elif is_live(initial_temperature):
         raise TypeError("initial_temperature: galerkin.transient_buoyant_flow takes NumPy values only")
     else:
@@ -762,7 +771,7 @@ def _initial_state(system, mesh, t, dt, initial, initial_temperature, initial_ve
         values = initial_velocity(readonly_copy(points[:, 0]), readonly_copy(points[:, 1]))
         if is_live(values):
             raise TypeError("initial_velocity: galerkin.transient_buoyant_flow takes NumPy values only")
-        velocity = np.broadcast_to(np.asarray(values, dtype=float), (n_f, 2)).copy()
+        velocity = np.broadcast_to(_real(values, "initial_velocity"), (n_f, 2)).copy()
     elif is_live(initial_velocity):
         raise TypeError("initial_velocity: galerkin.transient_buoyant_flow takes NumPy values only")
     else:
