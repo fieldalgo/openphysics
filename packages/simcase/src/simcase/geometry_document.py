@@ -973,8 +973,8 @@ def _clipped_notes(comp: "Component", path: str) -> list:
 
 
 def _in_unit(comp: "Component", *lengths) -> str:
-    """Lengths in pm as a sentence shows them, in the component's unit: ``0 to 10 mm``."""
-    return " to ".join(f"{comp.to_unit(k):.6g}" for k in lengths) + f" {comp.length_unit}"
+    """Lengths in pm as a sentence shows them, in the component's unit, to the pm: ``0 to 4.999997 mm``."""
+    return " to ".join(f"{comp.to_unit(k):.15g}" for k in lengths) + f" {comp.length_unit}"
 
 
 def _depth(raw, path: str):
@@ -1741,26 +1741,27 @@ def layer_stack(model: GeometryModel, component: str | None = None) -> LayerStac
     table = {r: [] for r in regions}
     materials: dict = {}
 
-    def cell(material, region):
+    def cell(material, region, layer):
         if material is None:
             return None
         name = region or material
         if name == "background" and (below or above):
-            raise GeometryError(f"feature {f.name!r}: a layer's cell is named 'background', the region of the background that "
-                                "fills the height the layers leave: give the layer another region")
+            raise GeometryError(f"{layer}: its cell is named 'background', the region of the background that fills the "
+                                "height the layers leave: give the layer another region")
         if materials.setdefault(name, material) != material:
-            raise GeometryError(f"feature {f.name!r}: cell name {name!r} is given two materials")
+            raise GeometryError(f"{layer}: its cell name {name!r} already has material {materials[name]!r}, not {material!r}")
         return name
 
     fill = comp.background.get("material")
     for lay in [None] * bool(below) + [lay for _a, _b, lay in kept] + [None] * bool(above):
+        layer = lay and f"feature {f.name!r}, layer {lay.get('name') or [x is lay for x in layers].index(True)!r}"
         for r in regions:
             if lay is None:
                 materials["background"] = fill
                 table[r].append("background")
             elif "material" in lay:
-                table[r].append(cell(lay["material"], lay.get("region")))
+                table[r].append(cell(lay["material"], lay.get("region"), layer))
             else:
                 mapped = (lay["map"] or {}).get(r, (own[r], None))
-                table[r].append(cell(*mapped))
+                table[r].append(cell(*mapped, layer))
     return LayerStack(fp_name, levels, table, materials)
