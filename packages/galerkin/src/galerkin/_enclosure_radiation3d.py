@@ -25,24 +25,37 @@ symmetrized (A F + (A F)^T)/2.
 Radiosity, irradiation, the nodal rates and their exact tangent are ``EnclosureRadiation``'s (facets of
 three nodes, Radon's rule, exact for the quartic of a linear face temperature).
 """
+import warnings
 from collections.abc import Mapping
 
 import numpy as np
+from scipy.sparse import csr_array
+from scipy.sparse.csgraph import connected_components
 
-from ._enclosure_radiation import EnclosureRadiation
+from ._enclosure_radiation import SIGMA, EnclosureRadiation
 from ._radiation3d import RULE_POINTS, RULE_WEIGHTS
 from ._tetra_materials import refuse_live_3d
 from ._thermal3d import fully_prescribed_tag
 from .core.checks import finite_scalar
 
-__all__ = ["MAX_DEPTH", "MAX_FACES", "PIECES", "SPLIT_RATIO", "EnclosureRadiation3D", "check_size",
-           "enclosure_radiation_3d", "view_factor_areas"]
+__all__ = ["MAX_DEPTH", "MAX_FACES", "PIECES", "SPLIT_RATIO", "EnclosureBalanceWarning", "EnclosureRadiation3D",
+           "check_size", "closure_balance", "enclosure_radiation_3d", "view_factor_areas", "warn_closure"]
 
 SPLIT_RATIO = 0.25        # split a source sub-triangle while diameter > SPLIT_RATIO * distance (registered)
 MAX_DEPTH = 6             # at most this many four-way splits (registered)
 PIECES = 16               # sub-triangles of each polygon of a pair with candidate blockers (registered)
 MAX_FACES = 3000          # listed faces at most: O(P^2) pairs (about an hour at 2560), a dense P x P Newton block
 _REL = 1e-12              # relative geometric tolerance (of the mesh size)
+# EnclosureBalanceWarning (registered): see warn_closure
+_EXACT_ROWS = 1e-6        # raw row sums this close to 1 belong to a closed cavity with nothing hidden
+_CLOSED = 0.02            # largest open fraction of a group of faces taken as closed but for the discretisation
+_LARGE_LOSS = 0.03        # heat exchanged with the ambient over the heat exchanged between the faces
+_ISOTHERMAL = 0.01        # of the emission: the least exchange the loss is compared with
+
+
+class EnclosureBalanceWarning(UserWarning):
+    """An almost closed enclosure exchanges, with its ambient temperature, heat that is not small against the
+    heat its surfaces exchange with each other: a real small opening, or the error of the view factors."""
 
 
 def check_size(count):
@@ -315,10 +328,11 @@ def view_factor_areas(nodes, patches, blockers, *, occlusion=True):
 class EnclosureRadiation3D(EnclosureRadiation):
     """The radiating triangles of one solve, with the interface of ``galerkin._radiation3d.SurfaceRadiation3D``.
 
-    ``faces`` (F,3), ``emissivity`` and ``ambient`` (F,7) (constants per face); ``af`` the raw (F,F) A_i F_ij.
+    ``faces`` (F,3), ``emissivity`` and ``ambient`` (F,7) (constants per face); ``af`` the raw (F,F) A_i F_ij;
+    ``tags`` the tag of each face (None: one tag).
     """
 
-    def __init__(self, n, faces, area, emissivity, ambient, af):
+    def __init__(self, n, faces, area, emissivity, ambient, af, tags=None):
         faces = np.asarray(faces, dtype=int)
         weights = area[:, None]*RULE_WEIGHTS[None, :]
         q = len(RULE_WEIGHTS)
@@ -326,6 +340,66 @@ class EnclosureRadiation3D(EnclosureRadiation):
                          np.repeat(ambient[:, None], q, axis=1), af)
         self.faces = faces
         self.area = area
+        self.tags = [""]*len(faces) if tags is None else list(tags)
+
+
+def closure_balance(enclosure, temperature):
+    """What each group of faces that see each other exchanges with its ambient, at the solved temperature.
+
+    A list of dicts, one per group: ``open_fraction`` (of the group's area; negative when row sums exceed 1),
+    ``row_defect`` (largest |1 - row sum| before symmetrization), ``row_sums`` (smallest and largest that the solve
+    used) and, in W, ``lost`` and ``gained`` (to and from the ambient, summed per tag), ``exchanged`` (between the
+    faces) and ``emitted``.
+    """
+    area, open_fraction = enclosure.area, enclosure.open_fraction
+    J, G = enclosure.radiosity(temperature), enclosure.irradiation(temperature)
+    ambient = area*open_fraction*(J-SIGMA*enclosure.ambient[:, 0]**4)
+    between = np.abs(area*(J-G)-ambient)
+    emitted = area*enclosure.eps*enclosure.emission(temperature)
+    defect = np.abs(1.0-enclosure.lf.sum(axis=1)/area)
+    _names, tag = np.unique(enclosure.tags, return_inverse=True)
+    count, group = connected_components(csr_array(enclosure.view_factor > 0), directed=False)
+    out = []
+    for g in range(count):
+        at = np.flatnonzero(group == g)
+        net = np.bincount(tag[at], weights=ambient[at])
+        out.append({"open_fraction": float(open_fraction[at]@area[at]/area[at].sum()),
+                    "row_defect": float(defect[at].max()),
+                    "row_sums": (float(1.0-open_fraction[at].max()), float(1.0-open_fraction[at].min())),
+                    "lost": float(net[net > 0].sum()), "gained": float(-net[net < 0].sum()),
+                    "exchanged": 0.5*float(between[at].sum()), "emitted": float(emitted[at].sum())})
+    return out
+
+
+def warn_closure(enclosure, temperature, *, stacklevel):
+    """``EnclosureBalanceWarning`` for the group of faces with the largest loss among those that are closed but for
+    at most ``_CLOSED`` of their view, whose raw row sums are not exact, and whose exchange with the ambient exceeds
+    ``_LARGE_LOSS`` of the exchange between them (of ``_ISOTHERMAL`` of their emission if that is larger)."""
+    worst, largest = None, _LARGE_LOSS
+    for b in closure_balance(enclosure, temperature):
+        if b["row_defect"] <= _EXACT_ROWS or b["open_fraction"] > _CLOSED:
+            continue
+        scale = max(b["exchanged"], _ISOTHERMAL*b["emitted"])
+        ratio = (b["lost"]+b["gained"])/scale if scale > 0 else 0.0
+        if ratio > largest:
+            worst, largest = b, ratio
+    if worst is None:
+        return
+    b, (low, high) = worst, worst["row_sums"]
+    lost, gained, exchanged = b["lost"], b["gained"], b["exchanged"]
+    heat = " and ".join(f"{what} {value:.3g} W {where}" for value, what, where in (
+        (lost, "lose", "to"), (gained, "take", "from")) if value > 0.01*(lost+gained))
+    share = (f", {(lost+gained)/exchanged:.0%} of" if lost+gained < 10*exchanged
+             else ", more than ten times")
+    above = (", and a sum above 1 is impossible: that part is an error of the view factors" if high > 1+_EXACT_ROWS
+             else "")
+    warnings.warn(
+        f"enclosure_radiation: the view factors of faces that see each other add up to {1-b['open_fraction']:.2%} of a "
+        f"closed enclosure (row sums {low:.4f} to {high:.4f}{above}). Through the difference they {heat} their "
+        f"ambient_temperature{share} the {exchanged:.3g} W they exchange with each other. Is there a real opening "
+        "this small? If not, this heat is an error of the view factors of partly hidden faces: use smaller faces "
+        "there, or an ambient_temperature close to the temperature of the surfaces",
+        EnclosureBalanceWarning, stacklevel=stacklevel+1)
 
 
 def _faces(mesh, mapping, prescribed, exterior):
@@ -396,11 +470,11 @@ def enclosure_radiation_3d(mesh, exterior_faces, prescribed, mapping):
     if not mapping:
         return None
     exterior = {tuple(face) for face in np.sort(exterior_faces, axis=1)}
-    faces, _tags, eps, ambient = _faces(mesh, mapping, prescribed, exterior)
+    faces, tags, eps, ambient = _faces(mesh, mapping, prescribed, exterior)
     check_size(len(faces))
     patches, blockers, area = oriented(mesh, faces)
     af = view_factor_areas(mesh.nodes, patches, blockers) if np.any(eps > 0) else np.zeros((len(faces),) * 2)
-    return EnclosureRadiation3D(mesh.num_nodes, patches, area, eps, ambient, af)
+    return EnclosureRadiation3D(mesh.num_nodes, patches, area, eps, ambient, af, tags)
 
 
 def view_factors(mesh, tags):
