@@ -4,6 +4,10 @@
 """Example documents (also used by the tests)."""
 
 import copy
+import functools
+import json
+from importlib import resources
+
 from .thermal_examples import THERMAL_SLAB, THERMAL_MIXED, THERMAL_REGIONS, TRANSIENT_THERMAL_REGIONS
 
 _PEC = {"left": "pec", "right": "pec", "top": "pec", "bottom": "pec"}
@@ -421,3 +425,42 @@ from .mechanics_shell_modes_examples import (PLATE_MODES_SQUARE, PLATE_SHEAR_BUC
                                              SHELL_MODES_PANEL)
 EXAMPLES.update(plate_modes_square=PLATE_MODES_SQUARE, plate_shear_buckling=PLATE_SHEAR_BUCKLING,
                 shell_modes_panel=SHELL_MODES_PANEL, shell_cylinder_buckling=SHELL_CYLINDER_BUCKLING)
+
+# ----------------------------------------------------------------------------- every example, by name
+
+#: the examples kept as files (examples/simcase in the repository), packed by tools/pack_examples.py
+PACKED_FILE = "example_documents.json"
+
+
+@functools.lru_cache(maxsize=1)
+def _packed() -> dict:
+    return json.loads(resources.files(__package__).joinpath(PACKED_FILE).read_text(encoding="utf-8"))
+
+
+def names() -> list:
+    """The names ``python -m simcase example`` takes: ``EXAMPLES`` and the packed files."""
+    return sorted({*EXAMPLES, *_packed()})
+
+
+def document(name) -> dict:
+    """A copy of the example ``name``; KeyError for another name."""
+    return copy.deepcopy(EXAMPLES[name] if name in EXAMPLES else _packed()[name])
+
+
+def needs_meshloom(data) -> bool:
+    """Whether the document has a ``3d`` component that meshloom meshes: any but one ``layers`` feature."""
+    geometry = data["geometry"]
+    if geometry.get("version") != 1:
+        return False
+    from .geometry_document import parse
+    from .mesh3d_estimate import route_of
+    return any(c.dimension == "3d" and route_of(c) != "extrude" for c in parse(data).components.values())
+
+
+def table() -> list:
+    """``[(name, [physics types], description, needs meshloom)]`` of every example, by name."""
+    rows = []
+    for name in names():
+        data = document(name)
+        rows.append((name, [entry["type"] for entry in data["physics"].values()], data["name"], needs_meshloom(data)))
+    return rows

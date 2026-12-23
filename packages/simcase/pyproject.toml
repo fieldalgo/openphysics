@@ -69,6 +69,7 @@ include = ["simcase*"]
 [tool.setuptools.package-data]
 # simcase.slots: the generated slot table of format 0.3 documents; simcase.providers: what
 # protocol 1 of the provider entry points holds fixed (provider_protocol_1.json)
-simcase = ["slot_table.json", "provider_protocol_*.json"]
+# simcase.examples: the example documents of examples/simcase (tools/pack_examples.py)
+simcase = ["slot_table.json", "provider_protocol_*.json", "example_documents.json"]
 # static/vendor: unmodified browser-served third-party files (docs/third-party.md)
 "simcase.studio" = ["static/*", "static/vendor/three-0.186.1/*"]

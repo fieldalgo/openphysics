@@ -40,6 +40,25 @@ from .runner import run
 from .schema import Document, DocumentError, declares_v03
 
 
+def _example(args, parser) -> int:
+    if args.list == (args.name is not None):
+        parser.error("give one example's name, or --list")
+    if args.list:
+        rows = examples.table()
+        width, kinds = max(len(r[0]) for r in rows), max(len(r[1][0]) for r in rows)
+        for name, types, description, meshloom in rows:
+            more = f" (with {', '.join(types[1:])})" if types[1:] else ""
+            print(f"{name:{width}}  {types[0]:{kinds}}  {description}{more}{' [needs meshloom]' if meshloom else ''}")
+        return 0
+    if args.name not in examples.names():
+        import difflib
+        near = difflib.get_close_matches(args.name, examples.names(), n=3)
+        parser.error(f"no example {args.name!r}" + (f"; did you mean {' or '.join(near)}?" if near else "")
+                     + " python -m simcase example --list shows them all")
+    print(json.dumps(examples.document(args.name), indent=2))
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="simcase", description="run a simulation model document")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -58,8 +77,9 @@ def main(argv=None) -> int:
     f = sub.add_parser("fix", help="apply the value-preserving fixes of a format 0.3 document")
     f.add_argument("model")
     f.add_argument("--in-place", action="store_true", help="rewrite the file instead of printing the result")
-    e = sub.add_parser("example", help="print an example document")
-    e.add_argument("name", choices=sorted(examples.EXAMPLES))
+    e = sub.add_parser("example", help="print an example document, or list them all")
+    e.add_argument("name", nargs="?", help="an example's name; --list shows them")
+    e.add_argument("--list", action="store_true", help="list every example: its name, physics types and description")
     dv = sub.add_parser("derive", help="evaluate derived values (probes, integrals, fluxes, sections) on a saved result")
     dv.add_argument("result", help="a saved result directory (fields.npz and summary.json)")
     dv.add_argument("requests", help="a JSON file holding a list of requests, as in results.derived")
@@ -101,8 +121,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     if args.cmd == "example":
-        print(json.dumps(examples.EXAMPLES[args.name], indent=2))
-        return 0
+        return _example(args, e)
     if args.cmd == "geometry":
         return _geometry(args.model, args.component)
     if args.cmd == "derive":
