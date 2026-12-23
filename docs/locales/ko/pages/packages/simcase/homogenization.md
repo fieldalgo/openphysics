@@ -60,7 +60,7 @@ result.solution.stress        # (3, T, 3) Pa, 단위 변형률마다 한 행
 - `elasticity_tensor`, `displacement`(단위 변형률마다 평균 0인 주기 요동 하나), 요소별 `stress`, 또는
 - `thermal_conductivity`, `temperature`(단위 기울기마다 요동 하나), 요소별 `heat_flux`.
 
-`summary.json`에는 행별 텐서, `component_order`, 셀 크기, 영역별 재료와 분율, `relative_asymmetry`(반올림 오차뿐)가 더 있습니다.
+`summary.json`에는 행별 텐서, `component_order`, 셀 크기, 영역별 재료와 분율, `relative_asymmetry`(max |C − Cᵀ| / max |C|)가 더 있습니다. 정확한 텐서는 대칭이므로 이 값은 반올림의 크기를 보여 줍니다. 아래 검사에서는 1e-12보다 작고, 재료 차이가 아주 크면 커집니다(1e10:1에서 1.2e-5를 봄).
 
 ## 검증
 

@@ -396,3 +396,32 @@ def test_h10_matches_stored_scikit_fem_values():
     e = homogenize_elasticity(circle, youngs_modulus={"matrix": 3e9, "inclusion": 70e9},
                               poisson_ratio={"matrix": 0.35, "inclusion": 0.22}, plane="strain")
     assert _rel(e.elasticity_tensor, SKFEM["circle_elasticity_plane_strain"]) <= 1e-10
+
+
+# ------------------------------------------------------------------------------------------- the cell's position
+def _moved_cell(step, shift):
+    """A 20 x 12 grid of side ``step`` with an inclusion, moved by (shift, -shift / 2)."""
+    base = rectangle_mesh(20.0, 12.0, 20, 12)
+    c = base.nodes[base.triangles].mean(axis=1)
+    regions = np.hypot(c[:, 0] - 10, c[:, 1] - 6) < 4
+    return _with_regions(Mesh(np.round(base.nodes) * step + shift * np.array([1.0, -0.5]), base.triangles, {}),
+                         regions, ["matrix", "inclusion"])
+
+
+def _moved_results(mesh):
+    k = homogenize_conductivity(mesh, thermal_conductivity={"matrix": 0.2, "inclusion": 400.0})
+    e = homogenize_elasticity(mesh, youngs_modulus={"matrix": 3e9, "inclusion": 70e9},
+                              poisson_ratio={"matrix": 0.35, "inclusion": 0.22}, plane="strain")
+    return (k.thermal_conductivity, k.temperature, k.heat_flux, e.elasticity_tensor, e.displacement, e.stress)
+
+
+@pytest.mark.parametrize("step, shift, bound", [
+    # powers of two: the moved coordinates are exact, so only the engine can make a difference
+    (2.0 ** -21, 2.0 ** -3, 1e-12), (2.0 ** -21, 4.0, 1e-12),
+    # 0.5 um steps moved by 100 mm: the coordinates themselves are rounded, by 3e-11 of a step
+    (5e-7, 0.1, 1e-10)])
+def test_a_cell_far_from_the_origin_gives_the_same_result(step, shift, bound):
+    """The macroscopic fields are taken from the cell's corner: with absolute coordinates a 10 um cell drawn 100 mm
+    from the origin had a conductivity wrong by about 1e-4, without a warning."""
+    for far, near in zip(_moved_results(_moved_cell(step, shift)), _moved_results(_moved_cell(step, 0.0))):
+        assert _rel(far, near) <= bound
