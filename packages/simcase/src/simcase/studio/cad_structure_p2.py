@@ -244,7 +244,8 @@ def solve(lifted, el, temperature=None):
         lifted.factor_check = cad_fill.check(lifted, prescribed)
     solution, version = solve_linear_elastic3d_p2(
         lifted.q, mesh.galerkin, el.prescribed, prescribed, youngs_modulus=E, poisson_ratio=dict(el.nu),
-        traction=el.traction, direct_fallback=lifted.factor_check["fits"], preconditioner=preconditioner(), **thermal)
+        traction=el.traction, direct_fallback=lifted.factor_check["fits"], preconditioner=preconditioner(),
+        time_limit_s=_time_limit_s(), **thermal)
     u = np.asarray(solution.displacement, dtype=float)
     work, force, twork = integrals(lifted, u, shear, lame, theta)
     thermal_force = math.fsum(force) if force is not None else 0.0
@@ -390,6 +391,29 @@ def preconditioner():
     return "amg" if amg_available() else "diagonal"
 
 
+#: the solve child's inputs key with the run's time left in s when the child starts (cad_study, cad_runs)
+TIME_LEFT_KEY = "time_left_s"
+#: s of the run's time kept for the answer after the elastic solve: measured at most 0.7 s (stress recovery, record
+#: and its JSON, 16.9 MB) for 514,227 unknowns, so about 1.1 s at the 820,000 limit
+DEADLINE_RESERVE_S = 5
+_solve_deadline = None
+
+
+def take_time_left(inputs):
+    """In a solve child, at its start: the deadline (``time.monotonic()``) of its order 2 elastic iteration from the
+    run's time left that ``inputs`` carry (removed from them), ``DEADLINE_RESERVE_S`` kept for the answer."""
+    import time
+    global _solve_deadline
+    left = inputs.pop(TIME_LEFT_KEY, None)
+    _solve_deadline = None if left is None else time.monotonic() + float(left) - DEADLINE_RESERVE_S
+
+
+def _time_limit_s():
+    """The s left before the deadline of ``take_time_left`` (none: None), at least 0."""
+    import time
+    return None if _solve_deadline is None else max(0.0, _solve_deadline - time.monotonic())
+
+
 #: the solve child's inputs key that forbids the factorization: the run's second solve after a memory stop
 RETRY_KEY = "factorization_forbidden"
 #: s of the run's time that must remain for that second solve; with less, the first refusal stands and says why
@@ -460,6 +484,28 @@ def unsolved_refusal(exc, unknowns, factor_check=None):
                                 if status["reason"] is None else f"; PyAMG is installed on the server but could not "
                                 f"be loaded ({status['reason']}), and repairing it may also solve it.")
     method = None if factor_check is None else factor_check["method"]
+    stopped = getattr(exc, "iteration_stopped", None)
+    if stopped is not None:
+        # the run's time: the iteration would not have finished before the deadline (galerkin.elasticity3d.iteration_time_limit)
+        slow = (f"its iteration ({used} preconditioner) would not finish within the run's time: after "
+                f"{stopped['iterations']:,} iterations in {stopped['elapsed_s']:.0f} s it needed at least "
+                f"{stopped['at_least_s']:.0f} s")
+        # the memory limit that would let it factor: only where the bound is a number (not after a memory stop or a
+        # failed check) and the machine has that memory, so that raising the limit can help
+        machine = cad_limits.machine_mb()
+        more = (f" With a memory limit of at least {need:,} MB (the server's {cad_limits.LIMIT_VARIABLE}) it would be "
+                "factored instead."
+                if method in (None, "n2", "referee") and machine is not None and need <= machine else "")
+        return dict(ok=False, code="CAD_STRUCTURE", refused=f"The elastic system of {unknowns:,} second-order "
+                    f"unknowns was not solved: {slow}. {advice}{more}",
+                    params=dict(reason="unsolved", unknowns=int(unknowns), factor_mb=need, limit_mb=limit,
+                                preconditioner=used, element_order=2, stopped="time",
+                                elapsed_s=round(float(stopped["elapsed_s"]), 1),
+                                at_least_s=round(float(stopped["at_least_s"]), 1),
+                                iterations=int(stopped["iterations"]),
+                                **({} if factor_check is None else dict(factor_check=method)),
+                                **({"factor_check_reason": factor_check["reason"]} if factor_check
+                                   and "reason" in factor_check else {})))
     if method == "referee_capped":        # its own check stopped at its limit: over the run's limit, no number
         why = f"factoring it would need more than the {limit:,} MB limit"
     elif method == "referee_failed":

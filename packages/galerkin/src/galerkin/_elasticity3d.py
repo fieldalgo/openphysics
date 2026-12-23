@@ -130,11 +130,19 @@ _NO_FALLBACK = ("the elastic system of {unknowns:,} unknowns was not solved: {wh
                 "so nothing was factored")
 
 
-def _refuse_factor(unknowns):
+def _refuse_factor(unknowns, stopped=None):
     """What stands in for the factorization when ``direct_fallback`` is off: the refusal, raised where the
-    factorization would have been built (``RepeatedSolve`` then raises it at every later solve)."""
-    raise ValueError(_NO_FALLBACK.format(unknowns=unknowns, why="the iteration was not accepted (its cap, its "
-                                         "correction test or a check of the solve)"))
+    factorization would have been built (``RepeatedSolve`` then raises it at every later solve). ``stopped``
+    (``RepeatedSolve.stopped``: the time budget of ``elasticity3d.iteration_time_limit`` ended the iteration) is said in the words
+    and kept on the exception as ``iteration_stopped``."""
+    if stopped is None:
+        why = "the iteration was not accepted (its cap, its correction test or a check of the solve)"
+    else:
+        why = (f"the iteration would not have finished before its deadline (after {stopped['iterations']:,} "
+               f"iterations in {stopped['elapsed_s']:.0f} s it needed at least {stopped['at_least_s']:.0f} s)")
+    exc = ValueError(_NO_FALLBACK.format(unknowns=unknowns, why=why))
+    exc.iteration_stopped = stopped
+    raise exc
 
 
 def direct_fallback_option(value):
@@ -695,7 +703,8 @@ class ElasticEquilibrium:
                 and (no_fallback or support_reach(mesh.nodes, self.supports) <= _REACH_LIMIT)
                 and (parts if springs is None    # the count on perfect ties alone, as before springs counted
                      else rigid_bodies(mesh, None if bonds is None else groups)) == components):
-            direct = (lambda: _refuse_factor(unknowns)) if no_fallback else (lambda: _factor(operator))
+            direct = ((lambda: _refuse_factor(unknowns, getattr(self.factor, "stopped", None))) if no_fallback
+                      else (lambda: _factor(operator)))
             if getattr(self, "preconditioner", "diagonal") == "amg":
                 build = _amg_builder(mesh, reduced, held, None if bonds is None else groups)
                 self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=_CORRECTION_LIMIT,
