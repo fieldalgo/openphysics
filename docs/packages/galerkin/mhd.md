@@ -12,18 +12,26 @@ straight duct use the [fully developed solver](mhd_duct.md): it is far cheaper.
 ## API and units
 
 ```python
+from galerkin.mesh import rectangle_mesh
+from galerkin.mesh3d import box_mesh
 from galerkin.mhd import solve_mhd_flow
 from galerkin.mhd3d import solve_mhd_flow_3d
 
+wall = (0.0, 0.0, 0.0)
+mesh = rectangle_mesh(0.02, 0.01, 16, 16)                # a channel 20 mm long and 10 mm high
 channel = solve_mhd_flow(                                # field in the plane: the current flows out of the plane
     mesh, mass_density=500.0, dynamic_viscosity=4e-4, electrical_conductivity=3e6,
     magnetic_flux_density=(0.0, 0.01, 0.0),
-    prescribed_velocity={"left": inlet, "bottom": (0.0, 0.0), "top": (0.0, 0.0)})
+    prescribed_velocity={"bottom": (0.0, 0.0), "top": (0.0, 0.0)},
+    traction={"left": (0.02, 0.0), "right": (0.0, 0.0)})         # 0.02 Pa drives the flow
 channel.velocity, channel.spanwise_electric_field, channel.current_density
 
+mesh3d = box_mesh(0.02, 0.01, 0.01, 4, 2, 12)
 duct = solve_mhd_flow_3d(
     mesh3d, mass_density=500.0, dynamic_viscosity=4e-4, electrical_conductivity=3e6,
-    magnetic_flux_density=(0.0, 0.0, 0.01), prescribed_velocity=walls_and_inlet,
+    magnetic_flux_density=(0.0, 0.0, 0.01),
+    prescribed_velocity={"z0": wall, "z1": wall, "y0": (None, 0.0, None), "y1": (None, 0.0, None)},   # slip side walls
+    traction={"x0": (0.02, 0.0, 0.0), "x1": (0.0, 0.0, 0.0)},
     floating_electrodes=(("z0",), ("z1",)))
 duct.joule_power, duct.power_imbalance
 ```
