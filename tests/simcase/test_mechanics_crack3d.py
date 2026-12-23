@@ -8,6 +8,8 @@ import json
 import numpy as np
 import pytest
 
+from crack_meshes import joined
+from galerkin import QuadraticMesh3D
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.fracture3d import crack_front_integrals
 from simcase import Document, crack_mesh3d, mechanics_crack3d as c3, run
@@ -159,16 +161,31 @@ def test_shear_has_the_sign_of_the_convention():
     assert (k[1] > 0).all() and np.abs(k[2]).max() <= 0.02 * k[1].max()
 
 
+def _apart(part, whole):
+    near = [np.argmin(np.linalg.norm(whole.front.position - x, axis=1)) for x in part.front.position]
+    assert not whole.front.front_end.any() and len(whole.front.front_nodes) == 32
+    return np.abs(k_of(whole)[:, near] - k_of(part)).max() / k_of(part)[0].max()
+
+
 @pytest.mark.slow
 def test_a_quarter_is_the_whole():
-    """C5: the same crack without symmetry planes, a closed front (other tetrahedra, so not the same numbers)."""
-    whole, part = (run(circle(quarter=q, half=2.5), verbose=False) for q in (False, True))
-    assert not whole.front.front_end.any() and len(whole.front.front_nodes) == 32
-    near = [np.argmin(np.linalg.norm(whole.front.position - x, axis=1)) for x in part.front.position]
-    apart = np.abs(k_of(whole)[0, near] - k_of(part)[0]).max() / k_of(part)[0].max()
+    """C5: the same crack without symmetry planes, a closed front, on the quarter's mesh and its mirror images."""
+    quarter, whole = (circle(half=2.5, quarter=q) for q in (True, False))
+    for doc in (quarter, whole):
+        doc.validate()
+    mesh, _front = c3.build_mesh(quarter)
+    mirrored = QuadraticMesh3D.from_mesh(joined(joined(mesh.linear_mesh, 0), 1))
+    apart = _apart(c3._solve(quarter, mesh, 0.0, False), c3._solve(whole, mirrored, 0.0, False))
     print(f"\nC5: {apart:.2e}")
+    assert apart <= 3e-4
+
+
+@pytest.mark.slow
+def test_the_mesh_of_a_whole_crack():
+    """Not registered: the run's own meshes of the quarter and of the whole crack, which are cut differently."""
+    apart = _apart(*(run(circle(half=2.5, quarter=q), verbose=False) for q in (True, False)))
+    print(f"\nquarter and whole, own meshes: {apart:.2e}")
     assert apart <= 1e-2
-    assert apart <= 3e-4 or apart <= 1e-2
 
 
 # ---- C6: units and directions ----------------------------------------------------------------------------------------
