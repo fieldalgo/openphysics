@@ -263,12 +263,12 @@ def _velocity(surface, value):
     return array.astype(complex)
 
 
-def _warn_resolution(surface, k, speed_of_sound):
+def warn_resolution(surface, k, stacklevel=3):
     geometry = surface.geometry
     longest = float(geometry.longest.max())
     if longest * ELEMENTS_PER_WAVELENGTH > 2.0 * np.pi / k:
         warnings.warn(f"the longest edge, {longest:.3g} m, is over 1/{ELEMENTS_PER_WAVELENGTH:g} of the wavelength, "
-                      f"{2.0 * np.pi / k:.3g} m; refine the surface or lower the frequency", stacklevel=3)
+                      f"{2.0 * np.pi / k:.3g} m; refine the surface or lower the frequency", stacklevel=stacklevel)
     i, j = surface.near_triangles
     other = surface.triangle_body[i] != surface.triangle_body[j]
     if np.any(other):
@@ -277,7 +277,7 @@ def _warn_resolution(surface, k, speed_of_sound):
             narrow = np.flatnonzero(gap < edge)
             n = narrow[np.argmin(gap[narrow])]
             warnings.warn(f"two bodies are {gap[n]:.3g} m apart, closer than the longest edge there, {edge[n]:.3g} m; "
-                          "refine the facing surfaces", stacklevel=3)
+                          "refine the facing surfaces", stacklevel=stacklevel)
     i, j = i[~other], j[~other]
     gap = elements.facing_distance(geometry, i, j)
     edge = np.maximum(geometry.longest[i], geometry.longest[j])
@@ -285,10 +285,10 @@ def _warn_resolution(surface, k, speed_of_sound):
         narrow = np.flatnonzero(gap < THIN_RATIO * edge)
         n = narrow[np.argmin(gap[narrow])]
         warnings.warn(f"facing surfaces of one body are {gap[n]:.3g} m apart, under {THIN_RATIO:g} of the longest edge "
-                      f"there, {edge[n]:.3g} m; refine them", stacklevel=3)
+                      f"there, {edge[n]:.3g} m; refine them", stacklevel=stacklevel)
 
 
-def _incident_load(geometry, k, alpha, wave):
+def incident_load(geometry, k, alpha, wave):
     direction = np.array(wave.direction)
     amplitude = wave.acoustic_pressure * np.exp(1j * k * (direction @ geometry.origin))
     return elements.surface_load(geometry, lambda x, n: amplitude * np.exp(1j * k * (x @ direction))
@@ -306,11 +306,11 @@ def _solve_loads(surface, k, derivatives, waves, quadrature=elements.DEFAULT):
         loads = np.zeros((surface.num_nodes, derivatives.shape[1]), dtype=complex)
     for column, wave in enumerate(waves):
         if wave is not None:
-            loads[:, column] += _incident_load(geometry, k, alpha, wave)
+            loads[:, column] += incident_load(geometry, k, alpha, wave)
     return elements.solve(matrix, loads)
 
 
-def _surface_power(surface, pressure, velocity):
+def surface_power(surface, pressure, velocity):
     """The mean power, W, that a surface moving with ``velocity`` gives to a fluid at ``pressure``."""
     mean = pressure[surface.triangles].mean(axis=1)
     return -0.5 * float(np.sum(surface.geometry.area * (mean.real * velocity.real + mean.imag * velocity.imag)))
@@ -353,7 +353,7 @@ def solve_acoustic_exterior_3d(surface, *, frequency, mass_density, speed_of_sou
                           f"{limit / 2 ** 30:.2f} GiB; coarsen the surface or raise memory_limit")
     omega = 2.0 * np.pi * frequency
     k = omega / c
-    _warn_resolution(surface, k, c)
+    warn_resolution(surface, k, stacklevel=4)
     derivative = -1j * omega * rho * velocity                         # along the normal into the fluid
     moving = bool(np.any(velocity))
     # the velocity's and the wave's pressures apart: one matrix, one load each
@@ -367,11 +367,11 @@ def solve_acoustic_exterior_3d(surface, *, frequency, mass_density, speed_of_sou
             warnings.warn("the far-field integral of radiated_power would take too many directions for this frequency, "
                           "size and number of bodies; radiated_power is integrated on the surface instead, which is "
                           "unreliable where the bodies are small against the wavelength", stacklevel=2)
-            power = _surface_power(surface, parts[:, 0], velocity)
+            power = surface_power(surface, parts[:, 0], velocity)
         else:
             power = intensity / (2.0 * rho * c)
         if incident is not None:
-            power += _surface_power(surface, parts[:, 1], velocity)
+            power += surface_power(surface, parts[:, 1], velocity)
     return AcousticExterior3DResult(surface, frequency, rho, c, incident, readonly_copy(pressure),
                                     readonly_copy(velocity), power, readonly_copy(derivative))
 
