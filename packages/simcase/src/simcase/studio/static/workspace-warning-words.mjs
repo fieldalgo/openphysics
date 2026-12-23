@@ -12,7 +12,6 @@ export const KOREAN=Object.freeze({
  "W-ANISOTROPY-MISSING":"이방성 데이터가 없음.",
  "W-AXISYMMETRIC-FLUX":"축대칭 자기장의 메시가 투자율이 큰 재료 옆의 자속을 나타내기에 너무 거칢. 인덕턴스, 리액턴스, 에너지가 메시지에 적힌 몫만큼 작게 나옴.",
  "W-BACKFLOW-TEMPERATURE":"지정 온도가 없는 경계로 유체가 들어옴.",
- "W-BENDING-BUCKLING":"하중이 골조를 굽히거나 비트는 정도가 커서 골조가 옆으로 휘며 비틀리는 좌굴을 일으킬 수 있으나, 이 좌굴 풀이는 그것을 뺌. 참된 하중 계수가 훨씬 낮을 수 있음.",
  "W-BIFURCATION-BELOW-LOAD":"하중 경로가 전체 하중 아래(0 < 하중 계수 < 1)에서 분기점을 지남. 완전한 골조는 좌굴하지 않은 가지에서만 하중을 견디며 그 가지는 분기점 너머에서 불안정함. 불완전한 골조는 그곳에서 좌굴함.",
  "W-BOUNDARY-LAYER-MESH":"메시가 음향 경계층이나 파장을 분해하지 못함.",
  "W-BOUNDARY-LAYER-RANGE":"벽이 음향 경계층 벽 조건의 적용 한계에 가까움.",

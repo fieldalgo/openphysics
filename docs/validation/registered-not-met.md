@@ -1134,6 +1134,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The sparse factorization is about half of the static time"
   - **Next action:** "the factorization is revisited after the study of a compiled direct solver"
   - **Impact:** 3D frames: beams and truss bars: not established: "time of a 16 × 16-bay, 10-storey space grid of 8,330 members"
+- **Item** ([Validation](../packages/galerkin/frame3d.md#validation)): check: M-S1; case: cantilever L/h = 10, h/b = 5, against [`buckling3d`](../packages/galerkin/buckling3d.md) (P2, extrapolated); result: 2 %: **4.0 %: registered, not met**
+  - **Cause:** "the clamp of the solid keeps its end section from warping, which the beam leaves free."
+  - **Next action:** "There is no plan to add warping stiffness."
+  - **Impact:** 3D frames: beams and truss bars: not established: "cantilever L/h = 10, h/b = 5, against"
+- **Item** ([Validation](../packages/galerkin/frame3d.md#validation)): check: M-I1; case: injected faults seen by M-L1, M-L2 or M-L5 at 10 times their gates; result: shear terms left out and rotations per member: seen; **sign of the moments: registered, not met** (these cases do not depend on it; M-L3 is off by 0.9 and M-L6 by 33 %)
+  - **Cause:** "these three cases are the same for either sign of the moments, so they were the wrong ones to register"
+  - **Next action:** "no change is planned."
+  - **Impact:** 3D frames: beams and truss bars: not established: "sign of the moments"
 
 ### [fsi.md](../packages/galerkin/fsi.md)
 

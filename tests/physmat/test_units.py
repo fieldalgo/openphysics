@@ -1102,9 +1102,9 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-ACCEPT-UNUSED of simcase (an accept that does not reach the warning it names): 247 and 33 until then.
     # W-MESH-GRADING-UNUSED of the document reader (mesh.grading that no physics reads): 99 and 31 until then.
     # W-MESH-INPUT-UNUSED of the document reader (a mesh input without effect): 99 and 31 until then.
-    assert len(codes) == 250
+    assert len(codes) == 249
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 158
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 157
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 34
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
