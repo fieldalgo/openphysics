@@ -822,23 +822,52 @@ def smallest_at(system, conv):
     return smallest_eigenvalue(scaled_symmetric(system, conv.k[np.ix_(system.free, system.free)]))
 
 
+#: free unknowns up to which a critical point's crossing eigenpair is taken from a dense eigendecomposition
+CROSSING_LIMIT = 1000
+
+
+def crossing_eigenpair(system, conv, index):
+    """The eigenvalue and unit eigenvector number ``index`` (ascending) of K_s at a converged state."""
+    w, v = la.eigh(scaled_symmetric(system, conv.k[np.ix_(system.free, system.free)]), check_finite=False)
+    return float(w[index]), v[:, index]
+
+
+def classify_crossing(system, vector):
+    """(kind, projection, φ, ψ) from the eigenvector of K_s that crossed zero, for a symmetric K (then it is the
+    left and the right near-null vector): robust when the bracket is wide and another eigenvalue is smaller."""
+    s = system.force_scale[system.free]
+    q_s = system.q[system.free] * s
+    projection = abs(float(vector @ q_s)) / (np.linalg.norm(vector) * np.linalg.norm(q_s))
+    kind = "limit" if projection > LIMIT_PROJECTION else "bifurcation"
+    unit = vector / np.linalg.norm(vector)
+    return kind, projection, unit, unit
+
+
 def place(system, a, b, tol, limit):
     """Bisection on the arc length between the converged states a and b whose indicators differ, until the bracket
-    is at most PLACEMENT L_c in scaled displacement. Returns (lower state, upper state, bracket width, solves)."""
+    is at most PLACEMENT L_c in scaled displacement. Returns (lower state, upper state, bracket width, solves, None),
+    or, when a bisection step fails, the bracket reached so far with the reason in place of None. (Near a
+    bifurcation of a symmetric model the tangent is nearly singular along the buckling mode, so the rounding of
+    the internal force, amplified by it, keeps the Newton correction above the increment test.)"""
     direction = increment(system, b.state, a.state)
     s_lo, s_hi = 0.0, float(np.linalg.norm(direction))
     lo, hi = a, b
     solves = 0
     while s_hi - s_lo > PLACEMENT * system.lc:
         s = 0.5 * (s_lo + s_hi)
-        c = arc_step(system, a, s, direction, tol, limit)
+        try:
+            c = arc_step(system, a, s, direction, tol, limit)
+        except StateError:
+            raise
+        except PathError as exc:
+            return lo, hi, s_hi - s_lo, solves, str(exc)
         solves += 1
         indicators(system, c, True)
         if not changed(a, c):
             lo, s_lo = c, s
         else:
             hi, s_hi = c, s
-    return lo, hi, s_hi - s_lo, solves
+    return lo, hi, s_hi - s_lo, solves, None
 
 
 # ------------------------------------------------------------------------------------------- the path
@@ -1061,6 +1090,11 @@ def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
             if (max(turn_a, turn_c) > MAX_TURN or against) and ds > ds_min:
                 ds = max(0.5 * ds, ds_min)              # the step turned too far: repeat it shorter
                 continue
+            if critical and ds > ds_min:
+                indicators(system, c, critical)
+                if abs(c.count - a.count) >= 2:
+                    ds = max(0.5 * ds, ds_min)          # two or more crossings: repeat it shorter to separate them
+                    continue
             break
         reached = None
         for name, measure, target in stops:
@@ -1144,22 +1178,45 @@ def _land(system, a, c, ds, previous, measure, target, exact_load, tol, limit):
     return best
 
 
+#: at most this many critical points are placed between two consecutive converged states
+MAX_POINTS_PER_STEP = 8
+
+
 def _critical_point(system, out, a, b, tol, limit):
+    """Place every critical point between the converged states a and b: the first by bisection from a, then the
+    next from the upper end of that bracket, while its indicators still differ from b's."""
+    start = a
+    for _ in range(MAX_POINTS_PER_STEP):
+        hi = _place_one(system, out, a, start, b, tol, limit)
+        if hi is b or not changed(hi, b):
+            return
+        start = hi
+
+
+def _place_one(system, out, a, start, b, tol, limit):
     after = len(out.records) - 1
-    try:
-        lo, hi, width, solves = place(system, a, b, tol, limit)
-        refined = True
-    except PathError as exc:
-        out.warnings.append(f"after step {after}: a critical point between load factors {a.load_factor:.9g} and "
-                            f"{b.load_factor:.9g} could not be placed by bisection ({exc}); the unrefined bracket is "
-                            "reported")
-        lo, hi = a, b
-        width = float(np.linalg.norm(increment(system, b.state, a.state)))
-        solves, refined = 0, False
-    mu_lo, mu_hi = smallest_at(system, lo), smallest_at(system, hi)
+    lo, hi, width, solves, failure = place(system, start, b, tol, limit)
+    refined = failure is None
+    if not refined:
+        out.warnings.append(f"after step {after}: a critical point between load factors {start.load_factor:.9g} and "
+                            f"{b.load_factor:.9g} could not be placed to {PLACEMENT:g} L_c by bisection ({failure}); "
+                            f"the bracket reached, {width:.3g} in scaled displacement (load factors "
+                            f"{lo.load_factor:.9g} to {hi.load_factor:.9g}), is reported")
+    n = len(system.free)
+    index = min(lo.count, hi.count)
+    symmetric = max(lo.asymmetry, hi.asymmetry) <= 1e-8
+    if n <= CROSSING_LIMIT and lo.count != hi.count:
+        mu_lo, v_lo = crossing_eigenpair(system, lo, index)
+        mu_hi, v_hi = crossing_eigenpair(system, hi, index)
+    else:
+        mu_lo, mu_hi = smallest_at(system, lo), smallest_at(system, hi)
+        v_lo = v_hi = None
     t = mu_lo / (mu_lo - mu_hi) if mu_lo * mu_hi < 0 else 0.5
     side = lo if abs(mu_lo) <= abs(mu_hi) else hi
-    kind, projection, phi, psi = classify(system, side)
+    if v_lo is not None and symmetric:
+        kind, projection, phi, psi = classify_crossing(system, v_lo if side is lo else v_hi)
+    else:
+        kind, projection, phi, psi = classify(system, side)
     rot_lo = unwrap(a.rotvec, lo.state.quat)
     rot_hi = unwrap(a.rotvec, hi.state.quat)
     out.points.append(dict(
@@ -1170,3 +1227,4 @@ def _critical_point(system, out, a, b, tol, limit):
         smallest_eigenvalue=np.array([mu_lo, mu_hi]), negative_eigenvalue_count=np.array([lo.count, hi.count]),
         determinant_sign=np.array([lo.sign, hi.sign]), load_projection=projection, bracket_width=width,
         refined=refined, solves=solves))
+    return hi

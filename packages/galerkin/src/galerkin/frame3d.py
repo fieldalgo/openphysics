@@ -39,13 +39,18 @@ from ._public import ResultSurface, refuse_text
 from ._plate_common import refine
 from ._structural_eigen import lowest_modes
 
-__all__ = ["COMPONENTS", "Section", "rectangle_section", "circle_section", "tube_section", "i_section",
+__all__ = ["COMPONENTS", "BUCKLING_ELEMENTS_PER_MEMBER", "Section", "rectangle_section", "circle_section", "tube_section", "i_section",
            "general_section", "Member", "FrameResult", "FrameModesResult", "FrameBucklingResult", "FrameNonlinearResult",
            "FrameCriticalPoint", "FrameNonlinearError", "solve_frame_3d", "solve_frame_modes_3d",
            "solve_frame_buckling_3d", "solve_frame_3d_nonlinear"]
 
 #: the six unknowns of a node, in global axes
 COMPONENTS = ("ux", "uy", "uz", "rx", "ry", "rz")
+#: elements per member (a member from joint to joint, divided into this many beams) that keep the first critical
+#: load of solve_frame_3d_nonlinear within 1 % of the converged linear buckling load: measured on columns pinned,
+#: clamped-free, clamped-pinned and clamped-clamped and a sway portal (docs/packages/galerkin/frame3d.md,
+#: "Elements per member"); the clamped-clamped column needs the most (2.4 % at 3, 0.93 % at 4)
+BUCKLING_ELEMENTS_PER_MEMBER = 4
 _RELEASABLE = ("ux", "rx", "ry", "rz")
 _ENDS = ("start", "end")
 _GAUSS_X, _GAUSS_W = np.polynomial.legendre.leggauss(5)       # exact to degree 9 on each member
@@ -1578,17 +1583,19 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
 @dataclass(frozen=True)
 class FrameCriticalPoint(ResultSurface):
     """A critical point placed on an arc-length path: bisection on the arc length between the two converged states
-    whose indicators differ, until the bracket is at most 1e-6 L_c in scaled displacement; the load factor,
-    displacement and rotation are interpolated in the bracket to the zero of the symmetric tangent's eigenvalue of
-    smallest magnitude (the midpoint when that eigenvalue keeps its sign).
+    whose indicators differ, until the bracket is at most 1e-6 L_c in scaled displacement (or as far as the bisection
+    converges, refined False); the load factor, displacement and rotation are interpolated in the bracket to the zero
+    of the symmetric tangent's eigenvalue that crossed zero (the one of smallest magnitude when the count did not
+    change; the midpoint when that eigenvalue keeps its sign).
 
     kind "limit" (|ψᵀq| > 1e-3 ‖ψ‖ ‖q‖, ψ the left null vector of K, q the reference load) or "bifurcation";
     load_factor; bracket_load_factor (2,) at the bracket's ends; after_step, the index of the converged state the
     step started from; displacement and rotation (N, 3); null_vector and left_null_vector (N, 6), the right and left
     near-null vectors (ux, uy, uz, rx, ry, rz) of unit scaled norm (rotations times L_c); smallest_eigenvalue (2,),
     negative_eigenvalue_count (2,) and determinant_sign (2,) at the bracket's ends (the symmetric part of the
-    scaled tangent, and the sign of det K); load_projection |ψᵀq|/(‖ψ‖‖q‖); bracket_width (m, scaled); refined
-    False when the bisection failed and the unrefined step is reported."""
+    scaled tangent, and the sign of det K); load_projection |ψᵀq|/(‖ψ‖‖q‖) (with a symmetric K, ψ is the eigenvector
+    of the symmetric tangent that crossed zero); bracket_width (m, scaled); refined False when the bisection stopped
+    before 1e-6 L_c and the bracket it reached is reported."""
     UNITS = MappingProxyType({"load_factor": "1", "displacement": "m", "rotation": "rad"})
     BASIS = "3d"
 
