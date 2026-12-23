@@ -165,7 +165,7 @@ def normalized_mesh(mesh, name):
     length_scale = float(extent.max())
     scaled = Mesh3D(mesh.nodes / length_scale, mesh.tets.copy(), mesh.boundary, mesh.regions,
                     mesh.region_names, tagged_faces=mesh.tagged_faces, interfaces=mesh.interfaces,
-                    interface_names=mesh.interface_names)
+                    interface_names=mesh.interface_names, interior_faces=mesh.interior_faces)
     return scaled, length_scale, extent / length_scale
 
 
