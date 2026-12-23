@@ -37,14 +37,40 @@ and lets only the polarization follow. The charge that jump delivers is in `char
 
 The state before is `initial_electric_potential` (0 V everywhere by default) plus `initial_free_charge_density`.
 For a jump at a later time, end the run there and start another with `initial_electric_potential` set to the last
-potential. A jump inside a step is not resolved.
+potential. A jump inside a step is not resolved: a function of time that jumps during the run loses the order of the
+scheme, and nothing in the result shows it.
+
+**Energy of a jump.** With the free charge fixed, the charge `dQ` a conductor delivers grows in proportion to its
+voltage, so the stored energy grows by exactly `1/2 sum (V_before + V_after) dQ`. An ideal source that is already at the
+new potential does the work `sum V_after dQ`. The difference, `1/2 sum (V_after - V_before) dQ`, is lost in the source
+and its leads. It is outside this model and not in `joule_power`: from rest it is half of the source's work, the
+known loss of charging a capacitor. After the jump,
+
+```text
+stored_energy(t) + int joule_power dt = stored_energy(0+) + sum int V dQ
+```
 
 ### Time integration
 
 `time_integration="sdirk2"` (default) is the two-stage diagonally implicit scheme with `gamma = 1 - 1/sqrt(2)`:
 second order, L-stable, one step, so the grid may be non-uniform and a restart needs no special start.
 `"backward_euler"` is first order. The scheme advances the nodal charge, so it conserves charge. Each run of equal
-steps is factorized once. SDIRK2 can undershoot slightly when a step is much longer than a relaxation time.
+steps is factorized once.
+
+**Long steps.** L-stable does not mean monotone. One SDIRK2 step of length `dt` leaves the fraction `R` of a charge that
+relaxes with `tau = eps/sigma`:
+
+| dt/tau | 1 | 2.41 | 4 | 8.24 | 50 | 500 |
+|---|---|---|---|---|---|---|
+| `R` (SDIRK2) | 0.350 | 0 | -0.139 | **-0.207** | -0.081 | -0.0095 |
+| `R` (backward Euler) | 0.500 | 0.293 | 0.200 | 0.108 | 0.020 | 0.002 |
+
+Above 2.41 relaxation times SDIRK2 reverses the sign of the charge at each step while it decays. Models whose
+materials relax at very different rates meet this easily. When a step reverses the charge of some material by more than
+1 %, the solver gives a `RuntimeWarning` with the step and the relaxation time. Then take steps below 2.4 relaxation
+times of that material, or `time_integration="backward_euler"`, which never reverses a charge but is first order.
+Metal gives no warning: at `dt/tau` near 1e19 it settles within the step. The check looks at each material by itself; a
+thin layer beside a different material can relax at a rate of its own, which it does not see.
 
 ### Metal beside an insulator
 
@@ -151,7 +177,8 @@ matrices, with every diagonal formed as minus its row's sum.
 | C2a two-layer step: capacitive start; resistive end after 60 tau | 1e-12; 1e-10 | 2.8e-16; 1.1e-16 |
 | C2b interface and delivered charge at tau, tau/20 to tau/160 | order 1.9 (SDIRK2), 0.95 (Euler); finest 1e-5 | 2.00, 0.996; 9.2e-7 |
 | C2c sinusoidal voltage; geometrically growing steps | order 1.9 | 2.00; 2.01 |
-| C3 uniform charge decays by the scheme's own factor | 1e-11 | 2.8e-15 |
+| C3 uniform charge at every node no conductor holds decays by the scheme's own factor | 1e-11 | 2.8e-15 |
+| C3, post hoc: steps of 8.24 tau reverse the charge by -0.207 and warn; backward Euler keeps its sign | 1e-11 | 1.2e-15 |
 | C4b sphere in a ball held at `-E0 z`, axisymmetric, conductivity ratio 1e-3, 1e3, copper, and a step | order 1.8; finest 1e-3 | 1.91 to 1.94; 5.0e-5 |
 | C5 floating block, `sigma` 1e-8 to 1e12 S/m, 50 Hz and 1 MHz, 2D and 3D, against 60 digits | 1e-12 | 1.3e-14 (V), 2.0e-14 (I) |
 | C5 five materials, each 500 times less conducting than the last, floating and held | 1e-12 | 3.3e-16 (V), 6.7e-16 (I) |
@@ -159,6 +186,7 @@ matrices, with every diagonal formed as minus its row's sum.
 | C6 one dielectric cell wrong by 1e-6 in the factor | refused | refused; its residual relative to the largest row is 1.1e-16 |
 | C7 delivered charges sum to zero; floating copper's net charge after 1,000 steps | 1e-12 | 8.0e-15; 3.0e-15 |
 | C7 loss against `1/2 Re sum V conj(I)`; energy balance in time | 1e-10; order 1.9 | 2.6e-14; 2.00 |
+| C7d, post hoc: energy of a jump, from rest and from 1 V to 3 V; balance from before the first jump | 1e-12; order 1.9 | 4.3e-16; 2.00 |
 | C8 capacitance matrix at `sigma = 0`; conductance at `omega tau = 1e-7` | 1e-12; 1e-10 | 7.3e-16; 7.3e-15 |
 | C9 scikit-fem, same mesh: harmonic V and Y; one Euler step; 320 steps against Radau | 1e-9; 1e-10; 1e-5 | 9.8e-15; 2.4e-15; 4.0e-8 |
 | C10 lengths from 1 nm to 1 km; conductivity times 1e±9 with time over it | 1e-12 | 6.8e-15; 2.2e-16 |
@@ -166,6 +194,9 @@ matrices, with every diagonal formed as minus its row's sum.
 
 **The control of C5.** The same floating copper block at 50 Hz, solved with nodal potentials, is wrong by 0.28 V (2D)
 and 0.40 V (3D) for a 1 V drive, with residuals at rounding level.
+
+The two rows marked post hoc were added after an independent review of the criteria, when the other results were known.
+C7's energy balance in time counts from the state just after the first jump.
 
 Two checks were strengthened after a first result, neither by moving a bound. An irregular mesh and the current
 density inside the metal were added to C5 (5.8e-15), because removing the rule that leaves a cell out of its own
