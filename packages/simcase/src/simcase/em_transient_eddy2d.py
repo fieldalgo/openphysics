@@ -285,7 +285,7 @@ def validate(doc) -> None:
         _refuse(f"study.time: {len(times)} times; {TYPE} takes at most {MAXIMUM_TIMES}", "study.time", "E-DOMAIN")
     core.validate(doc, h, p, path)
     if core.KEY in p:
-        core.window_steps(doc, p, path)
+        core.check_sampling(doc, p, path)
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {TYPE} is headless; set results.plots to false", "results.plots")
 

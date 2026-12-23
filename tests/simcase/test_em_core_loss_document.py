@@ -216,16 +216,16 @@ def tables(milliseconds, a, b) -> dict:
     return doc
 
 
-def test_a2_a_drift_and_a_changing_loss_are_warned_about():
+def test_a2_a_drift_is_warned_about_and_a_growing_drive_refused():
     corners = [0, 0.25, 0.75, 1, 1.25, 1.75, 2, 2.25, 2.75, 3]
     wave = [0, 300, -300, 0, 300, -300, 0, 300, -300, 0]
     drift = solve(tables(corners, wave, [-w + 0.03 * t for w, t in zip(wave, corners)]))   # a slow drift
     assert 1e-3 < drift.core_loss.window["largest_periodicity_gap"] <= 1e-2
     assert any("differs by" in m for m in warnings_of(drift))
+    # a drive that grows from period to period does not repeat: refused since the independent review (amendment 3)
     growing = [0, 300, -300, 0, 300, -300, 0, 330, -330, 0]
-    grown = solve(tables(corners, growing, [-w for w in growing]))
-    assert grown.core_loss.window["change_from_previous_period"] == pytest.approx(1 - (300 / 330) ** 2, rel=1e-2)
-    assert any("changed by" in m for m in warnings_of(grown))
+    got = refusal(tables(corners, growing, [-w for w in growing]))
+    assert got[:2] == ("E-DOMAIN", f"{F}.core_loss.period") and "does not repeat" in got[2]
 
 
 def test_a2_a_run_leaves_the_callers_document_alone():
@@ -268,7 +268,80 @@ def test_a2_a_drive_that_is_not_periodic_is_refused():
         c["current"] = {"waveform": "table", "time": {"unit": "ms", "values": [0, 3]}, "values": {
             "unit": "A", "values": [0, 100]}}
     got = refusal(doc)
-    assert got[:2] == ("E-CONTRACT", f"{F}.core_loss.period") and "not one period" in got[2]
+    assert got[:2] == ("E-DOMAIN", f"{F}.core_loss.period") and "does not repeat" in got[2]
+
+
+# ----------------------------------------------------------------------------- amendment 3: the independent review
+
+def periodic_table(shape, steps, periods=3, frequency=1000) -> dict:
+    """Go and return currents of 300 A times a table over one period, ``shape = ([0 .. 1], [values])``, repeated."""
+    at, values = shape
+    time = [0.0] + [(k + x) / frequency for k in range(periods) for x in at[1:]]
+    current = [300.0 * values[0]] + [300.0 * v for _ in range(periods) for v in values[1:]]
+    doc = in_time(with_core({"core": STEINMETZ}), frequency, steps=steps, periods=periods)
+    for name, sign in (("a", 1), ("b", -1)):
+        doc["physics"]["field"]["conductors"][name]["current"] = {
+            "waveform": "table", "time": {"unit": "s", "values": time},
+            "values": {"unit": "A", "values": [sign * v for v in current]}}
+    return doc
+
+
+TRIANGLE = ([0, 0.25, 0.75, 1], [0, 1, -1, 0])
+SQUARE = ([0, 0.01, 0.49, 0.51, 0.99, 1], [0, 1, 1, -1, -1, 0])               # edges of 2 % of the period
+
+
+def resistive(doc) -> dict:
+    doc["materials"]["copper"]["electrical_conductivity"] = "1e5 S/m"
+    return doc
+
+
+def sampling(r) -> list:
+    return [d["message"] for d in r.summary()["diagnostics"] if d["code"] == "W-WAVEFORM-SAMPLING"]
+
+
+def test_e1_half_the_period_of_a_table_is_refused():
+    doc = periodic_table(TRIANGLE, 40)
+    r = solve(doc)
+    assert not warnings_of(r) and r.core_loss.window["largest_difference_from_previous_period"] <= 5e-3
+    doc["physics"]["field"]["core_loss"]["period"] = "0.5 ms"                 # its ends agree, and so do the losses
+    got = refusal(doc)
+    assert got[:2] == ("E-DOMAIN", f"{F}.core_loss.period") and "does not repeat after 0.0005 s" in got[2]
+
+
+def test_e2_a_periodic_drive_on_a_field_that_has_not_settled():
+    doc = coil_document()
+    drive = {"waveform": "sine", "amplitude": "0.1 V", "frequency": "1 kHz", "phase": "0 deg"}
+    doc["physics"]["field"]["coils"]["coil"] = {"region": "winding", "turn_count": 20, "electric_potential": drive,
+                                                "resistance": "0.03 Ohm"}
+    doc["study"]["time"]["values"] = [k / 50000 for k in range(5 * 50 + 1)]
+    r = solve(doc)
+    window = r.core_loss.window
+    print(f"E2: {window}")
+    assert window["largest_difference_from_previous_period"] > 5e-3
+    (message,) = warnings_of(r)
+    assert "the drives repeat, but the flux density differs from the period before" in message
+
+
+@pytest.mark.parametrize("shape, steps, warned", [
+    (TRIANGLE, 20, False), (TRIANGLE, 22, True), (TRIANGLE, 30, True), (SQUARE, 20, True), (SQUARE, 40, True),
+    (SQUARE, 100, False)], ids=["triangle-20", "triangle-22", "triangle-30", "square-20", "square-40", "square-100"])
+def test_e3_e4_steps_that_do_not_follow_a_table(shape, steps, warned):
+    # resistive bars: B then follows the current, which is what the ratio in the warning assumes
+    r, fine = solve(resistive(periodic_table(shape, steps))), solve(resistive(periodic_table(shape, 200)))
+    actual = float(r.arrays()["core_loss_per_depth"]) / float(fine.arrays()["core_loss_per_depth"])
+    found = sampling(r)
+    print(f"E3 {steps}: solved losses {actual:.4f}; {found}")
+    assert not sampling(fine) and bool(found) == warned and r.arrays()["core_loss_per_depth"] > 0
+    said = float(found[0].split("core loss is ")[1].split(" times")[0]) if warned else 1.0
+    assert abs(said - actual) <= 2e-2
+    assert not [m for m in warnings_of(r) if "has not settled" in m]
+
+
+def test_e4_eddy_currents_in_the_bars_move_the_real_ratio():
+    """Registered at 2e-2, not met with copper bars: 0.525 said, 0.556 solved. The bars' own eddy currents round B's edges."""
+    r, fine = solve(periodic_table(SQUARE, 20)), solve(periodic_table(SQUARE, 200))
+    actual = float(r.arrays()["core_loss_per_depth"]) / float(fine.arrays()["core_loss_per_depth"])
+    assert "0.525 times" in sampling(r)[0] and actual == pytest.approx(0.5563, abs=2e-3)
 
 
 # ----------------------------------------------------------------------------- R1
