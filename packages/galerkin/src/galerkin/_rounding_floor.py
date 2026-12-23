@@ -19,6 +19,10 @@ import numpy as np
 FACTOR = 100.0
 #: a residual below AT_ROUNDING eps max(absolute) is rounding: a stalled Newton there is reported as such
 AT_ROUNDING = 1e3
+#: a floor above WARN_EXCESS times the rows' own scale is warned: the difference is then resolved to about
+#: eps T0 / dT without convection, and with strong convection the velocity can be wrong by percent (measured:
+#: 2e-4 at 1e-7 K, 2e-3 at 1e-8 K, 1-8 % at 1e-9 K at 300 K and Ra 1e5-1e6)
+WARN_EXCESS = 1e6
 
 
 def floored_ratio(residual, scale, absolute, tolerance):
@@ -36,3 +40,12 @@ def at_rounding(residual, absolute):
     if not residual.size:
         return True
     return float(np.max(np.abs(residual))) <= AT_ROUNDING * float(np.finfo(float).eps) * float(np.max(absolute))
+
+
+def floor_excess(scale, absolute, tolerance):
+    """The floor over the rows' own largest scale (0.0 for an empty group): above 1 the floor sets the scale."""
+    scale = np.asarray(scale)
+    if not scale.size:
+        return 0.0
+    floor = FACTOR * float(np.finfo(float).eps) / float(tolerance) * float(np.max(absolute))
+    return floor / max(float(np.max(scale)), float(np.finfo(float).tiny))
