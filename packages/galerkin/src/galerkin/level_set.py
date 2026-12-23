@@ -89,8 +89,8 @@ class TwoPhaseFlowResult(ResultSurface):
     belongs to time[k+1]; level_set (S+1, N+E) m; edges (E, 2); for the inside phase (phi < 0): area (S+1,) m^2,
     centroid (S+1, 2) m, mean_velocity (S+1, 2) m/s (``int_inside u / area``) and circularity (S+1,) (the
     perimeter of the circle of equal area over the length of the zero contour); newton_residuals (S,);
-    pressure_error_estimate (S, N) Pa, the estimated error of the pressure, computed minus exact: within a factor of
-    about 10, not a bound. Arrays are read-only.
+    pressure_error_estimate (S, N) Pa, the estimated error of the pressure, computed minus exact: an estimate, not
+    a bound, mostly too large. Arrays are read-only.
     """
 
     time: np.ndarray
@@ -611,12 +611,14 @@ class _TwoPhase(_ns_common.NavierStokes):
             pressure -= (self.mean @ pressure)/self.mean.sum()
         return u, pressure, 0.0, free
 
-    def step_pressure_error(self):
-        """The estimated error of the pressure whose residual was evaluated last, by the last solve's factors."""
-        error = np.zeros(self.n1)
-        error[1 if self.closed else 0:] = self.factors[-1].error(self.defect)[1]
-        self.factors.clear()
-        return error - (self.mean @ error)/self.mean.sum() if self.closed else error
+    def step_pressure_errors(self):
+        """The estimated errors of the pressure whose residual was evaluated last, by the last solve's factors."""
+        factors, out = self.factors.pop(), []
+        for _velocity, pressure in (factors.error(self.defect), *factors.samples(self.terms)):
+            error = np.zeros(self.n1)
+            error[1 if self.closed else 0:] = pressure
+            out.append(error - (self.mean @ error)/self.mean.sum() if self.closed else error)
+        return out
 
     def residual(self, u, pressure, multiplier, free, coefficient, load, history):
         """The normalized residual of one time step: momentum at the free velocity dofs, continuity and (closed)
@@ -630,7 +632,9 @@ class _TwoPhase(_ns_common.NavierStokes):
         if self.closed:
             parts.append(np.array([self.mean @ pressure]))
             scales.append(np.array([self.mean @ np.abs(pressure)]))
-        self.defect = (parts[0], parts[1][1:] if self.closed else parts[1], 0.0)
+        inner = slice(1, None) if self.closed else slice(None)
+        self.defect = parts[0], parts[1][inner], 0.0
+        self.terms = scales[0], scales[1][inner]
         return _flow_residual.normalized(parts, scales)
 
 
@@ -778,10 +782,11 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
                 f"residual {residuals[-1]:.3e}); a smaller time step may help", step, residuals)
         velocities.append(u)
         pressures.append(pressure)
-        errors.append(flow.step_pressure_error())
+        estimates = flow.step_pressure_errors()
+        errors.append(_pressure_error.largest(estimates))
         local = np.stack([u[:n2][flow.space.cells], u[n2:][flow.space.cells]], axis=-1)
         scales = _pressure_error.element_scales(local, np.einsum("tqid,tic->tqcd", flow.gradients, local), mu_q)
-        found = _pressure_error.findings(pressure, errors[-1], flow.t, mesh.nodes, flow.weights.sum(axis=1), *scales,
+        found = _pressure_error.findings(pressure, estimates, flow.t, mesh.nodes, flow.weights.sum(axis=1), *scales,
                                          (heavy.mean(axis=1) > 0.5).astype(int), ["inside", "outside"])
         if found and (uncertain is None or max(f[1] for f in found) > max(f[1] for f in uncertain[1])):
             uncertain = (step, found)
