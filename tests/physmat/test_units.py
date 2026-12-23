@@ -999,9 +999,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-MHD-HARTMANN-LAYER, W-MHD-SIDE-LAYER, W-MHD-TURBULENT, W-MHD-WALL and W-MHD-ENGINE of flow.mhd_duct2d and
     # flow.mhd2d: 182 and 95 until then.
     # I-DEFAULT-AXES of the 3D solids (an orthotropic region without material axes): 84 until then.
-    assert len(codes) == 188
+    # W-STEP-UNBOUNDED of the moisture documents (no maximum time step): 85 until then.
+    assert len(codes) == 189
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 100
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 101
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

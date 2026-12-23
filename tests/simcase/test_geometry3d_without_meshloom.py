@@ -181,9 +181,12 @@ MATTER = {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3, "mass_density": "78
           "thermal_conductivity": "45 W/(m K)", "volumetric_heat_capacity": "3.6e6 J/(m^3 K)",
           "linear_expansion_coefficient": "12 ppm/K", "electrical_conductivity": "1e6 S/m",
           "relative_permittivity": 4, "relative_permeability": 1}
+MOISTURE = {"diffusion_coefficient": "1e-12 m^2/s", "saturated_moisture_concentration": "4 kg/m^3",
+            "hygroscopic_expansion_coefficient": "2e-4 m^3/kg"}
 HELD = {"prescribed_temperature": {"x0": "300 K"}}
 COIL = {"coils": {"solenoid": {"type": "solenoid", "center": ["5 mm", "5 mm"], "inner_radius": "2 mm",
                                "outer_radius": "3 mm", "zmin": "1 mm", "zmax": "4 mm", "turns": 10, "current": "1 A"}}}
+WET = {"initial_relative_humidity": 0, "prescribed_relative_humidity": {"x0": "85 %"}}
 TIMES = {"study": {"type": "transient", "time": {"unit": "s", "values": [0, 1, 2]}}}
 #: a plain box of one material for each type without a shipped one-layer document: (its entry, more of the document)
 ENTRIES = {
@@ -198,6 +201,8 @@ ENTRIES = {
     "mechanics.thermoelastic3d": ({**HELD, "supports": {"x0": "fixed"}, "stress_free_temperature": "300 K"}, {}),
     "mechanics.transient_thermoelastic3d": ({**HELD, "supports": {"x0": "fixed"}, "stress_free_temperature": "300 K",
                                              "initial_temperature": "300 K"}, TIMES),
+    "moisture.transient3d": (WET, TIMES),
+    "mechanics.hygrothermal3d": ({**WET, "supports": {"x0": "fixed"}}, TIMES),
     "em.magnetostatics3d": (COIL, {}),
     "em.eddy_current3d": ({**COIL, "frequency": "50 Hz"}, {}),
     "em.induction_heating3d": ({**COIL, **HELD, "frequency": "50 Hz"}, {}),
@@ -227,7 +232,8 @@ def _plain_boxes():
     found = {}
     for type_, (entry, more) in ENTRIES.items():
         d = plain_box(background={"material": "steel"})
-        found[type_] = {**d, "materials": {"steel": dict(MATTER)}, "physics": {"p": {"type": type_, **entry}}, **more}
+        matter = {**MATTER, **MOISTURE} if "initial_relative_humidity" in entry else dict(MATTER)
+        found[type_] = {**d, "materials": {"steel": matter}, "physics": {"p": {"type": type_, **entry}}, **more}
     for path in sorted(EXAMPLES.glob("*.json")):
         d = json.loads(path.read_text(encoding="utf-8"))
         comps = [c for c in (d["geometry"].get("components") or {}).values() if c.get("dimension") == "3d"]

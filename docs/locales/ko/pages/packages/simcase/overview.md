@@ -111,6 +111,8 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `piezoelectric.harmonic3d` | `3d` 압전 구성 요소 하나의 무손실 조화 응답, 주파수 1~1000개: 복소 변위·전위·반력 진폭, 전극 전하, 구동 전극 하나의 어드미턴스·임피던스; 감쇠 없는 공진에서의 엔진 거부는 주파수에서 보고; P1 또는 P2 사면체 | `piezo_thickness_admittance` | [압전 조화 응답](piezoelectric_harmonic3d.md) |
 | `mechanics.elasticity3d` | `3d` 구성 요소 하나의 하중 아래 정적 응력, 열 없음: `"fixed"`·`"roller"` 지지, 견인력, 평면의 게이지 압력, 균일한 체적력, P1 사면체 | — | [3D 하중 응력](mechanics_elasticity3d.md) |
 | `mechanics.thermoelastic3d` | `3d` 구성 요소 하나의 정상 열전도 후 같은 메시의 선형 열응력: `"fixed"`·`"roller"` 지지, 하중 없음, P1 또는 10절점(`element_order: 2`) 사면체, 크기 제한 직접 풀이 | — | [3D 열응력](mechanics_thermoelastic3d.md) |
+| `moisture.transient3d` | `3d` 구성 요소 하나가 흡수하는 수분(Fick 법칙): 균일한 초기 상대 습도와 바깥 면에 유지하는 습도, 불투과 재료, 저장 시각과 따로 주는 풀이 간격 `maximum_step`, P1 사면체 | — | [3D 수분과 팽윤](moisture3d.md) |
+| `mechanics.hygrothermal3d` | 같은 확산 후 저장 시각마다 팽윤 응력, 단독 또는 균일한 온도 변화와 함께: 등방·직교이방성 재료, `"fixed"`·`"roller"` 지지, 하중 없음, P1 또는 10절점 사면체 | — | [3D 수분과 팽윤](moisture3d.md) |
 | `mechanics.transient_thermoelastic3d` | `3d` 구성 요소 하나의 과도 열전도(`thermal.transient3d`의 키) 후 같은 메시에서 연구 시각마다 준정적 열응력, 분해 한 번: `"fixed"`·`"roller"` 지지, 하중 없음, P1 사면체. 요청하면 그 사이클의 [피로 수명](fatigue_life.md) | `fatigue_power_cycle` † | [3D 과도 열응력](mechanics_transient_thermoelastic3d.md) |
 | `thermal.steady2d` | 균질 직사각형 정상 열전도: 변 Dirichlet, 단열, 상수 외향 열유속·대류 | `thermal_slab`, `thermal_mixed`, `thermal_boundary` | [정상 열전도](thermal_steady2d.md), [경계조건](thermal_steady_boundary2d.md) |
 | 영역이 있는 `thermal.steady2d` | 이름 있는 재료 영역의 정상 열전도: 배경 위 도형, 재료 표, 영역 경계를 따르는 메시 | `thermal_regions` | [영역 문서](thermal_regions2d.md) |
