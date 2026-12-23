@@ -473,7 +473,7 @@ def test_requests_outside_the_range_warn_and_free_bodies_have_no_static_response
         small.frequency_response(frequency=0.0)
     step = 0.1 / (2 * np.pi * small.frequency_limit)
     inputs = {name: 0.0 for name in small.input_names}
-    with pytest.warns(StateSpaceRangeWarning, match="'x0.force_x' jump"):
+    with pytest.warns(StateSpaceRangeWarning, match="'x0.force_x' change by more than half"):
         small.simulate(time=[0, step, 2 * step], inputs={**inputs, "x0.force_x": [0, 1, 1]})
 
 
@@ -522,3 +522,50 @@ def test_d16_refusals():
     np.testing.assert_allclose(whole.damping_rate, 2 * 0.03 * 2 * np.pi * whole.natural_frequency)
     with pytest.raises(ValueError, match="body must be one of"):
         whole.rebuild(np.zeros(whole.order))
+
+
+# ---- static shapes that lock: gates P1 to P4, registered before the first run ---------------------------------------
+
+def pad(size, cells, poisson_ratio, quadratic, interface):
+    """(model, warnings about locking) of a rubber pad, G = 1 MPa, held at the bottom, with a rigid or a loaded top."""
+    mesh = box_mesh(*size, *cells)
+    mesh = QuadraticMesh3D(mesh) if quadratic else mesh
+    low = {(int(n), c): 0.0 for n in mesh.boundary["x0" if interface else "z0"] for c in range(3)}
+    if interface:
+        more = dict(rigid_interfaces={"top": RigidInterface("x1")})
+    else:
+        more = dict(rigid_interfaces={}, inputs={"push": TractionInput("z1", direction=(0, 0, -1))},
+                    outputs={"top": PointDisplacementOutput(position=(size[0] / 2, size[1] / 2, size[2]), direction=(0, 0, -1))})
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        found = reduce_structure_3d(mesh, prescribed_displacement=low, mode_count=3, youngs_modulus=2e6 * (1 + poisson_ratio), poisson_ratio=poisson_ratio,
+                                    mass_density=1100.0, **more)
+    return found, [str(w.message) for w in caught if w.category is LockingWarning]
+
+
+@pytest.mark.parametrize("poisson_ratio,quadratic,warns", [
+    (0.49, False, True), (0.499, False, True), (0.4999, False, True), (0.0, False, False), (0.3, False, False),
+    (0.3, True, False), (0.49, True, False), (0.499, True, False), (0.4999, True, False)])
+def test_p1_p2_p3_a_rubber_pad_under_a_rigid_plate(poisson_ratio, quadratic, warns):
+    found, caught = pad((0.01, 0.1, 0.1), (2, 8, 8), poisson_ratio, quadratic, True)
+    squeeze = found.frequency_response(frequency=0.0)[0, 0, 0].real
+    print("pad", poisson_ratio, "quadratic" if quadratic else "linear", squeeze, caught[-1][:110] if caught else "silent")
+    assert bool(caught) == warns, caught
+
+
+@pytest.mark.parametrize("poisson_ratio,quadratic,warns", [(0.4999, False, True), (0.3, False, False), (0.4999, True, False)])
+def test_p4_a_rubber_pad_under_a_traction(poisson_ratio, quadratic, warns):
+    found, caught = pad((1.0, 1.0, 0.1), (8, 8, 2), poisson_ratio, quadratic, False)
+    print("traction", poisson_ratio, "quadratic" if quadratic else "linear", found.frequency_response(frequency=0.0)[0, 0, 0].real,
+          caught[-1][:110] if caught else "silent")
+    assert bool(caught) == warns, caught
+
+
+def test_a_jump_in_several_steps_warns_like_one_in_a_single_step():
+    small = model(True, 5)
+    shortest = 1 / (2 * np.pi * small.frequency_limit)
+    rest = {name: 0.0 for name in small.input_names if name != "x0.force_x"}
+    time = np.concatenate([np.linspace(0, 100, 51), 100 + 0.1 * np.arange(1, 6), np.linspace(110, 200, 50)]) * shortest
+    force = np.concatenate([np.zeros(51), np.arange(1, 6) / 5, np.ones(50)])
+    with pytest.warns(StateSpaceRangeWarning, match="'x0.force_x' change by more than half"):
+        small.simulate(time=time, inputs={**rest, "x0.force_x": force})

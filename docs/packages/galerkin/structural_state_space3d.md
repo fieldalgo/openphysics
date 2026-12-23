@@ -62,12 +62,14 @@ The model holds the static shapes of the interface motions and loads, their firs
 the interfaces held. The static response is that of the full mesh.
 
 - `frequency_limit` is a third of the lowest such mode left out. Requests above it give a `StateSpaceRangeWarning`, and
-  so do inputs that jump faster or have more than a tenth of their root mean square above it, and histories shorter than a fifth of a period of it.
+  so do inputs that change by more than half their range within 1/(2π `frequency_limit`), in any number of steps, or have more than a tenth of their root mean square above it, and histories shorter than a fifth of a period of it.
   **These rules do not bound the error**: 9.9 % of an input on a resonance that the model leaves out gives an error of 81 % at 0.1 % damping.
 - `estimated_relative_error` compares with full solves at five frequencies, with the damping of the model: the resonances whose
   error matters most. **It is measured there; it is not a bound.** With one `modal_damping_ratio` it leaves out what the ratio means for the modes that are
-  not kept (at most 6e-5 at 2 % in the cases below). A joined model has no estimate.
-- The error of the mesh is not included. A `LockingWarning` tells when linear tetrahedra are much too stiff; use a `QuadraticMesh3D` for bending.
+  not kept (at most 6e-5 in the cases below). **That was checked for a ratio of 2 % only**: at a ratio of 0.5, a review found an estimate of 1e-6 where the
+  model was 1e-3 off. A joined model has no estimate.
+- The error of the mesh is not included. A `LockingWarning` tells when linear tetrahedra are much too stiff in the modes up to the
+  limit or in the static response to an input, as in a rubber pad under a plate; use a `QuadraticMesh3D` for bending and for nearly incompressible bodies.
 
 ## Validation
 
@@ -84,13 +86,18 @@ The criteria were registered before the first run. "Full" is the full discrete p
 | The same, beam with a tip mass | beam theory | 9 % | 1e-2: not met, see below |
 | Error estimate against 50 other frequencies and all resonances, damping 0.1 %, 2 % and proportional | full | up to 1.7 times the estimate; with 2 % per mode 6e-5 above it | 3 times the estimate |
 | Two parts joined: frequencies / response | full, one mesh with a rigid section | 1.6e-6 / 1.9e-7 | 5e-3 / 1e-2 |
+| Rubber pad 10 × 100 × 100 mm between a held face and a rigid plate, linear, Poisson ratio 0.49, 0.499, 0.4999 / 0, 0.3 | – | warns / silent | warns / silent |
+| The same pad, quadratic, 0.3 to 0.4999 | – | silent | silent |
+| Pad 1 × 1 × 0.1 m under a traction, no interface: linear 0.4999 / linear 0.3 / quadratic 0.4999 | – | warns / silent / silent | warns / silent / silent |
 | 20 random boxes: stored energy against the work put in | itself | never above | 1e-12 |
 | Metres against millimetres; names in another order | itself | 1.7e-11, 1.8e-11 | 1e-9 |
 
 The first run missed the frequency-response criterion against the full problem by up to 17 %, because the static shapes had no correction for inertia. It was added after that
 result (post hoc), and the table shows the second run.
 
-A review found two silent errors in the first version, which are fixed: a well-sampled input far above the limit (52 % off), and a slender part joined to a tiny
+In that pad at 0.4999 the plate moves 5.8e-10 m per newton with linear and 1.73e-8 m with quadratic tetrahedra, 30 times as much.
+
+Reviews found silent errors in earlier versions, which are fixed: that pad without a warning, since only modes were examined, a jump spread over several steps, a well-sampled input far above the limit (52 % off), and a slender part joined to a tiny
 stiff one (17 % off in frequency).
 
 **Registered, not met:** the response of the beam with a tip mass was to agree with beam theory within 1 % of its largest value. It is off by 9 % on 40 cells and 19 % on
