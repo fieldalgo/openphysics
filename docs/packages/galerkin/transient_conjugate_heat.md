@@ -50,14 +50,14 @@ these differences:
 | `heat_storage_rate_per_depth`, `generated_heat_rate_per_depth`, `reaction_heat_rate_per_depth`, `outward_prescribed_heat_rate_per_depth`, `outward_convective_heat_rate_per_depth`, `advective_heat_rate_per_depth` | the step-averaged heat rates, W/m: storage, the source, the heat injected by the prescribed temperatures, the prescribed flux out, convection out, and the net enthalpy leaving with the flow |
 | `balance_closure_per_depth` | storage − (generated + reaction − prescribed − convective − advective) per step, W/m: the solve's residual |
 | `stored_heat_per_depth`, `generated_heat_per_depth`, `reaction_heat_per_depth`, `outward_prescribed_heat_per_depth`, `outward_convective_heat_per_depth`, `advective_heat_per_depth`, `balance_closure_heat_per_depth` | the run totals, J/m: each rate summed with the step sizes |
-| `temperature_excursion` | the largest amount (K) by which the temperature leaves the range spanned by the initial field, the prescribed temperatures and the ambients |
+| `temperature_excursion` | the largest amount (K) by which the temperature leaves the range spanned by the initial field and by the prescribed temperatures and ambients at every stage time |
 | `initial_prescribed_mismatch` | the largest difference (K) between the initial field given and the prescribed values at `time[0]` |
 | `accepted_steps`, `rejected_steps`, `factorization_count` | step counts and sparse LU factorizations made |
 
 Four warnings flag likely mistakes:
 
-- `ExcursionWarning`: the excursion exceeds 1% of the data's range, without a heat source or an inward flux (with
-  either, the true solution may leave that range, so the warning is off and the excursion is only reported). It
+- `ExcursionWarning`: the excursion exceeds 1% of the data's range, without a heat source or an inward flux that is
+  nonzero somewhere or given as a function (with either, the true solution may leave that range, so the warning is off and the excursion is only reported). It
   means an overshoot of a coarse mesh or of P2 at a sharp front.
 - `AdvectedRegionsWarning`: one velocity, not given per region, moves more than one region. A constant or a callable moves every region it is not zero in, a solid included. The engine cannot tell which region is meant to rest. Give `{region name: velocity}` for the fluid (the others rest), or a velocity that is zero in the solid. Two fluid regions under one velocity also warn; the region form silences it.
 - `LoadResolutionWarning`: a load given as a function of time (a prescribed temperature, a flux, a convection coefficient or ambient, a source) is sampled at four points inside every accepted step. If it leaves the range of the values the step's stages saw by more than 1% of its scale, the engine warns once per load and names the step. A pulse shorter than an eighth of a step can still be missed. A smooth load that the steps resolve poorly also warns.

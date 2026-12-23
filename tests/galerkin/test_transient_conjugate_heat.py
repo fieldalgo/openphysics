@@ -822,3 +822,27 @@ def test_a_defaulted_time_parameter_is_passed_the_time():
         mesh, prescribed_velocity=lambda x, y, t=0.0: np.stack([1e-5 * t + 0 * x, 0 * y], -1),
         heat_source_density=lambda p, time=0.0: 1e3 * time * np.ones(len(p)), **common)
     assert np.array_equal(plain.temperature, defaulted.temperature)
+
+
+def test_an_explicit_zero_source_or_flux_keeps_the_excursion_check():
+    """Review 5: heat_source_density = 0.0 or a zero flux switched the excursion warning off."""
+    mesh = rectangle_mesh(0.05, 0.005, 10, 1)
+    for loads in (dict(heat_source_density=0.0), dict(inward_heat_flux={"top": 0.0})):
+        with pytest.warns(ExcursionWarning, match="leaves the data's range"):
+            solve_transient_conjugate_heat(mesh, time_stepping="fixed", thermal_conductivity=0.6,
+                                           volumetric_heat_capacity=4.18e6, prescribed_velocity=(1e-3, 0.0),
+                                           prescribed_temperature={"left": 310.0}, time=np.linspace(0.0, 20.0, 11),
+                                           initial_temperature=300.0, element_order=2, stabilization="none", **loads)
+
+
+def test_a_wall_oscillating_between_outputs_is_inside_the_data_range():
+    """Review 5: the data's range was sampled at the output times only; a wall oscillating between them (here
+    zero at every output) was taken for an overshoot. The range now spans every stage time."""
+    mesh = rectangle_mesh(0.01, 0.0025, 8, 2)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ExcursionWarning)
+        r = solve_transient_conjugate_heat(
+            mesh, thermal_conductivity=0.6, volumetric_heat_capacity=4.18e6, prescribed_velocity=(0.0, 0.0),
+            prescribed_temperature={"left": lambda t: 300.0 + 50.0 * np.sin(2 * np.pi * t / 40.0)},
+            time=np.linspace(0.0, 400.0, 5), initial_temperature=300.0, time_step=2.0)
+    assert r.temperature_excursion <= 1e-9
