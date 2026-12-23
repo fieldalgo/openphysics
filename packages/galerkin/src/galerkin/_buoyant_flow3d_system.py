@@ -19,6 +19,9 @@ from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 
 from . import _navier_stokes3d_common as ns_common
+from ._buoyant_flow3d_krylov import block_solve
+from ._rounding_floor import at_rounding, floor_excess, floored_ratio
+from .buoyant_flow import TOLERANCE
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
 from ._tetra_materials import refuse_live_3d, region_property
@@ -40,17 +43,6 @@ INJECT = {"buoyancy_sign": 1.0,            # -1 flips the buoyancy
           "interface_slip": False,         # True: the interface holds only its normal velocity component
           "one_gauge": False,              # True: only the first enclosed fluid part holds a pressure node
           "buoyancy_jacobian": True}       # False: dR_u/dT left out of the Newton matrix
-
-
-def rounding_floor(absolute, temperature, ambient_load=0.0):
-    """The rounding floor of each row: what storing the temperatures in kelvin (and the ambient load int h T_amb
-    phi) leaves in a residual that is exactly zero in exact arithmetic, 2 eps (|A| |T| + |B|), with A the row's
-    temperature coefficients (the heat operator, or the buoyancy's dR_u/dT on a momentum row).
-
-    A row whose residual is below its floor counts as converged (amendment item 4). One function, so that a shared
-    helper can replace it."""
-    eps = np.finfo(float).eps
-    return 2 * eps * (absolute @ np.abs(temperature) + np.abs(ambient_load))
 
 
 def tau(speed, h, rho_c, k):
@@ -271,6 +263,8 @@ class Coupled:
             raise ValueError("volumetric_heat_capacity must be >= 0")
         if np.any(self.rho_c[self.chosen] <= 0):
             raise ValueError("volumetric_heat_capacity must be > 0 in every fluid region")
+        self.pyamg = None                                 # set by the caller for solver="gmres"
+        self.block_iterations = []
         self._heat_setup(heat_source_density, inward_heat_flux, convection, prescribed_temperature)
         self._part_maps()
 
@@ -392,11 +386,6 @@ class Coupled:
                              "heat_transfer_coefficient")
         self.fixed_tt = np.array(sorted(self.fixed_t), dtype=int)
         self.free_t = np.setdiff1d(np.arange(n_t), self.fixed_tt)
-        levels = ([float(np.mean(list(self.fixed_t.values())))] if self.fixed_t else []) + \
-            [a for _d, a in self.ambients]
-        # the residual's anchor: the prescribed and the ambient temperatures (amendment item 4)
-        self.anchor = float(np.mean(levels)) if levels else 0.0
-        self.ambient_load = np.zeros(n_t) if self.B is None else self.B
 
     def _source(self, value, points):
         if value is None:
@@ -602,18 +591,30 @@ class Coupled:
             D = (D @ self.P).tocsr()
         return A_T, CS, rhs, F_supg, D
 
+    @property
+    def anchor(self):
+        """The level the heat rows are measured from (amendment item 4, as galerkin.buoyant_flow): the mean
+        prescribed temperature, else the mean ambient temperature of the convection conditions, else 0."""
+        if self.fixed_t:
+            return float(np.mean(list(self.fixed_t.values())))
+        if self.ambients:
+            return float(np.mean([ambient for _dofs, ambient in self.ambients]))
+        return 0.0
+
     def heat_residual(self, A_T, rhs, temperature):
-        """The heat residual, its row scales and rounding floors, in increments from the anchor."""
+        """The heat residual and its row scales in increments from the anchor, and the same terms at the absolute
+        level, where T (in K) is stored (galerkin._rounding_floor)."""
         anchor = self.anchor
         increment = temperature - anchor
         held = self.H @ np.full(self.n_t, anchor)
         r_t = A_T @ increment - (rhs - held)
         absolute = abs(A_T)
         s_t = absolute @ np.abs(increment) + np.abs(rhs - held)
-        return r_t, s_t, rounding_floor(absolute, temperature, self.ambient_load)
+        return r_t, s_t, absolute @ np.abs(temperature) + np.abs(rhs) + np.abs(held)
 
     def solve_temperature(self, A_T, rhs, temperature):
-        """The temperature-block solve at fixed A_T (sparse LU of the free block), the prescribed values kept."""
+        """The temperature-block solve at fixed A_T, the prescribed values kept: sparse LU of the free block, or
+        with solver="gmres" flexible GMRES with the T-block V-cycle to 1e-12 (``self.block_iterations``)."""
         ft, fixed = self.free_t, self.fixed_tt
         out = temperature.copy()
         out[fixed] = [self.fixed_t[d] for d in fixed.tolist()]
@@ -621,10 +622,14 @@ class Coupled:
             increment = out - self.anchor
             held = self.H @ np.full(self.n_t, self.anchor)
             load = (rhs - held) - A_T[:, fixed] @ increment[fixed]
-            block = A_T[ft][:, ft].tocsc()
-            lu = splu(block, permc_spec="COLAMD")
-            x = lu.solve(load[ft])
-            x += lu.solve(load[ft] - block @ x)
+            if self.pyamg is not None:
+                x, count = block_solve(self.pyamg, A_T[ft][:, ft], load[ft])
+                self.block_iterations.append(count)
+            else:
+                block = A_T[ft][:, ft].tocsc()
+                lu = splu(block, permc_spec="COLAMD")
+                x = lu.solve(load[ft])
+                x += lu.solve(load[ft] - block @ x)
             out[ft] = x + self.anchor
         return out
 
@@ -704,12 +709,14 @@ class Coupled:
     def residual(self, u, pressure, temperature, s, jacobian=False):
         """(normalized residual, residual vector on the free unknowns[, Jacobian]) at fraction s of gravity.
 
-        Every part's momentum and continuity rows are normalized by their own scale; the heat rows by theirs, less
-        the rounding floor; the normalized residual is the largest."""
+        Every part's momentum and continuity rows are normalized by their own scale and the heat rows by theirs,
+        each scale at least the rows' own rounding at the absolute temperature level (galerkin._rounding_floor:
+        the heat rows' terms with |T|, the buoyancy with |T| + |T_ref|); the normalized residual is the largest."""
         f_b, df_b = self.buoyancy(temperature, s)
         velocity = self.whole_velocity(u)
         A_T, _CS, rhs, _F, D = self.heat_parts(velocity, temperature, jacobian=jacobian)
-        flows, part_norms = [], []
+        flows, part_norms, groups = [], [], []
+        absolute_b = abs(df_b) @ (np.abs(temperature) + abs(self.t_ref))
         for part in self.parts:
             setup = part.setup
             problem = setup.problem
@@ -721,14 +728,17 @@ class Coupled:
                 + np.abs(setup.load) + np.abs(f_k)
             r_p = (problem.B @ u_k)[part.free_p]
             s_p = (abs(problem.B) @ np.abs(u_k))[part.free_p]
-            floor = rounding_floor(abs(df_b[sl]), temperature)[part.free_u]
-            above = np.maximum(np.abs(r_u[part.free_u]) - floor, 0.0)
+            a_u = absolute_b[sl][part.free_u]
             flows.append((r_u[part.free_u], s_u[part.free_u], r_p, s_p, Cu, Nu))
-            part_norms.append(max(_norm(above, s_u[part.free_u]), _norm(r_p, s_p)))
-        r_t, s_t, floor = self.heat_residual(A_T, rhs, temperature)
+            groups += [(r_u[part.free_u], s_u[part.free_u], a_u), (r_p, s_p, np.abs(s_p))]
+            part_norms.append(max(floored_ratio(r_u[part.free_u], s_u[part.free_u], a_u, TOLERANCE),
+                                  floored_ratio(r_p, s_p, np.abs(s_p), TOLERANCE)))
+        r_t, s_t, absolute_t = self.heat_residual(A_T, rhs, temperature)
         ft = self.free_t
-        heat_norm = _norm(np.maximum(np.abs(r_t[ft]) - floor[ft], 0.0), s_t[ft])
-        norm = max(part_norms + [heat_norm])
+        groups.append((r_t[ft], s_t[ft], absolute_t[ft]))
+        norm = max(floored_ratio(r, sc, a, TOLERANCE) for r, sc, a in groups)
+        self.at_rounding = all(at_rounding(r, a) for r, _sc, a in groups)
+        self.heat_floor_excess = floor_excess(s_t[ft], absolute_t[ft], TOLERANCE)
         self.part_norms = part_norms
         vector = np.concatenate([f[0] for f in flows] + [f[2] for f in flows] + [r_t[ft]])
         if not jacobian:
@@ -765,9 +775,3 @@ def _gradients(deriv, gradients):
     """(t, Q, 10, 3) P2 shape gradients from the barycentric derivatives (Q, 10, 4) and gradients (t, 4, 3)."""
     q, n, _four = deriv.shape
     return np.matmul(deriv.reshape(q * n, 4), gradients).reshape(len(gradients), q, n, 3)
-
-
-def _norm(residual, scale):
-    if not len(residual):
-        return 0.0
-    return float(np.max(np.abs(residual))) / max(float(np.max(scale)), np.finfo(float).tiny)
