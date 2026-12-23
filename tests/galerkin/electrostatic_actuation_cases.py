@@ -84,3 +84,13 @@ def cantilever(h, g, level, L=1.0, scale=1.0):
     m = tensor(xs, ys, lambda x, y: (~solid(x, y)).astype(int),
                {"clamp": (lambda x, y: x < tol, True), "ground": (lambda x, y: y < -g*s + tol, False)})
     return m, dict(ground=m.boundary["ground"], prescribed_displacement={"clamp": (0, 0)})
+
+
+def beside(first, second, gap=1.0):
+    """Two separate models of the same tags in one mesh, the second to the right of the first."""
+    (a, ca), (b, _cb) = first, second
+    n, shift = len(a.nodes), np.asarray(a.nodes)[:, 0].max() + gap - np.asarray(b.nodes)[:, 0].min()
+    edges = {k: np.concatenate([v, b.boundary_edges[k] + n]) for k, v in a.boundary_edges.items()}
+    mesh = Mesh(np.concatenate([a.nodes, np.asarray(b.nodes) + [shift, 0.0]]), np.concatenate([a.triangles, b.triangles + n]),
+                {k: np.unique(v) for k, v in edges.items()}, edges, np.concatenate([a.regions, b.regions]), a.region_names)
+    return mesh, {**ca, "ground": mesh.boundary["ground"]}
