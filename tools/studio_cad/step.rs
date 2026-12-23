@@ -683,14 +683,32 @@ pub struct Imported {
     pub deferred: Option<Value>,
 }
 
+/// The items whose length unit cannot be read, of each text this request imported from, by the text's
+/// SHA-256 (`unit_unreadable`).
+static UNREADABLE: std::sync::Mutex<Vec<(String, HashMap<u64, String>)>> = std::sync::Mutex::new(Vec::new());
+
+/// Why the length unit that `text` states for `item` cannot be read, if it cannot. The whole text is parsed
+/// for it, so once per request and text: a package imports each of its solids by a command of its own.
+fn unit_unreadable(text: &str, sha: &str, item: u64) -> Option<String> {
+    let mut all = UNREADABLE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = match all.iter().position(|(s, _)| s == sha) {
+        Some(at) => at,
+        None => {
+            all.push((sha.to_string(), units::Units::read(text).map(|f| f.unreadable()).unwrap_or_default()));
+            all.len() - 1
+        }
+    };
+    all[at].1.get(&item).cloned()
+}
+
 /// [`import_with`] of a STEP file as the user gave it: refused when the length unit the file states for the
 /// solid cannot be read (`units`, v16 section 4.6), after the refusals of `import_with` itself.
 /// With `analytic` the reply's `surfaces` comes with it (analytic.rs).
 pub fn import_file(text: &str, item: u64, occurrence: &[usize], analytic: bool, open_ok: bool) -> Result<(Imported, Option<Value>), Error> {
     let imported = import_read(text, item, occurrence, analytic, open_ok)?;
-    match units::Units::read(text).map(|f| f.of(item)) {
-        Some(units::Unit::Unreadable(why)) => Err(units::refusal(item, &why)),
-        _ => Ok(imported),
+    match unit_unreadable(text, &sha256_hex(text.as_bytes()), item) {
+        Some(why) => Err(units::refusal(item, &why)),
+        None => Ok(imported),
     }
 }
 
@@ -713,6 +731,7 @@ pub fn import_read(text: &str, item: u64, occurrence: &[usize], analytic: bool, 
 pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -> Result<Imported, Error> {
     pin_reader();
     let sha = sha256_hex(text.as_bytes());
+    let sha = sha.as_str();
     let dir = cache();
     let read_error = |e: kernel::KernelError| {
         let message = e.to_string();
@@ -725,8 +744,8 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -
     let mut chosen: Option<(std::sync::Arc<kernel::StepImport>, usize)> = None;
     // A whole read already in the cache is used as it is; the selected read below would read the text and
     // run the reader's check again.
-    let whole = held(&sha).is_some() || dir.as_deref().is_some_and(|d| whole_kept(d, &sha));
-    if let Some(slot) = dir.as_deref().filter(|_| !whole).and_then(|d| cached_slot(d, &sha, item, occurrence)) {
+    let whole = held(sha).is_some() || dir.as_deref().is_some_and(|d| whole_kept(d, sha));
+    if let Some(slot) = dir.as_deref().filter(|_| !whole).and_then(|d| cached_slot(d, sha, item, occurrence)) {
         if let Ok(one) = kernel::step_import_selection_shared(text, Some(slot)) {
             let names = placements(&one).into_iter().next().map(|(_, names)| names);
             if one.bodies.len() == 1 && one.bodies[0].source_item == item && names.is_some() {
@@ -737,12 +756,12 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -
     let (imp, index) = match chosen {
         Some(found) => found,
         None => {
-            let whole = read_whole(text, &sha, dir.as_deref()).map_err(read_error)?;
+            let whole = read_whole(text, sha, dir.as_deref()).map_err(read_error)?;
             if whole.bodies.is_empty() {
                 return Err(refused("empty", "The STEP file has no solid", json!({})));
             }
             if let Some(d) = dir.as_deref() {
-                keep_slots(d, &sha, &whole);
+                keep_slots(d, sha, &whole);
             }
             let index = placements(&whole)
                 .iter()
@@ -1172,6 +1191,30 @@ mod tests {
             assert_eq!((solid.face_origin.len(), surfaces.is_some()), (6, analytic));
         }
         assert_eq!(count, 4); // one for each file and option
+    }
+
+    #[test]
+    fn the_units_of_a_file_are_read_once_and_are_those_each_solid_has() {
+        let text = include_str!("../../tests/simcase/data/cad_step/two_solids.step");
+        // an SI prefix that does not exist, for every solid
+        let broken = text.replace(".MILLI.,.METRE.", ".MILI.,.METRE.");
+        assert!(broken != text);
+        for text in [text, &broken] {
+            let sha = super::sha256_hex(text.as_bytes());
+            let file = super::units::Units::read(text).unwrap();
+            let items: Vec<u64> = super::read_whole(text, &sha, None).ok().unwrap().bodies.iter().map(|b| b.source_item).collect();
+            assert!(items.len() == 2);
+            for item in items {
+                let alone = match file.of(item) {
+                    super::units::Unit::Unreadable(why) => Some(why),
+                    _ => None,
+                };
+                assert_eq!(alone.is_some(), text == broken);
+                assert_eq!(super::unit_unreadable(text, &sha, item), alone);
+            }
+            assert_eq!(super::unit_unreadable(text, &sha, u64::MAX), None);
+            assert_eq!(super::UNREADABLE.lock().unwrap().iter().filter(|(s, _)| *s == sha).count(), 1);
+        }
     }
 
     #[test]
