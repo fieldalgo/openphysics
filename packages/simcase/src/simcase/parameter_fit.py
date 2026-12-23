@@ -66,6 +66,9 @@ DEFAULT_LEVEL = 0.95
 NOT_DETERMINED = 1e-6
 #: the threshold is at least this many times the relative noise of a difference column, output_noise / step
 NOISE_FACTOR = 1
+#: a parameter whose column norm (scaled coordinates) is at most this times the column noise is not determined
+#: (a difference holds the noise of two runs, sqrt 2, and a norm of noise scatters, about 2)
+COLUMN_NOISE_FACTOR = 3
 #: a parameter whose weight in a direction that is not determined is above this is in that direction
 DIRECTION_WEIGHT = 1e-3
 #: a pair whose correlation exceeds this in magnitude is reported as strongly correlated
@@ -825,7 +828,7 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
     from scipy import stats
     n, m = len(parameters), len(rows)
     names = [p.name for p in parameters]
-    _, r = model.cache[model.key(x)]
+    model_values, r = model.cache[model.key(x)]
     ranges = np.array([p.range for p in parameters])
     J = jacobian_at(x) / ranges                       # of r in the SI parameters
     norms = np.linalg.norm(J, axis=0)
@@ -837,11 +840,18 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
            "identifiability": {"matrix": "the Jacobian in SI with unit-length columns", "ratio": None,
                                "threshold": tau, "output_noise": jac["output_noise"], "step": jac["step"],
                                "factor": NOISE_FACTOR, "floor": NOT_DETERMINED}}
-    live = [j for j in range(n) if norms[j] > 0]
+    # the noise of a difference column, ε |y_i / σ_i| / h per row in the scaled coordinates: a column whose norm is
+    # no larger is noise, whatever the singular values say (a large output offset hides an unused parameter)
+    weights = np.array([model.data_scale if row.sigma_si is None else row.sigma_si for row in rows])
+    floor = jac["output_noise"] * float(np.linalg.norm(model_values / weights)) / jac["step"]
+    scaled_norms = norms * ranges
+    out["identifiability"]["column_noise"] = floor
+    live = [j for j in range(n) if norms[j] > 0 and scaled_norms[j] > COLUMN_NOISE_FACTOR * floor]
     for j in range(n):
-        if norms[j] == 0:                             # the data do not see this parameter at all
+        if j not in live:                             # the data do not see it, or only the noise of its column
             out["in_undetermined"].add(names[j])
-            out["not_determined"].append({"ratio": 0.0, "threshold": tau, "scaled": {names[j]: 1.0},
+            out["not_determined"].append({"ratio": 0.0 if norms[j] == 0 else float(scaled_norms[j] / floor),
+                                          "threshold": tau, "column_noise": floor, "scaled": {names[j]: 1.0},
                                           "si": {names[j]: 1.0}, "parameters": [names[j]]})
     if live:
         _, s, vt = np.linalg.svd(J[:, live] / norms[live], full_matrices=False)
