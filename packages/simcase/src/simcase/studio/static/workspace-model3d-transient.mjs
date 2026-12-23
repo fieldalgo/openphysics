@@ -28,7 +28,7 @@ export const REMOVED_TEXT='Time settings removed; Undo restores them.';
 const TRANSIENT_ONLY=Object.freeze(['initial_temperature','heat_source_window','inward_heat_flux','convection']);
 const UNITS=Object.freeze([['s',1],['ms',1e-3],['µs',1e-6],['ns',1e-9]]);
 /** Every time unit a document may use (the engine's unit menu), in seconds; µ has two code points. */
-const SECONDS=Object.freeze({fs:1e-15,ps:1e-12,ns:1e-9,us:1e-6,'\u00b5s':1e-6,'\u03bcs':1e-6,ms:1e-3,s:1,min:60,h:3600});
+const SECONDS=Object.freeze({...unitsOf(['time'],['s','ms','us']),'\u00b5s':1e-6,'\u03bcs':1e-6});
 /** A value of a unit in seconds, without the digits the product adds (0.3 ms is 0.0003 s, as the engine reads it). */
 const inSeconds=(value,unit)=>unit==='s'?value:Number((value*SECONDS[unit]).toPrecision(12));
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
