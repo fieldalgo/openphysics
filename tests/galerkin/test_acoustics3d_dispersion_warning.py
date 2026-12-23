@@ -13,7 +13,7 @@ import pytest
 
 from galerkin import QuadraticMesh3D
 from galerkin.acoustics3d import AcousticDispersionWarning, solve_acoustic_transient_3d
-from galerkin.mesh3d import box_mesh
+from galerkin.mesh3d import Mesh3D, box_mesh
 
 RHO, C, CELLS = 1.2, 343.0, 40
 MESH = QuadraticMesh3D.from_mesh(box_mesh(1.0, 1 / CELLS, 1 / CELLS, CELLS, 1, 1))
@@ -148,3 +148,56 @@ def test_the_lead_of_the_cells_follows_the_direction_of_the_waves(order, mode, p
         return
     assert drift == pytest.approx(lead, abs=0.02)
     assert int(re.search(r"advance them by about (\d+) %", str(caught[0].message))[1]) / 100 == pytest.approx(drift, rel=0.3)
+
+
+def rooms(cells):
+    """A driven room A that absorbs at its end, and a closed room B of ``cells`` with a standing wave, unconnected, in one mesh.
+    Returns the largest error in B; its exact pressure is cos(w t) cos(k x)."""
+    a, b = box_mesh(1.0, .05, .05, 40, 1, 1), box_mesh(1.0, .05, .05, cells, 1, 1)
+    n = len(a.nodes)
+    mesh = Mesh3D(np.r_[a.nodes, b.nodes + [0, 1, 0]], np.r_[a.tets, b.tets + n], tagged_faces={
+        **a.tagged_faces, "closed": np.concatenate(list(b.tagged_faces.values())) + n})
+    k, time = 4 * np.pi, np.arange(1201) / (2 * C) / 40                         # 30 periods of 40 steps
+    shape = np.cos(k * b.nodes[:, 0])
+    pressure = solve_acoustic_transient_3d(
+        mesh, mass_density=RHO, speed_of_sound=C, time=time, initial_acoustic_pressure=np.r_[np.zeros(n), shape],
+        outward_normal_velocity={"x0": lambda t: -np.sin(k * C * t) * min(k * C * t / 20, 1.0) / (RHO * C)},
+        specific_acoustic_impedance={"x1": RHO * C}).acoustic_pressure
+    return np.max(np.abs(pressure[:, n:] - np.cos(k * C * time)[:, None] * shape))
+
+
+def test_a_room_that_absorbs_does_not_hide_a_closed_one():
+    with pytest.warns(AcousticDispersionWarning, match="the mesh dominates"):
+        assert rooms(16) > 1.9
+
+
+@pytest.mark.parametrize("mode, impedance, steps, warned", [
+    (4, 0.02, 1600, True),                                                     # p(0) is not 0 at the soft end
+    (4, 1.0, 1600, False),                                                     # gone after two periods
+])
+def test_what_is_absorbed_is_what_the_scheme_damps(mode, impedance, steps, warned):
+    """cos(4 pi x), 40 steps per period, 40 periods. The damping acts on p - p(0): a soft end takes little of the energy, and the
+    error against a run three times finer is 0.12."""
+    mesh = QuadraticMesh3D.from_mesh(box_mesh(1.0, .05, .05, 20, 1, 1))
+    time = np.arange(steps + 1) * 2 / (mode * C) / 40
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        solve_acoustic_transient_3d(mesh, mass_density=RHO, speed_of_sound=C, time=time,
+                                    initial_acoustic_pressure=np.cos(mode * np.pi * mesh.nodes[:, 0]),
+                                    specific_acoustic_impedance={"x1": impedance * RHO * C})
+    assert [w.category for w in caught] == [AcousticDispersionWarning] * warned
+
+
+def test_energy_absorbed_early_does_not_hide_a_part_that_rings_on():
+    """Air with an absorbing end, joined to a closed part of 50 times its density; a pulse in each. 0.25 of the largest pressure is
+    wrong after 120 ms, mostly in the dense part."""
+    mesh = box_mesh(3.0, .05, .05, 60, 1, 1)
+    dense = (mesh.nodes[mesh.tets].mean(axis=1)[:, 0] > 2).astype(int)
+    mesh = QuadraticMesh3D.from_mesh(Mesh3D(mesh.nodes, mesh.tets, regions=dense, region_names=["air", "dense"],
+                                            tagged_faces=mesh.tagged_faces))
+    x = mesh.nodes[:, 0]
+    pulses = sum(np.where(np.abs(x - at) < .3, np.cos(np.pi * (x - at) / .6)**4, 0.0) for at in (.8, 2.5))
+    with pytest.warns(AcousticDispersionWarning, match="the time step dominates"):
+        solve_acoustic_transient_3d(mesh, mass_density={"air": RHO, "dense": 50 * RHO}, speed_of_sound=C,
+                                    time=np.arange(3300) * .05 / 4 / C, initial_acoustic_pressure=pulses,
+                                    specific_acoustic_impedance={"x0": RHO * C})
