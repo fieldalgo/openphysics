@@ -361,7 +361,7 @@ def test_seam_an_almost_closed_surface_is_refused_with_the_number_that_closes_it
 def test_seam_a_real_slit_and_an_open_panel_stay_open():
     for ymin, ymax in ((-3.13, 3.13), (0, 3.14159265359), (0.0, 3.0)):
         done = run(Document.from_dict(tube("1 m", "m", ymax, ymin=ymin)), verbose=False)
-        assert len(done.mesh.nodes) == 5 * 13 and done.summary()["mesh"]["closed"] is False
+        assert len(done.mesh.nodes) == 5 * 13 and "closed" not in done.summary()["mesh"]
 
 
 def test_seam_a_circumference_rounded_up_is_told_the_number():

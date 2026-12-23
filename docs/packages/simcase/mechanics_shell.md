@@ -78,8 +78,8 @@ plate and shell types only; any other physics refuses it by name.
 number of picometres, as every length of a rectangle is, so an end within 1 pm of ±πR is taken as ±πR: for R = 1 m write
 ±3.14159265359 with `length_unit` m, or ±3141.59265359 with mm. Fewer digits would leave a gap and solve a slit
 tube, so a gap below 1/1000 of the circumference is refused, and the message gives the numbers to write. The summary's
-`mesh.closed` says whether the seam was joined. For a slit tube leave a wider gap. `held` on `bottom` or `top` of a
-closed surface holds the seam line.
+`mesh.closed` is `true` when the seam was joined, and absent otherwise. For a slit tube leave a wider gap. `held` on
+`bottom` or `top` of a closed surface holds the seam line.
 
 Refused before any solve, each with one error diagnostic:
 - in the section: `layers` together with `thickness`, `youngs_modulus` or `poisson_ratio`, or an empty `layers`; no

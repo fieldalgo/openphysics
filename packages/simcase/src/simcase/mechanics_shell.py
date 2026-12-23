@@ -635,8 +635,8 @@ class ShellRunResult:
                   **self.values()}
         if "surface" in p:
             result["surface"] = dict(p["surface"])
-            if p["surface"]["type"] != "plane":
-                result["mesh"]["closed"] = surface_ranges(doc)[2]
+            if surface_ranges(doc)[2]:
+                result["mesh"]["closed"] = True
         stiffness = self.laminate()
         if stiffness is not None:
             result["layers"] = [{"material": layer["material"], "thickness": vo(float(layer["thickness"]), "thickness"),
