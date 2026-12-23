@@ -424,7 +424,22 @@ def _evaluate(criterion, k, fixed, scaled, families=(True, True)):
         at = fixed + np.where(np.isfinite(r), r, 1.0)[..., None] * scaled
         return index, r, _label(k, at)
     number = np.array([v[0] for v in surfaces])
-    return index, r, np.where(np.isfinite(r), number[roots.argmin(axis=0)], number[indices.argmax(axis=0)])
+    mode = np.where(np.isfinite(r), number[roots.argmin(axis=0)], number[indices.argmax(axis=0)])
+    if criterion == "hashin" and families[0]:
+        at = fixed + np.where(np.isfinite(r), r, 1.0)[..., None] * scaled
+        mode = np.where((mode >= 2) | (mode == 0) & _sheared(k, at), _matrix_mode(at), mode)
+    return index, r, mode
+
+
+def _sheared(k, s):
+    """Whether the shear term of Hashin's fibre tension is the larger one: then the matrix fails, not the fibres."""
+    return np.abs(s[..., 0]) / float(k.longitudinal_tensile_strength) < np.abs(s[..., 2]) / float(
+        k.in_plane_shear_strength)
+
+
+def _matrix_mode(s):
+    """2 (tension) or 3 (compression) by the sign of s22; a rounding error beside the shear stress counts as zero."""
+    return np.where(s[..., 1] >= -1e-9 * np.abs(s[..., 2]), 2, 3)
 
 
 @dataclass(frozen=True)
@@ -622,12 +637,11 @@ def _hashin_families(k, fixed, scaled, family, matrix_failed, r, mode):
     tension = _surfaces("hashin", k)[0]
     root = _smallest_root(tension[1], tension[2], fixed, scaled, True)
     at = fixed + np.where(np.isfinite(root), root, 0.0)[..., None] * scaled
-    sheared = np.isfinite(root) & (np.abs(at[..., 0]) / float(k.longitudinal_tensile_strength)
-                                   < np.abs(at[..., 2]) / float(k.in_plane_shear_strength))
+    sheared = np.isfinite(root) & _sheared(k, at)
     if family == 1:
         return np.where(sheared, fibers[0], r), np.where(sheared, fibers[1], mode)
     sooner = sheared & (root < r)
-    return np.where(sooner, root, r), np.where(sooner, np.where(at[..., 1] >= 0, 2, 3), mode)
+    return np.where(sooner, root, r), np.where(sooner, _matrix_mode(at), mode)
 
 
 def _open_families(criterion, strengths, s, matrix_failed, ended):
