@@ -170,7 +170,7 @@ coefficient". 라이브러리 재료(`physmat:...`)는 이름을 들어 거절�
   이를 알리고(`von_mises_note`) 사용한 축을 적습니다(`material_axes`). `stress`는 전체 좌표 성분이며, 이 배포판은 재료
   축 성분을 보고하지 않습니다.
 - 일반 이방성 강성((6, 6) 행렬)은 [Python](../galerkin/anisotropic_elasticity3d.md)에서만 쓸 수 있습니다.
-  [Studio](studio_3d.md#수분-팽윤-직교이방성-재료)는 직교이방성 기록이 있는 문서를 풀고 보이며, 편집란은 없습니다.
+  [Studio](studio_3d.md#수분-팽윤-직교이방성-재료)에서 직교이방성 재료와 축을 만들고, 고치고, 풉니다.
 
 ## 지지
 

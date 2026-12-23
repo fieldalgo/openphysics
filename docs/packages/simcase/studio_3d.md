@@ -1135,9 +1135,8 @@ load or a moving contact surface is given.
 
 The 3D run also takes `moisture.transient3d` and `mechanics.hygrothermal3d`
 ([moisture and swelling stress](moisture3d.md)), and `mechanics.elasticity3d` and `mechanics.thermoelastic3d` documents
-with [orthotropic materials](mechanics_thermoelastic3d.md#orthotropic-materials). They are opened with **File › Open**;
-a moisture model is also made on the page. Studio has no fields for orthotropic records and material axes: it shows them
-as the file has them, and keeps them through every edit; a region's axes can be deleted.
+with [orthotropic materials](mechanics_thermoelastic3d.md#orthotropic-materials). They are opened with **File › Open**
+or made on the page.
 
 - **Inputs.** **Add Moisture diffusion** and **Add Swelling stress** (Heat transfer page) put the type in place of the model's
   physics, with an initial humidity of 0 % and nothing else: the tree marks what is missing. The page has the initial
@@ -1148,7 +1147,18 @@ as the file has them, and keeps them through every edit; a region's axes can be 
   Swelling stress adds the supports, the humidity without swelling, a temperature with its stress-free temperature, the
   element order and each material's β, E, ν and α. One type takes the place of the other and keeps the exposure. An edit
   is one Undo step and changes its own keys only.
-- **What goes with an edit.** Marking a material as taking up no moisture removes its D, C_sat and β, and removing the
+- **Values along the material axes.** The material pages of Structure, Solid mechanics and Swelling stress have a switch
+  *orthotropic* per material. It fills E1, E2, E3, ν12, ν13, ν23, G12, G13, G23 and α1, α2, α3 so that the material stays the
+  same (three equal values and G = E / (2 (1 + ν))); each is then edited as three values, `140, 10, 10 GPa`. Switching back
+  removes the record and leaves E and ν empty, because the page does not choose one of three. The conductivity k of a steady or
+  time-dependent heat model or of Solid mechanics, and D, take one value or three.
+- **Material axes.** Below the materials that have such values, the page lists their regions: turn one about z by an
+  angle in degrees, or give axis 1 and axis 2 as `x, y, z`; edit or delete an entry. A multiple of 90° is written
+  as exact directions. One entry turns the stiffness, the expansion, the conductivity and the diffusion of its region together.
+  Not offered: axes drawn in the view, directions picked from faces, and a homogenization result as a material
+  ([`simcase material`](homogenization.md#use-the-result-as-a-material) writes one).
+- **What goes with an edit.** Changing the physics removes orthotropic records and conductivities of three values that the
+  new physics does not read, and axes that turn nothing there. Marking a material as taking up no moisture removes its D, C_sat and β, and removing the
   moisture physics removes every moisture value of the materials and the stored times, because the reader refuses them
   there. A message says so, and Undo restores them.
 - **Solving.** The two moisture types mesh as `thermal.steady3d` and are solved by `simcase.solve_moisture3d` in a
@@ -1175,7 +1185,12 @@ shown values against `simcase run` of the same files, and Cancel during a solve 
 `tests/simcase/test_studio_moisture_editing.py` (documents made with the page's functions against ones written by hand, and
 69 values against the document reader), `studio_model3d_moisture_edit.cjs` and, by hand,
 `tools/studio_browser/model3d_moisture_edit_browser.mjs` (uptake, drying and swelling models made from the blank model and
-run, three diffusion coefficients, Undo and Redo of 20 edits, recovery; 6 checks, about 2 minutes).
+run, three diffusion coefficients, Undo and Redo of 20 edits, recovery; 6 checks, about 2 minutes). The values along the
+material axes: `tests/simcase/test_studio_directions.py` (three documents made with the page's functions against ones written
+by hand, 47 values against the document reader, a material made orthotropic against the isotropic one: 5.1e-15, and four
+injected faults), `studio_model3d_directions.cjs` and, by hand, `tools/studio_browser/model3d_directions_browser.mjs` (a cross-ply
+laminate made from the blank model and run, then its anisotropic heat conduction, against `simcase run`; a refused value; Undo and
+Redo of 9 edits, recovery; 4 checks, about a minute).
 
 ### Natural frequencies under load
 
