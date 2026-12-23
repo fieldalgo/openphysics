@@ -430,20 +430,71 @@ def test_r_the_record_bound_and_its_estimate(monkeypatch):
 
 # --------------------------------------------------------------------------- K
 
-def test_k_every_unit_the_setters_accept_is_the_readers():
-    units = page({"action": "units"})
-    base = coarse_sliding()
-    for kind, spellings in units.items():
-        for u in spellings:
-            if kind == "modulus":
-                ops = [["setRow", "material.block", {"Young's modulus": f"1 {u}"}]]
-            elif kind == "traction":
-                continue                                      # no shipped document has a traction row
-            else:
-                ops = [["setRow", "contact.top", {"Radius": f"100 {u}"}]]
-            got = page({"action": "edit", "doc": base, "ops": ops})
-            assert "doc" in got, (kind, u, got)
-            Document.from_dict(got["doc"]).validate()
+def _menus():
+    from simcase.studio.server import quantity_menus
+    return quantity_menus()["quantities"]
+
+
+def _slot_quantity(path):
+    """The quantity the kind's reader reads at a document path (its slots; a list's entries are the list's)."""
+    import fnmatch
+
+    from simcase.mechanics_contact2d import _slots
+    for slot in _slots():
+        if slot.get("kind") != "quantity":
+            continue
+        pattern = slot["pattern"].replace("{" + A.CONTACT + "}", "").removesuffix("[]")
+        if fnmatch.fnmatchcase(path, pattern) and pattern.count(".") == path.count("."):
+            return slot["quantity"]
+        component = path.rsplit(".", 1)           # a slot with components (x, y) reads each of them
+        if slot.get("components") and component[-1] in slot["components"] and fnmatch.fnmatchcase(component[0], pattern) \
+                and pattern.count(".") == component[0].count("."):
+            return slot["quantity"]
+    return {"mesh.element_size": "element_size"}.get(path) or (
+        path.rsplit(".", 1)[-1] if path.startswith("materials.") else None)
+
+
+@pytest.mark.parametrize("make", [lambda: example("contact_cylinder_on_block"), lambda: example("sliding_cylinder_on_block")])
+def test_k_every_field_names_the_readers_quantity_and_lists_its_menu(make):
+    """Review fix: the forms kept their own unit lists. Each field names the quantity the reader reads at its path,
+    and its label lists that quantity's menu from /api/quantities, nothing else."""
+    doc, menus = make(), _menus()
+    fields = page({"action": "fields", "doc": doc})
+    assert fields
+    for f in fields:
+        if f["kind"] == "choice":
+            continue
+        assert f["quantity"] == _slot_quantity(f["path"]), f
+        text = page({"action": "settings", "doc": doc, "row": f["row"], "menus": menus})
+        unitless = menus[f["quantity"]]["menu"] == ["1"]
+        want = f"[{f['label']}=" if unitless else f"[{f['label']} ({', '.join(menus[f['quantity']]['menu'])})="
+        assert want in text, (f, text)
+
+
+@pytest.mark.parametrize("row, values", [
+    ("material.block", {"Young's modulus": "145000 psi"}),
+    ("contact.top", {"Radius": "100000000 nm"}),
+    ("contact.top", {"Centre (x, y)": "0 nm, 1e8 nm"}),
+    ("prescribed.bottom", {"x": "0 nm"}),
+    ("load_path", {"Translation of top (rows of x, y; one row per step)": "0 um, -10 um; 1 mm, -10 um; 2 mm, -10 um; 2 mm, -10 um"}),
+])
+def test_k_the_forms_take_what_the_reader_takes(row, values):
+    """Review fix: the forms refused psi and nm, which the reader's menus list. The setter writes them as typed and
+    the reader reads the document."""
+    got = page({"action": "edit", "doc": coarse_sliding(), "ops": [["setRow", row, values]]})
+    assert "doc" in got, got
+    A.read(got["doc"])
+
+
+def test_k_the_reader_still_refuses_at_the_row(client):
+    """A unit the reader refuses (a pressure for a radius) is written by the setter, which checks only a number and a
+    unit, and refused by the check route at its row."""
+    got = page({"action": "edit", "doc": coarse_sliding(), "ops": [["setRow", "contact.top", {"Radius": "100 kPa"}]]})
+    assert "doc" in got, got
+    reply = client.post("/api/physics2d/check", json={"doc": got["doc"]}).json()
+    assert reply["ok"] is False and reply["path"] == "physics.slide.contact.top.rigid_cylinder.radius", reply
+    assert "kPa" in reply["detail"]
+    assert page({"action": "paths", "doc": got["doc"], "paths": [reply["path"]]}) == ["contact.top"]
 
 
 def test_k_the_setters_write_their_row_and_refuse_in_named_words():
@@ -463,10 +514,10 @@ def test_k_the_setters_write_their_row_and_refuse_in_named_words():
     for ops, words in [
         ([["setRow", "load_path", {"Load factor (a comma-separated list)": "1, 1"}]],
          "The load path's columns have one length: load_factor 2 rows, translation of top 4 rows."),
-        ([["setRow", "contact.top", {"Radius": "100"}]], "Give the radius a unit (mm, um, m, cm)."),
-        ([["setRow", "contact.top", {"Radius": "100 in"}]], "in is not a unit of the radius (mm, um, m, cm)."),
+        ([["setRow", "contact.top", {"Radius": "100"}]], "Give the radius a unit."),
+        ([["setRow", "contact.top", {"Radius": "mm"}]], "Enter the radius as a number and a unit."),
         ([["setRow", "contact.top", {"Centre (x, y)": "0 mm"}]], "Enter the centre as two values, x and y, separated by a comma."),
-        ([["setRow", "material.block", {"Poisson's ratio": "0.5"}]], "The poisson's ratio is from 0 to 0.5 (not included)."),
+        ([["setRow", "material.block", {"Poisson's ratio": "a third"}]], "Enter the poisson's ratio as a number."),
         ([["setRow", "entry", {"Sliding": "huge"}]], "Sliding is small or large."),
     ]:
         assert page({"action": "edit", "doc": base, "ops": ops}) == {"error": words}, ops
