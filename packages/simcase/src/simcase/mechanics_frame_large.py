@@ -510,6 +510,13 @@ def _first_limit(result):
     return next((c for c in points if c.kind == "limit"), None)
 
 
+def _bifurcation_below_load(result):
+    """The first bifurcation in path order between λ = 0 and the full load (0 < λ_b < 1), or None. Not W-LOAD-ABOVE-
+    LIMIT: a perfect structure still carries the full load on its unbuckled branch past a bifurcation (unstable there),
+    so "does not carry the load" would not be true of it."""
+    return next((c for c in result.critical_points() if c.kind == "bifurcation" and 0.0 < c.load_factor < 1.0), None)
+
+
 def _load_above_limit(result):
     """The §3 facts when the path's first limit point lies below the full load (λ_c < 1), else None."""
     c = _first_limit(result)
@@ -629,6 +636,15 @@ def _diagnostics(doc, result, path):
             f"This frame does not carry the load you gave it: the path reaches a limit point at load factor "
             f"{above['limit']:.12g} (< 1) after state {above['after_step']}; the largest load factor before it is "
             f"{above['largest_before']:.12g} at state {above['largest_state']}; {again}")))
+    b = _bifurcation_below_load(result)
+    if b is not None:
+        doc.diagnostics.append(Diagnostic("W-BIFURCATION-BELOW-LOAD", f"{path}.nodal_loads", (
+            f"the path passes a bifurcation at load factor {float(b.load_factor):.12g} (< 1) after state "
+            f"{b.after_step}: the load you gave is {1.0 / float(b.load_factor):.6g} times this buckling load. The "
+            "perfect structure carries the full load only on its unbuckled branch, which is unstable past the "
+            "bifurcation; a structure with any imperfection buckles near it and follows another path. To follow "
+            "the buckled path, add a small imperfection (for example a sideways load of 1e-3 of the load at the "
+            "loaded node)")))
     y = result.yield_exceeded()
     if y is not None:
         doc.diagnostics.append(Diagnostic("W-YIELD-EXCEEDED", f"materials.{y['material']}.yield_stress", (
@@ -920,6 +936,10 @@ class FrameLargeRunResult:
                 "full_load_reached_again": (None if above["again"] is None else
                                             {"state": above["again"][0],
                                              **vo(above["again"][1], "load_factor")})}
+        b = _bifurcation_below_load(self)
+        if b is not None:
+            result["bifurcation_below_full_load"] = {"load_factor": vo(float(b.load_factor), "load_factor"),
+                                                     "after_step": int(b.after_step)}
         for c in self.critical_points():
             if c.kind == "bifurcation":
                 words = dict(lam=f"{c.load_factor:.12g}", after=c.after_step)
