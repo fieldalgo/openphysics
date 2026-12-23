@@ -37,6 +37,7 @@ import copy
 import hashlib
 import json
 import math
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -277,8 +278,11 @@ def test_m1_run_solve_on_meshes_and_the_engine_have_one_sha(name, tmp_path):
     if name in ("m1", "m3"):
         path = tmp_path / f"{name}.json"
         path.write_text(json.dumps(doc), encoding="utf-8")
+        # The command sets one BLAS thread unless a thread variable is there. This process may run with more, and the bits
+        # depend on the number: MKL's variable, which OpenBLAS does not read, leaves both processes with the same.
+        env = {"MKL_NUM_THREADS": "0", **os.environ}
         subprocess.run([sys.executable, "-m", "simcase", "run", "-q", "-o", str(tmp_path / "out"), str(path)],
-                       check=True, cwd=ROOT, capture_output=True)
+                       check=True, cwd=ROOT, capture_output=True, env=env)
         saved = np.load(tmp_path / "out" / "fields.npz")
         assert all(sha(saved[k]) == sha(mine[k]) for k in mine)
 
