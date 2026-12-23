@@ -1143,7 +1143,9 @@ def check_contact3d(document, mesh) -> None:
 def _contact_solve(doc, path, solve):
     """``solve()``, with what galerkin says about the contact patches in the document's diagnostics."""
     from ._contact_checks import solve_contact
+    from .diagnostics import forget
     from physmat.units import Diagnostic
+    forget(doc, "W-CONTACT-MISSED", "W-CONTACT-COARSE")                 # of an earlier run of this document
     solved, notes = solve_contact(solve, path, list(next(iter(doc.si["physics"].values()))["contact"]))
     doc.diagnostics.extend(Diagnostic(*note) for note in notes)
     return solved

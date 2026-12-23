@@ -428,6 +428,15 @@ def test_a_load_factor_without_contact_gives_the_warning():
     assert {d.path for d in found} == {"physics.indent.contact.ball"} and "step 0" in found[0].message
     assert "W-CONTACT-MISSED" in [d["code"] for d in r.summary()["diagnostics"]]
 
+    from simcase.diagnostics import DiagnosticList
+    again = r.doc                                             # run once more with a contact that every step finds
+    again.data["physics"]["indent"]["contact"]["ball"]["rigid_sphere"]["displacement"][2] = "-0.02 mm"
+    again.data["mesh"]["element_size"] = "0.5 mm"
+    again.data["physics"]["indent"]["load_factors"] = {"values": [1.0]}
+    second = run(again, verbose=False)
+    assert isinstance(second.doc.diagnostics, DiagnosticList)
+    assert not [d for d in second.doc.diagnostics if d.code.startswith("W-CONTACT")]
+
 
 # ----------------------------------------------------------------------------- saved files, helpers
 
