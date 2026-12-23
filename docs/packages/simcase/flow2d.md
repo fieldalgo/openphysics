@@ -48,6 +48,9 @@ is the lid-driven cavity at Re = ρUL/μ = 100 (element L/32; 6 steps, last resi
 
 ## Shared corners: the order of `prescribed_velocity` decides
 
+This holds for single shared points. Two names that share whole mesh edges, such as a side and a selection on it, must give them the
+same velocity; different ones are refused, and so is a traction on edges with a prescribed velocity, where it would have no effect.
+
 **A point that two `prescribed_velocity` names both hold takes the value of the name written first
 in the document.** Such points are the corners where an inlet meets a wall and the two top corners of
 a driven lid. galerkin itself refuses two values at one point, so without this rule an inlet next to a

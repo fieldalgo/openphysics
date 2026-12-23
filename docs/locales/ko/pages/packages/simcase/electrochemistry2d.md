@@ -49,7 +49,7 @@ layer.summary()["relative_species_balance"]
 
 **두 형식 공통:**
 - `temperature`: 필수(f = F/(R T)를 정함).
-- `electrodes: {boundary: reaction}`: 경계마다 반응 하나. 옆변과 그 위의 선택처럼 메시 변을 공유하는 경계에 함께 줄 수 없습니다. 반응은 다음을 받습니다:
+- `electrodes: {boundary: reaction}`: 경계마다 반응 하나. 옆변과 그 위의 선택처럼 메시 변을 공유하는 경계에 함께 줄 수 없고, 하나가 전극이고 다른 하나가 지정 전위일 수도 없습니다. 반응은 다음을 받습니다:
   - `exchange_current_density`: 필수;
   - `electrode_potential`: 경계에서 필수;
   - `kinetics`: `"butler-volmer"` 또는 `"linear"`, 필수;

@@ -35,6 +35,7 @@ import numpy as np
 from . import em_axisymmetric as common
 from . import flow2d
 from . import results_common
+from ._shared_boundaries import refuse_contradictions
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 from .schema import Document
@@ -268,12 +269,13 @@ def split_fluid_corners(mesh, fluid_regions, prescribed_tags):
 def flow_arguments(doc, fluid_mesh, region_materials):
     """``(keyword arguments of the flow solve on the fluid sub-mesh, corner points taken)``: the interface is a
     no-slip wall written first, so it wins at the points it shares."""
-    _name, p, _path = common.entry(doc)
+    _name, p, path = common.entry(doc)
     flow = p["flow"]
     materials = doc.si["materials"]
     regions = list(fluid_mesh.region_names)
     prescribed = {INTERFACE: (0.0, 0.0)} if INTERFACE in fluid_mesh.boundary_edges else {}
     prescribed.update({tag: tuple(float(c) for c in v) for tag, v in flow["prescribed_velocity"].items()})
+    refuse_contradictions(fluid_mesh.boundary_edges.__getitem__, prescribed, f"{path}.flow.prescribed_velocity")
     prescribed, taken = flow2d.corner_rule(fluid_mesh, prescribed)
     traction = {tag: tuple(float(c) for c in v) for tag, v in (flow.get("traction") or {}).items()}
     body = flow.get("body_force_density")
