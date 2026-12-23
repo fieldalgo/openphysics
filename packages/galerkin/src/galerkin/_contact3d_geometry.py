@@ -430,14 +430,14 @@ def _barycentric(z, xi):
     return Jet.stack([1.0 - l1 - l2, l1, l2], axis=-1)
 
 
-def piece_jets(X, Y, perm, labels, *, rigid, order, xbar=None, ybar=None):
+def piece_jets(X, Y, perm, labels, *, rigid, order, xbar=None, ybar=None, dx=None, dy=None):
     """Mortar integrals of P face pairs with their derivatives.
 
     X (P, 3, 3) slave corners, Y (P, 3, 3) master corners (current); perm (P, 3) counterclockwise master order;
     labels: per pair the clip labels of candidate_pairs. DOFs: slave corner a component c -> 3 a + c; master corner b
     component c -> 9 + 3 b + c (absent when rigid). order 0 returns plain values (jets with no DOFs).
-    xbar, ybar (P, 3, 3): previous converged positions for the slip; when given, ``s`` (P, 3, 3) is
-    sum_k D_jk (x_k - xbar_k) - sum_l M_jl (y_l - ybar_l) per slave corner j.
+    xbar, ybar (P, 3, 3): previous converged positions for the slip (or dx, dy: the increments x - xbar and
+    y - ybar given directly); then ``s`` (P, 3, 3) is sum_k D_jk dx_k - sum_l M_jl dy_l per slave corner j.
 
     Returns a dict of jets: gap (P, 3) weighted gaps, D (P, 3, 3), M (P, 3, 3) in the master face's own corner
     order, W (P, 3), normal (P, 3) the slave face normal, area (P,) clipped area, and s when requested.
@@ -525,11 +525,15 @@ def piece_jets(X, Y, perm, labels, *, rigid, order, xbar=None, ybar=None):
     inv = np.argsort(perm, axis=1)                                                  # original b -> ccw position
     M = Mc.take((rows[:, :, None], np.arange(3)[None, :, None], inv[:, None, :]))
     out = dict(gap=G, W=W, D=D, M=M, normal=nf, area=area)
-    if xbar is not None:
-        dx = x - np.asarray(xbar, float)
-        dy = y - np.asarray(ybar, float)
-        s = (D.expand(3) * dx.expand(1)).sum(axis=2) - (M.expand(3) * dy.expand(1)).sum(axis=2)
-        out["s"] = s
+    if dx is not None:
+        # increments given directly (their derivatives are those of the positions)
+        dxj = Jet(np.asarray(dx, float), x.g, x.h, x.order)
+        dyj = Jet(np.asarray(dy, float), y.g, y.h, y.order)
+    elif xbar is not None:
+        dxj = x - np.asarray(xbar, float)
+        dyj = y - np.asarray(ybar, float)
+    if dx is not None or xbar is not None:
+        out["s"] = (D.expand(3) * dxj.expand(1)).sum(axis=2) - (M.expand(3) * dyj.expand(1)).sum(axis=2)
     return out
 
 
