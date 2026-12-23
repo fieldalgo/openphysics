@@ -1572,6 +1572,7 @@
     "tests/simcase/test_transient_thermal_regions.py": 53.4,
     "tests/simcase/test_transient_thermal_runtime.py": 1.1,
     "tests/simcase/test_transient_time_values_shape.py": 0.2,
+    "tests/simcase/test_two_meshes.py": 5.0,
     "tests/simcase/test_uncertainty.py": 13.2,
     "tests/simcase/test_uncertainty_documents.py": 630.6,
     "tests/simcase/test_uncertainty_edges.py": 0.3,
