@@ -38,11 +38,13 @@ def _checked(name, value, columns):
     return a
 
 
-def boxes_of_triangles(vertices, triangles, *, moved=None, inflation=0.0):
+def boxes_of_triangles(vertices, triangles, *, moved=None, inflation=0.0, penetration=0.0):
     """Capture boxes (lo, hi), each (F, 3), of triangles (F, 3) of vertex indices.
 
     The box of a triangle covers its corners at ``vertices`` (N, 3) and, if given, at ``moved`` (N, 3) (the end of
-    the step), and is inflated by ``inflation`` >= 0 on every side.
+    the step), and is inflated on every side by ``inflation`` >= 0 (the largest motion in the step and a tolerance)
+    plus ``penetration`` >= 0, the largest current penetration of any pair: a node already inside the body by
+    that depth stays within its face's box (deformable-contact amendment 1, change 8).
     """
     x = _checked("vertices", vertices, 3)
     tri = np.asarray(triangles)
@@ -52,6 +54,9 @@ def boxes_of_triangles(vertices, triangles, *, moved=None, inflation=0.0):
         raise ValueError("triangles index vertices out of range")
     if not np.isfinite(inflation) or inflation < 0:
         raise ValueError("inflation must be a finite number >= 0")
+    if not np.isfinite(penetration) or penetration < 0:
+        raise ValueError("penetration must be a finite number >= 0")
+    inflation = float(inflation) + float(penetration)
     corners = x[tri]
     if moved is not None:
         y = _checked("moved", moved, 3)
@@ -73,13 +78,14 @@ def brute_force_pairs(points, lo, hi):
     return box.astype(np.int64), point.astype(np.int64)
 
 
-def points_in_boxes(points, lo, hi, *, cell=None):
+def points_in_boxes(points, lo, hi, *, cell=None, count=False):
     """Every (box, point) pair with lo <= point <= hi componentwise (closed boxes), through a uniform grid.
 
     points (N, 3), lo and hi (B, 3) with lo <= hi. ``cell`` is the grid edge (m); by default the largest box extent
     along any axis. It is raised to at least 2^-20 of the span of the data (so zero-size boxes work and the cell
     keys fit in 64 bits) and to at least a sixteenth of the largest box (at most 17 cells per axis per box). Returns (box indices, point indices)
-    as int64 arrays sorted by box then point: the same pairs as brute_force_pairs, exactly.
+    as int64 arrays sorted by box then point: the same pairs as brute_force_pairs, exactly. With ``count=True``
+    a third value is the number of (box, point) candidates tested exactly, the measure of the search's work.
     """
     p = _checked("points", points, 3)
     lo, hi = _checked("lo", lo, 3), _checked("hi", hi, 3)
@@ -89,7 +95,7 @@ def points_in_boxes(points, lo, hi, *, cell=None):
         raise ValueError("every box needs lo <= hi")
     empty = np.zeros(0, dtype=np.int64)
     if not len(p) or not len(lo):
-        return empty, empty
+        return (empty, empty, 0) if count else (empty, empty)
     extent = float(np.max(hi - lo))
     origin = np.minimum(p.min(axis=0), lo.min(axis=0))
     span = float(np.max(np.maximum(p.max(axis=0), hi.max(axis=0)) - origin))
@@ -127,7 +133,7 @@ def points_in_boxes(points, lo, hi, *, cell=None):
     stop = np.searchsorted(sorted_keys, cells, side="right")
     n = stop - start
     if not n.sum():
-        return empty, empty
+        return (empty, empty, 0) if count else (empty, empty)
     # expand every (cell, point in that cell) candidate, then test it against its box exactly
     which = np.repeat(np.arange(len(cells)), n)
     rank = np.arange(int(n.sum())) - np.repeat(np.concatenate([[0], np.cumsum(n)[:-1]]), n)
@@ -137,4 +143,5 @@ def points_in_boxes(points, lo, hi, *, cell=None):
     box, point = box[keep], point[keep]
     # a point is in exactly one cell, and a box's cells are distinct, so no pair repeats; sort for determinism
     order2 = np.lexsort((point, box))
-    return box[order2].astype(np.int64), point[order2].astype(np.int64)
+    out = box[order2].astype(np.int64), point[order2].astype(np.int64)
+    return (*out, int(n.sum())) if count else out

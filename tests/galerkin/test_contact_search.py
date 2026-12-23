@@ -137,21 +137,35 @@ def _surface_case(n):
     return upper.nodes[nodes], lo, hi
 
 
+def test_the_inflation_holds_the_current_penetration():
+    # amendment 1, change 8: a node already inside the body by d stays in its face's box when d is added
+    vertices = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    node = np.array([[0.2, 0.2, -0.05]])
+    lo, hi = cs.boxes_of_triangles(vertices, np.array([[0, 1, 2]]), inflation=0.01)
+    assert cs.points_in_boxes(node, lo, hi)[0].size == 0
+    lo, hi = cs.boxes_of_triangles(vertices, np.array([[0, 1, 2]]), inflation=0.01, penetration=0.05)
+    assert cs.points_in_boxes(node, lo, hi)[0].size == 1
+    with pytest.raises(ValueError, match="penetration"):
+        cs.boxes_of_triangles(vertices, np.array([[0, 1, 2]]), penetration=-1.0)
+
+
 @pytest.mark.slow
-def test_the_search_cost_against_the_surface_size():
-    # reported: the time per search at about 2e3, 8e3, 3.2e4 and 1.28e5 triangles (four times each step); linear
-    # growth is 4 per step, N log N about 4.6, quadratic 16. Asserted only that the search is not quadratic.
+def test_d9b_the_candidates_per_triangle_do_not_grow_with_the_surface():
+    # D9-b (amendment 1, change 10): the candidates tested per triangle at 1.3e5 triangles are at most 1.1 times
+    # those at 2e3, on the quasi-uniform surface case. The time per search is reported (linear growth is 4 per
+    # step of four times the triangles, N log N about 4.6, quadratic 16).
     rows = []
     for n in (32, 64, 128, 256):
         points, lo, hi = _surface_case(n)
-        cs.points_in_boxes(points, lo, hi)
+        box, point, tested = cs.points_in_boxes(points, lo, hi, count=True)
         best = np.inf
         for _ in range(3):
             start = time.perf_counter()
-            box, point = cs.points_in_boxes(points, lo, hi)
+            cs.points_in_boxes(points, lo, hi)
             best = min(best, time.perf_counter() - start)
-        rows.append((len(lo), len(points), len(box), best))
-    print("\ntriangles, points, pairs, seconds:", rows)
-    growth = [rows[i + 1][3]/rows[i][3] for i in range(len(rows) - 1)]
-    print("growth per 4x triangles:", [round(g, 2) for g in growth])
-    assert max(growth[1:]) < 16.0
+        rows.append((len(lo), len(points), len(box), tested, best))
+    print("\ntriangles, points, pairs, candidates, seconds:", rows)
+    per_triangle = [r[3]/r[0] for r in rows]
+    print("candidates per triangle:", [round(x, 3) for x in per_triangle],
+          "time growth per 4x:", [round(rows[i + 1][4]/rows[i][4], 2) for i in range(len(rows) - 1)])
+    assert per_triangle[-1] <= 1.1*per_triangle[0]
