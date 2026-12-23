@@ -269,7 +269,8 @@ The test runs the 27-node cells at n = 6 and 12 and allows 2 % and 7 %.
 ### MacNeal–Harder thick cylinder near incompressibility
 
 A cylinder with radii 3 and 9 in plane strain carries a unit pressure inside (E = 1000). Poisson's ratio comes close to 0.5, where an
-element that locks turns far too stiff. **Compared with the displacements of the inner surface in the same paper of MacNeal and Harder (1985).**
+element that locks turns far too stiff. **Compared with the displacements of the inner surface in the same paper of MacNeal and Harder (1985)**
+(read in the paper; Lamé's formula gives the same digits).
 
 | ν | Hexahedra | Published | 5 cells | 10 | 20 | Difference |
 |---|---|---|---|---|---|---|
@@ -341,7 +342,7 @@ rise of 130 K. **Compared with the hoop stresses at mid-length of NAFEMS R0031 (
 
 A metal (E = 195 GPa, ν = 0.3, yield stress 181 MPa, tangent modulus 1930 MPa) is loaded on straight lines through A, B and C in the plane of tensile and shear stress. At A
 the path bends, so the plastic flow turns. **Compared with the strains of the Code_Aster validation manual, V6.03.015
-(isotropic hardening, analytical) and V6.03.014 (kinematic hardening, given there from the program itself).** Tension and shear have load paths of
+(isotropic hardening, analytical) and V6.03.014 (kinematic hardening, the mean of results of several codes).** Tension and shear have load paths of
 their own (`load_cases`). The script also integrates the rate equations without finite elements.
 
 | Hardening, point | Strain | Published | 25 steps a line | 50 | 100 | Rate equations | Difference from the published value |
@@ -366,8 +367,8 @@ their own (`load_cases`). The script also integrates the rate equations without 
 
 - **The definitions are the same.** At A our strains (tensor components, xy without the factor 2) and the back stress (18.264 and 16.869 MPa, X = 2/3 C ε_p with C = E E_T/(E − E_T)) are the
   manual's to every digit it prints. The path to A is straight, so the number of steps does not matter there.
-- **Point B is a result of finite steps.** The manual uses about 30 steps from A to B and from B to C, and lists the strains as non-regression values of the program. Its text says that they are the
-  mean of the results of several codes. Backward Euler with 30 steps gives its values at B exactly (4.066 and 1.978) when the tensile stress there is 257.2 MPa, the
+- **Point B is a result of finite steps.** The manual says that its reference strains are the mean of the results of several codes and that each of the lines AB and BC needs at least 30 steps. Its
+  first model takes 30 on each, and its tables mark the strains as non-regression values. Backward Euler with 30 steps gives its values at B exactly (4.066 and 1.978) when the tensile stress there is 257.2 MPa, the
   value of the isotropic manual. The path table of the kinematic manual says 257.3 MPa. `solve_chaboche_plasticity_3d` gives the same two numbers for 30 steps and 257.2 MPa.
 - **Point C** is not explained in full. 30 steps from B give 4.4151 and 1.9085, against 4.4103 and 1.8913 in the manual; one step gives 4.4084 and 1.8847, two steps 4.4106 and 1.8924.
 - **The manual's own models differ by more than our bound.** Its other element types list 4.0444 and 1.9917 at B and 4.4177 and 1.9205 at C.
@@ -378,7 +379,7 @@ refine the load steps: the update is of first order. The test runs 25 and 50 ste
 ### Bearing capacity of a strip footing
 
 A smooth strip of width B is pushed into weightless soil with cohesion c, a friction angle of 20° and associated flow. **Compared with Prandtl's
-bearing capacity N_c = 14.83, the value 14.8 in Salençon (2002), C. R. Mécanique 330, Fig. 4.** The soil is a slab of quadratic tetrahedra, 6 B by 5 B, with the
+bearing capacity N_c = 14.83, the value 14.8 in Salençon (2002), C. R. Mécanique 330, Fig. 4** (read in the paper; 14.83 is the formula itself). The soil is a slab of quadratic tetrahedra, 6 B by 5 B, with the
 Drucker–Prager cone for plane strain.
 
 | Cells in the width B | Mean pressure / c at the last settlement | Difference |
@@ -726,7 +727,7 @@ elements and allows 4 %.
 ### TEAM problem 30 fed by voltage through a circuit
 
 The induction motor above, but the terminal voltage is given and the current is an answer. Every phase is a winding in a lumped circuit
-with a voltage source (`solve_circuit_rotating_machine`). **Compared with Table I of TEAM problem 30 (K. Davey):** 0.637157 V per turn and metre at standstill and
+with a voltage source (`solve_circuit_rotating_machine`). **Compared with Table I of TEAM problem 30 (K. Davey)**, read in the problem document: 0.637157 V per turn and metre at standstill and
 0.845368 V at 200 rad/s belong to 2045.175 A.
 
 | Speed | Quantity per metre | Published | n = 96 | n = 192 | Difference |
