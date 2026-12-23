@@ -31,6 +31,7 @@ from fastapi.responses import JSONResponse
 
 from simcase import Document, DocumentError, run as simcase_run
 
+from . import run_warnings
 from .bodies import RequestRefused, exact_json, read_envelope
 
 router = APIRouter()
@@ -173,6 +174,7 @@ def record_of(run_id, doc_tree, result) -> dict:
            "frame_note": "shell per-triangle components are in each facet's frame (e1, e2, n)" if kind == SHELL
            else None,
            "default_field": "deflection" if kind == PLATE else "displacement"}
+    run_warnings.add(out, run_warnings.of(result))
     size = len(_text(out))
     if size > RECORD_BYTES:
         raise Refused(400, f"the record has {size} bytes; Studio keeps at most {RECORD_BYTES}", code="E-MESH-COUNT",

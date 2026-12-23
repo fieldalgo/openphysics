@@ -34,7 +34,6 @@ export const STRINGS=Object.freeze({
   magnetic_energy_per_depth:'Magnetic energy per depth',saved:'Saved {file}',opened:'Opened {file}',
   stale:'The document has changed since Run {n}. This result is of the values before the change.',
   run_left:'The run of the document opened before is still going. Its result will not be kept; Run is off until it ends.',
-  warnings:'Warnings of this run',warning_at:'at {path}',acknowledged:'accepted in the document: {reason}',
   older_session:'This magnetics2d session holds a {kind} record, which this Studio does not run; it runs {kinds}.'}),
  ko:Object.freeze({app:'과도 자기',card_status:'과도 와전류와 회전기 · 2D',
   card_description:'와전류나 회전기 예제 또는 문서를 열고 값을 고쳐 실행한 뒤, 시각이나 회전자 각도마다 장을 넘겨 봅니다.',
@@ -55,7 +54,6 @@ export const STRINGS=Object.freeze({
   magnetic_energy_per_depth:'깊이당 자기 에너지',saved:'{file} 저장함',opened:'{file} 열었음',
   stale:'Run {n} 뒤에 문서가 바뀌었습니다. 이 결과는 바뀌기 전 값의 것입니다.',
   run_left:'앞에 열었던 문서의 실행이 아직 돌고 있습니다. 그 결과는 남기지 않으며, 끝날 때까지 실행할 수 없습니다.',
-  warnings:'이 실행의 경고',warning_at:'위치 {path}',acknowledged:'문서에서 받아들임: {reason}',
   older_session:'이 magnetics2d 세션에는 {kind} 기록이 있는데, 이 Studio는 그 종류를 실행하지 않습니다. 실행하는 종류: {kinds}.'}),
 });
 export const W=STRINGS.en;
@@ -308,9 +306,4 @@ export function valueRows(record){
  if(v.torque_note)rows.push([W.torque,W.torque_note]);
  return rows;
 }
-/** The warnings of a record's run as lines (the reader's and the run's, in its order): [{code, text}]. */
-export const warningLines=record=>(record.warnings??[]).map(w=>({code:w.code,
- text:`${w.code}${w.path?` ${words('warning_at',{path:w.path})}`:''}: ${w.message}${w.acknowledged?` (${words('acknowledged',{reason:w.acknowledged})})`:''}`}));
-export const isWarnings=v=>Array.isArray(v)&&v.length>0&&v.every(w=>isObject(w)&&['code','path','message'].every(k=>typeof w[k]==='string')
- &&(w.acknowledged===null||typeof w.acknowledged==='string'));
 export const fieldNote=(record,field)=>field==='current_density'&&record.kind!==EDDY?W.j_machine:'';

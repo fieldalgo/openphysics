@@ -47,6 +47,7 @@ import {createMultiphysicsView} from './workspace-multiphysics-view.mjs';
 import {installCadLanguage} from './workspace-cad-language.mjs';
 import {createModel3dView} from './workspace-model3d-view.mjs';
 import {createMagnetics2dView} from './workspace-magnetics2d-view.mjs';
+import {warningsAmong,warningsHtml} from './workspace-warnings.mjs';
 import {createShellView} from './workspace-shell-view.mjs';
 import {createPhysics2dView} from './workspace-physics2d-view.mjs';
 import {createFrameView} from './workspace-frame-view.mjs';
@@ -617,7 +618,7 @@ function heatStudy(){
 function heatResults(){
  const host=$('canvas');if(!heatRun){host.innerHTML='<h2>No heat result in this tab</h2><p>Edit the plate and run a heat study. Heat results are not stored in session files.</p>';$('inspector').innerHTML='<h2>Heat results</h2><p>No completed heat run.</p>';return;}
  const same=heatRun.signature===heatSignature(),run=heatRun,s=run.payload.summary||{};
- host.innerHTML='<h2>Steady temperature and heat flux</h2>';
+ host.innerHTML='<h2>Steady temperature and heat flux</h2>'+warningsHtml(warningsAmong(s.diagnostics));
  const desc=document.createElement('p');const heatParts=t=>[thermalSummary(t),SIDES.map(side=>side+': '+sideText(t.sides[side])).join(' · '),`${t.nx} × ${t.ny} divisions`];
  desc.textContent=runInputsLine(heatParts(run.input),heatParts(state.thermal));host.append(desc);
  const bar=document.createElement('div');bar.className='toolbar';bar.innerHTML=`<label>Field <select id="heat-field">${[['temperature','Temperature T [K]'],['magnitude','Heat flux |q| [W/m²]'],['qx','Heat flux qx [W/m²]'],['qy','Heat flux qy [W/m²]']].map(([v,l])=>`<option value="${v}" ${v===heatField?'selected':''}>${l}</option>`).join('')}</select></label><label><input id="heat-arrows" type="checkbox" ${heatArrows?'checked':''}> Flux arrows</label>`;host.append(bar);

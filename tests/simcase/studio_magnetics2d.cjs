@@ -179,20 +179,6 @@ test('K5: version 2 digests; a Studio without these rows refuses each session in
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 
-test('the warnings of a run: their lines, and a session that keeps them',()=>{
- const r=read(FIXTURES,RECORDS.e1);
- assert.deepEqual(M.warningLines(r),[]);
- r.warnings=[{code:'W-MAGNITUDE',path:'materials.copper.electrical_conductivity',message:'1e12 S/m is <large>',acknowledged:null},
-  {code:'W-DEPTH-RATIO',path:'',message:'thin',acknowledged:'known'}];
- assert.deepEqual(M.warningLines(r).map(w=>w.text),['W-MAGNITUDE at materials.copper.electrical_conductivity: 1e12 S/m is <large>',
-  'W-DEPTH-RATIO: thin (accepted in the document: known)']);
- const back=S.readMagnetics2dSession(JSON.parse(S.writeMagnetics2dSession(r.document,[r])));
- assert.deepEqual(back.runs[0].warnings,r.warnings);
- for(const bad of ['W',[],[{code:'W'}],[{code:'W',path:'',message:1,acknowledged:null}]]){
-  assert.throws(()=>S.writeMagnetics2dSession(r.document,[{...r,warnings:bad}]),{message:'Run 1 has warnings that are not a list of them.'});
- }
-});
-
 test('K9: the English and Korean words have equal key sets, every Korean entry with Hangul',()=>{
  assert.deepEqual(Object.keys(M.STRINGS.en).sort(),Object.keys(M.STRINGS.ko).sort());
  for(const [k,v] of Object.entries(M.STRINGS.ko))assert.match(v,/[\uac00-\ud7a3]/,k);

@@ -16,8 +16,8 @@ number for which the encoded record fits ``RECORD_BYTES`` with at most ``MAX_KEP
 keeps every angle or is refused. Fields: A per node (Wb/m); |B|, B_x, B_y and J per triangle (T, A/m^2). For
 eddy currents J is the engine's ``current_density``; for a machine, the windings' turns I / area per side region
 (A3.2: the machine engine returns no current density of solid conductors). Field maps are float32 base64; the
-mesh and the series float64 base64 (little-endian). ``warnings`` holds every warning of the reader and of the run,
-``{code, path, message, acknowledged}``; a record without one does not have the key.
+mesh and the series float64 base64 (little-endian). ``warnings`` (``run_warnings``) holds every warning of the reader
+and of the run; a record without one does not have the key.
 """
 from __future__ import annotations
 
@@ -37,6 +37,7 @@ from fastapi.responses import JSONResponse
 import simcase
 from simcase import Document, DocumentError
 
+from . import run_warnings
 from .bodies import RequestRefused, exact_json, read_envelope
 
 router = APIRouter()
@@ -216,13 +217,6 @@ def _text(tree) -> str:
     return json.dumps(tree, sort_keys=True, separators=(",", ":"), default=float)
 
 
-def warnings(result) -> list:
-    """Every warning of the reader and of the run, in order; ``acknowledged`` is the document's ``accept`` reason or
-    None."""
-    return [{"code": d.code, "path": d.path, "message": d.message, "acknowledged": d.acknowledged}
-            for d in result.doc.diagnostics if d.severity == "warning"]
-
-
 def record_of(run_id, doc_tree, result, kind) -> dict:
     """The run's record (amendment A3.1); every number the screen draws, from the public result."""
     a = result.arrays()
@@ -249,8 +243,7 @@ def record_of(run_id, doc_tree, result, kind) -> dict:
                           "values": _b64(v["values"], "f8")} for k, v in sr.items()},
            "fields": {k: {"where": w, "unit": u, "title": t} for k, (w, u, t) in FIELDS.items()},
            "default_field": DEFAULT_FIELD, "kept": [], "frames": {}}
-    if found := warnings(result):
-        out["warnings"] = found
+    run_warnings.add(out, run_warnings.of(result))
     fixed = len(_text(out)) + 4096
     if kind == STATIC:
         kept = list(range(count))
