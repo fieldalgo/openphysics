@@ -246,7 +246,12 @@ def symmetric_factor(matrix, points, groups=None):
     in the same ordering. Without pivoting a matrix can meet a zero pivot on one platform's floating-point order
     and not on another's. The symmetric factor eliminates in the order ``core.dissection`` makes from the
     positions ``points`` (N, 3) of the unknowns (``groups``: those at one point); partial pivoting keeps
-    SuperLU's minimum degree. A RuntimeError of the partial-pivoting factor propagates."""
+    SuperLU's minimum degree. With ``groups`` (second order) the symmetric factor's solves take one step of
+    iterative refinement: at some frequencies small diagonal pivots cost a flat mesh two or three digits, which the
+    step gives back. First order loses less and stays without it: the greedy of ``sweep_scattering_3d``, whose
+    snapshots become dependent sooner with it, then stopped short of its tolerance. The check solve is made
+    without the step, so that it does not hide a wrong factor. A RuntimeError of the partial-pivoting factor
+    propagates."""
     order = nested_dissection(matrix, points, groups)
     try:
         lu = OrderedFactor(_splu(matrix[order][:, order].tocsc(), permc_spec="NATURAL", diag_pivot_thresh=0.01,
@@ -254,5 +259,6 @@ def symmetric_factor(matrix, points, groups=None):
     except RuntimeError:
         lu = None
     if lu is not None and _pivots_accepted(matrix, lu) and _backward_error(matrix, lu) <= SYMMETRIC_BACKWARD_ERROR:
+lu.refined = None if groups is None else matrix
         return lu
     return _splu(matrix, permc_spec="MMD_AT_PLUS_A")
