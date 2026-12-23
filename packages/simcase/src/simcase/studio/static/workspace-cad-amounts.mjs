@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // What a run's conditions asked for and what its mesh gave them (cad_document_v16.md section 16): a round face is
 // meshed as flat triangles inside it, so a heat flux or pressure given per area, a convection's area and a body's heat
-// source given per volume come out smaller in total. A finished run answers `amounts` beside its record (GET
+// source given per volume come out smaller in total, or larger where a hole's circle, meshed inside, leaves more face or
+// volume around it. A finished run answers `amounts` beside its record (GET
 // /cad/runs/<id>, POST /cad/heat); a record opened from a file is asked with POST /cad/amounts. Studio says so only where
 // the two differ by more than 1 % (`differs`), beside the run's results, and stays silent otherwise.
 
@@ -33,7 +34,16 @@ export function amountLines(amounts,doc){
   const [en,ko]=KIND[kinds.get(id)]??[kinds.get(id)??'condition','조건'],u=UNIT[e.quantity]??'';
   const a=`${g(e.asked)} ${u}`,p=`${g(e.applied)} ${u}`,ak=`${gk(e.asked)} ${u}`,pk=`${gk(e.applied)} ${u}`;
   const why={en:'round faces are meshed as polygons',ko:'둥근 면이 다각형으로 메시됨'};
-  const said=e.quantity==='area_mm2'
+  // more than asked: a hole's round edge is meshed as a polygon inside its circle, so the face around it grows
+  const more={en:'a hole\'s round edge is meshed as a polygon inside the circle, so the face around it is larger',
+   ko:'구멍의 둥근 변이 원 안쪽의 다각형으로 메시되어 그 둘레의 면이 넓어짐'};
+  const said=e.applied>e.asked?(e.quantity==='area_mm2'
+   ?{en:`${id} (${en}): its faces are meshed with ${p}, more than the ${a} they have: ${more.en}, so it moves that much more heat.`,
+     ko:`${id}(${ko}): 면의 ${ak}보다 많은 ${pk}가 메시됨: ${more.ko}. 그만큼 열을 더 옮깁니다.`}
+   :e.quantity==='force_n'
+   ?{en:`${id} (${en}): ${p} pushes on the mesh, more than the ${a} asked: ${more.en}.`,ko:`${id}(${ko}): ${ak}보다 많은 ${pk}가 메시에 작용함: ${more.ko}.`}
+   :{en:`${id} (${en}): ${p} went in, more than the ${a} asked: ${more.en}.`,ko:`${id}(${ko}): ${ak}보다 많은 ${pk}가 들어감: ${more.ko}.`})
+   :e.quantity==='area_mm2'
    ?{en:`${id} (${en}): its faces are meshed with ${p} of the ${a} they have: ${why.en}, so it moves that much less heat.`,
      ko:`${id}(${ko}): 면의 ${ak} 중 ${pk}만 메시됨: ${why.ko}. 그만큼 열을 덜 옮깁니다.`}
    :e.quantity==='force_n'
@@ -43,9 +53,13 @@ export function amountLines(amounts,doc){
  }
  for(const [id,e] of Object.entries(amounts.bodies??{})){
   if(e?.differs!==true||!Number.isFinite(e.asked)||!Number.isFinite(e.applied))continue;
-  out.push({kind:'body',id,quantity:e.quantity,asked:e.asked,applied:e.applied,
-   en:`${id} (heat source): ${g(e.applied)} W of the ${g(e.asked)} W asked is generated: round faces are meshed as polygons, so the meshed volume is smaller.`,
-   ko:`${id}(열원): ${gk(e.asked)} W 중 ${gk(e.applied)} W가 발생함: 둥근 면이 다각형으로 메시되어 메시 부피가 작습니다.`});
+  // a body with holes can gain volume: each hole is meshed as a polygon inside its circle, which leaves it smaller
+  const said=e.applied>e.asked
+   ?{en:`${id} (heat source): ${g(e.applied)} W is generated, more than the ${g(e.asked)} W asked: its holes are meshed as polygons inside their circles, so the meshed volume is larger.`,
+     ko:`${id}(열원): ${gk(e.asked)} W보다 많은 ${gk(e.applied)} W가 발생함: 구멍이 원 안쪽의 다각형으로 메시되어 메시 부피가 큽니다.`}
+   :{en:`${id} (heat source): ${g(e.applied)} W of the ${g(e.asked)} W asked is generated: round faces are meshed as polygons, so the meshed volume is smaller.`,
+     ko:`${id}(열원): ${gk(e.asked)} W 중 ${gk(e.applied)} W가 발생함: 둥근 면이 다각형으로 메시되어 메시 부피가 작습니다.`};
+  out.push({kind:'body',id,quantity:e.quantity,asked:e.asked,applied:e.applied,...said});
  }
  return out;
 }
