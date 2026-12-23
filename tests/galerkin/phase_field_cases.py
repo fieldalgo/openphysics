@@ -36,8 +36,10 @@ class Path:
 
     def __init__(self, mesh, ell, held_damage, **kw):
         self.mesh, self.ell, self.held, self.kw = mesh, ell, held_damage, kw
-        start = _solve(mesh, ell, prescribed_displacement={(0, 0): 0.0, (0, 1): 0.0}, load_factors=[0.0],
-                       prescribed_damage=held_damage, **kw)
+        # the zero-load start: node 0 held, and a far node in y so the rotation is held too (the support check)
+        far = int(np.argmax(np.hypot(*(mesh.nodes - mesh.nodes[0]).T)))
+        start = _solve(mesh, ell, prescribed_displacement={(0, 0): 0.0, (0, 1): 0.0, (far, 1): 0.0},
+                       load_factors=[0.0], prescribed_damage=held_damage, **kw)
         self.damage = start.damage.copy()
         self.u = np.zeros((len(mesh.nodes), 2))
         self.force = np.zeros((len(mesh.nodes), 2))
