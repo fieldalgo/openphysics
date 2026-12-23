@@ -259,9 +259,10 @@ def run_part(tmp_path, shard_text, processes, python_lines):
 
 
 def test_the_workflow_command_collects_the_fast_tier_of_this_checkout(tmp_path):
-    # The part as the workflow runs it, with collection only and two files, in two processes.
+    # The part as the workflow runs it, with collection only and three files. The changed one needs the memory to
+    # itself and runs in full, alone; the others run in two processes afterwards.
     result = run_part(tmp_path, "1/1", 2, f'exec "{sys.executable}" "$@" --collect-only -p no:cacheprovider '
-                      "tests/galerkin/test_stokes3d.py tests/galerkin/test_maxwell3d_p2.py")
+                      "tests/galerkin/test_stokes3d.py tests/galerkin/test_maxwell3d_p2.py tests/gmshio/test_gmshio_scale.py")
     assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-3000:]
     slow = set(shard.load_slow_tests()[0])
     # each process prints its own list, so node_ids, which reads one, sees the first only
@@ -269,7 +270,94 @@ def test_the_workflow_command_collects_the_fast_tier_of_this_checkout(tmp_path):
     changed = {name for name in slow if name.startswith("tests/galerkin/test_stokes3d.py::")}
     left_out = {name for name in slow if name.startswith("tests/galerkin/test_maxwell3d_p2.py::")}
     assert changed and changed <= set(ids) and left_out and not left_out & set(ids)
-    assert len(ids) == len(set(ids)) and "part 2 of 2" in result.stdout
+    first, _, others = result.stdout.partition("==== share 2 of 3")
+    assert "==== share 1 of 3, alone" in first and "==== share 3 of 3, at the same time as share 2" in others
+    assert {line.split("::")[0] for line in first.splitlines() if line.startswith("tests/") and "::" in line} == {
+        "tests/galerkin/test_stokes3d.py"}
+    assert len(ids) == len(set(ids)) and "tests/gmshio/test_gmshio_scale.py::" in others
+
+
+def test_files_that_need_much_memory_run_alone_or_one_at_a_time():
+    seconds = {f"t/test_{k}.py": 100.0 - k for k in range(60)}
+    alone = {f"t/test_{k}.py" for k in range(0, 60, 9)}
+    single = {f"t/test_{k}.py" for k in range(1, 60, 5)} - alone
+    units = [*seconds, "t/test_0.py::test_big"]  # every unit of a split file needs what its file needs
+    seconds["t/test_0.py::test_big"] = 90.0
+    plan = shard.assign_lanes(units, seconds, 4, 2, (alone, single))
+    lanes = {unit: lane % 3 for unit, lane in plan.items()}
+    assert set(plan) == set(units) and set(plan.values()) <= set(range(12))
+    for unit, lane in lanes.items():
+        file = unit.split("::")[0]
+        assert lane == 0 if file in alone else lane == 1 if file in single else lane in (1, 2)
+    load = [sum(seconds[unit] for unit in units if plan[unit] == lane) for lane in range(12)]
+    ends = [load[3 * r] + load[3 * r + k] for r in range(4) for k in (1, 2)]
+    assert max(ends) - min(ends) <= 100
+    assert plan == shard.assign_lanes(units[::-1], seconds, 4, 2, (alone, single))
+
+
+def test_the_stored_memory_list_names_files_of_the_suite(tmp_path):
+    alone, single = shard.load_memory_files()
+    assert alone and single and not alone & single
+    assert all((ROOT / file).is_file() for file in alone | single)
+    # one of the two processes takes them all, so they may fill it but not more
+    table, every = shard.load_durations(), shard.suite_files(ROOT, ["tests", "tools/tests"])
+    assert sum(table.get(file, 0) for file in single) <= 0.5 * sum(table.get(file, 0) for file in every - alone)
+    data = {"alone_from_mb": 7500, "one_at_a_time_from_mb": 3000, "peak_mb": {"a.py": 3000, "b.py": 7500}}
+    path = tmp_path / "memory.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert shard.load_memory_files(path) == ({"b.py"}, {"a.py"})
+    for peak in ({"b.py": 7500, "a.py": 3000}, {"a.py": 2999}):
+        path.write_text(json.dumps({**data, "peak_mb": peak}), encoding="utf-8")
+        with pytest.raises(ValueError, match="peak_mb"):
+            shard.load_memory_files(path)
+
+
+def test_the_shares_of_all_runners_run_every_test_once(small_suite):
+    """With --processes the shares cover the suite; one without files ends before it collects."""
+    (small_suite / "pytest.ini").write_text("[pytest]\ntestpaths = .\n", encoding="utf-8")
+    memory = small_suite / "memory.json"
+    memory.write_text(json.dumps({"alone_from_mb": 7500, "one_at_a_time_from_mb": 3000,
+                                  "peak_mb": {"test_one.py": 8000, "test_two.py": 4000}}), encoding="utf-8")
+    (small_suite / "small_plugin.py").write_text(
+        f"import openphysics_shard\nopenphysics_shard.load_memory_files.__defaults__ = ({str(memory)!r},)\n",
+        encoding="utf-8")
+    # only the unmatched name is unknown to the plan: one share that does collect keeps it
+    (small_suite / "conftest.py").write_text(
+        "import pytest\ndef pytest_collect_file(file_path, parent):\n    if file_path.name == 'other.py':\n"
+        "        return pytest.Module.from_parent(parent, path=file_path)\n", encoding="utf-8")
+    (small_suite / "other.py").write_text("def test_unknown():\n    pass\n", encoding="utf-8")
+
+    def run(*args):
+        return subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", "-p",
+                               "openphysics_shard", "-p", "small_plugin", *args], cwd=small_suite, capture_output=True,
+                              text=True, env=dict(os.environ, PYTHONPATH=f"{PLUGIN_DIR}{os.pathsep}{small_suite}"))
+
+    every = node_ids(run().stdout)
+    shares = [run("--shard", f"{k}/6", "--processes", "2") for k in range(1, 7)]
+    empty = [share for share in shares if "the plan has no file for this share" in share.stdout + share.stderr]
+    ids = [[] if share in empty else node_ids(share.stdout) for share in shares]
+    assert len(every) == 7 and sorted(sum(ids, [])) == sorted(every)
+    alone = [k for k in (0, 3) if ids[k]]
+    assert len(alone) == 1 and {name.split("::")[0] for name in ids[alone[0]]} == {"test_one.py"}
+    assert empty and len(empty) == ids.count([]) and all(share.returncode == 0 for share in shares)
+    assert "needs a number of parts" in run("--shard", "1/4", "--processes", "2").stderr
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="reads /proc")
+def test_the_memory_of_a_test_and_its_children_is_recorded(tmp_path):
+    (tmp_path / "pytest.ini").write_text("[pytest]\ntestpaths = .\n", encoding="utf-8")
+    (tmp_path / "test_m.py").write_text(
+        "import subprocess, sys, time\n"
+        "def test_child():\n    code = 'import time; x = bytearray(300_000_000); time.sleep(1.5)'\n"
+        "    subprocess.run([sys.executable, '-c', code], check=True)\n"
+        "def test_small():\n    pass\n", encoding="utf-8")
+    out = tmp_path / "memory.jsonl"
+    result = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "openphysics_shard",
+                             f"--memory-record={out}"], cwd=tmp_path, env=dict(os.environ, PYTHONPATH=str(PLUGIN_DIR)),
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
+    peak = dict(map(json.loads, out.read_text(encoding="utf-8").splitlines()))
+    assert peak["test_m.py::test_child"] > 250 + peak["test_m.py::test_small"] and peak["test_m.py::test_small"] < 300
 
 
 def test_the_processes_of_all_parts_run_every_shard_once_and_any_failure_counts(tmp_path):
@@ -280,8 +368,8 @@ def test_the_processes_of_all_parts_run_every_shard_once_and_any_failure_counts(
         assert result.returncode == 0, result.stdout + result.stderr
         assert "least memory available" in result.stdout
         ran += [line.removeprefix("ran ") for line in result.stdout.splitlines() if line.startswith("ran ")]
-    assert ran == [f"{k}/6" for k in range(1, 7)]
-    for bad in ("3/6", "4/6"):
+    assert ran == [f"{k}/9" for k in range(1, 10)]
+    for bad in ("4/9", "5/9", "6/9"):
         assert run_part(tmp_path, "2/3", 2, f"BAD={bad}\n{echo}").returncode == 1
 
 

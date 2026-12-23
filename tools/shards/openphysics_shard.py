@@ -39,6 +39,15 @@ which fails and records every call, and the run fails if there was one::
 
     PYTHONPATH=tools/shards python -m pytest -p openphysics_shard --shard 2/4 --cad-worker=without
 
+``--processes 2`` is for a runner that runs two pytest processes at once. Its tests are then three parts in a
+row: the first runs alone, the other two then run at the same time. A part without files ends at once, with
+status 0.
+``memory_files.json`` lists the files that need much memory with the peak measured: the largest go to first
+parts, and the others to second parts, so that no two of them ever run at once. Measure a file by itself, since
+a process keeps memory of the tests before::
+
+    PYTHONPATH=tools/shards python -m pytest -p openphysics_shard --memory-record=peak.jsonl tests/galerkin/test_x.py
+
 As a script, rebuild the table from the JUnit XML of a complete run (all parts)::
 
     python tools/shards/openphysics_shard.py --update source-tests-*.xml --source "<run>"
@@ -72,13 +81,16 @@ import shutil
 import statistics
 import subprocess
 import sys
-import zlib
 import tempfile
+import threading
+import time
 import xml.etree.ElementTree as ET
+import zlib
 from pathlib import Path
 
 DURATIONS = Path(__file__).with_name("durations.json")
 SLOW_TESTS = Path(__file__).with_name("slow_tests.json")
+MEMORY_FILES = Path(__file__).with_name("memory_files.json")
 SPLIT_FILES = Path(__file__).with_name("split_files.json")
 SPLIT_FROM = 300.0  # seconds of a file in this run
 CAD_FILES = Path(__file__).with_name("cad_worker_files.json")
@@ -157,10 +169,48 @@ def assign(files, seconds, parts):
     return result
 
 
+def load_memory_files(path=MEMORY_FILES):
+    """(files that run alone on their runner, files of which one runs at a time), by the memory measured."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    peak, alone, listed = data["peak_mb"], data["alone_from_mb"], data["one_at_a_time_from_mb"]
+    if list(peak) != sorted(peak) or not all(value >= listed for value in peak.values()):
+        raise ValueError(f"{path}: peak_mb must be sorted by name and list files of {listed} MB or more")
+    heavy = {file for file, value in peak.items() if value >= alone}
+    return heavy, set(peak) - heavy
+
+
+def assign_lanes(units, seconds, runners, processes, memory):
+    """Map each unit to a lane in range(runners * (processes + 1)); the result depends only on the set of units.
+
+    A runner runs its first lane by itself and then the others at the same time, one process each. The files that
+    run alone go to first lanes, and those of which one runs at a time to second lanes."""
+    alone, one_at_a_time = memory
+    weight = weights(units, seconds)
+    width = processes + 1
+    load, result = [[0.0] * width for _ in range(runners)], {}
+
+    def end(runner, lane):
+        """When the runner would come to a further unit in this lane; what runs alone delays all its processes."""
+        return load[runner][0] + (load[runner][lane] if lane else max(load[runner][1:]))
+
+    for unit in sorted(weight, key=lambda name: (-weight[name], name)):
+        file = unit.split("::")[0]
+        lanes = [0] if file in alone else [1] if file in one_at_a_time else range(1, width)
+        runner, lane = min(((r, k) for r in range(runners) for k in lanes), key=lambda place: (end(*place), place))
+        load[runner][lane] += weight[unit]
+        result[unit] = runner * width + lane
+    return result
+
+
 def pytest_addoption(parser):
     group = parser.getgroup("openphysics shard")
     group.addoption("--shard", default=None, metavar="K/N",
                     help="run only part K of N time-balanced parts of the collected test files")
+    group.addoption("--processes", type=int, default=1, metavar="P",
+                    help="with --shard: a runner has P + 1 parts in a row, the first run alone and the others at "
+                         "the same time; memory_files.json says which files need that")
+    group.addoption("--memory-record", default=None, metavar="PATH",
+                    help="write the largest memory of each test and its child processes, in MB (Linux)")
     group.addoption("--cad-worker", choices=("only", "without"), default=None,
                     help="run only the test files that need the CAD worker, or only the others")
     group.addoption("--fast", action="store_true", default=False,
@@ -201,6 +251,8 @@ def pytest_configure(config):
     if "--changed-files" in config.invocation_params.args:
         raise pytest.UsageError("write --changed-files=PATH with the equals sign: pytest took the separate "
                                 f"value for a test path when it chose its root folder, {config.rootpath}")
+    if config.getoption("--memory-record"):
+        config.pluginmanager.register(MemoryRecord(config.getoption("--memory-record")), "openphysics-memory")
     if fast and config.inipath is None:
         raise pytest.UsageError(f"--fast needs the suite's configuration file; none found, root folder "
                                 f"{config.rootpath}: the names in {SLOW_TESTS.name} would match no test")
@@ -215,6 +267,9 @@ def pytest_configure(config):
             files = {name for name in suite_files(Path(config.rootpath), config.getini("testpaths"))
                      if not _left_to_other_parts(config, name)}
             _make_plan(config, files)
+            part, processes = config._openphysics_shard[0], config.getoption("--processes")
+            if processes > 1 and part - 1 not in config._openphysics_plan.values():
+                pytest.exit(f"shard {text}: the plan has no file for this share of the runner", returncode=0)
     except (OSError, ValueError) as error:
         raise pytest.UsageError(str(error)) from None
 
@@ -228,7 +283,20 @@ def _make_plan(config, files):
     seconds, split, unreviewed = split_large_files(files, file_weights(config), slow, load_split_files(),
                                                    Path(config.rootpath))
     units = (set(files) - set(split)) | {unit for file in split for unit in _file_units(file, split[file])}
-    config._openphysics_plan = assign(units, seconds, config._openphysics_shard[1])
+    parts, processes = config._openphysics_shard[1], config.getoption("--processes")
+    if processes == 1:
+        config._openphysics_plan = assign(units, seconds, parts)
+    elif parts % (processes + 1):
+        raise ValueError(f"--processes {processes} needs a number of parts that {processes + 1} divides, not {parts}")
+    else:
+        alone, one_at_a_time = load_memory_files()
+        if fast:  # of a file that did not change only the fast tests run, and none of them needs the memory to itself
+            alone, one_at_a_time = alone & fast[1], one_at_a_time | (alone - fast[1])
+        config._openphysics_plan = assign_lanes(units, seconds, parts // (processes + 1), processes,
+                                                (alone, one_at_a_time))
+    # the part that runs files the plan does not know: one with files, since the others end before they collect
+    config._openphysics_keeper = min((part for part in config._openphysics_plan.values()
+                                      if processes == 1 or part % (processes + 1)), default=0)
     config._openphysics_split, config._openphysics_unreviewed = split, unreviewed
     config._openphysics_seconds = seconds
 
@@ -283,7 +351,7 @@ def pytest_ignore_collect(collection_path, config):
         return True
     if plan is None:
         return None
-    # A file the plan does not know is collected by every part and kept by the first one.
+    # A file the plan does not know is collected by every part and kept by one, _openphysics_keeper.
     part = config._openphysics_shard[0] - 1
     split = config._openphysics_split.get(name)
     units = {name} if split is None else _file_units(name, split)
@@ -327,7 +395,7 @@ def pytest_collection_modifyitems(session, config, items):
         if getattr(config, "_openphysics_plan", None) is None:
             _make_plan(config, files)
             collected = "collected tests"
-        plan = {**dict.fromkeys(files, 0), **config._openphysics_plan}
+        plan = {**dict.fromkeys(files, config._openphysics_keeper), **config._openphysics_plan}
         keep = [item for item in items if plan[_unit(config, _test_id(item, root))] == part - 1]
         kept = {id(item) for item in keep}
         drop += [item for item in items if id(item) not in kept]
@@ -348,6 +416,48 @@ def pytest_collection_modifyitems(session, config, items):
     if drop:
         config.hook.pytest_deselected(items=drop)
     config._openphysics_shard_summary = lines
+
+
+def _tree_mb(root_pid):
+    """Resident memory of a process and its descendants, in MB, from /proc."""
+    page, parents, size = os.sysconf("SC_PAGE_SIZE"), {}, {}
+    for entry in os.listdir("/proc"):
+        if entry.isdigit():
+            try:
+                fields = Path("/proc", entry, "stat").read_text(encoding="utf-8", errors="replace").rpartition(")")[2].split()
+            except OSError:  # it ended meanwhile
+                continue
+            parents.setdefault(int(fields[1]), []).append(int(entry))
+            size[int(entry)] = int(fields[21]) * page
+    todo, total = [root_pid], 0
+    while todo:
+        pid = todo.pop()
+        total += size.get(pid, 0)
+        todo += parents.get(pid, ())
+    return total / 1e6
+
+
+class MemoryRecord:
+    """The largest memory of the process tree while each test runs, sampled twice a second."""
+
+    def __init__(self, path):
+        self.path, self.peak = Path(path), 0.0
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text("", encoding="utf-8")
+        threading.Thread(target=self._sample, daemon=True).start()
+
+    def _sample(self):
+        while True:
+            self.peak = max(self.peak, _tree_mb(os.getpid()))
+            time.sleep(0.5)
+
+    def pytest_runtest_logstart(self, nodeid, location):
+        self.peak = 0.0
+
+    def pytest_runtest_logfinish(self, nodeid, location):
+        peak = max(self.peak, _tree_mb(os.getpid()))
+        with self.path.open("a", encoding="utf-8") as out:  # line by line: a killed run keeps what it had
+            out.write(json.dumps([nodeid, round(peak)]) + "\n")
 
 
 def _cad_calls(config):
