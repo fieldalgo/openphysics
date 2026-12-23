@@ -1,13 +1,15 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """The solver key of the 3D flow documents: refusals, the dependency check, the size bounds and the cost warning
-(registration "iterative solvers for the 3D flow documents", revised after its review; gates R and C).
+(registration "iterative solvers for the 3D flow documents", revised after its review; gates R, C and W).
 
 - R: coded refusals (plain "minres", a solver another type takes, keys that do not apply, no PyAMG, each iterative
   bound, a non-converging MINRES, a stalled GMRES); none falls back to direct.
 - C: W-DIRECT-SOLVE-COST from DIRECT_COST_UNKNOWNS (a stubbed threshold) with the exact "solver" line, and not
   below; the warning changes no bit of the result; relative_tolerance 1e-5 refused, 1e-6 accepted; no PyAMG gives
   E-DEPENDENCY-MISSING before meshing; the memory comparison with a stubbed machine memory.
+- W: W-ITERATIVE-STRETCHED-CELLS with the engine's measure on a layer ten times thinner than the element size, not
+  on the examples' duct and never with direct.
 
 The agreement gates (A1, A2, A2b, A3) are in test_flow3d_iterative.py.
 """
@@ -173,3 +175,46 @@ def test_r_a_stalled_gmres_is_e_domain(monkeypatch):
     monkeypatch.setitem(kr.INJECT, "max_iterations", 1)
     for data in (navier_stokes(solver="gmres"), transient(solver="gmres")):
         assert ("E-DOMAIN", path_of(data, "solver")) in refusal(data)
+
+
+# ----------------------------------------------------------------------------- W
+
+def stretched(build, thin_mm, element_mm):
+    """The duct with its stack split into a thin first layer: tetrahedra about element/thin times flatter."""
+    data = build(solver=flow3d.ITERATIVE[build()["physics"]["flow"]["type"]])
+    feature = data["geometry"]["components"]["duct"]["features"][0]
+    total = feature["layers"][0]["thickness"]
+    feature["layers"] = [{"name": "fluid_wall", "thickness": thin_mm, "material": "water"},
+                         {"name": "fluid", "thickness": total - thin_mm, "material": "water"}]
+    data["mesh"] = {**data.get("mesh", {}), "element_size": f"{element_mm} mm"}
+    return data
+
+
+def stretch_diagnostics(data):
+    """The kind's preparation of the solve (meshing, tagging, the size and stretch checks), without solving."""
+    from simcase import thermal3d, transient_flow
+    doc = Document.from_dict(data)
+    doc.validate()
+    if data["physics"]["flow"]["type"] == "flow.transient_navier_stokes3d":
+        transient_flow.prepare3d(doc)
+    else:
+        mesh, route, built = thermal3d.build(doc)
+        flow3d.prepare(doc, mesh, route, built)
+    return [d for d in doc.diagnostics if d.code == "W-ITERATIVE-STRETCHED-CELLS"]
+
+
+@pytest.mark.parametrize("build", [stokes, navier_stokes, transient], ids=["stokes", "navier-stokes", "transient"])
+def test_w_layers_ten_times_thinner_than_the_element_size_warn(build):
+    """W: a layer ten times thinner than the element size gives W-ITERATIVE-STRETCHED-CELLS with the engine's
+    measure, before the solve; the duct of the examples with the iterative solver does not."""
+    found = stretch_diagnostics(stretched(build, 0.025, 0.25))
+    assert len(found) == 1 and found[0].path == "physics.flow"
+    assert "times its shortest (above 4)" in found[0].message
+    plain = build(solver=flow3d.ITERATIVE[build()["physics"]["flow"]["type"]])
+    assert stretch_diagnostics(plain) == []
+
+
+def test_w_direct_never_warns_on_stretched_cells():
+    data = stretched(stokes, 0.025, 0.25)
+    data["physics"]["flow"].pop("solver")
+    assert stretch_diagnostics(data) == []
