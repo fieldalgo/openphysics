@@ -347,6 +347,7 @@
   "tests/galerkin/test_shape_derivative_modes.py::test_w3_strip_width_against_modesolverpy[jax]": 33.7,
   "tests/galerkin/test_shape_derivative_modes.py::test_w6_degenerate_modes_get_nan_derivatives[jax]": 36.1,
   "tests/galerkin/test_species_transport_transport.py::test_v4_fisher_kpp_front_speed": 85.5,
+  "tests/galerkin/test_species_transport_time_probe.py::test_g4_the_10_hz_run_goes_on_with_one_warning": 18.0,
   "tests/galerkin/test_species_transport_time_probe.py::test_p6_seeded_pulses_of_a_fifth_to_half_a_step_are_detected": 132.0,
   "tests/galerkin/test_stokes3d.py::test_d1_duct_converges_to_n16": 239.8,
   "tests/galerkin/test_stokes3d.py::test_d1_duct_levels_reported[0.5]": 48.3,
