@@ -7,7 +7,8 @@ One mesh cannot show that a shell's displacement is wrong: with facets too coars
 right one (docs/packages/galerkin/shell.md). Two meshes show it. The second grid has half the cells where it can, twice
 the cells otherwise (``second_grid``); the results stay those of the document's own grid. The number reported is the largest
 CHANGE of the displacement between the two, never an error: with half the cells it is mostly the error of the coarser
-grid, so a small change speaks for the document's grid and a large one only says that it is not shown to be right.
+grid, so a small change speaks for the displacement on the document's grid and a large one only says that it is not shown
+to be right. Stresses are not judged, and a displacement that is rounding is not compared.
 ``mechanics_shell`` calls this module; docs/packages/simcase/mechanics_shell.md holds the contract.
 """
 
@@ -23,6 +24,10 @@ KEY = "results.mesh_check"
 CODE = "W-MESH-CHANGE"
 #: a change above this fraction of the largest displacement warns (between the 3.1 % and 8.1 % of 60 measured pairs)
 CHANGE_LIMIT = 0.05
+#: with the half grid, a change up to this may still be mostly the coarser grid's; above it the grids are too coarse to judge
+UNSURE_LIMIT = 0.15
+#: a displacement below this fraction of what the loads would give (``rounding_floor``) is rounding
+ROUNDING = 1e-10
 #: the fewest cells the half grid keeps along a side, and around a closed surface
 FEWEST_CELLS, FEWEST_AROUND = 2, 4
 #: seconds and MB of one solve, a (T / T0) ** b for T triangles, from runs with one thread on one Linux machine
@@ -64,11 +69,26 @@ def _rigid(points, values, weights, at):
     return tuple((basis(x) @ motion).reshape(len(x), *values.shape[1:]) for x in (points, at))
 
 
+@dataclass(frozen=True)
+class Change:
+    """How two displacement fields differ. ``deformation``: after each field's closest rigid motion is taken out of it, the
+    largest difference over the largest value of the finer; ``total``: the same with the rigid motions left in. ``largest`` is
+    the larger of the two fields' largest values without their rigid motion, ``largest_total`` with it (m)."""
+    deformation: float
+    total: float
+    largest: float
+    largest_total: float
+
+
 def displacement_change(coarse_points, coarse, fine_points, fine, fine_triangles) -> float:
-    """The largest difference of two displacement fields on the vertices of the coarser mesh, which are vertices of the finer
-    one too, over the largest displacement of the finer. The rigid motion closest to the finer field is taken from both
-    first, or a large one would hide the change of the deformation. Fields (N, 3), or (N,) for a plate's deflection;
-    points (N, 3) or, for a plate, (N, 2)."""
+    """``compare(...).deformation``."""
+    return compare(coarse_points, coarse, fine_points, fine, fine_triangles).deformation
+
+
+def compare(coarse_points, coarse, fine_points, fine, fine_triangles) -> Change:
+    """The ``Change`` between two displacement fields, on the vertices of the coarser mesh, which are vertices of the finer
+    one too. A large rigid motion would hide the change of the deformation, a small one can make it look large, so both
+    are given. Fields (N, 3), or (N,) for a plate's deflection; points (N, 3) or, for a plate, (N, 2)."""
     from scipy.spatial import cKDTree
     a, b = (np.column_stack([p, np.zeros(len(p))]) if p.shape[1] == 2 else np.asarray(p, dtype=float)
             for p in (np.asarray(coarse_points, dtype=float), np.asarray(fine_points, dtype=float)))
@@ -78,10 +98,35 @@ def displacement_change(coarse_points, coarse, fine_points, fine, fine_triangles
     fine, coarse = np.asarray(fine, dtype=float), np.asarray(coarse, dtype=float)
     rigid_fine, rigid_coarse = _rigid(b, fine, _areas(b, np.asarray(fine_triangles)), a)
     size = lambda v: np.abs(v) if v.ndim == 1 else np.linalg.norm(v, axis=1)      # noqa: E731
-    largest = float(size(fine - rigid_fine).max())
-    if largest == 0.0:
-        return 0.0 if not np.any(coarse - rigid_coarse) else float("inf")
-    return float(size((coarse - rigid_coarse) - (fine[same] - rigid_fine[same])).max()) / largest
+
+    def change(u, v):
+        largest, difference = float(size(v).max()), float(size(u - v[same]).max())
+        return (difference / largest if largest else 0.0 if difference == 0.0 else float("inf")), \
+            max(largest, float(size(u).max()))
+    deformation, largest = change(coarse - rigid_coarse, fine - rigid_fine)
+    total, largest_total = change(coarse, fine)
+    return Change(deformation, total, largest, largest_total)
+
+
+def rounding_floor(mesh, inputs: dict) -> float:
+    """The displacement (m) below which a field is rounding: ``ROUNDING`` times what the loads would move the structure if
+    nothing held it in its plane: thermal strain times size, and the summed load over E t, the stiffest answer it has."""
+    points, triangles = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.triangles)
+    if points.shape[1] == 2:
+        points = np.column_stack([points, np.zeros(len(points))])
+    length = float(np.linalg.norm(np.ptp(points, axis=0)))
+    area = float(_areas(points, triangles).sum())
+    plies = inputs.get("layers") or []
+    if plies:
+        stiffness = sum(float(np.max(p.youngs_modulus)) * float(p.thickness) for p in plies)
+        expansion = max(float(np.max(np.abs(p.linear_expansion_coefficient))) if p.linear_expansion_coefficient is not None
+                        else 0.0 for p in plies)
+    else:
+        stiffness, expansion = inputs["youngs_modulus"] * inputs["thickness"], 0.0
+    load = area * (abs(inputs.get("gauge_pressure", 0.0)) + float(np.linalg.norm(inputs.get("traction", 0.0))))
+    load += sum(float(np.linalg.norm(f)) for f in (inputs.get("force") or {}).values())
+    heat = expansion * length * (abs(inputs.get("temperature_change", 0.0)) + length * abs(inputs.get("temperature_gradient", 0.0)))
+    return ROUNDING * (heat + load / stiffness)
 
 
 def largest_von_mises(solved, thickness: float) -> float:
@@ -126,55 +171,100 @@ def second_grid(counts, *, around: bool, on_vertices, triangle_limit: int) -> Se
 class MeshCheck:
     cells: tuple            # the document's grid
     second: SecondGrid
-    displacement_change: float
+    change: Change
+    floor: float            # displacements below it are rounding (m)
     stress_change: float | None
-    linear_only: bool
+    linear_only: bool       # the document computes failure, which is not repeated
     kind: str               # a key of SECONDS
     triangle_limit: int
     seconds: float
 
     @property
-    def large(self) -> bool:
-        return not self.displacement_change <= CHANGE_LIMIT
+    def judged(self) -> float:
+        """The change the limit is applied to: the larger of the two."""
+        return max(self.change.deformation, self.change.total)
 
-    def next_step(self) -> str:
+    @property
+    def verdict(self) -> str:
+        """``rounding`` (no displacement to compare), ``speaks_for_displacement``, ``not_shown`` or ``too_coarse``."""
+        if self.change.largest <= max(self.floor, ROUNDING * self.change.largest_total):
+            return "rounding"
+        if self.judged <= CHANGE_LIMIT:
+            return "speaks_for_displacement"
+        return "not_shown" if self.judged <= UNSURE_LIMIT else "too_coarse"
+
+    @property
+    def large(self) -> bool:
+        return self.verdict in ("not_shown", "too_coarse")
+
+    def next_grid(self) -> dict:
+        """The grid to try next with its estimated ``seconds`` and ``megabytes``, or the ``triangle_limit`` it exceeds."""
         nx, ny = (2 * n for n in self.cells)
         if 2 * nx * ny > self.triangle_limit:
+            return {"cells": [nx, ny], "triangle_limit": self.triangle_limit}
+        seconds, megabytes = estimate(self.kind, 2 * nx * ny)
+        return {"cells": [nx, ny], "seconds": seconds, "megabytes": megabytes}
+
+    def next_step(self) -> str:
+        step = self.next_grid()
+        nx, ny = step["cells"]
+        if "triangle_limit" in step:
             return (f"the next grid, {nx} x {ny} cells, is above the limit of {self.triangle_limit} triangles: solve a part of "
                     "the structure, or use galerkin directly")
-        seconds, megabytes = estimate(self.kind, 2 * nx * ny)
+        seconds, megabytes = step["seconds"], step["megabytes"]
         return (f"next, try mesh.subdivision_count [{nx}, {ny}] (estimated {_seconds(seconds)} and {_memory(megabytes)} for its "
                 "solve, one thread)")
+
+    def _stresses(self) -> str:
+        if self.stress_change is None:
+            return "stresses and reserve factors were not compared"
+        return f"the largest von Mises stress changed by {_percent(self.stress_change)} and is not judged"
 
     def statement(self) -> str:
         """The sentence of the summary, the log and the warning."""
         grid = lambda c: f"{c[0]} x {c[1]}"            # noqa: E731
-        coarse, fine = sorted((self.cells, self.second.cells))
-        text = (f"the displacement changed by {100 * self.displacement_change:.3g} % of its largest value between {grid(coarse)} "
-                f"and {grid(fine)} cells")
+        coarse, fine = (grid(c) for c in sorted((self.cells, self.second.cells)))
         own = grid(self.cells)
-        if not self.large:
-            return text + f"; that speaks for the {own} grid" + ("" if self.second.half else
-                                                                    ", whose own error is most of this change")
+        if self.verdict == "rounding":
+            return (f"no displacement to compare between {coarse} and {fine} cells: the largest, {self.change.largest:.2g} m, is "
+                    "rounding beside the loads; stresses and reserve factors were not compared")
+        text = (f"between {coarse} and {fine} cells the displacement changed by {_percent(self.change.deformation)} of its largest "
+                f"value after the closest rigid motion is taken out, and by {_percent(self.change.total)} with it left in "
+                f"(the {_percent(CHANGE_LIMIT)} limit is for the larger)")
+        if self.verdict == "speaks_for_displacement":
+            return (text + f": that speaks for the displacement on the {own} grid"
+                    + ("" if self.second.half else ", whose own error is most of this change") + f"; {self._stresses()}")
+        text += f": the {own} grid is not shown to be right"
+        if self.verdict == "too_coarse":
+            return text + f", the grids are too coarse to judge; {self._stresses()}; refine and check again: {self.next_step()}"
         if self.second.half:
-            return (text + f": the {own} grid is not shown to be right. The change is mostly the error of the {grid(coarse)} "
-                    f"grid, so {own} may still be good enough; {self.next_step()}")
-        return (text + f": the {own} grid is not shown to be right, and the change is mostly its own error; "
-                f"{self.next_step()}")
+            return (text + f". The change is mostly the error of the {coarse} grid, so {own} may still be good enough; "
+                    f"{self._stresses()}; {self.next_step()}")
+        return text + f", and the change is mostly its own error; {self._stresses()}; {self.next_step()}"
 
     def summary(self) -> dict:
         out = {"checked": True, "cells": list(self.cells), "second_cells": list(self.second.cells),
                "second_grid": "half" if self.second.half else "twice"}
         if self.second.reason:
             out["reason"] = self.second.reason
-        out["displacement_change"] = self.displacement_change
-        if self.stress_change is not None:
-            out["von_mises_stress_change"] = self.stress_change
+        out["verdict"] = self.verdict
+        if self.verdict != "rounding":
+            out["displacement_change"] = self.change.deformation
+            out["displacement_change_with_rigid_motion"] = self.change.total
+            out["displacement_change_limit"] = CHANGE_LIMIT
+            if self.stress_change is not None:
+                out["von_mises_stress_change"] = self.stress_change
         out["statement"] = self.statement()
+        if self.large:
+            out["next_step"] = self.next_grid()
         if self.linear_only:
             out["scope"] = "the linear solve only; failure and the ply-discount study are not repeated"
         out["solve_seconds"] = round(self.seconds, 6)
         return out
+
+
+def _percent(fraction) -> str:
+    return f"{float(f'{100 * fraction:.3g}'):g} %"
 
 
 def _seconds(s) -> str:
@@ -208,11 +298,11 @@ def run(doc, mesh, solved, inputs, grid: SecondGrid, *, solve, displacement, kin
     seconds = time.perf_counter() - start
     pair = [(mesh, solved), (other_mesh, other)]
     (coarse_mesh, coarse), (fine_mesh, fine) = pair[::-1] if grid.half else pair
-    change = displacement_change(coarse_mesh.nodes, displacement(coarse_mesh, coarse), fine_mesh.nodes,
-                                 displacement(fine_mesh, fine), fine_mesh.triangles)
+    change = compare(coarse_mesh.nodes, displacement(coarse_mesh, coarse), fine_mesh.nodes,
+                     displacement(fine_mesh, fine), fine_mesh.triangles)
     stress = None
     if "layers" not in inputs:
         a, b = (largest_von_mises(s, inputs["thickness"]) for s in (coarse, fine))
         stress = abs(a - b) / b if b else 0.0
     nx, ny = (int(n) for n in doc.si["mesh"]["subdivision_count"])
-    return MeshCheck((nx, ny), grid, change, stress, linear_only, kind, triangle_limit, seconds)
+    return MeshCheck((nx, ny), grid, change, rounding_floor(mesh, inputs), stress, linear_only, kind, triangle_limit, seconds)
