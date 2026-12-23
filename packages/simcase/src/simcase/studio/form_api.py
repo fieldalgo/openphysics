@@ -134,6 +134,9 @@ async def convert_route(request: Request):
             raise ValueError(f"at most {MAX_ITEMS} items per request ({len(body['items'])} here)")
     except ValueError as exc:
         return JSONResponse({"detail": str(exc)}, status_code=400, headers=NO_STORE)
+    except RecursionError:            # json.loads of a deeply nested body: unreadable, as the reader says it
+        return JSONResponse({"detail": "the request is not readable JSON: the JSON nesting is too deep"},
+                            status_code=400, headers=NO_STORE)
     return JSONResponse({"items": convert_items(body["items"])}, headers=NO_STORE)
 
 
