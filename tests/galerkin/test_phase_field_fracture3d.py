@@ -20,7 +20,8 @@ import galerkin.phase_field_fracture3d as pf3
 from galerkin.mesh3d import Mesh3D
 from galerkin.phase_field_fracture2d import energy_density as energy_density_2d
 from galerkin.phase_field_fracture3d import (PhaseFieldConvergenceError, PhaseFieldFracture3DResult,
-                                             PhaseFieldLoadStepWarning, PhaseFieldResolutionWarning,
+                                             PhaseFieldCrackClosureWarning, PhaseFieldLoadStepWarning,
+                                             PhaseFieldResolutionWarning,
                                              PhaseFieldStrengthWarning, _tensor,
                                              energy_density, solve_phase_field_fracture_3d, uniform_strength)
 from phase_field3d_meshes import E, GC, NU, bar, rollers
@@ -642,3 +643,81 @@ def test_with_no_residual_stiffness_a_cut_off_piece_is_named_when_newton_fails()
     with pytest.raises(PhaseFieldConvergenceError, match="a piece of .*residual_stiffness 0 leaves nothing"):
         _solve(mesh, prescribed_displacement=held, prescribed_damage={**crack, **band}, residual_stiffness=0.0,
                traction={"y1": (0.0, 1e5, 0.0)}, linear_solver="direct", load_factors=[1.0])
+
+
+# ------------------------------------------------------------------ the second planar review: R1, R2, K1
+def test_a_cut_off_piece_on_rollers_loaded_across_them_converges():
+    """R1: the piece above a through crack, on rollers at its top (uy = 0) and pressed across them by a traction
+    there, is in equilibrium through the rollers: the traction does no work on the motions they leave free."""
+    mesh, crack, size, upper, lower = _cut_block()
+    held = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0, ("y1", 1): 0.0}
+    r = _solve(mesh, prescribed_displacement=held, prescribed_damage=crack, traction={"y1": (0.0, -1e5, 0.0)},
+               load_factors=[1.0])
+    assert np.abs(r.displacement).max() < 1e-3 * size
+
+
+def test_with_no_residual_stiffness_a_crack_pressed_shut_converges_with_the_spectral_split():
+    """R1: with k = 0 a cut-off piece is judged by the share of k = 1e-6; a through crack pressed shut by a
+    traction carries the load in compression (spectral), so the step converges and the reaction equals it."""
+    mesh, crack, size = _through_cracked_block()
+    held = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0, ("x0", 0): 0.0, ("z0", 2): 0.0}
+    r = _solve(mesh, split="spectral", residual_stiffness=0.0, prescribed_displacement=held, prescribed_damage=crack,
+               traction={"y1": (0.0, -1e6, 0.0)}, load_factors=[1.0])
+    reaction = r.reaction_force_history[-1][mesh.boundary["y0"], 1].sum()
+    assert reaction == pytest.approx(1e6 * size * ELL, rel=1e-6)
+
+
+def test_uniform_at2_damage_before_the_peak_is_not_crack_growth(monkeypatch):
+    """R2: the crack area is the volume with mean d >= 0.5 over the band width, so the diffuse AT2 damage of a
+    homogeneous bar before its peak (d about 0.23 at 0.95 e_c) grows none, even with the threshold lowered to
+    (0.01 l)^2; past the peak (2 e_c, d 0.57) the whole bar counts."""
+    import galerkin.phase_field_fracture3d as pf3
+    monkeypatch.setattr(pf3, "JUMP_LENGTH", 0.01)
+    length = ELL / 2
+    mesh = bar(length, length / 2, 4, 2)
+    ec = _critical_strain("AT2")
+    kw = dict(model="AT2", poisson_ratio=0.0, residual_stiffness=0.0, prescribed_displacement=rollers(mesh, length))
+    assert not _load_step_warnings(mesh, kw, [0.95 * ec])
+    assert len(_load_step_warnings(mesh, kw, [2.0 * ec])) == 1
+
+
+def _pressed_block():
+    """A block 1 x 1 x 0.3 mm with an edge crack of 0.3 mm (two broken node layers), pressed 100 nm at its top; cells
+    of 0.1 mm and l = 0.4 mm for speed (the page's numbers are on cells of 0.05 mm, l = 0.2 mm)."""
+    from galerkin.mesh3d import box_mesh
+    mm = 1e-3
+    mesh = box_mesh(1 * mm, 1 * mm, 0.3 * mm, 10, 10, 3)
+    p = mesh.nodes
+    rows = np.isclose(p[:, 1], 0.5 * mm) | np.isclose(p[:, 1], 0.6 * mm)
+    crack = {int(i): 1.0 for i in np.flatnonzero(rows & (p[:, 0] <= 0.3 * mm + 1e-9 * mm))}
+    through = {int(i): 1.0 for i in np.flatnonzero(rows)}
+    return mesh, crack, through, dict(length_scale=0.4 * mm, model="AT1")
+
+
+def _closure_warnings(mesh, factors, **kw):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = _solve(mesh, load_factors=factors, **kw)
+    return r, [w.message for w in caught if issubclass(w.category, PhaseFieldCrackClosureWarning)]
+
+
+@pytest.mark.parametrize("split,warns", [("none", True), ("volumetric-deviatoric", True), ("spectral", False)])
+def test_a_closing_crack_warns_with_the_splits_that_lose_its_contact(split, warns):
+    """K1: the pressed edge crack warns with "none" and "volumetric-deviatoric", which lose the contact of the
+    closing crack, not with "spectral"."""
+    mesh, crack, _, base = _pressed_block()
+    press = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0, ("y1", 1): -100e-9}
+    _, found = _closure_warnings(mesh, [1.0], split=split, prescribed_displacement=press, prescribed_damage=crack,
+                                 **base)
+    assert bool(found) == warns
+    if warns:
+        assert found[0].step_indices == [0] and "compressed across the crack" in str(found[0])
+
+
+def test_a_crack_broken_through_and_unloaded_does_not_warn_of_closure():
+    mesh, _, through, base = _pressed_block()
+    pull = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0, ("y1", 0): 0.0, ("y1", 1): 100e-9, ("y1", 2): 0.0}
+    for split in ("none", "volumetric-deviatoric"):
+        _, found = _closure_warnings(mesh, [1.0, 0.0], split=split, prescribed_displacement=pull,
+                                     prescribed_damage=through, **base)
+        assert not found
