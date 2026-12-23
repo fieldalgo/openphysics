@@ -867,3 +867,35 @@ def test_a_symmetric_held_cavity_has_no_plain_balance_warning():
     _mesh, result = cases.cavity(2, 1e5)
     assert result.plain_energy_balance <= 1e-12
     assert not [w for w in result.warnings if w.startswith(PLAIN)]
+
+
+def _flux_heated_through_flow(n, level, peak):
+    """The flux-heated air cube of the plain-balance test with a weak through-flow: z0 an inlet (profile with
+    ``peak`` m/s, held at ``level``), z1 open, x1 held at ``level``; every temperature measured from ``level``."""
+    a, L = AIR, 0.02
+    nu, alpha = a["mu"] / a["rho"], a["k"] / (a["rho"] * a["cp"])
+    g = 1e5 * nu * alpha / (a["beta"] * 10.0 * L ** 3)
+
+    def profile(x):
+        w = 16 * x[:, 0] * (L - x[:, 0]) * x[:, 1] * (L - x[:, 1]) / L ** 4
+        return np.stack([0 * w, 0 * w, peak * w], axis=1)
+    velocity = {t: (0.0, 0.0, 0.0) for t in ("x0", "x1", "y0", "y1")}
+    velocity["z0"] = profile
+    return solve_buoyant_flow_3d(
+        cases.cube(n, size=(L, L, L)), fluid_regions="fluid", mass_density=a["rho"], dynamic_viscosity=a["mu"],
+        thermal_conductivity=a["k"], volumetric_heat_capacity=a["rho"] * a["cp"],
+        isobaric_expansion_coefficient=a["beta"], reference_temperature=level,
+        gravitational_acceleration=(0.0, 0.0, -g), prescribed_velocity=velocity,
+        prescribed_temperature={"x1": level, "z0": level}, inward_heat_flux={"x0": a["k"] * 10.0 / L})
+
+
+@pytest.mark.parametrize("n, peak", [(2, 0.01), (2, 0.05), (4, 0.01)])
+def test_the_plain_balance_does_not_depend_on_the_zero_of_temperature(n, peak):
+    zero, room = _flux_heated_through_flow(n, 0.0, peak), _flux_heated_through_flow(n, 300.0, peak)
+    print(f"n = {n}, peak {peak}: plain {zero.plain_energy_balance:.4g} at 0 K, {room.plain_energy_balance:.4g} at "
+          f"300 K; relative {zero.relative_energy_balance:.3g}, {room.relative_energy_balance:.3g}")
+    assert abs(room.plain_energy_balance - zero.plain_energy_balance) <= 1e-6 * zero.plain_energy_balance
+    assert abs(room.relative_energy_balance - zero.relative_energy_balance) <= 1e-6 + 1e-6 * zero.relative_energy_balance
+    for r in (zero, room):
+        assert [w for w in r.warnings if w.startswith(PLAIN)]
+
