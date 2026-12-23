@@ -10,14 +10,15 @@ result, and the solvers do not call it.
 ```python
 import numpy as np
 from galerkin.elasticity import solve_elasticity
-from galerkin.large_deflection import large_deflection_ratio
+from galerkin.large_deflection import estimate_large_deflection
 from galerkin.mesh import rectangle_mesh
 
 mesh = rectangle_mesh(0.1, 0.005, 80, 4)                                    # clamped at both ends
 held = {(int(k), c): 0.0 for side in ("left", "right") for k in np.unique(mesh.boundary_edges[side]) for c in (0, 1)}
 steel = {"youngs_modulus": 200e9, "poisson_ratio": 0.3}
 result = solve_elasticity(mesh, plane="stress", prescribed_displacement=held, traction={"top": (0.0, -60e6)}, **steel)
-large_deflection_ratio(mesh, result.displacement, plane="stress", prescribed_displacement=held, **steel)       # 0.69
+found = estimate_large_deflection(mesh, result.displacement, plane="stress", prescribed_displacement=held, **steel)
+found.ratio, found.second_solve                                             # 0.69, True
 ```
 
 The true deflection is about 0.69 of the linear one, which is 1.27 thicknesses. On a `Mesh3D` give no `plane`. Linear cells,
@@ -37,9 +38,13 @@ a − 1 + 3 C3 a² + 2 K4 a³ = 0
 and the first positive root a is the ratio: large-deformation over linear deflection. `inf` means that no root was found. This is the
 initial post-buckling expansion (Koiter, 1945) about the unloaded state, with no fitted constant.
 
-The second solve is skipped, and 1.0 returned, while 3|C3| + 2(∫ η·D·η / U + C3²) is below 0.1; those numbers are known without it. So
-compact bodies and small deflections cost about 4 % of the solve, and a slender body that deflects by roughly a third of
-its thickness or more costs about as much again as the first solve.
+The second solve is skipped, and 1.0 returned, while 3|C3| + 2(∫ η·D·η / U + C3²) is below 0.1, numbers known without it, or while the
+largest deflection is below a third of the mean thickness 2 volume/surface. So compact bodies and small deflections cost
+about 4 % of the solve, and a slender body that deflects further costs about as much again as the first solve. Above 300,000
+displacement unknowns the second solve is not made and `ratio` is `None`.
+
+Documents add the time to `timing.wall_time` of the summary as `large_deflection_check`, with a line in the log, and report
+`W-SMALL-STRAIN` when the check was needed and not made. They do not run it when the rotation or strain is reported already.
 
 ## Validation
 
