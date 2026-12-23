@@ -928,10 +928,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # until then.
     # W-RESOLUTION of mechanics.phase_field_fracture2d (a mesh or a damaged triangle longer than half the length
     # scale): 101 and 31 until then.
-    assert len(codes) == 102
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 51
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 32
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
+    # E-CAPILLARY-TIME-STEP, W-CAPILLARY-TIME-STEP, W-INTERFACE-BAND, W-INTERFACE-PIECES, W-MASS-LOSS and
+    # I-DEFAULT-WALL of flow.two_phase2d: 102, 51, 32 and 19 until then.
+    assert len(codes) == 108
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 36
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 20
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1434,6 +1436,10 @@ EXPLICIT_DYNAMICS_OUTPUT_ONLY = {"linear_momentum": "kg m/s", "angular_momentum"
 #: the outputs of galerkin's transient Navier-Stokes engines and simcase's transient flow documents: the force a
 #: flow exerts on a boundary with a prescribed velocity, per depth in 2D
 TRANSIENT_FLOW_OUTPUT_ONLY = {"wall_force": "N", "wall_force_per_depth": "N/m"}
+#: simcase's flow.two_phase2d documents: the inside phase's circularity, area change, mean and rise velocity, mass
+#: per depth and the pressure jump across the interface (results)
+TWO_PHASE_DOCUMENT_OUTPUT_ONLY = {"circularity": "1", "relative_area_change": "1", "mean_velocity": "m/s",
+                                  "rise_velocity": "m/s", "mass_per_depth": "kg/m", "pressure_jump": "Pa"}
 #: the registry additions of explicit-dynamics contact: the penalty and friction energies and the work of the rigid
 #: surfaces (results) and the penalty factor (api)
 EXPLICIT_CONTACT_MENUS = {"contact_energy": ("mJ", "J", "kJ"), "frictional_dissipated_energy": ("mJ", "J", "kJ"),
@@ -1652,7 +1658,7 @@ def test_r11_every_menu_equals_the_design_table():
               TRANSIENT_EDDY3D_MENUS, TRANSIENT_EDDY3D_OUTPUT_ONLY, PHASE_CHANGE_DOCUMENT_MENUS, FSI_MENUS,
               EXPLICIT_DOCUMENT_MENUS, COMPRESSIBLE_FLOW_MENUS,
               EXPLICIT_CONTACT_CAP_MENUS,
-               PHASE_FIELD_MENUS, PHASE_FIELD_OUTPUT_ONLY)
+               PHASE_FIELD_MENUS, PHASE_FIELD_OUTPUT_ONLY, TWO_PHASE_DOCUMENT_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1694,7 +1700,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
                        **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY,
-                       **TRANSIENT_EDDY3D_OUTPUT_ONLY, **PHASE_FIELD_OUTPUT_ONLY}.items():
+                       **TRANSIENT_EDDY3D_OUTPUT_ONLY, **PHASE_FIELD_OUTPUT_ONLY,
+                       **TWO_PHASE_DOCUMENT_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2127,7 +2134,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.level_set adds level_set (api, result; initial_ role), surface_tension and advection_velocity (api):
     # 475 and 628 until then.
     assert units.quantity("level_set").places == ("api", "result")
-    assert units.quantity("surface_tension").places == ("api",)
+    assert units.quantity("surface_tension").places == ("document", "api")   # document since flow.two_phase2d
     assert "api" in units.quantity("advection_velocity").places   # document too since species.transport2d
     # galerkin.topology_optimization3d's MMA step adds optimality_residual (output) and optimality_tolerance
     # (api): 478 and 632 until then.
@@ -2283,7 +2290,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("length_scale", "residual_stiffness", "damage_tolerance", "energy_tolerance",
                  "staggered_iteration_limit"):
         assert "document" in units.quantity(name).places, name
-    assert len(units._ENTRIES) == 634 and len(names) == 821
+    # simcase's flow.two_phase2d documents add circularity, relative_area_change, mean_velocity, rise_velocity,
+    # mass_per_depth and pressure_jump (results) and the document place of surface_tension: 634 and 821 until then.
+    for name in TWO_PHASE_DOCUMENT_OUTPUT_ONLY:
+        assert units.quantity(name).places == ("result",), name
+    assert len(units._ENTRIES) == 640 and len(names) == 827
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

@@ -216,6 +216,7 @@
   "E-EXPRESSION-KIND": {"severity": "error", "en": "An expression of the wrong kind in a slot.", "ko": "자리와 맞지 않는 종류의 식."},
   "E-SELECTION-UNKNOWN": {"severity": "error", "en": "Unknown selection name.", "ko": "알 수 없는 선택 이름."},
   "E-PATH-STOPPED": {"severity": "error", "en": "A load path stopped before its last load factor; the converged part is kept with the error.", "ko": "하중 경로가 마지막 하중 계수 전에 멈춤. 수렴한 부분은 오류와 함께 남음."},
+  "E-CAPILLARY-TIME-STEP": {"severity": "error", "en": "A time step above the explicit capillary bound sqrt(rho_mean h^3 / (2 pi sigma)): spurious currents would grow without bound; the run is refused before the solve.", "ko": "명시적 모세관 한계 sqrt(rho_mean h^3 / (2 pi sigma))를 넘는 시간 간격: 가짜 유동이 한없이 자라므로 풀기 전에 실행을 거부함.", "raised_by": ["simcase.two_phase2d"]},
   "W-P1-LOCKING": {"severity": "warning", "en": "Linear tetrahedra under large isochoric plastic flow lock; the result can be far too stiff.", "ko": "큰 등적 소성 흐름에서 선형 사면체가 잠김. 결과가 크게 지나치게 뻣뻣할 수 있음."},
   "E-ABSOLUTE-AS-LOAD": {"severity": "error", "en": "An absolute pressure used as a mechanical load.", "ko": "절대 압력을 기계 하중으로 씀.", "raised_by": ["physmat.units"]},
   "E-LIBRARY-UNKNOWN": {"severity": "error", "en": "Unknown library material.", "ko": "알 수 없는 라이브러리 재료."},
@@ -255,6 +256,10 @@
   "W-CELL-PECLET-P1-SUPG": {"severity": "warning", "en": "A cell Peclet number above 1 with P1 and SUPG: accuracy is lost where the temperature has curvature.", "ko": "P1과 SUPG에서 셀 Péclet 수가 1을 넘음: 온도가 휘는 곳에서 정확도를 잃음.", "raised_by": ["simcase.conjugate_heat2d", "simcase.conjugate_heat3d"]},
   "W-ENERGY-BALANCE": {"severity": "warning", "en": "The heat entering and leaving disagree by more than 1e-2 of the largest term: solve again on a finer mesh and compare.", "ko": "들어오고 나가는 열이 가장 큰 항의 1e-2보다 더 어긋남: 더 고운 메시로 다시 풀어 비교하세요.", "raised_by": ["simcase.conjugate_heat2d", "simcase.conjugate_heat3d"]},
   "W-BACKFLOW-TEMPERATURE": {"severity": "warning", "en": "Fluid enters through a boundary without a prescribed temperature.", "ko": "지정 온도가 없는 경계로 유체가 들어옴.", "raised_by": ["simcase.conjugate_heat2d", "simcase.conjugate_heat3d"]},
+  "W-CAPILLARY-TIME-STEP": {"severity": "warning", "en": "A time step above the explicit capillary bound, run on request or with the semi-implicit surface tension: spurious currents may grow.", "ko": "요청에 따라 또는 반암시적 표면장력으로 명시적 모세관 한계를 넘는 시간 간격을 실행함: 가짜 유동이 자랄 수 있음.", "raised_by": ["simcase.two_phase2d"]},
+  "W-INTERFACE-BAND": {"severity": "warning", "en": "Three interface thicknesses exceed the inner radius of the thinnest inside piece: the drop is too small or too thin for the mesh.", "ko": "경계면 두께의 세 배가 가장 얇은 안쪽 조각의 내접 반지름을 넘음: 메시에 비해 방울이 너무 작거나 얇음.", "raised_by": ["simcase.two_phase2d"]},
+  "W-INTERFACE-PIECES": {"severity": "warning", "en": "The number of connected inside pieces changed between two output instants: pieces merged or vanished.", "ko": "두 출력 시각 사이에 이어진 안쪽 조각의 수가 바뀜: 조각이 합쳐지거나 사라짐.", "raised_by": ["simcase.two_phase2d"]},
+  "W-MASS-LOSS": {"severity": "warning", "en": "The inside phase's area changed by more than 1e-2 of its initial area at some study instant: its mass is not conserved.", "ko": "어떤 해석 시각에 안쪽 상의 면적이 처음 면적의 1e-2보다 더 변함: 질량이 보존되지 않음.", "raised_by": ["simcase.two_phase2d"]},
   "W-MAGNITUDE": {"severity": "warning", "en": "The value is outside the quantity's plausibility band.", "ko": "값이 물리량의 타당 범위를 벗어남.", "raised_by": ["physmat.units"]},
   "W-GEOMETRY-SCALE": {"severity": "warning", "en": "The geometry scale looks wrong.", "ko": "형상 축척이 이상해 보임."},
   "W-DEPTH-RATIO": {"severity": "warning", "en": "Depth over in-plane size is outside the usual range.", "ko": "깊이와 면내 크기의 비가 흔한 범위를 벗어남."},
@@ -281,6 +286,7 @@
   "I-PM-ROUNDING": {"severity": "info", "en": "A geometry value moved by less than 1e-3 pm onto the pm grid.", "ko": "형상 값이 pm 격자로 1e-3 pm 미만 옮겨짐.", "raised_by": ["physmat.units"]},
   "I-VERTEX-SNAPPED": {"severity": "info", "en": "A mesher dropped or merged an input vertex.", "ko": "메셔가 입력 꼭짓점을 버리거나 합침."},
   "I-DEFAULT-BOUNDARY": {"severity": "info", "en": "An omitted boundary gets the physics' natural condition.", "ko": "생략된 경계에 물리의 자연 조건을 씀."},
+  "I-DEFAULT-WALL": {"severity": "info", "en": "An omitted boundary is a no-slip wall (velocity 0).", "ko": "생략된 경계를 미끄럼 없는 벽(속도 0)으로 씀.", "raised_by": ["simcase.two_phase2d"]},
   "I-UNUSED-PROPERTY": {"severity": "info", "en": "A material property that no physics in the run reads.", "ko": "실행의 어떤 물리도 읽지 않는 재료 물성."},
   "I-NODE-ON-MEMBER": {"severity": "info", "en": "A frame node lies on a member that it is not an end of: the member does not connect to it.", "ko": "골조 절점이 끝점이 아닌 부재 위에 놓임: 부재는 그 절점과 이어지지 않음."},
   "I-DATUM-ASSUMED": {"severity": "info", "en": "A library datum is assumed.", "ko": "라이브러리 기준 조건을 가정함."},
@@ -648,7 +654,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api"],
    "description": {"en": "Surface tension coefficient of an interface between two fluids.", "ko": "두 유체 사이 경계면의 표면장력 계수."}
   },
   "heat_capacity_ratio": {
@@ -3894,6 +3900,72 @@
    "places": ["result"],
    "sign": {"wall_force_per_depth": {"en": "Force the fluid exerts on the boundary: minus the consistent reactions of its prescribed velocity; a component is positive along its axis.", "ko": "유체가 경계에 가하는 힘: 규정 속도의 일관 반력에 음수를 곱한 값. 성분은 축 방향이 양수."}},
    "description": {"en": "Force per metre of depth a planar flow exerts on a boundary with a prescribed velocity (output).", "ko": "평면 유동이 규정 속도 경계에 가하는 깊이 1 m당 힘(출력)."}
+  },
+  "circularity": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "The perimeter of the circle of equal area over the length of an interface's zero contour (output).", "ko": "같은 면적인 원의 둘레를 경계면 0 등고선의 길이로 나눈 값(출력)."}
+  },
+  "relative_area_change": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "The change of the inside phase's area since the first instant, over that first area (output).", "ko": "첫 시각 이후 안쪽 상 면적의 변화를 첫 면적으로 나눈 값(출력)."}
+  },
+  "mean_velocity": {
+   "dimension": {"L": 1, "T": -1},
+   "unit": "m/s",
+   "menu": ["m/s"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "The velocity averaged over the inside phase of a two-phase flow, int_inside u / area (output).", "ko": "2상 유동의 안쪽 상에서 평균한 속도, int_inside u / 면적(출력)."}
+  },
+  "rise_velocity": {
+   "dimension": {"L": 1, "T": -1},
+   "unit": "m/s",
+   "menu": ["m/s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "The inside phase's mean velocity against gravity, mean_velocity . (-g / |g|) (output).", "ko": "중력 반대 방향의 안쪽 상 평균 속도, mean_velocity . (-g / |g|)(출력)."}
+  },
+  "mass_per_depth": {
+   "dimension": {"M": 1, "L": -1},
+   "unit": "kg/m",
+   "menu": ["kg/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Mass per metre of depth: the inside phase's density times its area (output).", "ko": "깊이 1 m당 질량: 안쪽 상의 밀도와 면적의 곱(출력)."}
+  },
+  "pressure_jump": {
+   "dimension": {"M": 1, "L": -1, "T": -2},
+   "unit": "Pa",
+   "menu": ["Pa"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "The mean pressure inside a two-phase interface minus the mean pressure outside it, away from the interface (output).", "ko": "경계면에서 떨어진 곳에서 2상 경계면 안쪽의 평균 압력에서 바깥쪽 평균 압력을 뺀 값(출력)."}
   },
   "applied_force": {
    "dimension": {"M": 1, "L": 1, "T": -2},
