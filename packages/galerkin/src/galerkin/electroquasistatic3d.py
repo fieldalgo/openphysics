@@ -63,6 +63,10 @@ class TransientElectroquasistatic3DResult(ResultSurface):
     current from each conductor into the body at each instant (the displacement current is not in it);
     joule_power (S,) W, ``int sigma |E|^2``; stored_energy (S,) J, ``1/2 int eps0 eps_r |E|^2``.
     Rates are over the whole body. Arrays are read-only. ``.units`` maps every quantity field to its SI unit.
+
+    Metal has not settled at the first instants: do not use joule_power at index 0 when the model holds metal,
+    nor current at indices 0 and 1 for a conductor that touches it. Take the total current from the
+    differences of charge and sum the loss from index 1.
     """
 
     time: np.ndarray
