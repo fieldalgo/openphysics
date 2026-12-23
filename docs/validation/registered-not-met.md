@@ -1093,6 +1093,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "a very poor wall is not the same discretisation as no wall"
   - **Next action:** "Leave out a wall that insulates, or give it 0."
   - **Impact:** Liquid-metal flow in a magnetic field (2D and 3D): not established: "**2.7e-4, NOT MET**"
+- **Item** ([A duct that leaves a magnet (3D)](../packages/galerkin/mhd.md#a-duct-that-leaves-a-magnet-3d)): Gate: T2; Case: The same at Ha 50 on the registered 10 cells; Measured: **9.1e-3, NOT MET**; 4.3e-3 with 12 cells; Limit: 5e-3
+  - **Cause:** "by an error two to three Hartmann layers from the wall"
+  - **Next action:** "Put two more cells between the wall and the middle where such velocities matter (four for the insulating duct)."
+  - **Impact:** Liquid-metal flow in a magnetic field (2D and 3D): not established: "**9.1e-3, NOT MET**"
+- **Item** ([A duct that leaves a magnet (3D)](../packages/galerkin/mhd.md#a-duct-that-leaves-a-magnet-3d)): Gate: T3; Case: Its velocity; Measured: **1.1e-2, NOT MET**; 5.1e-3 with 12 cells, 3.3e-3 with 14; Limit: 5e-3
+  - **Cause:** "by an error two to three Hartmann layers from the wall"
+  - **Next action:** "Put two more cells between the wall and the middle where such velocities matter (four for the insulating duct)."
+  - **Impact:** Liquid-metal flow in a magnetic field (2D and 3D): not established: "**1.1e-2, NOT MET**"
 
 ### [mindlin_plate.md](../packages/galerkin/mindlin_plate.md)
 

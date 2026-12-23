@@ -29,7 +29,8 @@ from .quadratic_mesh3d import QuadraticMesh3D
 
 __all__ = ["MhdConvergenceError", "MhdFlow3DResult", "MhdLayerWarning", "MhdWallWarning", "solve_mhd_flow_3d"]
 
-MAX_UNKNOWNS = 100_000
+#: measured at this size: 8.8 GB for a cube, 7.6 GB for a long duct; 1.48e5 unknowns did not fit in 14.5 GB
+MAX_UNKNOWNS = 120_000
 #: the rule of the coupling terms (degree 7): exact for a field that is linear in space
 POINTS, WEIGHTS = _stokes.duffy(4)
 
@@ -92,6 +93,11 @@ def _field(value, points):
     return np.broadcast_to(out, flat.shape).reshape(points.shape)
 
 
+def _rows(faces, triangles):
+    """(F,) the rows in ``faces`` of vertex triples (F, 3)."""
+    return np.array([faces.lookup[tuple(face)] for face in np.sort(triangles, axis=1).tolist()], dtype=int)
+
+
 def _layers(mesh, faces, setup, field, conductivity):
     """The layer counts of the walls: exterior faces with the whole velocity prescribed and none through them."""
     linear, problem = mesh.linear_mesh, setup.problem
@@ -102,7 +108,9 @@ def _layers(mesh, faces, setup, field, conductivity):
     corners = linear.nodes[triangles]
     normal = np.cross(corners[:, 1]-corners[:, 0], corners[:, 2]-corners[:, 0])
     normal /= np.linalg.norm(normal, axis=1)[:, None]
-    wall = np.flatnonzero(held.reshape(-1, 3).all(axis=1)[lifted].all(axis=1))
+    planes = np.isin(faces.cell_faces, _rows(faces, setup.planes[:, :3]))
+    wall = np.flatnonzero(held.reshape(-1, 3).all(axis=1)[lifted].all(axis=1)
+                          & ~np.isin(_rows(faces, triangles), _rows(faces, setup.planes[:, :3])))
     wall = wall[impermeable(setup.u.reshape(-1, 3)[lifted[wall]], normal[wall])]
     triangles, corners, normal = triangles[wall], corners[wall], normal[wall]
     names = {}
@@ -113,7 +121,7 @@ def _layers(mesh, faces, setup, field, conductivity):
     owner = faces.owner[np.array([faces.lookup[key] for key in keys], dtype=int)]
     return count_layers(linear.nodes, np.asarray(linear.tets), [names.get(key, "(untagged)") for key in keys],
                         triangles, normal, owner, _field(field, corners.mean(axis=1)),
-                        problem.viscosity[owner], conductivity[owner])
+                        problem.viscosity[owner], conductivity[owner], planes=planes if len(setup.planes) else None)
 
 
 def _sheets(linear, electric, trace, conductance):
@@ -132,7 +140,7 @@ def _sheets(linear, electric, trace, conductance):
 
 def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, magnetic_flux_density,
            prescribed_velocity, traction, body_force_density, prescribed_electric_potential, floating_electrodes,
-           initial_velocity, wall_sheet_conductance=None, impressed_field=None, wall_source=None):
+           initial_velocity, velocity_symmetry=(), wall_sheet_conductance=None, impressed_field=None, wall_source=None):
     """(mesh, setup, flow, electric, field, layers, solution) for ``solve_mhd_flow_3d`` and the tests.
 
     ``impressed_field``, a callback of (n, 3) points, is a source in Ohm's law in V/m, and
@@ -155,7 +163,8 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
     conductivity = region_property(linear, electrical_conductivity, "electrical_conductivity", positive=False)
     if np.any(conductivity < 0) or (np.any(conductivity == 0) and np.any(conductivity > 0)):
         raise ValueError("electrical_conductivity must be > 0 in every region, or 0 everywhere")
-    setup = _stokes.Setup(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density)
+    setup = _stokes.Setup(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density,
+                          velocity_symmetry)
     system, problem = _flow.System(setup, density), setup.problem
     inertia = bool(np.any(density > 0))
     flow = FlowSystem(problem.A, problem.B, setup.load, setup.u, setup.free, problem.mean, setup.enclosed,
@@ -179,6 +188,10 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
     electrodes = read_electrodes(prescribed_electric_potential, floating_electrodes, faces_of)
     walls = read_walls(wall_sheet_conductance, electrodes, faces_of,
                        wall_scale(linear.nodes, linear.tets, conductivity))
+    planes = _rows(faces, setup.planes[:, :3])
+    for tag in wall_sheet_conductance or {}:
+        if np.any(np.isin(faces_of(tag, "wall_sheet_conductance"), planes)):
+            raise ValueError(f"wall_sheet_conductance {tag!r} has a face on a plane of velocity_symmetry")
     points = np.einsum("qk,tkd->tqd", POINTS, linear.nodes[linear.tets])
     field = _field(magnetic_flux_density, points)
     conducting = np.any(conductivity > 0)
@@ -210,8 +223,8 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
 
 def solve_mhd_flow_3d(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, magnetic_flux_density,
                       prescribed_velocity=None, traction=None, body_force_density=None, wall_sheet_conductance=None,
-                      prescribed_electric_potential=None, floating_electrodes=(), initial_velocity=None
-                      ) -> MhdFlow3DResult:
+                      prescribed_electric_potential=None, floating_electrodes=(), velocity_symmetry=(),
+                      initial_velocity=None) -> MhdFlow3DResult:
     """Solve the steady flow and the current on a Mesh3D (lifted to P2) or a QuadraticMesh3D in metres, in SI.
 
     mass_density (>= 0; 0 leaves out inertia), dynamic_viscosity, prescribed_velocity, traction, body_force_density: as
@@ -225,10 +238,14 @@ def solve_mhd_flow_3d(mesh, *, mass_density, dynamic_viscosity, electrical_condu
     prescribed_electric_potential: {face tag: V} of perfect conductors, a number or a callback of (n, 3) points.
     floating_electrodes: groups of face tags, each group one perfect conductor without net current. Every other exterior
         face insulates, inlets and outlets included.
+    velocity_symmetry: face tags on planes normal to x, y or z where no flow crosses and no tangential traction acts,
+        instead of a wall. The electric condition of the plane is separate and not checked: none where the field crosses
+        it, ``prescribed_electric_potential`` 0 where the field lies along it. Flow rates, currents and powers are those
+        of the modelled part.
     initial_velocity: (N + E, 3) m/s as ``MhdFlow3DResult.velocity``, or None to start from the flow without inertia.
 
     Raises MhdConvergenceError when Picard then Newton do not reach a normalized residual of 1e-12, TypeError for text
-    and for JAX or PyTorch values, ValueError for other bad input and above 100,000 unknowns; ``MhdLayerWarning`` names
+    and for JAX or PyTorch values, ValueError for other bad input and above 120,000 unknowns; ``MhdLayerWarning`` names
     walls with too few cells, ``MhdWallWarning`` one that joins electrodes and conducts too well for the arithmetic.
     """
     mesh, setup, flow, electric, field, layers, (u, p, trace, history) = _solve(
@@ -236,7 +253,8 @@ def solve_mhd_flow_3d(mesh, *, mass_density, dynamic_viscosity, electrical_condu
         electrical_conductivity=electrical_conductivity, magnetic_flux_density=magnetic_flux_density,
         prescribed_velocity=prescribed_velocity, traction=traction, body_force_density=body_force_density,
         prescribed_electric_potential=prescribed_electric_potential, floating_electrodes=floating_electrodes,
-        initial_velocity=initial_velocity, wall_sheet_conductance=wall_sheet_conductance)
+        initial_velocity=initial_velocity, velocity_symmetry=velocity_symmetry,
+        wall_sheet_conductance=wall_sheet_conductance)
     volumes = setup.problem.volumes
     current, potential = electric.current(u, trace), electric.potential(u, trace)
     if not electric.grounded:

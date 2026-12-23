@@ -221,6 +221,8 @@
   "tests/galerkin/test_maxwell3d_pml.py::test_w3_w4_order_two_m6": 36.0,
   "tests/galerkin/test_maxwell3d_symmetric_factor.py::test_p3_p4_an_injected_failure_falls_back_to_partial_pivoting[radiation3d PML 0.8 m-residual]": 43.6,
   "tests/galerkin/test_maxwell3d_symmetric_factor.py::test_p3_p4_an_injected_failure_falls_back_to_partial_pivoting[radiation3d PML 0.8 m-zero pivot]": 40.2,
+  "tests/galerkin/test_mhd3d_symmetry.py::test_t4_a_duct_leaves_a_magnet[0.0-6]": 32.4,
+  "tests/galerkin/test_mhd3d_symmetry.py::test_t4_a_duct_leaves_a_magnet[0.1-6]": 40.1,
   "tests/galerkin/test_mhd_flow.py::test_f6_the_registered_3d_ducts[False]": 44.7,
   "tests/galerkin/test_mhd_flow.py::test_f6_the_registered_3d_ducts[True]": 42.1,
   "tests/galerkin/test_mhd_flow.py::test_w4_the_registered_3d_ducts_with_walls[walls0]": 54.4,
