@@ -112,3 +112,30 @@ test('a material, a source and a wall whose names have dots open their settings'
  for(const [row,form] of [['materials.Al 6061.T6','data-mag-material="Al 6061.T6"'],['conductors.bar.1','data-mag-drive="bar.1"'],['walls.side.left','data-mag-wall="side.left"']]){
   p.select(row);assert.ok(p.$('inspector').innerHTML.includes(form),row);}
 });
+
+test('the graphs against frequency run from low to high, whatever order the document lists',()=>{
+ const r=structuredClone(json('studio_session_fixtures/magnetics2d-harmonic.json')['core loss']),b=Buffer.from(r.instants,'base64'),[low,high]=[b.readDoubleLE(0),b.readDoubleLE(8)];
+ assert.ok(low<high);const before=M.seriesOf(r)[0];
+ b.writeDoubleLE(high,0);b.writeDoubleLE(low,8);r.instants=b.toString('base64');
+ for(const s of M.seriesOf(r))for(const line of Object.values(s.lines))assert.deepEqual(line.map(p=>p[0]),[low,high]);
+ const [line]=Object.values(M.seriesOf(r)[0].lines),[was]=Object.values(before.lines);
+ assert.deepEqual(line.map(p=>p[1]),was.map(p=>p[1]).reverse());                 // each value stays at its frequency
+ assert.deepEqual(M.menuOf(r).entries.map(e=>e.value),[high,low]);                    // the menu keeps the document's order
+});
+
+test('in Korean every text the page writes has its Korean: rows, forms, notes, values, menus and messages',async()=>{
+ const {korean}=await import(DIR+'workspace-cad-ko.mjs'),{TEMPLATES}=await import(DIR+'workspace-magnetics2d-ko.mjs');
+ for(const [en,ko] of TEMPLATES)assert.deepEqual([...ko.matchAll(/\{\w+\}/g)].map(m=>m[0]).sort(),[...en.matchAll(/\{\w+\}/g)].map(m=>m[0]).sort(),en);
+ const says=(text,want)=>assert.equal(korean(text),want);
+ says('Run 2 complete: Eddy currents in time, 26 of 201 instants keep field maps (every 8).','Run 2 완료: 시간 영역 와전류. 시각 201개 중 26개가 장을 남깁니다(8개마다).');
+ says('|B|, largest in a period (T)','|B|, 한 주기의 최댓값 (T)');says('Sine current 1 A, 2 kHz (region a)','사인 전류 1 A, 2 kHz (영역 a)');
+ says('current 200 A ∠ 60 deg (region b)','전류 200 A ∠ 60 deg (영역 b)');says('Materials: Al 6061.T6','재료: Al 6061.T6');
+ const {titles}={titles:json('../../packages/simcase/src/simcase/studio/static/magnetics2d-examples.json').map(x=>x.title)};for(const t of titles)assert.match(korean(t),/[가-힣]/,t);
+ const names=/^[^A-Za-z]*$|^(?:[\d.e+-]+ )?[\w/().,^ …·∠μσ=:-]*$/;
+ const english=text=>/[A-Za-z]{3}/.test(text)&&!/[가-힣]/.test(korean(text))&&!names.test(text)&&!/^[\d.e+-]+ Ohm\/m$/.test(text);
+ for(const [name,r] of Object.entries(json('studio_session_fixtures/magnetics2d-harmonic.json'))){
+  const p=page();p.view.open(r.document,{runs:[r]});await p.pass();
+  const texts=()=>['tree','inspector','canvas'].flatMap(id=>p.$(id).innerHTML.replace(/<svg[\s\S]*?<\/svg>|<section[^>]*translate="no"[\s\S]*?<\/section>/g,'').split(/<[^>]*>/).map(t=>unescape(t).trim()).filter(Boolean));
+  for(const [row] of M.treeRows(r.document)){p.select(row);for(const text of texts())assert.ok(!english(text),`${name}, ${row}: ${text}`);}
+ }
+});
