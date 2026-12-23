@@ -713,7 +713,7 @@ and over all bodies before and after the rescale, with both relative errors agai
 transient or coupled run adds how many transfers it made and the largest distance and errors over all of
 them, the values shown being the last transfer's. The maps kept on another mesh (the potential on a
 Joule run's electric mesh, the temperature on a thermo-structural run's heat mesh) have their own map
-list. A run on one mesh shows none of this.
+list. A map chosen there is drawn in the Graphics view under the result header, as a study map is. A run on one mesh shows none of this.
 
 **What a run reused.** When the server reused stages of an earlier run ([stage 7d-2](cad_stage7d2.md)),
 the run's time is followed by one line, for example "Reused 2 stages (took 91.5 s when computed) ·
@@ -924,7 +924,8 @@ the document and every record exactly.
 *Compare with…* the earlier runs of the same kind of study. The table gives every summary value of the
 two runs with its unit and the difference, this run minus the other. When both runs keep their field
 maps on the same mesh, a difference map of the temperature, the potential or the von Mises stress is
-drawn on the surface over a range symmetric about 0 (red where this run is higher); on different meshes,
+drawn on the surface over a range symmetric about 0 (red where this run is higher), in the Graphics view under
+the result header (*Run 2 − run 1 · Temperature*); on different meshes,
 or without maps, Studio says why and shows the table only.
 
 **Exports.** In a version 12 model each study run in *Results* (and the current steady heat run) has a row
