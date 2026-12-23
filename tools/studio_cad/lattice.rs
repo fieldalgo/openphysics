@@ -293,10 +293,34 @@ fn domain_area(rev: &Revolution, loops: &[Loop]) -> f64 {
     outer - loops[1..].iter().map(|l| signed(l).abs()).sum::<f64>()
 }
 
+/// Whether a torus's face whose unwrapped loops are `loops` can be laid (`fill_torus`): a ring torus,
+/// or a spindle torus's outer sheet away from the axis (`spindle_u`), every point within one turn of the
+/// tube's meridian, from its middle (ψ = 0) to either side less than ψc, where ρ > 0. A horn torus
+/// (R = r) and the major radius 0 are not laid. `Ok` for every other surface.
+fn torus_laid(rev: &Revolution, loops: &[Loop], size: f64) -> Result<(), NotLattice> {
+    let Shape::Torus { major, minor } = rev.shape else { return Ok(()) };
+    if !(major > 0. && minor > 0. && major != minor) {
+        return Err(NotLattice::Area);
+    }
+    if major < minor && !loops.is_empty() {
+        let s0 = loops[0].points.iter().map(|p| p.2).fold(f64::INFINITY, f64::min);
+        let s1 = loops[0].points.iter().map(|p| p.2).fold(f64::NEG_INFINITY, f64::max);
+        let psi_c = (-major / minor).acos();
+        let mid = ((s0 + s1) / 2. / (2. * PI * minor)).round() * 2. * PI * minor;
+        if loops.iter().flat_map(|l| l.points.iter()).any(|p| ((p.2 - mid) / minor).abs() >= psi_c || !(rev.rho(p.2) > 1e-9 * size)) {
+            return Err(NotLattice::Area);
+        }
+    }
+    Ok(())
+}
+
 /// Whether a face can be sampled on the lattice: its boundary has no pole, every loop closes in
-/// the parameter plane, and the domain has the face's `area` (within 5 %).
+/// the parameter plane, the domain has the face's `area` (within 5 %), and a torus's face can be laid
+/// (`torus_laid`: else a spindle torus's face reaching the axis passed here and was refused at its fill,
+/// NIST CTC-02 face 16745, where it can be sampled by projection).
 pub fn eligible(rev: &Revolution, loops: &[Vec<(u32, Vec3)>], size: f64, area: f64) -> Result<(), NotLattice> {
     let loops = unwrap(rev, loops, size)?;
+    torus_laid(rev, &loops, size)?;
     if (domain_area(rev, &loops) - area).abs() > 0.05 * area {
         return Err(NotLattice::Area);
     }
@@ -849,11 +873,7 @@ fn fill_torus(
     add: &mut dyn FnMut(Vec3) -> u32,
 ) -> Result<Vec<[u32; 3]>, NotLattice> {
     let Shape::Torus { major, minor } = rev.shape else { return Err(NotLattice::Area) };
-    // a ring torus, or a spindle torus's outer sheet away from the axis (`spindle_u`); a horn torus
-    // (R = r) and the major radius 0 are not laid
-    if !(major > 0. && minor > 0. && major != minor) {
-        return Err(NotLattice::Area);
-    }
+    torus_laid(rev, &[], size)?;
     let mut loops = unwrap(rev, loops, size)?;
     {
         let mut ts: Vec<&mut f64> = Vec::new();
@@ -872,15 +892,7 @@ fn fill_torus(
     let t1 = loops[0].points.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
     let s0 = loops[0].points.iter().map(|p| p.2).fold(f64::INFINITY, f64::min);
     let s1 = loops[0].points.iter().map(|p| p.2).fold(f64::NEG_INFINITY, f64::max);
-    if major < minor {
-        // the face within one turn of the tube's meridian, where ρ > 0: from the tube's middle
-        // (ψ = 0) to either side less than ψc, every loop's points
-        let psi_c = (-major / minor).acos();
-        let mid = ((s0 + s1) / 2. / (2. * PI * minor)).round() * 2. * PI * minor;
-        if loops.iter().flat_map(|l| l.points.iter()).any(|p| ((p.2 - mid) / minor).abs() >= psi_c || !(rev.rho(p.2) > 1e-9 * size)) {
-            return Err(NotLattice::Area);
-        }
-    }
+    torus_laid(rev, &loops, size)?;
     let xy = |t: f64, s: f64| (t - t0, torus_u(major, minor, s));
     let polys: Vec<Vec<(f64, f64)>> = loops.iter().map(|l| l.points.iter().map(|&(_, t, s)| xy(t, s)).collect()).collect();
     let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
@@ -1640,6 +1652,25 @@ mod tests {
         assert!(points.len() > 80 + 100, "{} interior samples", points.len() - 80);
         assert!(got < area && got > 0.99 * area, "{got} of {area}");
         assert!(least > 20., "smallest angle {least}");
+    }
+
+    #[test]
+    fn a_torus_face_is_laid_only_where_the_fill_can_lay_it() {
+        use super::{torus_laid, Loop, Revolution};
+        use kernel::api::record::Vec3;
+        let o = Vec3::new(0., 0., 0.);
+        let z = Vec3::new(0., 0., 1.);
+        // a loop of meridian coordinates s = r psi at angles 0 and 1
+        let lp = |minor: f64, psis: &[f64]| Loop { points: psis.iter().enumerate().map(|(k, &p)| (k as u32, (k % 2) as f64, minor * p.to_radians())).collect() };
+        // CTC-02 rc face 16745's spindle torus: psi_c = acos(-R/r) = 97.0 degrees
+        let spindle = Revolution::torus(o, z, 0.733979, 6.).expect("a frame");
+        assert!(torus_laid(&spindle, &[lp(6., &[60., 90., 96.9, 70.])], 30.).is_ok());
+        assert!(torus_laid(&spindle, &[lp(6., &[-30., 0., 45., 10.])], 30.).is_ok());
+        assert!(torus_laid(&spindle, &[lp(6., &[60., 90., 97.1, 70.])], 30.).is_err(), "past psi_c");
+        assert!(torus_laid(&spindle, &[lp(6., &[-97.1, -60., 0.])], 30.).is_err(), "past -psi_c");
+        // a horn torus and a ring torus
+        assert!(torus_laid(&Revolution::torus(o, z, 5., 5.).expect("a frame"), &[], 30.).is_err());
+        assert!(torus_laid(&Revolution::torus(o, z, 5., 2.).expect("a frame"), &[lp(2., &[170., 180., 190.])], 30.).is_ok());
     }
 
     #[test]
