@@ -8,7 +8,9 @@ Diagnostic only: it asserts nothing and required CI never runs it. Run from the 
     python studies/shell_unmet_causes.py cylinder  # [0/90/90/0] cylinder: n_x and n_theta sweeps, location
     python studies/shell_unmet_causes.py rounding  # [0/90/90/0] free expansion at 30 deg and the bimetal twist
 
-The drilling scale and the extended-precision refinement patch private functions inside this process only.
+The drilling scale and the extended-precision refinement patch private functions inside this process only. Those functions
+have since changed name, and since 2026-12-23 the solver corrects its answers through the strains, so the recorded numbers are
+reproduced by a checkout of 2351e27d3 and not by the present code.
 rounding: the original cases (a corner vertex clamped for the free expansion, the centre for the bimetal;
 mesh 16 x 16 on a plane rotated by scipy Rotation.random(random_state=0) and shifted), then 1e-15 random
 load noise, a residual refinement in numpy.longdouble, the same cases on z = 0, one-ulp node-coordinate
