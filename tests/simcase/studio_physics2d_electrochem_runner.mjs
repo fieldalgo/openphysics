@@ -9,7 +9,8 @@
 //   confirm  {doc, estimate, confirm?}   -> S9 on a stubbed server: whether Run asked first, and how many runs started
 //   check    {record}                    -> {ok} or {error}: the shell's record check
 //   edit     {doc, ops}                  -> {doc} or {error}
-//   units                                -> the semiconductor adapter's unit spellings
+//   fields   {doc}                       -> each row field's document path, the reader's quantity and its kind
+//   settings {doc, row, menus?}          -> a row's settings as text (each input's label)
 //   rows     {doc, refusal?}             -> the tree rows
 //   paths    {doc, paths}                -> the tree row each refusal or warning path names
 //   session  {doc, runs}                 -> {text} or {error}; read {text} -> {document, runs}
@@ -25,6 +26,7 @@ const V=await import(root+'workspace-physics2d-view.mjs');      // registers eve
 const C=await import(root+'workspace-physics2d-electrochem.mjs');
 const S=await import(root+'workspace-physics2d-session.mjs');
 const request=JSON.parse(readFileSync(0,'utf8'));
+if(request.menus)C.useMenus(request.menus);   // the server's /api/quantities, as the shell passes it
 const SETTERS={setRow:C.setRow,setStudyTimes:C.setStudyTimes,setType:C.setType};
 const at=()=>request.instant===undefined?request.record:P.atInstant(request.record,request.instant);
 let answer;
@@ -52,8 +54,16 @@ if(a==='tables'){
 }else if(a==='edit'){
  try{let d=request.doc;for(const [name,...args] of request.ops){if(!SETTERS[name])throw new Error(`no setter ${name}`);d=SETTERS[name](d,...args);}answer={doc:d};}
  catch(e){answer={error:e.message};}
-}else if(a==='units'){
- answer=C.UNITS;
+}else if(a==='fields'){
+ // each row's fields as the page writes them: {row, label, path (from the document root), quantity, kind}
+ const {name}=C.entryOf(request.doc);
+ answer=C.rows(request.doc).flatMap(([row,,,fields])=>fields.map(f=>({row,label:f.label,
+  path:(f.root?(f.root.length?f.root:[]):['physics',name]).concat(f.path).join('.'),quantity:f.quantity??null,
+  kind:Array.isArray(f.kind)?'choice':f.kind??'quantity'})));
+}else if(a==='settings'){
+ // the settings HTML of a row, on stub helpers that print each input's label
+ const h={esc:x=>String(x),input:(n,label,v)=>`[${label}=${v}]`,select:(n,label)=>`[${label}]`,form:(attr,legend,body)=>body,refusedAt:()=>''};
+ answer=C.settingsOf(request.doc,request.row,h);
 }else if(a==='rows'){
  answer=C.treeRows(request.doc,request.refusal??null);
 }else if(a==='paths'){
