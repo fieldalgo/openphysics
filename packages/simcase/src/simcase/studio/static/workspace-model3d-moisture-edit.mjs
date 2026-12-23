@@ -30,6 +30,7 @@ export const STRINGS=Object.freeze({
   no_materials:'Give the solids a material first (Geometry).',with_stress:'Add the swelling stress',without_stress:'Moisture only, without the stress',
   impermeable_note:'{name} takes up no moisture now; its D, C_sat and β were removed. Undo restores them.',
   left:'Moisture material values and the stored times removed with it; Undo restores them.',
+  records_left:'Orthotropic values removed: this physics does not read them. Give its materials their own values; Undo restores them.',
  }),
  ko:Object.freeze({
   uptake:'흡습',drying:'건조',same:'초기 습도와 같음: 여기서는 이동이 없습니다',
@@ -46,6 +47,7 @@ export const STRINGS=Object.freeze({
   no_materials:'먼저 고체에 재료를 주세요(형상).',with_stress:'팽윤 응력 추가',without_stress:'응력 없이 수분만',
   impermeable_note:'{name}은(는) 이제 수분을 흡수하지 않습니다. D, C_sat, β를 지웠습니다. 실행 취소로 되돌립니다.',
   left:'수분 재료 값과 저장 시각도 함께 지웠습니다. 실행 취소로 되돌립니다.',
+  records_left:'이 물리가 읽지 않는 직교이방성 값을 지웠습니다. 재료에 값을 주세요. 실행 취소로 되돌립니다.',
  })});
 const W=STRINGS.en;
 export const MAXIMUM_TIMES=200;
@@ -279,6 +281,21 @@ export function leaveMoisture(before,edit){
  for(const m of Object.values(out.materials||{}))if(isObject(m))
   for(const k of [...MOISTURE_KEYS,'impermeable'])if(m[k]!==undefined){delete m[k];gone=true;}
  return {doc:out,notice:gone?[edit.notice,W.left].filter(Boolean).join(' '):edit.notice};
+}
+
+/** The kinds of the 3D page that read a material's orthotropic record. */
+export const RECORD_KINDS=Object.freeze(['mechanics.elasticity3d','mechanics.thermoelastic3d',HYGROTHERMAL]);
+/** After an edit {doc, notice} that changed the physics: what the new kind refuses and this page could not take away
+ * later goes too, with a notice: the moisture values (leaveMoisture), the orthotropic records, and material axes that
+ * no longer turn anything. A model without physics keeps its records. */
+export function changedPhysics(before,edit){
+ const left=leaveMoisture(before,edit),type=left.doc?.physics?.[keyOf(left.doc)]?.type;
+ if(left.doc===before||type===undefined||RECORD_KINDS.includes(type))return left;
+ const had=Object.values(left.doc.materials||{}).some(m=>isObject(m)&&m.orthotropic!==undefined),out=copy(left.doc),e=out.physics[keyOf(out)];
+ for(const m of Object.values(out.materials||{}))if(isObject(m))delete m.orthotropic;
+ const turned=Object.values(out.materials||{}).some(m=>Array.isArray(m?.diffusion_coefficient)),axes=e.material_axes!==undefined&&!turned;
+ if(axes)delete e.material_axes;
+ return had||axes?{doc:out,notice:[left.notice,had?W.records_left:null].filter(Boolean).join(' ')||null}:left;
 }
 
 // ---- the settings pages ----------------------------------------------------------------------------
