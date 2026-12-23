@@ -242,10 +242,11 @@ pub fn replay_commands(
                 item,
                 occurrence,
                 surfaces,
+                accept,
                 .. // version 16's name and appearance are display only
             } => {
                 let open_ok = handed.contains(&index);
-                model.import(&mut ids, files, index, id, file, body, item, occurrence, surfaces.is_some(), open_ok)?
+                model.import(&mut ids, files, index, id, file, body, item, occurrence, surfaces.is_some(), open_ok, accept.is_some())?
             }
             Command::Fillet { id, body, radius, edges } => {
                 model.blend(&mut ids, index, features::Blend::Fillet, id, body, radius, edges, scale)?

@@ -500,6 +500,10 @@ pub enum Command {
         /// the file is read as before.
         #[serde(default)]
         surfaces: Option<String>,
+        /// Version 16 section 4.9: `"kernel_check"` imports a solid that fails only the kernel's tests an
+        /// import may accept, as read; absent, such a solid is refused `invalid` as before.
+        #[serde(default)]
+        accept: Option<String>,
         /// Version 16 section 4.1: the solid's display name; display only, the replay ignores it.
         #[serde(default)]
         name: Option<String>,
@@ -959,7 +963,7 @@ fn pattern_keys(kind: &str) -> Option<&'static [&'static str]> {
 /// The keys an import may carry after the version 7 keys, in the writers' order, each with the version
 /// that brought it: how its surfaces are read, then `name` and `appearance` (version 16 section 4.1), which
 /// are display only (no mesh key or record reads them).
-const IMPORT_OPTIONAL_KEYS: [(&str, u64); 3] = [("surfaces", SURFACES_VERSION), ("name", 16), ("appearance", 16)];
+const IMPORT_OPTIONAL_KEYS: [(&str, u64); 4] = [("surfaces", SURFACES_VERSION), ("accept", SURFACES_VERSION), ("name", 16), ("appearance", 16)];
 /// The document version that brings an import's `surfaces`: a version is frozen once a release writes it,
 /// so this moves if one is published first.
 const SURFACES_VERSION: u64 = 16;
@@ -1312,6 +1316,14 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
                         "CAD_SCHEMA",
                         format!("{path}/surfaces"),
                         "An import's surfaces are \"analytic\", or the key is left out.",
+                    ));
+                }
+                // version 16 section 4.9: a solid that fails only the kernel's tests an import may accept
+                if map.get("accept").is_some_and(|s| s != "kernel_check") {
+                    return Err(Error::new(
+                        "CAD_SCHEMA",
+                        format!("{path}/accept"),
+                        "An import's accept is \"kernel_check\", or the key is left out.",
                     ));
                 }
                 if map.get("name").is_some_and(|n| !material_name(n)) {
