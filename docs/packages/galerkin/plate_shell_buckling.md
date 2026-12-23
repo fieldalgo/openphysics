@@ -21,14 +21,14 @@ import numpy as np
 from galerkin.mesh import parametric_shell_mesh, rectangle_mesh
 from galerkin.plate_shell_buckling import solve_plate_buckling, solve_shell_buckling
 
-plate = solve_plate_buckling(rectangle_mesh(0.3, 0.1, 96, 32), youngs_modulus=70e9, poisson_ratio=0.33, thickness=1e-3,
+plate = solve_plate_buckling(rectangle_mesh(0.3, 0.1, 48, 16), youngs_modulus=70e9, poisson_ratio=0.33, thickness=1e-3,
                              membrane_force_per_width=(-1.0, 0.0, 0.0),
                              supports=dict.fromkeys(("left", "right", "bottom", "top"), "simply_supported"))
 plate.load_factor[0]                  # the critical compression in N/m
 
 ends = {"right": ("ux", "ry", "rz"), "bottom": ("uz", "rx", "ry"), "top": ("uy", "rx", "rz")}
 mesh = parametric_shell_mesh(lambda p: np.stack([p[:, 0], np.cos(p[:, 1]), np.sin(p[:, 1])], 1),
-                             u_range=(0.0, 1.0), v_range=(0.0, np.pi / 2), nx=24, ny=24)
+                             u_range=(0.0, 1.0), v_range=(0.0, np.pi / 2), nx=16, ny=16)
 shell = solve_shell_buckling(mesh, youngs_modulus=200e9, poisson_ratio=0.3, thickness=0.05,
                              line_force_density={"left": (1.0e6, 0.0, 0.0)},          # N/m along the end
                              held={"left": ("uy", "uz", "rx"), **ends},               # while it buckles

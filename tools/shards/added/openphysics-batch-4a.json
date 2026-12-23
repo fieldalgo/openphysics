@@ -1,7 +1,8 @@
 {
  "durations": {
   "seconds": {
-   "tests/galerkin/test_first_examples.py": 48.0,
+   "tests/galerkin/test_first_examples.py": 18.0,
+   "tests/galerkin/test_first_examples_f_to_z.py": 27.0,
    "tests/simcase/test_anisotropic3d_documents.py": 5.4,
    "tests/simcase/test_crosscheck_skfem_anisotropic3d_documents.py": 1.5,
    "tests/simcase/test_crosscheck_skfem_moisture3d_documents.py": 1.8,

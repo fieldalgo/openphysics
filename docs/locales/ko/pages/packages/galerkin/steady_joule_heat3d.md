@@ -7,6 +7,21 @@
 결합합니다: −∇·(σ(T)∇V) = 0, −∇·(k∇T) = J·E.
 
 ```python
+from galerkin.mesh3d import box_mesh
+from galerkin.steady_joule_heat3d import solve_steady_temperature_joule_heat_3d
+from galerkin.temperature_joule_heating import ConductivityModel
+
+mesh = box_mesh(0.1, 0.01, 0.01, 20, 2, 2)                              # x 방향 막대
+ends = {int(n): 300.0 for tag in ("x0", "x1") for n in mesh.boundary[tag]}
+sigma = ConductivityModel(lambda T: 1e6 / (1 + 4e-3*(T - 300)), (250.0, 1000.0))          # S/m, 이 온도 범위(K)에서
+result = solve_steady_temperature_joule_heat_3d(
+    mesh, electrical_conductivity=sigma, prescribed_electric_potential={"x0": 0.0, "x1": 0.1},
+    thermal_conductivity=20.0, prescribed_temperature=ends, initial_temperature=300.0, temperature_tolerance=1e-6)
+```
+
+인자:
+
+```text
 solve_steady_temperature_joule_heat_3d(
     mesh, *, electrical_conductivity, prescribed_electric_potential, thermal_conductivity,
     prescribed_temperature, initial_temperature, temperature_tolerance, relative_tolerance=1e-10,
