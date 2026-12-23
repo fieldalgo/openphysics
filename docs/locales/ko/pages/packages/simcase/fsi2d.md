@@ -76,6 +76,9 @@
 - **양쪽에 걸친 이름:** `outer` 같은 경계 이름은 유체 삼각형과 고체 삼각형에 모두 닿을 수 있습니다. 각 키는 자기 쪽 변에만
   작용합니다. `prescribed_velocity`는 그 이름의 유체 변에, `prescribed_displacement`는 고체 변에 작용합니다. 키의 쪽에
   변이 없는 이름은 거부합니다(`E-SELECTION-UNKNOWN`). 요약의 `boundary_edges_used`가 키마다 받은 변의 수를 줍니다.
+- **같은 변의 두 이름:** 변과 그 위의 선택은 어느 키에서든 함께 쓸 수 있으며, 공유하는 변에 같은 값(SI 단위로 비교)을
+  주어야 합니다. 다른 값은 뒤에 쓴 이름에서 두 이름을 모두 밝혀 거부합니다(`E-CONTRACT`). 이름의 순서가 값을 정하지
+  않습니다. 한 점만 공유하면 위의 규칙을 따릅니다.
 - **고체 체적력:** `body_force_density`(기준 부피당 N/m³), 상수 벡터이며 `fsi.transient2d`에서만 받습니다. 정상 엔진은
   받지 않으므로 `fsi.steady2d`는 이름으로 거부합니다.
 - **시작:** 과도 문서는 정지 상태에서 시작합니다. `initial_velocity`, `initial_displacement`,
