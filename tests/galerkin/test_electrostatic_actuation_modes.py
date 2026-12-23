@@ -10,11 +10,10 @@ import pytest
 from scipy.optimize import brentq, minimize_scalar
 
 import galerkin.electrostatic_actuation as actuation
-from electrostatic_actuation_cases import beside, cantilever, clamped_beam, column, graded_beam, tensor
+from electrostatic_actuation_cases import beside, cantilever, clamped_beam, column, graded_beam, shared_path, tensor, uneven_layer
 from galerkin._actuation_vibration import RefinedSolve, Vibration
 from galerkin.electrostatic_actuation import PullInError, electrostatic_actuation_path_2d
 from galerkin.electrostatic_actuation import solve_electrostatic_actuation_modes_2d as solve
-from galerkin.mesh import Mesh
 
 E, NU, RHO = 169e9, 0.3, 2330.0
 SLOW = pytest.mark.slow
@@ -38,6 +37,14 @@ def pull_in(m, kw, travel):
     return electrostatic_actuation_path_2d(m, maximum_travel=travel, **kw).pull_in_electric_potential
 
 
+def column_top(r, g=1e-6):
+    """The largest voltage of the column's scalar equation, V: exact on every mesh (gate B1 of the static engine)."""
+    M = (1 - NU)/((1 + NU)*(1 - 2*NU))
+    law = lambda x: (1 - x)**2*(1 + r*x)*((1 + r*x)**2 - 1)/2                   # noqa: E731
+    top = minimize_scalar(lambda x: -law(x), bounds=(0.05, 0.9), method="bounded", options={"xatol": 1e-13}).x
+    return g*np.sqrt(2*E*M*law(top)/actuation.epsilon_0)
+
+
 def column_equation(r, v):
     """omega^2 rho H^2/E of the column's first mode at v = V over the maximum, r = g/H: A k cot(k H) = 2 p/d."""
     M = (1 - NU)/((1 + NU)*(1 - 2*NU))
@@ -58,8 +65,7 @@ def test_f1_column_against_its_equation(r, cells):
     errors = []
     for n in cells:
         m, kw = model_of(column(1e-6/r, 1e-6, width=2e-6, n=n))
-        top = pull_in(m, kw, 0.5)
-        s = solve(m, mass_density=RHO, electric_potential=[v*top for v in levels], **kw)
+        s = solve(m, mass_density=RHO, electric_potential=[v*column_top(r) for v in levels], **kw)
         f = np.append(s.unbiased_frequency, s.frequency[:, 0])
         errors.append(np.abs((2*np.pi*f)**2*RHO*(1e-6/r)**2/E/exact - 1))
     print("F1", r, [np.round(np.log10(e), 1).tolist() for e in errors])
@@ -217,21 +223,11 @@ def test_f11_a_fixed_charge_is_refused_by_name_and_a_voltage_above_pull_in_as_be
         solve(m, mass_density=RHO, electric_potential=1.001*pull_in(m, kw, 0.5), **kw)
 
 
-def uneven_layer():
-    """A layer as thick as its gap on a mesh with moved nodes: single elements give way at 0.822 of the voltage maximum."""
-    m, conditions = column(1e-3, 1e-3, width=2e-3, n=6)
-    x = np.asarray(m.nodes)/1e-3
-    move = np.random.default_rng(1).uniform(-0.05, 0.05, x.shape)*[2, 1]
-    move[(x[:, 0] < 1e-6) | (x[:, 0] > 2 - 1e-6)] = 0.0
-    move[(np.abs(x[:, 1]) < 1e-6) | (np.abs(x[:, 1]) > 1 - 1e-6), 1] = 0.0
-    return Mesh((x + move)*1e-3, m.triangles, m.boundary, m.boundary_edges, m.regions, m.region_names), conditions
-
-
 @pytest.mark.filterwarnings("ignore:the solid loses its stability")
 def test_f12_motions_of_single_elements_are_reported_and_refused_past_the_limit_of_the_mesh():
     m, kw = model_of(uneven_layer())
-    p = electrostatic_actuation_path_2d(m, maximum_travel=0.3, **kw)
-    on_mesh, limit = p.mesh_stability_limit_electric_potential, p.stability_limit_electric_potential
+    p, _raised = shared_path(uneven_layer, 1.0, maximum_travel=0.3)            # at 1 MPa; voltages go with the root of E
+    on_mesh, limit = (v*np.sqrt(E/1e6) for v in (p.mesh_stability_limit_electric_potential, p.stability_limit_electric_potential))
     with pytest.warns(RuntimeWarning, match="moves single elements of the surface"):
         s = solve(m, mass_density=RHO, electric_potential=[0.3*on_mesh, 0.999*on_mesh], **kw)
     print("F12", s.unresolved_fraction.ravel())
