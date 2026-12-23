@@ -6,7 +6,6 @@
 // (registerAdapter; workspace-physics2d-flow.mjs is the first): its title, its types, its setters, its tree rows
 // and its examples. Every function here works on any adapter's record; the arrow and streamline functions refuse a
 // record without a vector field in named words.
-import {isWarnings} from './workspace-warnings.mjs';
 
 export const RECORD='studio-physics2d-run-v1';
 export const ARROW_SPACING_PX=28;          // the arrow grid's spacing in screen pixels, the same at every zoom
@@ -125,7 +124,7 @@ export function checkRecord(r,what='The record'){
   if(v.length!==want)fail(`${what}'s vector field has ${v.length} values, not ${want}.`);}
  if(r.warnings!==undefined&&r.warnings!==null){
   if(!Array.isArray(r.warnings))fail(`${what}'s warnings are a list.`);
-  for(const w of r.warnings)if(!isObject(w)||WARNING_KEYS.some(k=>typeof w[k]!=='string'&&!(k==='path'&&w[k]===null)))
+  for(const w of r.warnings)if(!isObject(w)||WARNING_KEYS.some(k=>typeof w[k]!=='string'&&!(k==='path'&&w[k]===null))||!['undefined','string'].includes(typeof (w.acknowledged??undefined)))
    fail(`${what}'s warnings each give a code, a path (or null) and a message.`);}
  if(r.balance&&r.balance.what!==undefined&&!['flow','energy','current'].includes(r.balance.what))fail(`${what}'s balance is of flow or energy, not ${JSON.stringify(r.balance.what)}. A sweep's balance may also be of current.`);
  for(const f of r.fields){
@@ -144,7 +143,6 @@ export function checkRecord(r,what='The record'){
   count(s.vector,'vector');count(s.boundary_rows,'boundary rows');count(s.values,'values');count(s.balance,'balance');
   for(const f of r.fields)if(f.of_vector!==undefined&&!['magnitude','x','y'].includes(f.of_vector))fail(`${what}'s field ${f.name} is of the vector's magnitude, x or y.`);
  }
- if('warnings' in r&&!isWarnings(r.warnings))fail(`${what} has warnings that are not a list of them.`);
  return r;
 }
 
@@ -472,9 +470,9 @@ export function balanceText(record){
  return b.ratio===null||b.ratio===undefined?words('balance_none',{sum:shown(b.sum),unit})
   :words('balance_line',{sum:shown(b.sum),unit,ratio:shown(b.ratio,3),inflow:shown(b.largest_inflow)});
 }
-/** The record's warnings ({code, path, message}; an older record has none): [] when there are none. */
-export const warningsOf=record=>Array.isArray(record?.warnings)?record.warnings.map(w=>({code:w.code,path:w.path??null,message:w.message})):[];
-// flow's own warnings are value rows too: shown once, above the field, when the record lists its warnings
+/** The record's warnings ({code, path, message} and the document's reason to accept one; an older record has none): [] when there are none. */
+export const warningsOf=record=>Array.isArray(record?.warnings)?record.warnings.map(w=>({code:w.code,path:w.path||null,message:w.message,...(w.acknowledged?{acknowledged:w.acknowledged}:{})})):[];
+// flow's own warnings are value rows too: shown once, in the list of warnings, when the record lists its warnings
 export const valueRows=record=>(record.values||[]).filter(([label])=>!(label==='Warning'&&record.warnings)).map(([label,value,unit])=>[label,unit?`${shown(value)} ${unit}`:shown(value)]);
 /** The history: [[step, value]...], logarithmic when the adapter says so; or, for a transient run, series against
  * time ({x: {values, unit}, series: [{name, values}]}): each series as [[t, value]...]. */
