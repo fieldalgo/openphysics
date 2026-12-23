@@ -86,6 +86,9 @@ slip walls and its backing rigid.
   parameters that look like a wrong unit ([which](../galerkin/porous_acoustics.md#what-the-models-leave-out)). Below 0.0065 m³/kg the model's density is unphysical and the document is
   refused (`E-DOMAIN`). Every frequency of the document is checked, before meshing.
 - `W-POROUS-MESH`: the longest element edge in a porous region is too long for the wave **in the material** at the highest frequency; the message gives the size to use.
+- Acknowledging them: a porous region takes `"accept": {code: reason}` for its `W-POROUS-RANGE` and `W-POROUS-MESH`, and
+  `absorption` takes one for `W-ABSORPTION-PLANE-WAVE`, as a quantity's `accept` does. An acknowledged warning is listed
+  with its reason, and `--strict` passes it.
 - Refused before meshing: an unknown region; a region also in `narrow_ducts`; a porous material in a region without an entry; a missing or impossible parameter; a `gas` that is no gas; `"wall_model": "resolved"`;
   `acoustics.modes3d`; an absorption boundary without a drive; an absorption boundary that is not the only source (another
   boundary with a nonzero `outward_normal_velocity` or `prescribed_acoustic_pressure`: the reflected wave would carry that sound
