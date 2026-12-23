@@ -53,14 +53,14 @@
  ],
  "generator": {
   "path": "private research repository",
-  "sha256": "1cc0eb6276cff7b034338ea7887ef2cbce27afc973288f30c75d1c45f72a8a18",
+  "sha256": "59ea14e5b6941265013e4878af47cbc83b99a3f819b3f9f26d0f5ee638d20b0c",
   "command": "python make_meshes.py MESHDIR; python f5.py floor MESHDIR FLOORS.json; python f5.py values MESHDIR OUTPUT.json; python make_record.py RECORD.json",
-  "product_commit": "03ea78d003932da78fd7533d115eca322a0a23e7",
+  "product_commit": "c556e03a59839d634238aa5f4aea1a6a2d04ade4",
   "clean": true
  },
- "generated_utc": "2026-12-13T15:26:57Z",
+ "generated_utc": "2026-12-23T12:53:51Z",
  "environment": {
-  "python": "3.13.18",
+  "python": "3.12.3",
   "numpy": "2.5.4",
   "os": "Linux",
   "cpu": "x86_64",
@@ -106,19 +106,19 @@
    "f1_mode_1": {
     "run": "F1 mode I",
     "mesh_file": "F1_R64.npz",
-    "mesh_sha256": "602bda15068d5c48cbbf022ae6410f6a0f7e850d1d6a131c448b88434c5c972f",
+    "mesh_sha256": "9c295973e0034b7c612477a1ba8b101aa1f8dd7000a11649756a4aaad214bd3d",
     "plane": "strain",
     "annulus_m": [
      0.2,
      0.6
     ],
     "independent_rounding_floor": {
-     "J": 1.7448382659271448e-15,
-     "KI": 9.281318796667576e-16,
-     "KII_vs_KI": 8.116622053140444e-15
+     "J": 1.1826127193840076e-14,
+     "KI": 5.9168409014054385e-15,
+     "KII_vs_KI": 6.677406024167669e-15
     },
     "floor_reported_only": {
-     "KII_own_reported_only": 2.9953807599084245e-11
+     "KII_own_reported_only": 2.464651629456037e-11
     },
     "load": "Williams displacement (K_I = 1 MPa m^0.5, K_II = 0) at every outer-circle node, both components",
     "zero_target": "K_II measured against |K_I|",
@@ -130,16 +130,16 @@
    "f3_mixed": {
     "run": "F3 mixed",
     "mesh_file": "F1_R64.npz",
-    "mesh_sha256": "602bda15068d5c48cbbf022ae6410f6a0f7e850d1d6a131c448b88434c5c972f",
+    "mesh_sha256": "9c295973e0034b7c612477a1ba8b101aa1f8dd7000a11649756a4aaad214bd3d",
     "plane": "strain",
     "annulus_m": [
      0.2,
      0.6
     ],
     "independent_rounding_floor": {
-     "J": 2.943605219805805e-14,
-     "KI": 1.0785029114488683e-14,
-     "KII": 1.8550048065981173e-14
+     "J": 2.1302409102061647e-14,
+     "KI": 1.2176646445676185e-14,
+     "KII": 9.275024355467266e-15
     },
     "floor_reported_only": {},
     "load": "Williams displacement (K_I = K_II = 1 MPa m^0.5) at every outer-circle node, both components",
@@ -151,19 +151,19 @@
    "f4_center_crack": {
     "run": "F4",
     "mesh_file": "F4_a32.npz",
-    "mesh_sha256": "d4b46e41c6cdca76219f2274b7cabd6bb0119fdf679727ac193c4bc88ee3e520",
+    "mesh_sha256": "9885ed09bff77d0e893bc7ead5b027fd715edd0f063a56456d688867dd1e8587",
     "plane": "stress",
     "annulus_m": [
      0.04,
      0.12
     ],
     "independent_rounding_floor": {
-     "J": 6.40275216196957e-13,
-     "KI": 3.138820437260554e-13,
-     "KII_vs_KI": 5.924204560498114e-14
+     "J": 1.8062460101908298e-13,
+     "KI": 8.951073319533745e-14,
+     "KII_vs_KI": 1.0690891255165016e-13
     },
     "floor_reported_only": {
-     "KII_own_reported_only": 1.1413743050255838e-08
+     "KII_own_reported_only": 2.066179523620066e-08
     },
     "load": "traction (0, +100 MPa) on the top edge, (0, -100 MPa) on the bottom edge; u = 0 at (-W/2, -H/2), u_y = 0 at (W/2, -H/2)",
     "tip_m": [
@@ -182,7 +182,7 @@
   "elasticity assembly, linear solver and the J and interaction integral implementations are independent"
  ],
  "reference_self_check": [
-  "rounding floors (node numbering and triangle order reversed): F1 mode I J 1.7e-15, K_I 9.3e-16, K_II 8.1e-15 of K_I; F3 mixed J 2.9e-14, K_I 1.1e-14, K_II 1.9e-14; F4 J 6.4e-13, K_I 3.1e-13, K_II 5.9e-14 of K_I",
+  "rounding floors (node numbering and triangle order reversed): F1 mode I J 1.2e-14, K_I 5.9e-15, K_II 6.7e-15 of K_I; F3 mixed J 2.1e-14, K_I 1.2e-14, K_II 9.3e-15; F4 J 1.8e-13, K_I 9.0e-14, K_II 1.1e-13 of K_I",
   "patch test with the slit present exact to 3.6e-16; exact Williams field interpolated at the nodes recovers K_I and K_II to 1e-4 to 1e-5 relative on synthetic meshes",
   "value run reproduces the committed floors bit for bit"
  ],
@@ -200,7 +200,7 @@
     1
    ],
    "data": [
-    4.581287522974865
+    4.581287070033207
    ]
   },
   {
@@ -211,7 +211,7 @@
     1
    ],
    "data": [
-    1003437.7603211588
+    1003437.7317401598
    ]
   },
   {
@@ -222,7 +222,7 @@
     1
    ],
    "data": [
-    271.90282996361265
+    271.8583460120769
    ]
   },
   {
@@ -233,7 +233,7 @@
     1
    ],
    "data": [
-    9.172637613635258
+    9.172636362293728
    ]
   },
   {
@@ -244,7 +244,7 @@
     1
    ],
    "data": [
-    1003856.8106747505
+    1003856.7553358377
    ]
   },
   {
@@ -255,7 +255,7 @@
     1
    ],
    "data": [
-    1004118.7724180894
+    1004118.737506603
    ]
   },
   {
@@ -266,7 +266,7 @@
     1
    ],
    "data": [
-    38227.81328238045
+    38227.81468804779
    ]
   },
   {
@@ -277,7 +277,7 @@
     1
    ],
    "data": [
-    87731510.72720821
+    87731511.84026685
    ]
   },
   {
@@ -288,12 +288,12 @@
     1
    ],
    "data": [
-    -455.36281451321634
+    -453.9431554777054
    ]
   }
  ],
- "values_sha256": "fb4ab8054e9e8dbe6b1f8f27b3d188db600e8b6813c33cd5716a20c240c69076",
- "content_sha256": "9a47e86749ca0b3309145a3a24911650fc159696d4d03c2f43b75d77acfeb715",
+ "values_sha256": "829dfeda7c181fe5586e7289833b2cd91c9de869bad8c515b0cf66842492d83f",
+ "content_sha256": "8e4ea14cdf6c74cf39b31a341035e5193117dfa128c0edd1f16633be714ea180",
  "consumers": [
   "tests/galerkin/test_crosscheck_skfem_fracture2d.py"
  ],
@@ -315,6 +315,16 @@
    "tool_version": "scikit-fem 12.0.2",
    "review": "pre-registration of 2026-12-13 (mesh order, regenerated fields, unchanged criteria) reviewed before the run; floors of the original order (<= 6.4e-13); the value run reproduces the floors bit for bit; engine values compared only after this record was fixed",
    "approval": "approved by the maintainer on 2026-12-13 (regenerate on canonical meshes)"
+  },
+  {
+   "date": "2026-12-23",
+   "mode": "rebaseline",
+   "reason": "the same mesh script on meshine after its smoothing keeps the final mesh conforming Delaunay (nodes move, the counts and the connectivity rule do not): mesh SHA-256 F1 9c295973e003..., F4 9885ed09bff7...; the generator's HASH table and the floors follow; the solve, J and interaction integrals and the threshold (1e-10) are unchanged. Values, former -> new: f1_mode_1_j_integral 4.581287522974865 -> 4.581287070033207; f1_mode_1_stress_intensity_mode_1 1003437.7603211588 -> 1003437.7317401598; f1_mode_1_stress_intensity_mode_2 271.90282996361265 -> 271.8583460120769; f3_mixed_j_integral 9.172637613635258 -> 9.172636362293728; f3_mixed_stress_intensity_mode_1 1003856.8106747505 -> 1003856.7553358377; f3_mixed_stress_intensity_mode_2 1004118.7724180894 -> 1004118.737506603; f4_center_crack_j_integral 38227.81328238045 -> 38227.81468804779; f4_center_crack_stress_intensity_mode_1 87731510.72720821 -> 87731511.84026685; f4_center_crack_stress_intensity_mode_2 -455.36281451321634 -> -453.9431554777054",
+   "previous_content_sha256": "9a47e86749ca0b3309145a3a24911650fc159696d4d03c2f43b75d77acfeb715",
+   "content_sha256": "8e4ea14cdf6c74cf39b31a341035e5193117dfa128c0edd1f16633be714ea180",
+   "tool_version": "scikit-fem 12.0.2",
+   "review": "values and floors computed and this record written before the engine was compared with it; the former record met the same gate on the former meshes",
+   "approval": "part of the intended change of meshine's smoothing, listed with former and new values; no separate approval of the values was asked"
   }
  ]
 }
