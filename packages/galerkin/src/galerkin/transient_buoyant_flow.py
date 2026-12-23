@@ -930,6 +930,19 @@ def _viscous_velocity(system):
     return nu / extent if extent > 0 else 0.0
 
 
+#: what the shared resolution warning adds in time: its number is relative to a velocity that has had time to develop
+#: (measured in review: water at 300 K, 1e-9 K, steps of 1e-4 of the diffusion time L^2 / alpha, the first
+#: velocities 4.3e-2 off against 5.7e-5 stated)
+SHORT_STEPS = ("In time that number is relative to a velocity that has had time to develop: over the first very short "
+               "steps the velocity is still tiny and its relative error can be far larger (water at 300 K, 1e-9 K, steps "
+               "of 1e-4 of the diffusion time: 4.3e-2 against 5.7e-5 stated)")
+
+
+def in_time(warnings):
+    """The shared temperature warnings with the resolution warning's note for a run in time."""
+    return [f"{w}. {SHORT_STEPS}" if w.startswith("rounding limits the resolution:") else w for w in warnings]
+
+
 class _Extremes:
     """The temperature warnings of galerkin.buoyant_flow (non-Boussinesq, turbulence likely, rounding limits the
     resolution) and the Rayleigh estimates at the step where each is largest: a run whose temperatures pass a limit and come back is still
@@ -943,6 +956,7 @@ class _Extremes:
 
     def record(self, time, temperature):
         warnings, rayleigh = flow_warnings(self.system, temperature)
+        warnings = in_time(warnings)
         for name, ra in rayleigh.items():
             self.rayleigh[name] = max(self.rayleigh.get(name, ra), ra)
         spread = self.beta * float(np.max(np.abs(temperature[self.fluid_dofs] - self.system.t_ref)))
@@ -1053,6 +1067,7 @@ def _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, p
     steps = np.array(sorted(stored), dtype=int)
     whole = system.P @ u_last
     warnings, rayleigh = flow_warnings(system, t_last, np.stack([whole[:system.n_t], whole[system.n_t:]], axis=1))
+    warnings = in_time(warnings)
     if extremes is not None:
         warnings, rayleigh = extremes.merge(warnings, rayleigh)
     if jumps:
