@@ -80,12 +80,16 @@ def faces(doc):
     return find
 
 
-def study(doc, conditions, kind, shape="curved", bodies=("body3",), interfaces=()):
+def study(doc, conditions, kind, shape="curved", bodies=("body3",), interfaces=(), stiff=None):
     doc = copy.deepcopy(doc)
     material = dict(id="mat90", name="Aluminium", thermal_conductivity=K, density=2700.0, specific_heat=896.0,
                     young_modulus=E, poisson_ratio=NU, thermal_expansion=2.3e-5)
     extra = {} if shape is None else dict(element_shape=shape)
-    return dict(doc, next_id=200, materials=[material], bodies=[dict(body=b, material="mat90") for b in bodies],
+    materials, of = [material], {b: "mat90" for b in bodies}
+    if stiff is not None:                                                 # the last body is of another material
+        materials.append(dict(material, id="mat91", name="Stiffer", young_modulus=stiff))
+        of[bodies[-1]] = "mat91"
+    return dict(doc, next_id=200, materials=materials, bodies=[dict(body=b, material=of[b]) for b in bodies],
                 interfaces=list(interfaces), conditions=[dict(c, id=f"bc{80 + i}", unresolved=[]) for i, c in enumerate(conditions)],
                 studies=[dict(id="study99", name="Study", kind=kind,
                               **(dict(reference_kelvin=300.0) if kind == "thermo_structural" else {}),
@@ -135,6 +139,15 @@ def test_a_tube_under_pressure_moves_by_lames_formula():
         on = r < a * 1.0001
         error[shape, h] = abs(((u[on, :2] * x[on, :2]).sum(axis=1) / r[on]).mean() / exact - 1)
         values = record["values"]
+        body = values["bodies"]["body3"]
+        if shape == "curved":                            # read at the nodes: the hoop stress at the bore, held ends
+            hoop, radial = pressure * (a * a + b * b) / (b * b - a * a), -pressure
+            axial = NU * (hoop + radial)
+            mises = math.sqrt(((hoop - radial) ** 2 + (radial - axial) ** 2 + (axial - hoop) ** 2) / 2)
+            assert body["max_von_mises_nodal_pa"] == pytest.approx(mises, rel=0.02)
+            assert math.hypot(*body["max_von_mises_nodal_at_mm"][:2]) == pytest.approx(A, abs=1e-6)
+        else:
+            assert "max_von_mises_nodal_pa" not in body
         assert values["stress_work_j"] == pytest.approx(values["load_work_j"], rel=1e-9)
         volume = values["bodies"]["body3"]["volume_mm3"] / (math.pi / 4 * (B * B - A * A) * L) - 1
         if shape == "curved":
@@ -222,6 +235,7 @@ def test_a_core_in_the_tube_is_solved(state):
     x, u = np.vstack((nodes, middle)), unpack(record["field"]["displacement_m"], "<f8", 3)
     if state == "bonded":
         exact = -pressure * (1 - 2 * NU) / E * x
+        assert max(b["max_von_mises_nodal_pa"] for b in record["values"]["bodies"].values()) < 1e-6 * pressure
         assert np.abs(u - exact).max() < 1e-9 * np.abs(exact).max()
         (pressed,) = [r for name, r in record["values"]["loads_n"].items() if name == "bc86"]
         assert pressed == pytest.approx([-pressure * B * L * 1e-6] * 2 + [-pressure * math.pi / 4 * B * B * 1e-6], rel=1e-3)
@@ -229,6 +243,38 @@ def test_a_core_in_the_tube_is_solved(state):
         assert np.abs(u[len(nodes):]).max() > 0
         (overlap,) = record["values"]["overlaps"].values()
         assert overlap["max_overlap_mm"] > 0                              # the tube closes on a core that does not push
+
+
+def test_the_nodal_stress_of_two_materials_is_read_on_each_side():
+    """A stiff core bonded in the tube and pressed from outside, in plane strain: a uniform stress in the core and Lame's in
+    the tube, whose hoop stress jumps at the joint. An average over both bodies would miss both."""
+    doc = quarter(core=True)
+    find = faces(doc)
+    p, stiff = 1e7, 3 * E
+    conditions = symmetry(find) + symmetry(find, "body8") + [dict(kind="pressure", pa=p, faces=find("body3", "cylinder", radius=B))]
+    bodies = run(study(doc, conditions, "structural", bodies=("body3", "body8"), stiff=stiff), 1.0)["values"]["bodies"]
+    # the tube's stress is A1 - B1 / r^2 along the radius and A1 + B1 / r^2 round it, -q at the joint and -p outside
+    a2, b2 = A * A, B * B
+
+    def constants(q):
+        second = (q - p) * a2 * b2 / (b2 - a2)
+        return second / a2 - q, second
+
+    def gap(q):                                                          # the walls' displacements over the radius
+        first, second = constants(q)
+        return ((1 - 2 * NU) * first + second / a2) / E + q * (1 - 2 * NU) / stiff
+    q = -gap(0.0) / (gap(1.0) - gap(0.0))
+    first, second = constants(q)
+    radial, hoop = first - second / a2, first + second / a2
+    axial = NU * (radial + hoop)
+    tube = math.sqrt(((radial - hoop) ** 2 + (hoop - axial) ** 2 + (axial - radial) ** 2) / 2)
+    outer = [first - second / b2, first + second / b2]
+    outer_axial = NU * sum(outer)
+    tube = max(tube, math.sqrt(((outer[0] - outer[1]) ** 2 + (outer[1] - outer_axial) ** 2 + (outer_axial - outer[0]) ** 2) / 2))
+    core = q * (1 - 2 * NU)
+    assert abs(core / tube - 1) > 0.05                                    # the two sides are told apart
+    assert bodies["body8"]["max_von_mises_nodal_pa"] == pytest.approx(core, rel=0.02)
+    assert bodies["body3"]["max_von_mises_nodal_pa"] == pytest.approx(tube, rel=0.02)
 
 
 def coarse_hole():
