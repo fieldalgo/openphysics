@@ -1005,7 +1005,11 @@ the meshing input keep and give each size under the single request's key. **One 
 the server's 60 s plus 3 s per MiB of file text, as for one size, and the worker gives its own steps that same
 limit. A size that finds too little of it left for a sampling it needs is refused `CAD_WORKER`
 `{"reason": "timeout", "during": "sampling"}` (above), and so is every size after it that finds none left; no entry
-otherwise depends on the clock. A caller that needs every size within one size's time sends fewer sizes.
+otherwise depends on the clock. A caller that needs every size within one size's time sends fewer sizes. On the
+server, a replay for meshing takes `h_list` in place of `h_mm` and answers a list of one result per size; a list that
+is not 1 to 16 sizes, given without the meshing replay or with `h_mm`, is refused before any worker starts with
+`CAD_SCHEMA` at `/h_list`, and a refusal of the whole request (the worker busy, missing or stopped at the limit) is
+given for every size alike.
 
 **The import cache.** Version 7's cache of STEP reads ([version 7 section 10](cad_document_v7.md)) holds as
 there, and no result depends on it. With a cache
