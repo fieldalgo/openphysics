@@ -825,8 +825,11 @@ are those of the judged runs.
   - unknown or empty tags, a key that is not a tuple of two tags, a value that is not a `SurfacePair3D`, a pair
     declared twice (in either order);
   - mu < 0, text and live inputs;
-  - an initial overlap deeper than 0.25 of the face's reference length (below). A shallower overlap is a first
-    detection and forms pairs; one beyond the element's height lies on the body's other side and is ignored.
+  - an initial overlap deeper than 0.25 of the face's reference length (below): a node that lies in an element of
+    the other body and has no pair, at any depth. A shallower overlap is a first detection and forms pairs; a node
+    beyond a thin body's other face lies in none of its elements and is no overlap. (A review found that the first
+    version took any rejection deeper than the element's height for the body's other side, so cubes overlapping by
+    more than a cell passed through each other in silence.)
 - A pair driven deeper than half its face's reference length stops the run with an `ExplicitDynamicsError` that
   names the node, the depth and the time: the bodies passed through each other.
 - **Coarse curved patches** (registered 2026-12-23, post hoc). `ContactResolutionWarning` (for a rigid surface) or
