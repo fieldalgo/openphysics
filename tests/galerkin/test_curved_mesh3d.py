@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 
 from galerkin import CurvedMesh3D, Mesh3D, QuadraticMesh3D, box_mesh
+from galerkin._curved_shapes import face_points
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.thermal3d import solve_steady_heat_3d
 from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
@@ -55,7 +56,7 @@ def test_the_nodes_keep_the_numbering_and_the_volumes_are_exact():
     assert straight.volumes() == pytest.approx(quad.linear_mesh.volumes(), rel=1e-12)
     # the divergence theorem over the curved skin, an independent route to the volume
     faces = np.concatenate([quad.tagged_faces[tag] for tag in quad.tagged_faces])          # wound outward
-    x, area = mesh._face_points(faces, _triangle_points(24))
+    x, area = face_points(mesh, faces, _triangle_points(24))
     assert np.einsum("fqi,fqi->fq", x, area).mean(axis=1).sum() / 3 == pytest.approx(mesh.volumes().sum(), rel=2e-4)
     assert mesh.shape_volumes().sum(axis=1) == pytest.approx(mesh.volumes(), rel=1e-12)
 
@@ -137,7 +138,7 @@ def test_loads_and_reactions_balance_on_curved_faces():
     scale = np.abs(out.applied_force).sum()
     assert np.abs((out.applied_force + out.reaction_force).sum(axis=0)).max() <= 1e-13 * scale
     x1 = solve_elasticity_3d(mesh, prescribed_displacement=fixed, traction={"x1": (1e6, 0, 0)}, **STEEL).applied_force
-    points, area = mesh._face_points(mesh.tagged_faces["x1"], _triangle_points(12))
+    points, area = face_points(mesh, mesh.tagged_faces["x1"], _triangle_points(12))
     assert x1[:, 0].sum() == pytest.approx(1e6 * np.linalg.norm(area, axis=2).mean(axis=1).sum(), rel=1e-4)
 
 
@@ -190,7 +191,7 @@ def test_a_curved_tube_under_pressure_converges_faster_than_its_polygon():
 def test_scikit_fem_gives_the_same_displacement_with_the_same_points():
     skfem = pytest.importorskip("skfem")
     from skfem.helpers import ddot, sym_grad, trace
-    from galerkin._curved_bulk3d import _BARY, _WEIGHTS
+    from galerkin._curved_bulk3d import BARY, WEIGHTS
     quad, on = tube(2, 4)
     mesh = CurvedMesh3D(quad, on)
     n = quad.linear_mesh.num_nodes
@@ -204,7 +205,7 @@ def test_scikit_fem_gives_the_same_displacement_with_the_same_points():
     x = curved.doflocs.copy()
     x[:, edge_dofs] = place[1]
     basis = skfem.Basis(skfem.MeshTet2(x, curved.t), skfem.ElementVector(skfem.ElementTetP2()),
-                        quadrature=(_BARY[:, 1:].T, _WEIGHTS / 6))
+                        quadrature=(BARY[:, 1:].T, WEIGHTS / 6))
     lam, mu = E * NU / (1 + NU) / (1 - 2 * NU), E / 2 / (1 + NU)
     K = skfem.BilinearForm(lambda u, v, w: 2 * mu * ddot(sym_grad(u), sym_grad(v))
                            + lam * trace(sym_grad(u)) * trace(sym_grad(v))).assemble(basis)
@@ -230,7 +231,7 @@ def test_face_integrals_agree_with_a_fine_rule_and_close_the_body():
     lam = points
     pairs = [(0, 1), (1, 2), (2, 0)]
     shape = np.column_stack((lam * (2 * lam - 1), *(4 * lam[:, i] * lam[:, j] for i, j in pairs)))
-    measure = np.linalg.norm(mesh._face_points(faces, points)[1], axis=2) / len(points)
+    measure = np.linalg.norm(face_points(mesh, faces, points)[1], axis=2) / len(points)
     size = mesh.face_shape_areas(faces).sum(axis=1).max()
     assert np.abs(mesh.face_shape_areas(faces) - measure @ shape).max() < 1e-3 * size
     products = np.einsum("fq,qi,qj->fij", measure, shape, shape)
