@@ -215,7 +215,8 @@ def run(doc, verbose=True):
     _name, p, path = common.entry(doc)
     mesh, region_materials, mesh_seconds = common.mesh(doc)
     harmonic.check_walls_meshed(p, KEY, path, mesh)
-    core.refuse_thick_sheets(p, path, mesh)
+    if core.KEY in p:
+        core.check_width(doc, p, path, mesh)
     for name, spec in p["conductors"].items():
         if spec["region"] not in mesh.region_names:
             at = f"{path}.conductors.{name}.region"
@@ -229,7 +230,7 @@ def run(doc, verbose=True):
                                      applied_magnetic_flux_density=arguments[APPLIED], **arguments["shared"])
                   for f in frequencies]
         impedance = impedance_matrix(mesh, frequency=np.array(frequencies), **arguments["shared"])
-        core_loss = core.time_harmonic(p, mesh, solved, depth_03(doc)) if core.KEY in p else None
+        core_loss = core.time_harmonic(doc, p, path, mesh, solved, depth_03(doc)) if core.KEY in p else None
     except ValueError as exc:
         common.solver_refusal(exc, path)
     seconds = time.perf_counter() - start

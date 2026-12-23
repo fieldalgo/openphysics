@@ -433,7 +433,6 @@ def _refuse_after_meshing(doc, mesh):
             at = f"{path}.{KEY}.{tag}"
             _refuse(f"{at}: no mesh edge lies on {tag!r} (a side that borders a void only, or a selection without "
                     "mesh edges)", at, "E-SELECTION-UNKNOWN")
-    core.refuse_thick_sheets(p, path, mesh)
     key = "coils" if doc.component.dimension == "axisymmetric" else "conductors"
     for name, spec in (p.get(key) or {}).items():
         if spec["region"] not in mesh.region_names:
