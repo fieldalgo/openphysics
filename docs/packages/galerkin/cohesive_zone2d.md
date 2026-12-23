@@ -130,6 +130,8 @@ updated damage and the consistent tangent at given separations.
   step's target is not taken: τ is halved instead, down to 1e-7 of its first value, then the step ends in a
   `CohesiveConvergenceError`. When the path rises again in the controlled displacement (past the snap-back), Newton
   tries the step's control value from the more damaged state. `substep_count` and `dissipation_control_substep_count` report both.
+- An increment that may have passed over part of the path is halved, and the last point of a snap-back is let go; [the 3D page](cohesive_zone3d.md#solution)
+  gives both rules. They act on interfaces with fewer than 2 elements across the softening zone and in snap-backs.
 - An indirect control follows a snap-back of the load-point displacement as long as the
   controlled quantity keeps growing: in an end-notched flexure test the crack-mouth sliding
   does, while the load-point deflection falls.
