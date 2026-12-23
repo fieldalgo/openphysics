@@ -165,7 +165,7 @@ physmat이 상수로 주는 E, ν, 밀도, 열팽창을 씁니다.
 
 결과 형식은 `mechanics.frame3d-result-v1`, `mechanics.frame_modes3d-result-v1`,
 `mechanics.frame_buckling3d-result-v1`이고, 배치는 모두 `frame3d-member-v1`입니다. 실행하면 `summary.json`,
-`fields.npz`, `model.json`, `log.txt`를 저장합니다. N은 절점 수(문서 절점 먼저), M은 galerkin 부재 수, S는 지점
+`fields.npz`, `model.json`, `log.txt`를 저장합니다. N은 절점 수(문서 절점 먼저), M은 galerkin 부재 수, S는 계산점
 수입니다.
 
 | 배열 | 모양 | 뜻 |
@@ -174,8 +174,8 @@ physmat이 상수로 주는 E, ν, 밀도, 열팽창을 씁니다.
 | `member_connectivity`, `member_of_element` | (M, 2), (M,) | 절점 번호, 각 galerkin 부재의 문서 부재 |
 | `frame_transform` | (M, 3, 3) | 부재마다 x̂, ŷ, ẑ 행 |
 | `displacement`, `rotation` | (N, 3) | 전역 축 |
-| `position` | (M, S) | 지점이 galerkin 부재 시작에서 떨어진 거리 |
-| `station_displacement`, `station_rotation` | (M, S, 3) | 지점에서 요소의 정확한 장, 전역 축 |
+| `position` | (M, S) | 계산점이 galerkin 부재 시작에서 떨어진 거리 |
+| `station_displacement`, `station_rotation` | (M, S, 3) | 계산점에서 요소의 정확한 장, 전역 축 |
 | `normal_force`, `shear_force`, `torsional_moment`, `bending_moment` | (M, S), (M, S, 2), (M, S), (M, S, 2) | 국소 축, +x̂ 면 |
 | `normal_stress`, `section_point_offsets` | (ΣP, S), (M + 1,) | 부재마다 단면점의 σ(행 `offsets[m]:offsets[m+1]`) |
 | `reaction_force`, `reaction_moment`, `applied_force`, `applied_moment`, `spring_force`, `spring_moment` | (N, 3) | 전역 축 |
@@ -186,10 +186,10 @@ physmat이 상수로 주는 E, ν, 밀도, 열팽창을 씁니다.
 
 정적 실행의 **요약**에 담는 것:
 - `strain_energy`;
-- `maximum_displacement`: 절점**과 지점**에서 가장 큰 |u|와 그 위치. 절점 변위만으로는 부재 안의 처짐을 놓칩니다.
+- `maximum_displacement`: 절점**과 계산점**에서 가장 큰 |u|와 그 위치. 절점 변위만으로는 부재 안의 처짐을 놓칩니다.
   균일 하중을 받는 단순 지지 부재 하나는 절점 처짐이 0입니다;
 - `end_forces`: 문서 부재마다 시작과 끝의 N, Vy, Vz, T, My, Mz, 국소 축;
-- `maximum_normal_stress`: 단면점이 있는 부재마다 부재를 따라 정확한 최대 |σ|와 그 위치·단면점. 지점에서만이 아니라
+- `maximum_normal_stress`: 단면점이 있는 부재마다 부재를 따라 정확한 최대 |σ|와 그 위치·단면점. 계산점에서만이 아니라
   끝이나 σ 이차식의 꼭짓점에서 구합니다. `maximum_normal_stress_not_available`에는 단면점이 없는 부재(`section_points`
   없는 general 단면)를 적습니다;
 - `reactions`: 잡거나 지정한 절점의 반력, `springs`: 스프링의 힘과 모멘트, 절점 이름별;
