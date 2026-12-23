@@ -575,6 +575,12 @@ def solve_moving_conductor3d(doc, mesh, verbose=False):
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
+def _acknowledged(doc, found):
+    """The run's warnings as the document holds them: acknowledged where ``accept`` names their code."""
+    held = {(d.code, d.path, d.message): d for d in doc.diagnostics}
+    return [held.get((w.code, w.path, w.message), w) for w in found]
+
+
 def _resolution_warning(info, inputs):
     """``[W-MOVING-RESOLUTION]`` when the largest element Peclet number is above ``RESOLUTION_PECLET`` or the
     motional skin layer has fewer than ``RESOLUTION_SKIN_CELLS`` cells (not at rest); else ``[]``."""
@@ -587,8 +593,8 @@ def _resolution_warning(info, inputs):
     return [Diagnostic("W-MOVING-RESOLUTION", "mesh.element_size",
                        f"the motion is not resolved on this mesh (largest element Peclet number {pe:.3g}, above "
                        f"{RESOLUTION_PECLET:g}, or {cells:.3g} cells across the motional skin layer, below "
-                       f"{RESOLUTION_SKIN_CELLS:g}): the drag may be about 20 % high (measured +21.5 % at Peclet 0.70 "
-                       "with 2.24 skin cells, a plate under a coil with 5 mm cells). Refine the mesh along the motion")]
+                       f"{RESOLUTION_SKIN_CELLS:g}): the drag may be too high (measured on a plate under a coil with 5 mm "
+                       "cells: +10.8 % at Peclet 0.38, +21.5 % at Peclet 0.70). Refine the mesh along the motion")]
 
 
 def _refusal_path(path, message, entries):
@@ -643,7 +649,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     doc.diagnostics.extend(notes)
     result = MovingConductor3DRunResult(doc, mesh, inputs, solved, route,
                                         {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built,
-                                        [*early, *notes])
+                                        _acknowledged(doc, [*early, *notes]))
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
