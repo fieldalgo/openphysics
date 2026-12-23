@@ -645,3 +645,43 @@ def _largest_local_nusselt(result, scales, variable):
             best = max(best, -k * float(dphi[:, 0] @ values) * scales["length"] / (scales["k0"] * (scales["t_h"]
                                                                                                     - scales["t_c"])))
     return best
+
+
+# ------------------------------------------------------------------------------------------------- review follow-ups
+
+def _physmat_table(material, key):
+    import physmat
+    return physmat.material(material).properties[key].value
+
+
+def test_a_table_law_keeps_its_unit_and_key_and_a_plain_law_has_none():
+    law = TemperatureLaw.from_table(_air_viscosity_table())
+    assert (law.unit, law.property_key) == ("Pa s", "dynamic_viscosity")
+    assert TemperatureLaw(lambda T: 1.0 + 0 * T, (1.0, 2.0)).unit is None
+
+
+@pytest.mark.parametrize("slot, material, key, units", [
+    ("viscosity", "liquid_water_vs_temperature", "density", ("kg/m^3", "Pa s")),
+    ("viscosity", "copper_vs_temperature", "thermal_conductivity", ("W/(m K)", "Pa s")),
+    ("conductivity", "dry_air_vs_temperature", "dynamic_viscosity", ("Pa s", "W/(m K)"))])
+def test_a_table_in_another_unit_is_refused_naming_both_units(slot, material, key, units):
+    law = TemperatureLaw.from_table(_physmat_table(material, key))
+    extra = dict(viscosity=law) if slot == "viscosity" else dict(conductivity=law)
+    mesh, data, _s = vcases.cavity_data(8, 1e4, 0.2, t0=300.0, length_law=vcases.benchmark_law(vcases.AIR), **extra)
+    if slot == "viscosity":
+        data["dynamic_viscosity"] = {"fluid": law}
+    with pytest.raises(ValueError) as error:
+        solve_buoyant_flow(mesh, **data)
+    assert all(repr(u) in str(error.value) for u in units), str(error.value)
+
+
+def test_a_table_of_another_property_is_refused_even_in_the_right_unit():
+    from types import SimpleNamespace
+    raw = _air_viscosity_table()
+    table = SimpleNamespace(temperature=raw.temperature, values=raw.values, range_k=raw.range_k,
+                            interpolation="linear", unit="Pa s", key="bulk_viscosity")
+    law = TemperatureLaw.from_table(table)
+    mesh, data, _s = vcases.cavity_data(8, 1e4, 0.2, t0=300.0, viscosity=law,
+                                        length_law=vcases.benchmark_law(vcases.AIR))
+    with pytest.raises(ValueError, match="'bulk_viscosity', not 'dynamic_viscosity'"):
+        solve_buoyant_flow(mesh, **data)

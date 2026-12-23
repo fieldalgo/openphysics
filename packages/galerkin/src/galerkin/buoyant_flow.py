@@ -60,7 +60,7 @@ from ._heat_newton import MAX_HALVINGS
 from .conjugate_heat import solve_conjugate_heat as _solve_heat   # renamed: the conjugation scan matches the word
 from .core.checks import finite_scalar, readonly_copy
 from .mesh import Mesh
-from .property_laws import as_law
+from .property_laws import as_law, refuse_mismatch
 
 __all__ = ["BuoyantFlowConvergenceError", "BuoyantFlowResult", "solve_buoyant_flow"]
 
@@ -162,14 +162,22 @@ class _LawRefusal(Exception):
     """A temperature law refused an iterate, or a step stayed outside a law's range after the halvings."""
 
 
+#: the unit each slot takes a law in (a law from a table carries its table's unit and property key)
+_LAW_UNITS = {"dynamic_viscosity": "Pa s", "thermal_conductivity": "W/(m K)"}
+
+
 def _split_laws(value, name):
-    """(value with every law replaced by 1.0, {region name or None (every region): law})."""
+    """(value with every law replaced by 1.0, {region name or None (every region): law}); a law from a table in
+    another unit or of another property than ``name`` is refused."""
     law = as_law(value)
     if law is not None:
+        refuse_mismatch(law, name, _LAW_UNITS[name], name)
         return 1.0, {None: law}
     if isinstance(value, Mapping):
         laws = {region: as_law(v) for region, v in value.items()}
         laws = {region: law for region, law in laws.items() if law is not None}
+        for region, law in laws.items():
+            refuse_mismatch(law, name, _LAW_UNITS[name], f"{name}[{region!r}]")
         if laws:
             return {region: (1.0 if region in laws else v) for region, v in value.items()}, laws
     return value, {}
