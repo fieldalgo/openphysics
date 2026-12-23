@@ -33,7 +33,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from ._cohesive import (CohesiveConvergenceError, LoadPath, cohesive_scalar, evaluate_law, law_parameters,
-                        warn_of_coarse_interface, warn_of_work_defect)
+                        rigid_motions, warn_of_coarse_interface, warn_of_work_defect)
 from ._matched_faces3d import matched_surface_pairs
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk
@@ -301,8 +301,10 @@ def solve_cohesive_zone_3d(mesh, *, youngs_modulus, poisson_ratio, cohesive_inte
     under P f (P in N) with c . u equal to the step's control_displacement (a rising, falling or mixed sequence, m).
     initial_damage: None or (E,) values in [0, 1] per row of ``mesh.tagged_faces[lower]`` (1 for a pre-crack,
     which still resists interpenetration). Newton stops when the residual norm is at most relative_tolerance
-    times the larger of the internal and the applied force norms. A step that does not converge raises
-    ``CohesiveConvergenceError``, which names it and keeps the result of the steps before it as ``partial``.
+    times the larger of the internal and the applied force norms, or at the rounding error of the internal
+    forces (four rounding units of the sum of their magnitudes). A step that does not converge raises
+    ``CohesiveConvergenceError``, which names it and keeps the result of the steps before it as ``partial``; so does
+    a step that separates a part no support holds (``separated``).
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("control_displacement", control_displacement), ("initial_damage", initial_damage)):
@@ -351,6 +353,7 @@ def solve_cohesive_zone_3d(mesh, *, youngs_modulus, poisson_ratio, cohesive_inte
     path = LoadPath(bulk.stiffness, jump, weight, law_parameters(cohesive_law), load, control, free,
                     np.repeat(start, 3), relative_tolerance=rtol, iteration_limit=int(iteration_limit),
                     point_energy=toughness * weight.min(), area=area,
+                    rigid=rigid_motions(np.asarray(mesh.nodes), np.asarray(mesh.tets)),
                     # the points are the midpoints of the edges 01, 12 and 20
                     corners=np.array([[1.0, -1.0, 1.0], [1.0, 1.0, -1.0], [-1.0, 1.0, 1.0]]))
     history, previous = [], 0.0
