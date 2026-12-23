@@ -86,7 +86,7 @@ portal.summary()["end_forces"]["left"]["end"]
 |---|---|
 | `version` | 1 |
 | `length_unit` | the unit of the node coordinates, as in every geometry block |
-| `nodes` | `{name: [x, y, z]}`, bare numbers in `length_unit`; at least two, no two at one position, every one used by a member; a name may not contain `#` |
+| `nodes` | `{name: [x, y, z]}`, bare numbers in `length_unit`; at least two, no two at one position, every one used by a member; a name may not contain `#`. Each number is stored on the picometre grid; when numbers move by 1e-3 pm or more, a frame document gives one `W-PM-ROUNDING`, with their count and the largest move at its path (one warning per number buried the others) |
 | `sections` | `{name: {"shape": ..., ...}}`, see below |
 | `members` | `{name: {...}}`, see below |
 | `subdivision_count` | each member is split into this many equal galerkin members (absent 1); required for modes and buckling, which converge with it |
