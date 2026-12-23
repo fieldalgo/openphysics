@@ -9,9 +9,10 @@ Solves
 on a conforming straight-sided tetrahedral mesh in metres, for the velocity u (m/s) and the pressure p (Pa),
 as galerkin.stokes does in 2D. The symmetric-gradient form makes the natural condition the physical traction
 sigma n = (-p I + 2 mu eps(u)) n. Velocity components are prescribed per face tag; a component given as None
-stays free (its traction component natural), which gives slip walls on axis-aligned faces. With every
-component prescribed on the whole boundary the pressure has a zero mean (one Lagrange multiplier) and a
-non-zero net boundary flux is refused; any natural component fixes the pressure otherwise.
+stays free (its traction component natural), which gives slip walls on axis-aligned faces. With the normal
+velocity held on the whole boundary (every component prescribed, or slip walls) the pressure has a zero mean (one
+Lagrange multiplier) and a non-zero net boundary flux is refused; a free component with a normal part fixes the
+pressure otherwise.
 
 Taylor-Hood P2-P1 is the only element: equal-order P1-P1 fails the discrete inf-sup condition and is
 refused, and so is a tetrahedron whose four vertices all carry a fully prescribed velocity (a local loss of
