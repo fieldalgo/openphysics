@@ -864,6 +864,16 @@ def _prestressed_modes_3d():
         body_force_density=(1., 0., 0.), temperature=[301.] * kwargs["mesh"].num_nodes, stress_free_temperature=300.,
         linear_expansion_coefficient=1e-6)
 
+def _prestressed_harmonic_3d():
+    from galerkin.prestressed_harmonic3d import solve_prestressed_harmonic_3d
+    _, kwargs = _structural_modes_3d()
+    del kwargs["mode_count"]
+    return solve_prestressed_harmonic_3d, dict(
+        kwargs, prestress_displacement=kwargs["prescribed_displacement"], frequency=[1.], traction={"x1": (1., 0., 0.)},
+        body_force_density=(1., 0., 0.), mass_proportional_damping_coefficient=1.,
+        stiffness_proportional_damping_coefficient=1.)
+
+
 def _rotating_modes_3d():
     from galerkin.rotating_modes3d import solve_rotating_modes_3d
     _, kwargs = _prestressed_modes_3d()
@@ -3300,6 +3310,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.elasticity3d:iteration_time_limit": _iteration_time_limit,
                 "galerkin.buckling3d:solve_linear_buckling_3d": _linear_buckling_3d,
                 "galerkin.prestressed_modes3d:solve_prestressed_modes_3d": _prestressed_modes_3d,
+                "galerkin.prestressed_harmonic3d:solve_prestressed_harmonic_3d": _prestressed_harmonic_3d,
                 "galerkin.rotating_modes3d:solve_rotating_modes_3d": _rotating_modes_3d,
                 "galerkin.rotating_modes3d:campbell_diagram_3d": _campbell_diagram_3d,
                 "galerkin.rotating_modes3d:critical_speeds_3d": _critical_speeds_3d,

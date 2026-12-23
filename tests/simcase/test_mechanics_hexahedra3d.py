@@ -563,6 +563,7 @@ def test_advice_names_hexahedra_only_where_the_shape_allows_them():
     del data["mesh"]["element_type"], data["physics"]["s"]["element_order"]
     data["geometry"]["components"]["c"]["features"] = layers(("l", 1, "steel"))
     data["physics"]["s"]["supports"] = {"left": "fixed"}
+    data["physics"]["s"]["body_force_density"] = ["0 N/m^3", "0 N/m^3", "-1e5 N/m^3"]                       # it bends
     found, = [d for d in solve(data).doc.diagnostics if d.code == "W-P1-LOCKING"]
     assert 'mesh.element_type "hexahedron"' in found.message
     comp = Document.from_dict({**cantilever()}).component
