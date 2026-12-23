@@ -50,7 +50,7 @@ def _watch(monkeypatch, fail=None):
 
 def _former(monkeypatch, cells):
     with monkeypatch.context() as patch:
-        patch.setattr(ed, "_dissects", lambda points: False)
+        patch.setattr(ed, "_dissects", lambda matrix, points: False)
         return _solve(cells)
 
 

@@ -123,9 +123,9 @@ is **registered, not met** there. That mesh sits on the rounding floor of the pr
 the new one by 3.1e-11 and 1.4e-11.
 
 The direct solve factors the complex-symmetric matrix with diagonal pivots, in a
-nested-dissection order made from the mesh positions: always with `pml`, and without it when a
-section across the mesh's longest side holds about 250 free nodes or more (a cube of 4,000
-nodes). On smaller or more slender meshes making the order takes longer than it saves, and the
+nested-dissection order made from the mesh positions: always with `pml`, and without it from a
+certain mesh size on (a cube of 13 first-order or 7 second-order cells a side; the cells are
+counted along each axis, whatever their shape). On smaller or more slender meshes making the order takes longer than it saves, and the
 factor and the solution stay bit-for-bit those of before. A factor with a zero or rounding-sized
 pivot, or with a backward error above 1e-10 on a check solve, is made again with SciPy's default
 ordering and partial pivoting. Each solve with the accepted factor takes one step of iterative

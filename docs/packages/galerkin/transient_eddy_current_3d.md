@@ -66,8 +66,9 @@ For the modified vector potential `A` (`E = -dA/dt - sum_k V_k grad phi0_k`):
   once (sparse LU), which gives two factorizations at most; the backward-Euler one is released before
   BDF2's is built, so one is held at a time.
 - **Factorization order.** Without circuit rows (no conductor driven by a current, no coil driven by a voltage) the step
-  matrix and the Newton matrix of saturable iron are symmetric. From a certain mesh size on (about 7.5 unknown edges across the
-  shortest side of the mesh and 240 in a section across the longest; a cube of 10 cells a side) they are factored with diagonal
+  matrix and the Newton matrix of saturable iron are symmetric. From a certain mesh size on (about 5 cells through the
+  thinnest direction and 100 in the section of the two shorter ones, a cube of 10 cells a side; the cells are counted along each
+  axis, whatever their shape) they are factored with diagonal
   pivots in a nested-dissection order made once from the mesh positions. A factor with a rounding-sized pivot, or with a
   backward error above 1e-10 on a check solve, is made again in SuperLU's minimum-degree order with partial pivoting. That is
   also the factor of smaller, thinner and circuit-driven cases, whose results are bit-for-bit those before 2026-12-23. The others

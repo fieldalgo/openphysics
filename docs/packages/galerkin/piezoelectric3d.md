@@ -120,8 +120,8 @@ The weak form and the symmetric indefinite system `[[K, G], [G^T, -M]] [u; phi] 
 those of the plane-strain solver, with the 6-component Voigt strain. The potential is scaled by
 `s = sqrt(max|c| / max|eps|)`, floating electrodes are condensed into one unknown each, and the
 system is solved by sparse LU (SuperLU) with two iterative-refinement steps and a normalised
-residual check (`1e-10`). When a section across the mesh's longest side holds at least about 120
-unknowns (a cube of 7 to 8 P1 cells a side), the matrix, and those of the modal solve, are
+residual check (`1e-10`). From a certain mesh size on (a cube of 7 P1 or 4 P2 cells a side; the
+cells are counted along each axis, whatever their shape), the matrix, and those of the modal solve, are
 factored with diagonal pivots in a nested-dissection order of the node positions, made once for
 all the frequencies of a harmonic solve. A factor with a rounding-sized pivot, or with a backward
 error above `1e-10` on a check solve, is made again in SuperLU's `MMD_AT_PLUS_A` order with

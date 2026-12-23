@@ -52,7 +52,7 @@ from ._coincident_faces3d import CoincidentBoundaryFacesWarning  # noqa: F401  (
 from ._coincident_faces3d import warn_coincident_boundary_faces
 from ._eddy3d_motion import MovingConductorPecletWarning, Rotation, Translation  # noqa: F401  (re-exported)
 from .core.checks import real_array
-from .core.dissection import counts_across, dissected_factor
+from .core.dissection import cross_section, dissected_factor
 from .core.spaces import EdgeSpace3D
 from .core.tets import tet_gradients
 from .edge3d import assemble_curlcurl_3d, assemble_edge_grad_3d, assemble_edge_mass_3d
@@ -455,23 +455,23 @@ def _solve_steady(space, gauge, K, C, sigma, a, rhs_full, walls, moving, edges):
     return a, phi
 
 
-#: The cotree block is factored in a nested-dissection order when its edges number at least this many across the
-#: shortest side of the mesh and in a section across the longest (``core.dissection.counts_across``). Below, making
-#: the order takes longer than it saves. On 28 boxes, bars and plates no mesh above lost more than 0.08 s, and none
-#: below gained.
-DISSECTION_THICKNESS, DISSECTION_SECTION = 7.5, 240
+#: The cotree block is factored in a nested-dissection order when the mesh has at least this many layers of edges and
+#: this many couplings in a section (``core.dissection.cross_section``). Below, making the order takes longer than it
+#: saves. Set on 20 meshes and judged on 14 others, flat, long and graded cells among them: none above lost more than
+#: 0.1 s, and none below would have gained 1 s.
+DISSECTION_LAYERS, DISSECTION_COUPLINGS = 14, 10500
 
 
-def _dissects(points):
-    thickness, section = counts_across(points)
-    return thickness >= DISSECTION_THICKNESS and section >= DISSECTION_SECTION
+def _dissects(matrix, points):
+    layers, couplings = cross_section(matrix, points)
+    return layers >= DISSECTION_LAYERS and couplings >= DISSECTION_COUPLINGS
 
 
 def _factor(matrix, points):
     """The factor of the complex-symmetric cotree block, diagonal pivots preferred: in the nested-dissection order of
     the edge midpoints ``points`` (``core.dissection``), and on a small, thin or slender mesh, or when that factor
     fails its checks, in SuperLU's minimum-degree order without pivoting."""
-    if _dissects(points):
+    if _dissects(matrix, points):
         lu = dissected_factor(spla.splu, matrix, points)
         if lu is not None:
             return lu
