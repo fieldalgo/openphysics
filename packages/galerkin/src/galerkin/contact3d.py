@@ -1294,10 +1294,10 @@ class _LargeSliding:
         # complementarity constant as contact3d (E_max / shortest slave edge / largest int phi_j dA), the largest
         # weight taken as the largest full nodal area of the reference slave surfaces
         self._cache = {}
-        self._absK = None
+        self.abs_K = None
         self._cols = {}
         self._surface = None
-        self._inc = None
+        self.step_increment = None
         self.c = max(s["e_max"] for s in self.systems) / min(pr["shortest"] for pr in self.pairs) / full.max()
 
     def columns(self, S):
@@ -1379,7 +1379,7 @@ class _LargeSliding:
         base, delta = _split(u)
         so, n = self.offsets[pr["si"]], self.sizes(pr["si"])
         # the step's own increment when this is the step's datum (no rounding of the predictor in it)
-        inc = self._inc if (self._inc is not None and isinstance(u, tuple)) else _joined((base, 0 * base)) - xbar_u
+        inc = self.step_increment if (self.step_increment is not None and isinstance(u, tuple)) else _joined((base, 0 * base)) - xbar_u
         dxs = inc[so:so + 3 * n].reshape(-1, 3) + delta[so:so + 3 * n].reshape(-1, 3)
         common = dxs.mean(axis=0)
         if pr["mi"] is None:
@@ -1678,7 +1678,7 @@ def _large_solve(steps, mu_value, linear_solver):
         step_inc = u0 - u0_prev                         # the predictor's motion over the step, kept apart
         step_inc[fixed] = values - u_prev[fixed]
         base = u_prev + step_inc
-        eng._inc = step_inc
+        eng.step_increment = step_inc
         u = (base, np.zeros(size))                    # the iterate: the step's predictor and the increment
         xbar_u = u_prev
         # frames frozen for the step: the axis least aligned with the nodal normal at the predictor
@@ -1822,9 +1822,9 @@ def _large_floor(eng, u, d, scale_u, scale_l, weight):
     the translations) on the free rows over the force scale, and eps c max|x| max(int phi_j dA) over the multiplier
     scale, x the contact positions relative to the slave body's mean position."""
     eps = np.finfo(float).eps
-    if eng._absK is None:
-        eng._absK = abs(eng.K).tocsr()
-    fu = eps * float((eng._absK @ np.abs(eng.deviation(u)))[eng.free].max(initial=0.0)) / scale_u
+    if eng.abs_K is None:
+        eng.abs_K = abs(eng.K).tocsr()
+    fu = eps * float((eng.abs_K @ np.abs(eng.deviation(u)))[eng.free].max(initial=0.0)) / scale_u
     extent = 0.0
     for pk in range(len(eng.pairs)):
         xs, ym = eng.positions(u, d, pk)
@@ -2131,7 +2131,7 @@ def _large_contact_area(pr, cand, xs, ym, pressure):
         s2 = cand["plane"][cand["f"][p]]
         for i in range(1, len(poly) - 1):
             tri = np.array([poly[0], poly[i], poly[i + 1]])
-            ar = 0.5 * float(_geo._area2(tri))
+            ar = 0.5 * float(_area2(tri))
             if ar <= 0:
                 continue
             bary = _barycentric(s2, tri)
