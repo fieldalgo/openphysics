@@ -1,0 +1,110 @@
+name: Source tests
+# One part of the source suite, for the two jobs of validate.yml that run it: linux-py312-tests, whose parts
+# do not have the CAD worker, and linux-py312-cad-tests, whose parts wait for it. The checkout comes first, with
+# two commits on a pull request (its merge commit and the base, to list the changed files).
+description: Install the pinned environment and run one time-balanced part of the source suite
+
+inputs:
+  shard:
+    description: the part, from 1
+    required: true
+  parts:
+    description: the number of parts
+    required: true
+  cad-worker:
+    description: only, for the test files that run the CAD worker; without, for all others
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - if: inputs.cad-worker == 'only'
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: cad-worker
+        path: ${{ runner.temp }}/cad-worker
+    # The CAD worker tests run with the worker the cad-worker job built, instead of skipping.
+    - name: Point the CAD worker tests at the worker
+      if: inputs.cad-worker == 'only'
+      shell: bash
+      run: |
+        chmod +x "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
+        echo "OPENPHYSICS_CAD_WORKER=$RUNNER_TEMP/cad-worker/openphysics-cad-worker" >> "$GITHUB_ENV"
+    - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      with:
+        python-version: "3.12.14"
+    - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      with:
+        node-version: "24.19.0"
+    - name: Install Gmsh system libraries
+      # Bounded: on 2026-12-03 an apt-get update hung without output until the 60-minute job
+      # limit cancelled the job. The step took 7 to 25 s in 76 green jobs of 2026-12-03 and
+      # 8 to 16 s in latest-deps; a retry or a 30-second HTTP timeout ends a stalled fetch, and
+      # timeout the whole step (an action's step cannot set timeout-minutes).
+      shell: bash
+      run: |
+        sudo timeout 150 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+        sudo timeout 150 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libglu1-mesa libxrender1 libxcursor1 libxinerama1
+    # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
+    - name: Install the Rust toolchain
+      shell: bash
+      run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
+    - name: Install pinned validation environment
+      shell: bash
+      run: |
+        python -m pip install -r tools/requirements-py312-linux.txt
+        # Optional array libraries for galerkin[jax] and galerkin[torch]; torch is
+        # the CPU build (the PyPI Linux wheel pulls CUDA packages).
+        python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1+cpu
+        python -m pip install -r tools/requirements-py312-linux-backends.txt
+    # meshloom with its compiled kernel, from the cache when no file of the package changed
+    - uses: ./.github/actions/meshloom
+    - name: Install the other packages and check the environment
+      shell: bash
+      run: |
+        python -m pip install --no-deps --no-build-isolation \
+          -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine \
+          -e packages/gmshio -e packages/physmat -e packages/simcase -e packages/sipi
+        python -m pip check
+        gmsh --version
+    # The backend tests skip when a library is absent; here an absent one must
+    # fail the job instead of turning those tests into silent skips.
+    - name: Verify the optional array libraries import
+      shell: bash
+      run: python -c "import array_api_compat, jax, torch; print(jax.__version__, torch.__version__)"
+    - name: Record CPU model and BLAS kernel
+      shell: bash
+      run: |
+        mkdir -p .validation
+        python tools/report_numeric_runtime.py --json .validation/numeric-runtime.json
+    - name: Fetch pinned RII database
+      shell: bash
+      run: python tools/fetch_rii.py "$RUNNER_TEMP/rii"
+    - name: Run the part of the Python source suite (including RII and convergence studies)
+      env:
+        PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
+        # Reference-tool comparisons must run, not skip, and keep their records.
+        OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
+        OPENPHYSICS_CROSSCHECK_DIR: .validation/crosscheck
+        PYTHONPATH: ${{ github.workspace }}/tools/shards
+        EVENT: ${{ github.event_name }}
+        SHARD: ${{ inputs.shard }}/${{ inputs.parts }}
+        CAD_WORKER: ${{ inputs.cad-worker }}
+        JUNIT: .validation/source-tests-${{ inputs.cad-worker == 'only' && 'cad-' || '' }}${{ inputs.shard }}.xml
+      shell: bash
+      run: |
+        tier=()
+        if [ "$EVENT" = pull_request ]; then
+          git -c core.quotePath=false diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
+          # with "=": pytest reads a separate value as a test path and moves rootdir out of the checkout
+          tier=(--fast "--changed-files=$RUNNER_TEMP/changed-files.txt")
+        fi
+        python -m pytest -q -ra -p openphysics_shard --shard "$SHARD" "--cad-worker=$CAD_WORKER" "${tier[@]}" --junitxml="$JUNIT"
+    - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      if: always()
+      with:
+        name: source-tests-${{ inputs.cad-worker == 'only' && 'cad-' || '' }}${{ inputs.shard }}-of-${{ inputs.parts }}
+        path: .validation/
+        include-hidden-files: true
+        if-no-files-found: warn
+

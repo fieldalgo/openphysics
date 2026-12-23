@@ -11,6 +11,8 @@ import importlib.util
 import json
 import os
 import random
+import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -245,10 +247,8 @@ def test_the_workflow_command_collects_the_fast_tier_of_this_checkout(tmp_path):
     yaml = pytest.importorskip("yaml")
     if os.name == "nt":
         pytest.skip("the step runs in bash on Linux")
-    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "validate.yml").read_text(encoding="utf-8"))
-    step = next(step for step in workflow["jobs"]["linux-py312-tests"]["steps"]
-                if "openphysics_shard" in step.get("run", ""))
-    script = step["run"].replace("${{ matrix.shard }}", "1").replace("${{ strategy.job-total }}", "1")
+    action = yaml.safe_load((ROOT / ".github" / "actions" / "source-tests" / "action.yml").read_text(encoding="utf-8"))
+    script = next(step["run"] for step in action["runs"]["steps"] if "openphysics_shard" in step.get("run", ""))
     (tmp_path / "bin").mkdir()
     git = tmp_path / "bin" / "git"
     git.write_text("#!/bin/sh\necho tests/galerkin/test_stokes3d.py\n", encoding="utf-8")
@@ -258,6 +258,7 @@ def test_the_workflow_command_collects_the_fast_tier_of_this_checkout(tmp_path):
                       f'--junitxml="{tmp_path}/junit.xml" tests/galerkin/test_stokes3d.py tests/galerkin/test_maxwell3d_p2.py\n', encoding="utf-8")
     python.chmod(0o755)
     env = dict(os.environ, EVENT="pull_request", RUNNER_TEMP=str(tmp_path), PYTHONPATH=str(PLUGIN_DIR),
+               SHARD="1/1", CAD_WORKER="without", JUNIT=str(tmp_path / "junit.xml"),
                PATH=f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
     result = subprocess.run(["bash", "-e", "-c", script], cwd=ROOT, env=env, capture_output=True,
                             text=True, encoding="utf-8", timeout=300)
@@ -392,3 +393,88 @@ def test_adding_a_fast_run_extends_both_tables(tmp_path):
     again = shard.add_fast_runs([tmp_path / "run"], "run 1", slow, durations, root=tmp_path)
     assert not any(again.values())
     assert (slow.read_text(encoding="utf-8"), durations.read_text(encoding="utf-8")) == before
+
+
+def cad_suite(tree):
+    """A suite in which test_cad.py runs the worker and test_hidden.py does too, unlisted."""
+    plugin = tree / "plugin"
+    plugin.mkdir()
+    for name in ("openphysics_shard.py", "durations.json", "cad_worker_stand_in"):
+        (plugin / name).write_bytes((PLUGIN_DIR / name).read_bytes())
+    (plugin / "cad_worker_stand_in").chmod(0o755)
+    (plugin / "cad_worker_files.json").write_text(json.dumps({"files": ["t/test_cad.py"]}), encoding="utf-8")
+    (tree / "pytest.ini").write_text("[pytest]\ntestpaths = t\n", encoding="utf-8")
+    (tree / "t").mkdir()
+    use = ("import os, subprocess, pytest\ndef test_{0}():\n"
+           "    worker = os.environ.get('OPENPHYSICS_CAD_WORKER')\n"
+           "    if not worker:\n        pytest.skip('the CAD worker is not installed')\n"
+           "    subprocess.run([worker])\n")  # does not even look at the result
+    (tree / "t" / "test_cad.py").write_text(use.format("cad"), encoding="utf-8")
+    (tree / "t" / "test_other.py").write_text("def test_other():\n    pass\n", encoding="utf-8")
+    return plugin, use
+
+
+def run_cad(tree, plugin, *args, **env):
+    full = {**{k: v for k, v in os.environ.items() if k != "OPENPHYSICS_CAD_WORKER"}, "PYTHONPATH": str(plugin), **env}
+    return subprocess.run([sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", "-p", "openphysics_shard",
+                           *args], cwd=tree, env=full, capture_output=True, text=True, encoding="utf-8", timeout=120)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the stand-in is a shell script; the parts run on Linux")
+@pytest.mark.parametrize("shard_args", [(), ("--shard", "1/1")])
+def test_a_part_without_the_cad_worker_fails_when_a_test_uses_it(tmp_path, shard_args):
+    plugin, use = cad_suite(tmp_path)
+    good = run_cad(tmp_path, plugin, *shard_args, "--cad-worker", "without")
+    assert good.returncode == 0 and "1 passed" in good.stdout and "test_cad.py" not in good.stdout, good.stdout
+    (tmp_path / "t" / "test_hidden.py").write_text(use.format("hidden"), encoding="utf-8")
+    bad = run_cad(tmp_path, plugin, *shard_args, "--cad-worker", "without")
+    assert bad.returncode == 1 and "t/test_hidden.py::test_hidden" in bad.stdout.split("CAD worker was called")[1]
+    assert "skipped" not in bad.stdout and "cad_worker_files.json" in bad.stdout
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the stand-in is a shell script; the parts run on Linux")
+def test_the_cad_part_needs_the_worker_and_the_two_kinds_cover_the_suite(tmp_path):
+    plugin, _ = cad_suite(tmp_path)
+    missing = run_cad(tmp_path, plugin, "--cad-worker", "only")
+    assert missing.returncode == 4 and "OPENPHYSICS_CAD_WORKER" in missing.stderr
+    gone = run_cad(tmp_path, plugin, "--cad-worker", "only", OPENPHYSICS_CAD_WORKER=str(tmp_path / "none"))
+    assert gone.returncode == 4
+    only = run_cad(tmp_path, plugin, "--cad-worker", "only", OPENPHYSICS_CAD_WORKER=shutil.which("true"))
+    assert only.returncode == 0 and "1 passed" in only.stdout and "test_cad.py::test_cad PASSED" in only.stdout
+
+
+def reachable_text(path, seen):
+    """The text of a test file and of the repository's test modules it imports, however far."""
+    if path in seen or not path.is_file():
+        return ""
+    seen.add(path)
+    text = path.read_text(encoding="utf-8")
+    folders = [ROOT / name for name in ("tests/simcase", "tests/simcase/lib", "tests/_support", "tests/galerkin",
+                                        "tests/meshloom", "tools/tests")]
+    modules = re.findall(r"(?m)^\s*(?:from|import) ([\w.]+)", text)
+    return text + "".join(reachable_text(folder / (module.replace(".", "/") + ".py"), seen)
+                          for module in modules for folder in folders)
+
+
+def test_every_file_that_can_reach_the_cad_worker_is_classified():
+    # A file with only slow tests runs in no part of a pull request, so the stand-in would find it on main only.
+    data = json.loads((PLUGIN_DIR / "cad_worker_files.json").read_text(encoding="utf-8"))
+    runs, names = set(data["files"]), set(data["files_that_only_name_it"])
+    assert not runs & names and not [name for name in runs | names if not (ROOT / name).is_file()]
+    found = {name for name in shard.suite_files(ROOT, ["tests", "tools/tests"])
+             if re.search(r"worker_path|CAD_WORKER|cad_worker\b|studio_cad|cad_replay|cad_\w+_driver"
+                          r"|\bcad_(heat|mesh|structure|study|part|physics|coupling|sweep|transfer)\b",
+                          reachable_text(ROOT / name, set()))}
+    missing = sorted(found - runs - names)
+    assert not missing, ("list them in tools/shards/cad_worker_files.json: under files when a test runs the worker "
+                         f"(pytest -p openphysics_shard --cad-worker=without <file> tells), else under the others: {missing}")
+
+
+
+def test_refresh_waits_for_every_part_of_both_kinds():
+    spec = importlib.util.spec_from_file_location("refresh_from_runs", PLUGIN_DIR / "refresh_from_runs.py")
+    refresh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(refresh)
+    plain, cad = [f"source-tests-{k}-of-3" for k in (3, 1, 2)], [f"source-tests-cad-{k}-of-2" for k in (1, 2)]
+    assert refresh.complete(plain) and refresh.complete(plain + cad)
+    assert not refresh.complete([]) and not refresh.complete(plain[:2] + cad) and not refresh.complete(plain + cad[:1])

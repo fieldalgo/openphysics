@@ -33,7 +33,8 @@ VALIDATE = ROOT / ".github" / "workflows" / "validate.yml"
 GATE = "tests"
 DRAFT_MESSAGE = ("This run was triggered while the pull request was a draft; "
                  "mark it ready for review to validate.")
-PR_JOBS = ["cad-worker", "linux-py312", "linux-py312-tests", "blas-kernels", "studio-3d-faces-browser"]
+PR_JOBS = ["cad-worker", "linux-py312", "linux-py312-tests", "linux-py312-cad-tests", "blas-kernels",
+           "studio-3d-faces-browser"]
 # The caller of .github/workflows/main-only.yml, whose own gate fails it unless every main-only job
 # succeeded (tools/tests/test_main_only_split.py), and the installed-wheel jobs: pull requests skip all three.
 MAIN_ONLY_JOBS = ["main-only", "installed-tests", "installed-platforms"]
@@ -141,6 +142,9 @@ GATE_CASES = [
     (PUSH, needs(**{"installed-platforms": "skipped"}), False),
     (PULL_REQUEST, needs(main_only="skipped", **{"linux-py312-tests": "failure"}), False),
     (PULL_REQUEST, needs(main_only="skipped", **{"linux-py312-tests": "cancelled"}), False),
+    (PULL_REQUEST, needs(main_only="skipped", **{"linux-py312-cad-tests": "failure"}), False),
+    (PULL_REQUEST, needs(main_only="skipped", **{"linux-py312-cad-tests": "skipped"}), False),
+    (PUSH, needs(**{"linux-py312-cad-tests": "failure"}), False),
     (PULL_REQUEST, needs(main_only="skipped", **{"linux-py312-tests": "skipped"}), False),
     (PULL_REQUEST, needs(main_only="skipped", **{"installed-tests": "failure"}), False),
     (PUSH, needs(**{"installed-tests": "skipped"}), False),
@@ -188,14 +192,29 @@ def test_the_required_gate_never_skips_and_drafts_cannot_cancel_real_runs():
 
 
 def test_the_source_parts_are_numbered_from_one_to_the_job_count():
-    # The part count is strategy.job-total, so the numbers must be 1..n or some tests would run nowhere.
-    job = load()["jobs"]["linux-py312-tests"]
-    for event, parts in ((PULL_REQUEST, 36), (PUSH, 18), (DISPATCH, 18)):
-        names = {**context(*event), "fromJSON": "fromJSON"}
-        listed = render(job["strategy"]["matrix"]["shard"].replace("fromJSON", ""), names)
-        assert yaml.safe_load(listed) == list(range(1, parts + 1)), event
-    steps = " ".join(step.get("run", "") for step in job["steps"])
-    assert "--shard ${{ matrix.shard }}/${{ strategy.job-total }}" in steps and "/18" not in str(job)
+    # The part count is strategy.job-total, so the numbers must be 1..n or some tests would run nowhere. The
+    # two jobs share the action and split the suite by --cad-worker: one leaves out exactly what the other runs.
+    jobs = load()["jobs"]
+    cases = {"linux-py312-tests": ("without", 30, 16), "linux-py312-cad-tests": ("only", 6, 2)}
+    for name, (cad, on_pull_request, elsewhere) in cases.items():
+        job = jobs[name]
+        for event, parts in ((PULL_REQUEST, on_pull_request), (PUSH, elsewhere), (DISPATCH, elsewhere)):
+            names = {**context(*event), "fromJSON": "fromJSON"}
+            listed = render(job["strategy"]["matrix"]["shard"].replace("fromJSON", ""), names)
+            assert yaml.safe_load(listed) == list(range(1, parts + 1)), (name, event)
+        call = job["steps"][-1]
+        assert call["uses"] == "./.github/actions/source-tests" and "if" not in call
+        assert call["with"] == {"shard": "${{ matrix.shard }}", "parts": "${{ strategy.job-total }}", "cad-worker": cad}
+        assert name in jobs[GATE]["needs"] and "continue-on-error" not in job
+    # Only the parts whose tests run the worker wait for it, and only they get it.
+    assert jobs["linux-py312-cad-tests"]["needs"] == "cad-worker" and "needs" not in jobs["linux-py312-tests"]
+    steps = action("source-tests")
+    run = next(step for step in steps if "openphysics_shard" in step.get("run", ""))
+    assert run["env"]["SHARD"] == "${{ inputs.shard }}/${{ inputs.parts }}" and '--shard "$SHARD"' in run["run"]
+    assert run["env"]["CAD_WORKER"] == "${{ inputs.cad-worker }}" and '"--cad-worker=$CAD_WORKER"' in run["run"]
+    for step in steps:
+        if "download-artifact" in step.get("uses", "") or "OPENPHYSICS_CAD_WORKER=" in step.get("run", ""):
+            assert step["if"] == "inputs.cad-worker == 'only'"
 
 
 def test_every_linux_check_runs_in_exactly_one_part():
@@ -260,11 +279,11 @@ def test_the_caches_are_filled_on_main_with_the_keys_pull_requests_read():
     # Keys and paths are written once, in the two actions, which both workflows use.
     warm = load(ROOT / ".github" / "workflows" / "warm-caches.yml")
     validate = load()
-    uses = lambda job: [step.get("uses", "") for step in job["steps"]]  # noqa: E731
-    for name, job in (("cad-worker", "cad-worker"), ("meshloom", "linux-py312-tests")):
-        here = f"./.github/actions/{name}"
-        assert uses(warm["jobs"][name]).count(here) == 1 and uses(validate["jobs"][job]).count(here) == 1
-    for path in (VALIDATE, ROOT / ".github" / "workflows" / "warm-caches.yml"):
+    for name, steps in (("cad-worker", validate["jobs"]["cad-worker"]["steps"]), ("meshloom", action("source-tests"))):
+        for users in (warm["jobs"][name]["steps"], steps):
+            assert [step.get("uses") for step in users].count(f"./.github/actions/{name}") == 1
+    for path in (VALIDATE, ROOT / ".github" / "workflows" / "warm-caches.yml",
+                 ROOT / ".github" / "actions" / "source-tests" / "action.yml"):
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"key: (cad-worker|solidcraft|meshloom)", text), path
     # every file the keys hash, and the actions themselves (a new key prefix empties the cache too)
@@ -278,9 +297,9 @@ def test_the_caches_are_filled_on_main_with_the_keys_pull_requests_read():
     assert warm["jobs"]["meshloom"]["runs-on"] == parts["runs-on"]
     assert warm["jobs"]["cad-worker"]["runs-on"] == validate["jobs"]["cad-worker"]["runs-on"]
     for text in ("setup-python@", "rustup toolchain install"):
-        pick = lambda job: next((step.get("with"), step.get("run")) for step in job["steps"]  # noqa: E731
-                                if text in step.get("uses", "") + step.get("run", ""))
-        assert pick(warm["jobs"]["meshloom"]) == pick(parts), text
+        pick = lambda steps: next((step.get("with"), step.get("run")) for step in steps  # noqa: E731
+                                  if text in step.get("uses", "") + step.get("run", ""))
+        assert pick(warm["jobs"]["meshloom"]["steps"]) == pick(action("source-tests")), text
 
 
 def gate_regains_draft_term(workflow):
