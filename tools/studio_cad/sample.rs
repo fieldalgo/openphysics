@@ -2151,6 +2151,43 @@ pub fn build(
             return Ok(Err(Unsampled(piece.face.0, piece.face.1, None)));
         };
         if dot(n, normal * piece.sense) <= 0. {
+            // Diagnostic only (not for landing): what each vertex of the folded triangle is.
+            if std::env::var_os("OPENPHYSICS_CAD_DIAG_FOLDS").is_some() {
+                let (body, face) = piece.face;
+                let cut = &s.cuts[body];
+                let report: Vec<serde_json::Value> = tri
+                    .iter()
+                    .map(|&v| {
+                        let q = s.p(v);
+                        let on_lines: Vec<(usize, usize, usize)> = s
+                            .lines
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(l, line)| line.iter().position(|&x| x == v).map(|k| (l, k, line.len())))
+                            .collect();
+                        let line_faces: Vec<(usize, (usize, usize))> = on_lines.iter().map(|&(l, _, _)| (s.line_body[l], s.line_face[l])).collect();
+                        let pieces_with: Vec<usize> = s
+                            .tris
+                            .iter()
+                            .enumerate()
+                            .filter(|(k, t)| s.alive[*k] && t.contains(&v))
+                            .map(|(k, _)| s.pieces[s.tri_piece[k]].face.1)
+                            .collect::<std::collections::BTreeSet<_>>()
+                            .into_iter()
+                            .collect();
+                        serde_json::json!({
+                            "vertex": v, "point": [q.x, q.y, q.z],
+                            "lines": on_lines, "line_faces": format!("{line_faces:?}"),
+                            "faces_of_its_triangles": pieces_with,
+                            "surface_distance": piece.surf.and_then(|sf| sf.project(&s.cuts, q)).map(|(f, _)| len(f - q)),
+                            "on_trimmed_face": matches!(cut.face_normal_at(face, q), Ok(Some(_))),
+                        })
+                    })
+                    .collect();
+                eprintln!("{}", serde_json::json!({"fold": {"body": body, "face": face, "triangle": t, "sense": piece.sense,
+                    "normal": [normal.x, normal.y, normal.z], "n": [n.x, n.y, n.z], "vertices": report,
+                    "pool_points": s.pool.points.len()}}));
+            }
             return Ok(Err(Unsampled(piece.face.0, piece.face.1, None)));
         }
     }
