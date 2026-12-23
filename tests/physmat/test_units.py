@@ -1597,7 +1597,7 @@ PARTICLE_OUTPUT_ONLY = {"particle_speed": "m/s", "step_rotation": "rad", "step_v
 RAY_MENUS = {"ray_direction": BARE, "step_length": L_MENU, "path_length": L_MENU}
 RAY_OUTPUT_ONLY = {"optical_path_length": "m", "path_position": "m"}
 # galerkin.level_set's Navier slip and Marangoni options (api inputs).
-WETTING_MARANGONI_MENUS = {"navier_slip": ("nm", "um", "mm", "m"),
+WETTING_MARANGONI_MENUS = {"navier_slip": ("nm", "um", "mm", "m"), "contact_angle": ("deg", "rad"),
                            "surface_tension_temperature_derivative": ("mN/(m K)", "N/(m K)")}
 # The registry additions of galerkin.electrochemistry (api inputs; concentration is also a result, with initial_,
 # prescribed_ and reference_ roles; species_flux has the inward_ direction) and its output species_rate_per_depth.
@@ -3091,11 +3091,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("result",) and units.quantity(name).unit == unit, name
     assert units.quantity("minimum_electric_potential").unit == units.quantity("maximum_electric_potential").unit == "V"
     assert units.quantity("admittance_per_depth").complex
-    # galerkin.level_set's Navier slip and Marangoni options add navier_slip and surface_tension_temperature_derivative
-    # (api): 884 and 1173 until then.
+    # galerkin.level_set's Navier slip, Marangoni and contact-angle options add navier_slip,
+    # surface_tension_temperature_derivative and contact_angle (api): 884 and 1173 until then.
     assert units.quantity("navier_slip").unit == "m"
     assert units.quantity("surface_tension_temperature_derivative").unit == "N/(m K)"
-    assert len(units._ENTRIES) == 886 and len(names) == 1175
+    assert units.quantity("contact_angle").unit == "rad"
+    assert len(units._ENTRIES) == 887 and len(names) == 1176
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
