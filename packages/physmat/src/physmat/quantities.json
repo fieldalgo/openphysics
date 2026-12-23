@@ -4074,6 +4074,17 @@
    "places": ["result"],
    "description": {"en": "Plastic work accumulated by J2 plasticity, all of it counted as dissipated (output).", "ko": "J2 소성이 누적한 소성 일, 전부를 소산으로 셈(출력)."}
   },
+  "contact_frequency": {
+   "dimension": {"T": -1},
+   "unit": "rad/s",
+   "menu": ["rad/s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Gershgorin bound of the angular frequency of the penalty springs between paired deformable surfaces at a step (output).", "ko": "한 단계에서 짝지은 변형체 면 사이 벌칙 스프링 각진동수의 Gershgorin 상한(출력)."}
+  },
   "contact_penalty_factor": {
    "dimension": {},
    "unit": "1",

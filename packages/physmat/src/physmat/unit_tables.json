@@ -4086,6 +4086,7 @@
   "contact_energy": "contact_energy",
   "contact_force": "contact_force",
   "contact_force_per_depth": "contact_force_per_depth",
+  "contact_frequency": "contact_frequency",
   "contact_heat_rate": "contact_heat_rate",
   "contact_penalty_factor": "contact_penalty_factor",
   "contact_pressure": "contact_pressure",
