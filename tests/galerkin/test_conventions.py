@@ -615,3 +615,17 @@ def test_a_torch_gradient_passes_through_the_conversions():
         assert float(x.grad) == -4.0
     real = torch.tensor([1.0, 2.0], dtype=torch.float64)
     assert to_public(real) is real and to_kernel(real) is real
+
+
+def test_no_test_module_imports_conftest_by_name():
+    """``import conftest`` is the conftest.py of whichever test directory was collected first, and more than one
+    directory has one, so what a test file gets would depend on which files run beside it. Shared helpers live
+    in a module with its own name (tests/galerkin/convergence_order.py)."""
+    tests = Path(__file__).resolve().parents[1]
+    bad = []
+    for path in sorted(tests.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (isinstance(node, ast.ImportFrom) and node.module == "conftest" and not node.level
+                    or isinstance(node, ast.Import) and any(a.name == "conftest" for a in node.names)):
+                bad.append(f"{path.relative_to(tests).as_posix()}:{node.lineno}")
+    assert bad == []
