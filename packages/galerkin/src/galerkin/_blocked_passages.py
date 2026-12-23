@@ -212,7 +212,7 @@ def notice(mesh, prescribed, tags, velocities):
     if place is not None:
         return (f"a passage is blocked by the mesh near {_at(place)}: every velocity node of a section across it lies on a "
                 "wall, so no net flow passes there whatever the pressure, and flow rates and pressures along it mean "
-                "nothing; put at least 2 cells across every passage, better 3, and compare with a finer mesh")
+                "nothing; put at least 3 cells across every passage and compare with a finer mesh")
     found = _cells_across.coarse_passage(mesh, prescribed, velocities)
     if found:
         return _cells_across.message(found)
@@ -224,5 +224,5 @@ def notice(mesh, prescribed, tags, velocities):
         return None
     return (f"the whole flow through a passage crosses a section with only {found[0]:g} free velocity "
             f"node{'' if found[0] == 1 else 's'} near {_at(found[1])}, fewer than {NODES}: the flow rate or the pressure drop can be "
-            "wrong by tens of per cent (a right-angled triangular duct: flow rate -14 % with 1 node); put at least 2 cells "
-            "across every passage, better 3, and compare with a finer mesh")
+            "wrong by tens of per cent (a right-angled triangular duct: flow rate -14 % with 1 node); put at least 3 cells "
+            "across every passage and compare with a finer mesh")

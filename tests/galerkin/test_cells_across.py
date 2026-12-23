@@ -252,3 +252,14 @@ def test_a_closed_cavity_has_no_blocked_passage():
     lid = np.where(quadratic.nodes[:, 2:] > 1 - 1e-12, [1.0, 0.0, 0.0], 0.0)
     held = np.unique(quadratic.tagged_faces["wall"])
     assert _blocked_passages.notice(quadratic, (3*held[:, None] + np.arange(3)).ravel(), ["wall"], [lid.ravel()]) is None
+
+
+@pytest.mark.parametrize("degrees", [60, 45, 30])
+def test_a_rhombic_duct_one_cell_across_warns(degrees):
+    """Flow rate -48 to -51 % (post hoc, 2026-12-23). Below 60 degrees only the free velocity nodes give it away."""
+    x, tets = grid(lines(1), lines(1), lines(2, 2.0))
+    angle = np.radians(degrees)
+    mesh = channel(np.column_stack([x[:, 0] + x[:, 1]*np.cos(angle), x[:, 1]*np.sin(angle), x[:, 2]]), tets, 2.0)
+    _, [warning] = solved(mesh)
+    assert ("free velocity node" in str(warning.message)) == (degrees < 60)
+    assert "at least 3 cells" in str(warning.message)
