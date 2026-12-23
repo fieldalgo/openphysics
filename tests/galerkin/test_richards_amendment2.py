@@ -8,7 +8,8 @@ registered before the code changes; the bounds are the registered ones.
 - 14.2 the flux step mean: FT1 (an exact integral), FT2 (3-point Gauss-Legendre in time on a degree-5 flux).
 - 14.4 and 14.9 the warnings: WP (infiltration on upward-facing edges; silent for an upward flux through the bottom)
   and WF (front_resolution above 0.5; its silence at nz = 100 is reported, not asserted: a miss is registered, not
-  met, and the threshold stays).
+  met, and the threshold stays). Amendment 3 (15.2) withdraws 0.5 as the warning rule: the warning now follows
+  front_conductivity_ratio above 10^2.5 (test_richards_amendment3.py); WF reports both measures.
 - 14.5 and 14.6 the G2 refusals: tags that hold one edge, and the Picard refusal text.
 
 The reference loam is van Genuchten-Mualem with theta_r 0.078, theta_s 0.43, alpha 3.6 1/m, n 1.56, Ks 2.889e-6 m/s.
@@ -21,8 +22,8 @@ import pytest
 
 import richards_cases as rc
 from galerkin.mesh import Mesh, rectangle_mesh
-from galerkin.richards import (ExponentialGardner, RichardsConvergenceError, VanGenuchtenMualem, solve_richards,
-                               solve_steady_richards)
+from galerkin.richards import (FRONT_CONDUCTIVITY_RATIO_LIMIT, ExponentialGardner, RichardsConvergenceError,
+                               VanGenuchtenMualem, solve_richards, solve_steady_richards)
 
 LOAM = VanGenuchtenMualem(residual_water_content=0.078, saturated_water_content=0.43, van_genuchten_alpha=3.6,
                           van_genuchten_exponent=1.56, saturated_hydraulic_conductivity=2.889e-6)
@@ -237,8 +238,13 @@ def test_wf_front_warning(record_property):
     coarse, fine = wf_run(10), wf_run(100)
     verdict = "met" if not front_warnings(fine) else "registered, not met"
     report(record_property, "wf", {"front_resolution_nz10": coarse.front_resolution,
-                                   "front_resolution_nz100": fine.front_resolution, "silence_nz100": verdict})
-    assert front_warnings(coarse) and coarse.front_resolution > 0.5
+                                   "front_resolution_nz100": fine.front_resolution, "silence_nz100": verdict,
+                                   "front_conductivity_ratio_nz10": coarse.front_conductivity_ratio,
+                                   "front_conductivity_ratio_nz100": fine.front_conductivity_ratio})
+    assert coarse.front_resolution > 0.5
+    # amendment 3: the warning follows front_conductivity_ratio
+    assert bool(front_warnings(coarse)) == (coarse.front_conductivity_ratio > FRONT_CONDUCTIVITY_RATIO_LIMIT)
+    assert front_warnings(coarse)
 
 
 # ------------------------------------------------------------------------------------------------ 14.5, 14.6 (G2)
@@ -270,7 +276,7 @@ def test_g2_the_picard_refusal_names_newton():
     kw = dict(soil=rc.FD_SOIL, gravity_direction=rc.DOWN, time=[0.0, 1e5], initial_pressure_head=-1.0,
               inward_volumetric_flux={"top": 5e-6}, free_drainage=("bottom",), iteration_limit=1, step_halvings=0)
     with pytest.raises(RichardsConvergenceError, match="after 0 halvings") as picard:
-        solve_richards(rc.strip(2.0, 10), **kw)
+        solve_richards(rc.strip(2.0, 10), nonlinear_solver="picard", **kw)   # named: Newton is the default (15.5)
     assert hint in str(picard.value)
     with pytest.raises(RichardsConvergenceError) as newton:
         solve_richards(rc.strip(2.0, 10), nonlinear_solver="newton", **kw)
@@ -282,7 +288,7 @@ def test_g2_the_review_s_case_where_picard_fails_and_newton_solves(record_proper
     kw = dict(soil=rc.CELIA, gravity_direction=rc.DOWN, time=[0.0, HOUR], initial_pressure_head=-10.0,
               inward_volumetric_flux={"top": 0.24 * 9.22e-5})
     with pytest.raises(RichardsConvergenceError) as picard:
-        solve_richards(rc.strip(1.0, 50), **kw)
+        solve_richards(rc.strip(1.0, 50), nonlinear_solver="picard", **kw)   # named: Newton is the default (15.5)
     assert 'nonlinear_solver="newton" may converge' in str(picard.value)
     newton = solve_richards(rc.strip(1.0, 50), nonlinear_solver="newton", **kw)
     report(record_property, "g2_review_case", {"newton_substeps": int(np.max(newton.substeps))})

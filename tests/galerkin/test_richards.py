@@ -228,9 +228,12 @@ def test_m1_m2_mass_balance(name, record_property):
     m2 = rc.m2(r)
     report(record_property, f"m1_m2_{name}", {"m1": m1, "m2": m2, "steps_above_1e-6": rc.large_step_residuals(r)})
     # amendment 2, WP and WF: the infiltration warning is silent on every registered transient run (asserted); the
-    # front warning's silence is reported (a miss is registered, not met, with front_resolution; the threshold stays)
+    # front warning's silence is reported (a miss is registered, not met, with its measure; the threshold stays).
+    # From amendment 3 (15.2) the warning follows front_conductivity_ratio; front_resolution is reported
     front = "met" if not [w for w in r.warnings if w.startswith("unresolved front")] else "registered, not met"
-    report(record_property, f"wf_silence_{name}", {"front_resolution": float(r.front_resolution), "verdict": front})
+    report(record_property, f"wf_silence_{name}", {"front_resolution": float(r.front_resolution),
+                                                   "front_conductivity_ratio": float(r.front_conductivity_ratio),
+                                                   "verdict": front})
     assert not [w for w in r.warnings if w.startswith("infiltration on ")], r.warnings
     assert m1 <= 1e-9 and m2 <= 1e-9
 
