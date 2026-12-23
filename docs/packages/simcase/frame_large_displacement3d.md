@@ -106,7 +106,7 @@ lee.arrays()["displacement"]                   # (S, N, 3) m, one state per row
 | `held` | `{node: ["clamped"] or ["pinned"] or components}`, held at zero, as for `mechanics.frame3d`; exactly one rotation component is refused |
 | `nodal_loads` | `[{"node": n, "force": [..], "moment": [..]}]` in global axes, one entry per node: the reference load q of the path λ q. Required, not zero |
 | `path` | required: `{"control": "load", "load_factors": [λ₁, λ₂, ...]}` or `{"control": "arc_length", "arc_length": {...}}` |
-| `critical_points` | find and place the critical points (absent `true`) |
+| `critical_points` | find and place the critical points (absent `true`); with `false` the summary's `critical_point_search` and the run's headline say "not searched", not "none" |
 
 **Load control.** `load_factors` is an increasing list of load factors above 0 (a list of numbers as strings, or a
 tagged array `{"values": [...]}`). Each is solved by Newton from the previous converged state.
@@ -175,6 +175,10 @@ undeformed state at λ = 0), N the nodes (document nodes first), M the galerkin 
 - `critical_points` in path order: `kind`, `load_factor`, `after_step` (the state the step started from),
   `refined` (placed to the engine's tolerance), `bracket` (the load factors at the two ends of the final bracket and
   its `length` in the engine's scaled displacement, m) and the displacement of the node that moves most there;
+- `critical_point_search`: `"placed"` (arc length), `"not placed under load control"` (the engine checks the
+  indicators at each load factor, `W-CRITICAL-POINT-PASSED`, but places and lists no point) or `"not searched"`
+  (`critical_points` false). The headline prints the points, `none` only when they were placed and there are none,
+  or these words;
 - `material_model`: `"linear elastic"`;
 - `largest_fibre_stress`: the largest |σ| = |N/A + My z/Iy − Mz y/Iz| over every member, both ends and the section
   points, over the whole path, with its state, load factor, member, node and section point. It is computed from the
