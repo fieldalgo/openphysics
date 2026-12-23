@@ -74,6 +74,10 @@ export const STRINGS=Object.freeze({
   held_help:'clamped holds all six components, pinned holds ux, uy and uz; or give a list such as ux, uy, rx (u: displacement, r: rotation about that axis).',
   key_line_force_density:'line load',key_line_force_density_end:'line load at its end, for a varying one',key_axes:'axes of the load',key_from:'start of a partial line load',key_to:'end of a partial line load',
   key_distance:'place of a point load, from the start',key_force:'point force',key_moment:'point moment',key_temperature_change:'temperature change',key_temperature_gradient:'temperature gradient across the section',
+  remove_member_help:'Removing a member removes its member loads too. The supports, springs and loads of its nodes stay. Undo (Ctrl+Z) brings it all back.',
+  member_removed:'Removed member {name} and its {loads} member load(s). The supports and loads of its nodes stay. Undo brings it back.',
+  member_removed_loose:'Removed member {name} and its {loads} member load(s). No member holds {nodes} now: connect or remove it before the run. Undo brings the member back.',
+  undone:'Undone.',redone:'Redone.',
   replace_runs:'{title} has {count} run(s) that no file holds. Opening another frame removes them. Open it?',kept:'{title} and its runs are kept.',
   state_empty:'No frame is open',state_document:'3D frames: Save document writes the frame to a file',state_unsaved:'3D frames: {count} run(s) that no file holds · Save session keeps them',state_saved:'3D frames: the runs are in the last session file'}),
  ko:Object.freeze({app:'3D 골조',card_status:'골조와 트러스 · 부재력, 모드, 좌굴',
@@ -115,6 +119,10 @@ export const STRINGS=Object.freeze({
   held_help:'clamped는 여섯 성분을 모두 잡습니다(고정). pinned는 ux, uy, uz를 잡습니다(핀). ux, uy, rx처럼 골라 적어도 됩니다(u는 이동, r은 그 축 둘레의 회전).',
   key_line_force_density:'선 하중',key_line_force_density_end:'끝의 선 하중(변하는 하중일 때)',key_axes:'하중을 준 축',key_from:'일부 구간 선 하중의 시작',key_to:'일부 구간 선 하중의 끝',
   key_distance:'집중 하중의 위치(시작에서)',key_force:'집중 힘',key_moment:'집중 모멘트',key_temperature_change:'온도 변화',key_temperature_gradient:'단면을 가로지르는 온도 기울기',
+  remove_member_help:'부재를 삭제하면 그 부재에 준 부재 하중도 함께 삭제됩니다. 절점의 지지, 스프링, 하중은 남습니다. 실행 취소(Ctrl+Z)로 모두 되돌릴 수 있습니다.',
+  member_removed:'부재 {name}과(와) 그 부재 하중 {loads}개를 삭제했습니다. 절점의 지지와 하중은 그대로입니다. 실행 취소로 되돌릴 수 있습니다.',
+  member_removed_loose:'부재 {name}과(와) 그 부재 하중 {loads}개를 삭제했습니다. 이제 {nodes}에 닿은 부재가 없습니다. 실행하기 전에 잇거나 삭제하세요. 실행 취소로 부재를 되돌릴 수 있습니다.',
+  undone:'되돌렸습니다.',redone:'다시 적용했습니다.',
   replace_runs:'{title}에는 파일로 저장하지 않은 실행이 {count}개 있습니다. 다른 골조를 열면 없어집니다. 열까요?',kept:'{title}과(와) 그 실행을 그대로 두었습니다.',
   state_empty:'열린 골조가 없습니다',state_document:'3D 골조: «문서 저장»이 골조를 파일로 저장합니다',state_unsaved:'3D 골조: 저장하지 않은 실행 {count}개 · «세션 저장»이 실행까지 저장합니다',state_saved:'3D 골조: 실행이 마지막 세션 파일에 있습니다'}),
 });
@@ -247,7 +255,10 @@ export function edit(doc,op){
    for(const k of ['orientation','kind','subdivision_count','released'])if(op[k]!==undefined)m[k]=op[k];
    return addNamed(doc,[...BLOCK,'members'],op.name,m,'member');
   }
-  case 'remove_member':return removeNamed(doc,[...BLOCK,'members'],op.name,'member');
+  case 'remove_member':{                       // its member loads go with it: a load on a member that is not there is refused
+   const out=removeNamed(doc,[...BLOCK,'members'],op.name,'member'),list=getAt(out,[...entry,'member_loads']);
+   if(!Array.isArray(list))return out;
+   const left=list.filter(l=>l?.member!==op.name);return left.length===list.length?out:setAt(out,[...entry,'member_loads'],left.length?left:undefined);}
   case 'add_nodal_load':{const list=getAt(doc,[...entry,'nodal_loads'])??[];return setAt(doc,[...entry,'nodal_loads',list.length],{node:filled(op.node,'the node'),...op.values});}
   case 'add_member_load':{const list=getAt(doc,[...entry,'member_loads'])??[];return setAt(doc,[...entry,'member_loads',list.length],{member:filled(op.member,'the member'),...op.values});}
   case 'remove_load':{const list=getAt(doc,[...entry,op.list])??[];if(!(op.index>=0&&op.index<list.length))fail(`There is no load ${op.index+1} in ${op.list}.`);
@@ -262,6 +273,13 @@ export function edit(doc,op){
    return setAt(doc,at,[...now,filled(op.component,'the component')]);}
   default:fail(`Unknown edit ${JSON.stringify(op.op)}.`);
  }
+}
+/** What removing a member does: {loads: its member loads, which go with it; loose: the nodes that no member then
+ * holds, in the document's order}. The supports, springs and loads of its nodes stay. */
+export function memberRemoval(doc,name){
+ const members=getAt(doc,[...BLOCK,'members'])??{},m=members[name],{e}=entryOf(doc);if(!m)fail(`There is no member named ${name}.`);
+ const others=Object.entries(members).filter(([n])=>n!==name).flatMap(([,x])=>[x.start,x.end]);
+ return {loads:(Array.isArray(e.member_loads)?e.member_loads:[]).filter(l=>l?.member===name).length,loose:[...new Set([m.start,m.end])].filter(n=>!others.includes(n))};
 }
 export const applyEdits=(doc,ops)=>ops.reduce((d,op)=>edit(d,op),doc);
 

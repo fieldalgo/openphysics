@@ -19,6 +19,11 @@
 //  F9 language   (2026-12-23) English to Korean and back on a solved, edited frame: the diagram, its scale, the drawing
 //                (every pixel), every number, the text typed into a field and not applied, and the bytes and names of
 //                the saved document and session are the same; the words, the message and the probe change.
+//  F10 opening   (2026-12-23, after a first-use check) in Korean: a multiphysics document and a frame document without its
+//                frame block, opened over a frame, leave no frame on screen; a frame with an unsaved run is replaced only
+//                after a question; the card shows the frame as it was left; tab, status line and Ctrl+S know the frame.
+//  F11 member    a member removed with its member loads, the page saying what went and what stays; Undo gives the same
+//                document back byte for byte and Redo removes it again; the other models' Undo is not touched.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
@@ -223,6 +228,57 @@ async function language(browser) {
   await page.close();
 }
 
+async function opening(browser) {
+  const {page, seen} = await openPage(browser, {width: 1440, height: 900}), asked = [];
+  let answer = false; page.on('dialog', d => { asked.push(d.message()); return answer ? d.accept() : d.dismiss(); });
+  const example = async name => JSON.parse(await readFile(new URL(`../../examples/simcase/${name}.json`, import.meta.url), 'utf8'));
+  const openFile = async (name, tree) => { await page.setInputFiles('#session-file', {name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(tree))}); await page.waitForTimeout(1500); };
+  const at = () => page.evaluate(() => ({frame: !!document.querySelector('[data-frame-page]'), title: document.querySelector('#view-title').textContent, said: document.querySelector('#file-status').textContent,
+    tab: document.querySelector('.page-tabs [aria-selected="true"]')?.dataset.page, state: document.querySelector('#autosave-status').textContent, rows: document.querySelectorAll('[data-frame-select]').length}));
+  await page.selectOption('#cad-language', 'ko'); await page.waitForTimeout(500);
+  const steps = {}; steps.first = await at();
+  const [saved] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')]); steps.saved = saved.suggestedFilename();
+  await page.click('[data-frame-select="sections"]'); await settle(page);
+  await page.click('[data-frame-run]'); await page.waitForSelector('[data-frame-end-rows]', {timeout: 180000}); steps.run = await at();
+  const other = await example('frame_cantilever_tip_load');
+  await openFile('kept.json', other); steps.kept = await at();
+  answer = true; await openFile('taken.json', other); steps.taken = await at(); steps.asked = asked.slice();
+  await page.click('.page-tabs [data-page="Applications"]'); await settle(page); await page.click('[data-template="frames"]'); await page.waitForTimeout(800); steps.card = await at();
+  const noBlock = {...other, geometry: {}}; await openFile('no-block.json', noBlock); steps.noBlock = await at();
+  await page.click('.page-tabs [data-page="Applications"]'); await settle(page); await page.click('[data-template="frames"]'); await page.waitForTimeout(800); steps.back = await at();
+  const flow = await example('flow_channel_post'); await openFile('two.json', {...flow, physics: {...flow.physics, second: {type: 'thermal.steady2d'}}}); steps.two = await at();
+  const ko = /[\uac00-\ud7a3]/, onFrame = s => s.frame && s.rows > 0, off = s => !s.frame && s.rows === 0;
+  record('F10 opening', onFrame(steps.first) && steps.first.tab === 'Model' && ko.test(steps.first.state) && /\.json$/.test(steps.saved) && /1/.test(steps.run.state) &&
+    onFrame(steps.kept) && steps.kept.state === steps.run.state && asked.length === 2 && asked.every(t => ko.test(t)) && onFrame(steps.taken) && steps.taken.state !== steps.run.state &&
+    onFrame(steps.card) && off(steps.noBlock) && onFrame(steps.back) && off(steps.two) && !seen.pageErrors.length, {...steps, console: seen.console, pageErrors: seen.pageErrors});
+  await page.screenshot({path: join(out, 'opening-1440.png')});
+  await page.close();
+}
+
+async function member(browser) {
+  const {page, seen} = await openPage(browser, {width: 1440, height: 900}), steps = {};
+  const text = async tag => { await page.click('[data-frame-select="document"]'); return (await save(page, '[data-frame-save-document]', `member-${tag}.json`)).text; };
+  const can = () => page.evaluate(() => [!document.querySelector('#undo-edit').disabled, !document.querySelector('#redo-edit').disabled]);
+  await page.click('[data-frame-select="loads"]'); await settle(page);
+  const form = '[data-frame-op="add_member_load"]'; steps.keys = await page.$$eval(`${form} [name="key"] option`, o => o.map(x => x.textContent));
+  await page.selectOption(`${form} [name="member"]`, 'left'); await page.selectOption(`${form} [name="key"]`, 'temperature_change'); await page.fill(`${form} [name="value"]`, '20 K');
+  await page.click(`${form} button[type="submit"]`); await page.waitForTimeout(800);
+  const before = await text('before'); steps.before = await can();
+  await page.click('[data-frame-select="members"]'); await settle(page); steps.help = await page.textContent('[data-frame-remove-help]');
+  await page.click('[data-frame-remove="member"][data-name="left"]'); await page.waitForTimeout(800);
+  steps.said = await page.textContent('#file-status'); steps.beside = await page.textContent('[data-frame-status]'); steps.refused = await page.$$eval('[data-frame-refused],[data-frame-refused-elsewhere]', e => e.map(x => x.textContent));
+  await page.screenshot({path: join(out, 'member-removed-1440.png')});
+  const removed = JSON.parse(await text('removed')); steps.after = await can();
+  await page.focus('#tree [tabindex="0"]'); await page.keyboard.press('Control+z'); await page.waitForTimeout(800);
+  const undone = await text('undone'); steps.undone = await can();
+  await page.click('#redo-edit'); await page.waitForTimeout(800); const redone = await text('redone');
+  const was = JSON.parse(before), entry = Object.values(removed.physics)[0], old = Object.values(was.physics)[0];
+  record('F11 member', !('left' in removed.geometry.frame.members) && old.member_loads.length === 1 && !('member_loads' in entry) && JSON.stringify(entry.held) === JSON.stringify(old.held) &&
+    JSON.stringify(entry.nodal_loads) === JSON.stringify(old.nodal_loads) && undone === before && redone === JSON.stringify(removed, null, 2) + '\n' && /1 member load/.test(steps.said) && /holds A now/.test(steps.said) && steps.beside === steps.said &&
+    JSON.stringify([steps.before, steps.after, steps.undone]) === '[[true,false],[true,false],[true,true]]' && !seen.console.length && !seen.pageErrors.length, {...steps, console: seen.console, pageErrors: seen.pageErrors});
+  await page.close();
+}
+
 const browser = await chromium.launch();
 report.versions = {chromium: browser.version(), node: process.version};
 try {
@@ -230,6 +286,8 @@ try {
     for (const c of CASES) await runCase(browser, viewport, c);
   await keyboard(browser);
   await language(browser);
+  await opening(browser);
+  await member(browser);
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1));
