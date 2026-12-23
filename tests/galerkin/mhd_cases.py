@@ -423,3 +423,33 @@ def walled_duct(cells, along, walls, profile):
         size = np.linalg.norm(np.cross(corner[near, 1]-corner[near, 0], corner[near, 2]-corner[near, 0]), axis=1)
         currents.append(sign*np.average(sheets[tag][near, axis], weights=size))
     return (mean[0]-mean[1])/2, np.array(currents), solution
+
+
+def box(x, y, z):
+    """A box with the given lines, without a tetrahedron whose vertices all lie on x0, x1, y1 or z1."""
+    plain = box_mesh(*(float(len(q)-1) for q in (x, y, z)), *(len(q)-1 for q in (x, y, z)))
+    index = np.round(plain.nodes).astype(int)
+    nodes = np.column_stack([np.asarray(q)[index[:, k]] for k, q in enumerate((x, y, z))])
+    return split_corners(Mesh3D(nodes, plain.tets, tagged_faces=plain.tagged_faces), ("x0", "x1", "y1", "z1"))
+
+
+def mirrored(mesh, axis):
+    """The mesh and its image in the plane coordinate[axis] = 0, its own nodes, cells and faces first. Tags keep their
+    names: that of the wall across ``axis`` holds both walls, and the plane's is gone."""
+    plane = mesh.nodes[:, axis] == 0
+    image = np.where(plane, np.arange(mesh.num_nodes), mesh.num_nodes+np.cumsum(~plane)-1)
+    nodes = np.concatenate([mesh.nodes, mesh.nodes[~plane]*np.where(np.arange(3) == axis, -1.0, 1.0)])
+    faces = {tag: np.concatenate([rows, image[rows][:, ::-1]]) for tag, rows in mesh.tagged_faces.items()
+             if tag != "xyz"[axis]+"0"}
+    return Mesh3D(nodes, np.concatenate([mesh.tets, image[mesh.tets][:, [1, 0, 2, 3]]]), tagged_faces=faces)
+
+
+def quarter(mesh, field, ends, conductance=0.0, **extra):
+    """Arguments of a duct |y|, |z| <= 1 along x, field along y, on the quarter y, z >= 0: ``ends`` is u(points)."""
+    still = (0.0, 0.0, 0.0)
+    arguments = dict(magnetic_flux_density=field,
+                     prescribed_velocity={"x0": ends, "x1": ends, "y1": still, "z1": still},
+                     velocity_symmetry=("y0", "z0"), prescribed_electric_potential={"z0": 0.0}, **extra)
+    if np.any(conductance):
+        arguments["wall_sheet_conductance"] = dict(zip(("y1", "z1"), np.broadcast_to(conductance, 2).tolist()))
+    return arguments

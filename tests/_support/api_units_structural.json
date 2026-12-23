@@ -479,7 +479,7 @@
     {"name": "field_axis", "category": "path or text", "source": "fully developed MHD duct (2026-12-23)", "scope": ["galerkin.mhd_duct"], "note": "\"x\" or \"y\", the direction of the field in a rectangular duct", "reviewer_note": "A choice of axis."},
     {"name": "refinements", "category": "index or count", "source": "fully developed MHD duct (2026-12-23)", "scope": ["galerkin.mhd_duct"], "note": "how many times every triangle is cut in four", "reviewer_note": "A count."},
     {"name": "floating_electrodes", "category": "mapping of tags", "source": "fully developed MHD duct (2026-12-23)", "scope": ["galerkin.mhd_duct", "galerkin.mhd", "galerkin.mhd3d"], "note": "groups of edge or face tags, each one perfect conductor without net current", "reviewer_note": "Names boundary edges; carries no values."},
-    {"name": "velocity_symmetry", "category": "mapping of tags", "source": "fully developed MHD duct (2026-12-23)", "scope": ["galerkin.mhd_duct"], "note": "the edge tags where the velocity has zero normal derivative", "reviewer_note": "Names boundary edges; carries no values."},
+    {"name": "velocity_symmetry", "category": "mapping of tags", "source": "fully developed MHD duct (2026-12-23)", "scope": ["galerkin.mhd_duct", "galerkin.mhd3d"], "note": "the edge or face tags of symmetry planes", "reviewer_note": "Names boundary edges or faces; carries no values."},
     {"name": "solid_regions", "category": "mapping of tags", "source": "conducting walls of the MHD duct (2026-12-23)", "scope": ["galerkin.mhd_duct"], "note": "names of mesh regions that are solid walls", "reviewer_note": "Names regions; carries no values."}
   ]
 }
