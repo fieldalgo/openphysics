@@ -679,10 +679,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "so Fig. 2's direction was read the wrong way round"
   - **Next action:** not documented
   - **Impact:** 3D eddy currents and impedance: not established: "TEAM 9b"
-- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Rotating permeable sphere, μr = 10, 50, a/δ = 0.5 (a third amendment, before its runs): loss; in-phase moment; Criterion: finest ≤ 3e-2, order ≥ 0.8; Measured: loss −20.7, −25.0 %; moment −11.4, −13.9 %; orders 0.14–0.32; Verdict: **not met**
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Rotating permeable sphere in a cubic box (±2a), μr = 10, 50, a/δ = 0.5 (a third amendment, before its runs): loss; in-phase moment; Criterion: finest ≤ 3e-2, order ≥ 0.8; Measured: loss −20.7, −25.0 %; moment −11.4, −13.9 %; orders 0.14–0.32; Verdict: **not met**
   - **Cause:** "the box's flux walls, 2a from the sphere's centre, image it"
   - **Next action:** "A permeable body"
-  - **Impact:** 3D eddy currents and impedance: not established: "Rotating permeable sphere"
+  - **Impact:** 3D eddy currents and impedance: not established: "Rotating permeable sphere in a cubic box"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: The same, quadrature moment (0.3 % of the in-phase one at μr = 50); Criterion: finest ≤ 3e-2, order ≥ 0.8; Measured: −0.60, −2.73, −4.70 %; orders at μr 10: 2.98, 0.79; at μr 50: 7.5, −3.45; Verdict: μr = 1 met; **μr = 10, 50 not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "The same, quadrature moment"
 
 ### [eddy_current_axisymmetric.md](../packages/galerkin/eddy_current_axisymmetric.md)
 
