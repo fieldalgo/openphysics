@@ -186,3 +186,47 @@ def test_walls_sliding_along_themselves_are_not_inflow(case, record_property):
     record_property("errors", (e_u, e_c))
     print(case, "velocity", e_u, "conformation", e_c)
     assert e_u <= 1e-2 and e_c <= 5e-2, (e_u, e_c)
+
+
+# -- inflow and backflow judged at the edge quadrature points --------------------------------------------------------
+
+def _split_left_mesh():
+    """box_mesh(1, 1, 4, 4) with the left side split: 'feed' is its second edge (0.25 <= y <= 0.5), 'left_wall' the
+    other three."""
+    from galerkin.mesh import Mesh
+    base = stokes_cases.box_mesh(1.0, 1.0, 4, 4)
+    left = np.asarray(base.boundary_edges["left"])
+    mid = base.nodes[left].mean(axis=1)[:, 1]
+    feed = (mid > 0.25) & (mid < 0.5)
+    edges = {k: v for k, v in base.boundary_edges.items() if k != "left"}
+    edges["feed"], edges["left_wall"] = left[feed], left[~feed]
+    return Mesh(base.nodes, base.triangles, {k: np.unique(v) for k, v in edges.items()}, edges, base.regions,
+                base.region_names)
+
+
+def test_a_one_edge_inflow_with_zero_ends_is_an_inflow():
+    """A parabolic inflow on one edge, zero at both of its vertices (flux 1/96 m^2/s through it): the vertices see
+    no inflow, the edge's quadrature points do."""
+    import galerkin.viscoelastic_flow2d as ve
+    mesh = _split_left_mesh()
+    feed = lambda x, y: np.stack([64.0 * (y - 0.25) * (0.5 - y), 0 * y], -1)         # noqa: E731
+    walls = {"feed": feed, "left_wall": (0.0, 0.0), "bottom": (0.0, 0.0), "top": (0.0, 0.0)}
+    model = OldroydB(polymer_viscosity=0.41, relaxation_time=0.1)
+    with pytest.raises(ValueError, match="missing: 'feed'"):
+        ve.solve_viscoelastic_flow(mesh, model=model, solvent_viscosity=0.59, mass_density=0.0,
+                                   prescribed_velocity=walls)
+    result = ve.solve_viscoelastic_flow(mesh, model=model, solvent_viscosity=0.59, mass_density=0.0,
+                                        prescribed_velocity=walls, inflow_conformation={"feed": np.eye(2)})
+    assert result.volumetric_flow_rate_per_depth["feed"] < 0
+
+
+def test_inflow_through_a_one_edge_traction_boundary_is_refused():
+    """Fluid pushed in through a traction boundary of one edge whose two vertices are held by the walls (u = 0
+    there): only the edge's quadrature points see the inflow, and it is refused by name."""
+    import galerkin.viscoelastic_flow2d as ve
+    mesh = _split_left_mesh()
+    walls = {"left_wall": (0.0, 0.0), "bottom": (0.0, 0.0), "top": (0.0, 0.0)}
+    model = OldroydB(polymer_viscosity=0.41, relaxation_time=0.1)
+    with pytest.raises(ValueError, match="traction tag 'feed' has backflow"):
+        ve.solve_viscoelastic_flow(mesh, model=model, solvent_viscosity=0.59, mass_density=0.0,
+                                   prescribed_velocity=walls, traction={"feed": (10.0, 0.0), "right": (0.0, 0.0)})
