@@ -32,6 +32,8 @@ def region_values(values, regions, names):
     """Not public: values[regions] for ``Mesh.by_region`` and its 3D kin: ``values`` by region number, one for every region and no more."""
     table = np.asarray(values)
     count = len(table) if table.ndim else 0
+    if len(regions) and regions.min() < 0:
+        raise ValueError("mesh.regions holds negative ids; they index no region")
     if names is not None and count != len(names):
         raise ValueError(f"by_region needs one value for each of the {len(names)} regions {list(names)}, got {count if table.ndim else 'a single number'}; "
                          "parts or layers with one name are one region and take one value")
