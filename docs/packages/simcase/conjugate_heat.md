@@ -69,7 +69,7 @@ Every fluid face without a `flow.prescribed_velocity` or a `flow.traction` is a 
 interface is always no-slip (the name `interface` is reserved). Every outer face without a heat condition is
 insulated. The flow's corner rule is the flow kinds' (a fluid element with all its vertices on walls is split).
 
-A boundary through which fluid enters needs a `prescribed_temperature`; a document whose inlet has none is refused
+A boundary through which fluid enters needs a `prescribed_temperature`, under its own name or that of a selection which holds it; a document whose inlet has none is refused
 before meshing (`E-CONTRACT` at `physics.<n>.prescribed_temperature`, naming the boundary). If the solved flow also
 enters through an outlet (backflow), the run warns `W-BACKFLOW-TEMPERATURE` with that boundary's share of the
 inflow, and the mixing-cup temperature is taken on the net flow.

@@ -60,8 +60,8 @@ def validate_region_joule(doc):
     boundary_data_03(p, path, names)
     sides = exterior_sides(h)[1]
     sides_03(p, name, sides, names)
-    default_electric_boundaries_03(doc, name, p, sides)
-    default_boundaries_03(doc, name, p, sides)
+    default_electric_boundaries_03(doc, name, p, sides, h)
+    default_boundaries_03(doc, name, p, sides, h)
     single_study_03(doc, PHYSICS)
 
 

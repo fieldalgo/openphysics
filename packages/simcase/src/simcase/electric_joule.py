@@ -278,16 +278,16 @@ def _sides_of(table, path, key):
                 'E-SELECTION-UNKNOWN')
 
 
-def default_electric_boundaries_03(doc, name, p, sides):
+def default_electric_boundaries_03(doc, name, p, sides, h=None):
     """``I-DEFAULT-BOUNDARY`` for each exterior side that no potential or current names: it is
     electrically insulating."""
     from physmat.units import Diagnostic
+    from ._unheld_boundaries import open_boundaries
     named = set(p.get('prescribed_electric_potential', {})) | set(p.get('inward_current_density', {}))
-    for side in sides:
-        if side not in named:
-            where = f'physics.{name}.inward_current_density.{side}'
-            doc.diagnostics.append(Diagnostic('I-DEFAULT-BOUNDARY', where, f'side {side!r} has no condition: it is '
-                                              'electrically insulating (inward_current_density 0 A/m^2)'))
+    for side, what in open_boundaries(h, sides, named, 'side'):
+        where = f'physics.{name}.inward_current_density.{side}'
+        doc.diagnostics.append(Diagnostic('I-DEFAULT-BOUNDARY', where, f'{what} has no condition: it is '
+                                          'electrically insulating (inward_current_density 0 A/m^2)'))
 
 
 def single_study_03(doc, kind):

@@ -276,8 +276,8 @@ def validate(doc) -> None:
             common.refuse(f"{path}.{key}: a whole number >= {low}", f"{path}.{key}", "E-DOMAIN")
     sides = exterior_sides(h)[1]
     sides_03(p, name, sides, boundary_names(h))
-    default_boundaries_03(doc, name, p, sides)
-    heat2d._refuse_inlet_without_temperature(p, path)
+    default_boundaries_03(doc, name, p, sides, h)
+    heat2d._refuse_inlet_without_temperature(p, path, h=h)
     if doc.si["study"] != {"type": "single"}:
         common.refuse(f"study: {TYPE} supports only {{\"type\": \"single\"}} (it is steady)", "study.type")
     if doc.si["results"].get("plots"):

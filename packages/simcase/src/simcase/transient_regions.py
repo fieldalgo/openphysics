@@ -81,7 +81,7 @@ def validate_transient_region_thermal_03(doc):
         if tag in side_corners and any(not _agree(initial[i], values[0]) for i in side_corners[tag]):
             _refuse(f'{where}.prescribed_temperature.{tag}: initial t0 mismatch (32 eps bound); no projection',
                     f'{where}.prescribed_temperature.{tag}')
-    default_boundaries_03(doc, name, p, sides)
+    default_boundaries_03(doc, name, p, sides, h)
     if doc.si['results'].get('plots'):
         _refuse('results.plots: transient heat is headless; plots=true is not supported', 'results.plots')
 

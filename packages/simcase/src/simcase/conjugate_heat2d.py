@@ -200,8 +200,8 @@ def validate(doc) -> None:
                       "[0, 0] m/s)", f"{fpath}.prescribed_velocity", "E-KEY-MISSING")
     sides = exterior_sides(h)[1]
     sides_03(p, name, sides, boundary_names(h))
-    default_boundaries_03(doc, name, p, sides)
-    _refuse_inlet_without_temperature(p, path)
+    default_boundaries_03(doc, name, p, sides, h)
+    _refuse_inlet_without_temperature(p, path, h=h)
     if doc.si["study"] != {"type": "single"}:
         common.refuse(f"study: {TYPE} supports only {{\"type\": \"single\"}} (it is steady)", "study.type")
     if doc.si["results"].get("plots"):
@@ -212,16 +212,17 @@ def validate(doc) -> None:
 SIDE_NORMALS = {"left": (-1.0, 0.0), "right": (1.0, 0.0), "bottom": (0.0, -1.0), "top": (0.0, 1.0)}
 
 
-def _refuse_inlet_without_temperature(p, path, normals=SIDE_NORMALS):
+def _refuse_inlet_without_temperature(p, path, normals=SIDE_NORMALS, h=None):
     """Amendment A1: a domain side whose prescribed velocity points into the domain declares an inlet; the
-    temperature of the entering fluid must be given there."""
+    temperature of the entering fluid must be given there, under any name that holds the side (``h``, the hand-off)."""
+    from ._unheld_boundaries import open_boundaries
     prescribed = p.get("prescribed_temperature") or {}
     for bname, value in (p["flow"].get("prescribed_velocity") or {}).items():
         normal = normals.get(bname)
         if normal is None:
             continue
         inward = -sum(float(v) * n for v, n in zip(value, normal))
-        if inward > 0 and bname not in prescribed:
+        if inward > 0 and open_boundaries(h, [bname], prescribed):
             at = f"{path}.prescribed_temperature"
             common.refuse(f"{at}: fluid enters through {bname!r} (its prescribed velocity points into the domain) and "
                           f"{bname!r} has no prescribed_temperature, so the temperature of the entering fluid is not "

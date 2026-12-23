@@ -275,13 +275,14 @@ def validate_joule3d(doc) -> None:
     potentials = set(p.get("prescribed_electric_potential") or {})
     thermal = set().union(*(set(p.get(g) or {}) for g in ("prescribed_temperature", "inward_heat_flux",
                                                           "convection")))
+    electric, heat = (dict(t3.open_tags(plan, comp, given, path)) for given in (potentials, thermal))
     for tag in sorted(plan.tags):
-        for group, given, words in (
-                ("prescribed_electric_potential", potentials, "has no fixed potential: it is electrically insulating"),
-                ("prescribed_temperature", thermal, "has no heat condition: it is thermally insulated")):
-            if tag in given:
+        for group, unheld, words in (
+                ("prescribed_electric_potential", electric, "has no fixed potential: it is electrically insulating"),
+                ("prescribed_temperature", heat, "has no heat condition: it is thermally insulated")):
+            if tag not in unheld:
                 continue
-            found = Diagnostic("I-DEFAULT-BOUNDARY", f"{path}.{group}.{tag}", f"boundary {tag} {words}")
+            found = Diagnostic("I-DEFAULT-BOUNDARY", f"{path}.{group}.{tag}", f"{unheld[tag]} {words}")
             if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
                 doc.diagnostics.append(found)
     if kind == PHYSICS and doc.si["study"] != {"type": "single"}:

@@ -109,7 +109,7 @@ def validate_region_electric(doc):
                                      'electric properties')
     positive_conductivities_03(doc, used, ('electrical_conductivity',))
     boundary_data_03(p, path, boundary_names(h))
-    default_electric_boundaries_03(doc, name, p, exterior_sides(h)[1])
+    default_electric_boundaries_03(doc, name, p, exterior_sides(h)[1], h)
     single_study_03(doc, PHYSICS)
 
 
