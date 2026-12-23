@@ -210,6 +210,8 @@ with *Time settings removed; Undo restores them.* Earlier runs keep their own do
   0–2 ms*). Study 1 reads *Time dependent 0–20 ms · 40 steps*.
 - **Times.** A range (from, to, steps) or a list, written as `study.time`
   `{"unit": "s", "values": […]}`. At most 200 times (the engine's cap), increasing.
+  A document's own times may be in any unit from fs to h; **Set times** leaves them as they are when
+  the form is unchanged.
 - **Studio's guards**, checked before the engine's reader, by the page and by the run route in the
   same words:
   - *The study has 201 times; the 3D transient run takes at most 200 times.*
