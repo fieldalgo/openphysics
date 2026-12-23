@@ -220,6 +220,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-RADIATION-THIN`, `W-RADIATION-LAYER`, `W-RADIATION-NEGATIVE`, `W-RADIATION-ENGINE` | `thermal.participating_radiation2d` 풀이에 대한 엔진의 경고: 얇은 매질의 P1, 경계층에 비해 거친 셀, 음의 복사, 그 밖의 것([거부와 경고](participating_radiation2d.md#거부와-경고)) |
 | `W-BOUNDARY-LAYER-MESH` | 메시가 벽이나 벽이 구동 끝·열린 끝과 만나는 곳의 경계층, 또는 파장을 분해하지 못하는 `acoustics.thermoviscous2d` 문서; `mesh.element_size` 경로, 풀기 전에 가장 높은 주파수로 판정([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
 | `W-BOUNDARY-LAYER-RANGE` | `"wall_model": "boundary_layer"`인 `acoustics.thermoviscous2d` 문서에서 벽 사이나 벽의 곡률 반지름이 경계층 10개보다 작음; `physics.<name>.wall_model` 경로([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
+| `W-TRANSMISSION-END` | `transmission.to` 경계의 임피던스가 기체의 ρc와 1 % 넘게 달라 그 끝이 반사하고 투과 손실이 보통의 값이 아닌 `acoustics.thermoviscous2d` 문서; `physics.<name>.transmission.to` 경로([열점성 음향](acoustics_thermoviscous2d.md#결과)) |
 
 아직 검사하지 않는 것: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`,
 `W-STRAIN-LARGE`, `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-TEMPERATURE-RANGE`,

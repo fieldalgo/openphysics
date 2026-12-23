@@ -36,8 +36,8 @@
 `python -m simcase run examples/simcase/thermoviscous_slit.json`을 실행하면 투과 손실 0.363, 0.470, 0.745 dB가 나옵니다.
 
 > **마이크 틈은 이 모델에 너무 얇습니다.** 2 µm에서는 공기의 평균 자유 행로(0.067 µm)를 무시할 수 없고 기체가 벽을 따라 미끄러집니다. 1차
-> 미끄럼은 높이 h인 슬릿의 점성 유동을 1 + 6·0.067 µm/h배로 늘립니다. h = 8 µm에서 5 %, 2 µm에서 약 20 %입니다. 모델에는 미끄럼이 없으므로 약
-> 8 µm보다 얇으면 마찰을 5 % 넘게 크게 계산합니다.
+> 미끄럼은 높이 h인 슬릿의 점성 유동을 1 + 6·0.067 µm/h배로 늘립니다. h = 8 µm에서 1.05배, 2 µm에서 1.2배입니다. 모델에는 미끄럼이 없으므로
+> **2 µm에서 실제 감쇠는 계산값보다 약 17 % 작고**, 약 8 µm보다 얇으면 5 % 넘게 작습니다.
 
 ## 키
 
@@ -83,10 +83,11 @@
 
 - `acoustic_input_power`, `viscous_dissipation`, `thermal_dissipation`, `impedance_absorbed_power`. 시간 평균이며 2D에서는 `_per_depth`이고, 구성 요소에
   깊이가 있으면 W 값도 줍니다. 첫 값은 어떤 메시에서도 나머지의 합과 같으므로 정확도를 확인해 주지는 않습니다.
-- 구동·임피던스 경계마다 `mean_acoustic_pressure`, `mean_outward_normal_velocity`, 그리고 둘의 비인 `specific_acoustic_impedance`. 속도는 기체 바깥을 향하므로
-  구동 쪽에서 본 입력 임피던스는 이 값의 음수입니다.
+- 구동·임피던스 경계마다 `mean_acoustic_pressure`, `mean_outward_normal_velocity`, 그리고 둘의 비인 `specific_acoustic_impedance`. 속도는 입력 키와
+  같이 기체 바깥을 향합니다. 그 음수인 `specific_acoustic_impedance_into_gas`는 구동 쪽에서 기체를 들여다본 임피던스이며, 구동이 파워를 넣는 곳에서 실수부가 양수입니다.
 - `transmission`이 있으면 `pressure_transfer_ratio` = p(to)/p(from), `power_transmission_coefficient`, dB 단위의 `transmission_loss`. 계수는 `to`에서 흡수한 파워를
-  `from`에 도착한 평면파의 파워로 나눈 값이고, 그 평면파는 `from` 평균값의 (p − ρc v_n)/2입니다. `from`에서 평면파를 가정합니다.
+  `from`에 도착한 평면파의 파워로 나눈 값이고, 그 평면파는 `from` 평균값의 (p − ρc v_n)/2입니다. `from`에서 평면파를 가정합니다. 이 투과 손실은
+  `to`가 Z = ρc일 때만 보통의 투과 손실입니다. 그렇지 않으면 그 끝이 반사하므로 `W-TRANSMISSION-END`로 알립니다.
 - 경계층 두께, 그리고 `resolved`에서는 벽마다 두 가지 해상도 비.
 
 `engine_warnings`에는 엔진의 모든 경고가 주파수와 함께 있습니다. 형식은 `acoustics.thermoviscous2d-result-v1`이고 레이아웃은
@@ -109,10 +110,11 @@
 | D2 전송선과 비교한 슬릿 입력 임피던스 | 2e-2 | 8.1e-3 |
 | D2b 두 길이에서 얻은 슬릿 파수, 1, 3, 10 kHz: K, Im K | 5e-3, 1e-2 | 1.5e-4, 4.5e-4 |
 | D3 슬릿의 점성 손실과 열 손실 각각 | 3e-2 | 9.1e-3 |
-| D4 눌린 틈의 평균 압력, 1, 10, 100 kHz | 3e-2 | 2.2e-3 |
+| D4 눌린 틈의 평균 압력, 1, 10, 100 kHz | 1e-2 | 2.2e-3 |
 | D5 공명기, `resolved`와 비교한 `boundary_layer`: 공명, Q | 1 %, 10 % | 0.09 %, 1.5 % |
 | D7 파워 등식 | 1e-10 | 8.6e-12 |
 | D8 무손실 관의 투과: 계수 − 1 | 1e-3 | 1.6e-5 |
+| D8 같은 관에서 Z = 2ρc: 계수와 8/9의 차이 | 1e-3 | 1.2e-5 |
 | D9 같은 슬릿을 µm로, 구동을 두 배로 | 1e-10; 1e-12 | 0; 0 |
 | D10–D12 경고, 거절, 저장 파일 | 정확히 | 모두 |
 

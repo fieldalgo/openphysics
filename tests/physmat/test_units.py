@@ -917,13 +917,18 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # E-PATH-STOPPED and W-P1-LOCKING of mechanics.finite_strain_plasticity3d (a stopped load path; linear tetrahedra
     # locking): 77 until then. W-MESHER-MISSING of simcase validate (a 3d component that needs meshloom, not installed).
     # W-RADIATION-THIN, -LAYER, -NEGATIVE and -ENGINE of thermal.participating_radiation2d: 103 and 33 until then.
-    assert len(codes) == 115
+    assert len(codes) == 116
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 42
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 43
     # W-BOUNDARY-LAYER-MESH and W-BOUNDARY-LAYER-RANGE of acoustics.thermoviscous2d (walls not resolved; the wall
     # condition near its limits): 103 and 33 until then.
     assert len(codes) == 105
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 35
+    # W-BOUNDARY-LAYER-MESH, W-BOUNDARY-LAYER-RANGE and W-TRANSMISSION-END of acoustics.thermoviscous2d (walls not
+    # resolved; the wall condition near its limits; a reflecting end): 103 and 33 until then.
+    assert len(codes) == 106
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 51
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 36
     # locking): 77 until then.
     # The conjugate heat kinds add W-CELL-PECLET-UNSTABILIZED, W-CELL-PECLET-P1-SUPG (the engine's documented
     # Peclet limits) and W-BACKFLOW-TEMPERATURE (fluid entering where no temperature is given): 79 and 20 until then;

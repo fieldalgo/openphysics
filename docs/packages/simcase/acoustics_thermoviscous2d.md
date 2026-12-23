@@ -36,8 +36,9 @@ The slit's physics and mesh:
 `python -m simcase run examples/simcase/thermoviscous_slit.json` gives transmission losses of 0.363, 0.470 and 0.745 dB.
 
 > **The microphone gap is thinner than the model likes.** At 2 µm the mean free path of air (0.067 µm) is no longer small, and
-> the gas slips along the walls. First-order slip raises the viscous flow of a slit of height h by 1 + 6·0.067 µm/h: 5 % at
-> h = 8 µm, about 20 % at 2 µm. The model omits slip, so below about 8 µm it overstates the friction by more than 5 %.
+> the gas slips along the walls. First-order slip multiplies the viscous flow of a slit of height h by 1 + 6·0.067 µm/h: 1.05 at
+> h = 8 µm and 1.2 at 2 µm. The model omits slip, so **at 2 µm the real damping is roughly 17 % lower than computed**, and below about
+> 8 µm it is more than 5 % lower.
 
 ## Keys
 
@@ -85,10 +86,12 @@ with `particle_velocity` (F, N + E, 2) and `temperature_change` (F, N + E) at th
 - `acoustic_input_power`, `viscous_dissipation`, `thermal_dissipation` and `impedance_absorbed_power`, time averages, `_per_depth` in 2D and
   also in W when the component has a depth. The first equals the sum of the others on any mesh, so that is no check of accuracy;
 - per driven or impedance boundary, `mean_acoustic_pressure`, `mean_outward_normal_velocity` and their ratio
-  `specific_acoustic_impedance`. Its velocity points out of the gas: the input impedance seen from a drive is its negative;
+  `specific_acoustic_impedance`, with the velocity out of the gas as in the input key. `specific_acoustic_impedance_into_gas`, its
+  negative, is the impedance a drive sees looking into the gas; its real part is positive where the drive puts power in;
 - with `transmission`: `pressure_transfer_ratio` = p(to)/p(from); `power_transmission_coefficient`, the power absorbed at `to`
   over that of the plane wave arriving at `from`, taken as (p − ρc v_n)/2 of the means there; and `transmission_loss` in dB. They
-  assume plane waves at `from`;
+  assume plane waves at `from`. The loss is the usual one only when `to` has Z = ρc; otherwise that end reflects and
+  `W-TRANSMISSION-END` says so;
 - the layer thicknesses and, for `resolved`, both resolution ratios per wall.
 
 `engine_warnings` lists every warning of the engine with its frequency. The formats are `acoustics.thermoviscous2d-result-v1` with the layouts
@@ -114,10 +117,11 @@ from the solver.
 | D2 slit input impedance against a transmission line | 2e-2 | 8.1e-3 |
 | D2b slit wavenumber from two lengths, 1, 3, 10 kHz: K, Im K | 5e-3, 1e-2 | 1.5e-4, 4.5e-4 |
 | D3 slit viscous and thermal loss, each | 3e-2 | 9.1e-3 |
-| D4 mean pressure of the squeezed gap, 1, 10, 100 kHz | 3e-2 | 2.2e-3 |
+| D4 mean pressure of the squeezed gap, 1, 10, 100 kHz | 1e-2 | 2.2e-3 |
 | D5 resonator, `boundary_layer` against `resolved`: resonance, Q | 1 %, 10 % | 0.09 %, 1.5 % |
 | D7 power identity | 1e-10 | 8.6e-12 |
 | D8 transmission of a lossless duct: coefficient − 1 | 1e-3 | 1.6e-5 |
+| D8 the same with Z = 2ρc: coefficient against 8/9 | 1e-3 | 1.2e-5 |
 | D9 the same slit in µm; twice the drive | 1e-10; 1e-12 | 0; 0 |
 | D10 to D12 warnings, refusals, saved files | exact | all |
 
