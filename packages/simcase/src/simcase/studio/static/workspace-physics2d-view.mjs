@@ -455,6 +455,11 @@ export function createPhysics2dView(ctx){
   for(const pass of [0,1]){if(pass){g.strokeStyle='#7a2e1f';g.lineWidth=1.25*dpr;}
    for(const l of lines){g.beginPath();l.points.forEach((p,k)=>{const s=tr.toScreen(p);if(k)g.lineTo(s[0],s[1]);else g.moveTo(s[0],s[1]);});g.stroke();}}
   for(const s of seeds){const p=tr.toScreen(s);g.fillStyle='#7a2e1f';g.beginPath();g.arc(p[0],p[1],3*dpr,0,2*Math.PI);g.fill();}
+  // the keyboard's place while the map has focus: arrows move the map under it, Enter reads (or seeds) there
+  if(canvas.ownerDocument?.activeElement===canvas){const [cx,cy]=tr.toScreen(tr.center),r=7*dpr;
+   for(const [colour,width] of [['#fefefe',3.5],['#111827',1.5]]){g.strokeStyle=colour;g.lineWidth=width*dpr;g.beginPath();
+    g.moveTo(cx-r,cy);g.lineTo(cx+r,cy);g.moveTo(cx,cy-r);g.lineTo(cx,cy+r);g.stroke();}}
+  canvas.dataset.p2dCentre=canvas.ownerDocument?.activeElement===canvas?'shown':'';
   return {tr,dpr};
  }
  function seed(rec,p){
@@ -530,11 +535,12 @@ export function createPhysics2dView(ctx){
   canvas.addEventListener('pointerup',ev=>{const was=drag;drag=null;if(!was||was.moved)return;const p=worldAt(ev);
    if(clickMode==='seed'&&at.vector)seed(at,p);else{probe=probeText(at,field,p);const line=host.querySelector('[data-p2d-probe]');if(line)line.textContent=probe;}});
   canvas.addEventListener('wheel',ev=>{ev.preventDefault();zoomBy(ev.deltaY>0?1/1.25:1.25,worldAt(ev));},{passive:false});
+  canvas.addEventListener('focus',()=>{view=draw(canvas,at);});canvas.addEventListener('blur',()=>{view=draw(canvas,at);});
   canvas.addEventListener('keydown',ev=>{const k=ev.key,c=view.tr.center,step=0.1*Math.min(canvas.width,canvas.height)/view.tr.scale;
    if(k==='ArrowLeft')center=[c[0]-step,c[1]];else if(k==='ArrowRight')center=[c[0]+step,c[1]];else if(k==='ArrowUp')center=[c[0],c[1]+step];else if(k==='ArrowDown')center=[c[0],c[1]-step];
    else if(k==='+'||k==='='){ev.preventDefault();zoomBy(2);return;}else if(k==='-'){ev.preventDefault();zoomBy(0.5);return;}
    else if(k==='0'){zoom=1;center=null;}
-   else if(k==='Enter'){ev.preventDefault();if(at.vector)seed(at,c);else{probe=probeText(at,field,c);render();}return;}else return;
+   else if(k==='Enter'){ev.preventDefault();if(at.vector&&clickMode==='seed')seed(at,c);else{probe=probeText(at,field,c);render();}return;}else return;
    ev.preventDefault();view=draw(canvas,at);});
  }
  function render(){if(visible)ctx.render();}
