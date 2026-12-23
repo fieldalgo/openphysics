@@ -210,6 +210,8 @@ number of parts. Supports that leave a motion free are refused with `E-CONTRACT`
 `physics.<name>.supports`:
 - "Supports leave stack3d free to move or turn in 3 independent ways (translation along x and y;
   rotation about z); fix one face, or add rollers on three faces, normal to x, y and z."
+- "Supports leave stack3d free to move or turn in 1 independent way (translation along y); hold one face along y, with a
+  roller on a face normal to it." when only translations are free.
 - "Supports leave c free to move or turn in 1 independent way (rotation about z): parts of it meet
   only along an edge or at a point; join them by a face, or support each part." when parts meet only along an edge or
   at a point.

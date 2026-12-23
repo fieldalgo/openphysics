@@ -144,6 +144,15 @@ def test_f8_a_wrong_tensor_is_refused_by_name(case):
             solve({"a": 0.0, "b": np.eye(3)})
 
 
+def test_three_values_are_refused_with_the_function_that_makes_a_tensor_of_them():
+    for solve in solves(two_regions(2)):
+        for value in ([1.0, 2.0, 3.0], np.array([1.0, 2.0, 3.0])):
+            with pytest.raises(ValueError, match="^thermal_conductivity is one number or .* not three values; .*principal_tensor"):
+                solve(value)
+            with pytest.raises(ValueError, match=r"^thermal_conductivity\['b'\] is one number or .*principal_tensor"):
+                solve({"a": 1.0, "b": value})
+
+
 def test_f8_what_a_tensor_is_not_taken_with():
     mesh = two_regions(2)
     steady, transient = solves(mesh)

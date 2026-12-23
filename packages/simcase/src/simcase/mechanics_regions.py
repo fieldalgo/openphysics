@@ -32,7 +32,7 @@ from .thermal_regions import (NAMES_03, SIDES, _refuse, boundary_names, build_re
                               has_region_geometry, mesh_controls_03, mesh_diagnostics_03, region_geometry_03,
                               region_inputs, region_materials_table_03, region_mesh_settings_03, region_source_03,
                               sides_03)
-from .mechanics import (note_limits, COMPONENTS, ELASTIC, THERMOELASTIC, TYPES, GAUGE_PRESSURE_SIGN, MechanicsRunResult,
+from .mechanics import (CLAMPS, note_limits, COMPONENTS, ELASTIC, THERMOELASTIC, TYPES, GAUGE_PRESSURE_SIGN, MechanicsRunResult,
                         balance_03, default_traction_free_03, displacement_components_03, entry_03, heat_text_03,
                         boundary_text_03, result_arrays, single_study_03, solve_03, solved_line, summary_03, vector_03)
 
@@ -109,7 +109,7 @@ def validate_region_mechanics(doc):
     held = {c for components in displacement.values() for c in components}
     if held != set(COMPONENTS):
         _refuse(f'{path}.prescribed_displacement: constraints leave a rigid-body motion free; fix x and y somewhere, '
-                'and block rotation', f'{path}.prescribed_displacement')
+                f'and block rotation{CLAMPS}', f'{path}.prescribed_displacement')
     traction = p.get('traction', {})
     for tag, vector in traction.items():
         t = vector_03(vector, f'{path}.traction.{tag}', 'traction')

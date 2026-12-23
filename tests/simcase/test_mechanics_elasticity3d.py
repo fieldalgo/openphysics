@@ -414,7 +414,8 @@ def test_the_column_reaction_equals_its_weight_and_its_end_moves_as_closed_form(
 
 def words(k, motions):
     return (f"Supports leave stack3d free to move or turn in {k} independent way{'' if k == 1 else 's'} ({motions}); "
-            "fix one face, or add rollers on three faces, normal to x, y and z.")
+            + (f"hold one face along {motions[-1]}, with a roller on a face normal to it." if k == 1 else
+               "fix one face, or add rollers on three faces, normal to x, y and z."))
 
 
 FREE = {"one roller": (3, "translation along x and y; rotation about z"), "two rollers": (1, "translation along y"),
@@ -512,8 +513,8 @@ def test_me6_force_balance_on_card1():
 
 @pytest.mark.parametrize("key, value, code, words", [
     ("prescribed_displacement", {"z0": {"x": "0 m"}}, "E-CONTRACT",
-     'mechanics.elasticity3d takes supports: {boundary: "fixed" | "roller"}; a prescribed nonzero displacement is not '
-     "taken yet"),
+     'mechanics.elasticity3d takes supports: {boundary: "fixed" | "roller"}; prescribed_displacement is not taken yet, '
+     "neither zero components nor a moving support"),
     ("gravitational_acceleration", ["0 m/s^2", "0 m/s^2", "-9.81 m/s^2"], "E-CONTRACT",
      'gravity needs mass_density, which this release does not read; give the weight as body_force_density (such as '
      '["0 N/m^3", "0 N/m^3", "-77000 N/m^3"])'),

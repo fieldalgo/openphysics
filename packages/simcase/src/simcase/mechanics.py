@@ -37,6 +37,9 @@ from .registry import PhysicsKind, register
 ELASTIC = 'mechanics.elasticity2d'
 THERMOELASTIC = 'mechanics.thermoelastic2d'
 TYPES = {ELASTIC, THERMOELASTIC}
+#: ends the refusals of supports that leave a free motion: the obvious remedy for a sliding beam clamps it
+CLAMPS = ("; a whole side held along its own normal cannot turn, so on the end of a simply supported beam it makes a clamped "
+          "end: where the model is symmetric, keep one half and hold the line of symmetry instead")
 FIELD_LAYOUTS = {ELASTIC: 'mechanics2d-p1-v2', THERMOELASTIC: 'thermoelastic2d-p1-v2'}
 FIELD_LAYOUT = FIELD_LAYOUTS[ELASTIC]
 RESULT_FORMAT = ELASTIC+'-result-v2'
@@ -570,7 +573,7 @@ def validate_rectangle_03(doc):
     if not rigid_modes_fixed(fixed):
         _refuse(f'{path}.prescribed_displacement: constraints leave a rigid-body motion free; fix x and y, and '
                 'block rotation (x on left/right, y on bottom/top, x on both bottom and top, or y on both left and '
-                'right)', f'{path}.prescribed_displacement')
+                f'right){CLAMPS}', f'{path}.prescribed_displacement')
     traction = p.get('traction', {})
     extra = sorted(set(traction) - set(SIDES))
     if extra:

@@ -106,6 +106,12 @@ def conductivity_property(mesh, value, label="thermal_conductivity"):
     """``region_property`` of a positive conductivity, or (T, 3, 3) when ``has_tensor(value)``: one tensor, or a region
     table of tensors and scalars (a scalar k is k I)."""
     if not has_tensor(value):
+        for where, entry in ([(f"{label}[{name!r}]", v) for name, v in value.items()] if isinstance(value, Mapping)
+                             else [(label, value)]):
+            if isinstance(entry, (list, tuple, np.ndarray)) and len(np.shape(entry)) == 1 and len(entry) == 3:
+                raise ValueError(f"{where} is one number or a symmetric (3, 3) tensor, not three values; "
+                                 "galerkin.anisotropic_material.principal_tensor(principal_values=...) makes the tensor from "
+                                 "the values along three axes")
         return region_property(mesh, value, label, positive=True)
     refuse_live_3d(value, label)
 

@@ -62,6 +62,11 @@ def _refusal(doc):
     return err.value
 
 
+#: an unknown name on the irregular mesher's route, with the names of the outer faces
+UNKNOWN = ("nope is not a selection, a tag, a provenance name or a feature id; expected one of x0, x1, "
+           "y0, y1, z0, z1, stack.a.bottom, stack.c.top")
+
+
 def _cases():
     import test_thermal_steady3d as S
     missing = S.e1(via=True)
@@ -70,8 +75,7 @@ def _cases():
         "an unknown boundary key (three before)": (S.e1(via=True, physics={
             "type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K", "nope": "301 K"}}),
             "physics.heat.prescribed_temperature.nope",
-            "nope is not a selection, a tag, a provenance name or a feature id (E-SELECTION-UNKNOWN)",
-            ["nope is not a selection, a tag, a provenance name or a feature id"]),
+            f"{UNKNOWN} (E-SELECTION-UNKNOWN)", [UNKNOWN]),
         "a missing conductivity (two before)": (missing, "materials.cu.thermal_conductivity",
                                                "Thermal conductivity is missing for cu (region via); "
                                                "thermal.steady3d needs it. (E-PROPERTY-MISSING)",
