@@ -66,8 +66,11 @@ time table, and it runs 10 steps to 0.5 s in about 8 s.
   and E edges. Above 2 GiB the run is refused, `E-DOMAIN` at `physics.<name>`, with the estimate: take fewer study
   times or a coarser mesh. The 3D kind also keeps the steady kind's limit of 300,000 unknowns for the direct
   solve.
-- **Not taken:** `element_order`, `time_integration`, `solver`, `schur_complement`, `supports`, `gauge_pressure`
-  and `coordinate_system` are refused by name. There is no Newton setting: the engines' fixed settings apply. A
+- **Solver:** `flow.transient_navier_stokes3d` takes `"solver": "gmres"` (GMRES in each Newton step) and
+  `schur_complement`, as the steady 3D kind does, with its own bound of 470,799 unknowns; see
+  [Solver choice](flow3d.md#solver-choice). The 2D kinds refuse `solver` and `schur_complement` by name.
+- **Not taken:** `element_order`, `time_integration`, `supports`, `gauge_pressure` and `coordinate_system` are refused
+  by name. There is no Newton setting: the engines' fixed settings apply. A
   step whose Newton iteration does not converge is refused, `E-DOMAIN` at the physics entry, with the instant and
   the engine's residuals.
 

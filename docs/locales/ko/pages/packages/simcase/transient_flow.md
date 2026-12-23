@@ -63,8 +63,11 @@ study, 선택 사항인 초기 속도, 시간표를 따를 수 있는 경계값�
 - **크기:** 풀이 전에 저장 필드를 8 bytes × 시각 수 × (d (N + E) + N)으로 추정합니다(N은 꼭짓점, E는 변 수).
   2 GiB를 넘으면 추정값과 함께 `physics.<name>`에서 `E-DOMAIN`으로 거부합니다. study 시각을 줄이거나 메시를
   거칠게 하십시오. 3D 종류는 직접 풀이의 미지수 300,000개 한도도 정상 종류와 같이 유지합니다.
-- **받지 않는 키:** `element_order`, `time_integration`, `solver`, `schur_complement`, `supports`,
-  `gauge_pressure`, `coordinate_system`은 이름으로 거부합니다. Newton 설정은 없으며 엔진의 고정 설정을 씁니다.
+- **풀이기:** `flow.transient_navier_stokes3d`는 정상 3D 종류처럼 `"solver": "gmres"`(Newton 단계마다 GMRES)와
+  `schur_complement`를 받고, 자체 한도는 미지수 470,799개입니다. [풀이기 선택](flow3d.md#풀이기-선택)을 보세요. 2D
+  종류는 `solver`와 `schur_complement`를 이름으로 거부합니다.
+- **받지 않는 키:** `element_order`, `time_integration`, `supports`, `gauge_pressure`, `coordinate_system`은 이름으로
+  거부합니다. Newton 설정은 없으며 엔진의 고정 설정을 씁니다.
   Newton 반복이 수렴하지 않는 단계는 그 시각과 엔진 잔차와 함께 물리 항목에서 `E-DOMAIN`으로 거부합니다.
 
 ## 결과
