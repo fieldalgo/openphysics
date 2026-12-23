@@ -1,5 +1,5 @@
 {
- "source": "Validate packages runs 51015250251, 51037771451 and 51088430322 (main, source parts); fast tier: run 51239026123 and local runs of the files whose shared solves moved; runs 51256857334; runs 51250790722, 51256857334; runs 51269096152; local run of the semiconductor 2D page files, 2026-12-23, one thread; local run of the compressible flow files, 2026-12-23, one thread; local run of the compressible flow boundary file, 2026-12-23, one thread; the compressible flow default selection, 2026-12-23, one thread (rows moved to bring it under 60 s) ; test_mechanics_cohesive2d.py's one-arm test from a local Linux one-thread run (2026-12-23) ; tests/galerkin/test_fracture3d_accuracy.py: local Linux one-thread times (Python 3.12, 2026-12-23, three processes on four cores) until main runs measure it",
+ "source": "Validate packages runs 51015250251, 51037771451 and 51088430322 (main, source parts); fast tier: run 51239026123 and local runs of the files whose shared solves moved; runs 51256857334; runs 51250790722, 51256857334; runs 51269096152; local run of the semiconductor 2D page files, 2026-12-23, one thread; local run of the compressible flow files, 2026-12-23, one thread; local run of the compressible flow boundary file, 2026-12-23, one thread; the compressible flow default selection, 2026-12-23, one thread (rows moved to bring it under 60 s) ; test_mechanics_cohesive2d.py's one-arm test from a local Linux one-thread run (2026-12-23) ; tests/galerkin/test_fracture3d_accuracy.py: local Linux one-thread times (Python 3.12, 2026-12-23, three processes on four cores) until main runs measure it; test_velocity_profile.py from a local Linux one-thread run (2026-12-23)",
  "limit_seconds": 30.0,
  "tests": {
   "tests/galerkin/test_acoustics3d.py::test_c_pulsating_sphere[2-10.0]": 136.6,
@@ -474,6 +474,7 @@
   "tests/simcase/test_uncertainty_workers.py::test_q1_the_report_is_byte_identical_whatever_the_number_of_workers[sobol_indices]": 35.2,
   "tests/simcase/test_uncertainty_workers.py::test_q7b_the_parent_s_peak_memory_with_workers_is_not_above_the_serial_run": 34.0,
   "tests/simcase/test_units_closure.py::test_p2_11_covers_every_example": 155.2,
+  "tests/simcase/test_velocity_profile.py::test_v7_fsi1_as_a_document": 37.7,
   "tests/sipi/test_default_mesh.py::test_default_resolves_thin_and_thick_traces[5e-06]": 42.9,
   "tests/sipi/test_design_documents.py::test_stripline_goal_matches_independent_cohn_width": 31.5,
   "tools/tests/test_check_licenses.py::test_first_party_import_of_external_tool_is_detected": 62.9,
@@ -687,6 +688,7 @@
   "tests/galerkin/test_explicit_dynamics3d_manufactured.py": 0.0,
   "tests/galerkin/test_explicit_dynamics3d_waves.py": 0.0,
   "tests/galerkin/test_fracture2d.py": 1.9,
+  "tests/galerkin/test_fracture3d_accuracy.py": 106.2,
   "tests/galerkin/test_fsi_solid.py": 19.2,
   "tests/galerkin/test_fsi_turek_hron.py": 0.0,
   "tests/galerkin/test_fsi_turek_hron_transient.py": 0.0,
@@ -781,6 +783,7 @@
   "tests/simcase/test_geometry_engine.py": 37.9,
   "tests/simcase/test_geometry_engine3d_extrude.py": 127.4,
   "tests/simcase/test_joule_transient3d_sigma_t.py": 15.5,
+  "tests/simcase/test_mechanics_cohesive2d.py": 36.0,
   "tests/simcase/test_mechanics_edge_crack.py": 32.0,
   "tests/simcase/test_mechanics_elasticity3d_study.py": 3.5,
   "tests/simcase/test_mechanics_finite_plasticity3d.py": 49.0,
@@ -822,12 +825,11 @@
   "tests/simcase/test_uncertainty_documents.py": 25.8,
   "tests/simcase/test_uncertainty_workers.py": 36.5,
   "tests/simcase/test_units_closure.py": 196.6,
+  "tests/simcase/test_velocity_profile.py": 9.0,
   "tests/sipi/test_default_mesh.py": 14.7,
   "tests/sipi/test_design_documents.py": 3.4,
   "tools/tests/test_check_licenses.py": 105.2,
-  "tools/tests/test_examples_smoke.py": 407.8,
-  "tests/simcase/test_mechanics_cohesive2d.py": 36.0,
-  "tests/galerkin/test_fracture3d_accuracy.py": 106.2
+  "tools/tests/test_examples_smoke.py": 407.8
  },
  "left_sharing_work": {
   "tests/galerkin/test_api_units_scan_galerkin.py::test_every_module_is_public_or_internal": 0.0,
