@@ -1777,6 +1777,16 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Backward Euler takes the gap's rate half a step late, which shows when the film has just ruptured and when the plates come to rest."
   - **Next action:** "halve the step to check a transient result"
   - **Impact:** Thin-film flow by the Reynolds equation: not established: "with the registered 400 steps the front is more than 2 cells off at 3 of 285 instants and the centre pressure more than 1 % off at 37 of 96"
+### [thermoviscous_acoustics.md](../packages/galerkin/thermoviscous_acoustics.md)
+
+- **Item** ([Validation](../packages/galerkin/thermoviscous_acoustics.md#validation)): Test: G1, G2 characteristic impedance at a/δ_v = 3; Threshold: 2e-3; Measured: **registered, not met**: 4.4e-3 (slit), 5.4e-3 (tube)
+  - **Cause:** "Both come from the coarse registered mesh, four elements across the duct."
+  - **Next action:** "register both again with eight elements across the duct"
+  - **Impact:** Thermoviscous acoustics, planar and axisymmetric: not established: "characteristic impedance at a/δ_v = 3"
+- **Item** ([Validation](../packages/galerkin/thermoviscous_acoustics.md#validation)): Test: G4 the same, tube: K; Threshold: 5e-5; Measured: **registered, not met**: 5.4e-5 (μ_B = 0), 5.3e-5 (0.6 μ)
+  - **Cause:** "Both come from the coarse registered mesh, four elements across the duct."
+  - **Next action:** "register both again with eight elements across the duct"
+  - **Impact:** Thermoviscous acoustics, planar and axisymmetric: not established: "G4 the same, tube: K"
 
 ### [threads.md](../packages/galerkin/threads.md)
 
