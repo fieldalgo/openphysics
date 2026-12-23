@@ -30,6 +30,8 @@ ROUNDING_UNITS = 4.0
 #: external work up to it
 WORK_BALANCE_WARNING = 0.1
 WORK_BALANCE_WORK_SHARE = 0.05
+#: fewer interface elements than this across the softening zone (``elements_across_the_zone``) get a RuntimeWarning
+MINIMUM_ZONE_ELEMENTS = 2.0
 #: a dissipation-controlled substep counts only if its damage releases at least this fraction of the energy asked for
 RELEASED_FRACTION = 0.1
 #: half-width of the band, as a fraction of the mode I onset separation N/K, over which the closing
@@ -176,6 +178,38 @@ def warn_of_work_defect(steps, work, strain_energy, dissipated, stacklevel):
                   f"and dissipated energy by {100 * moved[worst] / dissipated[worst]:.0f} % of the energy dissipated so "
                   "far: the step is too large for the work integral, or the solution left the loading path; compare the force and the "
                   f"damage with a run in smaller steps{first}", RuntimeWarning, stacklevel=stacklevel)
+
+
+def softened_fraction(damage, surface, params):
+    """How far each point has softened: 0 at the peak traction, 1 at the final separation, linear in the separation.
+
+    The damage itself is no measure of it: with a stiff interface it is 0.99 just past the peak. surface (P, 2) holds
+    the onset and final separations at the mixity where the damage last grew, nan where it never has."""
+    ratio = np.where(np.isnan(surface[:, 0]), params[1] / params[3], surface[:, 0] / surface[:, 1])
+    return ratio * damage / (1 - damage * (1 - ratio))
+
+
+def elements_across_the_zone(corner_fraction, damage, area):
+    """The number of interface elements across the softening zone, or inf while nothing softens.
+
+    corner_fraction (E, C): the softened fraction, linear over an element, at its corners; damage (E, P); area (E,).
+    An element that spans the share v of the fall from the peak traction to zero stands for 1/v elements across the
+    zone; the result is 1 over the area mean of v over the elements with a point of 0 < damage < 1. Before the crack
+    grows the zone holds only part of the fall and the number is larger."""
+    zone = np.any((damage > 0) & (damage < 1), axis=1)
+    share = np.ptp(corner_fraction[zone], axis=1) @ area[zone]
+    return float(area[zone].sum() / share) if share > 0 else np.inf
+
+
+def warn_of_coarse_interface(steps, counts, stacklevel):
+    """Warn of the load step with the fewest elements across the softening zone, if below MINIMUM_ZONE_ELEMENTS."""
+    worst = int(np.argmin(counts))
+    if counts[worst] >= MINIMUM_ZONE_ELEMENTS:
+        return
+    warnings.warn(f"load step {worst} (control_displacement {float(steps[worst])!r} m) has about {counts[worst]:.1f} "
+                  f"interface elements across the zone where the traction falls to zero, fewer than "
+                  f"{MINIMUM_ZONE_ELEMENTS:g}: the force can then depend on the element size and on the steps; make "
+                  "the interface elements shorter in the direction of growth", RuntimeWarning, stacklevel=stacklevel)
 
 
 class LoadPath:
