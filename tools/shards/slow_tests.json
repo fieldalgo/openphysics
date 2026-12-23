@@ -480,6 +480,7 @@
   "tests/simcase/test_studio_null_prototype.py::test_no_file_sets_a_prototype_and_every_file_round_trips": 38.4,
   "tests/simcase/test_studio_physics2d.py::test_f6_a_navier_stokes_run_that_does_not_converge_keeps_no_record": 50.7,
   "tests/simcase/test_studio_physics2d_contact.py::test_n1_n2_the_shipped_sliding_example": 84.2,
+  "tests/simcase/test_studio_physics2d_fracture.py::test_fr1_the_route_is_simcase_run[shipped]": 25.9,
   "tests/simcase/test_studio_physics2d_semiconductor.py::test_n1_n2_the_shipped_mos_capacitor": 84.4,
   "tests/simcase/test_studio_physics2d_semiconductor.py::test_r_a_sweep_that_stops_names_the_failed_and_the_last_converged_points": 71.8,
   "tests/simcase/test_studio_round12_engines.py::test_n1_t1_s2_p_the_route_is_simcase_and_its_record_the_direct_one[topology]": 48.0,
@@ -620,6 +621,7 @@
   "tests/simcase/test_studio_closed_target.py::test_k4_k5_the_film_converges_to_its_1d_reference",
   "tests/simcase/test_studio_physics2d.py::test_f6_a_navier_stokes_run_that_does_not_converge_keeps_no_record",
   "tests/simcase/test_studio_physics2d_contact.py::test_n1_n2_the_shipped_sliding_example",
+  "tests/simcase/test_studio_physics2d_fracture.py::test_fr1_the_route_is_simcase_run[shipped]",
   "tests/simcase/test_studio_physics2d_semiconductor.py::test_n1_n2_the_shipped_mos_capacitor",
   "tests/simcase/test_studio_physics2d_semiconductor.py::test_r_a_sweep_that_stops_names_the_failed_and_the_last_converged_points",
   "tests/simcase/test_studio_shell.py::test_p4_unit_switching_keeps_the_solved_case[p2]",
@@ -861,6 +863,7 @@
   "tests/simcase/test_studio_null_prototype.py": 6.1,
   "tests/simcase/test_studio_physics2d.py": 52.5,
   "tests/simcase/test_studio_physics2d_contact.py": 14.6,
+  "tests/simcase/test_studio_physics2d_fracture.py": 33.9,
   "tests/simcase/test_studio_physics2d_semiconductor.py": 33.1,
   "tests/simcase/test_studio_round12_engines.py": 22.7,
   "tests/simcase/test_studio_shell.py": 97.4,
@@ -1053,6 +1056,17 @@
   "tests/simcase/test_studio_physics2d_contact.py::test_n1_the_route_solves_what_simcase_run_solves": 3.2,
   "tests/simcase/test_studio_physics2d_contact.py::test_s13_s14_the_slider_and_the_last_step_only_fields": 0.1,
   "tests/simcase/test_studio_physics2d_contact.py::test_n2_every_row_value_balance_and_profile_is_the_kinds_own_at_every_step": 0.0,
-  "tests/simcase/test_studio_physics2d_contact.py::test_n3_the_page_shows_the_records_numbers_to_six_digits": 0.1
+  "tests/simcase/test_studio_physics2d_contact.py::test_n3_the_page_shows_the_records_numbers_to_six_digits": 0.1,
+  "tests/simcase/test_studio_physics2d_fracture.py::test_fr6_refusals_in_the_kinds_words": 0.1,
+  "tests/simcase/test_studio_physics2d_fracture.py::test_fr6_a_stop_at_the_first_factor_keeps_no_record_and_the_earlier_run_stays": 2.0,
+  "tests/simcase/test_studio_physics2d_fracture.py::test_fr6_w_resolution_is_shown_at_its_row": 1.2,
+  "tests/simcase/test_studio_physics2d_fracture.py::test_fr2_the_record_is_the_result_at_every_kept_step": 0.1,
+  "tests/simcase/test_studio_physics2d_fracture.py::test_the_types_route_names_the_fracture_adapter": 0.0,
+  "tests/simcase/test_studio_physics2d_fracture.py::test_fr3_a_document_loaded_by_traction_only_draws_the_supports_reaction_against_the_factor": 1.8,
+  "tests/simcase/test_studio_physics2d_fracture.py::test_fr6_a_later_stop_keeps_the_converged_steps_with_its_warning": 0.1,
+  "tests/simcase/test_studio_physics2d_fracture.py::test_fr5_the_record_size_and_its_estimate": 0.3,
+  "tests/simcase/test_studio_physics2d_fracture.py::test_fr3_the_load_displacement_curve": 0.1,
+  "tests/simcase/test_studio_physics2d_fracture.py::test_fr7_cancel_ends_the_child_and_the_next_run_is_fr1": 4.0,
+  "tests/simcase/test_studio_physics2d_fracture.py::test_fr6_the_coarse_mesh_refusal_is_at_the_length_scale": 1.4
  }
 }
