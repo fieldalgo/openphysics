@@ -1,4 +1,4 @@
-# 직사각형의 상변화(`thermal.phase_change2d`)
+# 상변화(`thermal.phase_change2d`)
 
 [English](../../../../../packages/simcase/thermal_phase_change2d.md)
 
@@ -7,9 +7,11 @@
 - **하는 일:** [galerkin의 엔탈피법 상변화](../galerkin/phase_change.md)를 문서로 돌립니다. 직사각형 하나에서 재료 하나가
   녹거나 업니다: 고체·액체 열전도율과 열용량, 체적 잠열, 녹는점 또는 혼합 범위. 결과는 온도, 액체 비율, 엔탈피,
   저장 열의 잠열·현열 부분, 녹은 면적, 걸음마다의 열 수지입니다.
+- **재료 영역:** 배경 재료와 feature가 있는 버전 1 구성 요소는 영역 여럿을 돌리며, 영역마다 녹는 재료이거나 녹지 않는
+  고체입니다([재료 영역](#재료-영역)). 예를 들어 알루미늄 벽 안의 파라핀 판입니다.
 - **headless:** Python과 CLI. Studio는 *Studio unsupported: thermal.phase_change2d is headless Python/CLI only*로
   거부합니다.
-- **한계:** 재료 하나, 평면 2D, 상수 열유속·대류·열원, 복사 없음. 엔진의 등록, 미충족 항목이 그대로 적용됩니다(아래
+- **한계:** 평면 2D, 상수 열유속·대류·열원, 복사 없음. 엔진의 등록, 미충족 항목이 그대로 적용됩니다(아래
   [경계 위치 오차](#경계-위치-오차-메시와-시간-걸음)).
 
 ```json
@@ -33,11 +35,11 @@ Neumann 문제이며 0.25 s까지 칸 400개, 걸음 800개입니다.
 
 | 키 | 계약 |
 |---|---|
-| `geometry` | 균질 직사각형 하나: 평면 블록, 또는 재료와 feature가 없는 버전 1 `2d` 구성 요소. 배경 재료나 feature가 있으면 거부합니다: *thermal.phase_change2d takes one material on a homogeneous rectangle, named by physics.<n>.material; region documents with several materials need an engine with region tables*. 축대칭 구성 요소도 거부합니다. |
+| `geometry` | 균질 직사각형 하나: 평면 블록, 또는 재료와 feature가 없는 버전 1 `2d` 구성 요소. 배경 재료나 feature가 있는 구성 요소는 [영역 형식](#재료-영역)입니다. 축대칭 구성 요소는 거부합니다. |
 | `mesh.subdivision_count` | `[nx, ny]`, 엔진이 검증된 구조 격자 `galerkin.rectangle_mesh`(1D 문제는 `ny = 1`인 띠) |
 | `materials.<m>.phase_change` | `solid`와 `liquid`(각각 `thermal_conductivity`, `volumetric_heat_capacity`), `volumetric_latent_heat`(≥ 0), 그리고 `melting_temperature`(등온) 또는 `solidus_temperature`와 `liquidus_temperature`(solidus < liquidus) 중 하나. 이 종류만 읽습니다. |
 | `materials.<m>.source` | 필수: physmat에 상변화 기록이 없으므로 작성자가 값과 출처를 줍니다. `physmat:` 이름은 거부합니다. |
-| `physics.<n>.material` | 로컬 재료. 재료가 여럿인 나중 판은 `thermal.transient2d`처럼 이 직사각형 형식과 나란히 `background.material`과 feature 재료를 쓰는 버전 1 영역 형식을 받으며, 이 키는 거기로 넘어가지 않습니다. |
+| `physics.<n>.material` | 로컬 재료. [영역 형식](#재료-영역)은 대신 `background.material`과 feature 재료에서 재료를 받으며, 거기서는 이 키를 거부합니다. |
 | `physics.<n>.initial_temperature` | 균일 |
 | `physics.<n>.prescribed_temperature` | 변마다 상수, 또는 연구 시각마다 값 하나(`{"unit": "K", "values": [...]}`) |
 | `physics.<n>.inward_heat_flux`, `convection` | 변마다 상수(`convection`: `heat_transfer_coefficient`, `ambient_temperature`) |
@@ -136,10 +138,124 @@ galerkin은 이제 이 항을 변마다 계산하고, 한 걸음 실행은 두 O
 - D8 띠는 두 상 모두 k = 200 W/(m K), 0.1 m × 10 mm입니다. 처음 고른 k_l = 0.5 W/(m K), 1 mm 띠는 먼 끝이 녹지 않았고
   한 걸음에 수렴하지 않았습니다.
 
+## 재료 영역
+
+`background.material`과 재료가 있는 feature를 가진 버전 1 `2d` 구성 요소가 영역 형식입니다. 영역 메시 생성기의 메시에서
+[`solve_phase_change_heat_regions`](../galerkin/phase_change.md)를 돌립니다. 영역마다 녹는 재료이거나 녹지 않는
+고체입니다.
+
+```json
+{"openphysics": "0.3", "name": "paraffin_in_aluminium",
+ "geometry": {"version": 1, "components": {"wall": {
+   "dimension": "2d", "length_unit": "m", "depth": null,
+   "domain": {"xmin": 0, "xmax": 0.03, "ymin": 0, "ymax": 0.01},
+   "background": {"material": "aluminium"},
+   "features": [{"name": "paraffin", "type": "rect", "x": 0.005, "y": 0.002, "w": 0.02, "h": 0.006,
+                 "material": "paraffin"}]}}},
+ "materials": {
+   "aluminium": {"thermal_conductivity": "200 W/(m K)", "volumetric_heat_capacity": "2.4e6 J/(m^3 K)",
+                 "source": "illustrative values for an aluminium alloy (not measured data)"},
+   "paraffin": {"source": "illustrative values for a paraffin wax (not measured data)", "phase_change": {
+     "solid":  {"thermal_conductivity": "0.24 W/(m K)", "volumetric_heat_capacity": "1.8e6 J/(m^3 K)"},
+     "liquid": {"thermal_conductivity": "0.15 W/(m K)", "volumetric_heat_capacity": "1.9e6 J/(m^3 K)"},
+     "volumetric_latent_heat": "1.9e8 J/m^3", "solidus_temperature": "300 K", "liquidus_temperature": "302 K"}}},
+ "physics": {"pc": {"type": "thermal.phase_change2d", "initial_temperature": "295 K",
+                    "inward_heat_flux": {"left": "2000.0 W/m^2"}}},
+ "mesh": {"element_size": "0.001 m"},
+ "study": {"type": "transient", "time": {"unit": "s", "values": [0, 2.5, 5, "..."]}}}
+```
+
+이것이 제공 예제 `phase_change_paraffin_in_aluminium`입니다. 30 mm × 10 mm 알루미늄 벽 안의 20 mm × 6 mm 파라핀
+판을 295 K에서 왼쪽으로 2 kW/m²로 가열합니다. 600 s까지 2.5 s 걸음 240개입니다. 값은 설명용이며 측정 자료가
+아닙니다. 판의 약 34 %가 녹고, 스레드 하나로 약 3 s 걸립니다.
+
+### 문서
+
+| 키 | 계약 |
+|---|---|
+| `geometry` | 버전 1 `2d` 구성 요소 정확히 하나. `background.material`이 재료 이름을 줍니다. 빈(void) 배경은 거부합니다. 면 feature마다 재료가 필요하며, 빈 feature는 거부합니다. feature 종류와 finalize 방식은 영역 메시 생성기가 컴파일하는 것이고, `length_unit`과 `depth`는 다른 2D 종류와 같습니다. |
+| `mesh` | `thermal.transient2d`처럼 `element_size`, `minimum_angle`, `controls`, feature별 `mesh_size`. `mesh.subdivision_count`는 거부합니다. |
+| `materials.<m>` | **상변화 기록**(직사각형 형식과 같은 `phase_change`와 `source`. k는 상마다 상수 하나이며, 상별 k 표는 거부) 또는 **비활성 기록**(`thermal_conductivity`와 `volumetric_heat_capacity`). 비활성 k는 `temperature_table`일 수 있습니다: 엔진이 이를 정확히 적분하고 표 밖의 온도는 거부합니다. 두 형식을 모두 가진 기록이나 c가 없는 비활성 기록은 거부합니다. |
+| `physics.<n>.material` | 거부: 영역의 재료는 geometry에서 옵니다. 이 키와 구성 요소의 `background.material` 두 곳에서 거부합니다. |
+| `physics.<n>.initial_temperature` | 균일, 또는 영역마다 값 하나: `{"background": ..., "<feature 이름>": ...}`, 모든 영역을 밝힘. |
+| `physics.<n>.prescribed_temperature` | 바깥 경계 이름(영역의 변, `outer` 같은 바깥 태그, 바깥 selection)에: 상수, 또는 연구 시각마다 값 하나. |
+| `physics.<n>.inward_heat_flux`, `convection` | 바깥 경계 이름에 상수. |
+| `physics.<n>.heat_source_density` | 영역 전체에 상수 하나. 영역별 값은 거부합니다. |
+| `physics.<n>.mass` | `"lumped"`(기본) 또는 `"consistent"`. 영역이 공유하는 절점이 잠열을 가진 영역에 속하면 consistent 질량은 `physics.<n>.mass`에서 엔진의 이유와 함께 거부합니다. |
+
+**영역별 시작.** 영역마다 값을 주면 각 절점의 미지수를 H̄ᵢ = Σ_r wᵢʳ H_r(T_r) / wᵢ로 바로 둡니다. wᵢʳ는 영역 r의
+삼각형에서 온 절점의 집중 가중치이고, 각 영역은 자기 온도에 있습니다. 절점 값을 온도에서 정하지 않으므로, 영역이
+공유하는 절점은 등온 평탄 구간에서 일부 녹은 채로 시작할 수 있습니다. 첫 시각의 결과 온도와 액체 비율은 그 H̄에 대한
+절점 법칙의 값입니다. 비활성 영역의 H는 c (T − T_ref)이며, T_ref는 그 영역 자신의 초기 온도입니다. 한 영역의 값이
+그 영역 자신의 등온 녹는점과 정확히 같으면, 영역 이름을 밝혀 거부합니다.
+
+**시작 때의 벽.** 첫 시각에 고정 값은 경계 절점에 닿는 모든 영역의 시작 온도와 32 eps 안에서 같아야 합니다. 아니면
+풀이 전에 문서를 거부합니다. 그 영역들이 한 온도에서 시작하면 메시지가 대신 쓸 시각별 배열을 줍니다. 서로 다른
+온도에서 시작하면 시작 온도를 하나로 하라고 요청합니다.
+
+풀이 전에 이름을 밝혀 거부하는 것: 축대칭이나 3D 구성 요소, 구성 요소가 둘 이상인 것; 두 영역 사이의 경계면에 있는
+경계 이름(*lies on an interface between two regions*: 경계면 데이터는 받지 않음); 알 수 없는 경계 이름; 온도를
+고정한 경계의 열유속이나 대류; 영역을 빠뜨리거나 알 수 없는 영역을 밝힌 영역별 초기 온도; 복사, affine 초기 온도,
+시간에 따라 바뀌는 열유속·대류·열원; `results.plots`. 직사각형 형식의 거부도 모두 적용됩니다.
+
+### 결과
+
+`thermal.phase_change2d-regions-result-v1`(배치 `thermal-phase-change2d-regions-p1-nodes-v1`), `summary.json`,
+`fields.npz`, `model.json`, `log.txt`로 저장합니다.
+
+- 시각마다: 절점의 `temperature`, `liquid_fraction`, `volumetric_enthalpy`; 삼각형마다 `heat_flux`. 영역이 공유하는
+  절점에서는 혼합 값입니다: 거기의 모든 영역이 온도 하나를 나눕니다.
+- `triangle_regions`: 삼각형마다 영역 번호. 순서는 요약의 `mesh.regions`(feature 이름, 그다음 `background`)입니다.
+- 시각과 영역마다(영역마다 열 하나): `region_stored_heat_per_depth`, `latent_heat_per_depth` = Σᵢ wᵢʳ L_r f_r,ᵢ,
+  `sensible_heat_per_depth` = 나머지, `melted_area` = Σᵢ wᵢʳ f_r,ᵢ. `stored_heat_per_depth`는 합계입니다.
+- 요약의 `regions` 블록은 영역 이름을 키로 합니다: 재료, `kind`(`phase_change` 또는 `inert`), 마지막 시각의 잠열·현열과
+  녹은 면적, 상변화 값.
+- 걸음의 열 흐름률, `heat_rate_imbalance_per_depth`, `iteration_count`는 직사각형 형식과 같습니다. 요약의 가장 큰
+  상대 걸음 불균형은 걸음의 가장 큰 합 흐름률이나 영역 저장률로 나눕니다. 단열된 문서에서 한 영역에서 다른
+  영역으로 흐르는 열은 모든 합 흐름률을 반올림 수준에 둡니다. 이 척도는 K2b 수지 검사가 처음에 그 척도로 실패한 뒤에
+  정했습니다: 사후.
+- W-PHASE-STEP은 직사각형 형식과 같고, 녹는 영역의 절점에서 셉니다.
+
+### 영역 형식의 검증(2026-12-23)
+
+종류의 영역 코드보다 먼저 등록함(등록과 그 수정 1). 테스트는 `tests/simcase/test_thermal_phase_change2d_regions.py`.
+스레드 하나, OpenBLAS Haswell, SkylakeX, AVX-512 없는 방식.
+
+| 검사 | 기준 | 측정 | |
+|---|---|---|---|
+| K1 제공 예제 = 테스트 자신의 값으로 부른 엔진, 문서의 메시에서 | 상대 ≤ 1e-12 | 0.0 (Linux에서 비트 단위로 같음) | 충족 |
+| K2 접촉 녹음(기판 k 4, c 2, 300 K; PCM k_s 2, c_s 1.5, k_l 1, c_l 1, L 10, T_m 273.15 K, 263.15 K), 12 m × 0.03 m 띠에서 요소 0.015 m, 0.25 s까지 걸음 800개, 영역별 시작 | 경계 ≤ 1e-2, T_c ≤ 1e-2, L2 ≤ 5e-3, 최대 ≤ 2e-2 | 3.80e-3, 4.97e-5, 6.09e-5, 5.78e-4 (절점 4105개, 11 s) | 충족 |
+| K2 거친 판: 높이 0.06 m 띠에서 요소 0.06 m, 걸음 200개 | 경계 ≤ 5e-2, T_c ≤ 2e-2, L2 ≤ 1e-2, 최대 ≤ 5e-2 | 1.24e-2, 1.14e-4, 1.86e-4, 1.44e-3 (절점 769개, 0.6 s) | 충족 |
+| K2b (i) 공유 절점의 시작을 손으로 쓴 H̄와; 초기 저장 열을 Σ_r Σᵢ wᵢʳ H_r(T_r)와 | ≤ 1e-12 | 충족 | 충족 |
+| K2b (ii) 절반 녹은 채 시작한 공유 절점(비율 0.5, PCM 시작은 H̄만으로 고름): H̄, 초기 열, 한 걸음의 수지, 공유하지 않는 절점에서 영역마다의 열 | ≤ 1e-12 | 충족; 공유 절점에서 기판에서 PCM으로 6.18e-3 J/m 옮겨짐(보고) | 충족 |
+| K2b 주입: 같은 시작을 절점 온도만으로 다시 만든 것 | 전체 열 기준에 실패 | 실패 | 충족 |
+| K3 영역마다 잠열 + 현열 = 저장 = 테스트에서 쓴 Σᵢ wᵢʳ H_r(Tᵢ); 영역의 합 = 합계; 걸음 수지 | ≤ 1e-12 | 가장 큰 걸음 불균형 6.4e-15; 합계 대비 영역 1.0e-15 | 충족 |
+| K4 K1의 문서를 mm, degC, ms, W/(cm K), MJ로; 저장, 읽기, 다시 돌리기 | 상대 ≤ 1e-12 | 0.0 (비트 단위로 같음) | 충족 |
+| K5 직사각형 형식은 그대로: D1–D8이 바뀌지 않고 통과, 직사각형 예제의 배열 이전과 이후 | 비트 단위로 같음 | 같음; 결과 형식 v1 | 충족 |
+| K6 풀이 전, 코드와 경로를 가진 거부, 수정 A2의 벽 테스트 둘 포함 | 목록대로 | 충족 | 충족 |
+| K7 스레드 하나에서 제공 예제 | < 60 s; 녹은 면적 단조; K3 | 3.2 s; 단조; 넣은 열이 1.5e-15 안으로 유지 | 충족 |
+| K7b 슬롯 표, 단위 닫힘, Studio의 headless 거부, 기능 표, 제공자 목록 | 그 테스트들이 통과 | 충족 | 충족 |
+| K8 세 커널 방식에서 모든 새 테스트 | 같은 판정 | 같은 판정; SkylakeX는 다른 둘과 유효 숫자 13번째 자리부터 다름(K2의 경계 3.799856775338807e-3과 …659e-3) | 충족 |
+
+등록하지 않고 테스트와 함께 더한 것: K1을 실패시키는 결함 주입(두 영역의 재료를 바꿈), 그리고 K1처럼 엔진과 맞춰 본
+두 번째 문서. 그 문서에는 시각별 벽 온도, 대류, 열원, 영역별 시작, 표로 준 k가 있습니다. 벽은 299 K입니다: 처음 고른
+306 K 벽은 그 걸음에서 Newton 반복 한도 안에 수렴하지 못했습니다.
+
+**예제의 설정은 실패한 실행 뒤에 골랐습니다.** 첫 초안은 20 kW/m²와 10 s 걸음이었습니다. 20 s에 끝나는 걸음에서
+Newton 반복이 수렴하지 않았으며, 엔진 문서가 이 실패 범위를 설명합니다. 1 mm 메시에서 2 kW/m²로는 10 s 걸음이
+160 s에서 실패했고, 5 s 걸음은 수렴했지만 한 걸음에 반복 43번이 필요했습니다. 제공한 2.5 s 걸음은 많아야 17번입니다.
+
+### 영역 형식의 한계
+
+- 경계면의 절점마다 온도 하나: 접촉 저항이 없고, 절점의 영역 몫이 섞입니다.
+- 경계 데이터는 바깥 이름에만; 열원은 영역 전체에 하나; 상변화 기록에서 k는 상마다 상수.
+- 엔진의 Newton 한계가 적용됩니다: 수렴하지 않는 걸음은 이름을 밝혀 거부합니다. 더 작은 걸음이나 더 거친 메시는
+  엔진 문서가 측정한 것이며, 보장이 아닙니다.
+- Studio 화면, 축대칭이나 3D 형식, physmat 상변화 기록이 없습니다.
+
 ## 한계
 
-- 직사각형 하나에 재료 하나. 일반 고체(용기, 핀) 옆의 상변화 물질에는 여러 영역이 필요합니다. galerkin은 이제 그것을
-  풀지만(`solve_phase_change_heat_regions`), 이 종류는 아직 영역을 받지 않습니다.
+- 직사각형 형식은 직사각형 하나에 재료 하나를 받습니다. 재료가 여럿이면 [영역 형식](#재료-영역)을 씁니다.
 - 평면만. 열유속·대류·열원은 상수이고, 고정 온도는 연구 시각마다 표본으로 줄 수 있습니다.
 - 복사, 밀도 변화, 녹은 액체의 흐름, 과냉각, 부분적으로 녹은 초기 상태가 없습니다.
 - 경계 위치 오차는 h에 대해 단조롭지 않습니다(위). consistent 질량은 날카로운 경계에서 진동합니다.

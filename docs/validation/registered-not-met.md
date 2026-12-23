@@ -1894,18 +1894,18 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [thermal_phase_change2d.md](../packages/simcase/thermal_phase_change2d.md)
 
-- **Item** ([Phase change on a rectangle (`thermal.phase_change2d`)](../packages/simcase/thermal_phase_change2d.md#phase-change-on-a-rectangle-thermalphase_change2d)): - **Limits:** one material, planar 2D, constant flux, convection and source, no radiation; the engine's registered, not met items apply (below, [front error](../packages/simcase/thermal_phase_change2d.md#front-error-mesh-and-time-step)).
+- **Item** ([Phase change (`thermal.phase_change2d`)](../packages/simcase/thermal_phase_change2d.md#phase-change-thermalphase_change2d)): - **Limits:** planar 2D, constant flux, convection and source, no radiation; the engine's registered, not met items apply (below, [front error](../packages/simcase/thermal_phase_change2d.md#front-error-mesh-and-time-step)).
   - **Cause:** not documented
   - **Next action:** not documented
-  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "the engine's registered, not met items apply"
+  - **Impact:** Phase change (`thermal.phase_change2d`): not established: "the engine's registered, not met items apply"
 - **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): Check: D8 one-step heat kept; Gate: ≤ 1e-12; Measured: 1.45e-11 (isothermal) and 1.77e-11 (mushy) on the engine it was registered on; 6.6e-14 with the engine's edge-form conduction (post hoc); **registered, not met** on the registered engine; met post hoc
   - **Cause:** "The one-step energy error was the rounding of the engine's conduction term K1 u"
   - **Next action:** "galerkin now evaluates that term edge by edge, which keeps the one-step runs to 6.6e-14"
-  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "1.45e-11 (isothermal) and 1.77e-11 (mushy) on the engine it was registered on"
+  - **Impact:** Phase change (`thermal.phase_change2d`): not established: "1.45e-11 (isothermal) and 1.77e-11 (mushy) on the engine it was registered on"
 - **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): Check: D8 mushy strip in 200 steps; Gate: runs; Measured: does not converge: the step ending at 1980 s reaches 50 Newton iterations; **registered, not met**
   - **Cause:** "a nearly uniform strip that crosses the melting range all at once"
   - **Next action:** "Next action: a new engine registration that keeps the clipped Newton step and adds only a condition on the residual's sum, or stops on the step's heat balance"
-  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "D8 mushy strip in 200 steps"
+  - **Impact:** Phase change (`thermal.phase_change2d`): not established: "D8 mushy strip in 200 steps"
 
 ### [thermal_steady3d.md](../packages/simcase/thermal_steady3d.md)
 
