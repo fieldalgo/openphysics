@@ -122,7 +122,8 @@ result.save("out/")                                # summary.json, fields.npz, m
 - **힘이 틀린 경우.** [경로를 따른 추정](../galerkin/plastic_locking.md#문서에서)이 선형 사면체가 지나치게 뻣뻣하다고 봅니다. 이때는 잠김이
   소성 변형률을 작게 묶어 두 번째 규칙이 알아보지 못합니다.
 - **힘은 맞아도 국부 값이 틀릴 수 있는 경우.** 어떤 사면체의 등가 소성 변형률이 그 재료의 10 σ_y/E(항복 변형률의 10배)를 넘고, 상태가
-  고르지 않습니다. 곧 이웃 셀 사이 평균 응력의 차이가 제곱평균제곱근으로 σ_y의 5 %를 넘습니다. 개수와 비율을 줍니다: "61 of 1185
+  고르지 않습니다. 곧 그런 사면체의 평균 응력이 이웃의 평균과 σ_y의 5 %보다 크게 다릅니다. 하나만 있어도
+  되므로 긴 물체의 작은 결함도 셉니다. 개수와 비율을 줍니다: "61 of 1185
   tetrahedra (5 %) exceed 10 yield strains of equivalent plastic strain (largest 0.01436, tetrahedron 320, material steel) …; use
   element_order 2". `finite_plasticity_cavity_block.json`의 공동 둘레에서 차수 1의 힘은 2 %만 틀리지만 가장 큰 평균 응력은
   2.80 σ_y가 아니라 4.55 σ_y로 나옵니다.
