@@ -6,9 +6,9 @@
 // a kept instant with ThermalStudio.draw (a machine's rotor turned by its angle), the probe, the time series
 // (lineGraph) and the values; saves and opens sessions (workspace-magnetics2d-session.mjs).
 import {W,words,EDDY,MACHINE,STATIC,HEATING,isHarmonic,setPhasor,phasorOf,setFrequencies,frequenciesText,readOnlyRow,shownValue,EXAMPLES_URL,entryOf,kindOf,kindWords,sourcesOf,setDrive,setResistance,setMaterialValue,
- setRemanence,setTimes,setRotorSpeed,setRotorAngles,setFluxWall,treeRows,menuOf,fieldModel,seriesOf,valueRows,fieldNote,
+ setRemanence,setTimes,setRotorSpeed,setRotorAngles,setFluxWall,stopText,treeRows,menuOf,fieldModel,seriesOf,valueRows,fieldNote,
  instantsOf,sig} from './workspace-magnetics2d.mjs';
-import {writeMagnetics2dSession,readMagnetics2dSession,sessionFileName} from './workspace-magnetics2d-session.mjs';
+import {writeMagnetics2dSession,readMagnetics2dSession,sessionFileName,canonicalJson} from './workspace-magnetics2d-session.mjs';
 import {lineGraph} from './workspace-model3d-time.mjs';
 import {earlierRunHtml,warningsHtml} from './workspace-warnings.mjs';
 
@@ -18,7 +18,7 @@ const POLL_MS=250,DEADLINE_MS=10*60*1000;
 export function createMagnetics2dView(ctx){
  const $=ctx.$;
  let shown=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,instant=null,running=null,message='',refusal=null,
-  selection='kind',probe='',failed=false;
+  selection='kind',probe='',failed=false,opened={};
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
  async function loadExamples(){
   if(examples)return examples;
@@ -27,23 +27,24 @@ export function createMagnetics2dView(ctx){
   examples=await reply.json();return examples;
  }
  async function check(){
-  refusal=null;
-  try{const answer=await ctx.request('/api/magnetics2d/check',{doc});if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code};}
-  catch(e){refusal={detail:e.message};}
+  const asked=doc;refusal=null;                       // an answer about values the page no longer has is dropped
+  try{const answer=await ctx.request('/api/magnetics2d/check',{doc:asked});if(asked!==doc)return;if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code};}
+  catch(e){if(asked!==doc)return;refusal={detail:e.message};}
   render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
-  entryOf(next);doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;failed=false;
+  entryOf(next);opened={};message='';doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;failed=false;
   field=null;instant=null;shown=true;selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,label){
   try{doc=fn(doc);message='';check();}
   catch(e){say(e.message,'error');render();}
  }
+ /** A run belongs to the document it was started from (`opened`): when another is open at its end, its result is dropped. */
  async function run(){
   if(running)return say(W.running);
   if(refusal)return say(refusal.detail,'error');
-  running={started:Date.now()};render();
+  const mine=running={started:Date.now(),opened};render();
   try{
    const start=await ctx.request('/api/magnetics2d/run',{doc});
    const id=start.run;let status;
@@ -53,11 +54,13 @@ export function createMagnetics2dView(ctx){
     if(Date.now()-running.started>DEADLINE_MS)throw new Error('The run did not finish within 10 minutes.');
     await new Promise(r=>setTimeout(r,POLL_MS));
    }
+   if(mine.opened!==opened)return;
    if(status.status!=='done')throw new Error(status.error?.detail||'The run failed.');
    const record=await ctx.get(`/api/magnetics2d/runs/${encodeURIComponent(id)}/record`);
+   if(mine.opened!==opened)return;
    records.push(record);if(records.length>4)records.shift();failed=false;viewed=records.length-1;field=record.default_field;instant=record.kept.at(-1);
    say(`Run ${records.length} complete: ${[kindWords(record.kind),menuOf(record).note].filter(Boolean).join(', ')}.`);
-  }catch(e){failed=true;say(e.message,'error');}
+  }catch(e){if(mine.opened===opened){failed=true;say(e.message,'error');}}
   finally{running=null;render();}
  }
  function saveSession(){
@@ -81,7 +84,7 @@ export function createMagnetics2dView(ctx){
  function settings(){
   if(!doc)return `<p>${esc(W.card_description)}</p>`;
   const {e}=entryOf(doc),parts=[`<h3>${esc(kindWords(e.type))}</h3><p class="note">${esc(W.shapes_note)}</p>`];
-  const [group,name]=selection.split('.');
+  const dot=selection.indexOf('.'),group=dot<0?selection:selection.slice(0,dot),name=selection.slice(group.length+1);     // a name may have dots
   if(group==='materials'){const m=doc.materials[name];
    const k=e.type===HEATING&&m.thermal_conductivity!==undefined,fixed=k&&typeof m.thermal_conductivity!=='string';
    parts.push(`<form data-mag-material="${esc(name)}"><fieldset><legend>${esc(name)}</legend>`+input('relative_permeability',W.relative_permeability,shownValue(m.relative_permeability??1))+
@@ -106,7 +109,7 @@ export function createMagnetics2dView(ctx){
   else if(group==='walls'){
    parts.push(`<form data-mag-wall="${esc(name)}"><fieldset><legend>${esc(W.flux_walls)}: ${esc(name)}</legend>`+input('value','A',e.prescribed_magnetic_vector_potential[name])+`<button type="submit">Apply</button></fieldset></form>`);}
   else if(group==='times'){const t=doc.study.time.values;
-   parts.push(`<form data-mag-times><fieldset><legend>${esc(W.times)}</legend>`+input('stop',W.stop_time,`${t.at(-1)} s`)+input('steps',W.steps,t.length-1)+`<button type="submit">Apply</button></fieldset></form>`);}
+   parts.push(`<form data-mag-times><fieldset><legend>${esc(W.times)}</legend>`+input('stop',W.stop_time,stopText(doc))+input('steps',W.steps,t.length-1)+`<button type="submit">Apply</button></fieldset></form>`);}
   else if(group==='speed')parts.push(`<form data-mag-speed><fieldset><legend>${esc(W.speed)}</legend>`+input('speed',W.speed,e.rotor_speed)+`<button type="submit">Apply</button></fieldset></form>`);
   else if(group==='angles')parts.push(`<form data-mag-angles><fieldset><legend>${esc(W.angles)} (deg)</legend>`+input('angles',W.angles,(e.rotor_angles.unit==='deg'?e.rotor_angles.values:e.rotor_angles.values.map(v=>v*180/Math.PI)).join(', '))+`<button type="submit">Apply</button></fieldset></form>`);
   const fixedRow=readOnlyRow(doc,selection);
@@ -148,7 +151,9 @@ export function createMagnetics2dView(ctx){
  function graphics(host){
   const record=viewed===null?null:records[viewed];
   let html=toolbar();
+  if(running&&running.opened!==opened)html+=`<p class="note" role="status" data-mag-left-run>${esc(W.run_left)}</p>`;
   if(record){
+   if(canonicalJson(record.document)!==canonicalJson(doc))html+=`<p class="note" role="status" data-mag-stale>${esc(words('stale',{n:viewed+1}))}</p>`;
    if(failed)html+=earlierRunHtml(viewed+1);
    html+=warningsHtml(record.warnings);
    const menu=menuOf(record);if(instant===null||!record.kept.includes(instant))instant=record.kept.at(-1);
