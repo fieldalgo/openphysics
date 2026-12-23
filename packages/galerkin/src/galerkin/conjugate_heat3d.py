@@ -15,6 +15,7 @@ galerkin.navier_stokes3d or galerkin.stokes3d solved on the fluid part (``region
 ``stabilization="supg"`` adds the streamline upwind Petrov–Galerkin term; ``"none"`` is the plain Galerkin form.
 The linear system is solved by sparse LU. NumPy only. See docs/packages/galerkin/conjugate_heat3d.md.
 """
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -27,10 +28,15 @@ from scipy.spatial import cKDTree
 
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
+from ._conjugate_heat_common import SUBMESH_REMEDY as _SUBMESH_REMEDY
+from ._conjugate_heat_common import advected_regions as _advected_regions
+from ._conjugate_heat_common import advected_regions_message as _advected_regions_message
+from ._conjugate_heat_common import on_a_submesh as _on_a_submesh
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._tetra_materials import refuse_live_3d, region_property
 from .core.checks import finite_scalar, readonly_copy
 from .mesh3d import OUTWARD_FACES, Mesh3D
+from .conjugate_heat import AdvectedRegionsWarning
 from .navier_stokes3d import NavierStokes3DResult
 from .quadratic_mesh3d import TET10_EDGES, QuadraticMesh3D
 from .stokes3d import Stokes3DResult
@@ -362,6 +368,11 @@ def solve_conjugate_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
     rho_c = _per_tet(linear, volumetric_heat_capacity, "volumetric_heat_capacity", positive=False)
     gradients, volumes = adapter.geometry(linear)                                    # (T, 4, 3), (T,)
     u_local = _velocity(prescribed_velocity, quad, linear)                          # (T, 10, 3)
+    # one velocity over every region with rho_c > 0 (more than one) carries a solid with the flow, as in the 2D
+    # engines; a flow result on a sub-mesh is zero outside it
+    moved = [] if _on_a_submesh(prescribed_velocity, linear.num_tets) else _advected_regions(linear, u_local, rho_c > 0)
+    if len(moved) > 1:
+        warnings.warn(_advected_regions_message(moved, _SUBMESH_REMEDY), AdvectedRegionsWarning, stacklevel=2)
     bary, weights = common.VOLUME_POINTS, common.VOLUME_WEIGHTS                      # (Q, 4), sum 1/6
     p2_values, p2_deriv = adapter.tet10_basis(bary)                                  # (Q, 10), (Q, 10, 4)
     corners = linear.nodes[linear.tets]                                              # (T, 4, 3)

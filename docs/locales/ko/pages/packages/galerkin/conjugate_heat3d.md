@@ -38,6 +38,11 @@ from galerkin.conjugate_heat3d import region_submesh_3d, solve_conjugate_heat_3d
 크기의 `1e-12`까지) 맞추고, 다른 사면체에서는 속도가 0입니다. 그 사면체들과 공유하는 절점에서 속도가 0이 아니면(가장
 큰 속력의 `1e-12` 초과) 거부합니다: 유체–고체 계면은 미끄럼 없는 벽이어야 합니다.
 
+**고체를 움직이는 속도.** 속도는 `rho_c > 0`인 모든 곳에서 작용합니다. 속도 하나가 `rho_c > 0`인 모든 영역을 움직이고
+그 영역이 둘 이상이면, 2D와 같이 `AdvectedRegionsWarning`(`galerkin.conjugate_heat`)이 그 영역들을 알립니다. 그
+가운데 고체가 있으면 유동에 실려 갑니다. 유체의 부분 메시(`region_submesh_3d`)에서 푼 유동 결과를 주거나(그 밖에서
+0), 고체에서 0인 속도를 주십시오. `rho_c > 0`인 영역이 정지해 있거나 부분 메시의 유동 결과이면 경고하지 않습니다.
+
 **`region_submesh_3d(mesh, kept_regions, interface_tag="interface")`**는 이름 붙은 영역만의 `Mesh3D`를 돌려줍니다.
 유동을 유체에서만 풀 때 씁니다. 면 태그는 여전히 외부인 면을 유지하고, 남긴 영역과 나머지 사이의 면에는
 `interface_tag`를 붙여 유동이 그곳에 미끄럼 없음 조건을 받을 수 있게 합니다.

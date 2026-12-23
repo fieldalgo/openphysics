@@ -54,13 +54,16 @@ def test_v4_without_advection_equals_the_heat_solver(references, velocity, heat_
 
 @pytest.mark.parametrize("order", [1, 2])
 def test_heat_rate_identities_with_flow_source_flux_and_convection(order):
+    from galerkin.conjugate_heat import AdvectedRegionsWarning
     mesh = two_regions()
-    result = solve_conjugate_heat_3d(
-        mesh, thermal_conductivity={"a": 1.0, "b": 50.0}, volumetric_heat_capacity={"a": 1e3, "b": 2e3},
-        prescribed_velocity=lambda p: np.column_stack([0.01 + 0 * p[:, 0], 0.002 * np.sin(np.pi * p[:, 1]),
-                                                      0 * p[:, 2]]),
-        prescribed_temperature={"x0": 300.0}, heat_source_density=lambda p: 1e3 * p[:, 2],
-        inward_heat_flux={"z1": 200.0}, convection={"z0": (20.0, 280.0)}, element_order=order)
+    # the flow crosses both regions by design (rho_c jumps under u . n): the engine says it moves both
+    with pytest.warns(AdvectedRegionsWarning, match="'a', 'b'"):
+        result = solve_conjugate_heat_3d(
+            mesh, thermal_conductivity={"a": 1.0, "b": 50.0}, volumetric_heat_capacity={"a": 1e3, "b": 2e3},
+            prescribed_velocity=lambda p: np.column_stack([0.01 + 0 * p[:, 0], 0.002 * np.sin(np.pi * p[:, 1]),
+                                                          0 * p[:, 2]]),
+            prescribed_temperature={"x0": 300.0}, heat_source_density=lambda p: 1e3 * p[:, 2],
+            inward_heat_flux={"z1": 200.0}, convection={"z0": (20.0, 280.0)}, element_order=order)
     assert cases.balance_ok(result)
     assert result.interior_jump_heat_rate != 0.0                    # rho_c jumps at x = 1 under u . n = 0.01
     assert set(result.outward_enthalpy_flow) == set(mesh.tagged_faces)
@@ -118,3 +121,45 @@ def test_input_checks():
                                 volumetric_heat_capacity=-1.0, prescribed_velocity=(0.0, 0.0, 0.0))
     with pytest.raises(TypeError, match="SI numbers only"):
         solve_conjugate_heat_3d(mesh, prescribed_temperature={"x0": "300 K"}, **base)
+
+
+def test_one_velocity_over_every_region_with_rho_c_warns():
+    """A constant velocity over both regions, both with rho_c > 0, carries the solid with the flow: the 3D engine
+    warns as the 2D ones do. rho_c = 0 in one region, or a velocity that is zero there, does not warn."""
+    import warnings
+
+    from galerkin.conjugate_heat import AdvectedRegionsWarning
+    mesh = two_regions()
+    given = dict(thermal_conductivity={"a": 1.0, "b": 50.0}, prescribed_temperature={"x0": 300.0})
+    with pytest.warns(AdvectedRegionsWarning, match="'a', 'b'"):
+        solve_conjugate_heat_3d(mesh, volumetric_heat_capacity=1e3, prescribed_velocity=[1e-3, 0.0, 0.0], **given)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", AdvectedRegionsWarning)
+        solve_conjugate_heat_3d(mesh, volumetric_heat_capacity={"a": 0.0, "b": 1e3},
+                                prescribed_velocity=[1e-3, 0.0, 0.0], **given)
+        solve_conjugate_heat_3d(mesh, volumetric_heat_capacity=1e3, prescribed_velocity=lambda p: np.where(
+            (p[:, 0] > 1.0)[:, None], [1e-3, 0.0, 0.0], 0.0), **given)
+
+
+def test_a_flow_solved_on_the_fluid_regions_does_not_warn_in_3d():
+    """Two fluid regions above a wall with rho_c = 0, under one Stokes flow solved on their sub-mesh: zero outside
+    it, so no warning; a constant velocity over the same regions warns and points to the sub-mesh."""
+    import warnings
+
+    from galerkin.conjugate_heat import AdvectedRegionsWarning
+    base = channel_with_wall()
+    centre = base.nodes[base.tets].mean(axis=1)
+    regions = np.where(centre[:, 2] > 0.25, np.where(centre[:, 0] < 1.0, 1, 2), 0)
+    mesh = cases.Mesh3D(base.nodes, base.tets, regions=regions, region_names=["solid", "fluid_a", "fluid_b"],
+                        tagged_faces=dict(base.tagged_faces))
+    fluid = region_submesh_3d(mesh, ["fluid_a", "fluid_b"])
+    inflow = lambda p: np.column_stack([(p[:, 2] - 0.25) * (1 - p[:, 2]), 0 * p[:, 0], 0 * p[:, 0]])  # noqa: E731
+    flow = solve_stokes_3d(fluid, dynamic_viscosity=1.0,
+                           prescribed_velocity={"x0": inflow, "interface": (0.0, 0.0, 0.0)})
+    heat = dict(thermal_conductivity=1.0, volumetric_heat_capacity={"solid": 0.0, "fluid_a": 1.0, "fluid_b": 1.0},
+                prescribed_temperature={"x0": 300.0}, heat_source_density=1.0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", AdvectedRegionsWarning)
+        solve_conjugate_heat_3d(mesh, prescribed_velocity=flow, **heat)
+    with pytest.warns(AdvectedRegionsWarning, match="region_submesh_3d"):
+        solve_conjugate_heat_3d(mesh, prescribed_velocity=[0.1, 0.0, 0.0], **heat)
