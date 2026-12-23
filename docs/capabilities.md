@@ -50,8 +50,8 @@ Studio runs those documents. The last column links the page that holds its valid
 | Electrostatic actuation, pull-in and natural frequencies of an elastic electrode | 2D | steady, modal | nonlinear | `electrostatic_actuation`, `_actuation_vibration` (private) | `em.electrostatic_actuation2d` | no | [page](packages/simcase/em_electrostatic_actuation2d.md#validation) |
 | Boundary-element (panel) electrostatics | 3D | steady | linear | `panel_electrostatics` | Python only | no | [page](packages/galerkin/panel_electrostatics.md#validation) |
 | Semiconductor drift-diffusion | 2D | steady | nonlinear | `semiconductor`, `_drift_diffusion` (private) | `semiconductor.steady2d` | yes | [page](packages/galerkin/semiconductor.md#validation) |
-| Charged particles and small spheres with drag in given fields | 3D | transient | nonlinear | `particle_tracing` | `em.charged_particles3d`, `flow.particles3d` | no | [page](packages/galerkin/particle_tracing.md#validation) |
-| Rays of geometrical optics in regions of given index | 3D | — | nonlinear | `ray_tracing` | `em.rays3d` | no | [page](packages/galerkin/ray_tracing.md#validation) |
+| Charged particles and small spheres with drag in given fields | 3D | transient | nonlinear | `particle_tracing` | `em.charged_particles3d`, `flow.particles3d` | yes | [page](packages/galerkin/particle_tracing.md#validation) |
+| Rays of geometrical optics in regions of given index | 3D | — | nonlinear | `ray_tracing` | `em.rays3d` | yes | [page](packages/galerkin/ray_tracing.md#validation) |
 | Magnetostatics | 2D, axisymmetric | steady | linear; nonlinear B-H | `magnetostatics` | `em.magnetostatics2d` | no | [page](packages/galerkin/magnetostatics.md#validation) |
 | Magnetostatics and eddy currents | 3D | steady, frequency | linear; nonlinear B-H (static) | `magnetostatics3d`, `eddy_current3d` | `em.magnetostatics3d`, `em.eddy_current3d`, `em.moving_conductor3d` | yes | [page](packages/simcase/em_magnetic3d.md#validation) |
 | Eddy currents and series impedance | 2D | frequency | linear | `eddy_current` | Python only | no | [page](packages/galerkin/eddy_current.md#validation) |
@@ -83,7 +83,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Transient heat then quasistatic stress | 3D | transient | linear | `transient_thermoelasticity3d` | `mechanics.transient_thermoelastic3d` | no | [page](packages/simcase/mechanics_transient_thermoelastic3d.md#validation) |
 | Natural frequencies and mode shapes | 3D | modal | linear | `structural_modes3d` | `mechanics.modes3d` | yes | [page](packages/simcase/mechanics_modes3d.md#validation) |
 | Natural frequencies under static load | 3D | modal | linear | `prestressed_modes3d` | `mechanics.prestressed_modes3d` | no | [page](packages/simcase/mechanics_prestressed_modes3d.md#validation) |
-| Spinning solids: modes, Campbell diagram, critical speeds | 3D | modal | linear | `rotating_modes3d` | Python only | no | [page](packages/galerkin/rotating_modes3d.md#validation) |
+| Spinning solids: modes, Campbell diagram, critical speeds | 3D | modal | linear | `rotating_modes3d` | `mechanics.rotating_modes3d` | no | [page](packages/simcase/mechanics_rotating_modes3d.md#validation) |
 | Cyclic symmetry: a wheel from one sector | 3D | steady, static, modal | linear | `cyclic_symmetry3d` | Python only | no | [page](packages/galerkin/cyclic_symmetry3d.md#validation) |
 | Submodelling: a fine piece of a coarse model | 3D | steady, static | linear | `submodel3d` | Python only | no | [page](packages/galerkin/submodel3d.md#validation) |
 | Forced harmonic vibration | 3D | frequency | linear | `structural_harmonic3d` | `mechanics.harmonic3d` | no | [page](packages/simcase/mechanics_harmonic3d.md#validation) |

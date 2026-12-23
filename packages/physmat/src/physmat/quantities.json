@@ -234,6 +234,7 @@
   "W-PATH-END-UNSTABLE": {"severity": "warning", "en": "The final state is unstable: a real structure held by this load would not stay there; the path may also have changed branch. Where its negative-eigenvalue count was not determined, the warning says that the final state's stability was not determined.", "ko": "마지막 상태가 불안정함: 이 하중을 받는 실제 구조는 그 상태에 머물지 않음. 경로가 가지를 바꾸었을 수도 있음. 음의 고유값 수가 정해지지 않았으면, 경고는 마지막 상태의 안정성이 정해지지 않았다고 말함.", "raised_by": ["simcase.mechanics_frame_large"]},
   "W-PATH-BRANCH-UNSURE": {"severity": "warning", "en": "An arc-length step at the minimum arc length failed the branch-continuity test: no state lies near the middle of its chord, so the step may have changed branch.", "ko": "최소 호장의 호장법 단계가 가지 연속성 검사를 통과하지 못함: 현의 가운데 가까이에 상태가 없으므로 단계가 가지를 바꾸었을 수 있음.", "raised_by": ["simcase.mechanics_frame_large"]},
   "W-MODES-INCOMPLETE": {"severity": "warning", "en": "The modes taken leave out a notable part of a modal superposition: mass, or the upper end of the excitation band.", "ko": "모드 중첩에 쓴 모드가 질량이나 가진 대역의 위쪽 끝을 적잖이 빠뜨림."},
+  "W-LARGE-STATIC-DEFORMATION": {"severity": "warning", "en": "The static deformation of a spinning body is larger than the chosen form assumes.", "ko": "도는 물체의 정적 변형이 고른 풀이 방식이 가정한 범위보다 큼."},
   "W-FATIGUE-UNBOUNDED": {"severity": "warning", "en": "The fatigue damage is infinite somewhere: the mean stress of a counted cycle reaches the ultimate tensile strength, or the sum exceeds the largest number.", "ko": "피로 손상이 무한대인 곳이 있음. 센 사이클의 평균 응력이 인장 강도에 이르거나 합이 표현할 수 있는 가장 큰 수를 넘음."},
   "W-P1-LOCKING": {"severity": "warning", "en": "Linear triangles or tetrahedra lock, in large isochoric plastic flow, in bending or in a nearly incompressible material; the result can be far too stiff.", "ko": "큰 등적 소성 흐름, 굽힘, 거의 비압축성인 재료에서 선형 삼각형이나 사면체가 잠김. 결과가 크게 지나치게 뻣뻣할 수 있음."},
   "W-FREQUENCY-ROUNDING": {"severity": "warning", "en": "Rounding may move a natural frequency of a slender body by more than 1 %.", "ko": "가늘고 긴 물체의 고유 진동수가 반올림으로 1 % 넘게 달라질 수 있음.", "raised_by": ["simcase.mechanics_state_space3d"]},
@@ -5455,6 +5456,12 @@
    "places": ["result"],
    "description": {"en": "How many repeats of a stress history bring Miner's sum to 1 (output).", "ko": "Miner 합이 1이 되기까지 응력 이력을 되풀이하는 횟수(출력)."}
   },
+  "growth_rate": {"dimension": {"T": -1}, "unit": "1/s", "menu": ["1/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Growth rate of a vibration mode of a spinning body: its amplitude follows exp(rate t), so a positive rate is unstable (output).", "ko": "도는 물체의 진동 모드의 증가율. 진폭이 exp(rate t)를 따르므로 양수이면 불안정함(출력)."}},
+  "whirl": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Sense of whirl of a mode about the rotation axis, in the frame that turns with the body: +1 a circle in the sense of the rotation, -1 against it (output).", "ko": "물체와 함께 도는 좌표계에서 본, 회전축 둘레의 모드 선회 방향. +1은 회전과 같은 방향의 원, -1은 반대 방향(출력)."}},
+  "rotation_axis": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["document", "api", "result"], "description": {"en": "Cartesian direction of a rotation axis; normalized to unit length. The rotation follows the right-hand rule.", "ko": "회전축의 직교좌표 방향. 단위 길이로 정규화됨. 회전은 오른손 법칙을 따름."}},
+  "critical_angular_velocity": {"dimension": {"T": -1}, "unit": "rad/s", "menu": ["rad/s"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["result"], "description": {"en": "Critical speed: an angular velocity at which a frequency in the frame that turns with the body is zero (output).", "ko": "임계 회전수. 물체와 함께 도는 좌표계의 진동수가 0이 되는 각속도(출력)."}},
+  "critical_displacement": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Displacement shape at a critical speed; its largest component is 1 (output).", "ko": "임계 회전수에서의 변위 형상. 가장 큰 성분이 1(출력)."}},
+  "critical_speed_count": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "count", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["document", "result"], "description": {"en": "Number of critical speeds to find.", "ko": "구할 임계 회전수의 개수."}},
   "mass_normalized_displacement": {
    "dimension": {"M": -0.5},
    "unit": "1/kg^(1/2)",
@@ -5462,6 +5469,7 @@
    "kind": "ordinary",
    "rank": ["vector"],
    "complex": true,
+    "domain": null,
    "domain": null,
    "band": null,
    "places": ["result"],
