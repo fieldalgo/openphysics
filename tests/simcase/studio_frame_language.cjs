@@ -36,3 +36,27 @@ test('the page takes the language of the workspace and is not translated a secon
  assert.match(app,/cadLanguage\.show\([^;]*frameView\.active\(\)/);
  assert.equal(view.split('translate="no"').length,4);                       // the tree, the settings and the page
 });
+
+test('the refusals of the page are Korean in Korean, and those of the kind have a Korean sentence first',()=>{
+ const doc=()=>({physics:{f:{type:'mechanics.frame3d',nodal_loads:[]}},geometry:{frame:{nodes:{A:[0,0,0]},sections:{},members:{m:{start:'A',end:'A',released:{end:['rz']}}}}}});
+ const said=op=>{try{F.edit(doc(),op);}catch(e){return e.message;}};
+ const ops=[{op:'add_node',name:'',at:[0,0,0]},{op:'add_node',name:'A',at:[0,0,0]},{op:'add_node',name:'B',at:[0,'',0]},{op:'remove_member',name:'x'},{op:'remove_load',list:'nodal_loads',index:2},
+  {op:'release',member:'m',end:'end',component:'rz'},{op:'add_section',name:'s'},{op:'add_member',name:'n'},{op:'add_spring'},{op:'hold',node:'A'},{op:'add_nodal_load'},{op:'add_member_load'}];
+ F.setLanguage('en');const en=ops.map(said);assert.equal(en[0],'Give the node a name.');assert.ok(en.every(t=>t&&!/[가-힣]/.test(t)),JSON.stringify(en));
+ F.setLanguage('ko');for(const t of ops.map(said))assert.match(t,/[가-힣].*[.]?$/);
+ for(const t of ops.map(said))assert.doesNotMatch(t,/the |Fill|There|Give/);
+ const refusal={detail:'width must be > 0 m',korean:'값이 허용 범위를 벗어남.'};
+ assert.equal(F.refusalText(refusal),'값이 허용 범위를 벗어남. width must be > 0 m');F.setLanguage('en');assert.equal(F.refusalText(refusal),refusal.detail);
+});
+
+test('no Korean word of the page calls a station a support, and what is held is a support',()=>{
+ for(const [key,ko] of Object.entries(F.STRINGS.ko))assert.doesNotMatch(ko,/지점/,key);
+ assert.equal(F.STRINGS.ko.held,'지지');
+});
+
+test('one page at a time: a model opened from a file closes the frames page too',()=>{
+ const app=text('workspace-app.mjs');
+ assert.match(app,/function onlyPage\(view\)\{for\(const other of \[m3View,magView,shellView,p2dView,frameView,traceView\]\)/);
+ assert.match(app,/onOpen:\(\)=>\{onlyPage\(multiView\);/);
+ assert.equal(app.split('onlyPage(null);').length,3);                        // the workspace's file and the project
+});

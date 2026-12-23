@@ -507,7 +507,7 @@ class _Walker:
         if value in allowed and type(value) is type(allowed[allowed.index(value)]):
             return value
         text = ", ".join(json.dumps(v) for v in allowed)
-        message = f"{json.dumps(value, default=str)} is not one of {text}."
+        message = f"{json.dumps(value, default=str, ensure_ascii=False)} is not one of {text}."
         if isinstance(value, str):
             close = difflib.get_close_matches(value, [v for v in allowed if isinstance(v, str)], n=1, cutoff=0.6)
             if close:

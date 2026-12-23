@@ -46,6 +46,11 @@ test('the two moisture kinds open on the 3D page, their entry under its own name
  }
 });
 
+test('a frame document without its frame block keeps the multiphysics view, which says what it does not run',()=>{
+ const doc=load('frame_cantilever_tip_load.json');assert.equal(R.documentRoute(doc),'frames');
+ for(const geometry of [undefined,{},{frame:null},{frame:[]},{version:1,components:{}}])assert.equal(R.documentRoute({...doc,geometry}),null);
+});
+
 test('a coupled document, several physics or a malformed one keeps the multiphysics view',()=>{
  const doc=load('flow_channel_post.json');
  for(const other of [{...doc,couplings:{}},{...doc,openphysics:'0.3/multiphysics.1'},{...doc,physics:{...doc.physics,b:{type:'flow.stokes2d'}}},{...doc,physics:[]},{...doc,physics:{a:3}},null,[]])
