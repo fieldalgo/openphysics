@@ -122,11 +122,12 @@ def _wall_cell(points, cells, across, corners, normal, owner, thickness):
     return found
 
 
-def _half_chord(points, cells, across, owner, direction):
+def _half_chord(points, cells, across, owner, direction, planes=None):
     """(W,) half the length in the body of the line along each unit ``direction`` (W, d) through the ``owner`` cell.
 
     Never more than half the extent of the whole body along the direction, which it is where a line is not followed to
-    the boundary within as many steps as there are cells.
+    the boundary within as many steps as there are cells. ``planes`` (T, d+1) marks cell faces on symmetry planes: the
+    body, and a line that ends there, go on as far on the other side.
     """
     unique, back = np.unique(direction, axis=0, return_inverse=True)
     half = np.empty(len(unique))
@@ -135,6 +136,7 @@ def _half_chord(points, cells, across, owner, direction):
     half = half[back.ravel()]
     start = _off_middle(points[cells[owner]])
     chord, done = np.zeros(len(owner)), np.ones(len(owner), dtype=bool)
+    mirrored = np.zeros(len(owner), dtype=bool)
     for sign in (1.0, -1.0):
         cell, active = owner.copy(), np.arange(len(owner))
         reached = np.zeros(len(owner))
@@ -142,20 +144,24 @@ def _half_chord(points, cells, across, owner, direction):
             leave, face, _vertex = _step(points, cells, cell[active], start[active], sign*direction[active])
             reached[active] = np.maximum(leave, reached[active])
             following = across[cell[active], face]
+            if planes is not None:
+                mirrored[active] |= planes[cell[active], face]
             cell[active] = following
             active = active[following >= 0]
             if not len(active):
                 break
         done[active] = False
         chord += reached
-    return np.where(done, np.minimum(chord/2, half), half)
+    return np.where(done, np.minimum(chord/2, half), half)*np.where(mirrored, 2.0, 1.0)
 
 
-def count_layers(points, cells, labels, corners, normal, owner, field, viscosity, conductivity, *, gradient=None):
+def count_layers(points, cells, labels, corners, normal, owner, field, viscosity, conductivity, *, gradient=None,
+                 planes=None):
     """``LayerCells`` of W wall faces of the simplex mesh ``points`` (N, d), ``cells`` (T, d+1).
 
     ``labels`` (W,) names, ``corners`` (W, d) nodes, ``normal`` (W, d) outward, ``owner`` (W,) the cell on the wall,
-    ``field`` (W, d) T, ``viscosity`` and ``conductivity`` (W,).
+    ``field`` (W, d) T, ``viscosity`` and ``conductivity`` (W,). ``planes`` (T, d+1): whether the face opposite each
+    vertex lies on a symmetry plane.
 
     A wall crossed by the field has a Hartmann layer sqrt(mu/sigma)/|B . n|, one along it a side layer
     sqrt(H sqrt(mu/sigma)/|B|) with H half the length in the body of the longest field line at the wall (the
@@ -177,7 +183,7 @@ def count_layers(points, cells, labels, corners, normal, owner, field, viscosity
         return LayerCells(hartmann, side)
     direction, size, labels = field[rows]/size[rows, None], size[rows], np.asarray(labels, dtype=object)[rows]
     neighbours = _neighbours(cells)
-    half = _half_chord(points, cells, neighbours, owner[rows], direction)
+    half = _half_chord(points, cells, neighbours, owner[rows], direction, planes)
     for tag in dict.fromkeys(labels.tolist()):
         half[labels == tag] = half[labels == tag].max()
     delta = np.sqrt(viscosity[rows]/conductivity[rows])/size

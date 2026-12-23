@@ -37,6 +37,7 @@ duct.joule_power, duct.power_imbalance
 | prescribed_electric_potential (2D with a normal field, 3D) | `{tag: V}` of perfect conductors, a number or a callback of the points |
 | floating_electrodes (2D with a normal field, 3D) | Groups of tags, each one perfect conductor without net current |
 | wall_sheet_conductance | `{tag: S}`: conductivity times thickness of a thin wall. It carries current along itself, round a corner into the next thin wall and into an electrode that it touches. With the field in the 2D plane it carries the spanwise current. 0 insulates, and so does a conductance below 1e-10 sigma L (the largest conductivity, the extent of the body) |
+| velocity_symmetry (3D) | Tags of symmetry planes, normal to x, y or z: no flow crosses them and no tangential traction acts. **The electric condition of the plane is separate, and a wrong one is not noticed**: none where the field crosses the plane, `prescribed_electric_potential` 0 where the field lies along it. A face cannot also have a prescribed velocity, a traction or a thin wall. Flow rates, currents and powers are those of the modelled part |
 
 Every other part of the boundary insulates, **inlets and outlets included**.
 `reaction_current` (2D: `reaction_current_per_depth`) is positive into the liquid, the current through the rims of thin walls
@@ -82,7 +83,7 @@ In 2D with the field in the plane, the current is `sigma (E + ux By - uy Bx)` ou
 liquid crosses, at rest or moving. A normal velocity up to 1e-6 of the speed on the face counts as rounding, and one
 that changes sign on the face, as on a rotating polygon, still makes a wall. Inlets are not counted. H in the
 thickness of a side layer is half the longest field line in the liquid at the faces of the tag, not half the extent of
-the whole body. With the field along a duct of length L it is still L/2, though the flow may change over less: give
+the whole body; across a plane of `velocity_symmetry` the line goes on as far on the other side. With the field along a duct of length L it is still L/2, though the flow may change over less: give
 such walls more cells than the limit.
 
 The warning says only that a layer has too few cells. It does not check how much of the current or of the shear that
@@ -155,7 +156,8 @@ registered separately (W1 to W15, with an amendment after the first run); of the
   potential that varies over an electrode was interpolated at the corners of each face. It is now projected on each face; the
   finer pair (6 and 8 cells) gives 2.98.
 - **F7 does not model a magnet's fringe.** Its field, By(x) alone, is not curl free; a real fringe has a component along the
-  channel as well. The case tests the coupling at a large interaction parameter for a given field.
+  channel as well. The case tests the coupling at a large interaction parameter for a given field. For a magnet's end see
+  [below](#a-duct-that-leaves-a-magnet-3d).
 - **F2** misses because the registered mesh has cells of half a Hartmann layer at the wall, where a quadratic velocity is off
   by about 1e-3.
   Refine the mesh once where local velocities matter.
@@ -206,15 +208,67 @@ Faults were injected in the liquid (signs in Ohm's law, in the force and in both
 forced to zero); each fails a gate. Both signs reversed together act as the reversed field: only F1, the electrodes' pump
 and the sign of the spanwise field see that.
 
+### A duct that leaves a magnet (3D)
+
+A square duct `|y|, |z| <= L` along x leaves the field `B(x) e_y` that falls from `B0` to `0.01 B0` as
+`tanh(0.45 x/L)`; Hartmann number `B0 L sqrt(sigma/mu)` 20, no inertia, insulating walls (c = 0) or walls of
+`c = S/(sigma L) = 0.1` on all four sides. Where the field falls, the induced voltage does too, and currents close along
+the duct. Their pressure drop `dp_3D` is what is left of the drop from x = -7L to 7L after the fully developed gradient of
+the local field is taken off. The gates were registered before the code, and the reference, an independent finite volume solver on a
+staggered grid, was written and its own error published before this solver was run on the case. A quarter section was solved.
+
+| Gate | Case | Measured | Limit |
+| --- | --- | --- | --- |
+| T1 | A quarter section between symmetry planes against the whole one of the mirrored mesh, Ha 10, c 0.1: velocity, pressure, current, potential, wall current | 1.3e-12 | 1e-9 |
+| T2 | Duct in a uniform field, c 0.05 on the Hartmann walls, against the duct solver: pressure gradient, Ha 20 and 50 | 3.0e-5, 8.7e-5 | 1e-3, 3e-3 |
+| T2 | The largest velocity error over the maximum, Ha 20, 8 cells from the wall to the middle | 4.6e-3 | 5e-3 |
+| T2 | The same at Ha 50 on the registered 10 cells | **9.1e-3, NOT MET**; 4.3e-3 with 12 cells | 5e-3 |
+| T3 | The insulating duct at Ha 50, 10 cells: pressure gradient | 2.0e-4 | 3e-3 |
+| T3 | Its velocity | **1.1e-2, NOT MET**; 5.1e-3 with 12 cells, 3.3e-3 with 14 | 5e-3 |
+| T4 | The magnet, 8 cells, c = 0 and 0.1: pressure drop | 1.0e-4, 3.7e-5 | 1e-2 |
+| T4 | The part `dp_3D` | 4.0e-4, 3.5e-5 | 5e-2 |
+| T4 | Velocity on the axis at seven places, over the mean velocity | 3.3e-3, 5.4e-3 | 2e-2 |
+| T5 | Order of `dp_3D` on 4, 6 and 8 cells, c = 0 and 0.1 | 7.3, 6.2 | 1.8 |
+| T6 | The reversed flow has the reversed pressure | equal in every bit | 1e-9 |
+| T7 | Charge in cells and across faces; into walls; current along the duct through each plane, liquid and walls | 2e-12; 3e-11; 2.9e-12 | 1e-10; 1e-9; 1e-9 |
+| T8 | Power balance | 6e-11 | 1e-8 |
+| T9 | Manufactured flows, ducts and walls in 3D without a symmetry plane, against the version before | identical in every bit | identical |
+
+| In units of `sigma U B0² L` | c = 0 | c = 0.1 |
+| --- | --- | --- |
+| Pressure drop from -7L to 7L, this solver, 8 cells | 0.62489 | 1.13640 |
+| The same, finite volumes, extrapolated | 0.62483 ± 0.0010 | 1.13636 ± 0.0013 |
+| Of it by 3D currents, this solver | 0.06083 | 0.06455 |
+| The same, finite volumes | 0.06081 ± 0.00005 | 0.06455 ± 0.00002 |
+
+- **The field with one component is not curl free.** With `B = (y dB/dx, B(x), 0)`, which is curl free to first order, the
+  pressure drop changed by 1.4e-4 (c = 0) and -7e-5 (c = 0.1), `dp_3D` by 1.4e-3 and -1.2e-3, and the velocity on the axis by up to
+  9.0e-3 of the mean. At other Hartmann numbers and steeper fields this was not measured.
+- **The published formula does not apply here.** Molokov, Politis and Krasnov (2025) give `dp_3D` = 0.032 for c = 0.1 in the limit of large
+  Hartmann numbers; it needs c well above `Ha^(-1/2)`, 0.22 here, and the value found is twice as large.
+- **T2 and T3** miss for the velocity alone, by an error two to three Hartmann layers from the wall. The registered cells grow
+  by 1.4 from one a little thinner than the layer, so the third is already 1.4 layers thick; the layer warning accepts this mesh.
+  Put two more cells between the wall and the middle where such velocities matter (four for the insulating duct). The pressure
+  gradient is within 2.0e-4 as it is.
+- **T6** follows from the linear equations without inertia and shows no error of the field.
+
+Seven faults were injected: on the planes a no-slip condition, a potential of 0 where the field crosses, none where it lies along, and thin walls that stop
+short of them (T1); a field taken at the centre of each tetrahedron (T5: order 1.2); the field's slope on the full width, and the local gradient at the
+Hartmann number of the full field (T4). Each fails its gate.
+
+**Not covered**: inertia in the fringe (allowed, not compared), Hartmann numbers above 50, and any measured duct.
+
 ## Cost
 
 Direct solves only, one thread, Linux: in 2D 2.9e4 unknowns took about 10 s a step. In 3D 1.9e4 unknowns (1,584
 tetrahedra) took about 7 s a step, 4.0e4 unknowns (3D duct with 8 × 8 × 8 boxes) 34 to 48 s and 1.5 GB. The limits are 500,000 unknowns
-in 2D and 100,000 in 3D; the largest sizes were not run.
+in 2D, not run at that size, and 120,000 in 3D. There one factorization took 390 to 595 s and 7.6 GB (long duct) to 8.8 GB (cube);
+1.48e5 unknowns did not fit in 14.5 GB. A quarter section between symmetry planes puts the same cells across a layer for about a quarter of the unknowns.
 
 ## Limits
 
-- Hartmann numbers of some tens in 3D: finer layers need meshes that this direct solve cannot take. The benchmark cases B of
+- Hartmann numbers of some tens in 3D, by the size limit and cells that satisfy the layer warning about 35 for a quarter section with
+  24 cells along the duct and 50 with 17: finer layers need meshes that this direct solve cannot take. The benchmark cases B of
   Smolentsev et al. (2015), a pipe and a duct leaving a magnet at Ha 6,600 and 2,900, are **not covered and were not attempted**.
 - The layer warning counts cells across walls, for layers of the magnetic field only. It does not judge the cells along
   the flow, layers at open ends or inside the liquid, or corners.
