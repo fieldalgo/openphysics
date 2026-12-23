@@ -342,3 +342,5 @@ EXAMPLES.update(thermoviscous_slit=THERMOVISCOUS_SLIT, thermoviscous_resonator=T
                 thermoviscous_microphone_gap=THERMOVISCOUS_MICROPHONE_GAP)
 from .fsi2d_examples import FSI_FLAP_STARTUP, FSI_FLAP_STEADY
 EXAMPLES.update(fsi_flap_steady=FSI_FLAP_STEADY, fsi_flap_startup=FSI_FLAP_STARTUP)
+from .mechanics_cohesive2d_examples import COHESIVE_DOUBLE_CANTILEVER_BEAM
+EXAMPLES.update(cohesive_double_cantilever_beam=COHESIVE_DOUBLE_CANTILEVER_BEAM)
