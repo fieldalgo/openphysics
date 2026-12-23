@@ -25,6 +25,8 @@ Choose plane stress or plane strain and define displacement constraints and load
 - [Compute 3D thermal stress in a powered conductor](../packages/galerkin/electrothermomechanical_3d.md)
 - [Track thermal stress as a 3D heater switches on and off](../packages/galerkin/transient_heater_3d.md)
 - [Fatigue life from a stress history: rainflow counting and Miner damage](../packages/galerkin/fatigue.md)
+- [Stress intensity factors along a 3D crack front](../packages/galerkin/fracture3d.md)
+- [Fatigue crack growth life by the Paris law](../packages/galerkin/crack_growth.md)
 
 - [First thermal expansion calculation: heat then mechanics](../packages/galerkin/thermoelastic_tutorial.md)
 - [First layout optimization: a stiff cantilever](../packages/galerkin/topology_optimization_tutorial.md)

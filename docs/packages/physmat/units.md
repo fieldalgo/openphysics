@@ -478,6 +478,10 @@ Selected menus:
 | `ultimate_tensile_strength` (S_u > 0 of the Goodman and Gerber corrections) | Pa | `Pa kPa MPa GPa psi ksi` |
 | `particle_charge` (signed), `particle_mass`, `particle_diameter`, `particle_density` (of the traced particles of [particle tracing](../galerkin/particle_tracing.md); the last three > 0) | C, kg, m, kg/m^3 | `C`, `kg`, `pm nm Angstrom um mm cm m km in mil`, `kg/m^3 g/cm^3` |
 | `ray_direction` (a vector of any length), `step_length`, `path_length` (+ `maximum_`), `optical_path_length` (of [ray tracing](../galerkin/ray_tracing.md); the last is an output) | 1, m | `1`, `pm nm Angstrom um mm cm m km in mil`, `m` |
+| `stress_intensity_factor`, `reference_stress_intensity_range`, `threshold_stress_intensity_range`, `fracture_toughness` (of [crack growth](../galerkin/crack_growth.md); > 0) | N/m^(3/2) | `N/m^(3/2)` |
+| `crack_length`, `reference_growth_rate` (growth per cycle; > 0) | m | `pm nm Angstrom um mm cm m km in mil` |
+| `front_averaging_length` (of [3D crack fronts](../galerkin/fracture3d.md); ≥ 0) | m | `pm nm Angstrom um mm cm m km in mil` |
+| `paris_exponent` (> 0), `walker_exponent` (in (0, 1]), `load_repeats` (at least 0), `load_factor` (a multiplier of the loads) | 1 | `1` |
 | `turn_count` (turns of a stranded coil; a count > 0) | 1 | a bare whole number |
 | `outside_distance_limit` (how far a point may lie outside its body's source mesh in a [field transfer](../galerkin/coupling.md#transfer-between-tetrahedral-meshes); at least 0) | m | `pm nm Angstrom um mm cm m km in mil` |
 | `volumetric_latent_heat` (latent heat of melting per unit volume, ρL, for [phase change](../galerkin/phase_change.md); at least 0) | J/m^3 | `J/m^3 MJ/m^3` |

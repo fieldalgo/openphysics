@@ -1478,6 +1478,7 @@ OUTPUT_AND_API = ("membrane_force_per_width", "moment_per_width",   # also the s
                   "wavenumber_squared", "magnetic_field",       # magnetic_field: the H column of a BHCurve table
                   "surface_charge_density",                     # also a boundary charge load of galerkin.piezoelectric
                   "plastic_strain",                             # also the history of galerkin.fatigue.coffin_manson_damage
+                  "load_factor",                                # also the load history of galerkin.crack_growth
                   "electrode_potential",                        # also the applied potential of galerkin.electrochemistry
                   "capacitance",                                # also a lumped capacitor of a circuit
                   "pressure",                                   # also the boundary and initial pressures of galerkin.compressible_flow
@@ -1924,6 +1925,15 @@ PERMANENT_MAGNET_OUTPUT_ONLY = {"magnetic_moment": "A m^2"}
 FRACTURE_MENUS = {"crack_direction": ("1",), "integration_annulus_radii": ('pm', 'nm', 'Angstrom', 'um', 'mm', 'cm', 'm', 'km', 'in', 'mil')}
 FRACTURE_OUTPUT_ONLY = {"j_integral": "N/m", "opening_stress_intensity_factor": "N/m^(3/2)",
                         "sliding_stress_intensity_factor": "N/m^(3/2)", "energy_release_rate": "N/m"}
+# The registry addition of galerkin.fracture3d and galerkin.crack_growth: K_III and the Paris-law inputs.
+CRACK_GROWTH_MENUS = {"stress_intensity_factor": ("N/m^(3/2)",),
+                      "front_averaging_length": ('pm', 'nm', 'Angstrom', 'um', 'mm', 'cm', 'm', 'km', 'in', 'mil'),
+                      "crack_length": ('pm', 'nm', 'Angstrom', 'um', 'mm', 'cm', 'm', 'km', 'in', 'mil'),
+                      "reference_growth_rate": ('pm', 'nm', 'Angstrom', 'um', 'mm', 'cm', 'm', 'km', 'in', 'mil'),
+                      "reference_stress_intensity_range": ("N/m^(3/2)",), "paris_exponent": ("1",),
+                      "threshold_stress_intensity_range": ("N/m^(3/2)",), "fracture_toughness": ("N/m^(3/2)",),
+                      "walker_exponent": ("1",), "load_repeats": ("1",)}
+FRACTURE3D_OUTPUT_ONLY = {"tearing_stress_intensity_factor": "N/m^(3/2)"}
 
 
 # The registry addition of refsol.view_factors_2d: the geometry of 2D view factors and the view factor (output).
@@ -2031,6 +2041,7 @@ def test_r11_every_menu_equals_the_design_table():
               BUCKLING_OUTPUT_ONLY, STOKES_MENUS, STOKES_OUTPUT_ONLY,
               GALERKIN_STOKES_OUTPUT_ONLY, PIEZO_MENUS, PIEZO_OUTPUT_ONLY, PERMANENT_MAGNET_MENUS,
               PERMANENT_MAGNET_OUTPUT_ONLY, ACOUSTICS_MENUS, ACOUSTICS_OUTPUT_ONLY, FRACTURE_MENUS,
+              CRACK_GROWTH_MENUS, FRACTURE3D_OUTPUT_ONLY,
               FRACTURE_OUTPUT_ONLY, VIEW_FACTOR_MENUS, VIEW_FACTOR_OUTPUT_ONLY,
               ACOUSTICS_PML_MENUS, STOKES3D_OUTPUT_ONLY,
               GALERKIN_PIEZO_OUTPUT_ONLY, NATURAL_CONVECTION_MENUS, GALERKIN_BUCKLING_MENUS,
@@ -2128,6 +2139,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
                        **EDDY_CURRENT_MENUS, **NONLINEAR_MAGNETOSTATICS_MENUS, **BUCKLING_MENUS,
                        **STOKES_MENUS, **PIEZO_MENUS, **PERMANENT_MAGNET_MENUS, **ACOUSTICS_MENUS,
+                       **CRACK_GROWTH_MENUS,
                        **FRACTURE_MENUS, **VIEW_FACTOR_MENUS, **ACOUSTICS_PML_MENUS,
                        **NATURAL_CONVECTION_MENUS, **GALERKIN_BUCKLING_MENUS, **CREEP_MENUS,
                        **AXISYMMETRIC_EDDY_DOCUMENT_MENUS, **CIRCUIT_SWITCHING_MENUS, **FRICTION_MENUS, **PLATE_MENUS,
@@ -2193,7 +2205,11 @@ def test_r11_every_menu_equals_the_design_table():
                        **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY,
                        **STOKES_OUTPUT_ONLY,
                        **GALERKIN_STOKES_OUTPUT_ONLY, **PIEZO_OUTPUT_ONLY, **PERMANENT_MAGNET_OUTPUT_ONLY,
-                       **FRACTURE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY, **STOKES3D_OUTPUT_ONLY, **THERMOVISCOUS_OUTPUT_ONLY,
+                       **FRACTURE_OUTPUT_ONLY,
+                       **VIEW_FACTOR_OUTPUT_ONLY,
+                       **STOKES3D_OUTPUT_ONLY,
+                       **THERMOVISCOUS_OUTPUT_ONLY,
+                       **FRACTURE3D_OUTPUT_ONLY,
                        **GALERKIN_PIEZO_OUTPUT_ONLY, **GALERKIN_BUCKLING_OUTPUT_ONLY, **TM0_OUTPUT_ONLY, **AXISYMMETRIC_EDDY_OUTPUT_ONLY,
                        **PLATE_OUTPUT_ONLY, **ADAPTIVE_OUTPUT_ONLY, **TOPOLOGY_OUTPUT_ONLY,
                        **PHASE_CHANGE_OUTPUT_ONLY, **PLASTICITY_DOCUMENT_OUTPUT_ONLY,
@@ -3094,7 +3110,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("admittance_per_depth").complex
     # galerkin's flow solves add pressure_error_estimate (a result, with the maximum_ statistic): 764 and 1023 until then.
     assert units.quantity("maximum_pressure_error_estimate").places == ("result",)
-    assert len(units._ENTRIES) == 858 and len(names) == 1148
+    # galerkin.fracture3d and galerkin.crack_growth add CRACK_GROWTH_MENUS (api), tearing_stress_intensity_factor (a
+    # result) and an api place for load_factor: 645 and 895 until then.
+    assert units.quantity("load_factor").places == ("api", "result")
+    assert units.quantity("fracture_toughness").places == ("api",)
+    assert len(units._ENTRIES) == 869 and len(names) == 1159
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
