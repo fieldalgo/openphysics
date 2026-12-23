@@ -38,7 +38,7 @@ from galerkin.semiconductor import solve_drift_diffusion
   185 s, 93회이고, 같은 부하에서 이전 해석기는 145 s, 69회입니다(28 % 느림).
 
 다루지 않는 것: Fermi–Dirac 통계, 불완전 이온화, 전기장에 따른 이동도와 속도 포화, 밴드갭 축소, 이종 접합,
-Schottky 접촉, 계면 트랩과 고정 산화막 전하, 터널링, 충돌 이온화, 광 생성, 과도 응답과 소신호 AC, 자기 가열,
+Schottky 접촉, 계면 트랩과 고정 산화막 전하, 터널링, 충돌 이온화, 광 생성, 과도 응답, 자기 가열,
 축대칭과 3D 소자, JAX와 PyTorch 미분. 물질값은 싣지 않습니다. 모든 수는 입력입니다.
 
 ## 방정식
@@ -152,7 +152,8 @@ SRH 트랩은 진성 준위에 있습니다(`n1 = p1 = ni`). 미지수는 `psi`�
 ## 결과
 
 `solve_drift_diffusion`은 `DriftDiffusionSweep`을 돌려줍니다: `.equilibrium`과 바이어스 점마다
-`DriftDiffusionResult` 하나(인덱스와 반복 가능).
+`DriftDiffusionResult` 하나(인덱스와 반복 가능). `frequency=`를 주면 각 결과가 소신호 어드미턴스(`small_signal`)도 가집니다.
+[소신호 AC 해석](semiconductor_small_signal.md)을 보십시오.
 
 | 필드 | 단위 | 뜻 |
 |---|---|---|

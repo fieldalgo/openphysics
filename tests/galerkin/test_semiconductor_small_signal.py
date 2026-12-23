@@ -736,7 +736,7 @@ def test_s15_one_ac_solve_costs_at_most_1_5_complex_factorisations(monkeypatch):
 @pytest.mark.slow
 def test_s5_the_depletion_capacitance_converges_to_the_closed_form():
     """G2's strip (1e23 m^-3, 4 um), reverse 0, 1, 5 and 20 V, h = 5, 2.5 and 1.25 nm: C(0) against
-    sqrt(e eps N / (4 (V_bi + V_R - 2 V_T))) within 1e-3 on the finest mesh, observed order at least 1.8. Slow."""
+    sqrt(e eps N / (4 (V_bi + V_R - 2 V_T))) within 1e-3 on the finest mesh, observed order at least 1.8. Slow (about 26 minutes)."""
     n_doping, ni, length, height = 1e23, 1e16, 4e-6, 1e-8
     reverses = (0.0, 1.0, 5.0, 20.0)
     errors = []
