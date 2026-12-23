@@ -37,7 +37,7 @@ test('a broken structural record is refused on writing and on reading, in the ex
  assert.throws(()=>S.readModel3dSession(parsed),/Invalid CAD heat record in Run 1\./);
 });
 
-test("Studio's structural results read track C's records",()=>{
+test("Studio's structural results read the structural solve's records",()=>{
  for(const r of Object.values(records)){
   const v=T.structureValues(r),{reactions,loads}=T.forceRows(r);
   assert.deepEqual(reactions.map(x=>x.condition),Object.keys(v.reactions_n),r.run);
