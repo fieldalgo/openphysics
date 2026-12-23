@@ -207,7 +207,7 @@ def study_times_03(doc):
     study = doc.si["study"]
     if study.get("type") != "transient":
         raise DocumentError('study.type: expected "transient"')
-    extra = sorted(set(study) - {"type", "time"})
+    extra = sorted(set(study) - {"type", "time", "maximum_step"})      # maximum_step: study.time's, where the kind reads it
     if extra:
         raise DocumentError(f"study: unsupported keys {extra}; a transient study takes type and time")
     if "time" not in study:

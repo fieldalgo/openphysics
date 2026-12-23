@@ -79,7 +79,8 @@ C_sat ∂w/∂t = ∇·(D C_sat ∇w)
   촘촘히 나누십시오.
 - C_sat과 D는 재료마다 상수입니다. 온도나 농도에 따른 변화와 비Fick 흡습이 없고, 확산 중 온도는 균일하고 일정합니다.
 - 다루지 않는 것: 표면 물질 전달 계수, 지정 습도의 이력, 증기압과 박리(팝콘 균열), 수분에 따른 물성 변화, 평면·쉘
-  모델, 미분, simcase 문서.
+  모델, 미분.
+- JSON 문서: [`moisture.transient3d`와 `mechanics.hygrothermal3d`](../simcase/moisture3d.md).
 
 ## 검증
 

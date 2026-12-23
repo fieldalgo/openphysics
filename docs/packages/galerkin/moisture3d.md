@@ -83,8 +83,8 @@ does not move moisture.
 - C_sat and D are constant in each material: no dependence on temperature or concentration, no non-Fickian
   uptake, and one uniform temperature during the diffusion.
 - Not covered: surface mass-transfer coefficients, prescribed humidity histories, vapour pressure and
-  delamination (popcorn cracking), properties that change with moisture, plane and shell models, derivatives,
-  simcase documents.
+  delamination (popcorn cracking), properties that change with moisture, plane and shell models, derivatives.
+- JSON documents: [`moisture.transient3d` and `mechanics.hygrothermal3d`](../simcase/moisture3d.md).
 
 ## Validation
 
