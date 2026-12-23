@@ -102,6 +102,28 @@ sources' work from rest) and `relative_energy_balance`, (source work − W(T) �
 by the time trapezoid (null when the source work is 0 throughout). `magnetic_field()` is B / (μ0 μr), and H(|B|) of the
 curve on saturable iron.
 
+## Circuit
+
+With `physics.<n>.circuit` the coils and conductors are joined to a circuit of lumped elements, and
+[`galerkin.circuit_eddy_current3d`](../galerkin/circuit_eddy_current_3d.md) solves the field and the circuit together. The
+elements, their signs, the refusals, the warnings and the circuit's arrays are those of the
+[2D kind](em_transient_eddy2d.md#circuit).
+
+```json
+"coils": {"solenoid": {"type": "solenoid", ..., "turns": 1, "nodes": ["b", "0"]}},
+"circuit": {"elements": {
+  "bank": {"element": "capacitor", "nodes": ["a", "0"], "capacitance": "100 uF", "electric_potential": "10 V"},
+  "wire": {"element": "resistor", "nodes": ["a", "b"], "resistance": "1 mOhm"}}}
+```
+
+- Every coil and conductor gives `nodes`, [positive, negative], in place of `current`, `voltage` and `resistance`. A positive current
+  enters a conductor at its first terminal, and turns about +z in a solenoid. Conducting regions that are no port carry eddy currents as before.
+- The materials are linear: a `bh_model` is refused, and so is `backward_euler_steps` (BDF2 always starts after one step).
+- The layout is `em-transient-eddy3d-circuit-p1-tet-v1`. `joule_power` is the loss of the conducting bodies alone; a winding's
+  resistance is an element with its own power. `circuit` replaces `source_work_at_end` and `relative_energy_balance` in the summary.
+- The solve keeps two sparse factorizations: 2.6 GB for 56,058 edges and 11.2 GB for 109,228
+  ([cost](../galerkin/circuit_eddy_current_3d.md#cost)). The 2 GiB limit of the time series counts the circuit's arrays too.
+
 ## Saturable iron
 
 A material with a `bh_model` is passed to the engine's
@@ -217,12 +239,25 @@ Four faults were injected, each in a scratch checkout of the kind (K11):
 
 The new tests run in 26 s by default (one thread); K3's convergence series is marked slow.
 
+**With a circuit** (`tests/simcase/test_em_transient_eddy3d_circuit.py`), registered before implementation (2026-12-23), under
+OpenBLAS Haswell and SkylakeX:
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| D5 | the document against the engine called with the test's own elements, walls, terminals and winding: a discharge into a coil, a wire and a coil in series, a cut with a freewheeling diode | SHA-256 of every array identical | identical, all three |
+| D7 | the examples of this kind and of `em.rotating_machine2d` and an RL step without a circuit, before and after; measured once | identical bytes | identical |
+| P1 | the RL step of a coil in air, L from `em.magnetostatics3d`, at 1, 2, 5 τ with τ/200 steps | ≤ 1e-4 of V/R | 3.8e-6, 2.8e-7, 1.6e-7 |
+| P2 | a source and a resistor against the coil's own `voltage` and `resistance`, a copper rod inside | ≤ 1e-10 | 6.8e-15 |
+| P5 | sum of the absorbed powers | ≤ 1e-10 of the largest | 5.2e-15 |
+| X3 | a cut without a path; a diode that alternates with the step | code and path | met |
+| R3 | eight refusals, before meshing | code and path | all |
+
 ## Limitations
 
 - Linear materials, or saturable iron through single-valued isotropic B-H curves (no hysteresis, no laminations);
   no magnets. Lowest-order Nédélec tetrahedra, from rest; the time step is uniform.
 - Stranded solenoids about z-parallel axes and solid conductors between flux-wall terminals only; no applied wall
-  field, no external circuit beyond one resistance per coil, no motion.
+  field and no motion. A circuit takes linear materials only.
 - Conductors with a hole (a ring, a plate with an opening) cannot be solved: the engine's gauge refuses a multiply
   connected air region ([engine limits](../galerkin/transient_eddy_current_3d.md#limits)).
 - The per-instant arrays hold every tetrahedron at every instant; a run above 2 GiB of them is refused.
