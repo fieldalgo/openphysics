@@ -130,6 +130,32 @@
   유형이라면 [simcase가 지원하는 문서](packages/simcase/overview.md#지원하는-문서)의 항목을 읽으세요.
 - 내보내기 형식은 [ParaView에서 보기](packages/simcase/overview.md#paraview로-보기)에 있습니다.
 
+## meshloom이 필요한 3D 형상
+
+Python 엔진은 사용자가 준 3D 메시에서 풉니다. JSON 문서와 Studio 모델은 먼저 메시를 만들고, 형상이 그
+경로를 정합니다([메시 경로](packages/simcase/thermal_steady3d.md#메시-경로)).
+
+- **평평한 층 한 벌**(구성 요소의 피처가 `layers` 하나뿐): 추가 메셔가 필요 없습니다.
+- **그 밖의 모든 3D 형상**: 상자, 돌출, 원기둥, 구, 그리고 영역과 배경만으로 쓴 단순한 상자. 여기에는
+  `meshloom`이 필요합니다. 0.0.2 릴리스에는 들어 있지 않고 PyPI에는 빈 `0.0.1` 이름 예약만 있으므로
+  [소스에서 빌드](packages/meshloom/overview.md#플랫폼과-빌드)하세요. 없으면 `run`이 문서를 거부하고,
+  `python -m simcase validate`는 원기둥과 구면 거부하고 그 밖의 형상이면 경고(`W-MESHER-MISSING`)합니다.
+
+단순한 상자는 층 하나로 쓸 수 있습니다.
+
+```json
+"background": {"material": null},
+"features": [{"name": "stack", "type": "layers", "z0": 0,
+              "layers": [{"name": "body", "thickness": 10, "material": "steel"}]}]
+```
+
+그러면 옆면 이름이 `x0`, `x1`, `y0`, `y1` 대신 `left`, `right`, `bottom`, `top`이 됩니다. `z0`과 `z1`은
+그대로입니다.
+
+`examples/simcase`의 문서 여덟 개에 meshloom이 필요합니다: `eddy_current_coaxial_line`, `em_driven3d_dielectric_slab`, `em_electrostatics3d_spherical_capacitor`, `finite_plasticity_cavity_block`, `induction_rod_in_solenoid`, `magnetostatics_iron_rod_in_solenoid`, `transient_eddy3d_coaxial_line_sine`, `transient_eddy3d_rod_step`.
+Studio 라이브러리의 3D 열 카드 두 개(*Via in a layer stack*, *Copper via through a slab*)도 마찬가지입니다.
+골조, 판, 쉘, 상자 공진기(`cavity_box`, `cavity_lossy_slab`)에는 필요 없습니다.
+
 ## 표를 최신으로 유지하는 방법
 
 행은 `tools/capability_table.py`에 있습니다. 차원, 시간, 선형성 열은 손으로 적고, 나머지는 모두
