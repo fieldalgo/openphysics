@@ -619,6 +619,9 @@ def tr_bdf2_step(problem, c_n, t, h):
     except LinearSolveError as error:
         raise SpeciesTransportConvergenceError(f"the error estimate of the step from t = {t:g} s: {error}",
                                                [max(rel1, rel2)]) from None
+    except RuntimeError as error:                    # SuperLU: M + beta J singular (review, 2026-12-23)
+        raise SpeciesTransportConvergenceError(f"the error estimate of the step from t = {t:g} s: singular matrix "
+                                               f"M + beta J ({error})", [max(rel1, rel2)]) from None
     # step balance: a1 (stage 1 rows) + (stage 2 rows) = M (c_1 - c_n) + h (wn F_n + wg F_g + w1 F_1)
     wn = wg = A1 * GAMMA / 2
     w1 = GAMMA / 2

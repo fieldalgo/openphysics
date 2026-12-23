@@ -366,3 +366,56 @@ def test_a_short_first_output_interval_is_not_skipped(stepping):
     c = [s.concentration["A"].mean() for s in result.states]
     assert c[1] == pytest.approx(np.exp(-1e-3), rel=1e-6) and c[1] != c[0]
     assert c[2] == pytest.approx(np.exp(-1.0), rel=0.1 if stepping == "fixed" else 1e-4)    # one step, or adaptive
+
+
+
+# ---- review, 2026-12-23: a singular step-estimate factorization is the engine's error ----------------------------
+
+def _failing_estimate(monkeypatch, times):
+    """SuperLU raises in the step estimate's factorization (after the BDF2 stage's Newton) the first ``times`` times."""
+    from galerkin import _species_core as core
+    state = {"armed": False, "left": times}
+    newton = core.newton
+
+    def armed_newton(problem, stage, c0, what):
+        out = newton(problem, stage, c0, what)
+        state["armed"] = what.startswith("BDF2")
+        return out
+    factor = st._Problem.factor
+
+    def failing(self, matrix):
+        if state["armed"]:
+            state["armed"] = False
+            if state["left"] > 0:
+                state["left"] -= 1
+                raise RuntimeError("Factor is exactly singular")
+        return factor(self, matrix)
+    monkeypatch.setattr(core, "newton", armed_newton)
+    monkeypatch.setattr(st._Problem, "factor", failing)
+
+
+def _decay(stepping):
+    return st.solve_species_transport(strip(0.01, 0.002, 4, 1), species=species("A"),
+                                      reactions=[st.MassActionReaction(stoichiometry={"A": -1},
+                                                                       forward_rate_constant=1.0)],
+                                      initial_concentration={"A": 1.0}, time=[0.0, 1.0], time_stepping=stepping)
+
+
+def test_a_singular_estimate_under_fixed_steps_raises_the_named_error(monkeypatch):
+    """Before, SuperLU's RuntimeError escaped the step unconverted."""
+    _failing_estimate(monkeypatch, times=10 ** 9)
+    with pytest.raises(st.SpeciesTransportConvergenceError, match="the error estimate of the step from t = 0 s"):
+        _decay("fixed")
+
+
+def test_a_singular_estimate_under_adaptive_steps_is_rejected_and_halved(monkeypatch):
+    _failing_estimate(monkeypatch, times=3)
+    result = _decay("adaptive")
+    assert result.rejected_steps >= 3
+    assert result.states[-1].concentration["A"].mean() == pytest.approx(np.exp(-1.0), rel=1e-4)
+
+
+def test_a_singular_estimate_that_persists_halves_to_the_floor_then_raises(monkeypatch):
+    _failing_estimate(monkeypatch, times=10 ** 9)
+    with pytest.raises(st.SpeciesTransportConvergenceError, match="the error estimate of the step from t = 0 s"):
+        _decay("adaptive")
