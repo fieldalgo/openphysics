@@ -87,6 +87,8 @@ export function historySvg(h,{width=320,height=150}={}){
 
 export function createPhysics2dView(ctx){
  const $=ctx.$;
+ // numbers: each kept record's run number, counted from the document's opening (the page keeps the last MAX_RECORDS)
+ let numbers=[],runCount=0;
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
   selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',
   opened=0;   // the open document's token (S0): open() moves it on; a run or check answer for an earlier token is dropped
@@ -109,6 +111,7 @@ export function createPhysics2dView(ctx){
  }
  function open(next,{asTitle=null,runs=[]}={}){
   adapterFor(next);opened++;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
+  numbers=records.map((_,i)=>i+1);runCount=records.length;
   field=null;probe='';seeds=[];lines=[];zoom=1;center=null;visible=true;selection='type';checked=null;ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
@@ -150,8 +153,8 @@ export function createPhysics2dView(ctx){
    }
    const rec=await ctx.get(`/api/physics2d/runs/${encodeURIComponent(start.run)}/record`);
    if(elsewhere()){say(W.run_elsewhere);return;}
-   records.push(rec);if(records.length>MAX_RECORDS)records.shift();viewed=records.length-1;field=rec.default_field;probe='';seeds=[];lines=[];instant=null;
-   say(words('run_done',{n:records.length,seconds:sig(status.seconds,3)}));
+   records.push(rec);numbers.push(++runCount);if(records.length>MAX_RECORDS){records.shift();numbers.shift();}viewed=records.length-1;field=rec.default_field;probe='';seeds=[];lines=[];instant=null;
+   say(words('run_done',{n:runCount,seconds:sig(status.seconds,3)}));
   }catch(e){if(elsewhere())say(W.run_elsewhere);else say(e.message,'error');}
   finally{running=null;render();}
  }
@@ -221,7 +224,7 @@ export function createPhysics2dView(ctx){
    `<button type="button" data-p2d-save${doc?'':' disabled'}>${esc(W.save_session)}</button></div>`;
  }
  function results(whole){
-  const rec=shownAt(whole),n=viewed+1,ok=matches(rec,doc),count=instantsOf(whole);
+  const rec=shownAt(whole),n=numbers[viewed],ok=matches(rec,doc),count=instantsOf(whole);
   let html=`<p class="p2d-run-label${ok?'':' p2d-stale'}" role="status" data-p2d-stale="${ok?'false':'true'}">${esc(staleLabel(rec,doc,n))}</p>`;
   if(!field||!rec.fields.some(f=>f.name===field))field=rec.default_field;
   const spec=fieldSpec(rec,field);
@@ -358,7 +361,7 @@ export function createPhysics2dView(ctx){
   show(){visible=true;ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;resize?.disconnect();resize=null;},
   renderPage,run,cancel,
-  document:()=>doc,records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
+  document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,checked:()=>checked,
   selection:()=>selection,status:()=>message,edit,
   sessionText:()=>writePhysics2dSession(doc,records),
   streamlines:()=>lines.slice(),
