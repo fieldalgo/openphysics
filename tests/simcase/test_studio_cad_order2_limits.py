@@ -121,13 +121,80 @@ def test_the_estimate_route_refuses_order_2_where_order_1_is_accepted(native, mo
     assert estimate(h, None)["ok"] and estimate(h, 1)["ok"]
 
 
-def test_an_iteration_not_accepted_above_the_factored_bound_has_its_own_reason():
+FACTOR = json.loads((Path(__file__).parent / "data" / "cad_factor_calibration_p2.json").read_text())
+
+
+@pytest.mark.parametrize("point", FACTOR["factorizations"], ids=lambda p: f"{p['fixture']}-{p['h']}-{p['kind']}")
+def test_every_measured_factorization_is_at_or_below_095_of_its_model(point):
+    assert point["peak_mb"] <= 0.95 * cad_limits.factor_mb_p2(point["unknowns"]) - 0.95 * 145 + 145 + 1e-9, point
+
+
+def test_the_fallback_is_allowed_where_the_factorization_fits_the_memory_limit(monkeypatch):
     from simcase.studio import cad_structure_p2
-    # galerkin's words for it, as an order 2 cantilever of 87,138 unknowns gave them
-    exc = ValueError("the elastic system of 85,983 unknowns was not solved: the iteration was not accepted (its cap, "
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    assert cad_structure_p2.factor_fits(87_138) and cad_structure_p2.factor_fits(113_000)
+    assert not cad_structure_p2.factor_fits(114_000) and not cad_structure_p2.factor_fits(207_013)
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "16384")
+    assert cad_structure_p2.factor_fits(160_000) and not cad_structure_p2.factor_fits(170_000)
+
+
+def test_an_iteration_not_accepted_where_factoring_does_not_fit_has_its_own_reason(monkeypatch):
+    from simcase.studio import cad_structure_p2
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    # galerkin's words for it, as an order 2 cantilever of 263,016 unknowns gave them
+    exc = ValueError("the elastic system of 260,985 unknowns was not solved: the iteration was not accepted (its cap, "
                      "its correction test or a check of the solve), and direct_fallback is off, so nothing was factored")
-    refused = cad_structure_p2.unsolved_refusal(exc, 87_138)
+    refused = cad_structure_p2.unsolved_refusal(exc, 263_016)
+    need = math.ceil(cad_limits.factor_mb_p2(263_016))
     assert refused["code"] == "CAD_STRUCTURE" and refused["params"] == dict(
-        reason="unsolved", unknowns=87_138, factored_limit=76_000, element_order=2)
-    assert "larger mesh size or element order 1" in refused["refused"]
+        reason="unsolved", unknowns=263_016, factor_mb=need, limit_mb=8192, element_order=2)
+    assert "larger mesh size or element order 1" in refused["refused"] and f"{need:,} MB" in refused["refused"]
     assert cad_structure_p2.unsolved_refusal(ValueError("the supports leave 1 rigid motion free"), 10) is None
+
+
+def test_a_cantilever_whose_iteration_is_not_accepted_is_factored_where_it_fits(native, monkeypatch):
+    """The bimetal strip held on its left faces at h 1 mm: 87,138 unknowns, the iteration reaches its cap (the
+    calibration's refusal before the fallback); the factorization (about 1.2 GB measured) solves it."""
+    from simcase.studio import cad_replay
+    real = cad_replay.replay
+
+    def replay(doc, *args, **kwargs):
+        if isinstance(doc, dict) and doc.get("studies"):
+            doc = dict(doc, studies=[{k: v for k, v in s.items() if k != "element_order"} for s in doc["studies"]])
+        return real(doc, *args, **kwargs)
+    monkeypatch.setattr(cad_replay, "replay", replay)
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    cases = json.loads((Path(__file__).parent / "cad_structure_cases.json").read_text())
+    doc, refusal = cad_heat.upgrade_to_v6(copy.deepcopy(cases["fixtures"]["bimetal"]))
+    assert refusal is None
+    material = dict(id="mat90", name="Steel", thermal_conductivity=50.0, density=7800.0, specific_heat=460.0,
+                    young_modulus=2e11, poisson_ratio=0.3, thermal_expansion=1.2e-5)
+    conditions = [dict(id="bc1", kind="fixed", faces=["body3/extrude2/sketch1/side/left",
+                                                     "body7/extrude6/sketch5/side/r-left"], unresolved=[]),
+                  dict(id="bc2", kind="force", fx=0, fy=0, fz=-100.0, faces=["body3/extrude2/sketch1/side/right"],
+                       unresolved=[])]
+    doc = dict(doc, version=11, materials=[material], interfaces=[], conditions=conditions,
+               bodies=[dict(body=b, material="mat90") for b in ("body3", "body7")],
+               studies=[dict(id="study99", name="S", kind="structural", element_order=2)])
+    reply = cad_study.run(doc, "study99", 1.0, None, jobs=Jobs())
+    assert reply.get("ok"), {k: reply.get(k) for k in ("code", "params", "refused")}
+    mesh = reply["record"]["mesh"]
+    assert 3 * (mesh["nodes"] + mesh["quadratic_nodes"]) == 87_138
+    s = reply["record"]["values"]
+    assert s["reactions_n"]["bc1"][2] == pytest.approx(100.0, rel=1e-9)
+    assert abs(s["stress_work_j"] - s["load_work_j"]) <= 1e-9 * abs(s["load_work_j"])
+
+
+def test_a_stiff_plate_in_soft_air_is_factored_where_its_iteration_is_not_accepted(native, monkeypatch):
+    """Studio's soft-air case (data/cad_order2_soft_air.json): a stiffness ratio of 7e7 between the plate and the
+    air around it; 79,353 ten-node unknowns at h 3 mm, within the fallback's memory model at 8,192 MB."""
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    case = json.loads((Path(__file__).parent / "data" / "cad_order2_soft_air.json").read_text())
+    reply = cad_study.run(case["doc"], case["study"], case["h_mm"], None, jobs=Jobs())
+    assert reply.get("ok"), {k: reply.get(k) for k in ("code", "params", "refused")}
+    mesh = reply["record"]["mesh"]
+    unknowns = 3 * (mesh["nodes"] + mesh["quadratic_nodes"])
+    assert unknowns == 79_353 and cad_limits.factor_mb_p2(unknowns) <= 8192
+    s = reply["record"]["values"]["structure"]
+    assert np.abs(s["force_balance_n"]).max() <= 1e-9 * s["thermal_force_n"]
+    assert abs(s["stress_work_j"] - s["load_work_j"]) <= 1e-9 * max(abs(s["load_work_j"]), s["thermal_work_j"])

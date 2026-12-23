@@ -34,9 +34,22 @@ SLOPES = {"steady_heat": 1.851, "transient_heat": 2.493, "electric": 3.262, "str
 #: the same rule over the order 2 runs of tests/simcase/data/cad_memory_calibration_p2.json (each run's measured MB
 #: less the smallest order 1 run measured with it, so that the base is the order 1 model's); a thermo_structural
 #: study's own steady heat is ``steady_heat_p2`` (measured as the whole thermo_structural run, its peak)
-SLOPES_P2 = {"steady_heat_p2": 20.759, "structural_p2": 43.771}
+#: The structure's slope is that of the runs the iteration solves (stacked_bond at h 1 mm); a run whose solve
+#: factors (a cantilever, factored at once for its supports' reach) is covered by memory_mb's factorization term
+SLOPES_P2 = {"steady_heat_p2": 20.759, "structural_p2": 20.522}
 #: section 15.6 and mechanics.thermoelastic3d (Limitations): the displacement unknowns of an order 2 solve, at most
 MAXIMUM_UNKNOWNS_P2 = 820_000
+#: section 15.4: the peak memory of factoring an order 2 elastic system of n unknowns, ADVICE_BASE_MB + c n^e MB,
+#: (c, e) set so that every factorization of tests/simcase/data/cad_factor_calibration_p2.json is at or below 0.95
+#: of it; the most compact body measured (a curved cylinder, 9379 MB at 139,968 unknowns) sets it, a slender one
+#: fills about half as much at the same memory
+FACTOR_P2 = (6.269e-7, 2.0)
+
+
+def factor_mb_p2(unknowns):
+    """Section 15.4: the expected peak memory in MB of factoring an order 2 elastic system of ``unknowns``."""
+    c, e = FACTOR_P2
+    return ADVICE_BASE_MB + c * float(unknowns) ** e
 #: the steps of the transient calibration runs, which the transient slope includes
 CALIBRATED_STEPS = 10
 #: MB per node and step of a transient solve's temperature history (8 bytes)
@@ -105,11 +118,24 @@ def steps_of(study, heat=None):
     return int(timed["time"]["steps"]) if timed is not None and "time" in timed else 0
 
 
-def memory_mb(kinds, tetrahedra, nodes, steps=0):
-    """The expected peak memory in MB of a run of the solves ``kinds`` on ``tetrahedra`` and ``nodes``."""
+#: section 15.4: a mesh's edges are at most EDGES_PER_NODE_AND_TETRAHEDRON times its nodes plus tetrahedra (measured
+#: 1.058 to 1.215 over the order 2 calibration meshes, rounded up at the second decimal), so that the memory model's
+#: factorization term counts the unknowns from above when only the nodes and tetrahedra are known
+EDGES_PER_NODE_AND_TETRAHEDRON = 1.22
+
+
+def memory_mb(kinds, tetrahedra, nodes, steps=0, unknowns=None):
+    """The expected peak memory in MB of a run of the solves ``kinds`` on ``tetrahedra`` and ``nodes``. At order 2
+    the structure's line, and where a factorization may follow an iteration that is not accepted (section 15.4,
+    ``factor_mb_p2`` within the limit) its memory: of ``unknowns``, else of 3 (N + 1.22 (N + T)) from above."""
     peak = 0.0
     for kind in kinds:
         value = BASE_MB + (SLOPES_P2[kind] if kind in SLOPES_P2 else SLOPES[kind]) * tetrahedra / 1000.0
+        if kind == "structural_p2":
+            n = unknowns if unknowns is not None else 3.0 * (nodes + EDGES_PER_NODE_AND_TETRAHEDRON * (nodes + tetrahedra))
+            factor = factor_mb_p2(n)
+            if factor <= limit_mb():
+                value = max(value, factor)
         if kind == "transient_heat":
             value += HISTORY_MB * max(0, int(steps) - CALIBRATED_STEPS) * nodes
         peak = max(peak, value)
@@ -278,7 +304,8 @@ def after_meshing_refusal(kinds, tetrahedra, nodes, steps=0, edges=None):
                             f"over the {MAXIMUM_UNKNOWNS_P2:,} the solver takes; use a larger mesh size or element "
                             "order 1.", reason="unknowns", values=unknowns, limit=MAXIMUM_UNKNOWNS_P2,
                             element_order=2)
-    expected, limit = memory_mb(kinds, tetrahedra, nodes, steps), limit_mb()
+    unknowns = 3 * (int(nodes) + int(edges)) if second_order(kinds) and edges is not None else None
+    expected, limit = memory_mb(kinds, tetrahedra, nodes, steps, unknowns), limit_mb()
     if expected <= limit:
         return None
     return _refused("CAD_RESULT_LIMIT", f"The solve on this mesh would need about {expected:,.0f} MB, over the "
