@@ -211,6 +211,39 @@ def test_b7_a_narrow_peak_of_the_transmission_loss_moves_its_band_little():
             assert abs(row["value"] - want) < 0.5 and row["resolution"] == "resolved"
 
 
+def side_tubes(*tubes):
+    """R at the end of a pipe of 50 mm radius closed by side tubes (length, radius) with friction along their walls."""
+    def out(f):
+        w, y = 2 * np.pi * np.asarray(f, dtype=float), 0.0
+        for length, radius in tubes:
+            k = w / C * (1 + (1 + 1j) * 1.5 * np.sqrt(ETA / (2 * RHO * w)) / radius)
+            y = y - 1j * (radius / 0.05) ** 2 * np.tan(k * length)
+        return (1 - y) / (1 + y)
+    return out
+
+
+def test_a_fit_larger_than_the_wave_that_arrives_is_not_a_judge():
+    """Side tubes with some thirty narrow resonances: the fit passes through all frequencies and is impossible between some."""
+    r = side_tubes((0.9, 0.010), (1.3, 0.012))
+    f = np.array(B.sweep(-10, 5, 4))
+    rows = simcase.band_average(f, 1 - np.abs(r(f)) ** 2, r(f))
+    fit = B.RationalFit(f, r(f))
+    assert fit.settled and np.abs(r(np.linspace(80, 3600, 20001))).max() < 1
+    largest = [np.abs(fit(np.linspace(row["lower"], row["upper"], 20001))).max() for row in rows]
+    refused = [row["impossible"] for row in rows]
+    assert 0 < sum(refused) < len(rows) and all(size > 1.001 for size, no in zip(largest, refused) if no)
+    assert all((row["resolution"], row["fitted_value"]) == ("not judged", None) and row["value"] is not None for row in rows if row["impossible"])
+    louder = r(f) * 1.01 / np.abs(r(f)).max()                                  # solved values above 1 already: then the rule says nothing
+    assert not any(row["impossible"] for row in simcase.band_average(f, 1 - np.abs(louder) ** 2, louder))
+
+
+def test_the_run_counts_its_bands():
+    d = example("perforated_absorber")
+    sound(d)["frequency"] = bands(1000, 3150, 4)
+    log = solve(d).log
+    assert log[-1] == "  of these 5 resolved, 1 unresolved, 0 not judged" and sum(line.startswith("  of these") for line in log) == 1
+
+
 def test_the_fit_goes_through_a_rational_function_and_finds_its_poles():
     f = np.linspace(100, 900, 30)
     poles = np.array([310 - 4j, 640 - 0.5j])

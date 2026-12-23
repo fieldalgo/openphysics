@@ -48,18 +48,19 @@ A resonance between two frequencies makes the band value wrong without a trace i
 midway between two frequencies is passed over by the coarse and by the fine set. So the run fits a rational function of frequency (the AAA algorithm) to
 the complex wave amplitude, which carries the resonance in the values around it, and compares its band value with that of the solved frequencies.
 `W-BAND-RESOLUTION` comes when they differ by more than 0.5 dB or 0.02, and says what the fit expects, where the resonance is, and how many frequencies would resolve it.
-**The value given is always that of the solved frequencies.** "Not judged" is said with fewer than 8 frequencies, or when no fit settles.
+**The value given is always that of the solved frequencies.** "Not judged" is said with fewer than 8 frequencies, when no fit settles, or when the fitted wave is larger than the one that arrives, which no wave is. The run ends with how many bands were resolved, unresolved and not judged.
 
 Checked against formulas:
 
 | Case | Bands | Wrong by more than 0.02 | Warned of these | False warnings |
 |---|---|---|---|---|
 | one or two narrow resonances, 4 to 8 steps | 2160 | 401 | all | none |
-| three long side tubes with wall losses, 4 steps: about 20 narrow resonances in 16 bands | 960 | 576 | 532 | 36 |
-| the same, 6 steps | 960 | 409 | 387 | 28 |
-| the same, 8 steps | 960 | 352 | 330 | 19 |
+| a chain of side tubes with wall losses, many narrow resonances, 4 steps | 960 | 604 | 387, and 202 not judged | 15, and 36 not judged |
+| the same, 6 steps | 960 | 442 | 259, and 162 not judged | 10, and 44 not judged |
+| the same, 8 steps | 960 | 284 | 160, and 103 not judged | 5, and 18 not judged |
 
-- With many narrow resonances the warning is not reliable: registered as no miss above 1.5 times the threshold, not met with 20 to 40 misses in 960 bands. Those cases were set aside before the fit was written, and it was not adjusted to them. Halving the step misses 97, 61 and 51 of the same wrong bands and warns falsely in 235, 298 and 263.
+- **With many narrow resonances the warning is not reliable, and at these steps the band values are often wrong.** 15, 21 and 21 of the wrong bands in the chain are called resolved. The case was set aside before it was run, and nothing was adjusted to it.
+- An earlier case of three side tubes, run before the rule about waves that are too large, was registered as no miss above 1.5 times the threshold: not met, with 20 to 40 misses in 960 bands. The rule comes from that case; without it the chain has 43, 44 and 47 misses. Halving the step missed 97, 61 and 51 bands of the three tubes, and warned falsely in 235, 298 and 263.
 - In two shipped documents, [`perforated_lined_duct`](../../../examples/simcase/perforated_lined_duct.json) and [`bonded_film_absorber`](../../../examples/simcase/bonded_film_absorber.json), 4 steps are enough in all 21 bands and no warning comes.
 - A narrow *peak* of the transmission loss lets almost nothing through and moves the band value little; a very narrow one that a frequency happens to hit moves it by up to 0.6 dB at 4 steps, and then the warning comes.
 
@@ -68,4 +69,4 @@ Checked against formulas:
 ## Checks
 
 `tests/simcase/test_acoustic_bands.py`: the band edges to 1e-14; the mass law against its closed band mean; an airtight film in a duct within 0.02 dB of it in 16 bands; a plate before 2.5 mm of air, whose narrow
-absorption 3 steps get wrong with a warning whose advice cures it; 180 positions of a resonance; the 3D kind. `tests/simcase/test_studio_acoustic_bands.py`: the [page](workspace.md#acoustics-with-boundary-layer-losses-on-the-2d-page), the run and the function give one number. No measurement was compared. macOS and Windows are not verified.
+absorption 3 steps get wrong with a warning whose advice cures it; 180 positions of a resonance; a fit that is larger than the wave that arrives; the 3D kind. `tests/simcase/test_studio_acoustic_bands.py`: the [page](workspace.md#acoustics-with-boundary-layer-losses-on-the-2d-page), the run and the function give one number. No measurement was compared. macOS and Windows are not verified.

@@ -1990,7 +1990,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [acoustic_bands.md](../packages/simcase/acoustic_bands.md)
 
-- **Item** ([The warning, and what it misses](../packages/simcase/acoustic_bands.md#the-warning-and-what-it-misses)): - With many narrow resonances the warning is not reliable: registered as no miss above 1.5 times the threshold, not met with 20 to 40 misses in 960 bands. Those cases were set aside before the fit was written, and it was not adjusted to them. Halving the step misses 97, 61 and 51 of the same wrong bands and warns falsely in 235, 298 and 263.
+- **Item** ([The warning, and what it misses](../packages/simcase/acoustic_bands.md#the-warning-and-what-it-misses)): - An earlier case of three side tubes, run before the rule about waves that are too large, was registered as no miss above 1.5 times the threshold: not met, with 20 to 40 misses in 960 bands. The rule comes from that case; without it the chain has 43, 44 and 47 misses. Halving the step missed 97, 61 and 51 bands of the three tubes, and warned falsely in 235, 298 and 263.
   - **Cause:** not documented
   - **Next action:** "solve again with more frequencies per band and compare"
   - **Impact:** Transmission loss and absorption per one-third octave band: not established: "no miss above 1.5 times the threshold"
