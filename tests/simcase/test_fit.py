@@ -830,3 +830,13 @@ def test_r1_random_linear_fits_reach_the_constrained_optimum_or_say_not_converge
 @pytest.mark.parametrize("seed", range(20, 200))
 def test_r1_random_linear_fits_slow(seed):
     check_random_linear_fit(seed)
+
+
+
+def test_a_repeated_csv_column_is_refused(tmp_path):
+    lines = ["name,value,unit,sigma,value"] + [f"y{i},{float(v)!r},,0.2,{float(v) + 1!r}" for i, v in enumerate(Y5)]
+    (tmp_path / "data.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    spec = {**straight_spec(0.2), "data": {"csv": str(tmp_path / "data.csv"), "result": "y"}}
+    with pytest.raises(FitError) as caught:
+        fit(spec, model=straight)
+    assert caught.value.spec_path == "data.csv" and "repeats the column 'value'" in str(caught.value)
