@@ -133,6 +133,10 @@ differ.
   lid smaller than its walls and lifted off them), the exact path does not apply and the kernel sews within a
   tolerance as wide as the gap; the shape is then uncertain by that much (its volume and area can follow
   different sides). An `open` refusal reports the measures of the body it could measure (`measured_on`).
+  A closed solid that fails only the kernel's cone-apex tests (`SmSurface #5` and `SmSurfOfRevolution #10`)
+  is handed to a following `repair`, which first sets each cone's control-net row lying within `gap_mm` of its
+  apex onto the apex (`method` `"apex"`, version 16 section 5.1). Faces keep their sources, no tolerance grows
+  and nothing is excused. NIST STC-07 (AP242 edition 3) opens this way with a `repair` at 0.000006 mm or more.
 - **Defeature (stage 8c).** `defeature` removes holes, fillets and chamfers at or under the given sizes,
   each a group kept whole; groups the kernel cannot remove are named in the refusal for `keep`.
 - **Enclosure (stage 8d).** `enclosure` makes a box, a cylinder about x, y or z, or a sphere on the exact
