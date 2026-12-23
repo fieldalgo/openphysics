@@ -24,6 +24,10 @@ REL_TOL = 1e-6
 _cache = OrderedDict()
 #: the seconds each kept mesh took to make, by its key (cad_stage7d2.md section 5: a reused mesh's saved_s)
 _seconds = {}
+#: what the checks before meshing found, by _counts_key: ``no_gap`` (near_contact_gap found none), and ``estimate``
+#: and ``volume`` (estimate_tetrahedra and volume_tetrahedra); a refusal is never here
+_counts = OrderedDict()
+COUNTS_KEPT = 64
 _lock = threading.Lock()
 
 
@@ -493,13 +497,45 @@ def _plc_of(prepared):
     return plc
 
 
+def _counts_key(prepared):
+    """The key of what the checks before meshing count: the mesh key's identity, and what else the checks read
+    beside it, the bodies with their measures, the contacts and this module's own numbers. No limit is in it."""
+    solid = prepared["solid"]
+    reads = dict(mesh=_identity(prepared)[0], bodies=[[b["id"], b["measure"]] for b in solid["bodies"]],
+                 contacts=solid.get("contacts", []),
+                 numbers=[GAP_FRACTION, GAP_SAMPLES, THIN_SIZE, THIN_FLOOR, LOCKED_THIN_TETRAHEDRA,
+                          SURFACE_GRADING_TETRAHEDRA, TETRAHEDRA_PER_VOLUME])
+    return hashlib.sha256(json.dumps(reads, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _counted(key):
+    """What is kept under ``key``, empty when nothing is."""
+    with _lock:
+        if key in _counts:
+            _counts.move_to_end(key)
+        return dict(_counts.get(key, {}))
+
+
+def _keep_counts(key, **found):
+    with _lock:
+        _counts[key] = dict(_counts.get(key, {}), **found)
+        _counts.move_to_end(key)
+        while len(_counts) > COUNTS_KEPT:
+            _counts.popitem(last=False)
+
+
 def gap_refusal(prepared):
-    """CAD_MESH_UNSUPPORTED ``gap`` (stage 8 prototype): see near_contact_gap."""
+    """CAD_MESH_UNSUPPORTED ``gap`` (stage 8 prototype): see near_contact_gap. That a model has no such gap is
+    kept (_counts); a gap is looked for again each time."""
+    key = _counts_key(prepared)
+    if _counted(key).get("no_gap"):
+        return None
     plc = _plc_of(prepared)
     if len(plc.bodies) < 2:
         return None
     found = near_contact_gap(plc, SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"]))
     if found is None:
+        _keep_counts(key, no_gap=True)
         return None
     pair, gap, limit, area, faces = found
     return _refused("CAD_MESH_UNSUPPORTED", f"Bodies {pair[0]} and {pair[1]} face each other {gap:.3g} mm apart without "
@@ -1160,14 +1196,19 @@ def _size_inputs(doc):
                             for c in doc.get("conditions", []) if c.get("kind") == "mesh_size"])
 
 
-def mesh_key(prepared):
+def _identity(prepared):
+    """``(identity, versions)``: what the mesh key is made of."""
     import meshloom
 
     solid, settings = prepared["solid"], prepared["settings"]
     versions = dict(cad_kernel=solid["kernel_commit"], cad_protocol=solid["protocol"],
                     plc=solid["plc"].get("version", 1), adapter=ADAPTER_VERSION,
                     meshloom=meshloom.__version__, meshloom_kernel=meshloom.kernel_version())
-    identity = dict(versions=versions, settings=settings, plc=solid["plc"], sizes=_size_inputs(prepared["doc"]))
+    return dict(versions=versions, settings=settings, plc=solid["plc"], sizes=_size_inputs(prepared["doc"])), versions
+
+
+def mesh_key(prepared):
+    identity, versions = _identity(prepared)
     return hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest(), versions
 
 
@@ -1244,13 +1285,20 @@ def limits_before_meshing(prepared, solve=None):
     """``(estimate, None)`` or ``(None, refusal)``: CAD_MESH for a PLC that cannot be estimated, then
     CAD_MESH_LIMIT ``elements`` (the expected tetrahedra against DEFAULT_ELEMENT_COUNT_LIMIT) and, with
     ``solve`` ``(kinds, steps)``, ``memory`` (cad_document_v12.md section 8). A curved study's estimate (its PLC
-    has ``edge_points``) is ``cad_limits.CURVED_TETRAHEDRA`` times the straight one's."""
-    try:
-        plc = _plc_of(prepared)
-        sizes = SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"])
-        estimate = estimate_tetrahedra(plc, sizes)
-    except ValueError as exc:
-        return None, _refused("CAD_MESH", str(exc))
+    has ``edge_points``) is ``cad_limits.CURVED_TETRAHEDRA`` times the straight one's. The counts are kept
+    (_counts) and compared with the limits each time."""
+    key = _counts_key(prepared)
+    counted = _counted(key)
+    if "estimate" not in counted:
+        try:
+            plc = _plc_of(prepared)
+            sizes = SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"])
+            counted = dict(estimate=estimate_tetrahedra(plc, sizes), volume=volume_tetrahedra(plc, sizes))
+        except ValueError as exc:
+            return None, _refused("CAD_MESH", str(exc))
+        if counted["estimate"] <= DEFAULT_ELEMENT_COUNT_LIMIT:  # above it the count stops part way
+            _keep_counts(key, **counted)
+    estimate = counted["estimate"]
     if "edge_points" in prepared["solid"]["plc"]:
         # a curved study (version 16 section 17): its edges' mesh has more tetrahedra than the straight one
         from . import cad_limits
@@ -1262,7 +1310,7 @@ def limits_before_meshing(prepared, solve=None):
                               reason="elements", estimate=math.ceil(estimate), limit=DEFAULT_ELEMENT_COUNT_LIMIT)
     if solve is not None:
         from . import cad_limits
-        refusal = cad_limits.before_meshing_refusal(estimate, *solve, volume=volume_tetrahedra(plc, sizes))
+        refusal = cad_limits.before_meshing_refusal(estimate, *solve, volume=counted["volume"])
         if refusal:
             return None, refusal
     return estimate, None
