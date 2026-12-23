@@ -26,7 +26,7 @@
       "dynamic_viscosity": "physmat:dry_air_vs_temperature",
       "specific_heat_capacity": "physmat:dry_air_vs_temperature",
       "thermal_conductivity": "0.0257 W/(m K)",
-      "volumetric_expansion_coefficient": "0.003411 1/K",
+      "isobaric_expansion_coefficient": "0.003411 1/K",
       "source": "density, viscosity and specific heat: physmat dry air at 1 atm, evaluated at reference_temperature; thermal conductivity near 20 C and beta = 1/T_ref (an ideal gas): document values"
     }
   },
