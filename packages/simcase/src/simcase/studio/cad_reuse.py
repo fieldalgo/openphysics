@@ -276,12 +276,13 @@ def steady(inputs, built, enabled=True, store=None):
 
 
 def clear():
-    """Drop every kept result and transfer, and every kept mesh (cad_mesh)."""
+    """Drop every kept result and transfer, and every kept mesh and count (cad_mesh)."""
     from . import cad_mesh
     STORE.clear()
     with cad_mesh._lock:
         cad_mesh._cache.clear()
         cad_mesh._seconds.clear()
+        cad_mesh._counts.clear()
 
 
 # ---- the child: taking and keeping entries -----------------------------------------------------------------
