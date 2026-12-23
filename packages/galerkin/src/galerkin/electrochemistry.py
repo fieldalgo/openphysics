@@ -1091,6 +1091,35 @@ def _solid_dirichlet(asm, geo, prescribed):
     return out
 
 
+#: how a steady solve starts each porous electrode's solid potential: "collector" (its collector's prescribed potential,
+#: else U plus the electrolyte's start potential, so that it starts at zero overpotential) or "zero" (0 V, the start
+#: before 2026-12-23, kept for the tests that compare the two)
+_SOLID_START = "collector"
+
+
+def _solid_start(asm, geo, u0, dirichlet):
+    """Set the solid potential of each porous electrode in the Newton start ``u0`` (in place).
+
+    A porous electrode whose nodes carry a prescribed solid potential (a current collector) starts at the mean of
+    those values; one without (its solid set by a current, or floating) starts at U plus the mean start potential of
+    the electrolyte over it, so that its start overpotential eta = phi_1 - phi - U is zero. A start at 0 V puts an
+    electrode with U far from 0 V far from its solution (U = 3.9 V: a singular factorisation)."""
+    if asm.solid is None or _SOLID_START == "zero":
+        return
+    N = asm.N
+    phi0 = u0[asm.phi * N:(asm.phi + 1) * N]
+    held = [(np.asarray(nodes), np.broadcast_to(np.asarray(value, dtype=float), (len(nodes),)))
+            for (field, nodes), value in dirichlet.items() if field == asm.solid]
+    for _name, tris, pe in asm.porous:
+        nodes = np.unique(geo.tris[tris])
+        given = [values[np.isin(at, nodes)] for at, values in held if np.isin(at, nodes).any()]
+        if given:
+            start = float(np.mean(np.concatenate(given)))
+        else:
+            start = float(pe.reaction.equilibrium_potential or 0.0) + float(np.mean(phi0[nodes]))
+        u0[asm.solid * N + nodes] = start
+
+
 def _velocity(geo, value, outflow):
     """The nodal P1 velocity (N, 2) or None, and the outflow tags."""
     refuse_text("advection_velocity", value)
@@ -1169,6 +1198,7 @@ def solve_secondary_current_distribution(mesh, *, electrical_conductivity, tempe
     dirichlet.update(_solid_dirichlet(asm, geo, solid_potential))
     solver = _Solver(asm, dirichlet)
     u0 = np.zeros(asm.fields * asm.N)
+    _solid_start(asm, geo, u0, dirichlet)
     u, it, rel = solver.solve(u0)
     return _result(asm, solver, u, it, rel, potential_tags=tuple(potential), solid_tags=tuple(solid_potential))
 
@@ -1311,6 +1341,7 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
     ctags = {tag: tuple(per) for tag, per in prescribed_concentration.items()}
     stags = tuple(solid_potential)
     if time is None:
+        _solid_start(asm, geo, u0, dirichlet)
         u, it, rel = solver.solve(u0)
         return _result(asm, solver, u, it, rel, potential_tags=ptags, bulk_tags=btags, conc_tags=ctags,
                        solid_tags=stags)
