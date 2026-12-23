@@ -17,6 +17,8 @@ of the finite-strain 2D contact piece).
   of 100 block widths); Q1 (the assembled Newton matrix against central differences of the frozen-set residual);
   L1 (the small-strain limit, CM and Hertz); C at every step of these runs; the refusals and the step halving.
 """
+import warnings
+
 import numpy as np
 import pytest
 import scipy.sparse as sp
@@ -1028,8 +1030,10 @@ def test_c1_uniform_plain_blocks_converge_in_one_step(cells):
     for stretch in (0.999, 0.98, 0.9):
         for mu in (0.0, 0.3):
             step, exact = _plain_blocks(stretch, cells)
-            result = (solve_finite_strain_contact_2d([step]) if mu == 0.0 else
-                      solve_finite_strain_frictional_contact_2d([step], friction_coefficient=mu))
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", C.ContactStepHalvingWarning)      # the halved state is checked below
+                result = (solve_finite_strain_contact_2d([step]) if mu == 0.0 else
+                          solve_finite_strain_frictional_contact_2d([step], friction_coefficient=mu))
             st = result.steps[0]
             check_step(st, mu if mu else None)
             assert st.halvings <= (C.MAX_HALVINGS if (stretch, mu) == (0.9, 0.3) else 0), (stretch, mu, st.halvings)
@@ -1113,3 +1117,33 @@ def test_q0_slip_in_the_turning_frame_matches_finite_differences():
             errors.append(np.abs(fd - g0).max() / np.abs(g0).max())
         assert min(errors) <= 1e-8 and _slope(errors) >= 1.8, errors
         done += 1
+
+
+# -- review C3: a halved step warns
+
+def test_c3_a_halved_step_warns_and_is_listed():
+    """Review C3: a large step can reach another equilibrium; a step that had to be halved raises
+    ContactStepHalvingWarning and is listed in halved_steps. The plain blocks of C1 (14x6 / 10x4) pressed to a
+    stretch of 0.75 in one step are halved twice (and reach the exact state); in 10 steps nothing is halved and
+    nothing warns. Post hoc: the same pair (7x3 / 5x2) pressed to 0.7 in one step converges without halving to
+    a tilted equilibrium, 55 % from the uniform one (a frictionless pair under 30 % compression can tilt), which
+    no warning flags; on 10 steps it is the uniform state."""
+    step, exact = _plain_blocks(0.75, ((14, 6), (10, 4)))
+    with pytest.warns(C.ContactStepHalvingWarning, match="run the path again with more load steps"):
+        result = solve_finite_strain_contact_2d([step])
+    assert result.halved_steps == (0,) and result.steps[0].halvings == 2
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", C.ContactStepHalvingWarning)
+        path = [_plain_blocks(s, ((14, 6), (10, 4)))[0] for s in np.linspace(1.0, 0.75, 11)[1:]]
+        result = solve_finite_strain_contact_2d(path)
+    assert result.halved_steps == ()
+    scale = max(np.abs(x).max() for x in exact)
+    for u, x in zip(result.steps[-1].displacement, exact):
+        assert np.abs(u - x).max() <= 1e-12 * scale
+    tilted, exact = _plain_blocks(0.7, ((7, 3), (5, 2)))
+    st = solve_finite_strain_contact_2d([tilted]).steps[0]
+    scale = max(np.abs(x).max() for x in exact)
+    assert st.halvings == 0 and max(np.abs(u - x).max() for u, x in zip(st.displacement, exact)) >= 0.3 * scale
+    path = [_plain_blocks(s, ((7, 3), (5, 2)))[0] for s in np.linspace(1.0, 0.7, 11)[1:]]
+    st = solve_finite_strain_contact_2d(path).steps[-1]
+    assert max(np.abs(u - x).max() for u, x in zip(st.displacement, exact)) <= 1e-12 * scale
