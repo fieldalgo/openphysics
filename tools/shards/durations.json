@@ -1,6 +1,8 @@
 {
   "source": "tools/shards/sources.txt, then the commits of this file",
   "seconds": {
+    "tests/galerkin/test_crosscheck_skfem_tensor_conductivity3d.py": 0.7,
+    "tests/galerkin/test_tensor_conductivity3d.py": 5.0,
     "tests/galerkin/test_acoustics3d.py": 369.7,
     "tests/galerkin/test_acoustics3d_boundary.py": 84.4,
     "tests/galerkin/test_acoustics3d_gmres.py": 24.0,

@@ -40,7 +40,7 @@ result = solve_steady_heat_3d(
 | 입력 | 계약 / 단위 |
 | --- | --- |
 | mesh | m 단위 `galerkin.Mesh3D`: meshine·gmshio 메시의 `from_mesher` 또는 `box_mesh`. 자연 경계 맵은 `mesh.tagged_faces`를 사용합니다. |
-| thermal_conductivity | 유한한 k > 0, W/(m K), 또는 `mesh.region_names`와 정확히 같은 항목의 `{영역 이름: k}` |
+| thermal_conductivity | 유한한 k > 0, W/(m K), 또는 `mesh.region_names`와 정확히 같은 항목의 `{영역 이름: k}`. k는 (3, 3) 텐서일 수도 있습니다([아래](#방향에-따라-다른-열전도율)) |
 | prescribed_temperature | `{절점 인덱스: 온도 K}`; 모든 절점은 외부 경계 위에 있고 각 연결 성분에는 고정 절점 또는 h가 양수인 면이 필요합니다 |
 | heat_source_density | Q W/m^3, `{영역 이름: Q}`, `mesh.tets` 순서의 유한한 실수 `(T,)` 배열, 또는 읽기 전용 `(T, 3)` 사면체 중심 좌표를 받아 `(T,)` 값을 돌려주는 callable; 기본 `None`(열원 없음) |
 | inward_heat_flux | `{면 태그: 열유속}`, W/m^2, 안쪽으로 향하는 값이 양수 |
@@ -134,6 +134,32 @@ k = 1과 k = r이고 양 끝이 300 K·340 K인 1 m 정육면체는 변당 요�
 검사는 이 손실을 보지 못했습니다. 이제 각 면 반력은 직렬 열저항의 열류와 7e-15 이내입니다
 (`test_thermal3d_high_contrast.py`).
 JAX·PyTorch 값은 `TypeError`이며, 미분 경로는 JAX·PyTorch t를 준 형상 미분 `motion=MeshMotion(...)` 하나뿐입니다([형상 미분](shape_derivative.md#3d-정상-열)).
+
+### 방향에 따라 다른 열전도율
+
+`thermal_conductivity`에는 전체 좌표축의 대칭 양의 정부호 (3, 3) 텐서를 줄 수 있습니다. 단독으로 주거나 영역별 표에서
+스칼라와 섞어 씁니다. `galerkin.anisotropic_material.principal_tensor`가 재료 축을 따른 값에서 텐서를 만듭니다.
+
+```python
+import numpy as np
+from galerkin.anisotropic_material import principal_tensor
+from galerkin.mesh3d import box_mesh
+from galerkin.thermal3d import solve_steady_heat_3d
+
+board = box_mesh(0.04, 0.04, 0.0016, 8, 8, 4)                     # 미터
+k = principal_tensor(principal_values=(18.0, 18.0, 0.35))          # W/(m K): 면내, 면내, 두께 방향
+bottom = {int(n): 300.0 for n in np.flatnonzero(board.nodes[:, 2] == 0)}
+result = solve_steady_heat_3d(board, thermal_conductivity=k, prescribed_temperature=bottom, inward_heat_flux={"z1": 1e3})
+```
+
+`orientation`은 열이 전체 좌표로 쓴 재료 축인 회전 행렬이며 [이방성 고체](anisotropic_elasticity3d.md#규약)와 같습니다.
+열유속은 −K grad T이므로 일반적으로 온도 기울기와 나란하지 않습니다. 결과의 `thermal_conductivity`는 `(T, 3, 3)`입니다.
+텐서는 가장 큰 성분의 1e-12 안에서 대칭이어야 하며, 조용히 대칭으로 고치지 않습니다.
+
+선형 사면체의 `solve_steady_heat_3d`와 [`solve_transient_heat_3d`](transient_heat3d.md)가 열원, 지정 열유속, 대류와 함께
+텐서를 받습니다. `element_order=2`, 전도율 모델, 복사, 자연 대류, 열접촉, `motion`, `interval_iteration`, JAX·PyTorch
+값은 텐서와 함께 주면 이름을 밝혀 거부합니다. 적응, 육면체, Joule, 유도 가열, 축소 기저 풀이도 텐서를 거부합니다.
+스칼라 열전도율의 결과 배열은 전과 비트까지 같습니다.
 
 ### 10절점 사면체(`element_order=2`)
 
@@ -366,6 +392,12 @@ n = 14·18, Q3 비 1e8 가운데 층 n = 16)은 `OPENPHYSICS_P2_G3PRIME_ALL=1`�
 함께 적용하고 SciPy `solve_bvp`의 독립 배치법 해와 비교한 결과, 절점 온도의 RMS 오차는
 2.18차, 요소 중심 축 방향 열유속의 부피 가중 RMS 오차는 0.975차로 수렴했습니다.
 
+텐서 열전도율은 상자에서 30°와 40° 돌린 재료 축으로 검사합니다(`tests/galerkin/test_tensor_conductivity3d.py`).
+K = (4, 1, 0.25) W/(m K)일 때 그 축을 따른 해 cos(ξ₁/2) cosh(√2 ξ₂) cos(2 ξ₃)와의 L2 오차는 변마다 8, 16, 32칸에서
+0.33 %, 0.082 %, 0.021 %로 2.00차입니다. 선형 온도장의 열유속은 −K g와 1e-11 안에서 같습니다. 같은 메시에서 돌린 재료
+둘을 scikit-fem으로 따로 조립한 정상·과도 풀이와는 1e-9 안에서 일치합니다
+(`test_crosscheck_skfem_tensor_conductivity3d.py`).
+
 `refsol.thermal3d`는 독립 폐형식 둘을 제공합니다.
 
 - `sine_product(points, *, length, thermal_conductivity, reference_temperature, temperature_difference)`:
@@ -402,7 +434,7 @@ python -m pytest -q tests/galerkin/test_thermal3d.py tests/refsol/test_thermal3d
 
 ## 한계
 
-- 정상 솔버의 열전도율은 등방성이며 각 영역에서 일정하고 온도에 무관합니다. 유한한 열접촉에는 정적 메시의 서로 일치하는 면을 사용합니다.
+- 열전도율은 각 영역에서 일정하며 등방이거나 [텐서](#방향에-따라-다른-열전도율)입니다. [전도율 모델](thermal_nonlinear_conductivity.md)은 예외입니다. 유한한 열접촉에는 정적 메시의 서로 일치하는 면을 사용합니다.
 - callable 열원은 사면체마다 한 번(중심점) 표본화합니다. 위의 P1 차수는 유지되지만
   변하는 열원의 정확한 적분은 아닙니다.
 - Dirichlet 절점은 외부 경계 위에 있어야 하며 내부 절점은 거부합니다.

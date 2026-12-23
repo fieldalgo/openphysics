@@ -24,7 +24,7 @@ from .core.factor_notes import note as _note
 
 from ._heat_kernels import source_load_3d as _source_load_3d
 from ._public import refuse_text
-from ._tetra_materials import refuse_live_3d, region_property
+from ._tetra_materials import conductivity_level, conductivity_property, refuse_live_3d, refuse_tensor, region_property
 from ._thermal_contact3d import TransientContact, contact_faces
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d
 from .assembly3d import assemble_stiffness_3d as _assemble_stiffness_3d
@@ -541,7 +541,10 @@ class StepFactorizations:
 def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capacity, time,
                            initial_temperature, prescribed_temperature, heat_source_density,
                            inward_heat_flux, convection, thermal_contact_conductance=None, coupled_step=None,
-                           radiation=None):
+                           radiation=None, tensors=False):
+    """The integrated fields. ``tensors``: the caller takes a tensor thermal_conductivity (it is refused otherwise)."""
+    if not tensors:
+        refuse_tensor(thermal_conductivity, "thermal_conductivity", "this transient solve")
     for name, value in (("thermal_conductivity", thermal_conductivity),
                         ("volumetric_heat_capacity", volumetric_heat_capacity), ("time", time),
                         ("initial_temperature", initial_temperature),
@@ -577,7 +580,7 @@ def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capaci
                                 thermal_contact_conductance, coupled_step, ConductivityLaw, radiation)
     if radiation is not None:
         raise ValueError("radiation reaches solve_transient_fields only with a thermal conductivity model")
-    k = region_property(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
+    k = conductivity_property(mesh, thermal_conductivity)
     capacity = region_property(mesh, volumetric_heat_capacity, "volumetric_heat_capacity", positive=True,
                                elements=True)
 
@@ -608,7 +611,7 @@ def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capaci
     # solids); the contact exchange follows absolute jumps and does not see the references, and the
     # contact heat balance stays per solid.
     pairs = mesh.tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
-    split = conductivity_regions(mesh.num_nodes, mesh.tets, pairs, k)
+    split = conductivity_regions(mesh.num_nodes, mesh.tets, pairs, conductivity_level(k))
     refined = None if split[0] == 1 else regional_references(split, body, offsets, prescribed, samples)
     if refined is not None:
         body, offsets, own, _ = refined
