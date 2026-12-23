@@ -448,12 +448,12 @@ def check_commands(python, tests, output, work):
     for suite, name in (("session", "studio-workspace-browser"),
                         ("optical-contexts", "studio-optical-contexts-browser")):
         commands.append((name, ("node", ROOT / "tools/studio_browser/studio_workspace_browser.mjs",
-                                "--python", python, "--output", output / name, "--suite", suite), work))
+                                "--python", python, "--simcase", "installed", "--output", output / name, "--suite", suite), work))
     for name, script in (("studio-multiphysics-browser", "studio_multiphysics_browser.mjs"),
                          ("studio-multiphysics-session-browser", "studio_multiphysics_session_browser.mjs"),
                          ("studio-project-browser", "studio_project_browser.mjs")):
         commands.append((name, ("node", ROOT / "tools" / "studio_browser" / script,
-                                "--python", python, "--output", output / name), work))
+                                "--python", python, "--simcase", "installed", "--output", output / name), work))
     assert tuple(name for name, _, _ in commands) == CHECKS
     return commands
 

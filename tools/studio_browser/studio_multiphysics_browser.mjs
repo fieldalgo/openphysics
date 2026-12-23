@@ -16,7 +16,7 @@
 // Drives a preinstalled Chrome through the DevTools protocol with Node's built-in fetch and
 // WebSocket; no npm package and no browser download. Fails, never skips, when no browser is found.
 //
-//   node tools/studio_browser/studio_multiphysics_browser.mjs --python <python> --output <dir> [--chrome <path>]
+//   node tools/studio_browser/studio_multiphysics_browser.mjs --python <python> --output <dir> [--simcase tree|installed] [--chrome <path>]
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
@@ -27,12 +27,12 @@ import {join, resolve} from 'node:path';
 import {endScript, launchBrowser} from './browser_launch.mjs';
 import {perCard, rowCounts, START_CARDS} from './start_cards.mjs';
 import {fileURLToPath} from 'node:url';
-import {servedOriginLine} from './served_origin.mjs';
+import {requireOrigin} from './served_origin.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) =>
   index % 2 ? pairs : [...pairs, [value.replace(/^--/, ''), all[index + 1]]], []));
-if (!args.python || !args.output) throw new Error('usage: --python <python> --output <dir> [--chrome <path>]');
-console.log(servedOriginLine(args.python));
+if (!args.python || !args.output) throw new Error('usage: --python <python> --output <dir> [--simcase tree|installed] [--chrome <path>]');
+requireOrigin(args.python, args.simcase);
 const out = resolve(args.output);
 await mkdir(out, {recursive: true});
 const report = {status: 'incomplete', node: process.version, platform: process.platform, stages: [], exceptions: [], consoleErrors: []};

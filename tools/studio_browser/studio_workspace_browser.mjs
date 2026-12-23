@@ -12,7 +12,7 @@
 // DevTools protocol with Node's built-in fetch and WebSocket; no npm package and
 // no browser download. Fails, never skips, when no browser is found.
 //
-//   node tools/studio_browser/studio_workspace_browser.mjs --python <venv python> --output <dir> [--chrome <path>] [--suite session|optical-contexts|all]
+//   node tools/studio_browser/studio_workspace_browser.mjs --python <venv python> --output <dir> [--simcase tree|installed] [--chrome <path>] [--suite session|optical-contexts|all]
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
@@ -24,12 +24,12 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {endScript, launchBrowser} from './browser_launch.mjs';
 import {readSettled} from './download_wait.mjs';
 import {assertFirstScreen, assertLibraryRestore, assertNewestDescription, assertNotNow, libraryRestore} from './library_restore_checks.mjs';
-import {servedOriginLine} from './served_origin.mjs';
+import {requireOrigin} from './served_origin.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) =>
   index % 2 ? pairs : [...pairs, [value.replace(/^--/, ''), all[index + 1]]], []));
-if (!args.python || !args.output) throw new Error('usage: --python <python> --output <dir> [--chrome <path>] [--suite session|optical-contexts|all]');
-console.log(servedOriginLine(args.python));
+if (!args.python || !args.output) throw new Error('usage: --python <python> --output <dir> [--simcase tree|installed] [--chrome <path>] [--suite session|optical-contexts|all]');
+requireOrigin(args.python, args.simcase);
 const suite = args.suite ?? 'all';
 if (!['session', 'optical-contexts', 'all'].includes(suite)) throw new Error('unknown workspace browser suite: ' + suite);
 const out = resolve(args.output);

@@ -6,7 +6,7 @@
 // depend on the mesher (class B: Tmax, heat rates, tetrahedron and node counts, the cut's range) are also compared
 // with the server's own replies (/record, /cut) at the page's digits; a drift names the sentence and both values.
 //   node tools/studio_browser/model3d_tutorial_browser.mjs http://127.0.0.1:8765 out-dir
-//   node tools/studio_browser/model3d_tutorial_browser.mjs --python <python> --output <dir>   (starts its own Studio)
+//   node tools/studio_browser/model3d_tutorial_browser.mjs --python <python> --output <dir> [--simcase tree|installed]   (starts its own Studio)
 //   ... --dump: write each step's snapshots to out-dir/snapshots.json and assert nothing (for writing the page)
 // The values the steps type or pick (a temperature, t_ox, an element size, cx, and the face numbers) are the
 // script's own, and each is asserted against the page's instruction (EN and KO): a page that tells the reader a
@@ -18,6 +18,7 @@ import {createServer} from 'node:net';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {requireOrigin} from './served_origin.mjs';
 
 const require = createRequire(import.meta.url);
 const {chromium} = require('playwright');
@@ -27,7 +28,7 @@ const PAGE_EN = join(ROOT, 'docs/packages/simcase/studio_3d_tutorial.md');
 const PAGE_KO = join(ROOT, 'docs/locales/ko/pages/packages/simcase/studio_3d_tutorial.md');
 const argv = process.argv.slice(2), flag = name => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : null; };
 const dump = argv.includes('--dump');
-const positional = argv.filter((a, i) => !a.startsWith('--') && !['--python', '--output'].includes(argv[i - 1]));
+const positional = argv.filter((a, i) => !a.startsWith('--') && !['--python', '--output', '--simcase'].includes(argv[i - 1]));
 const out = flag('--output') || positional[1] || 'model3d-tutorial-browser';
 await mkdir(out, {recursive: true});
 const M = await import(pathToFileURL(join(STATIC, 'workspace-model3d.mjs')).href);
@@ -36,6 +37,7 @@ const M = await import(pathToFileURL(join(STATIC, 'workspace-model3d.mjs')).href
 let server = null, base = positional[0] || 'http://127.0.0.1:8765';
 if (flag('--python')) {
   const port = await new Promise(r => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+  requireOrigin(flag('--python'), flag('--simcase') ?? 'tree', {isolated: false, cwd: out});
   server = spawn(flag('--python'), ['-m', 'simcase.studio', '--port', String(port), '--no-browser'], {stdio: ['ignore', 'pipe', 'pipe'], cwd: out});
   let stderr = ''; server.stderr.on('data', d => { stderr += d; });
   base = `http://127.0.0.1:${port}`;

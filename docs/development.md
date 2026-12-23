@@ -104,8 +104,11 @@ Optional tools and data:
   test checks this with a child that ignores SIGTERM and one that leaves a pipe open.
   Each of the four first prints the checkout it serves (`[served] <python>: simcase from <path> (git
   <revision>)`, from `tools/studio_browser/served_origin.mjs`): the scripts start Python with `-I`, which ignores
-  `PYTHONPATH`, so the interpreter's own site-packages decide the code under test; give `--python` an environment
-  whose simcase is the checkout you mean to check.
+  `PYTHONPATH`, so the interpreter's own site-packages decide the code under test. They stop when that simcase is not the one
+  of the working tree they are in, for example in a second worktree beside an editable install: give `--python` an
+  environment where this tree's packages are installed. `--simcase installed` checks an installed wheel instead, as
+  `tools/check_platform_install.py` does, and refuses a source folder. The checks that take a server's address cannot tell
+  which code it runs; start that server from the tree you mean.
 
 The source Studio Node step runs every `tests/simcase/*.cjs` contract, including
 the experimental workspace. Distribution validation additionally copies the

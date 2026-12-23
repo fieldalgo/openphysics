@@ -94,8 +94,10 @@ NumPy·JAX).
   같은 시험이 SIGTERM을 무시하는 자식과 파이프를 열어 둔 자식으로 이를 확인합니다.
   네 스크립트는 먼저 자기가 띄우는 checkout을 찍습니다(`[served] <python>: simcase from <path> (git <revision>)`,
   `tools/studio_browser/served_origin.mjs`). 스크립트는 Python을 `-I`로 띄우므로 `PYTHONPATH`를 무시하고, 시험할
-  코드는 그 인터프리터 자신의 site-packages가 정합니다. `--python`에는 시험하려는 checkout의 simcase를 가진 환경을
-  주세요.
+  코드는 그 인터프리터 자신의 site-packages가 정합니다. 그 simcase가 스크립트가 든 작업 나무의 것이 아니면 멈춥니다(예:
+  편집 설치 곁의 둘째 worktree). `--python`에는 이 나무의 패키지를 설치한 환경을 주세요. 설치된 휠을 검사하려면
+  `--simcase installed`를 줍니다. `tools/check_platform_install.py`가 그렇게 하며, 이때 소스 폴더는 거부합니다. 서버
+  주소를 받는 검사는 그 서버가 어느 코드를 돌리는지 알 수 없으니, 시험하려는 나무에서 서버를 띄우세요.
 
 소스 Studio Node 단계는 실험적 작업공간을 포함한 `tests/simcase/*.cjs` 계약을
 모두 실행합니다. 배포 검증은 `studio_workspace_*.cjs` 시험도 복사하여 검증된

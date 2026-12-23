@@ -19,7 +19,7 @@
 // Drives a preinstalled Chrome through the DevTools protocol with Node's built-in fetch and
 // WebSocket; no npm package and no browser download. Fails, never skips, when no browser is found.
 //
-//   node tools/studio_browser/studio_project_browser.mjs --python <python> --output <dir> [--chrome <path>] [--old-python <python>]
+//   node tools/studio_browser/studio_project_browser.mjs --python <python> --output <dir> [--simcase tree|installed] [--chrome <path>] [--old-python <python>]
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
 import {existsSync, realpathSync} from 'node:fs';
@@ -31,12 +31,12 @@ import {fileURLToPath} from 'node:url';
 import {endScript, launchBrowser} from './browser_launch.mjs';
 import {perCard, rowCounts, START_CARDS} from './start_cards.mjs';
 import {assertFirstScreen, assertLibraryRestore, assertNewestDescription, libraryRestore} from './library_restore_checks.mjs';
-import {servedOriginLine} from './served_origin.mjs';
+import {servedOriginLine, requireOrigin} from './served_origin.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) =>
   index % 2 ? pairs : [...pairs, [value.replace(/^--/, ''), all[index + 1]]], []));
-if (!args.python || !args.output) throw new Error('usage: --python <python> --output <dir> [--chrome <path>] [--old-python <python>]');
-console.log(servedOriginLine(args.python));
+if (!args.python || !args.output) throw new Error('usage: --python <python> --output <dir> [--simcase tree|installed] [--chrome <path>] [--old-python <python>]');
+requireOrigin(args.python, args.simcase);
 if (args['old-python']) console.log(servedOriginLine(args['old-python']));
 const out = resolve(args.output);
 await mkdir(out, {recursive: true});

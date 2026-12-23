@@ -64,23 +64,23 @@ EXPECTED = [
     ],
     [
         "node", "<ROOT>/tools/studio_browser/studio_workspace_browser.mjs", "--python", "/V/python",
-        "--output", "/O/studio-workspace-browser", "--suite", "session", "@/W",
+        "--simcase", "installed", "--output", "/O/studio-workspace-browser", "--suite", "session", "@/W",
     ],
     [
         "node", "<ROOT>/tools/studio_browser/studio_workspace_browser.mjs", "--python", "/V/python",
-        "--output", "/O/studio-optical-contexts-browser", "--suite", "optical-contexts", "@/W",
+        "--simcase", "installed", "--output", "/O/studio-optical-contexts-browser", "--suite", "optical-contexts", "@/W",
     ],
     [
         "node", "<ROOT>/tools/studio_browser/studio_multiphysics_browser.mjs", "--python",
-        "/V/python", "--output", "/O/studio-multiphysics-browser", "@/W",
+        "/V/python", "--simcase", "installed", "--output", "/O/studio-multiphysics-browser", "@/W",
     ],
     [
         "node", "<ROOT>/tools/studio_browser/studio_multiphysics_session_browser.mjs", "--python",
-        "/V/python", "--output", "/O/studio-multiphysics-session-browser", "@/W",
+        "/V/python", "--simcase", "installed", "--output", "/O/studio-multiphysics-session-browser", "@/W",
     ],
     [
         "node", "<ROOT>/tools/studio_browser/studio_project_browser.mjs", "--python", "/V/python",
-        "--output", "/O/studio-project-browser", "@/W",
+        "--simcase", "installed", "--output", "/O/studio-project-browser", "@/W",
     ],
 ]
 
