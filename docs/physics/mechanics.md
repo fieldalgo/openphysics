@@ -8,6 +8,7 @@ Choose plane stress or plane strain and define displacement constraints and load
 
 ## First Python calculations
 
+- [Tutorial: stress in a bracket from a STEP file](../packages/galerkin/step_stress_tutorial.md)
 - [3D loads and displacement constraints](../packages/galerkin/elasticity3d.md)
 - [Natural frequencies and mode shapes of a supported solid](../packages/galerkin/structural_modes3d.md)
 - [Modes of an assembly of reduced parts (Craig–Bampton)](../packages/galerkin/substructuring3d.md)
@@ -29,7 +30,8 @@ heat followed by thermal stress on the same mesh, also run headless from JSON/CL
 0.3, every value with its unit: plane stress or strain, prescribed displacement components,
 Cartesian tractions, gauge pressures on named region boundaries, constant body force, heat data
 per side or boundary); prescribed-temperature and transient heat-to-mechanics stay
-Python-only, and Studio has no mechanics forms.
+Python-only. Studio builds and runs six 3D structural document types in its
+[3D model](../packages/simcase/studio_3d.md#structure-and-natural-frequencies); it has no 2D elasticity form.
 Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mechanical feedback to heat. The steady coupled workflow does not inherit the separate flux/Robin/traction extensions. Transient snapshots are quasistatic, not structural dynamics.
 
 ## JSON/CLI documents

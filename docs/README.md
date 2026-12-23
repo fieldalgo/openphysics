@@ -29,6 +29,7 @@ time behaviour, Python, JSON and Studio availability and validation.
 - [Heat conduction](physics/heat.md)
 - [Electric conduction and Joule heating](physics/electric-joule.md)
 - [Mechanics and thermal coupling](physics/mechanics.md)
+- [Flow and acoustics](physics/index.md)
 
 Python, JSON/CLI and Studio have different support boundaries. Each physics route
 explains available interfaces and limits. Heat-to-mechanics is one-way;

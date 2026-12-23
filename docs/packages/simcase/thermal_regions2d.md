@@ -58,6 +58,39 @@ simcase validate examples/simcase/thermal_regions.json
 simcase run examples/simcase/thermal_regions.json -o heated_plate
 ```
 
+## Example: a finned heat sink
+
+The gaps between fins are void features (`"material": null`). Their border is the boundary `outer`, so one convection on
+`outer` cools every fin side and the base between the fins; the outermost sides are `left` and `right`, the fin tips `top`.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Heat sink with three fins",
+  "geometry": {"version": 1, "components": {"sink": {
+    "dimension": "2d", "length_unit": "mm", "depth": "60 mm",
+    "domain": {"xmin": 0, "xmax": 26, "ymin": 0, "ymax": 30},
+    "background": {"material": "physmat:aluminum"},
+    "features": [
+      {"name": "gap1", "type": "rect", "x": 2, "y": 5, "w": 10, "h": 25, "material": null},
+      {"name": "gap2", "type": "rect", "x": 14, "y": 5, "w": 10, "h": 25, "material": null}]}}},
+  "physics": {"heat": {
+    "type": "thermal.steady2d",
+    "inward_heat_flux": {"bottom": "5000 W/m^2"},
+    "convection": {
+      "outer": {"heat_transfer_coefficient": "25 W/(m^2 K)", "ambient_temperature": "25 degC"},
+      "left": {"heat_transfer_coefficient": "25 W/(m^2 K)", "ambient_temperature": "25 degC"},
+      "right": {"heat_transfer_coefficient": "25 W/(m^2 K)", "ambient_temperature": "25 degC"},
+      "top": {"heat_transfer_coefficient": "25 W/(m^2 K)", "ambient_temperature": "25 degC"}}}},
+  "mesh": {"element_size": "0.5 mm"}
+}
+```
+
+The base's underside is the hottest: 326.86 K (53.7 °C) for 7.8 W. Check it by hand with the fin equation. With
+m = √(hP/(kA)) for a fin of perimeter P and section A, these fins are 97.7 % effective (convection at the tip included);
+three fins, the base between them and its two edges give 326.77 K, 0.1 K less. For another sink, replace h by your
+fan's or free convection's value: it decides the answer far more than k does.
+
 ## Input
 
 - `geometry.length_unit`: the unit of the domain and shape numbers, which are plain
