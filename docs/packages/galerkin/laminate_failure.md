@@ -178,11 +178,13 @@ settles; if it does not, use it only to compare designs on the same mesh.
 - **Thin constrained plies.** A 90° ply held between others cracks later than the same ply alone. For the
   [0/90]s glass laminate below, tests give 159 MPa and the calculation 79 MPa.
 - **Gradual softening.** Cracks multiply over a range of load; here a ply drops at once.
+  [Damage with fracture energies](laminate_crack_band.md) softens a ply gradually.
 - **Delamination, free edges and splitting.** There is no interlaminar stress in this module.
 - **Nonlinear shear.** It governs ±45 and ±55 laminates; do not trust their ultimate load or strain.
 - **The path after the ultimate load**, and any dynamic effect.
 - **A structure's ultimate load independent of the mesh**, as above. `progressive_failure` for one section has no
   mesh; it also has no neighbours to take the load.
+  [Damage with fracture energies](laminate_crack_band.md) depends far less on the mesh.
 
 ## Validation
 

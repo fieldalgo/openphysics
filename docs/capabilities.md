@@ -96,6 +96,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Fatigue life from a load history | post-processing | — | — | `fatigue` | Python only | no | [page](packages/galerkin/fatigue.md#validation) |
 | Plates and shells | 2D plate, 3D shell | steady | linear | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | yes | [page](packages/simcase/mechanics_shell.md#validation) |
 | Failure of composite laminates: ply stresses, criteria, ply discount | laminate section, 3D shell | steady | nonlinear (ply discount) | `laminate_failure` | Python only | no | [page](packages/galerkin/laminate_failure.md#validation) |
+| Damage of composite laminates with a fracture energy per mode (crack band) | 3D shell | steady | nonlinear (damage) | `laminate_crack_band` | Python only | no | [page](packages/galerkin/laminate_crack_band.md#validation) |
 | Frames and trusses: forces, modes and buckling | 3D beams | steady, modal | linear | `frame3d` | `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | yes | [page](packages/simcase/frame3d.md#validation) |
 | Topology optimization (minimum compliance) | 2D | steady | linear state | `topology_optimization` | Python only | no | [page](packages/galerkin/topology_optimization.md#validation) |
 | Topology optimization (minimum compliance) | 3D | steady | linear state | `topology_optimization3d` | `mechanics.topology3d` | yes | [page](packages/simcase/mechanics_topology3d.md#validation) |

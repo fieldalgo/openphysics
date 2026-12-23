@@ -74,11 +74,93 @@ starts too early there. `size_ratio` gives the largest size over the limit for e
 - `ultimate_load_factor` belongs to the largest load carried. It is `None` unless the path passed that load.
 - `load_carried` is the load factor. With prescribed values it is the force they need, over that of the undamaged
   shell at load factor 1.
-- The path ends with `"load_drop"` when the load has stayed below `end_load_ratio` (default 0.5) of its maximum for
-  10 `tooth_count` steps, or with `"collapse"`, `"no_failure"` or `"step_limit"`.
+- `end` says how the path ended and `end_reason` says why, in words. `"load_drop"`: the load stayed below
+  `end_load_ratio` (default 0.5) of its maximum for 10 `tooth_count` steps. `"collapse"`: almost no stiffness is left.
+  `"energy_balance"`: a step missed the balance of work and energy by more than 1e-6; it is dropped. The others are
+  `"no_failure"` and `"step_limit"`.
 - `dissipated_energy` is what the cracks take. `released_energy` is what the shell gives up at the drops. It is larger,
   because a weakened triangle stretches while its neighbours unload, and the difference shrinks with more teeth. A
   large difference asks for more teeth.
 - The path goes up and down with every tooth. The largest load sits on such a peak: from 5 to 40 teeth it moved by
   2.6 % in the case below. Check it with twice as many teeth.
 
+## Validation
+
+The criteria were fixed before results, except where a row says post hoc; "registered, not met" marks a criterion
+measured and reported, not asserted. Tests: `tests/galerkin/test_laminate_crack_band.py`. The material is IM7/8552 with
+the moduli, strengths and energies of P. P. Camanho, P. Maimí and C. G. Dávila, NASA 20070035071. That report gives no
+energy for matrix compression; 1.309 kJ/m² is an **assumption**, its shear energy over cos 53°, the first term of
+eq. 43 of Maimí et al., NASA 20060008658. D is the dissipated energy, G the given one, w t the area of a straight crack.
+
+**Two changes were made after first results.** Taking stress at the triangle's centre let a strip with a crack at
+45° to the mesh lines dissipate 58.7 G, so the mean square replaced it; the drilling stiffness still gave 7.5 G, so
+damaged triangles lose it. No criterion was changed.
+
+### The method
+
+| Case | Criterion | Result |
+|---|---|---|
+| One square cell, five modes, two sizes, two mesh orientations, 2 to 20 teeth | D = G V/l within 1e-5; peak stress is the strength within 1e-9 | 1e-13; 1e-15 |
+| Every run: work = strain energy + released energy | 1e-6 | 1e-9 or better |
+| Notched strip, (released − dissipated)/work with 5, 10, 20, 40 teeth | not negative, falling | 0.188, 0.099, 0.051, 0.027 |
+| Strip, weak row along the mesh lines, tension on matrix and on fibres, 0.5, 0.25, 0.125 mm | D/(G w t) within 2 % of 1 | 1.000 at all sizes |
+| Strip in shear with clamped ends, weak row along the mesh lines, 0.5 and 0.25 mm | D/(G w t) within 2 % of 1 | **registered, not met: 1.009, 1.756**; cracks open at the clamped corners |
+| Strip in pure shear (movement across it held), weak row along the mesh lines, 0.5 and 0.25 mm | D/(G w t) within 2 % of 1 | **registered, not met: 1.000, 1.023** |
+| Strip, weak row at 45° to the mesh lines, tension on fibres, 0.5 and 0.25 mm | D/(G w t) within 10 % of 1 | 1.030, 1.011 |
+| Strip, weak row at 45° to the mesh lines, tension on matrix, 0.5 and 0.25 mm | D/(G w t) within 10 % of 1 | **registered, not met: 1.119, 1.043** |
+| Strip in shear with clamped ends, weak row at 45° to the mesh lines, 0.5 and 0.25 mm | D/(G w t) within 10 % of 1 | **registered, not met: 1.92, 2.00** |
+| Strip in pure shear, weak row at 45° to the mesh lines, 0.5 and 0.25 mm | D/(G w t) within 10 % of 1 | **registered, not met: 6.37, 7.26**; the zigzag crack stretches the fibres, and the mesh locks |
+| [45] strip pulled along its length, 0.25 mm (reported) | — | D over G times the inclined crack's area: 2.06 with mesh lines along the strip, 1.41 with mesh lines along the fibres |
+| Notched strip ([90], 12 mm wide, 6 mm hole), 5, 10, 20, 40 teeth: last change of the peak load | 2 % | 1.2 % (13.74, 14.08, 13.94, 14.11 N) |
+| Notched strip, changes of the peak load from one tooth count to the next | falling | **registered, not met: 2.5, 1.0, 1.2 %** |
+| Notched strip, 0.38, 0.25, 0.125 mm: peak load, two finest | 3 % | 0.8 % (13.81, 13.94, 13.83 N). Ply discount: 13.81, 13.39, 12.97 N |
+| Notched strip, dissipated energy, change between 0.25 and 0.125 mm | 5 % | **registered, not met: 5.8 %** |
+| Notched strip, 0.125 mm, mesh turned by 45° (reported) | — | peak load 14.17 N |
+| Centre crack along the fibres of a [0] sheet: peak load, 0.25 and 0.125 mm | 3 % | 2.0 % |
+| Centre crack, peak load at 0.125 mm | linear elastic fracture mechanics within 10 % | **registered, not met: 1.106 times it**; falling with the mesh: 1.262, 1.128, 1.106 |
+| Clamped [0/90]s plate, 40 mm wide, 2 mm thick, under pressure, 0.59 and 0.5 mm: ultimate pressure | 5 % | 2.2 % (8.94, 8.74 MPa); the deflection there equals the thickness, too much for small displacements, so this tests the mesh and not the strength of such a plate |
+| Millimetres and megapascals against SI | 1e-9 | met |
+
+### Open holes, against tests
+
+[90/0/±45]3s IM7/8552 with a hole, pulled to failure, cooled by 155 K first, 10 teeth, element size at the hole as
+given. Measured strengths are those of NASA 20070035071: 555.7, 438.7 and 373.7 MPa. The criterion was 15 %.
+
+| Hole | Element | Calculated | Against the test |
+|---|---|---|---|
+| 2 mm | 0.4 mm | 582.9 MPa | +4.9 % |
+| 2 mm | 0.2 mm | 609.9 MPa | +9.8 % |
+| 2 mm | 0.1 mm (post hoc) | 581.8 MPa | +4.7 % |
+| 2 mm, mesh turned by 45° | 0.2 mm | 592.8 MPa | +6.7 % |
+| 6 mm | 0.4 mm | 534.6 MPa | **registered, not met: +21.9 %** |
+| 6 mm | 0.2 mm | 521.9 MPa | **registered, not met: +19.0 %** |
+| 10 mm | 0.4 mm | 476.8 MPa | **registered, not met: +27.6 %** |
+
+- **The size effect is too weak.** The strength falls with the hole, as it should, but the 10 mm coupon keeps 0.818 of
+  the 2 mm strength where the tests keep 0.672: **registered, not met: 0.818 (0.672 ± 0.05)**. The error grows with the
+  hole and is on the unsafe side. Do not use this method for the strength of a laminate with larger holes without tests
+  of your own. The cause is not established; delamination is not modelled.
+- **It is not converged at 0.4 mm.** At 2 mm the strength moves up and down by 5 % as the mesh is refined, without a
+  trend.
+- The 2 mm hole had been predicted to miss, because linear softening is known to overestimate small holes. It is the
+  only one that is met.
+- The coupons need `oversized_facets="lower_strength"`: matrix strengths were lowered in every triangle of the 0.4 mm
+  meshes. Changing the matrix strengths by +20 % and −20 % gave 622.9 and 601.1 MPa against 609.9 (2 mm hole, 0.2 mm).
+- Some triangles failed in matrix compression, so the assumed energy takes part.
+- Without a hole: 751.1 MPa against the measured 845.1 MPa (reported).
+
+Eleven deliberate errors in the code, such as a crack size taken along the crack, were each caught by a test; two of
+them only after a test was added.
+
+## Limits
+
+- **Mesh lines must follow the fibres wherever a ply may split along them.** Across the mesh lines a shear crack costs
+  up to seven times its energy, and with several fibre directions one mesh cannot follow them all.
+- No delamination: plies crack independently and stay bonded.
+- A closed crack does not regain its stiffness. Cracks run along or across the fibres only.
+- The mix of tension and shear energy is fixed when a crack starts.
+- Small displacements; one load factor, with temperatures held.
+- Triangles must be below the size limit above, or their strength is lowered.
+- Cost: every tooth is a step. The 2 mm hole took 1.5 minutes at 0.4 mm and 33 minutes at 0.1 mm, the 10 mm hole
+  111 minutes at 0.4 mm and the plate under pressure 128 minutes at 0.5 mm, on one thread.
+- NumPy numbers only.
