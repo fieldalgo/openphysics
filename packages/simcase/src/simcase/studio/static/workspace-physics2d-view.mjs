@@ -66,13 +66,13 @@ export function profileSvg(pr,{width=360,height=190,units={pressure:'Pa',gap:'m'
  const lo=Math.min(0,...ps),hi=Math.max(...ps,0),g=pts.map(p=>p.gap),glo=Math.min(...g),ghi=Math.max(...g),bottom=height-40;
  const x=v=>44+(width-94)*(s1>0?v/s1:0.5),y=v=>10+(bottom-16)*(hi>lo?(hi-v)/(hi-lo):0.5),yg=v=>10+(bottom-16)*(ghi>glo?(ghi-v)/(ghi-glo):0.5);
  const line=(c,key,yy,style)=>`<polyline data-p2d-profile-${key} fill="none" ${style} points="${c.points.map(p=>`${x(p.s).toFixed(1)},${yy(p[key]).toFixed(1)}`).join(' ')}"/>`;
- const label=`${pr.name}: ${words('profile_max',{value:sig(pr.maxPressure),unit:units.pressure})}; ${pr.chains.length} chain(s)`;
+ const label=`${pr.name}: ${words('profile_max',{value:sig(pr.maxPressure),unit:units.pressure})}; ${words('profile_chains',{n:pr.chains.length})}`;
  return `<svg class="p2d-history p2d-profile" data-p2d-profile="${esc(pr.name)}" data-p2d-chains="${pr.chains.length}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}">`+
   pr.chains.map(c=>line(c,'pressure',y,'stroke="#2f5f9e" stroke-width="1.5"')+(pr.friction?line(c,'traction',y,'stroke="#3c7d3a" stroke-width="1.25" stroke-dasharray="4 2"'):'')+
    line(c,'gap',yg,'stroke="#6b7280" stroke-width="1" stroke-dasharray="1 2"')+c.points.map(p=>markSvg(p.mark,x(p.s),y(p.pressure))).join('')).join('')+
   [hi,lo].map(v=>`<text x="2" y="${(y(v)+4).toFixed(1)}" font-size="10">${sig(v,3)}</text>`).join('')+
   [ghi,glo].map(v=>`<text x="${width-48}" y="${(yg(v)+4).toFixed(1)}" font-size="10" fill="#6b7280">${sig(v,3)}</text>`).join('')+
-  `<text x="${width/2}" y="${height-24}" font-size="10" text-anchor="middle">${esc(`s (m), 0 to ${sig(s1,3)}; ${W.profile_pressure}${pr.friction?`, ${W.profile_traction} (dashed)`:''} (${units.pressure}); ${W.profile_gap} (${units.gap}, right, dotted)`)}</text>`+
+  `<text x="${width/2}" y="${height-24}" font-size="10" text-anchor="middle">${esc(`${words('profile_axis',{s:sig(s1,3)})}; ${W.profile_pressure}${pr.friction?`, ${W.profile_traction} (${W.profile_dashed})`:''} (${units.pressure}); ${W.profile_gap} (${units.gap}, ${W.profile_right})`)}</text>`+
   `<text x="44" y="${height-6}" font-size="10" data-p2d-profile-max>${esc(words('profile_max',{value:sig(pr.maxPressure),unit:units.pressure}))}</text></svg>`;
 }
 
@@ -135,8 +135,8 @@ export function createPhysics2dView(ctx){
   selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',
   asking=false,   // S9: the cost confirmation is showing
   opened=0,   // the open document's token (S0): open() moves it on; a run or check answer for an earlier token is dropped
-  dropping=null,
-  deform={whole:null,s:null};   // S10: the deformation scale the reader set, for the record it was set on   // the cancel of a run left behind by open(), which a new run waits for (one run at a time)
+  dropping=null,   // the cancel of a run left behind by open(), which a new run waits for (one run at a time)
+  deform={whole:null,s:null};   // S10: the deformation scale the reader set, for the record it was set on
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
  const adapter=()=>doc?adapterFor(doc):adapters()[0];
  async function loadExamples(){
