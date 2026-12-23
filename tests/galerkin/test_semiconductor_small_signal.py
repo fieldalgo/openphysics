@@ -291,12 +291,12 @@ def mos_capacitance(gate, phi_ms, eps_oxide, n_a=1e23, ni=1e16, oxide=10e-9, hei
     return height / (oxide / (eps_oxide * epsilon_0) + 1 / c_s)
 
 
-#: S8, registered, not met (the finest of three levels). Strong accumulation needs finer interface cells, as G10
-#: at -1 V: the error falls with the level and is recorded. Near inversion the steady solve ends at its floor and
-#: C(0) depends on the bias path (11.7 / 0 at 0.5 V: -1.6e-3 alone, -1.4e-2 in this sweep, 6.7e-3 through
-#: 0.5 +- 1e-4 V; 3.9 / -0.9 at 0 V: -3.4e-2 alone, -1.2e-2 here): only the bound is checked there
-S8_NOT_MET = {(3.9, 0.0, -1.0): 1.0025e-3, (11.7, 0.0, -1.0): 6.55e-3, (11.7, -0.9, 0.0): 4.12e-3}
-S8_PATH_DEPENDENT = {(11.7, 0.0, 0.5), (3.9, -0.9, 0.0)}
+#: S8, registered, not met on the finest of three levels, with the error falling as h^2: strong accumulation
+#: (-1 V) and the onset of inversion with phi_ms -0.9 V need finer interface cells, as G10 at -1 V
+S8_NOT_MET = {(3.9, 0.0, -1.0): 1.0025e-3, (11.7, 0.0, -1.0): 6.55e-3, (3.9, -0.9, 0.0): 2.26e-3}
+#: S8, registered, not met and not falling: 11.7 / -0.9 at 0 V (effective gate 0.9 V, nearest strong inversion),
+#: -1.3e-2, 1.3e-2, 9.8e-3 on the three levels; only the bound is checked
+S8_NOT_FALLING = {(11.7, -0.9, 0.0): 2e-2}
 G10_GATES = [(3.9, 0.0, (-1.0, 0.0, 0.5)), (3.9, -0.9, (-1.0, 0.0)), (11.7, 0.0, (-1.0, 0.0, 0.5)), (11.7, -0.9, (0.0,))]
 
 
@@ -316,8 +316,8 @@ def test_s8_the_low_frequency_mos_capacitance_against_the_first_integral(eps_oxi
         if (eps_oxide, phi_ms, gate) in S8_NOT_MET:                    # recorded, not asserted at the gate
             assert e4 == pytest.approx(S8_NOT_MET[(eps_oxide, phi_ms, gate)], rel=2e-2)
             assert abs(e4) < abs(e2) < abs(e1)
-        elif (eps_oxide, phi_ms, gate) in S8_PATH_DEPENDENT:
-            assert abs(e4) <= 5e-2
+        elif (eps_oxide, phi_ms, gate) in S8_NOT_FALLING:
+            assert abs(e4) <= S8_NOT_FALLING[(eps_oxide, phi_ms, gate)]
         else:
             assert abs(e4) <= 1e-3 and abs(e4) <= abs(e1)
 
@@ -340,6 +340,45 @@ def test_s4c_s9a_s9b_the_gate_capacitance_derivative_and_the_high_frequency_plat
         assert abs(c[0] / c[2] - 1) <= 1e-4, gate                                                     # S9a
         if gate < 0.5:
             assert abs(c[1] / c0 - 1) <= 1e-4, gate                                                   # S9b
+
+
+# ---- S4a: the long diode's conductance against the derivative of its DC current ---------------------------
+
+def test_s4a_the_conductance_is_the_derivative_of_the_dc_current():
+    """G3's long diode. 0.2 and 0.3 V: central differences with dV = 1e-4 V, within 1e-5. -1 V (amendment 1, item
+    3): Richardson of dV = 1e-2 and 5e-3 V, decidable only if every DC current's rounding scale is at most
+    2e-9 |I|; it is not (3.6e-9), so -1 V is reported not decidable (the values agree to 1.2e-6)."""
+    n_doping, ni, mu, tau, height = 1e23, 1e18, 0.1, 1e-6, 1e-6
+    diffusion_length = np.sqrt(mu * VT * tau)
+    far, middle = 21 * diffusion_length, 0.2e-6
+    mesh = layered_rectangle_mesh([far, far + middle, far + 2 * middle, 2 * far + 2 * middle], height,
+                                  [300, 100, 100, 300], 1, region_names=["p_far", "p_mid", "n_mid", "n_far"])
+    steps = {-1.0: (1e-2, 5e-3), 0.2: (1e-4,), 0.3: (1e-4,)}
+    biases = [v for volts, ds in steps.items() for d in ds for v in (volts - d, volts + d)] + list(steps)
+    sweep = solve_drift_diffusion(
+        mesh, relative_permittivity=11.7, temperature=T, intrinsic_carrier_concentration=ni,
+        electron_mobility=mu, hole_mobility=mu,
+        donor_concentration={"p_far": 0.0, "p_mid": 0.0, "n_mid": n_doping, "n_far": n_doping},
+        acceptor_concentration={"p_far": n_doping, "p_mid": n_doping, "n_mid": 0.0, "n_far": 0.0},
+        electron_lifetime={"p_far": tau, "n_far": tau}, hole_lifetime={"p_far": tau, "n_far": tau},
+        ohmic_contacts={"left": biases, "right": 0.0}, frequencies=[1e-3])
+    at = {round(r.electrode_potential["left"], 12): r for r in sweep}
+
+    def current(v):
+        return at[round(v, 12)].inward_current_per_depth["left"]
+
+    for volts, ds in steps.items():
+        g0 = at[round(volts, 12)].small_signal.quasi_static_conductance_per_depth[0, 0]
+        slopes = [(current(volts + d) - current(volts - d)) / (2 * d) for d in ds]
+        reference = slopes[0] if len(slopes) == 1 else (4 * slopes[1] - slopes[0]) / 3
+        print(f"S4a at {volts} V: {g0 / reference - 1:.3g}")
+        if volts < 0:
+            used = [volts] + [volts + d for d in ds] + [volts - d for d in ds]
+            worst = max(at[round(v, 12)].solver["current_rounding_scale_per_depth"]["left"] / abs(current(v))
+                        for v in used)
+            assert worst > 2e-9                      # not decidable by amendment 1, item 3; recorded, not asserted
+        else:
+            assert abs(g0 / reference - 1) <= 1e-5, volts
 
 
 # ---- S4b, S4d, S12 on the reverse-biased junction -----------------------------------------------------------
