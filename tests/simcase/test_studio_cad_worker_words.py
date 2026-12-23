@@ -1,0 +1,38 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""What the server says when it has no CAD worker, or one of another release: CAD_WORKER ``missing`` names what to install
+(the openphysics-cad-worker wheel, or OPENPHYSICS_CAD_WORKER), and CAD_VERSION ``worker`` gives both sides' protocol and
+kernel commit, so that neither reads as a fault of the document. A stand-in worker answers with another protocol; no real
+worker is needed.
+"""
+import json
+import stat
+import sys
+
+from simcase.studio import cad_replay
+
+DOC = {"format": "openphysics-cad", "version": 16, "name": "empty", "unit": "mm", "next_id": 1, "files": [],
+       "workplanes": [], "commands": [], "materials": [], "bodies": [], "interfaces": [], "conditions": [], "studies": []}
+
+
+def test_no_worker_says_what_to_install(monkeypatch):
+    monkeypatch.setattr(cad_replay, "worker_path", lambda: None)
+    reply = cad_replay.replay(DOC)
+    assert (reply["ok"], reply["code"], reply["params"]) == (False, "CAD_WORKER", {"reason": "missing"})
+    assert reply["refused"] == "The CAD worker is not installed on this Studio server. " + cad_replay.WORKER_INSTALL
+    assert "openphysics-cad-worker" in reply["refused"] and "OPENPHYSICS_CAD_WORKER" in reply["refused"]
+
+
+def test_a_worker_of_another_release_gives_both_sides(monkeypatch, tmp_path):
+    stand_in = tmp_path / "worker"
+    reply = {"ok": True, "protocol": 3, "kernel_commit": "0123456789abcdef0123", "stage": "empty"}
+    stand_in.write_text(f"#!{sys.executable}\nimport sys\nsys.stdin.read()\nprint({json.dumps(json.dumps(reply))})\n")
+    stand_in.chmod(stand_in.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setattr(cad_replay, "worker_path", lambda: str(stand_in))
+    got = cad_replay.replay(DOC)
+    assert (got["ok"], got["code"]) == (False, "CAD_VERSION")
+    assert got["params"] == {"reason": "worker", "protocol": 3, "kernel": "0123456789abcdef0123",
+                             "expected_protocol": cad_replay.reply_protocol(DOC), "expected_kernel": cad_replay.REVISION}
+    assert "it answers protocol 3 and kernel 0123456789ab" in got["refused"]
+    assert f"this server needs protocol {cad_replay.reply_protocol(DOC)} and kernel {cad_replay.REVISION[:12]}" in got["refused"]
+    assert got["refused"].endswith(cad_replay.WORKER_INSTALL)
