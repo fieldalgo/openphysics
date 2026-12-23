@@ -75,7 +75,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Stress intensity factors of a crack in a box (`mechanics.crack3d`)](../packages/simcase/mechanics_crack3d.md):
   a surface, embedded or full-width crack in a box; the run makes the mesh
 - [Fatigue life of a crack in a box (`results.crack_growth`)](../packages/simcase/crack_life.md):
-  Paris law over K solved at several lengths of a full-width or circular crack
+  Paris law over K solved at several sizes of a full-width, circular or surface crack
 - [Effective properties of periodic unit cells (`mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d`)](../packages/simcase/homogenization.md):
   effective stiffness or conductivity of one `2d` or `3d` cell of material regions, whole or mirrored from its quarter or octant
 - [Harmonic response of a supported 3D component (`mechanics.harmonic3d`)](../packages/simcase/mechanics_harmonic3d.md):

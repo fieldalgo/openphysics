@@ -24,7 +24,7 @@ def grown(doc, final="0.6 m", count=3, load=(0, 1), periodic=True, law=LAW, **co
     data = copy.deepcopy(doc.data)
     data["materials"]["steel"].update({**law, **constants})
     data["results"] = {"crack_growth": {"final_crack_length": final, "crack_length_count": count,
-                                        "load_factor": list(load), "periodic": periodic}}
+                                        "load_factor": load if isinstance(load, dict) else list(load), "periodic": periodic}}
     return Document.from_dict(data)
 
 
@@ -63,7 +63,7 @@ def test_the_table_is_separate_documents_and_the_life_the_engine_call(grew, tabl
     assert g.element_size == pytest.approx(0.1 * (1 - a) / 0.5, rel=1e-14)
     for i, r in enumerate(runs):
         k, y = r.front.opening_stress_intensity_factor[0], r.front.position[:, 1]
-        assert g.mean_stress_intensity_factor[i] == crack_life.mean_opening(r.front, np.zeros(len(k), bool))[0]
+        assert g.mean_stress_intensity_factor[i] == crack_life.mean_opening(r.front)[0]
         assert g.mean_stress_intensity_factor[i] == pytest.approx(
             np.sum((k[1:] + k[:-1]) / 2 * np.abs(np.diff(y))) / 0.2, rel=1e-13)
         assert g.largest_stress_intensity_factor[i] == k.max()
@@ -147,14 +147,14 @@ def test_the_history(life_of):
     assert life_of(load=(-3, 1)).life.repeats_to_end == full
     assert life_of(load=(0, 1), periodic=False).life.repeats_to_end == pytest.approx(2 * full, rel=1e-12)
     assert life_of(load=(0, 2)).life.repeats_to_end == pytest.approx(full / 8, rel=1e-12)
+    assert life_of(load={"values": [0, 1, 0, 1, 0, 1]}).life.repeats_to_end == pytest.approx(full / 3, rel=1e-12)
+    refused(lambda: grown(strip(), load=(0, 1, 0, 1)), "E-VALUE-FORM", "load_factor", "{'values': [...]}")
     assert life_of(load=(0.5, 1)).life.repeats_to_end == pytest.approx(8 * full, rel=1e-12)
 
 
 # ---- L6: what one length does not describe ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("make, code, path, words", [
-    (lambda: grown(surface(), "1.2 m"), "E-CONTRACT", HERE, ("surface crack", "Without results.crack_growth")),
-    (lambda: grown(surface(c=1.0), "1.2 m"), "E-CONTRACT", HERE, ("surface crack", "Without results.crack_growth")),
     (lambda: grown(strip(), "0.4 m"), "E-DOMAIN", "final_crack_length", ("above the crack's own length",)),
     (lambda: grown(strip(), "0.5 m"), "E-DOMAIN", "final_crack_length", ("above the crack's own length",)),
     (lambda: grown(strip(), "1.1 m"), "E-DOMAIN", "final_crack_length", ("the box does not take",)),
@@ -230,7 +230,7 @@ def test_ends_at_a_free_surface_are_left_out():
     del data["physics"]["crack"]["supports"]
     free = run(Document.from_dict(data), verbose=False).front
     k, y = free.opening_stress_intensity_factor[0], free.position[:, 1]
-    mean, used = crack_life.mean_opening(free, np.isnan(k))
+    mean, used = crack_life.mean_opening(free)
     assert np.isnan(k[[0, -1]]).all() and used.tolist() == [False] * 2 + [True] * (len(k) - 4) + [False] * 2
     inner = slice(2, -2)
     assert mean == pytest.approx(np.sum((k[inner][1:] + k[inner][:-1]) / 2 * np.diff(y[inner]))

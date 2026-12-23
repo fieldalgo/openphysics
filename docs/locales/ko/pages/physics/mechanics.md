@@ -67,7 +67,7 @@
 - [상자 안 균열의 응력 확대 계수(`mechanics.crack3d`)](../packages/simcase/mechanics_crack3d.md):
   상자 안의 표면, 묻힌, 폭 전체 균열. 메시는 실행이 만듭니다
 - [상자 안 균열의 피로 수명(`results.crack_growth`)](../packages/simcase/crack_life.md):
-  폭 전체나 원형 균열의 여러 길이에서 푼 K에 Paris 법칙을 적분
+  폭 전체, 원형, 표면 균열의 여러 크기에서 푼 K에 Paris 법칙을 적분
 - [주기 단위 셀의 유효 물성(`mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d`)](../packages/simcase/homogenization.md):
   재료 영역의 `2d`·`3d` 셀 하나의 유효 강성 또는 열전도도, 전체 셀 또는 거울 복사한 1/4·1/8 셀
 - [지지된 3D 구성 요소의 조화 응답(`mechanics.harmonic3d`)](../packages/simcase/mechanics_harmonic3d.md):
