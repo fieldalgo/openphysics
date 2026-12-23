@@ -63,12 +63,12 @@ class TransientBuoyantFlowConvergenceError(RuntimeError):
     step (at its start, then after each Newton solve). ``partial`` is the TransientBuoyantFlowResult of the levels
     computed before it (time[:time_index]; its fields as field_interval asked and its last two levels), or None."""
 
-    def __init__(self, message, time_index, *, time, history, partial=None):
+    def __init__(self, message, time_index, *, time, history):
         refuse_text("time", time)
         super().__init__(message)
         self.time_index, self.time = int(time_index), float(time)
         self.history = tuple(float(r) for r in history)
-        self.partial = partial
+        self.partial = None                            # set by the stepper when levels were computed
 
 
 @dataclass(frozen=True)
