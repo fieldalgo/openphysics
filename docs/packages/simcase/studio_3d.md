@@ -995,7 +995,8 @@ limits are those of [3D explicit dynamics](mechanics_explicit3d.md).
   energy warning adds the kind's sentence: lower `contact_step_limit` to 0.35 or 0.25. A line says that the absence of these
   warnings is not accuracy: they check the energy balance and the penetration only.
 - **A run that stops.** `E-SOLVE-STOPPED` (an inverted element) is an error that keeps nothing; its banner gives
-  the kind's words, with the time reached and the element.
+  the kind's words, with the time reached and the element. After the model is edited, the page says that an earlier
+  version stopped instead of showing the banner as the model's.
 - **Held runs.** A finished run counts against the server's 512 MiB of held stepped runs; the oldest is freed
   first.
 - **Identity with the engine.** The arrays of the solve child (time, interpolated, u, v, the contact force) equal

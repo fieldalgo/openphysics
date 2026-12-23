@@ -23,7 +23,8 @@
 //  X8  the English and Korean words have equal key sets, the Korean entries in Hangul;
 //  X9  the colour bar names each field of the run and its unit (the contact force in N), never a temperature in K;
 //  X10 a cut answer of a field takes the server's unit (|v| in m/s), not a temperature's;
-//  X11 the output a run shows is the one chosen for it only while that is one of its own; else its last.
+//  X11 the output a run shows is the one chosen for it only while that is one of its own; else its last;
+//  X12 a stop is shown as current only while the document is the one that ran; after an edit it is an earlier one's.
 const {test,before}=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
@@ -211,4 +212,12 @@ test('X11: the output a run shows is the one chosen for it only while it is one 
  // another model's index (26 of a run with fewer outputs), a negative one and a non-integer are not this run's
  for(const k of [last+1,26+last,-1,1.5,NaN])assert.equal(X.shownOutput(new Map([[0,k]]),0,r),last,String(k));
  assert.equal(X.shownOutput(new Map([[1,2]]),0,r),last);
+});
+
+test('X12: a stop is current only while the document is the one that ran; after an edit it is an earlier one\'s',()=>{
+ const f={code:'E-SOLVE-STOPPED',message:'the run stopped at t = 1 ms: element 4 inverted'};
+ assert.deepEqual(X.stopNotice(f,true),{current:'The run stopped: the run stopped at t = 1 ms: element 4 inverted',earlier:null});
+ assert.deepEqual(X.stopNotice(f,false),{current:null,earlier:'An earlier version of this model stopped; the model has been edited since: the run stopped at t = 1 ms: element 4 inverted'});
+ assert.deepEqual(X.stopNotice({code:'E-CONTRACT',message:'x'},true),{current:null,earlier:null});
+ assert.deepEqual(X.stopNotice(null,false),{current:null,earlier:null});
 });
