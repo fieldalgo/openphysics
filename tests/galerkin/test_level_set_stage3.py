@@ -147,3 +147,14 @@ def test_continuation_hook_continues_a_run_with_bdf2():
     ls.CONTINUATION["previous_velocity"] = np.zeros((3, 2))
     with pytest.raises(ValueError, match="previous_velocity must be finite"):
         ls.solve_two_phase_flow(mesh, time=t[:2], initial_level_set=c.oscillation_drop, **kw)
+
+
+def test_band_wider_than_the_drop_warns():
+    coarse = c.crossed_mesh(20, 20, 2.0, 2.0)          # 3 eps = 0.45 > R = 0.25
+    with pytest.warns(RuntimeWarning, match="sensitive to rounding"):
+        ls.redistance_level_set(coarse, level_set=_circle, redistancing="p2_closest")
+    fine = c.crossed_mesh(80, 80, 2.0, 2.0)            # 3 eps = 0.1125 < R
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        ls.redistance_level_set(fine, level_set=_circle, redistancing="p2_closest")
