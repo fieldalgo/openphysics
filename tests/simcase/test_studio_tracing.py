@@ -31,7 +31,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import simcase
-from simcase import Document, run
+from simcase import Document, run, tracing3d
 from simcase.studio import app, tracing_runs
 
 try:
@@ -158,6 +158,10 @@ def both(client, name):
         doc = two_releases() if name == "two_releases" else shipped(name)
         _DONE[name] = (doc, *route(client, doc), direct(doc))
     return _DONE[name]
+
+
+def test_the_page_runs_every_tracing_type():
+    assert tracing_runs.TYPES == tuple(tracing3d.TYPES)
 
 
 def test_the_page_offers_the_shipped_example_documents():
