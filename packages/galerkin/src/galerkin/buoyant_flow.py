@@ -87,8 +87,8 @@ class BuoyantFlowResult(ResultSurface):
     whole boundary: its pressure then has zero mean over the part, a zero of its own). temperature (N + E,) K at the P2 dofs of ``mesh`` (nodes, then
     the midpoints of ``edges``) and ``heat``, the galerkin.conjugate_heat result for the converged velocity, with
     its heat rates per dof and per tag. relative_energy_balance: |heat in - enthalpy out| over the largest term
-    (heat in = generated + prescribed-temperature reactions - outward flux - outward convection; Taylor–Hood's
-    discrete divergence makes it nonzero). newton_residuals: the normalized residual after every Newton step of
+    (heat in = generated + prescribed-temperature reactions - outward flux - outward convection; the terms include
+    the gross enthalpy flow through the boundary; Taylor–Hood's discrete divergence makes it nonzero). newton_residuals: the normalized residual after every Newton step of
     the last continuation step; continuation: one entry per step tried, (fraction of g, Newton iterations,
     final residual, converged); continuation_requested: the step limit asked for. rayleigh_number: the estimate
     g beta dT L^3 / (nu alpha) per fluid region (dT the region's temperature range, L its extent along g);
@@ -698,6 +698,17 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
         refuse_tagged_text(name, value)
     if not isinstance(mesh, Mesh) or mesh.regions is None or mesh.region_names is None:
         raise ValueError("mesh must be a galerkin.mesh.Mesh with named regions")
+    for name, value, what in (("prescribed_velocity", prescribed_velocity, "velocities (m/s)"),
+                              ("traction", traction, "tractions (Pa)"),
+                              ("prescribed_temperature", prescribed_temperature, "temperatures (K)"),
+                              ("inward_heat_flux", inward_heat_flux, "inward heat fluxes (W/m^2)"),
+                              ("convection", convection, "(heat_transfer_coefficient, ambient_temperature) pairs")):
+        if value is not None and not isinstance(value, Mapping):
+            raise ValueError(f"{name} must map boundary tags to {what}, such as {{'left': ...}}; got "
+                             f"{type(value).__name__}")
+    _refuse_two_conditions("prescribed_velocity", prescribed_velocity, "traction", traction)
+    for other, value in (("inward_heat_flux", inward_heat_flux), ("convection", convection)):
+        _refuse_two_conditions("prescribed_temperature", prescribed_temperature, other, value)
     if not isinstance(stabilization, str) or stabilization not in ("supg", "none"):
         raise ValueError('stabilization must be "supg" or "none"')
     if prescribed_temperature is None:
@@ -764,6 +775,13 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
     return _result(system, u, pressure, temperature, history, path, steps_limit)
 
 
+def _refuse_two_conditions(first, a, second, b):
+    """A boundary tag in both ``first`` and ``second`` would get two conditions; only string tags are compared."""
+    both = sorted(t for t in (a or {}) if isinstance(t, str) and t in (b or {}))
+    if both:
+        raise ValueError(f"boundary tag(s) {both} are in both {first} and {second}: give each boundary one condition")
+
+
 def _result(system, u, pressure, temperature, history, path, steps_limit):
     mesh = system.mesh
     whole = system.P @ u
@@ -778,8 +796,11 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
     conv = 0.0 if heat.outward_convective_heat_rate_per_depth is None else float(
         np.sum(heat.outward_convective_heat_rate_per_depth))
     outflow = float(heat.exterior_enthalpy_outflow_per_depth)
+    # the scale also holds the gross enthalpy flow through the boundary (half the sum of |int rho_c T u . n| per tag),
+    # so a through-flow whose net enthalpy flow is round-off is not measured against round-off
+    gross = sum(abs(float(v)) for v in heat.outward_enthalpy_flow_per_depth.values()) / 2
     terms = [gen, reaction, flux, conv, outflow,
-             float(np.sum(np.abs(heat.reaction_heat_rate_per_depth))) / 2]
+             float(np.sum(np.abs(heat.reaction_heat_rate_per_depth))) / 2, gross]
     balance = abs(gen + reaction - flux - conv - outflow) / max(max(abs(x) for x in terms), np.finfo(float).tiny)
     warnings, rayleigh = _warnings(system, np.asarray(heat.temperature), velocity_whole)
     velocity, pressure, velocity_edges = system.to_fluid(u, pressure)
