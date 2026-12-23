@@ -48,14 +48,14 @@ BUILTIN = {
     "porous2d": {"flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"},
     "frame3d": {"mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"},
     "structural_dynamics3d": {"mechanics.response_spectrum3d", "mechanics.random_vibration3d"},
+    "thermal.conjugate3d": {"thermal.conjugate3d"},
+    "transient_flow": {"flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d"},
+    "semiconductor2d": {"semiconductor.steady2d"},
+    "thermal.conjugate2d": {"thermal.conjugate2d"},
     "homogenization": {"mechanics.homogenization2d", "mechanics.homogenization3d",
                        "thermal.homogenization2d", "thermal.homogenization3d"},
     "topology2d": {"mechanics.topology2d"},
     "thermoelectric3d": {"thermoelectric.steady3d", "thermoelectric.transient3d"},
-    "thermal.conjugate2d": {"thermal.conjugate2d"},
-    "thermal.conjugate3d": {"thermal.conjugate3d"},
-    "transient_flow": {"flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d"},
-    "semiconductor2d": {"semiconductor.steady2d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -125,18 +125,14 @@ def test_stage_refusals_keep_their_messages():
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
         "electric_joule", "mechanics", "thermal.transient2d", "thermal.steady2d", "thermal.steady3d",
-        "thermal.transient3d", "joule3d",
-        "mechanics.thermoelastic3d", "mechanics3d", "em.driven3d", "em.eddy_current_axisymmetric",
-        "em.tm0_axisymmetric", "flow2d",
-        "mechanics.transient_thermoelastic3d", "piezoelectric3d", "em.electrostatics2d",
-        "em.magnetostatics2d", "acoustics3d",
-        "flow3d", "em.electrostatics3d", "mechanics_nonlinear3d", "em_induction_heating3d",
-        "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell",
-        "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d", "porous2d",
-        "frame3d", "structural_dynamics3d", "homogenization", "topology2d", "thermoelectric3d",
-        "thermal.conjugate2d", "thermal.conjugate3d",
-        "transient_flow",
-        "semiconductor2d"]
+        "thermal.transient3d", "joule3d", "mechanics.thermoelastic3d", "mechanics3d", "em.driven3d",
+        "em.eddy_current_axisymmetric", "em.tm0_axisymmetric", "flow2d", "mechanics.transient_thermoelastic3d",
+        "piezoelectric3d", "em.electrostatics2d", "em.magnetostatics2d", "acoustics3d", "flow3d",
+        "em.electrostatics3d", "mechanics_nonlinear3d", "em_induction_heating3d", "piezoelectric_dynamic3d",
+        "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell", "rotating_machine2d",
+        "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d", "structural_dynamics3d",
+        "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "homogenization",
+        "topology2d", "thermoelectric3d"]
 
 
 @pytest.mark.parametrize("types, kind", [

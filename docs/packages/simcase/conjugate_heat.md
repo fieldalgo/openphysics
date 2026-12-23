@@ -66,7 +66,8 @@ one solid region.
 
 Every fluid face without a `flow.prescribed_velocity` or a `flow.traction` is a no-slip wall; the fluid–solid
 interface is always no-slip (the name `interface` is reserved). Every outer face without a heat condition is
-insulated. The flow's corner rule is the flow kinds' (a fluid element with all its vertices on walls is split).
+insulated. The flow's corner rule is the flow kinds' (a fluid element with all its vertices on walls is split;
+an inlet edge beside a wall carries the flow rate it prescribes, in 2D).
 
 A boundary through which fluid enters needs a `prescribed_temperature`; a document whose inlet has none is refused
 before meshing (`E-CONTRACT` at `physics.<n>.prescribed_temperature`, naming the boundary). If the solved flow also
@@ -130,7 +131,8 @@ Couette flow is driven by end tractions ∓μU/H). The error is the largest devi
 | K4 | `relative_energy_balance`, the closed forms (2D at 1, 0.5, 0.25 mm; 3D at 1.5, 0.75 mm), P1 and P2 | P1 ≤ 1e-6; P2 ≤ 1e-3 on the finest mesh | ≤ 6.3e-14 |
 | K4 | `relative_energy_balance`, 2D example at 0.125 mm (P2) | ≤ 1e-3 | 1.10e-4 |
 | K4 | `relative_energy_balance`, 3D example at 0.4 mm (P2), the finest of its registered ladder | ≤ 1e-3 | 5.25e-3: registered, not met |
-| K5 | 2D example at 0.5, 0.25, 0.125 mm: the chip's largest temperature rise and the outlet mixing-cup rise | successive differences shrink by a ratio ≥ 2 | rise 4.6786, 4.6493, 4.6405 K (ratio 3.31); mixing cup 0.5102, 0.4897, 0.4835 K (ratio 3.25) |
+| K5 | 2D example at 0.5, 0.25, 0.125 mm: the outlet mixing-cup rise | successive differences shrink by a ratio ≥ 2 | 0.4896, 0.4796, 0.4784 K (ratio 8.63) |
+| K5 | 2D example at 0.5, 0.25, 0.125 mm: the chip's largest temperature rise | ratio ≥ 2 | 4.6143, 4.6176, 4.6247 K (ratio 0.47): registered, not met since the inlet carries the flow rate it prescribes (see below) |
 | K5 | 3D example at 1.6, 0.8, 0.4 mm, the same two values | ratio ≥ 2 | rise 16.161, 14.812, 16.830 K (ratio 0.67); mixing cup 2.766, 2.022, 1.585 K (ratio 1.70): registered, not met |
 | K6 | refusals: each key beyond the limits, a fluid expansion coefficient, a temperature table, an inlet without a temperature, no fluid or no ρc, an axisymmetric component, plots, a 3D mesh above the temperature bound | code and path | all |
 | K6 | warnings: `W-CELL-PECLET-UNSTABILIZED`, `W-CELL-PECLET-P1-SUPG`, `W-BACKFLOW-TEMPERATURE` | raised where the case asks, not on the example | all three; backflow share 0.3 to 0.7 of the inflow |
@@ -154,7 +156,13 @@ Post hoc, after the 3D example missed K5 and K4: the same example at 0.8, 0.4 an
 is 2.23e-3 at 0.2 mm, still above 1e-3 (heat-rate identities 1.7e-12). These runs do not change the registered
 verdicts above.
 
-Why the K4, K5 and K7(a) items above fail, and what follows: the 1.6 mm level has under two
+The chip's rise of the 2D example met K5 (4.6786, 4.6493, 4.6405 K, ratio 3.31) while the inlet lost part of its flow
+in the elements beside the walls: 4.2 % at 0.5 mm, halved with h. That first-order loss set the differences. The inlet
+now carries the prescribed flow on every mesh, as in the 2D flow kinds, and the outlet's rise is much closer to its
+limit. What is left in the chip's rise is small and not yet in its asymptotic range at 0.5 mm: at 0.0625 mm (post hoc)
+it is 4.6289 K, so 0.25 mm is within 0.3 % of it. The last two differences, 0.0071 and 0.0042 K, have the ratio 1.68.
+
+Why the other K4, K5 and K7(a) items above fail, and what follows: the 1.6 mm level has under two
 elements across the 2 mm duct, too coarse for the flow, and the P2 balance follows the flow's discrete divergence,
 which shrinks slowly with h. Judge a 3D result by its energy balance and a second, finer mesh. The kind reads ρc only
 for fluid regions and u = 0 in a solid, so injection (a) changes nothing that a check could see; no check is added
@@ -163,6 +171,7 @@ for it.
 ## Limitations
 
 - Constant properties, laminar flow, no buoyancy, steady, one way: the flow does not see the temperature.
+- The chip's rise of the 2D example changes by 0.15 % per halving of the mesh, without the registered ratio (K5).
 - The 3D example does not converge in its registered ladder (K5) and its energy balance at 0.4 mm is 5.25e-3
   (K4). The 2 mm duct with 1.6 mm elements is too coarse to resolve the flow, and the balance follows the P2 flow's
   discrete divergence. Use the balance and a second mesh to judge a 3D result.

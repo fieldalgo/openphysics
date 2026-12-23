@@ -184,20 +184,20 @@ def test_a_fake_provider_adds_a_kind_a_document_runs_on(fresh):
     assert (echo.status, echo.version, echo.distribution, echo.kinds) == ("available", "1.0", "test-echo-dist",
                                                                           ("test.echo",))
     assert [k.name for k in registry.kinds()] == ["electric_joule", "mechanics", "thermal.transient2d",
-                                                  "thermal.steady2d", "thermal.steady3d", "thermal.transient3d", "joule3d", "mechanics.thermoelastic3d",
-                                                  "mechanics3d", "em.cavity3d", "em.driven3d",
-                                                  "em.eddy_current_axisymmetric", "em.tm0_axisymmetric",
-                                                  "flow2d", "mechanics.transient_thermoelastic3d", "piezoelectric3d", "em.electrostatics2d",
-                                                  "em.magnetostatics2d", "acoustics3d", "test.echo",
-                                                  "flow3d", "em.electrostatics3d", "mechanics_nonlinear3d",
-                                                  "em_induction_heating3d", "piezoelectric_dynamic3d", "em_magnetic3d",
-                                                  "topology3d", "em.transient_eddy2d", "mechanics_shell",
-                                                  "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d", "porous2d",
-                                                  "frame3d", "structural_dynamics3d", "homogenization", "topology2d", "thermoelectric3d",
-                                                  "thermal.conjugate2d", "thermal.conjugate3d",
-                                                  "transient_flow",
-                                                  "semiconductor2d",
-                                                  "em.modes2d"]
+                                                  "thermal.steady2d", "thermal.steady3d", "thermal.transient3d",
+                                                  "joule3d", "mechanics.thermoelastic3d", "mechanics3d",
+                                                  "em.cavity3d", "em.driven3d", "em.eddy_current_axisymmetric",
+                                                  "em.tm0_axisymmetric", "flow2d",
+                                                  "mechanics.transient_thermoelastic3d", "piezoelectric3d",
+                                                  "em.electrostatics2d", "em.magnetostatics2d", "acoustics3d",
+                                                  "test.echo", "flow3d", "em.electrostatics3d",
+                                                  "mechanics_nonlinear3d", "em_induction_heating3d",
+                                                  "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d",
+                                                  "em.transient_eddy2d", "mechanics_shell", "rotating_machine2d",
+                                                  "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d",
+                                                  "structural_dynamics3d", "thermal.conjugate3d", "transient_flow",
+                                                  "semiconductor2d", "thermal.conjugate2d", "homogenization",
+                                                  "topology2d", "thermoelectric3d", "em.modes2d"]
     doc = Document.from_dict(_echo_document())
     assert doc.summary() == "echo count 2"
     assert isinstance(run(doc, verbose=False), _EchoResult)
