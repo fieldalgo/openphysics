@@ -68,8 +68,8 @@ BUILTIN = {
     "acoustics_thermoviscous2d": {"acoustics.thermoviscous2d"},
     "thermal.buoyant2d": {"thermal.buoyant2d"},
     "thermal.transient_buoyant2d": {"thermal.transient_buoyant2d"},
-    "compressible_flow2d": {"flow.compressible2d"},
     "em.modes2d": {"em.modes2d"},
+    "compressible_flow2d": {"flow.compressible2d"},
 }
 
 
@@ -161,8 +161,8 @@ def test_stage_refusals_keep_their_messages():
         "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "thermal_phase_change2d",
         "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization", "topology2d",
         "thermoelectric3d", "richards2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
-        "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d", "compressible_flow2d",
-        "thermal.transient_buoyant2d"]
+        "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d", "thermal.transient_buoyant2d",
+        "compressible_flow2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -242,9 +242,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 81 until the two fsi types
     # 83 until flow.richards2d
     # 84 until thermal.transient_buoyant2d
+    # 85 until flow.compressible2d
     assert len(listed) == 86
-    # 83 until flow.compressible2d
-    assert len(listed) == 84
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
@@ -269,13 +268,13 @@ def isolated(monkeypatch):
 
 
 def test_register_refuses_a_second_claim_and_a_second_fallback(isolated):
-    base = registry.kinds()[-1]
+    base = next(k for k in registry.kinds() if k.fallback)   # a kind may come after the fallback in precedence
     with pytest.raises(ValueError, match="already claimed"):
         registry.register(registry.PhysicsKind(**{**base.__dict__, "name": "copy", "fallback": False}))
     with pytest.raises(ValueError, match="both the fallback"):
         registry.register(registry.PhysicsKind(**{**base.__dict__, "name": "copy", "types": frozenset()}))
     registry.register(base)                                  # same name: a reload replaces it
-    assert registry.kinds()[-1] is base
+    assert next(k for k in registry.kinds() if k.fallback) is base
 
 
 class _EchoResult:

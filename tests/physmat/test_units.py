@@ -976,23 +976,21 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # the resolution check; rain on an edge along gravity): 141 and 25 until then.
     # I-FIRST-STEP-RESTARTED of the transient electrochemistry documents (the first step solved from the steady
     # start): 143 and 27 until then.
-    # start): 137 and 24 until then.
-    # W-STEP-HALVES-DISAGREE of the same documents (the first step against two half steps): 138 and 61 warnings until
+    # W-STEP-HALVES-DISAGREE of the same documents (the first step against two half steps): 144 and 64 warnings until
     # then.
     # W-BUOYANT-ENGINE of thermal.buoyant2d (an engine warning without a code of its own): 145 and 65 until then.
-    # W-BUOYANT-ENGINE of thermal.buoyant2d (an engine warning without a code of its own): 137 and 61 until then.
     # W-INPUT-JUMP, W-HEAT-DEFECT, W-NEWTON-RESIDUAL, E-STEP-STOPPED, I-RUN-ESTIMATE and E-RUN-ESTIMATE of
     # thermal.transient_buoyant2d (a jump of a time-dependent input; the heat defect and Newton's residual of a step;
     # a step that did not converge; the run estimate and its bounds): 146, 52, 66 and 28 until then.
     # E-INFLOW-DIRECTION, E-INFLOW-SUBSONIC, E-EXTRAPOLATED-INFLOW, W-INFLOW-SUBSONIC-EDGES, W-EXTRAPOLATED-INFLOW,
     # W-OUTFLOW-PRESSURE-IGNORED, W-OUTFLOW-BACKFLOW, W-INFLOW-CLIPPED, W-LOW-MACH, W-SHORT-END-TIME and
     # W-WEAK-SHOCK-LIMITER of flow.compressible2d (misuse of the in- and outflow conditions, low Mach number, a short
-    # steady run, a weak jump under the default limiter): 137, 52 and 61 until then.
+    # steady run, a weak jump under the default limiter): 152, 54 and 69 until then.
     # W-OUTFLOW-SHOCK-HELD of flow.compressible2d (the engine's warning that a driven shock may be held at the exit):
-    # 163 and 69 until then.
+    # 163 and 77 until then.
     assert len(codes) == 164
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 70
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 78
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 29
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
