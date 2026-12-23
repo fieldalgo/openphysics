@@ -80,6 +80,8 @@ int_{|x-c|>R} |grad u|^2 dx = int_{|y-c|<R} |grad w|^2 dy + (1/R) int_S w^2 dS
 - **무한원의 전하.** `charge["infinity"]`는 `-(eps0 eps_out / R) int_S V`, 즉 구면을 지나는 선속의
   음수이므로 도체·자유·무한원 전하의 합이 0입니다(`1e-10`으로 확인, 아니면 ValueError).
   `4 pi eps0 eps_out R w(c)`는 이산화에 따라 정확도가 정해지는 순 전하의 독립 추정값입니다.
+- **전하 검사.** [닫힌 풀이](electrostatics_3d.md)처럼 도체마다의 전하가 바깥을 포함한 요소 전기장의 흐름과
+  크기 합의 `1e-10` 안에서 맞아야 하고, 아니면 ValueError입니다.
 - **에너지.** `stored_energy`는 바깥을 포함한 전 공간의 에너지입니다.
 - **정전용량 행렬.** 무한대(와 선택적 접지)에 대한 도체 행렬이며, 다른 도체는 모두 0 V입니다.
   `capacitance_matrix_3d`와 같이 전하 경로가 바깥을 포함한 요소 전기장의 에너지 `int E_i . D_j`와
