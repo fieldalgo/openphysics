@@ -18,6 +18,7 @@ exp(+i omega t) and converts once on entry (``galerkin._conventions.to_kernel``)
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
+from weakref import WeakKeyDictionary
 
 import numpy as np
 import scipy.sparse as sp
@@ -34,7 +35,7 @@ from .core.tets import refuse_subnormal_volumes as _refuse_subnormal_volumes
 from .core.tets import tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 
-__all__ = ["Electrostatics3DResult", "solve_electrostatics_3d", "capacitance_matrix_3d"]
+__all__ = ["ElectrostaticFactor3D", "Electrostatics3DResult", "solve_electrostatics_3d", "capacitance_matrix_3d"]
 
 
 @dataclass(frozen=True)
@@ -150,6 +151,62 @@ def _stiffness(mesh, gradients, volumes, eps_r):
     return K
 
 
+#: What each ElectrostaticFactor3D holds (mesh, its nodes and tetrahedra, permittivity, geometry, stiffness, factors).
+#: Kept here and not on the object: a caller who changed it would get wrong numbers without an error.
+_HELD = WeakKeyDictionary()
+
+
+class ElectrostaticFactor3D:
+    """The stiffness and SuperLU factors that several solves on one mesh and permittivity share.
+
+    Make one, ``ElectrostaticFactor3D()``, and pass it as ``shared_factor`` to ``solve_electrostatics_3d`` and
+    ``capacitance_matrix_3d``. The first call assembles and factors; a later call whose conductors, ground and
+    reference nodes together hold the same nodes solves with that factor, and one that holds other nodes adds
+    its own. The results are those of separate calls, bit for bit. A call with another mesh object, with this
+    mesh after its nodes or tetrahedra changed, or with another permittivity raises ValueError. The factors
+    stay in memory as long as this object does, and cannot be reached or changed through it.
+    """
+
+    def __init__(self):
+        _HELD[self] = {}
+
+    @property
+    def factorizations(self) -> int:
+        """The number of factors held."""
+        return sum(len(entry[3]) for entry in _HELD[self].get("factors", {}).values())
+
+
+def _claim(storage, mesh, eps_r):
+    """What an ElectrostaticFactor3D holds, given this mesh's geometry at the first call; ValueError when it
+    belongs to another mesh, to this one before it changed, or to another permittivity."""
+    if "mesh" not in storage:
+        storage["geometry"] = _mesh(mesh)
+        storage["mesh"], storage["eps_r"] = mesh, eps_r.copy()
+        storage["nodes"], storage["tets"] = np.array(mesh.nodes), np.array(mesh.tets)
+    elif mesh is not storage["mesh"]:
+        raise ValueError("shared_factor holds the factor of another mesh; use one ElectrostaticFactor3D per mesh")
+    elif not (np.array_equal(mesh.nodes, storage["nodes"]) and np.array_equal(mesh.tets, storage["tets"])):
+        raise ValueError("shared_factor holds the factor of this mesh before its nodes or tetrahedra changed; use a "
+                         "new ElectrostaticFactor3D")
+    elif eps_r.dtype != storage["eps_r"].dtype or not np.array_equal(eps_r, storage["eps_r"]):
+        raise ValueError("shared_factor holds the factor of another relative_permittivity; use one "
+                         "ElectrostaticFactor3D per permittivity")
+    return storage
+
+
+def _shared_for(shared_factor, mesh, relative_permittivity):
+    """``(shared dict, eps_r per tetrahedron)`` of a public call."""
+    if shared_factor is None:
+        shared = {"geometry": _mesh(mesh)}
+        return shared, _permittivity(mesh, relative_permittivity)
+    if not isinstance(shared_factor, ElectrostaticFactor3D):
+        raise TypeError("shared_factor must be a galerkin.electrostatics3d.ElectrostaticFactor3D")
+    if not isinstance(mesh, Mesh3D):
+        raise TypeError("the 3D electrostatic solve takes a galerkin.Mesh3D (use from_mesher)")
+    eps_r = _permittivity(mesh, relative_permittivity)
+    return _claim(_HELD[shared_factor], mesh, eps_r), eps_r
+
+
 def _refuse_text(*values):
     names = ("relative_permittivity", "conductors", "ground", "free_charge_density",
              "reference_electric_potential")
@@ -240,7 +297,8 @@ def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, sha
 
 
 def solve_electrostatics_3d(mesh: Mesh3D, *, relative_permittivity, conductors, ground=None,
-                            free_charge_density=None, reference_electric_potential=None) -> Electrostatics3DResult:
+                            free_charge_density=None, reference_electric_potential=None,
+                            shared_factor=None) -> Electrostatics3DResult:
     """Solve ``-div(eps0 eps_r grad V) = rho`` with P1 tetrahedra in metres.
 
     relative_permittivity: a scalar, a ``{region name: value}`` table (mesh.region_names) or one value
@@ -250,15 +308,15 @@ def solve_electrostatics_3d(mesh: Mesh3D, *, relative_permittivity, conductors, 
     C/m^3 as a scalar, a region table or (T,), constant on each tetrahedron (the P1 load is then exact,
     rho V/4 per vertex). reference_electric_potential: ``{node: volts}``, exactly one node per connected
     component that has no conductor (its net free charge must vanish). The boundary away from the
-    conductors is insulated. Returns an Electrostatics3DResult. NumPy only: a JAX or PyTorch value
+    conductors is insulated. shared_factor: an ElectrostaticFactor3D whose stiffness and factor this call
+    uses and fills. Returns an Electrostatics3DResult. NumPy only: a JAX or PyTorch value
     raises TypeError; a 3x3 permittivity tensor raises ValueError.
     """
     _refuse_text(relative_permittivity, conductors, ground, free_charge_density, reference_electric_potential)
-    gradients_volumes = _mesh(mesh)
-    eps_r = _permittivity(mesh, relative_permittivity)
+    shared, eps_r = _shared_for(shared_factor, mesh, relative_permittivity)
     density = _density(mesh, free_charge_density)
     raw = _solve(mesh, eps_r=eps_r, conductors=conductors, ground=ground, density=density,
-                 reference_potential=reference_electric_potential, shared={"geometry": gradients_volumes})
+                 reference_potential=reference_electric_potential, shared=shared)
     frozen = (lambda v: readonly_copy(to_public(v)))
     return Electrostatics3DResult(
         mesh, frozen(raw["potential"]), frozen(raw["electric"]), frozen(raw["displacement"]),
@@ -267,7 +325,7 @@ def solve_electrostatics_3d(mesh: Mesh3D, *, relative_permittivity, conductors, 
         MappingProxyType({name: to_public(q) for name, q in raw["charge"].items()}), raw["total"])
 
 
-def capacitance_matrix_3d(mesh: Mesh3D, *, relative_permittivity, conductors, ground=None):
+def capacitance_matrix_3d(mesh: Mesh3D, *, relative_permittivity, conductors, ground=None, shared_factor=None):
     """Maxwell capacitance matrix (F) of the named conductors against ``ground``.
 
     relative_permittivity: as for solve_electrostatics_3d. conductors: ``{name: node ids}`` in matrix
@@ -277,6 +335,8 @@ def capacitance_matrix_3d(mesh: Mesh3D, *, relative_permittivity, conductors, gr
     ``V_i^T K V_j`` is computed as well and must agree with it to 1e-10 of the largest charge entry
     (ValueError otherwise); the charge matrix is then symmetrised, ``(C + C^T)/2``, and returned. A
     complex permittivity gives a complex matrix whose loss matrix ``Im C`` is positive semidefinite.
+    shared_factor: an ElectrostaticFactor3D, for example the one a solve_electrostatics_3d call on the same
+    conductors filled; the matrix then needs no factorization of its own.
     """
     _refuse_text(relative_permittivity, conductors, ground)
     if (not isinstance(conductors, Mapping) or not conductors
@@ -286,8 +346,7 @@ def capacitance_matrix_3d(mesh: Mesh3D, *, relative_permittivity, conductors, gr
         raise ValueError("'ground' is the name of the ground argument; rename that conductor")
     if ground is None:
         raise ValueError("capacitance_matrix_3d needs ground node ids")
-    shared = {"geometry": _mesh(mesh)}
-    eps_r = _permittivity(mesh, relative_permittivity)
+    shared, eps_r = _shared_for(shared_factor, mesh, relative_permittivity)
     density = np.zeros(mesh.num_tets)
     names = list(conductors)
     results = []
