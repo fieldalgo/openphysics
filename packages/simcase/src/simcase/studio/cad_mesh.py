@@ -737,7 +737,7 @@ def build(solid, doc, settings):
     split = _split_for_curves(solid, plc, sizes, raw)
     if split is not None:
         kept = {k: mesh[k] for k in ("flat_removed",) if k in mesh}
-        mesh = dict(_checked(solid, plc, sizes, split[0]), **kept, curved_split=split[1])
+        mesh = dict(_checked(solid, plc, sizes, split[0]), **kept, **split[1])
     nowhere = (math.nan,) * 3
     return dict(mesh, edge_points=dict(
         edges=np.array(list(middles), dtype=np.int64).reshape(-1, 2),
@@ -775,24 +775,32 @@ def _edge_points(solid, plc, raw):
 
 
 def _split_for_curves(solid, plc, sizes, raw):
-    """``(raw, counts)``: the mesh with a node inside where two triangles of the skin fold a tetrahedron flat once their edges
-    follow the round faces (cad_round), or None without ``edge_points`` or with nothing to split."""
+    """``(raw, {statistic: counts})``: the mesh ready for edges that follow the round faces (cad_round), or None without ``edge_points`` or
+    with nothing to do. First no triangle the mesher put on a flat face folds by itself beside a round edge (``unfold``), then no two
+    triangles of the skin fold a tetrahedron flat (``split``)."""
     middles = _edge_points(solid, plc, raw)
     if not middles:
         return None
     from . import cad_round
 
     middles = {e: point for e, point in middles.items() if point is not None}
-    facets = _facet_triangles(raw)
-    cells = np.asarray(raw["tetrahedra"], dtype=np.int64)
-    found = cad_round.split(raw["nodes"], cells, raw["regions"], facets, middles,
-                            _flat_test(plc, sizes, list(raw["region_names"])))
-    if found is None:
+    flat = _flat_test(plc, sizes, list(raw["region_names"]))
+    locked, counts, after = set(plc.locked), {}, raw
+    found = cad_round.unfold(raw["nodes"], raw["tetrahedra"], raw["regions"], raw["facet_faces"],
+                             [i not in locked for i in range(len(plc.facets))], middles, flat)
+    if found is not None:
+        after = dict(after, nodes=found[0], tetrahedra=found[1], regions=found[2], facet_faces=found[3])
+        counts["curved_unfolded"] = found[4]
+    found = cad_round.split(after["nodes"], after["tetrahedra"], after["regions"], _facet_triangles(after), middles, flat)
+    if found is not None:
+        after = dict(after, nodes=found[0], tetrahedra=found[1], regions=found[2])
+        counts["curved_split"] = found[3]
+    if not counts:
         return None
-    nodes, after, regions, counts = found
-    if not _same_boundary(cells, after, facets):
-        raise ValueError("Splitting for curved edges changed the mesh's faces.")
-    return dict(raw, nodes=nodes, tetrahedra=after, regions=regions), counts
+    if not _same_boundary(np.asarray(raw["tetrahedra"], dtype=np.int64), np.asarray(after["tetrahedra"], dtype=np.int64),
+                          _facet_triangles(after), _facet_triangles(raw)):
+        raise ValueError("Preparing the mesh for curved edges changed its faces.")
+    return after, counts
 
 
 def _without_flat(plc, sizes, raw):
@@ -812,17 +820,24 @@ def _without_flat(plc, sizes, raw):
     return dict(raw, nodes=np.asarray(nodes, dtype=float), tetrahedra=cells, regions=np.asarray(regions)), counts
 
 
-def _same_boundary(before, after, facets):
+def _same_boundary(before, after, facets, were=None):
     """Whether every triangle of ``after`` lies in one or two tetrahedra, those in one are the same as in
-    ``before``, and every facet triangle is still a triangle of the mesh."""
+    ``before``, and every facet triangle is still a triangle of the mesh. ``were``: the facets' triangles of ``before``, when
+    those on flat faces were cut anew; the triangles in one tetrahedron may then differ by that."""
     def triangles(cells):
         f = np.sort(cells[:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3), axis=1)
         return np.unique(f, axis=0, return_counts=True)
     (was, old), (faces, new) = triangles(before), triangles(after)
     outer = was[old == 1]
     known = set(map(tuple, faces.tolist()))
-    return bool(new.max() <= 2 and np.array_equal(outer, faces[new == 1])
-                and all(tuple(sorted(f)) in known for f in facets))
+    now = {tuple(sorted(f)) for f in facets}
+    if new.max() > 2 or not now <= known:
+        return False
+    if were is None:
+        return bool(np.array_equal(outer, faces[new == 1]))
+    were = {tuple(sorted(f)) for f in were}
+    outer, end = set(map(tuple, outer.tolist())), set(map(tuple, faces[new == 1].tolist()))
+    return outer - end <= were - now and end - outer <= now - were
 
 
 def _checked(solid, plc, sizes, raw):
@@ -1173,6 +1188,8 @@ def _pack_mesh(mesh, solid, key):
         stats["flat_removed"] = dict(mesh["flat_removed"])
     if "curved_split" in mesh:               # only a study with curved edges, where a tetrahedron needed it (version 16 section 17)
         stats["curved_split"] = dict(mesh["curved_split"])
+    if "curved_unfolded" in mesh:            # and one where a flat face's triangle beside a round edge did
+        stats["curved_unfolded"] = dict(mesh["curved_unfolded"])
     display = mesh3d_jobs.pack_surface_view(view, arrays, dict(region_names=bodies, stats=stats,
                                                               diagnostics=[], estimate=None), key)
     exact = {t: _exact_area(solid, t) for t in mesh["faces"]}
