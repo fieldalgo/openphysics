@@ -347,7 +347,8 @@ def test_gmres_on_stretched_cells_warns_before_the_first_solve():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         _prepare(c3.small_channel(nz=10), solver="gmres")
-    messages = [str(w.message) for w in caught if issubclass(w.category, UserWarning)]
+    messages = [str(w.message) for w in caught if issubclass(w.category, UserWarning)
+                and "as long as it is thick" not in str(w.message)]          # the solid's flat cells warn on their own
     assert len(messages) == 1 and "stretched" in messages[0] and "direct" in messages[0]
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -382,3 +383,42 @@ def test_a_squeezed_cell_warns(monkeypatch):
     monkeypatch.setattr(fsi3d, "SQUEEZE_WARNING", 2.0)
     with pytest.warns(UserWarning, match="squeezes a tetrahedron"):
         c3.run_pressure_cube(0.3)
+
+
+# ----------------------------------------------------------------------------- mesh motion, warnings and messages
+
+def test_an_outflow_with_a_free_normal_keeps_its_mesh_in_place():
+    bc = dict(c3.small_channel_conditions(0.05), outflow=(None, 0.0, 0.0))
+    problem, _rest = _prepare(c3.small_channel(), prescribed_velocity=bc)
+    fluid = problem.fluid
+    out = np.unique(fluid.tagged_faces["outflow"])
+    assert np.all(problem.extension.held[out])                     # x (the normal) held too, not only y and z
+    side = np.setdiff1d(np.unique(fluid.tagged_faces["side"]),
+                        np.unique(np.concatenate([fluid.tagged_faces[t].ravel() for t in fluid.tagged_faces
+                                                  if t != "side"])))
+    assert len(side) and not np.any(problem.extension.held[side][:, :2]) and np.all(problem.extension.held[side][:, 2])
+
+
+def test_a_moved_interface_edge_on_an_inflow_names_the_cause():
+    m2 = c3.compliant_layer_2d(nx=8)
+    prof = c3._channel_profile(0.01, 0.1)                           # negative below the floor, where the edge moves
+    bc = {"inflow": lambda pts: np.column_stack([prof(pts[:, 1]), 0 * pts[:, 1], 0 * pts[:, 1]]),
+          "wall": (0.0, 0.0, 0.0), "z0": (None, None, 0.0), "z1": (None, None, 0.0)}
+    supports = {"base": (0.0, 0.0, 0.0), "ends": (0.0, None, None), "z0": (None, None, 0.0), "z1": (None, None, 0.0)}
+    with pytest.raises(ValueError, match="interface node that also lies on a fluid face with a prescribed velocity"
+                                         r" \('inflow'"):
+        fsi3d.solve_fsi_steady_3d(c3.slab(m2), mass_density=1.0, dynamic_viscosity=1.0, prescribed_velocity=bc,
+                                  youngs_modulus=1e4, poisson_ratio=0.3, prescribed_displacement=supports)
+
+
+def test_an_unpaired_wetted_face_warns():
+    with pytest.warns(UserWarning, match="fluid tag 'wet' lie on the solid's boundary but share no nodes.*zero traction"):
+        _prepare(c3.unpaired_channel())
+
+
+def test_a_thin_solid_warns_and_a_block_does_not():
+    with pytest.warns(UserWarning, match="times as long as it is thick"):
+        _prepare(c3.thin_solid_channel())
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _prepare(c3.small_channel())
