@@ -37,7 +37,7 @@ from physmat import units
 from physmat.units import Diagnostic
 
 from . import _old_keys, reader, slots
-from .diagnostics import DiagnosticList, acknowledge, from_exception
+from .diagnostics import ENGINE, DiagnosticList, acknowledge, engine_accept_problem, from_exception
 from .reader import display_path
 
 __all__ = ["Resolution", "resolve_text", "resolve_tree", "format_refusal", "FORMAT"]
@@ -530,6 +530,12 @@ class _Walker:
                 self.error("E-KEY-UNKNOWN", path + [code], f'"{code}" is not a diagnostic code')
             elif units.DIAGNOSTIC_CODES[code]["severity"] == "error":
                 self.error("E-VALUE-FORM", path + [code], f"{code} is an error; errors cannot be acknowledged")
+            elif code == ENGINE:                     # any warning of any library: each is accepted by its name
+                problem = engine_accept_problem(reason)
+                if problem is not None:
+                    self.error("E-VALUE-FORM", path + [code], problem)
+                else:
+                    good[code] = reason
             elif not isinstance(reason, str) or not reason.strip():
                 self.error("E-VALUE-FORM", path + [code], "an acknowledgement gives its reason as a string")
             else:

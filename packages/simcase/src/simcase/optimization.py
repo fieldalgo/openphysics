@@ -341,12 +341,14 @@ def _run_point(point: dict, max_nodes: int | None = MAX_NODES) -> dict:
     """Read and run one design point; its summary.json as data. A region model runs under the node
     limit ``max_nodes`` (None: none); ``run`` takes mesh limits for region documents only."""
     from . import Document, run
+    from .engine_warnings import save
     from .mesh_limits import _is_region_document
     limits = {} if max_nodes is None or not _is_region_document(point) else {"max_nodes": max_nodes}
-    result = run(Document.from_dict(point), verbose=False, **limits)
+    doc = Document.from_dict(point)
+    result = run(doc, verbose=False, **limits)
     with tempfile.TemporaryDirectory() as folder:
         out = Path(folder) / "run"
-        result.save(out)
+        save(result, doc, out)
         return json.loads((out / "summary.json").read_text(encoding="utf-8"))
 
 

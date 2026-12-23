@@ -152,8 +152,8 @@ python -m simcase.slots --write      # regenerate it (deterministic, sorted)
 - 형상 수준의 경고는 평면 블록이나 구성 요소의 `accept`(`{"W-GEOMETRY-SCALE": "<이유>"}`)로
   확인합니다.
 - 물리 항목이 스스로 내는 경고(확인, 메시, 해석, 결과에서 나는 것)는 그 물리 항목의 `accept`로 인정합니다:
-  `physics.<name>.accept: {"W-THIN-FILM": "<이유>"}`. 모든 물리 종류가 받으며, 그 항목이 내는 같은 코드의 경고를
-  모두 인정합니다. 보통 범위를 벗어난 값(`W-MAGNITUDE`)과 아래의 교차 검사에는 미치지 않으므로, 그것은 값 옆이나
+  `physics.<name>.accept: {"W-THIN-FILM": "<이유>"}`. 모든 물리 종류가 받습니다. **그 항목이 내는 같은 코드의 경고를
+  모두 인정하며**, 나중 실행에서 처음 나오는 것도 포함합니다. 보통 범위를 벗어난 값(`W-MAGNITUDE`)과 아래의 교차 검사에는 미치지 않으므로, 그것은 값 옆이나
   형상에서 인정하십시오.
 
 ## 재료
@@ -240,7 +240,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-WAVELENGTH-MESH` | 요소가 도파관 파에 비해 너무 길어 산란 계수가 0.05 넘게 틀릴 수 있는 `em.driven3d` 문서; 산란 행렬을 푼 뒤, `mesh.element_size` 경로([구동 도파관](em_driven3d.md#메시가-충분히-고운가)) |
 | `W-CONTACT-LARGE-SLIDING` | 작은 미끄럼의 `mechanics.contact2d` 결과에서 접촉 절점이 상대 모서리 길이보다 멀리 표면을 따라 움직임, `physics.<name>.contact.<pair>` 경로([접촉](mechanics_contact2d.md)) |
 | `W-ENGINE` | 모든 실행: 해석기나 그 아래 라이브러리가 따로 코드가 없는 Python 경고를 냄. 메시지는 경고의 클래스로 시작함 |
-| `W-ROTOR-STEP` | 회전자가 미끄럼 원에서 고르지 않은 걸음으로 도는 전기 기계. 유도 전압과 전류가 틀릴 수 있음([회전기](em_rotating_machine2d.md)) |
+| `W-ROTOR-STEP` | 회전자가 미끄럼 원에서 고르지 않은 걸음으로 도는 전기 기계. 유도 전압과 전류가 틀릴 수 있음. 속력 하나와 고른 시간을 쓰는 이 릴리스의 문서에서는 나오지 않음([회전기](em_rotating_machine2d.md)) |
 | `W-LENGTH-SCALE` | `length_scale`이 물체의 10배를 넘는 `mechanics.phase_field_fracture2d` 문서. 단위를 잘못 쓴 경우 등([파괴](mechanics_phase_field_fracture2d.md)) |
 | `W-STATIC-MODES` | 파장이 상자의 차단 파장에 있는 `em.modes2d` 실행. 정적 해가 모드에 섞일 수 있음 |
 | `W-THIN-FILM` | 막 모델이나 메시의 한계를 벗어난 `flow.thin_film2d` 결과. 메시지는 `film_warnings`의 코드로 시작함([얇은 막](thin_film2d.md)) |
@@ -281,8 +281,11 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 실행 가운데 하나라도 경고를 내면 결과를 쓴 뒤 3으로 끝납니다. 
 
 해석기나 그 아래 라이브러리가 Python 경고를 낼 수도 있습니다. 실행에서 나는 이런 경고는 모두 `physics.<name>`의 진단이 됩니다.
-따로 코드가 있으면 그 코드, 없으면 `W-ENGINE`이므로 `--strict`가 세고 `accept`로 인정할 수 있습니다. Python 경고로도 보입니다.
-`DeprecationWarning`처럼 프로그래머에게 알리는 것은 뺍니다.
+따로 코드가 있으면 그 코드, 없으면 `W-ENGINE`이므로 `--strict`가 세고 `accept`로 인정할 수 있습니다. `W-ENGINE`은 어느 라이브러리의
+어떤 경고든 될 수 있으므로, 경고의 클래스나 글의 12자 이상으로 하나씩 지정해 인정합니다:
+`"accept": {"W-ENGINE": {"NewEngineWarning": "<이유>", "the colour map": "<이유>"}}`. 지정하지 않은 것은 인정되지 않습니다.
+Python 경고로도 보입니다. `DeprecationWarning`처럼 프로그래머에게 알리는 것과, 글꼴에 없는 글자처럼 matplotlib이 그림에 대해
+알리는 것은 뺍니다.
 
 `DocumentError`와 `GeometryError`는 `(message, *, path=None, code="E-CONTRACT",
 diagnostics=())`를 받습니다. 모든 종류의 거부처럼 메시지 하나로 낸 거부는 그 메시지를 그대로

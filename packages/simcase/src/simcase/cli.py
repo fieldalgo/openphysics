@@ -189,10 +189,9 @@ def _run(args, doc) -> int:
     except (ValueError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    from .engine_warnings import collecting
+    from .engine_warnings import save
     try:
-        with collecting(doc):                        # a result can still compute what it writes
-            result.save(out)
+        save(result, doc, out)                       # a result can still compute what it writes
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

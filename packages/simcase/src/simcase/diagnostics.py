@@ -34,6 +34,38 @@ __all__ = ["CodedError", "DocumentError", "DiagnosticList", "contract", "acknowl
 STRICT_INFOS = frozenset({"I-DATUM-ASSUMED"})
 
 
+#: the code of an engine warning without one of its own (``simcase.engine_warnings``); its message is "<class>: <text>"
+ENGINE = "W-ENGINE"
+#: a part of a warning's text that accepts it has at least this many characters
+ENGINE_PART = 12
+_PLAIN = frozenset({"Warning", "UserWarning", "RuntimeWarning"})
+
+
+def engine_accept_problem(value) -> str | None:
+    """Why ``value`` does not accept W-ENGINE, or None. It names each warning, because the code covers any."""
+    how = ('W-ENGINE covers any warning of any library, so its accept names each one: {"W-ENGINE": {"<the warning\'s '
+           f'class, or at least {ENGINE_PART} characters of its text>": "<reason>"}}}}')
+    if not isinstance(value, dict) or not value:
+        return how
+    for part, reason in value.items():
+        if not isinstance(reason, str) or not reason.strip():
+            return "an acknowledgement gives its reason as a string"
+        if part in _PLAIN:
+            return f"{part} is the class of warnings about anything; give a part of the text instead. {how}"
+        if not _class_name(part) and len(part.strip()) < ENGINE_PART:
+            return f"{json.dumps(part, ensure_ascii=False)} is too short to name one warning. {how}"
+    return None
+
+
+def _class_name(part: str) -> bool:
+    return part.isidentifier() and part.endswith("Warning")
+
+
+def _engine_reason(message: str, accepted: dict) -> str | None:
+    kind, _, text = message.partition(": ")
+    return next((reason for part, reason in accepted.items() if (part == kind if _class_name(part) else part in text)), None)
+
+
 def error_lines(diagnostics: Iterable[Diagnostic]) -> list[str]:
     """One line per error: an ``E-CONTRACT`` message as it is (it names its own path), any
     other code as ``<path>: <message> (<code>)``, because registry messages do not name it.
@@ -122,7 +154,7 @@ def from_exception(exc: BaseException) -> tuple[Diagnostic, ...]:
 class DiagnosticList:
     """An append-only list of diagnostics. There is no way to remove or replace an entry.
 
-    ``accepts`` is ``{code: reason}``, the ``accept`` object of the document's physics entry: a warning
+    ``accepts`` is ``{code: reason}`` (for ``W-ENGINE`` ``{class or part of the text: reason}``), the ``accept`` object of the document's physics entry: a warning
     or info of such a code appended after it is set is acknowledged with that reason, whichever stage
     finds it (the kind's checks, the mesh, the solve or the look at its result)."""
 
@@ -130,7 +162,7 @@ class DiagnosticList:
 
     def __init__(self, items: Iterable[Diagnostic] = ()):
         self._items: list[Diagnostic] = []
-        self.accepts: dict[str, str] = {}
+        self.accepts: dict = {}
         self.extend(items)
 
     def append(self, diagnostic: Diagnostic) -> None:
@@ -139,6 +171,8 @@ class DiagnosticList:
         if diagnostic.code not in DIAGNOSTIC_CODES:
             raise ValueError(f"unknown diagnostic code {diagnostic.code!r}")
         reason = self.accepts.get(diagnostic.code)
+        if diagnostic.code == ENGINE and reason is not None:
+            reason = _engine_reason(diagnostic.message, reason)
         if reason is not None and diagnostic.acknowledged is None and diagnostic.severity != "error":
             diagnostic = acknowledge(diagnostic, reason)
         self._items.append(diagnostic)

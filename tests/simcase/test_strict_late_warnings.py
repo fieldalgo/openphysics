@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import re
 import warnings
 from importlib import resources
@@ -21,7 +22,7 @@ from pathlib import Path
 import galerkin
 import pytest
 
-from simcase import Document, examples
+from simcase import Document, DocumentError, examples
 from simcase.cli import main
 from simcase.diagnostics import DiagnosticList, unacknowledged_warnings
 
@@ -30,6 +31,7 @@ import test_acoustics_thermoviscous2d as acoustics
 import test_buoyant_flow_documents as buoyant
 import test_conjugate_heat as conjugate
 import test_electrochemistry2d as electrochemistry
+import test_em_rotating_machine2d as machine
 import test_fsi2d as fsi
 import test_mechanics_contact2d as contact
 import test_mechanics_explicit3d as explicit
@@ -40,6 +42,7 @@ import test_participating_radiation2d as radiation
 import test_species_transport2d as species
 import test_thermal_phase_change2d as phase_change
 import test_thin_film2d as thin_film
+import test_transient_buoyant_flow_documents as transient_buoyant
 
 REASON = "looked at and fine here"
 
@@ -57,6 +60,13 @@ def buoyant_document():
                          {"value": "0.05 1/K", "accept": {"W-MAGNITUDE": "test"}})
     tree = buoyant.with_(tree, "mesh.element_size", "12.5 mm")
     return buoyant.with_(tree, "materials.air.dynamic_viscosity", "0.02 Pa s")
+
+
+def transient_buoyant_document():
+    tree = transient_buoyant.with_(transient_buoyant.small(steps=2, outputs=(2,)),
+                                   f"materials.air.{transient_buoyant.BETA}",
+                                   {"value": "0.05 1/K", "accept": {"W-MAGNITUDE": "test"}})
+    return transient_buoyant.with_(tree, "materials.air.dynamic_viscosity", "0.02 Pa s")
 
 
 def contact_document():
@@ -77,6 +87,12 @@ def film_document():
     return thin_film.document(film, domain=(0, 1, 0, 1), size="0.05 mm", **thin_film.AIR)
 
 
+def laminate_document():
+    tree = laminate.small()
+    del entry(tree)["accept"]                                                          # the example's own
+    return tree
+
+
 def sliver_document():
     """A waveguide document with a 1 pm shape, which the mesher leaves out."""
     tree = copy.deepcopy(examples.SLAB_TE_CHECK)
@@ -86,15 +102,18 @@ def sliver_document():
     return tree
 
 
+#: flow.richards2d, flow.compressible2d, em.moving_conductor3d, mechanics.laminate_damage2d, the spectrum types and
+#: the fatigue results have the same check, by name, in their own test files
 #: kind -> (a document whose run raises the code after the check before the solve, the code)
 CASES = {
     "thermal.conjugate_heat2d": (conjugate_document, "W-CELL-PECLET-UNSTABILIZED"),
     "thermal.buoyant2d": (buoyant_document, "W-NON-BOUSSINESQ"),
+    "thermal.transient_buoyant2d": (transient_buoyant_document, "W-NON-BOUSSINESQ"),
     "acoustics.thermoviscous2d": (lambda: acoustics.slit(wall_model="boundary_layer", frequency="10 kHz"),
                                   "W-BOUNDARY-LAYER-RANGE"),
     "mechanics.explicit_dynamics3d energy": (explicit.quiet_bar, "W-EXPLICIT-ENERGY-BALANCE"),
     "mechanics.explicit_dynamics3d contact": (explicit.pressed_block, "W-PENETRATION"),
-    "mechanics.shell3d laminate": (laminate.small, "W-ULTIMATE-LOAD-MESH"),
+    "mechanics.shell3d laminate": (laminate_document, "W-ULTIMATE-LOAD-MESH"),
     "fsi.transient2d": (lambda: fsi.cavity(ramp_end=0.02, end=0.02), "W-FSI-INTERFACE-POWER"),
     "electrochemistry.tertiary2d": (lambda: copy.deepcopy(electrochemistry.K1["tertiary_binary"]),
                                     "W-NEGATIVE-CONCENTRATION"),
@@ -240,7 +259,7 @@ def test_an_engine_warning_without_a_code_ends_strict_with_3(raised, code, messa
         got, summary = strict_run(tree, tmp_path / "plain", "--strict")
     assert got == 3 and code in capsys.readouterr().err
     assert [(d["code"], d["path"], d["message"]) for d in warnings_in(summary)] == [(code, "physics.f", message)]
-    entry(tree)["accept"] = {code: REASON}
+    entry(tree)["accept"] = {code: {str(raised)[:20]: REASON}}
     with pytest.warns(type(raised)):
         got, summary = strict_run(tree, tmp_path / "accepted", "--strict")
     assert got == 0 and [d["acknowledged"] for d in warnings_in(summary)] == [REASON]
@@ -253,8 +272,97 @@ def test_an_engine_warning_in_a_multiphysics_run_is_at_its_physics(tmp_path, mon
     tree = heated_slab(h=0.1)
     got, summary = strict_run(tree, tmp_path / "plain", "--strict")
     assert got == 3 and [(d["code"], d["path"]) for d in warnings_in(summary)] == [("W-ENGINE", "physics.heat1")]
-    tree["physics"]["heat1"]["accept"] = {"W-ENGINE": REASON}
+    tree["physics"]["heat1"]["accept"] = {"W-ENGINE": {"NewEngineWarning": REASON}}
     assert strict_run(tree, tmp_path / "accepted", "--strict")[0] == 0
+
+
+def test_accepting_one_engine_warning_accepts_no_other():
+    """W-ENGINE covers any warning of any library, so its accept names each one, by its class or a part of its text."""
+    from simcase.engine_warnings import collecting
+    tree = film_document()
+    entry(tree)["accept"] = {"W-ENGINE": {"NewEngineWarning": "known", "colour map": "a picture"}}
+    for part in ("colour map", "UserWarning", "RuntimeWarning", ""):                     # too short, or any warning at all
+        entry(tree)["accept"]["W-ENGINE"] = {part: REASON}
+        assert ("E-VALUE-FORM", "physics.f.accept.W-ENGINE") in refusals(tree), part
+    for whole in (REASON, {}, {"NewEngineWarning": " "}, ["NewEngineWarning"]):
+        entry(tree)["accept"]["W-ENGINE"] = whole
+        assert ("E-VALUE-FORM", "physics.f.accept.W-ENGINE") in refusals(tree), whole
+    entry(tree)["accept"]["W-ENGINE"] = {"NewEngineWarning": "known", "the colour map": "a picture"}
+    doc = Document.from_dict(tree)
+    texts = [NewEngineWarning("nobody knows this one"), UserWarning("the colour map is missing"),
+             UserWarning("the result is wrong by 40 %"), RuntimeWarning("invalid value encountered in divide"),
+             UserWarning("NewEngineWarning in a text")]
+    with pytest.warns(Warning), collecting(doc):
+        for text in texts:
+            warnings.warn(text, stacklevel=1)
+    assert [d.acknowledged for d in doc.diagnostics if d.code == "W-ENGINE"] == ["known", "a picture", None, None, None]
+
+
+def refusals(tree):
+    with pytest.raises(DocumentError) as error:
+        Document.from_dict(copy.deepcopy(tree))
+    return [(d.code, d.path) for d in error.value.diagnostics]
+
+
+def test_a_warning_is_not_dropped_for_words_said_elsewhere():
+    """Only the same words, from the same run and still open, count as said."""
+    from physmat.units import Diagnostic
+    from simcase.engine_warnings import collecting
+    tree = film_document()
+    entry(tree)["accept"] = {"W-RESOLUTION": REASON}
+    doc = Document.from_dict(tree)
+    doc.diagnostics.append(Diagnostic("W-THIN-FILM", "physics.f", "said before the run"))
+    with pytest.warns(UserWarning), collecting(doc):
+        doc.diagnostics.append(Diagnostic("I-DEFAULT-BOUNDARY", "physics.f", "note: in an info"))
+        doc.diagnostics.append(Diagnostic("W-RESOLUTION", "mesh", "in an accepted one"))
+        doc.diagnostics.append(Diagnostic("W-THIN-FILM", "physics.f", "a longer text: open words, and more"))
+        doc.diagnostics.append(Diagnostic("W-THIN-FILM", "physics.f", "code: said by the kind"))
+        for text in ("said before the run", "in an info", "in an accepted one", "open words", "said by the kind"):
+            warnings.warn(text, stacklevel=1)
+    assert [d.message for d in doc.diagnostics if d.code == "W-ENGINE"] == [
+        f"UserWarning: {text}" for text in ("said before the run", "in an info", "in an accepted one", "open words")]
+
+
+def heat_document(**more):
+    tree = copy.deepcopy(examples.EXAMPLES["thermal_slab"])
+    tree.update(more)
+    return tree
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_a_korean_name_on_a_picture_is_no_warning_of_the_run(tmp_path):
+    """matplotlib has no such letters in its font and says so at its caller's line: about the picture, not the result."""
+    tree = {**copy.deepcopy(examples.SLAB_TE_CHECK), "name": "온도 판"}
+    tree["results"] = {**tree.get("results", {}), "plots": True}
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        got, summary = strict_run(tree, tmp_path / "plain", "--strict")
+    assert (tmp_path / "plain" / "out" / "results.png").is_file()
+    assert any("Glyph" in str(w.message) for w in caught)                                # else this shows nothing
+    assert got == 0 and warnings_in(summary) == []
+
+
+@pytest.mark.parametrize("name", ["phase_field_edge_crack", "shell_ply_discount_panel"])
+def test_the_examples_that_warn_say_why_they_accept_it(name, tmp_path):
+    """Both warnings are real findings of a mesh kept small; the accept gives their size."""
+    got, summary = strict_run(copy.deepcopy(examples.EXAMPLES[name]), tmp_path / "run", "--strict")
+    assert got == 0 and all("%" in d["acknowledged"] or "2.2" in d["acknowledged"] for d in warnings_in(summary))
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_a_warning_raised_while_saving_is_in_the_summary(tmp_path, monkeypatch, capsys):
+    from simcase import thermal
+    save = thermal.ThermalRunResult.save
+
+    def warned(self, out):
+        warnings.warn(NewEngineWarning("found while saving"), stacklevel=2)
+        return save(self, out)
+    monkeypatch.setattr(thermal.ThermalRunResult, "save", warned)
+    plain = strict_run(heat_document(), tmp_path / "quiet")[1]
+    got, summary = strict_run(heat_document(), tmp_path / "plain", "--strict")
+    assert got == 3 and "W-ENGINE" in capsys.readouterr().err
+    assert [d["message"] for d in warnings_in(summary)] == ["NewEngineWarning: found while saving"]
+    assert {k for k in summary} == {k for k in plain}
 
 
 @pytest.mark.filterwarnings("ignore")
@@ -265,14 +373,56 @@ def test_a_length_scale_in_the_wrong_unit_has_its_code(tmp_path):
     assert got == 3 and [d["code"] for d in warnings_in(summary)] == ["W-LENGTH-SCALE"]
 
 
+def test_no_machine_document_turns_its_rotor_by_unequal_steps():
+    """A document has one speed, whole pitches and even times, so the engine's RotorStepWarning cannot come up in a
+    run; its code stands ready for a release that takes more."""
+    from galerkin.rotating_machine import RotorStepWarning
+    from simcase import run
+    from simcase.engine_warnings import collecting
+    tree = machine.scaled(machine.example("machine_slotless_4pole"), 96)
+    pitch_time = 2 * math.pi / 96 / (50 * math.pi)
+    for steps, why in (((0, 1, 2, 5, 6, 7), "uniformly spaced"), ((0, 1.5, 3, 4.5), "whole pitch")):
+        tree["study"]["time"] = {"unit": "s", "values": [k * pitch_time for k in steps]}
+        with pytest.raises(DocumentError, match=why):
+            run(Document.from_dict(tree), verbose=False)
+    doc = Document.from_dict(film_document())
+    with pytest.warns(RotorStepWarning), collecting(doc):
+        warnings.warn("by 1, 3 and 1 pitches", RotorStepWarning, stacklevel=1)
+    assert [d.code for d in doc.diagnostics.warnings] == ["W-ROTOR-STEP"]
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_a_wavelength_at_a_cutoff_of_the_box(tmp_path, monkeypatch):
+    """The cutoffs of the meshed box are read off the engine's own matrices, and the wavelength is then put on one."""
+    from galerkin import _waveguide_kernels as kernels
+    from scipy.sparse.linalg import eigsh
+    tree = copy.deepcopy(examples.EXAMPLES["vector_slab"])
+    seen, distance = [], kernels._cutoff_distance
+    with monkeypatch.context() as patch:
+        patch.setattr(kernels, "_cutoff_distance", lambda *a: seen.append(a) or distance(*a))
+        got, summary = strict_run(tree, tmp_path / "off", "--strict")
+    assert got == 0 and warnings_in(summary) == []
+    nodal, _factors, mass = seen[0]                                                   # K - k0^2 M and k0^2 M
+    away = float(eigsh(nodal.real, 1, mass.real, sigma=0.0)[0][0])                         # of the nearest cutoff, in k0^2
+    entry(tree)["vacuum_wavelength"] = f"{1.55 / math.sqrt(1 + away)!r} um"
+    got, summary = strict_run(tree, tmp_path / "on", "--strict")
+    assert got == 3 and [d["code"] for d in warnings_in(summary)] == ["W-STATIC-MODES"]
+    entry(tree)["accept"] = {"W-STATIC-MODES": REASON}
+    assert strict_run(tree, tmp_path / "accepted", "--strict")[0] == 0
+
+
 def test_every_engine_warning_class_a_run_can_reach_is_mapped():
     """Each warning class of galerkin has a code, or is here with the reason that no document run raises it."""
     from simcase.engine_warnings import CODES
     elsewhere = {
         "CircuitChatterWarning": "circuit_eddy_current: no document type",
+        "CrackBandExperimentalWarning": "the kind gives it its own code, W-LAMINATE-DAMAGE-EXPERIMENTAL",
         "DegenerateModeWarning": "mode derivatives: no document asks for them; W-ENGINE if one does",
         "HexDistortionWarning": "hexahedra: no document type",
+        "LargeStaticDeformationWarning": "rotating_modes3d: no document type",
         "MissingInitialConcentrationWarning": "the kind refuses such a document (E-KEY-MISSING)",
+        "MovingConductorBoundaryWarning": "the kind gives it one of its codes by its text, W-MOVING-ENGINE if none fits",
+        "MovingConductorPecletWarning": "the kind gives it its own code, W-MOVING-PECLET",
         "ParticipatingRadiationWarning": "the kind gives it one of four codes by its topic",
         "RansExperimentalWarning": "rans: no document type"}
     source = Path(galerkin.__file__).parent
