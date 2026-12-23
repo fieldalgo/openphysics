@@ -61,7 +61,8 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   and after).
 - **Masses.** The momentum mass `M` of each fluid part is rho-weighted (`galerkin.transient_navier_stokes`'s); the
   heat mass `M_T = int rho_c phi_i phi_j` is assembled on the whole mesh (rho_c per region).
-- **Time.** A uniform grid (equal steps to 1e-12 relative). The first step is backward Euler, every later one
+- **Time.** A uniform grid: equal steps to 1e-12 relative, or to the rounding of the instants at their level,
+  4 eps max|t| and 1e-9 of a step (`np.linspace(600, 660, 601)` has steps 1.1e-12 apart relative, 0.78 eps 660 s). The first step is backward Euler, every later one
   BDF2, `(3 x^{n+1} - 4 x^n + x^{n-1}) / (2 dt)`, for velocity and temperature. Boundary values, the body force and
   the heat source are evaluated at the new time level.
 - **Newton per step.** The steady Jacobian plus `(alpha_0/dt) M` on the velocity block and `(alpha_0/dt) M_T` on
