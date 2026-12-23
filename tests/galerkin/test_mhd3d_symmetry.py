@@ -175,6 +175,23 @@ def test_t10_refusals_of_symmetry_planes(change, message):
         quiet(part, **ACROSS, **{**arguments, **change})
 
 
+@pytest.mark.parametrize("field, plane", [
+    ((0.0, 10.0, 1e-4), "y = 0"), ((1.0, 10.0, 0.0), "y = 0"),
+    (lambda p: np.column_stack([p[:, 0]*p[:, 2], 10+0*p[:, 0], 0*p[:, 0]]), "y = 0"),
+    (lambda p: np.column_stack([0*p[:, 0], 10+0*p[:, 0], p[:, 1]]), "z = 0")])
+def test_a_field_oblique_to_a_symmetry_plane_is_refused(field, plane):
+    part, arguments = quarter_section()
+    with pytest.raises(ValueError, match=f"velocity_symmetry plane {plane}"):
+        quiet(part, **ACROSS, **{**arguments, "magnetic_flux_density": field})
+
+
+@pytest.mark.parametrize("field", [
+    lambda p: np.column_stack([p[:, 0]*p[:, 1], 10+p[:, 0], p[:, 1]*p[:, 2]]), (1e-8, 10.0, 0.0), (0.0, 0.0, 0.0)])
+def test_a_field_that_varies_with_the_symmetry_or_differs_by_rounding_is_taken(field):
+    part, arguments = quarter_section()
+    assert quiet(part, **ACROSS, **{**arguments, "magnetic_flux_density": field}).power_imbalance <= 1e-8
+
+
 def test_t10_a_plane_must_be_normal_to_an_axis():
     """The section turned by 1e-5 about x."""
     part, arguments = quarter_section()

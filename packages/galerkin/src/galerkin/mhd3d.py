@@ -21,7 +21,7 @@ from . import _stokes3d_adapter as _adapter
 from . import _stokes3d_common as _stokes
 from ._mhd_common import (FlowSystem, MhdConvergenceError, MhdWallWarning, PotentialTrace, face_table,
                           power_imbalance, read_electrodes, read_walls, solve_coupled, wall_scale, warn_walls)
-from ._mhd_layers import MhdLayerWarning, count_layers, impermeable, moves_the_flow, warn_layers
+from ._mhd_layers import THROUGH, MhdLayerWarning, count_layers, impermeable, moves_the_flow, warn_layers
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 from .core.checks import readonly_copy, real_array, refuse_live
@@ -124,6 +124,22 @@ def _layers(mesh, faces, setup, field, conductivity):
                         problem.viscosity[owner], conductivity[owner], planes=planes if len(setup.planes) else None)
 
 
+def _check_planes(mesh, planes, value):
+    """Refuse a field that is not its own mirror image in a symmetry plane: on it B must be normal, or lie along it."""
+    if not len(planes):
+        return
+    corners = mesh.nodes[planes[:, :3]]
+    axis = np.argmin(np.ptp(corners, axis=1), axis=1)
+    place = corners[np.arange(len(planes)), 0, axis]
+    for i, at in sorted(set(zip(axis.tolist(), np.round(place, 12).tolist()))):
+        nodes = np.unique(planes[(axis == i) & (np.round(place, 12) == at)])
+        b = _field(value, mesh.nodes[nodes])
+        through, along = np.abs(b[:, i]).max(), np.abs(np.delete(b, i, axis=1)).max()
+        if min(through, along) > THROUGH*max(through, along):
+            raise ValueError(f"magnetic_flux_density has a part through and a part along the velocity_symmetry plane "
+                             f"{'xyz'[i]} = {at:g}, up to {through:.3g} and {along:.3g} T: the flow is not symmetric")
+
+
 def _sheets(linear, electric, trace, conductance):
     """{tag: (F, 3) A/m} the sheet current of every thin wall face in the order of the mesh's tag."""
     current = electric.wall_currents(trace)
@@ -197,6 +213,8 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
     conducting = np.any(conductivity > 0)
     if not conducting:                                              # no current: any conductivity gives J = 0 at B = 0
         field = np.zeros_like(field)
+    else:
+        _check_planes(mesh, setup.planes, magnetic_flux_density)
     x, y, z = np.moveaxis(field, -1, 0)
     zero = np.zeros_like(x)
     cross = np.stack([np.stack([zero, z, -y], axis=-1), np.stack([-z, zero, x], axis=-1),
@@ -239,7 +257,8 @@ def solve_mhd_flow_3d(mesh, *, mass_density, dynamic_viscosity, electrical_condu
     floating_electrodes: groups of face tags, each group one perfect conductor without net current. Every other exterior
         face insulates, inlets and outlets included.
     velocity_symmetry: face tags on planes normal to x, y or z where no flow crosses and no tangential traction acts,
-        instead of a wall. The electric condition of the plane is separate and not checked: none where the field crosses
+        instead of a wall. The field must cross the plane at a right angle or lie along it, everywhere on it.
+        The electric condition of the plane is separate and not checked: none where the field crosses
         it, ``prescribed_electric_potential`` 0 where the field lies along it. Flow rates, currents and powers are those
         of the modelled part.
     initial_velocity: (N + E, 3) m/s as ``MhdFlow3DResult.velocity``, or None to start from the flow without inertia.
