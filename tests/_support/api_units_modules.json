@@ -67,6 +67,7 @@
       "galerkin.low_mach_buoyant_flow",
       "galerkin.transient_buoyant_flow",
       "galerkin.property_laws",
+      "galerkin.buoyant_flow3d",
       "galerkin.porous_flow",
       "galerkin.richards",
       "galerkin.participating_radiation",

@@ -2021,6 +2021,21 @@ def _transient_buoyant_flow_error():
     return TransientBuoyantFlowConvergenceError, dict(message="no convergence", time_index=1, time=0.5, history=())
 
 
+def _buoyant_flow_3d():
+    from galerkin.buoyant_flow3d import solve_buoyant_flow_3d
+    from galerkin.mesh3d import Mesh3D, box_mesh
+    m = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
+    mesh = Mesh3D(m.nodes, m.tets, regions=[0] * m.num_tets, region_names=["fluid"], tagged_faces=m.tagged_faces)
+    return solve_buoyant_flow_3d, dict(mesh=mesh, fluid_regions="fluid", mass_density=1.0, dynamic_viscosity=1.0,
+                                       thermal_conductivity=1.0, volumetric_heat_capacity=1.0,
+                                       isobaric_expansion_coefficient=1e-3, reference_temperature=300.0,
+                                       gravitational_acceleration=(0.0, 0.0, -9.81),
+                                       prescribed_velocity={"z0": (0.0, 0.0, 0.0)}, traction={"z1": (0.0, 0.0, 0.0)},
+                                       prescribed_temperature={"x0": 300.0}, inward_heat_flux={"x1": 1.0},
+                                       convection={"y0": (1.0, 290.0)}, heat_source_density=1.0,
+                                       body_force_density=(0.0, 0.0, 0.0))
+
+
 def _conjugate_heat():
     from galerkin.conjugate_heat import solve_conjugate_heat
     from galerkin.mesh import rectangle_mesh
@@ -3414,6 +3429,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.property_laws:SutherlandLaw.slopes": lambda: _sutherland_law_method("slopes"),
                 "galerkin.property_laws:TemperatureLaw.values": lambda: _temperature_law_method("values"),
                 "galerkin.property_laws:TemperatureLaw.slopes": lambda: _temperature_law_method("slopes"),
+                # 3D buoyant flow (2026-12-23)
+                "galerkin.buoyant_flow3d:solve_buoyant_flow_3d": _buoyant_flow_3d,
                 "galerkin.participating_radiation:solve_radiative_transfer": _radiative_transfer,
                 "galerkin.participating_radiation:solve_conduction_radiation": _conduction_radiation,
                 # 2D transient buoyant flow (2026-12-23)
