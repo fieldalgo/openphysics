@@ -68,6 +68,9 @@ HYDROSTATIC_RATIO = 1e4
 #: by a wall flux at Ra 1e5: 68, 11, 3.1, 1.2 and 0.66 % more heat out than in at n = 2 to 6 (plain_energy_balance
 #: 0.33, 9.2e-2, 2.9e-2, 1.2e-2, 6.5e-3); two held walls with T_ref halfway cancel it by symmetry (1e-15)
 PLAIN_BALANCE_WARN = 1e-2
+#: max|u| L / alpha below this is a fluid at rest to rounding: no inflow and no hydrostatic warning then (a closed
+#: cube with T - T_ref = 27 K everywhere: 1.3e-9; the slowest flow warned on purpose, the mercury lid: 1.8)
+ROUNDING_PECLET = 1e-6
 INFLOW_FLOOR = 1e-9                # an inflow below this share of the largest boundary throughput is round-off
 INTERFACE = _system.INTERFACE
 SOLVERS = ("direct", "gmres")
@@ -507,7 +510,8 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
     balance = abs(imbalance) / max(gross, np.finfo(float).tiny)
     plain = abs(heat_in - heat.exterior_enthalpy_outflow) / max(gross, np.finfo(float).tiny)
     warnings, rayleigh = _warnings(system, temperature, velocity, heat)
-    if plain > PLAIN_BALANCE_WARN:
+    uniform = float(np.ptp(temperature)) <= 1e3 * np.finfo(float).eps * float(np.max(np.abs(temperature)))
+    if plain > PLAIN_BALANCE_WARN and not uniform:          # a uniform temperature carries only rounding heat
         warnings.append(f"plain energy balance: the heat in and the enthalpy and heat out differ by {plain:.3g} of the "
                         f"gross heat (above {PLAIN_BALANCE_WARN:g}); relative_energy_balance ({balance:.2g}) closes "
                         "only by counting -int rho_c T div u, because the discrete velocity is divergence-free only "
@@ -551,7 +555,7 @@ def _inflow_without_temperature(system):
     not a chosen value. Natural inflow at an open end is ordinary, so it is warned, not refused."""
     flows = {t: v for t, v in getattr(system, "tag_flows", {}).items() if t != INTERFACE}
     speed, peclet = getattr(system, "fluid_speed", (0.0, 0.0))
-    if not flows or peclet < REST_PECLET:                 # a fluid at rest takes in only rounding
+    if not flows or peclet < ROUNDING_PECLET:             # a fluid at rest takes in only rounding
         return []
     entering = sum(a for a, _b, _area in flows.values())
     out = []
@@ -614,7 +618,8 @@ def _warnings(system, temperature, velocity, heat):
     dynamic, scale = getattr(system, "momentum_scales", (0.0, 0.0))
     ratio = scale / dynamic if dynamic > 0 else 0.0
     LAST["momentum_scale_ratio"] = ratio
-    if ratio > HYDROSTATIC_RATIO:
+    _speed, peclet = getattr(system, "fluid_speed", (0.0, 0.0))
+    if ratio > HYDROSTATIC_RATIO and peclet >= ROUNDING_PECLET:   # at rest the load is all there is
         out.append(f"hydrostatic load: the momentum rows' scale is {ratio:.3g} times the flow's own viscous and "
                    "convective terms, because a load that the pressure balances (a uniform body force such as rho g) "
                    "fills it; Newton's tolerance against that scale then allows a velocity error of up to about "
