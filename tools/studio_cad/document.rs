@@ -171,7 +171,15 @@ impl PartDef {
     /// The part document of this part definition (version 13 section 1): the version 12 shape with the
     /// assembly's name for the document, the assembly's unit, version 13 and empty physics, as the worker
     /// replays it.
-    pub fn document(&self, name: &str, unit: &str) -> Document {
+    pub fn document(&self, name: &str, unit: &str, shared: &[FileEntry]) -> Document {
+        // version 16 section 4.2.4: the assembly's files that this part definition's imports name
+        let mut files = self.files.clone();
+        for f in shared {
+            let named = self.commands.iter().any(|c| matches!(c, Command::Import { file, .. } if *file == f.id));
+            if named && !files.iter().any(|g| g.id == f.id) {
+                files.push(f.clone());
+            }
+        }
         Document {
             format: "openphysics-cad".into(),
             version: VERSION,
@@ -179,7 +187,7 @@ impl PartDef {
             name: name.into(),
             unit: unit.into(),
             next_id: self.next_id,
-            files: self.files.clone(),
+            files,
             workplanes: self.workplanes.clone(),
             commands: self.commands.clone(),
             parts: vec![],
@@ -202,6 +210,17 @@ pub struct Instance {
     pub name: Option<String>,
     pub part: String,
     pub placement: Option<Placement>,
+    /// Version 16 section 4.2.4: the file and occurrence the instance came from; not geometry.
+    #[serde(default)]
+    pub source: Option<Source>,
+}
+/// Where an instance came from (version 16 section 4.2.4): a file of the assembly and an occurrence.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+pub struct Source {
+    pub file: String,
+    pub occurrence: Vec<u64>,
 }
 /// A placement as written (version 13 section 4): not normalized; absent fields are the identity.
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -523,6 +542,11 @@ pub enum Command {
         /// Version 16 section 4.1: the solid's display colour; display only, the replay ignores it.
         #[serde(default)]
         appearance: Option<Appearance>,
+        /// Version 16 section 4.2.3: `true` moves the solid read at `occurrence` back by that occurrence's
+        /// composed placement (the product's own geometry). The reader takes it; the worker's read of it comes
+        /// with the listing's `tree`.
+        #[serde(default)]
+        unplaced: Option<bool>,
     },
     /// Version 7 section 7: the edits of an existing body.
     Fillet {
@@ -976,8 +1000,17 @@ fn pattern_keys(kind: &str) -> Option<&'static [&'static str]> {
 /// The keys an import may carry after the version 7 keys, in the writers' order, each with the version
 /// that brought it: how its surfaces are read, then `name` and `appearance` (version 16 section 4.1), which
 /// are display only (no mesh key or record reads them).
-const IMPORT_OPTIONAL_KEYS: [(&str, u64); 4] =
-    [("surfaces", SURFACES_VERSION), ("accept", ACCEPT_VERSION), ("name", 16), ("appearance", 16)];
+const IMPORT_OPTIONAL_KEYS: [(&str, u64); 5] = [
+    ("surfaces", SURFACES_VERSION),
+    ("accept", ACCEPT_VERSION),
+    ("unplaced", STEP_ASSEMBLY_SINCE),
+    ("name", 16),
+    ("appearance", 16),
+];
+/// The document version that brings the keys of a STEP assembly read as an assembly document (version 16
+/// section 4.2): an import's `unplaced`, an assembly's own `files` and an instance's `source`. One constant for
+/// the three, as in Studio's reader.
+pub const STEP_ASSEMBLY_SINCE: u64 = 16;
 /// The document version that brings an import's `accept` (version 16 section 4.9): `"kernel_check"`
 /// accepts a solid that fails only the kernel's named strict tests. One constant, as in Studio's reader.
 const ACCEPT_VERSION: u64 = 16;
@@ -1353,6 +1386,15 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
                         "CAD_SCHEMA",
                         format!("{path}/accept"),
                         "An import's accept is \"kernel_check\", or the key is left out.",
+                    ));
+                }
+                // version 16 section 4.2.3: the solid read at its occurrence, then moved back by its placement
+                let occurrences = map["occurrence"].as_array().map_or(0, Vec::len);
+                if map.get("unplaced").is_some_and(|u| *u != Value::Bool(true) || occurrences == 0) {
+                    return Err(Error::new(
+                        "CAD_SCHEMA",
+                        format!("{path}/unplaced"),
+                        "An import's unplaced is true, on an import with an occurrence, or the key is left out.",
                     ));
                 }
                 if map.get("name").is_some_and(|n| !material_name(n)) {
@@ -3543,6 +3585,11 @@ const TOP_ASSEMBLY: [&str; 14] = [
     "format", "version", "kind", "name", "unit", "next_id", "parts", "instances", "constraints", "materials",
     "bodies", "interfaces", "conditions", "studies",
 ];
+/// The writers' order of an assembly's keys: version 16 section 4.2.4's own `files` after `next_id`.
+const TOP_ASSEMBLY_WRITTEN: [&str; 15] = [
+    "format", "version", "kind", "name", "unit", "next_id", "files", "parts", "instances", "constraints", "materials",
+    "bodies", "interfaces", "conditions", "studies",
+];
 /// The keys of a part definition (version 13 section 1).
 const PART_KEYS: [&str; 6] = ["id", "name", "next_id", "files", "workplanes", "commands"];
 /// The limits of an assembly (version 13 section 9): instances (at least 1), part definitions, bodies.
@@ -3563,10 +3610,24 @@ pub fn qualified(text: &str) -> (Option<&str>, &str) {
 fn part_document(assembly: &Map<String, Value>, part: &Value) -> Value {
     json!({
         "format": "openphysics-cad", "version": assembly["version"], "name": part["name"], "unit": assembly["unit"],
-        "next_id": part["next_id"], "files": part["files"], "workplanes": part["workplanes"],
+        "next_id": part["next_id"], "files": part_files(assembly.get("files"), part), "workplanes": part["workplanes"],
         "commands": part["commands"], "materials": [], "bodies": [], "interfaces": [], "conditions": [],
         "studies": [],
     })
+}
+/// A part definition's files, then the assembly's files its imports name (version 16 section 4.2.4), in the
+/// assembly's order: the files its replay reads.
+fn part_files(shared: Option<&Value>, part: &Value) -> Value {
+    let (Some(shared), Some(own), Some(commands)) =
+        (shared.and_then(Value::as_array), part["files"].as_array(), part["commands"].as_array())
+    else {
+        return part["files"].clone();
+    };
+    let ids: HashSet<&Value> = own.iter().map(|f| &f["id"]).collect();
+    let named: HashSet<&Value> = commands.iter().filter(|c| c["op"] == "import").map(|c| &c["file"]).collect();
+    let mut out = own.clone();
+    out.extend(shared.iter().filter(|f| named.contains(&f["id"]) && !ids.contains(&f["id"])).cloned());
+    Value::Array(out)
 }
 /// The bodies a checked part document makes and those consumed, and the live ones in the order of their
 /// new features.
@@ -3663,11 +3724,35 @@ fn check_constraint(c: &Value, q: &str) -> Result<()> {
     }
     Ok(())
 }
+/// An instance's `source` (version 16 section 4.2.4): a file of the assembly and an occurrence of 1 to 32
+/// integers from 0; CAD_SCHEMA at the key otherwise, CAD_ID_UNKNOWN at its file for a file the assembly lacks.
+fn check_source(v: &Value, q: &str, files: &HashSet<&str>) -> Result<()> {
+    let ok = v.as_object().is_some_and(|m| {
+        m.len() == 2
+            && m.get("file").is_some_and(Value::is_string)
+            && m.get("occurrence").and_then(Value::as_array).is_some_and(|o| {
+                (1..=32).contains(&o.len()) && o.iter().all(|x| safe_integer(x).is_some())
+            })
+    });
+    if !ok {
+        return Err(Error::new(
+            "CAD_SCHEMA",
+            q,
+            "An instance's source is {file, occurrence}: a file of the assembly and 1 to 32 integers from 0.",
+        ));
+    }
+    let file = v["file"].as_str().unwrap();
+    if !files.contains(file) {
+        return Err(Error::new("CAD_ID_UNKNOWN", format!("{q}/file"), format!("The assembly has no file {file:?}.")));
+    }
+    Ok(())
+}
 /// Check an assembly document of version 13 (sections 1 to 11): the grammar, each part definition as a
 /// part document (its refusal at its path under /parts/<i>), the ID namespace, the references, the
 /// ranges and, last, the limits of section 9 — as Studio's reader does, step for step.
 fn validate_assembly(doc: &Value, grammar: u64) -> Result<()> {
-    let map = object(doc, "", &TOP_ASSEMBLY, &[])?;
+    let sharing = grammar >= STEP_ASSEMBLY_SINCE;
+    let map = object(doc, "", &TOP_ASSEMBLY, if sharing { &["files"] } else { &[] })?;
     if !matches!(map["name"].as_str(), Some(n) if !n.is_empty() && n.encode_utf16().count() <= 256) {
         return Err(schema("/name"));
     }
@@ -3679,11 +3764,30 @@ fn validate_assembly(doc: &Value, grammar: u64) -> Result<()> {
         return Err(schema("/next_id"));
     }
     check_document_size(doc)?;
+    // version 16 section 4.2.4: the assembly's own files, checked at their paths before a part definition reads one
+    let empty = Vec::new();
+    let shared = if map.contains_key("files") {
+        check_file_keys(&map["files"])?;
+        check_file_texts(map["files"].as_array().unwrap())?;
+        map["files"].as_array().unwrap()
+    } else {
+        &empty
+    };
+    let shared_ids: HashSet<&str> = shared.iter().filter_map(|f| f["id"].as_str()).collect();
     let mut facts: HashMap<String, BodyFacts> = HashMap::new();
     for (i, part) in list(&map["parts"], "/parts", usize::MAX)?.iter().enumerate() {
         let q = format!("/parts/{i}");
         let part_map = object(part, &q, &PART_KEYS, &[])?;
         let id = text(&part_map["id"], &format!("{q}/id"))?.to_string();
+        for (j, f) in part_map["files"].as_array().into_iter().flatten().enumerate() {
+            if let Some(fid) = f["id"].as_str().filter(|fid| shared_ids.contains(fid)) {
+                return Err(Error::new(
+                    "CAD_SCHEMA",
+                    format!("{q}/files/{j}/id"),
+                    format!("The file ID {fid:?} is a file of the assembly."),
+                ));
+            }
+        }
         let syn = part_document(map, part);
         validate(&syn, grammar).map_err(|e| Error {
             path: Some(format!("{q}{}", e.path.clone().unwrap_or_default())),
@@ -3693,12 +3797,10 @@ fn validate_assembly(doc: &Value, grammar: u64) -> Result<()> {
             facts.insert(id, body_facts(&syn, grammar)?);
         }
     }
-    // version 7 section 3's 10 MiB holds for the document: every part definition's files together
-    let texts: u64 = map["parts"]
-        .as_array()
-        .unwrap()
+    // version 7 section 3's 10 MiB, each file once: the assembly's and every part definition's own
+    let texts: u64 = shared
         .iter()
-        .flat_map(|p| p["files"].as_array().into_iter().flatten())
+        .chain(map["parts"].as_array().unwrap().iter().flat_map(|p| p["files"].as_array().into_iter().flatten()))
         .map(|f| f["bytes"].as_u64().unwrap_or(0))
         .sum();
     if texts > FILE_LIMIT {
@@ -3709,9 +3811,10 @@ fn validate_assembly(doc: &Value, grammar: u64) -> Result<()> {
         )
         .with_params(json!({"reason": "size", "bytes": texts, "limit": FILE_LIMIT})));
     }
+    let instance_keys: &[&str] = if sharing { &["name", "placement", "source"] } else { &["name", "placement"] };
     for (i, x) in list(&map["instances"], "/instances", usize::MAX)?.iter().enumerate() {
         let q = format!("/instances/{i}");
-        let x = object(x, &q, &["id", "part"], &["name", "placement"])?;
+        let x = object(x, &q, &["id", "part"], instance_keys)?;
         let id = text(&x["id"], &format!("{q}/id"))?;
         if id.encode_utf16().count() > INSTANCE_ID_LIMIT {
             return Err(Error::new(
@@ -3733,6 +3836,9 @@ fn validate_assembly(doc: &Value, grammar: u64) -> Result<()> {
         if let Some(pl) = x.get("placement") {
             check_placement(pl, &format!("{q}/placement"), scale)?;
         }
+        if let Some(source) = x.get("source") {
+            check_source(source, &format!("{q}/source"), &shared_ids)?;
+        }
     }
     for (i, c) in list(&map["constraints"], "/constraints", usize::MAX)?.iter().enumerate() {
         check_constraint(c, &format!("/constraints/{i}"))?;
@@ -3746,8 +3852,8 @@ fn validate_assembly(doc: &Value, grammar: u64) -> Result<()> {
     }
     // identifiers: the assembly's own namespace (section 2)
     let mut seen = HashSet::new();
-    for list_ in ["parts", "instances", "constraints", "materials", "conditions", "studies"] {
-        for (i, x) in map[list_].as_array().unwrap().iter().enumerate() {
+    for list_ in ["parts", "instances", "constraints", "materials", "conditions", "studies", "files"] {
+        for (i, x) in map.get(list_).and_then(Value::as_array).into_iter().flatten().enumerate() {
             let id = x["id"].as_str().unwrap();
             let path = format!("/{list_}/{i}/id");
             if !id_ok(id) {
@@ -4794,7 +4900,7 @@ enum Place {
 fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
     let s = |k: &str| map.get(k).and_then(Value::as_str).unwrap_or("");
     match place {
-        Place::Top if s("kind") == "assembly" => TOP_ASSEMBLY.to_vec(),
+        Place::Top if s("kind") == "assembly" => TOP_ASSEMBLY_WRITTEN.to_vec(),
         Place::Top => {
             // version 13 section 1: a part document's optional kind follows the version
             let mut keys = TOP10.to_vec();
@@ -4802,7 +4908,7 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
             keys
         }
         Place::Part => PART_KEYS.to_vec(),
-        Place::Instance => vec!["id", "name", "part", "placement"],
+        Place::Instance => vec!["id", "name", "part", "placement", "source"],
         Place::Placement => vec!["translation", "rotation"],
         Place::Rotation => vec!["axis", "angle"],
         Place::Constraint => vec!["id", "kind", "instance", "faces", "offset", "unresolved"],

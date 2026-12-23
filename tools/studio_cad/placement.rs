@@ -269,6 +269,8 @@ fn prefixed(e: Error, at: &str) -> Error {
 /// checked here.
 pub fn replay(doc: Document, request: Option<plc::Request>, kept: Option<mesh_input::MeshInput>) -> Result<Value, Error> {
     let unit = doc.unit.clone();
+    // version 16 section 4.2.4: the assembly's own files, which its part definitions' imports may name
+    let files = doc.files.clone();
     let scale = document::unit_scale(&unit).ok_or("Unknown CAD unit")?;
     let instances = &doc.instances;
     let constraints = &doc.constraints;
@@ -305,7 +307,7 @@ pub fn replay(doc: Document, request: Option<plc::Request>, kept: Option<mesh_in
     for (k, part) in doc.parts.iter().enumerate() {
         let at = format!("/parts/{k}");
         let id = part.id.clone();
-        let doc = part.document(&part.name, &unit);
+        let doc = part.document(&part.name, &unit, &files);
         let mut sketches = sketch::Sketches::default();
         let mut model = features::Features::new(&doc.commands);
         model.multiplier = instances.iter().filter(|i| i.part == id).count() as u64;
