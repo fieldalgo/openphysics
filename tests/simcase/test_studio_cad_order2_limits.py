@@ -146,18 +146,62 @@ def test_the_fallback_is_allowed_where_the_factorization_fits_the_memory_limit(m
     assert cad_structure_p2.factor_fits(160_000) and not cad_structure_p2.factor_fits(170_000)
 
 
-def test_an_iteration_not_accepted_where_factoring_does_not_fit_has_its_own_reason(monkeypatch):
+@pytest.mark.parametrize("amg", [True, False])
+def test_an_iteration_not_accepted_where_factoring_does_not_fit_has_its_own_reason(monkeypatch, amg):
+    import simcase
     from simcase.studio import cad_structure_p2
     monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setattr(simcase, "amg_available", lambda: amg)
     # galerkin's words for it, as an order 2 cantilever of 263,016 unknowns gave them
     exc = ValueError("the elastic system of 260,985 unknowns was not solved: the iteration was not accepted (its cap, "
                      "its correction test or a check of the solve), and direct_fallback is off, so nothing was factored")
     refused = cad_structure_p2.unsolved_refusal(exc, 263_016)
     need = math.ceil(cad_limits.factor_mb_p2(263_016))
+    used = "amg" if amg else "diagonal"
     assert refused["code"] == "CAD_STRUCTURE" and refused["params"] == dict(
-        reason="unsolved", unknowns=263_016, factor_mb=need, limit_mb=8192, element_order=2)
+        reason="unsolved", unknowns=263_016, factor_mb=need, limit_mb=8192, preconditioner=used, element_order=2)
     assert "larger mesh size or element order 1" in refused["refused"] and f"{need:,} MB" in refused["refused"]
+    assert ("installing PyAMG" in refused["refused"]) is (not amg)
     assert cad_structure_p2.unsolved_refusal(ValueError("the supports leave 1 rigid motion free"), 10) is None
+
+
+def bimetal_cantilever(h, element_order=2):
+    cases = json.loads((Path(__file__).parent / "cad_structure_cases.json").read_text())
+    doc, refusal = cad_heat.upgrade_to_v6(copy.deepcopy(cases["fixtures"]["bimetal"]))
+    assert refusal is None
+    material = dict(id="mat90", name="Steel", thermal_conductivity=50.0, density=7800.0, specific_heat=460.0,
+                    young_modulus=2e11, poisson_ratio=0.3, thermal_expansion=1.2e-5)
+    conditions = [dict(id="bc1", kind="fixed", faces=["body3/extrude2/sketch1/side/left",
+                                                     "body7/extrude6/sketch5/side/r-left"], unresolved=[]),
+                  dict(id="bc2", kind="force", fx=0, fy=0, fz=-100.0, faces=["body3/extrude2/sketch1/side/right"],
+                       unresolved=[])]
+    return dict(doc, version=16, materials=[material], interfaces=[], conditions=conditions,
+                bodies=[dict(body=b, material="mat90") for b in ("body3", "body7")],
+                studies=[dict(id="study99", name="S", kind="structural", element_order=element_order)])
+
+
+def test_amg_solves_a_cantilever_the_diagonal_iteration_does_not_where_factoring_is_not_allowed(native, monkeypatch):
+    """The bimetal cantilever at h 2 mm (18,759 unknowns): with the factorization not allowed, the diagonal
+    iteration reaches its cap (2,641 iterations measured) and the solve is refused; AMG's iteration is accepted
+    (436 measured) with the factored solve's displacement."""
+    pytest.importorskip("pyamg")
+    import simcase
+    from simcase.studio import cad_structure, cad_structure_p2
+    doc = bimetal_cantilever(2.0)
+    checked = cad_study.check(doc, "study99", 2.0, None)
+    meshed = cad_study.mesh_run(checked, Jobs())
+    inputs = meshed["inputs"]
+    mesh = cad_study.Mesh(meshed["volume"], inputs)
+    el = cad_structure._Elastic(mesh, inputs["structure"])
+    lifted = cad_structure_p2.Lifted(mesh)
+    factored = cad_structure_p2.solve(lifted, el)[0].displacement
+    monkeypatch.setattr(cad_structure_p2, "factor_fits", lambda unknowns: False)
+    monkeypatch.setattr(simcase, "amg_available", lambda: False)
+    with pytest.raises(ValueError, match="direct_fallback is off"):
+        cad_structure_p2.solve(lifted, el)
+    monkeypatch.setattr(simcase, "amg_available", lambda: True)
+    u = np.asarray(cad_structure_p2.solve(lifted, el)[0].displacement)
+    assert np.abs(u - factored).max() <= 1e-8 * np.abs(factored).max()
 
 
 def test_a_cantilever_whose_iteration_is_not_accepted_is_factored_where_it_fits(native, monkeypatch):
@@ -172,18 +216,7 @@ def test_a_cantilever_whose_iteration_is_not_accepted_is_factored_where_it_fits(
         return real(doc, *args, **kwargs)
     monkeypatch.setattr(cad_replay, "replay", replay)
     monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
-    cases = json.loads((Path(__file__).parent / "cad_structure_cases.json").read_text())
-    doc, refusal = cad_heat.upgrade_to_v6(copy.deepcopy(cases["fixtures"]["bimetal"]))
-    assert refusal is None
-    material = dict(id="mat90", name="Steel", thermal_conductivity=50.0, density=7800.0, specific_heat=460.0,
-                    young_modulus=2e11, poisson_ratio=0.3, thermal_expansion=1.2e-5)
-    conditions = [dict(id="bc1", kind="fixed", faces=["body3/extrude2/sketch1/side/left",
-                                                     "body7/extrude6/sketch5/side/r-left"], unresolved=[]),
-                  dict(id="bc2", kind="force", fx=0, fy=0, fz=-100.0, faces=["body3/extrude2/sketch1/side/right"],
-                       unresolved=[])]
-    doc = dict(doc, version=11, materials=[material], interfaces=[], conditions=conditions,
-               bodies=[dict(body=b, material="mat90") for b in ("body3", "body7")],
-               studies=[dict(id="study99", name="S", kind="structural", element_order=2)])
+    doc = bimetal_cantilever(1.0)
     reply = cad_study.run(doc, "study99", 1.0, None, jobs=Jobs())
     assert reply.get("ok"), {k: reply.get(k) for k in ("code", "params", "refused")}
     mesh = reply["record"]["mesh"]
