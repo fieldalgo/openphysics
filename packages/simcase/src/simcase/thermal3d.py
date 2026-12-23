@@ -76,7 +76,8 @@ def _refuse(message, path=None, code="E-CONTRACT"):
 #: the words of a material property in a refusal
 PROPERTY_WORDS = {"thermal_conductivity": "Thermal conductivity",
                   "volumetric_heat_capacity": "Volumetric heat capacity",
-                  "electrical_conductivity": "Electrical conductivity"}
+                  "electrical_conductivity": "Electrical conductivity",
+                  "seebeck_coefficient": "Seebeck coefficient"}
 
 
 def plain(names) -> str:

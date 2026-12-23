@@ -1,0 +1,194 @@
+# 3D 구성 요소의 열전 냉각기와 발전 소자
+
+[English](../../../../../packages/simcase/thermoelectric3d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+`thermoelectric.steady3d`와 `thermoelectric.transient3d`는 버전 1 형상 블록의 `3d` 구성 요소 하나에서 직류 전도와
+열전도를 함께 풀며, 제베크·펠티에·톰슨 효과를 넣습니다. 식과 풀이는 [galerkin의 것](../galerkin/thermoelectric3d.md)이고,
+형상, 메시 경로, 경계 이름은 [`joule.steady3d`](joule_steady3d.md)와 같습니다. Studio는 이 종류를 열지 않습니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "One cooler leg",
+  "geometry": {"version": 1, "components": {"leg": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 0.4, "ymin": 0, "ymax": 0.4, "zmin": 0, "zmax": 1.6},
+    "background": {"material": null},
+    "features": [{"name": "stack", "type": "layers", "z0": 0,
+                  "layers": [{"name": "leg", "thickness": 1.6, "material": "p_type"}]}]}}},
+  "materials": {"p_type": {
+    "electrical_conductivity": "1000 S/cm", "thermal_conductivity": "1.5 W/(m K)",
+    "seebeck_coefficient": "200 uV/K"}},
+  "physics": {"cooler": {
+    "type": "thermoelectric.steady3d",
+    "inward_current": {"z0": "0.4 A"},
+    "prescribed_electric_potential": {"z1": "0 V"},
+    "prescribed_temperature": {"z1": "300 K"},
+    "initial_temperature": "300 K",
+    "iteration": {"temperature_tolerance": "1e-6 K"}}},
+  "mesh": {"element_size": "0.1 mm"}
+}
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("cooler.json"))
+result.temperature, result.electric_potential       # (N,) K와 V, 과도의 온도는 (S, N)
+result.balance()["outward_heat_rate_by_boundary"]   # 이름별 W, 물체에서 나가면 양수
+result.save("out/")
+```
+
+`simcase.solve_thermoelectric3d(doc, mesh)`는 `build_thermal3d_mesh`가 만든 메시에서 문서를 풉니다.
+
+예제(설명용으로 어림한 재료 값이며 제품 자료가 아닙니다):
+
+- [`thermoelectric_couple_cooler.json`](../../../../../../examples/simcase/thermoelectric_couple_cooler.json): 구리 패드와
+  구리 다리판 사이의 n형·p형 다리, 3 A, 다리판이 30 K 더 차가움
+- [`thermoelectric_generator_leg.json`](../../../../../../examples/simcase/thermoelectric_generator_leg.json): 300 K와
+  200 °C 사이에서 20 mΩ 저항에 전력을 주는 다리, 세 물성 모두 표
+- [`thermoelectric_pulse_cooling.json`](../../../../../../examples/simcase/thermoelectric_pulse_cooling.json): 전류를 잠깐
+  키워 다리 끝을 정상 상태의 최저 온도보다 더 차갑게 하는 펄스
+
+## 부호
+
+요약에는 아래 세 문장이 `current_sign`, `outward_sign`, `power_sign`으로 들어 있습니다(영문).
+
+- **전류:** `inward_current`는 **모델로 들어가면** 양수입니다.
+- **열:** `outward_heat_rate_by_boundary`와 `outward_heat_rate`는 **물체에서 나가면** 양수입니다. 따라서 냉각기가 찬 쪽에서
+  빼내는 열은 찬 경계의 값에 **음의 부호를 붙인 것**입니다. 단자의 값에는 제베크 계수가 0인 도선과 맞닿는 면의 펠티에
+  열이 들어 있습니다.
+- **전력:** `inward_electric_power`는 모델로 들어가면 양수이므로 발전 소자에서는 음수입니다.
+
+제베크 계수가 양수(p형)이면 전류가 **들어가는** 끝이 식고 나가는 끝이 뜨거워집니다. 음수(n형)이면 반대입니다.
+
+열은 줄열, 펠티에 열, 톰슨 열로 **나누지 않습니다**. 풀이가 주는 것은 전체 열유속 q = −k∇T + S T J뿐입니다. 성능 계수도 주지
+않습니다. 어느 쪽을 차게 하려는지에 따라 달라지기 때문입니다. 냉각기라면 찬 쪽에서 빼낸 열을 `inward_electric_power`로
+나눈 값입니다.
+
+## 키
+
+| 키 | 뜻 |
+|---|---|
+| `physics.<n>.prescribed_electric_potential` | `{경계 이름: V}`, 하나 이상. 떨어진 물체마다 직접 또는 저항을 거쳐 하나가 필요 |
+| `physics.<n>.inward_current` | `{경계 이름: 전체 A}`, 모델로 들어가면 양수. 그 면은 등전위이고 전압은 풀이에서 나옴. 과도에서는 계단 전류도 가능([아래](#과도)) |
+| `physics.<n>.external_resistor` | `{"boundaries": [이름, 이름], "resistance": "0.1 Ohm"}`: 물체 밖의 저항 하나 |
+| `physics.<n>.prescribed_temperature` | `{경계 이름: 온도}` |
+| `physics.<n>.inward_heat_flux` | `{경계 이름: W/m²}`, 물체로 들어가면 양수. 펠티에 몫을 포함한 **전체** 열유속 |
+| `physics.<n>.convection` | `{경계 이름: {"heat_transfer_coefficient", "ambient_temperature"}}` |
+| `physics.<n>.initial_temperature` | 필수: 정상 반복의 시작값, 과도에서는 균일한 처음 온도 |
+| `physics.<n>.iteration` | Newton 반복의 `temperature_tolerance`(필수)와 `iteration_limit`(50, 1~1000) |
+| `materials.<m>.seebeck_coefficient` | 부호는 어느 쪽이든 가능, 예: `"200 uV/K"`. 상수나 `temperature_table`. 금속 접점이나 절연체는 `"0 V/K"`로 적을 수 있음. 빠진 값을 짐작하지 않음 |
+| `materials.<m>.electrical_conductivity` | 상수, `temperature_table`, 또는 [`linear_resistivity`](joule_steady3d.md) |
+| `materials.<m>.thermal_conductivity` | 상수나 `temperature_table` |
+| `materials.<m>.volumetric_heat_capacity` | 과도에서만, 필수: 상수 하나 |
+| `mesh.element_size` | 필수 |
+
+전기 조건이 없는 면은 절연이고 열 조건이 없는 면은 단열입니다. 각각 `I-DEFAULT-BOUNDARY`로 한 번 알립니다. 두 장이 메시 하나를
+쓰고 면마다 이름은 하나이므로, 한 면의 단자와 열 조건은 같은 이름으로 적으십시오. 맞닿은 영역은 완전히 결합된 것으로 봅니다.
+접촉 저항은 아직 문서 키가 아닙니다([Python 풀이](../galerkin/thermoelectric3d.md#접촉-저항)에는 있습니다).
+
+## 온도 표
+
+```json
+"seebeck_coefficient": {"model": "temperature_table",
+  "temperature": {"unit": "K", "values": [250, 300, 350, 400]},
+  "values": {"unit": "uV/K", "values": [180, 200, 215, 222]}}
+```
+
+점 사이는 직선입니다([표 자체의 규칙](thermal_conductivity_table.md)). **표 밖의 온도는 외삽하지 않고 거부합니다**
+(`E-OUTSIDE-VALID`). 처음 온도와 지정 온도는 풀기 전에, 반복이 닿은 온도는 풀이 중에 확인합니다. 거부는 그 물성 자리에서
+범위와 온도를 밝힙니다.
+
+식에는 절대온도가 필요합니다. 섭씨는 단위와 함께 `"25 degC"`로 적으면 읽을 때 바꿉니다. 거부한 온도가 섭씨로는 표 안에 드는
+값이면 거부 문구가 그렇게 말합니다.
+
+> 25 K lies outside the 290 to 315 K of material leg's seebeck_coefficient; the property is not extrapolated. 25 K would
+> be inside the range as 25 degC: write a temperature in degrees Celsius with its unit, "25 degC".
+
+물성이 모두 상수이면 범위가 없으므로 `"25 K"`는 25 K로 풉니다.
+
+## 과도
+
+`thermoelectric.transient3d`는 `study`로 `{"type": "transient", "time": {"unit": "s", "values": [...]}}`를 받습니다. 시각은
+증가하는 2~1000개입니다. 시간 적분은 후진 오일러이고, 전위는 지연 없이 온도를 따라갑니다. 전류는 계단으로 줄 수 있습니다.
+
+```json
+"inward_current": {"z0": {"times": {"unit": "s", "values": [0, 10, 10.5]},
+                          "values": {"unit": "mA", "values": [450, 1100, 450]}}}
+```
+
+각 값은 자기 시각부터 다음 시각까지 유지됩니다. 첫 시각은 첫 study 시각이고 나머지도 모두 study 시각이어야 하므로, 한 구간에
+두 값이 걸리지 않습니다. 지정 온도는 첫 study 시각부터 유지되고, 나머지 절점은 `initial_temperature`에서 시작합니다. 전류가
+바뀐 직후 단열된 끝의 온도는 √t로 변하므로 그곳에는 짧은 구간을 두십시오.
+
+## 결과
+
+`summary.json`의 `result_format`은 `thermoelectric.steady3d-result-v1` 또는 `thermoelectric.transient3d-result-v1`입니다.
+읽은 입력, 영역, 부호 문장, `minimum_temperature`, `maximum_temperature`(과도에서는 study 시각마다, 위치와 `stored_heat`
+포함), `balance`를 담습니다. 과도의 `balance`는 항목마다 구간별 값입니다.
+
+| `balance` 키 | 단위 | 뜻 |
+|---|---|---|
+| `terminal_electric_potential`, `inward_current` | V, A | 단자별 |
+| `inward_electric_power` | W | 단자가 공급하는 전력 ΣVI |
+| `resistor_power` | W | 외부 저항이 있을 때 그 소비 전력 |
+| `outward_heat_rate_by_boundary` | W | 열 조건이 있는 이름별. 모서리를 함께 쓰는 지정 온도는 [`thermal.steady3d`](thermal_steady3d.md)처럼 나눔 |
+| `outward_heat_rate` | W | 그 합 |
+| `heat_storage_rate` | W | 과도에서만 |
+| `heat_rate_imbalance`, `relative_conservation_residual` | W, 1 | 에너지 수지. 1e-6을 넘는 결과는 거부 |
+| `iteration_count` | 1 | Newton 걸음 수 |
+
+`fields.npz`에는 `node_coordinates` (N, 3), `tetrahedra` (T, 4), `tetrahedron_regions` (T,), `temperature`,
+`electric_potential`과, 절점별 W인 `reaction_heat_rate`, `outward_convective_heat_rate`, `outward_prescribed_heat_rate`가
+있습니다. 정상 파일에는 사면체의 `current_density`, `heat_flux` (T, 3)와 세 물성 (T,)도 있습니다. 과도 파일의 `time`은 (S,),
+`temperature`는 (S, N), `stored_heat`는 (S,)이고, `electric_potential`, 열량, `heat_storage_rate`는 구간마다 한 줄인
+(S − 1, N)입니다. `simcase export`는 아직 이 layout을 받지 않습니다.
+
+## 거부
+
+코드와 경로, 이름을 붙여 거부합니다. 메시를 만들기 전: 지정 전위 없음, 한 면에 전위와 전류, 한 면을 자기 자신과 잇거나 지정 전위
+둘을 잇거나 전류 단자에 붙인 저항, 지정 온도도 대류도 없는 정상 문서, 빠진 물성, 모르는 경계 이름, study 시각이 아닌 계단 시각.
+메시를 만든 뒤 풀기 전: 전위가 없는 떨어진 물체, 맞닿은 단자, 표 밖의 지정 온도, 4,000,000개를 넘는 구간 값(구간 × 절점, 이런
+배열 여섯 개가 0.2 GB).
+
+풀이 중: 표를 벗어난 온도, 그리고 해를 찾지 못하면 `E-LOOP-DIVERGED`. 전류가 너무 크면 정상해가 없습니다(열 폭주). 이때 거부는
+전류나 전압을 낮추라고 말하고, 과도에서는 구간을 밝힙니다. `iteration_limit`에서 멈춘 경우에는 그것이 해가 없다는 증명은
+아니라고 말합니다.
+
+## 검증
+
+`tests/simcase/test_thermoelectric3d_documents.py`. 문턱은 종류를 쓰기 전에 등록했습니다. K3의 닫힌 해는 엔진이 이미 맞춘 것이므로, K3는
+물리를 새로 확인하는 것이 아니라 문서 경로(단위, 이름, 키)와 메시 생성기가 만든 불규칙 메시에서의 오차를 봅니다. 물리는
+[엔진에서](../galerkin/thermoelectric3d.md#검증) 확인했고, 넘지 못한 문턱의 목록도 그 문서에 있습니다.
+
+| 기준 | 확인 | 문턱 | 측정 |
+|---|---|---|---|
+| K1 | 문서 = 같은 메시에서 엔진을 직접 부른 것: 전류, 표와 두 재료가 있는 저항, 대류와 열유속이 있는 전압, 계단 전류의 과도 | 비트까지 같음 | 같음 |
+| K2 | 같은 문제 다섯을 SI와 mm, mA, mV, µV/K, °C, S/cm, mΩ, ms로. 단위 있는 모든 자리를 두 단위로 적음 | T 1e-12, V와 열량 1e-10, 상대 | 충족 |
+| K3a | 다리의 최대 냉각 229.669 K, 요소 0.05 mm | 찬 면 평균 0.05 K, 절점 최대 0.3 K | 1.1e-5 K, 0.0097 K |
+| K3b | 접합의 펠티에 열, ±0.3 A, 0.05 mm | 접합 평균 0.05 K, 절점 0.3 K, 열량 1e-3 | 1.4e-7 K, 0.0018 K, 4.3e-7 |
+| K3d | 부하를 맞춘 발전: 0.2 A, 4 mW, 효율 1/12 | 1e-3 | 충족 |
+| K3e | 톰슨 계수 일정, S(T)를 2 K 간격의 표로 | 절점 0.3 K | 0.028 K |
+| K3f | 가장 좋은 정상 전류의 2.5배 펄스, 최저 214.212 K, 0.05 mm, 펄스 안 400걸음 | 0.5 K | 214.275 K |
+| K4 | 위의 거부: 코드, 경로, 문구 | 전부 | 충족 |
+| K5 | 풀이마다 에너지 수지 | 1e-10 | 충족 |
+| K6 | 선형대수 라이브러리의 두 프로세서 커널(AVX-512, AVX2) | T 상대 1e-9 | 2.2e-16 |
+| K7 | 두 프로세스 | 같은 요약 | 같음 |
+| K8 | 기존 예제 문서 90개를 이 변경 전후로 | 시간 기록을 뺀 배열과 요약이 같음 | 같음 |
+
+예제도 확인합니다. 열전쌍은 구리를 뺀 두 다리의 교과서 식(0.129 W에 대해 0.1279 W), 발전 소자는 같은 식의 1차원 SciPy 풀이(전류와
+열량 1e-3 이내), 펄스는 정상 출발점의 닫힌 해와 비교합니다.
+
+일부러 넣은 다음 결함은 하나하나 시험을 실패하게 합니다: 전류의 부호, 저항의 단위, µV/K를 V/K로 읽기, 섭씨를 K로 읽기, 열량의
+부호, 계단 전류를 한 구간 늦게 읽기.
+
+## 한계
+
+- P1 요소만 씁니다. 기울기는 요소 안에서 일정하므로, 뜨거운 점을 믿기 전에 메시를 줄여 비교하십시오.
+- 저항 하나, 계단 모양의 전류 이력만, 상수 열용량이며, 부피 열원과 복사는 없습니다.
+- 물성은 등방이고 온도에만 의존합니다.
+- 수렴한 상태는 해 하나입니다. 최대 전류 근처에는 더 뜨거운 두 번째 해가 있을 수 있고, `initial_temperature`가 어느 쪽을 찾을지
+  정합니다.
+- physmat에는 열전 재료 값이 없습니다. 출처가 있는 값을 직접 주십시오.

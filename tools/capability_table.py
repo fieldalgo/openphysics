@@ -86,6 +86,8 @@ STUDIO_NAMED_NOT_RUN = {
     "thermal.homogenization2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.topology2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.homogenization3d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "thermoelectric.steady3d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "thermoelectric.transient3d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
 
@@ -152,10 +154,10 @@ ROWS: tuple[Row, ...] = (
         G + "temperature_joule_heating.md#validation"),
     Row("electric", "Steady Joule heating", "정상 줄 가열", ("steady_joule_heat3d", "electric3d"), ("joule.steady3d",),
         "3D", "steady", "linear; nonlinear σ(T)", G + "steady_joule_heat3d.md#validation"),
-    Row("electric", "Thermoelectric cooling and generation", "열전 냉각과 발전", ("thermoelectric3d",), (),
-        "3D", "steady", "nonlinear", G + "thermoelectric3d.md#validation"),
-    Row("electric", "Thermoelectric cooling and generation", "열전 냉각과 발전", ("transient_thermoelectric3d",), (),
-        "3D", "transient", "nonlinear", G + "thermoelectric3d.md#transients"),
+    Row("electric", "Thermoelectric cooling and generation", "열전 냉각과 발전", ("thermoelectric3d",),
+        ("thermoelectric.steady3d",), "3D", "steady", "nonlinear", G + "thermoelectric3d.md#validation"),
+    Row("electric", "Thermoelectric cooling and generation", "열전 냉각과 발전", ("transient_thermoelectric3d",),
+        ("thermoelectric.transient3d",), "3D", "transient", "nonlinear", G + "thermoelectric3d.md#transients"),
     Row("electric", "Transient Joule heating", "과도 줄 가열", ("transient_joule_heat3d",), ("joule.transient3d",),
         "3D", "transient", "linear; nonlinear σ(T)", S + "joule_transient3d.md#validation"),
     # Electromagnetics

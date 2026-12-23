@@ -1,0 +1,54 @@
+{
+  "openphysics": "0.3",
+  "name": "thermoelectric_pulse_cooling",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "device": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 0.4, "ymin": 0, "ymax": 0.4, "zmin": 0, "zmax": 1.6},
+        "background": {"material": null},
+        "features": [
+          {
+            "name": "stack",
+            "type": "layers",
+            "z0": 0,
+            "layers": [{"name": "leg", "thickness": 1.6, "material": "leg"}]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "leg": {
+      "electrical_conductivity": "1000 S/cm",
+      "thermal_conductivity": "1.5 W/(m K)",
+      "seebeck_coefficient": "200 uV/K",
+      "volumetric_heat_capacity": "1.2 J/(cm^3 K)"
+    }
+  },
+  "physics": {
+    "cooler": {
+      "type": "thermoelectric.transient3d",
+      "prescribed_electric_potential": {"z1": "0 V"},
+      "inward_current": {
+        "z0": {
+          "times": {"unit": "s", "values": [0, 10, 10.5]},
+          "values": {"unit": "mA", "values": [450, 1100, 450]}
+        }
+      },
+      "prescribed_temperature": {"z1": "300 K"},
+      "initial_temperature": "300 K",
+      "iteration": {"temperature_tolerance": "1e-6 K"}
+    }
+  },
+  "mesh": {"element_size": "0.1 mm"},
+  "study": {
+    "type": "transient",
+    "time": {
+      "unit": "s",
+      "values": [0, 0.25, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10.05, 10.1, 10.15, 10.2, 10.25, 10.3, 10.35, 10.4, 10.45, 10.5, 10.6, 10.8, 11, 11.5, 12, 13, 14]
+    }
+  }
+}
