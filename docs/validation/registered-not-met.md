@@ -3215,15 +3215,27 @@ workflow and fails when this page and the documentation disagree in either direc
 - **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M2: Nusselt number of the square duct within 3 % of 3.608; Measured: 4.198, +16.4 %, with a wall of 60 W/(m K); Verdict: **registered, not met**; *Post hoc*: 3.671, +1.7 %, with 15 W/(m K)
   - **Cause:** "The first document had a wall that conducted too well."
   - **Next action:** "No change of the software follows."
-  - **Impact:** Published problems as documents: heat, flow, devices and frames: not established: "M2: Nusselt number of the square duct within 3 % of 3.608"
+  - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "M2: Nusselt number of the square duct within 3 % of 3.608"
 - **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M8: buckling of an L-shaped frame within 2 % of 1.088 N (pulled) and 0.680 N (pushed), Code_Aster V3.01.105 (SSLL105); Measured: refused, "no positive load factor"; 1.648 N; Verdict: **registered, not met**; *Post hoc*: 1.087 N and 0.680 N with the terms of bending and twisting moments
   - **Cause:** "The solver this was registered for left out the effect of bending moments, so it did not see a frame that buckles sideways and twists"
   - **Next action:** "The document `l_frame` is shipped and tested in both directions."
-  - **Impact:** Published problems as documents: heat, flow, devices and frames: not established: "M8: buckling of an L-shaped frame within 2 %"
+  - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "M8: buckling of an L-shaped frame within 2 %"
 - **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M3: rms lift coefficient behind the square cylinder within 10 % of 0.153; Measured: 0.190, +24 %; Verdict: **registered, not met**; *Post hoc*: 0.188 on a finer mesh
   - **Cause:** "The reference value looks about 20 % low; ours holds."
   - **Next action:** "No change of the software follows, and the verdict stays."
-  - **Impact:** Published problems as documents: heat, flow, devices and frames: not established: "M3: rms lift coefficient behind the square cylinder within 10 % of 0.153"
+  - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "M3: rms lift coefficient behind the square cylinder within 10 % of 0.153"
+- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: N6: pressure between two cylinders at five places within 3 % of 9.351, 9.249, 8.937, 8.390, 7.558 MPa; Measured: +4.2, +4.5, +4.3, +4.8, +2.9 %; Verdict: **registered, not met**; *Post hoc*: +1.5, −0.1, +1.6, +1.7, +1.2 % with a finer mesh inside
+  - **Cause:** "The registered meshes were too coarse inside the bodies."
+  - **Next action:** "The shipped documents have the finer mesh, and no change of the software follows."
+  - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "N6: pressure between two cylinders at five places within 3 %"
+- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: N7: roller on a block, peak pressure within 3 % of 3585 MPa and half-width within 0.31 mm of 6.21 mm; Measured: 4028 MPa, +12.3 %; 5.82 mm; Verdict: **registered, not met**; *Post hoc*: 3634 MPa, +1.4 %; 5.97 mm with a finer mesh inside
+  - **Cause:** "The registered meshes were too coarse inside the bodies."
+  - **Next action:** "The shipped documents have the finer mesh, and no change of the software follows."
+  - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "N7: roller on a block, peak pressure within 3 % of 3585 MPa"
+- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: N9: elastic bar behind a cylinder, FSI1 of Turek and Hron, `fsi.steady2d`: displacements, drag and lift within 5, 3, 1.5 and 5 %; Measured: +3.5, −15.8, −3.4, −15.2 %, with the inlet moved 2.3 m upstream; Verdict: **registered, not met**; *Post hoc*: −0.2, +1.3, −0.01, +0.4 % with the parabola held where the benchmark holds it, through the Python interface, on a coarser mesh
+  - **Cause:** "The registered document was not the benchmark."
+  - **Next action:** "It has to wait until a document can prescribe a velocity profile."
+  - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "N9: elastic bar behind a cylinder, FSI1 of Turek and Hron"
 
 ### [semiconductor2d.md](../packages/simcase/semiconductor2d.md)
 
