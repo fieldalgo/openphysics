@@ -116,6 +116,10 @@ the outward normals).
   at their initial state: the potentials are algebraic, so the start decides only whether Newton reaches the step.
   `first_step_restarted` on the result says so; a second stop is raised as it is, with `first_step_restarted = True` on
   the error. Later steps start from the previous one, and a run that converged from 0 V is unchanged bit for bit.
+  `first_attempt` gives why the first attempt stopped. A line-search trial whose porous kinetics are not finite (the
+  Butler-Volmer exponent α f η above 709.8, the largest argument of exp, or a concentration below zero where its order
+  makes the current non-finite) stops the attempt with that reason, before its residual is assembled. No non-finite
+  value is summed, so no numpy warning is printed. No run that converged had such a trial.
 - **Convergence:** a solve is accepted when the residual of every equation block is at most 1e-10 relative to the size
   of its terms before cancellation (|K||c|, the migration and storage terms). The potential and solid-potential
   rows evaluate K φ on differences within each element (element matrices with exactly zero row sums), so their

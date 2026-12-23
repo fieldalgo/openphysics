@@ -149,7 +149,8 @@ layer.summary()["relative_species_balance"]
 특이한 분해로 끝났는데, 이제는 다시 시작해서 수렴하며 전류는 같은 셀을 0 V로 옮긴 것과 1e-9 안에서 같습니다. 멈춘 첫 단계만 다시
 풀므로, 전에 수렴하던 실행은 비트까지 그대로입니다.
 
-요약은 `first_step_restarted`와 정보 메모 `I-FIRST-STEP-RESTARTED`(`physics.<entry>`)를 줍니다. 두 시작 모두에서 멈춘 첫
+요약은 `first_step_restarted`와 정보 메모 `I-FIRST-STEP-RESTARTED`(`physics.<entry>`)를 줍니다. 메모는
+첫 시도가 멈춘 까닭을 적습니다. 예를 들어 Newton 걸음이 닿은 과전압에서 Butler-Volmer 지수가 넘친 것입니다. 두 시작 모두에서 멈춘 첫
 단계는 `E-SOLVE-STOPPED`로 거부되며, 둘 다에서 멈췄으므로 시작이 원인이 아니라고 말합니다. 엔진이 꾸밈없는 `RuntimeError`로 내는
 특이한 분해도 같은 식으로 거부됩니다. 전극의 평형 전위와 집전체 전위를 같은 만큼 옮기면 과전압, 전류, 농도는 바뀌지 않습니다(고체가
 다른 전극과 닿지 않는 전극이면). 그 전극 전위는 그때 자기 평형 전위에서 잽니다.
