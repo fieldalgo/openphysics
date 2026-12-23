@@ -94,6 +94,8 @@ drag, lift, _ = fluid_boundary_force_3d(result.flow, ("cylinder", "interface"), 
 제곱으로 늘린 값입니다. 변 비가 4를 넘는 유체 격자의 "gmres"는 첫 풀이 전에 경고하고, 수렴한 움직인 유체 사면체가 기준
 부피의 0.3 아래로 눌리면 경고합니다(`UserWarning`, `SQUEEZE_WARNING`).
 
+`momentum_residual_3d(flow, *, mass_density, dynamic_viscosity)`는 P2 절점의 운동량 잔차와 같은 구적의 ∫ρ(u·∇)u dx(운동량 균형 F4의 재료)를, `traction_load_3d(flow, traction)`는 견인력의 일관 하중을, `edge_ratio_3d(mesh)`는 사면체 변 비의 최댓값("gmres" 경고의 척도, `EDGE_RATIO_LIMIT` 4)을 줍니다.
+
 `region_submesh_3d(mesh, region)`는 한 영역을 그 태그와 "interface" 태그(영역 밖을 향하게 감김)와 함께 꺼냅니다.
 
 ## 결과

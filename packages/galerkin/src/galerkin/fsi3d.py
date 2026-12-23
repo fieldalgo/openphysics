@@ -49,8 +49,8 @@ from .navier_stokes import NavierStokesConvergenceError
 from .navier_stokes3d import NavierStokes3DResult, solve_navier_stokes_3d
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["FsiConvergenceError", "SteadyFsi3DResult", "fluid_boundary_force_3d", "region_submesh_3d",
-           "solve_fsi_steady_3d"]
+__all__ = ["EDGE_RATIO_LIMIT", "FsiConvergenceError", "SteadyFsi3DResult", "edge_ratio_3d", "fluid_boundary_force_3d",
+           "momentum_residual_3d", "region_submesh_3d", "solve_fsi_steady_3d", "traction_load_3d"]
 
 #: a "direct" flow solve above this many unknowns warns with the memory it is estimated to need
 DIRECT_WARNING_UNKNOWNS = 150_000
@@ -231,6 +231,42 @@ def fluid_boundary_force_3d(result, tags, *, mass_density, dynamic_viscosity):
     nodes = _tag_nodes(result.mesh, tags)
     residual, _c = _momentum_residual(result.mesh, result.velocity, result.pressure, rho, mu)
     return -residual[nodes].sum(axis=0)
+
+
+def momentum_residual_3d(result, *, mass_density, dynamic_viscosity):
+    """``(residual (n2, 3), convective (3,))`` of a ``NavierStokes3DResult``: the assembled momentum residual at its P2
+    nodes (the residual ``fluid_boundary_force_3d`` sums, with no body-force or traction term) and int rho (u . grad) u
+    dx by the same quadrature. The test functions sum to one, so the residual summed over every node equals
+    ``convective`` up to rounding; a free row's residual is the solver's own (about zero, or a traction face's
+    load)."""
+    if not isinstance(result, NavierStokes3DResult):
+        raise ValueError("result must be a galerkin.navier_stokes3d.NavierStokes3DResult")
+    rho = _positive(mass_density, "mass_density")
+    mu = _positive(dynamic_viscosity, "dynamic_viscosity")
+    residual, convective = _momentum_residual(result.mesh, result.velocity, result.pressure, rho, mu)
+    return readonly_copy(residual), readonly_copy(convective)
+
+
+def traction_load_3d(result, traction):
+    """The consistent load (n2, 3) in N of ``traction`` ({tag: (t_x, t_y, t_z) Pa}) on the P2 nodes of a
+    ``NavierStokes3DResult``'s mesh, as the flow solver assembles it."""
+    if not isinstance(result, NavierStokes3DResult):
+        raise ValueError("result must be a galerkin.navier_stokes3d.NavierStokes3DResult")
+    if not isinstance(traction, Mapping):
+        raise ValueError("traction must map face tags to tractions (Pa)")
+    return readonly_copy(_traction_load(result.mesh, traction))
+
+
+#: the largest edge ratio of a tetrahedron for which solve_navier_stokes_3d's solver="gmres" is validated
+EDGE_RATIO_LIMIT = float(_krylov.STRETCH_LIMIT)
+
+
+def edge_ratio_3d(mesh):
+    """The largest ratio of a tetrahedron's longest edge to its shortest over a ``Mesh3D`` (or a
+    ``QuadraticMesh3D``'s vertices): the measure of the "gmres" warning of ``solve_fsi_steady_3d``."""
+    if not isinstance(mesh, (Mesh3D, QuadraticMesh3D)):
+        raise ValueError("mesh must be a galerkin.Mesh3D or QuadraticMesh3D")
+    return float(_krylov.cell_stretch(mesh))
 
 
 # ============================================================================= the interface transfer
