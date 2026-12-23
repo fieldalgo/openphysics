@@ -43,6 +43,7 @@ docs/packages/galerkin/contact2d.md.
 """
 from __future__ import annotations
 
+import warnings
 from dataclasses import KW_ONLY, dataclass
 from types import MappingProxyType
 from typing import Any
@@ -445,10 +446,7 @@ def solve_frictionless_contact_2d(bodies, contact_pairs, *, plane):
             Y = np.column_stack([column(int(j)) for j in idx])
             W = Bf @ Y                                    # (m, |A|): weighted-gap change per unit multiplier
             S = W[idx]
-            try:
-                lam_a = sla.solve(S, -gap0[idx], assume_a="sym")
-            except (sla.LinAlgError, ValueError) as exc:
-                raise ValueError("singular active-set system: redundant contact constraints") from exc
+            lam_a = _solve_active_set(S, -gap0[idx], assume_a="sym")
             lam[idx] = lam_a
             gt = gap0 + W @ lam_a
         else:
@@ -507,6 +505,18 @@ def solve_frictionless_contact_2d(bodies, contact_pairs, *, plane):
     comp = float(np.max(np.abs(lam * gt), initial=0.)) if m else 0.
     return FrictionlessContact2DResult(tuple(disp), tuple(strain), tuple(stress), tuple(applied), tuple(react), tuple(cforce),
                                        tuple(surfaces), _history(pairs, history), iteration, comp, plane)
+
+
+def _solve_active_set(matrix, rhs, **options):
+    """Multipliers of the active constraints. Redundant constraints (two pairs of one surface against one body) make
+    the matrix singular. Rounding decides whether LAPACK then meets a zero pivot or only a reciprocal condition number
+    below the working precision, so both are the same refusal, on every processor."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", sla.LinAlgWarning)
+            return sla.solve(matrix, rhs, **options)
+    except (sla.LinAlgError, sla.LinAlgWarning, ValueError) as exc:
+        raise ValueError("singular active-set system: redundant contact constraints") from exc
 
 
 def _initial_active(weighted_gap):
@@ -789,10 +799,7 @@ def solve_frictional_contact_2d(steps, *, plane, friction_coefficient, multiplie
                 WN, WT = BNf @ Y, BTf @ Y
                 S = np.vstack([WN[a_idx], WT[s_idx]])
                 rhs = -np.concatenate([gap0[a_idx], slip0[s_idx]])
-                try:
-                    x = sla.solve(S, rhs)
-                except (sla.LinAlgError, ValueError) as exc:
-                    raise ValueError("singular active-set system: redundant contact constraints") from exc
+                x = _solve_active_set(S, rhs)
                 lam_n[a_idx] = x[:len(a_idx)]
                 lam_t[s_idx] = x[len(a_idx):]
                 lam_t[l_idx] = -mu[l_idx] * xi[l_idx] * lam_n[l_idx]
@@ -1038,10 +1045,7 @@ def _active_set_solve(lu, Bf, gap0, c, initial, describe):
         if len(idx):
             Y = np.column_stack([column(int(j)) for j in idx])
             W = Bf @ Y
-            try:
-                lam_a = sla.solve(W[idx], -gap0[idx], assume_a="sym")
-            except (sla.LinAlgError, ValueError) as exc:
-                raise ValueError("singular active-set system: redundant contact constraints") from exc
+            lam_a = _solve_active_set(W[idx], -gap0[idx], assume_a="sym")
             lam[idx] = lam_a
             gap = gap0 + W @ lam_a
         else:
@@ -1292,10 +1296,7 @@ def _frictional_set_solve(lu, BNf, BTf, gap0, slip0, mu, c, state, describe):
             WN, WT = BNf @ Y, BTf @ Y
             S = np.vstack([WN[a_idx], WT[s_idx]])
             rhs = -np.concatenate([gap0[a_idx], slip0[s_idx]])
-            try:
-                x = sla.solve(S, rhs)
-            except (sla.LinAlgError, ValueError) as exc:
-                raise ValueError("singular active-set system: redundant contact constraints") from exc
+            x = _solve_active_set(S, rhs)
             lam_n[a_idx] = x[:len(a_idx)]
             lam_t[s_idx] = x[len(a_idx):]
             lam_t[l_idx] = -mu[l_idx] * xi[l_idx] * lam_n[l_idx]
