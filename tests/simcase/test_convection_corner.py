@@ -15,7 +15,9 @@ from simcase import Document, convection_corner, run
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 KINDS = ("thermal.steady2d", "thermal.transient2d", "thermal.steady3d", "thermal.transient3d", "joule.steady2d",
          "joule.temperature2d", "joule.steady3d", "joule.transient3d", "thermoelectric.steady3d",
-         "thermoelectric.transient3d")
+         "thermoelectric.transient3d", "thermal.conjugate2d", "thermal.conjugate3d", "thermal.buoyant2d",
+         "mechanics.thermoelastic2d", "mechanics.thermoelastic3d", "mechanics.transient_thermoelastic3d",
+         "em.induction_heating3d")
 
 
 def convection(name, h_c, ambient="300 K"):
@@ -40,7 +42,7 @@ def document(kind, size, h_c, dimension="2d", conductivity="10 W/(m K)", fixed="
             "study": {"type": "single"}, "results": {"save_fields": False, "plots": False}}
 
 
-def solve(doc, monkeypatch):
+def solve(doc, monkeypatch, order=1):
     """The result's warnings, its convective heat rate, and the estimated excess of ``convection_corner``."""
     seen = []
     corners = convection_corner.corners
@@ -49,7 +51,7 @@ def solve(doc, monkeypatch):
     found, rates = seen[0]
     monkeypatch.undo()
     warnings = [d for d in result.doc.diagnostics if d.code == "W-CONVECTION-CORNER"]
-    estimate = sum(convection_corner.excess(biot) * scale for *_place, biot, scale in found)
+    estimate = sum(convection_corner.excess(biot, order) * scale for *_place, biot, scale in found)
     return warnings, sum(rates.values()), estimate
 
 
@@ -113,6 +115,83 @@ def test_heat_that_comes_in_is_estimated_alike(monkeypatch):
     warnings, rate, estimate = solve(doc, monkeypatch)
     _other, outward, same = solve(document("thermal.steady2d", "0.2 mm", 1e6), monkeypatch)
     assert rate == pytest.approx(-outward) and estimate == pytest.approx(same) and len(warnings) == 1
+
+
+def example(name):
+    return json.loads((EXAMPLES / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def slab_under_a_flow(size, h_c, order=2):
+    """Insulation under a channel flow, cooled from below on both sides of a hole held at 340 K."""
+    doc = example("conjugate_chip_channel")
+    component = doc["geometry"]["components"]["channel"]
+    component["domain"].update(ymin=-2)
+    component["features"] = [
+        {"name": "slab", "type": "rect", "x": 0, "y": -2, "w": 20, "h": 2, "material": "silicon"},
+        {"name": "cut", "type": "rect", "x": 8, "y": -2, "w": 4, "h": 1, "material": None}]
+    doc["materials"]["silicon"] = {"thermal_conductivity": "0.5 W/(m K)", "source": "test value"}
+    entry = doc["physics"]["cooling"]
+    del entry["heat_source_density"]
+    entry["flow"]["prescribed_velocity"] = {"top": ["0 m/s", "0 m/s"], "left": ["5 mm/s", "0 m/s"]}
+    entry.update(prescribed_temperature={"left": "300 K", "outer": "340 K"}, convection=convection("bottom", h_c),
+                 element_order=order)
+    doc["mesh"]["element_size"] = size
+    return doc
+
+
+def test_conjugate_heat_on_quadratic_elements(monkeypatch):
+    warnings, fine, rest = solve(slab_under_a_flow("0.25 mm", 5e3), monkeypatch, order=2)
+    assert not warnings
+    for size in ("1 mm", "0.5 mm"):
+        warnings, rate, estimate = solve(slab_under_a_flow(size, 5e3), monkeypatch, order=2)
+        assert [d.path for d in warnings] == ["physics.cooling.convection.bottom"]
+        assert 0.6 < estimate / (rate - (fine - rest)) < 1.6
+    assert solve(slab_under_a_flow("1 mm", 5e3, order=1), monkeypatch)[0]
+
+
+def test_the_convective_rate_of_quadratic_elements_is_the_solvers(monkeypatch):
+    doc = slab_under_a_flow("1 mm", 5e3)
+    seen = []
+    corners = convection_corner.corners
+    monkeypatch.setattr(convection_corner, "corners", lambda *args: seen.append(corners(*args)) or seen[-1])
+    result = run(Document.from_dict(doc), verbose=False)
+    assert seen[0][1]["bottom"] == pytest.approx(-result.heat_by_tag()["bottom"], rel=1e-12)
+
+
+def test_buoyant_flow_is_checked(monkeypatch):
+    doc = example("buoyant_cavity")
+    doc["geometry"]["components"]["cavity"]["domain"].update(xmax=20, ymax=20)
+    entry = doc["physics"]["convection"]
+    entry["prescribed_temperature"] = {"left": "298.15 K"}
+    for h_c, expected in ((50, True), (1, False)):
+        entry["convection"] = convection("bottom", h_c, "288.15 K")
+        assert bool(solve(doc, monkeypatch)[0]) == expected
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_the_heat_stage_of_a_thermoelastic_solid_is_checked(order, monkeypatch):
+    doc = example("tracing_electron_gap")
+    component = doc["geometry"]["components"]["gap"]
+    component["domain"] = {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 0.4}
+    component["domain"].update(zmin=0, zmax=0.5)
+    component["features"][0]["layers"] = [{"name": "plate", "thickness": 0.5, "material": "m"}]
+    doc["materials"] = {"m": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3, "thermal_conductivity": "10 W/(m K)",
+                              "linear_expansion_coefficient": "12 ppm/K", "source": "test value"}}
+    doc.update(mesh={"element_size": "0.2 mm"}, study={"type": "single"})
+    for h_c, expected in ((1e6, True), (1e3, False)):
+        doc["physics"] = {"solid": {
+            "type": "mechanics.thermoelastic3d", "element_order": order, "stress_free_temperature": "300 K",
+            "prescribed_temperature": {"left": "400 K"}, "supports": {"right": "fixed"},
+            "convection": convection("z0", h_c)}}
+        warnings = solve(doc, monkeypatch)[0]
+        assert [d.path for d in warnings] == (["physics.solid.convection.z0"] if expected else [])
+
+
+def test_the_heat_stage_of_induction_heating_is_checked(monkeypatch):
+    doc = example("induction_rod_in_solenoid")
+    for h_c, expected in ((1e5, True), (10, False)):
+        doc["physics"]["heat"]["convection"] = convection("shell.top", h_c, "280 K")
+        assert bool(solve(doc, monkeypatch)[0]) == expected
 
 
 def shipped():

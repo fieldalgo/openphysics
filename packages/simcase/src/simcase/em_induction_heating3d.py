@@ -332,6 +332,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     result = InductionHeating3DRunResult(doc, mesh, solved, currents, sigma, route, hkw, by_key,
                                          {"mesh": t_mesh, "solve": t_solve}, built)
     temperature = np.asarray(solved.thermal.temperature)
+    from . import convection_corner
+    convection_corner.flag(doc, hmesh, hkw, temperature)
     printed = [doc.summary(),
                f"induced_power {solved.induced_power:.12g} W; " + ", ".join(
                    f"{r} {v:.6g} W" for r, v in solved.region_power.items() if v),
