@@ -67,8 +67,8 @@ roof.summary()["strain_energy"]
 곡면은 매개변수(x 방향 u, y 방향 v, 둘 다 길이)를 공간으로 옮깁니다: 평면 (u, v, 0); x축 원통
 (u, R sin(v/R), R cos(v/R)), v는 +z에서 잰 호의 길이; 구면은 θ = u/R가 여위도, φ = v/R가 경도이며
 (R sin θ cos φ, R sin θ sin φ, R cos θ)입니다. 등방 단면은 `materials`를 받지 않습니다(재료를 물리 항목에 적는
-모든 직사각형 문서와 같음). 적층의 재료는 그 층들입니다. `orthotropic`은 이 두 형식만 읽고, 다른 물리는 이름으로
-거부합니다.
+모든 직사각형 문서와 같음). 적층의 재료는 그 층들입니다. `orthotropic`은 이 두 형식이 위의 개수로 읽고, [3D 고체](mechanics_thermoelastic3d.md#직교이방성-재료)가
+물성마다 세 값으로 읽습니다. 다른 물리는 이름으로 거부합니다.
 
 풀이 전에 거부(오류 진단은 하나씩):
 - 단면: `thickness`, `youngs_modulus`, `poisson_ratio`와 함께 쓴 `layers`, 빈 `layers`; 단면 없음; 재료를 모르거나,
