@@ -453,6 +453,25 @@ def test_a_developed_flow_along_the_field_does_not_warn():
         solve_mhd_flow(mesh, magnetic_flux_density=(1000.0, 1e-3, 0.0), **arguments)
 
 
+def test_a_failed_solve_says_whether_rounding_or_the_flow_rate_stopped_it(monkeypatch):
+    arguments = dict(dynamic_viscosity=1.0, electrical_conductivity=1.0, magnetic_flux_density=(0.0, 0.0, 20.0),
+                     prescribed_velocity=CAVITY)
+    with pytest.raises(MhdConvergenceError, match="lower flow rate through initial_velocity") as failed:
+        solve_mhd_flow(cases.square(4), mass_density=1e6, **arguments)
+    assert "rounding" not in str(failed.value)
+    solve = common._Coupled.solve
+
+    def rough(self, matrix, load):                                     # a solve with nine digits, as at 50 T in SI
+        u, *rest = solve(self, matrix, load)
+        u[self.flow.free] *= 1+1e-9*np.sin(np.arange(len(self.flow.free)))
+        return u, *rest
+    monkeypatch.setattr(common._Coupled, "solve", rough)
+    for density in (0.0, 1.0):
+        with pytest.raises(MhdConvergenceError, match="direct solve .* rounding") as failed:
+            solve_mhd_flow(cases.square(4), mass_density=density, **arguments)
+        assert "initial_velocity" not in str(failed.value) and failed.value.history[-1] > 1e-12
+
+
 def test_which_faces_are_walls():
     normal = np.array([0.6, 0.8])
     along, node = np.array([-0.8, 0.6]), np.ones((3, 1))
