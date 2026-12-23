@@ -480,6 +480,11 @@ def solve_conjugate_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
             B += np.bincount(dofs.ravel(), weights=ambient_load.ravel(), minlength=n_dof)
 
     fixed_values = _prescribed(prescribed_temperature, order, quad, linear, n_dof, exterior_faces)
+    for name, loads in (("inward_heat_flux", inward_heat_flux), ("convection", convection)):
+        for tag in loads or ():
+            if tag in prescribed_temperature:                                                      # a mesh gives a face one tag only
+                raise ValueError(f"tag {tag!r} is in both {name} and prescribed_temperature; the {name} would have no effect there. Give each face one "
+                                 "condition")
     pairs = linear.tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
     graph = sp.coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(linear.num_nodes,) * 2)
     count, labels = connected_components(graph, directed=False)

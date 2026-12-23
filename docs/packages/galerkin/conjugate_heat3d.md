@@ -26,7 +26,7 @@ from galerkin.conjugate_heat3d import region_submesh_3d, solve_conjugate_heat_3d
 | `prescribed_velocity` | The flow field everywhere, in m/s (not boundary values, as it is in `galerkin.stokes3d`). One of: a `Stokes3DResult` or `NavierStokes3DResult` solved on the mesh or on a sub-mesh of it; an `(N + E, 3)` array at the nodes of `QuadraticMesh3D(mesh)`; a callable of `(n, 3)` points returning `(n, 3)`; a constant 3-vector. |
 | `prescribed_temperature` | `{face tag: K}` fixes every temperature dof of the tag's faces (P2 midpoints included); `{dof index: K}` fixes one vertex, or with `element_order=2` a node of `QuadraticMesh3D(mesh)`. With `element_order=2`, naming both ends of an exterior edge by index and not its midpoint is refused. |
 | `heat_source_density` | `Q` in W/m³: a scalar, a region table or a callable of `(n, 3)` points returning `(n,)`; `None` is 0. |
-| `inward_heat_flux` | `{face tag: q}` in W/m², positive into the body. Scalars. |
+| `inward_heat_flux` | `{face tag: q}` in W/m², positive into the body. Scalars. A face with a prescribed temperature takes neither a flux nor a convection. |
 | `convection` | `{face tag: (h, ambient_temperature)}`, `h >= 0` in W/(m² K). Scalars. |
 | `element_order` | `1` (P1, the default) or `2` (P2). |
 | `stabilization` | `"supg"` (the default) or `"none"`. |
