@@ -52,8 +52,9 @@ result.mass_normalized_displacement     # (4, N, 3), 1/kg^(1/2)
 | Key | Meaning |
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | as in [`mechanics.modes3d`](mechanics_modes3d.md) |
-| `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}`, what holds the vibrating body |
-| `physics.<name>.prestress_supports` | what holds the body in the static solve; absent, the same as `supports`. Given, it **replaces** `supports` there and adds nothing to it |
+| `physics.<name>.supports` | `{boundary: "fixed" \| "roller"}`, what holds the vibrating body; this key or the next is required |
+| `physics.<name>.prescribed_displacement` | [single components](mechanics_modes3d.md#holding-single-components) that hold the vibrating body, such as `{"x0": {"y": "0 mm"}}`; only the value 0 |
+| `physics.<name>.prestress_supports`, `.prestress_displacement` | what holds the body in the static solve: whole faces, and single components. With neither, the static solve has the supports of the vibration. With either, the two together **replace** those and add nothing to them |
 | `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | the static loads, as in `mechanics.buckling3d` |
 | `physics.<name>.stress_free_temperature` and the heat keys `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density` | a [thermal prestress](mechanics_buckling3d.md#thermal-prestress): the steady heat is solved first. They come together |
 | `materials.<m>.thermal_conductivity`, `.linear_expansion_coefficient` | required for every region with a thermal prestress |
@@ -79,10 +80,26 @@ Two warnings concern the difference between the two sets. With `--strict` an una
   gives 1023 Hz, but as the cantilever that the static solve holds it buckles at 103 MPa. The summary's
   `unstable_static_modes` counts the unstable modes. A `mechanics.buckling3d` document whose `supports` are the static ones
   gives the load at which this starts.
-- **`W-PRESTRESS-SUPPORT-RELEASED`: `prestress_supports` holds something that `supports` does not.** The static solution has
+- **`W-PRESTRESS-SUPPORT-RELEASED`: the static solve holds something that the vibration does not.** It names the faces and
+  the components: `x`, `y`, `z`, or `normal` and `tangential` where one side is only a word. The static solution has
   a reaction there, and the answer holds only if that reaction stays on as a constant load when the hold is let go. A bar
   warmed between two walls and then freed at one of them has lost its stress, unless something keeps pushing with the
-  wall's force.
+  wall's force. The comparison goes by the name of the face: a component of an edge that another face still holds is
+  named too. When a face is a roller in one solve and has components in the other, the warning comes with the mesh, not
+  with `validate`.
+
+### A bar on two pinned ends
+
+`{"x0": {"y": "0 mm", "z": "0 mm"}}` holds an end across the bar and lets it turn. With both ends held like that the bar
+slides along its axis, and the document is refused with the name of that motion. Holding x on an end face would stop
+that end from turning. So solve **half of the length** and hold x on the middle face:
+
+```json
+"prescribed_displacement": {"x0": {"y": "0 mm", "z": "0 mm"}, "x1": {"x": "0 mm"}}
+```
+
+**This model has only the modes that are symmetric about the middle.** The second, fourth, … bending frequencies of the
+whole bar are missing from the result, and nothing in the list of frequencies shows the gap.
 
 **What the load changed.** The result holds the loaded frequencies only. Run the same document with
 `"body_force_density": ["0 N/m^3", "0 N/m^3", "0 N/m^3"]` as its only load for the unloaded ones (1284.5 Hz in the
@@ -135,8 +152,10 @@ thread. All are met.
 | PM7 | The document of PM1 with every load against scikit-fem 12.0.2 on the saved mesh (its own heat, static stress, K, K_σ and M), six modes | frequencies ≤ 1e-8, shapes ≤ 1e-8 | 1.6e-11, 1.8e-15 |
 | PM8 | The example written in mm and GPa, or m and MPa | ≤ 1e-9 | identical |
 | PM9 | Existing 3D elasticity, modes, buckling and harmonic documents before and after the change, compared once by hand; no test repeats it | every array identical | identical |
+| P6 | A square shaft (20 × 20 × 400 mm, ν = 0) on two pinned ends, half of it, under 50 MPa of tension: what the tension adds to the square of its first frequency, against P k²/(ρA) | ≤ 2 % | 8e-8 |
 
-PM5 and PM6 check consistency, not accuracy. Sixteen deliberate mistakes were tried, among them the static supports
+P6 belongs to the supports by component, registered later the same day; its other checks are in
+`tests/simcase/test_mechanics_prestress_component_supports3d.py`. PM5 and PM6 check consistency, not accuracy. Sixteen deliberate mistakes were tried, among them the static supports
 ignored, the two sets swapped, a load dropped or reversed, and wrong labels in the summary. Fifteen made the test file
 fail; an empty `close_pairs` did not, and a check for it was added afterwards.
 
@@ -150,6 +169,7 @@ orders. The count of unstable modes equals that of a dense eigensolve ([engine p
   (`W-PRESTRESS-SUPPORT-RELEASED`); the redistribution of the stress on release is not solved.
 - Undamped, small vibrations about the undeformed shape, with the stress of linear statics: no large static
   displacements, contact or rotation ([`mechanics.rotating_modes3d`](mechanics_rotating_modes3d.md) spins the body). A pressure keeps its direction and does not follow the deformation.
-- Supports hold whole faces, so a pinned end cannot be written.
+- Supports hold every node of a face. A bar on [two pinned ends](#a-bar-on-two-pinned-ends) can only be solved for its
+  symmetric modes.
 - The size bound is 100,000 displacement unknowns, or 76,000 at `element_order: 2`.
 - Constant isotropic materials, bonded at every interface. Headless only. Verified on Linux.
