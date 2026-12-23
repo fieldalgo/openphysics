@@ -1,15 +1,18 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Tetrahedra that curved second-order edges would fold flat are split before the edges are curved (cad_round,
-cad_document_v16.md section 17)."""
+"""Tetrahedra that curved second-order edges would fold flat are split before the edges are curved, and triangles of flat faces
+that would fold beside a round edge are cut anew (cad_round, cad_document_v16.md section 17)."""
 import hashlib
 import json
 import math
+import subprocess
 
 import cad_worker
 import numpy as np
 import pytest
 from simcase.studio import cad_mesh, cad_round
+from test_cad_contact_groups import package
+from test_studio_cad_defeature import plate
 
 FACES = [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]
 EDGES = ((0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3))
@@ -125,6 +128,86 @@ DIGEST = "8418cfa4ab284a424642ac24c72b63bea9e839cc93fb920a57bc69ca2ea09fb2"
 CASE = (2, 3, 3, 0.16)
 
 
+# ---- a triangle of a flat face beside a round edge ---------------------------------------------------------
+
+#: a flat piece z = 0 with the thin triangle 0 1 2 under the arc 0 1, inside the triangle 0 1 3; 4 below the plane and 5 above it
+FLAT = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.25, 0.125, 0.0), (0.5, 1.0, 0.0), (0.5, 0.375, -1.0), (0.5, 0.375, 1.0)]
+PIECE = [(0, 1, 2), (1, 3, 2), (3, 0, 2)]
+
+
+def piece(sides):
+    cells = [t + (a,) for a in sides for t in PIECE]
+    return [c if cad_round.volume6(*(FLAT[v] for v in c)) > 0 else (c[1], c[0], c[2], c[3]) for c in cells], [a - 4 for a in sides for _ in PIECE]
+
+
+def least_area(x, triangles, middles):
+    """The least of the six-node triangles' signed area elements over the straight ones', at 66 points: a count of its own."""
+    worst = math.inf
+    for t in triangles:
+        p = [np.asarray(x[v], float) for v in t]
+        p += [np.array(middles.get((min(t[i], t[j]), max(t[i], t[j])), 0.5 * (p[i] + p[j]))) for i, j in ((0, 1), (1, 2), (2, 0))]
+        n = np.cross(p[1] - p[0], p[2] - p[0])
+        for i in range(11):
+            for j in range(11 - i):
+                a, b, c = i / 10, j / 10, 1 - (i + j) / 10
+                u = (4 * a - 1) * p[0] + 4 * b * p[3] + 4 * c * p[5]
+                v = (4 * b - 1) * p[1] + 4 * a * p[3] + 4 * c * p[4]
+                w = (4 * c - 1) * p[2] + 4 * b * p[4] + 4 * a * p[5]
+                worst = min(worst, float(np.cross(u - w, v - w) @ n / (n @ n)))
+    return worst
+
+
+@pytest.mark.parametrize("sides", [(4,), (4, 5)], ids=["outer face", "contact"])
+def test_a_flat_triangle_that_folds_under_its_arc_is_cut_anew(sides):
+    cells, regions = piece(sides)
+    middles = {(0, 1): (0.5, 0.0625, 0.0)}
+    assert least_area(FLAT, PIECE, middles) < 0
+    x, after, got, (faces,), counts = cad_round.unfold(FLAT[:4 + len(sides)], cells, regions, [PIECE], [True], middles, never)
+    assert counts["left"] == 0 and counts["flips"] + counts["nodes"] > 0 and len(x) == 4 + len(sides) + counts["nodes"]
+    assert np.array_equal(x[:4 + len(sides)], FLAT[:4 + len(sides)]) and least_area(x, faces, middles) > 0
+    # the face is the same piece of the plane, turned the same way, and the arc is still an edge of it
+    area = [np.cross(x[b] - x[a], x[c] - x[a])[2] for a, b, c in faces]
+    assert min(area) > 0 and sum(area) == pytest.approx(1.0, rel=1e-12) and set(x[np.unique(faces)][:, 2].tolist()) == {0.0}
+    assert sum({0, 1} <= set(t) for t in faces.tolist()) == 1
+    # each body is still full, and each triangle of the face lies in one tetrahedron on each side
+    six = np.array([cad_round.volume6(*(x[v].tolist() for v in c)) for c in after])
+    assert six.min() > 0 and all(six[got == k].sum() == pytest.approx(1.0, rel=1e-12) for k in set(regions))
+    count = [tuple(sorted(c[k] for k in f)) for c in after.tolist() for f in FACES]
+    assert all(count.count(tuple(sorted(t))) == len(sides) for t in faces.tolist())
+
+
+def test_a_flat_triangle_that_needs_nothing_or_may_not_change_stays():
+    cells, regions = piece((4,))
+    given = FLAT[:5], cells, regions, [PIECE]
+    middles = {(0, 1): (0.5, 0.0625, 0.0)}
+    assert cad_round.unfold(*given, [True], {}, never) is None
+    assert cad_round.unfold(*given, [True], {(0, 1): (0.5, -0.0625, 0.0)}, never) is None        # the arc bulges away
+    assert cad_round.unfold(*given, [False], middles, never) is None                             # the CAD worker's triangles
+    x, after, got, (faces,), counts = cad_round.unfold(*given, [True], middles, lambda points, region: True)
+    assert counts == {"flips": 0, "nodes": 0, "left": 1} and np.array_equal(after, cells) and sorted(map(tuple, faces.tolist())) == sorted(PIECE)
+    assert np.array_equal(x, FLAT[:5]) and got.tolist() == regions
+
+
+def test_a_flat_triangle_too_narrow_at_both_ends_of_its_arc_is_counted():
+    """Only cutting a triangle further away as well would help here; the mesh must stay whole."""
+    points = [(0.5, 0.125, 0.0) if i == 2 else p for i, p in enumerate(FLAT[:5])]
+    cells, regions = piece((4,))
+    x, after, _, (faces,), counts = cad_round.unfold(points, cells, regions, [PIECE], [True], {(0, 1): (0.5, 0.0625, 0.0)}, never)
+    six = [cad_round.volume6(*(x[v].tolist() for v in c)) for c in after]
+    assert counts["left"] == 1 and min(six) > 0 and math.fsum(six) == pytest.approx(1.0, rel=1e-12)
+    assert sum(np.cross(x[b] - x[a], x[c] - x[a])[2] for a, b, c in faces) == pytest.approx(1.0, rel=1e-12)
+
+
+def test_a_flat_triangle_is_cut_the_same_to_the_last_bit_on_every_platform():
+    cells, regions = piece((4, 5))
+    x, after, got, (faces,), counts = cad_round.unfold(FLAT, cells, regions, [PIECE], [True], {(0, 1): (0.5, 0.0625, 0.0)}, never)
+    text = json.dumps([[[float(v).hex() for v in p] for p in x], after.tolist(), got.tolist(), faces.tolist(), counts])
+    assert hashlib.sha256(text.encode()).hexdigest() == UNFOLDED
+
+
+UNFOLDED = "23510265988373c030d3f48505e36d1ef0144e130435ce3d3d6b46f7dfd8186e"
+
+
 # ---- through the worker and the mesher -----------------------------------------------------------------
 
 @pytest.fixture
@@ -185,3 +268,48 @@ def test_a_cylinder_is_split_only_when_its_edge_points_are_given(native):
     keys = {cad_mesh.mesh_key(dict(prepared, solid=q))[0] for q in (prepared["solid"], solid)}
     assert len(keys) == 2
     assert cad_mesh._pack_mesh(mesh, solid, "k")["stats"]["curved_split"] == mesh["curved_split"]
+
+
+@pytest.mark.parametrize("make, h_mm, tolerance", [(plate, 3.0, 0.4), (lambda: package(2), 4.0, None)], ids=["plate", "package"])
+def test_the_worker_s_edge_points_leave_no_folded_triangle_or_pair(native, make, h_mm, tolerance):
+    """Outer flat faces beside holes, and contacts round bumps, with the points the worker itself gives."""
+    doc, _ = make()
+    settings, refusal = cad_mesh.run_settings(h_mm, tolerance)
+    assert refusal is None, refusal
+    settings.update(quality="practical", alpha=1.0)                      # as prepare gives them
+    options = [f"--h-mm={h_mm!r}"] + ([f"--curve-tolerance-mm={tolerance!r}"] if tolerance else [])
+    reply = subprocess.run([cad_worker.worker_path(), "--plc", *options, "--edge-points"], input=json.dumps(doc).encode(), capture_output=True,
+                           timeout=600, check=True).stdout
+    solid = json.loads(reply)
+    points = solid["plc"].pop("edge_points")
+    plain = cad_mesh.build(solid, doc, settings)
+    assert not {"curved_split", "curved_unfolded"} & set(plain)
+    solid["plc"]["edge_points"] = points
+    mesh = cad_mesh.build(solid, doc, settings)
+    assert mesh["curved_unfolded"]["flips"] + mesh["curved_unfolded"]["nodes"] > 0
+    assert mesh["curved_unfolded"]["left"] == mesh["curved_split"]["left"] == 0
+    n = len(plain["nodes_m"])
+    assert np.array_equal(mesh["nodes_m"][:n], plain["nodes_m"]) and list(mesh["faces"]) == list(plain["faces"])
+    assert mesh["volumes_mm3"] == pytest.approx(plain["volumes_mm3"], rel=1e-12) and mesh["areas_mm2"] == pytest.approx(plain["areas_mm2"], rel=1e-9)
+    # both bodies at a contact are cut along the same triangles: each lies in one tetrahedron of each, and a free one in one
+    share = {}
+    for c, r in zip(mesh["tetrahedra"].tolist(), mesh["regions"].tolist()):
+        for f in FACES:
+            share.setdefault(tuple(sorted(c[k] for k in f)), []).append(mesh["bodies"][r])
+    for tag, faces in mesh["faces"].items():
+        bodies = sorted(cad_mesh.tag_bodies(tag))
+        assert all(sorted(share[tuple(sorted(t))]) == bodies for t in faces.tolist()), tag
+    if make is not plate:
+        assert any(t.startswith("~") and not np.array_equal(f, plain["faces"][t]) for t, f in mesh["faces"].items()), "no contact was cut anew"
+    # the PLC's points among the mesh's nodes
+    near = {tuple(np.round(p, 7)): i for i, p in enumerate(plain["nodes_m"] * 1e3)}
+    at = [near[tuple(np.round(p, 7))] for p in solid["plc"]["vertices_mm"]]
+    middles = {(min(at[a], at[b]), max(at[a], at[b])): tuple(p) for a, b, p in points}
+    for m, folded in ((plain, True), (mesh, False)):
+        skin = np.concatenate(list(m["faces"].values())).tolist()
+        edged = [t for t in skin if any((min(a, b), max(a, b)) in middles for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])))]
+        x = m["nodes_m"] * 1e3
+        assert (least_area(x, edged, middles) <= 0.05) == folded
+        assert not cad_round.chords(x, m["tetrahedra"], skin, middles) or folded
+    stats = cad_mesh._pack_mesh(mesh, solid, "k")["stats"]
+    assert stats["curved_unfolded"] == mesh["curved_unfolded"]
