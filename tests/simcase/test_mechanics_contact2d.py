@@ -1013,3 +1013,13 @@ def test_a_half_model_with_friction_on_its_symmetry_plane_is_solved():
     f_full = go(full).engine.steps[-1].contact[0].contact_force_per_depth
     f_half = go(half).engine.steps[-1].contact[0].contact_force_per_depth
     assert abs(2 * f_half[1] / f_full[1] - 1) <= 1e-3, (f_half, f_full)
+
+
+def test_c_a_pair_with_no_paired_slave_node_warns():
+    """A master that never faces the slave (the lower block's bottom as the master of the upper block's bottom) gave
+    F = 0 as a solved run without a word: the summary now carries W-CONTACT-NO-PAIRED for that pair."""
+    s = go(two(master="bottom")).summary()
+    (w,) = [w for w in s["warnings"] if w["code"] == kind.NO_PAIRED_WARNING]
+    assert w["path"].endswith(".contact.face") and "no slave node is paired" in w["message"]
+    assert s["steps"][-1]["contact"]["face"]["unpaired_slave_nodes"] > 0
+    assert go(two()).summary()["warnings"] == []

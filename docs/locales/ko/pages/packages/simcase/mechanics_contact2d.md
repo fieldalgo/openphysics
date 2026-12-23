@@ -154,6 +154,10 @@ edge length ℓ m) at step k; small sliding pairs the surfaces once, in the refe
 \"large\"". Hertz 예제의 비는 0.088이고, 원기둥을 꺾은선 간격의 절반만큼 옆으로 옮기면 약 0.5로 경고가 없으며, 두
 간격이면 약 2로 경고가 붙습니다.
 
+어느 단계에서도 주면과 짝지어진 종속 절점이 없는 쌍(종속면을 마주 보지 않거나 겹치지 않는 주면)은 힘을 전하지 않습니다.
+요약에 그 쌍의 경고 `W-CONTACT-NO-PAIRED`가 붙습니다: "contact.<pair>: no slave node is paired with the master at
+any step, so the pair carries no force; check that the master faces the slave and overlaps it".
+
 Hertz 예제에서 대미끄러짐은 작은 미끄러짐과 변위가 4.1 × 10⁻³ 다릅니다(a/R = 0.02). 문제를 10배, 100배 줄이면
 (R → R/σ, 깊이 × σ) 차이가 4.1 × 10⁻⁴, 4.1 × 10⁻⁵로 줄고 능동 집합은 같습니다.
 
