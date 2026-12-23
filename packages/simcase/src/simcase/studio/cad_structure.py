@@ -694,12 +694,17 @@ class _Elastic:
 def listed_record(result, mesh, inputs):
     """What a study listing its bodies adds to its child's answer (cad_document_v16.md section 18.5): the listed
     bodies' tetrahedra (``solved_tetrahedra``, for the record's ``mesh``) and, last in ``values``, the structural
-    conditions that took no part (``unused_conditions``), only when there are any."""
+    conditions that took no part (``unused_conditions``), only when there are any: in the structure's values, beside
+    its ``bodies`` (a thermo-structural record's ``values.structure``)."""
     if mesh.whole is None:
         return result
     result["solved_tetrahedra"] = int(len(mesh.cells))
     if inputs.get("unused_conditions"):
-        result["values"] = dict(result["values"], unused_conditions=list(inputs["unused_conditions"]))
+        unused = dict(unused_conditions=list(inputs["unused_conditions"]))
+        if inputs["kind"] == "structural":
+            result["values"] = dict(result["values"], **unused)
+        else:
+            result["values"] = dict(result["values"], structure=dict(result["values"]["structure"], **unused))
     return result
 
 

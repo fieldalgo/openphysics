@@ -1765,7 +1765,9 @@ conductivity.
   bodies in the model's order, the nodes their tetrahedra use, and the faces exposed for the elastic solve (section
   18.2). `values.bodies` has the listed bodies, and `values.unused_conditions`, the last key of `values`, lists by id
   the structural conditions that took no part (section 18.4), in the document's order, only with the key and only
-  when there are any. The embedded document carries the key, so the record says which
+  when there are any. A thermo-structural record keeps its structure's values under `values.structure`, so there
+  the two are `values.structure.bodies` and `values.structure.unused_conditions`, the last key of
+  `values.structure`; `values` itself keeps its keys. The embedded document carries the key, so the record says which
   bodies were solved. `mesh` keeps the whole mesh's figures and gains `solved_tetrahedra`, the listed bodies'
   tetrahedra, right after `tetrahedra`, only with a key that leaves a body out (a list of every body gives the
   record without the key, SB4). A thermo-structural record's temperature is on the same
@@ -1776,7 +1778,8 @@ conductivity.
   `values.bodies` names the embedded study's `bodies` (every body of the model without the key) in the model's
   order; `field.region_names` is that list; `mesh.solved_tetrahedra` is present exactly with a key that leaves a body out and is at most
   `mesh.tetrahedra`; and `values.unused_conditions` is present exactly with the key and a structural condition whose
-  faces all lie on unlisted bodies, and then lists exactly those conditions in the document's order.
+  faces all lie on unlisted bodies, and then lists exactly those conditions in the document's order (in a thermo-structural record, both under
+  `values.structure`).
 - **Estimate.** The estimate and `CAD_RESULT_LIMIT` count as for a run on several meshes (version 15 sections 8
   to 10): the heat on the whole mesh, the structure on the listed part of it. Before meshing, `CAD_MESH_LIMIT`
   `elements` counts the whole model, since the mesh is the whole model's, and the elastic solve's unknowns and
