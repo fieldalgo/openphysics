@@ -929,9 +929,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # solve that is let go; a static state that has buckled on its own supports): 93 until then.
     # W-P2-THIN-PLATE of the 3D structure kinds (ten-node tetrahedra too long for a thin plate): 95 until then.
     # W-MESH-ASPECT of the hexahedral grids of simcase (two faces that nearly coincide): 96 until then.
-    assert len(codes) == 97
+    # W-CELL-MEAN-STRESS of those grids (few cells across a body that bends): 97 until then.
+    assert len(codes) == 98
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 37
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 38
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

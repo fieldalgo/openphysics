@@ -1290,7 +1290,8 @@ THIN_PLATE = "solve it as a shell (mechanics.shell3d)"
 ELASTIC_UNLOCKED = "solve it as mechanics.plasticity3d with element_order 2 and a yield_stress that is not reached"
 MODES_UNLOCKED = "solve it in Python on a QuadraticMesh3D with galerkin's solve_prestressed_modes_3d"
 #: the same where the shape allows it (``mesh3d_hexahedra.fits``)
-ON_HEXAHEDRA = 'solve it on hexahedra (mesh.element_type "hexahedron", element_order 2)'
+ON_HEXAHEDRA = ('solve it on hexahedra (mesh.element_type "hexahedron", element_order 2): one cell across the thickness is enough '
+                "for displacements, frequencies and corner_stress; the stress saved as cell means needs six")
 
 
 def _slots_elastic():

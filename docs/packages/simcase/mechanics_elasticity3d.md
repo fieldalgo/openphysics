@@ -225,7 +225,7 @@ solves the same document on a grid of box cells with [`galerkin.hexahedra`](../g
 
 | Model | Use |
 |---|---|
-| Plates, strips, cantilevers, layer stacks: anything that bends, or cells wider than a layer is thick | hexahedra, `element_order` 2 |
+| Plates, strips, cantilevers, layer stacks: anything that bends, or cells wider than a layer is thick | hexahedra, `element_order` 2. Across the thickness: 1 cell for displacements, frequencies and `corner_stress`; 6 for the cell means `stress` and `von_mises_stress` |
 | the same where every unknown counts | hexahedra, 1. The cells of this grid are always boxes, so 8-node cells do not lock here |
 | A compact block | hexahedra 2; for thermal stress ten-node tetrahedra are as good |
 | Many small boxes scattered over a wide body | count the cells first (below) |
@@ -250,8 +250,23 @@ boxes multiply the cells, because their lines cross the component. A 100 × 100 
 
 **Results.** `fields.npz` holds `hexahedra` (H, 8 or 27) and `hexahedron_regions` in place of the tetrahedra, in the node order of
 [`galerkin.hexahedra`](../galerkin/hexahedra.md#mesh-format), under the layouts `elasticity3d-hex8-node-cell-regions-v1`,
-`-hex27-` and their thermal and modal counterparts. `stress` and `strain` are the mean of each cell: in a cell that
-spans the thickness of a bending plate, the bending stress averages out. `strain_energy` is half the work of the nodal forces.
+`-hex27-` and their thermal and modal counterparts. `stress`, `strain` and `von_mises_stress` are the mean of each cell, which leaves out
+the bending inside it. `corner_stress` (H, 8, 3, 3) is the stress at the corners of each cell, `hexahedra[:, :8]`, and
+`maximum_corner_von_mises_stress_by_region` its largest von Mises stress. The largest bending stress of the 10 × 1 × 1 mm cantilever
+under a 1 MPa end shear is 60 MPa at the clamp and 30 MPa halfway by beam theory (Poisson ratio 0.3 here):
+
+| Cells across, `element_order` | Largest cell mean, von Mises | Corner σ_xx at the clamp | Corner σ_xx halfway |
+|---|---|---|---|
+| 1, 1 | 1.7 MPa | 54.4 MPa | 32.8 MPa |
+| 1, 2 | 1.7 MPa | 59.7 MPa | 30.3 MPa |
+| 2, 1 | 28.7 MPa | 57.4 MPa | 31.4 MPa |
+| 2, 2 | 27.6 MPa | 62.9 MPa | 30.1 MPa |
+| 4, 2 | 42.8 MPa | 71.5 MPa | 30.0 MPa |
+
+The value at the clamp grows with refinement because the exact 3D stress is infinite along a clamped edge. `W-CELL-MEAN-STRESS` (a warning, at
+`mesh.element_size`) is raised when a body reaches at least 2 thicknesses from its supports with fewer than 6 cells across; with n cells the
+means leave out about one part in n of the largest bending stress. `accept` acknowledges it, and `simcase run --strict` exits 3 otherwise. A body shorter than
+that is not reported. `strain_energy` is half the work of the nodal forces.
 
 **Limits.**
 
@@ -260,7 +275,7 @@ spans the thickness of a bending plate, the bending stress averages out. `strain
   `orthotropic` material are refused.
 - Studio does not open these documents and `simcase.export` does not convert these layouts; both name the reason.
 - `solve_elasticity3d` and its siblings take a given mesh of tetrahedra only.
-- Size, in displacement unknowns (3 × nodes): at most 520,000 in a static solve at order 1 and 310,000 at order 2; above 65,000 and 73,000 it is solved by iteration alone, and those are the bounds of `mechanics.modes3d` (`E-MESH-COUNT`). They are the largest points of a steel cube that kept the peak memory of a fresh process within 4,096 MiB, one thread: static 526,848 (2,751 MiB, 157 s) and 311,469 (3,772 MiB, 156 s), modes 65,856 (4,077 MiB, 229 s) and 73,167 (3,449 MiB, 200 s). The next points, 862,488, 397,953, 73,167 and 89,373, were over
+- Size, in displacement unknowns (3 × nodes): at most 520,000 in a static solve at order 1 and 310,000 at order 2; above 65,000 and 73,000 it is solved by iteration alone, and those are the bounds of `mechanics.modes3d` (`E-MESH-COUNT`, before the mesh is built). They are the largest points of a steel cube that kept the peak memory of a fresh process within 4,096 MiB, one thread: static 526,848 (2,751 MiB, 157 s) and 311,469 (3,772 MiB, 156 s), modes 65,856 (4,077 MiB, 229 s) and 73,167 (3,449 MiB, 200 s). The next points, 862,488, 397,953, 73,167 and 89,373, were over
 - Near a Poisson ratio of 0.5 and for very flat cells see the [limits of the elements](../galerkin/hexahedra.md#limits).
 
 **Validation.** Registered before the implementation; `tests/simcase/test_mechanics_hexahedra3d.py`.

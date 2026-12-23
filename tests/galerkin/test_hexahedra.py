@@ -176,6 +176,22 @@ def test_quadratic_displacement_is_exact_on_warped_27_node_cells(poisson_ratio):
     assert np.max(np.abs(result.displacement - exact)) <= 1e-11 * np.max(np.abs(exact))
 
 
+@pytest.mark.parametrize("order", [1, 2])
+@pytest.mark.parametrize("across", [1, 2])
+def test_the_corner_stress_is_exact_in_pure_bending(order, across):
+    """sigma_xx = E z and nothing else, also with one cell across, where the mean of the cell is zero."""
+    young, nu = 200e9, 0.3
+    mesh = by_order(box_hex_mesh(np.linspace(0, 4, 5), np.linspace(0, 1, 3), np.linspace(-0.5, 0.5, across + 1)), order)
+    x, y, z = mesh.nodes.T
+    exact = np.column_stack([x * z, -nu * y * z, -(x * x + nu * (z * z - y * y)) / 2])
+    held = {(int(n), c): exact[n, c] for n in np.unique(mesh.outward_boundary_faces()) for c in range(3)}
+    result = solve_elasticity_hex_3d(mesh, youngs_modulus=young, poisson_ratio=nu, prescribed_displacement=held)
+    want = np.zeros((mesh.num_hexes, 8, 3, 3))
+    want[..., 0, 0] = young * z[mesh.hexes[:, :8]]
+    np.testing.assert_allclose(result.corner_stress, want, rtol=0, atol=1e-10 * young)
+    assert np.abs(result.stress[:, 0, 0]).max() == pytest.approx(young * (0.5 - 0.5 / across), abs=1e-10 * young)
+
+
 def test_quadratic_temperature_is_exact_on_warped_27_node_cells():
     mesh = warped(2)
     form = np.random.default_rng(4).normal(size=(3, 3))

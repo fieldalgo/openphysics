@@ -10,6 +10,7 @@ export const KOREAN=Object.freeze({
  "W-ACTUATION-NEAR-LIMIT":"요청한 전압이 한계에 매우 가까워 작은 오차가 변위에서 크게 증폭됨.",
  "W-ANISOTROPY-MISSING":"이방성 데이터가 없음.",
  "W-CAVITY-SCALE":"공진기 크기와 주파수가 맞지 않음.",
+ "W-CELL-MEAN-STRESS":"굽는 물체의 두께에 육면체가 적음. 셀 평균으로 저장한 응력에는 굽힘 응력의 일부가 빠짐.",
  "W-CELSIUS-AS-KELVIN":"K로 쓴 온도가 섭씨 값처럼 보임.",
  "W-DATUM-FAR":"상수를 기준 온도에서 멀리 떨어진 곳에서 씀.",
  "W-DEPTH-RATIO":"깊이와 면내 크기의 비가 흔한 범위를 벗어남.",

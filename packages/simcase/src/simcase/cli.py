@@ -244,7 +244,8 @@ def _run(args, doc) -> int:
 
 
 #: warnings a kind raises after its solve (the document's own warnings are checked before it)
-LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-P2-THIN-PLATE", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBOUNDED", "W-PRESTRESS-UNSTABLE"})
+LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-P2-THIN-PLATE", "W-CELL-MEAN-STRESS", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBOUNDED",
+                           "W-PRESTRESS-UNSTABLE"})
 
 
 # -- format 0.3 -----------------------------------------------------------------------------------

@@ -165,6 +165,22 @@ class Blocks:
         nx, ny, nz = (c.astype(object) for c in self.cuts)           # exact however large
         return int(np.sum((nx[:, None, None] * ny[None, :, None] * nz[None, None, :])[self.region >= 0]))
 
+    def node_count(self, order) -> int:
+        """Nodes of the mesh of an order, counted without building it: the corners, edges, faces and insides of the blocks
+        that a filled block touches."""
+        inside = [order * c.astype(object) - 1 for c in self.cuts]
+        filled = np.pad(self.region >= 0, 1)
+        total = 0
+        for corner in np.ndindex(2, 2, 2):              # along each axis: the faces between intervals, or their insides
+            used, sizes = filled, []
+            for axis, on_face in enumerate(corner):
+                low = np.moveaxis(used, axis, 0)
+                used = np.moveaxis(low[:-1] | low[1:] if on_face else low[1:-1], 0, axis)
+                sizes.append(np.ones(len(inside[axis]) + 1, dtype=object) if on_face else inside[axis])
+            nx, ny, nz = sizes
+            total += int(np.sum((nx[:, None, None] * ny[None, :, None] * nz[None, None, :])[used]))
+        return total
+
     def aspect(self):
         """(the largest ratio of a cell's sides, the two pm edges of its shortest side, that side's axis)."""
         sides = [np.diff(np.array([_metres(e) for e in edges])) / cuts for edges, cuts in zip(self.edges, self.cuts)]
@@ -204,9 +220,9 @@ class Grid:
     """The mesh of a hexahedral document: ``linear`` (``galerkin.hexahedra.HexMesh3D``, metres, its exterior faces under the
     component's boundary tags) and the selection of its exterior faces by a document's boundary names."""
 
-    def __init__(self, doc):
+    def __init__(self, doc, blocks=None):
         from galerkin.hexahedra import HexMesh3D, box_hex_mesh
-        self.blocks = blocks = Blocks(doc)
+        self.blocks = blocks = Blocks(doc) if blocks is None else blocks
         blocks.check()
         axes, owner = [], []
         for edges, cuts in zip(blocks.edges, blocks.cuts):

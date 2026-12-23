@@ -605,10 +605,13 @@ def solve_steady_heat_hex_3d(mesh, *, thermal_conductivity, prescribed_temperatu
 
 @dataclass(frozen=True, eq=False)
 class HexElasticity3DResult(ResultSurface):
-    """displacement (N, 3) m, strain and stress (H, 3, 3) as cell-volume means, nodal forces (N, 3) N.
+    """displacement (N, 3) m, strain and stress (H, 3, 3) as cell-volume means, corner_stress (H, 8, 3, 3), nodal forces
+    (N, 3) N.
 
     Strain and stress are those the element works with, its internal modes or projected dilatation included; stress
-    is in Pa, tension positive. The residual is internal minus applied force; the reaction is the force of the
+    is in Pa, tension positive. ``corner_stress`` is the stress at the eight corners of each cell (``mesh.hexes[:, :8]``), the
+    trilinear field nearest to the element's Gauss points: read it where a body bends, since the mean of a cell leaves out the
+    bending inside it. It is each cell's own, not averaged between cells. The residual is internal minus applied force; the reaction is the force of the
     supports on the body, zero on free components.
     """
     displacement: np.ndarray
@@ -617,9 +620,10 @@ class HexElasticity3DResult(ResultSurface):
     applied_force: np.ndarray
     reaction_force: np.ndarray
     residual_force: np.ndarray
+    corner_stress: np.ndarray
 
     BASIS = "3d"
-    UNITS = MappingProxyType({"displacement": "m", "strain": "1", "stress": "Pa", "applied_force": "N",
+    UNITS = MappingProxyType({"displacement": "m", "strain": "1", "stress": "Pa", "corner_stress": "Pa", "applied_force": "N",
                               "reaction_force": "N", "residual_force": "N"})
 
 
@@ -825,14 +829,17 @@ def _equilibrium(mesh, caller, youngs_modulus, poisson_ratio, prescribed_displac
     reaction = np.zeros((n, 3))
     reaction.ravel()[supports] = residual.ravel()[supports]
     total, stress = np.empty((len(cells), 3, 3)), np.empty((len(cells), 3, 3))
+    corner = np.empty((len(cells), 8, 3, 3))
     for part in _cells.chunks(len(cells), cells.shape[1], 3):
         chunk = _cells.ElasticCells(rule, corners[part], shear[part], lame[part])
         share = chunk.weights / chunk.weights.sum(axis=1)[:, None]
         thermal = None if strain is None else chunk.thermal(strain[part])
-        for mean, field in zip((total, stress), chunk.strain_stress(displacement[cells[part]], thermal)):
+        fields = chunk.strain_stress(displacement[cells[part]], thermal)
+        for mean, field in zip((total, stress), fields):
             mean[part] = np.einsum("eq,eqij->eij", share, field)
+        corner[part] = np.einsum("aq,eqij->eaij", rule.to_corners, fields[1])
     return HexElasticity3DResult(displacement=displacement, strain=total, stress=stress, applied_force=applied,
-                                 reaction_force=reaction, residual_force=residual)
+                                 reaction_force=reaction, residual_force=residual, corner_stress=corner)
 
 
 @dataclass(frozen=True, eq=False)

@@ -208,7 +208,7 @@ V^(2/3)의 최댓값, 즉 응력 × 요소 면적입니다. 하중이 없으면 
 
 | 모델 | 쓸 것 |
 |---|---|
-| 판, 띠, 외팔보, 층 구조: 휘는 것, 셀이 층 두께보다 넓은 것 | 육면체, `element_order` 2 |
+| 판, 띠, 외팔보, 층 구조: 휘는 것, 셀이 층 두께보다 넓은 것 | 육면체, `element_order` 2. 두께에 필요한 셀은 변위, 진동수, `corner_stress`에는 1개, 셀 평균인 `stress`와 `von_mises_stress`에는 6개 |
 | 같은 모델에서 미지수를 아껴야 할 때 | 육면체, 1. 이 격자의 셀은 늘 직육면체라 8절점이 잠기지 않습니다 |
 | 뭉툭한 블록 | 육면체 2. 열응력은 10절점 사면체도 비슷합니다 |
 | 넓은 물체에 흩어진 작은 상자가 많을 때 | 셀 수부터 봅니다(아래) |
@@ -230,7 +230,21 @@ extrude, footprint 층은 메시를 만들기 전에 그 피처에서 `E-3D-COMB
 
 **결과.** `fields.npz`에는 사면체 대신 `hexahedra` (H, 8 또는 27)와 `hexahedron_regions`가 있고, 절점 순서는
 [`galerkin.hexahedra`](../galerkin/hexahedra.md#메시-형식)와 같습니다. 배치 이름은 `elasticity3d-hex8-node-cell-regions-v1`, `-hex27-`과
-열·모드의 대응 이름입니다. `stress`와 `strain`은 셀 평균입니다. 휘는 판의 두께를 셀 하나가 채우면 굽힘 응력은 평균에서 지워집니다.
+열·모드의 대응 이름입니다. `stress`, `strain`, `von_mises_stress`는 셀 평균이라 셀 안의 굽힘이 빠집니다. `corner_stress` (H, 8, 3, 3)는 셀마다 꼭짓점
+`hexahedra[:, :8]`의 응력이고, `maximum_corner_von_mises_stress_by_region`은 그 von Mises 응력의 최댓값입니다. 끝에 1 MPa 전단을 준 10 × 1 × 1 mm
+외팔보에서 가장 큰 굽힘 응력은 보 이론으로 고정단에서 60 MPa, 가운데에서 30 MPa입니다(여기서 푸아송비는 0.3).
+
+| 두께의 셀 수, `element_order` | 셀 평균 von Mises 최댓값 | 고정단 꼭짓점 σ_xx | 가운데 꼭짓점 σ_xx |
+|---|---|---|---|
+| 1, 1 | 1.7 MPa | 54.4 MPa | 32.8 MPa |
+| 1, 2 | 1.7 MPa | 59.7 MPa | 30.3 MPa |
+| 2, 1 | 28.7 MPa | 57.4 MPa | 31.4 MPa |
+| 2, 2 | 27.6 MPa | 62.9 MPa | 30.1 MPa |
+| 4, 2 | 42.8 MPa | 71.5 MPa | 30.0 MPa |
+
+고정단 값이 메시를 줄일수록 커지는 것은 고정한 모서리에서 정확한 3D 응력이 무한대이기 때문입니다. 받침에서 두께의 2배 이상 뻗은 물체의 두께에 셀이
+6개보다 적으면 `W-CELL-MEAN-STRESS`(경고, `mesh.element_size`)가 납니다. 셀이 n개면 평균에서 가장 큰 굽힘 응력의 약 n분의 1이 빠집니다. `accept`로
+인정하며, 인정하지 않으면 `simcase run --strict`는 3으로 끝납니다. 그보다 짧은 물체는 알리지 않습니다.
 `strain_energy`는 절점 힘이 한 일의 절반입니다.
 
 **한계.**

@@ -90,7 +90,10 @@ general quadrilaterals (Boffi and Gastaldi, *Int. J. Numer. Meth. Fluids* 39(11)
 On the cantilever above it gives 98 %.
 
 `strain` and `stress` are the means over each cell of what the element works with, internal modes and projected
-dilatation included.
+dilatation included. A mean leaves out the bending inside a cell: with n cells across a bending bar, about one part in n of
+the largest bending stress, and all of it with one. `corner_stress` (H, 8, 3, 3) is the stress at the eight corners of
+each cell, the trilinear field nearest to the element's Gauss points. It is exact in pure bending, and it is each cell's own:
+neighbours are not averaged. At a clamped edge or a re-entrant corner, where the exact stress is infinite, it grows with refinement.
 
 Up to 10,000 free unknowns, and for a body that reaches further from its supports than 3.5 times its
 thickness, the system is factored; otherwise conjugate gradients accepted by a correction solve it, with the

@@ -27,12 +27,19 @@ def _refuse(message, path=None, code="E-CONTRACT"):
     raise DocumentError(message, path=path, code=code)
 
 
+#: the warning of a stress that is read from too few cells across a body
+CELL_MEANS = "W-CELL-MEAN-STRESS"
+
+
 def _fields(table):
     """A result's field table with the tetrahedra renamed."""
     named = {"tetrahedra": "hexahedra", "tetrahedron_regions": "hexahedron_regions"}
     places = {"tetrahedra": "hexahedra", "tetrahedron_connectivity": "hexahedron_connectivity",
               "tetrahedron_centroids": "hexahedra"}               # a flux is the cell's mean, as its stress
     return {named.get(k, k): (quantity, places.get(place, place), parts) for k, (quantity, place, parts) in table.items()}
+
+
+CORNER_FIELD = {"corner_stress": ("stress", "hexahedron_corners", m3.FIELDS["stress"][2])}
 
 
 class _HexResult:
@@ -67,6 +74,36 @@ class _HexResult:
         return {key: force.copy() for key, force in self._support_forces.items()}
 
 
+class _HexSolid(_HexResult):
+    """A hexahedral result with a stress: also at the corners of the cells, where a cell's mean leaves out bending."""
+
+    @property
+    def corner_stress(self):
+        return self.solid.corner_stress
+
+    @property
+    def corner_von_mises_stress(self):
+        """(H, 8) Pa at the corners of each cell, ``hexahedra[:, :8]``."""
+        stress = np.asarray(self.solid.corner_stress)
+        return m3.von_mises(stress.reshape(-1, 3, 3)).reshape(stress.shape[:2])
+
+    def arrays(self) -> dict:
+        return {**super().arrays(), "corner_stress": np.asarray(self.solid.corner_stress, dtype=float)}
+
+    def _solid_summary(self, result, arrays):
+        from .results_common import value_object
+        super()._solid_summary(result, arrays)
+        corner, out = self.corner_von_mises_stress, {}
+        for key, value in result.items():
+            out[key] = value
+            if key == "maximum_von_mises_stress_by_region":
+                out["maximum_corner_von_mises_stress_by_region"] = {
+                    r: value_object(float(corner[self.mesh.regions == j].max(initial=0.0)), "maximum_von_mises_stress")
+                    for j, r in enumerate(self.mesh.region_names)}
+        result.clear()
+        result.update(out)
+
+
 class _Mesh:
     """The solver's mesh with what the results read of a tetrahedral one."""
 
@@ -79,11 +116,11 @@ class _Mesh:
         self.volumes = linear.volumes
 
 
-class HexElasticity3DRunResult(_HexResult, m3.Elasticity3DRunResult):
+class HexElasticity3DRunResult(_HexSolid, m3.Elasticity3DRunResult):
     """A ``mechanics.elasticity3d`` run on hexahedra: ``mesh`` (``nodes``, ``hexes`` (H, 8 | 27)), galerkin's
     ``HexElasticity3DResult`` as ``solid``, and the fields and summary of ``Elasticity3DRunResult``."""
 
-    fields = _fields(m3.ELASTIC_FIELDS)
+    fields = {**_fields(m3.ELASTIC_FIELDS), **CORNER_FIELD}
 
     @property
     def strain_energy(self) -> float:
@@ -93,10 +130,10 @@ class HexElasticity3DRunResult(_HexResult, m3.Elasticity3DRunResult):
         return 0.5 * float(np.sum(force * np.asarray(self.solid.displacement)))
 
 
-class HexThermoelastic3DRunResult(_HexResult, m3.Mechanics3DRunResult):
+class HexThermoelastic3DRunResult(_HexSolid, m3.Mechanics3DRunResult):
     """A ``mechanics.thermoelastic3d`` run on hexahedra: the heat (``HexSteadyHeat3DResult``) and the solid on one mesh."""
 
-    fields = _fields(m3.FIELDS)
+    fields = {**_fields(m3.FIELDS), **CORNER_FIELD}
     conductivity = None                 # set by the solve: W/(m K) per region
 
     def heat_rates_by_boundary(self) -> dict:
@@ -112,12 +149,12 @@ class HexModes3DRunResult(_HexResult, m3.Modes3DRunResult):
     fields = _fields(m3.MODES_FIELDS)
 
 
-def _size(mesh, order, factored):
-    """Refuse a mesh over the size bound before any solve; whether the static solve may factor."""
-    n = 3 * int(mesh.num_nodes)
+def _size(nodes, order, factored):
+    """Refuse a mesh over the size bound before it is built; whether the static solve may factor."""
+    n = 3 * nodes
     bound = MAXIMUM_FACTORED_UNKNOWNS[order] if factored else MAXIMUM_UNKNOWNS[order]
     if n > bound:
-        _refuse(f"mesh.element_size: {int(mesh.num_nodes):,} nodes x 3 = {n:,} displacement unknowns on hexahedra of "
+        _refuse(f"mesh.element_size: {nodes:,} nodes x 3 = {n:,} displacement unknowns on hexahedra of "
                 f"{grid3.NODES[order]} nodes; the limit is {bound:,}. Use a larger mesh.element_size"
                 + (" or element_order 1" if order == 2 else "") + "; the solve's memory and time grow quickly with size "
                 "and depend on shape.", "mesh.element_size", "E-MESH-COUNT")
@@ -201,9 +238,11 @@ def _prepare(doc, factored):
     """The mesh and the checks the three kinds share before their loads."""
     order = m3.element_order(doc)
     start = time.perf_counter()
-    grid = grid3.Grid(doc)
+    blocks = grid3.Blocks(doc)
+    blocks.check()
+    may_factor = _size(blocks.node_count(order), order, factored)
+    grid = grid3.Grid(doc, blocks)
     mesh = grid.mesh(order)
-    may_factor = _size(mesh, order, factored)
     fixed, by_key, axes, faces = _supports(doc, grid, mesh)
     route = "extrude" if grid.blocks.lone else "meshloom"      # how the body of a refusal is named, not a mesher
     cut = grid3.Tetrahedra(grid.linear)
@@ -231,7 +270,7 @@ def _solved(name, solve, nonfinite, what, mesh):
 def _finite(name, solid, nonfinite):
     with np.errstate(over="ignore", invalid="ignore"):
         fields = (solid.displacement, solid.stress, solid.strain, m3.von_mises(solid.stress), solid.reaction_force,
-                  solid.applied_force)
+                  solid.applied_force, solid.corner_stress)
         if not all(np.isfinite(np.asarray(a)).all() for a in fields):
             _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
 
@@ -245,9 +284,35 @@ def _finish(result, printed, verbose):
     return result
 
 
+def _warn_cell_means(doc, grid, fixed):
+    """``W-CELL-MEAN-STRESS`` where few cells lie across a body that bends: the saved stress is each cell's mean."""
+    from galerkin.slender_solid3d import MIN_ACROSS, cells_across
+    from physmat.units import Diagnostic
+
+    from .diagnostics import acknowledge
+    found = cells_across(grid.linear, prescribed_displacement=fixed)
+    if found is None or found[0] >= MIN_ACROSS * (1 - 1e-9):
+        return
+    cells, axis, thickness, reach = found
+    comp = doc.component
+    unit = 1e-12 * float(comp.pm_per_unit)
+    lost = "all of the bending stress" if cells < 1.5 else f"about {100 / cells:.0f} % of the largest bending stress"
+    said = (f"the body is {thickness / unit:.4g} {comp.length_unit} thick along {'xyz'[axis]} and reaches {reach / unit:.4g} "
+            f"{comp.length_unit} from its supports, with about {cells:.2g} cells across the thickness (fewer than "
+            f"{MIN_ACROSS}): stress, strain, von_mises_stress and maximum_von_mises_stress_by_region are the means of cells "
+            f"and leave out {lost}. Read corner_stress and maximum_corner_von_mises_stress_by_region, or use a "
+            f"mesh.element_size of at most {thickness / unit / MIN_ACROSS:.4g} {comp.length_unit}. Displacements and reactions "
+            "are not affected")
+    name = next(iter(doc.si["physics"]))
+    reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get(CELL_MEANS)
+    diagnostic = Diagnostic(CELL_MEANS, "mesh.element_size", said)
+    doc.diagnostics.append(diagnostic if reason is None else acknowledge(diagnostic, reason))
+
+
 def _solid_line(result):
     return (f"maximum_displacement {result.maximum_displacement:.12g} m at node {result.maximum_displacement_node}; "
-            f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa")
+            f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa (cell means), "
+            f"{float(result.corner_von_mises_stress.max(initial=0.0)):.12g} Pa (cell corners)")
 
 
 def solve_elastic(doc, verbose):
@@ -257,6 +322,7 @@ def solve_elastic(doc, verbose):
     masks, values = _tractions(doc, grid, by_key)
     loaded = grid.mesh(order, {f"load:{key}": mask for key, mask in masks.items()}) if masks else mesh
     kwargs = m3.elastic_inputs(doc, grid.linear, fixed)
+    _warn_cell_means(doc, grid, fixed)
     meshed = time.perf_counter()
     nonfinite = (f"physics.{name}: the elastic solve is not finite; check youngs_modulus, the traction, the "
                  "gauge_pressure and the body_force_density")
@@ -359,6 +425,7 @@ def solve_thermoelastic(doc, verbose):
     t3.check_anchors(doc, grid3.Tetrahedra(linear), route, {**heat_kwargs, "prescribed_temperature": {
         n: t for n, t in heat_kwargs["prescribed_temperature"].items() if n < linear.num_nodes}})
     mech = m3.mechanics_inputs(doc, grid.linear, fixed)
+    _warn_cell_means(doc, grid, fixed)
     meshed = time.perf_counter()
     try:
         heat = solve_steady_heat_hex_3d(heated, **heat_kwargs)

@@ -33,6 +33,7 @@ from refsol.bimetal import curvature
 from simcase import Document, DocumentError, build_hexahedra3d, mesh3d_hexahedra as grid3, registry, run
 from simcase.geometry_document import GeometryError, parse
 from simcase.geometry_engine3d import evaluate3d
+from simcase.resolve import resolve_tree
 
 ELASTIC, THERMAL, MODES = "mechanics.elasticity3d", "mechanics.thermoelastic3d", "mechanics.modes3d"
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
@@ -251,7 +252,8 @@ def test_d5_a_cantilever_deflects_as_timoshenkos(order):
     tip = -result.displacement[on_plane(result.node_coordinates, 0, L), 2].mean()
     print(f"D5 order {order}: {tip / want - 1:+.3%}")
     assert tip == pytest.approx(want, rel=0.02)
-    assert not [d for d in result.doc.diagnostics if d.severity == "warning"]
+    # two cells across: of the cell-mean stress only (review 4)
+    assert [d.code for d in result.doc.diagnostics if d.severity == "warning"] == ["W-CELL-MEAN-STRESS"]
 
 
 @ORDERS
@@ -471,6 +473,9 @@ def test_d12_no_shipped_example_of_another_type_solves_with_the_key():
         with pytest.raises((DocumentError, ValueError)):
             Document.from_dict(data).validate()
         tried |= types
+        # the type is named before a kind says that it does not know the key (review 4: rectangles, 3D meshes)
+        found = resolve_tree(data).diagnostics.errors
+        assert [d.path for d in found] == ["mesh.element_type"] and "does not solve on hexahedra" in found[0].message, path.name
     print(f"D12: {len(tried)} types tried through their examples")
     assert len(tried) >= 20
 
@@ -489,6 +494,59 @@ def test_d13_free_motions_are_refused_as_on_tetrahedra(name):
     tetrahedra = refusal(data)
     assert (hexahedra.code, hexahedra.path, str(hexahedra)) == (tetrahedra.code, tetrahedra.path, str(tetrahedra))
     assert hexahedra.path == "physics.s.supports"
+
+
+# ----------------------------------------------------------------------------- review 4: stress, size
+
+def bent(order, size, length=10, **more):
+    data = document(ELASTIC, order, size, (length, 1, 1), layers(("l", 1, "steel")), {
+        "supports": {"left": "fixed"}, "traction": {"right": ["0 Pa", "0 Pa", "-1 MPa"]}, **more})
+    result = solve(data)
+    return result, [d for d in result.doc.diagnostics if d.code == "W-CELL-MEAN-STRESS"]
+
+
+@pytest.mark.parametrize("order, size, tolerance", [(1, 1.0, 0.12), (1, 0.5, 0.06), (2, 1.0, 0.015), (2, 0.5, 0.01)])
+def test_the_corner_stress_keeps_the_bending_that_a_cell_mean_leaves_out(order, size, tolerance):
+    """Halfway along the cantilever the bending stress is 30 MPa by beam theory. The tolerances were set after measuring
+    (9 %, 5 %, 0.9 %, 0.3 %); the exact test is tests/galerkin/test_hexahedra.py's pure bending."""
+    result, warned = bent(order, size)
+    x = result.mesh.nodes[result.hexahedra[:, :8]][..., 0]
+    halfway = np.isclose(x, 5e-3)
+    assert result.corner_stress[halfway][:, 0, 0].max() == pytest.approx(30e6, rel=tolerance)
+    assert result.von_mises_stress.max() < 0.55 * result.corner_von_mises_stress.max()
+    found, = warned
+    assert found.path == "mesh.element_size" and "corner_stress" in found.message
+    s = result.summary()
+    assert s["maximum_corner_von_mises_stress_by_region"]["steel"]["value"] == result.corner_von_mises_stress.max()
+    assert s["field_locations"]["corner_stress"] == "hexahedron_corners" and s["field_units"]["corner_stress"] == "Pa"
+    assert np.array_equal(result.arrays()["corner_stress"], result.corner_stress)
+
+
+def test_the_cell_mean_warning_has_its_rule():
+    assert not bent(1, 1 / 6)[1] and not bent(1, 0.5, length=1)[1]          # enough cells; a short body
+    assert not bent(1, 1.0, supports={"z0": "fixed"}, traction={})[1]       # held over its base
+    accepted, = bent(1, 0.5, accept={"W-CELL-MEAN-STRESS": "only the deflection is read"})[1]
+    assert accepted.acknowledged == "only the deflection is read"
+    modes = solve(document(MODES, 1, 0.5, (10, 1, 1), layers(("l", 1, "steel")), {"supports": {"left": "fixed"}, "mode_count": 1},
+                           {"steel": {**STEEL, "mass_density": "7850 kg/m^3"}}))
+    assert "W-CELL-MEAN-STRESS" not in {d.code for d in modes.doc.diagnostics}
+
+
+@ORDERS
+def test_the_nodes_are_counted_before_the_mesh_is_built(order, monkeypatch):
+    several = [cantilever(), document(ELASTIC, order, 0.7, (4, 3, 2), layers(("a", 0.5, "steel"), ("b", 1.5, "steel")), {
+        "supports": {"left": "fixed"}})]
+    for features in ([box("a", 0, 2, 0, 1, 0, 1), box("b", 2, 4, 1, 2, 0, 1)], [box("a", 0, 4, 0, 3, 0, 2), box("hole", 1, 2, 1, 2, 0, 1, None)],
+                     [box("a", 0, 1, 0, 1, 0, 1), box("b", 3, 4, 0, 1, 1, 2), box("c", 0, 4, 2, 3, 0, 2)]):
+        several.append(document(ELASTIC, order, 0.7, (4, 3, 2), features, {"supports": {"x0": "fixed"}}))
+    for data in several:
+        doc = Document.from_dict(copy.deepcopy(data))
+        grid = grid3.Grid(doc)
+        assert grid.blocks.node_count(order) == grid.mesh(order).num_nodes
+    monkeypatch.setattr(grid3, "Grid", None)                                # nothing may be built
+    big = refusal(document(MODES, order, 0.05, (3, 3, 3), layers(("l", 3, "steel")), {"supports": {"left": "fixed"}, "mode_count": 1},
+                           {"steel": {**STEEL, "mass_density": "7850 kg/m^3"}}))
+    assert (big.code, big.path) == ("E-MESH-COUNT", "mesh.element_size")
 
 
 # ----------------------------------------------------------------------------- D15, D16
