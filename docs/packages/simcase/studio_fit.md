@@ -60,9 +60,16 @@ another document type is `E-CONTRACT` at `physics`.
   standard error is shown rounded one digit beyond the first two significant digits of that standard error (with
   p = floor(log10 SE), at the place 10^(p − 2)); its standard error and interval at the same place; a value without
   one to 6 significant digits. The full value is each number's tooltip, and **Full precision** shows it in place.
-  Each parameter's unit can be switched between the unit of its bounds and SI.
+  Each parameter's unit can be switched between the unit of its bounds and SI. When the fit holds a parameter
+  fixed (not determined, or at a bound: within one standard error of it), each other parameter's entry carries the
+  fit's `conditional on <names>`, shown beside the interval it qualifies.
+- **Goodness of fit** as the fit gives it (`goodness_of_fit`): with σ given, χ², its degrees of freedom, the reduced
+  χ² and the probability; without σ, the residual standard deviation. When the fit's report says "the residuals are
+  larger than sigma explains; the intervals assume that the model is right", the page shows that sentence. The page
+  computes none of these.
 - **Also:** the correlation matrix with the fit's strongly correlated pairs marked; what the data determine as the
-  fit reports it (its singular values and each direction not determined, with its ratio); the Jacobian line
+  fit reports it (its `identifiability` block: the singular value ratio and its threshold, in the record's own
+  spelling, and each direction not determined, with its ratio); the Jacobian line
   (scheme, step, output noise and its source); cost, rows, σ, degrees of freedom, s² when σ is estimated; runs and
   seconds; every start.
 - **Words.** The page is in English and Korean. The fixed flags and the statuses are translated; the fit's free
@@ -71,8 +78,8 @@ another document type is `E-CONTRACT` at `physics`.
 ## Records and sessions
 
 A finished fit is a `studio-fit-run-v1` record: `{result, run, kind, document, document_sha256, spec, csv_text,
-csv_sha256, fit, fitted_document, curve, seconds}`. `fit` is `FitResult.as_dict()` unchanged (format
-`simcase-fit-v1`), `fitted_document` what `FitResult.save` writes as `model.json`, `spec` the spec the fit was given
+csv_sha256, fit, report, fitted_document, curve, seconds}`. `fit` is `FitResult.as_dict()` unchanged (format
+`simcase-fit-v1`), `report` the text of `FitResult.report()`, `fitted_document` what `FitResult.save` writes as `model.json`, `spec` the spec the fit was given
 (its CSV written as `data.csv`), `csv_sha256` the SHA-256 of the CSV bytes as sent. `curve` holds the view, the x
 values (and, for a segment, its start in metres and its direction), the model values, the curve at the rows, the band
 or the reason there is none, and the SI unit of each parameter. A record is at most 8,000,000 bytes; the last four
@@ -93,9 +100,6 @@ with the exact-number reader of every Studio route (`E-JSON`, `E-KEY-DUPLICATE`)
 - Two document types, one physics entry; at most four parameters; one fit at a time, serially (no workers).
 - The band is linearized and conditional on the parameters at a bound; it is not a prediction band, and the fit's
   intervals assume that the model is right.
-- Pending on the next version of `simcase.fit`: a per-parameter "conditional on" flag beside each interval, the
-  identifiability ratio and its threshold as the fit reports them, and the reduced chi-square with its sentence. The
-  page reads the first two from the record when the fit provides them.
 
 ## Checks
 
@@ -103,7 +107,8 @@ Gates registered before the code, with fixed thresholds and injected faults:
 [`tests/simcase/test_studio_fit.py`](../../../tests/simcase/test_studio_fit.py) (the record against `simcase.fit`
 bit for bit; the band against an independent finite difference within 1e-9 and against the slab's closed form
 within 2 % at 1 mm and 0.5 mm, measured 0.28 % and 0.13 %; the curve at the rows within 1e-12; the CSV and spec
-refusals; Cancel within 2 s; a session round trip; the statuses; the residuals and error bars in SI),
+refusals; Cancel within 2 s; a session round trip; the statuses; the residuals and error bars in SI; the
+conditional flags, the goodness of fit and the misfit sentence as the fit gives them),
 [`tests/simcase/studio_fit.cjs`](../../../tests/simcase/studio_fit.cjs) (English and Korean words, the number
 formatter's exact strings, the band rules) and the browser check
 `tools/studio_browser/fit_browser.mjs` (1440 × 900 and 390 × 844, a refusal, Cancel, no console error or CSP
