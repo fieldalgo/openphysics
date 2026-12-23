@@ -186,10 +186,21 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
   linearized covariance holds only at an interior optimum. How wide the bounds are does not matter.
 - **An interval that reaches past a bound** (the parameter not at it) keeps the full covariance; its entry gets
   the flag `interval reaches the lower bound` (or `upper`) and `interval_reaches` lists the sides.
-- **Conditional intervals.** The covariance of the other parameters comes from their own columns, with every
-  parameter not determined or at a bound held at its fitted value, and m − n_free degrees of freedom for s².
-  Each of their entries says so: `conditional_on` lists those parameters and the flag reads
-  `conditional on a, b`. The top-level `conditional_on` lists them too.
+- **Beside undetermined parameters, only the undetermined directions are held.** The covariance of the visible
+  parameters not at a bound is the inverse of their unit-column normal matrix truncated to the singular directions
+  that are kept (the dropped ones are the not-determined directions above). s² and the t quantile use m − rank. A
+  parameter gets an interval only when its component in every dropped direction is at most 1e-3; the members of a
+  dropped direction are `not determined`. In y = exp(−a b t) + d the data determine a b and d, not a and b: d's
+  interval is d's marginal one (half-width 0.00140 at σ 1e-3, 57 of 60 draws covered), not the one with a and b both
+  held (0.000438, 27 of 60), and it is not called conditional on a and b. The drift rule above still withholds a
+  parameter that a dropped direction moves by more than its standard error with the members held. With nothing
+  dropped the covariance is the plain inverse.
+- **Conditional intervals.** A parameter at a bound is held at its fitted value (or a flat-column parameter, which no
+  direction contains); the others' covariance is taken with it held, and m − n_free degrees of freedom for s². Each
+  of their entries says so: `conditional_on` lists those parameters and the flag reads `conditional on a, b`. The
+  top-level `conditional_on` lists them too.
+- **Near a point where the model's sensitivity vanishes** (y = b² t with b near 0), the linearized interval is not
+  reliable: in such a case 15 of 40 draws got an interval and only 8 of those covered the truth.
 - **An estimate at a bound** makes the other intervals approximate: they are conditional on that value, and
   for a strongly curved model they cover the truth less often than the level says (see [Limits](#limits)).
   Whenever a parameter is at a bound, `report()` prints "with an estimate at a bound the interval is not a
@@ -471,6 +482,8 @@ gates were registered with their thresholds before the code.
 | F27 | y = exp(−a b t), σ 1e-6, six starts × four seeds × two schemes; the review's 24 draws in 24 configurations of upper bound, stated noise and scheme | no interval for a or b | as required on both kernels (before: up to 24 of 24 tight) |
 | F28 | a transient slab whose data see only k / c, three starts, exact and noisy | no interval for k or c | as required on both kernels |
 | F29 | the probe on well-determined fits: every coverage gate above, R1, the several-curves gates; a document fit of one parameter | verdicts unchanged; the interval kept; at most 2n probe runs | as required; the cantilever's E keeps its interval with 2 probe runs |
+| F36 | beside undetermined parameters (post hoc, amendment 5e): y = exp(−a b t) + d and exp(−a b c t) + d (σ 1e-3, truth d = 0.1), and a1 + a2 + b t (σ 0.1), 200 draws each (60 by default) | the determined parameter covered in 184–197 of 200 (52–60 of 60); the members without an interval in every draw | as required on both kernels: 57, 57 and 56 of 60 (before the fix: 27, 27 and 46 of 60; 92, 92 and 140 of 200) |
+| F37 | the first case as two curves of ten points | as F36 | as required (before: 27 of 60, 92 of 200) |
 | F30 | y = a exp(−b t), σ 1e-6, a ∈ [0, 300], b ∈ [0, 100], forward and central, 100 draws (400 slow); the review's y = exp(b t), σ 0.5, start 1.5, in six configurations of scheme, stated noise and upper bound, 200 draws (central at 1e-6 and upper 100: 100 draws by default) | covering draws 89–100 of 100, 367–393 of 400, 181–199 of 200; the review's median standard error / closed form within [0.9, 1.1] | as required on both kernels: the review's 189–190 of 200 and 0.998–1.000 in all six (before the fix: 168 of 200 and 0.746 forward at upper 300, 154 and 0.588 central at upper 100) |
 | F12 | the F1 model with a's upper bound at 10, 1e3, 1e6 and 1e8 | estimates, intervals and flags agree within 1 % | largest deviation 2.5e-9 (estimates and standard errors), 3.7e-10 (interval ends); no flag in any |
 

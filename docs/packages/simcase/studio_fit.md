@@ -68,9 +68,12 @@ another document type is `E-CONTRACT` at `physics`.
   p = floor(log10 SE), at the place 10^(p − 2)); its standard error and interval at the same place; a value without
   one to 6 significant digits. The full value is each number's tooltip, and **Full precision** shows it in place.
   Each parameter's unit can be switched between the unit of its bounds and SI. When the fit holds a parameter
-  fixed (not determined, or at a bound by [the fit's rule](fit.md#the-uncertainty-at-the-optimum): the bound
-  active, judged from the parameter's position and the cost's gradient), each other parameter's entry carries the
-  fit's `conditional on <names>`, shown beside the interval it qualifies. Beside an interval the page also shows,
+  fixed (at a bound by [the fit's rule](fit.md#the-uncertainty-at-the-optimum): the bound active, judged from the
+  parameter's position and the cost's gradient), each other parameter's entry carries the fit's
+  `conditional on <names>`, shown beside the interval it qualifies; parameters that are only not determined are
+  not held (only their undetermined direction is), so no interval is conditional on them. Near a point where the
+  model's sensitivity vanishes (y = b² t with b near 0) an interval shown is not reliable: in the fit's study only 8
+  of 15 such intervals covered the truth. Beside an interval the page also shows,
   verbatim, the fit's `interval_warning` ("with an estimate at a bound the interval is not a 95 % one") and the flags
   `interval reaches the lower bound` and `interval reaches the upper bound` when the record carries them. When a
   parameter's flags say it ended at a bound, every other interval carries "<name> ended at its bound; the other

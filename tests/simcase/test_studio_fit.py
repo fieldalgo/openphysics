@@ -523,6 +523,10 @@ def _conditional(view):
     return {r["name"]: (r["conditional"] or {}).get("text") for r in view["rows"]}
 
 
+def row_interval(shown, name):
+    return next(r for r in shown["rows"] if r["name"] == name)["interval"]
+
+
 def test_g8_the_conditional_flag_beside_the_interval_it_qualifies(client):
     bound = routed(client, "bound")[4]
     shown = c.page({"action": "view", "record": bound})
@@ -537,7 +541,10 @@ def test_g8_the_conditional_flag_beside_the_interval_it_qualifies(client):
     flags = {r["name"]: [f["flag"] for f in r["flags"]] for r in shown["rows"]}
     print("G8 (b):", flags, _conditional(shown))
     assert flags["Q"] == ["not determined"] and flags["k"] == ["not determined"]
-    assert _conditional(shown) == {"Q": None, "k": None, "TL": "conditional on Q, k"}
+    # since fit amendment 5e only the dropped direction of Q and k is held, so TL's interval is not conditional on
+    # them (it was "conditional on Q, k")
+    assert _conditional(shown) == {"Q": None, "k": None, "TL": None}
+    assert row_interval(shown, "TL") is not None
     rows = {r["name"]: r for r in shown["rows"]}
     assert rows["Q"]["interval"] is None and rows["k"]["interval"] is None and rows["TL"]["interval"] is not None
     plain = c.page({"action": "view", "record": routed(client, "slab")[4]})
