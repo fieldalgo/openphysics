@@ -73,6 +73,7 @@ import {MOISTURE,HYGROTHERMAL,isMoistureKind,isMoistureRecord,moistureWhat,moist
 import {moisturePage,moistureOf,setMoistureField,setHumidity,setMoistureSupport,setTemperatures,setImpermeable,setStoredRange,setStoredList,leaveMoisture} from './workspace-model3d-moisture-edit.mjs';
 import {isRotating,isRotatingRecord,rotatingOf,settingFields as rotatingFields,setValue as setRotatingValue,setStaticForm,setAxisymmetric,setSupport as setRotatingSupport,removeSupport as removeRotatingSupport,
  openState as rotatingOpenState,attention as rotatingAttention,rotatingSections,rotatingStudy,shapesHere,shapeWords,shapeCsv,hasShapes,restSurface,STRINGS as ROTATING_STRINGS} from './workspace-model3d-rotating.mjs';
+import {studyPlanHtml,sequenceText} from './workspace-model3d-study.mjs';
 import {finishedState,stateText,stateHtml,attentionHtml} from './workspace-run-state.mjs';
 const VW=WAVE_STRINGS.en,OW=MOISTURE_STRINGS.en;
 const NW=NL_STRINGS.en;
@@ -435,12 +436,12 @@ export function createModel3dView(ctx){
      `<label><input type="radio" name="when" value="window"${w?' checked':''}> from <input name="on" value="${esc(w?showTime(w[0],t):'')}" aria-label="on at"></label><label>to <input name="off" value="${esc(w?showTime(w[1],t):'')}" aria-label="off at"></label>`+
      `<button type="submit">Set</button></fieldset></form><p class="muted">Both ends are study times; every heat source shares this window.</p>`:'');}
   if(selection==='heat:insulated')return `<h3>Insulated</h3><p>Every outer face that no fixed temperature names is insulated (no heat crosses it).</p>`;
-  if(selection==='study'){const i=keptRunFor(doc,heat.records);
-   if(moistureOf(doc))return moistureSettings('study')+`<p id="m3-study-why">${esc(i>=0?keptRunText(i,heat.fresh):reason||'Ready to run.')}</p>`;
-   if(isRotating(waveOf(doc)?.type))return rotatingStudy(doc)+`<p id="m3-study-why">${esc(i>=0?keptRunText(i,heat.fresh):reason||'Ready to run.')}</p>`;
-   return `<h3>${esc(studyRow(doc).label)}</h3>`+studyControls()+`<p>Run meshes the component (Mesh 1, reused when unchanged) and solves Heat transfer (3D) in a separate process.</p>`+
-    `<p id="m3-study-conditions">${esc(studyConditionsText(doc,refused?null:check))}</p>`+      // Q12
-    `<p id="m3-study-why">${esc(i>=0?keptRunText(i,heat.fresh):reason||'Ready to run.')}</p>`;}
+  if(selection==='study'){const i=keptRunFor(doc,heat.records),plan=studyPlanHtml(treeRows(doc)),why=`<p id="m3-study-why">${esc(i>=0?keptRunText(i,heat.fresh):reason||'Ready to run.')}</p>`;
+   if(moistureOf(doc))return moistureSettings('study')+plan+why;
+   if(isRotating(waveOf(doc)?.type))return rotatingStudy(doc)+plan+why;
+   if(!heatOf(doc)&&Object.keys(doc.physics||{}).length)return `<h3>${esc(studyRow(doc).label)}</h3>`+plan+why;
+   return `<h3>${esc(studyRow(doc).label)}</h3>`+studyControls()+plan+
+    `<p id="m3-study-conditions">${esc(studyConditionsText(doc,refused?null:check))}</p>`+why;}      // Q12: the heat kinds'
   if(selection==='results')return `<h3>Results</h3>`+(heat.records.length?`<ul>${heat.records.map((r,i)=>`<li>Run ${i+1}: ${esc(isWaveRecord(r)?(waveValueRows(r.values,r.result)[0]||[]).join(' '):r.result===MODES_RECORD?frequencyRows(r.values).map(x=>x[1]).slice(0,3).join(', '):r.result===ELASTIC_RECORD?structureValueRows(r.values,r.document)[0]?.[1]??'':isNonlinearRecord(r)?nonlinearValueRows(r.values,r.document,r.result)[0]?.[1]??'':isTransientRecord(r)?`Tmax ${Number(Math.max(...r.values.maximum_temperature.values).toPrecision(6))} K over ${recordTimes(r).length} times`:valuesRows(r.values,runLengthUnit(r))[0][1])}</li>`).join('')}</ul>`:'<p class="muted">No run yet: press Run.</p>')+
    `<p class="muted">Up to ${MAX_RUNS} runs are kept with the model and saved with it.</p>`;
   m=/^run:(\d+)$/.exec(selection);
@@ -1955,7 +1956,7 @@ export function createModel3dView(ctx){
   if(!run3){run3=document.createElement('button');run3.type='button';run3.id='run-model3d';run3.textContent='Run';
    document.querySelector('.solve-commands .ribbon-commands')?.prepend(run3);}
   run3.hidden=page==='Applications';run3.disabled=!!heat.run;run3.onclick=()=>runFromRibbon();
-  const steps=$('sequence');if(steps)steps.innerHTML=`<span class="sequence-empty">${esc(studyRow(doc).label)}: Run meshes the component and solves ${isMoistureKind(waveOf(doc)?.type)||isRotating(waveOf(doc)?.type)?esc(waveKindName(waveOf(doc).type)):'Heat transfer (3D)'}${isTransient(doc)?' at every study time':''}.</span>`;   // T1
+  const steps=$('sequence');if(steps)steps.innerHTML=`<span class="sequence-empty" translate="no">${esc(sequenceText(treeRows(doc),isTransient(doc)||!!moistureOf(doc)))}</span>`;   // T1
   followNode();
   drawTree();
   const inspector=$('inspector');inspector.innerHTML=settings();bindSettings(inspector);

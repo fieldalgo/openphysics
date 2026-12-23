@@ -21,7 +21,6 @@ export const WHIRL_SHOWN=0.95;
 export const STRINGS=Object.freeze({
  en:Object.freeze({
   kind:'Spinning component (3D)',run:'Campbell diagram · critical speeds',study:'Study 1 · Rotation speeds',
-  study_what:'Run meshes the component (Mesh 1, reused when unchanged) and, in a separate process, solves the modes at each given speed on its own and then the critical speeds.',
   what:'The natural frequencies of a component that spins at each given speed, its critical speeds and its mode shapes at one speed (mechanics.rotating_modes3d). The supports turn with the body.',
   speeds_key:'Rotation speeds',axis:'Rotation axis (direction)',point:'A point on the axis',mode_count:'Mode count',critical_count:'Critical speeds to find',
   shape_speed:'Speed of the mode shapes',static_form:'Static deformation',small:'small',large:'large',axisymmetric:'Axisymmetric rotor',
@@ -58,7 +57,6 @@ export const STRINGS=Object.freeze({
  }),
  ko:Object.freeze({
   kind:'도는 구성 요소 (3D)',run:'캠벨 선도 · 임계 회전수',study:'해석 1 · 회전수',
-  study_what:'실행을 누르면 메시 1을 만들고(모델이 같으면 있던 메시를 씁니다) 별도 프로세스에서 준 회전수마다 따로 모드를 구한 다음 임계 회전수를 구합니다.',
   what:'준 회전수마다 도는 구성 요소의 고유진동수, 임계 회전수, 한 회전수에서의 모드 모양을 구합니다(mechanics.rotating_modes3d). 지지는 물체와 함께 돕니다.',
   speeds_key:'회전수',axis:'회전축(방향)',point:'축 위의 한 점',mode_count:'모드 개수',critical_count:'구할 임계 회전수 개수',
   shape_speed:'모드 모양을 볼 회전수',static_form:'정적 변형',small:'작음(small)',large:'큼(large)',axisymmetric:'축대칭 회전체',
@@ -102,10 +100,10 @@ const sig=(v,n=6)=>Number(Number(v).toPrecision(n));
 const fill=(text,vars)=>text.replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 export const isRotating=type=>type===ROTATING;
-/** The settings of the Study step: what Run solves, and the speeds. */
+/** The settings of the Study step: the speeds. */
 export function rotatingStudy(doc,language=chosenLanguage()){
  const T=STRINGS[language],n=speedsWords(rotatingOf(doc)?.angular_velocity)||'—';
- return `<div class="rk" translate="no" lang="${language}"><h3>${esc(T.study)}</h3><p>${esc(T.study_what)}</p><p id="rk-study-speeds">${esc(T.speeds_key)}: ${esc(n)}</p></div>`;
+ return `<div class="rk" translate="no" lang="${language}"><h3>${esc(T.study)}</h3><p id="rk-study-speeds">${esc(T.speeds_key)}: ${esc(n)}</p></div>`;
 }
 export const isRotatingRecord=r=>r?.result===ROTATING_RECORD;
 const entryKey=doc=>{const keys=isObject(doc?.physics)?Object.keys(doc.physics).filter(k=>isObject(doc.physics[k])):[];return keys.length===1&&doc.physics[keys[0]].type===ROTATING?keys[0]:null;};
@@ -198,7 +196,7 @@ export function markedRotatingRows(path){
 }
 /** The tree rows of the document; row(key,label,level,note,problem) adds one. */
 export function rotatingRows(doc,e,row){
- row('wave',W.kind,2,Object.keys(e.supports||{}).length?'':'no support',!Object.keys(e.supports||{}).length);
+ row('wave',W.kind,2,Object.keys(e.supports||{}).length?'':'not set: add a support',!Object.keys(e.supports||{}).length);
  row('wave:speeds',W.speeds_key,3,speedsWords(e.angular_velocity)||'—',e.angular_velocity===undefined);
  row('wave:axis',W.axis,3,`(${(e.rotation_axis||[]).join(', ')})`,e.rotation_axis===undefined);
  row('wave:point',W.point,3,(e.position||[]).join(', ')||'—',e.position===undefined);
