@@ -499,3 +499,31 @@ def test_kind_review_4_two_equal_fluxes_on_the_same_edges_are_refused():
     # one entry runs
     physics["inward_heat_flux"] = {"left": "20 W/m^2"}
     assert run(tree).engine.continuation[-1][3]
+
+
+def _glazing_with_a_gap_without_viscosity(drop_beta):
+    tree = copy.deepcopy(GLAZING)
+    gas = copy.deepcopy(tree["materials"]["air"])
+    del gas["dynamic_viscosity"]
+    if drop_beta:
+        del gas[BETA]
+    tree["materials"]["still_air"] = gas
+    for f in tree["geometry"]["components"]["glazing"]["features"]:
+        if f["name"] == "outer_gap":
+            f["material"] = "still_air"
+    del tree["physics"]["convection"]["flow"]["prescribed_velocity"]["right"]    # it borders the solid gap only
+    return with_(tree, "mesh.element_size", "5 mm")
+
+
+def test_kind_review_5_a_gas_without_dynamic_viscosity_is_refused_not_solved_as_a_solid():
+    # it was solved as a solid: 2.473 W/m instead of 3.643 W/m through the glazing
+    error = refusal(_glazing_with_a_gap_without_viscosity(drop_beta=False))
+    assert ("E-PROPERTY-MISSING", "materials.still_air.dynamic_viscosity") in codes_of(error), codes_of(error)
+    assert BETA in str(error)
+
+
+def test_kind_review_5_a_solid_with_fluid_properties_is_noted():
+    result = run(_glazing_with_a_gap_without_viscosity(drop_beta=True))
+    notes = [d for d in result.doc.diagnostics if d.code == "I-UNUSED-PROPERTY" and d.path == "materials.still_air"]
+    assert len(notes) == 1 and "solid" in notes[0].message and "mass_density" in notes[0].message, notes
+    assert "still_air" not in result.prepared.kwargs["dynamic_viscosity"]
