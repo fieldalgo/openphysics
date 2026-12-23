@@ -2113,6 +2113,11 @@ NON_NEWTONIAN_MENUS = {"shear_rate": ("1/s",), "equivalent_stress": ("Pa", "kPa"
                        "plastic_viscosity": ("Pa s",), "flow_behavior_index": ("1",), "transition_exponent": ("1",),
                        "rate_exponent": ("1",), "time_constant": ("us", "ms", "s"),
                        "regularization_time": ("us", "ms", "s"), "activation_temperature": ("K",)}
+# The registry addition of galerkin.viscoelastic_flow2d: the viscoelastic model parameters and the channel inflow
+# helper's mean velocity and wall coordinate.
+VISCOELASTIC_FLOW_MENUS = {"polymer_viscosity": ("Pa s",), "solvent_viscosity": ("Pa s",),
+                           "relaxation_time": ("us", "ms", "s"), "mobility_factor": ("1",),
+                           "mean_velocity": ("mm/s", "m/s"), "wall_coordinate": ("mm", "m")}
 
 
 # The registry addition of galerkin.mindlin_plate: the plate outputs (all output-only places).
@@ -2204,6 +2209,7 @@ def test_r11_every_menu_equals_the_design_table():
               SHELL_PATH_OUTPUT_ONLY,
               FRACTURE_ANGLE_MENUS,
               THIN_FILM_MENUS,
+              VISCOELASTIC_FLOW_MENUS,
               SHELL_SUPPORT_OUTPUT_ONLY,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
               EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, RICHARDS_MENUS, RICHARDS_DOCUMENT_MENUS,
@@ -2234,7 +2240,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
                        **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS,
                        **ELECTROCHEMISTRY_MENUS, **ELECTROCHEMISTRY_DOCUMENT_MENUS, **POROELASTICITY_MENUS,
-                       **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
+                       **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **VISCOELASTIC_FLOW_MENUS, **REACTING_SPECIES_MENUS,
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
                        **APPLIED_FIELD_MENUS,
@@ -3242,7 +3248,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # heat_rate_magnitude and inexact_directions per step (results): 884 and 1173 until then.
     for name in (*PHASE_CHANGE3D_DOCUMENT_MENUS, *PHASE_CHANGE3D_DOCUMENT_OUTPUT_ONLY):
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 927 and len(names) == 1232
+    # galerkin.viscoelastic_flow2d adds polymer_viscosity, solvent_viscosity, relaxation_time, mobility_factor,
+    # mean_velocity and wall_coordinate: 927 and 1232 until then.
+    for name in VISCOELASTIC_FLOW_MENUS:
+        assert "api" in units.quantity(name).places, name
+    assert len(units._ENTRIES) == 933 and len(names) == 1238
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
