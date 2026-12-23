@@ -121,7 +121,7 @@ MATERIAL_PROPERTIES = {
     "bulk_viscosity": LENGTH, "isobaric_expansion_coefficient": LENGTH,
     "heat_capacity_ratio": ("BD", "AV"), "specific_gas_constant": LENGTH,
     "saturation_stress": LENGTH, "saturation_rate": ("BD", "AV"),
-    "diffusion_coefficient": LENGTH, "saturated_moisture_concentration": LENGTH,
+    "diffusion_coefficient": ("QS", "SL", "AV"), "saturated_moisture_concentration": LENGTH,
     "hygroscopic_expansion_coefficient": LENGTH,
 }
 

@@ -111,26 +111,32 @@ def axes_matrix(entry, path) -> np.ndarray:
     return np.column_stack([first, second, np.cross(first, second)])
 
 
-def check_axes(doc, plan, path, expansion=True) -> None:
+def check_axes(doc, plan, path, expansion=True, directional=(), records=True,
+               turns="orthotropic materials") -> None:
     """Refuse ``<path>.material_axes`` entries that name no meshed region or an isotropic one, and axes that are
-    not two perpendicular directions; note once the orthotropic regions that give none (``I-DEFAULT-AXES``) and a
-    record's expansion when the run reads none, ``expansion`` false (``I-UNUSED-PROPERTY``)."""
+    not two perpendicular directions. ``directional`` are the regions with another property given along the axes,
+    ``records`` is false for a type that reads no orthotropic record, and ``turns`` says what the axes of this type
+    turn. Note once the turnable regions that give none (``I-DEFAULT-AXES``) and a record's expansion when the run
+    reads none, ``expansion`` false (``I-UNUSED-PROPERTY``)."""
     from physmat.units import Diagnostic
     p = next(iter(doc.si["physics"].values()))
     materials = doc.si["materials"]
     axes = p.get("material_axes") or {}
+
+    def turned(region):
+        return region in directional or records and RECORD in materials[plan.regions[region]]
     for region, entry in axes.items():
         where = f"{path}.material_axes.{region}"
         if region not in plan.regions:
             _refuse(f"{where}: no meshed region of that name; expected one of {sorted(plan.regions)}. Layers of one "
                     "material are one region, named by the material; to turn them separately give each layer its "
                     "own region", where, "E-SELECTION-UNKNOWN")
-        if RECORD not in materials[plan.regions[region]]:
+        if not turned(region):
             _refuse(f"{where}: region {region!r} is of the isotropic material {plan.regions[region]!r}; "
-                    "material_axes turn orthotropic materials", where)
+                    f"material_axes turn {turns}", where)
         axes_matrix(entry, where)
     found = []
-    plain = sorted(r for r, m in plan.regions.items() if RECORD in materials[m] and r not in axes)
+    plain = sorted(r for r in plan.regions if turned(r) and r not in axes)
     if plain:
         found.append(Diagnostic("I-DEFAULT-AXES", f"{path}.material_axes",
                                 f"no material_axes for {', '.join(plain)}: the material axes 1, 2, 3 are the global "
@@ -155,12 +161,13 @@ def orthotropic_regions(doc, table) -> list:
     return [r for r, m in table.items() if RECORD in materials[m]]
 
 
-def region_axes(doc, table) -> dict:
-    """{orthotropic region: (3, 3) matrix of its material axes}; the identity where the document gives none."""
+def region_axes(doc, table, regions=None) -> dict:
+    """{region: (3, 3) matrix of its material axes} of the orthotropic regions, or of ``regions``; the identity where
+    the document gives none."""
     name, p = next(iter(doc.si["physics"].items()))
     axes = p.get("material_axes") or {}
     return {r: axes_matrix(axes[r], f"physics.{name}.material_axes.{r}") if r in axes else np.eye(3)
-            for r in orthotropic_regions(doc, table)}
+            for r in (orthotropic_regions(doc, table) if regions is None else regions)}
 
 
 def elastic_kwargs(doc, table) -> dict:
@@ -202,13 +209,15 @@ def expansion(doc, table) -> dict:
 
 def summary_entries(doc, table) -> dict:
     """What a result with orthotropic regions adds to its summary: the axes used and the von Mises note."""
-    from .results_common import tagged_array
     axes = region_axes(doc, table)
-    if not axes:
-        return {}
-    return {"material_axes": {r: {f"axis_{i + 1}": tagged_array(m[:, i], "material_axis") for i in range(3)}
-                              for r, m in axes.items()},
-            "von_mises_note": VON_MISES_NOTE}
+    return {"material_axes": axes_entry(axes), "von_mises_note": VON_MISES_NOTE} if axes else {}
+
+
+def axes_entry(axes) -> dict:
+    """The ``material_axes`` of a summary from {region: matrix}."""
+    from .results_common import tagged_array
+    return {r: {f"axis_{i + 1}": tagged_array(m[:, i], "material_axis") for i in range(3)}
+            for r, m in axes.items()}
 
 
 def text_lines(doc) -> list:
