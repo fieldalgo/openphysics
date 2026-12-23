@@ -61,6 +61,7 @@ def t1a():
     return mesh, result
 
 
+@pytest.mark.slow  # T1a's run is 23-28 s and the default total was 56-62 s against 60 s (T13): placement post hoc
 def test_t1a_the_cavity_from_rest_reaches_the_steady_solution(t1a):
     mesh, result = t1a
     change = _last_change(result)
@@ -72,6 +73,7 @@ def test_t1a_the_cavity_from_rest_reaches_the_steady_solution(t1a):
     assert max(du, dp, dT, nu) <= 1e-8
 
 
+@pytest.mark.slow  # T1a's run is 23-28 s and the default total was 56-62 s against 60 s (T13): placement post hoc
 def test_t4_the_heat_identities_on_t1a(t1a):
     _mesh, result = t1a
     a, b = _t4(result, "T1a")
@@ -416,8 +418,9 @@ def test_a_net_flux_through_an_enclosed_part_is_refused_at_every_step():
         solve_transient_buoyant_flow(mesh, **{**kwargs, "prescribed_velocity": walls})
 
 
-def test_probes_and_point_evaluation_agree_with_the_fields(t1a):
-    mesh, result = t1a
+def test_probes_and_point_evaluation_agree_with_the_fields():
+    # two steps from rest, not T1a's 250 (T1a is slow: T13)
+    mesh, result = tc.from_rest(16, 1e4, np.linspace(0.0, 0.04, 3), probes={"c": (0.31, 0.77)})
     points = np.array([[0.31, 0.77], [0.5, 0.5], [0.97, 0.02]])
     level = result.fields_at(points, -1)
     pts = tc.dof_points(mesh)
@@ -425,7 +428,7 @@ def test_probes_and_point_evaluation_agree_with_the_fields(t1a):
     assert abs(level["temperature"][1] - result.temperature[-1][pick]) <= 1e-14
     with pytest.raises(ValueError, match="outside the mesh"):
         result.fields_at(np.array([[1.5, 0.5]]))
-    probed = tc.from_rest(16, 1e4, np.linspace(0.0, 0.04, 3), probes={"c": (0.31, 0.77)})[1]
+    probed = result
     again = probed.fields_at(np.array([[0.31, 0.77]]), -1)
     assert abs(probed.probe_temperature["c"][-1] - again["temperature"][0]) <= 1e-14
     assert np.max(np.abs(probed.probe_velocity["c"][-1] - again["velocity"][0])) <= 1e-14
