@@ -68,7 +68,7 @@ class Mesh:
     @property
     def region_names(self) -> list[str] | None:
         """The name of each region number, each name once; assigning checks that too."""
-        return self._region_names
+        return self.__dict__["region_names"]
 
     @region_names.setter
     def region_names(self, names):
@@ -77,7 +77,11 @@ class Mesh:
         if repeated:
             raise ValueError(f"region_names holds {repeated[0]!r} more than once; parts with one name are one region: give their triangles the "
                              "same number in regions and list the name once")
-        self._region_names = names
+        self.__dict__["region_names"] = names                  # under its own name, as in meshes pickled before the check
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        self.region_names = state.get("region_names")
 
     @property
     def num_nodes(self) -> int:
