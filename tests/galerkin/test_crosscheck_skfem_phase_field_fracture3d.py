@@ -21,7 +21,9 @@ from phase_field3d_meshes import E, GC, NU
 from reference_loader import load_reference
 
 HERE = Path(__file__).parent / "reference_values" / "scikit-fem"
-pytestmark = pytest.mark.filterwarnings("error::galerkin.phase_field_fracture2d.PhaseFieldResolutionWarning")
+pytestmark = [pytest.mark.filterwarnings("error::galerkin.phase_field_fracture2d.PhaseFieldResolutionWarning"),
+              # bodies smaller than 4 l (the homogeneous bars) warn of the length scale; not what these tests check
+              pytest.mark.filterwarnings("ignore:length_scale .* times the body:UserWarning")]
 SAME = dict(damage_tolerance=1e-9, energy_tolerance=1e-14)
 
 
