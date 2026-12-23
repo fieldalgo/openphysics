@@ -1534,6 +1534,7 @@
     "tests/galerkin/test_mesh3d_interior_faces.py": 1.0,
     "tests/galerkin/test_interior_impedances3d.py": 21.0,
     "tests/simcase/test_mechanics_contact2d_exports.py": 3.6,
-    "tests/simcase/test_studio_physics2d_contact.py": 98.8
+    "tests/simcase/test_studio_physics2d_contact.py": 98.8,
+    "tests/simcase/test_studio_physics2d_contact_outcomes.py": 19.0
   }
 }
