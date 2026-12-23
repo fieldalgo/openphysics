@@ -787,7 +787,9 @@ def _split_for_curves(solid, plc, sizes, raw):
     flat = _flat_test(plc, sizes, list(raw["region_names"]))
     locked, counts, after = set(plc.locked), {}, raw
     found = cad_round.unfold(raw["nodes"], raw["tetrahedra"], raw["regions"], raw["facet_faces"],
-                             [i not in locked for i in range(len(plc.facets))], middles, flat)
+                             [i not in locked for i in range(len(plc.facets))], middles,
+                             # the size is at most the body's, so this is no less than ``flat`` asks
+                             [SLIVER_RATIO * sizes.body_size(n) ** 3 for n in raw["region_names"]])
     if found is not None:
         after = dict(after, nodes=found[0], tetrahedra=found[1], regions=found[2], facet_faces=found[3])
         counts["curved_unfolded"] = found[4]
