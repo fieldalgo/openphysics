@@ -124,9 +124,9 @@ result = solve_hyperelastic_3d(mesh, youngs_modulus=E, poisson_ratio=nu, prescri
   with its consistent tangent `A_iJkL = delta_ik S_JL + lambda F_iJ F_kL + mu (F_iL F_kJ + (F F^T)_ik delta_JL)`.
   The Green–Lagrange strain is formed from the displacement gradient `H = F - I` as `E = (H + H^T + H^T H)/2`,
   never as `(F^T F - I)/2`, so a strain far below the rounding of F keeps its digits (a stiff solid at a strain of
-  1e-10 or less). The material function is `st_venant_kirchhoff_stress(H, mu, lambda)`; it takes H, not F. The law
-  is the linear material in S and E at every strain, so it is meant for large rotations with moderate strains: it
-  loses stability in strong compression (the uniaxial stress has a maximum near a stretch of 1/sqrt(3)).
+  1e-10 or less). The law is the linear material in S and E at every strain, so it is meant for large rotations with
+  moderate strains: it loses stability in strong compression (the uniaxial stress has a maximum near a stretch of
+  1/sqrt(3)).
 - **`force={node: (f_x, f_y, f_z)}`**: nodal forces in N at any node of the mesh (vertices, and the edge midpoints
   of a `QuadraticMesh3D`), dead loads multiplied by the load factor like the others; for example the consistent
   nodal loads of another discretization. On ten-node tetrahedra the consistent load of a uniform traction is zero at
