@@ -37,7 +37,7 @@ With the gap `h`, the viscosity `mu` and the mean wall velocity `U = (U_lower + 
 
 **Cavitation.** `"mass-conserving"` (the default; Jakobsson, Floberg and Olsson) lets the film break up and form again without losing liquid. `"reynolds"` (Swift and
 Stieber) only keeps `p >= p_c`; the published bearing tables use it, but it creates liquid in the ruptured zone, and `balance_residual` then says how much. `"none"` allows any pressure
-and warns below -101325 Pa.
+and warns below -101325 Pa, which takes your pressures as relative to one atmosphere (gauge); with absolute pressures, look for negative values yourself.
 
 ## Inputs
 
@@ -89,7 +89,7 @@ uses Newton's method with the exact Jacobian and, if needed, a ramp of the wall 
 
 ## Validation
 
-Gates G1 to G21 were registered on 2026-12-23 before the module existed and changed once, after an independent review and before any run. Tests:
+Gates G1 to G21 were registered on 2026-12-23 before the module existed and changed once, after an independent review and before any run. G9b and the second form of G3 were added after those runs, at a second review, and before they were run themselves. Tests:
 `tests/galerkin/test_thin_film.py`; references: `tests/galerkin/thin_film_references.py`.
 
 | Gate | Reference | Bound | Measured |
@@ -102,6 +102,7 @@ Gates G1 to G21 were registered on 2026-12-23 before the module existed and chan
 | G6a finite bearing, L/D = 0.5 and 1, 28 rows | Lund and Thomsen, Table 1 | S 3 % plus rounding, load direction 1°, side flow 3 % | 1.2 %, 0.38°, 2.4 % |
 | G6b its stiffness and damping, 48 values | same | 5 % or 0.1 | largest difference 0.02 |
 | G7 rupture and reformation, 180 to 1440 cells | 1D closed form | load 1.2 × cell size, fronts 2 cells | 0.009 × cell size, 0.71 cells |
+| G9b opening plates, 1600 steps per unit time (added later) | front equation, solved apart | centre pressure 1 % of the edge pressure up to rupture, then front 2 cells | 0.48 %, 0.59 cells |
 | G8 liquid balance, finite ruptured bearing | — | 1e-10 per bearing, node and sub-region | 3e-15, 1e-16, met |
 | G10, G20 gas slider, Lambda 10 to 1000, three slip laws | 1D ODE | load and friction 0.5 %, flow 0.1 % | 5.8e-5, 5.4e-6, 1.8e-5 |
 | G11 rectangular plates, squeeze number 1 to 100 | Blech's series | 0.5 %; order 1.9 | 0.23 %; order 1.99 |
