@@ -15,6 +15,7 @@ import {studyText} from './workspace-cad-studies.mjs';
 import {cadContacts,cadContactWarning,cadContactWarningText} from './workspace-cad-contacts.mjs';
 import {bodySurface,fieldBodies} from './workspace-cad-body-surface.mjs';
 import {colourBar,resultHead,staleResultText} from './workspace-cad-result-view.mjs';
+import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
 
 const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
 // six significant digits, as the Results tables write a value (stage 8: nine gave "300–610.383131 K")
@@ -35,12 +36,12 @@ export function createCadHeatControls(){
  // version 12: the last estimate asked for, by the run it is for (document, study and settings)
  let estimate=null;
  function reset(record){
-  active=null;generation++;busy=false;error='';errorFaces=null;shown=null;loaded=null;job?.cancel();job=null;jobState=null;jobNotice=null;
+  active=null;generation++;busy=false;error='';errorFaces=null;shown=null;releaseCentre('heat');loaded=null;job?.cancel();job=null;jobState=null;jobNotice=null;
   conductivity=String(record?.settings?.conductivity??10);
   source=String(record?.settings?.heat_source_density??0);
  }
  function documentChanged(doc){
-  if(active!==doc){active=doc;generation++;busy=false;error='';errorFaces=null;shown=null;}
+  if(active!==doc){active=doc;generation++;busy=false;error='';errorFaces=null;shown=null;releaseCentre('heat');}
  }
  // version 10 (cad_document_v10.md section 10): run the selected study as a job, follow it and cancel it
  // start one study run as a job on `ran` (the model, or a sweep point's document, version 12 section 9)
@@ -127,6 +128,8 @@ export function createCadHeatControls(){
  // materials, sources and conditions from the document (cad_document_v6.md section 9)
  function render(inspector,host,ctx,doc,records,canRun,drafts,meshSize,word,isChecking,runSettings=()=>({h_mm:meshSize()}),studyState=null,select=null){
   const v6=doc.version>=6;
+  // stage 8 (item 9): a study map shown in the centre view since takes the view from the steady heat field
+  if(shown!==null&&records[shown]&&!isStudyRecord(records[shown])&&!ownsCentre('heat',records[shown].run??String(shown)))shown=null;
   const section=document.createElement('section');section.id='cad-heat';inspector.append(section);
   section.append(element('h3',word('Steady heat','정상 열해석')));
   async function solve(replace=null){
@@ -151,6 +154,7 @@ export function createCadHeatControls(){
     keepAmounts(reply.record,reply.amounts??null);
     if(old){records[replace]=reply.record;shown=replace;}
     else{records.push(reply.record);shown=records.length-1;}
+    claimCentre({kind:'heat',key:reply.record.run??String(shown)});
     ctx.onHistory();
     // stage 8: Messages says that the run finished, with its range, where Run steady heat cannot be seen
     const n=(old?replace:records.length-1)+1,span=range(reply.record.values);
@@ -231,7 +235,8 @@ export function createCadHeatControls(){
    }
    const map=element('button',i===shown?word('Show CAD','CAD 보기'):word('Show temperature field','온도장 보기'));
    // a study record's maps open in the Results panel (time slider, potential), not here
-   map.type='button';map.disabled=r.maps!=='kept'||isStudyRecord(r);map.onclick=()=>{shown=shown===i?null:i;ctx.render();};
+   map.type='button';map.disabled=r.maps!=='kept'||isStudyRecord(r);map.onclick=()=>{shown=shown===i?null:i;
+    if(shown===null)releaseCentre('heat');else claimCentre({kind:'heat',key:r.run??String(i)});ctx.render();};
    const again=element('button',word('Recompute saved inputs','저장 입력으로 재계산'));
    // a study run is not recomputed by the steady heat route: that replaced its record with a steady heat one.
    // It is run again from Studies (or with Run again with nothing reused in Results)
@@ -263,7 +268,7 @@ export function createCadHeatControls(){
    // model, and the colour bar of the range the colours span; the legend line says which range that is
    const title=word('Temperature field','온도장')+' · '+word('Run','결과')+' '+(shown+1)+(d===null?'':' · '+format(d)+' mm');
    const head=resultHead({stale:v6?staleResultText(runStatus(r,doc,runSettings())):null,title,word,pick:t=>word(t.en,t.ko),
-    onModel:()=>{shown=null;ctx.render();}});
+    onModel:()=>{shown=null;releaseCentre('heat');ctx.render();}});
    const [blo,bhi]=partial?(surface?[surface.temperature_min.value,surface.temperature_max.value]:[null,null]):[lo,hi];
    host.replaceChildren(head,...(blo===null?[]:[colourBar({lo:blo,hi:bhi,unit:'K',title:word('Temperature','온도'),word})]),legend);
    if(bodies.length>1){
