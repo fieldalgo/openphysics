@@ -131,7 +131,7 @@ Checked with three OpenBLAS kernels, in metres and millimetres, against a separa
 
 | Registered | Result |
 |---|---|
-| Steel cantilevers of 200 to 1000 thicknesses, own weight and a deflection of 0.1 L, are solved | met: all 432 |
+| Steel cantilevers of 200 to 1000 thicknesses, own weight and a deflection of 0.1 L, are solved | met at a Poisson ratio of 0.3, the only one registered: all 432. A review refused 6 of 151 right answers at 0.45 and 0.49, from 677 thicknesses on |
 | An answer accepted by the rule is within 1e-5 | met: at most 1.5e-6, near a collapse load; the Ogden and finite-strain answers had no separate reference |
 | An actual error above 1e-12 is at most 10 times the estimate | **registered, not met**: 8 answers, 1.5e-12 to 1.6e-11 off, had smaller estimates |
 | Loads up to and beyond the collapse load of a perfectly plastic bar and the buckling load of a column | met: every accepted step is an equilibrium; none is accepted beyond the collapse load of the mesh |
@@ -139,6 +139,10 @@ Checked with three OpenBLAS kernels, in metres and millimetres, against a separa
 | 577 solves of the existing tests | met: identical to the bit |
 
 At 3000 thicknesses some of these loads are solved and some refused, depending on the unit and the processor.
+
+Rounding can also decide whether an increment is halved, and the answer of a perfectly plastic body depends on its increments.
+Close to a collapse load the same document can therefore differ by about 1 % between processors or units: 1.6 % on a bar of
+636 thicknesses at a Poisson ratio of 0.49.
 
 ## Results
 
