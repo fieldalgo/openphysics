@@ -20,7 +20,7 @@
   {
    "id": "WR1",
    "title": "A box failing only a listed kernel test opens with a warning when acceptance is recorded",
-   "fixture": "s8_box_vertex_gap.step: a 10 mm cube whose one vertex point lies 0.0025 mm off the ends of its edges (a gap test of the kind the NIST FTC-11 AP242 file fails)",
+   "fixture": "s8_box_vertex_gap.step: a 10 mm cube declaring a distance accuracy of 0.005 mm, whose vertex at (10, 10, 10) lies 0.0025 mm off the ends of its edges. Probed on the diagnostic worker on 2026-12-23: it fails SmBrep tests #0 to #3 only (the gap tests the NIST FTC-11 AP242 file fails, with the same offset and tolerance), is closed, has volume 1000 mm3 and meshes; batch 5 refuses it CAD_IMPORT invalid",
    "expect": {
     "opens": true,
     "warning": "names every failed kernel test, in the import reply and in the record of every run of the document",
@@ -41,7 +41,7 @@
   {
    "id": "WR3",
    "title": "A closed solid failing a kernel test the contract does not list stays refused",
-   "fixture": "a 10 mm cube failing a kernel test outside the contract's list and passing the product's own checks; made and probed on the diagnostic worker before the implementation lands",
+   "fixture": "s8_box_vertex_gap_wide.step: as s8_box_vertex_gap.step with the vertex 0.006 mm off. Probed on the diagnostic worker on 2026-12-23: it fails SmBrep tests #0 to #3 and SmVertex test #1, which none of the six NIST files fails; closed, volume 1000 mm3; batch 5 refuses it CAD_IMPORT invalid",
    "expect": {"opens": false, "refusal": "CAD_IMPORT invalid, naming the failed tests", "with_acceptance_recorded": "still refused"},
    "why": "Only the tests seen in the six files are let through; any other stays refused.",
    "status": "registered"
@@ -49,7 +49,7 @@
   {
    "id": "WR4",
    "title": "A closed solid whose kernel volume disagrees with an independent volume stays refused",
-   "fixture": "s8_box_face_off.step: a 10 mm cube whose top plane lies 0.5 mm above its edges (edges at z 10, plane z 10.5): a face-to-edge gap, a listed test, with the kernel's volume about 5 % from the volume the edges bound",
+   "fixture": "to be made once the contract names the independent volume and its tolerance. Probed on 2026-12-23: a top plane 0.5 mm above its edges is refused CAD_IMPORT open by the product's own check before any kernel test; with a declared accuracy of 0.005 mm, planes 0.001 to 0.004 mm off pass every kernel test (kernel volume 1000.1 to 1000.4 mm3) and so do not reach the warned path",
    "expect": {"opens": false, "refusal": "CAD_IMPORT invalid", "with_acceptance_recorded": "still refused"},
    "why": "The coordinator's condition: the kernel's volume must agree with an independent one.",
    "status": "registered"

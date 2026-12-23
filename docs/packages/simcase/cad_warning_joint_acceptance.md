@@ -36,10 +36,10 @@ is h = diagonal / 20 = 1.0794 mm with 16 pieces on the bore.
 
 | Case | Status | Title | Expected |
 |---|---|---|---|
-| WR1 | registered | A box failing only a listed kernel test opens with a warning when acceptance is recorded | opens; the warning names every failed test in the import reply and in every run's record; volume 1000 mm³ (1e-6); closed |
+| WR1 | registered | A box failing only a listed kernel test opens with a warning when acceptance is recorded | fixture `s8_box_vertex_gap.step` (fails SmBrep tests #0 to #3 only); opens; the warning names every failed test in the import reply and in every run's record; volume 1000 mm³ (1e-6); closed |
 | WR2 | registered | The same box, the document not recording acceptance: refused as today | `CAD_IMPORT` `invalid`, naming the failed tests |
-| WR3 | registered | A closed solid failing a kernel test the contract does not list stays refused | `CAD_IMPORT` `invalid`, also with acceptance recorded; fixture probed on the diagnostic worker before the implementation lands |
-| WR4 | registered | A closed solid whose kernel volume disagrees with an independent volume stays refused | top plane 0.5 mm above its edges; `CAD_IMPORT` `invalid`, also with acceptance recorded |
+| WR3 | registered | A closed solid failing a kernel test the contract does not list stays refused | `CAD_IMPORT` `invalid`, also with acceptance recorded; fixture `s8_box_vertex_gap_wide.step`, which also fails SmVertex test #1, failed by none of the six NIST files |
+| WR4 | registered | A closed solid whose kernel volume disagrees with an independent volume stays refused | `CAD_IMPORT` `invalid`, also with acceptance recorded; fixture made once the contract names the independent volume |
 | JS1 | registered | Two bonded tubes at order 1: each body's surface stress at the joint, and no averaging across it | a value per body at every joint vertex; inner mean 222.35–358.16 MPa, outer 69.70–110.75 MPa; inner above outer at every joint vertex; per-body largest values unchanged |
 | JS2 | registered | The same tubes at order 2 | inner mean 248.50–327.02 MPa, outer 77.90–101.12 MPa; separated as JS1 |
 | JS3 | registered | One body: the record is the same to the bit as before the change | the inner tube alone equals main `35c223929`'s record to the bit |
