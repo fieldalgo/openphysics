@@ -17,7 +17,8 @@ summary, ``stability.usable_limit``, with the reason: ``pull_in`` (the voltage h
 The error of locating the limit on the curve (``located_within_travel``) is kept apart from the error of the mesh, which a
 run cannot know. The engine judges ripples shorter than the mesh resolves point by point; the limit over all motions of the
 mesh is given next to the usable one. A coarse mesh can still put the limit too high, so the summary says so whenever the
-gap has fewer than ``RIPPLE_LAYERS`` element layers, whether or not ripples were found.
+gap or the solid has few element layers or the elements at the surface are long (``RIPPLE_LAYERS``, ``SOLID_LAYERS``,
+``SURFACE_EDGE``), whether or not ripples were found.
 
 See docs/packages/simcase/em_electrostatic_actuation2d.md.
 """
@@ -50,11 +51,13 @@ LOCATED_WITHIN = 1e-6
 SENSITIVITY_STEP = 1e-6
 #: above this sensitivity a voltage is flagged as near the limit
 SENSITIVITY_LIMIT = 10.0
-#: fewer element layers across the gap than this can hide or delay ripples
+#: the mesh is called coarse with fewer element layers across the gap, fewer in the solid, or longer elements at the surface
+#: (over the gap); any of them can hide or delay ripples
 RIPPLE_LAYERS = 8
-MESH_NOTE = ("the gap has {layers} element layer(s) at its narrowest; a coarse mesh can put this limit too high (on the "
-             "unsafe side), or miss an earlier loss of stability. Refine the mesh to 8 layers or more and compare two "
-             "meshes")
+SOLID_LAYERS = 4
+SURFACE_EDGE = 0.5
+MESH_NOTE = ("{findings}; a coarse mesh can put this limit too high (on the unsafe side), or miss an earlier loss of "
+             "stability. Refine the mesh and compare two meshes")
 ALL_MOTIONS_NOTE = ("the limit when single-element motions count too, which no mesh resolves: its distance from the usable "
                     "limit is a mesh error that refining need not reduce")
 RIPPLES_NOTE = ("short ripples are not judged on {edges} surface edge(s) near corners; the ripple limit was checked against an "
@@ -253,7 +256,7 @@ def _check_boundaries(doc, h, p, path):
 # ----------------------------------------------------------------------------- the model on its mesh
 
 def solver_arguments(doc, mesh, region_materials):
-    """``(two-region mesh, keyword arguments both engine functions share, gap element layers)``."""
+    """``(two-region mesh, keyword arguments both engine functions share, (gap, solid) element layers)``."""
     from galerkin.mesh import Mesh
     _name, p, path = common.entry(doc)
     nodes, tri = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.triangles, dtype=int)
@@ -306,7 +309,24 @@ def solver_arguments(doc, mesh, region_materials):
     kwargs = {"youngs_modulus": float(record["youngs_modulus"]), "poisson_ratio": float(record["poisson_ratio"]),
               "relative_permittivity": float(eps), "ground": ground, "prescribed_displacement": held,
               "sliding_boundary": tuple(sliding)}
-    return two, kwargs, gap_layers(tri[~solid], np.unique(tri[solid]), ground, len(nodes))
+    surface = np.intersect1d(tri[solid], tri[~solid])
+    return two, kwargs, (gap_layers(tri[~solid], np.unique(tri[solid]), ground, len(nodes)),
+                         solid_layers(tri[solid], surface, len(nodes)))
+
+
+def solid_layers(cells, surface, n) -> int:
+    """The number of element layers of ``cells`` from the surface to the solid's deepest node."""
+    reached = np.zeros(n, dtype=bool)
+    reached[surface] = True
+    for layer in range(len(cells) + 1):
+        if np.all(reached[cells]):
+            return layer
+        new = reached.copy()
+        new[cells[np.any(reached[cells], axis=1)]] = True
+        if np.array_equal(new, reached):                    # a part of the solid without a surface on the gap
+            return layer
+        reached = new
+    return 0
 
 
 def gap_layers(cells, start, ground, n) -> int:
@@ -348,7 +368,7 @@ def run(doc, verbose=True):
     except (ValueError, ActuationConvergenceError) as exc:
         common.solver_refusal(exc, path)
     result = ElectrostaticActuation2DRunResult(
-        doc, mesh, model, region_materials, kwargs, layers, curve, states,
+        doc, mesh, model, region_materials, kwargs, *layers, curve, states,
         {v: wanted.index(v) for v in inside}, {v: wanted.index(v*(1.0 - SENSITIVITY_STEP)) for v in inside if v > 0},
         {"mesh": mesh_seconds, "solve": time.perf_counter() - start})
     result.flag()
@@ -377,6 +397,7 @@ class ElectrostaticActuation2DRunResult:
     region_materials: dict
     solver_arguments: dict
     gap_element_layers: int
+    solid_element_layers: int
     curve: object
     states: object
     state_index: dict
@@ -406,7 +427,19 @@ class ElectrostaticActuation2DRunResult:
         return "maximum_travel"
 
     def mesh_note(self):
-        return MESH_NOTE.format(layers=self.gap_element_layers) if self.gap_element_layers < RIPPLE_LAYERS else None
+        found = []
+        if self.gap_element_layers < RIPPLE_LAYERS:
+            found.append(f"the gap has {self.gap_element_layers} element layer(s) at its narrowest (fewer than {RIPPLE_LAYERS})")
+        if self.solid_element_layers < SOLID_LAYERS:
+            found.append(f"the solid has {self.solid_element_layers} element layer(s) behind its surface (fewer than {SOLID_LAYERS})")
+        if self.surface_edge_over_gap > SURFACE_EDGE:
+            found.append(f"elements at the surface are up to {self.surface_edge_over_gap:.2g} of the gap long (more than "
+                         f"{SURFACE_EDGE:g})")
+        return MESH_NOTE.format(findings="; ".join(found)) if found else None
+
+    @property
+    def surface_edge_over_gap(self) -> float:
+        return float(self.curve.longest_surface_element_edge/self.curve.gap)
 
     # -- the requested voltages
 
@@ -482,7 +515,8 @@ class ElectrostaticActuation2DRunResult:
         if self.mesh_note():
             lines.append(f"note: {self.mesh_note()}")
         lines.append(f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles (P2), "
-                     f"{self.gap_element_layers} element layer(s) across the gap {self.curve.gap:.6g} m; the mesh error is not "
+                     f"{self.gap_element_layers} element layer(s) across the gap {self.curve.gap:.6g} m, {self.solid_element_layers} in the "
+                     f"solid; the mesh error is not "
                      "part of any number here")
         for row in self.voltage_rows():
             if row["index"] is None:
@@ -555,6 +589,8 @@ class ElectrostaticActuation2DRunResult:
         out["surface_edges_near_corners"] = c.surface_edges_near_corners
         out["ripples_note"] = RIPPLES_NOTE.format(edges=c.surface_edges_near_corners)
         out["gap_element_layers"] = self.gap_element_layers
+        out["solid_element_layers"] = self.solid_element_layers
+        out["surface_element_edge_over_gap"] = self.surface_edge_over_gap
         out["mesh_note"] = self.mesh_note()
         out["curve_end"] = {"travel": float(c.travel[-1]), "electric_potential": vo(float(c.electric_potential[-1]),
                                                                                     "electric_potential"),
