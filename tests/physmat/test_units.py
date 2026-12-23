@@ -1912,8 +1912,6 @@ PLATE_OUTPUT_ONLY = {"moment_per_width": "N", "transverse_shear_strain": "1", "e
 # Design menus amended later, each with its reason: time takes day for the study times of flow.richards2d documents
 # (the other time menus keep the design's).
 DESIGN_AMENDMENTS = {"time": TIME + ("day",)}
-# simcase's em.electrostatic_actuation2d documents: the surface displacement over the gap (a document key and a result).
-ACTUATION_MENUS = {"travel": ("1",)}
 # simcase's em.electrostatic_actuation2d documents: the surface displacement over the gap (a document key and a result) and the
 # force on the electrode (a result).
 ACTUATION_MENUS = {"travel": ("1",), "electric_force_per_depth": ("N/m", "N/mm", "kN/m")}
