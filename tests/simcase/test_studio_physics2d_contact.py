@@ -474,6 +474,38 @@ def test_k_the_setters_write_their_row_and_refuse_in_named_words():
     assert "friction_coefficient" not in entry(off) and "multipliers" not in entry(off)
 
 
+def accepted_modulus() -> dict:
+    d = coarse_sliding()
+    d["materials"]["block"]["youngs_modulus"] = {"value": "1 GPa", "accept": {"W-MAGNITUDE": "a model block"}}
+    return d
+
+
+def bare_and_spaced() -> dict:
+    d = coarse_sliding(3)
+    e = entry(d)
+    e["load_path"]["load_factor"] = [0.5, 1, 1]
+    e["contact"]["top"]["rigid_cylinder"]["radius"] = "100  mm"
+    e["contact"]["top"]["rigid_cylinder"]["center"] = ["0 mm", " 100 mm"]
+    e["friction_coefficient"] = 0.30
+    d["mesh"]["element_size"] = "0.5  mm"
+    return d
+
+
+@pytest.mark.parametrize("name, make", [
+    ("cylinder on block", lambda: example("contact_cylinder_on_block")),
+    ("sliding cylinder", lambda: example("sliding_cylinder_on_block")),
+    ("accepted modulus", accepted_modulus), ("bare factors, odd spacing", bare_and_spaced)])
+def test_k_apply_without_an_edit_leaves_the_document_unchanged(name, make):
+    """Review fix: Apply alone rewrote each field (a {value, accept} quantity shown as [object Object], spacing
+    normalised, a bare load-factor list made a tagged array). Every row's form, submitted as shown, now leaves the
+    document canonical-JSON identical."""
+    doc = make()
+    Document.from_dict(copy.deepcopy(doc)).validate()
+    got = page({"action": "apply_unchanged", "doc": doc})
+    assert got and all(r["same"] for r in got), [r for r in got if not r["same"]]
+    assert all("[object Object]" not in v for r in got for v in r["values"].values())
+
+
 # --------------------------------------------------------------------------- U
 
 def test_u_the_words_in_english_and_korean():
