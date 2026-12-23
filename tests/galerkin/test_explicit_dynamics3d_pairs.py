@@ -302,3 +302,22 @@ def test_the_first_minimum_gap_leaves_out_rejected_pairs():
                                       time=[0.0, 1e-5], contact={("b_z0", "p_z1"): ed.SurfacePair3D(),
                                                                 ("b_z0", "p_z0"): ed.SurfacePair3D()})
     assert abs(r.minimum_gap[0] - 1e-4) <= 1e-12
+
+
+def test_v2_beams_crossing_between_their_nodes_are_named():
+    # review of 2026-12-23, V2: node-to-face contact does not see two beams crossing between their nodes; the run
+    # still passes through with no force, and now names it
+    r, caught = cases.crossing_beams()
+    assert np.max(np.abs(r.contact_force)) == 0.0
+    crossing = [w for w in caught if issubclass(w.category, ed.EdgeCrossingWarning)]
+    assert len(crossing) == 1
+    assert "('l_z1', 'u_z0')" in str(crossing[0].message) and "no node in contact" in str(crossing[0].message)
+
+
+def test_a_head_on_collision_of_matching_bars_names_no_crossing():
+    # the bars' faces press into each other by a contact penetration, which the crossing check leaves out
+    import warnings
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        cases.bars(10, outputs=101)
+    assert not [w for w in caught if issubclass(w.category, ed.EdgeCrossingWarning)]
