@@ -7,6 +7,7 @@
 //   plot    {record, band}        -> what the plot draws: rows, curve and band (G2, G12a, G14)
 //   view    {record, units}       -> the status, the band text, the parameter rows, the lines (G5, G7)
 //   session {document, spec, csvText, runs} -> {text, reopened: {records as JSON text}, views} (G5)
+//   left_out {record, lang}       -> the line of the points left out, the plot's SVG, the Korean keys missing (M9)
 // The argument is the URL of the Studio's static folder (the installed package's; the tests run without a checkout).
 import {readFileSync} from 'node:fs';
 
@@ -26,5 +27,9 @@ else if(a==='session'){
  const text=M.writeSession({document:request.document,spec:request.spec,csvText:request.csvText,runs:request.runs});
  const back=M.readSession(text);
  answer={text,records:back.runs.map(r=>JSON.stringify(r)),csvText:back.csvText,views:back.runs.map(r=>view(r))};
+}else if(a==='left_out'){
+ M.setLanguage(request.lang??'en');
+ const r=M.checkRecord(request.record);
+ answer={line:M.leftOutLine(r),svg:M.plotSvg(M.plotOf(r)),missing:M.missingKeys('ko')};
 }else throw new Error(`unknown action ${a}`);
 process.stdout.write(JSON.stringify(answer));

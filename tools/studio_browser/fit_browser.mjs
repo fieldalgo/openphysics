@@ -16,6 +16,9 @@
 //  G10  toggling the band and switching a parameter's unit redraw within 100 ms (median of 20, 1440 × 900).
 //  1g   a reload during a fit picks it up; a fit of another document is not added to the open one; Cancel before
 //       the run id arrives cancels; a refusal is cleared by a fit that finishes (amendment 1g, 5-7).
+//  M9g  at 1440 × 900 and 390 × 844: two rows of the slab left out (Fit disabled, with its words, until each has a
+//       reason), the fit run, the line of the points left out shown as the record gives it, two hollow markers; no
+//       console error, no CSP violation, no horizontal scroll at 390 (FIT_BROWSER_ONLY=left runs only these).
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
@@ -215,8 +218,44 @@ async function earlyCancelAndRefusalCheck(browser) {
   await page.close();
 }
 
+async function leftOutCheck(browser, viewport, tag) {
+  const {page, seen} = await openPage(browser, viewport);
+  await page.selectOption('#example', 'slab');
+  await waitReady(page);
+  for (const row of ['T1', 'T3']) await page.check(`[data-fit-leave="${row}"] input[type=checkbox]`);
+  await page.waitForFunction(() => document.querySelector('#run').disabled &&
+    document.querySelector('#status').textContent === window.fitPage.model.words('reason_needed'), null, {timeout: 20000});
+  const blocked = await page.evaluate(() => ({disabled: document.querySelector('#run').disabled,
+    status: document.querySelector('#status').textContent}));
+  check(`M9g ${tag}: Fit is disabled until each point left out has a reason`, blocked.disabled, blocked);
+  await page.fill('input[data-row="T1"][data-k="reason"]', 'the probe came loose');
+  await page.fill('input[data-row="T3"][data-k="reason"]', 'outlier');
+  await waitReady(page);
+  const rec = await runFit(page);
+  const dom = await page.evaluate(() => {
+    const M = window.fitPage.model, r = window.fitPage.state.records.at(-1);
+    return {line: document.querySelector('[data-fit-left-out-line]')?.textContent, want: M.leftOutLine(r),
+      hollow: document.querySelectorAll('[data-fit-left-out]').length, residuals: document.querySelectorAll('[data-fit-residual]').length,
+      scroll: document.documentElement.scrollWidth - window.innerWidth, csp: window.__csp.slice(),
+      styled: document.querySelectorAll('[style]').length};
+  });
+  await page.screenshot({path: join(out, `left-out-${tag}.png`), fullPage: true});
+  check(`M9g ${tag}: the line of the points left out is the record's`, rec.fit.status === 'converged' && dom.line === dom.want &&
+    /^Points left out \(not in the fit\): 2 of 5 — T1 \(line 3\): the probe came loose; T3 \(line 5\): outlier$/.test(dom.line), dom);
+  check(`M9g ${tag}: two hollow markers, three residuals`, dom.hollow === 2 && dom.residuals === 3, dom);
+  check(`M9g ${tag}: no console error, no CSP violation, no inline style`, seen.console.length === 0 && seen.pageErrors.length === 0 &&
+    dom.csp.length === 0 && dom.styled === 0, {seen, csp: dom.csp});
+  if (viewport.width === 390) check('M9g 390: no horizontal scroll', dom.scroll <= 0, {overflow: dom.scroll});
+  await page.close();
+}
+
 const browser = await chromium.launch();
 try {
+  if (process.env.FIT_BROWSER_ONLY === 'left') {   // only the checks of the points left out
+    await leftOutCheck(browser, {width: 1440, height: 900}, '1440');
+    await leftOutCheck(browser, {width: 390, height: 844}, '390');
+    throw null;
+  }
   if (process.env.FIT_BROWSER_ONLY === '1g') {     // only the checks of amendment 1g
     await reloadCheck(browser);
     await otherDocumentCheck(browser);
@@ -235,6 +274,8 @@ try {
   await reloadCheck(browser);
   await otherDocumentCheck(browser);
   await earlyCancelAndRefusalCheck(browser);
+  await leftOutCheck(browser, {width: 1440, height: 900}, '1440');
+  await leftOutCheck(browser, {width: 390, height: 844}, '390');
 } catch (e) {
   if (e !== null) check('the browser run completed', false, {error: String(e && e.stack || e)});
 } finally {
