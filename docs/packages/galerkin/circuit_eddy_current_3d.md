@@ -168,5 +168,6 @@ an independent 2D solution (895 W) on cells of 0.1 m, 10.6 % on 0.2 m.
   from rest, switches at given instants. No saturable iron.
 - The interruption rule sees the field as one group: a small coil cut beside a large flux, or a current driven by varying walls, passes. Check
   `numerical_dissipation` for the first and the current itself for the second.
-- Compare the period of `sqrt(L C)` with the step before you trust a ripple.
+- A capacitor rings with the coils at a period of about `2 pi sqrt(L C)`; give it at least 25 steps. `CircuitStepWarning` says so
+  otherwise, as for the [2D solver](circuit_eddy_current.md#limits).
 - macOS and Windows were not measured.
