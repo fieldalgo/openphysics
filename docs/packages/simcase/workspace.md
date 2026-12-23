@@ -331,8 +331,8 @@ tab unchanged (V-P3). With `--old-python`, it also opens the file in an older St
 
 A run can finish and still carry a warning: a value outside its usual range, a shape in the wrong scale, a flow above the laminar
 limit. Steady heat, Joule heating, 3D models, 2D magnetics, Plates and shells, 3D frames, 2D physics and Particles and rays show **every** warning of the document and
-of its run above the result. Each line gives the code, the place in the document and the sentence. A warning that the document
-accepts (`accept`) stays in the list with its reason. Without a warning nothing is shown.
+of its run above the result. The classic page at `/`, the optical results and the multiphysics results do not yet. Each line gives the code, the place in the document and the sentence. A warning that the document
+accepts (`accept`) stays in the list with its reason, without the sentence on how to accept it. Without a warning nothing is shown.
 
 A frame can get three of them: a material value or the gravity outside its usual range (`W-MAGNITUDE`), and a node coordinate
 that moved onto the picometre grid (`W-PM-ROUNDING`); and, from a buckling solve, that lateral-torsional buckling is left out (`W-BENDING-BUCKLING`).
@@ -345,7 +345,9 @@ The detailed sentence is English. When the workspace's language is Korean (`?lan
 page), the heading and a short Korean sentence for the code come first.
 
 The runs of 3D models, magnetics, plates and shells, 3D frames and 2D physics keep their warnings in `warnings` of the record, so a session file has them
-too; a particle or ray run has them there but is not saved. A run without a warning has no such key. The classic page at `/`, the optical results and the multiphysics results do not have this list yet.
+too; a particle or ray run has them there but is not saved. A run without a warning has no such key.
+
+When a run on Plates and shells or Transient magnetics fails, the result of the run before it stays on the page. A line above it says so and names that run.
 
 Checks: `tests/simcase/test_studio_run_warnings.py` and `studio_run_warnings.cjs`.
 
@@ -2535,12 +2537,13 @@ Checks:
 
 Choose **Library → 2D physics** to run a 2D problem on its own page. The page is a shell over problem types; each
 type is an adapter that gives its values, fields and boundary rows, and the page draws them the same way. This
-release has six adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
+release has seven adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
 flow](flow2d.md), `flow.stokes2d` and `flow.navier_stokes2d` (planar or axisymmetric); conjugate heat,
 `thermal.conjugate2d` ([below](#conjugate-heat-on-the-2d-page)); porous media, `flow.darcy2d`,
 `flow.darcy_transient2d` and `mechanics.poroelasticity2d` ([below](#porous-media-on-the-2d-page));
-semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page)); and [topology optimization and periodic
-cells](#2d-physics-topology-optimization-and-periodic-cells), an adapter each. This section describes the page with the flow adapter. It opens with the channel past a post.
+semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page)); [topology optimization and periodic
+cells](#2d-physics-topology-optimization-and-periodic-cells), an adapter each;
+and [electrostatic actuation](#2d-physics-electrostatic-actuation). This section describes the page with the flow adapter. It opens with the channel past a post.
 
 - **Open.** **Open example** lists the three shipped flow documents (the channel past a post, the axisymmetric pipe
   inlet and the lid-driven cavity at Re 100) and planar Couette flow with end tractions ±μU/H. **Open document**
@@ -2768,6 +2771,88 @@ Checks: `tests/simcase/test_studio_physics2d_semiconductor.py`, `tests/simcase/t
 `tools/studio_browser/physics2d_semiconductor_browser.mjs` (the pn diode, the MOS capacitor and the refusals at 1440
 and 390 pixels wide).
 
+### 2D physics: topology optimization and periodic cells
+
+The same page opens, edits and runs [`mechanics.topology2d`](mechanics_topology2d.md),
+[`mechanics.homogenization2d` and `thermal.homogenization2d`](homogenization.md) documents, from **File › Open**, **Open
+document**, **Open example** or **Problem types** (which opens the first example of the type chosen). Running, Cancel, the
+40,000-triangle bound, the refusals at their rows, the out-of-date label and the sessions are those above.
+
+- **Topology optimization.** The tree edits the material, the optimization's numbers (an empty input takes the engine's
+  default), the support and traction of each boundary, the body force and the element size. **Colour by** offers the
+  filtered density, which the stiffness uses, and the design density, both white (0) to black (1), and |u| of the final
+  design. **Convergence** draws the compliance per depth of the start (step 0) and of every update. **Values** gives why the
+  run stopped, the compliance, the volume fraction, the last design change and the final optimality residual, with a
+  sentence on what the residual means.
+- **Periodic cells.** The tree edits the cell (whole, or a quarter mirrored), the plane, the materials and the element size.
+  The view shows the mesh of the full cell coloured by region; **Mesh** turns its lines off. The table is the effective
+  tensor, rows and columns in the order it names. **Colour by** also offers the microscopic fields of each unit case: the
+  stress for ε_xx = 1, ε_yy = 1 and γ_xy = 1, or the heat flux and the periodic part of the temperature for 1 K/m along x and y.
+- **Warnings.** The shipped example stops at its limit of 60 updates and says so (`W-ITERATION-LIMIT`); with a limit of
+  200 it converges after 184. Every warning of the document and of the run is listed above the field with its code and place, and the
+  reason if the document accepts it.
+
+The page has no progress of a running optimization, no 3D cells and no export of a design as a shape.
+
+Criteria fixed on 2026-12-23 before the implementation, met on Linux with Python 3.12 with one exception: the flow adapter's tests were to
+pass unchanged, and two lines that took the page to have one adapter had to be corrected (the list of types and the
+place of the test's own adapter). Every result array equals that of
+`simcase.run` by SHA-256, and the tables, curves and values equal it bit for bit; the shown texts are those numbers to six
+digits; painted values agree with numpy within 1e-6 of the largest (regions exactly); every warning is shown; sessions come
+back byte for byte; sixteen refusals appear in the kind's words at the row their path names; seven injected faults are each
+caught. In Chromium at 1440 × 900 and 1280 × 800 the three shipped examples open, run and save without a console error, a
+policy violation or horizontal scroll. Not run: other browsers, Windows, macOS.
+
+- `tests/simcase/test_studio_physics2d_solids.py`; `tools/studio_browser/physics2d_solids_browser.mjs` (a local browser check).
+
+### 2D physics: electrostatic actuation
+
+The same page opens, edits and runs [`em.electrostatic_actuation2d`](em_electrostatic_actuation2d.md) documents, from **File ›
+Open**, **Open document**, **Open example** or **Problem types** (which opens the first example of the type chosen): an elastic
+electrode pulled to a grounded one. It answers first up to which voltage the electrode holds.
+
+- **Usable voltage limit** stands above everything else, with its reason. Where another motion, such as a tilt or surface ripples, gives way
+  before the voltage maximum, the block says that the maximum is not a safe limit and what share of it the usable limit is. Where no
+  limit was found it says so and where the curve ended. A coarse mesh can put the limit too high; the block repeats the
+  document's note on that, and the note that a model cut at planes of symmetry does not see tilting.
+- **Voltage – travel** draws the curve: solid where the solid is stable, dashed where it is not, with the usable limit, the
+  voltage maximum and the requested voltages marked. A requested voltage without a stable state, or above the end of a
+  curve on which no limit was found, is marked on the voltage axis; the legend says which. A click or the arrow keys read a point.
+- **Requested voltages**: status, displacement, travel, force, charge and sensitivity; with **Natural frequencies** set, a second
+  table gives them with the voltage held. A number that does not exist is a dash beside a status that says why.
+- **State** chooses a requested voltage and **Colour by** |u|, u_x or u_y of it, or of a mode, drawn on the original shape. Only the
+  solid is painted: what moves in the gap is the mesh. The shapes of modes are scaled by the mass, so their size means nothing.
+- **Edit**: the requested voltages, the largest travel, the number of modes, Young's modulus, Poisson's ratio and density of
+  the solid, the permittivity of the gap and the element size. The shape, supports and ground are edited in the document.
+- **Korean**: this adapter's page also speaks Korean (the language box, or `?lang=ko`); the engine's detailed sentences stay in English.
+
+A mesh above 5,000 triangles is refused before the solve. The time grows faster than the mesh: with one thread of a cloud machine, finding the limit alone
+took 50 s for a stiff beam of 4,644 triangles and 224 s for a soft layer of 5,146.
+Voltages and modes add to that (the beam with three voltages and three modes: 239 s); after 15 minutes the page says that the run still goes on, and **Cancel** ends it. A document whose fields
+would not fit in a record of 8 MB is refused before the solve, and names the voltages or the modes. The page has no editing of shapes, no
+deformed shape, no field in the gap, no progress of a run, no 3D and no axisymmetric component.
+
+Criteria SA1 to SA15 were fixed on 2026-12-23 before the implementation; Linux, Python 3.12:
+
+| Check | Result |
+|---|---|
+| The page's run against `simcase.run`: every array by SHA-256, the limit, tables and curve | equal bit for bit |
+| Shown texts against the record, six digits; missing numbers | equal; a dash and a status each |
+| Painted values against numpy; pixels of the gap | within 1e-6 of the largest; none painted |
+| The curve's points on the drawing; solid and dashed parts | within 0.5 px; as `curve_stable` |
+| Refusals in the kind's words at their value's row | ten of ten |
+| Warnings of the document and the run | all shown |
+| Save, open and save again | byte for byte |
+| Injected faults | seven of seven caught |
+| Chromium at 1440 × 900 and 1280 × 800, three examples | no console error, policy violation or horizontal overflow |
+| The other adapter's tests unchanged | the lists of the page's adapters name one more |
+| New fast tests, at most 20 s | 10 s |
+
+Not run: other browsers, Windows, macOS, installed wheels.
+
+- `tests/simcase/test_studio_physics2d_actuation.py`, `studio_physics2d_actuation.cjs`;
+  `tools/studio_browser/physics2d_actuation_browser.mjs` (a local browser check).
+
 ## 3D frames
 
 Choose **Library → 3D frames** to build, load and run frames of straight beams and truss bars. The page runs the
@@ -2929,40 +3014,6 @@ Checks:
 - `studio_open_documents.cjs`, `studio_document_route.cjs`: **File › Open** of the shipped particle and ray documents goes to this page.
 - `studio_tracing.cjs`: words in both languages, paths up to a time, markers, colours, picking and numbers.
 - `tools/studio_browser/tracing_browser.mjs`: a local browser check.
-
-### 2D physics: topology optimization and periodic cells
-
-The same page opens, edits and runs [`mechanics.topology2d`](mechanics_topology2d.md),
-[`mechanics.homogenization2d` and `thermal.homogenization2d`](homogenization.md) documents, from **File › Open**, **Open
-document**, **Open example** or **Problem types** (which opens the first example of the type chosen). Running, Cancel, the
-40,000-triangle bound, the refusals at their rows, the out-of-date label and the sessions are those above.
-
-- **Topology optimization.** The tree edits the material, the optimization's numbers (an empty input takes the engine's
-  default), the support and traction of each boundary, the body force and the element size. **Colour by** offers the
-  filtered density, which the stiffness uses, and the design density, both white (0) to black (1), and |u| of the final
-  design. **Convergence** draws the compliance per depth of the start (step 0) and of every update. **Values** gives why the
-  run stopped, the compliance, the volume fraction, the last design change and the final optimality residual, with a
-  sentence on what the residual means.
-- **Periodic cells.** The tree edits the cell (whole, or a quarter mirrored), the plane, the materials and the element size.
-  The view shows the mesh of the full cell coloured by region; **Mesh** turns its lines off. The table is the effective
-  tensor, rows and columns in the order it names. **Colour by** also offers the microscopic fields of each unit case: the
-  stress for ε_xx = 1, ε_yy = 1 and γ_xy = 1, or the heat flux and the periodic part of the temperature for 1 K/m along x and y.
-- **Warnings.** The shipped example stops at its limit of 60 updates and says so (`W-ITERATION-LIMIT`); with a limit of
-  200 it converges after 184. Every warning of the document and of the run is listed above the field with its code and place, and the
-  reason if the document accepts it.
-
-The page has no progress of a running optimization, no 3D cells and no export of a design as a shape.
-
-Criteria fixed on 2026-12-23 before the implementation, met on Linux with Python 3.12 with one exception: the flow adapter's tests were to
-pass unchanged, and two lines that took the page to have one adapter had to be corrected (the list of types and the
-place of the test's own adapter). Every result array equals that of
-`simcase.run` by SHA-256, and the tables, curves and values equal it bit for bit; the shown texts are those numbers to six
-digits; painted values agree with numpy within 1e-6 of the largest (regions exactly); every warning is shown; sessions come
-back byte for byte; sixteen refusals appear in the kind's words at the row their path names; seven injected faults are each
-caught. In Chromium at 1440 × 900 and 1280 × 800 the three shipped examples open, run and save without a console error, a
-policy violation or horizontal scroll. Not run: other browsers, Windows, macOS.
-
-- `tests/simcase/test_studio_physics2d_solids.py`; `tools/studio_browser/physics2d_solids_browser.mjs` (a local browser check).
 
 ## Multiphysics models: heat → optical modes
 

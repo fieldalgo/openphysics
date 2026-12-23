@@ -6,8 +6,10 @@
 import {KOREAN} from './workspace-warning-words.mjs';
 
 export const STRINGS=Object.freeze({
- en:Object.freeze({title:'Warnings of this run',at:'at {path}',accepted:'accepted in the document: {reason}'}),
- ko:Object.freeze({title:'이 실행의 경고',at:'위치 {path}',accepted:'문서에서 받아들임: {reason}'}),
+ en:Object.freeze({title:'Warnings of this run',at:'at {path}',accepted:'accepted in the document: {reason}',
+  earlier:'The last run did not finish. This is the result of Run {n}, from before it.'}),
+ ko:Object.freeze({title:'이 실행의 경고',at:'위치 {path}',accepted:'문서에서 받아들임: {reason}',
+  earlier:'마지막 실행이 끝나지 못했습니다. 아래는 그 전에 끝난 Run {n}의 결과입니다.'}),
 });
 const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const fill=(text,vars)=>text.replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]));
@@ -27,7 +29,10 @@ export const isWarnings=v=>Array.isArray(v)&&v.length>0&&v.every(w=>isObject(w)&
 /** The warnings among a summary's `diagnostics`. */
 export const warningsAmong=diagnostics=>(Array.isArray(diagnostics)?diagnostics:[]).filter(d=>isObject(d)&&d.severity==='warning')
  .map(d=>({code:d.code,path:d.path??'',message:d.message,acknowledged:d.acknowledged??null}));
-/** One line per warning: the code, the place, the sentence, the document's reason to accept it. */
+// the last sentence of physmat's value warnings: how to accept them
+const HOW_TO_ACCEPT=/ If the (?:value is right|load is meant), acknowledge it on the value with a reason(?:: \{.*\})?\.$/;
+/** One line per warning: the code, the place, the sentence, the document's reason to accept it.
+ * An accepted one is without the sentence that says how to. */
 export function warningLines(list,language=chosenLanguage()){
  const W=STRINGS[language];
  return (list??[]).map(w=>`${w.code}${w.path?` ${fill(W.at,{path:w.path})}`:''}: ${warningSentence(w,language)}`);
@@ -35,7 +40,11 @@ export function warningLines(list,language=chosenLanguage()){
 /** A warning's sentence without its code and place: a page that links the place writes those itself. */
 export function warningSentence(w,language=chosenLanguage()){
  const korean=language==='ko'&&Object.hasOwn(KOREAN,w.code)?`${KOREAN[w.code]} `:'';
- return `${korean}${w.message}${w.acknowledged?` (${fill(STRINGS[language].accepted,{reason:w.acknowledged})})`:''}`;
+ return `${korean}${w.acknowledged?w.message.replace(HOW_TO_ACCEPT,''):w.message}${w.acknowledged?` (${fill(STRINGS[language].accepted,{reason:w.acknowledged})})`:''}`;
+}
+/** The line above the result of run n that stays on the page after a later run failed. */
+export function earlierRunHtml(n,language=chosenLanguage()){
+ return `<p class="note" role="status" data-earlier-run translate="no" lang="${language}">${esc(fill(STRINGS[language].earlier,{n}))}</p>`;
 }
 /** The section a page puts above its result, '' without a warning. Every text is escaped. */
 export function warningsHtml(list,language=chosenLanguage()){
