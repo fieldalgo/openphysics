@@ -186,6 +186,10 @@ A cantilever with an end load is about 4 % off in deflection at an end rotation 
 deflection reached 95 % of the length ran in silence before. `"accept": {"W-SMALL-STRAIN": "reason"}` acknowledges it.
 [`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md) follows large deformation.
 
+**No warning is not a proof against buckling.** A column above its buckling load is reported only when a side load bends it
+enough, and in `mechanics.frame3d` only when it turns by more than 0.3 rad. Use [`mechanics.buckling3d`](mechanics_buckling3d.md) or
+[`mechanics.frame_buckling3d`](frame3d.md).
+
 **A thin body whose ends cannot move in** stretches as it bends, at rotations far below the bound: a strip 20 times as long as thick,
 clamped at both ends, is given 32 % too much deflection by linear theory at a linear deflection of 0.93 thicknesses. The two
 elasticity types judge that too, at the cost of a second linear solve when the deflection of a slender body is large enough to matter.

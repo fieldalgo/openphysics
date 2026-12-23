@@ -38,8 +38,8 @@ a − 1 + 3 C3 a² + 2 K4 a³ = 0
 and the first positive root a is the ratio: large-deformation over linear deflection. `inf` means that no root was found. This is the
 initial post-buckling expansion (Koiter, 1945) about the unloaded state, with no fitted constant.
 
-The second solve is skipped, and 1.0 returned, while 3|C3| + 2(∫ η·D·η / U + C3²) is below 0.1, numbers known without it, or while the
-largest deflection is below a third of the mean thickness 2 volume/surface. So compact bodies and small deflections cost
+The second solve is skipped, and 1.0 returned, while 3|C3| + 2(∫ η·D·η / U + C3²) is below 0.1, numbers known without it. While the
+largest deflection is below a third of the mean thickness 2 volume/surface, 3|C3| alone is compared. So compact bodies and small deflections cost
 about 4 % of the solve, and a slender body that deflects further costs about as much again as the first solve. Above 300,000
 displacement unknowns the second solve is not made and `ratio` is `None`.
 
@@ -84,7 +84,12 @@ Tests: `tests/galerkin/test_large_deflection.py`, `tests/simcase/test_small_stra
 - **A cantilever at a large rotation gets 1.** Its deflection falls short because its end turns, not because it stretches.
   Documents judge the rotation as well ([small-strain theory](../simcase/mechanics_elasticity3d.md#small-strain-theory)).
 - **One amplitude for the whole model.** A thin part that stretches beside a stiff part with most of the energy is diluted.
-- Above 2 the number only says "many times": the body is near buckling or snaps through.
+- **It does not detect buckling; make a buckling analysis**
+  ([`mechanics.buckling3d`](../simcase/mechanics_buckling3d.md), [`mechanics.frame_buckling3d`](../simcase/frame3d.md)). A column is
+  seen only when a side load bends it: a cantilever 50 times as long as thick at 1.5 times its buckling load gets 1.0 while the
+  linear deflection is 0.1 thicknesses, 1.2 at 0.2 and 1.6 at 0.27. A strong pull is missed further: at 5 times the
+  buckling load, true ratio 0.17, it gets 1.0 at 0.27 thicknesses and 0.78 at 0.54.
+- Above 2 the number is not reliable, and documents do not give it: a pinched ring has 1.4 and gets 8.9.
 - Not for thermal stress. A strip clamped at both ends and heated past buckling gets 1.0, because its expansion hides its bending.
 - Not for supports that move, for pressure that turns with the surface, or for heated shells and plates.
 - On cells too coarse to bend, the deflection is too small and so is its effect: see [too stiff linear cells](stress_recovery.md).

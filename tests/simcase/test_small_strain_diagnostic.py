@@ -119,3 +119,17 @@ def test_a_check_too_large_to_make_is_said(monkeypatch):
     [note] = found(strip(-60))
     assert "it was not checked" in note.message and "was skipped, with more than 100 unknowns" in note.message
     assert not found(strip(-6))
+
+
+def test_a_column_above_its_buckling_load():
+    """1000 x 20 mm cantilever at 1.5 Euler loads: reported from a side load of 0.27 thicknesses, without a number above twice."""
+    data = bar(0)
+    data["geometry"]["domain"].update(xmax=1000.0, ymax=20.0)
+    data["mesh"]["subdivision_count"] = [150, 6]
+    young = float(data["physics"]["plate"].get("youngs_modulus", "200 GPa").split()[0])*1e3
+    thrust, tip = 1.5*3.14159265**2/4*young*(20/1000)**2/12, 3*young*(20/1000)**3/12
+    data["physics"]["plate"].update(prescribed_displacement={"left": {"x": "0 mm", "y": "0 mm"}})
+    for side, said in ((.27, "about 1.6 times"), (.54, "gives no number"), (.05, None)):
+        data["physics"]["plate"]["traction"] = {"right": [f"{-thrust} MPa", f"{-side*tip} MPa"]}
+        notes = found(data)
+        assert [said in d.message for d in notes] == [True]*(said is not None)
