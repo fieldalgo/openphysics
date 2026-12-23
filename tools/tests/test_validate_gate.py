@@ -188,6 +188,17 @@ def test_the_required_gate_never_skips_and_drafts_cannot_cancel_real_runs():
     check(load())
 
 
+def test_the_source_parts_are_numbered_from_one_to_the_job_count():
+    # The part count is strategy.job-total, so the numbers must be 1..n or some tests would run nowhere.
+    job = load()["jobs"]["linux-py312-tests"]
+    for event, parts in ((PULL_REQUEST, 36), (PUSH, 18), (DISPATCH, 18)):
+        names = {**context(*event), "fromJSON": "fromJSON"}
+        listed = render(job["strategy"]["matrix"]["shard"].replace("fromJSON", ""), names)
+        assert yaml.safe_load(listed) == list(range(1, parts + 1)), event
+    steps = " ".join(step.get("run", "") for step in job["steps"])
+    assert "--shard ${{ matrix.shard }}/${{ strategy.job-total }}" in steps and "/18" not in str(job)
+
+
 def gate_regains_draft_term(workflow):
     workflow["jobs"][GATE]["if"] = ("${{ always() && (github.event_name != 'pull_request' || "
                                     "!github.event.pull_request.draft) }}")

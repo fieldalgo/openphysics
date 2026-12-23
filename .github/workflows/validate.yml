@@ -267,13 +267,14 @@ jobs:
 
   linux-py312-tests:
     # The whole source suite (python -m pytest, every test in tests/ and tools/tests/) in
-    # eighteen parts on eighteen runners at once. Each part collects the whole suite and keeps the
+    # eighteen parts on eighteen runners at once, and on a pull request, which runs no installed parts,
+    # in thirty-six. Each part collects the whole suite and keeps the
     # test files tools/shards/openphysics_shard.py assigns to it, balanced by the per-file
     # times in tools/shards/durations.json; together the parts run every collected test
     # exactly once. On a pull request the parts leave out the tests tools/shards/slow_tests.json
     # lists (30 s or longer), except those in test files the pull request changes; main pushes and
     # manual dispatch run every test.
-    name: linux-py312 tests (${{ matrix.shard }}/18)
+    name: linux-py312 tests (${{ matrix.shard }}/${{ strategy.job-total }})
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     needs: cad-worker
     runs-on: ubuntu-24.04
@@ -293,7 +294,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]') }}
     env:
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: "1"
@@ -352,7 +353,7 @@ jobs:
           python tools/report_numeric_runtime.py --json .validation/numeric-runtime.json
       - name: Fetch pinned RII database
         run: python tools/fetch_rii.py "$RUNNER_TEMP/rii"
-      - name: Run part ${{ matrix.shard }} of 18 of the Python source suite (including RII and convergence studies)
+      - name: Run part ${{ matrix.shard }} of ${{ strategy.job-total }} of the Python source suite (including RII and convergence studies)
         env:
           PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
           # Reference-tool comparisons must run, not skip, and keep their records.
@@ -366,11 +367,11 @@ jobs:
             git -c core.quotePath=false diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
             tier=(--fast --changed-files "$RUNNER_TEMP/changed-files.txt")
           fi
-          python -m pytest -q -ra -p openphysics_shard --shard ${{ matrix.shard }}/18 "${tier[@]}" --junitxml=.validation/source-tests-${{ matrix.shard }}.xml
+          python -m pytest -q -ra -p openphysics_shard --shard ${{ matrix.shard }}/${{ strategy.job-total }} "${tier[@]}" --junitxml=.validation/source-tests-${{ matrix.shard }}.xml
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
-          name: source-tests-${{ matrix.shard }}-of-18
+          name: source-tests-${{ matrix.shard }}-of-${{ strategy.job-total }}
           path: .validation/
           include-hidden-files: true
           if-no-files-found: warn

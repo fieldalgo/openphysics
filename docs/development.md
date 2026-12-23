@@ -256,7 +256,7 @@ not run it. It has five parts, run in parallel:
 | Job | Platform | What it checks |
 |---|---|---|
 | `linux-py312` | Ubuntu 24.04 | License, release-version, changelog fragment, meshloom kernel and Markdown link checks; fast preflight groups; all nine distributions; Studio Node checks; one steady, transient and region Studio resource observation each |
-| `linux-py312-tests` | Ubuntu 24.04, eighteen jobs | The source suite with the pinned RII database, in eighteen time-balanced parts run at the same time: every test on main pushes and manual dispatch; on pull requests without the tests that take 30 s or longer (the fast tier, below) |
+| `linux-py312-tests` | Ubuntu 24.04, eighteen jobs, thirty-six on pull requests | The source suite with the pinned RII database, in as many time-balanced parts run at the same time: every test on main pushes and manual dispatch; on pull requests without the tests that take 30 s or longer (the fast tier, below) |
 | `installed-tests` | Ubuntu 24.04, eighteen jobs; main pushes and manual dispatch only | Every Python test in `tests/` against all nine wheels, built from sdists and installed with all their extras outside the checkout, in eighteen time-balanced parts run at the same time |
 | `blas-kernels` | Ubuntu 24.04, two jobs | Numerically sensitive tracking, eigenspace, material-cavity (complex dense and sparse eigensolves), acoustics independent-assembly, fiber-reference, length-unit independence and semiconductor drift-diffusion tests under two forced OpenBLAS kernels |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, three jobs each; main pushes and manual dispatch only | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout. Each OS runs the workspace session, the independent optical browser scenarios, and the other consumer checks in parallel. The Windows and macOS consumer jobs then install the pinned `gmsh` wheel (`--gmsh`, check `installed-gmsh`), audit the licenses again and run gmshio's Gmsh cases with real Gmsh, with the wheel not on PATH and the temporary folder (`%TEMP%`, `TMPDIR`) under a folder name that is not ASCII; each fails on any skip |
@@ -274,7 +274,7 @@ not run it. It has five parts, run in parallel:
 | `Validate main-only` (`validate-main-only.yml`) | Ubuntu 24.04; manual dispatch only | The jobs of `main-only.yml` for a branch, without the rest of `validate.yml`, and the gate `main-only-gate`; evidence only together with a green pull request run on the same head SHA (see below) |
 
 The single required check is **`tests`**. It passes only when all six parts
-succeed (all eighteen jobs of each split part, all nine installed-platform jobs and the Studio 3D faces browser check among them); a failed, cancelled or skipped part fails it. On main
+succeed (all jobs of each split part, all nine installed-platform jobs and the Studio 3D faces browser check among them); a failed, cancelled or skipped part fails it. On main
 pushes and manual dispatch it also needs the job `main-only` to succeed: it calls
 `.github/workflows/main-only.yml` (the three meshloom V26 jobs, the fifteen `geometry3d-full-*` jobs, the five solver-gate jobs
 `heat3d-solver-gates`, `heat3d-solver-hard`, `elastic3d-solver-gates`, `elastic3d-amg-gates` and `electrostatics3d-gates`, `studio-mesh3d-w8`, `studio-stress3d-caps` and `galerkin-order-gates`), whose own gate job fails unless every one of them succeeded. On pull requests
@@ -479,8 +479,8 @@ other parts. To run a part locally:
 PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/18
 ```
 
-**The fast tier of pull requests.** On a pull request the source parts run with `--fast`, which
-leaves out the tests listed in `tools/shards/slow_tests.json`: those whose mean time over three main
+**The fast tier of pull requests.** On a pull request the source tests run in thirty-six parts, on the
+runners the installed parts leave free, and with `--fast`, which leaves out the tests listed in `tools/shards/slow_tests.json`: those whose mean time over three main
 runs was 30 seconds or longer (293 of about 30,000 tests, about 70% of the suite's time). Nothing is
 skipped for good: the main push run after landing runs every test of the suite, the installed parts on Linux,
 the installed-package checks on Linux, macOS and Windows and the `main-only` jobs. A test that is not in the list runs, so a new test always does. So does every
@@ -1498,7 +1498,7 @@ Each job uploads its artifacts, even after a failure:
 - Linux: `distributions-and-test-results`, the `.validation/` directory with
   JUnit XML per preflight group, distribution checksums and reports, and
   `numeric-runtime.json`.
-- Source tests: `source-tests-<k>-of-18` for each part, the `.validation/`
+- Source tests: `source-tests-<k>-of-18` (`-of-36` on pull requests) for each part, the `.validation/`
   directory with `source-tests-<k>.xml`, the cross-check records and
   `numeric-runtime.json`.
 - Installed tests: `installed-test-results-<k>-of-18` for each part, the
