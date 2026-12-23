@@ -72,7 +72,8 @@ The surfaces map the parameters (u along x, v along y, both lengths) to space: a
 (u, R sin(v/R), R cos(v/R)), v the arc length from +z; a sphere, θ = u/R the colatitude and φ = v/R the longitude,
 (R sin θ cos φ, R sin θ sin φ, R cos θ). An isotropic section takes no `materials` (as every rectangle document,
 whose material is on the physics entry); the materials of a laminate are its plies. `orthotropic` is read by these
-two types only; any other physics refuses it by name.
+two types, with the counts above, and by the [3D solids](mechanics_thermoelastic3d.md#orthotropic-materials), with three values
+of each; any other physics refuses it by name.
 
 Refused before any solve, each with one error diagnostic:
 - in the section: `layers` together with `thickness`, `youngs_modulus` or `poisson_ratio`, or an empty `layers`; no
