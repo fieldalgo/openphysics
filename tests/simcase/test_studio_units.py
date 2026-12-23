@@ -75,7 +75,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "thermoelectric.steady3d", "thermoelectric.transient3d",
             # the transient flow kinds are documents for the command line and the API (simcase.transient_flow)
             "flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d",
-            # the semiconductor kind is a document for the command line and the API (simcase.semiconductor2d)
+            # the semiconductor kind: the 2D physics page checks it through /api/physics2d/check, outside this round trip
             "semiconductor.steady2d",
             # the phase-change kind is a document for the command line and the API (simcase.phase_change2d)
             "thermal.phase_change2d",

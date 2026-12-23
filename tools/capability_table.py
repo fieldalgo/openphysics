@@ -65,6 +65,7 @@ STUDIO_SOURCES = (
     ("simcase.studio.physics2d_flow", "TYPES", "items"),
     ("simcase.studio.physics2d_conjugate", "TYPES", "items"),
     ("simcase.studio.physics2d_porous", "TYPES", "items"),
+    ("simcase.studio.physics2d_semiconductor", "TYPES", "items"),
     ("simcase.studio.frame_runs", "TYPES", "items"),
 )
 STUDIO_DIR = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio"
@@ -87,7 +88,6 @@ STUDIO_NAMED_NOT_RUN = {
     "thermal.homogenization3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermoelectric.steady3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermoelectric.transient3d": "server.py refuses it as a headless kind (Python and the CLI only)",
-    "semiconductor.steady2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.phase_change2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.explicit_dynamics3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "species.transport2d": "server.py refuses it as a headless kind (Python and the CLI only)",

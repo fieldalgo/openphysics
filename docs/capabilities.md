@@ -48,7 +48,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Electrostatic force on conductors and dielectric bodies | 2D, axisymmetric, 3D | steady | linear | `electrostatic_force` | Python only | no | [page](packages/galerkin/electrostatic_force.md#validation) |
 | Electrostatic actuation and pull-in of an elastic electrode | 2D | steady | nonlinear | `electrostatic_actuation` | Python only | no | [page](packages/galerkin/electrostatic_actuation.md#validation) |
 | Boundary-element (panel) electrostatics | 3D | steady | linear | `panel_electrostatics` | Python only | no | [page](packages/galerkin/panel_electrostatics.md#validation) |
-| Semiconductor drift-diffusion | 2D | steady | nonlinear | `semiconductor`, `_drift_diffusion` (private) | `semiconductor.steady2d` | no | [page](packages/galerkin/semiconductor.md#validation) |
+| Semiconductor drift-diffusion | 2D | steady | nonlinear | `semiconductor`, `_drift_diffusion` (private) | `semiconductor.steady2d` | yes | [page](packages/galerkin/semiconductor.md#validation) |
 | Charged particles and small spheres with drag in given fields | 3D | transient | nonlinear | `particle_tracing` | Python only | no | [page](packages/galerkin/particle_tracing.md#validation) |
 | Rays of geometrical optics in regions of given index | 3D | — | nonlinear | `ray_tracing` | Python only | no | [page](packages/galerkin/ray_tracing.md#validation) |
 | Magnetostatics | 2D, axisymmetric | steady | linear; nonlinear B-H | `magnetostatics` | `em.magnetostatics2d` | no | [page](packages/galerkin/magnetostatics.md#validation) |
