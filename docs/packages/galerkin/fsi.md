@@ -33,12 +33,7 @@ The module also holds the solid's dynamics (`solve_st_venant_kirchhoff_dynamic_2
   the two regions share their interface nodes.
 - **Solid:** Newton's method with the exact element tangent (complex-step differentiation of the element residual).
   The loads can be applied in increments; an increment that fails is halved.
-  An increment stops at 1e-10 of the load, or after at least one update at the round-off level of the internal forces,
-  1e3 eps (λ + 2μ) times the norm of ∫ |∇N| over the degrees of freedom. That level has the units of the residual, so
-  the answer does not depend on the length unit; an earlier floor in E times the area returned exactly zero for a small
-  load in millimetres.
-The iteration stops at the larger of
-  1e-10 of the load's norm and 16 eps times the norm of (λ + 2μ) ∫ |∇N| dA, the size at which the internal forces
+  The iteration stops at the larger of 1e-10 of the load's norm and 16 eps times the norm of (λ + 2μ) ∫ |∇N| dA, the size at which the internal forces
   round at strains of order one. It stops at the second level only after a Newton step, so a load or a prescribed
   displacement below it still moves the solid. The strain is formed from the displacement gradient H = F − I as
   ½(H + Hᵀ + HᵀH), which keeps strains below eps.
