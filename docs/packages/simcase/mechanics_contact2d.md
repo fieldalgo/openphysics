@@ -164,6 +164,11 @@ sliding pairs the surfaces once, in the reference configuration; use sliding: \"
 ratio is 0.088; a cylinder moved sideways by half a polyline spacing gives about 0.5 and no warning, by two spacings
 about 2 and the warning.
 
+A pair with no slave node paired with its master at any step (a master that never faces or overlaps the slave)
+carries no force; the summary carries the warning `W-CONTACT-NO-PAIRED` for it: "contact.<pair>: no slave node is
+paired with the master at any step, so the pair carries no force; check that the master faces the slave and overlaps
+it".
+
 On the Hertz example, large sliding differs from small sliding by 4.1 × 10⁻³ of the displacement (a/R = 0.02); with
 the problem scaled down by 10 and 100 (R → R/σ, the depth × σ) the difference falls to 4.1 × 10⁻⁴ and 4.1 × 10⁻⁵,
 with the same active set.
