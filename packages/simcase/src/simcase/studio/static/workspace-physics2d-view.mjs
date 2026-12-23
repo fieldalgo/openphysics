@@ -168,7 +168,7 @@ export function bindChoices(host){
    for(const g of groups){const on=choiceHolds(JSON.parse(g.dataset.p2dWhen),now);g.hidden=!on;g.disabled=!on;}};
   form.addEventListener('change',follow);follow();});
 }
-/** The helpers an adapter's settingsOf writes its forms with ({esc, input, select, form, more, when, refusedAt, layout}); ``refusal(row)``
+/** The helpers an adapter's settingsOf writes its forms with ({esc, input, select, form, more, when, refusedAt, layout, refusal}); ``refusal(row)``
  * gives the refusal's words shown at a row, or null. Exported so that a test drives each adapter's real forms. */
 export function settingsHelpers(refusal=()=>null){
  return {esc,
@@ -177,7 +177,7 @@ export function settingsHelpers(refusal=()=>null){
   select:(name,label,options,value)=>`<label>${esc(label)} <select name="${esc(name)}" aria-label="${esc(label)}">${options.map(([v,t])=>`<option value="${esc(v)}"${v===value?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`,
   form:(attr,legend,body)=>`<form ${attr}><fieldset><legend>${esc(legend)}</legend>${body}<button type="submit">Apply</button></fieldset></form>`,
   // optional fields behind one line, closed unless `open` (a value or a refusal is inside); its fields are part of the form either way
-  more:(title,html,open=false)=>`<details class="p2d-more"${open?' open':''}><summary>${esc(title)}</summary>${html}</details>`,
+  more:(title,html,open=false)=>`<details class="p2d-more"${open?' open':''}><summary>${esc(title)}</summary>${typeof html==='function'?html():html}</details>`,
   // fields that belong to a choice of the same form: `needs` {select's name: [values]}, `now` {select's name: its value}. They are
   // hidden, and left out of the form's data, while the choice is another (bindChoices follows the selects)
   when:(needs,now,html)=>`<fieldset class="p2d-when" data-p2d-when="${esc(JSON.stringify(needs))}"${choiceHolds(needs,now)?'':' hidden disabled'}>${html()}</fieldset>`,
@@ -312,7 +312,7 @@ export function createPhysics2dView(ctx){
 
  // -- settings, through the adapter
  const helpers={...settingsHelpers(row=>refusal&&adapter().rowOfPath(doc,refusal.path)===row?refusal.detail:null),
-  layout:()=>checked?.layout??null};   // what the check route says of the geometry (an adapter's own form)
+  refusal:()=>refusal,layout:()=>checked?.layout??null};   // what the check route says of the geometry (an adapter's own form)
  /** A sweep that stopped: its lines (stoppedLines), as a warning block under the refusal. */
  const stoppedHtml=st=>`<div class="p2d-warnings" role="alert" data-p2d-stopped><strong>${esc(W.stopped_title)}</strong>${stoppedLines(st).map(l=>`<p data-p2d-stopped-line>${esc(l)}</p>`).join('')}</div>`;
  function settings(){

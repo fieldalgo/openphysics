@@ -17,7 +17,11 @@
 //      and the status line says the earlier run's result was not kept.
 //  B17 a second drive (injection 13): on the foam layer, a condition put on the top boundary in the form; the
 //      kind's refusal is shown at the absorption row (the tree marks it, its settings show the words), not a number.
-// It writes report.json and screenshots to out-dir and exits non-zero if a check fails. B=14,15,16,17 runs a subset.
+//  B18 (gate U12) a tube of gas: a foam whose frame moves, with a film on its face, added in the one form by choices and
+//      typed values alone; each choice shows its own fields, Tab reaches every one of them and each has a label; the run's
+//      absorption coefficient is the shipped example's; |u| reads metres in the foam and no value in the gas; Remove says
+//      what goes and takes the absorber out.
+// It writes report.json and screenshots to out-dir and exits non-zero if a check fails. B=14,15 runs a subset.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -26,7 +30,7 @@ const require = createRequire(import.meta.url);
 const {chromium} = require('playwright');
 const base = process.argv[2] || 'http://127.0.0.1:8765';
 const out = process.argv[3] || 'physics2d-acoustics-browser';
-const only = (process.env.B || '14,15,16,17').split(',');
+const only = (process.env.B || '14,15,16,17,18').split(',');
 await mkdir(out, {recursive: true});
 const report = {base, checks: {}};
 let failed = false;
@@ -192,6 +196,53 @@ async function b17(browser, v) {
   await page.close();
 }
 
+/** U12: the moving foam with a film, built by clicks alone from a tube of gas, run, and read; a plate added and removed. */
+async function b18(browser, v) {
+  const {page, seen} = await openPage(browser, v.viewport);
+  const doc = await example('bonded_film_absorber'), entry = Object.values(doc.physics)[0], tube = Object.values(doc.geometry.components)[0];
+  for (const key of ['porous_regions', 'frame_mounting', 'bonded_sheets']) delete entry[key];
+  delete doc.materials.foam; delete tube.selections; tube.features[0].material = 'air';
+  await openType(page, 'acoustics.thermoviscous2d', 'Acoustics (boundary-layer losses)');
+  await page.setInputFiles('[data-p2d-file]', await writeDoc(`tube-${v.name}.json`, doc)); await settle(page, 1000);
+  await selectRow(page, 'add_layer');
+  const form = '[data-ac-add-layer]';
+  const shown = () => page.$$eval(`${form} [name]`, els => els.filter(e => e.offsetParent !== null && !e.disabled && !e.closest('details:not([open])')).map(e => e.name));
+  const d = {first: await shown()};
+  const choose = (name, value) => page.selectOption(`${form} fieldset:not([hidden]) select[name="${name}"]`, value);
+  await choose('what', 'absorber'); await choose('region', 'lining'); await choose('model', 'johnson_champoux_allard'); d.rigid = await shown();
+  await choose('frame', 'moving'); d.moving = await shown();
+  d.taller = await noScroll(page);
+  await page.screenshot({path: join(out, `b18-form-${v.name}.png`), fullPage: true});
+  // every field that shows is reached by Tab from the first one, and has a name for a screen reader
+  await page.focus(`${form} select[name="what"]`); const reached = [];
+  for (let i = 0; i < d.moving.length + 3; i++) { const at = await page.evaluate(() => ({name: document.activeElement?.name ?? '', tag: document.activeElement?.tagName, label: document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent ?? ''})); reached.push(at); await page.keyboard.press('Tab'); }
+  d.keyboard = d.moving.every(name => reached.some(r => r.name === name && r.label)) && reached.some(r => r.tag === 'SUMMARY') && reached.some(r => r.tag === 'BUTTON');
+  const fill = {porosity: '0.97', airflow_resistivity: '57000 Pa s/m^2', tortuosity: '1.54', viscous_characteristic_length: '24.6 um', thermal_characteristic_length: '73.8 um',
+    frame_mass_density: '46 kg/m^3', frame_youngs_modulus: '214 kPa', poisson_ratio: '0.3', mechanical_loss_factor: '0.115', 'film:lining::background|lining': '0.5 kg/m^2'};
+  for (const [name, value] of Object.entries(fill)) await page.fill(`${form} input[name="${name}"]`, value);
+  for (const [name, value] of Object.entries({'wall:lining:right': 'bonded', 'wall:lining:bottom': 'sliding', 'wall:lining:top': 'sliding'})) await page.selectOption(`${form} select[name="${name}"]`, value);
+  await page.click(`${form} button[type="submit"]`); await settle(page, 1200);
+  d.row = await page.textContent('[data-p2d-select="porous.lining"]');
+  await runAndWait(page);
+  const rec = seen.records.at(-1), value = start => rec.values.find(([label]) => label.startsWith(start))?.[1];
+  d.absorption = value('Sound absorption coefficient at left'); d.frame = value('Of which in the moving frame');
+  await page.selectOption('[data-p2d-field]', 'frame_displacement_magnitude'); await settle(page, 400);
+  const dom = domainOf(rec), probe = async p => { const at = await screenOf(page, [p, dom]); await page.mouse.click(at.x, at.y); await settle(page, 300); return page.textContent('[data-p2d-probe]'); };
+  d.inFoam = await probe([0.06, 0.01]); d.inGas = await probe([0.02, 0.01]);
+  d.graphs = await page.$$eval('[data-p2d-spectrum]', gs => gs.map(g => g.dataset.p2dSpectrum));
+  await selectRow(page, 'porous.lining');
+  await page.click('details.p2d-more summary:has-text("Remove")'); await page.screenshot({path: join(out, `b18-${v.name}.png`), fullPage: true});
+  await page.click('[data-ac-remove="porous_regions"]'); await settle(page, 800);
+  d.removed = await page.$('[data-p2d-select="porous.lining"]') === null; d.noScroll = await noScroll(page);
+  const csp = await page.evaluate(() => window.__csp);
+  const ok = d.first.join() === 'what' && !d.rigid.includes('frame_mass_density') && d.moving.includes('wall:lining:right') && d.moving.length === 18 && d.keyboard && d.taller &&
+    /frame moves/.test(d.row) && rec.adapter === 'acoustics2d' && Math.abs(d.absorption - 0.23512841704411558) < 1e-9 && d.frame > 0 &&
+    /^\|u\| of the moving frame = [\d.e+-]+ m at/.test(d.inFoam) && /no moving frame here/.test(d.inGas) && d.graphs.includes('Loss in the moving frame') &&
+    d.removed && d.noScroll && !errors(seen, csp).length;
+  record(`B18 a moving foam by clicks ${v.name}`, ok, {...d, errors: errors(seen, csp)});
+  await page.close();
+}
+
 const browser = await chromium.launch();
 try {
   for (const v of VIEWPORTS) {
@@ -199,6 +250,7 @@ try {
     if (only.includes('15')) await b15(browser, v);
     if (only.includes('16')) await b16(browser, v);
     if (only.includes('17')) await b17(browser, v);
+    if (only.includes('18')) await b18(browser, v);
   }
 } finally {
   await browser.close();
