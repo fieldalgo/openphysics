@@ -20,6 +20,7 @@ from .core.materials import region_property
 from .core.triangles import triangle_geometry
 from .mesh import Mesh
 from ._public import refuse_text
+from ._shared_edges import refuse_shared_edges
 
 _EDGE_POINTS, _EDGE_WEIGHTS = np.polynomial.legendre.leggauss(5)
 _EDGE_POINTS, _EDGE_WEIGHTS = (_EDGE_POINTS + 1) / 2, _EDGE_WEIGHTS / 2
@@ -87,6 +88,7 @@ class Stokes:
         self._exterior()
         self.fixed = self._dirichlet(prescribed)
         self.traction = self._traction_tags(traction)
+        refuse_shared_edges(lambda tag: self.traction[tag][0], "traction", tuple(self.traction))
         self._assemble(force)
 
     # boundary -------------------------------------------------------------------------------
