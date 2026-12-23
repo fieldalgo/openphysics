@@ -231,7 +231,8 @@ the gates compare the iterative solve with the direct solve on the same mesh.
 **A moving conductor with μr ≠ 1 is validated in a narrow range only**: μr up to 50, a rotating sphere, inside a
 concentric spherical flux wall. There its loss and in-phase moment agree to 2.1 %; its quadrature moment, 0.3–1.3 % of
 the in-phase one, misses its order criterion at μr = 10 and its value and order criteria at μr = 50. TEAM problem 9b
-was not reconstructed (see below).
+was not reconstructed (see below). As a document: [3D steady moving conductors
+(`em.moving_conductor3d`)](../simcase/em_moving_conductor3d.md).
 
 `motion=[Translation(regions, velocity)]` or `[Rotation(regions, axis_point, axis_direction, angular_velocity)]`
 (`galerkin._eddy3d_motion`) moves conducting regions through the mesh: the sources (coils, wall fields) are at rest,
