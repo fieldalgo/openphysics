@@ -195,6 +195,14 @@ def test_an_inclusion_drawn_on_one_side_only_is_solved_and_announced():
     assert both.summary()["cell_sides"]["material_change_share"] == {"x": 0.0, "y": 0.0}
 
 
+@pytest.mark.parametrize("apart", [3e-9, 1e-8, 2e-8, 4e-8, 1e-7])
+def test_parts_a_hair_apart_are_refused_with_what_to_do(apart):
+    """Review of 2026-12-23: up to 4e-8 the refusal was one of the geometry's hand-off, about no fault of the drawing."""
+    with pytest.raises(DocumentError, match="could not be made either: .*at the same place on both, to the last digit") as caught:
+        run(document([circle(0, 0.5, 0.2, "a"), circle(1, 0.5 + apart, 0.2, "b")], 0.1), verbose=False)
+    assert caught.value.path == "physics.p.cell" and "hand-off" not in str(caught.value)
+
+
 def test_layers_change_material_over_the_whole_side():
     sides = run(document(layers(), 0.1), verbose=False).summary()["cell_sides"]
     assert sides["material_change_share"] == {"x": 1.0, "y": 0.0}
