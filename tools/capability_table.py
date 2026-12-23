@@ -66,6 +66,7 @@ STUDIO_SOURCES = (
     ("simcase.studio.physics2d_conjugate", "TYPES", "items"),
     ("simcase.studio.physics2d_porous", "TYPES", "items"),
     ("simcase.studio.physics2d_semiconductor", "TYPES", "items"),
+    ("simcase.studio.physics2d_richards", "TYPES", "items"),
     ("simcase.studio.frame_runs", "TYPES", "items"),
 )
 STUDIO_DIR = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio"
@@ -94,7 +95,6 @@ STUDIO_NAMED_NOT_RUN = {
     "acoustics.thermoviscous2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.phase_field_fracture2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.participating_radiation2d": "server.py refuses it as a headless kind (Python and the CLI only)",
-    "flow.richards2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "fsi.steady2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "fsi.transient2d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
