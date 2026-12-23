@@ -3,6 +3,8 @@
 """``W-SMALL-STRAIN``: a small-strain solution whose own rotation or strain is too large for that theory."""
 from __future__ import annotations
 
+import time
+
 import numpy as np
 
 CODE = "W-SMALL-STRAIN"
@@ -93,28 +95,41 @@ def note_plate(doc, deflection) -> None:
             "deformation")
 
 
-def note_stretching(doc, mesh, displacement, inputs, *, plane=None, direct_fallback=True) -> None:
+def note_stretching(doc, mesh, displacement, inputs, *, plane=None, direct_fallback=True) -> dict:
     """Append the diagnostic when ``galerkin.large_deflection`` takes the deflection more than ``LARGEST_CHANGE`` away from the
-    linear one, unless the document has it already. ``inputs``: the solver's arguments; a support that moves is not judged."""
-    from galerkin.large_deflection import large_deflection_ratio
+    linear one, or when that check needs a second solve too large to make; not when the document has the diagnostic already.
+    ``inputs``: the solver's arguments; a support that moves is not judged. Returns the wall time of a second solve as
+    ``{"large_deflection_check": s}``, empty without one."""
+    from galerkin.large_deflection import UNKNOWNS, estimate_large_deflection
     held = inputs["prescribed_displacement"]
     if any(d.code == CODE for d in doc.diagnostics) or any(float(value) for value in held.values()):
-        return
-    try:
-        ratio = large_deflection_ratio(mesh, displacement, youngs_modulus=inputs["youngs_modulus"],
-                                       poisson_ratio=inputs["poisson_ratio"], prescribed_displacement=held, plane=plane,
-                                       direct_fallback=direct_fallback)
-    except ValueError:                                          # the second solve did not converge: the result stands unjudged
-        return
+        return {}
+    start = time.perf_counter()
+    found = estimate_large_deflection(mesh, displacement, youngs_modulus=inputs["youngs_modulus"],
+                                      poisson_ratio=inputs["poisson_ratio"], prescribed_displacement=held, plane=plane,
+                                      direct_fallback=direct_fallback)
+    spent = {"large_deflection_check": time.perf_counter() - start} if found.second_solve else {}
+    ratio, where = found.ratio, f"physics.{next(iter(doc.si['physics']))}"
+    follow = f"use {'mechanics.hyperelasticity3d' if plane is None else 'a 3D body of mechanics.hyperelasticity3d'}"
+    if ratio is None:
+        why = "did not converge" if found.second_solve else f"was skipped, with more than {UNKNOWNS:,} unknowns"
+        add(doc, CODE, where, "the body deflects enough, for its thickness, that small-strain theory may be wrong, and it was not "
+            f"checked: the second solve this takes {why}. Compare a coarser mesh, or {follow}")
+        return spent
     if abs(ratio - 1) <= LARGEST_CHANGE:
-        return
+        return spent
     if ratio < 1:
         what = f"about {ratio:.2g} times this one: the body stiffens as it stretches"
     elif ratio < 2:
         what = f"about {ratio:.2g} times this one: the thrust of the load softens the body"
     else:
         what = "many times this one, or the body buckles or snaps through under this load"
-    add(doc, CODE, f"physics.{next(iter(doc.si['physics']))}",
-        f"small-strain theory leaves out how the deflection changes the stretching of the body. The deflection of "
-        f"large-deformation theory is {what}. Check the loads and units, or use "
-        f"{'mechanics.hyperelasticity3d' if plane is None else 'a 3D body of mechanics.hyperelasticity3d'}")
+    add(doc, CODE, where,
+        "small-strain theory leaves out how the deflection changes the stretching of the body. The deflection of "
+        f"large-deformation theory is {what}. Check the loads and units, or {follow}")
+    return spent
+
+
+def note_time(spent) -> list:
+    """The log line of a second solve, as a list."""
+    return [f"a second linear solve checked for large deflection: {s:.3g} s" for s in spent.values()]

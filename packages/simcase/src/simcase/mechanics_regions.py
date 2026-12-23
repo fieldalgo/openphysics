@@ -24,6 +24,7 @@ import time
 import numpy as np
 
 from . import views
+from ._small_strain import note_time
 from .schema import DocumentError
 from .thermal_regions import (NAMES_03, SIDES, _refuse, boundary_names, build_region_mesh, component_03,
                               covered_shapes, default_boundaries_03, depth_03, exterior_sides, handoff_03,
@@ -304,7 +305,7 @@ def run_region_mechanics(doc, verbose=True, *, mesh_limits=None, prepared=None, 
     solved, heat, snapshot = solve_03(mesh, inputs, heat_args, thermal, label=f'{path} ({kind})',
                                       temperature=temperature)
     solve_time = time.perf_counter() - start
-    note_limits(doc, mesh, solved, inputs, snapshot, 'mesh.element_size')
+    checked = note_limits(doc, mesh, solved, inputs, snapshot, 'mesh.element_size')
     fixed = inputs['prescribed_displacement']
     heat_fixed = None if heat_args is None else heat_args['dirichlet']
     arrays = result_arrays(mesh, solved, fixed, thermal=thermal, regions=np.asarray(mesh.regions).astype(np.int64),
@@ -313,7 +314,7 @@ def run_region_mechanics(doc, verbose=True, *, mesh_limits=None, prepared=None, 
         arrays['temperature'] = np.asarray(temperature)
     balance = balance_03(arrays, solved, mesh, thermal=thermal, heat=heat, heat_fixed=heat_fixed)
     metadata = summary_03(doc, result_format=RESULT_FORMATS[kind], field_layout=FIELD_LAYOUTS[kind], arrays=arrays,
-                          balance=balance, timings={'mesh': mesh_time, 'solve': solve_time}, mesh=mesh,
+                          balance=balance, timings={'mesh': mesh_time, 'solve': solve_time, **checked}, mesh=mesh,
                           depth=depth_03(doc), snapshot=snapshot,
                           extra=regions_block_03(doc, mesh, region_materials, p, kind),
                           minimum_angle=math.radians(float(tri.min_angle())))
@@ -321,7 +322,7 @@ def run_region_mechanics(doc, verbose=True, *, mesh_limits=None, prepared=None, 
     printed = [doc.summary(), f'mesh: {mesh.num_nodes} nodes, {mesh.num_triangles} triangles, regions '
                               f'{mesh.region_names}',
                *([f'shapes fully covered by later shapes (no triangles): {covered}'] if covered else []),
-               solved_line(mesh, balance, heat is not None)]
+               solved_line(mesh, balance, heat is not None), *note_time(checked)]
     if verbose:
         print('\n'.join(printed))
     from .thermal import log_lines_03
