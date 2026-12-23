@@ -23,6 +23,10 @@ mode shapes (8 of 13,908 entries differ under Haswell). Since then:
 - a solve-derived float32 array (``values``, ``displacement``, ``von_mises_stress``, ``mode_shapes``),
   decoded: max |a - b| <= 1e-6 * max |b|, about 17 float32 steps of the largest entry.
 
+Since 2026-12-23 a mode whose inner product with the kept one is negative is turned over first, whole, because the sign of a
+mode has no meaning and two of the four came out reversed on some computers (4f49b09b7b, natural frequencies of micrometre parts).
+The thresholds and the kept record are unchanged.
+
 N1 (2026-12-19): test_studio_nonlinear3d_fixtures.py compares the contact, plasticity and large-deformation
 record fixtures by the same rules (``_compare``). Their surface fields ``contact_pressure``,
 ``equivalent_plastic_strain`` and ``stretch`` are solve results; a contact record's complementarity
@@ -80,11 +84,51 @@ def test_the_fixture_is_the_route_s_record(client, name):
     assert status["status"] == "done", status["error"]
     fresh = fx.rename(json.loads(client.get(f"/api/model3d/runs/{rid}/record").text), run_id)
     kept = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+    signs = _align_modes(fresh, kept)
     problems, worst = [], {"f64": 0.0, "f32": 0.0}
     _compare(fresh, kept, "", kept, problems, worst)
+    print(f"{name}: modes turned over {[i + 1 for i, v in enumerate(signs) if v < 0]}")
     print(f"{name}: exact apart from solve rounding {not problems}; largest solve difference "
           f"{worst['f64']:.3g} (float64, of its scale), {worst['f32']:.3g} (float32 arrays, of their largest entry)")
     assert problems == [], problems[:10]
+
+
+def _align_modes(fresh, kept) -> list:
+    """Turn over each mode of ``fresh`` whose inner product with the kept one is negative, whole; the signs applied. The
+    record's other field of a mode is its magnitude, which has no sign."""
+    if "mode_shapes" not in kept["surface"]:
+        return []
+    modes = len(kept["values"]["frequencies"])
+    a, b = (np.frombuffer(base64.b64decode(r["surface"]["mode_shapes"]), dtype="<f4") for r in (fresh, kept))
+    if a.shape != b.shape:
+        return []                                       # the comparison says so
+    signs = np.where(np.einsum("mi,mi->m", a.reshape(modes, -1).astype(float), b.reshape(modes, -1).astype(float)) < 0, -1, 1)
+    turned = (a.reshape(modes, -1) * signs[:, None].astype("<f4")).astype("<f4")
+    fresh["surface"]["mode_shapes"] = base64.b64encode(turned.tobytes()).decode("ascii")
+    return signs.tolist()
+
+
+@pytest.mark.parametrize("fault", ["none", "whole modes", "one entry", "one component", "one component of a turned mode", "size"])
+def test_a_mode_may_be_turned_over_whole_and_nothing_else(fault):
+    """The sign of a mode has no meaning (structural_modes3d); any other change of it is still a difference."""
+    kept = json.loads((FIXTURES / "model3d-modes-run-record.json").read_text(encoding="utf-8"))
+    fresh = json.loads(json.dumps(kept))
+    shapes = np.frombuffer(base64.b64decode(kept["surface"]["mode_shapes"]), dtype="<f4").reshape(
+        len(kept["values"]["frequencies"]), -1, 3).copy()
+    if fault in ("whole modes", "one component of a turned mode"):
+        shapes[1:3] *= -1
+    if fault == "one entry":
+        shapes[1].ravel()[np.argmax(np.abs(shapes[1]))] *= -1
+    elif fault.startswith("one component"):
+        shapes[1, :, int(np.argmin(np.abs(shapes[1]).max(axis=0)))] *= -1      # the smallest of x, y and z
+    elif fault == "size":
+        shapes[2] *= 1 + 1e-5
+    fresh["surface"]["mode_shapes"] = base64.b64encode(shapes.tobytes()).decode("ascii")
+    signs = _align_modes(fresh, kept)
+    problems = []
+    _compare(fresh, kept, "", kept, problems, {"f64": 0.0, "f32": 0.0})
+    assert signs == ([1, -1, -1, 1] if "modes" in fault or "turned" in fault else [1, 1, 1, 1])
+    assert [p[0] for p in problems] == ([] if fault in ("none", "whole modes") else [".surface.mode_shapes"])
 
 
 #: the float32 arrays of a record's surface that hold a solve result (the others are mesh data)
