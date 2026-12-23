@@ -37,8 +37,8 @@ from .mesh3d import Mesh3D
 from ._tetra_materials import region_property
 
 
-_CORRECTION_LIMIT = 1e-10
-_REACH_LIMIT = 3.5
+CORRECTION_LIMIT = 1e-10
+REACH_LIMIT = 3.5
 _PART_RANK_TOLERANCE = 1e-9
 # One int64 key per sorted face, (a N + b) N + c, while N**3 fits (the key of mesh3d's face tables).
 _KEY_LIMIT = 2 ** 63
@@ -83,7 +83,7 @@ def support_reach(nodes, prescribed_dofs):
     return furthest / thickness
 
 
-def _factor(operator, spd=True):
+def factor_operator(operator, spd=True):
     """SuperLU's factor of the supported free block; ``spd``: the block is symmetric positive definite (no
     spring interface), factored with a symmetric ordering and no pivoting (``core.solve.spd_options``);
     otherwise with SciPy's default ordering and pivoting, as before."""
@@ -157,14 +157,14 @@ def constrained_dofs(mesh, prescribed, bonds=None, *, allow_rigid_modes=False):
             raise ValueError("prescribed_displacement node or component is out of range")
         fixed[3 * node + axis] = finite_scalar(value, "prescribed_displacement")
     if not allow_rigid_modes:
-        _check_constraints(mesh, fixed, bonds)
+        check_constraints(mesh, fixed, bonds)
     return fixed
 
 
 def _supported_components(mesh, prescribed, bonds):
     """``constrained_dofs`` and the number of connected components whose supports it checked."""
     fixed = constrained_dofs(mesh, prescribed, bonds, allow_rigid_modes=True)
-    return fixed, _check_constraints(mesh, fixed, bonds)
+    return fixed, check_constraints(mesh, fixed, bonds)
 
 
 def solid_components(mesh, bonds=None):
@@ -205,7 +205,7 @@ def rigid_bodies(mesh, merged=None):
     triangles and enters the operator by that identification alone), contain three that are not
     collinear. A part that hangs on the rest through one node or along one line stays a part of its own.
 
-    When this number equals the number of connected components that ``_check_constraints`` tested,
+    When this number equals the number of connected components that ``check_constraints`` tested,
     each of which has supports of rank 6, the only displacement without strain energy that vanishes
     on the prescribed components is zero: the supported operator is positive definite. That holds for
     linear tetrahedra and for straight-sided ten-node tetrahedra, whose stiffness is integrated
@@ -266,7 +266,7 @@ def _modes(points, axes):
     return modes
 
 
-def _check_parts_held(mesh, fixed, merged, labels, body_of):
+def check_parts_held(mesh, fixed, merged, labels, body_of):
     """Refuse a supported component of several rigid parts (``_rigid_parts``) whose parts can still move.
 
     The only displacements without strain energy are one rigid motion per part, equal where parts share a
@@ -334,7 +334,7 @@ def _check_parts_held(mesh, fixed, merged, labels, body_of):
                              "or at a point")
 
 
-def _check_constraints(mesh, fixed, bonds):
+def check_constraints(mesh, fixed, bonds):
     count, labels = solid_components(mesh, bonds)
     dofs = np.array(list(fixed), dtype=int)
     nodes, axes = np.divmod(dofs, 3)
@@ -656,7 +656,7 @@ class ElasticEquilibrium:
         merged = None if connections is None else connected_components(connections, directed=False)[1]
         parts, part_of = _rigid_parts(mesh, merged)
         if parts != components:
-            _check_parts_held(mesh, fixed, merged, solid_components(mesh, connections)[1], part_of)
+            check_parts_held(mesh, fixed, merged, solid_components(mesh, connections)[1], part_of)
         self.supports = np.array(sorted(fixed), dtype=int)
         reduced = self.stiffness
         self.dofs = np.arange(reduced.shape[0])
@@ -710,9 +710,9 @@ class ElasticEquilibrium:
         # what was checked (every supported component is one rigid body: no part hangs on a node or a
         # line; such an operator is refused above unless its parts are held), of a body that
         # does not reach far from its supports, is solved per right-hand side by the iteration of _spd_solve,
-        # accepted by a correction of at most _CORRECTION_LIMIT of the largest unknown; this
+        # accepted by a correction of at most CORRECTION_LIMIT of the largest unknown; this
         # factorization is then built only when that is not accepted. A body that reaches further
-        # than _REACH_LIMIT converges slowly and its factorization is cheap: it is factored here.
+        # than REACH_LIMIT converges slowly and its factorization is cheap: it is factored here.
         # A first solve still not converged at three fifths of the cap leaves too little for its correction
         # and goes to the factorization there (stop_early); without the factorization it runs to the cap.
         # preconditioner="amg" changes only the preconditioner of that iteration (_amg.elastic_preconditioner,
@@ -724,24 +724,24 @@ class ElasticEquilibrium:
         unknowns = int(self.free.size)
         no_fallback = not self.direct_fallback and unknowns > _spd_solve.ITERATIVE_ABOVE
         if (self.spring is None and unknowns > _spd_solve.ITERATIVE_ABOVE
-                and (no_fallback or support_reach(mesh.nodes, self.supports) <= _REACH_LIMIT)
+                and (no_fallback or support_reach(mesh.nodes, self.supports) <= REACH_LIMIT)
                 and (parts if springs is None    # the count on perfect ties alone, as before springs counted
                      else rigid_bodies(mesh, None if bonds is None else groups)) == components):
-            direct = (lambda: _refuse_factor(unknowns)) if no_fallback else (lambda: _factor(operator))
+            direct = (lambda: _refuse_factor(unknowns)) if no_fallback else (lambda: factor_operator(operator))
             if getattr(self, "preconditioner", "diagonal") == "amg":
                 build = _amg_builder(mesh, reduced, held, None if bonds is None else groups)
-                self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=_CORRECTION_LIMIT,
+                self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=CORRECTION_LIMIT,
                                                        preconditioner=build, stop_early=not no_fallback,
                                                        cap=_spd_solve.amg_iteration_cap(unknowns))
             else:
-                self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=_CORRECTION_LIMIT,
+                self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=CORRECTION_LIMIT,
                                                        stop_early=not no_fallback)
         elif no_fallback:
             raise ValueError(_NO_FALLBACK.format(unknowns=unknowns, why="this system cannot be given to the "
                                                  "iteration (a spring interface, or parts joined by less than a face)"))
         else:
-            self.factor = (None if not self.free.size else _factor(operator) if self.spring is None
-                           else _factor(operator, spd=False))
+            self.factor = (None if not self.free.size else factor_operator(operator) if self.spring is None
+                           else factor_operator(operator, spd=False))
 
     def _body_maximum(self, grouped):
         """Free-equation infinity norm on each solid connected by perfect ties."""

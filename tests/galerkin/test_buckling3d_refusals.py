@@ -46,8 +46,8 @@ def test_tension_is_refused(short_column):
 
 @pytest.mark.slow
 def test_a_flipped_geometric_stiffness_is_refused(monkeypatch):
-    original = buckling3d._geometric_stiffness
-    monkeypatch.setattr(buckling3d, "_geometric_stiffness", lambda mesh, sigma: -original(mesh, sigma))
+    original = buckling3d.geometric_stiffness
+    monkeypatch.setattr(buckling3d, "geometric_stiffness", lambda mesh, sigma: -original(mesh, sigma))
     with pytest.raises(ValueError, match=f"^{R2}"):
         C.column_case(20, 2, "pinned-pinned")
 
@@ -77,8 +77,8 @@ def test_tension_of_a_column_with_a_fixed_base_is_refused(stocky_column):
 def test_the_same_column_compressed_buckles_and_is_refused_when_k_sigma_is_flipped(stocky_column, monkeypatch):
     lam = stocky(stocky_column, -1e6)
     assert np.isfinite(lam[0]) and lam[0] > 0
-    original = buckling3d._geometric_stiffness
-    monkeypatch.setattr(buckling3d, "_geometric_stiffness", lambda mesh, sigma: -original(mesh, sigma))
+    original = buckling3d.geometric_stiffness
+    monkeypatch.setattr(buckling3d, "geometric_stiffness", lambda mesh, sigma: -original(mesh, sigma))
     with pytest.raises(ValueError, match=f"^{R2}"):
         stocky(stocky_column, -1e6)
 

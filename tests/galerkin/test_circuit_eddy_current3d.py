@@ -66,17 +66,17 @@ def coupled():
 
 
 def _seen(run):
-    """(result, the _System of the run)."""
-    seen, original = {}, cec._march
+    """(result, the CircuitSystem of the run)."""
+    seen, original = {}, cec.march_circuit
 
     def spy(system, *args):
         seen["system"] = system
         return original(system, *args)
-    cec._march = spy
+    cec.march_circuit = spy
     try:
         return run(), seen["system"]
     finally:
-        cec._march = original
+        cec.march_circuit = original
 
 
 # -- V1 ----------------------------------------------------------------------------------------------------------------
