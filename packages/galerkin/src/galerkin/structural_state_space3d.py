@@ -23,7 +23,7 @@ from .core.checks import finite_scalar, optional_nonnegative_scalar, positive_in
 from .coupling.transfer3d import SourceIndex
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
-from .state_space3d import StateSpaceRangeWarning, StateSpaceSimulation
+from .state_space3d import NO_EFFECT, NoEffectWarning, StateSpaceRangeWarning, StateSpaceSimulation
 
 __all__ = ["BodyForceInput", "PointDisplacementOutput", "RigidInterface", "StructuralStateSpaceModel", "TractionInput", "join_state_space",
            "reduce_structure_3d"]
@@ -38,8 +38,6 @@ RANK, UNCOUPLED = 1e-9, 1e-8
 CORRECTIONS, CORRECTED = 8, 1e-12
 #: a loaded history shorter than this many periods of the frequency limit warns
 SHORT = 0.2
-#: a load or a reading whose part on what can move is below this fraction of it is rounding: it has no effect
-NO_EFFECT = 1e-12
 _AXES = "xyz"
 FORCES = tuple(f"{kind}_{axis}" for kind in ("force", "moment") for axis in _AXES)
 MOTIONS = tuple(f"{kind}_{axis}" for kind in ("displacement", "rotation") for axis in _AXES)
@@ -346,10 +344,6 @@ class _Structure:
         row = np.zeros((self.mesh.num_nodes, 3))
         row[self.mesh.tets[place.tet[0]]] = weight[:, None] * record.direction
         return np.concatenate([row.ravel(), np.zeros(self.count)])
-
-
-class NoEffectWarning(UserWarning):
-    """A named input moves nothing, or a named output cannot move, because supports hold every node that it acts on."""
 
 
 def _effective(body, vectors, group, names, what):

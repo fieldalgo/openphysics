@@ -35,8 +35,14 @@ STEADY = 1e-6
 FLOOR = 1e-3
 #: an output that a start field moves by less than this part of what its size allows is not moved: rounding
 NO_RESPONSE = 1e-9
+#: a load or a reading whose part on what can change is below this fraction of it is rounding: it has no effect
+NO_EFFECT = 1e-12
 #: numbers of nonzero expansion points tried in turn; each set holds the one before it
 POINTS = (2, 3, 5, 9, 17, 33)
+
+
+class NoEffectWarning(UserWarning):
+    """A named input changes nothing, or a named output cannot change, because every node that it acts on is prescribed."""
 
 
 class StateSpaceRangeWarning(RuntimeWarning):
@@ -381,6 +387,12 @@ def reduce_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capacity, inpu
         raise ValueError("every node has a prescribed temperature")
     held = np.zeros(nodes)
     held[list(fixed)] = list(fixed.values())
+    for group, vectors, what in (("inputs", columns, "it changes nothing, because every node it acts on has a prescribed temperature"),
+                                 ("outputs", rows, "it never changes, because every node it reads has a prescribed temperature")):
+        for name, vector in zip(inputs if group == "inputs" else outputs, vectors):
+            if np.abs(vector[free]).max() <= NO_EFFECT * np.abs(vector).max():
+                warnings.warn(f"{group}[{name!r}]: {what}", NoEffectWarning, stacklevel=2)
+                vector[free] = 0.0
     load, reading = np.array(columns).T[free], np.array(rows)
     a, e = stiffness[free][:, free].tocsc(), capacity[free][:, free].tocsc()
     steady = _state_space3d.factor(a)
