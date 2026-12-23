@@ -41,7 +41,8 @@ refused by name: the engine has no axisymmetric form.
   - optional `reverse_rate_constant` or `reverse_arrhenius`;
   - optional `forward_orders` and `reverse_orders` (`{species: whole number}`); they may name any species,
     catalysts and products included;
-  - optional `reaction_enthalpy` (the result then carries the reaction heat `heat_source_density`).
+  - optional `reaction_enthalpy`, on volume reactions only (the result then carries the reaction heat
+    `heat_source_density`); on a surface reaction it is refused.
 - `advection_velocity: [x, y]`, a constant vector; without it (and without `flow`) the transport is diffusion only.
 - `flow: {...}`, a flow the document solves (see [The flow block](#the-flow-block)); not together with
   `advection_velocity`.

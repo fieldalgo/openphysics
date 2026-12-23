@@ -43,7 +43,9 @@ r_j = k_f,j Π_i c_i^a_ij − k_r,j Π_i c_i^b_ij.
   `StokesResult`나 `NavierStokesResult`. 흐름 결과의 P2 속도는 적분점에서 P2 기저로 계산합니다.
 - **온도:** 스칼라 또는 절점 필드(K)이며, Arrhenius 상수에만 쓰입니다.
 - **반응열(단방향):** `reaction_enthalpy` ΔH_j(J/mol)를 주면, 결과는 열 해석기에 넘길 수 있는
-  `reaction_heat_source_density = −Σ_j ΔH_j r_j`(W/m³)를 절점에서 담습니다. 온도는 되먹임되지 않습니다.
+  `reaction_heat_source_density = −Σ_j ΔH_j r_j`(W/m³)를 절점에서 담습니다. 온도는 되먹임되지 않습니다. 부피 반응만
+  해당합니다. `reaction_enthalpy`를 준 표면 반응은 거부합니다. 그 열은 경계 열유속이 되는데, 해석기가 이를 보고하지 않기
+  때문입니다.
 
 ### 안정화
 

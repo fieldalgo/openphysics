@@ -46,7 +46,8 @@ r_j = k_f,j Π_i c_i^a_ij − k_r,j Π_i c_i^b_ij.
 - **Temperature:** a scalar or a nodal field (K), used by Arrhenius constants only.
 - **Heat of reaction (one way):** with `reaction_enthalpy` ΔH_j (J/mol), a result carries
   `reaction_heat_source_density = −Σ_j ΔH_j r_j` (W/m³) at the nodes, for a heat solver to use. Temperature does not
-  feed back.
+  feed back. Volume reactions only: a surface reaction with `reaction_enthalpy` is refused, since its heat would be
+  a boundary heat flux, which the solver does not report.
 
 ### Stabilisation
 
