@@ -7,8 +7,10 @@
 // The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
 
 export const ID='flow2d';
-export const STOKES='flow.stokes2d',NAVIER_STOKES='flow.navier_stokes2d';
-export const TYPES=Object.freeze([STOKES,NAVIER_STOKES]);
+export const STOKES='flow.stokes2d',NAVIER_STOKES='flow.navier_stokes2d',TRANSIENT='flow.transient_navier_stokes2d';
+export const TYPES=Object.freeze([STOKES,NAVIER_STOKES,TRANSIENT]);
+/** the engine's most instants (study times) and the study grid a new transient document starts with */
+export const MAX_INSTANTS=20001,DEFAULT_GRID=Object.freeze({start:0,step:0.1,count:20});
 export const EXAMPLES_URL='/static/physics2d-examples.json';
 
 export const STRINGS=Object.freeze({
@@ -18,14 +20,26 @@ export const STRINGS=Object.freeze({
   stress_free:'Stress-free (traction 0)',condition:'Condition',component_x:'x',component_y:'y',component_r:'r',component_z:'z',
   move_up:'Move up',move_down:'Move down',none:'none',reynolds:'Reynolds number (estimate)',
   ns_needs_density:'Navier–Stokes reads each fluid\'s mass density; set it in Materials.',
-  gauge:'Pressure gauge',apply:'Apply'}),
+  gauge:'Pressure gauge',apply:'Apply',kind_transient:'Navier–Stokes flow in time',
+  initial_velocity:'Initial velocity',at_rest:'at rest (0 m/s)',study_times:'Study times',start:'Start',step:'Step',count:'Steps',
+  grid_text:'from {start} s, step {step} s, {count} steps (to {end} s)',uneven:'uneven times ({n}), kept as written; edit them in the document',
+  table:'a time table ({n} points), kept as written; edit it in the document',
+  no_axisymmetric:'Navier–Stokes flow in time is planar; this document is axisymmetric.',
+  step_positive:'The step must be above 0 s.',start_nonnegative:'The start must be 0 s or later.',
+  count_range:'The steps are a whole number from 1 to {max}.'}),
  ko:Object.freeze({title:'정상 유동(스토크스, 나비에–스토크스)',kind_stokes:'스토크스 유동',kind_navier_stokes:'나비에–스토크스 유동',
   type:'종류',materials:'재료',boundaries:'경계',body_force:'체적력',element_size:'요소 크기',
   dynamic_viscosity:'점성 계수 μ',mass_density:'밀도 ρ',velocity:'지정 속도',traction:'견인력',
   stress_free:'응력 없음(견인력 0)',condition:'조건',component_x:'x',component_y:'y',component_r:'r',component_z:'z',
   move_up:'위로',move_down:'아래로',none:'없음',reynolds:'레이놀즈 수(추정)',
   ns_needs_density:'나비에–스토크스는 각 유체의 밀도를 읽습니다. 재료에서 정하세요.',
-  gauge:'압력 기준',apply:'적용'}),
+  gauge:'압력 기준',apply:'적용',kind_transient:'시간에 따른 나비에–스토크스 유동',
+  initial_velocity:'초기 속도',at_rest:'정지(0 m/s)',study_times:'연구 시각',start:'시작',step:'간격',count:'단계 수',
+  grid_text:'{start} s부터 {step} s 간격으로 {count}단계({end} s까지)',uneven:'고르지 않은 시각({n}개), 적힌 그대로 둡니다. 문서에서 고치세요',
+  table:'시간 표({n}점), 적힌 그대로 둡니다. 문서에서 고치세요',
+  no_axisymmetric:'시간에 따른 나비에–스토크스 유동은 평면입니다. 이 문서는 축대칭입니다.',
+  step_positive:'간격은 0 s보다 커야 합니다.',start_nonnegative:'시작은 0 s이거나 그 뒤여야 합니다.',
+  count_range:'단계 수는 1부터 {max}까지의 정수입니다.'}),
 });
 export const W=STRINGS.en;
 const fail=message=>{throw new Error(message);};
@@ -38,7 +52,12 @@ export function entryOf(doc){
  if(!isObject(e)||!TYPES.includes(e.type))fail(`The flow adapter runs ${TYPES.join(', ')}; this entry's type is ${JSON.stringify(e?.type)}.`);
  return {name,e};
 }
-export const kindWords=kind=>({[STOKES]:W.kind_stokes,[NAVIER_STOKES]:W.kind_navier_stokes})[kind]??kind;
+export const kindWords=kind=>({[STOKES]:W.kind_stokes,[NAVIER_STOKES]:W.kind_navier_stokes,[TRANSIENT]:W.kind_transient})[kind]??kind;
+const say=(text,vars={})=>String(text).replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
+/** A time table of a component ({waveform: 'table', time, values}), which the page shows and keeps, not edits. */
+export const isTable=v=>isObject(v)&&v.waveform==='table';
+const tablePoints=v=>{const list=Array.isArray(v?.values)?v.values:Array.isArray(v?.values?.values)?v.values.values:Array.isArray(v?.time?.values)?v.time.values:[];return list.length;};
+const shownComponent=v=>isTable(v)?say(W.table,{n:tablePoints(v)}):String(v);
 const componentOf=doc=>{const c=Object.values(doc?.geometry?.components||{});if(c.length!==1)fail('A 2D flow document has one geometry component.');return c[0];};
 export const isAxisymmetric=doc=>componentOf(doc).dimension==='axisymmetric';
 export const componentNames=doc=>isAxisymmetric(doc)?['r','z']:['x','y'];
@@ -82,6 +101,8 @@ function dropBoundary(e,name){for(const k of BOUNDARY_KEYS)if(e[k]&&name in e[k]
 export function setBoundary(doc,name,{condition,value}){
  if(typeof name!=='string'||!name)fail('Name the boundary.');
  const out=copy(doc),{e}=entryOf(out);
+ const held=[...(e.prescribed_velocity?.[name]??[]),...(e.traction?.[name]??[])];
+ if(held.some(isTable))fail(say(W.table,{n:tablePoints(held.find(isTable))}));
  if(condition==='free'){dropBoundary(e,name);return out;}
  const key=condition==='velocity'?'prescribed_velocity':condition==='traction'?'traction':fail('A boundary has a prescribed velocity, a traction or neither (stress-free).');
  const v=vector(value,condition==='velocity'?'velocity':'stress',condition==='velocity'?'the velocity':'the traction');
@@ -108,8 +129,41 @@ export function setElementSize(doc,raw){
  const out=copy(doc);(out.mesh??={}).element_size=quantity(raw,'length','the element size',{sign:'positive'}).text;return out;
 }
 export function setType(doc,type){
- if(!TYPES.includes(type))fail(`The flow types are ${TYPES.join(' and ')}.`);
- const out=copy(doc),{e}=entryOf(out);e.type=type;return out;
+ if(!TYPES.includes(type))fail(`The flow types are ${TYPES.slice(0,-1).join(', ')} and ${TYPES.at(-1)}.`);
+ const out=copy(doc),{e}=entryOf(out),was=e.type;
+ if(type===TRANSIENT&&isAxisymmetric(out))fail(W.no_axisymmetric);
+ e.type=type;
+ // the conditions stay; the study follows the type: a transient one keeps its times, a new one starts on the default
+ // grid; a steady one is single (its times and initial velocity are the transient kind's)
+ if(type===TRANSIENT&&was!==TRANSIENT){
+  if(out.study?.type!=='transient')out.study={type:'transient',time:{unit:'s',values:gridValues(DEFAULT_GRID)}};
+ }else if(type!==TRANSIENT&&was===TRANSIENT){out.study={type:'single'};delete e.initial_velocity;}
+ return out;
+}
+const sig12=x=>Number(Number(x).toPrecision(12));
+/** The study times of a uniform grid: start + i step, i = 0 … count, each written to 12 significant digits. */
+export function gridValues({start,step,count}){return Array.from({length:count+1},(_,i)=>sig12(start+i*step));}
+/** The study grid of the document's times: {start, step, count, uniform}; uniform within 1e-9 of the step. */
+export function gridOf(doc){
+ const t=doc.study?.time?.values;if(!Array.isArray(t)||t.length<2)return null;
+ const v=t.map(Number),step=sig12(v[1]-v[0]),uniform=v.every((x,i)=>Math.abs(x-(v[0]+i*step))<=1e-9*Math.max(Math.abs(step),1e-300)*Math.max(1,i));
+ return {start:v[0],step,count:v.length-1,end:v.at(-1),uniform,unit:doc.study.time.unit??'s'};
+}
+/** Set the study times as a uniform grid (the engine's rule), in seconds: refused in named words. */
+export function setStudyGrid(doc,{start,step,count}){
+ const s=Number(start),d=Number(step),n=Number(count);
+ if(!Number.isFinite(s)||s<0)fail(W.start_nonnegative);
+ if(!Number.isFinite(d)||!(d>0))fail(W.step_positive);
+ if(!Number.isInteger(n)||n<1||n>MAX_INSTANTS-1)fail(say(W.count_range,{max:MAX_INSTANTS-1}));
+ const out=copy(doc);if(entryOf(out).e.type!==TRANSIENT)fail(`Study times belong to ${W.kind_transient}.`);
+ out.study={...(out.study||{}),type:'transient',time:{unit:'s',values:gridValues({start:s,step:d,count:n})}};return out;
+}
+/** The initial velocity [c1, c2] (velocity units), or none (at rest). */
+export function setInitialVelocity(doc,value){
+ const out=copy(doc),{e}=entryOf(out);
+ if(e.type!==TRANSIENT)fail(`An initial velocity belongs to ${W.kind_transient}.`);
+ if(value===null||value===undefined||(Array.isArray(value)&&value.every(v=>String(v).trim()===''))){delete e.initial_velocity;return out;}
+ e.initial_velocity=vector(value,'velocity','the initial velocity');return out;
 }
 /** The boundary names the page offers: those of the document, the domain's sides and a run's mesh. */
 export function boundaryNames(doc,record=null){
@@ -134,10 +188,15 @@ export function treeRows(doc,refusal=null,record=null){
   `μ ${v.dynamic_viscosity??'—'}${v.mass_density?`, ρ ${v.mass_density}`:''}`+mark(`materials.${m}`)]);
  for(const b of boundaryNames(doc,record)){const s=conditionOf(doc,b);
   rows.push([`boundaries.${b}`,`${W.boundaries}: ${b}`,(s.condition==='free'?W.stress_free:
-   `${s.condition==='velocity'?W.velocity:W.traction} (${c[0]} ${s.value[0]}, ${c[1]} ${s.value[1]})`)+
+   `${s.condition==='velocity'?W.velocity:W.traction} (${c[0]} ${shownComponent(s.value[0])}, ${c[1]} ${shownComponent(s.value[1])})`)+
    mark(`physics.${name}.prescribed_velocity.${b}`)+mark(`physics.${name}.traction.${b}`)]);}
  rows.push(['body_force',W.body_force,e.body_force_density?`(${e.body_force_density.join(', ')})`:W.none]);
  rows.push(['element_size',W.element_size,String(doc.mesh?.element_size??'—')+mark('mesh')]);
+ if(e.type===TRANSIENT){
+  rows.push(['initial_velocity',W.initial_velocity,e.initial_velocity?`(${e.initial_velocity.join(', ')})`:W.at_rest]);
+  const g=gridOf(doc);
+  rows.push(['study',W.study_times,(g?(g.uniform?say(W.grid_text,{start:g.start,step:g.step,count:g.count,end:g.end}):say(W.uneven,{n:g.count+1})):'—')+mark('study')]);
+ }
  return rows;
 }
 
@@ -150,7 +209,9 @@ export function rowOfPath(doc,path){
   const key=(parts[2]??'').replace(/\[.*$/,'');
   if((key==='prescribed_velocity'||key==='traction')&&parts[3])return `boundaries.${parts[3].replace(/\[.*$/,'')}`;
   if(key==='body_force_density')return 'body_force';
+  if(key==='initial_velocity')return 'initial_velocity';
  }
+ if(parts[0]==='study')return entryOf(doc).e.type===TRANSIENT?'study':'type';
  return 'type';
 }
 
@@ -161,6 +222,8 @@ export function settingsOf(doc,selection,h,record=null){
  else if(group==='materials'){const m=doc.materials?.[key]??{};
   out.push(h.form(`data-flow-material="${h.esc(key)}"`,`${W.materials}: ${key}`,h.input('dynamic_viscosity',W.dynamic_viscosity,m.dynamic_viscosity)+
    h.input('mass_density',W.mass_density,m.mass_density??''))+h.refusedAt(`materials.${key}`));}
+ else if(group==='boundaries'&&(conditionOf(doc,key).value??[]).some(isTable)){const s=conditionOf(doc,key);
+  out.push(`<p data-flow-table="${h.esc(key)}">${h.esc(`${s.condition==='velocity'?W.velocity:W.traction}: ${s.value.map(shownComponent).join('; ')}`)}</p>`+h.refusedAt(`boundaries.${key}`));}
  else if(group==='boundaries'){const s=conditionOf(doc,key),v=s.value??['',''];
   out.push(h.form(`data-flow-boundary="${h.esc(key)}"`,`${W.boundaries}: ${key}`,h.select('condition',W.condition,
    [['velocity',W.velocity],['traction',W.traction],['free',W.stress_free]],s.condition)+h.input('c0',`${c[0]}`,v[0])+h.input('c1',`${c[1]}`,v[1]))+
@@ -169,6 +232,11 @@ export function settingsOf(doc,selection,h,record=null){
  else if(group==='body_force'){const b=e.body_force_density??['',''];
   out.push(h.form('data-flow-body',W.body_force,h.input('c0',c[0],b[0])+h.input('c1',c[1],b[1]))+h.refusedAt('body_force'));}
  else if(group==='element_size')out.push(h.form('data-flow-size',W.element_size,h.input('element_size',W.element_size,doc.mesh?.element_size??''))+h.refusedAt('element_size'));
+ else if(group==='initial_velocity'){const v=e.initial_velocity??['',''];
+  out.push(h.form('data-flow-initial',W.initial_velocity,h.input('c0',c[0],v[0])+h.input('c1',c[1],v[1]))+h.refusedAt('initial_velocity'));}
+ else if(group==='study'){const g=gridOf(doc)??{...DEFAULT_GRID,uniform:true};
+  out.push((g.uniform?'':`<p class="note">${h.esc(say(W.uneven,{n:g.count+1}))}</p>`)+
+   h.form('data-flow-study',W.study_times,h.input('start',`${W.start} (s)`,g.start)+h.input('step',`${W.step} (s)`,g.step)+h.input('count',W.count,g.count))+h.refusedAt('study'));}
  return out.join('');
 }
 /** Bind the settings forms: edit(fn, announce) applies a setter (its refusal is shown, the document unchanged). */
@@ -179,6 +247,8 @@ export function bindSettingsOf(host,edit){
  on('[data-flow-boundary]',(f,d)=>edit(x=>setBoundary(x,f.dataset.flowBoundary,{condition:d.get('condition'),value:[d.get('c0'),d.get('c1')]})));
  on('[data-flow-body]',(f,d)=>edit(x=>setBodyForce(x,[d.get('c0'),d.get('c1')])));
  on('[data-flow-size]',(f,d)=>edit(x=>setElementSize(x,d.get('element_size'))));
+ on('[data-flow-initial]',(f,d)=>edit(x=>setInitialVelocity(x,[d.get('c0'),d.get('c1')])));
+ on('[data-flow-study]',(f,d)=>edit(x=>setStudyGrid(x,{start:String(d.get('start')).trim(),step:String(d.get('step')).trim(),count:String(d.get('count')).trim()})));
  host.querySelectorAll('[data-flow-move]').forEach(b=>b.onclick=()=>edit(x=>moveBoundary(x,b.dataset.flowMove,Number(b.dataset.delta))));
 }
 /** The check's extra lines (the estimated Reynolds number). */
