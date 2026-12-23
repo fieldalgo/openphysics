@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // 2D physics: its page in the workspace (the Model library's "2D physics" card). The page is a shell over the
-// registered adapters (workspace-physics2d.mjs; the flow adapter first, then conjugate heat, porous media and semiconductors): it opens a shipped example, a document or a
+// registered adapters (workspace-physics2d.mjs; the flow adapter first, then conjugate heat, porous media, semiconductors and electrochemistry): it opens a shipped example, a document or a
 // session; edits values through the adapter's setters (refused in named words before the document changes; the
 // check's refusal shown at the row its path names); runs (POST /api/physics2d/run, a child process that Cancel
 // ends), then the run's record; draws the field map on its own canvas (zoom and pan, by pointer and keyboard), the
@@ -18,12 +18,14 @@ import {FLOW_ADAPTER} from './workspace-physics2d-flow.mjs';
 import {CONJUGATE_ADAPTER} from './workspace-physics2d-conjugate.mjs';
 import {POROUS_ADAPTER} from './workspace-physics2d-porous.mjs';
 import {SEMICONDUCTOR_ADAPTER} from './workspace-physics2d-semiconductor.mjs';
+import {ELECTROCHEM_ADAPTER} from './workspace-physics2d-electrochem.mjs';
 import {writePhysics2dSession,readPhysics2dSession,sessionFileName} from './workspace-physics2d-session.mjs';
 
 registerAdapter(FLOW_ADAPTER);
 registerAdapter(CONJUGATE_ADAPTER);
 registerAdapter(POROUS_ADAPTER);
 registerAdapter(SEMICONDUCTOR_ADAPTER);
+registerAdapter(ELECTROCHEM_ADAPTER);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=200,DEADLINE_MS=15*60*1000,MAX_RECORDS=4;
 

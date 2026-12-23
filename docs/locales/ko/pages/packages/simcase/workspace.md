@@ -1976,7 +1976,8 @@ Joule 애플리케이션에서 기다립니다. 실행 취소는 진행 중인 �
 실행하는 넷입니다: 정상 유동, 곧 [2D 유동](flow2d.md)의 두 문서 형식 `flow.stokes2d`와 `flow.navier_stokes2d`(평면 또는
 축대칭); 공액 열전달 `thermal.conjugate2d`([아래](#2d-화면의-공액-열전달)); 다공성 매질 `flow.darcy2d`,
 `flow.darcy_transient2d`, `mechanics.poroelasticity2d`([아래](#2d-화면의-다공성-매질)); 반도체
-`semiconductor.steady2d`([아래](#2d-화면의-반도체)). 처음에는 기둥이 있는 채널 예제가 열립니다.
+`semiconductor.steady2d`([아래](#2d-화면의-반도체)); 전기화학 `electrochemistry.secondary2d`, `electrochemistry.tertiary2d`
+([아래](#2d-화면의-전기화학)). 처음에는 기둥이 있는 채널 예제가 열립니다.
 
 - **열기.** **Open example**에는 배포 유동 문서 셋(기둥이 있는 채널, 축대칭 관 입구, Re 100의 덮개 구동 공동)과 끝
   견인력 ±μU/H를 준 평면 쿠에트 유동이 있습니다. **Open document**는 문서 파일을, **Open session**은 이 화면의 세션
@@ -2106,6 +2107,49 @@ Haswell, Sandybridge, Nehalem, Prescott 커널에서 맞지 않습니다(최대 
 
 검사: `tests/simcase/test_studio_physics2d_porous.py`와 `tools/studio_browser/physics2d_porous_browser.mjs`(널말뚝,
 배수층, Terzaghi 기둥을 너비 1440과 390 픽셀에서).
+
+### 2D 화면의 전기화학
+
+**Problem types → Electrochemistry (secondary)**와 **(tertiary)**는 [두 전기화학 형식](electrochemistry2d.md)을 이 종류
+자체의 메시와 풀이로 실행합니다(`simcase.electrochemistry2d_mesh`, `simcase.solve_electrochemistry2d`). **Open example**에
+2차 전지, 2성분 층, 시간에 따른 다공 전극이 더해집니다.
+
+- **고치기.** 트리 행마다 값이 있습니다.
+  - 온도;
+  - 전극마다 반응 속도식, 교환 전류 밀도, 전위, 전달 계수, 평형 전위, 3차이면 전자 수;
+  - 지정 전위, 들어오는 전류 밀도, 집전체 전위;
+  - 벌크 경계의 농도와 전위, 화학종 유속, 지정 농도;
+  - 다공 전극과 다공 매질의 수;
+  - 화학종마다 전하수와 확산 계수;
+  - 초기 농도, 시간에 따른 실행의 고른 해석 시간, 요소 크기.
+
+  값은 쓴 그대로, 읽는 쪽의 단위로 들어가고, 이름을 들어 거부합니다. 화학량론, 반응 차수, 기준 농도는 읽기 전용이고, 수송은 다른 예제를 열어 바꿉니다.
+- **Colour by:**
+  - 전해질 전위 φ(V);
+  - 다공 전극이 있으면 전극 전위 φ₁(V). 엔진은 다공 전극 안에서만 주므로, 다른 곳은 회색으로 그리고 지도 아래에 "outside the porous electrodes: no solid phase"(다공 전극 밖: 고체상 없음)라고 적으며, 그곳의 탐침은 "no value"(값 없음)를 읽습니다;
+  - 3차이면 화학종마다 농도(mol/m³).
+
+  엔진이 전류 밀도를 주지 않으므로 화살표는 없습니다.
+- **경계.** 어떤 열쇠가 이름을 대는 경계마다 한 행이고, 숫자는 모두 실행의 요약에서 옵니다.
+  - 그 조건;
+  - 깊이당 들어오는 전류. 열의 제목이 "+ into the electrolyte"(전해질로 들어가면 +)라고 말합니다: 전극의 양극 전류는 양수입니다;
+  - 문서에 깊이가 있으면 그 깊이에 걸친 합;
+  - 반응 전극의 가장 큰 과전압 |η|;
+  - 3차이면 화학종마다 깊이당 들어오는 속도.
+
+  다른 경계는 절연입니다(`I-DEFAULT-BOUNDARY`, 다른 알림·경고와 함께 나옴).
+- **수지.** "inward currents sum to S A/m; relative charge balance R"(들어오는 전류의 합과 상대 전하 수지). 상대 수지는 요약의 값입니다.
+- **시간에 따라.** 슬라이더가 실행의 상태를 넘깁니다. 상태 0은 초기 상태입니다: 그 행은 —이고, 값은 "initial state: nothing solved yet"(초기 상태: 아직 풀지 않음)입니다. 이력은 경계마다 들어오는 전류를 시간에 대해 그립니다.
+- **수렴하지 않는 풀이**는 물리 항목에서 `E-SOLVE-STOPPED`로, 엔진의 말로 거부됩니다.
+- **한계.** 추정이 30초를 넘는 실행은 먼저 묻습니다("This run takes about N s … Run it?", **Run**과 **Not now**; Escape는 Not now). 메시를 만든 뒤, 풀기 전에 다음을 거부합니다:
+  - 삼각형 100,000개 초과(삼각형 176,048개의 2차 전지가 한 스레드로 11.8초);
+  - 8 MB를 넘는 기록.
+
+  거부마다 추정치, 바꿀 것, 그리고 Python과 명령줄에서는 문서가 끝까지 돈다는 것을 말합니다.
+
+검사: `tests/simcase/test_studio_physics2d_electrochem.py`, `tests/simcase/test_electrochemistry2d_exports.py`,
+`tools/studio_browser/physics2d_electrochem_browser.mjs`(2차 전지, 다공 전극 시간 실행, 확인, 늦은 답을 너비 1440과 390
+픽셀에서).
 
 ### 2D 화면의 반도체
 
