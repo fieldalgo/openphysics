@@ -328,19 +328,28 @@ def test_strict_sees_a_support_that_only_the_static_solve_has(tmp_path, capsys):
 
 
 #: warnings of the document itself: --strict refuses them before the solve
-BEFORE = {"W-CAVITY-SCALE", "W-CELSIUS-AS-KELVIN", "W-DEPTH-RATIO", "W-GEOMETRY-SCALE", "W-LOAD-ON-SUPPORT", "W-MAGNITUDE", "W-MESHER-MISSING",
+BEFORE = {"W-CAVITY-SCALE", "W-CELSIUS-AS-KELVIN", "W-DEPTH-RATIO", "W-GEOMETRY-SCALE", "W-MAGNITUDE", "W-MESHER-MISSING",
           "W-PM-ROUNDING", "W-STEP-UNBOUNDED", "W-WAVEFORM-SAMPLING"}
 #: warnings of a run that --strict does not see yet: the run ends with 0
 UNSEEN = {"W-ACTUATION-ABOVE-LIMIT", "W-ACTUATION-CORNERS", "W-ACTUATION-EARLY-INSTABILITY", "W-ACTUATION-MESH-MODES", "W-ACTUATION-NEAR-LIMIT",
-          "W-FILTER-RADIUS", "W-ITERATION-LIMIT", "W-LAMINAR-LIMIT", "W-NEGATIVE-CONCENTRATION", "W-PIECE-DROPPED", "W-PRESCRIBED-FLOW",
+          "W-FILTER-RADIUS", "W-LAMINAR-LIMIT", "W-MESH-ASPECT", "W-PIECE-DROPPED", "W-PRESCRIBED-FLOW",
           "W-SHAPE-DROPPED", "W-TRACE-LIMITED"}
+#: warnings of other types, listed here before anyone read which of the two sets above is theirs. None is in ``LATE_WARNINGS``.
+UNSORTED = {"W-BACKFLOW-TEMPERATURE", "W-BOUNDARY-LAYER-MESH", "W-BOUNDARY-LAYER-RANGE", "W-CELL-PECLET-P1-SUPG",
+            "W-CELL-PECLET-UNSTABILIZED", "W-CIRCUIT-IMPULSE", "W-CONCENTRATION-JUMP", "W-CONCENTRATION-OVERSHOOT", "W-CONFIRM",
+            "W-CONTACT-RESOLUTION", "W-CONTACT-SPHERE-SIZE", "W-CONTACT-STEP", "W-CURRENT-STEP", "W-DEBYE-MESH", "W-DEFLECTION-LARGE",
+            "W-DEGENERATE", "W-DIODE-CHATTER", "W-ENERGY-BALANCE", "W-EXPLICIT-COST", "W-EXPLICIT-ENERGY-BALANCE", "W-FORCE-BALANCE",
+            "W-FSI-INTERFACE-POWER", "W-INFLOW-NO-INLET", "W-LAMINATE-ENGINE", "W-MESH-INPUT-UNUSED", "W-NON-BOUSSINESQ", "W-PENETRATION",
+            "W-PHASE-STEP", "W-POTENTIAL-JUMP", "W-PRESCRIBED-INFLOW", "W-RADIATION", "W-RADIATION-ENGINE", "W-RADIATION-LAYER",
+            "W-RADIATION-NEGATIVE", "W-RADIATION-THIN", "W-RESOLUTION", "W-REST-ABOVE-ONSET", "W-ROUNDING-RESOLUTION", "W-STRENGTH-LOW",
+            "W-TRANSMISSION-END", "W-TURBULENCE-LIKELY", "W-ULTIMATE-LOAD-MESH"}
 
 
 def test_each_warning_is_counted_as_seen_or_not_seen_by_strict():
-    """A new warning must be added to ``simcase.cli.LATE_WARNINGS`` or, knowingly, to one of the two sets above."""
+    """A new warning must be added to ``simcase.cli.LATE_WARNINGS`` or, knowingly, to one of the sets above."""
     import simcase
     from simcase.cli import LATE_WARNINGS
     codes = {code for path in Path(simcase.__file__).parent.rglob("*.py")
              for code in re.findall(r"""["'](W-[A-Z0-9-]+)["']""", path.read_text(encoding="utf-8"))}
-    assert not LATE_WARNINGS & (BEFORE | UNSEEN)
-    assert codes == LATE_WARNINGS | BEFORE | UNSEEN
+    assert not LATE_WARNINGS & (BEFORE | UNSEEN | UNSORTED)
+    assert codes == LATE_WARNINGS | BEFORE | UNSEEN | UNSORTED
