@@ -137,7 +137,9 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   `TransientBuoyantFlowResult`: its last two levels continue BDF2, `time[0]` must be its last instant and the step
   is its `time_step`, so a run continued from a result equals an unbroken one bit for bit (check T7). The result
   must be of the same mesh and the same fluid: its `fluid_nodes` and its fluid parts (regions and nodes) are
-  compared, so a result of other fluid regions with the same counts is refused.
+  compared, so a result of other fluid regions with the same counts is refused. A steady result computed with other
+  mu or k than this run's (for example with temperature laws) is accepted and warned: the run starts from another
+  problem's state. Temperature laws themselves are for the steady engine only; this engine refuses them.
 - **Inputs in time.** `prescribed_velocity`, `traction` and `body_force_density` callbacks take (x, y, t);
   `prescribed_temperature` takes a constant or a callback (x, y, t) per tag (a dof index takes a constant);
   `heat_source_density` takes a callback (points (Q, 2), t). A callback in (x, y) where (x, y, t) is needed is

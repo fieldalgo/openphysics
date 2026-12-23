@@ -711,3 +711,37 @@ def test_the_result_says_what_temperature_agreement_is_with_a_law():
     assert 0 < result.temperature_agreement <= 1e-9
     doc = " ".join(bf.BuoyantFlowResult.__doc__.split())
     assert "temperature_agreement is 0" not in doc and "temperature_agreement is, as with constants" in doc
+
+
+def _transient_data(data, scales, **extra):
+    out = {k: v for k, v in data.items() if k not in ("prandtl_number", "dynamic_viscosity", "thermal_conductivity")}
+    out.update(dynamic_viscosity=scales["mu0"], thermal_conductivity=scales["k0"], time=np.array([0.0, 0.01]), **extra)
+    return out
+
+
+def test_the_transient_engine_refuses_a_law_as_steady_only():
+    from galerkin.transient_buoyant_flow import solve_transient_buoyant_flow
+    mesh, data, scales = vcases.cavity_data(8, 1e4, 0.05, t0=300.0, length_law=vcases.benchmark_law(vcases.AIR))
+    law = vcases.benchmark_law(vcases.AIR)
+    for name, value in (("dynamic_viscosity", law), ("thermal_conductivity", {"fluid": law})):
+        with pytest.raises(ValueError, match=f"{name}: temperature laws are for the steady engine only"):
+            solve_transient_buoyant_flow(mesh, **{**_transient_data(data, scales, initial_temperature=300.0),
+                                                  name: value})
+
+
+def test_the_transient_engine_warns_when_it_continues_a_steady_result_of_laws():
+    from galerkin.transient_buoyant_flow import solve_transient_buoyant_flow
+    mesh, data, scales = vcases.cavity_data(8, 1e4, 0.05, t0=300.0, viscosity=vcases.benchmark_law(vcases.AIR),
+                                            length_law=vcases.benchmark_law(vcases.AIR))
+    steady = solve_buoyant_flow(mesh, **data)
+    run = solve_transient_buoyant_flow(mesh, **_transient_data(data, scales, initial=steady))
+    noted = [w for w in run.warnings if w.startswith("initial: the steady result was computed with other properties")]
+    print(f"continued from laws: {noted}")
+    assert len(noted) == 1 and "dynamic_viscosity of region 'fluid'" in noted[0] and "steady engine only" in noted[0]
+    mesh, data, scales = vcases.cavity_data(8, 1e4, 0.05, t0=300.0, viscosity=1.85e-5,
+                                            conductivity=1.85e-5 * vcases.CP / vcases.PR,
+                                            length_law=vcases.benchmark_law(vcases.AIR))
+    steady = solve_buoyant_flow(mesh, **data)
+    scales.update(mu0=1.85e-5, k0=1.85e-5 * vcases.CP / vcases.PR)
+    run = solve_transient_buoyant_flow(mesh, **_transient_data(data, scales, initial=steady))
+    assert not any(w.startswith("initial:") for w in run.warnings)
