@@ -1231,6 +1231,7 @@
     "tests/simcase/test_studio_round22.py": 0.2,
     "tests/simcase/test_studio_run_kinds.py": 11.7,
     "tests/simcase/test_studio_run_route_kinds.py": 0.4,
+    "tests/simcase/test_studio_run_warnings.py": 18.0,
     "tests/simcase/test_studio_security.py": 1.8,
     "tests/simcase/test_studio_shape_limit.py": 3.4,
     "tests/simcase/test_studio_shell.py": 278.3,
