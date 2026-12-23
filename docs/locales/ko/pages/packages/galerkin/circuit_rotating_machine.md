@@ -6,7 +6,8 @@
 [2D 회전기](rotating_machine.md)의 것입니다. 미끄럼 원에서 만나는 두 메시, 선형 재료, 자석, 양쪽의 권선과 고체 도체로 이루어집니다.
 회로는 [2D 와전류와 회로의 결합](circuit_eddy_current.md)의 것입니다. 저항, 인덕터, 커패시터, 전원, 다이오드, 시각이 정해진 스위치를
 씁니다. 정류기를 단 발전기, 구형파로 전환하는 구동, 단락환에 저항과 인덕턴스가 있는 농형 회전자에 쓰십시오. 권선마다 저항 하나면
-충분할 때는 회전기 풀이기만으로 됩니다.
+충분할 때는 회전기 풀이기만으로 됩니다. 문서로는
+[`em.rotating_machine2d`의 `circuit` 블록](../simcase/em_rotating_machine2d.md#회로)을 씁니다.
 
 ```python
 import numpy as np
