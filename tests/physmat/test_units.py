@@ -929,9 +929,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # solve that is let go; a static state that has buckled on its own supports): 93 until then.
     # W-LARGE-STATIC-DEFORMATION of mechanics.rotating_modes3d (the static shape is outside the chosen form's range): 95 until
     # then. W-ITERATION-LIMIT of the topology kinds (an optimization that stopped before it converged): 96 until then.
-    assert len(codes) == 97
+    # W-LOAD-ON-SUPPORT of mechanics.shell_buckling3d (an edge force on a component that its support holds): 97 until then.
+    assert len(codes) == 98
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 37
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 38
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
