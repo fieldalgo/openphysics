@@ -925,6 +925,10 @@ As version 11 section 9 on the ten-node mesh, with these changes:
   model, 145 + 6.269 × 10⁻⁷ n² MB for n unknowns (the most compact body measured), is within the run's memory
   limit (about 113,000 unknowns at 8,192 MB); otherwise the iteration alone, and a system it does not solve is
   refused (section 15.6). The engine's factored bound of 76,000 unknowns does not apply on the CAD path.
+  Where PyAMG is installed on the server (`galerkin[amg]`), the iteration is preconditioned with one
+  smoothed-aggregation AMG V-cycle in place of the diagonal; which systems are iterated, the factorization and
+  its guard, and the acceptance of the result are the same. Since PyAMG is optional, the same document can be
+  solved on one server and refused on another: the refusal says which preconditioner was used.
 - **Loads not yet checked by the engine.** The engine's order 2 path was checked under thermal strain only;
   the pressure and force loads above are compared with an independent ten-node solve (track H) before their
   cases are wired.
@@ -935,6 +939,10 @@ The record keeps its kind and version (Q8). Only a study at 2 adds keys, so an o
 to the bit:
 
 - `mesh` gains `"element_order": 2` and `"quadratic_nodes"`, the number of edge nodes;
+- `solver`, after `mesh`, says what the elastic solve did: `{"preconditioner", "iterations", "factorized"}`, the
+  iteration's preconditioner (`"diagonal"` or `"amg"`, `null` when nothing was iterated), its iterations over
+  the solve's right-hand sides, and whether a factorization solved the system (galerkin's `solver_path` of its
+  elastic result). An order 1 record has no `solver`;
 - `values` are defined as at order 1, over every node of the ten-node mesh:
   - `reactions_n`: per support, the reaction summed over the held components of every vertex and edge node
     of its faces, each component counting for the first support in document order that holds it, as at
@@ -997,9 +1005,10 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   structure and 0.665 s for the own heat solve. The order 1 coefficients are unchanged. The memory limit and its refusals are version 12's.
 - **A system that is not solved.** Where the iteration is not accepted and a factorization would not fit the
   memory limit (section 15.4), the run is refused with `CAD_STRUCTURE` `reason` `unsolved`, `params`
-  `{"reason", "unknowns", "factor_mb", "limit_mb", "element_order"}` (`factor_mb` the factorization's model,
-  `limit_mb` the run's memory limit), and the advice to use a larger mesh size or
-  element order 1.
+  `{"reason", "unknowns", "factor_mb", "limit_mb", "preconditioner", "element_order"}` (`factor_mb` the
+  factorization's model, `limit_mb` the run's memory limit, `preconditioner` `"amg"` or `"diagonal"`), and the
+  advice to use a larger mesh size or element order 1; without PyAMG the message adds that installing it may
+  solve the system.
 - The estimate route answers with the order 2 counts (`element_order`, `quadratic_nodes`, `unknowns` and
   `limits.unknowns`); `quadratic_nodes` is then max(0, ⌈unknowns / 3 − N⌉), N the estimated nodes. Studio's study panel shows the ratio before a mesh and the unknowns after one; its
   estimate before a run does not show the order 2 counts yet.
