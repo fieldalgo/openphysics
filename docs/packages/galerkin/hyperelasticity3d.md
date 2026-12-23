@@ -8,7 +8,8 @@ New here? Start with the guided example: [First large deformation: a soft strip 
 deformation is too large for [linear elasticity](elasticity3d.md): rubber, silicone potting,
 gaskets, flexible substrates. It is galerkin's first geometrically nonlinear material.
 `solve_hyperelastic_3d` takes the same arguments and an optional `model`: compressible
-[Mooney–Rivlin or Ogden](#mooneyrivlin-and-ogden-models); its default is this Neo-Hookean law.
+[Mooney–Rivlin or Ogden](#mooneyrivlin-and-ogden-models), or
+[St. Venant–Kirchhoff](#st-venantkirchhoff-model-and-vertex-loads); its default is this Neo-Hookean law.
 
 ```python
 from galerkin.mesh3d import box_mesh
@@ -110,6 +111,42 @@ The material functions `neo_hookean_stress`, `mooney_rivlin_stress` and `ogden_s
 P and optionally `A = dP/dF` at given F, mu and lambda. Refused: `c01_fraction` outside [0, 1] or
 not finite, Ogden terms outside the rules above (ValueError); text, a positional `c01_fraction` or
 a `model` of another type (TypeError).
+
+## St. Venant–Kirchhoff model and vertex loads
+
+```python
+from galerkin.hyperelasticity3d import StVenantKirchhoff, solve_hyperelastic_3d
+result = solve_hyperelastic_3d(mesh, youngs_modulus=E, poisson_ratio=nu, prescribed_displacement=clamp,
+                               model=StVenantKirchhoff(), force={tip_vertex: (0.0, -10.0, 0.0)})
+```
+
+- **`StVenantKirchhoff()`**: `W = lambda/2 (tr E)^2 + mu E:E`, `S = lambda tr(E) I + 2 mu E`, `P = F S`,
+  with its consistent tangent `A_iJkL = delta_ik S_JL + lambda F_iJ F_kL + mu (F_iL F_kJ + (F F^T)_ik delta_JL)`.
+  The Green–Lagrange strain is formed from the displacement gradient `H = F - I` as `E = (H + H^T + H^T H)/2`,
+  never as `(F^T F - I)/2`, so a strain far below the rounding of F keeps its digits (a stiff solid at a strain of
+  1e-10 or less). The material function is `st_venant_kirchhoff_stress(H, mu, lambda)`; it takes H, not F. The law
+  is the linear material in S and E at every strain, so it is meant for large rotations with moderate strains: it
+  loses stability in strong compression (the uniaxial stress has a maximum near a stretch of 1/sqrt(3)).
+- **`force={vertex: (f_x, f_y, f_z)}`**: point forces in N at mesh vertices, dead loads multiplied by the load factor
+  like the others. Edge midpoints of a `QuadraticMesh3D` are refused: on ten-node tetrahedra a vertex force is a
+  point load at a corner, not the consistent load of a traction (whose corner shares are zero on P2 faces). The
+  3D fluid–structure coupling ([steady 3D FSI](fsi3d.md)) hands the fluid's forces to the solid this way.
+
+Validation (registered 2026-12-23 before the model was written; `tests/galerkin/test_hyperelastic_svk3d.py`, about
+1 s):
+
+| Check | Registered | Measured | Verdict |
+|---|---|---|---|
+| U1, homogeneous uniaxial stretch 1.2 of the unit cube on rollers, laterally free, P2 `box_mesh(1, 1, 1, 2, 2, 2)`; the lateral stretch from S22 = 0 by a scalar root | end reaction within 1e-10 of a S11 | 1.1e-15 | met |
+| U2, the tangent against central differences of P at four random H of size 0.2 | ≤ 1e-6 relative | 3.3e-11 | met |
+| U3, a cantilever `box_mesh(1, 0.5, 0.5, 4, 2, 2)` (P2) at a strain of 1e-6 against `solve_elasticity_3d` | displacement within 1e-3 relative | 2.3e-5 | met |
+| U-small, the stretch of U1 at a strain of 1e-10 | converges; reaction within 1e-6 of the linear E ε | 8.3e-8 | met |
+| U4, vertex forces equal to the consistent load of a uniform traction (linear tetrahedra) | displacement within 1e-12 relative | 0 (the same numbers) | met |
+
+Fault injections (each run once, patched in): the linear strain `(H + H^T)/2` in place of Green–Lagrange is caught
+by U1 (9.1 % off); lambda and mu exchanged are caught by U1 (38 %), U3 (27 %) and U-small (38 %). The strain formed
+as `(F^T F - I)/2` (not a registered fault) still passes U-small on this mesh (8.3e-8): its coordinates are exact
+binary fractions.
 
 ## Newton iteration
 
@@ -226,8 +263,8 @@ S8 hash comparison, a measurement outside the test suite).
   | 0.45 | −0.127 | −0.234 | −0.345 | −0.351 |
   | 0.49 | −0.052 | −0.123 | −0.337 | −0.347 |
 - Dead loads only; no follower pressure, contact, dynamics, thermal expansion, interfaces or
-  path following through limit points. The laws are compressible Neo-Hookean, Mooney–Rivlin and
-  Ogden with the volumetric terms above; there is no decoupled isochoric form, no other law
+  path following through limit points. The laws are compressible Neo-Hookean, Mooney–Rivlin,
+  Ogden with the volumetric terms above and St. Venant–Kirchhoff (unstable in strong compression); there is no decoupled isochoric form, no other law
   (Yeoh, Arruda–Boyce, Gent), no per-region model and no fitting of the constants to test data.
 - The `mechanics.hyperelasticity3d` document kind of simcase stays Neo-Hookean (no model key).
 - JAX and PyTorch values are refused (TypeError); there are no derivatives with respect to the inputs.

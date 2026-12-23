@@ -7,7 +7,8 @@
 `galerkin.hyperelasticity3d.solve_neo_hookean_3d`는 [선형 탄성](elasticity3d.md)으로 다루기에는 변형이 큰 고체의
 정적 평형을 풉니다. 고무, 실리콘 포팅, 가스킷, 유연 기판이 그런 예입니다. galerkin의 첫 기하 비선형 재료입니다.
 `solve_hyperelastic_3d`는 같은 인자에 선택 인자 `model`을 더 받습니다. 압축성
-[Mooney–Rivlin이나 Ogden](#mooneyrivlin과-ogden-모델)을 고를 수 있고, 기본값은 이 Neo-Hookean 법칙입니다.
+[Mooney–Rivlin이나 Ogden](#mooneyrivlin과-ogden-모델), 또는
+[St. Venant–Kirchhoff](#st-venantkirchhoff-모델과-꼭짓점-하중)를 고를 수 있고, 기본값은 이 Neo-Hookean 법칙입니다.
 
 ```python
 from galerkin.mesh3d import box_mesh
@@ -97,6 +98,40 @@ mu와 lambda는 선형 해법의 Lamé 상수이고, 모든 모델은 `F = I`에
 재료 함수 `neo_hookean_stress`, `mooney_rivlin_stress`, `ogden_stress`는 주어진 F, mu, lambda에서 W, P와 선택적으로
 `A = dP/dF`를 돌려줍니다. 거부: [0, 1] 밖이거나 유한하지 않은 `c01_fraction`, 위 규칙을 벗어난 Ogden 항(ValueError);
 문자열, 위치 인자로 준 `c01_fraction`, 다른 형의 `model`(TypeError).
+
+## St. Venant–Kirchhoff 모델과 꼭짓점 하중
+
+```python
+from galerkin.hyperelasticity3d import StVenantKirchhoff, solve_hyperelastic_3d
+result = solve_hyperelastic_3d(mesh, youngs_modulus=E, poisson_ratio=nu, prescribed_displacement=clamp,
+                               model=StVenantKirchhoff(), force={tip_vertex: (0.0, -10.0, 0.0)})
+```
+
+- **`StVenantKirchhoff()`**: `W = lambda/2 (tr E)^2 + mu E:E`, `S = lambda tr(E) I + 2 mu E`, `P = F S`이며, 일관
+  접선은 `A_iJkL = delta_ik S_JL + lambda F_iJ F_kL + mu (F_iL F_kJ + (F F^T)_ik delta_JL)`입니다. Green–Lagrange
+  변형률은 변위 기울기 `H = F - I`로 `E = (H + H^T + H^T H)/2`처럼 만들고, `(F^T F - I)/2`로는 만들지 않습니다. 그래서
+  F의 반올림보다 훨씬 작은 변형률(1e-10 이하 변형률의 강한 고체)도 자릿수를 잃지 않습니다. 재료 함수는
+  `st_venant_kirchhoff_stress(H, mu, lambda)`이며 F가 아니라 H를 받습니다. 이 법칙은 모든 변형률에서 S와 E에 대해
+  선형 재료이므로, 큰 회전과 중간 정도 변형률을 위한 것입니다. 강한 압축에서는 안정성을 잃습니다(일축 응력이 늘임비
+  1/sqrt(3) 근처에서 최대가 됩니다).
+- **`force={vertex: (f_x, f_y, f_z)}`**: 격자 꼭짓점의 점하중(N)으로, 다른 하중처럼 하중 계수를 곱하는 사하중입니다.
+  `QuadraticMesh3D`의 변 중점은 거부합니다. 10절점 사면체에서 꼭짓점 힘은 모서리의 점하중이며, 견인력의 일관
+  하중(P2 면에서는 모서리 몫이 0)이 아닙니다. 3D 유체–구조 연성([정상 3D FSI](fsi3d.md))이 유체의 힘을 이 방식으로
+  고체에 넘깁니다.
+
+검증(모델을 쓰기 전 2026-12-23에 등록; `tests/galerkin/test_hyperelastic_svk3d.py`, 약 1 s):
+
+| 검사 | 등록 기준 | 측정값 | 판정 |
+|---|---|---|---|
+| U1, 롤러 위 단위 정육면체의 균일 일축 늘임 1.2, 옆은 자유, P2 `box_mesh(1, 1, 1, 2, 2, 2)`; 옆 늘임비는 S22 = 0의 스칼라 근 | 끝 반력이 a S11의 1e-10 안 | 1.1e-15 | 충족 |
+| U2, 크기 0.2의 무작위 H 네 개에서 접선과 P의 중심 차분 | 상대 1e-6 이하 | 3.3e-11 | 충족 |
+| U3, 변형률 1e-6의 외팔보 `box_mesh(1, 0.5, 0.5, 4, 2, 2)`(P2)와 `solve_elasticity_3d` | 변위가 상대 1e-3 안 | 2.3e-5 | 충족 |
+| U-small, U1의 늘임을 변형률 1e-10으로 | 수렴; 반력이 선형 E ε의 1e-6 안 | 8.3e-8 | 충족 |
+| U4, 균일 견인력의 일관 하중과 같은 꼭짓점 힘(선형 사면체) | 변위가 상대 1e-12 안 | 0(같은 수) | 충족 |
+
+결함 주입(각각 한 번, 패치해서 실행): Green–Lagrange 대신 선형 변형률 `(H + H^T)/2`는 U1이 잡습니다(9.1 % 차이).
+lambda와 mu를 바꾸면 U1(38 %), U3(27 %), U-small(38 %)이 잡습니다. 변형률을 `(F^T F - I)/2`로 만들면(등록된 결함은
+아님) 이 격자에서는 U-small을 여전히 통과합니다(8.3e-8). 좌표가 정확한 이진 분수이기 때문입니다.
 
 ## Newton 반복
 
@@ -201,7 +236,7 @@ S5 측정값. MR P2에서 1.8에 못 미치는 세 쌍은 3–5단계의 세 번
   | 0.45 | −0.127 | −0.234 | −0.345 | −0.351 |
   | 0.49 | −0.052 | −0.123 | −0.337 | −0.347 |
 - 사하중만 받습니다. 종동 압력, 접촉, 동역학, 열팽창, 계면, 극한점을 지나는 경로 추적은 없습니다. 법칙은 위
-  체적 항을 쓰는 압축성 Neo-Hookean, Mooney–Rivlin, Ogden입니다. 등적 부분을 분리한 형식, 다른 법칙(Yeoh,
+  체적 항을 쓰는 압축성 Neo-Hookean, Mooney–Rivlin, Ogden과 St. Venant–Kirchhoff(강한 압축에서 불안정)입니다. 등적 부분을 분리한 형식, 다른 법칙(Yeoh,
   Arruda–Boyce, Gent), 영역별 모델, 시험 자료에 상수를 맞추는 기능은 없습니다.
 - simcase의 `mechanics.hyperelasticity3d` 문서 종류는 Neo-Hookean 그대로입니다(모델 키 없음).
 - JAX와 PyTorch 값은 거부합니다(TypeError). 입력에 대한 도함수는 없습니다.
