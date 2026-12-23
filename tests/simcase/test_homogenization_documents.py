@@ -282,6 +282,79 @@ def test_h4_equal_shear_moduli_give_hills_stiffness(plane):
     check_h6(r)
 
 
+# ----------------------------------------------------------------- the summary's labels, a far cell (after a review)
+
+LABELS = {
+    "fiber_composite": (["xx", "yy", "xy"], "mirrored_quarter", {
+        "elasticity_tensor": ("Pa", "cell", ["xx", "yy", "xy"]),
+        "displacement": ("m", "unit_strains_nodes", ["x", "y"]),
+        "stress": ("Pa", "unit_strains_triangles", ["xx", "yy", "xy"])}),
+    "via_sheet": (["x", "y"], "whole", {
+        "thermal_conductivity": ("W/(m K)", "cell", ["x", "y"]),
+        "temperature": ("K", "unit_gradients_nodes", None),
+        "heat_flux": ("W/m^2", "unit_gradients_triangles", ["x", "y"])}),
+    "layer_stack": (["xx", "yy", "zz", "yz", "xz", "xy"], "whole", {
+        "elasticity_tensor": ("Pa", "cell", ["xx", "yy", "zz", "yz", "xz", "xy"]),
+        "displacement": ("m", "unit_strains_nodes", ["x", "y", "z"]),
+        "stress": ("Pa", "unit_strains_tetrahedra", ["xx", "yy", "zz", "yz", "xz", "xy"])}),
+}
+
+
+@pytest.mark.parametrize("name", LABELS)
+def test_the_summary_names_the_components_the_cell_and_the_units(name):
+    order, cell, fields = LABELS[name]
+    s = solve(example(name)).summary()
+    assert (s["component_order"], s["cell"]) == (order, cell)
+    for key, (unit, location, components) in fields.items():
+        assert s["field_units"][key] == unit, key
+        assert s["field_locations"][key] == location, key
+        assert s["field_components"].get(key) == components, key
+
+
+def test_the_labels_are_the_components_the_numbers_belong_to():
+    """Layers along x: the soft direction is x, and the shear stiffnesses that contain it are the series ones."""
+    s = solve(cell2d(kind.HEAT_2D, layers(0), heat(K_LAYERS), 0.1)).summary()
+    k = {c: s["thermal_conductivity"][i]["values"][i] for i, c in enumerate(s["component_order"])}
+    series, parallel = 1 / sum(f / v for f, v in zip(FRACTIONS, K_LAYERS)), sum(f * v for f, v in
+                                                                               zip(FRACTIONS, K_LAYERS))
+    assert k == {"x": pytest.approx(series, rel=1e-10), "y": pytest.approx(parallel, rel=1e-10)}
+    s = solve(stack3d(kind.ELASTIC_3D, elastic(E_LAYERS, NU_LAYERS))).summary()                    # along z
+    c = {n: s["elasticity_tensor"][i]["values"][i] for i, n in enumerate(s["component_order"])}
+    mu = [e / (2 * (1 + nu)) for e, nu in zip(E_LAYERS, NU_LAYERS)]
+    series, parallel = 1 / sum(f / v for f, v in zip(FRACTIONS, mu)), sum(f * v for f, v in zip(FRACTIONS, mu))
+    assert (c["yz"], c["xz"], c["xy"]) == (pytest.approx(series, rel=1e-10), pytest.approx(series, rel=1e-10),
+                                           pytest.approx(parallel, rel=1e-10))
+
+
+def test_region_fractions_are_areas_not_triangle_counts():
+    half = {"name": "s1", "type": "rect", "x": 0, "y": 0, "w": 0.25, "h": 0.5, "material": "m1",
+            "element_size": "0.03 mm"}
+    regions = solve(cell2d(kind.HEAT_2D, [half], heat(K_LAYERS[:2]), 0.1, side=0.5, cell="mirrored_quarter")).summary()[
+        "regions"]
+    count = {r: v["triangles"] for r, v in regions.items()}
+    assert count["s1"] / sum(count.values()) > 0.6                               # the finer region has more triangles
+    assert regions["s1"]["fraction"] == pytest.approx(0.5, rel=1e-12)
+    assert regions["s1"]["area"]["value"] == pytest.approx(0.5e-6, rel=1e-12)
+
+
+def test_a_document_drawn_far_from_the_origin():
+    """The via sheet drawn 100 mm away (1,000 cells): its tensor is that of its own mesh moved back to the origin. The
+    drawing at the origin is not compared: the mesher gives it a slightly different mesh (4e-6 in the tensor)."""
+    from galerkin.homogenization import homogenize_conductivity
+    from galerkin.mesh import Mesh
+    d = example("via_sheet")
+    c = d["geometry"]["components"]["cell"]
+    c["domain"] = {"xmin": 100000, "xmax": 100100, "ymin": -100000, "ymax": -99900}
+    c["features"][0].update(cx=100050, cy=-99950)
+    r = solve(d)
+    m = r.mesh
+    k = {n: SI["via_sheet"]["thermal_conductivity"][r.region_materials[n]] for n in m.region_names}
+    back = homogenize_conductivity(Mesh(m.nodes - [0.1, -0.1], m.triangles, {}, {}, m.regions, m.region_names),
+                                   thermal_conductivity=k)
+    print("moved document", rel(r.tensor, back.thermal_conductivity))
+    assert rel(r.tensor, back.thermal_conductivity) <= 1e-9
+
+
 # ----------------------------------------------------------------------------- C3
 
 def _set(d, path, value):

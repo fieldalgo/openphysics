@@ -77,7 +77,8 @@ small stiffness or conductivity. The full cell may have 500,000 unknowns in 2D a
 - `thermal_conductivity`, `temperature` (one fluctuation per unit gradient) and `heat_flux` per element.
 
 `summary.json` adds the tensor by rows, `component_order`, the cell's size, each region's material and fraction, and
-`relative_asymmetry` (rounding only).
+`relative_asymmetry`, max |C − Cᵀ| / max |C|. The exact tensor is symmetric, so this shows rounding: it is below
+1e-12 in the checks below and grows with a very large contrast between the materials (1.2e-5 was seen at 1e10:1).
 
 ## Validation
 
