@@ -401,6 +401,8 @@ def pytest_collection_modifyitems(session, config, items):
         keep = [item for item in items if plan[_unit(config, _test_id(item, root))] == part - 1]
         kept = {id(item) for item in keep}
         drop += [item for item in items if id(item) not in kept]
+        # a share of a runner may hold only the rest of a split file whose tests are all listed, so no test
+        config._openphysics_nothing_left = not keep and config.getoption("--processes") > 1 and collected != "collected tests"
         total, items[:] = len(items), keep
         seconds, split = config._openphysics_seconds, config._openphysics_split
         mine = sorted(unit for unit, index in plan.items() if index == part - 1)
@@ -472,6 +474,8 @@ def _cad_calls(config):
 def pytest_sessionfinish(session, exitstatus):
     if _cad_calls(session.config) and exitstatus in (0, 5):
         session.exitstatus = 1
+    elif exitstatus == 5 and getattr(session.config, "_openphysics_nothing_left", False):
+        session.exitstatus = 0
 
 
 def pytest_runtest_logreport(report):
