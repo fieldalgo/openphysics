@@ -22,6 +22,7 @@
   "tests/simcase/test_studio_cad_adapter3.py",
   "tests/simcase/test_studio_cad_amounts.py",
   "tests/simcase/test_studio_cad_angle_refusal.py",
+  "tests/simcase/test_studio_cad_assembly_file_text.py",
   "tests/simcase/test_studio_cad_assembly_runs.py",
   "tests/simcase/test_studio_cad_bonded_stress.py",
   "tests/simcase/test_studio_cad_boundary_sag.py",

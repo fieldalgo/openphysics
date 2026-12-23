@@ -647,7 +647,7 @@ fn main() {
 /// (sample.rs). Each such step then ends with its own answer before the server stops the request. Every entry
 /// point that replays a document calls it (`every_replaying_entry_point_sets_the_request_s_limits`).
 fn limit_request(started: std::time::Instant, doc: &document::Document) {
-    let text: usize = doc.files.iter().map(|f| f.text.len()).sum();
+    let text = doc.file_text_bytes();
     let limit_s = step::request_limit_s(text);
     defeature::set_time_limit(started, limit_s);
     analytic::set_time_limit(started, limit_s);
@@ -689,6 +689,28 @@ mod tests {
     /// bounds its own work by the server's limit (a defeature's removal, an import's second read, a sampling
     /// again) otherwise gets its own fixed budget, and the server cuts the request off with no reason given (the
     /// STEP export did, after an import of 25 s).
+    /// An assembly keeps its file texts in its part definitions: the request's limit counts them as the server's
+    /// time limit does (cad_replay.py `_file_text_bytes`), each file entry once, so both stop the same request at the
+    /// same time.
+    #[test]
+    fn an_assembly_s_limit_counts_every_part_definition_s_text() {
+        let file = |id: &str, text: &str| {
+            serde_json::json!({"id": id, "name": "a.step", "sha256": "0".repeat(64), "bytes": text.len(), "text": text})
+        };
+        let part = |id: &str, text: &str| {
+            serde_json::json!({"id": id, "name": "P", "next_id": 4, "files": [file("file1", text)], "workplanes": [],
+                               "commands": []})
+        };
+        let doc: crate::document::Document = serde_json::from_value(serde_json::json!({
+            "format": "openphysics-cad", "version": 16, "kind": "assembly", "name": "A", "unit": "mm", "next_id": 9,
+            "parts": [part("partdef1", "ISO-10303-21;\n\u{d55c}"), part("partdef5", "ISO-10303-21;\n")],
+            "instances": [], "constraints": [], "materials": [], "bodies": [], "interfaces": [], "conditions": [],
+            "studies": []}))
+        .expect("an assembly");
+        // 14 + 3 (one Hangul character in UTF-8) and 14 bytes
+        assert_eq!(doc.file_text_bytes(), 31);
+    }
+
     #[test]
     fn every_replaying_entry_point_sets_the_request_s_limits() {
         let source = include_str!("replay.rs");

@@ -1206,6 +1206,9 @@ function validateAssembly(doc,grammar){
   catch(e){if(e instanceof CadDocumentError)fail(e.code,q+e.path,e.message,e.params);throw e;}
   if(!facts.has(part.id))facts.set(part.id,bodyFacts(syn,grammar));
  });
+ // version 7 section 3's 10 MiB holds for the document: every part definition's files together
+ const texts=doc.parts.flatMap(p=>p.files).reduce((sum,f)=>sum+f.bytes,0);
+ if(texts>CAD_FILE_LIMIT)fail('CAD_IMPORT','/files',`The STEP files hold ${texts} bytes, more than ${CAD_FILE_LIMIT}.`,{reason:'size',bytes:texts,limit:CAD_FILE_LIMIT});
  list(doc.instances,'/instances',ANY).forEach((x,i)=>{
   const q='/instances/'+i;shape(x,q,['id','part'],['name','placement']);text(x.id,q+'/id');
   if(x.id.length>CAD_INSTANCE_ID_LIMIT)fail('CAD_SCHEMA',q+'/id',`An instance ID is 1 to ${CAD_INSTANCE_ID_LIMIT} characters.`);
@@ -1418,7 +1421,10 @@ export const CAD_DOCUMENT_LIMIT=131072;
  * last word: number spellings can differ by a few bytes between JavaScript and Python.
  */
 export function documentBytes(doc){
- const textless=Array.isArray(doc.files)?{...doc,files:doc.files.map(f=>{if(f===null||typeof f!=='object')return f;const {text,...rest}=f;return rest;})}:doc;
+ const bare=files=>Array.isArray(files)?files.map(f=>{if(f===null||typeof f!=='object')return f;const {text,...rest}=f;return rest;}):files;
+ let textless=Array.isArray(doc.files)?{...doc,files:bare(doc.files)}:doc;
+ // an assembly's part definitions hold files of their own (version 13 section 1)
+ if(Array.isArray(doc.parts))textless={...textless,parts:doc.parts.map(p=>p!==null&&typeof p==='object'&&Array.isArray(p.files)?{...p,files:bare(p.files)}:p)};
  return new TextEncoder().encode(JSON.stringify(textless)).length;
 }
 function checkDocumentSize(doc){
