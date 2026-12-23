@@ -976,6 +976,18 @@
    "places": ["api"],
    "description": {"en": "Heat flux per unit temperature difference between the two sides of a contact.", "ko": "접촉면 양쪽의 단위 온도 차당 전달 열유속."}
   },
+  "electrical_contact_conductance": {
+   "dimension": {"M": -1, "L": -4, "T": 3, "I": 2},
+   "unit": "S/m^2",
+   "menu": ["S/m^2", "S/cm^2"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["api"],
+   "hint": false,
+   "description": {"en": "Current density per unit potential difference between the two sides of a contact, the inverse of its specific contact resistance.", "ko": "접촉면 양쪽의 단위 전위차당 전류 밀도. 비접촉 저항의 역수."}
+  },
   "contact_heat_rate": {
    "dimension": {"M": 1, "L": 2, "T": -3},
    "unit": "W",

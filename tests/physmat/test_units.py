@@ -1400,8 +1400,9 @@ PLASTIC_MODELS_MENUS = {
                     ("Pa", "kPa", "MPa", "GPa", "psi", "ksi")),
     **dict.fromkeys(("back_stress_recovery", "isotropic_saturation_rate"), ("1",)),
     **dict.fromkeys(("friction_angle", "dilation_angle"), ("deg", "rad"))}
-# The registry addition of galerkin.thermoelectric3d: an api input and a result, in no document.
-THERMOELECTRIC_MENUS = {"seebeck_coefficient": ("V/K", "mV/K", "uV/K")}
+# The registry additions of galerkin.thermoelectric3d, in no document: api inputs, the first a result as well.
+THERMOELECTRIC_MENUS = {"seebeck_coefficient": ("V/K", "mV/K", "uV/K"),
+                        "electrical_contact_conductance": ("S/m^2", "S/cm^2")}
 #: the outputs of simcase's piezoelectric.modes3d documents: the coupling of a resonance/antiresonance pair and the
 #: modal assurance criterion of its shapes
 PIEZO_MODES_DOCUMENT_OUTPUT_ONLY = {"electromechanical_coupling_factor": "1", "modal_assurance_criterion": "1"}
@@ -2184,9 +2185,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin's Chaboche and Drucker-Prager solvers take eight new quantities: 597 and 783 until then.
     for name in PLASTIC_MODELS_MENUS:
         assert units.quantity(name).places == (("api", "result") if name == "cohesion" else ("api",)), name
-    # galerkin.thermoelectric3d takes the Seebeck coefficient: 605 and 791 until then.
+    # galerkin.thermoelectric3d takes the Seebeck coefficient and the electrical contact conductance: 605 and
+    # 791 until then.
     assert units.quantity("seebeck_coefficient").places == ("api", "result")
-    assert len(units._ENTRIES) == 606 and len(names) == 792
+    assert units.quantity("electrical_contact_conductance").places == ("api",)
+    assert len(units._ENTRIES) == 607 and len(names) == 793
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
