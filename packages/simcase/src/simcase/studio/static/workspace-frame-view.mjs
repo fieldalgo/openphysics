@@ -120,15 +120,17 @@ export function createFrameView(ctx){
   render();
  }
  let saved=new Set();   // the runs that a session file holds: the opened ones, and those of a session saved here
- const unsaved=()=>records.filter(r=>!saved.has(r)).length;
- /** Asked before another frame takes the place of runs that no file holds; false: the open frame stays. */
+ let written=null;      // the document that a file holds: the opened one, or the one last saved here (Undo comes back to it)
+ const unsaved=()=>records.filter(r=>!saved.has(r)).length,edited=()=>doc!==written;
+ /** Asked before another frame takes the place of runs or edits that no file holds; false: the open frame stays. */
  function mayReplace(){
-  const count=doc?unsaved():0;if(!count||globalThis.confirm(words('replace_runs',{title:shownTitle(),count})))return true;
+  const count=doc?unsaved():0;if(!doc||(!count&&!edited()))return true;
+  if(globalThis.confirm(words(!count?'replace_edits':edited()?'replace_both':'replace_runs',{title:shownTitle(),count})))return true;
   const kept=shownTitle();say(()=>words('kept',{title:kept}));render();return false;
  }
  let opened=0;   // the number of the open document: a run started under an earlier one belongs to that one
  function open(next,{asTitle=null,runs=[],text=null}={}){
-  entryOf(next);opened++;doc=JSON.parse(JSON.stringify(next));source=text;title=asTitle||doc.name||'';records=runs.slice();saved=new Set(records);past=[];future=[];viewed=records.length?records.length-1:null;
+  entryOf(next);opened++;doc=JSON.parse(JSON.stringify(next));written=doc;source=text;title=asTitle||doc.name||'';records=runs.slice();saved=new Set(records);past=[];future=[];viewed=records.length?records.length-1:null;
   show=viewed===null?'model':records[viewed].kind===STATIC?'deformed':'mode';mode=0;scale=null;visible=true;ctx.onShow?.();selection='document';probe=null;ctx.ui.page='Model';check();render();
  }
  // the documents before and after the one shown, for Undo and Redo; opening another document starts them again
@@ -176,8 +178,8 @@ export function createFrameView(ctx){
  async function cancel(){if(running?.id){try{await ctx.request(`/api/frame/runs/${encodeURIComponent(running.id)}/cancel`,{});}catch(e){say(e.message);}}}
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
  const slug=t=>String(t||'frame').toLowerCase().replace(/\.json$/,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'frame';
- function saveDocument(){const name=`${slug(title||UNTITLED)}.json`;download(savedText(doc,source),name);say(()=>words('saved',{name}));}
- function saveSession(){try{const text=writeFrameSession(doc,records,source),name=sessionFileName(title||UNTITLED);download(text,name);saved=new Set(records);say(()=>words('saved',{name}));render();}catch(e){say(e.message);}}
+ function saveDocument(){const name=`${slug(title||UNTITLED)}.json`;download(savedText(doc,source),name);written=doc;say(()=>words('saved',{name}));ctx.onState?.();}
+ function saveSession(){try{const text=writeFrameSession(doc,records,source),name=sessionFileName(title||UNTITLED);download(text,name);saved=new Set(records);written=doc;say(()=>words('saved',{name}));render();}catch(e){say(e.message);}}
  async function openFile(file,asSession){
   try{const text=await file.text(),tree=JSON.parse(text);
    if(asSession){const s=readFrameSession(tree);if(!mayReplace())return;open(s.document,{asTitle:file.name,runs:s.runs,text:s.source});}
@@ -482,7 +484,7 @@ export function createFrameView(ctx){
   renderPage,run,setLanguage,mayReplace,undo,redo,canUndo:()=>past.length>0,canRedo:()=>future.length>0,
   /** File › Save on this page: the session when there are runs, else the document */
   save:()=>{if(records.length)saveSession();else saveDocument();},
-  saveState:()=>words(!doc?'state_empty':!records.length?'state_document':unsaved()?'state_unsaved':'state_saved',{count:unsaved()}),
+  saveState:()=>words(!doc?'state_empty':unsaved()?'state_unsaved':edited()?'state_edited':records.length?'state_saved':'state_document',{count:unsaved()}),
   document:()=>doc,records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
   sessionText:()=>writeFrameSession(doc,records,source),documentText:()=>savedText(doc,source),
  };
