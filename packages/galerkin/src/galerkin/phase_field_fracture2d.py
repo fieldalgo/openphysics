@@ -37,6 +37,7 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
+from scipy.sparse import csgraph
 
 from ._mechanics_kernels import PLANES, constitutive as _constitutive, lame as _lame
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
@@ -74,9 +75,16 @@ ACTIVE_SET_BAND = 1e-12
 #: the residual stiffness, k sum(area psi+) / sum(area (g psi+ + psi-)): 1 in every separated case measured (k 1e-6
 #: and 1e-3), at most 0.05 in valid ones (a closed crack in compression, a crack mouth on the loaded side)
 SEPARATION_SHARE = 0.5
-#: a length scale above this multiple of the body's size warns (a unit slip such as mm for m is a factor 1000; a
-#: homogeneous bar of half a length scale, as in the closed-form checks, is a valid body)
-LENGTH_SCALE_WARNING = 10.0
+#: a length scale above this fraction of the body's size warns: the damage band no longer fits, and a crack's
+#: surface energy falls to about size / (2 l) of Gc (0.50, 0.17, 0.055 Gc at l = 1, 3, 9 times the body); a
+#: uniform state that does not localise is not affected
+LENGTH_SCALE_WARNING = 0.25
+#: the elements whose damage driving force (1 - d) psi+ is at least this fraction of the largest are the ones a
+#: crack starts from; any of them longer than RESOLUTION_LIMIT * l warns after a step (a coarse crack tip carries
+#: a larger load, up to 34 % at 2 l, before any damage reaches 0.5)
+DRIVING_SHARE = 0.5
+#: a node at or above this damage cuts the body into pieces for the separation check of each piece
+PIECE_DAMAGE = 0.99
 #: active-set sweeps of one damage subproblem
 ACTIVE_SET_SWEEPS = 100
 #: sweeps from the previous damage before the interior-point start
@@ -530,7 +538,12 @@ def _solve_u(body, u, d, s, load, fixed, values, rtol):
         if norm <= rtol * scale or norm <= floor:
             return u, state
         k = body.elastic(u, d, tangent=True)["matrix"][free][:, free]
-        step = _spd_solve(k, -residual[free])
+        try:
+            step = _spd_solve(k, -residual[free])
+        except RuntimeError as exc:      # SuperLU: an exactly singular factor
+            raise _Failure(f"the displacement matrix is singular ({exc}): with residual_stiffness "
+                           f"{body.k:g} a fully broken band carries no stiffness; use a residual_stiffness above "
+                           "0") from None
         energy = state["energy"] - s * float(load @ u)
         alpha = 1.0
         while True:
@@ -667,6 +680,64 @@ def _solve_d(body, psi_p, d_start, lower, fixed_nodes, fixed_values):
     return d
 
 
+def _components(n, cells, keep):
+    """Connected components of the nodes joined by the cells in `keep` (a bool per cell): (count, label (n,))."""
+    sel = cells[keep]
+    k = cells.shape[1]
+    rows = np.repeat(sel, k, axis=1).ravel()
+    cols = np.tile(sel, (1, k)).ravel()
+    graph = sp.csr_matrix((np.ones(len(rows)), (rows, cols)), shape=(n, n))
+    return csgraph.connected_components(graph, directed=False)
+
+
+def pieces_held_by_broken_nodes(cells, damage, supported):
+    """Pieces of a body cut by its broken nodes (damage >= PIECE_DAMAGE): (cells (E, k) node indices, damage (N,),
+    supported (N,) bool, the nodes with a prescribed displacement) -> list of (piece_nodes, piece_cells, band_cells),
+    one per connected set of unbroken nodes (joined by cells with no broken node) that holds no supported node.
+    band_cells are the cells with a broken node that touch the piece and the cells of broken nodes only that are
+    joined to them through broken nodes (the band that holds the piece)."""
+    n = len(damage)
+    broken = damage >= PIECE_DAMAGE
+    if not broken.any():
+        return []
+    has_broken = broken[cells].any(axis=1)
+    all_broken = broken[cells].all(axis=1)
+    _, label = _components(n, cells, ~has_broken)
+    label = np.where(broken, -1, label)
+    _, band_label = _components(n, cells, has_broken)       # broken nodes joined through cells that hold one
+    out = []
+    for c in np.unique(label[label >= 0]):
+        members = label == c
+        if supported[members].any():
+            continue
+        touching = members[cells].any(axis=1)
+        edge = touching & has_broken
+        groups = np.unique(band_label[cells[edge]][broken[cells[edge]]])
+        inner = all_broken & np.isin(band_label[cells[:, 0]], groups)
+        out.append((np.flatnonzero(members), np.flatnonzero(touching & ~has_broken), np.flatnonzero(edge | inner)))
+    return out
+
+
+def _separated_piece(body, d, state, fixed, load):
+    """(nodes, share) of a piece under a traction held only through broken nodes whose residual stiffness carries more
+    than SEPARATION_SHARE of the energy of the piece and its band (k psi+ of the band over that energy; with k = 0 any
+    such piece), else None."""
+    supported = np.zeros(len(body.p), dtype=bool)
+    supported[np.asarray(fixed, dtype=int) // 2] = True
+    loaded = np.abs(load.reshape(-1, 2)).sum(axis=1) > 0
+    density = body.degradation(d) * state["psi_p"] + state["psi_m"]
+    for nodes, cells, band in pieces_held_by_broken_nodes(body.t, d, supported):
+        if not loaded[nodes].any():
+            continue
+        if body.k == 0:
+            return len(nodes), 1.0
+        energy = float(body.area[cells] @ density[cells] + body.area[band] @ density[band])
+        share = body.k * float(body.area[band] @ state["psi_p"][band]) / energy if energy > 0 else 0.0
+        if share > SEPARATION_SHARE:
+            return len(nodes), share
+    return None
+
+
 def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane, critical_energy_release_rate,
                                   length_scale, prescribed_displacement, load_factors, model="AT2", split="none",
                                   traction=None, prescribed_damage=None, initial_damage=None,
@@ -731,8 +802,10 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
     body = _Body(mesh, e, nu, plane, split, gc, ell, model, k)
     size = float(np.ptp(mesh.nodes, axis=0).max())
     if ell > LENGTH_SCALE_WARNING * size:
-        warnings.warn(f"length_scale {ell:g} m is {ell / size:.3g} times the body ({size:g} m across): check its "
-                      "unit (lengths are in m); the damage band is about 2 to 4 l wide", UserWarning, stacklevel=2)
+        warnings.warn(f"length_scale {ell:g} m is {ell / size:.3g} times the body ({size:g} m across): the damage "
+                      "band (about 2 to 4 l wide) does not fit, and a crack's surface energy falls to about "
+                      f"size / (2 l) of Gc above l = size / 2; check the unit (lengths are in m); a uniform state "
+                      "that does not localise is not affected", UserWarning, stacklevel=2)
     if start is not None:
         for node, value in held.items():
             if start[node] > value:
@@ -845,7 +918,28 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
                 "crack through the body (prescribe a displacement instead)", step_index=step,
                 load_factor=s_done, displacement=u.reshape(-1, 2).copy(), damage=d.copy(),
                 iterate_damage=d_k.copy())
+        piece = _separated_piece(body, d_k, state, fixed, load) if s != 0 and load.any() else None
+        if piece is not None:
+            nodes, share = piece
+            raise PhaseFieldConvergenceError(
+                f"load step {step} (factor {s:g}): a piece of {nodes} node(s) separated under the traction: it is "
+                f"held only through broken nodes (d >= {PIECE_DAMAGE:g}), "
+                + (f"whose residual stiffness carries {share:.3g} of the energy of the piece and its band"
+                   if k > 0 else "and residual_stiffness 0 leaves nothing to hold it")
+                + "; a traction cannot follow a crack through the body (prescribe a displacement instead)", step_index=step, load_factor=s_done, displacement=u.reshape(-1, 2).copy(),
+                damage=d.copy(), iterate_damage=d_k.copy())
         u, d, s_done = u_k, d_k, float(s)
+        driving = (1.0 - d[body.t].mean(axis=1)) * state["psi_p"]
+        top = float(driving.max()) if driving.size else 0.0
+        if top > 0:
+            tip = driving >= DRIVING_SHARE * top
+            coarse = int(np.count_nonzero(tip & (body.h > RESOLUTION_LIMIT * ell)))
+            if coarse:
+                warnings.warn(f"load factor {s:g}: {coarse} of the {int(tip.sum())} triangle(s) with the largest "
+                              f"damage driving force (1 - d) psi+ are longer than {RESOLUTION_LIMIT:g} length_scale "
+                              f"(largest {float(body.h[tip].max() / ell):.3g} l): a crack starting there carries a "
+                              "larger load than on a fine mesh; refine the mesh where the crack starts",
+                              PhaseFieldResolutionWarning, stacklevel=2)
         reaction = np.where(fixed_mask, state["force"] - s * load, 0.0)
         external = np.where(fixed_mask, state["force"], s * load)
         work += 0.5 * float((external + prev_ext) @ (u - (history["u"][-1].ravel() if history["u"] else 0.0)))

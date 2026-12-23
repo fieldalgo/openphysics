@@ -99,15 +99,21 @@ node (h_e the longest edge).
   a node in no triangle, a part of the body free to move rigidly (a translation or the rotation not held by
   `prescribed_displacement`), and **a mesh too coarse for l**: no triangle with a longest edge of at most l/2
   (`RESOLUTION_LIMIT`).
-- `UserWarning` when l is more than 10 times the body's size (`LENGTH_SCALE_WARNING`): a unit slip such as mm for
-  m; a homogeneous bar of half a length scale is a valid body.
-- `PhaseFieldResolutionWarning` after a step in which a triangle with d ≥ 0.5 at a node is longer than l/2: the
-  band is not resolved there.
+- `UserWarning` when l is more than a quarter of the body's largest extent (`LENGTH_SCALE_WARNING` 0.25): the
+  damage band no longer fits, and a crack's surface energy falls to about size / (2 l) of Gc (0.50, 0.17 and
+  0.055 Gc at l = 1, 3 and 9 times the body in an independent 3D check); a unit slip such as mm for m is the
+  extreme case. A uniform state that does not localise, such as the closed-form bars of G1, is not affected.
+- `PhaseFieldResolutionWarning` after a step (1) in which a triangle with d ≥ 0.5 at a node is longer than l/2: the
+  band is not resolved there; or (2) in which any of the triangles whose damage driving force (1 − d̄) ψ⁺ is at
+  least half the largest (`DRIVING_SHARE`) is longer than l/2: a crack would start in a coarse region, which
+  carries a larger load before any damage reaches 0.5 (in an independent 3D check of a notched strip, AT1: 0.601
+  of the reference load with l/4 at the tip, 0.685 with l, 0.804 with 2 l). The second warns at the first loaded
+  step; a uniform body with a coarse region warns from the start, since its crack can start anywhere.
 - `PhaseFieldConvergenceError` when a converged step under a traction has separated: the residual stiffness
   carries more than half of the strain energy, k Σ area ψ⁺ / Σ area (g ψ⁺ + ψ⁻) > 0.5 (`SEPARATION_SHARE`), so k
   alone carries the load. The share was 1 in every separated case measured (k = 1e-6 and 1e-3) and at most 0.05
   in valid ones (a closed crack in compression with either split, a crack mouth on the loaded edge). With k = 0 a
-  separated body has no solution and the displacement Newton step fails instead. A fully broken band keeps only
+  separated body has no solution: the piece check or the singular-matrix error below stops it. A fully broken band keeps only
   what the split keeps: with `"volumetric-deviatoric"` only volumetric compression, so a through-cracked plate
   with free sides cannot pass a compressive traction across it and the displacement Newton step fails (with the
   sides held in x it converges and the reaction equals the traction); the error then says how many nodes are
@@ -116,6 +122,14 @@ node (h_e the longest edge).
   plate). A traction cannot follow a crack through the body; prescribe a displacement there. Without a traction
   nothing is checked: a through crack opened by a prescribed displacement, or a large rigid motion, converges.
   The converged steps before it are kept in the error.
+- `PhaseFieldConvergenceError` also when a piece is cut off: the nodes with d ≥ 0.99 (`PIECE_DAMAGE`) cut the
+  body into pieces, and a piece with no prescribed displacement component, under a traction, whose band (the
+  broken triangles that touch it and those joined to them through broken nodes) carries more than
+  `SEPARATION_SHARE` of the energy of the piece and its band in the residual stiffness, k Σ ψ⁺, has separated even
+  when another load stores more energy elsewhere (the body-wide share above then misses it). With k = 0 such a piece
+  always stops. A piece with any prescribed component counts as held.
+- `PhaseFieldConvergenceError` when the displacement matrix is singular (with k = 0 a fully broken band carries no
+  stiffness): the message names `residual_stiffness`, and the converged steps are kept.
 - TypeError: a mesh that is not a `galerkin.mesh.Mesh`, text quantities, JAX and PyTorch values.
 
 ## Validation
