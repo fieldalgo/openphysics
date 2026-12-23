@@ -10,7 +10,8 @@ under the motion:
   rest of the mesh must be parallel to the velocity (|v_hat . n| <= 1e-9); faces on the domain boundary are
   exempt (the body runs through the boundary).
 - ``Rotation(regions, axis_point, axis_direction, angular_velocity)``: v(x) = Omega a_hat x (x - x0) (rad/s),
-  for a body of revolution about that axis. A facet of a surface of revolution has |v_hat . n| up to l_F/(2r) on a
+  for a body of revolution about that axis. Its faces on the domain boundary are checked too: a body cut by the
+  boundary (half a cylinder on a symmetry plane through the axis) is refused. A facet of a surface of revolution has |v_hat . n| up to l_F/(2r) on a
   regular polygon prism and up to about l_F/(sqrt(3) r) on a triangle inscribed in a sphere (l_F the face's longest
   side, r the distance from the axis), so a face is accepted when max over its vertices |v . n| <= Omega l_F, i.e.
   |v_hat . n| <= 2 l_F/(2r), and in any case while |v_hat . n| <= 0.3 at its vertices off the axis (so a coarse cube,
@@ -83,9 +84,9 @@ def _vector(value, name):
     return v.astype(float)
 
 
-def _interface(mesh: Mesh3D, mask: np.ndarray):
-    """Faces between the tetrahedra of ``mask`` and the others (domain-boundary faces are not included):
-    (F, 3) node triples, wound with the outward normal of the masked side."""
+def _interface(mesh: Mesh3D, mask: np.ndarray, boundary=False):
+    """Faces between the tetrahedra of ``mask`` and the others, with ``boundary`` also the body's faces on the domain
+    boundary: (F, 3) node triples, wound with the outward normal of the masked side."""
     inside = np.flatnonzero(mask)
     if not len(inside):
         return np.zeros((0, 3), dtype=int)
@@ -102,6 +103,9 @@ def _interface(mesh: Mesh3D, mask: np.ndarray):
     k_own = (key_own[:, 0].astype(np.int64) * n + key_own[:, 1]) * n + key_own[:, 2]
     outside_keys = np.unique(k_every[~mask[owner]])
     hit = np.isin(k_own, outside_keys)
+    if boundary:
+        keys, counts = np.unique(k_every, return_counts=True)
+        hit = hit | np.isin(k_own, keys[counts == 1])
     faces, apex = own[hit], opposite[hit]
     p = mesh.nodes
     normal = np.cross(p[faces[:, 1]] - p[faces[:, 0]], p[faces[:, 2]] - p[faces[:, 0]])
@@ -159,6 +163,8 @@ def check_motion(mesh: Mesh3D, motion, sigma: np.ndarray) -> Motion:
                                  "(a sliding contact with a conductor at rest or with another motion is not "
                                  "supported): put them in the same motion entry or separate them by air")
         x = p[mesh.tets[mask]]                                      # (n, 4, 3)
+        if isinstance(m, Rotation):
+            faces = _interface(mesh, mask, boundary=True)           # a rotating body's cut faces are checked too
         if isinstance(m, Translation):
             v = _vector(m.velocity, f"motion[{k}].velocity")
             vel[mask] = v
@@ -351,3 +357,67 @@ def body_quantities(space: EdgeSpace3D, sigma: np.ndarray, motion: Motion, a: np
             arm = xq[sel] - origins[b]
             torque[b] += factor * np.einsum("t,tdk->dk", q[sel], np.cross(arm[:, :, None], JxB[sel], axis=1))
     return loss, force, torque, loss_all
+
+
+def flux_wall_exits(mesh: Mesh3D, motion: Motion, wall_faces: np.ndarray, tolerance=TRANSLATION_TOLERANCE):
+    """Faces of a moving body on flux walls that the motion crosses (|v_hat . n| > tolerance at the face):
+    (count, the largest |v_hat . n|). A flux wall there pins the tangential A where the conductor carries its field
+    out, and a thin layer forms; a natural boundary (n x H = 0) does not."""
+    if not len(wall_faces) or not motion.moving.any():
+        return 0, 0.0
+    n = mesh.num_nodes
+    wf = np.sort(np.asarray(wall_faces, dtype=int), axis=1)
+    wkey = (wf[:, 0].astype(np.int64) * n + wf[:, 1]) * n + wf[:, 2]
+    t = np.flatnonzero(motion.moving)
+    own = mesh.tets[t][:, _FACES].reshape(-1, 3)
+    key = np.sort(own, axis=1)
+    k = (key[:, 0].astype(np.int64) * n + key[:, 1]) * n + key[:, 2]
+    on = np.isin(k, wkey)
+    if not on.any():
+        return 0, 0.0
+    faces = own[on]
+    tet_of = np.repeat(t, 4)[on]
+    p = mesh.nodes[faces]
+    normal = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    normal /= np.linalg.norm(normal, axis=1)[:, None]
+    v = motion.vertex_velocity[tet_of].mean(axis=1)
+    speed = np.linalg.norm(v, axis=1)
+    safe = np.where(speed > 0, speed, 1.0)
+    c = np.where(speed > 0, np.abs(np.einsum("fd,fd->f", normal, v)) / safe, 0.0)
+    return int(np.count_nonzero(c > tolerance)), float(c.max(initial=0.0))
+
+
+def skin_cells(mesh: Mesh3D, sigma: np.ndarray, mu: np.ndarray, motion: Motion, omega: float) -> float:
+    """The smallest number of cells per estimated skin layer in the moving conductors. The layer is the smaller of
+    sqrt(2/(omega mu sigma)) (omega > 0) and the motional layer sqrt(L 2/(mu sigma |v|)), L the body's extent along v
+    (a rotation: the body's largest extent); a cell is a tetrahedron's longest edge. inf at rest."""
+    t = np.flatnonzero(motion.moving)
+    if not len(t):
+        return float("inf")
+    x = mesh.nodes[mesh.tets[t]]
+    h = np.max(np.linalg.norm(x[:, [0, 0, 0, 1, 1, 2]] - x[:, [1, 2, 3, 2, 3, 3]], axis=2), axis=1)
+    speed = np.linalg.norm(motion.vertex_velocity[t], axis=2).max(axis=1)
+    depth = np.full(len(t), np.inf)
+    if omega > 0:
+        depth = np.sqrt(2.0 / (omega * mu[t] * sigma[t]))
+    for b in np.unique(motion.body[t]):
+        sel = motion.body[t] == b
+        v = motion.vertex_velocity[t[sel]].reshape(-1, 3)
+        vmax = float(np.linalg.norm(v, axis=1).max())
+        if vmax == 0:
+            continue
+        pts = mesh.nodes[np.unique(mesh.tets[t[sel]])]
+        mean_v = v.mean(axis=0)
+        if np.linalg.norm(mean_v) > 1e-9 * vmax:                    # a translation: the extent along v
+            L = float(np.ptp(pts @ (mean_v / np.linalg.norm(mean_v))))
+        else:                                                       # a rotation: the body's largest extent
+            L = float(np.max(np.ptp(pts, axis=0)))
+        moving_speed = np.where(speed[sel] > 0, speed[sel], np.inf)
+        layer = np.sqrt(L * 2.0 / (mu[t[sel]] * sigma[t[sel]] * moving_speed))
+        depth[sel] = np.minimum(depth[sel], layer)
+    return float(np.min(depth / h))
+
+
+class MovingConductorBoundaryWarning(UserWarning):
+    """A moving conductor crosses a flux wall (a natural boundary is the condition there), or its skin layer has
+    fewer than two cells."""
