@@ -86,6 +86,10 @@ of the interface carry no interface traction of their own; the bodies hold them.
   part that is cracked off completely and pressed on the other one needs supports against sliding. Newton can
   reach such a state from far below the separation, by turning the part away; the step is then halved, as after a divergence. When the
   separation itself is reached, the step ends in `CohesiveConvergenceError` with `separated` true. Support both parts to go on past it.
+- Dissipation control needs a point that softens. When the halved steps stop just below the next onset, its first iteration
+  therefore lets the points nearest to their damage surface soften. When every softening point has separated, the response is elastic again and
+  displacement control takes over until the next onset. Before 2026-12-23 both cases were left to a singular system of equations whose solution was rounding
+  error: on coarse meshes whether the step converged, and to which state, depended on the processor and on the step size.
 - The residual may also be accepted at four rounding units of the summed force magnitudes: after a complete separation the remaining
   force can be too small for a relative tolerance.
 - `on_step(done, count)`, when given, is called after each converged step, to show progress or to cancel. It changes no result. What it raises ends
