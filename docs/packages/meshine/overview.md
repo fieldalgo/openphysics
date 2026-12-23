@@ -151,6 +151,38 @@ cocircular vertices it chooses the diagonal with the smaller pair of node
 indices. This costs additional time and can change the final mesh. Compare
 results using the same option and input vertex order on both platforms.
 
+## Paired sides
+
+`generate(domain, names, periodic=[("left", "right"), ("bottom", "top")])` gives the two sides of each pair the same
+nodes, one side's moved onto the other's, as a periodic cell needs. A pair is two boundary names, as `boundary_names`
+gives them. Along a side parallel to an axis the coordinates are equal doubles; on a slanted side they agree to rounding.
+
+- **How.** A vertex that only one side has is put on the other first. After that each split of a side splits its partner
+  in the same round, at the moved point. Smoothing moves no boundary node, so the sides match at the end.
+- **What fits.** Both sides are straight, unbroken, parallel and of equal length, and each is in one pair. Anything else
+  is a `MeshInputError` naming the sides, before the first round. `None`, the default, gives the same mesh as before the
+  option existed.
+- **It does not compare regions.** A region that touches one side only is meshed, and its outline is put on the other
+  side as nodes. Whether the material may change there is for the caller to judge.
+- **Vertices closer than 3e-8 of the domain's diagonal** along the side are taken as one, at the first side's place.
+- **Small angles.** The [rules below](#small-input-angles) treat a vertex and its image together. Like the plain
+  mesher, this is measured to finish, not proved.
+
+Registered before the implementation (2026-12-23), on 64 cells of simcase's homogenization documents (18 of them do not
+pair by themselves) and 200 generated ones, whose seed was fixed before any was meshed:
+
+| Check | Threshold | Measured |
+| --- | --- | --- |
+| all finish and pair; difference between partners | 0 | 264 of 264; 0 |
+| smallest angle | 28°, or that of the mesh without pairs | 28.004° |
+| triangles, against the mesh without pairs | ≤ 1.5 times | at most 1.11, median 1.002 |
+| areas of straight regions; nodes on their circle | ≤ 1e-12 | 3.5e-16; 7e-16 |
+| time, against the mesh without pairs, four cells at size 0.01 | ≤ 2 times | 0.81 to 0.99 |
+
+After those results, 480 inputs with corners below 60° on both sides were tried. The first version did not finish 14 of
+the first 120; the two causes were corrected, and all 480 finish. There the paired mesh had up to 2.85 times the
+triangles of the plain one, because the small elements at a sharp corner are repeated on the opposite side.
+
 ## Small input angles
 
 Ruppert's termination argument needs every angle between two input segments to
@@ -297,6 +329,7 @@ raise `ValueError` naming the function, the argument and its range:
 | `generate` | `size_factor` | finite, `> 0` |
 | `generate` | `max_rounds`, `max_points` | an integer `>= 1` |
 | `generate` | `smooth` | an integer `>= 0` |
+| `generate` | `periodic` | `None`, or pairs of different boundary names |
 
 `min_angle` of 34 or more keeps its message, and an unknown `candidate_order` its
 own. A loop with fewer than 3 vertices or not of 2 coordinates is still the
