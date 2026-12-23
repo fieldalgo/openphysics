@@ -7,7 +7,8 @@ Registered before the code (2026-12-23), never loosened:
 - L2: at one frequency ``W-LAMINATION-THICK`` is silent at d/delta = 0.99 and raised at 1.01, before the solve.
 - L3: in time, a settled sine is silent at 0.95 and raised at 1.05; its factor at 3.11 is the one of L2, <= 1e-2.
 - L4: the factor of a triangular flux density against its series, 200 steps per period, <= 1e-2.
-- L5: a sheet thicker than its region is wide is refused in both kinds.
+- L5: a sheet thicker than its region is wide is told in both kinds (registered as a refusal; a warning since the review of
+  2026-12-23, because sheets stacked along the depth can be).
 - L6: no array changes; a Steinmetz law and the shipped documents raise nothing.
 - H1-H3: a conducting core, kW/m^3 and W/kg, the largest flux density and the constant properties.
 The coefficients are invented numbers, not those of a product.
@@ -144,10 +145,48 @@ def test_l4_a_triangle_against_its_series(ratio):
 
 
 @pytest.mark.parametrize("transient", [False, True])
-def test_l5_a_sheet_thicker_than_its_region(transient):
+def test_l5_a_sheet_thicker_than_its_region(transient, tmp_path):
     doc = with_core({"core": {**BERTOTTI, "thickness": "0.35 m"}})
-    got = refusal(in_time(doc, 1000, steps=20) if transient else doc)
-    assert got[:2] == ("E-DOMAIN", WHERE) and "only 0.002 m wide" in got[2] and "check its unit" in got[2]
+    doc = in_time(doc, 1000, steps=20) if transient else doc
+    messages = [d["message"] for d in of_run(doc)]
+    assert len(messages) == 2 and sum("only 0.002 m wide" in m and "check its unit" in m for m in messages) == 1
+    # sheets stacked along the depth of a narrow leg are a model like any other: 2.1 mm of a poor conductor in 2 mm
+    law = {**BERTOTTI, "thickness": "2.1 mm", "electrical_conductivity": "1e4 S/m"}
+    doc["physics"]["field"]["core_loss"]["regions"]["core"] = law
+    (found,) = of_run(doc)
+    assert "only 0.002 m wide" in found["message"]
+    law["thickness"] = {"value": "2.1 mm", "accept": {CODE: "stacked along the depth"}}
+    (found,) = of_run(doc)
+    assert found["acknowledged"] == "stacked along the depth"
+
+
+def test_l3_a_waveform_is_not_told_the_limit_of_one_sine():
+    """100 Hz with a 40th harmonic of 5 %: 'fits below 414 Hz' would sound as if 100 Hz were fine (review LD-1)."""
+    doc = in_time(sheet(math.sqrt(100 / 413.6), frequency=100.0), 100, steps=400)
+    at = np.linspace(0, 0.03, 1201)
+    wave = 300 * (np.sin(200 * math.pi * at) + 0.05 * np.sin(8000 * math.pi * at))
+    for name, sign in (("a", 1), ("b", -1)):
+        doc["physics"]["field"]["conductors"][name]["current"] = {
+            "waveform": "table", "time": {"unit": "s", "values": at.tolist()},
+            "values": {"unit": "A", "values": (sign * wave).tolist()}}
+    doc["materials"]["copper"]["electrical_conductivity"] = "1e5 S/m"
+    doc["physics"]["field"]["core_loss"]["period"] = "0.01 s"
+    (found,) = of_run(doc)
+    n = np.array([1.0, 40.0])
+    exact = (n ** 2 * [1, 0.0025]).sum() / (n ** 2 * [1, 0.0025] * skin_factor(np.sqrt(n / 4.136))).sum()
+    print(f"LD-1: {excess(found['message']):.4g} against {exact:.4g}")
+    assert abs(excess(found["message"]) / exact - 1) <= 1e-2
+    assert "harmonics that carry loss all lie below about 413.6 Hz" in found["message"]
+    assert "The law fits below" not in found["message"]
+
+
+def test_a_relative_permeability_of_one_is_said():
+    doc = sheet(5.0)
+    assert not [line for line in solve(doc).log if "nonmagnetic" in line]
+    del doc["materials"]["steel"]["relative_permeability"]
+    r = solve(doc)
+    assert [line for line in r.log if line.startswith("core: relative_permeability is 1")]
+    assert "nonmagnetic metal" in r.summary()["core_loss"]["skin_depth_of_the_sheets"]
 
 
 def test_l6_the_loss_is_the_law_unchanged_and_steinmetz_is_silent():
