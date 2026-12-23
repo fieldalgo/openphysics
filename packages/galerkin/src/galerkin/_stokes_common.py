@@ -77,7 +77,8 @@ class Stokes:
         if components != 1:
             raise ValueError("the mesh must be connected")
         self.mesh, self.t = mesh, t
-        self.factors, self.last_matrix, self.defect, self.estimate = [], None, None, None     # of the last solve, see error()
+        self.factors, self.last_matrix = [], None                                    # of the last solve, see error()
+        self.defect = self.estimate = self.terms = None
         self.space = _p2.space(mesh)
         n1, n2 = len(p), self.space.size
         self.n1, self.n2 = n1, n2
@@ -330,7 +331,7 @@ class Stokes:
                                  + rounded_mesh_hint(flux, self.swept(u)))
         A, B = (self.A if matrix is None else matrix), self.B
         self.factors.clear()                                 # the last solve's, before the next are computed
-        self.defect = self.estimate = None
+        self.defect = self.estimate = self.terms = None
         load = self.load if load is None else load
         rhs_u = (load - A @ u)[free]
         rhs_p = -(B @ u)
@@ -348,23 +349,31 @@ class Stokes:
         if self.estimate is None and self.factors:
             estimate = self.factors[-1].error(self.defect)
             if estimate is not None:
-                du = np.zeros(2 * self.n2)
-                du[self.free] = estimate[0]
-                self.estimate = du, estimate[1]
+                self.estimate = self._everywhere(estimate)
         return self.estimate
+
+    def _everywhere(self, estimate):
+        du = np.zeros(2 * self.n2)
+        du[self.free] = estimate[0]
+        return du, estimate[1]
+
+    def errors(self):
+        """``error`` and the samples of the rounding of the same state ([] without an estimate)."""
+        first = self.error()
+        return [] if first is None else [first, *map(self._everywhere, self.factors[-1].samples(self.terms))]
 
     @property
     def at_rest(self):
         """Whether the last solve accepted its answer as a fluid at rest."""
         return bool(self.factors) and self.factors[-1].at_rest
 
-    def pressure_error(self, solver, u, pressure, reaction=None, viscosity=None, stacklevel=3):
+    def pressure_error(self, solver, u, pressure, reaction=None, viscosity=None, stacklevel=2):
         """The estimated pressure error at the nodes (read-only) or None, after the warning it may call for.
         ``viscosity`` is mu at the quadrature points where it is not the element's."""
-        estimate = self.error()
-        if estimate is None:
+        errors = self.errors()
+        if not errors:
             return None
-        du, dp = estimate
+        pressures = [dp for _du, dp in errors]
         cells = self.space.cells
         local = np.stack([u[:self.n2][cells], u[self.n2:][cells]], axis=-1)
         if viscosity is None:             # the strain is linear in the element, so its largest entries are at the vertices
@@ -373,18 +382,17 @@ class Stokes:
             corners = self.gradients
         gradient = np.einsum("tqid,tic->tqcd", corners, local)
         scales = _pressure_error.element_scales(local, gradient, self.mu if viscosity is None else viscosity)
-        found = _pressure_error.findings(pressure, dp, self.t, self.mesh.nodes, self.weights.sum(axis=1), *scales,
+        found = _pressure_error.findings(pressure, pressures, self.t, self.mesh.nodes, self.weights.sum(axis=1), *scales,
                                          *_pressure_error.regions_of(self.mesh, len(self.t)))
         forces = []
         if self.axisymmetric and reaction is not None:
-            wrong = self.last_matrix @ du + self.B.T @ dp
             size = self.axial_reactions(abs(self.last_matrix) @ np.abs(u) + abs(self.B.T) @ np.abs(pressure)
                                         + np.abs(self.load))                          # the terms a reaction is left of
-            errors = self.axial_reactions(wrong)
-            forces = [(f"reaction_force[{str(tag)!r}]", value, errors[tag], size[tag])
+            wrong = [self.axial_reactions(self.last_matrix @ du + self.B.T @ dp) for du, dp in errors]
+            forces = [(f"reaction_force[{str(tag)!r}]", value, max((w[tag] for w in wrong), key=abs), size[tag])
                       for tag, value in self.axial_reactions(reaction).items()]
         _pressure_error.warn(solver, found, _pressure_error.uncertain_forces(forces), stacklevel=stacklevel + 1)
-        return readonly_copy(dp)
+        return readonly_copy(_pressure_error.largest(pressures))
 
     def enclosed(self):
         """Whether the velocity is prescribed on every exterior edge (nodes and midpoint): no natural

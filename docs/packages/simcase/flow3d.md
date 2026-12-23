@@ -227,7 +227,7 @@ estimate of the solve's memory and time; a larger document runs here, with Pytho
 `flow.stokes3d-result-v1` or `flow.navier_stokes3d-result-v1`, field layout `flow3d-taylor-hood-p2p1-v1`:
 `node_coordinates` (N, 3), `tetrahedra` (M, 4), `tetrahedron_regions` (M,), `edges` (E, 2), `velocity`
 (N + E, 3) m/s at the vertices then the edge midpoints, `pressure` (N,) Pa at the vertices, `pressure_error_estimate` (N,) Pa, its estimated error
-([error of the pressure](../galerkin/stokes.md#error-of-the-pressure); 5 % of the file). The summary gives its largest value, with the warning
+([error of the pressure](../galerkin/stokes.md#error-of-the-pressure); saved only with the warning). The summary gives its largest value, with the warning
 `W-PRESSURE-UNCERTAIN` when that is too large,
 the outward volumetric flow rate through each named boundary (m³/s), the viscous dissipation (W), the range of
 the wall shear stress magnitude on each prescribed-velocity boundary, the pressure range and its gauge (zero
