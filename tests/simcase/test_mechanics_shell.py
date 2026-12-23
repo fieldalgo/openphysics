@@ -439,7 +439,8 @@ def ball(xmin, xmax, *, radius="1 m", unit="m", half=3.14159265359, held="left")
 
 @pytest.mark.parametrize("xmin,xmax,key,number", [
     (0.5, 3.1415926535, "xmax", "3.14159265359"), (0.5, 3.14159265, "xmax", "3.14159265359"),
-    (0.5, 3.14, "xmax", "3.14159265359"), (1e-9, 2.5, "xmin", "0"), (0.006, 2.5, "xmin", "0")])
+    (0.5, 3.1407, "xmax", "3.14159265359"), (1e-9, 2.5, "xmin", "0"), (0.0009, 2.5, "xmin", "0"),
+    (0.5, 3.1416, "xmax", "3.14159265359"), (0.5, 4, "xmax", "3.14159265359"), (-0.001, 2.5, "xmin", "0")])
 def test_pole_a_sphere_that_stops_just_short_of_its_pole_is_refused(xmin, xmax, key, number):
     """Post hoc (an independent review of the seam): 3.1415926535 was solved with 730 times the right deflection."""
     err = _refusal(lambda: Document.from_dict(ball(xmin, xmax)).validate())
@@ -448,9 +449,9 @@ def test_pole_a_sphere_that_stops_just_short_of_its_pole_is_refused(xmin, xmax, 
 
 def test_pole_the_numbers_told_join_it_and_a_hole_on_purpose_changes_little():
     whole = run(Document.from_dict(ball(0.5, 3.14159265359)), verbose=False)
-    hole = run(Document.from_dict(ball(0.5, 3.135)), verbose=False)
+    hole = run(Document.from_dict(ball(0.5, 3.14)), verbose=False)
     assert len(whole.mesh.nodes) == 8 * 12 + 1 and len(hole.mesh.nodes) == 9 * 12
-    assert hole.peak() == pytest.approx(whole.peak(), rel=1e-2)
+    assert hole.peak() == pytest.approx(whole.peak(), rel=1e-3)
     top = run(Document.from_dict(ball(0, 2.5, held="right")), verbose=False)
     assert len(top.mesh.nodes) == 8 * 12 + 1
 
