@@ -1195,28 +1195,39 @@ def _initial(problem, given, what):
 def undetermined_levels(names, reactions, anchored):
     """What fixes nothing in a steady problem: ``[(kind, {species: weight}), ...]``, empty when every level is set.
 
-    ``reactions`` is a sequence of ``(stoichiometry {species: nu}, reversible)`` (volume and surface reactions
-    alike); ``anchored`` the species that a boundary holds: a prescribed concentration or a mass transfer with
-    k_m > 0. An advective outflow does not count: with zero diffusive flux on every edge without a condition, a
+    ``reactions`` is a sequence of ``(stoichiometry {species: nu}, reversible)`` or ``(stoichiometry, reversible,
+    forward_orders, reverse_orders)`` (volume and surface reactions alike; orders ``{species: order}``, ``None`` for
+    the default |nu| of the reactants or products); ``anchored`` the species that a boundary holds: a prescribed
+    concentration or a mass transfer with k_m > 0. An advective outflow does not count: with zero diffusive flux on every edge without a condition, a
     constant solves the homogeneous problem at any velocity, because the entering fluid brings the unknown level
     with it (independent re-check, 2026-12-23). Two cases are found:
 
-    - ``"no sink"``: a species that is not anchored and that no reaction consumes (nu < 0, or nu > 0 in a
-      reversible reaction). Whatever enters it or is produced has nowhere to go: no steady state exists, and a
-      solve drifts to an arbitrary level.
+    - ``"no sink"``: a species that is not anchored and that no reaction consumes at a rate that depends on it
+      (nu < 0 with a forward order > 0 in it, or nu > 0 in a reversible reaction with a reverse order > 0 in it).
+      Whatever enters it or is produced has nowhere to go: no steady state exists, and a solve drifts to an
+      arbitrary level. A consumption of order 0 in the species proceeds at a fixed rate whatever its level, so it
+      does not hold one: balanced against a source, every level is a root (independent review, 2026-12-23).
     - ``"conserved"``: a combination sum w_i c_i of species that are not anchored, with sum_i w_i nu_ij = 0 for
       every reaction j. Reactions do not change it and no boundary sets it, so its level is free (closed A <=> B
       is ``{A: 1, B: 1}``)."""
     out = []
     free = [n for n in names if n not in anchored]
+    reactions = [tuple(r) + (None, None) if len(r) == 2 else tuple(r) for r in reactions]
+
+    def order(orders, nu, n, side):
+        if orders is None:                                   # the default: |nu| of the reactants (or products)
+            return abs(nu.get(n, 0)) if side * nu.get(n, 0) > 0 else 0
+        return orders.get(n, 0)
     for n in free:
-        consumed = any(nu.get(n, 0) < 0 or (nu.get(n, 0) > 0 and reversible) for nu, reversible in reactions)
+        consumed = any((nu.get(n, 0) < 0 and order(fwd, nu, n, -1) > 0)
+                       or (nu.get(n, 0) > 0 and reversible and order(rev, nu, n, 1) > 0)
+                       for nu, reversible, fwd, rev in reactions)
         if not consumed:
             out.append(("no sink", {n: 1.0}))
     sinkless = {n for _, combo in out for n in combo}
     rest = [n for n in free if n not in sinkless]
     if rest:
-        M = np.array([[float(nu.get(n, 0)) for n in rest] for nu, _ in reactions]).reshape(len(reactions), len(rest))
+        M = np.array([[float(r[0].get(n, 0)) for n in rest] for r in reactions]).reshape(len(reactions), len(rest))
         _, sv, vt = np.linalg.svd(M) if M.size else (None, np.zeros(0), np.eye(len(rest)))
         rank = int(np.sum(sv > 1e-12 * max(1.0, float(sv.max(initial=0.0)))))
         for w in vt[rank:]:
@@ -1233,7 +1244,8 @@ def level_text(found):
         if kind == "no sink":
             (n,), = [tuple(combo)]
             lines.append(f"species {n!r} has no sink: no prescribed concentration, no mass transfer with k_m > 0 and no "
-                         "reaction that consumes it, so a steady state does not exist")
+                         "reaction that consumes it at a rate of order > 0 in it (a consumption of order 0 does not "
+                         "hold a level), so a steady state does not exist or its level is not determined")
         else:
             text = ""
             for k, (n, v) in enumerate(combo.items()):
@@ -1255,7 +1267,10 @@ def _steady_anchored(problem):
 
 def _steady_reactions(problem):
     rxs = list(problem.reactions) + [r for rs in problem.surface.values() for r in rs]
-    return [({n: float(v) for n, v in zip(problem.names, r.nu) if v}, r.reverse is not None) for r in rxs]
+    def orders(a):
+        return {n: float(o) for n, o in zip(problem.names, a) if o}
+    return [({n: float(v) for n, v in zip(problem.names, r.nu) if v}, r.reverse is not None, orders(r.a), orders(r.b))
+            for r in rxs]
 
 
 def _steady_start(problem):

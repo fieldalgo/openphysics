@@ -388,7 +388,8 @@ def _check_steady_levels(doc, h, p, path, species, volume, surface):
     anchored = {nm for per in (p.get("prescribed_concentration") or {}).values() for nm in per}
     anchored |= {nm for per in (p.get("mass_transfer") or {}).values() for nm, m in per.items()
                  if float(m["mass_transfer_coefficient"]) > 0}
-    reactions = [(dict(r["stoichiometry"]), "reverse" in r) for r in volume + [x for v in surface.values() for x in v]]
+    reactions = [(dict(r["stoichiometry"]), "reverse" in r, r.get("forward_orders"), r.get("reverse_orders"))
+                 for r in volume + [x for v in surface.values() for x in v]]
     found = undetermined_levels(species, reactions, anchored)
     if found:
         first = next(iter(found[0][1]))
