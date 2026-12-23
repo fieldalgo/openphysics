@@ -98,8 +98,12 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   rounding level of its terms says so in its error. As in the steady engine, the floor accepts only a stalled
   iteration and never ends a falling one: a step converges when its residual in the rows' own scale reaches
   `newton_tolerance`, and stops at rounding (`stopped_at_rounding`, per step) when the floored one is there, every
-  group still above `newton_tolerance` in its own scale is within 4 eps of its terms' absolute size (the floored norm
-  alone admits 100 eps), and the own one has stalled. A step whose 10th solve leaves the floored norm at the
+  group still above `newton_tolerance` in its own scale is within 1 eps of its terms' absolute size (the floored norm
+  alone admits 100 eps; a stalled residual is 0.1 to 0.3 eps), and the own one has stalled. With 4 eps, the air
+  square heated through a wall by the flux k dT / L (dT 3e-12 K, Ra 1e5, dt 100 s, 6 × 6) stopped step 1 at 2.7 eps
+  of its terms, 1.0 off the run at 0 K; with 1 eps it takes 5 solves and is 5.4e-2 off. Over water, oil and air,
+  flux and side heating, Ra 1e3 and 1e5, 1e-8, 1e-10 and 3e-12 K and dt 1, 10 and 100 s (6 steps), the only
+  rounding stops above 1 eps were at 3e-12 K. A step whose 10th solve leaves the floored norm at the
   tolerance but the own one still falling clearly gets up to 5 more solves; still falling then, it is refused as
   unconverged, as at 0 K. Before, "no solve left" made it a rounding stop: Ra 1e5 without SUPG, 2e-7 K at 300 K,
   dt 10 s, 6 × 6, step 1 was 2.6e-4 off the 0 K run, without a warning; it now takes 12 solves and is 1.2e-7 off. With 1e-6 K at 300 K (Ra 1e5, 4 × 4, 4 steps) u is 4.1e-8 off
