@@ -64,6 +64,7 @@ _SURFACE_TENSION_FORCES = ("laplace_beltrami", "balanced")
 _REDISTANCE_WHEN = ("always", "gradient")
 _CLOSEST_BAND = 3.0               # p2_closest: dofs within 3 eps of the contour
 _CLOSEST_ITERATIONS = 8
+_BLEND_DECADES = 2.0              # p2_closest: the quality range over which d_P2 blends into the polygon distance
 _GRADIENT_RANGE = 0.2             # redistance_when="gradient": redistance when max | |grad phi| - 1 | in band > this
 _NORMAL_FLOOR = 1e-8              # relative to the median |grad phi| in the band
 _NEWTON_JACOBIANS = ("exact", "reused")
@@ -421,12 +422,18 @@ def _closest_p2(space, phi, band):
     rn = np.linalg.norm(r, axis=1)
     gn = np.maximum(np.linalg.norm(g, axis=1), np.finfo(float).tiny)
     tangential = np.abs(r[:, 0]*g[:, 1] - r[:, 1]*g[:, 0])/np.maximum(rn*gn, np.finfo(float).tiny)
-    good = (np.abs(f) <= 1e-10*space.h) & ((rn <= 1e-12) | (tangential <= 1e-8)) \
-        & (np.linalg.norm(p - p0, axis=1) <= space.h) & np.all(np.isfinite(p), axis=1)
+    # the quality q (<= 1: the registered acceptance) and a blend weight continuous in it: d_P2 for q <= 1, the polygon
+    # distance for q >= 100, log-linear between (stage 3 amendment 3), so the field is continuous in its input
+    tang_ratio = np.where(rn <= 1e-12, 0.0, tangential/1e-8)
+    q = np.maximum.reduce([np.abs(f)/(1e-10*space.h), tang_ratio, np.linalg.norm(p - p0, axis=1)/space.h])
+    finite = np.all(np.isfinite(p), axis=1) & np.isfinite(q)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        w = np.where(finite, np.clip(np.log10(np.maximum(q, 1.0))/_BLEND_DECADES, 0.0, 1.0), 1.0)
     if INJECT["closest_fallback_all"]:
-        good[:] = False
-    dist[sel[good]] = rn[good]
-    return dist, int(np.count_nonzero(~good))
+        w[:] = 1.0
+    rn = np.where(finite, rn, 0.0)
+    dist[sel] = (1 - w)*rn + w*dist[sel]
+    return dist, int(np.count_nonzero(w > 0))
 
 
 def _needs_redistancing(space, phi):
@@ -541,9 +548,10 @@ def advect_level_set(mesh, *, time, advection_velocity, initial_level_set, reini
     each redistancing, restore the initial inside area by a constant shift. redistancing: "geometric" (every dof gets
     the signed distance; the default) or "interface_preserving" (the dofs of the sub-triangles that the zero contour
     cuts keep their values, so redistancing leaves the contour and the area unchanged) or "p2_closest" (the
-    distance to the zero curve of the P2 field itself, by closest-point Newton for dofs within 3 eps of the contour,
-    with the cut sub-triangles kept as in "interface_preserving"; a dof falls back to the polygon distance when Newton
-    does not converge, and the result counts those). redistance_when: "always" (the default) or "gradient", which
+    distance to the zero curve of the P2 field itself, by closest-point Newton for dofs within 3 eps of the contour;
+    where Newton misses its tolerances by up to a factor 100 the distance blends log-linearly into the polygon
+    distance, and beyond that it is the polygon distance, so the field stays continuous; the result counts the dofs
+    that blend). redistance_when: "always" (the default) or "gradient", which
     skips a redistancing while max | |grad phi| - 1 | over the band |phi| < eps stays at or below 0.2.
     """
     _refuse(time=time, advection_velocity=advection_velocity, initial_level_set=initial_level_set)
