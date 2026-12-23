@@ -469,3 +469,28 @@ def test_large_prescribed_and_rigid_motions_are_not_a_separation():
                                           prescribed_displacement={("left", 0): 1.08 * 4e-3, ("left", 1): 0.0,
                                                                    ("right", 0): 1.08 * 4e-3})
     assert np.allclose(moved.displacement[:, 0], 1.08 * 4e-3, rtol=1e-12) and moved.damage.max() == 0
+
+
+@pytest.mark.parametrize("split", ["volumetric-deviatoric", "spectral"])
+def test_a_closed_through_crack_in_compression_carries_the_traction(split):
+    """A laterally confined plate with a through crack, compressed by a traction: the closed crack carries the
+    load (the reaction equals it) and the residual stiffness carries almost none of the energy: no separation."""
+    mesh, base, size = _through_cracked_plate()
+    r = solve_phase_field_fracture_2d(mesh, split=split, traction={"top": (0.0, -7.53e7)},
+                                      prescribed_displacement={("bottom", 1): 0.0, ("left", 0): 0.0,
+                                                               ("right", 0): 0.0}, **base)
+    reaction = r.reaction_force_per_depth_history[-1][mesh.boundary["bottom"], 1].sum()
+    assert reaction == pytest.approx(7.53e7 * size, rel=1e-9)
+
+
+@pytest.mark.parametrize("traction", [1e5, 1e6])
+def test_a_crack_mouth_on_the_loaded_side_is_not_a_separation(traction):
+    """An edge crack whose mouth nodes lie on the edge that carries a small traction: the body is intact around
+    the crack, so the step converges (the topological check took the broken mouth nodes for a separated part)."""
+    mesh, base, size = _through_cracked_plate()
+    ys = np.unique(mesh.nodes[:, 1])
+    rows = np.isclose(mesh.nodes[:, 1], ys[10]) | np.isclose(mesh.nodes[:, 1], ys[11])
+    mouth = {int(i): 1.0 for i in np.flatnonzero(rows & (mesh.nodes[:, 0] <= 0.3 * size + 1e-12))}
+    r = solve_phase_field_fracture_2d(mesh, **dict(base, prescribed_damage=mouth), traction={"left": (-traction, 0.0)},
+                                      prescribed_displacement={("right", 0): 0.0, ("right", 1): 0.0})
+    assert r.damage.max() == 1.0 and np.abs(r.displacement).max() < 1e-3 * size
