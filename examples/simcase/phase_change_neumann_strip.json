@@ -1,6 +1,6 @@
 {
   "openphysics": "0.3",
-  "name": "neumann_strip",
+  "name": "Melting of a strip, Neumann's solution",
   "geometry": {
     "length_unit": "m",
     "depth": null,

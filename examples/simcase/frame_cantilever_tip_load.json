@@ -1,6 +1,6 @@
 {
   "openphysics": "0.3",
-  "name": "frame_cantilever_tip_load",
+  "name": "Steel cantilever beam, 1.5 m, 20 kN at the tip",
   "geometry": {
     "frame": {
       "version": 1,

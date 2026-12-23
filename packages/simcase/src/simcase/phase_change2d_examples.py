@@ -17,7 +17,7 @@ def _benchmark(value):
 
 
 PHASE_CHANGE_NEUMANN_STRIP = {
-    "openphysics": "0.3", "name": "neumann_strip",
+    "openphysics": "0.3", "name": "Melting of a strip, Neumann's solution",
     "geometry": {"length_unit": "m", "depth": None, "domain": {"xmin": 0, "xmax": _X, "ymin": 0, "ymax": _X / _N}},
     "materials": {"pcm": {"source": "the two-phase Neumann problem's nondimensional values (not a material)",
                           "phase_change": {
@@ -61,7 +61,7 @@ def paraffin_in_aluminium(unit_set="si", *, steps=_REGION_STEPS, t_end=_REGION_E
         study = {"unit": "ms", "values": [1000 * t for t in times]}
     unit, domain, slab = lengths
     return {
-        "openphysics": "0.3", "name": "paraffin_in_aluminium",
+        "openphysics": "0.3", "name": "Paraffin melting in an aluminium wall",
         "geometry": {"version": 1, "components": {"wall": {
             "dimension": "2d", "length_unit": unit, "depth": None, "domain": domain,
             "background": {"material": "aluminium"},
