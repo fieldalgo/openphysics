@@ -430,16 +430,19 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
     abs_K1 = abs(K1)
     abs_M = abs(M)
     abs_Hc = abs(Hc) if Hc is not None else None
+    B0 = B - Hc @ np.full(n, T0[0]) if Hc is not None else None
 
     def residual(H, H_old, dt, side=None):
         u, du = law.kirchhoff(H, side)
         T, dT = law.temperature(H, side)
         storage = M @ (H - H_old) / dt
+        # conduction acts on differences by its edges; convection takes a common temperature out first, or it would
+        # round at the size of the absolute temperature
         R = storage + _edge_conduction(edges, u, n) + G - F
         scale = abs_M @ np.abs(H - H_old) / dt + abs_K1 @ np.abs(u) + np.abs(G) + np.abs(F)
         conv = None
         if Hc is not None:
-            conv = Hc @ T - B
+            conv = Hc @ (T - T0[0]) - B0
             R = R + conv
             scale = scale + abs_Hc @ np.abs(T) + np.abs(B)
         return R, scale, storage, conv, du, dT
@@ -539,7 +542,8 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
         out_c = conv if conv is not None else np.zeros(n)
         imbalance = storage.sum() - (gen.sum() + reaction.sum() - G.sum() - out_c.sum())
         bound = np.abs(storage).sum() + np.abs(gen).sum() + np.abs(reaction).sum() + np.abs(G).sum() + np.abs(out_c).sum()
-        if not balance_accepted(imbalance, bound, scale.sum(), BALANCE_TOLERANCE):
+        rounding = scale + abs_M @ (np.abs(H) + np.abs(H_old)) / dt          # the enthalpies round, not their difference
+        if not balance_accepted(imbalance, bound, rounding.sum(), BALANCE_TOLERANCE):
             raise PhaseChangeConvergenceError(i, time=times[i], history=norms,
                                               reason=f"heat balance {imbalance!r} outside {BALANCE_TOLERANCE} of {bound!r}")
         history["T"].append(law.temperature(H)[0])

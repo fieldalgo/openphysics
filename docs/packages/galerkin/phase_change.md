@@ -100,7 +100,9 @@ halving. A step takes at least one iteration unless its residual is zero. A step
 for its heat balance within 1e-10 of its summed rates plus the rounding of the sum, at most 1e-6 of those rates (the rule
 of the other heat solves). Before 2026-12-23 the rounding was left out, and small sources were refused: at 300 K,
 1e-4 W/m³ with steps of 1 s. They are now solved to 1e-7 W/m³, with a temperature rise within 1.2e-6 of the rise at 1 W/m³
-per source. Smaller sources, and a body at one temperature with nothing applied, can still be refused.
+per source. Smaller sources can still be refused. Conduction and convection
+are computed from temperature differences, so a body at one temperature with nothing applied does not drift; before, its
+rounding left heat rates that did not balance, and it could be refused.
 
 The consistent mass is offered for comparison with [transient heat](transient_heat.md). At a sharp
 front it gives non-monotone temperatures (a known property of consistent-mass enthalpy schemes), so
