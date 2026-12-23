@@ -1,0 +1,36 @@
+{
+  "openphysics": "0.3",
+  "name": "Two copper bars, go and return, at 50 Hz and 2 kHz",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "bars": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": "100 mm",
+        "domain": {"xmin": -20, "xmax": 20, "ymin": -20, "ymax": 20},
+        "background": {"material": "air"},
+        "features": [
+          {"name": "a", "type": "rect", "x": -5, "y": -2, "w": 4, "h": 4, "material": "copper"},
+          {"name": "b", "type": "rect", "x": 1, "y": -2, "w": 4, "h": 4, "material": "copper"}
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {},
+    "copper": {"electrical_conductivity": "5.8e7 S/m"}
+  },
+  "physics": {
+    "field": {
+      "type": "em.eddy_current2d",
+      "frequency": {"unit": "Hz", "values": [50, 2000]},
+      "conductors": {
+        "a": {"region": "a", "current": "1 A"},
+        "b": {"region": "b", "current": {"amplitude": "1 A", "phase": "180 deg"}}
+      },
+      "prescribed_magnetic_vector_potential": {"left": "0 Wb/m", "right": "0 Wb/m", "bottom": "0 Wb/m", "top": "0 Wb/m"}
+    }
+  },
+  "mesh": {"element_size": "0.5 mm"}
+}

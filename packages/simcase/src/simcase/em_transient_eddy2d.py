@@ -21,7 +21,8 @@ A drive is a constant (acting from the first step), ``{"waveform": "sine", "ampl
 (amplitude sin(2 pi f t + phase)) or ``{"waveform": "table", "time": [...], "values": [...]}`` (piecewise linear,
 held at its first value before its first time and at its last value after its last time). A conductor or coil with
 neither drive carries 0 A. Materials give ``electrical_conductivity`` (default 0 S/m) and a real
-``relative_permeability`` (default 1); a coil's material has no conductivity. The engine's own refusals (a time
+``relative_permeability`` (default 1); a coil's material has no conductivity. An optional ``core_loss`` block adds the core
+loss of named regions over the last period (``simcase.em_core_loss``). The engine's own refusals (a time
 grid that is not uniform, ...) come after meshing as ``E-CONTRACT`` at the physics entry, in its words.
 """
 
@@ -35,6 +36,7 @@ from pathlib import Path
 import numpy as np
 
 from . import em_axisymmetric as common
+from . import em_core_loss as core
 from . import results_common
 from .registry import PhysicsKind, register
 from .schema import Document
@@ -98,6 +100,7 @@ def transient_slots():
         out += _drive_slots(c, key, quantity)
     for key, quantity in AXISYMMETRIC_DRIVES:
         out += _drive_slots(k, key, quantity)
+    out += core.slots(p, period=True)
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
             for key, message in _REFUSED.items()]
     out += [{"pattern": "materials.*", "kind": "override", "library": "vacuum",
@@ -280,6 +283,9 @@ def validate(doc) -> None:
     times = study_times_03(doc)
     if len(times) > MAXIMUM_TIMES:
         _refuse(f"study.time: {len(times)} times; {TYPE} takes at most {MAXIMUM_TIMES}", "study.time", "E-DOMAIN")
+    core.validate(doc, h, p, path)
+    if core.KEY in p:
+        core.window_steps(doc, p, path)
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {TYPE} is headless; set results.plots to false", "results.plots")
 
@@ -379,8 +385,14 @@ def run(doc, verbose=True):
 def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
     start = time.perf_counter()
     solved, kwargs = solve(doc, mesh, region_materials)
+    _name, p, path = common.entry(doc)
+    core_loss = None
+    if core.KEY in p:
+        from .thermal_regions import depth_03
+        doc = doc.copy()                             # the findings of this run belong to its result only
+        core_loss = core.transient(doc, p, path, mesh, solved, doc.component.dimension == "axisymmetric", depth_03(doc))
     result = TransientEddy2DRunResult(doc, mesh, region_materials, kwargs, solved,
-                                      {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
+                                      {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [], core_loss)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -401,6 +413,8 @@ class TransientEddy2DRunResult:
     solved: object
     timings: dict
     log: list
+    #: the ``em_core_loss.CoreLoss`` of a document that asks for it
+    core_loss: object = None
 
     @property
     def axisymmetric(self) -> bool:
@@ -469,37 +483,39 @@ class TransientEddy2DRunResult:
 
     def arrays(self) -> dict:
         n = self._names()
-        return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
-                "triangles": np.asarray(self.mesh.triangles, dtype=np.int64),
-                "triangle_regions": np.asarray(self.mesh.regions, dtype=np.int64),
-                "time": np.asarray(self.time, dtype=float),
-                "magnetic_vector_potential": np.asarray(self.magnetic_vector_potential, dtype=float),
-                "magnetic_flux_density": np.asarray(self.magnetic_flux_density, dtype=float),
-                "current_density": np.asarray(self.current_density, dtype=float),
-                n["current"]: np.asarray(self.current, dtype=float),
-                n["drive"][0]: np.asarray(self.drive, dtype=float),
-                n["joule_power"][0]: np.asarray(self.joule_power, dtype=float),
-                n["magnetic_energy"][0]: np.asarray(self.magnetic_energy, dtype=float)}
+        out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+               "triangles": np.asarray(self.mesh.triangles, dtype=np.int64),
+               "triangle_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+               "time": np.asarray(self.time, dtype=float),
+               "magnetic_vector_potential": np.asarray(self.magnetic_vector_potential, dtype=float),
+               "magnetic_flux_density": np.asarray(self.magnetic_flux_density, dtype=float),
+               "current_density": np.asarray(self.current_density, dtype=float),
+               n["current"]: np.asarray(self.current, dtype=float),
+               n["drive"][0]: np.asarray(self.drive, dtype=float),
+               n["joule_power"][0]: np.asarray(self.joule_power, dtype=float),
+               n["magnetic_energy"][0]: np.asarray(self.magnetic_energy, dtype=float)}
+        return out if self.core_loss is None else {**out, **self.core_loss.arrays()}
 
     def field_specs(self) -> dict:
         comps = ["r", "z"] if self.axisymmetric else ["x", "y"]
         n, m, s, k = len(self.mesh.nodes), len(self.mesh.triangles), len(self.time), len(self.sources)
         names = self._names()
-        return {"node_coordinates": {"quantity": "node_coordinates", "location": "nodes", "shape": [n, 2],
-                                     "components": comps},
-                "triangles": {"quantity": None, "location": "triangle_connectivity", "shape": [m, 3]},
-                "triangle_regions": {"quantity": None, "location": "triangles", "shape": [m]},
-                "time": {"quantity": "time", "location": "times", "shape": [s]},
-                "magnetic_vector_potential": {"quantity": "magnetic_vector_potential", "location": "times_nodes",
-                                              "shape": [s, n]},
-                "magnetic_flux_density": {"quantity": "magnetic_flux_density", "location": "times_triangles",
-                                          "shape": [s, m, 2], "components": comps},
-                "current_density": {"quantity": "current_density", "location": "times_triangles", "shape": [s, m]},
-                names["current"]: {"quantity": "current", "location": "times_sources", "shape": [s, k]},
-                names["drive"][0]: {"quantity": names["drive"][1], "location": "times_sources", "shape": [s, k]},
-                names["joule_power"][0]: {"quantity": names["joule_power"][1], "location": "times", "shape": [s]},
-                names["magnetic_energy"][0]: {"quantity": names["magnetic_energy"][1], "location": "times",
-                                              "shape": [s]}}
+        out = {"node_coordinates": {"quantity": "node_coordinates", "location": "nodes", "shape": [n, 2],
+                                    "components": comps},
+               "triangles": {"quantity": None, "location": "triangle_connectivity", "shape": [m, 3]},
+               "triangle_regions": {"quantity": None, "location": "triangles", "shape": [m]},
+               "time": {"quantity": "time", "location": "times", "shape": [s]},
+               "magnetic_vector_potential": {"quantity": "magnetic_vector_potential", "location": "times_nodes",
+                                             "shape": [s, n]},
+               "magnetic_flux_density": {"quantity": "magnetic_flux_density", "location": "times_triangles",
+                                         "shape": [s, m, 2], "components": comps},
+               "current_density": {"quantity": "current_density", "location": "times_triangles", "shape": [s, m]},
+               names["current"]: {"quantity": "current", "location": "times_sources", "shape": [s, k]},
+               names["drive"][0]: {"quantity": names["drive"][1], "location": "times_sources", "shape": [s, k]},
+               names["joule_power"][0]: {"quantity": names["joule_power"][1], "location": "times", "shape": [s]},
+               names["magnetic_energy"][0]: {"quantity": names["magnetic_energy"][1], "location": "times",
+                                             "shape": [s]}}
+        return out if self.core_loss is None else {**out, **self.core_loss.field_specs()}
 
     def result_lines(self) -> list:
         unit = "W" if self.axisymmetric else "W/m"
@@ -511,6 +527,8 @@ class TransientEddy2DRunResult:
                          f"{float(np.abs(self.current[:, j]).max()):.8g} A")
         lines.append(f"Joule loss {float(self.joule_power[-1]):.8g} {unit} at the last time, largest "
                      f"{float(self.joule_power.max()):.8g} {unit}")
+        if self.core_loss is not None:
+            lines += self.core_loss.result_lines()
         return lines
 
     def summary(self) -> dict:
@@ -553,6 +571,8 @@ class TransientEddy2DRunResult:
                f"{names['magnetic_energy'][1]}_at_end": vo(float(self.magnetic_energy[-1]),
                                                            names["magnetic_energy"][1]),
                "save_fields": doc.si["results"]["save_fields"]}
+        if self.core_loss is not None:
+            out["core_loss"] = self.core_loss.summary()
         results_common.dumps_summary(out)
         return out
 
@@ -592,6 +612,9 @@ def summary_text(doc) -> str:
     parts = [f"{key} " + ", ".join(f"{c} (region {s['region']})" for c, s in (p.get(key) or {}).items())]
     if p.get(KEY):
         parts.append("prescribed A " + ", ".join(f"{t} {shown(doc, f'{path}.{KEY}.{t}')}" for t in p[KEY]))
+    if core.KEY in p:
+        parts.append("core loss of " + ", ".join(f"{r} ({s['law']})" for r, s in p[core.KEY]["regions"].items())
+                     + f" over the last {shown(doc, f'{path}.{core.KEY}.period')}")
     return (f"{doc.si['name']} (openphysics 0.3)\n"
             f"  physics {name}: {TYPE}, linear eddy currents in the time domain from rest "
             f"({'axisymmetric A_phi (r, z), full revolution' if axisym else 'planar A_z, per depth'}), P1\n"
