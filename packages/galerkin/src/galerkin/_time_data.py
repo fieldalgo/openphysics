@@ -22,7 +22,9 @@ of the sub-steps stay unresolved (a smooth curve, a jump or the edges of pulses)
 than about 256 switches in the step) is not cut for: halving would only shrink the step. Its step is recorded and
 warned when its unresolved part exceeds the datum's ``tolerance`` (the integral over a step that changes the
 engine's state by its absolute tolerance), and the datum is taken as such for the next ``NOISE_RETEST_STEPS``
-steps without the test; if it changed for real in that window, one warning names it and the window. A datum whose
+steps without the test, unless a step's difference in some group exceeds ``WINDOW_EXIT_RATIO`` times the window's
+largest (a real change: the step is judged as outside a window). A change over a window larger than that many times
+the noise's own range is counted, and named in one warning per datum. A datum whose
 whole contribution over the step is at most ``ROUNDING_ULPS`` ulps of its tolerance is resolved. A datum that is
 not finite at a time the probe reads raises ``ValueError``.
 
@@ -44,7 +46,7 @@ import numpy as np
 
 __all__ = ["LoadResolutionWarning", "SAMPLE_PATTERN", "SAMPLE_WEIGHTS", "DATA_TOLERANCE", "RATE", "LEVEL",
            "INSIDE_GAP", "ACROSS_EDGE_GAP", "LOCALIZATION_HALVINGS", "LOCALIZED_SHARE", "ROUNDING_ULPS",
-           "CUT_WARNING_COUNT", "NOISE_RETEST_STEPS", "largest_empty_arc", "sampled_mean", "scheme_mean",
+           "CUT_WARNING_COUNT", "NOISE_RETEST_STEPS", "WINDOW_EXIT_RATIO", "largest_empty_arc", "sampled_mean", "scheme_mean",
            "DataProbe"]
 
 #: the sample points of a step, as shares of it: found by a deterministic search so that, for every period h/m with
@@ -75,6 +77,9 @@ ROUNDING_ULPS = 8
 CUT_WARNING_COUNT = 1000
 #: steps for which a datum found not to localize is taken as such without the test
 NOISE_RETEST_STEPS = 32
+#: a datum taken as noise leaves its window when a step's difference in some group exceeds this many times the
+#: largest of the window's; and a change over the window counts only above this many times the noise's own range
+WINDOW_EXIT_RATIO = 100.0
 _EPS = float(np.finfo(float).eps)
 
 
@@ -136,8 +141,8 @@ class DataProbe:
         self._largest, self._low, self._high = {}, {}, {}
         self.flagged = {}                       # {name: [count, first time]}
         self.noisy = {}                         # {name: [count, first time, largest unresolved integral]}
+        self.changed = {}                       # {name: [count, first window start, first window end]}
         self._windows = {}                      # {name: {"t": first time, "v": values there, "steps": n}}
-        self._closed = {}                       # {name: the last closed window, until the next re-test}
         self._cuts = {}                         # {(name, interval): count}
         self._cut_warned = set()
         self._unresolved = None                 # (name, t, h, localizes) of the last unresolved step
@@ -206,14 +211,17 @@ class DataProbe:
         return float(np.max(r, initial=0.0))
 
     def _step(self, name, t, h, stage_times, stage_weights, update=True):
-        """``(group maxima of |sampled - scheme mean|, whole contribution)`` of one step."""
+        """``(group maxima of |sampled - scheme mean|, whole contribution, group maxima of the range of the values
+        within the step)`` of one step."""
         at_samples = self._values(name, t + SAMPLE_PATTERN * h, update)
         at_stages = self._values(name, stage_times, update)
         sm = sampled_mean(at_samples)
         sc = scheme_mean(at_stages, stage_weights)
         diff = np.abs(sm - sc)
         contribution = float(np.max(np.maximum(np.abs(sm), np.abs(sc)), initial=0.0)) * h
-        return self._group_max(name, diff), contribution
+        both = np.concatenate([at_samples, at_stages])
+        spread = both.max(axis=0) - both.min(axis=0)
+        return self._group_max(name, diff), contribution, self._group_max(name, spread)
 
     def excess(self, t, h, stage_times, stage_weights):
         """``{name: difference / (DATA_TOLERANCE * scale)}`` of the step ``[t, t + h]``: the max-norm difference of
@@ -221,59 +229,75 @@ class DataProbe:
         (above 1: the step is not resolved)."""
         out = {}
         for name in self.data:
-            diff, _ = self._step(name, t, h, stage_times, stage_weights)
+            diff = self._step(name, t, h, stage_times, stage_weights)[0]
             out[name] = self._ratio(diff, self._group_scales(name))
         return out
 
     # -- the localization test ----------------------------------------------------------------------------------------
 
-    def localizes(self, name, t, h, shares, weights, scales=None):
-        """Whether halving ``[t, t + h]`` resolves ``name``: at some level ``k <= LOCALIZATION_HALVINGS`` at most
-        ``LOCALIZED_SHARE * 2**k`` of its sub-steps stay unresolved. The sub-steps' stage times are at the step's
-        own ``shares``; the scale is not changed."""
+    def localizes(self, name, t, h, shares, weights, scales=None, groups=None):
+        """Whether halving ``[t, t + h]`` resolves ``name`` in one of its ``groups`` (default: all of them): at some
+        level ``k <= LOCALIZATION_HALVINGS`` at most ``LOCALIZED_SHARE * 2**k`` of the group's sub-steps stay
+        unresolved. The sub-steps' stage times are at the step's own ``shares``; the scale is not changed. Each group
+        is tested on its own, so noise in one region does not hide a pulse in another."""
         scales = self._group_scales(name) if scales is None else scales
+        labels = self._labels[name]
+        groups = range(scales.size) if groups is None else groups
         shares = np.asarray(shares, dtype=float)
-        level = np.array([float(t)])
-        size = float(h)
         offsets = np.concatenate([SAMPLE_PATTERN, shares])
-        for k in range(1, LOCALIZATION_HALVINGS + 1):
-            size /= 2.0
-            starts = np.concatenate([level, level + size])
-            times = (starts[:, None] + offsets[None, :] * size).ravel()
-            v = self._values(name, times, update=False).reshape(starts.size, offsets.size, -1)
-            sm = np.tensordot(SAMPLE_WEIGHTS, v[:, :SAMPLE_PATTERN.size], axes=([0], [1]))
-            sc = np.tensordot(np.asarray(weights, dtype=float), v[:, SAMPLE_PATTERN.size:], axes=([0], [1]))
-            diff = np.abs(sm - sc)                                   # (children, points)
-            bound = DATA_TOLERANCE * scales[self._labels[name]]
-            with np.errstate(divide="ignore", invalid="ignore"):
-                unresolved = np.any(np.where(bound > 0, diff > bound, diff > 0), axis=1)
-            level = starts[unresolved]
-            if level.size <= LOCALIZED_SHARE * 2 ** k:
-                return True
+        weights = np.asarray(weights, dtype=float)
+        for g in groups:
+            points = labels == g
+            bound = DATA_TOLERANCE * scales[g]
+            level = np.array([float(t)])
+            size = float(h)
+            for k in range(1, LOCALIZATION_HALVINGS + 1):
+                size /= 2.0
+                starts = np.concatenate([level, level + size])
+                times = (starts[:, None] + offsets[None, :] * size).ravel()
+                v = self._values(name, times, update=False).reshape(starts.size, offsets.size, -1)[:, :, points]
+                sm = np.tensordot(SAMPLE_WEIGHTS, v[:, :SAMPLE_PATTERN.size], axes=([0], [1]))
+                sc = np.tensordot(weights, v[:, SAMPLE_PATTERN.size:], axes=([0], [1]))
+                diff = np.abs(sm - sc)                               # (children, points of the group)
+                unresolved = np.any(diff > bound, axis=1) if bound > 0 else np.any(diff > 0, axis=1)
+                level = starts[unresolved]
+                if level.size <= LOCALIZED_SHARE * 2 ** k:
+                    return True
         return False
 
     # -- verdicts ----------------------------------------------------------------------------------------------------
 
-    def _decide(self, name, t, h, shares, weights, ratio, contribution, diff_integral, scales):
-        """``True`` to cut (or flag) the step for ``name``; records the datum's windows and noise."""
+    def _decide(self, name, t, h, shares, weights, diff, contribution, spread, scales):
+        """``True`` to cut (or flag) the step for ``name``; records the datum's windows and noise. ``diff`` and
+        ``spread`` are the step's group maxima of the difference and of the range of the values."""
+        ratio = self._ratio(diff, scales)
         if ratio <= 1.0:
             return False
+        bound = DATA_TOLERANCE * scales
+        unresolved = np.where(bound > 0, diff > bound, diff > 0)
+        # the unresolved part: over the groups the step does not resolve (a resolved group's difference is not part)
+        diff_integral = float(diff[unresolved].max(initial=0.0)) * h
         tol = self.tolerance.get(name)
         if tol is not None and contribution <= ROUNDING_ULPS * _EPS * tol:
             return False
-        if name in self._windows:
-            self._unresolved = (name, float(t), float(h), False)
-            return False
-        local = self.localizes(name, t, h, shares, weights, scales)
+        window = self._windows.get(name)
+        if window is not None:
+            if not np.any(unresolved & (diff > WINDOW_EXIT_RATIO * window["diff"])):
+                window["diff"] = np.maximum(window["diff"], diff)
+                window["spread"] = np.maximum(window["spread"], spread)
+                self._unresolved = (name, float(t), float(h), False)
+                return False
+            # a difference far above the noise's in some group: a real change, judged as outside a window
+            del self._windows[name]
+        local = self.localizes(name, t, h, shares, weights, scales, np.flatnonzero(unresolved))
         self._unresolved = (name, float(t), float(h), local)
-        closed = self._closed.pop(name, None)
+        # a localizing step after a window is cut as any other: with the window left on the spot for a change inside
+        # it (WINDOW_EXIT_RATIO), such a step's change lies after the window, so it is no sign of one inside
+        # (addendum 4c: the rule that warned of it is dropped)
         if local:
-            # a re-test that localizes warns of the closed window only when the step's unresolved part also exceeds
-            # the datum's tolerance (amendment 1, addendum 3): sparse rounding spikes localize, and are below it
-            if closed is not None and not closed["warned"] and (tol is None or diff_integral > tol):
-                self._changed(name, closed)
             return True
-        self._windows[name] = {"t": float(t), "v": self._values(name, [t], update=False)[0], "steps": 0}
+        self._windows[name] = {"t": float(t), "v": self._values(name, [t], update=False)[0], "steps": 0,
+                               "diff": diff.copy(), "spread": spread.copy()}
         if tol is None or diff_integral > tol:
             entry = self.noisy.setdefault(name, [0, float(t), 0.0])
             entry[0] += 1
@@ -281,27 +305,23 @@ class DataProbe:
         return False
 
     def _changed(self, name, window):
-        window["warned"] = True
-        self._now.append(f"{name!r} changed within [{_fmt(window['t'])}, {_fmt(window['end'])}] s while the "
-                         "time-data probe took it as noise there (it did not settle under "
-                         f"{LOCALIZATION_HALVINGS} halvings of a step), so steps in that interval were not cut "
-                         "for it: give its switching times as breakpoint_times")
+        entry = self.changed.setdefault(name, [0, window["t"], window["end"]])
+        entry[0] += 1
 
     def _close(self, name, end):
         window = self._windows.pop(name)
         window["end"] = float(end)
-        window["warned"] = False
         moved = np.abs(self._values(name, [end], update=False)[0] - window["v"])
+        labels = self._labels[name]
         tol = self.tolerance.get(name)
         if tol is not None:
-            real = float(np.max(moved, initial=0.0)) * (end - window["t"]) > tol
+            large = moved * (end - window["t"]) > tol
         else:
-            bound = DATA_TOLERANCE * self._group_scales(name)[self._labels[name]]
-            real = bool(np.any(moved > bound))
+            large = moved > DATA_TOLERANCE * self._group_scales(name)[labels]
+        # a change of the noise's own size is not one: it counts above WINDOW_EXIT_RATIO times its range in a step
+        real = bool(np.any(large & (moved > WINDOW_EXIT_RATIO * window["spread"][labels])))
         if real:
             self._changed(name, window)
-        else:
-            self._closed[name] = window
 
     def judge(self, t, h, stage_times, stage_weights):
         """``None`` to accept the step ``[t, t + h]``, or the name of the datum it resolves worst, to cut it: the
@@ -321,11 +341,10 @@ class DataProbe:
             return None
         worst, largest = None, 1.0
         for name in self.data:
-            diff, contribution = self._step(name, t, h, stage_times, stage_weights)
+            diff, contribution, spread = self._step(name, t, h, stage_times, stage_weights)
             scales = self._group_scales(name)
             ratio = self._ratio(diff, scales)
-            if self._decide(name, t, h, shares, stage_weights, ratio, contribution, float(diff.max(initial=0.0)) * h,
-                            scales) and ratio > largest:
+            if self._decide(name, t, h, shares, stage_weights, diff, contribution, spread, scales) and ratio > largest:
                 worst, largest = name, ratio
         self._flush()
         return worst
@@ -386,11 +405,9 @@ class DataProbe:
         self._finished = True
         for record in self._records:
             t, h = record["t"], record["h"]
-            for name, (diff, contribution) in record["data"].items():
-                scales = self._group_scales(name)
-                ratio = self._ratio(diff, scales)
-                if self._decide(name, t, h, record["shares"], record["weights"], ratio, contribution,
-                                float(diff.max(initial=0.0)) * h, scales):
+            for name, (diff, contribution, spread) in record["data"].items():
+                if self._decide(name, t, h, record["shares"], record["weights"], diff, contribution, spread,
+                                self._group_scales(name)):
                     self.flag(name, t)
             self._advance(t, h)
         if self._end is not None:
@@ -434,4 +451,10 @@ class DataProbe:
                           f"(noise, or more than {int(LOCALIZED_SHARE * 2 ** LOCALIZATION_HALVINGS)} switches in "
                           "a step), so halving would not resolve them and those steps were not cut: " + text
                           + "; give the switching times as breakpoint_times, or the datum's mean",
+                          LoadResolutionWarning, stacklevel=stacklevel + 1)
+        for name, (count, first, end) in self.changed.items():
+            warnings.warn(f"{name!r} changed while the time-data probe took it as noise (it did not settle under "
+                          f"{LOCALIZATION_HALVINGS} halvings of a step), in {count} window{'s' if count != 1 else ''} "
+                          f"of up to {NOISE_RETEST_STEPS} steps, the first within [{_fmt(first)}, {_fmt(end)}] s: "
+                          "steps there were not cut for it; give its switching times as breakpoint_times",
                           LoadResolutionWarning, stacklevel=stacklevel + 1)

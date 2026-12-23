@@ -386,14 +386,12 @@ def test_gb_a_fixed_run_is_judged_against_the_largest_value_of_the_run(step, war
 
 def test_gn_noise_then_a_real_jump_inside_its_window():
     """GN: sin^2 t + cos^2 t - 1, then 1 from t = 5 s: the first step opens the window of 32 steps in which the
-    datum is taken as noise, and the jump falls inside it. The error control resolves the jump (-4.6e-13), and one
-    warning names the datum and the window [0, 5.00001] s."""
+    datum is taken as noise, and the jump falls inside it. Before addendum 4 the error control resolved the jump
+    (-4.6e-13) and one warning named the window; now the jump's step leaves the window and the probe cuts for it
+    (50 cuts): 3.4e-14, no warning."""
     bounded_start = wall.perf_counter()
     result, found = closed_box(lambda t: np.sin(t) ** 2 + np.cos(t) ** 2 - 1 + (1.0 if t >= 5.0 else 0.0),
                                [0.0, 10.0])
     assert wall.perf_counter() - bounded_start <= 5.0
     assert abs(result.balance["A"]["accumulation"] / 5.0 - 1) <= 1e-2
-    assert len(found) == 1
-    match = re.search(r"changed within \[([-\d.e+]+), ([-\d.e+]+)\] s while the time-data probe took it as noise",
-                      str(found[0].message))
-    assert NAME in str(found[0].message) and match and float(match[1]) < 5.0 <= float(match[2])
+    assert result.probe_cut_steps > 0 and not found
