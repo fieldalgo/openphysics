@@ -51,7 +51,7 @@ result.force_per_depth["cylinder"], result.first_normal_stress_difference
 | `solvent_viscosity` | `eta_s`, Pa s, > 0; 필수 |
 | `mass_density` | `rho`, kg/m³, `>= 0`(`0`: 크리핑 유동); 필수 |
 | `prescribed_velocity`, `traction`, `body_force_density`, `element_order` | [`solve_stokes`](stokes.md)와 같음; `element_order`는 2여야 함 |
-| `inflow_conformation` | `{tag: c}`: 대칭 양의 정부호 2x2 상수 또는 콜백 `(x, y) -> (..., 2, 2)`, 무차원. 유입이 있는(주어진 속도가 순 유입을 나르는 변, 변의 5점 Gauss 규칙으로 `int u . n ds < -1e-9 int |u| ds`; 자기 자신을 따라 미끄러지는 벽은 유입이 아님) 모든 속도 지정 태그에 필수이고 다른 태그에는 거부. 빠진 태그는 이름으로 거부 |
+| `inflow_conformation` | `{tag: c}`: 대칭 양의 정부호 2x2 상수 또는 콜백 `(x, y) -> (..., 2, 2)`, 무차원. 유입이 있는(주어진 속도가 순 유입을 나르는 변, 변의 5점 Gauss 규칙으로 `int u . n ds < -1e-9 int |u| ds`; 자기 자신을 따라 미끄러지는 벽은 유입이 아님) 모든 속도 지정 태그에 필수이고 다른 태그에는 거부. 빠진 태그는 이름으로 거부하고, 두 유입 태그가 한 꼭짓점을 서로 다른 형상 텐서로 고정하면 두 태그와 그 꼭짓점을 밝혀 거부 |
 | `initial_state` | `None`(`eta_0`의 Stokes 시작 후 `lambda` 이어 풀기) 또는 같은 메시·같은 모델 클래스의 이전 `ViscoelasticFlowResult`(그 완화 시간에서 사용자가 이어 풀기) |
 | `coordinate_system` | `"cartesian"`만; `"axisymmetric"`은 거부(형상 방정식의 원주 방향 항을 구현하지 않음) |
 
