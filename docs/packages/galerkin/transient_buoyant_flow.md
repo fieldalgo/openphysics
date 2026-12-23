@@ -86,7 +86,11 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   rows. The momentum and continuity rows have a second floor at the run's velocity scale U, (|A| + c|M|) U and
   |B| U. U is the largest of the initial velocity, the prescribed velocities at the step and the free-fall velocity
   (|g| beta dT L)^(1/2), with dT the largest |T − T_ref| of the initial and prescribed temperatures and L the fluid's
-  extent along g. Without this floor a roll decaying with beta = 0 stalled at step 65 on 8 × 8, at 5e-31 m/s. Whatever the
+  extent along g; when all three are zero (nothing drives the fluid: g = 0 or beta = 0 or no temperature spread,
+  at rest), U is the viscous velocity max nu / L over the fluid's largest extent. Without this floor a roll
+  decaying with beta = 0 stalled at step 65 on 8 × 8, at 5e-31 m/s, and a liquid layer at rest between two
+  heated solid slabs (g = 0 or beta = 0) was refused at step 6, a coupled solve having left 1e-34 m/s in rows whose
+  terms are zero; it now converges (one solve per step over 8 steps, at most 4 over 200). Whatever the
   tolerance, the floors admit a residual of 100 eps of the absolute terms: a difference dT at a level T0 is
   resolved to about 100 eps T0 / dT per step (a 1e-3 K ramp at 310 K agrees with the same run at 0 K to 1.1e-8 in T
   and 7.6e-9 in u), and a velocity to about 100 eps U. The same run shifted by 300 K gives the same u and T − 300 K
