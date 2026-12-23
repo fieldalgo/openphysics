@@ -158,6 +158,7 @@
     {"module": "galerkin.prestressed_modes3d", "class": "PrestressedModes3DResult", "reason": "returned by solve_prestressed_modes_3d"},
     {"module": "galerkin.submodel3d", "class": "CutTraction3D", "reason": "returned in SubmodelElasticity3DResult"},
     {"module": "galerkin.submodel3d", "class": "CutHeat3D", "reason": "returned in SubmodelSteadyHeat3DResult"},
+    {"module": "galerkin.submodel3d", "class": "SubmodelStressChange3D", "reason": "returned by compare_submodel_stress_3d"},
     {"module": "galerkin.submodel3d", "class": "SubmodelElasticity3DResult", "reason": "returned by solve_submodel_elasticity_3d"},
     {"module": "galerkin.submodel3d", "class": "SubmodelSteadyHeat3DResult", "reason": "returned by solve_submodel_steady_heat_3d"},
     {"module": "galerkin.cyclic_symmetry3d", "class": "CyclicElasticity3DResult", "reason": "returned by solve_cyclic_elasticity_3d"},
