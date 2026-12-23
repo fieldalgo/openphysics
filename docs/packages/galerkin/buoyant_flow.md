@@ -72,8 +72,11 @@ result.relative_energy_balance, result.continuation, result.warnings
   the 0.24 at 1e-10 K was not rounding but that early stop. With and without SUPG at Ra 3e4 to 2e5 and 1e-8 to
   3e-11 K it is 0.3 to 0.6 times eps T0 / ΔT (it was up to 1.4 at 3e-11 K), and 2.7 times at 1e-11 K. Below
   that (3e-12 K, about 50 roundings of 300 K) Newton can stop at 1 to 4 eps of its terms before the rows'
-  rounding; the warning then says so and states about 10 x eps T0 / ΔT for a stop at x eps (0.49 for an error of
-  0.29 at 3e-12 K). When the floor exceeds 1e6 times the heat
+  rounding; the warning then says so and states at least about 10 x eps T0 / ΔT for a stop at x eps (0.49 for an
+  error of 0.29 at 3e-12 K). Both numbers of the warning, eps T0 / ΔT and 10 x eps T0 / ΔT, were measured on this
+  side-heated air square only and are no bounds: with heat entering through a wall flux or a volume source the
+  velocity error was 2 to 12 times larger (water heated by a wall flux, Ra 1e6, 1e-8 K: 2.6e-4 against 2.2e-5
+  stated; Ra 1e5, 1e-10 K: 0.25 against 4.8e-2), so the warning says "at least about". When the floor exceeds 1e6 times the heat
   rows' own scale (from about 1e-7 K at 300 K) and the inputs hold a temperature difference, the result warns
   ("rounding limits the resolution"); an isothermal room stays quiet. The heat
   rows are measured from the mean prescribed temperature, else (convection only) the mean ambient temperature;

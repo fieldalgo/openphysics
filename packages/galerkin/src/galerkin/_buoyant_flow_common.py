@@ -691,11 +691,13 @@ def flow_warnings(system, temperature, velocity=None):
         multiple = float(getattr(system, "stop_rounding_multiple", 0.0))
         if multiple > 1.0:
             accuracy = (f"Newton stopped with its residual at {multiple:.2g} eps of its terms, above their rounding, "
-                        f"so a difference is resolved only to about {STOP_ERROR * multiple * resolved:.1e} (eps T0 / "
-                        f"dT = {resolved:.1e} once converged) and the velocity can be wrong by that much")
+                        f"so the velocity can be wrong by at least about {STOP_ERROR * multiple * resolved:.1e} "
+                        f"(eps T0 / dT = {resolved:.1e} once converged)")
         else:
-            accuracy = (f"A difference is resolved to about eps T0 / dT = {resolved:.1e}, with or without "
-                        "convection, so the velocity is wrong by about that much")
+            accuracy = (f"The velocity can be wrong by at least about eps T0 / dT = {resolved:.1e}, with or without "
+                        "convection")
+        # neither number is a bound: both were measured on a side-heated air square, and with heat entering through
+        # a wall flux or a volume source the error was 2 to 12 times larger
         out.append(f"rounding limits the resolution: temperature differences of {spread:.2g} K at a level of "
                    f"{level:.6g} K are below the rounding of the heat rows (their floor is {excess:.2g} times their own "
                    f"scale). {accuracy}; solve with temperatures measured from a nearby level (T - T_ref) where the "

@@ -264,7 +264,7 @@ def test_review_a_a_slow_phase_above_rounding_is_not_a_rounding_stop():
     print(f"review: 1e-10 K at 300 K, Ra 1e5: velocity off by {error:.1e} (eps T0 / dT {resolved:.1e}), "
           f"{loud.continuation[-1][1]} iterations")
     assert error <= 2 * resolved and loud.stopped_at_rounding
-    assert any(w.startswith("rounding limits the resolution") and "resolved to about eps T0 / dT" in w
+    assert any(w.startswith("rounding limits the resolution") and "wrong by at least about eps T0 / dT" in w
                for w in loud.warnings)
 
 
@@ -277,5 +277,5 @@ def test_review_a_a_stop_above_the_rounding_of_its_terms_says_how_far():
     text = [w for w in loud.warnings if w.startswith("rounding limits the resolution")]
     print(f"review: 3e-12 K at 300 K, Ra 1e5: velocity off by {error:.1e}; {text}")
     assert len(text) == 1 and "Newton stopped with its residual at" in text[0]
-    stated = float(text[0].split("resolved only to about ")[1].split(" ")[0])
+    stated = float(text[0].split("wrong by at least about ")[1].split(" ")[0])
     assert stated >= error

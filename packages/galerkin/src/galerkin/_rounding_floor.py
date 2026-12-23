@@ -68,8 +68,10 @@ STALL_RATIO = 0.5
 #: while the floored norm let a slow phase stop at 14 to 95 eps, the velocity then 0.13 to 1.4 off (against 1e-4 to
 #: 1e-3 at rounding)
 STOP_NOISE = 4.0
-#: once converged at rounding the velocity is resolved to about eps T0 / dT; a stop at a residual of x eps (x > 1)
-#: leaves it up to about STOP_ERROR x eps T0 / dT (measured: 6 to 9 x, for x from 0.4 to 95)
+#: once converged at rounding the velocity is off by about eps T0 / dT; a stop at a residual of x eps (x > 1) leaves
+#: it about STOP_ERROR x eps T0 / dT off (measured: 6 to 9 x, for x from 0.4 to 95). Both measured on a side-heated
+#: air square only: with heat entering through a wall flux or a volume source the error was 2 to 12 times larger, so
+#: the warning says "at least about"
 STOP_ERROR = 10.0
 #: the outcomes of rounding_stop
 STOP_CONVERGED, STOP_ROUNDING = "converged", "rounding"
