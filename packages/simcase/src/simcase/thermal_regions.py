@@ -646,8 +646,12 @@ def region_result_versions_03(doc):
 
 def build_region_mesh_03(doc, limits=None):
     """The 0.3 ``build_region_mesh``: the region mesh of the document's hand-off (``handoff_03``)
-    in SI metres, its region materials and the diagnostic triangulation."""
-    return build_region_mesh(handoff_03(doc), limits)
+    in SI metres, its region materials and the diagnostic triangulation. The mesher's findings
+    reach the document as coded diagnostics (``mesh_diagnostics_03``)."""
+    h = handoff_03(doc)
+    meshed = build_region_mesh(h, limits)
+    mesh_diagnostics_03(doc, component_03(doc)[0], h.notes)
+    return meshed
 
 
 def build_region_mesh(doc, limits=None):
@@ -902,12 +906,18 @@ def plain_name(key):
 
 def mesh_diagnostics_03(doc, base, notes):
     """The mesher's findings on a format 0.3 document, as coded diagnostics at their paths: a
-    piece of a region left out of the mesh (``W-PIECE-DROPPED``) and a raised circle segment
-    count (``I-MESH-CONTROL-RAISED``). Each note names its own path before the colon."""
+    piece of a region left out of the mesh (``W-PIECE-DROPPED``), a raised circle segment
+    count (``I-MESH-CONTROL-RAISED``) and a circle with the fewest sides (``I-CIRCLE-SIDES``, once
+    for a circle whose radius an optimisation moves). Each note names its own path before the colon."""
     from physmat.units import Diagnostic
     seen = {(d.code, d.path, d.message) for d in doc.diagnostics}
     for note in notes:
         where, _, _text = note.partition(':')
+        if where == 'mesh.element_size':
+            circle = note.partition(' (radius ')[0]
+            if not any(d.code == 'I-CIRCLE-SIDES' and d.message.startswith(circle + ' (radius ') for d in doc.diagnostics):
+                doc.diagnostics.append(Diagnostic('I-CIRCLE-SIDES', where, note))
+            continue
         code = 'I-MESH-CONTROL-RAISED' if where == 'mesh.controls' else \
             'W-PIECE-DROPPED' if where == 'geometry.features' else 'W-SHAPE-DROPPED'
         path = f'{base}.features' if where == 'geometry.features' else where

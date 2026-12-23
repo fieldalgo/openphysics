@@ -177,6 +177,8 @@ def test_every_kind_on_regions_meshes_the_refined_arc(kind):
     d = document(features, [near(0.2)], physics=KINDS[kind])
     d["materials"] = {"steel": MATERIAL[kind]}
     result = run(Document.from_dict(d), verbose=False)
+    coarse = run(Document.from_dict({**d, "mesh": {"element_size": "2 mm"}}), verbose=False).summary()["diagnostics"]
+    assert [x["message"].split("'")[1] for x in coarse if x["code"] == "I-CIRCLE-SIDES"] == ["cut"]
     arrays = result.fields if hasattr(result, "fields") else result.arrays() if callable(getattr(result, "arrays", None)) \
         else result._raw_arrays()
     p, t = np.asarray(arrays["node_coordinates"]) * 1000, np.asarray(arrays["triangles"])[:, :3]
@@ -217,3 +219,53 @@ def test_the_limits_count_the_new_sides():
     assert _domain_from_regions(canonical, max_input_vertices=sides)[3] == sides
     with pytest.raises(DocumentError, match=r"the arc of \['cut.boundary'.*needs \d+ steps.*more than 20000"):
         build_domain(Document.from_dict(document([NOTCH], [near(0.0001)])))
+
+
+# ----------------------------------------------------------------------------- the fewest sides
+
+HOLE = {"name": "hole", "type": "circle", "cx": 0, "cy": 0, "r": 1, "material": None}
+
+
+def few_sides(doc):
+    return [d.message for d in doc.diagnostics if d.code == "I-CIRCLE-SIDES"]
+
+
+def outline_sides(mesh, centre):
+    return len(arc_nodes(millimetres(mesh), mesh.triangles, np.array(centre))[1])
+
+
+@pytest.mark.parametrize("features, controls, size, noted", [
+    ([HOLE], [], 2, ["hole"]), ([HOLE], [], 0.75, ["hole"]), ([HOLE], [], 0.73, []), ([NOTCH], [], 2, ["cut"]),
+    ([HOLE, NOTCH], [], 2, ["cut", "hole"]), ([HOLE], [near(0.1, "hole.boundary")], 2, []),
+    ([HOLE], [near(0.5, "hole.boundary")], 2, ["hole"]), ([HOLE], [count(16, "hole.boundary")], 2, []),
+    ([NOTCH], [near(0.1)], 2, []), ([{**HOLE, "r": 5}], [], 2, [])])
+def test_a_circle_with_the_fewest_sides_is_reported_once(features, controls, size, noted):
+    doc = Document.from_dict(document(features, controls, size))
+    for _ in range(2):                                                                     # a second run adds none
+        result = run(doc, verbose=False)
+    found = few_sides(doc)
+    assert sorted(m.split("'")[1] for m in found) == noted
+    assert all(d.severity == "info" and d.path == "mesh.element_size" for d in doc.diagnostics if d.code == "I-CIRCLE-SIDES")
+    if features == [HOLE] and not (controls and "circle_segment_count" in controls[0]):
+        assert (outline_sides(result.mesh, (0, 0)) == 16) == bool(noted)                   # what it says is true
+    if noted == ["hole"]:
+        assert "radius 1 mm" in found[0] and "above 0.739 mm" in found[0]
+
+
+def test_a_radius_that_moves_is_reported_once():
+    from simcase.thermal_regions import mesh_diagnostics_03
+    doc = Document.from_dict(document([HOLE]))
+    doc.validate()
+    for r in (1, 1.01, 1.02):
+        other = Document.from_dict(document([{**HOLE, "r": r}]))
+        run(other, verbose=False)
+        mesh_diagnostics_03(doc, "geometry.components.c", few_sides(other))
+    assert len(few_sides(doc)) == 1
+
+
+def test_a_circle_refined_on_one_arc_only_is_still_reported():
+    """The bar's size acts on the arc inside it; the rest of the circle keeps the 16-gon's steps, and the note says so."""
+    bar = {"name": "bar", "type": "rect", "x": 0, "y": -0.5, "w": 5, "h": 1, "material": "steel"}
+    doc = Document.from_dict(document([bar, HOLE], [{"select": "bar", "element_size": "0.1 mm"}]))
+    run(doc, verbose=False)
+    assert [m.split("'")[1] for m in few_sides(doc)] == ["hole"]

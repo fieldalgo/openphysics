@@ -130,6 +130,11 @@ Every refusal names the feature.
   arc refined below its first steps would stay a polygon whose corners make the
   stress or flux grow with every refinement. An arc that would need more than
   20000 steps is refused by name;
+- a circle, whole or cut, that has only the 16 sides of this rule's lower bound is
+  reported once as `I-CIRCLE-SIDES` at `mesh.element_size`, with the size below which it
+  gets more (0.74 r). Halving `mesh.element_size` above that size leaves the circle as it is: the
+  peak stress at a hole of r = 1 mm moves by 1 % from 2 mm to 1 mm elements while it is
+  14 % too low. The field away from the circle is not affected much;
 - a `circle` curve becomes one `meshine.Circle` object that the inside cell and
   the surrounding cell's hole share, so mesh nodes on it are projected onto the
   exact circle; its vertex count is raised above the flat-block rule when needed so

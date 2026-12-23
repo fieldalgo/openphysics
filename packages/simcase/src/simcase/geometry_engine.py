@@ -1692,7 +1692,10 @@ def _to_domain(rc: RegionComplex, size: float, unit_pm: Fraction, Circle, Domain
         pts.append(pb)
         poly[k.index] = pts
     rc._handoff = {"poly": poly, "circles": circle_objs, "unit_pm": unit_pm, "meshed": set()}
-    poly.update(_refined_arcs(rc, poly, size, controls, cell_sizes if mesh_sizes else None, size_fn))
+    acting = _acting_sizes(rc, size, controls, cell_sizes if mesh_sizes else None, size_fn)
+    refined = _refined_arcs(rc, poly, size, acting)
+    poly.update(refined)
+    rc.notes += _few_sides_notes(rc, size, requested, counts, refined, acting)
     _check_rounded_topology(rc, poly, coords)
     d = Domain(size=size)
     materials: dict[str, object] = {}
@@ -1738,36 +1741,43 @@ MAX_CIRCLE_VERTICES = 20000
 ARC_SAMPLES, FEWEST_ARC_SAMPLES = 8, 64
 
 
-def _refined_arcs(rc: RegionComplex, poly: dict, size: float, controls: list, cell_sizes: dict | None, size_fn) -> dict:
-    """{curve index: points} of the arcs on which a size smaller than ``size`` acts.
+def _acting_sizes(rc: RegionComplex, size: float, controls: list, cell_sizes: dict | None, size_fn):
+    """``f(curve, x, y)``: the smallest mesh size, in mesher units, that acts at the points (x, y) of an arc or a circle of the
+    last hand-off: ``size``, that of a cell beside it, a distance grading of ``controls``, ``size_fn``."""
+    import numpy as np
+    unit_pm = rc._handoff["unit_pm"]
+    graded = [e for e in controls if "distance" in e]
+    chosen = [(e, *rc.select(e["select"])) for e in graded]
+    functions = [f for f in (rc.size_function(graded, unit_pm) if graded else None, size_fn) if f is not None]
+
+    def h(k, x, y):
+        found = [size]
+        for ci in (k.left, k.right):
+            if cell_sizes is not None and ci is not None and not rc.cells[ci].void:
+                own = cell_sizes.get(ci, rc.cells[ci].mesh_size)
+                found += [] if own is None else [float(own / unit_pm)]
+        for e, kind, those in chosen:                    # the distance is zero on a curve the entry selects
+            if (k.index in those) if kind == "boundary" else (k.left in those or k.right in those):
+                found += [float(e["near"] / unit_pm), float(e["far"] / unit_pm)]
+        out = np.full(len(x), min(found))
+        for f in functions:
+            out = np.minimum(out, f(x, y))
+        return out
+    return h
+
+
+def _refined_arcs(rc: RegionComplex, poly: dict, size: float, acting) -> dict:
+    """{curve index: points} of the arcs on which a size smaller than ``size`` acts (``_acting_sizes``).
 
     meshine projects the nodes it adds on a whole ``Circle`` onto it, but splits the pieces of an arc at their midpoints:
     refined below its first steps an arc stays the polygon it began as, with corners where the stress or the flux grows with
     every refinement. So the steps are made as fine as the mesh will be there, h / 2 as the whole circle's rule has them.
     An arc without a smaller size keeps its points."""
     import numpy as np
-    arcs = [k for k in rc.curves if k.kind == "arc"]
-    if not arcs:
-        return {}
     unit_pm = rc._handoff["unit_pm"]
-    fixed = {}
-    for k in arcs:
-        found = [size]
-        for ci in (k.left, k.right):
-            if cell_sizes is not None and ci is not None and not rc.cells[ci].void:
-                h = cell_sizes.get(ci, rc.cells[ci].mesh_size)
-                found += [] if h is None else [float(h / unit_pm)]
-        fixed[k.index] = min(found)
-    graded = [e for e in controls if "distance" in e]
-    for e in graded:                                     # the distance is zero on an arc the entry selects
-        kind, chosen = rc.select(e["select"])
-        for k in arcs:
-            if (k.index in chosen) if kind == "boundary" else (k.left in chosen or k.right in chosen):
-                fixed[k.index] = min(fixed[k.index], float(e["near"] / unit_pm), float(e["far"] / unit_pm))
-    functions = [f for f in (rc.size_function(graded, unit_pm) if graded else None, size_fn) if f is not None]
     out = {}
-    for k in arcs:
-        if fixed[k.index] >= size and not functions:
+    for k in rc.curves:
+        if k.kind != "arc":
             continue
         centre, r2 = k.params["center"], k.params["r2"]
         cx, cy, r = float(centre[0] / unit_pm), float(centre[1] / unit_pm), math.sqrt(r2) / unit_pm
@@ -1775,9 +1785,7 @@ def _refined_arcs(rc: RegionComplex, poly: dict, size: float, controls: list, ce
         t0 = math.atan2(first[1] - cy, first[0] - cx)
         turn = (math.atan2(last[1] - cy, last[0] - cx) - t0) % (2 * math.pi)
         s = np.linspace(0.0, 1.0, max(FEWEST_ARC_SAMPLES, ARC_SAMPLES * steps) + 1)
-        h = np.full(len(s), fixed[k.index])
-        for f in functions:
-            h = np.minimum(h, f(cx + r * np.cos(t0 + turn * s), cy + r * np.sin(t0 + turn * s)))
+        h = acting(k, cx + r * np.cos(t0 + turn * s), cy + r * np.sin(t0 + turn * s))
         if h.min() >= size:
             continue
         density = np.maximum(steps, 2 * r * turn / h)                  # steps per unit of s
@@ -1791,6 +1799,45 @@ def _refined_arcs(rc: RegionComplex, poly: dict, size: float, controls: list, ce
         at = np.interp(np.linspace(0.0, count[-1], m + 1)[1:-1], count, s)
         out[k.index] = [first] + [(cx + r * math.cos(t0 + turn * float(v)), cy + r * math.sin(t0 + turn * float(v)))
                                   for v in at] + [last]
+    return out
+
+
+#: the fewest sides of a circle's polygon
+FEWEST_SIDES = 16
+
+
+def few_sides_note(name: str, radius_pm: float, size_pm: float, least_pm: float) -> str | None:
+    """The note on a circle that has ``FEWEST_SIDES`` sides because ``size_pm`` is too large for its radius to ask for more,
+    or None. ``least_pm`` is the smallest size that acts on it: below a side's length the mesher splits the sides."""
+    if int(4 * math.pi * radius_pm / size_pm) > FEWEST_SIDES \
+            or least_pm < 2 * radius_pm * math.sin(math.pi / FEWEST_SIDES):
+        return None
+    unit, scale = next(((u, s) for u, s in (("m", 1e12), ("mm", 1e9), ("um", 1e6)) if radius_pm >= s), ("nm", 1e3))
+    return (f"mesh.element_size: circle {name!r} (radius {radius_pm / scale:.4g} {unit}) is meshed with {FEWEST_SIDES} sides, the "
+            f"fewest, and stays so for every element_size above {4 * math.pi * radius_pm / (FEWEST_SIDES + 1) / scale:.3g} {unit}; "
+            "for a stress or a flux at its edge give it more in mesh.controls, by circle_segment_count or a near size")
+
+
+def _few_sides_notes(rc: RegionComplex, size: float, requested: dict, counts: dict, refined: dict, acting) -> list[str]:
+    """One note for every circle that ``few_sides_note`` speaks of. A cut circle is one of them while an arc of it has its
+    first steps, also where another arc is ``refined``."""
+    import numpy as np
+    unit_pm, a, circles = rc._handoff["unit_pm"], np.linspace(0, 2 * math.pi, FEWEST_ARC_SAMPLES), {}
+    for k in rc.curves:
+        if k.kind != "line":
+            circles.setdefault((k.params["center"], k.params["r2"]), []).append(k)
+    out = []
+    for key, curves in circles.items():
+        if key in requested or counts[key] > FEWEST_SIDES:
+            continue
+        (cx, cy), r = (float(c / unit_pm) for c in key[0]), math.sqrt(key[1]) / unit_pm
+        curves = [k for k in curves if k.index not in refined]
+        if not curves:
+            continue
+        least = size if curves[0].kind == "arc" else float(acting(curves[0], cx + r * np.cos(a), cy + r * np.sin(a)).min())
+        names = sorted({n.rpartition(".")[0] or n for k in curves for n in k.provenance if not n.startswith("domain.")})
+        note = few_sides_note(", ".join(names), r * float(unit_pm), size * float(unit_pm), least * float(unit_pm))
+        out += [note] if note else []
     return out
 
 
