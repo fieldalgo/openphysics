@@ -251,6 +251,10 @@ def test_a_temperature_outside_its_data_is_a_diagnostic_and_no_python_warning_is
     assert len(found) == 1 and found[0].path == "mesh.element_size"
     assert f"falls to {coarse.heat.temperature.min():.6g} K" in found[0].message and coarse.heat.temperature.min() < 300
     assert "W-TEMPERATURE-OUTSIDE-DATA" not in fine.summary()["warnings"]
+    document = coarse.doc                                    # the same document on the finer mesh: the old note goes
+    document.data["mesh"].update(fine.doc.data["mesh"])
+    codes = [d.code for d in simcase.run(document, verbose=False).doc.diagnostics]
+    assert "W-TEMPERATURE-OUTSIDE-DATA" not in codes
 
 
 def test_a_coarse_3d_mesh_warns_that_the_energy_balance_is_off_and_the_2d_example_does_not():
