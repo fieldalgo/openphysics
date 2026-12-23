@@ -1316,6 +1316,7 @@
     "tests/simcase/test_studio_model3d_shapes.py": 3.6,
     "tests/simcase/test_studio_model3d_shapes_mesh.py": 22.6,
     "tests/simcase/test_studio_moisture3d.py": 14.5,
+    "tests/simcase/test_studio_moisture_editing.py": 2.5,
     "tests/simcase/test_studio_multiphysics.py": 5.8,
     "tests/simcase/test_studio_multiphysics_session.py": 0.0,
     "tests/simcase/test_studio_multiphysics_summary_numbers.py": 4.3,
