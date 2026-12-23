@@ -24,6 +24,7 @@ The Python electric API supports region conductivity and explicit Neumann gauges
 - [Steady Joule heating on a 3D component (`joule.steady3d`)](../packages/simcase/joule_steady3d.md): constant conductivity, one-way J·E coupling, headless
 - [Transient Joule heating on a 3D component (`joule.transient3d`)](../packages/simcase/joule_transient3d.md): σ(T) by Picard per interval, a voltage window, headless
 - [Induction heating of a 3D component (`em.induction_heating3d`)](../packages/simcase/em_induction_heating3d.md): stranded solenoid coils, 3D eddy-current loss as the heat source, one way, headless
+- [Induction heating of a body of revolution (`em.induction_heating_axisymmetric`)](../packages/simcase/em_induction_heating_axisymmetric.md): coaxial coils or a uniform axial field, one way, headless
 
 
 ## Python contracts and formulations

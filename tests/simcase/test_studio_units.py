@@ -64,8 +64,8 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "mechanics.plate2d", "mechanics.shell3d",
             # the porous-media kinds are documents for the command line and the API (simcase.porous2d)
             "flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d",
-            # time-harmonic eddy currents: documents for the command line and the API (simcase.em_eddy2d)
-            "em.eddy_current2d"}
+            # time-harmonic eddy currents and induction heating: documents for the command line and the API
+            "em.eddy_current2d", "em.induction_heating_axisymmetric"}
 
 
 @pytest.fixture

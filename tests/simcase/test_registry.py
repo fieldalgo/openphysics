@@ -48,6 +48,7 @@ BUILTIN = {
     "porous2d": {"flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"},
     "frame3d": {"mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"},
     "em.eddy_current2d": {"em.eddy_current2d"},
+    "em.induction_heating_axisymmetric": {"em.induction_heating_axisymmetric"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -106,6 +107,8 @@ def test_stage_refusals_keep_their_messages():
         "porous2d": "{stage} is not a stage of the porous-media kinds; use run(document)",
         "frame3d": "{stage} is an EM 2D stage; use run(document) for the frame types",
         "em.eddy_current2d": "{stage} is not a stage of em.eddy_current2d; use run(document)",
+        "em.induction_heating_axisymmetric":
+            "{stage} is not a stage of em.induction_heating_axisymmetric; use run(document)",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -118,7 +121,7 @@ def test_stage_refusals_keep_their_messages():
         "flow3d", "em.electrostatics3d", "mechanics_nonlinear3d", "em_induction_heating3d",
         "piezoelectric_dynamic3d", "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell",
         "rotating_machine2d", "electrochemistry2d", "em.transient_eddy3d", "porous2d",
-        "frame3d", "em.eddy_current2d"]
+        "frame3d", "em.eddy_current2d", "em.induction_heating_axisymmetric"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -181,8 +184,9 @@ def test_unknown_type_error_lists_every_registered_type():
     data["physics"]["em1"]["type"] = "no.such.type"
     listed = sorted(registry.physics_types())
     # 49 until the two electrochemistry types, 51 until the three porous-media types, 54 until the three frame types,
-    # 57 until mechanics.finite_strain_plasticity3d, 58 until em.eddy_current2d
-    assert len(listed) == 59
+    # 57 until mechanics.finite_strain_plasticity3d, 58 until em.eddy_current2d and
+    # em.induction_heating_axisymmetric
+    assert len(listed) == 60
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
