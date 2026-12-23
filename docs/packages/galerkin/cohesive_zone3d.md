@@ -87,6 +87,8 @@ of the interface carry no interface traction of their own; the bodies hold them.
   separation itself is reached, the step ends in `CohesiveConvergenceError` with `separated` true. Support both parts to go on past it.
 - The residual may also be accepted at four rounding units of the summed force magnitudes: after a complete separation the remaining
   force can be too small for a relative tolerance.
+- `on_step(done, count)`, when given, is called after each converged step, to show progress or to cancel. It changes no result. What it raises ends
+  the solve and reaches the caller; nothing of the solve is kept, and the inputs are as they were.
 - The dissipated energy of a substep is the mean of the integrals of (K λ²/2) dd at the mode mixity where the point's damage last grew
   and at the end of the substep.
 - A `RuntimeWarning` names the load step that moves external work minus strain and dissipated energy by more than 10 % of the
