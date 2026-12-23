@@ -12,7 +12,7 @@ temperature table or model is refused.
 Both steps use one mesh of a version 1 `axisymmetric` component:
 [`solve_axisymmetric_eddy_current`](../galerkin/eddy_current_axisymmetric.md) at one frequency, then
 [`solve_steady_induction_heat`](../galerkin/induction_heating.md) with the induced loss of each triangle as the heat source. Command
-line and Python; Studio does not run it. For a `3d` component see [`em.induction_heating3d`](em_induction_heating3d.md).
+line and Python; Studio's [2D magnetics](workspace.md#2d-magnetics) page runs it. For a `3d` component see [`em.induction_heating3d`](em_induction_heating3d.md).
 
 **Currents and fields are peak values, not rms.** For 10 A rms write 14.14 A; reading a peak as an rms value doubles the heat.
 
