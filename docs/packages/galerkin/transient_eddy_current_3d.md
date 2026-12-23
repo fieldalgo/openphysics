@@ -102,7 +102,7 @@ Refused with a named error:
 | `magnetic_energy` | (S+1,) J: `1/2 a^T K a` |
 | `source_work` | (S+1,) J: the work of the conductor and coil sources from rest (see [A current step](#a-current-step)) |
 | `backward_euler_steps`, `time_integration` | The step rule used |
-| `solver_info` | `None` on the direct path; with `"hx-pcg"`: `path` (`"hx-pcg"` or `"direct-fallback"`), the iterations and corrections of every step solve, the port columns' iterations, the AMG levels, and the setup, solve, matrix-product, preconditioner and projection times |
+| `solver_info` | `None` on the direct path; with `"hx-pcg"`: `path` (`"hx-pcg"` or `"direct-fallback"`), the iterations and corrections of every step solve, the port columns' iterations, the AMG levels, the steps stopped at the increment floor (`floor_steps`, `floor_residuals`, `floor_residual_max`), and the setup, solve, matrix-product, preconditioner and projection times |
 | `potentials`, `coil_load`, `conductance`, `stiffness`, `gauge`, `space` | For post-processing: the unit DC potentials, the coil loads, the sigma edge mass, `K`, the gauge and the edge space |
 
 ## Validation
@@ -361,14 +361,16 @@ off the flux walls, without the tree gauge, by conjugate gradients. It needs the
   coefficient, so twice at most, and one is held at a time.
 - **Tolerances.** Those of the time-harmonic solve in real arithmetic: power-of-two scaling, relative tolerance
   1e-13 against the norm of the load, the iteration cap ceil(100 n^(1/3)), and up to three corrections accepted on B
-  (max |curl e| ≤ 1e-12 max |B|).
+  (max |curl e| ≤ 1e-12 max |B|; on the increment steps max |B| is the larger of the new field's and the previous
+  step's, so a drive passing through zero is accepted).
 - **Ports.** Current-driven conductors and voltage-driven coils border the direct system. Here they are eliminated
   by a Schur complement: once per coefficient their columns A_c⁻¹[−M_σ d, b] are solved; each step then needs one
   solve and a small dense system of the port equations.
 - **Increments.** Each step solves for the change from the previous step, δ = a₀,k − a₀,k−1, from the load
   f_k − A a₀,k−1. The relative tolerance then applies to the change itself, with an absolute floor of
   2^-52 ‖|A||a₀,k−1| + |f_k|‖ on its residual. A step whose change is already below the floor keeps the previous
-  solution and is listed in `solver_info["floor_steps"]`. Corrections are accepted on the full field's B.
+  solution and is listed in `solver_info["floor_steps"]`, with its final residual over the norm of its full load in
+  `solver_info["floor_residuals"]` (the largest in `floor_residual_max`). Corrections are accepted on the full field's B.
   This was added after the first judged run (post hoc, below). A plain warm start, starting each step's full solve
   from the previous solution, saved only 6–7 % of the iterations on the selection cases and is not used.
 - **Fallback.** When a step solve is not accepted (the cap, a breakdown, a failed projection, no accepted
@@ -424,7 +426,7 @@ work, the port currents and the port voltages is listed, with the port voltage s
   | R5 n = 24 | 302 its, 54 s | 199 its, 39 s | 0 of 3 |
 
   R3 needs no iterations (σ = 0: its load comes from the port alone). A step stopped at the floor leaves a residual
-  of at most 7.6e-15 of its full load. R4's whole field at the last instant differs from the direct solve by
+  of at most 7.6e-15 of its full load on these cases (1.25e-12 has been measured on another). R4's whole field at the last instant differs from the direct solve by
   5.4e-13, 6.0e-13 and 8.6e-13 (relative) over 50, 100 and 200 steps: the floor does not accumulate.
 
 **Robustness and size**, on the registered solve before the increments unless stated (judged only as solved
@@ -459,6 +461,17 @@ without a fallback; all were):
   383,661 cotree unknowns (12 GiB). `solver="hx-pcg"` goes further, for linear materials only (it refuses saturable
   iron). On a mesh stretched 20 : 1 : 1 it needs about seven times the iterations (467–491 per step against
   67–73), and a conductivity contrast of 1e4 between conductors in contact takes 67–71.
+- `solver="hx-pcg"` iterates on every step, while the direct solve factorises once per step coefficient and then only
+  back-substitutes: on R5's box at n = 16, 3 steps took 15.7 s direct and 6.5 s hx-pcg, 30 steps 19.1 s and 56.3 s.
+  Use it for few steps or when the direct solve does not fit in memory.
+- The B acceptance 1e-12 is not always attainable: a 20 mm bar with μr = 300 and a 0.1 mm gap was not accepted at
+  the first step after 430 to 1,300 iterations, while 1e-9 was accepted there and agreed with the direct solve to
+  1.2e-11 in B. `fallback="auto"` then solves directly (memory permitting); `"raise"` raises.
+- In the air, `vector_potential` and `electric_field` of the hx-pcg path are in another gauge than the direct solve's
+  (the two differ by a gradient there); B, the loss, the energy and the port quantities agree.
+- A very weak conductor beside a good one loses relative accuracy: at a conductivity contrast of 1e13 the weak part's
+  current density was off by 0.49 of itself (the tolerances are relative to the whole field).
+- `fallback` applies to `solver="hx-pcg"` only: `"raise"` or `"direct"` with the direct solver is refused.
 - A port voltage that falls to almost nothing after a ramp is known only to rounding, with either solver. On G9's
   current transformer the secondary voltage after the ramp is about 1e-13 V, against 1.1e-4 V during it. Changing σ
   by one part in 2^52 moves the direct solve's value there by 7.6e-10 of the peak voltage. Read such a voltage to
