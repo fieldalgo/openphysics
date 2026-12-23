@@ -266,7 +266,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 3D 경로의 `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT`, `I-THIN-LAYER`,
 `I-MESH-GRADING-CAPPED`, `thermal.transient3d`의 `I-STEP-SIZES`, `joule.steady3d`와 `joule.transient3d`의 `I-NO-CURRENT`,
 전기화학 문서의 `W-NEGATIVE-CONCENTRATION`, 골조 문서의 `I-NODE-ON-MEMBER`,
-`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `simcase validate`의 `W-MESHER-MISSING`,
+`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`, 이 형식과 정적 선형 역학 형식의 `W-P1-LOCKING`, `simcase validate`의 `W-MESHER-MISSING`,
 `em.transient_eddy3d`의 `W-CURRENT-STEP`, `thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의
 `W-INFLOW-NO-INLET`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
 `mechanics.phase_field_fracture2d`의 `W-RESOLUTION`, `fsi.steady2d`·`fsi.transient2d`의 `W-FSI-INTERFACE-POWER`와

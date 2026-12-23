@@ -217,7 +217,7 @@
   "E-SELECTION-UNKNOWN": {"severity": "error", "en": "Unknown selection name.", "ko": "알 수 없는 선택 이름."},
   "E-CONTINUATION-STOPPED": {"severity": "error", "en": "Newton with gravity continuation did not converge at full gravity; the message gives the largest fraction of g reached and no result is returned.", "ko": "중력 연속법을 쓴 Newton이 전체 중력에서 수렴하지 않음. 메시지가 도달한 g의 가장 큰 비율을 알리며 결과는 없음.", "raised_by": ["simcase.buoyant2d"]},
   "E-PATH-STOPPED": {"severity": "error", "en": "A load path stopped before its last load factor; the converged part is kept with the error.", "ko": "하중 경로가 마지막 하중 계수 전에 멈춤. 수렴한 부분은 오류와 함께 남음."},
-  "W-P1-LOCKING": {"severity": "warning", "en": "Linear tetrahedra under large isochoric plastic flow lock; the result can be far too stiff.", "ko": "큰 등적 소성 흐름에서 선형 사면체가 잠김. 결과가 크게 지나치게 뻣뻣할 수 있음."},
+  "W-P1-LOCKING": {"severity": "warning", "en": "Linear triangles or tetrahedra lock, in large isochoric plastic flow, in bending or in a nearly incompressible material; the result can be far too stiff.", "ko": "큰 등적 소성 흐름, 굽힘, 거의 비압축성인 재료에서 선형 삼각형이나 사면체가 잠김. 결과가 크게 지나치게 뻣뻣할 수 있음."},
   "E-ABSOLUTE-AS-LOAD": {"severity": "error", "en": "An absolute pressure used as a mechanical load.", "ko": "절대 압력을 기계 하중으로 씀.", "raised_by": ["physmat.units"]},
   "E-LIBRARY-UNKNOWN": {"severity": "error", "en": "Unknown library material.", "ko": "알 수 없는 라이브러리 재료."},
   "E-OVERDETERMINED": {"severity": "error", "en": "Two forms of one behaviour are given.", "ko": "한 거동을 두 형태로 줌."},

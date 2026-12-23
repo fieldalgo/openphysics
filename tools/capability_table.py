@@ -361,7 +361,7 @@ INFRASTRUCTURE = {
     "mesh": "2D meshes", "mesh3d": "3D meshes", "mode_coordinates": "mode post-processing",
     "mode_overlap": "mode post-processing", "pml": "perfectly matched layers", "postprocess": "post-processing",
     "quadratic_mesh3d": "second-order 3D meshes", "section_convergence3d": "3D convergence helpers",
-    "solver": "linear solvers",
+    "solver": "linear solvers", "stress_recovery": "stiffness check of linear cells after a mechanics solve",
 }
 INFRASTRUCTURE_PREFIXES = {"laplace_": "panel-electrostatics internals (see panel_electrostatics)"}
 

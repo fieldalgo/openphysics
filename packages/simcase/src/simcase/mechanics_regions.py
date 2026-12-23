@@ -30,7 +30,7 @@ from .thermal_regions import (NAMES_03, SIDES, _refuse, boundary_names, build_re
                               has_region_geometry, mesh_controls_03, mesh_diagnostics_03, region_geometry_03,
                               region_inputs, region_materials_table_03, region_mesh_settings_03, region_source_03,
                               sides_03)
-from .mechanics import (COMPONENTS, ELASTIC, THERMOELASTIC, TYPES, GAUGE_PRESSURE_SIGN, MechanicsRunResult,
+from .mechanics import (note_stiff_cells, COMPONENTS, ELASTIC, THERMOELASTIC, TYPES, GAUGE_PRESSURE_SIGN, MechanicsRunResult,
                         balance_03, default_traction_free_03, displacement_components_03, entry_03, heat_text_03,
                         boundary_text_03, result_arrays, single_study_03, solve_03, solved_line, summary_03, vector_03)
 
@@ -304,6 +304,7 @@ def run_region_mechanics(doc, verbose=True, *, mesh_limits=None, prepared=None, 
     solved, heat, snapshot = solve_03(mesh, inputs, heat_args, thermal, label=f'{path} ({kind})',
                                       temperature=temperature)
     solve_time = time.perf_counter() - start
+    note_stiff_cells(doc, mesh, solved, inputs, snapshot, 'mesh.element_size')
     fixed = inputs['prescribed_displacement']
     heat_fixed = None if heat_args is None else heat_args['dirichlet']
     arrays = result_arrays(mesh, solved, fixed, thermal=thermal, regions=np.asarray(mesh.regions).astype(np.int64),

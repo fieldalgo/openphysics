@@ -27,7 +27,8 @@ plot과 Studio 실행은 지원하지 않는다.
 |---|---|
 | `plane` | `"stress"` 또는 `"strain"`(필수) |
 | `youngs_modulus` | 양수, 예: `"200 GPa"`(메뉴 `Pa kPa MPa GPa psi ksi`; `"200 mPa"`는 밀리파스칼이라 거부). `young_modulus`, `E`는 "did you mean youngs_modulus"와 함께 알 수 없는 키다 |
-| `poisson_ratio` | 단위 없는 수, −1 < ν < 0.5(양 끝 제외). 문자열은 거부한다. 0 미만과 0.49 초과는 경고(`W-MAGNITUDE`). 평면변형률 P1 요소는 ν가 0.5에 가까워지면 locking이 생기므로 범위 통과가 정확도 보증은 아니다 |
+| `poisson_ratio` | 단위 없는 수, −1 < ν < 0.5(양 끝 제외). 문자열은 거부한다. 0 미만과 0.49 초과는 경고(`W-MAGNITUDE`). 평면변형률 P1 요소는 ν가 0.5에 가까워지면 locking이 생기며, 실행이 응력에서 이를 알아보면 `W-P1-LOCKING`을 낸다 |
+| `accept` | `{"W-P1-LOCKING": "이유"}`: [지나치게 뻣뻣한 1차 요소](../galerkin/stress_recovery.md#문서에서)의 경고를 인정함 |
 | `prescribed_displacement` | 필수: `{변: {"x": "0 mm", "y": "0 mm"}}`. 변은 `left,right,bottom,top`, 적은 변마다 `x`, `y` 중 하나 이상(메뉴 `pm nm um mm m in mil`; `"0 mm"`도 써야 한다). 적은 성분은 그 변의 모든 절점에 지정되고 다른 성분은 자유다. 인접한 두 변이 같은 성분을 지정하면 공유 모서리에서 값이 같아야 한다(SI 값으로 비교). `z`, `r`, `"fixed"`는 거부한다 |
 | `traction` | 선택: `{변: ["1 MPa", "0 MPa"]}` 또는 `{변: {"unit": "MPa", "values": [1, 0]}}`. 정확히 두 성분인 전역 직교좌표 벡터이며 변을 따라 상수다(법선/접선 성분이 아님). 성분 객체는 거부한다: 빠진 성분이 자유로 읽힐 수 있다. 같은 변에서 변위가 지정된 성분의 traction은 0이어야 한다(반력에 흡수될 뿐이기 때문) |
 | `body_force_density` | 선택: `["0 N/m^3", "-77000 N/m^3"]`(메뉴 `N/m^3 kN/m^3 N/mm^3`). 없으면 체적력이 없으며 `defaults_applied`에 기록한다 |
@@ -369,7 +370,8 @@ Timoshenko 바이메탈 식(보 이론)과 1.3 % 이내이며 2 %로 검사한�
 메시의 정상 열전도에서 단방향으로만 온다: 역학 되먹임, 온도 의존 물성, 과도 온도, 외부에서 처방한 온도장은
 없다(Python [과도](../galerkin/transient_thermal_mechanical.md)·[처방 온도](../galerkin/prescribed_temperature_thermoelasticity.md)
 흐름은 Python 전용). 구조적으로 유효한 모델도 수치적으로 실패할 수 있다(비압축성에 가까운 평면변형률,
-극단적 종횡비). 입력 검증 통과는 정확도 보증이 아니다.
+극단적 종횡비). 입력 검증 통과는 정확도 보증이 아니다. 굽힘이나 비압축성 근처에서 지나치게 뻣뻣한 1차 삼각형은
+`W-P1-LOCKING`으로 알리지만 [놓치는 경우](../galerkin/stress_recovery.md#한계)가 있다.
 
 ## 플랫폼 한계
 
