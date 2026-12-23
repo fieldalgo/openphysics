@@ -761,3 +761,45 @@ def test_the_first_example_of_the_page_runs_as_printed():
     assert result.time[-1] == 60.0 and list(result.field_steps) == [0, 20, 40, 59, 60] and not result.warnings
     assert 300.0 < centre[-1] < 310.0 and result.reaction_heat_rate_per_depth["left"][-1] > 0
     assert namespace["result"].fields_at(namespace["points"])["temperature"].shape == (2,)
+
+
+# ------------------------------------------------------------------------------------------------- the heat defect
+
+def test_the_divergence_defect_of_a_closed_cavity_is_reported_and_warned():
+    # the closed cavity at Ra 1e6, 8 x 8, without SUPG, from T = 0 (walls 1 and 0): int rho_c u . grad T is all
+    # divergence defect (no heat crosses the closed boundary by flow), 8.5 % of the stored heat at the last step,
+    # while relative_energy_balance, which holds it, read 7.7e-15. It is now its own series and a warning (the
+    # warning level 1e-3 is post hoc: normal runs read 1e-14)
+    mesh = cases.square(8)
+    result = solve_transient_buoyant_flow(mesh, time=np.linspace(0.0, 0.01, 11), initial_temperature=0.0,
+                                          **tc.cavity_data(1e6))
+    defect = np.asarray(result.divergence_heat_defect_per_depth)
+    share = float(defect[-1] / result.heat_storage_rate_per_depth[-1])
+    print(f"heat defect: {share:.3f} of the storage, relative_heat_defect {np.max(result.relative_heat_defect):.2e}, "
+          f"balance {np.max(result.relative_energy_balance):.1e}")
+    assert np.max(np.abs(result.enthalpy_outflow_per_depth)) <= 1e-12 * np.max(np.abs(defect))
+    np.testing.assert_allclose(defect, result.advective_heat_rate_per_depth, rtol=1e-12)
+    assert share > 0.05 and np.max(result.relative_heat_defect) > tbf.HEAT_DEFECT
+    assert np.max(result.relative_energy_balance) <= 1e-10
+    assert any(w.startswith("heat balance:") for w in result.warnings)
+
+
+def test_a_step_stopped_far_from_its_solution_is_warned():
+    # newton_tolerance 0.5 on the cavity at Ra 1e6 from rest, 5 steps of 0.01: one solve a step, the velocity off by
+    # 478 % of the converged run's, and relative_energy_balance 1.5e-14 (the free rows' residual is one of its
+    # terms; the cavity's symmetry cancels its net sum). The gross residual now warns
+    _mesh, result = tc.from_rest(8, 1e6, np.linspace(0.0, 0.05, 6), newton_tolerance=0.5)
+    assert list(result.newton_solves) == [1] * 5 and np.max(result.relative_energy_balance) <= 1e-10
+    assert any(w.startswith("Newton's residual:") for w in result.warnings)
+    _mesh, converged = tc.from_rest(8, 1e6, np.linspace(0.0, 0.05, 6))
+    assert not any(w.startswith(("Newton's residual:", "heat balance:")) for w in converged.warnings)
+
+
+def test_the_enthalpy_outflow_of_fields_exact_in_space():
+    # T3b(i)'s velocity is divergence-free and exact in P2: no defect, and all of int rho_c u . grad T crosses the
+    # prescribed boundary as enthalpy (3.57 W/m at the last step)
+    _mesh, result, _f = tc.manufactured("linear", None, "none", 0.1, 6)
+    np.testing.assert_allclose(result.enthalpy_outflow_per_depth, result.advective_heat_rate_per_depth, rtol=1e-12)
+    assert np.max(np.abs(result.divergence_heat_defect_per_depth)) <= 1e-12 * np.max(
+        np.abs(result.advective_heat_rate_per_depth))
+    assert not any(w.startswith(("Newton's residual:", "heat balance:")) for w in result.warnings)
