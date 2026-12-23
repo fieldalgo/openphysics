@@ -733,12 +733,13 @@ def plate_mesh(dy_wall, *, aspect=10.0, growth=1.1, height=0.5, lead=0.2, length
 
 
 def plate(mach, reynolds, dy_wall, *, wall="adiabatic", law="sutherland", temperature=300.0, end_flows=2.0,
-          aspect=10.0, **options):
+          aspect=10.0, length=1.0, **options):
     """Laminar flat plate of length 1 m in air (gamma 1.4, R 287.05) at ``mach``, T_inf = 300 K, Re_L = ``reynolds``
     (the pressure is set by it); ``law`` "sutherland" (WHITE_AIR, Pr 0.72) or "constant" (mu, k of the free stream);
     ``wall`` "adiabatic" or "isothermal" (T_w = T_inf). Supersonic: inflow at the inlet, extrapolation at the top and
     outlet; subsonic: SubsonicInflow, and SubsonicOutflow at the top and outlet. Run for ``end_flows`` flow-through
-    times. Returns (result, mesh, free-stream dict)."""
+    times. ``length`` > 1 continues the plate past x = 1 (Re_L stays based on 1 m). Returns (result, mesh,
+    free-stream dict)."""
     import galerkin.compressible_flow as cf
     gas = cf.AIR
     g, r = gas.heat_capacity_ratio, gas.specific_gas_constant
@@ -750,7 +751,7 @@ def plate(mach, reynolds, dy_wall, *, wall="adiabatic", law="sutherland", temper
     p = rho * r * temperature
     transport = suth if law == "sutherland" else cf.ConstantTransport(
         dynamic_viscosity=mu, thermal_conductivity=mu * g * r / (g - 1) / 0.72)
-    mesh = plate_mesh(dy_wall, aspect=aspect)
+    mesh = plate_mesh(dy_wall, aspect=aspect, length=length)
     plate_bc = cf.NoSlipWall() if wall == "adiabatic" else cf.NoSlipWall(prescribed_temperature=temperature)
     if mach > 1:
         inflow = cf.SupersonicInflow(mass_density=rho, prescribed_velocity=(u, 0.0), pressure=p)
@@ -763,7 +764,7 @@ def plate(mach, reynolds, dy_wall, *, wall="adiabatic", law="sutherland", temper
     bc.update(lead=cf.SlipWall(), plate=plate_bc)
     result = cf.solve_compressible_flow_2d(
         mesh, gas=gas, initial_mass_density=rho, initial_velocity=(u, 0.0), initial_pressure=p,
-        boundary_conditions=bc, end_time=end_flows * 1.2 / u, transport_model=transport, **options)
+        boundary_conditions=bc, end_time=end_flows * (0.2 + length) / u, transport_model=transport, **options)
     free = dict(rho=rho, u=u, p=p, T=temperature, mu=mu, c=c, cp=g * r / (g - 1), k=mu * g * r / (g - 1) / 0.72)
     if law == "sutherland":
         free["sutherland"] = WHITE_AIR["sutherland_temperature"]
@@ -853,6 +854,24 @@ def cylinder_compressible(reynolds, mach, mesh, end_time, **options):
     drag = np.array([2.0 * np.sum(lengths[on_cyl] * result.wall_traction[k][on_cyl, 0])
                      for k in range(len(result.time))])
     return result, float(drag[-1]), drag
+
+
+def recirculation_length(points, axial_velocity, radius=0.5, x_max=8.0):
+    """L_r/D behind a cylinder of diameter 1 at the origin: from the rear point (radius, 0) to the first point on
+    the wake axis y = 0 where u, interpolated linearly from the given points, turns from negative to non-negative
+    (0 if u is not negative right behind the cylinder)."""
+    from scipy.interpolate import LinearNDInterpolator
+    x = np.arange(radius + 0.005, x_max, 0.005)
+    u = LinearNDInterpolator(np.asarray(points), np.asarray(axial_velocity))(np.column_stack([x, 0 * x]))
+    ok = np.isfinite(u)
+    x, u = x[ok], u[ok]
+    if len(u) == 0 or u[0] >= 0:
+        return 0.0
+    k = int(np.argmax(u >= 0))
+    if u[k] < 0:
+        return float("nan")
+    xs = x[k - 1] + (x[k] - x[k - 1]) * (-u[k - 1]) / (u[k] - u[k - 1])
+    return float(xs - radius)
 
 
 def _wall_edge_lengths(mesh, midpoints):
