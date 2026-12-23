@@ -208,6 +208,7 @@ SOFTWARE.
 | `sympy` | symfem | BSD-3-Clause AND MIT | 순수 Python. 메타데이터는 BSD라고만 적고, 라이선스 파일에 Diofant·multipledispatch·PyDy(BSD-3-Clause)와 latex2sympy(MIT)에서 온 코드가 추가로 적혀 있음 |
 | `mpmath` | sympy | BSD-3-Clause | 순수 Python |
 | `appdirs` | symfem | MIT | 순수 Python |
+| `wavebit` | CI 고정(`==0.0.6`). 이 저장소 어느 패키지의 요구 사항도 extra도 아님 | Apache-2.0 AND MIT | FieldAlgo의 RCWA·FDTD 엔진으로, 별도 배포판입니다. `simcase.geometry_wavebit`이 [`rcwa_stack`](packages/simcase/geometry_wavebit.md)을 호출할 때만 불러오고, 그 시험이 이것으로 실행됩니다. 순수 Python이며 numpy, scipy, array-api-compat이 필요합니다. MIT 부분은 휠 안의 `LICENSE.meent`, `LICENSE.fmmax`, `NOTICE`에 적혀 있습니다 |
 
 자체 패키지의 test extra는 `galerkin-refsol`, `meshine`, `gmshio`도 요구합니다. 모두 이
 저장소의 Apache-2.0 패키지입니다.

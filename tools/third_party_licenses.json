@@ -441,6 +441,7 @@
                "review": "Required by python-dateutil from 4.0.0 (matplotlib). IANA time zone data packaged as Python data files; no shared libraries (2026.6 wheel reviewed 2026-11-08, sha256 0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec)."},
     "urllib3": {"spdx": "MIT", "url": "https://github.com/urllib3/urllib3"},
     "uvicorn": {"spdx": "BSD-3-Clause", "url": "https://github.com/Kludex/uvicorn"},
+    "wavebit": {"spdx": "Apache-2.0 AND MIT", "url": "https://github.com/fieldalgo/wavebit", "review": "FieldAlgo's RCWA and FDTD engine, a separate distribution with its own repository. Not a requirement or extra of any package here: simcase.geometry_wavebit imports it only when rcwa_stack is called and refuses by name without it; tests/simcase/test_geometry_wavebit.py runs against it. Pure Python wheel (py3-none-any), requires numpy, scipy and array-api-compat. Apache-2.0 with MIT parts (LICENSE.meent, LICENSE.fmmax and NOTICE in the wheel)."},
     "wheel": {"spdx": "MIT", "url": "https://github.com/pypa/wheel"}
   }
 }

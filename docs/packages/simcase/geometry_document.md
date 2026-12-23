@@ -1055,6 +1055,10 @@ This section is not normative. It lists what the stage 3 amendment has to add.
 The Wavebit facts behind it were not checked against a Wavebit checkout at a named
 commit. The amendment must cite the public Wavebit repository at a specific SHA.
 
+A first lowering that needs none of the additions below exists:
+[a layers component as a Wavebit RCWA stack](geometry_wavebit.md). It takes an axis-aligned
+rectangular cell with features inside it and refuses the rest by name.
+
 - **Periodic cell:** two lattice vectors, including oblique and hexagonal cells,
   stored exactly. That needs an `(a, b, angle)` form or `√` in expressions.
 - **Periodic semantics:** features wrap instead of being clipped, and the lattice

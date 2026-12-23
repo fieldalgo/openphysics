@@ -26,6 +26,7 @@ supported. In particular, optical dispersion models do not define thermal or ele
 - [Geometry document: stage 0 contract](../packages/simcase/geometry_document.md)
 - [Reading version 1 geometry (stage 1)](../packages/simcase/geometry_reader.md)
 - [3D boxes and slab layers through meshloom (stage 5, experimental)](../packages/simcase/geometry_engine3d.md)
+- [A layers component as a Wavebit RCWA stack (stage 3, first lowering, experimental)](../packages/simcase/geometry_wavebit.md)
 - [Tutorial: analyse your own waveguide](../packages/simcase/waveguide_tutorial.md)
 
 

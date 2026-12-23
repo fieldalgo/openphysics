@@ -89,4 +89,5 @@ typing-extensions==4.16.0
 typing-inspection==0.4.4
 urllib3==2.8.0
 uvicorn==0.54.0
+wavebit==0.0.6
 wheel==0.48.0
