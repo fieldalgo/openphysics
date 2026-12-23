@@ -180,6 +180,33 @@ def test_the_same_box_from_step_and_from_iges_has_the_same_measures(worker):
     assert step["measure"]["area"] == pytest.approx(m["area"], rel=1e-12) == pytest.approx(700.0, rel=1e-12)
 
 
+def test_solids_of_one_file_imported_together_are_those_imported_alone(worker):
+    """A replay translates the file once for all its imports: each body's entry, faces, measures and mesh, is the
+    one a document of that import alone gives. The peg stands twice in the file."""
+    text, _ = assembly()
+    solids = iges_list(worker, text)["solids"]
+    commands = [{"op": "import", "id": f"import{k}", "file": "file1", "body": f"body{k}", "item": s["item"],
+                 "occurrence": s["occurrence"]} for k, s in enumerate(solids)]
+    assert len(commands) == 4
+
+    def bodies(chosen):
+        doc = dict(document(text, None, None), commands=chosen)
+        reply = json.loads(subprocess.run([worker], input=json.dumps(doc).encode(), capture_output=True, timeout=600,
+                                          check=True).stdout)
+        assert reply["ok"], reply
+        return reply["bodies"]
+
+    together = bodies(commands)
+    for entry in together:                                        # what the bodies touching it leave of a face
+        for face in entry["face_table"]:
+            face.pop("exposed_area_mm2", None)
+    for command, entry in zip(commands, together):
+        [alone] = bodies([command])
+        for face in alone["face_table"]:
+            face.pop("exposed_area_mm2", None)
+        assert entry == alone
+
+
 def test_a_body_sewn_from_trimmed_surfaces_keeps_the_translation_s_numbers(worker):
     """Six trimmed planes (144) and no B-rep: the kernel sews them into a closed shell, a solid of the box's
     measures. Such a body has no directory entry of its own: it is listed with its translation's item and
