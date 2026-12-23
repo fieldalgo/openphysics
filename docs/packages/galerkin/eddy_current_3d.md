@@ -280,7 +280,7 @@ sheet). One thread, Haswell kernel; the finest mesh of each series the largest u
 |---|---|---|---|
 | No motion; zero velocity | bytes of the base commit; of no motion (Haswell, SkylakeX) | identical | met |
 | ω = 0, v = 0, against magnetostatics | B ≤ 1e-10 | 2.8e-14 | met |
-| ω → 0 against ω = 0 | falls ≥ 2× per step, ≤ 1e-2 | drag 5.5e-8, lift 1.1e-4 at a/δ = 0.01 | met |
+| ω → 0 against ω = 0 | falls ≥ 2× per step, ≤ 1e-2 | drag 5.5e-8, lift 1.1e-4 at a/δ = 0.01 (against twice the AC force: its time average is half the DC force at the same amplitude; the comparison was corrected after the run) | met |
 | Power: loss = −F·v, −Ω·T; coil power = loss + F·v | ≤ 1e-10 | ≤ 2.4e-14 | met |
 | Plate, v = 0.01, 0.03 w: drag | finest ≤ 3e-2, order ≥ 0.8 | 3.4e-4, 4.2e-4; orders erratic (the error changes sign) | finest met; **order not met** |
 | Plate, v = 0.01, 0.03 w: lift (0.8–2.3 % of the drag) | finest ≤ 3e-2 | −71 %, −29 % (0.54, 0.66 % of the drag) | **not met** |
@@ -294,7 +294,10 @@ sheet). One thread, Haswell kernel; the finest mesh of each series the largest u
 
 - **The plate at speed misses by far.** Moving the outer walls from 4h to 6h changed the drag at 1.9 w by −12 % and
   lift/drag by +17 % (at 0.03 w: +1.2 % and +5.4 %); at 6h the drag is still 21 % above the exact slab. Both the
-  truncation and the mesh at Pe near 1 contribute; they were not separated.
+  truncation and the mesh at Pe near 1 contribute. After the judged runs, the walls at 4h, 6h and 8h on one mesh at
+  1.9 w gave a drag 38, 21 and 14 % above the exact slab (lift −8.5, −6.3, −6.0 %): the walls' error falls only about
+  as their distance to the power −1.45, so near the drag maximum flux walls closer than about 20h to the loop leave
+  more than 3 % in the drag. Place the outer walls far, or check the result against a run with them farther.
 - **Lift at low speed** is a second-order quantity (0.8–2.3 % of the drag): its error, 0.5–0.9 % of the drag, is what a
   relative criterion on it measures. The same holds for the strip's AC drag.
 - **TEAM 9b**: the measured voltage falls with speed where the published one rises. Run the other way (the pickup coil
