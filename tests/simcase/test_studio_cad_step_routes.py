@@ -160,7 +160,7 @@ def test_the_list_time_limit_grows_with_the_text(monkeypatch):
     text = "x" * (2 * 1024 * 1024)
     reply = cad_replay.step_list("a.step", text)
     assert reply["code"] == "CAD_WORKER" and reply["params"] == {"reason": "timeout"}
-    assert seen["timeout"] == pytest.approx(26)
+    assert seen["timeout"] == pytest.approx(66)
 
 
 def test_a_worker_refusal_is_passed_on(worker):
