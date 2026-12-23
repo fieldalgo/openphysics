@@ -14,14 +14,18 @@ import {canonicalJson,RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD} from './workspac
 import {runWords} from './workspace-model3d-save.mjs';
 import {meshTimeText} from './workspace-mesh-time.mjs';
 import {JOULE,jouleRows,isJoule} from './workspace-model3d-joule.mjs';   // J1
+import {CONDUCTIVITY_KINDS,threeValues,axesNote} from './workspace-model3d-directions.mjs';
 import {STRESS,STRESS_RECORD,stressRows,isStress} from './workspace-model3d-stress.mjs';   // S1
 import {ELASTIC_RECORD,solidRows,solidOf,STRINGS as SOLID_WORDS} from './workspace-model3d-structure.mjs';   // E1, M1
 import {MODES_RECORD} from './workspace-model3d-modes.mjs';   // M1
+import {PRESTRESSED_RECORD,prestressedOf,prestressedRows,isPrestressedRecord,frequenciesTitle} from './workspace-model3d-prestressed.mjs';
 import {NONLINEAR_RECORDS,nonlinearRows,nonlinearOf,isNonlinearRecord,runWords as nonlinearRunWords,stoppedOf,stoppedText} from './workspace-model3d-nonlinear.mjs';   // N1
+import {THERMO_RECORDS,thermoOf,isThermoRecord,thermoRows,thermoStudyRow,runWords as thermoRunWords} from './workspace-model3d-thermoelectric.mjs';
 import {WAVE_RECORDS,waveRows,waveOf,isWaveRecord,runWords as waveRunWords} from './workspace-model3d-wave.mjs';   // W1
 import {EXPLICIT_RECORD,explicitRows,explicitOf,isExplicitRecord,runWords as explicitRunWords,costText as explicitCostText,studyRowOf as explicitStudyRow} from './workspace-model3d-explicit.mjs';   // X1
 import {TRANSIENT,transientRows,studyRow,windowNote,isTransient} from './workspace-model3d-transient.mjs';   // T1 (H1)
 import {extrudeFields,extrudeSummary,newExtrude,profileProblem,profileWords} from './workspace-model3d-extrude.mjs';
+import {unitsOf,inSi} from './workspace-units.mjs';
 import {recordKind,cellCount,cellWords} from './workspace-model3d-cells.mjs';
 // Slice C's mesh words (estimateText, meshBlocked) live in /model3d-assets/model3d-mesh-model.mjs;
 // the page passes them in (words), so this module keeps to the workspace assets and Node tests it.
@@ -102,6 +106,7 @@ const component=doc=>doc.geometry.components[componentName(doc)];
 
 /** Metres per unit of the length units a 3D component uses. */
 export const UNITS=Object.freeze({m:1,mm:1e-3,um:1e-6,'µm':1e-6,nm:1e-9});
+const MESH_UNITS=Object.freeze({...UNITS,...unitsOf(['element_size'],[])});
 /** A unit as shown: um → µm. */
 export const shownUnit=unit=>unit==='um'?'µm':unit;
 /** U8: document text as shown where it cannot be edited (a note, a label): um → µm. Inputs keep what was written. */
@@ -127,10 +132,11 @@ export function parseLength(raw,unit,rule={}){
   return {value:v,si:v*UNITS[unit]};
  }
  const q=/^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s+(\S+)$/.exec(text);
- if(q&&q[2] in UNITS){
+ const units=rule.meshSize?MESH_UNITS:UNITS;       // the reader takes more units for a mesh size than for the geometry
+ if(q&&q[2] in units){
   const v=Number(q[1]);if(!Number.isFinite(v))return {problem:`${q[1]} is not a finite number.`};
   if(rule.positive&&!(v>0))return {problem:'positive'};
-  return {value:`${writtenNumber(q[1])} ${q[2]}`,si:v*UNITS[q[2]]};
+  return {value:`${writtenNumber(q[1])} ${q[2]}`,si:v*units[q[2]]};
  }
  if(q)return {problem:`${q[2]} is not a length unit (m, mm, um, nm).`};
  if(/^[A-Za-z0-9_+\-*/(). ]+$/.test(text))return {value:text,si:null};
@@ -348,18 +354,20 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[],checkin
  rows.push({key:'materials',label:'Materials',level:2,note:Object.keys(doc.materials||{}).join(' · '),problem:false});
  const size=doc.mesh?.element_size,sizeText=size===undefined?'':`size ${shownText(size)}`;
  const est=!refused&&check?.mesh?.ok&&words?words.estimateText(check.mesh.estimate):'';
- if(!solidOf(doc)&&!nonlinearOf(doc)&&!waveOf(doc)&&!explicitOf(doc))rows.push(...heatRows(doc,check,refused,checking));
+ if(!solidOf(doc)&&!nonlinearOf(doc)&&!waveOf(doc)&&!explicitOf(doc)&&!thermoOf(doc)&&!prestressedOf(doc))rows.push(...heatRows(doc,check,refused,checking));
  rows.push(...solidRows(doc,check));             // E1, M1: Structure or Natural frequencies, in place of heat
+ rows.push(...prestressedRows(doc,check,failure));   // Natural frequencies under load
  rows.push(...nonlinearRows(doc,check,runs[keptRunFor(doc,runs)]??null));   // N1: Contact, Plasticity or Large deformation; the kept run's warnings
  rows.push(...waveRows(doc,check));              // W1: Driven guide, Induction heating, Acoustic pressure or modes
  rows.push(...explicitRows(doc,check,runs[keptRunFor(doc,runs)]??null));   // X1: explicit dynamics; the kept run's warnings
+ rows.push(...thermoRows(doc,refused||meshRefusal(check)?null:check,failure));   // thermoelectric devices, in place of heat
  rows.push(...jouleRows(doc,check,failure));     // J1: Electric currents and Multiphysics
  rows.push(...stressRows(doc,check,failure));    // S1: Solid mechanics and Multiphysics
  rows.push({key:'mesh',label:'Mesh 1',level:2,note:meshOff?(meshOff.code==='E-MESH-ESTIMATE'&&!meshOff.covered_strips?'too fine':'refused'):[sizeText,est].filter(Boolean).join(' · '),
   problem:!!meshOff&&(meshOff.feature_index===null||meshOff.feature_index===undefined)});
- const study=explicitOf(doc)?explicitStudyRow(doc):studyRow(doc);rows.push({key:'study',label:study.label,level:2,note:study.note,problem:false});   // T1: Steady or Time dependent
+ const study=explicitOf(doc)?explicitStudyRow(doc):thermoOf(doc)?thermoStudyRow(doc):studyRow(doc);rows.push({key:'study',level:2,problem:false,...study});   // T1: Steady or Time dependent
  rows.push({key:'results',label:'Results',level:2,note:runs.length?`${runs.length} ${runs.length===1?'run':'runs'}`:'no run yet',problem:false});
- runs.forEach((r,i)=>rows.push({key:`run:${i+1}`,label:isExplicitRecord(r)?`Run ${i+1} · ${explicitRunWords(r)}`:isWaveRecord(r)?`Run ${i+1} · ${waveRunWords(r)}`:isNonlinearRecord(r)?(stoppedOf(r)?`Run ${i+1} · ${stoppedText(stoppedOf(r))}`:`Run ${i+1} · ${nonlinearRunWords(r)}`):r?.result===STRESS_RECORD||recordKind(r?.result)===ELASTIC_RECORD?`Run ${i+1} · Displacement (deformed) · von Mises stress`:recordKind(r?.result)===MODES_RECORD?`Run ${i+1} · ${SOLID_WORDS.en.run_modes}`:`Run ${i+1} · Temperature (surfaces)`,level:3,note:'',problem:false}));   // S1: a stress run's row
+ runs.forEach((r,i)=>rows.push({key:`run:${i+1}`,...(isThermoRecord(r)?{labelKo:`해석 ${i+1} · ${thermoRunWords(r).ko}`}:{}),label:isThermoRecord(r)?`Run ${i+1} · ${thermoRunWords(r).en}`:isPrestressedRecord(r)?`Run ${i+1} · ${frequenciesTitle(r)}`:isExplicitRecord(r)?`Run ${i+1} · ${explicitRunWords(r)}`:isWaveRecord(r)?`Run ${i+1} · ${waveRunWords(r)}`:isNonlinearRecord(r)?(stoppedOf(r)?`Run ${i+1} · ${stoppedText(stoppedOf(r))}`:`Run ${i+1} · ${nonlinearRunWords(r)}`):r?.result===STRESS_RECORD||recordKind(r?.result)===ELASTIC_RECORD?`Run ${i+1} · Displacement (deformed) · von Mises stress`:recordKind(r?.result)===MODES_RECORD?`Run ${i+1} · ${SOLID_WORDS.en.run_modes}`:`Run ${i+1} · Temperature (surfaces)`,level:3,note:'',problem:false}));   // S1: a stress run's row
  return rows;
 }
 
@@ -613,12 +621,17 @@ const onlyPhysics=doc=>{const p=doc?.physics,keys=p&&typeof p==='object'?Object.
 export const heatOf=doc=>{const k=onlyPhysics(doc);return k!==null&&[HEAT,TRANSIENT,JOULE,STRESS].includes(doc.physics[k].type)?doc.physics[k]:null;};   // T1, J1, S1: any heat kind
 const heatKey=doc=>heatOf(doc)?onlyPhysics(doc):'heat';
 const shownQuantity=v=>String(v).replace(/\^3/g,'³');
+/** The materials whose conductivity is three values, and the axes that turn them (on the stress page's own row there). */
+function conductivityNote(doc){
+ const three=Object.entries(doc.materials||{}).filter(([,m])=>Array.isArray(m?.thermal_conductivity)).map(([n])=>n);
+ return three.length?`; ${three.join(', ')}: along the material axes${isStress(doc)?'':axesNote(doc)}`:'';
+}
 function heatRows(doc,check,refused,checking=false){
  // no heat block: the note says so, no mark; a shape or mesh refusal comes first in Run's reasons, so it is not marked here
  const h=heatOf(doc),off=!!h&&!refused&&!meshRefusal(check)&&check?.run&&check.run.ok===false&&!((isJoule(doc)||isStress(doc))&&check.run.path);   // J1, S1: a path marks its own row
  const rows=[{key:'heat',label:'Heat transfer (3D)',level:2,note:h?'':'not set: Add a fixed temperature',problem:!!off}];
  if(!h)return rows;
- rows.push({key:'heat:k',label:'Thermal conductivity',level:3,note:'from Materials',problem:false});
+ rows.push({key:'heat:k',label:'Thermal conductivity',level:3,note:'from Materials'+conductivityNote(doc),problem:check?.run?.ok===false&&!isStress(doc)&&/^materials\.[^.]+\.thermal_conductivity|^physics\.[^.]+\.material_axes/.test(check.run.path||'')});
  rows.push(...transientRows(doc));            // T1: heat capacity and initial temperature
  // Y6b: one row per fixed-temperature feature; a feature of several faces counts them (Fixed temperature 1 · 3 faces · 300 K)
  // Y6b-4: the count is the server's for a named selection; while a check runs no count is shown (the value only)
@@ -637,17 +650,19 @@ function heatRows(doc,check,refused,checking=false){
 const QNUM=/^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)(?:\s*(\S.*))?$/;
 // a quantity typed in a heat field: a number (in the field's unit) or a number and that unit
 function quantity(raw,spec){
- const {label,unit,aliases,min,max,shown}=spec;
+ const {label,unit,units,aliases,min,max,shown}=spec;
  const m=QNUM.exec(String(raw??'').trim());
  if(!m)return fail(`Enter ${label.toLowerCase()} as a number or a quantity such as ${min>0?min*100:1} ${shown}.`);
- const v=Number(m[1]);if(!Number.isFinite(v))return fail(`${m[1]} is not a finite number.`);
- if(m[2]!==undefined&&!aliases.includes(m[2]))return fail(`${m[2]} is not a ${label==='Fixed temperature'?'temperature':label==='Heat source'?'heat source density':'conductivity'} unit (${shown}).`);
+ if(!Number.isFinite(Number(m[1])))return fail(`${m[1]} is not a finite number.`);
+ const given=m[2]===undefined||aliases.includes(m[2])?unit:m[2];
+ if(!(given in units))return fail(`${m[2]} is not a ${label==='Fixed temperature'?'temperature':label==='Heat source'?'heat source density':'conductivity'} unit (${Object.keys(units).join(', ')}).`);
+ const v=inSi(Number(m[1]),given);
  if(v<min||v>max)return fail(betweenText(label,spec.minText??min,spec.maxText??max,shown));
- return `${writtenNumber(m[1])} ${unit}`;
+ return `${writtenNumber(m[1])} ${given}`;
 }
-const T_FIELD={label:'Fixed temperature',unit:'K',aliases:['K'],min:1,max:2000,shown:'K'};
-const Q_FIELD={label:'Heat source',unit:'W/m^3',aliases:['W/m^3','W/m³'],min:-1e15,max:1e15,minText:'-1e15',maxText:'1e15',shown:'W/m³'};
-const K_FIELD={label:'Thermal conductivity',unit:'W/(m K)',aliases:['W/(m K)','W/(m·K)','W/m/K'],min:1e-3,max:1e4,shown:'W/(m K)'};
+const T_FIELD={label:'Fixed temperature',unit:'K',units:unitsOf(['prescribed_temperature'],['K']),aliases:['K'],min:1,max:2000,shown:'K'};
+const Q_FIELD={label:'Heat source',unit:'W/m^3',units:unitsOf(['heat_source_density'],['W/m^3']),aliases:['W/m^3','W/m³'],min:-1e15,max:1e15,minText:'-1e15',maxText:'1e15',shown:'W/m³'};
+const K_FIELD={label:'Thermal conductivity',unit:'W/(m K)',units:unitsOf(['thermal_conductivity'],['W/(m K)']),aliases:['W/(m K)','W/(m·K)','W/m/K'],min:1e-3,max:1e4,shown:'W/(m K)'};
 function withHeat(doc){
  const out=copy(doc);out.physics=out.physics||{};
  if(!heatOf(out))out.physics.heat={type:HEAT};
@@ -764,9 +779,13 @@ export function removeHeatSource(doc,region){
  if(typeof h.heat_source_density!=='object'||!Object.keys(h.heat_source_density).length)delete h.heat_source_density;
  return out;
 }
-/** A material's thermal conductivity: W/(m K), 0.001 to 10000. */
+/** A material's thermal conductivity: W/(m K), 0.001 to 10000; three values, "18, 18, 0.35 W/(m K)", follow the material
+ * axes in the kinds that read them. */
 export function setConductivity(doc,material,raw){
- const value=quantity(raw,K_FIELD),out=copy(doc);
+ const three=String(raw??'').includes(','),type=heatOf(doc)?.type;
+ if(three&&type!==undefined&&!CONDUCTIVITY_KINDS.includes(type))return fail('This physics takes one thermal conductivity per material.');
+ const one=text=>quantity(text,K_FIELD),out=copy(doc);
+ const value=three?threeValues(raw,one,'Enter one thermal conductivity, or three along the material axes, such as 18, 18, 0.35 W/(m K).'):one(raw);
  out.materials={...(out.materials||{})};out.materials[material]={...(out.materials[material]||{}),thermal_conductivity:value};return out;
 }
 /** The meshed regions a heat source can name (the check's display regions). */
@@ -791,7 +810,7 @@ export function runReason({drafts=0,refused=null,check=null,running=false,doc=nu
 /** The index of the latest kept run whose document equals doc (key order aside), or -1. */
 export function keptRunFor(doc,records){
  const text=canonicalJson(doc);
- for(let i=records.length-1;i>=0;i--)if([RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD,ELASTIC_RECORD,MODES_RECORD,...NONLINEAR_RECORDS,...WAVE_RECORDS,EXPLICIT_RECORD].includes(recordKind(records[i].result))&&canonicalJson(records[i].document)===text)return i;
+ for(let i=records.length-1;i>=0;i--)if([RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD,ELASTIC_RECORD,MODES_RECORD,PRESTRESSED_RECORD,...NONLINEAR_RECORDS,...WAVE_RECORDS,EXPLICIT_RECORD,...THERMO_RECORDS].includes(recordKind(records[i].result))&&canonicalJson(records[i].document)===text)return i;
  return -1;
 }
 export const noNeedText=i=>`No need to run: Run ${i+1} already has these results.`;

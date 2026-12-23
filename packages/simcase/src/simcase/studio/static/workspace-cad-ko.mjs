@@ -202,6 +202,7 @@ const labels = new Map(Object.entries({
   "Electric potential": "전위",
   "Fixed potential on": "고정 전위 경계",
   "Ground on": "접지 경계",
+  "Compare of thermoelectric runs comes later.": "열전 해석의 비교는 아직 지원하지 않습니다.",
   "Add fixed potential": "고정 전위 추가",
   "Add ground": "접지 추가",
   "Remove Electric currents": "전류 해석 제거",

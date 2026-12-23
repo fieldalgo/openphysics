@@ -222,6 +222,7 @@ def size_refusal(doc: dict, nodes: int) -> str | None:
 def child(doc: dict, component: str, workdir: str, conn) -> None:
     """The solve child: read the kept mesh back, solve, write the history and the summary."""
     out = Path(workdir)
+    answers = run_kinds.for_document(doc).answers
     try:
         with np.load(out / MESH, allow_pickle=False) as f:
             arrays = {k: f[k] for k in f.files}
@@ -229,9 +230,12 @@ def child(doc: dict, component: str, workdir: str, conn) -> None:
         conn.send(("step", "solving"))
         result = run_kinds.for_document(doc).solver(Document.from_dict(copy.deepcopy(doc)), mesh, verbose=False)
         conn.send(("step", "writing"))
-        (run_kinds.for_document(doc).answers or _THIS).write(out, result)
+        (answers or _THIS).write(out, result)
         conn.send(("done", None))
     except (DocumentError, GeometryError) as exc:
+        if hasattr(answers, "child_refusal") and isinstance(exc, DocumentError):     # the kind's own words
+            conn.send(("error", answers.child_refusal(doc, exc)))
+            return
         conn.send(("error", {"message": str(exc), "code": getattr(exc, "code", None),
                              "path": getattr(exc, "path", None)}))
     except ValueError as exc:
@@ -265,6 +269,7 @@ class Held:
     temperature: np.ndarray = field(repr=False)
     stored_heat: np.ndarray = field(repr=False)
     summary: dict = field(repr=False)
+    HELD_TIMES = True                           # answers at study times (heat3d_runs)
 
     @property
     def nbytes(self) -> int:
