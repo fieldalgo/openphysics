@@ -162,7 +162,6 @@ def test_h3_the_same_body_in_metres_gives_the_same_response(example):
 # ----------------------------------------------------------------------------- H4
 
 REFUSED = [
-    ("prescribed_displacement", {"left": ["0 m", "0 m", "0 m"]}, "E-CONTRACT", "supports"),
     ("gravitational_acceleration", ["0 m/s^2", "0 m/s^2", "-9.8 m/s^2"], "E-CONTRACT", "static load"),
     ("force", ["0 N", "0 N", "1 N"], "E-CONTRACT", "point loads"),
     ("absolute_pressure", {"z1": "1 bar"}, "E-ABSOLUTE-AS-LOAD", "gauge_pressure"),

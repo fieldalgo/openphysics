@@ -66,9 +66,9 @@ RECORD_SURFACE = STEADY_SURFACE | {"displacement", "von_mises_stress", "displace
 F3_VALUES = {"run", "component", "document_sha256", "heat_rate_by_selection", "heat_rate_rule", "total_source",
              "balance_residual", "relative_balance_residual", "temperature_min", "temperature_max", "mesh"}   # the steady record's
 STRESS_VALUES = {"maximum_displacement", "maximum_von_mises_stress_by_region", "reaction_force_by_support"}
-def rigid(k):
+def rigid(k, motions):
     """The engine's free-support sentence for one body, its component named as the tree names it (B2)."""
-    return (f"Supports leave Component 1 free to move or turn in {k} independent way{'' if k == 1 else 's'}; "
+    return (f"Supports leave Component 1 free to move or turn in {k} independent way{'' if k == 1 else 's'} ({motions}); "
             "fix one face, or add rollers on three faces, normal to x, y and z.")
 CARD = Path(heat3d_runs.__file__).parent / "static" / "model3d-layer-stack-3d.json"
 #: E, nu, alpha of Studio's card 1 materials (the engine tests' values for silicon, oxide and copper)
@@ -329,11 +329,11 @@ def test_ts4_supports_that_free_a_motion_are_refused_in_studio_s_words_before_an
     before = counts()
     answer = checked(client, data)
     print(f"TS4 {case}: check {answer}")
-    assert answer == {"ok": False, "refused": rigid(m3.FREE[case]), "code": "E-CONTRACT", "path": "physics.heat.supports"}
+    assert answer == {"ok": False, "refused": rigid(*m3.FREE[case]), "code": "E-CONTRACT", "path": "physics.heat.supports"}
     assert counts() == before                                      # no process, no job, no run
     run_id, status = started(client, data)
     print(f"TS4 {case}: run {status['status']} {status['error']}")
-    assert status["status"] == "error" and status["error"]["message"] == rigid(m3.FREE[case])
+    assert status["status"] == "error" and status["error"]["message"] == rigid(*m3.FREE[case])
     assert status["error"]["code"] == "E-CONTRACT"
     assert model3d_api.jobs.processes_started == before[0]         # the kept mesh: no mesh child either
     assert solver_calls == []
@@ -343,7 +343,7 @@ def test_ts4_a_mesh_not_kept_is_refused_after_the_mesh_step_before_the_solve(cli
     data = studio(m3.card1(m3.LOOSE["two rollers (y free)"]))
     first = model3d_api.jobs.processes_started
     run_id, status = started(client, data)
-    assert status["status"] == "error" and status["error"]["message"] == rigid(1)
+    assert status["status"] == "error" and status["error"]["message"] == rigid(1, "translation along y")
     assert model3d_api.jobs.processes_started == first + 1          # the mesh child the check needs
     assert solver_calls == []
 

@@ -51,7 +51,8 @@ result.summary()["modes"]               # [{"index": 1, "frequency": {"value": .
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio` | `mechanics.elasticity3d`와 같음 |
 | `materials.<m>.mass_density` | ρ > 0, 예: `"7850 kg/m^3"` |
-| `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.supports` | `{boundary: "fixed" \| "roller"}`. 이 키나 `prescribed_displacement` 가운데 하나는 필수 |
+| `physics.<name>.prescribed_displacement` | `{boundary: {"y": "0 mm", "z": "0 mm"}}`: [성분별로](#성분별로-붙잡기) 0에 붙잡음 |
 | `physics.<name>.mode_count` | 필수: 가장 낮은 모드 몇 개, 1–100의 정수 |
 | `physics.<name>.element_order` | 1(선형 사면체, 기본값) 또는 2(10절점 사면체, 굽힘에서 잠기지 않음; [요소 차수](#요소-차수)) |
 | `mesh.element_size` | 필수 |
@@ -60,7 +61,7 @@ result.summary()["modes"]               # [{"index": 1, "frequency": {"value": .
 material"(`E-PROPERTY-MISSING`). 1보다 작거나 100보다 큰 `mode_count`는 그 경로에서 `E-DOMAIN`입니다. 메시의 자유
 변위 성분보다 많은 모드도 풀이 전에 `E-DOMAIN`입니다: "physics.s.mode_count: 100 modes asked; the mesh has 24 free
 displacement components". 하중 `traction`, `gauge_pressure`, `body_force_density`, `force`,
-`gravitational_acceleration`, `prescribed_displacement`는 이름으로 거부합니다: "mechanics.modes3d takes no loads;
+`gravitational_acceleration`은 이름으로 거부합니다: "mechanics.modes3d takes no loads;
 an eigenfrequency study does not use them and does not model prestress". physics 항목의 E, ν, ρ와 모든 열 키는
 `mechanics.elasticity3d`처럼 거부합니다.
 
@@ -90,6 +91,43 @@ Studio도 이런 문서를 실행합니다. 화면, 탐침, 기록은 꼭짓점�
 `simcase.modes3d_supports`와 `simcase.check_modes3d`는 탄성 도우미와 같은 일을 합니다. 엔진은 상대 잔차가 1e-6을
 넘는 고유쌍을 거부하며, 이 거부는 `physics.<name>`의 `E-CONTRACT`로 자기 문장과 함께 `run`에 닿습니다("… the eigen
 solve failed: …").
+
+### 성분별로 붙잡기
+
+`prescribed_displacement`는 면의 고른 성분만 붙잡습니다. 값은 0만 받습니다.
+
+```json
+"prescribed_displacement": {"x0": {"y": "0 mm", "z": "0 mm"}, "x1": {"x": "0 mm"}}
+```
+
+`mechanics.modes3d`, `mechanics.harmonic3d`, `mechanics.random_vibration3d`, `mechanics.response_spectrum3d`가
+받습니다. 성분은 전역 축의 성분이므로 면이 평면이 아니어도 됩니다. `"fixed"`는 세 성분을 모두 적은 것과, `"roller"`는
+법선 성분 하나를 적은 것과 같으며 해가 비트까지 같습니다.
+
+- 0이 아닌 값은 거부합니다(`E-DOMAIN`). 이 지지는 스스로 움직이지 않습니다. 밑면을 흔드는 두 유형에서는 밑면과 함께
+  움직입니다.
+- 한 경계를 `supports`와 `prescribed_displacement` 양쪽에 적으면 거부합니다(`E-CONTRACT`). 서로 다른 성분을 잡아도
+  마찬가지입니다. 그 경계의 성분은 한 곳에 모아 적으세요.
+- 맞닿은 두 경계는 공유하는 모서리의 같은 성분을 함께 잡아도 됩니다. 한 번만 잡히며 이름의 순서는 결과에 영향이
+  없습니다.
+- 지지가 풀어 둔 운동은 풀이 전에 이름을 들어 거부합니다. 보의 양 끝에 `{"y", "z"}`만 주면 "… in 1 independent way
+  (translation along x) …"입니다.
+
+**단순지지 보.** 끝면에서 y와 z를 잡으면 그 면은 여전히 돌 수 있습니다. 축 방향 운동을 막으려고 같은 면에 x를 더하지
+마세요. 면 전체의 x를 잡으면 회전도 막혀 고정단이 됩니다. 운동이 가운데에 대해 대칭이면 위의 항목처럼 보의 절반만
+만들고 가운데 면의 x를 잡으세요. 그러면 가운데에 대해 반대칭인 모드는 나오지 않습니다.
+
+| 검사 | 경우 | 문턱 | 측정 |
+|---|---|---|---|
+| S2 | 단순지지 보와 공개된 두 보의 축소 모델을 네 유형으로, 절점을 위치로 골라 직접 부른 엔진과 비교 | 비트까지 같음 | 같음 |
+| S4 | 단순지지 보(길이/높이 20)의 첫 진동수. 높이에 2, 4, 8칸, 외삽값을 Timoshenko 보와 비교 | 1 %, 변화가 줄어듦 | +0.27 % |
+| S5 | 평평한 스펙트럼에서 첫 모드의 가운데 변위. 외삽값을 (4/π) S_a / ω²와 비교 | 2 % | −1.63 % |
+| S6 | 평평한 밀도에서 첫 모드의 RMS 변위를 같은 메시의 진동수로 Miles 식과 비교 | 1 % | −0.013 % |
+| S7 | 첫 공진의 진폭. 외삽값을 (4/π) a / (α ω)와 비교 | 3 % | −0.79 % |
+| S11 | mm로 쓴 문서와 m로 쓴 문서 | 1e-9 | 통과 |
+
+`tests/simcase/test_mechanics_component_supports3d.py`에 있으며, 문턱은 코드보다 먼저 적었습니다. 이 가운데 가장 고운
+메시(높이에 8칸)에서도 진동수 자체는 아직 3.3 % 높습니다. 선형 사면체는 굽힘에 뻣뻣합니다.
 
 ## 결과
 

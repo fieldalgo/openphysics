@@ -49,6 +49,19 @@ test('K3: Natural frequencies is one entry with mode_count 6; 0 and 101 are refu
  assert.equal(tree.at(-1).label,'Run 1 · Natural frequencies · mode shapes');
 });
 
+test('components held by prescribed_displacement are listed, kept by an edit and not edited',()=>{
+ const {doc}=N.addModes(card());
+ doc.physics.solid={...doc.physics.solid,supports:{},prescribed_displacement:{z0:{x:'0 mm',y:'0 mm',z:'0 mm'},x0:{z:'0 mm',y:'0 mm'}}};
+ const rows=E.solidRows(doc),head=rows[0],held=rows.filter(r=>r.key.startsWith('solid:held:'));
+ assert.deepEqual([head.note,head.problem],['',false]);
+ assert.deepEqual(held.map(r=>[r.label,r.note]),[['Held components','z0 · x, y, z = 0'],['Held components','x0 · y, z = 0']]);
+ const edited=E.setSolidSupport(N.setModeCount(doc,'4'),'x1','roller');
+ assert.deepEqual(edited.physics.solid.prescribed_displacement,doc.physics.solid.prescribed_displacement);
+ const refused={run:{ok:false,path:'physics.solid.prescribed_displacement.x0.y',refused:'-'}};
+ assert.deepEqual(E.solidRows(doc,refused).filter(r=>r.problem).map(r=>r.key).filter(k=>k.startsWith('solid:held')),['solid:held:x0']);
+ assert.deepEqual(E.heldComponents(E.addStructure(card()).doc),{});
+});
+
 test('K5: session version 2 with the modes document and record; write → read → write digests equal',()=>{
  const r=record(),doc=r.document;
  assert.equal(S.sessionVersion(doc,[r]),2);
