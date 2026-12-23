@@ -1,0 +1,172 @@
+{
+ "format": 1,
+ "note": "Temperature tables of dielectric properties, read by _temperature_tables.py. 'additions' add property keys (never replace one) to a record of fluid_tables.json, and their description is appended to its description. Record shape and the two-source rule are those of temperature_tables.json; the class tolerance of relative_permittivity is stored here (registered before the comparison). A table is entered only over the span of the temperatures compared.",
+ "tolerances": {
+  "R": {
+   "relative_permittivity": 0.005
+  }
+ },
+ "additions": [
+  {
+   "name": "liquid_water_vs_temperature",
+   "description": "Static relative permittivity 283.15-363.15 K (Malmberg & Maryott); no loss is given.",
+   "properties": {
+    "relative_permittivity": {
+     "unit": "-",
+     "source_unit": "1",
+     "scale": "1",
+     "temperature_unit": "K",
+     "interpolation": "linear",
+     "source_points": [
+      [
+       "283.15",
+       "83.832"
+      ],
+      [
+       "288.15",
+       "81.946"
+      ],
+      [
+       "293.15",
+       "80.103"
+      ],
+      [
+       "298.15",
+       "78.304"
+      ],
+      [
+       "303.15",
+       "76.546"
+      ],
+      [
+       "308.15",
+       "74.828"
+      ],
+      [
+       "313.15",
+       "73.151"
+      ],
+      [
+       "318.15",
+       "71.512"
+      ],
+      [
+       "323.15",
+       "69.910"
+      ],
+      [
+       "328.15",
+       "68.345"
+      ],
+      [
+       "333.15",
+       "66.815"
+      ],
+      [
+       "338.15",
+       "65.319"
+      ],
+      [
+       "343.15",
+       "63.857"
+      ],
+      [
+       "348.15",
+       "62.427"
+      ],
+      [
+       "353.15",
+       "61.027"
+      ],
+      [
+       "358.15",
+       "59.659"
+      ],
+      [
+       "363.15",
+       "58.319"
+      ]
+     ],
+     "source": "Malmberg, C.G. & Maryott, A.A., 'Dielectric Constant of Water from 0° to 100° C', J. Res. NBS 56, 1-8 (1956), RP2641, Table 2",
+     "url": "https://nvlpubs.nist.gov/nistpubs/jres/56/jresv56n1p1_A1b.pdf",
+     "where": "Table 2, p. 6, column 'eq (5)': the values of the authors' fitted equation, which differ from their measurements by at most 0.009; 10-90 °C every 5 °C",
+     "condition": "Liquid water at about 1 atm, 283.15-363.15 K, static (low-frequency) value: bridge measurements at 3-96 kHz, extrapolated to remove electrode effects. It gives no loss and does not hold at microwave frequencies, where the permittivity of water falls and its loss rises. Entered only over the compared span: the source also prints 0-5 °C and 95-100 °C. Temperatures are the source's own and are not converted to ITS-90 (at most 0.03 K, 0.01 in permittivity).",
+     "stated_relative_uncertainty": [
+      [
+       "283.15",
+       "363.15",
+       "0.0009"
+      ]
+     ],
+     "uncertainty_note": "The authors state +/-0.05 or better at every temperature; 0.05/58.319 at 363.15 K, rounded up, is used over the whole range.",
+     "how_obtained": "Read from the page image and compared with the PDF text layer (p. 6). The equation in the text (eq (5), p. 5) prints the linear coefficient as 0.4008; the abstract prints 0.40008, which reproduces Table 2 within 0.002. The table is stored, not the equation.",
+     "redistribution": "A National Bureau of Standards (US Department of Commerce) publication by its employees, a US government work. Values reproduced with citation, unchanged.",
+     "second": {
+      "form": "points",
+      "points": [
+       [
+        "283.15",
+        "83.998"
+       ],
+       [
+        "293.15",
+        "80.226"
+       ],
+       [
+        "298.15",
+        "78.388"
+       ],
+       [
+        "303.15",
+        "76.637"
+       ],
+       [
+        "313.15",
+        "73.195"
+       ],
+       [
+        "323.15",
+        "69.946"
+       ],
+       [
+        "333.15",
+        "66.790"
+       ],
+       [
+        "343.15",
+        "63.861"
+       ],
+       [
+        "353.15",
+        "60.968"
+       ],
+       [
+        "363.15",
+        "58.317"
+       ]
+      ],
+      "scale": "1",
+      "source_unit": "1",
+      "temperature_its90_k": [
+       "283.142",
+       "293.143",
+       "298.138",
+       "303.132",
+       "313.131",
+       "323.129",
+       "333.120",
+       "343.127",
+       "353.121",
+       "363.127"
+      ],
+      "source": "Fernández, D.P. et al., measurements with a ratio-transformer bridge, as printed in Fernández, D.P., Mulev, Y., Goodwin, A.R.H. & Levelt Sengers, J.M.H., 'A Database for the Static Dielectric Constant of Water and Steam', J. Phys. Chem. Ref. Data 24, 33 (1995), Appendix, region A, Ref. 45",
+      "url": "https://srd.nist.gov/jpcrdreprint/1.555977.pdf",
+      "where": "Appendix, p. 63, 'Results obtained with the RT bridge', the row nearest in ITS-90 temperature to each of the primary's (within 0.005 K, about 0.002 in permittivity); temperature_its90_k holds the printed temperatures",
+      "redistribution": "J. Phys. Chem. Ref. Data, (c) the U.S. Secretary of Commerce, assigned to the American Institute of Physics and the American Chemical Society: ten values of one column, quoted with page and table for the comparison only.",
+      "independence": "An independent measurement: another cell, water sample and bridge. The original article was not read; the database prints its values unadjusted."
+     }
+    }
+   }
+  }
+ ]
+}
