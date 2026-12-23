@@ -48,7 +48,9 @@ nothing beyond NumPy and SciPy.
 - **Time.** SSP Runge–Kutta of order 3 (Shu–Osher), `dt = courant_number · min r_in / (|u| + c)` (default 0.5)
   recomputed every step, the last step of each output interval shortened to land on it.
 - **Positivity.** A cell average with `rho <= 0` or `p <= 0` after any stage raises `CompressibleFlowPositivityError`
-  with the time, step, stage, cell centroid and quantity. Nothing is clipped; lower `courant_number` or refine.
+  with the time, step, stage, cell centroid and quantity. Nothing is clipped; lower `courant_number` or refine. When
+  the gas inside a `SupersonicInflow` is no longer supersonic toward the domain (a shock or a back pressure has
+  reached the inlet, which then fixes a state the flow cannot take), the message says so instead.
 - **Steady flows** are reached by time marching to an end time you choose. `density_residual` (the area-weighted RMS
   of `d rho/dt` at the start of every step) shows how far the run is from steady.
 
@@ -86,9 +88,15 @@ of the state inside, `p (1 + 2 gamma/(gamma + 1) (M_n^2 - 1))`. Its ghost is the
 strength `pb/p` facing into the domain (the Rankine–Hugoniot relations), so the edge's Riemann problem is that
 shock, and it moves upstream at its own speed: in a Mach 2 channel at 1.1 times the normal-shock pressure the shock
 is within 0.006 of its exact place after t = 3, and a nozzle started supersonic at pb/p0 = 0.752 finds its subsonic
-exit (M 0.64). **Close above the normal-shock pressure, the carbuncle remedy's HLLE holds the shock at the exit:** up
-to about 1.03 times that pressure in the same channel the shock stays in the exit cell (1.02 times: at x = 0.975
-after t = 3 and after t = 6, exact 0.942 and 0.885); without the remedy it moves (0.899 at t = 6). At a lower pressure the exit stays supersonic and the pressure has no effect: those edge-stages are counted in
+exit (M 0.64). **Close above the normal-shock pressure, the carbuncle remedy's HLLE can hold the shock at the exit, and how close
+depends on the mesh:** in the 1 × 0.1 channel of 40 × 4 split squares the shock stays in the exit cell up to about
+1.03 times that pressure (1.02 times: at x = 0.975 after t = 3 and after t = 6, exact 0.942 and 0.885), and moves
+without the remedy (0.899 at t = 6); on 20 × 1 and 20 × 2 cells it stays at 1.05 times (0.975 and 0.959 at t = 3,
+exact 0.857), and at Mach 1.2 on 40 × 2 cells too (0.973 at t = 6, exact 0.84); on 80 × 4 cells it is exact
+(0.857). **The run warns then:** at the end, a `SubsonicOutflow` whose pressure is above the normal-shock pressure
+of gas still supersonic toward it within two cell layers of its edges raises a `RuntimeWarning` with the tag, that
+the shock may be held by the mesh; a finer mesh at the outlet lets it move. A shock that has moved away, and a
+supersonic exit below its normal-shock pressure, are not warned. At a lower pressure the exit stays supersonic and the pressure has no effect: those edge-stages are counted in
 `ignored_outflow_pressure_edge_stages` and a `RuntimeWarning` names the tag. Use `SupersonicOutflow` for a
 supersonic exit. Start a nozzle from a state that the back pressure decides, and check the warning: a nozzle
 started supersonic at a back pressure that should hold a shock inside used to keep its supersonic exit.
@@ -258,8 +266,9 @@ code; their numbers are those above.
   count).
 - The subsonic boundary conditions reflect sound (above).
 - `SupersonicOutflow` is not exact where gas enters (above, X1).
-- With the carbuncle remedy on, a `SubsonicOutflow` pressure up to about 1.03 times the normal-shock pressure of a
-  supersonic exit leaves the shock at the exit, silently (above).
+- With the carbuncle remedy on, a `SubsonicOutflow` pressure a few percent above the normal-shock pressure of a
+  supersonic exit can leave the shock at the exit on a coarse mesh (about 1.03 times on 40 × 4 cells of the test
+  channel, 1.05 times on 20 × 2); the run warns (above).
 - A `SubsonicOutflow` pressure at or below the normal-shock pressure of a supersonic exit has no effect (counted and
   warned, above).
 - On structured split-square triangles a moving strong shock drives a transverse velocity near walls (K1).

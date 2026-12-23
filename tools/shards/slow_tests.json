@@ -72,6 +72,8 @@
   "tests/galerkin/test_cavity_mesh.py::test_m2_extruded_mesh_and_box_route_approach_each_other_under_refinement": 33.8,
   "tests/galerkin/test_cavity_mesh_slab_refinement.py::test_m3_dielectric_slab_layer_matches_the_box_solver_on_refinement": 31.4,
   "tests/galerkin/test_chaboche_plasticity3d.py::test_c3_registered_step_convergence[cycle]": 47.3,
+  "tests/galerkin/test_compressible_flow_boundaries.py::test_a_shock_held_at_the_exit_is_warned_and_a_stop_at_the_inlet_says_why": 31.7,
+  "tests/galerkin/test_compressible_flow_boundaries.py::test_a_shock_that_moves_or_a_supersonic_exit_is_not_warned": 39.1,
   "tests/galerkin/test_compressible_flow_boundaries.py::test_back_pressure_just_above_the_normal_shock_moves_the_shock_upstream": 33.2,
   "tests/galerkin/test_compressible_flow_boundaries.py::test_nozzle_started_supersonic_takes_the_shock_its_back_pressure_needs": 121.3,
   "tests/galerkin/test_compressible_flow_carbuncle.py::test_k1_prime_alternating_mesh_growth_and_the_remedy": 94.5,
