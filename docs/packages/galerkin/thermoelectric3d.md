@@ -77,6 +77,11 @@ Steady and isotropic, P1 tetrahedra, NumPy only. Not covered: transients, electr
 radiation, magnetic fields (Nernst, Hall), circuits beyond one resistor, 2D and axisymmetric models, simcase documents
 and Studio.
 
+**Refine where a cooled face meets an electrode.** The heat flux varies sharply there. On a 1.6 × 0.8 × 0.8 mm block
+with 0.1 mm cells and two sides cooled at 2000 W/(m² K), nodal temperatures near that edge were wrong by up to 1.3 K
+and the heat rate at the cold electrode by 1.6 %. With 0.05 mm cells these were 0.44 K and 0.4 %. The energy balance
+holds on both meshes and does not show this error: compare two meshes.
+
 ## Validation
 
 The gates were registered before the solver ran. The constants (σ 1e5 S/m, k 1.5 W/(m K), S 2e-4 V/K) are illustrative.
@@ -117,5 +122,8 @@ equations, and at S = 0 the solver reproduces the [Joule heating solve](steady_j
 
 With two cells across on every mesh, B is 0.072 K, above its gate, and the orders of B, E and M are 1.0: refine across a
 leg as well as along it.
+
+The tests hold these three items to loose regression guards near the measured values. The guards do not replace the
+registered gates; they only fail when a later change makes the results worse.
 
 Tests: `tests/galerkin/test_thermoelectric3d.py` and `tests/galerkin/test_thermoelectric3d_references.py`.
