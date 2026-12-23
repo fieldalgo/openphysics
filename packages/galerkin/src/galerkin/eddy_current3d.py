@@ -208,7 +208,12 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
         import warnings
         crossing, worst = _eddy3d_motion.flux_wall_exits(mesh, moving, walls)
         cells = _eddy3d_motion.skin_cells(mesh, sigma, 1.0 / nu, moving, w)
-        motion_info.update(flux_wall_exits=crossing, skin_cells=cells)
+        image = _eddy3d_motion.wall_image_estimate(mesh, moving, 1.0 / (mu_0 * nu), walls)
+        motion_info.update(flux_wall_exits=crossing, skin_cells=cells, wall_image=image)
+        if image > 0.03:
+            warnings.warn(f"a moving permeable body is close to the flux walls: their image may change its magnetisation "
+                          f"by about {image:.2g} (chi (radius/distance)^2); move the walls farther",
+                          _eddy3d_motion.MovingConductorBoundaryWarning, stacklevel=2)
         if crossing:
             warnings.warn(f"a moving conductor crosses a flux wall on {crossing} faces (|v_hat . n| up to {worst:.3g}): "
                           "the wall pins the tangential A where the conductor carries its field out and a thin layer "
