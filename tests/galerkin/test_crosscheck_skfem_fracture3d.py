@@ -14,7 +14,7 @@ import warnings
 import numpy as np
 import pytest
 
-from crack_cases import straight_displacement
+from crack_cases import factors, straight_displacement
 from reference_loader import load_reference
 from galerkin import QuadraticMesh3D
 from galerkin.elasticity3d import solve_elasticity_3d
@@ -85,9 +85,8 @@ def test_the_stored_scikit_fem_values(reference, name, build):
         front = crack_front_integrals(result, mesh, crack_faces=("upper", "lower"), traction=traction,
                                       integration_annulus_radii=[inputs["integration_annulus_radii"]], **material)
     assert front.front_nodes.tolist() == v[f"{name}_front"].tolist()
-    k = np.column_stack([front.opening_stress_intensity_factor[0], front.sliding_stress_intensity_factor[0],
-                         front.tearing_stress_intensity_factor[0]])
-    j_gap = np.abs(front.j_integral[0] - v[f"{name}_j_integral"]).max() / v[f"{name}_j_integral"].max()
+    k = factors(front, vertex=True).T
+    j_gap = np.abs(front.vertex_j_integral[0] - v[f"{name}_j_integral"]).max() / v[f"{name}_j_integral"].max()
     k_gap = np.abs(k - v[f"{name}_stress_intensity_factors"]).max() / np.abs(k).max()
     print(f"\nX1 {name}: displacement {difference:.1e}, J {j_gap:.1e}, K {k_gap:.1e}")
     assert difference <= 1e-8 and j_gap <= 1e-7 and k_gap <= 1e-7

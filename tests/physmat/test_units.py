@@ -1499,6 +1499,7 @@ FRACTURE_OUTPUT_ONLY = {"j_integral": "N/m", "opening_stress_intensity_factor": 
                         "sliding_stress_intensity_factor": "N/m^(3/2)", "energy_release_rate": "N/m"}
 # The registry addition of galerkin.fracture3d and galerkin.crack_growth: K_III and the Paris-law inputs.
 CRACK_GROWTH_MENUS = {"stress_intensity_factor": ("N/m^(3/2)",),
+                      "front_averaging_length": ('pm', 'nm', 'Angstrom', 'um', 'mm', 'cm', 'm', 'km', 'in', 'mil'),
                       "crack_length": ('pm', 'nm', 'Angstrom', 'um', 'mm', 'cm', 'm', 'km', 'in', 'mil'),
                       "reference_growth_rate": ('pm', 'nm', 'Angstrom', 'um', 'mm', 'cm', 'm', 'km', 'in', 'mil'),
                       "reference_stress_intensity_range": ("N/m^(3/2)",), "paris_exponent": ("1",),
@@ -2196,7 +2197,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # result) and an api place for load_factor: 605 and 791 until then.
     assert units.quantity("load_factor").places == ("api", "result")
     assert units.quantity("fracture_toughness").places == ("api",)
-    assert len(units._ENTRIES) == 615 and len(names) == 801
+    assert len(units._ENTRIES) == 616 and len(names) == 802
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

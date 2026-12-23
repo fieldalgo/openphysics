@@ -145,7 +145,7 @@ TP1578 = {(1.0, 0.2): (1.174, 1.145, 1.105, 1.082, 1.067, 1.058, 1.053, 1.050, 1
           (0.4, 0.6): (1.080, 1.075, 1.113, 1.179, 1.247, 1.302, 1.341, 1.363, 1.370)}
 
 
-def factors(front, row=0):
-    """(3, P) K_I, K_II, K_III of one row of a CrackFrontResult."""
-    return np.array([front.opening_stress_intensity_factor[row], front.sliding_stress_intensity_factor[row],
-                     front.tearing_stress_intensity_factor[row]])
+def factors(front, row=0, vertex=False):
+    """(3, P) K_I, K_II, K_III of one row of a CrackFrontResult: the averages, or the values of single vertices."""
+    return np.array([getattr(front, ("vertex_" if vertex else "") + name + "_stress_intensity_factor")[row]
+                     for name in ("opening", "sliding", "tearing")])

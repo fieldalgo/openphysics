@@ -5620,6 +5620,17 @@
    "places": ["result"],
    "description": {"en": "Mode II (in-plane sliding) stress intensity factor K_II of a crack tip (output).", "ko": "균열 끝의 모드 II(면내 미끄럼) 응력 확대 계수 K_II(출력)."}
   },
+  "front_averaging_length": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Half width of the window along a crack front over which J and the stress intensity factors are averaged; 0 averages nothing.", "ko": "J와 응력 확대 계수를 균열 앞면을 따라 평균하는 창의 반폭. 0이면 평균하지 않는다."}
+  },
   "tearing_stress_intensity_factor": {
    "dimension": {"M": 1, "L": -0.5, "T": -2},
    "unit": "N/m^(3/2)",

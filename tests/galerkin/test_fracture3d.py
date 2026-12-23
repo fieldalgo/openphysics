@@ -12,7 +12,7 @@ import warnings
 import numpy as np
 import pytest
 
-from crack_cases import CRACK, circular_crack, factors, solve_quarter, solve_straight
+from crack_cases import CRACK, circular_crack, factors as front_factors, solve_quarter, solve_straight
 from crack_meshes import cylinder, joined, quarter_ellipse
 from galerkin import QuadraticMesh3D, fracture3d
 from galerkin.elasticity3d import solve_elasticity_3d
@@ -22,6 +22,12 @@ from galerkin.mesh3d import Mesh3D
 NU = 0.3
 MATERIAL = dict(youngs_modulus=1.0, poisson_ratio=NU)
 RINGS = [(0.3, 0.7)]
+
+def factors(front):
+    """The values of single vertices, for which the identities below hold exactly."""
+    return front_factors(front, vertex=True)
+
+
 WIDE = [(0.4, 0.8)]                 # outside the first layer of the circular fronts below
 
 
@@ -152,7 +158,8 @@ def test_the_field_stays_in_the_faces_at_the_ends(monkeypatch):
 def _same(a, b, tolerance=1e-9, scale=1.0):
     k = np.abs(factors(a)).max()
     assert np.allclose(factors(b) / scale, factors(a), rtol=0, atol=tolerance * k)
-    assert np.allclose(b.j_integral / scale ** 2, a.j_integral, rtol=0, atol=tolerance * a.j_integral.max())
+    j = a.vertex_j_integral
+    assert np.allclose(b.vertex_j_integral / scale ** 2, j, rtol=0, atol=tolerance * j.max())
 
 
 def test_loads_scale_and_add(straight):
@@ -196,7 +203,9 @@ def test_units_do_not_matter(straight, length, modulus):
     a = _front(result, mesh)
     b = _front(again, scaled, rings=[(0.3 * length, 0.7 * length)], **material)
     assert np.allclose(factors(b) / factor, factors(a), rtol=0, atol=1e-9)
-    assert np.allclose(b.j_integral / (modulus * length), a.j_integral, rtol=1e-9)
+    assert np.allclose(b.vertex_j_integral / (modulus * length), a.vertex_j_integral, rtol=1e-9)
+    assert np.allclose(front_factors(b)[:, 1:-1] / factor, front_factors(a)[:, 1:-1], rtol=0, atol=1e-9)
+    assert np.isnan(front_factors(b)[:, [0, -1]]).all() and np.isnan(b.j_integral[:, [0, -1]]).all()
     assert b.loads_checked is False and b.units["tearing_stress_intensity_factor"] == "N/m^(3/2)"
 
 
@@ -241,7 +250,12 @@ def test_a_whole_crack_gives_the_quarters_values(load):
         tolerance = 3e-4 if part.front_end[k] else 1e-9
         difference = np.abs(factors(ring)[:, at] - factors(part)[:, k]).max()
         assert difference <= tolerance * np.abs(factors(part)).max()
-        assert ring.j_integral[0, at] == pytest.approx(part.j_integral[0, k], rel=1e-9)
+        assert ring.vertex_j_integral[0, at] == pytest.approx(part.vertex_j_integral[0, k], rel=1e-9)
+    match = [np.argmin(np.linalg.norm(ring.position - x, axis=1)) for x in part.position]
+    means = front_factors(part)
+    assert np.allclose(front_factors(ring)[:, match], means, rtol=0, atol=3e-4 * np.abs(means).max())
+    with pytest.raises(ValueError, match="radius of curvature"):
+        _front(solve_quarter(quarter, load), quarter, rings=WIDE, front_averaging_length=0.7)
     zeros = (factors(part)[:, part.front_end] == 0).sum(axis=0)
     assert sorted(zeros.tolist()) == ([1, 1] if load == "stretch" else [1, 2])
 
@@ -258,7 +272,77 @@ def test_only_a_front_at_a_right_angle_ends_on_a_symmetry_plane(degrees, square)
     front = _front(solve_elasticity_3d(mesh, prescribed_displacement=held, **MATERIAL), mesh)
     assert front.front_end.tolist() == [True, False, True]
     assert front.on_symmetry_plane.tolist() == [square, False, square]
-    assert np.all((front.tearing_stress_intensity_factor[0, [0, 2]] == 0) == square)
+    assert np.all((front.vertex_tearing_stress_intensity_factor[0, [0, 2]] == 0) == square)
+
+
+# ---- averages along the front ---------------------------------------------------------------------------------------
+
+EVEN, ODD = np.array([1.0, 1.0, 1.0, -1.0]), np.array([1.0, -1.0, -1.0, 1.0])       # J, K_I, K_II, K_III at the ends
+
+
+def _averaged(function, count, *, parity, width=None, spread=0.0):
+    """``_averages`` of the vertex values function(angle) of a quarter circle, with uneven spacing for ``spread``."""
+    x = np.linspace(0, 1, count + 1)
+    arc = np.pi / 2 * (x + spread * np.sin(6 * x) * x * (1 - x))
+    step = np.diff(arc)
+    area = np.concatenate([step[:1], step[1:] + step[:-1], step[-1:]]) / 2
+    spacing = np.concatenate([step[:1], (step[1:] + step[:-1]) / 2, step[-1:]])
+    values = np.stack([function(arc)] * 4, axis=1)
+    return values, fracture3d._averages(values, arc, area, spacing, None, width, parity)
+
+
+def test_a_straight_line_is_kept_and_an_alternation_removed():
+    """S6. The ends at free faces are nan and do not enter the other averages."""
+    values, mean = _averaged(lambda s: 2 + 3 * s, 9, parity=[None, None], spread=0.4)
+    assert np.isnan(mean[[0, -1]]).all() and np.allclose(mean[1:-1], values[1:-1], rtol=1e-12)
+    values, same = _averaged(lambda s: np.cos(7 * s), 9, parity=[EVEN, None], width=0.0)
+    assert np.array_equal(same[:-1], values[:-1]) and np.isnan(same[-1]).all()
+    spoiled = lambda s: np.where((s == 0) | (s == s[-1]), 1e6, 1.0)
+    assert np.allclose(_averaged(spoiled, 9, parity=[None, None])[1][1:-1], 1.0, rtol=1e-12)
+    alternating = lambda s: 1 + 0.1 * (-1.0) ** np.arange(len(s))
+    assert np.allclose(_averaged(alternating, 8, parity=[EVEN, EVEN])[1][:, :3], 1.0, rtol=1e-12)
+
+
+def test_the_fit_is_weighted_by_distance_and_area():
+    """Against numpy's own weighted fit, on an uneven front with rough values and a free face at each end."""
+    rough = np.random.default_rng(5).normal(size=10)
+    values, mean = _averaged(lambda s: rough, 9, parity=[None, None], width=0.6, spread=0.5)
+    x = np.linspace(0, 1, 10)
+    arc = np.pi / 2 * (x + 0.5 * np.sin(6 * x) * x * (1 - x))
+    area = np.r_[0, arc[2:] - arc[:-2], 0] / 2
+    for k in range(3, 7):
+        weight = np.maximum(1 - np.abs(arc - arc[k]) / 0.6, 0) * area
+        assert np.count_nonzero(weight) >= 3
+        line = np.polyfit(arc - arc[k], rough, 1, w=np.sqrt(weight))
+        assert mean[k, 0] == pytest.approx(line[1], rel=1e-10)
+
+
+def test_the_window_follows_a_smooth_curve():
+    """S5: K = cos(angle), even at one end and odd at the other, as in bending."""
+    errors = []
+    for count in (16, 32):
+        values, mean = _averaged(np.cos, count, parity=[EVEN, ODD])
+        errors.append(np.abs(mean - values)[:, 1].max())
+    print(f"\nS5: {100 * np.array(errors)} %")
+    assert errors[0] <= 0.01 and np.log2(errors[0] / errors[1]) >= 1.8
+    uneven = _averaged(np.cos, 16, parity=[EVEN, ODD], spread=0.4)
+    assert np.abs(uneven[1] - uneven[0])[:, 1].max() <= 0.02
+
+
+def test_the_averages_of_a_result():
+    """S1 at the coarser spacing: the diagonals of every second layer turned over, so that single vertices alternate."""
+    mesh = QuadraticMesh3D.from_mesh(cylinder(0.1, 16, layers=3, growth=1.4, mirrored=True))
+    result = solve_straight(mesh, (1.0, 0.0, 0.0), **MATERIAL)
+    front = _front(result, mesh, rings=[(0.2, 0.6)])
+    single, mean = np.abs(factors(front)[0] - 1).max(), np.abs(front.opening_stress_intensity_factor[0] - 1).max()
+    print(f"\nS1 I, 3 layers: K vertex {100 * single:.2f} %, average {100 * mean:.2f} %, scatter {front.front_scatter}")
+    assert mean <= 0.02 and np.abs(front.j_integral[0] / (1 - NU ** 2) - 1).max() <= 0.04
+    assert front.front_scatter[0] == pytest.approx(np.abs(factors(front)[0] - front.opening_stress_intensity_factor[0])
+                                                   .max() / front.opening_stress_intensity_factor.max())
+    raw = _front(result, mesh, rings=[(0.2, 0.6)], front_averaging_length=0.0)
+    assert np.array_equal(raw.j_integral, front.vertex_j_integral) and raw.front_scatter[0] == 0
+    with pytest.raises(ValueError, match="front_averaging_length"):
+        _front(result, mesh, front_averaging_length=-1.0)
 
 
 def test_two_fronts(straight):

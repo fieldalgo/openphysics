@@ -1812,6 +1812,7 @@ def _crack_front_integrals():
     result = solve_straight(mesh, (1.0, 0.0, 0.0), youngs_modulus=1.0, poisson_ratio=0.3)
     return crack_front_integrals, dict(result=result, mesh=mesh, crack_faces=CRACK, youngs_modulus=1.0,
                                        poisson_ratio=0.3, integration_annulus_radii=np.array([[0.3, 0.7]]),
+                                       front_averaging_length=0.2,
                                        body_force_density=(0.0, 0.0, 0.0), traction={})
 
 

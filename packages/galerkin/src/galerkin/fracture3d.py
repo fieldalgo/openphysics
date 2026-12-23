@@ -85,20 +85,31 @@ class CrackFrontResult(ResultSurface):
 
     ``front_nodes`` (P,) are vertex numbers of the mesh, ordered along each front; ``front_index`` (P,) numbers the
     separate fronts and ``arc_length`` (P,) starts at 0 on each. ``extension_direction`` (P, 3) is e1.
-    ``energy_release_rate`` is (K_I^2 + K_II^2) (1 - nu^2) / E + K_III^2 (1 + nu) / E, beside the domain integral's
-    ``j_integral``. ``front_end`` (P,) marks nodes where a front meets another face. Those of them on a
-    symmetry or antisymmetry plane, ``on_symmetry_plane`` (P,), have the values of the whole body. At every other end,
-    such as a free surface, the singularity is not the square-root one: K is not defined there, and the numbers given
-    for K and J are averages over the last element edge, not values to use.
-    ``faces_overlap`` (R, P) marks K_I < 0 beyond 1 % of the front's largest |K|. ``front_element_size`` (P,) is the
-    largest distance from the front of a vertex of the tetrahedra that touch the front's node. ``loads_checked`` is
-    True when both ``traction`` and ``body_force_density`` were given; the nodal loads of the result are checked always.
+
+    ``j_integral`` and the three stress intensity factors are averages along the front, a straight line fitted to the
+    vertex values within ``front_averaging_length`` of each vertex. ``energy_release_rate``,
+    (K_I^2 + K_II^2) (1 - nu^2) / E + K_III^2 (1 + nu) / E, and ``faces_overlap`` (R, P), K_I < 0 beyond 1 % of the
+    front's largest |K|, are taken from the averages. The fields that begin with ``vertex_`` hold the values of single
+    vertices, which scatter with the shape of the elements around them, and ``front_scatter`` (R,) is the largest
+    difference of any vertex K from its average, relative to the largest |K|: a large value asks for a better mesh.
+
+    ``front_end`` (P,) marks nodes where a front meets another face. Those of them on a symmetry or antisymmetry plane,
+    ``on_symmetry_plane`` (P,), have the values of the whole body. At every other end, such as a free surface, the
+    singularity is not the square-root one, so K and J are not defined: the averages are nan there, and the numbers in
+    the ``vertex_`` fields are not values to use.
+
+    ``front_element_size`` (P,) is the largest distance from the front of a vertex of the tetrahedra that touch the
+    front's node. ``loads_checked`` is True when both ``traction`` and ``body_force_density`` were given; the nodal
+    loads of the result are checked always.
     """
     UNITS = MappingProxyType({
         "front_nodes": "1", "front_index": "1", "position": "m", "arc_length": "m", "extension_direction": "1",
         "j_integral": "N/m", "opening_stress_intensity_factor": "N/m^(3/2)",
         "sliding_stress_intensity_factor": "N/m^(3/2)", "tearing_stress_intensity_factor": "N/m^(3/2)",
-        "energy_release_rate": "N/m", "integration_annulus_radii": "m", "front_element_size": "m"})
+        "energy_release_rate": "N/m", "vertex_j_integral": "N/m",
+        "vertex_opening_stress_intensity_factor": "N/m^(3/2)", "vertex_sliding_stress_intensity_factor": "N/m^(3/2)",
+        "vertex_tearing_stress_intensity_factor": "N/m^(3/2)", "front_scatter": "1", "integration_annulus_radii": "m",
+        "front_element_size": "m"})
     BASIS = "3d"
 
     front_nodes: np.ndarray
@@ -114,6 +125,11 @@ class CrackFrontResult(ResultSurface):
     faces_overlap: np.ndarray
     front_end: np.ndarray
     on_symmetry_plane: np.ndarray
+    vertex_j_integral: np.ndarray
+    vertex_opening_stress_intensity_factor: np.ndarray
+    vertex_sliding_stress_intensity_factor: np.ndarray
+    vertex_tearing_stress_intensity_factor: np.ndarray
+    front_scatter: np.ndarray
     integration_annulus_radii: np.ndarray
     front_element_size: np.ndarray
     loads_checked: bool
@@ -451,6 +467,58 @@ def _end_face_part(field, faces, owners, q, plane, origin, frame, kappa, nu):
     return out
 
 
+# ---- averages along the front ---------------------------------------------------------------------------------------
+
+def _averages(values, arc, area, spacing, around, width, parity):
+    """(P, 4) J, K_I, K_II, K_III averaged along one front from its vertex values (P, 4).
+
+    At each vertex a straight line is fitted to the values within ``width`` of it (None: twice the mean length of the
+    front's edges there, ``spacing``), weighted by the distance (a triangular window) and by the area each vertex swept,
+    and read at the vertex. ``around`` is the length of a closed front, else None. ``parity`` holds for each end of an
+    open front the signs (4,) of the mirrored values at a symmetry plane, or None at any other face: the value there is
+    left out and its average is nan.
+    """
+    count = len(arc)
+    s, a, v = arc, area.copy(), values
+    if around is not None:
+        s, a, v = np.concatenate([arc - around, arc, arc + around]), np.tile(area, 3), np.tile(values, (3, 1))
+        use = np.ones(3 * count, dtype=bool)
+    else:
+        inner = np.arange(count)
+        for end, signs in zip((0, count - 1), parity):
+            if signs is None:
+                continue
+            others = inner[inner != end]
+            a[end] *= 2                                         # the mirror image completes the end's own area
+            s = np.concatenate([s, 2 * arc[end] - arc[others]])
+            a, v = np.concatenate([a, area[others]]), np.vstack([v, values[others] * signs])
+        use = np.ones(len(s), dtype=bool)
+        for end, signs in zip((0, count - 1), parity):          # leave out an end at any other face, and its images
+            if signs is None:
+                use &= ~np.isin(s, [arc[end]] + [2 * arc[e] - arc[end] for e in (0, count - 1)])
+    s, a, v = s[use], a[use], v[use]
+    out = np.full_like(values, np.nan)
+    for k in range(count):
+        if around is None and ((k == 0 and parity[0] is None) or (k == count - 1 and parity[1] is None)):
+            continue
+        t = s - arc[k]
+        reach = 2 * spacing[k] if width is None else width
+        if reach == 0:
+            out[k] = values[k]
+            continue
+        order = np.sort(np.abs(t))
+        if len(order) >= 3 and order[2] >= reach * (1 - 1e-9):      # fewer than three points: widen the window
+            reach = 1.5 * order[2]
+        w = np.maximum(1 - np.abs(t) / reach, 0) * a
+        t = t / reach
+        m0, m1, m2 = w.sum(), w @ t, w @ (t * t)
+        spread = m0 * m2 - m1 * m1
+        line = spread > 1e-12 * m0 * m0
+        weights = w * (m2 - m1 * t) / spread if line and np.count_nonzero(w) >= 3 else w / m0
+        out[k] = weights @ v
+    return out
+
+
 # ---- the public function --------------------------------------------------------------------------------------------
 
 def _crack(mesh, crack_faces):
@@ -512,7 +580,7 @@ def _mirror_modes(field, vertices, plane, tangent):
 
 
 def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_ratio, integration_annulus_radii,
-                          body_force_density=None, traction=None) -> CrackFrontResult:
+                          front_averaging_length=None, body_force_density=None, traction=None) -> CrackFrontResult:
     """J, K_I, K_II and K_III at every vertex of the crack front, for each (r_in, r_out) of
     ``integration_annulus_radii`` (m).
 
@@ -524,12 +592,17 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
     (``traction={}`` for none) for ``loads_checked`` to be True. Whatever is given, a nodal load of the result inside
     r_out is refused, and so is an end face whose prescribed displacement varies there: J holds for neither.
 
+    front_averaging_length: half width (m) of the window along the front over which J and K are averaged; None is twice
+    the length of the front's edges at each vertex, 0 gives the vertex values. A length above half the front's smallest
+    radius of curvature is refused.
+
     The tube of radius r_out may meet only the crack faces and the flat faces at which the front ends, and r_in must
     lie outside the first layer of elements at the front. ``CrackClosureWarning`` is issued when K_I < 0 beyond 1 %
     of the largest |K|: the values stay, but the crack faces overlap there.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("integration_annulus_radii", integration_annulus_radii),
+                        ("front_averaging_length", front_averaging_length),
                         ("body_force_density", body_force_density)):
         refuse_text(name, value)
     refuse_tagged_text("traction", traction)
@@ -545,6 +618,9 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
         raise ValueError("integration_annulus_radii: one or more (r_in, r_out) pairs of finite lengths in m")
     if np.any(radii[:, 0] >= radii[:, 1]):
         raise ValueError("integration_annulus_radii: r_out must exceed r_in")
+    width = None if front_averaging_length is None else finite_scalar(front_averaging_length, "front_averaging_length")
+    if width is not None and width < 0:
+        raise ValueError("front_averaging_length must not be negative")
     field = _Field(result, mesh, e, nu)
     linear, nodes = field.linear, field.nodes
     upper, lower, normal, edges, behind = _crack(linear, crack_faces)
@@ -567,7 +643,7 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
     fronts = [_front(chain, closed, nodes, normal, ahead_of) for chain, closed in _chains(edges)]
     near = [_nearest(front, nodes) for front in fronts]
     total = sum(len(f.nodes) for f in fronts)
-    values = np.empty((len(radii), total, 4))
+    values, averages = np.empty((len(radii), total, 4)), np.empty((len(radii), total, 4))
     sizes, ends, symmetric = np.empty(total), np.zeros(total, dtype=bool), np.zeros(total, dtype=bool)
     start = 0
     for number, (front, (distance, segment, along)) in enumerate(zip(fronts, near)):
@@ -590,6 +666,10 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
         ahead = _unit(front.ahead[i] * (1 - along)[:, None] + front.ahead[j] * along[:, None])
         length = np.linalg.norm(front.points[front.segments[:, 1]] - front.points[front.segments[:, 0]], axis=1)
         outward = np.cross(normal, _unit(front.points[front.segments[:, 1]] - front.points[front.segments[:, 0]]))
+        if width is not None and width * np.abs(front.curvature).max() > 0.5:
+            raise ValueError("front_averaging_length exceeds half the front's smallest radius of curvature")
+        area = np.empty(count)
+        spacing = np.array([length[(front.segments == k).any(axis=1)].mean() for k in range(count)])
         for row, (r_in, r_out) in enumerate(radii):
             label = f"integration_annulus_radii ({r_in:g}, {r_out:g})"
             if not r_in >= _LAYERS * size:
@@ -635,6 +715,7 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
                             for s in np.flatnonzero((front.segments == k).any(axis=1)))
                 frame = np.stack([front.ahead[k], normal, front.tangent[k]])
                 close = touching[tets].any(axis=1)
+                area[k] = swept
                 values[row, start + k, 0] = _domain_j(field, tets, q_tet, dq) / swept
                 interaction = sum(_interaction(field, tets[pick], q_tet[pick], dq[pick], rule, front.points[k], frame,
                                                front.curvature[k], nu)
@@ -647,11 +728,17 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
                         interaction = interaction - _END_FACES * _end_face_part(
                             field, faces[pick], owners[pick], q, plane, front.points[k], frame, front.curvature[k], nu)
                 values[row, start + k, 1:] = interaction / swept * (1.0 if mirror is None else mirror)
+            parity = [None if m is None else np.concatenate([[1.0], 2 * m - 1]) for m in mirrors]
+            averages[row, rows] = _averages(values[row, rows], front.arc, area, spacing,
+                                            float(length.sum()) if front.closed else None, width, parity)
         start += count
     effective = e / (1 - nu * nu)
-    j_value = values[:, :, 0]
-    k1, k2, k3 = (values[:, :, 1] * effective / 2, values[:, :, 2] * effective / 2, values[:, :, 3] * field.shear)
-    largest = np.abs(np.stack([k1, k2, k3])).max(axis=(0, 2))
+    scale = np.array([1.0, effective / 2, effective / 2, field.shear])
+    single = np.moveaxis(values * scale, 2, 0)
+    j_value, k1, k2, k3 = np.moveaxis(averages * scale, 2, 0)
+    largest = np.nanmax(np.abs(np.stack([k1, k2, k3])), axis=(0, 2))
+    scatter = np.nanmax(np.abs(single[1:] - np.stack([k1, k2, k3])), axis=(0, 2))
+    scatter = np.divide(scatter, largest, out=np.zeros_like(scatter), where=largest > 0)
     overlap = k1 < -_OVERLAP * largest[:, None]
     if overlap.any():
         warnings.warn(f"K_I < 0 at {int(overlap.any(axis=0).sum())} of {total} front vertices: the crack faces overlap "
@@ -659,9 +746,9 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
     joined = lambda name: np.concatenate([getattr(f, name) for f in fronts])
     return CrackFrontResult(
         joined("nodes"), np.repeat(np.arange(len(fronts)), [len(f.nodes) for f in fronts]), joined("points"),
-        joined("arc"), joined("ahead"), j_value.copy(), k1, k2, k3,
-        (k1 * k1 + k2 * k2) / effective + k3 * k3 / (2 * field.shear), overlap, ends, symmetric, radii,
-        sizes, body_force_density is not None and traction is not None)
+        joined("arc"), joined("ahead"), j_value.copy(), k1.copy(), k2.copy(), k3.copy(),
+        (k1 * k1 + k2 * k2) / effective + k3 * k3 / (2 * field.shear), overlap, ends, symmetric,
+        *(v.copy() for v in single), scatter, radii, sizes, body_force_density is not None and traction is not None)
 
 
 def _check_nodal_loads(result, mesh, alpha, end_faces, mirrors, label):
