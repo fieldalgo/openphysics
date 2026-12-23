@@ -16,7 +16,7 @@ pub mod constraints;
 pub const VERSION: u64 = 16;
 const MAX_SAFE: u64 = (1 << 53) - 1;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Error {
     pub code: &'static str,
     pub message: String,

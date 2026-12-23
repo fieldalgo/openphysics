@@ -1,0 +1,129 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""`--plc --h-list=<h>,<h>,...`: one replay, then one reply line per size, in the list's order.
+
+Each line is byte for byte the reply of `--plc --h-mm=<h>` asked alone, with the same other options: a PLC, a
+refusal of that size's sampling, or a refusal before the sampling (which then stands on every size's line). The
+documents are the NIST FTC-11 import (cone bands beside smaller faces), a revolved ring with a 0.1 mm fillet sampled
+with its edge points, two discs stacked as an assembly and two boxes that overlap. With the import cache, a size whose
+reply is kept comes from the cache and the others from the one replay, still in the list's order. The tests need the
+pinned CAD worker; without it they are skipped, not passed.
+"""
+import json
+import os
+import subprocess
+
+import pytest
+import cad_worker
+import cad_enclosure_docs as E
+import test_cad_plc_pinned as P
+
+from simcase.studio import cad_replay
+
+
+@pytest.fixture(scope="module")
+def worker():
+    found = cad_worker.worker_path()
+    if not found:
+        pytest.skip("Pinned CAD worker required")
+    return found
+
+
+def ask(worker, doc, args, cache=None):
+    """The worker's raw reply to `doc` with `args`, its import cache at `cache` (none when `None`)."""
+    env = {k: v for k, v in os.environ.items() if k not in ("OPENPHYSICS_CAD_STEP_CACHE", cad_replay.CACHE_BUDGET_ENV)}
+    if cache is not None:
+        env["OPENPHYSICS_CAD_STEP_CACHE"] = str(cache)
+    raw, refused = cad_replay._encoded(doc)
+    assert refused is None
+    return subprocess.run([worker, *args], input=raw, capture_output=True, check=True, env=env, timeout=300).stdout
+
+
+def lines(out):
+    """The reply lines of a worker's output, each with its newline."""
+    assert out.endswith(b"\n")
+    return [line + b"\n" for line in out[:-1].split(b"\n")]
+
+
+def listed(sizes):
+    return "--h-list=" + ",".join(repr(h) for h in sizes)
+
+
+def boxes(top_z):
+    """A version 5 document of two 10 x 10 x 4 mm boxes, the second one's base at `top_z`."""
+    return E.doc([E.rect("s1", "XY", 0, 0, 10, 10, "A"), E.ext("e2", "s1", "body3", "new", 4),
+                  E.rect("s4", "wp1", 0, 0, 10, 10, "B"), E.ext("e5", "s4", "body6", "new", 4)], [E.wp(1, top_z)])
+
+
+def stacked_assembly():
+    """Two instances of a cylinder of radius 5 mm and height 4 mm, one on the other, each fixed."""
+    commands = [E.circle("s1", "XY", 0, 0, 5, "A"), E.ext("e2", "s1", "body3", "new", 4)]
+    definition = {"id": "partdef1", "name": "Disc", "next_id": 100, "files": [], "workplanes": [], "commands": commands}
+    return {"format": "openphysics-cad", "version": 16, "kind": "assembly", "name": "Stacked", "unit": "mm",
+            "next_id": 300, "parts": [definition],
+            "instances": [{"id": "inst90", "part": "partdef1", "placement": {"translation": [0, 0, 0]}},
+                          {"id": "inst91", "part": "partdef1", "placement": {"translation": [0, 0, 4]}}],
+            "constraints": [{"id": "ac1", "kind": "fixed", "instance": "inst90"},
+                            {"id": "ac2", "kind": "fixed", "instance": "inst91"}],
+            "materials": [], "bodies": [], "interfaces": [], "conditions": [], "studies": []}
+
+
+CASES = {
+    "ftc11": (lambda: P.imported("nist/nist_ftc_11_asme1_rb.stp", 189), P.CASES["ftc11_rb"][1], []),
+    "fillet_ring": (P.ring, 1.0, ["--curve-tolerance-mm=0.05", "--edge-points"]),
+    "stacked_assembly": (stacked_assembly, 2.0, []),
+}
+
+
+@pytest.mark.parametrize("case", sorted(CASES))
+def test_each_size_s_line_is_the_reply_asked_alone(worker, case):
+    make, h, options = CASES[case]
+    doc, sizes = make(), [2 * h, h, h / 2]
+    alone = [ask(worker, doc, ["--plc", f"--h-mm={s!r}", *options]) for s in sizes]
+    together = lines(ask(worker, doc, ["--plc", listed(sizes), *options]))
+    assert together == alone
+    replies = [json.loads(line) for line in together]
+    assert all(r["ok"] for r in replies)
+    # the sizes are answered, not one answer repeated: a smaller size samples the curved faces as finely or more
+    # (where the curve tolerance rules, alike), and the smallest more finely than the largest
+    counts = [len(r["plc"]["vertices_mm"]) for r in replies]
+    assert counts[0] <= counts[1] <= counts[2] and counts[0] < counts[2], counts
+
+
+def test_kept_sizes_and_replayed_sizes_come_in_the_list_s_order(worker, tmp_path):
+    make, h, _ = CASES["ftc11"]
+    doc, sizes = make(), [2 * h, h, h / 2]
+    alone = [ask(worker, doc, ["--plc", f"--h-mm={s!r}"]) for s in sizes]
+    # the middle size is kept first; the list then takes it from the cache and replays for the other two
+    assert ask(worker, doc, ["--plc", f"--h-mm={sizes[1]!r}"], cache=tmp_path) == alone[1]
+    assert len(list(tmp_path.rglob("*.plc.json"))) == 1
+    assert lines(ask(worker, doc, ["--plc", listed(sizes)], cache=tmp_path)) == alone
+    # every size is kept now, each under its own request, and gives the same reply from the cache
+    assert len(list(tmp_path.rglob("*.plc.json"))) == 3
+    assert [ask(worker, doc, ["--plc", f"--h-mm={s!r}"], cache=tmp_path) for s in sizes] == alone
+    assert lines(ask(worker, doc, ["--plc", listed(sizes)], cache=tmp_path)) == alone
+
+
+def test_a_refusal_before_the_sampling_stands_on_every_size_s_line(worker):
+    doc = boxes(2)
+    alone = ask(worker, doc, ["--plc", "--h-mm=2.0"])
+    assert json.loads(alone)["params"]["reason"] == "overlap"
+    assert ask(worker, doc, ["--plc", "--h-mm=1.0"]) == alone
+    assert lines(ask(worker, doc, ["--plc", "--h-list=2.0,1.0,0.5"])) == [alone] * 3
+
+
+@pytest.mark.parametrize("args, message", [
+    (["--h-list=2.0,1.0", "--h-mm=1.0"], "--h-list takes the place of --h-mm"),
+    (["--h-mm=1.0", "--h-list=2.0"], "--h-list takes the place of --h-mm"),
+    (["--h-list=2.0,0"], "--h-list must be positive"),
+    (["--h-list=2.0,,1.0"], "--h-list must be a number"),
+    (["--h-list=2.0,inf"], "--h-list must be positive"),
+    ([listed([1.0 + k for k in range(17)])], "--h-list takes at most 16 sizes"),
+    (["--h-list=2.0,0.5", "--curve-tolerance-mm=1.0"], "--curve-tolerance-mm must be at most --h-mm"),
+])
+def test_the_list_s_own_refusals_are_one_line_before_the_document_is_read(worker, args, message):
+    out = subprocess.run([worker, "--plc", *args], input=b"not a document", capture_output=True, check=True,
+                         timeout=60).stdout
+    reply = json.loads(out)
+    assert out.count(b"\n") == 1
+    assert (reply["ok"], reply["code"], reply["refused"]) == (False, "CAD_WORKER", message)

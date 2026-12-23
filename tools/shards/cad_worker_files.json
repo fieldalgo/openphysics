@@ -54,6 +54,7 @@
   "tests/simcase/test_studio_cad_flat.py",
   "tests/simcase/test_studio_cad_flat_spline_face.py",
   "tests/simcase/test_studio_cad_free_form_symmetry.py",
+  "tests/simcase/test_studio_cad_h_list.py",
   "tests/simcase/test_studio_cad_heat.py",
   "tests/simcase/test_studio_cad_heat_v6.py",
   "tests/simcase/test_studio_cad_iges.py",
