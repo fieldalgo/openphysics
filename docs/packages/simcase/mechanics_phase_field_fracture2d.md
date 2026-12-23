@@ -75,6 +75,7 @@ decide the answer, so a document states them.
 | `physics.<name>.residual_stiffness` | k in [0, 0.01], absent 1e-6: a broken element keeps k times its stiffness |
 | `physics.<name>.damage_tolerance`, `energy_tolerance` | the staggered stopping rule, absent 1e-5 and 1e-8 (the engine's over-relaxed scheme, its default) |
 | `physics.<name>.staggered_iteration_limit` | at least 1, absent 2000: the iterations of one load step |
+| `physics.<name>.accept` | `{code: reason}`: acknowledges this kind's warnings (`W-RESOLUTION`, `W-LOAD-STEP`, `W-LENGTH-SCALE`, `W-CRACK-CLOSING`) for `--strict` |
 | `mesh.element_size`, `mesh.controls`, `mesh.minimum_angle` | the region route; refine where a crack may run (a `segment` feature on the path with a distance grading, or a region with its own `element_size`) |
 
 The component has one material (void features are holes). A second material, `supports`, `gauge_pressure`, a
@@ -145,7 +146,10 @@ on the step), `W-LENGTH-SCALE` at `physics.<name>.length_scale` when l is above 
 `W-CRACK-CLOSING` at `physics.<name>.split` when a crack is pressed shut and split `"none"` or
 `"volumetric-deviatoric"` drops at least 1 % of the strain energy as lost contact (the reaction there is too low;
 use `"spectral"`, with `residual_stiffness` 1e-4 if its displacement solve does not converge). They are kept also when the path stops,
-and `simcase run --strict` refuses a run that raised any of them unacknowledged.
+and `simcase run --strict` refuses a run that raised any of them unacknowledged. `physics.<name>.accept`,
+`{code: reason}`, acknowledges them with the reason, for example
+`"accept": {"W-RESOLUTION": "the far field is coarse on purpose"}`; an acknowledged warning is still printed and
+saved, and `--strict` passes it.
 
 It then calls `solve_phase_field_fracture_2d` with E, ν, plane, Gc, l, the model and split, the displacements and
 tractions at factor 1, the load factors, the held damage and the optional keys. A document run and this direct

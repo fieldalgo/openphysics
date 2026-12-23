@@ -2226,6 +2226,7 @@
 {"kind": "enum", "pattern": "physics.*{mechanics.modes3d}.type", "physics_kind": "mechanics3d", "required": true, "values": ["mechanics.modes3d"]},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.modes3d takes it from materials.<m>", "pattern": "physics.*{mechanics.modes3d}.youngs_modulus", "physics_kind": "mechanics3d"},
 {"code": "E-ABSOLUTE-AS-LOAD", "kind": "refused", "message": "an absolute pressure is not a load; give the gauge_pressure (the pressure above the surroundings)", "pattern": "physics.*{mechanics.phase_field_fracture2d}.absolute_pressure", "physics_kind": "phase_field_fracture2d"},
+{"kind": "accept", "pattern": "physics.*{mechanics.phase_field_fracture2d}.accept", "physics_kind": "phase_field_fracture2d"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.phase_field_fracture2d takes no body force; load by traction or prescribed displacement", "pattern": "physics.*{mechanics.phase_field_fracture2d}.body_force_density", "physics_kind": "phase_field_fracture2d"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.phase_field_fracture2d has no heat; it is isothermal", "pattern": "physics.*{mechanics.phase_field_fracture2d}.convection", "physics_kind": "phase_field_fracture2d"},
 {"kind": "enum", "pattern": "physics.*{mechanics.phase_field_fracture2d}.crack_density", "physics_kind": "phase_field_fracture2d", "required": true, "values": ["AT1", "AT2"]},
