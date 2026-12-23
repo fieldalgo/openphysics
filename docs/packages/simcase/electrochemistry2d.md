@@ -155,7 +155,9 @@ search finds no decrease, the run is refused with `E-SOLVE-STOPPED` at `physics.
 potentials nearer equilibrium (or smaller exchange current densities) and approach the wanted value over several runs. For a transient run the refusal says only that one of the study times failed: the engine
 does not name the step. Two of the engine's stops have their own next step:
 - an accepted state whose porous electrode's current rows have a rounding floor above 1e10 times their own scale
-  ("...: its currents may be wrong or zero"): measure the potentials from a nearby level (an equilibrium potential and
+  ("...: its currents may be wrong or zero"), in a document that drives a current. A current density or source, or
+  collectors whose potentials minus U differ, drive one; a cell with none is accepted at zero current with
+  `W-ROUNDING-RESOLUTION`. The next step: measure the potentials from a nearby level (an equilibrium potential and
   its collector lowered together), or ask for a larger current;
 - a restarted first step that reached a clearly negative concentration (next section): take smaller first steps, with
   the first study time closer to 0.
