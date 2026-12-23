@@ -19,7 +19,8 @@ Every linear system (non-symmetric) is solved by sparse LU, refused above 300,00
 
 ``element_order=1`` solves on a Mesh3D with linear velocity and pressure, stabilised by SUPG, PSPG and grad-div
 (LSIC) with element parameters from the centroid velocity (galerkin._navier_stokes3d_p1): Picard then Newton with
-the parameters frozen, at most 40 Newton steps, the same stopping rule. ``section_flow_rate`` gives the flow rate
+the parameters frozen, at most 40 Newton steps, the same stopping rule; solver="gmres" uses a block preconditioner
+with the PSPG pressure block (galerkin._navier_stokes3d_p1_krylov). ``section_flow_rate`` gives the flow rate
 through an interior plane of either element. See docs/packages/galerkin/navier_stokes3d.md.
 """
 from dataclasses import dataclass
@@ -30,6 +31,7 @@ import numpy as np
 from . import _navier_stokes3d_common as ns_common
 from . import _navier_stokes3d_krylov as _krylov
 from . import _navier_stokes3d_p1 as p1
+from . import _navier_stokes3d_p1_krylov as p1_krylov
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_text
 from .mesh3d import Mesh3D
@@ -174,7 +176,7 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     element_order: 2 (the default) is Taylor-Hood, P2 velocity and P1 pressure, as in solve_stokes_3d. 1 is
         equal-order P1 velocity and P1 pressure on the vertices of a Mesh3D (a QuadraticMesh3D is refused),
         stabilised by SUPG, PSPG and grad-div (LSIC) terms with element parameters from the centroid velocity;
-        about 8 times fewer unknowns on the same mesh, solver="direct" only. Its forces and wall shear stress are
+        about 8 times fewer unknowns on the same mesh. Its forces and wall shear stress are
         first order in the mesh size, mass is not conserved element by element (see section_flow_rate), and
         tetrahedra with four vertices on the fully prescribed boundary are accepted.
     initial_velocity: None (start from the Stokes solution) or an (N + E, 3) array at the P2 nodes, as
@@ -184,17 +186,19 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     solver: "direct" (sparse LU, the default; up to 300,000 unknowns) or "gmres" (right-preconditioned GMRES with a
         block upper-triangular preconditioner, a smoothed-aggregation V-cycle on the velocity block; up to 1,000,000
         unknowns; needs the optional PyAMG extra, galerkin[amg]). Every linear solve of "gmres" stops at a relative
-        residual tied to the nonlinear one (inexact Newton); the nonlinear stopping rule is the same for both.
+        residual tied to the nonlinear one (inexact Newton); the nonlinear stopping rule is the same for both. With
+        element_order=1 the pressure block of the preconditioner is the PSPG pressure block plus the lumped pressure
+        mass weighted by 1/(mu + rho tau_C), by sparse LU.
     schur_complement: with "gmres", the pressure Schur-complement approximation: "lsc" (least-squares commutator,
         the default when None) or "pressure_mass" (the pressure mass over the viscosity, which degrades as the
-        Reynolds number grows). Refused with "direct".
+        Reynolds number grows). Refused with "direct" and with element_order=1.
 
     Returns a NavierStokes3DResult. Raises galerkin.navier_stokes.NavierStokesConvergenceError when Picard then
     Newton do not reach a normalized residual of 1e-10, or when a "gmres" linear solve does not reach its tolerance
     in 1,000 iterations (validated for Reynolds numbers up to about 100). Refuses what solve_stokes_3d refuses (direct
     solve), a negative mass density, an initial_velocity of the wrong shape, an unknown solver or Schur complement,
     and more unknowns than the solver's limit; raises galerkin's AMGUnavailableError for "gmres" without PyAMG.
-    With element_order=1, "gmres" is refused (not available yet) and so is a QuadraticMesh3D.
+    With element_order=1 a QuadraticMesh3D is refused.
     """
     for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity),
                         ("prescribed_velocity", prescribed_velocity), ("traction", traction),
@@ -207,6 +211,9 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     if not isinstance(solver, str) or solver not in ("direct", "gmres"):
         raise ValueError(f"solver must be 'direct' or 'gmres', not {solver!r}")
     if schur_complement is not None:
+        if element_order == 1:
+            raise ValueError("schur_complement applies to element_order=2 only: the stabilised P1/P1 element's "
+                             "Schur-complement approximation is fixed")
         if solver == "direct":
             raise ValueError("schur_complement applies to solver='gmres' only")
         if not isinstance(schur_complement, str) or schur_complement not in _SCHUR:
@@ -237,24 +244,25 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
 def _solve_p1(mesh, mass_density, dynamic_viscosity, prescribed_velocity, traction, body_force_density,
               initial_velocity, solver):
     """solve_navier_stokes_3d with element_order=1 (stabilised P1/P1, direct solves)."""
-    if solver != "direct":
-        raise ValueError("element_order=1 supports solver='direct' only: the 'gmres' variant of the stabilised "
-                         "P1/P1 element is not available yet")
     if isinstance(mesh, QuadraticMesh3D):
         raise ValueError("element_order=1 takes a galerkin.Mesh3D (linear tetrahedra); a QuadraticMesh3D is for "
                          "element_order=2 (Taylor-Hood)")
     if not isinstance(mesh, Mesh3D):
         raise TypeError("solve_navier_stokes_3d takes a galerkin.Mesh3D or a galerkin.QuadraticMesh3D")
     unknowns = 4*mesh.num_nodes
-    if unknowns > MAX_UNKNOWNS:
+    if solver == "direct" and unknowns > MAX_UNKNOWNS:
         raise ValueError(f"the system has {unknowns} unknowns, above the direct-solve limit of {MAX_UNKNOWNS}")
+    if solver == "gmres" and unknowns > MAX_ITERATIVE_UNKNOWNS:
+        raise ValueError(f"the system has {unknowns} unknowns, above the iterative-solve limit of "
+                         f"{MAX_ITERATIVE_UNKNOWNS}")
     density = p1.density(mesh, mass_density)
     setup = p1.Setup(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density)
     system = p1.System(setup, density)
+    krylov = None if solver == "direct" else p1_krylov.Krylov(system)
     LAST.clear()
     x, _, history = p1.iterate(system, initial_velocity, picard_steps=_PICARD_STEPS, picard_update=_PICARD_UPDATE,
                                newton_steps=_P1_NEWTON_STEPS, tolerance=_TOLERANCE, stagnation=_STAGNATION,
-                               last=LAST)
+                               last=LAST, krylov=krylov, forcing=_forcing, start_forcing=_START_FORCING)
     fields = x.reshape(-1, 4)
     velocity, pressure = np.array(fields[:, :3]), np.array(fields[:, 3])
     flow, shear, dissipation = p1.summaries(setup.problem, velocity, pressure)

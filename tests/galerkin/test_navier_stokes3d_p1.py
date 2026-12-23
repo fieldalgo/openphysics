@@ -5,9 +5,11 @@
 The formulation (SUPG, PSPG and grad-div with element parameters from the centroid velocity), the criteria S1-S17
 and their gates were registered before any code. This file holds the light rows of the default run: S1 at
 n <= 8 (orders reported, a sane decrease asserted; the gates are on the finest pairs of the n = 32 ladder, not
-here), S10, S12 (element_order=2 unchanged against its own building blocks), S14(a), S15, S16, S17 and the unit
-tests of section_flow_rate. The cases are those of test_navier_stokes3d.py (M) and test_stokes3d.py.
+here), S10, S12 (element_order=2 unchanged against its own building blocks), S14(a), S15, S16, S17, the unit
+tests of section_flow_rate and solver="gmres" against the direct solve. The cases are those of
+test_navier_stokes3d.py (M, B) and test_stokes3d.py.
 """
+import sys
 from types import SimpleNamespace
 
 import numpy as np
@@ -16,11 +18,14 @@ import pytest
 import test_navier_stokes3d as ns_cases
 import test_stokes3d as cases
 from galerkin import _navier_stokes3d_common as ns_common
+from galerkin import _navier_stokes3d_krylov as krylov
 from galerkin import _navier_stokes3d_p1 as p1
 from galerkin import _stokes3d_adapter as adapter
 from galerkin import _stokes3d_common as common
 from galerkin import navier_stokes3d as ns3d
+from galerkin._amg import AMGUnavailableError
 from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.navier_stokes import NavierStokesConvergenceError
 from galerkin.navier_stokes3d import NavierStokes3DResult, section_flow_rate, solve_navier_stokes_3d
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.stokes3d import _duffy, solve_stokes_3d
@@ -137,8 +142,9 @@ def test_s14a_without_pspg_the_direct_solve_refuses(monkeypatch, record_property
 def test_s15_refusals(monkeypatch):
     kwargs, _ = m_kwargs(1.0)
     mesh = cases.cube(2)
-    with pytest.raises(ValueError, match="'gmres' variant .* not available yet"):
-        solve_navier_stokes_3d(mesh, element_order=1, solver="gmres", **kwargs)
+    for solver in ("direct", "gmres"):
+        with pytest.raises(ValueError, match="schur_complement applies to element_order=2 only"):
+            solve_navier_stokes_3d(mesh, element_order=1, solver=solver, schur_complement="lsc", **kwargs)
     with pytest.raises(ValueError, match="Mesh3D .*element_order=2"):
         solve_navier_stokes_3d(QuadraticMesh3D(mesh), element_order=1, **kwargs)
     with pytest.raises(TypeError, match="Mesh3D"):
@@ -157,6 +163,13 @@ def test_s15_refusals(monkeypatch):
     monkeypatch.setattr(ns3d, "MAX_UNKNOWNS", 4*mesh.num_nodes - 1)
     with pytest.raises(ValueError, match="direct-solve limit"):
         solve_navier_stokes_3d(mesh, element_order=1, **kwargs)
+    monkeypatch.setattr(ns3d, "MAX_ITERATIVE_UNKNOWNS", 4*mesh.num_nodes - 1)
+    with pytest.raises(ValueError, match="iterative-solve limit"):
+        solve_navier_stokes_3d(mesh, element_order=1, solver="gmres", **kwargs)
+    monkeypatch.setattr(ns3d, "MAX_ITERATIVE_UNKNOWNS", 1_000_000)
+    monkeypatch.setitem(sys.modules, "pyamg", None)
+    with pytest.raises(AMGUnavailableError, match="galerkin\\[amg\\]"):
+        solve_navier_stokes_3d(mesh, element_order=1, solver="gmres", **kwargs)
 
 
 def test_result_surface():
@@ -197,13 +210,15 @@ def _scaled_m(rho, length, density, speed):
     return mesh, kwargs
 
 
-def test_s16_units(record_property):
+@pytest.mark.parametrize("solver,bound", [("direct", 1e-10), ("gmres", 1e-8)])
+def test_s16_units(solver, bound, record_property):
+    # gmres stops each linear solve inexactly, so its bound is 1e-8
     rho = 20.0
     out = {}
     reference = None
     for length, density, speed in ((1.0, 1.0, 1.0), (10.0, 1000.0, 0.5)):
         mesh, kwargs = _scaled_m(rho, length, density, speed)
-        result = solve_navier_stokes_3d(mesh, element_order=1, **kwargs)
+        result = solve_navier_stokes_3d(mesh, element_order=1, solver=solver, **kwargs)
         forces = p1.residual_forces(mesh, result.velocity, result.pressure, **kwargs)["forces"]
         stress = density*speed**2
         nondimensional = (result.velocity/speed, result.pressure/stress,
@@ -212,8 +227,8 @@ def test_s16_units(record_property):
             reference = nondimensional
             continue
         out = [float(np.max(np.abs(a - b))/np.max(np.abs(b))) for a, b in zip(nondimensional, reference)]
-    record_property("s16", out)
-    assert max(out) <= 1e-10, out
+    record_property(f"s16_{solver}", out)
+    assert max(out) <= bound, out
 
 
 # -- S17: the residual forces balance the momentum ------------------------------------------------------------
@@ -222,12 +237,17 @@ def _inflow(x):
     return np.column_stack([16*x[:, 1]*(1 - x[:, 1])*x[:, 2]*(1 - x[:, 2]), 0*x[:, 0], 0*x[:, 0]])
 
 
-def test_s17_residual_forces_balance(record_property):
-    mesh = box_mesh(2.0, 1.0, 1.0, 8, 4, 4)
+def duct_case():
+    """The S17 duct: a box 2 x 1 x 1 (8 x 4 x 4), a prescribed inlet profile, fixed walls, an outlet traction
+    and a body force."""
     walls = {"x0": _inflow, **{t: (0.0, 0.0, 0.0) for t in ("y0", "y1", "z0", "z1")}}
-    kwargs = dict(mass_density=1.0, dynamic_viscosity=0.05, prescribed_velocity=walls,
-                  traction={"x1": (-0.2, 0.0, 0.05)}, body_force_density=lambda x: np.column_stack(
-                      [0.3 + 0*x[:, 0], 0.1*x[:, 0], -0.2*x[:, 1]]))
+    return box_mesh(2.0, 1.0, 1.0, 8, 4, 4), dict(
+        mass_density=1.0, dynamic_viscosity=0.05, prescribed_velocity=walls, traction={"x1": (-0.2, 0.0, 0.05)},
+        body_force_density=lambda x: np.column_stack([0.3 + 0*x[:, 0], 0.1*x[:, 0], -0.2*x[:, 1]]))
+
+
+def test_s17_residual_forces_balance(record_property):
+    mesh, kwargs = duct_case()
     result = solve_navier_stokes_3d(mesh, element_order=1, **kwargs)
     parts = p1.residual_forces(mesh, result.velocity, result.pressure, **kwargs)
     balance = parts["prescribed"] + parts["convection"] - parts["body"] - parts["traction"]
@@ -339,3 +359,55 @@ def test_section_flow_rate_quadratic_values_are_the_tet10_basis():
     bary = np.random.default_rng(8).dirichlet(np.ones(4), 12)
     values, _ = adapter.tet10_basis(bary)
     assert np.max(np.abs(ns3d._tet10_values(bary) - values)) <= 1e-15
+
+
+# -- solver="gmres" ------------------------------------------------------------------------------------------
+
+def _lid(x):
+    return np.column_stack([16*x[:, 0]*(1 - x[:, 0])*x[:, 2]*(1 - x[:, 2]), 0*x[:, 0], 0*x[:, 0]])
+
+
+def cavity_case(n, reynolds):
+    """An enclosed lid-driven cube (lid y = 1 with peak speed 1, rho = 1, mu = 1 / Re)."""
+    walls = {t: _lid if t == "y1" else (0.0, 0.0, 0.0) for t in ("x0", "x1", "y0", "y1", "z0", "z1")}
+    return box_mesh(1.0, 1.0, 1.0, n, n, n), dict(mass_density=1.0, dynamic_viscosity=1.0/reynolds,
+                                                  prescribed_velocity=walls)
+
+
+def _gmres_cases():
+    kwargs_m, _ = m_kwargs(20.0)
+    velocity, _, _, force, traction_z1 = ns_cases.beltrami(10.0)
+    kwargs_b = dict(mass_density=10.0, dynamic_viscosity=1.0,
+                    prescribed_velocity={t: velocity for t in ns_cases.B_WALLS}, traction={"z1": traction_z1}, body_force_density=force)
+    return {"M": (cases.cube(4), kwargs_m), "B": (ns_cases.beltrami_mesh(4), kwargs_b), "duct": duct_case(),
+            "cavity": cavity_case(4, 100.0)}
+
+
+@pytest.mark.parametrize("case", ["M", "B", "duct", "cavity"])
+def test_gmres_matches_direct(case, record_property):
+    mesh, kwargs = _gmres_cases()[case]
+    direct = solve_navier_stokes_3d(mesh, element_order=1, **kwargs)
+    result = solve_navier_stokes_3d(mesh, element_order=1, solver="gmres", **kwargs)
+    iterations = [ns3d.LAST["gmres_start_iterations"], *ns3d.LAST["gmres_iterations"]]
+    velocity = float(np.max(np.abs(result.velocity - direct.velocity))/np.max(np.abs(direct.velocity)))
+    pressure = float(np.max(np.abs(result.pressure - direct.pressure))/np.max(np.abs(direct.pressure)))
+    record_property(f"gmres_{case}", {"velocity": velocity, "pressure": pressure, "iterations": iterations,
+                                       "mean": float(np.mean(iterations)), "residuals": result.newton_residuals})
+    assert result.newton_residuals[-1] <= 1e-10
+    assert velocity <= 1e-7 and pressure <= 1e-7, (velocity, pressure)
+    assert all(isinstance(k, int) and k > 0 for k in iterations)
+
+
+def test_gmres_is_deterministic():
+    mesh, kwargs = _gmres_cases()["M"]
+    first = solve_navier_stokes_3d(mesh, element_order=1, solver="gmres", **kwargs)
+    second = solve_navier_stokes_3d(mesh, element_order=1, solver="gmres", **kwargs)
+    assert np.array_equal(first.velocity, second.velocity) and np.array_equal(first.pressure, second.pressure)
+
+
+def test_gmres_iteration_cap_raises_with_history(monkeypatch):
+    monkeypatch.setitem(krylov.INJECT, "max_iterations", 10)
+    mesh, kwargs = _gmres_cases()["M"]
+    with pytest.raises(NavierStokesConvergenceError, match="iterative linear solve.*solver=\"direct\"") as info:
+        solve_navier_stokes_3d(mesh, element_order=1, solver="gmres", **kwargs)
+    assert isinstance(info.value.history, tuple)

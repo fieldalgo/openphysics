@@ -41,6 +41,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 
 from . import _flow_residual
+from . import _navier_stokes3d_krylov as krylov_module
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
 from . import _navier_stokes3d_common as ns_common
@@ -360,16 +361,36 @@ def density(mesh, value):
     return ns_common.density(SimpleNamespace(linear_mesh=mesh), value)
 
 
-def iterate(system, initial_velocity, *, picard_steps, picard_update, newton_steps, tolerance, stagnation, last):
+def iterate(system, initial_velocity, *, picard_steps, picard_update, newton_steps, tolerance, stagnation, last,
+            krylov=None, forcing=None, start_forcing=None):
     """Stokes start (or initial_velocity), Picard, then Newton; the iterate (4 N,), the multiplier and the
-    residual history. The Picard and Newton rules are galerkin.navier_stokes3d's."""
+    residual history. The Picard and Newton rules are galerkin.navier_stokes3d's. ``krylov`` (solver="gmres", a
+    galerkin._navier_stokes3d_p1_krylov.Krylov) replaces the direct linear solves, each to the relative residual
+    forcing(r) after a nonlinear residual r (start_forcing for the Stokes start); their GMRES iteration counts go
+    to last."""
     setup = system.setup
     n = system.n
     history = []
+    iterations = []
+
+    def solve(state, matrix, rhs, x, eta):
+        if krylov is None:
+            return system.solve(matrix, rhs, x)
+        try:
+            y, multiplier, count = krylov.solve(matrix, rhs, eta, state.tau)
+        except krylov_module.LinearStall as exc:
+            advice = krylov_module.stall_advice(system.problem.mesh, "use solver=\"direct\" or raise the Reynolds "
+                                                                     "number gradually through initial_velocity")
+            raise NavierStokesConvergenceError(
+                f"the iterative linear solve did not converge: {exc}; {advice}", history) from exc
+        iterations.append(count)
+        return y, multiplier
+
     if initial_velocity is None:
         zero = np.zeros(4*n)
         start = system.state(zero, advecting=zero, newton=False)
-        x, multiplier = system.solve(start.picard, start.load, setup.x)
+        x, multiplier = solve(start, start.picard, start.load, setup.x, start_forcing)
+        last["gmres_start_iterations"] = iterations.pop() if iterations else None
     else:
         given = np.asarray(initial_velocity, dtype=float)
         if given.shape != (n, 3) or not np.all(np.isfinite(given)):
@@ -380,6 +401,8 @@ def iterate(system, initial_velocity, *, picard_steps, picard_update, newton_ste
         x = x.ravel()
         x[setup.keys] = setup.x[setup.keys]                    # the prescribed values replace the start's
         multiplier = 0.0
+        last["gmres_start_iterations"] = None
+    last["gmres_iterations"] = iterations
     state = system.state(x)
     r = system.residual(state, x, multiplier)
     if initial_velocity is None and r <= tolerance:
@@ -388,7 +411,8 @@ def iterate(system, initial_velocity, *, picard_steps, picard_update, newton_ste
     velocity = np.ones(4*n, dtype=bool)
     velocity[3::4] = False
     for _ in range(picard_steps):
-        x_next, multiplier = system.solve(state.picard, state.load, x)
+        eta = None if forcing is None else forcing(r)
+        x_next, multiplier = solve(state, state.picard, state.load, x, eta)
         update = (np.max(np.abs(x_next[velocity] - x[velocity]))
                   / max(np.max(np.abs(x_next[velocity])), np.finfo(float).tiny))
         x = x_next
@@ -403,7 +427,8 @@ def iterate(system, initial_velocity, *, picard_steps, picard_update, newton_ste
         if r <= tolerance:
             break
         # J x_new = J x - R(x), with R(x) = picard @ x - load (the multiplier is solved for afresh)
-        x, multiplier = system.solve(state.picard + state.newton, state.newton @ x + state.load, x)
+        eta = None if forcing is None else forcing(r)
+        x, multiplier = solve(state, state.picard + state.newton, state.newton @ x + state.load, x, eta)
         state = system.state(x)
         r_next = system.residual(state, x, multiplier)
         history.append(r_next)
