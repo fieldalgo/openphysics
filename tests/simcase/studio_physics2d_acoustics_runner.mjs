@@ -39,7 +39,7 @@ const S=await import(root+'workspace-physics2d-session.mjs');
 const request=JSON.parse(readFileSync(0,'utf8'));
 if(request.menus)C.useMenus(request.menus);   // the server's /api/quantities, as the shell passes it
 const SETTERS={setRow:C.setRow,setFrequencies:C.setFrequencies,setBoundary:C.setBoundary,addBoundary:C.addBoundary,setSlipWalls:C.setSlipWalls,
- setTransmission:C.setTransmission,setAbsorption:C.setAbsorption,setPorousModel:C.setPorousModel,setType:C.setType};
+ setTransmission:C.setTransmission,setAbsorption:C.setAbsorption,setType:C.setType};
 const at=()=>request.instant===undefined?request.record:P.atInstant(request.record,request.instant);
 let answer;
 const a=request.action;
@@ -112,7 +112,7 @@ if(a==='tables'){
     else if(attr.startsWith('data-ac-absorption'))d=C.setAbsorption(d,values.at);
     else if(attr.startsWith('data-ac-plate'))d=C.setPlate(d,key,values);
     else if(attr.startsWith('data-ac-screen'))d=C.setScreen(d,key,values);
-    else if(attr.startsWith('data-ac-porous'))d=C.setPorousModel(d,key,values.model,values.gas);
+    else if(attr.startsWith('data-ac-porous'))d=C.setAbsorber(d,key,values,request.layout??null);
     else continue;
     out.push({row,form:attr,same:JSON.stringify(d)===before});
    }catch(e){out.push({row,form:attr,error:e.message});}}}
@@ -121,7 +121,7 @@ if(a==='tables'){
  const forms=[],needs=[],buttons=[];let current=[],more=null;
  const real=V.settingsHelpers(row=>request.refusal&&C.rowOfPath(request.doc,request.refusal.path)===row?request.refusal.detail:null);
  const add=f=>{current.push({...f,needs:needs.map(x=>x),more});return '';};
- const h={...real,layout:()=>request.layout??null,
+ const h={...real,layout:()=>request.layout??null,refusal:()=>request.refusal??null,
   input:(name,label,value,extra='',hint='')=>add({name,label,hint,value:String(value??'')}),
   select:(name,label,options,value)=>add({name,label,hint:'',value:String(options.some(([v])=>v===value)?value:options[0]?.[0]??''),options}),
   when:(n,now,html)=>{needs.push(n);const out=html();needs.pop();return out;},
@@ -139,6 +139,7 @@ if(a==='tables'){
  const edit=fn=>{try{result={doc:fn(doc())};}catch(e){result={error:e.message};}};
  globalThis.FormData=class{constructor(f){this.list=f.fields.filter(x=>x.shown).map(x=>[x.name,x.value]);}get(k){return this.list.find(([n])=>n===k)?.[1]??null;}entries(){return this.list[Symbol.iterator]();}};
  const camel=k=>k.replace(/-([a-z])/g,(_,c)=>c.toUpperCase());
+ for(const b of buttons)b.dataset.acLayout=JSON.stringify(request.layout??null);
  for(const f of forms){f.dataset={};for(const m of f.attr.matchAll(/data-([\w-]+)(?:="([^"]*)")?/g))f.dataset[camel(m[1])]=(m[2]??'').replace(/&quot;/g,'"').replace(/&amp;/g,'&');}
  C.bindSettingsOf({querySelectorAll:sel=>{const k=camel(/^\[data-([\w-]+)\]$/.exec(sel)[1]);return k==='acRemove'?buttons:forms.filter(f=>k in f.dataset);}},edit);
  if(a==='form')answer={forms:forms.map(({attr,fields,left})=>({attr,fields,left})),text:html.replace(/<[^>]*>/g,' ')};

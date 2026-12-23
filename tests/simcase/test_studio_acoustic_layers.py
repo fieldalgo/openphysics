@@ -341,7 +341,7 @@ def test_u4_apply_without_an_edit_changes_no_byte(name):
     doc = example(name)
     done = ask("apply_unchanged", doc)
     assert done and all(f.get("same") is True for f in done), [f for f in done if not f.get("same")]
-    for row in [r[0] for r in ask("rows", doc)]:
+    for row in [r[0] for r in ask("rows", doc) if r[0].startswith(("porous.", "plate.", "screen.", "add_"))]:      # as the page binds them
         for i, _form in enumerate(ask("form", doc, row)["forms"]):
             got = ask("submit", doc, row, form=i)
             assert json.dumps(got["doc"]) == json.dumps(doc), (row, i)
@@ -385,12 +385,13 @@ def test_u6_a_plates_form_shows_what_its_choices_need():
 def test_u6_the_add_form_opens_with_one_question_and_no_answer():
     gas, foam = without(example("perforated_absorber"), "perforated_plates"), without(example("perforated_lined_duct"), "perforated_plates")
     assert shows(gas, "add_layer") == {"what"}
+    assert shows(gas, "add_layer", {"what": "absorber"}) == {"what", "region", "model", "gas", "airflow_resistivity"}
     assert shows(gas, "add_layer", {"what": "plate"}) == {"what", "place"} | IN_GAS
     assert shows(gas, "add_layer", {"what": "screen"}) == {"what", "place", "specific_acoustic_impedance", "surface_mass_density"}
     assert shows(foam, "add_layer", {"what": "plate"}) == {"what", "place"} | IN_GAS                    # the place says whether it can touch
     assert shows(foam, "add_layer", {"what": "plate", "place": place(foam, "lining", "background")}) == {"what", "place", "porous_contact"} | IN_GAS
     for name, f in fields(foam, "add_layer").items():
-        assert f["value"] == ("open_area_ratio" if name == "share_by" else ""), name                    # nothing is chosen for the user
+        assert f["value"] == {"share_by": "open_area_ratio", "gas": "air"}.get(name, ""), name                    # nothing is chosen for the user
 
 
 def test_u6_no_choice_is_made_for_the_user():
@@ -439,7 +440,8 @@ def test_u6_a_field_that_does_not_show_is_hidden_and_not_part_of_the_form():
 
 def test_u7_the_page_offers_the_free_places_and_no_taken_one():
     doc = EVERYTHING()
-    assert ask("form", doc, "add_layer")["forms"] == [] and "split the region in the document first" in ask("form", doc, "add_layer")["text"]
+    (form,) = ask("form", doc, "add_layer")["forms"]                                     # an absorber still has a region to go to
+    assert [v for v, _t in form["fields"][0]["options"]] == ["", "absorber"] and "split the region in the document first" in ask("form", doc, "add_layer")["text"]
     less = without(doc, "perforated_plates", "acoustic_screens", "bonded_sheets")
     offered = [json.loads(v)["between"] for v, _text in fields(less, "add_layer")["place"]["options"] if v]
     assert offered == [["background", "middle"], ["middle", "rear"]]                              # not the face of the moving frame
@@ -504,3 +506,141 @@ def test_u10_the_words_are_in_english_and_korean():
     assert sorted(words["ko"]) == sorted(words["en"])
     holes = lambda text: sorted(part.split("}")[0] for part in text.split("{")[1:])
     assert all(holes(words["ko"][k]) == holes(text) for k, text in words["en"].items())
+
+
+# ----------------------------------------------------------------------------- the absorber and its moving frame
+
+RIGID = {"model", "gas", "airflow_resistivity", "porosity", "tortuosity", "viscous_characteristic_length", "thermal_characteristic_length", "frame"}
+MOVING = {"frame_mass_density", "frame_youngs_modulus", "poisson_ratio", "mechanical_loss_factor"}
+FOAM = {"porosity": "0.97", "airflow_resistivity": "57000 Pa s/m^2", "tortuosity": "1.54", "viscous_characteristic_length": "24.6 um",
+        "thermal_characteristic_length": "73.8 um", "frame_mass_density": "46 kg/m^3", "frame_youngs_modulus": "214 kPa", "poisson_ratio": "0.3",
+        "mechanical_loss_factor": "0.115"}
+FACE = "film:lining::background|lining"
+
+
+def bare_tube() -> dict:
+    """The duct of ``bonded_film_absorber`` with gas where the foam goes."""
+    d = without(example(FILM), "porous_regions", "frame_mounting", "bonded_sheets")
+    del d["materials"]["foam"]
+    next(iter(d["geometry"]["components"].values()))["features"][0]["material"] = "air"
+    assert accepted(d) is None
+    return d
+
+
+def built(**change) -> dict:
+    """What a user fills in for the moving foam with a film."""
+    return {"what": "absorber", "region": "lining", "model": "johnson_champoux_allard", **FOAM, "frame": "moving", "wall:lining:right": "bonded",
+            "wall:lining:bottom": "sliding", "wall:lining:top": "sliding", FACE: "0.5 kg/m^2", **change}
+
+
+def test_u5_a_moving_foam_with_a_film_built_on_the_page_is_the_shipped_document():
+    want, got = example(FILM), apply(bare_tube(), "add_layer", built())
+    assert accepted(got) is None
+    assert got["materials"]["absorber"].pop("source") and want["materials"]["foam"].pop("source")
+    assert list(got["materials"]) == ["air", "absorber"]
+    got["materials"]["foam"] = got["materials"].pop("absorber")
+    (feature,) = next(iter(got["geometry"]["components"].values()))["features"]
+    assert feature["material"] == "absorber"
+    feature["material"] = "foam"
+    same_but_names(got, want)
+
+
+def test_u6_an_absorbers_form_shows_what_its_choices_need():
+    doc = example(FILM)
+    walls = {"wall:lining:right", "wall:lining:bottom", "wall:lining:top"}
+    face = "film:lining:face:background|lining"
+    optional = {"static_thermal_permeability"}                                             # behind the closed More
+    assert shows(doc, "porous.lining") == RIGID | MOVING | walls | {face} | optional
+    assert shows(doc, "porous.lining", {"frame": "rigid"}) == RIGID | optional
+    assert shows(doc, "porous.lining", {"frame": "limp"}) == RIGID | {"frame_mass_density"} | optional
+    assert shows(doc, "porous.lining", {"model": "delany_bazley_miki"}) == {"model", "gas", "airflow_resistivity"}
+    tube = bare_tube()
+    jca = {"what": "absorber", "model": "johnson_champoux_allard"}
+    assert shows(tube, "add_layer", jca) == {"what", "region"} | RIGID | optional
+    assert shows(tube, "add_layer", {**jca, "frame": "moving"}) == {"what", "region"} | RIGID | MOVING | optional       # the region has the walls
+    assert shows(tube, "add_layer", {**jca, "frame": "moving", "region": "lining"}) == {"what", "region"} | RIGID | MOVING | walls | {FACE} | optional
+    assert all(f["value"] == "" for name, f in fields(tube, "add_layer").items() if name not in ("share_by", "gas"))
+
+
+def test_u6_more_is_closed_but_for_a_value_or_a_refusal_inside():
+    doc = example(FILM)
+    more = lambda d, **k: fields(d, "porous.lining", **k)["static_thermal_permeability"]["more"]
+    assert more(doc) == {"title": "More (1 optional)", "open": False}
+    given = copy.deepcopy(doc)
+    given["materials"]["foam"]["static_thermal_permeability"] = "8.9e-10 m^2"
+    assert more(given)["open"] is True
+    told = {"path": "materials.foam.static_thermal_permeability", "detail": "no", "code": "E-DOMAIN"}
+    assert more(doc, refusal=told)["open"] is True and more(doc, refusal={**told, "path": "materials.foam.porosity"})["open"] is False
+
+
+def test_u6_the_ranges_of_an_absorber_and_no_number_filled_in():
+    from simcase import _porous_absorbers, quantities
+    got = fields(bare_tube(), "add_layer")
+    assert got["frame_youngs_modulus"]["hint"] == "usually 1000 to 1e7 Pa" and dict(quantities.quantity("frame_youngs_modulus").band)["abs_range"] == ("1e3", "1e7")
+    assert got["poisson_ratio"]["hint"] == f"at least 0, at most {_porous_absorbers.FRAME_BOUNDS['poisson_ratio']}"
+    assert got["mechanical_loss_factor"]["hint"] == f"at least 0, at most {_porous_absorbers.FRAME_BOUNDS['mechanical_loss_factor']:g}"
+    assert (got["porosity"]["hint"], got["tortuosity"]["hint"]) == ("above 0, at most 1", "at least 1")
+    for name in ("airflow_resistivity", "viscous_characteristic_length", "thermal_characteristic_length", "static_thermal_permeability", "frame_mass_density"):
+        assert got[name]["hint"] == "above 0" and quantities.quantity(name).band is None, name
+    text = ask("html", bare_tube(), "add_layer")
+    assert "Doutres" in text and "Allard" in text
+
+
+@pytest.mark.parametrize("left_out, words", [("region", "the region"), ("model", "the model"), ("frame", "what the frame does"), ("porosity", "the porosity"),
+                                             ("frame_youngs_modulus", "young's modulus"), ("wall:lining:right", "sits on the wall right")])
+def test_u6_an_absorber_is_not_added_with_an_answer_missing(left_out, words):
+    fill = {k: v for k, v in built().items() if k != left_out}
+    if left_out == "region":
+        fill = {k: v for k, v in fill.items() if ":" not in k}
+    if left_out == "model":
+        fill = {k: fill[k] for k in ("what", "region", "airflow_resistivity")}
+    if left_out == "frame":
+        fill = {k: v for k, v in fill.items() if ":" not in k and k not in MOVING}
+    got = ask("submit", bare_tube(), "add_layer", fill=fill)
+    assert words in got.get("error", ""), got
+
+
+def test_u5_the_frame_changes_by_its_one_choice_and_leaves_nothing_behind():
+    doc = example(FILM)
+    still = apply(doc, "porous.lining", {"frame": "rigid"})
+    assert not {"frame_mounting", "bonded_sheets"} & set(sound(still)) and sound(still)["porous_regions"]["lining"]["frame"] == "rigid"
+    assert still["materials"] == doc["materials"] and accepted(still) is None                 # the material keeps the frame's values
+    unused = [d.path for d in Document.from_dict(still).diagnostics if d.code == "I-UNUSED-PROPERTY"]
+    assert unused and set(ask("paths", still, paths=unused)) == {"porous.lining"}
+    again = apply(still, "porous.lining", {k: v for k, v in built(**{FACE: ""}).items() if k in ("frame",) or k.startswith("wall:")})
+    assert "bonded_sheets" not in sound(again) and sound(again)["frame_mounting"] == sound(doc)["frame_mounting"] and accepted(again) is None
+    film = apply(again, "porous.lining", {"film:lining:face:background|lining": "0.5 kg/m^2"})
+    same_but_names(film, doc)
+    simple = apply(doc, "porous.lining", {"model": "delany_bazley_miki", "airflow_resistivity": "10 kPa s/m^2"})
+    assert sound(simple)["porous_regions"]["lining"] == {"model": "delany_bazley_miki", "gas": "air"} and accepted(simple) is None
+
+
+def test_u5_two_moving_foams_share_a_wall_and_one_can_stop():
+    doc = DRAWN()
+    both = apply(doc, "porous.upper", {"frame": "moving", "wall:upper:right": "bonded", "wall:upper:top": "sliding"})
+    assert sound(both)["frame_mounting"] == {"bottom": "bonded", "right": "bonded", "top": "sliding"} and accepted(both) is None
+    one = apply(both, "porous.lower", {"frame": "rigid"})
+    assert sound(one)["frame_mounting"] == {"right": "bonded", "top": "sliding"} and accepted(one) is None
+
+
+def test_u8_a_frame_property_and_a_mounting_land_at_the_absorber():
+    doc = example(FILM)
+    paths = ["materials.foam.frame_youngs_modulus", "physics.sound.frame_mounting", "physics.sound.frame_mounting.right", "physics.sound.bonded_sheets.face",
+             "physics.sound.bonded_sheets.face.surface_mass_density", "physics.sound.porous_regions.lining.frame"]
+    assert ask("paths", doc, paths=paths) == ["porous.lining"] * len(paths)
+    doc["materials"]["foam"]["frame_youngs_modulus"] = "60 MPa"
+    (found,) = [d for d in Document.from_dict(doc).diagnostics if d.code == "W-MAGNITUDE"]
+    assert ask("paths", doc, paths=[found.path]) == ["porous.lining"]
+
+
+def test_u9_remove_gives_the_region_back_its_gas():
+    doc = example(FILM)
+    got = ask("remove", doc, "porous.lining")
+    want = copy.deepcopy(doc)
+    for key in ("porous_regions", "frame_mounting", "bonded_sheets"):
+        del sound(want)[key]
+    next(iter(want["geometry"]["components"].values()))["features"][0]["material"] = "air"
+    assert got["doc"] == want and accepted(want) is None and "foam" in got["says"]
+    both = apply(DRAWN(), "porous.upper", {"frame": "moving", "wall:upper:right": "bonded", "wall:upper:top": "sliding"})
+    left = ask("remove", both, "porous.lower")["doc"]
+    assert sound(left)["frame_mounting"] == {"right": "bonded", "top": "sliding"} and accepted(left) is None
