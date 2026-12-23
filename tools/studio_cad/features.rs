@@ -1576,6 +1576,22 @@ impl Features {
         Ok(())
     }
 
+    /// What the defeature survey of body `body` reads (cad_document_v16.md section 5.2, "The sizes a body
+    /// has"): the body, and each of its faces by its reference; `None` for a body the model does not make.
+    /// Taken before the reply is built, and the survey run after it ([`defeature::survey`]).
+    pub fn survey_input(&self, body: &str) -> Option<(Solid, Vec<Value>)> {
+        let target = self.body(body)?.clone();
+        let refs = {
+            let bodies: Vec<(&str, &Solid)> = self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
+            let at = bodies.iter().position(|(b, _)| *b == body).expect("the target is a body");
+            faces::references(&bodies, &self.owners).swap_remove(at)
+        };
+        let names = (0..target.body.face_count())
+            .map(|f| json!(refs.get(f).cloned().flatten().unwrap_or_else(|| format!("?{body}/{f}"))))
+            .collect();
+        Some((target, names))
+    }
+
     /// A `shell` command (version 8 sections 4 and 5): `body` hollowed inward to `thickness`
     /// (millimetres), open through the faces of `open`.
     #[allow(dead_code)]

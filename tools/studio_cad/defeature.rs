@@ -774,6 +774,31 @@ pub fn remove(target: &Solid, groups: &[Group], keep: &dyn Fn(usize) -> bool, na
     ))
 }
 
+/// The survey of `body` (named `id`), section 5.2 "The sizes a body has": the groups `find` gives with each
+/// size `diagonal` (the body's box diagonal, the largest a `defeature` takes), and per kind found their count,
+/// smallest and largest size. Nothing is removed. The search runs whole: `complete` is always true.
+pub fn survey(id: &str, body: &kernel::Body, name: &dyn Fn(usize) -> Value) -> Result<Value, Error> {
+    let measured = kernel::measure(body).map_err(|e| Error::coded("CAD_WORKER", e.to_string()))?;
+    let (lo, hi) = (measured.bbox.min, measured.bbox.max);
+    let diagonal = ((hi.x - lo.x).powi(2) + (hi.y - lo.y).powi(2) + (hi.z - lo.z).powi(2)).sqrt();
+    let sizes = Sizes { holes: Some(diagonal), fillets: Some(diagonal), chamfers: Some(diagonal) };
+    let groups = find(body, &sizes).map_err(|message| refuse("kernel", format!("The CAD kernel cannot classify the body's faces: {message}"), json!({"message": message})))?;
+    let listed: Vec<Value> = groups
+        .iter()
+        .enumerate()
+        .map(|(i, g)| json!({"group": i, "kind": g.kind.name(), "size_mm": g.size, "faces": g.faces.iter().map(|&f| name(f)).collect::<Vec<_>>()}))
+        .collect();
+    let mut kinds = serde_json::Map::new();
+    for kind in [Kind::Hole, Kind::Fillet, Kind::Chamfer] {
+        let sizes: Vec<f64> = groups.iter().filter(|g| g.kind == kind).map(|g| g.size).collect();
+        if let (Some(lo), Some(hi)) = (sizes.iter().copied().reduce(f64::min), sizes.iter().copied().reduce(f64::max)) {
+            kinds.insert(kind.name().into(), json!({"count": sizes.len(), "smallest_mm": lo, "largest_mm": hi}));
+        }
+    }
+    Ok(json!({"body": id, "groups": listed, "kinds": kinds, "complete": true,
+        "params": {"tangent_deg": TANGENT_DEG, "axis_point": AXIS_POINT}}))
+}
+
 /// The faces of the groups `set`.
 fn faces_of(groups: &[Group], set: &[usize]) -> Vec<usize> {
     set.iter().flat_map(|&i| groups[i].faces.iter().copied()).collect()
