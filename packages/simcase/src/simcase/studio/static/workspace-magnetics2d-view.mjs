@@ -13,6 +13,7 @@ import {writeMagnetics2dSession,readMagnetics2dSession,sessionFileName,canonical
 import {lineGraph} from './workspace-model3d-time.mjs';
 import './workspace-magnetics2d-ko.mjs';
 import {warningsHtml} from './workspace-warnings.mjs';
+import {unchangedForm} from './workspace-form.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=250,DEADLINE_MS=10*60*1000;
@@ -125,7 +126,7 @@ export function createMagnetics2dView(ctx){
   return parts.join('');
  }
  function bindSettings(host){
-  const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();fn(f,new FormData(f));});
+  const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();if(!unchangedForm(f))fn(f,new FormData(f));});
   on('[data-mag-material]',(f,d)=>{const n=f.dataset.magMaterial;const shown={relative_permeability:shownValue(doc.materials[n].relative_permeability??1),electrical_conductivity:shownValue(doc.materials[n].electrical_conductivity??'0 S/m'),thermal_conductivity:shownValue(doc.materials[n].thermal_conductivity)};
    edit(x=>Object.keys(shown).filter(k=>d.has(k)&&d.get(k)!==shown[k]).reduce((y,k)=>setMaterialValue(y,n,k,d.get(k)),x));});       // what was changed, only
   on('[data-mag-phasor]',(f,d)=>edit(x=>setPhasor(x,f.dataset.magPhasor,d.get('amplitude'),d.get('phase'))));

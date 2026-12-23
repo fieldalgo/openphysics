@@ -39,7 +39,7 @@ import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
 import {NEEDS_TWO,SAME_INPUTS,compareRows,keyNotes,heatRateNote,defaultPair,pairProblem,jouleCompareRows,stressCompareRows,deltaLegend,deltaRange,deltaEnds,encodeF32,inputChanges,surfaceComparison} from './workspace-model3d-compare.mjs';
 // T1 (H3): the time-dependent study's settings and a time-dependent run's results
-import {isTransient,studyRow,switchStudy,setTimesRange,setTimesList,setInitialTemperature,setHeatCapacity,setSourceWindow,sourceWindow,timesOf,showTime} from './workspace-model3d-transient.mjs';
+import {isTransient,studyRow,switchStudy,setTimesRange,setTimesList,setInitialTemperature,setHeatCapacity,setSourceWindow,sourceWindow,timesOf,showTime,unevenTimesText} from './workspace-model3d-transient.mjs';
 import {isTransientRecord,recordTimes,sliderState,frameSurface,valuesRowsAt,tmaxSeries,heatRateSeries,lineGraph,probeSeriesText,BALANCE_NOTE,transientCompleteText,RANGES} from './workspace-model3d-time.mjs';
 // J1 (H3): Electric currents and a steady Joule run's quantities
 import {isJoule,JOULE_RECORD,addElectricCurrents,removeElectricCurrents,setPotential,addGround,removePotential,setElectricalConductivity,terminalLabels} from './workspace-model3d-joule.mjs';
@@ -92,6 +92,7 @@ import {isRotating,isRotatingRecord,rotatingOf,settingFields as rotatingFields,s
  openState as rotatingOpenState,attention as rotatingAttention,rotatingSections,rotatingStudy,shapesHere,shapeWords,shapeCsv,hasShapes,restSurface,STRINGS as ROTATING_STRINGS,KEPT as ROTATING_KEPT,heldRows} from './workspace-model3d-rotating.mjs';
 import {studyPlanHtml,sequenceText} from './workspace-model3d-study.mjs';
 import {componentsOf} from './workspace-number.mjs';
+import {unchangedForm} from './workspace-form.mjs';
 import {finishedState,stateText,stateHtml,attentionHtml} from './workspace-run-state.mjs';
 const VW=WAVE_STRINGS.en,OW=MOISTURE_STRINGS.en;
 const NW=NL_STRINGS.en;
@@ -418,7 +419,7 @@ export function createModel3dView(ctx){
   return `<div class="m3-actions" role="group" aria-label="Study">${[['steady','Steady'],['transient','Time dependent']].map(([k,l])=>`<button type="button" data-m3-study="${k}" aria-pressed="${(k==='transient')===tr}"${heatOf(doc)?'':' disabled'}>${l}</button>`).join('')}</div>`+
    (tr?`<form class="m3-heat-add" data-m3-times><fieldset><legend>Times</legend><label>from <input name="start" value="${esc(t.length?showTime(t[0],t):'0 s')}" spellcheck="false"></label>`+
     `<label>to <input name="stop" value="${esc(t.length?showTime(t[t.length-1],t):'1 s')}" spellcheck="false"></label><label>in <input name="steps" value="${t.length?t.length-1:10}" inputmode="numeric"> steps</label>`+
-    `<label>or a list <input name="list" value="" spellcheck="false" placeholder="0, 1 ms, 2 ms"></label><button type="submit">Set times</button></fieldset></form>`+
+    `<label>or a list <input name="list" value="${esc(unevenTimesText(doc))}" spellcheck="false" placeholder="0, 1 ms, 2 ms"></label><button type="submit">Set times</button></fieldset></form>`+
     `<p class="m3-si" id="m3-times-why">${esc(d?d.problem:`${t.length} times; at most 200. The slider shows these times exactly.`)}</p>`:'');
  }
  // thermoelectric devices: the settings of a node, a run's page, the live answers it needs
@@ -1269,12 +1270,14 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    try{const out=switchStudy(doc,b.dataset.m3Study);if(out.doc===doc)return;commit(out.doc);lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();}
    catch(e){lastNotice={text:e.message,undo:false};renderDock();}});
   const times=host.querySelector('[data-m3-times]');
-  if(times)times.onsubmit=e=>{e.preventDefault();const f=times.elements;
-   try{const next=f.list.value.trim()?setTimesList(doc,f.list.value):setTimesRange(doc,f.start.value,f.stop.value,f.steps.value);drafts.delete('times:study');
+  // uneven times stand in the list; a range typed beside them takes their place
+  if(times)times.onsubmit=e=>{e.preventDefault();const f=times.elements,ranged=['start','stop','steps'].some(k=>f[k].value!==f[k].defaultValue);
+   const listed=f.list.value.trim()&&(f.list.value!==f.list.defaultValue||!ranged);
+   try{const next=unchangedForm(times)?doc:listed?setTimesList(doc,f.list.value):setTimesRange(doc,f.start.value,f.stop.value,f.steps.value);drafts.delete('times:study');
     if(next===doc)ctx.render();else commit(next);}      // the times the form shows are the document's: no edit
    catch(err){drafts.set('times:study',{raw:'',problem:err.message});ctx.render();}};
   const win=host.querySelector('[data-m3-window]');
-  if(win)win.onsubmit=e=>{e.preventDefault();const f=win.elements;
+  if(win)win.onsubmit=e=>{e.preventDefault();const f=win.elements;if(unchangedForm(win))return;
    try{commit(f.when.value==='always'?setSourceWindow(doc,'always'):setSourceWindow(doc,f.on.value,f.off.value));}
    catch(err){lastNotice={text:err.message,undo:false};renderDock();}};
   host.querySelectorAll('[data-m3-te]').forEach(input=>input.addEventListener('change',()=>{
@@ -1330,7 +1333,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   if(pressure)pressure.onsubmit=e=>{e.preventDefault();const name=pressure.elements.name.value.trim();
    solidEdit(()=>setGaugePressure(doc,name,pressure.elements.value.value),`solid:gauge_pressure:${name}`);};
   const body=host.querySelector('[data-m3-body]');
-  if(body)body.onsubmit=e=>{e.preventDefault();solidEdit(()=>setBodyForce(doc,['x','y','z'].map(a=>body.elements[a].value)),'solid:body');};
+  if(body)body.onsubmit=e=>{e.preventDefault();if(!unchangedForm(body))solidEdit(()=>setBodyForce(doc,['x','y','z'].map(a=>body.elements[a].value)),'solid:body');};
   host.querySelector('[data-m3-unbody]')?.addEventListener('click',()=>solidEdit(()=>setBodyForce(doc,null),'solid'));
   host.querySelectorAll('[data-m3-unload]').forEach(b=>b.onclick=()=>{const label=loadLabels(doc)[`${b.dataset.m3Unload}:${b.dataset.m3UnloadName}`];
    commit(removeLoad(doc,b.dataset.m3Unload,b.dataset.m3UnloadName));selection='solid';lastNotice={text:`${label} on ${b.dataset.m3UnloadName} deleted; Undo restores it.`,undo:true};ctx.render();});
@@ -1429,6 +1432,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    ['times',f=>setStoredRange(doc,f.from.value,f.to.value,f.steps.value),()=>selection],['list',f=>setStoredList(doc,f.list.value),()=>selection]]){
    const at=host.querySelector(`[data-m3-moisture-${form}]`);
    if(at)at.onsubmit=e=>{e.preventDefault();const f=Object.fromEntries([...at.elements].filter(x=>x.name).map(x=>[x.name,x]));
+    if(form!=='humidity'&&form!=='support'&&unchangedForm(at))return;      // the times or the temperatures as they are
     if(form==='humidity'&&!f.value.value.trim()){lastNotice={text:'Enter a humidity, such as 85 %.',undo:false};renderDock();return;}
     waveEdit(()=>fn(f),next(f));};
   }

@@ -6,6 +6,7 @@
 // has one of them, or neither: stress-free) and their order, the body force, the element size, the type.
 // The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
 
+import {unchangedForm} from './workspace-form.mjs';
 export const ID='flow2d';
 export const STOKES='flow.stokes2d',NAVIER_STOKES='flow.navier_stokes2d';
 export const TYPES=Object.freeze([STOKES,NAVIER_STOKES]);
@@ -177,7 +178,7 @@ export function settingsOf(doc,selection,h,record=null){
 }
 /** Bind the settings forms: edit(fn, announce) applies a setter (its refusal is shown, the document unchanged). */
 export function bindSettingsOf(host,edit){
- const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();fn(f,new FormData(f));});
+ const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();if(!unchangedForm(f))fn(f,new FormData(f));});
  on('[data-flow-type]',(f,d)=>edit(x=>setType(x,d.get('type'))));
  on('[data-flow-material]',(f,d)=>{const n=f.dataset.flowMaterial;edit(x=>setDensity(setViscosity(x,n,d.get('dynamic_viscosity')),n,d.get('mass_density')));});
  on('[data-flow-boundary]',(f,d)=>edit(x=>setBoundary(x,f.dataset.flowBoundary,{condition:d.get('condition'),value:[d.get('c0'),d.get('c1')]})));
