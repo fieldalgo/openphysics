@@ -167,7 +167,9 @@ def _planes(mesh, faces, setup, value, electrodes):
             raise ValueError(f"{held[0][0].label!r} is an electrode on {plane}, which the field crosses: by symmetry "
                              "no current does, leave out its potential")
         elif tangential > normal and held:
-            if len(held) > 1 or callable(held[0][0].potential) or not held[0][1].all():
+            values = [e.potential for e, _on in held]
+            same = len(held) == 1 or None not in values and not any(map(callable, values)) and len(set(values)) == 1
+            if not same or callable(values[0]) or not np.any([part for _e, part in held], axis=0).all():
                 raise ValueError(f"{plane} lies along the field: by symmetry all of it has one uniform potential")
         elif tangential > normal:
             along.append((plane, np.unique(rows[on])))
