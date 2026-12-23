@@ -77,6 +77,8 @@ pub struct LockedStats {
     pub cells: u32,
     /// points collapsed onto a neighbour instead (no new point)
     pub collapsed: u32,
+    /// attempts at a point, those that moved it and those that did not
+    pub tries: u32,
 }
 
 /// The tetrahedra, with their faces, and the stars of the points to move.
@@ -85,9 +87,29 @@ struct Mesh {
     alive: Vec<bool>,
     faces: HashMap<[u32; 3], Vec<usize>>,
     star: HashMap<u32, Vec<usize>>,
+    /// how many moves were made, and by vertex the last that changed a tetrahedron at it
+    moves: u32,
+    stamp: HashMap<u32, u32>,
+}
+
+/// Why a point did not move, and the tetrahedra the attempt read. While no tetrahedron at any of
+/// their vertices has changed the next attempt would read the same and fail alike: a tetrahedron
+/// is never changed, only replaced, and a face, a subfacet or a piece of a segment read is one of
+/// theirs.
+struct Stuck {
+    why: String,
+    /// whether the attempt could use any move (see `relocate`); one that could not even so has no
+    /// other either
+    any: bool,
+    moves: u32,
+    verts: Vec<u32>,
 }
 
 impl Mesh {
+    fn unchanged(&self, f: &Stuck) -> bool {
+        f.verts.iter().all(|v| self.stamp.get(v).is_none_or(|&at| at <= f.moves))
+    }
+
     fn add(&mut self, t: [u32; 4]) {
         let r = self.tets.len();
         self.tets.push(t);
@@ -96,6 +118,7 @@ impl Mesh {
             self.faces.entry(key(face(&t, i))).or_default().push(r);
         }
         for v in t {
+            self.stamp.insert(v, self.moves);
             if let Some(s) = self.star.get_mut(&v) {
                 s.push(r);
             }
@@ -115,6 +138,7 @@ impl Mesh {
             }
         }
         for v in t {
+            self.stamp.insert(v, self.moves);
             if let Some(s) = self.star.get_mut(&v) {
                 s.retain(|&u| u != r);
             }
@@ -182,7 +206,7 @@ pub fn relocate(points: &[P3], b: &mut Boundary, locked: &[u32]) -> Result<Locke
         }
     }
     let mut m = Mesh { tets: Vec::new(), alive: Vec::new(), faces: HashMap::new(),
-                       star: bad.iter().map(|&v| (v, Vec::new())).collect() };
+                       star: bad.iter().map(|&v| (v, Vec::new())).collect(), moves: 0, stamp: HashMap::new() };
     for (r, t) in b.tets.iter().enumerate() {
         if !exterior.contains(&r) {
             m.add(*t);
@@ -194,12 +218,30 @@ pub fn relocate(points: &[P3], b: &mut Boundary, locked: &[u32]) -> Result<Locke
     let mut queue: Vec<u32> = bad.clone();
     // whether a point may be moved by less than NEAR: only once no other move is left
     let mut any = false;
+    // the segment each point lies on
+    let waiting: HashSet<u32> = bad.iter().copied().collect();
+    let on: HashMap<u32, usize> = b.plc.rec.chains.iter().enumerate()
+        .flat_map(|(i, ch)| ch.iter().skip(1).take(ch.len().saturating_sub(2)).map(move |&v| (v, i)))
+        .filter(|(v, _)| waiting.contains(v)).collect();
+    let mut stuck: HashMap<u32, Stuck> = HashMap::new();
     loop {
         let mut wait: Vec<u32> = Vec::new();
         let mut last = String::new();
         let tried_any = any;
         for &s in &queue {
-            match relocate_one(&mut g, &mut m, &mut b.plc.subfacets, &mut sub_of, &mut b.plc.rec.chains, s, any, &mut stats) {
+            if let Some(f) = stuck.get(&s) {
+                if (f.any || !any) && m.unchanged(f) {
+                    last = format!("locked facets: moving S point {s}: {}", f.why);
+                    wait.push(s);
+                    continue;
+                }
+            }
+            // a change made from here on is later than anything read before
+            m.moves += 1;
+            stats.tries += 1;
+            let mut read: Vec<usize> = Vec::new();
+            let chain = on.get(&s).map(|&i| &mut b.plc.rec.chains[i]);
+            match relocate_one(&mut g, &mut m, &mut b.plc.subfacets, &mut sub_of, chain, s, any, &mut stats, &mut read) {
                 Ok(()) => {
                     stats.removed += 1;
                     // one such move may make room for the others: they try to move properly again
@@ -207,6 +249,10 @@ pub fn relocate(points: &[P3], b: &mut Boundary, locked: &[u32]) -> Result<Locke
                 }
                 Err(e) => {
                     last = format!("locked facets: moving S point {s}: {e}");
+                    let mut verts: Vec<u32> = read.into_iter().flat_map(|r| m.tets[r]).collect();
+                    verts.sort_unstable();
+                    verts.dedup();
+                    stuck.insert(s, Stuck { why: e, any, moves: m.moves, verts });
                     wait.push(s);
                 }
             }
@@ -228,14 +274,18 @@ pub fn relocate(points: &[P3], b: &mut Boundary, locked: &[u32]) -> Result<Locke
     Ok(stats)
 }
 
+/// Moves s, or tells why it cannot be. `chain` is the segment it lies on; `read` gets every
+/// tetrahedron looked at.
+#[allow(clippy::too_many_arguments)]
 fn relocate_one(g: &mut MixedPoints, m: &mut Mesh, subfacets: &mut [Vec<[u32; 3]>], sub_of: &mut HashMap<[u32; 3], Vec<u32>>,
-                chains: &mut [Vec<u32>], s: u32, any: bool, stats: &mut LockedStats) -> Result<(), String> {
+                chain: Option<&mut Vec<u32>>, s: u32, any: bool, stats: &mut LockedStats, read: &mut Vec<usize>) -> Result<(), String> {
     let star: Vec<usize> = m.star[&s].clone();
+    read.extend(&star);
     if star.is_empty() {
         return Err("it is in no tetrahedron".into());
     }
     // s's neighbours on its segment, if it lies on one
-    let along: Option<(u32, u32)> = chains.iter().find_map(|ch| {
+    let along: Option<(u32, u32)> = chain.as_ref().and_then(|ch| {
         let i = ch.iter().position(|&v| v == s)?;
         (i > 0 && i + 1 < ch.len()).then(|| (ch[i - 1], ch[i + 1]))
     });
@@ -497,6 +547,7 @@ fn relocate_one(g: &mut MixedPoints, m: &mut Mesh, subfacets: &mut [Vec<[u32; 3]
                 if add.is_empty() {
                     break;
                 }
+                read.extend(&add);
                 region.extend(add);
                 let Some(gb) = grown_boundary(m, sub_of, &region, s, &patch_part) else { break };
                 let cands = {
@@ -530,10 +581,15 @@ fn relocate_one(g: &mut MixedPoints, m: &mut Mesh, subfacets: &mut [Vec<[u32; 3]
             None => {
                 // no point sees this sector (s lies within rounding of a face's plane): collapse
                 // s onto a neighbour instead, with no new point
-                match (collapse(g, m, subfacets, sub_of, chains, s, &star, &fan_of, along, stats), last_resort) {
-                    (Ok(()), _) => return Ok(()),
+                match (collapse(g, m, subfacets, sub_of, s, &star, &fan_of, along, stats), last_resort) {
+                    (Ok(()), _) => {
+                        if let Some(ch) = chain {
+                            ch.retain(|&v| v != s);
+                        }
+                        return Ok(());
+                    }
                     (Err(_), Some(sp)) if any => sp,
-                    (Err(e), None) if any => match carve(g, m, sub_of, s, members, &in_star, &taken, &patch_part, p0, &dirs, size) {
+                    (Err(e), None) if any => match carve(g, m, sub_of, s, members, &in_star, &taken, &patch_part, p0, &dirs, size, read) {
                         Some((sp, region, b)) => {
                             extra = region.into_iter().filter(|r| !in_star.contains(r)).collect();
                             bnd = b;
@@ -581,7 +637,7 @@ fn relocate_one(g: &mut MixedPoints, m: &mut Mesh, subfacets: &mut [Vec<[u32; 3]
             sub_of.entry(key(*t)).or_default().push(f);
         }
     }
-    for ch in chains.iter_mut() {
+    if let Some(ch) = chain {
         ch.retain(|&v| v != s);
     }
     Ok(())
@@ -594,7 +650,7 @@ fn relocate_one(g: &mut MixedPoints, m: &mut Mesh, subfacets: &mut [Vec<[u32; 3]
 /// tiling the same space, and each facet's subfacets the same polygon.
 #[allow(clippy::too_many_arguments)]
 fn collapse(g: &mut MixedPoints, m: &mut Mesh, subfacets: &mut [Vec<[u32; 3]>], sub_of: &mut HashMap<[u32; 3], Vec<u32>>,
-            chains: &mut [Vec<u32>], s: u32, star: &[usize], fan_of: &HashMap<u32, Vec<[u32; 3]>>,
+            s: u32, star: &[usize], fan_of: &HashMap<u32, Vec<[u32; 3]>>,
             along: Option<(u32, u32)>, stats: &mut LockedStats) -> Result<(), String> {
     let mut cand: Vec<u32> = match along {
         Some((a, b)) => vec![a, b],
@@ -660,9 +716,6 @@ fn collapse(g: &mut MixedPoints, m: &mut Mesh, subfacets: &mut [Vec<[u32; 3]>], 
                 subfacets[f as usize].push(t);
                 sub_of.entry(key(t)).or_default().push(f);
             }
-        }
-        for ch in chains.iter_mut() {
-            ch.retain(|&v| v != s);
         }
         stats.collapsed += 1;
         let _ = &g;
@@ -816,7 +869,7 @@ fn grown_boundary(m: &Mesh, sub_of: &HashMap<[u32; 3], Vec<u32>>, region: &[usiz
 /// tetrahedra around it; the one whose smallest tetrahedron is largest is taken.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn carve(g: &mut MixedPoints, m: &Mesh, sub_of: &HashMap<[u32; 3], Vec<u32>>, s: u32, members: &[usize], in_star: &HashSet<usize>,
-         taken: &HashSet<usize>, patch_part: &[[u32; 3]], p0: P3, dirs: &[P3], size: f64)
+         taken: &HashSet<usize>, patch_part: &[[u32; 3]], p0: P3, dirs: &[P3], size: f64, read: &mut Vec<usize>)
          -> Option<(SPoint, Vec<usize>, Vec<[u32; 3]>)> {
     let mut around: Vec<usize> = members.to_vec();
     for _ in 0..2 {
@@ -828,6 +881,7 @@ fn carve(g: &mut MixedPoints, m: &Mesh, sub_of: &HashMap<[u32; 3], Vec<u32>>, s:
         add.dedup();
         around.extend(add);
     }
+    read.extend(&around);
     let mut cands: Vec<P3> = dirs.iter().flat_map(|d| STEPS.iter().map(move |l| [0, 1, 2].map(|k| p0[k] + l * d[k]))).collect();
     {
         let v = g.view();
@@ -842,7 +896,7 @@ fn carve(g: &mut MixedPoints, m: &Mesh, sub_of: &HashMap<[u32; 3], Vec<u32>>, s:
             continue;
         }
         let apex = g.push(SPoint::vol(p));
-        let opened = open_for(g, m, sub_of, s, members, in_star, taken, patch_part, apex);
+        let opened = open_for(g, m, sub_of, s, members, in_star, taken, patch_part, apex, read);
         let vol = opened.as_ref().map(|(_, b)| {
             let v = g.view();
             b.iter().map(|f| {
@@ -865,7 +919,7 @@ fn carve(g: &mut MixedPoints, m: &Mesh, sub_of: &HashMap<[u32; 3], Vec<u32>>, s:
 /// The tetrahedra to open so that `apex` sees every face of the boundary, and that boundary.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn open_for(g: &mut MixedPoints, m: &Mesh, sub_of: &HashMap<[u32; 3], Vec<u32>>, s: u32, members: &[usize], in_star: &HashSet<usize>,
-            taken: &HashSet<usize>, patch_part: &[[u32; 3]], apex: u32) -> Option<(Vec<usize>, Vec<[u32; 3]>)> {
+            taken: &HashSet<usize>, patch_part: &[[u32; 3]], apex: u32, read: &mut Vec<usize>) -> Option<(Vec<usize>, Vec<[u32; 3]>)> {
     if patch_part.iter().any(|f| g.orient3d([f[0], f[1], f[2], apex]) <= 0) {
         return None;
     }
@@ -892,6 +946,7 @@ fn open_for(g: &mut MixedPoints, m: &Mesh, sub_of: &HashMap<[u32; 3], Vec<u32>>,
             }
             inr.insert(u);
             region.push(u);
+            read.push(u);
         }
         i += 1;
     }
