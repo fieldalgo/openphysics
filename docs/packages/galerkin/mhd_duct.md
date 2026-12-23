@@ -150,7 +150,7 @@ Measured with one thread on Linux: the helper mesh at Ha 15,000 has 8.0e4 unknow
   and a duct that leave a magnet, are not covered. They need a 3D solve with thin walls and an iterative solver;
   the [3D solver](mhd.md) has the walls, but only direct solves.
 - No turbulence: instability of the side jets starts at moderate Reynolds numbers, and nothing here warns of it.
-- No heat, buoyancy, time dependence or induced field.
+- No buoyancy, time dependence or induced field. The temperature in the duct is [`galerkin.duct_heat`](duct_heat.md)'s.
 - No contact resistance between a wall and the liquid.
 - Straight-sided triangles: a round pipe is a polygon.
 - NumPy values only, no derivatives.

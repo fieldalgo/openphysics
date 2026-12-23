@@ -26,6 +26,7 @@
       "galerkin.stokes",
       "galerkin.stokes3d",
       "galerkin.mhd_duct",
+      "galerkin.duct_heat",
       "galerkin.mhd",
       "galerkin.mhd3d",
       "galerkin.navier_stokes",

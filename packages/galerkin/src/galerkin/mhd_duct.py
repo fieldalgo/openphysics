@@ -7,14 +7,15 @@ the section are the axial velocity and the electric potential, both quadratic, i
 balance is exact. Walls are insulating, thin conducting, solid (regions of the mesh) or perfectly conducting.
 Hartmann layers of thickness sqrt(mu/sigma)/B and side layers must be resolved by the mesh: see
 ``rectangular_duct_mesh`` and ``MhdLayerWarning``. The flow is assumed laminar and fully developed whatever its
-Reynolds number. Not covered: entry lengths, fields that change along the duct, heat, turbulence, the induced field.
+Reynolds number. Not covered: entry lengths, fields that change along the duct, turbulence, the induced field.
+The temperature is ``galerkin.duct_heat``'s.
 Equations, limits and measured errors: docs/packages/galerkin/mhd_duct.md.
 
 SI units, NumPy values only. The axis is z = x cross y and the pressure gradient is positive when it drives the
 flow along +z.
 """
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field as _field
 from types import MappingProxyType
 
 import numpy as np
@@ -24,6 +25,7 @@ from scipy.sparse.linalg import splu
 from . import _p2_geometry as _p2
 from ._mhd_duct_common import (ElementFields, duct_boundary, liquid_walls, surface_matrix, symmetry_potentials,
                                wall_layers)
+from ._mhd_heat import DuctHeat, HeatOfFlow
 from ._mhd_layers import MhdLayerWarning, warn_layers
 from ._public import ResultSurface, refuse_text
 from .core.checks import finite_scalar, positive_real, readonly_copy, refuse_live
@@ -38,7 +40,7 @@ REFINEMENT_STEPS = 2
 
 
 @dataclass(frozen=True)
-class MhdDuctResult(ResultSurface):
+class MhdDuctResult(HeatOfFlow, ResultSurface):
     """The flow of ``solve_mhd_duct``; currents and powers are per metre of duct length (``_per_depth``).
 
     ``axial_velocity`` and ``electric_potential`` (N + E,) at the nodes, then at the midpoints of ``edges``; with no
@@ -58,6 +60,7 @@ class MhdDuctResult(ResultSurface):
     ``charge_imbalance`` is the largest net current of a triangle over the largest current through a triangle's edge:
     the potential conserves charge for every nodal test function, not triangle by triangle. It is often near 1 at large
     Hartmann numbers on good meshes and does not judge a mesh.
+    ``heat_record`` holds what ``heat_source_density`` and ``galerkin.duct_heat`` need besides these fields.
     """
 
     mesh: Mesh
@@ -83,6 +86,7 @@ class MhdDuctResult(ResultSurface):
     hartmann_layer_cells: dict
     side_layer_cells: dict
     charge_imbalance: float
+    heat_record: DuctHeat = _field(repr=False, compare=False)
 
     BASIS = "planar"
     PER_DEPTH_KIND = "currents and powers"
@@ -371,4 +375,6 @@ def solve_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, magnetic
         fields.sheet_power(potential, boundary)+solid_joule, float(supplied),
         rms*float(extent)*np.sqrt(mean_conductivity/mean_viscosity),
         MappingProxyType(layers.hartmann), MappingProxyType(layers.side),
-        _imbalance(space.cells, points, current_at))
+        _imbalance(space.cells, points, current_at),
+        DuctHeat(boundary, walls.liquid, walls.edges, tuple(walls.labels), walls.length, viscosity, conductivity,
+                 magnetic_flux_density))
