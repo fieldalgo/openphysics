@@ -214,7 +214,8 @@ def solve_random_vibration_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
     solid = SolidOperators(mesh, youngs_modulus, poisson_ratio, mass_density)
     nodes = _index_array(response_nodes, mesh.num_nodes, "response_nodes")
     elements = _index_array(response_elements, mesh.num_tets, "response_elements")
-    _, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
+    fixed, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
+    _elasticity3d.refuse_free_parts(mesh, fixed)
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
     warn_slender_solids(mesh, prescribed_displacement)

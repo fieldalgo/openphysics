@@ -17,6 +17,7 @@ Boltzmann statistics are assumed everywhere. They are not valid in degenerate ma
 1e25 m^-3 in silicon. The solver has no density-of-states input, so it cannot check this: keep the doping and the
 carrier densities below that range. The other limits:
 
+- **Separate insulators.** An insulator that touches neither a contact nor the semiconductor has no potential of its own and is refused.
 - **Small currents.** The fluxes are written in the quasi-Fermi potentials, each stored as a reference voltage
   plus a small deviation, so a reverse leakage far below the majority-carrier flow keeps its digits. On a 2 um
   diode with 1e23 m^-3 at -2 V the contact current (1.04e-11 A/m) agrees to 3e-16 over node renumberings and
