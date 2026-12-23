@@ -31,9 +31,26 @@ With $\omega=2\pi f$, the solver uses $[K-\omega^2 M-i\omega C]\hat u=\hat F$. R
 | `stress` | (F,T,3,3) | Complex symmetric elastic stress in Pa, tension positive |
 | `reaction_force` | (F,N,3) | Dynamic support reaction in N, zero on free components |
 | `relative_residual` | (F,) | Dimensionless equilibrium check on the free components |
+| `rounding_correction` | (F,) or empty | [Slender bodies](#slender-bodies): what a correction left; empty when no frequency needed one |
 
-Here F, N and T are the counts of frequencies, nodes and tetrahedra. Stress is recovered from the elastic strain. The support reactions also include inertia and Rayleigh damping. For a component driven by a real positive reference load, a positive displacement phase in this convention denotes a time lag. For each frequency the residual is divided by the sum of the norms of the stiffness, inertia and applied-load terms, including their damping weights. The calculation raises an error above a relative residual of 1e−6. This linear model assumes small strain about an unstressed configuration.
+Here F, N and T are the counts of frequencies, nodes and tetrahedra. Stress is recovered from the elastic strain. The support reactions also include inertia and Rayleigh damping. For a component driven by a real positive reference load, a positive displacement phase in this convention denotes a time lag. For each frequency the residual is divided by the sum of the norms of the stiffness, inertia and applied-load terms, including their damping weights. Above a relative residual of 1e−6 the frequency is corrected as described [below](#slender-bodies), or refused. This linear model assumes small strain about an unstressed configuration.
 
 The runnable example applies a 1 N downward load to the end of a 120 × 18 × 12 mm cantilever. Its 10,368-tetrahedron mesh gives a first bending frequency of 719.92 Hz. With 2% damping specified for that mode, the mean downward tip displacement has an amplitude of 2.855 µm at zero frequency and 69.197 µm at the first natural frequency, where it lags the load by 89.92°. At 34,992 tetrahedra (refinement 9), the first frequency is 698.76 Hz. The corresponding static and resonant amplitudes are 3.033 and 73.518 µm. The tests also refine a rod against its analytical axial wave solution and compare displacement, elastic stress and support reactions on a two-material solid with an independent scikit-fem modal expansion.
+
+## Slender bodies
+
+In a body much longer than it is thick the rounding of the assembled stiffness alone lifts the residual above 1e−6. A bar of 40 cells 1500 times as long as thick was refused for that reason although its displacement was right to 1.6e−6. A frequency above 1e−6 is now judged by the forces of the element stresses, taken from displacements relative to each element's first vertex, and its solution corrected with the same factor until it settles, as in [static solves](elasticity3d.md#rounding-in-slender-bodies). `rounding_correction` then has `(displacement, strain)` for that frequency, how far rounding can still have moved both, relative, and `()` for the others. The frequency is refused when more than 1e−4 of the displacement or 1e−2 of the strain is left. The residual of a corrected frequency can stay above 1e−6, since the last digits of the displacement unbalance the forces that much. Frequencies that pass the first check keep their result bit for bit.
+
+Criteria registered before the implementation (2026-12-23), for bars 300 to 5000 times as long as thick, held at one end or both, Poisson ratios 0.3 and 0.49, with and without damping, in metres and millimetres, on OpenBLAS's SkylakeX, Haswell and Prescott kernels, against the same mesh with element forces in 80-bit arithmetic:
+
+| Check | Criterion | Measured |
+|---|---|---|
+| Range: 0, 0.5, 0.99, 1.01 and 2.5 times the first frequency | no refusal | **registered, not met**: 12 of 840 refused as "numerically singular", an undamped cantilever of ratio 5000 at a Poisson ratio of 0.49 within 1 % of its resonance |
+| Error of corrected frequencies | ≤ 1e−9 of the largest displacement | 8.8e−12 |
+| 1e−3, 1e−5 and 1e−7 from the first frequency, undamped | right to 1e−6 or refused | corrected: 1.2e−10. **Registered, not met** by frequencies that pass the first check and are not corrected: up to 4.3e−3 wrong at 1e−5 |
+| Estimate | no error above 1e−12 is more than 10 times it | **registered, not met**: 2 of 372 corrected frequencies, errors 7.9e−12 and 3.9e−11 with estimates of 4.0e−13 and 5.7e−13 |
+| Time | at most 3 % more without a correction | within the scatter; a corrected sweep of 44,247 unknowns took 1.6 times an uncorrected one |
+
+**Close to an undamped resonance a small residual does not mean a right answer.** Within 1e−5 of the first frequency the relative residual was 5e−8 while the displacement was 3e−3 wrong. Give the damping of the part, or compare two meshes and two nearby frequencies.
 
 [Runnable cantilever sweep](../../../examples/galerkin/cantilever_frequency_response_3d.py) · [Analytical tests](../../../tests/galerkin/test_structural_harmonic3d.py) · [Independent finite element comparison](../../../tests/galerkin/test_crosscheck_skfem_structural_harmonic3d.py) · [Natural frequencies and mode shapes](structural_modes3d.md)

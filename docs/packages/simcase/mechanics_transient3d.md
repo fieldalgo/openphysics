@@ -89,7 +89,9 @@ The result format is `mechanics.transient3d-result-v1`, layout `transient3d-p1-n
 `external_work` (S,), and the held components. `summary.json` has the envelope, field maps, route, regions,
 materials, mesh and echoed supports of the 3D mechanics kinds, the loads as given (SI), both damping
 coefficients, `time_integration`, and per time: `maximum_displacement_magnitude` and
-`maximum_displacement_node`, `reaction_force_by_support` (per support, (S, 3) N) and the four energies.
+`maximum_displacement_node`, `reaction_force_by_support` (per support, (S, 3) N) and the four energies. When the engine
+[corrected](../galerkin/structural_transient3d.md#slender-bodies) the path of a slender body, `rounding_correction` says how
+much one step can have left in the velocity and the strain rate, relative.
 Export to other formats refuses this layout as unsupported; read `fields.npz`.
 
 ## Validation

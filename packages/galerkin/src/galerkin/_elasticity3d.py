@@ -58,6 +58,9 @@ ROUNDING_PATIENCE = 3
 ROUNDING_RATE = 0.99
 # Strains below this many ulps of displacement per element size are noise around zero, not a part's own strain.
 ROUNDING_STRAIN_FLOOR = 1e3 * np.finfo(float).eps
+# Nodal displacements are stored to an ulp of themselves, which in a slender body already unbalances the forces by about
+# eps |K| |u|. After a correction a residual up to this many times that is rounding, and the correction judges the solution.
+ROUNDING_RESIDUAL = 64 * np.finfo(float).eps
 # Elements whose strains are compared at once.
 ROUNDING_BLOCK = 65_536
 REACH_LIMIT = 3.5
@@ -702,6 +705,23 @@ def _strain_stress_from_gradient(gradient, shear, lame, thermal_strain):
     return strain, stress
 
 
+def stress_forces(mesh, displacement, gradients, volumes, shear, lame):
+    """(N, 3) nodal forces of the element stresses at a nodal displacement, real or complex: what the assembled
+    stiffness gives, without its rounding in a slender body."""
+    stress = strain_stress(mesh, displacement, gradients, shear, lame)[1]
+    force = np.einsum("tij,taj,t->tai", stress, gradients, volumes).reshape(-1, 3)
+    nodes, count = mesh.tets.ravel(), mesh.num_nodes
+
+    def summed(values):
+        return np.stack([np.bincount(nodes, weights=values[:, c], minlength=count) for c in range(3)], axis=1)
+    return summed(force) if not np.iscomplexobj(force) else summed(force.real) + 1j * summed(force.imag)
+
+
+def vertex_slopes(gradients):
+    """The ``gradient`` argument of ``correction_sizes`` on linear tetrahedra."""
+    return lambda part, values: np.einsum("tai,taj->tij", values[:, 1:], gradients[part, 1:])
+
+
 def refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction):
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("prescribed_displacement", prescribed_displacement),
@@ -743,10 +763,10 @@ def _following(before, applied):
     return max(1.0, ratio / (1 - ratio))
 
 
-def accepted_rounding(sizes):
-    """``sizes`` of the last correction as a tuple; ``ValueError`` above ``ROUNDING_REFUSED``."""
+def accepted_rounding(sizes, what="elasticity"):
+    """``sizes`` of the last correction as a tuple; ``ValueError`` above ``ROUNDING_REFUSED``. ``what``: the solve."""
     if not np.all(sizes <= ROUNDING_REFUSED):
-        raise ValueError("elasticity: rounding leaves the displacement unresolved: the correction left is "
+        raise ValueError(f"{what}: rounding leaves the displacement unresolved: the correction left is "
                          f"{sizes[0]:.1e} of the largest displacement (limit {ROUNDING_REFUSED[0]:g}) and "
                          f"{sizes[1]:.1e} of the largest strain among similar elements (limit {ROUNDING_REFUSED[1]:g}). "
                          "The body is too slender or its stiffness contrast too large for double precision; use a "

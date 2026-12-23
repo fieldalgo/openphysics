@@ -95,6 +95,7 @@ component): 0.0}`, 면 견인(게이지 압력 p는 −p n), 체적력, 주파�
 | `frequencies[j].reaction_force_by_support` | 지지마다 `{"unit": "N", "re": [x, y, z], "im": [x, y, z], "time_convention": …}` |
 | `frequencies[j].relative_residual` | 엔진의 자유 방정식 잔차 |
 | `maximum_relative_residual` | 그 가운데 가장 큰 값 |
+| `rounding_correction` | 엔진이 가늘고 긴 물체의 주파수를 [보정](../galerkin/structural_harmonic3d.md#가늘고-긴-물체)했을 때만 있음. 주파수마다 null이거나, 반올림이 변위와 변형률을 아직 얼마나 움직였을 수 있는지의 상대값 |
 
 다른 형식으로 내보내기는 이 배치를 지원하지 않는다고 거부합니다. `fields.npz`를 읽으십시오.
 

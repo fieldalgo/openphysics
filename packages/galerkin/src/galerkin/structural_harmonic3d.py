@@ -23,6 +23,9 @@ class StructuralHarmonic3DResult(ResultSurface):
 
     The leading axis follows the input frequency order. Displacements and reactions
     have shape (F, N, 3), stresses (F, T, 3, 3), and free-equation residuals (F,).
+    rounding_correction is () when no frequency needed a correction against the element stresses. Otherwise it has one entry
+    per frequency: () without one, else how far rounding can still have moved the displacement and the strain, relative. The
+    residual of a corrected frequency may be above 1e-6: the displacement's own last digits unbalance it that much.
     """
 
     frequency: np.ndarray
@@ -30,13 +33,15 @@ class StructuralHarmonic3DResult(ResultSurface):
     stress: np.ndarray
     reaction_force: np.ndarray
     relative_residual: np.ndarray
+    rounding_correction: tuple = ()
 
     BASIS = "3d"
     UNITS = MappingProxyType({"frequency": "Hz", "displacement": "m", "stress": "Pa",
-                              "reaction_force": "N", "relative_residual": "1"})
+                              "reaction_force": "N", "relative_residual": "1", "rounding_correction": "1"})
 
 
-def _solve_free(stiffness, mass, k_weight, m_weight, force, hz):
+def _factor_free(stiffness, mass, k_weight, m_weight, hz):
+    """The solve of the free block by its factor."""
     dynamic = k_weight * stiffness + m_weight * mass
     # Scale with the *uncancelled* stiffness and inertia. At a one-DOF
     # resonance a rounded K - omega² M may be nonzero and have condition
@@ -57,7 +62,51 @@ def _solve_free(stiffness, mass, k_weight, m_weight, force, hz):
     if (k_weight.imag == 0 and m_weight.imag == 0
             and _inverse_one_norm(factor) * (64 * np.finfo(float).eps) >= 1):
         raise ValueError(f"numerically singular structural dynamic stiffness at {hz:g} Hz")
-    return scale * factor.solve(scale * force)
+    return lambda force: scale * factor.solve(scale * force)
+
+
+class _ElementForces:
+    """The elastic forces of the element stresses, and the correction of a solution against them."""
+
+    def __init__(self, mesh, free, gradients, volumes, shear, lame):
+        self.mesh, self.free, self.elements = mesh, free, (gradients, volumes, shear, lame)
+        bodies = _elasticity3d.solid_components(mesh)[1][mesh.tets[:, 0]]
+        self.similar = _elasticity3d.similar_elements(volumes, mesh.regions, bodies)
+
+    def nodal(self, values):
+        field = np.zeros(3 * self.mesh.num_nodes, dtype=complex)
+        field[self.free] = values
+        return field.reshape(-1, 3)
+
+    def __call__(self, values):
+        return _elasticity3d.stress_forces(self.mesh, self.nodal(values), *self.elements).ravel()
+
+    def corrected(self, u, solve, mass, k_weight, m_weight, force, hz):
+        """``u`` corrected until it settles, and the size of what is left; refused when it does not settle."""
+        u = u.copy()
+
+        def correction():
+            step = solve((k_weight * self(u) + m_weight * (mass @ u) - force)[self.free])
+            return step, _elasticity3d.correction_sizes(
+                self.nodal(step), self.nodal(u), np.max(np.abs(u)), self.mesh.tets, self.similar,
+                _elasticity3d.vertex_slopes(self.elements[0]))
+
+        def apply(step):
+            np.subtract(u, step, out=u)
+
+        sizes = _elasticity3d.refine(*correction(), apply, correction)
+        return u, _elasticity3d.accepted_rounding(sizes, f"structural harmonic response at {hz:g} Hz")
+
+
+def _relative_residual(elastic, inertial, force, free, hz):
+    """The free residual over the sizes of its three terms."""
+    residual = elastic + inertial - force
+    if not np.all(np.isfinite(residual)):
+        raise ValueError(f"structural harmonic solve produced nonfinite results at {hz:g} Hz")
+    denominator = linalg.norm(elastic[free]) + linalg.norm(inertial[free]) + linalg.norm(force[free])
+    if not np.isfinite(denominator):
+        raise ValueError(f"structural harmonic force norm exceeds floating-point range at {hz:g} Hz")
+    return linalg.norm(residual[free]) / denominator if denominator else 0.0
 
 
 def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density,
@@ -104,6 +153,7 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
     stress = np.empty((count, mesh.num_tets, 3, 3), dtype=complex)
     reaction = np.zeros_like(displacement)
     relative = np.zeros(count)
+    left, by_elements = [()] * count, None
     for j, hz in enumerate(frequencies):
         omega = 2 * np.pi * hz
         k_weight = 1 - 1j * (omega * beta)
@@ -111,22 +161,33 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
         if not np.isfinite(k_weight) or not np.isfinite(m_weight):
             raise ValueError(f"frequency or damping exceeds floating-point range at {hz:g} Hz")
         if free.size:
-            u = _solve_free(k_free, m_free, k_weight, m_weight, f_free, hz)
+            solve = _factor_free(k_free, m_free, k_weight, m_weight, hz)
+            u = solve(f_free)
             displacement[j].ravel()[free] = u
         else:
             u = np.empty(0, dtype=complex)
-        elastic = k_weight * (stiffness @ u)
-        inertial = m_weight * (mass @ u)
+        limit = 1e-6
+        elastic, inertial = k_weight * (stiffness @ u), m_weight * (mass @ u)
+        relative[j] = _relative_residual(elastic, inertial, force, free, hz)
+        if relative[j] > limit:
+            # In a slender body the rounding of the assembled stiffness alone is above this: judge the solution, and
+            # correct it, by the forces of the element stresses.
+            if by_elements is None:
+                by_elements = _ElementForces(mesh, free, gradients, volumes, shear, lame)
+            u, left[j] = by_elements.corrected(u, solve, mass, k_weight, m_weight, force, hz)
+            displacement[j].ravel()[free] = u
+            elastic, inertial = k_weight * by_elements(u), m_weight * (mass @ u)
+            relative[j] = _relative_residual(elastic, inertial, force, free, hz)
+            # the floor below which the last digits of the displacement explain the residual
+            explained = (abs(k_weight) * (abs(k_free) @ np.abs(u)) + abs(m_weight) * (abs(m_free) @ np.abs(u)) + np.abs(f_free))
+            size = linalg.norm(elastic[free]) + linalg.norm(inertial[free]) + linalg.norm(f_free)
+            limit = max(limit, _elasticity3d.ROUNDING_RESIDUAL * linalg.norm(explained) / size)
         residual = elastic + inertial - force
         reaction[j].ravel()[fixed] = residual[fixed]
         _, stress[j] = _elasticity3d.strain_stress(mesh, displacement[j], gradients, shear, lame)
         if not all(np.all(np.isfinite(field)) for field in (u, residual, stress[j])):
             raise ValueError(f"structural harmonic solve produced nonfinite results at {hz:g} Hz")
-        denominator = linalg.norm(elastic[free]) + linalg.norm(inertial[free]) + linalg.norm(f_free)
-        if not np.isfinite(denominator):
-            raise ValueError(f"structural harmonic force norm exceeds floating-point range at {hz:g} Hz")
-        if denominator:
-            relative[j] = linalg.norm(residual[free]) / denominator
-        if not np.isfinite(relative[j]) or relative[j] > 1e-6:
+        if not np.isfinite(relative[j]) or relative[j] > limit:
             raise ValueError(f"structural harmonic residual exceeds 1e-6 at {hz:g} Hz")
-    return StructuralHarmonic3DResult(frequencies, displacement, stress, reaction, relative)
+    return StructuralHarmonic3DResult(frequencies, displacement, stress, reaction, relative,
+                                      () if by_elements is None else tuple(left))

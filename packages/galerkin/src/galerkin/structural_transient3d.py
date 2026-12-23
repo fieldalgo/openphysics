@@ -24,7 +24,11 @@ __all__ = ["StructuralTransient3DResult", "solve_structural_transient_3d"]
 
 @dataclass(frozen=True, eq=False)
 class StructuralTransient3DResult(ResultSurface):
-    """Selected endpoint fields and energies accumulated from the first input time."""
+    """Selected endpoint fields and energies accumulated from the first input time.
+
+    rounding_correction is () when the path needed no correction against the element stresses. Otherwise it is the largest
+    size of what one step left uncorrected, relative to the velocity and to its strain rate.
+    """
 
     time: np.ndarray
     sample_indices: tuple[int, ...]
@@ -38,12 +42,14 @@ class StructuralTransient3DResult(ResultSurface):
     strain_energy: np.ndarray
     dissipated_energy: np.ndarray
     external_work: np.ndarray
+    rounding_correction: tuple = ()
     _section_mesh: object | None = field(default=None, repr=False, kw_only=True)
 
     BASIS = "3d"
     UNITS = MappingProxyType({"time": "s", "displacement": "m", "velocity": "m/s", "acceleration": "m/s^2",
                               "stress": "Pa", "applied_force": "N", "reaction_force": "N", "kinetic_energy": "J",
-                              "strain_energy": "J", "dissipated_energy": "J", "external_work": "J"})
+                              "strain_energy": "J", "dissipated_energy": "J", "external_work": "J",
+                              "rounding_correction": "1"})
 
 
     def section_resultant(self, *, sample_index, position, outward_normal, moment_origin=None, regions=None):
@@ -157,7 +163,14 @@ def _uniform_interval(times, intervals):
     return None
 
 
+class _Unresolved(ValueError):
+    """A step or an endpoint whose forces do not balance to the tolerance."""
+
+
 class _Dynamics:
+    #: whether every elastic force is that of the element stresses and every step is corrected against it
+    corrected = False
+
     def __init__(self, mesh, young, poisson, density, prescribed, alpha, beta, nominal):
         self.mesh = mesh
         self.gradients, self.volumes = _elasticity3d.element_geometry(mesh)
@@ -186,6 +199,52 @@ class _Dynamics:
         self.alpha, self.beta = alpha, beta
         self.factors = OrderedDict()
         self.nominal = nominal
+        self.left = np.zeros(2)
+
+    def correct_every_step(self):
+        """Take the elastic forces from the element stresses, without the rounding of the assembled stiffness."""
+        self.corrected, self.acceleration, self.unbalanced = True, None, 0.
+        bodies = _elasticity3d.solid_components(self.mesh)[1][self.mesh.tets[:, 0]]
+        self.similar = _elasticity3d.similar_elements(self.volumes, self.mesh.regions, bodies)
+        self.magnitudes = abs(self.kf), abs(self.mf)
+
+    def _rounding(self, stiffness, mass):
+        """The largest force that the last digits of the coordinates explain, for the weighted sizes [(weight, coordinates)]
+        that the stiffness and the mass act on."""
+        sizes = [matrix @ sum(weight * np.abs(x) for weight, x in terms)
+                 for matrix, terms in zip(self.magnitudes, (stiffness, mass))]
+        return _elasticity3d.ROUNDING_RESIDUAL * np.max(sizes[0] + sizes[1], initial=0.)
+
+    def _elastic_forces(self, x):
+        """(3N,) forces of the element stresses at the coordinates ``x``."""
+        return _elasticity3d.stress_forces(self.mesh, self.nodal(x, elastic=True), self.gradients, self.volumes, self.shear,
+                                           self.lame).ravel()
+
+    def _stiffness(self, x):
+        """The elastic forces that load the coordinates; no strain, hence no force, goes with a rigid one."""
+        return self._elastic_forces(x)[self.free] * self.coordinates.elastic if self.corrected else self.kf @ x
+
+    def _correct(self, solve, solution, v, mw, kw, rhs):
+        """``solution`` of the step corrected until it settles; what is left goes to ``left``."""
+        solution = solution.copy()
+
+        def correction():
+            step = solve(mw * (self.mf @ solution) + kw * self._stiffness(solution) - rhs)
+            # A velocity change near zero is not judged by itself: the motion is the larger of it and the velocity.
+            motions = [(np.max(np.abs(self.nodal(x)), initial=0.), x) for x in (solution, v)]
+            scale, motion = max(motions, key=lambda found: found[0])
+            sizes = _elasticity3d.correction_sizes(
+                self.nodal(step, elastic=True), self.nodal(motion, elastic=True), scale, self.mesh.tets, self.similar,
+                _elasticity3d.vertex_slopes(self.gradients))
+            moved = np.max(np.abs(self.nodal(step)), initial=0.)
+            return step, np.array([moved / scale if moved else 0., sizes[1]])
+
+        def apply(step):
+            np.subtract(solution, step, out=solution)
+
+        sizes = _elasticity3d.refine(*correction(), apply, correction)
+        self.left = np.maximum(self.left, _elasticity3d.accepted_rounding(sizes, "structural time step"))
+        return solution
 
     def _weights(self, dt):
         half = dt / 2
@@ -222,9 +281,9 @@ class _Dynamics:
             return u, v, v
         unit, q, mw, kw = self._weights(dt)
         solve, reference_m, reference_k, small = self._step_factor(self.nominal or float(dt))
-        driving = q * (mean_force - self.kf @ u)
+        driving = q * (mean_force - self._stiffness(u))
         if small:
-            rhs = driving - (q * self.alpha) * (self.mf @ v) - kw * (self.kf @ v)
+            rhs = driving - (q * self.alpha) * (self.mf @ v) - kw * self._stiffness(v)
         else:
             # The inherited rigid velocity has an exact midpoint contribution
             # (unit/mw) * v_rigid because K annihilates it. Solve only for
@@ -238,16 +297,27 @@ class _Dynamics:
             # matrix perturbation is O(1e-10) or less on this path.
             correction = (reference_m - mw) * (self.mf @ solution) + (reference_k - kw) * (self.kf @ solution)
             solution += solve(correction)
+        if self.corrected:
+            solution = self._correct(solve, solution, v, mw, kw, rhs)
         inertia = mw * (self.mf @ solution)
-        elastic = kw * (self.kf @ solution)
+        elastic = kw * self._stiffness(solution)
         scale = np.max(np.abs(inertia) + np.abs(elastic) + np.abs(rhs))
-        if not np.isfinite(scale) or np.max(np.abs(inertia + elastic - rhs)) > 1e-8 * scale:
-            raise ValueError("transient structural step equilibrium is unresolved at this time step and material contrast")
+        limit = 1e-8 * scale
+        if self.corrected:
+            rounding = self._rounding([(kw, solution), (q, u), (kw, v)], [(mw, solution), (unit, v)])
+            limit = max(limit, rounding)
+            # what a step may leave is twice that, per unit of force, in the balance of its end; steps add up at random
+            self.unbalanced = np.hypot(self.unbalanced, 2 * rounding / q)
+        if not np.isfinite(scale) or np.max(np.abs(inertia + elastic - rhs)) > limit:
+            raise _Unresolved("transient structural step equilibrium is unresolved at this time step and material contrast")
         if not small and self.coordinates.transform is not None:
             rigid = ~self.coordinates.elastic
             solution[rigid] += (unit / mw) * v[rigid]
         midpoint = v + solution if small else solution
         next_v = v + 2 * solution if small else 2 * solution - v
+        if self.corrected:
+            # The mean of the accelerations at both ends is the change of the velocity over the step.
+            self.acceleration = 4 * (solution if small else solution - v) / dt - self.acceleration
         return u + dt * midpoint, next_v, midpoint
 
     def nodal(self, x, *, elastic=False):
@@ -272,65 +342,36 @@ class _Dynamics:
         return energy
 
     def equilibrium(self, u, v, force):
-        elastic = self.k @ u
-        damping = self.alpha * (self.m @ v) + self.beta * (self.k @ v)
+        stiffness = self._elastic_forces if self.corrected else self.k.dot
+        elastic = stiffness(u)
+        damping = self.alpha * (self.m @ v) + self.beta * stiffness(v)
         rhs = force - elastic - damping
         acceleration = np.zeros_like(force)
-        if self.free.size:
+        if self.corrected and self.acceleration is not None:
+            # Solving for it would amplify the last digits of the displacement by the highest frequencies of the mesh.
+            acceleration[self.free] = self.coordinates.physical(self.acceleration)
+        elif self.free.size:
             acceleration[self.free] = self.mass_solve(rhs[self.free])
+        if self.corrected and self.acceleration is None:
+            self.acceleration = self.coordinates.encode(acceleration[self.free])
         inertia = self.nodal_mass @ acceleration[self.free]
         residual = inertia - rhs
         scale = np.abs(inertia) + np.abs(force) + np.abs(elastic) + np.abs(damping)
+        limit = 1e-9 * np.max(scale[self.free], initial=0.)
+        if self.corrected and self.free.size:
+            limit = max(limit, self.unbalanced + self._rounding([(1., u), (self.beta, v)],
+                                                                [(1., self.acceleration), (self.alpha, v)]))
         if (not np.all(np.isfinite(residual)) or not np.all(np.isfinite(scale))
-                or np.max(np.abs(residual[self.free]), initial=0.) > 1e-9 * np.max(scale[self.free], initial=0.)):
-            raise ValueError("transient structural free force equilibrium is unresolved")
+                or np.max(np.abs(residual[self.free]), initial=0.) > limit):
+            raise _Unresolved("transient structural free force equilibrium is unresolved")
         reaction = np.zeros_like(force)
         reaction[self.fixed] = residual[self.fixed]
         return acceleration.reshape(-1, 3), reaction.reshape(-1, 3)
 
 
-def solve_structural_transient_3d(
-    mesh, *, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement, time, initial_displacement=None,
-    initial_velocity=None, body_force_density=None, traction=None, mass_proportional_damping_coefficient=None,
-    stiffness_proportional_damping_coefficient=None, sample_indices=None,
-):
-    """Integrate M a + C v + K u = f with average-acceleration Newmark on P1 tetrahedra.
-
-    Supply finite, strictly increasing times in s. At each endpoint a body load
-    in N/m³ and each exterior tag's traction in Pa can be a constant (3,) vector,
-    a (len(time), 3) array, or callback(time_in_seconds) returning a vector.
-    Mass density (kg/m³), Young's modulus (Pa) and Poisson's ratio can vary by
-    region. Initial displacement (m) and velocity (m/s) have shape (N, 3) and
-    default to zero. Prescribed components remain fixed at zero and the empty
-    mapping permits free-body motion. Rayleigh damping is alpha M + beta K with
-    nonnegative coefficients in 1/s and s, respectively. None means zero.
-
-    Optional strictly increasing sample_indices select stored endpoint rows.
-    Forces, motions and elastic stresses have leading sample axes. External
-    work and dissipated energy (J) accumulate from the first input time using
-    every interval's mean endpoint load and midpoint velocity.
-    """
-    for name, value in (("time", time), ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
-                        ("mass_density", mass_density), ("prescribed_displacement", prescribed_displacement),
-                        ("initial_displacement", initial_displacement), ("initial_velocity", initial_velocity),
-                        ("body_force_density", body_force_density), ("traction", traction),
-                        ("mass_proportional_damping_coefficient", mass_proportional_damping_coefficient),
-                        ("stiffness_proportional_damping_coefficient", stiffness_proportional_damping_coefficient)):
-        refuse_text(name, value)
-    times = real_array(time, "time")
-    with np.errstate(over="ignore"):
-        intervals = np.diff(times) if times.ndim == 1 else np.empty(0)
-    if times.ndim != 1 or not times.size or not np.all(np.isfinite(intervals) & (intervals > 0)):
-        raise ValueError("time must be a nonempty, strictly increasing one-dimensional sequence of finite seconds")
-    indices = _sample_indices(sample_indices, len(times))
-    alpha = optional_nonnegative_scalar(mass_proportional_damping_coefficient, "mass_proportional_damping_coefficient")
-    beta = optional_nonnegative_scalar(stiffness_proportional_damping_coefficient, "stiffness_proportional_damping_coefficient")
-    nominal = _uniform_interval(times, intervals)
-    system = _Dynamics(mesh, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement, alpha, beta, nominal)
-    loads = _Loads(mesh, system.volumes, len(times), body_force_density, traction)
-    u = _initial(initial_displacement, "initial_displacement", mesh, system.fixed, system.free)
-    v = _initial(initial_velocity, "initial_velocity", mesh, system.fixed, system.free)
-    u, v = system.coordinates.encode(u), system.coordinates.encode(v)
+def _integrate(system, loads, times, intervals, indices, u, v):
+    """The saved fields and energies of the path from the coordinates ``u`` and ``v`` at the first time."""
+    mesh, alpha, beta = system.mesh, system.alpha, system.beta
     count = len(indices)
     outputs = {name: np.empty((count, mesh.num_nodes, 3))
                for name in ("displacement", "velocity", "acceleration", "applied_force", "reaction_force")}
@@ -375,13 +416,75 @@ def solve_structural_transient_3d(
             budget = kinetic + energy + total[0] - initial_energy - total[1]
             scale = max(kinetic, energy, total[0], initial_energy, absolute_work)
             if not np.isfinite(budget) or abs(budget) > 1e-7 * scale:
-                raise ValueError(f"transient structural energy balance is unresolved at {t:g} s")
+                raise _Unresolved(f"transient structural energy balance is unresolved at {t:g} s")
             outputs["displacement"][row], outputs["velocity"][row] = system.nodal(u), system.nodal(v)
             outputs["acceleration"][row], outputs["reaction_force"][row] = acceleration, reaction
             outputs["applied_force"][row], outputs["stress"][row] = force.reshape(-1, 3), stress
             outputs["kinetic_energy"][row], outputs["strain_energy"][row] = kinetic, energy
             outputs["dissipated_energy"][row], outputs["external_work"][row] = total
+    return outputs
+
+
+def solve_structural_transient_3d(
+    mesh, *, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement, time, initial_displacement=None,
+    initial_velocity=None, body_force_density=None, traction=None, mass_proportional_damping_coefficient=None,
+    stiffness_proportional_damping_coefficient=None, sample_indices=None,
+):
+    """Integrate M a + C v + K u = f with average-acceleration Newmark on P1 tetrahedra.
+
+    Supply finite, strictly increasing times in s. At each endpoint a body load
+    in N/m³ and each exterior tag's traction in Pa can be a constant (3,) vector,
+    a (len(time), 3) array, or callback(time_in_seconds) returning a vector.
+    Mass density (kg/m³), Young's modulus (Pa) and Poisson's ratio can vary by
+    region. Initial displacement (m) and velocity (m/s) have shape (N, 3) and
+    default to zero. Prescribed components remain fixed at zero and the empty
+    mapping permits free-body motion. Rayleigh damping is alpha M + beta K with
+    nonnegative coefficients in 1/s and s, respectively. None means zero.
+
+    Optional strictly increasing sample_indices select stored endpoint rows.
+    Forces, motions and elastic stresses have leading sample axes. External
+    work and dissipated energy (J) accumulate from the first input time using
+    every interval's mean endpoint load and midpoint velocity.
+
+    A path that the rounding of the assembled stiffness unbalances, as in a slender body, is taken again from the start
+    with every step corrected against the element stresses; load callbacks are then evaluated twice.
+    """
+    for name, value in (("time", time), ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+                        ("mass_density", mass_density), ("prescribed_displacement", prescribed_displacement),
+                        ("initial_displacement", initial_displacement), ("initial_velocity", initial_velocity),
+                        ("body_force_density", body_force_density), ("traction", traction),
+                        ("mass_proportional_damping_coefficient", mass_proportional_damping_coefficient),
+                        ("stiffness_proportional_damping_coefficient", stiffness_proportional_damping_coefficient)):
+        refuse_text(name, value)
+    times = real_array(time, "time")
+    with np.errstate(over="ignore"):
+        intervals = np.diff(times) if times.ndim == 1 else np.empty(0)
+    if times.ndim != 1 or not times.size or not np.all(np.isfinite(intervals) & (intervals > 0)):
+        raise ValueError("time must be a nonempty, strictly increasing one-dimensional sequence of finite seconds")
+    indices = _sample_indices(sample_indices, len(times))
+    alpha = optional_nonnegative_scalar(mass_proportional_damping_coefficient, "mass_proportional_damping_coefficient")
+    beta = optional_nonnegative_scalar(stiffness_proportional_damping_coefficient, "stiffness_proportional_damping_coefficient")
+    nominal = _uniform_interval(times, intervals)
+    system = _Dynamics(mesh, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement, alpha, beta, nominal)
+    loads = _Loads(mesh, system.volumes, len(times), body_force_density, traction)
+    u = _initial(initial_displacement, "initial_displacement", mesh, system.fixed, system.free)
+    v = _initial(initial_velocity, "initial_velocity", mesh, system.fixed, system.free)
+    u, v = system.coordinates.encode(u), system.coordinates.encode(v)
+    def path():
+        return _integrate(system, loads, times, intervals, indices, u, v)
+    try:
+        outputs = path()
+    except _Unresolved as exc:
+        # In a slender body the rounding of the assembled stiffness alone unbalances a step. Take the whole path again, so
+        # that no error of its earlier steps stays.
+        system.correct_every_step()
+        try:
+            outputs = path()
+        except ValueError as again:
+            raise ValueError(f"{exc}; with every step corrected against the element stresses: {again}") from again
+        outputs["rounding_correction"] = tuple(float(v) for v in system.left)
     outputs["time"] = times[list(indices)]
     for array in outputs.values():
-        array.flags.writeable = False
+        if isinstance(array, np.ndarray):
+            array.flags.writeable = False
     return StructuralTransient3DResult(sample_indices=indices, _section_mesh=snapshot_geometry(mesh), **outputs)

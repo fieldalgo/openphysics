@@ -1864,6 +1864,28 @@
   - **다음 조치:** "버림 없는 인수의 반복 증가(위 두 미충족 뒤에 등록)"
   - **영향:** Taylor–Hood 사면체 위 3D Stokes 유동: 확립되지 않음: "n = 4, 8, 16에서 118, 145, 590회(기준 n = 4에서 16까지 3배 이하"
 
+### [structural_harmonic3d.md](../packages/galerkin/structural_harmonic3d.md)
+
+- **항목** ([가늘고 긴 물체](../packages/galerkin/structural_harmonic3d.md#가늘고-긴-물체)): 검사: 범위: 첫 고유진동수의 0, 0.5, 0.99, 1.01, 2.5배; 기준: 거부 없음; 측정: **registered, not met**: 840건 가운데 12건을 "numerically singular"로 거부. 길이/두께 5000, 푸아송비 0.49인 무감쇠 외팔보에서 공진의 1 % 안
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 구속된 3D 고체의 강제진동: 확립되지 않음: "거부 없음"
+- **항목** ([가늘고 긴 물체](../packages/galerkin/structural_harmonic3d.md#가늘고-긴-물체)): 검사: 무감쇠, 첫 고유진동수에서 1e−3, 1e−5, 1e−7 떨어진 곳; 기준: 1e−6까지 맞거나 거부; 측정: 보정한 것은 1.2e−10. 처음 확인을 통과해 보정하지 않은 주파수는 **registered, not met**: 1e−5에서 최대 4.3e−3 틀림
+  - **원인:** "무감쇠 공진 가까이에서는 잔차가 작아도 답이 맞는다는 뜻이 아니다."
+  - **다음 조치:** "부품의 감쇠를 넣거나, 두 메시와 가까운 두 주파수의 결과를 비교한다."
+  - **영향:** 구속된 3D 고체의 강제진동: 확립되지 않음: "1e−6까지 맞거나 거부"
+- **항목** ([가늘고 긴 물체](../packages/galerkin/structural_harmonic3d.md#가늘고-긴-물체)): 검사: 추정; 기준: 1e−12를 넘는 오차는 추정의 10배 이하; 측정: **registered, not met**: 보정한 372건 가운데 2건. 오차 7.9e−12와 3.9e−11, 추정 4.0e−13과 5.7e−13
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 구속된 3D 고체의 강제진동: 확립되지 않음: "1e−12를 넘는 오차는 추정의 10배 이하"
+
+### [structural_transient3d.md](../packages/galerkin/structural_transient3d.md)
+
+- **항목** ([가늘고 긴 물체](../packages/galerkin/structural_transient3d.md#가늘고-긴-물체)): 검사: 추정; 기준: 1e-12를 넘는 오차는 추정의 10배 이하; 측정: **registered, not met**: 보정한 329건 가운데 1건. 오차 2.0e-12, 추정 1.9e-13
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 과도 구조동역학: 확립되지 않음: "1e-12를 넘는 오차는 추정의 10배 이하"
+
 ### [thermal3d.md](../packages/galerkin/thermal3d.md)
 
 - **항목** ([10절점 풀이의 반복](../packages/galerkin/thermal3d.md#10절점-풀이의-반복)): `tests/galerkin/test_thermal3d_p2_g3prime.py`에 등록한 열수지 관문 G3′이 있습니다. 반복 결과의 `relative_conservation_residual`이 max(1e-11, 2 B_ex) 이하여야 하며, B_ex는 같은 호출에서 모든 계를 조립한 계의 정확한 해로 답했을 때의 값입니다(열수지 오차의 바닥은 자유 잔차 열류의 반올림). CI는 Q1(조화 함수 장)과 Q2(두 고체, 전도도 비 1e8)를 n = 14에서 두 전처리로 돌리고, 등록한 모든 행(Q1 n = 14~26, Q2 비 1e4·1e8의 n = 14·18, Q3 비 1e8 가운데 층 n = 16)은 `OPENPHYSICS_P2_G3PRIME_ALL=1`로 돕니다(Q1 n = 26 기준값에 약 8 GB). 등록한 결함 주입(거부 끔, 받아들인 반복값에 1 + 1e-6 곱함)은 잡히는 곳, Q1 n = 14에서만 단언합니다. 등록 미달(registered, not met): G3′ injection Q2r8-14 not caught(주입한 실행의 열수지 5.15e-15가 문턱 1e-11을 넘지 않음; 정확한 해의 값은 7.46e-15). 단언하지 않습니다.

@@ -652,6 +652,11 @@ def rounding_lines(summary) -> list:
         "rounding: not checked; a body much longer than it is thick can be wrong without a sign of it"]
 
 
+def _left_over(sizes, *names) -> dict:
+    """galerkin's ``rounding_correction`` with a name for each size."""
+    return {f"relative_{name}": float(size) for name, size in zip(names, sizes)}
+
+
 def free_residual_ratio(solid, fixed, scale) -> float:
     """max |residual force| over the free components / the thermal load's scale (0 when nothing is loaded
     and nothing is out of balance)."""
@@ -2835,6 +2840,9 @@ class Harmonic3DRunResult:
              "relative_residual": float(self.response.relative_residual[j])}
             for j, f in enumerate(self.response.frequency)]
         result["maximum_relative_residual"] = float(np.max(self.response.relative_residual))
+        if self.response.rounding_correction:           # by frequency: null, or what the correction of a slender body left
+            result["rounding_correction"] = [None if not left else _left_over(left, "displacement", "strain")
+                                             for left in self.response.rounding_correction]
         results_common.dumps_summary(result)
         return result
 
@@ -3207,6 +3215,8 @@ class Transient3DRunResult:
             result[key] = ta(np.asarray(getattr(h, key), dtype=float).tolist(), key)
         if self.fatigue is not None:
             result["fatigue"] = self.fatigue.summary(doc, self.mesh, np.asarray(h.time, dtype=float))
+        if h.rounding_correction:
+            result["rounding_correction"] = _left_over(h.rounding_correction, "velocity", "strain_rate")
         results_common.dumps_summary(result)
         return result
 

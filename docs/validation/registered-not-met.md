@@ -1811,6 +1811,28 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Iteration growth with the factor without dropping (registered after the two failures above)."
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**"
 
+### [structural_harmonic3d.md](../packages/galerkin/structural_harmonic3d.md)
+
+- **Item** ([Slender bodies](../packages/galerkin/structural_harmonic3d.md#slender-bodies)): Check: Range: 0, 0.5, 0.99, 1.01 and 2.5 times the first frequency; Criterion: no refusal; Measured: **registered, not met**: 12 of 840 refused as "numerically singular", an undamped cantilever of ratio 5000 at a Poisson ratio of 0.49 within 1 % of its resonance
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "no refusal"
+- **Item** ([Slender bodies](../packages/galerkin/structural_harmonic3d.md#slender-bodies)): Check: 1e−3, 1e−5 and 1e−7 from the first frequency, undamped; Criterion: right to 1e−6 or refused; Measured: corrected: 1.2e−10. **Registered, not met** by frequencies that pass the first check and are not corrected: up to 4.3e−3 wrong at 1e−5
+  - **Cause:** "Close to an undamped resonance a small residual does not mean a right answer."
+  - **Next action:** "Give the damping of the part, or compare two meshes and two nearby frequencies."
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "right to 1e−6 or refused"
+- **Item** ([Slender bodies](../packages/galerkin/structural_harmonic3d.md#slender-bodies)): Check: Estimate; Criterion: no error above 1e−12 is more than 10 times it; Measured: **registered, not met**: 2 of 372 corrected frequencies, errors 7.9e−12 and 3.9e−11 with estimates of 4.0e−13 and 5.7e−13
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "no error above 1e−12 is more than 10 times it"
+
+### [structural_transient3d.md](../packages/galerkin/structural_transient3d.md)
+
+- **Item** ([Slender bodies](../packages/galerkin/structural_transient3d.md#slender-bodies)): Check: Estimate; Criterion: no error above 1e-12 is more than 10 times it; Measured: **registered, not met**: one of 329 corrected paths, an error of 2.0e-12 with an estimate of 1.9e-13
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Transient structural response in 3D: not established: "no error above 1e-12 is more than 10 times it"
+
 ### [thermal3d.md](../packages/galerkin/thermal3d.md)
 
 - **Item** ([Iteration for the ten-node solve](../packages/galerkin/thermal3d.md#iteration-for-the-ten-node-solve)): `tests/galerkin/test_thermal3d_p2_g3prime.py` holds the registered balance gate G3': the iterated result's `relative_conservation_residual` is at most max(1e-11, 2 B_ex), B_ex being that of the same call with every system answered by the exact solution of the assembled system (the balance error's floor is the rounding of the free residual rates). CI runs Q1 (the harmonic field) and Q2 (two solids, conductivity ratio 1e8) at n = 14 with both preconditioners; every registered row (Q1 n = 14 to 26, Q2 ratio 1e4 and 1e8 at n = 14 and 18, Q3 a middle layer of ratio 1e8 at n = 16) runs with `OPENPHYSICS_P2_G3PRIME_ALL=1` (about 8 GB for the Q1 n = 26 reference). The registration's fault injection (refusals off, accepted iterates scaled by 1 + 1e-6) is asserted only where it is caught, Q1 n = 14. Registered, not met: G3' injection Q2r8-14 not caught (the injected run's balance 5.15e-15 is not above the threshold 1e-11; the exact solution's is 7.46e-15); it is not asserted.
