@@ -9,10 +9,11 @@ on that side, and the answer says nothing of it. The document cannot tell what w
 once at each key that names a side:
 
 - the physics names ``top`` or ``bottom`` and never ``z0`` or ``z1``;
-- a key other than supports names one of ``top`` and ``bottom``, but neither the other nor the end it may be meant as
+- a key other than supports (by word, or by component as ``prescribed_displacement``) names one of ``top`` and ``bottom``, but neither the other nor the end it may be meant as
   (``z1`` for ``top``, ``z0`` for ``bottom``): ``top`` alone, or ``z0`` with ``top``, where one of the two was mended.
 
-Not found: supports on ``bottom`` alone with the load on ``z1``, which is also a cantilever held at a side.
+Not found: supports on ``bottom`` alone with the load on ``z1``, which is also a cantilever held at a side. Reported though it is meant: one side of
+a model cut at its planes of symmetry, such as ``z0``, ``right`` and ``top`` cooled and ``z1`` heated.
 """
 
 from __future__ import annotations
@@ -24,12 +25,16 @@ SIDES = {"bottom": ("ymin", "z0", "lower"), "top": ("ymax", "z1", "upper")}
 ENDS = frozenset({"z0", "z1"})
 #: keys of the 3D kinds below which the document's own names stand (a region, a coil, a pair, a point), not boundaries
 OWN_NAMES = frozenset({"heat_source_density", "narrow_ducts", "coils", "conductors", "contact", "initial_displacement",
-                       "initial_velocity", "response_points"})
+                       "initial_velocity", "response_points", "material_axes", "releases", "elements"})
+#: what the walls of a duct do to particles: a duct is not a stack, and its floor is where gravity points
+WALLS = frozenset({"wall_actions"})
 
 
 def _named(value, path, own):
     """``(path of the key, the boundary name)`` of every side or end that ``value`` names; ``own``: the region and
     feature names of the component, which a text may mean instead."""
+    if path and path[-1] in WALLS:
+        return
     if isinstance(value, dict):
         key = path[-1] if path else None
         for k, v in value.items():
@@ -52,7 +57,8 @@ def named_faces(physics, own=()) -> dict:
 
 
 def _supports(path) -> bool:
-    return path[-1].endswith("supports")
+    """A key that holds the body: supports by word or, by component, ``prescribed_displacement``."""
+    return path[-1].endswith(("supports", "prescribed_displacement", "prestress_displacement"))
 
 
 def side_warnings(model, physics) -> list[tuple[str, Diagnostic]]:
