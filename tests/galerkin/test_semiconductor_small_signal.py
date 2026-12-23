@@ -138,7 +138,28 @@ def test_s1_s2_s12_the_bar_is_an_exact_rc(volts):
             assert rounding_ok(y[:, j].sum(), sc[:, j].sum(), 1e-12 * biggest)
             assert rounding_ok(y[j, :].sum(), sc[j, :].sum(), 1e-12 * biggest)
     assert ss.quasi_static_capacitance_per_depth[0, 0] == pytest.approx(eps * height / length, rel=1e-6)
+    assert ss.corner_frequency == ss.corner_frequencies == ss.corner_count == ()
     assert ss.quasi_static_conductance_per_depth[0, 0] == pytest.approx(sigma * height / length, rel=1e-10)
+
+
+def test_s1_the_bar_s_corner_frequency_is_sigma_over_2_pi_eps():
+    length, height, donors, ni = 10e-6, 1e-6, 1e22, 1e16
+    n0 = donors / 2 + np.hypot(donors / 2, ni)
+    sigma = e * (0.14 * n0 + 0.045 * ni * ni / n0)
+    sweep = solve_drift_diffusion(rectangle_mesh(length, height, 20, 4), intrinsic_carrier_concentration=ni,
+                                  donor_concentration=donors, ohmic_contacts={"left": 0.01, "right": 0.0},
+                                  frequencies=[1e6], small_signal_contacts=["left"], find_corner_frequency=True,
+                                  **SILICON_LIKE)
+    ss = sweep[0].small_signal
+    assert ss.corner_count == (1,)
+    assert abs(ss.corner_frequency[0] / (sigma / (2 * np.pi * 11.7 * epsilon_0)) - 1) <= 1e-8
+
+
+def test_s14_find_corner_frequency_needs_frequencies_and_a_bool(bar):
+    with pytest.raises(ValueError, match="find_corner_frequency needs frequencies"):
+        _solve(bar, find_corner_frequency=True)
+    with pytest.raises(TypeError, match="True or False"):
+        _solve(bar, frequencies=1e6, find_corner_frequency=1)
 
 
 # ---- S4b, S4d, S12 on the reverse-biased junction -----------------------------------------------------------
