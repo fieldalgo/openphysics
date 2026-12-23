@@ -204,7 +204,8 @@ def test_the_floor_excess_is_reported_and_warns_above_warn_excess(monkeypatch):
     potential differences 1e4 times: 3.05e7, and the warning names the electrode and the resolution."""
     from galerkin._rounding_floor import WARN_EXCESS
     b = solved(engine(cell("0.1 V", "3.9 V", None, None), (-1.0, 1.0), "top"), "collector", monkeypatch)
-    assert set(b.rounding_floor_excess) == {"electric_potential", "electrode_potential"}
+    assert set(b.rounding_floor_excess) == {"electric_potential", "electrode_potential",
+                                            "electrode_potential:electrode", "electrode_potential:left_electrode"}
     assert 2.9e3 < b.rounding_floor_excess["electrode_potential"] < 3.2e3, dict(b.rounding_floor_excess)
     assert b.rounding_floor_excess["electric_potential"] < 1 and b.warnings == ()
     stiff = cell("0.1 V", "3.9 V", None, None)
@@ -247,11 +248,14 @@ def test_the_kind_raises_w_rounding_resolution_from_the_engine_warning(monkeypat
     assert len(found) == 1 and found[0].path.endswith(".porous_electrodes") and str(found[0].message) == text
 
 
-def test_a_transient_cell_without_current_converges_to_zero_current():
-    """Both electrodes 0.1 V below their U (U 0.1 / 1 V, collectors 0 / 0.9 V): the cell carries no current. The
-    transient solve stalled at round-off ("line search found no decrease"); with the current rows' rounding floor it
-    converges, and its currents are zero to round-off, as the shifted cell's."""
-    from simcase import run
-    result = run(Document.from_dict(cell("0.1 V", "1 V", "0 V", "0.9 V", steady=False)), verbose=False)
-    for state in result.solved.states[1:]:
-        assert all(abs(float(v)) <= 1e-12 for v in state.faradaic_current_per_depth.values())
+def test_a_transient_cell_without_current_is_refused_at_its_rounding_floor():
+    """Both electrodes 0.1 V below their U (U 0.1 / 1 V, collectors 0 / 0.9 V): the cell carries no current. With the
+    current rows' rounding floor it converged to currents zero to round-off. At zero current the solid rows have no
+    terms of their own, so their floor is 7.4e306 times their scale, above the refusal level (1e10): a state whose
+    current is carried by differences below the rounding is refused, and the refusal cannot tell this zero from a wrong
+    one (an asked 1e-9 A/m accepted at zero)."""
+    from simcase import DocumentError, run
+    with pytest.raises(DocumentError) as caught:
+        run(Document.from_dict(cell("0.1 V", "1 V", "0 V", "0.9 V", steady=False)), verbose=False)
+    e = caught.value
+    assert e.code == "E-SOLVE-STOPPED" and "times their own scale (above 1e10)" in str(e), str(e)

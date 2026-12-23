@@ -18,7 +18,19 @@ docs/packages/galerkin/electrochemistry.md.
   transport (porosity in the storage term, the effective-transport factor on every diffusivity).
 
 Every unknown is P1. One Newton solve with the exact Jacobian and a backtracking line search on the residual norm
-(the step halves, at most 30 times) runs from the bulk state; there is no continuation in the applied potential.
+(the step halves, at most 30 times; a trial outside the finite kinetics is halved without being assembled) runs per
+state; there is no continuation in the applied potential.
+
+- The steady start is the zero-overpotential start: each porous solid at its collector's potential (or U plus the
+  electrolyte's start), and, where no electrolyte potential is given, the electrolyte at the mean over the held
+  electrodes of collector potential minus U (``_solid_start``).
+- A transient run starts from the initial state with each porous solid at 0 V. If its first step stops, that step is
+  solved once more from the zero-overpotential start (``first_step_restarted``). The potentials are algebraic, so
+  where the step has a single solution the start does not choose it; a restarted first step that reaches a clearly
+  negative concentration is refused, and an ordinary step that does warns (take smaller steps).
+- The scale of the two current rows is at least the rounding floor of their terms at the absolute level, so that a
+  potential far from 0 V converges; the floor's excess over the rows' own scale is reported per row and per porous
+  electrode, warned above 1e6 and refused above 1e10 (``ROUNDING_REFUSAL``) at an accepted state.
 Boundary currents and species fluxes are read from the residual (a consistent flux), not from element gradients.
 Planar meshes only: currents are per metre of depth (A/m), fluxes in mol/(m s).
 
@@ -271,9 +283,11 @@ class CurrentDistributionResult(ResultSurface):
 class TransientCurrentDistributionResult(ResultSurface):
     """Backward-Euler history, per metre of depth: time (K,) s and one CurrentDistributionResult per time (index 0
     is the initial state, with no currents). first_step_restarted: the first step stopped from the start at the
-    initial state (each porous solid at 0 V) and was solved from each porous solid at its collector's potential, or
-    else U plus the electrolyte's start (the steady start); the potentials are algebraic, so the start does not choose
-    the step's answer."""
+    initial state (each porous solid at 0 V) and was solved from the zero-overpotential start (the steady start: each
+    porous solid at its collector's potential, or else U plus the electrolyte's start). The potentials are algebraic,
+    so where the step has a single solution the start does not choose it; a restart that reaches clearly negative
+    concentrations (below -NEGATIVE_STEP times the largest initial concentration) is refused, and an ordinary step
+    that does warns (a UserWarning: take smaller steps)."""
     time: np.ndarray
     states: tuple
     first_step_restarted: bool = False
@@ -789,14 +803,17 @@ class _Solver:
         J = coo_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n)).tocsr()
         return Rs, R, A, J
 
-    def scales(self, A, J=None, u=None):
+    def scales(self, A, J=None, u=None, per_electrode=False):
+        """The scale of each block's rows. With ``per_electrode`` (at an accepted state, for the report only) the
+        floor's excess is also measured for each porous electrode's solid rows on their own; it does not change a
+        scale."""
         N = self.asm.N
         out = []
         for b in range(self.asm.fields):
             blk = A[b * N:(b + 1) * N][~self.fixed[b * N:(b + 1) * N]]
             out.append(float(blk.max()) if blk.size else 0.0)
         if J is not None:
-            self._floor_current_rows(out, J, u)
+            self._floor_current_rows(out, J, u, A if per_electrode else None)
         # the solid and the electrolyte charge rows are both current balances (A/m): while one has no terms yet
         # (the solid at a zero start), it takes the other's scale
         sol, phi = self.asm.solid, self.asm.phi
@@ -807,14 +824,17 @@ class _Solver:
                 out[phi] = out[sol]
         return out
 
-    def _floor_current_rows(self, out, J, u):
+    def _floor_current_rows(self, out, J, u, A=None):
         """The two current rows (electrolyte and solid potential) take their scale from differences within each
         element, so an offset of the potential does not hide their residual. A potential far from 0 V (a solid near
         its U of a few volts) is itself held only to eps |phi|, and the stiff conduction turns that into a residual
         of about eps |K| |phi| that no iterate can go below: with both electrodes set by currents and U = 1 or 3.9 V
         that floor was 8e-10 and 3e-9 of the difference scale, above NEWTON_TOLERANCE. Their scale is therefore at
         least _rounding_floor's floor of the same terms at the absolute level, |K| |phi| (the block's own Jacobian
-        rows times |phi|), so that rounding alone reads at most NEWTON_TOLERANCE / FACTOR."""
+        rows times |phi|), so that rounding alone reads at most NEWTON_TOLERANCE / FACTOR.
+
+        Given ``A``, the excess of each porous electrode's solid rows over their own largest term is also recorded
+        (key ``"electrode_potential:<region>"``); the floor itself stays one for the block."""
         from scipy.sparse import csr_matrix
         from . import _rounding_floor as rounding
         N, J = self.asm.N, csr_matrix(J)
@@ -826,9 +846,18 @@ class _Solver:
             free = ~self.fixed[rows]
             if not free.any():
                 continue
-            absolute = (abs(J[rows, rows]) @ np.abs(u[rows]))[free]
-            excess = rounding.floor_excess([out[b]], absolute, NEWTON_TOLERANCE)
+            terms = abs(J[rows, rows]) @ np.abs(u[rows])
+            excess = rounding.floor_excess([out[b]], terms[free], NEWTON_TOLERANCE)
             self.floor_excess[name] = excess
+            if A is not None and b == self.asm.solid:
+                own = A[rows]
+                for region, tris, _pe in self.asm.porous:
+                    mask = np.zeros(N, dtype=bool)
+                    mask[np.unique(self.asm.geo.tris[tris])] = True
+                    mask &= free
+                    if mask.any():
+                        self.floor_excess[f"{name}:{region}"] = rounding.floor_excess(
+                            [float(own[mask].max())], terms[mask], NEWTON_TOLERANCE)
             out[b] *= max(1.0, excess)
 
     def measure(self, R, sc):
@@ -1069,8 +1098,9 @@ def _result(asm, solver, u, it, rel, prev=None, dt=None, potential_tags=(), bulk
         solid = np.full(N, np.nan)
         solid[asm.solid_nodes] = asm.solid_potential(u)[asm.solid_nodes]
         solid = _ro(solid)
-    solver.scales(A, J, u)                     # the floor of the current rows at the solution (solver.floor_excess)
+    solver.scales(A, J, u, per_electrode=True)  # the floor of the current rows at the solution (solver.floor_excess)
     excess = dict(getattr(solver, "floor_excess", {}))
+    _refuse_rounding(excess, rel)
     return CurrentDistributionResult(electric_potential=_ro(phi), electrode_potential=solid,
                                      concentration=MappingProxyType(conc),
                                      inward_current_per_depth=MappingProxyType(current),
@@ -1086,32 +1116,69 @@ def _result(asm, solver, u, it, rel, prev=None, dt=None, potential_tags=(), bulk
 #: the potential each current row resolves, in the words of a warning
 _ROW_WORDS = {"electric_potential": "electrolyte potential", "electrode_potential": "solid (electrode) potential"}
 
+#: an accepted state whose porous electrode's solid rows have a rounding floor above ROUNDING_REFUSAL times their own
+#: scale is refused: its current is carried by potential differences below the rounding of the potentials (an asked
+#: 1e-9 A/m at U = 3.9 V was accepted at zero current, at 1.5e10)
+ROUNDING_REFUSAL = 1e10
+
+def _E(value):
+    """1e10, not 1e+10."""
+    return f"{value:.0e}".replace("e+", "e")
+
+
+#: what the review measured between the warning (1e6) and the refusal: the error of the currents against the same
+#: cell measured from a nearby level
+_MEASURED = ("the review measured current errors of 1e-4 at an excess of 5.6e7 and up to 1 % at 1.3e10, just above "
+             f"the refusal level of {_E(ROUNDING_REFUSAL)}")
+
+
+def _electrodes(excess):
+    """region -> the excess of that porous electrode's solid rows (keys "electrode_potential:<region>")."""
+    return {key.split(":", 1)[1]: value for key, value in excess.items() if key.startswith("electrode_potential:")}
+
+
+def _refuse_rounding(excess, rel):
+    """Raise ElectrochemistryConvergenceError when a porous electrode's solid rows have a floor above
+    ROUNDING_REFUSAL times their own scale at an accepted state (``reason = "rounding"``)."""
+    per = {k: v for k, v in _electrodes(excess).items() if v > ROUNDING_REFUSAL}
+    if not per:
+        return
+    region = max(per, key=per.get)
+    exc = ElectrochemistryConvergenceError(
+        f"the rounding floor of {region!r}'s current rows is {per[region]:.2g} times their own scale (above "
+        f"{_E(ROUNDING_REFUSAL)}): the potential differences that carry its current are below the rounding of the "
+        "potentials, so its currents may be wrong or zero", (rel,))
+    exc.reason = "rounding"
+    raise exc
+
 
 def _rounding_warnings(asm, excess, phi, solid):
     """A warning for each current row whose rounding floor is above _rounding_floor.WARN_EXCESS times its own scale:
     a potential difference there is resolved only to about eps |phi| / dphi (the buoyant engines' rule and words).
-    For the solid rows the difference is taken within each porous electrode (the solids are not one conductor), and
-    the electrode with the smallest one is named."""
+    For the solid rows the electrode named is the one whose own rows have the largest excess, and its potential
+    difference is taken within it (the solids are not one conductor). The resolution is given only when it is
+    finite."""
     from ._rounding_floor import WARN_EXCESS
     out = []
-    for name, value in excess.items():
-        if not value > WARN_EXCESS:
+    per = _electrodes(excess)
+    for name in ("electric_potential", "electrode_potential"):
+        value = excess.get(name)
+        if value is None or not value > WARN_EXCESS:
             continue
         if name == "electric_potential":
-            parts = [("", np.asarray(phi, dtype=float))]
+            where, field = "", np.asarray(phi, dtype=float)
         else:
-            parts = [(f" in {region!r}", np.asarray(solid, dtype=float)[np.unique(asm.geo.tris[tris])])
-                     for region, tris, _pe in asm.porous]
-        worst = None
-        for where, field in parts:
-            level, spread = float(np.max(np.abs(field))), float(np.ptp(field))
-            resolved = np.finfo(float).eps * level / spread if spread > 0 else np.inf
-            if worst is None or resolved > worst[3]:
-                worst = (where, level, spread, resolved)
-        where, level, spread, resolved = worst
+            nodes = {region: np.unique(asm.geo.tris[tris]) for region, tris, _pe in asm.porous}
+            region = max(per, key=per.get) if per else next(iter(nodes))
+            value = per.get(region, value)
+            where, field = f" in {region!r}", np.asarray(solid, dtype=float)[nodes[region]]
+        level, spread = float(np.max(np.abs(field))), float(np.ptp(field))
+        resolved = np.finfo(float).eps * level / spread if spread > 0 else math.inf
+        figure = (f"; a difference is resolved to about eps |phi| / dphi = {resolved:.1e}"
+                  if math.isfinite(resolved) else "")
         out.append(f"rounding limits the resolution: {_ROW_WORDS[name]} differences of {spread:.2g} V{where} at a level "
                    f"of {level:.6g} V are below the rounding of its current rows (their floor is {value:.2g} times their "
-                   f"own scale). A difference is resolved to about eps |phi| / dphi = {resolved:.1e}; solve with "
+                   f"own scale){figure}; the currents through it may be wrong or zero ({_MEASURED}). Solve with "
                    "potentials measured from a nearby level where the inputs allow it (an equilibrium potential and "
                    "its collector lowered together)")
     return out
@@ -1214,26 +1281,32 @@ _SOLID_START = "collector"
 
 
 def _solid_start(asm, geo, u0, dirichlet):
-    """Set the solid potential of each porous electrode in the Newton start ``u0`` (in place).
+    """Set the potentials of the zero-overpotential start in the Newton start ``u0`` (in place).
 
-    A porous electrode whose nodes carry a prescribed solid potential (a current collector) starts at the mean of
-    those values; one without (its solid set by a current, or floating) starts at U plus the mean start potential of
-    the electrolyte over it, so that its start overpotential eta = phi_1 - phi - U is zero. A start at 0 V puts an
-    electrode with U far from 0 V far from its solution (U = 3.9 V: a singular factorisation)."""
+    A porous electrode whose nodes carry a prescribed solid potential (a current collector) starts at the mean V_k
+    of those values. Where no electrolyte potential is given (no prescribed electric potential, no bulk potential),
+    the electrolyte starts at the mean over those held electrodes of V_k - U_k, so that one held electrode starts at
+    zero overpotential and a common shift of every potential does not move the start away from the solution;
+    where one is given, the electrolyte keeps its start. A porous electrode without a collector (its solid set by a
+    current, or floating) starts at U plus the mean start potential of the electrolyte over it, so that its start
+    overpotential eta = phi_1 - phi - U is zero. A start at 0 V puts an electrode with U far from 0 V far from its
+    solution (U = 3.9 V: a singular factorisation)."""
     if asm.solid is None or _SOLID_START == "zero":
         return
     N = asm.N
-    phi0 = u0[asm.phi * N:(asm.phi + 1) * N]
     held = [(np.asarray(nodes), np.broadcast_to(np.asarray(value, dtype=float), (len(nodes),)))
             for (field, nodes), value in dirichlet.items() if field == asm.solid]
+    regions = []
     for _name, tris, pe in asm.porous:
         nodes = np.unique(geo.tris[tris])
         given = [values[np.isin(at, nodes)] for at, values in held if np.isin(at, nodes).any()]
-        if given:
-            start = float(np.mean(np.concatenate(given)))
-        else:
-            start = float(pe.reaction.equilibrium_potential or 0.0) + float(np.mean(phi0[nodes]))
-        u0[asm.solid * N + nodes] = start
+        regions.append((nodes, _equilibrium(pe.reaction), float(np.mean(np.concatenate(given))) if given else None))
+    offsets = [v - U for _nodes, U, v in regions if v is not None]
+    if offsets and not any(field == asm.phi for field, _nodes in dirichlet):
+        u0[asm.phi * N:(asm.phi + 1) * N] = float(np.mean(offsets))
+    phi0 = u0[asm.phi * N:(asm.phi + 1) * N]
+    for nodes, U, v in regions:
+        u0[asm.solid * N + nodes] = v if v is not None else U + float(np.mean(phi0[nodes]))
 
 
 def _velocity(geo, value, outflow):
@@ -1480,6 +1553,7 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
         maximum_cell_peclet_number=pe0, volumetric_flow_rate_per_depth=div0, iteration_count=0,
         relative_residual=0.0)]
     u, restarted, first = u0, False, ""
+    largest = max(float(np.max(np.abs(c))) for c in c0)
     for k in range(1, len(times)):
         dt = times[k] - times[k - 1]
         prev, _ = asm.split(u)
@@ -1488,9 +1562,36 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
             (u, it, rel), restarted, first = _first_step(asm, geo, solver, dirichlet, u0, prev, dt)
         else:
             u, it, rel = solver.solve(u, prev, dt)
+        _judge_step(asm, u, largest, times[k], restarted and k == 1, first)
         states.append(_result(asm, solver, u, it, rel, prev, dt, ptags, btags, ctags, stags))
     return TransientCurrentDistributionResult(time=_ro(times), states=tuple(states), first_step_restarted=restarted,
                                               first_attempt=first)
+
+
+#: an accepted transient step whose smallest concentration is below -NEGATIVE_STEP times the largest initial
+#: concentration is clearly negative: the backward-Euler step may have more than one solution, and Newton may have
+#: found one that is not physical (a product that speeds up its own reaction: a wrong sign of current)
+NEGATIVE_STEP = 1e-3
+
+
+def _judge_step(asm, u, largest, t, restarted, first):
+    """A clearly negative concentration at an accepted step: a UserWarning on an ordinary step, a stop (raised, with
+    ``first_step_restarted = True`` and ``reason = "negative-concentration"``) on a restarted first step."""
+    c, _ = asm.split(u)
+    low = [(float(np.min(ci)), sp.name) for ci, sp in zip(c, asm.species)]
+    value, name = min(low)
+    if not value < -NEGATIVE_STEP * largest:
+        return
+    if restarted:
+        exc = ElectrochemistryConvergenceError(
+            f"the restarted first step reached a negative concentration of {name} ({value:.4g} mol/m^3): the "
+            "backward-Euler step may have more than one solution, and the restart may have found another one", ())
+        exc.first_step_restarted, exc.first_attempt, exc.reason = True, first, "negative-concentration"
+        raise exc
+    import warnings
+    warnings.warn(f"the step to t = {t:.6g} s reached a negative concentration of {name} ({value:.4g} mol/m^3, below "
+                  f"-{NEGATIVE_STEP:g} times the largest initial concentration): the step may have several solutions; "
+                  "take smaller steps", UserWarning, stacklevel=3)
 
 
 def _stopped_step(exc):
@@ -1500,11 +1601,13 @@ def _stopped_step(exc):
 
 
 def _first_step(asm, geo, solver, dirichlet, u0, prev, dt):
-    """``((u, iterations, residual), restarted, why the first attempt stopped)`` of the first time step. It is solved from ``u0`` (each porous solid at
-    0 V) as always; only if that stops is it solved once more from ``u0`` with each porous solid started as a steady
-    solve starts it (``_solid_start``), the concentrations at their initial state. The potentials are algebraic (no
-    double-layer capacitance), so the start decides only whether Newton reaches the step. A second stop is raised as
-    it is, with ``first_step_restarted = True`` on the error."""
+    """``((u, iterations, residual), restarted, why the first attempt stopped)`` of the first time step. It is solved
+    from ``u0`` (each porous solid at 0 V) as always; only if that stops is it solved once more from ``u0`` with the
+    potentials started as a steady solve starts them (``_solid_start``: zero overpotential), the concentrations at
+    their initial state. The potentials are algebraic (no double-layer capacitance), so where the step has a single
+    solution the start decides only whether Newton reaches it; a restart that reaches clearly negative
+    concentrations is refused (``_judge_step``). A second stop is raised as it is, with ``first_step_restarted =
+    True`` on the error."""
     try:
         return solver.solve(u0, prev, dt), False, ""
     except (ElectrochemistryConvergenceError, RuntimeError) as first:

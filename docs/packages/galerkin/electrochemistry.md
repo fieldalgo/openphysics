@@ -106,21 +106,41 @@ the outward normals).
   reaction a i_n use the edge-midpoint rule (degree 2) per triangle, with its exact derivatives in the Jacobian.
 - **Newton:** one monolithic Newton solve with the exact Jacobian and a sparse LU. A backtracking line search halves
   the step until the residual norm falls, at most 30 times. The start is the bulk state, or the previous step's state
-  in time; there is no continuation in the applied potential. In a steady solve, each porous electrode's solid
-  potential starts at its collector's prescribed potential (the mean over the collector), or, for a solid without
-  one (set by a current or floating), at its U plus the electrolyte's start potential, so that it starts at zero
-  overpotential. A start at 0 V put an electrode with U far from 0 V far from its solution: with U = 3.9 V and a
-  3.6 V collector the factorisation was singular, and U = 0.5 to 2 V took 12 to 41 iterations where it now takes 8.
-  A transient run starts from the given initial state (each porous solid at 0 V). Only if its first step stops there
-  (Newton's error or a singular factorisation) is that step solved once more from the steady start, the concentrations
-  at their initial state: the potentials are algebraic, so the start decides only whether Newton reaches the step.
-  `first_step_restarted` on the result says so; a second stop is raised as it is, with `first_step_restarted = True` on
-  the error. Later steps start from the previous one, and a run that converged from 0 V is unchanged bit for bit.
-  `first_attempt` gives why the first attempt stopped. A line-search trial whose porous kinetics are not finite (the
-  Butler-Volmer exponent α f η above 709.8, the largest argument of exp, or a concentration below zero where its order
-  makes the current non-finite) is rejected without assembling it: the step is halved, as its non-finite merit did
-  before, so the iterates are the same. No non-finite value is summed, so no numpy warning is printed. A stop that
-  follows names the last such trial ("...; the last trial ..." or "...; a trial ...").
+  in time; there is no continuation in the applied potential.
+  - **The steady start is the zero-overpotential start.** Each porous electrode's solid potential starts at its
+    collector's prescribed potential V_k (the mean over the collector). Where no electrolyte potential is given (no
+    prescribed electric potential, no bulk potential), the electrolyte starts at the mean over the held electrodes of
+    V_k − U_k. With one held electrode every overpotential then starts at zero, and a common shift of every potential
+    moves the start with it. A solid without a collector (set by a current or floating) starts at its U plus the
+    electrolyte's start potential. A start at 0 V put an electrode with U far from 0 V far from its solution: with
+    U = 3.9 V and a 3.6 V collector the factorisation was singular, and U = 0.5 to 2 V took 12 to 41 iterations where
+    it now takes 3. The cell of collectors 0 and 3.6 V lowered by 3.6 V (−3.6 and 0 V, U kept) was singular
+    with the electrolyte started at 0 V, and now gives the unshifted currents to 6e-15. With several held electrodes
+    the mean of V_k − U_k is only a start: one electrode with a much larger overpotential than the others still starts
+    far from its solution.
+  - **A transient run** starts from the given initial state (each porous solid at 0 V). Only if its first step stops
+    there (Newton's error or a singular factorisation) is that step solved once more from the zero-overpotential start,
+    the concentrations at their initial state. `first_step_restarted` on the result says so; a second stop is raised
+    as it is, with `first_step_restarted = True` on the error, and `first_attempt` gives why the first attempt stopped.
+    Later steps start from the previous one. Measured: the converged calls of the tests and the shipped examples that
+    give an electrolyte potential are bit-identical (265 steady, 29 transient). Without one, steady calls changed by at
+    most 7.1e-10 (21 of 103), in no more iterations, and restarted transient runs by at most 9.3e-12; runs that
+    converge from 0 V are bit-identical.
+  - **A step may have more than one solution.** The potentials are algebraic, so where the backward-Euler step has a
+    single solution the start does not choose it. Kinetics whose product speeds up its own reaction can give a step
+    two solutions, one with a concentration below zero and a current of the wrong sign. Every accepted step is judged:
+    a concentration below −1e-3 (`NEGATIVE_STEP`) times the largest initial concentration is clearly negative. On a
+    restarted first step that is a stop (`ElectrochemistryConvergenceError` with `reason = "negative-concentration"`:
+    take smaller first steps). On any other step it is a `UserWarning` ("the step may have several solutions; take
+    smaller steps"). A porous electrode whose reduction M + 2e → P has cathodic orders M 1 and P 1, with a 10 s first
+    step, restarted to P at −3.84 mol/m³ and +7.4e-4 A/m at a cathodic collector; with 100 steps it gives −0.0586 A/m.
+    The rule does not catch every second solution: at a collector 0.4 V below U the same cell reached a positive
+    current with P only at −0.008 mol/m³, above the threshold.
+  - **Line search.** A line-search trial whose porous kinetics are not finite (the
+    Butler-Volmer exponent α f η above 709.8, the largest argument of exp, or a concentration below zero where its order
+    makes the current non-finite) is rejected without assembling it: the step is halved, as its non-finite merit did
+    before, so the iterates are the same. No non-finite value is summed, so no numpy warning is printed. A stop that
+    follows names the last such trial ("...; the last trial ..." or "...; a trial ...").
 - **Convergence:** a solve is accepted when the residual of every equation block is at most 1e-10 relative to the size
   of its terms before cancellation (|K||c|, the migration and storage terms). The potential and solid-potential
   rows evaluate K φ on differences within each element (element matrices with exactly zero row sums), so their
@@ -176,10 +196,18 @@ the outward normals).
 - `iteration_count` and `relative_residual`.
 - `rounding_floor_excess`: per current row group (`electric_potential`, the electrolyte's rows; `electrode_potential`,
   the porous solids'), the rounding floor of its terms at the absolute level over its own scale at the solution; above
-  1 the floor set the scale. `warnings`: above `_rounding_floor.WARN_EXCESS` (1e6, the buoyant engines' threshold), a
-  "rounding limits the resolution: ..." message naming the potential difference and the porous electrode, resolved to
-  about eps |φ| / Δφ. Both electrodes set by currents at U = 3.9 V: 3055, no warning; the same cell with a 1e6 S/m
-  solid: 3.05e7 and the warning.
+  1 the floor set the scale. It also gives each porous electrode's solid rows on their own
+  (`electrode_potential:<region>`), for the report only (the floor is one for the block).
+- `warnings`: above `_rounding_floor.WARN_EXCESS` (1e6, the buoyant engines' threshold), a "rounding limits the
+  resolution: ..." message. It names the potential difference and the porous electrode whose own rows have the
+  largest excess. It gives the resolution eps |φ| / Δφ when that is finite, and it says the currents through the
+  electrode may be wrong or zero. Between 1e6 and 1e10 the review measured current errors of 1e-4 at an excess of
+  5.6e7, and up to 1 % at 1.3e10, just above the refusal level. Both electrodes set by currents at U = 3.9 V: 3055, no
+  warning; the same cell with a 1e6 S/m solid: 3.1e7 for the right electrode's rows, and the warning.
+- **Refused above 1e10** (`ROUNDING_REFUSAL`): an accepted state whose porous electrode's rows have a floor above 1e10
+  times their own scale raises `ElectrochemistryConvergenceError` (`reason = "rounding"`): the potential differences
+  that carry its current are below the rounding of the potentials. Asking 1e-9 A/m of each electrode at U = 3.9 V was
+  accepted at zero current; it is refused now (3.2e10 steady, 1.5e10 transient).
 
 Arrays are read-only, `.units` gives each field's unit, and a `str` for any quantity raises `TypeError`.
 
