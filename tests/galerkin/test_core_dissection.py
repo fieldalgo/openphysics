@@ -110,3 +110,24 @@ def test_a_refined_factor_corrects_its_solves_once():
     assert 0.9e-6 < np.abs(OrderedFactor(Wrong(), order, a).solve(a.T @ x, "T") - x).max() < 1.1e-6
     both = OrderedFactor(Wrong(), order, a).solve(a @ np.stack([x, 2 * x], axis=1))
     assert np.abs(both - np.stack([x, 2 * x], axis=1)).max() < 1e-11
+
+
+@pytest.mark.parametrize("phase", [1.0, np.exp(0.3j)])
+def test_the_checked_factor_of_a_real_and_of_a_complex_matrix(phase):
+    """The check solve of a real matrix is real: SuperLU's real factor refuses a complex right-hand side."""
+    from galerkin.core.dissection import backward_error, dissected_factor
+    line = sp.diags([-np.ones(5), 2.5 * np.ones(6), -np.ones(5)], [-1, 0, 1])
+    eye = sp.eye(6)
+    matrix = sp.csc_matrix(phase * (sp.kron(sp.kron(line, eye), eye) + sp.kron(sp.kron(eye, line), eye)
+                                    + sp.kron(sp.kron(eye, eye), line)))
+    points = np.stack(np.meshgrid(*3 * [np.arange(6.0)], indexing="ij"), axis=-1).reshape(-1, 3)
+    factor = dissected_factor(splu, matrix, points)
+    assert factor is not None and backward_error(matrix, factor) < 1e-14
+    x = np.linspace(1.0, 2.0, len(points)) * phase
+    solution = factor.solve(matrix @ x)
+    assert solution.dtype == matrix.dtype and np.abs(solution - x).max() < 1e-13
+
+    class Wrong:
+        def solve(self, b, trans="N"):
+            return factor.solve(b, trans) * (1.0 + 1e-6)
+    assert 1e-8 < backward_error(matrix, Wrong()) < 1e-5

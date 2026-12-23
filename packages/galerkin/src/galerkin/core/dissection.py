@@ -121,8 +121,11 @@ def pivots_accepted(lu):
 
 
 def backward_error(matrix, lu):
-    """Backward error of ``lu`` on A x = A v with v_k = exp(i k) (max norms); inf for a non-finite x."""
+    """Backward error of ``lu`` on A x = A v (max norms), v_k = exp(i k), or cos k for a real matrix, whose factor
+    solves real right-hand sides only; inf for a non-finite x."""
     v = np.exp(1j * np.arange(matrix.shape[0]))
+    if not np.iscomplexobj(matrix):
+        v = v.real
     b = matrix @ v
     x = lu.solve(b)
     if not np.all(np.isfinite(x)):
