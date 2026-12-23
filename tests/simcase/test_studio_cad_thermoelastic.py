@@ -176,6 +176,31 @@ def test_thermoelastic_coupling_over_a_steady_heat_solve_is_the_uncoupled_record
     assert {k: a[k] for k in a if k not in skip} == {k: b[k] for k in b if k not in skip}
 
 
+def test_where_the_diagonal_does_not_converge_one_solve_takes_amg_and_the_coupled_loop_one_factorization(native):
+    """A nearly incompressible plate (Poisson ratio 0.499) of more than 10,000 free unknowns, whose diagonal iteration
+    does not converge. A study that solves its structure once is solved with AMG and factors nothing; coupling over a
+    steady heat solve is that study and gives its record (CE10), byte for byte; the loop over a transient heat study
+    solves the structure at every iterate and keeps one factorization."""
+    pytest.importorskip("pyamg")
+    mat = dict(electrical_conductivity=1e5, young_modulus=2e11, poisson_ratio=0.499, thermal_expansion=1e-6)
+    conditions = [dict(id="bc80", kind="fixed_temperature", kelvin=400.0, faces=[LEFT]),
+                  dict(id="bc82", kind="fixed_temperature", kelvin=300.0, faces=[RIGHT]), dict(id="bc81", kind="fixed", faces=[START])]
+    study = dict(kind="thermo_structural", reference_kelvin=300.0)
+    plain = run(v14(conditions, study, mat), 0.6)
+    coupled = run(v14(conditions, dict(study, coupling=dict(thermoelastic=True)), mat), 0.6)
+    assert plain["ok"] and coupled["ok"], (plain, coupled)
+    a, b = plain["record"], coupled["record"]
+    assert 3 * a["mesh"]["nodes"] > 11_000
+    skip = {"run", "measured", "document"}
+    assert {k: a[k] for k in a if k not in skip} == {k: b[k] for k in b if k not in skip}
+    assert "structure" not in a["measured"]["factors"] and "structure" not in b["measured"]["factors"]
+    heat = dict(HEAT, time=dict(end_s=2.0, steps=2, save_every=1))
+    loop = run(v14(conditions, dict(study, heat="study98", coupling=dict(thermoelastic=True)), mat, also=[heat]), 0.6)
+    assert loop["ok"], loop
+    assert loop["record"]["measured"]["factors"]["structure"]["count"] == 1
+    assert sum(loop["record"]["values"]["coupling"]["iterations"]) > 1
+
+
 def test_electric_heat_and_structure_in_one_loop(native):
     """C3F: a held bar with sigma(T) under 0.02 V, insulated, 100 intervals to 1000 s, one loop for the three
     fields: E's values at h 2 mm (365.0790365 K, the current sigma(T) A V / L and the stress -beta theta)."""
