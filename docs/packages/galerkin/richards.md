@@ -136,8 +136,10 @@ evaporation …`; the error's `evaporation_tag` names the tag, and the step is n
 is not switched automatically. When the body has no outlet (no prescribed-head, seepage or free-drainage tag) and a
 flux tag, the transient message adds how full the body is at the start of the failing step against its water at
 saturation (`h = 0` everywhere): from `CLOSED_FULL_FRACTION` = 99 % on it says `the body is full and has no outlet`
-(post hoc: rain above `K_s` into a closed column failed with only the iteration count). Every other refusal is a
-plain `ValueError`.
+(post hoc: rain above `K_s` into a closed column failed with only the iteration count). A steady refusal with a flux
+tag that takes water out adds that the soil may not be able to supply that evaporation (post hoc, review 6: 3 mm/day
+out of a 1 m silt column over a water table, above the 1D limit of 1 to 1.5 mm/day, read like a solver setting).
+Every other refusal is a plain `ValueError`.
 
 ## Numerics
 
