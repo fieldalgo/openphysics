@@ -141,7 +141,13 @@ result.engine                                                       # galerkin�
 풀이의 거절은 엔진의 이유를 그대로 둡니다: galerkin의 `ContactConvergenceError`는 `physics.<name>.contact`에서
 `E-DOMAIN`("the active set …", 대미끄러짐이면 "the contact geometry … does not settle at step k (…)"), `ValueError`
 (예: 쌍과 그 거울 쌍, 종속면과 주면을 바꾼 것의 중복 구속)는 같은 곳에서 "the contact solve failed: <엔진의 문장>"으로 `E-CONTRACT`, 유한하지
-않은 결과는 `E-DOMAIN`입니다.
+않은 결과는 `E-DOMAIN`입니다. 쌍 하나의 거절(slave 뒤에 있는 master)은 `physics.<name>.contact.<pair>`에서 그 쌍의
+이름을 밝히고, 중복 구속 거절은 문서의 쌍들을 밝힙니다. 지정 변위가 구속 방향을 막은 종속 절점은 수렴한 집합에서
+활성일 때만 중복 구속 거절을 냅니다. 열린 채 끝나는 붙잡힌 절점(예: Hertz 반 모형의 y 고정 모서리)은 풉니다.
+
+실행의 경고(`W-CONTACT-LARGE-SLIDING`, `W-CONTACT-NO-PAIRED`, `W-CONTACT-CIRCLE-SIDES`)는 문서의 진단이기도 합니다.
+`openphysics run --strict`는 `physics.<name>.accept`가 그 코드를 이유와 함께 밝히지 않으면 종료 코드 3을 냅니다
+(`"accept": {"W-CONTACT-NO-PAIRED": "the pair is a placeholder"}`).
 
 대미끄러짐에 마찰이 있으면 첫 단계의 미끄럼은 기준 형상에서 잽니다(엔진의 정의): 면이 닿기 전의 접선 이동도 미끄럼으로
 셉니다. 미끄러짐 예제처럼 접선 이동이 없는 첫 행(누른 다음 미끄러뜨림)을 줍니다.

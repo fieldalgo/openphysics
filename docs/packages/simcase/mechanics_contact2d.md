@@ -147,7 +147,15 @@ at that depth, which a load factor cannot write. Without a path, a document has 
 Refusals of the solve keep the engine's reason: galerkin's `ContactConvergenceError` is `E-DOMAIN` at
 `physics.<name>.contact` ("the active set …" or, with large sliding, "the contact geometry … does not settle at step
 k (…)"); its `ValueError` (for example redundant constraints of a pair and its mirror, slave and master swapped) is `E-CONTRACT` there, as
-"the contact solve failed: <the engine's text>"; a result that is not finite is `E-DOMAIN`.
+"the contact solve failed: <the engine's text>"; a result that is not finite is `E-DOMAIN`. A refusal of one pair
+(a master behind the slave) is at `physics.<name>.contact.<pair>` and names the pair; the redundant-constraints
+refusal names the document's pairs. A slave node whose prescribed displacements fix its constraint direction gives
+the redundant refusal only when it is active on the converged sets: a held node that ends open, such as the
+y-held corner of the Hertz half model, is solved.
+
+The run's warnings (`W-CONTACT-LARGE-SLIDING`, `W-CONTACT-NO-PAIRED`, `W-CONTACT-CIRCLE-SIDES`) are also the
+document's diagnostics: `openphysics run --strict` exits 3 on them unless `physics.<name>.accept` names the code
+with a reason (`"accept": {"W-CONTACT-NO-PAIRED": "the pair is a placeholder"}`).
 
 With large sliding and friction, slip in the first step is measured from the reference configuration (the engine's
 definition): tangential motion before the surfaces touch counts as slip. Give a first row without tangential motion
