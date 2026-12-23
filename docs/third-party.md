@@ -234,6 +234,7 @@ SOFTWARE.
 | `sympy` | symfem | BSD-3-Clause AND MIT | Pure Python. Metadata says BSD; the license file adds code from Diofant, multipledispatch and PyDy (BSD-3-Clause) and latex2sympy (MIT) |
 | `mpmath` | sympy | BSD-3-Clause | Pure Python |
 | `appdirs` | symfem | MIT | Pure Python |
+| `wavebit` | CI pin (`==0.0.6`); not a requirement or extra of any package here | Apache-2.0 AND MIT | FieldAlgo's RCWA and FDTD engine, a separate distribution. `simcase.geometry_wavebit` imports it only when [`rcwa_stack`](packages/simcase/geometry_wavebit.md) is called, and its tests run against it. Pure Python; needs numpy, scipy and array-api-compat. MIT parts per `LICENSE.meent`, `LICENSE.fmmax` and `NOTICE` in the wheel |
 
 First-party test extras also require `galerkin-refsol`, `meshine` and `gmshio`,
 which are Apache-2.0 packages of this repository.

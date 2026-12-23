@@ -56,6 +56,7 @@
 - [버전 1 형상 읽기(1단계)](../packages/simcase/geometry_reader.md)
 - [정확 2D 형상 엔진(2단계)](../packages/simcase/geometry_engine.md)
 - [meshloom을 거치는 3D 상자와 판 층(5단계, 실험 단계)](../packages/simcase/geometry_engine3d.md)
+- [layers 구성 요소를 Wavebit RCWA 스택으로(3단계 첫 변환, 실험 단계)](../packages/simcase/geometry_wavebit.md)
 - [Studio 형상 실험실(실험적)](../packages/simcase/geometry_lab.md)
 - [Studio 3D 보기(실험적)](../packages/simcase/studio_3d.md)
 - [직육면체 공진기 문서와 결과](../packages/simcase/cavity3d.md)
