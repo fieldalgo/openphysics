@@ -261,7 +261,7 @@ The inlet flow correction (2026-12-23, registered before the implementation; `te
 |---|---|
 | Q1: the solved flow rate is v A within 1e-12, pipe and channel, three element sizes, both types | met |
 | Q2: Stokes flow more than three diameters from the inlet has the Poiseuille pressure gradient at v A within 1e-4, three element sizes | **registered, not met** as first measured: 1.2e-4 for the channel at 1.6 mm, every other case met. The window ended 1 H from the outlet, whose stress-free end turns the flow. Post hoc, in a longer channel with the window ending 2 H from the outlet: 1.5e-8 |
-| Q3: a downstream gradient of a developing Navier–Stokes channel changes by half or less at each halving of the element, the last change under 1 % | met: 21.804, 21.329, 21.139, 21.080 Pa/m at 1, 0.5, 0.25, 0.125 mm |
+| Q3: a downstream gradient of a developing Navier–Stokes channel changes by half or less at each halving of the element, the last change under 1 % | **registered, not met** at the first halving since the mesher keeps its triangles Delaunay while it smooths: 21.452, 21.327, 21.140, 21.081 Pa/m at 1, 0.5, 0.25, 0.125 mm, changes 0.125, 0.187, 0.059. The 1 mm mesh is now nearer the limit, so its change is small; from 0.5 mm on the criterion holds. On the earlier meshes it was met: 21.804, 21.329, 21.139, 21.080 Pa/m |
 | Q4: a driven lid is bit for bit the solution of the corner rule alone, whichever name is first | met |
 | Q5: a parabola that is zero at the wall is changed by exactly zero (function `boundary_values`; a document takes constants only) | met |
 | Q6: one element across the inlet, or a change above one half, leaves the prescribed values and warns above 1 % | met |
