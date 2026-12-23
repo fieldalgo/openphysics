@@ -78,6 +78,8 @@
   `3d` 구성 요소 하나, 재료별 E·ν·α, fixed·roller 지지, 아직 하중 없음
 - [직사각형 문서의 판과 쉘(`mechanics.plate2d`, `mechanics.shell3d`)](../packages/simcase/mechanics_shell.md):
   등방 Mindlin 판과 적층판, 평면·원통·구면의 등방·적층 쉘
+- [판과 쉘의 고유진동수와 좌굴(`mechanics.plate_modes2d`, `mechanics.plate_buckling2d`, `mechanics.shell_modes3d`, `mechanics.shell_buckling3d`)](../packages/simcase/mechanics_shell_modes.md):
+  가장 낮은 진동수, 또는 완전한 형상이 하중의 몇 배에서 좌굴하는지
 - [2D 다공성 매질(`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`)](../packages/simcase/porous2d.md):
   직사각형 또는 2d 구성 요소에서 정상·과도 다르시 유동과 준정적 Biot 압밀, 시간 표
 - [3D 골조(`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`)](../packages/simcase/frame3d.md):

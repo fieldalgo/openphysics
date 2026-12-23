@@ -82,6 +82,7 @@ DOCUMENTS = {
     "mechanics_shell": lambda: examples.EXAMPLES["plate_mindlin_square"],
     "topology2d": lambda: examples.EXAMPLES["topology_cantilever2d"],
     "homogenization": lambda: examples.EXAMPLES["homogenization_layer_stack"],
+    "mechanics_shell_modes": lambda: examples.EXAMPLES["plate_modes_square"],
     "em.modes2d": lambda: examples.EXAMPLES["soi_strip"],
     "topology3d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"

@@ -1,0 +1,52 @@
+{
+  "openphysics": "0.3",
+  "name": "Axial buckling of a closed aluminium cylinder",
+  "geometry": {
+    "length_unit": "mm",
+    "depth": null,
+    "domain": {
+      "xmin": 0,
+      "xmax": 200,
+      "ymin": -314.159265359,
+      "ymax": 314.159265359
+    }
+  },
+  "materials": {},
+  "mesh": {
+    "subdivision_count": [
+      8,
+      32
+    ]
+  },
+  "physics": {
+    "tube": {
+      "type": "mechanics.shell_buckling3d",
+      "surface": {
+        "type": "cylinder",
+        "radius": "100 mm"
+      },
+      "youngs_modulus": "70 GPa",
+      "poisson_ratio": 0.3,
+      "thickness": "5 mm",
+      "held": {
+        "left": [
+          "ux",
+          "uy",
+          "uz"
+        ],
+        "right": [
+          "uy",
+          "uz"
+        ]
+      },
+      "line_force_density": {
+        "right": [
+          "-1000 kN/m",
+          "0 kN/m",
+          "0 kN/m"
+        ]
+      },
+      "mode_count": 3
+    }
+  }
+}
