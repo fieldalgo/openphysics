@@ -1140,6 +1140,15 @@ def check_contact3d(document, mesh) -> None:
     contact_inputs(doc, mesh, built, route)
 
 
+def _contact_solve(doc, path, solve):
+    """``solve()``, with what galerkin says about the contact patches in the document's diagnostics."""
+    from ._contact_checks import solve_contact
+    from physmat.units import Diagnostic
+    solved, notes = solve_contact(solve, path, list(next(iter(doc.si["physics"].values()))["contact"]))
+    doc.diagnostics.extend(Diagnostic(*note) for note in notes)
+    return solved
+
+
 def _solve_contact(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.contact3d import ContactConvergenceError, solve_frictionless_contact_3d
     name, p = doc.sole_physics()
@@ -1153,7 +1162,9 @@ def _solve_contact(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     nonfinite = f"{path}: the contact solve is not finite; check youngs_modulus, the loads and the displacements"
     try:
-        solved = solve_frictionless_contact_3d(elastic, pairs)
+        solved = _contact_solve(doc, path, lambda: solve_frictionless_contact_3d(elastic, pairs))
+    except DocumentError:
+        raise
     except ContactConvergenceError as exc:
         _refuse(f"{path}.contact: the active set of the contact solve does not settle ({exc}); a body that slides "
                 "far or a surface much coarser than the other causes this: refine the mesh or move less",
@@ -1196,7 +1207,9 @@ def _solve_friction(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     nonfinite = f"{path}: the contact solve is not finite; check youngs_modulus, the loads and the displacements"
     try:
-        solved = solve_frictional_contact_3d(steps, friction_coefficient=mu)
+        solved = _contact_solve(doc, path, lambda: solve_frictional_contact_3d(steps, friction_coefficient=mu))
+    except DocumentError:
+        raise
     except ContactConvergenceError as exc:
         found = re.match(r"step (\d+)", str(exc))
         at = f" at load factor {factors[int(found.group(1))]:.12g}" if found else ""
