@@ -131,6 +131,7 @@ class Factored:
             row = sp.csr_matrix(condition[None, :])
             blocks = [[A, blocks[0][1], None], [blocks[1][0], None, row.T], [None, row, None]]
         self.shape, self.gauge = B.shape, mean is not None
+        self.correction = None                  # of the last accepted solution, see error()
         self.system = sp.bmat(blocks, format="csc")
         try:
             self.lu = (splu(self.system, permc_spec=ordering) if mean is None else
@@ -156,6 +157,22 @@ class Factored:
         end = velocities + pressures
         return x[:velocities], self.s * x[velocities:end], self.g * float(x[-1]) if self.gauge else 0.0
 
+    def error(self, defect=None):
+        """The estimated errors (velocity, pressure), computed minus exact, or None when there is no estimate.
+
+        ``defect`` None: of the solution ``solve`` accepted last, at no cost. Otherwise ``defect`` is (momentum,
+        continuity, mean pressure), what the terms at some (velocity, pressure) exceed the right-hand side by; of a
+        nonlinear flow these factors are of its last linearization, and the estimate includes what the iteration
+        left."""
+        if defect is None:
+            if self.correction is None:
+                return None
+            y = -self.correction
+        else:
+            momentum, continuity, mean = defect
+            y = self.lu.solve(np.concatenate([momentum, self.s * continuity, [self.g * mean] if self.gauge else []]))
+        velocities = self.shape[1]
+        return y[:velocities], self.s * y[velocities:velocities + self.shape[0]]
 
     def _uncertain(self, x, b, held):
         """Whether the velocity of ``x`` may be off by more than ``_VELOCITY_ERROR`` of the largest speed.
@@ -167,7 +184,8 @@ class Factored:
         n = self.shape[1]
         if not n:
             return False
-        error = float(np.max(np.abs(self.lu.solve(b - self.system @ x)[:n])))
+        self.correction = self.lu.solve(b - self.system @ x)
+        error = float(np.max(np.abs(self.correction[:n])))
         moving = 0.0 if held is None or not len(held) else float(np.max(np.abs(held)))
         speed = max(float(np.max(np.abs(x[:n]))), moving)
         if error <= _VELOCITY_ERROR * speed:
@@ -181,6 +199,11 @@ class Factored:
         return not speed <= _REST * np.finfo(float).eps * float(np.max(rounding))
 
 
-def solve(A, B, mean, momentum, continuity, aspect=1.0, ordering=None, refinement_steps=2, held=None):
-    """``Factored(A, B, mean, aspect, ordering).solve(momentum, continuity, held=held)``."""
-    return Factored(A, B, mean, aspect, ordering).solve(momentum, continuity, refinement_steps, held=held)
+def solve(A, B, mean, momentum, continuity, aspect=1.0, ordering=None, refinement_steps=2, held=None, keep=None):
+    """``Factored(A, B, mean, aspect, ordering).solve(momentum, continuity, held=held)``; the factors are appended to
+    the list ``keep``, if given."""
+    factors = Factored(A, B, mean, aspect, ordering)
+    solution = factors.solve(momentum, continuity, refinement_steps, held=held)
+    if keep is not None:
+        keep.append(factors)
+    return solution

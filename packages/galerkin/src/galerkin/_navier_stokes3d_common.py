@@ -78,17 +78,23 @@ class System:
         """N(u): entries int rho N_a N_b du_i/dx_j at row (a, i), column (b, j)."""
         return self._blocks(u, newton=True)
 
+    #: the factors of the last direct ``solve``, released before the next computes its own, and what the state of
+    #: the last ``residual`` leaves of the equations
+    factors, defect, keep_factors = (), None, False
+
     def solve(self, matrix, rhs):
         """Velocity (with the prescribed values), pressure and multiplier of [[matrix, B^T], [B, 0]] x = [rhs, 0]."""
         setup, problem = self.setup, self.problem
         u, free = setup.u.copy(), setup.free
         B = problem.B
+        self.factors = []
         if self.aspect is None:
             self.aspect = _saddle_point.thinness(B, [slice(c, None, 3) for c in range(3)])
         u[free], pressure, multiplier = _saddle_point.solve(matrix[free][:, free], B[:, free],
                                                             problem.mean if setup.enclosed else None,
                                                             (rhs - matrix @ u)[free], -(B @ u), self.aspect, _ORDERING,
-                                                            _REFINEMENT_STEPS, held=u)
+                                                            _REFINEMENT_STEPS, held=u,
+                                                            keep=self.factors if self.keep_factors else None)
         return u, pressure, multiplier
 
     def residual(self, u, pressure, multiplier):
@@ -105,6 +111,7 @@ class System:
         if gauge:
             parts.append(np.array([problem.mean @ pressure]))
             scales.append(np.array([problem.mean @ np.abs(pressure)]))
+        self.defect = (parts[0], parts[1], float(parts[2][0]) if gauge else 0.0)
         return _flow_residual.normalized(parts, scales)
 
 

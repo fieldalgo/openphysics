@@ -115,6 +115,7 @@ tighter tolerance they agree to rounding.
 | `yielded` | `(T, 36)` bool or `None` | `equivalent_stress > tau_y` where the law has a yield stress, `True` elsewhere; `None` when no law has one |
 | `volumetric_flow_rate_per_depth`, `wall_shear_stress` | dicts | as `StokesResult`; the wall viscosity is taken at the edge midpoint from the owning triangle |
 | `viscous_dissipation_per_depth` | float | W/m, `int mu gamma^2` |
+| `pressure_error_estimate` | (N,) | Pa, the estimated error of `pressure` ([error of the pressure](stokes.md#error-of-the-pressure)); `None` when `initial_velocity` was already the solution |
 | `newton_residuals`, `iteration_count`, `continuation` | | the residual after every Newton step, their number, the stages solved (`("target",)` without continuation) |
 
 The yielded map depends on the regularization: with Papanastasiou's law the fluid is never rigid, and the map
