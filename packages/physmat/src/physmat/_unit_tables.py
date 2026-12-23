@@ -41,6 +41,7 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import math
 import re
 from fractions import Fraction
 from importlib import resources
@@ -62,7 +63,13 @@ QUANTITY_FIELDS = {"dimension", "unit", "menu", "kind", "rank", "complex", "doma
 DOMAIN_KEYS = {"min", "min_exclusive", "max", "max_exclusive"}
 BAND_KEYS = {"abs_range", "range", "abs_min", "when_unit"}
 OUTPUT_PLACES = ("api", "result")
-# An exponent is an integer or a half-integer in parentheses (m^(1/2), output-only units).
+#: the quantities whose menus may hold a half-integer power of a symbol with another factor than 1 (psi in^(1/2),
+#: N/mm^(3/2)): the stress intensity of fracture mechanics, whose data are published in such units. Its square root is
+#: irrational and kept to ``ROOT_DIGITS`` digits, as pi is; every other factor of the registry is an exact ratio
+ROOT_QUANTITIES = ("stress_intensity_factor", "reference_stress_intensity_range", "threshold_stress_intensity_range",
+                   "fracture_toughness")
+ROOT_DIGITS = 40
+# An exponent is an integer or a half-integer in parentheses (m^(1/2)).
 FACTOR_RE = re.compile(r"(?P<sym>[A-Za-z%]+|[0-9]+)(?:\^(?:(?P<exp>-?[0-9]+)|\((?P<half>-?[0-9]+/2)\)))?")
 # Prefixes tried on one factor of an input-menu compound ("c" on the metre only), and the bases left alone.
 VARIANT_PREFIXES = ("", "p", "n", "u", "m", "k", "M", "G")
@@ -140,10 +147,27 @@ def fmt(f: tuple[str, int | Fraction], sign: int = 1) -> str:
     return sym if exp == 1 else f"{sym}^{exp}"
 
 
-def _power(base: Fraction, exp: int | Fraction) -> Fraction:
-    """Exact base**exp; a half-integer power only of a factor of 1 (m^(1/2), not mm^(1/2))."""
+def square_root(value: Fraction) -> Fraction:
+    """The square root of a positive ratio cut off after at least ``ROOT_DIGITS`` significant digits; an exact root is
+    exact."""
+    top, bottom = math.isqrt(value.numerator), math.isqrt(value.denominator)
+    if top ** 2 == value.numerator and bottom ** 2 == value.denominator:
+        return Fraction(top, bottom)
+    places = 0
+    while True:
+        root = math.isqrt(value.numerator * 100 ** places // value.denominator)
+        if root >= 10 ** (ROOT_DIGITS - 1):
+            return Fraction(root, 10 ** places)
+        places += 1
+
+
+def _power(base: Fraction, exp: int | Fraction, roots: bool = False) -> Fraction:
+    """Exact base**exp; a half-integer power only of a factor of 1 (m^(1/2), not mm^(1/2)), or with ``roots`` to
+    ``ROOT_DIGITS`` digits."""
     if isinstance(exp, int) or exp.denominator == 1:
         return base ** int(exp)
+    if roots:
+        return square_root(base ** int(2 * exp))
     if base != 1:
         raise ValueError(f"a half-integer power of the factor {base} is not exact")
     return Fraction(1)
@@ -209,7 +233,7 @@ def unit_name(num: list, den: list, symbols: dict) -> str:
     return f"{head} per {tail}" if head else f"per {tail}"
 
 
-def unit_record(num: list, den: list, symbols: dict, pi: Fraction, order: list) -> dict:
+def unit_record(num: list, den: list, symbols: dict, pi: Fraction, order: list, roots: bool = False) -> dict:
     dimension, factor, angle = {}, Fraction(1), 0
     for sign, group in ((1, num), (-1, den)):
         for sym, exp in group:
@@ -218,7 +242,7 @@ def unit_record(num: list, den: list, symbols: dict, pi: Fraction, order: list) 
                 continue
             s = symbols[sym]
             dimension = dim_add(dimension, s["dimension"], sign * exp)
-            factor *= _power(factor_of(s["factor"], pi), sign * exp)
+            factor *= _power(factor_of(s["factor"], pi), sign * exp, roots)
             angle += sign * exp * s.get("angle", 0)
     if Fraction(angle).denominator != 1:
         raise ValueError(f"unit {render(num, den)!r} has a fractional angle exponent")
@@ -279,7 +303,10 @@ def build(src: dict) -> dict:
     canon = sorted({e["unit"] for e in quantities.values()} | {u for e in quantities.values() for u in e["menu"]}
                    | set(symbols))
     parsed = {u: parse_canonical(u, symbols) for u in canon}
-    units = {u: unit_record(*parsed[u], symbols, pi, order) for u in canon}
+    # a root is taken only for a unit on the menus of ROOT_QUANTITIES and on no other
+    others = {u for name, e in quantities.items() if name not in ROOT_QUANTITIES for u in (e["unit"], *e["menu"])}
+    rooted = {u for name in ROOT_QUANTITIES if name in quantities for u in quantities[name]["menu"]} - others
+    units = {u: unit_record(*parsed[u], symbols, pi, order, u in rooted) for u in canon}
 
     spellings: dict[str, str] = {}
     for u in canon:
@@ -326,6 +353,11 @@ def build(src: dict) -> dict:
         if "^" in s and "^(" not in s:
             refuse(s.replace("^", ""), {"code": "E-UNIT-NOT-ACCEPTED", "fix": u,
                                         "reading": f"{u} written without ^"})
+    for s, u in sorted(spellings.items()):                 # sqrt(m) or m^0.5 for m^(1/2): fix writes ^(1/2)
+        if u in rooted or any(u in quantities[name]["menu"] for name in ROOT_QUANTITIES if name in quantities):
+            for text in _other_roots(s):
+                refuse(text, {"code": "E-UNIT-NOT-ACCEPTED", "fix": u,
+                              "reading": f"{u} with its half power written another way"})
     for text in sorted(_ambiguous_forms(parsed)):
         refuse(text, _ambiguity(text, symbols, spellings))
     for text in sorted(src["run_together"]):
@@ -349,6 +381,18 @@ def build(src: dict) -> dict:
 
     return {"format": FORMAT, "note": NOTE, "units": units, "spellings": spellings, "refused": refused,
             "names": _names(src), "name_overrides": _name_overrides(src), "display_groups": _display_groups(src)}
+
+
+def _other_roots(spelling: str) -> list[str]:
+    """A spelling with a half power, written in the ways it is not read: m^0.5, m^1/2, sqrt(m) and a root sign."""
+    half = r"([A-Za-z]+)\^\((-?[0-9]+)/2\)"
+    if not re.search(half, spelling):
+        return []
+    out = [re.sub(half, lambda m: f"{m[1]}^{int(m[2]) / 2:g}", spelling), re.sub(half, r"\1^\2/2", spelling)]
+    if "^(1/2)" in spelling:
+        sign = re.sub(half, "\u221a\\1", spelling)
+        out += [re.sub(half, r"sqrt(\1)", spelling), sign, re.sub("[ *]\u221a", "\u221a", sign)]
+    return _unique(out)
 
 
 def _ambiguous_forms(parsed: dict) -> set[str]:
@@ -436,7 +480,7 @@ def _case_lookalikes(num: list, den: list, known: dict, pi: Fraction, order: lis
         return []
     out = []
     for i, (sym, exp) in enumerate(factors):
-        if len(sym) < 2 or sym[0] not in "mM":
+        if len(sym) < 2 or sym[0] not in "mM" or not isinstance(exp, int):
             continue
         other = sym[0].swapcase() + sym[1:]
         if other not in known:
@@ -447,7 +491,8 @@ def _case_lookalikes(num: list, den: list, known: dict, pi: Fraction, order: lis
 
 def _substituted(num: list, den: list, i: int, other: str, known: dict, pi: Fraction,
                  order: list) -> tuple[str, dict]:
-    """Text and refusal entry of a compound with factor ``i`` written as the symbol ``other``."""
+    """Text and refusal entry of a compound with factor ``i`` written as the symbol ``other`` (its size is only told,
+    so a root of it is taken for any unit)."""
     swapped = [(other, e) if j == i else (s, e) for j, (s, e) in enumerate(num + den)]
     n, d = swapped[:len(num)], swapped[len(num):]
     dimension, factor, angle = {}, Fraction(1), 0
@@ -455,10 +500,11 @@ def _substituted(num: list, den: list, i: int, other: str, known: dict, pi: Frac
         for s, e in group:
             k = known[s]
             dimension = dim_add(dimension, k["dimension"], sign * e)
-            factor *= factor_of(k["factor"], pi) ** (sign * e)
+            factor *= _power(factor_of(k["factor"], pi), sign * e, roots=True)
             angle += sign * e * k.get("angle", 0)
     return render(n, d), {"code": "E-UNIT-NOT-ACCEPTED", "reading": unit_name(n, d, known),
-                          "dimension": dim_sorted(dimension, order), "factor": str(factor), "angle": angle}
+                          "dimension": _json_dim(dim_sorted(dimension, order)), "factor": str(factor),
+                          "angle": int(angle)}
 
 
 def _prefix_variants(num: list, den: list, known: dict, prefixes: dict, prefixable: list, pi: Fraction,
@@ -466,8 +512,7 @@ def _prefix_variants(num: list, den: list, known: dict, prefixes: dict, prefixab
     """An input-menu compound with one factor in another common prefix (MW/m^3 for W/m^3,
     mW/(m^2 K) for W/(m^2 K), V/cm for V/m), so that it is refused naming its reading."""
     factors = num + den
-    if (not den and len(num) == 1 and num[0][1] == 1) or any(
-            sym.isdigit() or not isinstance(e, int) for sym, e in factors):
+    if (not den and len(num) == 1 and num[0][1] == 1) or any(sym.isdigit() for sym, _ in factors):
         return []                                          # a bare symbol: its prefixes are refused above
 
     def split(sym: str) -> tuple[str, str]:                # (prefix, base) of a prefixed symbol
