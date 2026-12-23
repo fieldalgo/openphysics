@@ -36,7 +36,11 @@ This is `examples/simcase/phase_field_edge_crack.json`. A 1 × 2 mm plate with a
 apart. The `segment` feature along y = 0 puts mesh edges on the crack line. The mesh is uniform at 0.04 mm, its
 longest edge 0.45 l, so the damage band is resolved wherever the crack runs and the run gives no warning (4,096
 triangles, about 10 s on one thread). At factors 0.4 and 0.8 the crack stays put (the top reaction 162 and 304
-kN/m). At 1.6 it runs through the ligament, and the top reaction falls to 6.8 kN/m.
+kN/m). At 1.6 it runs through the ligament, and the top reaction falls to 6.8 kN/m. The length scale acts as a
+material constant, not a mesh setting: the stiffness before the crack runs and the largest load the plate
+carries change with l. With l = 0.06 mm (the example before 2026-12-23) the top reaction at factor 0.8 was 347
+kN/m, against 304 kN/m at l = 0.1 mm; choose l for the material (with Gc it sets the strength) and then the
+mesh for l.
 
 ```python
 from simcase import Document, run
