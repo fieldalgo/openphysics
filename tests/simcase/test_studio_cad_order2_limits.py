@@ -5,7 +5,9 @@ after meshing, the order 2 memory model against the runs it was fitted to
 (data/cad_memory_calibration_p2.json), and the estimate route's order 2 counts. Order 1 is unchanged: its
 kinds, slopes and refusals are those of version 12.
 """
+import base64
 import copy
+import io
 import json
 import math
 import sys
@@ -289,3 +291,109 @@ def test_without_pyamg_the_status_says_not_installed(monkeypatch):
     monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a: None if name == "pyamg" else real(name, *a))
     assert simcase.amg_status() == dict(available=False, installed=False, reason=None)
     assert simcase.amg_available() is False
+
+
+class StoppedChild:
+    """A solve child that answers at once with the memory watchdog's refusal, as one stopped at the limit does."""
+
+    def __init__(self, limit_mb):
+        from simcase.studio import cad_memory
+        self.line = (json.dumps(cad_memory.refusal(limit_mb, 1234.5, "rss_watchdog")) + "\n").encode()
+        self.stdout, self.stdin = io.BytesIO(self.line), io.BytesIO()
+        self.returncode, self.args = 0, ["stopped"]
+
+    def communicate(self, data=None, timeout=None):
+        return self.line, b""
+
+    def wait(self, timeout=None):
+        return 0
+
+    def kill(self):
+        pass
+
+
+def stop_first_solve(monkeypatch):
+    """The run's first solve child is stopped at the memory limit; the referee and any later child are real."""
+    from simcase.studio import cad_memory
+    real, solves = cad_memory.popen, []
+
+    def popen(args, limit_mb, **kwargs):
+        if args[-1] in ("simcase.studio.cad_study", "simcase.studio.cad_runs"):
+            solves.append(args[-1])
+            if len(solves) == 1:
+                return StoppedChild(limit_mb)
+        return real(args, limit_mb, **kwargs)
+    monkeypatch.setattr(cad_memory, "popen", popen)
+    return solves
+
+
+def displacement(record):
+    return np.frombuffer(base64.b64decode(record["field"]["displacement_m"]), dtype="<f8")
+
+
+def test_a_solve_stopped_at_the_memory_limit_is_solved_again_without_factoring(native, monkeypatch):
+    """Section 15.4: the bimetal cantilever at h 2 mm (18,759 unknowns), its first solve stopped at the limit, is solved
+    once more on the same mesh with the factorization forbidden; the record's solver says so (section 15.5)."""
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    doc = bimetal_cantilever(2.0)
+    plain = cad_study.run(doc, "study99", 2.0, None, jobs=Jobs())
+    assert plain["ok"] and "memory_stop" not in plain["record"]["solver"], plain
+    solves = stop_first_solve(monkeypatch)
+    again = cad_study.run(doc, "study99", 2.0, None, jobs=Jobs())
+    assert again["ok"], again
+    assert solves == ["simcase.studio.cad_study"] * 2
+    solver = again["record"]["solver"]
+    assert solver["memory_stop"] == dict(limit_mb=8192, peak_mb=1234.5, mechanism="rss_watchdog")
+    assert solver["factorized"] is False and solver["iterations"] > 0
+    u, ref = displacement(again["record"]), displacement(plain["record"])
+    assert np.abs(u - ref).max() <= 1e-8 * np.abs(ref).max()
+
+
+def test_with_too_little_time_left_the_first_memory_stop_stands_and_says_why(native, monkeypatch):
+    from simcase.studio import cad_structure_p2
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    monkeypatch.setattr(cad_structure_p2, "RETRY_MIN_S", 10 ** 6)
+    solves = stop_first_solve(monkeypatch)
+    out = cad_study.run(bimetal_cantilever(2.0), "study99", 2.0, None, jobs=Jobs())
+    assert out["code"] == "CAD_RESULT_LIMIT" and out["params"]["reason"] == "memory", out
+    assert "It was not solved again with the iteration alone: only" in out["refused"]
+    assert solves == ["simcase.studio.cad_study"]
+
+
+def test_the_job_route_solves_again_after_a_memory_stop(native, monkeypatch):
+    import time
+    from simcase.studio import cad_runs
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    solves = stop_first_solve(monkeypatch)
+    class Slots(Jobs):
+        def child_running(self):
+            return False
+    runs = cad_runs.CadRuns(Slots())
+    started = runs.start(bimetal_cantilever(2.0), "study99", 2.0)
+    assert started["ok"], started
+    end = time.monotonic() + 600
+    while time.monotonic() < end:
+        status = runs.status(started["run"])
+        if status["status"] in ("done", "refused", "cancelled"):
+            break
+        time.sleep(0.1)
+    assert status["status"] == "done", status
+    assert solves == ["simcase.studio.cad_runs"] * 2
+    assert status["record"]["solver"]["memory_stop"]["mechanism"] == "rss_watchdog"
+    assert status["record"]["solver"]["factorized"] is False
+
+
+def test_only_an_order_2_structural_memory_stop_is_solved_again():
+    from simcase.studio import cad_memory, cad_structure_p2
+    stop = cad_memory.refusal(8192, 900.0, "rss_watchdog")
+    order2 = dict(kind="structural", study=dict(kind="structural", element_order=2))
+    assert cad_structure_p2.retry_after_memory_stop(stop, order2)
+    assert cad_structure_p2.retry_after_memory_stop(stop, dict(order2, kind="thermo_structural"))
+    assert not cad_structure_p2.retry_after_memory_stop(stop, dict(kind="structural", study=dict(kind="structural")))
+    assert not cad_structure_p2.retry_after_memory_stop(stop, dict(order2, **{cad_structure_p2.RETRY_KEY: True}))
+    assert not cad_structure_p2.retry_after_memory_stop(stop, dict(kind="steady_heat", study=dict(kind="steady_heat",
+                                                                                                    element_order=2)))
+    other = dict(ok=False, code="CAD_STRUCTURE", params=dict(reason="unsolved"), refused="x")
+    assert not cad_structure_p2.retry_after_memory_stop(other, order2)
+    assert cad_structure_p2.with_memory_stop(dict(other), stop) == other
+    assert cad_structure_p2.with_memory_stop(dict(solver=None), stop) == dict(solver=None)

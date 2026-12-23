@@ -190,8 +190,12 @@ def solve(lifted, el, temperature=None):
     # the rigid-motion check is order 1's, on the vertices. Section 15.4: as at order 1, an iteration that is not
     # accepted falls back to a factorization, but only where the factorization's memory fits the run's limit
     # (cad_fill.check: the compact bound, else the referee); otherwise the iteration alone solves
-    from . import cad_fill
-    lifted.factor_check = cad_fill.check(lifted, prescribed)
+    from . import cad_fill, cad_limits
+    if getattr(lifted, "factorization_forbidden", False):
+        # the run's first solve was stopped at the memory limit (retry_after_memory_stop): the iteration alone
+        lifted.factor_check = dict(fits=False, factor_mb=cad_limits.factor_mb_p2(lifted.unknowns), method="memory_stop")
+    else:
+        lifted.factor_check = cad_fill.check(lifted, prescribed)
     solution, version = solve_linear_elastic3d_p2(
         lifted.q, mesh.galerkin, el.prescribed, prescribed, youngs_modulus=E, poisson_ratio=dict(el.nu),
         traction=el.traction, direct_fallback=lifted.factor_check["fits"], preconditioner=preconditioner(), **thermal)
@@ -276,6 +280,7 @@ def run(mesh, inputs, el, report, kept):
     from . import cad_study as study_runs
     from .cad_structure import _elastic_refusal, _maps
     lifted = Lifted(mesh)
+    lifted.factorization_forbidden = bool(inputs.get(RETRY_KEY))
     values, temperature = {}, None
     if inputs["kind"] == "thermo_structural":
         report("heat")
@@ -306,6 +311,45 @@ def preconditioner():
     """The order 2 iteration's preconditioner (section 15.4): AMG where PyAMG is installed, else the diagonal."""
     from simcase import amg_available
     return "amg" if amg_available() else "diagonal"
+
+
+#: the solve child's inputs key that forbids the factorization: the run's second solve after a memory stop
+RETRY_KEY = "factorization_forbidden"
+#: s of the run's time that must remain for that second solve; with less, the first refusal stands and says why
+RETRY_MIN_S = 120
+
+
+def retry_after_memory_stop(answer, inputs):
+    """Whether ``answer`` (a solve child's answer) is a memory stop (CAD_RESULT_LIMIT ``memory``) of an order 2
+    structural run whose factorization was not already forbidden: such a run is solved once more with the
+    iteration alone (section 15.4). A factorization the guard (cad_fill) let start can still outgrow the limit on
+    a shape that was never measured."""
+    return (isinstance(answer, dict) and answer.get("code") == "CAD_RESULT_LIMIT"
+            and (answer.get("params") or {}).get("reason") == "memory" and not inputs.get(RETRY_KEY)
+            and inputs.get("kind") in ("structural", "thermo_structural") and element_order(inputs["study"]) == 2)
+
+
+def memory_stop(refusal):
+    """The record's ``solver.memory_stop`` (section 15.5) from the first solve's memory refusal:
+    ``{limit_mb, peak_mb, mechanism}``."""
+    params = refusal.get("params") or {}
+    return dict(limit_mb=params.get("limit"), peak_mb=params.get("peak_mb"), mechanism=params.get("mechanism"))
+
+
+def with_memory_stop(answer, refusal):
+    """``answer`` (the second solve's) with ``solver.memory_stop`` added when it is a result that reports its solve
+    path (a path of null, nothing iterated, has nothing to add it to)."""
+    if "refused" not in answer and isinstance(answer.get("solver"), dict):
+        answer["solver"] = dict(answer["solver"], memory_stop=memory_stop(refusal))
+    return answer
+
+
+def without_retry(refusal, remaining_s):
+    """The first solve's memory refusal, saying why it was not solved again: too little of the run's time left."""
+    out = dict(refusal)
+    out["refused"] = (refusal.get("refused", "") + f" It was not solved again with the iteration alone: only "
+                      f"{max(0, int(remaining_s))} s of the run's time remained.")
+    return out
 
 
 def factor_fits(unknowns):
