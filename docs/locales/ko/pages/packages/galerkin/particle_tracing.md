@@ -53,6 +53,9 @@ paths.status, paths.wall_tag, paths.end_time                     # stopped at x1
 
 `time`은 출력 시각이고 구간마다 `steps_per_interval`개의 같은 단계로 나눕니다. 결과의 `step_resolution`으로 단계가 충분히
 고운지 봅니다. 전하는 한 단계의 최대 회전각 |q| B dt/m(1보다 훨씬 작아야 함), 항력은 이완 시간당 최소 단계 수입니다.
+`step_velocity_change`는 한 단계의 최대 |q| E dt/m(m/s, 항력은 0)이며, 공간에서 변하는 장에서는 속력보다 훨씬 작게
+하십시오. 풀이는 둘 다 검사하지 않습니다. 균일한 B에서 끝점은 한 바퀴에 회전 반지름의 0.5 %(0.1 rad), 12 %(0.5 rad)만큼
+어긋나고, 오차는 단계의 제곱으로 줄어듭니다.
 
 ## 벽과 끝 상태
 
