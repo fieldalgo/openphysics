@@ -257,7 +257,7 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
   box.append(p);
  }
  const bodies=bodyRows(record),energy=bodies.some(b=>Number.isFinite(b.strain_energy_j));
- // version 16 section 17.5: on curved edges each body also has its largest von Mises read at the nodes, and where
+ // version 16 section 17.4: on curved edges each body also has its largest von Mises read at the nodes, and where
  const nodal=bodies.some(b=>Number.isFinite(b.max_von_mises_nodal_pa));
  const at=p=>Array.isArray(p)?`(${p.map(x=>g(x)).join(', ')}) mm`:'';
  box.append(table(word('Bodies','바디'),[word('Body','바디'),word('Largest displacement','최대 변위'),nodal?word('Largest von Mises (element mean)','최대 폰 미제스(요소 평균)'):word('Largest von Mises','최대 폰 미제스'),
