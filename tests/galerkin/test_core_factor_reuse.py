@@ -4,7 +4,7 @@ import pytest
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
-from galerkin.core.factor_reuse import KeptFactor
+from galerkin.core.factor_reuse import KeptFactor, factor_bytes
 
 
 def _matrix(scale=1.0):
@@ -94,3 +94,13 @@ def test_release_drops_the_kept_factor():
     kept.release()
     kept(_matrix())
     assert counting.calls == 2
+
+
+def test_a_factor_above_the_keep_limit_is_not_kept():
+    counting = _Counting()
+    kept = KeptFactor(counting, keep_limit=0)
+    first = kept(_matrix())
+    second = kept(_matrix())
+    assert second is not first and counting.calls == 2 and kept._lu is None
+    roomy = KeptFactor(_Counting(), keep_limit=10 * factor_bytes(first, np.float64))
+    assert roomy(_matrix()) is roomy(_matrix())

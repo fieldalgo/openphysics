@@ -16,6 +16,10 @@ same way. So the answers are bitwise those of factoring every time.
 Otherwise it releases the kept factor **before** it factors the new matrix, so the two are never alive together.
 A factor that raises is not kept, and the same matrix then raises again. One instance holds at most one factor; it
 is meant to live for one public call (a Newton loop or load path), never across calls.
+
+``keep_limit`` (bytes, optional) bounds what is kept: a factor whose estimated size is above it is returned but not
+kept, so it is freed once the caller drops it, as without this class. The estimate is SuperLU's count of stored
+entries times the value size plus a 4-byte index. Answers are the same on either side of the bound.
 """
 import numpy as np
 import scipy.sparse as sp
@@ -24,8 +28,9 @@ import scipy.sparse as sp
 class KeptFactor:
     """The factor of the last matrix, reused while the next matrix is bitwise the same."""
 
-    def __init__(self, factor):
+    def __init__(self, factor, keep_limit=None):
         self._factor = factor
+        self._limit = keep_limit
         self._key = None
         self._lu = None
 
@@ -36,6 +41,8 @@ class KeptFactor:
             return self._lu
         self._key = self._lu = None                     # release the old factor first
         lu = self._factor(matrix)
+        if self._limit is not None and factor_bytes(lu, matrix.dtype) > self._limit:
+            return lu                                   # too large to keep: freed when the caller drops it
         self._key = (key[0], key[1], key[2].copy(), key[3].copy(), key[4].copy())
         self._lu = lu
         return lu
@@ -43,6 +50,11 @@ class KeptFactor:
     def release(self):
         """Drop the kept factor and matrix."""
         self._key = self._lu = None
+
+
+def factor_bytes(lu, dtype):
+    """Estimated memory of a SuperLU factor: its stored entries times (value size + a 4-byte index)."""
+    return int(lu.nnz) * (np.dtype(dtype).itemsize + 4)
 
 
 def _same(a, b):
