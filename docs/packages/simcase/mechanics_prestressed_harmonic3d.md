@@ -118,7 +118,7 @@ layout; read `fields.npz`.
 
 Fixed before implementation (2026-12-23), in `tests/simcase/test_mechanics_prestressed_harmonic3d.py` and
 `tests/simcase/test_crosscheck_skfem_prestressed_harmonic3d_documents.py`. Measured on Linux, Python 3.12, one OpenBLAS
-thread. All are met.
+thread. All but PH5 are met.
 
 | Check | Case | Threshold | Measured |
 |---|---|---|---|
@@ -126,7 +126,7 @@ thread. All are met.
 | PH2 | A bar of L/b = 20, ν = 0, held at both ends under an axial load of 2, −0.5 and −0.9 times the buckling force, shaken by an even body force with mass damping, ten-node tetrahedra of b/2, at 0, 0.5, 0.9, 1.1 and 2 times the first frequency: the middle against a clamped Timoshenko beam | amplitude ≤ 2 %, phase ≤ 2° | ≤ 1.2 %, ≤ 0.25° |
 | PH3 | The same at b, b/2, b/4, amplitude | falling, finest ≤ 2 % | at most 17 %, 1.2 %, 0.12 % |
 | PH4 | A zero static load, `element_order: 1`, against `mechanics.harmonic3d` | ≤ 1e-10 | 3.3e-14 |
-| PH5 | 0 Hz at 0.9 of the buckling load, a 100 mm cantilever, against the static deflection of K + K_σ solved in the test | ≤ 1e-9 | ≤ 1.7e-10 |
+| PH5 | 0 Hz at 0.9 of the buckling load, a 200 mm cantilever, against the static deflection of K + K_σ solved in extended precision | ≤ 1e-9 | **not met**: 5.4e-10, 7.8e-10, 1.2e-9 and 1.7e-9 with four BLAS kernels |
 | PH6 | Work of the harmonic load over a cycle against the energy that both dampings take, both element orders | ≤ 1e-9 | 1.8e-13 |
 | PH7 | The document of PH1 with every load and both dampings against scikit-fem 12.0.2 on the saved mesh, 0, 2 and 9 kHz, both element orders: displacement and reactions | ≤ 1e-8 | 1.1e-12 |
 | PH8 | No damping, at the frequency of a `mechanics.prestressed_modes3d` document | refused, or at least 100 times the response 0.1 % beside it | refused |
@@ -135,11 +135,12 @@ thread. All are met.
 | PH11 | Existing modes, harmonic, spectrum, random vibration and rotating documents before and after the change, compared once by hand; no test repeats it | every array identical | identical |
 | PH12 | Damping ratio 0.5 %, a sweep of ±3 % in steps of 0.1 % around the first frequency of the modes document, at 2, 0 and −0.5 times the buckling force | one peak within 0.1 %, and none at the unloaded frequency | on the frequency |
 
-PH4 to PH6 check consistency, not accuracy. PH5 first ran on a 200 mm bar and failed there at
-2.2e-9. So slender a bar so close to buckling is at the limit of double precision: against a solution in extended
-precision, the engine is off by 5.4e-10 to 1.7e-9 and plain solves written in the test by 2e-10 to 7e-9, depending on the
-BLAS kernel. After that result the bar was halved and the test's own solution refined in extended precision; the threshold
-and the engine were not changed. The 200 mm bar stays above 1e-9 on two of the four kernels tried.
+PH4 to PH6 check consistency, not accuracy.
+
+**PH5.** So slender a bar so close to buckling is at the limit of double precision: plain solves written in the test are off
+by 2e-10 to 7e-9 in the same comparison, also depending on the kernel. After that result the test was given a 100 mm bar,
+where the difference is at most 1.7e-10 with the same four kernels. That case was chosen after the result and does not count
+as the registered one. The threshold and the engine were not changed.
 
 Sixteen deliberate mistakes were tried, among them the two sets of loads swapped, the stress stiffness left out or reversed,
 β applied to it, the sign of the damping, the static supports ignored, reactions without damping and frequencies in another
