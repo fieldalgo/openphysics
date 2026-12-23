@@ -99,8 +99,13 @@ def _least(p):
     det = _det((p.swapaxes(1, 2) @ derivatives.transpose(1, 0, 2).reshape(10, -1)).reshape(len(p), 3, -1, 3).swapaxes(1, 2))
     straight = _det((p[:, 1:4] - p[:, :1]).swapaxes(-1, -2))
     scale = np.where(straight > 0, straight, np.inf)
+    # term by term, not ``det @ to_bernstein.T``: a matrix product may round an element's row differently with other
+    # elements beside it, and _settle compares what it finds for a few with what is found for all
+    bernstein = det[:, :1] * to_bernstein[:, 0]
+    for k in range(1, det.shape[1]):
+        bernstein += det[:, k, None] * to_bernstein[:, k]
     return (np.where(straight > 0, det.min(axis=1) / scale, -np.inf),
-            np.where(straight > 0, (det @ to_bernstein.T).min(axis=1) / scale, -np.inf))
+            np.where(straight > 0, bernstein.min(axis=1) / scale, -np.inf))
 
 
 def _folded_triangles(nodes, triangles, middle):
