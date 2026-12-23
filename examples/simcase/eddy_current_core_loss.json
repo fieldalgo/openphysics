@@ -1,0 +1,50 @@
+{
+  "openphysics": "0.3",
+  "name": "Two busbars under a laminated core, copper and core loss at 400 Hz",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "section": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": "50 mm",
+        "domain": {"xmin": -20, "xmax": 20, "ymin": -15, "ymax": 20},
+        "background": {"material": "air"},
+        "features": [
+          {"name": "a", "type": "rect", "x": -6, "y": -2, "w": 4, "h": 4, "material": "copper"},
+          {"name": "b", "type": "rect", "x": 2, "y": -2, "w": 4, "h": 4, "material": "copper"},
+          {"name": "core", "type": "rect", "x": -10, "y": 3, "w": 20, "h": 5, "material": "laminated"}
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {},
+    "copper": {"electrical_conductivity": "5.8e7 S/m"},
+    "laminated": {"relative_permeability": 1000}
+  },
+  "physics": {
+    "field": {
+      "type": "em.eddy_current2d",
+      "frequency": "400 Hz",
+      "conductors": {
+        "a": {"region": "a", "current": "200 A"},
+        "b": {"region": "b", "current": "-200 A"}
+      },
+      "prescribed_magnetic_vector_potential": {"left": "0 Wb/m", "right": "0 Wb/m", "bottom": "0 Wb/m", "top": "0 Wb/m"},
+      "core_loss": {
+        "regions": {
+          "core": {
+            "law": "steinmetz",
+            "reference_core_loss_density": "1e4 W/m^3",
+            "reference_frequency": "50 Hz",
+            "reference_magnetic_flux_density": "1 T",
+            "frequency_exponent": 1.4,
+            "flux_density_exponent": 2.0
+          }
+        }
+      }
+    }
+  },
+  "mesh": {"element_size": "1 mm"}
+}
