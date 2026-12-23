@@ -158,10 +158,12 @@ class Plc:
 
     def tag_areas(self):
         """The area in mm² of each tag's facets."""
-        out = {}
+        p = self.points[np.concatenate(self.triangles)]                    # all at once: most facets are one triangle
+        each = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+        out, start = {}, 0
         for tag, tri in zip(self.tags, self.triangles):
-            p = self.points[tri]
-            out[tag] = out.get(tag, 0.0) + 0.5 * float(np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1).sum())
+            out[tag] = out.get(tag, 0.0) + 0.5 * float(each[start] if len(tri) == 1 else each[start:start + len(tri)].sum())
+            start += len(tri)
         return out
 
     def body_triangles(self, body):
@@ -746,6 +748,17 @@ def _exact_area(solid, tag):
     return sum(areas)
 
 
+#: the most threads a mesh takes; the mesh is the same for any number
+MESH_THREADS = 4
+
+
+def mesh_threads():
+    """The mesher's threads: the processors this process may use, at most MESH_THREADS. Studio runs one mesh or solve at a
+    time (mesh3d_jobs.claim_slot), so they are not wanted elsewhere."""
+    usable = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    return min(MESH_THREADS, usable)
+
+
 def build(solid, doc, settings):
     """Mesh a worker PLC (cad_document_v6.md section 8): every body a region seeded inside it, the
     size field of ``doc`` with ``settings["h_mm"]``, curved facets locked; then the checks after
@@ -773,7 +786,7 @@ def build(solid, doc, settings):
                                   region_points=[(seeds[b], b) for b in plc.bodies] + [(p, None) for p in plc.holes],
                                   locked_facets=plc.locked or None, h_field=sizes.field_mm(),
                                   quality=settings["quality"], alpha=settings["alpha"],
-                                  max_points=point_cap(DEFAULT_ELEMENT_COUNT_LIMIT))
+                                  max_points=point_cap(DEFAULT_ELEMENT_COUNT_LIMIT), threads=mesh_threads())
     except ValueError as exc:
         kind = type(exc).__name__
         if kind == "RefineError" and not str(exc).startswith("refinement:"):
