@@ -934,15 +934,17 @@ class ElasticEquilibrium:
         """``correction_sizes`` of a step of the free unknowns. Displacements are measured from the reference
         translation where there is one, but not below its rounding."""
         linear = getattr(self.mesh, "linear_mesh", self.mesh)
-        gradients, volumes = ((self.gradients, self.volumes) if linear is self.mesh
-                              else (self.bulk.gradients, self.bulk.volumes))
         if self._similar is None:
+            # the straight elements with the same vertices: strains are compared, not integrated
+            self._straight = (self.gradients, self.volumes) if linear is self.mesh else element_geometry(linear)
+            volumes = self._straight[1]
             self._similar = similar_elements(volumes, linear.regions, solid_components(linear)[1][linear.tets[:, 0]])
         scale = np.max(np.abs(independent), initial=0.0)
         if self.translation is not None:
             scale = max(scale, 1e-12 * np.max(np.abs(self.translation), initial=0.0))
         change = np.zeros(len(self.prescribed))
         change[self.free] = step
+        gradients = self._straight[0]
         return correction_sizes(change[self.dofs].reshape(-1, 3), displacement, scale, linear.tets, self._similar,
                                 lambda part, values: np.einsum("tai,taj->tij", values[:, 1:], gradients[part, 1:]),
                                 free_strain)
