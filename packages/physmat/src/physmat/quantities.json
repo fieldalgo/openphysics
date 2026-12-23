@@ -1952,7 +1952,7 @@
    "domain": null,
    "band": null,
    "places": ["document", "api", "result"],
-   "qualifiers": {"role": ["reference", "prescribed", "modal", "curve"]},
+   "qualifiers": {"role": ["reference", "prescribed", "modal", "curve", "initial"]},
    "symbols": ["phi", "voltage"],
    "hint": true,
    "description": {"en": "Electric potential.", "ko": "전위."}
@@ -2381,6 +2381,7 @@
    "domain": null,
    "band": null,
    "places": ["document", "api", "result"],
+   "qualifiers": {"role": ["initial"]},
    "description": {"en": "Free charge per unit volume.", "ko": "단위 부피당 자유 전하."}
   },
   "charge": {

@@ -3005,7 +3005,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert "document" not in units.quantity(name).places and units.quantity(name).unit == unit, name
     assert units.quantity("modal_electric_potential").unit == "V"
     # higher_mode_error and higher_mode_attenuation_constant of galerkin's ports: 845 and 1110 until then.
-    assert len(units._ENTRIES) == 847 and len(names) == 1112
+    # galerkin's transient electroquasistatics takes the initial value of electric_potential and of
+    # free_charge_density: 845 and 1110 until then.
+    for name, unit in (("initial_electric_potential", "V"), ("initial_free_charge_density", "C/m^3")):
+        assert units.quantity(name).unit == unit and "api" in units.quantity(name).places, name
+    assert len(units._ENTRIES) == 847 and len(names) == 1114
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -3033,7 +3037,8 @@ def test_p3_l2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("design_velocity").rank == ("vector",) and units.quantity("thickness").rank == ("scalar",)
     assert units.quantity("displacement_gradient").rank == ("tensor",)
     # not added in L2 commit 5 (radius, also listed here then, is added by L3 commit 11d0: P3_L3_RADIUS)
-    for name in ("reference_time", "initial_electric_potential", "inner_radius", "energy_density",
+    # (initial_electric_potential, listed too, by galerkin's transient electroquasistatics)
+    for name in ("reference_time", "inner_radius", "energy_density",
                  "heat_flux_rate", "inward_heat_flux_rate", "electric_potential_difference"):
         assert name not in names, name
     assert q("2 ms", "initial_time") == 0.002 and q("1 mV", "reference_electric_potential") == 1e-3
