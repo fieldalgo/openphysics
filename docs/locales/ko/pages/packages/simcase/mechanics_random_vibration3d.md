@@ -32,6 +32,9 @@
 }
 ```
 
+위의 상자는 소스에서 빌드하는 3D 메시 생성기 `meshloom`이 필요합니다. 단순한 상자는 [`layers` 피처
+하나](../../capabilities.md#meshloom이-필요한-3d-형상)로 적으면 없어도 됩니다(그때 지지 `x0`의 이름은 `left`입니다).
+
 ```sh
 python -m simcase example random_vibration_cantilever > shaker.json
 python -m simcase run shaker.json
@@ -55,7 +58,7 @@ result.frequency, result.displacement_spectral_density[:, 0, 2]   # Hz, 끝점�
 | `physics.<name>.excitation_direction` | 필수: 밑면이 움직이는 방향, 단위 없는 수 셋. 정규화됨 |
 | `physics.<name>.frequency` | 필수: 밀도의 꺾은점 둘 이상, 0보다 크고 엄격히 증가 |
 | `physics.<name>.base_acceleration_spectral_density` | 필수: 꺾은점마다 단측 밀도, 0보다 큼. 단위 `m^2/s^3`은 (m/s²)²/Hz와 같음 |
-| `physics.<name>.modal_damping_ratio` | 수 하나, 또는 모드마다 하나씩 `{"values": […]}` |
+| `physics.<name>.modal_damping_ratio` | 임계 감쇠에 대한 비, 0보다 크고 1보다 작음(2 %는 `0.02`). 수 하나, 또는 모드마다 하나씩 `{"values": […]}` |
 | `physics.<name>.mass_proportional_damping_coefficient`, `.stiffness_proportional_damping_coefficient` | 감쇠비 대신 쓰는 Rayleigh 감쇠, 예: `"30 1/s"`, `"2e-6 s"` |
 | `physics.<name>.response_points` | 선택: `{이름: [x, y, z]}`, 응답 밀도를 저장할 점 |
 | `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "이유"}`: 아래 경고를 인정함 |
@@ -98,6 +101,7 @@ g²/Hz 값은 9.80665² = 96.17을 곱하면 m²/s³입니다. 여기서 `g`는 
 | `modes` | 모드별 주파수, 감쇠비, 참여 계수, 유효 질량과 그 비 |
 | `total_mass`, `all_mode_effective_mass` | kg: 물체, 그리고 모든 모드가 함께 나를 질량 |
 | `largest_rms_displacement_by_axis`, `largest_rms_acceleration_by_axis` | 축별 값, 그 절점과 위치 |
+| `largest_rms_stress_by_component` | xx, yy, zz, yz, xz, xy마다 값(Pa), 그 사면체와 중심 |
 | `response_points` | 점별 절점, 위치, RMS 변위와 가속도 |
 
 변위는 밑면 기준이고 가속도는 절대값(절대 좌표 기준)입니다. RMS는 표준편차 하나이지 최댓값이 아닙니다. 같은

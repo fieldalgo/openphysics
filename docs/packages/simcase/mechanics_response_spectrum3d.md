@@ -36,6 +36,9 @@ the method and its limits. Geometry, mesh routes, boundary names, supports and m
 }
 ```
 
+The box above needs `meshloom`, the 3D mesher that is built from source. A plain box also runs without it, written as
+[one `layers` feature](../../capabilities.md#3d-shapes-that-need-meshloom); the support `x0` is then named `left`.
+
 ```sh
 python -m simcase example response_spectrum_cantilever > cantilever.json
 python -m simcase run cantilever.json
@@ -67,6 +70,9 @@ The spectrum values are for illustration only.
 | `physics.<name>.zero_period_acceleration` | optional, such as `"3 m/s^2"`: adds the static response of the mass the modes leave out. Absent: no correction |
 | `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`: acknowledges the warning below |
 | `mesh.element_size` | required |
+
+A spectrum given in multiples of standard gravity is multiplied by 9.80665 to give m/s²: `g` is the gram here, so
+`{"unit": "g", …}` is refused.
 
 Between breakpoints the spectrum is a straight line on log-log axes. It is not extended: a mode outside the
 breakpoints is refused after the eigenvalue solve (`E-DOMAIN` at `design_spectrum`), with the mode's number
@@ -105,6 +111,7 @@ types, the spectrum and choices as read, and:
 | `modes` | per mode: frequency, participation factor, effective mass and its ratio, the cumulative ratio, Sa |
 | `total_mass`, `all_mode_effective_mass`, `missing_mass` | kg: the body, what every mode together would carry, and the part of it the modes leave out |
 | `peak_displacement_by_axis` | per axis: the largest combined displacement, its node and position |
+| `peak_stress_by_component` | on xx, yy, zz, yz, xz, xy: the largest combined stress in Pa, its tetrahedron and centroid |
 | `base_shear` | N, per axis |
 
 The combined values are peaks without a sign, taken component by component. They do not happen together, so no

@@ -35,6 +35,9 @@
 }
 ```
 
+위의 상자는 소스에서 빌드하는 3D 메시 생성기 `meshloom`이 필요합니다. 단순한 상자는 [`layers` 피처
+하나](../../capabilities.md#meshloom이-필요한-3d-형상)로 적으면 없어도 됩니다(그때 지지 `x0`의 이름은 `left`입니다).
+
 ```sh
 python -m simcase example response_spectrum_cantilever > cantilever.json
 python -m simcase run cantilever.json
@@ -66,6 +69,8 @@ result.base_shear                         # (3,) N
 | `physics.<name>.zero_period_acceleration` | 선택, 예: `"3 m/s^2"`. 모드가 빠뜨린 질량의 정적 응답을 더함. 없으면 보정하지 않음 |
 | `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "이유"}`: 아래 경고를 인정함 |
 | `mesh.element_size` | 필수 |
+
+중력 가속도의 배수로 적힌 스펙트럼은 9.80665를 곱하면 m/s²입니다. 여기서 `g`는 그램이므로 `{"unit": "g", …}`는 거부합니다.
 
 꺾은점 사이의 스펙트럼은 로그-로그 축의 직선입니다. 밖으로 늘리지 않습니다. 꺾은점 범위 밖의 모드가 있으면
 고유값을 푼 뒤 모드 번호와 주파수를 알리며 거부합니다(`design_spectrum`에서 `E-DOMAIN`).
@@ -101,6 +106,7 @@ Rayleigh 감쇠, 파워 스펙트럼 밀도, `element_order`도 거부합니다.
 | `modes` | 모드별 주파수, 참여 계수, 유효 질량과 그 비, 누적 비, Sa |
 | `total_mass`, `all_mode_effective_mass`, `missing_mass` | kg: 물체, 모든 모드가 함께 나를 질량, 그 가운데 빠진 몫 |
 | `peak_displacement_by_axis` | 축별로 합친 변위의 최댓값, 그 절점과 위치 |
+| `peak_stress_by_component` | xx, yy, zz, yz, xz, xy마다 합친 응력의 최댓값(Pa), 그 사면체와 중심 |
 | `base_shear` | N, 축별 |
 
 합친 값은 성분마다 따로 구한, 부호 없는 최댓값입니다. 같은 때에 일어나지 않으므로 이것으로 변위 크기나
