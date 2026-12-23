@@ -259,9 +259,10 @@ def run_part(tmp_path, shard_text, processes, python_lines):
 
 
 def test_the_workflow_command_collects_the_fast_tier_of_this_checkout(tmp_path):
-    # The part as the workflow runs it, with collection only and two files, in two processes.
+    # The part as the workflow runs it, with collection only, in two processes: two files that need much memory,
+    # which the first process takes, and one that does not.
     result = run_part(tmp_path, "1/1", 2, f'exec "{sys.executable}" "$@" --collect-only -p no:cacheprovider '
-                      "tests/galerkin/test_stokes3d.py tests/galerkin/test_maxwell3d_p2.py")
+                      "tests/galerkin/test_stokes3d.py tests/galerkin/test_maxwell3d_p2.py tests/gmshio/test_gmshio_scale.py")
     assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-3000:]
     slow = set(shard.load_slow_tests()[0])
     # each process prints its own list, so node_ids, which reads one, sees the first only
@@ -270,6 +271,40 @@ def test_the_workflow_command_collects_the_fast_tier_of_this_checkout(tmp_path):
     left_out = {name for name in slow if name.startswith("tests/galerkin/test_maxwell3d_p2.py::")}
     assert changed and changed <= set(ids) and left_out and not left_out & set(ids)
     assert len(ids) == len(set(ids)) and "part 2 of 2" in result.stdout
+
+
+def test_files_that_need_much_memory_never_run_at_once():
+    seconds = {f"t/test_{k}.py": 100.0 - k for k in range(40)}
+    alone = {f"t/test_{k}.py" for k in range(0, 40, 3)}
+    units = [*seconds, "t/test_0.py::test_big"]  # a split file keeps to the first process with all its units
+    plan = shard.assign(units, {**seconds, "t/test_0.py::test_big": 90.0}, 8, 2, alone)
+    assert set(plan) == set(units) and all(plan[unit] % 2 == 0 for unit in units if unit.split("::")[0] in alone)
+    load = [sum(100.0 for unit in units if plan[unit] == k) for k in range(8)]
+    assert max(load) - min(load) <= 200
+    assert shard.assign(units, seconds, 8) == shard.assign(units, seconds, 8, 1, alone)
+    files = shard.load_memory_files()
+    assert files and all((ROOT / file).is_file() for file in files)
+    # they take one of the two processes at most half of the time, or the other would wait
+    table = shard.load_durations()
+    every = shard.suite_files(ROOT, ["tests", "tools/tests"])
+    assert sum(table.get(file, 0) for file in files) <= 0.5 * sum(table.get(file, 0) for file in every)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="reads /proc")
+def test_the_memory_of_a_test_and_its_children_is_recorded(tmp_path):
+    (tmp_path / "pytest.ini").write_text("[pytest]\ntestpaths = .\n", encoding="utf-8")
+    (tmp_path / "test_m.py").write_text(
+        "import subprocess, sys, time\n"
+        "def test_child():\n    code = 'import time; x = bytearray(300_000_000); time.sleep(1.5)'\n"
+        "    subprocess.run([sys.executable, '-c', code], check=True)\n"
+        "def test_small():\n    pass\n", encoding="utf-8")
+    out = tmp_path / "memory.jsonl"
+    result = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "openphysics_shard",
+                             f"--memory-record={out}"], cwd=tmp_path, env=dict(os.environ, PYTHONPATH=str(PLUGIN_DIR)),
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
+    peak = dict(map(json.loads, out.read_text(encoding="utf-8").splitlines()))
+    assert peak["test_m.py::test_child"] > 300 + peak["test_m.py::test_small"] - 50 and peak["test_m.py::test_small"] < 300
 
 
 def test_the_processes_of_all_parts_run_every_shard_once_and_any_failure_counts(tmp_path):
@@ -573,6 +608,25 @@ def test_new_shared_work_in_a_file_to_split_keeps_it_whole(tmp_path):
     assert "cache test_cached.py:_SOLVED" in results[0].stdout
 
 
+def test_the_unlisted_tests_of_a_file_go_in_pieces(tmp_path):
+    plugin = split_suite(tmp_path, {"t/test_free.py": {"split": True, "why": "x", "rest": 3}})
+    body = "".join(f"def test_more_{k}(): pass\n" for k in range(40))
+    path = tmp_path / "t" / "test_free.py"
+    path.write_text(path.read_text(encoding="utf-8") + body, encoding="utf-8")
+    for name, table, seconds in (("durations.json", "seconds", 1201.0), ("slow_tests.json", "other_tests_seconds", 450.0)):
+        data = json.loads((plugin / name).read_text(encoding="utf-8"))
+        data[table]["t/test_free.py"] = seconds
+        (plugin / name).write_text(json.dumps(data), encoding="utf-8")
+    for options in ((), ("--fast",)):  # the fast tier splits the rest too, with no listed test in the run
+        results, parts = split_parts(tmp_path, plugin, 5, *options)
+        tests = sum(parts, [])
+        assert len(tests) == len(set(tests)) and sum("test_more_" in test for test in tests) == 40
+        with_more = [part for part in parts if any("test_more_" in test for test in part)]
+        assert len(with_more) in (2, 3), options
+        # which piece a test is in depends on its name only
+        assert split_parts(tmp_path, plugin, 5, *options)[1] == parts
+
+
 def test_a_pull_request_splits_only_the_large_files_it_changes(tmp_path):
     plugin = split_suite(tmp_path, {})
     changed = tmp_path / "changed.txt"
@@ -595,7 +649,7 @@ def test_every_file_that_can_hold_up_a_pull_request_is_reviewed():
     _, split, unreviewed = shard.split_large_files(set(rest), seconds, slow, review, ROOT)
     long = {file: reasons for file, reasons in unreviewed.items() if seconds[file] >= 720}
     assert not long, f"say in tools/shards/split_files.json whether to split them, and what to keep together: {long}"
-    for file, (units, groups) in split.items():
+    for file, (units, groups, _) in split.items():
         named = {shard._function(test) for test in units} | {test.split("::", 1)[-1] for test in units}
         assert all(group <= named for group in groups), file
 

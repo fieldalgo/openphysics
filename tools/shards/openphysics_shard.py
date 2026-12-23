@@ -73,11 +73,15 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import xml.etree.ElementTree as ET
+import zlib
 from pathlib import Path
 
 DURATIONS = Path(__file__).with_name("durations.json")
 SLOW_TESTS = Path(__file__).with_name("slow_tests.json")
+MEMORY_FILES = Path(__file__).with_name("memory_files.json")
 SPLIT_FILES = Path(__file__).with_name("split_files.json")
 SPLIT_FROM = 300.0  # seconds of a file in this run
 CAD_FILES = Path(__file__).with_name("cad_worker_files.json")
@@ -125,14 +129,15 @@ def load_cad_files(path=CAD_FILES):
 
 
 def load_split_files(path=SPLIT_FILES):
-    """{file: (groups of test functions or cases to keep together, the shared work that was reviewed)} for the files to
-    split though their tests share work, and None for the files to keep whole. Every entry gives its reason."""
+    """{file: (groups of test functions or cases to keep together, the shared work that was reviewed, into how many
+    pieces the unlisted tests go)} for the files to split, and None for the files to keep whole. Every entry gives
+    its reason."""
     result = {}
     for file, entry in json.loads(Path(path).read_text(encoding="utf-8"))["files"].items():
         if not entry.get("why") or not isinstance(entry["split"], bool):
             raise ValueError(f"{path}: {file} needs a why and split true or false")
         result[file] = ([set(group) for group in entry.get("together", [])],
-                        set(entry.get("shares", []))) if entry["split"] else None
+                        set(entry.get("shares", [])), entry.get("rest", 1)) if entry["split"] else None
     return result
 
 
@@ -143,13 +148,22 @@ def weights(files, seconds):
     return {f: seconds.get(f, default) for f in set(files)}
 
 
-def assign(files, seconds, parts):
-    """Map each file to a part index in range(parts); the result depends only on the set of files."""
+def load_memory_files(path=MEMORY_FILES):
+    """The test files that need much memory. Of the parts one runner has at once, the first takes them all, one
+    after another, so two of them never run together."""
+    return set(json.loads(Path(path).read_text(encoding="utf-8"))["files"])
+
+
+def assign(files, seconds, parts, together=1, alone=frozenset()):
+    """Map each file to a part index in range(parts); the result depends only on the set of files.
+
+    ``together`` parts in a row share a runner; a file or unit of a file in ``alone`` goes to the first of them."""
     weight = weights(files, seconds)
     load = [0.0] * parts
     result = {}
     for f in sorted(weight, key=lambda name: (-weight[name], name)):
-        index = min(range(parts), key=lambda i: (load[i], i))
+        step = together if f.split("::")[0] in alone else 1
+        index = min(range(0, parts, step), key=lambda i: (load[i], i))
         result[f] = index
         load[index] += weight[f]
     return result
@@ -159,6 +173,11 @@ def pytest_addoption(parser):
     group = parser.getgroup("openphysics shard")
     group.addoption("--shard", default=None, metavar="K/N",
                     help="run only part K of N time-balanced parts of the collected test files")
+    group.addoption("--together", type=int, default=1, metavar="P",
+                    help="with --shard: P parts in a row run at once on one runner, and the files of "
+                         "memory_files.json go to the first of each P")
+    group.addoption("--memory-record", default=None, metavar="PATH",
+                    help="write the largest memory of each test and its child processes, in MB (Linux)")
     group.addoption("--cad-worker", choices=("only", "without"), default=None,
                     help="run only the test files that need the CAD worker, or only the others")
     group.addoption("--fast", action="store_true", default=False,
@@ -199,6 +218,8 @@ def pytest_configure(config):
     if "--changed-files" in config.invocation_params.args:
         raise pytest.UsageError("write --changed-files=PATH with the equals sign: pytest took the separate "
                                 f"value for a test path when it chose its root folder, {config.rootpath}")
+    if config.getoption("--memory-record"):
+        config.pluginmanager.register(MemoryRecord(config.getoption("--memory-record")), "openphysics-memory")
     if fast and config.inipath is None:
         raise pytest.UsageError(f"--fast needs the suite's configuration file; none found, root folder "
                                 f"{config.rootpath}: the names in {SLOW_TESTS.name} would match no test")
@@ -225,8 +246,12 @@ def _make_plan(config, files):
         slow = {name: value for name, value in slow.items() if name.split("::")[0] in fast[1]}
     seconds, split, unreviewed = split_large_files(files, file_weights(config), slow, load_split_files(),
                                                    Path(config.rootpath))
-    units = set(files) | {unit for tests, _ in split.values() for unit in tests.values()}
-    config._openphysics_plan = assign(units, seconds, config._openphysics_shard[1])
+    units = (set(files) - set(split)) | {unit for file in split for unit in _file_units(file, split[file])}
+    together = config.getoption("--together")
+    if config._openphysics_shard[1] % together:
+        raise ValueError(f"--together {together} does not divide the {config._openphysics_shard[1]} parts")
+    config._openphysics_plan = assign(units, seconds, config._openphysics_shard[1], together,
+                                     load_memory_files() if together > 1 else frozenset())
     config._openphysics_split, config._openphysics_unreviewed = split, unreviewed
     config._openphysics_seconds = seconds
 
@@ -234,13 +259,23 @@ def _make_plan(config, files):
 def _unit(config, test):
     """The unit of a test: a file, or for a split file the listed test itself, its group or the rest."""
     file = test.split("::")[0]
-    tests, groups = config._openphysics_split.get(file, ({}, []))
+    tests, groups, rest = config._openphysics_split.get(file, ({}, [], 1))
     if test in tests:
         return tests[test]
     for number, group in enumerate(groups):
         if _in_group(test, group) and f"{file}::group {number}" in tests.values():
             return f"{file}::group {number}"
-    return file
+    return _rest_unit(file, rest, zlib.crc32(test.encode("utf-8")) % rest)
+
+
+def _rest_unit(file, rest, number):
+    return file if rest == 1 else f"{file}::rest {number}"
+
+
+def _file_units(file, split):
+    """All units of a split file: its listed tests, their groups and the pieces of the rest."""
+    tests, _, rest = split
+    return {*tests.values(), *(_rest_unit(file, rest, number) for number in range(rest))}
 
 
 def suite_files(root, testpaths):
@@ -273,8 +308,9 @@ def pytest_ignore_collect(collection_path, config):
         return None
     # A file the plan does not know is collected by every part and kept by the first one.
     part = config._openphysics_shard[0] - 1
-    units = {name, *config._openphysics_split.get(name, ({}, []))[0].values()}
-    return None if name not in plan or part in {plan[unit] for unit in units} else True
+    split = config._openphysics_split.get(name)
+    units = {name} if split is None else _file_units(name, split)
+    return None if not units & set(plan) or part in {plan[unit] for unit in units} else True
 
 
 def _file(item, root):
@@ -335,6 +371,48 @@ def pytest_collection_modifyitems(session, config, items):
     if drop:
         config.hook.pytest_deselected(items=drop)
     config._openphysics_shard_summary = lines
+
+
+def _tree_mb(root_pid):
+    """Resident memory of a process and its descendants, in MB, from /proc."""
+    page, parents, size = os.sysconf("SC_PAGE_SIZE"), {}, {}
+    for entry in os.listdir("/proc"):
+        if entry.isdigit():
+            try:
+                fields = Path("/proc", entry, "stat").read_text(encoding="utf-8", errors="replace").rpartition(")")[2].split()
+            except OSError:  # it ended meanwhile
+                continue
+            parents.setdefault(int(fields[1]), []).append(int(entry))
+            size[int(entry)] = int(fields[21]) * page
+    todo, total = [root_pid], 0
+    while todo:
+        pid = todo.pop()
+        total += size.get(pid, 0)
+        todo += parents.get(pid, ())
+    return total / 1e6
+
+
+class MemoryRecord:
+    """The largest memory of the process tree while each test runs, sampled twice a second."""
+
+    def __init__(self, path):
+        self.path, self.peak = Path(path), 0.0
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text("", encoding="utf-8")
+        threading.Thread(target=self._sample, daemon=True).start()
+
+    def _sample(self):
+        while True:
+            self.peak = max(self.peak, _tree_mb(os.getpid()))
+            time.sleep(0.5)
+
+    def pytest_runtest_logstart(self, nodeid, location):
+        self.peak = 0.0
+
+    def pytest_runtest_logfinish(self, nodeid, location):
+        peak = max(self.peak, _tree_mb(os.getpid()))
+        with self.path.open("a", encoding="utf-8") as out:  # line by line: a killed run keeps what it had
+            out.write(json.dumps([nodeid, round(peak)]) + "\n")
 
 
 def _cad_calls(config):
@@ -607,15 +685,17 @@ def split_units(file, tests, groups):
 
 
 def split_large_files(files, seconds, slow, review, root):
-    """Seconds per unit, {file: ({listed test: unit}, groups)} for the split files, and the large files kept
+    """Seconds per unit, {file: ({listed test: unit}, groups, pieces of the rest)} for the split files, and the large files kept
     whole because their tests share work and nobody has said how to split them."""
     result, split, unreviewed = {f: s for f, s in seconds.items() if f in files}, {}, {}
     for file in sorted(files):
         total = seconds.get(file, 0.0)
         tests = {name: value for name, value in slow.items() if name.split("::")[0] == file}
-        if total <= SPLIT_FROM or len(tests) < 2 or review.get(file, ()) is None:
+        if total <= SPLIT_FROM or review.get(file, ()) is None:
             continue
-        groups, reviewed = review.get(file, ([], set()))
+        groups, reviewed, rest = review.get(file, ([], set(), 1))
+        if len(tests) < 2 and rest == 1:
+            continue
         reasons = [reason for reason in shared_work(root / file, root) if reason not in reviewed]
         if reasons:  # sharing nobody has looked at, also in a file reviewed before: keep it whole and say so
             unreviewed[file] = reasons
@@ -627,8 +707,9 @@ def split_large_files(files, seconds, slow, review, root):
         for test, value in tests.items():
             weight[units[test]] += scale * value
         result.update(weight)
-        result[file] = max(total - sum(weight.values()), 1.0)
-        split[file] = units, groups
+        for number in range(rest):
+            result[_rest_unit(file, rest, number)] = max(total - sum(weight.values()), 1.0) / rest
+        split[file] = units, groups, rest
     return result, split, unreviewed
 
 

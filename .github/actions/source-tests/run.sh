@@ -15,8 +15,8 @@ if [ "$EVENT" = pull_request ]; then
 fi
 
 tests() {
-  python -m pytest -q -ra -p openphysics_shard --shard "$1/$total" "--cad-worker=$CAD_WORKER" "${tier[@]}" \
-    --junitxml="$RESULTS$1.xml"
+  python -m pytest -q -ra -p openphysics_shard --shard "$1/$total" --together "$PROCESSES" "--cad-worker=$CAD_WORKER" "${tier[@]}" \
+    --memory-record="${RESULTS}memory-of-$1.jsonl" --junitxml="$RESULTS$1.xml"
 }
 
 (
