@@ -47,7 +47,8 @@ import numpy as np
 
 from . import mechanics3d as m3, results_common, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
-from .flow2d import (FLOW_RATE_LIMIT, MIDPOINT_CHANGE_LIMIT, leak_text, pressure_uncertain, solve_noting_pressure, wall_leaks)
+from .flow2d import (FLOW_RATE_LIMIT, MIDPOINT_CHANGE_LIMIT, engine_words, leak_text, pressure_uncertain, solve_noting_pressure,
+                     wall_leaks)
 from .registry import PhysicsKind, register
 from .schema import Document
 
@@ -733,7 +734,8 @@ def solve_reported(doc, quadratic, kwargs, tag_of):
         if "iterative linear solve did not converge" in str(exc):
             raise DocumentError(f"{path}.solver: {exc}", path=f"{path}.solver", code="E-DOMAIN") from exc
         last = f"; last normalized residual {history[-1]:.3g}" if history else ""
-        raise DocumentError(f"{path}: the Navier–Stokes iteration does not converge ({exc}; {len(history)} steps"
+        raise DocumentError(f"{path}: the Navier–Stokes iteration does not converge ({engine_words(exc)}; "
+                            f"{len(history)} steps"
                             f"{last}); the Reynolds number may be too high for a start from the Stokes flow: lower the "
                             "velocity or the density, or raise the viscosity", path=path, code="E-DOMAIN") from exc
     except ImportError as exc:                       # galerkin's AMGUnavailableError: PyAMG went missing

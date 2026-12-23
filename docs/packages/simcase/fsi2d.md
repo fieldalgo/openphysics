@@ -170,7 +170,8 @@ used, and `"engine default (absent)"` where the document gave none.
   (`uncorrected_points`). A flow rate more than 1 % off adds `W-PRESCRIBED-FLOW` at `prescribed_velocity.<name>`.
 - **`duct_flow`:** the Reynolds number ρ v D_h / μ of a plane channel. With the hydraulic diameter D_h = 2H and the mean
   speed v = q / H it is 2ρq/μ, whatever the height, so it holds along the channel, also where the solid has moved its
-  wall. q is the largest flow rate through an end, over all times when transient. **Above 2300 the run adds
+  wall. q is the largest flow rate through an end, over all times when transient; openings that a wall
+  separates at one end count together, and H is then the whole height of the fluid there. **Above 2300 the run adds
   `W-LAMINAR-LIMIT`** at `physics.<name>`: the real flow is usually turbulent there, so the load on the solid and its
   displacement may not be the real ones. Nothing is refused.
 - A channel is a rectangle whose two opposite sides are walls over their whole length: fluid edges at [0, 0], or a solid.
