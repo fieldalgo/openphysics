@@ -81,6 +81,7 @@ class System:
     #: the factors of the last direct ``solve``, released before the next computes its own, and what the state of
     #: the last ``residual`` leaves of the equations
     factors, defect, estimate, terms, keep_factors = (), None, None, None, False
+    solver = "Navier–Stokes"                    # the flow's name in a refusal
 
     def error(self):
         """The estimated errors (velocity at the free components, pressure) of that state, or None without factors."""
@@ -109,7 +110,8 @@ class System:
                                                             problem.mean if setup.enclosed else None,
                                                             (rhs - matrix @ u)[free], -(B @ u), self.aspect, _ORDERING,
                                                             _REFINEMENT_STEPS, held=u,
-                                                            keep=self.factors if self.keep_factors else None)
+                                                            keep=self.factors if self.keep_factors else None,
+                                                            solver=self.solver)
         return u, pressure, multiplier
 
     def residual(self, u, pressure, multiplier):

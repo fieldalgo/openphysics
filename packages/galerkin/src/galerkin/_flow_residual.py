@@ -42,11 +42,11 @@ class Settled:
     quadratically it may shrink the estimate slowly, or raise it for a step or two, so a slow step alone does not mean
     rounding: the estimate must also be no larger than what roundings of the usual size do to the velocity.
 
-    ``problem``: has ``error()``, ``rounding()`` (the errors of such roundings) and ``at_rest``. ``solver``: the flow's
-    name in a refusal."""
+    ``problem``: has ``error()``, ``rounding()`` (the errors of such roundings) and ``at_rest``, and
+    ``solver``, the flow's name in a refusal."""
 
-    def __init__(self, problem, solver):
-        self.problem, self.solver = problem, solver
+    def __init__(self, problem):
+        self.problem = problem
         self.judged = None
         self.least, self.idle, self.relative = np.inf, 0, 0.0
 
@@ -68,7 +68,7 @@ class Settled:
                 rounding = max((float(np.max(np.abs(du), initial=0.0)) for du, _dp in self.problem.rounding()), default=0.0)
                 if error <= rounding:
                     if relative > _ROUNDING:
-                        raise ValueError(refusal("velocity", self.solver))
+                        raise ValueError(refusal("velocity", self.problem.solver))
                     return True
         return self.relative == 0.0
 

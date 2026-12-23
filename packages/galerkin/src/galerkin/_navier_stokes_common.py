@@ -16,6 +16,8 @@ from .core.materials import region_property
 
 
 class NavierStokes(_stokes.Stokes):
+    solver = "Navier–Stokes"
+
     def __init__(self, mesh, density, viscosity, prescribed, traction, force, axisymmetric=False):
         super().__init__(mesh, viscosity, prescribed, traction, force, axisymmetric)
         rho = region_property(mesh, density, "mass_density")
