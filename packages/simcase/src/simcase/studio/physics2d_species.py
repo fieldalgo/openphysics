@@ -218,6 +218,23 @@ def digests(result) -> dict:
     return {k: hashlib.sha256(np.ascontiguousarray(v).tobytes()).hexdigest() for k, v in sorted(result.arrays().items())}
 
 
+#: the field export's table (``physics2d_export``), steady and in time: each species and each reaction its own array
+#: (``rows``); in time the concentrations at every instant and the reaction rates at the last instant only
+_MESH = {"node_coordinates": ("points", None, None), "triangles": ("cells", None, None),
+         "triangle_regions": ("region", None, None), "edges": ("midpoints", None, None),
+         "velocity": ("point", None, "vector"), "pressure": ("point", None, None)}
+
+
+def _export_table(record) -> dict:
+    if isinstance(record.get("time"), dict):
+        return {**_MESH, "time": ("axis", None, None), "concentration": ("point", "time", "rows"),
+                "reaction_rate_density": ("point", "last", "rows")}
+    return {**_MESH, "concentration": ("point", None, "rows"), "reaction_rate_density": ("point", None, "rows"),
+            "heat_source_density": ("point", None, None)}
+
+
+EXPORT = {t: _export_table for t in TYPES}
+
 def lumped_weights(nodes, tris) -> np.ndarray:
     """Each vertex's lumped area: a third of the area of each triangle at it (m² per metre of depth)."""
     x = np.asarray(nodes, dtype=np.float64)
