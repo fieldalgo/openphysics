@@ -895,7 +895,8 @@ class _Walker:
         local = self.tree.get("materials") if isinstance(self.tree.get("materials"), dict) else {}
         for path, value in self.refs:
             where = display_path(path)
-            target, found = resolve_reference(value, local, where, policy.get("library", "none"))
+            target, found = resolve_reference(value, local, where, policy.get("library", "none"),
+                                              policy.get("library_properties") or ())
             self.extend(found, path)
             if target is None:
                 continue
