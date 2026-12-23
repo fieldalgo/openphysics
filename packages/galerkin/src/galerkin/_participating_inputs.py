@@ -34,7 +34,9 @@ def _count(value, name, minimum, multiple=1):
 
 @dataclass(frozen=True, kw_only=True)
 class AngularQuadrature:
-    """Product directions: ``polar`` Gauss-Legendre values of sz in (0, 1) and ``azimuthal`` equal angles.
+    """Product directions: a Gauss-Legendre rule in sz times ``azimuthal`` equal angles.
+
+    The rule has 2 ``polar`` points over sz in (-1, 1), folded onto sz > 0.
 
     The angles start half a step from the x axis and ``azimuthal`` is a multiple of 4, so no
     direction lies along a horizontal or vertical edge and the set is its own mirror image in both
@@ -107,7 +109,8 @@ def check_method(method, quadrature):
 def medium_coefficients(mesh, absorption, scattering, method):
     """(absorption, scattering) in 1/m per triangle, each (M,) floats >= 0, from scalars or region tables."""
     values = []
-    for name, value in (("absorption_coefficient", absorption), ("scattering_coefficient", scattering)):
+    for name, value in (("absorption_coefficient", absorption), ("scattering_coefficient",
+                                                                        0.0 if scattering is None else scattering)):
         refuse_text(name, value)
         for item in value.values() if isinstance(value, Mapping) else (value,):
             refuse_live(item, name)
@@ -150,24 +153,24 @@ class MediumBoundary:
 def _wall(tag, condition, with_temperature):
     if with_temperature:
         if not isinstance(condition, (tuple, list)) or len(condition) != 2:
-            raise ValueError(f"walls[{tag!r}] must be a pair (emissivity, temperature)")
+            raise ValueError(f"wall_radiation[{tag!r}] must be a pair (emissivity, temperature)")
         emissivity, temperature = condition
-        temperature = finite_scalar(temperature, f"walls[{tag!r}] temperature")
-        if temperature < 0:
-            raise ValueError(f"walls[{tag!r}] temperature must be an absolute temperature >= 0 K")
+        temperature = finite_scalar(temperature, f"wall_radiation[{tag!r}] temperature")
+        if temperature <= 0:
+            raise ValueError(f"wall_radiation[{tag!r}] temperature must be an absolute temperature > 0 K")
     else:
         emissivity, temperature = condition, None
-    emissivity = finite_scalar(emissivity, f"walls[{tag!r}] emissivity")
+    emissivity = finite_scalar(emissivity, f"wall_radiation[{tag!r}] emissivity")
     if not 0 <= emissivity <= 1:
-        raise ValueError(f"walls[{tag!r}] emissivity must lie in [0, 1]")
+        raise ValueError(f"wall_radiation[{tag!r}] emissivity must lie in [0, 1]")
     return emissivity, temperature
 
 
 def medium_boundary(mesh, p, t, walls, symmetry, *, with_temperature):
     """The checked ``MediumBoundary``: every exterior edge is in exactly one wall or symmetry tag."""
     if not isinstance(walls, Mapping):
-        raise ValueError("walls must map boundary edge tags to conditions")
-    refuse_text("walls", walls)
+        raise ValueError("wall_radiation must map boundary edge tags to conditions")
+    refuse_text("wall_radiation", walls)
     if isinstance(symmetry, str) or not isinstance(symmetry, (tuple, list)):
         raise ValueError("symmetry must be a tuple or list of boundary edge tags")
     conditions = [_wall(tag, condition, with_temperature) for tag, condition in walls.items()]
@@ -195,8 +198,12 @@ def medium_boundary(mesh, p, t, walls, symmetry, *, with_temperature):
             tag_index.append(index)
     missing = [key for key in exterior if key not in seen]
     if missing:
-        raise ValueError(f"every exterior edge must be in walls or symmetry; {len(missing)} are in neither, "
-                         f"the first is {list(missing[0])}")
+        lost = set(missing)
+        holders = [tag for tag, pairs in mesh.boundary_edges.items() if tag not in tags and any(
+            (min(int(a), int(b)), max(int(a), int(b))) in lost for a, b in np.asarray(pairs).reshape(-1, 2))]
+        named = f"; they carry the tags {', '.join(map(repr, holders))}" if holders else ""
+        raise ValueError(f"every exterior edge must be in wall_radiation or symmetry; {len(missing)} are in neither, "
+                         f"the first is {list(missing[0])}{named}")
     edges, owner, tag_index = (np.array(v, dtype=int) for v in (edges, owner, tag_index))
     tangent = p[edges[:, 1]]-p[edges[:, 0]]
     length = np.hypot(tangent[:, 0], tangent[:, 1])

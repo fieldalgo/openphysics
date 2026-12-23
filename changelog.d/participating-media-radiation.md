@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `galerkin`: **Thermal radiation in absorbing, emitting and scattering media, planar 2D and steady.** `galerkin.participating_radiation` solves grey radiation between diffuse grey walls with the P1 approximation or with discrete ordinates (linear discontinuous elements, `AngularQuadrature`), for a given temperature, in radiative equilibrium (`solve_radiative_transfer`) or together with heat conduction (`solve_conduction_radiation`). Registered before the code: the slab's exact fluxes within 1.1e-2 to 1.0e-4 at 8 × 32 directions, a square's Monte Carlo flux within 3.9e-4, and the Rosseland and transparent limits. **Registered, not met:** the flux profile at the corners of a thick square (7.5e-2, gate 2e-2), the energy balance at optical thickness 1e4 (7.8e-9, gate 1e-10) and one observed Newton order. The refractive index is 1, so it is not for glass; ray effects and the thin-medium error of P1 are stated with numbers. `refsol.participating_radiation` has the exact solutions and `physmat` six new quantity names. [Radiation in participating media](docs/packages/galerkin/participating_radiation.md).
+
+## 한국어
+
+- `galerkin`: **흡수·방출·산란하는 매질의 열복사(평면 2D, 정상)가 생겼습니다.** `galerkin.participating_radiation`이 확산 회색 벽 사이의 회색 복사를 P1 근사 또는 구분종좌표(불연속 1차 요소, `AngularQuadrature`)로 풉니다. 온도가 주어진 경우, 복사 평형(`solve_radiative_transfer`), 열전도와의 연성(`solve_conduction_radiation`)을 다룹니다. 코드보다 먼저 등록한 기준대로 8 × 32 방향에서 평판의 정확한 열유속과 1.1e-2~1.0e-4, 정사각형의 Monte Carlo 열유속과 3.9e-4 안에서 맞고, Rosseland 극한과 투명 극한도 맞습니다. **등록, 미충족:** 두꺼운 정사각형 모서리의 열유속 분포(7.5e-2, 기준 2e-2), 광학 두께 1e4의 에너지 수지(7.8e-9, 기준 1e-10), Newton 관측 차수 하나. 굴절률이 1이므로 유리에는 쓸 수 없고, 광선 효과와 얇은 매질에서 P1의 오차는 숫자로 적었습니다. `refsol.participating_radiation`에 정확해가, `physmat`에 새 물리량 이름 여섯이 있습니다. [참여 매질의 열복사](packages/galerkin/participating_radiation.md).

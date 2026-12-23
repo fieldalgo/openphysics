@@ -110,12 +110,12 @@ def test_coefficients_per_region_and_their_refusals():
 
 def test_the_boundary_has_outward_normals_and_mirror_axes():
     mesh = _square(3)
-    b = _boundary(mesh, {"left": (1.0, 400.0), "right": (0.3, 0.0)}, ("bottom", "top"), with_temperature=True)
+    b = _boundary(mesh, {"left": (1.0, 400.0), "right": (0.3, 1.0)}, ("bottom", "top"), with_temperature=True)
     assert b.walls == 6 and len(b.edges) == 12
     expected = {"left": (-1, 0), "right": (1, 0), "bottom": (0, -1), "top": (0, 1)}
     for normal, tag in zip(b.normal, b.tag):
         assert np.array_equal(normal, expected[b.tags[tag]])
-    assert np.array_equal(b.emissivity, [1.0]*3+[0.3]*3) and np.array_equal(b.temperature, [400.0]*3+[0.0]*3)
+    assert np.array_equal(b.emissivity, [1.0]*3+[0.3]*3) and np.array_equal(b.temperature, [400.0]*3+[1.0]*3)
     assert np.array_equal(b.mirror_axis, [1]*6) and np.allclose(b.length, 1/3)
     assert np.max(abs(b.length@b.normal)) < ROUNDING
     sides = _boundary(mesh, {"bottom": 1.0, "top": 1.0}, ["left", "right"])
@@ -125,7 +125,8 @@ def test_the_boundary_has_outward_normals_and_mirror_axes():
 def test_boundary_refusals():
     mesh, black = _square(), {"left": 1.0, "right": 1.0, "bottom": 1.0, "top": 1.0}
     three = {tag: 1.0 for tag in ("left", "right", "bottom")}
-    cases = [(three, (), "2 are in neither"), (black, ("top",), "both tag"), ({**black, "x": 1.0}, (), "unknown"),
+    cases = [(three, (), "2 are in neither.*tags 'top'"), (black, ("top",), "both tag"),
+             ({**black, "x": 1.0}, (), "unknown"),
              ({**black, "top": 1.1}, (), r"\[0, 1\]"), ({**black, "top": -0.1}, (), r"\[0, 1\]"),
              ({**black, "top": (1.0, 300.0)}, (), "emissivity"), (three, "top", "tuple or list"),
              (list(black), (), "must map")]
@@ -135,8 +136,8 @@ def test_boundary_refusals():
     with pytest.raises(ValueError, match="pair"):
         _boundary(mesh, black, with_temperature=True)
     with pytest.raises(ValueError, match="absolute"):
-        _boundary(mesh, {tag: (1.0, -1.0) for tag in black}, with_temperature=True)
-    with pytest.raises(TypeError, match="walls"):
+        _boundary(mesh, {tag: (1.0, 0.0) for tag in black}, with_temperature=True)
+    with pytest.raises(TypeError, match="wall_radiation"):
         _boundary(mesh, {**black, "top": "0.5"})
     mesh.boundary_edges["inside"] = np.array([[0, 4]])
     with pytest.raises(ValueError, match="not an exterior edge"):
