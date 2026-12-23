@@ -50,7 +50,7 @@ The default mesh is coarse through the 10 µm oxide: against a converged indepen
 
 ## 3. Change t_ox, run again and compare
 
-Select **Parameters** and set **t_ox** to 5 um. The tree's layers become *sub · 0–500 µm · oxide · 500–505 µm · top · 505–605 µm (covered in part by 2 (via))*, and the dock heading now reads *Run 1 · the model changed since; press Run to update*. Mesh 1's estimate grows at the same element size, *size 40 µm · Estimate 25,000 tetrahedra · up to about 15 s*: the thinner oxide is meshed with smaller elements.
+Select **Parameters** and set **t_ox** to 5 um. The tree's layers become *sub · 0–500 µm · oxide · 500–505 µm · top · 505–605 µm (covered in part by 2 (via))*, and the dock heading now reads *Run 1 · the model changed since; press Run to update*. Mesh 1's estimate grows at the same element size, *size 40 µm · Estimate 25,000 tetrahedra · about 9 s*: the thinner oxide is meshed with smaller elements.
 
 Choose **Run** again. Messages say *Run 2 complete: maximum 362.299 K in Si (top). Its results belong to that run; editing the model does not change them.* The hottest point is now inside the top silicon, not on its outer surface, and the colour bar's line says so: *Colours span the surface, 300–362.244 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.* The run's page reads *Mesh: 3,899 nodes, 19,571 tetrahedra (meshloom). These are the current inputs.* and names the other run's mesh: *Run 1 has a different mesh: 6,774 tetrahedra (this run 19,571).*
 
@@ -64,7 +64,7 @@ Choose **Cut (CSV)** beside **Apply** (its accessible name is *Cut (CSV) of the 
 
 ## 5. When the mesh is too fine
 
-Select **Mesh 1** and set **Element size** to 2 um. Studio estimates the mesh before it starts one, and this one is over the limit: Mesh 1's page reads *Mesh is not available: see Messages.*, and Messages say *Component 1 needs about 19,057,500 tetrahedra; the limit is 600,000. Element size 14.2 µm: under a minute (estimated up to about 44 s). Finest allowed: 6.38 µm, about 599,783 tetrahedra (estimated up to about 6 min).* The first size meshes in under a minute; the second is the finest the limit takes. Each has a button, *Use 14.2 µm* and *Use 6.38 µm*, that sets the element size. The estimate's time is an upper bound (the engine's estimate runs above the measured time).
+Select **Mesh 1** and set **Element size** to 2 um. Studio estimates the mesh before it starts one, and this one is over the limit: Mesh 1's page reads *Mesh is not available: see Messages.*, and Messages say *Component 1 needs about 19,057,500 tetrahedra; the limit is 600,000. Element size 10.2 µm: under a minute (estimated about 45 s). Finest allowed: 6.38 µm, about 599,783 tetrahedra (estimated about 3 min).* The first size meshes in under a minute; the second is the finest the limit takes. Each has a button, *Use 10.2 µm* and *Use 6.38 µm*, that sets the element size. The time is estimated from the number of tetrahedra; a slower machine can take longer.
 
 The refusal's **Details** start with *Mesh 1 of Component 1: its element size gives more tetrahedra than the limit, 600,000.*; the engine's code and its sentence, with the estimate's formula, are under *For support*. Choose **Undo** to go back to 40 µm.
 
