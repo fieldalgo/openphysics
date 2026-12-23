@@ -60,7 +60,8 @@ and Y in tension (t) and compression (c).
 | `"hashin"` | fibre tension (s11/Xt)² + (s12/S)²; fibre compression (s11/Xc)²; matrix tension (s22/Yt)² + (s12/S)²; matrix compression (s22/2S_T)² + [(Yc/2S_T)² − 1] s22/Yc + (s12/S)² | `transverse_shear_strength` S_T |
 | `"puck"` | Puck's inter-fibre fracture in plane stress, modes A, B and C, with maximum stress along the fibres | `shear_inclination_tension`, `shear_inclination_compression` |
 
-A criterion refuses when its extra input is missing; it assumes nothing.
+A criterion refuses when its extra input is missing; it assumes nothing. A strength below 1e-4 of the ply's
+modulus raises a warning, because it was probably typed in MPa instead of Pa.
 
 - `failure_index` is the criterion's value at the given loads. It is **not** a margin: it grows with
   the load for maximum stress and Puck, with its square for Tsai–Hill, and in a mixed way for
@@ -101,6 +102,15 @@ load factor and what failed. `end` says why the path stopped:
   every failed part at 1e-6 of its stiffness, whatever the retention, and is more than 1000 times
   softer than the intact one under this load.
 - `"no_failure"`: nothing left can fail.
+
+Reading the load factors:
+
+- After `"collapse"`, `"no_failure"` or `"step_limit"`, `ultimate_load_factor` is the last load factor of a path that
+  stopped. It is **not** a last-ply-failure load: some plies have not failed. Only `"all_plies"` gives one.
+- The collapse test does not use your retentions. Its 1e-6 and 1000 are fixed, so a path can stop although
+  `matrix_stiffness_retention` still leaves the section stiff.
+- `first_ply_load_factor` = 0 means that the temperature alone, such as cooling from cure, fails a ply before
+  any load is applied. It does not mean that the laminate has no strength: later steps show what the rest of the laminate carries.
 
 ## A whole shell
 
