@@ -2847,7 +2847,10 @@ foam layer on a rigid wall (its absorption coefficient).
   values, the run uses them as written and Apply keeps them.
 - **The frequencies.** The slider steps through them ("f = 500 Hz (frequency 2 of 4)"); the colour range is over all
   frequencies by default, or at this one. When the fields of every frequency do not fit in the record, they are kept at
-  evenly spaced frequencies ("fields kept at n of m frequencies"); the graph keeps every frequency.
+  evenly spaced frequencies ("fields kept at n of m frequencies"); the slider still steps through every frequency, and
+  at one without fields the map is empty with "the fields of this frequency were not kept", while its values, boundary
+  rows, balance and graph point are shown. (The record lists the frequencies that hold fields in `steps.fields_at`; a
+  record without it holds fields at every instant, as before.)
 - **Colour by:** |p| (Pa), the phase of p (degrees; grey and "no value" where |p| is below 1e-6 of that frequency's
   largest) and the sound pressure level (dB re 20 µPa rms, 20 log10(|p| / (√2 · 20 µPa))). The fields are the kind's
   quadratic (P2) pressure: each triangle is drawn on its four sub-triangles, exact at the vertices and edge midpoints,
