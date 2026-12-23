@@ -487,16 +487,16 @@ def sides_03(p, name, allowed=SIDES, names=(set(), set(), set()), transient=Fals
         _refuse(f'{path}: natural condition overlaps a fully prescribed-temperature side', f'{path}.{overlap[0]}')
 
 
-def default_boundaries_03(doc, name, p, sides):
+def default_boundaries_03(doc, name, p, sides, h=None):
     """``I-DEFAULT-BOUNDARY`` for each exterior side that no condition names: it is insulated."""
     from physmat.units import Diagnostic
+    from ._unheld_boundaries import open_boundaries
     named = (set(p.get('prescribed_temperature', {})) | set(p.get('inward_heat_flux', {})) | set(p.get('convection', {}))
              | set(p.get('radiation', {})) | set(p.get('natural_convection', {})) | set(p.get('enclosure_radiation', {})))
-    for side in sides:
-        if side not in named:
-            where = f'physics.{name}.inward_heat_flux.{side}'
-            doc.diagnostics.append(Diagnostic('I-DEFAULT-BOUNDARY', where, f'side {side!r} has no condition: it is '
-                                                                           'insulated (inward_heat_flux 0 W/m^2)'))
+    for side, what in open_boundaries(h, sides, named, 'side'):
+        where = f'physics.{name}.inward_heat_flux.{side}'
+        doc.diagnostics.append(Diagnostic('I-DEFAULT-BOUNDARY', where, f'{what} has no condition: it is '
+                                                                       'insulated (inward_heat_flux 0 W/m^2)'))
 
 
 def region_mesh_settings_03(doc, label='a region document'):
@@ -588,7 +588,7 @@ def validate_region_thermal_03(doc):
     region_source_03(p, names, path)
     sides = exterior_sides(h)[1]
     sides_03(p, name, sides, boundary_names(h))
-    default_boundaries_03(doc, name, p, sides)
+    default_boundaries_03(doc, name, p, sides, h)
     if doc.si['study'] != {'type': 'single'}:
         _refuse('study: thermal.steady2d supports only {"type": "single"}', 'study.type')
     if doc.si['results'].get('plots'):

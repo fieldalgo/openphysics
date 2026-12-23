@@ -343,5 +343,6 @@ doc, diagnostics = reader.check(text)    # without raising: for validate, explai
 
 - 남은 코드는 그것이 필요한 종류가 그 단계에서 냅니다(`E-SPECTRAL`은 분광 키를 둘 이상 준 항목에
   `em.modes2d`가, `I-DEFAULT-BOUNDARY`는 열, 전기·Joule, 역학, `em.modes2d`가, `E-OUTSIDE-VALID`는 `joule.temperature2d`가, `W-GAUGE-ATMOSPHERIC`과 `E-ABSOLUTE-AS-LOAD`는
-  역학이 냅니다).
+  역학이 냅니다). `I-DEFAULT-BOUNDARY`는 이름이 아니라 곡선과 면을 봅니다. 선택이 잡은 옆면은 조건이 있는 것이고, 일부만 잡은 옆면은
+  그 옆면의 일부("a part of")라고 알립니다.
 - 슬롯의 JSON Schema와 생성 문서 표.
