@@ -93,7 +93,7 @@ fixed-temperature nodes as `thermal_prescribed_node_ids` with `prescribed_temper
 `maximum_displacement`, `maximum_von_mises_stress`, `maximum_von_mises_stress_by_region`,
 `reaction_force_by_support` (`{support: {"unit": "N", "values": [[Fx, Fy, Fz], …]}}`, the
 [static rule](mechanics_thermoelastic3d.md#reaction-force-per-support) at each time), `reaction_force` and
-`maximum_residual_force`; and `peak_von_mises_stress` (its value, time, tetrahedron, region and centroid),
+`maximum_residual_force`; `rounding`, the largest over the times; and `peak_von_mises_stress` (its value, time, tetrahedron, region and centroid),
 `stress_free_temperature`, `supports` and `mechanical_reaction_sign`.
 
 ## Validation
