@@ -188,7 +188,7 @@ tests:
   PSD is not provided.
 - Strain–life: only the plastic Coffin–Manson term. There is no elastic term, notch (Neuber)
   correction, temperature or frequency dependence, or Engelmaier/Darveaux solder model.
-- No crack growth.
+- No crack growth here: see [crack_growth](crack_growth.md).
 - The fatigue constants are inputs. physmat carries no fatigue material data.
 - Counting is a Python loop per history. A (S, P) history with many points takes time in proportion to
   S × P.
