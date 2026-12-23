@@ -605,6 +605,8 @@ The R3 runs used OpenBLAS one thread on Linux.
   delay is averaged over the spectrum of the computed pressure, for the length of the record or, with absorbing faces, the mean time
   until they have taken the energy. Compared with exact solutions it was within 25 % for standing waves and above the error for most
   pulses, whose delay the mesh partly offsets. The error of the mesh itself is not in it.
+  **Nor is that of a source switched on abruptly:** a tone started at full strength in an absorbing duct is wrong by 0.18 at 24 steps per period
+  and 0.11 at 48, without a warning. Raise such a source over a few periods, or compare two time steps.
 - No flow; viscous and thermal losses only through the narrow-duct equivalent fluid above; no structural
   coupling. The time domain (above) has rigid, velocity and first-order absorbing faces only: no PML, narrow
   regions or prescribed pressure.
