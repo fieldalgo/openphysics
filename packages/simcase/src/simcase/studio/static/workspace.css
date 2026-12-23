@@ -715,6 +715,9 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .p2d-tree li{display:block;padding:3px 6px;margin:1px 0;cursor:pointer;border-radius:2px}
 .p2d-tree li[aria-selected="true"]{font-weight:600;background:#e8eef8}
 .p2d-tree li:focus{outline:2px solid #285db1;outline-offset:1px}
+/* the 2D page's notes carry readings (the probe, the colour range, the kept instants): text contrast 5.4:1 on the note
+   background, where the shared #718198 is 3.6:1 */
+main:has(.p2d-tree) .note{color:#56657b}
 .p2d-canvas{cursor:crosshair;touch-action:none}
 .p2d-canvas:focus-visible{outline:2px solid #285db1;outline-offset:1px}
 .p2d-click{display:inline-flex;flex-wrap:wrap;gap:4px 10px;border:0;padding:0;margin:0}
