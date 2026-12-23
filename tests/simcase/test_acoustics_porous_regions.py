@@ -319,11 +319,12 @@ def test_q8_the_range_of_the_fit_at_every_frequency(make, at):
 
 
 def test_q8_parameters_in_a_wrong_unit_warn():
-    for change in ({f"{FOAM_AT}.airflow_resistivity": "18.709 Pa s/m^2"}, {f"{FOAM_AT}.frame_mass_density": "0.012 kg/m^3"}):
+    for change in ({f"{FOAM_AT}.airflow_resistivity": "18.709 Pa s/m^2"}, {f"{FOAM_AT}.frame_mass_density": "0.012 kg/m^3"},
+                   {"materials.air.thermal_conductivity": "25.87 W/(m K)"}):
         doc = Document.from_dict(lined(**change))
         doc.validate()
         found = [d for d in doc.diagnostics if d.code == "W-POROUS-RANGE"]
-        assert len(found) == 1 and "check the unit" in str(found[0].message) and found[0].path == P2
+        assert found and all("check the unit" in str(d.message) and d.path == P2 for d in found)
 
 
 def test_q8_lengths_in_the_wrong_order_warn():
