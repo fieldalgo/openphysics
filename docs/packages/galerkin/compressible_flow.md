@@ -1,14 +1,16 @@
-# 2D compressible flow: the Euler equations of an ideal gas
+# 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/compressible_flow.md)
 
 `galerkin.compressible_flow` is galerkin's first density-based solver for high-speed gas flow. It solves the 2D
 Euler equations of a calorically perfect ideal gas on triangle meshes, with shocks, contact discontinuities and
-expansions, in SI units, per metre of depth. Viscosity, heat conduction and no-slip walls are not part of it yet.
+expansions, in SI units, per metre of depth. With a `transport_model` it solves the laminar Navier–Stokes equations:
+viscous stresses, heat conduction and no-slip walls (stage 2, [below](#viscous-flow-stage-2)).
 
 ```python
 from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, SupersonicOutflow, SubsonicInflow,
-    SubsonicOutflow, SlipWall, Periodic, solve_compressible_flow_2d, CompressibleFlowPositivityError)
+    SubsonicOutflow, SlipWall, NoSlipWall, Periodic, ConstantTransport, SutherlandTransport,
+    solve_compressible_flow_2d, CompressibleFlowPositivityError)
 ```
 
 **Why it lives in galerkin.** A cell-centred finite-volume scheme is the discontinuous Galerkin method of degree 0:
@@ -46,6 +48,36 @@ nothing beyond NumPy and SciPy.
 - **Steady flows** are reached by time marching to an end time you choose. `density_residual` (the area-weighted RMS
   of `d rho/dt` at the start of every step) shows how far the run is from steady.
 
+### Viscous flow (stage 2)
+
+- **Equations.** With `transport_model` the momentum and energy fluxes gain the viscous stress
+  `tau = mu (grad u + grad u^T - 2/3 (div u) I)` (Stokes' hypothesis, no bulk viscosity), the work `tau u` and the
+  heat flux `-k grad T`.
+- **Transport properties, given by you; there are no default values.** `ConstantTransport(dynamic_viscosity,
+  thermal_conductivity)`, or `SutherlandTransport(reference_dynamic_viscosity, reference_temperature,
+  sutherland_temperature, prandtl_number)`: `mu = mu_ref (T/T_ref)^(3/2) (T_ref + S)/(T + S)` and
+  `k = mu c_p / Pr`. Take the coefficients from a source; the tests use White's values for air (*Viscous Fluid
+  Flow*, 3rd ed., table 1-2: 1.716e-5 Pa s, 273 K, 111 K) and say so.
+- **Edge gradients.** The average of the two cells' unlimited least-squares gradients of `(u, v, T)`, with its
+  component along the centroid-to-centroid direction replaced by the difference quotient (the edge-normal
+  correction). `mu` and `k` on an edge come from the mean of the two cells' temperatures.
+- **No-slip walls.** `NoSlipWall(prescribed_velocity=None, prescribed_temperature=None)`: a wall at rest or moving
+  along itself, isothermal or (None) adiabatic. The inviscid ghost mirrors the velocity about the wall's
+  (`2 u_w - u`). The viscous flux takes the cell's gradient with its normal part replaced by the one-sided
+  difference to the wall value (zero for the temperature of an adiabatic wall). It is first order in the wall
+  distance; for profiles with zero curvature at the wall, such as Blasius', it is better (N0).
+- **Corners and the limiter.** Where two walls with different conditions meet, each edge uses its own wall, and the
+  corner cell's gradient takes no wall data (no ghost enters the least-squares stencil). The velocity jump at a
+  moving-wall corner is left to the cells. The limiter acts on the inviscid reconstruction only; the viscous
+  gradients are unlimited, and an adiabatic wall's heat flux is zero whatever the limiter does.
+- **Other boundaries** carry no viscous flux (in/outflow, slip walls, periodic pairs carry theirs as interior
+  edges).
+- **Time step.** `dt = courant_number · min r_in^2 / (r_in (|u| + c) + 2 nu_eff)`, `nu_eff = max(4/3, gamma/Pr) mu/rho`.
+  Explicit stepping is sensible up to a few 1e5 steps. **An implicit or dual-time method would be needed** (not in
+  this release) for free streams below M 0.1 (the acoustic step becomes tiny against the flow), for wall-resolved
+  meshes at Re_L ≥ 1e6 (Δy⁺ ≈ 1 makes the viscous limit `r^2/(2 nu)` govern), and for any case beyond about 2e5
+  steps.
+
 ### Boundary conditions
 
 Every boundary edge must carry exactly one condition, by its tag; an untagged edge is refused (there is no silent
@@ -58,6 +90,7 @@ default wall). All of them are ghost states.
 | `SubsonicInflow(total_pressure, total_temperature, flow_direction)` | the outgoing Riemann invariant `u_n + 2c/(gamma - 1)` from inside; the speed along `flow_direction` from it, `T0` and isentropy; `p` and `rho` from `p0`, `T0` |
 | `SubsonicOutflow(pressure)` | `p` given; entropy and the outgoing invariant from inside (a supersonic edge takes the inside state) |
 | `SlipWall()` | the mirror state (normal velocity reversed) |
+| `NoSlipWall(prescribed_velocity=None, prescribed_temperature=None)` | velocity mirrored about the wall's (viscous solves only) |
 | `Periodic(tags=(first, second), translation)` | the matched cells across: edges of the two tags paired by `translation`, to 1e-9 of the edge length |
 
 The subsonic and slip conditions take the reconstructed edge state from inside. `SupersonicOutflow` takes the cell
@@ -91,6 +124,7 @@ boundaries far enough away, or run long enough, for the reflected waves to leave
 | `boundary_conditions` | {tag: condition}, every boundary tag |
 | `end_time`, `output_times` | s; the result holds `0`, the output times and `end_time` |
 | `courant_number` | in (0, 1], default 0.5 |
+| `transport_model` | None (Euler) or a `ConstantTransport` / `SutherlandTransport` (Navier–Stokes) |
 | `riemann_solver`, `carbuncle_remedy` | `"hllc"` or `"hlle"`; True or False |
 | `reconstruction`, `limiter` | `"linear"` or `"constant"`; `"venkatakrishnan"`, `"barth_jespersen"` or `"none"` |
 | `max_steps` | a ValueError when reached before `end_time` |
@@ -114,6 +148,10 @@ keyword only.
 | `density_residual` | kg/(m^3 s) | (steps,) area-weighted RMS of `d rho/dt` at the start of each step |
 | `boundary_impulse_per_depth`, `boundary_tags` | N s/m, — | (B, 2) the momentum passed out through each tag over the run (on a slip wall, the time integral of the pressure force on it) |
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | as above |
+| `wall_edge_midpoints` | m | (W, 2) the NoSlipWall edges |
+| `wall_traction` | Pa | (K, W, 2) force per area of the gas on the wall, pressure and viscous |
+| `wall_shear_stress` | Pa | (K, W) `mu du_t/dn` into the gas, `t = (-n_y, n_x)` of the outward normal `n` (on a lower wall, t = +x) |
+| `inward_heat_flux` | W/m^2 | (K, W) heat flux from the wall into the gas |
 | `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages` | — | boundary misuse counts (Boundary conditions); 0 in a correct use |
 
 Arrays are read-only.
@@ -214,15 +252,16 @@ ghost helped (the latter is unstable). Prescribe the state (`SupersonicInflow`) 
 The tests assert the met clauses only; the assertions of the unmet ones are kept outside the test suite.
 
 **Study runs, not in the test suite.** The test suite keeps the cheaper levels: W1 and P1 at h = 1/40 and 1/80, V1 at
-n = 32 → 64 (one n = 128 case), K1 on a channel of nx = 100, Q1 at h = 0.1, X1 at n = 50 and 100, B1 at
-h = 1/400. The finest levels in the table above (W1, P1 at 1/160; V1 at 128 on the perturbed mesh and with the
-limiter; K1 at nx = 200; Q1 at h = 0.05; X1 at n = 200) and the five-period V1 run are study runs with the stage-1
+n = 32 → 64 (one n = 128 case), K1 on a channel of nx = 100, Q1 at h = 0.1, X1 at n = 50 and 100, R2 and R3 at
+h = 1/100 → 1/200, B1 at h = 1/400. The finest levels in the table above (W1, P1 at 1/160; V1 at 128 on the perturbed
+mesh and with the limiter; K1 at nx = 200; Q1 at h = 0.05; X1 at n = 200; R2 and R3 at 1/400) and the five-period V1 run are study runs with the stage-1
 code; their numbers are those above.
 
 ## Limitations
 
-- Inviscid only (no viscosity, heat conduction or no-slip walls), 2D, one calorically perfect ideal gas.
-- Explicit time stepping with a global time step; steady states by time marching only.
+- 2D, one calorically perfect ideal gas; laminar only (no turbulence model), no bulk viscosity.
+- Explicit time stepping with a global time step; steady states by time marching only; the implicit range above.
+- The wall shear and heat flux are first order in the wall distance (N0).
 - No positivity-preserving limiter: a state that loses positivity is refused, not repaired.
 - The subsonic boundary conditions reflect sound (above).
 - `SupersonicOutflow` is not exact where gas enters (above, X1).
