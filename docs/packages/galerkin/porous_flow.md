@@ -106,5 +106,5 @@ author, not analytical evidence.
 ## Limits
 
 - Single phase, a rigid skeleton, and constant `mu`, `kappa` and `S` per region.
-- No unsaturated flow and no Forchheimer term.
+- No unsaturated flow (see [`galerkin.richards`](richards.md)) and no Forchheimer term.
 - Planar only.
