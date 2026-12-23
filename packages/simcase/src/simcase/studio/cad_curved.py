@@ -86,16 +86,21 @@ def jacobians(points, ten):
     its twenty Bernstein coefficients, over the determinant of the straight element on the same vertices; both -inf
     where that element has no volume."""
     lattice, bernstein = np.empty(len(ten)), np.empty(len(ten))
-    derivatives, to_bernstein = _tables()
     for first in range(0, len(ten), _CHUNK):
         s = slice(first, first + _CHUNK)
-        p = points[ten[s]]
-        det = _det(np.einsum("tni,qnj->tqij", p, derivatives))
-        straight = _det((p[:, 1:4] - p[:, :1]).swapaxes(-1, -2))
-        scale = np.where(straight > 0, straight, np.inf)
-        lattice[s] = np.where(straight > 0, det.min(axis=1) / scale, -np.inf)
-        bernstein[s] = np.where(straight > 0, (det @ to_bernstein.T).min(axis=1) / scale, -np.inf)
+        lattice[s], bernstein[s] = _least(points[ten[s]])
     return lattice, bernstein
+
+
+def _least(p):
+    """``jacobians`` of elements given by their nodes ``p`` (T, 10, 3)."""
+    derivatives, to_bernstein = _tables()
+    # (T, 3, Q x 3) by one matrix product, then (T, Q, 3, 3)
+    det = _det((p.swapaxes(1, 2) @ derivatives.transpose(1, 0, 2).reshape(10, -1)).reshape(len(p), 3, -1, 3).swapaxes(1, 2))
+    straight = _det((p[:, 1:4] - p[:, :1]).swapaxes(-1, -2))
+    scale = np.where(straight > 0, straight, np.inf)
+    return (np.where(straight > 0, det.min(axis=1) / scale, -np.inf),
+            np.where(straight > 0, (det @ to_bernstein.T).min(axis=1) / scale, -np.inf))
 
 
 def _folded_triangles(nodes, triangles, middle):
@@ -206,24 +211,27 @@ def _settle(points, ten, fixed, proof):
                 near = np.unique(np.concatenate([star(g) for g in group]))
                 share, elements = np.array(share)[:, None], ten[near]
 
-                def worth():
-                    least = jacobians(points, elements)[1]
-                    return least.min() if turn % 2 == 0 else -np.maximum(ENOUGH - np.maximum(least, -1e3), 0).sum()
-                now, step = worth(), size / 4
+                part = np.zeros((*elements.shape, 1))                       # how far each corner of each element goes along
+                for g, along in zip(group, share[:, 0]):
+                    part[elements == g] = along
+
+                def worth(steps):
+                    """The aim's value with the group moved by each of ``steps`` (K, 3)."""
+                    trial = points[elements] + steps[:, None, None] * part
+                    least = _least(trial.reshape(-1, 10, 3))[1].reshape(len(steps), -1)
+                    if turn % 2 == 0:
+                        return least.min(axis=1)
+                    return -np.maximum(ENOUGH - np.maximum(least, -1e3), 0).sum(axis=1)
+                now, step = worth(np.zeros((1, 3)))[0], size / 4
                 while step > size / 300 and now < (ENOUGH if turn % 2 == 0 else 0) and trials <= TRIALS:
-                    start, best = points[group].copy(), (now, None)
-                    for way in _AROUND:
-                        points[group] = start + step * share * way
-                        value = worth()
-                        if value > best[0] + 1e-9:
-                            best = value, way
+                    values = worth(step * _AROUND)
                     trials += len(_AROUND)
-                    if best[1] is None:
-                        points[group] = start
-                        step /= 2
+                    best = int(values.argmax())
+                    if values[best] > now + 1e-9:
+                        points[group] += step * _AROUND[best] * share
+                        now, idle = values[best], 0
                     else:
-                        points[group] = start + step * share * best[1]
-                        now, idle = best[0], 0
+                        step /= 2
                 proof[near] = jacobians(points, elements)[1]
     return points, proof
 
