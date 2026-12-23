@@ -48,6 +48,7 @@
 | P1 삼각형 위 2D 정상 반도체 drift–diffusion, 깊이 1 m당: Poisson과 전자·정공 연속식, Scharfetter–Gummel 흐름의 box 방법, Boltzmann 통계, SRH와 Auger 재결합, ohmic 접촉과 절연체 위 게이트, 평형 후 Newton 또는 Gummel 바이어스 램프; 전위, 운반자, 준페르미 전위, 접촉 전류. 강한 반전은 아직 수렴하지 않고, 작은 역방향 전류는 반올림에 묶임 | `galerkin.semiconductor.solve_drift_diffusion` | [계약과 검증](semiconductor.md) | — |
 | 2D 정상 공액 열전달, 깊이 1 m당: P1·P2 삼각형 위에서 고체와 유체 영역을 함께 지나는 열의 대류–확산, 주어진 속도(유체 부분 메시의 Navier–Stokes·Stokes 결과, 배열 또는 호출 가능 객체), SUPG 또는 순수 Galerkin 형식, 엔탈피 유량과 열률 항등식 | `galerkin.conjugate_heat.solve_conjugate_heat` | [계약과 검증](conjugate_heat.md) | — |
 | 2D 다공성 매질의 다르시 유동, 깊이 1 m당: P1·P2 삼각형 위의 정상·과도(BE, BDF2) 간극수압, 영역별 비등방 투수율, 중력, 태그별 유량과 유체 수지 | `galerkin.porous_flow.solve_darcy`, `solve_transient_darcy` | [계약과 검증](porous_flow.md) | — |
+| Reynolds 방정식의 얇은 막: 질량을 보존하는(JFO) 또는 Swift–Stieber 공동 조건의 액체 베어링, 정상과 과도; 미끄럼이 있는 기체 막; 조화 압착막(MEMS 판의 강성과 감쇠); 얇은 막 가정이 깨질 때의 경고 | `galerkin.thin_film.solve_liquid_film`, `solve_transient_liquid_film`, `solve_gas_film`, `solve_squeeze_film` | [계약과 검증](thin_film.md) | — |
 | 2D 준정적 다공 탄성(Biot), 평면 변형: Taylor–Hood P2/P1, 완전 결합 BE·BDF2 단계, 반력, 유효·전응력, 유체·힘 수지; Terzaghi, Mandel–Cryer, 비배수 극한 | `galerkin.poroelasticity.solve_poroelasticity` | [계약과 검증](poroelasticity.md) | — |
 | 2D 평면 시간 조화 와전류(자기준정적 `A_z`, 깊이 1 m당): 긴 도체의 주파수별 직렬 임피던스 행렬 `Z' = R' - i omega L'`(표피·근접 효과), 도체 전류 밀도, 손실, 에너지; 자속 벽 또는 귀로 도체; 선택적 균일 외부장 | `galerkin.eddy_current.impedance_matrix`, `solve_eddy_current` | [계약과 검증](eddy_current.md) | — |
 | 최저차 Nédélec 사면체 위 3D 선형 정자기(공개 SI 표면이 들어오기 전까지 내부 모듈): 트리–코트리 게이지, 자속 벽과 자기 벽, 영역별 `mu_r`, 직류 전도(단자 또는 고리 절단면)나 `curl(Pi T)`로 만든 발산 0 원천, 쇄교·에너지 두 경로로 확인한 H 단위 인덕턴스 행렬 | `galerkin.magnetostatics3d.solve_magnetostatics_3d`, `inductance_matrix_3d` | [계약과 검증](magnetostatics_3d.md) | — |
@@ -230,6 +231,7 @@ src/galerkin/
   _drift_diffusion.py # its box geometry, residuals, Newton and Gummel
   conjugate_heat.py # 2D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
   porous_flow.py # 2D steady and transient Darcy flow (P1, P2)
+  thin_film.py  # Thin-film flow by the Reynolds equation: liquid with cavitation, gas with slip, squeeze film
   poroelasticity.py # 2D quasi-static Biot poroelasticity, plane strain (Taylor–Hood)
   _porous_common.py # Spaces, assembly, boundary data and the equilibrated, refined solve behind porous_flow and poroelasticity (package-private)
   _stokes3d_common.py # The 3D Taylor–Hood Stokes system (quadrature, viscous and divergence matrices, loads, prescribed velocities, input checks, flow and shear summaries) behind stokes3d (package-private)
@@ -479,6 +481,7 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [2D 정상 공액 열전달: 대류–확산, SUPG, 검증](conjugate_heat.md).
 
 [2D 다르시 유동: 정상과 과도, 비등방, 중력, 검증](porous_flow.md).
+[얇은 막 유동: 공동이 있는 베어링, 미끄럼이 있는 기체 막, 압착막, 검증](thin_film.md).
 
 [2D 다공 탄성(Biot): Terzaghi, Mandel, 비배수 극한, 검증](poroelasticity.md).
 

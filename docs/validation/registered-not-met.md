@@ -179,6 +179,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Impact:** 3D Chaboche cyclic plasticity: not established: "≥ 90 % with order ≥ 1.8"
 
 ### [circuit_eddy_current.md](../packages/galerkin/circuit_eddy_current.md)
+
 - **Item** ([Validation of diodes and switches](../packages/galerkin/circuit_eddy_current.md#validation-of-diodes-and-switches)): Id: W5; Check: E current, 1,200 steps per period; slope as in W3; Gate: ≤ 2e-4; ≥ 1.7; Measured: 1.1e-4; **slope 1.69: registered, not met**
   - **Cause:** "The largest error follows a turn-on, where the field enters the core in a thin layer that the coarser of the seven step counts do not resolve."
   - **Next action:** not documented
@@ -191,7 +192,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The dissipation is a difference of much larger numbers, and its rounding is about 5e-14 of the stored energy"
   - **Next action:** not documented
   - **Impact:** Circuits coupled to 2D transient eddy currents: not established: "smallest dissipation"
+
 ### [circuit_eddy_current_3d.md](../packages/galerkin/circuit_eddy_current_3d.md)
+
 - **Item** ([Validation](../packages/galerkin/circuit_eddy_current_3d.md#validation)): Id: V5; Check: The exact power identity of every step, W, T, A2, both schemes; Gate: ≤ 1e-11 of the largest energy; Measured: W, T 8.6e-14; **A2 2.9e-10: registered, not met**
   - **Cause:** "The rest is the rounding of the small circuit system."
   - **Next action:** not documented
@@ -204,7 +207,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "In V8 the node voltages across a resistance of 1.7e-7 Ohm round"
   - **Next action:** not documented
   - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "`"one"` against `"two"`, W with switch and diode: currents; identity"
+
 ### [circuit_rotating_machine.md](../packages/galerkin/circuit_rotating_machine.md)
+
 - **Item** ([Validation](../packages/galerkin/circuit_rotating_machine.md#validation)): Id: M4; Check: Phase currents against the lumped machine in 64 times finer steps, N = 192, second period, largest difference over the peak: S6; G3; Gate: ≤ 3e-2; Measured: 8.9e-3; **G3 0.40: registered, not met**
   - **Cause:** "The capacitor rings with the windings at a period of 0.69 ms, 3.3 steps at N = 192. The step does not resolve it."
   - **Next action:** "Compare the period of `sqrt(L C)` with the step before you trust the ripple of a rectifier."
@@ -217,6 +222,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The registration overlooked that an opening switch restarts BDF2 with a backward-Euler step."
   - **Next action:** not documented
   - **Impact:** Circuits coupled to a 2D rotating machine: not established: "equal to the run in which that switch stays closed"
+
 ### [cohesive_zone2d.md](../packages/galerkin/cohesive_zone2d.md)
 
 - **Item** ([Validation results](../packages/galerkin/cohesive_zone2d.md#validation-results)): Criterion: D3 DCB propagation vs same-mesh LEFM, n_t = 8/16; Registered: ≤ 2 %; Result: 2.25 % / 0.57 %; Verdict: registered, not met (n_t = 8)
@@ -510,14 +516,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "C3 stays registered, not met"
 
-### [eddy_current.md](../packages/galerkin/eddy_current.md)
-
-- **Item** ([Applied field](../packages/galerkin/eddy_current.md#applied-field)): F17 on P2 triangles: registered, not met. The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12, the rounding of the direct solve. P1 (`1.9e-13`) and the axisymmetric solver (`4.4e-15`) meet it.
-  - **Cause:** "the rounding of the direct solve"
-  - **Next action:** not documented
-  - **Impact:** 2D eddy currents and series impedance: not established: "The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12"
-
 ### [drucker_prager3d.md](../packages/galerkin/drucker_prager3d.md)
+
 - **Item** ([Validation](../packages/galerkin/drucker_prager3d.md#validation)): P5; Check: both angles 1e-6 rad against von Mises perfect plasticity; Criterion: ≤ 1e-5; Measured: uniaxial stress 2.8e-6; simple shear with every node held: stress 2.2e-5, other fields ≤ 2.3e-6; **registered, not met** (shear stress)
   - **Cause:** "The registered angle was too large for the registered threshold"
   - **Next action:** "Both are kept"
@@ -526,6 +526,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the set of yielding points still changes"
   - **Next action:** "The threshold is kept"
   - **Impact:** 3D Drucker–Prager plasticity: not established: "≥ 90 % with order ≥ 1.8"
+
+### [eddy_current.md](../packages/galerkin/eddy_current.md)
+
+- **Item** ([Applied field](../packages/galerkin/eddy_current.md#applied-field)): F17 on P2 triangles: registered, not met. The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12, the rounding of the direct solve. P1 (`1.9e-13`) and the axisymmetric solver (`4.4e-15`) meet it.
+  - **Cause:** "the rounding of the direct solve"
+  - **Next action:** not documented
+  - **Impact:** 2D eddy currents and series impedance: not established: "The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12"
+
 ### [eddy_current_3d.md](../packages/galerkin/eddy_current_3d.md)
 
 - **Item** ([Validation](../packages/galerkin/eddy_current_3d.md#validation)): Case: E2, a/delta = 3; Reference: as above; Meshes: s = 1 → 0.18; Finest error: R' 3.2e-4; L' -2.5e-4; Observed orders: R 2.13, 2.37, 1.52, **0.40**; X **1.35, 1.30, 1.20, 1.36**; Extrapolated: R 3.1e-4; X 1.5e-4; Criterion: ≤ 1e-2, order ≥ 1.5, ≤ 2e-3; Verdict: final and extrapolation met; **order not met** (R levels off near 3e-4; the 2D solver on the same cross-section levels off at 2.7e-4, so the floor is the polygonal circle, not the 3D formulation)
@@ -1384,6 +1392,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The cause is that the registered refinement kept the cross-section at one cell, so the cells grow more anisotropic with nx, not k(T) or the radiation."
   - **Next action:** "The registered retry B2′ refines the transient case the same way"
   - **Impact:** Surface radiation in heat conduction: not established: "B2's order clause, registered and not met"
+
+### [thin_film.md](../packages/galerkin/thin_film.md)
+
+- **Item** ([Validation](../packages/galerkin/thin_film.md#validation)): - **G11 at squeeze number 1000: registered, not met.** On the registered 64 × 64 uniform cells the damping is 1.06 % (square) and 2.05 % (2:1) low against a bound of 0.5 %; the stiffness meets it. The pressure falls to ambient within two cells of the edge. A graded mesh of the same size, chosen afterwards, meets the bound for both: grade the mesh towards vented edges when the squeeze number is large.
+  - **Cause:** "The pressure falls to ambient within two cells of the edge."
+  - **Next action:** "grade the mesh towards vented edges when the squeeze number is large"
+  - **Impact:** Thin-film flow by the Reynolds equation: not established: "the damping is 1.06 % (square) and 2.05 % (2:1) low against a bound of 0.5 %"
+- **Item** ([Validation](../packages/galerkin/thin_film.md#validation)): - **G9, plates that open and close: registered, not met.** The liquid balance holds to 1e-14 in every step, but with the registered 400 steps the front is more than 2 cells off at 3 of 285 instants and the centre pressure more than 1 % off at 37 of 96, by up to 7.7 %. Backward Euler takes the gap's rate half a step late, which shows when the film has just ruptured and when the plates come to rest. With 800 steps the front meets its bound and the largest pressure error halves: halve the step to check a transient result.
+  - **Cause:** "Backward Euler takes the gap's rate half a step late, which shows when the film has just ruptured and when the plates come to rest."
+  - **Next action:** "halve the step to check a transient result"
+  - **Impact:** Thin-film flow by the Reynolds equation: not established: "with the registered 400 steps the front is more than 2 cells off at 3 of 285 instants and the centre pressure more than 1 % off at 37 of 96"
 
 ### [threads.md](../packages/galerkin/threads.md)
 

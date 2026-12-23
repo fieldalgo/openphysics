@@ -115,6 +115,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Turbulence (RANS, Spalart-Allmaras) | 2D | steady | nonlinear | `rans` | Python only | no | [page](packages/galerkin/rans.md#validation) |
 | Two-phase flow with surface tension (level set) | 2D | transient | nonlinear | `level_set` | Python only | no | [page](packages/galerkin/level_set.md#validation) |
 | Darcy flow in porous media | 2D | steady, transient | linear | `porous_flow` | `flow.darcy2d`, `flow.darcy_transient2d` | no | [page](packages/simcase/porous2d.md#validation) |
+| Thin-film flow (Reynolds): bearings, gas films, squeeze films | 2D | steady, transient, frequency | linear; nonlinear | `thin_film` | Python only | no | [page](packages/galerkin/thin_film.md#validation) |
 | Fluid-structure interaction | 2D | steady | nonlinear | `fsi` | Python only | no | [page](packages/galerkin/fsi.md#validation) |
 | **Electrochemistry** | | | | | | | |
 | Current distribution (dilute transport, Butler-Volmer) | 2D | steady, transient | nonlinear | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | no | [page](packages/galerkin/electrochemistry.md#validation) |

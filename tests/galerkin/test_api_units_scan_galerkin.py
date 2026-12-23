@@ -1637,6 +1637,48 @@ def _ec_tertiary():
         prescribed_electric_potential={"right": 0.0}, inward_species_flux={"bottom": {"M": 0.0}},
         species_source_density={"M": lambda p: np.zeros(len(p))}, initial_concentration={"M": 100.0},
         time=np.array([0.0, 1.0]))
+
+
+def _film_mesh():
+    from galerkin.mesh import rectangle_mesh
+    return rectangle_mesh(1.0, 1.0, 2, 2)
+
+
+def _film_liquid():
+    from galerkin.thin_film import solve_liquid_film
+    return solve_liquid_film, dict(
+        mesh=_film_mesh(), gap=1e-3, dynamic_viscosity=1e-3, prescribed_pressure={"left": 1.0, "right": 0.0},
+        wall_velocity={"lower": (1.0, 0.0)}, cavitation="reynolds", cavitation_pressure=0.0, film_gap_rate=0.0, mass_density=1.0)
+
+
+def _film_supply():
+    from galerkin.thin_film import solve_transient_liquid_film
+    return solve_transient_liquid_film, dict(
+        mesh=_film_mesh(), gap=lambda p, t: 0.0 * p[:, 0] + 1e-3, dynamic_viscosity=1e-3, time=[0.0, 1.0],
+        prescribed_pressure={"left": 1.0, "right": 0.0}, cavitation_pressure=0.0, wall_velocity={"lower": (1.0, 0.0)},
+        initial_film_fraction=1.0, prescribed_film_fraction={"left": 1.0}, mass_density=1.0)
+
+
+def _film_gas():
+    from galerkin.thin_film import solve_gas_film
+    return solve_gas_film, dict(
+        mesh=_film_mesh(), gap=1e-3, dynamic_viscosity=1e-3, absolute_pressure=1e5, prescribed_pressure={"left": 1e5},
+        wall_velocity={"lower": (1.0, 0.0)}, slip_model="first-order", mean_free_path=1e-5, accommodation_coefficient=0.9, mass_density=1.0)
+
+
+def _film_squeeze():
+    from galerkin.thin_film import solve_squeeze_film
+    return solve_squeeze_film, dict(
+        mesh=_film_mesh(), gap=1e-3, dynamic_viscosity=1e-3, absolute_pressure=1e5, displacement=1e-6, frequency=1.0,
+        vented_tags=("left",), slip_model="first-order", mean_free_path=1e-5, accommodation_coefficient=0.9, mass_density=1.0)
+
+
+def _film_resultant():
+    import numpy as np
+    from galerkin.thin_film import film_resultant
+    return film_resultant, dict(mesh=_film_mesh(), pressure=np.ones(9), direction=np.ones(9))
+
+
 def _drift_diffusion():
     from galerkin.mesh import layered_rectangle_mesh
     from galerkin.semiconductor import solve_drift_diffusion
@@ -2366,6 +2408,12 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.rotating_machine:solve_rotating_machine": _rotating_machine,
                 "galerkin.rotating_machine:solve_rotating_machine_static": _rotating_machine_static,
                 "galerkin.circuit_rotating_machine:solve_circuit_rotating_machine": _circuit_rotating_machine,
+                # thin-film flow (2026-12-23)
+                "galerkin.thin_film:solve_liquid_film": _film_liquid,
+                "galerkin.thin_film:solve_transient_liquid_film": _film_supply,
+                "galerkin.thin_film:solve_gas_film": _film_gas,
+                "galerkin.thin_film:solve_squeeze_film": _film_squeeze,
+                "galerkin.thin_film:film_resultant": _film_resultant,
                 # 2D electrochemistry (2026-12-22)
                 "galerkin.electrochemistry:Species": _ec_species,
                 "galerkin.electrochemistry:ElectrodeReaction": _ec_reaction,
