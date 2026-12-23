@@ -561,10 +561,10 @@ def solve_frictionless_contact_2d(bodies, contact_pairs, *, plane):
                                        tuple(surfaces), _history(pairs, history), iteration, comp, plane)
 
 
-REDUNDANT = ("singular active-set system on the converged sets: redundant contact constraints (for example two pairs "
-             "of one surface against one body, or an active slave node held in its normal by prescribed displacements)")
-UNSETTLED_REDUNDANT = ("singular active-set systems and sets that do not settle: redundant contact constraints (for "
-                       "example two pairs of one surface against one body)")
+REDUNDANT = ("singular active-set system: redundant contact constraints (for example two pairs of one surface against "
+             "one body, or an active slave node held in its normal by prescribed displacements)")
+#: the same refusal when the sets do not settle after a singular system (the user's remedy is the same)
+UNSETTLED_REDUNDANT = REDUNDANT
 
 
 def _solve_active_set(matrix, rhs, **options):

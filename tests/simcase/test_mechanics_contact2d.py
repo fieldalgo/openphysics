@@ -684,7 +684,8 @@ def test_r_engine_refusals_keep_the_engine_reason(monkeypatch):
     with pytest.raises(ValueError) as engine:
         f(*args, **kw)
     assert (code, path, text) == ("E-CONTRACT", "physics.pair.contact",
-                                  f"physics.pair.contact: the contact solve failed: {engine.value}")
+                                  f"physics.pair.contact: the contact solve failed: {engine.value} "
+                                  "(among the pairs 'face', 'mirror')")
 
     def stuck(*args, **kwargs):
         raise galerkin.contact2d.ContactConvergenceError("step 1: the active set did not settle in 50 iterations", ())
@@ -1066,3 +1067,37 @@ def test_c_a_curved_slave_with_facets_long_against_the_contact_width_warns():
     assert fine_run.summary()["warnings"] == []
     peak = [float(r.engine.contact[0].contact_pressure.max()) for r in (coarse_run, fine_run)]
     assert peak[0] > 2 * peak[1], peak
+
+
+def test_c_the_run_warnings_are_diagnostics_refused_by_strict_unless_accepted(tmp_path):
+    """W-CONTACT-NO-PAIRED (and the other contact2d run warnings) are registered codes and document diagnostics:
+    --strict exits 3 on them, accept with a reason acknowledges them and the strict run exits 0."""
+    from simcase.cli import main
+    plain = two(master="bottom")
+    accepted = copy.deepcopy(plain)
+    accepted["physics"]["pair"]["accept"] = {"W-CONTACT-NO-PAIRED": "the pair is a placeholder"}
+    found = [d for d in go(accepted).doc.diagnostics if d.code == kind.NO_PAIRED_WARNING]
+    assert len(found) == 1 and found[0].acknowledged == "the pair is a placeholder"
+    for label, data, want in (("plain", plain, 3), ("accepted", accepted, 0)):
+        doc = tmp_path / f"{label}.json"
+        doc.write_text(json.dumps(data), encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            got = main(["run", "--strict", str(doc), "--out", str(tmp_path / f"{label}_out")])
+        assert got == want, label
+
+
+def test_r_the_master_behind_refusal_names_its_pair():
+    """The engine numbers the pairs; the document's refusal names the pair, at physics.<name>.contact.<pair>. A floor
+    under the lower block (its bottom as the master of the lower block's top) lies behind the slave."""
+    data = two()
+    comp = data["geometry"]["components"]["c"]
+    comp["domain"]["ymin"] = -3.0
+    comp["features"] += [{"name": "gap2", "type": "rect", "x": -1.0, "y": -1.0, "w": 12.0, "h": 1.0, "material": None},
+                         {"name": "floor", "type": "rect", "x": -1.0, "y": -3.0, "w": 12.0, "h": 2.0, "material": "steel"}]
+    comp["boundary_tags"].append({"tag": "lower_bottom", "select": {"boundary": {"between": ["background", "gap2"]}}})
+    phys = data["physics"]["pair"]
+    phys["prescribed_displacement"]["lower_bottom"] = {"x": "0 mm", "y": "0 mm"}
+    phys["contact"] = {"face": phys["contact"]["face"], "under": {"slave": "lower_face", "master": "bottom"}}
+    code, path, message = refusal(data, solve=True)
+    assert path == "physics.pair.contact.under" and "contact pair 'under'" in message, (code, path, message)
+    assert "behind the slave" in message
