@@ -15,14 +15,14 @@ flow along +z.
 """
 from dataclasses import dataclass
 from types import MappingProxyType
-import warnings
 
 import numpy as np
 from scipy.sparse import block_array, coo_array, diags_array
 from scipy.sparse.linalg import splu
 
 from . import _p2_geometry as _p2
-from ._mhd_duct_common import ElementFields, duct_boundary, layer_cells, surface_matrix
+from ._mhd_duct_common import ElementFields, duct_boundary, surface_matrix, wall_layers
+from ._mhd_layers import MhdLayerWarning, warn_layers
 from ._public import ResultSurface, refuse_text
 from .core.checks import finite_scalar, positive_real, readonly_copy, refuse_live
 from .core.triangles import triangle_geometry
@@ -32,19 +32,7 @@ from .mesh import Mesh
 __all__ = ["MhdDuctResult", "MhdLayerWarning", "rectangular_duct_mesh", "solve_mhd_duct"]
 
 MAX_UNKNOWNS = 1_000_000
-#: fewer cells than this across a layer raise the warning (from the interpolation error of an exponential)
-MIN_HARTMANN_CELLS = 1.0
-MIN_SIDE_CELLS = 2.0
 REFINEMENT_STEPS = 2
-
-
-class MhdLayerWarning(UserWarning):
-    """A wall has too few cells across its boundary layer: ``layer`` is "hartmann" or "side", ``tag`` the wall."""
-
-    def __init__(self, message, layer=None, tag=None):
-        super().__init__(message)
-        self.layer = layer
-        self.tag = tag
 
 
 @dataclass(frozen=True)
@@ -60,9 +48,12 @@ class MhdDuctResult(ResultSurface):
     The powers satisfy pressure_gradient * volumetric_flow_rate + inward_electric_power_per_depth =
     viscous_dissipation_per_depth + joule_power_per_depth + wall_joule_power_per_depth.
     ``hartmann_number`` uses the root mean square field, half the section's extent along the mean field and the mean
-    properties. ``hartmann_layer_cells`` and ``side_layer_cells`` {tag: smallest layer thickness over cell height}.
+    properties. ``hartmann_layer_cells`` and ``side_layer_cells`` {tag: cells across the layer, the smallest on
+    the wall}: the layer thickness over the wall cell of the coarsest mesh with growth 1.4 that the cells through
+    the layer fit.
     ``charge_imbalance`` is the largest net current of a triangle over the largest current through a triangle's edge:
-    the potential conserves charge for every nodal test function, not triangle by triangle.
+    the potential conserves charge for every nodal test function, not triangle by triangle. It is often near 1 at large
+    Hartmann numbers on good meshes and does not judge a mesh.
     """
 
     mesh: Mesh
@@ -236,18 +227,6 @@ def _imbalance(cells, points, current):
     return net/largest if largest > 0 else 0.0
 
 
-def _check_layers(layers):
-    for kind, table, least in (("hartmann", layers.hartmann, MIN_HARTMANN_CELLS),
-                               ("side", layers.side, MIN_SIDE_CELLS)):
-        for tag, cells in table.items():
-            if cells < least:
-                name = "Hartmann" if kind == "hartmann" else "side"
-                warnings.warn(MhdLayerWarning(
-                    f"the wall {tag!r} has {cells:.3g} cells across its {name} layer, fewer than {least:g}: the flow "
-                    f"rate and the wall currents are not reliable; make the cells there {least/cells:.3g} times "
-                    "thinner (rectangular_duct_mesh grades a rectangle)", kind, tag), stacklevel=3)
-
-
 def solve_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, magnetic_flux_density, pressure_gradient=None,
                    volumetric_flow_rate=None, mass_density=None, wall_sheet_conductance=None,
                    prescribed_electric_potential=None, floating_electrodes=(), velocity_symmetry=()) -> MhdDuctResult:
@@ -291,16 +270,13 @@ def solve_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, magnetic
     if 2*size > MAX_UNKNOWNS:
         raise ValueError(f"the system has {2*size} unknowns, above the direct-solve limit of {MAX_UNKNOWNS}")
     points = np.concatenate([p, p[space.edges].mean(axis=1)])
-    boundary = duct_boundary(mesh, space, points, area, wall_sheet_conductance, prescribed_electric_potential,
+    boundary = duct_boundary(mesh, space, points, wall_sheet_conductance, prescribed_electric_potential,
                              floating_electrodes, velocity_symmetry)
     if not np.any(boundary.no_slip):
         raise ValueError("velocity_symmetry covers the whole boundary: the flow has no wall")
     fields = ElementFields(mesh, space, area, magnetic_flux_density)
-    owner = np.empty(size, dtype=int)
-    owner[space.cells[:, 3:]] = np.arange(len(t))[:, None]
-    owner = owner[boundary.edges[:, 2]]
-    layers = layer_cells(boundary, points, magnetic_flux_density, viscosity[owner], conductivity[owner])
-    _check_layers(layers)
+    layers = wall_layers(mesh, boundary, points, magnetic_flux_density, viscosity, conductivity)
+    warn_layers(layers, stacklevel=2)
 
     velocity_block, force, supply, potential_block = fields.blocks(viscosity, conductivity)
     matrix = block_array([[velocity_block, force], [supply, potential_block+surface_matrix(boundary, size)]],
