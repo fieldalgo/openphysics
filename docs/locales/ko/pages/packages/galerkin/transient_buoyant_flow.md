@@ -132,7 +132,10 @@ result.fields_at(points, level=-1)        # 저장한 필드를 점 (P, 2) m에�
   P2/P1 필드에서 계산합니다(유체 밖의 탐침은 속도 0, 압력 NaN). `fields_at(points, level)`은 저장한 수준을 같은
   방식으로 계산합니다(상태를 다른 메시로 넘길 때 씀).
 - 단계마다의 `newton_residuals`(시작에서, 그리고 풀이마다), `newton_solves` (S,), 정상 결과와 같은 `rayleigh_number`,
-  `warnings`(마지막 수준에서).
+  `warnings`. Rayleigh 추정값과 온도 경고(비-Boussinesq, 난류 가능성)는 단계들 가운데 가장 큰 것이며 그 시각을 메시지에
+  적습니다: 20 mm 공기 정사각형의 벽을 10 s 동안 40 K 올리면 40 s에 공동이 300 K로 돌아와도 t = 5 s(0.133)에서
+  경고되고, Ra는 마지막 수준의 5e-6이 아니라 3.22e4입니다. 정지 경고는 마지막 수준의 것이고, 도약·열 수지·Newton 잔차
+  경고가 뒤따릅니다.
 
 ## 검증
 
