@@ -271,12 +271,13 @@ def test_units_that_differ_by_powers_of_two_give_the_same_bits():
         assert len(texts) == len(first) == 1
 
 
-def test_two_phase_flow_gives_an_estimate_at_every_time():
+@pytest.mark.parametrize("jacobian", ["exact", "reused"])                         # each has factors of its own
+def test_two_phase_flow_gives_an_estimate_at_every_time(jacobian):
     sides = ("left", "right", "bottom", "top")
     flow, texts = told(solve_two_phase_flow, cases.box_mesh(1.0, 1.0, 24, 24), time=np.linspace(0, 0.02, 3),
                        initial_level_set=lambda x, y: np.hypot(x - .5, y - .5) - .25, mass_density=(1.0, 1000.0),
                        dynamic_viscosity=(1e-2, 10.0), surface_tension=1.0, gravitational_acceleration=(0.0, -1.0),
-                       prescribed_velocity={side: (0.0, 0.0) for side in sides})
+                       prescribed_velocity={side: (0.0, 0.0) for side in sides}, newton_jacobian=jacobian)
     assert flow.pressure_error_estimate.shape == flow.pressure.shape and not flow.pressure_error_estimate.flags.writeable
     assert np.max(np.abs(flow.pressure_error_estimate)) <= 1e-6*np.max(np.abs(flow.pressure)) and not texts
 
