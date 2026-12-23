@@ -43,6 +43,7 @@ from simcase import Document, DocumentError, run  # noqa: E402
 from simcase.geometry_document import GeometryError  # noqa: E402
 from simcase.geometry_engine3d import build_mesh3d  # noqa: E402
 from simcase.studio import app, model3d_api  # noqa: E402
+from shared_meshes import shared_meshes  # noqa: E402,F401  (every entry point meshes the same five documents)
 
 CARD2 = Path(simcase.__file__).parent / "studio" / "static" / "model3d-via-slab-3d.json"
 SPHERE = {"name": "f0", "type": "sphere", "cx": 3, "cy": 3, "cz": 2, "r": 0.5, "material": None}

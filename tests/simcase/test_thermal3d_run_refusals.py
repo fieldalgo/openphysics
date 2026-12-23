@@ -37,6 +37,7 @@ import numpy as np
 import pytest
 
 import simcase
+from shared_meshes import shared_meshes  # noqa: F401  (the tests read refusals and results, not meshes)
 from simcase import Document, DocumentError, GeometryError, build_thermal3d_mesh, run
 
 import test_joule_steady3d as kj

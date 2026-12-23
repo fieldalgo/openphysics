@@ -40,6 +40,7 @@ import struct
 import math
 import os
 from fractions import Fraction
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -108,6 +109,12 @@ CASES = {"C4": (c4, (0.2, 0.1)), "C5": (c5, (0.24, 0.12)), "C11": (c11, (0.2, 0.
 PARAMS = [(name, h) for name, (_, sizes) in CASES.items() for h in sizes]
 
 
+@lru_cache(maxsize=None)
+def built(name, h):
+    """``build_mesh3d`` of a case's document, meshed once: G7, G10, G2 and G3 read the same six meshes."""
+    return build_mesh3d(CASES[name][0](h)[0])
+
+
 def _faces(a):
     return {tuple(sorted(f)) for f in np.asarray(a).reshape(-1, 3).tolist()}
 
@@ -115,7 +122,7 @@ def _faces(a):
 @pytest.mark.parametrize("name, h", PARAMS)
 def test_g7_builder_shapes_are_the_builders_meshes(name, h):
     d, ref_input, tags, interfaces = CASES[name][0](h)
-    result = build_mesh3d(d)
+    result = built(name, h)
     ref = meshloom.generate3d(h=h, **ref_input)
     m = result.mesh
     for ours, theirs in ((m.nodes, ref["nodes"]), (m.tets, ref["tetrahedra"]), (m.regions, ref["regions"])):
@@ -177,7 +184,7 @@ def worst_v5(result, d):
 @pytest.mark.parametrize("name, h", PARAMS)
 def test_g10_curved_nodes_lie_on_the_exact_surfaces(name, h):
     d = CASES[name][0](h)[0]
-    assert worst_v5(build_mesh3d(d), d) <= 1e-15
+    assert worst_v5(built(name, h), d) <= 1e-15
 
 
 # ----------------------------------------------------------------------------- G2 and G3
@@ -191,7 +198,7 @@ def _on_plane(name, pts, dom):
 @pytest.mark.parametrize("name, h", PARAMS)
 def test_g2_g3_provenance_tags_v1_and_v2(name, h):
     d = CASES[name][0](h)[0]
-    result = build_mesh3d(d)
+    result = built(name, h)
     dom = {k: Fraction(str(v)) for k, v in d["geometry"]["components"]["c"]["domain"].items()}
     diag = math.sqrt(sum(float(dom[f"{a}max"] - dom[f"{a}min"]) ** 2 for a in "xyz"))
     curved = curved_parts(d)

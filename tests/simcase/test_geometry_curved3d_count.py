@@ -16,6 +16,8 @@ mm, h 0.4 mm, element_count_limit 11000):
   that axis, below 2).
 """
 
+import functools
+
 import pytest
 
 meshloom = pytest.importorskip("meshloom")
@@ -64,10 +66,15 @@ def test_the_element_count_limit_is_checked_on_the_curved_route():
     assert len(taken.mesh.tets) == count
 
 
+@functools.lru_cache(maxsize=None)
+def skin_beside_a_cylinder():
+    """The mesh of a thin layer beside a cylinder, made once for its diagnostic and for its words."""
+    return build_mesh3d(_doc([_box("skin", 0, 6, 0, 6, 0, 0.1, "m1"), _box("core", 0, 6, 0, 6, 0.1, 3, "m2"),
+                              _cyl("via", 3, 3, 1, 0.1, 2, "cu")]))
+
+
 def test_a_thin_layer_beside_a_cylinder_is_named():
-    features = [_box("skin", 0, 6, 0, 6, 0, 0.1, "m1"), _box("core", 0, 6, 0, 6, 0.1, 3, "m2"),
-                _cyl("via", 3, 3, 1, 0.1, 2, "cu")]
-    result = build_mesh3d(_doc(features))
+    result = skin_beside_a_cylinder()
     thin = [d for d in result.diagnostics if d.code == "I-THIN-LAYER"]
     assert [d.path for d in thin] == ["geometry.components.c"]
     assert thin[0].message.startswith("region 'skin' is 0.1 mm thick"), thin[0].message
@@ -77,7 +84,6 @@ def test_a_thin_layer_beside_a_cylinder_is_named():
 def test_the_diagnostic_matches_the_prism_route_for_the_same_layer():
     """The same thin layer without the cylinder takes the prism route: the same words."""
     prisms = build_mesh3d(_doc([_box("skin", 0, 6, 0, 6, 0, 0.1, "m1"), _box("core", 0, 6, 0, 6, 0.1, 3, "m2")]))
-    curved = build_mesh3d(_doc([_box("skin", 0, 6, 0, 6, 0, 0.1, "m1"), _box("core", 0, 6, 0, 6, 0.1, 3, "m2"),
-                                _cyl("via", 3, 3, 1, 0.1, 2, "cu")]))
+    curved = skin_beside_a_cylinder()
     words = lambda r: [d.message.split(";")[0] for d in r.diagnostics if d.code == "I-THIN-LAYER"]  # noqa: E731
     assert words(prisms) == words(curved) != []

@@ -48,6 +48,7 @@ from galerkin.eddy_current3d import Conductor, solve_eddy_current_3d  # noqa: E4
 from galerkin.magnetostatics import FrohlichBH  # noqa: E402
 from galerkin.magnetostatics3d import curl_current_density, solve_magnetostatics_3d  # noqa: E402
 from induction3d_reference import Cylinder  # noqa: E402
+from shared_meshes import shared_meshes  # noqa: E402,F401  (the laws of the rod differ, not its meshes)
 from simcase import (Document, DocumentError, build_thermal3d_mesh, mesh3d_from_arrays,  # noqa: E402
                      mesh3d_to_arrays, run, solve_magnetic3d)
 
