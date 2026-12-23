@@ -832,3 +832,38 @@ def test_a_hydrostatic_body_force_that_fills_the_momentum_scale_is_warned(record
     # a known limit: the velocity is 6.3 % off after 1 Newton iteration (4 without the load); warned, with the bound
     assert found and plain.warnings == ()
     assert error <= float(found[0].split("up to about ")[1].split(" ")[0])
+
+
+# -- the plain energy balance ------------------------------------------------------------------
+
+PLAIN = "plain energy balance"
+
+
+def _flux_heated_air_cube(n):
+    """The air cube 20 mm, x0 heated by the flux k 10 K / L, x1 at 300 K = T_ref, Ra 1e5, SUPG."""
+    a, L = AIR, 0.02
+    nu, alpha = a["mu"] / a["rho"], a["k"] / (a["rho"] * a["cp"])
+    g = 1e5 * nu * alpha / (a["beta"] * 10.0 * L ** 3)
+    return solve_buoyant_flow_3d(
+        cases.cube(n, size=(L, L, L)), fluid_regions="fluid", mass_density=a["rho"], dynamic_viscosity=a["mu"],
+        thermal_conductivity=a["k"], volumetric_heat_capacity=a["rho"] * a["cp"],
+        isobaric_expansion_coefficient=a["beta"], reference_temperature=300.0,
+        gravitational_acceleration=(0.0, 0.0, -g), prescribed_velocity={t: (0.0, 0.0, 0.0) for t in ALL},
+        prescribed_temperature={"x1": 300.0}, inward_heat_flux={"x0": a["k"] * 10.0 / L})
+
+
+def test_heat_made_up_by_the_divergence_term_is_warned():
+    result = _flux_heated_air_cube(2)
+    heat_in = -float(np.sum(result.heat.outward_prescribed_heat_rate))
+    heat_out = -float(np.sum(result.heat.reaction_heat_rate))
+    print(f"flux-heated air cube n = 2: in {heat_in:.4g} W, out {heat_out:.4g} W, plain "
+          f"{result.plain_energy_balance:.3g}, relative {result.relative_energy_balance:.2g}")
+    assert result.relative_energy_balance <= 1e-8 and heat_out > 1.5 * heat_in    # measured 68 % more out
+    found = [w for w in result.warnings if w.startswith(PLAIN)]
+    assert found and result.plain_energy_balance > bf.PLAIN_BALANCE_WARN
+
+
+def test_a_symmetric_held_cavity_has_no_plain_balance_warning():
+    _mesh, result = cases.cavity(2, 1e5)
+    assert result.plain_energy_balance <= 1e-12
+    assert not [w for w in result.warnings if w.startswith(PLAIN)]
