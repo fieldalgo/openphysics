@@ -12,7 +12,8 @@ from scipy.optimize import minimize_scalar
 
 import galerkin._surface_waves as waves
 import galerkin.electrostatic_actuation as actuation
-from electrostatic_actuation_cases import cantilever, column, graded_beam, shared_path, uneven_layer
+from electrostatic_actuation_cases import (cantilever, column, comb_finger, graded_beam, plate_on_a_post, shared_path,
+                                           two_plates, uneven_layer)
 from galerkin.electrostatic_actuation import (ActuationConvergenceError, PullInError, electrostatic_actuation_path_2d,
                                               solve_electrostatic_actuation_2d)
 
@@ -491,6 +492,48 @@ def test_resolution_counts_the_elements_on_both_sides_of_the_surface():
         kept.append(model.resolved.shape[1])
     # u = sin(m pi x/2) for m >= 1 and v = cos(m pi x/2) for m >= 0, wavelengths 4/m of at least twice that edge (less 1 %)
     assert kept == [1 + 2*int(np.sqrt(1.02)*2/np.hypot(1/ny, 1/8)) for ny in (1, 8)]
+
+
+@pytest.mark.parametrize("post, n, volts", [(1.0, 1, 2.6805e9), (0.5, 2, 1.0624e9), (1.5, 1, 4.2204e9)])
+def test_g1_g2_a_tilt_is_a_motion_of_the_solid_and_not_an_error_of_the_mesh(post, n, volts):
+    """The limit had been the voltage maximum, up to 1.9 times too high. ``volts``: a slice of the same plate in the 3D engine, which counts all
+    motions, on a mesh of its own."""
+    mesh, conditions = plate_on_a_post(n=n, post=post)
+    with pytest.warns(RuntimeWarning, match="loses its stability"):
+        p = electrostatic_actuation_path_2d(mesh, maximum_travel=0.35, **conditions)
+    limit = p.stability_limit_electric_potential
+    print("G1", post, n, limit, limit/volts - 1)
+    assert limit == pytest.approx(p.mesh_stability_limit_electric_potential, rel=1e-6) and limit == pytest.approx(volts, rel=0.025)
+    assert p.stability_limit_reason == "resolved_motions" and p.symmetry_note is None
+    with pytest.raises(PullInError, match="such as a tilt"):
+        solve_electrostatic_actuation_2d(mesh, electric_potential=1.1*limit, **conditions)
+
+
+def test_h3_a_comb_finger_moves_sideways():
+    """Far below the voltage maximum of the finger kept in the middle. Closed form: a rigid bar on a cantilever, pulled by both walls."""
+    from scipy.linalg import eigh
+    mesh, conditions = comb_finger()
+    neck, bar, bending = 6.0, 11.0, 1.6e11/(1 - 0.22**2)/12
+    K = bending/neck**3*np.array([[12, -6*neck], [-6*neck, 4*neck**2]])
+    spread = np.array([[bar, bar**2/2], [bar**2/2, bar**3/3]])                               # of the deflection y + theta s along the bar
+    rigid = np.sqrt(eigh(K, spread, eigvals_only=True)[0]/(2*epsilon_0))
+    with pytest.warns(RuntimeWarning, match="loses its stability"):
+        p = electrostatic_actuation_path_2d(mesh, maximum_travel=0.1, **conditions)
+    assert p.stability_limit_electric_potential == pytest.approx(rigid, rel=0.1) and p.stability_limit_reason == "resolved_motions"
+
+
+def test_h3_the_weaker_of_two_plates_sets_the_limit():
+    mesh, conditions = two_plates()
+    with pytest.warns(RuntimeWarning, match="loses its stability"):
+        p = electrostatic_actuation_path_2d(mesh, maximum_travel=0.2, **conditions)
+    assert p.stability_limit_electric_potential == pytest.approx(1.0552e9, rel=0.04)          # a slice in the 3D engine
+
+
+def test_g3_a_plane_of_symmetry_hides_the_tilt_and_the_result_says_so():
+    mesh, conditions = plate_on_a_post(half=True)
+    p = electrostatic_actuation_path_2d(mesh, maximum_travel=0.6, **conditions)
+    assert p.stability_limit_reason == "pull_in" and p.pull_in_electric_potential > 5e9
+    assert "stable within the symmetry" in p.symmetry_note and "tilting" in p.symmetry_note
 
 
 def test_parts_of_different_size_are_resolved_each_by_its_own_elements():
