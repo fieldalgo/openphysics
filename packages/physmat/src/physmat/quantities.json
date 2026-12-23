@@ -282,6 +282,7 @@
   "W-RADIATION-THIN": {"severity": "warning", "en": "The P1 approximation is used in an optically thin medium.", "ko": "광학적으로 얇은 매질에 P1 근사를 씀.", "raised_by": ["simcase.participating_radiation2d"]},
   "W-RADIATION-LAYER": {"severity": "warning", "en": "The cells are coarse for the boundary layers of the radiation in a medium.", "ko": "셀이 매질 속 복사의 경계층에 비해 거침.", "raised_by": ["simcase.participating_radiation2d"]},
   "W-RADIATION-NEGATIVE": {"severity": "warning", "en": "A solved incident radiation or emissive power is negative.", "ko": "풀이한 입사 복사나 방사도가 음수임.", "raised_by": ["simcase.participating_radiation2d"]},
+  "W-BUOYANT-ENGINE": {"severity": "warning", "en": "Another warning of the buoyant flow engine; its text is in the message.", "ko": "부력 유동 엔진의 그 밖의 경고. 내용은 메시지에 있음.", "raised_by": ["simcase.buoyant2d"]},
   "W-RADIATION-ENGINE": {"severity": "warning", "en": "Another warning of the radiation solver.", "ko": "복사 해석기의 그 밖의 경고.", "raised_by": ["simcase.participating_radiation2d"]},
   "W-PHASE-STEP": {"severity": "warning", "en": "Many nodes melted or froze completely within one time step.", "ko": "한 시간 걸음 안에서 많은 절점이 완전히 녹거나 얼었음."},
   "W-FSI-INTERFACE-POWER": {"severity": "warning", "en": "The work the fluid and the solid exchange across the interface parts: the coupled energy may not be conserved.", "ko": "유체와 고체가 경계면에서 주고받은 일이 어긋남: 연성 에너지가 보존되지 않을 수 있음.", "raised_by": ["simcase.fsi2d"]},

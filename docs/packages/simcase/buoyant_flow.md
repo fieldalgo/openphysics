@@ -101,9 +101,10 @@ edge; two fluxes or two convections. A flux and a convection on one edge add, as
 | `W-BACKFLOW-TEMPERATURE` | fluid enters through a boundary without a prescribed temperature: it brings what the natural condition gives, not `reference_temperature` |
 | `W-ENERGY-BALANCE` | the relative energy balance exceeds 1e-2: a mesh far too coarse |
 | `I-LIBRARY-TEMPERATURE` | a constant physmat value holds more than 1 K from the reference temperature |
+| `W-BUOYANT-ENGINE` | another warning of the engine, whose first words have no code here: its text is in the message, at `physics.<n>`; the run succeeds |
 | `E-CONTINUATION-STOPPED` | no path reached full gravity. The message gives the largest fraction of g reached, the last residual and, with several fluid parts, the part with the largest residual; the error carries `fraction`, `residual` and `steps`. No result is written |
 
-Each engine warning maps to exactly one code; a warning with no code would be an internal error, never dropped.
+Each engine warning maps to exactly one code by its first words; a warning whose first words have no code of their own is kept as `W-BUOYANT-ENGINE` with the engine's text, never dropped.
 
 ## Results
 
