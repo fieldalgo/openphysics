@@ -167,24 +167,65 @@ def _without_text(doc):
                             for f in files])
 
 
-def worker_path():
-    """The CAD worker to run, or None: ``OPENPHYSICS_CAD_WORKER`` when set, else the executable of the installed
-    ``openphysics-cad-worker`` wheel (its ``openphysics_cad_worker`` package), else ``openphysics-cad-worker`` on
-    PATH. The installed wheel comes before PATH so that the worker installed with simcase is the one it was
-    released with; the variable still names any other build."""
+def _found_worker():
+    """The CAD worker to run and where it was found: ``("variable", path)`` for ``OPENPHYSICS_CAD_WORKER``,
+    ``("wheel", path)`` for the executable of the installed ``openphysics-cad-worker`` wheel, ``("path", path)`` for
+    ``openphysics-cad-worker`` on PATH, or ``(None, None)``."""
     named = os.environ.get("OPENPHYSICS_CAD_WORKER")
     if named:
-        return named
+        return "variable", named
     try:
         from openphysics_cad_worker import executable
     except ImportError:
         pass
     else:
         try:
-            return str(executable())
+            return "wheel", str(executable())
         except FileNotFoundError:
             pass
-    return shutil.which("openphysics-cad-worker")
+    found = shutil.which("openphysics-cad-worker")
+    return ("path", found) if found else (None, None)
+
+
+def worker_path():
+    """The CAD worker to run, or None: ``OPENPHYSICS_CAD_WORKER`` when set, else the executable of the installed
+    ``openphysics-cad-worker`` wheel (its ``openphysics_cad_worker`` package), else ``openphysics-cad-worker`` on
+    PATH. The installed wheel comes before PATH so that the worker installed with simcase is the one it was
+    released with; the variable still names any other build."""
+    return _found_worker()[1]
+
+
+def _installed_version(distribution):
+    """The installed version of ``distribution``, or None when it is not installed."""
+    import importlib.metadata
+    try:
+        return importlib.metadata.version(distribution)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def worker_info():
+    """What Studio would run as the CAD worker, without running it (stage 8): whether one is found and where
+    (``source``: ``variable``, ``wheel`` or ``path``; null when none), the version of the installed
+    ``openphysics-cad-worker`` wheel and of simcase (null when not installed; a wheel of another release is used
+    as long as its replies carry the protocol and kernel revision below, so the two may differ), and the protocols
+    and the kernel revision Studio accepts in a reply. The executable's path is not given."""
+    source, _ = _found_worker()
+    return dict(ok=True, found=source is not None, source=source,
+                wheel_version=_installed_version("openphysics-cad-worker"), simcase_version=_installed_version("simcase"),
+                protocol=PROTOCOL, step_protocol=STEP_PROTOCOL, kernel_commit=REVISION)
+
+
+def version_refused(result, protocol):
+    """The ``CAD_VERSION`` refusal of a worker reply whose protocol or kernel revision is not the one Studio
+    accepts: ``params`` gives the reply's (``worker``: ``protocol``, ``kernel_commit``; null where the reply has
+    none) and Studio's (``studio``), so that the words can name both."""
+    def got(key):
+        value = result.get(key) if isinstance(result, dict) else None
+        return value if isinstance(value, (int, str)) and not isinstance(value, bool) else None
+    return dict(ok=False, code="CAD_VERSION", refused="The installed CAD worker has an incompatible version.",
+                params=dict(worker=dict(protocol=got("protocol"), kernel_commit=got("kernel_commit")),
+                            studio=dict(protocol=protocol, kernel_commit=REVISION)))
 
 
 def time_limit(doc):
@@ -381,7 +422,7 @@ def upgrade(doc):
         if not result["ok"]:
             return result
         if result["protocol"] != PROTOCOL or result["kernel_commit"] != REVISION:
-            return refused("CAD_VERSION", "The installed CAD worker has an incompatible version.")
+            return version_refused(result, PROTOCOL)
         if not isinstance(result["document"], dict) or result["document"].get("version") != DOCUMENT_VERSION:
             raise ValueError("The CAD worker did not return a document of the current version")
         return dict(ok=True, document=result["document"])
@@ -448,7 +489,7 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_poin
         if not result["ok"]:
             return result
         if result["protocol"] != reply_protocol(doc) or result["kernel_commit"] != REVISION:
-            return refused("CAD_VERSION", "The installed CAD worker has an incompatible version.")
+            return version_refused(result, reply_protocol(doc))
         if result.get("stage") not in ("empty", "sketch"):
             _check_sources(result)
         if for_mesh:
@@ -553,7 +594,7 @@ def _run_step(request, raw, seconds):
         if not result["ok"]:
             return result
         if result["protocol"] != STEP_PROTOCOL or result["kernel_commit"] != REVISION:
-            return refused("CAD_VERSION", "The installed CAD worker has an incompatible version.")
+            return version_refused(result, STEP_PROTOCOL)
         return result
     except subprocess.TimeoutExpired:
         return _timed_out()
