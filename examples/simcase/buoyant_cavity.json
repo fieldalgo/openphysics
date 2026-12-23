@@ -33,7 +33,6 @@
   "physics": {
     "convection": {
       "type": "thermal.buoyant2d",
-      "load_step_count": 4,
       "reference_temperature": "293.15 K",
       "gravitational_acceleration": [
         "0 m/s^2",
