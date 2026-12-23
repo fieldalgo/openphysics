@@ -322,8 +322,12 @@ def unsolved_refusal(exc, unknowns):
     if "direct_fallback is off" not in str(exc):
         return None
     need, limit, used = math.ceil(cad_limits.factor_mb_p2(unknowns)), cad_limits.limit_mb(), preconditioner()
-    advice = "Use a larger mesh size or element order 1." if used == "amg" else \
-        "Use a larger mesh size or element order 1; installing PyAMG (galerkin[amg]) on the server may solve it."
+    # what the user can do: fewer unknowns (a larger mesh size, small features removed, order 1); a model whose
+    # factorization fits the limit is factored instead of refused (section 15.4)
+    advice = ("Use a larger mesh size or element order 1, or remove small features that keep the mesh fine; a model "
+              f"whose factorization fits the {limit:,} MB limit is factored instead.")
+    if used != "amg":
+        advice = advice[:-1] + "; installing PyAMG (galerkin[amg]) on the server may also solve it."
     return dict(ok=False, code="CAD_STRUCTURE", refused=f"The elastic system of {unknowns:,} second-order unknowns "
                 f"was not solved: its iteration ({used} preconditioner) was not accepted, and factoring it would need "
                 f"about {need:,} MB, over the {limit:,} MB limit. {advice}",

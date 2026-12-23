@@ -699,7 +699,8 @@ class ElasticEquilibrium:
             if getattr(self, "preconditioner", "diagonal") == "amg":
                 build = _amg_builder(mesh, reduced, held, None if bonds is None else groups)
                 self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=_CORRECTION_LIMIT,
-                                                       preconditioner=build, stop_early=not no_fallback)
+                                                       preconditioner=build, stop_early=not no_fallback,
+                                                       cap=_spd_solve.amg_iteration_cap(unknowns))
             else:
                 self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=_CORRECTION_LIMIT,
                                                        stop_early=not no_fallback)
