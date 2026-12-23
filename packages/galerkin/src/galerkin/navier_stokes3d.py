@@ -107,7 +107,8 @@ def _iterate(system, initial_velocity, krylov=None):
             u, pressure, multiplier, count = krylov.solve(matrix, rhs, eta)
         except _krylov.LinearStall as exc:
             advice = _krylov.stall_advice(system.problem.mesh, "use solver=\"direct\" or raise the Reynolds number "
-                                                                "gradually through initial_velocity")
+                                                                "gradually through initial_velocity",
+                                          system.problem.viscosity)
             raise NavierStokesConvergenceError(
                 f"the iterative linear solve did not converge: {exc}; {advice}", history) from exc
         iterations.append(count)
