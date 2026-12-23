@@ -1,0 +1,8 @@
+#!/bin/sh
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+# Stands in for the CAD worker where it is not built (openphysics_shard.py --cad-worker without): records the
+# test that called it and fails, so a test that needs the worker cannot pass or skip there.
+printf '%s\n' "${PYTEST_CURRENT_TEST:-outside a test}" >> "$OPENPHYSICS_CAD_STAND_IN_CALLS"
+echo "this run has no CAD worker: list the test's file in tools/shards/cad_worker_files.json" >&2
+exit 97

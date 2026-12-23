@@ -256,7 +256,8 @@ not run it. It has five parts, run in parallel:
 | Job | Platform | What it checks |
 |---|---|---|
 | `linux-py312` | Ubuntu 24.04, three jobs: `checks`, `distributions`, `studio` | License, release-version, changelog fragment, meshloom kernel and Markdown link checks; fast preflight groups; all nine distributions; Studio Node checks; one steady, transient and region Studio resource observation each |
-| `linux-py312-tests` | Ubuntu 24.04, eighteen jobs, thirty-six on pull requests | The source suite with the pinned RII database, in as many time-balanced parts run at the same time: every test on main pushes and manual dispatch; on pull requests without the tests that take 30 s or longer (the fast tier, below) |
+| `linux-py312-tests` | Ubuntu 24.04, sixteen jobs, thirty on pull requests | The source suite with the pinned RII database, but for the test files that run the CAD worker, in as many time-balanced parts run at the same time: every test on main pushes and manual dispatch; on pull requests without the tests that take 30 s or longer (the fast tier, below) |
+| `linux-py312-cad-tests` | Ubuntu 24.04, two jobs, six on pull requests | The other test files of the source suite, those that run the CAD worker, in the same way; these jobs wait for `cad-worker` |
 | `installed-tests` | Ubuntu 24.04, eighteen jobs; main pushes and manual dispatch only | Every Python test in `tests/` against all nine wheels, built from sdists and installed with all their extras outside the checkout, in eighteen time-balanced parts run at the same time |
 | `blas-kernels` | Ubuntu 24.04, two jobs | Numerically sensitive tracking, eigenspace, material-cavity (complex dense and sparse eigensolves), acoustics independent-assembly, fiber-reference, length-unit independence and semiconductor drift-diffusion tests under two forced OpenBLAS kernels |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, three jobs each; main pushes and manual dispatch only | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout. Each OS runs the workspace session, the independent optical browser scenarios, and the other consumer checks in parallel. The Windows and macOS consumer jobs then install the pinned `gmsh` wheel (`--gmsh`, check `installed-gmsh`), audit the licenses again and run gmshio's Gmsh cases with real Gmsh, with the wheel not on PATH and the temporary folder (`%TEMP%`, `TMPDIR`) under a folder name that is not ASCII; each fails on any skip |
@@ -281,6 +282,18 @@ pushes and manual dispatch it also needs the job `main-only` to succeed: it call
 `main-only`, `installed-tests` and `installed-platforms` do not run, and `tests` needs all three skipped. Every change, including documentation, needs it.
 `pyodide-smoke` is not among the jobs `tests` needs: its result shows on the pull request and does
 not block it.
+
+**The parts that wait for the CAD worker.** Only the test files listed in
+`tools/shards/cad_worker_files.json` run the worker, so only the parts of `linux-py312-cad-tests` wait for
+its build. Many of those tests skip without a worker, so the other parts must not simply lack it: there
+`--cad-worker=without` puts a stand-in in its place, which tests find like the worker and which records
+every call and fails, and a part with a call fails and names the test's file. A test also requires every
+test file that can reach the worker, through the modules it imports, to be listed as running it or as only
+naming it. To classify a new file:
+
+```bash
+PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --cad-worker=without tests/simcase/test_new.py
+```
 
 **Caches filled on `main`.** `warm-caches.yml` builds the CAD worker, its SolidCraft build and meshloom's
 kernel as soon as a push to `main` changes their sources (or their cache keys), outside the queue of the
@@ -542,7 +555,7 @@ through the former reduced the longest source part from 21.0 to 19.1 minutes and
 longest installed part from 22.2 to 20.4 minutes. Setup and runner waits are excluded.
 
 When the suite's balance drifts, rebuild the table from the JUnit files of one
-complete run (the eighteen `source-tests-<k>-of-18` artifacts, unpacked in one
+complete run (its `source-tests-*` artifacts, unpacked in one
 folder), from the repository root:
 
 ```bash
@@ -552,7 +565,7 @@ python tools/shards/openphysics_shard.py --update source-tests-*.xml --source "V
 A part runs on one runner, and the times of one run come from a mix of fast and slow
 runners, so a part balanced by them can take far longer than planned on a slow runner.
 `--slowest` instead keeps each file's longest time over several complete sets of
-parts, each unpacked in its own folder (the `source-tests-<k>-of-18` artifacts of one run,
+parts, each unpacked in its own folder (the `source-tests-*` artifacts of one run,
 or its `installed-test-results-<k>-of-18`; `-of-16` before 2026-12-02); the parts are then balanced for the slowest
 runner seen:
 
@@ -1536,7 +1549,7 @@ Each job uploads its artifacts, even after a failure:
 - Linux: `distributions-and-test-results-<part>` for the parts `checks`, `distributions` and `studio`, the `.validation/` directory with
   JUnit XML per preflight group, distribution checksums and reports, and
   `numeric-runtime.json`.
-- Source tests: `source-tests-<k>-of-18` (`-of-36` on pull requests) for each part, the `.validation/`
+- Source tests: `source-tests-<k>-of-16` and `source-tests-cad-<k>-of-2` (`-of-30` and `-of-6` on pull requests) for each part, the `.validation/`
   directory with `source-tests-<k>.xml`, the cross-check records and
   `numeric-runtime.json`.
 - Installed tests: `installed-test-results-<k>-of-18` for each part, the
