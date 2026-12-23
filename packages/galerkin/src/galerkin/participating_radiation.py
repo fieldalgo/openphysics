@@ -142,7 +142,8 @@ def _setup(mesh, absorption, scattering, walls, symmetry, method, quadrature, *,
     method, quadrature = check_method(method, quadrature)
     p, t, area, _boundary, _count, labels = triangle_geometry(mesh)
     kappa, sigma = medium_coefficients(mesh, absorption, scattering, method)
-    boundary = medium_boundary(mesh, p, t, walls, symmetry, with_temperature=with_temperature)
+    boundary = medium_boundary(mesh, p, t, walls, symmetry, with_temperature=with_temperature,
+                               directions=method != "p1")
     grid = Mesh2(p, t, area, boundary)
     beta = kappa+sigma
     path = 4*float(area.sum())/float(boundary.length.sum())

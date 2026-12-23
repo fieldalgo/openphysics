@@ -37,11 +37,14 @@ heat = solve_conduction_radiation(
 | absorption_coefficient, scattering_coefficient (default: none) | Thermal (total, grey) coefficients in 1/m, `>= 0`, scalars or per region. Not the optical coefficients at one wavelength. Scattering is isotropic |
 | temperature or radiative_heat_source_density | Exactly one, in `solve_radiative_transfer`: the medium's temperature in K (`> 0`, a scalar or nodal values), or the heat in W/m³ that the medium receives from elsewhere and gives to the radiation (0 is radiative equilibrium; the temperature is then the unknown and absorption must be `> 0`) |
 | wall_radiation | `{tag: (emissivity, temperature)}`, or `{tag: emissivity}` with conduction, where a wall has the temperature of its nodes. Diffuse, grey, opaque |
-| symmetry | Tags of symmetry lines; horizontal or vertical for discrete ordinates |
+| symmetry | Tags of symmetry lines; horizontal or vertical for discrete ordinates, any direction for P1. No heat crosses them: a thermal condition on one of their edges is refused, also under another tag |
 | Exterior edges | Each must be a wall or a symmetry line; otherwise the refusal names the tags that are missing |
 | method | `"p1"` or `"discrete-ordinates"`, no default |
 | quadrature | `AngularQuadrature(polar=, azimuthal=)` for discrete ordinates: a Gauss–Legendre rule of `2 polar` points in the third direction cosine, folded onto one half, times `azimuthal` equal angles (a multiple of 4) |
 | thermal_conductivity, prescribed_temperature, heat_source_density, inward_heat_flux, convection | As in [steady heat conduction](thermal_steady2d.md); constant conductivity per region |
+
+Two adjacent walls share a corner node, which has one temperature: with conduction, prescribed temperatures that differ
+there are refused, so prescribe one of the two walls by its nodes without the corner, or hold it by convection.
 
 `wall_radiative_heat_rate_per_depth` is **positive into the wall**. `outward_radiative_heat_rate_per_depth` of
 `solve_steady_heat` has the opposite sign: positive when heat leaves the body.
