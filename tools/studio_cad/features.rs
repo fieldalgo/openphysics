@@ -78,6 +78,9 @@ pub struct Features {
     /// For a replay for meshing, the time estimate F's limit (version 9 section 7: 400); `None`
     /// otherwise, when nothing is counted or refused.
     pub time_limit: Option<u64>,
+    /// The key of the state after each command of a part document (`document::read_keyed`): what
+    /// the defeature's result cache is keyed by (defeature.rs). Empty: nothing is cached.
+    pub step_keys: Vec<String>,
     /// F so far: the analytic curved faces (cylinders, cones, spheres, tori) of every tool that a
     /// hole or a pattern copy cuts or joins, counted before its boolean ([`Features::charge`]),
     /// each times `multiplier`, after `base`.
@@ -1574,6 +1577,16 @@ impl Features {
             }
         }
         let kept = self.named_faces(&path, "keep", &body, &keep, "CAD_DEFEATURE")?;
+        // The state after this command is the document's up to it (`step_keys`): a result found
+        // before is taken as it was (defeature.rs, `cached`).
+        let key = self.step_keys.get(index).cloned();
+        if let Some((solid, reply)) = key.as_deref().and_then(defeature::cached) {
+            self.defeatures.entry(body.clone()).or_default().push(reply);
+            self.kinds.insert(id, "defeature");
+            let slot = self.bodies.iter().position(|(b, _)| *b == body).expect("the target is a body");
+            self.bodies[slot].1 = solid;
+            return Ok(());
+        }
         let groups = defeature::find(&target.body, &sizes).map_err(|e| at(&path, Error::coded("CAD_WORKER", e)))?;
         // each face by its reference, or by its tag in the body before the defeature
         let refs = {
@@ -1586,6 +1599,9 @@ impl Features {
             .collect();
         let (solid, mut reply) = defeature::remove(&target, &groups, &|f| kept.contains(&f), &|f| names[f].clone()).map_err(|e| at(&path, e))?;
         reply["id"] = json!(id);
+        if let Some(key) = key.as_deref() {
+            defeature::keep(key, &solid, &reply);
+        }
         self.defeatures.entry(body.clone()).or_default().push(reply);
         self.kinds.insert(id, "defeature");
         let slot = self.bodies.iter().position(|(b, _)| *b == body).expect("the target is a body");
