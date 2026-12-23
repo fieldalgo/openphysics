@@ -261,7 +261,9 @@ of version 5 section 7, and faces with any number of loops. A model is refused b
   (`params.bodies`); the user joins, cuts or moves them. Smaller intersections are kernel tolerance
   and count as touching or apart;
 - `contact`: the worker cannot compute a contact area, because the imprint fails or a contact piece
-  lies on a surface of kind `other` (`params.bodies`);
+  lies on a surface of kind `other` (`params.bodies`),
+  or, since version 16, the surface mesh would share other faces between the bodies than the replay's `contacts`
+  list, with the first such face (`params.face`);
 - `surface`: the worker cannot sample a face: the kernel's tessellation gives the face no triangles
   to start from (a horn torus, R = r; checked before any face of the body is sampled, so it comes
   first; added on 2026-12-18), projecting a sample onto the exact surface or edge fails, a projected triangle folds, meeting the size or the tolerance would exceed the element
