@@ -162,6 +162,74 @@ def test_a_document_of_most_of_a_files_solids_reads_the_file_whole(worker, cache
     assert any(name.endswith(".whole.json") for name in held(cache)) == (imports == 2)
 
 
+def refused_document(reason):
+    """An import the worker refuses: a box whose vertex lies 0.0011 mm off its edges, past the repair's gap, or a box
+    without its top face."""
+    name, item = {"invalid": ("box_vertex_off.step", 164), "open": ("box_missing_face.step", None)}[reason]
+    text = (ROOT / "tests/simcase/data/cad_step" / name).read_bytes().decode()
+    if reason == "invalid":
+        assert "20.0005" in text
+        text = text.replace("(20.0005,10.0,5.0)", "(20.0011,10.0,5.0)")
+    solid = cad_replay.step_list(name, text)["solids"][0]
+    assert item in (None, solid["item"])
+    doc = small_document()
+    entry = doc["files"][0]
+    entry["name"], entry["text"] = name, text
+    entry["sha256"], entry["bytes"] = cad_replay.text_digest(text)
+    doc["commands"][0].update(item=solid["item"], occurrence=solid["occurrence"])
+    return doc
+
+
+def refusals(cache):
+    return [path for path in cache.iterdir() if path.name.endswith(".refusal.json")]
+
+
+@pytest.mark.parametrize("reason", ["invalid", "open"])
+def test_a_refused_solid_is_refused_from_the_cache_in_the_same_words(worker, cache, monkeypatch, reason):
+    doc = refused_document(reason)
+    monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", "")
+    fresh = cad_replay.replay(copy.deepcopy(doc))
+    assert (fresh["code"], fresh["params"]["reason"]) == ("CAD_IMPORT", reason), fresh
+    monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", str(cache))
+    assert [cad_replay.replay(copy.deepcopy(doc)) for _ in range(2)] == [fresh, fresh]
+    [kept] = refusals(cache)
+    # the second one came from the kept file: with other words in it, those are the answer
+    message, params = json.loads(kept.read_text())
+    kept.write_text(json.dumps(["kept " + message, params]))
+    assert cad_replay.replay(copy.deepcopy(doc)) == dict(fresh, refused="kept " + message)
+    # a file that cannot be read is not used, and is written again
+    kept.write_text("[")
+    assert cad_replay.replay(copy.deepcopy(doc)) == fresh
+    assert json.loads(kept.read_text()) == [message, params]
+
+
+def test_a_kept_refusal_answers_only_the_import_it_was_made_for(worker, cache):
+    """Another text, or a repair that takes an open solid over, asks anew."""
+    doc = refused_document("open")
+    refused = cad_replay.replay(copy.deepcopy(doc))
+    [kept] = refusals(cache)
+    other = copy.deepcopy(doc)
+    entry = other["files"][0]
+    entry["text"] = entry["text"].replace("DATA;", "DATA;\n/* */", 1)
+    entry["sha256"], entry["bytes"] = cad_replay.text_digest(entry["text"])
+    assert cad_replay.replay(other) == refused and len(refusals(cache)) == 2
+    repaired = dict(copy.deepcopy(doc), version=16, studies=[])
+    repaired["commands"].append({"op": "repair", "id": "repair4", "body": repaired["commands"][0]["body"], "gap_mm": 0.001,
+                                 "short_edge_mm": 0.001, "sliver_mm": 0.001, "patch_holes": True})
+    made = cad_replay.replay(repaired)
+    assert made.get("path", "").startswith("/commands/1") or made["ok"], made
+    assert len(refusals(cache)) == 2
+
+
+def test_a_refusal_past_the_budget_is_not_kept(worker, cache):
+    raw, _ = cad_replay._encoded(refused_document("invalid"))
+    env = {**os.environ, "OPENPHYSICS_CAD_STEP_CACHE": str(cache), cad_replay.CACHE_BUDGET_ENV: "0"}
+    for path in cache.iterdir():
+        path.unlink()
+    reply = json.loads(subprocess.run([worker], input=raw, capture_output=True, check=True, env=env, timeout=120).stdout)
+    assert reply["params"]["reason"] == "invalid" and refusals(cache) == []
+
+
 @pytest.mark.parametrize("damage", ["entry gone", "entry cut short", "marker of another entry", "marker not JSON",
                                     "marker naming a path"])
 def test_a_damaged_whole_read_is_read_again_with_the_same_reply(worker, cache, damage):
