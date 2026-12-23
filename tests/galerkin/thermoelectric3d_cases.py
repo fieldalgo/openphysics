@@ -109,3 +109,53 @@ def series(segments, t0, t1, current, area=AREA):
 
 def order(coarse, fine):
     return float(np.log2(coarse/fine))
+
+
+CAPACITY = 1.2e6                                # J/(m^3 K), illustrative
+TAU = CAPACITY*LENGTH**2/K                      # s, the diffusion time of the bar
+
+
+def switched_leg(current, times, places, terms=400):
+    """Exact temperatures (times, places as x/L) of the leg from a uniform 300 K when ``current`` (A) is switched on:
+    cold end insulated (k T' = S J T), hot end 300 K, constant properties. Steady part plus the eigenfunctions
+    m cos(m s) + B sin(m s) of the Robin problem."""
+    j = current/AREA
+    b, q = S0*j*LENGTH/K, (j*LENGTH)**2/(SIGMA*K)
+    first = (300. + q/2)/(1 + b)
+
+    def steady(s):
+        return first*(1 + b*s) - q*s*s/2
+
+    s, w = np.polynomial.legendre.leggauss(3000)
+    s, w, places = (s + 1)/2, w/2, np.asarray(places, dtype=float)
+    out = np.tile(steady(places), (len(times), 1))
+    for n in range(terms):
+        m = brentq(lambda x: x*np.cos(x) + b*np.sin(x), (n + .5)*np.pi, (n + 1)*np.pi - 1e-12)
+        phi = m*np.cos(m*s) + b*np.sin(m*s)
+        weight = w@((300. - steady(s))*phi)/(w@phi**2)
+        out += weight*np.exp(-m*m*np.asarray(times)/TAU)[:, None]*(m*np.cos(m*places) + b*np.sin(m*places))
+    return out
+
+
+def stepped_leg(currents, times, cells=400, start=None):
+    """The same leg by backward Euler on ``cells`` finite volumes, one current (A) per interval: (S, cells + 1) K. Its
+    difference from the 3D solve with the same steps is the 3D solve's error in space."""
+    from scipy.linalg import solve_banded
+    h = LENGTH/cells
+    volume = np.r_[h/2, np.full(cells - 1, h)]
+    out = [np.full(cells + 1, 300.) if start is None else np.asarray(start, dtype=float)]
+    for current, dt in zip(currents, np.diff(times)):
+        j = current/AREA
+        # flux at a cell middle: -k (T[i+1] - T[i])/h + S j (T[i] + T[i+1])/2; heat j E = j^2/sigma + S j dT/dx
+        lower, upper, diagonal = np.zeros(cells), np.zeros(cells), CAPACITY*volume/dt
+        rhs = diagonal*out[-1][:-1] + np.r_[.5, np.ones(cells - 1)]*j*j/SIGMA*h
+        a, b = K/h, S0*j/2
+        diagonal = diagonal + np.r_[a + b, np.full(cells - 1, 2*a)] + np.r_[b, np.zeros(cells - 1)]
+        # node i: q(i+1/2) - q(i-1/2) - h j E averaged; the S j dT/dx parts cancel the S j T transport inside
+        upper[:-1] = -a
+        lower[1:] = -a
+        diagonal[0] = CAPACITY*volume[0]/dt + a + 2*b
+        rhs[-1] += a*300.
+        new = solve_banded((1, 1), np.vstack([np.r_[0., upper[:-1]], diagonal, np.r_[lower[1:], 0.]]), rhs)
+        out.append(np.r_[new, 300.])
+    return np.array(out)

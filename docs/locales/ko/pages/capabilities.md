@@ -37,6 +37,7 @@
 | 정상 줄 가열 | 2D | 정상 | 선형; 비선형 σ(T) | `joule_heating`, `temperature_joule_heating` | `joule.steady2d`, `joule.temperature2d` | 예 | [문서](packages/galerkin/temperature_joule_heating.md) |
 | 정상 줄 가열 | 3D | 정상 | 선형; 비선형 σ(T) | `steady_joule_heat3d`, `electric3d` | `joule.steady3d` | 예 | [문서](packages/galerkin/steady_joule_heat3d.md#검증) |
 | 열전 냉각과 발전 | 3D | 정상 | 비선형 | `thermoelectric3d` | Python만 | 아니요 | [문서](packages/galerkin/thermoelectric3d.md#검증) |
+| 열전 냉각과 발전 | 3D | 과도 | 비선형 | `transient_thermoelectric3d` | Python만 | 아니요 | [문서](packages/galerkin/thermoelectric3d.md#과도) |
 | 과도 줄 가열 | 3D | 과도 | 선형; 비선형 σ(T) | `transient_joule_heat3d` | `joule.transient3d` | 아니요 | [문서](packages/simcase/joule_transient3d.md#검증) |
 | **전자기** | | | | | | | |
 | 도파로 모드와 파장 스윕 | 2D | 모드 | 선형 | `waveguide` | `em.modes2d` | 예 | [문서](packages/galerkin/waveguide_formulation.md#8-검증-포인터와-한계) |
