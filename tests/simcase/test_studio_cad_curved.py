@@ -400,3 +400,30 @@ def test_nodes_that_fold_elements_are_placed_one_by_one():
     far = ~np.isin(np.arange(len(points)), ten[near])
     assert far.any()
     assert np.array_equal(cured[far], spoilt[far])
+
+
+def test_the_inside_is_moved_only_where_the_smallest_value_rises(monkeypatch):
+    """No element folds before the move, and the move folds none but lowers the smallest value: it is not taken. Every element
+    counts as poor here, so that the move is tried."""
+    mesh = built(quarter(), 3.0)
+    unmoved = place(mesh)
+    assert unmoved.moved["rings"] == 0 and unmoved.moved["least_jacobian"] > 0
+    monkeypatch.setattr(cad_curved, "POOR", np.inf)
+    tried = []
+
+    def move(flat, target, ten, poor, fixed, rings):
+        """One inner vertex moved so far that the smallest value of the mesh falls."""
+        out, node = target.copy(), np.flatnonzero(~fixed[:len(mesh["nodes_m"])])[0]
+        size = np.ptp(target[ten[(ten == node).any(axis=1)]], axis=(0, 1))
+        for step in np.linspace(0.02, 0.5, 60):
+            out[node] = target[node] + step * size
+            least = cad_curved.jacobians(out, ten)[1].min()
+            if 0 < least < unmoved.moved["least_jacobian"]:
+                tried.append(least)
+                return out
+        raise AssertionError("no step makes the mesh worse without a fold")
+    monkeypatch.setattr(cad_curved, "_move", move)
+    kept = place(mesh)
+    assert tried
+    assert kept.moved == unmoved.moved
+    assert np.array_equal(kept.nodes, unmoved.nodes) and np.array_equal(kept.edge_nodes, unmoved.edge_nodes)
