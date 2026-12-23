@@ -1,0 +1,583 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""galerkin.buoyant_flow3d: the registered criteria (G1-G18) that run in the default suite (n <= 4) and the slow
+ladders.
+
+Registered bounds are kept as registered; a row that misses one fails and records its numbers. No test compares an
+iteration count exactly. The fault injections use galerkin.buoyant_flow3d.INJECT; each is mapped to the gate that
+must break (amendment item 9), here: the G1 error of the named field grows at least ten times at n = 4.
+"""
+import numpy as np
+import pytest
+
+import buoyant_flow3d_cases as cases
+from galerkin import _stokes3d_adapter as adapter
+from galerkin import buoyant_flow3d as bf
+from galerkin.buoyant_flow3d import (BuoyantFlow3DConvergenceError, BuoyantFlow3DResult, solve_buoyant_flow_3d)
+from galerkin.conjugate_heat3d import ConjugateHeat3DResult
+from galerkin.mesh import rectangle_mesh
+from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.navier_stokes3d import solve_navier_stokes_3d
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
+
+ALL = cases.FACES
+
+
+@pytest.fixture
+def inject(monkeypatch):
+    def set_(key, value):
+        monkeypatch.setitem(bf.INJECT, key, value)
+    return set_
+
+
+@pytest.fixture(scope="module")
+def g1_honest():
+    """The honest G1 errors at n = 2 and 4, fluid only and with the solid layer."""
+    out = {}
+    for layer in (None, 0.5):
+        for n in (2, 4):
+            out[layer, n] = cases.manufactured(n, layer)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------- G1
+
+@pytest.mark.parametrize("layer", [None, 0.5])
+def test_g1_light_the_manufactured_solution_converges(g1_honest, layer, record_property):
+    (r2, e2), (r4, e4) = g1_honest[layer, 2], g1_honest[layer, 4]
+    orders = {k: float(np.log2(e2[k] / e4[k])) for k in e2}
+    print(f"G1 light layer={layer}: n=4 errors " + ", ".join(f"{k} {v:.3e}" for k, v in e4.items())
+          + "; orders 2->4 " + ", ".join(f"{k} {v:.2f}" for k, v in orders.items()))
+    record_property(f"g1_light_{layer}", {"errors_n4": e4, "orders_2_4": orders})
+    for r in (r2, r4):
+        assert r.continuation[-1][3] and r.warnings == ()
+        assert r.temperature_agreement <= 1e-8
+    assert all(e4[k] < e2[k] for k in e2)
+    assert np.all(np.abs(np.asarray(r4.velocity)) < 10)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("layer", [None, 0.5])
+@pytest.mark.parametrize("stabilization", ["none", "supg"])
+def test_g1_registered_orders_on_the_last_pair(layer, stabilization, record_property):
+    errors = [cases.manufactured(n, layer, stabilization)[1] for n in (2, 4, 8)]
+    orders = {k: float(np.log2(errors[1][k] / errors[2][k])) for k in errors[0]}
+    record_property(f"g1_orders_{layer}_{stabilization}", orders)
+    print(f"G1 layer={layer} {stabilization}: orders 4->8 {orders}")
+    assert orders["u_l2"] >= 2.8 and orders["T_l2"] >= 2.8
+    assert orders["u_h1"] >= 1.8 and orders["T_h1"] >= 1.8
+    assert orders["p_l2"] >= 1.8
+
+
+# ------------------------------------------------------------------------------------------------- G2
+
+def _slab_kwargs(layer, which):
+    k = 1.0 if layer is None else {"fluid": 1.0, "solid": 3.0}
+    rc = 1.0 if layer is None else {"fluid": 1.0, "solid": 0.0}
+    walls = ALL if layer is None else ("x0", "y0", "y1", "z0", "z1")
+    return dict(fluid_regions="fluid", mass_density=1.0, dynamic_viscosity=PR_, thermal_conductivity=k,
+                volumetric_heat_capacity=rc, isobaric_expansion_coefficient=0.0 if which == "beta" else 1e-3,
+                reference_temperature=0.5,
+                gravitational_acceleration=(0.0, 0.0, -7100.0) if which == "beta" else (0.0, 0.0, 0.0),
+                prescribed_velocity={t: (0.0, 0.0, 0.0) for t in walls},
+                prescribed_temperature={"x0": 1.0, "x1": 0.0})
+
+
+PR_ = cases.PR
+
+
+@pytest.mark.parametrize("which", ["beta", "gravity"])
+@pytest.mark.parametrize("layer", [None, 0.5])
+def test_g2_the_conduction_limit_is_the_closed_form(layer, which, record_property):
+    mesh = cases.cube(2, None if layer is None else (lambda c: c[:, 0] > layer),
+                      None if layer is None else ("x0", "y0", "y1", "z0", "z1"))
+    result = solve_buoyant_flow_3d(mesh, **_slab_kwargs(layer, which))
+    x = cases.temperature_points(result)[:, 0]
+    if layer is None:
+        exact = 1 - x
+    else:                                   # q = 1 / (0.5 / 1 + 0.5 / 3) = 1.5, T(1/2) = 0.25
+        exact = np.where(x <= 0.5, 1 - 1.5 * x, 0.25 - 0.5 * (x - 0.5))
+    t_error = float(np.max(np.abs(np.asarray(result.temperature) - exact)))
+    speed = float(np.max(np.abs(result.velocity)))
+    record_property(f"g2_{layer}_{which}", {"T": t_error, "u": speed, "agreement": result.temperature_agreement})
+    print(f"G2 layer={layer} {which}: T error {t_error:.2e}, max|u| {speed:.2e}, agreement "
+          f"{result.temperature_agreement:.2e}")
+    assert t_error <= 1e-10
+    assert speed <= 1e-12                   # alpha / L = 1
+    assert result.temperature_agreement <= 1e-8
+
+
+# ------------------------------------------------------------------------------------------------- G3
+
+def test_g3_without_buoyancy_the_flow_is_navier_stokes_3d(record_property):
+    mesh = cases.cube(3)
+
+    def lid(p):
+        return np.column_stack([16 * p[:, 0] * (1 - p[:, 0]) * p[:, 1] * (1 - p[:, 1]),
+                                np.zeros(len(p)), np.zeros(len(p))])
+    velocity = {t: (0.0, 0.0, 0.0) for t in ALL if t != "z1"}
+    velocity["z1"] = lid
+    result = solve_buoyant_flow_3d(
+        mesh, fluid_regions="fluid", mass_density=1.0, dynamic_viscosity=0.05, thermal_conductivity=1.0,
+        volumetric_heat_capacity=1.0, isobaric_expansion_coefficient=0.0, reference_temperature=0.5,
+        gravitational_acceleration=(0.0, 0.0, -9.81), prescribed_velocity=velocity,
+        prescribed_temperature={"x0": 1.0, "x1": 0.0})
+    flow = solve_navier_stokes_3d(mesh, mass_density=1.0, dynamic_viscosity=0.05, prescribed_velocity=velocity)
+    du = float(np.max(np.abs(np.asarray(result.velocity) - flow.velocity)) / np.max(np.abs(flow.velocity)))
+    dp = float(np.max(np.abs(np.asarray(result.pressure) - flow.pressure)) / np.max(np.abs(flow.pressure)))
+    record_property("g3", {"velocity": du, "pressure": dp})
+    print(f"G3: velocity {du:.2e}, pressure {dp:.2e} of their scales")
+    assert du <= 1e-9 and dp <= 1e-9
+    assert result.temperature_agreement <= 1e-8
+
+
+# ------------------------------------------------------------------------------------------------- G9
+
+AIR = dict(L=0.05, rho=1.2, mu=1.8e-5, k=0.026, cp=1005.0, beta=1 / 300, g=9.81, t_ref=300.0)
+
+
+def _si_and_nondimensional(n, ra):
+    a = AIR
+    nu, alpha = a["mu"] / a["rho"], a["k"] / (a["rho"] * a["cp"])
+    dT = ra * nu * alpha / (a["g"] * a["beta"] * a["L"] ** 3)
+    L = a["L"]
+    mesh = cases.cube(n, size=(L, L, L))
+    si = solve_buoyant_flow_3d(
+        mesh, fluid_regions="fluid", mass_density=a["rho"], dynamic_viscosity=a["mu"], thermal_conductivity=a["k"],
+        volumetric_heat_capacity=a["rho"] * a["cp"], isobaric_expansion_coefficient=a["beta"],
+        reference_temperature=a["t_ref"], gravitational_acceleration=(0.0, 0.0, -a["g"]),
+        prescribed_velocity={t: (0.0, 0.0, 0.0) for t in ALL},
+        prescribed_temperature={"x0": a["t_ref"] + dT / 2, "x1": a["t_ref"] - dT / 2})
+    pr = nu / alpha
+    nd = solve_buoyant_flow_3d(cases.cube(n), **cases.nondimensional(ra, pr=pr))
+    return si, nd, dict(nu=nu, alpha=alpha, dT=dT, L=L, pr=pr)
+
+
+def _units_misfit(si, nd, s):
+    a = AIR
+    u = np.asarray(si.velocity) * s["L"] / s["alpha"]
+    T = (np.asarray(si.temperature) - a["t_ref"]) / s["dT"] + 0.5
+    p = np.asarray(si.pressure) * s["L"] ** 2 / (a["rho"] * s["alpha"] ** 2)
+    nu_si = cases.heat_rates(si)[0] / (a["k"] * s["dT"] * s["L"])
+    nu_nd = cases.heat_rates(nd)[0]
+    return {"velocity": float(np.max(np.abs(u - nd.velocity)) / np.max(np.abs(nd.velocity))),
+            "temperature": float(np.max(np.abs(T - nd.temperature))),
+            "pressure": float(np.max(np.abs(p - nd.pressure)) / np.max(np.abs(nd.pressure))),
+            "nusselt": abs(nu_si - nu_nd) / nu_nd}
+
+
+def test_g9_light_si_and_nondimensional_agree(record_property):
+    si, nd, s = _si_and_nondimensional(2, 1e4)
+    misfit = _units_misfit(si, nd, s)
+    record_property("g9_light", misfit)
+    print("G9 light (n = 2): " + ", ".join(f"{k} {v:.2e}" for k, v in misfit.items()))
+    assert max(misfit.values()) <= 1e-9
+
+
+def test_injection_density_for_heat_capacity_breaks_g9(inject):
+    inject("density_for_heat_capacity", True)
+    si, nd, s = _si_and_nondimensional(2, 1e4)
+    misfit = _units_misfit(si, nd, s)
+    print("G9 with rho for rho_c: " + ", ".join(f"{k} {v:.2e}" for k, v in misfit.items()))
+    assert max(misfit.values()) > 1e-9
+
+
+# ------------------------------------------------------------------------------------------------- G12
+
+def _pairs(history):
+    """The registered Newton pairs (r_k <= 1e-2, r_k+1 >= 1e-14) and whether each meets r_k+1 <= 100 r_k^2."""
+    return [(a, b, b <= 100 * a * a) for a, b in zip(history, history[1:]) if a <= 1e-2 and b >= 1e-14]
+
+
+def test_g12_light_newton_converges_quadratically_without_stabilization(record_property):
+    _mesh, result = cases.cavity(2, 1e4, stabilization="none")
+    pairs = _pairs(result.newton_residuals)
+    record_property("g12_light", {"history": result.newton_residuals, "pairs": pairs})
+    print(f"G12 light: history {['%.1e' % r for r in result.newton_residuals]}, pairs {pairs}")
+    assert pairs and all(ok for _a, _b, ok in pairs)
+
+
+def test_g12_light_without_the_buoyancy_jacobian_the_rule_breaks(inject):
+    inject("buoyancy_jacobian", False)
+    try:
+        _mesh, result = cases.cavity(2, 1e4, stabilization="none")
+    except BuoyantFlow3DConvergenceError as exc:
+        print(f"G12 injection: no convergence ({str(exc)[:80]})")
+        return
+    pairs = _pairs(result.newton_residuals)
+    print(f"G12 injection: history {['%.1e' % r for r in result.newton_residuals]}, pairs {pairs}")
+    assert not all(ok for _a, _b, ok in pairs)
+
+
+# ------------------------------------------------------------------------------------------------- G18
+
+def _air(n, L=AIR["L"], **conditions):
+    a = AIR
+    mesh = cases.cube(n, size=(L, L, L))
+    kwargs = dict(fluid_regions="fluid", mass_density=a["rho"], dynamic_viscosity=a["mu"],
+                  thermal_conductivity=a["k"], volumetric_heat_capacity=a["rho"] * a["cp"],
+                  isobaric_expansion_coefficient=a["beta"], reference_temperature=293.15,
+                  gravitational_acceleration=(0.0, 0.0, -a["g"]),
+                  prescribed_velocity={t: (0.0, 0.0, 0.0) for t in ALL})
+    kwargs.update(conditions)
+    return mesh, solve_buoyant_flow_3d(mesh, **kwargs)
+
+
+def test_g18a_an_equilibrium_at_room_temperature_converges_at_rest(record_property):
+    _mesh, result = _air(2, prescribed_temperature={"x0": 293.15}, convection={"x1": (10.0, 293.15)})
+    record_property("g18a", {"path": result.continuation, "max_u": float(np.max(np.abs(result.velocity)))})
+    print(f"G18a: {result.continuation}, max|u| {np.max(np.abs(result.velocity)):.1e}")
+    assert result.continuation[-1][3] and result.continuation[-1][2] <= 1e-10
+    assert np.max(np.abs(result.velocity)) == 0.0
+    assert np.max(np.abs(np.asarray(result.temperature) - 293.15)) <= 1e-12
+
+
+def test_g18b_a_microkelvin_difference_at_300_k_is_the_scaled_nondimensional_solution(record_property):
+    ra, dT = 1e4, 1e-6
+    mesh = cases.cube(2)
+    nd = solve_buoyant_flow_3d(mesh, **cases.nondimensional(ra))
+    kwargs = cases.nondimensional(ra)
+    kwargs.update(reference_temperature=300.0, prescribed_temperature={"x0": 300.0 + dT / 2, "x1": 300.0 - dT / 2},
+                  gravitational_acceleration=(0.0, 0.0, -ra * cases.PR / (cases.BETA * dT)))
+    small = solve_buoyant_flow_3d(mesh, **kwargs)
+    du = float(np.max(np.abs(np.asarray(small.velocity) - nd.velocity)) / np.max(np.abs(nd.velocity)))
+    dt = float(np.max(np.abs((np.asarray(small.temperature) - 300.0) / dT + 0.5 - nd.temperature)))
+    record_property("g18b", {"velocity": du, "temperature": dt, "path": small.continuation})
+    print(f"G18b: velocity {du:.2e}, temperature {dt:.2e}, path {small.continuation}")
+    assert du <= 1e-6 and dt <= 1e-6
+
+
+def test_g18c_convection_only_balances_its_energy(record_property):
+    _mesh, result = _air(2, L=0.02, reference_temperature=300.0, convection={"x0": (5.0, 310.0), "x1": (5.0, 290.0)})
+    record_property("g18c", {"balance": result.relative_energy_balance, "path": result.continuation})
+    print(f"G18c: relative_energy_balance {result.relative_energy_balance:.2e}, path {result.continuation}")
+    assert result.continuation[-1][3]
+    assert result.relative_energy_balance <= 1e-8
+    assert result.temperature_agreement <= 1e-8
+
+
+def test_g18d_an_offset_of_every_temperature_changes_nothing(record_property):
+    mesh = cases.cube(2)
+    base = solve_buoyant_flow_3d(mesh, **cases.nondimensional(1e4))
+    kwargs = cases.nondimensional(1e4)
+    kwargs.update(reference_temperature=300.5, prescribed_temperature={"x0": 301.0, "x1": 300.0})
+    hot = solve_buoyant_flow_3d(mesh, **kwargs)
+    misfit = _offset_misfit(base, hot)
+    record_property("g18d", misfit)
+    print("G18d: " + ", ".join(f"{k} {v:.2e}" for k, v in misfit.items()))
+    assert max(misfit.values()) <= 1e-9
+
+
+def _offset_misfit(base, hot):
+    rates, rates_hot = cases.heat_rates(base), cases.heat_rates(hot)
+    return {"velocity": float(np.max(np.abs(np.asarray(hot.velocity) - base.velocity))
+                              / np.max(np.abs(base.velocity))),
+            "temperature": float(np.max(np.abs((np.asarray(hot.temperature) - 300.5)
+                                               - (np.asarray(base.temperature) - 0.5)))),
+            "heat_rates": max(abs(a - b) for a, b in zip(rates, rates_hot)) / rates[0],
+            # the dynamic pressure (relative to the hydrostatic state at T_ref) is unchanged too: with T_ref
+            # ignored, only the pressure takes the offset rho beta T_ref g . x, so this is where G18(d) sees it
+            "pressure": float(np.max(np.abs(np.asarray(hot.pressure) - base.pressure)) / np.ptp(base.pressure))}
+
+
+def test_injection_the_reference_temperature_ignored_breaks_g18d(inject):
+    mesh = cases.cube(2)
+    base = solve_buoyant_flow_3d(mesh, **cases.nondimensional(1e4))
+    inject("reference_temperature", False)
+    kwargs = cases.nondimensional(1e4)
+    kwargs.update(reference_temperature=300.5, prescribed_temperature={"x0": 301.0, "x1": 300.0})
+    try:
+        hot = solve_buoyant_flow_3d(mesh, **kwargs)
+    except BuoyantFlow3DConvergenceError:
+        return
+    misfit = _offset_misfit(base, hot)
+    print("G18d with T_ref ignored: " + ", ".join(f"{k} {v:.2e}" for k, v in misfit.items()))
+    assert max(misfit.values()) > 1e-9
+
+
+# ------------------------------------------------------------------------------------------------- G8 and item 7
+
+REST = "at rest above onset"
+
+
+@pytest.mark.parametrize("ra, hot, warned", [(1e4, "z0", True), (1e3, "z0", False), (1e4, "z1", False)])
+def test_g8_the_rest_state_above_onset_is_warned_only_when_heated_from_below_above_onset(ra, hot, warned):
+    _mesh, result = cases.cavity(4, ra, hot=hot)
+    found = [w for w in result.warnings if w.startswith(REST)]
+    print(f"G8 Ra {ra:g} hot {hot}: warned {bool(found)}, Nu {cases.heat_rates(result, hot, 'z1' if hot == 'z0' else 'z0')[0]:.4f}")
+    assert bool(found) is warned
+    if warned:
+        assert "max|u| L / alpha" in found[0] and "initial=" in found[0]
+
+
+@pytest.mark.slow
+def test_g8_the_2d_kick_recipe_reaches_convection_at_ra_1e4(record_property):
+    """The warning's recipe: one solve with a one-roll body force of the buoyancy's size rho beta dT |g| (the item 8
+    shape), then that result as initial= without it (n = 6; at n = 4 the unforced Newton stalls and the
+    continuation returns to rest, reported)."""
+    ra = 1e4
+    size = 1.0 * cases.BETA * 1.0 * ra * cases.PR / cases.BETA
+
+    def roll(p):
+        x, z = p[:, 0], p[:, 2]
+        return size * np.column_stack([np.sin(np.pi * x) * np.cos(np.pi * z), 0 * x,
+                                       -np.cos(np.pi * x) * np.sin(np.pi * z)])
+    _mesh, kicked = cases.cavity(6, ra, hot="z0", body_force_density=roll)
+    _mesh, result = cases.cavity(6, ra, hot="z0", initial=kicked)
+    nu = cases.heat_rates(result, "z0", "z1")[0]
+    record_property("g8_kick", {"nu": nu, "path": result.continuation})
+    print(f"G8 kick: Nu {nu:.4f}, warnings {result.warnings}")
+    assert nu > 1.5 and not any(w.startswith(REST) for w in result.warnings)
+
+
+def test_item7_the_reviewer_spurious_state_carries_the_conduction_heat_and_is_warned(record_property):
+    _mesh, result = cases.cavity(4, 1e5, hot="z0")
+    nu = cases.heat_rates(result, "z0", "z1")[0]
+    peclet = float(np.max(np.linalg.norm(result.velocity, axis=1)))
+    found = [w for w in result.warnings if w.startswith(REST)]
+    record_property("item7", {"nu": nu, "peclet": peclet, "warned": bool(found)})
+    print(f"item 7: Nu {nu:.4f}, max|u| L / alpha {peclet:.2f}, warned {bool(found)}")
+    assert peclet >= bf.REST_PECLET                      # the old trigger alone stays silent here
+    assert found and "within 1% of the conduction heat" in found[0]
+
+
+# ------------------------------------------------------------------------------------------------- item 12
+
+def test_item12_open_fluid_faces_are_warned_with_their_count():
+    mesh = cases.cube(2, walls=("x0", "x1", "y0", "y1", "z0"))
+    kwargs = cases.nondimensional(1e3)
+    kwargs["prescribed_velocity"] = {t: (0.0, 0.0, 0.0) for t in ALL if t != "z1"}
+    result = solve_buoyant_flow_3d(mesh, **kwargs)
+    found = [w for w in result.warnings if w.startswith("open boundary")]
+    print(f"item 12: {found}")
+    assert len(found) == 1 and f"{len(mesh.tagged_faces['z1'])} face(s)" in found[0] and "'z1'" in found[0]
+    _m, closed = cases.cavity(2, 1e3)
+    assert not any(w.startswith("open boundary") for w in closed.warnings)
+
+
+def test_item12_a_flux_on_faces_held_at_a_temperature_is_refused_by_faces():
+    mesh = cases.cube(2)
+    quad = QuadraticMesh3D(mesh)
+    held = {int(d): 1.0 for d in np.unique(quad.lift_faces(mesh.tagged_faces["x0"]))}
+    held.update({int(d): 0.0 for d in np.unique(quad.lift_faces(mesh.tagged_faces["x1"]))})
+    for name, value in (("inward_heat_flux", {"x0": 3.0}), ("convection", {"x1": (2.0, 0.0)})):
+        kwargs = {**cases.nondimensional(1e3), "prescribed_temperature": held, name: value}
+        with pytest.raises(ValueError, match=rf"{name} tag '.*' holds 8 face\(s\) that are held at a prescribed"):
+            solve_buoyant_flow_3d(mesh, **kwargs)
+
+
+# ------------------------------------------------------------------------------------------------- the result
+
+def test_the_result_fields_and_identities():
+    _mesh, result = cases.cavity(2, 1e4)
+    assert isinstance(result, BuoyantFlow3DResult) and isinstance(result.heat, ConjugateHeat3DResult)
+    assert result.velocity.shape == (QuadraticMesh3D(result.fluid_mesh).num_nodes, 3)
+    assert not result.velocity.flags.writeable and not result.temperature.flags.writeable
+    assert result.heat.element_order == 2 and np.array_equal(result.heat.temperature, result.temperature)
+    assert [p["enclosed"] for p in result.fluid_parts] == [True]
+    assert result.relative_energy_balance <= 1e-8 and result.temperature_agreement <= 1e-8
+    heat = result.heat
+    first = (heat.generated_heat_rate.sum() + heat.reaction_heat_rate.sum() - heat.advective_heat_rate.sum())
+    assert abs(first) <= 1e-9 * np.abs(heat.reaction_heat_rate).sum()
+    second = heat.advective_heat_rate.sum() - (heat.exterior_enthalpy_outflow + heat.velocity_divergence_heat_rate
+                                              + heat.interior_jump_heat_rate)
+    assert abs(second) <= 1e-9 * np.abs(heat.reaction_heat_rate).sum()
+    assert result.units["velocity"] == "m/s" and result.rayleigh_number["fluid"] == pytest.approx(1e4, rel=1e-12)
+    assert bf.LAST["unknowns"] > 0
+
+
+def test_the_initial_result_is_a_start():
+    mesh, first = cases.cavity(2, 1e4)
+    again = solve_buoyant_flow_3d(mesh, **{**cases.nondimensional(1e4), "initial": first})
+    assert again.continuation[0][1] <= 1
+    assert np.max(np.abs(np.asarray(again.velocity) - first.velocity)) <= 1e-8 * np.max(np.abs(first.velocity))
+
+
+# ------------------------------------------------------------------------------------------------- the two-gap case
+
+def _two_gaps():
+    m = box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
+    x = m.nodes[m.tets].mean(axis=1)[:, 0]
+    regions = np.where(x < 1 / 3, 0, np.where(x > 2 / 3, 2, 1))
+    mesh = Mesh3D(m.nodes, m.tets, regions=regions, region_names=["gap1", "wall", "gap2"],
+                  tagged_faces=dict(m.tagged_faces))
+    return cases.split_fluid_corners(mesh, [0, 2])
+
+
+def _two_gap_solve(mesh):
+    return solve_buoyant_flow_3d(
+        mesh, fluid_regions=["gap1", "gap2"], mass_density=1.0, dynamic_viscosity=cases.PR,
+        thermal_conductivity={"gap1": 1.0, "wall": 5.0, "gap2": 1.0},
+        volumetric_heat_capacity={"gap1": 1.0, "wall": 0.0, "gap2": 1.0}, isobaric_expansion_coefficient=1e-3,
+        reference_temperature=0.5, gravitational_acceleration=(0.0, 0.0, -3e5 * cases.PR / 1e-3),
+        prescribed_velocity={t: (0.0, 0.0, 0.0) for t in ALL}, prescribed_temperature={"x0": 1.0, "x1": 0.0},
+        stabilization="none")
+
+
+def _two_gap_checks(result):
+    """Per-part zero-mean pressure, and the point symmetry (x -> 1 - x for every coordinate) of the two gaps:
+    u2(x) = -u1(1 - x), p2(x) = p1(1 - x), T(x) = 1 - T(1 - x)."""
+    out = {}
+    fm = result.fluid_mesh
+    _g, vol = adapter.geometry(fm)
+    w = np.bincount(fm.tets.ravel(), weights=np.repeat(vol / 4, 4), minlength=fm.num_nodes)
+    p = np.asarray(result.pressure)
+    means = [abs(w[part["nodes"]] @ p[part["nodes"]]) / w[part["nodes"]].sum() for part in result.fluid_parts]
+    out["mean"] = max(means) / np.ptp(p)
+    pts = cases.velocity_points(result)
+    a = cases.keyed(pts, result.velocity)
+    b = cases.keyed(1 - pts, -np.asarray(result.velocity))
+    out["velocity"] = float(np.max(np.abs(a[:, 3:] - b[:, 3:])) / np.max(np.abs(a[:, 3:])))
+    a = cases.keyed(fm.nodes, p)
+    b = cases.keyed(1 - fm.nodes, p)
+    out["pressure"] = float(np.max(np.abs(a[:, 3:] - b[:, 3:])) / np.ptp(p))
+    tp = cases.temperature_points(result)
+    a = cases.keyed(tp, result.temperature)
+    b = cases.keyed(1 - tp, 1 - np.asarray(result.temperature))
+    out["temperature"] = float(np.max(np.abs(a[:, 3:] - b[:, 3:])))
+    return out
+
+
+def test_item10_two_gaps_each_with_its_own_gauge(record_property):
+    result = _two_gap_solve(_two_gaps())
+    assert [p["enclosed"] for p in result.fluid_parts] == [True, True]
+    assert [p["regions"] for p in result.fluid_parts] == [("gap1",), ("gap2",)]
+    checks = _two_gap_checks(result)
+    record_property("two_gaps", checks)
+    print("two gaps: " + ", ".join(f"{k} {v:.2e}" for k, v in checks.items()) + f"; warnings {result.warnings}")
+    assert np.max(np.abs(result.velocity)) > 1.0
+    assert max(checks.values()) <= 1e-9
+
+
+def test_injection_one_gauge_for_two_parts_breaks_the_two_gap_case(inject):
+    inject("one_gauge", True)
+    try:
+        result = _two_gap_solve(_two_gaps())
+    except (BuoyantFlow3DConvergenceError, RuntimeError, ValueError) as exc:
+        print(f"one gauge: refused: {type(exc).__name__}: {str(exc)[:100]}")
+        return
+    checks = _two_gap_checks(result)
+    print("one gauge: " + ", ".join(f"{k} {v:.2e}" for k, v in checks.items()))
+    assert max(checks.values()) > 1e-9
+
+
+# ------------------------------------------------------------------------------------------------- injections on G1
+
+@pytest.mark.parametrize("key, value, layer, field", [
+    ("buoyancy_sign", -1.0, None, "u_l2"),
+    ("drop_gravity_component", 0, None, None),
+    ("drop_gravity_component", 1, None, None),
+    ("drop_gravity_component", 2, None, None),
+    ("density_for_heat_capacity", True, None, "T_l2"),
+    ("reference_temperature", False, None, "p_l2"),
+])
+def test_injection_breaks_g1(g1_honest, inject, key, value, layer, field, record_property):
+    honest = g1_honest[layer, 4][1]
+    inject(key, value)
+    _r, errors = cases.manufactured(4, layer)
+    ratios = {k: errors[k] / honest[k] for k in errors}
+    record_property(f"inject_{key}_{value}", ratios)
+    print(f"injection {key}={value}: G1 error ratios at n = 4 " + ", ".join(f"{k} {v:.1f}" for k, v in ratios.items()))
+    assert (ratios[field] if field else max(ratios.values())) >= 10
+
+
+def test_injection_interface_slip_breaks_g1_at_the_interface(g1_honest, inject):
+    honest = g1_honest[0.5, 4][0]
+
+    def interface_speed(result):
+        fm = result.fluid_mesh
+        quad = QuadraticMesh3D(fm)
+        dofs = np.unique(quad.lift_faces(fm.tagged_faces["interface"]))
+        return float(np.max(np.linalg.norm(np.asarray(result.velocity)[dofs], axis=1)))
+    assert interface_speed(honest) == 0.0
+    inject("interface_slip", True)
+    result, _e = cases.manufactured(4, 0.5)
+    speed = interface_speed(result)
+    print(f"injection interface slip: interface speed {speed:.3e} (max |u| {np.max(np.abs(result.velocity)):.3e})")
+    assert speed >= 1e-2 * float(np.max(np.abs(result.velocity)))
+
+
+# ------------------------------------------------------------------------------------------------- G17 refusals
+
+def _kwargs(**changes):
+    kwargs = cases.nondimensional(1e3)
+    kwargs.update(changes)
+    return kwargs
+
+
+@pytest.fixture(scope="module")
+def small():
+    return cases.cube(1)
+
+
+@pytest.mark.parametrize("changes, error, match", [
+    (dict(solver="gmres"), ValueError, r"solver='gmres' is not available yet"),
+    (dict(solver="lu"), ValueError, r"solver must be 'direct' or 'gmres', not 'lu'"),
+    (dict(stabilization="streamline"), ValueError, r'stabilization must be "supg" or "none"'),
+    (dict(continuation_steps=0), ValueError, r"continuation_steps must be an int >= 1"),
+    (dict(newton_iterations=0), ValueError, r"newton_iterations must be an int >= 1"),
+    (dict(gravitational_acceleration=(0.0, -9.81)), ValueError, r"finite real 3-vector"),
+    (dict(gravitational_acceleration="9.81 m/s^2"), TypeError, r"SI numbers only"),
+    (dict(fluid_regions="air"), ValueError, r"kept_regions must name regions"),
+    (dict(mass_density=-1.0), ValueError, r"mass_density must be"),
+    (dict(mass_density=0.0), ValueError, r"mass_density must be > 0 in every fluid region"),
+    (dict(dynamic_viscosity=0.0), ValueError, r"dynamic_viscosity must be"),
+    (dict(isobaric_expansion_coefficient=-1e-3), ValueError, r"isobaric_expansion_coefficient must be >= 0"),
+    (dict(volumetric_heat_capacity=0.0), ValueError, r"volumetric_heat_capacity must be > 0 in every fluid"),
+    (dict(prescribed_velocity=(0.0, 0.0, 0.0)), ValueError, r"prescribed_velocity must map boundary tags"),
+    (dict(traction={"x0": (0.0, 0.0, 0.0)}), ValueError, r"in both prescribed_velocity and traction"),
+    (dict(prescribed_velocity={"top": (0.0, 0.0, 0.0)}), ValueError, r"prescribed_velocity tag 'top' is not a face"),
+    (dict(prescribed_velocity={**{t: (0.0, 0.0, 0.0) for t in ALL}, "interface": (0.0, 0.0, 0.0)}), ValueError,
+     r"'interface' is the fluid-solid interface"),
+    (dict(prescribed_temperature={}), ValueError, r"each connected component requires prescribed_temperature"),
+    (dict(initial="last"), ValueError, r"initial must be a BuoyantFlow3DResult"),
+])
+def test_g17_refusals(small, changes, error, match):
+    with pytest.raises(error, match=match):
+        solve_buoyant_flow_3d(small, **_kwargs(**changes))
+
+
+def test_g17_a_2d_mesh_is_refused_and_named():
+    m = rectangle_mesh(1.0, 1.0, 2, 2)
+    with pytest.raises(ValueError, match=r"galerkin.Mesh3D with named regions \(for a 2D mesh use"):
+        solve_buoyant_flow_3d(m, **_kwargs())
+
+
+def test_g17_the_reserved_tag_is_refused(small):
+    faces = dict(small.tagged_faces)
+    faces["interface"] = faces.pop("z1")
+    mesh = Mesh3D(small.nodes, small.tets, regions=small.regions, region_names=small.region_names,
+                  tagged_faces=faces)
+    with pytest.raises(ValueError, match=r"the face tag 'interface' is reserved"):
+        solve_buoyant_flow_3d(mesh, **_kwargs())
+
+
+def test_g17_the_direct_limit_is_refused(small, monkeypatch):
+    monkeypatch.setattr(bf, "MAX_DIRECT_UNKNOWNS", 100)
+    with pytest.raises(ValueError, match=r"unknowns, above the direct-solve limit of 100"):
+        solve_buoyant_flow_3d(small, **_kwargs())
+
+
+def test_g17_a_net_flux_through_an_enclosed_fluid_is_refused():
+    mesh = cases.cube(2)
+    velocity = {t: (0.0, 0.0, 0.0) for t in ALL}
+    velocity["x0"] = lambda p: np.column_stack([16 * p[:, 1] * (1 - p[:, 1]) * p[:, 2] * (1 - p[:, 2]),
+                                                np.zeros(len(p)), np.zeros(len(p))])
+    with pytest.raises(ValueError, match=r"must carry zero net flux"):
+        solve_buoyant_flow_3d(mesh, **_kwargs(prescribed_velocity=velocity))
+
+
+def test_g17_fluid_parts_that_share_only_an_edge_are_refused():
+    m = box_mesh(2.0, 2.0, 1.0, 2, 2, 1)
+    c = m.nodes[m.tets].mean(axis=1)
+    diagonal = ((c[:, 0] < 1) & (c[:, 1] < 1)) | ((c[:, 0] > 1) & (c[:, 1] > 1))
+    mesh = Mesh3D(m.nodes, m.tets, regions=np.where(diagonal, 1, 0), region_names=["solid", "fluid"],
+                  tagged_faces=dict(m.tagged_faces))
+    with pytest.raises(ValueError, match=r"fluid parts touch at .* without sharing a face"):
+        solve_buoyant_flow_3d(mesh, **_kwargs())
+
+
+def test_g17_no_convergence_raises_with_the_path():
+    with pytest.raises(BuoyantFlow3DConvergenceError, match=r"largest fraction of g reached") as caught:
+        cases.cavity(2, 1e5, continuation_steps=1, newton_iterations=1)
+    assert caught.value.path and caught.value.fraction == 0.0
