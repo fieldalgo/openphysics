@@ -152,6 +152,9 @@ time axis (state 0 is the initial state).
   (`prescribed_electric_potential`, a `bulk` potential, or two current collectors) and share a node. The current
   density there goes as κ V/(θ r), so the current through each grows by (κ V/θ) ln 2 at every halving of the element
   and is a value of the mesh. Leave an insulating gap, or use the current of a boundary away from the corner.
+- **Concentrations that meet.** `W-CONCENTRATION-JUMP` is added where two boundaries (`bulk`, `prescribed_concentration`)
+  fix a species at different concentrations and share a node: the rate through each changes by (D Δc/θ) ln 2 at every
+  halving of the element, with opposite signs, and is a value of the mesh. Their sum is not affected.
 - **The distribution:** primary, secondary or tertiary with its transport.
 - **The solve:** Newton iterations and the final relative residual, and `rounding_floor_excess` per current row group
   (the engine's: above 1 the rounding floor of the terms at their absolute level set the row's scale; the run log

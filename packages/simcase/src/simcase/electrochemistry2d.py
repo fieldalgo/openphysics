@@ -671,6 +671,20 @@ def _flag_potential_jump(doc, mesh, kwargs):
                                        "the currents through them")
 
 
+def _flag_concentration_jump(doc, mesh, kwargs):
+    """``W-CONCENTRATION-JUMP`` where two boundaries (``bulk``, ``prescribed_concentration``) meet at different
+    concentrations of a species."""
+    path = common.entry(doc)[2]
+    given = {}
+    for key, tag, per in [*(("bulk", t, b.concentration) for t, b in (kwargs.get("bulk") or {}).items()),
+                          *(("prescribed_concentration", t, per)
+                            for t, per in (kwargs.get("prescribed_concentration") or {}).items())]:
+        nodes = np.unique(np.asarray(mesh.boundary_edges[tag], dtype=int)).tolist()
+        for nm, value in per.items():
+            given.setdefault(nm, {})[tag] = (f"{path}.{key}.{tag}", nodes, value)
+    common.warn_concentration_jump(doc, given, "the species rates through the two")
+
+
 def run(doc, verbose=True):
     import galerkin.electrochemistry as ec
     doc.validate()
@@ -694,6 +708,7 @@ def run(doc, verbose=True):
         else Electrochemistry2DRunResult
     result = cls(doc, mesh, region_materials, function, kwargs, solved, timings, [])
     _flag_potential_jump(doc, mesh, kwargs)
+    _flag_concentration_jump(doc, mesh, kwargs)
     result.flag_negative_concentration()
     result.flag_rounding()
     result.flag_halves()
