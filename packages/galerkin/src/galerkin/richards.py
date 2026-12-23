@@ -328,13 +328,17 @@ class RichardsResult(ResultSurface):
 
     Atmospheric tags (index 0 is 0; a substepped interval the dt-weighted mean): potential_inflow_rate_per_depth
     {tag: (S+1,) m^2/s}, the step mean of the potential over the tag's edges; runoff_rate_per_depth, the sum of -R_i
-    over its ponded nodes; unmet_evaporation_rate_per_depth, the sum of R_i over its limited nodes (a node shared by
-    two atmospheric tags shares equally); their outward_flow_rate_per_depth is -(potential - runoff + unmet), the
-    water that crosses the soil boundary; cumulative_runoff_per_depth {tag: (S+1,) m^2}; atmospheric_nodes {tag:
-    (n,)} (the tag's nodes but its prescribed-head nodes) and atmospheric_state {tag: (S+1, n) int8}, 0 flux,
-    1 ponded, -1 limited (0 while a water level holds the node). Water-level tags: seepage_outflow_rate_per_depth
-    {tag: (S+1,) m^2/s}, the part of the tag's outward rate through its active seepage nodes; water_level_nodes {tag:
-    (n,)} and water_level_held {tag: (S+1, n) bool}; their seepage nodes are in seepage_nodes and seepage_active.
+    over its ponded nodes; unmet_evaporation_rate_per_depth, the sum of R_i over its limited nodes held at h_crit and of
+    -b_i over its dry limited nodes (a node shared by two atmospheric tags shares equally); their
+    outward_flow_rate_per_depth is -(potential - runoff + unmet), the water that crosses the soil boundary;
+    cumulative_runoff_per_depth {tag: (S+1,) m^2}; atmospheric_nodes {tag: (n,)} (the tag's nodes but its
+    prescribed-head nodes) and atmospheric_state {tag: (S+1, n) int8}, 0 flux, 1 ponded, -1 limited (0 while a water
+    level holds the node). A limited node is held at h_crit while that takes no more than the potential and no water
+    into the soil (0 <= R_i <= -b_i); where the soil there is drier than h_crit and holding it would take water in
+    (R_i > -b_i), the node is dry: free, without flux, the whole potential unmet, until its head rises above h_crit.
+    Water-level tags: seepage_outflow_rate_per_depth {tag: (S+1,) m^2/s}, the part of the tag's outward rate through
+    its active seepage nodes; water_level_nodes {tag: (n,)} and water_level_held {tag: (S+1, n) bool}; their seepage
+    nodes are in seepage_nodes and seepage_active.
     """
     time: np.ndarray
     pressure_head: np.ndarray
@@ -980,8 +984,10 @@ class _Problem:
         if previous is None:
             active = (h[self.seep] >= 0) & seep_free
             state = np.where(atm_free, self.initial_atmospheric_state(h), FLUX_STATE).astype(np.int8)
+            dry = np.zeros(len(self.atm), dtype=bool)
         else:
             active, state = previous["active"].copy(), previous["state"].copy()
+            dry = previous["dry"].copy()
             if self.levels:
                 freed = seep_free & ~previous["seep_free"]
                 active[freed] = h[self.seep[freed]] >= 0
@@ -989,6 +995,7 @@ class _Problem:
                 freed = atm_free & ~previous["atm_free"]
                 state[freed] = self.initial_atmospheric_state(h)[freed]
                 state[~atm_free] = FLUX_STATE
+                dry &= atm_free & ~freed
         shared = [n for n in held if n in self.head_rows.entries]
         if shared:            # a held level node on a prescribed head: the two must give the same head (relative 1e-12)
             given = self.head_rows.values(t)
@@ -999,7 +1006,7 @@ class _Problem:
                                      f"{b!r} m by water_level_elevation")
         heads = {n: v for n, v in held.items() if n not in self.head_rows.entries}
         return {"held": heads, "held_tags": held_tags, "seep_free": seep_free, "atm_free": atm_free,
-                "active": active, "state": state}
+                "active": active, "state": state, "dry": dry, "atm_b": None}
 
     def infiltration_heads(self, h):
         """{tag: largest head} at the nodes of the inward-flux edges that face upwards (n . (-g_hat) > 0) and take
@@ -1118,7 +1125,7 @@ class _Problem:
         parts = {}
         if self.atmospheric:
             parts = {tag: [given[tag], 0.0, 0.0] for tag in self.atmospheric}
-            state, free = st["state"], st["atm_free"]
+            state, free, dry, atm_b = st["state"], st["atm_free"], st["dry"], st["atm_b"]
             for k, n in enumerate(self.atm.tolist()):
                 if state[k] == FLUX_STATE or not free[k]:
                     continue
@@ -1126,6 +1133,8 @@ class _Problem:
                 for tag in tags:
                     if state[k] == PONDED_STATE:
                         parts[tag][1] -= R[n] / len(tags)
+                    elif dry[k]:
+                        parts[tag][2] -= atm_b[k] / len(tags)
                     else:
                         parts[tag][2] += R[n] / len(tags)
             for tag, (potential, runoff, unmet) in parts.items():
@@ -1178,9 +1187,13 @@ class _Stepper:
         the step's (t0, t1), or None when steady. After every iterate an inactive seepage node above
         10 x head_tolerance becomes active (h = 0), and a flux atmospheric node above h_pond + 10 x head_tolerance
         becomes ponded (h = h_pond), or, where its potential takes water out (b_i < 0), below
-        h_crit - 10 x head_tolerance limited (h = h_crit); an iterate that switches a node is not tested."""
+        h_crit - 10 x head_tolerance limited (h = h_crit), and a dry limited node above h_crit + 10 x head_tolerance
+        is held at h_crit again; an iterate that switches a node is not tested. A dry node is free and its
+        potential load is taken off its row."""
         p = self.p
         load, given, b = p.flux_load(t)
+        if len(p.atm):
+            st = _with(st, atm_b=b[p.atm].copy())
         fixed = np.zeros(p.N, dtype=bool)
         fixed[p.fixed_heads] = True
         h = h.copy()
@@ -1189,23 +1202,27 @@ class _Stepper:
         for row, value in st["held"].items():
             fixed[row] = True
             h[row] = value
-        active, state = st["active"], st["state"]
+        active, state, dry = st["active"], st["state"], st["dry"]
         seep_free, atm_free = st["seep_free"], st["atm_free"]
         tol = 10 * self.head_tol
 
-        def assemble(h, active, state):
+        def assemble(h, active, state, dry):
             mask = fixed.copy()
             mask[p.seep[active]] = True
+            row_load = load
             if len(p.atm):
-                mask[p.atm[state != FLUX_STATE]] = True
-            return mask, p.residual(h, W_old, dt, load, newton=self.newton, fixed=mask)
+                mask[p.atm[(state != FLUX_STATE) & ~dry]] = True
+                if np.any(dry):
+                    row_load = load.copy()
+                    row_load[p.atm[dry]] -= b[p.atm[dry]]
+            return mask, p.residual(h, W_old, dt, row_load, newton=self.newton, fixed=mask)
 
         h[p.seep[active]] = 0.0
         if len(p.atm):
-            ponded, limited = state == PONDED_STATE, state == LIMITED_STATE
+            ponded, limited = state == PONDED_STATE, (state == LIMITED_STATE) & ~dry
             h[p.atm[ponded]] = p.hpond[ponded]
             h[p.atm[limited]] = p.hcrit[limited]
-        mask, (R, store, drain_rates, W, A, absolute) = assemble(h, active, state)
+        mask, (R, store, drain_rates, W, A, absolute) = assemble(h, active, state, dry)
         update = residual = bound = float("nan")
         for it in range(1, self.iteration_limit + 1):
             free = ~mask
@@ -1213,14 +1230,17 @@ class _Stepper:
             try:
                 delta = splu(A).solve(rhs)
             except RuntimeError as exc:
-                raise _Failure(f"singular system ({exc})", h, _with(st, active=active, state=state), b) from exc
+                raise _Failure(f"singular system ({exc})", h, _with(st, active=active, state=state, dry=dry),
+                               b) from exc
             if not np.all(np.isfinite(delta)):
-                raise _Failure("non-finite update", h, _with(st, active=active, state=state), b)
+                raise _Failure("non-finite update", h, _with(st, active=active, state=state, dry=dry), b)
             lam = 1.0
             if self.newton:
                 r0 = float(np.linalg.norm(R[free]))
                 for _ in range(30):
                     R2 = p.residual(h + lam * delta, W_old, dt, load)[0]
+                    if len(p.atm) and np.any(dry):
+                        R2[p.atm[dry]] += b[p.atm[dry]]
                     if r0 == 0 or np.linalg.norm(R2[free]) < (1 - 1e-4 * lam) * r0:
                         break
                     lam *= 0.5
@@ -1242,10 +1262,15 @@ class _Stepper:
                     h[p.atm[up]] = p.hpond[up]
                     h[p.atm[down]] = p.hcrit[down]
                     switched = True
-            mask, (R, store, drain_rates, W, A, absolute) = assemble(h, active, state)
+                wet = dry & (h[p.atm] > p.hcrit + tol)
+                if np.any(wet):
+                    dry = dry & ~wet
+                    h[p.atm[wet]] = p.hcrit[wet]
+                    switched = True
+            mask, (R, store, drain_rates, W, A, absolute) = assemble(h, active, state, dry)
             if switched:
                 continue
-            now = _with(st, active=active, state=state)
+            now = _with(st, active=active, state=state, dry=dry)
             bound = self.bound(R, store, dt, now, given, drain_rates, absolute, ~mask)
             factor = 1.0 if dt is None else dt
             residual = factor * float(np.sum(np.abs(R[~mask])))
@@ -1254,20 +1279,22 @@ class _Stepper:
                 return h, R, store, now, it, given, drain_rates, bound, b
         raise _Failure(f"no convergence in {self.iteration_limit} iterations (last head update {update:.3g} m, "
                        f"residual {residual:.3g} against its bound {bound:.3g})", h,
-                       _with(st, active=active, state=state), b)
+                       _with(st, active=active, state=state, dry=dry), b)
 
     def solve(self, h, W_old, dt, t, st, heads):
         """The passes; (h, R, store, st, iterations, passes, given, drain_rates). At the start, a limited node whose
         potential no longer takes water out (b_i >= 0) becomes flux (2.3 (2)). After each converged pass, an active
         seepage node with outflow below -10 rb, a ponded node with R_i > 10 rb (negative runoff) and a limited node
-        with R_i < -10 rb (negative unmet evaporation) are released together, rb the residual clause's bound as a
-        rate, and the step is solved again; a pass that releases none ends it."""
+        with R_i < -10 rb (negative unmet evaporation) are released together, and a limited node held at h_crit with
+        R_i > -b_i + 10 rb (it would take water into the soil) becomes dry, rb the residual clause's bound as a
+        rate, and the step is solved again; a pass that changes none ends it."""
         p = self.p
         if len(p.atm):
             b = p.flux_load(t)[2]
             release = (st["state"] == LIMITED_STATE) & (b[p.atm] >= 0)
             if np.any(release):
-                st = _with(st, state=np.where(release, FLUX_STATE, st["state"]).astype(np.int8))
+                st = _with(st, state=np.where(release, FLUX_STATE, st["state"]).astype(np.int8),
+                           dry=st["dry"] & ~release)
         total = 0
         for passes in range(1, self.passes + 1):
             h, R, store, st, its, given, drain_rates, bound, b = self.iterate(h, W_old, dt, t, st, heads)
@@ -1284,11 +1311,14 @@ class _Stepper:
                     st = _with(st, active=st["active"] & ~leaving)
                     released = True
             if len(p.atm):
-                Ra, s = R[p.atm], st["state"]
+                Ra, s, dry = R[p.atm], st["state"], st["dry"]
+                held = (s == LIMITED_STATE) & ~dry
                 leaving = (((s == PONDED_STATE) & (Ra > 10 * rate_bound))
-                           | ((s == LIMITED_STATE) & (Ra < -10 * rate_bound)))
-                if np.any(leaving):
-                    st = _with(st, state=np.where(leaving, FLUX_STATE, s).astype(np.int8))
+                           | (held & (Ra < -10 * rate_bound)))
+                drying = held & ~leaving & (Ra > -b[p.atm] + 10 * rate_bound)
+                if np.any(leaving) or np.any(drying):
+                    st = _with(st, state=np.where(leaving, FLUX_STATE, s).astype(np.int8),
+                               dry=(dry & ~leaving) | drying)
                     released = True
             if not released:
                 return h, R, store, st, total, passes, given, drain_rates

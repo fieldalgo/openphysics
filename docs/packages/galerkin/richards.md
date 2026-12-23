@@ -103,16 +103,21 @@ states:
 |---|---|---|
 | flux (0) | `h_crit ≤ h_i ≤ h_pond` (the lower limit only where `b_i < 0`) | `a_i = b_i` (a free row) |
 | ponded (1) | `h_i = h_pond` | runoff `−R_i ≥ 0`: the water that does not enter, removed at once |
-| limited (−1) | `h_i = h_crit`, `b_i < 0` | `R_i ≥ 0`: the evaporation the soil cannot supply (the evaporation deficit) |
+| limited (−1) | `h_i = h_crit`, `b_i < 0` | `0 ≤ R_i ≤ −b_i`: the evaporation the soil cannot supply (the evaporation deficit), with no water drawn into the soil |
+| limited, dry (−1) | free, `h_i < h_crit`, `b_i < 0` | no flow; the deficit is the whole potential `−b_i` (post hoc, review) |
 
 - Initially a node is ponded where `h ≥ h_pond`, else limited where `h ≤ h_crit`, else flux. States carry over from
   step to step; at the start of each step and substep (and each steady continuation step) a limited node whose
   potential no longer takes water out (`b_i ≥ 0`) becomes flux.
 - After every iterate a flux node above `h_pond + 10 × head_tolerance` becomes ponded at `h_pond`, and one below
   `h_crit − 10 × head_tolerance` where `b_i < 0` becomes limited at `h_crit`; an iterate that switches a node is not
-  tested for convergence.
+  tested for convergence. A dry node rises back to `h_crit` (held) once its head is above `h_crit + 10 × head_tolerance`.
+- Post hoc (review): holding a node at `h_crit` where the soil is drier than `h_crit` would draw water into the soil
+  from an evaporating surface (6.3e-10 m²/s on the review's case, the deficit larger than the potential). Such a node
+  is dry: free, its potential load taken off its row, so the surface gives nothing and the whole potential is the deficit.
+  It is reported as limited (−1). Gate AE6.
 - After convergence, a ponded node with `R_i > 10 rb` and a limited node with `R_i < −10 rb` are released to flux,
-  together with the seepage releases, and the step is solved again (`rb` the residual clause's bound as a rate,
+  and a limited node with `R_i > −b_i + 10 rb` becomes dry, together with the seepage releases, and the step is solved again (`rb` the residual clause's bound as a rate,
   below). A pass that releases no node ends the step; seepage, water-level and atmospheric nodes share
   `seepage_passes`, and the refusal says `the seepage and atmospheric nodes did not settle in N passes`.
 - With `q = 0` and `h_pond = 0` the condition is the seepage face (AS1). A surface that takes rain where it is
@@ -166,7 +171,7 @@ converge (the AE3 columns need up to 825 iterations; AE3 passes `iteration_limit
 | `front_resolution` | the largest range of an element's nodal `theta` over `theta_s − theta_r` of its soil, over the elements and the steps (reported) |
 | `front_conductivity_ratio` | the largest `max K / min K` over an element's three nodes, over the elements and the steps (reported) |
 | `warnings` | a tuple of plain sentences (below) |
-| `potential_inflow_rate_per_depth`, `runoff_rate_per_depth`, `unmet_evaporation_rate_per_depth` | `{atmospheric tag: (S+1,)}` m²/s: the step mean of the potential over the tag's edges, the sum of `−R_i` over its ponded nodes and of `R_i` over its limited nodes (shared equally at a node of two atmospheric tags). The tag's `outward_flow_rate_per_depth` is `−(potential − runoff + deficit)`, the water that crosses the soil boundary |
+| `potential_inflow_rate_per_depth`, `runoff_rate_per_depth`, `unmet_evaporation_rate_per_depth` | `{atmospheric tag: (S+1,)}` m²/s: the step mean of the potential over the tag's edges, the sum of `−R_i` over its ponded nodes, of `R_i` over its held limited nodes and of `−b_i` over its dry ones (shared equally at a node of two atmospheric tags). The tag's `outward_flow_rate_per_depth` is `−(potential − runoff + deficit)`, the water that crosses the soil boundary |
 | `cumulative_runoff_per_depth` | `{atmospheric tag: (S+1,)}` m², the sum of `dt × runoff` (transient only) |
 | `atmospheric_nodes`, `atmospheric_state` | `{tag: (n,)}` nodes (the tag's but its prescribed-head nodes) and `{tag: (S+1, n)}` int8: 0 flux, 1 ponded, −1 limited (0 while a water level holds the node) |
 | `seepage_outflow_rate_per_depth` | `{water-level tag: (S+1,)}` m²/s: the part of the tag's outward rate through its active seepage nodes; its seepage nodes are in `seepage_nodes` and `seepage_active` |
@@ -476,6 +481,7 @@ Iteration counts are reported, not gated.
 | AE4 Picard | AE4 at nz = 50 under Picard (slow, post hoc) | as AE4; a refusal would be reported | same switching steps; M1 4.4e-11 | met |
 | AE5 | Celia column from `h = −200` m (below `h_crit`), rain 0.1 Ks, 24 × 600 s | (a) no node limited from step 1; (b) `h` equal to the forced run ≤ 1e-12 m | released at step 1; within 1e-12 m | met |
 | AE5b | post hoc (F-A7 passed AE5): the same column under rain 1e-6 Ks, whose surface stays below −150 m for 15 steps | as AE5 | flux; within 1e-12 m | met |
+| AE6 | post hoc (review): the Celia column from `h = −200` m under evaporation 6 mm/day, 24 × 1 h | every top node limited; deficit = −potential and outward rate 0 to 1e-15 relative; `h` equal to a closed top ≤ 1e-12 × 200 m; M1, M2 ≤ 1e-9 | before the fix 7.4e-12 m²/s drawn in at step 1; after it 0 | met |
 | AP1 | G from `h = −z`, rain 2 Ks; nz = 50 to 0.3 units and nz = 100 to 0.25 units; the nz = 50 run to 40 units with (c) is AP1s (slow, post hoc); and steady | (a) ponded in the step holding `t_d`, `|t_d − t_p|` falls; (b) `h_top = 0` exactly, runoff ≥ −10 rb; (c) at 40 units `max |h|` ≤ 1e-9 m, runoff = Ks w ≤ 1e-8; (d) steady ≤ 1e-10 | `t_p` = 0.2244915312; steps 23 and 91, 3.51e-3 → 8.85e-4; held, margins ≥ 2.8e7 rb; 3.9e-15 m, −3.9e-15; 2.3e-17 m, −1.1e-16 | met |
 | AP1 Picard | AP1 at nz = 50 under Picard (slow, post hoc) | as AP1 | same steps; M1 7.9e-12 | met |
 | AP2 | steady, `h_pond` 0.05 m | `h = 0.05 z/L`, infiltration `Ks (1 + 0.05/L) w`, both ≤ 1e-10 | 2.1e-15 m; 4.9e-15 | met |
