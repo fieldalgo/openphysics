@@ -85,8 +85,9 @@
   받지 않으므로 `fsi.steady2d`는 이름으로 거부합니다.
 - **시작:** 과도 문서는 정지 상태에서 시작합니다. `initial_velocity`, `initial_displacement`,
   `initial_solid_velocity`는 이름으로 거부합니다.
-- **갇힌 유체:** `fsi.transient2d`에서 바깥 경계가 모두 지정 속도인 유체는 경계면이 움직이면 해가 없으므로 거부합니다
-  (`prescribed_velocity`에서 `E-CONTRACT`). 경계 하나는 응력 없이 두세요.
+- **갇힌 유체:** 바깥 변이 모두 지정 속도인 유체는 압력 수준이 정해지지 않아 고체가 받는 하중이 임의가 됩니다.
+  `fsi.transient2d`에서는 경계면이 움직이면 해도 없습니다. 두 종류 모두 풀이 전에 거부합니다(`prescribed_velocity`에서
+  `E-CONTRACT`). 경계 하나는 응력 없이 두세요.
 - **받지 않는 것:** `fluid_region`, `solid_region`, `element_order`, `coordinate_system`, 그리고 physics 항목에 쓴 재료
   상수는 이름으로 거부합니다.
 

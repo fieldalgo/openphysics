@@ -756,3 +756,36 @@ def test_review_4_a_user_name_interface_is_refused(kind, form):
     with pytest.raises(DocumentError) as info:
         Document.from_dict(data).validate()
     assert ("E-CONTRACT", path) in [(d.code, d.path) for d in info.value.diagnostics]
+
+
+def test_review_5_an_enclosed_steady_fluid_is_refused(monkeypatch):
+    """A steady fluid whose every exterior edge carries a prescribed velocity has no pressure level: refused before
+    the solve, as the transient one is."""
+    monkeypatch.setattr(engine, "solve_fsi_steady_2d", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
+    data = flap()
+    data["physics"]["fsi"]["prescribed_velocity"]["right"] = ["0 m/s", "0 m/s"]
+    with pytest.raises(DocumentError) as info:
+        solved(data)
+    assert (info.value.code, info.value.path) == ("E-CONTRACT", "physics.fsi.prescribed_velocity")
+
+
+def test_review_5_a_selection_that_covers_a_side_draws_no_note():
+    """The wall velocity written on a selection of the floor covers the floor's fluid edges: no stress-free note for
+    'bottom' (the note is decided from the edges, not the names)."""
+    data = flap()
+    data["geometry"]["components"]["channel"]["selections"] = {"floor": {"boundary": "bottom"}}
+    p = data["physics"]["fsi"]
+    p["prescribed_velocity"] = {("floor" if k == "bottom" else k): v for k, v in p["prescribed_velocity"].items()}
+    assert set(notes_of(data)) == {"physics.fsi.traction.right"}
+
+
+def test_review_5_an_inverted_moved_mesh_is_e_domain(tmp_path):
+    """A steady flap too soft for its flow inverts the moved fluid mesh: E-DOMAIN at the physics entry, as the page
+    says, and nothing is written."""
+    data = flap()
+    data["materials"]["rubber"]["youngs_modulus"]["value"] = "20 Pa"
+    with pytest.raises(DocumentError) as info:
+        solved(data)
+    assert (info.value.code, info.value.path) == ("E-DOMAIN", "physics.fsi")
+    assert "inverts" in str(info.value)
+    assert not any(tmp_path.iterdir())

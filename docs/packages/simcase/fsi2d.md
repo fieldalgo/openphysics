@@ -90,9 +90,9 @@ It raises `W-FSI-INTERFACE-POWER` (see [the interface-power check](#the-interfac
   only; the steady engine takes none, so `fsi.steady2d` refuses it by name.
 - **Start:** a transient document starts at rest. `initial_velocity`, `initial_displacement` and
   `initial_solid_velocity` are refused by name.
-- **An enclosed fluid:** in `fsi.transient2d`, a fluid whose every exterior boundary carries a prescribed velocity
-  has no solution once the interface moves, so it is refused (`E-CONTRACT` at `prescribed_velocity`). Leave one
-  boundary stress free.
+- **An enclosed fluid:** a fluid whose every exterior edge carries a prescribed velocity has no pressure level, so
+  the solid's load would be arbitrary; in `fsi.transient2d` it also has no solution once the interface moves. Both
+  kinds refuse it before the solve (`E-CONTRACT` at `prescribed_velocity`). Leave one boundary stress free.
 - **Not taken:** `fluid_region`, `solid_region`, `element_order` and `coordinate_system` are refused by name, as are
   material constants written on the physics entry.
 
