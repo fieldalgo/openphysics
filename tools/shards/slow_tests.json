@@ -374,6 +374,7 @@
   "tests/simcase/test_mechanics_crack3d.py::test_surface_cracks_against_newman_and_raju[0.4-0.6]": 60.0,
   "tests/simcase/test_mechanics_crack3d.py::test_surface_cracks_against_newman_and_raju[0.6-0.4]": 45.0,
   "tests/simcase/test_mechanics_crack3d.py::test_surface_cracks_against_newman_and_raju[1.0-0.2]": 33.0,
+  "tests/simcase/test_mechanics_crack3d.py::test_the_mesh_of_a_whole_crack": 108.7,
   "tests/simcase/test_mechanics_edge_crack.py::test_f1_to_f5_on_the_single_edge_cracked_strip[0.5-strain]": 39.9,
   "tests/simcase/test_mechanics_elasticity3d_study.py::test_me8_free_residual_ratio_is_recorded_on_the_strips[360 x 0.2 x 0.01 mm]": 52.7,
   "tests/simcase/test_mechanics_finite_plasticity3d.py::test_i1_the_cavity_example_equals_the_direct_curved_call": 34.3,
