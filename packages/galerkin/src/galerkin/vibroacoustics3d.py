@@ -54,6 +54,9 @@ __all__ = ["Vibroacoustic3DResult", "VibroacousticModes3DResult", "solve_vibroac
 #: pressure changes by more than SENSITIVE. The entries are moved because near 0 Hz omega^2 M is lost in the rounding of
 #: K - omega^2 M in the same way at both frequencies.
 RESONANCE, NEAR_RESONANCE, SHIFT, SENSITIVE = 1.0, 1e-4, 1e-6, 1e-3
+_REMEDY = ("the frequency is a resonance, or too close to 0 Hz, where a solid without supports or an enclosed fluid has a "
+           "motion without stiffness and the answer is lost in rounding; change or raise the frequency, hold the solid, "
+           "or give a fluid face a pressure or an impedance")
 
 _LOCAL_FACES = ((1, 2, 3, 0), (0, 2, 3, 1), (0, 1, 3, 2), (0, 1, 2, 3))   # three corners, then the opposite one
 
@@ -419,7 +422,7 @@ def solve_vibroacoustic_3d(mesh, *, frequency, solid_region_names, mass_density,
         known = p_fixed[p_known]
         a_pk = blocks["kfk"] - omega ** 2 * blocks["mfk"] - 1j * omega * blocks["bfk"]
         rhs = np.concatenate([f_u + blocks["s_uk"] @ known, 1j * omega * vel_load[p_free] - a_pk @ known])
-        singular = ValueError(f"singular vibro-acoustic system at {hz:g} Hz: the frequency is a resonance")
+        singular = ValueError(f"singular vibro-acoustic system at {hz:g} Hz: {_REMEDY}")
         try:
             lu = factor(system, left, right)
         except RuntimeError as exc:
@@ -443,8 +446,7 @@ def solve_vibroacoustic_3d(mesh, *, frequency, solid_region_names, mass_density,
             y = right_beside * factor(beside, left_beside, right_beside).solve(left_beside * rhs)
             for part in (slice(0, u_free.size), slice(u_free.size, None)):
                 if np.max(np.abs(y[part] - x[part]), initial=0.0) > SENSITIVE * np.max(np.abs(x[part]), initial=0.0):
-                    raise ValueError(f"vibro-acoustic system too close to singular at {hz:g} Hz: the frequency is within "
-                                     "rounding of a resonance (0 Hz counts for an enclosed fluid or a free solid)")
+                    raise ValueError(f"vibro-acoustic system too close to singular at {hz:g} Hz: {_REMEDY}")
         if not np.all(np.isfinite(x)):
             raise singular
         residual = left * (system @ x - rhs)                    # scaled rows: forces and pressures are not mixed
