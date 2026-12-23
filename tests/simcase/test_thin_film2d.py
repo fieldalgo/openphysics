@@ -300,6 +300,25 @@ def test_t5_refused_by_path_before_meshing(doc, path, words, monkeypatch):
     assert path in str(caught.value)
 
 
+@pytest.mark.parametrize("size", ["3 mm", "1.5 mm", "1.2 mm", "1 mm"])
+def test_the_shipped_journal_without_its_groove_pressure_is_refused(size):
+    """It used to give a load of 1e-14 to 0.05 N, a Sommerfeld number of 6e16 or a raw error, depending on the mesh."""
+    d = copy.deepcopy(examples.THIN_FILM_JOURNAL_BEARING)
+    held = d["physics"]["bearing"]["prescribed_pressure"]
+    del held["left"], held["right"]
+    d["mesh"]["element_size"] = size
+    with pytest.raises(DocumentError, match="runs empty.*Prescribe a pressure above") as caught:
+        run(Document.from_dict(d), verbose=False)
+    assert "physics.bearing" in str(caught.value)
+
+
+def test_the_shipped_pad_without_its_inlet_is_refused():
+    d = copy.deepcopy(examples.THIN_FILM_THRUST_PAD)
+    del d["physics"]["pad"]["prescribed_pressure"]["left"]
+    with pytest.raises(DocumentError, match="runs empty"):
+        run(Document.from_dict(d), verbose=False)
+
+
 def test_t5_document_level_refusals():
     base = document(liquid())
     changes = {
