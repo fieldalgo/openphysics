@@ -51,3 +51,49 @@ def test_subsonic_inflow_direction_must_point_into_the_domain(direction):
     with pytest.raises(ValueError, match="'left'.*flow_direction"):
         cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=1.0, initial_velocity=(0.1, 0.0),
                                       initial_pressure=1.0, boundary_conditions=bc, end_time=0.01)
+
+
+def _channel_options(**changes):
+    mesh = rectangle_mesh(1.0, 0.1, 10, 2)
+    bc = {"left": cf.SupersonicInflow(mass_density=1.4, prescribed_velocity=(2.0, 0.0), pressure=1.0),
+          "right": cf.SupersonicOutflow(), "bottom": cf.SlipWall(), "top": cf.SlipWall()}
+    options = dict(gas=cc.UNIT_GAS, initial_mass_density=1.4, initial_velocity=(2.0, 0.0), initial_pressure=1.0,
+                   boundary_conditions=bc, end_time=0.01)
+    options.update(changes)
+    return mesh, options
+
+
+def test_inputs_refused_before_stepping():
+    mesh, options = _channel_options()
+    for bad in ([0.005, float("nan")], [float("inf")]):
+        with pytest.raises(ValueError, match="output_times"):
+            cf.solve_compressible_flow_2d(mesh, **{**options, "output_times": bad})
+    with pytest.raises(TypeError, match="initial_velocity"):
+        cf.solve_compressible_flow_2d(mesh, **{**options, "initial_velocity": 2.0})
+    for bad in (0, -1, 2.5, True, "10"):
+        with pytest.raises((TypeError, ValueError), match="max_steps"):
+            cf.solve_compressible_flow_2d(mesh, **{**options, "max_steps": bad})
+
+
+def test_supersonic_inflow_given_a_subsonic_state_warns_with_its_tag():
+    mesh, options = _channel_options()
+    options["boundary_conditions"]["left"] = cf.SupersonicInflow(mass_density=1.4, prescribed_velocity=(0.5, 0.0),
+                                                                 pressure=1.0)
+    with pytest.warns(RuntimeWarning, match="SupersonicInflow 'left'"):
+        cf.solve_compressible_flow_2d(mesh, **{**options, "initial_velocity": (0.5, 0.0)})
+
+
+def test_subsonic_outflow_backflow_is_counted():
+    mesh = rectangle_mesh(1.0, 0.1, 10, 2)
+    bc = {"left": cf.SlipWall(), "right": cf.SubsonicOutflow(pressure=1.0), "bottom": cf.SlipWall(),
+          "top": cf.SlipWall()}
+    result = cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=1.0,
+                                           initial_velocity=(-0.3, 0.0), initial_pressure=1.0,
+                                           boundary_conditions=bc, end_time=0.05)
+    assert result.outflow_backflow_edge_stages > 0
+    forward = cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=1.0,
+                                            initial_velocity=(0.3, 0.0), initial_pressure=1.0,
+                                            boundary_conditions={**bc, "left": cf.SupersonicOutflow()},
+                                            end_time=0.05)
+    assert forward.outflow_backflow_edge_stages == 0
+
