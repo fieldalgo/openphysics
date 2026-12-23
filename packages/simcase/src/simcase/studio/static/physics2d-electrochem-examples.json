@@ -1,0 +1,288 @@
+[
+ {
+  "name": "electrochemistry_secondary_cell",
+  "title": "Secondary current distribution: a cell with a rod",
+  "document": {
+   "openphysics": "0.3",
+   "name": "A 2 mm cell with an insulating rod: secondary current distribution at a Butler-Volmer anode",
+   "geometry": {
+    "version": 1,
+    "components": {
+     "cell": {
+      "dimension": "2d",
+      "length_unit": "mm",
+      "depth": "10 mm",
+      "domain": {
+       "xmin": 0,
+       "xmax": 2,
+       "ymin": 0,
+       "ymax": 1
+      },
+      "background": {
+       "material": "electrolyte"
+      },
+      "features": [
+       {
+        "type": "circle",
+        "name": "rod",
+        "material": null,
+        "cx": 1,
+        "cy": 0.5,
+        "r": 0.25
+       }
+      ]
+     }
+    }
+   },
+   "materials": {
+    "electrolyte": {
+     "electrical_conductivity": "1 S/m"
+    }
+   },
+   "physics": {
+    "cell": {
+     "type": "electrochemistry.secondary2d",
+     "temperature": "298.15 K",
+     "electrodes": {
+      "left": {
+       "exchange_current_density": "1 A/m^2",
+       "electrode_potential": "0.1 V",
+       "kinetics": "butler-volmer",
+       "anodic_transfer_coefficient": 0.3,
+       "cathodic_transfer_coefficient": 0.7
+      }
+     },
+     "prescribed_electric_potential": {
+      "right": "0 V"
+     }
+    }
+   },
+   "mesh": {
+    "element_size": "0.05 mm"
+   },
+   "study": {
+    "type": "single"
+   },
+   "results": {
+    "save_fields": true,
+    "plots": false
+   }
+  }
+ },
+ {
+  "name": "electrochemistry_binary_layer",
+  "title": "Tertiary: deposition through a Nernst layer",
+  "document": {
+   "openphysics": "0.3",
+   "name": "A binary electrolyte (z+ = 2, z- = -1) depositing its cation through a 1 mm Nernst layer",
+   "geometry": {
+    "version": 1,
+    "components": {
+     "layer": {
+      "dimension": "2d",
+      "length_unit": "mm",
+      "depth": "10 mm",
+      "domain": {
+       "xmin": 0,
+       "xmax": 1,
+       "ymin": 0,
+       "ymax": 0.25
+      },
+      "background": {
+       "material": "electrolyte"
+      }
+     }
+    }
+   },
+   "materials": {
+    "electrolyte": {}
+   },
+   "physics": {
+    "layer": {
+     "type": "electrochemistry.tertiary2d",
+     "temperature": "298.15 K",
+     "transport": "nernst-planck",
+     "species": {
+      "M": {
+       "charge_number": 2,
+       "diffusion_coefficient": "1e-9 m^2/s"
+      },
+      "A": {
+       "charge_number": -1,
+       "diffusion_coefficient": "2e-9 m^2/s"
+      }
+     },
+     "eliminated_species": "A",
+     "bulk": {
+      "right": {
+       "concentration": {
+        "M": "100 mol/m^3",
+        "A": "200 mol/m^3"
+       },
+       "electric_potential": "0 V"
+      }
+     },
+     "electrodes": {
+      "left": {
+       "exchange_current_density": "10 A/m^2",
+       "electrode_potential": "-0.05 V",
+       "kinetics": "butler-volmer",
+       "electrons": 2,
+       "stoichiometry": {
+        "M": 1
+       },
+       "cathodic_orders": {
+        "M": 1
+       },
+       "reference_concentration": {
+        "M": "100 mol/m^3"
+       }
+      }
+     }
+    }
+   },
+   "mesh": {
+    "element_size": "0.05 mm"
+   },
+   "study": {
+    "type": "single"
+   },
+   "results": {
+    "save_fields": true,
+    "plots": false
+   }
+  }
+ },
+ {
+  "name": "electrochemistry_porous_transient",
+  "title": "Tertiary in time: a porous electrode stepped to −50 mV",
+  "document": {
+   "openphysics": "0.3",
+   "name": "A porous electrode behind a porous separator, its collector stepped to -50 mV for 1 s",
+   "geometry": {
+    "version": 1,
+    "components": {
+     "cell": {
+      "dimension": "2d",
+      "length_unit": "mm",
+      "depth": "10 mm",
+      "domain": {
+       "xmin": 0,
+       "xmax": 1,
+       "ymin": 0,
+       "ymax": 0.2
+      },
+      "background": {
+       "material": "electrolyte"
+      },
+      "features": [
+       {
+        "type": "rect",
+        "name": "separator",
+        "material": "electrolyte",
+        "x": 0,
+        "y": 0,
+        "w": 0.4,
+        "h": 0.2
+       },
+       {
+        "type": "rect",
+        "name": "electrode",
+        "material": "electrolyte",
+        "x": 0.4,
+        "y": 0,
+        "w": 0.6,
+        "h": 0.2
+       }
+      ]
+     }
+    }
+   },
+   "materials": {
+    "electrolyte": {}
+   },
+   "physics": {
+    "cell": {
+     "type": "electrochemistry.tertiary2d",
+     "temperature": "298.15 K",
+     "transport": "nernst-planck",
+     "species": {
+      "M": {
+       "charge_number": 2,
+       "diffusion_coefficient": "1e-9 m^2/s"
+      },
+      "A": {
+       "charge_number": -1,
+       "diffusion_coefficient": "2e-9 m^2/s"
+      }
+     },
+     "eliminated_species": "A",
+     "bulk": {
+      "left": {
+       "concentration": {
+        "M": "100 mol/m^3",
+        "A": "200 mol/m^3"
+       },
+       "electric_potential": "0 V"
+      }
+     },
+     "porous_media": {
+      "separator": {
+       "porosity": 0.5,
+       "effective_transport_factor": 0.35
+      }
+     },
+     "porous_electrodes": {
+      "electrode": {
+       "specific_interfacial_area": "1e5 1/m",
+       "electrical_conductivity": "100 S/m",
+       "porosity": 0.4,
+       "effective_transport_factor": 0.25,
+       "reaction": {
+        "exchange_current_density": "0.1 A/m^2",
+        "kinetics": "butler-volmer",
+        "electrons": 2,
+        "stoichiometry": {
+         "M": 1
+        },
+        "cathodic_orders": {
+         "M": 1
+        },
+        "reference_concentration": {
+         "M": "100 mol/m^3"
+        }
+       }
+      }
+     },
+     "prescribed_electrode_potential": {
+      "right": "-50 mV"
+     },
+     "initial_concentration": {
+      "M": "100 mol/m^3",
+      "A": "200 mol/m^3"
+     }
+    }
+   },
+   "mesh": {
+    "element_size": "0.05 mm"
+   },
+   "study": {
+    "type": "transient",
+    "time": {
+     "unit": "s",
+     "values": [
+      0,
+      0.25,
+      0.5,
+      0.75,
+      1
+     ]
+    }
+   },
+   "results": {
+    "save_fields": true,
+    "plots": false
+   }
+  }
+ }
+]
