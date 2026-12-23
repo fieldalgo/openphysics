@@ -127,6 +127,14 @@ test('pixels commit only for current render; arrows use centroids and screen-y',
   assert.ok(Math.abs(move[1]-X.X(2/3))<1e-10);assert.ok(Math.abs(move[2]-X.Y(1/3))<1e-10);
   assert.ok(line[2]<move[2]);assert.ok(cv.calls.some(x=>x[0]==='pixels'));
 });
+test('the caption about arrows is written only when arrows are drawn',()=>{
+  const text=(flux,options)=>{const p=payload();p.arrays.heat_flux=flux;const cv=canvas();
+    assert.equal(T.draw(cv,T.viewModel(T.validatePayload(p),'qy'),options),true);
+    return cv.calls.filter(x=>x[0]==='text').map(x=>x[1]).join(' | ');};
+  assert.match(text([[0,4],[0,4]]),/arrows max 22 px/);
+  for(const written of [text([[0,4],[0,4]],{arrows:false}),text([[0,0],[0,0]]),text([[0,4],[0,4]],{meshOnly:true})]){
+    assert.doesNotMatch(written,/arrow/);assert.match(written,/\+y upward/);}
+});
 test('ownership ignores same-revision older success, error, finally and render',()=>{
   const g=new T.Ownership(),a=g.begin('validate'),b=g.begin('validate');
   assert.equal(g.acceptValidation(a,doc()),false);assert.equal(g.finish(a),false);assert.equal(g.busy,true);
