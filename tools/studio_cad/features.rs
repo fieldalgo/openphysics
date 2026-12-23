@@ -1909,14 +1909,15 @@ impl Features {
     }
 
     /// The reply of the model: every body with its measure, face table and display mesh, or, for
-    /// meshing, the planar boundary of the one body (contract section 10).
+    /// meshing, the planar boundary of the one body (contract section 10), one reply per request's size
+    /// (`--h-list`). A refusal before the sampling is the answer for every size (the outer error).
     pub fn build(
         self,
         sketches: &Sketches,
         conditions: &[FixedTemperature],
         pending: Vec<(usize, usize, &Unresolved)>,
-        request: Option<plc::Request>,
-    ) -> Result<Value, Error> {
+        requests: Option<Vec<plc::Request>>,
+    ) -> Result<Vec<Result<Value, Error>>, Error> {
         let bodies: Vec<(&str, &Solid)> =
             self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
         let (tables, unresolved_sources) =
@@ -2001,7 +2002,7 @@ impl Features {
                 }
             }
         }
-        if request.is_some() {
+        if let Some(requests) = requests {
             // Contract version 6 section 8: overlapping volumes, then contact areas the worker
             // cannot compute, are refused before meshing.
             if let Some(&(i, j)) = meeting.overlaps.first() {
@@ -2036,17 +2037,23 @@ impl Features {
                 }
                 Error::coded("CAD_MESH_UNSUPPORTED", format!("The worker cannot sample face {face} for meshing.")).with_params(params)
             };
-            // PLC version 2 (contract version 6, section 8), curved edges and faces sampled.
-            let request = request.expect("a meshing request");
-            let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))), edge_points: request.edge_points };
-            return match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
-                Ok(built) => {
-                    reply["bodies"] = json!(out);
-                    reply["plc"] = built;
-                    Ok(reply)
-                }
-                Err(plc::Unsampled(k, face, cause, off)) => Err(refuse(name(k, face), cause, off)),
-            };
+            // PLC version 2 (contract version 6, section 8), curved edges and faces sampled, at each size in turn.
+            return Ok(requests
+                .into_iter()
+                .map(|request| {
+                    plc::begin_size();
+                    let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))), edge_points: request.edge_points };
+                    match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
+                        Ok(built) => {
+                            let mut reply = reply.clone();
+                            reply["bodies"] = json!(out);
+                            reply["plc"] = built;
+                            Ok(reply)
+                        }
+                        Err(plc::Unsampled(k, face, cause, off)) => Err(refuse(name(k, face), cause, off)),
+                    }
+                })
+                .collect());
         }
         // The display meshes, one per body, made at once on up to as many threads as the machine has
         // cores, and read in body order as before (the first failure in that order is the answer).
@@ -2060,7 +2067,7 @@ impl Features {
                 "edges_mm":mesh.edges,"edge_faces":mesh.edge_faces});
         }
         reply["bodies"] = json!(out);
-        Ok(reply)
+        Ok(vec![Ok(reply)])
     }
 }
 

@@ -1896,18 +1896,38 @@ impl Prepared {
 }
 
 /// When the request must end (the server's limit on it), where the worker knows it.
-static DEADLINE: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+static DEADLINE: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// When the sampling of the request's latest size began ([`begin_size`]).
+static SIZE_BEGAN: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 
 /// The request started at `started` must end within `limit_s` seconds (the server's limit on it).
 pub fn set_time_limit(started: std::time::Instant, limit_s: f64) {
-    let _ = DEADLINE.set(started + std::time::Duration::from_secs_f64(limit_s.max(0.0)));
+    if let Ok(mut deadline) = DEADLINE.lock() {
+        deadline.get_or_insert(started + std::time::Duration::from_secs_f64(limit_s.max(0.0)));
+    }
+}
+
+/// The sampling of one size of the request begins (`--h-list`): each size after
+/// the first has the time left that it would have had asked alone, after the one replay, so a sampling again that
+/// lifts a refusal is begun for it as it would be then. The deadline moves on by the time the size before took.
+pub fn begin_size() {
+    let now = std::time::Instant::now();
+    let Ok(mut began) = SIZE_BEGAN.lock() else { return };
+    if let (Some(before), Ok(mut deadline)) = (*began, DEADLINE.lock()) {
+        if let Some(end) = deadline.as_mut() {
+            *end += now.saturating_duration_since(before);
+        }
+    }
+    *began = Some(now);
 }
 
 /// Whether another sampling ([`build`]), the longest so far having taken `took`, has the time: twice that left of the
 /// request's (always where no limit is known). A sampling again only lifts a refusal; begun without the time for it,
 /// the user would get a timeout in place of the refusal at hand.
 fn time_for_another(took: std::time::Duration) -> bool {
-    enough_for_another(took, DEADLINE.get().map(|end| end.saturating_duration_since(std::time::Instant::now())))
+    let end = DEADLINE.lock().ok().and_then(|d| *d);
+    enough_for_another(took, end.map(|end| end.saturating_duration_since(std::time::Instant::now())))
 }
 
 /// [`time_for_another`] with `left` of the request's time (`None`: no limit known).
