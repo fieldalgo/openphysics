@@ -71,7 +71,8 @@ modulus raises a warning, because it was probably typed in MPa instead of Pa.
   criterion, **with the thermal stresses held fixed**. It is `inf` when no multiple does and 0 when the
   thermal stresses alone have failed. `scaled_load` repeats this in the result.
 - `mode` names what fails. Tsai–Hill and Tsai–Wu do not name a mode themselves: theirs is a label,
-  the largest of |s11|/X, |s22|/Y and |s12|/S.
+  the largest of |s11|/X, |s22|/Y and |s12|/S. Where Hashin's fibre tension is reached mainly by its shear term, the
+  mode is a matrix mode, as in the discount path below.
 - `fracture_angle` is Puck's mode C angle; `notes` lists what the criterion leaves out.
 
 Three things need care:

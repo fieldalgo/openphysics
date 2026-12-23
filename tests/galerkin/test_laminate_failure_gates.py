@@ -227,7 +227,9 @@ def test_r5_reserve_factor_with_a_held_thermal_part(criterion):
     at = index(fixed[ok] + r[ok, None] * s[ok])
     # Hashin's fibre tension starts at (s12/S)^2 where s11 turns tensile: there the index passes 1 in a jump and
     # the registered "index at R is 1" cannot hold (registered, not met for these states; see the document)
-    jump = (criterion == "hashin") & (mode[ok] == "fiber_tension") & (np.abs(at - 1) > 1e-10)
+    along = np.abs(fixed[ok][:, 0] + r[ok] * s[ok][:, 0]) < 1e-12 * np.abs(fixed[ok][:, 0])
+    jump = (criterion == "hashin") & along & (np.abs(at - 1) > 1e-10)
+    assert all(str(v).startswith("matrix") for v in mode[ok][jump])          # reached by shear alone
     assert np.abs(at - 1)[~jump].max() <= 1e-10, np.abs(at - 1)[~jump].max()
     assert jump.any() == (criterion == "hashin")
     f, m = fixed[ok][jump], s[ok][jump]
@@ -286,6 +288,16 @@ def test_r7_pure_shear_turned(criterion):
         assert [len(v.failures) for v in p.steps] == [len(v.failures) for v in p0.steps] and p.end == p0.end
         assert abs(p.first_ply_load_factor / p0.first_ply_load_factor - 1) <= 1e-11
         assert abs(p.ultimate_load_factor / p0.ultimate_load_factor - 1) <= 1e-11
+
+
+def test_hashin_names_the_matrix_where_shear_acts():
+    """s11 of either sign at rounding size, or real but the smaller term: a matrix mode, as in the discount path."""
+    x, s = GRAPHITE_FULL.longitudinal_tensile_strength, GRAPHITE_FULL.in_plane_shear_strength
+    states = np.array([[0.0, 0.0, s], [1e-9 * x, 1e-7, s], [-1e-9 * x, -1e-7, s], [0.5 * x, 0.0, s], [x, 0.0, 0.5 * s],
+                       [0.5 * x, -1e7, s]])
+    _, factor, mode, _ = judge(states, GRAPHITE_FULL, "hashin")
+    assert list(mode) == ["matrix_tension"] * 4 + ["fiber_tension", "matrix_compression"]
+    assert np.abs(factor[:5] - [1, 1, 1, 1.25 ** -0.5, 1.25 ** -0.5]).max() <= 1e-6
 
 
 def test_hashin_shear_fails_the_matrix_and_fibres_still_break():
