@@ -104,9 +104,16 @@ async function check(browser, [width, height], lang) {
 const summary = JSON.parse(await readFile(at('cell/summary.json'), 'utf8'));
 const six = v => String(Number(Number(v).toPrecision(6)));
 const tensors = [...summary.elasticity_tensor, {values: summary.linear_expansion_coefficient.values}, ...summary.thermal_conductivity].map(r => r.values.map(six));
-await writeFile(at('laminate.json'), JSON.stringify({...cell, name: 'laminate', physics: {cell: {type: 'thermal.homogenization3d', cell: 'whole'}}, geometry: {version: 1, components: {body: {
-  ...cell.geometry.components.body, background: {material: null}, features: [{name: 'stack', type: 'layers', z0: 0, layers: [{name: 'a', thickness: 0.2, material: 'stiff', region: 'a'}, {name: 'b', thickness: 0.3, material: 'soft', region: 'b'}]}]}}}}));
-let laminate; try { simcase('run', at('laminate.json'), '-o', at('laminate')); simcase('material', at('laminate')); } catch (e) { laminate = e.stderr.trim().replace('error: ', ''); }
+// stiff bars along the diagonal of three by three blocks, repeated: heat turns towards the diagonal, and k(x, y) keeps the cell from
+// being a material. Every block is drawn and none is divided, so that the meshes of opposite sides match.
+const blocks = [0, 1, 2].flatMap(i => [0, 1, 2].map(j => ({name: `block${i}${j}`, type: 'box', material: i === j ? 'stiff' : 'soft',
+  xmin: [0, 0.2, 0.4][i], xmax: [0.2, 0.4, 0.6][i], ymin: [0, 0.2, 0.4][j], ymax: [0.2, 0.4, 0.6][j], zmin: 0, zmax: 0.2})));
+const bars = box(0.6, blocks, null, materials, {cell: {type: 'thermal.homogenization3d', cell: 'whole'}}, 0.6);
+bars.geometry.components.body.domain.zmax = 0.2;
+await writeFile(at('bars.json'), JSON.stringify({...bars, name: 'bars'}));
+simcase('run', at('bars.json'), '-o', at('bars'));
+let refusal = ''; try { simcase('material', at('bars')); } catch (e) { refusal = e.stderr.trim().replace('error: ', ''); }
+if (!/largest coupling is k\(x, y\)/.test(refusal)) throw new Error(`the command line does not refuse the coupled cell: ${refusal || 'it gave a material'}`);
 await writeFile(at('slow.json'), JSON.stringify({...cell, name: 'slow', mesh: {element_size: '0.0625 mm'}}));
 
 async function studio(browser, [width, height], lang) {
@@ -159,8 +166,8 @@ async function studio(browser, [width, height], lang) {
   detail.nothing = await page.$('#m3-result-canvas') === null && await page.$$eval('[data-m3-node^="run:"]', r => r.length) === 0;
   detail.errors = errors.slice();
   // a cell a material cannot hold, in the command line's words
-  await open('laminate.json'); await run(); await press('[data-m3-keep-material]'); await page.waitForSelector('#m3-keep-problem');
-  detail.refused = laminate.replace(at('laminate'), 'the result') === await page.textContent('#m3-keep-problem');
+  await open('bars.json'); await run(); await press('[data-m3-keep-material]'); await page.waitForSelector('#m3-keep-problem');
+  detail.refused = refusal.replace(at('bars'), 'the result') === await page.textContent('#m3-keep-problem');
   detail.csp = await page.evaluate(() => window.__csp);
   record(`cell run and kept ${lang} ${width}x${height}`, detail.tensors && detail.drawn.length === 14 && detail.drawn.every(n => n > 1000) && detail.same && detail.scroll <= 0 &&
     detail.left.status === 'cancelled' && detail.left.ms <= 2000 && detail.nothing && detail.refused && !detail.errors.length && !detail.csp.length, detail);
