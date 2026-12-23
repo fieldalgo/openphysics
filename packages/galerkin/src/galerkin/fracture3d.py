@@ -569,12 +569,12 @@ def _end_planes(front, other, nodes, size):
     return planes
 
 
-def _mirror_modes(field, vertices, plane, tangent):
+def _mirror_modes(field, on_face, plane, tangent):
     """1 for the modes (K_I, K_II, K_III) that are even about an end face which is a symmetry or antisymmetry plane
     normal to the front, 0 for the odd ones; None for any other face."""
     if abs(plane @ tangent) < np.cos(_SQUARE):
         return None
-    u = field.u[vertices]
+    u = field.u[on_face]
     across = u @ plane
     along = u - across[:, None] * plane
     limit = _HELD * np.abs(field.u).max()
@@ -703,7 +703,7 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
                 at = np.unique(reached[on])
                 if _PROJECT:
                     field_q[at] -= (field_q[at] @ plane)[:, None] * plane
-            mirrors = [_mirror_modes(field, np.unique(faces), plane, front.tangent[end])
+            mirrors = [_mirror_modes(field, _nodes_of(mesh, faces, len(nodes)), plane, front.tangent[end])
                        for (plane, faces, _), end in zip(end_faces, (0, -1))]
             if not allowed.all():
                 raise ValueError(f"{label}: r_out reaches an exterior face that is neither a crack face nor the face "
@@ -712,7 +712,7 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
                 _check_traction(traction, linear.tagged_faces, alpha, label)
             _check_nodal_loads(result, mesh, alpha, end_faces, label)
             unusable = [end for (plane, faces, _), end, mirror in zip(end_faces, (0, count - 1), mirrors)
-                        if mirror is None and _held_unevenly(result, faces, alpha, plane, label, np.where(
+                        if mirror is None and _held_unevenly(result, mesh, faces, alpha, plane, label, np.where(
                             i == end, 1 - along, 0.0) + np.where(j == end, along, 0.0))]
             if planes:
                 symmetric[[start, start + count - 1]] = [m is not None for m in mirrors]
@@ -775,24 +775,34 @@ def _check_nodal_loads(result, mesh, alpha, end_faces, label):
     may be held there."""
     applied, reaction = (getattr(result, name, None) for name in ("applied_force", "reaction_force"))
     inside = alpha > 0
-    if isinstance(mesh, QuadraticMesh3D):                 # a midpoint counts when both ends of its edge do
-        inside = np.concatenate([inside, inside[mesh.edges].all(axis=1)])
+    if isinstance(mesh, QuadraticMesh3D):     # q is linear on an edge: not 0 at its midpoint when one end is inside
+        inside = np.concatenate([inside, inside[mesh.edges].any(axis=1)])
     if type(applied) is np.ndarray and applied.shape == mesh.nodes.shape and np.any(applied[inside] != 0):
         raise ValueError(f"{label}: the result carries a load (body force or traction) inside r_out; J needs none")
     if type(reaction) is not np.ndarray or reaction.shape != mesh.nodes.shape:
         return
     least = 1e-9 * np.abs(reaction).max()
     on_end = np.zeros(len(alpha), dtype=bool)
-    for _, faces, _ in end_faces:
-        on_end[faces] = True
     if isinstance(mesh, QuadraticMesh3D):
-        on_end = np.concatenate([on_end, on_end[mesh.edges].all(axis=1)])
+        on_end = np.concatenate([on_end, np.zeros(len(mesh.edges), dtype=bool)])
+    for _, faces, _ in end_faces:
+        on_end[_nodes_of(mesh, faces, len(alpha))] = True
     if np.any(np.abs(reaction[inside & ~on_end]) > least):
         raise ValueError(f"{label}: a prescribed displacement holds the body inside r_out; J allows supports only on "
                          "the faces at the ends of the front")
 
 
-def _held_unevenly(result, faces, alpha, plane, label, hat):
+def _nodes_of(mesh, faces, count):
+    """The vertices of flat faces and, on a P2 mesh of ``count`` vertices, the midpoints of their edges."""
+    vertices = np.unique(faces)
+    if not isinstance(mesh, QuadraticMesh3D):
+        return vertices
+    on = np.zeros(count, dtype=bool)
+    on[vertices] = True
+    return np.concatenate([vertices, count + np.flatnonzero(on[mesh.edges].all(axis=1))])
+
+
+def _held_unevenly(result, mesh, faces, alpha, plane, label, hat):
     """True when the face at one end of the front is held at a displacement that varies over it.
 
     Such a face does work when q slides along it, so J and K at the end's own vertex are wrong. The other vertices are
@@ -801,7 +811,9 @@ def _held_unevenly(result, faces, alpha, plane, label, hat):
     reaction = getattr(result, "reaction_force", None)
     if type(reaction) is not np.ndarray or reaction.shape != result.displacement.shape:
         return False
-    nodes = np.unique(faces)
+    nodes = _nodes_of(mesh, faces, len(alpha))
+    if isinstance(mesh, QuadraticMesh3D):
+        alpha, hat = (np.concatenate([v, v[mesh.edges].mean(axis=1)]) for v in (alpha, hat))
     nodes = nodes[alpha[nodes] > 0]
     u, force = result.displacement[nodes], reaction[nodes]
     least, limit = 1e-9 * np.abs(reaction).max(), _HELD * np.abs(result.displacement).max()

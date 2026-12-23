@@ -1125,9 +1125,9 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [fracture3d.md](../packages/galerkin/fracture3d.md)
 
-- **Item** ([Accuracy against closed forms](../packages/galerkin/fracture3d.md#accuracy-against-closed-forms)): Registered, not met on the unstructured mesh: K of the circular crack in shear with h = a/10 is 2.61 % off (limit 2 %). The cause is not established: the largest errors lie at the ends of the front, on the symmetry planes, and finer Gmsh meshes gave 2.44 to 2.46 %.
-  - **Cause:** "The cause is not established"
-  - **Next action:** not documented
+- **Item** ([Accuracy against closed forms](../packages/galerkin/fracture3d.md#accuracy-against-closed-forms)): Registered, not met on the unstructured mesh: K of the circular crack in shear with h = a/10 is 2.61 % off (limit 2 %). The main cause is the irregular arrangement of the elements around the front: with the elements within 0.35 a of the front repeated along it and the rest of the mesh left free, the error fell from 2.56 to 0.87 % (mean of five Gmsh meshes).
+  - **Cause:** "The main cause is the irregular arrangement of the elements around the front"
+  - **Next action:** "Repeat the elements along the front if you can."
   - **Impact:** J-integral and stress intensity factors along a 3D crack front: not established: "K of the circular crack in shear with h = a/10 is 2.61 % off (limit 2 %)"
 
 ### [frame3d.md](../packages/galerkin/frame3d.md)
