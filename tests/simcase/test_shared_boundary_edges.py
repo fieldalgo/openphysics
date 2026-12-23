@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""A side and a selection on the same edges, both given a load, flux or electrode: refused by both names. It used to be applied twice."""
+"""A side and a selection on the same edges, both given data: refused by both names. A load was applied twice, other data were dropped."""
 import copy
 import json
 from pathlib import Path
@@ -36,16 +36,71 @@ CASES = {
         "prescribed_pore_pressure": {"top": "0 Pa"}, "traction": {"top": {"x": "0 Pa", "y": "-10 kPa"}}},
         {"youngs_modulus": "10 MPa", "poisson_ratio": 0.25, "biot_coefficient": 1}, [0, 2.5]), "traction", "top"),
     "flow.stokes2d": (lambda: named("flow_channel_post"), "traction", "right"),
+    "flow.transient_navier_stokes2d": (lambda: named("transient_channel_startup"), "traction", "left"),
+    "thermal.conjugate2d": (lambda: named("conjugate_chip_channel"), "flow.traction", "right"),
     "electrochemistry.secondary2d": (lambda: named("electrochemistry_secondary_cell"), "electrodes", "left")}
+
+
+def with_selection(d, side, kind):
+    """(document, its physics entry of that kind) with a selection ``again`` equal to ``side``."""
+    component = next(iter(d["geometry"]["components"].values()))
+    component.setdefault("selections", {})["again"] = {"boundary": side}
+    return d, next(e for e in d["physics"].values() if e["type"] == kind)
+
+
+FLOWS = {"flow.stokes2d": ("flow_channel_post", "left"), "flow.navier_stokes2d": ("flow_lid_cavity", "top"),
+         "flow.transient_navier_stokes2d": ("transient_channel_startup", "bottom"), "thermal.conjugate2d": ("conjugate_chip_channel", "left"),
+         "buoyant": ("buoyant_cavity", "left"), "fsi.steady2d": ("fsi_flap_steady", "left")}
+
+
+def flow_case(kind):
+    name, side = FLOWS[kind]
+    d = named(name)
+    d, entry = with_selection(d, side, next(e["type"] for e in d["physics"].values()))
+    return d, entry.get("flow", entry)["prescribed_velocity"], entry.get("flow", entry), side
+
+
+@pytest.mark.parametrize("kind", FLOWS)
+def test_two_different_velocities_on_the_same_edges(kind):
+    """The first name used to win without a word."""
+    d, held, _entry, side = flow_case(kind)
+    held["again"] = ["0.123 m/s", "0 m/s"]
+    with pytest.raises(DocumentError, match=f"'again'.*{side}") as said:
+        run(Document.from_dict(d), verbose=False)
+    assert "different values" in str(said.value) or kind == "buoyant"                       # which takes no two names on one edge at all
+
+
+@pytest.mark.parametrize("kind", ["flow.stokes2d", "flow.transient_navier_stokes2d"])
+def test_equal_velocities_on_the_same_edges_are_one(kind):
+    d, held, _entry, side = flow_case(kind)
+    held["again"] = copy.deepcopy(held[side])
+    run(Document.from_dict(d), verbose=False)
+
+
+@pytest.mark.parametrize("kind", [k for k in FLOWS if not k.startswith("fsi")])                     # which has no traction
+def test_a_traction_on_edges_of_prescribed_velocity(kind):
+    d, _held, entry, side = flow_case(kind)
+    entry.setdefault("traction", {})["again"] = ["1 Pa", "0 Pa"]
+    with pytest.raises(DocumentError, match=f"'again'.*{side}"):
+        run(Document.from_dict(d), verbose=False)
+
+
+def test_an_electrode_on_edges_of_prescribed_potential():
+    d, entry = with_selection(named("electrochemistry_secondary_cell"), "left", "electrochemistry.secondary2d")
+    entry["prescribed_electric_potential"]["again"] = "0 V"
+    with pytest.raises(DocumentError, match="electrodes tag 'left' and prescribed_electric_potential tag 'again'.*no effect"):
+        run(Document.from_dict(d), verbose=False)
+    d, entry = with_selection(named("electrochemistry_binary_layer"), "left", "electrochemistry.tertiary2d")
+    entry["bulk"]["again"] = copy.deepcopy(entry["bulk"]["right"])
+    with pytest.raises(DocumentError, match="electrodes tag 'left' and bulk with an electric_potential tag 'again'.*no effect"):
+        run(Document.from_dict(d), verbose=False)
 
 
 @pytest.mark.parametrize("kind", CASES)
 def test_the_same_load_under_a_side_and_an_equal_selection(kind):
     make, key, side = CASES[kind]
     d = make()
-    component = next(iter(d["geometry"]["components"].values()))
-    component.setdefault("selections", {})["again"] = {"boundary": side}
-    entry = next(e for e in d["physics"].values() if e["type"] == kind)
+    d, entry = with_selection(d, side, kind)
     for part in key.split("."):
         entry = entry[part]
     entry["again"] = copy.deepcopy(entry[side])

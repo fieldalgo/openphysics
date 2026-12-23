@@ -50,6 +50,7 @@ import numpy as np
 
 from . import em_axisymmetric as common
 from . import results_common
+from ._shared_boundaries import refuse_contradictions
 from .registry import PhysicsKind, register
 from .schema import Document
 
@@ -322,7 +323,11 @@ def boundary_values(mesh, prescribed, axisymmetric=False):
             if whole or abs(change) > MIDPOINT_CHANGE_LIMIT * abs(float(asked[1, i])):
                 uncorrected += 1
                 continue
-            override[tag][tuple(middle[i].tolist())] = _values(value, middle[i])[0] + change * normal[i]
+            point = tuple(middle[i].tolist())
+            override[tag][point] = _values(value, middle[i])[0] + change * normal[i]
+            for later in prescribed:                              # a name that holds the same edge gives the same value
+                if later != tag and point in override[later]:
+                    override[later][point] = override[tag][point]
             corrected += 1
         if abs(requested) > 1e-12 * float(np.sum(np.abs(parts))):       # not the round-off of a body that moves whole
             flow[tag] = {"requested": requested, "corrected_points": corrected, "uncorrected_points": uncorrected}
@@ -352,10 +357,12 @@ def document_velocities(doc) -> dict:
 
 def solver_arguments(doc, mesh, region_materials):
     """``(keyword arguments of the galerkin solve, corner points taken)`` of a validated document on its mesh."""
-    _name, p, _path = common.entry(doc)
+    _name, p, path = common.entry(doc)
     materials = doc.si.get("materials") or {}
     axisymmetric = doc.component.dimension == "axisymmetric"
-    prescribed, taken, _flow = boundary_values(mesh, document_velocities(doc), axisymmetric)
+    velocities = document_velocities(doc)
+    refuse_contradictions(mesh.boundary_edges.__getitem__, velocities, f"{path}.prescribed_velocity")
+    prescribed, taken, _flow = boundary_values(mesh, velocities, axisymmetric)
     traction = {tag: tuple(float(c) for c in v) for tag, v in (p.get("traction") or {}).items()}
     body = p.get("body_force_density")
     kwargs = {"dynamic_viscosity": {r: float(materials[m]["dynamic_viscosity"]) for r, m in region_materials.items()},

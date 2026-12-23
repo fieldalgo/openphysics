@@ -90,3 +90,23 @@ def test_a_traction_on_an_edge_of_prescribed_displacement():
         porous(held, right=1.0)
     porous({**held, ("part", 1): 0.0} | {("part", 0): 0.0}, low=0.0)
     porous({("left", 0): 0.0, ("left", 1): 0.0, ("part", 1): 0.0}, right=1.0)
+
+
+def test_a_traction_on_an_edge_of_prescribed_velocity():
+    for solve in (solve_stokes, solve_navier_stokes, solve_transient_navier_stokes):
+        with pytest.raises(ValueError, match="traction tag 'bottom' and prescribed_velocity tag 'bottom' share 4 mesh edges.*no effect"):
+            flow(solve, bottom=1.0)
+    with pytest.raises(ValueError, match="traction tag 'part' and prescribed_velocity tag 'right' share 2 mesh edges"):
+        solve_stokes(MESH, dynamic_viscosity=1.0, prescribed_velocity={"right": (0.0, 0.0)}, traction={"part": (1.0, 0.0)})
+
+
+def test_data_on_an_edge_of_prescribed_electrolyte_potential():
+    more = dict(electrical_conductivity=1.0, temperature=300.0)
+    kinetics = ElectrodeReaction(electrode_potential=0.1, exchange_current_density=1.0)
+    for name, value in (("electrodes", kinetics), ("inward_current_density", 1.0)):
+        with pytest.raises(ValueError, match=f"{name} tag 'part' and prescribed_electric_potential tag 'right' share 2 mesh edges.*no effect"):
+            solve_secondary_current_distribution(MESH, prescribed_electric_potential={"right": 0.0}, **{name: {"part": value}}, **more)
+    with pytest.raises(ValueError, match="prescribed_electric_potential: tags 'right' and 'all' share 4 mesh edges.*split"):
+        solve_secondary_current_distribution(MESH, prescribed_electric_potential={"right": 0.0, "all": 1.0, "left": 0.0}, **more)
+    with pytest.raises(ValueError, match="inward_species_flux tag 'left' and bulk tag 'left' share 4 mesh edges"):
+        species(left=1.0)
