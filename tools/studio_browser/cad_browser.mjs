@@ -539,6 +539,32 @@ try {
       rn.current.none === false && rn.current.runs === 1 && rn.changed.none === 'No result of the current model yet.', rn);
   }
 
+  // ---- MP: the clean-up form's proposed defeature sizes follow the mesh size typed (stage 8, the structural walk) ----
+  {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    await tab.setInputFiles('#step-file', new URL('../../tests/simcase/data/cad_step/box_mm.step', import.meta.url).pathname);
+    await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+    await tab.click('#cad-step-import').catch(() => {});
+    await tab.waitForSelector('#cad-prep-editor', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(1500);
+    const read = () => tab.evaluate(() => ({holes: document.getElementById('cad-defeature-holes')?.value, fillets: document.getElementById('cad-defeature-fillets')?.value,
+      hint: document.getElementById('cad-defeature-hint')?.textContent ?? ''}));
+    const mp = {before: await read()};
+    await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '20'); await tab.press('#cad-mesh-form [name=mesh-size-mm]', 'Tab'); await tab.waitForTimeout(800);
+    mp.after = await read();
+    // a size the user typed is kept when the mesh size changes again
+    await tab.fill('#cad-defeature-holes', '3'); await tab.dispatchEvent('#cad-defeature-holes', 'change');
+    await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '40'); await tab.press('#cad-mesh-form [name=mesh-size-mm]', 'Tab'); await tab.waitForTimeout(800);
+    mp.edited = await read();
+    await tab.close();
+    check('MP the proposed defeature sizes and their hint follow the mesh size typed, until the user gives a size',
+      mp.before.holes === '0.1' && /the mesh size 2 mm/.test(mp.before.hint)
+      && mp.after.holes === '1' && mp.after.fillets === '1' && /^Proposed: 0\.05 × the mesh size 20 mm\./.test(mp.after.hint)
+      && mp.edited.holes === '3' && /the mesh size 40 mm/.test(mp.edited.hint), mp);
+  }
+
   // ---- CC: stage 7c contact rows, the warning before a run and Replace of a STEP file ----
   const contacts = await page.evaluate(async () => {
     const C = await import('/workspace-assets/workspace-cad-contacts.mjs');

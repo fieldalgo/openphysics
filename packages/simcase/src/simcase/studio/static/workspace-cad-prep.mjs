@@ -199,9 +199,10 @@ export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=
  const holes=number('cad-defeature-holes',F.holes_mm,word('Largest hole diameter (mm)','가장 큰 구멍 지름 (mm)'));
  const fillets=number('cad-defeature-fillets',F.fillets_mm,word('Largest fillet radius (mm)','가장 큰 필렛 반지름 (mm)'));
  const chamfers=number('cad-defeature-chamfers',F.chamfers_mm,word('Largest chamfer width (mm)','가장 큰 모따기 너비 (mm)'));
- const h=meshSize(),hint=positive(h)?word(`Proposed: ${DEFEATURE_SIZE_FACTOR} × the mesh size ${fmt(h)} mm. The model keeps the sizes you apply, in mm; a later mesh size does not change them. Leave a size empty to skip that kind.`,
+ const hintText=h=>positive(h)?word(`Proposed: ${DEFEATURE_SIZE_FACTOR} × the mesh size ${fmt(h)} mm. The model keeps the sizes you apply, in mm; a later mesh size does not change them. Leave a size empty to skip that kind.`,
   `제안값: 메시 크기 ${fmt(h)} mm의 ${DEFEATURE_SIZE_FACTOR}배. 모델은 적용한 크기를 mm로 지니며, 나중에 메시 크기를 바꿔도 바뀌지 않습니다. 크기를 비우면 그 종류는 건너뜁니다.`)
   :word('Give the sizes in mm; leave one empty to skip that kind.','크기를 mm로 주세요. 비우면 그 종류는 건너뜁니다.');
+ const hint=hintText(meshSize());
  const defeature=el('div',{dataset:{kind:'defeature'}},labelled(word('Largest hole diameter (mm)','가장 큰 구멍 지름 (mm)'),holes),' ',
   labelled(word('Largest fillet radius (mm)','가장 큰 필렛 반지름 (mm)'),fillets),' ',labelled(word('Largest chamfer width (mm)','가장 큰 모따기 너비 (mm)'),chamfers),
   el('p',{className:'cad-shape-hint',id:'cad-defeature-hint'},hint));
@@ -289,7 +290,14 @@ export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=
  sync();
  if(!ops)for(const c of box.querySelectorAll('button,input,select'))c.disabled=true;
  host.append(box);
- return {box};
+ // stage 8 (the structural walk): a mesh size set later changes the proposed sizes (until the user gives one) and
+ // the hint in place, so the panel is not drawn again under a click (Estimate size, Run study)
+ const followMeshSize=h=>{
+  if(!F.sizesEdited){Object.assign(F,proposedDefeatureSizes(h));
+   for(const [input,k] of [[holes,'holes_mm'],[fillets,'fillets_mm'],[chamfers,'chamfers_mm']])input.value=Number.isFinite(F[k])?String(F[k]):'';}
+  const shown=box.querySelector('#cad-defeature-hint');if(shown)shown.textContent=hintText(h);
+ };
+ return {box,followMeshSize};
 }
 
 /**
