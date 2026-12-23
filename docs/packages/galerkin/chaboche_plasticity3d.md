@@ -96,6 +96,9 @@ The G1 threshold was set from the J2 solver's results, before this model was mea
 
 ## Limits
 
+- **Parts that nothing holds are refused before the solve.** Every separate part, and every part that meets the rest only
+  along a line or at a point, must be held by its supports; the `ValueError` gives the number of free motions. The rule
+  is that of the [linear solve](elasticity3d.md).
 - Small strain, constant temperature, no rate dependence, damage or strain-range memory.
 - The Armstrong–Frederick law tends to overpredict ratcheting. Calibrate it on ratcheting tests, not only on
   hysteresis loops.
