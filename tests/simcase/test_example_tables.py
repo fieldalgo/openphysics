@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The supported-documents tables name every shipped example under its physics type.
 
-`python -m simcase example <name>` prints the documents in ``examples.EXAMPLES``;
+`python -m simcase example <name>` prints the documents of ``examples.names()``;
 the package README and its English and Korean documentation pages list them in a
 table so a reader can find them. Field-layout IDs are internal and not checked.
 The installed-package run has no ``packages/`` tree; there the README is read
@@ -11,11 +11,13 @@ from the installed distribution's long description, which carries the same table
 from importlib import metadata
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from simcase import examples
+from simcase import cli, examples
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGES = [
@@ -46,7 +48,7 @@ def table_rows(page):
     for line in lines[start + 2:]:
         if not line.startswith("|"):
             break
-        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", line.strip("|"))]          # \| is a bar in the text
         rows.append((CODE.findall(cells[0])[0], CODE.findall(cells[2])))
     return rows
 
@@ -58,12 +60,48 @@ def test_every_example_is_listed_once_under_its_physics_type(page):
         for name in names:
             assert name not in listed, f"{page}: {name} listed twice"
             listed[name] = kind
-    assert set(listed) == set(examples.EXAMPLES), page
+    single = {name for name in examples.names() if len(examples.document(name)["physics"]) == 1}
+    assert set(listed) == single, page                            # the multiphysics examples have their own pages
     for name, kind in listed.items():
-        assert physics_type(examples.EXAMPLES[name]) == kind, f"{page}: {name}"
+        assert physics_type(examples.document(name)) == kind, f"{page}: {name}"
 
 
-@pytest.mark.parametrize("name", sorted(examples.EXAMPLES))
+@pytest.mark.parametrize("page", PAGES)
+def test_the_dagger_marks_the_examples_that_need_meshloom(page):
+    marked = set(re.findall(r"`([a-z0-9_]+)` †", page_text(page)))
+    assert marked == {name for name, _types, _text, meshloom in examples.table() if meshloom}
+
+
+@pytest.mark.parametrize("name", examples.names())
 def test_example_file_matches_the_printed_example(name):
     path = ROOT / "examples" / "simcase" / f"{name}.json"
-    assert json.loads(path.read_text(encoding="utf-8")) == examples.EXAMPLES[name]
+    assert json.loads(path.read_text(encoding="utf-8")) == examples.document(name)
+
+
+def test_every_example_file_is_printed_and_packed():
+    """Run ``python tools/pack_examples.py --write`` after changing or adding a file of examples/simcase."""
+    tool = ROOT / "tools" / "pack_examples.py"
+    if not (ROOT / "packages" / "simcase").exists():
+        pytest.skip("the installed-package run has no packages/ tree")
+    assert {path.stem for path in (ROOT / "examples" / "simcase").glob("*.json")} == set(examples.names())
+    checked = subprocess.run([sys.executable, str(tool), "--check"], capture_output=True, text=True)
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
+def test_the_command_lists_names_and_refuses(capsys):
+    assert cli.main(["example", "--list"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert [line.split()[0] for line in lines] == examples.names()
+    assert "mechanics.buckling3d" in next(line for line in lines if line.startswith("buckling_column "))
+    assert cli.main(["example", "buckling_column"]) == 0
+    assert json.loads(capsys.readouterr().out) == examples.document("buckling_column")
+    for arguments, words in ((["buckling_colum"], "did you mean buckling_column"), ([], "or --list"),
+                             (["buckling_column", "--list"], "or --list")):
+        with pytest.raises(SystemExit) as stopped:
+            cli.main(["example", *arguments])
+        assert stopped.value.code == 2 and words in capsys.readouterr().err
+
+
+def test_a_document_is_a_copy():
+    examples.document("buckling_column")["name"] = "changed"
+    assert examples.document("buckling_column")["name"] != "changed"
