@@ -208,4 +208,5 @@ The `flow` block was added by amendment 1 (registered before its first run):
   ([engine limits](../galerkin/species_transport.md#limits)).
 - A constant velocity, or a steady flow solved once by the `flow` block (one way: no concentration-dependent
   density or viscosity, no transient flow). The multiphysics velocity port is not planned now.
-- One component, planar 2D. Headless (Python and the command line; Studio does not run it).
+- One component, planar 2D. Python, the command line and Studio's 2D physics page
+  ([Studio](workspace.md#species-transport-on-the-2d-page)); Studio's other routes refuse it.

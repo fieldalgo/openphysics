@@ -191,4 +191,5 @@ Newton 잔차와 반복 수.
   ([엔진 한계](../galerkin/species_transport.md#한계)).
 - 상수 속도, 또는 `flow` 블록이 한 번 푸는 정상 흐름(한 방향: 농도에 따른 밀도나 점성 없음, 과도 흐름 없음).
   다중물리 속도 포트는 지금 계획하지 않습니다.
-- 구성요소 하나, 평면 2D. headless입니다(Python과 명령줄; Studio는 돌리지 않습니다).
+- 구성요소 하나, 평면 2D. Python, 명령줄, Studio의 2D 물리 화면
+  ([Studio](workspace.md#2d-화면의-화학종-수송)); Studio의 다른 경로는 거절합니다.
