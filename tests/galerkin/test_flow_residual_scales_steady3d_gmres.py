@@ -7,6 +7,7 @@ test_flow_residual_scales_steady3d_gmres_large.py (the per-file time limit).
 
 Before the change: at mu / L = 1e-6 both stopped one step early, u 3.5e-6 from the reference; at 1e-9 after three
 steps, u 1.1e-2. The bound 1e-9 was set after a prototype was seen.
+Amendment 3 (R3): the GMRES iterations of every linear solve equal the reference's within one (measured: equal).
 """
 import pytest
 
@@ -17,16 +18,22 @@ pytest.importorskip("pyamg")
 
 @pytest.fixture(scope="module")
 def reference():
-    return fc.steady3d(fc.REFERENCE, "gmres")
+    result = fc.steady3d(fc.REFERENCE, "gmres")
+    return result, fc.gmres_counts()
 
 
 @pytest.mark.parametrize("scaling", fc.SCALINGS[1:3], ids=str)
 def test_s1_steady3d_gmres_does_not_depend_on_the_unit_scale(reference, scaling, record_property):
-    gmres, direct = fc.steady3d(scaling, "gmres"), fc.steady3d(scaling, "direct")
+    reference, reference_counts = reference
+    gmres = fc.steady3d(scaling, "gmres")
+    counts = fc.gmres_counts()
+    direct = fc.steady3d(scaling, "direct")
     d_gmres = fc.differences(gmres, reference, scaling)
     d_promise = fc.differences(gmres, direct, scaling, scaling)
     record_property("iterations", [reference.iteration_count, gmres.iteration_count])
+    record_property("gmres_iterations", {"reference": reference_counts, "scaled": counts})
     record_property("differences", {"gmres": d_gmres, "gmres_vs_direct": d_promise})
     print(scaling, gmres.iteration_count, d_gmres, d_promise)
     assert max(d_gmres) <= fc.GMRES and max(d_promise) <= fc.PROMISE["steady"]
     assert fc.final_residual(gmres) <= 1e-10
+    assert fc.same_counts(counts, reference_counts), (counts, reference_counts)       # amendment 3, R3
