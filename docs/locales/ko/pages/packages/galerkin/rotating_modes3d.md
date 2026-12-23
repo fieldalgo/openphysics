@@ -11,7 +11,8 @@
 
 **모든 결과는 고체와 함께 도는 회전 좌표계의 값입니다.** 회전체에 붙인 변형률 게이지가
 보는 진동수이며, 바닥에 고정한 탐침이 보는 값이 아닙니다([아래](#고정-좌표계-진동수)를
-보십시오).
+보십시오). 같은 해석을 JSON 문서로도 돌릴 수 있습니다:
+[`mechanics.rotating_modes3d`](../simcase/mechanics_rotating_modes3d.md).
 
 ```python
 import numpy as np
