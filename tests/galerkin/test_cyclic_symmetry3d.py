@@ -15,7 +15,7 @@ from scipy.spatial.transform import Rotation
 import cyclic_cases as C
 from galerkin import _cyclic3d, _elasticity3d, _pencil3d, buckling3d
 from galerkin._quadratic_bulk3d import QuadraticBulk
-from galerkin.cyclic_symmetry3d import (WheelHeatLoad3D, WheelLoad3D, solve_cyclic_elasticity_3d, solve_cyclic_modes_3d,
+from galerkin.cyclic_symmetry3d import (OpenCutWarning, WheelHeatLoad3D, WheelLoad3D, solve_cyclic_elasticity_3d, solve_cyclic_modes_3d,
                                         solve_cyclic_steady_heat_3d)
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
@@ -409,6 +409,30 @@ def test_a12_position_axis_and_numbering_do_not_matter(quadratic):
     spectrum = np.max(np.abs(fa.frequency ** 2 - fb.frequency ** 2)) / np.max(fa.frequency ** 2)
     print(quadratic, "displacement", error, "spectrum", spectrum)
     assert error <= 1e-9 and spectrum <= 1e-9 and np.array_equal(fa.rigid_mode_count, fb.rigid_mode_count)
+
+
+def test_an_open_part_of_the_cut_warns_and_several_tags_close_it():
+    """Found by the review: with a part of the cut left out, the wheel has slits there; the solve was silent."""
+    wheel = small_wheel(5, False)
+    mesh, middle = wheel.sector, float(np.median(radius(wheel.sector)))
+    tags = {tag: faces for tag, faces in mesh.tagged_faces.items() if tag not in ("low", "high")}
+    for side in ("low", "high"):
+        faces = mesh.tagged_faces[side]
+        far = np.hypot(*mesh.nodes[faces].mean(axis=1)[:, :2].T) > middle
+        tags.update({f"{side}_in": faces[~far], f"{side}_out": faces[far]})
+    parts = Mesh3D(mesh.nodes, mesh.tets, tagged_faces=tags)
+    place = {**wheel.geometry, "cut_faces": (("low_out", "low_in"), ["high_in", "high_out"])}
+    held = held_bore(mesh, 0.4)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", OpenCutWarning)
+        whole = solve_cyclic_modes_3d(mesh, **wheel.geometry, **UNIT, prescribed_displacement=held, mode_count=3).frequency
+        joined = solve_cyclic_modes_3d(parts, **place, **UNIT, prescribed_displacement=held, mode_count=3)
+    np.testing.assert_allclose(joined.frequency, whole, rtol=1e-10)
+    assert not {"low_in", "high_out"} & set(joined.wheel().mesh.tagged_faces)
+    with pytest.warns(OpenCutWarning, match="'low_out', 'high_out'") as caught:
+        slit = solve_cyclic_modes_3d(parts, **{**place, "cut_faces": ("low_in", "high_in")}, **UNIT, prescribed_displacement=held, mode_count=3)
+    assert caught[0].filename == __file__
+    assert slit.frequency[0, 0] < 0.99 * whole[0, 0]
 
 
 # ---- A13: refusals --------------------------------------------------------------------------------------------------
