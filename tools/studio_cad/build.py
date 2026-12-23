@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Build the optional Studio worker from a clean pinned SolidCraft checkout."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -48,8 +49,15 @@ def build(source, output, test=False):
         args += ["--extern", f"{name}={libs[name]}"]
     args += remap
     output.parent.mkdir(parents=True, exist_ok=True)
+    # The worker's own sources and how they are compiled, hashed: the defeature's result cache keys
+    # what it keeps by this (document.rs, read_keyed), so a worker built otherwise reads none of it.
+    here = Path(__file__).resolve().parent
+    sources = hashlib.sha256()
+    for path in sorted(here.glob("*.rs")) + [Path(__file__).resolve()]:
+        sources.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
+    sources.update(" ".join(str(a) for a in args if "/" not in str(a)).encode())
     subprocess.run([*args, "-o", output], cwd=source, check=True,
-                   env={**os.environ, "SOLIDCRAFT_REVISION": REVISION})
+                   env={**os.environ, "SOLIDCRAFT_REVISION": REVISION, "OPENPHYSICS_CAD_WORKER_SOURCES": sources.hexdigest()})
     # The executable's third-party notices beside it (also inside it: --notices).
     if test:
         return

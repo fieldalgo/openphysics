@@ -1,0 +1,86 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The defeature's result cache (tools/studio_cad/defeature.rs, `cached` and `keep`).
+
+A defeature's result is kept in the server's import cache under the key of the document up to it
+(document.rs, `read_keyed`), and a later replay of a document that agrees up to that command takes the
+result instead of searching and removing again. No reply depends on it: each reply here is the same with
+no cache, with an empty one and with one that holds the result, including the commands after the
+defeature and a document changed before it.
+
+The tests need the CAD worker; without it they are skipped, not passed.
+"""
+import copy
+import json
+from pathlib import Path
+
+import pytest
+import cad_worker
+from test_studio_cad_defeature import plate
+
+from simcase.studio import cad_replay
+
+
+@pytest.fixture(scope="module")
+def built():
+    if not cad_worker.worker_path():
+        pytest.skip("the CAD worker is not installed")
+    return plate()
+
+
+def defeatured(doc, n, *after, **keys):
+    doc = copy.deepcopy(doc)
+    doc["commands"].append({"op": "defeature", "id": f"defeature{n}", "body": "body3", **keys})
+    doc["commands"] += list(after)
+    doc["next_id"] = n + 40
+    return doc
+
+
+def replies(doc, cache, monkeypatch, **options):
+    """The replay of `doc` with no cache, then twice with the cache directory `cache` (the result kept,
+    then taken)."""
+    out = []
+    for where in ("", str(cache), str(cache)):
+        monkeypatch.setenv("OPENPHYSICS_CAD_CACHE", where)
+        out.append(json.dumps(cad_replay.replay(doc, **options), sort_keys=True))
+    return out
+
+
+def entries(cache):
+    return sorted(p.name for p in Path(cache).glob("defeature-*.bin"))
+
+
+def test_a_kept_result_gives_the_same_reply(built, tmp_path, monkeypatch):
+    doc, n = built
+    first, kept, taken = replies(defeatured(doc, n, holes_mm=4, fillets_mm=1.5, chamfers_mm=1.5), tmp_path, monkeypatch)
+    assert json.loads(first)["ok"], first
+    assert len(entries(tmp_path)) == 1
+    assert first == kept == taken
+
+
+def test_the_commands_after_the_defeature_replay_on_the_kept_body(built, tmp_path, monkeypatch):
+    doc, n = built
+    enclosure = {"op": "enclosure", "id": f"enclosure{n + 30}", "body": f"body{n + 31}", "around": "all", "shape": "box", "margin": 5}
+    doc = defeatured(doc, n, enclosure, holes_mm=4, fillets_mm=1.5, chamfers_mm=1.5)
+    first, kept, taken = replies(doc, tmp_path, monkeypatch)
+    assert len(json.loads(first)["bodies"]) == 2, first
+    assert first == kept == taken
+    plc = replies(doc, tmp_path, monkeypatch, for_mesh=True, h_mm=10.0)
+    assert json.loads(plc[0])["ok"], plc[0]
+    assert plc[0] == plc[1] == plc[2]
+
+
+def test_a_document_changed_before_the_defeature_is_not_given_the_kept_result(built, tmp_path, monkeypatch):
+    doc, n = built
+    sizes = dict(holes_mm=4, fillets_mm=1.5, chamfers_mm=1.5)
+    replies(defeatured(doc, n, **sizes), tmp_path, monkeypatch)
+    # the 3 mm hole made 3.5 mm: the same defeature finds another hole
+    changed = copy.deepcopy(doc)
+    hole = next(c for c in changed["commands"] if c["op"] == "hole" and c["diameter"] == 3)
+    hole["diameter"] = 3.5
+    first, kept, taken = replies(defeatured(changed, n, **sizes), tmp_path, monkeypatch)
+    assert first == kept == taken
+    assert len(entries(tmp_path)) == 2
+    (done,) = json.loads(first)["bodies"][0]["defeatures"]
+    holes = [g["size_mm"] for g in done["groups"] if g["kind"] == "hole"]
+    assert any(abs(d - 3.5) < 1e-9 for d in holes) and not any(abs(d - 3) < 1e-9 for d in holes), holes
