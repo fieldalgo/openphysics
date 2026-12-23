@@ -40,6 +40,7 @@ SIDES = ("left", "right", "bottom", "top")
 PLATE_SUPPORTS = ("clamped", "simply_supported", "simply_supported_soft")
 MEMBRANE_SUPPORTS = ("fixed", "normal", "tangential")
 SHELL_COMPONENTS = ("ux", "uy", "uz", "rx", "ry", "rz")
+ROTATIONS = SHELL_COMPONENTS[3:]
 SURFACES = ("plane", "cylinder", "sphere")
 #: a point force's position must be a mesh vertex to this fraction of the domain's largest extent
 VERTEX_TOLERANCE = 1e-9
@@ -80,6 +81,11 @@ FIELDS = {
     "reaction_force": ("reaction_force", "nodes", None),
     **mechanics_laminate.FIELDS,
 }
+
+
+def _values(held):
+    """{component: value} of a side's ``held``, a list of components at zero or an object with values."""
+    return dict(held) if isinstance(held, dict) else dict.fromkeys(SHELL_COMPONENTS if "clamped" in held else held, 0.0)
 
 
 def _refuse(message, path=None, code="E-CONTRACT"):
@@ -137,7 +143,9 @@ def _slots(kind):
                 q("surface.radius", "radius"),
                 q("material_axis", "material_axis", ("SL",)),
                 q("traction", "traction", ("SL",)),
-                obj("held", required=True), lst("held.*"),
+                obj("held", required=True),
+                {"pattern": f"{p}.held.*", "kind": "structural", "forms": ["LIST", "OBJECT"]},
+                *[q(f"held.*.{c}", "rotation" if c in ROTATIONS else "prescribed_displacement") for c in SHELL_COMPONENTS],
                 {"pattern": f"{p}.held.*[]", "kind": "enum", "values": [*SHELL_COMPONENTS, "clamped"]},
                 refused("supports", f"{SHELL} holds global components per side (held); plate supports belong to "
                         f"{PLATE}"),
@@ -353,11 +361,23 @@ def validate_shell(doc) -> None:
             if side not in SIDES:
                 _refuse(f"a rectangle has the sides {list(SIDES)}", f"{path}.held.{side}", "E-SELECTION-UNKNOWN")
             other = {"bottom": "top", "top": "bottom"}.get(side)
-            if side == "bottom" and other in p["held"] and _closed(doc, p) and set(comps) != set(p["held"][other]):
+            if side == "bottom" and other in p["held"] and _closed(doc, p) and _values(comps) != _values(p["held"][other]):
                 _refuse(f"the {p['surface']['type']} closes on itself, so bottom and top are one edge: hold it once, or "
-                        "give both the same components", f"{path}.held.{other}")
+                        "give both the same components and values", f"{path}.held.{other}")
+            if isinstance(comps, dict):
+                if not comps:
+                    _refuse('name at least one component with its value, such as {"ux": "0.1 mm"}', f"{path}.held.{side}")
+                continue
             if not comps or ("clamped" in comps and len(comps) > 1) or len(set(comps)) != len(comps):
                 _refuse('give ["clamped"] or distinct components of ux, uy, uz, rx, ry, rz', f"{path}.held.{side}")
+        for end in ("left", "right"):
+            for side in ("bottom", "top"):
+                one, two = (_values((p.get("held") or {}).get(s, [])) for s in (end, side))
+                for c in one:
+                    if c in two and float(one[c]) != float(two[c]):
+                        _refuse(f"{end} and {side} share a corner and give {c} different values there, "
+                                f"{float(one[c]):.6g} and {float(two[c]):.6g} (m, rad); give both sides one value, or leave "
+                                "the component out of one", f"{path}.held.{side if isinstance(p['held'][side], dict) else end}.{c}")
         for i, pf in enumerate(p.get("point_forces") or []):
             if len(pf["position"]) != 3 or len(pf["force"]) != 3:
                 key = "position" if len(pf["position"]) != 3 else "force"
@@ -527,7 +547,10 @@ def solver_inputs(doc, mesh):
     if layered:
         kw["material_axis"] = tuple(float(v) for v in p["material_axis"])
     kw["held"] = {side: ("clamped" if list(comps) == ["clamped"] else tuple(comps))
-                  for side, comps in p["held"].items()}
+                  for side, comps in p["held"].items() if not isinstance(comps, dict)}
+    values = {side: {c: float(v) for c, v in comps.items()} for side, comps in p["held"].items() if isinstance(comps, dict)}
+    if values:
+        kw["prescribed"] = values
     return ("solve_laminated_shell" if layered else "solve_shell"), kw
 
 
@@ -759,7 +782,8 @@ def summary_shell(doc) -> str:
            f"  physics {name}: {kind}, {what}; {section}; {nx} x {ny} cells ({2 * nx * ny} triangles)"]
     held = p.get("supports") if kind == PLATE else p.get("held")
     out.append("  " + ("supports " if kind == PLATE else "held ") + ", ".join(
-        f"{side} {v if isinstance(v, str) else '/'.join(v)}" for side, v in (held or {}).items()))
+        f"{side} " + (v if isinstance(v, str) else ", ".join(f"{c} = {_authored(doc, f'{path}.held.{side}.{c}')}" for c in v)
+                      if isinstance(v, dict) else "/".join(v)) for side, v in (held or {}).items()))
     loads = [k for k in ("gauge_pressure", "traction", "point_forces", "temperature_change", "temperature_gradient")
              if k in p]
     out.append("  loads " + (", ".join(loads) if loads else "none"))

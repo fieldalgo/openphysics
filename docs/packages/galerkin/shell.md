@@ -63,11 +63,11 @@ neighbour's bending field through the shared global unknowns.
 | `force` | `{vertex: (Fx, Fy, Fz)}` N |
 | `held` | `{tag: names or "clamped"}`: hold those components at zero on every vertex and midpoint of the tagged edges; names from `COMPONENTS` = `("ux", "uy", "uz", "rx", "ry", "rz")`, global axes |
 | `held_vertices` | `{vertex: names or "clamped"}` |
-| `prescribed` | `{tag: (displacement, rotation)}`, callables returning (n, 3) m and rad for the edges' points |
+| `prescribed` | `{tag: {name: value}}`: gives those components values, numbers or `callable(points) -> (n,)` (m, rad), and leaves the others free; or `{tag: (displacement, rotation)}`, callables returning (n, 3), which fixes **all six** |
 
 Symmetry planes are held components: on a plane normal to x hold `("ux", "ry", "rz")`.
 The supports must stop all six rigid motions of every connected part; otherwise
-`ValueError` names the part. Text quantities, JAX and PyTorch values are refused.
+`ValueError` names the part and the motions left free, such as "it can turn about the axis along y through (0, 0.05, 0)". Text quantities, JAX and PyTorch values are refused.
 
 ## Results
 
@@ -84,6 +84,15 @@ a curved shell it missed 1 to 48 % of the largest force.
 exerts on the shell, midpoints included. With the loads they balance: within 4e-12 of the largest term in the four cases, force and
 moment. Where two entries hold the same component of a point it counts at the first: `held`, then `prescribed`, then
 `held_vertices`.
+
+An edge that is moved but should not be clamped names its components: `prescribed={"top": {"ux": 1e-5}}`. A pair of
+callables also holds the in-plane rotation, and a strip sheared by such grips started to break 5 to 6 % early beside them.
+
+Where two edges meet, a component has one value. If a mapping is involved, two different values are refused. Between
+`held` and a pair, the later one is used, with a warning.
+
+**Shells that meet.** Two sheets may meet in a fold, which is an ordinary edge of the mesh. Three or more at one edge (a
+T-joint) are refused by name. All triangles have the same `layers`, so a ply that ends inside the shell cannot be given.
 
 ## Method
 
@@ -254,6 +263,23 @@ SkylakeX give identical digits).
     |---|---|---|---|---|---|---|
     | R Δθ / Δx | 1.57 | 3.14 | 6.28 | 25.1 | 12.6 | 3.14 |
     | error against w = pR²/A₂₂ | 5.91e-3 | 2.05e-3 | 7.84e-4 | 5.48e-3 | 1.82e-3 | 3.75e-4 |
+
+### Single prescribed components
+
+Registered before the code (2026-12-23). Tests: `tests/galerkin/test_shell_single_components.py`.
+
+| Case | Criterion | Result |
+|---|---|---|
+| Earlier calls through the four shell solvers, against the version before (85 arrays) | bit for bit | equal |
+| A pair against the same six components named singly | bit for bit | equal |
+| Strip sheared by grips with the in-plane rotation free, irregular mesh of 0.25 mm: first damage of the [crack band](laminate_crack_band.md) against S/(G₁₂ γ) | 1 % | 1.0000000000 (also at 0.5 and 0.125 mm); with all six components 0.949 |
+| The same strip: force against G₁₂ γ w t | 1e-9 | 3e-13 |
+| Supports against loads, force and moment: pressure, point force, moved edge and heated laminate on a cylinder, moved edge of a plate | 1e-9 of the largest term | 3.3e-12 |
+| Strip bent by its ends' rotation alone, isotropic and [0/90]s, regular and disturbed mesh: parabola, end moments, no shear | 1e-9 | met |
+| Five supports that leave a rigid motion free | refused, the motion named | met |
+| Three sheets at one edge (T-joint), by the static and the crack band solver | refused by name | met |
+| Two sheets that meet in a fold: supports against loads, force and moment | 1e-9 of the largest term | met |
+| A pair that overrides a held component at a corner | warning, numbers unchanged | met; no shipped example gives it |
 
 ## Limits
 

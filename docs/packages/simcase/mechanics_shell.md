@@ -68,7 +68,7 @@ roof.summary()["strain_energy"]
 | `surface` | shell, required | `{"type": "plane"}`, `{"type": "cylinder", "radius": R}` or `{"type": "sphere", "radius": R}` |
 | `material_axis` | shell, layers only (required there) | `[x, y, z]`, global: projected on each facet it is the fibre angle zero |
 | `traction` | shell | `[x, y, z]` Pa per unit mid-surface area, global (self-weight, snow) |
-| `held` | shell, required | `{side: ["clamped"] or components}`, components of ux, uy, uz, rx, ry, rz (global axes), held at zero on every vertex and edge midpoint of the side |
+| `held` | shell, required | `{side: ["clamped"] or components}`, components of ux, uy, uz, rx, ry, rz (global axes), held at zero on every vertex and edge midpoint of the side; or an object with values, `{"ux": "0.1 mm", "ry": "0.5 deg"}`, which leaves the components it does not name free |
 | `accept` | both | `{"W-SMALL-STRAIN": "reason"}`: acknowledges the warning of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory) |
 | `laminate`, `failure` | both | a laminate named in `materials`, and a failure criterion: [laminates](mechanics_laminate.md) |
 | `materials.<m>` | layers | an isotropic ply (`youngs_modulus`, `poisson_ratio`, optional `linear_expansion_coefficient`) or `orthotropic` |
@@ -99,7 +99,8 @@ Refused before any solve, each with one error diagnostic:
   orthotropic record with the wrong counts, or one galerkin's `OrthotropicPly` refuses (its message, for example
   ν12² E2/E1 ≥ 1);
 - in the loads and supports: temperatures or `membrane_supports` without layers; an unknown side or component;
-  `held` entries that repeat a component or mix `"clamped"` with components; a point force not at a mesh vertex
+  `held` entries that repeat a component or mix `"clamped"` with components, an empty object, or two
+  sides that give a component different values at their common corner; a point force not at a mesh vertex
   (within 1e-9 of the domain's size), or two at one vertex; a surface without its radius, a plane with one, or a
   parameter range beyond the surface (a cylinder's v outside ±πR, a sphere's u outside [0, πR]) or almost closed;
   `material_axis`
@@ -137,7 +138,7 @@ reaction and, for a laminate, the plies and the laminate's A, B, D and A_s (`gal
 ## Validation
 
 Criteria were registered before the implementation (2026-12-22, amended the same day before any result). Tests:
-`tests/simcase/test_mechanics_shell.py` (46 tests, about 70 s at one thread).
+`tests/simcase/test_mechanics_shell.py` (55 tests, about 80 s at one thread).
 
 | | Check | Criterion | Measured |
 |---|---|---|---|
@@ -148,6 +149,7 @@ Criteria were registered before the implementation (2026-12-22, amended the same
 | V3 | the summary's A, B, D of [0/90] graphite/epoxy against D. Roylance's printed values (*Laminated Composite Plates*, MIT 3.11 notes, 2000) | half a unit of the last printed digit | within 0.97 of it |
 | I2 | the isotropic plate and the laminated panel written all in metres against all in millimetres (geometry, plate thickness, ply thickness and radius) | ≤ 1e-10 | 0 (identical) |
 | post hoc | a one-ply isotropic laminate with a temperature gradient, in mm, against the engine called directly (added after an injected error in the isotropic-ply path went uncaught: no example used an isotropic ply) | SHA-256 equal | equal |
+| P9 | values on held sides against the engine call; degrees against radians | SHA-256 equal; 1e-9 | met |
 | R | the refusals above, before any solve; an off-grid point force and an unsupported plate | one error each, its code and path | met |
 | S | `simcase fix` writes `"0.25mm"` as `"0.25 mm"`; `simcase explain` lists the plies, the surface radius, the orthotropic record and the material axis in SI; the saved arrays equal the result's | | met |
 | post hoc, poles | a sphere that stops 1e-9 m to 6 mm short of a pole (R = 1 m); circumferences rounded to twelve digits, R = 1 nm to 1 km, tube and sphere | refused, with the number to write; joined | met |
@@ -164,8 +166,8 @@ The same tests pass with the Haswell and SkylakeX OpenBLAS kernels (one thread).
 
 - Rectangles only: a plate is its rectangle, a shell the image of its rectangle on a plane, a cylinder about x or a
   sphere. Non-rectangular plates, shells from 3D geometry and branched shells are not documents.
-- Uniform pressure, traction and temperatures; point forces at grid vertices. No prescribed displacements or
-  rotations, no non-uniform (callable) loads, no dynamics, buckling or geometric nonlinearity.
+- Uniform pressure, traction and temperatures; point forces at grid vertices. Values on a shell's held sides are
+  uniform, and Studio does not open such a document; plates take none. No non-uniform (callable) loads, no dynamics, buckling or geometric nonlinearity.
   Ply stresses are not saved; `failure` gives [reserve factors, plies and modes](mechanics_laminate.md).
 - One section for the whole plate or shell.
 - The engines' own limits apply: flat facets need small facet angles in bending boundary layers, coarse meshes of
