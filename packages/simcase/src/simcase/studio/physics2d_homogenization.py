@@ -13,7 +13,6 @@ from __future__ import annotations
 import numpy as np
 
 import simcase
-from simcase.homogenization import ORDER
 
 from . import physics2d_solids as solids
 from .physics2d_runs import b64
@@ -28,12 +27,11 @@ CASES = {"xx": "ε_xx = 1", "yy": "ε_yy = 1", "xy": "γ_xy = 1"}
 
 
 def mesh(document):
-    from simcase.homogenization import _build, cell_mesh
-    return cell_mesh(document, _build(document)[0])
+    return simcase.preview_mesh2d(document)
 
 
 def triangles(meshed) -> int:
-    return int(len(meshed.triangles))
+    return int(len(meshed[0].triangles))
 
 
 def solve(document, meshed):
@@ -47,9 +45,9 @@ def check_extra(document) -> dict:
 
 def record(result) -> dict:
     a, s = result.arrays(), result.summary()
+    order = s["component_order"]
     fields = [solids.region_field(result)]
     if result.elastic:
-        order = ORDER[result.kind]
         fields += [{"name": f"stress_{c}_for_{case}", "title": f"σ_{c} for {CASES[case]}", "unit": "Pa",
                     "where": "triangles", "values": b64(a["stress"][i, :, j], "f4")}
                    for i, case in enumerate(order) for j, c in enumerate(order)]
@@ -68,7 +66,6 @@ def record(result) -> dict:
         key, title, unit = "thermal_conductivity", "Effective conductivity", "W/(m K)"
         note = "The mean heat flux is minus this tensor times the mean temperature gradient."
     note += " An entry many orders of magnitude below the others is zero but for round-off or the mesh."
-    order = s["component_order"]
     table = {"title": title, "unit": unit, "columns": order, "note": note,
              "rows": [{"name": name, "values": row["values"]} for name, row in zip(order, s[key])]}
     size = s["cell_size"]["values"]
