@@ -9,6 +9,13 @@
    "split": false,
    "why": "three of its tests use the plates of one module fixture (solved), four minutes each"
   },
+  "tests/galerkin/test_buoyant_flow.py": {
+   "split": true,
+   "why": "cavity_1e4 is one solve that only the scaling checks b6 and one injection read; they are not listed and stay together with the rest, and the listed tests solve their own",
+   "shares": [
+    "fixture cavity_1e4"
+   ]
+  },
   "tests/galerkin/test_eddy_current_axisymmetric_solver.py": {
    "split": false,
    "why": "the plate cases use one cached reference (_plate_reference)"
