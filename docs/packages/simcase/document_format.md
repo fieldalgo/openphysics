@@ -163,6 +163,10 @@ An annotated value acknowledges a warning: it is still printed and stored, marke
   `size`).
 - A geometry-level warning is acknowledged with `accept` on the flat block or the component
   (`{"W-GEOMETRY-SCALE": "<reason>"}`).
+- A warning the physics itself raises, in its checks, on the mesh, during the solve or in the result, is
+  acknowledged with `accept` in the physics entry: `physics.<name>.accept: {"W-THIN-FILM": "<reason>"}`. Every
+  physics type takes it. It covers all warnings of that code the entry raises. A value outside its usual range
+  (`W-MAGNITUDE`) and the cross-checks below are not covered: accept those beside the value or on the geometry.
 
 ## Materials
 
@@ -250,6 +254,8 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 | `W-BOUNDARY-LAYER-MESH` | an `acoustics.thermoviscous2d` document whose mesh does not resolve the boundary layers at the walls or where a wall meets a driven or open end, or the wavelength; at `mesh.element_size`, judged at the highest frequency before the solve ([thermoviscous acoustics](acoustics_thermoviscous2d.md#which-wall-model)) |
 | `W-BOUNDARY-LAYER-MESH` | an `acoustics.thermoviscous2d` document whose mesh does not resolve the boundary layers at the walls or where a wall meets a driven or open end, or the wavelength; at `mesh.element_size`, judged at the highest frequency before the solve; or, after it, a boundary whose mean velocity or end impedance is over 1 % from the one given ([thermoviscous acoustics](acoustics_thermoviscous2d.md#which-wall-model)) |
 | `W-WAVELENGTH-MESH` | an `em.driven3d` document whose elements are too long for the guided wave, so that the scattering parameters may be off by more than 0.05; at `mesh.element_size`, once the scattering matrix is solved ([driven guides](em_driven3d.md#is-the-mesh-fine-enough)) |
+| `W-CONTACT-LARGE-SLIDING` | a `mechanics.contact2d` result with small sliding in which a contact node moved farther along the surface than its master edge is long; at `physics.<name>.contact.<pair>` ([contact](mechanics_contact2d.md)) |
+| `W-THIN-FILM` | a `flow.thin_film2d` result outside a limit of the film model or its mesh; the message starts with the code in `film_warnings` ([thin films](thin_film2d.md)) |
 | `W-BOUNDARY-LAYER-RANGE` | an `acoustics.thermoviscous2d` document with `"wall_model": "boundary_layer"` whose walls are within ten boundary layers of each other or as tightly curved; at `physics.<name>.wall_model` ([thermoviscous acoustics](acoustics_thermoviscous2d.md#which-wall-model)) |
 | `W-SECTOR-ODD-CELLS` | an `em.rotating_machine2d` or `em.rotating_machine_static2d` document in which a sector, or a gap between two, spans an odd number of cells, so that even a symmetric machine gets a false torque; at the layer's `sectors`, naming the sectors and the doubled `angular_divisions` ([cell diagonals](em_rotating_machine2d.md#cell-diagonals)) |
 | `W-TRANSMISSION-END` | an `acoustics.thermoviscous2d` document whose `transmission.to` boundary has an impedance more than 1 % from the gas's ρc, so that the end reflects and the transmission loss is not the usual one, at `physics.<name>.transmission.to`; or whose power transmission coefficient is above 1, at `physics.<name>.transmission` ([thermoviscous acoustics](acoustics_thermoviscous2d.md#results)) |
@@ -279,6 +285,17 @@ codes of the command line: **0** valid (and the run succeeded), **1** run failur
 document errors (also unreadable JSON and a missing file), **3** refused only because of
 `--strict` (an unacknowledged warning, or `I-DATUM-ASSUMED`).
 
+`run --strict` checks twice, for every physics type and for multiphysics documents:
+
+- **Before the solve.** With an unacknowledged warning in the document, nothing is run and nothing is written.
+- **After the run.** When meshing, solving or checking the result added a warning nobody acknowledged, the results
+  are written and the exit code is 3. The message names the codes.
+
+Without `--strict` such a run ends with 0; the warnings are in `summary.json` under `diagnostics`.
+`simcase optimize --strict` and `simcase uncertainty --strict` follow the same rule: the model is checked before
+the first run, and a warning raised by any of the runs gives 3 at the end, with the result written. A warning that
+a solver prints as a plain Python warning, without a code, is not counted.
+
 `DocumentError` and `GeometryError` take `(message, *, path=None, code="E-CONTRACT",
 diagnostics=())`. A refusal raised from one message, as every kind refusal is, prints exactly
 that message and is recorded as one `E-CONTRACT` diagnostic (at the path the message starts
@@ -294,6 +311,8 @@ python -m simcase validate model.json [--json] [--strict]
 python -m simcase run model.json [-o out] [-q] [--strict]
 python -m simcase explain model.json [--json]
 python -m simcase fix model.json [--in-place]
+python -m simcase optimize spec.json [-o out] [--json] [--workers N] [--strict]
+python -m simcase uncertainty spec.json [-o out] [--plan] [--resume] [--workers N] [--json] [--strict]
 ```
 
 - `validate` prints the extent lines, the summary and every diagnostic; `--json` prints

@@ -938,6 +938,9 @@ def run(doc, verbose: bool = True, *, on_event=None) -> "MultiphysicsRunResult":
         for port, f in produced.items():
             outputs[(name, port)] = f
         log += [f"  {line}" for line in getattr(result, "log", [])]
+    for name in names:                             # what each solve found, on the document the caller holds
+        for found in (doc.views[name], getattr(results[name], "doc", None)):
+            _merge_diagnostics(doc.diagnostics, getattr(found, "diagnostics", ()))
     return MultiphysicsRunResult(doc, order, results, records, histories, timings, log)
 
 

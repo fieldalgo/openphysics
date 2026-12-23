@@ -30,6 +30,7 @@ result.save("out")                 # optimization.json and the optimum's model.j
 ```bash
 python -m simcase optimize spec.json              # a report; exit 0 converged, 1 not, 2 refused
 python -m simcase optimize spec.json --json -o out
+python -m simcase optimize spec.json --strict     # exit 3 when the model or a run has an unacknowledged warning
 ```
 
 The [MCP server](mcp_server.md) offers the same as the tool `simcase_optimize`.
@@ -80,7 +81,7 @@ the engine.
 | `status` | `converged`; `not_converged` (the run budget was spent, or scipy reported no success); `infeasible` (no evaluated point meets the constraints); `run_failed` (a run raised; the search stopped there) |
 | `message` | why: scipy's message, the budget, or the failed evaluation and its error |
 | `optimum` | the best evaluated point that meets the constraints: `variables` (SI), `texts` (as written), `objective`, `constraints`, `document`; None when there is none |
-| `history` | every run: `index`, `scaled`, `variables`, `texts`, `objective`, `constraints`, `feasible`, `status` (`ok` or `failed`), `error` |
+| `history` | every run: `index`, `scaled`, `variables`, `texts`, `objective`, `constraints`, `feasible`, `status` (`ok` or `failed`), `error`, and `warnings`, the codes of the run's unacknowledged warnings, when it raised any |
 | `scipy` | `success`, `status`, `message`, `nit` of the scipy call |
 
 A constraint is met when its violation is at most 1e-9 of its bound (of 1 for a zero bound).

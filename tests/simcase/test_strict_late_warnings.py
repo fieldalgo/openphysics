@@ -1,0 +1,253 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""``--strict`` and the warnings a run adds itself.
+
+The document's own warnings are checked before the solve. A warning found later (by the mesher, during the
+solve or in the result) follows one rule for every kind: nobody has acknowledged it, so ``run --strict`` ends
+with exit code 3, the results written; with its code in the physics entry's ``accept`` the run ends with 0
+and the reason is in the summary. ``optimize`` and ``uncertainty`` follow the same rule over their runs.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+
+import pytest
+
+from simcase import Document, examples
+from simcase.cli import main
+from simcase.diagnostics import DiagnosticList, unacknowledged_warnings
+
+from multiphysics_fixtures import heated_slab
+import test_acoustics_thermoviscous2d as acoustics
+import test_buoyant_flow_documents as buoyant
+import test_conjugate_heat as conjugate
+import test_electrochemistry2d as electrochemistry
+import test_fsi2d as fsi
+import test_mechanics_contact2d as contact
+import test_mechanics_explicit3d as explicit
+import test_mechanics_finite_plasticity3d as plasticity
+import test_mechanics_laminate as laminate
+import test_mechanics_phase_field_fracture2d as fracture
+import test_participating_radiation2d as radiation
+import test_species_transport2d as species
+import test_thermal_phase_change2d as phase_change
+import test_thin_film2d as thin_film
+
+REASON = "looked at and fine here"
+
+
+def entry(tree):
+    return next(iter(tree["physics"].values()))
+
+
+def conjugate_document():
+    return conjugate.with_(conjugate.CHIP, lambda d: d["physics"]["cooling"].update(stabilization="none"))
+
+
+def buoyant_document():
+    tree = buoyant.with_(buoyant.CAVITY, f"materials.air.{buoyant.BETA}",
+                         {"value": "0.05 1/K", "accept": {"W-MAGNITUDE": "test"}})
+    tree = buoyant.with_(tree, "mesh.element_size", "12.5 mm")
+    return buoyant.with_(tree, "materials.air.dynamic_viscosity", "0.02 Pa s")
+
+
+def contact_document():
+    slide = 2.0 * contact._spacing(0.05, contact.H)
+    return contact.x1(contact={"top": {"slave": "top", "rigid_cylinder": {
+        "center": ["0 mm", "50 mm"], "radius": "50 mm", "displacement": [f"{slide!r} m", "-0.02 mm"]}}})
+
+
+def species_document():
+    tree = species.channel(element_size="1 mm")
+    entry(tree)["stabilization"] = "none"
+    return tree
+
+
+def film_document():
+    film = thin_film.squeeze({"type": "uniform", "gap": "10 um"}, vented_boundaries=list(thin_film.SIDES),
+                             frequency="737000 Hz")
+    return thin_film.document(film, domain=(0, 1, 0, 1), size="0.05 mm", **thin_film.AIR)
+
+
+def sliver_document():
+    """A waveguide document with a 1 pm shape, which the mesher leaves out."""
+    tree = copy.deepcopy(examples.SLAB_TE_CHECK)
+    film = tree["geometry"]["shapes"][0]
+    tree["geometry"]["shapes"] = [dict(film, name="dopant", w=1e-6, h=1e-6), dict(film, name="film")]
+    tree["geometry"]["accept"] = {"W-GEOMETRY-SCALE": "the sliver is the point of this document"}
+    return tree
+
+
+#: kind -> (a document whose run raises the code after the check before the solve, the code)
+CASES = {
+    "thermal.conjugate_heat2d": (conjugate_document, "W-CELL-PECLET-UNSTABILIZED"),
+    "thermal.buoyant2d": (buoyant_document, "W-NON-BOUSSINESQ"),
+    "acoustics.thermoviscous2d": (lambda: acoustics.slit(wall_model="boundary_layer", frequency="10 kHz"),
+                                  "W-BOUNDARY-LAYER-RANGE"),
+    "mechanics.explicit_dynamics3d energy": (explicit.quiet_bar, "W-EXPLICIT-ENERGY-BALANCE"),
+    "mechanics.explicit_dynamics3d contact": (explicit.pressed_block, "W-PENETRATION"),
+    "mechanics.shell3d laminate": (laminate.small, "W-ULTIMATE-LOAD-MESH"),
+    "fsi.transient2d": (lambda: fsi.cavity(ramp_end=0.02, end=0.02), "W-FSI-INTERFACE-POWER"),
+    "electrochemistry.tertiary2d": (lambda: copy.deepcopy(electrochemistry.K1["tertiary_binary"]),
+                                    "W-NEGATIVE-CONCENTRATION"),
+    "thermal.phase_change2d": (lambda: phase_change.d8_doc(4, False)[0], "W-PHASE-STEP"),
+    "thermal.participating_radiation2d": (lambda: radiation.other_method("participating_fibrous_insulation"),
+                                          "W-RADIATION-LAYER"),
+    "mechanics.phase_field_fracture2d": (lambda: fracture.resolution_bar(0.3, 0.6), "W-RESOLUTION"),
+    "species.transport2d": (species_document, "W-CELL-PECLET-UNSTABILIZED"),
+    "mechanics.finite_strain_plasticity3d": (lambda: plasticity.bar(element_order=1), "W-P1-LOCKING"),
+    "mechanics.contact2d": (contact_document, "W-CONTACT-LARGE-SLIDING"),
+    "flow.thin_film2d": (film_document, "W-THIN-FILM"),
+    "em.modes2d, the mesher": (sliver_document, "W-SHAPE-DROPPED"),
+}
+
+
+@pytest.fixture
+def forced(monkeypatch):
+    """The two warnings whose own trigger takes a long run: the solve is real, the finding is forced."""
+    from simcase import electrochemistry2d, fsi2d
+    monkeypatch.setattr(fsi2d, "interface_power_warns", lambda e: True)
+    original = electrochemistry2d.Electrochemistry2DRunResult.flag_negative_concentration
+
+    def lowered(self):
+        c = dict(self.solved.concentration)
+        object.__setattr__(self.solved, "concentration", {**c, "M": c["M"] - 1e3})
+        return original(self)
+    monkeypatch.setattr(electrochemistry2d.Electrochemistry2DRunResult, "flag_negative_concentration", lowered)
+
+
+def strict_run(tree, folder, *flags):
+    folder.mkdir()
+    path = folder / "model.json"
+    path.write_text(json.dumps(tree), encoding="utf-8")
+    code = main(["run", *flags, "-q", str(path), "-o", str(folder / "out")])
+    return code, json.loads((folder / "out" / "summary.json").read_text(encoding="utf-8"))
+
+
+def warnings_in(summary):
+    return [d for d in summary["diagnostics"] if d["severity"] == "warning"]
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("case", CASES)
+def test_a_warning_of_the_run_ends_strict_with_3_and_accept_with_0(case, tmp_path, capsys, forced):
+    make, code = CASES[case]
+    tree = make()
+    before = Document.from_dict(copy.deepcopy(tree)).diagnostics
+    assert unacknowledged_warnings(before) == []                       # nothing for the check before the solve
+    got, summary = strict_run(tree, tmp_path / "plain", "--strict")
+    err = capsys.readouterr().err
+    late = {d["code"] for d in warnings_in(summary) if d["acknowledged"] is None}
+    assert got == 3 and code in late, (got, late, err)
+    assert "the results are written" in err and all(c in err for c in late)
+    entry(tree)["accept"] = {c: REASON for c in late}
+    got, summary = strict_run(tree, tmp_path / "accepted", "--strict")
+    assert got == 0, capsys.readouterr().err
+    assert {d["code"] for d in warnings_in(summary) if d["acknowledged"] == REASON} == late
+    assert not [d for d in warnings_in(summary) if d["acknowledged"] is None]
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_without_strict_the_same_run_ends_with_0(tmp_path):
+    got, summary = strict_run(film_document(), tmp_path / "plain")
+    assert got == 0 and [d["acknowledged"] for d in warnings_in(summary)] == [None]
+
+
+def test_accept_of_an_entry_does_not_reach_the_readers_value_warnings():
+    """An entry's accept covers what its kind finds; a value outside its usual range is acknowledged beside it."""
+    tree = film_document()
+    entry(tree)["absolute_pressure"] = "1e13 Pa"
+    entry(tree)["accept"] = {"W-MAGNITUDE": REASON}
+    found = Document.from_dict(tree).diagnostics
+    assert [d.acknowledged for d in found if d.code == "W-MAGNITUDE"] == [None]
+    entry(tree)["absolute_pressure"] = {"value": "1e13 Pa", "accept": {"W-MAGNITUDE": REASON}}
+    del entry(tree)["accept"]
+    found = Document.from_dict(tree).diagnostics
+    assert [d.acknowledged for d in found if d.code == "W-MAGNITUDE"] == [REASON]
+
+
+def test_a_document_copy_keeps_its_accept():
+    from physmat.units import Diagnostic
+    tree = film_document()
+    entry(tree)["accept"] = {"W-THIN-FILM": REASON}
+    doc = Document.from_dict(tree).copy()
+    doc.diagnostics.append(Diagnostic("W-THIN-FILM", "physics.f", "found later"))
+    doc.diagnostics.append(Diagnostic("W-RESOLUTION", "mesh", "of another code"))
+    assert [d.acknowledged for d in doc.diagnostics][-2:] == [REASON, None]
+    kept = DiagnosticList([Diagnostic("E-DOMAIN", "x", "an error")])
+    kept.accepts = {"E-DOMAIN": REASON}
+    kept.append(Diagnostic("E-DOMAIN", "y", "an error is never acknowledged"))
+    assert [d.acknowledged for d in kept] == [None, None]
+
+
+def test_a_multiphysics_run_follows_the_rule(tmp_path, capsys, monkeypatch):
+    """A warning one physics adds while it is solved is on the whole document, under the same rule."""
+    from physmat.units import Diagnostic
+    from simcase import thermal_regions
+    solve = thermal_regions.run_region_thermal
+
+    def warned(view, *args, **kwargs):
+        view.diagnostics.append(Diagnostic("W-ENERGY-BALANCE", "mesh.element_size", "found by the heat solve"))
+        return solve(view, *args, **kwargs)
+    monkeypatch.setattr(thermal_regions, "run_region_thermal", warned)
+    tree = heated_slab(h=0.1)
+    assert unacknowledged_warnings(Document.from_dict(copy.deepcopy(tree)).diagnostics) == []
+    got, summary = strict_run(tree, tmp_path / "plain", "--strict")
+    assert got == 3 and [d["code"] for d in warnings_in(summary)] == ["W-ENERGY-BALANCE"]
+    assert "W-ENERGY-BALANCE" in capsys.readouterr().err
+    tree["physics"]["modes1"]["accept"] = {"W-ENERGY-BALANCE": REASON}                  # of the other physics
+    assert strict_run(tree, tmp_path / "other", "--strict")[0] == 3
+    tree["physics"]["heat1"]["accept"] = {"W-ENERGY-BALANCE": REASON}
+    got, summary = strict_run(tree, tmp_path / "accepted", "--strict")
+    assert got == 0 and [d["acknowledged"] for d in warnings_in(summary)] == [REASON]
+
+
+# ----------------------------------------------------------------------------- optimize and uncertainty
+
+def spec_file(folder, command, tree):
+    folder.mkdir()
+    (folder / "model.json").write_text(json.dumps(tree), encoding="utf-8")
+    pressure = "physics.f.absolute_pressure"
+    spec = {"optimize": {"variables": [{"name": "p", "path": pressure, "lower": "0.9 bar", "upper": "1.1 bar"}],
+                         "objective": {"result": "film_stiffness", "goal": "maximize"}, "method": "Nelder-Mead",
+                         "tolerance": 0.5},
+            "uncertainty": {"inputs": [{"name": "p", "path": pressure,
+                                        "distribution": {"type": "uniform", "lower": "0.9 bar", "upper": "1.1 bar"}}],
+                            "outputs": [{"name": "k", "result": "film_stiffness"}],
+                            "design": {"method": "sobol", "samples": 2, "replicates": 2, "seed": 1}}}[command]
+    path = folder / "spec.json"
+    path.write_text(json.dumps({"model": "model.json", **spec}), encoding="utf-8")
+    return str(path)
+
+
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize("command", ["optimize", "uncertainty"])
+def test_optimize_and_uncertainty_follow_the_rule_over_their_runs(command, tmp_path, capsys):
+    kept = {"optimize": "optimization.json", "uncertainty": "uncertainty.json"}[command]
+    plain = spec_file(tmp_path / "plain", command, film_document())
+    assert main([command, plain, "-o", str(tmp_path / "a")]) == 0
+    assert "W-THIN-FILM (unacknowledged) in" in capsys.readouterr().out
+    assert main([command, plain, "--strict", "-o", str(tmp_path / "b")]) == 3
+    assert "W-THIN-FILM" in capsys.readouterr().err
+    assert '"warnings"' in (tmp_path / "b" / kept).read_text(encoding="utf-8")
+    tree = film_document()
+    entry(tree)["accept"] = {"W-THIN-FILM": REASON}
+    accepted = spec_file(tmp_path / "accepted", command, tree)
+    assert main([command, accepted, "--strict", "-o", str(tmp_path / "c")]) == 0
+    assert '"warnings"' not in (tmp_path / "c" / kept).read_text(encoding="utf-8")
+    # a model with a warning of its own: nothing is run
+    entry(tree)["absolute_pressure"] = "1e13 Pa"
+    refused = spec_file(tmp_path / "refused", command, tree)
+    capsys.readouterr()
+    assert main([command, refused, "--strict", "-o", str(tmp_path / "d")]) == 3
+    assert "nothing was run" in capsys.readouterr().err and not (tmp_path / "d").exists()
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_resumed_samples_keep_their_warnings(tmp_path, capsys):
+    path, out = spec_file(tmp_path / "plain", "uncertainty", film_document()), str(tmp_path / "out")
+    assert main(["uncertainty", path, "--strict", "-o", out]) == 3
+    assert main(["uncertainty", path, "--strict", "-o", out, "--resume"]) == 3          # every sample is a kept one

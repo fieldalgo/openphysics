@@ -151,6 +151,10 @@ python -m simcase.slots --write      # regenerate it (deterministic, sorted)
   `element_size`(오늘의 `mesh_size`와 `size`)입니다.
 - 형상 수준의 경고는 평면 블록이나 구성 요소의 `accept`(`{"W-GEOMETRY-SCALE": "<이유>"}`)로
   확인합니다.
+- 물리 항목이 스스로 내는 경고(확인, 메시, 해석, 결과에서 나는 것)는 그 물리 항목의 `accept`로 인정합니다:
+  `physics.<name>.accept: {"W-THIN-FILM": "<이유>"}`. 모든 물리 종류가 받으며, 그 항목이 내는 같은 코드의 경고를
+  모두 인정합니다. 보통 범위를 벗어난 값(`W-MAGNITUDE`)과 아래의 교차 검사에는 미치지 않으므로, 그것은 값 옆이나
+  형상에서 인정하십시오.
 
 ## 재료
 
@@ -234,6 +238,8 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-BOUNDARY-LAYER-MESH` | 메시가 벽이나 벽이 구동 끝·열린 끝과 만나는 곳의 경계층, 또는 파장을 분해하지 못하는 `acoustics.thermoviscous2d` 문서; `mesh.element_size` 경로, 풀기 전에 가장 높은 주파수로 판정([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
 | `W-BOUNDARY-LAYER-MESH` | 메시가 벽이나 벽이 구동 끝·열린 끝과 만나는 곳의 경계층, 또는 파장을 분해하지 못하는 `acoustics.thermoviscous2d` 문서; `mesh.element_size` 경로, 풀기 전에 가장 높은 주파수로 판정. 또는 푼 뒤 평균 속도나 끝 임피던스가 입력과 1 % 넘게 다른 경계([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
 | `W-WAVELENGTH-MESH` | 요소가 도파관 파에 비해 너무 길어 산란 계수가 0.05 넘게 틀릴 수 있는 `em.driven3d` 문서; 산란 행렬을 푼 뒤, `mesh.element_size` 경로([구동 도파관](em_driven3d.md#메시가-충분히-고운가)) |
+| `W-CONTACT-LARGE-SLIDING` | 작은 미끄럼의 `mechanics.contact2d` 결과에서 접촉 절점이 상대 모서리 길이보다 멀리 표면을 따라 움직임, `physics.<name>.contact.<pair>` 경로([접촉](mechanics_contact2d.md)) |
+| `W-THIN-FILM` | 막 모델이나 메시의 한계를 벗어난 `flow.thin_film2d` 결과. 메시지는 `film_warnings`의 코드로 시작함([얇은 막](thin_film2d.md)) |
 | `W-BOUNDARY-LAYER-RANGE` | `"wall_model": "boundary_layer"`인 `acoustics.thermoviscous2d` 문서에서 벽 사이나 벽의 곡률 반지름이 경계층 10개보다 작음; `physics.<name>.wall_model` 경로([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
 | `W-SECTOR-ODD-CELLS` | 섹터나 두 섹터 사이의 틈이 홀수 칸에 걸쳐 대칭인 기계에도 가짜 토크가 생기는 `em.rotating_machine2d`나 `em.rotating_machine_static2d` 문서. 그 층의 `sectors` 경로에서 섹터 이름과 두 배로 한 `angular_divisions`를 알림([칸의 대각선](em_rotating_machine2d.md#칸의-대각선)) |
 | `W-TRANSMISSION-END` | `transmission.to` 경계의 임피던스가 기체의 ρc와 1 % 넘게 달라 그 끝이 반사하고 투과 손실이 보통의 값이 아닌 `acoustics.thermoviscous2d` 문서, `physics.<name>.transmission.to` 경로; 또는 파워 투과 계수가 1보다 큰 문서, `physics.<name>.transmission` 경로([열점성 음향](acoustics_thermoviscous2d.md#결과)) |
@@ -260,6 +266,17 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 유효(실행도 성공), **1** 실행 실패, **2** 문서 오류(읽을 수 없는 JSON과 없는 파일 포함), **3**
 `--strict` 때문에만 거부(확인하지 않은 경고나 `I-DATUM-ASSUMED`)입니다.
 
+`run --strict`는 모든 물리 종류와 다중물리 문서에서 두 번 확인합니다.
+
+- **해석 전.** 문서에 인정하지 않은 경고가 있으면 아무것도 실행하지 않고 아무것도 쓰지 않습니다.
+- **실행 후.** 메시 생성, 해석, 결과 확인에서 아무도 인정하지 않은 경고가 새로 나면 결과를 쓰고 종료 코드 3을
+  냅니다. 메시지에 코드가 나옵니다.
+
+`--strict`가 없으면 그런 실행은 0으로 끝나며, 경고는 `summary.json`의 `diagnostics`에 있습니다.
+`simcase optimize --strict`와 `simcase uncertainty --strict`도 같은 규칙을 따릅니다. 첫 실행 전에 모델을 확인하고,
+실행 가운데 하나라도 경고를 내면 결과를 쓴 뒤 3으로 끝납니다. 해석기가 코드 없이 Python 경고로만 내는 것은
+세지 않습니다.
+
 `DocumentError`와 `GeometryError`는 `(message, *, path=None, code="E-CONTRACT",
 diagnostics=())`를 받습니다. 모든 종류의 거부처럼 메시지 하나로 낸 거부는 그 메시지를 그대로
 출력하고 `E-CONTRACT` 진단 하나로(메시지가 시작하는 경로에) 기록됩니다. 읽기의 거부는 오류마다
@@ -274,6 +291,8 @@ python -m simcase validate model.json [--json] [--strict]
 python -m simcase run model.json [-o out] [-q] [--strict]
 python -m simcase explain model.json [--json]
 python -m simcase fix model.json [--in-place]
+python -m simcase optimize spec.json [-o out] [--json] [--workers N] [--strict]
+python -m simcase uncertainty spec.json [-o out] [--plan] [--resume] [--workers N] [--json] [--strict]
 ```
 
 - `validate`는 extent 줄, 요약, 모든 진단을 출력합니다. `--json`은

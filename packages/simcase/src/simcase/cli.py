@@ -3,19 +3,21 @@
 
 """Command line:  simcase run model.json [-o outdir]  |  simcase validate model.json  |  simcase example NAME
 |  simcase derive <result dir> <requests.json>
-|  simcase optimize spec.json [-o outdir] [--workers N] [--json]
+|  simcase optimize spec.json [-o outdir] [--workers N] [--json] [--strict]
 |  simcase uncertainty spec.json [-o outdir] [--plan] [--resume] [--workers N] [--json]
+   [--strict]
 
 Format 0.3 documents (``"openphysics": "0.3"``) also get ``simcase explain`` (every input with
 its authored text and SI value) and ``simcase fix`` (apply the value-preserving fixes);
 ``validate`` and ``run`` print each component's extent line and every diagnostic, ``--json``
-gives the same as JSON and ``--strict`` refuses warnings. Exit codes: 0 valid (and run
-succeeded), 1 run failure, 2 document errors, 3 refused only because of ``--strict``.
+gives the same as JSON and ``--strict`` refuses warnings: before the solve nothing is run, and a
+warning the run itself adds ends it with exit code 3 with the results written. Exit codes: 0 valid
+(and run succeeded), 1 run failure, 2 document errors, 3 refused only because of ``--strict``.
 ``optimize`` runs a design optimization spec (``simcase.optimize``): exit 0 when it converged,
 1 when it did not (not converged, infeasible or a failed run), 2 when the spec is refused.
 ``uncertainty`` runs an uncertainty and sensitivity spec (``simcase.uncertainty``) after printing
 its run budget (``--plan``: the budget only): exit 0 when every sample ran, 3 when some samples
-failed (they are listed), 2 when the spec is refused.
+failed (they are listed), 2 when the spec is refused. Both take ``--strict`` (exit 3).
 """
 
 from __future__ import annotations
@@ -74,6 +76,9 @@ def main(argv=None) -> int:
     u.add_argument("--workers", type=int, default=None, help="run a document's samples in this many worker "
                    "processes (the same report as a serial run at one BLAS thread)")
     u.add_argument("--json", action="store_true", help="print the report as JSON")
+    for search in (o, u):
+        search.add_argument("--strict", action="store_true", help="run nothing when the model has unacknowledged "
+                            "warnings, and exit 3 when a run raised one")
     args = ap.parse_args(argv)
 
     if args.cmd == "example":
@@ -190,12 +195,17 @@ def _run(args, doc) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     results = data.get("results", {})
+    from .diagnostics import unacknowledged_warnings
+    # the document passed the check before the solve, so under --strict every open warning is one the run added
+    late = unacknowledged_warnings(doc.diagnostics if doc.si is not None else (),
+                                   getattr(getattr(result, "doc", None), "diagnostics", ()))
+    code = _late_exit(late, getattr(args, "strict", False))
     if doc.views is not None:                    # a multiphysics run: one folder per physics
         folders = ", ".join(f"{name}/" for name in doc.views)
         if results.get("plots"):
             folders += " (each with results.png where its kind plots)"
         print(f"results written to {out}/  (summary.json, log.txt, model.json, {folders})")
-        return 0
+        return code
     files = ["summary.json", "log.txt", "model.json"]
     if results.get("save_fields", True):
         files.append("fields.npz")
@@ -208,30 +218,17 @@ def _run(args, doc) -> int:
         print("derived values:")
         for line in format_lines(result.derived):
             print(f"  {line}")
-    late = [d for d in getattr(getattr(result, "doc", None), "diagnostics", ()) if d.severity == "warning"
-            and d.acknowledged is None and d.code in LATE_WARNINGS]
-    if getattr(args, "strict", False) and late:
-        print(f"error: refused under --strict: the run raised {', '.join(sorted({d.code for d in late}))} "
-              "(unacknowledged); the results are written; acknowledge it with accept, or run without --strict",
-              file=sys.stderr)
-        return 3
-    return 0
+    return code
 
 
-#: warnings a kind raises after its solve (the document's own warnings are checked before it)
-LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBOUNDED", "W-CONTACT-LARGE-SLIDING",
-                           "W-CONTACT-NO-PAIRED", "W-CONTACT-CIRCLE-SIDES", "W-NEGATIVE-CONCENTRATION",
-                           "W-RICHARDS-PONDING", "W-RICHARDS-HEAD-NOT-LEVEL", "W-RICHARDS-RESOLUTION",
-                           "W-STEP-HALVES-DISAGREE", "W-EXTRAPOLATED-INFLOW", "W-INFLOW-CLIPPED",
-                           "W-OUTFLOW-PRESSURE-IGNORED", "W-OUTFLOW-BACKFLOW", "W-INFLOW-SUBSONIC-EDGES", "W-LOW-MACH",
-                           "W-OUTFLOW-SHOCK-HELD", "W-MOVING-PECLET", "W-MOVING-FLUX-WALL-EXIT", "W-MOVING-SKIN-CELLS",
-                           "W-MOVING-LORENTZ-ONLY", "W-MOVING-WALL-IMAGE", "W-MOVING-ENGINE",
-                           "W-MOVING-COINCIDENT-FACES", "W-COIL-RESOLUTION", "W-MOVING-BODIES", "W-MOVING-RESOLUTION",
-                           "W-LAMINATE-ENGINE", "W-ULTIMATE-LOAD-MESH", "W-DEFLECTION-LARGE", "W-STRENGTH-LOW",
-                           "W-LAMINATE-DAMAGE-EXPERIMENTAL", "W-ULTIMATE-NOT-REACHED", "W-CRACK-MESH-LINES",
-                           "W-CRACKS-SIDE-BY-SIDE", "W-WINDOW-ENERGY", "W-STRENGTH-LOWERED", "W-TOOTH-COUNT",
-                           "W-WAVELENGTH-MESH",
-                           "W-SMALL-STRAIN", "W-FEW-TIME-STEPS", "W-CONTACT-MISSED", "W-CONTACT-COARSE"})
+def _late_exit(late, strict: bool) -> int:
+    """3 under ``--strict`` when the run itself added a warning nobody acknowledged, else 0."""
+    if not strict or not late:
+        return 0
+    print(f"error: refused under --strict: the run raised {', '.join(sorted({d.code for d in late}))} "
+          "(unacknowledged); the results are written; acknowledge it with accept in the physics entry, or run "
+          "without --strict", file=sys.stderr)
+    return 3
 
 
 # -- format 0.3 -----------------------------------------------------------------------------------
@@ -405,6 +402,8 @@ def _optimize(args) -> int:
             print(f"budget: {count} starts x {budget} = {count * budget} runs",
                   file=sys.stderr if args.json else sys.stdout)
     try:
+        if args.strict and _strict_model(args.spec):
+            return 3
         result = optimize(args.spec, workers=args.workers)
     except DocumentError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -416,7 +415,35 @@ def _optimize(args) -> int:
             print(f"error: {exc}", file=sys.stderr)
             return 1
     print(json.dumps(result.as_dict(), indent=2, allow_nan=False) if args.json else result.report())
-    return 0 if result.converged else 1
+    if not result.converged:
+        return 1
+    return _strict_runs(result.warnings) if args.strict else 0
+
+
+def _strict_model(spec) -> bool:
+    """Whether ``--strict`` refuses the model document of an optimize or uncertainty spec, with its words
+    printed; a spec or a model that cannot be read is left for the command to refuse."""
+    from .diagnostics import exit_code, render_text
+    from .optimization import model_of
+    try:
+        doc = Document.from_dict(model_of(spec))
+    except DocumentError:
+        return False
+    if exit_code(doc.diagnostics, True) != 3:
+        return False
+    print(render_text(doc.diagnostics), file=sys.stderr)
+    print("error: refused under --strict: the model has unacknowledged warnings (or an assumed library datum); "
+          "nothing was run", file=sys.stderr)
+    return True
+
+
+def _strict_runs(warnings: dict) -> int:
+    """3 when runs of an optimize or uncertainty command raised warnings nobody acknowledged, else 0."""
+    if not warnings:
+        return 0
+    print(f"error: refused under --strict: runs raised {', '.join(warnings)} (unacknowledged); the result is "
+          "complete; acknowledge it with accept in the model's physics entry, or run without --strict", file=sys.stderr)
+    return 3
 
 
 def _uncertainty(args) -> int:
@@ -434,6 +461,8 @@ def _uncertainty(args) -> int:
     if args.resume and args.out is None:
         print("error: --resume needs -o, the folder of the samples to continue", file=sys.stderr)
         return 2
+    if args.strict and _strict_model(args.spec):
+        return 3
     print(words, file=sys.stderr if args.json else sys.stdout, flush=True)
     try:
         result = uncertainty(args.spec, out=args.out, resume=args.resume, workers=args.workers)
@@ -441,7 +470,9 @@ def _uncertainty(args) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result.as_dict(), indent=1, allow_nan=False) if args.json else result.report())
-    return 0 if not result.failures else 3
+    if result.failures:
+        return 3
+    return _strict_runs(result.warnings) if args.strict else 0
 
 
 def _geometry(path: str, component: str | None) -> int:

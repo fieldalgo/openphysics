@@ -184,8 +184,8 @@ Newton 잔차와 반복 수.
 
 - 상수 값만: 위치나 시간 콜백, 부피 원천이 없습니다.
 - 합 3 이하의 정수 차수; 지수 0의 Arrhenius.
-- 엔진의 한계가 그대로 적용됩니다. `stabilization`이 `"none"`이고 셀 Péclet 수가 1을 넘으면 실행은 엔진의
-  `CellPecletWarning`을 그대로 전합니다. 0차 소비는 0에서 멈추지 않습니다. 반응은 모든 영역에서 일어납니다
+- 엔진의 한계가 그대로 적용됩니다. `stabilization`이 `"none"`이고 셀 Péclet 수가 1을 넘으면 실행은
+  `W-CELL-PECLET-UNSTABILIZED`(엔진의 `CellPecletWarning`)를 냅니다. 0차 소비는 0에서 멈추지 않습니다. 반응은 모든 영역에서 일어납니다
   ([엔진 한계](../galerkin/species_transport.md#한계)).
 - 상수 속도, 또는 `flow` 블록이 한 번 푸는 정상 흐름(한 방향: 농도에 따른 밀도나 점성 없음, 과도 흐름 없음).
   다중물리 속도 포트는 지금 계획하지 않습니다.

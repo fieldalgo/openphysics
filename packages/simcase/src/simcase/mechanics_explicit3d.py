@@ -1108,10 +1108,7 @@ def check_cost(doc, cost):
                 f"physics.{name}.maximum_element_steps to at least {cost['element_steps']:,} to run it",
                 "study.time", "E-EXPLICIT-COST")
     if cost["element_steps"] > WARN_ELEMENT_STEPS:
-        reason = (((doc.data.get("physics") or {}).get(name, {}).get("accept")) or {}).get("W-EXPLICIT-COST")
-        found = Diagnostic("W-EXPLICIT-COST", "study.time", f"a long explicit run: {words}")
-        from .diagnostics import acknowledge
-        doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+        doc.diagnostics.append(Diagnostic("W-EXPLICIT-COST", "study.time", f"a long explicit run: {words}"))
     if cost["output_values"] > MAXIMUM_OUTPUT_VALUES:
         _refuse(f"study.time: {cost['outputs']:,} outputs × {cost['nodes']:,} nodes × 12 = {cost['output_values']:,} "
                 f"stored values, above {MAXIMUM_OUTPUT_VALUES:,}; give fewer output times or a larger "
@@ -1156,9 +1153,7 @@ def sphere_sizes(doc, mesh, built):
     median edge of its boundary's faces. Node-to-surface contact checks the nodes only, so such a sphere can sit
     between face nodes and press through the faces with little or no force."""
     from physmat.units import Diagnostic
-    from .diagnostics import acknowledge
-    name, p, path = _entry(doc)
-    accepted = ((doc.data.get("physics") or {}).get(name, {}).get("accept")) or {}
+    _name, p, path = _entry(doc)
     for cname, entry in (p.get("contact") or {}).items():
         if entry.get("rigid_sphere") is None:
             continue
@@ -1168,14 +1163,13 @@ def sphere_sizes(doc, mesh, built):
         edge = float(np.median(np.linalg.norm(x - np.roll(x, 1, axis=1), axis=2)))
         if radius < SPHERE_EDGE_FACTOR * edge:
             where = f"{path}.contact.{cname}.rigid_sphere.radius"
-            found = Diagnostic("W-CONTACT-SPHERE-SIZE", where,
-                               f"the rigid sphere's radius {radius:.6g} m is below {SPHERE_EDGE_FACTOR:g} times the "
-                               f"median edge {edge:.6g} m of the faces of {entry['boundary']!r}; node-to-surface "
-                               "contact checks the face nodes only, so the sphere can sit between them and press "
-                               "through the faces with little or no force. Give that boundary an element size below "
-                               f"{radius / SPHERE_EDGE_FACTOR:.3g} m")
-            reason = accepted.get("W-CONTACT-SPHERE-SIZE")
-            doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+            doc.diagnostics.append(Diagnostic(
+                "W-CONTACT-SPHERE-SIZE", where,
+                f"the rigid sphere's radius {radius:.6g} m is below {SPHERE_EDGE_FACTOR:g} times the "
+                f"median edge {edge:.6g} m of the faces of {entry['boundary']!r}; node-to-surface "
+                "contact checks the face nodes only, so the sphere can sit between them and press "
+                "through the faces with little or no force. Give that boundary an element size below "
+                f"{radius / SPHERE_EDGE_FACTOR:.3g} m"))
 
 
 #: the engine's contact warnings, as the kind's codes
@@ -1189,17 +1183,14 @@ def engine_warnings(doc, caught, contact_tags, engine):
     one warning per sphere), W-CONTACT-STEP at contact_penalty_factor or at the moving surface's displacement. Any
     other warning is raised again as it came."""
     from physmat.units import Diagnostic
-    from .diagnostics import acknowledge
-    name, p, path = _entry(doc)
-    accepted = ((doc.data.get("physics") or {}).get(name, {}).get("accept")) or {}
+    _name, p, path = _entry(doc)
     contact = p.get("contact") or {}
     # the engine's surfaces in its order: the tags in order of first use, each tag's surfaces in the document's order
     order = [c for tag in dict.fromkeys(contact_tags.values()) for c, t in contact_tags.items() if t == tag]
     sized = {d.path for d in doc.diagnostics if d.code == "W-CONTACT-SPHERE-SIZE"}
 
     def add(code, where, words):
-        found = Diagnostic(code, where, words)
-        doc.diagnostics.append(found if accepted.get(code) is None else acknowledge(found, accepted[code]))
+        doc.diagnostics.append(Diagnostic(code, where, words))
     for w in caught:
         words = str(w.message)
         if issubclass(w.category, engine.ContactResolutionWarning):
@@ -1421,13 +1412,10 @@ class ExplicitDynamics3DRunResult:
 
     def check_warnings(self):
         from physmat.units import Diagnostic
-        from .diagnostics import acknowledge
-        name, p, path = _entry(self.doc)
-        accepted = ((self.doc.data.get("physics") or {}).get(name, {}).get("accept")) or {}
+        _name, _p, path = _entry(self.doc)
 
         def add(code, where, words):
-            found = Diagnostic(code, where, words)
-            self.doc.diagnostics.append(found if accepted.get(code) is None else acknowledge(found, accepted[code]))
+            self.doc.diagnostics.append(Diagnostic(code, where, words))
         if self.energy_ratio > ENERGY_LEVEL:
             k = int(np.argmax(np.abs(np.asarray(self.solved.energy_balance_error))))
             add("W-EXPLICIT-ENERGY-BALANCE", path,

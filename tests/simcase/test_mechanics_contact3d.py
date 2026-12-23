@@ -428,11 +428,9 @@ def test_a_load_factor_without_contact_gives_the_warning():
     assert {d.path for d in found} == {"physics.indent.contact.ball"} and "step 0" in found[0].message
     assert "W-CONTACT-MISSED" in [d["code"] for d in r.summary()["diagnostics"]]
 
-    data = copy.deepcopy(_off_the_nodes("1 mm", .3, (.2, 1.)).data)                      # and --strict counts it unless it is accepted
+    data = copy.deepcopy(_off_the_nodes("1 mm", .3, (.2, 1.)).data)                      # --strict counts it unless it is accepted
     data["physics"]["indent"]["accept"] = {"W-CONTACT-MISSED": "only the last step is read"}
     assert all(d.acknowledged for d in run(Document.from_dict(data), verbose=False).doc.diagnostics if d.code == "W-CONTACT-MISSED")
-    from simcase.cli import LATE_WARNINGS
-    assert {"W-CONTACT-MISSED", "W-CONTACT-COARSE"} <= LATE_WARNINGS
 
     from simcase.diagnostics import DiagnosticList
     again = r.doc                                             # run once more with a contact that every step finds

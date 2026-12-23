@@ -938,14 +938,8 @@ def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_
     never = {(w["code"], w["path"]) for w in warnings}               # such a pair is not also reported as missed
     warnings += [{"code": code, "path": where, "message": f"contact.{where.rpartition('.')[2]}: {text}"}
                  for code, where, text in patch_notes if (NO_PAIRED_WARNING, where) not in never]
-    # the run's warnings are also the document's diagnostics: --strict refuses them unless physics.<name>.accept names
-    # the code with a reason
     from physmat.units import Diagnostic
-    from .diagnostics import acknowledge
-    accepted = ((doc.data.get("physics") or {}).get(name, {}).get("accept")) or {}
-    for w in warnings:
-        found = Diagnostic(w["code"], w["path"], w["message"])
-        doc.diagnostics.append(found if accepted.get(w["code"]) is None else acknowledge(found, accepted[w["code"]]))
+    doc.diagnostics.extend(Diagnostic(w["code"], w["path"], w["message"]) for w in warnings)
     last = steps[-1]
     nu_t = np.zeros(len(mesh.triangles))
     materials = doc.si["materials"]

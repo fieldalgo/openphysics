@@ -169,6 +169,7 @@ class Document:
         if fresh is None:
             raise DocumentError(refusal, diagnostics=list(again.diagnostics))
         seen = {(d.code, d.path, d.message) for d in self.diagnostics}
+        self.diagnostics.accepts = dict(fresh.diagnostics.accepts)
         self.diagnostics.extend(d for d in fresh.diagnostics if (d.code, d.path, d.message) not in seen)
         self.si, self.defaults_applied, self._resolution = fresh.si, fresh.defaults_applied, fresh._resolution
         self.geometry_model, self.geometry_flat, self.source_bytes = fresh.geometry_model, fresh.geometry_flat, None

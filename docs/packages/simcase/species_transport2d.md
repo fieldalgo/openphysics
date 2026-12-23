@@ -201,8 +201,8 @@ The `flow` block was added by amendment 1 (registered before its first run):
 
 - Constant values only: no position or time callbacks, no volume sources.
 - Integer orders up to 3 in total; Arrhenius with exponent 0.
-- The engine's limits hold: with `stabilization` `"none"` and a cell Péclet number above 1 a run passes on the
-  engine's `CellPecletWarning`; a zero-order consumption is not stopped at 0; reactions act in every region
+- The engine's limits hold: with `stabilization` `"none"` and a cell Péclet number above 1 a run raises
+  `W-CELL-PECLET-UNSTABILIZED` (the engine's `CellPecletWarning`); a zero-order consumption is not stopped at 0; reactions act in every region
   ([engine limits](../galerkin/species_transport.md#limits)).
 - A constant velocity, or a steady flow solved once by the `flow` block (one way: no concentration-dependent
   density or viscosity, no transient flow). The multiphysics velocity port is not planned now.
