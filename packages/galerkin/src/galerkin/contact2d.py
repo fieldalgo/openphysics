@@ -1579,6 +1579,12 @@ LINE_SEARCH_FLOOR = 2.0 ** -8
 MAX_HALVINGS = 4
 #: a slave node whose mortar weight is at most this fraction of the largest is held inactive (as _assemble_pair)
 WEIGHT_FLOOR = 1e-12
+#: the round-off of a force row is at most this fraction of its scale (the scale is raised where it would be more)
+ROW_FLOOR = 1e-10
+#: a force row's scale is at least this fraction of the largest row scale
+ROW_SHARE = 1e-3
+#: iterative refinements of each Newton solve with its SuperLU factorisation
+REFINEMENTS = 2
 #: the finite-strain solvers take only plane strain
 FINITE_STRAIN_PLANES = ("strain",)
 
@@ -1658,6 +1664,32 @@ class FiniteStrainFrictionalContact2DResult(ResultSurface):
     friction_coefficient: tuple
     plane: str
     material: NeoHookean2D
+
+
+#: smallest |U_ii| / max |U_ii| of the equilibrated Newton system's SuperLU factor below which it is singular
+SINGULAR_PIVOT = 1e-12
+
+
+def _equilibrated_solve(A, b):
+    """x of A x = b and the pivot ratio min |U_ii| / max |U_ii| (0 for a failed factorisation). The system is
+    equilibrated first (the force rows are of the order of the moduli, the gap rows of the slave lengths): rows,
+    then columns, scaled by their largest entries; one SuperLU factorisation; REFINEMENTS refinement steps with it
+    (x += LU^-1 (b - A x)), which keep the solve's rounding below the stop rule's floor."""
+    Ac = abs(A).tocsr()
+    dr = 1.0 / np.maximum(Ac.max(axis=1).toarray().ravel(), np.finfo(float).tiny)
+    As = (sp.diags_array(dr) @ A).tocsc()
+    dc = 1.0 / np.maximum(abs(As).max(axis=0).toarray().ravel(), np.finfo(float).tiny)
+    As = (As @ sp.diags_array(dc)).tocsc()
+    try:
+        lu = spla.splu(As)
+    except RuntimeError:
+        return np.full(A.shape[0], np.nan), 0.0
+    pivots = np.abs(lu.U.diagonal())
+    ratio = float(pivots.min() / pivots.max()) if pivots.max() > 0 else 0.0
+    x = dc * lu.solve(dr * b)
+    for _ in range(REFINEMENTS):
+        x = x + dc * lu.solve(dr * (b - A @ x))
+    return x, ratio
 
 
 class _Failed(Exception):
@@ -1997,12 +2029,11 @@ class _FiniteStrain2D:
             force = force + geo["BTf"].T @ lam_t
         return force
 
-    def floor(self, u, K, absolute, force, rows, scale_l, geo):
+    def floor(self, noise, rows, scale_l, geo):
         """One unit of round-off of the scaled residual: eps (|f_int| + |K| |u - mean| + |contact force|) of each free
-        row over that row's force scale, and eps c max|x| max(weight) over the multiplier scale (x relative to the
-        slave body)."""
+        row over that row's force scale (at most ROW_FLOOR by the scale's construction), and eps c max|x| max(weight)
+        over the multiplier scale (x relative to the slave body)."""
         eps, tiny = np.finfo(float).eps, np.finfo(float).tiny
-        noise = (absolute + abs(K) @ np.abs(self.deviation(u)) + np.abs(force))[self.free]
         fu = eps * float(np.max(np.where(rows > 0, noise / np.where(rows > 0, rows, 1.0), 0.0), initial=0.0))
         extent = max((float(np.abs(q[2]).max(initial=0.0)) for q in geo["pieces"]), default=0.0)
         fc = eps * self.c * extent * float(geo["weight"].max(initial=0.0)) / scale_l if scale_l > 1e3 * tiny else 0.0
@@ -2058,21 +2089,31 @@ class _FiniteStrain2D:
         A, b = self.system(f, geo, K, f_int, state)
         if not (np.all(np.isfinite(A.data)) and np.all(np.isfinite(b))):
             raise _Failed("non-finite Newton system", [])
-        # equilibrated (the force rows are of the order of the moduli, the gap rows of the slave lengths): rows
-        # and then columns scaled by their largest entries, one SuperLU factorisation, one refinement step with it
         if A.shape[0] == 0:
             return np.zeros(self.size), np.zeros(self.m), np.zeros(self.m)
-        Ac = abs(A).tocsr()
-        dr = 1.0 / np.maximum(Ac.max(axis=1).toarray().ravel(), np.finfo(float).tiny)
-        As = (sp.diags_array(dr) @ A).tocsc()
-        dc = 1.0 / np.maximum(abs(As).max(axis=0).toarray().ravel(), np.finfo(float).tiny)
-        As = (As @ sp.diags_array(dc)).tocsc()
-        try:
-            lu = spla.splu(As)
-        except RuntimeError:
-            raise _Failed("singular Newton system", []) from None
-        x = dc * lu.solve(dr * b)
-        x = x + dc * lu.solve(dr * (b - A @ x))
+        # redundant constraints (for example matching slave and master meshes whose end nodes are held tangentially:
+        # the stick rows then fix fewer relative motions than they count) make the system singular, and the
+        # factorisation of a singular system can show no small pivot. Constraints that are combinations of the
+        # others (in the multipliers' columns or in the constraint rows, by pivoted QR) are left out of this step,
+        # their multipliers zero; in any other case every constraint is kept.
+        keep = np.arange(A.shape[0] - nf)
+        for block in (A[:nf, nf:].tocsc(), A[nf:, :nf].T.tocsc()):
+            if not len(keep):
+                break
+            block = block[:, keep]
+            rows = np.unique(block.indices)
+            if not len(rows):
+                keep = keep[:0]
+                break
+            _, R, piv = sla.qr(block[rows].toarray(), mode="economic", pivoting=True)
+            diag = np.abs(np.diag(R))
+            rank = int(np.sum(diag > 1e-10 * max(float(diag.max(initial=0.0)), np.finfo(float).tiny)))
+            keep = keep[np.sort(piv[:rank])]
+        idx = np.concatenate([np.arange(nf), nf + keep])
+        x = np.zeros(A.shape[0])
+        x[idx], ratio = _equilibrated_solve(A[idx][:, idx].tocsc(), b[idx])
+        if ratio <= SINGULAR_PIVOT:
+            raise _Failed("singular Newton system", [])
         if not np.all(np.isfinite(x)):
             raise _Failed("non-finite Newton step", [])
         du = np.zeros(self.size)
@@ -2111,8 +2152,14 @@ class _FiniteStrain2D:
             # force scale of each free row: its load, contact force and absolute internal force
             # sum_e A |P_iJ| |dN/dX_J| (which, unlike the internal force, does not vanish at equilibrium); row by row,
             # so that a small contact force on rows of small stress is not measured against a large bulk stress
-            # elsewhere. The line search's merit takes their largest value as one scale.
-            rows = np.maximum(np.maximum(np.abs(f[free]), absolute[free]), np.abs(force[free]))
+            # elsewhere; at least the row's round-off (eps (|f_int| + |K| |u - mean| + |contact force|)) over
+            # ROW_FLOOR, and at least ROW_SHARE of the largest row scale, so that a row of (nearly) no stress (a
+            # free surface in uniaxial stress) is not asked for more than the solve can resolve. The line search's
+            # merit takes the largest row scale as one scale.
+            noise = (absolute + abs(K) @ np.abs(self.deviation(u)) + np.abs(force))[free]
+            rows = np.maximum(np.maximum(np.maximum(np.abs(f[free]), absolute[free]), np.abs(force[free])),
+                              np.finfo(float).eps * noise / ROW_FLOOR)
+            rows = np.maximum(rows, ROW_SHARE * float(rows.max(initial=0.0)))
             scale_u = max(float(rows.max(initial=0.0)), np.finfo(float).tiny)
             scale_l = max(float(np.abs(lam_n).max(initial=0.0)), float(np.abs(lam_t).max(initial=0.0)),
                           np.finfo(float).tiny)
@@ -2120,7 +2167,7 @@ class _FiniteStrain2D:
                 r = max(float(np.max(np.where(rows > 0, np.abs(R[free]) / np.where(rows > 0, rows, 1.0), 0.0),
                                      initial=0.0)),
                         max(float(np.abs(res_n).max(initial=0.0)), float(np.abs(res_t).max(initial=0.0))) / scale_l)
-            floor = self.floor(u, K, absolute, force, rows, scale_l, geo)
+            floor = self.floor(noise, rows, scale_l, geo)
             residuals.append(r)
             history.append(tuple(s.copy() for s in state))
             repeated = prev_sets is not None and all(np.array_equal(a, b) for a, b in zip(state, prev_sets))
