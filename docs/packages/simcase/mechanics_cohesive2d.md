@@ -61,8 +61,10 @@ shared edge and a third region that touches it. The mesh may have 100,000 triang
 strain energies per depth and the iteration counts; at the last step `displacement`, `interface_separation` and
 `interface_traction`, each as [sliding, opening]. `summary.json` repeats the histories; with a component `depth` it adds
 the totals in N and J. It also gives `relative_energy_imbalance`, (external work − strain energy − dissipated energy) /
-external work after each step, and `warnings`, the engine's warnings about steps that break that balance. A path that
-damages the interface only slightly can carry such a warning because the dissipated energy it is measured against is tiny.
+external work after each step, and `warnings`, the engine's warnings about steps that break that balance. A path
+whose first step already damages the interface always carries one, however small the step: the work of a step is a
+trapezoid, which from the origin equals the strain energy, so what that step dissipates is missing from the work. The
+force and the damage are not affected; begin with a step that stays elastic when you need the work.
 
 ## Validation
 
