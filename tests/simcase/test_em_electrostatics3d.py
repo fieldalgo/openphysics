@@ -187,7 +187,7 @@ def spheres(size, eps=1.0):
 def sphere_case(size):
     result = run(Document.from_dict(spheres(size)), verbose=False)
     C = concentric_sphere_capacitance(position=(A, B), relative_permittivity=1.0)
-    assert C == pytest.approx(4 * math.pi * epsilon_0 * A * B / (B - A), rel=1e-14)
+    assert C == pytest.approx(4 * math.pi * epsilon_0 * A * B / (B - A), rel=1e-14, abs=0)
     c11 = float(result.capacitance_matrix[0, 0])
     q = result.charge
     assert abs(q["core"] - c11) <= 1e-10 * abs(c11)
