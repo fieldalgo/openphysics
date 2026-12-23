@@ -1,0 +1,75 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``W-PRESSURE-UNCERTAIN`` of the flow documents: galerkin's estimate that rounding leaves the pressure uncertain is a
+diagnostic of the run, in the summary, the saved fields and the Studio record; a well-conditioned flow has none."""
+import numpy as np
+import pytest
+
+from galerkin import _pressure_error
+from simcase import Document, run
+
+CODE = "W-PRESSURE-UNCERTAIN"
+REST = ["0 m/s", "0 m/s"]
+
+
+#: the thick fluid's viscosity over the thin one's; its pressure is right to about 1e-7
+CONTRAST = 1e10
+
+
+@pytest.fixture
+def strict(monkeypatch):
+    """The engine reports from 1e-10 on: a contrast that does cross its own limit is close to being refused."""
+    monkeypatch.setattr(_pressure_error, "LEVEL", 1e-10)
+
+
+def layers(contrast=CONTRAST):
+    """A thin fluid, driven by a lid, on one ``contrast`` times as viscous."""
+    upper = {"name": "upper", "type": "rect", "x": 0, "y": 5, "w": 10, "h": 5, "material": "thin"}
+    return {"openphysics": "0.3", "name": "layers",
+            "geometry": {"version": 1, "components": {"tank": {
+                "dimension": "2d", "length_unit": "mm", "depth": None,
+                "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10},
+                "background": {"material": "thick"}, "features": [upper]}}},
+            "materials": {"thin": {"dynamic_viscosity": "1 Pa s"}, "thick": {"dynamic_viscosity": f"{contrast!r} Pa s"}},
+            "physics": {"flow": {"type": "flow.stokes2d", "prescribed_velocity": {
+                "left": REST, "right": REST, "bottom": REST, "top": ["1 mm/s", "0 m/s"]}}},
+            "mesh": {"element_size": "1 mm"}, "results": {"save_fields": True}}
+
+
+def codes(result):
+    return [d.code for d in result.doc.diagnostics if d.severity == "warning"]
+
+
+def test_a_flow_within_the_limit_has_none():
+    assert CODE not in codes(run(Document.from_dict(layers()), verbose=False))
+
+
+def test_the_warning_is_a_diagnostic_and_the_estimate_is_saved(strict, tmp_path, recwarn):
+    uncertain = run(Document.from_dict(layers()), verbose=False)
+    assert codes(uncertain).count(CODE) == 1
+    assert not [w for w in recwarn if "uncertain" in str(w.message)]                 # said once, as the diagnostic
+    found, = [d for d in uncertain.summary()["diagnostics"] if d["code"] == CODE]
+    assert found["path"] == "physics.flow" and "region 'background'" in found["message"]
+    summary = uncertain.summary()
+    largest = summary["maximum_pressure_error_estimate"]
+    assert largest["unit"] == "Pa"
+    uncertain.save(tmp_path / "out")
+    with np.load(tmp_path / "out" / "fields.npz") as fields:
+        assert fields["pressure_error_estimate"].shape == fields["pressure"].shape
+        assert np.max(np.abs(fields["pressure_error_estimate"])) == largest["value"]
+
+
+def test_running_a_document_again_says_it_once(strict):
+    document = Document.from_dict(layers())
+    for _ in range(2):
+        result = run(document, verbose=False)
+    assert codes(result).count(CODE) == 1
+
+
+def test_the_studio_page_shows_it(strict):
+    """The page's value rows; the record takes every warning of the document's diagnostics (test_studio_run_warnings)."""
+    pytest.importorskip("fastapi")
+    from simcase.studio import physics2d_flow, run_warnings
+    result = run(Document.from_dict(layers()), verbose=False)
+    assert [row for row in physics2d_flow.record(result)["values"] if row[0] == "Warning" and "uncertain" in row[1]]
+    assert CODE in [w["code"] for w in run_warnings.of(result)]

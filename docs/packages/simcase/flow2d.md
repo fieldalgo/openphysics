@@ -228,9 +228,11 @@ by both, as by `run`.
 | `edges` | (E, 2) | the node pairs of the P2 edge midpoints |
 | `velocity` | (N + E, 2) | m/s at the nodes, then the midpoints of `edges` |
 | `pressure` | (N,) | Pa at the nodes |
+| `pressure_error_estimate` | (N,) | Pa, the estimated error of `pressure` ([error of the pressure](../galerkin/stokes.md#error-of-the-pressure)); it adds 8 to 9 % to the file |
 
 The summary adds `pressure_gauge`, `corner_points_taken_from`, `split_corner_triangles`, `prescribed_flow`, the
-minimum and maximum pressure, the outward volumetric flow rate through every boundary tag
+minimum and maximum pressure, `maximum_pressure_error_estimate` (Pa; the run adds `W-PRESSURE-UNCERTAIN` when it is too large
+for a region or a reaction force), the outward volumetric flow rate through every boundary tag
 (`volumetric_flow_rate_per_depth` in m²/s with `volumetric_flow_rate` for the depth; m³/s over the
 revolution on an axisymmetric component), the minimum and maximum wall shear stress along each
 prescribed-velocity name (`wall_shear_stress_range`, Pa; the same sign whether a side or a selection names the wall; before the
