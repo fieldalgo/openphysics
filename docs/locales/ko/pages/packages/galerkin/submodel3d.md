@@ -1,0 +1,67 @@
+# 부분 모델: 거친 모델의 한 부분을 곱게 풀기
+
+[English](../../../../../packages/galerkin/submodel3d.md) | **한국어**
+
+`galerkin.submodel3d`는 거친 해를 이미 구한 물체의 작은 조각을 고운 메시로 다시 풉니다. 조각을 잘라낸 면은 거친 해의 변위(또는 온도)를 그대로 받습니다.
+탄성은 `solve_submodel_elasticity_3d`, 정상 열전도는 `solve_submodel_steady_heat_3d`가 맡습니다.
+
+```python
+import numpy as np
+
+from galerkin.elasticity3d import solve_elasticity_3d
+from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
+from galerkin.submodel3d import solve_submodel_elasticity_3d
+
+steel = dict(youngs_modulus=200e9, poisson_ratio=0.3)
+whole = QuadraticMesh3D(box_mesh(0.4, 0.05, 0.02, 16, 2, 1))              # a coarse cantilever
+clamp = {(int(n), a): 0.0 for n in whole.boundary["x0"] for a in range(3)}
+coarse = solve_elasticity_3d(whole, prescribed_displacement=clamp, traction={"x1": (0, 0, -1e6)}, **steel)
+
+box = box_mesh(0.1, 0.05, 0.02, 10, 6, 4)                                 # a finer piece of it, x = 0.1 ... 0.2 m
+piece = QuadraticMesh3D(Mesh3D(box.nodes + [0.1, 0, 0], box.tets, tagged_faces=box.tagged_faces))
+fine = solve_submodel_elasticity_3d(piece, cut_faces=("x0", "x1"), global_mesh=whole, global_result=coarse, **steel)
+print(fine.summary())
+print(fine.cuts["x1"].force, fine.cuts["x1"].global_force)                # N, through the cut in both models
+print(fine.local.stress.shape)                                            # an ordinary Elasticity3DResult
+```
+
+## 입력
+
+- `mesh`는 조각이며 전체 모델과 같은 위치에 있어야 합니다. 두 메시가 맞을 필요는 없습니다. `cut_faces`는 조각의 면 가운데 전체 물체 안쪽에 놓이는 면의 태그입니다.
+- `global_mesh`와 `global_result`는 거친 모델과 그 해입니다. 1차와 2차 메시를 섞어도 됩니다.
+- 재료, 지지, 하중은 [`solve_elasticity_3d`](elasticity3d.md)나 [`solve_steady_heat_3d`](thermal3d.md)와 같고 조각에만 작용합니다. **전체 모델이 그 자리에 가진
+  하중과 지지를 빠짐없이 다시 주십시오.** 직접 준 값은 절단면의 값보다 우선합니다.
+- 2차 열전도는 조각을 `QuadraticMesh3D`로 줍니다.
+
+조각에는 구멍이나 필릿처럼 전체 모델에 없는 세부가 있어도 됩니다. 전체 모델은 그 세부 때문에 물체가 물러지는 것을 모르므로 절단면을 더 멀리 두어야 합니다.
+
+## 전체 메시 밖의 절단면 절점
+
+개수, 가장 먼 거리와 그 위치를 알리며 거부합니다. 고운 곡면이 거친 면 밖으로 튀어나온 곳이라면 `outside_distance_limit`(m)를 그 틈보다 조금 크게 주십시오.
+그런 절점은 가장 가까운 경계점의 값을 받으며, 결과에 그 개수와 가장 먼 거리가 있습니다.
+
+## 절단면이 충분히 먼가
+
+절단면마다 `cuts[tag]`는 절단면 바로 뒤 사면체의 중심에서 두 모델의 면력 t = σn을 비교합니다.
+
+    relative_traction_difference = sqrt(sum A |t_local - t_global|² / sum A |t_local|²)
+
+`total`은 모든 절단면을 합친 값입니다. `force`, `moment`와 `global_force`, `global_moment`는 면 위에서 면력을 적분한 값이고 `reaction_force`는 그곳 절점 반력의 합입니다.
+`stress_ratio`가 1에 가까우면 가장 높은 응력이 절단면에 있다는 뜻입니다. 열전도에서는 법선 열유속과 열량을 같은 방식으로 비교합니다. 조각에 면력이 없는 절단면의 차이는 `nan`입니다.
+
+**이 수는 오차의 상한이 아닙니다.** 세부에 너무 가까운 절단면, 거친 전체 메시, 거친 조각 메시가 섞여 있고, 그 차이가 알고 싶은 응력에 얼마나 전해지는지는 보여 주지
+않습니다. 결과를 확인하려면 절단면을 바깥으로 옮겨 다시 푸십시오.
+
+## 검증
+
+**판정 기준은 등록했지만 아직 실행하지 않았습니다.** 개발 중에 가늘어지며 비틀린 외팔보와 가열한 쐐기로 시험했습니다. 쐐기에서 2차 조각의 가장 큰 온도 오차는 1.1 K였습니다. 정확도는
+아직 주장하지 않습니다.
+
+## 한계
+
+- 등방성 선형 탄성과 위에 적은 항의 정상 열전도만 다룹니다. 열변형, 접촉, 접합은 없습니다.
+- 거친 해는 고치지 않습니다. 조각은 전체 모델에 되돌려 작용하지 않습니다.
+- 절단면 자체의 응력은 전체 모델보다 낫지 않습니다.
+
+[탄성](elasticity3d.md) · [정상 열전도](thermal3d.md) · [부분 구조](substructuring3d.md)
