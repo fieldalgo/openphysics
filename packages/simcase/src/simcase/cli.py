@@ -25,6 +25,10 @@ failed (they are listed), 2 when the spec is refused. Both take ``--strict`` (ex
 
 from __future__ import annotations
 
+if __name__ == "__main__":                                     # python -m simcase.cli: as simcase.__main__, before NumPy
+    from . import limit_blas_threads
+    limit_blas_threads()
+
 import argparse
 import json
 import os

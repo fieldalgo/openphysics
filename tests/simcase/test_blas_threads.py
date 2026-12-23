@@ -14,8 +14,6 @@ from pathlib import Path
 
 import pytest
 
-import simcase
-
 ROOT = Path(__file__).resolve().parents[2]
 SET = ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
 READ = (*SET, "OMP_NUM_THREADS")
@@ -73,7 +71,7 @@ def test_a_command_sets_one_thread_before_numpy(name):
     assert seen == [ONE] and after == ONE
 
 
-@pytest.mark.parametrize("module", ["simcase", "simcase.studio"])
+@pytest.mark.parametrize("module", ["simcase", "simcase.cli", "simcase.studio"])
 def test_python_m_sets_one_thread_before_numpy(module):
     if module == "simcase.studio":
         pytest.importorskip("fastapi")
@@ -98,12 +96,25 @@ def test_an_import_sets_nothing(code):
     assert after == dict.fromkeys(READ)
 
 
-def test_the_function_says_whether_it_set_them(monkeypatch):
-    for name in READ:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(os, "environ", dict(os.environ))
-    assert simcase.limit_blas_threads() is True and [os.environ[k] for k in SET] == ["1"] * 3
-    assert simcase.limit_blas_threads() is False
+def test_the_function_says_whether_it_set_them():
+    call = "import simcase, warnings\nwarnings.simplefilter('error')\nseen[:] = [simcase.limit_blas_threads(), "\
+           "simcase.limit_blas_threads()]\n"
+    (first, again), after = run(call + "report()")
+    assert (first, again) == (True, False) and after == ONE
+
+
+@pytest.mark.parametrize("early", ["numpy", "scipy", "scipy.sparse.linalg"])
+def test_after_numpy_it_warns_and_changes_nothing(early):
+    seen, after = run(f"import {early}, simcase, warnings\nwith warnings.catch_warnings(record=True) as caught:\n"
+                      "    warnings.simplefilter('always')\n    done = simcase.limit_blas_threads()\n"
+                      "seen[:] = [done, [[w.category.__name__, str(w.message), w.filename] for w in caught]]\nreport()")
+    done, ((category, message, where),) = seen
+    assert done is False and after == dict.fromkeys(READ)
+    assert category == "RuntimeWarning" and "before that import" in message and where == "<string>"
+    # the user's own number is kept without a word
+    seen, after = run(f"import {early}, simcase, warnings\nwarnings.simplefilter('error')\n"
+                      "seen[:] = [simcase.limit_blas_threads()]\nreport()", OPENBLAS_NUM_THREADS="2")
+    assert seen == [False] and after["OPENBLAS_NUM_THREADS"] == "2"
 
 
 def test_studios_children_inherit_it():
