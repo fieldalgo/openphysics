@@ -1,0 +1,139 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``W-TOP-IS-A-SIDE``: in a stack of layers, ``top`` and ``bottom`` are sides along y, not its upper and lower face.
+
+Registered before the code: a plate heated between ``bottom`` and ``top`` and a plate held at ``z0`` and loaded on ``top``
+are reported once per key; the shipped examples are not; the answer is unchanged; every 3D kind of the route is covered
+and other geometry is not; ``accept`` lets ``--strict`` pass.
+"""
+import copy
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from simcase import Document, run, stack_sides
+from simcase.cli import main
+from simcase.geometry_document import parse
+from test_layer_stack_extent import component, document
+
+HOT = {"type": "thermal.steady3d", "prescribed_temperature": {"bottom": "300 K", "top": "310 K"}}
+PRESSED = {"type": "mechanics.elasticity3d", "supports": {"z0": "fixed"}, "traction": {"top": ["0 Pa", "0 Pa", "-1 MPa"]}}
+SLOTS = json.loads((Path(stack_sides.__file__).parent / "slot_table.json").read_text(encoding="utf-8"))["slots"]
+
+
+def plate(physics):
+    return document((0, 7), [(3, "a"), (4, "b")], physics=physics)
+
+
+def found(data):
+    doc = Document.from_dict(copy.deepcopy(data))
+    doc.validate()
+    return [(d.path, d.acknowledged) for d in doc.diagnostics if d.code == stack_sides.CODE]
+
+
+def test_a_plate_whose_sides_are_named_is_reported_at_the_key():
+    assert found(plate(HOT)) == [("physics.p.prescribed_temperature", None)]
+    assert found(plate(PRESSED)) == [("physics.p.traction", None)]
+    doc = Document.from_dict(plate(HOT))
+    (said,) = [d.message for d in doc.diagnostics if d.code == stack_sides.CODE]
+    assert said == ("'bottom' is the side at y = 0 mm and 'top' is the side at y = 10 mm: the layers are stacked along z, and the lower "
+                    "face of the stack is 'z0' and the upper face of the stack is 'z1'. If the side is meant, accept "
+                    "W-TOP-IS-A-SIDE at geometry.components.c.accept.")
+
+
+@pytest.mark.parametrize("change", [
+    {"prescribed_temperature": {"z0": "300 K", "z1": "310 K"}},
+    {"prescribed_temperature": {"z0": "300 K", "top": "310 K"}},
+    {"prescribed_temperature": {"z0": "300 K"}, "convection": {k: {"heat_transfer_coefficient": "5 W/(m^2 K)", "ambient_temperature": "290 K"} for k in ("top", "bottom")}},
+    {"prescribed_temperature": {"left": "300 K", "right": "310 K"}}])
+def test_a_stack_whose_ends_are_named_is_not(change):
+    assert found(plate({"type": "thermal.steady3d", **change})) == []
+
+
+def test_supports_on_one_side_with_the_load_on_an_end_are_not_reported():
+    """The documented limit: it is also a cantilever that a side holds."""
+    assert found(plate({**PRESSED, "supports": {"bottom": "fixed"}, "traction": {"z1": ["0 Pa", "0 Pa", "-1 MPa"]}})) == []
+
+
+def test_a_region_named_top_is_a_region():
+    data = plate({"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"}, "heat_source_density": {"top": "1 W/m^3"}})
+    component(data)["features"][0]["layers"][1]["region"] = "top"
+    assert found(data) == []
+
+
+def test_only_a_stack_of_layers_is_looked_at():
+    data = plate(HOT)
+    box = {"name": "chip", "type": "box", "xmin": 1, "xmax": 3, "ymin": 1, "ymax": 3, "zmin": 1, "zmax": 3, "material": "a"}
+    component(data)["features"].append(box)
+    model = parse(data)
+    assert stack_sides.side_warnings(model, data["physics"]) == []                # its sides are not named top and bottom
+    flat = json.loads((Path(__file__).parents[2] / "examples/simcase/flow_channel_post.json").read_text(encoding="utf-8"))
+    assert found(flat) == []
+
+
+def test_the_answer_is_the_same_and_accept_lets_strict_pass(tmp_path, monkeypatch):
+    data = plate(HOT)
+    with_it = run(Document.from_dict(copy.deepcopy(data)), verbose=False).arrays()
+    path = tmp_path / "plate.json"
+    for reason, status in ((None, 3), ("heated from the sides", 0)):
+        if reason:
+            component(data)["accept"] = {stack_sides.CODE: reason}
+            assert found(data) == [("physics.p.prescribed_temperature", reason)]
+        path.write_text(json.dumps(data), encoding="utf-8")
+        assert main(["run", str(path), "-q", "--strict", "-o", str(tmp_path / f"o{status}")]) == status
+    monkeypatch.setattr(stack_sides, "side_warnings", lambda *a: [])
+    assert found(plate(HOT)) == []
+    without = run(Document.from_dict(plate(HOT)), verbose=False).arrays()
+    assert with_it.keys() == without.keys() and all(np.array_equal(with_it[k], without[k]) for k in with_it)
+
+
+def test_the_shipped_examples_are_not_reported():
+    seen = 0
+    for path in sorted((Path(__file__).parents[2] / "examples" / "simcase").glob("*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        solids = [c for c in ((data.get("geometry") or {}).get("components") or {}).values() if c.get("dimension") == "3d"]
+        if any([f["type"] for f in c.get("features", [])] == ["layers"] for c in solids):
+            seen += 1
+            assert stack_sides.side_warnings(parse(data), data["physics"]) == [], path.name
+    assert seen >= 25
+
+
+def faces_of_kinds():
+    """``{3D kind of a component: the paths below its entry that take boundary names, a dict's keys or texts}``."""
+    out = {}
+    for slot in SLOTS:
+        head, _, rest = slot["pattern"].partition("}.")
+        kind = head.removeprefix("physics.*{")
+        if not head.startswith("physics.*{") or "3d" not in kind or kind.startswith("mechanics.frame") or kind == "mechanics.shell3d":
+            continue
+        out.setdefault(kind, set())
+        parts = rest.split(".")
+        out[kind] |= {tuple(parts[:i]) for i, x in enumerate(parts) if i and x == "*" and parts[i - 1] not in stack_sides.OWN_NAMES}
+        if slot["kind"] == "string" and not rest.endswith(".region"):
+            out[kind].add((*parts[:-1], parts[-1].removesuffix("[]"), "text"))
+    return out
+
+
+#: the keys of the 3D kinds below which boundary names stand; a new one is added here or to ``stack_sides.OWN_NAMES``
+BOUNDARY_KEYS = {
+    "convection", "electric_potential", "electrical_conductivity", "enclosure_radiation", "gauge_pressure", "inward_current",
+    "inward_heat_flux", "natural_convection", "outward_normal_velocity", "prescribed_acoustic_pressure", "prescribed_displacement",
+    "prescribed_electric_potential", "prescribed_temperature", "prescribed_velocity", "radiation", "specific_acoustic_impedance",
+    "supports", "surface_charge_density", "traction"}
+
+
+def test_every_boundary_key_of_every_3d_kind_is_read():
+    model, kinds = parse(plate(HOT)), faces_of_kinds()
+    assert {p[-1] for paths in kinds.values() for p in paths} - {"text"} == BOUNDARY_KEYS
+    without = {kind for kind, paths in kinds.items() if not paths}
+    assert without == {"thermal.homogenization3d", "mechanics.homogenization3d"}  # a periodic cell: no boundary is named
+    for kind, paths in kinds.items():
+        for path in paths:
+            *keys, last = path if path[-1] == "text" else (*path, {"top": "1"})
+            value = "top" if last == "text" else last
+            for key in reversed(keys):
+                value = {key: value}
+            (warned,) = stack_sides.side_warnings(model, {"p": {"type": kind, **value}})
+            assert warned[0] == "geometry.components.c" and warned[1].path == ".".join(("physics.p", *keys)), (kind, path)

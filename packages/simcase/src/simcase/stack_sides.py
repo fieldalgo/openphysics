@@ -1,0 +1,79 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""``W-TOP-IS-A-SIDE``: a stack of layers whose sides ``top`` and ``bottom`` may be meant as its upper and lower face.
+
+The layers of a 3D component that holds one ``layers`` feature are stacked along z, so its upper face is ``z1`` and
+its lower face ``z0``; ``top`` and ``bottom`` are the sides at the domain's ymax and ymin. A load given to ``top`` is
+on that side, and the answer says nothing of it. The document cannot tell what was meant; two patterns are reported,
+once at each key that names a side:
+
+- the physics names ``top`` or ``bottom`` and never ``z0`` or ``z1``;
+- a key other than supports names one of ``top`` and ``bottom`` without the other, and neither ``z0`` nor ``z1``.
+
+Not found: supports on ``bottom`` alone with the load on ``z1``, which is also a cantilever held at a side.
+"""
+
+from __future__ import annotations
+
+from physmat.units import Diagnostic
+
+CODE = "W-TOP-IS-A-SIDE"
+SIDES = {"bottom": ("ymin", "z0", "lower"), "top": ("ymax", "z1", "upper")}
+ENDS = frozenset({"z0", "z1"})
+#: keys of the 3D kinds below which the document's own names stand (a region, a coil, a pair, a point), not boundaries
+OWN_NAMES = frozenset({"heat_source_density", "narrow_ducts", "coils", "conductors", "contact", "initial_displacement",
+                       "initial_velocity", "response_points"})
+
+
+def _named(value, path, own):
+    """``(path of the key, the boundary name)`` of every side or end that ``value`` names; ``own``: the region and
+    feature names of the component, which a text may mean instead."""
+    if isinstance(value, dict):
+        key = path[-1] if path else None
+        for k, v in value.items():
+            if key not in OWN_NAMES and (k in SIDES or k in ENDS):
+                yield path, k
+            yield from _named(v, path + (k,), own)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _named(v, path, own)
+    elif isinstance(value, str) and (value in SIDES or value in ENDS) and value not in own:
+        yield path, value
+
+
+def named_faces(physics, own=()) -> dict:
+    """``{key path: the names of its sides and ends}`` over the physics entries, in the document's order."""
+    out: dict = {}
+    for path, name in _named(physics, (), frozenset(own)):
+        out.setdefault(path, set()).add(name)
+    return out
+
+
+def _supports(path) -> bool:
+    return path[-1].endswith("supports")
+
+
+def side_warnings(model, physics) -> list[tuple[str, Diagnostic]]:
+    """``(the component's path, whose accept acknowledges it, the warning)`` of a parsed geometry (``GeometryModel``) and the authored ``physics`` block."""
+    solids = [c for c in model.components.values() if c.dimension == "3d"]
+    if len(solids) != 1 or not isinstance(physics, dict):
+        return []
+    (comp,) = solids
+    if len(comp.features) != 1 or comp.features[0].type != "layers":
+        return []
+    f = comp.features[0]
+    if any("footprint" in lay for lay in f.data["layers"]):
+        return []
+    faces = named_faces(physics, {f.id} | {lay.get("region") or lay.get("material") for lay in f.data["layers"]})
+    no_end = not any(names & ENDS for names in faces.values())
+    where, out = f"geometry.components.{comp.name}", []
+    for path, names in faces.items():
+        sides = sorted(names & SIDES.keys())
+        if sides and (no_end or (len(sides) == 1 and not names & ENDS and not _supports(path))):
+            what = " and ".join(f"{s!r} is the side at y = {comp.to_unit(comp.domain[SIDES[s][0]]):.15g} {comp.length_unit}"
+                                for s in sides)
+            ends = " and ".join(f"the {SIDES[s][2]} face of the stack is {SIDES[s][1]!r}" for s in sides)
+            out.append((where, Diagnostic(CODE, ".".join(("physics", *path)), f"{what}: the layers are stacked along z, and {ends}. "
+                                  f"If the side is meant, accept {CODE} at {where}.accept.")))
+    return out
