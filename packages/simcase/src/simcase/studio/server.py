@@ -664,6 +664,7 @@ def _headless_thermal_type(doc):
                                     "flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d",
                                     "mechanics.finite_strain_plasticity3d",
                                     "mechanics.response_spectrum3d", "mechanics.random_vibration3d",
+                                    "mechanics.prestressed_harmonic3d",
                                     "mechanics.cohesive2d", "mechanics.cohesive3d", "mechanics.crack3d")), None)
 
 
