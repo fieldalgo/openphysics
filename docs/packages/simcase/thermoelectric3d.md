@@ -185,6 +185,23 @@ properties (T,) at the tetrahedra. In a transient file `time` is (S,), `temperat
 `electric_potential`, the heat rates and `heat_storage_rate` (S − 1, N), one row per interval. `simcase export` does not
 take these layouts yet.
 
+## Size and accuracy
+
+`temperature_tolerance` stops the iteration; it does not set the accuracy. The error of a converged result comes from the
+mesh and, in a transient, from the time step, so refine both and compare.
+
+The solver is direct, and its time and memory grow faster than the mesh. Steady, constant properties, a 0.4 × 0.4 × 1.6 mm
+leg on the extrude route, one thread:
+
+| `element_size` | Tetrahedra | Nodes | Time | Peak memory of the process |
+|---|---|---|---|---|
+| 0.05 mm | 24,576 | 4,785 | 8 s (3 Newton steps) | 0.3 GB |
+| 0.04 mm | 61,440 | 11,849 | 27 s (3 Newton steps) | 0.6 GB |
+| 0.025 mm | 196,608 | 35,425 | 16 min (5 Newton steps, other work on the machine) | 3 GB |
+
+Property tables, contacts and compact shapes were not measured; a shape closer to a cube than this slender leg can need
+more memory for the same mesh. A transient solves such a system several times per interval.
+
 ## Refusals
 
 By name, with a code and a path. Before meshing: no fixed potential; a potential and a current on one face; a resistor
