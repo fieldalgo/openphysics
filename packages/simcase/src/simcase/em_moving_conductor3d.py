@@ -519,18 +519,29 @@ class MovingConductor3DRunResult:
         return dict(self.solved.motion_info)
 
     @property
+    def at_rest(self) -> bool:
+        """Every velocity is zero: the engine solved without motion (no motional current, so no force or loss)."""
+        return self.solved.lorentz_force is None
+
+    @property
     def lorentz_force(self) -> np.ndarray:
-        """(entries, 3) N: int J x B over each moving body (not the total force when mu_r != 1)."""
+        """(entries, 3) N: int J x B over each moving body (not the total force when mu_r != 1); 0 at rest."""
+        if self.at_rest:
+            return np.zeros((len(self.inputs.entries), 3))
         return np.real(np.asarray(self.solved.lorentz_force)[:, :, 0])
 
     @property
     def lorentz_torque(self) -> np.ndarray:
-        """(entries, 3) N m about the axis point (rotation) or the origin (translation)."""
+        """(entries, 3) N m about the axis point (rotation) or the origin (translation); 0 at rest."""
+        if self.at_rest:
+            return np.zeros((len(self.inputs.entries), 3))
         return np.real(np.asarray(self.solved.lorentz_torque)[:, :, 0])
 
     @property
     def body_loss(self) -> np.ndarray:
-        """(entries,) W: the loss in each moving body."""
+        """(entries,) W: the loss in each moving body; 0 at rest."""
+        if self.at_rest:
+            return np.zeros(len(self.inputs.entries))
         return np.real(np.asarray(self.solved.body_loss)[:, 0])
 
     @property
@@ -607,9 +618,12 @@ class MovingConductor3DRunResult:
             lines.append(f"{mname}: Lorentz force ({LORENTZ_NOTE}) [{F[0]:.8g}, {F[1]:.8g}, {F[2]:.8g}] N; "
                          f"Lorentz torque ({LORENTZ_NOTE.replace('force', 'torque')}) [{T[0]:.8g}, {T[1]:.8g}, "
                          f"{T[2]:.8g}] N m; loss {float(self.body_loss[b]):.8g} W")
-        lines.append(f"conductor loss {self.conductor_loss:.8g} W; largest element Peclet number "
-                     f"{float(info['peclet_max']):.4g}; skin cells {float(info['skin_cells']):.4g}; flux-wall exits "
-                     f"{int(info['flux_wall_exits'])}; wall image {float(info['wall_image']):.4g}")
+        if self.at_rest:
+            lines.append(f"conductor loss {self.conductor_loss:.8g} W; every velocity is zero: solved at rest")
+        else:
+            lines.append(f"conductor loss {self.conductor_loss:.8g} W; largest element Peclet number "
+                         f"{float(info['peclet_max']):.4g}; skin cells {float(info['skin_cells']):.4g}; flux-wall "
+                         f"exits {int(info['flux_wall_exits'])}; wall image {float(info['wall_image']):.4g}")
         return lines
 
     def summary(self) -> dict:
