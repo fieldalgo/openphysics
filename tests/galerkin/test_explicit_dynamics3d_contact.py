@@ -318,16 +318,19 @@ def test_a_real_initial_penetration_is_still_refused_with_its_depth():
 def test_a_sphere_smaller_than_the_contact_faces_is_held_by_the_faces():
     # review: a 0.1 m cube with 0.05 m cells pressed 0.02 m by a sphere of radius 0.02 m between its nodes felt no
     # force. Deformable-contact registration D8: a sphere below twice the largest face edge is also checked against
-    # the faces (closest point of each triangle to the centre). Diagnostics only: the force is no longer zero and no
-    # warning is raised; D8-a (the force within 25 % of the node-resolved mesh) is registered, not met: 2,693 N
-    # against 913 N on 16 x 16 x 16 cells
+    # the faces (closest point of each triangle to the centre). Diagnostics only: the force is no longer zero, and the
+    # setup-time size warning of D8-b is gone; D8-a (the force within 25 % of the node-resolved mesh) is registered,
+    # not met: 2,693 N against 913 N on 16 x 16 x 16 cells. That wrong force now comes with a run-time word: the
+    # patch warning (registered 2026-12-23, W1) fires once, on the sphere's tag, and nothing else is raised
     import warnings
     mesh = box_mesh(0.1, 0.1, 0.1, 2, 2, 2)
     sphere = ed.RigidSphere3D([0.025, 0.025, 0.02 - 0.02], radius=0.02,
                               displacement=lambda t: np.array([0.0, 0.0, 0.02*min(t/1e-3, 1.0)]) - [0.0, 0.0, 0.02])
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
         r = ed.solve_explicit_dynamics_3d(mesh, **_kwargs(time=np.linspace(0.0, 1e-3, 11), contact={"z0": sphere}))
+    assert [w.category for w in caught] == [ed.ContactResolutionWarning], [str(w.message) for w in caught]
+    assert "on contact['z0'] is below about five nodes across" in str(caught[0].message)
     force = r.contact_force[-1, :, 2].sum()
     assert force > 1e3
     assert np.max(r.contact_frequency) > 0 and np.nanmin(r.minimum_gap) < 0

@@ -37,9 +37,9 @@ from . import _pair_contact
 from ._explicit_plasticity import J2Plasticity, LinearHardening, TabularHardening, VoceHardening
 from .mesh3d import Mesh3D
 
-__all__ = ["ContactStepWarning", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
+__all__ = ["ContactResolutionWarning", "ContactStepWarning", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
            "LinearHardening", "RigidPlane3D", "RigidSphere3D", "SurfacePair3D", "TabularHardening", "VoceHardening",
-           "contact_step_cap", "solve_explicit_dynamics_3d"]
+           "PairResolutionWarning", "contact_step_cap", "solve_explicit_dynamics_3d"]
 
 #: largest supported Poisson ratio (linear tetrahedra lock volumetrically as nu -> 0.5)
 MAX_POISSON_RATIO = 0.45
@@ -275,6 +275,111 @@ class SurfacePair3D:
         object.__setattr__(self, "friction_coefficient", _friction(self.friction_coefficient))
 
 
+#: a curved contact patch with fewer formed nodes than this (about five across) is too coarse for its stiffness
+PATCH_NODES = 20
+#: the angle (rad) the reference normals of a patch's nodes must span for it to count as curved (a flat face spans 0;
+#: a Hertz patch about a/R): a rigid sphere is always curved
+PATCH_CURVATURE = 0.01
+
+
+class ContactResolutionWarning(UserWarning):
+    """A curved contact resolved by too few nodes: at its largest force a rigid surface's contact patch, or a pair's
+    (PairResolutionWarning), has fewer than PATCH_NODES formed nodes (and face points) and is curved: a rigid sphere,
+    or reference normals of its nodes spanning more than PATCH_CURVATURE. Such a patch is far stiffer than the
+    continuum (a Hertz contact with three cells inside its radius: peak force +21 %, contact time -18 %); refine the
+    faces where they touch. A flat contact is silent at any size."""
+
+
+class PairResolutionWarning(ContactResolutionWarning):
+    """ContactResolutionWarning of a declared pair of face tags (SurfacePair3D)."""
+
+
+def _patch(depths, normals, spans, sphere=False):
+    """(N, curved) of a contact patch: the number of its formed points (depth > 0) and whether it is curved: a
+    sphere, a formed node whose incident faces bend by more than PATCH_CURVATURE/2, or reference normals of the formed
+    nodes spanning more than PATCH_CURVATURE (all in the reference configuration)."""
+    formed = np.asarray(depths, dtype=float) > 0
+    n = int(np.count_nonzero(formed))
+    if sphere:
+        return n, True
+    if not n:
+        return 0, False
+    if float(np.max(np.asarray(spans)[formed])) > PATCH_CURVATURE/2:
+        return n, True
+    v = np.asarray(normals)[formed]
+    v = v[np.linalg.norm(v, axis=1) > 0]
+    if len(v) < 2:
+        return n, False
+    mean = v.sum(axis=0)
+    mean /= max(float(np.linalg.norm(mean)), 1e-300)
+    spread = float(np.arccos(np.clip(np.min(v @ mean), -1.0, 1.0)))
+    return n, spread > PATCH_CURVATURE/2
+
+
+def _coarse_patch(n, curved):
+    return 0 < n < PATCH_NODES and curved
+
+
+def _patch_peaks(peaks, touch, faces_on, pairs, pstate, t):
+    """The patch of each rigid surface and declared pair at its largest total normal force so far:
+    {key: (force, N, curved, t)}. A new dict, so that a checkpoint keeps the old one."""
+    out = dict(peaks)
+
+    def offer(key, force, depths, normals, spans, sphere=False):
+        if force > 0 and force > out.get(key, (0.0,))[0]:
+            out[key] = (force, *_patch(depths, normals, spans, sphere), t)
+    if touch is not None and getattr(touch, "last_depth", None) is not None:
+        for s in range(len(touch.surfaces)):
+            on = touch.surface == s
+            depths = touch.last_depth[on]
+            normals, spans = touch.ref_normal[on], touch.ref_span[on]
+            force = float(np.sum(touch.k[on]*depths))
+            if faces_on and s in getattr(touch, "last_face", {}):
+                extra, extra_force = touch.last_face[s]
+                depths, force = np.concatenate([depths, extra]), force + extra_force
+                normals = np.concatenate([normals, np.zeros((len(extra), 3))])
+                spans = np.concatenate([spans, np.zeros(len(extra))])
+            offer(("surface", s), force, depths, normals, spans, isinstance(touch.surfaces[s], RigidSphere3D))
+    if pairs is not None and pstate is not None:
+        formed = pstate["status"] == _pair_contact.PAIRED
+        depth = np.where(formed, -pstate["gap"], 0.0)
+        for p in range(len(pairs.passes)//2):
+            # the smaller formed patch of the pair's two passes
+            sides = [pairs.slices[2*p], pairs.slices[2*p + 1]]
+            counts = [int(np.count_nonzero(formed[sl])) for sl in sides]
+            pick = sides[int(np.argmin(counts))]
+            force = float(sum(np.sum(pairs.k[sl]*depth[sl]) for sl in sides))
+            # curved if either side's formed nodes are; counted on the smaller side
+            n_pick = _patch(depth[pick], pairs.slot_normal[pick], pairs.slot_span[pick])[0]
+            curved = any(_patch(depth[sl], pairs.slot_normal[sl], pairs.slot_span[sl])[1] for sl in sides)
+            if force > 0 and force > out.get(("pair", p), (0.0,))[0]:
+                out[("pair", p)] = (force, n_pick, curved, t)
+    return out
+
+
+def _warn_coarse_patches(peaks, touch, pairs):
+    """ContactResolutionWarning (PairResolutionWarning for pairs) once for each coarse curved patch at its peak."""
+    for key in sorted(peaks, key=str):
+        force, n, curved, t = peaks[key]
+        if not _coarse_patch(n, curved):
+            continue
+        advice = ("a curved contact resolved by fewer than about five nodes across is too stiff (a Hertz contact with "
+                  "three cells inside its radius: peak force +21 %, contact time -18 %); refine the faces where they "
+                  "touch, to about 10 cells across the contact radius for 5 % on the peak force")
+        if key[0] == "surface":
+            s = key[1]
+            kind = "sphere" if isinstance(touch.surfaces[s], RigidSphere3D) else "plane"
+            warnings.warn(f"the contact patch of rigid surface {s} ({kind}) on contact[{touch.surface_tag[s]!r}] is "
+                          f"below about five nodes across: {n} formed nodes and face points at its largest force "
+                          f"(t = {t:.9g} s); {advice}",
+                          ContactResolutionWarning, stacklevel=4)
+        else:
+            a, b = pairs.passes[2*key[1]]
+            warnings.warn(f"the contact patch of the pair ({a!r}, {b!r}) has {n} formed nodes at its largest force "
+                          f"(t = {t:.9g} s): {advice}",
+                          PairResolutionWarning, stacklevel=4)
+
+
 class ContactStepWarning(UserWarning):
     """A contact setting that the step does not resolve: a penalty factor far above its default (the contact step cap
     then shrinks the step by sqrt(kappa)), or a rigid surface that moves farther in one step than the shortest edge
@@ -295,6 +400,7 @@ class _Contact:
                              "(or lists of them)")
         nodes, surface_of, shortest = [], [], []
         self.surfaces = []
+        self.surface_tag = []
         self.jump_warned = False
         self.face_checks = []
         for tag, value in contact.items():
@@ -317,10 +423,15 @@ class _Contact:
                     self.face_checks.append((len(self.surfaces), faces))
                 nodes.append(on)
                 surface_of.append(np.full(len(on), len(self.surfaces)))
+                self.surface_tag.append(tag)
                 self.surfaces.append(surface)
                 shortest.append(float(np.min(lengths)))
         self.node = np.concatenate(nodes)
         self.surface = np.concatenate(surface_of)
+        #: per pair, the reference normal of its node on its contact tag, for the patch check
+        frames = [_pair_contact.vertex_normals(mesh.tagged_faces[tag], mesh.nodes) for tag in self.surface_tag]
+        self.ref_normal = np.concatenate([f[0][on] for f, on in zip(frames, nodes)])
+        self.ref_span = np.concatenate([f[1][on] for f, on in zip(frames, nodes)])
         #: per surface, the shortest edge of its contact faces: a surface moving farther in one step can pass nodes
         self.shortest_edge = np.array(shortest)
         # a node with all three components prescribed cannot respond to contact; one with some prescribed
@@ -376,6 +487,8 @@ class _Contact:
         energy, omega_sq, least = 0.0, 0.0, np.inf
         x = self.reference_nodes + u
         rows = np.zeros(self.n)
+        #: per surface, the depths of its formed face points (for the patch check)
+        self.last_face = {}
         for item in self.faces:
             sphere = self.surfaces[item["surface"]]
             centre = sphere.center + shift[item["surface"]]
@@ -406,6 +519,9 @@ class _Contact:
             force = (k*depth[ids])[:, None]*n                       # on the body, away from the centre
             np.add.at(nodal, tri[ids].ravel(), (w[ids][:, :, None]*force[:, None, :]).reshape(-1, 3))
             per_surface[item["surface"]] += force.sum(axis=0)
+            depths, total = self.last_face.get(item["surface"], (np.zeros(0), 0.0))
+            self.last_face[item["surface"]] = (np.concatenate([depths, depth[ids]]),
+                                               total + float(np.sum(k*depth[ids])))
             energy += float(np.sum(0.5*k*depth[ids]**2))
             least = min(least, float(-depth[ids].max()))
             # Gershgorin of the rank-one springs k (phi phi^T) against the lumped masses
@@ -466,6 +582,8 @@ class _Contact:
         stored = (np.einsum("pi,pi->p", new_stick, new_stick) - held)/(2*k)
         dissipated = work - stored
         forces = normal_force[:, None]*normal + new_stick
+        #: the penetration of each pair at the end of the step (0 if open), for the patch check
+        self.last_depth = np.where(active, -gap, 0.0)
         energy = float(np.sum(0.5*k*np.minimum(gap, 0.0)**2 + np.einsum("pi,pi->p", new_stick, new_stick)/(2*k)))
         return forces, new_stick, float(np.sum(dissipated)), energy, float(np.min(gap))
 
@@ -1205,7 +1323,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3), fric=0.0, surf=0.0, plastic=0.0)
     # the contact state at the current step: nodal contact force, pair forces, stick forces, energy, smallest gap
     cs = dict(f_c=np.zeros(3*n), pair=None, stick=None, energy=0.0, gap=np.nan, pstate=pair_state,
-              pomega=float(np.sqrt(pair_omega_sq)), fsurf=face_force0)
+              pomega=float(np.sqrt(pair_omega_sq)), fsurf=face_force0, peaks={})
     if touch is not None:
         cs.update(pair=pair_force, stick=stick, gap=min_gap)
     if pairs is not None:
@@ -1538,6 +1656,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             cs.update(fsurf=fsurf_new)
         if pairs is not None or faces_on:
             cs.update(pomega=float(np.sqrt(omega_sq_new)))
+        if contact_on:
+            cs.update(peaks=_patch_peaks(cs["peaks"], touch, faces_on, pairs, pstate_new if pairs is not None else None,
+                                         t_new))
         steps[0] += 1
         last_dt[0] = dt
         max_used = max(max_used, dt)
@@ -1590,4 +1711,5 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             store(t, u, v, energy, estimate)
             output += 1
             plan = None
+    _warn_coarse_patches(cs["peaks"], touch, pairs)
     return result()

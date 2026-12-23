@@ -166,6 +166,30 @@ class _Tag:
         return n, edge_n, vertex_n, reference
 
 
+def vertex_normals(faces, x):
+    """Angle-weighted unit normals (N, 3) at the nodes x (N, 3) of the triangles faces (F, 3), as in the tags' frame
+    (zero at nodes of no face), and each node's largest angle (rad) between that normal and its incident faces."""
+    tri = np.asarray(faces)
+    a, b, c = x[tri[:, 0]], x[tri[:, 1]], x[tri[:, 2]]
+    cross = np.cross(b - a, c - a)
+    area2 = np.linalg.norm(cross, axis=1)
+    n = cross/np.where(area2 > 0, area2, 1.0)[:, None]
+    out = np.zeros((len(x), 3))
+    for i, (p, q, r) in enumerate(((a, b, c), (b, c, a), (c, a, b))):
+        u, v = q - p, r - p
+        cosang = np.einsum("ki,ki->k", u, v)/np.maximum(np.linalg.norm(u, axis=1)*np.linalg.norm(v, axis=1), 1e-300)
+        np.add.at(out, tri[:, i], np.arccos(np.clip(cosang, -1.0, 1.0))[:, None]*n)
+    length = np.linalg.norm(out, axis=1)
+    out = out/np.where(length > 0, length, 1.0)[:, None]
+    # the local curvature of each node: the largest angle between its normal and its incident faces' normals
+    # (0 inside a flat face and on its rim; about a cell's angle on a tessellated curved surface)
+    span = np.zeros(len(x))
+    for i in range(3):
+        angle = np.arccos(np.clip(np.einsum("ki,ki->k", n, out[tri[:, i]]), -1.0, 1.0))
+        np.maximum.at(span, tri[:, i], angle)
+    return out, span
+
+
 def _opposite_vertices(tri, tets):
     """For each face (F, 3) of the tetrahedra (T, 4), the vertex of its tetrahedron not on it."""
     faces = np.concatenate([tets[:, [1, 2, 3]], tets[:, [0, 2, 3]], tets[:, [0, 1, 3]], tets[:, [0, 1, 2]]])
@@ -232,6 +256,12 @@ class PairContact:
         self.mu = np.concatenate(slot_mu)
         starts = np.concatenate([[0], np.cumsum([len(s) for s in slot_node])])
         self.slices = [slice(int(starts[i]), int(starts[i + 1])) for i in range(len(slot_node))]
+        #: per slot, the reference normal of its node on its own (slave) tag, for the patch check
+        normals = {name: vertex_normals(mesh.tagged_faces[name], x) for name in tags}
+        self.slot_normal = np.concatenate([normals[slave][0][self.node[sl]] for (slave, _), sl in
+                                           zip(self.passes, self.slices)])
+        self.slot_span = np.concatenate([normals[slave][1][self.node[sl]] for (slave, _), sl in
+                                         zip(self.passes, self.slices)])
         self.shortest_reference = min(float(tags[name].frame(x)[3].min()) for name in tags)
         # the reach of the check of the initial state: the largest edge of the paired tags
         self.searches = 0
