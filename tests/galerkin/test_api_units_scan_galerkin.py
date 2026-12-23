@@ -2813,6 +2813,32 @@ def _kuhn_mesh():
     return kuhn_mesh, dict(cells=np.array([[0, 0, 0]]), element_size=0.5, position=(0.0, 0.0, 0.0))
 
 
+def _crack_front_integrals():
+    import numpy as np
+    from crack_cases import CRACK, solve_straight
+    from crack_meshes import cylinder
+    from galerkin.fracture3d import crack_front_integrals
+    mesh = cylinder(0.2, 8, layers=2)
+    result = solve_straight(mesh, (1.0, 0.0, 0.0), youngs_modulus=1.0, poisson_ratio=0.3)
+    return crack_front_integrals, dict(result=result, mesh=mesh, crack_faces=CRACK, youngs_modulus=1.0,
+                                       poisson_ratio=0.3, integration_annulus_radii=np.array([[0.3, 0.7]]),
+                                       front_averaging_length=0.2,
+                                       body_force_density=(0.0, 0.0, 0.0), traction={})
+
+
+def _crack_growth_life():
+    from galerkin.crack_growth import crack_growth_life
+    return crack_growth_life, dict(crack_length=[1e-3, 2e-3], stress_intensity_factor=[1e7, 1.4e7],
+                                   load_factor=[0.0, 1.0], reference_growth_rate=1e-11,
+                                   reference_stress_intensity_range=1e6, paris_exponent=3.0,
+                                   threshold_stress_intensity_range=1e6, fracture_toughness=1e8, walker_exponent=0.5)
+
+
+def _crack_length_after():
+    function, kwargs = _crack_growth_life()
+    return function(**kwargs).crack_length_after, dict(load_repeats=10.0)
+
+
 def _crack_tip_integrals():
     import numpy as np
     from galerkin.elasticity import solve_elasticity
@@ -3089,6 +3115,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.coupling.transfer3d:transfer_conservative": _transfer_conservative,
                 "galerkin.coupling.transfer3d:plan_transfer": _plan_transfer,
                 "galerkin.fracture:crack_tip_integrals": _crack_tip_integrals,
+                "galerkin.fracture3d:crack_front_integrals": _crack_front_integrals,
+                "galerkin.crack_growth:crack_growth_life": _crack_growth_life,
+                "galerkin.crack_growth:CrackGrowthLife.crack_length_after": _crack_length_after,
                 # adaptive 2D heat (2026-12-15)
                 "galerkin.adaptive:solve_steady_heat_adaptive": _steady_heat_adaptive,
                 # adaptive 2D elasticity (2026-12-23)

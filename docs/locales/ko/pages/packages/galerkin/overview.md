@@ -130,6 +130,8 @@
 | 3D 구조 강제진동 | `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` | [사용법과 검증](structural_harmonic3d.md) | |
 | 이미 구한 2D·축대칭 자기장의 철손(후처리): 정현파는 Steinmetz, 주기 파형은 작은 루프를 나누는 iGSE, 히스테리시스·고전·초과로 나누는 Bertotti 분리, 영역 합계. 장에 되먹임 없음 | `galerkin.core_loss.sinusoidal_core_loss`, `waveform_core_loss`, `core_loss_total`, `SteinmetzLoss`, `BertottiLoss` | [계약·검증·한계](core_loss.md) | — |
 | 응력·소성 변형률 이력의 피로 수명(후처리): rainflow 세기(ASTM E1049 3점), Basquin S–N 또는 Coffin–Manson 저주기 손상과 Miner 합, Goodman·Gerber·SWT 평균 응력 보정, 응력 텐서의 부호 있는 스칼라 축약 | `galerkin.fatigue.rainflow_count`, `basquin_damage`, `coffin_manson_damage`, `equivalent_stress` | [계약, 검증, 한계](fatigue.md) | — |
+| 메시의 슬릿으로 준 평면 3D 균열의 앞면을 따른 J 적분과 K_I·K_II·K_III, P1·P2 사면체 | `galerkin.fracture3d.crack_front_integrals` | [계약·검증·한계](fracture3d.md) | — |
+| K 표와 하중 이력에서 Paris 법칙으로 구하는 피로 균열 진전 수명: rainflow 주기, 문턱, 파괴 인성, Walker 보정 | `galerkin.crack_growth.crack_growth_life` | [계약·검증·한계](crack_growth.md) | — |
 | 3D 랜덤 기저 진동 | `galerkin.random_vibration3d.solve_random_vibration_3d` | [사용법과 검증](random_vibration3d.md) | [가진기 위의 보](../../../../../../examples/galerkin/cantilever_random_vibration_3d.py) |
 | 3D 응답 스펙트럼 해석(지진·충격 설계 스펙트럼): 모드 최대 변위·응력·지점 반력·밑면 전단을 SRSS 또는 CQC(Der Kiureghian 상관)로 조합, 유효 질량 비율과 잡은 질량, 누락 질량 보정 선택 | `galerkin.response_spectrum3d.solve_response_spectrum_3d`, `DesignSpectrum`, `cqc_correlation`, `combine_modal_responses` | [계약, 검증, 한계](response_spectrum3d.md) | — |
 | 3D 과도 구조동역학 | `galerkin.structural_transient3d.solve_structural_transient_3d` | [시간 이력과 에너지 수지](structural_transient3d.md) | [외팔보 펄스 및 자유 진동](../../../../../../examples/galerkin/structural_transient_3d.py) |
@@ -234,6 +236,8 @@ src/galerkin/
   core_loss.py    # Magnetic core loss of computed fields (Steinmetz, iGSE, Bertotti), post-processing
   substructuring3d.py # Craig-Bampton reduction of 3D parts and the modes of their assembly
   fatigue.py      # Rainflow counting and Miner damage (Basquin, Coffin-Manson, mean stress corrections) of load histories
+  fracture3d.py   # J, K_I, K_II, K_III along a planar 3D crack front (domain and interaction integrals)
+  crack_growth.py # Paris-law crack growth life from a K table and a load history
   mesh3d.py       # Mesh3D (tagged outward faces, region checks) + box_mesh (Kuhn subdivision, six tets per cube)
   assembly3d.py   # P1 tetrahedron stiffness (scalar/tensor) and mass, closed form
   edge3d.py       # Whitney edge elements on tetrahedra, all matrices closed form

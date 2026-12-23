@@ -1123,6 +1123,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The same fault is caught by the first registration's checks"
   - **Impact:** Crack-tip J-integral and stress intensity factors (2D): not established: "loads that add (not met)"
 
+### [fracture3d.md](../packages/galerkin/fracture3d.md)
+
+- **Item** ([Accuracy against closed forms](../packages/galerkin/fracture3d.md#accuracy-against-closed-forms)): Registered, not met on the unstructured mesh: K of the circular crack in shear with h = a/10 is 2.61 % off (limit 2 %). The cause is not established: the largest errors lie at the ends of the front, on the symmetry planes, and finer Gmsh meshes gave 2.44 to 2.46 %.
+  - **Cause:** "The cause is not established"
+  - **Next action:** not documented
+  - **Impact:** J-integral and stress intensity factors along a 3D crack front: not established: "K of the circular crack in shear with h = a/10 is 2.61 % off (limit 2 %)"
+
 ### [frame3d.md](../packages/galerkin/frame3d.md)
 
 - **Item** ([Validation of the nonlinear solve](../packages/galerkin/frame3d.md#validation-of-the-nonlinear-solve)): gate: G10; case: Newton order on the bend, 8 elements, 6 steps, the last iteration triple above 100 times the rounding floor F; registered threshold: ≥ 1.8 in every step; measured (the larger of the two kernels): **registered, not met**: 0.33, −4.67, −0.19, −0.03, 0.12, 0.26; verdict: not met

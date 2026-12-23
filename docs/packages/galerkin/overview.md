@@ -135,6 +135,8 @@ references and fixed thresholds.
 | 3D response spectrum analysis (seismic or shock design spectrum): peak modal displacement, stress, support reaction and base shear combined by SRSS or CQC (Der Kiureghian correlation), effective-mass ratios and mass captured, optional missing-mass correction | `galerkin.response_spectrum3d.solve_response_spectrum_3d`, `DesignSpectrum`, `cqc_correlation`, `combine_modal_responses` | [Contract, validation and limits](response_spectrum3d.md) | — |
 | Magnetic core loss of a computed 2D or axisymmetric field (post-processing): Steinmetz for sinusoidal fields, iGSE with minor loops for periodic waveforms, Bertotti separation into hysteresis, classical and excess parts, totals per region; no feedback on the field | `galerkin.core_loss.sinusoidal_core_loss`, `waveform_core_loss`, `core_loss_total`, `SteinmetzLoss`, `BertottiLoss` | [Contract, validation and limits](core_loss.md) | — |
 | Fatigue life from a stress or plastic-strain history (post-processing): rainflow counting (ASTM E1049 3-point), Basquin S–N or Coffin–Manson low-cycle damage with Miner's sum, Goodman, Gerber or SWT mean stress correction, signed scalar reductions of stress tensors | `galerkin.fatigue.rainflow_count`, `basquin_damage`, `coffin_manson_damage`, `equivalent_stress` | [Contract, validation and limits](fatigue.md) | — |
+| J-integral and K_I, K_II, K_III along the front of a planar 3D crack given as a slit in the mesh, P1 and P2 tetrahedra | `galerkin.fracture3d.crack_front_integrals` | [Contract, validation and limits](fracture3d.md) | — |
+| Fatigue crack growth life by the Paris law from a K table and a load history: rainflow cycles, threshold, fracture toughness, Walker correction | `galerkin.crack_growth.crack_growth_life` | [Contract, validation and limits](crack_growth.md) | — |
 | 3D transient structural response | `galerkin.structural_transient3d.solve_structural_transient_3d` | [Time histories and energy balance](structural_transient3d.md) | [Cantilever pulse and release](../../../examples/galerkin/structural_transient_3d.py) |
 | Global Cartesian boundary traction for elasticity | `galerkin.elasticity.solve_elasticity` | [Contract](elasticity_traction.md), [validation](elasticity_traction_independent_validation.md) | [elasticity_traction.py](../../../examples/galerkin/elasticity_traction.py) |
 | 2D topology optimization: minimum compliance of a plane solid with SIMP, a density filter of physical radius and the optimality-criteria update | `galerkin.topology_optimization.optimize_compliance`, `evaluate_compliance` | [Contract, validation and limits](topology_optimization.md) | — |
@@ -244,6 +246,8 @@ src/galerkin/
   core_loss.py    # Magnetic core loss of computed fields (Steinmetz, iGSE, Bertotti), post-processing
   substructuring3d.py # Craig-Bampton reduction of 3D parts and the modes of their assembly
   fatigue.py      # Rainflow counting and Miner damage (Basquin, Coffin-Manson, mean stress corrections) of load histories
+  fracture3d.py   # J, K_I, K_II, K_III along a planar 3D crack front (domain and interaction integrals)
+  crack_growth.py # Paris-law crack growth life from a K table and a load history
   mesh3d.py       # Mesh3D (tagged outward faces, region checks) + box_mesh (Kuhn subdivision, six tets per cube)
   assembly3d.py   # P1 tetrahedron stiffness (scalar/tensor) and mass, closed form
   edge3d.py       # Whitney edge elements on tetrahedra, all matrices closed form
