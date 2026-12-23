@@ -35,6 +35,8 @@ WORK_BALANCE_WORK_SHARE = 0.05
 MINIMUM_ZONE_ELEMENTS = 2.0
 #: a dissipation-controlled substep counts only if its damage releases at least this fraction of the energy asked for
 RELEASED_FRACTION = 0.1
+#: a point this close to its damage surface, as a fraction of the separation there, is on it
+ON_SURFACE = 1e-12
 #: half-width of the band, as a fraction of the mode I onset separation N/K, over which the closing
 #: (contact) traction of a damaged point is smoothed
 CONTACT_BAND = 1e-2
@@ -101,8 +103,10 @@ def secant_law(params, delta, damage):
     return traction, tangent
 
 
-def bilinear_law(params, delta, hist, surface_softens=True):
-    """(traction, damage, tangent, delta_0, delta_f) of the bilinear law at separations (P, D)."""
+def bilinear_law(params, delta, hist, surface_softens=True, onset=None):
+    """(traction, damage, tangent, delta_0, delta_f) of the bilinear law at separations (P, D).
+
+    onset (P,): points that take the softening tangent although they may still be just below the damage surface."""
     k, n0, s0, nf, sf, eta = params
     s, n = delta[:, :-1], delta[:, -1]
     npos = np.maximum(n, 0.0)
@@ -124,7 +128,8 @@ def bilinear_law(params, delta, hist, surface_softens=True):
     # softening tangent when surface_softens (the start of a dissipation-controlled substep needs it);
     # otherwise the secant one (the elastic predictor of a displacement-controlled step)
     on_surface = (trial >= hist) if surface_softens else growing
-    i = np.flatnonzero(on_surface & (trial > 0.0) & (trial < 1.0) & safe)
+    softens = on_surface & (trial > 0.0) & (trial < 1.0) & safe
+    i = np.flatnonzero(softens if onset is None else softens | onset)
     if len(i):
         li, bi, d0i, dfi, ni, si = lam[i], b[i], d0[i], df[i], npos[i], s[i]
         dd_dlam = dfi * d0i / (li * li * (dfi - d0i))
@@ -307,10 +312,29 @@ class LoadPath:
     def separation(self, u):
         return (self.jump @ u).reshape(-1, self.size)
 
-    def interface_state(self, u, hist, surface_softens=True):
+    def interface_state(self, u, hist, surface_softens=True, onset=None):
         """(separation, traction, damage, tangent, delta_0, delta_f)"""
         sep = self.separation(u)
-        return (sep, *bilinear_law(self.params, sep, hist, surface_softens))
+        return (sep, *bilinear_law(self.params, sep, hist, surface_softens, onset))
+
+    def below_surface(self):
+        """How far each point is below the separation where its damage would grow, as a fraction of it; inf for a point
+        that has separated or carries nothing."""
+        separation, _, damage, _, onset, final = self.state
+        size = np.sqrt(np.sum(separation[:, :-1] ** 2, axis=1) + np.maximum(separation[:, -1], 0.0) ** 2)
+        surface = onset * final / (final - damage * (final - onset))
+        return np.where((damage < 1.0) & (size > 0.0), 1.0 - size / surface, np.inf)
+
+    def next_to_soften(self):
+        """The points the first predictor of a dissipation-controlled substep lets soften, or None.
+
+        While every point is below its damage surface, no direction dissipates and the bordered system of the
+        dissipation control is singular: its solution is rounding error, and whether the iteration then finds the
+        softening branch depends on the order of the additions. The halved steps have brought the path just below
+        the surface, so the points nearest to it soften next. Where points are on the surface, those are the nearest."""
+        left = self.below_surface()
+        nearest = left.min()
+        return left <= max(1.5 * nearest, ON_SURFACE) if np.isfinite(nearest) else None
 
     def internal(self, u, traction):
         return self.k @ u + self.jump.T @ (traction * self.weight[:, None]).ravel()
@@ -346,12 +370,12 @@ class LoadPath:
         return residual <= ROUNDING_UNITS * np.finfo(float).eps * np.linalg.norm(terms[self.free])
 
     # ------------------------------------------------------------------ one substep
-    def newton(self, row_u, row_lam, rhs, predictor_softens):
+    def newton(self, row_u, row_lam, rhs, predictor_softens, onset=None):
         """Equilibrium with row_u . u + row_lam P = rhs from the current state: (u, P, state, iterations) or None."""
         u, lam, ru = self.u.copy(), float(self.lam), row_u[self.free]
         self.loose = False
         for it in range(1, self.limit + 1):
-            state = self.interface_state(u, self.d_hist, predictor_softens or it > 1)
+            state = self.interface_state(u, self.d_hist, predictor_softens or it > 1, onset if it == 1 else None)
             r = self.internal(u, state[1])[self.free] - lam * self.ff
             step = self.solve(state[3], r, ru, row_lam, row_u @ u + row_lam * lam - rhs)
             if step is None:
@@ -465,12 +489,18 @@ class LoadPath:
                 iters, subs, at, ds = iters + solved[3], subs + 1, trial, target - trial
                 continue
             more = self._dissipation_control(index, start, target, arcs, loose)
-            return iters + more[0], subs + more[1], more[2]
+            iters, arcs = iters + more[0], more[1]
+            if more[2]:
+                return iters, subs + 1, arcs
+            at = float(self.c @ self.u)
+            ds = target - at
         return iters, subs, arcs
 
     def _dissipation_control(self, index, start, target, arcs, loose):
         """A snap-back of the controlled displacement itself: dissipation-based arc length until an equilibrium
-        at the target exists from the more damaged state.
+        at the target exists from the more damaged state, or until no point is left on its damage surface (those that
+        softened have separated). From there the response is elastic up to the next onset and nothing dissipates, so
+        the displacement control takes over again. Returns (iterations, arc substeps so far, target reached).
 
         The constraint (P0 f . u - P f . u0) / 2 = tau also holds near the origin, where the interface has only
         unloaded: a substep counts only if its damage releases the energy asked for (at least a tenth, the
@@ -486,7 +516,7 @@ class LoadPath:
                 raise CohesiveConvergenceError(
                     f"load step {index} (control_displacement {float(target)!r} m) did not reach its control value "
                     f"in {MAX_ARC_LENGTH_SUBSTEPS} dissipation-controlled substeps", index)
-            solved = self.newton(0.5 * self.lam * self.f, -0.5 * (self.f @ self.u), tau, True)
+            solved = self.newton(0.5 * self.lam * self.f, -0.5 * (self.f @ self.u), tau, True, self.next_to_soften())
             if (solved is None or self.released(solved[2])[0] < RELEASED_FRACTION * tau
                     or direction * (self.c @ solved[0] - target) > 0):
                 tau /= 2.0
@@ -512,7 +542,9 @@ class LoadPath:
                 direct = self.newton(self.c, 0.0, target, False)
                 if direct is not None:
                     self.accept(direct)
-                    return iters + direct[3], 1, arcs
+                    return iters + direct[3], arcs, True
+            if self.below_surface().min() > ON_SURFACE:
+                return iters, arcs, False
 
     def strain_energy(self):
         """Energy of the body and of the elastic interface at the current state."""
