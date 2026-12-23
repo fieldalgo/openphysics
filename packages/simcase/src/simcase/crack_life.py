@@ -15,6 +15,7 @@ surface crack has two lengths and a method of its own (``surface_crack_life``).
 from __future__ import annotations
 
 import time
+import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -29,6 +30,7 @@ EVEN = 0.05
 #: the crack lengths solved, the document's own and the final one included
 DEFAULT_LENGTHS, FEWEST_LENGTHS, MOST_LENGTHS = 6, 3, 50
 LAW_KEYS = ("reference_growth_rate", "reference_stress_intensity_range", "paris_exponent")
+SCALE = "W-CRACK-GROWTH-SCALE"
 OPTIONAL_KEYS = ("threshold_stress_intensity_range", "fracture_toughness", "walker_exponent")
 MATERIAL_KEYS = LAW_KEYS + OPTIONAL_KEYS
 #: the arrays a run with results.crack_growth adds, after its own: name -> (registry quantity, location)
@@ -346,11 +348,30 @@ def prepare(doc) -> list:
 
 
 def grow(doc, first, longer, solve):
-    """``CrackGrowth``, or ``SurfaceCrackGrowth`` for a surface crack, from the run ``first`` at the document's own length and ``solve(document, mesh)`` at the others,
-    or None when the document does not ask."""
-    spec = requested(doc)
-    if spec is None:
+    """``_grow``; what the engine says of the scales of its input becomes one ``W-CRACK-GROWTH-SCALE`` of the document,
+    however many lives were computed."""
+    if requested(doc) is None:
         return None
+    from galerkin.crack_growth import CrackGrowthScaleWarning
+    from physmat.units import Diagnostic
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", CrackGrowthScaleWarning)
+        growth = _grow(doc, first, longer, solve)
+    told = []
+    for w in caught:
+        if issubclass(w.category, CrackGrowthScaleWarning):
+            told.append(str(w.message))
+        else:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    if told:
+        doc.diagnostics.append(Diagnostic(SCALE, WHERE, told[0]))
+    return growth
+
+
+def _grow(doc, first, longer, solve):
+    """``CrackGrowth``, or ``SurfaceCrackGrowth`` for a surface crack, from the run ``first`` at the document's own length
+    and ``solve(document, mesh)`` at the others."""
+    spec = requested(doc)
     from galerkin.crack_growth import crack_growth_life
     start, a = time.perf_counter(), lengths(doc)
     record = doc.si["materials"][doc.component.background["material"]]
