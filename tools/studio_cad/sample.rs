@@ -2791,7 +2791,8 @@ fn build_with(
     let mut tags: Vec<String> = Vec::new();
     let mut locked: Vec<usize> = Vec::new();
     let mut snaps: Vec<(Vec<u32>, (usize, f64))> = Vec::new();
-    let mut planar: Vec<(usize, (usize, usize))> = Vec::new();
+    // (facet, face, the face's exact plane as a point and unit normal when the kernel gives one)
+    let mut planar: Vec<(usize, (usize, usize), Option<(Vec3, Vec3)>)> = Vec::new();
     for (i, pieces) in body_pieces.iter().enumerate() {
         let cut = &s.cuts[i];
         let topo = cut.topology();
@@ -2845,7 +2846,11 @@ fn build_with(
                 snaps.push((loops.iter().flatten().copied().collect::<Vec<u32>>(), level));
             }
             if !loops.is_empty() {
-                planar.push((facets.len(), pc.face));
+                let exact = match kernel::face_surface_kind(cut, f) {
+                    kernel::FaceSurfaceKind::Analytic(kernel::FaceSurface::Plane { normal, point }) => unit(normal.vec()).map(|n| (point, n)),
+                    _ => None,
+                };
+                planar.push((facets.len(), pc.face, exact));
                 facets.push(loops);
                 facet_piece.push(piece);
                 tags.push(pc.tag.clone());
@@ -2943,12 +2948,79 @@ fn build_with(
             }
         }
     }
-    // Planes in other directions are not made exactly coplanar: a planar facet whose points are not
-    // exactly in one plane (exact orient3d) is a face the worker cannot sample, refused by name.
-    for &(f, face) in &planar {
-        if !coplanar(&facets[f], &s.pool.points) {
-            return Ok(Err(Unsampled(face.0, face.1, None, None)));
+    // Planes in other directions are not made exactly coplanar: a planar facet whose points are not exactly in one
+    // plane (exact orient3d) is given as the locked triangles of its own vertices instead, joined in its plane (a
+    // constrained Delaunay triangulation, no point added), each turned about the face's outward normal, as a plane on
+    // its lattice is: the mesher takes a facet of three points whatever their bits. A tilted plane beside planes
+    // normal to an axis can lose exactness only here, when they take their plane's coordinate (NIST CTC-01 rd face
+    // 398 at h 7 and 5.5 mm, refused by name before). A facet that cannot be so joined is refused by name; every
+    // exactly coplanar facet is given as before.
+    let mut triangulated = false;
+    for &(f, face, exact) in &planar {
+        if coplanar(&facets[f], &s.pool.points) {
+            continue;
         }
+        triangulated = true;
+        let points = &s.pool.points;
+        let outer: Vec<Vec3> = facets[f][0].iter().map(|&v| points[v as usize]).collect();
+        let Some(n) = unit(super::newell(&outer)) else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
+        let seed = if n.x.abs() < 0.9 { Vec3::new(1., 0., 0.) } else { Vec3::new(0., 1., 0.) };
+        let Some(e1) = unit(seed - n * dot(seed, n)) else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
+        let e2 = cross(n, e1);
+        let o = outer[0];
+        let loops: Vec<Vec<(u32, (f64, f64))>> =
+            facets[f].iter().map(|l| l.iter().map(|&v| (v, (dot(points[v as usize] - o, e1), dot(points[v as usize] - o, e2)))).collect()).collect();
+        let Some(tris) = lattice::polygon_triangles(&loops) else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
+        let turned: Vec<[u32; 3]> = tris
+            .into_iter()
+            .map(|[a, b, c]| {
+                let (pa, pb, pc) = (points[a as usize], points[b as usize], points[c as usize]);
+                if dot(cross(pb - pa, pc - pa), n) >= 0. { [a, b, c] } else { [a, c, b] }
+            })
+            .collect();
+        // Recorded as a plane sampled into triangles is (version 7 section 8): each vertex's distance from the exact
+        // plane, which bounds its sides' and centroids', the smallest angle and the sag of its sides along a curved
+        // edge, so that the mesh's checks read this face as they read a plane on its lattice.
+        let Some((point, normal)) = exact else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
+        let corner = |p: Vec3, q: Vec3, r: Vec3| {
+            let (u, v) = (q - p, r - p);
+            let c = dot(u, v) / (len(u) * len(v));
+            if c.is_finite() { c.clamp(-1., 1.).acos().to_degrees() } else { 0. }
+        };
+        let (mut d, mut angle, mut sag) = (0f64, 180f64, 0f64);
+        for t in &turned {
+            let (a, b, c) = (points[t[0] as usize], points[t[1] as usize], points[t[2] as usize]);
+            for x in [a, b, c] {
+                d = d.max(dot(x - point, normal).abs());
+            }
+            angle = angle.min(corner(a, b, c).min(corner(b, c, a)).min(corner(c, a, b)));
+            for k in 0..3 {
+                let Some(&l) = s.segs.get(&key(t[k], t[(k + 1) % 3])).and_then(|v| v.first()) else { continue };
+                if s.curved_line[l] {
+                    let m = mid(points[t[k] as usize], points[t[(k + 1) % 3] as usize]);
+                    match s.curves[l].project(&s.cuts, m) {
+                        Some(q) => sag = sag.max(len(q - m)),
+                        None => return Ok(Err(Unsampled(face.0, face.1, None, None))),
+                    }
+                }
+            }
+        }
+        curved.push((tags[f].clone(), d, turned.len(), angle, false, "plane", sag));
+        let (piece, tag) = (facet_piece[f], tags[f].clone());
+        for (k, t) in turned.into_iter().enumerate() {
+            if k == 0 {
+                facets[f] = vec![t.to_vec()];
+                locked.push(f);
+            } else {
+                locked.push(facets.len());
+                facets.push(vec![t.to_vec()]);
+                facet_piece.push(piece);
+                tags.push(tag.clone());
+            }
+        }
+    }
+    if triangulated {
+        locked.sort_unstable();
     }
     // One point strictly inside each body and inside its facets: the facets of a curved face cut
     // the chords of the exact surface, so a point just inside the exact body may lie outside them.
