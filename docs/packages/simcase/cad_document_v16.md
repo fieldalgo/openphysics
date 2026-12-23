@@ -379,12 +379,14 @@ after the version 7 keys and before `name` and `appearance`; any other value is 
 
 ### 4.9 Solids that fail only the kernel's strict check (`accept`, draft)
 
-**Status: built; the path that accepts a solid is not yet confirmed on a file.** Both readers take `accept` and
+**Status: built, and confirmed on a public file.** Both readers take `accept` and
 refuse another value, and Studio's import writes it; the CAD worker gives the listing's `acceptable` and the
-replay's `accepted`, and Studio's server writes the records' `accepted_bodies`, as below. No file in the
-repository fails only this section's tests (the hand-made solids tried fail other tests too, or none), so the
-import of an acceptable solid is checked on the public files the section was measured on, which are kept outside
-the repository. Some solids that read whole and closed fail the kernel's validity check only on
+replay's `accepted`, and Studio's server writes the records' `accepted_bodies`, as below. NIST FTC-11 (AP242 edition
+2) is listed acceptable with SmBrep #0 to #3, is imported with the key and meshes, to 93,082 tetrahedra at h 4.46 mm.
+No file in the repository fails only this section's tests (the hand-made solids tried fail other tests too, or
+none), so that check runs on the public file, which is kept outside the repository. The import judges acceptability
+only under `accept`, and the closed-solid hand-over of section 4.4 only when a `repair` follows; the listing judges
+both. The answers are the same either way; only the work done differs. Some solids that read whole and closed fail the kernel's validity check only on
 tests that do not change their shape for analysis: an edge that does not quite meet its corner, a cone whose
 apex is a hair off its axis, a curve with an almost sharp bend. Today such a solid is refused (`CAD_IMPORT`
 `invalid`). A document may accept one explicitly, by an import key; nothing is accepted without it, and every
@@ -901,7 +903,12 @@ the replies of sections 5 and 6 (`repaired`, with `tolerance_excused` and `large
 the face's surface than the curve tolerance, so no split brings it within; `distance_mm` (a number, the farther
 such end's distance from the surface) and `edge_faces` (the faces of that edge, as face references) follow. They are
 absent with any other cause, in parts and assemblies alike.
-Studio and the Python side check protocol 11 and the pinned kernel, as before.
+Studio and the Python side check protocol 11 and the pinned kernel, as before. Without a worker, a request is refused
+`CAD_WORKER` with `params` `{"reason": "missing"}`. A worker of another release is refused `CAD_VERSION` with `params`
+`{"reason": "worker", "protocol", "kernel", "expected_protocol", "expected_kernel"}`: the worker's protocol and kernel
+commit as its reply gives them (`null` where it gives none), then this server's. A worker that answers but lacks the
+planar boundary adapter or the curved edges' points is refused `CAD_VERSION` with
+`{"reason": "worker_feature", "feature"}`, `feature` `"plc"` or `"edge_points"`. Each message names what to install.
 
 **The import cache.** Version 7's cache of STEP reads ([version 7 section 10](cad_document_v7.md)) holds as
 there, and no result depends on it. With a cache
