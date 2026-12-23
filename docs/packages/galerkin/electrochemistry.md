@@ -332,6 +332,10 @@ the registration expected does not appear in this case.
 - **Discretisation:** P1 Galerkin with no upwinding. Migration-dominated cases, with large potential drops per element
   over f⁻¹, may need fine meshes.
 - **Closed cells:** a cell with no bulk boundary has no steady solution here. Use a bulk boundary or a transient run.
+- **Separate parts:** every separate part of the electrolyte needs something that sets each concentration and the potential in it: a prescribed value, an
+  electrode whose reaction depends on it, outflow, or, for a concentration in a transient run, the stored amount. A part, or a closed cell, that lacks one is
+  refused before the solve, with its place and the names of the unknowns. The test: in the Jacobian the rows of each unknown, added over the part, leave only its balance,
+  and nothing is set if these sums are linearly dependent. Before 2026-12-23 such a part kept its start value as if it were the answer.
 - **Porous electrodes:**
   - one reaction per region;
   - no solid-phase diffusion inside particles (no P2D battery model);
