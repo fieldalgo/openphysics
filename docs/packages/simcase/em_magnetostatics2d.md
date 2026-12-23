@@ -55,7 +55,8 @@ boundary natural).
 
 ## Shared nodes: the order of `prescribed_magnetic_vector_potential` decides
 
-**A node that two names both hold takes the value of the name written first in the document.**
+Two names that share whole mesh edges must give them the same value; different ones are refused.
+**A single node that two names both hold takes the value of the name written first in the document.**
 galerkin refuses two different values at one node; the later name is handed to it as a callback
 that returns the earlier value at the shared nodes. The summary's `corner_nodes_taken_from` counts
 them per name.

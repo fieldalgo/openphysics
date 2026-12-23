@@ -25,7 +25,7 @@ from galerkin.porous_flow import solve_darcy, solve_transient_darcy
 |---|---|
 | `permeability` | `kappa` in m²: a scalar `> 0`, a symmetric positive definite `(2, 2)` array, or `{region name: one of them}`. |
 | `dynamic_viscosity` | `mu` in Pa s, `> 0`: a scalar or a region table. |
-| `prescribed_pore_pressure` | `{tag of mesh.boundary_edges: Pa or callback}`. The value is held at every pressure dof on the tag's edges (the nodes, and with P2 the edge midpoints). A callback takes the points `(Q, 2)`. In the transient solver it may also take `(t)` or `(points, t)`. |
+| `prescribed_pore_pressure` | `{tag of mesh.boundary_edges: Pa or callback}`. Two tags that hold the same edge may not both have one: the reported flow would be split between them. The value is held at every pressure dof on the tag's edges (the nodes, and with P2 the edge midpoints). A callback takes the points `(Q, 2)`. In the transient solver it may also take `(t)` or `(points, t)`. |
 | `inward_volumetric_flux` | `{tag: m/s or callback}`, positive into the body. A callback takes `(points, outward_normals)`, or in the transient solver `(t)` or `(points, outward_normals, t)`. A tag may not have both a pressure and a flux. Untagged exterior edges are impermeable. Two tags that hold the same edge may not both have a flux, nor one a pressure and the other a flux. |
 | `fluid_source_density` | `Q_f` in 1/s (fluid volume per volume per second): a scalar, a region table or a callback; `None` is 0. |
 | `fluid_mass_density`, `gravitational_acceleration` | `rho_f` in kg/m³ (scalar or region table) and `g` as a `(2,)` vector in m/s². They make up the gravity part of the flux. Give both or neither. |
