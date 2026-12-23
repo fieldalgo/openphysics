@@ -72,6 +72,7 @@ stiffness `K` then includes this term:
 
 - `V^T K V / 2` is the energy of all space, exterior included.
 - The charge route and the energy route of the capacitance matrix still agree.
+  Both, and the charge check of a solve, use this same term, so an error in it is not seen.
 - `charge["infinity"]` is the charge at infinity: minus the flux through the
   sphere, so that it balances the conductor and free charges.
 
