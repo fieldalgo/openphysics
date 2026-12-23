@@ -344,3 +344,21 @@ def test_f7_the_order_the_pool_returns_runs_in_does_not_change_the_fit(monkeypat
     reversed_order = fit(slab_spec, model=SLAB, workers=2)
     assert reversed_order.status == "converged"
     assert bits(reversed_order) == bits(slab_fit)
+
+
+
+# -- F18 without sigma, small outputs: the search must reach the optimum ---------------------------------
+
+def test_f18_a_fit_of_small_outputs_without_sigma_reaches_the_optimum():
+    summary = optimization._run_point(BAR)["balance"]
+    u = summary["maximum_displacement"]["value"] * 1e3                 # mm
+    y = u * (1 + 0.002 * np.random.default_rng(0).standard_normal(20))
+    data = [{"name": f"u{i}", "result": "balance.maximum_displacement", "value": float(v), "unit": "mm"}
+            for i, v in enumerate(y)]
+    spec = {"parameters": [{"name": "E", "path": "materials.steel.youngs_modulus", "lower": "100 GPa",
+                            "upper": "300 GPa", "start": "150 GPa"}], "data": data}
+    result = fit(spec, model=BAR)
+    assert result.status == "converged", result.message
+    e = result.parameters[0]
+    assert abs(e["value"] / 200 - 1) <= 0.005, e
+    assert e["interval"][0] <= 200 <= e["interval"][1], e
