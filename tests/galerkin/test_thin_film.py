@@ -139,6 +139,37 @@ def test_g19_a_wall_that_carries_the_gap():
     assert slider(32, wall_velocity={"upper": (-1.0, 0.0)})[1].force == pytest.approx(-a.force, rel=1e-10)      # without it
 
 
+def stepped(mesh, wide):
+    """The mesh with the regions "wide" (where ``wide`` of the triangle centres holds) and "narrow"."""
+    centre = mesh.nodes[mesh.triangles].mean(axis=1)
+    return Mesh(mesh.nodes, mesh.triangles, mesh.boundary, mesh.boundary_edges, (~wide(centre)).astype(int), ["wide", "narrow"])
+
+
+def test_a_wall_that_carries_a_stepped_gap():
+    """A step bearing seen from the other wall: the jump of the gap between triangles is part of dh/dt = -U . grad h."""
+    mesh = stepped(grid(np.linspace(0, 1, 11), [0.0, 0.1]), lambda c: c[:, 0] < 0.7)
+    given = dict(gap={"wide": 1.8e-3, "narrow": 1e-3}, dynamic_viscosity=1e-6, prescribed_pressure={"left": 0.0, "right": 0.0}, cavitation="none")
+    a = tf.solve_liquid_film(mesh, wall_velocity={"lower": (1.0, 0.0)}, **given)
+    b = tf.solve_liquid_film(mesh, wall_velocity={"upper": (-1.0, 0.0)}, gap_moves_with="upper", **given)
+    assert b.force / 0.1 == pytest.approx(ref.step_load(1.8, 0.7), rel=1e-10)
+    np.testing.assert_allclose(b.pressure, a.pressure, atol=1e-12 * a.pressure.max())
+    assert abs(b.balance_residual) < 1e-12
+
+
+@pytest.mark.parametrize("cavitation", ["none", "reynolds"])
+@pytest.mark.parametrize("start", [0.0, 0.3])
+def test_a_wall_that_carries_a_stepped_gap_round_a_seam(start, cavitation):
+    """The same on a closed ring, oblique to the mesh lines, with the step at the periodic seam (start 0) or away from it."""
+    mesh = stepped(grid(np.linspace(0, 1, 21), np.linspace(0, 0.4, 9)), lambda c: (c[:, 0] - start) % 1.0 < 0.5)
+    gap = {"wide": lambda p: 1.8e-3 + 2e-4 * p[:, 1], "narrow": 1e-3}
+    given = dict(gap=gap, dynamic_viscosity=1e-6, prescribed_pressure={"bottom": 0.0, "top": 0.0}, cavitation=cavitation,
+                 periodic_tags=("left", "right"), cavitation_pressure=None if cavitation == "none" else 0.0)
+    a = tf.solve_liquid_film(mesh, wall_velocity={"lower": (1.0, 0.3)}, **given)
+    b = tf.solve_liquid_film(mesh, wall_velocity={"upper": (-1.0, -0.3)}, gap_moves_with="upper", **given)
+    assert a.pressure.max() > 0
+    np.testing.assert_allclose(b.pressure, a.pressure, atol=1e-11 * a.pressure.max())
+
+
 def test_g21_mean_cube():
     h = np.random.default_rng(3).uniform(0.1, 3.0, (1000, 3))
     monomials = sum(h[:, 0] ** i * h[:, 1] ** j * h[:, 2] ** (3 - i - j) for i in range(4) for j in range(4 - i)) / 10
