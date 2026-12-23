@@ -90,9 +90,9 @@ correlation lies below their own computed curve for this plate, and their reacta
 ## Limits
 
 Rigid plate, round holes, gas at rest, small amplitudes (no jets), no flow along the plate. `PerforatedPlateWarning` reports holes under ten mean free paths (0.7 µm), holes further apart than a tenth of a wavelength, and a plate made with another viscosity than the solve's.
-**A porous absorber that touches the plate is not modelled well yet.** The gas that moves outside the holes then moves inside the foam, which adds resistance: by an estimate from the foam's density and
-half of the end mass, the resistance of a plate with 0.5 mm holes and 4 % open area on a foam of 18.7 kPa s/m² about doubles, and that of wider holes grows more. The solver leaves this out; it holds for a
-plate with a gap of gas of about a hole diameter or more before the absorber. Draw that gap.
+**A `PerforatedPlate` that touches a region of `porous_regions` is refused.** The gas that moves outside the holes then moves inside the absorber, which adds resistance: by an estimate from the absorber's density and half
+of the end mass, on a foam of 18.7 kPa s/m² the resistance of a plate with 0.5 mm holes and 4 % open area about doubles, and with 3 mm holes and 8 % it grows about 9 to 23 times. Leave a gap of gas of at least a hole diameter
+between them, or give the impedance of the plate on that absorber as a number.
 The model has no thermal loss of its own; an adiabatic plate changed the computed friction by at most 0.1 %. The full thermoviscous model, 3D and JSON documents do not take interior impedances yet.
 
 ## Validation
@@ -102,10 +102,10 @@ The criteria were fixed before the code was written.
 | Check | Threshold | Measured |
 |---|---|---|
 | B1 the plate's formula against one written separately, 40 digits | 1e-12 | met |
-| B2 plate, air or foam and air, rigid wall, planar and axisymmetric, 500 and 2000 Hz, against transfer matrices | 1e-3 | 7.1e-6 |
+| B2 plate, air or foam and air (Z as a number on the foam), rigid wall, planar and axisymmetric, 500 and 2000 Hz, against transfer matrices | 1e-3 | 7.1e-6 |
 | B3 a vanishing Z against no plate; a huge Z against a wall | 1e-7 | 7.4e-9; 2.2e-9 |
 | B4 power balance; plate loss against ½ Re Z \|v\|² | 1e-10; 1e-6 | met |
-| B5 a plate on the lining of a duct, 250 to 2000 Hz: transmission loss against mode matching | 0.1 dB | 0.0008 dB |
+| B5 a plate, as a number Z, on the lining of a duct, 250 to 2000 Hz: transmission loss against mode matching | 0.1 dB | 0.0008 dB |
 | B6 a plate over half of a duct, against half the element size (L2) | 3e-3 | 9.4e-4 |
 | B7 three plates that meet: balance; triangles renumbered | 1e-10; 1e-9 | met |
 | B8 the plate against a hole solved in full, x = 3 and 10: end factors of a plate twice as thick; the two functions | 5e-2 | 2.9e-4; 3.9e-3 |
