@@ -123,7 +123,7 @@ storage, conduction by differences of the Kirchhoff variable, convection from th
 source. The same terms at the absolute temperature level, with the enthalpies themselves, set only a floor at
 their rounding (100 eps / 1e-12 of them, `galerkin._rounding_floor`, shared with the buoyant flow engines). A
 step stops below 1e-8 without halving only when its residual is within 1e4 eps of those absolute terms, or below
-1e-8 of the driving ones. Before 2026-12-23 the scale held conduction and convection at the absolute temperature
+1e-8 of the driving ones. The decision is `galerkin._rounding_floor.rounding_stop`, the rule of the buoyant flow engines: the floor accepts only a stalled iteration, never ends a falling one. Before 2026-12-23 the scale held conduction and convection at the absolute temperature
 (about h × 300 K) while the drive is h ΔT. In a strip at 300 K melting from one convecting end, with a mushy range
 of 0.1 ΔT and the latent heat scaled with ΔT, the liquid fraction must not depend on ΔT; it was off by 3e-2 to
 4e-2 below 1e-4 K, with the melted total right. It now follows the resolution of the temperatures:
