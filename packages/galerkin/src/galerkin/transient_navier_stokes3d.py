@@ -154,8 +154,8 @@ class _Transient:
         u = np.zeros(3*problem.n2)
         u[keys] = [held[k] for k in keys.tolist()]
         if setup.enclosed:
-            flux, scale = common.boundary_flux(problem, self.exterior, u)
-            if abs(flux) > 1e-10*max(scale, np.finfo(float).tiny):
+            flux = common.net_flux(problem, self.exterior, u)
+            if flux:
                 raise ValueError(f"at t = {t:.6g} s the velocity prescribed on the whole boundary carries a net flux "
                                  f"of {flux:.3e} m^3/s: incompressible flow has nowhere to go")
         setup.u = u
