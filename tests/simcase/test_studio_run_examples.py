@@ -19,9 +19,11 @@ import pytest
 pytest.importorskip("fastapi", reason="the studio extra is not installed")
 from fastapi.testclient import TestClient  # noqa: E402
 
+from simcase import studio  # noqa: E402
 from simcase.studio import app  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
+STATIC = Path(studio.__file__).resolve().parent / "static"      # of the simcase under test, installed or not
 NAMES = sorted(p.stem for p in (HERE.parents[1] / "examples" / "simcase").glob("*.json"))
 #: the long ones, about 4 to 26 s each on the machine that wrote this
 LONG = {"contact_sphere_on_block", "em_driven3d_dielectric_slab", "flow_lid_cavity", "plate_angle_ply_clamped", "shell_scordelis_lo_roof",
@@ -43,7 +45,8 @@ def routes():
     node = shutil.which("node")
     if not node:
         pytest.skip("Node.js is not installed")
-    done = subprocess.run([node, str(HERE / "studio_example_routes.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    done = subprocess.run([node, str(HERE / "studio_example_routes.mjs"), str(STATIC)], capture_output=True, text=True,
+                          encoding="utf-8", timeout=60)
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)
 
