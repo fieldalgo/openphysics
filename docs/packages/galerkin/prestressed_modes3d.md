@@ -48,6 +48,14 @@ It does not contain the error of the mesh; a `LockingWarning` tells when linear 
 (1 − 1e-10) times that load the solve is refused; **earlier versions returned a value of ω² that was
 40 % wrong there**. The estimate does not include the error of the static stress.
 
+`unstable_static_modes` tells whether the loads have already buckled the solid on
+`prestress_displacement` alone, before the vibration's supports hold it: the number of
+negative eigenvalues of K + K_σ on the components that the static solve leaves free. Above 0
+the linear static stress is not a state that the solid can keep, and the frequencies belong
+to no real one. The call does not refuse it. The count takes one more factorization (4.1 s of
+28.7 s for a slender bar with 69,333 components), and none when the static supports hold all
+that the vibration's do.
+
 ## Method
 
 The problem is (K + K_σ(σ₀)) φ = ω² M φ, with the static stress σ₀ and
@@ -79,6 +87,7 @@ run. Tests: `tests/galerkin/test_prestressed_modes3d.py` and
 | No load, P1 | `solve_structural_modes_3d` | 9e-13 | ≤ 1e-9 |
 | Length 1e-9 to 1e3 m, force unit 1e-9 to 1e3, P1 and P2 | the same bar at 1 m | 3.6e-12 | ≤ 1e-8 |
 | Two and five separate equal bars | every copy of each frequency | 2.1e-13 | 1e-8 |
+| Bar pressed as a cantilever at 0.99, 1.01 and 9.5 times its buckling load, then held at both ends, P1 and P2 (added after a review, fixed before it was written) | negative eigenvalues of a dense solve | the same counts, 0 at 0.99 and at least 1 above | equal |
 | σ₀ × 1.05, K_σ with its sign flipped, M × 1.05 | the first criterion | all three exceed it | must fail |
 
 The buckling, warm-bar, no-load and unit rows check consistency, not accuracy.
