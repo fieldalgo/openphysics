@@ -15,6 +15,7 @@ import {cadContacts,cadContactWarning,cadContactWarningText} from './workspace-c
 import {bodySurface,fieldBodies} from './workspace-cad-body-surface.mjs';
 import {colourBar,resultHead,staleResultText} from './workspace-cad-result-view.mjs';
 import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
+import {isStructuralRecord,structureMaps} from './workspace-cad-structure-results.mjs';
 
 const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
 // six significant digits, as the Results tables write a value (stage 8: nine gave "300–610.383131 K")
@@ -54,6 +55,8 @@ export function createCadHeatControls(){
    jobState=reuse===false?{...st,fresh:true}:st;
    if(st.status==='done'){
     if(isStudyRecord(st.record,study)){records.push(st.record);shown=records.length-1;ctx.onHistory();
+     // stage 8 (item 9): a finished structural run shows its first map (von Mises) in the Graphics view
+     if(isStructuralRecord(st.record)&&structureMaps(st.record).length)claimCentre({kind:'structure',key:st.record.run??'run',map:structureMaps(st.record)[0].key});
      // stage 8 (the structural walk): the run's own line and Messages say that it finished, and where it is
      const n=records.length,name=study?.name??study?.id??'';
      jobNotice={en:`Run ${n} of ${name} finished. It is listed in Results.`,ko:`${name} 실행 ${n}을(를) 마쳤습니다. 결과에 나옵니다.`};

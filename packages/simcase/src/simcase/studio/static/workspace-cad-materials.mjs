@@ -578,7 +578,7 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
    // earlier run of the same study come first, so that the run's maps stay last
    if(doc.version>=12&&cadResultName(r.result)!=='cad-sweep-v2'){mountExportMenu(d,r,{word});state.compare??={};mountCompare(d,records,r,state.compare,{word});}
    if(cadResultName(r.result)==='cad-sweep-v2'){state.sweepResults??={};mountSweepResults(d,r,state.sweepResults,{word,runPoint,running});}
-   else if(isStructuralRecord(r)){state.structureResults??={};mountStructureResults(d,r,state.structureResults,{word});}
+   else if(isStructuralRecord(r)){state.structureResults??={};mountStructureResults(d,r,state.structureResults,{word,render,title:`${word(`Run ${n}`,`결과 ${n}`)} · ${study?.name??r.study??''}`,stale:staleResultText(st)});}
    // stage 8 (item 9): a map is drawn in the centre view, under a header naming the run
    else mountStudyResults(d,r,state.studyResults,{word,render,title:`${word(`Run ${n}`,`결과 ${n}`)} · ${study?.name??r.study??''}`,stale:staleResultText(st)});
    // version 14: the coupled solve's history, the thermoelastic heat and the thermal strain
