@@ -35,6 +35,9 @@ __all__ = ["PlyFractureEnergy", "CrackBandFailure", "solve_crack_band_shell"]
 MODES = ("fiber_tension", "fiber_compression", "matrix_tension", "matrix_compression", "shear")
 #: stiffness left to a family after its last tooth
 RESIDUAL = 1e-6
+#: a shell is broken when its stiffness is below this fraction of the intact one and further damage would need more
+#: than this multiple of the largest load factor so far: only the residual stiffness is left
+BROKEN = 1e-3, 1e2
 #: relative width within which load factors count as equal, so that symmetric facets lose their teeth together
 TIE_TOLERANCE = 1e-9
 _STRENGTHS = ("longitudinal_tensile_strength", "longitudinal_compressive_strength", "transverse_tensile_strength",
@@ -79,17 +82,24 @@ class CrackBandFailure(ResultSurface):
     ``load_factor`` (S,) multiplies the loads or prescribed values and may fall; temperatures are held.
     ``load_carried`` (S,) is the load factor, or with prescribed values the generalised force that does their work
     (J). ``maximum_displacement`` (m), ``reaction_force`` (S, 3) (N, total), ``external_work``, ``strain_energy``
-    (the elastic energy, thermal part included) and ``dissipated_energy`` (J) belong to the step just before its
-    damage; ``final_dissipated_energy`` contains the last step's damage. ``event_step``, ``event_facet``,
+    (the elastic energy, thermal part included), ``dissipated_energy`` and ``released_energy`` (J) belong to the
+    step just before its damage; the two ``final_`` values contain the last step's damage. The cracks dissipate
+    ``dissipated_energy``. The shell gives up ``released_energy`` at the drops, which is more, because a weakened
+    facet stretches while its neighbours unload; the difference vanishes with more teeth. The work is the change of
+    ``strain_energy`` plus ``released_energy``. ``event_step``, ``event_facet``,
     ``event_ply`` and ``event_mode`` list every lost tooth. ``fiber_damage`` and ``matrix_damage`` (triangles,
     plies) are the lost fractions of stiffness at the end, 0 to 1.
 
     ``ultimate_load_factor`` is that of the largest load carried, None unless the path passed it. ``end`` is
-    "load_drop", "step_limit" or "no_failure" (no further damage at any load factor). ``lowered_facets`` counts the
-    facets whose strength was lowered because they are too large (``oversized_facets="lower_strength"``)."""
+    "load_drop", "collapse" (only the residual stiffness is left), "step_limit" or "no_failure" (no further damage at
+    any load factor). ``lowered_facets`` counts the
+    facets whose strength was lowered because they are too large (``oversized_facets="lower_strength"``), and
+    ``size_ratio`` (plies, 5) is the largest facet's extent across a crack over 2 E G / X^2 with the strengths given,
+    for fibre tension and compression, matrix tension and compression, and shear; above 1 a facet is too large."""
     UNITS = MappingProxyType({"load_factor": "1", "load_carried": "1", "maximum_displacement": "m",
                               "reaction_force": "N", "external_work": "J", "strain_energy": "J",
-                              "dissipated_energy": "J", "final_dissipated_energy": "J", "fiber_damage": "1",
+                              "dissipated_energy": "J", "released_energy": "J", "final_dissipated_energy": "J",
+                              "final_released_energy": "J", "size_ratio": "1", "fiber_damage": "1",
                               "matrix_damage": "1", "first_ply_load_factor": "1", "ultimate_load_factor": "1"})
     BASIS = "3d"
 
@@ -100,7 +110,9 @@ class CrackBandFailure(ResultSurface):
     external_work: np.ndarray
     strain_energy: np.ndarray
     dissipated_energy: np.ndarray
+    released_energy: np.ndarray
     final_dissipated_energy: float
+    final_released_energy: float
     event_step: np.ndarray
     event_facet: np.ndarray
     event_ply: np.ndarray
@@ -111,6 +123,7 @@ class CrackBandFailure(ResultSurface):
     ultimate_load_factor: float | None
     end: str
     lowered_facets: int
+    size_ratio: np.ndarray
 
 
 def _per_ply(name, value, kind, count):
@@ -192,43 +205,57 @@ class _Plies:
         return a, b, d, shear, (n0, m0, m0, mg), constant
 
     def strain(self, reference, curvature, dt, dg):
-        """(facets, plies, 2, 3) elastic strain at the bottom and top of each ply, in ply axes."""
+        """(facets, plies, 2, points, 3) elastic strain at the bottom and top of each ply, in ply axes."""
         z = np.stack([self.z[:-1], self.z[1:]], axis=1)
-        flat = np.einsum("pia,ta->tpi", self.turn, reference)[:, :, None]
-        bent = np.einsum("pia,ta->tpi", self.turn, curvature)[:, :, None]
+        flat = np.einsum("pia,tqa->tpqi", self.turn, reference)[:, :, None]
+        bent = np.einsum("pia,tqa->tpqi", self.turn, curvature)[:, :, None]
         heat = (dt[:, None, None] + dg[:, None, None] * z)[..., None] * self.alpha[:, None]
-        return flat - z[..., None] * bent - heat
+        return flat - z[..., None, None] * bent - heat[:, :, :, None]
 
 
 def _reserve(fixed, scaled, fiber_strength, matrix_strength, criterion):
-    """Smallest load factor >= 0 at which fixed + R scaled (..., 3) reaches the criterion, and the mode number, of
-    the fibre and of the matrix family. ``fiber_strength`` (..., 2), ``matrix_strength`` (..., 3)."""
-    with np.errstate(all="ignore"):
-        def linear(f, s, plus, minus):
-            r = np.where(s > 0, (plus - f) / s, np.where(s < 0, (-minus - f) / s, np.inf))
-            r = np.where((f >= plus) | (f <= -minus), 0.0, r)
-            return r, np.where(r > 0, s > 0, f > 0)                 # and whether the positive side is reached
+    """Smallest load factor >= 0 at which fixed + R scaled (..., points, 3) reaches the criterion, and the mode number,
+    of the fibre and of the matrix family. ``fiber_strength`` (..., 2), ``matrix_strength`` (..., 3).
 
-        r, tension = linear(fixed[..., 0], scaled[..., 0], fiber_strength[..., 0], fiber_strength[..., 1])
-        fiber = r, np.where(tension, 0, 1)
+    Stresses enter by their mean squares over the points of a triangle, and the sign of their mean chooses between
+    tension and compression. Beside a crack a triangle can be strained at its corners and not at its centre; its
+    centre would then let it store more than the fracture energy."""
+    def mean(a, b, i):
+        return (a[..., i] * b[..., i]).mean(axis=-1)
+
+    def root(terms, sided, strengths):
+        """Load factor and index of ``strengths`` (plus, minus) for the sum of (component, strength or None) terms."""
+        f, s = fixed[..., sided].mean(axis=-1), scaled[..., sided].mean(axis=-1)
+        best, side = np.full(f.shape, np.inf), np.zeros(f.shape, dtype=int)
+        for number, (sign, strength) in enumerate(zip((1.0, -1.0), strengths)):
+            a2 = a1 = a0 = 0.0
+            for i, other in terms:
+                w = (strength if other is None else other) ** -2
+                a2, a1, a0 = a2 + w * mean(scaled, scaled, i), a1 + w * mean(fixed, scaled, i), \
+                    a0 + w * mean(fixed, fixed, i)
+            a0 = a0 - 1.0
+            q = np.sqrt(np.maximum(a1 * a1 - a2 * a0, 0.0))
+            r = np.where(a0 >= 0, 0.0, np.where(a1 > 0, -a0 / (a1 + q), (q - a1) / a2))
+            r = np.where(np.isfinite(r), r, np.inf)
+            at = np.where(np.isfinite(r), f + r * s, 0.0)
+            size = np.abs(f) + np.where(np.isfinite(r), np.abs(r * s), 0.0)
+            take = np.isfinite(r) & (sign * at >= -1e-9 * size) & (r < best)
+            best, side = np.where(take, r, best), np.where(take, number, side)
+        turn = -f / s                                                 # tension and compression change places here
+        jump = ~np.isfinite(best) & np.isfinite(turn) & (turn > 0) & (mean(scaled, scaled, sided) > 0)
+        return np.where(jump, turn, best), np.where(jump, s < 0, side).astype(int)
+
+    with np.errstate(all="ignore"):
+        fiber = root(((0, None),), 0, (fiber_strength[..., 0], fiber_strength[..., 1]))
         yt, yc, sl = (matrix_strength[..., i] for i in range(3))
         if criterion == "maximum_stress":
-            r, tension = linear(fixed[..., 1], scaled[..., 1], yt, yc)
-            t, _ = linear(fixed[..., 2], scaled[..., 2], sl, sl)
-            return fiber, (np.minimum(r, t), np.where(t < r, 4, np.where(tension, 2, 3)))
-        best, mode = np.full(r.shape, np.inf), np.zeros(r.shape, dtype=int)
-        for number, y, sign in ((2, yt, 1.0), (3, yc, -1.0)):
-            f, s = np.stack([fixed[..., 1] / y, fixed[..., 2] / sl]), np.stack([scaled[..., 1] / y, scaled[..., 2] / sl])
-            a2, a1, a0 = (s * s).sum(0), (f * s).sum(0), (f * f).sum(0) - 1.0
-            root = np.sqrt(np.maximum(a1 * a1 - a2 * a0, 0.0))
-            r = np.where(a0 >= 0, np.where(sign * f[0] >= 0, 0.0, np.inf),
-                         np.where(a1 > 0, -a0 / (a1 + root), (root - a1) / a2))
-            r = np.where(np.isfinite(r), r, np.inf)
-            at = np.where(np.isfinite(r), f[0] + r * s[0], 0.0)
-            ok = np.isfinite(r) & (sign * at >= -1e-9)
-            take = ok & (r < best)
-            best, mode = np.where(take, r, best), np.where(take, number, mode)
-        return fiber, (best, mode)
+            r, side = root(((1, None),), 1, (yt, yc))
+            t, _ = root(((2, None),), 2, (sl, sl))
+            return fiber, (np.minimum(r, t), np.where(t < r, 4, 2 + side))
+        r, side = root(((1, None), (2, sl)), 1, (yt, yc))
+        at = fixed + np.where(np.isfinite(r), r, 0.0)[..., None, None] * scaled
+        shear = mean(at, at, 2) / sl ** 2 > mean(at, at, 1) / np.where(side == 0, yt, yc) ** 2     # the larger term
+        return fiber, (r, np.where(shear, 4, 2 + side))
 
 
 def _mean_product(a, b):
@@ -249,13 +276,14 @@ def _band_lengths(shell, theta):
 
 
 def _sized(strength, energy, plies, length, oversized_facets):
-    """Strengths (facets, plies, 5) that no facet is too large for, and the number of facets lowered to that end."""
+    """Strengths (facets, plies, 5) that no facet is too large for, the number of facets lowered to that end, and the
+    largest extent over the allowed one (plies, 5)."""
     modulus = np.stack([plies.e1, plies.e1, plies.e2, plies.e2, plies.g12], axis=1)
     band = length[..., [0, 0, 1, 1, 1]]
     allowed = 2.0 * modulus * energy / strength ** 2
     over = band > allowed * (1.0 + 1e-12)
     if not over.any():
-        return np.broadcast_to(strength, band.shape).copy(), 0
+        return np.broadcast_to(strength, band.shape).copy(), 0, (band / allowed).max(axis=0)
     t, i, j = np.unravel_index(np.argmax(band / allowed), band.shape)
     count = int(over.any(axis=(1, 2)).sum())
     text = (f"{count} of {len(band)} triangles are too large to soften: their stored energy at failure exceeds the "
@@ -266,7 +294,7 @@ def _sized(strength, energy, plies, length, oversized_facets):
                          'oversized_facets="lower_strength"')
     warnings.warn(text + ". Their strengths were lowered to fit, so damage may start too early there", UserWarning,
                   stacklevel=3)
-    return np.where(over, np.sqrt(2.0 * modulus * energy / band), strength), count
+    return np.where(over, np.sqrt(2.0 * modulus * energy / band), strength), count, (band / allowed).max(axis=0)
 
 
 def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_count, material_axis,
@@ -312,8 +340,8 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
     plies = _Plies(layers, correction)
     energy = np.array([[getattr(g, f.name) for f in fields(g)] for g in energies], dtype=float)
     length = _band_lengths(shell, plies.theta)
-    strength, lowered = _sized(np.array([[getattr(k, name) for name in _STRENGTHS] for k in strengths], dtype=float),
-                               energy, plies, length, oversized_facets)
+    strength, lowered, size = _sized(np.array([[getattr(k, name) for name in _STRENGTHS] for k in strengths],
+                                              dtype=float), energy, plies, length, oversized_facets)
     count = (len(length), len(layers), 2)                             # the last axis: fibre, matrix
     tooth, last = np.zeros(count, dtype=int), np.ones(count)
     relative, stiffness = np.ones(count), np.ones(count)
@@ -330,21 +358,27 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
     def state(level):
         """Free energy, generalised force and total reaction at a load factor."""
         x = shell.x @ [level, 1.0]
-        kx, h = shell.times(x[:, None])[:, 0], shell.heat()
+        kx, h = shell.times(x), shell.heat()
         r = kx - h - level * shell.load
         carried = level if loaded else float(shell.x_held @ r)
         return x, 0.5 * float(x @ kx) - float(x @ h) + 0.5 * float(shell.ce.sum()), carried, \
             r.reshape(-1, 6)[:, :3].sum(axis=0) if driven or held or held_vertices else np.zeros(3)
 
+    def secant():
+        """Load carried per load factor (prescribed values), or load factor per generalised displacement (loads)."""
+        one = shell.x[:, 0]
+        return float(shell.x_held @ shell.times(one)) if driven else 1.0 / float(shell.load @ one)
+
     x, free, _, _ = state(0.0)
-    level, work, dissipated, start, end = 0.0, 0.0, 0.0, free, "no_failure"
+    intact, furthest = secant(), 0.0
+    level, work, dissipated, released, start, end = 0.0, 0.0, 0.0, 0.0, free, "no_failure"
     rows, events, peak, at_peak, first = [], [], -np.inf, None, np.inf
     force_before = state(0.0)[2]
     while True:
         mechanical, thermal = shell.strains()
         q = plies.stiffness(stiffness[..., 0], stiffness[..., 1])
-        scaled = np.einsum("tpij,tphj->tphi", q, plies.strain(*mechanical, none, none))
-        fixed = np.einsum("tpij,tphj->tphi", q, plies.strain(*thermal, dt, dg))
+        scaled = np.einsum("tpij,tphqj->tphqi", q, plies.strain(*mechanical, none, none))
+        fixed = np.einsum("tpij,tphqj->tphqi", q, plies.strain(*thermal, dt, dg))
         (rf, mf), (rm, mm) = _reserve(fixed, scaled, (strength[..., :2] * relative[..., :1])[:, :, None],
                                       (strength[..., 2:] * relative[..., 1:])[:, :, None], criterion)
         factor, mode = np.empty(count), np.empty(count, dtype=int)
@@ -357,6 +391,10 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
         if not np.isfinite(lowest):
             end = "no_failure"
             break
+        if rows and secant() < BROKEN[0] * intact and lowest > BROKEN[1] * furthest:
+            end = "collapse"                                          # what is left is the residual stiffness
+            break
+        furthest = max(furthest, lowest)
         moved, energy_now, carried, reaction = state(lowest)
         # the loads move the shell from the last step's end to this load factor
         if loaded:
@@ -368,7 +406,7 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
             peak, at_peak = carried, level
         first = min(first, level) if not rows else first
         rows.append((level, carried, float(np.linalg.norm(x[vertices], axis=1).max()), *reaction, work,
-                     energy_now, dissipated))
+                     energy_now, dissipated, released))
         if carried < ratio * peak:
             end = "load_drop"
             break
@@ -381,13 +419,14 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
         fresh = tooth[facet, ply, family] == 0
         if fresh.any():
             t, i, f = facet[fresh], ply[fresh], family[fresh]
-            s = fixed[t, i] + level * scaled[t, i]                    # (n, bottom/top, 3)
+            s = np.moveaxis(fixed[t, i] + level * scaled[t, i], 1, 2)  # (n, points, bottom/top, 3)
             modulus = np.stack([plies.e1, plies.e2, plies.g12], axis=1)[i]
-            density = np.stack([_mean_product(s[..., c], s[..., c]) for c in range(3)], axis=1) / (2.0 * modulus)
+            density = np.stack([_mean_product(s[..., c], s[..., c]).mean(axis=1) for c in range(3)], axis=1) \
+                / (2.0 * modulus)
             # with a window a ply may start just below its strength: refer the density to the strength itself
             density *= (np.maximum(factor[t, i, f], 1e-300) / max(level, 1e-300))[:, None] ** 2 if level > 0 else 1.0
             number = kind[fresh]
-            tension = np.where(number == 4, _mean_sign(s[..., 1]), number % 2 == 0)
+            tension = np.where(number == 4, s[..., 1].sum(axis=(1, 2)) >= 0, number % 2 == 0)
             g = energy[i]
             across = np.where(tension, g[:, 2], g[:, 3])
             stored = np.where(f == 0, density[:, 0], density[:, 1] + density[:, 2])
@@ -400,22 +439,18 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
         relative[facet, ply, family], _, stiffness[facet, ply, family] = _tooth(k, last[facet, ply, family],
                                                                                 int(tooth_count))
         at = np.unique(facet)
-        released = shell.update(at, *plies.section(stiffness[at, :, 0], stiffness[at, :, 1]))
-        dissipated += released(level)
+        by_shell, by_facets = shell.update(at, *plies.section(stiffness[at, :, 0], stiffness[at, :, 1]))
+        released, dissipated = released + by_shell(level), dissipated + by_facets(level)
         after = shell.x @ [level, 1.0]
         if loaded:
             work += level * float(shell.load @ (after - x))
         x = after
         force_before = level if loaded else state(level)[2]
-    path = np.array(rows, dtype=float).reshape(-1, 9)
+    path = np.array(rows, dtype=float).reshape(-1, 10)
     step, facet, ply, kind = (np.concatenate(v) if events else np.empty(0, dtype=int)
                               for v in (zip(*events) if events else ((),) * 4))
     passed = len(rows) > 0 and rows[-1][1] < peak
     return CrackBandFailure(
-        path[:, 0], path[:, 1], path[:, 2], path[:, 3:6], path[:, 6], path[:, 7] - start, path[:, 8], dissipated, step,
-        facet, ply, np.array(MODES)[kind.astype(int)], 1.0 - stiffness[..., 0], 1.0 - stiffness[..., 1], first,
-        at_peak if passed else None, end, lowered)
-
-
-def _mean_sign(values):
-    return values.sum(axis=-1) >= 0
+        path[:, 0], path[:, 1], path[:, 2], path[:, 3:6], path[:, 6], path[:, 7] - start, path[:, 8], path[:, 9],
+        dissipated, released, step, facet, ply, np.array(MODES)[kind.astype(int)], 1.0 - stiffness[..., 0], 1.0 - stiffness[..., 1], first,
+        at_peak if passed else None, end, lowered, size)

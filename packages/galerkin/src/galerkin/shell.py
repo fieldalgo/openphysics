@@ -496,9 +496,11 @@ def _facet_section(c, s, section):
     return (rot(a), rot(b), rot(d), np.einsum("tia,ij,tjb->tab", r, sm, r), tuple(vec(v) for v in thermal))
 
 
-def _laminate_element_stiffness(geo, a_t, b_t, d_t, s_t):
+def _laminate_element_stiffness(geo, a_t, b_t, d_t, s_t, drilling=None):
     """(T, 36, 36) element stiffness of a laminated facet (per-facet A, B, D, A_s), the local map and the
-    shear operator. Energy 1/2 e.A e - e.B k + 1/2 k.D k + shear + drilling with modulus A_66 (G h)."""
+    shear operator. Energy 1/2 e.A e - e.B k + 1/2 k.D k + shear + drilling with modulus ``drilling`` (T,), by
+    default A_66 (G h)."""
+    drilling = a_t[:, 2, 2] if drilling is None else drilling
     ntri = len(geo.tri)
     lam, wq = MID_RULE
     bb = bending_operator(geo.p2_gradients(lam))                        # (T, Q, 3, 12)
@@ -520,7 +522,7 @@ def _laminate_element_stiffness(geo, a_t, b_t, d_t, s_t):
     bd[:, :, 12:] = nfun[None]
     bd[:, :, :6] = 0.5 * grads[..., 1]
     bd[:, :, 6:12] = -0.5 * grads[..., 0]
-    kloc[:, 15:, 15:] += np.einsum("q,tqi,tqj->tij", w7, bd, bd) * (a_t[:, 2, 2] * geo.area)[:, None, None]
+    kloc[:, 15:, 15:] += np.einsum("q,tqi,tqj->tij", w7, bd, bd) * (drilling * geo.area)[:, None, None]
     tmap = _local_operator(geo)
     return np.einsum("tai,tab,tbj->tij", tmap, kloc, tmap), tmap, bs
 
@@ -695,11 +697,16 @@ class DamagedFacets(FacetLaminates):
 
     ``update(at, a, b, d, shear, thermal, constant)`` gives the facets ``at`` new sections in material axes
     (``_laminate_common.section``'s terms; ``constant`` (n, 3): the integrals of alpha.Q alpha times 1, z and z^2)
-    and returns the parts of the free energy released at held loads as a function of the load factor. ``x`` (6 (N + E), 2)
+    and returns two functions of the load factor: the free energy that the shell releases at held loads, and the part
+    that the facets take at fixed strain. ``x`` (6 (N + E), 2)
     are the responses to the loads and prescribed values and to the temperatures. A solve reuses the last
-    factorization as long as at most ``REUSED`` unknowns belong to facets changed since."""
+    factorization as long as at most ``REUSED`` unknowns belong to facets changed since.
 
-    REUSED = 600
+    The drilling stiffness ties the rotation about a facet's normal to its in-plane rotation. It stores nothing where
+    the strains are smooth, but across a crack it would carry load that no ply carries. A changed facet therefore
+    keeps ``DRILLING`` of it, enough to leave no rotation free, and it is no part of what a facet dissipates."""
+
+    REUSED, DRILLING = 600, 1e-6
 
     def start(self, a, b, d, shear, thermal, constant):
         geo, (gauge_pressure, traction, force, held, prescribed, held_vertices) = self.geo, self.loads
@@ -742,46 +749,49 @@ class DamagedFacets(FacetLaminates):
         self.rule = SEVEN_RULE if callables else (np.full((1, 3), 1.0 / 3.0), np.ones(1))
         self.dt, self.dg = (_temperature_at(geo, 0.0 if v is None else v, name, self.rule[0]) for name, v in
                             zip(("temperature_change", "temperature_gradient"), self.temperatures))
-        self.ke, self.he, self.ce = np.empty((ntri, 36, 36)), np.empty((ntri, 36)), np.empty(ntri)
-        every = np.arange(ntri)
-        self.ke[every], self.he[every], self.ce[every] = self._formed(every, a, b, d, shear, thermal, constant)
+        # generalised strains [e, k, gamma] in material axes from a facet's 36 unknowns: at MID_RULE for the stiffness,
+        # at the temperature's points for its load
+        c, s = self.axis
+        turn = np.stack([np.stack([c, s], 1), np.stack([-s, c], 1)], axis=1)
+        self.strain = np.concatenate([self._bending(MID_RULE[0]), np.einsum(
+            "tab,tqcb,tci->tqai", turn, geo.whitney(MID_RULE[0]), shear_operator(geo) @ self.map[:, :15])], axis=2)
+        self.heating = self._bending(self.rule[0]) if self.heated else None
+        a66 = _facet_section(c, s, (a[0], b[0], d[0], shear[0], None, tuple(v[0] for v in thermal)))[0][:, 2, 2]
+        none = np.zeros((ntri, 3, 3))
+        self.drilling = _laminate_element_stiffness(geo, none, none, none, none[:, :2, :2], a66)[0]
+        self.whole = np.ones(ntri, dtype=bool)
+        plies, self.he, self.ce = self._formed(np.arange(ntri), a, b, d, shear, thermal, constant)
+        self.ke = plies + self.drilling
         self._factor()
 
+    def _bending(self, points):
+        """(T, Q, 6, 36) membrane strain and curvature in material axes at barycentric points."""
+        operator = np.einsum("tab,tqbi->tqai", self.to_material, bending_operator(self.geo.p2_gradients(points)))
+        return np.concatenate([np.einsum("tqai,tij->tqaj", operator, self.map[:, cut])
+                               for cut in (slice(15, 27), slice(3, 15))], axis=2)
+
     def _formed(self, at, a, b, d, shear, thermal, constant):
-        """Stiffness, thermal load and thermal energy constant of the facets ``at``."""
-        part = copy.copy(self.geo)
-        for name in ("area", "grad", "d", "x", "frame", "tri"):
-            setattr(part, name, getattr(self.geo, name)[at])
-        c, s = (v[at] for v in self.axis)
-        tm = np.stack([np.stack([c * c, s * s, c * s], 1), np.stack([s * s, c * c, -c * s], 1),
-                       np.stack([-2 * c * s, 2 * c * s, c * c - s * s], 1)], axis=1)
-        r = np.stack([np.stack([c, s], 1), np.stack([-s, c], 1)], axis=1)
-        a, b, d = (np.einsum("tia,tij,tjb->tab", tm, v, tm) for v in (a, b, d))
-        shear = np.einsum("tia,tij,tjb->tab", r, shear, r)
-        ke = _laminate_element_stiffness(part, a, b, d, shear)[0]
+        """Stiffness without drilling, thermal load and thermal energy constant of the facets ``at``."""
+        n, area = len(at), self.geo.area[at]
+        section = np.zeros((n, 1, 8, 8))
+        section[:, 0, :3, :3], section[:, 0, 3:6, 3:6], section[:, 0, 6:, 6:] = a, d, shear
+        section[:, 0, :3, 3:6] = section[:, 0, 3:6, :3] = -b
+        strain, weight = self.strain[at], (MID_RULE[1] * area[:, None])[..., None, None]
+        ke = np.swapaxes(strain.reshape(n, -1, 36), 1, 2) @ (weight * (section @ strain)).reshape(n, -1, 36)
         if not self.heated:
-            return ke, np.zeros((len(at), 36)), np.zeros(len(at))
-        n0, m0, ng, mg = (np.einsum("tia,ti->ta", tm, v) for v in thermal)
-        dt, dg, (lam, weight) = self.dt[at], self.dg[at], self.rule
-        nt, mt = dt[..., None] * n0[:, None] + dg[..., None] * ng[:, None], \
-            dt[..., None] * m0[:, None] + dg[..., None] * mg[:, None]
-        strain = bending_operator(part.p2_gradients(lam))
-        local = np.zeros((len(at), 33))
-        local[:, 15:27] = np.einsum("q,tqai,tqa->ti", weight, strain, nt) * part.area[:, None]
-        local[:, 3:15] = -np.einsum("q,tqai,tqa->ti", weight, strain, mt) * part.area[:, None]
+            return ke, np.zeros((n, 36)), np.zeros(n)
+        dt, dg, weight = self.dt[at], self.dg[at], self.rule[1]
+        n0, m0, ng, mg = (v[:, None] for v in thermal)
+        force = np.concatenate([dt[..., None] * n0 + dg[..., None] * ng, -dt[..., None] * m0 - dg[..., None] * mg], axis=2)
         held = (dt ** 2 * constant[:, :1] + 2.0 * dt * dg * constant[:, 1:2] + dg ** 2 * constant[:, 2:]) @ weight
-        return ke, np.einsum("tai,ta->ti", self.map[at], local), held * part.area
+        return ke, np.einsum("q,tqai,tqa->ti", weight, self.heating[at], force) * area[:, None], held * area
 
     def heat(self):
-        out = np.zeros(len(self.load))
-        np.add.at(out, self.gd, self.he)
-        return out
+        return np.bincount(self.gd.ravel(), self.he.ravel(), len(self.load))
 
     def times(self, x):
-        """K x for x (dofs, k)."""
-        out = np.zeros_like(x)
-        np.add.at(out, self.gd, np.einsum("tij,tjk->tik", self.ke, x[self.gd]))
-        return out
+        """K x for x (dofs,)."""
+        return np.bincount(self.gd.ravel(), (self.ke @ x[self.gd][..., None]).ravel(), len(x))
 
     def _factor(self):
         n = len(self.load)
@@ -805,7 +815,10 @@ class DamagedFacets(FacetLaminates):
 
     def update(self, at, a, b, d, shear, thermal, constant):
         ke, he, ce = self._formed(at, a, b, d, shear, thermal, constant)
+        ke += self.DRILLING * self.drilling[at]
         dk, dh, dc = ke - self.ke[at], he - self.he[at], ce - self.ce[at]
+        plies = dk + ((1.0 - self.DRILLING) * self.whole[at])[:, None, None] * self.drilling[at]
+        self.whole[at] = False
         before = self.x[self.gd[at]]
         self.ke[at], self.he[at], self.ce[at] = ke, he, ce
         dofs = self.position[self.gd[at]]                           # (n, 36), -1 where held
@@ -833,27 +846,24 @@ class DamagedFacets(FacetLaminates):
                 self.change[np.ix_(s, s)] += dk[i][np.ix_(on, on)]
                 np.add.at(right, s, unbalanced[i][on])
             small = np.eye(len(self.touched)) + self.change @ self.inverse[self.touched]
-            small = lu_factor(small)
-            self.x[self.free] += self.inverse @ lu_solve(small, right)
-            y = np.zeros((self.big.shape[0], 2))                    # one round of refinement against the new stiffness
-            y[:len(self.free)] = (np.stack([self.load, self.heat()], axis=1) - self.times(self.x))[self.free]
-            y[:len(self.free)] -= self.tie.T @ self.multiplier
-            y = self.lu(y)
-            fix = lu_solve(small, self.change @ y[self.touched])
-            self.x[self.free] += y[:len(self.free)] - self.inverse @ fix
+            self.x[self.free] += self.inverse @ np.linalg.solve(small, right)
         after = self.x[self.gd[at]]
         # the free energy 1/2 x.K x - x.(F + h) + c/2 falls by (x1.dK x2 - (x1 + x2).dh + dc) / 2, d = old - new
-        quad = -0.5 * np.einsum("tik,tij,tjl->kl", before, dk, after)
-        lin = 0.5 * np.einsum("tik,ti->k", before + after, dh)
-        con = -0.5 * float(dc.sum())
-        return lambda level: float(level ** 2 * quad[0, 0] + level * (quad[0, 1] + quad[1, 0] + lin[0]) + quad[1, 1]
-                                   + lin[1] + con)
+        # (released); the facets themselves take the same with x2 = x1, at fixed strain (dissipated)
+        def energy(second, change):
+            quad = -0.5 * np.einsum("tik,tij,tjl->kl", before, change, second)
+            lin = 0.5 * np.einsum("tik,ti->k", before + second, dh)
+            con = -0.5 * float(dc.sum())
+            return lambda level: float(level ** 2 * quad[0, 0] + level * (quad[0, 1] + quad[1, 0] + lin[0])
+                                       + quad[1, 1] + lin[1] + con)
+
+        return energy(after, dk), energy(before, plies)
 
     def strains(self):
-        """((e, k), (e, k)) of the mechanical and the thermal response at the centroids, in material axes."""
-        local = np.einsum("tai,tik->tak", self.map, self.x[self.gd])
-        both = [np.einsum("tai,tik->tak", self.operator, local[:, cut]) for cut in (slice(15, 27), slice(3, 15))]
-        return tuple(tuple(v[..., k] for v in both) for k in range(2))
+        """((e, k), (e, k)) (T, 3, 3) of the mechanical and the thermal response, in material axes, at the three points
+        of MID_RULE (equal weights, exact for the square of these linear strains)."""
+        at = (self.strain[:, :, :6].reshape(len(self.gd), 18, 36) @ self.x[self.gd]).reshape(-1, 3, 6, 2)
+        return tuple((at[..., :3, k], at[..., 3:, k]) for k in range(2))
 
 
 def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_factor=5.0 / 6.0, gauge_pressure=None,
