@@ -540,6 +540,7 @@ def _non_newtonian_flow():
     mesh = rectangle_mesh(1.0, 1.0, 2, 2)
     law = Carreau(zero_shear_viscosity=1.0, infinite_shear_viscosity=0.0, time_constant=1.0, flow_behavior_index=0.5)
     return solve_non_newtonian_flow, dict(mesh=mesh, viscosity_model=law, mass_density=0.0,
+                                          prescribed_velocity={"left": (0.0, 0.0)},     # without a wall: no steady flow
                                           traction={"right": (1.0, 0.0)}, body_force_density=(0.0, 0.0))
 
 
