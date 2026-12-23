@@ -2235,7 +2235,9 @@ PLATE_OUTPUT_ONLY = {"moment_per_width": "N", "transverse_shear_strain": "1", "e
 DESIGN_AMENDMENTS = {"time": TIME + ("day",)}
 # simcase's em.electrostatic_actuation2d documents: the surface displacement over the gap (a document key and a result) and the
 # force on the electrode (a result).
-ACTUATION_MENUS = {"travel": ("1",), "electric_force_per_depth": ("N/m", "N/mm", "kN/m")}
+ACTUATION_MENUS = {"travel": ("1",), "electric_force_per_depth": ("N/m", "N/mm", "kN/m"),
+                   # galerkin.electrostatic_actuation3d
+                   "initial_stress": ("Pa", "kPa", "MPa", "GPa")}
 
 # The registry addition of the 2D semiconductor small-signal AC analysis (all outputs).
 SMALL_SIGNAL_MENUS = {"corner_frequency": ("Hz", "kHz", "MHz", "GHz", "THz")}
@@ -3452,7 +3454,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # the radial estimate of galerkin.lithium_ion adds radial_voltage_error_estimate and
     # radial_concentration_error_estimate (results): 1010 and 1340 until then.
     assert units.quantity("radial_voltage_error_estimate").places == ("result",)
-    assert len(units._ENTRIES) == 1012 and len(names) == 1342
+    # initial_stress of galerkin.electrostatic_actuation3d: 794 and 1070 until then.
+    assert units.quantity("initial_stress").places == ("api",) and units.quantity("initial_stress").rank == ("tensor",)
+    assert len(units._ENTRIES) == 1013 and len(names) == 1343
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
