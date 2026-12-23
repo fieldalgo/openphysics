@@ -32,6 +32,12 @@ COLDEST_GAS = 60.0
 #: 8 eta alpha_inf / (sigma phi Lambda^2), 1 for round pores: a warning outside. The Cuenca foam of the tests has 1.5 and the 24 sets
 #: identified for the foams of FOAM 02 have 0.05 to 2.8; a resistivity or a length in the wrong unit moves it by 1000 or more.
 SHAPE_RANGE = (0.03, 30.0)
+#: the Prandtl number of the gas: a warning outside. Gases have 0.6 to 1.1 and mixtures of light and heavy noble gases down to 0.2;
+#: a conductivity in mW/(m K) or a heat capacity in kJ/(kg K) moves it by 1000.
+PRANDTL_RANGE = (0.1, 3.0)
+#: thermal over viscous static permeability, k0' sigma / eta, 1 for round pores: a warning outside. The FOAM 02 sets have 0.46 to 35,
+#: and 0.14 to 580 where k0' is left to the thermal length; k0' or that length in the wrong unit moves it by 1e6 or more.
+PERMEABILITY_RANGE = (0.05, 1e4)
 #: relative difference between the gas a material was made with and the solver's above which a 2D solve warns
 GAS_TOLERANCE = 1e-2
 #: |k| h of an element in a porous region, k the material's wavenumber, above which a solve warns: linear, quadratic
@@ -132,6 +138,20 @@ class JohnsonChampouxAllard(_Porous):
             warnings.warn("8 dynamic_viscosity tortuosity / (airflow_resistivity porosity viscous_characteristic_length^2) = "
                           f"{shape:.3g}, 1 for round pores and 0.05 to 3 for measured foams: check the units (Pa s/m^2, m, Pa s)",
                           PorousMaterialWarning, stacklevel=2)
+        prandtl = self.dynamic_viscosity * self.specific_heat_capacity / self.thermal_conductivity
+        if not PRANDTL_RANGE[0] <= prandtl <= PRANDTL_RANGE[1]:
+            warnings.warn(f"dynamic_viscosity specific_heat_capacity / thermal_conductivity = {prandtl:.3g}, 0.6 to 1.1 for gases: check "
+                          "the units (Pa s, J/(kg K), W/(m K))", PorousMaterialWarning, stacklevel=2)
+        ratio = self._thermal_permeability() * self.airflow_resistivity / self.dynamic_viscosity
+        if not PERMEABILITY_RANGE[0] <= ratio <= PERMEABILITY_RANGE[1]:
+            own = self.static_thermal_permeability is not None
+            warnings.warn(("static_thermal_permeability" if own else "porosity thermal_characteristic_length^2 / 8") + f" is {ratio:.3g} "
+                          "times dynamic_viscosity / airflow_resistivity, 1 for round pores and 0.1 to 600 for measured foams: check the "
+                          f"units ({'m^2' if own else 'm'}, Pa s/m^2)", PorousMaterialWarning, stacklevel=2)
+
+    def _thermal_permeability(self):
+        given = self.static_thermal_permeability
+        return self.porosity * self.thermal_characteristic_length ** 2 / 8 if given is None else given
 
     def effective_fluid(self, *, frequency, mass_density, speed_of_sound):
         """(density in kg/m^3, bulk modulus in Pa), complex, per unit of total volume, in a gas of ``mass_density``
@@ -144,9 +164,7 @@ class JohnsonChampouxAllard(_Porous):
             raise ValueError(f"speed_of_sound, specific_heat_capacity and ambient_temperature give a ratio of specific heats of "
                              f"{gamma:.3g}, which no gas has: the pores have to hold a gas")
         prandtl = eta * self.specific_heat_capacity / self.thermal_conductivity
-        heat = self.static_thermal_permeability
-        heat = phi * self.thermal_characteristic_length ** 2 / 8 if heat is None else heat
-        turn = self.tortuosity
+        heat, turn = self._thermal_permeability(), self.tortuosity
         root = np.sqrt(1 - 4j * turn ** 2 * eta * rho0 * w / (sigma * self.viscous_characteristic_length * phi) ** 2)
         density = (rho0 * turn + 1j * phi * sigma / w * root) / phi
         root = np.sqrt(1 - 4j * heat ** 2 * prandtl * rho0 * w / (eta * phi ** 2 * self.thermal_characteristic_length ** 2))
