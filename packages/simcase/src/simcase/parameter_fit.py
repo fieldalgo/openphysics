@@ -114,6 +114,11 @@ REPEATED_ROWS = "W-FIT-REPEATED-ROWS"
 MAX_REASON = 200
 #: the curve name of the current form (model and data) in a simcase-fit-v2 result
 DATA_CURVE = "data"
+#: the code of a fit that strict ends at a run with an unacknowledged warning
+STRICT_CODE = "E-FIT-STRICT"
+#: a document fit's words on what its interval leaves out
+INTERVAL_NOTE = ("the interval counts the data's noise only; mesh and time-step error are not in it; fit again on a "
+                 "finer mesh (and with a smaller time step) and compare")
 
 _SPEC_KEYS = {"model", "parameters", "data", "level", "absolute_sigma", "jacobian", "starts", "max_evaluations",
               "tolerance", "max_nodes", "curves", "left_out"}
@@ -1136,6 +1141,12 @@ class _Model:
         #: {point key: the same, as tested at a fitted point} (amendment 3a), and the Jacobians taken there
         self.final_linear: dict = {}
         self.final_jacobians: dict = {}
+        #: (code, path) -> the warning of a document run: its message, acknowledgement and the runs that gave it
+        self.run_warnings: dict = {}
+        #: (curve index, its own scaled parameters) -> the (code, path) keys of that run's warnings
+        self.warnings_of: dict = {}
+        #: end the fit at a run that gives an unacknowledged warning (``fit``'s ``strict``)
+        self.strict = False
 
     @property
     def data_scale(self) -> float:
@@ -1288,6 +1299,36 @@ class _Model:
                     raise _Stop("run_failed", f"run {record['index']} failed: {record['error']}")
                 record["cost"] = float(0.5 * r @ r) * cv.data_scale ** 2
                 self.runs_of[(cv.index, sub)] = (model, r, left)
+                if cv.function is None:
+                    self._warnings(cv, sub, value, record["index"])
+
+    def _warnings(self, cv, sub, summary: dict, index: int) -> None:
+        """Record the warnings of a document run; under strict, end the fit at the first unacknowledged one."""
+        keys = []
+        for d in summary.get("diagnostics") or []:
+            if not isinstance(d, dict) or d.get("severity") != "warning" or not isinstance(d.get("code"), str):
+                continue
+            key = (d["code"], str(d.get("path") or ""))
+            if key not in keys:
+                keys.append(key)
+            entry = self.run_warnings.setdefault(key, {"code": key[0], "path": key[1], "message": str(d.get("message")),
+                                                       "acknowledged": d.get("acknowledged"), "runs": 0})
+            entry["runs"] += 1
+            if self.strict and d.get("acknowledged") is None:
+                raise FitError(key[1] or "data", f"run {index}"
+                               + (f" (curve {cv.name!r})" if len(self.curves) > 1 else "")
+                               + f" gives the unacknowledged warning {key[0]} at {key[1]}: {d.get('message')}; "
+                               "acknowledge it with accept in the document, or fit without strict", STRICT_CODE)
+        self.warnings_of[(cv.index, sub)] = keys
+
+    def warnings_list(self, x) -> list:
+        """The run warnings, sorted by code and path, each marked whether a run at the point ``x`` gave it."""
+        last = set()
+        if x is not None:
+            k = self.key(x)
+            for cv in self.curves:
+                last.update(self.warnings_of.get((cv.index, cv.sub(k)), []))
+        return [dict(self.run_warnings[key], last_run=key in last) for key in sorted(self.run_warnings)]
 
     def curve_runs(self, pairs: list) -> list:
         """(model values, residuals) of each (curve, scaled point): only that curve runs, new runs together."""
@@ -2095,6 +2136,18 @@ class FitResult:
     warnings: list = field(default_factory=list)
     #: (v2, several curves) each document curve's fitted document, in curve order (None for a callable)
     documents: list = field(default_factory=list, repr=False)
+    #: each warning of the document runs: {code, path, message, acknowledged, runs, last_run} (amendment 5)
+    run_warnings: list = field(default_factory=list)
+    #: INTERVAL_NOTE for a document model, else None
+    interval_note: str | None = None
+
+    def unacknowledged(self) -> list:
+        """The codes of the last run's unacknowledged warnings, each once, in order."""
+        out = []
+        for w in self.run_warnings:
+            if w["last_run"] and w["acknowledged"] is None and w["code"] not in out:
+                out.append(w["code"])
+        return out
 
     @property
     def converged(self) -> bool:
@@ -2108,7 +2161,8 @@ class FitResult:
                 "residuals": self.residuals, "cost": self.cost, "level": self.level, "sigma": self.sigma,
                 "dof": self.dof, "scale": self.scale, "quantile": self.quantile, "jacobian": self.jacobian,
                 "identifiability": self.identifiability, "goodness_of_fit": self.goodness_of_fit,
-                "interval_warning": self.interval_warning, "starts": self.starts, "evaluations": self.evaluations,
+                "interval_warning": self.interval_warning, "interval_note": self.interval_note,
+                "run_warnings": self.run_warnings, "starts": self.starts, "evaluations": self.evaluations,
                 "history": self.history, "timings": self.timings}
         if self.format == FORMAT_V2:
             out["format"] = FORMAT_V2
@@ -2134,6 +2188,12 @@ class FitResult:
         lines = [f"fit {self.status} after {self.evaluations} run(s): {self.message}",
                  f"  finite differences: {j['scheme']}, step {j['step']:.3g} of each parameter's range "
                  f"({j['rule']}; output noise {j['output_noise']:.3g} from {j['noise_source']})"]
+        for w in self.run_warnings:
+            said = "unacknowledged" if w["acknowledged"] is None else f"acknowledged: {w['acknowledged']}"
+            lines.append(f"  run warning {w['code']} at {w['path']} ({said}), in {w['runs']} of {self.evaluations} "
+                         f"run(s){', the last run included' if w['last_run'] else ', not in the last run'}: "
+                         f"{w['message']}")
+        beside = self.unacknowledged()
         for p in self.parameters:
             if p["value"] is None:
                 continue
@@ -2143,6 +2203,8 @@ class FitResult:
                 line += f" ± {p['standard_error']:.3g} (standard error)"
             if p["interval"] is not None:
                 line += f", {self.level:.0%} interval [{p['interval'][0]:.10g}, {p['interval'][1]:.10g}]"
+            if beside:
+                line += f" (unacknowledged in the last run: {', '.join(beside)})"
             if p["flags"]:
                 line += f"; {'; '.join(p['flags'])}"
             lines.append(line)
@@ -2164,6 +2226,8 @@ class FitResult:
                          f"step))")
         if self.interval_warning is not None:
             lines.append(f"  {self.interval_warning}")
+        if self.interval_note is not None:
+            lines.append(f"  {self.interval_note}")
         if self.conditional_on:
             lines.append(f"  the others' covariance is conditional on {', '.join(self.conditional_on)} held at the "
                          "fitted value")
@@ -2263,7 +2327,7 @@ def _prepare(spec, model, workers=None):
     return spec, curves, parameters, rows, settings, jac, max_nodes, warnings
 
 
-def fit(spec, model=None, workers=None, on_run=None) -> FitResult:
+def fit(spec, model=None, workers=None, on_run=None, strict=False) -> FitResult:
     """Fit the parameters ``spec`` describes to its data (a dict, or a JSON file whose ``model`` and data
     CSV are relative to it).
 
@@ -2274,11 +2338,16 @@ def fit(spec, model=None, workers=None, on_run=None) -> FitResult:
 
     ``workers``: None runs every point here; N runs each Jacobian's points (and every other run) in N
     worker processes (``simcase.run_points``), with the same result bit for bit as a serial run at one
-    BLAS thread. A callable model is evaluated here and takes no workers."""
+    BLAS thread. A callable model is evaluated here and takes no workers.
+
+    Every warning of a document run is in the result's ``run_warnings``. ``strict``: a run that gives a warning the
+    document does not acknowledge (``accept``) ends the fit with ``FitError`` (code ``E-FIT-STRICT``)."""
     import numpy as np
     from .optimization import OptimizationError, _starts
     from .points import check_workers
     began = time.perf_counter()
+    if not isinstance(strict, bool):
+        raise FitError("strict", f"strict is true or false; got {strict!r}")
     try:
         workers = check_workers(workers)
     except DocumentError as exc:
@@ -2295,6 +2364,7 @@ def fit(spec, model=None, workers=None, on_run=None) -> FitResult:
     m.spec_keys = set(spec)
     m.warnings = warnings
     m.on_run = on_run
+    m.strict = strict
     searches = []
     try:
         for i, u in enumerate(points):
@@ -2475,7 +2545,8 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
                      dict(jac), starts, m.runs, m.history,
                      {"total_seconds": total, "run_seconds": m.run_seconds}, document,
                      {} if unc is None else unc["identifiability"], None if unc is None else unc["goodness_of_fit"], warning,
-                     FORMAT_V2 if m.v2 else FORMAT, blocks, left_out, disagreeing, list(m.warnings), documents)
+                     FORMAT_V2 if m.v2 else FORMAT, blocks, left_out, disagreeing, list(m.warnings), documents,
+                     m.warnings_list(x), INTERVAL_NOTE if any(cv.function is None for cv in m.curves) else None)
 
 
 # -- the public helpers of a fit's checks and differences (the Studio page uses only these) -----------------

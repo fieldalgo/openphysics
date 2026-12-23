@@ -195,6 +195,8 @@ J를 최적점에서 SI 매개변수에 대한 r의 야코비안, 행 m개, 매�
 | `jacobian` | `scheme`, `step`, `output_noise`, `noise_source`, `rule` |
 | `identifiability` | `ratio`(단위 열 야코비안의 s_min / s_max), `threshold`, `output_noise`, `step`, `factor`, `floor` |
 | `interval_warning` | 매개변수가 범위 끝에 있으면 위 문장, 아니면 `None`(구간이 있는 각 항목에도) |
+| `interval_note` | 문서 모델이면 "the interval counts the data's noise only; mesh and time-step error are not in it; fit again on a finer mesh (and with a smaller time step) and compare"(구간은 데이터의 잡음만 셈; 격자와 시간 걸음 오차는 들어 있지 않음; 더 고운 격자(와 더 작은 시간 걸음)로 다시 맞추어 비교할 것), 호출 가능 객체면 `None` |
+| `run_warnings` | 문서 실행의 경고를 코드와 경로마다 한 번씩: `code`, `path`, `message`, `acknowledged`(문서의 `accept` 이유, 없으면 `None`), `runs`(그 경고를 낸 실행 수), `last_run`(보고한 최적점의 실행이 냈는지); 코드, 다음 경로 순 |
 | `goodness_of_fit` | `dof`, `chi_square`, `reduced_chi_square`, `probability`(σ 있음) 또는 `residual_standard_deviation`(σ 없음) |
 | `starts`, `evaluations`, `history`, `timings` | 모든 시작; 실행 수; 모든 실행(축척한 점, SI 값, 비용, 상태); 초 |
 
@@ -219,6 +221,19 @@ J를 최적점에서 SI 매개변수에 대한 r의 야코비안, 행 m개, 매�
   `combine(f0, values)`와 한쪽 차분 표시.
 - `fit_read(summary, result)`: 실행 요약에서 데이터 행의 `(value, unit)`.
 - `fit(..., on_run=f)`: 문서 실행마다 `f(point, summary)`(실패한 실행은 `summary`가 `None`).
+- `fit(..., strict=True)`: 문서가 인정하지 않은 경고를 낸 실행을 거부합니다(아래).
+
+**실행의 경고.** 문서 실행의 경고(값이 타당 범위를 벗어남 `W-MAGNITUDE`, 광학적으로 얇은 매질의 P1 복사
+`W-RADIATION-THIN`, 그 밖의 모든 `W-` 코드)는 버리지 않습니다. 모두 `run_warnings`에 있습니다. 보고는 유한 차분
+줄 다음에 그것을 나열하고, 매개변수마다의 줄은 구간 뒤에 마지막 실행의 인정되지 않은 코드를 적습니다:
+"(unacknowledged in the last run: W-MAGNITUDE)". 문서가 `accept`로 인정한 경고는 이유와 함께 나열하고 구간 옆에는
+적지 않습니다. `fit(..., strict=True)`는 인정되지 않은 경고를 낸 첫 실행에서 `FitError`(코드 `E-FIT-STRICT`, 경고의
+경로)로 맞춤을 끝내고, 그 뒤 실행은 시작하지 않습니다.
+
+**구간이 빼는 것.** 구간은 최적점에서 선형화한 모델로 옮긴 데이터 잡음입니다. 문서 모델의 이산화 오차는 들어
+있지 않습니다. ν 0.495인 평면 변형 외팔보를 1 mm P1 격자로 맞추면 참값 10 MPa에 대해 E = 7.06 [6.99, 7.13] MPa가
+나옵니다(요소가 잠김). 결과의 `interval_note`가 그렇게 말하고, 더 고운 격자로 다시 맞추면 값이 얼마나 움직이는지
+보입니다.
 
 ## 여러 곡선
 
