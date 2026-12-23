@@ -15,6 +15,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 
+import numpy as np
+
 from .corner_exponents import Exponent, elastic_exponent, heat_exponent
 
 #: a field r^L counts as unbounded from here on: 1 - L at least this
@@ -34,6 +36,16 @@ class ListedPoint:
     exponent: float | None
     logarithm: bool = False
     sectors: tuple = ()
+
+    def distance(self, points):
+        """From each of the points (N, 2)."""
+        return np.sqrt(((np.asarray(points, dtype=float) - self.position) ** 2).sum(axis=-1))
+
+    def where(self, place) -> str:
+        return place(self.position)
+
+    def named(self, place) -> str:
+        return f"{self.place} {place(self.position)}"
 
     def summary(self) -> dict:
         return {"position": {"values": list(self.position), "unit": "m"}, "place": self.place, "strength": self.strength,

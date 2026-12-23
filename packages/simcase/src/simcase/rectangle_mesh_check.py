@@ -144,6 +144,7 @@ class Meshes:
     next_grid: object
     next_text: object
     next_at: object = lambda edge: None
+    listed_as: str = "listed_points"
 
     def place(self, position) -> str:
         scale = {"m": 1.0, "cm": 1e-2, "mm": 1e-3, "um": 1e-6, "nm": 1e-9}.get(self.unit)
@@ -229,7 +230,7 @@ class FieldCheck:
         if len(parts) > 1 or self.change is not None:
             text += f" (the {percent(CHANGE_LIMIT)} limit is for the largest change)"
         near = [q for q in self.listed if q.strength == "strong" and q.exponent is not None and q.exponent < 0.5]
-        near = "; near " + " and ".join(m.place(q.position) for q in near[:3]) + " the error can be more than twice this change" \
+        near = "; near " + " and ".join(q.where(m.place) for q in near[:3]) + " the error can be more than twice this change" \
             if near else ""
         if not self.large:
             return (f"{text}: that speaks for the {' and the '.join(found)} on the {m.own}"
@@ -280,7 +281,7 @@ class FieldCheck:
         names = {peaks.STRESS: "von_mises_stress_peak", peaks.FLUX: "heat_flux_peak"}
         for q in self.peaks:
             out[names[q.quantity]] = q.summary(self._own, CHANGE_LIMIT)
-        out["listed_points"] = [q.summary() for q in self.listed]
+        out[self.meshes.listed_as] = [q.summary() for q in self.listed]
         not_judged = {"heat_rate_change": self.heat_rate_change, "reaction_force_change": self.force_change,
                       **({} if self.crack is None else {"crack_tip_change": self.crack})}
         not_judged = {k: v for k, v in not_judged.items() if v is not None}
