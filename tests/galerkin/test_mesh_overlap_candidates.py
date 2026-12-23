@@ -252,3 +252,46 @@ def test_g3_graded_annulus_query_is_local(check, monkeypatch):
     assert returned, "the centroid query was not observed"
     assert sum(returned) <= 50*len(triangles)
     print(f"{check}: M={len(triangles)} returned={sum(returned)} in {len(returned)} queries")
+
+
+def _corners(nodes, triangle_nodes):
+    return np.asarray(nodes, dtype=float)[np.asarray(triangle_nodes)]
+
+
+@pytest.mark.parametrize("block", [7, 4096])
+@pytest.mark.parametrize("name", MESHES)
+def test_streamed_pairs_are_the_strict_pairs_with_overlapping_boxes(name, block):
+    # The mesh check tests its pairs block by block (_close_pairs): each strict pair whose boxes overlap, once.
+    nodes, t = MESHES[name]()
+    centers, radii = _discs(nodes, t)
+    q = _corners(nodes, t)
+    low, high = q.min(axis=1), q.max(axis=1)
+    listed = [(int(i), int(k)) for lo, hi in triangles._close_pairs(q, centers, radii, block) for i, k in zip(lo, hi)]
+    assert len(set(listed)) == len(listed)
+    expected = {(i, k) for i, k in _brute_force(centers, radii)
+                if np.all(low[i] < high[k]) and np.all(low[k] < high[i])}
+    assert set(listed) == expected
+
+
+def _every_pair_overlaps(q, centers, radii):
+    """The check before the streamed pairs: the same test on every strict pair, boxes not looked at."""
+    for i, k in sorted(_brute_force(centers, radii)):
+        a, b = q[i]-centers[i], q[k]-centers[i]
+        edges = np.concatenate([np.roll(a, -1, axis=0)-a, np.roll(b, -1, axis=0)-b])
+        axes = np.stack([-edges[:, 1], edges[:, 0]], axis=1)/np.linalg.norm(edges, axis=1)[:, None]
+        pa, pb = a @ axes.T, b @ axes.T
+        gap = np.minimum(pa.max(axis=0), pb.max(axis=0))-np.maximum(pa.min(axis=0), pb.min(axis=0))
+        if np.all(gap > 1e-12*max(radii[i], radii[k])):
+            return True
+    return False
+
+
+def test_the_verdict_is_that_of_every_strict_pair():
+    rng, verdicts = np.random.default_rng(11), []
+    for trial in range(300):
+        q = rng.normal(size=(4, 1, 2))*rng.choice([0.7, 2.0, 4.0]) + rng.normal(size=(4, 3, 2))*[1.0, rng.choice([1.0, 0.02])]
+        centers = q.mean(axis=1)
+        radii = np.linalg.norm(q-centers[:, None], axis=2).max(axis=1)
+        verdicts.append(triangles._interiors_overlap(q, centers, radii, block=int(rng.integers(1, 6))))
+        assert verdicts[-1] == _every_pair_overlaps(q, centers, radii), trial
+    assert 50 < sum(verdicts) < 250

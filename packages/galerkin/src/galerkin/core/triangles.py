@@ -108,14 +108,43 @@ def overlap_candidates(centers, radii, block=4096):
         yield int(i), hi[bounds[i]:bounds[i+1]]
 
 
-def _interiors_overlap(q, centers, radii, chunk=1 << 16):
+def _close_pairs(q, centers, radii, block):
+    """Yield arrays (lo, hi), lo < hi: once each, every pair whose interiors may overlap.
+
+    A pair closer than r_i + r_k <= 2*max(r_i, r_k) is found from its larger triangle
+    (``overlap_pairs``) and kept from that side only, the higher index deciding between
+    equal radii, so no list of all pairs is needed to drop repeats. A pair with disjoint
+    or touching coordinate boxes is left out: its interiors cannot overlap. In a mesh of
+    flat cells those are most of the pairs.
+    """
+    count = len(centers)
+    tree = cKDTree(centers)
+    low, high = q.min(axis=1), q.max(axis=1)
+    for start in range(0, count, block):
+        stop = min(start+block, count)
+        found = tree.query_ball_point(centers[start:stop], 2*radii[start:stop]*(1+1e-12))
+        sizes = np.fromiter(map(len, found), dtype=np.intp, count=stop-start)
+        rows = np.repeat(np.arange(start, stop, dtype=np.int64), sizes)
+        cols = np.fromiter(itertools.chain.from_iterable(found), dtype=np.int64, count=len(rows))
+        del found
+        a, b = radii[rows], radii[cols]
+        keep = (a > b) | ((a == b) & (rows > cols))
+        for d in range(2):
+            keep &= (low[rows, d] < high[cols, d]) & (low[cols, d] < high[rows, d])
+        rows, cols = rows[keep], cols[keep]
+        lo, hi = np.minimum(rows, cols), np.maximum(rows, cols)
+        keep = np.linalg.norm(centers[hi]-centers[lo], axis=1) < radii[hi]+radii[lo]
+        yield lo[keep], hi[keep]
+
+
+def _interiors_overlap(q, centers, radii, block=4096):
     """Whether any two triangles' interiors overlap: a separating-axis test on every candidate pair.
 
-    A pair (i, k) is kept when the centroid distance is below r_i + r_k, then the
+    A pair (i, k) of ``_close_pairs`` is kept when the centroid distance is below r_i + r_k, then the
     six edge normals of both triangles, taken relative to centroid i, are tried
     as separating axes; the interiors overlap when the projections overlap on
-    every axis by more than 1e-12 of the larger radius. The pairs are processed
-    in chunks so memory stays a few MB whatever the mesh size.
+    every axis by more than 1e-12 of the larger radius. The pairs are found
+    and tested block by block, so memory follows the block, not the mesh.
 
     The x and y coordinates are kept in separate contiguous arrays and every
     projection is ``x*a_x + y*a_y``, the same two products and one sum as a
@@ -123,13 +152,9 @@ def _interiors_overlap(q, centers, radii, chunk=1 << 16):
     pairwise: exact operations, so the overlaps are those of a stacked
     ``einsum`` and ``max``/``min`` over the vertex axis, several times faster.
     """
-    lo, hi = overlap_pairs(centers, radii)
-    keep = np.linalg.norm(centers[hi]-centers[lo], axis=1) < radii[hi]+radii[lo]
-    lo, hi = lo[keep], hi[keep]
     qx, qy = np.ascontiguousarray(q[..., 0]), np.ascontiguousarray(q[..., 1])
     cx, cy = centers[:, 0], centers[:, 1]
-    for start in range(0, len(lo), chunk):
-        i, k = lo[start:start+chunk], hi[start:start+chunk]
+    for i, k in _close_pairs(q, centers, radii, block):
         here = qx[i]-cx[i][:, None], qy[i]-cy[i][:, None]
         other = qx[k]-cx[i][:, None], qy[k]-cy[i][:, None]
         # Edge e runs from vertex e to e+1; its normal (-dy, dx) is an axis.
