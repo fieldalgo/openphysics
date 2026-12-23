@@ -111,6 +111,22 @@ def test_a_short_run_is_not_refused_for_its_steps(duration):
     assert np.max(np.abs(run(1e-6, duration) - run(1.0, 1.0))) <= 1e-9
 
 
+@pytest.mark.parametrize("start, duration, bound, mode", [
+    (1.0, 1e-10, 1e-5, "adaptive"), (-1.0, 1e-10, 1e-5, "adaptive"), (1e6, 1.0, 1e-9, "adaptive"), (1e8, 1.0, 1e-7, "fixed")])
+def test_a_run_that_starts_late_is_the_run_that_starts_at_zero(start, duration, bound, mode):
+    """Its steps are far below the rounding of the time itself; the bound is that of its duration, end minus start. A source
+    that is switched on halfway needs the times of the data too: with fixed steps it was read on the wrong side, 4.7e-2 off."""
+    def run(start):
+        half = start + 0.5 * duration
+        result = st.solve_species_transport(
+            rectangle_mesh(1e-6, 0.5e-6, 8, 4), species=[one(d=1e-14 / duration)], time=start + duration*np.linspace(0, 1, 9 if mode == "fixed" else 2),
+            time_stepping=mode, prescribed_concentration={"left": {"A": 1.0}}, initial_concentration={"A": 0.0}, breakpoint_times=[half],
+            species_source_density={"A": lambda points, t: np.full(points.shape[:-1], (t > half) / duration)})
+        assert result.states[-1] is not None and result.time[-1] == start + duration
+        return result.states[-1].concentration["A"]
+    assert np.max(np.abs(run(start) - run(0.0))) <= bound
+
+
 def test_slow_chemistry_and_a_large_inert_species_still_find_the_physical_root():
     """A + B -> 2B with k = 5e-7 m^3/(mol s), D = 1e-12 m^2/s on a 10 mm x 2 mm strip (0.5 mm cells; the same
     Damkoehler number k L^2 / D = 50 as above), inlet A 1, B 0.01, beside an inert N held at 1000 mol/m^3. The restart
