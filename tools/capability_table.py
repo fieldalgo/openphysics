@@ -175,7 +175,7 @@ ROWS: tuple[Row, ...] = (
     Row("em", "Magnetostatics", "정자기", ("magnetostatics",), ("em.magnetostatics2d",),
         "2D, axisymmetric", "steady", "linear; nonlinear B-H", G + "magnetostatics.md#validation"),
     Row("em", "Magnetostatics and eddy currents", "정자기와 와전류", ("magnetostatics3d", "eddy_current3d"),
-        ("em.magnetostatics3d", "em.eddy_current3d"), "3D", "steady, frequency", "linear; nonlinear B-H (static)",
+        ("em.magnetostatics3d", "em.eddy_current3d", "em.moving_conductor3d"), "3D", "steady, frequency", "linear; nonlinear B-H (static)",
         S + "em_magnetic3d.md#validation"),
     Row("em", "Eddy currents and series impedance", "와전류와 직렬 임피던스", ("eddy_current",), (),
         "2D", "frequency", "linear", G + "eddy_current.md#validation"),
