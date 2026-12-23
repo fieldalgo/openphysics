@@ -266,3 +266,31 @@ def test_a_rollback_with_the_contact_step_cap_on_restores_the_contact_state():
         assert abs(run[key]/fixed[key] - 1) <= 2e-2, (key, run[key], fixed[key])
     # the cube sticks at this penalty: friction does rounding-level work in both runs
     assert abs(run["friction"] - fixed["friction"]) <= 1e-9*fixed["contact_energy"], (run, fixed)
+
+
+def _rotation(rng):
+    q = rng.standard_normal(4)
+    a, b, c, d = q/np.linalg.norm(q)
+    return np.array([[a*a + b*b - c*c - d*d, 2*(b*c - a*d), 2*(b*d + a*c)],
+                     [2*(b*c + a*d), a*a - b*b + c*c - d*d, 2*(c*d - a*b)],
+                     [2*(b*d - a*c), 2*(c*d + a*b), a*a - b*b - c*c + d*d]])
+
+
+def test_a_face_resting_exactly_on_a_rotated_plane_is_accepted():
+    # review: a cube whose face z0 lies on a rotated plane was refused for a penetration of rounding size
+    # (39 of 50 orientations, "deepest" 8.67e-19 m); gaps of rounding size are now taken as contact
+    rng = np.random.default_rng(11)
+    for _ in range(50):
+        R = _rotation(rng)
+        mesh = box_mesh(0.1, 0.1, 0.1, 2, 2, 2)
+        mesh.nodes[:] = mesh.nodes @ R.T + np.array([0.3, -0.2, 0.7])
+        wall = ed.RigidPlane3D(mesh.nodes[0].copy(), R[:, 2].copy())
+        r = ed.solve_explicit_dynamics_3d(mesh, **_kwargs(time=[0.0, 1e-4], contact={"z0": wall}))
+        assert r.minimum_gap[0] > -1e-15
+
+
+def test_a_real_initial_penetration_is_still_refused_with_its_depth():
+    mesh = box_mesh(0.1, 0.1, 0.1, 2, 2, 2)
+    wall = ed.RigidPlane3D([0.0, 0.0, 1e-6], [0.0, 0.0, 1.0])
+    with pytest.raises(ValueError, match=r"penetrates a rigid surface .* deepest by 1e-06 m"):
+        ed.solve_explicit_dynamics_3d(mesh, **_kwargs(contact={"z0": wall}))

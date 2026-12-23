@@ -751,11 +751,19 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             gap0, _ = touch.geometry(u.reshape(-1, 3), shift)
         except _CenterReached as exc:
             raise ValueError(f"contact node {exc.node} is at the centre of a rigid sphere") from None
-        inside = np.flatnonzero(gap0 < 0)
+        # a node placed exactly on a surface can have a gap of rounding size below zero (a rotated plane):
+        # gaps above -64 eps times the size of the coordinates are taken as contact, not refused
+        x0 = mesh.nodes + u.reshape(-1, 3)
+        rounding = 64*np.finfo(float).eps*max(float(np.max(np.abs(x0))), float(np.ptp(x0, axis=0).max()),
+                                              float(np.max(np.abs(touch.origin))),
+                                              max([s.radius for s in touch.surfaces if isinstance(s, RigidSphere3D)],
+                                                  default=0.0))
+        inside = np.flatnonzero(gap0 < -rounding)
         if inside.size:
             shown = ", ".join(str(int(k)) for k in np.unique(touch.node[inside])[:10])
-            raise ValueError(f"the initial state penetrates a rigid surface at contact node(s) {shown}: start with "
-                             "every contact node on or outside its surfaces")
+            raise ValueError(f"the initial state penetrates a rigid surface at contact node(s) {shown}, deepest by "
+                             f"{-float(np.min(gap0)):.3g} m (rounding level {rounding:.3g} m): start with every "
+                             "contact node on or outside its surfaces")
         stick = np.zeros((len(touch.node), 3))
         pair_force = np.zeros((len(touch.node), 3))
         omega_c = float(np.sqrt(touch.extra))
