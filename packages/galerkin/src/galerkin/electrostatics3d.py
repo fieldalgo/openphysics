@@ -162,25 +162,27 @@ class ElectrostaticFactor3D:
     """
 
     def __init__(self):
-        self._mesh = self._eps_r = None
-        self._shared = {}
+        #: the solves' own storage (mesh, permittivity, geometry, stiffness, factors); not for callers
+        self.storage = {}
 
     @property
     def factorizations(self) -> int:
         """The number of factors held."""
-        return sum(len(entry[3]) for entry in self._shared.get("factors", {}).values())
+        return sum(len(entry[3]) for entry in self.storage.get("factors", {}).values())
 
-    def _take(self, mesh, eps_r):
-        """The dict ``_solve`` shares, filled with this mesh's geometry at the first call."""
-        if self._mesh is None:
-            self._shared["geometry"] = _mesh(mesh)
-            self._mesh, self._eps_r = mesh, eps_r.copy()
-        elif mesh is not self._mesh:
-            raise ValueError("shared_factor holds the factor of another mesh; use one ElectrostaticFactor3D per mesh")
-        elif eps_r.dtype != self._eps_r.dtype or not np.array_equal(eps_r, self._eps_r):
-            raise ValueError("shared_factor holds the factor of another relative_permittivity; use one "
-                             "ElectrostaticFactor3D per permittivity")
-        return self._shared
+
+def _claim(storage, mesh, eps_r):
+    """``storage`` of an ElectrostaticFactor3D, given this mesh's geometry at the first call; ValueError when it
+    belongs to another mesh or permittivity."""
+    if "mesh" not in storage:
+        storage["geometry"] = _mesh(mesh)
+        storage["mesh"], storage["eps_r"] = mesh, eps_r.copy()
+    elif mesh is not storage["mesh"]:
+        raise ValueError("shared_factor holds the factor of another mesh; use one ElectrostaticFactor3D per mesh")
+    elif eps_r.dtype != storage["eps_r"].dtype or not np.array_equal(eps_r, storage["eps_r"]):
+        raise ValueError("shared_factor holds the factor of another relative_permittivity; use one "
+                         "ElectrostaticFactor3D per permittivity")
+    return storage
 
 
 def _shared_for(shared_factor, mesh, relative_permittivity):
@@ -193,7 +195,7 @@ def _shared_for(shared_factor, mesh, relative_permittivity):
     if not isinstance(mesh, Mesh3D):
         raise TypeError("the 3D electrostatic solve takes a galerkin.Mesh3D (use from_mesher)")
     eps_r = _permittivity(mesh, relative_permittivity)
-    return shared_factor._take(mesh, eps_r), eps_r
+    return _claim(shared_factor.storage, mesh, eps_r), eps_r
 
 
 def _refuse_text(*values):
