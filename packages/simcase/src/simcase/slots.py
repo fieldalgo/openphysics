@@ -487,12 +487,12 @@ def _materials() -> list[dict]:
     return out
 
 
-#: the plate and shell types, which read the ply strengths beside an ``orthotropic`` record
-ORTHOTROPIC_PLY_TYPES = ["mechanics.plate2d", "mechanics.shell3d"]
+#: the plate, shell and laminate damage types, which read the ply strengths beside an ``orthotropic`` record
+ORTHOTROPIC_PLY_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.laminate_damage2d"]
 
 #: the physics types that read a material's ``orthotropic`` record: the plies of plates and shells, and 3D solids
-ORTHOTROPIC_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.elasticity3d", "mechanics.thermoelastic3d",
-                     "mechanics.hygrothermal3d"]
+ORTHOTROPIC_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.laminate_damage2d", "mechanics.elasticity3d",
+                     "mechanics.thermoelastic3d", "mechanics.hygrothermal3d"]
 
 
 def orthotropic_slots(m: str) -> list[dict]:
@@ -500,8 +500,9 @@ def orthotropic_slots(m: str) -> list[dict]:
     gives [E1, E2], nu12, [G12, G13, G23] and optional [alpha1, alpha2]; a 3D solid gives three values of each
     (nu12, nu13, nu23 for Poisson's ratio). The kind checks the counts."""
     return [_obj(m, read_types=ORTHOTROPIC_TYPES,
-                 unread_message="orthotropic is read by mechanics.plate2d, mechanics.shell3d, mechanics.elasticity3d, "
-                                "mechanics.thermoelastic3d and mechanics.hygrothermal3d only; give the properties the physics reads"),
+                 unread_message="orthotropic is read by mechanics.plate2d, mechanics.shell3d, mechanics.laminate_damage2d, "
+                                "mechanics.elasticity3d, mechanics.thermoelastic3d and mechanics.hygrothermal3d only; give the "
+                                "properties the physics reads"),
             _q(f"{m}.youngs_modulus", "youngs_modulus", ("SL",), required=True),
             _q(f"{m}.poisson_ratio", "orthotropic_poisson_ratio", ("BD", "SL"), required=True),
             _q(f"{m}.shear_modulus", "shear_modulus", ("SL",), required=True),
