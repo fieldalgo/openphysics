@@ -31,7 +31,7 @@ from .hyperelasticity3d import (MooneyRivlin, NeoHookean, Ogden, mooney_rivlin_s
 from .mesh3d import Mesh3D
 
 __all__ = ["ExplicitDynamics3DResult", "ExplicitDynamicsError", "RigidPlane3D", "RigidSphere3D",
-           "solve_explicit_dynamics_3d"]
+           "contact_step_cap", "solve_explicit_dynamics_3d"]
 
 #: largest supported Poisson ratio (linear tetrahedra lock volumetrically as nu -> 0.5)
 MAX_POISSON_RATIO = 0.45
@@ -39,6 +39,8 @@ MAX_POISSON_RATIO = 0.45
 ESTIMATE_INTERVAL = 20
 #: rollbacks allowed in a row when the step used exceeded a later estimate
 ROLLBACK_LIMIT = 8
+#: the default largest omega_c dt of the contact penalty springs (contact_step_limit)
+DEFAULT_CONTACT_STEP_LIMIT = 0.5
 _CHUNK = 4096
 #: elements per batch of the screened stable-step search
 _SCREEN = 1024
@@ -210,6 +212,19 @@ class _CenterReached(Exception):
     def __init__(self, node):
         super().__init__(node)
         self.node = node
+
+
+def contact_step_cap(omega0_squared, contact_penalty_factor, pairs_per_node,
+                     contact_step_limit=DEFAULT_CONTACT_STEP_LIMIT):
+    """``(omega_c, cap)`` of the contact step cap: omega_c^2 = kappa omega_0^2 max_a p_a, the contact springs' term
+    of the stable-step bound (omega_0^2 the element bound at the initial state, 1/s^2; p_a the declared pairs of
+    node a), and cap = contact_step_limit / omega_c (s), the largest step the solve takes while contact is declared.
+    The cap is infinite when contact_step_limit is None or no node has a pair; omega_c is NaN without pairs."""
+    if not pairs_per_node:
+        return float("nan"), float("inf")
+    omega_c = float(np.sqrt(float(contact_penalty_factor)*float(omega0_squared)*int(pairs_per_node)))
+    cap = float("inf") if contact_step_limit is None else float(contact_step_limit)/omega_c
+    return omega_c, cap
 
 
 class _Contact:
@@ -742,6 +757,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     omega_c = np.nan
     contact_cap = np.inf
     if contact is not None:
+        body_estimate = estimate
         touch = _Contact(mesh, body, contact, float(contact_penalty_factor), (2.0/estimate)**2,
                          [k//3 for k in list(pd) + list(pv)])
         extra = touch.extra
@@ -758,9 +774,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                              "every contact node on or outside its surfaces")
         stick = np.zeros((len(touch.node), 3))
         pair_force = np.zeros((len(touch.node), 3))
-        omega_c = float(np.sqrt(touch.extra))
-        if contact_step_limit is not None:
-            contact_cap = float(contact_step_limit)/omega_c
+        omega_c, contact_cap = contact_step_cap((2.0/body_estimate)**2, contact_penalty_factor, touch.multiplicity,
+                                                contact_step_limit)
         f_c = np.zeros(3*n)
         contact_energy = 0.0
         min_gap = float(np.min(gap0))
