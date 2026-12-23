@@ -919,8 +919,7 @@ class Heat3DRuns:
             raise Refused(400, "frames: a steady run has no study times")
         out = {"result": run_kinds.for_document(run.doc).record, "run": run.id, "document": run.doc, "document_sha256": run.values["document_sha256"],
                "values": run.values, "mesh": run.values["mesh"], "maps": maps}
-        run_warnings.add(out, run_warnings.of_diagnostics(run.result.summary["diagnostics"]) if transient
-                         else run_warnings.of(run.result))
+        run_warnings.add(out, run_warnings.of(run.result))
         if transient:
             chosen = self._frames(run, frames) if maps == "kept" else []
             out["frames"] = chosen

@@ -22,8 +22,12 @@ KEYS = ("code", "path", "message", "acknowledged")
 
 def of(result, document=None) -> list:
     """Every warning of ``result.doc`` (of ``document`` for a result that does not hold its document), in order;
-    ``acknowledged`` is the document's ``accept`` reason or None."""
+    ``acknowledged`` is the document's ``accept`` reason or None. A run held after a solve in a process of its own has
+    neither: its engine summary lists them."""
     doc = getattr(result, "doc", document)
+    summary = getattr(result, "summary", None)
+    if doc is None and isinstance(summary, dict):
+        return of_diagnostics(summary["diagnostics"])
     return of_diagnostics(d.as_dict() for d in getattr(doc, "diagnostics", ()))
 
 
