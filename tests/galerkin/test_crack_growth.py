@@ -4,11 +4,13 @@
 
 Criteria registered before the results (docs/packages/galerkin/crack_growth.md, "Validation").
 """
+import warnings
+
 import numpy as np
 import pytest
 from scipy.integrate import solve_ivp
 
-from galerkin.crack_growth import crack_growth_life
+from galerkin.crack_growth import CrackGrowthScaleWarning, crack_growth_life
 
 MPA = 1e6                          # K_ref = 1 MPa m^(1/2), so the growth rate is the usual coefficient C
 C = 5e-12                          # m per cycle at K_ref
@@ -148,3 +150,60 @@ def test_passes_beyond_the_end_are_refused():
     life = _life(A, K, [0.0, 1.0], 3.0)
     with pytest.raises(ValueError, match="load_repeats"):
         life.crack_length_after(load_repeats=1.01 * life.repeats_to_end)
+
+
+def _warned(**change):
+    """The life of a right input with ``change``, and the texts of its scale warnings."""
+    arguments = dict(crack_length=A, stress_intensity_factor=K, load_factor=[0.0, 1.0], reference_growth_rate=C,
+                     reference_stress_intensity_range=MPA, paris_exponent=3.0)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        life = crack_growth_life(**{**arguments, **change})
+    assert all(w.category is CrackGrowthScaleWarning and w.filename == __file__ for w in caught) and len(caught) <= 1
+    return life, "".join(str(w.message) for w in caught)
+
+
+TH, KC = "threshold_stress_intensity_range", "fracture_toughness"
+
+
+@pytest.mark.parametrize("change, words", [
+    ({"stress_intensity_factor": K / MPA, TH: 2e6}, "threshold 2e+06"),                        # said "arrested", inf
+    ({"stress_intensity_factor": K / MPA, KC: 60e6}, "toughness 6e+07"),
+    ({"stress_intensity_factor": K / MPA}, "reference_stress_intensity_range 1e+06"),
+    ({"stress_intensity_factor": K / MPA, "reference_stress_intensity_range": 1.0, "reference_growth_rate": C * 1e-18},
+     "one cycle grows"),
+    ({TH: 2.0}, "threshold 2"), ({KC: 60.0}, "toughness 60"),
+    ({"reference_stress_intensity_range": 1.0}, "one cycle grows")])
+def test_a_value_in_another_unit_is_told(change, words):
+    """The first-user check of 2026-12-23: K in MPa m^(1/2) gave an endless life without a word."""
+    text = _warned(**change)[1]
+    assert words in text and "1 MPa m^(1/2) is 1e6" in text
+
+
+@pytest.mark.parametrize("change", [
+    {}, {TH: 2e6, KC: 60e6}, {TH: 40e6}, {KC: 8e6}, {"load_factor": [-1.0, 0.0], TH: 2e6},
+    {"stress_intensity_factor": K / 100e6, "load_factor": [0.0, 100e6], TH: 2e6, KC: 60e6},         # a table per 1 Pa
+    {"reference_stress_intensity_range": 1.0, "reference_growth_rate": C * 1e-18},                  # C for Pa m^(1/2)
+    {"stress_intensity_factor": K / MPA, TH: 2.0, KC: 60.0, "reference_stress_intensity_range": 1.0}])  # all alike
+def test_right_inputs_are_not_doubted(change):
+    assert _warned(**change)[1] == ""
+
+
+@pytest.mark.parametrize("name, factor", [(TH, 1e3), (TH, 1e-3), (KC, 1e3), (KC, 1e-3)])
+def test_the_bounds_of_the_scale_check(name, factor):
+    """Just inside a factor of 1000 is silent and just outside warns."""
+    inside, outside = (1 / 1.001, 1.001) if factor > 1 else (1.001, 1 / 1.001)
+    assert _warned(**{name: K[-1] * factor * inside})[1] == "" != _warned(**{name: K[-1] * factor * outside})[1]
+
+
+@pytest.mark.parametrize("scale", [1e-9, 1e-3, 1.0, 1e3])
+def test_the_scale_check_has_no_scale_of_its_own(scale):
+    same = dict(crack_length=scale * A, reference_growth_rate=scale * C, stress_intensity_factor=scale ** 0.5 * K,
+                reference_stress_intensity_range=scale ** 0.5 * MPA)
+    assert _warned(**same, **{TH: scale ** 0.5 * 2e6})[1] == "" != _warned(**same, **{TH: scale ** 0.5 * 2.0})[1]
+    # growth of one cycle over the crack length: too slow at every length, or too fast at the first
+    rate = lambda f: {**same, "reference_growth_rate": f * scale * C}
+    slowest = 1e-16 / np.max(C * (K / MPA) ** 3 / A)
+    fastest = 1.0 / (C * (K[0] / MPA) ** 3 / A[0])
+    assert _warned(**rate(1.001 * slowest))[1] == "" != _warned(**rate(slowest / 1.001))[1]
+    assert _warned(**rate(fastest / 1.001))[1] == "" != _warned(**rate(1.001 * fastest))[1]
