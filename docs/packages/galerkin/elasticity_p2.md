@@ -9,8 +9,16 @@ circular boundaries isoparametric, with the same contract as
 `element_order=1` is the linear P1 solve and is unchanged bit for bit.
 
 ```python
+import numpy as np
 from galerkin.elasticity import solve_elasticity
+from galerkin.mesh import Mesh, rectangle_mesh
 
+grid = rectangle_mesh(1.0, np.pi/2, 4, 8)                  # bent into a quarter of a ring, radii 1 m and 2 m
+radius, angle = 1.0 + grid.nodes[:, 0], grid.nodes[:, 1]
+tags = {"inner": "left", "outer": "right", "bottom": "bottom", "left": "top"}
+mesh = Mesh(np.column_stack([radius*np.cos(angle), radius*np.sin(angle)]), grid.triangles,
+            {new: grid.boundary[old] for new, old in tags.items()},
+            {new: grid.boundary_edges[old] for new, old in tags.items()}, grid.regions, grid.region_names)
 result = solve_elasticity(
     mesh, youngs_modulus=200e9, poisson_ratio=0.3, plane="strain",
     prescribed_displacement={("bottom", 1): 0.0, ("left", 0): 0.0},   # (boundary tag, component)

@@ -9,7 +9,15 @@
 다른 문제입니다.
 
 ```python
+import numpy as np
+from galerkin import Mesh, rectangle_mesh
 from galerkin.axisymmetric_inductance import solve_axisymmetric_inductance
+
+base = rectangle_mesh(4e-3, 3e-3, 32, 24)                  # (r, z) 반평면, 단위 m
+r, z = base.nodes[base.triangles].mean(axis=1).T
+names = ["barrel", "gap", "return", "plate", "outside"]    # 배럴과 바깥 관을 위쪽 판이 잇는다
+regions = np.select([(z > 2.5e-3) | (r > 3.5e-3), z > 2e-3, r < 1e-3, r < 3e-3], [4, 3, 0, 1], default=2)
+mesh = Mesh(base.nodes, base.triangles, base.boundary, base.boundary_edges, regions, names)
 
 result = solve_axisymmetric_inductance(
     mesh, current=1.0, conductors=("barrel", "plate", "return"), enclosed_regions=("gap",),
