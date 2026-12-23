@@ -37,7 +37,7 @@ _BODY_WEIGHTS = np.repeat([-1 / 20, 1 / 5], [4, 6])
 _CHUNK = 256
 
 
-def _chunks(size):
+def chunks(size):
     for first in range(0, size, _CHUNK):
         yield slice(first, first + _CHUNK)
 
@@ -71,7 +71,7 @@ def assemble_blocks(mesh, blocks_of):
     rows = np.repeat(np.arange(mesh.num_nodes, dtype=np.int64), np.diff(pattern.indptr))
     keys = mesh.num_nodes * rows + pattern.indices
     data = np.zeros((len(keys), 3, 3))
-    for s in _chunks(len(tets)):
+    for s in chunks(len(tets)):
         blocks = blocks_of(s)
         indices = tets[s, :, None] * np.int64(mesh.num_nodes) + tets[s, None, :]
         np.add.at(data, np.searchsorted(keys, indices), blocks)
@@ -145,7 +145,7 @@ class QuadraticBulk:
     def thermal_load(self, thermal_strain):
         """Consistent thermal load in N from the exact cubic virtual-work integral."""
         force = np.zeros_like(self.mesh.nodes)
-        for s in _chunks(self.mesh.num_tets):
+        for s in chunks(self.mesh.num_tets):
             local_deriv = (thermal_strain[s] @ _THERMAL_WORK.reshape(10, 40)).reshape(-1, 10, 4)
             local_force = local_deriv @ self.gradients[s]
             local_force *= (self.pressure_per_strain[s] * self.volumes[s])[:, None, None]
@@ -162,7 +162,7 @@ class QuadraticBulk:
         internal = np.zeros_like(mesh.nodes)
         absolute = np.zeros_like(internal) if force_scale else None
         identity = np.eye(3)
-        for s in _chunks(mesh.num_tets):
+        for s in chunks(mesh.num_tets):
             nodes = mesh.tets[s]
             grad = _D3 @ self.gradients[s, None]
             u = displacement[nodes]
