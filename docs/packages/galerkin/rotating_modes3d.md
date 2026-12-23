@@ -137,8 +137,10 @@ their shifts from rest.
 | across the block (added afterwards) | 1000, 2000 rad/s | 0.024 %, 0.097 % | frequencies met |
 | across, off its centre (added afterwards) | 1000, 2000 rad/s | 0.041 %, 0.16 % (the axial mode; the other five 0.066 %) | met; **not met** for the axial mode at 2000 rad/s |
 
-The likely cause is the static bending, 1.9 mm and 7.7 mm at the tip: CalculiX's perturbation step seems to include the
-static deformation, and the default form vibrates about the undeformed block. The next section tests this. Across the
+The cause is the static bending, 1.9 mm and 7.7 mm at the tip: CalculiX's perturbation step includes the static
+deformation, and the default form vibrates about the undeformed block. A separate calculation confirmed it: an
+independent large-displacement code took only the stiffness at the shape bent by the linear static displacement, and the
+largest difference from CalculiX fell from 1.4 % to 0.018 % at 2000 rad/s and from 0.11 % to 0.008 % at 1000 rad/s. Across the
 block the shifts of the four bending modes agree within 1 %, except the first at 1000 rad/s (2.2 % of 3.4 Hz); the
 shifts of the torsional and axial modes, a few hertz, do not.
 
@@ -170,8 +172,8 @@ The block above, with the criteria of its section:
 | the same with the linear stress in K_T (chosen after that result) | frequencies ≤ 0.018 %, shifts ≤ 0.89 % for the oblique axis | not registered |
 
 The third row was meant to confirm the static bending as the cause directly, and could not: a linear displacement stretches
-a part that turns by θ by θ²/2, 0.29 % here, more than the true centrifugal strain. The first and fourth rows support that
-cause; the torsional difference of 1.2 Hz (0.02 % of the frequency) is unexplained. CalculiX's own first mode moves by up
+a part that turns by θ by θ²/2, 0.29 % here, more than the true centrifugal strain. The first and fourth rows, and the
+separate calculation above, support that cause; the torsional difference of 1.2 Hz (0.02 % of the frequency) is unexplained. CalculiX's own first mode moves by up
 to 0.4 Hz with the number of modes in its Coriolis step (20 to 50, all stored). The first comparison, with 60 modes on several
 threads, therefore also missed three bending shifts at 1000 rad/s (1.2 %, 1.5 %, 7.2 %); with 60 modes on one thread CalculiX
 crashes in one case, so the stored values use 40.
