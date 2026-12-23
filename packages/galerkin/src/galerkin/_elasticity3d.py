@@ -19,6 +19,7 @@ from ._elastic_interface3d import ElasticInterface, interface_geometry
 from ._elastic_patch3d import ElasticPatches
 from ._solid_section_field3d import SectionField, SectionSpace
 from ._public import refuse_text
+from ._rigid_parts import rank_by_parts
 from .assembly3d import assemble_mass_3d
 from .core.checks import finite_scalar, real_array, refuse_live
 from .core.quadrature import triangle_symmetric_rule
@@ -39,7 +40,6 @@ from ._tetra_materials import region_property
 
 CORRECTION_LIMIT = 1e-10
 REACH_LIMIT = 3.5
-_PART_RANK_TOLERANCE = 1e-9
 # One int64 key per sorted face, (a N + b) N + c, while N**3 fits (the key of mesh3d's face tables).
 _KEY_LIMIT = 2 ** 63
 
@@ -317,9 +317,7 @@ def check_parts_held(mesh, fixed, merged, labels, body_of):
             for part_id in np.unique(where[:, 0]):
                 chosen = where[:, 0] == part_id
                 rows = _modes((nodes[held_nodes[mine][chosen]] - centres[part_id]) / scale, held_axes[mine][chosen])
-                block = np.zeros((min(len(rows), 6), 6 * count))
-                block[:, 6 * part_id:6 * part_id + 6] = np.linalg.qr(rows, mode="r")[:6]
-                blocks.append(block)
+                blocks.append(((int(part_id),), np.linalg.qr(rows, mode="r")[:6]))
         pairs = np.unique(triples[:, :2], axis=0)
         ident, first, size = np.unique(pairs[:, 0], return_index=True, return_counts=True)
         representative = np.empty(int(identity.max()) + 1, dtype=int)
@@ -329,12 +327,9 @@ def check_parts_held(mesh, fixed, merged, labels, body_of):
             p0 = pairs[start, 1]
             base = _modes(np.repeat(((point - centres[p0]) / scale)[None], 3, axis=0), np.arange(3))
             for q in pairs[start + 1:start + k, 1]:
-                row = np.zeros((3, 6 * count))
-                row[:, 6 * p0:6 * p0 + 6] = base
-                row[:, 6 * q:6 * q + 6] -= _modes(np.repeat(((point - centres[q]) / scale)[None], 3, axis=0),
-                                                   np.arange(3))
-                blocks.append(row)
-        rank = np.linalg.matrix_rank(np.vstack(blocks), tol=_PART_RANK_TOLERANCE) if blocks else 0
+                there = _modes(np.repeat(((point - centres[q]) / scale)[None], 3, axis=0), np.arange(3))
+                blocks.append(((int(p0), int(q)), np.hstack((base, -there))))
+        rank = rank_by_parts(blocks, count, 6)
         if rank < 6 * count:
             free = 6 * count - rank
             raise ValueError(f"component {component} has unconstrained rigid-body modes: {free} free "
@@ -396,6 +391,9 @@ def refuse_free_parts(mesh, fixed):
     try:
         check_constraints(mesh, fixed, None)
     except ValueError as exc:
+        if solid_components(mesh)[0] == 1:
+            raise ValueError(f"{exc}: prescribed_displacement does not hold the body against its six rigid "
+                             "motions") from None
         raise ValueError(f"{exc}: prescribed_displacement does not hold this separate part of the mesh; support "
                          "every separate part against its six rigid motions") from None
     parts, part_of = rigid_parts(mesh)

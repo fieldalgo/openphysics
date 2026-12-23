@@ -409,8 +409,10 @@ interface involves only the cells next to it, which is why leaving it out is not
 
 ## Limits
 
-- `solve_st_venant_kirchhoff_2d` refuses a mesh with a separate part of which no edge is held: it could be anywhere. The dynamic solver takes
-  one, which then moves freely.
+- `solve_st_venant_kirchhoff_2d` refuses a mesh with a separate part of which no edge is held: it could be anywhere. It also
+  refuses a part that meets the rest only at a point and that nothing else holds, unless an `initial_displacement` is given, whose stress may hold it.
+  The dynamic solver takes
+  both; such a part then moves freely.
 - By default the transient coupling uses Newmark's average-acceleration rule, which has no numerical damping. A
   transient started from rest then does not settle to a steady state. With `spectral_radius=0.8` and
   `consistent_start=True` it does (S above); `solve_fsi_steady_2d` gives the steady state directly.
