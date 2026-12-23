@@ -10,6 +10,7 @@ from . import _elasticity3d, _structural_eigen
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 from .core.checks import positive_integer
+from .slender_solid3d import warn_slender_solids
 
 __all__ = ["StructuralModes3DResult", "solve_structural_modes_3d"]
 
@@ -47,6 +48,7 @@ def solve_structural_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
     _, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
+    warn_slender_solids(mesh, prescribed_displacement)
     stiffness = _elasticity3d.stiffness_matrix(mesh, gradients, volumes, shear, lame)[free][:, free]
     mass = _elasticity3d.mass_matrix(mesh, density)[free][:, free]
 
