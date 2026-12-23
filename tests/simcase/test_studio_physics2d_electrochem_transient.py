@@ -31,6 +31,7 @@ import copy
 import os
 import re
 import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -41,14 +42,17 @@ sys.path.insert(0, str(HERE))
 
 import test_studio_physics2d_electrochem as E  # noqa: E402
 from simcase import Document, run  # noqa: E402
+from simcase.electrochemistry2d import NEXT_STEPS, RESTARTED_HALVES, RESTARTED_NEGATIVE  # noqa: E402
 from simcase.studio import physics2d_electrochem as A, physics2d_runs  # noqa: E402
 from test_electrochemistry_start_review import accelerating  # noqa: E402
 
 client = E.client          # the module's server
 page, route, f32, sha, six, solved_states = E.page, E.route, E.f32, E.sha, E._six, E.solved_states
-NEXT_FIRST = "Next step: take smaller first steps: put the first study time closer to 0"
-NEXT_ROUNDING = ("Next step: measure the potentials from a nearby level (an equilibrium potential and its collector "
-                 "lowered together), or ask for a larger current")
+#: the kind's next step of each stop reason, taken from the kind (not retyped)
+NEXT_HALVES, NEXT_NEGATIVE, NEXT_ROUNDING = (NEXT_STEPS[k]
+                                             for k in ("step-halving", "negative-concentration", "rounding"))
+#: the kind's words of a refused restart, after the first attempt's bracket
+SAID_HALVES, SAID_NEGATIVE = (w.split("{first}); ", 1)[1].strip() for w in (RESTARTED_HALVES, RESTARTED_NEGATIVE))
 
 
 def shipped():
@@ -61,6 +65,23 @@ def far():
 
 def stiff():
     return E._two_electrodes("3.9 V", "3.6 V", "1e6 S/m", True)
+
+
+def a2():
+    """The step-halving study's A2 case: the accelerating cell at U - 0.4 V over [0, 0.001, 10 s]: the 1 ms first step
+    is not checked, the 10 s second step is (longer than twice the first)."""
+    doc = accelerating(0.0, collector=-0.4, total=1.0)
+    doc["study"]["time"]["values"] = [0, 0.001, 10.0]
+    return doc
+
+
+def peak_at_first():
+    """Review E1 (post hoc): case 3's 5 s first step, then 199 steps of 1 s: 201 instants, more than the 101 whose
+    fields the record keeps. c(M) is largest at instant 1 (the first step converged to the anodic state; the steps
+    after it return), the instant the evenly spaced choice of 101 left out."""
+    doc = accelerating(0.0, collector=-0.4, total=5.0)
+    doc["study"]["time"]["values"] = [0.0, 5.0] + [5.0 + k for k in range(1, 200)]
+    return doc
 
 
 def long_run():
@@ -263,6 +284,7 @@ def test_n2_the_long_run_keeps_rows_at_every_time_and_fields_at_101(client):
     _doc, _status, record, result = solved(client, "7 long run")
     kept = record["steps"]["fields_at"]
     assert kept == A.kept_of(200, 101) and len(record["time"]["values"]) == 200
+    assert len(kept) == 101 and kept[:2] == [0, 1] and kept[-1] == 199    # the start, the first solved and the last
     assert len(record["steps"]["boundary_rows"]) == len(record["steps"]["values"]) == len(record["steps"]["balance"]) == 200
     dropped = next(k for k in range(200) if k not in kept)
     _check_dropped(record, dropped, 101, 200)
@@ -298,16 +320,46 @@ def test_n2_fields_kept_at_fewer_instants_under_a_lowered_bound(client, monkeypa
     monkeypatch.setattr(physics2d_runs, "RECORD_BYTES", A.record_bytes(*args, 3))
     rec = {"result": physics2d_runs.RECORD, "run": "p2d-test", "adapter": A.ID, "kind": "electrochemistry.tertiary2d",
            "document": shipped(), "seconds": 0.0, **A.record(result), "result_sha256": A.digests(result)}
-    assert rec["steps"]["fields_at"] == [0, 2, 4] and len(rec["steps"]["fields"]["electric_potential"]) == 3
+    assert rec["steps"]["fields_at"] == [0, 1, 4] and len(rec["steps"]["fields"]["electric_potential"]) == 3
     assert len(physics2d_runs.text_of(rec)) <= A.record_bytes(*args, 3)
     assert page({"action": "check", "record": rec}) == {"ok": True}
     check_n1(shipped(), {"status": "done"}, rec, result)
-    _check_dropped(rec, 1, 3, 5)
+    _check_dropped(rec, 2, 3, 5)
     monkeypatch.setattr(physics2d_runs, "RECORD_BYTES", A.record_bytes(*args, 1) - 1)
     doc = Document.from_dict(shipped())
     doc.validate()
     refusal = A.bound(doc, A.mesh(doc))
     assert refusal["code"] == "E-MESH-COUNT" and refusal["path"] == "study.time" and "one instant's fields" in refusal["detail"]
+
+
+def test_e1_the_first_solved_instant_is_kept_and_the_range_over_the_kept_instants_reaches_its_peak():
+    """Review E1 (post hoc): 201 instants, 101 kept. c(M) is largest at instant 1, which the evenly spaced choice
+    (every second instant) left out, so the colour range over the kept instants stopped short of it. The record keeps
+    instants 0, 1 and 200 now, the range reaches the largest value of the run, and its line says "over the 101 kept
+    instants". Built from simcase.run's result, as the lowered-bound test is (the route gives the same record: N1)."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        result = run(Document.from_dict(peak_at_first()), verbose=False)
+    rec = {"result": physics2d_runs.RECORD, "run": "p2d-test", "adapter": A.ID, "kind": "electrochemistry.tertiary2d",
+           "document": peak_at_first(), "seconds": 0.0, **A.record(result), "result_sha256": A.digests(result)}
+    kept = rec["steps"]["fields_at"]
+    assert len(rec["time"]["values"]) == 201 and len(kept) == 101 and kept[:2] == [0, 1] and kept[-1] == 200
+    c = np.asarray(result.arrays()["concentration"])[:, result.summary()["species"].index("M"), :].astype(np.float32)
+    peaks = c.max(axis=1)
+    assert int(np.argmax(peaks)) == 1                                   # the run's largest c(M) is at instant 1
+    old = [round(i * 200 / 100) for i in range(101)]                    # the choice before: every second instant
+    assert 1 not in old and float(peaks[old].max()) < float(peaks[1])
+    bars = {b["name"]: b for b in page({"action": "tables", "record": rec, "instant": 200})["bars"]}
+    m = bars["concentration_M"]
+    assert m["max"] == float(peaks[1]) and m["min"] == float(c[kept].min())
+    assert m["rangeNote"] == f"Colour range over the 101 kept instants: {six(m['min'])} to {six(m['max'])} mol/m³"
+    # c(M)'s peak differs from the old range's top in the seventh digit; P's least value and φ's largest, both at
+    # instant 1 too, are far off it (measured: P -0.008404 against -0.005210 mol/m³, φ 7.68 against 0.311 mV)
+    p = np.asarray(result.arrays()["concentration"])[:, result.summary()["species"].index("P"), :].astype(np.float32)
+    assert int(np.argmin(p.min(axis=1))) == 1 and bars["concentration_P"]["min"] == float(p[1].min())
+    assert float(p[old].min()) - float(p[1].min()) > 0.3 * abs(float(p[1].min()))    # the old range missed 38% of it
+    phi = np.asarray(result.arrays()["electric_potential"], dtype=np.float64)[1:].astype(np.float32)
+    assert bars["electric_potential"]["max"] == float(phi.max()) == float(phi[0].max())
 
 
 def _values_at(record, k):
@@ -323,6 +375,7 @@ def test_e2_the_far_cell_shows_its_restart_with_the_first_attempt_and_its_halvin
     first = dict(every[1]["values"])
     assert first["First time step"] == A.RESTARTED_NOTE + "; the first attempt: Factor is exactly singular"
     assert first["First step checked against two half steps"] == "yes"
+    assert s["halved_steps"] == [1] and first[A.JUDGED_ROW] == "step 1 (to t = 0.25 s)"
     for k in (2, 3):
         later = dict(every[k]["values"])
         assert "First time step" not in later and "First step checked against two half steps" not in later
@@ -334,6 +387,7 @@ def test_e2_the_shipped_run_shows_no_restart_and_no_halving(client):
     assert s["first_step_restarted"] is False and s["first_step_halved"] is False
     first = _values_at(record, 1)
     assert "First time step" not in first and first["First step checked against two half steps"] == "no"
+    assert first[A.JUDGED_ROW] == "none" and s["halved_steps"] == []
 
 
 def test_e2_the_rounding_floor_rows_per_row_and_per_porous_electrode(client):
@@ -355,7 +409,35 @@ def test_e2_a_summary_without_the_first_step_keys_shows_the_page_as_before():
     rows = A._values(state, {"distribution": "secondary", "first_step_restarted": True, "first_attempt": "",
                              "first_step_halved": False}, {"porous_electrodes": {}}, [], "9 nodes", first=True)
     assert rows[len(plain):] == [["First time step", A.RESTARTED_NOTE, None],
-                                 ["First step checked against two half steps", "no", None]]
+                                 ["First step checked against two half steps", "no", None],
+                                 [A.RULE_ROW, A.JUDGING_RULE, None]]
+    listed = A._values(state, {"distribution": "secondary", "first_step_halved": True, "halved_steps": [1, 3],
+                               "steps": [{"time": {"value": t, "unit": "s"}} for t in (0.5, 1.0, 3.0)]},
+                       {"porous_electrodes": {}}, [], "9 nodes", first=True)
+    assert listed[len(plain):] == [["First step checked against two half steps", "yes", None],
+                                   [A.JUDGED_ROW, "step 1 (to t = 0.5 s), step 3 (to t = 3 s)", None],
+                                   [A.RULE_ROW, A.JUDGING_RULE, None]]
+
+
+def test_e2_the_judging_rule_is_the_engines():
+    """The rule beside the first step's rows names the engine's two constants as they are (HALVING_FALL = 0.5: "half";
+    HALVING_GROWTH = 2: "twice")."""
+    import galerkin.electrochemistry as ec
+    assert (ec.HALVING_FALL, ec.HALVING_GROWTH) == (0.5, 2.0)
+    assert "more than half of its largest initial value" in A.JUDGING_RULE
+    assert "longer than twice the reference step" in A.JUDGING_RULE and "exactly twice is not checked" in A.JUDGING_RULE
+    assert A.JUDGING_RULE.endswith("a step with more than one solution among them is not detected")
+
+
+def test_e2_the_page_lists_the_checked_steps_a2(client):
+    """A2 through the route: the summary's halved_steps is [2], and t1's values list step 2 (to t = 10 s) beside the
+    first step's rows; the first step itself was not checked."""
+    status, record, _ = route(client, a2())
+    assert status["status"] == "done", status
+    first = _values_at(record, 1)
+    assert first["First step checked against two half steps"] == "no"
+    assert first[A.JUDGED_ROW] == "step 2 (to t = 10 s)" and first[A.RULE_ROW] == A.JUDGING_RULE
+    assert A.JUDGED_ROW not in _values_at(record, 2)
 
 
 # --------------------------------------------------------------------------- W, E3
@@ -380,11 +462,12 @@ def test_w_the_restart_note_at_the_physics_entry_and_at_its_state(client):
 
 
 def test_w_the_halves_disagree_at_the_porous_electrode(client):
-    doc, _status, record, _result = solved(client, "3 accelerating, 5 s")
+    doc, _status, record, result = solved(client, "3 accelerating, 5 s")
     w = _warning(record, "W-STEP-HALVES-DISAGREE")
     assert w["path"] == "physics.cell.porous_electrodes.electrode" and w["instant"] == 1
     assert _row(doc, w["path"]) == "porous_electrode.electrode"
-    assert w["message"].endswith("the step may have several solutions; take smaller steps")
+    (found,) = [d for d in result.doc.diagnostics if d.code == "W-STEP-HALVES-DISAGREE"]
+    assert w["message"] == found.message                               # the kind's words, as simcase.run gives them
     assert "W-STEP-HALVES-DISAGREE" in [x["code"] for x in page({"action": "every", "record": record})[1]["here"]]
 
 
@@ -430,16 +513,13 @@ def _refused(client, doc, reason_words, next_step, monkeypatch=None, stop=None):
 
 def test_r_a_restarted_step_its_halves_do_not_reproduce_is_refused(client):
     """Case 3: the accelerating cell at U - 0.4 V, one 10 s step: "step-halving"."""
-    _refused(client, accelerating(0.0, collector=-0.4, total=10.0),
-             "from the zero-overpotential start it converged to a state that the same interval in two half steps does "
-             "not reproduce, which is refused", NEXT_FIRST)
+    _refused(client, accelerating(0.0, collector=-0.4, total=10.0), SAID_HALVES, NEXT_HALVES)
 
 
 def test_r_case_5_is_refused_for_its_negative_concentration(client):
     """Case 5: the accelerating cell at U = 3.9 V, one 10 s step. Pinned: the reason is "negative-concentration" (the
     restart reaches P at -3.844 mol/m^3 before the halving check is asked)."""
-    error = _refused(client, accelerating(3.9), "from the zero-overpotential start it converged to a clearly negative "
-                                                "concentration, which is refused", NEXT_FIRST)
+    error = _refused(client, accelerating(3.9), SAID_NEGATIVE, NEXT_NEGATIVE)
     assert "the restarted first step reached a negative concentration of P (-3.844 mol/m^3)" in error["detail"]
     assert "half steps" not in error["detail"]
 
