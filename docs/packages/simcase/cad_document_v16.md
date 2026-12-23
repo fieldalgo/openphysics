@@ -158,7 +158,9 @@ From the listing's `tree`, with the user's choice "as an assembly":
 - each occurrence that is not `root`, and each `root` occurrence of a product that also occurs below a root,
   becomes one **instance** of its product's part definition, named after the
   occurrence's `name`, with `"source": {"file", "occurrence"}`, the assembly's file and the occurrence, then the
-  listing's `placement` (its translation in the document unit; no `placement` key for `{}`);
+  listing's `placement` (no `placement` key for `{}`), its translation converted from the listing's millimetres to
+  the document's unit by one division, without rounding: a 3 in placement that the listing composes in millimetres
+  can be written as 2.9999999999999996 (IA16), not 3. The screen may show fewer digits; the document keeps the number;
 - the own solids of a root product that occurs nowhere else, and the solids outside every product, go to one part
   definition named after the file without its extension (from its last dot), as placed imports (their own
   occurrence, without `unplaced`), with one instance at the identity, so that they stay where the file draws them;
@@ -248,7 +250,8 @@ definition that names it:
   a product inserted earlier in the new file shifts no instance. A kept instance takes the new file's placement
   where its own equals the old file's, and keeps its own otherwise, named in the notice (the coordinator's decision,
   QA1). "Equals" compares the instance's placement with the one the old file's text gives by section 4.2.1's rule,
-  not a stored flag, within the tolerances of section 12's cases: each translation component within 1e-9 of the
+  converted to the document's unit as the import converts it (above), not with a typed number and not a stored flag,
+  within the tolerances of section 12's cases: each translation component within 1e-9 of the
   model size (the diagonal of the assembly's placed bounding box) and each entry of the rotation matrix the two
   placements give within 1e-12. An instance moved and moved back, even by a turn that rounding leaves a few units in
   the last place off, counts as not moved. An instance
