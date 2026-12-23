@@ -933,3 +933,53 @@ def test_an_inlet_held_dof_by_dof_is_not_warned():
         traction={"z0": (0.0, 0.0, 0.0), "z1": (0.0, 0.0, 0.0)},
         prescribed_temperature={"x1": 300.0, **{int(d): 300.0 for d in dofs}}, inward_heat_flux={"x0": 26.0})
     assert not [w for w in result.warnings if w.startswith(INFLOW)], result.warnings
+
+
+# -- no warning from rounding: a rotated lid cube, a fluid at rest ----------------------------
+
+AIR_B = dict(rho=1.18, mu=1.85e-5, k=0.026, cp=1006.0, beta=1 / 300)
+
+
+def _air_b(mesh, ra, dT, gravity_direction=(0.0, 0.0, -1.0), **conditions):
+    a, L = AIR_B, 0.02
+    g = ra * (a["mu"] / a["rho"]) * (a["k"] / (a["rho"] * a["cp"])) / (a["beta"] * dT * L ** 3)
+    return solve_buoyant_flow_3d(
+        mesh, fluid_regions="fluid", mass_density=a["rho"], dynamic_viscosity=a["mu"], thermal_conductivity=a["k"],
+        volumetric_heat_capacity=a["rho"] * a["cp"], isobaric_expansion_coefficient=a["beta"],
+        gravitational_acceleration=tuple(g * np.asarray(gravity_direction, dtype=float)), **conditions)
+
+
+def test_a_rotated_lid_cube_takes_in_no_fluid():
+    # the walls of a rotated mesh carry round-off flows (1.4e-22 m^3/s through the lid before)
+    from scipy.spatial.transform import Rotation
+    L = 0.02
+    m = cases.cube(2, size=(L, L, L))
+    R = Rotation.from_euler("xyz", [0.4, -0.7, 1.1]).as_matrix()
+    mesh = Mesh3D(m.nodes @ R.T, m.tets, regions=m.regions, region_names=m.region_names,
+                  tagged_faces=dict(m.tagged_faces))
+
+    def lid(P):
+        X = P @ R
+        speed = 1e-2 * 16 * X[:, 0] * (L - X[:, 0]) * X[:, 1] * (L - X[:, 1]) / L ** 4
+        return speed[:, None] * R[:, 0][None, :]
+    velocity = {t: (0.0, 0.0, 0.0) for t in ALL if t != "z1"}
+    velocity["z1"] = lid
+    result = _air_b(mesh, 1e4, 10.0, -R[:, 2], reference_temperature=300.0, prescribed_velocity=velocity,
+                    prescribed_temperature={"x0": 310.0, "x1": 300.0})
+    assert not [w for w in result.warnings if w.startswith(INFLOW)], result.warnings
+
+
+def test_a_fluid_at_rest_off_its_reference_temperature_has_no_hydrostatic_warning():
+    # T - T_ref = 27 K everywhere: beta (T - T_ref) g is a uniform load that the pressure balances, |u| 8e-16
+    result = _air_b(cases.cube(2, size=(0.02, 0.02, 0.02)), 1e4, 10.0, reference_temperature=273.0,
+                    prescribed_velocity={t: (0.0, 0.0, 0.0) for t in ALL},
+                    prescribed_temperature={"z0": 300.0, "z1": 300.0})
+    assert result.warnings == (), result.warnings
+
+
+def test_a_uniform_temperature_has_no_plain_balance_warning():
+    # convection to 300 K only: the temperature range is 6e-14 K, its heat rates are round-off
+    result = _air_b(cases.cube(2, size=(0.02, 0.02, 0.02)), 1e4, 10.0, reference_temperature=300.0,
+                    prescribed_velocity={t: (0.0, 0.0, 0.0) for t in ALL}, convection={"z1": (5.0, 300.0)},
+                    heat_source_density=0.0)
+    assert result.warnings == (), result.warnings
