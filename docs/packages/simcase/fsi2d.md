@@ -68,8 +68,9 @@ It raises `W-FSI-INTERFACE-POWER` (see [the interface-power check](#the-interfac
   - a missing property is `E-PROPERTY-MISSING`; nothing is guessed.
 - **Fluid boundaries:** `prescribed_velocity {name: vector}`. In `fsi.transient2d` a component may be a time table,
   in the form of the [transient flow kinds](transient_flow.md). A point that two names hold takes the value of the
-  name written first. Every other fluid boundary is stress free (`I-DEFAULT-BOUNDARY`), and the interface is a
-  moving no-slip wall. `traction` is refused by name: the engines take none.
+  name written first. Every other fluid edge is stress free. The note (`I-DEFAULT-BOUNDARY`) is decided from the
+  meshed fluid edges that no prescribed velocity covers, so a side that only `prescribed_displacement` names, or that a
+  selection covers in part, is stated. The interface is a moving no-slip wall. `traction` is refused by name: the engines take none.
 - **Solid boundaries:** `prescribed_displacement {name: vector}`, constants. At least one is required, and every
   connected solid part needs one: a part that no prescribed displacement holds would float (`E-CONTRACT`). More than
   one part is accepted; the engine takes them as one system.

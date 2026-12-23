@@ -660,3 +660,23 @@ def test_g_determinism(steady, tmp_path):
            "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, check=True)
     assert out.stdout.strip().splitlines()[-1] == first
+
+
+# ----------------------------------------------------------------------------- review fixes
+
+def notes_of(data):
+    doc = Document.from_dict(data)
+    doc.validate()
+    fsi2d.build(doc)
+    return {d.path: d.message for d in doc.diagnostics if d.code == "I-DEFAULT-BOUNDARY"}
+
+
+def test_review_1_a_clamped_side_without_a_wall_velocity_is_stated():
+    """A side named only in prescribed_displacement holds its solid edges; its open fluid edges are stress-free and
+    the note says so (decided from the meshed edges, not from the names)."""
+    assert set(notes_of(flap())) == {"physics.fsi.traction.right"}
+    data = flap()
+    del data["physics"]["fsi"]["prescribed_velocity"]["bottom"]
+    notes = notes_of(data)
+    assert set(notes) == {"physics.fsi.traction.right", "physics.fsi.traction.bottom"}
+    assert "fluid edges" in notes["physics.fsi.traction.bottom"]
