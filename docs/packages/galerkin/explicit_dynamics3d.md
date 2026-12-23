@@ -709,8 +709,14 @@ The longest runs, P3 at 16 × 32 cells and P5 at R0/h = 8 and 12, run by hand wi
   c_0 = √(E/ρ), c_1 = √(E_t/ρ) with E_t = E H/(E + H), and the plateau σ_y + ρ c_1 (V − σ_y/(ρ c_0)) = 348.8 MPa.
   - Plateau −0.02, −0.87 and −0.85 %; c_e −1.3, −1.4 and −3.4 %; c_p +10.8, +16.3 and +15.0 %. Energy 1.4e-4 to
     2e-5 of K0.
-  - The plastic stations are 5 and 15 mm from the face, within 1.5 widths of it. Lateral inertia there likely keeps
-    the section from uniaxial stress; this was not measured. Reported, not bounded.
+  - **The plastic wave speed in a bar of finite width was not confirmed.** c_p is 11 to 16 % above c_1 and does
+    not approach it with refinement. The reasons it is thought to differ, neither of them measured:
+    - The plastic stations are 5 and 15 mm from the face, within 1.5 widths of it. There lateral inertia confines
+      the section, and the plastic speed of a confined section is far higher (4,635 m/s in uniaxial strain against
+      c_1 = 504 m/s), so a partly confined section runs faster than c_1.
+    - Only the length was refined; the section kept 2 × 2 cells, so the ladder does not converge the lateral
+      motion.
+  - Reported, not bounded.
 - Next: register the finite-strain solution as the reference of a later P4.
 
 **P5, measured.**
