@@ -7,6 +7,7 @@ default; the convergence tables are defined only when OPENPHYSICS_LAMINATED_PLAT
 clauses that were not met are recorded in the document with their numbers and are not asserted here.
 """
 import os
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -298,3 +299,18 @@ if FULL:
                                       membrane_supports=TAN)
             errs.append(_l2(m, r, _navier(angles, h, gauge_pressure=1.0)))
         assert np.log2(errs[0] / errs[1]) >= 1.8
+
+
+@pytest.mark.parametrize("contrast, film", [(20.0, 0.5), (1e6, 1e-3), (1e10, 1e-5), (1e12, 1e-6)])
+def test_a_stiff_thin_ply_on_a_soft_thick_one(contrast, film):
+    """D - B^2/A against exact arithmetic: it is up to a million times smaller than D here."""
+    for h in np.linspace(0.5, 1.5, 11):
+        t, e = (h * (1 - film), h * film), (2e11 / contrast, 2e11)
+        r = laminate_stiffness([IsotropicPly(thickness=a, youngs_modulus=b, poisson_ratio=0.0) for a, b in zip(t, e)])
+        a, b, d = (Fraction(float(m[0, 0])) for m in (r.extensional_stiffness, r.coupling_stiffness, r.bending_stiffness))
+        (t0, t1), (e0, e1) = (tuple(map(Fraction, q)) for q in (t, e))
+        lower, upper = -t1 / 2, t0 / 2                                         # middles of the plies
+        a_, b_ = e0 * t0 + e1 * t1, e0 * t0 * lower + e1 * t1 * upper
+        d_ = e0 * t0 * (lower ** 2 + t0 ** 2 / 12) + e1 * t1 * (upper ** 2 + t1 ** 2 / 12)
+        exact = d_ - b_ ** 2 / a_
+        assert abs((d - b ** 2 / a) / exact - 1) <= 1e-9
