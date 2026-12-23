@@ -1052,9 +1052,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # reduced model): 187 and 100 until then. W-NO-EFFECT of the same kind (an input or output that supports hold): 211 and 122.
     # reduced model): 187 and 100 until then. W-NO-EFFECT of the same kind (an input or output that supports hold): 189 and 102.
     # I-RESONANCES-UNCHECKED of the same kind (no damping): 212 and 23 until then.
-    assert len(codes) == 213
+    # W-LOAD-ABOVE-LIMIT, W-PATH-JUMP and W-YIELD-EXCEEDED of mechanics.frame_large_displacement3d (a limit point below
+    # the full load; a load-controlled step that jumped; an elastic fibre stress past yield): 137 and 61 until then.
+    assert len(codes) == 216
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 124
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 127
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1590,6 +1592,10 @@ SHELL_DOCUMENT_MENUS = {"material_axis": ("1",)}
 # The registry addition of simcase's mechanics.finite_strain_plasticity3d documents: the plastic metric Cp^-1 they
 # save (a result).
 FINITE_PLASTICITY_DOCUMENT_MENUS = {"inverse_plastic_right_cauchy_green": ("1",)}
+# The registry addition of simcase's mechanics.frame_large_displacement3d documents: the end forces and moments of
+# each member per state, and the load factor of each critical point (results).
+FRAME_LARGE_DISPLACEMENT_MENUS = {"end_force": ("mN", "N", "kN"), "end_moment": ("N mm", "N m"),
+                                  "critical_point_load_factor": ("1",)}
 #: galerkin.thin_film: the inputs of a liquid or gas film, and its outputs
 THIN_FILM_MENUS = {**dict.fromkeys(("pressure", "cavitation_pressure"), ("Pa", "kPa", "MPa", "bar", "psi")), "film_fraction": ("1",), "film_gap_rate": ("m/s",), "accommodation_coefficient": ("1",),
                    "mean_free_path": ("pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil")}
@@ -1936,11 +1942,10 @@ def test_r11_every_menu_equals_the_design_table():
               SHELL_SUPPORT_OUTPUT_ONLY,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
               EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, RICHARDS_MENUS, RICHARDS_DOCUMENT_MENUS,
-              RICHARDS_DOCUMENT_OUTPUT_ONLY, COMPRESSIBLE_FLOW_DOCUMENT_MENUS,
-              COMPRESSIBLE_FLOW_OUTPUT_ONLY, MOVING_CONDUCTOR3D_MENUS,
-              MOVING_CONDUCTOR3D_OUTPUT_ONLY, MHD_DUCT_MENUS, MHD_DUCT_OUTPUT_ONLY,
-              DUCT_HEAT_MENUS, DUCT_HEAT_OUTPUT_ONLY,
-              MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY, FLOW3D_LINEAR_OUTPUT_ONLY, STATE_SPACE_MENUS)
+              RICHARDS_DOCUMENT_OUTPUT_ONLY, COMPRESSIBLE_FLOW_DOCUMENT_MENUS, COMPRESSIBLE_FLOW_OUTPUT_ONLY,
+              MOVING_CONDUCTOR3D_MENUS, MOVING_CONDUCTOR3D_OUTPUT_ONLY, MHD_DUCT_MENUS, MHD_DUCT_OUTPUT_ONLY,
+              DUCT_HEAT_MENUS, DUCT_HEAT_OUTPUT_ONLY, MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY,
+              FLOW3D_LINEAR_OUTPUT_ONLY, STATE_SPACE_MENUS, FRAME_LARGE_DISPLACEMENT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1968,8 +1973,9 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRACTURE_ANGLE_MENUS,
                        **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
                        **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS, **RICHARDS_DOCUMENT_MENUS,
-                       **DESIGN_AMENDMENTS, **COMPRESSIBLE_FLOW_DOCUMENT_MENUS, **MOVING_CONDUCTOR3D_MENUS, **MHD_DUCT_MENUS, **MHD_FLOW_MENUS,
-                       **DUCT_HEAT_MENUS, **STATE_SPACE_MENUS}.items():
+                       **DESIGN_AMENDMENTS, **COMPRESSIBLE_FLOW_DOCUMENT_MENUS, **MOVING_CONDUCTOR3D_MENUS,
+                       **MHD_DUCT_MENUS, **MHD_FLOW_MENUS, **DUCT_HEAT_MENUS, **STATE_SPACE_MENUS,
+                       **FRAME_LARGE_DISPLACEMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -2769,7 +2775,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # modal_damping_ratio: 807 and 1065 until then.
     assert units.quantity("load_direction").places == ("document",)
     assert units.quantity("modal_damping_ratio").places == ("document", "api", "result")
-    assert len(units._ENTRIES) == 808 and len(names) == 1066
+    # simcase's mechanics.frame_large_displacement3d documents add end_force, end_moment and
+    # critical_point_load_factor (results): 745 and 997 until then.
+    for name in ("end_force", "end_moment", "critical_point_load_factor"):
+        assert units.quantity(name).places == ("result",), name
+    assert len(units._ENTRIES) == 811 and len(names) == 811
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

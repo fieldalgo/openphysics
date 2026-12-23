@@ -281,6 +281,10 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 `thermal.steady3d`의 `W-ENCLOSURE-BALANCE`, 선형 역학 형식의 `W-SMALL-STRAIN`, `mechanics.transient3d`의 `W-FEW-TIME-STEPS`, 3D 흐름 문서의 `W-CELLS-ACROSS`(메시가 막거나 거의 풀지 못하는 통로)도 등록부에
 있습니다.
 
+`mechanics.frame_large_displacement3d`도 `E-PATH-STOPPED`(멈춘 하중 경로, 수렴한 부분은 오류와 함께 남음)를 내며,
+`W-LOAD-ABOVE-LIMIT`(전체 하중 아래의 극한점), `W-PATH-JUMP`(다른 가지로 건너뛰었을 수 있는 하중 제어 단계),
+`W-YIELD-EXCEEDED`(재료의 항복 응력을 넘은 탄성 섬유 응력)를 더합니다: 코드 127개.
+
 **fix**는 닫힌 목록에서만 나옵니다: 복합 단위 안의 `degC`를 `K`로, 빠진 공백
 (`"2eV"` → `"2 eV"`, `"25℃"` → `"25 degC"`), `^` 없는 거듭제곱(`m2` → `m^2`), 무차원 물리량이나
 개수에 쓴 숫자만 담은 문자열(`"0.3"` → `0.3`), 정수로 쓰지 않은 정수 개수(`2.0` → `2`). 붙임 형태, 문자 별칭, 정식이 아닌
