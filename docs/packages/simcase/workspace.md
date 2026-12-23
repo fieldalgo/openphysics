@@ -417,7 +417,9 @@ For a version 6 document the inspector adds these sections under the face list. 
 - **What the mesh gave the conditions** (version 16 section 16). A round face is meshed as flat triangles inside it,
   so a heat flux or pressure given per area, a convection's area and a heat source given per volume come out smaller
   in total than asked. Where a run's meshed amount differs from the asked one by more than 1 %, Results says so under
-  the run, for example *bc2 (heat flux): 0.2828 W of the 0.3142 W asked went in: round faces are meshed as polygons.*
+  the run, for example *bc2 (heat flux): 0.2828 W of the 0.3142 W asked went in: round faces are meshed as polygons. The
+  difference is −10.0 %; a smaller curve tolerance for the mesh makes it smaller.* Each line gives the difference in per
+  cent and that remedy.
   It also covers a convection's meshed area, a pressure's force on plane faces and a body's generated heat. More can go
   in than asked: a hole's round edge is meshed as a polygon inside its circle, so the face around a hole, or a body
   with holes, can come out larger, and the line then says *more than … asked* and why. Amounts within 1 %, and faces a
