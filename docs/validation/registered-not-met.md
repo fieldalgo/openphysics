@@ -2185,6 +2185,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The misses of D9 come from the mesh, not from the symmetry"
   - **Next action:** not documented
   - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "against the whole one: largest force"
+- **Item** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): D12; Check: the same, 6 mm hole, 438.7 MPa; Criterion: 15 %; Measured: **registered, not met: 510.1 MPa, +16.3 %**, as predicted
+  - **Cause:** "The misses of D12 are the engine's"
+  - **Next action:** not documented
+  - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "the same, 6 mm hole"
+- **Item** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): D12; Check: the same, 10 mm hole, 373.7 MPa; Criterion: 15 %; Measured: **registered, not met: 475.5 MPa, +27.2 %**, as predicted
+  - **Cause:** "The misses of D12 are the engine's"
+  - **Next action:** not documented
+  - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "the same, 10 mm hole"
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 

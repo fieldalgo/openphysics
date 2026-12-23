@@ -7,7 +7,7 @@ Each ply softens over a strain that depends on the size of the triangle, so that
 on every mesh that is fine enough. With [ply discount](laminate_failure.md#a-whole-shell) that cost falls with the
 element size, and so does the ultimate load.
 
-> **Experimental.** For coupons with 6 and 10 mm holes the calculated strength is 19 to 28 % above the tests, and a shear
+> **Experimental.** For coupons with 6 and 10 mm holes the calculated strength is 16 to 29 % above the tests, and a shear
 > crack that crosses the mesh lines costs up to 12 times its energy (see [Validation](#validation) and [Limits](#limits)).
 > Every result with damage gives `CrackBandExperimentalWarning`. Do not use the ultimate load for allowables.
 
@@ -158,6 +158,11 @@ given. Measured strengths are those of NASA 20070035071: 555.7, 438.7 and 373.7 
   the 2 mm strength where the tests keep 0.672: **registered, not met: 0.818 (0.672 ± 0.05)**. The error grows with the
   hole and is on the unsafe side. Do not use this method for the strength of a laminate with larger holes without tests
   of your own. The cause is not established; delamination is not modelled.
+- **Splits that lock in the mesh are not the main cause** (post hoc, 6 mm hole, 0.2 mm, by a rule written before the runs). With
+  the mesh lines along the ±45° fibres the coupon still carried 527.2 MPa (+20 %), although the energy per length of the ±45°
+  splits fell to 0.58 of that with mesh lines along 0° and 90°. That control mesh gave 564.0 MPa (+29 %), so the strength
+  depends on the mesh by 8 %. Open are the missing delamination and locking in several plies at once, which no single mesh
+  can rule out.
 - **It is not converged at 0.4 mm.** At 2 mm the strength moves up and down by 5 % as the mesh is refined, without a
   trend.
 - The 2 mm hole had been predicted to miss, because linear softening is known to overestimate small holes. It is the
@@ -172,7 +177,7 @@ them only after a test was added.
 
 ## Limits
 
-**It overestimates the strength of larger open holes: +19 to +28 % at 6 and 10 mm. Do not use it for allowables.**
+**It overestimates the strength of larger open holes: +16 to +29 % at 6 and 10 mm. Do not use it for allowables.**
 
 - **Mesh lines must follow the fibres wherever a ply may split along them.** Across the mesh lines a shear crack costs
   up to twelve times its energy, and with several fibre directions one mesh cannot follow them all.

@@ -7,7 +7,7 @@ One version 1 ``2d`` component, its background material a laminate, meshed by th
 ``galerkin.laminate_crack_band.solve_crack_band_shell`` with bending held. One side is a grip that moves; the result
 is its force along the path, the first damage and the damage at the end.
 
-The engine's strengths were 19 to 28 % above tests for coupons with 6 and 10 mm holes; every result with damage says so.
+The engine's strengths were 16 to 29 % above tests for coupons with 6 and 10 mm holes; every result with damage says so.
 See docs/packages/simcase/mechanics_laminate_damage2d.md.
 """
 from __future__ import annotations
@@ -43,7 +43,7 @@ MOST_PARALLEL_CRACKS = 1.5
 EVERY = "every edge"
 #: what the engine gave against the coupon tests of NASA 20070035071
 MEASURED = ("Compare the force with this record before you use it: for [90/0/+-45]3s IM7/8552 coupons the engine was 5 to "
-            "10 % above the tests with a 2 mm hole, 19 to 22 % above with a 6 mm hole and 28 % above with a 10 mm hole. "
+            "10 % above the tests with a 2 mm hole, 16 to 29 % above with a 6 mm hole and 27 to 28 % above with a 10 mm hole. "
             "It has not been compared with tests of any other laminate")
 FORCE_SIGN = ("force: along the displacement of the moving side, positive when the grip pulls that way; it contains the "
               "force of the held temperature change")
@@ -563,7 +563,7 @@ def _diagnose(doc, result, texts):
                               f"({100 * energy[i, family] / energy.sum():.2g} % of the dissipated energy)"
                               for value, i, family in sorted(wide, reverse=True))
                   + ". Each of them cost its full fracture energy. Real cracks can lie this close, but so does one crack that "
-                  "cannot follow the mesh lines, and then the force is too high, the more the larger the share of the energy. This calculation cannot tell them apart")
+                  "cannot follow the mesh lines, and then the force can be too high, the more the larger the share of the energy. This calculation cannot tell them apart")
         if s.ultimate_load_factor is None:
             _note(doc, "W-ULTIMATE-NOT-REACHED", path, f"the path ended before the force had passed its largest value: "
                   f"{s.end_reason}")

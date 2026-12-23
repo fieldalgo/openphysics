@@ -124,7 +124,7 @@ def test_maximum_stress_dissipates_the_mix_when_both_stresses_reach_their_streng
 def test_a_result_with_damage_warns_that_the_method_is_experimental():
     kw = dict(prescribed={"top": (lambda p: np.tile([0.0, 1e-5, 0.0], (len(p), 1)), np.zeros_like)},
               held={"bottom": "clamped"}, step_limit=1)
-    with pytest.warns(cb.CrackBandExperimentalWarning, match="19 to 28 % too high.*Do not use the ultimate load"):
+    with pytest.warns(cb.CrackBandExperimentalWarning, match="16 to 29 % too high.*Do not use the ultimate load"):
         solve(flat(8, 8, 4e-3, 4e-3), [ply()], **kw)
 
 

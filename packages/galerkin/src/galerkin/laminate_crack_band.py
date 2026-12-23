@@ -46,7 +46,7 @@ PATIENCE = 10
 BALANCE = 1e-6
 #: relative width within which load factors count as equal, so that symmetric facets lose their teeth together
 TIE_TOLERANCE = 1e-9
-_EXPERIMENTAL = ("experimental: against tests of coupons with 6 and 10 mm holes the calculated strength was 19 to 28 % too "
+_EXPERIMENTAL = ("experimental: against tests of coupons with 6 and 10 mm holes the calculated strength was 16 to 29 % too "
                  "high, and a shear crack that crosses the mesh lines cost up to 12 times its energy. Do not use the "
                  "ultimate load for allowables (docs/packages/galerkin/laminate_crack_band.md, Validation)")
 _STRENGTHS = ("longitudinal_tensile_strength", "longitudinal_compressive_strength", "transverse_tensile_strength",
@@ -379,7 +379,7 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
     """Damage of a laminated shell up to and beyond its ultimate load, its loads growing in proportion.
 
     Experimental, and a result with damage says so with ``CrackBandExperimentalWarning``: for coupons with 6 and 10 mm
-    holes the strength came out 19 to 28 % above the tests, so do not use it for allowables. A shear crack that crosses
+    holes the strength came out 16 to 29 % above the tests, so do not use it for allowables. A shear crack that crosses
     the mesh lines cost up to 12 times its energy: let the mesh lines follow the fibres where a ply may split.
 
     Loads, supports and temperatures as in galerkin.shell.solve_laminated_shell; either loads or nonzero prescribed

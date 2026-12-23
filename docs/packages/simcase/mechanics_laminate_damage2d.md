@@ -10,7 +10,7 @@ any outline and holes. The result gives the largest force, the first damage and 
 energy.
 
 > **Experimental. Do not use the largest force for allowables.** Against tests of [90/0/±45]3s IM7/8552 coupons the engine
-> was 5 to 10 % too high with a 2 mm hole, 19 to 22 % with a 6 mm hole and 28 % with a 10 mm hole. It has not been compared
+> was 5 to 10 % too high with a 2 mm hole, 16 to 29 % with a 6 mm hole and 27 to 28 % with a 10 mm hole. It has not been compared
 > with tests of any other laminate. Every result with damage repeats this beside the force.
 
 ```json
@@ -127,8 +127,11 @@ of triangles gives 1, damage that has only begun gives less.
 
 A split that slips along the fibres is a straight line. On a mesh that does not follow the fibres its row of triangles is a
 zigzag, and slipping along it stretches the fibres, which a matrix crack does not soften. The load then passes to the next
-row, which cracks too. Each row costs the full fracture energy, so **the part holds too long and the force is too high**. A
+row, which cracks too. Each row costs the full fracture energy, so **the part can hold too long and the force be too high**. A
 larger difference in strength does not help, and neither did a smaller element size.
+
+How much this matters depends on the part. At a 6 mm hole it is [not the main cause](../galerkin/laminate_crack_band.md#open-holes-against-tests)
+of the excess strength: with less of it in the ±45° plies the coupon was no weaker.
 
 Many cracks side by side can also be real, as in a 90° ply before it breaks. The count cannot tell the two apart.
 
@@ -176,6 +179,10 @@ asserted. Tests: `tests/simcase/test_mechanics_laminate_damage2d.py`.
 | D11 | strip with a weak row, D over G times the straight crack's area, 0.5 and 0.25 mm: matrix tension | reported | 1.100, 1.061 |
 | D11 | the same, fibre tension | reported | 1.010, 1.006 |
 | D11 | the same, pure shear along the fibres | reported | **11.8, 11.8** |
+| D12 | coupon with a 2 mm hole as a document, 0.4 mm at the hole, against its test, 555.7 MPa | 15 % | met: 592.4 MPa, +6.6 % |
+| D12 | the same, 6 mm hole, 438.7 MPa | 15 % | **registered, not met: 510.1 MPa, +16.3 %**, as predicted |
+| D12 | the same, 10 mm hole, 373.7 MPa | 15 % | **registered, not met: 475.5 MPa, +27.2 %**, as predicted |
+| W4 | `parallel_cracks` of the two coupons: ±45° plies, 90° plies, fibre cracks in the 0° plies | reported | 2 mm: 8, 44, 2.2; 6 mm: 17, 73, 1.7 |
 | W1 | `parallel_cracks` against D over G times the straight crack's area, the six strips of D11 | 20 % | met: −8 and −5 % in tension on the matrix, +1 % on the fibres, −16 and −18 % in shear |
 | W2 | `W-CRACKS-SIDE-BY-SIDE` for the loaded family of the six strips | in shear only | met |
 | W3 | `parallel_cracks` of made-up rows: one, two apart, two touching, one half broken | 1, 1, 2, 0.5 within 1e-12 | met |
@@ -183,6 +190,8 @@ asserted. Tests: `tests/simcase/test_mechanics_laminate_damage2d.py`.
 W1 to W3 were registered after D11 was known, before `parallel_cracks` was first computed. In shear a row 20 % and 50 % weaker
 still gave 12.0 and 9.7, and 7.0 with E₁ = E₂ instead of 19 times it, so the fibres' stiffness is a large part of the cause.
 At 0.25 mm the strip in shear broke beside a grip and not in the weak row, for the reason given under [Limits](#limits).
+
+The misses of D12 are the engine's, and their [cause is not established](../galerkin/laminate_crack_band.md#open-holes-against-tests).
 
 The misses of D9 come from the mesh, not from the symmetry: stiffness and thermal force agree within 2e-4 on the same meshes.
 The first damage is that of whichever triangle lies at the edge of the hole.
@@ -197,5 +206,6 @@ The first damage is that of whichever triangle lies at the edge of the hole.
   0.25, 0.125 mm). A grip also holds the elements' in-plane rotation, which it should not. The force before damage was 1.4 %,
   0.7 % and 0.3 % too high. `at_grip` of the first damage says when it began there.
 - One laminate and one moving side. No edge traction: the grips load the part.
-- At most 60,000 triangles. Every drop is a step: a coupon of 1,000 triangles took 3 minutes, one of 2,100 took 6 minutes.
+- At most 60,000 triangles. Every drop is a step: a coupon of 1,000 triangles took 3 minutes, one of 2,100 took 6 minutes. The
+  10 mm coupon with 11,600 took 4 hours beside other runs.
 - No Studio page and no plot. The engine's [limits](../galerkin/laminate_crack_band.md#limits) apply.
