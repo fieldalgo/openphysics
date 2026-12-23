@@ -51,7 +51,7 @@ result.force_per_depth["cylinder"], result.first_normal_stress_difference
 | `solvent_viscosity` | `eta_s`, Pa s, > 0; 필수 |
 | `mass_density` | `rho`, kg/m³, `>= 0`(`0`: 크리핑 유동); 필수 |
 | `prescribed_velocity`, `traction`, `body_force_density`, `element_order` | [`solve_stokes`](stokes.md)와 같음; `element_order`는 2여야 함 |
-| `inflow_conformation` | `{tag: c}`: 대칭 양의 정부호 2x2 상수 또는 콜백 `(x, y) -> (..., 2, 2)`, 무차원. 유입이 있는(주어진 속도가 순 유입을 나르는 변, `int u . n ds < -1e-9 int |u| ds`; 자기 자신을 따라 미끄러지는 벽은 유입이 아님) 모든 속도 지정 태그에 필수이고 다른 태그에는 거부. 빠진 태그는 이름으로 거부 |
+| `inflow_conformation` | `{tag: c}`: 대칭 양의 정부호 2x2 상수 또는 콜백 `(x, y) -> (..., 2, 2)`, 무차원. 유입이 있는(주어진 속도가 순 유입을 나르는 변, 변의 5점 Gauss 규칙으로 `int u . n ds < -1e-9 int |u| ds`; 자기 자신을 따라 미끄러지는 벽은 유입이 아님) 모든 속도 지정 태그에 필수이고 다른 태그에는 거부. 빠진 태그는 이름으로 거부 |
 | `initial_state` | `None`(`eta_0`의 Stokes 시작 후 `lambda` 이어 풀기) 또는 같은 메시·같은 모델 클래스의 이전 `ViscoelasticFlowResult`(그 완화 시간에서 사용자가 이어 풀기) |
 | `coordinate_system` | `"cartesian"`만; `"axisymmetric"`은 거부(형상 방정식의 원주 방향 항을 구현하지 않음) |
 
@@ -60,8 +60,8 @@ result.force_per_depth["cylinder"], result.first_normal_stress_difference
 `y = wall_coordinate`와 `wall_coordinate + width`(m; `None`은 0 m) 사이에서 주어진 평균 속도(m/s)로 x 방향
 평판 Poiseuille 유동의 정확한 완전 발달 형상 텐서를 줍니다. Oldroyd-B는 닫힌 꼴, Giesekus는 정상 Giesekus 전단의
 닫힌 꼴과 평균 속도의 근으로 구한 벽 전단율로 구합니다. 유체가 들어오는 자연 경계에는 형상 텐서의 유입 조건이
-없으므로, 풀이 뒤 속도를 지정하지 않은 모든 외부 변(견인력 태그, 또는 조건이 없어 응력이 0인 변) 중 한 꼭짓점에서
-`u . n < 0`인 것은 이름으로 거부합니다(`ValueError`).
+없으므로, 풀이 뒤 속도를 지정하지 않은 모든 외부 변(견인력 태그, 또는 조건이 없어 응력이 0인 변) 중 한 꼭짓점이나 변의 5점 Gauss
+점에서 `u . n < 0`인 것은 이름으로 거부합니다(`ValueError`).
 
 JAX, PyTorch 값은 거부하고(`TypeError`), 문자열 물리량도 거부합니다.
 
