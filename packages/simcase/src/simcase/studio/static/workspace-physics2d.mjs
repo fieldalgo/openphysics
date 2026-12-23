@@ -130,7 +130,8 @@ export function checkRecord(r,what='The record'){
  for(const f of r.fields){
   if(f.colour!==undefined&&!(f.colour==='log'&&Number.isFinite(f.floor)&&f.floor>0))fail(`${what}'s field ${f.name} has a log colour scale with a floor above 0, or none.`);
   if(f.mask!==undefined&&!(r.masks?.[f.mask]&&typeof r.masks[f.mask].nodes==='string'))fail(`${what}'s field ${f.name} names a mask ${JSON.stringify(f.mask)} it does not have.`);}
- for(const [name,m] of Object.entries(r.masks??{}))if(bytesOf(m.nodes).length!==n)fail(`${what}'s mask ${name} has one byte per node, not ${bytesOf(m.nodes).length} for ${n}.`);
+ for(const [name,m] of Object.entries(r.masks??{})){if(bytesOf(m.nodes).length!==n)fail(`${what}'s mask ${name} has one byte per node, not ${bytesOf(m.nodes).length} for ${n}.`);
+  if(m.triangles!==undefined&&!(typeof m.triangles==='string'&&bytesOf(m.triangles).length===r.mesh.triangle_count))fail(`${what}'s mask ${name} has one byte per triangle, or no triangles.`);}
  if(r.time!==undefined&&r.time!==null&&r.sweep!==undefined&&r.sweep!==null)fail(`${what} has a time axis or a sweep, not both.`);
  if(r.sweep!==undefined&&r.sweep!==null){const p=r.sweep.points;
   if(!Array.isArray(p)||!p.length||!p.every(x=>isObject(x)&&Number.isInteger(x.index)&&isObject(x.voltages)&&Object.values(x.voltages).every(Number.isFinite)))
@@ -190,15 +191,18 @@ export function locate(mesh,p,tolerance=BARYCENTRIC_TOLERANCE){
  return null;
 }
 
-// -- masks: record.masks[name] = {nodes: one byte per node (1: no value there), note}; a field with `mask` has no value
-// at those nodes (its array holds 0 there), and a triangle with such a vertex is drawn grey and probed as no value.
+// -- masks: record.masks[name] = {nodes: one byte per node (1: no value there), triangles?: one byte per triangle, note};
+// a field with `mask` has no value at those nodes (its array holds 0 there). A mask with `triangles` draws grey and
+// probes as no value exactly the triangles it marks (a triangle can lack a value with all three vertices valued: a
+// separator one element thick between two electrodes); a mask without them (every older record) marks a triangle
+// with such a vertex, as before.
 const MASKS=new WeakMap();
 export function maskOf(record,name){
  const m=record.masks?.[name];if(!m)return null;
- if(!MASKS.has(m)){const b=bytesOf(m.nodes);MASKS.set(m,{nodes:b,note:m.note??''});}
+ if(!MASKS.has(m))MASKS.set(m,{nodes:bytesOf(m.nodes),triangles:m.triangles===undefined?null:bytesOf(m.triangles),note:m.note??''});
  return MASKS.get(m);
 }
-const maskedTriangle=(mask,tri,t)=>!!mask&&(mask.nodes[tri[3*t]]||mask.nodes[tri[3*t+1]]||mask.nodes[tri[3*t+2]]);
+const maskedTriangle=(mask,tri,t)=>!!mask&&(mask.triangles?!!mask.triangles[t]:!!(mask.nodes[tri[3*t]]||mask.nodes[tri[3*t+1]]||mask.nodes[tri[3*t+2]]));
 export const MASK_GREY=[0xd1,0xd5,0xdb];
 
 // -- fields
