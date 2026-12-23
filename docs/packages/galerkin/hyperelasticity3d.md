@@ -167,7 +167,9 @@ tangent and SciPy's sparse LU. An iterate is converged when the norm of the free
 - at most `relative_tolerance` (default `1e-10`) times the larger of the norms of the internal
   force and the applied force, or
 - at most 16 eps times the larger of that scale and the step's first residual, or
-- at least 1e-9 below the step's first residual and no longer halving (a rounding plateau).
+- at least 1e-9 below the step's first residual and no longer halving (a rounding plateau), or
+- stalled at the rounding of the displacements, with a small Newton correction left
+  ([the rule](plasticity3d.md#residuals-that-stall-at-rounding)).
 
 Each update tries the fractions 1, 1/2, ..., 1/256 and takes the first with `J > 0` at every
 integration point and a free-residual norm reduced by at least 1e-4 times the fraction. A step

@@ -1821,6 +1821,14 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [plasticity3d.md](../packages/galerkin/plasticity3d.md)
 
+- **Item** ([Residuals that stall at rounding](../packages/galerkin/plasticity3d.md#residuals-that-stall-at-rounding)): Registered: An actual error above 1e-12 is at most 10 times the estimate; Result: **registered, not met**: 8 answers, 1.5e-12 to 1.6e-11 off, had smaller estimates
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D J2 (von Mises) plasticity: not established: "An actual error above 1e-12 is at most 10 times the estimate"
+- **Item** ([Residuals that stall at rounding](../packages/galerkin/plasticity3d.md#residuals-that-stall-at-rounding)): Registered: Forces with a random part of 1e-6 of the loads are refused; Result: **registered, not met** in slender bars: refused at 20 thicknesses; at 300 and 1000 the rounding is larger than that part, and the accepted answers were at most 4e-8 off
+  - **Cause:** "at 300 and 1000 the rounding is larger than that part"
+  - **Next action:** not documented
+  - **Impact:** 3D J2 (von Mises) plasticity: not established: "Forces with a random part of 1e-6 of the loads are refused"
 - **Item** ([Validation](../packages/galerkin/plasticity3d.md#validation)): Q2; Check: Hill's pressurised thick sphere, a = 0.1 m, b = 0.2 m, perfect plasticity, pressures for plastic radii 1.2a and 1.5a; mean radial displacement of the inner and outer surfaces; Criterion: at n = 16: P1 ≤ 1e-2, P2 ≤ 2e-3; falling with n = 4, 8, 16; Measured: at n = 16: P1 1.2e-2 to 3.0e-2, P2 5.1e-3 to 6.0e-3; u(a) at the higher pressure P1 0.19, 0.083, 0.030 and P2 0.070, 0.020, 0.0055 for n = 4, 8, 16 (every error falls); **registered, not met** (bound at n = 16); falling: met
   - **Cause:** "The registered bounds did not allow for the faceted surface"
   - **Next action:** "follow-up criteria C1–C5, registered before the curved geometry existed"
