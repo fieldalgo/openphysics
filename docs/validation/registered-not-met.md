@@ -758,6 +758,26 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Steady Coulomb sliding of the elastic block is dynamically unstable in this model, and the integrator is not the cause."
   - **Next action:** not documented
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "hold only to a few per cent"
+- **Item** ([Validation of plasticity](../packages/galerkin/explicit_dynamics3d.md#validation-of-plasticity)): P1-b; Check: uniaxial stress of a cube to a log strain of 0.3, against tau = sigma_f(ep), ln λ = tau/E + ep; Criterion: 1e-3 of the largest stress; Measured: linear 5.6e-4; **registered, not met** for Voce (1.04e-3) and the table (1.63e-3)
+  - **Cause:** "The error is that of the dynamic loading, not of the law"
+  - **Next action:** "Next: a slower driver for Voce and the table, registered as a new criterion before it is run."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "Voce (1.04e-3) and the table (1.63e-3)"
+- **Item** ([Validation of plasticity](../packages/galerkin/explicit_dynamics3d.md#validation-of-plasticity)): P4; Check: uniaxial-strain plastic waves, a steel bar 0.5 m long at 20 m/s on a rigid plane, h = 2.5, 1.25, 0.625 mm; Criterion: plateau within 1 %, both wave speeds within 2 % on the finest; each error decreasing; Measured: plateau +0.047 %, c_e −0.25 %, c_p +0.13 %; c_e decreasing (−0.77, −0.45, −0.25 %); **registered, not met** for the decrease of the plateau (−0.025, −0.0008, +0.047 %) and c_p (−0.27, −0.015, +0.13 %)
+  - **Cause:** "Against the small-strain reference, the plateau and c_p errors are already inside that correction, so they do not decrease monotonically."
+  - **Next action:** "Next: register the finite-strain solution as the reference of a later P4."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "the decrease of the plateau (−0.025, −0.0008, +0.047 %) and c_p (−0.27, −0.015, +0.13 %)"
+- **Item** ([Validation of plasticity](../packages/galerkin/explicit_dynamics3d.md#validation-of-plasticity)): P7; Check: the estimate at plastic states against the finite-difference tangent (with the closed contact springs); Criterion: Δt_est ≤ Δt_true and ≥ 0.4 Δt_true; the frozen map bounded at 0.99, growing at 1.01; Measured: cylinder at collapse 0.412; Taylor bar at 40 µs **registered, not met**, 0.367; both bounded at 0.99 and growing at 1.01
+  - **Cause:** "it uses the elastic deviatoric tangent, and plastic flow has made the material softer"
+  - **Next action:** "Next: a bound with the plastic tangent would be closer; it is not planned while the estimate stays on the safe side."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "Taylor bar at 40 µs"
+- **Item** ([Validation of plasticity](../packages/galerkin/explicit_dynamics3d.md#validation-of-plasticity)): P9; Check: seven injected defects; Criterion: each caught by its criterion; Measured: five caught; **registered, not met** for (d) and (e), below
+  - **Cause:** "without its volumetric part the bound is still above the true top frequency"
+  - **Next action:** "Next: a case where the volumetric part sets the bound for (d), and a criterion on the Newton iteration count for (e)."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "five caught"
+- **Item** ([Validation of plasticity](../packages/galerkin/explicit_dynamics3d.md#validation-of-plasticity)): P11; Check: cost; Criterion: non-slow tests ≤ 60 s; slow ≤ 15 min, files ≤ 900 s; one step at 1e5 tetrahedra ≤ 1 s; Measured: non-slow 9.8 s; slow **registered, not met**, 1,100 s against 900 s in total; each file within 900 s (411 s, 688 s); one step at 104,544 tetrahedra 0.58 s, setup included
+  - **Cause:** "They ran on four cores with three one-thread studies running beside them."
+  - **Next action:** "Next: measure the slow files again without other jobs; if they stay above 15 min, move the P7 Taylor case (325 s) to the study."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "1,100 s against 900 s in total"
 
 ### [fatigue.md](../packages/galerkin/fatigue.md)
 
