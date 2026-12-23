@@ -27,6 +27,7 @@ from __future__ import annotations
 import copy
 import difflib
 import json
+from dataclasses import replace
 from decimal import Decimal
 from fractions import Fraction
 from functools import lru_cache
@@ -296,6 +297,7 @@ class _Walker:
         self.flat_unit = grid.unit if grid is not None and grid.error is None else None
         self.refs: list[tuple[list, Any]] = []
         self.v1_shapes: set[str] = set()
+        self.beside: dict[str, Any] = {}          # a slot's ``array_keys``, for the object that holds the array
         self.v1_parameters: list[list] = []
         self.geometry_errors = False
         self.recording = True
@@ -348,6 +350,9 @@ class _Walker:
                     return None
                 return [self.node(v, path + [i]) for i, v in enumerate(value)]
             return self.obj(slot, value, path)
+        if kind == "bool" and slot.get("read_types") is not None and not self._physics_types() & set(slot["read_types"]):
+            self.error("E-CONTRACT", path, slot["unread_message"])             # a flag no physics of this run reads
+            return _MISSING
         handler = getattr(self, f"leaf_{kind}")
         return handler(slot, value, path)
 
@@ -371,6 +376,9 @@ class _Walker:
             result = self.node(v, child)
             if result is not _MISSING and not (k == "accept" and result is None):
                 out[k] = result
+            if self.beside:
+                out.update(self.beside)
+                self.beside = {}
         self.requirements(path, value)
         self.defaults(path, value, out)
         return out
@@ -678,6 +686,13 @@ class _Walker:
         qo = units.quantity(name)
         accept = None
         authored = value
+        if slot.get("array_keys") and isinstance(value, dict):
+            for key, quantity in slot["array_keys"].items():
+                if key in value:
+                    got = self.leaf_quantity({"quantity": quantity, "forms": ["QS"]}, value[key], path + [key])
+                    if got is not None:
+                        self.beside[key] = got
+            value = {k: v for k, v in value.items() if k not in slot["array_keys"]}
         if isinstance(value, dict) and "AV" in forms and "accept" in value:
             extra = sorted(set(value) - {"value", "accept"})
             if extra:
@@ -719,7 +734,11 @@ class _Walker:
                 self.error("E-VALUE-FORM", path, f"{name} takes {self._forms_text(forms, qo)} here")
                 return None
             c = units.convert(value, name, path=where)
-            self.extend(c.diagnostics, path, accept)
+            found = c.diagnostics
+            if slot.get("domain_hint"):
+                found = [replace(d, message=f"{d.message} {slot['domain_hint']}") if d.code == "E-DOMAIN" else d
+                         for d in found]
+            self.extend(found, path, accept)
             if not c.ok:
                 return None
             if isinstance(value, str) and units.normalize(value) != value:
