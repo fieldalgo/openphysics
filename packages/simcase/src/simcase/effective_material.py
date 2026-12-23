@@ -12,7 +12,12 @@ shear, or two shear, components; the nine constants are exactly C0's. ``deviatio
 C0^-1 C - 1|: no strain has a strain energy in C that differs from the record's by more than that share of the record's.
 Above ``DEVIATION_LIMIT`` the cell is refused, and the refusal says whether turned axes would do. For a conductivity the
 same measure compares with a third of the trace.
-"""
+
+A stiffness result that also has the cell's expansion and conductivity (its materials gave them) puts them in the entry, which
+is then a material of ``mechanics.thermoelastic3d``. The record holds the expansion along its axes, alpha0, without the three
+shears; sqrt((alpha - alpha0) . C0 (alpha - alpha0) / (alpha . C0 alpha)) is what a held, heated body misses, and above the
+limit the cell is refused. The conductivity is one number there too: one that is not isotropic within the limit is left out,
+and ``omitted`` says so."""
 from __future__ import annotations
 
 import itertools
@@ -24,7 +29,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .homogenization import ELASTIC_3D, HEAT_3D, ORDER
+from .homogenization import ELASTIC_3D, HEAT_3D, ORDER, THERMAL_KEYS
 
 #: the largest deviation a record may have
 DEVIATION_LIMIT = 0.01
@@ -48,10 +53,13 @@ class HomogenizedMaterialError(ValueError):
 @dataclass(frozen=True)
 class HomogenizedMaterial:
     """``material``: the entry for a document's ``materials``. ``physics_type``: the homogenization's.
-    ``deviation``: how far the cell is from what the entry can hold (0: exactly)."""
+    ``deviation``: how far the cell is from what the entry can hold (0: exactly). ``expansion_deviation``: the same of
+    its expansion, None without one. ``omitted``: why the entry has no conductivity although the result has, or None."""
     material: dict
     physics_type: str
     deviation: float
+    expansion_deviation: float | None = None
+    omitted: str | None = None
 
 
 # ----------------------------------------------------------------------------- the tensor and what a record holds
@@ -68,6 +76,14 @@ def deviation(tensor, held) -> float:
     inverse = np.linalg.inv(np.linalg.cholesky(held))
     difference = inverse @ (tensor - held) @ inverse.T
     return float(np.abs(np.linalg.eigvalsh((difference + difference.T) / 2)).max())
+
+
+def expansion_deviation(expansion, held) -> float:
+    """How much of the thermal stress of a held body the record misses without the shears of ``expansion`` (6,); ``held``
+    is C0."""
+    lost = np.where(np.arange(6) < 3, 0.0, expansion)
+    whole = float(expansion @ held @ expansion)
+    return float(np.sqrt(lost @ held @ lost / whole)) if whole > 0 else 0.0
 
 
 def orthotropic_constants(stiffness) -> dict:
@@ -188,13 +204,13 @@ def _tensor_key(kind) -> str:
     return "elasticity_tensor" if kind == ELASTIC_3D else "thermal_conductivity"
 
 
-def _checked(kind, tensor, summary, where):
+def _checked(kind, tensor, summary, where, order="component_order"):
     """The symmetric tensor of a result, or a refusal that starts with ``where``."""
     size = len(ORDER[kind])
     tensor = np.asarray(tensor, dtype=float)
     if tensor.shape != (size, size) or not np.isfinite(tensor).all():
         raise HomogenizedMaterialError(f"{where}: {_tensor_key(kind)} is not a finite ({size}, {size}) tensor")
-    if summary.get("component_order") != list(ORDER[kind]):
+    if summary.get(order) != list(ORDER[kind]):
         raise HomogenizedMaterialError(f"{where}: the component order is not {', '.join(ORDER[kind])}")
     try:
         shown = np.array([row["values"] for row in summary[_tensor_key(kind)]], dtype=float)
@@ -222,8 +238,19 @@ def _library_note(text: str) -> str:
             "copies its numbers into a record of its own where its physics takes no library material")
 
 
+def _checked_expansion(value, summary, where) -> np.ndarray:
+    value = np.asarray(value, dtype=float)
+    shown = summary.get("linear_expansion_coefficient")
+    if value.shape != (6,) or not np.isfinite(value).all():
+        raise HomogenizedMaterialError(f"{where}: linear_expansion_coefficient is not six finite numbers")
+    if not isinstance(shown, dict) or shown.get("values") != value.tolist():
+        raise HomogenizedMaterialError(f"{where}: summary.json and fields.npz do not hold the same "
+                                       "linear_expansion_coefficient")
+    return value
+
+
 def _folder(path):
-    """``(kind, tensor, summary)`` of a saved results folder."""
+    """``(kind, tensor, summary, {thermal key: array or None})`` of a saved results folder."""
     folder = Path(path)
     try:
         summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
@@ -234,10 +261,11 @@ def _folder(path):
     try:
         with np.load(folder / "fields.npz", allow_pickle=False) as fields:
             tensor = fields[_tensor_key(kind)]
+            thermal = {key: fields[key] if key in fields else None for key in THERMAL_KEYS}
     except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, zlib.error) as exc:
         raise HomogenizedMaterialError(f"{folder}: no {_tensor_key(kind)} in fields.npz (run the document with "
                                        "results.save_fields true)") from exc
-    return kind, tensor, summary
+    return kind, tensor, summary, thermal
 
 
 def _kind(kind, where):
@@ -253,14 +281,17 @@ def homogenized_material(result) -> HomogenizedMaterial:
     """The ``materials`` entry of a 3D homogenization ``result``: a run result or the path of a saved results folder.
 
     ``HomogenizedMaterialError`` when the cell is not orthotropic along x, y, z within ``DEVIATION_LIMIT`` (stiffness)
-    or not isotropic within it (conductivity, which 3D heat documents take as one number), and for other results.
+    or not isotropic within it (conductivity, which 3D heat documents take as one number), when the expansion of a
+    stiffness result shears by more than it, and for other results.
     """
     if isinstance(result, (str, Path)):
-        kind, tensor, summary = _folder(result)
+        kind, tensor, summary, thermal = _folder(result)
         where = str(result)
     else:
         kind = _kind(getattr(result, "kind", type(result).__name__), "the result")
         tensor, summary, where = result.tensor, result.summary(), "the result"
+        thermal = {key: getattr(getattr(result, part, None), key, None)
+                   for key, part in zip(THERMAL_KEYS, ("expansion", "conductivity"))}
     tensor = _checked(kind, tensor, summary, where)
     try:
         name, cell = summary["name"], " x ".join(f"{float(v):.6g}" for v in summary["cell_size"]["values"])
@@ -275,9 +306,11 @@ def homogenized_material(result) -> HomogenizedMaterial:
         entry = {"orthotropic": {key: values if key == "poisson_ratio" else [f"{v!r} Pa" for v in values]
                                  for key, values in constants.items()}}
         measure = "from an orthotropic stiffness"
+        shear, omitted, said = _thermal_part(entry, held, thermal, summary, where)
+        measure += said
     else:
-        mean = float(np.trace(tensor)) / 3
-        share = deviation(tensor, mean * np.eye(3))
+        shear = omitted = None
+        mean, share = _isotropic(tensor)
         if share > DEVIATION_LIMIT:
             shown = ", ".join(f"{v:.6g}" for v in np.linalg.eigvalsh(tensor))
             raise HomogenizedMaterialError(
@@ -287,7 +320,47 @@ def homogenized_material(result) -> HomogenizedMaterial:
         entry = {"thermal_conductivity": f"{mean!r} W/(m K)"}
         measure = "from an isotropic conductivity"
     entry["source"] = f"{kind} of \"{name}\", cell {cell} m; {_percent(share)} {measure}"
-    return HomogenizedMaterial(entry, kind, share)
+    return HomogenizedMaterial(entry, kind, share, shear, omitted)
+
+
+def _isotropic(conductivity):
+    """``(one number, its deviation)`` of a (3, 3) conductivity."""
+    mean = float(np.trace(conductivity)) / 3
+    return mean, deviation(conductivity, mean * np.eye(3))
+
+
+def _thermal_part(entry, held, thermal, summary, where):
+    """Add the expansion and the conductivity a stiffness result has to ``entry``. Returns the expansion's deviation, why
+    the conductivity is left out, and what ``source`` says of both."""
+    shear = omitted = None
+    said = ""
+    if any(thermal[key] is None and key in summary for key in THERMAL_KEYS):
+        raise HomogenizedMaterialError(f"{where}: summary.json and fields.npz do not hold the same thermal properties")
+    if thermal["linear_expansion_coefficient"] is not None:
+        alpha = _checked_expansion(thermal["linear_expansion_coefficient"], summary, where)
+        shear = expansion_deviation(alpha, held)
+        if shear > DEVIATION_LIMIT:
+            worst = 3 + int(np.argmax(np.abs(alpha[3:]) * np.sqrt(np.diag(held)[3:])))
+            raise HomogenizedMaterialError(
+                f"the cell's expansion shears: heated by 1 K it shears by {alpha[worst]:.6g} in {ORDER[ELASTIC_3D][worst]}, "
+                f"which a record along x, y, z cannot hold; the thermal stress of a held body would be wrong by "
+                f"{_percent(shear)} (the limit is {_percent(DEVIATION_LIMIT)}). Use the tensors from Python (galerkin's "
+                "homogenize_thermal_expansion)")
+        entry["orthotropic"]["linear_expansion_coefficient"] = [f"{float(v)!r} 1/K" for v in alpha[:3]]
+        said += f", {_percent(shear)} from an expansion along its axes"
+    if thermal["thermal_conductivity"] is not None:
+        k = _checked(HEAT_3D, thermal["thermal_conductivity"], summary, where, "thermal_conductivity_component_order")
+        mean, share = _isotropic(k)
+        if share > DEVIATION_LIMIT:
+            shown = ", ".join(f"{v:.6g}" for v in np.linalg.eigvalsh(k))
+            omitted = (f"thermal_conductivity is left out: its principal values are {shown} W/(m K), up to "
+                       f"{_percent(share)} from their mean, and a material takes one number (the limit is "
+                       f"{_percent(DEVIATION_LIMIT)}); give it yourself where a document needs it")
+            said += f"; {omitted}"
+        else:
+            entry["thermal_conductivity"] = f"{mean!r} W/(m K)"
+            said += f", {_percent(share)} from an isotropic conductivity"
+    return shear, omitted, said
 
 
 # ----------------------------------------------------------------------------- into a document
