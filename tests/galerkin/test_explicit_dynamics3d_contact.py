@@ -230,6 +230,25 @@ def test_the_contact_step_cap_sets_and_records_the_step():
         ed.solve_explicit_dynamics_3d(mesh, **kw, contact_step_limit=2.0)
 
 
+def test_contact_step_cap_is_the_cap_the_solve_uses():
+    # the public rule against the solve: omega_c dt of a capped step is the limit, and omega_c is the function's
+    mesh = cases.base.bar_mesh(20)
+    v = np.zeros((mesh.num_nodes, 3))
+    v[:, 0] = -1.0
+    r = ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=cases.base.E_STEEL, poisson_ratio=0.0,
+                                      mass_density=cases.base.RHO_STEEL,
+                                      time=np.linspace(0, 0.5*cases.base.L_BAR/cases.base.C_BAR, 6),
+                                      initial_velocity=v, contact={"x0": ed.RigidPlane3D([-1e-6, 0, 0], [1, 0, 0])})
+    omega_c = float(r.contact_step_product[1]/r.time_step[1])
+    estimate = float(r.stable_time_step[0])               # the first estimate holds the contact term (p_max = 1)
+    omega0_sq = (2.0/estimate)**2/(1.0 + 1.0*1)
+    got, cap = ed.contact_step_cap(omega0_sq, 1.0, 1)
+    assert got == pytest.approx(omega_c, rel=1e-12) and cap == pytest.approx(0.5/omega_c, rel=1e-12)
+    assert ed.contact_step_cap(omega0_sq, 1.0, 1, None)[1] == float("inf")
+    nan, inf = ed.contact_step_cap(omega0_sq, 1.0, 0)
+    assert np.isnan(nan) and inf == float("inf")
+
+
 def test_runs_without_contact_do_not_see_the_cap():
     mesh = _cube()
     r = ed.solve_explicit_dynamics_3d(mesh, **_kwargs(initial_velocity=np.ones((mesh.num_nodes, 3))))

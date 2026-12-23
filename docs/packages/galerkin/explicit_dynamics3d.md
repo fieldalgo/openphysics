@@ -359,6 +359,9 @@ It prints `contact from 0.02 to 2.04 L/c, rebound 0.977 m/s, energy balance 4.1e
     chatter, for example a single smooth indentation (K2: 2.9e-8 without the cap). Check it by comparing
     `energy_balance_error` with and without the cap.
   - A fixed `time_step` above the cap is refused.
+  - `contact_step_cap(omega0_squared, contact_penalty_factor, pairs_per_node, contact_step_limit)` gives
+    `(omega_c, cap)` without solving, from the same rule; the solve uses it, and so does the simcase kind's cost
+    estimate.
 - **Energy.** `energy_balance_error = K + W + E_c - W_ext - W_s + D + D_f - (K + W + E_c)(t0)`, where:
   - `E_c = contact_energy` is the normal and stick spring energy;
   - `W_s = rigid_surface_work` is the work of the moving surfaces on the body, the pair forces along the surface
