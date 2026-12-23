@@ -60,7 +60,7 @@ from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_
 from ._thermal3d_p2 import basis as _p2_basis, basis_gradients as _p2_basis_gradients
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d, assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import refuse_live
-from .core.dissection import dissected_factor, pivots_accepted
+from .core.dissection import counts_across, dissected_factor, pivots_accepted
 from .core.tets import tet_gradients as _tet_gradients
 
 __all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "AcousticTransient3DResult", "AcousticDispersionWarning",
@@ -465,10 +465,7 @@ DISSECTION_SECTION = 250
 
 def _section_nodes(points):
     """The nodes in a section across the longest side of the bounding box, as if they filled it evenly."""
-    if not len(points):
-        return 0.0
-    small, middle, long = np.sort(np.ptp(points, axis=0))
-    return float((len(points) / long) ** (2 / 3) * (small * middle) ** (1 / 3)) if long > 0 else 0.0
+    return counts_across(points)[1]
 
 
 def _direct_factor(matrix, points, layered):
