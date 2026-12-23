@@ -898,6 +898,18 @@ fn refusal_name(text: &str, item: u64, occurrence: &[usize], analytic: bool, ope
     Some(format!("{}.refusal.json", sha256_hex(key.to_string().as_bytes())))
 }
 
+/// The file name an import under `accept` keeps its verdict under (v16 section 4.9): all that it follows from, as
+/// [`refusal_name`] has it, of the text as it is read (`analytic` rewrites it before).
+fn accepted_name(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -> Option<String> {
+    refusal_name(text, item, occurrence, false, open_ok, true).map(|name| name.replace(".refusal.", ".accepted."))
+}
+
+/// The tests an earlier request accepted a solid with, from the import cache; `None` when it holds no such verdict.
+fn accepted_before(dir: &std::path::Path, name: &str) -> Option<Value> {
+    let tests: Value = serde_json::from_slice(&cache_get(dir, name)?).ok()?;
+    tests.as_array().is_some_and(|t| !t.is_empty()).then_some(tests)
+}
+
 /// Whether a refusal is a verdict on the solid, the same whenever it is asked for: `invalid` or `open`.
 fn verdict(e: &Error) -> bool {
     let reason = e.params.as_ref().and_then(|p| p.get("reason")).and_then(Value::as_str);
@@ -1076,6 +1088,17 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool, a
     // import's check job holds, and nothing healed or moved it since. Its verdict stands then, and
     // only the record's own checks, which the import does not run, run here.
     let smlib_known = smlib_passed(&imp, index, item, &body);
+    // An import under `accept` (v16 section 4.9) that an earlier request accepted: the solid as read, with the tests it
+    // was accepted with. Finding them again takes the check, the repair that comes to nothing and the volumes, most
+    // of a large part's request each time.
+    let kept_accept = dir.as_deref().filter(|_| accept && !smlib_known).and_then(|d| Some((d, accepted_name(text, item, occurrence, open_ok)?)));
+    if let Some(tests) = kept_accept.as_ref().and_then(|(d, name)| accepted_before(d, name)) {
+        // measured as the judgment measures it: a measure can change the form the kernel holds the body in, and
+        // with it the last bits of what is asked of it next
+        if kernel::measure(&body).is_ok() {
+            return Ok(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: Some(tests) });
+        }
+    }
     // What the import asks of a solid it cannot make valid: whether a following `repair` could take it (v16
     // section 4.4), only when one follows, and whether it fails only tests an import may accept (section 4.9),
     // only under `accept`.
@@ -1083,7 +1106,15 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool, a
     match read_closed(body, face_origin, smlib_known, ask) {
         Closed::Valid(imported) => Ok(imported),
         // v16 section 4.9: imported as read; a following `repair` works on that body and decides as it does
-        Closed::Invalid { acceptable: Some((body, acceptable)), .. } => {
+        Closed::Invalid { acceptable: Some((body, acceptable)), message, .. } => {
+            // kept as a refusal is: only a verdict on the solid, and only if it reads back the same
+            let tests = &acceptable["tests"];
+            if let Some((d, name)) = kept_accept.filter(|_| !is_unsure() && !message.contains("internal error")) {
+                let bytes = tests.to_string().into_bytes();
+                if serde_json::from_slice::<Value>(&bytes).is_ok_and(|back| back == *tests) {
+                    cache_put(d, &name, bytes);
+                }
+            }
             let face_origin = settled(&imp, index).1;
             Ok(Imported { body, face_origin, repaired: Value::Null, deferred: None, accepted: Some(acceptable["tests"].clone()) })
         }
