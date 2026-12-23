@@ -39,7 +39,8 @@ from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS a
                                      per_triangle as _per_triangle, prescribed_temperatures as _prescribed,
                                      source_values as _source, tag_edges as _tag_edges, supg_tau as _tau,
                                      velocity_values as _velocity, advected_regions as _advected_regions,
-                                     advected_regions_message as _advected_regions_message)
+                                     advected_regions_message as _advected_regions_message,
+                                     on_a_submesh as _on_a_submesh)
 
 __all__ = ["AdvectedRegionsWarning", "ConjugateHeatResult", "region_submesh", "solve_conjugate_heat"]
 
@@ -216,7 +217,7 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     w = area[:, None] * weights[None, :]                                           # (T, Q)
     q_source = _source(mesh, heat_source_density, points)                         # (T, Q)
     u_local = _velocity(mesh, prescribed_velocity, p, t, space)                               # (T, 6, 2)
-    moved = _advected_regions(mesh, u_local, rho_c > 0)
+    moved = [] if _on_a_submesh(prescribed_velocity, len(t)) else _advected_regions(mesh, u_local, rho_c > 0)
     if len(moved) > 1:
         warnings.warn(_advected_regions_message(moved), AdvectedRegionsWarning, stacklevel=2)
 

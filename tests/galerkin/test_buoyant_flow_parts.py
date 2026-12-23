@@ -238,3 +238,15 @@ def test_p8_each_enclosed_part_holds_its_pressure_node_at_exactly_zero(monkeypat
     print(f"P8 open_top={open_top}: {raw}")
     expected = [0.0, None] if open_top else [0.0, 0.0]
     assert raw == expected
+
+
+def test_two_gaps_do_not_raise_the_advected_regions_warning():
+    """The final heat solve gets the whole-mesh velocity, zero in the pane, with rho_c > 0 only in the two gaps; the
+    engine solved that flow on the fluid itself, so conjugate heat's AdvectedRegionsWarning (one velocity over more
+    than one region) is not for it. It fired on the shipped buoyant_double_glazing example."""
+    import warnings
+
+    from galerkin.conjugate_heat import AdvectedRegionsWarning
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", AdvectedRegionsWarning)
+        cases.glazing(1e3, pane_temperature=TP)

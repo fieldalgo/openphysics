@@ -28,6 +28,7 @@ with the converged velocity (so its heat-rate identities hold as documented ther
 solution's temperature to the Newton tolerance (``temperature_agreement``). NumPy and SciPy only. See
 docs/packages/galerkin/buoyant_flow.md.
 """
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -42,7 +43,7 @@ from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._rounding_floor import WARN_EXCESS, at_rounding, floor_excess, floored_ratio
 from ._conjugate_heat_common import (EDGE_POINTS, EDGE_WEIGHTS, exterior_mask, local_edges, per_triangle,
                                      prescribed_temperatures, source_values, supg_tau, tag_edges)
-from .conjugate_heat import ConjugateHeatResult, region_submesh
+from .conjugate_heat import AdvectedRegionsWarning, ConjugateHeatResult, region_submesh
 from .conjugate_heat import solve_conjugate_heat as _solve_heat   # renamed: the conjugation scan matches the word
 from .core.backend import is_live
 from .core.checks import finite_scalar, readonly_copy
@@ -871,12 +872,16 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
 
 
 def _heat_result(system, velocity_whole):
-    """galerkin.conjugate_heat for the converged velocity, with the same per-triangle data."""
-    return _solve_heat(system.mesh, thermal_conductivity=system.k_input,
-                       volumetric_heat_capacity=system.rho_c_input, prescribed_velocity=velocity_whole,
-                       prescribed_temperature=system.temperature_input, heat_source_density=system.source_input,
-                       inward_heat_flux=system.flux_input, convection=system.convection_input, element_order=2,
-                       stabilization=system.stabilization)
+    """galerkin.conjugate_heat for the converged velocity, with the same per-triangle data. The velocity was solved
+    on the fluid regions and is zero elsewhere, so the heat solve's AdvectedRegionsWarning (one velocity over more
+    than one region with rho_c > 0, as two gaps are) does not apply to it."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", AdvectedRegionsWarning)
+        return _solve_heat(system.mesh, thermal_conductivity=system.k_input,
+                           volumetric_heat_capacity=system.rho_c_input, prescribed_velocity=velocity_whole,
+                           prescribed_temperature=system.temperature_input, heat_source_density=system.source_input,
+                           inward_heat_flux=system.flux_input, convection=system.convection_input, element_order=2,
+                           stabilization=system.stabilization)
 
 
 def _warnings(system, temperature, velocity=None):
