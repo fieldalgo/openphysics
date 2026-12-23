@@ -40,8 +40,20 @@ def codes(result):
     return [d.code for d in result.doc.diagnostics if d.severity == "warning"]
 
 
-def test_a_flow_within_the_limit_has_none():
-    assert CODE not in codes(run(Document.from_dict(layers()), verbose=False))
+def test_a_flow_within_the_limit_has_none_and_saves_its_largest_estimate_only(tmp_path):
+    result = run(Document.from_dict(layers()), verbose=False)
+    assert CODE not in codes(result) and 0 < result.summary()["maximum_pressure_error_estimate"]["value"]
+    result.save(tmp_path / "out")
+    with np.load(tmp_path / "out" / "fields.npz") as fields:
+        assert "pressure" in fields and "pressure_error_estimate" not in fields
+
+
+def test_a_contrast_that_crosses_the_engine_s_own_limit_is_reported():
+    """The review's case, no limit lowered: the summary, the log and the Studio's list of warnings."""
+    from simcase.studio import run_warnings
+    result = run(Document.from_dict(layers(1e13)), verbose=False)
+    assert CODE in codes(result) and CODE in [d["code"] for d in result.summary()["diagnostics"]]
+    assert CODE in [w["code"] for w in run_warnings.of(result)]
 
 
 def test_the_warning_is_a_diagnostic_and_the_estimate_is_saved(strict, tmp_path, recwarn):
