@@ -42,11 +42,14 @@ CONTACT_BAND = 1e-2
 
 
 class CohesiveConvergenceError(RuntimeError):
-    """Newton's method did not converge in load step ``step_index`` under displacement or dissipation control."""
+    """Newton's method did not converge in load step ``step_index`` under displacement or dissipation control.
+
+    ``partial``: the result of the steps before it, or None (nothing converged, or the solver does not keep it)."""
 
     def __init__(self, message, step_index):
         super().__init__(message)
         self.step_index = step_index
+        self.partial = None
 
 
 def cohesive_scalar(name, value, module, *, positive=True, lower=None):
