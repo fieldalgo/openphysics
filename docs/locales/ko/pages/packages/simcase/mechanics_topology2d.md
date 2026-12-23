@@ -4,7 +4,7 @@
 
 [문서 홈](../../index.md)
 
-`mechanics.topology2d`는 `2d` 구성 요소 하나에서 고체 재료 하나의 가장 단단한 배치를 찾습니다. 정한 부피 분율에서 하중 아래 순응도가 최소인 배치이며, 평면 응력이나 평면 변형률입니다. 깊이 1미터당, P1 삼각형에서 [`galerkin.topology_optimization.optimize_compliance`](../galerkin/topology_optimization.md)를 부릅니다. 메시된 영역이 모두 설계 영역이고, 빈 특징(`"material": null`)은 설계가 채울 수 없는 구멍입니다. Python과 명령줄에서 실행하며 Studio는 열지 않습니다. 3D 유형은 [`mechanics.topology3d`](mechanics_topology3d.md)입니다.
+`mechanics.topology2d`는 `2d` 구성 요소 하나에서 고체 재료 하나의 가장 단단한 배치를 찾습니다. 정한 부피 분율에서 하중 아래 순응도가 최소인 배치이며, 평면 응력이나 평면 변형률입니다. 깊이 1미터당, P1 삼각형에서 [`galerkin.topology_optimization.optimize_compliance`](../galerkin/topology_optimization.md)를 부릅니다. 메시된 영역이 모두 설계 영역이고, 빈 특징(`"material": null`)은 설계가 채울 수 없는 구멍입니다. Python, 명령줄, Studio의 [2D 물리 화면](workspace.md#2d-물리-위상-최적화와-주기-셀)에서 실행합니다. 3D 유형은 [`mechanics.topology3d`](mechanics_topology3d.md)입니다.
 
 예제 [`topology_cantilever2d.json`](../../../../../../examples/simcase/topology_cantilever2d.json)은 지름 30 mm 구멍이 있는 200 × 100 × 5 mm 강판입니다. 왼쪽을 고정하고 오른쪽을 10 MPa로 아래로 당기며, 재료 40 %와 필터 반지름 8 mm를 씁니다(삼각형 4,599개, 약 2 s). 한도인 60회 갱신에서 멈추고, 순응도는 깊이 1미터당 3,089.6에서 569.67 J로 줄어듭니다.
 

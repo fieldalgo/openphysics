@@ -7,9 +7,10 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const root='../../packages/simcase/src/simcase/studio/static/';
-let P,F,S,V;
+let P,F,Z,S,V;
 test.before(async()=>{
  P=await import(root+'workspace-physics2d.mjs');F=await import(root+'workspace-physics2d-flow.mjs');
+ Z=await import(root+'workspace-physics2d-solids.mjs');
  S=await import(root+'workspace-physics2d-session.mjs');V=await import(root+'workspace-physics2d-view.mjs');
 });
 const hangul=/[\uac00-\ud7a3]/;
@@ -29,8 +30,9 @@ function scalarRecord(){
    rows:[{name:'east',mean:2.5},{name:'north',mean:2},{name:'south',mean:1},{name:'west',mean:0.5}],depth:null},balance:null,history:null};
 }
 
-test('K9: the shell and the flow adapter have English and Korean words with equal keys, the Korean in Hangul',()=>{
- for(const strings of [P.STRINGS,F.STRINGS]){
+test('K9: the shell and the adapters have English and Korean words with equal keys, the Korean in Hangul',()=>{
+ for(const strings of [P.STRINGS,F.STRINGS,Z.STRINGS]){
+  for(const [k,v] of Object.entries(strings.en))assert.deepEqual((v.match(/\{\w+\}/g)??[]).sort(),(strings.ko[k].match(/\{\w+\}/g)??[]).sort(),k);
   assert.deepEqual(Object.keys(strings.ko).sort(),Object.keys(strings.en).sort());
   for(const [k,v] of Object.entries(strings.ko))if(!/^[a-z]$/.test(strings.en[k]))assert.match(v,hangul,k);
  }

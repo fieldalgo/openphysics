@@ -1,0 +1,127 @@
+[
+ {
+  "name": "homogenization_fiber_composite",
+  "title": "Glass fibres in epoxy: effective stiffness",
+  "document": {
+   "openphysics": "0.3",
+   "name": "Glass fibres in epoxy, square array, 30 % fibre by area",
+   "geometry": {
+    "version": 1,
+    "components": {
+     "cell": {
+      "dimension": "2d",
+      "length_unit": "um",
+      "depth": null,
+      "domain": {
+       "xmin": 0,
+       "xmax": 5,
+       "ymin": 0,
+       "ymax": 5
+      },
+      "background": {
+       "material": "epoxy"
+      },
+      "features": [
+       {
+        "name": "fiber",
+        "type": "circle",
+        "cx": 5,
+        "cy": 5,
+        "r": 3.09,
+        "material": "glass"
+       }
+      ]
+     }
+    }
+   },
+   "materials": {
+    "epoxy": {
+     "youngs_modulus": "3 GPa",
+     "poisson_ratio": 0.35
+    },
+    "glass": {
+     "youngs_modulus": "70 GPa",
+     "poisson_ratio": 0.22
+    }
+   },
+   "physics": {
+    "composite": {
+     "type": "mechanics.homogenization2d",
+     "plane": "strain",
+     "cell": "mirrored_quarter"
+    }
+   },
+   "mesh": {
+    "element_size": "0.25 um"
+   },
+   "study": {
+    "type": "single"
+   },
+   "results": {
+    "save_fields": true,
+    "plots": false
+   }
+  }
+ },
+ {
+  "name": "homogenization_via_sheet",
+  "title": "Copper vias in glass: effective conductivity",
+  "document": {
+   "openphysics": "0.3",
+   "name": "Copper vias in a glass sheet, in-plane conductivity",
+   "geometry": {
+    "version": 1,
+    "components": {
+     "cell": {
+      "dimension": "2d",
+      "length_unit": "um",
+      "depth": null,
+      "domain": {
+       "xmin": 0,
+       "xmax": 100,
+       "ymin": 0,
+       "ymax": 100
+      },
+      "background": {
+       "material": "glass"
+      },
+      "features": [
+       {
+        "name": "via",
+        "type": "circle",
+        "cx": 50,
+        "cy": 50,
+        "r": 25,
+        "material": "copper"
+       }
+      ]
+     }
+    }
+   },
+   "materials": {
+    "glass": {
+     "thermal_conductivity": "1.1 W/(m K)"
+    },
+    "copper": {
+     "thermal_conductivity": "390 W/(m K)"
+    }
+   },
+   "physics": {
+    "sheet": {
+     "type": "thermal.homogenization2d",
+     "cell": "whole"
+    }
+   },
+   "mesh": {
+    "element_size": "4 um"
+   },
+   "study": {
+    "type": "single"
+   },
+   "results": {
+    "save_fields": true,
+    "plots": false
+   }
+  }
+ }
+]
