@@ -768,6 +768,9 @@ class _Walker:
             if "SL" not in forms:
                 self.error("E-VALUE-FORM", path, f"{name} takes {self._forms_text(forms, qo)} here, not a list")
                 return None
+            if slot.get("list_types") is not None and not self._physics_types() & set(slot["list_types"]):
+                self.error("E-VALUE-FORM", path, slot["list_message"])         # a list this run does not read
+                return None
             if slot.get("range"):
                 return self.range(slot, value, path, authored, accept, record)
             return self.array(name, value, path, authored, accept, record)
