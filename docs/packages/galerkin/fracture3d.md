@@ -99,6 +99,7 @@ A straight front in a cylinder of radius R (exact displacement on the surface), 
 - On the straight front the other modes stay below 0.04 %, and G from K agrees with J to 0.05 %. On the circular crack G and J differ by up to 1.3 % in tension and 1.96 % in shear (registered 2 %).
 - Circular crack in shear at h = a/10: K within 1.15, 0.67 and 0.96 % at ν = 0, 0.3 and 0.45 (registered 4 %). A body twice as wide changes K by 0.17 % (registered 0.5 %).
 
+- **Three results are met with almost no margin:** the straight front in mode III, K 0.969 % (limit 1 %) and J 1.963 % (limit 2 %), and G against J of the circular crack in shear, 1.964 % (limit 2 %). The meshes of all these tests are built with NumPy from closed formulas, not by a mesher, so no mesher version can move them. A solve repeated in other units changes K by less than 1e-9.
 - The three tubes of the circular crack agree within 0.04 % in K at the finest mesh, in shear too. Without the terms for a curved front K_I would be 4 to 6 % off, K_II 35 to 56 % and K_III 8 to 9 % (h = a/10), and each would change from tube to tube.
 
 **Linear tetrahedra**, reported without a criterion, on the same meshes:
