@@ -173,6 +173,19 @@ def test_a_surface_reaction_is_refused_only_on_a_species_held_where_it_acts():
                                                                    "right": {"C": 0.0}}, **kwargs)
 
 
+def test_the_refusal_of_a_consuming_surface_reaction_names_the_way_out():
+    """A -> C on 'left' where A is held: the refusal says to write only the product with A's order, and that form is
+    taken: C enters at k A_held times the edge length (0.2), booked as the inflow of the reaction's boundary."""
+    rx = st.MassActionReaction(stoichiometry={"A": -1, "C": 1}, forward_rate_constant=2.0)
+    mesh = rectangle_mesh(1.0, 0.1, 10, 1)
+    common = dict(species=[one("A"), one("C")], prescribed_concentration={"left": {"A": 1.0}, "right": {"C": 0.0}})
+    with pytest.raises(ValueError, match=r"stoichiometry \{'C': 1\} with forward_orders \{'A': 1\}"):
+        st.solve_species_transport(mesh, surface_reactions={"left": [rx]}, **common)
+    product = st.MassActionReaction(stoichiometry={"C": 1}, forward_rate_constant=2.0, forward_orders={"A": 1})
+    result = st.solve_species_transport(mesh, surface_reactions={"left": [product]}, **common)
+    assert result.balance["C"]["diffusive_inflow"]["left"] == pytest.approx(2.0 * 1.0 * 0.1, rel=1e-12)
+
+
 # ---- a steady start above zero for species fed by sources and reactions ------------------------------------------
 
 def test_a_uniform_source_against_second_order_consumption_gives_the_closed_form():
