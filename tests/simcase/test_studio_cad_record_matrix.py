@@ -8,7 +8,9 @@ The records are the server's own, made here by its routes with the worker, never
 the server starts to write and Studio's strict readers do not know fails this test in CI. The assembly is the
 acceptance corpus's plate (test_studio_cad_assembly_runs.py) placed twice; the part document is the same plate
 alone, its conditions on the first instance's faces without the instance. Version 13 section 10 gives the
-assembly record's `instances`, qualified names and effective body entries.
+assembly record's `instances`, qualified names and effective body entries. Version 16 section 17 gives the curved
+second-order record's node placement, its edge nodes and its nodal stress; the plate has no round face, and the
+keys are there all the same.
 
 Needs the pinned CAD worker, the compiled mesher and Node; without the worker or the mesher it is skipped, which is
 not a pass.
@@ -53,6 +55,8 @@ KINDS = {
     "structural": (END_TO_END, {"young_modulus": 1e11, "poisson_ratio": 0.15}, SUPPORTS + LOAD, {"kind": "structural"}),
     "structural_order2": (END_TO_END, {"young_modulus": 1e11, "poisson_ratio": 0.15}, SUPPORTS + LOAD,
                           {"kind": "structural", "element_order": 2}),
+    "structural_order2_curved": (END_TO_END, {"young_modulus": 1e11, "poisson_ratio": 0.15}, SUPPORTS + LOAD,
+                                 {"kind": "structural", "element_order": 2, "element_shape": "curved"}),
     "thermo_structural": (END_TO_END, {"thermal_expansion": 2.4e-5}, SUPPORTS + WARM,
                           {"kind": "thermo_structural", "reference_kelvin": 300}),
     "thermo_structural_order2": (END_TO_END, {"thermal_expansion": 2.4e-5}, SUPPORTS + WARM,
@@ -160,7 +164,10 @@ def test_every_record_kind_of_a_part_and_an_assembly_is_read_saved_opened_and_re
     for name, r in records.items():
         assert ("instances" in r) == name.startswith("assembly/"), name
     order2 = {n for n, r in records.items() if r.get("mesh", {}).get("element_order") == 2}
-    assert order2 == {f"{d}/{k}" for d in ("part", "assembly") for k in KINDS if k.endswith("order2")}
+    assert order2 == {f"{d}/{k}" for d in ("part", "assembly") for k in KINDS if "order2" in k}
+    # version 16 section 17: only the curved study's record says how its nodes were placed
+    curved = {n for n, r in records.items() if "moved" in r.get("mesh", {})}
+    assert curved == {f"{d}/{k}" for d in ("part", "assembly") for k in KINDS if k.endswith("curved")}
     bad = {n: row for n, row in got.items()
            if not (row["read"] and row["opened"] and row["again"] and row["recovered"] and row["values_only"] in (True, None))}
     assert not bad, bad
