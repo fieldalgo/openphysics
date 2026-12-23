@@ -22,23 +22,20 @@ def listed(kind, every=False):
 
 @pytest.mark.parametrize("kind", ["structural", "thermo_structural"])
 @pytest.mark.parametrize("every", [False, True])
-def test_a_study_that_lists_its_bodies_is_refused_before_meshing(native, monkeypatch, kind, every):
+def test_a_study_that_lists_its_bodies_is_checked_and_not_refused(native, kind, every):
     doc, h = listed(kind, every)
+    rollers = [dict(r, id=f"r{i}") for i, r in enumerate(ROLLERS, start=1)]   # the part held on its own faces
+    doc = dict(doc, conditions=[c for c in doc["conditions"] if c["kind"] != "fixed"] + rollers)
+    assert "refusal" not in cad_study.check(doc, "study99", h)
+
+
+def test_a_study_kind_whose_listed_solve_is_not_built_is_refused_before_meshing(native, monkeypatch):
+    doc, h = listed("structural")
+    monkeypatch.setattr(cad_study, "BODIES_BUILT", frozenset())
     monkeypatch.setattr(cad_mesh, "prepare", lambda *a, **k: pytest.fail("meshing was prepared"))
     refused = cad_study.check(doc, "study99", h)["refusal"]
     assert refused["code"] == "CAD_STUDY_BODIES" and refused["params"] == dict(reason="not_built", study="study99")
     assert "Remove the list to solve every body." in refused["refused"]
-
-
-def test_the_job_route_refuses_it_when_the_run_is_asked_for(native):
-    import test_studio_cad_order2_limits as O
-    from simcase.studio import cad_runs
-    doc, h = listed("structural")
-    class Slots(O.Jobs):
-        def child_running(self):
-            return False
-    started = cad_runs.CadRuns(Slots()).start(doc, "study99", h)
-    assert started["code"] == "CAD_STUDY_BODIES" and started["params"] == dict(reason="not_built", study="study99")
 
 
 @pytest.mark.parametrize("kind", ["structural", "thermo_structural"])
@@ -173,7 +170,9 @@ def test_a_listed_part_held_only_through_a_left_out_body_is_refused_before_meshi
     assert refused["code"] == "CAD_STRUCTURE_ANCHOR" and refused["params"] == dict(reason="none", bodies=["body3"])
 
 
-def test_a_condition_on_a_face_that_touches_a_left_out_body_waits_for_the_contact_pairs(native, built):
+def test_without_the_contact_pairs_a_condition_on_a_face_that_touches_a_left_out_body_is_refused(native, built,
+                                                                                                 monkeypatch):
+    monkeypatch.setattr(cad_structure, "CONTACT_PAIRS", False)
     doc = O.bimetal_cantilever(2.0, element_order=1)
     doc = dict(doc, conditions=ROLLERS + [dict(id="bc4", kind="pressure", pa=1e6, faces=[PART + "end"],
                                                unresolved=[])], studies=[_part_study(1)])
@@ -421,7 +420,7 @@ def test_a_memory_limit_between_the_part_and_the_whole_refuses_only_the_unlisted
 
 
 # ---- a face a left-out body covers (section 18.2.1), with the worker's contact pairs ---------------------------------
-# The replay asks the worker for --contact-pairs; the switch that turns the solve on is set here.
+# The replay asks the worker for --contact-pairs (cad_structure.CONTACT_PAIRS, on); the fixture names the switch.
 
 @pytest.fixture
 def pairs(monkeypatch):
