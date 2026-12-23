@@ -466,6 +466,14 @@ def _structural_modes_3d():
                                           mass_density=1000., prescribed_displacement=fixed, mode_count=2)
 
 
+def _prestressed_modes_3d():
+    from galerkin.prestressed_modes3d import solve_prestressed_modes_3d
+    _, kwargs = _structural_modes_3d()
+    return solve_prestressed_modes_3d, dict(
+        kwargs, prestress_displacement=kwargs["prescribed_displacement"], traction={"x1": (1., 0., 0.)},
+        body_force_density=(1., 0., 0.), temperature=[301.] * kwargs["mesh"].num_nodes, stress_free_temperature=300.,
+        linear_expansion_coefficient=1e-6)
+
 
 def _random_vibration_3d():
     from galerkin.random_vibration3d import solve_random_vibration_3d
@@ -1963,6 +1971,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.elasticity3d:Elasticity3DResult.bond_resultant": _bond_resultant_3d,
                 "galerkin.elasticity3d:solve_elasticity_3d": _elasticity_3d,
                 "galerkin.buckling3d:solve_linear_buckling_3d": _linear_buckling_3d,
+                "galerkin.prestressed_modes3d:solve_prestressed_modes_3d": _prestressed_modes_3d,
                 # frictionless contact 2D (2026-12-15): the body and rigid-surface records take the quantities
                 "galerkin.contact2d:ElasticBody2D": _contact_body_2d,
                 "galerkin.contact2d:RigidSurface2D": _rigid_surface_2d,

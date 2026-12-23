@@ -200,6 +200,8 @@ ROWS: tuple[Row, ...] = (
         S + "mechanics_transient_thermoelastic3d.md#validation"),
     Row("structures", "Natural frequencies and mode shapes", "고유진동수와 모드 형상", ("structural_modes3d",),
         ("mechanics.modes3d",), "3D", "modal", "linear", S + "mechanics_modes3d.md#validation"),
+    Row("structures", "Natural frequencies under static load", "정적 하중을 받는 고유진동수", ("prestressed_modes3d",), (),
+        "3D", "modal", "linear", G + "prestressed_modes3d.md#validation"),
     Row("structures", "Forced harmonic vibration", "강제 조화 진동", ("structural_harmonic3d",), ("mechanics.harmonic3d",),
         "3D", "frequency", "linear", S + "mechanics_harmonic3d.md#validation"),
     Row("structures", "Transient structural dynamics", "과도 구조 동역학", ("structural_transient3d",),
