@@ -19,7 +19,7 @@ from .core.quadrature import triangle_product_rule
 from .core.triangles import triangle_geometry
 from ._electrostatics_p2 import lump
 from ._mechanics_kernels import constitutive, element_materials
-from ._p2_boundary import dof_points, edge_rule, held, numbers, sample, split_keys
+from ._p2_boundary import check_repeats, dof_points, edge_rule, held, numbers, sample, split_keys
 from ._p2_geometry import basis, curve, element_nodes, iso_geometry, space
 
 CENTROID = np.full((1, 3), 1/3)
@@ -77,11 +77,12 @@ def solve(mesh, *, youngs_modulus, poisson_ratio, plane, prescribed, body_force,
         if isinstance(component, (bool, np.bool_)) or component not in (0, 1):
             raise ValueError(f"prescribed_displacement[{(tag, component)!r}]: the component must be 0 or 1")
         per_component[component][1].append((tag, value))
-    fixed = {}
+    fixed, repeats = {}, []
     for component, (node_values, tags) in enumerate(per_component):
         for dof, value in held(mesh, sp, points_of, node_values, tags,
-                               f"prescribed_displacement component {component}").items():
+                               f"prescribed_displacement component {component}", repeats).items():
             fixed[2*dof + component] = value
+    check_repeats(repeats, fixed.values())
     dof_labels = np.concatenate([labels, labels[sp.edges[:, 0]]])
     _rigid_check(points_of, fixed, dof_labels, count)
     # Volume: stiffness and body force at the mapped quadrature points.
