@@ -51,8 +51,22 @@ The `simcase` and `simcase-run` commands, `python -m simcase` and Studio
 (`simcase-studio`, `python -m simcase.studio`, `openphysics`) start with one BLAS
 thread, and so do the processes they start, including the runs of the MCP server.
 On a computer busy with other work, the threads of a sparse direct solve wait for
-each other. `import simcase` in your own Python program changes nothing; call
-`simcase.limit_blas_threads()` before NumPy is imported to do the same there.
+each other.
+
+**Your own Python programs are not changed.** A script that calls `run(document)`
+uses every core, and on a busy computer it can take several times as long as the
+command. To start it with one thread too, put this at the very top:
+
+```python
+import simcase
+simcase.limit_blas_threads()   # before NumPy, SciPy and anything that imports them
+
+import numpy as np
+from simcase import Document, run
+```
+
+It returns `True` when it set the number. After NumPy or SciPy is imported it is too
+late: it warns, changes nothing and returns `False`.
 
 Measured on one 4-core Linux computer, three runs each, idle and next to three other
 calculations. Other systems and computers with more cores were not measured.
@@ -65,9 +79,11 @@ calculations. Other systems and computers with more cores were not measured.
 | Vibration modes of a bracket | 4–5 s | 5 s | 10–12 s | 12–13 s |
 | Cavity modes | 10–11 s | 11 s | 12–25 s | 28–39 s |
 
-**What it costs.** On an idle computer, a direct solve near the size limit is 20–40 %
-slower with one thread: a driven electromagnetic model took 61–63 s, against 44–52 s
-with two threads. For such a model, set the number yourself:
+**What it costs.** On this computer, when idle, a direct solve near the size limit was
+20–40 % slower with one thread: a driven electromagnetic model took 61–63 s, against
+44–52 s with two threads and 49–52 s with four. On a second 4-core Linux computer the
+same model showed no clear difference (43–50, 45–48 and 45–55 s). To try more threads,
+set the number yourself:
 
 ```sh
 OPENBLAS_NUM_THREADS=4 python -m simcase run model.json -o out/model
@@ -75,7 +91,13 @@ OPENBLAS_NUM_THREADS=4 python -m simcase run model.json -o out/model
 
 In PowerShell, run `$env:OPENBLAS_NUM_THREADS = "4"` first. When the environment has
 `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS` or
-`VECLIB_MAXIMUM_THREADS`, OpenPhysics changes none of them. Results can differ in
+`VECLIB_MAXIMUM_THREADS`, OpenPhysics changes none of them. Only the variable that your
+BLAS reads has an effect: NumPy and SciPy installed with pip on Linux read
+`OPENBLAS_NUM_THREADS`, or `OMP_NUM_THREADS` without it. With `MKL_NUM_THREADS=1` alone
+they use every core.
+
+These are the threads of the linear algebra library. galerkin's own
+[worker threads](../packages/galerkin/threads.md) have a variable of their own. Results can differ in
 the last digits between thread counts. Modes that share one frequency can come out
 as another combination of the same modes.
 
