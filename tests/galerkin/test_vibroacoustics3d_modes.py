@@ -25,14 +25,14 @@ def test_m1_reference_roots_are_the_registered_numbers():
     assert np.allclose(clamped_column_modes(5), EXACT, rtol=0, atol=5e-7)
 
 
-def column_modes(nx, order):
-    linear = two_region_box(LENGTH, 0.1, 0.1, nx, 1, 1, ROD_LENGTH)
+def column_modes(nx, order, size=1.0):
+    linear = two_region_box(LENGTH * size, 0.1 * size, 0.1 * size, nx, 1, 1, ROD_LENGTH * size)
     mesh = linear if order == 1 else QuadraticMesh3D(linear)
     solid_nodes = np.unique(mesh.tets[np.asarray(linear_of(mesh).regions) == 0])
     support = {(int(n), a): 0.0 for n in solid_nodes for a in (1, 2)}
-    support.update({(int(n), 0): 0.0 for n in solid_nodes if abs(mesh.nodes[n, 0]) <= 1e-12})
+    support.update({(int(n), 0): 0.0 for n in solid_nodes if abs(mesh.nodes[n, 0]) <= 1e-12 * size})
     result = solve_vibroacoustic_modes_3d(mesh, **MATERIAL, prescribed_displacement=support, mode_count=6)
-    assert result.frequency[0] < 1.0, result.frequency                       # the enclosed fluid's 0 Hz mode
+    assert result.frequency[0] < 1.0 / size, result.frequency                       # the enclosed fluid's 0 Hz mode
     return result
 
 
@@ -90,3 +90,19 @@ def test_m2_modes_equal_a_dense_scikit_fem_pencil(order):
     difference = np.abs(result.frequency[1:] - reference_hz[1:]) / reference_hz[1:]
     print(f"M2 P{order}: nonzero relative differences {difference}")
     assert np.all(difference <= 1e-8), difference
+
+
+@pytest.mark.parametrize("exponent", [-30, -20, -10, 10])
+def test_the_size_of_the_part_does_not_change_the_modes(exponent):
+    """The coupled column 2^exponent times as large (registered 1e-9; the 0 Hz mode is left out, its frequency is round-off).
+
+    The displacements used to drift without an error: by 4e-4 at 1 um and more than 1 at 1 nm."""
+    size = 2.0**exponent
+    a, b = column_modes(24, 1), column_modes(24, 1, size)
+    assert np.max(np.abs(b.frequency[1:] * size / a.frequency[1:] - 1)) <= 1e-9
+    for k in range(1, 6):
+        p, q = a.acoustic_pressure[:, k], b.acoustic_pressure[:, k]          # both have a largest entry of 1
+        sign = np.sign(p @ q)
+        u, v = a.displacement[..., k], sign * b.displacement[..., k] / size
+        assert np.max(np.abs(sign * q - p)) <= 1e-9
+        assert np.max(np.abs(v - u)) <= 1e-9 * np.max(np.abs(u))
