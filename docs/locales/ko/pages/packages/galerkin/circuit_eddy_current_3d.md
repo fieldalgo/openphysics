@@ -6,7 +6,7 @@
 [3D 과도 와전류](transient_eddy_current_3d.md)의 것입니다. 최저차 Nédélec 사면체의 수정 벡터 퍼텐셜과 선형 재료를 씁니다. 회로는
 [2D 와전류와 회로의 결합](circuit_eddy_current.md)의 것입니다. 저항, 인덕터, 커패시터, 전원, 다이오드, 시각이 정해진 스위치를 씁니다. 평면이나
 축대칭 모델로 부족할 때, 변환기 안의 변압기나 인덕터, 필터를 거쳐 전원을 받는 버스바에 쓰십시오. 3D 엔진처럼 **내부 모듈**이며 `galerkin`의
-공개 API가 아닙니다.
+공개 API가 아닙니다. 문서로는 [`em.transient_eddy3d`의 `circuit` 블록](../simcase/em_transient_eddy3d.md#회로)을 씁니다.
 
 ```python
 import numpy as np
