@@ -316,6 +316,8 @@
     {"module": "galerkin.frame3d", "class": "Section", "reason": "returned by the section constructors of galerkin.frame3d (rectangle_section ... general_section), which check the values"},
     {"module": "galerkin.frame3d", "class": "FrameResult", "reason": "returned by solve_frame_3d"},
     {"module": "galerkin.frame3d", "class": "FrameModesResult", "reason": "returned by solve_frame_modes_3d"},
-    {"module": "galerkin.frame3d", "class": "FrameBucklingResult", "reason": "returned by solve_frame_buckling_3d"}
+    {"module": "galerkin.frame3d", "class": "FrameBucklingResult", "reason": "returned by solve_frame_buckling_3d"},
+    {"module": "galerkin.frame3d", "class": "FrameNonlinearResult", "reason": "returned by solve_frame_3d_nonlinear"},
+    {"module": "galerkin.frame3d", "class": "FrameCriticalPoint", "reason": "held by FrameNonlinearResult.critical_points, built by solve_frame_3d_nonlinear"}
   ]
 }

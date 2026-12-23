@@ -1,9 +1,9 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Geometrically nonlinear 3D frames: the corotational beam and bar (the Newton and arc-length path following that
-use them come next).
+"""Geometrically nonlinear 3D frames: the corotational beam and bar, and the Newton and arc-length path following.
 
-Package-private and not yet used by a public function. NumPy only.
+Package-private; ``galerkin.frame3d.solve_frame_3d_nonlinear`` is the public entry and
+docs/packages/galerkin/frame3d.md the contract. NumPy and SciPy only.
 
 **Beam.** Each beam carries a corotational (CR) frame Rr = [r1 r2 r3]: r1 along the current chord, r3 = r1 × q/|r1 × q|
 with q the mean of the two nodal ŷ axes (Battini and Pacoste 2002), r2 = r3 × r1. Relative to it the deformational
@@ -27,8 +27,12 @@ from __future__ import annotations
 import math
 
 import numpy as np
+import scipy.linalg as la
+import scipy.sparse as sp
+import scipy.sparse.linalg as spla
 
 from . import _rotations as rot
+from .core.eigen import arpack_rng
 
 EPS = np.finfo(float).eps
 #: local rotations of a beam above this angle (rad) are refused: the corotational frame no longer follows the member
@@ -455,3 +459,477 @@ def increment(system, state, start):
         rel = rot.quaternion_multiply(state.quat[has], rot.quaternion_inverse(start.quat[has]))
         full[dof[has, 3:]] = rot.rotation_vector_from_quaternion(rel)
     return (full * system.disp_scale)[system.free]
+
+
+# ------------------------------------------------------------------------------------------- factorization
+
+class Factor:
+    """LU of the free tangent K_ff (dense to DENSE_LIMIT unknowns, sparse above) and its determinant's sign."""
+
+    def __init__(self, kff):
+        self.n = kff.shape[0]
+        self.dense = self.n <= DENSE_LIMIT
+        if self.dense:
+            self.lu = la.lu_factor(kff, check_finite=False)
+            diag = np.diag(self.lu[0])
+            swaps = int(np.sum(self.lu[1] != np.arange(self.n)))
+            self.singular = not np.all(np.isfinite(diag)) or np.any(diag == 0)
+            self.sign = int(np.prod(np.sign(diag)) * (-1) ** swaps) if not self.singular else 0
+        else:
+            self.lu = spla.splu(sp.csc_matrix(kff))
+            diag = self.lu.U.diagonal()
+            self.singular = np.any(diag == 0) or not np.all(np.isfinite(diag))
+            parity = _parity(self.lu.perm_r) * _parity(self.lu.perm_c)
+            self.sign = int(np.prod(np.sign(diag)) * parity) if not self.singular else 0
+
+    def solve(self, b, transposed=False):
+        if self.dense:
+            return la.lu_solve(self.lu, b, trans=1 if transposed else 0, check_finite=False)
+        return self.lu.solve(b, trans="T" if transposed else "N")
+
+
+def _parity(perm):
+    perm = np.asarray(perm).copy()
+    seen = np.zeros(len(perm), bool)
+    parity = 1
+    for i in range(len(perm)):
+        if seen[i]:
+            continue
+        j, length = i, 0
+        while not seen[j]:
+            seen[j] = True
+            j = perm[j]
+            length += 1
+        if length % 2 == 0:
+            parity = -parity
+    return parity
+
+
+def scaled_symmetric(system, kff):
+    """K_s = S (K + Kᵀ)/2 S with S = 1 on translations and 1/L_c on rotations (a congruence: same inertia)."""
+    s = system.force_scale[system.free]
+    return 0.5 * (kff + kff.T) * s[:, None] * s[None, :]
+
+
+def asymmetry(system, kff):
+    s = system.force_scale[system.free]
+    ks = kff * s[:, None] * s[None, :]
+    norm = float(np.linalg.norm(ks))
+    return float(np.linalg.norm(ks - ks.T)) / norm if norm > 0 else 0.0
+
+
+def inertia(ksym):
+    """The number of negative eigenvalues of a symmetric matrix (Sylvester's law: the negative pivots of LDLᵀ)."""
+    n = ksym.shape[0]
+    if n == 0:
+        return 0
+    if n <= DENSE_LIMIT:
+        _, d, _ = la.ldl(ksym, lower=True, check_finite=False)
+        sub = np.diag(d, -1)
+        count, i = 0, 0
+        while i < n:
+            if i + 1 < n and sub[i] != 0.0:
+                count += int(np.sum(np.linalg.eigvalsh(d[i:i + 2, i:i + 2]) < 0))
+                i += 2
+            else:
+                count += int(d[i, i] < 0)
+                i += 1
+        return count
+    vals = spla.eigsh(sp.csc_matrix(ksym), k=min(12, n - 2), sigma=0.0, which="LM",
+                      v0=np.random.default_rng(0).standard_normal(n), return_eigenvectors=False,
+                      **arpack_rng("eigsh"))
+    return int(np.sum(vals < 0))
+
+
+def smallest_eigenvalue(ksym):
+    """The eigenvalue of smallest magnitude of a symmetric matrix (signed)."""
+    n = ksym.shape[0]
+    if n <= 400:
+        w = la.eigvalsh(ksym, check_finite=False)
+    else:
+        w = spla.eigsh(sp.csc_matrix(ksym), k=min(4, n - 2), sigma=0.0, which="LM",
+                       v0=np.random.default_rng(0).standard_normal(n), return_eigenvectors=False,
+                       **arpack_rng("eigsh"))
+    return float(w[np.argmin(np.abs(w))])
+
+
+def null_vectors(factor, size, iterations=4):
+    """Right and left near-null vectors of a nearly singular K by inverse iteration with its LU (unit norm)."""
+    rng = np.random.default_rng(1)
+    right = rng.standard_normal(size)
+    left = rng.standard_normal(size)
+    for _ in range(iterations):
+        right = factor.solve(right)
+        right /= np.linalg.norm(right)
+        left = factor.solve(left, transposed=True)
+        left /= np.linalg.norm(left)
+    return right, left
+
+
+# ------------------------------------------------------------------------------------------- loads
+
+#: the sign the nodal moments enter the load vector with (+1; a check may flip it to see a gate catch it)
+MOMENT_SIGN = 1.0
+
+
+def load_vector(system, force, moment):
+    """The reference load q (size,): dead forces on the translations and fixed-axis moments on the spins."""
+    q = np.zeros(system.size)
+    dof = system.dof
+    q[dof[:, :3]] += force
+    has = dof[:, 3] >= 0
+    q[dof[has, 3:]] += MOMENT_SIGN * moment[has]
+    return q
+
+
+# ------------------------------------------------------------------------------------------- Newton
+
+class Converged:
+    """A converged state with its tangent: what the path records and the next step starts from."""
+
+    def __init__(self, state, load_factor, f, k, local, iterations, history, floors):
+        self.state = state
+        self.load_factor = float(load_factor)
+        self.f = f
+        self.k = k
+        self.local = local
+        self.iterations = iterations
+        self.history = np.asarray(history, float)
+        self.floors = floors
+        self.factor = None
+        self.count = -1
+        self.sign = 0
+        self.asymmetry = math.nan
+
+    def free_factor(self, system):
+        if self.factor is None:
+            self.factor = Factor(self.k[np.ix_(system.free, system.free)])
+        return self.factor
+
+
+def check_local(system, local):
+    if "beam" in local:
+        th = local["beam"]["rotations"]
+        big = float(np.max(np.linalg.norm(th.reshape(-1, 2, 3), axis=2))) if th.size else 0.0
+        if big > LOCAL_ROTATION_LIMIT:
+            raise PathError(f"a beam's local end rotation reached {big:.3g} rad, above the registered limit pi/2: "
+                            "refine the mesh")
+
+
+def _converged(system, state, f, r_free, delta_free, tol):
+    res = system.free_force_norm(r_free)
+    scale = system.scaled_force_norm(system.q) + system.scaled_force_norm(f)
+    force_floor, inc_floor = system.floors(state)
+    inc = float(np.linalg.norm(system.free_disp(delta_free)))
+    ok = res <= tol * scale + force_floor and inc <= INCREMENT_TOLERANCE * system.lc + inc_floor
+    return ok, res, (force_floor, inc_floor)
+
+
+def newton_load(system, start, load_factor, tol, limit):
+    """Newton at a fixed load factor from a converged state; PathError if it does not converge."""
+    state = start.state
+    f, k = start.f, start.k
+    r = f - load_factor * system.q
+    history = [system.free_force_norm(r[system.free])]
+    for it in range(1, limit + 1):
+        fac = start.free_factor(system) if it == 1 else Factor(k[np.ix_(system.free, system.free)])
+        if fac.singular:
+            raise PathError("the tangent is singular")
+        delta = np.zeros(system.size)
+        delta[system.free] = -fac.solve(r[system.free])
+        if not np.all(np.isfinite(delta)):
+            raise PathError("the Newton correction is not finite")
+        if max_spin(system, delta) >= SPIN_LIMIT:
+            raise PathError("a Newton correction rotates a node by pi or more")
+        state = update(system, state, delta)
+        f, k, local = system.evaluate(state)
+        check_local(system, local)
+        r = f - load_factor * system.q
+        ok, res, floors = _converged(system, state, f, r[system.free], delta[system.free], tol)
+        history.append(res)
+        if ok:
+            return Converged(state, load_factor, f, k, local, it, history, floors)
+    raise PathError(f"Newton did not converge in {limit} iterations (scaled residual {history[-1]:.3e})")
+
+
+def choose_root(roots, base, duq, reference):
+    """The root whose increment base + δλ duq makes the smallest angle with the reference increment."""
+    return max(roots, key=lambda r: float((base + r * duq) @ reference))
+
+
+def arc_step(system, start, ds, previous, tol, limit):
+    """One step of Crisfield's cylindrical arc length (‖Δu‖ = ds on the scaled increment, no load term) from a
+    converged state; ``previous`` is the previous converged scaled increment (None on the first step)."""
+    free = system.free
+    qf = system.q[free]
+    fac = start.free_factor(system)
+    if fac.singular:
+        raise PathError("the tangent is singular at the start of the step")
+    duq = fac.solve(qf)
+    duq_s = system.free_disp(duq)
+    norm = float(np.linalg.norm(duq_s))
+    if not (norm > 0 and math.isfinite(norm)):
+        raise PathError("the tangent displacement under the reference load is zero or not finite")
+    sign = 1.0
+    if previous is not None:
+        sign = 1.0 if float(duq_s @ previous) >= 0 else -1.0
+    dlam = sign * ds / norm
+    delta = np.zeros(system.size)
+    delta[free] = dlam * duq
+    if max_spin(system, delta) >= SPIN_LIMIT:
+        raise PathError("the predictor rotates a node by pi or more")
+    reference = previous if previous is not None else system.free_disp(delta[free])
+    state = update(system, start.state, delta)
+    lam = start.load_factor + dlam
+    history = []
+    for it in range(0, limit + 1):
+        f, k, local = system.evaluate(state)
+        check_local(system, local)
+        r = f - lam * system.q
+        if it > 0:
+            ok, res, floors = _converged(system, state, f, r[free], delta[free], tol)
+            history.append(res)
+            if ok:
+                return Converged(state, lam, f, k, local, it, history, floors)
+        else:
+            history.append(system.free_force_norm(r[free]))
+        if it == limit:
+            break
+        fac = Factor(k[np.ix_(free, free)])
+        if fac.singular:
+            raise PathError("the tangent is singular")
+        dur = -fac.solve(r[free])
+        duq = fac.solve(qf)
+        du = increment(system, state, start.state)
+        dur_s, duq_s = system.free_disp(dur), system.free_disp(duq)
+        base = du + dur_s
+        a = float(duq_s @ duq_s)
+        b = 2.0 * float(duq_s @ base)
+        c = float(base @ base) - ds * ds
+        disc = b * b - 4.0 * a * c
+        if not (a > 0 and disc >= 0 and math.isfinite(disc)):
+            raise PathError("the arc-length equation has no real root")
+        sq = math.sqrt(disc)
+        roots = ((-b + sq) / (2.0 * a), (-b - sq) / (2.0 * a))
+        root = choose_root(roots, base, duq_s, reference)
+        delta = np.zeros(system.size)
+        delta[free] = dur + root * duq
+        if not np.all(np.isfinite(delta)):
+            raise PathError("the Newton correction is not finite")
+        if max_spin(system, delta) >= SPIN_LIMIT:
+            raise PathError("a Newton correction rotates a node by pi or more")
+        state = update(system, state, delta)
+        lam += root
+    raise PathError(f"the arc-length step did not converge in {limit} iterations")
+
+
+# ------------------------------------------------------------------------------------------- indicators
+
+def indicators(system, conv, enabled):
+    """Fill the converged state's negative-eigenvalue count of K_s, the sign of det K and the asymmetry."""
+    kff = conv.k[np.ix_(system.free, system.free)]
+    conv.asymmetry = asymmetry(system, kff)
+    if not enabled:
+        return
+    conv.sign = conv.free_factor(system).sign
+    conv.count = inertia(scaled_symmetric(system, kff))
+
+
+def changed(a, b):
+    return a.count != b.count or a.sign != b.sign
+
+
+def disagree(a, b):
+    """The two indicators disagree: the count changed by an odd number while det kept its sign, or the reverse."""
+    if a.count < 0 or b.count < 0:
+        return False
+    return ((b.count - a.count) % 2 == 1) != (a.sign != b.sign)
+
+
+def classify(system, conv):
+    """(kind, |ψᵀq|/(‖ψ‖‖q‖), right null vector, left null vector) at a near-singular converged state; ψ the left
+    null vector of K (scaled unknowns: rotations times L_c, moments over L_c)."""
+    fac = conv.free_factor(system)
+    right, left = null_vectors(fac, len(system.free))
+    s = system.force_scale[system.free]
+    q_s = system.q[system.free] * s
+    psi = left / s
+    phi = right / s
+    projection = abs(float(psi @ q_s)) / (np.linalg.norm(psi) * np.linalg.norm(q_s))
+    kind = "limit" if projection > LIMIT_PROJECTION else "bifurcation"
+    return kind, projection, phi / np.linalg.norm(phi), psi / np.linalg.norm(psi)
+
+
+def smallest_at(system, conv):
+    return smallest_eigenvalue(scaled_symmetric(system, conv.k[np.ix_(system.free, system.free)]))
+
+
+def place(system, a, b, tol, limit):
+    """Bisection on the arc length between the converged states a and b whose indicators differ, until the bracket
+    is at most PLACEMENT L_c in scaled displacement. Returns (lower state, upper state, bracket width, solves)."""
+    direction = increment(system, b.state, a.state)
+    s_lo, s_hi = 0.0, float(np.linalg.norm(direction))
+    lo, hi = a, b
+    solves = 0
+    while s_hi - s_lo > PLACEMENT * system.lc:
+        s = 0.5 * (s_lo + s_hi)
+        c = arc_step(system, a, s, direction, tol, limit)
+        solves += 1
+        indicators(system, c, True)
+        if not changed(a, c):
+            lo, s_lo = c, s
+        else:
+            hi, s_hi = c, s
+    return lo, hi, s_hi - s_lo, solves
+
+
+# ------------------------------------------------------------------------------------------- the path
+
+def unwrap(previous, quat):
+    """Rotation vectors (N, 3) of ``quat`` continued from ``previous``: of the vectors (a + 2πm) n that give the
+    rotation, the one nearest the previous state's."""
+    theta = rot.rotation_vector_from_quaternion(quat)
+    a = np.linalg.norm(theta, axis=1)
+    pa = np.linalg.norm(previous, axis=1)
+    tiny = a < 1e-12
+    axis = np.where(tiny[:, None], previous / np.where(pa > 0, pa, 1.0)[:, None], theta / np.where(tiny, 1.0, a)[:, None])
+    along = np.sum(previous * axis, axis=1)
+    m = np.round((along - a) / (2.0 * math.pi))
+    return (a + 2.0 * math.pi * m)[:, None] * axis
+
+
+class Run:
+    """The converged path, the critical points and the warnings of one solve."""
+
+    def __init__(self):
+        self.records = []
+        self.points = []
+        self.warnings = []
+        self.disagreement = []
+        self.error = None
+
+    def append(self, system, conv):
+        if self.records:
+            conv.rotvec = unwrap(self.records[-1].rotvec, conv.state.quat)
+            self.disagreement.append(disagree(self.records[-1], conv))
+        else:
+            conv.rotvec = np.zeros((system.n, 3))
+            self.disagreement.append(False)
+        self.records.append(conv)
+
+
+def run(system, *, control, load_factors, arc, tol, limit, critical, check_state):
+    """Follow the path; returns a Run (its ``error`` set to the PathError that stopped it, if any)."""
+    out = Run()
+    x0 = system.x0.copy()
+    quat0 = np.tile([1.0, 0.0, 0.0, 0.0], (system.n, 1))
+    s0 = State(x0, quat0)
+    f, k, local = system.evaluate(s0)
+    c0 = Converged(s0, 0.0, f, k, local, 0, [system.free_force_norm(f[system.free])], system.floors(s0))
+    indicators(system, c0, critical)
+    out.append(system, c0)
+    try:
+        fac = c0.free_factor(system)
+        if fac.singular:
+            raise PathError("the frame is a mechanism or not supported enough (the undeformed tangent is singular)")
+        linear = float(np.linalg.norm(system.free_disp(fac.solve(system.q[system.free]))))
+        if control == "load":
+            _load_path(system, out, load_factors, linear, tol, limit, critical, check_state)
+        else:
+            _arc_path(system, out, arc, linear, tol, limit, critical, check_state)
+    except PathError as exc:
+        out.error = exc
+    return out
+
+
+def _load_path(system, out, load_factors, linear, tol, limit, critical, check_state):
+    rate_prev = linear                                    # the first linear increment per unit load factor
+    for lam in load_factors:
+        a = out.records[-1]
+        try:
+            c = newton_load(system, a, lam, tol, limit)
+        except PathError as exc:
+            raise PathError(f"load factor {lam:.9g}: {exc}") from None
+        check_state(c)
+        indicators(system, c, critical)
+        dlam = abs(lam - a.load_factor)
+        rate = float(np.linalg.norm(increment(system, c.state, a.state))) / dlam
+        if rate > JUMP_RATIO * rate_prev:
+            out.warnings.append(f"load factor {lam:.9g}: the displacement increment per unit load factor is "
+                                f"{rate / rate_prev:.3g} times the previous one; the step may have jumped to another "
+                                "branch of the path (use control='arc_length')")
+        if critical and changed(a, c):
+            out.warnings.append(f"load factor {lam:.9g}: the critical-point indicators changed since load factor "
+                                f"{a.load_factor:.9g} (negative eigenvalues of the symmetric tangent {a.count} -> "
+                                f"{c.count}, sign of det K {a.sign} -> {c.sign}): a critical point was passed under "
+                                "load control (use control='arc_length')")
+        rate_prev = rate
+        out.append(system, c)
+
+
+def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
+    ds = arc["initial"] if arc["initial"] is not None else min(0.1 * linear, 0.05 * system.lc)
+    ds_min = arc["minimum"] if arc["minimum"] is not None else 1e-3 * ds
+    ds_max = arc["maximum"] if arc["maximum"] is not None else 10.0 * ds
+    ds = min(max(ds, ds_min), ds_max)
+    desired = arc["desired_iterations"]
+    previous = None
+    stop_lam = arc["stop_load_factor"]
+    stop_disp = arc["stop_displacement"]
+    for _ in range(arc["max_steps"]):
+        a = out.records[-1]
+        cuts = 0
+        while True:
+            try:
+                c = arc_step(system, a, ds, previous, tol, limit)
+                break
+            except StateError:
+                raise
+            except PathError as exc:
+                cuts += 1
+                if cuts > MAX_CUTS:
+                    raise PathError(f"arc-length step {len(out.records)}: {exc} (after {MAX_CUTS} halvings of the "
+                                    f"arc length, down to {ds:.3e})") from None
+                ds *= 0.5
+        check_state(c)
+        indicators(system, c, critical)
+        if critical and changed(a, c):
+            _critical_point(system, out, a, c, tol, limit)
+        previous = increment(system, c.state, a.state)
+        out.append(system, c)
+        ds = min(max(ds * math.sqrt(desired / max(c.iterations, 1)), ds_min), ds_max)
+        if stop_lam is not None and (c.load_factor - stop_lam) * math.copysign(1.0, stop_lam) >= 0:
+            return
+        if stop_disp is not None:
+            node, comp, value = stop_disp
+            u = c.state.x[node, comp] - system.x0[node, comp]
+            if u * math.copysign(1.0, value) >= abs(value):
+                return
+
+
+def _critical_point(system, out, a, b, tol, limit):
+    after = len(out.records) - 1
+    try:
+        lo, hi, width, solves = place(system, a, b, tol, limit)
+        refined = True
+    except PathError as exc:
+        out.warnings.append(f"after step {after}: a critical point between load factors {a.load_factor:.9g} and "
+                            f"{b.load_factor:.9g} could not be placed by bisection ({exc}); the unrefined bracket is "
+                            "reported")
+        lo, hi = a, b
+        width = float(np.linalg.norm(increment(system, b.state, a.state)))
+        solves, refined = 0, False
+    mu_lo, mu_hi = smallest_at(system, lo), smallest_at(system, hi)
+    t = mu_lo / (mu_lo - mu_hi) if mu_lo * mu_hi < 0 else 0.5
+    side = lo if abs(mu_lo) <= abs(mu_hi) else hi
+    kind, projection, phi, psi = classify(system, side)
+    rot_lo = unwrap(a.rotvec, lo.state.quat)
+    rot_hi = unwrap(a.rotvec, hi.state.quat)
+    out.points.append(dict(
+        kind=kind, load_factor=lo.load_factor + t * (hi.load_factor - lo.load_factor),
+        bracket_load_factor=np.array([lo.load_factor, hi.load_factor]), after_step=after,
+        displacement=(lo.state.x + t * (hi.state.x - lo.state.x)) - system.x0,
+        rotation=rot_lo + t * (rot_hi - rot_lo), null_vector=phi, left_null_vector=psi,
+        smallest_eigenvalue=np.array([mu_lo, mu_hi]), negative_eigenvalue_count=np.array([lo.count, hi.count]),
+        determinant_sign=np.array([lo.sign, hi.sign]), load_projection=projection, bracket_width=width,
+        refined=refined, solves=solves))
