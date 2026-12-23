@@ -89,6 +89,15 @@ def test_the_second_order_matrices_from_one_table_are_the_separate_ones():
         assert abs(matrix - space._assemble(local)).max() <= 1e-14*abs(matrix).max()
 
 
+def test_a_complex_factor_solves_a_real_right_hand_side():
+    """As SuperLU's own factor does; the imaginary part of the solution was dropped with a warning."""
+    matrix = sp.csc_matrix(np.array([[2.0 + 1.0j, 0.5, 0.0], [0.5, 3.0, 1.0j], [0.0, 1.0j, 1.0 - 2.0j]]))
+    order, b = np.array([2, 0, 1]), np.array([1.0, -2.0, 0.5])
+    for refined in (None, matrix):
+        factor = OrderedFactor(splu(matrix[order][:, order].tocsc()), order, refined)
+        assert np.abs(factor.solve(b) - np.linalg.solve(matrix.toarray(), b)).max() < 1e-15
+
+
 def test_a_refined_factor_corrects_its_solves_once():
     """One step squares the relative error 1e-6 of a wrong factor; second-order Maxwell factors take it."""
     from galerkin._maxwell3d_pml import symmetric_factor
