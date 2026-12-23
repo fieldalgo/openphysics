@@ -166,11 +166,17 @@ export function bodyFieldSurface(record,shown){
  * by the caller, cleared of names the record does not have). A record with one body, or without a kept field, is
  * never partial.
  */
+/**
+ * The bodies hidden in every result shown (stage 8, item 9, step d): one set for the steady heat field, the study
+ * and structural maps, so that a body hidden in one result (an air region, say) stays hidden in the next. A body
+ * that a run does not hold is kept in the set and ignored for that run.
+ */
+export const HIDDEN_BODIES=new Set();
+
 export function shownBodies(record,hidden){
  const bodies=record?.field?fieldBodies(record):[];
- for(const b of [...hidden])if(!bodies.includes(b))hidden.delete(b);
  const shown=bodies.filter(b=>!hidden.has(b));
- return {bodies,shown,partial:bodies.length>1&&hidden.size>0};
+ return {bodies,shown,partial:bodies.length>1&&shown.length<bodies.length};
 }
 
 /** The words after a partial map's colour range: {en, ko}, naming the bodies shown and the whole run's range text. */
