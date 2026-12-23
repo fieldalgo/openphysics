@@ -616,7 +616,7 @@ the study is first order, as before; writers leave out a 1, and readers accept a
 CAD worker read and check the key alike: on another study kind, in a version 15 file, as a value that is not
 a whole number or out of order it is refused with `CAD_SCHEMA` at `/studies/<i>/element_order`, and a whole
 number other than 1 or 2 with `CAD_RANGE` there. Studio's `addStudy` and `editStudy` take it as any other
-study field; setting it to 1 removes it. At 2 the run solves on ten-node tetrahedra. The ten-node VTU export
+study field; setting it to 1 removes it. At 2 the run solves on ten-node tetrahedra. A second-order run's details also say how its elastic system was solved, from the record's `solver`: *Solved by factorization.*, *Solved by iteration with the AMG preconditioner: 436 iterations.*, or, when an iteration was not accepted, *Solved by factorization after … iterations … that were not accepted.* A record without `solver` shows no such line. The ten-node VTU export
 and the order 2 counts in the estimate before a run are not built yet.
 
 In the Studies panel, a structural or thermo-structural study of a version 16 model has **Element order**: *First
