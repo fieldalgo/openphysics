@@ -17,7 +17,7 @@ import pytest
 
 import physmat
 import simcase
-from simcase import Document
+from simcase import Document, examples
 from simcase import buoyant2d as steady
 from simcase import transient_buoyant2d as kind
 from simcase.diagnostics import DocumentError
@@ -724,3 +724,31 @@ def test_kind_the_affine_initial_temperature_starts_at_the_lower_left_corner():
     mesh = kind.prepare(doc).mesh
     values, x = kind.initial_temperature(doc, mesh), kind.dof_coordinates(mesh)[:, 0]
     assert np.allclose(values, 293.15 + 100.0 * x, rtol=0, atol=1e-12)
+
+
+# ---------------------------------------------------------------------------------------------- the examples
+
+def test_kind_the_examples_are_shipped_as_printed():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    for name in ("transient_buoyant_cavity", "transient_buoyant_glazing_warmup"):
+        path = root / "examples" / "simcase" / f"{name}.json"
+        assert json.loads(path.read_text(encoding="utf-8")) == examples.EXAMPLES[name]
+
+
+@pytest.mark.slow  # both examples, about 6 s and 8 s here
+@pytest.mark.parametrize("name, expected", [
+    ("transient_buoyant_cavity", {"left": 0.542464, "maximum_speed": 0.01869}),
+    ("transient_buoyant_glazing_warmup", {"left": 1.93654, "maximum_speed": 0.03909}),
+])
+def test_kind_the_examples_give_the_values_on_the_page(name, expected):
+    import time
+    start = time.perf_counter()
+    result = run(examples.EXAMPLES[name])
+    seconds = time.perf_counter() - start
+    last = result.summary()["last_instant"]
+    print(f"{name}: {seconds:.1f} s, left {last['inward_heat_rate_per_depth']['left']['value']:.6g} W/m, "
+          f"largest speed {last['maximum_speed']['value']:.4g} m/s")
+    assert last["inward_heat_rate_per_depth"]["left"]["value"] == pytest.approx(expected["left"], rel=1e-5)
+    assert last["maximum_speed"]["value"] == pytest.approx(expected["maximum_speed"], rel=1e-3)
+    assert result.complete and seconds < 10
