@@ -336,7 +336,7 @@ export function resolveConditionItem(doc,id,index,chosen){
 // ---- studies (version 10 section 5) -----------------------------------------------------------------
 /** The keys a study may hold, in the writers' order, and those of its time grid. */
 const STUDY_ORDER=['id','name','kind','initial_kelvin','time','reference_kelvin','heat','study','parameter','values',
- 'element_order','mesh','electric_mesh','heat_mesh','coupling'],TIME_ORDER=['end_s','steps','save_every'];
+ 'element_order','element_shape','mesh','electric_mesh','heat_mesh','coupling'],TIME_ORDER=['end_s','steps','save_every'];
 /** A study's fields in the writers' order; a `save_every` of 1, its default, set by an operation is not
  * written (version 6 section 1), nor a coupling field set to its default, nor a coupling left empty
  * (version 14 section 7), nor empty mesh settings (version 15 section 7), nor an `element_order` of 1, its
