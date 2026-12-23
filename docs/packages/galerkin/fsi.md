@@ -122,8 +122,9 @@ G1, M1, N1; about 13 min on one thread).
 prescribed_displacement, body_force_density=None, initial_displacement=None, initial_velocity=None)` adds inertia
 to the solid, ρ u'' − Div P = b, in the total Lagrangian form on P2 triangles.
 
-- **Time integration.** Newmark's average-acceleration rule (β = 1/4, γ = 1/2) on a uniform `time` grid. It is second
-  order and adds no numerical damping, but it does not conserve energy exactly for a nonlinear material (check E1).
+- **Time integration.** Newmark's average-acceleration rule (β = 1/4, γ = 1/2) on a uniform `time` grid
+  ([to rounding](transient_eddy_current.md#time-grid)). It is second order and adds no numerical
+  damping, but it does not conserve energy exactly for a nonlinear material (check E1).
 - **Newton per step.** The tangent is the stage-1 tangent plus 4/Δt² times the mass. Each step starts from
   u + Δt v. Starting from u + Δt v + Δt² a / 2 instead would be an explicit step, unstable for the stiff modes that a
   point load or a large step excites. A step stops at the larger of two levels:
