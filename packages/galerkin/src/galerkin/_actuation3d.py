@@ -248,7 +248,7 @@ class Model:
         refuse_text("prescribed_displacement", prescribed)
         if not isinstance(prescribed, Mapping) or not prescribed:
             raise ValueError("prescribed_displacement must map tagged_faces of the solid to three of 0 or None")
-        held = np.zeros((self.n, 3), dtype=bool)
+        held, sides = np.zeros((self.n, 3), dtype=bool), []
         for tag, faces in self._faces(tuple(prescribed), "prescribed_displacement").items():
             try:
                 value = tuple(prescribed[tag])
@@ -261,6 +261,10 @@ class Model:
             if not len(of_solid):
                 raise ValueError(f"prescribed_displacement tag {tag!r} is not on the solid")
             held[np.unique(of_solid)] |= np.array([v is not None for v in value])
+            sides.append(of_solid)
+        # a side held in some directions only may be a plane of symmetry, whether or not the gap slides along it
+        whole = held[np.concatenate(sides)].all(axis=1)
+        self.partly_held = bool(np.any(whole.any(axis=1) & ~whole.all(axis=1)))
         corners = self.solid.cells[:, :4]
         n = len(self.linear.nodes)
         graph = sp.coo_matrix((np.ones(3*len(corners)), (np.repeat(corners[:, 0], 3), corners[:, 1:].ravel())), (n, n))

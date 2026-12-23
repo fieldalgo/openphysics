@@ -913,7 +913,7 @@
 
 ### [electrostatic_actuation3d.md](../packages/galerkin/electrostatic_actuation3d.md)
 
-- **항목** ([검증](../packages/galerkin/electrostatic_actuation3d.md#검증)): 확인: T14, 진동수까지 넣은 새 빠른 시험 전부; 기준: ≤ 30 s; 결과: 51~61초; 판정: 등록, 미충족
+- **항목** ([검증](../packages/galerkin/electrostatic_actuation3d.md#검증)): 확인: T14, 진동수까지 넣은 새 빠른 시험 전부; 기준: ≤ 30 s; 결과: 51~68초; 판정: 등록, 미충족
   - **원인:** "등록한 30초는 진동수까지 넣기에 모자랐습니다"
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 정전 구동과 풀인: 확립되지 않음: "새 빠른 시험 전부"
