@@ -100,4 +100,6 @@ def solve_prestressed_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
     _structural_eigen.warn_rounding(estimate)
     shapes = np.zeros((count, 3 * mesh.num_nodes))
     shapes[:, free] = vectors.T
-    return PrestressedModes3DResult(np.sqrt(values) / (2 * np.pi), shapes.reshape(count, mesh.num_nodes, 3), residual, estimate)
+    shapes = shapes.reshape(count, mesh.num_nodes, 3)
+    _structural_eigen.warn_locking(mesh, shapes, youngs_modulus, poisson_ratio)
+    return PrestressedModes3DResult(np.sqrt(values) / (2 * np.pi), shapes, residual, estimate)
