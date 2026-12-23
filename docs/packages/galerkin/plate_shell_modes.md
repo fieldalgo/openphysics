@@ -53,8 +53,9 @@ nothing.
 
 **A held point is a support.** In statics, holding one point only stops a rigid motion and
 takes no force when the loads balance. In dynamics the inertia forces act on it, so it changes
-every mode that would move that point: a closed cylinder whose axial motion was held at one
-vertex had frequencies up to 37 % too low and split pairs (row M8). Hold a rigid motion where
+every mode that would move that point. A closed cylinder whose axial motion was held at one
+vertex got an extra low mode, a slide along the axis against that vertex; the others shifted and
+their pairs split, so that mode by mode the frequencies were up to 37 % away (row M8). Hold a rigid motion where
 the wanted modes do not move, for example the axial displacement on the ring at half length.
 
 ## Method
@@ -99,6 +100,9 @@ The error falls at order two with the element size. Two effects set its size:
 
   The thinner shells also have more waves around in their lowest modes, so the table shows both
   effects together. Refine until the frequencies settle.
+- **Unsymmetric laminates as flat shells** are stiffer on coarse meshes than `solve_laminated_plate_modes`,
+  which has no drilling penalty: for a clamped square plate with h/a = 0.05 described from its face, by 3.0 to 4.7,
+  1.1 to 2.2 and 0.3 to 0.7 % with 6, 12 and 24 cells per side. The [static shell](shell.md#limits) does the same.
 
 ## Validation
 
@@ -130,7 +134,7 @@ OPENPHYSICS_PLATE_SHELL_FULL=1 python -m pytest -q tests/galerkin/test_plate_she
 | M5 (seen) one eighth of a cylinder with shear diaphragms, L/R = 2, h/R = 0.05 and 0.01, six modes | Navier solution of the facet limit, over the modes this model holds | 5e-3 and 1.5e-2 at 32 × 32, order ≥ 1.8 | met: 4.1e-3 and 1.25e-2, order 2.07 and 2.15 |
 | M6 same, L/R = 1, h/R = 0.02 | same | 1e-2 at 32 × 32, order ≥ 1.8 | **registered, not met: 2.4e-2**, order 1.91: twelve waves around the circumference. Post hoc: 4e-3 at 32 × 64, so the mesh is the cause |
 | M7 (seen) octant of a closed sphere, h/R = 0.05, nine modes, n = 32 | spherical harmonics of degree 2, 4, 6, two, three and four times | 2.5e-3, every copy | met: 2.0e-3. The inertia of K − σM counts nine frequencies below the tenth on all three meshes: none is missed |
-| M8 (similar seen) closed cylinder, h/R = 0.05, 16 × 64, twelve modes, axial motion held at one vertex | Navier solution, cosine and sine pairs | 1.2e-2, pairs equal within 1e-3 | **registered, not met: 0.37 and 0.59.** The held vertex is a support (above). Post hoc, held on the middle ring, eight modes with odd half waves: 5.5e-3 and 2e-13 |
+| M8 (similar seen) closed cylinder, h/R = 0.05, 16 × 64, twelve modes, axial motion held at one vertex | Navier solution, cosine and sine pairs | 1.2e-2, pairs equal within 1e-3 | **registered, not met: 0.37 and 0.59.** The held vertex is a support (above): it adds a sliding mode, which shifts the order. Post hoc, held on the middle ring, eight modes with odd half waves: 5.5e-3 and 2e-13 |
 | M9 thick cylinder, h/R = 0.1, L/R = 2, three modes, 32 × 32 | scikit-fem 12.0.2, 3D solid of ten-node tetrahedra, stored before | 1.5e-2 | met: 3e-3 |
 | M10 (seen) drilling penalty × 1e-4, 1e-2 and 1e2, twelve modes, h = 0.01 | penalty × 1 | cylinder 2.5e-2, plate 1e-9, no mode more than 5 % lower | met: 1.9e-2, below 1e-9, none |
 | M11 one-ply laminate, flat shell and turned flat shell against the plate, h/a = 0.1 and 0.001 | each other | 1e-9 and 1e-6 | laminate and all of h/a = 0.001 met (1.7e-8); **registered, not met: 0.15 for the shells at h/a = 0.1**, whose in-plane modes shifted the order. Post hoc, bending modes only: 3.2e-12 |
