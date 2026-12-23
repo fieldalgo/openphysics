@@ -2045,6 +2045,12 @@ impl Features {
                     reply["plc"] = built;
                     Ok(reply)
                 }
+                // the sampling and the contacts above do not agree on a shared face
+                Err(plc::Unsampled(k, face, Some(plc::UNSHARED), _)) => {
+                    let pair = meeting.contact_at(k, face).map_or([ids[k], ids[k]], |c| [ids[c.a], ids[c.b]]);
+                    Err(Error::coded("CAD_MESH_UNSUPPORTED", format!("The contact area of two bodies cannot be computed at face {}.", name(k, face)))
+                        .with_params(json!({"reason":"contact","bodies":pair,"face":name(k, face)})))
+                }
                 Err(plc::Unsampled(k, face, cause, off)) => Err(refuse(name(k, face), cause, off)),
             };
         }
