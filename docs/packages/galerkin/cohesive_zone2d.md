@@ -146,7 +146,7 @@ interface elements:
 | `load_point_displacement` | (S,) | m | f · u, the work conjugate of P |
 | `damage` | (S, E, 2) | 1 | damage at the two end points of each element |
 | `mean_damage` | (S, E) | 1 | their mean, the damage of the element |
-| `delaminated_length` | (S,) | m | interface length with damage 1 (the initial damage included) |
+| `delaminated_length` | (S,) | m | the summed length of the interface where the damage is 1, the initial damage included; not the position of a crack tip, and without the process zone ahead of it |
 | `process_zone_length` | (S,) | m | interface length with 0 < damage < 1 |
 | `dissipated_energy_per_depth` | (S,) | J/m | ∫ (K λ²/2) dd along each point's loading branch: the mean of the exact integrals at the mode mixity where its damage last grew and at the end of the substep |
 | `external_work_per_depth` | (S,) | J/m | trapezoidal ∫ P d(f · u) over all substeps |
@@ -324,18 +324,29 @@ criterion L) has not been judged again.
 The least share of τ hardly matters: 0.03, 0.1 and 0.3 give the same result to every printed digit in the upper-arm run.
 
 A `RuntimeWarning` now names the load step that moves external work minus strain and dissipated energy by more than 10 % of the
-final dissipated energy (`WORK_BALANCE_WARNING`) and by more than 5 % of the largest external work so far
-(`WORK_BALANCE_WORK_SHARE`). In the registered DCB (n_t = 4 and 8) and ENF (n_t = 4 and 8) runs no step moves it by more than 0.014 %, and in the runs with one large reload step by at most 8.2 %, which the force and the damage survive. The step above moved it by 56 %.
+energy dissipated up to that step (`WORK_BALANCE_WARNING`) and by more than 5 % of the largest external work so far
+(`WORK_BALANCE_WORK_SHARE`). In the registered DCB (n_t = 4 and 8) and ENF (n_t = 4 and 8) runs no step moves it by more than 0.014 % of the final dissipated energy, and in the runs with one large reload step by at most 8.2 %, which the force and the damage survive. The step above moved it by 56 %.
 
 The second condition was added on 2026-12-23. A first step that already damages the interface moves the balance by exactly
 what it dissipates, however small it is: its trapezoidal work from the origin equals the strain energy. The force and the
-damage are right. One-step DCB paths to 0.03, 0.05 and 0.1 mm move it by 1.8, 2.6 and 4.97 % of the work and no longer
+damage are right. In the shipped DCB document, one-step paths to 0.03, 0.05 and 0.1 mm move it by 1.8, 2.6 and 4.97 % of the work and no longer
 warn; a step to 0.4 mm (73 %) and the two steps 0.2 and 0.4 mm (5.3 %) do. When the first step is the one, the text asks for
 a step that stays elastic first.
 
-Limit: the warning can miss a solution that left the loading path. Only one such run is known; it moved the balance by
-57 % of the work. A departure that moves it by less than 5 % of the work gives no warning. Compare the three energies
-yourself, or a run in smaller steps, where that matters.
+The first condition took the final dissipated energy until later on 2026-12-23, so a longer path could silence a warning: that document
+to 0.2, 0.3 and 0.36 mm warned of its first step, and ten steps from 0.2 to 0.5 mm did not. Both warn now.
+
+**The energy balance does not show a jump to another equilibrium.** A step can end on a different branch, one that balances
+its energies as well. In a 30 mm DCB (n_t = 2) with both arms loaded the same way, 0.7 above and 0.3 below, and controlled at
+the load point, the last step to 770 µm gives:
+
+| Step | Force at 770 µm | Delaminated length | Largest imbalance, of the external work | Warning |
+|---|---|---|---|---|
+| 10 µm | 20 055 N/m | 21.5 mm (11.5 mm more in that step) | 0.07 % | none |
+| 5, 2.5, 1 and 0.5 µm | 35 624 N/m | 10.5 mm | ≤ 0.01 % | none |
+
+Compare the force and the damage with a run in smaller steps, above all where the delaminated length jumps in one step.
+A missing warning is no evidence that the path was followed.
 
 ## Limits
 
