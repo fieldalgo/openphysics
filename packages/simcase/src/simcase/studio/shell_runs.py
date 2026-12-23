@@ -45,6 +45,9 @@ MAX_DONE, MAX_FAILED = 4, 4
 RUN_PREFIX = "shell-"
 BUSY = "A plate or shell run is running; wait for it to finish."
 UNKNOWN = "No such run (finished runs are kept a short while; run again)."
+#: keys of a laminate document Studio neither shows nor edits: refused by name before a run
+LAMINATE_KEYS = ("laminate", "failure")
+NOT_SHOWN = 'Studio does not show named laminates or ply failure yet: this document uses "{}". Run it with simcase.'
 #: nodal fields (vertex rows): name -> components of a plate, of a shell (None: one value)
 NODAL = {"deflection": (None, None), "displacement": (("x", "y"), ("x", "y", "z")),
          "rotation": (("x", "y"), ("x", "y", "z")), "applied_force": (None, ("x", "y", "z")),
@@ -109,6 +112,12 @@ def read(doc: dict) -> Document:
     if kind not in TYPES:
         raise Refused(400, f"Plates and shells runs {PLATE} and {SHELL} documents with one physics entry; this "
                            f"document's type is {kind!r}.", code="E-CONTRACT", path="physics")
+    name, entry = entry_of(doc)
+    for key in LAMINATE_KEYS:
+        if key in entry:
+            raise Refused(400, NOT_SHOWN.format(key), code="E-CONTRACT", path=f"physics.{name}.{key}")
+    if isinstance(doc.get("study"), dict) and doc["study"].get("type") == "ply_discount":
+        raise Refused(400, NOT_SHOWN.format("ply_discount"), code="E-CONTRACT", path="study.type")
     try:
         d = Document.from_dict(copy.deepcopy(doc))
         d.validate()

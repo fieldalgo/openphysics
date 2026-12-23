@@ -108,6 +108,14 @@ test('K5: sessions write, read and write again to equal digests; an older sessio
  assert.throws(()=>S.readShellSession({...JSON.parse(text),document:{physics:{a:{type:'thermal.steady2d'}}}}),/holds a thermal.steady2d record, which this Studio does not run/);
 });
 
+test('laminate documents: a named laminate, failure output or the ply-discount study is refused by name, not shown as isotropic',()=>{
+ const drop=(d,...keys)=>{const e=Object.values(d.physics)[0];for(const k of keys)delete e[k];return d;};
+ assert.throws(()=>M.entryOf(example('plate_laminate_reserve')),/uses "laminate"/);
+ assert.throws(()=>M.entryOf(drop(example('shell_laminate_cylinder'),'laminate')),/uses "failure"/);
+ assert.throws(()=>M.entryOf(drop(example('shell_ply_discount_panel'),'laminate','failure')),/uses "ply_discount"/);
+ assert.equal(M.entryOf(example('plate_angle_ply_clamped')).e.type,'mechanics.plate2d');
+});
+
 test('the record helpers: fields, components and the A1 facet are the record\'s own',()=>{
  const shell=read(FIXTURES,'shell-shell-roof-run-record.json'),plate=read(FIXTURES,'shell-plate-three-ply-run-record.json');
  assert.deepEqual(M.fieldsOf(shell).map(f=>f.name),['displacement','rotation','applied_force','reaction_force','membrane_force_per_width','moment_per_width','shear_force_per_width']);

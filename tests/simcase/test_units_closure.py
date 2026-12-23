@@ -196,6 +196,8 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               # the conjugate heat documents' flow sub-mesh: its connectivity and its nodes' indices in the region mesh
               "flow_triangles", "flow_tetrahedra", "flow_edges", "flow_node_to_node", "flow_node_part",
               "semiconductor_nodes",   # semiconductor.steady2d: the mask of the nodes that carry carriers
+              # the laminate documents' per-triangle ply, height and mode numbers and the failed plies of ply_discount
+              "governing_ply", "governing_height", "failure_mode", "matrix_failed", "fiber_failed",
               "interpolated"}   # mechanics.explicit_dynamics3d: the outputs between two steps of the integrator
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}

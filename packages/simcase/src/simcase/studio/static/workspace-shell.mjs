@@ -75,11 +75,15 @@ const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const copy=doc=>JSON.parse(JSON.stringify(doc));
 /** The document's text as the page saves it: the shipped examples' layout. */
 export const documentText=doc=>JSON.stringify(doc,null,2)+'\n';
+/** keys of a laminate document this page neither shows nor edits: such a document is refused by name */
+const LAMINATE_KEYS=['laminate','failure'];
 export function entryOf(doc){
  const physics=doc?.physics;
  if(!isObject(physics)||Object.keys(physics).length!==1)fail('A plates-and-shells document has one physics entry.');
  const [name,e]=Object.entries(physics)[0];
  if(!isObject(e)||!TYPES.includes(e.type))fail(`Plates and shells runs ${TYPES.join(' and ')}; this entry's type is ${JSON.stringify(e?.type)}.`);
+ const newer=LAMINATE_KEYS.find(k=>k in e)??(isObject(doc.study)&&doc.study.type==='ply_discount'?'ply_discount':null);
+ if(newer)fail(`Studio does not show named laminates or ply failure yet: this document uses ${JSON.stringify(newer)}. Run it with simcase; the file is unchanged.`);
  return {name,e,path:`physics.${name}`};
 }
 export const kindOf=doc=>{try{return entryOf(doc).e.type;}catch{return null;}};

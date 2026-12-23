@@ -35,7 +35,8 @@ Studio는 [판과 셸](workspace.md#판과-셸) 화면에서 두 형식을 실�
 `examples/simcase/shell_scordelis_lo_roof.json`입니다: Scordelis–Lo 지붕의 4분의 1(반지름 25 m, 반길이 25 m, 40°의
 호를 그 길이 R θ로 적음)이며, 끝(`left`)에 강체 격벽, 가운데(`right`)와 마루(`bottom`)에 대칭 조건을 두고 `top` 변은
 자유입니다. 다른 예제는 `plate_mindlin_square.json`(등방 고정판), `plate_angle_ply_clamped.json`(고정된 [45/−45]
-적층), `shell_cross_ply_panel.json`(재료 축이 원통 축과 다른 고정 [0/90] 원통 패널)입니다.
+적층), `shell_cross_ply_panel.json`(재료 축이 원통 축과 다른 고정 [0/90] 원통 패널)입니다. 이름 붙인 적층과 파손 기준을
+쓰는 세 예제는 [적층](mechanics_laminate.md) 페이지에 있습니다.
 
 ```python
 from simcase import Document, run
@@ -61,6 +62,7 @@ roof.summary()["strain_energy"]
 | `material_axis` | 쉘, 층만(그때 필수) | `[x, y, z]`, 전역: 각 면에 투영하면 섬유 각 0 |
 | `traction` | 쉘 | `[x, y, z]` 중립면 단위 면적당 Pa, 전역(자중, 눈) |
 | `held` | 쉘, 필수 | `{변: ["clamped"] 또는 성분}`, 성분은 ux, uy, uz, rx, ry, rz(전역 축)이며 그 변의 모든 꼭짓점과 모서리 중점에서 0으로 고정 |
+| `laminate`, `failure` | 둘 다 | `materials`에 이름 붙인 적층과 파손 기준: [적층](mechanics_laminate.md) |
 | `materials.<m>` | 층 | 등방 층(`youngs_modulus`, `poisson_ratio`, 선택 `linear_expansion_coefficient`) 또는 `orthotropic` |
 | `materials.<m>.orthotropic` | 층 | `{"youngs_modulus": [E1, E2], "poisson_ratio": ν12, "shear_modulus": [G12, G13, G23], "linear_expansion_coefficient": [α1, α2]}`(마지막은 선택) |
 
@@ -142,7 +144,7 @@ roof.summary()["strain_energy"]
 - 직사각형만: 판은 그 직사각형, 쉘은 그 직사각형을 평면·x축 원통·구면에 옮긴 상입니다. 직사각형이 아닌 판, 3D
   기하에서 나온 쉘, 갈라지는 쉘은 문서가 아닙니다.
 - 균일한 압력·표면력·온도, 격자 꼭짓점의 점하중. 변위·회전 지정, 균일하지 않은(호출 가능) 하중, 동역학·좌굴·기하
-  비선형, 층 응력은 없습니다.
+  비선형은 없습니다. 층 응력은 저장하지 않으며, `failure`가 [파손 여유 배수와 층과 모드](mechanics_laminate.md)를 줍니다.
 - 판이나 쉘 전체에 단면 하나.
 - 엔진의 한계가 그대로입니다: 평면 면은 굽힘 경계층에서 면 각이 작아야 하고, 아주 얇은 굽힘 지배 쉘의 거친 메시는
   잠기며, 반올림은 (폭/두께)²처럼 커집니다([쉘](../galerkin/shell.md#한계), [적층판](../galerkin/laminated_plate.md#한계)).

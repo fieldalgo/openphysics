@@ -289,6 +289,22 @@ def test_p5_the_drawn_values_are_numpys(client, name):
 
 # ----------------------------------------------------------------------------- P6
 
+@pytest.mark.parametrize("name, drop, path", [
+    ("plate_laminate_reserve", (), "laminate"), ("shell_laminate_cylinder", ("laminate",), "failure"),
+    ("shell_ply_discount_panel", ("laminate", "failure"), "study.type")])
+def test_laminate_documents_are_refused_by_name(client, name, drop, path):
+    """Studio does not show named laminates or ply failure: the route and the page refuse them, naming the key."""
+    doc = json.loads((c.ROOT / "examples/simcase" / f"{name}.json").read_text(encoding="utf-8"))
+    (key, e), = doc["physics"].items()
+    for k in drop:
+        del e[k]
+    for route in ("check", "run"):
+        r = client.post(f"/api/shell/{route}", json={"doc": doc}).json()
+        assert "does not show named laminates or ply failure" in r["detail"]
+        assert r["path"] == (path if path == "study.type" else f"physics.{key}.{path}")
+    assert not s.runs.runs
+
+
 def _refusals():
     """(label, document, expected tree row, expected input, where: 'check' or 'run')."""
     p1, p2, s1, s2 = (c.example(k) for k in ("p1", "p2", "s1", "s2"))

@@ -93,6 +93,7 @@
 - [2D 구성 요소의 위상 최적화(`mechanics.topology2d`)](../packages/simcase/mechanics_topology2d.md)
 - [주기 단위 셀의 유효 물성(`mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d`)](../packages/simcase/homogenization.md)
 - [판과 쉘(`mechanics.plate2d`, `mechanics.shell3d`)](../packages/simcase/mechanics_shell.md)
+- [판과 쉘의 적층과 파손](../packages/simcase/mechanics_laminate.md)
 - [2D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture2d`)](../packages/simcase/mechanics_phase_field_fracture2d.md)
 - [얇은 막: 베어링, 기체 막, 압착 판(`flow.thin_film2d`)](../packages/simcase/thin_film2d.md)
 - [2D 다공성 매질: 다르시 유동과 Biot 압밀(`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`)](../packages/simcase/porous2d.md)

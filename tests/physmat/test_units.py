@@ -927,6 +927,8 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # condition near its limits): 103 and 33 until then.
     # W-BOUNDARY-LAYER-MESH, W-BOUNDARY-LAYER-RANGE and W-TRANSMISSION-END of acoustics.thermoviscous2d (walls not
     # resolved; the wall condition near its limits; a reflecting end): 103 and 33 until then.
+    # W-STRENGTH-LOW, W-LAMINATE-ENGINE, W-DEFLECTION-LARGE and W-ULTIMATE-LOAD-MESH of simcase's laminate documents:
+    # 103 and 33 until then.
     # locking): 77 until then.
     # The conjugate heat kinds add W-CELL-PECLET-UNSTABILIZED, W-CELL-PECLET-P1-SUPG (the engine's documented
     # Peclet limits) and W-BACKFLOW-TEMPERATURE (fluid entering where no temperature is given): 79 and 20 until then;
@@ -946,9 +948,9 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # E-CONTINUATION-STOPPED, W-NON-BOUSSINESQ, W-TURBULENCE-LIKELY, I-CONTINUATION and I-LIBRARY-TEMPERATURE of
     # thermal.buoyant2d, and W-REST-ABOVE-ONSET (a fluid heated from below at rest above onset): 100, 51, 30 and 19
     # until then.
-    assert len(codes) == 120
+    assert len(codes) == 124
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 47
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 51
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 21
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -2465,8 +2467,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # stiffness retentions (api), failure_index, mechanical_reserve_factor, fracture_angle and the first-ply and
     # ultimate load factors (results), and the api place of membrane_force_per_width and
     # moment_per_width: 659 and 851 until then.
+    # simcase's laminate documents add the document place of every one of them.
     for name in LAMINATE_FAILURE_MENUS:
-        assert units.quantity(name).places == ("api",), name
+        assert units.quantity(name).places == ("document", "api"), name
     for name in ("membrane_force_per_width", "moment_per_width"):
         assert units.quantity(name).places == ("api", "result"), name
     # galerkin.laminate_failure.solve_progressive_shell adds load_factor_window (api): 675 and 867 until then.

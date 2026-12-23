@@ -1,0 +1,158 @@
+# 적층: 이름 붙인 적층, 강도, 파손
+
+[English](../../../../../packages/simcase/mechanics_laminate.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+[판과 쉘 문서](mechanics_shell.md)(`mechanics.plate2d`, `mechanics.shell3d`)는 적층을 이름으로 받고, 층의 강도와 파손
+기준을 받습니다. 그러면 결과가 삼각형마다 하중을 몇 배로 키우면 어느 층이 기준에 이르는지, 그 층·높이·모드가
+무엇인지 알려 줍니다. 쉘에서는 파손된 층의 강성을 낮추며 첫 층 파손 뒤의 하중까지 따라가는 스터디도 쓸 수 있습니다.
+역학은 [`galerkin.laminate_failure`](../galerkin/laminate_failure.md)입니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Clamped [0/90] sheet under pressure: first ply to collapse",
+  "geometry": {"length_unit": "mm", "depth": null, "domain": {"xmin": 0, "xmax": 50, "ymin": 0, "ymax": 50}},
+  "materials": {
+    "graphite_epoxy": {
+      "orthotropic": {"youngs_modulus": ["181 GPa", "10.3 GPa"], "poisson_ratio": 0.28,
+                      "shear_modulus": ["7.17 GPa", "7.17 GPa", "3 GPa"]},
+      "strength": {"longitudinal_tensile_strength": "1500 MPa", "longitudinal_compressive_strength": "1500 MPa",
+                   "transverse_tensile_strength": "40 MPa", "transverse_compressive_strength": "246 MPa",
+                   "in_plane_shear_strength": "68 MPa"}},
+    "sheet": {"laminate": {"symmetry": "symmetric", "plies": [
+      {"material": "graphite_epoxy", "thickness": "0.5 mm", "rotation": "0 deg"},
+      {"material": "graphite_epoxy", "thickness": "0.5 mm", "rotation": "90 deg"}]}}},
+  "mesh": {"subdivision_count": [8, 8]},
+  "physics": {"sheet": {"type": "mechanics.shell3d", "surface": {"type": "plane"},
+    "laminate": "sheet", "material_axis": [1, 0, 0], "failure": {"criterion": "maximum_stress"},
+    "gauge_pressure": "1 MPa",
+    "held": {"left": ["clamped"], "right": ["clamped"], "bottom": ["clamped"], "top": ["clamped"]}}},
+  "study": {"type": "ply_discount", "matrix_stiffness_retention": 0.3, "fiber_stiffness_retention": 0.001,
+            "load_factor_window": 0.02}
+}
+```
+
+`examples/simcase/shell_ply_discount_panel.json`입니다(여기서는 결과에 영향이 없는 팽창 계수를 뺐습니다). 다른 두 예제는
+스터디 없이 실행합니다. `plate_laminate_reserve.json`은 100 K 식힌 뒤 하중을 받는 [0/45/−45/90]s 판이고,
+`shell_laminate_cylinder.json`은 내압을 받는 [0/90]s 원통 패널입니다. 예제의 강도는 설명을 위한 값입니다. OpenPhysics는
+강도 값을 제공하지 않으니, 쓰는 재료에서 잰 값을 넣으십시오.
+
+```python
+from simcase import Document, run
+r = run(Document.load("shell_ply_discount_panel.json"))
+r.arrays()["mechanical_reserve_factor"]       # 삼각형마다, 문서의 하중에서
+r.summary()["failure"]["lowest"]              # 배수, 삼각형, 위치, 층, 재료, 각도, 높이, 모드
+r.summary()["failure"]["ply_discount"]        # first_ply_load_factor, ultimate_load_factor, end, steps
+r.failure.points, r.failure.path              # galerkin의 PlyFailure와 ProgressiveShellFailure
+```
+
+## 키
+
+| 키 | 뜻 |
+|---|---|
+| `materials.<m>.laminate.plies` | `[{"material": m, "thickness": t, "rotation": θ}]`, 아래에서 위로; θ(없으면 0)에는 `"45 deg"`처럼 단위가 필요하며, 단위 없는 수는 거부 |
+| `materials.<m>.laminate.symmetry` | `"none"`(기본값): 적은 층이 적층 전체; `"symmetric"`: 적은 층이 아래 절반이고 거울처럼 뒤집어 쌓음; `"symmetric_middle_ply"`: 마지막 층을 중심으로 뒤집으며 그 층은 반복하지 않음 |
+| `physics.<p>.laminate` | 그런 재료의 이름. 같은 목록을 그 자리에 적는 `layers`도 그대로 쓸 수 있으며, 둘 중 하나만 적음 |
+| `materials.<m>.strength` | 층 재료의 강도: 위 예제의 다섯 값이며 항상 양수. `hashin`에는 `transverse_shear_strength`, `puck`에는 `shear_inclination_tension`과 `shear_inclination_compression`이 필요하고, `tsai_wu_interaction`은 선택(없으면 −1/2) |
+| `physics.<p>.failure.criterion` | `"maximum_stress"`, `"tsai_hill"`, `"tsai_wu"`, `"hashin"`, `"puck"` |
+| `study` | `{"type": "single"}`(기본값) 또는 쉘에서 `{"type": "ply_discount", ...}` |
+| `study.matrix_stiffness_retention`, `study.fiber_stiffness_retention` | 기지 파손 또는 섬유 파손 뒤 층에 남는 강성의 비율, (0, 1]; 모든 재료에 맞는 값이 없어 기본값도 없음 |
+| `study.discount` | `"mode"`(기본값): 파손 종류에 따라; `"ply"`: 어떤 파손이든 층 전체를 `fiber_stiffness_retention`으로 낮춤 |
+| `study.load_factor_window` | [0, 1), 기본값 0: 지금 하중보다 이 비율만큼 높은 곳까지의 파손을 한 단계로 묶음 |
+| `study.step_limit` | 단계 수의 상한, 기본값 1000 |
+
+`simcase explain`은 층, 강도, 남는 강성 비율을 모두 SI로 나열합니다.
+
+풀이 전에 이름과 경로를 밝혀 거부합니다: `materials`에 없는 적층이나 적층 자리에 쓴 층 재료; `layers`와 함께 쓴
+`laminate`; 적층으로 만든 층; 자기 물성을 따로 가진 적층; 어느 층도 쓰지 않는 강도; 빠진 강도(필요로 하는 기준도
+밝힘); 하나만 적은 Puck 기울기; 적층 없는 `failure`; 판에 쓴 `ply_discount`, 그리고 `failure`나 남는 강성 비율이나 하중이
+없는 `ply_discount`. 평평한 판도 곡면이 `{"type": "plane"}`인 `mechanics.shell3d`로 쓰면 이 스터디를 실행할 수 있습니다.
+
+한 바퀴를 닫는 원통이나 구면에서는 `bottom`과 `top`이 같은 변입니다. 둘에 서로 다른 성분을 고정하면 두 이름을 모두
+밝혀 거부합니다. 모서리에서는 두 변의 고정 성분이 그냥 합쳐집니다.
+
+## 결과
+
+`failure`가 있으면 [판과 쉘](mechanics_shell.md#결과)의 배열에 더해 삼각형마다 다음 배열이 있습니다.
+
+| 배열 | 뜻 |
+|---|---|
+| `mechanical_reserve_factor` | 첫 층이 기준에 이르는, 압력·표면력·점하중의 배수. 온도는 준 값 그대로 둠. 어떤 배수로도 이르지 않으면 무한대 |
+| `failure_index` | 문서의 하중에서, 지배 지점의 기준 값; 1이면 파손 |
+| `governing_ply`, `governing_height` | 전체 적층의 맨 아래를 0으로 센 층 번호, 그리고 그 층의 0 아래, 1 가운데, 2 위 |
+| `failure_mode` | 번호; `summary()["failure"]["failure_mode_numbers"]`가 이름을 알려 줌 |
+| `matrix_failed`, `fiber_failed` | (삼각형, 층), 경로 끝에 파손된 곳이 1; 스터디에만 있음 |
+
+응력은 각 삼각형 무게중심의 값입니다. `summary()["failure"]`에는 가장 낮은 배수와 그 위치가 있고, 스터디라면 첫 층 파손
+하중 배수, 모든 단계, 경로가 어떻게 끝났는지도 있습니다. 단계 수 상한에서 멈춘 경로의 마지막 하중은 파손 하중이
+아니므로 `ultimate_load_factor`가 아니라 `last_load_factor`로 적습니다.
+
+엔진의 모든 경고는 요약, 저장 파일, 출력 글에 진단으로 남습니다.
+
+| 코드 | 언제 |
+|---|---|
+| `W-ULTIMATE-LOAD-MESH` | 층이 파손된 모든 `ply_discount` 실행: 최종 하중이 메시에 따라 달라짐 |
+| `W-DEFLECTION-LARGE` | 마지막 하중 배수의 변위가 적층 두께를 넘음 |
+| `W-STRENGTH-LOW` | 강도가 너무 낮아 단위가 틀렸을 가능성이 큼 |
+| `W-LAMINATE-ENGINE` | 그 밖의 엔진 경고, 그 문구 그대로 |
+
+**최종 하중은 수렴한 값이 아닙니다.** 층 강성 저감에는 길이 척도가 없어 파손이 삼각형 한 줄에 몰리고, 메시를 나눌수록
+하중이 떨어집니다. 위 예제의 값은 다음과 같습니다.
+
+| 칸 | 첫 층 파손 하중 배수 | 최종 하중 배수 |
+|---|---|---|
+| 4 × 4 | 2.795 | 8.899 |
+| 8 × 8(예제 그대로) | 1.689 | 5.859 |
+| 16 × 16 | 1.430 | 4.974 |
+
+비슷한 판에서 엔진의 최종 하중은 한 변 16칸에서 32칸으로 나눌 때도 9 % 떨어졌습니다
+([측정](../galerkin/laminate_failure.md#쉘-전체)). 이 스터디는 같은 메시에서 설계를 비교하고 파손이 퍼지는 모습을 보는 데
+쓰고, 강도를 예측하는 데는 쓰지 마십시오. 여기서는 첫 층 파손 배수도 떨어집니다. 굽힘 응력은 고정된 변에서 가장 큰데
+응력을 읽는 무게중심이 메시를 나눌수록 그 변에 가까워지기 때문입니다.
+
+## 검증
+
+기준은 첫 실행 전(2026-12-23)에 등록했고 바꾸지 않았습니다. 시험: `tests/simcase/test_mechanics_laminate.py`(47개, 스레드
+하나로 약 35초). Haswell과 SkylakeX OpenBLAS 커널에서 모두 통과합니다.
+
+| | 검사 | 기준 | 측정 |
+|---|---|---|---|
+| D1 | 세 예제를 시험에 직접 적은 엔진 호출과 비교 | 배열과 경로가 비트까지 같음 | 같음 |
+| D2 | 대칭 표기마다 전체 적층과 비교 | 같음 | 같음 |
+| D3 | 새 키가 없는 문서 | 더해지는 것이 없음 | 충족 |
+| D4 | 같은 문서를 m, Pa, rad와 mm, MPa, deg로 | 배수 1e-10 이내; 층·모드·단계 같음 | 충족 |
+| D5 | 출판된 첫 층 파손 하중(아래) | 0.5 % | 0.04 % 이내 |
+| D5 | 같은 사례의 Ex, Ey, Gxy, νxy | 인쇄된 넷째 자리의 한 단위 | **등록했으나 미충족**: Ex 4.156(인쇄 4.157 Msi), νxy 0.4985(인쇄 0.4989) |
+| D6 | 내압을 받는 닫힌 원통, 끝에서 먼 곳의 후프 응력: 파손 여유 배수를 N = pR의 값과 비교 | 1 %, 메시를 나누면 감소 | 0.076 %, 다음 0.038 % |
+| D7 | 위의 거부 | 코드와 경로 | 충족 |
+| D8 | 경고 | 요약, 파일, 출력 글에 있음 | 충족 |
+| D9 | `explain`; 저장 뒤의 배열 | SI 값; 같음 | 충족 |
+| 사후 | 강도가 다른 두 층 재료(강도를 뒤섞어 넣은 오류가 잡히지 않은 뒤 더함) | 배열이 엔진과 같음 | 같음 |
+
+D5는 A. K. Kaw, *Mechanics of Composite Materials*(2판, 2006) 문제 5.15의 답입니다. 유리/에폭시, 0.005 in 층 셋, 하중은
+lb/in입니다. 출처가 파손 이론을 밝히지 않아, 인쇄된 강도만 필요한 세 이론 가운데 표의 첫 값에 가장 가까운 것을 고른
+다음 나머지 일곱 값으로 판정했습니다.
+
+| 적층, 방향 | 인쇄 값 | Tsai–Wu(선택) | 최대 응력 | Tsai–Hill |
+|---|---|---|---|---|
+| [0/90̄]s, x(이론을 고른 값) | 235.2 | 235.22 | 237.51 | 237.39 |
+| [0/90̄]s, y | 151.1 | 151.07 | 151.54 | 151.52 |
+| [0/90̄]s, ±xy | 156.6 | 156.64 | 156.64 | 156.64 |
+| [45/−45̄]s, x와 y | 198.3 | 198.37 | 277.01 | 207.29 |
+| [45/−45̄]s, +xy | 235.1 | 235.11 | 336.90 | 291.21 |
+| [45/−45̄]s, −xy | 148.9 | 148.93 | 167.28 | 164.03 |
+
+탄성 값 둘의 차이는 탄성 계수를 책에서 반올림한 값(5.60, 1.20, 0.60 Msi)으로 넣으면 사라집니다. 판정한 뒤에 찾은 것이라
+표의 판정은 그대로 둡니다.
+
+## 한계
+
+- 작은 변위: 굽은 판이 늘어나기 시작하면 더 뻣뻣해지는데, 이를 다루지 않습니다. 이것이 문제가 될 때
+  `W-DEFLECTION-LARGE`가 알려 줍니다.
+- 최종 하중은 메시에 따라 달라집니다(위). 층간 박리와 횡전단 파손은 없습니다.
+- `ply_discount`는 `mechanics.shell3d`에서만, 쉘 전체에 적층 하나로 씁니다. 하중이 커지는 동안 온도는 온전한 값에 머뭅니다.
+- Studio는 아직 이름 붙인 적층과 파손을 보여 주지 않습니다. 판과 셸 화면은 그런 문서를 이름을 밝혀 거부하고 파일은
+  그대로 둡니다.
+- 엔진의 [한계](../galerkin/laminate_failure.md#한계)가 그대로입니다.
