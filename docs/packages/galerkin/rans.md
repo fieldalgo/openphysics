@@ -74,7 +74,8 @@ d is the wall distance: the exact Euclidean distance to the union of the wall ed
     power of two nearest its largest entry. The step is the same in exact arithmetic; the scaling takes the units out
     of the pivoting, so a change of units by powers of two gives bit-identical results.
   - Without `initial_velocity`, the start is the Stokes flow with the boundary velocities.
-- **Stopping:** when the normalized residual of the flow and of the ν̃ equations is at most 1e-8. Otherwise
+- **Stopping:** when the normalized residual of the momentum, of the continuity and of the ν̃ equations, each over its
+  own terms, is at most 1e-8. Otherwise
   `RansConvergenceError` is raised; its `history` holds the residual of every step.
 
 ## Inputs

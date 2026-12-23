@@ -32,7 +32,8 @@ Solution: Newton's method on the coupled system with pseudo-transient continuati
 exact derivatives of the element residuals, computed by complex-step differentiation; a local pseudo time step,
 whose CFL number grows as the residual falls (switched evolution relaxation), adds the mass of the velocity and nt
 equations. A step that raises the residual more than tenfold is undone with a smaller CFL number. The iteration
-stops when the normalized residual of the flow and of the nt equations is at most 1e-8; otherwise
+stops when the normalized residual of the momentum, the continuity and the nt equations, each over its own terms,
+is at most 1e-8; the step control and the linear solves take each block in its own units. Otherwise
 RansConvergenceError carries the history. NumPy and SciPy only. See docs/packages/galerkin/rans.md.
 """
 from collections.abc import Mapping
@@ -726,8 +727,8 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
             scale[-1] = mean @ np.abs(xv[prange])
         return R, scale
 
-    parts = [part for part in (flow_rows & free, ~flow_rows & free) if np.any(part)]
-    # the three equations carry different units (momentum, continuity with the gauge row, nt)
+    # the three equations carry different units (momentum, continuity with the gauge row, nt); every measure of
+    # the residual takes each block in its own units
     momentum_rows = np.zeros(size, dtype=bool)
     momentum_rows[:2 * n2] = True
     unit_blocks = [part for part in (momentum_rows & free, flow_rows & ~momentum_rows & free, ~flow_rows & free)
@@ -736,7 +737,7 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
 
     def normalized(R, scale):
         return max((float(np.max(np.abs(R[part]))) / max(float(np.max(scale[part])), np.finfo(float).tiny)
-                    for part in parts), default=0.0)
+                    for part in unit_blocks), default=0.0)
 
     def control_norm(R, scale):
         # the step control uses the residual norm of each block over that block's scale at the first assembly,
