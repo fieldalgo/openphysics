@@ -391,6 +391,13 @@ def test_a_mode_overdamped_by_rayleigh_damping():
     tip = mesh.boundary["x1"][0]
     expected = np.sqrt(_single_mode_closed_form(3., .01, 100.) / _single_mode_closed_form(.02, .01, 100.))
     assert result.rms_displacement[tip, 2] / lightly.rms_displacement[tip, 2] == pytest.approx(expected, rel=1e-4)
+    # the same ratio given directly is solved too, with a warning that it is a fraction
+    with pytest.warns(UserWarning, match="write 2 % as 0.02"):
+        direct = solve_random_vibration_3d(
+            mesh, youngs_modulus=YOUNG, poisson_ratio=0., mass_density=DENSITY,
+            prescribed_displacement=clamp(mesh.boundary["x0"]), excitation_direction=(0., 0., 1.), frequency=band,
+            base_acceleration_spectral_density=[1., 1.], mode_count=1, modal_damping_ratio=3.)
+    np.testing.assert_allclose(direct.rms_displacement, result.rms_displacement, rtol=1e-10)
 
 
 # ---- R7 log-log input ----------------------------------------------------------------------------------------------
@@ -437,8 +444,6 @@ def _valid():
     (dict(modal_damping_ratio=None), "Rayleigh"),
     (dict(mass_proportional_damping_coefficient=1.), "not both"),
     (dict(modal_damping_ratio=0.), "positive"),
-    (dict(modal_damping_ratio=2.), "2 % as 0.02"),
-    (dict(modal_damping_ratio=[.02, 1.]), "2 % as 0.02"),
     (dict(modal_damping_ratio=[.02, .02, .02]), "one value per mode"),
     (dict(mode_count=1000), "mode_count"),
     (dict(response_nodes=[10 ** 6]), "response_nodes"),

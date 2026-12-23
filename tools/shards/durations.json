@@ -298,7 +298,7 @@
     "tests/galerkin/test_fiber_modes.py": 11.3,
     "tests/galerkin/test_finite_strain_plasticity3d.py": 108.2,
     "tests/galerkin/test_first_examples.py": 18.0,
-    "tests/galerkin/test_first_examples_f_to_z.py": 27.0,
+    "tests/galerkin/test_first_examples_f_to_z.py": 47.0,
     "tests/galerkin/test_flow3d_slip_enclosed.py": 1.5,
     "tests/galerkin/test_flow_residual_helper.py": 0.5,
     "tests/galerkin/test_flow_residual_scales_gmres_rows.py": 52.3,

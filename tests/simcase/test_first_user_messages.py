@@ -176,7 +176,7 @@ def test_the_modal_kinds_report_their_stress_and_run_as_layers(example, size, su
 def test_a_damping_ratio_in_percent_is_refused(ratio):
     doc = copy.deepcopy(examples.EXAMPLES["random_vibration_cantilever"])
     doc["physics"]["shaker"]["modal_damping_ratio"] = ratio
-    with pytest.raises(DocumentError, match="write 2 % as 0.02") as err:
+    with pytest.raises(DocumentError, match="write 2 % as 0.02.*For 1 or more, give the Rayleigh") as err:
         Document.from_dict(doc)
     assert err.value.path == "physics.shaker.modal_damping_ratio" and err.value.code == "E-DOMAIN"
 
