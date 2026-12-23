@@ -116,8 +116,11 @@ their shifts from rest.
 | across the block (added afterwards) | 1000, 2000 rad/s | 0.024 %, 0.097 % | frequencies met |
 | across, off its centre (added afterwards) | 1000, 2000 rad/s | 0.041 %, 0.16 % (the axial mode; the other five 0.066 %) | met; **not met** for the axial mode at 2000 rad/s |
 
-The likely cause, not yet confirmed, is the static bending: CalculiX's perturbation step seems to include
-the static deformation, and this module vibrates about the undeformed block. About the oblique axis the centrifugal force has a part across the block, which bends it by 1.9 mm and
+The cause is the static bending, confirmed by a separate calculation: CalculiX's perturbation step includes the
+static deformation, and this module vibrates about the undeformed block. An independent large-displacement
+code took only the stiffness at the shape bent by the linear static displacement, with the same Coriolis force and spin
+softening; the largest difference from CalculiX fell from 1.4 % to 0.018 % at 2000 rad/s and from 0.11 % to 0.008 % at
+1000 rad/s. The verdicts in the table stand, because this module does not include that bending. About the oblique axis the centrifugal force has a part across the block, which bends it by 1.9 mm and
 7.7 mm at the tip; the block's axis then turns away from the spin axis and the Coriolis
 coupling of its two bending planes falls. On a mesh moved by that static displacement this module's first two
 differences at 2000 rad/s, −1.37 % and +1.12 %, become −0.25 % and −0.42 %, and all six lie
@@ -143,7 +146,7 @@ which fails for two critical speeds this close; it is now bracketed.
 - Constant speed (no Euler force), no damping, no contact, tetrahedra only.
 - Vibration about the undeformed solid. The static displacement must stay small against the thickness: when the
   centrifugal force bends the solid, for example about an axis oblique to a slender blade, its axis tilts and
-  the Coriolis coupling changes. That is the likely cause of the 1.4 % in frequency found at a tip deflection of
+  the Coriolis coupling changes. That causes the 1.4 % in frequency found at a tip deflection of
   7.7 mm for a 12 mm thick block ([above](#against-calculix)). Check the static deflection first.
 - Critical speeds of a solid that is not axisymmetric are resonances of loads fixed in the
   rotating frame, not of loads fixed on the ground.
