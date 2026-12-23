@@ -10,6 +10,7 @@ from test_laminate_failure_gates import (ANGLES, EPS, GRAPHITE, GRAPHITE_FULL, G
                                          distorted, stack)
 
 from galerkin import laminate_failure as lf
+from galerkin.laminate_crack_band import PlyFractureEnergy, solve_crack_band_shell
 from galerkin.laminated_plate import laminate_stiffness, solve_laminated_plate
 from galerkin.mesh import rectangle_mesh
 from galerkin.shell import FacetLaminates, planar_shell_mesh, solve_laminated_shell
@@ -209,6 +210,8 @@ def test_a_temperature_needs_every_plys_expansion_coefficient():
     flat = rectangle_mesh(0.1, 0.1, 2, 2)
     mesh = planar_shell_mesh(flat)
     kw = dict(material_axis=(1.0, 0.0, 0.0), held={"left": "clamped"}, gauge_pressure=1e3)
+    energies = PlyFractureEnergy(**{f"{k}_fracture_energy": 1e9 for k in (
+        "fiber_tension", "fiber_compression", "matrix_tension", "matrix_compression", "shear")})
     calls = {
         "laminate_ply_stresses": lambda layers, **t: lf.laminate_ply_stresses(layers, **load, **t).stress,
         "progressive_failure": lambda layers, **t: lf.progressive_failure(layers, **RULE, **load, **t).first_ply_load_factor,
@@ -218,7 +221,10 @@ def test_a_temperature_needs_every_plys_expansion_coefficient():
         "recover_ply_stresses": lambda layers, **t: lf.recover_ply_stresses(
             solve_laminated_shell(mesh, layers=still, **kw, **t), layers, material_axis=(1.0, 0.0, 0.0), **t).stress,
         "solve_progressive_shell": lambda layers, **t: lf.solve_progressive_shell(
-            mesh, layers=layers, **kw, **RULE, step_limit=1, **t).first_ply_load_factor}
+            mesh, layers=layers, **kw, **RULE, step_limit=1, **t).first_ply_load_factor,
+        "solve_crack_band_shell": lambda layers, **t: solve_crack_band_shell(
+            mesh, layers=layers, **kw, strengths=RULE["strengths"], fracture_energies=energies, tooth_count=5, step_limit=1,
+            **t).first_ply_load_factor}
     for name, call in calls.items():
         for temperature in ({"temperature_change": -100.0}, {"temperature_gradient": 1e3}):
             with pytest.raises(ValueError, match="linear_expansion_coefficient of every ply; ply 0, 1 has none"):
