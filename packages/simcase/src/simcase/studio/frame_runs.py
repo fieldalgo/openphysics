@@ -46,6 +46,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
+from physmat.units import DIAGNOSTIC_CODES
 from simcase import Document, DocumentError, frame_member_axes, frame_model
 
 from . import run_warnings
@@ -457,7 +458,7 @@ class FrameRuns:
         if run.members is not None:
             out["galerkin_members"] = run.members
         if run.error:
-            out["error"] = run.error
+            out["error"] = {**run.error, **_korean(run.error.get("code"))}
         if run.status == "done":
             out["seconds"] = run.seconds
         return out
@@ -477,8 +478,15 @@ class FrameRuns:
 runs = FrameRuns()
 
 
+def _korean(code) -> dict:
+    """``{"korean": the registry's short Korean sentence of a code}``, or nothing: the page shows it before the refusal's
+    own words, which are English."""
+    entry = DIAGNOSTIC_CODES.get(code) if code else None
+    return {"korean": entry["ko"]} if entry else {}
+
+
 def _refusal(exc: Refused):
-    body = {"detail": exc.message}
+    body = {"detail": exc.message, **_korean(exc.code)}
     if exc.code:
         body["code"] = exc.code
     if exc.path:
@@ -499,11 +507,12 @@ async def frame_check(request: Request):
         return exc.reply()
     if found:
         d = found[0]
-        return JSONResponse({"ok": False, "detail": _found(found), "code": d.code, "path": d.path}, headers=NO_STORE)
+        return JSONResponse({"ok": False, "detail": _found(found), "code": d.code, "path": d.path, **_korean(d.code)},
+                            headers=NO_STORE)
     try:
         return exact_json(await run_in_threadpool(check, tree["doc"]))
     except Refused as exc:
-        return JSONResponse({"ok": False, "detail": exc.message, "code": exc.code, "path": exc.path},
+        return JSONResponse({"ok": False, "detail": exc.message, "code": exc.code, "path": exc.path, **_korean(exc.code)},
                             headers=NO_STORE)
 
 

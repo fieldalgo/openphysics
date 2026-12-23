@@ -8,7 +8,8 @@
 // section-force diagrams with their point-load jumps, and the mode shapes in a three.js view (vendored 0.186.1), with
 // the probe, the tables and the mode list; saves and opens documents and sessions (workspace-frame-session.mjs).
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
-import {STATIC,MODES,BUCKLING,BLOCK,EXAMPLES_URL,DIAGRAMS,words,solveTimeText,setLanguage,language,shown,shownUnit,entryOf,kindOf,kindWords,blockOf,
+import {markPageTabs} from './workspace-tabs.mjs';
+import {STATIC,MODES,BUCKLING,BLOCK,EXAMPLES_URL,DIAGRAMS,words,solveTimeText,refusalText,setLanguage,language,shown,shownUnit,entryOf,kindOf,kindWords,blockOf,
  pathText,parsePath,fieldOf,quantityOf,getAt,edit as editDoc,quantityTexts,unitRequest,applyConverted,fieldForRefusal,
  decode,decodeModel,extentOf,diagramGeometry,deformedGeometry,modeGeometry,loadArrows,jumpMarkers,informationLines,
  shownValues,nodeRows,endRows,stressRows,modeRows,probe as probeAt,scaleWords,scalesOf,savedText,outOfDate,documentText,
@@ -99,7 +100,7 @@ export function createFrameView(ctx){
  // a message and the probe's line are kept as the words they were made from, so that they follow the language
  const textOf=m=>typeof m==='function'?m():m??'';
  let said='';
- const say=(text,kind='')=>{message=text;said=textOf(text);ctx.notice?.(said,kind);};
+ const say=text=>{message=text;said=textOf(text);ctx.notice?.(said);};
  const shownTitle=()=>title||words('app');
  const form=()=>forms[kindOf(doc)];
  async function loadExamples(){
@@ -113,28 +114,35 @@ export function createFrameView(ctx){
  async function check(){
   const mine=++checks;refusal=null;
   try{await loadForm(kindOf(doc));if(mine!==checks)return;const answer=await ctx.request('/api/frame/check',{doc});if(mine!==checks)return;checked=answer;
-   if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code};
+   if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code,korean:answer.korean};
    else if(!answer.runnable)refusal={...answer.run_refusal,soft:true};}
   catch(e){if(mine!==checks)return;refusal={detail:e.message};}
   render();
  }
+ let saved=new Set();   // the runs that a session file holds: the opened ones, and those of a session saved here
+ const unsaved=()=>records.filter(r=>!saved.has(r)).length;
+ /** Asked before another frame takes the place of runs that no file holds; false: the open frame stays. */
+ function mayReplace(){
+  const count=doc?unsaved():0;if(!count||globalThis.confirm(words('replace_runs',{title:shownTitle(),count})))return true;
+  const kept=shownTitle();say(()=>words('kept',{title:kept}));render();return false;
+ }
  let opened=0;   // the number of the open document: a run started under an earlier one belongs to that one
  function open(next,{asTitle=null,runs=[],text=null}={}){
-  entryOf(next);opened++;doc=JSON.parse(JSON.stringify(next));source=text;title=asTitle||doc.name||'';records=runs.slice();viewed=records.length?records.length-1:null;
+  entryOf(next);opened++;doc=JSON.parse(JSON.stringify(next));source=text;title=asTitle||doc.name||'';records=runs.slice();saved=new Set(records);viewed=records.length?records.length-1:null;
   show=viewed===null?'model':records[viewed].kind===STATIC?'deformed':'mode';mode=0;scale=null;visible=true;selection='document';probe=null;ctx.ui.page='Model';check();render();
  }
  function change(fn,announce=''){
   try{doc=fn(doc);message=announce;check();}
-  catch(e){say(e.message,'error');render();}
+  catch(e){say(e.message);render();}
  }
  async function switchUnits(group,unit){
   try{const f=form(),{items,request}=unitRequest(f,doc,group,unit);if(!items.length)return;
    const answer=await ctx.request('/api/form/convert',request);change(d=>applyConverted(d,items,answer.items),()=>words('units_written',{count:items.length,unit}));}
-  catch(e){say(e.message,'error');render();}
+  catch(e){say(e.message);render();}
  }
  async function run(){
   if(running)return say(()=>words('running'));
-  if(refusal)return say(refusal.detail,'error');
+  if(refusal){const mine=refusal;return say(()=>refusalText(mine));}
   running={started:Date.now(),estimate:checked?.estimated_seconds??null,id:null};render();
   const mine=opened,runTitle=shownTitle(),elsewhere=()=>mine!==opened;
   try{
@@ -146,24 +154,24 @@ export function createFrameView(ctx){
     await new Promise(r=>setTimeout(r,POLL_MS));
    }
    if(elsewhere())return say(()=>words('run_elsewhere',{title:runTitle}));
-   if(status.status!=='done'){if(status.error?.path)refusal={detail:status.error.detail,path:status.error.path,code:status.error.code};throw new Error(status.error?.detail||words('run_failed'));}
+   if(status.status!=='done'){if(status.error?.path)refusal={detail:status.error.detail,path:status.error.path,code:status.error.code,korean:status.error.korean};throw new Error(status.error?.detail||words('run_failed'));}
    const record=await ctx.get(`/api/frame/runs/${encodeURIComponent(start.run)}/record`);
    if(elsewhere())return say(()=>words('run_elsewhere',{title:runTitle}));
    records.push(record);if(records.length>4)records.shift();viewed=records.length-1;show=record.kind===STATIC?'deformed':'mode';mode=0;scale=null;
    const n=records.length;say(()=>words('complete',{n,kind:kindWords(record.kind),members:record.model.galerkin_members,seconds:shown(status.seconds)}));
-  }catch(e){say(elsewhere()?`${runTitle}: ${e.message}`:e.message,'error');}
+  }catch(e){say(elsewhere()?`${runTitle}: ${e.message}`:e.message);}
   finally{running=null;render();}
  }
- async function cancel(){if(running?.id){try{await ctx.request(`/api/frame/runs/${encodeURIComponent(running.id)}/cancel`,{});}catch(e){say(e.message,'error');}}}
+ async function cancel(){if(running?.id){try{await ctx.request(`/api/frame/runs/${encodeURIComponent(running.id)}/cancel`,{});}catch(e){say(e.message);}}}
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
  const slug=t=>String(t||'frame').toLowerCase().replace(/\.json$/,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'frame';
  function saveDocument(){const name=`${slug(title||UNTITLED)}.json`;download(savedText(doc,source),name);say(()=>words('saved',{name}));}
- function saveSession(){try{const text=writeFrameSession(doc,records,source),name=sessionFileName(title||UNTITLED);download(text,name);say(()=>words('saved',{name}));}catch(e){say(e.message,'error');}}
+ function saveSession(){try{const text=writeFrameSession(doc,records,source),name=sessionFileName(title||UNTITLED);download(text,name);saved=new Set(records);say(()=>words('saved',{name}));render();}catch(e){say(e.message);}}
  async function openFile(file,asSession){
   try{const text=await file.text(),tree=JSON.parse(text);
-   if(asSession){const s=readFrameSession(tree);open(s.document,{asTitle:file.name,runs:s.runs,text:s.source});}
-   else open(tree,{asTitle:file.name,text});
-   say(()=>words('opened',{name:file.name}));}catch(e){say(e.message,'error');}
+   if(asSession){const s=readFrameSession(tree);if(!mayReplace())return;open(s.document,{asTitle:file.name,runs:s.runs,text:s.source});}
+   else{entryOf(tree);if(!mayReplace())return;open(tree,{asTitle:file.name,text});}
+   say(()=>words('opened',{name:file.name}));}catch(e){say(e.message);}
  }
 
  // -- fields, from the form description
@@ -174,7 +182,7 @@ export function createFrameView(ctx){
  function names(){const b=blockOf(doc);return {nodes:Object.keys(b.nodes??{}),sections:Object.keys(b.sections??{}),members:Object.keys(b.members??{})};}
  function inputFor(segs){
   const f=fieldOf(form(),segs),q=quantityOf(form(),f),v=getAt(doc,segs),id=pathText(segs),label=segs.slice(-2).join(' · ');
-  const hint=q?` (${q.description?.[language()]??q.description?.en??q.name}; ${words('hint_units',{menu:q.menu.join(', ')})})`:f?.values?` (${f.values.join(', ')})`:'';
+  const hint=q?` (${(q.description?.[language()]??q.description?.en??q.name).replace(/\.$/,'')}; ${words('hint_units',{menu:q.menu.join(', ')})})`:f?.values?` (${f.values.join(', ')})`:'';
   let control;
   if(f?.kind==='enum'&&!Array.isArray(v))control=`<select name="value" aria-label="${esc(label)}">${f.values.map(x=>`<option value="${esc(x)}"${x===v?' selected':''}>${esc(x)}</option>`).join('')}</select>`;
   else if(f?.kind==='bool')control=`<select name="value" aria-label="${esc(label)}">${['true','false'].map(x=>`<option${String(v)===x?' selected':''}>${x}</option>`).join('')}</select>`;
@@ -184,7 +192,7 @@ export function createFrameView(ctx){
   const info=(checked?.information??[]).filter(i=>i.path===id).map(i=>`<p class="note" data-frame-info="${esc(id)}">${esc(i.message)}</p>`).join('');
   return `<form class="frame-field" data-frame-field="${esc(id)}"><label>${esc(label)}${esc(hint)} ${control}</label><button type="submit">${esc(words('apply'))}</button>`+
    `<button type="button" data-frame-unset="${esc(id)}" aria-label="${esc(words('remove_named',{what:label}))}">${esc(words('remove'))}</button></form>`+
-   (refused?`<p class="m3-refused" role="alert" data-frame-refused="${esc(id)}">${esc(refusal.detail)}</p>`:'')+info;
+   (refused?`<p class="m3-refused" role="alert" data-frame-refused="${esc(id)}">${esc(refusalText(refusal))}</p>`:'')+info;
  }
  /** the keys a form field below an object pattern names: what "add" offers there */
  function childKeys(segs){
@@ -194,8 +202,10 @@ export function createFrameView(ctx){
   return [...new Set(out)].filter(k=>getAt(doc,[...segs,k])===undefined);
  }
  const parsePathPattern=pattern=>(pattern.match(/\["(?:[^"\\]|\\.)*"\]|\[\]|\*|[A-Za-z_][A-Za-z0-9_]*/g)??[]).map(t=>t.startsWith('["')?JSON.parse(t.slice(1,-1)):t);
+ /** the keys of a menu, a load's with what it is */
+ const keyOptions=keys=>keys.map(k=>{const said=`key_${k}`,what=words(said);return `<option value="${esc(k)}">${esc(what===said?k:`${k} (${what})`)}</option>`;}).join('');
  function addKey(segs){const keys=childKeys(segs);if(!keys.length)return '';const id=pathText(segs);
-  return `<form class="frame-add-key" data-frame-add-key="${esc(id)}"><label>${esc(words('add_to',{key:segs.at(-1)}))} <select name="key">${keys.map(k=>`<option>${esc(k)}</option>`).join('')}</select></label><input name="value" aria-label="${esc(words('value'))}" spellcheck="false"><button type="submit">${esc(words('add'))}</button></form>`;}
+  return `<form class="frame-add-key" data-frame-add-key="${esc(id)}"><label>${esc(words('add_to',{key:segs.at(-1)}))} <select name="key">${keyOptions(keys)}</select></label><input name="value" aria-label="${esc(words('value'))}" spellcheck="false"><button type="submit">${esc(words('add'))}</button></form>`;}
  function unitsPanel(){
   return `<fieldset data-frame-units><legend>${esc(words('units'))}</legend>`+unitGroups(form(),doc).map(g=>`<label>${esc(g.names.join(', '))} <select data-frame-unit="${esc(g.names.join(','))}" aria-label="${esc(words('unit_of',{names:g.names.join(', ')}))}"><option value="">—</option>${g.menu.map(u=>`<option>${esc(u)}</option>`).join('')}</select></label>`).join('')+`</fieldset>`;
  }
@@ -209,11 +219,11 @@ export function createFrameView(ctx){
   if(group==='members')return `<form data-frame-op="add_member"><fieldset><legend>${esc(words('add_member'))}</legend><label>${esc(words('name'))} <input name="name"></label><label>${esc(words('start'))} <select name="start">${opt(n.nodes)}</select></label><label>${esc(words('end'))} <select name="end">${opt(n.nodes)}</select></label><label>${esc(words('section'))} <select name="section">${opt(n.sections)}</select></label><label>${esc(words('material'))} <input name="material" value="physmat:structural_steel"></label><button type="submit">${esc(words('add'))}</button></fieldset></form>`+
    `<form data-frame-op="release"><fieldset><legend>${esc(words('releases'))}</legend><label>${esc(words('member'))} <select name="member">${opt(n.members)}</select></label><label>${esc(words('end'))} <select name="end"><option value="start">${esc(words('start'))}</option><option value="end">${esc(words('end'))}</option></select></label><label>${esc(words('component'))} <select name="component">${opt(fieldOf(form(),[...BLOCK,'members','x','released','start',0])?.values??[])}</select></label><button type="submit">${esc(words('add'))}</button></fieldset></form>`+
    n.members.map(x=>addKey([...BLOCK,'members',x])).join('');
-  if(group==='supports')return `<form data-frame-op="hold"><fieldset><legend>${esc(words('held'))}</legend><label>${esc(words('node'))} <select name="node">${opt(n.nodes)}</select></label><label>${esc(words('components'))} <input name="components" placeholder="clamped"></label><button type="submit">${esc(words('add'))}</button></fieldset></form>`+
+  if(group==='supports')return `<form data-frame-op="hold"><fieldset><legend>${esc(words('held'))}</legend><label>${esc(words('node'))} <select name="node">${opt(n.nodes)}</select></label><label>${esc(words('components'))} <input name="components" placeholder="clamped" list="frame-held-words"></label><button type="submit">${esc(words('add'))}</button><datalist id="frame-held-words"><option value="clamped"><option value="pinned"></datalist><p class="note" data-frame-held-help>${esc(words('held_help'))}</p></fieldset></form>`+
    `<form data-frame-op="add_spring"><fieldset><legend>${esc(words('add_spring'))}</legend><label>${esc(words('node'))} <select name="node">${opt(n.nodes)}</select></label><label>${esc(words('component'))} <select name="component">${opt(['ux','uy','uz','rx','ry','rz'])}</select></label><label>${esc(words('stiffness'))} <input name="value"></label><button type="submit">${esc(words('add'))}</button></fieldset></form>`;
   if(group==='loads'&&kind!==MODES){const E=entryPath();
    return `<form data-frame-op="add_nodal_load"><fieldset><legend>${esc(words('add_nodal_load'))}</legend><label>${esc(words('node'))} <select name="node">${opt(n.nodes)}</select></label><label>${esc(words('force_field'))} <input name="force" placeholder="0 kN, 0 kN, -10 kN"></label><button type="submit">${esc(words('add'))}</button></fieldset></form>`+
-    `<form data-frame-op="add_member_load"><fieldset><legend>${esc(words('add_member_load'))}</legend><label>${esc(words('member'))} <select name="member">${opt(n.members)}</select></label><label>${esc(words('key'))} <select name="key">${opt(childKeysOfList([...E,'member_loads',0]))}</select></label><label>${esc(words('value'))} <input name="value"></label><button type="submit">${esc(words('add'))}</button></fieldset></form>`+
+    `<form data-frame-op="add_member_load"><fieldset><legend>${esc(words('add_member_load'))}</legend><label>${esc(words('member'))} <select name="member">${opt(n.members)}</select></label><label>${esc(words('key'))} <select name="key">${keyOptions(childKeysOfList([...E,'member_loads',0]))}</select></label><label>${esc(words('value'))} <input name="value"></label><button type="submit">${esc(words('add'))}</button></fieldset></form>`+
     (entryOf(doc).e.nodal_loads??[]).map((_,i)=>`<button type="button" data-frame-remove-load="nodal_loads" data-index="${i}">${esc(words('remove_named',{what:words('nodal_load_n',{n:i+1})}))}</button>`).join(' ')+
     (entryOf(doc).e.member_loads??[]).map((_,i)=>`<button type="button" data-frame-remove-load="member_loads" data-index="${i}">${esc(words('remove_named',{what:words('member_load_n',{n:i+1})}))}</button>`).join(' ')+
     (entryOf(doc).e.member_loads??[]).map((_,i)=>addKey([...E,'member_loads',i])).join('');}
@@ -233,11 +243,11 @@ export function createFrameView(ctx){
    const fields=pathsOf(selection).map(p=>[pathText(p),p]),anchors=anchorPaths(doc,selection).map(p=>[pathText(p),p]);
    for(const [id,a] of anchors){const mine=fields.filter(([f])=>f.startsWith(id+'.')||f.startsWith(id+'[')).filter(([f])=>!anchors.some(([o])=>o.length>id.length&&o.startsWith(id)&&(f.startsWith(o+'.')||f.startsWith(o+'['))));
     const refused=refusal&&!refusal.soft&&fieldForRefusal(refusal.path,shownPathsNow())===id;
-    parts.push(`<h4 class="frame-anchor" data-frame-anchor="${esc(id)}">${esc(a.slice(2).join(' · ')||a.join('.'))}</h4>`+(refused?`<p class="m3-refused" role="alert" data-frame-refused="${esc(id)}">${esc(refusal.detail)}</p>`:'')+mine.map(([,p])=>inputFor(p)).join(''));}
+    parts.push(`<h4 class="frame-anchor" data-frame-anchor="${esc(id)}">${esc(a.slice(2).join(' · ')||a.join('.'))}</h4>`+(refused?`<p class="m3-refused" role="alert" data-frame-refused="${esc(id)}">${esc(refusalText(refusal))}</p>`:'')+mine.map(([,p])=>inputFor(p)).join(''));}
    const placed=new Set(anchors.flatMap(([id])=>fields.filter(([f])=>f.startsWith(id+'.')||f.startsWith(id+'[')).map(([f])=>f)));
    parts.push(...fields.filter(([f])=>!placed.has(f)).map(([,p])=>inputFor(p)));}
   for(const line of informationLines(checked?.ok?checked:{}))if(line.code==='one-part')parts.push(`<p class="note" data-frame-one-part>${esc(line.text)}</p>`);
-  if(refusal&&!parts.join('').includes('data-frame-refused'))parts.push(`<p class="m3-refused" role="alert" data-frame-refused-elsewhere>${esc(refusal.detail)}</p>`);
+  if(refusal&&!parts.join('').includes('data-frame-refused'))parts.push(`<p class="m3-refused" role="alert" data-frame-refused-elsewhere>${esc(refusalText(refusal))}</p>`);
   if(message)parts.push(`<p role="status" data-frame-status>${esc(textOf(message))}</p>`);
   return parts.join('');
  }
@@ -388,14 +398,14 @@ export function createFrameView(ctx){
    if(record)html+=(dec.modes?modeList(dec):'')+tables(record,dec);
   }
   host.innerHTML=`<div translate="no" data-frame-page>${html}</div>`;   // its words are chosen here, not by the page translator
-  host.querySelector('[data-frame-example]')?.addEventListener('change',ev=>{const i=ev.target.value;if(i!=='')open(examples[Number(i)].document,{asTitle:examples[Number(i)].title,text:examples[Number(i)].text});});
+  host.querySelector('[data-frame-example]')?.addEventListener('change',ev=>{const i=ev.target.value;if(i==='')return;if(!mayReplace()){ev.target.value='';return;}open(examples[Number(i)].document,{asTitle:examples[Number(i)].title,text:examples[Number(i)].text});});
   host.querySelector('[data-frame-file]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,false);});
   host.querySelector('[data-frame-session]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,true);});
   host.querySelector('[data-frame-run]')?.addEventListener('click',()=>run());
   host.querySelector('[data-frame-cancel]')?.addEventListener('click',()=>cancel());
   host.querySelector('[data-frame-save]')?.addEventListener('click',()=>saveSession());
   host.querySelector('[data-frame-show]')?.addEventListener('change',ev=>{show=ev.target.value;scale=null;probe=null;render();});
-  host.querySelector('[data-frame-scale-input]')?.addEventListener('change',ev=>{const x=Number(ev.target.value);if(Number.isFinite(x)&&x>=0){scale=x;render();}else say(()=>words('scale_number'),'error');});
+  host.querySelector('[data-frame-scale-input]')?.addEventListener('change',ev=>{const x=Number(ev.target.value);if(Number.isFinite(x)&&x>=0){scale=x;render();}else say(()=>words('scale_number'));});
   host.querySelector('[data-frame-axes]')?.addEventListener('change',ev=>{showAxes=ev.target.checked;render();});
   host.querySelector('[data-frame-sections]')?.addEventListener('change',ev=>{showSections=ev.target.checked;render();});
   host.querySelectorAll('[data-frame-mode]').forEach(r=>r.onchange=()=>{mode=Number(r.value);scale=null;render();});
@@ -415,7 +425,7 @@ export function createFrameView(ctx){
      else if(show==='model'||!record)probe=dec.model.nodeNames[j]??'';
      const el=host.querySelector('[data-frame-probe]');if(el)el.textContent=textOf(probe);};
     view.render();
-   }catch(e){say(()=>words('view_failed',{reason:e.message}),'error');}
+   }catch(e){say(()=>words('view_failed',{reason:e.message}));}
   }
  }
  function render(){if(visible)ctx.render();}
@@ -433,8 +443,9 @@ export function createFrameView(ctx){
  }
  function renderPage(){
   setLanguage(document.documentElement.lang==='ko'?'ko':'en');
-  const page=ctx.ui.page,main=document.querySelector('main');
+  const page=ctx.ui.page,main=document.querySelector('main');ctx.onState?.();
   main.dataset.page=page;main.classList.toggle('connecting',false);main.classList.toggle('choosing',page==='Applications');
+  markPageTabs(document.querySelector('.page-tabs'),page==='Applications'?'Applications':'Model');
   $('view-title').textContent=page==='Applications'?'Model library':words('app');
   $('view-detail').textContent=page==='Applications'?'Choose a model':(doc?`${kindWords(kindOf(doc))} · ${shownTitle()}`:words('card_status'));
   document.querySelectorAll('[data-view]').forEach(b=>b.hidden=true);
@@ -445,8 +456,8 @@ export function createFrameView(ctx){
   const inspector=$('inspector');inspector.innerHTML=`<div translate="no">${settings()}</div>`;bindSettings(inspector);
   const host=$('canvas');
   if(page==='Applications'){view?.dispose();view=null;ctx.applications(host);return;}
-  if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));
-  if(doc&&!form())loadForm(kindOf(doc)).then(()=>render(),e=>say(e.message,'error'));
+  if(!examples)loadExamples().then(()=>render(),e=>say(e.message));
+  if(doc&&!form())loadForm(kindOf(doc)).then(()=>render(),e=>say(e.message));
   graphics(host);
  }
  $('cad-language')?.addEventListener('change',languageChanged);
@@ -455,8 +466,11 @@ export function createFrameView(ctx){
   async openExample(index=0){const list=await loadExamples();open(list[index].document,{asTitle:list[index].title,text:list[index].text});},
   open,
   show(){visible=true;ctx.ui.page='Model';ctx.render();},
-  leave(){visible=false;view?.dispose();view=null;},
-  renderPage,run,setLanguage,
+  leave(){visible=false;view?.dispose();view=null;ctx.onState?.();},
+  renderPage,run,setLanguage,mayReplace,
+  /** File › Save on this page: the session when there are runs, else the document */
+  save:()=>{if(records.length)saveSession();else saveDocument();},
+  saveState:()=>words(!doc?'state_empty':!records.length?'state_document':unsaved()?'state_unsaved':'state_saved',{count:unsaved()}),
   document:()=>doc,records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
   sessionText:()=>writeFrameSession(doc,records,source),documentText:()=>savedText(doc,source),
  };
