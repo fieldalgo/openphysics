@@ -66,7 +66,10 @@ component. The reaction of a row prescribed by several tags is split equally amo
 
 - Plane strain, linear isotropic skeleton, small strains, and a single saturated phase.
 - Constant material per region.
-- The rigid-motion check treats the mesh as one body.
+- Every separate part of the mesh, and every part that meets the rest only at a point, must be held against its two shifts and its rotation. A part
+  that is not is refused before the solve, with its region and place.
+- So is a separate part whose pressure level nothing sets: it has no prescribed pressure, `S = 0`, and no skeleton that a uniform pressure would
+  move (all its boundary is held, or `alpha = 0`).
 - The step residual is refined in double-double arithmetic, the same on every platform. See
   [the note on the refinement](porous_flow.md#numerics).
 
