@@ -964,9 +964,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FORCE-BALANCE of mechanics.shell3d and mechanics.plate2d (supports and loads disagree): 133 and 57 until then.
     # W-CONTACT-LARGE-SLIDING, W-CONTACT-NO-PAIRED and W-CONTACT-CIRCLE-SIDES of mechanics.contact2d (the run's
     # warnings, also refused by --strict): 134 and 58 until then.
-    assert len(codes) == 137
+    # W-LOAD-ABOVE-LIMIT, W-PATH-JUMP and W-YIELD-EXCEEDED of mechanics.frame_large_displacement3d (a limit point below
+    # the full load; a load-controlled step that jumped; an elastic fibre stress past yield): 137 and 61 until then.
+    assert len(codes) == 140
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 61
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 64
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1489,6 +1491,10 @@ SHELL_DOCUMENT_MENUS = {"material_axis": ("1",)}
 # The registry addition of simcase's mechanics.finite_strain_plasticity3d documents: the plastic metric Cp^-1 they
 # save (a result).
 FINITE_PLASTICITY_DOCUMENT_MENUS = {"inverse_plastic_right_cauchy_green": ("1",)}
+# The registry addition of simcase's mechanics.frame_large_displacement3d documents: the end forces and moments of
+# each member per state, and the load factor of each critical point (results).
+FRAME_LARGE_DISPLACEMENT_MENUS = {"end_force": ("mN", "N", "kN"), "end_moment": ("N mm", "N m"),
+                                  "critical_point_load_factor": ("1",)}
 #: galerkin.thin_film: the inputs of a liquid or gas film, and its outputs
 THIN_FILM_MENUS = {**dict.fromkeys(("pressure", "cavitation_pressure"), ("Pa", "kPa", "MPa", "bar", "psi")), "film_fraction": ("1",), "film_gap_rate": ("m/s",), "accommodation_coefficient": ("1",),
                    "mean_free_path": ("pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil")}
@@ -1783,7 +1789,7 @@ def test_r11_every_menu_equals_the_design_table():
               LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, FRACTURE_ANGLE_MENUS, THIN_FILM_MENUS,
               SHELL_SUPPORT_OUTPUT_ONLY,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
-              EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY)
+              EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, FRAME_LARGE_DISPLACEMENT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1809,7 +1815,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS, **PHASE_FIELD_MENUS,
                        **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS, **FRACTURE_ANGLE_MENUS,
                        **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
-                       **EXPLICIT_PLASTICITY_MENUS}.items():
+                       **EXPLICIT_PLASTICITY_MENUS, **FRAME_LARGE_DISPLACEMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2524,7 +2530,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.species_transport bounds its steps and takes the times no step crosses (time_step_limit,
     # breakpoint_times; api): 743 and 995 until then.
     assert units.quantity("time_step_limit").places == ("api",) == units.quantity("breakpoint_times").places
-    assert len(units._ENTRIES) == 745 and len(names) == 997
+    # simcase's mechanics.frame_large_displacement3d documents add end_force, end_moment and
+    # critical_point_load_factor (results): 745 and 997 until then.
+    for name in ("end_force", "end_moment", "critical_point_load_factor"):
+        assert units.quantity(name).places == ("result",), name
+    assert len(units._ENTRIES) == 748 and len(names) == 1000
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
