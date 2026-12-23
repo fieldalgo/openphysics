@@ -34,7 +34,7 @@ import warnings
 
 import numpy as np
 
-from . import _response_points, anisotropic3d, mechanics3d as m3, prestress_notes, thermal3d as t3
+from . import _response_points, anisotropic3d, mechanics3d as m3, mesh3d_locking, prestress_notes, thermal3d as t3
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -277,8 +277,8 @@ def _slots_random():
 def _slots_prestressed():
     p = "physics.*{" + PRESTRESSED + "}"
     # the loads, the heat and their refusals are the rows of mechanics.buckling3d
-    own = {"type", "element_order", "linear_expansion_coefficient", "plane", "supports", "supports.*",
-           "prescribed_displacement", "gravitational_acceleration", *MATERIAL_KEYS}
+    own = {"type", "accept", "element_order", "linear_expansion_coefficient", "plane", "supports", "supports.*", "prescribed_displacement",
+           "gravitational_acceleration", *MATERIAL_KEYS}
     old = "physics.*{" + m3.BUCKLING + "}."
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [PRESTRESSED], "required": True}]
     out += [{**row, "pattern": f"{p}.{row['pattern'][len(old):]}"} for row in m3._slots_buckling()
@@ -805,6 +805,7 @@ def _prepared_prestressed(doc, mesh, route, built):
     return quadratic, solve_mesh, kwargs, heat, supports, held_by
 
 
+@mesh3d_locking.reported
 def _solve_prestressed(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.prestressed_modes3d import solve_prestressed_modes_3d
     name, _p = doc.sole_physics()
@@ -812,6 +813,8 @@ def _solve_prestressed(doc, mesh, route, built, t_mesh, verbose):
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     quadratic, solve_mesh, kwargs, heat_inputs, supports, held_by = _prepared_prestressed(doc, mesh, route, built)
+    mesh3d_locking.warn(doc, mesh if quadratic is None else quadratic, kwargs["prescribed_displacement"],
+                        "use element_order 2" if quadratic is None else m3.THIN_PLATE)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     heat = None
@@ -888,6 +891,7 @@ def _prepared_rotating(doc, mesh, route, built):
     return quadratic, solve_mesh, {**kwargs, "rotation_axis": axis, "position": point}, supports, held_by
 
 
+@mesh3d_locking.reported
 def _solve_rotating(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.rotating_modes3d import (LargeStaticDeformationWarning, campbell_diagram_3d, critical_speeds_3d,
                                            solve_rotating_modes_3d)
@@ -896,6 +900,8 @@ def _solve_rotating(doc, mesh, route, built, t_mesh, verbose):
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     quadratic, solve_mesh, kwargs, supports, held_by = _prepared_rotating(doc, mesh, route, built)
+    mesh3d_locking.warn(doc, solve_mesh, kwargs["prescribed_displacement"],
+                        "use element_order 2" if quadratic is None else m3.THIN_PLATE)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     speeds, form, count = rotation_speeds(p), static_form(p), critical_speed_count(p)
@@ -965,6 +971,7 @@ def _finish(doc, result, lines, verbose):
     return result
 
 
+@mesh3d_locking.reported
 def _solve_spectrum(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.response_spectrum3d import solve_response_spectrum_3d
     name, _p = doc.sole_physics()
@@ -973,6 +980,8 @@ def _solve_spectrum(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     fixed, supports, axes, quadratic = _prepared(doc, mesh, route, built)
     solve_mesh = mesh if quadratic is None else quadratic
+    mesh3d_locking.warn(doc, mesh if quadratic is None else quadratic, fixed,
+                        "use element_order 2" if quadratic is None else m3.THIN_PLATE)
     kwargs = spectrum_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
@@ -1000,6 +1009,7 @@ def _solve_spectrum(doc, mesh, route, built, t_mesh, verbose):
                                                                      zip(AXES, response.base_shear))], verbose)
 
 
+@mesh3d_locking.reported
 def _solve_random(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.random_vibration3d import solve_random_vibration_3d
     name, p = doc.sole_physics()
@@ -1007,6 +1017,8 @@ def _solve_random(doc, mesh, route, built, t_mesh, verbose):
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     fixed, supports, axes, quadratic = _prepared(doc, mesh, route, built)
+    mesh3d_locking.warn(doc, mesh if quadratic is None else quadratic, fixed,
+                        "use element_order 2" if quadratic is None else m3.THIN_PLATE)
     solve_mesh = mesh if quadratic is None else quadratic
     points = _response_points.nodes(doc, solve_mesh)
     kwargs = random_inputs(doc, mesh, fixed, points)

@@ -30,7 +30,7 @@ and its limits. Geometry, mesh routes, boundary names, supports and materials ar
     "mode_count": 6,
     "response_points": {"tip": ["120 mm", "0 mm", "0 mm"]},
     "element_order": 2}},
-  "mesh": {"element_size": "4 mm"}
+  "mesh": {"element_size": "1.4 mm"}
 }
 ```
 
@@ -64,7 +64,7 @@ result.frequency, result.displacement_spectral_density[:, 0, 2]   # Hz, m^2/Hz a
 | `physics.<name>.modal_damping_ratio` | the fraction of critical damping, above 0 and below 1 (2 % is `0.02`): one number, or `{"values": […]}` with one per mode. For an overdamped mode (1 or more) give the Rayleigh coefficients, or call the engine |
 | `physics.<name>.mass_proportional_damping_coefficient`, `.stiffness_proportional_damping_coefficient` | Rayleigh damping, such as `"30 1/s"` and `"2e-6 s"`, in place of the ratio |
 | `physics.<name>.response_points` | optional: `{name: [x, y, z]}`, the points whose densities are saved |
-| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`: acknowledges the warning below |
+| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`: acknowledges the warning below; `W-P1-LOCKING`, of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending), likewise |
 | `physics.<name>.element_order` | 1 (linear tetrahedra, the default) or 2 (ten-node tetrahedra, which do not lock in bending; [element order](#element-order)) |
 | `mesh.element_size` | required |
 
@@ -168,8 +168,9 @@ At `element_order: 2` (registered 2026-12-23 before the code; `tests/galerkin/te
 - Only the modes asked respond; there is no correction for the rest. Absolute acceleration and stress near the
   supports converge slowly with `mode_count`.
 - No von Mises RMS, peak factor or fatigue from a density.
-- Linear tetrahedra (`element_order: 1`) are stiff in bending; see the [measurements of
-  `mechanics.modes3d`](mechanics_modes3d.md#limitations). The example's first frequency is 762.2 Hz on linear
+- Linear tetrahedra (`element_order: 1`) are stiff in bending, and the run warns of it ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)); see the [measurements of
+  `mechanics.modes3d`](mechanics_modes3d.md#limitations).
+The example's first frequency is 762.2 Hz on linear
   tetrahedra of 4 mm, 701.2 Hz of 1.6 mm (8 s) and 686.1 Hz on its ten-node tetrahedra of 4 mm (2 s), against 685.4 Hz of
   the Euler–Bernoulli beam. The stress at the edge of a clamped face is singular: its largest element value depends on the
   mesh (2.34, 3.00 and 2.06 MPa).
