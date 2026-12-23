@@ -14,6 +14,7 @@ export const KOREAN=Object.freeze({
  "W-CELSIUS-AS-KELVIN":"K로 쓴 온도가 섭씨 값처럼 보임.",
  "W-DATUM-FAR":"상수를 기준 온도에서 멀리 떨어진 곳에서 씀.",
  "W-DEPTH-RATIO":"깊이와 면내 크기의 비가 흔한 범위를 벗어남.",
+ "W-DIODE-CHATTER":"다이오드가 시간 단계마다 상태를 바꿈. 상태가 회로가 아니라 단계를 따름.",
  "W-EFFECTIVE-INDEX-RANGE":"유효 굴절률이 풀이 영역의 굴절률 범위를 벗어남.",
  "W-FATIGUE-UNBOUNDED":"피로 손상이 무한대인 곳이 있음. 센 사이클의 평균 응력이 인장 강도에 이르거나 합이 표현할 수 있는 가장 큰 수를 넘음.",
  "W-FILTER-RADIUS":"위상 최적화의 밀도 필터가 이웃 요소에 거의 닿지 않음.",
