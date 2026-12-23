@@ -193,6 +193,19 @@ def test_a_model_cut_at_planes_of_symmetry_says_so_beside_the_limit(shown, recor
         assert note is None or note in text(shown[name]["limit"])
 
 
+def test_no_limit_within_a_symmetry_is_not_called_higher_for_every_motion(shown):
+    """The left half of the short beam, stable to its largest travel: the limit lies higher within the symmetry only."""
+    half = short_beam(volts=(0, 500), travel=0.05)
+    half["geometry"]["components"]["switch"]["domain"]["xmax"] = half["geometry"]["components"]["switch"]["features"][0]["w"] = 10
+    half["physics"]["actuator"]["prescribed_displacement"]["right"] = {"x": "0 um"}
+    half["physics"]["actuator"]["sliding_boundary"] = ["right"]
+    record = record_of(direct(half), half)
+    note, block = record["actuation"]["stability"]["symmetry_note"], text(pages({"action": "html", "record": record})[0]["limit"])
+    assert note and f"The model may be cut at planes of symmetry: {note}" in block
+    assert "Within this symmetry the solid was stable up to" in block and "The limit within this symmetry lies higher" in block
+    assert "Its limit lies higher" not in block and "Its limit lies higher" in text(shown["short"]["limit"])
+
+
 def test_sa6_no_limit_is_said_with_the_end_of_the_curve(shown, records):
     for name in ("short", "no_voltage"):
         end, block = records[name]["actuation"]["stability"]["curve_end"], text(shown[name]["limit"])
