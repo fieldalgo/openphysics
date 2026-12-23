@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// Version 16 section 4.1: a new import, and a replaced file's imports, read revolved lines as the cylinders,
-// cones and planes they are ("surfaces": "analytic"); a document opened as it is keeps its imports; other values,
+// Version 16 section 4.1: a new import reads revolved lines as the cylinders, cones and planes they are
+// ("surfaces": "analytic"); a replacement and a document opened as it is keep their imports' reading; other values,
 // and the key before its version, are refused in words; the import notice says how many faces were read so.
 const test=require('node:test'),assert=require('node:assert/strict');
 const root='../../packages/simcase/src/simcase/studio/static/';
@@ -20,11 +20,16 @@ test('one constant gives the version; a new import writes the key after the vers
  assert.equal(c.surfaces,'analytic');
 });
 
-test('a replaced file\'s imports read it the same way; another file\'s imports and an unchanged text are left as they are',()=>{
+test('a replacement keeps each import\'s reading as written; a document opened as it is keeps its imports',()=>{
  const {doc}=imported({name:'Slab'});
  const before=S.validateCadDocument({...doc,commands:doc.commands.map(c=>{const {surfaces,...rest}=c;return rest;})});
+ // an import without the key stays without it: a replacement does not change how the file is read
  const out=F.replaceCadFile(before,'file1',{name:'b.step',text:next,listed:{before:{solids:[solid()]},after:{solids:[solid()]}}});
- assert.deepEqual(Object.keys(out.commands.at(-1)),['op','id','file','body','item','occurrence','surfaces','name']);
+ assert.deepEqual(Object.keys(out.commands.at(-1)),['op','id','file','body','item','occurrence','name']);
+ // an import with the key keeps it
+ const kept=F.replaceCadFile(doc,'file1',{name:'b.step',text:next,listed:{before:{solids:[solid()]},after:{solids:[solid()]}}});
+ assert.deepEqual(Object.keys(kept.commands.at(-1)),['op','id','file','body','item','occurrence','surfaces','name']);
+ assert.equal(kept.commands.at(-1).surfaces,'analytic');
  // only the name changes: the same text is read as before
  const renamed=F.replaceCadFile(before,'file1',{name:'renamed.step',text});
  assert.equal(renamed.commands.at(-1).surfaces,undefined);
