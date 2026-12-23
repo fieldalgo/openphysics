@@ -438,6 +438,7 @@ def test_u_spellings_the_reader_accepts_are_accepted(client):
 def test_r_k_the_setters_refuse_in_named_words():
     for op, words in ((["setBoundary", "left", "prescribed_acoustic_pressure", "1"], "a unit"),
                       (["setBoundary", "", "prescribed_acoustic_pressure", "1 Pa"], "Name the boundary"),
+                      (["addBoundary", "", "prescribed_acoustic_pressure", "1 Pa"], "Name the boundary"),
                       (["setFrequencies", "a, b", "Hz"], "a is not a number"),
                       (["setTransmission", "left", ""], "both ends, or neither"),
                       (["setPorousModel", "lining", "biot", "air"], "A porous model is")):
@@ -523,3 +524,12 @@ def test_s9_a_run_estimated_over_30_s_asks_first():
     assert page({"action": "confirm", "doc": doc, "estimate": 45}) == {"asked": True, "ran": 0, "records": 0}
     assert page({"action": "confirm", "doc": doc, "estimate": 45, "confirm": True})["ran"] == 1
     assert page({"action": "confirm", "doc": doc, "estimate": 5})["ran"] == 1
+
+
+def test_r_k_the_empty_form_for_another_boundary_changes_nothing():
+    """The form that puts a condition on another boundary, submitted as it opens (no name, no value), is no edit (the
+    shared Apply check refused it before: "Name the boundary")."""
+    for name in SHIPPED:
+        doc = shipped(name)
+        got = page({"action": "edit", "doc": doc, "ops": [["addBoundary", "", "outward_normal_velocity", ""]]})
+        assert got.get("doc") == doc, (name, got)
