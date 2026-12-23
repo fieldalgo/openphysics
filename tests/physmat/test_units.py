@@ -79,7 +79,7 @@ SYMBOLS.update({"Angstrom": (F("1e-10"), "L", 0), "in": (INCH, "L", 0), "mil": (
                 "h": (F(3600), "T", 0), "mK": (F("1e-3"), "TH", 0), "K": (F(1), "TH", 0), "degC": (F(1), "TH", 0),
                 "uA": (F("1e-6"), "I", 0), "mA": (F("1e-3"), "I", 0), "A": (F(1), "I", 0), "kA": (F(1000), "I", 0),
                 "urad": (F("1e-6"), "1", 1), "mrad": (F("1e-3"), "1", 1), "rad": (F(1), "1", 1),
-                "deg": (PI_40 / 180, "1", 1), "Hz": (F(1), "Hz", 0), "kHz": (F(10**3), "Hz", 0),
+                "deg": (PI_40 / 180, "1", 1), "rpm": (PI_40 / 30, "Hz", 1), "Hz": (F(1), "Hz", 0), "kHz": (F(10**3), "Hz", 0),
                 "MHz": (F(10**6), "Hz", 0), "GHz": (F(10**9), "Hz", 0), "THz": (F(10**12), "Hz", 0),
                 "mN": (F("1e-3"), "N", 0), "N": (F(1), "N", 0), "kN": (F(1000), "N", 0),
                 "Pa": (F(1), "Pa", 0), "kPa": (F(10**3), "Pa", 0), "hPa": (F(100), "Pa", 0),
@@ -1472,7 +1472,7 @@ BUCKLING_OUTPUT_ONLY = {"critical_force": "N", "critical_force_per_length": "N/m
 # The registry addition of refsol.stokes: the viscosity, duct and wall loads, the fluid pressure and flow outputs.
 # moment_per_depth is the same entry as the planar magnetostatic moment (output, N m/m).
 STOKES_MENUS = {"dynamic_viscosity": ("Pa s",), "pressure_gradient": ("Pa/m",), "wall_velocity": ("mm/s", "m/s"),
-                "angular_velocity": ("deg/s", "rad/s"), "characteristic_velocity": ("mm/s", "m/s")}
+                "angular_velocity": ("deg/s", "rpm", "rad/s"), "characteristic_velocity": ("mm/s", "m/s")}
 STOKES_OUTPUT_ONLY = {"pressure": "Pa", "volumetric_flow_rate": "m^3/s", "volumetric_flow_rate_per_depth": "m^2/s",
                       "wall_shear_stress": "Pa", "moment_per_depth": "N"}
 # The registry addition of galerkin.stokes: the viscous dissipation (output) and the prescribed_ role of velocity.
@@ -2705,3 +2705,19 @@ def test_p2_generator_refuses_broken_name_fields():
     broken(lambda s: s["quantities"]["mode_field_square_integral"].update({"unit": "mm^(1/2)", "menu": ["mm^(1/2)"]}))
     broken(lambda s: s["display_groups"]["length"].update({"menu": ["m", "s"]}))
     broken(lambda s: s["output_only_words"].append("sideways"))
+
+
+def test_rpm_is_a_unit_of_angular_velocity_and_never_a_frequency():
+    """3000 rpm is 100 pi rad/s, not 3000 or 50 Hz: neither side takes the other's units."""
+    assert q("3000 rpm", "angular_velocity") == q("18000 deg/s", "angular_velocity") == 100 * math.pi
+    assert q("-60 rpm", "angular_velocity") == -2 * math.pi
+    for name in ("frequency", "resonant_frequency", "angular_frequency"):
+        error = convert("3000 rpm", name).error
+        assert error.code == "E-UNIT-NOT-ACCEPTED" and "rpm is a unit of angular_velocity" in str(error), name
+    for text in ("50 Hz", "50 1/s"):
+        error = convert(text, "angular_velocity").error
+        assert error.code == "E-UNIT-NOT-ACCEPTED" and "Accepted: deg/s rpm rad/s" in str(error), text
+    for text in ("3000 RPM", "3 krpm", "50 rps"):
+        assert convert(text, "angular_velocity").error.code == "E-UNIT-UNKNOWN", text
+    takers = [n for n in units.names() if "rpm" in (units.quantity(n).menu or ())]
+    assert takers and all(units.quantity(n).unit == "rad/s" for n in takers), takers

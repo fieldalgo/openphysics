@@ -73,7 +73,7 @@ poles (N = 192), swept over one cogging period; its peak cogging torque is 0.730
 | `windings` | `{name: {"sides": {region: {"turn_count": N, "direction": "+z" \| "-z"}}, "current" \| "electric_potential", "resistance"}}`; each winding lies on one side; a voltage-driven winding needs `resistance` > 0; a drive is a constant or a sine or table waveform (as in [`em.transient_eddy2d`](em_transient_eddy2d.md)) |
 | `permanent_magnets` | `{region or repeated sector: {"remanent_flux_density", "pattern": "radial" \| "parallel" \| "radial_sinusoid", "sign", "direction", "pole_pairs"}}`; the recoil permeability is the region's `relative_permeability` (required) |
 | `conductors` | `{region: {"electric_field": E}}`, the longitudinal field of a solid conductor (a conducting region; default 0, shorted ends) |
-| `rotor_speed` | transient, required: rad/s or deg/s; the angle at each study time is `initial_rotor_angle + ω (t − t0)`, each a whole pitch 360/N (to 1e-8 pitch), else refused with the nearest allowed speed |
+| `rotor_speed` | transient, required: rad/s, deg/s or rpm; the angle at each study time is `initial_rotor_angle + ω (t − t0)`, each a whole pitch 360/N (to 1e-8 pitch), else refused with the nearest allowed speed |
 | `initial_rotor_angle`, `initial_state`, `time_integration` | transient: default 0, `"rest"` (or `"magnetostatic"`), `"bdf2"` (or `"backward_euler"`) |
 | `rotor_angles` | static, required: a tagged array of angles, each a whole pitch; at most 2001 |
 | `torque_band` | required: `[r_in, r_out]`, two node rings of the air gap (Arkkio's band) |

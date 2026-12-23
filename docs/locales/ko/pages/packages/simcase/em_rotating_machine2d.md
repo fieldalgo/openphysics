@@ -69,7 +69,7 @@ cogging.torque                     # (9,) N m, 코깅 주기 15° 한 번
 | `windings` | `{이름: {"sides": {영역: {"turn_count": N, "direction": "+z" \| "-z"}}, "current" \| "electric_potential", "resistance"}}`; 권선은 한쪽에만; 전압 구동 권선은 `resistance` > 0 필요; 구동은 상수 또는 사인·표 파형([`em.transient_eddy2d`](em_transient_eddy2d.md)와 같음) |
 | `permanent_magnets` | `{영역 또는 반복 섹터: {"remanent_flux_density", "pattern": "radial" \| "parallel" \| "radial_sinusoid", "sign", "direction", "pole_pairs"}}`; 회복 투자율은 영역의 `relative_permeability`(필수) |
 | `conductors` | `{영역: {"electric_field": E}}`, 고체 도체(전도성 영역)의 길이 방향 전기장(기본 0, 양끝 단락) |
-| `rotor_speed` | 과도, 필수: rad/s 또는 deg/s; 연구 시각마다 각도는 `initial_rotor_angle + ω (t − t0)`이고 각각 피치 360/N의 정수배(1e-8 피치 안), 아니면 가장 가까운 허용 속도와 함께 거부 |
+| `rotor_speed` | 과도, 필수: rad/s, deg/s 또는 rpm; 연구 시각마다 각도는 `initial_rotor_angle + ω (t − t0)`이고 각각 피치 360/N의 정수배(1e-8 피치 안), 아니면 가장 가까운 허용 속도와 함께 거부 |
 | `initial_rotor_angle`, `initial_state`, `time_integration` | 과도: 기본 0, `"rest"`(또는 `"magnetostatic"`), `"bdf2"`(또는 `"backward_euler"`) |
 | `rotor_angles` | 정적, 필수: 태그 붙은 각도 배열, 각각 피치의 정수배; 최대 2001개 |
 | `torque_band` | 필수: `[r_in, r_out]`, 공극의 절점 고리 둘(Arkkio 띠) |
