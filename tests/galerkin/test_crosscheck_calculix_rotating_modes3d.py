@@ -7,9 +7,8 @@ Criterion, fixed before the first run: six frequencies within 0.1 %, their shift
 oblique to the block and off its centre.
 
 Registered, not met (measured, not asserted; the criterion is unchanged): the oblique axis. At 1000 rad/s the worst
-frequency is off by 0.110 % and the first shift by 8.8 %, at 2000 rad/s by 1.37 % and 26 %. CalculiX's perturbation step
-vibrates about the deformed block, galerkin about the undeformed one, and the centrifugal force bends this block by 1.9
-and 7.7 mm. See the module's documentation. The axes across the block were added after that result: there the static
+frequency is off by 0.110 % and the first shift by 8.8 %, at 2000 rad/s by 1.37 % and 26 %. The likely cause, not yet
+confirmed, is the static bending, 1.9 and 7.7 mm: CalculiX seems to include it, galerkin vibrates about the undeformed block. See the module's documentation. The axes across the block were added after that result: there the static
 bending is small.
 """
 from pathlib import Path
