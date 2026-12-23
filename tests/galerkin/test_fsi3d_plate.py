@@ -7,7 +7,8 @@ solves (about 28,500 unknowns). Reference: the verification study's extrapolated
 peak 0.2 m/s.
 - B-inflow: with the peak 0.2 m/s the drag is within 10 % of 1.3325 N; with the printed 0.3 m/s it is more than
   40 % off.
-- F1 <= 1e-13, F2 <= 1e-9, F3 <= 1e-10, F4 <= 1e-8 and T <= 1e-12 at the converged L1 state.
+- F1 <= 1e-13, F2 <= 1e-9, F3 <= 1e-10, F4 <= 1e-8 at the converged L1 state; each fluid interface node loads the solid node at the same
+  place (amendment 3).
 - R: with E x 1e4 and E x 1e6, max |d| E agrees within 1 %; at E x 1e6 the coupled interface force equals the
   force of solve_navier_stokes_3d around the undeformed plate within 1e-5 relative.
 B at L2 (the 5 % gate and the fall from L1 to L2) and B-soft are runs of the study outside the test suite.
@@ -48,7 +49,7 @@ def test_b_inflow_printed_peak_does_not(record_property):
 
 
 @pytest.mark.parametrize("check,limit", [("F1", 1e-13), ("F2_interface", 1e-9), ("F2_reactions", 1e-9),
-                                         ("F3", 1e-10), ("F4", 1e-8), ("T", 1e-12)])
+                                         ("F3", 1e-10), ("F4", 1e-8), ("node_gap", 0.0)])
 def test_f_and_t_at_l1(l1, check, limit, record_property):
     value = l1["checks"][check]
     record_property(check, value)
