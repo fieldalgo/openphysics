@@ -225,7 +225,9 @@ keys are those of [format 0.3](document_format.md); lengths are quantity strings
 - `element_size: "h"` (a positive length) sets the mesh size of the selected
   cells, over the feature's own `element_size`. A size on a boundary selection
   is not implemented yet and is refused by name, as is the contract's
-  `z_divisions`.
+  `z_divisions`. So is a size on a selection that is all void: a
+  void is not meshed. To refine the mesh around it, use the distance grading
+  below. A void feature's own `element_size` is taken and has no effect.
 - `near: "h0", far: "h1", refinement_distance: "d"` (three positive lengths,
   together) is the contract's distance grading: the mesh size is `h0` on the
   selection and grows linearly with the distance from it to `h1` at `d` and
