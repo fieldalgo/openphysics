@@ -3080,13 +3080,15 @@ example** adds the edge-cracked steel plate below cracking (load factors 0.4 and
   triangle longer than ℓ/2) are shown at their rows.
 
 The record fixture (`tests/simcase/studio_physics2d_fracture_fixtures.py`): the plate at 0.4 and 0.8, where the crack
-stays put, on a stored mesh, written under SkylakeX. Registered, not met (2026-12-23): its float64 numbers within 1e-9
+stays put, on a stored mesh, written under SkylakeX (written again after the phase-field solve began to over-relax its
+damage update by default, with a damage tolerance of 1e-5, which changed its staggered iterations and its numbers).
+Registered, not met (2026-12-23): its float64 numbers within 1e-9
 of their scale under every kernel, the scale of a boundary column being its own largest entry. The x reactions are
 round-off (zero in theory: about 1e-11 N/m against 3.5e5 N/m in y), and under Haswell, Sandybridge, Nehalem and
-Prescott they differ from the fixture's by 0.50 to 1.79 times their column's largest entry. Every other number agrees
-within 4.4e-12 of its scale (the last damage change, of its own size), the float32 maps are equal, and the staggered
-iterations are the same under all five kernels (reported, not checked). Measured against the run's largest reaction in
-either component, post hoc, the reactions agree within 5.6e-17.
+Prescott they differ from the fixture's by 0.45 to 2.1 times their column's largest entry. Every other number agrees
+within 2.1e-10 of its scale, the float32 maps are equal, and the staggered iterations are the same under all five
+kernels (reported, not checked). Measured against the run's largest reaction in either component, post hoc, the
+reactions agree within 2.1e-10.
 
 Checks: `tests/simcase/test_studio_physics2d_fracture.py` (the route against `simcase.run`, the record against the
 result at every kept step, the curve, the kept steps, the record size and bound, the refusals and warnings, a stopped
