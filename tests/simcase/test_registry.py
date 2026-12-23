@@ -65,14 +65,14 @@ BUILTIN = {
     "moisture3d": {"moisture.transient3d", "mechanics.hygrothermal3d"},
     "cohesive2d": {"mechanics.cohesive2d"},
     "em.electrostatic_actuation2d": {"em.electrostatic_actuation2d"},
+    "em.eddy_current2d": {"em.eddy_current2d"},
+    "em.induction_heating_axisymmetric": {"em.induction_heating_axisymmetric"},
     "mechanics.explicit_dynamics3d": {"mechanics.explicit_dynamics3d"},
     "mechanics_contact2d": {"mechanics.contact2d"},
     "fsi2d": {"fsi.steady2d", "fsi.transient2d"},
     "participating_radiation2d": {"thermal.participating_radiation2d"},
     "acoustics_thermoviscous2d": {"acoustics.thermoviscous2d"},
     "thermal.buoyant2d": {"thermal.buoyant2d"},
-    "em.eddy_current2d": {"em.eddy_current2d"},
-    "em.induction_heating_axisymmetric": {"em.induction_heating_axisymmetric"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -146,6 +146,9 @@ def test_stage_refusals_keep_their_messages():
         "moisture3d": "{stage} is an EM 2D stage; use run(document) for the moisture kinds",
         "cohesive2d": "{stage} is an EM 2D stage; use run(document) for mechanics.cohesive2d",
         "em.electrostatic_actuation2d": "{stage} is not an actuation stage; use run(document) for em.electrostatic_actuation2d",
+        "em.eddy_current2d": "{stage} is not a stage of em.eddy_current2d; use run(document)",
+        "em.induction_heating_axisymmetric":
+            "{stage} is not a stage of em.induction_heating_axisymmetric; use run(document)",
         "mechanics.explicit_dynamics3d": "{stage} is an EM 2D stage; use run(document) for mechanics.explicit_dynamics3d",
         "mechanics_contact2d": "{stage} is not a stage of mechanics.contact2d; use run(document)",
         "fsi2d": "{stage} is not a stage of the fluid–structure kinds; use run(document)",
@@ -153,9 +156,6 @@ def test_stage_refusals_keep_their_messages():
         "acoustics_thermoviscous2d": "{stage} is not a thermoviscous acoustics stage; use run(document) for "
                                      "acoustics.thermoviscous2d",
         "thermal.buoyant2d": "{stage} is not a buoyant flow stage; use run(document)",
-"em.eddy_current2d": "{stage} is not a stage of em.eddy_current2d; use run(document)",
-        "em.induction_heating_axisymmetric":
-            "{stage} is not a stage of em.induction_heating_axisymmetric; use run(document)",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -169,9 +169,9 @@ def test_stage_refusals_keep_their_messages():
         "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "tracing3d", "thermal_phase_change2d",
         "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization", "topology2d",
         "thermoelectric3d", "moisture3d", "cohesive2d",
-        "em.electrostatic_actuation2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
-        "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d",
-        "em.eddy_current2d", "em.induction_heating_axisymmetric"]
+        "em.electrostatic_actuation2d", "em.eddy_current2d", "em.induction_heating_axisymmetric",
+        "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
+        "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
