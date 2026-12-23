@@ -6,7 +6,7 @@
 // (registerAdapter; workspace-physics2d-flow.mjs is the first): its title, its types, its setters, its tree rows
 // and its examples. Every function here works on any adapter's record; the arrow and streamline functions refuse a
 // record without a vector field in named words. A record's optional parts (warnings, tables, a field's fixed range,
-// ramp and labels) are described in physics2d_runs.py.
+// ramp and labels; states, a curve and parts of the mesh) are described in physics2d_runs.py.
 
 export const RECORD='studio-physics2d-run-v1';
 export const ARROW_SPACING_PX=28;          // the arrow grid's spacing in screen pixels, the same at every zoom
@@ -44,6 +44,10 @@ export const STRINGS=Object.freeze({
   run_left:'The run of the document open before was cancelled.',no_answer:'The Studio server does not answer; the run\'s state is not known.',
   older_session:'This 2D physics session holds a {kind} record, which this Studio does not run; it runs {kinds}.',
   seed_stopped:'Streamline from ({x}, {y}): {steps} steps, stopped {why}.',
+  flat_part:'{field} is zero to round-off (|values| ≤ {size} {unit}, below 1e-12 of the largest vector of this field): drawn in one colour.',
+  no_value:'{field} has no value here.',group:'State',
+  curve_help:'Click the curve or use the arrow keys to read a point.',curve_point:'Point {k} of {n}: {values}; {state}',
+  curve_stable:'stable',curve_unstable:'not stable',
   why_wall:'at a boundary',why_steps:'after the step limit',why_length:'after the length limit',why_stagnation:'where the velocity vanishes'}),
  ko:Object.freeze({app:'2D 물리',card_status:'2D 메시 위의 문제 종류',
   card_description:'2D 예제나 문서를 열고 값을 고쳐 실행한 뒤, 장과 경계의 값을 읽습니다.',
@@ -73,6 +77,10 @@ export const STRINGS=Object.freeze({
   run_left:'앞서 열었던 문서의 실행을 취소했습니다.',no_answer:'Studio 서버가 답하지 않아 실행의 상태를 알 수 없습니다.',
   older_session:'이 2D 물리 세션에는 {kind} 기록이 있는데, 이 Studio는 그 종류를 실행하지 않습니다. 실행하는 종류: {kinds}.',
   seed_stopped:'({x}, {y})에서 시작한 유선: {steps}단계, {why} 멈춤.',
+  flat_part:'{field}는 반올림 오차 수준에서 0입니다(|값| ≤ {size} {unit}, 이 장의 가장 긴 벡터의 1e-12 미만): 한 색으로 그립니다.',
+  no_value:'{field}: 여기에는 값이 없습니다.',group:'상태',
+  curve_help:'곡선을 누르거나 화살표 키로 한 점의 값을 읽습니다.',curve_point:'{n}개 중 {k}번째 점: {values}; {state}',
+  curve_stable:'안정',curve_unstable:'안정하지 않음',
   why_wall:'경계에서',why_steps:'단계 한도에서',why_length:'길이 한도에서',why_stagnation:'속도가 없는 곳에서'}),
 });
 export const W=STRINGS.en;
@@ -155,6 +163,14 @@ export function checkRecord(r,what='The record'){
   for(const f of r.fields)if(f.of_vector!==undefined&&!['magnitude','x','y'].includes(f.of_vector))fail(`${what}'s field ${f.name} is of the vector's magnitude, x or y.`);
  }
  for(const t of r.tables??[])if(!Array.isArray(t.columns)||!t.rows.every(x=>x.values.length===t.columns.length&&x.values.every(Number.isFinite)))fail(`${what}'s table ${t.title} is not numbers under its columns.`);
+ for(const [name,b64] of Object.entries(m.parts??{}))if(u32(b64).some(i=>i>=m.triangle_count))fail(`${what}'s mesh part ${name} names a triangle the mesh does not have.`);
+ for(const f of r.fields){
+  if(f.part!==undefined&&!(f.part in (m.parts??{})))fail(`${what}'s field ${f.name} is on ${f.part}, which is not a part of its mesh.`);
+  if(f.group!==undefined&&!r.groups?.[f.group]?.available)fail(`${what}'s field ${f.name} belongs to no state of the record.`);}
+ if(r.curve){const c=r.curve,n=c.x?.values?.length;
+  if(!(n>0)||![c.x,c.y,...(c.columns??[])].every(v=>Array.isArray(v?.values)&&v.values.length===n&&v.values.every(Number.isFinite))||c.solid?.length!==n||!Array.isArray(c.marks))
+   fail(`${what}'s curve is not as many numbers in every column.`);}
+ ADAPTERS.get(r.adapter)?.checkRecord?.(r,what);
  return r;
 }
 
@@ -181,7 +197,8 @@ export function meshOf(record){
   for(let i=cell(x0,xmin,cw);i<=cell(x1,xmin,cw);i++)for(let j=cell(y0,ymin,ch);j<=cell(y1,ymin,ch);j++)cells[j*g+i].push(t);
  }
  const segments=[];for(const pairs of Object.values(boundary))for(let i=0;i<pairs.length;i+=2)segments.push([pairs[i],pairs[i+1]]);
- const out={xy,tri,n,nt,edges,edgeIndex,boundary,segments,domain:{xmin,xmax,ymin,ymax},median,grid:{g,cw,ch,cells,cell}};
+ const parts=Object.fromEntries(Object.entries(m.parts??{}).map(([name,b64])=>{const on=new Uint8Array(nt);for(const t of u32(b64))on[t]=1;return [name,on];}));
+ const out={xy,tri,n,nt,edges,edgeIndex,boundary,segments,parts,domain:{xmin,xmax,ymin,ymax},median,grid:{g,cw,ch,cells,cell}};
  MESHES.set(record.mesh,out);return out;
 }
 /** Barycentric coordinates of p in triangle t. */
@@ -249,14 +266,14 @@ export function fieldModel(record,name,{range='all'}={}){
  let min=Infinity,max=-Infinity;
  if(record.whole&&range==='all')({min,max}=rangeOverInstants(record.whole,name));
  else if(f.mask||f.colour==='log')({min,max}=extent(record,name));
- else for(const v of values){if(v<min)min=v;if(v>max)max=v;}
+ else for(const v of values){if(v<min)min=v;if(v>max)max=v;}   // a node without a value holds NaN
  if(f.range)[min,max]=f.range;else if(f.labels)[min,max]=[0,f.labels.length-1];   // the record's fixed ends
  // flat: a range of at most FLAT_OF_SCALE of the scale; zero when its size is that small too (a flow's u_y), else
  // uniform at its value (a doping that is the same everywhere): drawn in one colour either way
  const flat=Number.isFinite(f.scale)&&f.scale>=0&&max-min<=FLAT_OF_SCALE*f.scale;
  const size=Math.max(Math.abs(min),Math.abs(max)),zero=flat&&size<=FLAT_OF_SCALE*f.scale;
- const out={name,title:f.title,unit:f.unit,where:f.where,values,min,max,note:f.note??'',flat,zero,ramp:f.ramp??null,labels:f.labels??null,
-  flatNote:!flat?'':zero?words('flat_field',{field:f.title,size:sig(size,2),unit:f.unit}):words('uniform_field',{field:f.title,value:sig(max),unit:f.unit})};
+ const out={name,title:f.title,unit:f.unit,where:f.where,values,min,max,note:f.note??'',flat,zero,ramp:f.ramp??null,labels:f.labels??null,part:f.part??null,
+  flatNote:!flat?'':zero?words(f.part?'flat_part':'flat_field',{field:f.title,size:sig(size,2),unit:f.unit}):words('uniform_field',{field:f.title,value:sig(max),unit:f.unit})};
  if(record.whole){out.range=range==='all'?'all':'instant';const swept=!!record.whole.sweep;
   out.rangeNote=words(out.range==='all'?(swept?'range_note_all_points':'range_note_all'):(swept?'range_note_point':'range_note_instant'),{n:instantsOf(record.whole),min:sig(min),max:sig(max),unit:f.unit}).trim();}
  if(f.colour==='log'){out.log=true;out.floor=f.floor;out.logNote=words('log_note',{floor:sig(f.floor),unit:f.unit});}
@@ -268,6 +285,7 @@ export function fieldAt(record,name,p,hit=null){
  const mesh=meshOf(record),h=hit??locate(mesh,p);if(!h)return null;
  const f=fieldSpec(record,name),v=fieldValues(record,name);
  if(f.mask&&maskedTriangle(maskOf(record,f.mask),mesh.tri,h.t))return NaN;   // no value there (the probe says so)
+ if(f.part&&!mesh.parts[f.part][h.t])return null;
  if(f.where==='triangles')return v[h.t];
  const {tri}=mesh;return h.lam[0]*v[tri[3*h.t]]+h.lam[1]*v[tri[3*h.t+1]]+h.lam[2]*v[tri[3*h.t+2]];
 }
@@ -437,6 +455,7 @@ export function probeAt(record,field,p){
 }
 export function probeText(record,field,p){
  const r=probeAt(record,field,p);if(!r)return W.outside;
+ if(r.value===null)return words('no_value',{field:r.field});
  if(Number.isNaN(r.value)){const f=fieldSpec(record,field),c=record.mesh.coordinates||['x','y'];
   return `${r.field}: ${words('masked',{note:maskOf(record,f.mask)?.note??''})} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;}
  const v=r.vector?`; ${record.vector.title} = (${sig(r.vector[0])}, ${sig(r.vector[1])}) ${record.vector.unit}`:'';
@@ -517,6 +536,60 @@ export function ivOf(h){
   none:!range,zeros:series.filter(s=>s.zero).map(s=>words('iv_zero',{name:s.name,unit:h.unit}))};
 }
 
+// -- states and the curve
+/** The fields of a state, and those that belong to none. */
+export const fieldsOf=(record,group)=>record.fields.filter(f=>f.group===undefined||f.group===group);
+/** The field shown after another state is chosen: the same quantity there, else the state's first field. */
+export function fieldInGroup(record,name,group){
+ const f=fieldSpec(record,name);if(f.group===undefined)return name;
+ const there=record.fields.filter(x=>x.group===group);
+ return (there.find(x=>x.quantity===f.quantity)??there[0]??f).name;
+}
+export const CURVE=Object.freeze({width:560,height:320,left:58,right:14,top:12,bottom:34});
+const niceStep=span=>{const p=10**Math.floor(Math.log10(span/4)),m=span/4/p;return (m<=1?1:m<=2?2:m<=5?5:10)*p;};
+const ticksTo=top=>{const h=niceStep(top),out=[];for(let i=0;i*h<=top*(1+1e-9);i++)out.push(sig(i*h,12));return out;};
+/** The curve on the drawing: the points, the segments between them (a line is solid from a solid point to the next one), the
+ * marks and the ticks. A mark without an x sits on the voltage axis; one above the drawing is left out and counted. */
+export function curveModel(record,box=CURVE){
+ const c=record.curve;if(!c)return null;
+ const xs=c.x.values,ys=c.y.values,xTop=Math.max(...xs)||1,yTop=(Math.max(...ys)||1)*1.05;
+ const at=(x,y)=>[box.left+(box.width-box.left-box.right)*x/xTop,box.height-box.bottom-(box.height-box.top-box.bottom)*y/yTop];
+ const points=xs.map((x,i)=>at(x,ys[i])),between=(v,a,b)=>v>Math.min(a,b)&&v<Math.max(a,b),segments=[];
+ for(let i=0;i+1<xs.length;i++){                     // a requested state is a point of the curve too: the line goes through it
+  const on=c.marks.filter(m=>m.kind==='requested'&&m.x!==null&&between(m.x,xs[i],xs[i+1])&&between(m.y,ys[i],ys[i+1])).sort((a,b)=>(a.x-b.x)*(xs[i+1]-xs[i]));
+  const stops=[points[i],...on.map(m=>at(m.x,m.y)),points[i+1]];
+  for(let k=0;k+1<stops.length;k++)segments.push({from:stops[k],to:stops[k+1],solid:c.solid[i],after:i});
+ }
+ const marks=c.marks.filter(m=>m.y<=yTop).map(m=>({...m,onCurve:m.x!==null,at:at(m.x??0,m.y)}));
+ return {box,at,points,segments,marks,above:c.marks.length-marks.length,xTicks:ticksTo(xTop).map(v=>[v,at(v,0)]),yTicks:ticksTo(yTop).map(v=>[v,at(0,v)])};
+}
+/** The curve's point nearest to a place on the drawing. */
+export function nearestPoint(model,[x,y]){
+ let best=0,least=Infinity;model.points.forEach((p,i)=>{const d=Math.hypot(p[0]-x,p[1]-y);if(d<least){least=d;best=i;}});return best;
+}
+/** The curve as SVG, its text only numbers and units; `chosen` is the point being read. The words are the page's. */
+export function curveSvg(record,chosen=null,box=CURVE){
+ const m=curveModel(record,box);if(!m)return '';
+ const f=v=>v.toFixed(2),line=(list,extra)=>list.length?`<path fill="none" stroke="#2f5f9e" stroke-width="2"${extra} d="${list.map(s=>`M${f(s.from[0])} ${f(s.from[1])}L${f(s.to[0])} ${f(s.to[1])}`).join('')}"/>`:'';
+ const mark=k=>{const [x,y]=k.at,[a,b]=[f(x),f(y)];
+  if(k.kind==='limit')return `<path data-mark="limit" fill="#a33a1d" d="M${a} ${f(y-7)}L${f(x+7)} ${b}L${a} ${f(y+7)}L${f(x-7)} ${b}Z"/>`;
+  if(k.kind==='maximum')return `<circle data-mark="maximum" cx="${a}" cy="${b}" r="10" fill="none" stroke="#1f2937" stroke-width="1.5"/>`;
+  return `<rect data-mark="${k.onCurve?'requested':'requested-off'}" x="${f(x-4)}" y="${f(y-4)}" width="8" height="8" stroke="#1f2937" fill="${k.onCurve?'#f5cc33':'#fff'}"/>`;};
+ const x0=box.left,y0=box.height-box.bottom;
+ return `<svg class="p2d-curve" viewBox="0 0 ${box.width} ${box.height}" aria-hidden="true">`+
+  `<path fill="none" stroke="#8794a8" d="M${x0} ${box.top}L${x0} ${y0}L${box.width-box.right} ${y0}"/>`+
+  m.xTicks.map(([v,[x]])=>`<path stroke="#8794a8" d="M${f(x)} ${y0}L${f(x)} ${y0+4}"/><text x="${f(x)}" y="${y0+16}" font-size="11" text-anchor="middle">${v}</text>`).join('')+
+  m.yTicks.map(([v,[,y]])=>`<path stroke="#8794a8" d="M${x0-4} ${f(y)}L${x0} ${f(y)}"/><text x="${x0-7}" y="${f(y+4)}" font-size="11" text-anchor="end">${v}</text>`).join('')+
+  line(m.segments.filter(s=>s.solid),' data-line="solid"')+line(m.segments.filter(s=>!s.solid),' data-line="dashed" stroke-dasharray="6 5"')+
+  m.points.map(([x,y])=>`<circle cx="${f(x)}" cy="${f(y)}" r="2.5" fill="#2f5f9e"/>`).join('')+m.marks.map(mark).join('')+
+  (chosen===null?'':`<circle data-chosen cx="${f(m.points[chosen][0])}" cy="${f(m.points[chosen][1])}" r="6" fill="none" stroke="#7a2e1f" stroke-width="2"/>`)+`</svg>`;
+}
+/** What the curve's point k reads. */
+export function curveText(record,k){
+ const c=record.curve,values=[c.y,c.x,...(c.columns??[])].map(v=>`${v.title} ${shown(v.values[k])}${v.unit?` ${v.unit}`:''}`).join(', ');
+ return words('curve_point',{k:k+1,n:c.x.values.length,values,state:c.solid[k]?W.curve_stable:W.curve_unstable});
+}
+
 // -- colour: five stops, as the other 2D pages
 const STOPS=[[0x30,0x54,0xbf],[0x21,0xa8,0xd6],[0x4d,0xba,0x5c],[0xf5,0xcc,0x33],[0xd6,0x3d,0x2e]];
 export function colourOf(v,min,max,ramp=null){
@@ -526,14 +599,15 @@ export function colourOf(v,min,max,ramp=null){
  return STOPS[i].map((c,k)=>Math.round(c+(STOPS[i+1][k]-c)*f));
 }
 /** Paint a field into an RGBA image ({width, height, data}): each pixel centre inside a triangle takes the field
- * interpolated there (S4); pixels outside the fluid stay as they are. Returns the number of pixels painted; with
+ * interpolated there (S4); pixels outside the mesh, or outside the part the field is on, stay as they are. Returns the number of pixels painted; with
  * sample (a Float64Array of width × height), also the value painted at each pixel. */
 export function paintField(image,record,name,transform,{min=null,max=null,sample=null,range='all'}={}){
  const mesh=meshOf(record),model=fieldModel(record,name,{range}),{xy,tri,nt}=mesh;
  const log=!!model.log,map=log?x=>Math.log10(Math.max(x,model.floor)):x=>x;   // a log field: by log10 of max(value, floor)
  const lo=model.flat?-1:map(min??model.min),hi=model.flat?1:map(max??model.max);   // flat: every value is the middle colour
- const nodal=model.where!=='triangles',v=model.values,mask=model.mask??null;let painted=0;
+ const nodal=model.where!=='triangles',v=model.values,mask=model.mask??null,on=model.part?mesh.parts[model.part]:null;let painted=0;
  for(let t=0;t<nt;t++){
+  if(on&&!on[t])continue;
   const s=[0,1,2].map(k=>transform.toScreen([xy[2*tri[3*t+k]],xy[2*tri[3*t+k]+1]]));
   const x0=Math.max(0,Math.floor(Math.min(s[0][0],s[1][0],s[2][0]))),x1=Math.min(image.width-1,Math.ceil(Math.max(s[0][0],s[1][0],s[2][0])));
   const y0=Math.max(0,Math.floor(Math.min(s[0][1],s[1][1],s[2][1]))),y1=Math.min(image.height-1,Math.ceil(Math.max(s[0][1],s[1][1],s[2][1])));
