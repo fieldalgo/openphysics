@@ -403,18 +403,27 @@ class Connected:
                              f"motion{'' if free == 1 else 's'} of the solids, links and pretension sections; add "
                              "supports, springs or links")
 
-    def holders(self):
-        """``{(node, component): 0.}`` of the nodes that hold each solid, as supports for ``slender_solids``.
+    def ties(self):
+        """(n, 2) node pairs that join solids stiffly: bonds, pretension sections and the nodes of each rigid link."""
+        pairs = [np.column_stack((a.ravel(), b.ravel())) for a, b in self.bonded]
+        pairs += [np.column_stack((section.a, section.b)) for section in self.sections]
+        pairs += [np.column_stack((np.full(len(point.nodes), point.nodes[0]), point.nodes)) for point in self.rigid]
+        return np.concatenate(pairs) if pairs else np.zeros((0, 2), dtype=int)
 
-        Supports, held link points and springs to ground hold. A solid that none of them holds along an axis is held
-        there by what joins it to a solid that is: a link on both, a spring, a bond or a section. What only loads a
-        solid that is held already, such as a link at its free end, is left out."""
+    def holders(self, ties=None):
+        """``{(node, component): 0.}`` of the nodes that hold each solid, as supports for the rule of ``slender_solids``.
+
+        Supports and held link points hold a solid; along an axis where none does, its springs to ground; where it has none
+        either, what joins it to a solid that is held: a rigid link on both, a spring, a bond or a section. With ``ties``
+        the solids those pairs join are one solid."""
         count = self.mesh.num_nodes
         tets = np.asarray(self.mesh.tets)
-        ends = np.repeat(tets[:, 0], tets.shape[1] - 1), tets[:, 1:].ravel()
+        ends = np.column_stack((np.repeat(tets[:, 0], tets.shape[1] - 1), tets[:, 1:].ravel()))
+        if ties is not None:
+            ends = np.concatenate((ends, ties))
         part = sparse.csgraph.connected_components(
-            sparse.coo_matrix((np.ones(len(ends[0]), dtype=bool), ends), shape=(count, count)), directed=False)[1]
-        held = np.zeros((count, 3), dtype=bool)
+            sparse.coo_matrix((np.ones(len(ends), dtype=bool), ends.T), shape=(count, count)), directed=False)[1]
+        held, springs = np.zeros((2, count, 3), dtype=bool)
         supports = np.fromiter(self.supports.values(), dtype=int)
         held[supports // 3, supports % 3] = True
         for name, chosen in self.held_points.items():
@@ -422,7 +431,7 @@ class Connected:
                 if component < 3:
                     held[self.points[self.index[name]].nodes, component] = True
         everywhere = np.ones(3, dtype=bool)
-        joints = [(point.nodes, point.nodes, everywhere) for point in self.points]
+        joints = [(point.nodes, point.nodes, everywhere) for point in self.rigid]
         joints += [(np.unique(a), np.unique(b), everywhere) for a, b in self.bonded]
         joints += [(section.a, section.b, everywhere) for section in self.sections]
         for _, spring in self.spring_records:
@@ -430,12 +439,15 @@ class Connected:
             along = along > 1e-12 * np.max(along)
             first = self.points[self.index[spring.first]].nodes
             if spring.second is None:
-                held[first] |= along
+                springs[first] |= along
             else:
                 joints.append((first, self.points[self.index[spring.second]].nodes, along))
         for axis in range(3):
             solids = np.zeros(part.max() + 1, dtype=bool)
             solids[part[held[:, axis]]] = True
+            grounded = np.flatnonzero(springs[:, axis] & ~solids[part])
+            held[grounded, axis] = True
+            solids[part[grounded]] = True
             while True:
                 found = [nodes[~solids[part[nodes]]] for one, two, along in joints if along[axis]
                          for nodes, other in ((one, two), (two, one)) if np.any(solids[part[other]])]
