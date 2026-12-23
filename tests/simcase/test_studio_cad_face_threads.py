@@ -3,8 +3,8 @@
 """The worker measures a body's faces on several threads (``faces::exact_measures``), one per CPU it may use, at
 most four, and the bodies of a few faces at once, one per CPU. The number of threads must not show in a reply:
 the replays of NIST CTC-05 (208 faces) and of a model of twelve small bodies are byte-identical on 1, 2 and 4
-CPUs. Needs the pinned CAD worker and a system that can restrict a process to some
-CPUs (Linux) with at least two; otherwise it is skipped, not passed.
+CPUs, and so is the sampling for meshing (``--plc``) of stacks of many touching bodies. Needs the pinned CAD worker
+and a system that can restrict a process to some CPUs (Linux) with at least two; otherwise it is skipped, not passed.
 """
 import copy
 import json
@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 import cad_worker
+from cad_random_stacks import stack
 
 from simcase.studio import cad_replay
 
@@ -53,8 +54,8 @@ def small_bodies():
             "workplanes": [], "commands": commands, "conditions": []}
 
 
-@pytest.mark.parametrize("make, faces", [(nist_ctc_05, [208]), (small_bodies, [3] * 12)])
-def test_a_replay_is_byte_identical_on_1_2_and_4_cpus(make, faces):
+def replies_by_cpus(doc, *options):
+    """The reply to `doc` on 1, 2 and 4 CPUs, as many as this machine has, without an import cache."""
     worker = cad_worker.worker_path()
     if not worker:
         pytest.skip("Pinned CAD worker required")
@@ -63,19 +64,30 @@ def test_a_replay_is_byte_identical_on_1_2_and_4_cpus(make, faces):
     cpus = sorted(os.sched_getaffinity(0))
     if len(cpus) < 2:
         pytest.skip("Two CPUs required")
-    raw, refused = cad_replay._encoded(make())
+    raw, refused = cad_replay._encoded(doc)
     assert refused is None
-    # no import cache: every replay reads the file itself
     env = {k: v for k, v in os.environ.items() if k != "OPENPHYSICS_CAD_STEP_CACHE"}
+    return {count: subprocess.run([worker, *options], input=raw, capture_output=True, check=True, env=env, timeout=120,
+                                  preexec_fn=lambda count=count: os.sched_setaffinity(0, cpus[:count])).stdout
+            for count in (1, 2, 4) if count <= len(cpus)}
 
-    def replies(count):
-        return subprocess.run([worker], input=raw, capture_output=True, check=True, env=env, timeout=120,
-                              preexec_fn=lambda: os.sched_setaffinity(0, cpus[:count])).stdout
 
-    one = replies(1)
-    reply = json.loads(one)
+@pytest.mark.parametrize("make, faces", [(nist_ctc_05, [208]), (small_bodies, [3] * 12)])
+def test_a_replay_is_byte_identical_on_1_2_and_4_cpus(make, faces):
+    replies = replies_by_cpus(make())
+    reply = json.loads(replies[1])
     assert reply["ok"] is True, reply
     assert [len(body["face_table"]) for body in reply["bodies"]] == faces
-    for count in (2, 4):
-        if count <= len(cpus):
-            assert replies(count) == one, f"{count} CPUs"
+    assert set(replies.values()) == {replies[1]}, sorted(replies)
+
+
+#: seeds of `cad_random_stacks.stack`: 27 bodies refused as an overlap; 18; 38, whose bumps joined into one imprint tool
+#: came out with other last bits; 27
+@pytest.mark.parametrize("seed", [0, 1, 5, 9])
+def test_the_sampling_of_a_stack_is_byte_identical_on_1_2_and_4_cpus(seed):
+    """`--plc` cuts the bodies at their contacts at once, one per CPU (sample.rs, `cut_with_neighbours`)."""
+    doc, h = stack(seed)
+    replies = replies_by_cpus(doc, "--plc", f"--h-mm={h}")
+    reply = json.loads(replies[1])
+    assert reply["ok"] or reply["code"] == "CAD_MESH_UNSUPPORTED", reply
+    assert set(replies.values()) == {replies[1]}, sorted(replies)
