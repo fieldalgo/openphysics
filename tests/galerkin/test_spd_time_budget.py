@@ -139,8 +139,8 @@ def test_without_fallback_a_stopped_iteration_is_the_refusal_and_says_why():
 
 
 def test_with_fallback_a_stopped_iteration_is_factored(monkeypatch):
-    built, factor = [], e3._factor
-    monkeypatch.setattr(e3, "_factor", lambda operator: built.append(operator.shape[0]) or factor(operator))
+    built, factor = [], e3.factor_operator
+    monkeypatch.setattr(e3, "factor_operator", lambda operator: built.append(operator.shape[0]) or factor(operator))
     mesh, _face, build = cube(16)
     plain = build().fields(strain_of(mesh))
     with iteration_time_limit(duration=0.0):
