@@ -180,52 +180,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Linear buckling of 3D solids: not established: "Simply supported square plate (soft support: w = 0 on the edge faces), t/b = 0.02 and 0.05, m = 8, 16, 32; Reference: Bryan's load reduced by a Mindlin estimate"
 
-### [chaboche_plasticity3d.md](../packages/galerkin/chaboche_plasticity3d.md)
-
-- **Item** ([Validation](../packages/galerkin/chaboche_plasticity3d.md#validation)): T3; Check: Newton order estimated from three successive residuals, sphere n = 4; Criterion: ≥ 90 % with order ≥ 1.8; Measured: 50 % of 24, smallest 1.64; **registered, not met**
-  - **Cause:** "With a factor near or above 1 the registered estimate reaches 2 only when the residual is already tiny"
-  - **Next action:** "The threshold is kept"
-  - **Impact:** 3D Chaboche cyclic plasticity: not established: "≥ 90 % with order ≥ 1.8"
-
-### [circuit_eddy_current.md](../packages/galerkin/circuit_eddy_current.md)
-- **Item** ([Validation of diodes and switches](../packages/galerkin/circuit_eddy_current.md#validation-of-diodes-and-switches)): Id: W5; Check: E current, 1,200 steps per period; slope as in W3; Gate: ≤ 2e-4; ≥ 1.7; Measured: 1.1e-4; **slope 1.69: registered, not met**
-  - **Cause:** "The largest error follows a turn-on, where the field enters the core in a thin layer that the coarser of the seven step counts do not resolve."
-  - **Next action:** not documented
-  - **Impact:** Circuits coupled to 2D transient eddy currents: not established: "slope as in W3"
-- **Item** ([Validation of diodes and switches](../packages/galerkin/circuit_eddy_current.md#validation-of-diodes-and-switches)): Id: W9; Check: A cut primary, its flux taken over by the secondary: the energy lost against `½ L₁ I² (1 − k²)`; order in the step at 4e-3, 2e-3 and 1e-3 of the secondary's time constant; Gate: ≤ 1e-2; ≥ 0.9; Measured: 9.1e-5; **orders 0.79, −0.43: registered, not met**
-  - **Cause:** "The open switch's blocking resistance passes a current that grows as the step shrinks."
-  - **Next action:** not documented
-  - **Impact:** Circuits coupled to 2D transient eddy currents: not established: "order in the step at 4e-3, 2e-3 and 1e-3"
-- **Item** ([Validation of diodes and switches](../packages/galerkin/circuit_eddy_current.md#validation-of-diodes-and-switches)): Id: W11; Check: The exact power identity of every step, by its own scheme (H, F, K, X); smallest dissipation; Gate: ≤ 1e-11; ≥ −1e-14; Measured: 6.2e-13; **−5.1e-14: registered, not met**
-  - **Cause:** "The dissipation is a difference of much larger numbers, and its rounding is about 5e-14 of the stored energy"
-  - **Next action:** not documented
-  - **Impact:** Circuits coupled to 2D transient eddy currents: not established: "smallest dissipation"
-### [circuit_eddy_current_3d.md](../packages/galerkin/circuit_eddy_current_3d.md)
-- **Item** ([Validation](../packages/galerkin/circuit_eddy_current_3d.md#validation)): Id: V5; Check: The exact power identity of every step, W, T, A2, both schemes; Gate: ≤ 1e-11 of the largest energy; Measured: W, T 8.6e-14; **A2 2.9e-10: registered, not met**
-  - **Cause:** "The rest is the rounding of the small circuit system."
-  - **Next action:** not documented
-  - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "The exact power identity of every step, W, T, A2, both schemes"
-- **Item** ([Validation](../packages/galerkin/circuit_eddy_current_3d.md#validation)): Id: V7; Check: A current that ramped walls drive, cut, `L/R` of 1/10 step; 1/100 step; Gate: refused; accepted; Measured: **both accepted: registered, not met**
-  - **Cause:** "The field counts as one group, and the walls' own field is most of its energy."
-  - **Next action:** not documented
-  - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "A current that ramped walls drive, cut, `L/R` of 1/10 step"
-- **Item** ([Validation](../packages/galerkin/circuit_eddy_current_3d.md#validation)): Id: V8; Check: `"one"` against `"two"`, W with switch and diode: currents; identity; Gate: ≤ 1e-10; ≤ 1e-11; Measured: wire 2.1e-11, **resistor and diode 2.8e-10; 3.5e-11: registered, not met**
-  - **Cause:** "In V8 the node voltages across a resistance of 1.7e-7 Ohm round"
-  - **Next action:** not documented
-  - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "`"one"` against `"two"`, W with switch and diode: currents; identity"
-### [circuit_rotating_machine.md](../packages/galerkin/circuit_rotating_machine.md)
-- **Item** ([Validation](../packages/galerkin/circuit_rotating_machine.md#validation)): Id: M4; Check: Phase currents against the lumped machine in 64 times finer steps, N = 192, second period, largest difference over the peak: S6; G3; Gate: ≤ 3e-2; Measured: 8.9e-3; **G3 0.40: registered, not met**
-  - **Cause:** "The capacitor rings with the windings at a period of 0.69 ms, 3.3 steps at N = 192. The step does not resolve it."
-  - **Next action:** "Compare the period of `sqrt(L C)` with the step before you trust the ripple of a rectifier."
-  - **Impact:** Circuits coupled to a 2D rotating machine: not established: "Phase currents against the lumped machine in 64 times finer steps, N = 192, second period, largest difference over the peak: S6; G3"
-- **Item** ([Validation](../packages/galerkin/circuit_rotating_machine.md#validation)): Id: M7; Check: Sum of `numerical_dissipation` over the heat, second period, N = 192, BDF2: G1; G3; Gate: ≤ 1e-2; Measured: 2.2e-3; **G3 1.7e-2: registered, not met**
-  - **Cause:** "The capacitor rings with the windings at a period of 0.69 ms, 3.3 steps at N = 192. The step does not resolve it."
-  - **Next action:** "Compare the period of `sqrt(L C)` with the step before you trust the ripple of a rectifier."
-  - **Impact:** Circuits coupled to a 2D rotating machine: not established: "Sum of `numerical_dissipation` over the heat, second period, N = 192, BDF2: G1; G3"
-- **Item** ([Validation](../packages/galerkin/circuit_rotating_machine.md#validation)): Id: M9; Check: A current that rises while an unrelated switch opens: accepted, and equal to the run in which that switch stays closed; Gate: ≤ 1e-10; Measured: backward Euler 7.6e-16; **BDF2 2.6e-2: registered, not met**
-  - **Cause:** "The registration overlooked that an opening switch restarts BDF2 with a backward-Euler step."
-  - **Next action:** not documented
-  - **Impact:** Circuits coupled to a 2D rotating machine: not established: "equal to the run in which that switch stays closed"
 ### [buoyant_flow.md](../packages/galerkin/buoyant_flow.md)
 
 - **Item** ([Validation](../packages/galerkin/buoyant_flow.md#validation)): Check: B7; Case: beta = 0 with a body force, solid layer: against galerkin.navier_stokes on the fluid sub-mesh, then galerkin.conjugate_heat; Threshold: u, p, T within 1e-10 relative; Measured: u 1.6e-9, p 2.6e-9, T 1.0e-10: registered, not met (see below)
@@ -252,6 +206,58 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "SuperLU still factors it (a rounding-level pivot), and the zero-mean shift then removes the constant, so no field changes"
   - **Next action:** not documented
   - **Impact:** Buoyant flow in 2D: steady laminar natural convection (Boussinesq): not established: "With the second part's pressure node not held, its constant pressure is free"
+
+### [chaboche_plasticity3d.md](../packages/galerkin/chaboche_plasticity3d.md)
+
+- **Item** ([Validation](../packages/galerkin/chaboche_plasticity3d.md#validation)): T3; Check: Newton order estimated from three successive residuals, sphere n = 4; Criterion: ≥ 90 % with order ≥ 1.8; Measured: 50 % of 24, smallest 1.64; **registered, not met**
+  - **Cause:** "With a factor near or above 1 the registered estimate reaches 2 only when the residual is already tiny"
+  - **Next action:** "The threshold is kept"
+  - **Impact:** 3D Chaboche cyclic plasticity: not established: "≥ 90 % with order ≥ 1.8"
+
+### [circuit_eddy_current.md](../packages/galerkin/circuit_eddy_current.md)
+
+- **Item** ([Validation of diodes and switches](../packages/galerkin/circuit_eddy_current.md#validation-of-diodes-and-switches)): Id: W5; Check: E current, 1,200 steps per period; slope as in W3; Gate: ≤ 2e-4; ≥ 1.7; Measured: 1.1e-4; **slope 1.69: registered, not met**
+  - **Cause:** "The largest error follows a turn-on, where the field enters the core in a thin layer that the coarser of the seven step counts do not resolve."
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 2D transient eddy currents: not established: "slope as in W3"
+- **Item** ([Validation of diodes and switches](../packages/galerkin/circuit_eddy_current.md#validation-of-diodes-and-switches)): Id: W9; Check: A cut primary, its flux taken over by the secondary: the energy lost against `½ L₁ I² (1 − k²)`; order in the step at 4e-3, 2e-3 and 1e-3 of the secondary's time constant; Gate: ≤ 1e-2; ≥ 0.9; Measured: 9.1e-5; **orders 0.79, −0.43: registered, not met**
+  - **Cause:** "The open switch's blocking resistance passes a current that grows as the step shrinks."
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 2D transient eddy currents: not established: "order in the step at 4e-3, 2e-3 and 1e-3"
+- **Item** ([Validation of diodes and switches](../packages/galerkin/circuit_eddy_current.md#validation-of-diodes-and-switches)): Id: W11; Check: The exact power identity of every step, by its own scheme (H, F, K, X); smallest dissipation; Gate: ≤ 1e-11; ≥ −1e-14; Measured: 6.2e-13; **−5.1e-14: registered, not met**
+  - **Cause:** "The dissipation is a difference of much larger numbers, and its rounding is about 5e-14 of the stored energy"
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 2D transient eddy currents: not established: "smallest dissipation"
+
+### [circuit_eddy_current_3d.md](../packages/galerkin/circuit_eddy_current_3d.md)
+
+- **Item** ([Validation](../packages/galerkin/circuit_eddy_current_3d.md#validation)): Id: V5; Check: The exact power identity of every step, W, T, A2, both schemes; Gate: ≤ 1e-11 of the largest energy; Measured: W, T 8.6e-14; **A2 2.9e-10: registered, not met**
+  - **Cause:** "The rest is the rounding of the small circuit system."
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "The exact power identity of every step, W, T, A2, both schemes"
+- **Item** ([Validation](../packages/galerkin/circuit_eddy_current_3d.md#validation)): Id: V7; Check: A current that ramped walls drive, cut, `L/R` of 1/10 step; 1/100 step; Gate: refused; accepted; Measured: **both accepted: registered, not met**
+  - **Cause:** "The field counts as one group, and the walls' own field is most of its energy."
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "A current that ramped walls drive, cut, `L/R` of 1/10 step"
+- **Item** ([Validation](../packages/galerkin/circuit_eddy_current_3d.md#validation)): Id: V8; Check: `"one"` against `"two"`, W with switch and diode: currents; identity; Gate: ≤ 1e-10; ≤ 1e-11; Measured: wire 2.1e-11, **resistor and diode 2.8e-10; 3.5e-11: registered, not met**
+  - **Cause:** "In V8 the node voltages across a resistance of 1.7e-7 Ohm round"
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to 3D transient eddy currents: not established: "`"one"` against `"two"`, W with switch and diode: currents; identity"
+
+### [circuit_rotating_machine.md](../packages/galerkin/circuit_rotating_machine.md)
+
+- **Item** ([Validation](../packages/galerkin/circuit_rotating_machine.md#validation)): Id: M4; Check: Phase currents against the lumped machine in 64 times finer steps, N = 192, second period, largest difference over the peak: S6; G3; Gate: ≤ 3e-2; Measured: 8.9e-3; **G3 0.40: registered, not met**
+  - **Cause:** "The capacitor rings with the windings at a period of 0.69 ms, 3.3 steps at N = 192. The step does not resolve it."
+  - **Next action:** "Compare the period of `sqrt(L C)` with the step before you trust the ripple of a rectifier."
+  - **Impact:** Circuits coupled to a 2D rotating machine: not established: "Phase currents against the lumped machine in 64 times finer steps, N = 192, second period, largest difference over the peak: S6; G3"
+- **Item** ([Validation](../packages/galerkin/circuit_rotating_machine.md#validation)): Id: M7; Check: Sum of `numerical_dissipation` over the heat, second period, N = 192, BDF2: G1; G3; Gate: ≤ 1e-2; Measured: 2.2e-3; **G3 1.7e-2: registered, not met**
+  - **Cause:** "The capacitor rings with the windings at a period of 0.69 ms, 3.3 steps at N = 192. The step does not resolve it."
+  - **Next action:** "Compare the period of `sqrt(L C)` with the step before you trust the ripple of a rectifier."
+  - **Impact:** Circuits coupled to a 2D rotating machine: not established: "Sum of `numerical_dissipation` over the heat, second period, N = 192, BDF2: G1; G3"
+- **Item** ([Validation](../packages/galerkin/circuit_rotating_machine.md#validation)): Id: M9; Check: A current that rises while an unrelated switch opens: accepted, and equal to the run in which that switch stays closed; Gate: ≤ 1e-10; Measured: backward Euler 7.6e-16; **BDF2 2.6e-2: registered, not met**
+  - **Cause:** "The registration overlooked that an opening switch restarts BDF2 with a backward-Euler step."
+  - **Next action:** not documented
+  - **Impact:** Circuits coupled to a 2D rotating machine: not established: "equal to the run in which that switch stays closed"
 
 ### [cohesive_zone2d.md](../packages/galerkin/cohesive_zone2d.md)
 
@@ -565,14 +571,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "C3 stays registered, not met"
 
-### [eddy_current.md](../packages/galerkin/eddy_current.md)
-
-- **Item** ([Applied field](../packages/galerkin/eddy_current.md#applied-field)): F17 on P2 triangles: registered, not met. The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12, the rounding of the direct solve. P1 (`1.9e-13`) and the axisymmetric solver (`4.4e-15`) meet it.
-  - **Cause:** "the rounding of the direct solve"
-  - **Next action:** not documented
-  - **Impact:** 2D eddy currents and series impedance: not established: "The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12"
-
 ### [drucker_prager3d.md](../packages/galerkin/drucker_prager3d.md)
+
 - **Item** ([Validation](../packages/galerkin/drucker_prager3d.md#validation)): P5; Check: both angles 1e-6 rad against von Mises perfect plasticity; Criterion: ≤ 1e-5; Measured: uniaxial stress 2.8e-6; simple shear with every node held: stress 2.2e-5, other fields ≤ 2.3e-6; **registered, not met** (shear stress)
   - **Cause:** "The registered angle was too large for the registered threshold"
   - **Next action:** "Both are kept"
@@ -581,6 +581,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the set of yielding points still changes"
   - **Next action:** "The threshold is kept"
   - **Impact:** 3D Drucker–Prager plasticity: not established: "≥ 90 % with order ≥ 1.8"
+
+### [eddy_current.md](../packages/galerkin/eddy_current.md)
+
+- **Item** ([Applied field](../packages/galerkin/eddy_current.md#applied-field)): F17 on P2 triangles: registered, not met. The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12, the rounding of the direct solve. P1 (`1.9e-13`) and the axisymmetric solver (`4.4e-15`) meet it.
+  - **Cause:** "the rounding of the direct solve"
+  - **Next action:** not documented
+  - **Impact:** 2D eddy currents and series impedance: not established: "The vacuum field differs from the given complex vector by 1.3e-12 > 1e-12"
+
 ### [eddy_current_3d.md](../packages/galerkin/eddy_current_3d.md)
 
 - **Item** ([Validation](../packages/galerkin/eddy_current_3d.md#validation)): Case: E2, a/delta = 3; Reference: as above; Meshes: s = 1 → 0.18; Finest error: R' 3.2e-4; L' -2.5e-4; Observed orders: R 2.13, 2.37, 1.52, **0.40**; X **1.35, 1.30, 1.20, 1.36**; Extrapolated: R 3.1e-4; X 1.5e-4; Criterion: ≤ 1e-2, order ≥ 1.5, ≤ 2e-3; Verdict: final and extrapolation met; **order not met** (R levels off near 3e-4; the 2D solver on the same cross-section levels off at 2.7e-4, so the floor is the polygonal circle, not the 3D formulation)
@@ -833,6 +841,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "S misses because Newmark's average-acceleration rule has no numerical damping"
   - **Next action:** not documented
   - **Impact:** 2D fluid–structure interaction: not established: "equals the steady result to 1e-4"
+- **Item** ([Limits](../packages/galerkin/fsi.md#limits)): - **Refining the time step can make the result worse.** On E with the recommended settings, the energy defect is about 1.4e-3 of the start energy at Δt 0.01, 0.005 and 0.0025. At Δt 0.00125 the energy grows from t ≈ 0.34 s, although no work enters from outside. By t = 0.5 s the energy held plus that dissipated is about 290 times the start energy; the energy held, mostly in the solid, is about 270 times. The tip's time order is therefore not met (0.65). The cause is under investigation. Until then, check the energy balance of a run (`interface_power_solid` against `interface_power_fluid`) when you refine Δt.
+  - **Cause:** "The cause is under investigation."
+  - **Next action:** "Until then, check the energy balance of a run (`interface_power_solid` against `interface_power_fluid`) when you refine Δt."
+  - **Impact:** 2D fluid–structure interaction: not established: "The tip's time order is therefore not met (0.65)"
 
 ### [hexahedra.md](../packages/galerkin/hexahedra.md)
 
