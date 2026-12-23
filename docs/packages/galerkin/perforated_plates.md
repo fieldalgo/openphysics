@@ -155,7 +155,7 @@ normal = np.cross(b - a, c - a)                                                #
 ## Limits
 
 Rigid plate, round holes, gas at rest, small amplitudes (no jets), no flow along the plate. `PerforatedPlateWarning` reports holes under ten mean free paths (0.7 µm), holes further apart than a tenth of a wavelength, a plate thicker than a tenth of the wavelength in its holes, and a plate made with another viscosity than the solve's.
-The model has no thermal loss of its own; an adiabatic plate changed the computed friction by at most 0.1 %. The full thermoviscous model, 3D modes, 3D transient waves and `vibroacoustics3d` do not take interior impedances. Planar and axisymmetric JSON documents take plates by [`perforated_plates`](../simcase/acoustics_perforated_plates.md); 3D documents do not.
+The model has no thermal loss of its own; an adiabatic plate changed the computed friction by at most 0.1 %. The full thermoviscous model, 3D modes, 3D transient waves and `vibroacoustics3d` do not take interior impedances. JSON documents take plates by [`perforated_plates`](../simcase/acoustics_perforated_plates.md).
 
 ## Validation
 
