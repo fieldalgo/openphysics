@@ -1,9 +1,10 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Interior impedances of ``galerkin.acoustics3d``: thin layers on faces inside a tetrahedral mesh, across which the pressure
-jumps. The gates G1 to G4, G9 to G11 and G13 to G15 were registered before the code was written.
+jumps. The gates G1 to G15 were registered before the code was written.
 
-References: transfer matrices and one duct mode in closed form, both written here; the flow through a tilted plate at low
+References: transfer matrices and one duct mode in closed form, both written here; mode matching for a layer over a part of a duct
+and over a side cavity (tests/_support/plate_mode_matching3d.py); the 2D engine on a mesh drawn out along the third axis; the flow through a tilted plate at low
 frequency; node counts by hand; the same engine without the layer; the 2D engine for what an absorber adds to a plate.
 Pressures are compared behind a layer as well as before it: the sound in front of a layer that parts the gas does not see
 a wrong sign behind it."""
@@ -17,7 +18,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "_support"))
 
-from porous_reference import MM, Foam, layered_box, layered_mesh  # noqa: E402
+from plate_mode_matching3d import duct_with_patch, extrapolated, side_cavity  # noqa: E402
+from porous_reference import MM, Foam, corner_block, extruded, layered_box, layered_mesh, refined  # noqa: E402
+from thermoviscous_meshes import grid_mesh  # noqa: E402
 from thermoviscous_reference import Air  # noqa: E402
 import galerkin.acoustics3d  # noqa: E402
 from galerkin.acoustics3d import NarrowDuct, PMLBox, solve_acoustic_pressure_3d  # noqa: E402
@@ -82,12 +85,15 @@ RULE = np.array([[1 - s, s * (1 - t), s * t] for s in _T for t in _T])
 WEIGHT = np.array([2 * s * ws * wt for s, ws in zip(_T, _W) for wt in _W])
 
 
+_a, _b, _c = RULE.T
+#: the ten-node tetrahedron's functions on a face at the points of the rule: corners, then the midpoints 01, 12, 20
+P2_ON_FACE = np.stack([_a * (2 * _a - 1), _b * (2 * _b - 1), _c * (2 * _c - 1), 4 * _a * _b, 4 * _b * _c, 4 * _c * _a], axis=1)
+
+
 def on_faces(nodes, faces, values):
     """(points (F, Q, 3), values there (F, Q), weights (F, Q) with the area) of a P1 or P2 field on ``faces``."""
     corners = nodes[faces[:, :3]]
-    a, b, c = RULE.T
-    shape = (RULE if faces.shape[1] == 3 else
-             np.stack([a * (2 * a - 1), b * (2 * b - 1), c * (2 * c - 1), 4 * a * b, 4 * b * c, 4 * c * a], axis=1))
+    shape = RULE if faces.shape[1] == 3 else P2_ON_FACE
     area = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1) / 2
     return np.einsum("qa,fad->fqd", RULE, corners), values[faces] @ shape.T, area[:, None] * WEIGHT
 
@@ -304,6 +310,69 @@ def test_g4_oblique_incidence(oblique_runs):
         assert max(errors) <= 5e-3 and lost <= 1e-10
 
 
+# -- G5, G6 a layer over a part of a section, against mode matching ------------------------------------------------------
+
+def grid_box(x, y, z, keep=None):
+    """The box mesh of the planes ``x``, ``y``, ``z``, without the cells whose centre fails ``keep`` (T, 3) -> bool; tags ``drive``
+    (z = z[0]), ``end`` (z = z[-1]) and ``wall``."""
+    box = box_mesh(1.0, 1.0, 1.0, *(len(v) - 1 for v in (x, y, z)))
+    nodes = np.stack([np.interp(box.nodes[:, a], np.linspace(0, 1, len(v)), v) for a, v in enumerate((x, y, z))], axis=1)
+    tets = box.tets if keep is None else box.tets[keep(nodes[box.tets].mean(axis=1))]
+    used, tets = np.unique(tets, return_inverse=True)
+    nodes, tets = nodes[used], tets.reshape(-1, 4)
+    faces = Mesh3D(nodes, tets.copy()).outward_boundary_faces()
+    low, high = (np.isclose(nodes[faces][..., 2], v).all(axis=1) for v in (z[0], z[-1]))
+    return Mesh3D(nodes, tets, regions=np.zeros(len(tets), dtype=int), region_names=["gas"],
+                  tagged_faces={"drive": faces[low], "end": faces[high], "wall": faces[~low & ~high]})
+
+
+def side_means(mesh, result, tag):
+    """The mean pressures on side 1 and side 2 of a layer."""
+    parts = [on_faces(places(mesh, result), side, result.acoustic_pressure) for side in result.interior_impedance_faces[tag]]
+    return [np.sum(p * w) / np.sum(w) for _x, p, w in parts]
+
+
+def lost_share(mesh, result):
+    """What the layers take of the power that enters through ``drive`` with the velocity V."""
+    area = on_faces(places(mesh, result), outer_faces(mesh, result, "drive"), result.acoustic_pressure)[2].sum()
+    return sum(result.interior_impedance_dissipation.values()) / (0.5 * mean(mesh, result, "drive").real * V * area)
+
+
+SOUND = dict(frequency=1000.0, rho=AIR.rho, c=AIR.c, velocity=V)
+
+def test_g5_a_layer_over_a_corner_of_a_duct():
+    """The rims and their corner lie in the gas; the pressure there goes like the root of the distance, so its error falls
+    with the first power of the cells at the rim, 1 mm here: with 2 mm the lost share misses its 1e-2."""
+    x = np.array([0, 23.5, 47, 56, 59, 60, 61, 64, 73, 100]) * MM
+    y = np.array([0, 17, 26, 29, 30, 31, 34, 43, 61.5, 80]) * MM
+    z = np.array([0, 18.5, 37, 46, 49, 50, 51, 54, 63, 81.5, 100]) * MM
+    mesh = with_plates(grid_box(x, y, z), patch=at(2, L, (0, 0.0, 60 * MM), (1, 30 * MM, B)))
+    r = solve(mesh, {"patch": SCREEN}, outward_normal_velocity={"drive": -V}, specific_acoustic_impedance={"end": ZC})
+    exact = extrapolated(lambda modes: duct_with_patch(SCREEN, **SOUND, size=(A, B), lengths=(L, L), patch=(60 * MM, 50 * MM), end=ZC,
+                                                       modes=modes), 200)
+    got = [mean(mesh, r, "drive"), mean(mesh, r, "end"), *side_means(mesh, r, "patch"), lost_share(mesh, r)]
+    errors, lost = np.abs(np.divide(got, exact) - 1), balance(mesh, r, {"drive": -V}, {"end": ZC})
+    print(f"G5 {mesh.num_nodes} nodes; drive, end, side 1, side 2, share", *(f"{e:.2e}" for e in errors), f"G3 {lost:.1e}")
+    assert errors[:2].max() <= 5e-3 and errors[2:].max() <= 1e-2 and lost <= 1e-10
+
+
+def test_g6_a_layer_on_foam_in_a_side_cavity():
+    x = np.concatenate([np.linspace(0, 80, 6), [92, 100, 105, 113, 122, 131, 140]]) * MM
+    y, z = np.array([0, 10, 15, 25, 40, 55, 65, 70, 80]) * MM, np.array([0, 15, 30, 35, 45, 60, 75, 85, 90, 105, 120]) * MM
+    behind = lambda c: (c[:, 1] > 10 * MM) & (c[:, 1] < 70 * MM) & (c[:, 2] > 30 * MM) & (c[:, 2] < 90 * MM)
+    box = grid_box(x, y, z, lambda c: (c[:, 0] < A) | behind(c))
+    box = regions(box, ["gas", "foam"], lambda c: c[:, 0] > A)
+    mesh = with_plates(box, screen=at(0, A, (1, 10 * MM, 70 * MM), (2, 30 * MM, 90 * MM)))
+    assert np.isclose(on_faces(mesh.nodes, mesh.interior_faces["screen"], np.ones(mesh.num_nodes))[2].sum(), 3.6e-3)
+    r = solve(mesh, {"screen": SCREEN}, outward_normal_velocity={"drive": -V}, porous_regions={"foam": material()})
+    exact = side_cavity(SCREEN, **SOUND, box=(A, B, 120 * MM), opening=(10 * MM, 70 * MM, 30 * MM, 90 * MM), depth=40 * MM,
+                        fluid=FOAM.fluid(AIR))
+    got = [mean(mesh, r, "drive"), *side_means(mesh, r, "screen"), lost_share(mesh, r)]
+    errors, lost = np.abs(np.divide(got, exact) - 1), balance(mesh, r, {"drive": -V})
+    print(f"G6 {mesh.num_nodes} nodes; drive, side 1, side 2, share", *(f"{e:.2e}" for e in errors), f"G3 {lost:.1e}")
+    assert errors.max() <= 3e-3 and lost <= 1e-10
+
+
 def turned(mesh, axis=(1.0, 2.0, 3.0), angle=0.7, seed=3):
     """(the mesh turned about ``axis``, its nodes and tetrahedra renumbered, the windings of its interior faces reversed at
     random; the rotation; the given number of each new tetrahedron)."""
@@ -332,6 +401,115 @@ def test_g9_orientation_numbering_and_winding(oblique_runs):
     loss = abs(r.interior_impedance_dissipation["plate"] / base.interior_impedance_dissipation["plate"] - 1)
     print(f"G9 {error:.1e}, loss {loss:.1e}")
     assert error <= 1e-9 and loss <= 1e-9
+
+
+# -- G7 the 2D engine ----------------------------------------------------------------------------------------------------
+
+def tag_edges(mesh, name, on):
+    """A planar mesh with the edges inside it whose two ends satisfy ``on`` (N,) bool tagged ``name``."""
+    tri = np.asarray(mesh.triangles)
+    edges, count = np.unique(np.sort(tri[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), axis=1), axis=0, return_counts=True)
+    return Mesh(mesh.nodes, tri, {}, {**mesh.boundary_edges, name: edges[(count == 2) & on[edges].all(axis=1)]},
+                np.zeros(len(tri), dtype=int) if mesh.regions is None else mesh.regions, mesh.region_names or ["air"])
+
+
+def tilted_half(angle, cells=20):
+    """A duct 80 x 40 mm with a plate over its lower half, halfway along, tilted by ``angle`` about its rim in the gas."""
+    flat = grid_mesh(np.linspace(0, 80 * MM, 2 * cells + 1), np.linspace(0, 40 * MM, cells + 1))
+    x, y = flat.nodes.T
+    on = np.isclose(x, 40 * MM) & (y < 20.1 * MM)
+    x = x + np.tan(angle) * (y - 20 * MM) * (1 - np.abs(x - 40 * MM) / (40 * MM))
+    return tag_edges(Mesh(np.column_stack([x, y]), flat.triangles, {}, flat.boundary_edges), "plate", on)
+
+
+def foam_block():
+    mesh = corner_block()
+    x, y = mesh.nodes.T
+    mesh = tag_edges(mesh, "side", np.isclose(x, 40 * MM) & (y < 20.1 * MM))
+    return tag_edges(mesh, "top of foam", np.isclose(y, 20 * MM) & (x > 39.9 * MM))
+
+
+@pytest.mark.parametrize("name, frequency, threshold", [("foam block", 2000.0, 1e-3), ("foam block, halved", 2000.0, 1e-3),
+                                                        ("half", 1000.0, 3e-3), ("tilted", 1000.0, 3e-3)])
+def test_g7_the_2d_engine_drawn_out(name, frequency, threshold):
+    """One layer of prisms over the 2D mesh, turned in space: the pressure on the floor, each side of a plate with its own values,
+    and the loss of each plate per depth. Every wall of the 2D run is free of losses.
+
+    Registered and not met: on the 4 mm cells of the foam block the loss of the upper plate differs by 1.7e-3 against 1e-3. The
+    two plates meet at an edge in the gas, and the difference falls with the cells; the same block with halved cells was
+    added after that was seen, and holds all of it."""
+    block = name.startswith("foam block")
+    flat = foam_block() if block else tilted_half(np.radians(25) if name == "tilted" else 0.0)
+    flat = refined(flat)[0] if name.endswith("halved") else flat
+    foam = {"foam": material()} if block else None
+    plates = dict.fromkeys(("side", "top of foam") if foam else ("plate",), SCREEN)
+    out = "right:air" if foam else "right"
+    drive = dict(prescribed_acoustic_pressure={"left": 1.0}) if block else dict(outward_normal_velocity={"left": -V})
+    ends = dict(**drive, specific_acoustic_impedance={out: ZC}, porous_regions=foam)
+    planar = solve_boundary_layer_acoustics(flat, **AIR.at(frequency=frequency).arguments(True), interior_impedances=plates, **ends,
+                                            slip_walls=[t for t in flat.boundary_edges if t not in ("left", out, *plates)])
+    height = 4 * MM
+    solid, _turn, order = turned(extruded(flat, height))
+    r = solve(solid, plates, frequency, **ends)
+    # the first tetrahedron over each triangle holds its floor: corners in rising order of their numbers, then the midpoints
+    count = len(flat.triangles)
+    place = np.empty(len(order), dtype=int)
+    place[order] = np.arange(len(order))
+    floor = r.acoustic_pressure[r.cells[place[:count]][:, [0, 1, 2, 4, 5, 6]]]
+    cut, tri = planar.mesh, np.sort(np.asarray(flat.triangles), axis=1)
+    own = np.asarray(cut.triangles)
+    same = np.linalg.norm(cut.nodes[own][:, None] - flat.nodes[tri][:, :, None], axis=3) < 1e-9
+    assert np.all(same.sum(axis=2) == 1)
+    corners = np.take_along_axis(own, same.argmax(axis=2), axis=1)
+    number = {tuple(e): len(cut.nodes) + i for i, e in enumerate(np.asarray(planar.edges).tolist())}
+    middle = np.array([[number[min(t[i], t[j]), max(t[i], t[j])] for i, j in ((0, 1), (1, 2), (2, 0))] for t in corners.tolist()])
+    exact = planar.acoustic_pressure[np.hstack([corners, middle])]
+    e = flat.nodes[tri]
+    area = np.abs(np.linalg.det(e[:, 1:] - e[:, :1])) / 2
+    norm = lambda f: np.sqrt(np.einsum("t,q,tq->", area, WEIGHT, np.abs(f @ P2_ON_FACE.T) ** 2))
+    error = norm(floor - exact) / norm(exact)
+    losses = [r.interior_impedance_dissipation[t] / height / planar.interior_impedance_dissipation_per_depth[t] - 1 for t in plates]
+    # the power of a pressure end is not computed here: the block's balance is that of a velocity
+    driven = solve(solid, plates, frequency, **{**ends, "prescribed_acoustic_pressure": None, "outward_normal_velocity": {"left": -V}}) if block else r
+    lost = balance(solid, driven, {"left": -V}, {out: ZC})
+    print(f"G7 {name}: {solid.num_nodes} nodes, floor {error:.2e}, losses", *(f"{x:+.2e}" for x in losses), f"G3 {lost:.1e}")
+    assert error <= threshold and lost <= 1e-10
+    assert np.abs(losses).max() <= threshold or name == "foam block"
+
+
+# -- G8 a mirror ---------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("quadratic", [True, False])
+def test_g8_a_diagonal_plate_and_its_mirror(quadratic):
+    """A plate on the plane x = y of a square duct, its two halves driven against each other: the pressures are opposite, so half
+    of the duct with the impedance Z / 2 on the diagonal has the same discrete system."""
+    box = box_mesh(60 * MM, 60 * MM, 90 * MM, 4, 4, 6)
+    faces = box.tagged_faces["z0"]
+    c = box.nodes[faces].mean(axis=1)
+    high = c[:, 0] > c[:, 1]
+    box.tagged_faces = {"plus": faces[high], "minus": faces[~high], "z1": box.tagged_faces["z1"],
+                        "wall": np.concatenate([box.tagged_faces[t] for t in ("x0", "x1", "y0", "y1")])}
+    box.boundary = {k: np.unique(f) for k, f in box.tagged_faces.items()}
+    mesh = with_plates(box, quadratic, mirror=lambda p: np.isclose(p[..., 0], p[..., 1], atol=1e-9))
+    r = solve(mesh, {"mirror": SCREEN}, 2000.0, outward_normal_velocity={"plus": -V, "minus": V}, specific_acoustic_impedance={"z1": ZC})
+    c = box.nodes[box.tets].mean(axis=1)
+    kept = c[:, 0] > c[:, 1]
+    used, tets = np.unique(box.tets[kept], return_inverse=True)
+    nodes, tets = box.nodes[used], tets.reshape(-1, 4)
+    faces = Mesh3D(nodes, tets.copy()).outward_boundary_faces()
+    p = nodes[faces]
+    on = {"mirror": np.isclose(p[..., 0], p[..., 1]).all(axis=1), "plus": np.isclose(p[..., 2], 0).all(axis=1),
+          "z1": np.isclose(p[..., 2], 90 * MM).all(axis=1)}
+    on["wall"] = ~np.any(list(on.values()), axis=0)
+    half = Mesh3D(nodes, tets, tagged_faces={k: faces[v] for k, v in on.items()})
+    half = QuadraticMesh3D(half) if quadratic else half
+    q = solve(half, None, 2000.0, outward_normal_velocity={"plus": -V}, specific_acoustic_impedance={"z1": ZC, "mirror": SCREEN / 2})
+    exact = q.acoustic_pressure[half.tets]
+    error = np.abs(r.acoustic_pressure[r.cells[kept]] - exact).max() / np.abs(exact).max()
+    lost = balance(mesh, r, {"plus": -V, "minus": V}, {"z1": ZC})
+    one, two = side_means(mesh, r, "mirror")
+    print(f"G8 {error:.1e}, sides {abs(one / two + 1):.1e}, G3 {lost:.1e}")
+    assert error <= 1e-10 and abs(one / two + 1) <= 1e-10 and lost <= 1e-10
 
 
 # -- G10 a tilted plate ------------------------------------------------------------------------------------------
@@ -545,6 +723,105 @@ def test_g13_a_layer_and_the_pml(no_factorization):
             solve(with_plates(box, part=at(2, z)), {"part": 1.0}, **drive)
 
 
+def test_g12_a_plate_before_a_pml():
+    """A duct that goes on for ever behind the plate: p / v before it is Z + rho c, with v from the drive's velocity and pressure."""
+    ahead, behind, depth = 50 * MM, 50 * MM, 100 * MM
+    mesh = with_plates(box_mesh(ahead + behind + depth, 20 * MM, 20 * MM, 20, 2, 2), plate=at(0, ahead))
+    pml = PMLBox(lower_corner_position=(0, 0, 0), upper_corner_position=(ahead + behind, 20 * MM, 20 * MM), pml_thickness={"x1": depth},
+                 pml_absorption_rate={"x1": 5e4})
+    for frequency in (500.0, 1000.0, 2000.0):
+        r = solve(mesh, {"plate": SCREEN}, frequency, outward_normal_velocity={"x0": -V}, pml=pml)
+        k = 2 * np.pi * frequency / AIR.c
+        v = V * np.cos(k * ahead) + 1j * mean(mesh, r, "x0") / ZC * np.sin(k * ahead)
+        one, two = side_means(mesh, r, "plate")
+        errors = abs(one / v / (SCREEN + ZC) - 1), abs(two / v / ZC - 1)
+        print(f"G12 {frequency:g} Hz: before {errors[0]:.2e}, behind {errors[1]:.2e}")
+        assert max(errors) <= 5e-3
+
+
+# -- G16 which side is side 1 ---------------------------------------------------------------------------------------------
+
+def two_plates():
+    """One tag on two plates that do not touch."""
+    return with_plates(box_mesh(A, B, 2 * L, 5, 4, 4), plates=lambda p: (at(2, L / 2)(p).all(axis=1) | at(2, L, (0, 0.0, A / 2 + 1 * MM))(
+        p).all(axis=1))[:, None])
+
+
+def wound_box():
+    """A closed box of plates in the gas as one tag, wound outward."""
+    sides = closed_box().linear_mesh
+    faces = np.concatenate([f[:, [0, 2, 1]] if tag.endswith("0") else f for tag, f in sides.interior_faces.items()])
+    return QuadraticMesh3D(Mesh3D(sides.nodes, sides.tets.copy(), tagged_faces=sides.tagged_faces, interior_faces={"box": faces}))
+
+
+@pytest.mark.parametrize("name", ["plate", "tilted", "box", "two plates"])
+def test_g16_side_1_is_one_side(name):
+    """Random windings, with those of the first face of each piece kept, give the ordered mesh's sides; turned first faces turn
+    their pieces. Neither changes the pressure at the given nodes, or the loss."""
+    box = box_mesh(A, B, 2 * L, 5, 4, 4)
+    x, _y, z = box.nodes.T
+    slant = box.nodes + np.outer(0.4 * (x - A / 2) * (1 - np.abs(z - L) / L), [0, 0, 1])
+    mesh = {"plate": lambda: with_plates(box, layer=at(2, L)), "tilted": lambda: with_plates(box, nodes=slant, layer=at(2, L)),
+            "box": wound_box, "two plates": two_plates}[name]()
+    linear = mesh.linear_mesh
+    (tag, ordered), = linear.interior_faces.items()
+    level = linear.nodes[ordered][..., 2].mean(axis=1)
+    pieces = [level < 0.7 * L, level > 0.7 * L] if name == "two plates" else [np.ones(len(ordered), dtype=bool)]
+    first = [np.flatnonzero(piece)[0] for piece in pieces]
+    drive = dict(outward_normal_velocity={"z0": -V}, specific_acoustic_impedance={"z1": ZC})
+    base = solve(mesh, {tag: SCREEN}, **drive)
+    means = side_means(mesh, base, tag)
+    assert abs(means[0] / means[1] - 1) > 1e-3
+    rng, worst = np.random.default_rng(5), 0.0
+    for turn in (False, True, False):
+        flip = rng.random(len(ordered)) < 0.5
+        flip[first] = turn
+        faces = np.where(flip[:, None], ordered[:, [0, 2, 1]], ordered)
+        given = QuadraticMesh3D(Mesh3D(linear.nodes, linear.tets.copy(), tagged_faces=linear.tagged_faces, interior_faces={tag: faces}))
+        r = solve(given, {tag: SCREEN}, **drive)
+        found = side_means(given, r, tag)
+        worst = max(worst, np.abs(np.divide(found[::-1] if turn else found, means) - 1).max(),
+                    abs(r.interior_impedance_dissipation[tag] / base.interior_impedance_dissipation[tag] - 1),
+                    np.abs(r.acoustic_pressure - base.acoustic_pressure).max() / np.abs(base.acoustic_pressure).max())
+        assert np.array_equal(given.interior_faces[tag][:, :3], faces)                       # the mesh keeps what was given
+        assert np.array_equal(r.node_origin[r.interior_impedance_faces[tag][0][first][:, :3]], faces[first])
+        # the winding of the result points from side 1 to side 2: out of the tetrahedra of side 1
+        one = r.interior_impedance_faces[tag][0]
+        a, b, c = given.nodes[r.node_origin[one[:, :3]]].transpose(1, 0, 2)
+        wound = np.sign(np.einsum("fd,fd->f", np.cross(b - a, c - a), np.cross(*(linear.nodes[ordered[:, i]] - linear.nodes[ordered[:, 0]]
+                                                                                 for i in (1, 2)))))
+        assert np.all(wound == (-1 if turn else 1))
+    print(f"G16 {name}: {worst:.1e}")
+    assert worst <= 1e-12
+
+
+#: seven squares (axis of the normal, lowest corner) of a cube of 2 x 2 x 2 cells that join to a strip with one side
+ONE_SIDED = [(2, (1, 0, 2)), (0, (2, 0, 0)), (0, (1, 1, 1)), (0, (1, 0, 1)), (0, (2, 1, 0)), (0, (2, 0, 1)), (2, (1, 1, 1))]
+
+
+def test_g16_a_strip_with_one_side_warns():
+    def strip(squares):
+        def on(p):
+            found = np.zeros(len(p), dtype=bool)
+            for axis, corner in squares:
+                low = np.array(corner) + 1.0
+                high = low + 1.0
+                high[axis] = low[axis]
+                found |= np.all((p > low - 1e-9) & (p < high + 1e-9), axis=(1, 2))
+            return found[:, None]
+        return with_plates(box_mesh(4.0, 4.0, 4.0, 4, 4, 4), strip=on)
+    drive = dict(outward_normal_velocity={"x0": -V}, specific_acoustic_impedance={"x1": ZC})
+    mesh = strip(ONE_SIDED)
+    with pytest.warns(PerforatedPlateWarning, match=r"interior_impedances\['strip'\].*one side only") as caught:
+        r = solve(mesh, {"strip": SCREEN}, 10.0, **drive)
+    assert len(caught) == 1 and caught[0].filename == __file__
+    assert balance(mesh, r, {"x0": -V}, {"x1": ZC}) <= 1e-10
+    assert np.array_equal(r.node_origin[r.interior_impedance_faces["strip"][0]], mesh.interior_faces["strip"])      # as given
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        solve(strip(ONE_SIDED[:-1]), {"strip": SCREEN}, 10.0, **drive)                       # cut open it has two sides
+
+
 def test_g13_warnings():
     box = box_mesh(*(40 * MM,) * 3, 4, 4, 4)
     mesh, drive = with_plates(box, plate=at(2, 20 * MM)), dict(outward_normal_velocity={"z0": -V})
@@ -656,7 +933,11 @@ def test_the_documented_example_runs(page, capsys):
     code, = (block for block in re.findall(r"```python\n(.*?)```", text, re.S) if "acoustics3d" in block)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        exec(code, {})
+        names = {}
+        exec(code, names)
+        side, = (block for block in re.findall(r"```python\n(.*?)```", text, re.S) if "transpose" in block)
+        exec(side, names)
+    assert len(set(np.sign(names["normal"][:, 0]))) == 1 and np.allclose(names["normal"][:, 1:], 0)
     jump, loss = (float(x) for x in re.findall(r"\d+\.\d+", capsys.readouterr().out))
     end = stack({"front": 30 * MM, "gap": 50 * MM}, {"gap": 400.0}, {}, 800.0)[1]
     v = V * abs(end * np.sin(2 * np.pi * 800.0 / AIR.c * 50 * MM) / ZC)

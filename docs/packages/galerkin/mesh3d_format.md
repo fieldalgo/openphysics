@@ -62,7 +62,8 @@ joining two wall nodes can cross the interior.
 
 `Mesh3D(..., interior_faces={name: (F, 3)})` names faces inside the mesh, for example a thin plate. The two
 tetrahedra of a face may be of one region or of two, which `interfaces` cannot hold: it has one face set per pair of
-different regions. The winding is free; side 1 of a face is the tetrahedron it points out of.
+different regions. The winding is free. A face points out of its side 1; `mesh.faces()` gives faces whose windings are mixed, so side 1 changes from
+one to the next.
 
 - `QuadraticMesh3D` has them as `(F, 6)`, corners then edge midpoints. Adaptive refinement, `mirror_octant_cell`,
   `region_submesh_3d` (the faces with a kept region on both sides) and the copies that solvers put in their results keep them.
