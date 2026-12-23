@@ -22,6 +22,7 @@ from thermoviscous_cases import Duct  # noqa: E402
 from thermoviscous_reference import Air, errors_of, low_reduced_frequency  # noqa: E402
 from galerkin import _p2_geometry as p2  # noqa: E402
 from galerkin.acoustics3d import NarrowDuct, PMLBox, solve_acoustic_pressure_3d  # noqa: E402
+from galerkin.mesh import Mesh  # noqa: E402
 from galerkin.porous_acoustics import DelanyBazleyMiki, JohnsonChampouxAllard, PorousMaterialWarning  # noqa: E402
 from galerkin.thermoviscous_acoustics import solve_boundary_layer_acoustics  # noqa: E402
 
@@ -93,6 +94,7 @@ def test_p4_a_soft_frame_approaches_the_limp_one(frequency):
     assert errors[0] > errors[1] > errors[2] and errors[2] <= 1e-3
 
 
+@pytest.mark.filterwarnings("ignore::galerkin.porous_acoustics.PorousMaterialWarning")
 def test_p5_passive_signs():
     rng = np.random.default_rng(20261223)
     draw = lambda low, high: float(np.exp(rng.uniform(np.log(low), np.log(high))))
@@ -310,6 +312,70 @@ def test_p13_the_mesh_warning_uses_the_wavelength_in_the_material(quadratic, lim
             assert "'foam'" in found[0] and f"at most {limit / k:.3g} m there" in found[0]
 
 
+def test_every_region_of_a_repeated_name_is_filled():
+    """Foam, air, foam of 20 mm each, the foams under one name: only the first of a 3D mesh was filled, without a word."""
+    layers = {"foam": (FOAM, 20 * MM), "gap": (None, 20 * MM), "foam 2": (FOAM, 20 * MM)}
+    exact = stack(layers, AIR)
+    box = layered_box({n: d for n, (_m, d) in layers.items()}, 2 * MM, 6 * MM, 2)
+    box.linear_mesh.region_names[2] = "foam"
+    flat = layered_mesh({n: d for n, (_m, d) in layers.items()}, 2 * MM, 6 * MM, 2)
+    flat = Mesh(flat.nodes, flat.triangles, {}, flat.boundary_edges, flat.regions % 2, ["foam", "gap"])           # a 2D mesh has a name once
+    p = solve_acoustic_pressure_3d(box, frequency=1000.0, mass_density=AIR.rho, speed_of_sound=AIR.c, porous_regions={"foam": material(FOAM)},
+                                   outward_normal_velocity={"x0": -1e-3}).acoustic_pressure[box.nodes[:, 0] == 0].mean()
+    q = solve_boundary_layer_acoustics(flat, **AIR.arguments(True), outward_normal_velocity={"bottom": -1e-3},
+                                       slip_walls=[t for t in flat.boundary_edges if t != "bottom"],
+                                       porous_regions={"foam": material(FOAM)})
+    assert abs(p / 1e-3 / exact - 1) <= 1e-4
+    assert abs(q.acoustic_pressure[:len(flat.nodes)][flat.nodes[:, 1] == 0].mean() / 1e-3 / exact - 1) <= 1e-4
+
+
+def test_unit_mistakes_warn():
+    """Each moves the absorption of 24 mm of foam at 1 kHz from 0.465 to 0.11 to 0.37."""
+    good = FOAM.arguments(AIR)
+    for change in ({"airflow_resistivity": 18.709}, {"viscous_characteristic_length": 70.93, "thermal_characteristic_length": 159.07},
+                   {"dynamic_viscosity": 18.14}):
+        with pytest.warns(PorousMaterialWarning, match="check the units"):
+            JohnsonChampouxAllard(**{**good, **change})
+    with pytest.warns(PorousMaterialWarning, match="frame_mass_density, 0.012 kg/m"):
+        fluid(material(FOAM.with_(frame=0.011958)), AIR)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for foam in (FOAM, DENSE, LIMP, Foam(turn=1.0, phi=1.0, sigma=8 * AIR.eta / 1e-8, viscous=1e-4, thermal=1e-4)):
+            fluid(material(foam), AIR)
+
+
+def test_a_thin_gap_to_an_absorber_warns_as_one_to_a_slip_wall():
+    """0.2 mm of air between a no-slip wall (``left``) and a wall-high sheet of foam, or a slip wall."""
+    from thermoviscous_meshes import grid_mesh
+    def messages(gap, foam):
+        x = np.concatenate([np.linspace(0, gap, 3), gap + np.linspace(0, 5 * MM, 6)[1:]]) if foam else np.linspace(0, gap, 3)
+        plainly = grid_mesh(x, np.linspace(0, 10 * MM, 11))
+        mesh = Mesh(plainly.nodes, plainly.triangles, {}, plainly.boundary_edges,
+                    (plainly.nodes[plainly.triangles].mean(axis=1)[:, 0] > gap).astype(int), ["gap", "sheet"])
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            solve_boundary_layer_acoustics(mesh, **AIR.arguments(True), prescribed_acoustic_pressure={"bottom": 1.0},
+                                           slip_walls=("top", "right"), porous_regions={"sheet": material(FOAM)} if foam else None)
+        return [str(w.message) for w in caught if "distance between walls" in str(w.message)]
+
+    for gap, warned in ((0.2 * MM, 1), (2 * MM, 0)):
+        assert messages(gap, True) == messages(gap, False) and len(messages(gap, True)) == warned
+
+
+def test_an_empty_region_another_gas_and_the_line_of_a_warning():
+    flat = layered_mesh({"air": 6 * MM, "foam": 6 * MM}, 3 * MM, 3 * MM, 1)
+    empty = Mesh(flat.nodes, flat.triangles, {}, flat.boundary_edges, flat.regions, ["air", "foam", "felt"])
+    case = dict(**AIR.arguments(True), outward_normal_velocity={"bottom": 1e-3}, slip_walls=[t for t in flat.boundary_edges if t != "bottom"])
+    with pytest.warns(PorousMaterialWarning, match="'felt' has no elements") as caught:
+        solve_boundary_layer_acoustics(empty, **case, porous_regions={"felt": material(FOAM)})
+    assert {w.filename for w in caught} == {__file__}
+    warm = JohnsonChampouxAllard(**{**FOAM.arguments(AIR), "ambient_temperature": 313.15})
+    with pytest.warns(PorousMaterialWarning, match="made with ambient_temperature=313.15 and the solve has 293.15") as caught:
+        solve_boundary_layer_acoustics(flat, **case, porous_regions={"foam": warm})
+    assert {w.filename for w in caught} == {__file__}
+
+
+@pytest.mark.filterwarnings("ignore::galerkin.porous_acoustics.PorousMaterialWarning")
 def test_p15_a_material_that_is_air():
     assert off(fluid(material(PLAIN), AIR), plain(AIR)) <= 1e-10
     for solve in (bar, strip):
