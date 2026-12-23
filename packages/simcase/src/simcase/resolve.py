@@ -298,6 +298,8 @@ class _Walker:
         self.v1_shapes: set[str] = set()
         self.v1_parameters: list[list] = []
         self.geometry_errors = False
+        #: a frame block's W-PM-ROUNDING findings, (|shift| pm, path, message), reported as one (``_frame_rounding``)
+        self.frame_rounding: list[tuple[Fraction, str, str]] = []
         self.recording = True
 
     # diagnostics
@@ -630,7 +632,12 @@ class _Walker:
         if self.flat_unit is None:
             return None                   # the length_unit refusal is reported at its own path
         grid = units.length_to_pm(value, self.flat_unit, path=where)
-        self.extend(grid.diagnostics, path)
+        if self.form == "frame":                  # one W-PM-ROUNDING per frame document (``_frame_rounding``)
+            moved = [d for d in grid.diagnostics if d.code == "W-PM-ROUNDING"]
+            self.frame_rounding += [(abs(grid.picometres - grid.exact), where, d.message) for d in moved]
+            self.extend([d for d in grid.diagnostics if d.code != "W-PM-ROUNDING"], path)
+        else:
+            self.extend(grid.diagnostics, path)
         if grid.error is not None:
             return None
         self.r.pm[where] = grid.picometres
@@ -884,6 +891,21 @@ class _Walker:
         self.materials()
         self.study_values()
         self.controls()
+        self._frame_rounding()
+
+    def _frame_rounding(self) -> None:
+        """One W-PM-ROUNDING for a frame block's shape numbers that moved onto the pm grid: their count and the
+        largest move, at its path (one warning per number buried the others: a 12-chord arch gave 16)."""
+        if not self.frame_rounding:
+            return
+        if len(self.frame_rounding) == 1:
+            _shift, where, message = self.frame_rounding[0]
+            self.add(Diagnostic("W-PM-ROUNDING", where, message), ["geometry"])
+            return
+        shift, where, message = max(self.frame_rounding, key=lambda t: t[0])
+        self.add(Diagnostic("W-PM-ROUNDING", where, (
+            f"{len(self.frame_rounding)} shape numbers of the frame block moved onto the pm grid by 1e-3 pm or more; "
+            f"the largest move is at {where}: {message}")), ["geometry"])
 
     def depth_rules(self) -> None:
         g = self.tree.get("geometry")
