@@ -29,6 +29,11 @@ MIKI_RANGE = (0.01, 1.0)
 #: 1 + c^2 / (cp T0) above this is no gas, and an ambient temperature below this many kelvin was meant in degrees Celsius
 LARGEST_GAS_HEAT_CAPACITY_RATIO = 1.70
 COLDEST_GAS = 60.0
+#: 8 eta alpha_inf / (sigma phi Lambda^2), 1 for round pores: a warning outside. The Cuenca foam of the tests has 1.5 and the 24 sets
+#: identified for the foams of FOAM 02 have 0.05 to 2.8; a resistivity or a length in the wrong unit moves it by 1000 or more.
+SHAPE_RANGE = (0.03, 30.0)
+#: relative difference between the gas a material was made with and the solver's above which a 2D solve warns
+GAS_TOLERANCE = 1e-2
 #: |k| h of an element in a porous region, k the material's wavenumber, above which a solve warns: linear, quadratic
 LARGEST_MATERIAL_STEP = {1: 0.3, 2: 1.0}
 
@@ -121,6 +126,12 @@ class JohnsonChampouxAllard(_Porous):
         if self.viscous_characteristic_length > self.thermal_characteristic_length:
             warnings.warn("viscous_characteristic_length is above thermal_characteristic_length, which no pore geometry "
                           "gives; fitted parameters sometimes do", PorousMaterialWarning, stacklevel=2)
+        shape = 8 * self.dynamic_viscosity * self.tortuosity / (self.airflow_resistivity * self.porosity
+                                                                * self.viscous_characteristic_length ** 2)
+        if not SHAPE_RANGE[0] <= shape <= SHAPE_RANGE[1]:
+            warnings.warn("8 dynamic_viscosity tortuosity / (airflow_resistivity porosity viscous_characteristic_length^2) = "
+                          f"{shape:.3g}, 1 for round pores and 0.05 to 3 for measured foams: check the units (Pa s/m^2, m, Pa s)",
+                          PorousMaterialWarning, stacklevel=2)
 
     def effective_fluid(self, *, frequency, mass_density, speed_of_sound):
         """(density in kg/m^3, bulk modulus in Pa), complex, per unit of total volume, in a gas of ``mass_density``
@@ -141,17 +152,22 @@ class JohnsonChampouxAllard(_Porous):
         root = np.sqrt(1 - 4j * heat ** 2 * prandtl * rho0 * w / (eta * phi ** 2 * self.thermal_characteristic_length ** 2))
         slowed = 1 + 1j * eta * phi / (w * prandtl * rho0 * heat) * root
         bulk = rho0 * c * c / phi / (gamma - (gamma - 1) / slowed)
-        if self.frame_mass_density is not None:                              # Biot's inertia, a frame without stiffness
+        if self.frame_mass_density is not None:
+            if self.frame_mass_density < rho0:
+                warnings.warn(f"frame_mass_density, {self.frame_mass_density:.3g} kg/m^3, is below the gas's, {rho0:.3g} kg/m^3: "
+                              "check the unit (kg/m^3)", PorousMaterialWarning, stacklevel=2)
+            # Biot's inertia, a frame without stiffness
             total = self.frame_mass_density + phi * rho0
             density = (total * density - rho0 ** 2) / (total + density - 2 * rho0)
         return complex(density), complex(bulk)
 
 
-def region_fluids(porous_regions, regions, region_names, longest_edge, frequency, fluid, order):
+def region_fluids(porous_regions, regions, region_names, longest_edge, frequency, fluid, order, stacklevel):
     """{region name: (cells, rho, K)} of a solver's ``porous_regions``, checked, with the mesh warning.
 
     ``fluid(cells)`` is the (mass density, speed of sound) of the air there and ``longest_edge(cells)`` the longest element
-    edge. For the solvers; not in ``__all__``."""
+    edge; ``stacklevel`` makes the warnings point at the solver's caller. A name that several regions share means all of
+    them. For the solvers; not in ``__all__``."""
     if not isinstance(porous_regions, Mapping):
         raise ValueError("porous_regions must map region names to porous materials")
     if regions is None or region_names is None:
@@ -162,8 +178,10 @@ def region_fluids(porous_regions, regions, region_names, longest_edge, frequency
             raise ValueError(f"porous_regions[{name!r}] must be a DelanyBazleyMiki or a JohnsonChampouxAllard")
         if name not in names:
             raise ValueError(f"porous_regions: unknown region {name!r}; the mesh has {names}")
-        cells = np.flatnonzero(np.asarray(regions) == names.index(name))
+        cells = np.flatnonzero(np.isin(regions, [i for i, other in enumerate(names) if other == name]))
         if not len(cells):
+            warnings.warn(f"porous_regions: region {name!r} has no elements, so its material is not used", PorousMaterialWarning,
+                          stacklevel=stacklevel)
             continue
         rho0, c = fluid(cells)
         rho, bulk = material.effective_fluid(frequency=frequency, mass_density=rho0, speed_of_sound=c)
@@ -172,6 +190,6 @@ def region_fluids(porous_regions, regions, region_names, longest_edge, frequency
         if k * step > limit * (1 + 1e-9):
             warnings.warn(f"the longest edge in porous region {name!r}, {step:.3g} m, is {k * step:.3g} times 1/|k| of the "
                           f"material, {1 / k:.3g} m (at most {limit:g} for elements of order {order}): use edges of at most "
-                          f"{limit / k:.3g} m there", PorousMaterialWarning, stacklevel=4)
+                          f"{limit / k:.3g} m there", PorousMaterialWarning, stacklevel=stacklevel)
         out[name] = (cells, rho, bulk)
     return out
