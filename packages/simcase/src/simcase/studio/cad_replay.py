@@ -149,22 +149,40 @@ def _packed(values, dtype):
     return base64.b64encode(np.asarray(values, dtype=dtype).tobytes()).decode("ascii")
 
 
+def _file_lists(doc):
+    """The ``files`` lists ``doc`` carries: its own, and in an assembly each part definition's (version 13 section 1;
+    version 16 section 4.2.4 gives an assembly files of its own too)."""
+    if not isinstance(doc, dict):
+        return []
+    lists = [doc.get("files")]
+    parts = doc.get("parts")
+    if isinstance(parts, list):
+        lists += [p.get("files") for p in parts if isinstance(p, dict)]
+    return [files for files in lists if isinstance(files, list)]
+
+
 def _file_text_bytes(doc):
-    """The UTF-8 bytes of the files' text that ``doc`` carries (version 7 section 3); 0 without files."""
-    files = doc.get("files") if isinstance(doc, dict) else None
-    if not isinstance(files, list):
-        return 0
-    return sum(len(f["text"].encode("utf-8", "surrogatepass")) for f in files
+    """The UTF-8 bytes of the files' text that ``doc`` carries (version 7 section 3), each file entry once; 0 without
+    files."""
+    return sum(len(f["text"].encode("utf-8", "surrogatepass")) for files in _file_lists(doc) for f in files
                if isinstance(f, dict) and isinstance(f.get("text"), str))
 
 
+def _bare(files):
+    return [{k: v for k, v in f.items() if k != "text"} if isinstance(f, dict) else f for f in files]
+
+
 def _without_text(doc):
-    """``doc`` with its file entries written without ``text``: what the 128 KiB limit measures."""
-    files = doc.get("files") if isinstance(doc, dict) else None
-    if not isinstance(files, list):
+    """``doc`` with every file entry written without ``text`` (its own and, in an assembly, each part definition's):
+    what the 128 KiB limit measures."""
+    if not isinstance(doc, dict):
         return doc
-    return dict(doc, files=[{k: v for k, v in f.items() if k != "text"} if isinstance(f, dict) else f
-                            for f in files])
+    out = dict(doc, files=_bare(doc["files"])) if isinstance(doc.get("files"), list) else doc
+    parts = doc.get("parts")
+    if isinstance(parts, list):
+        out = dict(out, parts=[dict(p, files=_bare(p["files"])) if isinstance(p, dict) and isinstance(p.get("files"), list)
+                               else p for p in parts])
+    return out
 
 
 def _found_worker():
