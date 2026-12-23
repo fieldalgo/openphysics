@@ -172,26 +172,27 @@ with `open` whatever follows, and no `repair` is offered for it. A face set with
 `surface_model`.
 
 **A closed solid refused for its gaps.** A closed solid that version 7's import repair (0.001 mm) leaves
-failing only the kernel's tolerance tests is handed to a `repair` the same way. These are the four tests of
-the `SmBrep` class that Q14 names, as the check reports them: `SmBrep::Test #5` and `SmBrep::Test #6`
-(a face's tolerance relative to the body's, above and below), `SmBrep::Test #59` (an edge's) and
-`SmBrep::Test #82` (a vertex's, also reported as "Vertex tolerance is too wide to excuse by clearance"). A
-test of another class with the same number, such as `SmSurface::Test #5`, is not one of them. Where the
-first command after the `import` that names its body is a `repair`, the import's `invalid` refusal is
-deferred and the `repair` closes the body or is refused with its own reason. No test is relaxed: the
-repaired body passes the kernel's whole check outright, or the refusal is the import's own `invalid` at the
-import's path, byte for byte as without the `repair`; any other refusal of the `repair` stays the `repair`'s.
-Section 5.1's excuse (Q14) does not apply here: it excuses only a body that did not fail those tests before the
-repair, and this body did. The body handed over is the one the import's repair leaves. Where that repair
-fails in the kernel, nothing is handed over and the import is refused as before, since there is then no list
-of failing tests to give the user (the coordinator's decision). A solid that also fails another test
-(a self-intersection, a cusp, a face of no area) is refused `invalid` on import as before. Without a
-`repair`, nothing changes, byte for byte. The listing gives such a solid, beside its five keys of this
-section (all `null`, as for a closed solid), `"hand_over": "tolerance"` and `checks`, the names of the
-failing tests as the check reports them; any other solid has neither key. The worker does not measure the
-gap of a closed solid, so the listing gives no `repairable_at_mm` for it, and the `repair`'s `gap_mm` is the
-user's choice (NIST FTC-11, AP242 edition 2: gaps of 0.0025 to 0.00375 mm, closed by a repair at 0.01 mm).
-The worker does not implement the hand-over yet.
+failing only the kernel's gap and tolerance tests is handed to a `repair` the same way. These are the tests of the
+`SmBrep` class, by class and number as the check reports them: `SmBrep::Test #0` to `SmBrep::Test #3` ("Bad Gap"),
+and the four that Q14 names, `SmBrep::Test #5` and `SmBrep::Test #6` (a face's tolerance relative to the body's,
+above and below), `SmBrep::Test #59` (an edge's) and `SmBrep::Test #82` (a vertex's, also reported as "Vertex
+tolerance is too wide to excuse by clearance"). A test of another class with the same number, such as
+`SmSurface::Test #5`, is not one of them. Two more conditions: the solid's record is valid, and the kernel's gap
+repair, asked up to the largest `gap_mm` a `repair` takes (1 mm), certifies the solid's largest gap. The body
+handed over is the one the import's repair leaves, or the body as read where that repair fails in the kernel.
+Where the first command after the `import` that names its body is a `repair`, the import's `invalid` refusal is
+deferred and the `repair` closes the body or is refused with its own reason. No test is relaxed: the repaired
+body passes the kernel's whole check outright, or the refusal is the import's own `invalid` at the import's path,
+byte for byte as without the `repair`; any other refusal of the `repair` stays the `repair`'s. Section 5.1's
+excuse (Q14) does not apply here: it excuses only a body that did not fail those tests before the repair, and
+this body did. A solid that also fails another test (a self-intersection, a cusp, a face of no area) is refused
+`invalid` on import as before. Without a `repair`, nothing changes, byte for byte. The listing gives such a
+solid, beside its five keys of this section (all `null`, as for a closed solid), `"hand_over": "tolerance"`,
+`checks`, the names of the failing tests as the check reports them, and `hand_over_gap_mm`, the largest gap the
+kernel certified, rounded up to the next multiple of 1e-6 mm as `repairable_at_mm` is, so that Studio can
+propose a `repair` above it; any other solid has none of these keys (NIST FTC-11, AP242 edition 2: its failures
+are Bad Gap tests only, gaps of 0.0025 to 0.00375 mm, closed by a repair at 0.01 mm). Not yet shown end to end:
+FTC-11 is the only file known to fail Bad Gap tests, and its run with the hand-over is in progress.
 
 **Faces that share an edge with a solid.** Where the reader gives no solid at all (version 7's `empty`)
 and the file's faces have edges each used by three or more faces, the faces could not be split into shells,
