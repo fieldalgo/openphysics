@@ -50,11 +50,12 @@ result.save("out/")                            # summary.json, fields.npz, model
 
 | 키 | 뜻 |
 |---|---|
-| `materials.<m>.diffusion_coefficient` | D > 0, 예: `"1e-12 m^2/s"` |
+| `materials.<m>.diffusion_coefficient` | D > 0, 예: `"1e-12 m^2/s"`. 또는 재료 축 1, 2, 3을 따른 값 셋, 예: `["8e-12 m^2/s", "8e-12 m^2/s", "1e-12 m^2/s"]` |
 | `materials.<m>.saturated_moisture_concentration` | C_sat > 0, 재료가 상대 습도 100 %에서 갖는 농도, 예: `"4 kg/m^3"` |
 | `materials.<m>.hygroscopic_expansion_coefficient` | 농도당 팽윤 변형률, 예: `"2e-4 m^3/kg"`. `mechanics.hygrothermal3d` |
 | `materials.<m>.impermeable` | 위 세 값 대신 `true`. D나 C_sat에 0은 받지 않습니다 |
 | `materials.<m>.youngs_modulus`, `poisson_ratio` 또는 `orthotropic` | `mechanics.hygrothermal3d`. [직교이방성 재료](mechanics_thermoelastic3d.md#직교이방성-재료)와 `material_axes` |
+| `physics.<name>.material_axes` | 선택: `{영역: {"axis_1": [x, y, z], "axis_2": [x, y, z]}}`. 확산 계수 셋과 `orthotropic` 기록이 같은 축을 씁니다. 없으면 전체 좌표의 x, y, z(`I-DEFAULT-AXES`) |
 | `materials.<m>.linear_expansion_coefficient` | `temperature`를 주면 모든 재료에 필요 |
 | `physics.<name>.initial_relative_humidity` | 필수, 균일: `"0 %"`, `"40 %"` 또는 0에서 1 사이의 수 |
 | `physics.<name>.prescribed_relative_humidity` | 필수: `{boundary: 습도}`, 첫 연구 시각부터 유지 |
@@ -105,6 +106,7 @@ result.save("out/")                            # summary.json, fields.npz, model
 | 불투과 기둥이 있는 질량 수지, 기둥의 습도와 팽윤 | ≤ 1e-10, 0 | 1.2e-16, 0 |
 | 구리 0.5 mm 위의 포화 봉지재 1 mm, 변 30 mm, 10절점: 곡률 0.79646 1/m | ≤ 1 % | 0.002 % |
 | 같은 메시와 간격의 scikit-fem 약형식(수렴의 근거는 아님) | ≤ 1e-9 | 7.2e-16(w), 2.1e-14 |
+| 값 셋인 D: 돌린 영역, 전체 좌표축의 영역, 스칼라 영역을 섞은 두 형식과 직접 부른 galerkin(`test_moisture3d_anisotropic_documents.py`) | 비트 동일 | 동일 |
 | `maximum_step` 무시, `impermeable` 무시 | 검출 | 급수와 15 % 차이, 기둥의 습도 0.23 |
 
 휘는 판은 가운데 아래에 무른 받침을 둔 1/4 모형이며, 받침의 영향은 오차에 들어 있습니다.

@@ -93,3 +93,32 @@ def test_uptake_and_swelling_of_two_materials(order):
         error = np.abs(got - want).max() / np.abs(want).max()
         print(f"M9 P{order}", error, np.abs(moisture.relative_humidity[-1] - w[vertex]).max())
         assert error <= 1e-10
+
+
+def test_uptake_of_two_materials_with_turned_diffusion_tensors():
+    """Criterion F6 (2026-12-23): the diffusion part above with a (3, 3) coefficient in both materials."""
+    sk = pytest.importorskip("skfem")
+    from skfem.helpers import grad
+    from galerkin.anisotropic_material import principal_tensor
+    from tensor_conductivity3d_cases import AXES, rotation
+    unit = halves(jittered(5))
+    mesh = Mesh3D(unit.nodes * 1e-3, unit.tets, tagged_faces=unit.tagged_faces, regions=unit.regions,
+                  region_names=unit.region_names)
+    d = {"a": principal_tensor(principal_values=(4e-12, 1e-12, 0.25e-12), orientation=AXES),
+         "b": principal_tensor(principal_values=(0.5e-12, 6e-12, 2e-12), orientation=rotation(-70, 25))}
+    times, held = np.array([0., 1e4, 3e4, 1e5]), {int(i): .9 for i in on_faces(mesh, "x1")}
+    ours = solve_transient_moisture_3d(
+        mesh, diffusion_coefficient=d, saturated_moisture_concentration={"a": 4., "b": 10.}, time=times,
+        initial_relative_humidity=.1, prescribed_relative_humidity=held)
+    basis = sk.Basis(sk.MeshTet(mesh.nodes.T.copy(), mesh.tets.T.copy(), sort_t=False), sk.ElementTetP1(), intorder=4)
+    saturated = np.array([4., 10.])[mesh.regions]
+    tensors = np.array([d["a"], d["b"]])[mesh.regions] * saturated[:, None, None]
+    stiffness = sk.BilinearForm(lambda u, v, w: np.einsum("eij,jeq,ieq->eq", tensors, grad(u), grad(v))).assemble(basis)
+    mass = sk.BilinearForm(lambda u, v, w: saturated[:, None] * u * v).assemble(basis)
+    vertex, fixed, w = basis.nodal_dofs[0], np.zeros(mesh.num_nodes, bool), np.full(mesh.num_nodes, .1)
+    fixed[vertex[list(held)]] = True
+    w[fixed] = .9
+    for k, dt in enumerate(np.diff(times)):
+        rows = (mass / dt + stiffness).tocsr()[~fixed]
+        w[~fixed] = splu(rows[:, ~fixed].tocsc()).solve((mass @ w / dt)[~fixed] - rows[:, fixed] @ w[fixed])
+        assert np.abs(ours.relative_humidity[k + 1] - w[vertex]).max() <= 1e-9
