@@ -2671,7 +2671,7 @@ electrode in time.
   - each species' charge number and diffusion coefficient;
   - the initial concentrations; and, in time, even study times; and the element size.
 
-  A value is written as typed, in the reader's units, and refused in named words. The stoichiometry, the orders and the reference concentrations are shown read-only; the transport is changed by opening the other example.
+  A value is written as typed (a number and a unit) and the reader decides: each field names the quantity the kind reads at its path, its label lists that quantity's menu from `GET /api/quantities` (the page keeps no unit list of its own), and the check route answers every edit, a refusal shown at its row. The page itself refuses only a value that is not a number and a unit, so it takes everything the reader takes (a transfer coefficient of 1.5, a porosity of 1, a bulk without a potential, 25 degC, A/m² with a superscript) and offers only the reader's units. The stoichiometry, the orders and the reference concentrations are shown read-only; the transport is changed by opening the other example.
 - **Colour by:**
   - the electrolyte potential φ (V);
   - with porous electrodes, the electrode potential φ₁ (V). The engine gives it only inside the porous electrodes, so elsewhere it is drawn grey, with "outside the porous electrodes: no solid phase" under the map, and the probe there reads "no value". The grey is by triangle, from the triangle's region: a separator one element thick between two electrodes has no solid phase even though all its nodes lie on the electrodes. A record from before this keeps its mask by node and reads as before;

@@ -51,72 +51,73 @@ export function entryOf(doc){
 export const kindWords=kind=>({[SECONDARY]:W.kind_secondary,[TERTIARY]:W.kind_tertiary})[kind]??kind;
 const tertiary=e=>e.type===TERTIARY;
 
-// the reader's spellings, the first the default
-export const UNITS=Object.freeze({
- temperature:['K'],potential:['V','mV'],current_density:['A/m^2','mA/cm^2','A/cm^2'],concentration:['mol/m^3','mmol/cm^3'],
- diffusivity:['m^2/s','cm^2/s'],flux:['mol/(m^2 s)','mol/(cm^2 s)'],area:['1/m','1/cm'],conductivity:['S/m'],
- length:['mm','um','m'],time:['s']});
+// The reader decides: a field names the quantity the kind's reader reads at its path (simcase's slots), the form lists
+// that quantity's menu from the server's /api/quantities (no second copy here), and a setter writes a number and a
+// unit as typed. The unit, its menu, the sign and the range are the reader's: the check route answers each edit and
+// its refusal is shown at the row. So the page refuses nothing the reader accepts, and offers only the reader's units.
+let MENUS=null;
+/** The reader's menus ({quantity: {unit, menu}}), from /api/quantities; the shell passes them (menusUrl). */
+export function useMenus(table){MENUS=table&&typeof table==='object'?table:null;}
+export const menuOf=quantity=>MENUS?.[quantity]?.menu??null;
+export const MENUS_URL='/api/quantities';
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
-/** "<number> <unit>" of a kind, written as typed; refused in named words. */
-export function quantity(raw,kind,what,{sign='any'}={}){
- const m=QNUM.exec(String(raw??'')),units=UNITS[kind];
- if(!m)fail(`Enter ${what} as a number and a unit such as 1 ${units[0]}.`);
+/** "<number> <unit>", written as typed; only its form is checked here (a number, then a unit). */
+export function quantity(raw,name,what){
+ const m=QNUM.exec(String(raw??'')),menu=menuOf(name);
+ if(!m)fail(`Enter ${what} as a number and a unit${menu?` such as 1 ${menu[0]}`:''}.`);
  const v=Number(m[1]);if(!Number.isFinite(v))fail(`${m[1]} is not a finite number.`);
  const u=(m[2]??'').trim();
- if(!u)fail(`Give ${what} a unit (${units.join(', ')}).`);
- if(!units.includes(u))fail(`${u} is not a unit of ${what} (${units.join(', ')}).`);
- if(sign==='positive'&&!(v>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be above 0.`);
- if(sign==='nonnegative'&&!(v>=0))fail(`${what[0].toUpperCase()+what.slice(1)} must be 0 or above.`);
+ if(!u)fail(`Give ${what} a unit${menu?` (${menu.join(', ')})`:''}.`);
  return `${m[1]} ${u}`;
 }
-function number(raw,what,{min=-Infinity,max=Infinity,integer=false,open=false}={}){
+/** A dimensionless value: a finite number (its range is the reader's). */
+function number(raw,what){
  const t=String(raw??'').trim(),v=Number(t);
  if(t===''||!Number.isFinite(v))fail(`Enter ${what} as a number.`);
- if(integer&&!Number.isInteger(v))fail(`${what[0].toUpperCase()+what.slice(1)} is a whole number.`);
- if(v<min||v>max||(open&&(v===min||v===max)))fail(`${what[0].toUpperCase()+what.slice(1)} is from ${min} to ${max}${open?' (not included)':''}.`);
  return v;
 }
 const shown=v=>v===undefined||v===null?'—':isObject(v)?Object.entries(v).map(([k,x])=>`${k} ${x}`).join(', '):String(v);
 const speciesOf=e=>Object.keys(e.species??{});
 
-/** The rows of the tree: [key, label, text, fields]; a field is {path, label, kind: unit kind | 'number' | choice list,
- * sign, integer, min, max} with path from the physics entry (or, for a material, from the document). */
+/** The rows of the tree: [key, label, text, fields]; a field is {path, label, quantity (the reader's at that path),
+ * kind: 'number' (dimensionless) | choice list | none (a number and a unit), optional} with path from the physics entry
+ * (or, for a material, from the document). */
 export function rows(doc){
  const {e}=entryOf(doc),out=[['type',kindWords(e.type),`${e.type}${tertiary(e)?` · ${e.transport}`:''}`,[]]];
  const add=(key,label,text,fields)=>out.push([key,label,text,fields]);
- add('temperature',W.temperature,shown(e.temperature),[{path:['temperature'],label:W.temperature,kind:'temperature',sign:'positive'}]);
+ add('temperature',W.temperature,shown(e.temperature),[{path:['temperature'],label:W.temperature,quantity:'temperature'}]);
  const reaction=(base,boundary)=>[{path:[...base,'kinetics'],label:W.kinetics,kind:[['butler-volmer',W.butler_volmer],['linear',W.linear]]},
-  {path:[...base,'exchange_current_density'],label:W.exchange_current_density,kind:'current_density',sign:'positive'},
-  ...(boundary?[{path:[...base,'electrode_potential'],label:W.electrode_potential,kind:'potential'}]:[]),
-  {path:[...base,'anodic_transfer_coefficient'],label:W.anodic,kind:'number',min:0,max:1,optional:true},
-  {path:[...base,'cathodic_transfer_coefficient'],label:W.cathodic,kind:'number',min:0,max:1,optional:true},
-  {path:[...base,'equilibrium_potential'],label:W.equilibrium,kind:'potential',optional:true},
-  ...(tertiary(e)?[{path:[...base,'electrons'],label:W.electrons,kind:'number',integer:true,min:1,optional:true}]:[])];
+  {path:[...base,'exchange_current_density'],label:W.exchange_current_density,quantity:'exchange_current_density'},
+  ...(boundary?[{path:[...base,'electrode_potential'],label:W.electrode_potential,quantity:'electrode_potential'}]:[]),
+  {path:[...base,'anodic_transfer_coefficient'],label:W.anodic,kind:'number',quantity:'anodic_transfer_coefficient',optional:true},
+  {path:[...base,'cathodic_transfer_coefficient'],label:W.cathodic,kind:'number',quantity:'cathodic_transfer_coefficient',optional:true},
+  {path:[...base,'equilibrium_potential'],label:W.equilibrium,quantity:'equilibrium_potential',optional:true},
+  ...(tertiary(e)?[{path:[...base,'electrons'],label:W.electrons,kind:'number',quantity:'electron_number',optional:true}]:[])];
  for(const [tag,r] of Object.entries(e.electrodes??{}))add(`electrode.${tag}`,`${W.electrode}: ${tag}`,`${r.kinetics} i0 ${r.exchange_current_density}, E ${r.electrode_potential}`,reaction(['electrodes',tag],true));
- for(const [tag,v] of Object.entries(e.prescribed_electric_potential??{}))add(`potential.${tag}`,`${W.potential}: ${tag}`,shown(v),[{path:['prescribed_electric_potential',tag],label:W.value,kind:'potential'}]);
- for(const [tag,v] of Object.entries(e.inward_current_density??{}))add(`current_density.${tag}`,`${W.current_density}: ${tag}`,shown(v),[{path:['inward_current_density',tag],label:W.value,kind:'current_density'}]);
- for(const [tag,v] of Object.entries(e.prescribed_electrode_potential??{}))add(`collector.${tag}`,`${W.collector}: ${tag}`,shown(v),[{path:['prescribed_electrode_potential',tag],label:W.value,kind:'potential'}]);
+ for(const [tag,v] of Object.entries(e.prescribed_electric_potential??{}))add(`potential.${tag}`,`${W.potential}: ${tag}`,shown(v),[{path:['prescribed_electric_potential',tag],label:W.value,quantity:'prescribed_electric_potential'}]);
+ for(const [tag,v] of Object.entries(e.inward_current_density??{}))add(`current_density.${tag}`,`${W.current_density}: ${tag}`,shown(v),[{path:['inward_current_density',tag],label:W.value,quantity:'inward_current_density'}]);
+ for(const [tag,v] of Object.entries(e.prescribed_electrode_potential??{}))add(`collector.${tag}`,`${W.collector}: ${tag}`,shown(v),[{path:['prescribed_electrode_potential',tag],label:W.value,quantity:'prescribed_electrode_potential'}]);
  for(const [tag,b] of Object.entries(e.bulk??{}))add(`bulk.${tag}`,`${W.bulk}: ${tag}`,`${shown(b.concentration)}; φ ${shown(b.electric_potential)}`,
-  [...speciesOf(e).map(sp=>({path:['bulk',tag,'concentration',sp],label:`c(${sp})`,kind:'concentration',sign:'nonnegative'})),{path:['bulk',tag,'electric_potential'],label:W.electric_potential,kind:'potential'}]);
- for(const [tag,f] of Object.entries(e.inward_species_flux??{}))add(`flux.${tag}`,`${W.flux}: ${tag}`,shown(f),Object.keys(f).map(sp=>({path:['inward_species_flux',tag,sp],label:sp,kind:'flux'})));
- for(const [tag,c] of Object.entries(e.prescribed_concentration??{}))add(`concentration.${tag}`,`${W.concentration}: ${tag}`,shown(c),Object.keys(c).map(sp=>({path:['prescribed_concentration',tag,sp],label:sp,kind:'concentration',sign:'nonnegative'})));
+  [...speciesOf(e).map(sp=>({path:['bulk',tag,'concentration',sp],label:`c(${sp})`,quantity:'concentration'})),{path:['bulk',tag,'electric_potential'],label:W.electric_potential,quantity:'electric_potential',optional:true}]);
+ for(const [tag,f] of Object.entries(e.inward_species_flux??{}))add(`flux.${tag}`,`${W.flux}: ${tag}`,shown(f),Object.keys(f).map(sp=>({path:['inward_species_flux',tag,sp],label:sp,quantity:'inward_species_flux'})));
+ for(const [tag,c] of Object.entries(e.prescribed_concentration??{}))add(`concentration.${tag}`,`${W.concentration}: ${tag}`,shown(c),Object.keys(c).map(sp=>({path:['prescribed_concentration',tag,sp],label:sp,quantity:'prescribed_concentration'})));
  for(const [region,p] of Object.entries(e.porous_electrodes??{}))add(`porous_electrode.${region}`,`${W.porous_electrode}: ${region}`,`a ${p.specific_interfacial_area}, σ ${p.electrical_conductivity}`,
-  [{path:['porous_electrodes',region,'specific_interfacial_area'],label:W.specific_interfacial_area,kind:'area',sign:'positive'},
-   {path:['porous_electrodes',region,'electrical_conductivity'],label:W.electrical_conductivity,kind:'conductivity',sign:'positive'},
-   {path:['porous_electrodes',region,'porosity'],label:W.porosity,kind:'number',min:0,max:1,open:true,optional:true},
-   {path:['porous_electrodes',region,'effective_transport_factor'],label:W.effective_transport_factor,kind:'number',min:0,max:1,open:true,optional:true},
+  [{path:['porous_electrodes',region,'specific_interfacial_area'],label:W.specific_interfacial_area,quantity:'specific_interfacial_area'},
+   {path:['porous_electrodes',region,'electrical_conductivity'],label:W.electrical_conductivity,quantity:'electrical_conductivity'},
+   {path:['porous_electrodes',region,'porosity'],label:W.porosity,kind:'number',quantity:'porosity',optional:true},
+   {path:['porous_electrodes',region,'effective_transport_factor'],label:W.effective_transport_factor,kind:'number',quantity:'effective_transport_factor',optional:true},
    ...reaction(['porous_electrodes',region,'reaction'],false)]);
  for(const [region,p] of Object.entries(e.porous_media??{}))add(`porous_medium.${region}`,`${W.porous_medium}: ${region}`,`ε ${shown(p.porosity)}, ε/τ ${shown(p.effective_transport_factor)}`,
-  [{path:['porous_media',region,'porosity'],label:W.porosity,kind:'number',min:0,max:1,open:true,optional:true},
-   {path:['porous_media',region,'effective_transport_factor'],label:W.effective_transport_factor,kind:'number',min:0,max:1,open:true,optional:true}]);
+  [{path:['porous_media',region,'porosity'],label:W.porosity,kind:'number',quantity:'porosity',optional:true},
+   {path:['porous_media',region,'effective_transport_factor'],label:W.effective_transport_factor,kind:'number',quantity:'effective_transport_factor',optional:true}]);
  for(const [sp,v] of Object.entries(e.species??{}))add(`species.${sp}`,`${W.species}: ${sp}`,`z ${v.charge_number}, D ${v.diffusion_coefficient}`,
-  [{path:['species',sp,'charge_number'],label:W.charge_number,kind:'number',integer:true},{path:['species',sp,'diffusion_coefficient'],label:W.diffusion_coefficient,kind:'diffusivity',sign:'positive'}]);
- if(e.initial_concentration)add('initial',W.initial,shown(e.initial_concentration),speciesOf(e).map(sp=>({path:['initial_concentration',sp],label:`c(${sp})`,kind:'concentration',sign:'nonnegative'})));
+  [{path:['species',sp,'charge_number'],label:W.charge_number,kind:'number',quantity:'charge_number'},{path:['species',sp,'diffusion_coefficient'],label:W.diffusion_coefficient,quantity:'diffusion_coefficient'}]);
+ if(e.initial_concentration)add('initial',W.initial,shown(e.initial_concentration),speciesOf(e).map(sp=>({path:['initial_concentration',sp],label:`c(${sp})`,quantity:'initial_concentration'})));
  const reads=e.type===SECONDARY||e.transport==='supporting-electrolyte';
  for(const [m,v] of Object.entries(doc.materials??{}))if(reads)add(`material.${m}`,`${W.material}: ${m}`,`σ ${shown(v.electrical_conductivity)}`,
-  [{path:['electrical_conductivity'],root:['materials',m],label:W.electrical_conductivity,kind:'conductivity',sign:'positive'}]);
+  [{path:['electrical_conductivity'],root:['materials',m],label:W.electrical_conductivity,quantity:'electrical_conductivity'}]);
  if(doc.study?.type==='transient'){const t=evenTimes(doc);add('times',W.times,t?`0 to ${t.end} s, ${t.steps} steps`:W.uneven,[]);}
- add('mesh',W.mesh,shown(doc.mesh?.element_size),[{path:['mesh','element_size'],root:[],label:W.mesh,kind:'length',sign:'positive'}]);
+ add('mesh',W.mesh,shown(doc.mesh?.element_size),[{path:['mesh','element_size'],root:[],label:W.mesh,quantity:'element_size'}]);
  return out;
 }
 export const treeRows=(doc,refusal=null)=>{const {name}=entryOf(doc);
@@ -135,8 +136,8 @@ export function setRow(doc,key,values){
   const what=`the ${String(f.label).toLowerCase()}`;
   let v;
   if(Array.isArray(f.kind)){if(!f.kind.some(([x])=>x===raw))fail(`${f.label} is ${f.kind.map(([,t])=>t).join(' or ')}.`);v=raw;}
-  else if(f.kind==='number')v=number(raw,what,f);
-  else v=quantity(raw,f.kind,what,f);
+  else if(f.kind==='number')v=number(raw,what);
+  else v=quantity(raw,f.quantity,what);
   setAt(h,f.path,v);
  }
  return out;
@@ -144,7 +145,8 @@ export function setRow(doc,key,values){
 /** Even study times from 0 to the end time in the given number of steps. */
 export function setStudyTimes(doc,end,steps){
  const out=copy(doc);if(out.study?.type!=='transient')fail('A steady run has no study times.');
- const T=Number(quantity(end,'time','the end time',{sign:'positive'}).split(' ')[0]),k=Number(steps);
+ const m=QNUM.exec(String(end??''));if(!m||(m[2]??'').trim()!=='s'||!(Number(m[1])>0))fail('Enter the end time in s, above 0 (such as 1 s).');
+ const T=Number(m[1]),k=Number(steps);
  if(!Number.isInteger(k)||k<1||k>20000)fail('The time steps are a whole number from 1 to 20000.');
  out.study={type:'transient',time:{unit:'s',values:Array.from({length:k+1},(_,i)=>i===k?T:T*i/k)}};return out;
 }
@@ -179,7 +181,7 @@ export function settingsOf(doc,selection,h){
   return h.form('data-ec-times',W.times,h.input('end',W.end_time,t?`${t.end} s`:'')+h.input('steps',W.time_steps,t?.steps??''))+(t?'':`<p class="note">${h.esc(W.uneven)}</p>`)+h.refusedAt('times');}
  const row=rows(doc).find(r=>r[0]===selection);if(!row||!row[3].length)return selection==='type'?readOnly(doc,h):'';
  const fields=row[3].map(f=>{const v=getAt(holder(doc,f),f.path);
-  return Array.isArray(f.kind)?h.select(f.label,f.label,f.kind,v??f.kind[0][0]):h.input(f.label,`${f.label}${typeof f.kind==='string'&&f.kind!=='number'?` (${UNITS[f.kind].join(', ')})`:''}`,v??'');}).join('');
+  return Array.isArray(f.kind)?h.select(f.label,f.label,f.kind,v??f.kind[0][0]):h.input(f.label,`${f.label}${f.kind!=='number'&&menuOf(f.quantity)?` (${menuOf(f.quantity).join(', ')})`:''}`,v??'');}).join('');
  return h.form(`data-ec-row="${h.esc(selection)}"`,row[1],fields)+readOnlyOf(doc,selection,h)+h.refusedAt(selection);
 }
 function readOnly(doc,h){const {e}=entryOf(doc);return tertiary(e)?`<p class="note">${h.esc(W.transport)}: ${h.esc(e.transport)} (${h.esc(W.read_only)})</p>`:'';}
@@ -198,4 +200,5 @@ export const checkLines=()=>[];
 
 /** The adapter as the shell registers it. */
 export const ELECTROCHEM_ADAPTER=Object.freeze({id:ID,title:W.title,types:TYPES,words:STRINGS,examplesUrl:EXAMPLES_URL,kindWords,treeRows,
- rowOfPath,settingsOf,bindSettingsOf,checkLines,entryOf,newType:setType,opensExampleForType:true,confirmAboveSeconds:CONFIRM_ABOVE_SECONDS});
+ rowOfPath,settingsOf,bindSettingsOf,checkLines,entryOf,newType:setType,opensExampleForType:true,confirmAboveSeconds:CONFIRM_ABOVE_SECONDS,
+ menusUrl:MENUS_URL,useMenus});

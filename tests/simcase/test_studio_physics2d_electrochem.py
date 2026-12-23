@@ -439,29 +439,86 @@ def test_l_the_record_bound_and_its_estimate(client, monkeypatch):
 
 # --------------------------------------------------------------------------- K, U
 
-def test_k_every_unit_the_setters_accept_is_the_readers():
-    units = page({"action": "units"})
-    base = example("electrochemistry_porous_transient")
-    probes = [("porous_electrode.electrode", "Exchange current density", "current_density"),
-              ("collector.right", "Value", "potential"), ("bulk.left", "c(M)", "concentration"),
-              ("species.M", "Diffusion coefficient", "diffusivity"),
-              ("porous_electrode.electrode", "Specific interfacial area", "area")]
-    for row, label, kind in probes:
-        for unit in units[kind]:
-            value = {"potential": "-50", "concentration": "100" if unit == "mol/m^3" else "0.1"}.get(kind, "1e-9" if kind == "diffusivity" else "10")
-            doc = page({"action": "edit", "doc": base, "ops": [["setRow", row, {label: f"{value} {unit}"}]]})
-            assert "doc" in doc, (row, unit, doc)
-            A.read(doc["doc"])
-    for unit in units["length"]:
-        size = {"mm": "0.05", "um": "50", "m": "5e-5"}[unit]
-        A.read(page({"action": "edit", "doc": base, "ops": [["setRow", "mesh", {"Element size": f"{size} {unit}"}]]})["doc"])
+def _menus():
+    from simcase.studio.server import quantity_menus
+    return quantity_menus()["quantities"]
+
+
+def _slot_quantity(doc, path):
+    """The quantity the kind's reader reads at a document path (simcase's slots, first matching pattern)."""
+    import fnmatch
+
+    from simcase.electrochemistry2d import electrochemistry_slots
+    kind = entry(doc)["type"]
+    for slot in electrochemistry_slots():
+        pattern = slot["pattern"].replace("{" + kind + "}", "")
+        if "{" in pattern or slot.get("kind") != "quantity":
+            continue
+        if fnmatch.fnmatchcase(path, pattern) and pattern.count(".") == path.count("."):
+            return slot["quantity"]
+    return {"mesh.element_size": "element_size", "materials.electrolyte.electrical_conductivity":
+            "electrical_conductivity"}.get(path)
+
+
+@pytest.mark.parametrize("name", ["electrochemistry_secondary_cell", "electrochemistry_binary_layer",
+                                  "electrochemistry_porous_transient"])
+def test_k_every_field_names_the_readers_quantity_and_lists_its_menu(name):
+    """Review fix: the forms kept their own unit lists. Each field now names the quantity the reader reads at its
+    path, and its label lists that quantity's menu from /api/quantities, nothing else."""
+    doc, menus = example(name), _menus()
+    fields = page({"action": "fields", "doc": doc})
+    assert fields
+    for f in fields:
+        if f["kind"] == "choice":
+            continue
+        assert f["quantity"] == _slot_quantity(doc, f["path"]), f
+        text = page({"action": "settings", "doc": doc, "row": f["row"], "menus": menus})
+        want = f"[{f['label']} ({', '.join(menus[f['quantity']]['menu'])})=" if f["kind"] != "number" else f"[{f['label']}="
+        assert want in text, (f, text)
+
+
+@pytest.mark.parametrize("name, row, values", [
+    ("electrochemistry_secondary_cell", "electrode.left", {"Anodic transfer coefficient": "1.5"}),
+    ("electrochemistry_porous_transient", "porous_electrode.electrode", {"Porosity": "1"}),
+    ("electrochemistry_porous_transient", "porous_medium.separator", {"Porosity": "1"}),
+    ("electrochemistry_porous_transient", "bulk.left", {"Electric potential": ""}),
+    ("electrochemistry_secondary_cell", "temperature", {"Temperature": "25 degC"}),
+    ("electrochemistry_secondary_cell", "electrode.left", {"Exchange current density": "1 A/m²"}),
+    ("electrochemistry_secondary_cell", "electrode.left", {"Exchange current density": "1 A m^-2"}),
+])
+def test_k_the_forms_take_what_the_reader_takes(name, row, values):
+    """Review fix: the forms refused a transfer coefficient of 1.5, a porosity of 1, a bulk without a potential, degC
+    and A/m² written with a superscript, all of which the reader accepts. The setter writes them and the reader
+    reads the document."""
+    got = page({"action": "edit", "doc": example(name), "ops": [["setRow", row, values]]})
+    assert "doc" in got, got
+    A.read(got["doc"])
+
+
+def test_k_the_reader_still_refuses_at_the_row(client):
+    """What the reader refuses (a unit off the menu: mA/cm^2 for an inward current, which the forms offered) is
+    written by the setter and refused by the check route at its row."""
+    doc = example("electrochemistry_binary_layer")
+    p = entry(doc)
+    p["transport"] = "supporting-electrolyte"
+    p.pop("eliminated_species")
+    p["inward_current_density"] = {"top": "10 A/m^2"}
+    got = page({"action": "edit", "doc": doc, "ops": [["setRow", "current_density.top", {"Value": "1 mA/cm^2"}]]})
+    assert "doc" in got and entry(got["doc"])["inward_current_density"]["top"] == "1 mA/cm^2", got
+    reply = client.post("/api/physics2d/check", json={"doc": got["doc"]}).json()
+    assert reply["ok"] is False and "not on the inward_current_density menu" in reply["detail"], reply
+    menu = _menus()["inward_current_density"]["menu"]
+    assert "mA/cm^2" not in menu
+    text = page({"action": "settings", "doc": got["doc"], "row": "current_density.top", "menus": _menus()})
+    label = text.split("=", 1)[0]
+    assert f"({', '.join(menu)})" in label and "mA/cm^2" not in label, text
 
 
 @pytest.mark.parametrize("row, values, words", [
-    ("electrode.left", {"Exchange current density": "1 A/m2"}, "A/m2 is not a unit of the exchange current density"),
+    ("electrode.left", {"Exchange current density": "1"}, "Give the exchange current density a unit"),
+    ("electrode.left", {"Exchange current density": "fast"}, "Enter the exchange current density as a number and a unit"),
     ("electrode.left", {"Kinetics": "tafel"}, "Kinetics is Butler–Volmer or Linear."),
-    ("electrode.left", {"Anodic transfer coefficient": "1.5"}, "is from 0 to 1"),
-    ("temperature", {"Temperature": "-3 K"}, "must be above 0"),
+    ("electrode.left", {"Anodic transfer coefficient": "half"}, "Enter the anodic transfer coefficient as a number."),
     ("nowhere", {}, "No row nowhere."),
 ])
 def test_k_the_setters_refuse_in_named_words(row, values, words):
