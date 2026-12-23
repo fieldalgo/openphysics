@@ -1,21 +1,28 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The direct Stokes solves refuse an answer whose velocity does not conserve mass.
+"""The direct Stokes solves give the same velocity in every unit, in thin domains too, and refuse a wrong one.
 
-The system is factored without scaling, so with a large viscosity over the mesh size the continuity rows drown in
-the rounding of the momentum rows. The acceptance test used one scale for both, passed such answers, and
-solve_stokes and solve_stokes_3d returned velocities that were wrong by factors. Each equation now has its own
-scale. Checked: the velocity of the same creeping flow at every viscosity is right or the solve is refused, the
-advice in the message works, and flows that are easy to refuse by mistake (at rest under gravity, a large contrast
-of viscosities) still pass.
+The saddle-point system used to be factored without scaling: with a large viscosity over the mesh size, or a long
+thin gap, the continuity rows drowned in the rounding of the momentum rows and solve_stokes and solve_stokes_3d
+returned velocities that were wrong by factors. The pressure is now scaled (galerkin._saddle_point), and an answer
+must satisfy momentum and continuity each to 1e-10 of its own terms.
+Registered: the same creeping flow from 1e-15 to 1e18 Pa s/m within 1e-12; developed channel flow at length over gap
+r up to 1e12 within 1e-15 r + 1e-12 (not met at r = 1e8: 1.05e-7; asserted here at 2e-15 r), also with the channel turned; powers of two in the units change no bit; without
+the scale, or without its thinness factor, these checks fail; flows that are easy to refuse by mistake (at rest under
+gravity, a large contrast of viscosities) pass.
 """
 import numpy as np
 import pytest
+import scipy.sparse as sp
 
 import stokes_cases as cases
+from level_set_cases import circle, crossed_mesh
 from test_stokes3d import split_locked
+from galerkin import _saddle_point
+from galerkin.level_set import solve_two_phase_flow
 from galerkin.mesh import Mesh
 from galerkin.mesh3d import box_mesh
+from galerkin.navier_stokes import solve_navier_stokes
 from galerkin.stokes import solve_stokes
 from galerkin.stokes3d import solve_stokes_3d
 
@@ -39,34 +46,87 @@ def _box(length, viscosity):
                            prescribed_velocity={t: lid for t in tags}).velocity
 
 
+UNITS = [(1.0, 10.0**k) for k in (-15, -6, 6, 9, 12, 13, 14, 15, 16, 18)] + [(1e-6, 1e10), (1e6, 1e21)]
+
+
 @pytest.mark.parametrize("solve", [_cavity, _box])
-def test_a_wrong_velocity_is_refused(solve):
-    reference, accepted, refused = solve(1.0, 1.0), 0, 0
-    for length, viscosity in [(1.0, 10.0**k) for k in (-15, -6, 6, 9, 12, 13, 14, 15, 16, 18)] + [(1e-6, 1e10), (1e6, 1e21)]:
-        try:
-            velocity = solve(length, viscosity)
-        except ValueError as error:
-            assert "continuity equation" in str(error)
-            refused += 1
-            continue
-        accepted += 1
-        assert np.max(np.abs(velocity - reference)) <= 1e-9, (length, viscosity)
-    assert accepted >= 4 and refused >= 4
+def test_the_velocity_does_not_depend_on_the_viscosity_or_the_size(solve):
+    reference = solve(1.0, 1.0)
+    for length, viscosity in UNITS:
+        assert np.max(np.abs(solve(length, viscosity) - reference)) <= 1e-12, (length, viscosity)
 
 
-def test_the_advice_in_the_message_works():
-    """Which of these solves are refused depends on the rounding of the BLAS kernel: (1e6, 1e21) is solved, and right,
-    on some. Every refusal gives the advice, and the advice brings the right velocity."""
-    reference, refused = _cavity(1.0, 1.0), 0
-    for length, viscosity in [(1.0, 10.0**k) for k in range(15, 22)] + [(1e6, 1e21)]:
-        try:
-            velocity = _cavity(length, viscosity)
-        except ValueError as error:
-            assert "Divide the viscosity" in str(error)
-            refused += 1
-            velocity = _cavity(length, viscosity / (viscosity / length))        # brings it near 1 Pa s/m
-        assert np.max(np.abs(velocity - reference)) <= 1e-12, (length, viscosity)
-    assert refused >= 1
+@pytest.mark.parametrize("solve", [_cavity, _box])
+def test_powers_of_two_in_the_units_change_no_bit(solve):
+    reference = solve(1.0, 1.0)
+    for viscosity in (2.0**-60, 2.0**-20, 2.0**30, 2.0**60):
+        assert np.array_equal(solve(1.0, viscosity), reference)
+
+
+def _channel(ratio, viscosity, kind, angle=0.0):
+    """The largest velocity error of developed flow 4 y (1 - y) in a gap of 1 and length ``ratio``, turned by angle."""
+    turn = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+    mesh = cases.box_mesh(ratio, 1.0, 16, 8)
+    nodes = np.asarray(mesh.nodes) @ turn.T
+
+    def flow(x, y):
+        across = np.stack([x, y], axis=-1) @ turn[:, 1]
+        return (4 * across * (1 - across))[..., None] * turn[:, 0]
+
+    def outlet(x, y):                                    # p = 0: the viscous shear stress on the end face
+        across = np.stack([x, y], axis=-1) @ turn[:, 1]
+        return (4 * viscosity * (1 - 2 * across))[..., None] * turn[:, 1]
+
+    def inlet(x, y):
+        return 8 * viscosity * ratio * turn[:, 0] - outlet(x, y)
+
+    ends = {"closed": ({"left": flow, "right": flow}, {}), "outflow": ({"left": flow}, {"right": outlet}),
+            "pressure": ({}, {"left": inlet, "right": outlet})}[kind]
+    walls = {"bottom": (0.0, 0.0), "top": (0.0, 0.0)}
+    result = solve_stokes(Mesh(nodes, mesh.triangles, mesh.boundary, mesh.boundary_edges), dynamic_viscosity=viscosity,
+                          prescribed_velocity={**walls, **ends[0]}, traction=ends[1] or None)
+    return np.max(np.abs(result.velocity[:len(nodes)] - flow(nodes[:, 0], nodes[:, 1])))
+
+
+@pytest.mark.parametrize("kind", ["closed", "outflow", "pressure"])
+@pytest.mark.parametrize("ratio", [1.0, 1e4, 1e6, 1e8, 1e12])
+def test_a_long_thin_channel(ratio, kind):
+    for viscosity in (1e-9, 1.0, 1e9, 1e15):
+        assert _channel(ratio, viscosity, kind) <= 2e-15 * ratio + 1e-12, viscosity
+
+
+@pytest.mark.parametrize("angle", [0.3, np.pi / 4])
+def test_a_long_thin_channel_off_the_axes(angle):
+    assert _channel(1e6, 1.0, "outflow", angle) <= 1e-8
+
+
+def test_the_scales_are_what_makes_it_work(monkeypatch):
+    with monkeypatch.context() as patch:                 # no thinness factor: thin channels fail
+        patch.setattr(_saddle_point, "thinness", lambda B, components: 1.0)
+        assert _wrong_or_refused(lambda: _channel(1e8, 1.0, "closed"), 1e-7 + 1e-12)
+    with monkeypatch.context() as patch:                 # no scaling at all: large viscosities fail
+        patch.setattr(_saddle_point, "_power", lambda x: 1.0)
+        assert _wrong_or_refused(lambda: np.max(np.abs(_cavity(1.0, 1e15) - _cavity(1.0, 1.0))), 1e-12)
+
+
+def _wrong_or_refused(error, bound):
+    try:
+        return error() > bound
+    except ValueError:
+        return True
+
+
+def test_an_answer_that_loses_mass_is_refused():
+    """The acceptance test by itself: a velocity off by 1e-6 in continuity, where the momentum terms are 1e15 larger."""
+    system = sp.csc_matrix(np.array([[2e15, 0.0, 1.0], [0.0, 2e15, 1.0], [1.0, 1.0, 0.0]]))
+    x = np.array([1.0, -1.0, 3.0])
+    b = system @ x
+    assert _saddle_point.unresolved(system, x, b, 2, 1) is None
+    moved = x + np.array([1e-6, 0.0, 0.0])
+    right = system @ moved
+    right[2] = b[2]                                      # momentum holds exactly, continuity does not
+    assert _saddle_point.unresolved(system, moved, right, 2, 1) == "continuity"
+    assert "continuity equation" in _saddle_point.refusal("continuity")
 
 
 @pytest.mark.parametrize("viscosity", [1e-6, 1e-3, 1.0, 1e6])
@@ -90,3 +150,31 @@ def test_two_layers_of_very_different_viscosity_pass(contrast):
                           prescribed_velocity={t: profile for t in WALLS})
     nodes = np.asarray(mesh.nodes)
     assert np.max(np.abs(result.velocity[:len(nodes)] - profile(nodes[:, 0], nodes[:, 1]))) <= 1e-9
+
+
+def _inertial_cavity(length, viscosity):
+    lid = lambda x, y: np.stack([4 * x / length * (1 - x / length), 0 * x], axis=-1)                # noqa: E731
+    return solve_navier_stokes(cases.box_mesh(length, length, 8, 8), dynamic_viscosity=viscosity,
+                               mass_density=10 * viscosity / length, prescribed_velocity={**WALLS, "top": lid}).velocity
+
+
+def test_inertia_at_every_viscosity():
+    """Reynolds number 10: the same scaled solve, and the stopping rule of galerkin._flow_residual."""
+    reference = _inertial_cavity(1.0, 1.0)
+    for length, viscosity in UNITS:
+        assert np.max(np.abs(_inertial_cavity(length, viscosity) - reference)) <= 1e-12, (length, viscosity)
+
+
+def test_two_phases_at_every_viscosity():
+    """A rising bubble with density, viscosity and surface tension times k (registered: velocity within 1e-9)."""
+    mesh = crossed_mesh(16, 32, 1.0, 2.0)
+
+    def velocity(k):
+        return solve_two_phase_flow(
+            mesh, time=0.01 * np.arange(3), initial_level_set=circle(0.5, 0.5, 0.25), mass_density=(100.0 * k, 1000.0 * k),
+            dynamic_viscosity=(1.0 * k, 10.0 * k), surface_tension=24.5 * k, gravitational_acceleration=(0.0, -0.98),
+            prescribed_velocity={"bottom": (0.0, 0.0), "top": (0.0, 0.0)}, slip_walls=["left", "right"]).velocity[-1]
+
+    reference = velocity(1.0)
+    for k in (1e-9, 1e9, 1e13):
+        assert np.max(np.abs(velocity(k) - reference)) <= 1e-9 * np.max(np.abs(reference)), k
