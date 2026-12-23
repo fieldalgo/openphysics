@@ -25,6 +25,7 @@ from scipy.sparse.linalg import splu as _splu
 from ._cavity_common import C0 as _C0
 from ._nedelec2_3d import TET_EDGES as _P2_EDGES, TET_FACES as _P2_FACES, VOLUME_POINTS as _P2_POINTS
 from ._nedelec2_3d import VOLUME_WEIGHTS as _P2_WEIGHTS, local_functions as _p2_functions
+from ._pivot_check import pivots_accepted as _pivots_accepted
 from .acoustics3d import PMLBox
 from .core.dissection import backward_error as _backward_error, dissected_factor
 from .core.spaces import TET_LOCAL_EDGES as _LOCAL_EDGES
@@ -238,5 +239,6 @@ def symmetric_factor(matrix, points, groups=None):
     iterative refinement (``core.dissection``). First order loses less and stays without it: with it the greedy of
     ``sweep_scattering_3d`` needs one sample, a whole factorization, more on the coaxial section of its tests.
     A RuntimeError of the partial-pivoting factor propagates."""
-    lu = dissected_factor(_splu, matrix, points, groups, SYMMETRIC_BACKWARD_ERROR, refine=groups is not None)
+    lu = dissected_factor(_splu, matrix, points, groups, SYMMETRIC_BACKWARD_ERROR, refine=groups is not None,
+                          accepted=_pivots_accepted)
     return _splu(matrix, permc_spec="MMD_AT_PLUS_A") if lu is None else lu

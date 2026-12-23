@@ -55,6 +55,7 @@ from ._magnetostatics3d_common import gauge as _gauge
 from ._magnetostatics3d_common import region_mask as _region_mask
 from ._magnetostatics3d_common import reluctivity as _nu
 from ._magnetostatics3d_common import wall_faces as _wall_faces
+from ._pivot_check import pivots_accepted as _pivots_accepted
 from .core.backend import is_live
 from .core.checks import real_array, uniform_step
 from .core.dissection import cross_section, dissected_factor, nested_dissection
@@ -507,7 +508,7 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
         if symmetric and _dissects(system, midpoints):
             if not order:
                 order.append(nested_dissection(system, midpoints))
-            lu = dissected_factor(splu, system, midpoints, order=order[0])
+            lu = dissected_factor(splu, system, midpoints, order=order[0], accepted=_pivots_accepted)
             if lu is not None:
                 return lu
         return splu(system, permc_spec="MMD_AT_PLUS_A")
