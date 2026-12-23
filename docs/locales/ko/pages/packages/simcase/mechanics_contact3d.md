@@ -97,7 +97,7 @@ result.summary()["contact"]["ball"]                   # 힘, 면적, 가장 큰 
 유한하지 않은 결과 → `E-DOMAIN`.
 
 **메시가 놓친 접촉.** 하중이 두 면을 종속 절점 사이에서 서로 눌러 넣는데 짝의 접촉력이 0이면 실행을 거부합니다:
-`physics.<name>.contact.<pair>`에서 겹침을 적은 `E-DOMAIN`. 그 밖에 힘 없이 겹치면 같은 자리에 경고 **`W-CONTACT-MISSED`**를, 접촉 영역의 폭이 종속 절점 세 개보다 좁으면 **`W-CONTACT-COARSE`**를 냅니다. 두 접촉 경계의
+`physics.<name>.contact.<pair>`에서 겹침을 적은 `E-DOMAIN`. 그 밖에 힘 없이 겹치거나 접촉을 일부만 찾거나 두 면이 마주 보지 않으면 같은 자리에 경고 **`W-CONTACT-MISSED`**를, 접촉 영역의 폭이 종속 절점 세 개보다 좁으면 **`W-CONTACT-COARSE`**를 냅니다. 두 접촉 경계의
 요소 크기를 함께 줄이십시오([한계](../galerkin/contact3d.md#한계)).
 
 ## Coulomb 마찰
