@@ -95,7 +95,7 @@ interface; the six of each interface count towards the limits of 50 and 200.
 |---|---|
 | `W-P1-LOCKING` | linear tetrahedra are much too stiff in a mode or under a load; use `element_order` 2 |
 | `W-FREQUENCY-ROUNDING` | rounding may move a natural frequency of a very slender body by more than 1 % |
-| `W-MODEL-ERROR` | the estimated error of a pair of input and output is above 1 % of their largest responses. In a very slender body rounding causes it, and more modes do not help: a strip of 2 m × 40 mm × 1 mm gave 40 % whether 1 or 23 modes were kept |
+| `W-MODEL-ERROR` | the estimated error of a pair of input and output is above 1 % of their largest responses. In a very slender body the full solve that the model is compared with can be the wrong one: for a strip of 4 m × 40 mm × 1 mm the estimate was 32 % and the error 0.7 % ([table](../galerkin/structural_state_space3d.md#very-slender-bodies)) |
 
 `python -m simcase run --strict` ends with an error when one of them is not acknowledged.
 

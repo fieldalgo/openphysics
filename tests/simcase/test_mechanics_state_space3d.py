@@ -283,7 +283,7 @@ def strip(length, reasons=None):
 
 CASES = {"W-P1-LOCKING": (lambda *reasons: warned(*reasons, element_order=1), "element_order"),
          "W-FREQUENCY-ROUNDING": (lambda *reasons: strip(4000, *reasons), None),
-         "W-MODEL-ERROR": (lambda *reasons: strip(2000, *reasons), "frequency_limit")}
+         "W-MODEL-ERROR": (lambda *reasons: strip(4000, *reasons), "frequency_limit")}
 
 
 @pytest.mark.parametrize("reason", [None, "checked against a test */"])
