@@ -356,6 +356,14 @@ def test_the_elements_across_the_zone_are_counted():
     assert elements_across_the_zone(corner, state, np.ones(8)) == pytest.approx(4)
     assert elements_across_the_zone(corner, state, np.array([1, 1, 1, 2, 1, 1, 9, 9.0])) == pytest.approx(4)
     assert elements_across_the_zone(ahead, ahead, np.ones(2)) == np.inf
+    # a front between two elements: nothing softens, and only a point that has just separated tells of the short zone
+    front = np.vstack([ahead, behind])
+    assert elements_across_the_zone(front, front, np.ones(4)) == np.inf
+    assert elements_across_the_zone(front, front, np.ones(4), separated=True) == 0
+    assert elements_across_the_zone(behind, behind, np.ones(2), separated=True) == np.inf          # nothing is left
+    # an element with points of damage 0 and 1 holds the whole fall
+    front[1] = [0, 1, 1]
+    assert elements_across_the_zone(front, front, np.ones(4)) == 1
     with pytest.warns(RuntimeWarning, match=r"load step 1 .* about 1\.9 interface elements .* fewer than 2"):
         warn_of_coarse_interface([1e-4, 2e-4, 3e-4], [np.inf, 1.9, 2.5], 2)
     with warnings.catch_warnings():
@@ -370,6 +378,21 @@ def test_a_front_in_coarse_elements_warns():
         small_dcb(steps=np.r_[0.03, 0.1, 0.2, 0.3] * 1e-3)
     with pytest.warns(RuntimeWarning, match=r"load step 4 .* interface elements across the zone"):
         small_dcb(steps=np.r_[0.03, 0.1, 0.2, 0.3, 0.4] * 1e-3)
+
+
+def test_a_zone_shorter_than_an_element_warns():
+    """2.5 mm elements and a zone of about 1.4 mm: at the end of a step no point is left half softened."""
+    mesh = two_bodies(np.array([0, 3.5, 6, 8.5, 11, 14]) * 1e-3, np.array([0, 4e-3]), np.array([0, 1.5e-3]))
+    crack = mesh.nodes[mesh.tagged_faces["lo_z0"][:, :3]].mean(axis=1)[:, 0] < 6e-3
+    law = CohesiveLaw3D(cohesive_stiffness=1e15, cohesive_normal_strength=90e6, cohesive_shear_strength=90e6,
+                        mode_i_fracture_energy=150.0, mode_ii_fracture_energy=150.0)
+    ends = {("up_x0", 2): 1.0, ("lo_x0", 2): -1.0}
+    with pytest.warns(RuntimeWarning, match=r"has (about 0\.\d|less than one) interface elements? across the zone"):
+        r = solve_cohesive_zone_3d(
+            mesh, youngs_modulus=E, poisson_ratio=NU, cohesive_interface=PAIR, cohesive_law=law, load_pattern=ends,
+            prescribed_displacement={(tag, c): 0.0 for tag in ("up_x1", "lo_x1") for c in range(3)},
+            control_pattern=ends, control_displacement=[0.21e-3, 0.42e-3], initial_damage=crack.astype(float))
+    assert r.softening_zone_element_count.min() < 1 and set(np.unique(r.damage[-1])) == {0.0, 1.0}
 
 
 @pytest.mark.parametrize("moved, warns", [(0.57, True), (0.051, True), (0.049, False), (0.005, False)])
