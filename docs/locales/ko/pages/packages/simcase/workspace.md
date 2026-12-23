@@ -611,7 +611,7 @@ Studio의 `addStudy`와 `editStudy`는 이 키를 다른 스터디 필드처럼 
 ctc_01(미지수 약 63만, 73만 개)의 굽힘은 실행 시간 한도 900 s에서 멈춥니다. ftc_11은 얇은 원판을 면 안으로 민 경우여서 굽힘 부품의 예가 아닙니다.
 
 **곡선 2차 요소**(`"element_order": 2` 옆의 `"element_shape": "curved"`,
-[계약 17절](cad_document_v16.md#17-곡선-2차-요소초안))는 둥근 면의 모든 변에서 중간 절점을 CAD의 면 위에 놓습니다. 그래서 원이
+[계약 17절](cad_document_v16.md#17-곡선-2차-요소))는 둥근 면의 모든 변에서 중간 절점을 CAD의 면 위에 놓습니다. 그래서 원이
 다각형이 되지 않습니다. 기본은 곧은 변입니다. 원의 조각 수를 같게 하고 독립된 기준과 견준 값은 다음과 같습니다. 827-9999-907은 지름 5.6 mm,
 길이 25 mm의 단이 있는 관이며 NIST가 공개한 [NIST-D2MI-Models.zip](https://www.nist.gov/system/files/documents/el/msid/infotest/NIST-D2MI-Models.zip)에 들어 있습니다. 메시 크기는 대각선의 1/20입니다.
 
