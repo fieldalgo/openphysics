@@ -140,7 +140,8 @@ result.relative_energy_balance, result.continuation, result.warnings
   `relative_energy_balance`는 |들어온 열 − 나간 엔탈피|를 가장 큰 항(경계를 지나는 엔탈피 총유량과 대류 열의 총량 포함)으로 나눈 값입니다. Taylor–Hood 속도는 이산적으로만
   발산이 없으므로 열린 영역에서는 0이 아니며, 옆면 가열 공동의 점대칭이 없는 닫힌 영역에서도 0이 아닙니다(균일하지 않은 벽 온도에서 1.6e-4; P4 참고). `rayleigh_number`는 유체 영역마다 추정값 g beta dT L^3 / (nu alpha)입니다
   (dT는 그 영역의 온도 범위, L은 g 방향의 크기).
-- **경고**(`result.warnings`의 문자열): 유체에서 beta · max|T − T_ref|가 0.1을 넘으면 비-Boussinesq, Rayleigh 추정값이
+- **경고**(`result.warnings`의 문자열): 온도가 열원 없이 지정·주변 온도의 범위를 벗어나면 temperature outside its data(얇은 층을
+  풀지 못함, [공액 열전달](conjugate_heat.md#한계) 참고); 유체에서 beta · max|T − T_ref|가 0.1을 넘으면 비-Boussinesq, Rayleigh 추정값이
   1e8을 넘으면 난류 가능성, 아래에서 데운(온도가 g 방향으로 오르는) 유체 영역의 Rayleigh 추정이 1708(단단한 두 판 사이 무한한 층의 임계값)을 넘는데 유동이 정지해
   있으면(max|u| L / alpha < 1) 임계값 위의 정지.
 
