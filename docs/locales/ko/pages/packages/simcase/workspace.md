@@ -957,6 +957,12 @@ via는 언제나 산화막만 지납니다. 산화막 두께 칸은 *= t_ox (10 
 그 모델로 돌아갑니다. 3D 모델은 **Mesh 1**로 메시하고 **Run**으로 풉니다(아래). 세션 파일에서 연 3D 모델의
 제목은 그 카드의 제목, 없으면 문서의 `name`, 그것도 없으면 파일 이름입니다.
 
+meshloom을 거쳐 메시하는 3D 모델(extrude를 뺀 모든 경로: 층 구조 카드의 각기둥, 비아 카드의 빌더 원기둥, 상자와 일반 형상)은
+meshloom이 없는 서버에서 메시할 수 없습니다. meshloom은 simcase의 의존성이 아닙니다. 그러면 모델의 검사가 **Run** 전에 엔진의
+말(실행과 `simcase validate`의 말, 평범한 상자에는 그 조언까지)로 알리고, 메시지가 *설치한 뒤 Studio를 다시 시작하세요.*를
+덧붙입니다. 보기는 그대로입니다. `layers` 특징 하나뿐인 모델은 extrude 경로라 meshloom 없이 실행되므로 검사를 통과합니다.
+컴파일된 커널 없이 설치된 meshloom도 Studio의 말로 같은 식으로 알립니다.
+
 묶음의 두 번째 카드 **Copper via through a slab (3D heat)**(`via-slab-3d`)는 m 단위, 2 × 2 m 영역(z는 0–1 m)의 3d 구성
 요소로, 배경은 `slab`(k = 1 W/(m K))이고 원기둥 `via` 하나(x–y 중심에서 r = 0.3 m, 슬래브 전체를 지남, `copper`, k = 100
 W/(m K))가 있습니다: meshloom의 `via_in_slab` builder 형상([builder 형상](geometry_engine3d.md#builder-모양의-원통과-구슬라이스-3)).
