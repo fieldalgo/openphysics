@@ -126,7 +126,8 @@ reported once as `I-DEFAULT-BOUNDARY` at `physics.<name>.inward_heat_flux.<tag>`
 
 ## Orthotropic materials
 
-This kind and [`mechanics.elasticity3d`](mechanics_elasticity3d.md) take a material whose stiffness and expansion
+This kind, [`mechanics.elasticity3d`](mechanics_elasticity3d.md) and
+[`mechanics.hygrothermal3d`](moisture3d.md) take a material whose stiffness and expansion
 differ along three perpendicular axes 1, 2, 3, such as a carbon-fibre ply. A [0/90] laminate of one material:
 
 ```json
