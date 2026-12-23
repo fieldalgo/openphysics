@@ -6,9 +6,9 @@
 // changes and deletes studies. A kind change keeps the study's ID and name and drops the fields the new
 // kind does not take; the panel keeps the dropped values for the session (section 7), not the document.
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
-import {CAD_STUDY_LIMIT,CAD_STEP_LIMIT,CAD_SAVED_LIMIT,cadSavedTimes,CAD_STUDY_MESH_KEYS,CAD_ELEMENT_ORDER_KINDS,CAD_ELEMENT_SHAPE_SINCE} from './workspace-cad-schema.mjs';
+import {CAD_STRUCTURAL_KINDS,CAD_STUDY_LIMIT,CAD_STEP_LIMIT,CAD_SAVED_LIMIT,cadSavedTimes,CAD_STUDY_MESH_KEYS,CAD_ELEMENT_ORDER_KINDS,CAD_ELEMENT_SHAPE_SINCE} from './workspace-cad-schema.mjs';
 import {ORDER_WORDS,SHAPE_WORDS,orderNotes} from './workspace-cad-element-order.mjs';
-import {cadResolvedMeshSettings} from './workspace-cad-physics.mjs';
+import {cadResolvedMeshSettings,liveBodies} from './workspace-cad-physics.mjs';
 import {mountSweepEditor,newSweepFields,sweepText} from './workspace-cad-parameter-sweeps.mjs';
 
 export const STUDY_KINDS=Object.freeze({transient_heat:['Transient heat','과도 열'],electric:['Electric conduction','전기 전도'],joule:['Joule heating','줄 발열'],
@@ -35,6 +35,40 @@ export function airCoversStructure(doc){
   ko:`${list}에는 영률이 없고 구조 스터디는 모델의 모든 바디를 풀기 때문에, 이 모델에서는 실행할 수 없습니다. 둘러싼 영역이 덮은 면에는 지지나 하중도 둘 수 없습니다. 둘러싼 영역이 없는 모델(예: 그것을 지운 사본)에서 구조 스터디를 실행하세요.`};
 }
 
+/** The body a face reference lies on: what comes before its first "/" (`body3`, in an assembly `inst4:body3`). */
+const faceBody=f=>typeof f==='string'?f.split('/')[0]:null;
+/**
+ * A structural study's bodies (version 16 section 18) as the panel shows them: `bodies` the model's bodies in its
+ * order, each {body, material} (the material's name, or null) and `listed` (every body when the study has no
+ * `bodies`); `unused` the structural conditions whose faces all lie on unlisted bodies, which take no part in the
+ * study (section 18.4), by id in document order; `mixed` the first structural condition with faces on listed and
+ * unlisted bodies, {condition, face, body}, which the run refuses with CAD_STUDY_BODIES before meshing, or null.
+ */
+export function studyBodiesView(doc,study){
+ let live=[];try{live=liveBodies(doc);}catch{live=[];}
+ const names=new Map((doc?.materials??[]).map(m=>[m.id,m.name])),entry=new Map((doc?.bodies??[]).map(b=>[b.body,b.material]));
+ const listed=new Set(Array.isArray(study?.bodies)?study.bodies:live);
+ const bodies=live.map(b=>({body:b,material:names.get(entry.get(b))??null,listed:listed.has(b)}));
+ const unused=[];let mixed=null;
+ if(listed.size<live.length)for(const c of doc?.conditions??[]){
+  if(!CAD_STRUCTURAL_KINDS.includes(c.kind)||!Array.isArray(c.faces)||!c.faces.length)continue;
+  const off=c.faces.filter(f=>!listed.has(faceBody(f)));
+  if(off.length===c.faces.length)unused.push(c.id);
+  else if(off.length&&!mixed)mixed={condition:c.id,face:off[0],body:faceBody(off[0])};
+ }
+ return {bodies,unused,mixed};
+}
+/** The words under a study's body list, [{en, ko}]: the conditions it passes over and a condition it would refuse. */
+export function studyBodiesNotes(view){
+ const out=[];
+ if(view.unused.length){const list=view.unused.join(', ');
+  out.push({key:'unused',en:`Structural conditions on bodies this study leaves out take no part in it: ${list}. They stay in the model for other studies.`,
+   ko:`이 스터디가 빼는 바디에 있는 구조 조건은 이 스터디에 쓰이지 않습니다: ${list}. 다른 스터디를 위해 모델에 남습니다.`});}
+ if(view.mixed){const {condition,face,body}=view.mixed;
+  out.push({key:'mixed',en:`Condition ${condition} has face ${face} on ${body}, which this study leaves out, beside faces on bodies it solves: the run is refused. Take ${body} into the study, or split the condition by body.`,
+   ko:`조건 ${condition}은(는) 이 스터디가 빼는 ${body}에 있는 면 ${face}와(과) 푸는 바디의 면을 함께 가집니다. 실행이 거부됩니다. ${body}을(를) 스터디에 넣거나 조건을 바디별로 나누세요.`});}
+ return out;
+}
 /** The kinds a thermo-structural study's heat may name (version 11 section 5). */
 export const HEAT_SOURCES=Object.freeze(['transient_heat','joule']);
 // the reader's limits: studies per document, steps of a grid, saved times
@@ -389,6 +423,16 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
   const curvedLabel=L(word(...SHAPE_WORDS),curvedBox);curvedLabel.id='cad-study-shape-label';
   const orderNote=el('div',{id:'cad-study-order-notes'});
   const orderBox=el('fieldset',{className:'cad-study-order',id:'cad-study-element-order'},el('legend',{},word('Elements','요소')),L(word('Element order','요소 차수'),order),' ',curvedLabel,orderNote);
+  // version 16 section 18: the bodies a structural study solves; every box ticked leaves the key out, and the
+  // last ticked box cannot be unticked (a study solves one body at least)
+  const bodyChecks=[],bodyNote=el('div',{id:'cad-study-bodies-notes'});
+  const bodiesBox=el('fieldset',{className:'cad-study-bodies',id:'cad-study-bodies'},el('legend',{},word('Bodies solved','푸는 바디')));
+  for(const b of studyBodiesView(doc,s).bodies){
+   const box=el('input',{type:'checkbox',checked:b.listed,dataset:{body:b.body}});bodyChecks.push(box);
+   const label=el('label',{className:'cad-study-body'},box,' ',b.body+(b.material?` (${b.material})`:''));label.translate=false;
+   bodiesBox.append(label,' ');
+  }
+  bodiesBox.append(bodyNote);
   const meshLine=el('p',{id:'cad-study-meshes'});
   const meshFields=key=>{const {h,t}=meshInputs[key];return meshOf({h_mm:h.value===''?undefined:h.valueAsNumber,curve_tolerance_mm:t.value===''?undefined:t.valueAsNumber});};
   const size=el('p',{id:'cad-study-size'});
@@ -400,6 +444,7 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    for(const key of meshKeysOf(k,{version:doc.version,heat:d.heat})){const m=meshFields(key);if(m)d[key]=m;}
    if(doc.version>=14){const cp=couplingOf(k,couplingFields());if(cp)d.coupling=cp;}
    if(doc.version>=16&&CAD_ELEMENT_ORDER_KINDS.includes(k)&&order.value==='2'){d.element_order=2;if(shapes&&curvedBox.checked)d.element_shape='curved';}
+   if(doc.version>=16&&CAD_ELEMENT_ORDER_KINDS.includes(k)&&bodyChecks.some(x=>!x.checked))d.bodies=bodyChecks.filter(x=>x.checked).map(x=>x.dataset.body);
    return d;
   };
   const sync=()=>{
@@ -411,6 +456,10 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    orderBox.hidden=doc.version<16||!CAD_ELEMENT_ORDER_KINDS.includes(k);
    curvedLabel.hidden=!shapes||d.element_order!==2;
    orderNote.replaceChildren();
+   bodiesBox.hidden=doc.version<16||!CAD_ELEMENT_ORDER_KINDS.includes(k)||!bodyChecks.length;
+   const ticked=bodyChecks.filter(x=>x.checked);for(const x of bodyChecks)x.disabled=ticked.length===1&&x.checked;
+   bodyNote.replaceChildren();
+   if(!bodiesBox.hidden)for(const t of studyBodiesNotes(studyBodiesView(doc,d))){const p=el('p',{className:t.key==='mixed'?'validation-warning':'',dataset:{note:t.key}});cadText(p,t);bodyNote.append(p);}
    if(!orderBox.hidden)for(const t of orderNotes(doc,d,reply,meshStats,shapes)){const p=el('p',{dataset:{note:t.key}});cadText(p,t);orderNote.append(p);}
    const takes=meshKeysOf(k,{version:doc.version,heat:d.heat});
    for(const [key,b] of Object.entries(meshBoxes))b.hidden=!takes.includes(key);
@@ -423,7 +472,7 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    else size.textContent='';
   };
   for(const input of [name,kindSel,timed,initial,end,steps,every,reference,heat,tolerance,iterations,relaxation,...Object.values(meshInputs).flatMap(x=>[x.h,x.t])])input.addEventListener('input',sync);
-  thermoelastic.addEventListener('change',sync);heat.addEventListener('change',sync);order.addEventListener('change',sync);curvedBox.addEventListener('change',sync);
+  thermoelastic.addEventListener('change',sync);heat.addEventListener('change',sync);for(const x of bodyChecks)x.addEventListener('change',sync);order.addEventListener('change',sync);curvedBox.addEventListener('change',sync);
   kindSel.addEventListener('change',sync);timed.addEventListener('change',sync);
   const go=el('button',{type:'submit'},word('Apply','적용'));
   form.onsubmit=e=>{e.preventDefault();
@@ -460,12 +509,16 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    // the key only beside an element_order of 2)
    if(shapes&&CAD_ELEMENT_ORDER_KINDS.includes(d.kind)&&(d.element_shape??null)!==(s.element_shape??null)){
     set.element_shape=d.element_shape??null;keys.push('element shape');}
+   // version 16 section 18.1: the bodies as ticked; null leaves the key out (every body), as a kind change
+   // to a non-structural kind does in editStudy
+   if(doc.version>=16&&CAD_ELEMENT_ORDER_KINDS.includes(d.kind)&&JSON.stringify(d.bodies??null)!==JSON.stringify(s.bodies??null)){
+    set.bodies=d.bodies??null;keys.push('bodies');}
    if(!keys.length)return;
    run(()=>ops.editStudy(doc,s.id,set),label(`Edit study ${s.name}`,`스터디 ${s.name} 변경`));
   };
   const del=el('button',{type:'button',id:'cad-study-delete'},word('Delete study','스터디 삭제'));
   del.onclick=()=>run(()=>ops.deleteStudy(doc,s.id),label(`Delete study ${s.name}`,`스터디 ${s.name} 삭제`));
-  form.append(L(word('Name','이름'),name),' ',L(word('Kind','종류'),kindSel),' ',timedLabel,timeBox,heatBox,meshBoxes.mesh,meshBoxes.electric_mesh,meshBoxes.heat_mesh,meshHelp,meshLine,orderBox,couplingBox,overlap,size,el('p',{},go,' ',del));
+  form.append(L(word('Name','이름'),name),' ',L(word('Kind','종류'),kindSel),' ',timedLabel,timeBox,heatBox,meshBoxes.mesh,meshBoxes.electric_mesh,meshBoxes.heat_mesh,meshHelp,meshLine,orderBox,bodiesBox,couplingBox,overlap,size,el('p',{},go,' ',del));
   box.append(form);sync();
  }
  box.append(note);
