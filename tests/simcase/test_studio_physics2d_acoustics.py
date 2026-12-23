@@ -445,8 +445,6 @@ def test_u_spellings_the_reader_accepts_are_accepted(client):
     for op in (["setRow", "temperature", {"Ambient temperature": "20 degC"}],
                ["setBoundary", "left", "prescribed_acoustic_pressure", "1 Pa"],
                ["setBoundary", "left", "prescribed_acoustic_pressure", "0.5e-3 kPa"],
-               ["setRow", "porous.lining", {"Airflow resistivity": "18.709 kPa s/m^2"}],
-               ["setRow", "porous.lining", {"Viscous characteristic length": "0.07093 mm"}],
                ["setFrequencies", "0.25, 0.5", "kHz"]):
         got = page({"action": "edit", "doc": shipped("porous_lined_duct"), "ops": [op]})
         assert "doc" in got, (op, got)
@@ -459,8 +457,7 @@ def test_r_k_the_setters_refuse_in_named_words():
                       (["setBoundary", "", "prescribed_acoustic_pressure", "1 Pa"], "Name the boundary"),
                       (["addBoundary", "", "prescribed_acoustic_pressure", "1 Pa"], "Name the boundary"),
                       (["setFrequencies", "a, b", "Hz"], "a is not a number"),
-                      (["setTransmission", "left", ""], "both ends, or neither"),
-                      (["setPorousModel", "lining", "biot", "air"], "A porous model is")):
+                      (["setTransmission", "left", ""], "both ends, or neither")):
         got = page({"action": "edit", "doc": shipped("porous_lined_duct"), "ops": [op]})
         assert words in got["error"], (op, got)
 

@@ -1463,6 +1463,7 @@
     "tests/simcase/test_studio_friction_steps.py": 3.6,
     "tests/simcase/test_studio_held_steps.py": 2.9,
     "tests/simcase/test_studio_physics2d_conjugate.py": 18.9,
+    "tests/simcase/test_studio_acoustic_layers.py": 34.0,
     "tests/simcase/test_studio_physics2d_porous.py": 21.3,
     "tests/simcase/test_thermal_phase_change2d.py": 5.3,
     "tests/simcase/test_semiconductor2d_exports.py": 101.4,

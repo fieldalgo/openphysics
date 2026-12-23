@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // 2D physics, the acoustics adapter (server side physics2d_acoustics.py): acoustics.thermoviscous2d with the boundary
 // layers as a wall condition (wall_model "boundary_layer"), with or without porous absorbers, time-harmonic, one solve
-// per frequency. Its setters change values, and add and remove perforated plates and screens at a boundary between two
-// regions, which they name in the geometry's selections; regions are drawn in the document. They refuse in named words
+// per frequency. Its setters change values; they turn a region of the gas into an absorber and back, and add and remove
+// perforated plates and screens at a boundary between two regions, which they name in the geometry's selections. Regions
+// are drawn in the document. They refuse in named words
 // before the document changes. Each field names the quantity the kind's reader reads at its path; its
 // label lists that quantity's menu from GET /api/quantities, and the reader decides the rest (the check route's refusal
 // is shown at the row), so the page refuses nothing the reader accepts and offers only the reader's units. A field left
@@ -32,6 +33,13 @@ export const STRINGS=Object.freeze({
   specific_heat_capacity:'Specific heat capacity',bulk_viscosity:'Bulk viscosity',isobaric_expansion_coefficient:'Isobaric expansion coefficient',
   porosity:'Porosity',airflow_resistivity:'Airflow resistivity',tortuosity:'Tortuosity',viscous_characteristic_length:'Viscous characteristic length',
   thermal_characteristic_length:'Thermal characteristic length',static_thermal_permeability:'Static thermal permeability',frame_mass_density:'Frame mass density',
+  frame_youngs_modulus:'Young\'s modulus of the frame',poisson_ratio:'Poisson\'s ratio of the frame',mechanical_loss_factor:'Loss factor of the frame',
+  frame:'The frame',rigid:'stands still',limp:'drifts with the air',moving:'moves and has stiffness',frame_limp:'frame drifts',frame_moving:'frame moves',
+  wall:'How it sits on the wall {name}',bonded:'glued',sliding:'slides (also a symmetry line)',film:'Film glued to its face, {where}: mass per area (blank: none)',
+  no_walls:'The walls that the frame touches are not known, since the geometry is refused.',more_fields:'More ({n} optional)',
+  region:'Region',no_region:'No region of the gas is left to turn into an absorber: draw it in the document first.',
+  sources:'Take the values from your material\'s data sheet or a measurement. Published sets to look at: O. Doutres, N. Dauchez, J.-M. Génevaux, O. Dazel, Acta Polytechnica 48 (3), 2008, table 1 (arXiv:0810.3126); J.-F. Allard, N. Atalla, Propagation of Sound in Porous Media, 2nd edition, Wiley, 2009.',
+  remove_absorber:'Removes the absorber from {name}: the region holds the gas again, and its films and its wall mounting go. The material {material} stays. There is no undo.',
   material:'material {name}',mesh:'Element size',accepted:'acknowledged in the document: {codes}',
   plate:'Perforated plate',hole_diameter:'Hole diameter',plate_thickness:'Plate thickness',share_by:'Openness given by',by_share:'the open share',by_spacing:'the hole spacing',
   open_area_ratio:'Open share of the area',hole_spacing:'Hole spacing, centre to centre',hole_pattern:'Hole pattern',square:'square',triangular:'triangular',
@@ -43,7 +51,7 @@ export const STRINGS=Object.freeze({
   screen:'Screen',screen_impedance:'Flow resistance (blank: airtight)',surface_mass_density:'Mass per area (blank: held still)',
   screen_kinds:'Flow resistance alone: a screen held still. Both: a limp cloth that the sound also moves. Mass alone: an airtight film.',
   held_still:'held still',limp_cloth:'limp cloth',airtight_film:'airtight film',
-  add_layer:'Add a plate or a screen',what:'What',choose:'choose',place:'Where',between:'between {a} and {b}',
+  add_layer:'Add an absorber, a plate or a screen',absorber:'Absorber',what:'What',choose:'choose',place:'Where',between:'between {a} and {b}',
   no_place:'No free boundary between two regions. A plate or a screen lies between two regions of the gas or on an absorber: split the region in the document first.',
   lies:'Lies {where}.',remove:'Remove',remove_layer:'Removes {name} from the model. Its boundary keeps the name {name} in the geometry. There is no undo.',
   above:'above {v}',at_least:'at least {v}',at_most:'at most {v}',below:'below {v}',usual:'usually {a} to {b}{unit}'}),
@@ -60,6 +68,13 @@ export const STRINGS=Object.freeze({
   specific_heat_capacity:'비열',bulk_viscosity:'체적 점성',isobaric_expansion_coefficient:'등압 팽창 계수',
   porosity:'공극률',airflow_resistivity:'흐름 저항률',tortuosity:'굴곡도',viscous_characteristic_length:'점성 특성 길이',
   thermal_characteristic_length:'열 특성 길이',static_thermal_permeability:'정적 열 투과도',frame_mass_density:'골격 밀도',
+  frame_youngs_modulus:'골격의 영률',poisson_ratio:'골격의 푸아송비',mechanical_loss_factor:'골격의 손실 계수',
+  frame:'골격',rigid:'움직이지 않음',limp:'공기를 따라 떠다님',moving:'움직이며 강성이 있음',frame_limp:'골격이 떠다님',frame_moving:'골격이 움직임',
+  wall:'벽 {name}에 놓인 방식',bonded:'붙임',sliding:'미끄러짐(대칭선도)',film:'면에 붙인 막, {where}: 면적당 질량(비우면 없음)',
+  no_walls:'형상이 거부되어 골격이 닿는 벽을 알 수 없습니다.',more_fields:'더 보기(선택 {n}개)',
+  region:'영역',no_region:'흡음재로 바꿀 기체 영역이 남아 있지 않습니다. 먼저 문서에서 영역을 그리세요.',
+  sources:'값은 쓰는 재료의 자료표나 측정에서 가져오세요. 찾아볼 발표된 값: O. Doutres, N. Dauchez, J.-M. Génevaux, O. Dazel, Acta Polytechnica 48 (3), 2008, 표 1(arXiv:0810.3126); J.-F. Allard, N. Atalla, Propagation of Sound in Porous Media, 2판, Wiley, 2009.',
+  remove_absorber:'{name}에서 흡음재를 지웁니다. 영역은 다시 기체가 되고, 붙인 막과 벽에 놓인 방식도 없어집니다. 재료 {material}은(는) 남습니다. 되돌릴 수 없습니다.',
   material:'재료 {name}',mesh:'요소 크기',accepted:'문서에서 확인함: {codes}',
   plate:'타공판',hole_diameter:'구멍 지름',plate_thickness:'판 두께',share_by:'열린 정도를 주는 값',by_share:'열린 면적 비율',by_spacing:'구멍 간격',
   open_area_ratio:'열린 면적 비율',hole_spacing:'구멍 간격(중심에서 중심)',hole_pattern:'구멍 배열',square:'정사각형',triangular:'삼각형',
@@ -71,7 +86,7 @@ export const STRINGS=Object.freeze({
   screen:'스크린',screen_impedance:'흐름 저항(비우면 공기가 통하지 않음)',surface_mass_density:'면적당 질량(비우면 움직이지 않음)',
   screen_kinds:'흐름 저항만: 고정된 스크린. 둘 다: 소리가 함께 움직이는 늘어진 천. 질량만: 공기가 통하지 않는 막.',
   held_still:'고정됨',limp_cloth:'늘어진 천',airtight_film:'공기가 통하지 않는 막',
-  add_layer:'판이나 스크린 더하기',what:'종류',choose:'선택',place:'자리',between:'{a}와 {b} 사이',
+  add_layer:'흡음재, 판, 스크린 더하기',absorber:'흡음재',what:'종류',choose:'선택',place:'자리',between:'{a}와 {b} 사이',
   no_place:'두 영역 사이에 빈 경계가 없습니다. 판이나 스크린은 기체의 두 영역 사이나 흡음재 위에 놓입니다. 먼저 문서에서 영역을 나누세요.',
   lies:'자리: {where}.',remove:'지우기',remove_layer:'모델에서 {name}을(를) 지웁니다. 그 경계는 형상에서 {name}이라는 이름을 유지합니다. 되돌릴 수 없습니다.',
   above:'{v} 초과',at_least:'{v} 이상',at_most:'{v} 이하',below:'{v} 미만',usual:'보통 {a}–{b}{unit}'}),
@@ -119,9 +134,12 @@ const conditionOf=(e,tag)=>CONDITIONS.find(k=>tag in (e[k]??{}))??null;
 export const boundariesOf=e=>{const out=[];for(const k of CONDITIONS)for(const t of Object.keys(e[k]??{}))if(!out.includes(t))out.push(t);return out;};
 const GAS=['mass_density','speed_of_sound','dynamic_viscosity','thermal_conductivity','specific_heat_capacity'];
 const GAS_OPTIONAL=['bulk_viscosity','isobaric_expansion_coefficient'];
-const POROUS={delany_bazley_miki:[['airflow_resistivity']],
- johnson_champoux_allard:[['porosity','number'],['airflow_resistivity'],['tortuosity','number'],['viscous_characteristic_length'],
-  ['thermal_characteristic_length'],['static_thermal_permeability',null,true],['frame_mass_density',null,true]]};
+// what an absorber's form asks for: of each model, then of a frame that drifts or moves
+const JCA='johnson_champoux_allard',PORES=['porosity','tortuosity','viscous_characteristic_length','thermal_characteristic_length'];
+const FRAMES=['rigid','limp','moving'],STIFFNESS=['frame_youngs_modulus','poisson_ratio','mechanical_loss_factor'];
+const BARE=['porosity','tortuosity','poisson_ratio','mechanical_loss_factor'],MOUNTINGS=['bonded','sliding'];
+/** Poisson's ratio of a moving frame ends here for the reader (its FRAME_BOUNDS), below the registry's usual range. */
+export const LARGEST_POISSON=0.45;
 
 /** The rows of the tree: [key, label, text, fields]; a field is {path, label, quantity, kind: 'number' | choice list
  * | none (a number and a unit), root (from the document instead of the entry), optional}. */
@@ -140,8 +158,7 @@ export function rows(doc){
  add('transmission',W.transmission,e.transmission?`${e.transmission.from} → ${e.transmission.to}`:W.none,[]);
  add('absorption',W.absorption,e.absorption?e.absorption.at:W.none,[]);
  for(const [region,p] of Object.entries(e.porous_regions??{})){const m=regionMaterial(doc,region);
-  const params=(POROUS[p.model]??[]).map(([k,kind,optional])=>({path:[k],root:['materials',m],label:W[k],quantity:k,...(kind?{kind}:{}),...(optional?{optional:true}:{})}));
-  add(`porous.${region}`,`${W.porous}: ${region}`,`${W[p.model]??p.model}, ${words('material',{name:m})}`,params);}
+  add(`porous.${region}`,`${W.porous}: ${region}`,`${W[p.model]??p.model}, ${words('material',{name:m})}${W[`frame_${p.frame}`]?`, ${W[`frame_${p.frame}`]}`:''}`,[]);}
  for(const [name,p] of Object.entries(e.perforated_plates??{}))add(`plate.${name}`,`${W.plate}: ${name}`,plateText(p),[]);
  for(const [name,s] of Object.entries(e.acoustic_screens??{}))add(`screen.${name}`,`${W.screen}: ${name}`,screenText(s),[]);
  add('add_layer',W.add_layer,'',[]);
@@ -223,10 +240,6 @@ export function setTransmission(doc,from,to){const out=copy(doc),{e}=entryOf(out
 /** absorption.at: the driven boundary where the coefficient is read; blank removes it. Its accept stays. */
 export function setAbsorption(doc,at){const out=copy(doc),{e}=entryOf(out),a=String(at??'').trim();
  if(!a){delete e.absorption;return out;}e.absorption={...(e.absorption??{}),at:a};return out;}
-export function setPorousModel(doc,region,model,gas){const out=copy(doc),{e}=entryOf(out),p=e.porous_regions?.[region];
- if(!p)fail(`No porous region ${region}.`);if(!MODELS.includes(model))fail(`A porous model is ${MODELS.map(m=>W[m]).join(' or ')}.`);
- const g=String(gas??'').trim();if(!g)fail('Name the gas of the porous region (a material).');
- p.model=model;p.gas=g;return out;}
 export const setType=(doc,type)=>{if(type!==TYPE)fail(`The acoustics type is ${TYPE}.`);return copy(doc);};
 
 // -- perforated plates and screens
@@ -277,6 +290,54 @@ function fillPlate(p,v,touching){
  else{delete p.end_resistance_factor;delete p.end_mass_factor;}
  if(touching)p.porous_contact=choice(v.porous_contact,['true','false'],'whether the plate touches the absorber')==='true';else delete p.porous_contact;
 }
+// -- absorbers
+/** What the frame does: as written; without the key a frame density makes it drift, as the reader takes it. */
+const frameOf=(p,record)=>p.frame??(record?.frame_mass_density!==undefined&&p.model===JCA?'limp':'rigid');
+const wallField=(region,name)=>`wall:${region}:${name}`,filmField=(region,p)=>`film:${region}:${p.selection??''}:${(p.between??[]).join('|')}`;
+/** The faces of a region that can carry a glued film: towards the gas, with nothing else on them. */
+const facesOf=(doc,region,layout)=>{const {e}=entryOf(doc);return (layout?.places??[]).filter(p=>p.between?.includes(region)&&!p.between.some(r=>r!==region&&porousOf(e).includes(r))&&(!p.held||p.held[0]==='bonded_sheets'));};
+/** The wall mountings and films of `region` go, but for walls that another moving frame touches too. */
+function dropMounting(doc,e,region,layout){
+ const others=porousOf(e).filter(r=>r!==region&&e.porous_regions[r].frame==='moving'),kept=new Set(others.flatMap(r=>layout?.walls?.[r]??Object.keys(e.frame_mounting??{})));
+ for(const name of Object.keys(e.frame_mounting??{}))if(!others.length||(layout?.walls?.[region]??[]).includes(name)&&!kept.has(name))delete e.frame_mounting[name];
+ for(const name of Object.keys(e.bonded_sheets??{}))if((pairOf(doc,name,layout)??[region]).includes(region))delete e.bonded_sheets[name];
+ for(const key of ['frame_mounting','bonded_sheets'])if(e[key]&&!Object.keys(e[key]).length)delete e[key];
+}
+/** An absorber's values from its form, into its entry `p` and its material's record; only what its choices need is read. */
+function fillAbsorber(out,region,p,record,v,layout){
+ const {e}=entryOf(out),before=frameOf(p,record),gas=String(v.gas??'').trim();
+ if(!MODELS.includes(v.model))fail(`Choose the model: ${MODELS.map(m=>W[m]).join(' or ')}.`);
+ if(!gas)fail('Name the gas in the pores (a material).');
+ p.model=v.model;p.gas=gas;
+ const set=(key,optional=false)=>putField(record,key,v[key],`the ${W[key].toLowerCase()}`,{bare:BARE.includes(key),optional});
+ set('airflow_resistivity');
+ let frame='rigid';
+ if(p.model===JCA){PORES.forEach(k=>set(k));set('static_thermal_permeability',true);
+  frame=choice(v.frame,FRAMES,'what the frame does');
+  if(frame!=='rigid')set('frame_mass_density');if(frame==='moving')STIFFNESS.forEach(k=>set(k));}
+ if(p.model!==JCA)delete p.frame;else if(frame!==before||(p.frame===undefined&&frame!==frameOf(p,record)))p.frame=frame;
+ if(frame!=='moving'){if(before==='moving')dropMounting(out,e,region,layout);return;}
+ for(const name of layout?.walls?.[region]??[]){const how=choice(v[wallField(region,name)],MOUNTINGS,`how the frame sits on the wall ${name}`);(e.frame_mounting??=({}))[name]=how;}
+ for(const face of facesOf(out,region,layout)){
+  const raw=v[filmField(region,face)],held=face.held?.[1],name=held??face.selection;
+  if(String(raw??'').trim()===''){if(held&&e.bonded_sheets?.[held]){delete e.bonded_sheets[held];if(!Object.keys(e.bonded_sheets).length)delete e.bonded_sheets;}continue;}
+  const sheet=(held&&e.bonded_sheets?.[held])??{};putField(sheet,'surface_mass_density',raw,'the mass per area of the film');
+  const at=name??takePlace(out,JSON.stringify({between:face.between}),'film');(e.bonded_sheets??=({}))[at]=sheet;
+ }
+}
+export function setAbsorber(doc,region,v,layout=null){
+ const out=copy(doc),p=entryOf(out).e.porous_regions?.[region],m=regionMaterial(out,region);if(!p)fail(`No porous region ${region}.`);
+ fillAbsorber(out,region,p,(out.materials??=({}))[m]??=({}),v,layout);return out;}
+/** The regions that hold the gas and could hold an absorber: drawn ones, not the background. */
+export const gasRegions=doc=>{const {e}=entryOf(doc),gas=gasName(doc);return [...new Set((component(doc).features??[]).filter(f=>f.material===gas&&!porousOf(e).includes(f.name)).map(f=>f.name))];};
+function addAbsorber(out,v,layout){
+ const {e}=entryOf(out),region=choice(v.region,gasRegions(out),'the region');
+ let name='absorber';for(let n=2;out.materials?.[name];n++)name=`absorber_${n}`;
+ const p={},record={source:'entered on Studio\'s 2D physics page'};
+ (e.porous_regions??=({}))[region]=p;(out.materials??=({}))[name]=record;
+ for(const f of component(out).features)if(f.name===region)f.material=name;
+ fillAbsorber(out,region,p,record,v,layout);
+}
 function fillScreen(s,v){
  if(SCREEN.every(k=>String(v[k]??'').trim()===''))fail('Give the flow resistance, the mass per area, or both.');
  putField(s,'specific_acoustic_impedance',v.specific_acoustic_impedance,'the flow resistance',{optional:true});
@@ -289,17 +350,21 @@ export function setPlate(doc,name,v,pair=null){
  fillPlate(p,v,at?touches(e,at):'porous_contact' in p);return out;}
 export function setScreen(doc,name,v){const out=copy(doc),s=entryOf(out).e.acoustic_screens?.[name];if(!s)fail(`No screen ${name}.`);fillScreen(s,v);return out;}
 /** Add what the form names at the place it names; the form left as it opens changes nothing. */
-export function addLayer(doc,v){
+export function addLayer(doc,v,layout=null){
  if(!v.what)return copy(doc);
  const out=copy(doc),{e}=entryOf(out);
  if(v.what==='plate'){const pair=v.place?JSON.parse(v.place).between:null,p={};fillPlate(p,v,touches(e,pair));(e.perforated_plates??=({}))[takePlace(out,v.place,'plate')]=p;}
  else if(v.what==='screen'){const s={};fillScreen(s,v);(e.acoustic_screens??=({}))[takePlace(out,v.place,'screen')]=s;}
+ else if(v.what==='absorber')addAbsorber(out,v,layout);
  else fail('Choose what to add.');
  return out;
 }
-/** Take a plate or a screen out of the entry; its boundary selection stays in the geometry. */
-export function removeLayer(doc,key,name){
- const out=copy(doc),{e}=entryOf(out);if(!['perforated_plates','acoustic_screens'].includes(key)||!e[key]?.[name])fail(`No ${name} in ${key}.`);
+/** Take an absorber, a plate or a screen out of the entry. A boundary selection stays in the geometry; the region of an
+ * absorber holds the gas again, and its material stays, since another region may use it. */
+export function removeLayer(doc,key,name,layout=null){
+ const out=copy(doc),{e}=entryOf(out);if(!['perforated_plates','acoustic_screens','porous_regions'].includes(key)||!e[key]?.[name])fail(`No ${name} in ${key}.`);
+ if(key==='porous_regions'){if(e[key][name].frame==='moving')dropMounting(out,e,name,layout);
+  for(const f of component(out).features??[])if(f.name===name)f.material=gasName(out);}
  delete e[key][name];if(!Object.keys(e[key]).length)delete e[key];return out;}
 
 /** The tree row a document path names. */
@@ -317,6 +382,9 @@ export function rowOfPath(doc,path){
   if(key==='slip_walls'||key==='adiabatic_walls')return 'walls';
   if(key==='transmission')return 'transmission';
   if(key==='absorption')return 'absorption';
+  // a mounting or a film belongs to the moving frame it touches; a refusal of the whole mounting to the first
+  if(key==='frame_mounting'||key==='bonded_sheets'){const {e}=entryOf(doc),pair=key==='bonded_sheets'&&tag?pairOf(doc,tag,null):null;
+   const region=porousOf(e).find(r=>e.porous_regions[r].frame==='moving'&&(!pair||pair.includes(r)));return region?`porous.${region}`:'type';}
   if(key==='porous_regions'&&tag&&have(`porous.${tag}`))return `porous.${tag}`;
   if(key==='perforated_plates'&&tag&&have(`plate.${tag}`))return `plate.${tag}`;
   if(key==='acoustic_screens'&&tag&&have(`screen.${tag}`))return `screen.${tag}`;
@@ -349,15 +417,16 @@ export function settingsOf(doc,selection,h){
  if(selection.startsWith('screen.')){const name=selection.slice(7),s=e.acoustic_screens?.[name];if(!s)return '';
   return liesNote(pairOf(doc,name,h.layout?.()),h)+h.form(`data-ac-screen="${h.esc(name)}"`,`${W.screen}: ${name}`,screenFields(s,h))+acceptedNote(s,h)+h.refusedAt(selection)+removeHtml('acoustic_screens',name,h);}
  const row=rows(doc).find(r=>r[0]===selection);if(!row)return '';
+ if(selection.startsWith('porous.')){const region=selection.slice(7),p=e.porous_regions[region],m=regionMaterial(doc,region),layout=h.layout?.()??null;
+  return h.form(`data-ac-porous="${h.esc(region)}" data-ac-layout="${h.esc(JSON.stringify(layout))}"`,`${W.porous}: ${region}`,absorberFields(doc,region,p,doc.materials?.[m]??{},h))+
+   `<p class="note">${h.esc(W.sources)}</p>`+acceptedNote(p,h)+h.refusedAt(selection)+removeHtml('porous_regions',region,h,words('remove_absorber',{name:region,material:m}),layout);}
  let html='';
- if(selection.startsWith('porous.')){const region=selection.slice(7),p=e.porous_regions[region];
-  html+=h.form(`data-ac-porous="${h.esc(region)}"`,`${W.porous}: ${region}`,h.select('model',W.model,MODELS.map(m=>[m,W[m]]),p.model)+h.input('gas',W.porous_gas,p.gas??''))+acceptedNote(p,h);}
  if(row[3].length)html+=h.form(`data-ac-row="${h.esc(selection)}"`,row[1],row[3].map(f=>h.input(f.label,labelOf(h,f),textOf(getAt(holder(copy(doc),f),f.path))??'')).join(''));
  return html+h.refusedAt(selection);
 }
 const liesNote=(pair,h)=>pair?`<p class="note">${h.esc(words('lies',{where:pairText(pair)}))}</p>`:'';
 /** Remove, behind one line that says what goes. A button, not a form: Apply never removes. */
-const removeHtml=(key,name,h)=>h.more(`${W.remove}…`,`<p class="note">${h.esc(words('remove_layer',{name}))}</p><button type="button" data-ac-remove="${h.esc(key)}" data-ac-name="${h.esc(name)}">${h.esc(`${W.remove} ${name}`)}</button>`);
+const removeHtml=(key,name,h,says=words('remove_layer',{name}),layout=null)=>h.more(`${W.remove}…`,`<p class="note">${h.esc(says)}</p><button type="button" data-ac-remove="${h.esc(key)}" data-ac-name="${h.esc(name)}"${layout?` data-ac-layout="${h.esc(JSON.stringify(layout))}"`:''}>${h.esc(`${W.remove} ${name}`)}</button>`);
 const quantityInput=(h,key,label,value)=>h.input(key,labelOf(h,{label,quantity:key}),textOf(value)??'','',rangeText(key));
 const bareInput=(h,key,value)=>h.input(key,W[key],textOf(value)??'','',rangeText(key));
 const choose=list=>[['',`— ${W.choose} —`],...list.map(k=>[k,W[k]])];
@@ -374,15 +443,38 @@ function plateFields(p,h,{contact=null}={}){
 }
 const screenFields=(s,h)=>h.input('specific_acoustic_impedance',labelOf(h,{label:W.screen_impedance,quantity:'specific_acoustic_impedance'}),textOf(s.specific_acoustic_impedance)??'','',words('above',{v:0}))+
  quantityInput(h,'surface_mass_density',W.surface_mass_density,s.surface_mass_density)+`<p class="note">${h.esc(W.screen_kinds)}</p>`;
-/** The one form that adds a plate or a screen: what, where, then only the fields of that thing. */
+/** An absorber's fields: what each choice needs. `region` null: an absorber to be added, whose region is a choice too. */
+function absorberFields(doc,region,p,record,h){
+ const now={model:p.model??'',frame:p.model?frameOf(p,record):''},jca={model:[JCA]},planar=component(doc).dimension!=='axisymmetric';
+ const field=k=>k==='poisson_ratio'?h.input(k,W[k],textOf(record[k])??'','',`${words('at_least',{v:0})}, ${words('at_most',{v:LARGEST_POISSON})}`):
+  BARE.includes(k)?bareInput(h,k,record[k]):quantityInput(h,k,W[k],record[k]);
+ const optional='static_thermal_permeability',open=record[optional]!==undefined||String(h.refusal?.()?.path??'').endsWith(`.${optional}`);
+ return h.select('model',W.model,p.model?MODELS.map(m=>[m,W[m]]):choose(MODELS),now.model)+h.input('gas',W.porous_gas,p.gas??'')+field('airflow_resistivity')+
+  h.when(jca,now,()=>PORES.map(field).join('')+h.select('frame',W.frame,(p.model?[]:[['',`— ${W.choose} —`]]).concat(FRAMES.filter(f=>f!=='moving'||planar||p.frame===f).map(f=>[f,W[f]])),now.frame))+
+  h.when({...jca,frame:['limp','moving']},now,()=>field('frame_mass_density'))+
+  h.when({...jca,frame:['moving']},now,()=>STIFFNESS.map(field).join(''))+
+  (region?[region]:gasRegions(doc)).map(r=>h.when({...jca,frame:['moving'],...(region?{}:{region:[r]})},now,()=>mountingFields(doc,r,h))).join('')+
+  h.when(jca,now,()=>h.more(words('more_fields',{n:1}),()=>field(optional),open));
+}
+/** One line per wall the frame touches, and one per face that can carry a film. */
+function mountingFields(doc,region,h){
+ const {e}=entryOf(doc),layout=h.layout?.()??null;if(!layout)return `<p class="note">${h.esc(W.no_walls)}</p>`;
+ return (layout.walls[region]??[]).map(name=>h.select(wallField(region,name),words('wall',{name}),choose(MOUNTINGS),e.frame_mounting?.[name]??'')).join('')+
+  facesOf(doc,region,layout).map(p=>h.input(filmField(region,p),`${words('film',{where:placeText(p)})}${menuOf('surface_mass_density')?` (${menuOf('surface_mass_density').join(', ')})`:''}`,
+   textOf(e.bonded_sheets?.[p.held?.[1]]?.surface_mass_density)??'','',rangeText('surface_mass_density'))).join('');
+}
+/** The one form that adds an absorber, a plate or a screen: what, where, then only the fields of that thing. */
 function addForm(doc,h){
  const {e}=entryOf(doc),free=freePlaces(doc,h.layout?.()),value=p=>JSON.stringify({between:p.between,selection:p.selection});
- if(!free.length)return `<p class="note" data-ac-no-place>${h.esc(W.no_place)}</p>`+h.refusedAt('add_layer');
+ const regions=gasRegions(doc),what=[...(regions.length?['absorber']:[]),...(free.length?['plate','screen']:[])];
+ const none=(regions.length?'':`<p class="note" data-ac-no-region>${h.esc(W.no_region)}</p>`)+(free.length?'':`<p class="note" data-ac-no-place>${h.esc(W.no_place)}</p>`);
+ if(!what.length)return none+h.refusedAt('add_layer');
  const now={what:''},onAbsorber=free.filter(p=>touches(e,p.between)).map(value);
- return h.form('data-ac-add-layer',W.add_layer,h.select('what',W.what,choose(['plate','screen']),'')+
+ return h.form(`data-ac-add-layer data-ac-layout="${h.esc(JSON.stringify(h.layout?.()??null))}"`,W.add_layer,h.select('what',W.what,choose(what),'')+
+  (regions.length?h.when({what:['absorber']},now,()=>h.select('region',W.region,[['',`— ${W.choose} —`],...regions.map(r=>[r,r])],'')+absorberFields(doc,null,{gas:gasName(doc)},{},h)+`<p class="note">${h.esc(W.sources)}</p>`):'')+
   h.when({what:['plate','screen']},now,()=>h.select('place',W.place,[['',`— ${W.choose} —`],...free.map(p=>[value(p),placeText(p)])],''))+
   h.when({what:['plate']},now,()=>plateFields({},h,{contact:onAbsorber.length?{place:onAbsorber}:null}))+
-  h.when({what:['screen']},now,()=>screenFields({},h)))+h.refusedAt('add_layer');
+  h.when({what:['screen']},now,()=>screenFields({},h)))+none+h.refusedAt('add_layer');
 }
 const acceptedNote=(o,h)=>o?.accept&&Object.keys(o.accept).length?`<p class="note" data-ac-accepted>${h.esc(words('accepted',{codes:Object.entries(o.accept).map(([c,r])=>`${c} (${r})`).join('; ')}))}</p>`:'';
 /** Bind the settings forms: edit(fn, announce) applies a setter (its refusal is shown, the document unchanged). */
@@ -397,9 +489,10 @@ export function bindSettingsOf(host,edit){
  on('[data-ac-absorption]',(x,f,d)=>setAbsorption(x,d.get('at')));
  on('[data-ac-plate]',(x,f,d)=>setPlate(x,f.dataset.acPlate,Object.fromEntries([...d.entries()]),f.dataset.acPair?JSON.parse(f.dataset.acPair):null));
  on('[data-ac-screen]',(x,f,d)=>setScreen(x,f.dataset.acScreen,Object.fromEntries([...d.entries()])));
- on('[data-ac-add-layer]',(x,f,d)=>addLayer(x,Object.fromEntries([...d.entries()])));
- host.querySelectorAll('[data-ac-remove]').forEach(b=>b.onclick=()=>edit(x=>removeLayer(x,b.dataset.acRemove,b.dataset.acName)));
- on('[data-ac-porous]',(x,f,d)=>setPorousModel(x,f.dataset.acPorous,d.get('model'),d.get('gas')));
+ const layoutOf=f=>JSON.parse(f.dataset.acLayout||'null');
+ on('[data-ac-add-layer]',(x,f,d)=>addLayer(x,Object.fromEntries([...d.entries()]),layoutOf(f)));
+ host.querySelectorAll('[data-ac-remove]').forEach(b=>b.onclick=()=>edit(x=>removeLayer(x,b.dataset.acRemove,b.dataset.acName,layoutOf(b))));
+ on('[data-ac-porous]',(x,f,d)=>setAbsorber(x,f.dataset.acPorous,Object.fromEntries([...d.entries()]),layoutOf(f)));
 }
 export const checkLines=()=>[];
 

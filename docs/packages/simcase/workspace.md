@@ -2908,18 +2908,29 @@ foam layer on a rigid wall (its absorption coefficient).
 - **Edit.** The tree lists the gas's values, the ambient temperature, the frequencies (a comma-separated list in one
   unit), one row per boundary that a condition names (its condition, prescribed pressure, outward normal velocity or
   specific impedance, and its value), a row that puts a condition on another boundary, the slip walls, the
-  transmission ends, the absorption boundary, each porous region (its model, its gas and its material's parameters for
-  that model) and the element size. Each field's label lists the reader's units, and the check route answers each
-  edit at its row; a field left as it is keeps the document's own text, so Apply without an edit changes nothing. A
-  warning acknowledged in the document (`accept` on a porous region or on `absorption`) is listed with its reason.
+  transmission ends, the absorption boundary, the absorbers, plates and screens (below) and the element size. Each
+  field's label lists the reader's units, and the check route answers each edit at its row; a field left as it is
+  keeps the document's own text, so Apply without an edit changes nothing. A warning acknowledged in the document
+  (`accept` on a porous region or on `absorption`) is listed with its reason.
+- **Absorbers.** One row per [porous region](acoustics_porous_regions.md). The form asks for the model, the gas in the
+  pores and that model's values, then what the frame does. *Stands still* needs nothing more. *Drifts with the air*
+  needs the frame's density. *Moves and has stiffness* (planar documents) needs also its Young's modulus, Poisson's
+  ratio and loss factor, and one answer per wall the frame touches: *glued* or *slides*; a film glued to its face is
+  optional. The page knows the walls from the geometry. The one optional value of the pores is behind **More**, which
+  is open when it holds a value or a refusal. A frame that stops moving takes its wall answers and its films with it;
+  the material keeps the frame's values, and the run notes them as unused. No values are filled in: the form names two
+  published sources to look at.
 - **Perforated plates and screens.** One row per [plate](acoustics_perforated_plates.md) and per
-  [screen](acoustic_screens.md), its values in one line. **Add a plate or a screen** asks what, then where, then only what
-  that thing needs. The places are the boundaries between two regions with nothing on them yet; the page names the chosen
-  one in the geometry's `selections` when it has no name, the only thing it writes into the geometry. It draws nothing:
-  without two regions there is no place, and the form says so. A plate's form follows its choices (the open share or the
-  hole spacing; computed edges or given factors; whether it touches an absorber, asked only beside one). Nothing is
-  chosen for you, and beside each field stand the values it can have. **Remove…** opens a line that says what goes, with
-  the button that does it; the boundary keeps its name. There is no undo.
+  [screen](acoustic_screens.md), its values in one line.
+- **Add an absorber, a plate or a screen** asks what, then where, then only what that thing needs. An absorber goes
+  into a region that is drawn and holds the gas; the page writes a new material for it and gives it to the region. The
+  places of a plate or a screen are the boundaries between two regions with nothing on them yet; the page names the
+  chosen one in the geometry's `selections` when it has no name. Beyond these two the page writes nothing into the
+  geometry, and it draws nothing: without two regions there is no place, and the form says so. A plate's form follows
+  its choices (the open share or the hole spacing; computed edges or given factors; whether it touches an absorber,
+  asked only beside one). Nothing is chosen for you, and beside each field stand the values it can have. **Remove…**
+  opens a line that says what goes, with the button that does it: the boundary keeps its name, and an absorber's
+  region holds the gas again while its material stays. There is no undo.
 - **The frequencies.** The slider steps through them ("f = 500 Hz (frequency 2 of 4)"); the colour range is over all
   frequencies by default, or at this one. When the fields of every frequency do not fit in the record, they are kept at
   evenly spaced frequencies ("fields kept at n of m frequencies"); the slider still steps through every frequency, and
@@ -2963,7 +2974,8 @@ foam layer on a rigid wall (its absorption coefficient).
 Checks: `tests/simcase/test_studio_physics2d_acoustics.py`, `tests/simcase/test_studio_acoustic_layers.py`,
 `tests/simcase/test_acoustics_thermoviscous2d_exports.py`,
 the shell's node tests and `tools/studio_browser/physics2d_acoustics_browser.mjs` (the lined duct, the absorption graph,
-a second drive refused at its row and a late answer, at 1440 and 390 pixels wide).
+a second drive refused at its row, a late answer and a moving foam with a film built by clicks, at 1440 and 390 pixels
+wide).
 
 ### Species transport on the 2D page
 
