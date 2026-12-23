@@ -52,10 +52,13 @@ TYPES = (DARCY, TRANSIENT, BIOT)
 MAX_TRIANGLES = 100_000
 #: seconds per triangle to mesh and solve (one thread; fitted on the sheet pile at 0.5, 0.2 and 0.15 m)
 SECONDS_PER_TRIANGLE = {1: 5e-5, 2: 1.4e-4}
-#: a transient run's seconds per triangle and time step (one thread; the drained layer at 2 x 32 to 12 x 192, 400 steps)
-SECONDS_PER_TRIANGLE_STEP = {1: 3e-6, 2: 1.5e-5}
-#: a poroelastic run's (Taylor–Hood) seconds per triangle and time step, one thread (Terzaghi's column refined)
-SECONDS_PER_TRIANGLE_STEP_BIOT = 4e-5
+#: a run in time: seconds per time step, a part per step and a part per triangle and step (one thread; fitted
+#: 2026-12-23 on the drained layer at 128 and 512 triangles, 400 steps, 0.83 and 1.22 s), after the first solve; the
+#: element order scales the part per triangle as the steady solve does
+SECONDS_PER_STEP, SECONDS_PER_TRIANGLE_STEP = 1.8e-3, {1: 2.5e-6, 2: 7e-6}
+#: a poroelastic run's (Taylor–Hood) seconds per time step and per triangle and step, one thread (fitted 2026-12-23
+#: on Terzaghi's column at 64 and 256 triangles, 208 steps, 1.74 and 3.78 s)
+SECONDS_PER_STEP_BIOT, SECONDS_PER_TRIANGLE_STEP_BIOT = 5.1e-3, 5.1e-5
 
 
 def read(doc: dict) -> Document:
@@ -106,12 +109,13 @@ def check_extra(document) -> dict:
         times = document.si["study"]["time"]
         steps = len(times["values"] if isinstance(times, dict) else times) - 1
         return {"estimated_triangles": estimated,
-                "estimated_seconds": SECONDS_PER_TRIANGLE_STEP_BIOT * estimated * max(steps, 1)}
+                "estimated_seconds": (SECONDS_PER_STEP_BIOT + SECONDS_PER_TRIANGLE_STEP_BIOT * estimated) * max(steps, 1)}
     if entry["type"] == TRANSIENT:
         times = document.si["study"]["time"]
         steps = len(times["values"] if isinstance(times, dict) else times) - 1
         return {"estimated_triangles": estimated,
-                "estimated_seconds": SECONDS_PER_TRIANGLE_STEP[order] * estimated * max(steps, 1)}
+                "estimated_seconds": SECONDS_PER_TRIANGLE[order] * estimated +
+                (SECONDS_PER_STEP + SECONDS_PER_TRIANGLE_STEP[order] * estimated) * max(steps, 1)}
     return {"estimated_triangles": estimated, "estimated_seconds": SECONDS_PER_TRIANGLE[order] * estimated}
 
 

@@ -57,8 +57,9 @@ TYPES = ("flow.stokes2d", "flow.navier_stokes2d", TRANSIENT)
 MAX_TRIANGLES = 40_000
 #: the most instants whose fields a transient record keeps (the Darcy adapter's rule)
 MAX_FIELD_INSTANTS = 101
-#: a transient run's seconds per triangle and time step, one thread (fitted on the start-up channel; an estimate)
-SECONDS_PER_TRIANGLE_STEP = 2.0e-5
+#: a transient run's seconds per triangle and time step, one thread (fitted 2026-12-23 on the start-up channel at 382
+#: and 1,472 triangles, 100 steps, 5.6 and 22 s; an estimate)
+SECONDS_PER_TRIANGLE_STEP = 1.45e-4
 GAUSS = ((0.5 - math.sqrt(15) / 10, 5 / 18), (0.5, 8 / 18), (0.5 + math.sqrt(15) / 10, 5 / 18))
 
 

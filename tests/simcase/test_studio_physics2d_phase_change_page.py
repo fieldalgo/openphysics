@@ -30,7 +30,7 @@ import pytest
 from fastapi.testclient import TestClient
 from scipy.optimize import brentq
 from simcase import Document, run
-from simcase.studio import physics2d_phase_change as pc2
+from simcase.studio import physics2d_phase_change as pc2, physics2d_runs
 from simcase.studio.server import app
 from studio_physics2d_cases import f32, f64, u32
 from test_studio_physics2d_phase_change import (
@@ -198,14 +198,15 @@ def test_pc8_a_front_and_none(client):
 
 def test_the_estimate_is_a_range_and_its_slow_end_asks(client):
     got = client.post("/api/physics2d/check", json={"doc": square()}).json()
-    low, high = pc2.SECONDS_PER_TRIANGLE_STEP
+    (a_low, a_high), (b_low, b_high) = pc2.SECONDS_PER_STEP, pc2.SECONDS_PER_TRIANGLE_STEP
     assert got["estimated_triangles"] == 800
-    assert got["estimated_seconds_low"] == pytest.approx(low * 800 * 100)
-    assert got["estimated_seconds"] == pytest.approx(high * 800 * 100)
+    # (per step + per triangle and step) x steps, and the child's own seconds (physics2d_runs.CHILD_SECONDS)
+    assert got["estimated_seconds_low"] == pytest.approx((a_low + b_low * 800) * 100 + physics2d_runs.CHILD_SECONDS)
+    assert got["estimated_seconds"] == pytest.approx((a_high + b_high * 800) * 100 + physics2d_runs.CHILD_SECONDS)
     assert node({"action": "lines", "checked": got}) == [
-        "Estimated solve time: 0.16 to 1.6 s (an estimate from runs with one thread on one machine; the Newton iterations "
+        "Estimated solve time: 0.34 to 1.1 s (an estimate from runs with one thread on one machine; the Newton iterations "
         "per step vary with the front)."]
-    big = client.post("/api/physics2d/check", json={"doc": square(100, 400, 1800.0)}).json()
+    big = client.post("/api/physics2d/check", json={"doc": square(100, 800, 1800.0)}).json()
     assert big["estimated_seconds"] > 120 >= big["estimated_seconds_low"]
 
 

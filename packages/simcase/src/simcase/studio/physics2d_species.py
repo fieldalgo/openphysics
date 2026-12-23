@@ -55,13 +55,14 @@ TYPES = (KIND,)
 MAX_TRIANGLES = 40_000
 #: the most instants whose fields a record in time keeps (the Darcy adapter's rule)
 MAX_FIELD_INSTANTS = 101
-#: seconds per triangle to mesh and solve, one thread (fitted 2026-12-23: the tube at 1,882 to 30,432 triangles
-#: 1.2e-4 to 1.6e-4; the channel with its Stokes flow at 6,863 and 15,226 triangles 6.4e-4 and 8.7e-4)
-SECONDS_PER_TRIANGLE = 2e-4
-SECONDS_PER_TRIANGLE_FLOW = 1e-3
+#: seconds to mesh and solve, one thread, SECONDS_FACTOR * triangles ** SECONDS_POWER (fitted 2026-12-23: the tube at
+#: 1,882, 7,566 and 30,432 triangles, 0.19, 0.45 and about 4.9 s; the channel with its Stokes flow at 2,332, 6,863,
+#: 9,750 and 15,226 triangles, 0.74, about 4.4, 6.5 and about 13 s)
+SECONDS_FACTOR, SECONDS_POWER = 2.5e-6, 1.4
+SECONDS_FACTOR_FLOW, SECONDS_POWER_FLOW = 6.5e-6, 1.5
 #: a run in time: seconds per triangle and TR-BDF2 step, one thread (fitted 2026-12-23: the filling tube at 324 and
-#: 1,882 triangles 1.1e-4 and 5.9e-5, the channel with its flow 1.1e-4); the fast end takes one step per study interval
-SECONDS_PER_TRIANGLE_STEP = 6e-5
+#: 1,882 triangles 8.1e-5 and 5.9e-5, the channel with its flow 1.1e-4); the fast end takes one step per study interval
+SECONDS_PER_TRIANGLE_STEP = 8e-5
 FIELD_UNIT = "mol/m³"
 SEP = " · "
 #: the shell's progress channel: ``solve`` takes ``progress`` and ``end_time`` gives the run's end
@@ -126,8 +127,9 @@ def check_extra(document) -> dict:
                 "estimated_seconds": SECONDS_PER_TRIANGLE_STEP * estimated * intervals,
                 "estimate_basis": "fast_end", "study_intervals": intervals,
                 "time_stepping": _entry(document).get("time_stepping", "adaptive")}
-    rate = SECONDS_PER_TRIANGLE_FLOW if "flow" in _entry(document) else SECONDS_PER_TRIANGLE
-    return {"estimated_triangles": estimated, "estimated_seconds": rate * estimated}
+    factor, power = ((SECONDS_FACTOR_FLOW, SECONDS_POWER_FLOW) if "flow" in _entry(document) else
+                     (SECONDS_FACTOR, SECONDS_POWER))
+    return {"estimated_triangles": estimated, "estimated_seconds": factor * float(estimated) ** power}
 
 
 def kept_instants(count) -> list:
