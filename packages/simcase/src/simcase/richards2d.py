@@ -1374,9 +1374,36 @@ def check_resolution(result):
               "steps")
 
 
+def richards2d_mesh(doc):
+    """``(mesh in metres, {region: material} or None, seconds)``: the mesh ``run`` solves on, checked as ``run`` checks
+    it after meshing (an overhang under rain, a start with nowhere for water to go, the size of the fields). ``doc`` is
+    a Document or its dict; with ``solve_richards2d`` it is the split route of ``run``, so that a caller (Studio's 2D
+    page) can bound the mesh before solving."""
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    mesh, region_materials, seconds = build_mesh(doc)
+    check_after_meshing(doc, mesh)
+    return mesh, region_materials, seconds
+
+
+def solve_richards2d(doc, meshed, verbose=False):
+    """Solve a document on ``meshed`` = ``richards2d_mesh(doc)``: what ``run`` returns on the same mesh (equal arrays,
+    and the summary equal but for the timing), the resolution check's second solve included."""
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    mesh, region_materials, mesh_seconds = meshed
+    return _finish(doc, mesh, region_materials, mesh_seconds, verbose)
+
+
 def run(doc, verbose=True):
     doc.validate()
     mesh, region_materials, mesh_seconds = build_mesh(doc)
+    return _finish(doc, mesh, region_materials, mesh_seconds, verbose)
+
+
+def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
     start = time.perf_counter()
     solved, kwargs = solve(doc, mesh, region_materials)
     result = Richards2DRunResult(doc, mesh, region_materials, kwargs, solved,
