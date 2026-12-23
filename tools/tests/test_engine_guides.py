@@ -106,3 +106,9 @@ def test_beam_pull_in(tmp_path):
     (values,) = quick("beam_pull_in", tmp_path)
     assert values["pull_in_voltage"] == pytest.approx(135.5, rel=0.01)  # the finest mesh of the guide
     assert values["usable_voltage"] == pytest.approx(values["pull_in_voltage"], rel=1e-9)
+
+
+def test_graded_rod_lens(tmp_path):
+    (values,) = quick("graded_rod_lens", tmp_path)
+    assert values["lost"] == 0
+    assert values["largest_error"] < 5e-6  # m, of a focus 0.6 to 0.8 mm behind the rod

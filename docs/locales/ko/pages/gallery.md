@@ -90,6 +90,7 @@ PNG 하나를 씁니다.
 | [첫 하중 진동 해석: 음이 바뀌는 띠](packages/galerkin/prestressed_modes3d_tutorial.md) | [`heated_strip_modes.py`](../../../../examples/galerkin/heated_strip_modes.py) | 데운 정도에 따른 띠의 첫 진동수와 그 제곱 |
 | [첫 회전체 진동 해석: 날개는 언제 공진할까?](packages/galerkin/rotating_modes3d_tutorial.md) | [`spinning_blade.py`](../../../../examples/galerkin/spinning_blade.py) | 날개의 캠벨 선도와 속도에 따른 첫 진동수 |
 | [첫 정전 구동 해석: 전압에 끌려 내려앉는 보](packages/galerkin/electrostatic_actuation_tutorial.md) | [`beam_pull_in.py`](../../../../examples/galerkin/beam_pull_in.py) | 풀인 순간의 보와 전압에 따른 처짐 |
+| [첫 광선 추적: 빛을 모으는 평평한 막대](packages/galerkin/ray_tracing_tutorial.md) | [`graded_rod_lens.py`](../../../../examples/galerkin/graded_rod_lens.py) | 굴절률이 변하는 막대 속의 광선과 높이에 따른 초점 |
 
 ## 한계
 
