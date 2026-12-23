@@ -1519,15 +1519,13 @@ class LayerStack:
 
     ``levels`` are the z levels in pm (exact cumulative sums), ``table`` maps each
     footprint region to the cell name of every layer (or None for void), and
-    ``materials`` maps each cell name to its material. ``background`` tells whether a part of the
-    height that the layers leave is filled by the component's background (the cell ``background``).
+    ``materials`` maps each cell name to its material.
     """
 
     footprint: str | None
     levels: list[int]
     table: dict
     materials: dict
-    background: bool = False
 
     def table_for(self, region_names) -> dict:
         """The ``extrude`` table for a footprint mesh with these region names.
@@ -1618,4 +1616,4 @@ def layer_stack(model: GeometryModel, component: str | None = None) -> LayerStac
             else:
                 mapped = (lay["map"] or {}).get(r, (own[r], None))
                 table[r].append(cell(*mapped))
-    return LayerStack(fp_name, levels, table, materials, bool(below or above))
+    return LayerStack(fp_name, levels, table, materials)
