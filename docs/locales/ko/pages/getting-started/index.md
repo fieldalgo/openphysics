@@ -26,6 +26,7 @@
 - [과도 열전도 튜토리얼: 입력 에너지는 어디에 저장될까?](../packages/galerkin/transient_tutorial.md)
 - [온도 의존 Joule 튜토리얼: 되먹임과 수렴](../packages/galerkin/temperature_joule_tutorial.md)
 - [튜토리얼: STEP 파일에서 브래킷의 응력까지](../packages/galerkin/step_stress_tutorial.md)
+- [튜토리얼: 셀 하나의 유효 물성과 층판 이론 비교](../packages/galerkin/unit_cell_tutorial.md)
 
 - [첫 냉각 해석: 공기 채널 속의 칩](../packages/galerkin/conjugate_heat_tutorial.md)
 - [첫 유도 가열 해석: 코일 속의 금속 봉](../packages/galerkin/induction_heating_tutorial.md)
