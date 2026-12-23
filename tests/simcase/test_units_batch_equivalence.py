@@ -859,8 +859,8 @@ if (HARNESS / "compare.py").is_file():
     #: 145 until the response spectrum, random vibration and fatigue ones,
     #: 148 until the three homogenization ones,
     #: 151 until the 2D topology optimization one,
-    #: 152 until the four thermoelectric ones
-    PHASE3_CORPUS_SIZE = 156
+    #: 152 until the four thermoelectric ones and the delamination one
+    PHASE3_CORPUS_SIZE = 157
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
