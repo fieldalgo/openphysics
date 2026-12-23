@@ -35,9 +35,22 @@ def test_a_pad_below_ten_yield_strains(kind):
         [found] = locking(pad(kind, squeeze))
         assert found.path == "physics.p.element_order" and "Use element_order 2" in found.message
         assert "exceed 10 yield strains" not in found.message
+    summary = run(Document.from_dict(pad(kind, .03)), verbose=False).summary()["p1_locking"]
+    assert summary["checked"] is True and .6 < summary["estimated_ratio"] < .9 and summary["acknowledged"] is None
     assert not locking(pad(kind, .003))
     [found] = locking(pad(kind, .02, accept={"W-P1-LOCKING": "a first look"}))
     assert found.acknowledged == "a first look"
+
+
+@pytest.mark.parametrize("kind", [SMALL, FINITE])
+def test_a_check_not_made_is_said_in_the_message_and_the_summary(kind, monkeypatch):
+    from galerkin import plastic_locking
+    monkeypatch.setattr(plastic_locking, "UNKNOWNS", 100)
+    result = run(Document.from_dict(pad(kind, .02)), verbose=False)
+    [found] = [d for d in result.doc.diagnostics if d.code == "W-P1-LOCKING"]
+    assert "with more than 100 unknowns this was not checked" in found.message
+    summary = result.summary()["p1_locking"]
+    assert summary["checked"] is False and summary["largest_checked"] == 100 and summary["unknowns"] > 100
 
 
 def test_the_bar_cycle_is_silent():
