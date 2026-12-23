@@ -70,6 +70,33 @@ A run with such voltages still succeeds, because the limit is the answer. `--str
   change of the voltage: 2 at small voltages, 2.2 at half the pull-in voltage of a column, 26 at 0.999 of it. Errors of the
   mesh, the gap and the material grow likewise. Above 10 the run warns, `W-ACTUATION-NEAR-LIMIT`.
 
+## Natural frequencies
+
+With `mode_count` in the physics entry and `mass_density` in the solid's material, the run also gives the frequencies of small
+undamped vibration at each stable voltage:
+
+```json
+"materials": {"silicon": {"youngs_modulus": "169 GPa", "poisson_ratio": 0.22, "mass_density": "2329 kg/m^3"}},
+"physics": {"actuator": {"type": "em.electrostatic_actuation2d", "mode_count": 3, "...": "as above"}}
+```
+
+The summary gains `vibration` (`unbiased_natural_frequencies` at zero voltage and what the numbers mean) and, per voltage,
+`natural_frequencies`, `frequency_over_unbiased` (first mode, f/f₀), `unresolved_fraction` and `frequency_status`:
+
+| `frequency_status` | Meaning |
+|---|---|
+| `computed` | numbers |
+| `mesh_unstable` | null: the solid is stable, but the voltage is above `limit_of_all_mesh_motions`, where single elements have given way and the lowest modes would be errors of the mesh. `W-ACTUATION-MESH-MODES`; the static values are still given |
+| `no_stable_equilibrium`, `beyond_the_end_of_the_curve` | null, as for the other values |
+
+`W-ACTUATION-MESH-MODES` also names a computed mode that moves single elements (`unresolved_fraction` above 0.1).
+
+- The source holds the voltage. At a fixed charge the frequencies differ; they are not computed.
+- The frequency need not fall with the voltage: stretching stiffens a clamped beam. See
+  [natural frequencies](../galerkin/electrostatic_actuation.md#natural-frequencies).
+- No damping and no dynamic pull-in: a voltage applied at once can pull the electrode in below `usable_limit`.
+- For slender beams rounding limits the frequency, see the engine's page.
+
 ## Input
 
 - **Geometry**: one version 1 `2d` component. Every region with a material belongs to the solid or to the gap; a void
@@ -84,6 +111,7 @@ A run with such voltages still succeeds, because the limit is the answer. `--str
   walls are insulated and stay in place (`I-DEFAULT-BOUNDARY`).
 - **`prescribed_electric_potential`** (optional): one voltage or `{"unit": "V", "values": [..]}`, >= 0, increasing.
 - **`maximum_travel`** (0.6): the curve ends when the surface has moved this fraction of the gap.
+- **`mode_count`** (optional): 1 to 20 natural frequencies; the solid then needs `mass_density`.
 
 Refused by name: mechanical loads, free charge, `plane` (always plane strain), an axisymmetric component, a moved support,
 a study other than single, plots. Studio does not open these documents.
@@ -93,6 +121,8 @@ a study other than single, plots. Studio does not open these documents.
 `fields.npz` (`field_layout` `em-electrostatic-actuation2d-p2-v1`): the mesh; `electric_potential` (K,) and `displacement`
 (K, N, 2) of the stable voltages at the mesh nodes (in the gap, the motion of the mesh); and the curve, `curve_electric_potential`,
 `curve_travel`, `curve_charge_per_depth`, `curve_electric_force_per_depth`, `curve_unstable_modes`, `curve_stable`.
+With `mode_count` also `unbiased_natural_frequency` (m,), `mode_electric_potential` (J,), `natural_frequency` (J, m) and `mode_shape` (J, m, N, 2) of
+the computed voltages, with unit generalized mass per metre of depth, zero in the gap.
 
 The electric force is minus the reaction of the supports, so a sharp edge of the electrode does not spoil it.
 
@@ -114,6 +144,23 @@ Registered before the code, except that D3's error had been seen in a probe; `te
 | D10, save, read back, refuse a second save | as registered | as registered | met |
 | D11, seven injected faults | each caught | each caught | met |
 | D12, the note on coarse meshes, also without ripples | below 8 layers in the gap, not above; after a review also below 4 in the solid or with long elements at the surface | as registered | met |
+
+Natural frequencies, registered before the code, `tests/simcase/test_em_electrostatic_actuation2d_modes.py`. *Known*: chosen knowing a probe.
+
+| Check | Registered | Measured | Verdict |
+|---|---|---|---|
+| M1, a run and the engine called with the same arguments | the same bits | the same | met |
+| M2, beam h/L = 1/20, two elements through the thickness, (f/f₀)² against the beam equation, 0.25 to 0.99 of pull-in | 0.1 % *(known)* | 0.025 % | met |
+| M3, elastic column, (2πf)² against its equation at 0, 0.3, 0.5, 0.9 of pull-in | 1e-4 | 3e-8 | met |
+| M4, documents without `mode_count`: summary, log, arrays | the same as before, to the byte | the same (two examples) | met |
+| M5, voltages below the mesh's limit, between it and the usable one, above both | `computed`; `mesh_unstable`; `no_stable_equilibrium`; the run succeeds | as registered | met |
+| M6, no density, `mode_count` 0, 21, 1.5, more modes than motions | refused by code and path | as registered | met |
+| M7, nm, mm, m | 1e-9 | below 1e-9 | met |
+| M8, save and read back | the same values | the same | met |
+| M9, five faults | each caught | each caught, two after the tests were strengthened | met |
+| M10, new fast tests | ≤ 6 s | 10.5 s | **registered, not met** |
+
+M10: the curve is followed once for most checks and that alone takes 4 s; no change is planned.
 
 **D4.** The first version missed it: 0.851. The criterion was not changed; the cause was. The limit then counted all motions of the
 mesh, and the critical ones are as short as its elements, where the electric field is not resolved. The layer's width was not the
