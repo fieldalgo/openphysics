@@ -111,6 +111,35 @@ result = solve_j2_plasticity_3d(mesh, ..., traction={"inner": lambda p, n: -p0 *
                                 load_factors=factors)
 ```
 
+## Residuals that stall at rounding
+
+Displacements are stored to about 1e-16 of themselves, so the internal forces carry about `eps |K| |u|`. In a slender
+body that is more than the tolerance: on ten-node bars from a length/thickness of 200 on, the residual never reached
+1e-10 of the loads and right answers were refused. When the residual can no longer be reduced (no line-search fraction
+does, or three steps in a row fail to halve it), a step is now accepted if
+
+- the free residual norm is at most 16 eps times that of `|K| |u|`, so rounding explains it, and
+- the Newton correction still asked for is at most 1e-6 of the largest displacement and its strain at most 1e-4 of the
+  largest strain among similar elements.
+
+`stopping_correction_history` keeps the two numbers of such a step, `()` for a step that met the tolerance. The first
+estimates the error of the displacement. The rule is that of the [Chaboche](chaboche_plasticity3d.md),
+[Drucker–Prager](drucker_prager3d.md), [finite-strain](finite_strain_plasticity3d.md) and
+[hyperelastic](hyperelasticity3d.md) solvers too.
+
+Checked with three OpenBLAS kernels, in metres and millimetres, against a separate Newton iteration with 80-bit forces:
+
+| Registered | Result |
+|---|---|
+| Steel cantilevers of 200 to 1000 thicknesses, own weight and a deflection of 0.1 L, are solved | met: all 432 |
+| An answer accepted by the rule is within 1e-5 | met: at most 1.5e-6, near a collapse load; the Ogden and finite-strain answers had no separate reference |
+| An actual error above 1e-12 is at most 10 times the estimate | **registered, not met**: 8 answers, 1.5e-12 to 1.6e-11 off, had smaller estimates |
+| Loads up to and beyond the collapse load of a perfectly plastic bar and the buckling load of a column | met: every accepted step is an equilibrium; none is accepted beyond the collapse load of the mesh |
+| Forces with a random part of 1e-6 of the loads are refused | **registered, not met** in slender bars: refused at 20 thicknesses; at 300 and 1000 the rounding is larger than that part, and the accepted answers were at most 4e-8 off |
+| 577 solves of the existing tests | met: identical to the bit |
+
+At 3000 thicknesses some of these loads are solved and some refused, depending on the unit and the processor.
+
 ## Results
 
 `J2Plasticity3DResult` (`.units` gives each unit):
