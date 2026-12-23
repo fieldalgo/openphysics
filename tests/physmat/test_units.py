@@ -2220,7 +2220,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.thermoelectric3d takes the Seebeck coefficient and the electrical contact conductance: 606 and
     # 792 until then.
     assert units.quantity("seebeck_coefficient").places == ("material", "document", "api", "result")
-    assert units.quantity("electrical_contact_conductance").places == ("api",)
+    assert units.quantity("electrical_contact_conductance").places == ("document", "api", "result")
     # galerkin.moisture3d adds moisture_concentration (api, result; saturated_ role), hygroscopic_expansion_coefficient
     # (api), moisture_mass, exposure_mass and moisture_mass_rate (results; inward_ rate), and three roles of
     # relative_humidity, now also a result: 606 and 792 until then.

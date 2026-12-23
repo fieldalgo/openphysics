@@ -760,7 +760,7 @@
   "tests/galerkin/test_rotating_modes3d_large.py": 11.2,
   "tests/galerkin/test_hexahedra_convergence.py": 36.5,
   "tests/galerkin/test_hexahedra_thermoelastic.py": 45.2,
-  "tests/simcase/test_thermoelectric3d_documents.py": 50.0
+  "tests/simcase/test_thermoelectric3d_documents.py": 65.0
  },
  "left_sharing_work": {
   "tests/galerkin/test_api_units_scan_galerkin.py::test_every_module_is_public_or_internal": 0.0,

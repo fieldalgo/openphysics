@@ -16,7 +16,7 @@ result.reaction_heat_rate_on("cold")        # 찬 쪽에서 빼내는 열(W)
 ```
 
 실행 예제는 [`thermoelectric_cooler_3d.py`](../../../../../../examples/galerkin/thermoelectric_cooler_3d.py)입니다.
-구리판 사이에 둔 다리 하나를 풉니다. 같은 풀이의 JSON 문서(접촉 저항 제외)는 [`thermoelectric.steady3d`와
+구리판 사이에 둔 다리 하나를 풉니다. 같은 풀이의 JSON 문서는 [`thermoelectric.steady3d`와
 `thermoelectric.transient3d`](../simcase/thermoelectric3d.md)입니다.
 
 ## 식

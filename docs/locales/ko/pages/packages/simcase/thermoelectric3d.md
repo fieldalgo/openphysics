@@ -50,16 +50,20 @@ result.save("out/")
   200 °C 사이에서 20 mΩ 저항에 전력을 주는 다리, 세 물성 모두 표
 - [`thermoelectric_pulse_cooling.json`](../../../../../../examples/simcase/thermoelectric_pulse_cooling.json): 전류를 잠깐
   키워 다리 끝을 정상 상태의 최저 온도보다 더 차갑게 하는 펄스
+- [`thermoelectric_contact_cooling.json`](../../../../../../examples/simcase/thermoelectric_contact_cooling.json): 다리 위
+  구리판과 [접촉 저항](#접촉-저항). 최저 온도가 230 K에서 260 K로 올라감
 
 ## 부호
 
-요약에는 아래 세 문장이 `current_sign`, `outward_sign`, `power_sign`으로 들어 있습니다(영문).
+요약에는 아래 문장이 `current_sign`, `outward_sign`, `power_sign`으로, 접촉이 있으면 `contact_sign`으로도 들어 있습니다(영문).
 
 - **전류:** `inward_current`는 **모델로 들어가면** 양수입니다.
 - **열:** `outward_heat_rate_by_boundary`와 `outward_heat_rate`는 **물체에서 나가면** 양수입니다. 따라서 냉각기가 찬 쪽에서
   빼내는 열은 찬 경계의 값에 **음의 부호를 붙인 것**입니다. 단자의 값에는 제베크 계수가 0인 도선과 맞닿는 면의 펠티에
   열이 들어 있습니다.
 - **전력:** `inward_electric_power`는 모델로 들어가면 양수이므로 발전 소자에서는 음수입니다.
+- **접촉:** `contact_current`는 `between`의 첫 영역에서 둘째 영역으로 흐르면 양수입니다. `contact_heat_rate`는 그쪽에서 접촉으로
+  나가는 전체 열이며, 접촉 줄열은 양쪽에 절반씩 생깁니다.
 
 제베크 계수가 양수(p형)이면 전류가 **들어가는** 끝이 식고 나가는 끝이 뜨거워집니다. 음수(n형)이면 반대입니다.
 
@@ -77,6 +81,7 @@ result.save("out/")
 | `physics.<n>.prescribed_temperature` | `{경계 이름: 온도}` |
 | `physics.<n>.inward_heat_flux` | `{경계 이름: W/m²}`, 물체로 들어가면 양수. 펠티에 몫을 포함한 **전체** 열유속 |
 | `physics.<n>.convection` | `{경계 이름: {"heat_transfer_coefficient", "ambient_temperature"}}` |
+| `physics.<n>.contact` | `{접촉 이름: {"between": [영역, 영역], "electrical_contact_conductance", "thermal_contact_conductance"}}`([아래](#접촉-저항)) |
 | `physics.<n>.initial_temperature` | 필수: 정상 반복의 시작값, 과도에서는 균일한 처음 온도 |
 | `physics.<n>.iteration` | Newton 반복의 `temperature_tolerance`(필수)와 `iteration_limit`(50, 1~1000) |
 | `materials.<m>.seebeck_coefficient` | 부호는 어느 쪽이든 가능, 예: `"200 uV/K"`. 상수나 `temperature_table`. 금속 접점이나 절연체는 `"0 V/K"`로 적을 수 있음. 빠진 값을 짐작하지 않음 |
@@ -86,8 +91,26 @@ result.save("out/")
 | `mesh.element_size` | 필수 |
 
 전기 조건이 없는 면은 절연이고 열 조건이 없는 면은 단열입니다. 각각 `I-DEFAULT-BOUNDARY`로 한 번 알립니다. 두 장이 메시 하나를
-쓰고 면마다 이름은 하나이므로, 한 면의 단자와 열 조건은 같은 이름으로 적으십시오. 맞닿은 영역은 완전히 결합된 것으로 봅니다.
-접촉 저항은 아직 문서 키가 아닙니다([Python 풀이](../galerkin/thermoelectric3d.md#접촉-저항)에는 있습니다).
+쓰고 면마다 이름은 하나이므로, 한 면의 단자와 열 조건은 같은 이름으로 적으십시오. 맞닿은 영역은 사이에 접촉을 두지 않으면 완전히 결합된 것으로 봅니다.
+
+## 접촉 저항
+
+```json
+"contact": {"solder": {"between": ["pad", "leg"],
+                       "electrical_contact_conductance": "1e8 S/m^2",
+                       "thermal_contact_conductance": "5e4 W/(m^2 K)"}}
+```
+
+접촉은 두 영역의 경계 **전체**를 두께 없는 층으로 덮습니다([모델](../galerkin/thermoelectric3d.md#접촉-저항)). 두 전도도는 모두
+필수이고 0보다 커야 합니다. `electrical_contact_conductance`는 면적당 접촉 저항(ρc)의 역수입니다. 1e-6 Ω cm²는 `"1e6 S/cm^2"`입니다.
+영역 이름은 요약의 `regions`에 나오는 이름입니다. meshloom 경로에서는 형상 요소(feature), 층만 있는 압출 경로에서는
+**재료** 이름입니다. 압출 경로에서 재료가 같은 두 층은 한 영역이므로, 그 사이에 접촉을 두려면 같은 재료를 두 이름으로 적으십시오.
+
+접촉에서는 온도와 전위가 끊어지므로, 푸는 메시는 접촉 양쪽에 절점을 하나씩 가집니다. `fields.npz`에는 그 메시가 들어가며, 경계의
+절점은 같은 좌표에 두 번 나옵니다. 메시의 나머지는 그대로입니다.
+
+셋째 영역이 양쪽에 모두 결합되어 있으면 접촉의 모서리에서 양쪽 온도가 하나로 묶입니다. 풀이가 이를 받지 않으므로 그 영역의 이름을 들어
+거부합니다. 그 영역과 둘 중 하나의 사이에도 접촉을 두십시오.
 
 ## 온도 표
 
@@ -134,11 +157,15 @@ result.save("out/")
 | `terminal_electric_potential`, `inward_current` | V, A | 단자별 |
 | `inward_electric_power` | W | 단자가 공급하는 전력 ΣVI |
 | `resistor_power` | W | 외부 저항이 있을 때 그 소비 전력 |
+| `contact_joule_power` | W | 접촉이 있을 때 모든 접촉의 줄열 |
 | `outward_heat_rate_by_boundary` | W | 열 조건이 있는 이름별. 모서리를 함께 쓰는 지정 온도는 [`thermal.steady3d`](thermal_steady3d.md)처럼 나눔 |
 | `outward_heat_rate` | W | 그 합 |
 | `heat_storage_rate` | W | 과도에서만 |
 | `heat_rate_imbalance`, `relative_conservation_residual` | W, 1 | 에너지 수지. 1e-6을 넘는 결과는 거부 |
 | `iteration_count` | 1 | Newton 걸음 수 |
+
+접촉이 있으면 `contact`가 접촉마다 입력, `area`, `contact_current`를, 양쪽마다 최저·최고·면적 평균 온도와 `contact_heat_rate`를
+줍니다. 이 열은 절점별로 나오므로 한 절점이 두 접촉에 속하면 요약에서 빼고, `fields.npz`에 절점별로 담습니다.
 
 `fields.npz`에는 `node_coordinates` (N, 3), `tetrahedra` (T, 4), `tetrahedron_regions` (T,), `temperature`,
 `electric_potential`과, 절점별 W인 `reaction_heat_rate`, `outward_convective_heat_rate`, `outward_prescribed_heat_rate`가
@@ -149,8 +176,8 @@ result.save("out/")
 ## 거부
 
 코드와 경로, 이름을 붙여 거부합니다. 메시를 만들기 전: 지정 전위 없음, 한 면에 전위와 전류, 한 면을 자기 자신과 잇거나 지정 전위
-둘을 잇거나 전류 단자에 붙인 저항, 지정 온도도 대류도 없는 정상 문서, 빠진 물성, 모르는 경계 이름, study 시각이 아닌 계단 시각.
-메시를 만든 뒤 풀기 전: 전위가 없는 떨어진 물체, 맞닿은 단자, 표 밖의 지정 온도, 4,000,000개를 넘는 구간 값(구간 × 절점, 이런
+둘을 잇거나 전류 단자에 붙인 저항, 지정 온도도 대류도 없는 정상 문서, 빠진 물성, 모르는 경계나 영역 이름, 한 경계에 접촉 둘, study 시각이 아닌 계단 시각.
+메시를 만든 뒤 풀기 전: 전위가 없는 떨어진 물체, 맞닿은 단자, 맞닿은 면이 없는 두 영역의 접촉, 표 밖의 지정 온도, 4,000,000개를 넘는 구간 값(구간 × 절점, 이런
 배열 여섯 개가 0.2 GB).
 
 풀이 중: 표를 벗어난 온도, 그리고 해를 찾지 못하면 `E-LOOP-DIVERGED`. 전류가 너무 크면 정상해가 없습니다(열 폭주). 이때 거부는
@@ -159,16 +186,17 @@ result.save("out/")
 
 ## 검증
 
-`tests/simcase/test_thermoelectric3d_documents.py`. 문턱은 종류를 쓰기 전에 등록했습니다. K3의 닫힌 해는 엔진이 이미 맞춘 것이므로, K3는
+`tests/simcase/test_thermoelectric3d_documents.py`와 `tests/simcase/test_split_regions.py`. 문턱은 종류를 쓰기 전에 등록했습니다. K3의 닫힌 해는 엔진이 이미 맞춘 것이므로, K3는
 물리를 새로 확인하는 것이 아니라 문서 경로(단위, 이름, 키)와 메시 생성기가 만든 불규칙 메시에서의 오차를 봅니다. 물리는
 [엔진에서](../galerkin/thermoelectric3d.md#검증) 확인했고, 넘지 못한 문턱의 목록도 그 문서에 있습니다.
 
 | 기준 | 확인 | 문턱 | 측정 |
 |---|---|---|---|
-| K1 | 문서 = 같은 메시에서 엔진을 직접 부른 것: 전류, 표와 두 재료가 있는 저항, 대류와 열유속이 있는 전압, 계단 전류의 과도 | 비트까지 같음 | 같음 |
-| K2 | 같은 문제 다섯을 SI와 mm, mA, mV, µV/K, °C, S/cm, mΩ, ms로. 단위 있는 모든 자리를 두 단위로 적음 | T 1e-12, V와 열량 1e-10, 상대 | 충족 |
+| K1 | 문서 = 같은 메시에서 엔진을 직접 부른 것: 전류, 표와 두 재료가 있는 저항, 대류와 열유속이 있는 전압, 계단 전류의 과도, 정상과 과도의 접촉 | 비트까지 같음 | 같음 |
+| K2 | 문제 다섯을 SI와 mm, mA, mV, µV/K, °C, S/cm, S/cm², mΩ, ms로. 단위 있는 모든 자리를 두 단위로 적음 | T 1e-12, V와 열량 1e-10, 상대 | 충족 |
 | K3a | 다리의 최대 냉각 229.669 K, 요소 0.05 mm | 찬 면 평균 0.05 K, 절점 최대 0.3 K | 1.1e-5 K, 0.0097 K |
 | K3b | 접합의 펠티에 열, ±0.3 A, 0.05 mm | 접합 평균 0.05 K, 절점 0.3 K, 열량 1e-3 | 1.4e-7 K, 0.0018 K, 4.3e-7 |
+| K3c | 두 재료 사이의 접촉, ±0.3 A와 양끝 40 K 차의 0 A, 0.05 mm: 닫힌 해 | 양쪽 평균 0.05 K, 열량과 전압 1e-3 | 4.8e-9 K, 5.2e-10(절점 최대 오차 0.0065 K) |
 | K3d | 부하를 맞춘 발전: 0.2 A, 4 mW, 효율 1/12 | 1e-3 | 충족 |
 | K3e | 톰슨 계수 일정, S(T)를 2 K 간격의 표로 | 절점 0.3 K | 0.028 K |
 | K3f | 가장 좋은 정상 전류의 2.5배 펄스, 최저 214.212 K, 0.05 mm, 펄스 안 400걸음 | 0.5 K | 214.275 K |
@@ -177,17 +205,20 @@ result.save("out/")
 | K6 | 선형대수 라이브러리의 두 프로세서 커널(AVX-512, AVX2) | T 상대 1e-9 | 2.2e-16 |
 | K7 | 두 프로세스 | 같은 요약 | 같음 |
 | K8 | 기존 예제 문서 90개를 이 변경 전후로 | 시간 기록을 뺀 배열과 요약이 같음 | 같음 |
+| K9 | 접촉의 절점 나누기: 부피, 넓이, 태그, 셋째 영역의 결합이 그대로 | 정확히 | 충족 |
+| K9 | 1e12 S/m², 1e9 W/(m² K)인 접촉과 결합된 해의 차 | 1e-3 K | 7.5e-4 K |
 
 예제도 확인합니다. 열전쌍은 구리를 뺀 두 다리의 교과서 식(0.129 W에 대해 0.1279 W), 발전 소자는 같은 식의 1차원 SciPy 풀이(전류와
-열량 1e-3 이내), 펄스는 정상 출발점의 닫힌 해와 비교합니다.
+열량 1e-3 이내), 펄스는 정상 출발점의 닫힌 해, 접촉은 열 수지 셋(0.02 K 이내)과 비교합니다.
 
 일부러 넣은 다음 결함은 하나하나 시험을 실패하게 합니다: 전류의 부호, 저항의 단위, µV/K를 V/K로 읽기, 섭씨를 K로 읽기, 열량의
-부호, 계단 전류를 한 구간 늦게 읽기.
+부호, 계단 전류를 한 구간 늦게 읽기, 접촉의 두 전도도 바꿔 쓰기.
 
 ## 한계
 
 - P1 요소만 씁니다. 기울기는 요소 안에서 일정하므로, 뜨거운 점을 믿기 전에 메시를 줄여 비교하십시오.
 - 저항 하나, 계단 모양의 전류 이력만, 상수 열용량이며, 부피 열원과 복사는 없습니다.
+- 접촉은 경계 전체를 덮고, 전도도는 상수이며, 접촉 자체의 제베크 계수는 없습니다.
 - 물성은 등방이고 온도에만 의존합니다.
 - 수렴한 상태는 해 하나입니다. 최대 전류 근처에는 더 뜨거운 두 번째 해가 있을 수 있고, `initial_temperature`가 어느 쪽을 찾을지
   정합니다.

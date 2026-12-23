@@ -1,0 +1,56 @@
+{
+  "openphysics": "0.3",
+  "name": "thermoelectric_contact_cooling",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "device": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 0.4, "ymin": 0, "ymax": 0.4, "zmin": 0, "zmax": 1.8},
+        "background": {"material": null},
+        "features": [
+          {
+            "name": "stack",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {"name": "plate", "thickness": 0.2, "material": "copper"},
+              {"name": "leg", "thickness": 1.6, "material": "p_type"}
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "copper": {
+      "electrical_conductivity": "6e7 S/m",
+      "thermal_conductivity": "375 W/(m K)",
+      "seebeck_coefficient": "0 V/K"
+    },
+    "p_type": {
+      "electrical_conductivity": "1000 S/cm",
+      "thermal_conductivity": "1.5 W/(m K)",
+      "seebeck_coefficient": "200 uV/K"
+    }
+  },
+  "physics": {
+    "cooler": {
+      "type": "thermoelectric.steady3d",
+      "prescribed_electric_potential": {"z1": "0 V"},
+      "inward_current": {"z0": "230 mA"},
+      "contact": {
+        "solder": {
+          "between": ["copper", "p_type"],
+          "electrical_contact_conductance": "1e4 S/cm^2",
+          "thermal_contact_conductance": "5 W/(cm^2 K)"
+        }
+      },
+      "prescribed_temperature": {"z1": "300 K"},
+      "initial_temperature": "300 K",
+      "iteration": {"temperature_tolerance": "1e-6 K"}
+    }
+  },
+  "mesh": {"element_size": "0.1 mm"}
+}

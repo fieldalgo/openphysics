@@ -9,7 +9,8 @@ Checks registered before the code:
 - K3: closed forms through the document path on irregular meshes. The engine met them before, so they check the path
   (units, names, mesh, keys) and the error on these meshes, not the physics anew;
 - K4: the refusals, by code, path and words;
-- K7: two processes write identical summaries.
+- K7: two processes write identical summaries;
+- K9: the node splitting of a contact (tests/simcase/test_split_regions.py has the mesh's own checks).
 Run with -s to print the measured values.
 """
 import copy
@@ -27,6 +28,7 @@ from galerkin.temperature_joule_heating import ConductivityModel
 from galerkin.thermal import ThermalConductivityModel
 from galerkin.thermoelectric3d import SeebeckModel, solve_steady_thermoelectric_3d
 from galerkin.transient_thermoelectric3d import solve_transient_thermoelectric_3d
+from thermoelectric3d_cases import series
 from simcase import Document, run, slots
 from simcase.diagnostics import DocumentError
 
@@ -75,7 +77,7 @@ def face_mean(mesh, tag, values):
 # --- K1: the document's result is the engine's ------------------------------------------------------------------
 
 UNIT = {"V": 1, "mV": Fraction(1, 1000), "A": 1, "mA": Fraction(1, 1000), "K": 1, "S/m": 1, "S/cm": 100, "W/(m K)": 1,
-        "V/K": 1, "uV/K": Fraction(1, 10**6), "J/(m^3 K)": 1, "Ohm": 1, "mOhm": Fraction(1, 1000), "W/m^2": 1,
+        "V/K": 1, "uV/K": Fraction(1, 10**6), "S/m^2": 1, "J/(m^3 K)": 1, "Ohm": 1, "mOhm": Fraction(1, 1000), "W/m^2": 1,
         "W/cm^2": 10**4, "W/(m^2 K)": 1, "W/(cm^2 K)": 10**4, "s": 1, "ms": Fraction(1, 1000)}
 
 
@@ -121,6 +123,9 @@ def direct(data, mesh):
     if "convection" in p:
         kwargs["convection"] = {k: (si(c["heat_transfer_coefficient"]), si(c["ambient_temperature"]))
                                 for k, c in p["convection"].items()}
+    for q in ("electrical_contact_conductance", "thermal_contact_conductance") if "contact" in p else ():
+        kwargs[q] = {tuple(f"contact:{name}:{region}" for region in c["between"]): si(c[q])
+                     for name, c in p["contact"].items()}
     if p["type"] == STEADY:
         return solve_steady_thermoelectric_3d(mesh, initial_temperature=start, **kwargs)
     start[list(fixed)] = list(fixed.values())
@@ -132,6 +137,8 @@ def direct(data, mesh):
 TWO = (("leg", 0.8), ("other", 0.8))
 PAIR = {"leg": LEG, "other": OTHER}
 COOLED = {"left": {"heat_transfer_coefficient": "50 W/(m^2 K)", "ambient_temperature": "295 K"}}
+CONTACT = {"joint": {"between": ["leg", "other"], "electrical_contact_conductance": "1e8 S/m^2",
+                     "thermal_contact_conductance": "5e3 W/(m^2 K)"}}
 CASES = {
     "current": document(physics={"inward_current": {"z0": "0.4 A"}}),
     "resistor, tables, two materials": document(
@@ -144,6 +151,10 @@ CASES = {
         TRANSIENT, layers=TWO, materials={"leg": {**LEG, **TABLES}, "other": OTHER}, time=(0, 0.1, 0.2, 0.35, 0.5),
         fixed="310 K", physics={"convection": COOLED, "inward_current": {"z0": {
             "times": {"unit": "s", "values": [0, 0.2]}, "values": {"unit": "A", "values": [0.3, 0.8]}}}}),
+    "contact": document(layers=TWO, materials=PAIR, fixed="310 K",
+                        physics={"inward_current": {"z0": "0.3 A"}, "contact": CONTACT, "convection": COOLED}),
+    "transient, contact": document(TRANSIENT, layers=TWO, materials=PAIR, time=(0, 0.1, 0.3), fixed="310 K",
+                                   physics={"inward_current": {"z0": "0.3 A"}, "contact": CONTACT}),
 }
 
 
@@ -153,7 +164,7 @@ def test_k1_bit_equal_to_a_direct_call(name):
     ours = solve(data)
     want = direct(data, ours.mesh)
     for key in ("temperature", "electric_potential", "reaction_heat_rate", "outward_convective_heat_rate",
-                "outward_prescribed_heat_rate"):
+                "outward_prescribed_heat_rate", "contact_heat_rate"):
         assert np.array_equal(getattr(ours.solution, key), getattr(want, key)), key
     balance = ours.balance()
     assert {k: np.asarray(v).tolist() for k, v in balance["inward_current"].items()} == {
@@ -199,6 +210,10 @@ def twins():
                 "initial_temperature": "300.15 K" if si_units else "27 degC",
                 "prescribed_temperature": {"z0": "310.15 K" if si_units else "37 degC",
                                            "z1": "300.15 K" if si_units else "27 degC"},
+                "contact": {"joint": {
+                    "between": ["leg", "other"],
+                    "electrical_contact_conductance": "1e8 S/m^2" if si_units else "1e4 S/cm^2",
+                    "thermal_contact_conductance": "5e3 W/(m^2 K)" if si_units else "0.5 W/(cm^2 K)"}},
                 "inward_heat_flux": {"right": "2000 W/m^2" if si_units else "0.2 W/cm^2"},
                 "convection": {"left": {"heat_transfer_coefficient": "50 W/(m^2 K)" if si_units else "0.005 W/(cm^2 K)",
                                         "ambient_temperature": "295.15 K" if si_units else "22 degC"}},
@@ -304,6 +319,76 @@ def test_k3b_peltier_heat_of_a_junction(size, current, kelvin):
     assert abs(mean) <= .05 and worst <= .3 and abs(rate) <= 1e-3
 
 
+K3C = [("0.3 A", "300 K"), ("-0.3 A", "300 K"), ("0 A", "340 K")]
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("current, end", K3C)
+def test_k3c_contact_between_two_materials(size, current, end):
+    data = document(size=size, layers=TWO, materials=PAIR, physics={
+        "inward_current": {"z0": current}, "contact": CONTACT, "prescribed_temperature": {"z0": "300 K", "z1": end}})
+    r = solve(data)
+    i = float(current.split()[0])
+    want, q0, q1, volt = series([(8e-4, 1e5, 1.5, 2e-4), (1e8, 5e3), (8e-4, 5e4, 3., -1.5e-4)], 300., si(end), i)
+    b, joint = r.balance(), r.contacts()["joint"]
+    means = [float(joint["sides"][region]["mean_temperature"]) - value for region, value in zip(PAIR, want[1:3])]
+    worst = max(abs(joint["sides"][region][f"{which}_temperature"] - value) for region, value in zip(PAIR, want[1:3])
+                for which in ("minimum", "maximum"))
+    rates = [-b["outward_heat_rate_by_boundary"]["z0"]/q0 - 1, b["outward_heat_rate_by_boundary"]["z1"]/q1 - 1,
+             b["terminal_electric_potential"]["z0"]/volt - 1]
+    print(f"K3c {size} {current}: side means {means} K, largest nodal {worst} K, heat rates and voltage {rates}")
+    assert max(map(abs, means)) <= .05 and max(map(abs, rates)) <= 1e-3
+    assert joint["area"] == pytest.approx(AREA, rel=1e-12)
+    assert joint["contact_current"] == pytest.approx(i, rel=1e-9, abs=1e-12)
+    assert b["contact_joule_power"] == pytest.approx(i*i/(1e8*AREA), rel=1e-6, abs=1e-15)
+    left, right = (float(joint["sides"][region]["contact_heat_rate"]) for region in PAIR)
+    assert -left - right == pytest.approx(b["contact_joule_power"], rel=1e-9, abs=1e-14)
+    assert r.solution.relative_conservation_residual <= 1e-10
+
+
+def three_blocks(contact):
+    """Blocks a and b side by side on a block c, bonded where ``contact`` names no pair (meshloom route)."""
+    data = document(size="0.2 mm", physics={"contact": {
+        name: {**CONTACT["joint"], "between": pair} for name, pair in contact.items()}, "inward_current": {},
+        "prescribed_electric_potential": {"z0": "0 V", "a.z1": "5 mV"},
+        "prescribed_temperature": {"z0": "300 K", "a.z1": "310 K"}}, materials={"a": LEG, "b": OTHER, "c": LEG})
+    component = data["geometry"]["components"]["te"]
+    component["features"] = [{"name": n, "type": "box", "xmin": x0, "xmax": x1, "ymin": 0, "ymax": .4, "zmin": z0, "zmax": z1,
+                              "material": n} for n, x0, x1, z0, z1 in (("a", 0, .4, .4, .8), ("b", .4, .8, .4, .8),
+                                                                       ("c", 0, .8, 0, .4))]
+    component["domain"].update(xmax=.8, zmax=.8)
+    return data
+
+
+def test_k9_three_regions_on_a_line():
+    r = solve(three_blocks({"side": ["a", "b"], "under": ["a", "c"]}))
+    b, sides = r.balance(), r.contacts()
+    assert r.solution.relative_conservation_residual <= 1e-10
+    # everything that enters a at the top leaves it through its two contacts
+    total = sides["side"]["contact_current"] + sides["under"]["contact_current"]
+    assert total == pytest.approx(b["inward_current"]["a.z1"], rel=1e-9) and total > 0
+    # the nodes of the common line belong to both contacts, so their heat is not divided between the two
+    assert not any("contact_heat_rate" in side for joint in sides.values() for side in joint["sides"].values())
+
+
+def test_k9_a_third_region_bonded_to_both_sides_is_refused():
+    with pytest.raises(DocumentError, match="c is bonded to both a and b") as caught:
+        solve(three_blocks({"side": ["a", "b"]}))
+    assert (caught.value.code, caught.value.path) == ("E-CONTRACT", "physics.te.contact.side")
+
+
+def test_k9_a_very_good_contact_is_a_bond():
+    given = {"inward_current": {"z0": "0.3 A"}}
+    good = {"joint": {**CONTACT["joint"], "electrical_contact_conductance": "1e12 S/m^2",
+                      "thermal_contact_conductance": "1e9 W/(m^2 K)"}}
+    bonded = solve(document(layers=TWO, materials=PAIR, physics=given))
+    joined = solve(document(layers=TWO, materials=PAIR, physics={**given, "contact": good}))
+    assert joined.mesh.num_nodes > bonded.mesh.num_nodes == joined.bonded_mesh.num_nodes
+    worst = np.max(np.abs(joined.temperature - bonded.temperature[joined.split.source]))
+    print(f"K9: largest difference from the bonded solution {worst} K")
+    assert worst <= 1e-3
+
+
 def test_k3d_generator():
     load = {"external_resistor": {"boundaries": ["z0", "z1"], "resistance": "0.1 Ohm"}}
     r = solve(document(fixed="500 K", physics={**load, "initial_temperature": "400 K"}))
@@ -406,7 +491,22 @@ REFUSALS = {
         "ower the current"),
     "iteration limit": (changed(BASE, *TE, "iteration", to={"temperature_tolerance": "1e-7 K", "iteration_limit": 1}),
                         "E-LOOP-DIVERGED", "physics.te", "does not prove"),
-    "contact": (changed(BASE, *TE, "contact", to={}), "E-KEY-UNKNOWN", "physics.te.contact", "bonded"),
+    "contact of an unknown region": (
+        changed(CASES["contact"], *TE, "contact", "joint", "between", to=["leg", "copper"]), "E-SELECTION-UNKNOWN",
+        "physics.te.contact.joint.between[1]", "expected one of leg, other"),
+    "contact of a region with itself": (
+        changed(CASES["contact"], *TE, "contact", "joint", "between", to=["leg", "leg"]), "E-VALUE-FORM",
+        "physics.te.contact.joint.between", "two different regions"),
+    "two contacts on one interface": (
+        changed(CASES["contact"], *TE, "contact", "again", to={**CONTACT["joint"], "between": ["other", "leg"]}),
+        "E-CONTRACT", "physics.te.contact.again.between", "joint and again"),
+    "contact without conductance": (
+        changed(CASES["contact"], *TE, "contact", "joint", "electrical_contact_conductance", to="0 S/m^2"), "E-DOMAIN",
+        "physics.te.contact.joint.electrical_contact_conductance", "perfect bond"),
+    "contact of regions that do not touch": (
+        document(size="0.2 mm", layers=(("leg", 0.4), ("other", 0.4), ("third", 0.4)), materials={**PAIR, "third": LEG},
+                 physics={"contact": {"far": {**CONTACT["joint"], "between": ["leg", "third"]}}}), "E-CONTRACT",
+        "physics.te.contact.far.between", "share no face"),
     "step off the study times": (
         changed(MOVING, *TE, "inward_current", "z0", "times", to={"unit": "s", "values": [0, 0.15]}), "E-CONTRACT",
         "physics.te.inward_current.z0.times.values[1]", "not a study time"),
@@ -481,6 +581,17 @@ def test_summary_signs_files_and_units(tmp_path):
     assert json.loads((tmp_path/"out"/"summary.json").read_text(encoding="utf-8"))["result_format"] == r.result_format
     again = run(Document.load(tmp_path/"out"/"model.json"), verbose=False)
     assert np.array_equal(again.temperature, r.temperature)
+
+
+def test_contact_summary():
+    s = solve(CASES["transient, contact"]).summary()
+    joint = s["contact"]["joint"]
+    assert joint["between"] == ["leg", "other"] and joint["contact_current"]["unit"] == "A"
+    assert len(joint["contact_current"]["values"]) == 2 and len(joint["sides"]["leg"]["mean_temperature"]["values"]) == 3
+    assert "half of the contact's Joule heat" in s["contact_sign"] and "contact_heat_rate" in s["field_units"]
+    assert s["mesh"]["boundary_tags"] == ["bottom", "left", "right", "top", "z0", "z1"]
+    bonded = solve(CASES["current"]).summary()
+    assert "contact" not in bonded and "contact_sign" not in bonded and "contact_heat_rate" not in bonded["field_units"]
 
 
 def test_the_cooling_sign_a_reader_sees():
@@ -562,6 +673,21 @@ def test_the_generator_example_against_a_one_dimensional_solution():
     assert abs(b["inward_current"]["z1"]) == pytest.approx(abs(current), rel=1e-3)
     assert -b["outward_heat_rate_by_boundary"]["z1"] == pytest.approx(heat, rel=1e-3)
     assert -b["inward_electric_power"] == pytest.approx(load*current**2, rel=2e-3)
+
+
+def test_the_contact_example_against_its_closed_form():
+    """A copper plate on a leg: the plate's cold face, its contact face and the leg's end, from three heat balances."""
+    current, g, h = .23, 1e8, 5e4
+    r_c, k_c, leg, conductance = 1/(g*AREA), h*AREA, 1.6e-3/(1e5*AREA), 1.5*AREA/1.6e-3
+    r_p, k_p = 2e-4/(6e7*AREA), 375*AREA/2e-4
+    end = (conductance*300 + current**2*(leg/2 + r_c + r_p))/(2e-4*current + conductance)
+    plate = end + current**2*(r_p + r_c/2)/k_c
+    face = plate + current**2*r_p/2/k_p
+    r = example("contact_cooling")
+    sides = r.contacts()["solder"]["sides"]
+    found = [face_mean(r.mesh, "z0", r.temperature), sides["copper"]["mean_temperature"], sides["p_type"]["mean_temperature"]]
+    print(f"contact example: {found} K against {[face, plate, end]} K")
+    assert found == pytest.approx([face, plate, end], abs=.02) and plate - end > .15
 
 
 def test_the_pulse_example_dips_below_its_steady_temperature():
