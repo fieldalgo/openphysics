@@ -113,6 +113,24 @@ def record_instances(doc):
     return out
 
 
+def accepted_bodies(solid):
+    """The record's ``accepted_bodies`` from a replay's reply (cad_document_v16.md section 4.9): ``{"body", "tests"}``
+    for each body the replay accepted (its ``accepted``), named as the reply names it (the qualified
+    ``<instance>:<body>`` in an assembly, one per instance), in the reply's order; empty when none was."""
+    bodies = (solid or {}).get("bodies") or []
+    return [{"body": b["id"], "tests": b["accepted"]} for b in bodies if b.get("accepted")]
+
+
+def with_accepted(record, accepted):
+    """``record`` with ``accepted_bodies`` as its last key when ``accepted`` lists a body (section 4.9: every
+    record of a run in which a body was accepted says so), else unchanged."""
+    if not accepted:
+        return record
+    out = {k: v for k, v in record.items() if k != "accepted_bodies"}
+    out["accepted_bodies"] = accepted
+    return out
+
+
 def with_instances(record):
     """``record`` with ``instances`` right after ``document`` when its document is an assembly (section 10;
     the same for every record kind, the sweep's included), else unchanged."""
