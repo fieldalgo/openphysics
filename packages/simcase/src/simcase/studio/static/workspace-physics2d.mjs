@@ -54,7 +54,7 @@ table_chain:'Chain',table_mark:'Mark',step:'Step',below_rounding_short:'below ro
   over_frequency:'Over frequency',spectrum_axis:'{label} ({unit}), {lo} to {hi}{log}',spectrum_log:'; log scale',spectrum_gap:'no value at {x} {unit}',
   frequency:'Frequency',frequency_label:'f = {f} {unit} (frequency {k} of {n})',kept_frequencies:'fields kept at {n} of {m} frequencies (evenly spaced); the rows and the graph have every frequency',range_all_frequencies:'over all {n} frequencies',range_frequency:'at this frequency',range_note_all_frequencies:'Colour range over all {n} frequencies: {min} to {max} {unit}',range_note_frequency:'Colour range at this frequency: {min} to {max} {unit}',
   range_kept:'over the {n} kept instants',range_kept_points:'over the {n} kept points',range_kept_steps:'over the {n} kept steps',range_note_kept:'Colour range over the {n} kept instants: {min} to {max} {unit}',range_note_kept_points:'Colour range over the {n} kept points: {min} to {max} {unit}',range_note_kept_steps:'Colour range over the {n} kept steps: {min} to {max} {unit}',
-  range_note_held:'Colour range of {at}, the last shown with fields: {min} to {max} {unit}',held_instant:'instant {k}, t = {t} {unit}',range_note_held_none:'Colour range of {at}, the last shown with fields: none ({field} has no value there)',
+  range_note_held:'Colour range of {at}, the last shown with fields: {min} to {max} {unit}',range_note_held_before:'Colour range of {at}, the last with fields before this one: {min} to {max} {unit}',range_note_held_before_none:'Colour range of {at}, the last with fields before this one: none ({field} has no value there)',range_note_unkept:'Colour range at this instant: none (no fields are kept at or before this instant)',range_note_unkept_point:'Colour range at this point: none (no fields are kept at or before this point)',range_note_unkept_step:'Colour range at this step: none (no fields are kept at or before this step)',held_instant:'instant {k}, t = {t} {unit}',range_note_held_none:'Colour range of {at}, the last shown with fields: none ({field} has no value there)',
   range_note_none:'Colour range at this instant: none ({field} has no value at this instant)',range_note_none_point:'Colour range at this point: none ({field} has no value at this point)',range_note_none_step:'Colour range at this step: none ({field} has no value at this step)',
   older_session:'This 2D physics session holds a {kind} record, which this Studio does not run; it runs {kinds}.',
   seed_stopped:'Streamline from ({x}, {y}): {steps} steps, stopped {why}.',
@@ -98,7 +98,7 @@ table_chain:'사슬',table_mark:'표시',step:'걸음',below_rounding_short:'반
   over_frequency:'주파수에 따라',spectrum_axis:'{label}({unit}), {lo}부터 {hi}까지{log}',spectrum_log:'; 로그 눈금',spectrum_gap:'{x} {unit}에서 값 없음',
   frequency:'주파수',frequency_label:'f = {f} {unit} ({n}개 중 {k}번째 주파수)',kept_frequencies:'장은 {m}개 주파수 중 {n}개만 남김(고르게); 행과 그래프는 모든 주파수',range_all_frequencies:'{n}개 주파수 전체',range_frequency:'이 주파수',range_note_all_frequencies:'{n}개 주파수 전체의 색 범위: {min}–{max} {unit}',range_note_frequency:'이 주파수의 색 범위: {min}–{max} {unit}',
   range_kept:'남긴 {n}개 순간 전체',range_kept_points:'남긴 {n}개 점 전체',range_kept_steps:'남긴 {n}걸음 전체',range_note_kept:'남긴 {n}개 순간 전체의 색 범위: {min}–{max} {unit}',range_note_kept_points:'남긴 {n}개 점 전체의 색 범위: {min}–{max} {unit}',range_note_kept_steps:'남긴 {n}걸음 전체의 색 범위: {min}–{max} {unit}',
-  range_note_held:'장이 있는 마지막으로 보인 {at}의 색 범위: {min}–{max} {unit}',held_instant:'{k}번째 순간(t = {t} {unit})',range_note_held_none:'장이 있는 마지막으로 보인 {at}의 색 범위: 없음({field}: 그곳에는 값이 없음)',
+  range_note_held:'장이 있는 마지막으로 보인 {at}의 색 범위: {min}–{max} {unit}',range_note_held_before:'이 앞에서 장이 있는 마지막 {at}의 색 범위: {min}–{max} {unit}',range_note_held_before_none:'이 앞에서 장이 있는 마지막 {at}의 색 범위: 없음({field}: 그곳에는 값이 없음)',range_note_unkept:'이 순간의 색 범위: 없음(이 순간까지 남긴 장이 없음)',range_note_unkept_point:'이 점의 색 범위: 없음(이 점까지 남긴 장이 없음)',range_note_unkept_step:'이 걸음의 색 범위: 없음(이 걸음까지 남긴 장이 없음)',held_instant:'{k}번째 순간(t = {t} {unit})',range_note_held_none:'장이 있는 마지막으로 보인 {at}의 색 범위: 없음({field}: 그곳에는 값이 없음)',
   range_note_none:'이 순간의 색 범위: 없음({field}: 이 순간에는 값이 없음)',range_note_none_point:'이 점의 색 범위: 없음({field}: 이 점에는 값이 없음)',range_note_none_step:'이 걸음의 색 범위: 없음({field}: 이 걸음에는 값이 없음)',
   older_session:'이 2D 물리 세션에는 {kind} 기록이 있는데, 이 Studio는 그 종류를 실행하지 않습니다. 실행하는 종류: {kinds}.',
   seed_stopped:'({x}, {y})에서 시작한 유선: {steps}단계, {why} 멈춤.',
@@ -346,7 +346,16 @@ export function fieldModel(record,name,{range='all'}={}){
   out.rangeNote=(out.none&&out.range==='instant'?words({sweep:'range_note_none_point',path:'range_note_none_step'}[axis]??'range_note_none',{field:f.title}):
    words(out.range==='all'?(kept?{sweep:'range_note_kept_points',path:'range_note_kept_steps'}[axis]??'range_note_kept':{sweep:'range_note_all_points',path:'range_note_all_steps',frequency:'range_note_all_frequencies'}[axis]??'range_note_all'):
     {sweep:'range_note_point',path:'range_note_step',frequency:'range_note_frequency'}[axis]??'range_note_instant',{n,min:sig(min),max:sig(max),unit:noteUnit(f.unit)})).trim();
-  if(Number.isInteger(record.instant))out.heldAt=heldAtText(whole,record.instant);}
+  if(Number.isInteger(record.instant))out.heldAt=heldAtText(whole,record.instant);
+  // at an instant without fields the field's values are not this instant's, so a range of one instant is held from
+  // the last instant that holds fields at or before this one (exact: that instant's own range); with none, none
+  if(record.fieldsKept===false&&out.range==='instant'){
+   const j=at.filter(i=>i<record.instant).pop();
+   if(j===undefined)Object.assign(out,{min:Infinity,max:-Infinity,flat:false,zero:false,flatNote:'',none:true,
+    rangeNote:words({sweep:'range_note_unkept_point',path:'range_note_unkept_step'}[axis]??'range_note_unkept').trim()});
+   else{const src=fieldModel(atInstant(whole,j),name,{range:'instant'});
+    Object.assign(out,{min:src.min,max:src.max,flat:src.flat,zero:src.zero,flatNote:'',none:src.none,held:true,
+     rangeNote:words(src.none?'range_note_held_before_none':'range_note_held_before',{at:heldAtText(whole,j),field:f.title,min:sig(src.min),max:sig(src.max),unit:f.unit}).trim()});}}}
  if(f.no_value_note!==undefined&&values.some(x=>x!==x))out.noValueNote=f.no_value_note;   // S16: grey where NaN
  if(f.colour==='log'){out.log=true;out.floor=f.floor;out.logNote=words('log_note',{floor:sig(f.floor),unit:f.unit});}
  if(f.mask){const m=maskOf(record,f.mask);out.mask=m;out.maskNote=m?.note??'';}
