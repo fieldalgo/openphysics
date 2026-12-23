@@ -69,6 +69,20 @@
    "split": false,
    "why": "five of its six tests use one turbulent plate solve (module fixture plates, about 10 min)"
   },
+  "tests/galerkin/test_rans_unit_invariance.py": {
+   "split": true,
+   "why": "the tests of a density compare with one shared solve at density 1, about as long as their own; those of the units L, T and M share another base solve and stay together",
+   "together": [
+    [
+     "test_u1_powers_of_two_are_bit_identical",
+     "test_u2_powers_of_ten_regression_pins"
+    ]
+   ],
+   "shares": [
+    "fixture unit_base",
+    "cache test_rans_unit_invariance.py:m1"
+   ]
+  },
   "tests/galerkin/test_stokes3d.py": {
    "split": true,
    "why": "only the n = 16 solve with one viscosity is shared (largest_manufactured); the duct, the two-viscosity case and the smaller levels solve their own",
