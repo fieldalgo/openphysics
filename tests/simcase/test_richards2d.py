@@ -1323,3 +1323,45 @@ def test_rs1_rain_on_a_vertical_side_is_named(names, sideways):
     assert f"{sideways} of {sideways} edges of 'left'" in info[0].message
     assert "takes no rain at all" in info[0].message
     assert float(result.solved.cumulative_inflow_per_depth["left"][-1]) == 0.0
+
+
+def curved_document(study):
+    """A Celia sand with a round Gardner lens and a round void (curved borders), the water table at the bottom held by
+    a head of 0 m there, every other side closed."""
+    return {"openphysics": "0.3", "name": "Sand with a round lens and a round void",
+            "geometry": {"version": 1, "components": {"ground": {
+                "dimension": "2d", "length_unit": "m", "depth": None,
+                "domain": {"xmin": 0, "xmax": 2, "ymin": 0, "ymax": 1}, "background": {"material": "sand"},
+                "features": [{"name": "lens", "type": "circle", "cx": 0.6, "cy": 0.5, "r": 0.25, "material": "clay"},
+                             {"name": "hole", "type": "circle", "cx": 1.4, "cy": 0.55, "r": 0.2, "material": None}]}}},
+            "materials": {"sand": {"soil_model": dict(CELIA_DOC)},
+                          "clay": {"soil_model": {"type": "exponential_gardner", "residual_water_content": 0.05,
+                                                  "saturated_water_content": 0.40, "gardner_alpha": "0.5 1/m",
+                                                  "saturated_hydraulic_conductivity": "2e-6 m/s"}}},
+            "physics": {"ground": {"type": "flow.richards2d", "gravity_direction": [0, -1],
+                                   "prescribed_pressure_head": {"bottom": "0 m"},
+                                   "initial_water_table": ["0 m", "0 m"]}},
+            "mesh": {"element_size": "0.08 m"}, "study": study,
+            "results": {"save_fields": False, "plots": False}}
+
+
+@pytest.mark.parametrize("study", [{"type": "single"}, {"type": "transient", "time": {"unit": "s",
+                                                                                      "values": [0, 600, 3600]}}])
+def test_cv1_curved_region_borders_keep_hydrostatic_equilibrium(study, record_property):
+    """Not covered by the review (post hoc): regions with curved borders. With the water table at the bottom and no
+    other inflow, h = -y is the exact solution whatever the soils and the mesh; every node holds it (steady from
+    h = 0; transient from h = -y, where a curved border that leaked would move it)."""
+    data = curved_document(study)
+    if study["type"] == "single":                       # no initial state: Newton starts from h = 0, not from h = -y
+        del data["physics"]["ground"]["initial_water_table"]
+    result = solved(data)
+    y = np.asarray(result.mesh.nodes)[:, 1]
+    heads = np.asarray(result.solved.pressure_head)
+    heads = heads if heads.ndim == 1 else heads[-1]
+    error = float(np.max(np.abs(heads + y)))
+    names = set(result.mesh.region_names or [])
+    report(record_property, f"cv1_{study['type']}", {"error_m": error, "nodes": int(len(y)), "regions": sorted(names)})
+    assert len(names) == 2 and len(y) > 100
+    x = np.asarray(result.mesh.nodes)[:, 0]
+    assert not np.any(np.hypot(x - 1.4, y - 0.55) < 0.2 - 1e-9)          # the round void has no node inside
+    assert error <= 1e-8

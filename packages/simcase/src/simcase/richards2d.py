@@ -833,6 +833,14 @@ def check_resolution(result):
     # post hoc (16.3): a flux or rain prescribes its inflow, so only names whose inflow the solution sets (a prescribed
     # head) are compared; without one the check cannot see the front
     heads = set(p.get("prescribed_pressure_head") or {})
+    # post hoc (review 6): steady, with one head name and no drainage or seepage, that name's inflow is the given
+    # outflow on any mesh, so the amount cannot show the error (the head near an evaporation limit can be far off)
+    if (result.steady and len(heads) == 1 and not p.get("free_drainage") and not p.get("seepage_face")):
+        result.resolution = {"applicable": False, "reason": "steady with one prescribed-head name and no free drainage "
+                             "or seepage face: its inflow equals the given fluxes on any mesh, so the infiltrated "
+                             "amount does not depend on the mesh; the head can still be far off near an evaporation "
+                             "limit"}
+        return
     if infiltrated(result.solved, result.steady, heads) <= 0:
         result.resolution = {"applicable": False, "reason": "the inflow is prescribed (fluxes and rain), so the "
                              "infiltrated amount does not depend on the mesh; no prescribed head takes water in"}
