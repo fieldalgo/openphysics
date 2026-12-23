@@ -80,7 +80,7 @@ test('a coded warning (the stage 8 contract) is attached to its solid and shown 
  assert.deepEqual(d.file,[]);
 });
 
-test('coded warnings in the worker track\'s planned shape: worded kinds, the rest as the reader wrote them',()=>{
+test('coded warnings in the worker\'s planned shape: worded kinds, the rest as the reader wrote them',()=>{
  const d=D.diagnoseReply({...R.nist_ctc_05_asme1_rd,warnings:[
   {code:'open_body',item:6535,part:'NIST_CTC_05_ASME1_RD',paths:[[0]],values:{},message:'imported as an open body (the shell is not closed)'},
   {code:'face_left_out',item:6534,part:'NIST_CTC_05_ASME1_RD',paths:[[0]],values:{faces:2},message:'2 faces left out'},
