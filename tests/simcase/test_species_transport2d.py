@@ -616,3 +616,11 @@ def test_review_an_unused_selection_counts_no_volume_flow_twice():
         r["volume_flow_rate_per_depth"]["left"])
     assert r["net_volume_flow_share"] <= 1e-12
     assert not [d for d in result.doc.diagnostics if d.code == "W-INFLOW-NO-INLET"]
+
+
+def test_review_a_surface_reaction_enthalpy_is_refused_by_name():
+    data = base(surface_reactions={"top": [{"stoichiometry": {"A": -1}, "forward_rate_constant": "1e-6 m/s",
+                                            "reaction_enthalpy": "-50 kJ/mol"}]})
+    with pytest.raises(DocumentError) as error:
+        Document.from_dict(data).validate()
+    assert error.value.path == "physics.s.surface_reactions.top[0].reaction_enthalpy"
