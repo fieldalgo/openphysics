@@ -160,6 +160,7 @@ def _run(args, doc) -> int:
         except OSError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
+    checked = {(d.code, d.path, str(d.message)) for d in doc.diagnostics} if doc.si is not None else set()
     try:
         result = run(doc, verbose=not args.quiet)
     except DocumentError as exc:
@@ -201,6 +202,11 @@ def _run(args, doc) -> int:
     late = unacknowledged_warnings(doc.diagnostics if doc.si is not None else (),
                                    getattr(getattr(result, "doc", None), "diagnostics", ()))
     code = _late_exit(late, getattr(args, "strict", False))
+    raised = [d for d in late if (d.code, d.path, str(d.message)) not in checked]
+    if raised and not args.quiet:
+        from .diagnostics import render_text
+        print("warnings raised by the run:")
+        print(render_text(raised))
     if doc.views is not None:                    # a multiphysics run: one folder per physics
         folders = ", ".join(f"{name}/" for name in doc.views)
         if results.get("plots"):

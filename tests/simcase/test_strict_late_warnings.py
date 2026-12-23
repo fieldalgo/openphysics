@@ -180,6 +180,17 @@ def test_without_strict_the_same_run_ends_with_0(tmp_path):
     assert got == 0 and [d["acknowledged"] for d in warnings_in(summary)] == [None]
 
 
+@pytest.mark.filterwarnings("ignore")
+def test_the_command_line_prints_the_warnings_the_run_raised(tmp_path, capsys):
+    path = tmp_path / "film.json"
+    path.write_text(json.dumps(film_document()), encoding="utf-8")
+    for options, times in (([], 1), (["--quiet"], 0)):
+        assert main(["run", str(path), "--out", str(tmp_path / f"out{times}"), *options]) == 0
+        out = capsys.readouterr().out
+        assert out.count("warnings raised by the run:") == times
+        assert out.partition("warnings raised by the run:")[2].count("W-THIN-FILM") == times
+
+
 def test_accept_of_an_entry_does_not_reach_the_readers_value_warnings():
     """An entry's accept covers what its kind finds; a value outside its usual range is acknowledged beside it."""
     tree = film_document()
