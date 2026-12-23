@@ -53,7 +53,8 @@ export const STRINGS=Object.freeze({
   summary:'Summary',strain_energy:'Strain energy',maximum_displacement:'Largest displacement',equilibrium:'Equilibrium residual',
   force:'Force',moment:'Moment',frequency:'Frequency',load_factor:'Load factor',modal_mass:'Modal mass',torsion_fraction:'Torsion energy fraction',
   mode:'Mode',probe:'Point at a member to read the value at the nearest station.',probe_line:'{member}, part {part} of {parts}, station {distance} m from its start: {value} (a station value; nothing between stations is computed)',
-  estimate:'{members} galerkin members; solving takes about {time} (estimated from runs on one machine).',
+  estimate:'{members} galerkin members; solving takes {time} (estimated from runs on one machine).',
+  time_under:'under 1 s',time_about:'about {seconds} s',
   too_many:'{members} galerkin members: Studio runs at most {max}.',information:'Information',
   start:'start',end:'end',axes:'Local axes',sections_drawn:'Sections',
   rows_note:'End forces of {shown} of {total} member ends; the largest normal stress of the same members.',member_filter:'Members containing',show_all:'Show all rows',
@@ -81,7 +82,8 @@ export const STRINGS=Object.freeze({
   summary:'요약',strain_energy:'변형 에너지',maximum_displacement:'가장 큰 변위',equilibrium:'평형 잔차',
   force:'힘',moment:'모멘트',frequency:'진동수',load_factor:'하중 배수',modal_mass:'모드 질량',torsion_fraction:'비틀림 에너지 비율',
   mode:'모드',probe:'부재를 가리키면 가장 가까운 지점의 값을 읽습니다.',probe_line:'{member}, {parts}조각 중 {part}번째, 시작에서 {distance} m 지점: {value}(지점 값이며, 지점 사이는 계산하지 않습니다)',
-  estimate:'galerkin 부재 {members}개. 푸는 데 약 {time} 걸립니다(한 기계에서 잰 실행으로 어림).',
+  estimate:'galerkin 부재 {members}개. 푸는 데 {time} 걸립니다(한 기계에서 잰 실행으로 어림).',
+  time_under:'1초 안',time_about:'약 {seconds}초',
   too_many:'galerkin 부재 {members}개: Studio는 최대 {max}개를 실행합니다.',information:'알림',
   start:'시작',end:'끝',axes:'국소 축',sections_drawn:'단면',
   rows_note:'부재 끝 {total}개 중 {shown}개의 끝단력과, 같은 부재의 가장 큰 수직 응력입니다.',member_filter:'다음을 포함하는 부재',show_all:'모든 행 보기',
@@ -95,6 +97,8 @@ export const STRINGS=Object.freeze({
 let LANGUAGE='en';
 export const setLanguage=l=>{if(!(l in STRINGS))throw new Error(`No words for language ${JSON.stringify(l)}.`);LANGUAGE=l;};
 export const language=()=>LANGUAGE;
+/** The estimated solve time in the page's words: "under 1 s" below a second, else "about N s". */
+export const solveTimeText=seconds=>(seconds??0)<1?words('time_under'):words('time_about',{seconds:shown(seconds)});
 export const words=(key,vars={})=>String(STRINGS[LANGUAGE][key]??STRINGS.en[key]??key).replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
 
 // -- numbers
