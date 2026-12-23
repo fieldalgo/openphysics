@@ -147,7 +147,8 @@ summary["joints"]["flange"]["opens"]          # False
 | `point_masses.<l>.mass`, `.rotational_inertia` | 링크 `<l>`의 점에 둔 강체(`mechanics.modes3d`): kg, 그리고 점에 대한 관성 텐서 `{"unit": "kg m^2", "values": [[…], […], […]]}`. 점은 질량 중심에 둠 |
 
 붙든 점과 `ground`에 이은 스프링은 지지로 칩니다. 이런 것이 있는 문서는 `supports`를 비워 두어도 되고(`{}`),
-`mechanics.modes3d`에서는 없어도 됩니다.
+`mechanics.modes3d`에서는 없어도 됩니다. 굽힘에 요소가 모자랄 때의 경고
+[`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)도 이것들부터 거리를 잽니다.
 
 **어느 링크를 쓸까요?** 강체 링크는 붙인 곳을 단단하게 만들고 분배 링크는 그러지 않습니다. 튼튼한 플랜지에는 강체 링크를,
 무르거나 모르는 부품이 넘겨주는 하중에는 분배 링크를 쓰세요. 정의는 [galerkin 문서](../galerkin/structural_connections3d.md#모델)에 있습니다.
