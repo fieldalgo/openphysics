@@ -254,3 +254,109 @@ def test_load_control_and_errors_report_why_the_path_ended():
     with pytest.raises(FrameNonlinearError) as info:
         solve_frame_3d_nonlinear(nodes, members, held=held, load_factors=[1e-5, 3e-4], iteration_limit=1, **loads)
     assert info.value.path.stop_reason == "error"
+
+
+# ------------------------------------------------------------------------------------------- bifurcations, meshes
+
+def pinned_arch(n, half_angle):
+    """A circular arch of radius 10 and the given half-angle (degrees), pinned at both ends, n straight elements,
+    a 0.1 × 0.1 steel section, 100 kN down at the crown; in its plane (out of plane held)."""
+    ha = math.radians(half_angle)
+    phi = np.linspace(-ha, ha, n + 1)
+    nodes = np.c_[10.0 * np.sin(phi), 10.0 * (np.cos(phi) - math.cos(ha)), np.zeros(n + 1)]
+    sec = rectangle_section(width=0.1, height=0.1, poisson_ratio=NU)
+    members = [Member(i, i + 1, section=sec, youngs_modulus=E, shear_modulus=G, orientation=(0, 0, 1))
+               for i in range(n)]
+    held = {i: ("uz", "rx", "ry") for i in range(n + 1)}
+    held[0] = held[n] = ("ux", "uy", "uz", "rx", "ry")
+    return nodes, members, held, {n // 2: (0.0, -1e5, 0.0)}, n // 2
+
+
+@pytest.mark.parametrize("half_angle, steps, bifurcation, limit", [
+    (30.0, (None, 0.6, 0.8, 1.0, 1.2), 3.923015, 4.576280),
+    (60.0, (None, 1.8, 3.0, 3.6), 1.987974, 2.427021),
+])
+def test_an_arch_bifurcation_is_placed_and_classified_on_coarse_steps(half_angle, steps, bifurcation, limit):
+    """The symmetric arch bifurcates (antisymmetric mode) before its symmetric limit point. With the default steps
+    and with fixed long steps (minimum = maximum, so a step may hold both points) both are reported, in order and of
+    the right kind, at the same load factors (to 1e-5; the values are those of the default steps). Before, a long
+    step reported the bifurcation as a "limit" at a wrong load (on the 30° arch 3.77, 2.27 and 4.37 for the
+    bifurcation at 3.92, with fixed steps of 0.8, 1 and 1.2), and never narrowed its bracket."""
+    nodes, members, held, force, crown = pinned_arch(8, half_angle)
+    for ds in steps:
+        options = dict(stop_displacement=(crown, "uy", -0.8 if half_angle < 45 else -3.0))
+        if ds is not None:
+            options.update(initial=ds, minimum=ds, maximum=ds, max_steps=3)
+            options.pop("stop_displacement")
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)            # the bifurcation's bracket stays wider
+            r = solve_frame_3d_nonlinear(nodes, members, held=held, force=force, control="arc_length",
+                                         arc_length=options)
+        found = [(p.kind, p.load_factor) for p in r.critical_points]
+        assert [k for k, _ in found] == ["bifurcation", "limit"], (ds, found)
+        assert found[0][1] == pytest.approx(bifurcation, rel=1e-5) and found[1][1] == pytest.approx(limit, rel=1e-5)
+        point = r.critical_points[0]
+        member = float(np.linalg.norm(nodes[1] - nodes[0]))
+        assert point.load_projection <= 1e-9 and point.bracket_width <= 1e-2 * member
+
+
+def _column(n, base, top):
+    sec = rectangle_section(width=0.06, height=0.1, poisson_ratio=NU)
+    nodes = np.c_[np.zeros(n + 1), np.zeros(n + 1), np.linspace(0.0, 3.0, n + 1)]
+    members = [Member(i, i + 1, section=sec, youngs_modulus=E, shear_modulus=G, orientation=(1, 0, 0))
+               for i in range(n)]
+    held = {i: ("uy", "rx", "rz") for i in range(n + 1)}           # buckling in the x-z plane, about ŷ
+    held[0], held[n] = base, top
+    return nodes, members, held, {n: (0.0, 0.0, -1.0)}
+
+
+def _portal(n):
+    from galerkin.frame3d import i_section
+    sec = i_section(height=0.3, flange_width=0.15, flange_thickness=0.012, web_thickness=0.008, poisson_ratio=NU)
+    left = np.c_[np.zeros(n + 1), np.linspace(0, 4.0, n + 1), np.zeros(n + 1)]
+    beam = np.c_[np.linspace(0, 6.0, n + 1)[1:], np.full(n, 4.0), np.zeros(n)]
+    right = np.c_[np.full(n, 6.0), np.linspace(4.0, 0, n + 1)[1:], np.zeros(n)]
+    nodes = np.vstack([left, beam, right])
+    members = [Member(i, i + 1, section=sec, youngs_modulus=E, shear_modulus=G, orientation=(0, 0, 1))
+               for i in range(len(nodes) - 1)]
+    held = {i: ("uz", "rx", "ry") for i in range(len(nodes))}
+    held[0] = held[len(nodes) - 1] = ("ux", "uy", "uz", "rx", "ry")
+    return nodes, members, held, {n: (0.0, -1.0, 0.0), 2 * n: (0.0, -1.0, 0.0)}
+
+
+PIN = ("ux", "uy", "uz", "rx", "rz")
+BUCKLING_CASES = {
+    "pinned column": lambda n: _column(n, PIN, ("ux", "uy", "rx", "rz")),
+    "clamped-free column": lambda n: _column(n, "clamped", ("uy", "rx", "rz")),
+    "clamped-pinned column": lambda n: _column(n, "clamped", ("ux", "uy", "rx", "rz")),
+    "clamped-clamped column": lambda n: _column(n, "clamped", ("ux", "uy", "rx", "ry", "rz")),
+    "sway portal": _portal,
+}
+
+
+def _first_critical_error(case, n):
+    """The first critical load of the nonlinear path at n elements per member, relative to solve_frame_buckling_3d
+    at 64 elements per member."""
+    from galerkin.frame3d import solve_frame_buckling_3d
+    nodes, members, held, force = BUCKLING_CASES[case](64)
+    reference = solve_frame_buckling_3d(nodes, members, held=held, force=force).load_factor[0]
+    nodes, members, held, force = BUCKLING_CASES[case](n)
+    r = solve_frame_3d_nonlinear(nodes, members, held=held, force=force, control="arc_length",
+                                 arc_length=dict(stop_load_factor=2.0 * reference))
+    assert r.critical_points[0].kind == "bifurcation"
+    return r.critical_points[0].load_factor / reference - 1.0
+
+
+@pytest.mark.parametrize("case", list(BUCKLING_CASES))
+def test_the_exported_elements_per_member_keep_the_buckling_load_within_one_percent(case):
+    from galerkin.frame3d import BUCKLING_ELEMENTS_PER_MEMBER
+    assert BUCKLING_ELEMENTS_PER_MEMBER == 4
+    assert 0.0 < _first_critical_error(case, BUCKLING_ELEMENTS_PER_MEMBER) < 0.01
+
+
+def test_fewer_elements_per_member_are_off_by_more_than_one_percent():
+    """The number is the smallest that works for every case: one element less leaves the clamped-clamped column
+    2.4 % high, and one element per member leaves the clamped-pinned column 49 % high."""
+    from galerkin.frame3d import BUCKLING_ELEMENTS_PER_MEMBER
+    assert _first_critical_error("clamped-clamped column", BUCKLING_ELEMENTS_PER_MEMBER - 1) > 0.02
+    assert _first_critical_error("clamped-pinned column", 1) > 0.48
