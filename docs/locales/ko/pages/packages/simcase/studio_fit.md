@@ -73,10 +73,21 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/fit 을 �
 - **그 밖:** 맞춤이 강한 상관으로 표시한 쌍을 표시한 상관 행렬, 맞춤이 보고한 그대로의 데이터가 정하는 것(`identifiability`
   블록: 특잇값 비와 그 문턱을 기록의 표기 그대로, 정해지지 않는 방향과 그 비), 야코비안 줄(방식, 걸음, 출력 잡음과 출처), 비용, 행, σ, 자유도, σ를 추정할 때 s²,
   실행 수와 초, 모든 시작점.
+- **뺀 점.** CSV 아래의 **제외한 점**이 CSV의 행을 나열합니다. 행을 표시하면 맞춤에서 빼고 이유를 적습니다(필수,
+  한 줄 200자 이하. 표시한 행마다 이유가 있을 때까지 **맞춤**은 "제외한 점마다 이유를 적으세요."와 함께 꺼져
+  있습니다). 페이지는 이것을 spec의 `left_out`으로 보내며 CSV는 그대로 두고 그대로 보냅니다. 결과는 기록의
+  `fit.left_out`만으로 한 줄을 보입니다: "제외한 점 (맞춤에 쓰지 않음): 5개 중 2개 — T1 (3행): the probe came loose;
+  T3 (5행): outlier", 또는 "제외한 점: 5개 중 없음"(이 버전 전에 저장한 기록도). 이유는 쓴 그대로 보이며 번역하지
+  않습니다. 그림은 뺀 점을 "제외: <이유>" 제목의 속이 빈 표시로 그리고, 잔차 칸에는 맞춘 행만 둡니다. `curves`가
+  있는 spec은 `curves`에서 거부합니다(`E-CONTRACT`). 페이지는 문서 하나와 CSV 하나를 맞춥니다.
 - **언어.** 페이지는 영어와 한국어입니다. 고정된 표시와 상태는 번역하고, 맞춤의 자유 문구(SciPy의 메시지, 실행
   오류)는 영어 원문 그대로 표시해 둡니다.
 
 ## 기록과 세션
+
+점을 뺀 맞춤에서는 `spec`에 `left_out`이 있고, `fit`은 `left_out` 목록을 가진 `simcase-fit-v2`이며,
+`curve.left_out`이 각 점을 x축에 둡니다(선분을 따른 거리, 또는 행 보기에서는 CSV의 행 번호. 그때 행들은 CSV 번호를
+지킵니다).
 
 끝난 맞춤은 `studio-fit-run-v1` 기록입니다: `{result, run, kind, document, document_sha256, spec, csv_text,
 csv_sha256, fit, report, fitted_document, curve, seconds}`. `fit`은 바꾸지 않은 `FitResult.as_dict()`(형식
@@ -110,4 +121,8 @@ csv_sha256, fit, report, fitted_document, curve, seconds}`. `fit`은 바꾸지 �
 맞춤이 주는 그대로의 조건부 표시, 맞음의 정도와 문장),
 [`tests/simcase/studio_fit.cjs`](../../../../../../tests/simcase/studio_fit.cjs)(영어와 한국어 문구, 숫자 형식의
 정확한 문자열, 신뢰대 규칙)와 브라우저 검사 `tools/studio_browser/fit_browser.mjs`(1440 × 900과 390 × 844, 거부,
-취소, 콘솔 오류나 CSP 위반 없음, 100 ms 안의 다시 그리기).
+취소, 콘솔 오류나 CSP 위반 없음, 100 ms 안의 다시 그리기. 그리고 뺀 점: 이유가 있을 때까지 꺼진 맞춤, 그 줄,
+속이 빈 표시 둘, 두 크기 모두). 뺀 점은
+[`tests/simcase/test_studio_fit_left_out.py`](../../../../../../tests/simcase/test_studio_fit_left_out.py)(기록과
+`simcase.fit`의 비트 단위 일치, 그대로 둔 CSV, 영어와 한국어의 줄, 표시, 다시 연 저장 파일, 거부)와
+[`tests/simcase/studio_fit_left_out.cjs`](../../../../../../tests/simcase/studio_fit_left_out.cjs)에서 검사합니다.
