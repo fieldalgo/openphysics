@@ -138,7 +138,9 @@ time axis (state 0 is the initial state).
 - **Concentrations.** The minimum and maximum of each species. `W-NEGATIVE-CONCENTRATION` is added when one falls
   below zero: P1 transport without upwinding can undershoot (refine the mesh). In a transient run that falls clearly
   below zero (below −1e-3 times the largest initial concentration), the time step may have several solutions, and the
-  warning adds: take smaller steps. The engine then also raises a `UserWarning`.
+  warning adds: take smaller steps. The engine then also raises a `UserWarning`. `simcase run --strict` then exits 3
+  (the results are written) unless the physics block acknowledges it with
+  `"accept": {"W-NEGATIVE-CONCENTRATION": "<reason>"}`.
 - **The distribution:** primary, secondary or tertiary with its transport.
 - **The solve:** Newton iterations and the final relative residual, and `rounding_floor_excess` per current row group
   (the engine's: above 1 the rounding floor of the terms at their absolute level set the row's scale; the run log
