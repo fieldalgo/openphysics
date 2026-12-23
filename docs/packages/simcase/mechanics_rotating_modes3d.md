@@ -131,6 +131,26 @@ solves. Export to other formats refuses this layout; read `fields.npz`.
 Known only after a solve, and then refused with `E-DOMAIN` at `physics.<name>`: fewer critical speeds than asked, no
 static equilibrium of the `"large"` form, a speed that is exactly a critical speed.
 
+## Cost
+
+Ten-node tetrahedra, four modes, one BLAS thread, Linux container, each case run alone. The time is that of the solves,
+without meshing; the memory is the peak of the whole process.
+
+| Case | Nodes | Speeds | Two critical speeds and mode shapes | Solve | Memory |
+|---|---|---|---|---|---|
+| example shaft, 5 mm | 1,681 | 1 | no | 0.9 s | 0.23 GB |
+| example shaft, 5 mm | 1,681 | 20 | yes | 9.3 s | 0.24 GB |
+| example shaft, 2.5 mm | 11,745 | 1 | no | 17 s | 2.3 GB |
+| example shaft, 2.5 mm | 11,745 | 2 | yes | 76 s | 2.4 GB |
+| shaft 210 mm long, 2.5 mm | 24,505 | 1 | no | 34 s | 4.7 GB |
+| shaft 210 mm long, 2.5 mm | 24,505 | 2 | yes | 127 s | 4.8 GB |
+| example blade, 5 mm, `"large"` | 5,589 | 1 | no | 5.9 s | 0.74 GB |
+
+Each further speed is one more solve and needs no more memory. On the two larger meshes the critical speeds and the shapes
+together took about as long as two further speeds. The size bound at `element_order: 2` is 25,333 nodes, and the largest case here is just below it. These
+bodies are slender: a compact one with as many nodes is expected to need more time and memory, and was not measured.
+Neither was the bound of `element_order: 1`, 33,333 nodes.
+
 ## Validation
 
 Fixed before implementation (2026-12-23), in `tests/simcase/test_mechanics_rotating_modes3d.py` and
