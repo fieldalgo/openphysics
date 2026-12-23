@@ -687,7 +687,7 @@ ftc_10 and ctc_01 (about 630,000 and 730,000 unknowns) stops at the run's time l
 bending part.
 
 **Second-order elements with curved edges** (`"element_shape": "curved"` beside `"element_order": 2`,
-[contract section 17](cad_document_v16.md#17-curved-second-order-elements-draft)) put the middle node of every edge of a
+[contract section 17](cad_document_v16.md#17-curved-second-order-elements)) put the middle node of every edge of a
 round face on the CAD's surface, so that a circle is no longer a polygon. Straight edges are the default. What they change,
 against independent references, on the same number of pieces to a circle. 827-9999-907 is a stepped tube 5.6 mm across
 and 25 mm long, from NIST's public file [NIST-D2MI-Models.zip](https://www.nist.gov/system/files/documents/el/msid/infotest/NIST-D2MI-Models.zip); its size here is a twentieth of its diagonal.
