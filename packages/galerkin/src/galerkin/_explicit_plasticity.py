@@ -13,6 +13,7 @@ from typing import Any
 
 import numpy as np
 
+from ._finite_strain_j2 import jacobian_excess
 from ._public import refuse_text
 from .core.checks import finite_scalar, real_array, refuse_live
 
@@ -219,13 +220,6 @@ class FlowStress:
         return out
 
 
-def _jacobian_excess(h):
-    """det(I + h) - 1 without cancellation."""
-    trace = np.trace(h, axis1=-2, axis2=-1)
-    second = (trace**2 - np.einsum("...ij,...ji->...", h, h))/2
-    return trace + second + np.linalg.det(h)
-
-
 def point_update(h, deviation, ep, mu, flow):
     """The deviatoric return at the elements (T,): h = F - I (T, 3, 3), deviation = Cp^-1 - I (T, 3, 3),
     ep (T,), mu (T,). The excesses keep the digits of nearly unit stretches.
@@ -233,7 +227,7 @@ def point_update(h, deviation, ep, mu, flow):
     Returns the deviatoric Kirchhoff stress (T, 3, 3), the new Cp^-1 - I, the new ep, J - 1, the deviatoric elastic
     energy per reference volume mu |dev eps_e|^2 and the plastic mask. J <= 0 is the caller's to refuse.
     """
-    j_excess = _jacobian_excess(h)
+    j_excess = jacobian_excess(h)
     # Fh - I = c I + (1 + c) h with c = J^(-1/3) - 1
     c = np.expm1(-np.log1p(j_excess)/3.0)
     hh = c[:, None, None]*np.eye(3) + (1.0 + c)[:, None, None]*h
