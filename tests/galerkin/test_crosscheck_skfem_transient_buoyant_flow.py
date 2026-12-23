@@ -33,6 +33,7 @@ def test_the_record(stored):
     assert stored.record["consumers"] == ["tests/galerkin/test_crosscheck_skfem_transient_buoyant_flow.py"]
 
 
+@pytest.mark.slow  # 6.3 s here: the default tests took 97 s, the budget is about 45 s (post hoc)
 def test_the_solution_equals_scikit_fem_s(stored):
     values = stored.arrays
     _mesh, result = tc.from_rest(16, 1e4, np.linspace(0.0, 0.2, 21), newton_tolerance=1e-12, field_interval=10)
