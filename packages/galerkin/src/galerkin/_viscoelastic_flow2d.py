@@ -22,8 +22,9 @@ times lambda, with G in place of L = grad u (DEVSS-G). Nothing eigen-decomposes 
 closed form galerkin._log_conformation.log_derivative_at_exp. SUPG: tau_s = ((2 |u| / h)^2 + lambda^-2)^(-1/2) per
 triangle, |u| the speed at its centroid and h its longest edge, frozen within a Newton step (the Newton matrix is
 exact for the residual with that tau_s). Psi is held strongly (Dirichlet; the held rows and columns leave the Newton
-system, so neither the constitutive row nor SUPG acts there) at every P1 vertex of the edges of the inflow tags, the
-corners shared with walls included, at the given inflow conformation; nothing is imposed on walls or outflow. The
+system, so neither the constitutive row nor SUPG acts there) at every P1 vertex of the inflow edges (net inflow) of the
+inflow tags, the corners shared with walls included, at the given inflow conformation; nothing is imposed on walls
+or outflow, also when they share a tag with the inflow. The
 DEVSS-G term is the symmetric form eta_a (2 eps(u) - G - G^T) : grad v; the deformation term of the constitutive
 row uses L = G. Natural boundaries carry the total stress (-p I + 2 eta_s eps(u) + tau_p + the DEVSS-G term).
 

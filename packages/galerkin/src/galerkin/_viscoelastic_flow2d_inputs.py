@@ -135,7 +135,8 @@ def inflow_tags(problem, prescribed):
 
 
 def inflow(problem, prescribed, inflow_conformation):
-    """{tag: (vertices, (K, 2, 2) conformations)} for every inflow tag; refuses a missing inflow tag, a tag without
+    """{tag: (vertices, (K, 2, 2) conformations)} for every inflow tag, the vertices those of its inflow edges only
+    (a wall or outflow edge in the same tag is not held); refuses a missing inflow tag, a tag without
     inflow, and values that are not conformations."""
     tags = inflow_tags(problem, prescribed)
     given = {} if inflow_conformation is None else inflow_conformation
@@ -153,7 +154,8 @@ def inflow(problem, prescribed, inflow_conformation):
     p = problem.coords[:problem.n1]
     out = {}
     for tag in tags:
-        vertices = np.unique(problem.tag_edges(tag, "inflow_conformation").ravel())
+        edges = problem.tag_edges(tag, "inflow_conformation")
+        vertices = np.unique(edges[_edge_inflow(problem, edges)].ravel())      # the inflow edges' vertices only
         out[tag] = (vertices, conformation_values(given[tag], p[vertices, 0], p[vertices, 1],
                                                   f"inflow_conformation[{tag!r}]"))
     return out
