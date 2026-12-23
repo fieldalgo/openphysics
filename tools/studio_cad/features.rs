@@ -1097,13 +1097,13 @@ impl Features {
         // STEP translation, its faces named by their IGES directory entries (iges.rs).
         let (imported, surfaces) = self
             .imported
-            .import(&file, item, &positions, analytic, open_ok, |solids| {
+            .import(&file, item, &positions, analytic, open_ok, |solids| step::refused_once(&entry.text, item, &positions, analytic, open_ok, || {
                 if crate::iges::is_iges(&entry.text) {
                     crate::iges::import_with(&entry.text, item, &positions, analytic, open_ok, solids)
                 } else {
                     step::import_file(&entry.text, item, &positions, analytic, open_ok, solids)
                 }
-            })
+            }))
             .map_err(|e| at(&path, e))?;
         let sources: Vec<Vec<String>> = imported.face_origin.iter().map(|n| vec![format!("{id}/face/{n}")]).collect();
         let mut count: HashMap<&str, usize> = HashMap::new();

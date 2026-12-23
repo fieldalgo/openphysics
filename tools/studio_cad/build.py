@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Build the optional Studio worker from a clean pinned SolidCraft checkout."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,18 @@ import subprocess
 
 REVISION = "021f71592a29056834e713a49926b41980b15825"
 LOCK = "f4c8c0097cd3259b9eeea2c97212135e6fa9da72"
+
+
+def sources():
+    """The SHA-256 of the worker's own sources and this script: what the worker answers beyond the kernel follows
+    from them, so what it keeps between requests (step.rs, the kept refusals) is kept under it."""
+    digest = hashlib.sha256()
+    here = Path(__file__).resolve().parent
+    for path in sorted([*here.glob("*.rs"), here / "build.py"], key=lambda p: p.name):
+        data = path.read_bytes()
+        digest.update(f"{path.name} {len(data)}\n".encode())
+        digest.update(data)
+    return digest.hexdigest()
 
 
 def build(source, output, test=False):
@@ -49,7 +62,7 @@ def build(source, output, test=False):
     args += remap
     output.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([*args, "-o", output], cwd=source, check=True,
-                   env={**os.environ, "SOLIDCRAFT_REVISION": REVISION})
+                   env={**os.environ, "SOLIDCRAFT_REVISION": REVISION, "WORKER_SOURCES": sources()})
     # The executable's third-party notices beside it (also inside it: --notices).
     if test:
         return
