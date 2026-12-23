@@ -14,6 +14,7 @@ from scipy.sparse.csgraph import connected_components
 
 from . import _stokes3d_adapter as adapter
 from ._public import refuse_text
+from ._stokes_common import rounded_mesh_hint
 from ._tetra_materials import region_property
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D, TET10_EDGES
@@ -202,6 +203,13 @@ def net_flux(problem, faces, u):
     return flux if abs(flux) > 4*np.finfo(float).eps*float(np.linalg.norm(speed*reach*size)) else 0.0
 
 
+def net_flux_hint(problem, faces, u, flux):
+    """galerkin._stokes_common.rounded_mesh_hint for the whole boundary's faces."""
+    _, _, weights, _ = problem.face_rule(faces)
+    speed = np.linalg.norm(u.reshape(-1, 3)[faces], axis=2).max(axis=1)
+    return rounded_mesh_hint(flux, float(np.sum(speed*weights.sum(axis=1))))
+
+
 def wall_shear(problem, faces, velocity, pressure):
     """Tangential part of -sigma n at each face centroid, from the tetrahedron that owns the face."""
     mesh = problem.mesh
@@ -265,7 +273,8 @@ class Setup:
             flux = net_flux(problem, mesh.lift_faces(mesh.linear_mesh.outward_boundary_faces()), u)
             if flux:
                 raise ValueError("with velocity prescribed on the whole boundary it must carry zero net flux "
-                                 f"(it carries {flux:.3e} m^3/s): incompressible flow has nowhere to go")
+                                 f"(it carries {flux:.3e} m^3/s): incompressible flow has nowhere to go"
+                                 + net_flux_hint(problem, mesh.lift_faces(mesh.linear_mesh.outward_boundary_faces()), u, flux))
         self.problem, self.keys, self.u, self.free, self.enclosed, self.load = problem, keys, u, free, enclosed, load
 
 

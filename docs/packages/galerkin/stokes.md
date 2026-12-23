@@ -47,6 +47,7 @@ A small inlet beside a sliding wall is still refused: at 1e-9 of the wall's spee
 Two consequences. Move a mesh that lies far from the origin: 1e6 lengths away, an inlet at 1e-9 of the wall's speed passes as rounding.
 And coordinates that are off by more than rounding, such as a mesh file written with 15 digits or fewer, can still make a sliding
 wall fail the check (a turned square did at 15, 14 and 12 digits). Write 17 digits, or put the nodes back on the line or plane.
+The error says so when the flux is at most 1e-6 of `int |u|` over the boundary.
 
 ## Results
 
