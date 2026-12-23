@@ -194,6 +194,24 @@ history as section 5.1 sets out. Measured on NIST FTC-11 (AP242 edition 2): gaps
 face in order (face 7 still a torus); at 0.0015 mm, below `hand_over_gap_mm`, the reply is the import's own
 `invalid`.
 
+**A closed solid refused for its cones' apexes.** A closed solid whose failures, after version 7's import repair,
+are only SMLib's surface pole test SmSurface #5 ("Bad Surf Pole Approximation") and generating-curve test
+SmSurfOfRevolution #10 ("Dist U"), one or both, each reported on cones alone (every owner the check names is
+`SmCone`) and matched by class, number and name as in section 4.9, and whose record is valid, is handed over in
+the same way when section 5.1's apex step, within a `repair`'s largest `gap_mm` (1 mm), gives a solid with the same
+faces that passes the kernel's whole check and encloses a volume. The listing gives it `"hand_over": "tolerance"`,
+`checks` as above and `hand_over_gap_mm`: the largest distance a point of a row the step sets lies from its apex,
+rounded up to the next 1e-6 mm. All else is as for a solid refused for its gaps: the import keeps its `invalid`
+refusal, judges only when a `repair` follows, and the listing judges only while it has the time. Both tests are
+among those section 4.9 lets through, so such a solid can also be listed `acceptable`; with `accept` the import
+takes it as read and does not refuse it, and a `repair` that follows works on that body (section 4.9, "Accepted,
+then repaired"). Measured on NIST STC-07 (AP242 edition 3), refused `invalid` for SmSurface #5 on 16 cone faces and
+SmSurfOfRevolution #10 on 2: each of the 16 faces has one row of its control net up to 5.78e-6 mm off its apex;
+`hand_over_gap_mm` 6e-06; a `repair` at 0.01 or 0.000006 mm is accepted with `method` `"apex"`, `apex_rows` 16 and
+`largest_apex_move_mm` 5.778334996173659e-06, its 304 faces each its own STEP face, volume 1,726,246.14 mm³; at
+0.000005 mm the reply is the import's own `invalid`. Its requests took 20 to 37 s where measured, inside the
+server's limit (section 10).
+
 **Faces that share an edge with a solid.** Where the reader gives no solid at all (version 7's `empty`)
 and the file's faces have edges each used by three or more faces, the faces could not be split into shells,
 so a solid and a face beside it that shares its edges (a fill or construction surface) came in as one face
@@ -503,14 +521,30 @@ face across the gap, so the shell closes with no edge tolerance above the body's
 keep their sources. `gap_mm` is the upper limit of this path as of the other. The gaps it leaves go to the
 kernel's repair as above, and only that path can need the excuse of Q14.
 
+**The apex step, before both.** On a closed body whose kernel check fails only the two apex tests of section 4.4
+(SmSurface #5 and SmSurfOfRevolution #10, on cones alone, matched by class, number and name), the worker first
+tries this: on each cone face, a row on the boundary of the face's NURBS control net whose points all lie within
+`gap_mm` of the cone's apex, and not all on it, is set to the apex exactly (a rational net keeps each point's
+weight). Faces, edges and vertices stay as they are, so every face keeps its source and no tolerance grows. The
+result is kept when it has the same faces, passes the kernel's whole check (with no excuse), encloses a volume and
+draws (the tests of `invalid` and `display` below); `method` is then `"apex"`. Otherwise the step leaves nothing
+behind and the body goes on to the paths above and below as if it had not been tried, so a `repair` too small for
+the rows gives what it gave before. No file in the repository reaches this step: a hand-made cone with its apex
+row opened does not fail the pole test as the public file does, so the worker's own tests check the rows and the
+rule, and the public file (section 4.4) the whole step.
+
 Faces rebuilt or sewn keep their sources: the kernel's repair does not move a face's surface or an edge's
 curve, apart from the tolerance-scale heal. The model reply lists what the feature did, beside version 7's
 `import` of the body: `bodies[i].repairs`, one entry per `repair` of the body in order,
-`{"id", "nothing", "method", "repaired"}`, `method` the last path that closed the body: `"extend"` (the
-extension alone), `"kernel"` (the kernel's repair) or `"worker"` (patches the worker made, plane or tangent,
-sewn in), `repaired` version 7's `repaired` keys with `patched`, `planar_patches` (how many of the patches
+`{"id", "nothing", "method", "repaired"}`, `method` the last path that closed the body: `"apex"` (the apex
+step alone), `"extend"` (the extension alone), `"kernel"` (the kernel's repair) or `"worker"` (patches the worker
+made, plane or tangent, sewn in), `repaired` version 7's `repaired` keys with `patched`, `planar_patches` (how many of the patches
 are planes; the rest meet their neighbours tangent), `collapsed_edges` and `removed_slivers`, or `null` when `nothing` is true, and `tolerance_excused` and
-`largest_tolerance_mm` (below; `false` and `null` when `nothing` is true). A loop that is not planar and
+`largest_tolerance_mm` (below; `false` and `null` when `nothing` is true). An `"apex"` entry's `repaired` also
+gives `apex_rows` (the rows set) and `largest_apex_move_mm` (the largest distance a point of those rows lay from
+its apex), its other counts 0, `healed` false and `largest_gap_mm` `null`, with `tolerance_excused` false and
+`largest_tolerance_mm` `null`; no other entry has the two keys, so a repair accepted before keeps its reply and
+record bytes. A loop that is not planar and
 that the kernel cannot patch tangent to its neighbours is refused `kernel`, with the kernel's message.
 
 Refusals, `CAD_REPAIR` at `/commands/<i>` with `params.reason`, the first that applies:
