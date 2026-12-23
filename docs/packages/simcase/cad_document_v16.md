@@ -529,8 +529,7 @@ Refusals, `CAD_DEFEATURE` with `params.reason`: `too_many` (more than the limit 
 leaves the body in pieces or not valid, the message saying which, and `complete`, always given: `true` when
 every group was tried, `false` when the search stopped at its time budget before trying every group; and,
 only when `complete` is `false`, `undecided`: the groups the removal had neither removed nor found failing
-when it stopped, `[{"group", "kind", "size_mm", "faces"}]` in group order; the keys in the order `message`,
-`failed`, `complete`, `undecided`, then `reason`). A set can be refused for its combination while each of its
+when it stopped, `[{"group", "kind", "size_mm", "faces"}]` in group order). A set can be refused for its combination while each of its
 groups goes alone, so a stopped removal can have no group in `failed`; keeping the groups of `failed` and
 `undecided` lets the other groups go. The message counts both: "The CAD kernel cannot remove the
 defeature's groups together, and the time ran out with m of them undecided" when `failed` is empty, "The
@@ -575,14 +574,19 @@ search and removes nothing.
   found at those sizes: a `defeature` at smaller sizes can group a face differently (a cylindrical face taken as a
   hole here can be a fillet there). Studio reads the sizes from it, not the groups a `defeature` will remove.
 - **Reply.** The replay's reply, unchanged, with `defeature_survey`:
-  `{"body", "groups", "kinds", "complete", "params"}`, in this order. `groups` lists `[{"group", "kind", "size_mm", "faces"}]` in face order, as a
-  `defeature`'s groups are listed without `kept`. `kinds` holds, for each kind found, in the order `hole`,
-  `fillet`, `chamfer`, `{"count", "smallest_mm", "largest_mm"}`; a kind not found is absent, and a body with none
-  has `"groups": []` and `"kinds": {}`. `params` are the recognition's settings, as for a `defeature`.
-- **Limits.** The search stops at the budget of a `defeature`'s halving (the request's time left less 2 s, or
-  18 s without a limit); `complete` is then `false`, `groups` and `kinds` hold what was found so far, and
-  neither the server nor Studio stores the reply. Section 7's limit of 500 removed faces does not apply: nothing
-  is removed.
+  `{"body", "complete", "groups", "kinds", "params"}`, its objects' keys sorted as in the rest of the worker's
+  reply. `groups` lists `[{"faces", "group", "kind", "size_mm"}]` in face order, as a `defeature`'s groups are
+  listed without `kept`. `kinds` holds, for each kind found (`chamfer`, `fillet`, `hole`),
+  `{"count", "largest_mm", "smallest_mm"}`; a kind not found is absent, and a body with none has `"groups": []`
+  and `"kinds": {}`. `params` are the recognition's settings, as for a `defeature`.
+- **Limits.** The search is not interrupted, so in this version `complete` is always `true`; the key is there for
+  a later search that stops at a budget, and a reply with `"complete": false` would hold only what was found so
+  far and would not be stored by the server or Studio. Section 7's limit of 500 removed faces does not apply:
+  nothing is removed.
+- **Part documents.** The survey is of a part document's body. An assembly's bodies are named only by
+  qualified IDs (`inst4:body3`), which are not of a body ID's form, so on an assembly the option is refused as
+  below: a qualified ID by the server with `CAD_SCHEMA`, an unqualified one by the worker with
+  `CAD_ID_UNKNOWN`. A part definition's bodies are surveyed in the part document.
 - **Refusals.** A value that is not of a body ID's form (1 to 64 letters, digits, `_`, `.` or `-`) is refused by the
   server with `CAD_SCHEMA` at `/defeature_survey` before the worker runs. The replay's refusals come next. A
   `<body>` that the document does not make is `CAD_ID_UNKNOWN`

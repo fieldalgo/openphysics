@@ -473,8 +473,7 @@ stitch가 거부함). 틈 옆의 면이 평면이나 원기둥이면 위의 늘�
 곧 커널이 홀로 거부하거나 지우면 바디가 조각나거나 유효하지 않게 되는 묶음마다, 그 문장이 어느 쪽인지 말함, 그리고
 늘 주는 `complete`: 모든 묶음을 해 보았으면 `true`, 시간 예산에 걸려 모든 묶음을 해 보기 전에 멈췄으면 `false`,
 그리고 `complete`가 `false`일 때만 주는 `undecided`: 멈출 때 지우지도, 실패로 찾지도 않은 묶음,
-`[{"group", "kind", "size_mm", "faces"}]`, 묶음 순서. 키 순서는 `message`, `failed`, `complete`, `undecided`, 그다음
-`reason`). 묶음마다 홀로는 지워지는데 그 조합 때문에 거부되는 집합이 있으므로, 멈춘 지우기의 `failed`가 비어 있을 수
+`[{"group", "kind", "size_mm", "faces"}]`, 묶음 순서). 묶음마다 홀로는 지워지는데 그 조합 때문에 거부되는 집합이 있으므로, 멈춘 지우기의 `failed`가 비어 있을 수
 있습니다. `failed`와 `undecided`의 묶음을 남기면 나머지 묶음이 지워집니다. 문장은 둘을 모두 셉니다(영어 원문):
 `failed`가 비어 있으면 "The CAD kernel cannot remove the defeature's groups together, and the time ran out with
 m of them undecided", 둘 다 있으면 "The CAD kernel cannot remove n of the defeature's groups found before the
@@ -511,14 +510,17 @@ time ran out, and m more are undecided", 미정인 것이 없으면 뒤의 절 �
   순서로 줍니다. 찾기는 구멍, 필렛, 모따기 순서로 하며 앞 종류가 가져간 면은 뒤 종류에 주지 않으므로, 조사는 그 크기에서
   찾은 대로 묶음을 알립니다. 더 작은 크기의 `defeature`는 면을 달리 묶을 수 있습니다(여기서 구멍으로 잡힌 원기둥 면이
   거기서는 필렛일 수 있음). Studio는 거기서 크기를 읽으며, `defeature`가 지울 묶음으로 읽지 않습니다.
-- **응답.** 바뀌지 않은 재생의 응답에 `defeature_survey` `{"body", "groups", "kinds", "complete", "params"}`가 이 순서로
-  더해집니다. `groups`는 `[{"group", "kind", "size_mm", "faces"}]`를 면 순서로, `defeature`의 묶음 목록에서
-  `kept`를 뺀 대로 적습니다. `kinds`는 찾은 종류마다 `hole`, `fillet`, `chamfer` 순서로
-  `{"count", "smallest_mm", "largest_mm"}`를 담습니다. 찾지 못한 종류는 없으며, 아무것도 없는 바디는
+- **응답.** 바뀌지 않은 재생의 응답에 `defeature_survey` `{"body", "complete", "groups", "kinds", "params"}`가
+  더해지며, 그 객체들의 키는 작업기 응답의 나머지처럼 정렬됩니다. `groups`는 `[{"faces", "group", "kind", "size_mm"}]`를
+  면 순서로, `defeature`의 묶음 목록에서 `kept`를 뺀 대로 적습니다. `kinds`는 찾은 종류(`chamfer`, `fillet`, `hole`)마다
+  `{"count", "largest_mm", "smallest_mm"}`를 담습니다. 찾지 못한 종류는 없으며, 아무것도 없는 바디는
   `"groups": []`와 `"kinds": {}`입니다. `params`는 `defeature`와 같은 인식 설정입니다.
-- **한도.** 찾기는 `defeature`의 반 나누기 예산(요청의 남은 시간에서 2초를 뺀 값, 한도가 없으면 18초)에서 멈춥니다.
-  그러면 `complete`는 `false`, `groups`와 `kinds`는 그때까지 찾은 것이며, 서버도 Studio도 그 응답을 저장하지 않습니다.
+- **한도.** 찾기는 도중에 멈추지 않으므로 이 버전에서 `complete`는 늘 `true`입니다. 이 키는 예산에서 멈추는 나중의
+  찾기를 위한 것이며, `"complete": false`인 응답은 그때까지 찾은 것만 담고 서버도 Studio도 저장하지 않습니다.
   7절의 지우는 면 500개 한도는 적용하지 않습니다. 아무것도 지우지 않기 때문입니다.
+- **부품 문서.** 조사는 부품 문서의 바디를 봅니다. 조립체의 바디는 한정 ID(`inst4:body3`)로만 불리며 그것은 바디 ID의
+  꼴이 아니므로, 조립체에서 이 선택은 아래처럼 거부됩니다. 한정 ID는 서버가 `CAD_SCHEMA`로, 한정하지 않은 ID는
+  작업기가 `CAD_ID_UNKNOWN`으로 거부합니다. 부품 정의의 바디는 부품 문서에서 조사합니다.
 - **거부.** 바디 ID의 꼴(글자, 숫자, `_`, `.`, `-` 1에서 64개)이 아닌 값은 작업기를 돌리기 전에 서버가
   `/defeature_survey`에서 `CAD_SCHEMA`로 거부합니다. 그다음이 재생의 거부입니다. 문서가 만들지 않는 `<body>`는 `/defeature_survey`에서 `CAD_ID_UNKNOWN`이고,
   찾기가 읽지 못하는 바디(커널이 면 분류를 거부함)는 `message`를 가진, `failed`가 없는 `CAD_DEFEATURE` `kernel`입니다.
