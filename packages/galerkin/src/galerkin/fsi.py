@@ -296,7 +296,12 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
                             minlength=size) if body is not None else np.zeros(size))
     ext_nodal = np.concatenate([f_nodal[:, 0], f_nodal[:, 1]])
     load_norm = float(np.linalg.norm((ext_body + ext_nodal)[free]))
-    floor = 1e-13 * _positive(youngs_modulus, "youngs_modulus") * float(np.sum(solid.w))   # the round-off level
+    # the round-off level of the internal forces, about eps (lambda + 2 mu) int |grad N_i| at each degree of freedom
+    # (N/m, the units of the residual whatever the length unit; an earlier floor in E times the area was not)
+    gsum = np.einsum("tq,tqid->ti", solid.w, np.abs(solid.G))
+    stiff = (lam + 2.0 * mu) * np.bincount(solid.dofs.ravel(), weights=np.concatenate([gsum, gsum], axis=1).ravel(),
+                                           minlength=2 * n2)
+    floor = _ROUNDING * float(np.linalg.norm(stiff[free]))
     x = np.concatenate([u[:, 0], u[:, 1]])
 
     def residual(xv, factor):
@@ -318,7 +323,8 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
             history.append(norm)
             if not np.isfinite(norm):
                 break
-            if norm <= max(_NEWTON_TOL * target * load_norm, floor):
+            # the round-off floor applies only after one Newton update, so that a small load is always solved
+            if norm <= _NEWTON_TOL * target * load_norm or (_it > 0 and norm <= floor):
                 ok = True
                 break
             Je = solid.jacobian(trial[solid.dofs])
