@@ -482,7 +482,7 @@ pub fn list_reply(imp: &kernel::StepImport, measures: Vec<Option<kernel::BodyMea
         .collect();
     json!({"ok": true, "protocol": protocol, "kernel_commit": env!("SOLIDCRAFT_REVISION"),
            "schema": imp.schema, "system": imp.system, "warnings": warnings_reply(imp),
-           "issues": issues_reply(&report), "solids": solids})
+           "issues": issues_reply(&report), "solids": solids, "tree": crate::tree::tree(imp, text)})
 }
 
 /// A colour component as the shortest decimal that reads back as the same `f32` (0.8, not 0.800000011920929).
