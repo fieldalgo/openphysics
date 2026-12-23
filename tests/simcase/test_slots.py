@@ -84,7 +84,7 @@ def test_the_frozen_table_equals_its_generator():
                               "frame3d": ["mechanics.frame3d", "mechanics.frame_buckling3d",
                                           "mechanics.frame_modes3d"],
                               "structural_dynamics3d": ["mechanics.prestressed_modes3d", "mechanics.random_vibration3d",
-                                                        "mechanics.response_spectrum3d"],
+                                                        "mechanics.response_spectrum3d", "mechanics.rotating_modes3d"],
                               "thermoelectric3d": ["thermoelectric.steady3d", "thermoelectric.transient3d"],
                               "frame_large_displacement3d": ["mechanics.frame_large_displacement3d"],
                               "thermal.conjugate2d": ["thermal.conjugate2d"],
@@ -392,3 +392,11 @@ def test_the_shape_cache_gives_the_slots_of_pattern_by_pattern_matching():
                 assert table.children(p, tree) == _uncached(table, p, tree, True), (path.name, p)
                 checked += 1
     assert checked > 10_000
+
+
+@pytest.mark.parametrize("kind", ["heat", "mechanics.prestressed_modes3d"])
+def test_a_kind_does_not_list_the_accept_that_every_entry_has(kind):
+    """The dot inside a kind's name is not a level of the document."""
+    row = {"pattern": f"physics.*{{{kind}}}.accept", "kind": "accept", "physics_kind": "any"}
+    with pytest.raises(ValueError, match="a kind does not add its own"):
+        slots._validate([row])

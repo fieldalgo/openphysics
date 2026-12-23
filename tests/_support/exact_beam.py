@@ -198,7 +198,7 @@ class ExactBeam:
         k, c, m = (a[np.ix_(free, free)] for a in (k, c, m))
         scale = 1 / np.sqrt(np.diag(k))
         k, c, m = (scale[:, None] * a * scale for a in (k, c, m))
-        unit = 1 / np.sqrt(np.max(linalg.eigvalsh(m, k)))
+        unit = 1 / np.sqrt(np.max(np.abs(linalg.eigvals(np.linalg.solve(k, m)))))      # k may be indefinite
         inverse = linalg.eigvals(np.block([[-np.linalg.solve(k, c) * unit, -np.linalg.solve(k, m) * unit ** 2],
                                            [np.eye(len(free)), np.zeros_like(k)]]))
         rates = unit / inverse[np.abs(inverse) > 1e-9]

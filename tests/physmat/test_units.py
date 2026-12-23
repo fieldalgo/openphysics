@@ -1079,9 +1079,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # then.
     # then. W-PRESTRESS-SUPPORT-RELEASED and W-PRESTRESS-UNSTABLE of mechanics.prestressed_modes3d (a hold of the static
     # solve that is let go; a static state that has buckled on its own supports): 93 until then.
-    assert len(codes) == 237
+    # W-LARGE-STATIC-DEFORMATION of mechanics.rotating_modes3d (the static shape is outside the chosen form's range): 95.
+    assert len(codes) == 238
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 146
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 147
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 33
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1701,6 +1702,11 @@ MHD_FLOW_MENUS = {"spanwise_electric_field": ("V/m",)}            # galerkin.mhd
 MHD_FLOW_OUTPUT_ONLY = {"wall_joule_power": "W"}                    # galerkin.mhd3d
 MHD_DUCT_OUTPUT_ONLY = {"axial_velocity": "m/s", "wall_sheet_current_density": "A/m",
                         "wall_joule_power_per_depth": "W/m"}
+#: simcase's mechanics.rotating_modes3d documents: the rotation axis and the number of critical speeds (document keys),
+#: and the outputs of the modes of a spinning body
+ROTATING_MODES_MENUS = {"rotation_axis": ("1",), "critical_speed_count": ("1",)}
+ROTATING_MODES_OUTPUT_ONLY = {"growth_rate": "1/s", "whirl": "1", "critical_angular_velocity": "rad/s",
+                              "critical_displacement": "1"}
 #: the outputs of simcase's piezoelectric.modes3d documents: the coupling of a resonance/antiresonance pair and the
 #: modal assurance criterion of its shapes
 PIEZO_MODES_DOCUMENT_OUTPUT_ONLY = {"electromechanical_coupling_factor": "1", "modal_assurance_criterion": "1"}
@@ -2050,7 +2056,9 @@ def test_r11_every_menu_equals_the_design_table():
               EHL_OUTPUT_ONLY,
               EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY,
               ORTHOTROPIC_DOCUMENT_MENUS,
-              ACTUATION_MENUS)
+              ACTUATION_MENUS,
+              ROTATING_MODES_MENUS,
+              ROTATING_MODES_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2106,7 +2114,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_BULK_VISCOSITY_MENUS,
                        **EXPLICIT_ENERGY_CHECK_MENUS,
                        **EHL_MENUS,
-                       **ORTHOTROPIC_DOCUMENT_MENUS}.items():
+                       **ORTHOTROPIC_DOCUMENT_MENUS,
+                       **ROTATING_MODES_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -2126,14 +2135,22 @@ def test_r11_every_menu_equals_the_design_table():
                        **CONTACT2D_DOCUMENT_OUTPUT_ONLY, **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
                        **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
-                       **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **MOISTURE_OUTPUT_ONLY,
-                       **STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY,
-                       **TRANSIENT_EDDY3D_OUTPUT_ONLY, **PHASE_FIELD_OUTPUT_ONLY, **LAMINATE_FAILURE_OUTPUT_ONLY,
+                       **EXPLICIT_DYNAMICS_OUTPUT_ONLY,
+                       **MOISTURE_OUTPUT_ONLY,
+                       **STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY,
+                       **TRANSIENT_FLOW_OUTPUT_ONLY,
+                       **TRANSIENT_EDDY3D_OUTPUT_ONLY,
+                       **PHASE_FIELD_OUTPUT_ONLY,
+                       **LAMINATE_FAILURE_OUTPUT_ONLY,
                        **CRACK_BAND_OUTPUT_ONLY,
-                       **FSI_DOCUMENT_OUTPUT_ONLY, **SHELL_SUPPORT_OUTPUT_ONLY,
-                       **RICHARDS_DOCUMENT_OUTPUT_ONLY, **COMPRESSIBLE_FLOW_OUTPUT_ONLY,
-                       **MOVING_CONDUCTOR3D_OUTPUT_ONLY, **FLOW3D_LINEAR_OUTPUT_ONLY,
-                       **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY}.items():
+                       **FSI_DOCUMENT_OUTPUT_ONLY,
+                       **SHELL_SUPPORT_OUTPUT_ONLY,
+                       **RICHARDS_DOCUMENT_OUTPUT_ONLY,
+                       **COMPRESSIBLE_FLOW_OUTPUT_ONLY,
+                       **MOVING_CONDUCTOR3D_OUTPUT_ONLY,
+                       **FLOW3D_LINEAR_OUTPUT_ONLY,
+                       **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY,
+                       **ROTATING_MODES_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2599,6 +2616,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("document", "api"), name
     # em.moving_conductor3d's summary repeats a rotation's angular velocity: it is a result too
     assert units.quantity("angular_velocity").places == ("document", "api", "result")
+    assert {"document", "api"} <= set(units.quantity("angular_velocity").places)     # and a result later, below
     assert units.quantity("torque").places == ("result",) and units.quantity("induced_voltage").places == ("result",)
     # its convection adds cell_peclet_number (result, with the maximum_ statistic): 498 and 658 until then.
     assert units.quantity("maximum_cell_peclet_number").places == ("result",)
@@ -2952,7 +2970,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("document", "api", "result"), name
     for name in PARTICLE_OUTPUT_ONLY:
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 838 and len(names) == 1097
+    # mechanics.rotating_modes3d adds six entries, the result place of angular_velocity, and complex modes: 638 and
+    # 882 until then.
+    assert units.quantity("angular_velocity").places == ("document", "api", "result")
+    assert units.quantity("mass_normalized_displacement").complex
+    assert len(units._ENTRIES) == 844 and len(names) == 1103
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
