@@ -2065,10 +2065,6 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [semiconductor.md](../packages/galerkin/semiconductor.md)
 
-- **Item** ([Limits](../packages/galerkin/semiconductor.md#limits)): - **Strong inversion does not converge.** On a MOS capacitor (1e23 m^-3, 10 nm oxide) Newton stops converging once the surface is strongly inverted, between 0.6 and 1.3 V of gate bias depending on the mesh and the oxide. The finer the mesh, the earlier it fails. The solve then raises `DriftDiffusionConvergenceError` (below). Accumulation, depletion and weak inversion converge. Strong inversion beyond the gate voltages reached there is not solved. The cause is conditioning, not the flux formula. The hole-continuity rows in the depletion region couple densities near 1e15 m^-3 to 1e23 m^-3. The linear solve's componentwise backward error there is 4e3 to 1.4e4 eps (median over the stalled iterates), and iterative refinement in double precision does not reduce it, so that block is ill-conditioned beyond double precision. The hole residual then stays far above rounding. A stopping rule for a nearly free inversion level, with iterative refinement and a line search, was registered and is registered, not met: with it the ramps stop at 0 to 1.02 V. A remedy needs a different treatment of the hole block, such as an elimination without subtractions or extended precision.
-  - **Cause:** "The cause is conditioning, not the flux formula"
-  - **Next action:** "A remedy needs a different treatment of the hole block, such as an elimination without subtractions or extended precision"
-  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "Strong inversion beyond the gate voltages reached there is not solved"
 - **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: G5; Case: Zero current at zero bias, 2D diode with a partial top contact; Gate: ≤ 1e-10 I_s; Measured: 1.2e-15 I_s on the structured mesh: met. **meshine mesh: registered, not met (the mesh is refused as not Delaunay, which is the correct behaviour)**
   - **Cause:** "meshine's final mesh keeps edges that are not Delaunay"
   - **Next action:** "The fix belongs to meshine"
@@ -2081,30 +2077,30 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "solve_bvp's collocation does not reach tol 1e-8 at -2, 0 and 0.6 V"
   - **Next action:** "A graded 1D finite-volume"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "current ≤ 1e-3, psi ≤ 1e-4 V, both falling"
-- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: G10; Case: MOS capacitor, 10 nm oxide, eps_ox 3.9 and 11.7, phi_ms 0 and -0.9 V, against the Poisson–Boltzmann first integral; SRH lifetimes added post hoc; Gate: ≤ 1e-3 V on the finest mesh, falling; Measured: accumulation, depletion and weak inversion: 2.2e-7 to 9.6e-4 V, falling as h^2: met. **eps_ox 11.7 at -1 V: 1.6e-3 V, registered, not met. Strong inversion (gate 1 and 2 V; with phi_ms -0.9 V from 0.5 V): registered, not met (did not converge), also with the quasi-Fermi unknowns (Q1)**. Under A8 and 2.1 (post hoc): eps_ox 3.9 at 1 V, ramped from 0 V, converges with 2.2e-3, 6.0e-4, 1.5e-4 V (the finest by the floor rule), but ramped through -1, 0 and 0.5 V the finest level fails at 0.98 V (largest residual 129 eps); 2 V still fails from 0.98–1.27 V
-  - **Cause:** "the residual is not at rounding"
-  - **Next action:** "The next step is the hole block itself"
+- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: G10; Case: MOS capacitor, 10 nm oxide, eps_ox 3.9 and 11.7, phi_ms 0 and -0.9 V, against the Poisson–Boltzmann first integral; SRH lifetimes added post hoc; Gate: ≤ 1e-3 V on the finest mesh, falling; Measured: accumulation, depletion and weak inversion: 2.2e-7 to 9.6e-4 V, falling as h^2: met. **eps_ox 11.7 at -1 V: 1.6e-3 V, registered, not met. Strong inversion (gate 1 and 2 V; with phi_ms -0.9 V from 0.5 V): registered, not met** (it did not converge, also with the quasi-Fermi unknowns, Q1; with the symmetric elimination order it converges, and on these uniform meshes the finest level's error is 0.15–8.5 mV at 1 V and 1.9–15.9 mV at 2 V; met on a graded mesh, EO-Q1). Under A8 and 2.1 (post hoc): eps_ox 3.9 at 1 V, ramped from 0 V, converges with 2.2e-3, 6.0e-4, 1.5e-4 V (the finest by the floor rule), but ramped through -1, 0 and 0.5 V the finest level fails at 0.98 V (largest residual 129 eps); 2 V still fails from 0.98–1.27 V
+  - **Cause:** "the cells do not resolve the inversion layer"
+  - **Next action:** "met on a graded mesh"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "≤ 1e-3 V on the finest mesh, falling"
 - **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: J1–J6; Case: Injections; Gate: each fails its gate; Measured: J1 central differences: G9 fails (1.4e-1); J2 Einstein × 1.01: G1 fails; J3 hole recombination dropped: G4 fails; J4 log contact potential: G1 fails; J5 Delaunay check off: G11 fails. **J6 barycentric volumes: G9 passes (7.1e-7), registered, not met**; the A3 volume check catches it (post hoc)
   - **Cause:** "on the stored strip the barycentric and Voronoi volumes differ only per row"
   - **Next action:** "A strip with a spacing ratio of 1.5 in each layer would show the difference"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "each fails its gate"
-- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: Q1, Q2; Case: Strong inversion (G10 at gate 1 and 2 V) and E2 at 2 V with the quasi-Fermi unknowns; Gate: as G10 and E2; Measured: **registered, not met**: the ramps stop at the same biases as before (eps_ox 3.9, phi_ms 0: 1.25, 1.03, 0.97 V [1.36, 1.05, 1.00 V])
-  - **Cause:** "the residual is not at rounding"
-  - **Next action:** "The next step is the hole block itself"
+- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: Q1, Q2; Case: Strong inversion (G10 at gate 1 and 2 V) and E2 at 2 V with the quasi-Fermi unknowns; Gate: as G10 and E2; Measured: **registered, not met**: the ramps stopped at the same biases as before (eps_ox 3.9, phi_ms 0: 1.25, 1.03, 0.97 V [1.36, 1.05, 1.00 V]). The cause was the elimination order; with it Q1 converges (see G10 and EO-Q1)
+  - **Cause:** "The cause was the elimination order"
+  - **Next action:** "with it Q1 converges"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "as G10 and E2"
 - **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: Q8; Case: Injections: (i) the two-product flux; (ii) delta replaced by plain phi; (iii) one weight × 1.01; Gate: (i), (ii) fail Q4; (iii) fails Q7; Measured: (i) spread 4.0e-2 and (iii): met. **(ii) registered, not met**: plain phi errs by 2.0e-2 at the biased contact, alike in every run, so the spread stays 3e-16. Its rounding scale catches it (post hoc): the current falls below its scale (0.07 of it, against 2e11 with delta)
   - **Cause:** "plain phi errs by 2.0e-2 at the biased contact, alike in every run, so the spread stays 3e-16"
   - **Next action:** "Its rounding scale catches it (post hoc)"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "(i), (ii) fail Q4; (iii) fails Q7"
 - **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): Id: E1–E4; Case: A8 evidence (post hoc), with amendment 2.1; Gate: E1 1e-9 V, 1e-8, and a common +10 V offset to 1e-8; E2 1e-6; E3 refused for its residual; E4 1e-9; Measured: E1, E3, E4: met. E2 at 1.3 V: charge 1.7e-12, surface potential 1.3e-12 V: met. **E2 at 2.0 V: registered, not met (does not converge)**
-  - **Cause:** "the residual is not at rounding"
-  - **Next action:** "The next step is the hole block itself"
+  - **Cause:** "the cause was the sparse LU's elimination order"
+  - **Next action:** "E2 at 2 V was not run again"
   - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "E2 1e-6"
-- **Item** ([Validation](../packages/galerkin/semiconductor.md#validation)): - Strong inversion (G10, E2 at 2 V, Q1, Q2): the finer the mesh, the earlier it fails. The quasi-Fermi unknowns do not change it, and neither do damping every unknown, refining the linear solve or a line search. Measured later, in the separately registered stopping-rule piece: the residual is not at rounding. The hole-continuity rows in the depletion region keep a componentwise backward error of 4e3 to 1.4e4 eps that double-precision refinement does not reduce, and the stopping rule there is registered, not met. The next step is the hole block itself: an elimination of its M-matrix that never subtracts, or extended precision, studied before any product code.
-  - **Cause:** "the residual is not at rounding"
-  - **Next action:** "The next step is the hole block itself"
-  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "the stopping rule there is registered, not met"
+- **Item** ([Elimination order](../packages/galerkin/semiconductor.md#elimination-order)): Id: EO-Q4; Case: High-injection pn strip at 0.6 and 0.9 V, a 2D npn at V_BE 0.8 V and V_CE 0.1 V, the power diode to -150 V, the 20,301-node diode, both orders; Gate: currents within 1e-9 plus their rounding scales; iterations ≤ 1.5 ×; Measured: currents to 4.5e-16; iterations equal (1.0×, the power diode 713 and 875): met. **Wide-gap diode (ni 1e-4 m^-3), added at approval: registered, not met.** The default order's two contact currents disagree with each other (-1.13e-30 against 7.3e-31 A/m at -1 V, 4e-3 apart at 1 V); the symmetric order's agree to 1e-15
+  - **Cause:** "The default order's two contact currents disagree with each other"
+  - **Next action:** not documented
+  - **Impact:** 2D semiconductor drift–diffusion (steady): not established: "currents within 1e-9 plus their rounding scales"
 
 ### [shape_derivative.md](../packages/galerkin/shape_derivative.md)
 

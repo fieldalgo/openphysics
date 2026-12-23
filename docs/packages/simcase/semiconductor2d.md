@@ -236,13 +236,13 @@ Injected faults, each run against its registered check. Each is caught:
 
     No warning is not a bound on the error: at 0.98 L_D the error is still up to 4 %. Solve again on a finer grid
     and compare the currents.
-- **The MOS example does not reach strong inversion.** The shipped
+- **Strong inversion needs fine cells at the oxide.** The shipped
   [`semiconductor_mos_capacitor.json`](../../../examples/simcase/semiconductor_mos_capacitor.json) sweeps the gate
-  only to 0.3 V, in depletion. With 1.25 V added after 0.3 V, the ramp converges through 1.0 V and stops at
-  1.05 V after 8 halvings, with its largest residual in hole continuity; the run raises `E-SOLVE-STOPPED`. The
-  threshold voltage is about 1.3 V (2 φ_F = 0.83 V plus 0.48 V, the depletion charge over the oxide
-  capacitance), so strong inversion is not solved. This is the engine's
-  [strong-inversion limit](../galerkin/semiconductor.md#limits).
+  only to 0.3 V, in depletion. Swept on to 2 V it converges (it stopped at 1.05 V before the engine's Newton solve
+  took the symmetric elimination order; the threshold voltage is about 1.3 V, 2 φ_F = 0.83 V plus 0.48 V, the
+  depletion charge over the oxide capacitance). The surface potential is within 1e-3 V only with cells of about
+  0.1 nm at the interface; `W-DEBYE-MESH` uses the doping, not the inversion density, so it does not warn there.
+  See the engine's [limits](../galerkin/semiconductor.md#limits).
 - **n_i does not follow the temperature.** `intrinsic_carrier_concentration` is an input of the material and is
   used as written. `temperature` sets only the thermal voltage k T / q (and so L_D). Changing the temperature
   does not change n_i, the mobilities or the lifetimes; give the values of the temperature solved.
