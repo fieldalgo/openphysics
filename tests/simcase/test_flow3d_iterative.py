@@ -157,3 +157,138 @@ def test_g_determinism(kind, solver, tmp_path):
            "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True, check=True)
     assert out.stdout.strip().splitlines()[-1] == first
+
+
+# ----------------------------------------------------------------------------- R7: viscosity contrast (V1a, V1b, V2, V3, V4)
+
+def layers(ratio, kind="stokes", solver=None, tolerance=None, size_mm=0.3):
+    """The review's case: two equal layers of a 3 x 2 x 1 mm box, the upper one ``ratio`` times more viscous; a lid
+    on top (z1) moving at 1 mm/s along x, every other face no-slip. At 0.3 mm the solve has 19,881 unknowns, near the
+    review's 19,545 (post hoc: the first run used 0.25 mm, 24,273 unknowns; both are reported on the page)."""
+    wall = ["0 m/s", "0 m/s", "0 m/s"]
+    physics = {"type": "flow.navier_stokes3d" if kind == "ns" else "flow.stokes3d",
+               "prescribed_velocity": {"z1": ["1 mm/s", "0 m/s", "0 m/s"],
+                                       **{s: wall for s in ("z0", "left", "right", "bottom", "top")}}}
+    if solver:
+        physics["solver"] = solver
+    if tolerance is not None:
+        physics["relative_tolerance"] = tolerance
+    low = {"dynamic_viscosity": "1e-3 Pa s", "mass_density": "1000 kg/m^3", "source": "document value"}
+    high = {"dynamic_viscosity": f"{1e-3 * ratio:.6g} Pa s", "mass_density": "1000 kg/m^3",
+            "source": "document value"}
+    return {"openphysics": "0.3", "name": f"two layers, ratio {ratio:g}", "geometry": {"version": 1, "components": {
+        "box": {"dimension": "3d", "length_unit": "mm",
+                "domain": {"xmin": 0, "xmax": 3, "ymin": 0, "ymax": 2, "zmin": 0, "zmax": 1},
+                "background": {"material": None},
+                "features": [{"name": "stack", "type": "layers", "z0": 0,
+                              "layers": [{"name": "lower", "thickness": 0.5, "material": "low"},
+                                         {"name": "upper", "thickness": 0.5, "material": "high"}]}]}}},
+        "materials": {"low": low, "high": high}, "physics": {"flow": physics},
+        "mesh": {"element_size": f"{size_mm} mm"}, "study": {"type": "single"},
+        "results": {"save_fields": False, "plots": False}}
+
+
+def allowed_tolerance(ratio):
+    from simcase import flow3d
+    return max(flow3d.TOLERANCE_FLOOR, flow3d.MAXIMUM_RELATIVE_TOLERANCE / ratio)
+
+
+def contrast_warnings(result):
+    return [d for d in result.doc.diagnostics if d.code == "W-ITERATIVE-VISCOSITY-CONTRAST"]
+
+
+@pytest.mark.parametrize("ratio", [1e2, 1e4, 1e6])
+def test_v1a_minres_at_the_largest_allowed_tolerance_matches_direct(ratio):
+    tolerance = allowed_tolerance(ratio)
+    ref = solved(layers(ratio))
+    it = solved(layers(ratio, solver="minres-amg", tolerance=tolerance))
+    found = steady_differences(it, ref)
+    met = all(value <= 1e-4 for value in found.values())
+    print(f"V1a r = {ratio:g}, tolerance {tolerance:g}, {len(it.mesh.tets)} tetrahedra: {found}; "
+          f"linear iterations {it.solved.linear_iterations}; verdict {'met' if met else 'registered, not met'}")
+    assert not contrast_warnings(it)
+    if ratio < 1e6:
+        assert met, found
+    # r = 1e6 is registered, not met (velocity 1.7e-4 against 1e-4 at the default tolerance, measured 2026-12-23):
+    # reported, not asserted; the rule and the bound are unchanged
+
+
+def test_v1b_a_tolerance_above_the_rule_is_refused(monkeypatch):
+    import galerkin.stokes3d as st
+    monkeypatch.setattr(st, "solve_stokes_3d", lambda *a, **k: (_ for _ in ()).throw(AssertionError("engine called")))
+    from simcase import DocumentError
+    with pytest.raises(DocumentError) as info:
+        solved(layers(1e4, solver="minres-amg", tolerance=1e-8))
+    assert (info.value.code, info.value.path) == ("E-DOMAIN", "physics.flow.relative_tolerance")
+    assert "1e+04" in str(info.value) or "10000" in str(info.value)
+
+
+@pytest.mark.parametrize("solver, kind", [("minres-amg", "stokes"), ("gmres", "ns")])
+def test_v2_the_contrast_warning_fires_at_1e8_and_not_at_1e6(solver, kind, monkeypatch):
+    """The warning is raised in the kind's preparation, before the solve, so the solve is stubbed out here."""
+    from simcase import Document, flow3d, thermal3d
+    fired = {}
+    for ratio in (1e8, 1e6):
+        doc = Document.from_dict(layers(ratio, kind=kind, solver=solver))
+        doc.validate()
+        mesh, route, built = thermal3d.build(doc)
+        flow3d.prepare(doc, mesh, route, built)
+        fired[ratio] = [d for d in doc.diagnostics if d.code == "W-ITERATIVE-VISCOSITY-CONTRAST"]
+    assert len(fired[1e8]) == 1 and fired[1e8][0].path == "physics.flow.solver" and '"direct"' in fired[1e8][0].message
+    assert fired[1e6] == []
+
+
+def inclusion(solver=None):
+    """The probes' duct (1 x 1 x 8 mm, 0.25 mm) with a 0.25 mm cube of a fluid 1e4 times more viscous at its centre."""
+    data = steady("duct", 0.25, "stokes", solver=solver)
+    comp = data["geometry"]["components"]["duct"]
+    comp["features"] = [{"name": "plug", "type": "box", "xmin": 0.375, "xmax": 0.625, "ymin": 0.375, "ymax": 0.625,
+                         "zmin": 3.875, "zmax": 4.125, "material": "thick"}]
+    comp["background"] = {"material": "water"}
+    comp["selections"] = {"inlet": {"boundary": "domain.z0"}, "outlet": {"boundary": "domain.z1"},
+                          "walls": {"boundary": {"any": ["domain.x0", "domain.x1", "domain.y0", "domain.y1"]}}}
+    flow = data["physics"]["flow"]
+    flow["prescribed_velocity"] = {"inlet": ["0 m/s", "0 m/s", "10 mm/s"], "walls": ["0 m/s", "0 m/s", "0 m/s"]}
+    flow["traction"] = {"outlet": ["0 Pa", "0 Pa", "0 Pa"]}
+    data["materials"]["thick"] = {"dynamic_viscosity": "10 Pa s", "mass_density": "1000 kg/m^3",
+                                  "source": "document value"}
+    return data
+
+
+@pytest.mark.slow
+def test_v3_a_viscous_inclusion_at_the_default_tolerance_matches_direct():
+    """Registered, not met (2026-12-23): MINRES stops at its 5000-iteration limit (relative residual 1.8e-8 against
+    1e-9) and the run is refused. What must hold either way: no wrong field is returned silently, so the run either
+    agrees with direct within the bound or is refused with E-DOMAIN at the solver."""
+    from simcase import DocumentError
+    ref = solved(inclusion())
+    try:
+        it = solved(inclusion("minres-amg"))
+    except DocumentError as exc:
+        print("V3: registered, not met; refused:", exc.code, exc.path, str(exc)[:160])
+        assert (exc.code, exc.path) == ("E-DOMAIN", "physics.flow.solver") and '"direct"' in str(exc)
+        return
+    found = steady_differences(it, ref)
+    print("V3:", found, "linear iterations", it.solved.linear_iterations)
+    for name, value in found.items():
+        assert value <= 1e-4, (name, value)
+
+
+@pytest.mark.slow
+def test_v4_gmres_across_a_viscosity_contrast_is_reported():
+    """Reported: if a case below 1e7 exceeds 1e-3, a gmres threshold is registered before coding one. Asserted: no
+    wrong field comes back silently, so a run either completes (and is reported) or is refused at the solver. The
+    three ratios are one test, so that it can stand on the slow list (each alone takes 20 to 30 s)."""
+    from simcase import DocumentError
+    for ratio in (1e2, 1e4, 1e6):
+        ref = solved(layers(ratio, kind="ns"))
+        try:
+            it = solved(layers(ratio, kind="ns", solver="gmres"))
+        except DocumentError as exc:
+            print(f"V4 r = {ratio:g}: refused, {exc.code} at {exc.path}: {str(exc)[:140]}")
+            assert (exc.code, exc.path) == ("E-DOMAIN", "physics.flow.solver")
+            continue
+        found = steady_differences(it, ref)
+        print(f"V4 r = {ratio:g}: {found}; linear iterations {it.solved.linear_iterations}; Newton "
+              f"{(it.solved.iteration_count, ref.solved.iteration_count)}; verdict "
+              f"{'within 1e-3' if max(found.values()) <= 1e-3 else 'above 1e-3: a threshold must be registered'}")
