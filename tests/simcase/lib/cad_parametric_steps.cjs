@@ -110,7 +110,7 @@ function documentStep(m,corpus,{start,value,history,index},doc,given){
    // as one `remove` list. Every other key goes through as written, and editSketch refuses a key it
    // does not know, so no part of a step is dropped.
    const {op,sketch,...given}=step,edit={},remove=[];
-   if(typeof given.add_points==='number')throw new Error('edit_sketch add_points by count is driven by Studio (track D)');
+   if(typeof given.add_points==='number')throw new Error('edit_sketch add_points by count is driven by Studio');
    for(const [key,v] of Object.entries(given)){
     if(/^remove_(points|lines|arcs|circles|constraints)$/.test(key)){assert.ok(Array.isArray(v),key);remove.push(...v);}
     else edit[key]=v;
