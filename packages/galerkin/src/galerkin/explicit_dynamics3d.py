@@ -404,7 +404,7 @@ def _stress_function(model):
         return lambda f, mu, lam, *, tangent=False: mooney_rivlin_stress(f, mu, lam, r, tangent=tangent)
     if isinstance(model, Ogden):
         return lambda f, mu, lam, *, tangent=False: ogden_stress(f, mu, lam, model, tangent=tangent)
-    raise TypeError("model must be None, NeoHookean(), MooneyRivlin(...) or Ogden(...)")
+    raise TypeError("model must be None, NeoHookean(), MooneyRivlin(...), Ogden(...) or J2Plasticity(...)")
 
 
 class _Body:
@@ -862,8 +862,9 @@ def solve_explicit_dynamics_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
 
     youngs_modulus (Pa), poisson_ratio (-1 < nu <= 0.45; above is refused: linear tetrahedra lock) and
     mass_density (kg/m^3): scalars or {region name: value}. model: None (Neo-Hookean), NeoHookean(),
-    MooneyRivlin(...) or Ogden(...) of galerkin.hyperelasticity3d. time (s): strictly increasing output times;
-    the run goes from time[0] to time[-1] and lands on each output time.
+    MooneyRivlin(...) or Ogden(...) of galerkin.hyperelasticity3d, or J2Plasticity(...) (one law for every
+    region). time (s): strictly increasing output times; the run goes from time[0] to time[-1] and lands on each
+    output time.
 
     prescribed_displacement (m) and prescribed_velocity (m/s): {(node, component): number or callable(t)}; a
     component in at most one of them; the velocity of a prescribed displacement is the central difference of its
