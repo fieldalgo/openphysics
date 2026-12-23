@@ -1060,8 +1060,11 @@ def balanced(problem, c, iterations, rel, stage, judged, limit):
 
 def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tolerance, initial_concentration,
           state, transient_result, levels, stacklevel, closure_limit=STEADY_CLOSURE_LIMIT, refinements=None,
-          step=None, balance_limit=None):
+          step=None, balance_limit=None, progress=None):
     """The steady solve or the time loop of an engine's public solve, from its checked problem.
+
+    ``progress(t, accepted, rejected)``, if given, is called after each accepted step of a run in time with the time
+    reached (s) and the step counts so far; it only reads them.
 
     ``state(problem, c, balance, iterations, relative, pe, time)`` makes one state result at ``time`` (s), ``transient_result`` is the
     transient result class, ``levels`` the steady-level rule (looked up by the engine when it is called, so a
@@ -1298,6 +1301,8 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
                 # a step to the output time lands on it: t + (target - t) can miss it by one ulp, and the loop would
                 # then take a micro-step
                 t = float(target) if h_step >= target - t else t + h_step
+                if progress is not None:
+                    progress(float(t), accepted, rejected)
                 c = c_new
                 totals = info["balance"] if totals is None else add_balance(totals, info["balance"])
                 last = info

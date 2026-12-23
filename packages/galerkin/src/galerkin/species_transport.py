@@ -1048,7 +1048,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                             surface_reactions=None, species_source_density=None, initial_concentration=None,
                             time=None, time_stepping="adaptive", relative_tolerance=None,
                             concentration_tolerance=None, stabilization="none", time_step_limit=None,
-                            breakpoint_times=None):
+                            breakpoint_times=None, progress=None):
     """Steady (``time=None``) or transient transport of diluted species with reactions; see the module.
 
     ``prescribed_concentration``, ``inward_species_flux`` (mol/(m^2 s), diffusive, positive inward) and
@@ -1073,9 +1073,15 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     beside the node (integrated over the output times, for a velocity callback); equal inflows take the larger concentration,
     and without inflow the tag given last. ``shared_nodes`` of a result counts these nodes and ``prescribed_inflow``
     has the requested and the actual advective inflow of each inlet.
+
+    ``progress`` (a transient run only, optional): a callable ``progress(t, accepted, rejected)`` called after each
+    accepted step with the time reached (s) and the run's accepted and rejected step counts so far. It only reads
+    them: the result is the same with or without it.
     """
     _refuse(time=time, relative_tolerance=relative_tolerance, concentration_tolerance=concentration_tolerance,
             time_step_limit=time_step_limit, breakpoint_times=breakpoint_times)
+    if progress is not None and not callable(progress):
+        raise ValueError("progress is a callable progress(t, accepted, rejected), or None")
     transient = time is not None
     given_times = np.asarray(time, dtype=float).ravel() if transient else np.zeros(1)
     problem = _Problem(mesh, list(species), list(reactions), advection_velocity, temperature,
@@ -1088,7 +1094,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                   concentration_tolerance=concentration_tolerance, initial_concentration=initial_concentration,
                   state=_state, transient_result=TransientSpeciesTransportResult, levels=undetermined_levels,
                   stacklevel=2, closure_limit=STEADY_CLOSURE_LIMIT, refinements=refinements, step=_step,
-                  balance_limit=BALANCE)
+                  balance_limit=BALANCE, progress=progress)
 
 
 def _step(*args, **given):
