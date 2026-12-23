@@ -1884,8 +1884,13 @@ impl Features {
             "unresolved_sources":unresolved_sources,"prescribed_temperature":prescribed_temperature,
             "sketches":sketches.diagnostics(),"points_mm":sketches.points_mm()});
         let mut out = Vec::with_capacity(bodies.len());
-        for ((id, solid), table) in bodies.iter().zip(&tables) {
-            let measure = measured(&solid.body, self.imports.contains_key(*id).then_some(*id))?;
+        // The bodies measured at once, and read in body order: the first refusal in that order is the answer.
+        let measures = plc::each_at_once(bodies.len(), |k| {
+            let (id, solid) = bodies[k];
+            measured(&solid.body, self.imports.contains_key(id).then_some(id))
+        });
+        for (((id, solid), table), measure) in bodies.iter().zip(&tables).zip(measures) {
+            let measure = measure?;
             let mut entry = json!({"id":id,"measure":measure,"face_table":table});
             // a helix's box in closed form where the kernel's bounds the wall's net (version 9)
             if let Some([lo, hi]) = faces::screw_box(&solid.body) {
