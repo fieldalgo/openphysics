@@ -3,6 +3,8 @@
 """Cases of the transient buoyant flow 2D registration (T1-T8): the square cavity started from rest, the
 manufactured fields exact in space (T3b), L2 norms of P2 and P1 fields, and helpers. The steady cases are
 buoyant_flow_cases'."""
+import functools
+
 import numpy as np
 
 import buoyant_flow_cases as cases
@@ -82,6 +84,7 @@ def kinetic_energy(fluid_mesh, velocity, rho):
 T3B = dict(rho=2.0, mu=0.7, k=0.5, rho_c=3.0, beta=0.5, g=(0.3, -2.0), t_ref=0.2, rho_c_solid=1.5)
 
 
+@functools.lru_cache(maxsize=None)
 def manufactured_fields(kind, layer):
     """Exact (u, v, p, T) and their body force and heat source as NumPy callables of (x, y, t). kind "linear":
     a = 1/2 + t, b = 1 - t/2, c = 1 + t/2; kind "periodic": a = sin 2 pi t, b = cos 2 pi t, c = 1 + sin 2 pi t.
