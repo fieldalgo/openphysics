@@ -167,17 +167,22 @@ def refined(mesh):
 
 def extruded(mesh, height):
     """One layer of prisms over ``mesh``, three tetrahedra each (cut from the lowest node numbers, so neighbours agree),
-    with ten nodes; the face tags are the edge tags."""
+    with ten nodes; the face tags are the edge tags, and a tag of edges inside ``mesh`` becomes one of ``interior_faces``."""
     n, tri = len(mesh.nodes), np.sort(np.asarray(mesh.triangles), axis=1)
     a, b, c = tri.T
     tets = np.concatenate([np.stack(x, 1) for x in ((a, b, c, c + n), (a, b, b + n, c + n), (a, a + n, b + n, c + n))])
     tag_of = {tuple(sorted(e)): tag for tag, edges in mesh.boundary_edges.items() for e in np.asarray(edges).tolist()}
     nodes = np.concatenate([np.column_stack([mesh.nodes, np.full(n, z)]) for z in (0.0, height)])
     parts = dict(regions=np.tile(mesh.regions, 3), region_names=list(mesh.region_names))
-    faces = Mesh3D(nodes, tets, **parts).outward_boundary_faces()
+    solid = Mesh3D(nodes, tets, **parts)
+    faces = solid.outward_boundary_faces()
     under = [tuple(sorted({v % n for v in f})) for f in faces.tolist()]      # an edge below a side face, a triangle below a flat one
     names = np.array([tag_of.get(e, "flat") for e in under])
-    return QuadraticMesh3D.from_mesh(Mesh3D(nodes, tets, **parts, tagged_faces={t: faces[names == t] for t in np.unique(names)}))
+    every, count = solid.faces()
+    inside = every[count == 2]
+    over = np.array([tag_of.get(tuple(sorted({v % n for v in f}))) for f in inside.tolist()], dtype=object)
+    return QuadraticMesh3D.from_mesh(Mesh3D(nodes, tets, **parts, tagged_faces={t: faces[names == t] for t in np.unique(names)},
+                                            interior_faces={t: inside[over == t] for t in set(over) - {None}}))
 
 
 def layered_box(layers, cell, width, rows, quadratic=True):
