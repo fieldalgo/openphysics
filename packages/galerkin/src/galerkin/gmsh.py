@@ -619,10 +619,14 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
     exterior faces whose three nodes lie in its node set, wound so that its normal points
     out of the mesh, so the read-back mesh passes ``Mesh3D.check``; an exterior face whose
     nodes lie in the node sets of two names raises ``ValueError`` naming both, since a face
-    is written under one group and the other name would come back smaller. All of this is
-    checked before the file is opened.
+    is written under one group and the other name would come back smaller. A mesh with
+    ``interior_faces`` raises ``ValueError``: ``read_msh`` does not read a surface inside one
+    region, so the names would be lost. All of this is checked before the file is opened.
     """
     is3d = hasattr(mesh, "tets")
+    if is3d and mesh.interior_faces:
+        raise ValueError(f"write_msh: mesh.interior_faces {sorted(mesh.interior_faces)} would not be written, and read_msh does "
+                         "not read surfaces inside a region: clear mesh.interior_faces to write the mesh without them")
     cells = mesh.tets if is3d else mesh.triangles
     cell_type, dim = (_TET, 3) if is3d else (_TRI, 2)
     face_type = _TRI if is3d else _LINE

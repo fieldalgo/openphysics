@@ -127,6 +127,38 @@ def _slot_faces(tets, slots, table):
     return tets[slots // 4][np.arange(len(slots))[:, None], np.asarray(table)[slots % 4]]
 
 
+def face_owners(tets, num_nodes, faces):
+    """``(slots (F, 2), count (F,))`` of ``faces`` (F, 3): the positions ``4 t + k`` in ``OUTWARD_FACES`` of the first two
+    tetrahedra that hold each face, -1 where there is none, and how many hold it.
+
+    The first is the tetrahedron the given winding points out of (side 1 of an interior face). Only the tetrahedra with
+    three nodes among ``faces`` are listed. For galerkin's own modules."""
+    key, parity = face_keys_and_parity(faces)
+    slots, count = np.full((len(key), 2), -1, dtype=np.int64), np.zeros(len(key), dtype=np.int64)
+    if not len(key):
+        return slots, count
+    used = np.zeros(int(num_nodes), dtype=bool)
+    used[key.ravel()] = True
+    hit = used[tets]
+    t, k = np.nonzero(hit.sum(axis=1)[:, None] - hit >= 3)          # OUTWARD_FACES[k] leaves out vertex k
+    own_key, own_parity = face_keys_and_parity(np.asarray(tets)[t][np.arange(len(t))[:, None], OUTWARD_FACES[k]])
+    _, ids = np.unique(np.concatenate([key, own_key]), axis=0, return_inverse=True)
+    ids = ids.reshape(-1)
+    order = np.argsort(ids[len(key):], kind="stable")
+    owned = ids[len(key):][order]
+    first = np.searchsorted(owned, ids[:len(key)])
+    count = np.searchsorted(owned, ids[:len(key)], side="right") - first
+    for side in (0, 1):
+        there = count > side
+        at = order[first[there] + side]
+        slots[there, side] = 4 * t[at] + k[at]
+    front = count > 0
+    turned = np.zeros(len(key), dtype=bool)
+    turned[front] = own_parity[order[first[front]]] != parity[front]
+    slots[turned & (count > 1)] = slots[turned & (count > 1)][:, ::-1]
+    return slots, count
+
+
 def split_interfaces(mesh, groups):
     """``(kept, interfaces, names)``: named face groups with the region interfaces taken out.
 
@@ -230,6 +262,10 @@ class Mesh3D:
         came from (a Gmsh physical surface such as ``"seam"``, gmshio's ``"a|b"``), as
         ``read_msh`` and ``from_mesher`` fill it; every key must be a key of
         ``interfaces``. Empty when the mesher gave no names.
+    interior_faces: optional {name: (F, 3)} named faces inside the mesh, such as a thin
+        plate, each shared by exactly two tetrahedra, of one region or of two, and in one
+        name only. The winding is free: side 1 is the tetrahedron it points out of. Kept
+        apart from ``tagged_faces``, whose names it may not repeat; ``check`` verifies it.
     """
 
     def __init__(self, nodes: np.ndarray, tets: np.ndarray,
@@ -238,7 +274,8 @@ class Mesh3D:
                  region_names: list[str] | None = None,
                  tagged_faces: dict[str, np.ndarray] | None = None,
                  interfaces: dict | None = None,
-                 interface_names: dict | None = None):
+                 interface_names: dict | None = None,
+                 interior_faces: dict[str, np.ndarray] | None = None):
         self.nodes = np.asarray(nodes, dtype=float)
         self.tets = np.asarray(tets, dtype=int)
         if self.nodes.ndim != 2 or self.nodes.shape[1] != 3:
@@ -264,6 +301,8 @@ class Mesh3D:
             if not isinstance(name, str):
                 raise TypeError(f"interface_names[{key!r}] must be a str, not "
                                 f"{type(name).__name__}; got {name!r}")
+        self.interior_faces = {str(k): np.asarray(v, dtype=int).reshape(-1, 3)
+                               for k, v in (interior_faces or {}).items()}
         self._faces = None
         self._boundary_faces = None
         self._check_regions()
@@ -415,18 +454,21 @@ class Mesh3D:
         tagged faces are exactly the exterior faces, each tagged once and wound
         outward; ``boundary[tag]`` is the node set of ``tagged_faces[tag]``. A mesh
         without tagged faces passes (node sets alone carry no face information).
+        ``interior_faces``, with tagged faces or without: each face lies between two
+        tetrahedra and is named once, under a name that is no exterior tag.
         """
         problems = []
         if len(self.tets) and (self.tets.min() < 0 or self.tets.max() >= self.num_nodes):
             return [f"tets reference node indices outside [0, {self.num_nodes})"]
+        if self.interior_faces:
+            problems += self._interior_problems()
         if not self.tagged_faces:
             return problems
-        for tag, arr in self.tagged_faces.items():
-            if len(arr) and (arr.min() < 0 or arr.max() >= self.num_nodes):
-                problems.append(f"tagged_faces[{tag!r}] references node indices outside "
-                                f"[0, {self.num_nodes})")
-        if problems:
-            return problems
+        unknown = [f"tagged_faces[{tag!r}] references node indices outside [0, {self.num_nodes})"
+                   for tag, arr in self.tagged_faces.items()
+                   if len(arr) and (arr.min() < 0 or arr.max() >= self.num_nodes)]
+        if unknown:
+            return problems + unknown
         exterior = self.outward_boundary_faces()
         ext_key, ext_parity = face_keys_and_parity(exterior)
         tags = list(self.tagged_faces)
@@ -471,6 +513,34 @@ class Mesh3D:
             if tag in self.boundary and not np.array_equal(
                     np.unique(self.boundary[tag]), np.unique(self.tagged_faces[tag])):
                 problems.append(f"boundary[{tag!r}] is not the node set of tagged_faces[{tag!r}]")
+        return problems
+
+    def _interior_problems(self) -> list[str]:
+        """The violations of the rules of ``interior_faces``."""
+        problems = [f"interior_faces[{tag!r}] references node indices outside [0, {self.num_nodes})"
+                    for tag, f in self.interior_faces.items()
+                    if len(f) and (f.min() < 0 or f.max() >= self.num_nodes)]
+        both = sorted(set(self.interior_faces) & (set(self.tagged_faces) | set(self.boundary)))
+        if both:
+            problems.append(f"interior_faces and the exterior tags share the names {both}")
+        if any("node indices" in p for p in problems):
+            return problems
+        names = list(self.interior_faces)
+        given = np.concatenate([self.interior_faces[n] for n in names])
+        owner = np.repeat(np.arange(len(names)), [len(self.interior_faces[n]) for n in names])
+        _, count = face_owners(self.tets, self.num_nodes, given)
+        for i, name in enumerate(names):
+            wrong = given[(owner == i) & (count != 2)]
+            if len(wrong):
+                problems.append(f"{len(wrong)} faces of interior_faces[{name!r}] do not lie between two tetrahedra "
+                                f"(exterior or unknown), e.g. {wrong[:3].tolist()}")
+        _, first, inverse, times = np.unique(np.sort(given, axis=1), axis=0, return_index=True, return_inverse=True,
+                                             return_counts=True)
+        doubled = np.flatnonzero(times > 1)
+        if len(doubled):
+            holders = sorted({names[o] for o in owner[inverse.reshape(-1) == doubled[0]]})
+            problems.append(f"{len(doubled)} faces are in interior_faces more than once, e.g. "
+                            f"{given[first[doubled[0]]].tolist()} by {holders}")
         return problems
 
     def check(self) -> "Mesh3D":

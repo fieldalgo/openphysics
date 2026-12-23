@@ -1302,7 +1302,7 @@ def _moved_mesh(mesh: Mesh, W, t0: float) -> Mesh:
         return Mesh3D(mesh.nodes + t0 * W, mesh.tets.copy(), mesh.boundary,
                       None if mesh.regions is None else mesh.regions.copy(), mesh.region_names,
                       mesh.tagged_faces or None, mesh.interfaces or None,
-                      interface_names=mesh.interface_names or None)
+                      interface_names=mesh.interface_names or None, interior_faces=mesh.interior_faces or None)
     return Mesh(mesh.nodes + t0 * W, mesh.triangles, mesh.boundary, mesh.boundary_edges, mesh.regions,
                 mesh.region_names, mesh.provenance_edges, mesh.selection_edges)
 
