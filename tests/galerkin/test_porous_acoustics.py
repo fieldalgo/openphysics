@@ -330,17 +330,21 @@ def test_every_region_of_a_repeated_name_is_filled():
 
 
 def test_unit_mistakes_warn():
-    """Each moves the absorption of 24 mm of foam at 1 kHz from 0.465 to 0.11 to 0.37."""
+    """Each moves the absorption of 24 mm of foam at 1 kHz from 0.465, to 0.11 at worst and to 0.39 at best."""
     good = FOAM.arguments(AIR)
     for change in ({"airflow_resistivity": 18.709}, {"viscous_characteristic_length": 70.93, "thermal_characteristic_length": 159.07},
-                   {"dynamic_viscosity": 18.14}):
+                   {"dynamic_viscosity": 18.14}, {"thermal_conductivity": 25.87}, {"specific_heat_capacity": 1.006},
+                   {"static_thermal_permeability": 3.16e3}, {"static_thermal_permeability": 1e-20},
+                   {"thermal_characteristic_length": 0.159}):
         with pytest.warns(PorousMaterialWarning, match="check the units"):
             JohnsonChampouxAllard(**{**good, **change})
     with pytest.warns(PorousMaterialWarning, match="frame_mass_density, 0.012 kg/m"):
         fluid(material(FOAM.with_(frame=0.011958)), AIR)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        for foam in (FOAM, DENSE, LIMP, Foam(turn=1.0, phi=1.0, sigma=8 * AIR.eta / 1e-8, viscous=1e-4, thermal=1e-4)):
+        helium = Air(rho=0.166, c=1007.0, eta=1.96e-5, kappa=0.151, cp=5193.0)
+        assert material(FOAM.with_(heat=3.16e-9), helium).static_thermal_permeability == 3.16e-9
+        for foam in (FOAM, DENSE, LIMP, FOAM.with_(heat=3.16e-9), Foam(turn=1.0, phi=1.0, sigma=8 * AIR.eta / 1e-8, viscous=1e-4, thermal=1e-4)):
             fluid(material(foam), AIR)
 
 
