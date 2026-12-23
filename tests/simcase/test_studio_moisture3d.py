@@ -5,7 +5,8 @@
 Registered before the implementation (2026-12-23), D12 and D13: the values, fields and records of the route are
 those of ``simcase.run``; a transient solve runs in a process of its own that Cancel ends, leaving no result; a
 document over the engine's bounds ends in its refusal before any solve. The page itself is driven by
-``studio_model3d_moisture.cjs`` (its functions) and ``studio_model3d_moisture_browser.cjs`` (Chromium, by hand)."""
+``studio_model3d_moisture.cjs`` (its functions) and ``tools/studio_browser/model3d_moisture_browser.mjs``
+(Chromium, by hand)."""
 import copy
 import time
 
