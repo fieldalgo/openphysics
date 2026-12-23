@@ -39,7 +39,7 @@ The geometry is one `3d` component with a `domain`, a `background` material and 
 - **`supports`**: `{side: "fixed" | "roller"}` on the sides `x0` to `z1`. You may leave motions of the box free if the loads balance along them. The run then holds the box at corners, where the reaction is zero. That is the right model of a plate pulled at both ends: a fixed end keeps the plate from narrowing and changes K (by 5 % for a crack 5 radii away).
 - **`traction`** and **`gauge_pressure`** by side. Other sides and the crack's faces are free. Body forces, loads on the crack's faces, prescribed motion and heat are refused.
 
-The limit is 360,000 displacement unknowns. Above 140,000 the system is solved by iteration alone, and a thin box may then be refused (`E-MESH-COUNT`). In a nearly cubic box 350,000 took 13 minutes and 1.4 GB; 760,000 was not solved.
+The limit is 360,000 displacement unknowns. Above 140,000 the system is solved by iteration alone, and a thin box may then be refused (`E-MESH-COUNT`). In a nearly cubic box 350,000 took 13 minutes and 1.4 GB; 760,000 was not solved. Where little of the thickness is left ahead of the crack the iteration can fail much earlier: 237,000 at 0.8 of the thickness.
 
 **No load on the side a surface crack opens into**: it is refused, because K cannot be evaluated at the ends of the front then. A crack across the whole width may have a load on such sides.
 
