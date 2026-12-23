@@ -769,7 +769,7 @@ class _Problem:
             Je -= ((dR * w) @ _PHI_PHI).reshape(S, S, T, 3, 3).transpose(2, 0, 3, 1, 4)
         # SUPG: tau (u_K . grad phi_a) [u . grad c - R - s]; the time term is in the mass matrix
         if self.supg and tau is not None:
-            wa = _einsum("tai,ti->ta", geo.gradients, ucen)            # (T, 3): u_K . grad phi_a
+            tau, wa = self.supg_weight(tau, ucen)                        # wa (T, 3): u_K . grad phi_a
             resid = ugrad - R - src                                      # (S, T, q)
             F += tau[:, :, None] * wa[None] * (w * resid).sum(-1)[..., None]
             if want_jacobian:
@@ -898,10 +898,26 @@ class _Problem:
             pe_max = max(pe_max, float(pe.max(initial=0.0)))
         return tau, pe_max
 
+    def supg_weight(self, tau, ucen):
+        """``(tau, u_K . grad phi_a)`` of the SUPG test function. ``tau`` is an (S, T) array (the weighting velocity
+        is the centroid velocity of the time being evaluated) or a step's frozen pair ``(tau, wa)``
+        (``frozen_supg``), which a transient step holds for its stages, its mass matrix and its balance."""
+        if isinstance(tau, tuple):
+            return tau
+        return tau, _einsum("tai,ti->ta", self.geo.gradients, ucen)
+
+    def frozen_supg(self, c, time):
+        """The SUPG weight of a step, from its start state and time: tau and the weighting velocity together. With
+        a velocity that varies in time, a weight that followed each stage's time gave a different mass matrix per
+        stage, so TR-BDF2 was first order and the step balance did not close (independent review, 2026-12-23)."""
+        tau = self.supg_tau(c, time)[0]
+        _, ucen, _ = self.velocity.at(time)
+        return (tau, _einsum("tai,ti->ta", self.geo.gradients, ucen))
+
     def supg_mass(self, tau, time):
         """``int tau (u_K . grad phi_a) phi_b``: (S, T, 3, 3), with phi_b by the midpoint rule (exact: linear)."""
         _, ucen, _ = self.velocity.at(time)
-        wa = _einsum("tai,ti->ta", self.geo.gradients, ucen)
+        tau, wa = self.supg_weight(tau, ucen)
         return _einsum("st,ta,t->sta", tau, wa, self.geo.area / 3.0)[:, :, :, None] * np.ones((1, 1, 1, 3))
 
     def mass_matrix(self, tau, time):
@@ -1350,9 +1366,10 @@ def _error_norm(problem, estimate, c0, c1, rtol, atol):
 def _tr_bdf2(problem, c_n, t, h):
     """One TR-BDF2 step; returns the new state and the estimate, balance and Newton data."""
     beta = GAMMA * h / 2
-    # SUPG's tau is evaluated at the step's start state and held for both stages, so that the stage equations
-    # combine into the step's balance exactly
-    tau = problem.supg_tau(c_n, t)[0] if problem.supg else None
+    # SUPG's weight (tau and the weighting velocity) is evaluated at the step's start state and time and held for
+    # both stages and the mass matrix, so that the step integrates one ODE system (second order) and the stage
+    # equations combine into the step's balance exactly
+    tau = problem.frozen_supg(c_n, t) if problem.supg else None
     # stage 1 (trapezoidal to t + gamma h): M (c - c_n) + beta (F(c) + F(c_n)) = 0
     F_n, _, p_n = problem.residual(c_n, t, tau, want_jacobian=False, parts=True)
     s1 = _Stage(problem, t + GAMMA * h, beta, c_n, extra=beta * F_n, tau=tau)

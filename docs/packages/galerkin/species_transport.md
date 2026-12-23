@@ -60,7 +60,10 @@ derivative, advection, reaction and source (the P1 element diffusion term is zer
 with `u_K` the centroid velocity, `h_K = 2|u_K| / Σ_a |u_K·∇λ_a|` the streamline length, `D_u = u_Kᵀ D u_K/|u_K|²`
 and `σ_K = |∂R_i/∂c_i|` at the centroid. τ is held fixed within a Newton iteration, so the Jacobian is exact for it. In
 a transient run τ is held for a whole step at the state at the start of the step; that choice was made after the
-registration and is reported as post hoc. Nothing is clipped: each result reports each species' minimum and the count
+registration and is reported as post hoc. The weighting velocity u_K of the SUPG test function is held with it,
+at the step's start time, for both stages and the mass matrix. Before 2026-12-23 it followed each stage's time, so
+with a velocity that varies in time TR-BDF2 with SUPG was first order and the step balance closed only to about 1e-5
+to 7e-4 (independent review); now it is second order and closes to round-off. Nothing is clipped: each result reports each species' minimum and the count
 of nodes below zero.
 
 ### Solution
