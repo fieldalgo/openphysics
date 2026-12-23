@@ -213,3 +213,10 @@ def test_the_wheel_meshes_in_folders_with_non_ascii_names(tmp_path, monkeypatch,
     assert out.read_bytes().startswith("$MeshFormat\n4.1 0 8\n".replace("\n", os.linesep).encode())
     assert again.physical_names == mesh.physical_names
     assert (again.points == mesh.points).all()
+
+
+def test_a_script_that_does_not_exist_is_named(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("gmshio.run.gmsh_command", lambda: ["gmsh"])
+    with pytest.raises(FileNotFoundError, match="no file 'bracket.geo' in "):
+        generate("bracket.geo", dim=3)
