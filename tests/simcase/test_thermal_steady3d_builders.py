@@ -40,7 +40,6 @@ meshloom = pytest.importorskip("meshloom")
 if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
-from shared_meshes import shared_meshes  # noqa: E402,F401  (the kind and the direct path solve on the same mesh)
 from simcase import Document, DocumentError, build_mesh3d, run  # noqa: E402
 
 FULL = os.environ.get("OPENPHYSICS_GEOMETRY3D_FULL") == "1"
