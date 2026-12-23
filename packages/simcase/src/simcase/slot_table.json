@@ -384,6 +384,7 @@
 {"forms": ["QS", "AV"], "kind": "material_property", "pattern": "materials.*.yield_stress", "quantity": "yield_stress", "read_types": ["mechanics.plasticity3d", "mechanics.finite_strain_plasticity3d"], "unread_message": "yield_stress is read by mechanics.plasticity3d and mechanics.finite_strain_plasticity3d only; give the property the physics reads"},
 {"forms": ["QS", "AV"], "kind": "material_property", "pattern": "materials.*.youngs_modulus", "quantity": "youngs_modulus"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "mesh"},
+{"kind": "enum", "pattern": "mesh.cell_diagonals", "read_types": ["mechanics.plate2d"], "unread_message": "read by mechanics.plate2d only (the other plate and shell types always alternate the diagonals); remove it", "values": ["one_direction", "alternating"]},
 {"forms": ["LIST"], "kind": "structural", "pattern": "mesh.controls"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "mesh.controls[]"},
 {"forms": ["BC"], "kind": "quantity", "pattern": "mesh.controls[].circle_segment_count", "quantity": "circle_segment_count"},
