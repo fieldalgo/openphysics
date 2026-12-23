@@ -59,6 +59,10 @@ class DarcyResult(ResultSurface):
                               "fluid_source_rate_per_depth": "m^2/s", "balance_residual": "1"})
 
 
+#: largest error of a pressure level that only storage carries on, over the size of the pressure
+LEVEL_ERROR = 1e-6
+
+
 @dataclass(frozen=True)
 class TransientDarcyResult(ResultSurface):
     """A transient Darcy flow, per metre of depth; index 0 is the initial state. Arrays are read-only.
@@ -208,6 +212,49 @@ def _refuse_parts_without_pressure_level(mesh, scalar, rows, storage=None):
                          "part (prescribed_pore_pressure)" + ("" if storage is None else " or give it a storage_coefficient above 0"))
 
 
+class StoredLevels:
+    """Refuses a step whose storage is lost in rounding, in the parts where it alone carries the pressure level on.
+
+    The rows of such a part add up to its stored fluid, for diffusion adds up to zero. The sum of the residual, over the
+    storage of the part, is therefore the error of its pressure level."""
+
+    def __init__(self, mesh, scalar, rows, mass, what, skeleton=None):
+        self.levels, part = parts_without_pressure_level(mesh, scalar, rows)
+        self.mesh, self.triangle_part, self.what = mesh, part, what
+        if not len(self.levels):
+            return
+        count = int(part.max()) + 1
+        self.part = np.full(scalar.size, count)                        # a node of no triangle is in no part
+        self.part[scalar.cells] = part[:, None]
+        self.count, ones = count + 1, np.ones(scalar.size)
+        self.capacity = np.bincount(self.part, mass @ ones, self.count)
+        if skeleton is not None:                                       # a uniform pressure also compresses the skeleton:
+            stiffness, coupling, held = skeleton                       # g K^-1 g >= (g g)^2 / (g K g)
+            push = coupling @ ones
+            push[held] = 0.0
+            owner = np.full(len(push), count)
+            entries = coupling.tocoo()
+            owner[entries.row] = self.part[entries.col]
+            square, energy = np.bincount(owner, push ** 2, self.count), np.bincount(owner, push * (stiffness @ push), self.count)
+            self.capacity += np.divide(square ** 2, energy, out=np.zeros(self.count), where=energy > 0)
+
+    def check(self, residual, pressure, previous, rate, step):
+        """residual: of the pressure rows, as flow rates; rate: a0 / dt."""
+        if not len(self.levels):
+            return
+        size = np.zeros(self.count)
+        np.maximum.at(size, self.part, np.maximum(np.abs(pressure), np.abs(previous)))
+        error = np.abs(np.bincount(self.part, residual, self.count))
+        lost = self.levels[error[self.levels] > LEVEL_ERROR * size[self.levels] * rate * self.capacity[self.levels]]
+        if len(lost):
+            first = lost[0]
+            off = error[first] / (rate * self.capacity[first] * size[first])
+            raise ValueError(f"{self.what}: the pressure level of {where_2d(self.mesh, self.triangle_part == first)} is lost in rounding "
+                             f"(off by about {off:.1g} of the pressure): the fluid that a time step of {step:.4g} s stores there is too "
+                             "small against what could flow. Take shorter time steps, check storage_coefficient, or prescribe a pressure on "
+                             "the part")
+
+
 def _check_mesh(mesh):
     if not isinstance(mesh, Mesh):
         raise ValueError("mesh must be a galerkin.mesh.Mesh")
@@ -344,6 +391,7 @@ def solve_transient_darcy(mesh, *, permeability, dynamic_viscosity, storage_coef
     _, source0 = source_load(scalar, src_fn, times[0])
     sources, volumes, balances = [source0], [float(np.sum(Ms @ history[0]))], [0.0]
     cache = {}
+    levels = StoredLevels(mesh, scalar, data.rows.entries, Ms, "solve_transient_darcy")
     storage_product = dd.Product(Ms)
     for step in range(1, len(times)):
         dt = times[step] - times[step - 1]
@@ -360,6 +408,7 @@ def solve_transient_darcy(mesh, *, permeability, dynamic_viscosity, storage_coef
                                            "solve_transient_darcy",
                                            apply=lambda v, c=a0 / dt: dd.add(dd.scale(storage_product(v), c),
                                                                                    pc.level_free_product(H, v)))
+        levels.check(residual, p, previous, a0 / dt, dt)
         history.append(p)
         step_flows = data.flows(residual, given)
         for tag in tags:
