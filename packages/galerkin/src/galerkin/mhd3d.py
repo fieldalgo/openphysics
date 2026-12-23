@@ -29,13 +29,24 @@ from ._tetra_materials import region_property
 from .core.checks import readonly_copy, real_array, refuse_live
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["MhdConvergenceError", "MhdFactorizationWarning", "MhdFlow3DResult", "MhdLayerWarning", "MhdWallWarning",
-           "solve_mhd_flow_3d"]
+__all__ = ["MhdConvergenceError", "MhdFactorizationWarning", "MhdFlow3DResult", "MhdLayerWarning", "MhdSizeWarning",
+           "MhdWallWarning", "solve_mhd_flow_3d"]
 
 #: measured up to 2.86e5: at most 11.8 GB; 3.4e5 did not fit in 14.8 GB
 MAX_UNKNOWNS = 280_000
+#: from here on ``MhdSizeWarning`` names the memory
+LARGE = 120_000
+MEMORY = "one solve took 5.1 GB at 151,000 unknowns, 6.3 GB at 192,000 and 11.8 GB at 286,000"
 #: the rule of the coupling terms (degree 7): exact for a field that is linear in space
 POINTS, WEIGHTS = _stokes.duffy(4)
+
+
+class MhdSizeWarning(UserWarning):
+    """The solve needs several GB of memory; ``unknowns`` is its size. Without them a program may stop unannounced."""
+
+    def __init__(self, message, unknowns=None):
+        super().__init__(message)
+        self.unknowns = unknowns
 
 
 @dataclass(frozen=True, eq=False)
@@ -206,7 +217,10 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
     faces = face_table(np.asarray(linear.tets))
     unknowns = 3*mesh.num_nodes+linear.num_nodes+3*len(faces.vertices)
     if unknowns > MAX_UNKNOWNS:
-        raise ValueError(f"the system has {unknowns} unknowns, above the direct-solve limit of {MAX_UNKNOWNS}")
+        raise ValueError(f"the system has {unknowns} unknowns, above the direct-solve limit of {MAX_UNKNOWNS}: "
+                         f"{MEMORY}")
+    if unknowns >= LARGE:
+        warnings.warn(MhdSizeWarning(f"the system has {unknowns} unknowns: {MEMORY}", unknowns), stacklevel=3)
     density = _flow.density(mesh, mass_density)
     conductivity = region_property(linear, electrical_conductivity, "electrical_conductivity", positive=False)
     if np.any(conductivity < 0) or (np.any(conductivity == 0) and np.any(conductivity > 0)):
@@ -302,7 +316,8 @@ def solve_mhd_flow_3d(mesh, *, mass_density, dynamic_viscosity, electrical_condu
     initial_velocity: (N + E, 3) m/s as ``MhdFlow3DResult.velocity``, or None to start from the flow without inertia.
 
     Raises MhdConvergenceError when Picard then Newton do not reach a normalized residual of 1e-12, TypeError for text
-    and for JAX or PyTorch values, ValueError for other bad input and above 280,000 unknowns, or where the
+    and for JAX or PyTorch values, ValueError for other bad input and above 280,000 unknowns (12 GB;
+    ``MhdSizeWarning`` names the memory from 120,000 on), or where the
     residual of the linear solve is too large above 120,000 equations; ``MhdLayerWarning`` names
     walls with too few cells, ``MhdWallWarning`` one that joins electrodes and conducts too well for the arithmetic.
     """

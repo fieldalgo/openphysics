@@ -1025,6 +1025,19 @@ def test_the_size_limit_in_3d(monkeypatch):
         solve_mhd_flow_3d(cases.cube(3), **BASE, magnetic_flux_density=(0.0, 0.0, 1.0))
 
 
+def test_a_large_system_in_3d_names_its_memory(monkeypatch):
+    assert mhd3d.LARGE == 120_000
+    arguments = dict(**BASE, magnetic_flux_density=(0.0, 0.0, 1.0),
+                     prescribed_velocity=dict.fromkeys(cases.FACES, (0.0, 0.0, 0.0)))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", mhd3d.MhdSizeWarning)
+        quiet(solve_mhd_flow_3d, cases.cube(2), **arguments)
+    monkeypatch.setattr(mhd3d, "LARGE", 100)
+    with pytest.warns(mhd3d.MhdSizeWarning, match="11.8 GB at 286,000") as seen:
+        solve_mhd_flow_3d(cases.cube(2), **arguments)
+    assert seen[0].message.unknowns > 100 and seen[0].filename == __file__
+
+
 # -- the factorization --------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("closed, field", [
