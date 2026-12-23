@@ -286,12 +286,13 @@ class _System:
         self._sources = self._read_velocity(velocity)
         self.velocity_of_time = any(kind != "frozen" for _mask, kind, _data in self._sources)
         self.u_fixed = None if self.velocity_of_time else self._combine(self.start)
-        if not isinstance(velocity, Mapping) and not _on_a_submesh(velocity, len(t)):
-            moved = _advected_regions(mesh, self.u_fixed if self.u_fixed is not None else self._combine(self.start),
-                                      self.rho_c > 0)
-            if len(moved) > 1:
-                warnings.warn(_advected_regions_message(moved), AdvectedRegionsWarning, stacklevel=3)
         self._u_cache = {}
+        # one velocity that moves every region with rho_c > 0 carries a solid with the flow: judged on the velocity at
+        # time[0] here, and for a velocity that varies in time at the stage times of every accepted step (check_moved)
+        self.judge_moved = not isinstance(velocity, Mapping) and not _on_a_submesh(velocity, len(t))
+        self.moved_warned = False
+        if self.judge_moved:
+            self.check_moved([self.start], stacklevel=3)
         self._local_points = _local_points(p, t)
         # boundary pieces
         exterior_local = _exterior_mask(t)
@@ -354,6 +355,21 @@ class _System:
         return np.linalg.norm(self.p[rows[:, 1]] - self.p[rows[:, 0]], axis=1)
 
     # -- inputs
+    def check_moved(self, times, stacklevel=2):
+        """Warn once (AdvectedRegionsWarning) when the velocity at one of ``times`` moves every region with
+        rho_c > 0 and there is more than one: a velocity ramped from rest is at rest at time[0]."""
+        if not self.judge_moved or self.moved_warned:
+            return
+        for time in times:
+            u = self.u_fixed if not self.velocity_of_time else self.u_local(time)
+            moved = _advected_regions(self.mesh, u if u is not None else self._combine(time), self.rho_c > 0)
+            if len(moved) > 1:
+                self.moved_warned = True
+                warnings.warn(_advected_regions_message(moved), AdvectedRegionsWarning, stacklevel=stacklevel + 1)
+                return
+            if not self.velocity_of_time:
+                return
+
     def _read_fluxes(self, flux):
         out = []
         self.flux_of_time = []
@@ -950,6 +966,8 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
                 rows.append(row)
                 if probe.active:
                     probe.step_accepted(t, h_step)
+                if system.velocity_of_time:
+                    system.check_moved(stages)
                 # land on the target exactly: t + (target - t) can miss it by one unit in the last place
                 t = float(target) if h_step == target - t else t + h_step
                 T = T_new

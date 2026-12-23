@@ -817,6 +817,28 @@ def test_one_velocity_that_moves_the_solid_too_warns():
                              prescribed_velocity=(0.0, 0.01), **common)
 
 
+@pytest.mark.parametrize("stepping", ["fixed", "adaptive"])
+def test_a_velocity_ramped_from_rest_that_moves_the_solid_too_warns(stepping):
+    """Review item 3: the check looked at the velocity at time[0] only, so one ramped from 0 within 1 s moved the
+    plastic wall with the water without a word (a 36.3 K wall rise where the resting wall rises 42.6 K). The rule now
+    runs on the velocity at the stage times of every accepted step and warns once; the region form stays silent."""
+    from galerkin.conjugate_heat import AdvectedRegionsWarning
+    mesh, common = plastic_and_water()
+
+    def ramp(x, y, t):
+        return np.stack([0 * x, np.full_like(y, 0.01 * min(1.0, t))], axis=-1)
+    heat = dict(volumetric_heat_capacity={"plastic": 1.8e6, "water": 4.18e6}, time=[0.0, 10.0],
+                initial_temperature=300.0, time_stepping=stepping, **common)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        solve_transient_conjugate_heat(mesh, prescribed_velocity=ramp, **heat)
+    moved = [w for w in caught if issubclass(w.category, AdvectedRegionsWarning)]
+    assert len(moved) == 1 and "plastic" in str(moved[0].message)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", AdvectedRegionsWarning)
+        solve_transient_conjugate_heat(mesh, prescribed_velocity={"water": ramp}, **heat)
+
+
 def test_two_fluid_regions_beside_a_solid_at_rest_do_not_warn():
     """Two water gaps on either side of a plastic wall, moved by one velocity that is zero in the wall (as a flow
     solved on the fluid's sub-mesh is): the solid rests, so neither engine warns. The warning stood for any two moved
