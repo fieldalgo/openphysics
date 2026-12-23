@@ -102,7 +102,7 @@ class ElectrostaticActuation2DResult(ResultSurface):
     the stability limit is then the usable limit, and it is the lower of the two voltages. stability_limit_reason:
     "pull_in", "resolved_motions" or "short_waves" (None without a limit); mesh_stability_limit_electric_potential (V): the
     limit over all motions of the mesh, or None; its distance from the stability limit is an error of the mesh, which
-    refining need not reduce; surface_edges_near_corners: the surface edges within two edges of a corner of more than 30
+    refining need not reduce; surface_edges_near_corners: of the surface_edge_count edges of the surface, those within two edges of a corner of more than 30
     degrees, where short waves are not judged (the field or the stress is singular there); longest_surface_element_edge (m):
     of the elements with a corner on the surface, on both of its sides."""
     mesh: Mesh
@@ -122,6 +122,7 @@ class ElectrostaticActuation2DResult(ResultSurface):
     stability_limit_index: object
     stability_limit_reason: object
     mesh_stability_limit_electric_potential: object
+    surface_edge_count: int
     surface_edges_near_corners: int
     longest_surface_element_edge: float
 
@@ -820,6 +821,7 @@ def _result(model, states, pull_in, limit, checks, kind=None, mesh_limit=None):
         short_wave_stiffness=readonly_copy(np.array([c.short for c in checks])), stable=readonly_copy(stable),
         stiffness_eigenvalue=readonly_copy(np.array([c.value for c in checks])), pull_in_index=pull_in,
         stability_limit_index=limit, stability_limit_reason=kind, mesh_stability_limit_electric_potential=mesh_limit,
+        surface_edge_count=len(model.surface_points.left_out),
         surface_edges_near_corners=int(np.sum(model.surface_points.left_out)),
         longest_surface_element_edge=model.surface_element_size)
 
