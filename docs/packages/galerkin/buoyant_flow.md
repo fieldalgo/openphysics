@@ -218,7 +218,8 @@ result.dynamic_viscosity, result.thermal_conductivity   # {region: (min, max)} a
   strong form holds −k lap T − k' |grad T|², and tau and the second derivative of k are not differentiated, so Newton
   is not quadratic near convergence. A trial step whose temperature at a dof or quadrature point of a triangle that
   uses a law leaves the law's range, or reaches 0 K, is halved, at most 30 times; then `BuoyantFlowConvergenceError`
-  names the law and the temperature. A law that refuses an iterate (a value that is not finite and positive, a
+  names the law and the temperature. When the attempt ends otherwise (the stall rule) after such a halving, the error
+  names the law (property and region) and the trial temperature that left its range too. A law that refuses an iterate (a value that is not finite and positive, a
   derivative of the wrong shape) raises `BuoyantFlowConvergenceError` with the law's refusal as its `__cause__`. A
   prescribed temperature outside the range of a law used on its triangles is refused before the solve, naming the
   tag and the law.

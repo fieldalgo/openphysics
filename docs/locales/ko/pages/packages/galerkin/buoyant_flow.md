@@ -193,7 +193,8 @@ result.dynamic_viscosity, result.thermal_conductivity   # 구적점에서의 {�
   더합니다. SUPG가 없으면 정확하고 Newton이 2차로 수렴합니다(V2). SUPG에서는 강형식이 −k lap T − k' |grad T|²를 담고,
   tau와 k의 2계 도함수는 미분하지 않으므로 수렴 근처에서 2차가 아닙니다. 법칙을 쓰는 삼각형의 자유도나 구적점에서
   온도가 법칙의 범위를 벗어나거나 0 K에 이르는 시험 단계는 최대 30번 반으로 줄이고, 그래도 안 되면
-  `BuoyantFlowConvergenceError`가 법칙과 온도를 알립니다. 반복값을 거부하는 법칙(유한한 양수가 아닌 값, 모양이 틀린
+  `BuoyantFlowConvergenceError`가 법칙과 온도를 알립니다. 그런 반감 뒤에 시도가 다른 이유(정체 규칙)로 끝나도,
+  오류는 법칙(물성과 영역)과 범위를 벗어난 시험 온도를 알립니다. 반복값을 거부하는 법칙(유한한 양수가 아닌 값, 모양이 틀린
   도함수)은 그 거부를 `__cause__`로 갖는 `BuoyantFlowConvergenceError`를 냅니다. 법칙을 쓰는 삼각형에서 그 범위 밖인
   지정 온도는 풀기 전에 태그와 법칙을 알리며 거부합니다.
 - **결과.** `dynamic_viscosity` {유체 영역: (최소, 최대)}와 `thermal_conductivity` {영역: (최소, 최대)}는 해의

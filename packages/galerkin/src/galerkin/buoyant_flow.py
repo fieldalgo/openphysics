@@ -458,6 +458,7 @@ class _VariableCoupled(_Coupled):
             bad = self.outside(trial[3])
             if bad is None:
                 return trial
+            self.halved = bad                       # the last step halved for a law's range, for the error message
             fraction /= 2
         label, law, value = bad
         lo, hi = law.temperature_range
@@ -767,13 +768,24 @@ def _solved(system, start, steps_limit, newton_iterations):
             "continuation_steps or newton_iterations, start from a solution at lower gravity (initial=...), or the "
             "flow may have no steady solution here"
             + ("; the residual is at the rounding level of its terms (eps |A| |x|), which no iteration lowers"
-               if getattr(system, "at_rounding", False) else ""), reached, path[-1][2], path)
+               if getattr(system, "at_rounding", False) else "") + _halving_note(system), reached, path[-1][2], path)
         error.last = _last_iterate(system, last)
         raise error
     u, pressure, _multiplier, temperature = state
     if system.gauge:                                     # zero mean over each enclosed part, as galerkin.navier_stokes
         pressure = system.zero_mean(pressure)
     return _result(system, u, pressure, temperature, history, path, steps_limit)
+
+
+def _halving_note(system):
+    """The error's note when a Newton step was halved because a trial temperature left a law's range."""
+    halved = getattr(system, "halved", None)
+    if halved is None:
+        return ""
+    label, law, value = halved
+    lo, hi = law.temperature_range
+    return (f"; Newton steps were halved because a trial temperature ({value!r} K) left the range [{lo!r}, {hi!r}] K "
+            f"of {label}: the solution may lie outside that range (widen the law's range or check the boundary data)")
 
 
 def _last_iterate(system, state):
