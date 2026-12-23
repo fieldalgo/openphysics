@@ -312,6 +312,8 @@ A 2D `Mesh` holds every region name once, as the 3D meshes do, and refuses a rep
 one region, so give their triangles the same number in `regions`. `layered_rectangle_mesh`, `layered_annulus_mesh`
 and `disk_mesh` do that themselves for layers given one name.
 `by_region` also takes a list by region number, with exactly one value per region: three layers of two names take two.
+A triangle in no region, number -1 as `read_msh` gives it for a surface outside every physical group, has no value: `by_region` and every
+solver input given per region refuse such a mesh. Data given as one number, and conductors chosen by name, still work on it.
 
 Two readers exist for Gmsh `.msh` files, with different roles. `gmshio` is the
 canonical one for new code: it reads MSH 4.1 with the full Gmsh element set and

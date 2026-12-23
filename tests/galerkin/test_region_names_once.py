@@ -186,3 +186,34 @@ def test_the_3d_meshes_refuse_a_list_that_is_too_long():
         assert sorted(set(mesh.by_region([1.0, 2.0]))) == [1.0, 2.0]
         with pytest.raises(ValueError, match="got 3"):
             mesh.by_region([1.0, 2.0, 3.0])
+
+
+def untagged():
+    """Ten strips of regions "a" and "b" with four triangles in no region (number -1), as read_msh gives them for an unnamed surface."""
+    mesh = strips("a", "b", "a")
+    mesh.regions[:4] = -1
+    return mesh
+
+
+def test_a_triangle_without_a_region_gets_no_value():
+    """The number -1 took the value of the last region without a word."""
+    from galerkin.electrostatics import solve_electrostatics
+    from galerkin.magnetostatics import solve_magnetostatics
+    from galerkin.reduced_basis import AffineSteadyHeat
+    mesh = untagged()
+    edges, table = {"left": 0.0}, {"a": 1.0, "b": 2.0}
+    for call in (lambda: mesh.by_region([1.0, 2.0]), lambda: mesh.by_region(table),
+                 lambda: solve_magnetostatics(mesh, relative_permeability=table, prescribed_magnetic_vector_potential=edges),
+                 lambda: solve_magnetostatics(mesh, relative_permeability=1.0, current_density=table, prescribed_magnetic_vector_potential=edges),
+                 lambda: AffineSteadyHeat(mesh, thermal_conductivity={"a": (1.0, 2.0), "b": 3.0},
+                                          prescribed_temperature={int(i): 0.0 for i in mesh.boundary["left"]})):
+        with pytest.raises(ValueError, match=r"4 of \d+ (cells|triangles) belong to no region.*physical group"):
+            call()
+    with pytest.raises(ValueError, match="outside mesh.region_names"):
+        solve_electrostatics(mesh, relative_permittivity=table, =edges)
+    solve_magnetostatics(mesh, relative_permeability=1.0, conductors={"wire": ("b", 1.0)}, prescribed_magnetic_vector_potential=edges)      # by name
+
+
+def test_an_object_made_without_init_has_no_region_names():
+    empty = Mesh.__new__(Mesh)
+    assert not hasattr(empty, "region_names")
