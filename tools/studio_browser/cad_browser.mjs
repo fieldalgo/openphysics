@@ -3123,11 +3123,11 @@ try {
       && /^Solved at second order/.test(rv.restored.order[0] ?? '') && rv.restored.order[1] === null && rv.restored.maps.every(Boolean), rv);
   }
 
-  // ---- BT: two bonded tubes of two materials (track H's split surface, analysis_adapter 3): the joint's inner and outer
+  // ---- BT: two bonded tubes of two materials (the surface split at a bond, analysis_adapter 3): the joint's inner and outer
   // stress apart on screen, saved, opened, saved again and restored from the browser ----
   {
     // a quarter of tubes a-c (200 GPa) and c-b (70 GPa), plane strain by symmetry on all four flat sides, 100 MPa inside
-    // track E's registered case JS1 (cad_warning_joint_cases.json): h is a twentieth of the quarter model's box
+    // the registered case JS1 (cad_warning_joint_cases.json): h is a twentieth of the quarter model's box
     // diagonal, D = sqrt(15² + 15² + 4²) = 21.587 mm; the curve tolerance lets the inner circle (r = 10) have 16 chords,
     // their sag s²/(8r) with a 5 % margin
     const A = 10, C = 12.5, B = 15, D = Math.hypot(B, B, 4), H = Number((D / 20).toPrecision(7));
@@ -3223,7 +3223,7 @@ try {
     await restore.waitForTimeout(1500);
     bt.restored = await legends(restore);
     await context.close();
-    // track E's ranges for JS1: the joint's mean von Mises per side, inner 222.346-358.164 MPa and outer 69.704-110.750
+    // the acceptance run's ranges for JS1: the joint's mean von Mises per side, inner 222.346-358.164 MPa and outer 69.704-110.750
     // MPa, so that a mean of both sides (174 MPa before the split, E's measure) is on neither side; and at every
     // joint place the inner side's value above the outer's
     const inner = x => x >= 222.346 && x <= 358.164, outer = x => x >= 69.704 && x <= 110.75;
