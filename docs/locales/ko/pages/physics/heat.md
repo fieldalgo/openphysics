@@ -53,6 +53,7 @@ Python과 JSON/CLI는 직사각형·영역 모델을 지원하고, Studio는 직
 - [엔탈피법 고체–액체 상변화, 과도 1D·2D(Python)](../packages/galerkin/phase_change.md)
 - [이름 있는 영역별 구간 상수 재료](../packages/galerkin/multimaterial.md)
 - [유동을 함께 푸는 자연 대류: 2D 정상 Boussinesq(Python)](../packages/galerkin/buoyant_flow.md)
+- [유동을 함께 푸는 자연 대류: 3D 정상 Boussinesq(Python)](../packages/galerkin/buoyant_flow3d.md)
 
 
 ## 검증 기록

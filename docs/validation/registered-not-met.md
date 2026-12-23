@@ -207,6 +207,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "P8 (amendment 2, added after this result) sees it"
   - **Impact:** Buoyant flow in 2D: steady laminar natural convection (Boussinesq): not established: "With the second part's pressure node not held, its constant pressure is free"
 
+### [buoyant_flow3d.md](../packages/galerkin/buoyant_flow3d.md)
+
+- **Item** ([Validation](../packages/galerkin/buoyant_flow3d.md#validation)): Check: G1 orders, fluid + solid layer; Case: the same with a solid above z = 1/2 (k_s 4, rho_c 0), both stabilizations; Threshold: as above; Measured: u L2 2.68, u H1 1.60 (gates 2.8, 1.8): registered, not met; T 3.08 and 1.91, p 3.01 met
+  - **Cause:** "The fluid layer is half the height with u ∝ sin²(2πz), still preasymptotic at n = 8."
+  - **Next action:** "A post hoc row at n = 8 → 12 is in the study, not run yet."
+  - **Impact:** Buoyant flow in 3D: steady laminar natural convection (Boussinesq): not established: "u L2 2.68, u H1 1.60 (gates 2.8, 1.8)"
+- **Item** ([Validation](../packages/galerkin/buoyant_flow3d.md#validation)): - **G1 with a solid layer, registered, not met.** The velocity orders on n = 4 → 8 are u L2 2.68 and u H1 1.60 against 2.8 and 1.8, with both stabilizations; the temperature and pressure orders are met. The fluid layer is half the height with u ∝ sin²(2πz), still preasymptotic at n = 8. The slow test holds each missed order within 0.05 of its recorded value, so a change either way is noticed. A post hoc row at n = 8 → 12 is in the study, not run yet.
+  - **Cause:** "The fluid layer is half the height with u ∝ sin²(2πz), still preasymptotic at n = 8."
+  - **Next action:** "A post hoc row at n = 8 → 12 is in the study, not run yet."
+  - **Impact:** Buoyant flow in 3D: steady laminar natural convection (Boussinesq): not established: "The velocity orders on n = 4 → 8 are u L2 2.68 and u H1 1.60 against 2.8 and 1.8"
+
 ### [chaboche_plasticity3d.md](../packages/galerkin/chaboche_plasticity3d.md)
 
 - **Item** ([Validation](../packages/galerkin/chaboche_plasticity3d.md#validation)): T3; Check: Newton order estimated from three successive residuals, sphere n = 4; Criterion: ≥ 90 % with order ≥ 1.8; Measured: 50 % of 24, smallest 1.64; **registered, not met**
