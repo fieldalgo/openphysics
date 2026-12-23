@@ -96,6 +96,7 @@ SIPI는 [단면 템플릿·버전 JSON·목표 임피던스 설계](../packages/
 
 - [3D 정자기](../packages/galerkin/magnetostatics_3d.md), [3D 와전류](../packages/galerkin/eddy_current_3d.md), [3D 과도 와전류](../packages/galerkin/transient_eddy_current_3d.md); 문서로: [3D 정자기·와전류 문서(`em.magnetostatics3d`, `em.eddy_current3d`)](../packages/simcase/em_magnetic3d.md), [3D 과도 와전류(`em.transient_eddy3d`)](../packages/simcase/em_transient_eddy3d.md), [3D 정상 상태 움직이는 도체(`em.moving_conductor3d`)](../packages/simcase/em_moving_conductor3d.md)
 - [주어진 전기장·자기장 속 전하 입자](../packages/galerkin/particle_tracing.md); 문서로: [3D 입자·광선 추적 문서(`em.charged_particles3d`)](../packages/simcase/tracing3d.md)
+- [첫 광선 추적: 빛을 모으는 평평한 막대](../packages/galerkin/ray_tracing_tutorial.md)
 - [렌즈와 분포 매질 속 기하광학 광선](../packages/galerkin/ray_tracing.md);
 문서로: [3D 입자·광선 추적 문서(`em.rays3d`)](../packages/simcase/tracing3d.md)
 
