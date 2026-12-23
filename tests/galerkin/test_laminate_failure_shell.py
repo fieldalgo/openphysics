@@ -6,7 +6,8 @@ Bounds were registered before the first run; docs/packages/galerkin/laminate_fai
 """
 import numpy as np
 import pytest
-from test_laminate_failure_gates import ANGLES, EPS, GRAPHITE, GRAPHITE_STRENGTH, KAPPA, SIDES, distorted, stack
+from test_laminate_failure_gates import (ANGLES, EPS, GRAPHITE, GRAPHITE_FULL, GRAPHITE_STRENGTH, KAPPA, SIDES,
+                                         distorted, stack)
 
 from galerkin import laminate_failure as lf
 from galerkin.laminated_plate import laminate_stiffness
@@ -157,6 +158,26 @@ def test_f9_first_step_is_the_linear_solution():
     r = lf.ply_failure(s, GRAPHITE_STRENGTH, criterion="maximum_stress").mechanical_reserve_factor
     assert abs(p.first_ply_load_factor / r.min() - 1) <= 1e-11, p.first_ply_load_factor / r.min() - 1
     assert p.end == "step_limit" and len(p.steps) == 1
+
+
+@pytest.mark.parametrize("criterion", ["hashin", "puck", "maximum_stress"])
+def test_pure_shear_turned(criterion):
+    """A flat sheet sheared on all sides: the same path in every orientation (rounding decided Hashin's before)."""
+    layers = stack((0, 90, 45, -45, -45, 45, 90, 0), 1e-3, **GRAPHITE)
+    seen = []
+    for angle in np.deg2rad([0.0, 30.0, 45.0]):
+        c, s = np.cos(angle), np.sin(angle)
+        turn = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+
+        def sheared(p, turn=turn):
+            return ((p @ turn)[:, [1, 0, 2]] * [5e-4, 5e-4, 0.0]) @ turn.T
+
+        r = lf.solve_progressive_shell(
+            planar_shell_mesh(rectangle_mesh(0.1, 0.1, 4, 4), orientation=turn), layers=layers,
+            **{**RULE, "strengths": GRAPHITE_FULL, "criterion": criterion}, material_axis=turn[:, 0],
+            load_factor_window=0.02, prescribed={side: (sheared, np.zeros_like) for side in SIDES})
+        seen.append((r.first_ply_load_factor, r.ultimate_load_factor, len(r.steps)))
+    assert np.abs(np.array(seen) / seen[0] - 1.0).max() <= 1e-9
 
 
 def test_f10_load_factor_window():
