@@ -4357,6 +4357,18 @@ version.* A run keeps its inputs as version 7: its `settings.mode_count` and its
 its study. A session with no runs takes its settings from its input alone (2 and off for a
 version 7 input).
 
+### The closed window's search in input files (version 10)
+
+Version 10 is version 8 with `model.searchTarget`: the index of **Modes to return**, *Nearest to
+n_eff*, in a closed window, a number with at most 3 decimals above 1.45 and below the design's largest
+index. It is written only when Nearest to n_eff is chosen. With *Highest n_eff above 1.45* the file is
+version 7 or 8, and with an open boundary version 9, byte for byte as before; those versions read
+as before. Version 9 has the open boundary's own target, so it does not hold the closed window's,
+and a version 10 file with `model.openBoundary` is refused, as is one without the index or with an index
+that is no such number. A Studio before version 10 refuses the file with *Unsupported model file
+format or version.* A session with such an input is written as version 11, or as the later version that
+its runs need.
+
 ### Open boundary document (optical-shapes-v9)
 
 `/api/workspace/capabilities/v9` is version 8 with adapter `optical-shapes-v9` and an
@@ -4534,10 +4546,8 @@ Since slice C2 the page offers the [closed-window search](#closed-window-search-
   to run: Run N already has these results.* when a kept run has the new inputs. An index outside the
   design's range is refused with its message and the choice stays as it was. The index typed while
   Highest is chosen is kept in memory only. Highest stays the default when a shape touches the
-  window edge. A model file does not hold the choice (a run does), and with Nearest chosen the panel
-  says so. Opening a file or a browser draft starts at Highest and says *Modes to return is back to
-  highest n_eff above 1.45: a model file does not hold this choice.* when the model before had an
-  index; opening a file with runs takes the choice from the run it shows.
+  window edge. The choice is saved with the model ([version 10](#the-closed-windows-search-in-input-files-version-10)),
+  and **Undo** and **Redo** cover it.
 - **The shortcut.** Under a closed run's edge note the round-18 row has **Use Open boundary** and,
   since C2, **Set search near 2.46 · 4 modes** (*Search near 2.46 · 4 modes* until round 22, V5) in
   place of C0's *Set Modes to find to 4*: it selects Nearest to n_eff with the design's default
@@ -4605,20 +4615,17 @@ Since slice C2 the page offers the [closed-window search](#closed-window-search-
   tag the run *closed near 2.46* where an untargeted closed run reads *closed*.
 - **Runs and files.** A run's settings keep the target: adapter `optical-shapes-v10`, with
   `search_target` after `mode_count`. A session (and a project file's workspace entry) is written
-  as **version 11** only when such a run is kept, otherwise as version 10, 9 or 7 byte for byte
+  as **version 11** only when such a run is kept or the inputs hold a target, otherwise as version 10, 9 or 7 byte for byte
   (checked against main 13f07f4); version 11 refuses a targeted run with a mode at or below 1.45, and
   a Studio that reads up to version 10 refuses it with *This session file is version 11, newer than
   this Studio reads (versions 6–10). Open it in a newer Studio.* The study signature includes the
   target, so a changed or removed target needs a run and only an equal one gives *No need to run*.
-- **Limitation of this batch.** Modes to return and the target are not saved in model files, project
-  inputs or the browser draft (the inputs stay version 7, 8 or 9), and Undo and Redo do not change
-  them. A reopened session's runs keep their targets: **Use this run's inputs** on a closed targeted
-  run selects Nearest to n_eff with the run's target (*… Modes to return highest n_eff → nearest to
-  2.46 …*), so *No need to run* holds again. Since round 22 (V6) its message no longer says that Undo
-  takes the target back: with other changes it ends *The next run uses them; Undo takes back the
-  other inputs. Modes to return is set and is not part of Undo.*, and with the target alone *The next
-  run uses it. Modes to return is set and is not part of Undo.* (until then *Search near n_eff off →
-  2.46* and *Undo takes them back*).
+- **Saved with the model.** Until inputs version 10, Modes to return and the target were in no model
+  file or browser draft, and Undo did not change them. A file written before then has no choice and
+  opens at Highest. A reopened session's runs keep their targets: **Use this run's inputs** on a
+  closed targeted run selects Nearest to n_eff with the run's target (*… Modes to return highest
+  n_eff → nearest to 2.46 …*), so *No need to run* holds again. Its message ends *The next run uses
+  them; Undo takes them back.*
 - Checks: `tests/simcase/studio_closed_target_page.cjs` (K9, K10, K12, K13 and the pending job),
   `tests/simcase/test_studio_closed_target.py` (K12 on engine fields) and the workspace browser
   check's stage CW.
@@ -4788,7 +4795,8 @@ leakage out of the window.
 - Without Open the file is version 7 or 8 byte for byte, as before. Studio 4b58fb7 (before
   slice P2) refuses an inputs file of version 9 with *Unsupported model file format or version.*
 - A session is written as **version 10** when a run has an open boundary or the inputs choose
-  Open (inputs version 9). Otherwise it is version 9 or 7, byte for byte as before.
+  Open (inputs version 9). Otherwise it is version 9 or 7, byte for byte as before (11 when the inputs
+  hold a [closed window's search](#the-closed-windows-search-in-input-files-version-10)).
 - Version 10 is version 9 plus runs of `optical-shapes-v9`. Their `settings` hold `adapter
   "optical-shapes-v9"`, `boundary "PML"` and `pml {"thickness": "1000 nm", "open_edges": [...],
   "target": "2.460"}`.
@@ -5587,8 +5595,8 @@ overtakes the TM-like one). Matching is on for two closed runs (with an open run
   it runs nothing: it makes that run's inputs current, as *Use this run's inputs* does, sets the
   shortcut (Modes to return nearest to n_eff 2.46, Modes to find 4), and opens Model. The Messages
   line is the shortcut's, followed by *No need to run: Run 3 already has these results … Show Run
-  3* when such a run exists. Undo takes back Modes to find first (the shortcut's step), then the
-  run's inputs (the *Use this run's inputs* step); Modes to return is not part of Undo. There is no
+  3* when such a run exists. Undo takes back Modes to find and Modes to return first (the shortcut's step), then the
+  run's inputs (the *Use this run's inputs* step). There is no
   button for a run with a core mode, an open run, or when Compare matched the modes. The matching,
   Compare's other text, the values, the files, the run records and the dialog are unchanged.
 - **Core search above the plots (round 38, D4).** At 1440 × 900 the plots fill Compare's first

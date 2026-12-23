@@ -19,10 +19,10 @@ import {checkWorkspaceCapabilities,connectionFailure,RESTARTED_MESSAGE,UNREACHAB
 
 import {INPUT_FIELDS,NumericDrafts,editNoticeText,inputChanges,retryShapeDrafts} from './workspace-inputs.mjs';
 import {installLayout,installStatusPanels} from './workspace-layout.mjs';
-import {MAX_BYTES,DRAFT_KEY,validateProject,parseProject,snapshot,withStudy,withoutStudy,projectStudy,projectBoundary,STUDY_PROJECT_VERSION,OPEN_PROJECT_VERSION} from './workspace-project.mjs';
+import {MAX_BYTES,DRAFT_KEY,validateProject,parseProject,snapshot,withStudy,withoutStudy,projectStudy,projectBoundary,projectSearchTarget,STUDY_PROJECT_VERSION,OPEN_PROJECT_VERSION} from './workspace-project.mjs';
 import {checkResultRecord,checkDocuments,openRunRecord,checkLabel,openChoice,targetText,effectiveTarget,isOpenRun,runChoice,signaturePml,parseTarget,pairCheck,checkVerdict,openLoss,openIndexText,openTableTitle,builderBoundary,openEdges,sectionWords,CLOSED_POINTER,OPEN_POLARIZATION_HELP,OPEN_AREA_HELP,CHECK_HEADER,CHECK_HELP,CHECK_STRENGTH,DEPENDS_HELP,OPEN_LOSS_HELP,COMPARE_LOSS_NOTE,COMPARE_LOSS_NOTE_BA} from './workspace-open-run.mjs';
 import {hasOpenEdge,lowerTarget,defaultTarget} from './workspace-open-boundary.mjs';
-import {CLOSED_TARGET_QUERY,checkClosedTarget,openedSearchText,SEARCH_KEPT_NOTE,shortcutText,runShortcutText,SHORTCUT_MODE_COUNT,closedFoundText,leftOutText,CLOSED_SEARCH_HELP,CLOSED_SEARCH_LEGEND,HIGHEST_LABEL,SHORTCUT_RUN_TEXT,NEAREST_LABEL,NEAR_FIELD_LABEL,closedSearchNotice,shortTarget,slabQuestionText,slabQuestionButtons,slabQuestionKey,slabQuestionMemory,shortcutModesMemory} from './workspace-closed-target.mjs';
+import {CLOSED_TARGET_QUERY,checkClosedTarget,shortcutText,runShortcutText,SHORTCUT_MODE_COUNT,closedFoundText,leftOutText,CLOSED_SEARCH_HELP,CLOSED_SEARCH_LEGEND,HIGHEST_LABEL,SHORTCUT_RUN_TEXT,NEAREST_LABEL,NEAR_FIELD_LABEL,closedSearchNotice,shortTarget,slabQuestionText,slabQuestionButtons,slabQuestionKey,slabQuestionMemory,shortcutModesMemory} from './workspace-closed-target.mjs';
 import {boundaryFieldHtml,studyOpenHtml,edgePanel,foundLine,candidatesDisclosure} from './workspace-open-view.mjs';
 import {WorkspaceStore} from './workspace-store.mjs';
 import {cadLabel,historyButtonTitle} from './workspace-cad-history.mjs';
@@ -403,7 +403,7 @@ function restoreWorkspacePhysics(){if(!mpFlags)return;mpFlags=false;Object.assig
 const workspaceInProject=()=>mpFlags?workspacePhysics!==null:applicationChosen();
 const workspacePhysicsNow=()=>mpFlags?workspacePhysics||INITIAL_PHYSICS:physicsOf(state);
 // the workspace's inputs file (with its study settings), whichever model is shown
-const workspaceInputs=()=>mpFlags&&workspacePhysics?withStudy(snapshot({...state,...workspacePhysics},setup),{modeCount:state.modeCount,groupIndex:state.groupIndex,openBoundary:state.openBoundary}):inputsFile();
+const workspaceInputs=()=>mpFlags&&workspacePhysics?withStudy(snapshot({...state,...workspacePhysics},setup),{modeCount:state.modeCount,groupIndex:state.groupIndex,openBoundary:state.openBoundary,searchTarget:state.searchTarget}):inputsFile();
 const workspaceCard=()=>{const p=workspacePhysicsNow();return APPLICATIONS.find(a=>PHYSICS_KEYS.every(k=>a.physics[k]===!!p[k]))?.id||null;};
 const workspaceTitle=()=>({optical:'Optical waveguide',heat:'Steady heat conduction',joule:'Joule heating'})[workspaceCard()]||'Multiphysics workspace';
 // name: null for an untitled project; ids: the id of each model (m1, m2, ... in the order they
@@ -957,7 +957,7 @@ function keepDroppedRun(offer){
 // Modes to find and the group index option (version 8 when they are not the defaults), as the
 // inputs file, a session, a draft, recovery and the edit history keep them.
 const current = () => snapshot(state, setup);
-const inputsFile = () => {keepTargetInRange(); return withStudy(current(), {modeCount: state.modeCount, groupIndex: state.groupIndex, openBoundary: state.openBoundary});};
+const inputsFile = () => {keepTargetInRange(); return withStudy(current(), {modeCount: state.modeCount, groupIndex: state.groupIndex, openBoundary: state.openBoundary, searchTarget: closedTargetNow()});};
 // An edited Search near n_eff that a shape or material edit puts out of range (1.45 < target <
 // n_max) goes back to the default of the new design, with a message, so the inputs stay valid.
 function keepTargetInRange(){
@@ -966,15 +966,15 @@ function keepTargetInRange(){
   // after the message of the edit that caused it
   const text=`Search near n_eff ${ob.target.toFixed(3)} is outside this design's range: back to the default ${targetText(effectiveTarget(state.openBoundary,state.shapes))}.`;setTimeout(()=>notice(text),0);}
 }
-const setStudy = doc => Object.assign(state, projectStudy(doc), {openBoundary: projectBoundary(doc)});
+const setStudy = doc => Object.assign(state, projectStudy(doc), {openBoundary: projectBoundary(doc), searchTarget: projectSearchTarget(doc)});
 // The open boundary of the page as a run's settings hold it ({open_edges, target}), or null.
 const pmlNow = () => {if (!isOptical()) return null; keepTargetInRange(); return signaturePml(state.openBoundary, state.shapes);};
 // The study a run is compared with: the inputs, Modes to find and the group index option
 // (workspace-notebook.mjs studySignature).
 // The closed window's Search near n_eff (slice C2): the target while the box is on and the Closed
 // window is chosen, else null. A shape or material edit that puts it out of range (1.45 < target <
-// n_max) sets it back to the new design's default, with a message. It is a physics setting of the
-// page and of each run, not saved with the model inputs (this batch).
+// n_max) sets it back to the new design's default, with a message. It is saved
+// with the model inputs (version 10) and is part of Undo.
 function closedTargetNow(){
  if(!isOptical()||state.openBoundary||state.searchTarget==null)return null;
  try{checkClosedTarget(state.searchTarget,state.shapes);}catch{const was=state.searchTarget;state.searchTarget=defaultTarget(state.shapes);
@@ -1054,14 +1054,13 @@ function rejectInvalidInput(){
   numericDrafts.assertValid();if(heatDrafts.size)throw new Error('Correct or restore the highlighted heat inputs before saving or opening files.');
   if(jouleView.hasDrafts())throw new Error('Correct or restore the highlighted Joule inputs before saving or opening files.');
 }
-// searchTarget: the closed window's Search near n_eff, which no inputs file holds; that of the model before does not stay
-function applyProject(doc,{saved=true,resetHistory=false,quiet=false,searchTarget=null}={}){
+function applyProject(doc,{saved=true,resetHistory=false,quiet=false}={}){
   fileScope++;
   doc=edits.replace(doc,{saved,resetHistory});shortcutModes.clear();workspaceLoads.invalidate();numericDrafts.clear();heatDrafts.clear();heatController?.invalidate();jouleView.reset();
   // a file, project or recovery replaces the inputs: the heat result of the plate before goes, as
   // the Joule view's does (Restore run inputs would otherwise write it into the new model)
   heatRun=null;heatProbe=null;
-  pick.boundary=null;pick.mode='Bodies';Object.assign(state,doc.model);setStudy(doc);state.searchTarget=searchTarget;ui.closedNear=null;Object.assign(ui,{page:'Model',selection:'Study',view:'Section'});
+  pick.boundary=null;pick.mode='Bodies';Object.assign(state,doc.model);setStudy(doc);ui.closedNear=null;Object.assign(ui,{page:'Model',selection:'Study',view:'Section'});
   Object.assign(setup,doc.setup);ui.body='Core';
   checkpointRecovery();render();updateHistory();refreshPersistence();
   if(!quiet)notice('Model inputs restored. Results and CAD geometry are not included.');
@@ -1111,8 +1110,6 @@ function completeLoad(pending){
  if(pending.multiphysics){pending.multiphysics();return;}
  if(!leaveMultiphysics())return;
  onlyPage(null);
- const priorTarget=state.openBoundary?null:state.searchTarget;
- const saySearch=()=>{const words=openedSearchText(priorTarget,closedTargetNow());if(words)$('file-status').append(' '+words);};
  // a file opened with File › Open: an untitled project holding that one model (P3); a browser
  // restore or a draft replaces the workspace inputs inside the project
  if(pending.newProject){multiView.discard();resetProject();}
@@ -1129,7 +1126,7 @@ function completeLoad(pending){
   // before the render that schedules the first recovery save, so that record names the file (the
   // record's file is not part of the save stamp: set later, it would wait for the next change)
   openedFile=pending.source==='file'?pending.label:pending.openedFile||null;
-  applyProject(input,{saved:pending.saved||matched,resetHistory:true,searchTarget:solverRun&&!projectBoundary(input)?runSearchTarget(solverRun):null});
+  applyProject(input,{saved:pending.saved||matched,resetHistory:true});
   // the page a recovery record names (Results, Compare or Model), when its runs allow it; else
   // Compare for two runs or more, Results for one (a session file names no page)
   ui.page=restorePage(pending.page,runs.length);
@@ -1154,9 +1151,8 @@ function completeLoad(pending){
   // run retention: the session's fields have arrived (a file or record within 16 MiB may still be over
   // the field budget, which keeps 16 KiB for the inputs); the words follow the open's
   {const words=applyFieldBudget([],{loaded:true});if(words){$('file-status').append(' '+words);render();}}
-  saySearch();
   pending.then?.();
- }else{loadedSession=null;newModelInputs=null;applyProject(pending.input,{saved:pending.saved});rememberOpened(pending.fileName);refreshPersistence();notice(`Model inputs restored · ${pending.label}. Results and CAD geometry are not included.`);saySearch();}
+ }else{loadedSession=null;newModelInputs=null;applyProject(pending.input,{saved:pending.saved});rememberOpened(pending.fileName);refreshPersistence();notice(`Model inputs restored · ${pending.label}. Results and CAD geometry are not included.`);}
 }
 $('save-project').onclick=()=>{if(multiView.active()){multiView.saveInputs();return;}try{
   rejectInvalidInput();const doc=inputsFile();const blob=new Blob([JSON.stringify(doc,null,2)+'\n'],{type:'application/json'});
@@ -1239,22 +1235,17 @@ function inputsChangedSinceResult(){
 function useRunInputs(run){
  if(multiView.active()||!runs.includes(run))return;
  if(numericDrafts.invalid){notice('Correct or restore the highlighted inputs first.');return;}
-  shortcutModes.clear();const prior=inputsFile(),priorTarget=closedTargetNow(),doc=edits.replace(withStudy(run.input,{modeCount:runModeCount(run),groupIndex:run.group_index_method!==undefined,openBoundary:runChoice(run)}));workspaceLoads.invalidate();newModelInputs=null;
- // slice C2: the closed window's Search near n_eff is not in the inputs file; the run's comes back with it (on and its target, or off)
- // round 22 (V1, V6): named as Modes to return; the target is set here and is not part of Undo, so
- // the message does not say that Undo takes it back
+  shortcutModes.clear();const prior=inputsFile(),priorTarget=closedTargetNow(),doc=edits.replace(withStudy(run.input,{modeCount:runModeCount(run),groupIndex:run.group_index_method!==undefined,openBoundary:runChoice(run),searchTarget:runSearchTarget(run)}));workspaceLoads.invalidate();newModelInputs=null;
+ // the closed window's Search near n_eff comes back with the run (its target, or the highest n_eff), named as Modes to return
  const runTarget=runSearchTarget(run),returned=t=>t==null?'highest n_eff':'nearest to '+shortTarget(t),targetChange=priorTarget===runTarget?[]:[`Modes to return ${returned(priorTarget)} → ${returned(runTarget)}`];
  // only the settings that change, from → to (round 13); the same words stay where the button was
  // until the next input edit (round 14), so they are kept before the redraw
  const inputs=inputChanges(prior,doc),changed=[...inputs,...targetChange];
- const undo=!targetChange.length?'The next run uses them; Undo takes them back.':inputs.length?`The next run uses them; Undo takes back the other inputs. ${TARGET_NOT_UNDONE}`:`The next run uses it. ${TARGET_NOT_UNDONE}`;
- const text=`Current inputs set from ${runNumberTitle(run)}: ${changed.length?changed.join(' · '):'no listed setting changes'}. ${undo}`;
+ const text=`Current inputs set from ${runNumberTitle(run)}: ${changed.length?changed.join(' · '):'no listed setting changes'}. The next run uses them; Undo takes them back.`;
  runInputsNote={text,revision:edits.revision,job:run.job};
- restoreEdit(doc,null);state.searchTarget=runTarget;inputsChangedSinceResult();render();notice(text);
+ restoreEdit(doc,null);inputsChangedSinceResult();render();notice(text);
  return true;
 }
-// round 22 (V6): Use this run's inputs sets the closed window's Modes to return, which Undo does not change
-const TARGET_NOT_UNDONE='Modes to return is set and is not part of Undo.';
 const runNumberTitle=run=>runTitle(runNumber(run),run.label||'');
 // label null: no notice (the caller says what happened)
 function restoreEdit(doc,label){
@@ -1759,14 +1750,13 @@ function setOuterBoundary(open){
 // 22, V1: the radios Highest n_eff above 1.45 and Nearest to n_eff with the field n_eff to search near,
 // always enabled, in place of the box and its disabled field), and the edge note's shortcut (with
 // Modes to find 4); each sets the inputs with a message and runs nothing. state.searchTarget stays the
-// one input: null is Highest (the box off), a number Nearest (the box on), so documents and sessions
-// are unchanged. The field's value while Highest is chosen is kept in memory only (ui.closedNear).
+// one input: null is Highest (the box off), a number Nearest (the box on), kept in the inputs file (version 10). The field's value while Highest is chosen is kept in memory only (ui.closedNear).
 // K10: when a kept run has the new inputs, the message offers it (No need to run: Run N …)
-function setClosedSearch(t){state.searchTarget=t;render();notice(closedSearchNotice(t));offerMatchingRun();}
+function setClosedSearch(t){state.searchTarget=t;trackEdit();edits.endGroup();render();notice(closedSearchNotice(t));offerMatchingRun();}
 function useClosedSearch(t){if(state.openBoundary||(state.searchTarget===t&&state.modeCount===SHORTCUT_MODE_COUNT))return;shortcutModes.set(state.modeCount,SHORTCUT_MODE_COUNT,t);state.searchTarget=t;state.modeCount=SHORTCUT_MODE_COUNT;render();notice(`${closedSearchNotice(t)} Modes to find set to ${SHORTCUT_MODE_COUNT}. ${SHORTCUT_RUN_TEXT}`);offerMatchingRun();}
 // round 37 (D3): Compare's shortcut for a closed run whose core mode was not found: that run's inputs
 // (Use this run's inputs, one Undo step), then the shortcut (useClosedSearch: its own Undo step for
-// Modes to find; Modes to return is not part of Undo), shown on Model; nothing runs
+// both settings), shown on Model; nothing runs
 function useRunClosedSearch(run,t){if(!useRunInputs(run))return;ui.page='Model';render();useClosedSearch(t);}
 // the field's index while Highest is chosen: the last one typed, if still in this design's range, else the default
 const closedNearDraft=()=>{try{if(ui.closedNear!=null)return checkClosedTarget(ui.closedNear,state.shapes);}catch{}return defaultTarget(state.shapes);};
@@ -1789,7 +1779,7 @@ function edgeWarningButtons(prefix){
 }
 const closedSearchField=()=>{
  if(state.openBoundary)return '';const near=state.searchTarget!=null,t=near?state.searchTarget:closedNearDraft(),risk=edgeWarning();
- return `${risk?`<div class="closed-edge-warning" id="closed-edge-warning"><p class="validation-warning" id="closed-edge-warning-text">${escapeHtml(edgeSlabWarningText(risk))}</p><p class="closed-edge-actions" id="closed-edge-actions"></p></div>`:''}<fieldset class="boundary-choice closed-search" id="closed-search"><legend>${CLOSED_SEARCH_LEGEND}</legend><label class="radio-field"><input type="radio" name="closed-search" id="closed-search-highest" value="highest"${near?'':' checked'}> ${HIGHEST_LABEL}</label><span class="closed-search-near"><label class="radio-field"><input type="radio" name="closed-search" id="closed-search-nearest" value="nearest"${near?' checked':''}> ${NEAREST_LABEL}</label><input id="closed-target-number" type="number" min="1.45" step="0.001" value="${t.toFixed(3)}" aria-label="${NEAR_FIELD_LABEL}" aria-describedby="closed-search-help"></span></fieldset><p class="input-note" id="closed-search-help">${CLOSED_SEARCH_HELP}${near?' '+SEARCH_KEPT_NOTE:''}</p>`;
+ return `${risk?`<div class="closed-edge-warning" id="closed-edge-warning"><p class="validation-warning" id="closed-edge-warning-text">${escapeHtml(edgeSlabWarningText(risk))}</p><p class="closed-edge-actions" id="closed-edge-actions"></p></div>`:''}<fieldset class="boundary-choice closed-search" id="closed-search"><legend>${CLOSED_SEARCH_LEGEND}</legend><label class="radio-field"><input type="radio" name="closed-search" id="closed-search-highest" value="highest"${near?'':' checked'}> ${HIGHEST_LABEL}</label><span class="closed-search-near"><label class="radio-field"><input type="radio" name="closed-search" id="closed-search-nearest" value="nearest"${near?' checked':''}> ${NEAREST_LABEL}</label><input id="closed-target-number" type="number" min="1.45" step="0.001" value="${t.toFixed(3)}" aria-label="${NEAR_FIELD_LABEL}" aria-describedby="closed-search-help"></span></fieldset><p class="input-note" id="closed-search-help">${CLOSED_SEARCH_HELP}</p>`;
 };
 const bindClosedSearchField=()=>{
  const highest=$('closed-search-highest'),nearest=$('closed-search-nearest'),field=$('closed-target-number');if(!highest||!nearest||!field)return;
@@ -1802,10 +1792,10 @@ const bindClosedSearchField=()=>{
  highest.onchange=()=>{if(highest.checked&&state.searchTarget!=null)setClosedSearch(null);};
  nearest.onchange=()=>{if(nearest.checked)take();};
  // typing an index selects Nearest to n_eff at once; the index is taken when the field changes (or
- // is left with the choice moved but the value unchanged)
- field.oninput=()=>{nearest.checked=true;};
+ // is left with the choice moved but the value unchanged; a field that an open or Undo takes away was not typed in)
+ let typed=false;field.oninput=()=>{nearest.checked=true;typed=true;};
  field.onchange=take;
- field.onblur=()=>{if(field.isConnected&&nearest.checked&&state.searchTarget==null)take();};
+ field.onblur=()=>{if(typed&&field.isConnected&&nearest.checked&&state.searchTarget==null)take();};
 };
 // The group index box in Study or Optical modes (one panel at a time): the option, then Messages says what the next run does.
 const bindGroupIndexField=()=>{const box=$('group-index-check');if(box)box.onchange=e=>{state.groupIndex=e.target.checked;render();notice(groupIndexNotice(state.groupIndex));};};
