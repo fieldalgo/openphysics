@@ -475,13 +475,14 @@ class ThermoviscousRunResult:
         """(F,) the time-averaged power absorbed by one impedance boundary, int Re(Z) |v_n|^2 / 2."""
         index = b.groups["specific_acoustic_impedance", tag]
         z = self.solver_arguments["specific_acoustic_impedance"][tag]
-        mass, dofs = b.edge_mass(index), np.unique(b.dofs[index])
+        share = b.end_coverage(index) if self.resolved else np.ones(len(index))      # as the resolved model has it
+        mass, dofs = b.edge_mass(index, share), np.unique(b.dofs[index])
         normal = b.normal[index[0]]
         out = []
         for s in self.solved:
             v = np.zeros(b.n2, dtype=complex)
             if self.resolved and np.ptp(b.normal[index], axis=0).max() > 1e-9:
-                nn = [[b.edge_mass(index, b.normal[index, i] * b.normal[index, j]) for j in (0, 1)] for i in (0, 1)]
+                nn = [[b.edge_mass(index, share * b.normal[index, i] * b.normal[index, j]) for j in (0, 1)] for i in (0, 1)]
                 u = s.particle_velocity
                 out.append(0.5 * z * sum(float((u[:, i].real @ (nn[i][j] @ u[:, j].real)
                                                 + u[:, i].imag @ (nn[i][j] @ u[:, j].imag))) for i in (0, 1) for j in (0, 1)))

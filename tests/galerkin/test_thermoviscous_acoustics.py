@@ -21,6 +21,7 @@ from thermoviscous_meshes import grid_mesh  # noqa: E402
 from thermoviscous_reference import (SHAPES, Air, DuctMode, SphereField, layer_condition_wavenumber,  # noqa: E402
                                      adiabatic_wavenumber, low_reduced_frequency)
 from galerkin import thermoviscous_acoustics as tv  # noqa: E402
+from galerkin.kernels import ThermoviscousBoundary
 from galerkin.mesh import Mesh  # noqa: E402
 
 AIR = Air()
@@ -326,6 +327,27 @@ def test_a_piston_delivers_its_volume_velocity(coordinates):
     stiffness = AIR.rho * AIR.c ** 2 / AIR.gamma
     expected = 1j * stiffness * 1e-3 / (AIR.at(frequency=20.0).omega * 1e-4)
     assert np.abs(result.acoustic_pressure / expected - 1).max() <= 2e-3
+
+
+@pytest.mark.parametrize("coordinates", ["cartesian", "axisymmetric"])
+def test_an_impedance_end_beside_walls_is_the_given_impedance(coordinates):
+    """Mean pressure over mean velocity at the end of a duct 4 cells across; until the corner's lost flow was made up for,
+    1.031 Z in the slit and 1.060 Z in the tube. The power there is that of the same mean pressure."""
+    z, planar = 413.32, coordinates == "cartesian"
+    mesh = grid_mesh(np.linspace(0, 1e-4, 5), np.linspace(0, 3e-4, 13))
+    result = tv.solve_thermoviscous_acoustics(
+        mesh, **AIR.arguments(), prescribed_acoustic_pressure={"bottom": 1.0}, specific_acoustic_impedance={"top": z},
+        slip_walls=("left",) if planar else (), coordinate_system=coordinates)
+    end = ThermoviscousBoundary(mesh, not planar, {"specific_acoustic_impedance": {"top": z}}, ("left",) if planar else ())
+    index = end.groups["specific_acoustic_impedance", "top"]
+    weight = end.edge_load(index, np.ones(len(index)))
+    pressure = np.concatenate([result.acoustic_pressure, result.acoustic_pressure[result.edges].mean(axis=1)])
+    suffix = "_per_depth" if planar else ""
+    flow = getattr(result, "acoustic_volume_velocity" + suffix)["top"]
+    assert abs(weight @ pressure / flow / z - 1) <= 1e-3
+    power = abs(weight @ pressure) ** 2 / weight.sum() / (2 * z)
+    assert getattr(result, "impedance_absorbed_power" + suffix) == pytest.approx(power, rel=1e-3)
+    assert 0.9 < end.end_coverage(index).max() < 0.98 and np.ptp(end.end_coverage(index)) == 0
 
 
 @pytest.mark.parametrize("offset", [1e-20, -1e-20])
