@@ -14,7 +14,7 @@
 얻을 수 있습니다. headless 실행 흐름은 다음과 같습니다.
 
 ```bash
-python -m simcase example cavity_box > cavity.json
+python -m simcase example cavity_box -o cavity.json
 python -m simcase validate cavity.json
 python -m simcase run cavity.json -o cavity_results
 ```

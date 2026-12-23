@@ -19,7 +19,7 @@ command line; Studio does not open them.
 Shear strains are engineering strains (γ = 2ε).
 
 ```sh
-python -m simcase example homogenization_fiber_composite > fiber.json
+python -m simcase example homogenization_fiber_composite -o fiber.json
 python -m simcase run fiber.json -o fiber
 ```
 

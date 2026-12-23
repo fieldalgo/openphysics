@@ -10,7 +10,7 @@ a circular fiber. `electric-l2-subspace-v1` is an explicit opt-in that tracks th
 Python, the CLI and Studio.
 
 ```bash
-python -m simcase example vector_fiber_subspace_sweep > fiber_pair.json
+python -m simcase example vector_fiber_subspace_sweep -o fiber_pair.json
 python -m simcase run fiber_pair.json -o fiber_pair_results
 ```
 

@@ -1,6 +1,6 @@
 {
   "openphysics": "0.3",
-  "name": "thermoelectric_couple_cooler",
+  "name": "Two-leg thermoelectric cooler between copper pads",
   "geometry": {
     "version": 1,
     "components": {

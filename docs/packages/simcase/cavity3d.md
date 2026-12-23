@@ -16,7 +16,7 @@ The example is `examples/simcase/cavity_box.json`, also available from
 `python -m simcase example cavity_box`. The headless workflow is:
 
 ```bash
-python -m simcase example cavity_box > cavity.json
+python -m simcase example cavity_box -o cavity.json
 python -m simcase validate cavity.json
 python -m simcase run cavity.json -o cavity_results
 ```

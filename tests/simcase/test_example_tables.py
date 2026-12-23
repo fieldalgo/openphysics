@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from simcase import cli, examples
+from simcase.schema import Document, DocumentError
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGES = [
@@ -105,3 +106,35 @@ def test_the_command_lists_names_and_refuses(capsys):
 def test_a_document_is_a_copy():
     examples.document("buckling_column")["name"] = "changed"
     assert examples.document("buckling_column")["name"] != "changed"
+
+
+def test_every_example_has_a_description():
+    assert not [name for name, _types, text, _meshloom in examples.table() if " " not in text]
+
+
+def test_the_command_writes_a_file_that_reads_back(tmp_path, capsys):
+    target = tmp_path / "column.json"
+    assert cli.main(["example", "buckling_column", "-o", str(target)]) == 0
+    assert "written to" in capsys.readouterr().out
+    assert json.loads(target.read_bytes().decode("utf-8")) == examples.document("buckling_column")
+    assert cli.main(["validate", str(target)]) == 0
+    assert cli.main(["example", "buckling_column", "-o", str(tmp_path / "missing" / "x.json")]) == 2
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        cli.main(["example", "--list", "-o", str(target)])
+
+
+@pytest.mark.parametrize("encoding, words", [("utf-16", "save it as UTF-8"), ("cp949", "save the document as UTF-8")])
+def test_a_file_that_is_not_utf8_is_refused_by_name(tmp_path, capsys, encoding, words):
+    """``>`` in Windows PowerShell 5.1 writes UTF-16 with a byte order mark."""
+    data = {**examples.document("thermal_slab"), "name": "\ud310"}
+    path = tmp_path / "model.json"
+    path.write_bytes(json.dumps(data, ensure_ascii=False).encode(encoding))
+    for command in ("validate", "run", "explain", "fix", "geometry"):
+        assert cli.main([command, str(path)]) in (1, 2), command
+        shown = capsys.readouterr()
+        assert words in shown.out + shown.err, command
+    with pytest.raises(DocumentError, match=words):
+        Document.load(path)
+    for command in ("optimize", "uncertainty"):
+        assert cli.main([command, str(path)]) == 2 and "cannot read the spec" in capsys.readouterr().err

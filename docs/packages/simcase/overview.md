@@ -14,7 +14,7 @@ depends on it.
 ```bash
 # From the repository root; installs the local runtime packages together.
 python -m pip install -e packages/meshine -e packages/physmat -e packages/galerkin -e packages/simcase
-python -m simcase example soi_strip > model.json
+python -m simcase example soi_strip -o model.json
 python -m simcase validate model.json
 python -m simcase run model.json                          # -> model_results/
 python -m simcase geometry model.json                     # the region complex of a version 1 geometry block
@@ -51,7 +51,8 @@ effective index per study point, group index, mesh statistics, timings, diagnost
 ## Supported documents
 
 The runner accepts one physics entry per document. `python -m simcase example <name>`
-prints a supplied example, and `python -m simcase example --list` lists them. An example marked † needs `meshloom`, the 3D mesher that is built from
+prints a supplied example, `-o model.json` writes it to a file as UTF-8 (`>` in Windows PowerShell 5.1 writes
+UTF-16, which is refused), and `python -m simcase example --list` lists them. An example marked † needs `meshloom`, the 3D mesher that is built from
 source ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloom)).
 
 | Physics type | What it solves | Examples | Contract |
@@ -82,8 +83,8 @@ source ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloo
 | `joule.temperature2d` | Temperature-dependent steady Joule heating | `joule_temperature` | [JSON/CLI](electric_joule.md) |
 | `joule.temperature2d` with regions | Temperature-dependent steady Joule heating with named material regions (a constant or `linear_resistivity` electrical conductivity per material) | `joule_temperature_regions` | [Region documents](electric_joule.md#material-regions-temperature-dependent-joule-heating) |
 | `joule.steady3d` | Steady DC conduction, then steady heat from J·E on the same mesh of one `3d` component: one-way coupling, one constant σ per material, fixed potentials and temperatures, inward flux and convection | — | [3D Joule heating](joule_steady3d.md) |
-| `thermoelectric.steady3d` | DC conduction and heat conduction solved together on one `3d` component, with the Seebeck, Peltier and Thomson effects: σ, k and S as constants or temperature tables, fixed potentials, terminal currents, one external resistor and contact resistance between regions; not in Studio | — | [Thermoelectric devices](thermoelectric3d.md) |
-| `thermoelectric.transient3d` | The same in time (backward Euler), with stepped currents (pulsed cooling); not in Studio | — | [Thermoelectric devices](thermoelectric3d.md) |
+| `thermoelectric.steady3d` | DC conduction and heat conduction solved together on one `3d` component, with the Seebeck, Peltier and Thomson effects: σ, k and S as constants or temperature tables, fixed potentials, terminal currents, one external resistor and contact resistance between regions; not in Studio | `thermoelectric_contact_cooling`, `thermoelectric_couple_cooler` †, `thermoelectric_generator_leg` | [Thermoelectric devices](thermoelectric3d.md) |
+| `thermoelectric.transient3d` | The same in time (backward Euler), with stepped currents (pulsed cooling); not in Studio | `thermoelectric_pulse_cooling` | [Thermoelectric devices](thermoelectric3d.md) |
 | `em.induction_heating3d` | Steady induction heating of one `3d` component: stranded solenoid coils drive 3D eddy currents (lowest-order Nédélec), whose time-averaged loss heats the same mesh, one way; constant σ, μr and k per material, fixed temperatures, inward flux and convection | `induction_rod_in_solenoid` † | [3D induction heating](em_induction_heating3d.md) |
 | `em.magnetostatics3d` | 3D magnetostatics of one `3d` component (lowest-order Nédélec): stranded solenoid coils and solid conductors between flux-wall terminals at DC currents; linear μr, Frohlich or tabulated B-H curves (one port) or linear permanent magnets; B, H, energy, flux linkage and the inductance matrix | `magnetostatics_iron_rod_in_solenoid` † | [3D magnetostatics and eddy currents](em_magnetic3d.md) |
 | `em.eddy_current3d` | Time-harmonic 3D eddy currents of one `3d` component at one frequency: the same coils and conductors at real current amplitudes, constant σ and μr per material; σE, B, the loss density and the port impedance R − iωL | `eddy_current_coaxial_line` † | [3D magnetostatics and eddy currents](em_magnetic3d.md) |
@@ -220,7 +221,7 @@ formulation of a scalar slab can select a different polarization.
 ### Vector fields and single-point studies
 
 ```bash
-python -m simcase example vector_slab > vector.json
+python -m simcase example vector_slab -o vector.json
 python -m simcase run vector.json -o vector_results
 ```
 
@@ -367,7 +368,7 @@ color scale. The saved PNG displays |E|; the archive preserves complex component
 ### Tracked vector wavelength sweeps
 
 ```bash
-python -m simcase example vector_slab_sweep > sweep.json
+python -m simcase example vector_slab_sweep -o sweep.json
 python -m simcase run sweep.json -o sweep_results
 ```
 

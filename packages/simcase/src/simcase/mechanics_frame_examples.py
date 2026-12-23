@@ -3,7 +3,7 @@
 """The shipped frame examples (``examples/simcase/frame_*.json``), as ``simcase.examples`` lists them."""
 
 FRAME_CANTILEVER_TIP_LOAD = {'openphysics': '0.3',
- 'name': 'frame_cantilever_tip_load',
+ 'name': 'Steel cantilever beam, 1.5 m, 20 kN at the tip',
  'geometry': {'frame': {'version': 1,
                         'length_unit': 'm',
                         'nodes': {'root': [0, 0, 0], 'tip': [1.5, 0, 0]},
@@ -20,7 +20,7 @@ FRAME_CANTILEVER_TIP_LOAD = {'openphysics': '0.3',
  'results': {'save_fields': True}}
 
 FRAME_PORTAL_LATERAL_LOAD = {'openphysics': '0.3',
- 'name': 'frame_portal_lateral_load',
+ 'name': 'Steel portal frame with hinged bases under a lateral load',
  'geometry': {'frame': {'version': 1,
                         'length_unit': 'm',
                         'nodes': {'A': [0, 0, 0], 'B': [0, 0, 4], 'C': [6, 0, 4], 'D': [6, 0, 0]},
@@ -52,7 +52,7 @@ FRAME_PORTAL_LATERAL_LOAD = {'openphysics': '0.3',
  'results': {'save_fields': True}}
 
 FRAME_COLUMN_BUCKLING = {'openphysics': '0.3',
- 'name': 'frame_column_buckling',
+ 'name': 'Pinned steel column, 10 m, linear buckling',
  'geometry': {'frame': {'version': 1,
                         'length_unit': 'm',
                         'subdivision_count': 32,
@@ -71,7 +71,7 @@ FRAME_COLUMN_BUCKLING = {'openphysics': '0.3',
  'results': {'save_fields': True}}
 
 FRAME_BEAM_MODES = {'openphysics': '0.3',
- 'name': 'frame_beam_modes',
+ 'name': 'Pinned steel beam, 10 m, natural frequencies',
  'geometry': {'frame': {'version': 1,
                         'length_unit': 'm',
                         'subdivision_count': 32,

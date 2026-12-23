@@ -8,7 +8,7 @@
 군집의 **span**을 추적합니다. Python, CLI, Studio에서 쓸 수 있습니다.
 
 ```bash
-python -m simcase example vector_fiber_subspace_sweep > fiber_pair.json
+python -m simcase example vector_fiber_subspace_sweep -o fiber_pair.json
 python -m simcase run fiber_pair.json -o fiber_pair_results
 ```
 

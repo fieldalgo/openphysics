@@ -9,7 +9,7 @@
 예제 [`topology_cantilever2d.json`](../../../../../../examples/simcase/topology_cantilever2d.json)은 지름 30 mm 구멍이 있는 200 × 100 × 5 mm 강판입니다. 왼쪽을 고정하고 오른쪽을 10 MPa로 아래로 당기며, 재료 40 %와 필터 반지름 8 mm를 씁니다(삼각형 4,599개, 약 2 s). 한도인 60회 갱신에서 멈추고, 순응도는 깊이 1미터당 3,089.6에서 569.67 J로 줄어듭니다.
 
 ```sh
-python -m simcase example topology_cantilever2d > plate.json
+python -m simcase example topology_cantilever2d -o plate.json
 python -m simcase run plate.json
 ```
 

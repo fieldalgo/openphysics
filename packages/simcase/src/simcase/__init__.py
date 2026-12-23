@@ -9,7 +9,7 @@
     result.neff, result.group_index()
     result.save("out/")                   # summary.json, fields.npz, results.png
 
-    $ python -m simcase example soi_strip > model.json
+    $ python -m simcase example soi_strip -o model.json
     $ python -m simcase run model.json
 
 The document is the contract between users, scripts and the optional studio: a

@@ -18,7 +18,7 @@ outside the repository's `packages/` and `tests/` folders.
 ## 1. Run the example
 
 ```bash
-python -m simcase example soi_strip > strip.json
+python -m simcase example soi_strip -o strip.json
 python -m simcase run strip.json -o strip_results
 ```
 

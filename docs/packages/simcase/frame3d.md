@@ -21,7 +21,7 @@ headless; Studio does not open them.
 ```json
 {
   "openphysics": "0.3",
-  "name": "frame_portal_lateral_load",
+  "name": "Steel portal frame with hinged bases under a lateral load",
   "geometry": {
     "frame": {
       "version": 1,
