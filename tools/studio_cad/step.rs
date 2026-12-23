@@ -5,10 +5,10 @@
 //!
 //! The reader is the kernel's (SolidCore `solidcore-step` through `solidcraft_kernel`), run with
 //! the settings the contract fixes: tolerance healing on, the default validation mode and rigor.
-use crate::document::Error;
+use crate::document::{Command, Error};
 use crate::snap;
 use crate::units;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
 
@@ -576,13 +576,14 @@ fn keep_slots(dir: &std::path::Path, sha: &str, imp: &kernel::StepImport) {
 }
 
 /// The slot of `(item, occurrence)` from the cache's slot index, if it holds the file.
-fn cached_slot(dir: &std::path::Path, sha: &str, item: u64, occurrence: &[usize]) -> Option<usize> {
+fn cached_slot(dir: &std::path::Path, sha: &str, item: u64, occurrence: &[usize]) -> Option<(usize, usize)> {
     let rows: Value = serde_json::from_slice(&cache_get(dir, &slots_name(sha))?).ok()?;
-    rows.as_array()?.iter().find_map(|row| {
+    let rows = rows.as_array()?;
+    rows.iter().find_map(|row| {
         let same = row.get(0)?.as_u64()? == item
             && row.get(1)?.as_array()?.iter().map(Value::as_u64).collect::<Option<Vec<u64>>>()?
                 == occurrence.iter().map(|&p| p as u64).collect::<Vec<u64>>();
-        if same { row.get(2)?.as_u64().map(|s| s as usize) } else { None }
+        if same { row.get(2)?.as_u64().map(|s| (s as usize, rows.len())) } else { None }
     })
 }
 
@@ -600,23 +601,40 @@ fn settled(imp: &kernel::StepImport, index: usize) -> (kernel::Body, Vec<u64>) {
 /// document that imports one of them again (a package places one bump many times) takes the first result,
 /// which the same text gives every time, instead of reading, checking and repairing it again.
 #[derive(Default)]
-pub struct Reads(HashMap<(String, u64, Vec<usize>, bool), Imported>);
+pub struct Reads {
+    made: HashMap<(String, u64, Vec<usize>, bool), Imported>,
+    /// The different solids the document imports of each file, by the file's ID.
+    solids: HashMap<String, HashSet<(u64, Vec<u64>)>>,
+}
 
 impl Reads {
+    /// No solid imported yet, of a document with these commands.
+    pub fn new(commands: &[Command]) -> Reads {
+        let mut reads = Reads::default();
+        for c in commands {
+            if let Command::Import { file, item, occurrence, .. } = c {
+                reads.solids.entry(file.clone()).or_default().insert((*item, occurrence.clone()));
+            }
+        }
+        reads
+    }
+
     /// The solid imported before, else what `read` gives, kept unless it is a refusal (which ends the
-    /// replay). `file` is the document's file ID, so it names one text.
+    /// replay). `file` is the document's file ID, so it names one text; `read` is given the number of
+    /// different solids the document imports of it.
     pub fn import(
         &mut self,
         file: &str,
         item: u64,
         occurrence: &[usize],
         open_ok: bool,
-        read: impl FnOnce() -> Result<Imported, Error>,
+        read: impl FnOnce(usize) -> Result<Imported, Error>,
     ) -> Result<Imported, Error> {
         use std::collections::hash_map::Entry;
-        Ok(match self.0.entry((file.to_string(), item, occurrence.to_vec(), open_ok)) {
+        let solids = self.solids.get(file).map_or(1, HashSet::len);
+        Ok(match self.made.entry((file.to_string(), item, occurrence.to_vec(), open_ok)) {
             Entry::Occupied(done) => done.get().clone(),
-            Entry::Vacant(empty) => empty.insert(read()?).clone(),
+            Entry::Vacant(empty) => empty.insert(read(solids)?).clone(),
         })
     }
 }
@@ -649,9 +667,9 @@ fn unit_unreadable(text: &str, sha: &str, item: u64) -> Option<String> {
 
 /// [`import_with`] of a STEP file as the user gave it: refused when the length unit the file states for the
 /// solid cannot be read (`units`, v16 section 4.6), after the refusals of `import_with` itself.
-pub fn import_file(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -> Result<Imported, Error> {
+pub fn import_file(text: &str, item: u64, occurrence: &[usize], open_ok: bool, solids: usize) -> Result<Imported, Error> {
     let sha = sha256_hex(text.as_bytes());
-    let imported = import_hashed(text, &sha, item, occurrence, open_ok)?;
+    let imported = import_hashed(text, &sha, item, occurrence, open_ok, solids)?;
     match unit_unreadable(text, &sha, item) {
         Some(why) => Err(units::refusal(item, &why)),
         None => Ok(imported),
@@ -660,17 +678,18 @@ pub fn import_file(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -
 
 /// The solid `item` at `occurrence` of `text` (section 4): from the whole read when the cache holds
 /// it, else read alone when the cache's slot index knows its slot (checked against the item and the
-/// product names), else from a whole read; then
+/// product names) and the document imports fewer than half of the file's solids (`solids` of them: each
+/// read alone parses the whole text), else from a whole read; then
 /// closed, valid, or repaired once with the fixed options. Refusals are `CAD_IMPORT` with the
 /// section 4 reasons, without a path (the caller adds `/commands/<i>`). With `open_ok` (a `repair` of
 /// its body follows, version 16 sections 4.4 and 5.1), a solid that is not closed is kept as read
 /// rather than refused `open`; the repair answers for it.
-pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool) -> Result<Imported, Error> {
-    import_hashed(text, &sha256_hex(text.as_bytes()), item, occurrence, open_ok)
+pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool, solids: usize) -> Result<Imported, Error> {
+    import_hashed(text, &sha256_hex(text.as_bytes()), item, occurrence, open_ok, solids)
 }
 
 /// [`import_with`] of a text whose SHA-256 is `sha`.
-fn import_hashed(text: &str, sha: &str, item: u64, occurrence: &[usize], open_ok: bool) -> Result<Imported, Error> {
+fn import_hashed(text: &str, sha: &str, item: u64, occurrence: &[usize], open_ok: bool, solids: usize) -> Result<Imported, Error> {
     pin_reader();
     let dir = cache();
     let read_error = |e: kernel::KernelError| {
@@ -685,7 +704,7 @@ fn import_hashed(text: &str, sha: &str, item: u64, occurrence: &[usize], open_ok
     // A whole read already in the cache is used as it is; the selected read below would read the text and
     // run the reader's check again.
     let whole = held(sha).is_some() || dir.as_deref().is_some_and(|d| whole_kept(d, sha));
-    if let Some(slot) = dir.as_deref().filter(|_| !whole).and_then(|d| cached_slot(d, sha, item, occurrence)) {
+    if let Some((slot, _)) = dir.as_deref().filter(|_| !whole).and_then(|d| cached_slot(d, sha, item, occurrence)).filter(|(_, of)| solids <= 1 || 2 * solids < *of) {
         if let Ok(one) = kernel::step_import_selection_shared(text, Some(slot)) {
             let names = placements(&one).into_iter().next().map(|(_, names)| names);
             if one.bodies.len() == 1 && one.bodies[0].source_item == item && names.is_some() {
@@ -1033,9 +1052,9 @@ mod tests {
         let mut reads = super::Reads::default();
         let mut count = 0;
         for (file, open_ok) in [("file1", false), ("file1", false), ("file2", false), ("file1", true), ("file1", false)] {
-            let solid = reads.import(file, 189, &[0], open_ok, || {
+            let solid = reads.import(file, 189, &[0], open_ok, |solids| {
                 count += 1;
-                super::import_file(text, 189, &[0], open_ok)
+                super::import_file(text, 189, &[0], open_ok, solids)
             });
             assert_eq!(solid.map(|s| s.face_origin.len()).ok(), Some(6));
         }
