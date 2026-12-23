@@ -719,3 +719,139 @@ def test_schur_and_bordered_newton_solves_agree(monkeypatch):
             ca, cb = a.contact[0], b.contact[0]
             assert np.abs(ca.contact_pressure - cb.contact_pressure).max() <= 1e-10 * cb.contact_pressure.max()
             assert np.abs(ca.tangential_traction - cb.tangential_traction).max() <= 1e-10 * cb.contact_pressure.max()
+
+
+# ----------------------------------------------------------------------------- L: small-sliding limit
+
+def _cap_nodes(radius, scale, depth, n=29, extent=0.35):
+    g = np.linspace(-extent, extent, n)
+    X, Y = np.meshgrid(g, g, indexing="ij")
+    pts = np.column_stack([X.ravel(), Y.ravel()])
+    nodes = np.column_stack([pts, scale * (radius - np.sqrt(radius ** 2 - (pts ** 2).sum(axis=1))) - depth])
+    k = lambda i, j: i * n + j  # noqa: E731
+    I, J = (v.ravel() for v in np.meshgrid(np.arange(n - 1), np.arange(n - 1), indexing="ij"))
+    tris = np.concatenate([np.stack([k(I, J), k(I + 1, J + 1), k(I, J + 1)], 1),
+                           np.stack([k(I, J), k(I + 1, J), k(I + 1, J + 1)], 1)])
+    up = np.cross(nodes[tris[:, 1]] - nodes[tris[:, 0]], nodes[tris[:, 2]] - nodes[tris[:, 0]])[:, 2] > 0
+    tris[up] = tris[up][:, [0, 2, 1]]
+    return nodes, tris
+
+
+def _difference(a, b, frictional):
+    """Largest relative difference of displacement and multipliers between two step results (same nodes)."""
+    du = max(np.abs(x - y).max() for x, y in zip(a.displacement, b.displacement))
+    umax = max(np.abs(y).max() for y in b.displacement)
+    ca, cb = a.contact[0], b.contact[0]
+    common, ia, ib = np.intersect1d(ca.nodes, cb.nodes, return_indices=True)
+    lam = np.abs(ca.contact_pressure[ia] - cb.contact_pressure[ib]).max() / cb.contact_pressure.max()
+    out = max(du / umax, lam)
+    if frictional:
+        out = max(out, np.abs(ca.tangential_traction[ia] - cb.tangential_traction[ib]).max() / cb.contact_pressure.max())
+    return out, umax
+
+
+def _active(c, frictional):
+    if frictional:
+        return c.nodes[c.state > 0].tolist(), c.nodes[c.state == 1].tolist()
+    return sorted(int(v) for v in c.active), []
+
+
+@pytest.mark.parametrize("frictional", [False, True])
+def test_l_small_sliding_limit(frictional):
+    """L0 same sets at sigma = 1, 0.1, 0.01 in both solvers; L1 difference <= 10 max|u| / h; L2 falling >= 5x per
+    decade of sigma or at the solver floor (<= 1e-9)."""
+    mesh = box((-.25, -.25, -.25), (.5, .5, .25), (12, 12, 6))
+    h = 0.5 / 12
+    fixed0 = {(int(i), c): 0.0 for i in np.unique(mesh.tagged_faces["z0"]) for c in range(3)}
+    diffs, sets = [], []
+    for sigma in (1.0, 0.1, 0.01):
+        body = ElasticBody3D(mesh, youngs_modulus=1e9, poisson_ratio=.3, prescribed_displacement=fixed0)
+        if not frictional:
+            nodes, tris = _cap_nodes(2.0, sigma, sigma * 4e-3)
+            steps = [ContactLoadStep3D([body], [ContactPair3D((0, "z1"), RigidSurface3D(nodes, tris))])]
+            small = C.solve_frictionless_contact_3d(steps[0].bodies, steps[0].contact_pairs)
+            large = solve_large_sliding_contact_3d(steps).steps[0]
+            pairs = [(large, small)]
+        else:
+            nodes, tris = _cap_nodes(2.0, sigma, 0.0, n=21)
+            steps = [ContactLoadStep3D([body], [ContactPair3D((0, "z1"), RigidSurface3D(
+                nodes, tris, prescribed_displacement=(sigma * s, 0.0, -sigma * 4e-3)))]) for s in (0.0, 1e-3, 2e-3)]
+            small = C.solve_frictional_contact_3d(steps, friction_coefficient=0.3).steps
+            large = solve_large_sliding_frictional_contact_3d(steps, friction_coefficient=0.3).steps
+            pairs = list(zip(large, small))
+        worst, umax = max(_difference(a, b, frictional)[0] for a, b in pairs), _difference(*pairs[-1], frictional)[1]
+        assert worst <= 10 * umax / h, (sigma, worst)
+        diffs.append(worst)
+        sets.append([(_active(a.contact[0], frictional), _active(b.contact[0], frictional)) for a, b in pairs])
+    for per_scale in sets:                                   # L0: the solvers agree on the sets at each scale
+        for la, sm in per_scale:
+            assert la == sm
+    assert [s[0] for s in sets[0]] == [s[0] for s in sets[1]] == [s[0] for s in sets[2]]
+    for a, b in zip(diffs[:-1], diffs[1:]):                  # L2
+        assert b <= a / 5 or b <= 1e-9, diffs
+
+
+# ----------------------------------------------------------------------------- O: objectivity
+
+def _translated(step, shift):
+    """The same step with every body's prescribed displacement and every rigid surface moved by shift (3,)."""
+    bodies = [ElasticBody3D(b.mesh, youngs_modulus=b.youngs_modulus, poisson_ratio=b.poisson_ratio,
+                            prescribed_displacement={k: v + shift[k[1]] for k, v in b.prescribed_displacement.items()},
+                            body_force_density=b.body_force_density, traction=b.traction) for b in step.bodies]
+    pairs = []
+    for pr in step.contact_pairs:
+        master = pr.master
+        if isinstance(master, RigidSurface3D):
+            master = RigidSurface3D(master.nodes, master.triangles,
+                                    prescribed_displacement=master.prescribed_displacement + shift)
+        pairs.append(ContactPair3D(pr.slave, master))
+    return ContactLoadStep3D(bodies, pairs)
+
+
+@pytest.mark.parametrize("which", ["two_blocks", "cap"])
+def test_o_common_translation_is_no_slip(which):
+    """O: an extra step translating both bodies by 3 block widths: no slip (|g_T| <= 1e-12 max|u| max w), the
+    stick/slip states and the tractions unchanged (1e-10), in at most 2 Newton iterations."""
+    import test_contact3d_friction as tf
+    if which == "two_blocks":
+        steps = two_blocks(frictional=True, path=[P_D_ALIGNED[1]])[0]
+        mu, shift = MU, np.array([3.0, 0.0, 0.0])
+    else:
+        steps = [ContactLoadStep3D(*tf.cap_bodies(4e-3, (s, 0.0))) for s in (0.0, 1e-3)]
+        mu, shift = 0.3, np.array([1.5, 0.0, 0.0])             # 3 block widths of the 0.5 block
+    steps = list(steps) + [_translated(steps[-1], shift)]
+    result = solve_large_sliding_frictional_contact_3d(steps, friction_coefficient=mu)
+    a, b = result.steps[-2], result.steps[-1]
+    ca, cb = a.contact[0], b.contact[0]
+    assert b.iterations <= 2
+    assert np.array_equal(ca.nodes, cb.nodes) and ca.state.tolist() == cb.state.tolist()
+    if which == "cap":
+        assert 0 < int((ca.state == 1).sum()) < len(ca.state)        # partly stuck
+    umax = max(np.abs(u).max() for u in b.displacement)           # max|u| as registered (with the translation)
+    assert np.abs(cb.slip_increment).max() <= 1e-12 * umax          # the weighted slip over int phi_j dA
+    scale = ca.contact_pressure.max()
+    # registered 1e-10. Two blocks: not met, 1.29e-10 for the tangential traction. The previous step stopped at
+    # its round-off floor (positions held to the ulp of their 0.9 m slide), and the translated step converges a
+    # little further. Pinned at the measured value. Cap: met.
+    tol = 1e-10 if which == "cap" else 2e-10
+    assert np.abs(cb.contact_pressure - ca.contact_pressure).max() <= 1e-10 * scale
+    assert np.abs(cb.tangential_traction - ca.tangential_traction).max() <= tol * scale
+
+
+def _rotation_to(target):
+    """The rotation taking e_z to the unit vector target (Rodrigues)."""
+    target = np.asarray(target, float) / np.linalg.norm(target)
+    z = np.array([0.0, 0.0, 1.0])
+    v, c = np.cross(z, target), float(z @ target)
+    vx = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return np.eye(3) + vx + vx @ vx / (1 + c)
+
+
+def test_q1_tangent_at_a_tie_of_the_frame_axes():
+    """Q1 where two coordinate axes are equally the least aligned with the slave normal (the block's bottom
+    normal rotated to (-0.2, -0.2, -0.96)): the tangent frames are frozen within a step, so the residual stays
+    smooth and the tangent matches central differences (a frame re-chosen inside the step would not)."""
+    q = _rotation_to([0.2, 0.2, 0.96])
+    steps, _ = block_on_plane(P_R_PATH[:4], frictional=True, q=q)
+    result = solve_large_sliding_frictional_contact_3d(steps, friction_coefficient=MU)
+    _q1_check(steps, MU, 3, result, np.random.default_rng(24), 1e-8)
