@@ -1,14 +1,15 @@
-# 2D 압축성 유동: 이상기체의 Euler 방정식
+# 2D 압축성 유동: 이상기체의 Euler·Navier–Stokes 방정식
 
 [English](../../../../../packages/galerkin/compressible_flow.md) | **한국어**
 
 `galerkin.compressible_flow`는 galerkin의 첫 밀도 기반 고속 기체 유동 풀이기입니다. 삼각형 메시에서 열량적 완전
-이상기체의 2D Euler 방정식을 충격파·접촉 불연속·팽창과 함께, SI 단위로, 깊이 1 m당 풉니다. 점성·열전도·점착 벽은 아직
-들어 있지 않습니다.
+이상기체의 2D Euler 방정식을 충격파·접촉 불연속·팽창과 함께, SI 단위로, 깊이 1 m당 풉니다. `transport_model`을 주면 층류
+Navier–Stokes 방정식을 풉니다. 점성 응력, 열전도, 점착 벽이 들어갑니다(2단계, [아래](#점성-유동2단계)).
 
 ```python
 from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, SupersonicOutflow, SubsonicInflow,
-    SubsonicOutflow, SlipWall, Periodic, solve_compressible_flow_2d, CompressibleFlowPositivityError)
+    SubsonicOutflow, SlipWall, NoSlipWall, Periodic, ConstantTransport, SutherlandTransport,
+    solve_compressible_flow_2d, CompressibleFlowPositivityError)
 ```
 
 **왜 galerkin에 있는가.** 셀 중심 유한체적 기법은 차수 0의 불연속 Galerkin 방법입니다. 해는 조각별 상수로의 L2 투영이고,
@@ -49,6 +50,29 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 - **정상 유동**은 고른 끝 시각까지 시간 전진해서만 얻습니다. `density_residual`(매 단계 시작의 `d rho/dt` 넓이 가중 RMS)이
   정상에서 얼마나 떨어졌는지 보여 줍니다.
 
+### 점성 유동(2단계)
+
+- **방정식.** `transport_model`을 주면 운동량·에너지 플럭스에 점성 응력
+  `tau = mu (grad u + grad u^T - 2/3 (div u) I)`(Stokes 가정, 체적 점성 없음), 일 `tau u`, 열유속 `-k grad T`가 더해집니다.
+- **수송 물성은 사용자가 주며 기본값은 없습니다.** `ConstantTransport(dynamic_viscosity, thermal_conductivity)` 또는
+  `SutherlandTransport(reference_dynamic_viscosity, reference_temperature, sutherland_temperature, prandtl_number)`:
+  `mu = mu_ref (T/T_ref)^(3/2) (T_ref + S)/(T + S)`, `k = mu c_p / Pr`. 계수는 출처에서 가져오세요. 시험은 White의 공기
+  값(*Viscous Fluid Flow*, 3판, 표 1-2: 1.716e-5 Pa s, 273 K, 111 K)을 쓰고 출처를 밝힙니다.
+- **모서리 기울기.** 두 셀의 제한하지 않은 `(u, v, T)` 최소제곱 기울기의 평균에서, 중심-중심 방향 성분을 차분 몫으로
+  바꿉니다(모서리 법선 보정). 모서리의 `mu`와 `k`는 두 셀 온도의 평균에서 구합니다.
+- **점착 벽.** `NoSlipWall(prescribed_velocity=None, prescribed_temperature=None)`: 정지하거나 제 면을 따라 움직이는 벽,
+  등온 또는(None이면) 단열. 비점성 유령은 속도를 벽 속도에 대해 거울 반사합니다(`2 u_w - u`). 점성 플럭스는 셀 기울기에서
+  법선 성분을 벽 값까지의 한쪽 차분으로 바꿔 씁니다(단열 벽의 온도는 0). 벽 거리에 대해 1차이며, Blasius처럼 벽에서 곡률이
+  0인 분포에서는 더 정확합니다(N0).
+- **모서리와 제한자.** 조건이 다른 두 벽이 만나는 곳에서는 각 모서리가 제 벽을 쓰고, 모서리 셀의 기울기에는 벽 데이터가
+  들어가지 않습니다(최소제곱 스텐실에 유령이 없음). 움직이는 벽 모서리의 속도 점프는 셀에 맡깁니다. 제한자는 비점성 재구성에만
+  작용합니다. 점성 기울기는 제한하지 않으며, 단열 벽의 열유속은 제한자와 무관하게 0입니다.
+- **다른 경계**는 점성 플럭스를 갖지 않습니다(유입·유출, 미끄럼 벽. 주기 쌍은 내부 모서리로 자기 플럭스를 가짐).
+- **시간 간격.** `dt = courant_number · min r_in^2 / (r_in (|u| + c) + 2 nu_eff)`, `nu_eff = max(4/3, gamma/Pr) mu/rho`.
+  명시적 전진은 몇 1e5 걸음까지가 적당합니다. **음해법이나 이중 시간 방법이 필요한 범위**(이번 릴리스에는 없음):
+  M 0.1 아래의 자유류(음향 간격이 유동에 비해 아주 작아짐), Re_L ≥ 1e6의 벽 해상 메시(Δy⁺ ≈ 1이면 점성 한계
+  `r^2/(2 nu)`가 지배), 약 2e5 걸음을 넘는 모든 경우.
+
 ### 경계 조건
 
 모든 경계 모서리는 태그로 조건을 정확히 하나 가져야 합니다. 태그 없는 모서리는 거부합니다(말없이 넣는 기본 벽은
@@ -61,6 +85,7 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 | `SubsonicInflow(total_pressure, total_temperature, flow_direction)` | 안쪽의 나가는 Riemann 불변량 `u_n + 2c/(gamma - 1)`, 그것과 `T0`·등엔트로피에서 `flow_direction` 방향 속력, `p0`·`T0`에서 `p`와 `rho` |
 | `SubsonicOutflow(pressure)` | `p`는 주어짐, 엔트로피와 나가는 불변량은 안쪽에서(초음속 모서리는 안쪽 상태) |
 | `SlipWall()` | 거울 상태(법선 속도 반전) |
+| `NoSlipWall(prescribed_velocity=None, prescribed_temperature=None)` | 벽 속도에 대해 거울 반사한 속도(점성 풀이에서만) |
 | `Periodic(tags=(first, second), translation)` | 맞은편 셀: `translation`으로 짝지은 두 태그의 모서리, 모서리 길이의 1e-9까지 |
 
 아음속 조건과 미끄럼 벽은 안쪽에서 재구성한 모서리 상태를 씁니다. `SupersonicOutflow`는 일부러 셀 평균을 씁니다. 나가는
@@ -104,6 +129,7 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 | `boundary_conditions` | {태그: 조건}, 모든 경계 태그 |
 | `end_time`, `output_times` | s; 결과는 `0`, 출력 시각, `end_time`을 담음 |
 | `courant_number` | (0, 1], 기본 0.5 |
+| `transport_model` | None(Euler) 또는 `ConstantTransport` / `SutherlandTransport`(Navier–Stokes) |
 | `riemann_solver`, `carbuncle_remedy` | `"hllc"` 또는 `"hlle"`; True 또는 False |
 | `reconstruction`, `limiter` | `"linear"` 또는 `"constant"`; `"venkatakrishnan"`, `"barth_jespersen"` 또는 `"none"` |
 | `max_steps` | `end_time` 전에 닿으면 ValueError |
@@ -126,6 +152,10 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 | `density_residual` | kg/(m^3 s) | (단계 수,) 각 단계 시작의 `d rho/dt` 넓이 가중 RMS |
 | `boundary_impulse_per_depth`, `boundary_tags` | N s/m, — | (B, 2) 계산 동안 각 태그로 빠져나간 운동량(미끄럼 벽에서는 벽에 걸린 압력의 시간 적분) |
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | 위와 같음 |
+| `wall_edge_midpoints` | m | (W, 2) NoSlipWall 모서리 |
+| `wall_traction` | Pa | (K, W, 2) 기체가 벽에 주는 면적당 힘, 압력과 점성 |
+| `wall_shear_stress` | Pa | (K, W) 기체 쪽 `mu du_t/dn`, `t = (-n_y, n_x)`, `n`은 바깥 법선(아래쪽 벽이면 t = +x) |
+| `inward_heat_flux` | W/m^2 | (K, W) 벽에서 기체로 들어가는 열유속 |
 | `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages`, `outflow_backflow_edge_stages` | — | 경계를 잘못 쓴 횟수(경계 조건 참조); 바르게 쓰면 0 |
 
 배열은 읽기 전용입니다.
@@ -215,11 +245,76 @@ y = 0.28–0.64에 걸쳐 번진 평탄부입니다. 분할 정사각형에서�
   0.6의 호에서 마하 수에 맞게 늘인 정확한 중심 팬), Q1 노즐과 메시, X1 기준 격자(1200 × 1200, 890 s; 1600 × 1600은
   30분 예산을 넘음)와 우리 X1 사다리(n = 50, 100, 200; 400은 예산을 넘음), B1 측정점 방법.
 
+### 점성 검증(2단계)
+
+점성 코드보다 먼저 등록했고 개정이 셋입니다(둘째는 원기둥 실행 전, 셋째인 더 긴 평판의 N4′·N5′는 N4·N5 결과 뒤, 그 실행 전). 기준해는 정확해(이차 분포의 벽 플럭스, 감쇠하는
+전단파, 점성 가열이 있는 압축성 Couette 유동, 시험 안에서 적분), 실제 μ(T)를 쓴 Howarth–Dorodnitsyn 변수의 압축성
+평판 상사해(시험 안에서 풂), 그리고 원기둥에는 저장소의 비압축 엔진(`galerkin.navier_stokes`, Taylor–Hood)입니다.
+**외부 유동 해석기와는 비교하지 않았습니다.** PyFR는 이 기계에서 실행하지 못했고, 같은 저장소의 비압축 엔진은 완전히
+독립된 기준이 아닙니다. Sutherland 법칙에는 White의 공기 계수(*Viscous Fluid Flow*, 3판, 표 1-2)를 씁니다.
+
+**환경.** 위와 같음. 시험: `tests/galerkin/test_compressible_flow_viscous.py`.
+
+| Id | 경우 | 기준 | 측정 |
+|---|---|---|---|
+| N0 | 중심에 준 이차 u(y), T(y); 벽 모서리의 벽 전단과 열유속; 종횡비 1, 10, 100, 직각·흔든 분할; ny = 8, 16, 32 | 종횡비 1·10: ny = 16에서 2 % 안, 차수 ≥ 0.9; 100은 보고(10 %) | 직각: 전단 1.04e-2, 열 1.39e-2; 흔든 분할: 1.18e-2, 1.57e-2; 모든 종횡비에서 차수 1.0: 충족 |
+| N1 | 감쇠 전단파, 주기 상자, M ≈ 0.1, ε = 1e-3, n = 16, 32, 64 | n = 64에서 감쇠율 1 % 안; L2(u) 차수 ≥ 1.8, 정렬·흔든 메시 | 감쇠율 오차 4.0e-4(정렬), −3.7e-4(흔듦); 차수 2.27, 2.02와 2.08, 1.89: 충족 |
+| N2 | 점성 가열 Couette 유동(벽 음속 기준 M 0.5), 두 판 모두 등온, ny = 8, 16, 32 | ny = 32에서 u, T 1e-3 안; 차수 ≥ 1.8; 벽 열유속 1 % 안 | T 상승분의 8.2e-3, 1.8e-3, 4.3e-4(차수 2.22, 2.03); 열 1.6e-4; u는 모든 단계에서 3e-5(정확해 u가 선형이라 차수는 판정 불가): 충족 |
+| N3 | 같은 문제, 아래 판 단열 | 단열 벽 온도 0.5 % 안; 등온 판 열유속 1 % 안 | 벽 온도 상승분의 8.8e-5; 열 6e-7; 단열 벽 플럭스는 정확히 0: 충족 |
+| N4 | 평판, M 0.2, Re_L 1e4, 단열, 상수 μ, k; 평판은 x = 0부터 x = L의 출구까지; dy_wall 8e-3, 4e-3, 2e-3 L(종횡비 10) | 가장 고운 단계에서 0.4 ≤ x/L ≤ 0.8의 c_f √Re_x 3 % 안, 오차 감소(0.2–0.4는 보고) | **4.9 %, 2.8 %, 3.1 %(0.2–0.8: 8.8 %, 4.3 %, 3.1 %): 등록, 미충족** |
+| N5 | 평판, M 2와 5, Re_L 1e5, Sutherland, Pr 0.72, 단열과 등온(T_w = T∞); dy_wall 4e-3, 2e-3, 1e-3 L | 가장 고운 단계의 0.2–0.8에서, 오차 감소: c_f √Re_x 3 % 안; 단열 벽 온도 1 % 안; 등온 Stanton √Re_x 5 % 안 | **c_f 7.9 %(M 2 단열), 8.2 %(M 2 등온), 11.5 %(M 5 단열), 8.7 %(M 5 등온); Stanton 7.0 %, 7.4 %: 등록, 미충족.** 벽 온도: M 2 4.0 %, 3.1 %, 0.84 %: 충족; M 5 4.5 %, 1.3 %, 1.06 %: **등록, 미충족** |
+| N4′, N5′ | x = 1.6 L까지 늘인 평판(개정 3): N4′는 M 0.2, Re_L 2e4; N5′는 M 3, 단열과 T_w/T∞ = 2 등온 | N4·N5와 같음 | 대기 중 |
+| N6 | 원기둥, Re 20, M 0.1, 같은 메시(벽 셀 0.1 D, 삼각형 2,249)의 `galerkin.navier_stokes`와 비교, t = 40 D/U | C_D 2 % 안, 재순환 길이 3 % 안 | **C_D 1.969, 비압축 2.307(−14.6 %); L_r 0.775 D, 비압축 0.901 D(−14.0 %): 등록, 미충족** |
+| N7 | 단열 벽 닫힌 상자, 무작위 매끄러운 상태, ≥ 200걸음 | 질량·에너지 ≤ 1e-13; 운동량 변화 − 벽 충격량 ≤ 1e-12 | 6.6e-15, 5.4e-15; 1.8e-16: 충족 |
+| N8 | 수송이 있는 균일 상태, 주기 | 200걸음 뒤 ≤ 1e-12 | 216걸음 뒤 1.1e-16: 충족 |
+| N9 | `transport_model=None` | 1단계 결과 비트 동일 | 비트 동일: 충족 |
+| N10 | 거부: μ, k, Pr, T_ref, S ≤ 0; 벽 온도 ≤ 0; 문자열과 불리언; 수송 모델 없는 NoSlipWall | 걸음 전에 거부 | 모든 경우: 충족 |
+| N11 | 주입 결함: (a) 모서리 법선 보정 제거; (b) 점성 일 누락; (c) Pr을 뒤집은 k; (d) 벽 속도 거울 반사 안 함 | N0–N3이 각각 탐지 | ny = 8의 Couette T 오차(기준 8.2e-3): (a) 4.5e-2, (b) 0.113, (c) 0.204, (d) 3.3e-2(u가 아니라 T로 탐지): 모두 탐지 |
+| N12 | 원기둥, Re 40, N6의 메시: M 0.2와 0.1의 C_D를 M²에 대해 M → 0으로 외삽해 `galerkin.navier_stokes`와 비교(개정 2) | 2 % 안 | **1.5259와 1.5196, M → 0에서 1.5175, 비압축 1.7013(−10.8 %): 등록, 미충족.** L_r 1.947 D, 비압축 1.983 D(−1.8 %, 보고) |
+
+**N4와 N5, 미충족.** 원인은 *사후에* 찾았습니다. 등록한 평판이 출구까지 이어져 있습니다. 평판을 x = 1.6 L까지 늘리면
+(Re_L과 측정 구간은 그대로) 오차가 메시와 함께 줄고, 가장 고운 단계에서 다음과 같습니다.
+
+- N4: 0.27 %(5.7 %, 0.54 %, 0.27 %);
+- M 2 단열: c_f 2.5 %, 벽 온도 0.67 %;
+- M 2 등온: c_f 1.4 %, Stanton 0.60 %;
+- M 5 등온: c_f 1.6 %, Stanton 0.73 %.
+
+M 5 단열은 0.4–0.8에서 6.7 %가 남는데, 물리적인 이유입니다. 벽 압력이 x = 0.2, 0.4, 0.6, 0.8 L에서 p∞보다 27 %, 18 %,
+15 %, 12 % 높습니다. 점성 상호작용 변수는 χ̄ = M³/√Re_x = 0.88–0.44이고, 약한 상호작용 추정 1 + 0.31 χ̄는 x = 0.4에서
+1.19를 줍니다. 그래서 그곳에는 영압력구배 상사해가 맞지 않습니다. 평판에서는 χ̄가 작은 곳에서만 상사해와 비교하세요(여기서 χ̄ ≤ 0.06이면 2.5 %
+안, χ̄ = 0.44–0.88이면 6.7 %).
+
+**재는 벽 뒤로 출구를 두세요.** 출구가 마지막 측정점 뒤 0.2 L에 있을 때(평판이 출구까지 이어진 경우) c_f는 3 %(M 0.2)에서
+8 %(M 2)까지 틀렸습니다. 0.8 L이면 0.3–2.5 %였습니다. 출구는 마지막 측정점 뒤로 측정 길이의 0.8배 이상 두세요.
+
+**N6과 N12, 미충족: 주로 입구 때문.** 압축성 `SubsonicInflow`는 자유류의 전압과 전온도를 고정합니다. 원기둥의 막힘
+때문에 입구 속력이 0.88–0.95 U로 떨어지는데, 비압축 실행은 U를 고정합니다. 압축성 실행의 입구 분포를 주면 비압축 엔진의 값은
+다음과 같습니다.
+
+- N12: C_D 1.4389(M 0.2)와 1.4522(M 0.1). 압축성 값은 그보다 +6.0 %, +4.6 % 크고(M → 0에서 +4.2 %), L_r은 +12 % 큽니다.
+- N6: C_D +3.6 %, L_r +6.4 %.
+
+남는 차이는 M 0.2에서 0.1로 가며 줄어듭니다. 이 메시에서는 개정이 플럭스의 저마하 소산 때문이라고 예측한 1/M에 따른 증가가
+보이지 않습니다. 더 고운 연구 메시(벽 셀 0.05 D, 삼각형 3,284)에서는 더 줄어듭니다.
+
+- C_D 1.5107(M 0.2)과 1.5044(M 0.1), 비압축 1.7256 대비 M → 0에서 −12.9 %;
+- 입구를 맞춘 값 대비 +3.3 %와 +2.0 %, 그래서 **M → 0에서 +1.5 %**;
+- L_r은 입구를 맞춘 값의 0.7 % 안.
+
+그 메시의 M 0.1 실행은 120,732걸음, 3,174 s로 30분 예산을 넘었습니다. 판정이 아닌 연구 실행입니다. 끝 10 D/U 동안 C_D가 1.8–5.9 % 움직였고(반사 경계 사이의 음파), 판정은 등록대로 t = 40 값입니다. 실행은 혼자
+616 s와 902 s, M 0.2는 380 s(그중 2–3분은 짧은 스크립트와 함께) 걸렸습니다. **저마하에서 항력을 비교할 때는 두 모델에 같은 유입을 주세요.** 아니면 같은 질량 유량에서
+비교하세요. 전압·전온을 고정하는 입구와 속도를 고정하는 입구는 같은 유동이 아닙니다.
+
+**평판의 비용.** 가장 고운 실행은 코어 네 개에 실행 넷이 함께 돌아 1,203–1,819 s 걸렸습니다. 혼자 돌리면 667–775 s이며
+걸음 수와 값은 같습니다. 측정한 걸음 수는 시간 간격 한계로 예측한 값의 0.994–1.015배입니다. 예외는 가장 고운 단계의 M 5
+단열로 1.25배인데, 뜨거운 벽이 그 근처 음속을 올리기 때문입니다.
+
 테스트는 충족한 조항만 확인하고, 미충족 조항의 확인은 테스트 모음 밖에 둡니다.
 
 **연구 실행, 테스트 모음 밖.** 테스트 모음은 싼 단계만 둡니다: W1과 P1은 h = 1/40과 1/80, V1은 n = 32 → 64(n = 128은
-한 경우), K1은 nx = 100 통로, Q1은 h = 0.1, X1은 n = 50과 100, B1은 h = 1/400. 위 표의 가장 세밀한 단계(W1, P1의 1/160;
-흔든 메시와 제한자의 V1 128; K1의 nx = 200; Q1의 h = 0.05; X1의 n = 200)와 다섯 주기 V1 실행은 1단계 코드로 돌린 연구
+한 경우), K1은 nx = 100 통로, Q1은 h = 0.1, X1은 n = 50과 100, R2와 R3는 h = 1/100 → 1/200, B1은 h = 1/400. 위 표의 가장
+세밀한 단계(W1, P1의 1/160; 흔든 메시와 제한자의 V1 128; K1의 nx = 200; Q1의 h = 0.05; X1의 n = 200; R2와 R3의 1/400)와 다섯 주기 V1 실행은 1단계 코드로 돌린 연구
 실행이며, 숫자는 위와 같습니다.
 
 ## 한계
