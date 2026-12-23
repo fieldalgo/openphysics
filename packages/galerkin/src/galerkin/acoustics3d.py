@@ -53,6 +53,7 @@ from ._pivot_check import pivots_accepted as _pivots_accepted
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
 from .core.eigen import arpack_rng
+from .porous_acoustics import region_fluids as _region_fluids
 from ._tetra_materials import refuse_live_3d, region_property
 from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
 from ._thermal3d_p2 import basis as _p2_basis, basis_gradients as _p2_basis_gradients
@@ -65,12 +66,14 @@ __all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "AcousticTransie
 
 @dataclass(frozen=True, eq=False)
 class AcousticPressure3DResult(ResultSurface):
-    """Complex pressure amplitude (exp(-i omega t)) at every node of the mesh's space, (N,) Pa."""
+    """Complex pressure amplitude (exp(-i omega t)) at every node of the mesh's space, (N,) Pa, and the time-averaged
+    power lost in ``porous_regions`` (W)."""
 
     acoustic_pressure: np.ndarray
+    porous_dissipation: float = 0.0
 
     BASIS = "3d"
-    UNITS = MappingProxyType({"acoustic_pressure": "Pa"})
+    UNITS = MappingProxyType({"acoustic_pressure": "Pa", "porous_dissipation": "W"})
 
 
 @dataclass(frozen=True, eq=False)
@@ -393,8 +396,34 @@ def _matrices(linear, quad, rho, c):
     return k, m
 
 
-def _narrow_matrices(linear, quad, rho, c, narrow_regions, frequency):
-    """``_matrices`` with the tetrahedra of each narrow region given 1/rho_eff and 1/K_eff (complex)."""
+def _longest_edge(linear, cells):
+    q = linear.nodes[linear.tets[cells]]
+    return float(max(np.max(np.linalg.norm(q[:, i] - q[:, j], axis=1)) for i in range(4) for j in range(i)))
+
+
+def _porous_matrices(linear, quad, rho, c, porous_regions, narrow_regions, frequency):
+    """``(K, M, {name: (cells, rho, K)})`` with the porous regions' fluids, beside any narrow regions'."""
+    fluids = _region_fluids(porous_regions, linear.regions, linear.region_names, lambda cells: _longest_edge(linear, cells),
+                            frequency, lambda cells: (float(rho[cells[0]]), float(c[cells[0]])), 1 if quad is None else 2)
+    both = sorted(set(fluids) & set(narrow_regions or {}))
+    if both:
+        raise ValueError(f"regions {both} are given in porous_regions and in narrow_regions")
+    return (*_narrow_matrices(linear, quad, rho, c, narrow_regions or {}, frequency, fluids), fluids)
+
+
+def _porous_dissipation(linear, quad, fluids, pressure, omega):
+    """W, time averaged: 1/2 int [omega Im(1/K) |p|^2 - Im(1/rho) |grad p|^2 / omega] over the porous regions."""
+    light, soft = np.zeros(len(linear.tets)), np.zeros(len(linear.tets))
+    for cells, rho, bulk in fluids.values():
+        light[cells], soft[cells] = (1 / rho).imag, (1 / bulk).imag
+    k, m = _fluid_matrices(linear, quad, light, soft)
+    parts = (pressure.real, pressure.imag)
+    return float(sum(omega * (x @ (m @ x)) - (x @ (k @ x)) / omega for x in parts) / 2)
+
+
+def _narrow_matrices(linear, quad, rho, c, narrow_regions, frequency, fluids=None):
+    """``_matrices`` with the tetrahedra of each narrow region given 1/rho_eff and 1/K_eff (complex), and those of
+    ``fluids`` {name: (cells, rho, K)} theirs."""
     if not isinstance(narrow_regions, Mapping):
         raise ValueError("narrow_regions must map region names to NarrowDuct")
     names = linear.region_names
@@ -414,6 +443,13 @@ def _narrow_matrices(linear, quad, rho, c, narrow_regions, frequency):
         rho_eff, k_eff = duct.effective_fluid(frequency=frequency, mass_density=rho_r, speed_of_sound=c_r)
         inv_rho[cells] = 1.0 / rho_eff
         inv_bulk[cells] = 1.0 / k_eff
+    for cells, rho_eff, k_eff in (fluids or {}).values():
+        inv_rho[cells], inv_bulk[cells] = 1.0 / rho_eff, 1.0 / k_eff
+    return _fluid_matrices(linear, quad, inv_rho, inv_bulk)
+
+
+def _fluid_matrices(linear, quad, inv_rho, inv_bulk):
+    """The stiffness and mass matrices of per-tetrahedron 1/rho and 1/K."""
     if quad is None:
         return _assemble_stiffness_3d(linear, inv_rho).tocsr(), _assemble_mass_3d(linear, inv_bulk).tocsr()
     _, volume = _tet_gradients(linear)
@@ -451,7 +487,8 @@ def _p2_prolongation(linear, quad, free):
 
 def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound, prescribed_acoustic_pressure=None,
                                outward_normal_velocity=None, specific_acoustic_impedance=None, pml=None,
-                               solver="direct", relative_tolerance=1e-10, narrow_regions=None):
+                               solver="direct", relative_tolerance=1e-10, narrow_regions=None,
+                               porous_regions=None):
     """Complex pressure amplitude of a driven acoustic field (exp(-i omega t)).
 
     frequency (Hz, > 0); mass_density (kg/m^3) and speed_of_sound (m/s): positive real scalars or
@@ -467,6 +504,8 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     narrow_regions: {region name: NarrowDuct}, regions of narrow tubes or slits, whose fluid is the duct's
     equivalent fluid (complex rho_eff, K_eff at this frequency, from the region's mass_density and
     speed_of_sound); refused with pml and with solver="gmres". None (the default) leaves the solve unchanged.
+    porous_regions: {region name: material of galerkin.porous_acoustics}, regions of sound absorbers in air of the region's
+    mass_density and speed_of_sound; refused as narrow_regions is. The result then has porous_dissipation (W).
     """
     if not isinstance(solver, str) or solver not in ("direct", "gmres"):
         raise ValueError(f"solver must be 'direct' or 'gmres', not {solver!r}")
@@ -479,7 +518,17 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     omega = 2.0 * np.pi * f
     rho, c = _material(linear, mass_density, speed_of_sound)
     space_nodes = quad.num_nodes if quad is not None else linear.num_nodes
-    if narrow_regions is not None:
+    fluids = None
+    if porous_regions is not None:
+        refuse_tagged_text("porous_regions", porous_regions)
+        if pml is not None:
+            raise ValueError("porous_regions cannot be combined with pml")
+        if solver != "direct":
+            raise ValueError('porous_regions needs solver="direct" (the gmres preconditioner assumes a real stiffness)')
+        if narrow_regions is not None:
+            refuse_tagged_text("narrow_regions", narrow_regions)
+        k_mat, m_mat, fluids = _porous_matrices(linear, quad, rho, c, porous_regions, narrow_regions, f)
+    elif narrow_regions is not None:
         refuse_tagged_text("narrow_regions", narrow_regions)
         if pml is not None:
             raise ValueError("narrow_regions cannot be combined with pml")
@@ -562,7 +611,8 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         raise ValueError("singular acoustic system: the frequency is a resonance of the cavity")
     p[free] = sol
     p.flags.writeable = False
-    return AcousticPressure3DResult(acoustic_pressure=p)
+    return AcousticPressure3DResult(acoustic_pressure=p, porous_dissipation=0.0 if fluids is None else
+                                    _porous_dissipation(linear, quad, fluids, p, omega))
 
 
 def solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1, prescribed_acoustic_pressure=None):

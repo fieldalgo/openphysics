@@ -16,7 +16,7 @@
 - `solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
   prescribed_acoustic_pressure=None, outward_normal_velocity=None,
   specific_acoustic_impedance=None, pml=None, solver="direct", relative_tolerance=1e-10,
-  narrow_regions=None)`는
+  narrow_regions=None, porous_regions=None)`는
   `AcousticPressure3DResult.acoustic_pressure`를 돌려줍니다. 메시 공간의 모든 절점에 대한
   (N,) 복소 배열입니다.
 - `solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
@@ -31,6 +31,8 @@
   `effective_fluid(*, frequency, mass_density, speed_of_sound)`는 복소 등가 밀도와 체적 탄성률을 돌려줍니다.
   `narrow_regions={영역 이름: NarrowDuct}`는 그 유체를 메시 영역에 넣습니다.
   [좁은 관과 틈](#좁은-관과-틈-점성열-손실)을 보십시오.
+- `porous_regions={영역 이름: 재료}`는 폼이나 섬유 흡음재를 메시 영역에 넣습니다. 그때 결과에 `porous_dissipation`(W)이 있습니다.
+  [다공성 흡음재](porous_acoustics.md)를 보십시오.
 
 `frequency`는 Hz입니다. `mass_density`(kg/m³)와 `speed_of_sound`(m/s)는 양의 실수 스칼라나
 `{영역 이름: 값}` 매핑입니다.
