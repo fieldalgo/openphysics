@@ -117,7 +117,7 @@ export function removePrestressed(doc){
 }
 const empty=raw=>String(raw??'').trim()==='';
 const QNUM=/^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(\S.*)?$/;
-const PRESSURE_UNITS=['Pa','kPa','MPa','GPa','N/m^2'],FORCE_UNITS=['N/m^3','kN/m^3','MN/m^3'];
+const PRESSURE_UNITS=['Pa','kPa','MPa','GPa','psi','ksi'],FORCE_UNITS=['N/m^3','kN/m^3','N/mm^3'];
 function quantity(raw,units,what,example){
  const W=T(),m=QNUM.exec(String(raw??''));if(!m)fail(fill(W.number_unit,{what,example}));
  if(!Number.isFinite(Number(m[1])))fail(fill(W.finite,{value:m[1]}));

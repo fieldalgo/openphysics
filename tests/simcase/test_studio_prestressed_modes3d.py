@@ -11,7 +11,9 @@ checked in ``test_mechanics_prestressed_modes3d.py``. The page is driven by
 import base64
 import copy
 import json
+import re
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -268,3 +270,18 @@ def test_sp11_the_bound_counts_what_the_factorization_holds(order):
 def test_the_static_fields_are_named_apart_from_the_modes():
     fields = prestressed_modes3d_runs.FIELDS
     assert {f for f, (_w, unit, _c) in fields.items() if unit != "relative"} == {f for f in fields if f.startswith("static_")}
+
+
+def test_every_unit_the_page_offers_is_one_the_document_takes():
+    page = (Path(prestressed_modes3d_runs.__file__).parent / "static" / "workspace-model3d-prestressed.mjs").read_text(encoding="utf-8")
+    pressure, force = (re.search(name + r"=\[([^\]]*)\]", page)[1].replace("'", "").split(",")
+                       for name in ("PRESSURE_UNITS", "FORCE_UNITS"))
+    assert len(pressure) > 3 and len(force) > 2
+    data = example()
+    entry = data["physics"]["bar"]
+    for unit in pressure:
+        entry["traction"], entry["gauge_pressure"] = {"z1": [f"1 {unit}"] * 3}, {"left": f"1 {unit}"}
+        Document.from_dict(copy.deepcopy(data)).validate()
+    for unit in force:
+        entry["body_force_density"] = [f"1 {unit}"] * 3
+        Document.from_dict(copy.deepcopy(data)).validate()
