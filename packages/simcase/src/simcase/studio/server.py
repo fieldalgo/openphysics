@@ -661,9 +661,8 @@ def _headless_thermal_type(doc):
                                     "flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d",
                                     "mechanics.finite_strain_plasticity3d",
                                     "mechanics.response_spectrum3d", "mechanics.random_vibration3d",
-                                    "mechanics.homogenization2d", "thermal.homogenization2d",
                                     "mechanics.homogenization3d", "thermal.homogenization3d",
-                                    "mechanics.topology2d", "mechanics.cohesive2d",
+                                    "mechanics.cohesive2d",
                                     "thermoelectric.steady3d", "thermoelectric.transient3d",
                                     "em.electrostatic_actuation2d")), None)
 
