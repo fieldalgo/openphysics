@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 import galerkin._porous_common as pc
-from galerkin.mesh import Mesh
+from galerkin.mesh import Mesh, rectangle_mesh
 from galerkin.poroelasticity import solve_poroelasticity
 from galerkin.porous_flow import solve_darcy, solve_transient_darcy
 from test_parts_held3d import squares
@@ -102,6 +102,46 @@ def test_a_pressure_level_that_storage_can_not_carry_is_refused(ratio):
                 run(order)
         else:
             assert run(order).pore_pressure[-1] == pytest.approx(5.0, rel=1e-6)
+
+
+def test_the_errors_of_a_level_add_up_over_the_steps():
+    """Each step is off by less than 1e-6. Without the sum this block ended at 4.985 Pa for 5 Pa after 3,000 steps."""
+    square = rectangle_mesh(1e-3, 1e-3, 4, 4)
+    fluid = dict(permeability=1e-10, dynamic_viscosity=1e-3, storage_coefficient=1e-9, initial_pore_pressure=5.0,
+                 prescribed_pore_pressure={})
+    for count in (1, 3000):
+        for scheme in ("backward_euler", "bdf2"):
+            try:
+                found = solve_transient_darcy(square, **fluid, time=79433.0 * np.arange(count + 1), time_integration=scheme)
+            except ValueError as exc:
+                assert "all steps together" in str(exc)
+            else:
+                assert found.pore_pressure[-1] == pytest.approx(5.0, rel=2e-6)
+
+
+@pytest.mark.parametrize("ratio", [1e-6, 1e-12, 1e-15, 1e-21])
+def test_a_pressure_behind_a_layer_of_next_to_no_permeability_is_right_or_refused(ratio):
+    """One pressure is prescribed and nothing flows, so it holds everywhere."""
+    solved = 0
+    for divisions in ((5, 1), (6, 2), (9, 3), (10, 4)):
+        mesh = rectangle_mesh(1.0, 1.0, *divisions)
+        x = mesh.nodes[mesh.triangles].mean(axis=1)[:, 0]
+        mesh = Mesh(mesh.nodes, mesh.triangles, mesh.boundary, mesh.boundary_edges, ((x > 0.4) & (x < 0.6)).astype(int), ["rock", "seal"])
+        fluid = dict(permeability={"rock": 1e-10, "seal": 1e-10 * ratio}, dynamic_viscosity=1e-3,
+                     prescribed_pore_pressure={"left": 1e5})
+        clamped = {("left", 0): 0.0, ("left", 1): 0.0}
+        for solve in (lambda: solve_darcy(mesh, **fluid), lambda: solve_darcy(mesh, **fluid, element_order=2),
+                      lambda: solve_transient_darcy(mesh, **fluid, storage_coefficient=0.0, time=[0.0, 1.0], initial_pore_pressure=0.0),
+                      lambda: solve_poroelasticity(mesh, **{**SOLID, **fluid}, biot_coefficient=0.0, storage_coefficient=0.0,
+                                                   prescribed_displacement=clamped)):
+            try:
+                pressure = solve().pore_pressure
+            except ValueError as exc:
+                assert "nearly cut off from every" in str(exc) or "singular" in str(exc)
+            else:
+                assert np.atleast_2d(pressure)[-1] == pytest.approx(1e5, rel=2e-6)
+                solved += 1
+    assert solved == 16 if ratio >= 1e-12 else solved < 16
 
 
 def test_the_refusal_stands_at_the_body_that_moves():

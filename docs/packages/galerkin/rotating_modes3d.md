@@ -207,7 +207,8 @@ which fails for two critical speeds this close; it is now bracketed.
   turns it, since no small static displacement balances that, and if nothing stiffens its motion at the given speed, at rest for
   example. `critical_speeds_3d` starts from the solid at rest and refuses every such part. The static displacement leaves out the free motion. At low speeds
   (100 rad/s for parts of 1 mm in aluminium) the pendulum frequency is lost in the rounding of the elastic stiffness and the solve can end in
-  its residual check. The large form is not checked for such parts. `mechanics.rotating_modes3d` documents refuse every such part at their supports.
+  its residual check. A static load (`traction`,
+  `body_force_density`, `temperature`) on a body with such a part is refused even where the spin would hold it. The large form is not checked for such parts. `mechanics.rotating_modes3d` documents refuse every such part at their supports.
 - The supports turn with the solid. Bearings on the ground that are not equal in all
   directions, and models with both turning and standing parts, need a fixed frame or
   time-periodic coefficients and are not covered.
