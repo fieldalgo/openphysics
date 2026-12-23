@@ -98,7 +98,9 @@ singular systems. Nothing is repaired. A refusal names the public argument
 the solve is corrected once with its own factor. The product `K V` itself loses as many digits as the
 permittivity ratio has: with it, `element_order=2` refused a valid plate capacitor from a ratio of
 `1e3`, and linear elements from `1e5`. The plate is now exact to `1e-10` at `1e6` with the dense layer
-on either conductor, for both orders, in the plane and axisymmetric. The boundary term of
+on either conductor, for both orders, in the plane and axisymmetric. Against extended-precision references the
+error stays below `2e-12` up to a ratio of `1e8`. From `1e10` to `1e12` accepted answers were off by up to
+`1e-10`, and at `1e12` 23 of 165 problems were still refused. The boundary term of
 `open_boundary` does not vanish on constants and is still a product.
 
 `capacitance_matrix(mesh, *, relative_permittivity, conductors, ground, coordinate_system="cartesian")` returns the Maxwell
@@ -130,7 +132,7 @@ live solve factors once, as a NumPy one does, and its derivative pass factors ag
 formed from potential differences too: for the plate capacitance it is exact to `1e-8` at a ratio of
 `1e6`, for both orders. A
 complex live permittivity raises `TypeError`: complex permittivity is NumPy only.
-`ElementPermittivity` values are NumPy.
+`ElementPermittivity` values are NumPy. Second derivatives are refused by name in both libraries.
 
 ## Example
 
