@@ -451,6 +451,10 @@ class _System:
             q = _source(self.mesh, self._source, self.points)
         F = self.vector(np.einsum("tq,qi,tq->ti", self.w, self.phi, q))
         F_supg = self.vector(np.einsum("t,tq,tqi,tq->ti", tau, self.w, stream_w, q))
+        return (F, F_supg) + self.boundary_loads(time)
+
+    def boundary_loads(self, time):
+        """(B, G) at ``time``: the convection ambient and the inward flux."""
         B = np.zeros(self.n_dof)
         for rows, dofs, h_of, _timed, amb_of in self._convection:
             B += np.bincount(dofs.ravel(), weights=(h_of(time) * amb_of(time) * self.lengths(rows)[:, None]
@@ -459,7 +463,7 @@ class _System:
         G = np.zeros(self.n_dof)
         for dofs, shape, q_of in self.fluxes:
             G += np.bincount(dofs.ravel(), weights=(-q_of(time) * shape).ravel(), minlength=self.n_dof)
-        return F, F_supg, B, G
+        return B, G
 
 
 class _Stepper:
@@ -470,6 +474,8 @@ class _Stepper:
         self.factorizations = 0
         self._kept = {}
         self._static_weight = None
+        self._static_operator = None
+        self._static_sources = None
 
     def weight(self, time):
         if self.s.static:
@@ -479,8 +485,20 @@ class _Stepper:
         return self.s.weight(time)
 
     def state(self, time, weight):
-        A, C, H = self.s.operator(time, weight)
-        F, F_supg, B, G = self.s.loads(time, weight)
+        if self.s.static:
+            # a frozen flow and constant convection coefficients: the operator is the same at every stage
+            if self._static_operator is None:
+                self._static_operator = self.s.operator(time, weight)
+            A, C, H = self._static_operator
+        else:
+            A, C, H = self.s.operator(time, weight)
+        if self.s.static and not self.s.source_of_time:
+            # and a source that does not depend on time: its two integrals are the same at every stage
+            if self._static_sources is None:
+                self._static_sources = self.s.loads(time, weight)[:2]
+            (F, F_supg), (B, G) = self._static_sources, self.s.boundary_loads(time)
+        else:
+            F, F_supg, B, G = self.s.loads(time, weight)
         return A, C, H, F, F_supg, B, G
 
     def solve(self, key, matrix, rhs, values):

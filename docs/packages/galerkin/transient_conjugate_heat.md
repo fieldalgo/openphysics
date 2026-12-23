@@ -83,9 +83,9 @@ The criteria G0–G8 were registered on 2026-12-23 before any code, and amendmen
 is post hoc: it records what was found and changed after the first runs, and relaxes nothing. Amendment 3 answers
 the review of the registration. It was written before its gates ran, and each of them was run once. Where its
 thresholds come from the reviewer's measurements, or were chosen with earlier results known, the row says so. This
-page covers the 2D engine. G3b, G3c, G6, G7 and the 3D cases come later. A criterion that was not met is recorded
-with its numbers and is not asserted by the tests. Tests: `tests/galerkin/test_transient_conjugate_heat.py`
-(G1b, G3a, the G5 space orders, the P1 G5 time order at a cell Péclet number above 5, the adaptive gate and the
+page covers the 2D engine. G6, G7 and the 3D cases come later. A criterion that was not met is recorded
+with its numbers and is not asserted by the tests. Tests: `tests/galerkin/test_transient_conjugate_heat.py` and
+`tests/refsol/test_plug_flow_wall_reference.py` (G1b, G3a, G3b, G3c, the G5 space orders, the P1 G5 time order at a cell Péclet number above 5, the adaptive gate and the
 microkelvin room are marked slow).
 
 | Id | Case | Criterion | Measured |
@@ -99,6 +99,9 @@ microkelvin room are marked slow).
 | G2c | the plates on a coarse mesh at a cell Péclet number above 10, SUPG | as G2: the transient SUPG term's steady limit is the steady engine's | `5.8e-13` (P1, `ny = 4`, cell Péclet up to `6.3e3`) |
 | G3a | two-layer wall (steel, water), a plug flow along the layers given as `{"water": profile}`, the exact series prescribed at the inlet and the outlet (amendment 3), P1 `n = 2 … 16`, P2 `n = 2 … 8` | max error `<= 1e-3` of the 50 K step at the finest level; L2 order at the last pair in `[1.85, 2.15]` (P1), `>= 2.8` (P2) | P1 max error `8.4e-3` K, orders 1.94, 1.98, 1.99; P2 `9.1e-4` K, orders 2.97, 2.99 |
 | G3a | the same with the outlet left natural, as first registered (now a limit, reported) | max error `<= 1e-3` of the step | **P1 registered, not met: `0.080` K at `n = 16`**; P2 `8.4e-3` K |
+| G3b | a plug flow (water, Pe = `1e3`) over a thin wall (`H_s = H_f / 100`, heat capacity ratio 1), an inlet step; the station `x = Pe H_f`; the bulk temperature history over `[0, 4 x/U]` without `abs(t − x/U) <= 0.05 x/U`, against `refsol.plug_flow_wall` (amendment 3); P1 with SUPG, 132 × 8, 264 × 16, 528 × 32 cells | the history norm `<= 2 %` at the finest mesh; the two finest meshes differ by `<= 0.5 %` | 0.461, 0.245, 0.152 %; meshes 0.097 %: met |
+| G3b | the same at Pe = `4e3` (the station and the domain scale with Pe) | the norm at most half of that at Pe = `1e3` | **registered, not met: 0.15215 % against 0.15218 %** |
+| G3c | a copper block (2 × 10 mm) under a plug flow of air (1 m/s), the solid kept only under the block; h from a steady run with the block held 1 K above the inlet (amendment 3) | Biot `< 0.01`, `lambda L / U <= 0.01`; the fitted cooling rate of the block's mean temperature within 1 % of `h A / (rho_c V)` | h 63.3 W/(m² K), Biot `3.2e-4`, `lambda L / U` `9.2e-5`; rate within `9.6e-5`, `9.7e-5` (two meshes): met |
 | G3r | a velocity per region (amendment 3): each region's triangles see its velocity at their six P2 points, the others zero; the region form against the same profile as one callable | exact; `1e-12` of the span | met (P1, P2; constant, callable of time, and a flow result per region) |
 | G4 | every step and the run totals of G1, G1b, G2, G3a and the P1 and P2 plates | closure `<= 1e-10` of the largest term | met |
 | G5 | manufactured `T(x, y, t)`, solid and fluid, a velocity varying in time, SUPG, `k = 1e-3`: the largest cell Péclet number `>= 5` on every mesh (amendment 3) | space: L2 order at the last pair `>= 1.85` (P1, `n = 4, 8, 16`), `>= 2.8` (P2, `n = 2, 4, 8`), no upper bound | P1 2.08, 2.04; P2 3.21, 3.66 |
@@ -135,7 +138,25 @@ unseen, which is why G5 was moved to a cell Péclet number above 5.
 - The excursion of resolved source-free cases is 0, so the 1% level stays. It was measured after the first runs,
   not before as amendment 1 asked.
 
+**The G3b reference.** `refsol.plug_flow_wall` derives the bulk temperature of the plug-flow wall model by a
+Laplace transform in t and x. The inversion in s is exact, which leaves one numerical inversion in the variable
+conjugate to x. Amendment 1 said "in t"; the two are equivalent. The checks before use:
+- the fixed Talbot and de Hoog inversions agree to `5.3e-13` (gate `1e-8`);
+- an independent finite-volume run of the same model in characteristic variables agrees to `1.4e-5` at its finest
+  grid (gate `1e-4`), at order 2.01 and 2.00;
+- the jump at the front is 0.0687.
+
+The model's conditions hold at both Péclet numbers: wall Biot number `5e-3`, wall axial Péclet number `5e4`, axial
+wall conduction `2e-8`, and the outlet more than `10 H_f Pe^(1/2)` beyond the station. They are met with a thin wall
+of large heat capacity (`rho_c_s = 4.18e8` J/(m³ K), which warns as outside the usual range).
+
 ### Causes of the criteria not met
+
+**G3b, the halving at Pe × 4.** The case is self-similar in `x* = x / (H_f Pe)` and `t* = t alpha_f / H_f^2`: the
+station, the domain, the meshes and the steps are the same in those variables at both Péclet numbers. The error that
+is left (0.152 %) is the discretization's; the difference between the two finest meshes is of the same size
+(0.097 %). The model's neglected axial conduction, which the halving was meant to show, lies below it (post hoc).
+Next action: none in the engine; a halving test needs a mesh error well below the model error.
 
 **G3a P1 max error with a natural outlet.** The error is largest on the outflow wall; why it is largest there was
 not tested. The reviewer's explanation is that P1 SUPG drops `k lap T`, so `rho_c dT/dt` is left alone in the SUPG
