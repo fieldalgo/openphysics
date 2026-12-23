@@ -45,3 +45,152 @@ def test_the_job_route_refuses_it_when_the_run_is_asked_for(native):
 def test_without_the_key_the_study_is_checked_as_before(native, kind):
     doc, h, _ = T.straight(kind)
     assert "refusal" not in cad_study.check(doc, "study99", h)
+
+
+# ---- the elastic solve on the listed bodies (section 18.2 and 18.3) --------------------------------------------
+# The bimetal fixture: body3 (the listed part) bonded on its end face to body7, which the study leaves out. The part
+# stands on rollers (symmetry on three orthogonal faces), so a uniform stress or a free expansion is exact: a field
+# linear in space, which elements of order 1 and 2 hold to rounding, at every node of the part.
+
+import base64
+
+import numpy as np
+
+import test_studio_cad_order2_limits as O
+from simcase.studio import cad_structure
+
+PART = "body3/extrude2/sketch1/"
+ROLLERS = [dict(id=f"bc{i}", kind="symmetry", faces=[PART + face], unresolved=[])
+           for i, face in enumerate(("side/left", "side/bottom", "start"), start=1)]
+E, NU, ALPHA = 2e11, 0.3, 1.2e-5
+
+
+@pytest.fixture
+def built(monkeypatch):
+    monkeypatch.setattr(cad_study, "BODIES_BUILT", frozenset({"structural", "thermo_structural"}))
+
+
+def _unpack(text, dtype):
+    return np.frombuffer(base64.b64decode(text), dtype=dtype)
+
+
+def _points(field):
+    """Every node of a record's field, with an order 2 record's edge nodes at their edges' middles (straight)."""
+    nodes = _unpack(field["nodes_m"], "<f8").reshape(-1, 3)
+    if "quadratic_edges" not in field:
+        return nodes
+    return np.vstack([nodes, nodes[_unpack(field["quadratic_edges"], "<u4").reshape(-1, 2)].mean(axis=1)])
+
+
+def _affine(points, values):
+    """The best affine map of ``values`` over ``points``: its coefficients and largest misfit over the largest value."""
+    X = np.hstack([points, np.ones((len(points), 1))])
+    coef, *_ = np.linalg.lstsq(X, values, rcond=None)
+    return coef, float(np.abs(X @ coef - values).max() / np.abs(values).max())
+
+
+def _run(doc):
+    checked = cad_study.check(doc, "study99", 2.0, None)
+    assert "refusal" not in checked, checked
+    meshed = cad_study.mesh_run(checked, O.Jobs())
+    return cad_structure.solve(meshed["volume"], meshed["inputs"], lambda *a: None)
+
+
+def _part_study(order, kind="structural", **extra):
+    study = dict(id="study99", name="S", kind=kind, bodies=["body3"], **extra)
+    if order == 2:
+        study["element_order"] = 2
+    return study
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_sb1_a_listed_bar_in_tension_beside_a_left_out_body_is_exact(native, built, order):
+    doc = O.bimetal_cantilever(2.0, element_order=order)
+    doc = dict(doc, conditions=ROLLERS + [dict(id="bc4", kind="pressure", pa=-1e7, faces=[PART + "side/right"],
+                                               unresolved=[])], studies=[_part_study(order)])
+    out = _run(doc)
+    field = out["field"]
+    assert field["region_names"] == ["body3"] and list(out["values"]["bodies"]) == ["body3"]
+    points = _points(field)
+    u = _unpack(field["displacement_m"], "<f8").reshape(-1, 3)
+    assert len(u) == len(points)
+    coef, misfit = _affine(points, u)
+    assert misfit <= 1e-12
+    strains = np.diag(coef[:3])
+    assert np.abs(strains - np.array([1.0, -NU, -NU]) * 1e7 / E).max() <= 1e-9 * 1e7 / E
+
+
+def _air(doc):
+    """body7 of air: a conductivity and no elastic value (section 18.4: an unlisted body needs none)."""
+    air = dict(id="mat91", name="Air", thermal_conductivity=0.026, density=1.2, specific_heat=1005.0)
+    return dict(doc, materials=doc["materials"] + [air],
+                bodies=[dict(body="body3", material="mat90"), dict(body="body7", material="mat91")])
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_sb3_a_listed_bar_heated_in_air_expands_freely_with_the_heat_of_the_whole_model(native, built, order):
+    doc = _air(O.bimetal_cantilever(2.0, element_order=order))
+    doc = dict(doc, conditions=ROLLERS + [dict(id="bc4", kind="fixed_temperature", kelvin=350.0,
+                                               faces=[PART + "side/right"], unresolved=[])],
+               studies=[_part_study(order, "thermo_structural", reference_kelvin=300.0)])
+    out = _run(doc)
+    field = out["field"]
+    points = _points(field)
+    temperature = _unpack(field["temperature_k"], "<f8")
+    assert len(temperature) == len(points) and np.abs(temperature - 350.0).max() <= 1e-9
+    coef, misfit = _affine(points, _unpack(field["displacement_m"], "<f8").reshape(-1, 3))
+    assert misfit <= 1e-12
+    assert np.abs(np.diag(coef[:3]) - ALPHA * 50.0).max() <= 1e-9 * ALPHA * 50.0
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_the_whole_models_temperature_is_read_at_the_listed_nodes_and_edge_nodes(native, built, order):
+    """Both layers held at 300 K on the left and 400 K on the right, insulated elsewhere: the temperature is linear
+    in x in each, whatever their conductivities, so the part's nodes (and edge nodes at order 2) read it exactly."""
+    doc = _air(O.bimetal_cantilever(2.0, element_order=order))
+    ends = dict(left=[PART + "side/left", "body7/extrude6/sketch5/side/r-left"],
+                right=[PART + "side/right", "body7/extrude6/sketch5/side/r-right"])
+    doc = dict(doc, conditions=ROLLERS + [dict(id="bc4", kind="fixed_temperature", kelvin=300.0, faces=ends["left"],
+                                               unresolved=[]),
+                                          dict(id="bc5", kind="fixed_temperature", kelvin=400.0, faces=ends["right"],
+                                               unresolved=[])],
+               studies=[_part_study(order, "thermo_structural", reference_kelvin=300.0)])
+    out = _run(doc)
+    points = _points(out["field"])
+    temperature = _unpack(out["field"]["temperature_k"], "<f8")
+    coef, misfit = _affine(points, temperature[:, None])
+    assert misfit <= 1e-12 and abs(coef[1, 0]) + abs(coef[2, 0]) <= 1e-9 * abs(coef[0, 0])
+
+
+def test_a_listed_part_held_only_through_a_left_out_body_is_refused_before_meshing(native, built):
+    doc = O.bimetal_cantilever(2.0, element_order=1)
+    held = dict(id="bc1", kind="fixed", faces=["body7/extrude6/sketch5/side/r-left"], unresolved=[])
+    doc = dict(doc, conditions=[held, dict(id="bc2", kind="force", fx=0, fy=0, fz=-100.0,
+                                           faces=[PART + "side/right"], unresolved=[])], studies=[_part_study(1)])
+    refused = cad_study.check(doc, "study99", 2.0, None)["refusal"]
+    assert refused["code"] == "CAD_STRUCTURE_ANCHOR" and refused["params"] == dict(reason="none", bodies=["body3"])
+
+
+def test_a_condition_on_a_face_that_touches_a_left_out_body_waits_for_the_contact_pairs(native, built):
+    doc = O.bimetal_cantilever(2.0, element_order=1)
+    doc = dict(doc, conditions=ROLLERS + [dict(id="bc4", kind="pressure", pa=1e6, faces=[PART + "end"],
+                                               unresolved=[])], studies=[_part_study(1)])
+    refused = cad_study.check(doc, "study99", 2.0, None)["refusal"]
+    assert refused["code"] == "CAD_STUDY_BODIES"
+    assert refused["params"] == dict(reason="not_built", study="study99", condition="bc4", face=PART + "end")
+
+
+def test_the_listed_mesh_numbers_its_own_nodes_and_frees_its_contacts_with_left_out_bodies(native):
+    doc = O.bimetal_cantilever(2.0, element_order=1)
+    checked = cad_study.check(doc, "study99", 2.0, None)
+    meshed = cad_study.mesh_run(checked, O.Jobs())
+    whole = cad_study.Mesh(meshed["volume"], meshed["inputs"])
+    part = whole.listed(["body3"])
+    assert part.bodies == ["body3"] and set(np.unique(part.regions)) == {0}
+    assert np.array_equal(part.nodes, whole.nodes[part.whole]) and np.array_equal(np.unique(part.cells),
+                                                                                  np.arange(len(part.nodes)))
+    assert np.array_equal(part.whole[part.cells], whole.cells[whole.regions == whole.bodies.index("body3")])
+    assert part.contact_tags == set() and set(part.free) == {"~body3|body7@body3"}
+    assert sorted(part.exposed) == sorted(t for t in whole.exposed if t.startswith("body3/"))
+    both = whole.listed(["body7", "body3"])                 # the model's order; nothing left out: the whole mesh
+    assert both.bodies == whole.bodies and len(both.nodes) == len(whole.nodes) and both.free == {}
