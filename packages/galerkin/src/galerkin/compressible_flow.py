@@ -541,6 +541,11 @@ class _Boundary:
             if isinstance(cond, Periodic):
                 continue
             idx = np.flatnonzero(geo.b_tag == k)
+            if isinstance(cond, SubsonicInflow) and len(idx):
+                inward = -(geo.b_n[idx] @ np.asarray(cond.flow_direction, dtype=float))
+                if np.any(inward <= 0.0):
+                    raise ValueError(f"SubsonicInflow {tag!r}: flow_direction {tuple(cond.flow_direction)} does not "
+                                     f"point into the domain at {int(np.sum(inward <= 0.0))} of its {len(idx)} edges")
             if len(idx):
                 self.groups.append((idx, cond, tag))
         self.clipped_inflow = 0
