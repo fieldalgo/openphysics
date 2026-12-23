@@ -1246,10 +1246,10 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   package of 1,531 tetrahedra peaked at 199.7 MB, 168 MB above its slope, plus the 22 MB CI's runner measures
   above the calibration's processor, rounded up to 5 MB. Every run of the calibration and of
   `tests/simcase/data/cad_memory_route_p2.json` (public parts and the package, straight and curved) is then at
-  most 0.90 of its estimate. Before meshing, a curved study (section 17) expects 1.06 times the tetrahedra of
+  most 0.90 of its estimate. Before meshing, a curved study (section 17) expects 1.11 times the tetrahedra of
   the straight study on the same part and size, and the unknowns, memory and time that follow from them: its mesh
-  splits elements with two faces on one round face (827-9999-907 at D/20: 1.055 to 1.058; the other parts measured
-  1.000 to 1.0005). Where PyAMG loads, the advice (`memory_iterative_mb`, `memory_advice_mb`, and
+  splits elements with two faces on one round face (35 meshes; largest 827-9999-907 at D/15, 2,451 against 2,221,
+  1.104; the ratio is largest on small meshes, and the other parts measured 1.000 to 1.016). Where PyAMG loads, the advice (`memory_iterative_mb`, `memory_advice_mb`, and
   `memory_factor_mb` through its larger of the two) also counts the AMG hierarchy of an order 2 structure: 190 MB
   plus 36 MB per 1000 tetrahedra, at which every accepted AMG run measured is at most 0.90 of it
   (`tests/simcase/data/cad_memory_amg_p2.json`, straight and curved; the closest a multi-body chip package). The
