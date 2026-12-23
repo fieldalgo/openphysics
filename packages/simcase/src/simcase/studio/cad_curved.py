@@ -4,8 +4,8 @@
 
 ``place`` puts the middle node of every edge that has a point of the exact geometry at that point, and moves the nodes
 inside the body near the edges that bend, so that no element folds: an elastic solve on the layers of elements round those
-that folded or nearly did, one layer, then two and three where one is not enough, each a second time with the poor
-elements stiffer where one still folds. The skin's vertices never move. Every
+that folded or nearly did, one layer, then two and three where one is not enough. That solve knows nothing of folding and
+may spoil an element or two; the inner nodes of those are then placed one by one (``_settle``). The skin's vertices never move. Every
 element is then proved: the twenty Bernstein coefficients of its Jacobian determinant, a cubic, are positive, and with them
 the determinant everywhere in it.
 
@@ -24,8 +24,11 @@ import numpy as np
 POOR = 0.2
 #: the most layers of elements round such an element whose inner nodes move
 RINGS = 3
-#: where an element still folds, those below POOR are made this many times stiffer and the layers are solved once more
-STIFFER = 10.0
+#: placing nodes one by one: the value every element round a node is worth reaching, the rounds over the elements that
+#: fold, and the trial places in all, so that a hopeless mesh costs seconds
+ENOUGH = 0.1
+ROUNDS = 20
+TRIALS = 100_000
 #: the local order of the edge nodes of a ten-node tetrahedron, after its four vertices
 EDGES = np.array([(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)])
 _CHUNK = 4096
@@ -125,9 +128,9 @@ def _stiffness(p):
     return out / 4
 
 
-def _move(flat, target, ten, poor, fixed, rings, stiffness):
+def _move(flat, target, ten, poor, fixed, rings):
     """``target`` with the free nodes of ``rings`` layers of elements round the elements ``poor`` moved as an elastic body
-    whose skin goes from ``flat`` to ``target``, and which nodes were free. ``stiffness`` (T,): a factor per element."""
+    whose skin goes from ``flat`` to ``target``."""
     import scipy.sparse as sp
     from scipy.sparse.linalg import LinearOperator, cg
     inside = poor.copy()
@@ -141,14 +144,14 @@ def _move(flat, target, ten, poor, fixed, rings, stiffness):
     free &= ~fixed
     count = int(free.sum())
     if not count:
-        return target, free
+        return target
     index = np.full(len(flat), -1)
     index[free] = np.arange(count)
-    shift, elements, factor = target - flat, ten[inside], stiffness[inside]
+    shift, elements = target - flat, ten[inside]
     rhs, matrix = np.zeros(3 * count), sp.csr_matrix((3 * count, 3 * count))
     for first in range(0, len(elements), _CHUNK):
         t = elements[first:first + _CHUNK]
-        local = _stiffness(flat[t[:, :4]]) * factor[first:first + _CHUNK, None, None]
+        local = _stiffness(flat[t[:, :4]])
         dof = np.where(index[t] < 0, -1, 3 * index[t])[:, :, None] + np.where(index[t] < 0, 0, 1)[:, :, None] * np.arange(3)
         dof = dof.reshape(len(t), 30)
         load = -np.einsum("tab,tb->ta", local, shift[t].reshape(len(t), 30) * (dof < 0))
@@ -159,13 +162,70 @@ def _move(flat, target, ten, poor, fixed, rings, stiffness):
     inverse = 1 / matrix.diagonal()
     size = np.abs(rhs).max()
     if size == 0:
-        return target, free
+        return target
     moved, info = cg(matrix, rhs / size, rtol=1e-8, maxiter=5000,
                      M=LinearOperator(matrix.shape, matvec=lambda v: inverse * np.ravel(v)))
     out = target.copy()
     if info == 0:                                   # not converged: the nodes stay, and the proof decides
         out[free] = flat[free] + size * moved.reshape(-1, 3)
-    return out, free
+    return out
+
+
+_AROUND = np.array([d for d in itertools.product((-1.0, 0.0, 1.0), repeat=3) if any(d)])
+_AROUND /= np.sqrt((_AROUND ** 2).sum(axis=1))[:, None]
+
+
+def _settle(points, ten, fixed, proof):
+    """``points`` with the free nodes of the elements that fold placed one by one, and the least Bernstein coefficients
+    (``proof``, as ``jacobians`` gives them) there. A node tries the 26 directions round it, in steps that halve, and a vertex
+    takes the free nodes of its edges half the way. Rounds take turns between two aims, since each alone can get
+    stuck: a larger least coefficient of the elements round the node, and a smaller sum of what they lack to ENOUGH."""
+    points, proof, vertices = points.copy(), proof.copy(), ten[:, :4].max() + 1
+    order = np.argsort(ten.ravel(), kind="stable")
+    first = np.searchsorted(ten.ravel()[order], np.arange(len(points) + 1))
+
+    def star(node):
+        return order[first[node]:first[node + 1]] // 10
+    trials, idle = 0, 0
+    for turn in range(ROUNDS):
+        bad = np.flatnonzero(~(proof > 0))
+        if not len(bad) or idle == 2 or trials > TRIALS:
+            break
+        idle += 1
+        for element in bad[np.argsort(proof[bad], kind="stable")].tolist():
+            size = np.ptp(points[ten[element]], axis=0).max()
+            for node in ten[element][~fixed[ten[element]]].tolist():
+                group, share = [node], [1.0]
+                if node < vertices:
+                    for t in ten[star(node)]:
+                        corner = int(np.flatnonzero(t == node)[0])
+                        for k, ends in enumerate(EDGES.tolist()):
+                            if corner in ends and not fixed[t[4 + k]] and t[4 + k] not in group:
+                                group.append(int(t[4 + k]))
+                                share.append(0.5)
+                near = np.unique(np.concatenate([star(g) for g in group]))
+                share, elements = np.array(share)[:, None], ten[near]
+
+                def worth():
+                    least = jacobians(points, elements)[1]
+                    return least.min() if turn % 2 == 0 else -np.maximum(ENOUGH - np.maximum(least, -1e3), 0).sum()
+                now, step = worth(), size / 4
+                while step > size / 300 and now < (ENOUGH if turn % 2 == 0 else 0) and trials <= TRIALS:
+                    start, best = points[group].copy(), (now, None)
+                    for way in _AROUND:
+                        points[group] = start + step * share * way
+                        value = worth()
+                        if value > best[0] + 1e-9:
+                            best = value, way
+                    trials += len(_AROUND)
+                    if best[1] is None:
+                        points[group] = start
+                        step /= 2
+                    else:
+                        points[group] = start + step * share * best[1]
+                        now, idle = best[0], 0
+                proof[near] = jacobians(points, elements)[1]
+    return points, proof
 
 
 def place(nodes, cells, faces, edge_points, round_faces):
@@ -233,14 +293,15 @@ def place(nodes, cells, faces, edge_points, round_faces):
                 folded += [e for e in np.unique(sides[t][bad]).tolist() if bent[e]]
         if folded and give_up(folded):
             continue
-        out, free, rings = target, np.zeros(len(flat), dtype=bool), 0
+        out, rings = target, 0
         lattice, proof = jacobians(out, ten)
         poor = (lattice < POOR) | ~(proof > 0)
         if poor.any():
-            for rings, again in itertools.product(range(1, RINGS + 1), (False, True)):
-                stiffness = np.where(proof < POOR, STIFFER, 1.0) if again else np.ones(len(ten))
-                out, free = _move(flat, target, ten, poor, fixed, rings, stiffness)
+            for rings in range(1, RINGS + 1):
+                out = _move(flat, target, ten, poor, fixed, rings)
                 _, proof = jacobians(out, ten)
+                if not (proof > 0).all():
+                    out, proof = _settle(out, ten, fixed, proof)
                 if (proof > 0).all():
                     break
         wrong = np.flatnonzero(~(proof > 0))
@@ -261,7 +322,7 @@ def place(nodes, cells, faces, edge_points, round_faces):
             whole = t in straight
             report.append(dict(face=t, kept="straight" if whole else "partly", reason=straight.get(t, "rim"),
                                triangles=int(len(off) if whole else off.sum())))
-    shifted = free & (out != flat).any(axis=1)
+    shifted = ~fixed & (out != flat).any(axis=1)
     moved = dict(rings=int(rings), vertices=int(shifted[:n].sum()), edge_nodes=int(shifted[n:].sum()),
                  least_jacobian=float(proof.min()))
     return Placed(out[:n], edges, out[n:], report, moved)
