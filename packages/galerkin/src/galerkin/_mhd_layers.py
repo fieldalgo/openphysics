@@ -12,7 +12,7 @@ import warnings
 
 import numpy as np
 
-__all__ = ["LayerCells", "MhdLayerWarning", "count_layers", "impermeable", "warn_layers"]
+__all__ = ["LayerCells", "MhdLayerWarning", "count_layers", "impermeable", "moves_the_flow", "warn_layers"]
 
 #: |B . n| below this fraction of |B| makes a wall parallel to the field
 PARALLEL = 1e-3
@@ -26,6 +26,8 @@ GROWTH = 1.4
 INSIDE = {2: (0.47, 0.53), 3: (0.31, 0.32, 0.37), 4: (0.23, 0.24, 0.26, 0.27)}
 #: a prescribed velocity through a wall below this fraction of the speed on that face is rounding of the mesh or data
 THROUGH = 1e-6
+#: a computed force that could change the velocity by less than this fraction leaves nothing to warn of
+STILL = 1e-6
 
 
 class MhdLayerWarning(UserWarning):
@@ -191,6 +193,18 @@ def count_layers(points, cells, labels, corners, normal, owner, field, viscosity
                 least = pick[np.argmin(count[pick])]
                 table[tag], used[name, tag] = float(count[least]), float(thickness[least])
     return LayerCells(hartmann, side, used)
+
+
+def moves_the_flow(points, current, field, velocity, viscosity):
+    """Whether the computed force |J| |B| could change the velocity by more than ``STILL``: |J| |B| extent^2/(mu |u|).
+
+    Where it could not, the solution is that without a field, as in a developed flow along B, and has no layer of the
+    field. A coarse mesh cannot hide a layer this way: u x B would have to be balanced at every node of the quadratic
+    velocity, in the cells at the walls too, although the exact flow is not.
+    """
+    extent = np.max(np.ptp(points, axis=0))
+    force = np.max(np.abs(current))*np.max(np.abs(field))*extent**2
+    return bool(force > STILL*np.min(viscosity)*np.max(np.abs(velocity)))
 
 
 def warn_layers(layers, *, stacklevel):
