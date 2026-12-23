@@ -208,8 +208,8 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               "seepage_active",   # flow.richards2d: true at an active seepage node
               # laminate damage: step, triangle, ply and mode number of every lost tooth
               "event_step", "event_triangle", "event_ply", "event_mode",
-              # the liquid-metal ducts: the wall edges that carry a sheet current
-              "wall_edges",
+              # the liquid-metal ducts: the wall edges or faces that carry a sheet current
+              "wall_edges", "wall_faces",
               "interface_lower_edges", "interface_upper_edges",      # mechanics.cohesive2d: node pairs of its interface
               # the tracing documents: the release, the end and the arrival of every particle, as indices
               "release_index", "final_status", "arrival_boundary", "final_tetrahedron", "reflection_count",
