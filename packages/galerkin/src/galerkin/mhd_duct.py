@@ -52,8 +52,8 @@ class MhdDuctResult(ResultSurface):
     ``joule_power_per_depth`` is the liquid's; ``wall_joule_power_per_depth`` is that of the thin and the solid walls.
     ``hartmann_number`` uses the root mean square field, half the liquid's extent along the mean field, mirrored
     across the ``velocity_symmetry`` sides, and the mean properties; the rest is the modelled section's.
-    ``hartmann_layer_cells`` and ``side_layer_cells`` {tag: cells across the layer, the smallest on the wall}: the layer thickness over the wall cell of the coarsest mesh with growth 1.4 that the cells through
-    the layer fit.
+    ``hartmann_layer_cells`` and ``side_layer_cells`` {tag: cells across the layer, the smallest on the wall}: the layer
+    thickness over the wall cell of the coarsest mesh with growth 1.4 that the cells through the layer fit.
     ``charge_imbalance`` is the largest net current of a triangle over the largest current through a triangle's edge:
     the potential conserves charge for every nodal test function, not triangle by triangle. It is often near 1 at large
     Hartmann numbers on good meshes and does not judge a mesh.
