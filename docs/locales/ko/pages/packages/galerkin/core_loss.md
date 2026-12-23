@@ -7,11 +7,23 @@
 [회전기](rotating_machine.md))의 결과입니다. SI 단위와 NumPy를 쓰는 사후 계산이며 풀이와 장을 바꾸지 않습니다.
 
 ```python
+import numpy as np
+from galerkin import Mesh, rectangle_mesh
 from galerkin.core_loss import SteinmetzLoss, core_loss_total, sinusoidal_core_loss
+from galerkin.eddy_current import solve_eddy_current
+
+base = rectangle_mesh(0.06, 0.06, 30, 30)                  # 공기 속 강철 고리 안의 구리 막대, 단위 m
+radius = np.max(np.abs(base.nodes[base.triangles].mean(axis=1) - 0.03), axis=1)
+regions = np.select([radius < 0.006, (radius > 0.012) & (radius < 0.018)], [0, 1], default=2)
+mesh = Mesh(base.nodes, base.triangles, base.boundary, base.boundary_edges, regions, ["bar", "core", "air"])
 
 steel = SteinmetzLoss(reference_core_loss_density=1.0e4, reference_frequency=50.0,       # invented numbers
                       reference_magnetic_flux_density=1.0, frequency_exponent=1.4, flux_density_exponent=2.0)
-field = solve_eddy_current(mesh, frequency=400.0, ...)                                    # sigma = 0 in the core
+field = solve_eddy_current(mesh, frequency=400.0,                                         # sigma = 0 in the core
+                           electrical_conductivity={"bar": 5.8e7, "core": 0.0, "air": 0.0},
+                           relative_permeability={"bar": 1.0, "core": 1000.0, "air": 1.0},
+                           conductors={"bar": "bar"}, current={"bar": 50.0},
+                           prescribed_magnetic_vector_potential={t: 0.0 for t in ("left", "right", "bottom", "top")})
 loss = sinusoidal_core_loss(magnetic_flux_density=field.magnetic_flux_density, frequency=400.0,
                             loss={"core": steel}, mesh=mesh)
 core_loss_total(mesh, core_loss_density=loss.core_loss_density)                           # W/m

@@ -30,10 +30,19 @@ live 풀이 한 번이 미분을 붙입니다: T = T₀ + A(t)⁻¹ (b(t) − A(
 ```python
 import jax
 import jax.numpy as jnp
+import numpy as np
+from galerkin import annulus_mesh
 from galerkin.shape import MeshMotion, admissible_interval, extend_velocity
 from galerkin.thermal import solve_steady_heat
 
 jax.config.update("jax_enable_x64", True)
+mesh = annulus_mesh(0.01, 0.02, 10, 64)                    # 뜨거운 관 벽. 설계 변수가 바깥 반지름을 옮긴다
+k, hot, outer = 15.0, mesh.boundary["inner"], mesh.boundary["outer"]
+dirichlet = {**{int(n): 400.0 for n in hot}, **{int(n): 300.0 for n in outer}}
+on_curve = np.zeros(mesh.num_nodes, dtype=bool)
+on_curve[hot] = on_curve[outer] = True
+boundary_velocity = np.zeros((mesh.num_nodes, 2))
+boundary_velocity[outer] = mesh.nodes[outer] / 0.02        # t가 1 늘 때 바깥으로 1 m
 W = extend_velocity(mesh, boundary_velocity, on_curve)   # (N, 2)
 lo, hi = admissible_interval(mesh, design_velocity=W)                    # lo < t < hi에서 뒤집히는 요소 없음
 
