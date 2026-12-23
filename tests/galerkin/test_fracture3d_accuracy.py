@@ -3,7 +3,8 @@
 """galerkin.fracture3d against closed forms and published values, on refined meshes.
 
 The criteria were registered before the results (docs/packages/galerkin/fracture3d.md, "Validation"); each test names
-its row. Errors are relative to the largest exact |K| (or J) on the front and leave out the two ends of the front.
+its row. Errors are relative to the largest exact |K| (or J) on the front. The ends of a front are judged where they lie
+on a symmetry plane and left out at a free surface.
 Every test prints what it measured: run with ``-s`` to see it. All are slow except the coarsest circular crack.
 """
 import dataclasses
@@ -33,11 +34,17 @@ def _front(result, mesh, rings=RINGS, nu=NU):
                                  integration_annulus_radii=rings)
 
 
-def _errors(front, exact, row=JUDGED, nu=NU):
-    """(largest K error, largest J error) at the vertices inside the front."""
-    inside = ~front.front_end
+def _errors(front, exact, row=JUDGED, nu=NU, ends=True):
+    """(largest K error, largest J error) over the front, with or without its two ends."""
+    inside = np.ones(len(front.front_end), dtype=bool) if ends else ~front.front_end
     k, j = np.abs(factors(front, row) - exact)[:, inside], _release(exact, nu)
     return k.max() / np.abs(exact).max(), np.abs(front.j_integral[row] - j)[inside].max() / j.max()
+
+
+def _spread(front):
+    """Largest change of any K over the tubes, in % of the largest |K|."""
+    k = np.array([factors(front, row) for row in range(len(front.integration_annulus_radii))])
+    return 100 * np.ptp(k, axis=0).max() / np.abs(k).max()
 
 
 # ---- A1, A2: a straight front with the exact displacement on a cylinder -------------------------------------------
@@ -57,12 +64,13 @@ def test_a_straight_front_in_each_mode(mode):
             mesh = QuadraticMesh3D.from_mesh(mesh) if order == 2 else mesh
             front = _front(solve_straight(mesh, tuple(exact[:, 0]), youngs_modulus=1.0, poisson_ratio=NU), mesh)
             errors.setdefault(order, []).append(_errors(front, exact))
-            print(f"\nA1 mode {mode} P{order} h={h} K, J error {np.round(100 * np.array(errors[order][-1]), 3)} %")
+            print(f"\nA1 mode {mode} P{order} h={h} K, J error {np.round(100 * np.array(errors[order][-1]), 3)} %, "
+                  f"without the ends {np.round(100 * np.array(_errors(front, exact, ends=False)), 3)} %")
     k, j = np.array(errors[2]).T
     rows = np.array([factors(front, r)[mode - 1] for r in range(3)])
-    spread = np.ptp(rows, axis=0)[1:-1].max()
-    spurious = np.abs(np.delete(factors(front, JUDGED), mode - 1, axis=0))[:, 1:-1].max()
-    gap = np.abs(front.energy_release_rate / front.j_integral - 1)[JUDGED, 1:-1].max()
+    spread = np.ptp(rows, axis=0).max()
+    spurious = np.abs(np.delete(factors(front, JUDGED), mode - 1, axis=0)).max()
+    gap = np.abs(front.energy_release_rate / front.j_integral - 1)[JUDGED].max()
     print(f"A1 rings {100 * spread:.4f} %, other modes {100 * spurious:.4f} %, G(K) against J {100 * gap:.3f} %, "
           f"J orders {np.log2(j[:-1] / j[1:])}")
     assert j[-1] <= 0.02 and k[-1] <= 0.01 and spurious <= 0.01 and spread <= 0.01                      # A1
@@ -77,9 +85,10 @@ def test_a_straight_front_in_mixed_mode():
     mesh = QuadraticMesh3D.from_mesh(cylinder(h, sectors, growth=growth))
     one, two = (solve_straight(mesh, k, youngs_modulus=1.0, poisson_ratio=NU)
                 for k in ((1.0, 0.6, 0.0), (0.0, 0.0, 0.8)))
+    # the sum meets no symmetry condition at the ends, so they are left out here
     front = _front(dataclasses.replace(one, displacement=one.displacement + two.displacement,
                                        stress=one.stress + two.stress), mesh)
-    k, j = _errors(front, np.array([[1.0], [0.6], [0.8]]) + np.zeros(4))
+    k, j = _errors(front, np.array([[1.0], [0.6], [0.8]]) + np.zeros(4), ends=False)
     print(f"\nA1 mixed h={h}: K, J error {100 * k:.3f} %, {100 * j:.3f} %")
     assert k <= 0.01 and j <= 0.02
 
@@ -113,9 +122,10 @@ def test_a_circular_crack_converges(load):
             front, exact = _circular(load, h, sectors, order=order)
             errors.append(_errors(front, exact))
             print(f"\nB1 {load} P{order} h={h}: K, J error {np.round(100 * np.array(errors[-1]), 3)} %, "
-                  f"end K error {np.round(100 * np.abs(factors(front, 1) - exact)[:, [0, -1]].max(axis=0), 2)} %")
+                  f"without the ends {np.round(100 * np.array(_errors(front, exact, ends=False)), 3)} %, "
+                  f"spread over the tubes {_spread(front):.3f} %")
     k, j = np.array(errors[3:]).T
-    gap = np.abs(front.energy_release_rate / front.j_integral - 1)[JUDGED, 1:-1].max()
+    gap = np.abs(front.energy_release_rate / front.j_integral - 1)[JUDGED].max()
     print(f"B1 {load}: G(K) against J {100 * gap:.3f} %")
     assert k[-1] <= 0.02 and j[-1] <= 0.04
     assert np.all(np.diff(k) < 0) and np.all(np.diff(j) < 0)
@@ -128,7 +138,8 @@ def test_a_circular_crack_converges(load):
 def test_a_circular_crack_in_bending_and_torsion(load, recwarn):
     front, exact = _circular(load, 0.05, 16)
     k, j = _errors(front, exact)
-    print(f"\nB2 {load} h=0.05: K, J error {100 * k:.3f} %, {100 * j:.3f} %")
+    print(f"\nB2 {load} h=0.05: K, J error {100 * k:.3f} %, {100 * j:.3f} %, without the ends "
+          f"{np.round(100 * np.array(_errors(front, exact, ends=False)), 3)} %")
     assert k <= 0.03
     if load == "bending":
         assert not front.faces_overlap[:, exact[0] > 0.05 * exact[0].max()].any()                      # N1
@@ -147,7 +158,7 @@ def test_poisson_ratio_in_shear(nu):
 @IGNORE
 @pytest.mark.parametrize("load", ["tension", "shear"])
 def test_the_body_is_large_enough(load):
-    near, far = (factors(_circular(load, 0.1, 8, width=w)[0], JUDGED)[:, 1:-1] for w in (8.0, 16.0))
+    near, far = (factors(_circular(load, 0.1, 8, width=w)[0], JUDGED) for w in (8.0, 16.0))
     change = np.abs(near - far).max() / np.abs(far).max()
     print(f"\nB4 {load}: K changes by {100 * change:.4f} % from half width 8 a to 16 a")
     assert change <= 0.005
@@ -160,7 +171,7 @@ def test_an_embedded_ellipse():
     """a / c = 0.5. The front's smallest radius of curvature is a / 2, so the tube is (0.2, 0.4) a."""
     a, c = 1.0, 2.0
     mesh = QuadraticMesh3D.from_mesh(quarter_ellipse(0.05, 16, a=a, c=c, width=8 * c, height=8 * c))
-    front = _front(solve_quarter(mesh, "tension", youngs_modulus=1.0, poisson_ratio=NU), mesh, rings=[(0.2, 0.4)])
+    front = _front(solve_quarter(mesh, "stretch", youngs_modulus=1.0, poisson_ratio=NU), mesh, rings=[(0.2, 0.4)])
     phi = np.arctan2(front.position[:, 1] / a, front.position[:, 0] / c)
     exact = np.stack([embedded_ellipse(a, c, phi), 0 * phi, 0 * phi])
     k, j = _errors(front, exact, row=0)

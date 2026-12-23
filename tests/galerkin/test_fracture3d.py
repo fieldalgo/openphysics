@@ -212,19 +212,19 @@ def test_a_closed_front_and_two_fronts(straight):
     """A whole circular crack gives the quarter's values, and two bodies give two fronts, one row each."""
     quarter = quarter_ellipse(0.25, 4, width=2.5, height=2.5, growth=2.0)
     whole = joined(joined(quarter, 0), 1)
-    part = _front(solve_quarter(quarter, "tension"), quarter, rings=WIDE)
-    corner = lambda *x: int(np.argmin(np.linalg.norm(whole.nodes - np.array(x) * 2.5, axis=1)))
-    held = {(corner(1, 1, 0), 2): 0.0, (corner(-1, 1, 0), 2): 0.0, (corner(1, -1, 0), 2): 0.0,
-            (corner(1, 1, 0), 0): 0.0, (corner(1, -1, 0), 0): 0.0, (corner(1, 1, 0), 1): 0.0}
-    result = solve_elasticity_3d(whole, prescribed_displacement=held,
-                                 traction={"z1": (0.0, 0.0, 1.0), "z0": (0.0, 0.0, -1.0)}, **MATERIAL)
+    part = _front(solve_quarter(quarter, "stretch"), quarter, rings=WIDE)
+    strained = whole.nodes * np.array([-NU, -NU, 1.0])
+    held = {(int(n), axis): strained[n, axis] for tag in ("x1", "y1", "z0", "z1")
+            for n in np.unique(whole.tagged_faces[tag]) for axis in range(3)}
+    result = solve_elasticity_3d(whole, prescribed_displacement=held, **MATERIAL)
     ring = _front(result, whole, rings=WIDE)
     assert len(ring.front_nodes) == 16 and not ring.front_end.any()
     for k, position in enumerate(part.position):
-        if part.front_end[k]:
-            continue
         at = np.argmin(np.linalg.norm(ring.position - position, axis=1))
-        assert np.allclose(factors(ring)[0, at], factors(part)[0, k], rtol=1e-9)
+        # at an end the quarter leaves out mirror images whose quadrature points differ: 1.1e-4 here, 1e-5 with 16^3
+        # points in a tetrahedron
+        tolerance = 3e-4 if part.front_end[k] else 1e-9
+        assert np.allclose(factors(ring)[:, at], factors(part)[:, k], rtol=0, atol=tolerance * factors(part).max())
         assert ring.j_integral[0, at] == pytest.approx(part.j_integral[0, k], rel=1e-9)
 
     mesh, one = straight
@@ -269,6 +269,7 @@ def test_overlapping_faces_are_marked():
     (dict(poisson_ratio=0.31), "another material"),
     (dict(poisson_ratio=0.5), "poisson_ratio"),
     (dict(traction={"upper": (0.0, 1.0, 0.0)}), "acts on a crack face"),
+    (dict(traction={"z1": (0.0, 1.0, 0.0)}), "or an end face"),
     (dict(body_force_density=(0.0, 0.0, 1.0)), "without body force")])
 def test_refusals(straight, change, message):
     mesh, result = straight

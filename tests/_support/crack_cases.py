@@ -47,7 +47,8 @@ def solve_straight(mesh, k, *, youngs_modulus, poisson_ratio, free_ends=False):
 
 #: load: (components held on x = 0, on y = 0, single components held at the corners (width, depth, z / height))
 _SUPPORTS = {"tension": ((0,), (1,), (((0,), 2),)),
-             "shear": ((0,), (0, 2), (((0,), 1), ((1,), 1))),
+             "stretch": ((0,), (1,), ()),
+             "shear": ((0,), (0, 2), ()),
              "bending": ((1, 2), (1,), ()),
              "torsion": ((1, 2), (0, 2), (((0,), 1),)),
              "surface": ((0,), (), ())}
@@ -57,8 +58,9 @@ def solve_quarter(mesh, load, *, stress=1.0, youngs_modulus=1.0, poisson_ratio=0
     """A body of ``quarter_ellipse`` under a load that is uniform tension sigma_zz, uniform shear sigma_yz, bending
     sigma_zz = stress x / a or torsion (sigma_xz, sigma_yz) = stress (-y, x) / a far from the crack.
 
-    Bending is applied as the displacement of the uncracked body on the outer faces: under tractions two corner points
-    would carry the rigid motion, and the conjugate gradients then reach their cap on the finest mesh."""
+    Shear, bending and "stretch" (tension) are applied as the displacement of the uncracked body on the outer faces.
+    Under tractions one or two corner points would carry the rigid motion, and the conjugate gradients then reach their
+    cap on some of the finest meshes. "tension" and torsion are applied as tractions."""
     x_axes, y_axes, points = _SUPPORTS[load]
     top = mesh.nodes.max(axis=0)
     fixed = {(int(n), axis): 0.0 for tag, axes in (("x0", x_axes), ("y0", y_axes))
@@ -79,13 +81,14 @@ def solve_quarter(mesh, load, *, stress=1.0, youngs_modulus=1.0, poisson_ratio=0
     traction = None
     if load in ("tension", "surface"):
         traction = {"z1": (0.0, 0.0, stress), "z0": (0.0, 0.0, -stress)}
-    elif load == "shear":
-        traction = {"z1": (0.0, stress, 0.0), "z0": (0.0, -stress, 0.0), "y1": (0.0, 0.0, stress)}
-    elif load == "bending":
+    elif load != "torsion":
         x, y, z = mesh.nodes.T
-        bent = s / youngs_modulus * np.column_stack([-(z * z + poisson_ratio * (x * x - y * y)) / 2,
-                                                     -poisson_ratio * x * y, x * z])
-        fixed.update({(int(n), axis): bent[n, axis] for tag in ("x1", "y1", "z0", "z1")
+        unit = stress / youngs_modulus
+        whole = {"stretch": unit * np.column_stack([-poisson_ratio * x, -poisson_ratio * y, z]),
+                 "shear": 2 * (1 + poisson_ratio) * unit * np.column_stack([0 * z, z, 0 * z]),
+                 "bending": unit / crack_radius * np.column_stack([
+                     -(z * z + poisson_ratio * (x * x - y * y)) / 2, -poisson_ratio * x * y, x * z])}[load]
+        fixed.update({(int(n), axis): whole[n, axis] for tag in ("x1", "y1", "z0", "z1")
                       for n in _nodes(mesh, tag) for axis in range(3)})
     else:
         traction = {"z1": lambda p, n: s * np.column_stack([-p[:, 1], p[:, 0], zero(p)]),
@@ -94,7 +97,9 @@ def solve_quarter(mesh, load, *, stress=1.0, youngs_modulus=1.0, poisson_ratio=0
                     "y1": lambda p, n: s * np.column_stack([zero(p), zero(p), p[:, 0]])}
     return solve_elasticity_3d(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
                                prescribed_displacement=fixed, traction=traction,
-                               direct_fallback=False)          # factoring the finest meshes takes over 7 GB
+                               # factoring the finest circular meshes takes over 7 GB; the plates are held at three
+                               # points and need the factorization
+                               direct_fallback=load == "surface" or mesh.num_nodes < 20_000)
 
 
 def circular_crack(load, angle, nu, *, stress=1.0, radius=1.0):

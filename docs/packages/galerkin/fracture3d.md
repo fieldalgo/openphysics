@@ -29,7 +29,9 @@ front.position, front.opening_stress_intensity_factor[0]      # (P, 3) in m, (P,
 - The crack is a slit in one plane. Its two faces are two exterior face tags with coincident but distinct vertices. They share only the vertices of the front, which is how the front is found.
 - `crack_faces` is (upper, lower). The normal e2 points from the lower to the upper side, e1 in the crack plane away from the crack, and e3 = e1 × e2 along the front. K_I > 0 opens the crack. K_II > 0 and K_III > 0 move the upper side along +e1 and +e3.
 - A front may be open or closed, and there may be several. `front_index` numbers them.
-- An open front must end inside one flat exterior face: a free surface or a symmetry plane. Those vertices are marked in `front_end`.
+- An open front must end inside one flat exterior face. Those vertices are marked in `front_end`.
+  - **Symmetry plane** (the front meets it at a right angle and it holds only the normal displacement) or **antisymmetry plane** (only the tangential displacement): the end gets the value of the whole body, and the K that is zero by symmetry is exactly 0.
+  - **Any other face**, such as a free surface: see [Limits](#limits).
 - An element edge inside the crack that joins two front vertices is refused. On quadratic tetrahedra its single midpoint would tie the two faces together.
 
 Use `QuadraticMesh3D`. On the same mesh, linear tetrahedra are far less accurate (see [Accuracy](#accuracy-against-closed-forms)).
@@ -53,7 +55,7 @@ In crack-front coordinates, with q a vector field in the crack plane that is e1 
 
 - The auxiliary fields (a) are the plane-strain and antiplane near-tip fields of unit K, carried along the circle that osculates the front.
 - The second integral is the correction for a curved front, where those fields are neither compatible nor in equilibrium. J needs none.
-- The last integral runs over the faces at the ends of the front, whose conditions the auxiliary field does not satisfy.
+- The last integral runs over the faces at the ends of the front, whose conditions the auxiliary field does not satisfy. On a symmetry plane it is left out: it would be zero in the exact solution, and the finite-element stress only adds error.
 - The derivation is in the module docstring.
 
 ## What is checked (refused with `ValueError`)
@@ -61,7 +63,7 @@ In crack-front coordinates, with q a vector field in the crack plane that is e1 
 - the tags, the shared front, one plane, faces that face each other, one flat face at each end
 - the radii, as above, and a tube that reaches another front
 - the material: inside r_out the result's stress must be the given E and ν times its strain, to 1e-9. A second material or a thermal strain is refused.
-- the loads, when `traction` or `body_force_density` is given: a body force, or a traction on a crack face inside r_out. Without them the result says `loads_checked=False`.
+- the loads, when `traction` or `body_force_density` is given: a body force, or a traction on a crack face or end face inside r_out. Without them the result says `loads_checked=False`.
 
 **Overlapping faces.** A linear solution lets the crack faces pass through each other. Where K_I is below −1 % of the front's largest |K|, `faces_overlap` is set and one `CrackClosureWarning` is issued. The values are not changed, and they do not describe a closed crack.
 
@@ -69,43 +71,45 @@ In crack-front coordinates, with q a vector field in the crack plane that is e1 
 
 - Planar cracks in one isotropic, linear elastic material. No interface crack, no crack-face load, no thermal strain, no contact between the faces.
 - No half model that uses the crack plane as a symmetry plane, no quarter-point or enriched elements, no crack growth direction.
-- **At a free surface** the singularity is not the square-root one, so K at `front_end` vertices is only indicative. No test judges it.
+- **At a free surface** the singularity is not the square-root one, so K at a `front_end` vertex there is only indicative. No test judges it.
 - **Single vertices scatter with the shape of the elements around them**, and less with distance from the front's ends. The scatter depends on the element size at the front, h, over the spacing of the front's vertices, Δs. On the straight front below (P2, h = Δs = 0.1 of the radius) J is off by 2.65 % at one inner vertex and 0.44 % at the other, while the mean over the front is 1.36 % off. When the mesh was rebuilt with the element diagonals mirrored from layer to layer, the error of J alternated between +7.5 and −4.9 % with nearly the same mean, and with Δs halved between +11.4 and −8.7 %. Refining h at fixed Δs reduces it. Compare neighbours before trusting one vertex, and average along the front if they alternate.
 - NumPy results only. Verified on Linux only. Not available from simcase documents or Studio.
 
 ## Validation
 
-The criteria were registered on 2026-12-23, before any J or K was computed. Errors are relative to the largest exact value on the front and leave out its two ends. E and the lengths are scaled out; ν = 0.3 unless stated. h is the element size at the front.
+The criteria were registered on 2026-12-23, before any J or K was computed. Errors are relative to the largest exact value on the front. The ends of a front are judged where they lie on a symmetry plane, and left out at a free surface. E and the lengths are scaled out; ν = 0.3 unless stated. h is the element size at the front.
 
 ### Accuracy against closed forms
 
 A straight front in a cylinder of radius R (exact displacement on the surface), and a circular crack of radius a in a body of half width 8 a. P2, tube (0.2, 0.6) R or a (0.3, 0.6 at h = 0.2 a):
 
-| Case | h | K error | J error | Registered at the finest h |
-|---|---|---|---|---|
-| Straight, mode I | R/10, R/20, R/40 | 1.26, 0.63, 0.31 % | 2.65, 1.30, 0.63 % | K ≤ 1 %, J ≤ 2 % |
-| Straight, mode II | same | 1.31, 0.68, 0.35 % | 2.65, 1.39, 0.70 % | same |
-| Straight, mode III | same | 1.21, 0.80, 0.45 % | 2.59, 1.67, 0.91 % | same |
-| Straight, K_I : K_II : K_III = 1 : 0.6 : 0.8 | R/20 | 0.65 % | 1.43 % | same |
-| Circular, tension | a/5, a/10, a/20 | 0.39, 0.36, 0.25 % | 4.85, 2.31, 0.95 % | K ≤ 2 %, J ≤ 4 % |
-| Circular, shear | same | 0.25, 0.15, 0.14 % | 5.64, 2.86, 1.39 % | same |
-| Circular, bending | a/20 | 0.29 % | 2.48 % | K ≤ 3 % |
-| Circular, torsion | a/20 | 0.62 % | 2.86 % | K ≤ 3 % |
-| Embedded ellipse, a/c = 0.5, tube (0.2, 0.4) a | a/20 | 0.31 % | 1.00 % | K ≤ 3 % |
+| Case | h | K error | K error, ends left out | J error | Registered at the finest h |
+|---|---|---|---|---|---|
+| Straight, mode I | R/10, R/20, R/40 | 2.40, 1.14, 0.53 % | 1.26, 0.63, 0.31 % | 5.06, 2.35, 1.07 % | K ≤ 1 %, J ≤ 2 % |
+| Straight, mode II | same | 2.59, 1.26, 0.60 % | 1.31, 0.68, 0.35 % | 5.32, 2.58, 1.21 % | same |
+| Straight, mode III | same | 3.51, 1.94, 0.97 % | 1.21, 0.80, 0.45 % | 7.50, 4.06, 1.96 % | same |
+| Straight, K_I : K_II : K_III = 1 : 0.6 : 0.8 | R/20 | — | 0.65 % | 1.43 % | K ≤ 1 %, J ≤ 2 % |
+| Circular, tension | a/5, a/10, a/20 | 0.56, 0.49, 0.36 % | 0.39, 0.36, 0.25 % | 5.07, 2.62, 1.32 % | K ≤ 2 %, J ≤ 4 % |
+| Circular, shear | same | 1.05, 0.67, 0.62 % | 0.35, 0.20, 0.15 % | 7.17, 4.04, 2.56 % | same |
+| Circular, bending | a/20 | 0.29 % | 0.29 % | 2.97 % | K ≤ 3 % |
+| Circular, torsion | a/20 | 0.86 % | 0.62 % | 3.45 % | K ≤ 3 % |
+| Embedded ellipse, a/c = 0.5, tube (0.2, 0.4) a | a/20 | 0.63 % | — | 1.37 % | K ≤ 3 % |
 
-- The last observed orders of the straight front's J error are 1.05, 0.98 and 0.88 (registered ≥ 0.75). Convergence is first order at best, because the singularity limits every element order.
-- On the straight front the other modes stay below 0.04 %, and G from K agrees with J to 0.03 %.
-- Circular crack in shear at h = a/10: K within 0.47, 0.15 and 0.37 % at ν = 0, 0.3 and 0.45 (registered 4 %). A body twice as wide changes K by 0.18 % (registered 0.5 %).
+- The last observed orders of the straight front's J error are 1.13, 1.09 and 1.05 (registered ≥ 0.75). Convergence is first order at best, because the singularity limits every element order.
+- On the straight front the other modes stay below 0.04 %, and G from K agrees with J to 0.05 %. On the circular crack G and J differ by up to 1.3 % in tension and 1.96 % in shear (registered 2 %).
+- Circular crack in shear at h = a/10: K within 1.15, 0.67 and 0.96 % at ν = 0, 0.3 and 0.45 (registered 4 %). A body twice as wide changes K by 0.17 % (registered 0.5 %).
+
+- The three tubes of the circular crack agree within 0.04 % in K at the finest mesh, in shear too. Without the terms for a curved front K_I would be 4 to 6 % off, K_II 35 to 56 % and K_III 8 to 9 % (h = a/10), and each would change from tube to tube.
 
 **Linear tetrahedra**, reported without a criterion, on the same meshes:
 
-| Case | h | K error | J error |
-|---|---|---|---|
-| Straight, mode I | R/10, R/20, R/40 | 4.96, 2.31, 1.22 % | 10.3, 4.83, 2.52 % |
-| Straight, mode II | same | 4.32, 2.21, 1.22 % | 8.38, 4.28, 2.40 % |
-| Straight, mode III | same | 2.20, 1.61, 1.30 % | 4.68, 3.29, 2.60 % |
-| Circular, tension | a/5, a/10, a/20 | 2.75, 2.62, 2.55 % | 21.6, 14.4, 10.2 % |
-| Circular, shear | same | 2.83, 2.32, 1.90 % | 22.8, 14.6, 9.6 % |
+| Case | h | K error | K error, ends left out | J error |
+|---|---|---|---|---|
+| Straight, mode I | R/10, R/20, R/40 | 12.5, 7.33, 4.45 % | 4.96, 2.31, 1.22 % | 25.6, 15.1, 9.07 % |
+| Straight, mode II | same | 12.0, 7.33, 4.54 % | 4.32, 2.21, 1.22 % | 24.8, 14.9, 9.16 % |
+| Straight, mode III | same | 10.6, 7.88, 5.48 % | 2.20, 1.61, 1.30 % | 21.7, 16.0, 11.1 % |
+| Circular, tension | a/5, a/10, a/20 | 4.92, 3.61, 3.07 % | 2.75, 2.62, 2.55 % | 24.9, 15.8, 10.2 % |
+| Circular, shear | same | 4.91, 3.53, 2.90 % | 2.92, 2.42, 2.01 % | 24.5, 15.3, 10.6 % |
 
 The closed forms of the circular crack are equations (46), (54), (55), (60) and (68) of Nishioka, Zhou and Fujimoto, *J. Comput. Sci. Technol.* 2(1), 2008, 34–45. The ellipse is the infinite-body limit of equation (3) of the report below.
 
@@ -117,9 +121,9 @@ h = a/20 at the deepest point, c/b = c/h = 0.2, registered within 5 % of the equ
 
 | a/c, a/t | Tube | K_I against the equation, 2φ/π from 0.25 to 1 | against table I, same range |
 |---|---|---|---|
-| 1, 0.2 | (0.30, 0.60) a | +1.0 to −0.2 % | +0.2 to +0.5 % |
-| 0.6, 0.4 | (0.26, 0.51) a | −0.8 to −2.3 % | −0.1 to +0.7 % |
-| 0.4, 0.6 | (0.17, 0.34) a | −2.4 to −4.4 % | −2.3 to −3.2 % |
+| 1, 0.2 | (0.30, 0.60) a | +1.0 to −0.1 % | +0.3 to +0.6 % |
+| 0.6, 0.4 | (0.26, 0.51) a | −0.8 to −2.0 % | −0.1 to +0.7 % |
+| 0.4, 0.6 | (0.17, 0.34) a | −2.4 to −4.2 % | −2.2 to −3.2 % |
 
 Nearer the surface, where nothing is judged, K_I is within 2.7 % of the equation and 4.1 % of the table. The tube shrinks with the front's radius of curvature at the surface, a²/c.
 
@@ -130,17 +134,18 @@ Nearer the surface, where nothing is judged, K_I is within 2.7 % of the equation
 - **Curvature terms** against finite differences of the auxiliary fields.
 - Loads add and scale, rigid motion and renumbering change nothing, and lengths from 1e-9 to 1e3 m and stresses from 1e-6 to 1e12 Pa give the same dimensionless values, all to 1e-9.
 
-Each of these faults, put in on purpose, fails a test: the W term of J dropped, the gradient of q along the front dropped, the curvature terms dropped, the end-face integral dropped, K_II and K_III swapped, E' used for K_III, the plane-stress modulus, q not made tangent to the end faces, and the hat function's area replaced by the whole front's.
+Each of these faults, put in on purpose, fails a test: the W term of J dropped, the gradient of q along the front dropped, the curvature terms dropped, the end-face integral dropped, K_II and K_III swapped, E' used for K_III, the plane-stress modulus, q not made tangent to the end faces, symmetry planes treated as any face, the front taken as straight, and the hat function's area replaced by the whole front's.
 
 ### Changed after the registration
 
+- **The ends on symmetry planes were first left out of the judgement.** An independent review pointed out that the largest K_II and K_III of the shear case lie there. Judged with the first version, they failed: circular crack in shear 4.8 % (limit 2 %), straight front 2.4 % (limit 1 %), at the finest meshes. The treatment of symmetry planes above was then added, and the thresholds were not changed.
 - The end-face integral of I was missing from the first version, which gave K_III 7.6 % off next to a symmetry plane in shear. It was derived and added before the results above.
 - A position along the front is now measured between the normal planes of its vertices. The first version took the nearest point of the front polygon, which jumps at the vertices.
 - The straight front's meshes refine everywhere from level to level (the rings' growth factor is 1.4, 1.4^½, 1.4^¼), not only at the front. The registration gave h only.
-- **Bending is applied as a displacement.** The outer faces get the displacement of the uncracked body in bending, not a traction. Under tractions the conjugate gradients reached their cap on the finest mesh, and factoring it ran out of memory (over 7 GB). No K had been computed for that case. The crack tests also solve with `direct_fallback=False`.
+- **Shear, bending and the ellipse's tension are applied as displacements.** The outer faces get the displacement of the uncracked body, not a traction. Under tractions the conjugate gradients reached their cap on the finest mesh, and factoring it took over 7 GB. Shear under tractions, factored, gave 0.14 % without the ends. The circular crack in tension keeps its tractions: with displacements its K error was 0.47, 0.42 and 0.51 %, so it did not fall at every step as registered, because the influence of the finite body then exceeds the mesh error.
 - The ellipse uses the tube (0.2, 0.4) a: its smallest radius of curvature is a/2, so the registered (0.2, 0.6) a cannot be used.
 
 ```sh
 python -m pytest -q tests/galerkin/test_fracture3d.py tests/galerkin/test_crosscheck_skfem_fracture3d.py
-python -m pytest -q -s tests/galerkin/test_fracture3d_accuracy.py      # with the slow cases, about an hour on one thread
+python -m pytest -q -s tests/galerkin/test_fracture3d_accuracy.py      # with the slow cases, about 50 minutes on one thread, up to 5.2 GB
 ```

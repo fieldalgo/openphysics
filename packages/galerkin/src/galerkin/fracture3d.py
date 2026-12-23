@@ -33,7 +33,15 @@ Taking the divergence of P_jk = sigma_ij u^a_i,k + sigma^a_ij u_i,k - sigma:eps^
 
 sigma^a is traction-free on the crack faces, so the last integral, over the exterior faces the support of q touches,
 is left only on the flat faces at which a front ends: the auxiliary field does not satisfy their conditions, whether
-they are free or symmetry planes (J has no such term, because the result does). With E' = E / (1 - nu^2) and
+they are free or symmetry planes (J has no such term, because the result does).
+
+Symmetry planes. Where a front ends at right angles on a face that holds only the normal displacement (a symmetry
+plane) or only the tangential one (an antisymmetry plane), the whole body's integral is twice the half's: the parts odd
+in the distance from the plane cancel. K_I and K_II are then even on a symmetry plane and need no face integral, and
+K_III is 0; on an antisymmetry plane it is the other way round. The integral over the face would be 0 for the even modes
+in the exact solution, but not for the finite-element stress, so it is left out and the odd modes are set to 0.
+
+With E' = E / (1 - nu^2) and
 mu = E / (2 (1 + nu)): K_I = E' I / 2, K_II = E' I / 2, K_III = mu I, each divided by the swept area. For a straight
 front kappa = 0 and the second integral vanishes.
 """
@@ -60,6 +68,7 @@ _OVERLAP = 1e-2         # K_I below -_OVERLAP max|K| on the front is marked as o
 _LAYERS = 1.0           # r_in must reach this many times the size of the elements at the front
 _CURVED = 1.0           # factor of the curvature terms; tests inject 0
 _END_FACES = 1.0        # factor of the end-face integral of the interaction integral; tests inject 0
+_HELD = 1e-10           # a face holds a displacement component that varies less than this part of the largest one
 _PROJECT = True         # project q onto the end faces; tests inject False
 
 
@@ -74,11 +83,11 @@ class CrackFrontResult(ResultSurface):
     ``front_nodes`` (P,) are vertex numbers of the mesh, ordered along each front; ``front_index`` (P,) numbers the
     separate fronts and ``arc_length`` (P,) starts at 0 on each. ``extension_direction`` (P, 3) is e1.
     ``energy_release_rate`` is (K_I^2 + K_II^2) (1 - nu^2) / E + K_III^2 (1 + nu) / E, beside the domain integral's
-    ``j_integral``. ``front_end`` (P,) marks nodes where a front meets another face: the singularity there is not
-    that of the auxiliary fields, so K at a free surface is only indicative. ``faces_overlap`` (R, P) marks
-    K_I < 0 beyond 1 % of the front's largest |K|. ``front_element_size`` (P,) is the largest distance from the
-    front of a vertex of the tetrahedra that touch the front's node. ``loads_checked`` is False when neither
-    ``traction`` nor ``body_force_density`` was given.
+    ``j_integral``. ``front_end`` (P,) marks nodes where a front meets another face. At a free surface the singularity
+    is not that of the auxiliary fields, so K is only indicative; on a symmetry plane K is that of the whole body.
+    ``faces_overlap`` (R, P) marks K_I < 0 beyond 1 % of the front's largest |K|. ``front_element_size`` (P,) is the
+    largest distance from the front of a vertex of the tetrahedra that touch the front's node. ``loads_checked`` is
+    False when neither ``traction`` nor ``body_force_density`` was given.
     """
     UNITS = MappingProxyType({
         "front_nodes": "1", "front_index": "1", "position": "m", "arc_length": "m", "extension_direction": "1",
@@ -479,6 +488,23 @@ def _end_planes(front, other, nodes, size):
     return planes
 
 
+def _mirror_modes(field, vertices, plane, tangent):
+    """1 for the modes (K_I, K_II, K_III) that are even about an end face which is a symmetry or antisymmetry plane
+    normal to the front, 0 for the odd ones; None for any other face."""
+    if abs(plane @ tangent) < 0.99:
+        return None
+    u = field.u[vertices]
+    across = u @ plane
+    along = u - across[:, None] * plane
+    limit = _HELD * np.abs(field.u).max()
+    held = np.ptp(across) <= limit, np.ptp(along, axis=0).max() <= limit
+    if held == (True, False):
+        return np.array([1.0, 1.0, 0.0])
+    if held == (False, True):
+        return np.array([0.0, 0.0, 1.0])
+    return None
+
+
 def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_ratio, integration_annulus_radii,
                           body_force_density=None, traction=None) -> CrackFrontResult:
     """J, K_I, K_II and K_III at every vertex of the crack front, for each (r_in, r_out) of
@@ -488,7 +514,7 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
     planar slit: ``crack_faces`` names its (upper, lower) exterior face tags, whose vertices are distinct except on
     the front. youngs_modulus (Pa) and poisson_ratio are the material inside r_out; the result's stress there must
     be that material times its strain. body_force_density and traction are the solve's own arguments, if given: a
-    body force, or a traction on a crack face that reaches inside r_out, is refused; when neither is given
+    body force, or a traction on a face that reaches inside r_out, is refused; when neither is given
     ``loads_checked`` is False.
 
     The tube of radius r_out may meet only the crack faces and the flat faces at which the front ends, and r_in must
@@ -575,11 +601,13 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
                 at = np.unique(reached[on])
                 if _PROJECT:
                     field_q[at] -= (field_q[at] @ plane)[:, None] * plane
+            mirrors = [_mirror_modes(field, np.unique(faces), plane, front.tangent[end])
+                       for (plane, faces, _), end in zip(end_faces, (0, -1))]
             if not allowed.all():
                 raise ValueError(f"{label}: r_out reaches an exterior face that is neither a crack face nor the face "
                                  "at which the front ends")
             if traction is not None:
-                _check_traction(traction, crack_faces, (upper, lower), alpha, label)
+                _check_traction(traction, linear.tagged_faces, alpha, label)
             inside = np.flatnonzero((alpha[linear.tets] > 0).any(axis=1))
             field.check_material(inside)
             for k in range(count):
@@ -596,12 +624,14 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
                 interaction = sum(_interaction(field, tets[pick], q_tet[pick], dq[pick], rule, front.points[k], frame,
                                                front.curvature[k], nu)
                                   for pick, rule in ((~close, _FAR_RULE), (close, _NEAR_RULE)))
-                for plane, faces, owners in end_faces:
+                end = 0 if k == 0 else 1 if k == count - 1 else None
+                mirror = None if front.closed or end is None else mirrors[end]
+                for plane, faces, owners in end_faces if mirror is None else ():
                     pick = np.any(q[faces] != 0, axis=(1, 2))
                     if pick.any():
                         interaction = interaction - _END_FACES * _end_face_part(
                             field, faces[pick], owners[pick], q, plane, front.points[k], frame, front.curvature[k], nu)
-                values[row, start + k, 1:] = interaction / swept
+                values[row, start + k, 1:] = interaction / swept * (1.0 if mirror is None else mirror)
         start += count
     effective = e / (1 - nu * nu)
     j_value = values[:, :, 0]
@@ -619,13 +649,11 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
         body_force_density is not None or traction is not None)
 
 
-def _check_traction(traction, tags, faces, alpha, label):
+def _check_traction(traction, tagged, alpha, label):
     if not isinstance(traction, Mapping):
         raise ValueError("traction must map exterior face tags to Cartesian vectors")
-    for tag, triangles in zip(tags, faces):
-        value = traction.get(tag)
-        if value is None:
-            continue
+    for tag, value in traction.items():
+        triangles = tagged.get(tag, np.zeros((0, 3), dtype=int))
         if (alpha[triangles] > 0).any() and (callable(value) or np.any(np.asarray(value, dtype=float) != 0)):
-            raise ValueError(f"{label}: traction {tag!r} acts on a crack face inside r_out (J needs traction-free "
-                             "faces)")
+            raise ValueError(f"{label}: traction {tag!r} acts on a crack face or an end face inside r_out (J needs "
+                             "faces without a load)")
