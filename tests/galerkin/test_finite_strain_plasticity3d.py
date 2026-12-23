@@ -16,8 +16,9 @@ import pytest
 import finite_strain_plasticity3d_references as ref
 import test_plasticity3d as sphere_cases
 from galerkin import _elasticity3d
+from galerkin._finite_strain_j2 import point_update
 from galerkin.finite_strain_plasticity3d import (
-    FiniteStrainJ2Plasticity3DResult, FiniteStrainPlasticityConvergenceError, _FiniteBody, _point_update,
+    FiniteStrainJ2Plasticity3DResult, FiniteStrainPlasticityConvergenceError, _FiniteBody,
     solve_finite_strain_j2_plasticity_3d)
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.plasticity3d import _Newton, solve_j2_plasticity_3d
@@ -162,8 +163,8 @@ def test_f3a_superposed_rotation_at_the_material_point():
         cp, ep = _random_state(rng), np.array([0.02 * k])
         q = _rotation(rng.standard_normal(3), rng.uniform(0, 2 * np.pi))
         hardening = H if k % 2 else 0.0
-        base = _point_update((f - np.eye(3))[None], (cp - np.eye(3))[None], ep, LAM, MU, SY, hardening, tangent=False)
-        turned = _point_update((q @ f - np.eye(3))[None], (cp - np.eye(3))[None], ep, LAM, MU, SY, hardening,
+        base = point_update((f - np.eye(3))[None], (cp - np.eye(3))[None], ep, LAM, MU, SY, hardening, tangent=False)
+        turned = point_update((q @ f - np.eye(3))[None], (cp - np.eye(3))[None], ep, LAM, MU, SY, hardening,
                                tangent=False)
         worst = max(worst, rel(turned[1][0], q @ base[1][0] @ q.T), rel(turned[3][0], base[3][0]),
                     abs(turned[4][0] - base[4][0]) / max(base[4][0], 1e-30), rel(turned[2][0], q @ base[2][0] @ q.T))
@@ -308,7 +309,7 @@ def _tangent_states():
 def test_f5a_material_tangent_against_central_differences():
     worst = 0.0
     for f, cp, ep, hardening, plastic in _tangent_states():
-        out = _point_update((f - np.eye(3))[None], (cp - np.eye(3))[None], np.array([ep]), LAM, MU, SY, hardening,
+        out = point_update((f - np.eye(3))[None], (cp - np.eye(3))[None], np.array([ep]), LAM, MU, SY, hardening,
                             tangent=True)
         assert bool(out[5][0]) == plastic
         tangent = out[6][0][0]
@@ -318,9 +319,9 @@ def test_f5a_material_tangent_against_central_differences():
             for n in range(3):
                 d = np.zeros((3, 3))
                 d[m, n] = h
-                plus = _point_update((f + d - np.eye(3))[None], (cp - np.eye(3))[None], np.array([ep]), LAM, MU, SY,
+                plus = point_update((f + d - np.eye(3))[None], (cp - np.eye(3))[None], np.array([ep]), LAM, MU, SY,
                                     hardening, tangent=False)
-                minus = _point_update((f - d - np.eye(3))[None], (cp - np.eye(3))[None], np.array([ep]), LAM, MU, SY,
+                minus = point_update((f - d - np.eye(3))[None], (cp - np.eye(3))[None], np.array([ep]), LAM, MU, SY,
                                      hardening, tangent=False)
                 numeric[:, :, m, n] = (plus[0][0] - minus[0][0]) / (2 * h)
         worst = max(worst, rel(tangent, numeric))

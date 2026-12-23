@@ -25,13 +25,14 @@ import numpy as np
 from scipy import sparse
 
 from . import _elasticity3d
+from ._finite_strain_j2 import jacobian_excess
+from ._finite_strain_j2 import point_update as _implicit_point_update
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 from .core.checks import optional_nonnegative_scalar, real_array, refuse_live
 from .hyperelasticity3d import (MooneyRivlin, NeoHookean, Ogden, mooney_rivlin_stress, neo_hookean_stress,
                                 ogden_stress)
 from . import _explicit_plasticity as _xp
-from . import finite_strain_plasticity3d as _fs
 from ._explicit_plasticity import J2Plasticity, LinearHardening, TabularHardening, VoceHardening
 from .mesh3d import Mesh3D
 
@@ -676,7 +677,7 @@ class _PlasticBody(_Body):
     def internal(self, u, keep=True):
         """(N, 3) internal force and the elastic energy (J) of the return from the committed state."""
         h = self._gradient(u)
-        bad = np.flatnonzero(~(_xp._jacobian_excess(h) > -1.0))
+        bad = np.flatnonzero(~(jacobian_excess(h) > -1.0))
         if bad.size:
             raise _Inverted(int(bad[0]))
         tau, deviation, ep, j_excess, w_dev, _ = _xp.point_update(h, self.deviation, self.ep, self.shear, self.flow)
@@ -704,7 +705,7 @@ class _PlasticBody(_Body):
 
     def pressure(self, u):
         """The Cauchy mean stress (Pa, tension positive) per element at u: K ln J / J, or the mean nodal value."""
-        j = 1.0 + _xp._jacobian_excess(self._gradient(u))
+        j = 1.0 + jacobian_excess(self._gradient(u))
         return self._volumetric(j)[2]
 
     def snapshot(self):
@@ -719,10 +720,10 @@ class _PlasticBody(_Body):
         the trial return without yielding, the volumetric part from p_bar and the mean nodal U'' (section 3)."""
         h = self._gradient(u)[part]
         mu = self.shear[part]
-        j = 1.0 + _xp._jacobian_excess(h)
-        _, _, p_bar, second = self._volumetric(1.0 + _xp._jacobian_excess(self._gradient(u)))
+        j = 1.0 + jacobian_excess(h)
+        _, _, p_bar, second = self._volumetric(1.0 + jacobian_excess(self._gradient(u)))
         p_bar, second = p_bar[part], second[part]
-        a = _fs._point_update(h, self.deviation[part], self.ep[part], -2.0*mu/3.0, mu, np.inf, 0.0,
+        a = _implicit_point_update(h, self.deviation[part], self.ep[part], -2.0*mu/3.0, mu, np.inf, 0.0,
                               tangent=True)[6][0]
         f_inv_t = np.swapaxes(np.linalg.inv(_EYE + h), 1, 2)
         first = (second*j + p_bar)*j
@@ -735,7 +736,7 @@ class _PlasticBody(_Body):
 
     def stable_step(self, u, extra=0.0):
         h = self._gradient(u)
-        j = 1.0 + _xp._jacobian_excess(h)
+        j = 1.0 + jacobian_excess(h)
         bad = np.flatnonzero(~(j > 0))
         if bad.size:
             raise _Inverted(int(bad[0]))
