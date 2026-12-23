@@ -92,3 +92,22 @@ def test_nonzero_or_fully_prescribed_supports():
     fixed[0, 0] = 1.
     with pytest.raises(ValueError, match="zero prescribed displacement"):
         solve_structural_modes_3d(mesh, **kw)
+
+
+@pytest.mark.parametrize("exponent", [-30, -20, -10, 10])
+def test_the_size_of_the_part_does_not_change_the_modes(exponent):
+    """The same cantilever 2^exponent times as large (1 nm to 1 km): the same f L and shapes (registered 1e-9).
+
+    In s^2, 1 / omega^2 of a 1 um part is below the absolute floor of ARPACK's convergence test: the solve stopped too
+    early and was refused with "structural eigenpair residual exceeds 1e-6"."""
+    def modes(size):
+        mesh = box_mesh(size, .1 * size, .13 * size, 16, 2, 2)
+        result = solve_structural_modes_3d(mesh, youngs_modulus=200e9, poisson_ratio=.3, mass_density=7800.,
+                                           prescribed_displacement=clamp(mesh.boundary["x0"]), mode_count=10)
+        return result.frequency * size, result.mass_normalized_displacement * size**1.5
+
+    size = 2.0**exponent
+    (f, u), (g, v) = modes(1.0), modes(size)
+    assert np.max(np.abs(g / f - 1)) <= 1e-9
+    for a, b in zip(u, v):
+        assert min(np.abs(a - b).max(), np.abs(a + b).max()) <= 1e-9 * np.abs(a).max()
