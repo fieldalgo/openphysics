@@ -84,6 +84,11 @@ refine only there, put the interior in a feature of its own and give the remaini
 the force, its moment about the origin, the friction force on both walls, the flow through each boundary, the liquid balance, the pressure range and the ruptured share of the area; for a journal the `bearing` block;
 for a squeezed film the stiffness and damping. `validity` holds the numbers behind the engine's warnings, and `film_warnings` every warning of the run.
 
+**The force of a liquid film counts from zero on your pressure scale**, and so do the moment, the bearing's load and its Sommerfeld number. Written as gauge pressures they are what the shaft or the pad carries. Written as absolute pressures they include
+the atmosphere on the area of the film; one bearing that did not close the full circle gave 94.9 N in gauge and 96.5 N in absolute pressures. Use gauge pressures for loads. A gas film counts its force from `absolute_pressure`.
+
+Where two boundaries with different pressures meet, the corner takes the pressure of the boundary written first.
+
 With `"reynolds"` the balance does not close: that condition creates liquid in the ruptured zone. With `"veijola"` there is no friction force.
 
 ## Cost
