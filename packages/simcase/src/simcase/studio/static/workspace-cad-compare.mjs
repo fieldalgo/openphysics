@@ -105,7 +105,7 @@ export function mountCompare(host,records,r,state,{word,render=()=>{},title=''})
   const show=()=>{
    const k=sel.value,surface=k?differenceSurface(a,r,k):null,m=maps.find(x=>x.key===k),mapName=m?word(m.en,m.ko):k;
    const lo=surface?.temperature_min,hi=surface?.temperature_max;
-   return drawCentreMap({kind:'compare',key:ckey,map:k,title:`${title} − ${word(`run ${n}`,`결과 ${n}`)} · ${mapName}`,word,render,viewers:state.viewers,surface,mapName,
+   return drawCentreMap({kind:'compare',key:ckey,map:k,title:`${title} − ${word(`run ${n}`,`결과 ${n}`)} · ${mapName}`,word,render,records:[a,r],viewers:state.viewers,surface,mapName,
     legend:surface?{en:`Blue ${g(lo.value)} ${lo.unit} (lower here) — Red ${g(hi.value)} ${hi.unit} (higher here)`,ko:`파랑 ${g(lo.value)} ${lo.unit}(여기가 낮음) — 빨강 ${g(hi.value)} ${hi.unit}(여기가 높음)`}:null,
     classes:{canvas:'cad-compare-canvas',view:'cad-compare-map',legend:'cad-compare-legend'},aria:word('Difference of the two runs','두 실행의 차이')});
   };
