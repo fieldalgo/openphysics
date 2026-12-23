@@ -231,6 +231,9 @@ def _format_03(args, raw: bytes) -> int:
     result = resolve_text(raw)
     doc = result.document()
     found = list(result.diagnostics)
+    if args.cmd == "validate" and doc is not None:
+        from .geometry_engine3d import mesher_missing
+        found += mesher_missing(doc)                    # run refuses it; here it is only a warning
     code = exit_code(found, getattr(args, "strict", False))
     if args.cmd == "validate":
         if args.json:

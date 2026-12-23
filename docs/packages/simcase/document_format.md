@@ -228,6 +228,7 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 | `W-GEOMETRY-SCALE` | the estimate is below 10; or `length_unit` `m`, every shape number a whole number and a diagonal above 10 m (millimetres written as metres); or, with a vacuum wavelength, a smallest feature outside 1e-3..1e3 wavelengths or a domain above 1e4 |
 | `W-CAVITY-SCALE` | cavity size × target frequency / c outside 0.1..100 |
 | `W-DEPTH-RATIO` | depth over the in-plane diagonal outside 1e-6..1e6 |
+| `W-MESHER-MISSING` | `simcase validate` only: a `3d` component is not one `layers` stack, so it needs meshloom, and meshloom is not installed; `run` would refuse it. The exit code stays 0 (3 under `--strict`, as for any warning). For a plain box the message gives the `layers` feature that needs no meshloom |
 | `W-CELSIUS-AS-KELVIN` | an absolute temperature written in K or mK below 150 K while another one is at least 250 K |
 | `E-TEMPERATURE-NONPOSITIVE` | a transient 3D result with a solved temperature at or below 0 K, refused at `physics.<name>` before it is returned; the message gives the lowest value, its time and its node position (a temperature that is not finite is refused first, with `E-CONTRACT`) |
 
