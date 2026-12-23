@@ -1027,9 +1027,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-DEFAULT-AXES of the 3D solids (an orthotropic region without material axes): 84 until then.
     # W-STEP-UNBOUNDED of the moisture documents (no maximum time step): 85 until then.
     # W-FILTER-RADIUS of the topology kinds (a filter that reaches almost no neighbour): 86 until then.
-    assert len(codes) == 199
+    # W-ACTUATION-EARLY-INSTABILITY, W-ACTUATION-ABOVE-LIMIT and W-ACTUATION-NEAR-LIMIT of simcase's
+    # em.electrostatic_actuation2d (the voltage an actuated electrode survives): 87 until then.
+    assert len(codes) == 202
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 110
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 113
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 32
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1869,6 +1871,8 @@ PLATE_OUTPUT_ONLY = {"moment_per_width": "N", "transverse_shear_strain": "1", "e
 # Design menus amended later, each with its reason: time takes day for the study times of flow.richards2d documents
 # (the other time menus keep the design's).
 DESIGN_AMENDMENTS = {"time": TIME + ("day",)}
+# simcase's em.electrostatic_actuation2d documents: the surface displacement over the gap (a document key and a result).
+ACTUATION_MENUS = {"travel": ("1",)}
 
 
 def test_r11_every_menu_equals_the_design_table():
@@ -1952,7 +1956,8 @@ def test_r11_every_menu_equals_the_design_table():
               MHD_DUCT_OUTPUT_ONLY,
               MHD_FLOW_MENUS,
               MHD_FLOW_OUTPUT_ONLY,
-              ORTHOTROPIC_DOCUMENT_MENUS)
+              ORTHOTROPIC_DOCUMENT_MENUS,
+              ACTUATION_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2794,7 +2799,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("load_pattern_weight").places == ("document",)
     # galerkin.cohesive_zone3d adds softening_zone_element_count (result): 629 and 872 until then.
     assert units.quantity("softening_zone_element_count").places == ("result",)
-    assert len(units._ENTRIES) == 804 and len(names) == 1060
+    # simcase's em.electrostatic_actuation2d documents take maximum_travel and report travel: 628 and 871 until then.
+    assert units.quantity("maximum_travel").places == ("document", "result") and units.quantity("travel").unit == "1"
+    assert len(units._ENTRIES) == 805 and len(names) == 1062
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

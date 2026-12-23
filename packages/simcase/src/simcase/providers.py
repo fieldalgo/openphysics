@@ -353,6 +353,9 @@ _BUILTIN_MANIFEST = {
     "em.electrostatics2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("electric_potential", "electric_potential", "V", "node"),
                                       _out("electric_field", "electric_field", "V/m", "element")]},
+    # the document's own numbers come first; the only field is the displacement at the requested voltages
+    "em.electrostatic_actuation2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
+                                     "ports": [_out("displacement", "displacement", "m", "node")]},
     "em.magnetostatics2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("magnetic_vector_potential", "magnetic_vector_potential", "Wb/m", "node"),
                                       _out("magnetic_flux_density", "magnetic_flux_density", "T", "element")]},

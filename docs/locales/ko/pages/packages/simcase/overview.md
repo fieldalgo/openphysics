@@ -42,6 +42,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `electrochemistry.secondary2d` | `2d` 성분의 재료 영역에서 1차 또는 2차 전류 분포: 옴 전해질, Butler–Volmer·선형 전극과 다공성 전극; 전극마다의 전류, 전하 균형, 최대 과전압; P1 | — | [2D 전기화학](electrochemistry2d.md) |
 | `electrochemistry.tertiary2d` | 3차 분포: Nernst–Planck(전기적 중성)이나 지지 전해질 속 희박 화학종, 정상 또는 과도, 다공성 전극과 분리막; 화학종 균형; P1 | — | [2D 전기화학](electrochemistry2d.md) |
 | `em.electrostatics3d` | `3d` 구성 요소에서 정전기: 선형 유전체 안의 지정 전위 도체(바깥 면; 키 순서가 공유 절점을 정함); 도체별 전하, 저장 에너지, 선택적 맥스웰 정전 용량 행렬; P1 | `em_electrostatics3d_layered_plate`, `em_electrostatics3d_spherical_capacitor` † | [3D 정전기 문서](em_electrostatics3d.md) |
+| `em.electrostatic_actuation2d` | `2d` 구성 요소에서 접지 전극으로 당겨지는 탄성 전극: 견디는 전압, 그 한계가 풀인인지 표면 잔물결인지, 전압마다 변위·전기력·전하; P2 | `em_actuated_beam`, `em_rippling_layer` | [정전 구동 문서](em_electrostatic_actuation2d.md) |
 | `flow.stokes2d` | `2d` 또는 `axisymmetric` 구성 요소의 재료 영역에서 정상 크리핑(Stokes) 유동: 지정 속도(키 순서가 공유 모서리를 정함), 견인, 체적력; Taylor–Hood P2–P1 | `flow_channel_post`, `flow_pipe_axisymmetric` | [2D 유동 문서](flow2d.md) |
 | `flow.navier_stokes2d` | 같은 문서에 `mass_density`를 더한 정상 Navier–Stokes 유동: Stokes 유동에서 시작하는 Picard, 이어서 Newton | `flow_lid_cavity` | [2D 유동 문서](flow2d.md) |
 | `mechanics.plasticity3d` | `3d` 구성 요소 하나의 미소 변형 J2(von Mises) 소성을 하중계수 경로(부하, 제하, 반전)를 따라 풂: 재료별 항복 응력과 선형 등방·이동 경화, 지지, 지정 변위, 견인력, 게이지 압력, 체적력; P1 또는 10절점 사면체 | `plasticity_bar_cycle` | [3D J2 소성 문서](mechanics_plasticity3d.md) |
