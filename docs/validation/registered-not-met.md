@@ -2536,8 +2536,8 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
 
 - **Item** ([Validation](../packages/simcase/em_electrostatic_actuation2d.md#validation)): Check: D4, layer with g = H, 4 g wide, 8 or more element layers: usable limit over voltage maximum; Registered: 0.872 ± 0.01; Measured: 0.851 with 8 layers (1099 nodes); Verdict: **registered, not met**
-  - **Cause:** "The likely cause is a mode bound to a few surface nodes of an irregular mesh."
-  - **Next action:** "a mesh requirement for ripples, or an error estimate"
+  - **Cause:** "The critical motion on a mesh is therefore as short as its elements, where the electric field is not resolved."
+  - **Next action:** "a limit that does not rest on element-size motions"
   - **Impact:** Electrostatic actuation documents (`em.electrostatic_actuation2d`): not established: "usable limit over voltage maximum"
 
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
