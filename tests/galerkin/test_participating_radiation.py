@@ -395,10 +395,12 @@ def test_refusals():
 
 def test_warnings_name_the_thin_medium_the_coarse_mesh_and_negative_values():
     mesh = cases.rectangle(4, 4)
-    with pytest.warns(ParticipatingRadiationWarning, match="thin medium"):
+    with pytest.warns(ParticipatingRadiationWarning, match="thin medium") as caught:
         solve_radiative_transfer(mesh, **_square_arguments(absorption_coefficient=0.1))
-    with pytest.warns(ParticipatingRadiationWarning, match="boundary layers"):
+    assert [w.message.topic for w in caught] == ["thin"]
+    with pytest.warns(ParticipatingRadiationWarning, match="boundary layers") as caught:
         solve_radiative_transfer(mesh, **_square_arguments(absorption_coefficient=50.0))
+    assert [w.message.topic for w in caught] == ["layer"]
     # a hot wall under a thick cold medium: the discontinuous solution undershoots behind the front
     with pytest.warns(ParticipatingRadiationWarning, match="negative radiation at"):
         r = solve_radiative_transfer(
