@@ -168,7 +168,10 @@ def test_the_output_says_the_numbers_are_the_meshed_bodies(tmp_path):
     out = Path(r.save(tmp_path / "out"))
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
     assert "a model of part of a body" in summary["motions"]["plate"]["scope_note"]
-    assert "forces, torques and losses are those of the meshed bodies" in (out / "log.txt").read_text(encoding="utf-8")
+    log = (out / "log.txt").read_text(encoding="utf-8")
+    assert "forces, torques and losses are those of the meshed bodies" in log
+    assert "13 to 22 % low" in summary["motions"]["plate"]["normal_force_note"]
+    assert "note: the force normal to the velocity (a plate's lift) is not resolved" in log
 
 
 # ----------------------------------------------------------------------------- motion not resolved
