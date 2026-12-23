@@ -148,13 +148,14 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   thermal expansion has a scale). A solution whose exact work is zero without a thermal strain, such as a body moved
   rigidly by its supports, has no scale and is refused for its rounding. A failure raises `ValueError` with
   `balance_error`. Returns `(solution, solver_version)`: galerkin's `Elasticity3DResult`. Studio's CAD structural
-  routes solve with this (CAD document version 11).
+  routes solve with this (CAD document version 11). `preconditioner` (default `"diagonal"`) is
+  [galerkin's](../galerkin/elasticity3d.md#amg-only-where-the-diagonal-does-not-converge-diagonal_then_amg).
 - `simcase.LinearElastic3D(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None)` is one
   such elastic problem solved at several temperatures: `solve(temperature, stress_free_temperature,
   linear_expansion_coefficient, thermal_strain=None)` returns what `solve_linear_elastic3d` returns for the same
   arguments, byte for byte, with the same checks. The supports are checked and galerkin's
   `ThermoelasticOperator3D` is built at the first solve and reused, so only the temperature or the thermal strain
-  may change between solves. Studio's coupled thermo-elastic runs use it when Young's modulus has no table.
+  may change between solves. It takes `preconditioner` too, and the comparison is with the same one. Studio's coupled thermo-elastic runs use it when Young's modulus has no table.
 - `simcase.interpolate_nodal3d(source, values, target, *, outside_distance_limit)`,
   `simcase.project_density3d(source, density, target, *, outside_distance_limit)` and
   `simcase.plan_transfer3d(source, target, *, outside_distance_limit, moves="both")` move a field between two meshes of the

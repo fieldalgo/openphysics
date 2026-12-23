@@ -202,7 +202,7 @@ def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasti
     the numbers and every check, and one more solve in that library carries the derivatives
     (docs/packages/galerkin/differentiation.md). Elsewhere live values are refused (TypeError).
 
-    preconditioner: "diagonal" (the default) or "amg". Above 10,000 free unknowns, without a spring
+    preconditioner: "diagonal" (the default), "amg" or "diagonal_then_amg". Above 10,000 free unknowns, without a spring
     interface and on a body that does not reach far from its supports, the solve is conjugate gradients
     accepted by a correction, else the direct solve; "amg" preconditions those iterations with one
     smoothed-aggregation V-cycle from PyAMG with the six rigid-body modes as near-null space, instead
@@ -217,6 +217,10 @@ def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasti
     is refused with ValueError instead of being factored. The two combine:
     preconditioner="amg" with direct_fallback=False preconditions that iteration
     with AMG and still never factors.
+
+    preconditioner="diagonal_then_amg" iterates with the diagonal and, only where that iteration does not
+    converge within its cap, once more with AMG before the direct solve: a system the diagonal solves keeps
+    its bits. It needs PyAMG as "amg" does.
     """
     _elasticity3d.preconditioner_option(preconditioner)
     refuse_text("elasticity_tensor", elasticity_tensor)
