@@ -300,3 +300,25 @@ def test_one_element_on_the_elastica_is_several_percent_off_as_the_page_says(par
     tip = result.solved.displacement[-1, result.model.node_index["top"], 0] / 2.0
     assert low <= abs(tip - ELASTICA_10) / ELASTICA_10 <= high
     assert not math.isnan(tip)
+
+
+# ------------------------------------------------------------------------------------------- critical_point_displacement
+
+def test_the_record_holds_the_displacement_of_each_critical_point(tmp_path):
+    from physmat import units
+    result = _run(cases.parabolic_arch(ARCH_LONG))
+    points = result.critical_points()
+    assert len(points) >= 2
+    got = result.arrays()["critical_point_displacement"]
+    assert got.shape == (len(points), len(result.model.node_names), 3) and got.dtype == np.float64
+    for k, c in enumerate(points):
+        assert got[k].tobytes() == np.asarray(c.displacement, dtype=float).tobytes()
+    assert units.quantity("critical_point_displacement").unit == "m"
+    s = result.summary()
+    assert s["field_units"]["critical_point_displacement"] == "m"
+    assert s["field_locations"]["critical_point_displacement"] == "critical_points"
+    assert s["field_shapes"]["critical_point_displacement"] == list(got.shape)
+    with np.load(result.save(tmp_path / "out") / "fields.npz") as saved:
+        assert saved["critical_point_displacement"].tobytes() == got.tobytes()
+    none = _run(cases.column({"control": "load", "load_factors": [1.0]}))
+    assert none.arrays()["critical_point_displacement"].shape == (0, len(none.model.node_names), 3)

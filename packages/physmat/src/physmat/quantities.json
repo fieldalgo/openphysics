@@ -3618,6 +3618,18 @@
    "hint": false,
    "description": {"en": "Moment that a node applies to a member at one of its ends, in the member's own (corotational) axes.", "ko": "절점이 부재의 한 끝에 가하는 모멘트(부재 자신의 공회전 축 기준)."}
   },
+  "critical_point_displacement": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["pm", "nm", "um", "mm", "m", "in", "mil"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "hint": false,
+   "description": {"en": "Nodal displacement at a critical point (a limit point or a bifurcation) placed on a load path.", "ko": "하중 경로에서 찾은 임계점(극한점 또는 분기점)의 절점 변위."}
+  },
   "critical_point_load_factor": {
    "dimension": {},
    "unit": "1",
