@@ -2912,8 +2912,14 @@ foam layer on a rigid wall (its absorption coefficient).
   that model) and the element size. Each field's label lists the reader's units, and the check route answers each
   edit at its row; a field left as it is keeps the document's own text, so Apply without an edit changes nothing. A
   warning acknowledged in the document (`accept` on a porous region or on `absorption`) is listed with its reason.
-  [Perforated plates](acoustics_perforated_plates.md) are shown, not edited: one read-only row per plate lists its
-  values, the run uses them as written and Apply keeps them.
+- **Perforated plates and screens.** One row per [plate](acoustics_perforated_plates.md) and per
+  [screen](acoustic_screens.md), its values in one line. **Add a plate or a screen** asks what, then where, then only what
+  that thing needs. The places are the boundaries between two regions with nothing on them yet; the page names the chosen
+  one in the geometry's `selections` when it has no name, the only thing it writes into the geometry. It draws nothing:
+  without two regions there is no place, and the form says so. A plate's form follows its choices (the open share or the
+  hole spacing; computed edges or given factors; whether it touches an absorber, asked only beside one). Nothing is
+  chosen for you, and beside each field stand the values it can have. **Remove…** opens a line that says what goes, with
+  the button that does it; the boundary keeps its name. There is no undo.
 - **The frequencies.** The slider steps through them ("f = 500 Hz (frequency 2 of 4)"); the colour range is over all
   frequencies by default, or at this one. When the fields of every frequency do not fit in the record, they are kept at
   evenly spaced frequencies ("fields kept at n of m frequencies"); the slider still steps through every frequency, and

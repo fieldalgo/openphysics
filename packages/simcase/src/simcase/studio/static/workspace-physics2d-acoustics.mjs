@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // 2D physics, the acoustics adapter (server side physics2d_acoustics.py): acoustics.thermoviscous2d with the boundary
 // layers as a wall condition (wall_model "boundary_layer"), with or without porous absorbers, time-harmonic, one solve
-// per frequency. Its setters change values only (regions and boundaries are edited in the document) and refuse in
-// named words before the document changes. Each field names the quantity the kind's reader reads at its path; its
+// per frequency. Its setters change values, and add and remove perforated plates and screens at a boundary between two
+// regions, which they name in the geometry's selections; regions are drawn in the document. They refuse in named words
+// before the document changes. Each field names the quantity the kind's reader reads at its path; its
 // label lists that quantity's menu from GET /api/quantities, and the reader decides the rest (the check route's refusal
 // is shown at the row), so the page refuses nothing the reader accepts and offers only the reader's units. A field left
 // as it is keeps the document's own text: Apply without an edit changes nothing. A resolved document opens read-only
@@ -32,7 +33,20 @@ export const STRINGS=Object.freeze({
   porosity:'Porosity',airflow_resistivity:'Airflow resistivity',tortuosity:'Tortuosity',viscous_characteristic_length:'Viscous characteristic length',
   thermal_characteristic_length:'Thermal characteristic length',static_thermal_permeability:'Static thermal permeability',frame_mass_density:'Frame mass density',
   material:'material {name}',mesh:'Element size',accepted:'acknowledged in the document: {codes}',
-  plate:'Perforated plate',plate_read_only:'Perforated plates are shown here, not edited: the document\'s values run as written and Apply keeps them.'}),
+  plate:'Perforated plate',hole_diameter:'Hole diameter',plate_thickness:'Plate thickness',share_by:'Openness given by',by_share:'the open share',by_spacing:'the hole spacing',
+  open_area_ratio:'Open share of the area',hole_spacing:'Hole spacing, centre to centre',hole_pattern:'Hole pattern',square:'square',triangular:'triangular',
+  hole_ends:'Hole edges',computed_sharp_edges:'sharp and clean (computed)',given_factors:'by measured or published factors',
+  end_resistance_factor:'End resistance factor',end_mass_factor:'End mass factor (blank: the literature\'s)',
+  porous_contact:'Does it touch the absorber?',touches:'yes, it touches',gap:'no, a gap of about a hole or more',
+  plate_level:'The solve is linear: the hole velocity grows with the drive. A run at 1 Pa says nothing about a loud duct; compare the velocity with its limit at the real level.',
+  open_text:'{share} open',spacing_text:'holes {spacing} apart, {pattern}',touch_text:'touches the absorber',
+  screen:'Screen',screen_impedance:'Flow resistance (blank: airtight)',surface_mass_density:'Mass per area (blank: held still)',
+  screen_kinds:'Flow resistance alone: a screen held still. Both: a limp cloth that the sound also moves. Mass alone: an airtight film.',
+  held_still:'held still',limp_cloth:'limp cloth',airtight_film:'airtight film',
+  add_layer:'Add a plate or a screen',what:'What',choose:'choose',place:'Where',between:'between {a} and {b}',
+  no_place:'No free boundary between two regions. A plate or a screen lies between two regions of the gas or on an absorber: split the region in the document first.',
+  lies:'Lies {where}.',remove:'Remove',remove_layer:'Removes {name} from the model. Its boundary keeps the name {name} in the geometry. There is no undo.',
+  above:'above {v}',at_least:'at least {v}',at_most:'at most {v}',below:'below {v}',usual:'usually {a} to {b}{unit}'}),
  ko:Object.freeze({title:'경계층 손실이 있는 음향',kind:'음향(경계층 손실)',
   wall_model:'벽 모델',boundary_layer:'경계층을 벽 조건으로',resolved_read_only:'이 문서는 경계층을 풀어 냅니다(wall_model "resolved"). 화면은 읽기 전용으로 보이며, Python과 명령줄에서 실행합니다.',
   gas:'기체',temperature:'주변 온도',frequency:'주파수',frequency_values:'주파수(쉼표로 나눈 목록)',unit:'단위',
@@ -47,7 +61,20 @@ export const STRINGS=Object.freeze({
   porosity:'공극률',airflow_resistivity:'흐름 저항률',tortuosity:'굴곡도',viscous_characteristic_length:'점성 특성 길이',
   thermal_characteristic_length:'열 특성 길이',static_thermal_permeability:'정적 열 투과도',frame_mass_density:'골격 밀도',
   material:'재료 {name}',mesh:'요소 크기',accepted:'문서에서 확인함: {codes}',
-  plate:'타공판',plate_read_only:'타공판은 여기서 보이기만 하고 고치지 않습니다. 문서의 값 그대로 실행되고, 적용해도 그대로 남습니다.'}),
+  plate:'타공판',hole_diameter:'구멍 지름',plate_thickness:'판 두께',share_by:'열린 정도를 주는 값',by_share:'열린 면적 비율',by_spacing:'구멍 간격',
+  open_area_ratio:'열린 면적 비율',hole_spacing:'구멍 간격(중심에서 중심)',hole_pattern:'구멍 배열',square:'정사각형',triangular:'삼각형',
+  hole_ends:'구멍 가장자리',computed_sharp_edges:'날카롭고 깨끗함(계산값)',given_factors:'측정하거나 발표된 계수로',
+  end_resistance_factor:'끝 저항 계수',end_mass_factor:'끝 질량 계수(비우면 문헌값)',
+  porous_contact:'흡음재에 닿습니까?',touches:'예, 닿습니다',gap:'아니요, 구멍 크기 이상 떨어져 있습니다',
+  plate_level:'풀이는 선형이므로 구멍 속 속도는 구동에 비례합니다. 1 Pa로 돌린 결과는 시끄러운 덕트에 대해 말해 주지 않습니다. 실제 음압에서의 속도를 한계와 비교하세요.',
+  open_text:'열린 비율 {share}',spacing_text:'구멍 간격 {spacing}, {pattern}',touch_text:'흡음재에 닿음',
+  screen:'스크린',screen_impedance:'흐름 저항(비우면 공기가 통하지 않음)',surface_mass_density:'면적당 질량(비우면 움직이지 않음)',
+  screen_kinds:'흐름 저항만: 고정된 스크린. 둘 다: 소리가 함께 움직이는 늘어진 천. 질량만: 공기가 통하지 않는 막.',
+  held_still:'고정됨',limp_cloth:'늘어진 천',airtight_film:'공기가 통하지 않는 막',
+  add_layer:'판이나 스크린 더하기',what:'종류',choose:'선택',place:'자리',between:'{a}와 {b} 사이',
+  no_place:'두 영역 사이에 빈 경계가 없습니다. 판이나 스크린은 기체의 두 영역 사이나 흡음재 위에 놓입니다. 먼저 문서에서 영역을 나누세요.',
+  lies:'자리: {where}.',remove:'지우기',remove_layer:'모델에서 {name}을(를) 지웁니다. 그 경계는 형상에서 {name}이라는 이름을 유지합니다. 되돌릴 수 없습니다.',
+  above:'{v} 초과',at_least:'{v} 이상',at_most:'{v} 이하',below:'{v} 미만',usual:'보통 {a}–{b}{unit}'}),
 });
 export const W=STRINGS.en;
 const words=(key,vars={})=>String(W[key]??key).replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
@@ -115,13 +142,19 @@ export function rows(doc){
  for(const [region,p] of Object.entries(e.porous_regions??{})){const m=regionMaterial(doc,region);
   const params=(POROUS[p.model]??[]).map(([k,kind,optional])=>({path:[k],root:['materials',m],label:W[k],quantity:k,...(kind?{kind}:{}),...(optional?{optional:true}:{})}));
   add(`porous.${region}`,`${W.porous}: ${region}`,`${W[p.model]??p.model}, ${words('material',{name:m})}`,params);}
- for(const [name,p] of Object.entries(e.perforated_plates??{}))   // read-only: no fields, no form
-  add(`plate.${name}`,`${W.plate}: ${name}`,plateText(p),[]);
+ for(const [name,p] of Object.entries(e.perforated_plates??{}))add(`plate.${name}`,`${W.plate}: ${name}`,plateText(p),[]);
+ for(const [name,s] of Object.entries(e.acoustic_screens??{}))add(`screen.${name}`,`${W.screen}: ${name}`,screenText(s),[]);
+ add('add_layer',W.add_layer,'',[]);
  add('mesh',W.mesh,shown(doc.mesh?.element_size),[{path:['mesh','element_size'],root:[],label:W.mesh,quantity:'element_size'}]);
  return out;
 }
-/** A perforated plate's row text: its holes, its thickness, its open area. */
-const plateText=p=>`⌀ ${shown(p.hole_diameter)}, t ${shown(p.plate_thickness)}, ${shown(p.open_area_ratio)} open`;
+/** A perforated plate's row text: its holes, its thickness, how open it is, whether an absorber touches it. */
+const plateText=p=>[`⌀ ${shown(textOf(p.hole_diameter))}`,`t ${shown(textOf(p.plate_thickness))}`,
+ p.hole_spacing===undefined?words('open_text',{share:shown(textOf(p.open_area_ratio))}):words('spacing_text',{spacing:shown(textOf(p.hole_spacing)),pattern:W[p.hole_pattern]??p.hole_pattern}),
+ ...(p.porous_contact===true?[W.touch_text]:[])].join(', ');
+const SCREEN=['specific_acoustic_impedance','surface_mass_density'];
+const screenKind=s=>s.surface_mass_density===undefined?W.held_still:s.specific_acoustic_impedance===undefined?W.airtight_film:W.limp_cloth;
+const screenText=s=>[...SCREEN.filter(k=>s[k]!==undefined).map(k=>shown(textOf(s[k]))),screenKind(s)].join(', ');
 export const treeRows=(doc,refusal=null)=>rows(doc).map(([key,label,text])=>[key,label,text+(refusal?.path&&rowOfPath(doc,refusal.path)===key&&key!=='type'?' ⚠':'')]);
 const rowFields=(doc,key)=>(rows(doc).find(r=>r[0]===key)??fail(`No row ${key}.`))[3];
 const holder=(out,f)=>{const {e}=entryOf(out);if(!f.root)return e;let h=out;for(const k of f.root){if(!isObject(h[k]))h[k]={};h=h[k];}return h;};
@@ -196,6 +229,79 @@ export function setPorousModel(doc,region,model,gas){const out=copy(doc),{e}=ent
  p.model=model;p.gas=g;return out;}
 export const setType=(doc,type)=>{if(type!==TYPE)fail(`The acoustics type is ${TYPE}.`);return copy(doc);};
 
+// -- perforated plates and screens
+/** The values a quantity can have, or its usual ones, from the registry: "above 0", "at least 1", "usually 1000 to 1e7 Pa". */
+export function rangeText(name){
+ const q=MENUS?.[name],d=q?.domain,usual=q?.band?.range??q?.band?.abs_range;if(!q)return '';
+ const unit=q.unit==='1'?'':` ${q.unit}`,v=x=>`${Number(x)}${Number(x)===0?'':unit}`;
+ if(usual)return words('usual',{a:Number(usual[0]),b:Number(usual[1])>=1e5?Number(usual[1]).toExponential().replace('+',''):Number(usual[1]),unit});
+ if(!d)return '';
+ return [d.min_exclusive!==undefined&&words('above',{v:v(d.min_exclusive)}),d.min!==undefined&&words('at_least',{v:v(d.min)}),
+  d.max!==undefined&&words('at_most',{v:v(d.max)}),d.max_exclusive!==undefined&&words('below',{v:v(d.max_exclusive)})].filter(Boolean).join(', ');
+}
+const porousOf=e=>Object.keys(e.porous_regions??{});
+/** The two regions beside the boundary selection `name`: as the geometry writes them, or as the server found them. */
+const pairOf=(doc,name,layout)=>component(doc).selections?.[name]?.boundary?.between??layout?.places?.find(p=>p.selection===name)?.between??null;
+const pairText=pair=>words('between',{a:pair[0],b:pair[1]});
+const placeText=p=>p.between?`${pairText(p.between)}${p.selection?` (${p.selection})`:''}`:p.selection;
+/** The server's places that are free for a plate or a screen: nothing on them, and no moving frame beside them. */
+export const freePlaces=(doc,layout)=>{const {e}=entryOf(doc);return (layout?.places??[]).filter(p=>!p.held&&!(p.between??[]).some(r=>e.porous_regions?.[r]?.frame==='moving'));};
+/** A name for a new thing: its kind, then a number, not a name the geometry or the entry uses. */
+function freshName(doc,stem){
+ const {e}=entryOf(doc),c=component(doc),used=new Set(['left','right','top','bottom','axis','outer','background',...Object.keys(c.selections??{}),...(c.features??[]).map(f=>f.name),
+  ...Object.values(c.boundary_tags??{}),...Object.keys(c.boundary_tags??{}),...boundariesOf(e)]);
+ let name=stem;for(let n=2;used.has(name);n++)name=`${stem}_${n}`;return name;
+}
+/** The selection of a place ({between, selection} as JSON): its own name, or a new one written into the geometry. */
+function takePlace(out,raw,stem){
+ if(!raw)fail('Choose where it lies.');
+ const p=JSON.parse(raw);if(p.selection)return p.selection;
+ const name=freshName(out,stem),c=component(out);(c.selections??=({}))[name]={boundary:{between:p.between}};return name;
+}
+/** A quantity of an entry from a form: unchanged text keeps the document's own, blank removes an optional one. */
+function putField(h,key,raw,what,{bare=false,optional=false}={}){
+ if(same(raw,h[key]))return;
+ if(String(raw??'').trim()===''&&optional){delete h[key];return;}
+ put(h,[key],bare?number(raw,what):quantity(raw,key,what));
+}
+const choice=(raw,list,what)=>list.includes(raw)?raw:fail(`Choose ${what}.`);
+/** A plate's values from its form. A choice drops what belongs to the other choice; `touching`: an absorber lies beside it. */
+function fillPlate(p,v,touching){
+ putField(p,'hole_diameter',v.hole_diameter,'the hole diameter');
+ putField(p,'plate_thickness',v.plate_thickness,'the plate thickness');
+ if(choice(v.share_by,['open_area_ratio','hole_spacing'],'how the openness is given')==='open_area_ratio'){delete p.hole_spacing;delete p.hole_pattern;putField(p,'open_area_ratio',v.open_area_ratio,'the open share',{bare:true});}
+ else{delete p.open_area_ratio;putField(p,'hole_spacing',v.hole_spacing,'the hole spacing');p.hole_pattern=choice(v.hole_pattern,['square','triangular'],'the hole pattern');}
+ p.hole_ends=choice(v.hole_ends,['computed_sharp_edges','given_factors'],'the hole edges');
+ if(p.hole_ends==='given_factors'){putField(p,'end_resistance_factor',v.end_resistance_factor,'the end resistance factor',{bare:true});
+  putField(p,'end_mass_factor',v.end_mass_factor,'the end mass factor',{bare:true,optional:true});}
+ else{delete p.end_resistance_factor;delete p.end_mass_factor;}
+ if(touching)p.porous_contact=choice(v.porous_contact,['true','false'],'whether the plate touches the absorber')==='true';else delete p.porous_contact;
+}
+function fillScreen(s,v){
+ if(SCREEN.every(k=>String(v[k]??'').trim()===''))fail('Give the flow resistance, the mass per area, or both.');
+ putField(s,'specific_acoustic_impedance',v.specific_acoustic_impedance,'the flow resistance',{optional:true});
+ putField(s,'surface_mass_density',v.surface_mass_density,'the mass per area',{optional:true});
+}
+const touches=(e,pair)=>(pair??[]).some(r=>porousOf(e).includes(r));
+export function setPlate(doc,name,v,pair=null){
+ const out=copy(doc),{e}=entryOf(out),p=e.perforated_plates?.[name];if(!p)fail(`No perforated plate ${name}.`);
+ const at=pairOf(out,name,null)??pair;
+ fillPlate(p,v,at?touches(e,at):'porous_contact' in p);return out;}
+export function setScreen(doc,name,v){const out=copy(doc),s=entryOf(out).e.acoustic_screens?.[name];if(!s)fail(`No screen ${name}.`);fillScreen(s,v);return out;}
+/** Add what the form names at the place it names; the form left as it opens changes nothing. */
+export function addLayer(doc,v){
+ if(!v.what)return copy(doc);
+ const out=copy(doc),{e}=entryOf(out);
+ if(v.what==='plate'){const pair=v.place?JSON.parse(v.place).between:null,p={};fillPlate(p,v,touches(e,pair));(e.perforated_plates??=({}))[takePlace(out,v.place,'plate')]=p;}
+ else if(v.what==='screen'){const s={};fillScreen(s,v);(e.acoustic_screens??=({}))[takePlace(out,v.place,'screen')]=s;}
+ else fail('Choose what to add.');
+ return out;
+}
+/** Take a plate or a screen out of the entry; its boundary selection stays in the geometry. */
+export function removeLayer(doc,key,name){
+ const out=copy(doc),{e}=entryOf(out);if(!['perforated_plates','acoustic_screens'].includes(key)||!e[key]?.[name])fail(`No ${name} in ${key}.`);
+ delete e[key][name];if(!Object.keys(e[key]).length)delete e[key];return out;}
+
 /** The tree row a document path names. */
 export function rowOfPath(doc,path){
  const parts=String(path??'').split('.').map(x=>x.replace(/\[.*$/,''));
@@ -213,13 +319,14 @@ export function rowOfPath(doc,path){
   if(key==='absorption')return 'absorption';
   if(key==='porous_regions'&&tag&&have(`porous.${tag}`))return `porous.${tag}`;
   if(key==='perforated_plates'&&tag&&have(`plate.${tag}`))return `plate.${tag}`;
+  if(key==='acoustic_screens'&&tag&&have(`screen.${tag}`))return `screen.${tag}`;
  }
  return 'type';
 }
 
 const labelOf=(h,f)=>`${f.label}${f.kind!=='number'&&menuOf(f.quantity)?` (${menuOf(f.quantity).join(', ')})`:''}`;
 const options=(h,list,value)=>list.map(([v,t])=>`<option value="${h.esc(v)}"${v===value?' selected':''}>${h.esc(t)}</option>`).join('');
-/** The settings of a tree row: HTML from the shell's helpers ({esc, input, select, form, refusedAt}). */
+/** The settings of a tree row: HTML from the shell's helpers ({esc, input, select, form, more, when, refusedAt, layout}). */
 export function settingsOf(doc,selection,h){
  const {e}=entryOf(doc);
  if(selection==='type')return e.wall_model==='boundary_layer'?`<p class="note">${h.esc(W.wall_model)}: ${h.esc(W.boundary_layer)}</p>`:`<p class="note" data-ac-resolved>${h.esc(W.resolved_read_only)}</p>`;
@@ -235,14 +342,47 @@ export function settingsOf(doc,selection,h){
  if(selection==='walls')return h.form('data-ac-walls',W.walls,h.input('walls',W.walls_list,(e.slip_walls??[]).join(', ')))+h.refusedAt('walls');
  if(selection==='transmission')return h.form('data-ac-transmission',W.transmission,h.input('from',W.from,e.transmission?.from??'')+h.input('to',W.to,e.transmission?.to??''))+h.refusedAt('transmission');
  if(selection==='absorption')return h.form('data-ac-absorption',W.absorption,h.input('at',W.at,e.absorption?.at??''))+acceptedNote(e.absorption,h)+h.refusedAt('absorption');
- if(selection.startsWith('plate.')){const p=e.perforated_plates?.[selection.slice(6)];if(!p)return '';
-  return `<p class="note" data-ac-plate>${h.esc(W.plate_read_only)}</p><ul class="note">${Object.entries(p).map(([k,v])=>`<li>${h.esc(k)}: ${h.esc(shown(v))}</li>`).join('')}</ul>`+acceptedNote(p,h)+h.refusedAt(selection);}
+ if(selection==='add_layer')return addForm(doc,h);
+ if(selection.startsWith('plate.')){const name=selection.slice(6),p=e.perforated_plates?.[name];if(!p)return '';const pair=pairOf(doc,name,h.layout?.());
+  return liesNote(pair,h)+h.form(`data-ac-plate="${h.esc(name)}"${pair?` data-ac-pair="${h.esc(JSON.stringify(pair))}"`:''}`,`${W.plate}: ${name}`,plateFields(p,h,{contact:pair?touches(e,pair)&&{}:'porous_contact' in p&&{}}))+
+   `<p class="note">${h.esc(W.plate_level)}</p>`+acceptedNote(p,h)+h.refusedAt(selection)+removeHtml('perforated_plates',name,h);}
+ if(selection.startsWith('screen.')){const name=selection.slice(7),s=e.acoustic_screens?.[name];if(!s)return '';
+  return liesNote(pairOf(doc,name,h.layout?.()),h)+h.form(`data-ac-screen="${h.esc(name)}"`,`${W.screen}: ${name}`,screenFields(s,h))+acceptedNote(s,h)+h.refusedAt(selection)+removeHtml('acoustic_screens',name,h);}
  const row=rows(doc).find(r=>r[0]===selection);if(!row)return '';
  let html='';
  if(selection.startsWith('porous.')){const region=selection.slice(7),p=e.porous_regions[region];
   html+=h.form(`data-ac-porous="${h.esc(region)}"`,`${W.porous}: ${region}`,h.select('model',W.model,MODELS.map(m=>[m,W[m]]),p.model)+h.input('gas',W.porous_gas,p.gas??''))+acceptedNote(p,h);}
  if(row[3].length)html+=h.form(`data-ac-row="${h.esc(selection)}"`,row[1],row[3].map(f=>h.input(f.label,labelOf(h,f),textOf(getAt(holder(copy(doc),f),f.path))??'')).join(''));
  return html+h.refusedAt(selection);
+}
+const liesNote=(pair,h)=>pair?`<p class="note">${h.esc(words('lies',{where:pairText(pair)}))}</p>`:'';
+/** Remove, behind one line that says what goes. A button, not a form: Apply never removes. */
+const removeHtml=(key,name,h)=>h.more(`${W.remove}…`,`<p class="note">${h.esc(words('remove_layer',{name}))}</p><button type="button" data-ac-remove="${h.esc(key)}" data-ac-name="${h.esc(name)}">${h.esc(`${W.remove} ${name}`)}</button>`);
+const quantityInput=(h,key,label,value)=>h.input(key,labelOf(h,{label,quantity:key}),textOf(value)??'','',rangeText(key));
+const bareInput=(h,key,value)=>h.input(key,W[key],textOf(value)??'','',rangeText(key));
+const choose=list=>[['',`— ${W.choose} —`],...list.map(k=>[k,W[k]])];
+/** A plate's fields; `contact`: null or false where no absorber can touch it, else the choices it needs ({} for always). */
+function plateFields(p,h,{contact=null}={}){
+ const now={share_by:p.hole_spacing===undefined?'open_area_ratio':'hole_spacing',hole_ends:p.hole_ends??''};
+ return quantityInput(h,'hole_diameter',W.hole_diameter,p.hole_diameter)+quantityInput(h,'plate_thickness',W.plate_thickness,p.plate_thickness)+
+  h.select('share_by',W.share_by,[['open_area_ratio',W.by_share],['hole_spacing',W.by_spacing]],now.share_by)+
+  h.when({share_by:['open_area_ratio']},now,()=>bareInput(h,'open_area_ratio',p.open_area_ratio))+
+  h.when({share_by:['hole_spacing']},now,()=>quantityInput(h,'hole_spacing',W.hole_spacing,p.hole_spacing)+h.select('hole_pattern',W.hole_pattern,choose(['square','triangular']),p.hole_pattern??''))+
+  h.select('hole_ends',W.hole_ends,choose(['computed_sharp_edges','given_factors']),now.hole_ends)+
+  h.when({hole_ends:['given_factors']},now,()=>bareInput(h,'end_resistance_factor',p.end_resistance_factor)+bareInput(h,'end_mass_factor',p.end_mass_factor))+
+  (contact?h.when(contact,{},()=>h.select('porous_contact',W.porous_contact,[['',`— ${W.choose} —`],['true',W.touches],['false',W.gap]],p.porous_contact===undefined?'':String(p.porous_contact))):'');
+}
+const screenFields=(s,h)=>h.input('specific_acoustic_impedance',labelOf(h,{label:W.screen_impedance,quantity:'specific_acoustic_impedance'}),textOf(s.specific_acoustic_impedance)??'','',words('above',{v:0}))+
+ quantityInput(h,'surface_mass_density',W.surface_mass_density,s.surface_mass_density)+`<p class="note">${h.esc(W.screen_kinds)}</p>`;
+/** The one form that adds a plate or a screen: what, where, then only the fields of that thing. */
+function addForm(doc,h){
+ const {e}=entryOf(doc),free=freePlaces(doc,h.layout?.()),value=p=>JSON.stringify({between:p.between,selection:p.selection});
+ if(!free.length)return `<p class="note" data-ac-no-place>${h.esc(W.no_place)}</p>`+h.refusedAt('add_layer');
+ const now={what:''},onAbsorber=free.filter(p=>touches(e,p.between)).map(value);
+ return h.form('data-ac-add-layer',W.add_layer,h.select('what',W.what,choose(['plate','screen']),'')+
+  h.when({what:['plate','screen']},now,()=>h.select('place',W.place,[['',`— ${W.choose} —`],...free.map(p=>[value(p),placeText(p)])],''))+
+  h.when({what:['plate']},now,()=>plateFields({},h,{contact:onAbsorber.length?{place:onAbsorber}:null}))+
+  h.when({what:['screen']},now,()=>screenFields({},h)))+h.refusedAt('add_layer');
 }
 const acceptedNote=(o,h)=>o?.accept&&Object.keys(o.accept).length?`<p class="note" data-ac-accepted>${h.esc(words('accepted',{codes:Object.entries(o.accept).map(([c,r])=>`${c} (${r})`).join('; ')}))}</p>`:'';
 /** Bind the settings forms: edit(fn, announce) applies a setter (its refusal is shown, the document unchanged). */
@@ -255,6 +395,10 @@ export function bindSettingsOf(host,edit){
  on('[data-ac-walls]',(x,f,d)=>setSlipWalls(x,d.get('walls')));
  on('[data-ac-transmission]',(x,f,d)=>setTransmission(x,d.get('from'),d.get('to')));
  on('[data-ac-absorption]',(x,f,d)=>setAbsorption(x,d.get('at')));
+ on('[data-ac-plate]',(x,f,d)=>setPlate(x,f.dataset.acPlate,Object.fromEntries([...d.entries()]),f.dataset.acPair?JSON.parse(f.dataset.acPair):null));
+ on('[data-ac-screen]',(x,f,d)=>setScreen(x,f.dataset.acScreen,Object.fromEntries([...d.entries()])));
+ on('[data-ac-add-layer]',(x,f,d)=>addLayer(x,Object.fromEntries([...d.entries()])));
+ host.querySelectorAll('[data-ac-remove]').forEach(b=>b.onclick=()=>edit(x=>removeLayer(x,b.dataset.acRemove,b.dataset.acName)));
  on('[data-ac-porous]',(x,f,d)=>setPorousModel(x,f.dataset.acPorous,d.get('model'),d.get('gas')));
 }
 export const checkLines=()=>[];
