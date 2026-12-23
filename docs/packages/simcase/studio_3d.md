@@ -1037,7 +1037,8 @@ limits are those of [3D explicit dynamics](mechanics_explicit3d.md).
   exactly when the kind raises them, each with its acknowledgement when `accept` gives one. In a contact run the
   energy warning adds the kind's sentence: lower `contact_step_limit` to 0.35 or 0.25. The contact warnings
   `W-CONTACT-SPHERE-SIZE`, `W-CONTACT-RESOLUTION` and `W-CONTACT-STEP` are shown on the run page and on the row their
-  path names: a contact's row, or the step row for `contact_penalty_factor`. A line says that the absence of these
+  path names: a contact's row, or the step row for `contact_penalty_factor`. A sphere below twice the median face edge
+  shows `W-CONTACT-SPHERE-SIZE` only; one between that and twice the largest edge shows `W-CONTACT-RESOLUTION` only. A line says that the absence of these
   warnings is not accuracy: they check the energy balance, the penetration and how finely the contact is resolved in
   space and time only.
 - **A run that stops.** `E-SOLVE-STOPPED` (an inverted element) is an error that keeps nothing; its banner gives

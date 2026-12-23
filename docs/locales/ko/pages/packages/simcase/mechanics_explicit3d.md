@@ -171,6 +171,8 @@ result.save("out/impact")                          # summary.json, fields.npz, h
 
 - **`W-CONTACT-RESOLUTION`**(`physics.<e>.contact.<c>.rigid_sphere.radius`): 엔진이 구를 면의 *가장 긴* 변의 두 배와
   견주는 검사. `W-CONTACT-SPHERE-SIZE`가 이미 이름 붙인 구는 그 경고만 받으므로, 작은 구마다 한 번만 이름이 붙습니다.
+  사용자가 보는 경고는 이렇습니다. 반지름이 면 변 중앙값의 두 배보다 작은 구는 `W-CONTACT-SPHERE-SIZE`만, 중앙값의
+  두 배와 가장 긴 변의 두 배 사이인 구는 `W-CONTACT-RESOLUTION`만 받습니다.
 - **`W-CONTACT-STEP`**: 계수가 기본값보다 훨씬 클 때(100 초과, 상한이 시간 간격을 그 제곱근쯤으로 줄임)
   `physics.<e>.contact_penalty_factor`에. 강체 면이 한 걸음에 그 면의 가장 짧은 변보다 멀리 움직여 힘 없이 절점을
   지나칠 수 있을 때도 `physics.<e>.contact.<c>.displacement`에 냅니다.
