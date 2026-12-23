@@ -861,3 +861,28 @@ def test_a_jump_drops_the_order_and_a_restart_recovers_it():
     orders = np.log2(np.array(through[:-1]) / through[1:]), np.log2(np.array(restarted[:-1]) / restarted[1:])
     print(f"jump: through {through}, orders {orders[0]}; restarted {restarted}, orders {orders[1]}")
     assert np.all(orders[0] <= 1.3) and np.all(orders[1] >= 1.8)
+
+
+# ------------------------------------------------------------------------------------------------- initial= checks
+
+def test_an_initial_result_of_other_fluid_regions_is_refused():
+    # two halves of one 4 x 4 square, "low" and "high", have the same counts of nodes and dofs: a result with the
+    # fluid "low" passed as initial= to a run with the fluid "high" was accepted, its velocity put on other nodes
+    from galerkin.buoyant_flow import solve_buoyant_flow
+    from galerkin.mesh import Mesh, rectangle_mesh
+    m = rectangle_mesh(1.0, 1.0, 4, 4)
+    regions = (m.nodes[m.triangles][:, :, 1].mean(axis=1) > 0.5).astype(int)
+    mesh = Mesh(m.nodes, m.triangles, m.boundary, m.boundary_edges, regions, ["low", "high"])
+    common = dict(mass_density=1.0, dynamic_viscosity=1.0, thermal_conductivity=1.0, volumetric_heat_capacity=1.0,
+                  isobaric_expansion_coefficient=1e-3, reference_temperature=0.5,
+                  gravitational_acceleration=(0.0, -10.0), prescribed_temperature={"left": 1.0, "right": 0.0})
+    low = solve_transient_buoyant_flow(mesh, fluid_regions="low", time=np.linspace(0.0, 0.02, 3),
+                                       initial_temperature=0.5, **common)
+    steady = solve_buoyant_flow(mesh, fluid_regions="low", **common)
+    for initial, start in ((low, 0.02), (steady, 0.0)):
+        with pytest.raises(ValueError, match=r"fluid regions \['low'\].*not of \['high'\]"):
+            solve_transient_buoyant_flow(mesh, fluid_regions="high", time=np.linspace(start, start + 0.02, 3),
+                                         initial=initial, **common)
+    again = solve_transient_buoyant_flow(mesh, fluid_regions="low", time=np.linspace(0.02, 0.04, 3), initial=low,
+                                         **common)
+    assert again.time[0] == 0.02
