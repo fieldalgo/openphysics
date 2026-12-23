@@ -459,6 +459,26 @@ def test_gw_a_flux_pulse_inside_a_noise_window_behaves_as_without_the_noise():
                 assert abs(result.balance["A"]["accumulation"] / (width * amplitude) - 1) <= 1e-2
 
 
+def test_gw_the_floor_stop_of_a_unit_flux_pulse_goes_away_when_the_jump_is_declared(width=2.0):
+    """The way out of GW (b)'s stop, stated on the page: with the switching times as breakpoint_times the unit flux
+    pulse is added to 1e-12 (1.2e-13 measured over all 36 runs); a 0.1 s ramp instead of the jump, without
+    breakpoints, finishes too (6.4e-7 at most). The first position, where the undeclared jump stops at the floor."""
+    for a in POSITIONS[:1]:
+        with pytest.raises(st.SpeciesTransportConvergenceError, match="breakpoint_times"):
+            gw_run("flux", lambda t: 1.0 if a <= t <= a + width else 0.0, lambda t: 0.0)
+        base = dict(species=[SPECIES], initial_concentration={"A": 0.0}, time=[0.0, 100.0])
+        declared = st.solve_species_transport(rectangle_mesh(1.0, 1.0, 4, 4), inward_species_flux={"left": {
+            "A": lambda q, t: np.full(q.shape[:-1], 1.0 if a <= t <= a + width else 0.0)}},
+            breakpoint_times=[a, a + width], **base)
+        assert abs(declared.balance["A"]["accumulation"] / width - 1) <= 1e-12
+
+        def ramp(t):
+            return float(np.clip((t - a) / 0.1, 0, 1) - np.clip((t - a - width) / 0.1, 0, 1))
+        ramped = st.solve_species_transport(rectangle_mesh(1.0, 1.0, 4, 4), inward_species_flux={
+            "left": {"A": lambda q, t: np.full(q.shape[:-1], ramp(t))}}, **base)
+        assert abs(ramped.balance["A"]["accumulation"] / width - 1) <= 1e-6
+
+
 def scaled(amplitude):
     """Rounding noise scaled to ``amplitude``: values 0, +-amplitude/2, +-amplitude."""
     return lambda t: amplitude * ROUNDING(t) / 2.220446049250313e-16
