@@ -1590,7 +1590,10 @@ def record(run_id, model, study, built, solved, solid, meshes=None):
     """The run's record. ``meshes`` (``mesh_run``'s, several meshes, cad_document_v15.md section 10) adds
     ``meshes`` after ``mesh``, each other mesh's entry with its ``field`` and ``surface`` (from the child's
     ``meshes``), and ``transfers`` after ``versions``."""
-    surface = _record_surface(solved["surface"], solid, built["key"])
+    from .cad_structure import listed_solid
+    # cad_document_v16.md section 18.5: a study listing its bodies has their surface only, its regions those bodies
+    surface = _record_surface(solved["surface"], listed_solid(solid, study.get("bodies"))
+                              if study["kind"] in STRUCTURAL_KINDS else solid, built["key"])
     settings = _settings(built)
     adapter = STRUCTURAL_ADAPTER_VERSION if study["kind"] in STRUCTURAL_KINDS else ANALYSIS_ADAPTER_VERSION
     if solved["surface"].get("split"):
