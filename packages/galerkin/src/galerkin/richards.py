@@ -26,6 +26,8 @@ from .core.checks import finite_scalar, readonly_copy
 from .core.materials import is_per_region, region_index
 from .mesh import Mesh
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from ._rounding_floor import FACTOR as _FLOOR_FACTOR
+from ._shared_edges import refuse_dropped, refuse_shared_edges
 
 __all__ = ["ExponentialGardner", "RichardsConvergenceError", "RichardsResult", "SteadyRichardsResult",
            "VanGenuchtenMualem", "solve_richards", "solve_steady_richards"]
@@ -234,7 +236,14 @@ class RichardsResult(ResultSurface):
     mass_balance_residual (S+1,), (dW - dt x net inflow) of each step over the largest |dW| + dt x sum of |tag rate|
     of the run; mass_balance_step_residual (S+1,), the same over the step's own sum; iterations, substeps and
     seepage_passes (S+1,) int; seepage_active {tag: (S+1, n) bool} at seepage_nodes {tag: (n,)};
-    max_flux_tag_head {tag: (S+1,) m}, the largest head on each inward-flux tag (a ponding indicator).
+    max_flux_tag_head {tag: (S+1,) m}, the largest head on each inward-flux tag; infiltration_head {tag: (S+1,) m},
+    the largest head on the tag's edges that face upwards (n . (-g_hat) > 0) and take an infiltration (> 0) at that
+    step, NaN at index 0 and at steps without one (the infiltration warning of 14.9); front_resolution, the largest
+    range of an element's nodal theta over theta_s - theta_r of its soil, over elements and steps (14.4); warnings,
+    plain sentences: infiltration above 10 x head_tolerance (the flux is still forced in, so the head there is not
+    physical) and front_resolution above 0.5. The outward rate of a flux tag at index n is its mean over the step
+    (14.2). At a node shared by a seepage tag and a prescribed-head tag, the head tag takes the node's whole reaction:
+    the split between the two is mesh dependent and only their total is accurate (14.3).
     """
     time: np.ndarray
     pressure_head: np.ndarray
@@ -252,6 +261,9 @@ class RichardsResult(ResultSurface):
     seepage_active: Mapping
     seepage_nodes: Mapping
     max_flux_tag_head: Mapping
+    infiltration_head: Mapping
+    front_resolution: float
+    warnings: tuple
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -260,7 +272,7 @@ class RichardsResult(ResultSurface):
                               "darcy_flux": "m/s", "outward_flow_rate_per_depth": "m^2/s",
                               "cumulative_inflow_per_depth": "m^2", "stored_water_per_depth": "m^2",
                               "mass_balance_residual": "1", "mass_balance_step_residual": "1",
-                              "max_flux_tag_head": "m"})
+                              "max_flux_tag_head": "m", "infiltration_head": "m", "front_resolution": "1"})
 
 
 @dataclass(frozen=True)
@@ -269,7 +281,8 @@ class SteadyRichardsResult(ResultSurface):
 
     The fields of RichardsResult without the time axis (no inflows, balances or substeps), with
     balance_residual = (sum of the tag rates) / (sum of their absolute values) and iterations, the Newton
-    iterations of all continuation steps and seepage passes.
+    iterations of all continuation steps and seepage passes; infiltration_head is a float per tag (NaN without an
+    upward-facing infiltrating edge), and warnings follow the rules of RichardsResult.
     """
     pressure_head: np.ndarray
     water_content: np.ndarray
@@ -283,13 +296,17 @@ class SteadyRichardsResult(ResultSurface):
     seepage_active: Mapping
     seepage_nodes: Mapping
     max_flux_tag_head: Mapping
+    infiltration_head: Mapping
+    front_resolution: float
+    warnings: tuple
 
     coordinate_system = "cartesian"
     BASIS = "planar"
     PER_DEPTH_KIND = "flow rates and stored water"
     UNITS = MappingProxyType({"pressure_head": "m", "water_content": "1", "saturation": "1", "darcy_flux": "m/s",
                               "outward_flow_rate_per_depth": "m^2/s", "stored_water_per_depth": "m^2",
-                              "balance_residual": "1", "max_flux_tag_head": "m"})
+                              "balance_residual": "1", "max_flux_tag_head": "m", "infiltration_head": "m",
+                              "front_resolution": "1"})
 
 
 # -- inputs ------------------------------------------------------------------------------------------------------
@@ -318,6 +335,51 @@ def _sampler(value, name, kinds, transient):
         inner = pc.sampler(value, name, (), kinds, False)
         return lambda points, normals, t: inner(points, normals, None)
     return pc.sampler(value, name, (), kinds, False)
+
+
+#: 3-point Gauss-Legendre in time on [0, 1] (exact for polynomials of degree 5 or less): the flux step mean of a
+#: callback without an exact integral (amendment 2, 14.2)
+_GAUSS_TIME = ((0.5 - math.sqrt(0.15), 5.0 / 18.0), (0.5, 8.0 / 18.0), (0.5 + math.sqrt(0.15), 5.0 / 18.0))
+#: the infiltration warning: a head above PONDING_FACTOR x head_tolerance (14.4, 14.9)
+PONDING_FACTOR = 10.0
+#: the front warning: front_resolution above this (14.4; registered, not tuned)
+FRONT_RESOLUTION_LIMIT = 0.5
+
+
+def _flux_mean(value, transient):
+    """mean(points, normals, t) -> (Q,): the inward flux of a step, ``t`` its (t0, t1) or None when steady.
+
+    Transient, the mean over the step (1/dt) int q dt (amendment 2, 14.2): exact through the flux object's
+    ``integral(points, outward_normals, t0, t1)`` when it has one; else, for a callback (points, normals, t), by
+    3-point Gauss-Legendre in time on the step. A constant or a callback (points, normals) does not depend on t and
+    is taken as it is."""
+    name = "inward_volumetric_flux"
+    integral = getattr(value, "integral", None)
+    if transient and callable(integral):
+        pc.numpy_only(value, name, _MODULE)
+
+        def exact(points, normals, t):
+            t0, t1 = t
+            raw = integral(readonly_copy(points), readonly_copy(normals), float(t0), float(t1))
+            pc.numpy_only(raw, name, _MODULE)
+            a = np.asarray(raw)
+            if a.dtype.kind not in "iuf" or a.shape != (len(points),) or not np.all(np.isfinite(a)):
+                raise ValueError(f"an {name} integral must return a finite ({len(points)},) array")
+            return a.astype(float) / (float(t1) - float(t0))
+        return exact
+    fn = _sampler(value, name, "boundary", transient)
+    timed = transient and callable(value) and _required_positionals(value) == 3
+    if not timed:
+        return lambda points, normals, t: fn(points, normals, None)
+
+    def gauss(points, normals, t):
+        t0, t1 = t
+        dt = t1 - t0
+        out = 0.0
+        for x, w in _GAUSS_TIME:
+            out = out + w * fn(points, normals, t0 + x * dt)
+        return out
+    return gauss
 
 
 def _mapping(value, name):
@@ -441,6 +503,16 @@ class _Problem:
                     raise ValueError(f"tag {tag!r} is under both {kinds[tag]} and {kind}; a tag takes one kind")
                 kinds[tag] = kind
                 boundary.edges(tag, kind)
+        # amendment 2, 14.5: two tags that hold one edge would add up there (a load given twice), and a flux on an edge of
+        # a prescribed head would have no effect; a tag under two condition names is refused above
+        edges_of = boundary.tags.__getitem__
+        heads, fluxes, drains, seeps = tuple(prescribed), tuple(flux), tuple(drainage), tuple(seepage)
+        refuse_shared_edges(edges_of, "inward_volumetric_flux", fluxes, [("free_drainage", drains),
+                                                                         ("seepage_face", seeps)])
+        refuse_dropped(edges_of, "inward_volumetric_flux", fluxes, "prescribed_pressure_head", heads)
+        refuse_shared_edges(edges_of, "free_drainage", drains, [("seepage_face", seeps),
+                                                                ("prescribed_pressure_head", heads)])
+        refuse_shared_edges(edges_of, "seepage_face", seeps, [("prescribed_pressure_head", heads)])
         self.head_rows = pc.Rows()
         for tag, value in prescribed.items():
             fn = _sampler(value, "prescribed_pressure_head", "value", transient)
@@ -450,7 +522,7 @@ class _Problem:
         self.fluxes = {}
         shapes = pc.edge_shapes(1)
         for tag, value in flux.items():
-            fn = _sampler(value, "inward_volumetric_flux", "boundary", transient)
+            fn = _flux_mean(value, transient)
             points, weights, normals, dofs = boundary.edge_rule(tag, "inward_volumetric_flux")
             nodes = np.unique(dofs[:, :2])
             self.fluxes[tag] = (fn, points, weights, normals, dofs[:, :2], shapes, nodes)
@@ -542,14 +614,29 @@ class _Problem:
         return self.scatter(local) / dt
 
     def flux_load(self, t):
+        """(N,) load and {tag: inflow rate} of the step ``t`` = (t0, t1) (the step means of 14.2), or None (steady).
+        Each tag's (E,) edge inflows are kept in ``edge_inflow`` for the infiltration warning."""
         load = np.zeros(self.N)
         given = {}
+        self.edge_inflow = {}
         for tag, (fn, points, weights, normals, dofs, shapes, _) in self.fluxes.items():
             E, G = weights.shape
             q = fn(points.reshape(-1, 2), np.repeat(normals, G, axis=0), t).reshape(E, G)
             np.add.at(load, dofs, np.einsum("eg,eg,gi->ei", q, weights, shapes))
             given[tag] = float(np.sum(q * weights))
+            self.edge_inflow[tag] = np.sum(q * weights, axis=1)
         return load, given
+
+    def infiltration_heads(self, h):
+        """{tag: largest head} at the nodes of the inward-flux edges that face upwards (n . (-g_hat) > 0) and take
+        an infiltration (> 0) in the last flux load; a tag without such an edge is left out (14.9)."""
+        out = {}
+        for tag, (_fn, _points, _weights, normals, dofs, _shapes, _nodes) in self.fluxes.items():
+            up = -(normals[:, 0] * self.g[0] + normals[:, 1] * self.g[1]) > 0
+            wet = up & (self.edge_inflow[tag] > 0)
+            if np.any(wet):
+                out[tag] = float(np.max(h[np.unique(dofs[wet])]))
+        return out
 
     def drainage_terms(self, K, dK, h):
         """(N,) outward drainage, {tag: rate}, and the (rows, cols, values) of its Jacobian."""
@@ -567,14 +654,24 @@ class _Problem:
             vals += [gl * 2 * da / 6.0, gl * db / 6.0, gl * da / 6.0, gl * 2 * db / 6.0]
         return out, rates, (np.concatenate(vals) if vals else None)
 
+    def absolute(self, h, W, Ke, dt):
+        """(N,) the absolute size of each row's terms: dt x (sum_e |K_e k_ij^e| |h_j| + |g_i|) + m_i |W_i| (the
+        stopping floor of amendment 2, 14.1); without dt and the storage for a steady solve."""
+        conduction = self.scatter(np.abs(Ke)[:, None] * np.einsum("tij,tj->ti", np.abs(self.stiff),
+                                                                    np.abs(h[self.tris])))
+        gravity = np.abs(self.scatter(Ke[:, None] * self.gload))
+        if dt is None:
+            return conduction + gravity
+        return dt * (conduction + gravity) + self.scatter(self.area[:, None] / 3.0 * np.abs(W))
+
     def residual(self, h, W_old, dt, load, newton=False, fixed=None):
-        """(R, storage rate, drainage rates, sum of |element flux terms|, W, matrix): the full residual (N,) and,
-        with ``fixed`` (an (N,) bool mask), the Picard or Newton matrix with those rows and columns made identity."""
+        """(R, storage rate, drainage rates, W, matrix, absolute): the full residual (N,) and, with ``fixed`` (an (N,)
+        bool mask), the Picard or Newton matrix with those rows and columns made identity and the rows' absolute
+        size (``absolute``)."""
         W, C, K, dK = self.local(h)
         Ke = K.mean(axis=1)
         e = np.einsum("tij,tj->ti", self.stiff, h[self.tris]) - self.gload
         R = self.scatter(Ke[:, None] * e)
-        flux_abs = float(np.sum(np.abs(Ke[:, None] * e)))
         drain, drain_rates, drain_jac = self.drainage_terms(K, dK, h) if self.drainage else (0.0, {}, None)
         R = R + drain - load
         if dt is not None:
@@ -583,7 +680,7 @@ class _Problem:
         else:
             store = None
         if fixed is None:
-            return R, store, drain_rates, flux_abs, W, None
+            return R, store, drain_rates, W, None, None
         local = Ke[:, None, None] * self.stiff
         if newton:
             local = local + e[:, :, None] * (dK[:, None, :] / 3.0)
@@ -594,7 +691,7 @@ class _Problem:
             else:
                 local = local + self.cons * (C[:, None, :] / dt)
         v = local.ravel() if drain_jac is None else np.concatenate([local.ravel(), drain_jac])
-        return R, store, drain_rates, flux_abs, W, self.matrix(v, fixed)
+        return R, store, drain_rates, W, self.matrix(v, fixed), self.absolute(h, W, Ke, dt)
 
     def rates(self, R, active, given, drain_rates):
         """{tag: outward flow rate per depth}."""
@@ -625,16 +722,24 @@ class _Stepper:
         self.head_tol, self.res_tol = head_tol, res_tol
         self.iteration_limit, self.passes = iteration_limit, passes
 
-    def scale(self, R, store, dt, active, given, drain_rates, W_sum):
+    def scale(self, R, store, dt, active, given, drain_rates):
+        """S of 12.2: |dW| + dt x sum of |tag rate| (steady: the sum of |tag rate|)."""
         rates = self.p.rates(R, active, given, drain_rates)
         exchanged = sum(abs(v) for v in rates.values())
         if dt is None:
-            return max(exchanged, 64 * _EPS * W_sum), rates
-        dW = abs(math.fsum(store)) * dt
-        return max(dW + dt * exchanged, 64 * _EPS * W_sum), rates
+            return exchanged
+        return abs(math.fsum(store)) * dt + dt * exchanged
+
+    def bound(self, R, store, dt, active, given, drain_rates, absolute, free):
+        """The residual clause's bound of amendment 2 (14.1): max(residual_tolerance x S, FACTOR x eps x A), A the
+        absolute size of the free rows' terms. The floor is the rows' own rounding, not multiplied by the
+        tolerance."""
+        S = self.scale(R, store, dt, active, given, drain_rates)
+        return max(self.res_tol * S, _FLOOR_FACTOR * _EPS * float(np.sum(absolute[free])))
 
     def iterate(self, h, W_old, dt, t, active, heads):
-        """Converged (h, R, store, active, iterations, given, drainage rates, scale) at fixed boundary data."""
+        """Converged (h, R, store, active, iterations, given, drainage rates, bound) at fixed boundary data; ``t`` is
+        the step's (t0, t1), or None when steady."""
         p = self.p
         load, given = p.flux_load(t)
         fixed = np.zeros(p.N, dtype=bool)
@@ -649,7 +754,7 @@ class _Stepper:
             return mask, p.residual(h, W_old, dt, load, newton=self.newton, fixed=mask)
 
         h[p.seep[active]] = 0.0
-        mask, (R, store, drain_rates, flux_abs, W, A) = state(h, active)
+        mask, (R, store, drain_rates, W, A, absolute) = state(h, active)
         for it in range(1, self.iteration_limit + 1):
             free = ~mask
             rhs = np.where(free, -R, 0.0)
@@ -675,30 +780,30 @@ class _Stepper:
                     active = active | rising
                     h[p.seep[rising]] = 0.0
                     switched = True
-            mask, (R, store, drain_rates, flux_abs, W, A) = state(h, active)
+            mask, (R, store, drain_rates, W, A, absolute) = state(h, active)
             if switched:
                 continue
-            floor = p.stored(W=W) if dt is not None else flux_abs
-            scale, _ = self.scale(R, store, dt, active, given, drain_rates, abs(floor))
+            bound = self.bound(R, store, dt, active, given, drain_rates, absolute, ~mask)
             factor = 1.0 if dt is None else dt
-            relative = factor * float(np.sum(np.abs(R[~mask]))) / scale if scale > 0 else 0.0
+            residual = factor * float(np.sum(np.abs(R[~mask])))
             update = float(np.max(np.abs(lam * delta)))
-            if update <= self.head_tol and relative <= self.res_tol:
-                return h, R, store, active, it, given, drain_rates, scale
+            if update <= self.head_tol and residual <= bound:
+                return h, R, store, active, it, given, drain_rates, bound
         raise _Failure(f"no convergence in {self.iteration_limit} iterations (last head update {update:.3g} m, "
-                       f"relative residual {relative:.3g})")
+                       f"residual {residual:.3g} against its bound {bound:.3g})")
 
     def solve(self, h, W_old, dt, t, active, heads):
         """The seepage passes; (h, R, store, active, iterations, passes, given, drain_rates)."""
         total = 0
         for passes in range(1, self.passes + 1):
-            h, R, store, active, its, given, drain_rates, scale = self.iterate(h, W_old, dt, t, active, heads)
+            h, R, store, active, its, given, drain_rates, bound = self.iterate(h, W_old, dt, t, active, heads)
             total += its
             if not len(self.p.seep):
                 return h, R, store, active, total, passes, given, drain_rates
-            rate_scale = scale / (1.0 if dt is None else dt)
+            # 10 x the residual clause's bound, as a rate (12.2 with the floor of 14.1)
+            rate_bound = bound / (1.0 if dt is None else dt)
             outflow = -R[self.p.seep]
-            leaving = active & (outflow < -10 * self.res_tol * rate_scale)
+            leaving = active & (outflow < -10 * rate_bound)
             if not np.any(leaving):
                 return h, R, store, active, total, passes, given, drain_rates
             active = active & ~leaving
@@ -754,23 +859,48 @@ def _refuse_text_all(**values):
 
 
 def _fields(problem, h):
-    """water_content, saturation (area-weighted over the soils at a node) and the Darcy flux."""
+    """water_content, saturation (area-weighted over the soils at a node), the Darcy flux and the front measure:
+    the largest range of an element's nodal theta over theta_s - theta_r of its soil (14.4)."""
     p = problem
     H = h[p.tris]
     theta = np.empty_like(H)
     sat = np.empty_like(H)
     K = np.empty_like(H)
+    span = np.empty(len(H))
     for soil, idx in zip(p.soils, p.groups):
         theta[idx] = _theta(soil, H[idx])
         sat[idx] = theta[idx] / soil.saturated_water_content
         K[idx] = _k_and_derivative(soil, H[idx])[0]
+        span[idx] = soil.saturated_water_content - soil.residual_water_content
     weight = p.scatter(np.repeat(p.area[:, None], 3, axis=1))
     weight = np.where(weight > 0, weight, 1.0)
     wc = p.scatter(p.area[:, None] * theta)
     sa = p.scatter(p.area[:, None] * sat)
     grad = np.einsum("tid,ti->td", p.grad, H)
     flux = -K.mean(axis=1)[:, None] * (grad - p.g[None, :])
-    return wc / weight, sa / weight, flux
+    front = float(np.max((theta.max(axis=1) - theta.min(axis=1)) / span)) if len(H) else 0.0
+    return wc / weight, sa / weight, flux, front
+
+
+def _warnings(problem, infiltration, front, head_tol):
+    """The sentences of 14.4 and 14.9: an infiltration warning per inward-flux tag whose upward-facing, infiltrating
+    edges reach a head above PONDING_FACTOR x head_tolerance, and a front warning when front_resolution exceeds
+    FRONT_RESOLUTION_LIMIT. ``infiltration``: {tag: (S+1,) or () heads, NaN where the tag takes no infiltration}."""
+    out = []
+    threshold = PONDING_FACTOR * head_tol
+    for tag in problem.fluxes:
+        heads = np.atleast_1d(np.asarray(infiltration[tag], dtype=float))
+        above = np.nonzero(np.nan_to_num(heads, nan=-np.inf) > threshold)[0]
+        if len(above):
+            out.append(f"infiltration on inward_volumetric_flux tag {tag!r}: the pressure head on its upward-facing "
+                       f"edges reaches {float(np.nanmax(heads[above])):.4g} m (above {threshold:g} m) while water is "
+                       "forced in; ponding is not modelled, so the flux is still forced in and the head there is not "
+                       "physical (it is not a ponding depth); the water that could not have entered is not estimated")
+    if front > FRONT_RESOLUTION_LIMIT:
+        out.append(f"unresolved front: front_resolution is {front:.3g} (above {FRONT_RESOLUTION_LIMIT:g}): an element "
+                   "spans more than half of a soil's water-content range, so the front is resolved by too few "
+                   "elements and the infiltration can be off by tens of percent; refine the mesh across the front")
+    return tuple(out)
 
 
 def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head, prescribed_pressure_head=None,
@@ -787,16 +917,22 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
         faces do not settle within seepage_passes passes.
     initial_pressure_head: m, a scalar, (N,) at the nodes or a callback (points) -> (N,).
     prescribed_pressure_head: {tag: m, or a callback (points[, t]) -> (Q,)}, held at the tag's nodes at the end of
-        every step. inward_volumetric_flux: {tag: m/s entering the body, or (points, outward_normals[, t])}; given
-        whatever h becomes (ponding is not modelled). free_drainage: tags where grad h . n = 0 (outflow
-        K(h) g_hat . n); seepage_face: tags whose nodes are held at h = 0 while they seep and carry no flow
-        otherwise. A tag takes one kind; untagged exterior edges carry no flow.
+        every step. inward_volumetric_flux: {tag: m/s entering the body, a callback (points, outward_normals[, t]),
+        or an object with integral(points, outward_normals, t0, t1)}; each step takes the flux's mean over the step
+        (exact through integral, else 3-point Gauss-Legendre in t for a callback of t), given whatever h becomes
+        (ponding is not modelled). free_drainage: tags where grad h . n = 0 (outflow K(h) g_hat . n); seepage_face:
+        tags whose nodes are held at h = 0 while they seep and carry no flow otherwise. A tag takes one kind, and two
+        tags may not hold one edge under flux, drainage or seepage data (nor a flux an edge of a prescribed head);
+        untagged exterior edges carry no flow.
     specific_storage: S_s in 1/m >= 0 (scalar or region table), acting where h > 0; None is 0.
     mass: "lumped" (row sums, the default) or "consistent". nonlinear_solver: "picard" (modified Picard, the
         default) or "newton" (the exact Jacobian, with backtracking).
     head_tolerance (m; None is 1e-8) and residual_tolerance: a step has converged when the largest head update is
-        at most head_tolerance and dt x the sum of |residual| over the free rows is at most residual_tolerance x
-        max(|dW| + dt x sum of |tag rate|, 64 eps x the stored water).
+        at most head_tolerance and dt x the sum of |residual| over the free rows is at most
+        max(residual_tolerance x (|dW| + dt x sum of |tag rate|), 100 eps x A), A the absolute size of the free
+        rows' terms, dt x (sum_e |K_e k_ij| |h_j| + |g_i|) + m_i |W_i| (the rows' own rounding, not multiplied by
+        the tolerance). A step that still fails after its halvings raises RichardsConvergenceError; under Picard
+        its message adds that nonlinear_solver="newton" may converge.
     element_order and time_integration are refused: P1 and backward Euler only.
     """
     _refuse_text_all(soil=soil, gravity_direction=gravity_direction, time=time,
@@ -828,24 +964,31 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
         dt = t1 - t0
         W_old = problem.local(h, need_derivatives=False)[0]
         try:
-            heads = problem.head_rows.values(t1)
-            out = stepper.solve(h, W_old, dt, t1, active, heads)
+            heads = problem.head_rows.values(t1)                 # heads at the end of the step (backward Euler)
+            out = stepper.solve(h, W_old, dt, (t0, t1), active, heads)
         except _Failure as why:
             if depth >= halvings:
+                hint = ('; nonlinear_solver="newton" may converge where modified Picard does not (the solver is not '
+                        "switched automatically)") if solver == "picard" else ""
                 raise RichardsConvergenceError(
-                    f"solve_richards: the step to t = {float(t1)!r} s failed after {depth} halvings: {why}") from why
+                    f"solve_richards: the step to t = {float(t1)!r} s failed after {depth} halvings: {why}{hint}"
+                ) from why
             mid = t0 + 0.5 * dt
             a = advance(h, t0, mid, active, depth + 1)
             b = advance(a["h"], mid, t1, a["active"], depth + 1)
             weight = (mid - t0) / dt
+            ponded = dict(a["ponded"])
+            for k, v in b["ponded"].items():
+                ponded[k] = max(v, ponded.get(k, v))
             return {"h": b["h"], "active": b["active"], "iterations": a["iterations"] + b["iterations"],
                     "substeps": a["substeps"] + b["substeps"], "passes": a["passes"] + b["passes"],
-                    "rates": {k: weight * a["rates"][k] + (1 - weight) * b["rates"][k] for k in a["rates"]}}
+                    "rates": {k: weight * a["rates"][k] + (1 - weight) * b["rates"][k] for k in a["rates"]},
+                    "ponded": ponded}
         h1, R, store, active1, its, npass, given, drain_rates = out
         return {"h": h1, "active": active1, "iterations": its, "substeps": 1, "passes": npass,
-                "rates": problem.rates(R, active1, given, drain_rates)}
+                "rates": problem.rates(R, active1, given, drain_rates), "ponded": problem.infiltration_heads(h1)}
 
-    heads, actives = [h], [active]
+    heads, actives, ponded = [h], [active], []
     tags = problem.tags
     rates = {tag: [0.0] for tag in tags}
     iterations, substeps, npasses = [0], [0], [0]
@@ -853,6 +996,7 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
     for step in range(1, len(times)):
         r = advance(heads[-1], times[step - 1], times[step], actives[-1], 0)
         heads.append(r["h"])
+        ponded.append(r["ponded"])
         actives.append(r["active"])
         for tag in tags:
             rates[tag].append(r["rates"][tag])
@@ -872,6 +1016,8 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
     step_balance = [0.0] + [d / s if s > 0 else 0.0 for d, s in zip(defects[1:], scales[1:])]
     pressure = np.array(heads)
     fields = [_fields(problem, x) for x in pressure]
+    front = max((f[3] for f in fields[1:]), default=0.0)
+    infiltration = {tag: _frozen([np.nan] + [p.get(tag, np.nan) for p in ponded]) for tag in problem.fluxes}
     cumulative = {tag: np.concatenate([[0.0], np.cumsum(-dts * np.array(rates[tag][1:]))]) for tag in tags}
     seep_active = {}
     for tag, nodes in problem.seepage_nodes.items():
@@ -888,7 +1034,8 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
         substeps=_frozen(np.array(substeps, dtype=int)), seepage_passes=_frozen(np.array(npasses, dtype=int)),
         seepage_active=MappingProxyType(seep_active),
         seepage_nodes=MappingProxyType({t: _frozen(v) for t, v in problem.seepage_nodes.items()}),
-        max_flux_tag_head=MappingProxyType(ponding))
+        max_flux_tag_head=MappingProxyType(ponding), infiltration_head=MappingProxyType(infiltration),
+        front_resolution=front, warnings=_warnings(problem, infiltration, front, head_tol))
 
 
 def _frozen(value):
@@ -908,7 +1055,8 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
     by Newton from the last. initial_pressure_head (m, scalar, (N,) or a callback (points)) is the guess; None is
     the mean of the prescribed heads at their nodes (0 without them; a guess at h >= 0 everywhere leaves Newton no
     derivative of K, so give one below 0 when only free drainage sets the level). The stopping rule is that of
-    solve_richards with the tag rates alone as its scale. A steady solve needs a prescribed_pressure_head,
+    solve_richards with the tag rates alone as its scale and A without dt and the storage (sum_e |K_e k_ij| |h_j| +
+    |g_i|). A steady solve needs a prescribed_pressure_head,
     seepage_face or free_drainage tag (free drainage fixes the level through K(h)).
     """
     _refuse_text_all(soil=soil, gravity_direction=gravity_direction, prescribed_pressure_head=prescribed_pressure_head,
@@ -955,7 +1103,9 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
     rates = problem.rates(R, active, given, drain_rates)
     terms = list(rates.values())
     absolute = sum(abs(v) for v in terms)
-    wc, sat, flux = _fields(problem, h)
+    wc, sat, flux, front = _fields(problem, h)
+    infiltration = problem.infiltration_heads(h)
+    infiltration = {tag: infiltration.get(tag, np.nan) for tag in fluxes}
     seep_active = {}
     for tag, nodes in problem.seepage_nodes.items():
         seep_active[tag] = _frozen(active[np.searchsorted(problem.seep, nodes)])
@@ -965,7 +1115,9 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
         balance_residual=float(math.fsum(terms) / absolute) if absolute > 0 else 0.0, iterations=int(total_its),
         seepage_passes=int(total_passes), seepage_active=MappingProxyType(seep_active),
         seepage_nodes=MappingProxyType({t: _frozen(v) for t, v in problem.seepage_nodes.items()}),
-        max_flux_tag_head=MappingProxyType({tag: float(np.max(h[fluxes[tag][6]])) for tag in fluxes}))
+        max_flux_tag_head=MappingProxyType({tag: float(np.max(h[fluxes[tag][6]])) for tag in fluxes}),
+        infiltration_head=MappingProxyType(infiltration), front_resolution=front,
+        warnings=_warnings(problem, infiltration, front, head_tol))
 
 
 def _scaled(fn, s):
