@@ -997,7 +997,7 @@ def summary_explicit_dynamics3d(doc) -> str:
 
 #: the kind this module registers
 KIND = register(PhysicsKind(
-    name=PHYSICS, types=frozenset({PHYSICS}), precedence=69,
+    name=PHYSICS, types=frozenset({PHYSICS}), precedence=86,
     validate=validate_explicit_dynamics3d, run=run_explicit_dynamics3d, summary=summary_explicit_dynamics3d,
     result_types=(ExplicitDynamics3DRunResult,), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for mechanics.explicit_dynamics3d",

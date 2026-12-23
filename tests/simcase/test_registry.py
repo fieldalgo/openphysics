@@ -52,15 +52,15 @@ BUILTIN = {
     "transient_flow": {"flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d"},
     "semiconductor2d": {"semiconductor.steady2d"},
     "thermal.conjugate2d": {"thermal.conjugate2d"},
+    "thermal_phase_change2d": {"thermal.phase_change2d"},
+    "species_transport2d": {"species.transport2d"},
+    "phase_field_fracture2d": {"mechanics.phase_field_fracture2d"},
     "homogenization": {"mechanics.homogenization2d", "mechanics.homogenization3d",
                        "thermal.homogenization2d", "thermal.homogenization3d"},
     "topology2d": {"mechanics.topology2d"},
     "thermoelectric3d": {"thermoelectric.steady3d", "thermoelectric.transient3d"},
     "mechanics.explicit_dynamics3d": {"mechanics.explicit_dynamics3d"},
     "mechanics_contact2d": {"mechanics.contact2d"},
-    "thermal_phase_change2d": {"thermal.phase_change2d"},
-    "species_transport2d": {"species.transport2d"},
-    "phase_field_fracture2d": {"mechanics.phase_field_fracture2d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -141,12 +141,9 @@ def test_stage_refusals_keep_their_messages():
         "em.electrostatics3d", "mechanics_nonlinear3d", "em_induction_heating3d", "piezoelectric_dynamic3d",
         "em_magnetic3d", "topology3d", "em.transient_eddy2d", "mechanics_shell", "rotating_machine2d",
         "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d", "structural_dynamics3d",
-        "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "homogenization",
-        "topology2d", "thermoelectric3d",
-        "mechanics_contact2d",
-        "mechanics.explicit_dynamics3d",
-        "thermal_phase_change2d",
-        "species_transport2d", "phase_field_fracture2d"]
+        "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "thermal_phase_change2d",
+        "species_transport2d", "phase_field_fracture2d", "homogenization", "topology2d", "thermoelectric3d",
+        "mechanics.explicit_dynamics3d", "mechanics_contact2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
