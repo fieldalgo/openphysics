@@ -676,6 +676,23 @@ try {
       && /^bar-session-\d{4}-\d{2}-\d{2}-\d{4}\.json$/.test(ms.suggested ?? ''), ms);
   }
 
+  // ---- FK: an imported face's words say its surface's kind (stage 8, the structural walk) ----
+  for (const lang of ['en', 'ko']) {
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+    await tab.setInputFiles('#step-file', new URL('../../tests/simcase/data/cad_step/box_mm.step', import.meta.url).pathname);
+    await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+    await tab.click('#cad-step-import').catch(() => {});
+    await tab.waitForSelector('#cad-face-list button[data-face]', {timeout: 120000}).catch(() => {});
+    const fk = await tab.evaluate(() => [...document.querySelectorAll('#cad-face-list button[data-face]')].map(b => [b.dataset.face, b.textContent]));
+    await tab.close();
+    const kind = lang === 'en' ? / · plane$/ : / · 평면$/, word = lang === 'en' ? /^Face \d+ · / : /^면 \d+ · /;
+    check(`FK (${lang}) a box's imported faces are named by their entity number and "plane"; their references keep their form`,
+      fk.length === 6 && fk.every(([ref, text]) => /^body\d+\/import\d+\/face\/\d+$/.test(ref) && word.test(text) && kind.test(text)), fk);
+  }
+
   // ---- CC: stage 7c contact rows, the warning before a run and Replace of a STEP file ----
   const contacts = await page.evaluate(async () => {
     const C = await import('/workspace-assets/workspace-cad-contacts.mjs');

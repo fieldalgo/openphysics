@@ -25,6 +25,19 @@ const prefixOp=id=>PREFIX_OPS.find(([prefix])=>new RegExp('^'+prefix+'\\d+$').te
  * `offset_faces`, `delete_faces` and drafts make no faces; a face they keep keeps its reference and so
  * its words. A reference of no known form is shown as it is.
  */
+/** Surface kinds of the worker's face table (protocol 4 `surface`) in words; `other` has none. */
+export const SURFACE_WORDS=Object.freeze({plane:['plane','평면'],cylinder:['cylinder','원기둥'],cone:['cone','원뿔'],sphere:['sphere','구'],
+ torus:['torus','원환'],bspline:['B-spline surface','B-스플라인 곡면']});
+/**
+ * An imported face's words with its surface's kind (stage 8, the structural walk): "Face 297 · plane". Only the
+ * words change: the reference, and the words of every other face, stay as cadFaceLabel gives them.
+ */
+export function importedFaceLabel(ref,word,doc,surface){
+ const words=cadFaceLabel(ref,word,doc),parts=String(ref).split('/');
+ const op=doc?.commands?.find?.(c=>c.id===parts[1])?.op??prefixOp(parts[1]??'');
+ if(!(parts.length===4&&parts[2]==='face'&&op==='import')||!Object.hasOwn(SURFACE_WORDS,surface))return words;
+ return words+' · '+word(...SURFACE_WORDS[surface]);
+}
 export function cadFaceLabel(ref,word,doc=null){
  const parts=String(ref).split('/'),feature=parts[1]??'';
  const op=doc?.commands?.find?.(c=>c.id===feature)?.op??prefixOp(feature);
@@ -126,7 +139,8 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{w
   if(!choices.has(f.reference))choices.set(f.reference,[]);
   choices.get(f.reference).push(f);
  }
- const label=ref=>cadFaceLabel(ref,word,doc);
+ // stage 8 (the structural walk): an imported face also says its surface's kind, from the reply's face table
+ const label=ref=>importedFaceLabel(ref,word,doc,choices.get(ref)?.[0]?.surface);
  let note='';
  const refusal=e=>e?.name==='CadRefusal'||e?.name==='CadDocumentError';
  const thermalOf=ref=>doc.conditions.find(c=>conditionCategory(c.kind)==='thermal'&&c.faces.includes(ref))??null;
