@@ -51,7 +51,7 @@ from galerkin.transient_conjugate_heat import solve_transient_conjugate_heat
 | `heat_storage_rate_per_depth`, `generated_heat_rate_per_depth`, `reaction_heat_rate_per_depth`, `outward_prescribed_heat_rate_per_depth`, `outward_convective_heat_rate_per_depth`, `advective_heat_rate_per_depth` | 단계 평균 열률, W/m: 저장, 열원, 지정 온도가 넣는 열, 밖으로 나가는 지정 열유속, 밖으로 나가는 대류, 그리고 `int rho_c u . grad T`. 마지막 것이 유동과 함께 나가는 순 엔탈피인 것은 `div u = 0`이고 `rho_c u . n`이 내부 변에서 연속일 때뿐입니다. 그렇지 않으면 정상 엔진이 보고하는 발산 항과 도약 항만큼 다르며, 이 두 항은 여기서 아직 보고하지 않습니다 |
 | `balance_closure_per_depth` | 단계마다 저장 − (생성 + 반력 − 지정 − 대류 − 이류), W/m: 풀이의 잔차 |
 | `stored_heat_per_depth`, `generated_heat_per_depth`, `reaction_heat_per_depth`, `outward_prescribed_heat_per_depth`, `outward_convective_heat_per_depth`, `advective_heat_per_depth`, `balance_closure_heat_per_depth` | 실행 전체의 합, J/m: 각 열률에 단계 크기를 곱해 더한 값 |
-| `temperature_excursion` | 초기 장과 모든 소단계 시각의 지정 온도·주위 온도가 이루는 범위를 온도가 벗어나는 가장 큰 양(K) |
+| `temperature_excursion` | 출력 시각의 온도가 초기 장과 모든 소단계 시각의 지정 온도·주위 온도가 이루는 범위를 벗어나는 가장 큰 양(K). 출력 사이의 단계는 판단하지 않습니다. 지정 온도와 다른 초기 장(급랭) 뒤의 첫 단계들은 셀의 확산 시간 몇 배 동안 Galerkin 질량 때문에 넘치며, 세분해도 없어지지 않습니다(300 K로 고정한 400 K의 물: 셀 8개에서 3.4 %, 64개에서 3.8 %; 100 s마다의 출력은 범위 안) |
 | `initial_prescribed_mismatch` | 주어진 초기 장과 `time[0]`의 지정 값 사이의 가장 큰 차이(K) |
 | `accepted_steps`, `rejected_steps`, `factorization_count` | 단계 수와 희소 LU 분해 횟수 |
 | `probe_cut_steps` | 시간 자료 탐침이 자른 적응 단계 수(`rejected_steps`에도 들어감) |

@@ -571,6 +571,25 @@ def test_a2_an_overshoot_is_reported_and_warned():
     assert r.temperature_excursion > 0.1
 
 
+def test_a2_a_quench_at_a_held_wall_is_not_an_overshoot():
+    """Review item 6 (a): water at 400 K whose left edge is held at 300 K from the start warned of an excursion of
+    3.4 % (8 cells), 3.7 % (16) and 3.8 % (32), which refining did not remove. The cause: the excursion was taken over
+    the state of every accepted step, and the first steps after an initial field that disagrees with a prescribed
+    temperature (here by 100 K) overshoot with the Galerkin mass for a few diffusion times of a cell; the adaptive
+    steps shrink with the cells, so the overshoot does not shrink with them. The output states stay in [300, 400] K.
+    The excursion is now judged on the output states: 0 at every refinement, no warning. The coarse P2 front of A2
+    still warns."""
+    for n in (8, 16, 32):
+        mesh = rectangle_mesh(0.01, 0.0025, n, 2)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", ExcursionWarning)
+            r = solve_transient_conjugate_heat(mesh, thermal_conductivity=0.6, volumetric_heat_capacity=4.18e6,
+                                               prescribed_velocity=(0.0, 0.0), prescribed_temperature={"left": 300.0},
+                                               time=np.linspace(0.0, 1000.0, 11), initial_temperature=400.0)
+        assert r.initial_prescribed_mismatch == 100.0 and r.temperature_excursion == 0.0, n
+    test_a2_an_overshoot_is_reported_and_warned()
+
+
 def test_a2_a_ramped_inlet_on_a_fine_p1_mesh_with_supg_does_not_warn():
     """Amendment 3, item 7: the same channel on a finer P1 mesh with SUPG and the inlet ramped over 10 cell transit
     times (t_ramp = 10 h / U); a consistent P1-SUPG front under an inlet step undershoots by 1.4 to 8.1 % (reviewer),
