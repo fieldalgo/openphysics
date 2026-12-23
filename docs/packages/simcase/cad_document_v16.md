@@ -178,8 +178,11 @@ the `SmBrep` class that Q14 names, as the check reports them: `SmBrep::Test #5` 
 test of another class with the same number, such as `SmSurface::Test #5`, is not one of them. Where the
 first command after the `import` that names its body is a `repair`, the import's `invalid` refusal is
 deferred and the `repair` closes the body or is refused with its own reason. No test is relaxed: the
-repaired body passes the kernel's whole check (with section 5.1's excuse, Q14, where the repair sewed), or
-the refusal is the import's own `invalid`, as without the `repair`. A solid that also fails another test
+repaired body passes the kernel's whole check outright, or the refusal is the import's own `invalid` at the
+import's path, byte for byte as without the `repair`; any other refusal of the `repair` stays the `repair`'s.
+Section 5.1's excuse (Q14) does not apply here: it excuses only a body that did not fail those tests before the
+repair, and this body did. The body handed over is the one the import's repair leaves, or the body as read
+where that repair fails in the kernel. A solid that also fails another test
 (a self-intersection, a cusp, a face of no area) is refused `invalid` on import as before. Without a
 `repair`, nothing changes, byte for byte. The listing gives such a solid, beside its five keys of this
 section (all `null`, as for a closed solid), `"hand_over": "tolerance"` and `checks`, the names of the
