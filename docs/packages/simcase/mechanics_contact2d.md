@@ -242,6 +242,8 @@ thread.
 
 ## Validation
 
+[Published problems as documents](published_problems.md) compares this page's documents with published values.
+
 Criteria were registered before the implementation (2026-12-22). Tests: `tests/simcase/test_mechanics_contact2d.py`
 (59 tests, about 4.5 minutes at one thread; L5 is marked slow).
 

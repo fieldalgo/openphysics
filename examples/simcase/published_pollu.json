@@ -1,0 +1,342 @@
+{
+  "openphysics": "0.3",
+  "name": "POLLU: twenty species of an air pollution model",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "cell": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": null,
+        "domain": {
+          "xmin": 0,
+          "xmax": 1,
+          "ymin": 0,
+          "ymax": 1
+        },
+        "background": {
+          "material": "solution"
+        },
+        "features": []
+      }
+    }
+  },
+  "materials": {
+    "solution": {
+      "source": "a well-mixed cell"
+    }
+  },
+  "physics": {
+    "kinetics": {
+      "type": "species.transport2d",
+      "species": {
+        "NO2": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "NO": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "O3P": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "O3": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "HO2": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "OH": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "HCHO": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "CO": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "ALD": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "MEO2": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "C2O3": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "CO2": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "PAN": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "CH3O": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "HNO3": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "O1D": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "SO2": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "SO4": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "NO3": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        },
+        "N2O5": {
+          "diffusion_coefficient": "1e-6 m^2/s"
+        }
+      },
+      "initial_concentration": {
+        "NO2": "0 mol/m^3",
+        "NO": "0.2 mol/m^3",
+        "O3P": "0 mol/m^3",
+        "O3": "0.04 mol/m^3",
+        "HO2": "0 mol/m^3",
+        "OH": "0 mol/m^3",
+        "HCHO": "0.1 mol/m^3",
+        "CO": "0.3 mol/m^3",
+        "ALD": "0.01 mol/m^3",
+        "MEO2": "0 mol/m^3",
+        "C2O3": "0 mol/m^3",
+        "CO2": "0 mol/m^3",
+        "PAN": "0 mol/m^3",
+        "CH3O": "0 mol/m^3",
+        "HNO3": "0 mol/m^3",
+        "O1D": "0 mol/m^3",
+        "SO2": "0.007 mol/m^3",
+        "SO4": "0 mol/m^3",
+        "NO3": "0 mol/m^3",
+        "N2O5": "0 mol/m^3"
+      },
+      "reactions": [
+        {
+          "stoichiometry": {
+            "NO2": -1,
+            "NO": 1,
+            "O3P": 1
+          },
+          "forward_rate_constant": "0.35 1/s"
+        },
+        {
+          "stoichiometry": {
+            "NO": -1,
+            "O3": -1,
+            "NO2": 1
+          },
+          "forward_rate_constant": "26.6 m^3/(mol s)"
+        },
+        {
+          "stoichiometry": {
+            "HO2": -1,
+            "NO": -1,
+            "NO2": 1,
+            "OH": 1
+          },
+          "forward_rate_constant": "12300.0 m^3/(mol s)"
+        },
+        {
+          "stoichiometry": {
+            "HCHO": -1,
+            "HO2": 2,
+            "CO": 1
+          },
+          "forward_rate_constant": "0.00086 1/s"
+        },
+        {
+          "stoichiometry": {
+            "HCHO": -1,
+            "CO": 1
+          },
+          "forward_rate_constant": "0.00082 1/s"
+        },
+        {
+          "stoichiometry": {
+            "HCHO": -1,
+            "OH": -1,
+            "HO2": 1,
+            "CO": 1
+          },
+          "forward_rate_constant": "15000.0 m^3/(mol s)"
+        },
+        {
+          "stoichiometry": {
+            "ALD": -1,
+            "MEO2": 1,
+            "HO2": 1,
+            "CO": 1
+          },
+          "forward_rate_constant": "0.00013 1/s"
+        },
+        {
+          "stoichiometry": {
+            "ALD": -1,
+            "OH": -1,
+            "C2O3": 1
+          },
+          "forward_rate_constant": "24000.0 m^3/(mol s)"
+        },
+        {
+          "stoichiometry": {
+            "C2O3": -1,
+            "NO": -1,
+            "NO2": 1,
+            "MEO2": 1,
+            "CO2": 1
+          },
+          "forward_rate_constant": "16500.0 m^3/(mol s)"
+        },
+        {
+          "stoichiometry": {
+            "C2O3": -1,
+            "NO2": -1,
+            "PAN": 1
+          },
+          "forward_rate_constant": "9000.0 m^3/(mol s)"
+        },
+        {
+          "stoichiometry": {
+            "PAN": -1,
+            "C2O3": 1,
+            "NO2": 1
+          },
+          "forward_rate_constant": "0.022 1/s"
+        },
+        {
+          "stoichiometry": {
+            "MEO2": -1,
+            "NO": -1,
+            "CH3O": 1,
+            "NO2": 1
+          },
+          "forward_rate_constant": "12000.0 m^3/(mol s)"
+        },
+        {
+          "stoichiometry": {
+            "CH3O": -1,
+            "HCHO": 1,
+            "HO2": 1
+          },
+          "forward_rate_constant": "1.88 1/s"
+        },
+        {
+          "stoichiometry": {
+            "NO2": -1,
+            "OH": -1,
+            "HNO3": 1
+          },
+          "forward_rate_constant": "16300.0 m^3/(mol s)"
+        },
+        {
+          "stoichiometry": {
+            "O3P": -1,
+            "O3": 1
+          },
+          "forward_rate_constant": "4800000.0 1/s"
+        },
+        {
+          "stoichiometry": {
+            "O3": -1,
+            "O1D": 1
+          },
+          "forward_rate_constant": "0.00035 1/s"
+        },
+        {
+          "stoichiometry": {
+            "O3": -1,
+            "O3P": 1
+          },
+          "forward_rate_constant": "0.0175 1/s"
+        },
+        {
+          "stoichiometry": {
+            "O1D": -1,
+            "OH": 2
+          },
+          "forward_rate_constant": "100000000.0 1/s"
+        },
+        {
+          "stoichiometry": {
+            "O1D": -1,
+            "O3P": 1
+          },
+          "forward_rate_constant": "444000000000.0 1/s"
+        },
+        {
+          "stoichiometry": {
+            "SO2": -1,
+            "OH": -1,
+            "SO4": 1,
+            "HO2": 1
+          },
+          "forward_rate_constant": "1240.0 m^3/(mol s)"
+        },
+        {
+          "stoichiometry": {
+            "NO3": -1,
+            "NO": 1
+          },
+          "forward_rate_constant": "2.1 1/s"
+        },
+        {
+          "stoichiometry": {
+            "NO3": -1,
+            "NO2": 1,
+            "O3P": 1
+          },
+          "forward_rate_constant": "5.78 1/s"
+        },
+        {
+          "stoichiometry": {
+            "NO2": -1,
+            "O3": -1,
+            "NO3": 1
+          },
+          "forward_rate_constant": "0.0474 m^3/(mol s)"
+        },
+        {
+          "stoichiometry": {
+            "NO3": -1,
+            "NO2": -1,
+            "N2O5": 1
+          },
+          "forward_rate_constant": "1780.0 m^3/(mol s)"
+        },
+        {
+          "stoichiometry": {
+            "N2O5": -1,
+            "NO3": 1,
+            "NO2": 1
+          },
+          "forward_rate_constant": "3.12 1/s"
+        }
+      ],
+      "relative_tolerance": 1e-06,
+      "concentration_tolerance": "1e-12 mol/m^3"
+    }
+  },
+  "mesh": {
+    "element_size": "0.4 mm"
+  },
+  "study": {
+    "type": "transient",
+    "time": {
+      "unit": "s",
+      "values": [
+        0,
+        1,
+        10,
+        30,
+        60
+      ]
+    }
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

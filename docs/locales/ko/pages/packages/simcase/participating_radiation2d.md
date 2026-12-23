@@ -73,6 +73,8 @@
 
 ## 검증
 
+[공개된 문제를 문서로 풀기](published_problems.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
+
 종류를 쓰기 전에 등록했고, 어떤 기준도 돌리기 전에 두 번 개정했습니다. `tests/simcase/test_participating_radiation2d.py`.
 
 | 기준 | 검사 | 측정값 | 한도 |

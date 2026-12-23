@@ -1,4 +1,4 @@
-# Published problems as documents: heat, flow, devices and frames
+# Published problems as documents: heat, flow, species, contact, devices and frames
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/published_problems.md)
 
@@ -32,6 +32,14 @@ The bounds were fixed before the first run, on the fine meshes. Differences are 
 | `hinged_column` | `mechanics.frame_buckling3d` | Timoshenko (1956), quoted by the Ansys Verification Manual, VM127 | 38.553 lbf | 38.553 | −0.001 % | 0.1 % |
 | `sway_frame` | `mechanics.frame_buckling3d` | closed form, k h tan(k h) = 6 | 199.20 kN | 198.97 | −0.1 % | 0.5 % |
 | `l_frame`, pulled and pushed | `mechanics.frame_buckling3d` | Code_Aster V3.01.105 (SSLL105), the mean of eight programs | 1.088, 0.680 N | 1.0867, 0.6798 | −0.1, −0.03 %, [solved again](#not-met) | 2 % |
+| `thick_wall_cavity`, walls 1, 5, 10 times as conductive as the fluid | `thermal.buoyant2d` | **computed** by Kaminski and Prakash (1986), quoted in Mechanics & Industry 16, 409 (2015), table 1 | Nu 2.08, 3.42, 3.72 at Ra = 7·10⁴ | 2.080, 3.404, 3.704 | −0.02, −0.5, −0.4 % | 2 % |
+| `participating_gas_slab`, an example of its own page, N₁ = 0.01, 0.1, 1 | `thermal.participating_radiation2d` | **computed** by Viskanta and Grosh, quoted in NASA SP-164 vol. III, table 7-1 | q/(σT₁⁴) = 0.596, 0.798, 2.600 | 0.5676, 0.7694, 2.5725 | −4.8, −3.6, −1.1 %; [see the note](#notes) | 6 % |
+| `hires`, eight species | `species.transport2d` | **computed** to 10⁻¹⁸, Test Set for IVP Solvers 2.4, table II.1.1 | concentrations at 321.8122 s | | 0.05 % at most | 0.5 % for four species, 2 % for four |
+| `pollu`, twenty species, 25 reactions | `species.transport2d` | the same collection, table II.2.4 | concentrations at 60 s | | 0.003 % at most | 0.5 % |
+| `absorbing_channel` | `species.transport2d` | the book of the first row, table 7.4, by the analogy of heat and mass transfer | Sh = 7.541 | 7.526 | −0.2 % | 1.5 % |
+| `pressed_cylinders` | `mechanics.contact2d` | Hertz, Ansys Verification Manual VM272, table 14 | pressure at five places | [see below](#not-met) | | 3 % |
+| `roller_on_block` | `mechanics.contact2d` | Hertz, a NAFEMS problem (Konter, 2006) quoted in a COMSOL model document | 3585 MPa, half-width 6.21 mm | [see below](#not-met) | | 3 %, 0.31 mm |
+| `freezing_square` | `thermal.phase_change2d` | **computed** by Crowley, Brunel University report TR/69 (1976) | frozen through at t = 0.625 | 0.625 | 0.0 % | 4 % |
 
 ## Not met
 
@@ -40,6 +48,9 @@ The bounds were fixed before the first run, on the fine meshes. Differences are 
 | M2: Nusselt number of the square duct within 3 % of 3.608 | 4.198, +16.4 %, with a wall of 60 W/(m K) | **registered, not met** | 3.671, +1.7 %, with 15 W/(m K) |
 | M8: buckling of an L-shaped frame within 2 % of 1.088 N (pulled) and 0.680 N (pushed), Code_Aster V3.01.105 (SSLL105) | refused, "no positive load factor"; 1.648 N | **registered, not met** | 1.087 N and 0.680 N with the terms of bending and twisting moments |
 | M3: rms lift coefficient behind the square cylinder within 10 % of 0.153 | 0.190, +24 % | **registered, not met** | 0.188 on a finer mesh |
+| N6: pressure between two cylinders at five places within 3 % of 9.351, 9.249, 8.937, 8.390, 7.558 MPa | +4.2, +4.5, +4.3, +4.8, +2.9 % | **registered, not met** | +1.5, −0.1, +1.6, +1.7, +1.2 % with a finer mesh inside |
+| N7: roller on a block, peak pressure within 3 % of 3585 MPa and half-width within 0.31 mm of 6.21 mm | 4028 MPa, +12.3 %; 5.82 mm | **registered, not met** | 3634 MPa, +1.4 %; 5.97 mm with a finer mesh inside |
+| N9: elastic bar behind a cylinder, FSI1 of Turek and Hron, `fsi.steady2d`: displacements, drag and lift within 5, 3, 1.5 and 5 % | +3.5, −15.8, −3.4, −15.2 %, with the inlet moved 2.3 m upstream | **registered, not met** | −0.2, +1.3, −0.01, +0.4 % with the parabola held where the benchmark holds it, through the Python interface, on a coarser mesh |
 
 **The duct.** The first document had a wall that conducted too well. Along a wall of 60 W/(m K) heat runs so far that the temperatures do not settle within the 28 mm of the duct, and the
 flux that reaches the water at the place of comparison is 13 % less than the heat put into the wall there. The shipped document has 15 W/(m K). An own solution of the cross-section, made
@@ -54,6 +65,13 @@ with cells of 0.1, 0.05 and 0.025 m. Our own finer mesh, 0.06 m at the cylinder,
 arXiv:2309.09197 quotes 0.188 (Sahu et al., 2009) and 0.193 (Sen et al., 2011) beside the 0.156 of an earlier run of our source, and computes 0.173 itself.
 The bound was fixed without looking at this scatter. No change of the software follows, and the verdict stays.
 
+**The two contacts.** The registered meshes were too coarse inside the bodies. Only the surfaces were fine; one contact width below them the elements were nearly as large as the contact.
+**Refine the inside too, to about a quarter of the contact half-width or finer.** The shipped documents have the finer mesh, and no change of the software follows. Neighbouring nodes still differ by 1 to 2 %,
+because both circles are drawn as polygons whose corners do not meet.
+
+**The elastic bar.** The registered document was not the benchmark. FSI1 holds a parabolic inflow 0.15 m in front of the cylinder, and a document's inlet velocity is one constant.
+A longer channel that lets the parabola form by itself is another problem, since the cylinder then bends the flow in front of it. The document is not shipped. It has to wait until a document can prescribe a velocity profile.
+
 ## Notes
 
 - **`conjugate_channel`:** water between two plates, heated through a steel plate below, insulated above, compared 45 mm from the inlet. The Nusselt number uses twice
@@ -67,6 +85,13 @@ The bound was fixed without looking at this scatter. No change of the software f
   loads. Bending only: the sections have a very large area.
 - **`sway_frame`:** equal members, columns 4 m high. The closed form was derived for this page and leaves out shear and shortening.
 - **`square_cylinder_shedding`:** Re = 100. The source lets the fluid slide along the sides; a document cannot, so the sides move with the stream. It takes 20 minutes as shipped.
+- **`thick_wall_cavity`:** a square of fluid, Pr = 0.7, with a wall a fifth of its side thick on the warm side. Ra and Nu use the temperature difference across wall and fluid together.
+- **`participating_gas_slab`:** grey gas of optical thickness 1 between black plates at 1000 and 500 K, N₁ = kα/(4σT₁³). **The published table is 1 to 5 % too high:** the exact solution gives 0.5675, 0.7694 and 2.5724, and our values
+  lie within 0.02 % of it.
+- **`hires`, `pollu`:** well-mixed chemistry on a small square. HIRES ends during a fast change, hence the wider bound for its last four species. O1D of POLLU, 4·10⁻¹⁸ mol/m³, lies below the solver's tolerance and was not judged.
+- **`absorbing_channel`:** Pe = 100 on twice the gap, compared between 12 and 16 gaps from the inlet.
+- **`pressed_cylinders`, `roller_on_block`:** the depth of the press was adjusted until the force was 10 N/mm and 35 kN/mm. VM272 also pushes the cylinders sideways with friction; a document cannot press first and push afterwards between two elastic bodies.
+- **`freezing_square`:** time in units of (half side)²/diffusivity. The report states 3 % between its two meshes. The liquid starts 0.001 K above the freezing point, since a start on it is refused.
 
 Where a source quotes another, we read only the one that quotes. No table or figure is copied. `tests/simcase/test_published_problems.py` runs the documents as shipped;
-`duct_startup` and `square_cylinder_shedding` are marked `slow`.
+`duct_startup`, `pollu` and `square_cylinder_shedding` are marked `slow`.

@@ -142,6 +142,8 @@ crosses; `nusselt_number_note` says so).
 
 ## Validation
 
+[Published problems as documents](published_problems.md) compares this page's documents with published values.
+
 `tests/simcase/test_buoyant_flow_documents.py` holds the checks, registered before the code (2026-12-23, with two
 amendments the same day). Measured on Linux, 2026-12-23.
 

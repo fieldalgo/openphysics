@@ -107,6 +107,8 @@ the front position is resolved by the steps, not inside them; take smaller steps
 
 ## 검증(2026-12-22)
 
+[공개된 문제를 문서로 풀기](published_problems.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
+
 구현 전에 등록했고(등록과 수정 1, 2), 수정 3은 사후입니다. 시험은 `tests/simcase/test_thermal_phase_change2d.py`입니다.
 
 | 검사 | 기준 | 잰 값 | |
