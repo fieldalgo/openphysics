@@ -13,18 +13,39 @@
 메시는 사용자가 준다. 이 모듈은 메시를 만들거나 바꾸지 않는다. 하위 모듈을 명시적으로 가져온다.
 
 ```python
-from galerkin import QuadraticMesh3D
+import numpy as np
+from galerkin import Mesh3D, QuadraticMesh3D
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.fracture3d import crack_front_integrals
+from galerkin.mesh3d import box_mesh, tag_faces_by_node_sets
 
-solid = QuadraticMesh3D.from_mesh(mesh)              # mesh: a Mesh3D with the crack as a slit
-result = solve_elasticity_3d(solid, youngs_modulus=200e9, poisson_ratio=0.3,
-                             prescribed_displacement=supports, traction=loads)
-front = crack_front_integrals(result, solid, crack_faces=("crack_top", "crack_bottom"),
-                              youngs_modulus=200e9, poisson_ratio=0.3,
-                              integration_annulus_radii=[(0.2e-3, 0.4e-3)], traction=loads)
-front.position, front.opening_stress_intensity_factor[0]      # (P, 3) in m, (P,) for the first pair of radii
+# 폭 20 mm(x), 두께 4 mm(y), 높이 40 mm(z)인 띠, 가운데 높이에 깊이 10 mm의 가장자리 균열
+box = box_mesh(20e-3, 4e-3, 40e-3, 10, 2, 20)
+x, z, middle = box.nodes[:, 0], box.nodes[:, 2], np.isclose(box.nodes[:, 2], 20e-3)
+lower = np.flatnonzero(middle & (x < 9.9e-3))        # 균열의 꼭짓점, 앞면은 뺌
+copy = np.arange(len(x))
+copy[lower] = len(x) + np.arange(len(lower))         # 같은 자리를 한 번 더, 균열 위쪽 요소용
+nodes, tets = np.vstack([box.nodes, box.nodes[lower]]), box.tets.copy()
+above = z[tets].mean(axis=1) > 20e-3
+tets[above] = copy[tets[above]]
+tip = np.flatnonzero(middle & np.isclose(x, 10e-3))
+sides = {name: np.union1d(on, copy[on]) for name, on in box.boundary.items()}
+mesh = Mesh3D(nodes, tets, tagged_faces=tag_faces_by_node_sets(Mesh3D(nodes, tets), {
+    **sides, "crack_top": np.union1d(copy[lower], tip), "crack_bottom": np.union1d(lower, tip)}))
+
+solid = QuadraticMesh3D.from_mesh(mesh)
+rollers = {(int(n), 1): 0.0 for n in np.flatnonzero(np.isin(solid.nodes[:, 1], [0.0, 4e-3]))}      # 평면 변형률
+corners = {(int(sides["x1"][0]), 0): 0.0, (int(sides["x1"][0]), 2): 0.0, (int(sides["x1"][-1]), 0): 0.0}
+loads = {"z0": (0, 0, -100e6), "z1": (0, 0, 100e6)}                                                # Pa
+steel = dict(youngs_modulus=200e9, poisson_ratio=0.3)
+result = solve_elasticity_3d(solid, **steel, prescribed_displacement={**rollers, **corners}, traction=loads)
+front = crack_front_integrals(result, solid, crack_faces=("crack_top", "crack_bottom"), **steel,
+                              integration_annulus_radii=[(3e-3, 6e-3)], traction=loads)
+print(front.position[:, 1])                                # m, 앞면을 따라
+print(front.opening_stress_intensity_factor[0] / 1e6)      # MPa m^(1/2), 첫 반지름 쌍: 47.4–47.7
 ```
+
+이 띠에 대한 Tada 편람의 식은 49.9 MPa·m^(1/2)이다. 위의 메시는 균열 깊이에 요소가 다섯 개뿐이라 거칠고, K가 4.6 % 낮게 나온다.
 
 ## 메시 안의 균열
 
