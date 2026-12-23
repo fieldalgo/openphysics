@@ -150,7 +150,8 @@ values was computed (2026-12-23). Relative errors for 8, 16, 32 and 64 cells alo
 | `applied_force`, `reaction_force` | (N,) or (N, 3) | N | at the vertices |
 
 The summary adds the engine function, the mesh counts, the strain energy, the largest displacement, the summed
-reaction and, for a laminate, the plies and the laminate's A, B, D and A_s (`galerkin.laminated_plate.laminate_stiffness`).
+reaction, `rounding_error_estimate` (what rounding still leaves in the deflection and rotation, as a part of them:
+[plates](../galerkin/mindlin_plate.md#solving-and-rounding)) and, for a laminate, the plies and the laminate's A, B, D and A_s (`galerkin.laminated_plate.laminate_stiffness`).
 
 ## Validation
 
