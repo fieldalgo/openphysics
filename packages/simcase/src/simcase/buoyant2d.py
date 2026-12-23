@@ -36,7 +36,7 @@ from . import conjugate_heat2d as heat2d
 from . import em_axisymmetric as common
 from . import flow2d
 from . import results_common
-from .diagnostics import DocumentError
+from .diagnostics import DocumentError, forget
 from .registry import PhysicsKind, register
 from .schema import Document
 
@@ -731,6 +731,7 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                                     "for this flow; solve again on a finer mesh (a smaller element_size) and compare"))
         notes += material_notes(self.doc, self.prepared)
         self.warnings = notes
+        forget(self.doc, "W-TEMPERATURE-OUTSIDE-DATA")                         # of an earlier run of this document
         self.doc.diagnostics.extend(notes)
 
     def gap_nusselt(self):
