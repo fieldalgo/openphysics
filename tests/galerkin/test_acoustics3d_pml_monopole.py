@@ -27,7 +27,6 @@ import sys
 import numpy as np
 import pytest
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
 
 from galerkin import acoustics3d as ac
 from galerkin.mesh3d import Mesh3D, box_mesh
@@ -194,14 +193,10 @@ def system(kind, order, m):
     return mesh, matrix, fixed
 
 
-def factorize(matrix, fixed):
-    """SuperLU of the free block with the solver's pivot check."""
+def factorize(kind, mesh, matrix, fixed):
+    """The solver's own factor of the free block, with its pivot check."""
     free = np.flatnonzero(~fixed)
-    lu = splu(matrix[free][:, free].tocsc())
-    pivots = np.abs(lu.U.diagonal())
-    if not pivots.size or pivots.min() <= 1e3 * np.finfo(float).eps * pivots.max():
-        raise ValueError("singular acoustic system")
-    return lu, free
+    return ac._direct_factor(matrix[free][:, free].tocsc(), mesh.nodes[free] if kind == "pml" else None), free
 
 
 def peak_rss_bytes():
@@ -211,8 +206,8 @@ def peak_rss_bytes():
 
 def measure_memory(kind, order, m):
     """Peak RSS after building one level's system and factorizing it (no right-hand side, solve or error)."""
-    _, matrix, fixed = system(kind, order, m)
-    factorize(matrix, fixed)
+    mesh, matrix, fixed = system(kind, order, m)
+    factorize(kind, mesh, matrix, fixed)
     return peak_rss_bytes(), int((~fixed).sum())
 
 
@@ -224,7 +219,7 @@ def solve(kind, order, m):
     mesh, matrix, fixed = system(kind, order, m)
     p = np.zeros(matrix.shape[0], dtype=complex)
     p[fixed] = exact_pressure(mesh.nodes[fixed])
-    lu, free = factorize(matrix, fixed)
+    lu, free = factorize(kind, mesh, matrix, fixed)
     p[free] = lu.solve(-(matrix @ p)[free])
     assert np.all(np.isfinite(p))
     return mesh.nodes, p, ~fixed

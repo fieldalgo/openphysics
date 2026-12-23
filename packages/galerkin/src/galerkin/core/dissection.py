@@ -112,3 +112,34 @@ class OrderedFactor:
         x = np.empty_like(b)
         x[self.order] = self.lu.solve(b[self.order], trans=trans)
         return x
+
+
+def pivots_accepted(lu):
+    """No pivot at rounding level of the largest: the singularity test of the 3D frequency-domain solves."""
+    pivots = np.abs(lu.U.diagonal())
+    return bool(pivots.size) and bool(pivots.min() > 1e3 * np.finfo(float).eps * pivots.max())
+
+
+def backward_error(matrix, lu):
+    """Backward error of ``lu`` on A x = A v with v_k = exp(i k) (max norms); inf for a non-finite x."""
+    v = np.exp(1j * np.arange(matrix.shape[0]))
+    b = matrix @ v
+    x = lu.solve(b)
+    if not np.all(np.isfinite(x)):
+        return np.inf
+    scale = abs(matrix).sum(axis=1).max() * np.abs(x).max() + np.abs(b).max()
+    return float(np.abs(matrix @ x - b).max() / scale)
+
+
+def dissected_factor(factor, matrix, points, groups=None, tolerance=1e-10):
+    """The factor of a symmetric (real or complex) CSC ``matrix`` in SuperLU's symmetric mode, diagonal pivots
+    preferred (threshold 0.01), in the order of ``nested_dissection``; None when it cannot be trusted: an exact
+    zero pivot, a pivot at rounding level, or a check solve with a backward error above ``tolerance``. The caller
+    then factors with partial pivoting. ``factor`` is SciPy's ``splu``, as the calling module names it."""
+    order = nested_dissection(matrix, points, groups)
+    try:
+        lu = OrderedFactor(factor(matrix[order][:, order].tocsc(), permc_spec="NATURAL", diag_pivot_thresh=0.01,
+                                  options={"SymmetricMode": True}), order)
+    except RuntimeError:
+        return None
+    return lu if pivots_accepted(lu) and backward_error(matrix, lu) <= tolerance else None
