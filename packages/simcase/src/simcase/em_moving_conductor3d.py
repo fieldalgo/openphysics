@@ -155,6 +155,44 @@ def _three(value, where, what):
     return v
 
 
+def _plan(doc):
+    """thermal3d's plan of the document, with ``layer_names`` (the ``layers`` feature's layer names in order on the
+    extrude route, else None)."""
+    plan = t3._plan(doc, TYPE)
+    plan.layer_names = None
+    if plan.route == "extrude":
+        plan.layer_names = [lay.get("name") for lay in doc.component.features[0].data["layers"]]
+    return plan
+
+
+def layer_ranges(plan) -> dict:
+    """``{layer: (material, z_low, z_high)}`` (m) of a ``layers`` component on the extrude route; ``{}`` otherwise."""
+    if plan.route != "extrude" or plan.stack is None or plan.layer_names is None:
+        return {}
+    levels = [v * 1e-12 for v in plan.stack.levels]
+    materials = plan.stack.table[None]
+    return {name: (materials[i], levels[i], levels[i + 1]) for i, name in enumerate(plan.layer_names)
+            if name is not None}
+
+
+def body_count(tets, mask) -> int:
+    """The number of face-connected sets of the tetrahedra where ``mask`` is true."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    ids = np.flatnonzero(mask)
+    if not len(ids):
+        return 0
+    faces = np.sort(tets[ids][:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3), axis=1)
+    owner = np.repeat(np.arange(len(ids)), 4)
+    _, inverse = np.unique(faces, axis=0, return_inverse=True)
+    inverse = inverse.ravel()
+    order = np.argsort(inverse, kind="stable")
+    same = inverse[order][1:] == inverse[order][:-1]
+    a, b = owner[order][:-1][same], owner[order][1:][same]
+    graph = coo_matrix((np.ones(len(a)), (a, b)), shape=(len(ids), len(ids)))
+    return int(connected_components(graph, directed=False)[0])
+
+
 def _motions(p, path, plan, materials):
     """``[(name, region, kind, values)]`` of the motion entries, checked."""
     entries = p.get("motion") or {}
@@ -163,19 +201,30 @@ def _motions(p, path, plan, materials):
     if len(entries) > MAXIMUM_MOTIONS:
         _refuse(f"at most {MAXIMUM_MOTIONS} motion entries", f"{path}.motion", "E-DOMAIN")
     out, seen = [], {}
+    layers = layer_ranges(plan)
     for mname, spec in entries.items():
         where = f"{path}.motion.{mname}"
         region = spec["region"]
-        if region not in plan.regions:
-            _refuse(f"no region of that name; the regions are {t3.plain(sorted(plan.regions))}", f"{where}.region",
+        if region in layers and region in plan.regions:
+            _refuse(f"{region} names both a layer and a material region; rename the layer to move it alone",
+                    f"{where}.region")
+        if region not in plan.regions and region not in layers:
+            _refuse(f"no region of that name; the regions are {t3.plain(sorted(plan.regions))}"
+                    + (f" and the layers {t3.plain(sorted(layers))}" if layers else ""), f"{where}.region",
                     "E-SELECTION-UNKNOWN")
+        material = layers[region][0] if region in layers else plan.regions[region]
         if region in seen:
             _refuse(f"region {region} is also moved by motion.{seen[region]}: the two entries overlap; give each "
                     "region one motion", f"{where}.region")
+        if region in layers and material in seen or region not in layers and any(
+                layers.get(r, (None,))[0] == region for r in seen):
+            other = next(r for r in seen if r == material or layers.get(r, (None,))[0] == region)
+            _refuse(f"{region} overlaps {other}, moved by motion.{seen[other]}: give each body one motion",
+                    f"{where}.region")
         seen[region] = mname
-        mat = materials.get(plan.regions[region]) or {}
+        mat = materials.get(material) or {}
         if not float(mat.get("electrical_conductivity", 0.0)) > 0:
-            _refuse(f"region {region} does not conduct (its material {plan.regions[region]} has no "
+            _refuse(f"region {region} does not conduct (its material {material} has no "
                     "electrical_conductivity above 0): only conductors move", f"{where}.region")
         given = [k for k in ("translation", "rotation") if k in spec]
         if len(given) != 1:
@@ -216,7 +265,7 @@ def validate(doc) -> None:
     for key in ("subdivision_count", "minimum_angle", "grading"):
         if key in (doc.data.get("mesh") or {}):
             _refuse(f"{TYPE} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
-    plan = t3._plan(doc, TYPE)
+    plan = _plan(doc)
     comp = doc.component
     materials = doc.si["materials"]
     for region, mname in plan.regions.items():
@@ -314,7 +363,7 @@ def _applied_field_boundary(mesh, walls, B0, path):
 
 def _check_regions(doc, mesh):
     """Refuse tetrahedra whose region the document does not name (never a silent zero conductivity)."""
-    plan = t3._plan(doc, TYPE)
+    plan = _plan(doc)
     names = list(mesh.region_names)
     regions = np.asarray(mesh.regions)
     known = np.array([n in plan.regions for n in names] + [False], dtype=bool)
@@ -328,14 +377,60 @@ def _check_regions(doc, mesh):
                 f"geometry.components.{doc.component.name}")
 
 
-def _vertex_velocity(mesh, entries):
-    """(T, 4, 3) m/s at the vertices of every tetrahedron (0 at rest): v, or Omega a_hat x (x - x0)."""
-    vel = np.zeros((mesh.num_tets, 4, 3))
+def _entry_masks(mesh, entries, layers):
+    """Per motion entry, the (T,) mask of its tetrahedra: its region's, or, for a layer, its material's whose
+    centroids lie in the layer's z range."""
     names = list(mesh.region_names)
     regions = np.asarray(mesh.regions)
+    z = np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.tets)][:, :, 2].mean(axis=1)
+    out = []
+    for _name, region, _kind, _values in entries:
+        if region in layers:
+            material, low, high = layers[region]
+            out.append((regions == names.index(material)) & (z > low) & (z < high))
+        else:
+            out.append(regions == names.index(region))
+    return out
+
+
+def _body_warnings(doc, mesh, entries, masks, path):
+    """``W-MOVING-BODIES`` at a motion entry whose tetrahedra form more than one face-connected body."""
+    from physmat.units import Diagnostic
+    tets = np.asarray(mesh.tets)
+    for (mname, region, _kind, _values), mask in zip(entries, masks):
+        n = body_count(tets, mask)
+        if n > 1:
+            where = f"{path}.motion.{mname}.region"
+            found = Diagnostic("W-MOVING-BODIES", where,
+                               f"{region} is {n} separate bodies, and motion.{mname} moves them all with one motion "
+                               "(on the layers route a material's layers are one region); name a layer to move it "
+                               "alone, or give each body its own region")
+            found = accepted(doc, found)
+            if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+                doc.diagnostics.append(found)
+
+
+def _layer_regions(smesh, entries, masks):
+    """The solver mesh with each layer entry's tetrahedra in a region of the layer's name (the others unchanged)."""
+    from galerkin.mesh3d import Mesh3D
+    layered = [(region, mask) for (_n, region, _k, _v), mask in zip(entries, masks)
+               if region not in smesh.region_names]
+    if not layered:
+        return smesh
+    regions = np.array(smesh.regions, dtype=int)
+    names = list(smesh.region_names)
+    for region, mask in layered:
+        regions[mask] = len(names)
+        names.append(region)
+    return Mesh3D(np.array(smesh.nodes, dtype=float), np.array(smesh.tets, dtype=int), regions=regions,
+                  region_names=names, tagged_faces=dict(smesh.tagged_faces))
+
+
+def _vertex_velocity(mesh, entries, masks):
+    """(T, 4, 3) m/s at the vertices of every tetrahedron (0 at rest): v, or Omega a_hat x (x - x0)."""
+    vel = np.zeros((mesh.num_tets, 4, 3))
     x = np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.tets)]
-    for _name, region, kind, values in entries:
-        mask = regions == names.index(region)
+    for (_name, region, kind, values), mask in zip(entries, masks):
         if kind == "translation":
             vel[mask] = np.asarray(values["velocity"], dtype=float)
         else:
@@ -362,7 +457,10 @@ def solver_inputs(doc, mesh, built) -> SimpleNamespace:
         m = materials[table[r]]
         mur[regions == i] = complex(m.get("relative_permeability", 1.0)).real
         sigma[regions == i] = float(m.get("electrical_conductivity", 0.0))
-    entries = _motions(p, path, t3._plan(doc, TYPE), materials)
+    plan = _plan(doc)
+    entries = _motions(p, path, plan, materials)
+    masks = _entry_masks(mesh, entries, layer_ranges(plan))
+    _body_warnings(doc, mesh, entries, masks, path)
     densities, space = coil_current_densities(doc, mesh, sigma)
     stranded = []
     if densities:
@@ -382,6 +480,7 @@ def solver_inputs(doc, mesh, built) -> SimpleNamespace:
 
         def wall(P, B0=B0, c=centre):
             return 0.5 * np.cross(B0, np.asarray(P, dtype=float) - c) + 0j
+    smesh = _layer_regions(smesh, entries, masks)
     motion = [Translation(region, tuple(values["velocity"])) if kind == "translation" else
               Rotation(region, tuple(values["axis_point"]), tuple(values["axis_direction"]),
                        float(values["angular_velocity"]))
@@ -391,7 +490,7 @@ def solver_inputs(doc, mesh, built) -> SimpleNamespace:
                            wall_centre=centre, motion=motion, entries=entries,
                            accept_peclet=bool(p.get("accept_peclet", False)),
                            space=space if smesh is mesh else None,
-                           vertex_velocity=_vertex_velocity(mesh, entries))
+                           vertex_velocity=_vertex_velocity(mesh, entries, masks))
 
 
 def solve_engine(inputs):
