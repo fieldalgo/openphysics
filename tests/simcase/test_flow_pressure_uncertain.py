@@ -116,3 +116,27 @@ def test_a_flow_inside_another_document_says_it_too(name, monkeypatch, recwarn):
     result = run(Document.from_dict(document), verbose=False)
     assert codes(result).count(CODE) == 1 and CODE in [d["code"] for d in result.summary()["diagnostics"]]
     assert not [w for w in recwarn if "pressure is uncertain" in str(w.message)]
+
+
+@pytest.mark.parametrize("name, size", [("flow_stokes2d", None), ("flow_duct_stokes3d", "0.5 mm"), ("fsi_flap_steady", None),
+                                        ("conjugate_chip_channel", None), ("conjugate_block_duct3d", "4 mm"),
+                                        ("species_channel_stokes_reactor", None)])
+def test_the_command_line_prints_it_once_and_strict_ends_with_3(name, size, monkeypatch, tmp_path, capsys):
+    import json
+    from pathlib import Path
+    from simcase import cli
+    monkeypatch.setattr(_pressure_error, "LEVEL", 1e-16)
+    path = Path(__file__).resolve().parents[2] / "examples" / "simcase" / f"{name}.json"
+    document = layers() if name == "flow_stokes2d" else json.loads(path.read_text())
+    if size:
+        document["mesh"]["element_size"] = size
+    (tmp_path / "case.json").write_text(json.dumps(document))
+    code = cli.main(["run", str(tmp_path / "case.json"), "--out", str(tmp_path / "out"), "--strict"])
+    printed = capsys.readouterr()
+    if "materials.rubber" in printed.err + printed.out and code == 3 and not (tmp_path / "out").exists():
+        code = cli.main(["run", str(tmp_path / "case.json"), "--out", str(tmp_path / "out")])        # its soft rubber warns before
+        printed = capsys.readouterr()
+        assert code == 0
+    else:
+        assert code == 3 and "W-PRESSURE-UNCERTAIN" in printed.err
+    assert printed.out.count("warning W-PRESSURE-UNCERTAIN") == 1
