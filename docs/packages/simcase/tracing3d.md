@@ -96,10 +96,20 @@ jumps from tetrahedron to tetrahedron, and there the error falls only in proport
   12 % at 0.5 rad, and more than the radius itself at 3 rad;
 - or changes its velocity by more than 0.05 of its largest speed in a solved electric field. An electron from rest
   across two layers of relative permittivity 1 and 4 then arrives with the right speed to about 1.5 %; with a change of
-  0.4 the error was 9 %. A uniform electric field is exact at any step.
+  0.4 the error was 9 %. A uniform electric field is exact at any step;
+- or when the energy of a charge, kinetic and potential, varies along its path by more than 0.03 of its largest kinetic
+  energy. In a solved electrostatic field, with or without a magnetic field, it should not vary at all. It does when a
+  step jumps over a thin layer: the field is read once a step, in the middle, and a layer that holds no such point is
+  not felt. The limit was set after the first cases were measured: a missed layer gave 0.07 to 0.34, sound runs up to
+  0.02. Between those, a missed layer that made the arrival speed 1.4 % wrong was not reported and one of 1.8 % was.
 
-These limits catch wrong paths, not every loss of accuracy: double the steps and compare. For spheres with drag there
-is no such report, because the drag is integrated exactly; with one step the reviewed shear-flow case was off by
+These limits catch wrong paths, not every loss of accuracy. Compare with a finer run in which a step is **shorter than the
+thinnest layer** the charges cross (speed times the interval, divided by `steps_per_interval`). Doubling the steps alone
+does not show a missed layer: with 1, 2, 3 and 5 steps across 0.4 mm of vacuum between two layers of relative permittivity
+1000 the answers agreed with each other and the arrival speed was 13.6 % too small. The energy is that of the traced,
+non-relativistic motion; at the engine's limit of a tenth of the speed of light that itself is about 0.8 % off in kinetic
+energy, which this check cannot see. For spheres with drag there is no such report: drag takes energy out of the motion,
+so the energy tells nothing, and the drag itself is integrated exactly; with one step the reviewed shear-flow case was off by
 2 µm in 1 mm, with ten by 0.1 µm. Look at `steps_per_relaxation_time` and refine in the same way.
 
 ## `em.charged_particles3d`: the field

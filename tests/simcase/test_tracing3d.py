@@ -281,6 +281,59 @@ def test_coarse_steps_are_reported_with_the_steps_needed():
                                     steps_per_interval=1)))
 
 
+def thin_layer(permittivity, steps, **physics):
+    """An electron of 1e7 m/s along z through 4.8, 0.4 and 4.8 mm of relative permittivity e, 1 and e, 100 V in all."""
+    tree = charged(times=(0.0, 1.1), prescribed_electric_potential={"z0": "0 V", "z1": "100 V"},
+                   wall_actions={"z1": "stop"}, **physics)
+    tree["geometry"] = box(layers=("lower", "gap", "upper"))
+    for layer, value, thickness in zip(tree["geometry"]["components"]["gap"]["features"][0]["layers"],
+                                       (permittivity, 1, permittivity), (4.8, 0.4, 4.8)):
+        layer.update(material=layer["name"], thickness=thickness)
+        tree.setdefault("materials", {})[layer["name"]] = {"relative_permittivity": value}
+    entry(tree)["releases"] = {"cathode": {"position": [["5 mm", "5 mm", "1 um"]],
+                                           "initial_velocity": ["0 m/s", "0 m/s", "1e7 m/s"],
+                                           "particle_charge": "-1.602176634e-19 C",
+                                           "particle_mass": "9.1093837139e-31 kg"}}
+    entry(tree)["steps_per_interval"] = steps
+    return tree
+
+
+def arrival_speed_error(result, permittivity):
+    """Against the closed form: the electron gains the voltage between 1 um and the far plate."""
+    lower = 100 / (2 * 4.8e-3 + 0.4e-3 * permittivity)                     # V/m in the first layer
+    exact = np.sqrt(1e14 + 2 * E_CHARGE / E_MASS * (100 - lower * 1e-6))
+    return np.linalg.norm(result.traced.velocity[-1, 0]) / exact - 1
+
+
+@pytest.mark.parametrize("permittivity, steps, reported", [
+    (1000, 1, True), (1000, 3, True), (1000, 5, True), (1000, 20, True), (1000, 400, False),      # the review's cases
+    (10, 3, True), (10, 5, True), (10, 12, True), (10, 40, False),
+    (3, 4, False), (4, 4, False), (5, 4, True), (6, 4, True)])          # near the limit, run after it was chosen
+def test_a_step_that_jumps_over_a_thin_layer_is_reported(permittivity, steps, reported):
+    """No step has its middle in the thin layer, so the path misses its voltage and the steps look fine by themselves;
+    the energy along the path does not. An arrival speed wrong by more than 1.6 % is reported."""
+    result = solve(thin_layer(permittivity, steps))
+    found, error = coarse(result), abs(arrival_speed_error(result, permittivity))
+    assert len(found) == reported and (error > 0.016) == reported
+    if reported:
+        assert "jump over a thin layer" in found[0]
+        needed = int(found[0].split("at least ")[1].split(" ")[0])
+        assert needed >= 2 * steps and needed < 100
+
+
+def test_the_energy_of_a_path_is_constant_in_a_magnetic_field_too():
+    """The magnetic field does no work: with fine steps the energy varies little although the path bends, and a charge
+    at rest in no field has no variation."""
+    result = solve(thin_layer(10, 400, magnetic_flux_density=["0 T", "2 mT", "0 T"]))
+    ratio = np.array([-E_CHARGE / E_MASS])
+    variation = tracing3d.energy_variation(result.solved.mesh, result.solved.arrays["electric_potential"],
+                                          result.traced, ratio)
+    assert abs(result.traced.position[-1, 0, 0] - 5e-3) > 1e-4 and 0 < variation[0] < 0.01 and not coarse(result)
+    flat = tracing3d.energy_variation(result.solved.mesh, 0 * result.solved.arrays["electric_potential"],
+                                     result.traced, ratio)
+    assert flat[0] > 0.05                                       # without the potential the gain is unexplained
+
+
 def test_a_mesh_with_as_many_nodes_as_tetrahedra():
     """The field goes to the engine as an element field: 12 nodes and 12 tetrahedra once made it ambiguous."""
     tree = charged(prescribed_electric_potential={"z0": "0 V", "z1": "100 V"})

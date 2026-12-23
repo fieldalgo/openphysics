@@ -72,6 +72,10 @@ COARSE_ROTATION = 0.1
 #: and above this velocity change by a solved electric field, relative to the charge's largest speed: about 1.5 % of
 #: the arrival speed behind a jump of the field. A uniform field is integrated exactly at any step
 COARSE_VELOCITY_CHANGE = 0.05
+#: ... or whose energy, kinetic and potential, varies along the path by more than this share of its largest kinetic
+#: energy: a step that jumps over a thin layer reads the field on either side of it only. Set after the first cases were
+#: measured (0.07 to 0.34 where a layer was missed, up to 0.02 where none was).
+COARSE_ENERGY = 0.03
 ACTIONS = ("escape", "stop", "reflect")
 #: how a path can end, in the order of the ``final_status`` codes (``galerkin.particle_tracing``, ``.ray_tracing``)
 STATUSES = {CHARGED: ("completed", "stopped", "escaped", "reflection_limit", "speed_limit", "lost"),
@@ -628,20 +632,60 @@ def step_fineness(traced, solved_field):
     return float(traced.step_resolution.max()), float(change.max()) if solved_field else 0.0
 
 
-def _check_fineness(doc, p, path, traced, solved_field):
-    """``W-TRACE-LIMITED`` when a charge's steps are too coarse, with the number of steps that would not be."""
-    rotation, change = step_fineness(traced, solved_field)
+def energy_variation(mesh, potential, traced, ratio):
+    """(P,): how much the energy of each charge varies over the stored times, relative to its largest kinetic energy.
+
+    ``ratio`` (P,) is q/m. In a static electric field and any magnetic field ``v**2/2 + (q/m) phi`` is constant, so what
+    varies is an error of the trace. The potential is linear in each tetrahedron, as the field it was traced in is its
+    gradient; a point that no tetrahedron holds is left out."""
+    from galerkin.coupling.transfer3d import SourceIndex, locate
+    kinetic = 0.5 * np.sum(traced.velocity ** 2, axis=2)
+    index, low, high = SourceIndex(mesh), np.full(len(ratio), np.inf), np.full(len(ratio), -np.inf)
+    for x, energy in zip(traced.position, kinetic):
+        at = locate(mesh, x, index=index)
+        held = np.asarray(at.tet) >= 0
+        phi = np.sum(np.asarray(at.bary)[held] * potential[mesh.tets[np.asarray(at.tet)[held]]], axis=1)
+        total = energy[held] + ratio[held] * phi
+        low[held], high[held] = np.minimum(low[held], total), np.maximum(high[held], total)
+    largest = kinetic.max(axis=0)
+    return np.divide(high - low, largest, out=np.zeros(len(ratio)), where=(largest > 0) & (high > low))
+
+
+def _steps_across(mesh, traced, steps):
+    """The steps per interval with which no step is longer than half the smallest height of a tetrahedron."""
+    x = np.asarray(mesh.nodes)[mesh.tets]
+    faces = np.stack([np.cross(x[:, b] - x[:, a], x[:, c] - x[:, a]) for a, b, c in ((1, 2, 3), (0, 2, 3), (0, 1, 3),
+                                                                                     (0, 1, 2))], axis=1)
+    volume = np.abs(np.sum((x[:, 0] - x[:, 1]) * faces[:, 0], axis=1))
+    height = float((volume / np.linalg.norm(faces, axis=2).max(axis=1)).min())
+    longest = float(np.linalg.norm(traced.velocity, axis=2).max() * np.diff(traced.time).max()) / steps
+    return int(np.ceil(steps * longest / (0.5 * height)))
+
+
+def _check_fineness(doc, p, path, traced, solved, ratio):
+    """``W-TRACE-LIMITED`` when a charge's steps are too coarse, with the number of steps that would not be. ``solved``:
+    the ``SolvedField`` whose electric field the charges crossed, or None."""
+    rotation, change = step_fineness(traced, solved is not None)
+    energy = 0.0
+    if solved is not None:
+        energy = float(energy_variation(solved.mesh, solved.arrays["electric_potential"], traced, ratio).max())
     factor = max(rotation / COARSE_ROTATION, change / COARSE_VELOCITY_CHANGE)
-    if factor <= 1:
+    if factor <= 1 and energy <= COARSE_ENERGY:
         return
-    found = [f"turns a charge by up to {rotation:.3g} rad about the magnetic field"] * (rotation > COARSE_ROTATION)
-    found += [f"changes a charge's velocity by up to {change:.3g} of its largest speed"] * (
+    found = [f"one step turns a charge by up to {rotation:.3g} rad about the magnetic field"] * (
+        rotation > COARSE_ROTATION)
+    found += [f"one step changes a charge's velocity by up to {change:.3g} of its largest speed"] * (
         change > COARSE_VELOCITY_CHANGE)
-    steps = int(np.ceil(p["steps_per_interval"] * factor))
+    found += [f"the energy of a charge varies along its path by up to {energy:.3g} of its largest kinetic energy, as "
+              "it does when steps jump over a thin layer of the field"] * (energy > COARSE_ENERGY)
+    steps = int(np.ceil(p["steps_per_interval"] * max(factor, 1.0)))
+    if energy > COARSE_ENERGY:
+        steps = max(steps, _steps_across(solved.mesh, traced, p["steps_per_interval"]), 2 * p["steps_per_interval"])
     intervals = len(traced.time) - 1
     _note(doc, "W-TRACE-LIMITED", f"{path}.steps_per_interval",
-          f"one step {' and '.join(found)}, so the paths may be wrong; give steps_per_interval at least {steps:,} "
-          f"(limits {COARSE_ROTATION:g} rad and {COARSE_VELOCITY_CHANGE:g}) and compare with a finer run"
+          f"{' and '.join(found)}, so the paths may be wrong; give steps_per_interval at least {steps:,} "
+          f"(limits {COARSE_ROTATION:g} rad, {COARSE_VELOCITY_CHANGE:g} and {COARSE_ENERGY:g}) and compare with a "
+          "finer run, in which a step is shorter than the thinnest layer"
           + (f". That is above {MAXIMUM_STEPS:,} steps in all: shorten study.time" if steps * intervals > MAXIMUM_STEPS
              else ""))
 
@@ -702,7 +746,8 @@ def run(doc, verbose=True):
     kwargs, traced = _trace(doc, p, path, lambda k: _point(names, index, k), trace_mesh,
                             {"position": position, **values}, tag_of, materials, solved)
     if p["type"] == CHARGED:
-        _check_fineness(doc, p, path, traced, view is not None)
+        _check_fineness(doc, p, path, traced, None if view is None else solved,
+                        values["particle_charge"] / values["particle_mass"])
     kind = RayTracing3DRunResult if p["type"] == RAYS else ParticleTracing3DRunResult
     result = kind(doc, trace_mesh, route, materials, kwargs, tag_of, names, index, solved, traced,
                   {"mesh": t_mesh, "solve": time.perf_counter() - start})
