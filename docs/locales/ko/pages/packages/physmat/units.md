@@ -338,8 +338,9 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 회전기 문서 kind는 결과 `torque`(N m, 메뉴 `N mm N m`;
 회전자에 그 축에 대해 걸리는 토크, 반시계 방향이 양수)와 `induced_voltage`(V, 메뉴 `mV V`;
 권선 쇄교 자속의 d lambda/dt)를 더했고, `geometry.machine`과
-회전자 속도를 위해 `angular_velocity`(메뉴 `deg/s rad/s`), `rotor_angle`, `arc_angle`,
-`radius`에 문서 자리를 주었습니다.
+회전자 속도를 위해 `angular_velocity`(메뉴 `deg/s rpm rad/s`), `rotor_angle`, `arc_angle`,
+`radius`에 문서 자리를 주었습니다. `rpm`은 회전에만 쓰는 단위입니다.
+`3000 rpm`은 314.159 rad/s이고, 진동수는 `rpm`을, 각속도는 `Hz`를 거부합니다.
 전기화학 문서 kind는 엔진 입력(농도, `diffusion_coefficient`, `species_flux`,
 `exchange_current_density`, 전달 계수, `charge_number`, `equilibrium_potential`, `electrode_potential`,
 `porosity`, `effective_transport_factor`, `specific_interfacial_area`, `electrical_conductivity`)에 문서
