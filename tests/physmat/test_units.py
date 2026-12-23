@@ -1896,7 +1896,9 @@ COHESIVE_MENUS = {"cohesive_stiffness": ("Pa/m", "MPa/mm", "GPa/mm"), "cohesive_
                   "delaminated_length": L_MENU, "process_zone_length": L_MENU,
                   "delaminated_area": ("m^2",), "process_zone_area": ("m^2",),
                   "dissipated_energy_per_depth": ("J/m", "mJ/mm"), "external_work_per_depth": ("J/m", "mJ/mm"),
-                  "substep_count": ("1",), "dissipation_control_substep_count": ("1",)}
+                  "substep_count": ("1",), "dissipation_control_substep_count": ("1",),
+                  # simcase's mechanics.cohesive2d documents: the weights of the load and control patterns
+                  "load_pattern_weight": ("1",)}
 
 
 TM0_OUTPUT_ONLY = {"input_impedance": "Ohm", "propagation_constant": "1/m", "incident_power": "W",
@@ -2466,7 +2468,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # dissipation_control_substep_count: 423 and 567
     # until then.
     for name in ("cohesive_stiffness", "cohesive_normal_strength", "mode_i_fracture_energy", "mixed_mode_exponent"):
-        assert units.quantity(name).places == ("api",), name
+        # simcase's mechanics.cohesive2d documents add the document and result places, and a
+        # document place of control_displacement
+        assert units.quantity(name).places == ("document", "api", "result"), name
     assert (units.quantity("cohesive_stiffness").unit, units.quantity("mode_ii_fracture_energy").unit) == ("Pa/m", "N/m")
     assert units.quantity("initial_damage").places == ("api", "result") and units.quantity("damage").kind == "fraction"
     assert units.q("30 MPa", "cohesive_normal_strength") == 3e7 and units.q("1e7 GPa/mm", "cohesive_stiffness") == 1e19
@@ -2876,7 +2880,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # simcase's orthotropic records add orthotropic_poisson_ratio (document): 625 and 868 until then.
     # galerkin.cohesive_zone3d adds delaminated_area and process_zone_area (results): 625 and 868 until then.
     assert units.quantity("delaminated_area").places == ("result",)
-    assert len(units._ENTRIES) == 816 and len(names) == 1074
+    # simcase's mechanics.cohesive2d documents add load_pattern_weight (document): 628 and 871 until then.
+    assert units.quantity("load_pattern_weight").places == ("document",)
+    assert len(units._ENTRIES) == 817 and len(names) == 1075
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
