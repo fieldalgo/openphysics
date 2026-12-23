@@ -43,8 +43,9 @@ result.save("out/")                                   # summary.json, fields.npz
 
 | 키 | 뜻 |
 |---|---|
-| `materials.<m>.thermal_conductivity` | 메시된 모든 영역의 재료에 필수, W/(m K): 값 하나 또는 [온도 표](thermal_conductivity_table.md)(k(T), 구간마다 Newton) |
+| `materials.<m>.thermal_conductivity` | 메시된 모든 영역의 재료에 필수, W/(m K): 값 하나, [재료 축을 따른 값 셋](thermal_steady3d.md#재료-축을-따른-열전도율)(`radiation`이나 표와 함께 쓸 수 없음) 또는 [온도 표](thermal_conductivity_table.md)(k(T), 구간마다 Newton) |
 | `materials.<m>.volumetric_heat_capacity` | 메시된 모든 영역의 재료에 필수, J/(m³ K) |
+| `physics.<name>.material_axes` | 열전도율이 값 셋인 영역의 [축](thermal_steady3d.md#재료-축을-따른-열전도율). 없으면 전체 좌표축 |
 | `physics.<name>.initial_temperature` | 필수. 모든 절점에 같은 온도 하나, 예: `"300 K"` |
 | `physics.<name>.prescribed_temperature` | `{경계 이름: 온도}`. 시간에 따라 바뀌지 않으며 `initial_temperature`와 같아야 합니다. 기본값 `{}` |
 | `physics.<name>.heat_source_density` | W/m³. 키는 [thermal.steady3d](thermal_steady3d.md#키)와 같습니다 |
