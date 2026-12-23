@@ -215,3 +215,17 @@ def test_p9d_the_step_bound_keeps_its_volumetric_part_on_an_elastic_box():
         r = step_check(body, u, [])
     assert not np.any(body.ep > 0)
     assert 0.4 <= r["ratio"] <= 1.0
+
+
+def test_an_initial_displacement_beyond_yield_is_returned_at_the_start():
+    # review: the first return of an initial displacement beyond yield was booked in the first step, against a start
+    # energy that held only its elastic part (1.959 J of 8.60 J off), and equivalent_plastic_strain[0] was 0. The
+    # return is now committed at time[0]: ep[0] > 0 and the books close from there
+    m = box_mesh(1.0, 1.0, 1.0, 2, 2, 2)
+    law = ed.J2Plasticity(yield_stress=1e4, hardening=ed.LinearHardening(isotropic_hardening_modulus=1e5))
+    u0 = 0.02*m.nodes*[1.0, -0.5, -0.5]                                  # 2 % stretch, far beyond yield
+    r = ed.solve_explicit_dynamics_3d(m, youngs_modulus=1e6, poisson_ratio=0.3, mass_density=1000.0,
+                                      time=np.linspace(0.0, 2e-3, 5), initial_displacement=u0, model=law)
+    assert r.equivalent_plastic_strain[0].min() > 0
+    # 7.1e-4 J here (four steps at the stability bound); the old code was off by the first return's work, 108.7 J
+    assert np.max(np.abs(r.energy_balance_error)) <= 1e-4*(r.kinetic_energy.max() + r.strain_energy.max())
