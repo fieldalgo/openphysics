@@ -360,3 +360,38 @@ def test_fewer_elements_per_member_are_off_by_more_than_one_percent():
     from galerkin.frame3d import BUCKLING_ELEMENTS_PER_MEMBER
     assert _first_critical_error("clamped-clamped column", BUCKLING_ELEMENTS_PER_MEMBER - 1) > 0.02
     assert _first_critical_error("clamped-pinned column", 1) > 0.48
+
+
+def shallow_arch(chords=20):
+    """A shallow parabolic arch, span 2 m and rise 0.15 m, ``chords`` straight one-element chords (nodes at equal
+    steps in x), 20 mm square steel (E = 200 GPa), pinned in its plane at both ends, out of plane held; 10 kN down
+    at the crown and 10 N (1e-3 of it) sideways."""
+    x = np.linspace(-1.0, 1.0, chords + 1)
+    nodes = np.c_[x, 0.15 * (1.0 - x * x), np.zeros(chords + 1)]
+    sec = rectangle_section(width=0.02, height=0.02, poisson_ratio=NU)
+    members = [Member(i, i + 1, section=sec, youngs_modulus=200e9, shear_modulus=200e9 / (2 * (1 + NU)),
+                      orientation=(0, 0, 1)) for i in range(chords)]
+    held = {i: ("uz", "rx", "ry") for i in range(chords + 1)}
+    held[0] = held[chords] = ("ux", "uy", "uz", "rx", "ry")
+    return nodes, members, held, {chords // 2: (10.0, -1e4, 0.0)}, chords // 2
+
+
+#: the shallow arch's one limit point, measured with the arc length at most 5 mm and 20 mm (both 0.893092); with
+#: the default steps the step after state 3 used to leave the branch (limits then 0.89376, unplaced, 1.0404,
+#: -2.658, 2.690 and -1.126, and λ = 1 reached at state 6)
+SHALLOW_ARCH_LIMIT = 0.893092
+
+
+def test_an_arc_step_with_no_state_halfway_to_its_critical_point_is_repeated_shorter():
+    """The step that crosses a critical point is repeated at half the arc length when no arc-length state exists
+    halfway along its chord (the first state the placement would bisect to): the step left its branch."""
+    nodes, members, held, force, crown = shallow_arch()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)                 # the path is free of warnings
+        r = solve_frame_3d_nonlinear(nodes, members, held=held, force=force, control="arc_length",
+                                     arc_length=dict(stop_displacement=(crown, "uy", -0.3), max_steps=400))
+    assert r.stop_reason == "stop_displacement"
+    assert [p.kind for p in r.critical_points] == ["limit"]
+    point = r.critical_points[0]
+    assert point.refined and point.load_factor == pytest.approx(SHALLOW_ARCH_LIMIT, rel=1e-6)
+    assert np.max(r.load_factor) < 1.0                                 # the full load is never reached
