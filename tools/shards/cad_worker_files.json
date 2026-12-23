@@ -104,6 +104,7 @@
   "tests/simcase/test_studio_cad_v16_list_limits.py",
   "tests/simcase/test_studio_cad_v16_regions.py",
   "tests/simcase/test_studio_cad_v16_repair.py",
+  "tests/simcase/test_studio_cad_v16_study_bodies.py",
   "tests/simcase/test_studio_cad_whole_sphere.py",
   "tests/simcase/test_studio_cad_worker_error.py",
   "tests/simcase/test_studio_cad_x3_mesh.py",
