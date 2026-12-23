@@ -73,8 +73,8 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `joule.temperature2d` | 온도 의존 정상 Joule heating | `joule_temperature` | [JSON/CLI](electric_joule.md) |
 | 영역이 있는 `joule.temperature2d` | 이름 있는 재료 영역의 온도 의존 정상 Joule heating(재료마다 상수 또는 `linear_resistivity` 전기전도도) | `joule_temperature_regions` | [영역 문서](electric_joule.md#재료-영역-온도-의존-joule-가열) |
 | `joule.steady3d` | `3d` 구성 요소 하나의 같은 메시에서 정상 DC 전도 후 J·E에 의한 정상 열전도: 단방향 연성, 재료마다 상수 σ 하나, 고정 전위·온도, 내향 열유속·대류 | — | [3D Joule 가열](joule_steady3d.md) |
-| `thermoelectric.steady3d` | `3d` 구성 요소 하나에서 직류 전도와 열전도를 함께 풀이, 제베크·펠티에·톰슨 효과 포함: σ, k, S는 상수나 온도 표, 고정 전위, 단자 전류, 외부 저항 하나, 영역 사이의 접촉 저항; Studio에 없음 | — | [열전 소자](thermoelectric3d.md) |
-| `thermoelectric.transient3d` | 같은 문제의 시간 풀이(후진 오일러), 계단 전류(펄스 냉각); Studio에 없음 | — | [열전 소자](thermoelectric3d.md) |
+| `thermoelectric.steady3d` | `3d` 구성 요소 하나에서 직류 전도와 열전도를 함께 풀이, 제베크·펠티에·톰슨 효과 포함: σ, k, S는 상수나 온도 표, 고정 전위, 단자 전류, 외부 저항 하나, 영역 사이의 접촉 저항 | — | [열전 소자](thermoelectric3d.md) |
+| `thermoelectric.transient3d` | 같은 문제의 시간 풀이(후진 오일러), 계단 전류(펄스 냉각) | — | [열전 소자](thermoelectric3d.md) |
 | `em.induction_heating3d` | `3d` 구성 요소 하나의 정상 유도 가열: 다발 솔레노이드 코일이 3D 와전류(최저차 Nédélec)를 구동하고 그 시간 평균 손실이 같은 메시를 한 방향으로 가열; 재료마다 상수 σ·μr·k, 고정 온도, 내향 열유속·대류 | `induction_rod_in_solenoid` † | [3D 유도 가열](em_induction_heating3d.md) |
 | `em.magnetostatics3d` | `3d` 구성 요소 하나의 3D 정자기(최저차 Nédélec): 직류 전류의 다발 솔레노이드 코일과 자속 벽 단자 사이 고체 도체; 선형 μr, Frohlich 또는 표 B-H 곡선(포트 하나), 선형 영구 자석; B, H, 에너지, 쇄교 자속, 인덕턴스 행렬 | `magnetostatics_iron_rod_in_solenoid` † | [3D 정자기와 와전류](em_magnetic3d.md) |
 | `em.eddy_current3d` | 주파수 하나에서 `3d` 구성 요소 하나의 시간 조화 3D 와전류: 같은 코일과 도체를 실수 전류 진폭으로, 재료마다 상수 σ·μr; σE, B, 손실 밀도, 포트 임피던스 R − iωL | `eddy_current_coaxial_line` † | [3D 정자기와 와전류](em_magnetic3d.md) |
@@ -136,7 +136,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `thermal.steady3d` | 버전 1 형상 블록의 `3d` 구성 요소 하나에서 정상 열전도: 고정 온도와 체적 열원, 나머지 외곽 면은 단열 | — | [3D 정상 열](thermal_steady3d.md) |
 | `thermal.transient3d` | `3d` 구성 요소 하나의 과도 열전도: P1 사면체, 후진 Euler, 명시 시간, 균일 초기 온도와 같은 상수 고정 온도, 내향 열유속, 대류, 선택적 켜짐·꺼짐 구간이 있는 체적 열원 | — | [3D 과도 열](thermal_transient3d.md) |
 
-Studio는 2D 광학 모델을 편집·실행하고, 직사각형이거나 재료 영역이 있는(Studio 영역 한도 안의) 정상·과도 열전도 문서의 전용 화면을 제공하고, 재료 영역이 있는 `joule.steady2d`·`joule.temperature2d` 문서를 Joule route에서 실행하며([Studio](electric_joule.md#studio-영역-문서), 작업 공간의 [Joule 가열 애플리케이션](workspace.md#이름-붙은-영역의-joule-가열)), 2D 경로는 공진기·기계해석 문서를 거절하고 형상·메시·재료 sweep이 없습니다. 작업 공간의 다중물리 모델은 정상 열전도를 광학 모드에 연결합니다. 3D 보기는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d` 문서와 그 밖에 `mechanics.topology3d`, 좁은 관로가 있는 `acoustics.pressure3d`를 실행하고([Studio 3D](studio_3d.md)), 작업 공간의 CAD 문서는 자체 열·전기·Joule·구조 study와 매개변수 sweep을 갖습니다([Studio CAD](cad_support.md)). `em.cavity3d`는 손실 직육면체 재료를 받습니다.
+Studio는 2D 광학 모델을 편집·실행하고, 직사각형이거나 재료 영역이 있는(Studio 영역 한도 안의) 정상·과도 열전도 문서의 전용 화면을 제공하고, 재료 영역이 있는 `joule.steady2d`·`joule.temperature2d` 문서를 Joule route에서 실행하며([Studio](electric_joule.md#studio-영역-문서), 작업 공간의 [Joule 가열 애플리케이션](workspace.md#이름-붙은-영역의-joule-가열)), 2D 경로는 공진기·기계해석 문서를 거절하고 형상·메시·재료 sweep이 없습니다. 작업 공간의 다중물리 모델은 정상 열전도를 광학 모드에 연결합니다. 3D 보기는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d` 문서와 그 밖에 `mechanics.topology3d`, 좁은 관로가 있는 `acoustics.pressure3d`, 열전 두 종류를 실행하고([Studio 3D](studio_3d.md)), 작업 공간의 CAD 문서는 자체 열·전기·Joule·구조 study와 매개변수 sweep을 갖습니다([Studio CAD](cad_support.md)). `em.cavity3d`는 손실 직육면체 재료를 받습니다.
 
 ## 문서
 

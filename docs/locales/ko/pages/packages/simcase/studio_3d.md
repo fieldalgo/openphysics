@@ -121,9 +121,9 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   (`simcase.studio.run_kinds.RUN_KINDS`)에서 찾습니다: 기록 형식, 메셔, 솔버, 그리고 풀이를 자식 프로세스에서
   돌리는지. 표에는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d`, 그다음 `mechanics.elasticity3d`, `mechanics.modes3d`, [비선형 고체 종류](#접촉-소성-대변형), [전자기와 음향 종류](#전자기와-음향-종류), [공액 열전달](#공액-열전달)이 있습니다. 물리 항목 하나가 다른 종류인 문서는
   확인과 실행 모두 아무것도 시작하기 전에 거부합니다(400, `E-CONTRACT`): *Studio's 3D run does not take
-  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
+  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* 문자열이 아닌 `type`은
 JSON으로(40자까지) 보입니다: *Studio's 3D run takes a physics type written as a name in quotes; this entry's type
-is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
+is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* 메시만 있는 문서는 전처럼
   `thermal.steady3d` 메셔로 메시합니다.
 - **두 단계.** `mesh`: 구성 요소에 보관한 메시의 재사용 키가 같으면 바로 씁니다(`reused: true`, 프로세스
   없음). 아니면 [메시](#메시) 작업 그 자체를 자식 프로세스에서 돌리고, **Mesh**처럼 그 구성 요소의 메시로
@@ -969,6 +969,44 @@ HS1–HS11 기준은 구현 전인 2026-12-23에 정했고 Linux, Python 3.12에
 
 검사: `tests/simcase/test_studio_homogenized_material.py`(항목과 문서를 명령줄과 글자까지 비교, 거부, 다른 파일과 지나치게 큰 파일), `studio_model3d_material.cjs`, `tools/studio_browser/homogenized_material_browser.mjs`(로컬 브라우저 검사: 넣은 재료를 쓴 부품의 반력이 명령줄과 비트까지 같음. Chromium 두 크기, 영어와 한국어).
 
+### 열전 소자
+
+3D 실행은 `thermoelectric.steady3d`와 `thermoelectric.transient3d` 문서도 받습니다([키와 부호](thermoelectric3d.md)).
+**열기…**로 문서를 엽니다. 새로 만드는 양식은 없습니다.
+
+- **풀이.** 두 종류 모두 `simcase.solve_thermoelectric3d`로 자식 프로세스에서 풀므로, 취소하면 풀이가 끝납니다. 그 프로세스를
+  띄우는 데 실행마다 약 1 s가 듭니다(측정 0.9~1.3 s). 명령줄 실행에는 없는 시간입니다.
+- **값.** 실행의 값은 엔진의 요약에서 `timing`만 뺀 것이고, `diagnostics`도 들어 있습니다.
+- **장.** 절점마다 온도와 전위. 정상 실행에는 사면체마다 값이 하나인 |J|와 |q|도 있습니다. 과도 실행의 전위는 구간의 값이며
+  그 구간이 끝나는 study 시각으로 부르므로, 첫 시각에는 전위가 없습니다.
+- **접촉.** [접촉](thermoelectric3d.md#접촉-저항)에서 온도와 전위는 값이 둘입니다. 접촉 면은 양쪽 값으로 하나씩 두 번 담고, 두 값을
+  섞은 삼각형은 없습니다. 한 영역을 숨기면 반대쪽이 보입니다.
+- **기록.** `thermoelectric-steady3d-run-v1`은 표면의 네 장을 모두 남깁니다. `thermoelectric-transient3d-run-v1`은 처음과 마지막
+  시각의 온도 지도와 요약의 숫자 전부를 남깁니다. 다른 시각의 지도와 전위는 서버에 실행이 있어야 하며, 없으면 **다시 계산**을
+  권합니다.
+- **거부.** 메시 전이든 풀이 중이든 엔진 자신의 말, 코드, 경로로 거부합니다.
+
+#### 화면에서(열전 소자)
+
+- **수정.** 네 종류의 값을 그 자리에서 고칩니다: 상수 단자 전류, 고정 전위, 고정 온도, 접촉의 두 전도도. 숫자를 단위와 함께
+  적으면 문서에 그 단위가 그대로 남고, 한 번의 수정이 실행 취소 한 단계입니다. 계단 전류, 저항, 열유속, 대류, 재료, 표, 시각은
+  보여 주기만 하며 파일에서 고칩니다.
+- **실행 페이지.** 단자(전위, 들어오는 전류), 전기 입력, 저항의 소비 전력, 경계마다 나가는 열량, 접촉의 양쪽, 에너지 수지의 오차.
+  표 아래에 부호의 뜻을 적습니다. 시간 실행에는 시각 막대와 최고 온도·열량 그래프가 있습니다.
+- **성능.** 열이 들어오는 쪽을 고르면 수치와 정의를 함께 보여 줍니다. 성능 계수(COP) = 그쪽으로 들어온 열 ÷ 전기 입력,
+  효율 = 외부 저항의 소비 전력 ÷ 그쪽으로 들어온 열. 어느 쪽인지는 파일에 없으므로 고르기 전에는 계산하지 않고, 수치는 저장하지
+  않습니다. 그쪽으로 들어오는 열이 없을 때, 전력이 그 열의 1e-9배 이하일 때, 외부 저항 없이 전력을 내보낼 때, 그리고 시간
+  실행에서는 숫자 대신 까닭을 적습니다.
+- **낱말.** 한국어 페이지에서 이 화면은 한국어입니다. 엔진의 거부 문구는 영어로 남습니다.
+- **경고와 알림.** 실행의 경고는 페이지 맨 위에 있습니다. 알림(예: 아무것도 주지 않아 단열·절연인 면)은 개수와 함께 표 아래에 접어
+  둡니다. 자세한 문장은 엔진의 것이며 영어로 남습니다.
+- **아직 받지 않는 것:** 비교와 VTU 내보내기.
+
+검사: `tests/simcase/test_studio_thermoelectric3d.py`(일곱 문서의 값이 `simcase.run`과 비트까지 같음, 표면·단면·점 값과 푼 배열의
+비교, 접촉의 양쪽, 취소하면 2 s 안에 자식이 끝남, 거부, 경고, 기록), `studio_model3d_thermoelectric.cjs`(페이지, 두 언어, 수정, 세션),
+그리고 손으로 돌리는 `tools/studio_browser/model3d_thermoelectric_browser.mjs`(페이지의 숫자와 명령줄의 비교, 취소, 거부, 경고, 수정,
+한국어 페이지). 이들은 화면까지의 전달을 확인하며, 물리는 [따로 확인합니다](thermoelectric3d.md#검증).
+
 ## 원통과 구
 
 원통이나 구가 meshloom의 builder 모양(C4 판을 관통하는 비아, C5 상자 안의 구, C1 구, C11 동심 구;
@@ -1243,6 +1281,7 @@ node tools/studio_browser/model3d_view_browser.mjs http://127.0.0.1:8765 out-dir
 node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir-mesh
 node tools/studio_browser/model3d_transient_browser.mjs http://127.0.0.1:8765 out-dir-transient [http://127.0.0.1:8766]
 node tools/studio_browser/model3d_joule_browser.mjs http://127.0.0.1:8765 out-dir-joule
+node tools/studio_browser/model3d_thermoelectric_browser.mjs http://127.0.0.1:8765 out-dir-thermoelectric
 ```
 
 W14(실행), 2026-11-28 Linux(Xeon 2.1 GHz, CPU 4개)에서 TestClient로 기록:
@@ -1304,8 +1343,8 @@ macOS, Windows)는 HTTP 없이 mesh 단계의 실행을 취소합니다.
   것이고, meshloom 안의 진행은 보여 줄 수 없습니다.
 - 보관한 메시는 서버 메모리에 있고 서버와 함께 사라집니다. 모델 작업 공간은 아직 메시를
   보여 주지 않습니다.
-- 정상 실행의 풀이는 중단할 수 없습니다. 풀이 중 Cancel은 풀이가 돌아오면 결과를 버립니다. 시간 의존 실행의
-  풀이는 Cancel이 끝내는 자식 프로세스입니다. 서버는 최근 성공한 실행 열 개의 메시, 해, 응답을 메모리에 두며,
+- 정상 실행의 풀이는 중단할 수 없습니다. 풀이 중 Cancel은 풀이가 돌아오면 결과를 버립니다. 시간 의존 실행과
+  [열전](#열전-소자) 실행의 풀이는 Cancel이 끝내는 자식 프로세스입니다. 서버는 최근 성공한 실행 열 개의 메시, 해, 응답을 메모리에 두며,
   이 열 개는 서버의 모든 탭을 합해 셉니다. 시간 의존 실행은 모두 합해 512 MiB 안에서 둡니다. 다른 탭의 실행이
   어떤 기록의 실행을 밀어내면, 그 기록을 보일 때나 그 기록의 단면·탐침이 거부될 때 그렇다고 말하고, 단면, 탐침,
   CSV 내보내기 대신 Recompute를 내놓습니다: *Run 1 is no longer on the server (the server keeps the newest 10

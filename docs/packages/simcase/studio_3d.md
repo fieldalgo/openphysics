@@ -143,9 +143,9 @@ the server.
   [moisture kinds](#moisture-swelling-and-orthotropic-materials).
   A document whose one physics entry is of another kind is refused before anything starts, by the
   check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take thermal.transient2d documents
-  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
+  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* A `type` that is not a string is shown as JSON
   (cut to 40 characters): *Studio's 3D run takes a physics type written as a name in quotes; this
-  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
+  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* A mesh-only document meshes with the
   `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
@@ -1162,6 +1162,54 @@ letter; the refusals; foreign and oversized archives), `studio_model3d_material.
 `tools/studio_browser/homogenized_material_browser.mjs` (a local browser check: the reactions of a part with the added
 material are the command line's bit for bit, in Chromium at two sizes, English and Korean).
 
+### Thermoelectric devices
+
+The 3D run also takes `thermoelectric.steady3d` and `thermoelectric.transient3d` documents
+([keys and signs](thermoelectric3d.md)). Open one from **Open…**; there is no form that starts one.
+
+- **Solve.** Both types are solved by `simcase.solve_thermoelectric3d` in a child process, so Cancel ends the solve.
+  Starting that process takes about 1 s per run (0.9 to 1.3 s measured), which a command line run does not pay.
+- **Values.** The run's values are the engine's summary, unchanged, without its `timing`; its `diagnostics` are
+  included.
+- **Fields.** Temperature and electric potential per node; a steady run also has |J| and |q|, one value per
+  tetrahedron. In a transient run the potential belongs to an interval and is asked for by the study time the interval
+  ends at, so the first study time has none.
+- **Contacts.** The temperature and the potential have two values at a [contact](thermoelectric3d.md#contact-resistance).
+  Each contact face is held twice, once with each side's values, and no triangle mixes them. Hide one region to see the
+  other side.
+- **Records.** `thermoelectric-steady3d-run-v1` keeps all four fields at the surface.
+  `thermoelectric-transient3d-run-v1` keeps the temperature maps of the first and last times and every
+  number of the summary; the map of another time, or the potential, needs the run on the server and otherwise offers **Recompute**.
+- **Refusals.** The engine's own words, code and path, before the mesh or from the solve.
+
+#### On the screen (thermoelectric devices)
+
+- **Edit.** Four kinds of value can be changed in place: a constant terminal current, a fixed potential, a fixed
+  temperature and the two conductances of a contact. Write the number with its unit; the document keeps the unit as
+  written, and one edit is one Undo step. Stepped currents, the resistor, heat flux, convection, materials, tables and
+  times are shown and changed in the file.
+- **Run page.** Terminals (potential, current in), electric power in, the resistor's power, the heat rate out of each
+  boundary, both sides of each contact, and the energy balance residual. The meaning of each sign is written below the
+  tables. A run in time has a slider and graphs of the highest temperature and of the heat rates.
+- **Performance.** Choose the side the heat is taken from, and the page shows the figure and its definition:
+  coefficient of performance (COP) = heat taken in through that side ÷ electric power in; efficiency = power in the
+  external resistor ÷ heat taken in through that side. The file does not say which side is meant, so nothing is computed
+  until you choose, and the figure is not saved. The page gives the reason and no number when no heat enters through that
+  side, when the electric power is at most 1e-9 of that heat, when power is given out without an external resistor, and
+  for a run in time.
+- **Words.** On the Korean page these screens are in Korean. The engine's refusals stay in English.
+- **Warnings and notices.** A run's warnings stand above its page. Its notices, such as a face that is insulated because
+  nothing is given for it, are folded below the tables with their number. The detailed messages are the engine's and stay
+  in English.
+- **Not taken yet:** Compare and the VTU export.
+
+Checks: `tests/simcase/test_studio_thermoelectric3d.py` (the values of seven documents equal those of `simcase.run`, bit
+for bit; the surface, cut and probe against the solved arrays; both sides of a contact; Cancel ends the child within
+2 s; refusals; warnings; records) and `studio_model3d_thermoelectric.cjs` (the page, both languages, editing, sessions), and, run
+by hand, `tools/studio_browser/model3d_thermoelectric_browser.mjs` (the numbers on the page against the command line's,
+Cancel, refusals, warnings, editing, the Korean page). They check what reaches the screen; the physics is checked
+[elsewhere](thermoelectric3d.md#validation).
+
 ## Cylinders and spheres
 
 A `3d` component whose cylinders or spheres are in one of meshloom's builder shapes (C4 a via
@@ -1492,6 +1540,7 @@ node tools/studio_browser/model3d_view_browser.mjs http://127.0.0.1:8765 out-dir
 node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir-mesh
 node tools/studio_browser/model3d_transient_browser.mjs http://127.0.0.1:8765 out-dir-transient [http://127.0.0.1:8766]
 node tools/studio_browser/model3d_joule_browser.mjs http://127.0.0.1:8765 out-dir-joule
+node tools/studio_browser/model3d_thermoelectric_browser.mjs http://127.0.0.1:8765 out-dir-thermoelectric
 ```
 
 ## Limits
@@ -1542,7 +1591,7 @@ node tools/studio_browser/model3d_joule_browser.mjs http://127.0.0.1:8765 out-di
 - The kept meshes live in the server's memory and end with it; the model workspace does
   not show the mesh yet.
 - A steady run's solve cannot be interrupted; Cancel during it discards the result when it returns.
-  A time-dependent run's solve is a child process that Cancel ends. The server holds the mesh, the
+  The solve of a time-dependent run or a [thermoelectric](#thermoelectric-devices) one is a child process that Cancel ends. The server holds the mesh, the
   solution and its answers in memory for the last ten successful runs, counted over every tab of the
   server, and time-dependent ones within 512 MiB in total. When another tab's runs push out a record's
   run, the record says so when it is shown, or when a cut or probe of it is refused, and offers

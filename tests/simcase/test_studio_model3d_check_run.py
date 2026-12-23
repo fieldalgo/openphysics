@@ -49,10 +49,10 @@ def run_refusal(client, doc):
 
 
 NO_PHYSICS = ("Run takes an acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, flow.navier_stokes3d, flow.stokes3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, "
-              "thermal.homogenization3d, thermal.steady3d or thermal.transient3d document (one physics entry of type 'acoustics.modes3d', "
+              "thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d or thermoelectric.transient3d document (one physics entry of type 'acoustics.modes3d', "
               "'acoustics.pressure3d', 'em.driven3d', 'em.eddy_current3d', 'em.induction_heating3d', 'em.magnetostatics3d', 'flow.navier_stokes3d', 'flow.stokes3d', 'joule.steady3d', "   # W1: four more kinds
-              "'mechanics.contact3d', 'mechanics.elasticity3d', 'mechanics.explicit_dynamics3d', 'mechanics.finite_strain_plasticity3d', 'mechanics.homogenization3d', 'mechanics.hygrothermal3d', 'mechanics.hyperelasticity3d', 'mechanics.modes3d', 'mechanics.plasticity3d', 'mechanics.thermoelastic3d', 'mechanics.topology3d', 'moisture.transient3d', 'piezoelectric.harmonic3d', 'piezoelectric.modes3d', 'thermal.conjugate3d', 'thermal.homogenization3d', 'thermal.steady3d' "
-              "or 'thermal.transient3d')")
+              "'mechanics.contact3d', 'mechanics.elasticity3d', 'mechanics.explicit_dynamics3d', 'mechanics.finite_strain_plasticity3d', 'mechanics.homogenization3d', 'mechanics.hygrothermal3d', 'mechanics.hyperelasticity3d', 'mechanics.modes3d', 'mechanics.plasticity3d', 'mechanics.thermoelastic3d', 'mechanics.topology3d', 'moisture.transient3d', 'piezoelectric.harmonic3d', 'piezoelectric.modes3d', 'thermal.conjugate3d', 'thermal.homogenization3d', 'thermal.steady3d', "
+              "'thermal.transient3d', 'thermoelectric.steady3d' or 'thermoelectric.transient3d')")
 
 
 def test_a_document_without_heat_physics_is_not_run_in_the_run_route_s_words(client):
