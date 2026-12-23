@@ -11,8 +11,10 @@
 - **Material regions:** a version 1 component with a background material and features runs several regions, each a
   melting material or an inert solid ([Material regions](#material-regions)): a paraffin slab inside an aluminium
   wall, for example.
-- **Headless:** Python and the CLI. Studio refuses the document with *Studio unsupported: thermal.phase_change2d is
-  headless Python/CLI only*.
+- **Studio:** the 2D physics page runs the rectangle form ([phase change on the 2D
+  page](workspace.md#phase-change-on-the-2d-page)); a region document runs from Python and the CLI. Studio's generic
+  validate and run still refuse the kind with *Studio unsupported: thermal.phase_change2d is headless Python/CLI
+  only*.
 - **Limits:** planar 2D, constant flux, convection and source, no radiation; the engine's registered, not met
   items apply (below, [front error](#front-error-mesh-and-time-step)).
 
@@ -291,7 +293,8 @@ so the shipped example keeps 2 kW/m², with 2.5 s steps at most 17 iterations.
   engine's cap (1000 plus 8 per free node) is refused by name.
 - A feature fully covered by later features has no triangles. The run log names it (*shapes fully covered by later
   shapes*), as the other region kinds do; there is no warning diagnostic.
-- No Studio screens, no axisymmetric or 3D form, and no physmat phase-change records.
+- Studio's 2D physics page runs the rectangle form only; no axisymmetric or 3D form, and no physmat phase-change
+  records.
 
 ## Mesh once, solve on it (Python)
 
