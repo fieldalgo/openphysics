@@ -6953,5 +6953,164 @@
     ]
    }
   ]
+ },
+ "ia1_replaced (generated, not stored)": {
+  "sha256": "67536e0f5d1d372c480b58a2bc7039b5fbc47f94f8a22ca4b6dc0cc4ae61a66f",
+  "bytes": 16135,
+  "products": [
+   {
+    "name": "pin",
+    "boxes": 1
+   },
+   {
+    "name": "block",
+    "boxes": 1
+   }
+  ],
+  "occurrences": [
+   {
+    "path": [
+     0,
+     0,
+     0
+    ],
+    "product": "pin",
+    "root": false,
+    "usage": "pin_a",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ]
+    ],
+    "translation_mm": [
+     65.0,
+     0.0,
+     0.0
+    ],
+    "column_lengths": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes_mm": [
+     [
+      65.0,
+      -12.0,
+      0.0,
+      69.0,
+      0.0,
+      6.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     0,
+     1
+    ],
+    "product": "pin",
+    "root": false,
+    "usage": "pin_b",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ]
+    ],
+    "translation_mm": [
+     65.0,
+     0.0,
+     25.0
+    ],
+    "column_lengths": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes_mm": [
+     [
+      65.0,
+      -12.0,
+      25.0,
+      69.0,
+      0.0,
+      31.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     1
+    ],
+    "product": "block",
+    "root": false,
+    "usage": "block_1",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     0.0,
+     0.0,
+     45.0
+    ],
+    "column_lengths": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes_mm": [
+     [
+      0.0,
+      0.0,
+      45.0,
+      30.0,
+      20.0,
+      55.0
+     ]
+    ]
+   }
+  ]
  }
 }
