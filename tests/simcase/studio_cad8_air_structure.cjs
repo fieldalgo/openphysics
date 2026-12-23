@@ -15,8 +15,8 @@ const doc=(enc={},airMat={id:'mat8',name:'dry_air',thermal_conductivity:0.0262})
 
 test('an air enclosure that leaves out the parts keeps a structural study from running, and says what to do',()=>{
  assert.deepEqual(S.airCoversStructure(doc()),{
-  en:"body6 has no Young's modulus and encloses the parts, so their faces are covered and a structural study finds no face to hold them: it cannot run on this model. Run the structural study on a model without the enclosure (for example a copy with it deleted).",
-  ko:'body6에는 영률이 없고 부품을 감싸고 있어 부품의 면이 덮이므로, 구조 스터디가 부품을 붙잡을 면을 찾지 못합니다. 이 모델에서는 실행할 수 없습니다. 둘러싼 영역이 없는 모델(예: 그것을 지운 사본)에서 구조 스터디를 실행하세요.'});
+  en:"body6 has no Young's modulus, and a structural study solves every body of the model, so it cannot run on this model. Faces the enclosure covers can carry no support or load either. Run the structural study on a model without the enclosure (for example a copy with it deleted).",
+  ko:'body6에는 영률이 없고 구조 스터디는 모델의 모든 바디를 풀기 때문에, 이 모델에서는 실행할 수 없습니다. 둘러싼 영역이 덮은 면에는 지지나 하중도 둘 수 없습니다. 둘러싼 영역이 없는 모델(예: 그것을 지운 사본)에서 구조 스터디를 실행하세요.'});
  assert.ok(S.airCoversStructure({...doc(),bodies:[{body:'body3',material:'mat7'}]}),'an enclosure with no material yet');
 });
 
