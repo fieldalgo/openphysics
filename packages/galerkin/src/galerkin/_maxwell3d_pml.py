@@ -23,6 +23,7 @@ from scipy.sparse.linalg import splu as _splu
 from ._cavity_common import C0 as _C0
 from ._nedelec2_3d import TET_EDGES as _P2_EDGES, TET_FACES as _P2_FACES, VOLUME_POINTS as _P2_POINTS
 from ._nedelec2_3d import VOLUME_WEIGHTS as _P2_WEIGHTS, local_functions as _p2_functions
+from ._pivot_check import pivots_accepted as _pivots_accepted
 from .acoustics3d import PMLBox
 from .core.spaces import TET_LOCAL_EDGES as _LOCAL_EDGES
 from .core.tets import tet_gradients as _tet_gradients
@@ -177,12 +178,6 @@ def nedelec2_system(space, k0, eps, layer):
     return (system + nedelec2_layer_matrix(space, k0, layer)).tocsr()
 
 
-def _pivots_accepted(lu):
-    """The pivot test of ``maxwell3d``: no pivot at rounding level of the largest."""
-    pivots = np.abs(lu.U.diagonal())
-    return bool(pivots.size) and pivots.min() > 1e3 * np.finfo(float).eps * pivots.max()
-
-
 def _backward_error(matrix, lu):
     """Backward error of ``lu`` on A x = A v with v_k = exp(i k) (max norms); inf for a non-finite x."""
     v = np.exp(1j * np.arange(matrix.shape[0]))
@@ -205,6 +200,6 @@ def symmetric_factor(matrix):
         lu = _splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
     except RuntimeError:
         lu = None
-    if lu is not None and _pivots_accepted(lu) and _backward_error(matrix, lu) <= SYMMETRIC_BACKWARD_ERROR:
+    if lu is not None and _pivots_accepted(matrix, lu) and _backward_error(matrix, lu) <= SYMMETRIC_BACKWARD_ERROR:
         return lu
     return _splu(matrix, permc_spec="MMD_AT_PLUS_A")
