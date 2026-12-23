@@ -929,6 +929,8 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # resolved; the wall condition near its limits; a reflecting end): 103 and 33 until then.
     # W-STRENGTH-LOW, W-LAMINATE-ENGINE, W-DEFLECTION-LARGE and W-ULTIMATE-LOAD-MESH of simcase's laminate documents:
     # 103 and 33 until then.
+    # E-DEPENDENCY-MISSING and W-DIRECT-SOLVE-COST of the 3D flow documents (an optional package missing; a direct
+    # solve estimated to take long): 123, 52 and 49 until then.
     # locking): 77 until then.
     # The conjugate heat kinds add W-CELL-PECLET-UNSTABILIZED, W-CELL-PECLET-P1-SUPG (the engine's documented
     # Peclet limits) and W-BACKFLOW-TEMPERATURE (fluid entering where no temperature is given): 79 and 20 until then;
@@ -1024,9 +1026,9 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CELLS-ACROSS of the 3D flow kinds (too few cells across a passage): 191 and 104 until then.
     # W-CELLS-ACROSS of the 3D flow kinds (too few cells across a passage): 141 and 65 until then.
     # W-SMALL-STRAIN of the linear mechanics kinds and W-FEW-TIME-STEPS of mechanics.transient3d: 192 and 105 until then.
-    assert len(codes) == 196
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 108
+    assert len(codes) == 198
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 109
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

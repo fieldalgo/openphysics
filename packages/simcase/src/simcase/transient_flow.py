@@ -101,9 +101,10 @@ def _entry_slots(type_name):
            refused("element_order", f"{type_name} is Taylor–Hood (P2 velocity, P1 pressure) only; element_order is "
                                     "not read"),
            refused("time_integration", f"{type_name} integrates by BDF2 (one backward Euler step first) only"),
-           refused("solver", f"{type_name} solves each Newton step by sparse LU; galerkin's iterative solvers are not "
-                             "taken by a document"),
-           refused("schur_complement", f"{type_name} solves by sparse LU; a Schur-complement choice is not read"),
+           *(flow3d.solver_slots(p, type_name, refused) if type_name == NS3D else [
+               refused("solver", f"{type_name} solves each Newton step by sparse LU; galerkin's iterative solvers are "
+                                 "not taken by a document"),
+               refused("schur_complement", f"{type_name} solves by sparse LU; a Schur-complement choice is not read")]),
            refused("supports", f"{type_name} holds the fluid by prescribed_velocity (a wall is a zero vector)"),
            refused("gauge_pressure", f"{type_name} takes a pressure as a traction: -p n written out"),
            refused("coordinate_system", f"{type_name} is Cartesian; an axisymmetric transient flow is not offered")]
@@ -435,6 +436,7 @@ def validate(doc) -> None:
         _validate2d(doc, name, p, path, kind)
     else:
         _validate3d(doc, name, p, path, kind)
+        flow3d.check_solver_keys(doc, p, path, kind)
     _check_study(doc, kind)
 
 
@@ -512,6 +514,10 @@ def solver_arguments3d(doc, quadratic, region_materials, tag_of):
               "prescribed_velocity": velocity,
               "traction": {tag_of[b]: _field3d(v) for b, v in traction.items()} or None,
               "body_force_density": None if body is None else _field3d(body)}
+    p = _entry(doc)[1]
+    for key in ("solver", "schur_complement"):
+        if p.get(key) is not None:
+            kwargs[key] = p[key]
     return kwargs, taken
 
 
@@ -557,7 +563,9 @@ def prepare3d(doc):
     tagged, tag_of = flow3d.tagged_mesh(doc, mesh, built)
     solve_mesh, split = flow3d.split_corner_tetrahedra(tagged, [tag_of[b] for b in p["prescribed_velocity"]])
     quadratic = QuadraticMesh3D(solve_mesh)
-    flow3d.check_size(solve_mesh, quadratic)
+    unknowns = 3 * int(quadratic.num_nodes) + int(solve_mesh.num_nodes)
+    flow3d.check_solver_size(doc, NS3D, unknowns, f"{int(quadratic.num_nodes):,} P2 velocity nodes × 3 + "
+                             f"{int(solve_mesh.num_nodes):,} pressure nodes", steps=len(study_times(doc)) - 1)
     check_field_size(doc, quadratic.num_nodes, solve_mesh.num_nodes, 3)
     region_materials = t3._region_materials(doc, mesh)
     kwargs, taken = solver_arguments3d(doc, quadratic, region_materials, tag_of)
@@ -580,16 +588,26 @@ def run(doc, verbose=True):
         (mesh, quadratic, route, region_materials, kwargs, taken, split, tag_of,
          mesh_seconds) = prepare3d(doc)
         solve_on = quadratic
+    memory = None
+    if kind == NS3D and flow3d.solver_of(_p) != "direct":
+        memory = flow3d.memory_record(NS3D, flow3d.solver_of(_p), 3 * int(quadratic.num_nodes) + int(mesh.num_nodes))
+        if verbose:
+            print(flow3d.memory_line(memory))
     start = time.perf_counter()
     try:
         with flow3d.cells_across_noted(doc):
             solved = engine(solve_on, **kwargs)
     except Diverged as exc:
+        if "iterative linear solve did not converge" in str(exc):
+            raise DocumentError(f"{path}.solver: {exc}", path=f"{path}.solver", code="E-DOMAIN") from exc
         _convergence_refusal(exc, path)
+    except ImportError as exc:                       # galerkin's AMGUnavailableError: PyAMG went missing
+        raise DocumentError(f"{path}.solver: {exc}", path=f"{path}.solver", code="E-DEPENDENCY-MISSING") from exc
     except ValueError as exc:
         common.solver_refusal(exc, path)
     result = TransientFlowRunResult(doc, mesh, quadratic, route, region_materials, kwargs, taken, solved,
-                                    {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [], split, tag_of)
+                                    {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [], split, tag_of,
+                                    memory)
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
@@ -654,6 +672,8 @@ class TransientFlowRunResult:
     split_corner_elements: int = 0
     #: 3D: boundary name -> the face tag galerkin was given
     tag_of: dict = None
+    #: 3D with an iterative solver: the memory estimate and what it was compared with
+    memory: dict = None
 
     @property
     def physics_type(self) -> str:
@@ -806,6 +826,7 @@ class TransientFlowRunResult:
             f"{b} [{', '.join(f'{float(c):.8g}' for c in v[-1])}] {'N/m' if d == 2 else 'N'}"
             for b, v in self.wall_force.items()))
         lines.append(f"largest relative mass balance residual {float(np.max(self.mass_balance_residual)):.3g}")
+        lines += flow3d.solver_lines(_entry(self.doc)[1], self.solved, self.memory)
         return lines
 
     def summary(self) -> dict:
@@ -850,6 +871,7 @@ class TransientFlowRunResult:
         out["mass_balance_residual"] = ta(self.mass_balance_residual, "relative_conservation_residual")
         out["newton_residuals"] = [float(r) for r in s.newton_residuals]
         out["iteration_count"] = int(s.iteration_count)
+        out.update(flow3d.solver_summary(_entry(doc)[1], s, self.memory))
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out

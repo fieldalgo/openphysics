@@ -64,6 +64,178 @@ _WORDS = {"dynamic_viscosity": "dynamic viscosity", "mass_density": "mass densit
 #: galerkin's direct-solve limit (velocity and pressure unknowns), checked before the solve
 MAXIMUM_UNKNOWNS = 300_000
 
+# ----------------------------------------------------------------------------- the solver choice (registration
+# "iterative solvers for the 3D flow documents", revised after its review)
+
+TRANSIENT3D = "flow.transient_navier_stokes3d"
+#: the iterative solver each type offers (galerkin's own names); "direct" is every type's default
+ITERATIVE = {STOKES: "minres-amg", NAVIER_STOKES: "gmres", TRANSIENT3D: "gmres"}
+#: the iterative size bounds (unknowns): the engines' limits, or 11 GiB at the measured rate (registration section 5)
+ITERATIVE_UNKNOWNS = {STOKES: 1_071_949, NAVIER_STOKES: 600_000, TRANSIENT3D: 470_799}
+#: the measured peak memory per unknown of each iterative path (KiB), on the machine of the registration's probes
+ITERATIVE_KIB_PER_UNKNOWN = {STOKES: 4.9, NAVIER_STOKES: 18.6, TRANSIENT3D: 22.3}
+#: the machine those bounds assume, named in every refusal
+ASSUMED_MACHINE = "a 15 GiB, 4-vCPU Xeon at 2.1 GHz, one BLAS thread"
+#: an iterative run whose estimate exceeds this share of the machine's memory is refused (R5)
+MEMORY_SHARE = 0.75
+#: R1: from this many unknowns a direct solve gets W-DIRECT-SOLVE-COST
+DIRECT_COST_UNKNOWNS = 60_000
+#: R1: the direct solve's cost laws, fitted to the compact cube of the registration's table (the worse shape):
+#: (seconds, GiB, memory exponent) at DIRECT_COST_REFERENCE unknowns, time exponent DIRECT_TIME_EXPONENT
+DIRECT_COST_REFERENCE = 73_834
+DIRECT_TIME_EXPONENT = 2.45
+DIRECT_COST = {STOKES: (259.0, 4.27, 1.55), NAVIER_STOKES: (1324.0, 4.71, 1.57), TRANSIENT3D: (1324.0, 4.71, 1.57)}
+#: R2: the largest MINRES relative_tolerance a document may set (the engine accepts all of (0, 1))
+MAXIMUM_RELATIVE_TOLERANCE = 1e-6
+SCHUR_COMPLEMENTS = ("lsc", "pressure_mass")
+
+
+def solver_of(p) -> str:
+    return p.get("solver") or "direct"
+
+
+def solver_slots(p, type_name, refused):
+    """The slots of the solver keys of one type (``p`` the slot prefix)."""
+    out = [{"pattern": f"{p}.solver", "kind": "string"}]
+    if type_name == STOKES:
+        out += [{"pattern": f"{p}.relative_tolerance", "kind": "quantity", "quantity": "relative_tolerance",
+                 "forms": ["BD", "AV"]},
+                refused("schur_complement", f"{type_name}'s minres-amg takes no Schur-complement choice")]
+    else:
+        out += [{"pattern": f"{p}.schur_complement", "kind": "enum", "values": list(SCHUR_COMPLEMENTS)},
+                refused("relative_tolerance", f"{type_name}'s gmres stops each linear solve at a residual tied to the "
+                        "nonlinear one; relative_tolerance is not read")]
+    return out
+
+
+def check_solver_keys(doc, p, path, kind):
+    """Refuse a solver key that does not apply, or an iterative solver without PyAMG (before meshing)."""
+    solver = solver_of(p)
+    allowed = ("direct", ITERATIVE[kind])
+    if solver == "minres" and kind == STOKES:
+        _refuse(f'{path}.solver: plain "minres" (no AMG) is not offered by {kind}; use "minres-amg" (or "direct")',
+                f"{path}.solver")
+    if solver not in allowed:
+        _refuse(f"{path}.solver: {kind} takes {' or '.join(repr(a) for a in allowed)}, not {solver!r}",
+                f"{path}.solver", "E-DOMAIN")
+    if p.get("relative_tolerance") is not None:
+        if solver != "minres-amg":
+            _refuse(f'{path}.relative_tolerance: applies to solver "minres-amg" only', f"{path}.relative_tolerance")
+        tol = float(p["relative_tolerance"])
+        if not 0 < tol <= MAXIMUM_RELATIVE_TOLERANCE:
+            _refuse(f"{path}.relative_tolerance: in (0, {MAXIMUM_RELATIVE_TOLERANCE:g}]; a looser MINRES tolerance can "
+                    "report a wrong flow as solved", f"{path}.relative_tolerance", "E-DOMAIN")
+    if p.get("schur_complement") is not None and solver != "gmres":
+        _refuse(f'{path}.schur_complement: applies to solver "gmres" only', f"{path}.schur_complement")
+    if solver != "direct":
+        import importlib.util
+        if importlib.util.find_spec("pyamg") is None:
+            _refuse(f'{path}.solver: solver "{solver}" needs PyAMG, an optional package that is not installed: '
+                    'pip install "galerkin[amg]"', f"{path}.solver", "E-DEPENDENCY-MISSING")
+
+
+def machine_memory():
+    """The machine's physical memory in bytes, or None where it cannot be read (standard library only)."""
+    import os
+    try:
+        return int(os.sysconf("SC_PAGE_SIZE")) * int(os.sysconf("SC_PHYS_PAGES"))
+    except (AttributeError, ValueError, OSError):
+        return None
+
+
+def direct_cost(kind, unknowns, steps=1):
+    """``(seconds, GiB)`` the registration's laws estimate for the direct solve (steps solves when transient)."""
+    seconds, gib, memory_exponent = DIRECT_COST[kind]
+    ratio = unknowns / DIRECT_COST_REFERENCE
+    return seconds * ratio ** DIRECT_TIME_EXPONENT * steps, gib * ratio ** memory_exponent
+
+
+def check_solver_size(doc, kind, unknowns, counted, steps=1):
+    """The size checks of the chosen solver (``counted`` the text of the count); returns the memory record kept in an
+    iterative run's summary, or None for direct. A direct run from DIRECT_COST_UNKNOWNS gets W-DIRECT-SOLVE-COST."""
+    from physmat.units import Diagnostic
+    name, p, path = _entry(doc) if kind != TRANSIENT3D else (None, *_sole(doc))
+    solver = solver_of(p)
+    if solver == "direct":
+        if unknowns > MAXIMUM_UNKNOWNS:
+            _refuse(f"mesh.element_size: {counted} = {unknowns:,} unknowns; the direct solve's limit is "
+                    f"{MAXIMUM_UNKNOWNS:,}. Use a larger mesh.element_size, or the line "
+                    f'"solver": "{ITERATIVE[kind]}".', "mesh.element_size", "E-MESH-COUNT")
+        if unknowns >= DIRECT_COST_UNKNOWNS:
+            seconds, gib = direct_cost(kind, unknowns, steps)
+            found = Diagnostic("W-DIRECT-SOLVE-COST", path,
+                               f"{unknowns:,} unknowns: the direct solve is estimated at about {seconds:,.0f} s and "
+                               f"{gib:.1f} GiB (an estimate from the compact cube of one machine, {ASSUMED_MACHINE}); "
+                               f'add the line "solver": "{ITERATIVE[kind]}" to the physics entry for the iterative '
+                               "solve, which does not change this warning's meaning for the result")
+            if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+                doc.diagnostics.append(found)
+        return None
+    estimate = unknowns * ITERATIVE_KIB_PER_UNKNOWN[kind] * 1024
+    memory = machine_memory()
+    if unknowns > ITERATIVE_UNKNOWNS[kind]:
+        _refuse(f"mesh.element_size: {counted} = {unknowns:,} unknowns; the {solver} bound is "
+                f"{ITERATIVE_UNKNOWNS[kind]:,} (about {estimate / 1024 ** 3:.1f} GiB at the measured rate, on "
+                f"{ASSUMED_MACHINE}; the bound scales with the machine's memory). Use a larger mesh.element_size.",
+                "mesh.element_size", "E-MESH-COUNT")
+    if memory is not None and estimate > MEMORY_SHARE * memory:
+        _refuse(f"mesh.element_size: {unknowns:,} unknowns need about {estimate / 1024 ** 3:.1f} GiB with {solver}, "
+                f"more than {MEMORY_SHARE:.0%} of this machine's {memory / 1024 ** 3:.1f} GiB. Use a larger "
+                "mesh.element_size.", "mesh.element_size", "E-MESH-COUNT")
+    return memory_record(kind, solver, unknowns)
+
+
+def memory_record(kind, solver, unknowns):
+    """What an iterative run prints and keeps: the memory estimate and what it was compared with (R5)."""
+    estimate = unknowns * ITERATIVE_KIB_PER_UNKNOWN[kind] * 1024
+    memory = machine_memory()
+    return {"solver": solver, "unknowns": int(unknowns), "memory_estimate_gib": round(estimate / 1024 ** 3, 3),
+            "machine_memory_gib": None if memory is None else round(memory / 1024 ** 3, 3),
+            "compared_with": (f"{MEMORY_SHARE:.0%} of the machine's memory" if memory is not None else
+                              f"the fixed bound for {ASSUMED_MACHINE}")}
+
+
+def memory_line(memory):
+    machine = ("" if memory["machine_memory_gib"] is None else
+               f" against this machine's {memory['machine_memory_gib']:.1f} GiB")
+    return (f"{memory['solver']}: {memory['unknowns']:,} unknowns, about {memory['memory_estimate_gib']:.2f} GiB "
+            f"estimated{machine} (compared with {memory['compared_with']})")
+
+
+def solver_lines(p, solved, memory):
+    """The log lines of a document that names its solver (none otherwise: a document without one prints as before)."""
+    if p.get("solver") is None:
+        return []
+    lines = [f"solver: {solver_of(p)}"]
+    count = getattr(solved, "linear_iterations", None)
+    if count is not None:
+        total = count if isinstance(count, int) else sum(count)
+        lines.append(f"linear iterations: {total}" + ("" if isinstance(count, int) else f" over {len(count)} solves"))
+    if memory is not None:
+        lines.append(memory_line(memory))
+    return lines
+
+
+def solver_summary(p, solved, memory):
+    """The summary keys of a document that names its solver (none otherwise, so the summary's bytes do not change)."""
+    if p.get("solver") is None:
+        return {}
+    out = {"solver": solver_of(p)}
+    count = getattr(solved, "linear_iterations", None)
+    if count is not None:
+        out["linear_iterations"] = int(count) if isinstance(count, int) else [int(k) for k in count]
+    residual = getattr(solved, "linear_relative_residual", None)
+    if residual is not None:
+        out["linear_relative_residual"] = float(residual)
+    if memory is not None:
+        out["memory"] = dict(memory)
+    return out
+
+
+def _sole(doc):
+    name, p = next(iter(doc.si["physics"].items()))
+    return p, f"physics.{name}"
+
 
 def _refuse(message, path=None, code="E-CONTRACT"):
     raise DocumentError(message, path=path, code=code)
@@ -88,9 +260,7 @@ def _entry_slots(type_name):
             "default_reason": "absent: no body force (no value is assumed)"},
            refused("element_order", f"{type_name} is Taylor–Hood (P2 velocity, P1 pressure) only; element_order is "
                    "not read"),
-           refused("solver", f"{type_name} solves by sparse LU; galerkin's iterative solvers are not taken by a "
-                   "document"),
-           refused("schur_complement", f"{type_name} solves by sparse LU; a Schur-complement choice is not read"),
+           *solver_slots(p, type_name, refused),
            refused("initial_velocity", f"{type_name} starts from the Stokes flow; initial_velocity is not read"),
            refused("supports", f"{type_name} holds the fluid by prescribed_velocity (a wall is [0, 0, 0] m/s)"),
            refused("gauge_pressure", f"{type_name} takes a pressure as a traction: -p n written out")]
@@ -203,6 +373,7 @@ def validate(doc) -> None:
         _refuse(f'study: {kind} supports only {{"type": "single"}}', "study.type")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {kind} is headless; set results.plots to false", "results.plots")
+    check_solver_keys(doc, p, path, kind)
 
 
 def _vector3(value, at, key):
@@ -363,6 +534,12 @@ def solver_arguments(doc, quadratic, region_materials, tag_of):
                  if p["type"] == NAVIER_STOKES else {}),
               "prescribed_velocity": prescribed, "traction": traction or None,
               "body_force_density": None if body is None else tuple(float(c) for c in body)}
+    if p.get("solver") is not None:
+        kwargs["solver"] = p["solver"]
+    if p.get("relative_tolerance") is not None:
+        kwargs["relative_tolerance"] = float(p["relative_tolerance"])
+    if p.get("schur_complement") is not None:
+        kwargs["schur_complement"] = p["schur_complement"]
     return kwargs, taken
 
 
@@ -426,12 +603,16 @@ def solve(doc, quadratic, kwargs):
     return solve_stokes_3d(quadratic, **kwargs)
 
 
-def check_size(mesh, quadratic):
+def check_size(mesh, quadratic, doc=None):
+    """The size checks of the document's solver; returns the iterative memory record (None for direct)."""
     unknowns = 3 * int(quadratic.num_nodes) + int(mesh.num_nodes)
-    if unknowns > MAXIMUM_UNKNOWNS:
-        _refuse(f"mesh.element_size: {int(quadratic.num_nodes):,} P2 velocity nodes × 3 + {int(mesh.num_nodes):,} "
-                f"pressure nodes = {unknowns:,} unknowns; the direct solve's limit is {MAXIMUM_UNKNOWNS:,}. Use a "
-                "larger mesh.element_size.", "mesh.element_size", "E-MESH-COUNT")
+    counted = f"{int(quadratic.num_nodes):,} P2 velocity nodes × 3 + {int(mesh.num_nodes):,} pressure nodes"
+    if doc is None:
+        if unknowns > MAXIMUM_UNKNOWNS:
+            _refuse(f"mesh.element_size: {counted} = {unknowns:,} unknowns; the direct solve's limit is "
+                    f"{MAXIMUM_UNKNOWNS:,}. Use a larger mesh.element_size.", "mesh.element_size", "E-MESH-COUNT")
+        return None
+    return check_solver_size(doc, _entry(doc)[1]["type"], unknowns, counted)
 
 
 def prepare(doc, mesh, route, built):
@@ -442,7 +623,7 @@ def prepare(doc, mesh, route, built):
     tagged, tag_of = tagged_mesh(doc, mesh, built)
     solve_mesh, split = split_corner_tetrahedra(tagged, [tag_of[b] for b in p["prescribed_velocity"]])
     quadratic = QuadraticMesh3D(solve_mesh)
-    check_size(solve_mesh, quadratic)
+    check_size(solve_mesh, quadratic, doc)
     region_materials = t3._region_materials(doc, mesh)
     kwargs, taken = solver_arguments(doc, quadratic, region_materials, tag_of)
     return solve_mesh, quadratic, region_materials, kwargs, taken, split, tag_of
@@ -503,6 +684,11 @@ def _finish(doc, mesh, route, built, t0, verbose):
     name, p, path = _entry(doc)
     solve_mesh, quadratic, region_materials, kwargs, taken, split, tag_of = prepare(doc, mesh, route, built)
     t_mesh = 0.0 if t0 is None else time.perf_counter() - t0
+    solver = solver_of(p)
+    memory = None if solver == "direct" else memory_record(
+        p["type"], solver, 3 * int(quadratic.num_nodes) + int(solve_mesh.num_nodes))
+    if memory is not None and verbose:
+        print(memory_line(memory))
     start = time.perf_counter()
     from galerkin.navier_stokes import NavierStokesConvergenceError
     try:
@@ -511,14 +697,20 @@ def _finish(doc, mesh, route, built, t0, verbose):
             solved = solve(doc, quadratic, kwargs)
     except NavierStokesConvergenceError as exc:
         history = getattr(exc, "history", ())
+        if "iterative linear solve did not converge" in str(exc):
+            raise DocumentError(f"{path}.solver: {exc}", path=f"{path}.solver", code="E-DOMAIN") from exc
         last = f"; last normalized residual {history[-1]:.3g}" if history else ""
         raise DocumentError(f"{path}: the Navier–Stokes iteration does not converge ({exc}; {len(history)} steps"
                             f"{last}); the Reynolds number may be too high for a start from the Stokes flow: lower the "
                             "velocity or the density, or raise the viscosity", path=path, code="E-DOMAIN") from exc
+    except ImportError as exc:                       # galerkin's AMGUnavailableError: PyAMG went missing
+        raise DocumentError(f"{path}.solver: {exc}", path=f"{path}.solver", code="E-DEPENDENCY-MISSING") from exc
     except ValueError as exc:
+        if str(exc).startswith("MINRES stopped"):
+            raise DocumentError(f"{path}.solver: {exc}", path=f"{path}.solver", code="E-DOMAIN") from exc
         raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
     result = Flow3DRunResult(doc, solve_mesh, route, region_materials, kwargs, taken, solved,
-                             {"mesh": t_mesh, "solve": time.perf_counter() - start}, [], split, tag_of)
+                             {"mesh": t_mesh, "solve": time.perf_counter() - start}, [], split, tag_of, memory)
     result.flag_prescribed_flow()
     from .thermal import log_lines_03
     printed = [doc.summary(), *result.result_lines()]
@@ -548,6 +740,8 @@ class Flow3DRunResult:
     split_corner_tetrahedra: int = 0
     #: boundary name -> the face tag galerkin was given
     tag_of: dict = None
+    #: an iterative run's memory estimate and what it was compared with (None for direct)
+    memory: dict = None
 
     @property
     def physics_type(self) -> str:
@@ -636,6 +830,7 @@ class Flow3DRunResult:
             lines.append(f"nonlinear steps: {int(self.solved.iteration_count)}" + (
                 f"; last normalized residual {float(history[-1]):.3g}" if history else
                 " (the Stokes start already meets the tolerance)"))
+        lines += solver_lines(_entry(self.doc)[1], self.solved, self.memory)
         return lines
 
     def arrays(self) -> dict:
@@ -693,6 +888,7 @@ class Flow3DRunResult:
         if self.physics_type == NAVIER_STOKES:
             out["newton_residuals"] = [float(r) for r in s.newton_residuals]
             out["iteration_count"] = int(s.iteration_count)
+        out.update(solver_summary(p, s, self.memory))
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out

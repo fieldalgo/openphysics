@@ -319,7 +319,8 @@ CASES = {
     "two entries": (lambda d: d["physics"]["flow"]["prescribed_velocity"].update(z0=["0 m/s", "1 mm/s"]),
                     ("E-VALUE-FORM", f"{P}.prescribed_velocity.z0")),
     "element_order": (lambda d: d["physics"]["flow"].update(element_order=2), ("E-CONTRACT", f"{P}.element_order")),
-    "solver": (lambda d: d["physics"]["flow"].update(solver="gmres"), ("E-CONTRACT", f"{P}.solver")),
+    # the solver key (registration "iterative solvers for the 3D flow documents"): a value of another type's solver
+    "solver": (lambda d: d["physics"]["flow"].update(solver="cg"), ("E-DOMAIN", f"{P}.solver")),
     "initial_velocity": (lambda d: d["physics"]["flow"].update(initial_velocity=ZERO),
                          ("E-CONTRACT", f"{P}.initial_velocity")),
     "schur_complement": (lambda d: d["physics"]["flow"].update(schur_complement="lsc"),
