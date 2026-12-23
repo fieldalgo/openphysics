@@ -181,6 +181,21 @@ eps 2, 바깥 틈은 eps 5이며, 안쪽 구와 가운데 구가 도체이고 �
 |---|---|---|---|
 | EC5 | 2 × 2 정전용량 행렬: 최대 차이 / 최대 \|C\| | 1e-9 | 통과(2.1e-16) |
 
+### 준정전 해석
+
+`tests/galerkin/test_crosscheck_skfem_electroquasistatic.py`는 `galerkin.electroquasistatic`과
+`galerkin.electroquasistatic3d`를 같은 메시의 scikit-fem P1 행렬과 비교합니다. 두 판 사이, `eps_r` 2와 1e-11 S/m인 물질 안에
+4와 1e-14 S/m인 덩어리가 있습니다. scikit-fem은 자기 셀 무게중심으로 재료를 나누고 절점 전위로 풀며, 긴 실행은 SciPy의
+Radau로 적분합니다. 임계값은 측정 전에 정했습니다. 전도도 비는 1e3까지만입니다. 구리와 절연체의 비에서는 절점 전위가 답을
+잃습니다([준정전 해석](packages/galerkin/electroquasistatic.md#검증)).
+
+| 검사 | 비교 | 게이트 | 결과, 2D; 3D |
+|---|---|---|---|
+| C9 | 한 주파수의 전위, 1 V 구동 | 1e-9 V | 통과(1.2e-15; 3.5e-15) |
+| C9 | 어드미턴스, 상대 차 | 1e-9 | 통과(3.7e-15; 9.8e-15) |
+| C9 | 후진 Euler 한 걸음 뒤의 전위 | 1e-10 V | 통과(2.4e-15; 1.9e-15) |
+| C9 | 이완 시간 두 배 뒤의 전위, 320걸음 | 1e-5 V | 통과(4.0e-8; 2.9e-8) |
+
 ### 3D 정자기
 
 `tests/galerkin/test_crosscheck_skfem_magnetostatics3d.py`는 같은 메시에서
