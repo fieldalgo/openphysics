@@ -277,6 +277,28 @@ def test_the_workflow_command_collects_the_fast_tier_of_this_checkout(tmp_path):
     assert len(ids) == len(set(ids)) and "tests/gmshio/test_gmshio_scale.py::" in others
 
 
+def test_a_share_with_only_the_empty_rest_of_a_split_file_succeeds(small_suite):
+    """All tests of the file are listed, so each is a unit of its own and the rest of the file holds none."""
+    (small_suite / "pytest.ini").write_text("[pytest]\ntestpaths = .\n", encoding="utf-8")
+    names = [f"test_one.py::test_{k}" for k in range(3)]
+    for name, data in {"slow": {"limit_seconds": 1, "tests": dict.fromkeys(names, 400.0), "other_tests_seconds": {"test_one.py": 0}},
+                       "seconds": {"source": "x", "seconds": {"test_one.py": 1300.0, "test_two.py": 1.0, "sub/test_three.py": 1.0}},
+                       "split": {"files": {}}, "memory": {"alone_from_mb": 2, "one_at_a_time_from_mb": 1, "peak_mb": {}}}.items():
+        (small_suite / f"{name}.json").write_text(json.dumps(data), encoding="utf-8")
+    (small_suite / "small_plugin.py").write_text(
+        "import pathlib, openphysics_shard as s\nhere = pathlib.Path(__file__).parent\n"
+        "for function, name in ((s.load_slow_tests, 'slow'), (s.load_durations, 'seconds'), (s.load_split_files, 'split'),\n"
+        "                       (s.load_memory_files, 'memory')):\n"
+        "    function.__defaults__ = (here / f'{name}.json',)\n", encoding="utf-8")
+    shares = [subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "openphysics_shard",
+                              "-p", "small_plugin", "--shard", f"{k}/18", "--processes", "2"], cwd=small_suite,
+                             capture_output=True, text=True, env=dict(os.environ, PYTHONPATH=f"{PLUGIN_DIR}{os.pathsep}{small_suite}"))
+              for k in range(1, 19)]
+    assert [share.returncode for share in shares] == [0] * 18, [share.stdout for share in shares if share.returncode]
+    assert sum("0 of 3 tests collected" in share.stdout for share in shares) == 1
+    assert sum(int(m[1]) for share in shares if (m := re.search(r"(\d+) passed", share.stdout))) == 6
+
+
 def test_files_that_need_much_memory_run_alone_or_one_at_a_time():
     seconds = {f"t/test_{k}.py": 100.0 - k for k in range(60)}
     alone = {f"t/test_{k}.py" for k in range(0, 60, 9)}

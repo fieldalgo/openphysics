@@ -565,11 +565,11 @@ sharing itself: a new fixture or cache that no entry names under `shares` keeps 
 every log names it (`kept whole, … min`). A test fails when a file of twelve minutes or more shares work that
 nobody has reviewed.
 
-**Two processes per part on pull requests.** A runner has four virtual CPUs and most tests use one, so on a
-pull request each source and CAD part runs two pytest processes at once (`.github/actions/source-tests/run.sh`).
-`main`, which runs every heavy test, keeps one process per part. A runner has 16 GB of memory and some files need most of it, so
+**Two processes per part.** A runner has four virtual CPUs and most tests use one, so each source, CAD and
+installed part runs two pytest processes at once (`.github/actions/source-tests/run.sh`,
+`tools/run_installed_tests.py --processes 2`). A runner has 16 GB of memory and some files need most of it, so
 its tests are three shares: the first runs alone, then the other two at the same time. `tools/shards/memory_files.json`
-lists the files that need 3 GB or more, with the peak measured. Files from 7.5 GB run in first shares; the others
+lists the files that need 3 GB or more, with the peak measured. Files from 7 GB run in first shares; the others
 run in second shares, so no two of them ever run at once, also when one pull request changes several of them. A
 listed file that did not change runs only its fast tests and does not need to be alone. The
 assignment is still fixed before any test starts, and every test runs once. Each source part writes the peak of every
