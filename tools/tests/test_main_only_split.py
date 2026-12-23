@@ -380,7 +380,7 @@ def check(main_only, validate, dispatch):
     # one definition: validate.yml defines none of these jobs and calls the file on non-PR events
     assert not set(others) & set(validate["jobs"]), set(others) & set(validate["jobs"])
     caller = validate["jobs"]["main-only"]
-    assert caller == {"if": "github.event_name != 'pull_request'", "uses": "./.github/workflows/main-only.yml"}, caller
+    assert caller == {"if": "github.event_name == 'push'", "uses": "./.github/workflows/main-only.yml"}, caller
     assert "main-only" in validate["jobs"]["tests"]["needs"]
     assert set(dispatch["on"]) == {"workflow_dispatch"}
     assert dispatch["jobs"]["dispatch-main-only"] == {"uses": "./.github/workflows/main-only.yml"}

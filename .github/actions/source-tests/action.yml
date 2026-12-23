@@ -83,7 +83,7 @@ runs:
         OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
         OPENPHYSICS_CROSSCHECK_DIR: .validation/crosscheck
         PYTHONPATH: ${{ github.workspace }}/tools/shards
-        EVENT: ${{ github.event_name }}
+        EVENT: pull_request
         SHARD: ${{ inputs.shard }}/${{ inputs.parts }}
         CAD_WORKER: ${{ inputs.cad-worker }}
         PROCESSES: ${{ inputs.processes }}

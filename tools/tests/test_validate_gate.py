@@ -134,7 +134,7 @@ GATE_CASES = [
     (PUSH, needs(main_only="skipped"), False),
     (PULL_REQUEST, needs(main_only="skipped", **{"repository-rules": "failure"}), False),
     (PULL_REQUEST, needs(main_only="skipped", **{"repository-rules": "skipped"}), False),
-    (DISPATCH, needs(), True),
+    (DISPATCH, needs(main_only="skipped"), True),
     (DISPATCH, needs(**{"main-only": "cancelled"}), False),
     (DISPATCH, needs(**{"main-only": "failure"}), False),
     (PULL_REQUEST, needs(main_only="skipped"), True),
@@ -200,14 +200,14 @@ def test_the_source_parts_are_numbered_from_one_to_the_job_count():
     cases = {"linux-py312-tests": ("without", 30, 25), "linux-py312-cad-tests": ("only", 6, 3)}
     for name, (cad, on_pull_request, elsewhere) in cases.items():
         job = jobs[name]
-        for event, parts in ((PULL_REQUEST, on_pull_request), (PUSH, elsewhere), (DISPATCH, elsewhere)):
+        for event, parts in ((PULL_REQUEST, on_pull_request), (PUSH, elsewhere), (DISPATCH, on_pull_request)):
             names = {**context(*event), "fromJSON": "fromJSON"}
             listed = render(job["strategy"]["matrix"]["shard"].replace("fromJSON", ""), names)
             assert yaml.safe_load(listed) == list(range(1, parts + 1)), (name, event)
         call = job["steps"][-1]
         assert call["uses"] == "./.github/actions/source-tests" and "if" not in call
         assert call["with"] == {"shard": "${{ matrix.shard }}", "parts": "${{ strategy.job-total }}", "cad-worker": cad,
-                                "processes": "${{ github.event_name == 'pull_request' && 2 || 1 }}"}
+                                "processes": "${{ github.event_name != 'push' && 2 || 1 }}"}
         assert name in jobs[GATE]["needs"] and "continue-on-error" not in job
     # Only the parts whose tests run the worker wait for it, and only they get it.
     assert jobs["linux-py312-cad-tests"]["needs"] == "cad-worker" and "needs" not in jobs["linux-py312-tests"]

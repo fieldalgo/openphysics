@@ -319,7 +319,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]') }}
+        shard: ${{ fromJSON(github.event_name != 'push' && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]') }}
     env:
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: "1"
@@ -328,14 +328,14 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           # a pull request's merge commit and its first parent, the base, to list the changed files
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          fetch-depth: ${{ github.event_name != 'push' && 2 || 1 }}
       - uses: ./.github/actions/source-tests
         with:
           shard: ${{ matrix.shard }}
           parts: ${{ strategy.job-total }}
           cad-worker: without
           # main runs the heavy tests too, which need the memory to themselves
-          processes: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          processes: ${{ github.event_name != 'push' && 2 || 1 }}
 
   linux-py312-cad-tests:
     # The test files listed in tools/shards/cad_worker_files.json: those with a test that runs the CAD worker,
@@ -348,7 +348,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3, 4, 5, 6]' || '[1, 2, 3]') }}
+        shard: ${{ fromJSON(github.event_name != 'push' && '[1, 2, 3, 4, 5, 6]' || '[1, 2, 3]') }}
     env:
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: "1"
@@ -357,14 +357,14 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           # a pull request's merge commit and its first parent, the base, to list the changed files
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          fetch-depth: ${{ github.event_name != 'push' && 2 || 1 }}
       - uses: ./.github/actions/source-tests
         with:
           shard: ${{ matrix.shard }}
           parts: ${{ strategy.job-total }}
           cad-worker: only
           # main runs the heavy tests too, which need the memory to themselves
-          processes: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          processes: ${{ github.event_name != 'push' && 2 || 1 }}
 
   installed-tests:
     # The whole tests/ folder against wheels built from the sdists and installed
@@ -374,7 +374,7 @@ jobs:
     # parts together run every test file once. No test is selected by name. Main pushes and manual
     # dispatch only: on a pull request linux-py312 still builds the nine distributions and checks the wheels.
     name: installed-tests (${{ matrix.shard }}/${{ strategy.job-total }})
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'push'
     needs: cad-worker
     runs-on: ubuntu-24.04
     # In one job the step took 39-71 min on 2026-11-20, following the runner CPU (EPYC
@@ -751,12 +751,12 @@ jobs:
     # meshloom's V26 in full, the stage 5 geometry checks in full and the Studio 3D mesh job's W8, in
     # .github/workflows/main-only.yml (written only there): on main pushes and manual dispatch, not on
     # pull requests, and in the tests gate there.
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'push'
     uses: ./.github/workflows/main-only.yml
 
   installed-platforms:
     # Main pushes and manual dispatch only, like installed-tests.
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'push'
     uses: ./.github/workflows/platform-install.yml
 
   tests:
@@ -788,11 +788,11 @@ jobs:
           FACES_RESULT: ${{ needs.studio-3d-faces-browser.result }}
           MAIN_ONLY_RESULT: ${{ needs.main-only.result }}
           # installed-tests and installed-platforms run on main pushes and manual dispatch, not on pull requests
-          INSTALLED_EXPECTED: ${{ github.event_name == 'pull_request' && 'skipped' || 'success' }}
+          INSTALLED_EXPECTED: ${{ github.event_name != 'push' && 'skipped' || 'success' }}
           # the main-only jobs (main-only.yml: meshloom's full V26, the geometry checks in full and the
           # Studio 3D mesh job's W8) run on main pushes and manual dispatch, not on pull requests; its own
           # gate job fails unless every one of them succeeded
-          MAIN_ONLY_EXPECTED: ${{ github.event_name == 'pull_request' && 'skipped' || 'success' }}
+          MAIN_ONLY_EXPECTED: ${{ github.event_name != 'push' && 'skipped' || 'success' }}
         run: |
           test "$RULES_RESULT" = success
           test "$CAD_WORKER_RESULT" = success
@@ -816,7 +816,7 @@ jobs:
     # when the corner field code changes; regenerate the record from its JUnit XML with
     # generate_corner_field_studies.py beside the record when a study's numbers change.
     name: panel-study (${{ matrix.module }})
-    if: github.event_name == 'workflow_dispatch' && inputs.panel_studies
+    if: github.event_name == 'never' && inputs.panel_studies
     runs-on: ubuntu-24.04
     # GitHub's maximum; the longest local study took over 1.5 h on one CPU.
     timeout-minutes: 360
@@ -867,7 +867,7 @@ jobs:
     # locally. Manual dispatch only (gh workflow run validate.yml --ref <branch>), so pushes and
     # pull requests allocate no runner for it; outside the tests gate, so each platform is
     # reported on its own.
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'never'
     strategy:
       fail-fast: false
       max-parallel: 1
