@@ -132,6 +132,7 @@ export function isUnconfirmedContacts(pairs){
  * one or holds it anywhere but right after `versions`.
  */
 export function withoutUnconfirmed(r){
+ r=withoutInstances(r);
  if(!isObject(r)||!Object.hasOwn(r,'unconfirmed_contacts'))return r;
  const keys=Object.keys(r),at=keys.indexOf('unconfirmed_contacts');
  if(!isUnconfirmedContacts(r.unconfirmed_contacts)||keys[at-1]!=='versions')return null;
@@ -156,6 +157,62 @@ const triple=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite);
 // a face reference: its body, its feature, then at least one part more; an enclosure's faces (version 16 section 6.1)
 // have exactly one, <body>/<enclosure>/<side>, the others two or more (<body>/<feature>/<sketch>/<role>, …)
 const FACE_REFERENCE=/^[A-Za-z0-9_.-]{1,64}(\/[A-Za-z0-9_.-]{1,64}){2,}$/;
+// a contact tag ~<a>|<b>: two body IDs, qualified by their instances in an assembly (version 13 section 10)
+const CONTACT_TAG=/^~((?:[A-Za-z0-9_.-]{1,64}:)?[A-Za-z0-9_.-]{1,64})\|((?:[A-Za-z0-9_.-]{1,64}:)?[A-Za-z0-9_.-]{1,64})$/;
+/**
+ * Whether a name is a face reference of the run's document: in a part document <body>/<feature>/…, the feature one of
+ * its commands; in an assembly (version 13 section 10) the same qualified by an instance, <instance>:<body>/<feature>/…,
+ * the feature one of that instance's part definition's commands. Never a tag.
+ */
+function faceReference(d){
+ const named=commands=>new Set((Array.isArray(commands)?commands:[]).map(c=>c?.id).filter(id=>typeof id==='string'));
+ if(d?.kind!=='assembly'){const features=named(d.commands);return name=>typeof name==='string'&&FACE_REFERENCE.test(name)&&features.has(name.split('/')[1]);}
+ const parts=new Map((d.parts??[]).map(p=>[p?.id,named(p?.commands)])),instances=new Map((d.instances??[]).map(x=>[x?.id,parts.get(x?.part)]));
+ return name=>{
+  if(typeof name!=='string')return false;
+  const k=name.indexOf(':'),features=k>0?instances.get(name.slice(0,k)):undefined,rest=name.slice(k+1);
+  return !!features&&FACE_REFERENCE.test(rest)&&features.has(rest.split('/')[1]);
+ };
+}
+/**
+ * The body entries as each body of the run has them (version 13 section 7, cad_assembly.effective_bodies): a part
+ * document's as written; in an assembly, for every instance body named by a part-level entry <part definition>:<body>
+ * or an instance entry <instance>:<body>, one entry {body: <instance>:<body>, …} whose fields start from the part's
+ * entry and take the instance's field by field.
+ */
+export function effectiveBodyEntries(d){
+ if(d?.kind!=='assembly')return d?.bodies??[];
+ const instances=new Set((d.instances??[]).map(x=>x.id)),defaults=new Map(),overrides=new Map(),order={defaults:[],overrides:[]};
+ for(const entry of d.bodies??[]){
+  const at=String(entry.body).indexOf(':'),prefix=String(entry.body).slice(0,at),body=String(entry.body).slice(at+1),{body:_,...fields}=entry;
+  const [map,list]=instances.has(prefix)?[overrides,order.overrides]:[defaults,order.defaults];
+  map.set(`${prefix}:${body}`,fields);list.push([prefix,body]);
+ }
+ return (d.instances??[]).flatMap(x=>{
+  const bodies=order.defaults.filter(([p])=>p===x.part).map(([,b])=>b);
+  for(const [p,b] of order.overrides)if(p===x.id&&!bodies.includes(b))bodies.push(b);
+  return bodies.map(b=>({body:`${x.id}:${b}`,...(defaults.get(`${x.part}:${b}`)??{}),...(overrides.get(`${x.id}:${b}`)??{})}));
+ });
+}
+/** A record's `instances` (version 13 section 10): per instance in order {instance, part, placement?}, the placement as
+ * stored and absent for the identity. */
+export function recordInstances(d){
+ return (d?.instances??[]).map(x=>({instance:x.id,part:x.part,...(Object.hasOwn(x,'placement')?{placement:x.placement}:{})}));
+}
+/**
+ * A run record without its `instances` (version 13 section 10), which it has exactly when its document is an
+ * assembly, right after `document`, equal to the document's: the record itself for a part document without the key,
+ * null for a part document with it, an assembly's record without it, out of place or different.
+ */
+export function withoutInstances(r){
+ if(!isObject(r))return r;
+ const has=Object.hasOwn(r,'instances');
+ if(r.document?.kind!=='assembly')return has?null:r;
+ const keys=Object.keys(r);
+ if(!has||keys[keys.indexOf('instances')-1]!=='document'||JSON.stringify(r.instances)!==JSON.stringify(recordInstances(r.document)))return null;
+ const {instances,...rest}=r;
+ return rest;
+}
 function packed(s,bytes){
  if(typeof s!=='string'||s.length!==4*Math.ceil(bytes/3)||!/^[A-Za-z0-9+/]*={0,2}$/.test(s))return false;
  const padding=s.endsWith('==')?2:s.endsWith('=')?1:0;
@@ -207,8 +264,7 @@ export function isCadHeatRecord(r){
  // (<body>/<feature>/<sketch>/..., whose feature is one of its commands), never a tag, and every
  // boundary entry belongs to a named face.
  const named=surf.faces.flatMap(face=>Array.isArray(face?.names)?face.names:[]);
- const features=new Set(d.commands.map(c=>c?.id).filter(id=>typeof id==='string'));
- const reference=name=>typeof name==='string'&&FACE_REFERENCE.test(name)&&features.has(name.split('/')[1]);
+ const reference=faceReference(d);
  if(!named.every(reference))return false;
  return count(n)&&count(t)&&n<=m.nodes&&packed(surf.positions,n*12)&&packed(surf.temperature,n*4)
     &&packed(surf.indices,t*12)&&packed(surf.triangle_faces,t*4)
@@ -249,7 +305,7 @@ function isV3(r){
  const d=r.document;
  if(!isCadDocument(d)||![6,7,8,9,10,11,12,13,14,15,16].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
- const bodies=liveBodies(d),material=new Map(d.bodies.map(b=>[b.body,b]));
+ const bodies=liveBodies(d),material=new Map(effectiveBodyEntries(d).map(b=>[b.body,b]));
  if(!bodies.length||d.conditions.some(c=>c.unresolved.length)||!bodies.every(b=>material.get(b)?.material!==undefined))return false;
  const s=r.settings;
  if(!exactly(s,Object.hasOwn(s??{},'curve_tolerance_mm')?['h_mm','curve_tolerance_mm']:['h_mm'])||!positive(s.h_mm)
@@ -262,8 +318,7 @@ function isV3(r){
  // values: exactly the five fields, each entry exactly its fields
  const v=r.values;
  if(!exactly(v,['outward_w','conditions_w','interfaces','bodies','balance_w'])||!finite(v.balance_w))return false;
- const features=new Set(d.commands.map(c=>c.id));
- const reference=name=>FACE_REFERENCE.test(name)&&features.has(name.split('/')[1]);
+ const reference=faceReference(d);
  const out=v.outward_w;
  if(!isObject(out)||!Object.entries(out).every(([k,w])=>reference(k)&&finite(w)))return false;
  const thermal=d.conditions.filter(c=>CAD_THERMAL_KINDS.includes(c.kind));
@@ -274,7 +329,7 @@ function isV3(r){
  // a contact tag ~<a>|<b> joins two bodies in the order of their new features; separated as written
  const live=new Set(bodies),separated=x=>d.interfaces.some(i=>i.bodies.includes(x[0])&&i.bodies.includes(x[1]));
  if(!isObject(v.interfaces)||!Object.entries(v.interfaces).every(([tag,x])=>{
-  const pair=/^~([A-Za-z0-9_.-]{1,64})\|([A-Za-z0-9_.-]{1,64})$/.exec(tag)?.slice(1);
+  const pair=CONTACT_TAG.exec(tag)?.slice(1);
   return pair&&pair[0]!==pair[1]&&pair.every(b=>live.has(b))&&bodies.indexOf(pair[0])<bodies.indexOf(pair[1])
    &&exactly(x,['w','area_mm2','state'])&&finite(x.w)&&positive(x.area_mm2)
    &&x.state===(separated(pair)?'separated':'bonded')&&(x.state==='bonded'||x.w===0);}))return false;
@@ -317,12 +372,12 @@ export const CAD_COUPLED_JOULE_RESULT='cad-joule-v3';
 export const isCadStudyType=type=>Object.values(CAD_STUDY_RESULTS).includes(cadResultName(type))||type===CAD_COUPLED_JOULE_RESULT;
 /** Whether one of `conducting` takes its σ from a temperature table (version 14 section 4). */
 function conductivityTabled(d,conducting){
- const mats=new Map(d.materials.map(m=>[m.id,m])),entry=new Map(d.bodies.map(b=>[b.body,b]));
+ const mats=new Map(d.materials.map(m=>[m.id,m])),entry=new Map(effectiveBodyEntries(d).map(b=>[b.body,b]));
  return conducting.some(b=>isObject(mats.get(entry.get(b)?.material)?.electrical_conductivity));
 }
 /** Whether one of `bodies` takes E or α from a temperature table (version 14 section 4). */
 function elasticTabled(d,bodies){
- const mats=new Map(d.materials.map(m=>[m.id,m])),entry=new Map(d.bodies.map(b=>[b.body,b]));
+ const mats=new Map(d.materials.map(m=>[m.id,m])),entry=new Map(effectiveBodyEntries(d).map(b=>[b.body,b]));
  return bodies.some(b=>{const m=mats.get(entry.get(b)?.material)??{};return isObject(m.young_modulus)||isObject(m.thermal_expansion);});
 }
 /**
@@ -489,14 +544,14 @@ function otherMesh(m,{heat,electric,saved,either,receives,bodies,conducting,face
 }
 /** The live bodies whose material conducts (section 4), in the order of their new features. */
 function conductingBodies(d,bodies){
- const mats=new Map(d.materials.map(m=>[m.id,m])),entry=new Map(d.bodies.map(b=>[b.body,b]));
+ const mats=new Map(d.materials.map(m=>[m.id,m])),entry=new Map(effectiveBodyEntries(d).map(b=>[b.body,b]));
  return bodies.filter(b=>Object.hasOwn(mats.get(entry.get(b)?.material)??{},'electrical_conductivity'));
 }
 /** The checks of a contact entry {<rate>, area_mm2, state} between two of `among` (version 6 section 9). */
 function contacts(v,d,among,check){
  const live=new Set(among),separated=x=>d.interfaces.some(i=>i.bodies.includes(x[0])&&i.bodies.includes(x[1]));
  return isObject(v)&&Object.entries(v).every(([tag,x])=>{
-  const pair=/^~([A-Za-z0-9_.-]{1,64})\|([A-Za-z0-9_.-]{1,64})$/.exec(tag)?.slice(1);
+  const pair=CONTACT_TAG.exec(tag)?.slice(1);
   return pair&&pair[0]!==pair[1]&&pair.every(b=>live.has(b))&&among.indexOf(pair[0])<among.indexOf(pair[1])
    &&positive(x?.area_mm2)&&x.state===(separated(pair)?'separated':'bonded')&&check(x,x.state==='separated');});
 }
@@ -505,7 +560,7 @@ function contacts(v,d,among,check){
  * -v3 record's values. `joule` maps a body to its Joule heat in W (empty for transient heat).
  */
 function heatValues(v,d,bodies,time,joule,reference,thermoelastic=false,joulePerInterval=false){
- const entry=new Map(d.bodies.map(b=>[b.body,b])),thermal=d.conditions.filter(c=>CAD_THERMAL_KINDS.includes(c.kind));
+ const entry=new Map(effectiveBodyEntries(d).map(b=>[b.body,b])),thermal=d.conditions.filter(c=>CAD_THERMAL_KINDS.includes(c.kind));
  const made=b=>(entry.get(b).heat_source_density??0)*v.bodies[b].volume_mm3*1e-9+(joule[b]??0);
  const generated=b=>{const x=v.bodies[b].generated_w,want=made(b);return finite(x)&&x>=0&&agrees(x,want,Math.abs(want)+Math.abs(x));};
  const steps=time?.steps,n=time?steps:null,rates=a=>time?list(a,n):finite(a);
@@ -595,7 +650,7 @@ export function isCadStudyRecord(r){
  try{validateCadDocument(d,d.version);}catch{return false;}
  const study=d.studies.find(x=>x.id===r.study);
  if(!study||d.conditions.some(c=>c.unresolved.length))return false;
- const bodies=liveBodies(d),material=new Map(d.bodies.map(b=>[b.body,b])),conducting=conductingBodies(d,bodies);
+ const bodies=liveBodies(d),material=new Map(effectiveBodyEntries(d).map(b=>[b.body,b])),conducting=conductingBodies(d,bodies);
  // a Joule run whose conducting bodies take σ from a table is the coupled record (version 14 section 10)
  const coupled=study.kind==='joule'&&conductivityTabled(d,conducting);
  if((coupled?CAD_COUPLED_JOULE_RESULT:CAD_STUDY_RESULTS[study.kind])!==cadResultName(r.result))return false;
@@ -614,8 +669,7 @@ export function isCadStudyRecord(r){
  const meshes=recordMeshes(r,parts,study.kind==='electric'?'electric':'heat',
   study.kind==='joule'?[['electric','heat'],...(coupled?[['heat','electric']]:[])]:[],!!time||coupled,bodies);
  if(meshes===false)return false;
- const features=new Set(d.commands.map(c=>c.id));
- const reference=name=>FACE_REFERENCE.test(name)&&features.has(name.split('/')[1]);
+ const reference=faceReference(d);
  const v=r.values;
  let ev=null,hv=null;
  if(study.kind==='electric')ev=v;
@@ -720,7 +774,7 @@ function structureValues(v,d,bodies,thermo,strains=false){
  // every key a separated pair of live bodies, named in their feature order
  const live=new Set(bodies),separated=d.interfaces.filter(i=>i.state==='separated');
  if(!isObject(v.overlaps)||!Object.entries(v.overlaps).every(([tag,x])=>{
-  const pair=/^~([A-Za-z0-9_.-]{1,64})\|([A-Za-z0-9_.-]{1,64})$/.exec(tag)?.slice(1);
+  const pair=CONTACT_TAG.exec(tag)?.slice(1);
   return pair&&pair.every(b=>live.has(b))&&bodies.indexOf(pair[0])<bodies.indexOf(pair[1])
    &&separated.some(i=>i.bodies.includes(pair[0])&&i.bodies.includes(pair[1]))
    &&exactly(x,['max_overlap_mm'])&&finite(x.max_overlap_mm)&&x.max_overlap_mm>=0;}))return false;
@@ -778,7 +832,7 @@ export function isCadStructuralRecord(r){
  const thermal=study.kind==='thermo_structural';
  const source=thermal&&Object.hasOwn(study,'heat')?d.studies.find(x=>x.id===study.heat):null;
  const time=source?.time??null,joule=source?.kind==='joule';
- const bodies=liveBodies(d),entry=new Map(d.bodies.map(b=>[b.body,b])),mats=new Map(d.materials.map(m=>[m.id,m]));
+ const bodies=liveBodies(d),entry=new Map(effectiveBodyEntries(d).map(b=>[b.body,b])),mats=new Map(d.materials.map(m=>[m.id,m]));
  const needs=['young_modulus','poisson_ratio',...(thermal?['thermal_expansion']:[])];
  if(!bodies.length||!bodies.every(b=>{const m=mats.get(entry.get(b)?.material);return m&&needs.every(k=>Object.hasOwn(m,k));}))return false;
  const conducting=joule?conductingBodies(d,bodies):[];
@@ -810,8 +864,7 @@ export function isCadStructuralRecord(r){
  const meshes=recordMeshes(r,parts,'structure',[...(thermal?[['heat','structure']]:[]),...(thermoelastic?[['structure','heat']]:[]),
   ...(joule?[['electric','heat']]:[]),...(coupledJoule?[['heat','electric']]:[])],!!time||coupledJoule||thermoelastic,bodies);
  if(meshes===false)return false;
- const features=new Set(d.commands.map(c=>c.id));
- const reference=name=>FACE_REFERENCE.test(name)&&features.has(name.split('/')[1]);
+ const reference=faceReference(d);
  const v=r.values;
  let sv=v,hv=null;
  const looped=coupledJoule||thermoelastic;
