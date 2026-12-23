@@ -1607,11 +1607,18 @@ Writers write the list in the model's body order and leave the key out when it n
 list that names every body, which solves as without the key. A sweep (version 12) solves every point of a swept
 study that carries the key with the same list; `bodies` is not a swept parameter.
 
-An edit that removes a body (deleting the feature that makes it, a `defeature` or other feature that leaves fewer
-bodies, a file's replacement that drops it) drops that body's entries from every study's `bodies`, qualified
-entries of an assembly included, in Studio's editor as in any writer. Where that empties a list, the edit removes
-the key, so the study takes every body again, and its notice says so in words, by the study's name ("Study S
-now takes every body: the bodies it named are gone"), so that the change is not missed. A document that still
+An edit that removes a body drops that body's entries from every study's `bodies`, in the same step, in Studio's
+editor as in any writer. Such edits are: deleting the feature that makes the body; a `boolean` that consumes it as
+a tool; a `defeature` or other feature that leaves fewer bodies; in an assembly, taking out an instance (a study's
+list does not keep an instance in use, unlike a condition or a constraint), giving an instance a part definition
+with no body of that ID, and a part edit after which the part makes no body of that ID, each for every qualified
+entry it removes. An edit that renames a body (a feature's `body` key) renames its entries in place, and says
+nothing. A file's replacement keeps the import's body IDs and refuses a file without a solid it had, so in a part
+it removes no body; in an assembly it is a part edit. Undo and redo give back each document whole, list included.
+Where an edit empties a list, it removes the key, so the study takes every body again, and its notice says so in
+words, by the study's name ("Study S now takes every body: the bodies it named are gone"), so that the change is
+not missed; where entries go and some stay, the notice names them ("Study S no longer names B, since that body no
+longer exists"). A document that still
 names a missing body is refused by the reader as below.
 
 Refusals, in the reader, with S the path `/studies/<i>`:

@@ -5,7 +5,7 @@ import {cadPull,cadPull5,replyFaces} from './workspace-cad-drag.mjs';
 import {mountFeatureTree,treeLabels} from './workspace-cad-tree.mjs';
 import {mountSketcher} from './workspace-cad-sketcher.mjs';
 import {faceHostRefusal} from './workspace-cad-plane.mjs';
-import {cadRefusal,cadRemovedNotice,cadText} from './workspace-cad-ko.mjs';
+import {cadRefusal,cadRemovedNotice,cadStudyBodiesNotice,cadText} from './workspace-cad-ko.mjs';
 import {bindProjectedPull} from './workspace-sketch-drag.mjs';
 import {createCadHeatControls} from './workspace-cad-heat.mjs';
 import {createCadMeshControls} from './workspace-cad-mesh.mjs';
@@ -283,7 +283,10 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   // a feature edit that removes body entries returns them through the physics notice (section 7);
   // Studio names them with the history entry, not as a refusal
   const treeApply=(next,label)=>{
-   const removed=physics?.cadOperationNotice?.(next)?.bodies,notice=removed?.length?cadRemovedNotice(removed,doc):null;
+   const said=physics?.cadOperationNotice?.(next),removed=said?.bodies;
+   // version 16 section 18.1: the studies that lost bodies, and those that now take every body, said in words
+   const parts=[removed?.length?cadRemovedNotice(removed,doc):null,cadStudyBodiesNotice(said?.studies)].filter(Boolean);
+   const notice=parts.length?{en:parts.map(t=>t.en).join(' '),ko:parts.map(t=>t.ko).join(' ')}:null;
    physicsNotice=notice?{notice,doc:next}:null;apply(next,label);
   };
   // version 8 (cad_document_v8.md section 10): a candidate is previewed by its replay, and nothing is
