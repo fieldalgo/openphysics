@@ -238,8 +238,8 @@ export function createPhysics2dView(ctx){
   return left;
  }
  function edit(fn,announce=''){
-  try{const next=fn(doc);adapterFor(next);doc=keeper.taken(next);message=announce;check();}
   catch(e){editFailures++;say(e.message,'error');render();}
+  try{const next=keeper.edited(fn,doc);adapterFor(next);doc=next;message=[announce,keeper.dropped()].filter(Boolean).join(' ');check();}
  }
  const record=()=>viewed===null?null:records[viewed];
  /** The time or sweep slider: show instant k of the shown record. */

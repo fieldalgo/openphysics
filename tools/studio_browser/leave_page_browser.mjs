@@ -14,6 +14,11 @@
 //  T   the same for particles and rays, whose card and Library lead back while the run goes on.
 //  S   a server that has stopped answering holds nobody: after a while the page says so and another model opens, from the
 //      3D page, there also after a Cancel without an answer, and from particles and rays.
+//  L   a server that takes longer for each answer than a question is waited for: the result still comes, on the 3D page and
+//      from particles and rays.
+//  H   a heat plate's run that is going when another model is opened: the page says that its result is discarded.
+//  W   a reload while a 3D run is going asks first, and no other reload does.
+//  A   the reason of an accepted ply thickness goes with the ply when plies are moved or removed.
 //  B   a 3D model opened from a file has a way back in the Library.
 //  U   an edited optical model is not changed by Undo (the button, Ctrl+Z) while 2D physics is shown.
 //  J   an optical project opened from the 3D page leaves no 3D Run button.
@@ -89,10 +94,10 @@ await attempt('G', async (s, d) => {
   await s.open(bar); await s.page.click('#m3-run:not([disabled])');
   await s.open(wall, 'Wait for the 3D run to finish'); d.kept = await s.shown();
   await s.library(); await s.page.click('[data-template="physics2d"]'); d.card = await s.status(); d.still = await s.shown();
-  await s.page.click('.page-tabs [data-page="Model"]');
+  await s.page.click('#file-status [data-held-return]'); d.cancel = await s.page.isVisible('#m3-run-cancel');
   await s.open({...bar, name: 'another part'}, 'Wait for the 3D run to finish'); d.first = !(await s.page.textContent('body')).includes('another part');
   await s.page.waitForSelector('[data-m3-node="run:1"]', {timeout: 90000}); d.after = await s.status();
-  return d.kept === '3D model' && d.still === '3D model' && d.card.includes('Wait for the 3D run to finish') && d.first && d.after === '';
+  return d.kept === '3D model' && d.still === '3D model' && d.card.includes('Wait for the 3D run to finish') && d.first && d.cancel && d.after === '';
 });
 const proton = await example('tracing_proton_cyclotron');
 await attempt('T', async (s, d) => {
@@ -120,6 +125,38 @@ await attempt('S tracing', async (s, d) => {
   await s.page.route(/\/api\/tracing\/runs\//, () => {}); await s.open(proton); await s.page.click('[data-trace-run]:not([disabled])'); await s.page.waitForTimeout(600);
   await s.open(wall, 'Wait for the run'); await s.page.waitForFunction(() => /The Studio server has not answered/.test(document.querySelector('#file-status').textContent), null, {timeout: 40000});
   await s.open(wall); d.then = await s.shown(); return d.then === 'multiphysics';
+});
+// every answer about a run takes 6.5 s, longer than a question is waited for before it counts as unanswered
+const late = (s, path) => s.page.route(path, async r => { await new Promise(ok => setTimeout(ok, 6500)); await r.continue().catch(() => {}); });
+await attempt('L 3D', async (s, d) => {
+  await s.open(bar); await late(s, /\/api\/model3d\/runs\/[^/]+$/); await s.page.click('#m3-run:not([disabled])');
+  await s.page.waitForSelector('[data-m3-node="run:1"]', {timeout: 45000}); d.said = await s.page.innerText('body'); return !/has not answered/.test(d.said);
+});
+await attempt('L tracing', async (s, d) => {
+  await s.open(proton); await late(s, /\/api\/tracing\/runs\/[^/]+$/); await s.page.click('[data-trace-run]:not([disabled])');
+  await s.page.waitForSelector('[data-trace-arrivals]', {timeout: 45000}); d.said = await s.status(); return !/has not answered/.test(d.said);
+});
+await attempt('H', async (s, d) => {
+  await s.page.click('[data-template="heat"]'); await s.page.waitForTimeout(300); await s.page.route(/\/api\/jobs\//, () => {});
+  await s.page.click('#run-heat:not([disabled])'); await s.page.waitForFunction(() => /Solving heat/.test(document.querySelector('#file-status').textContent)); await s.page.waitForTimeout(900);
+  await s.open(optical); d.said = await s.status(); return /The heat run that was going .* its result is discarded/.test(d.said);
+});
+await attempt('W', async (s, d) => {
+  const asked = []; s.page.on('dialog', x => { asked.push(x.type()); x.accept(); });
+  await s.open(bar); await s.page.reload(); d.idle = asked.length; await s.page.waitForSelector('[data-template="physics2d"]');
+  await s.open(bar); await s.page.route(/\/api\/model3d\/runs\//, () => {}); await s.page.click('#m3-run:not([disabled])'); await s.page.waitForSelector('#m3-run-cancel');
+  await s.page.reload(); d.asked = asked; return d.idle === 0 && asked.join() === 'beforeunload';
+});
+await attempt('A', async (s, d) => {
+  const ply = await example('plate_angle_ply_clamped'), entry = Object.values(ply.physics)[0], [first] = entry.layers; let sent = null;
+  entry.layers = [{...first, thickness: {value: first.thickness, accept: {'W-MAGNITUDE': 'measured'}}}, first];
+  s.page.on('request', r => { if (/\/api\/shell\/check$/.test(r.url())) sent = r.postDataJSON().doc; });
+  const reasons = async () => { await s.page.waitForTimeout(400); return Object.values(sent.physics)[0].layers.map(l => !!l.thickness.accept).join(); };
+  await s.open(ply); d.opened = await reasons();
+  await s.page.evaluate(() => { for (const b of document.querySelectorAll('#tree [data-shell-select]')) { b.click(); if (document.querySelector('[data-shell-ply-down]')) break; } });
+  await s.page.click('[data-shell-ply-down="0"]'); d.moved = await reasons();
+  await s.page.click('[data-shell-ply-remove="0"]'); d.left = await reasons();
+  return d.opened === 'true,false' && d.moved === 'false,true' && d.left === 'true';
 });
 await attempt('B', async (s, d) => {
   await s.open({...bar, name: 'part from a file'}); await s.open(await example('flow_channel_post')); await s.library();

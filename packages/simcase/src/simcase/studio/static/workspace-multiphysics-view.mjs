@@ -136,10 +136,11 @@ export function createMultiphysicsView(ctx){
  }
  function commit(next,message,select){
   undoStack.push(doc);if(undoStack.length>100)undoStack.shift();redoStack=[];
-  const before=isMultiphysics(doc),prior=doc;doc=normalizeEnvelope(keeper.taken(next));if(select)selection=select;lastRemoval=null;
+  const before=isMultiphysics(doc),prior=doc;doc=keeper.taken(normalizeEnvelope(next),doc);if(select)selection=select;lastRemoval=null;
   validate();ctx.onHistory();ctx.render();
   let text=againWords(editNotice(message,freshness(),lastRun?.number,lastRun?.label||''));
   if(!before&&isMultiphysics(doc)&&!announcedMultiphysics){announcedMultiphysics=true;text+=' This model is now saved as a multiphysics model (format 0.3/multiphysics.1).';}
+  const dropped=keeper.dropped();if(dropped)text+=' '+dropped;
   notice(text+baselineReturnText(prior,doc,baselineOption),'',againAction());
  }
  // The model equals the last run again: Messages offers that run (round 13, O6).
