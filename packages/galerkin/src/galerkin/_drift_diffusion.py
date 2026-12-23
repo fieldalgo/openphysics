@@ -39,7 +39,39 @@ FLOOR_RATIO = 100.0
 STEP_LIMIT = 5.0
 EXPONENT_LIMIT = 700.0
 EXPONENT_HALVINGS = 30
+#: strong-inversion stop (rule S): the island threshold on edge conductance, the potential tolerance (V), the
+#: relative tolerances of a contact current and of a region's carrier charge
+LEVEL_THETA = 1e-8
+LEVEL_TOL_PSI = 1e-7
+LEVEL_TOL_CURRENT = 1e-10
+LEVEL_TOL_CHARGE = 1e-8
+#: for the registered injections only: split the update into free levels and the rest; check the predicted changes
+LEVEL_SPLIT = True
+LEVEL_CHECK_PREDICTED = True
+#: amendment 2: condition 1 of rule S, |r_i| <= LEVEL_ROUNDING_C eps (sum_j |J_ij||x_j| + m_i)
+LEVEL_ROUNDING_C = 16.0
+#: amendment 2, 3a: one step of iterative refinement (today's row equilibration) when the componentwise backward
+#: error of the Newton solve exceeds REFINE_TRIGGER eps
+REFINE = True
+REFINE_TRIGGER = 1024.0
+#: amendment 2, 3b: Armijo backtracking on the row-equilibrated residual, halving down to LINE_SEARCH_SMALLEST
+LINE_SEARCH = True
+LINE_SEARCH_ARMIJO = 1e-4
+LINE_SEARCH_SMALLEST = 2.0 ** -10
 EQUATIONS = ("Poisson", "electron continuity", "hole continuity")
+
+
+def _matvec(A, x):
+    return np.bincount(A.rows, A.values * x[A.cols], minlength=A.shape[0])
+
+
+def _backward_error(A, x, b):
+    """Componentwise backward error max_i |A x - b|_i / (|A||x| + |b|)_i (amendment 2)."""
+    r = np.abs(_matvec(A, x) - b)
+    den = np.bincount(A.rows, np.abs(A.values) * np.abs(x[A.cols]), minlength=A.shape[0]) + np.abs(b)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        w = np.where(den > 0, r / np.where(den > 0, den, 1.0), np.where(r > 0, np.inf, 0.0))
+    return float(np.max(w)) if len(w) else 0.0
 
 
 class DriftDiffusionConvergenceError(RuntimeError):
@@ -164,7 +196,7 @@ class Device:
 
 
 def build_device(nodes, triangles, *, semi_elements, eps_r, mu_n, mu_p, tau_n, tau_p, c_n, c_p,
-                 doping_pieces, ni_elements, temperature, contacts):
+                 doping_pieces, ni_elements, temperature, contacts, element_regions=None):
     """Assemble a Device; arrays per element (E,), ``doping_pieces`` (E, 3) net doping at each vertex."""
     geometry = box_geometry(nodes, triangles)
     n_nodes = len(nodes)
@@ -210,6 +242,8 @@ def build_device(nodes, triangles, *, semi_elements, eps_r, mu_n, mu_p, tau_n, t
                   tau_n=np.repeat(tau_n[semi_elements], 3), tau_p=np.repeat(tau_p[semi_elements], 3),
                   c_n=np.repeat(c_n[semi_elements], 3), c_p=np.repeat(c_p[semi_elements], 3))
     pieces["srh"] = np.isfinite(pieces["tau_n"])
+    regions = np.zeros(len(triangles), dtype=int) if element_regions is None else np.asarray(element_regions, dtype=int)
+    pieces["region"] = np.repeat(regions[semi_elements], 3)
     return Device(nodes, triangles, geometry, float(temperature), semi_nodes, semi_index, eps_edge, an_edge,
                   ap_edge, carrier_edges, volume, doping_integral, ni, pieces, contacts, semi_coupling)
 
@@ -348,6 +382,9 @@ class Problem:
         self.semi = device.semi_index >= 0
         self.owner, self.owner_names = majority_contacts(device)
         self._weights = None
+        self.refined_steps = 0          # amendment 2, 3a: per bias point, reset by the caller
+        self.line_search_steps = 0      # amendment 2, 3b
+        self.failure_reason = None
 
     # ---- the reference -------------------------------------------------------------------------------
     def reference(self, voltages):
@@ -490,6 +527,18 @@ class Problem:
 
     def residual_ratios(self, state):
         """Per equation: (largest |F_i| / (eps M_i), its node) over the free nodes (amendment A8, operands counted)."""
+        eps = np.finfo(float).eps
+        out = []
+        for fv, mag, free in self.row_magnitudes(state):
+            with np.errstate(invalid="ignore", divide="ignore"):
+                ratio = np.where(free, np.abs(fv) / (eps * np.where(mag > 0, mag, np.inf)), 0.0)
+            ratio = np.where(np.isfinite(ratio), ratio, np.where(free & (fv != 0), np.inf, 0.0))
+            k = int(np.argmax(ratio))
+            out.append((float(ratio[k]), k))
+        return out
+
+    def row_magnitudes(self, state):
+        """Per equation (psi, electrons, holes), over all N nodes: (residual, rounding magnitude M_i of A8, free)."""
         N = self.N
         d = self.d
         eps = np.finfo(float).eps
@@ -506,14 +555,28 @@ class Problem:
         free_c = np.zeros(N, dtype=bool)
         free_c[d.semi_nodes] = True
         free_c[self.carrier_fixed] = False
-        out = []
-        for fv, mag, free in ((fpsi, mag_psi, free_psi), (fn, mag_n, free_c), (fp, mag_p, free_c)):
-            with np.errstate(invalid="ignore", divide="ignore"):
-                ratio = np.where(free, np.abs(fv) / (eps * np.where(mag > 0, mag, np.inf)), 0.0)
-            ratio = np.where(np.isfinite(ratio), ratio, np.where(free & (fv != 0), np.inf, 0.0))
-            k = int(np.argmax(ratio))
-            out.append((float(ratio[k]), k))
-        return out
+        return ((fpsi, mag_psi, free_psi), (fn, mag_n, free_c), (fp, mag_p, free_c))
+
+    def at_unknown_rounding(self, state):
+        """Amendment 2, condition 1: every free row has |r_i| <= C eps (sum_j |J_ij||x_j| + M_i), with x the stored
+        unknowns (psi, delta_n, delta_p in V_T) and M_i the row's A8 rounding magnitude. Returns (holds, worst ratio
+        in units of eps, its stacked row)."""
+        eps = np.finfo(float).eps
+        s = self.d.semi_nodes
+        parts = self.row_magnitudes(state)
+        r = np.concatenate([parts[0][0], parts[1][0][s], parts[2][0][s]])
+        m = np.concatenate([parts[0][1], parts[1][1][s], parts[2][1][s]])
+        free = np.concatenate([parts[0][2], parts[1][2][s], parts[2][2][s]])
+        raw, _ = self.jacobian(state, dirichlet=False)
+        x = np.concatenate([state.psi, state.delta_n[s], state.delta_p[s]])
+        jx = np.bincount(raw.rows, np.abs(raw.values) * np.abs(x[raw.cols]), minlength=len(r))
+        bound = jx + m
+        with np.errstate(invalid="ignore", divide="ignore"):
+            ratio = np.where(free, np.abs(r) / (eps * np.where(bound > 0, bound, np.inf)), 0.0)
+        ratio = np.where(np.isfinite(ratio), ratio, np.where(free & (r != 0), np.inf, 0.0))
+        k = int(np.argmax(ratio)) if len(ratio) else 0
+        worst = float(ratio[k]) if len(ratio) else 0.0
+        return worst <= LEVEL_ROUNDING_C, worst, k
 
     def floor_reached(self, state, history):
         """Amendments A8 and 2.1: updates <= FLOOR_UPDATE, each at the registered rule or with a running best that has
@@ -539,6 +602,111 @@ class Problem:
         self.last_info["rounding_floor"] = True
         return True
 
+    def free_islands(self, state, carrier, theta=None):
+        """Free islands of one carrier: lists of semiconductor node ids.
+
+        An island is a connected set of carrier edges whose conductance (``a n_i B(-Delta)`` for electrons,
+        ``a p_i B(Delta)`` for holes) is at least ``theta`` times that carrier's largest edge conductance; it is
+        free when none of its nodes is an ohmic-contact node."""
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.csgraph import connected_components
+        theta = LEVEL_THETA if theta is None else theta
+        f = self.fluxes(state)
+        g = f["gn"] * f["bm"] if carrier == "n" else f["hp"] * f["bp"]
+        if not len(g) or not np.max(g) > 0:
+            return []
+        strong = g >= theta * np.max(g)
+        si = self.d.semi_index
+        a, b = si[self.ci[strong]], si[self.cj[strong]]
+        Ns = self.Ns
+        graph = coo_matrix((np.ones(len(a)), (a, b)), shape=(Ns, Ns))
+        _, label = connected_components(graph, directed=False)
+        on_strong = np.zeros(Ns, dtype=bool)
+        on_strong[a] = True
+        on_strong[b] = True
+        contact = np.zeros(Ns, dtype=bool)
+        contact[si[self.carrier_fixed]] = True
+        out = []
+        for lab in np.unique(label[on_strong]):
+            members = np.flatnonzero((label == lab) & on_strong)
+            if not np.any(contact[members]):
+                out.append(self.s[members])
+        return out
+
+    def level_stop(self, state, old, history, dpsi, ddn, ddp):
+        """Rule S (strong-inversion stop, amendment 1): end the step when the residual is at rounding, the update has
+        stagnated, the update of each delta outside its carrier's free-island levels is at most FLOOR_UPDATE, and the
+        update's predicted change of every reported quantity is within its tolerance. ``old`` is the state the update
+        was computed at; ``dpsi``, ``ddn``, ``ddp`` the update (undamped, full). Sets ``self.last_info``."""
+        if len(history) <= FLOOR_WINDOW:
+            return False
+        ratios = self.residual_ratios(state)
+        if not self.at_unknown_rounding(state)[0]:       # amendment 2: condition 1 replaced
+            return False
+        h = np.array(history)
+        best_now, best_before = h.min(axis=0), h[:-FLOOR_WINDOW].min(axis=0)
+        if not np.all((h[-1] <= NEWTON_TOLERANCE) | (best_now > best_before / 2.0)):
+            return False
+        si = self.d.semi_index
+        n_old, p_old = self.densities(old)
+        levels = []
+        for carrier, d, dens in (("n", ddn, n_old), ("p", ddp, p_old)):
+            fine = d.copy()
+            if LEVEL_SPLIT:
+                for nodes in self.free_islands(old, carrier):
+                    k = si[nodes]
+                    w = dens[nodes] * self.vol[nodes]
+                    u = float(np.sum(w * d[k]) / np.sum(w)) if np.sum(w) > 0 else 0.0
+                    fine[k] = d[k] - u
+                    levels.append({"carrier": "electrons" if carrier == "n" else "holes", "nodes": int(len(nodes)),
+                                   "uncertainty_V": abs(u) * self.vt})
+            if len(fine) and float(np.max(np.abs(fine))) > FLOOR_UPDATE:
+                return False
+        if LEVEL_CHECK_PREDICTED and not self._predicted_within(old, dpsi, ddn, ddp):
+            return False
+        worst = max(range(3), key=lambda q: ratios[q][0])
+        self.last_info = dict(rounding_floor=False, level_stop=True, free_levels=tuple(levels),
+                              update_floor=tuple(history[-1]), residual_ratio=ratios[worst][0],
+                              residual_equation=EQUATIONS[worst], residual_node=ratios[worst][1])
+        return True
+
+    def _predicted_within(self, old, dpsi, ddn, ddp):
+        """Condition 4: the update's linearised change of psi, of each contact current and of each region's carrier
+        charges within their tolerances."""
+        if self.vt * (float(np.max(np.abs(dpsi))) if len(dpsi) else 0.0) > LEVEL_TOL_PSI:
+            return False
+        N, Ns, si = self.N, self.Ns, self.d.semi_index
+        raw, _ = self.jacobian(old, dirichlet=False)
+        du = np.concatenate([dpsi, ddn, ddp])
+        dF = np.bincount(raw.rows, raw.values * du[raw.cols], minlength=N + 2 * Ns)
+        unit = ELEMENTARY_CHARGE * self.vt * self.c0 * self.mu
+        currents, _, _ = self.contact_currents(old)
+        eps = np.finfo(float).eps
+        for name, nodes, kind, _ in self.d.contacts:
+            if kind == "gate":
+                continue
+            k = si[np.asarray(nodes)]
+            change = unit * float(np.sum(dF[N + k]) + np.sum(dF[N + Ns + k]))
+            current = currents[name][0] + currents[name][1]
+            bound = max(LEVEL_TOL_CURRENT * abs(current), 64 * eps * currents[name][2] + currents[name][5])
+            if abs(change) > bound:
+                return False
+        n, p = self.densities(old)
+        pc = self.d.pieces
+        node, vol, region = pc["node"], pc["volume"], pc["region"]
+        dpsi_n = dpsi[node]
+        ddn_n, ddp_n = ddn[si[node]], ddp[si[node]]
+        for r in np.unique(region):
+            m = region == r
+            qn = np.sum(vol[m] * n[node[m]])
+            qp = np.sum(vol[m] * p[node[m]])
+            dqn = np.sum(vol[m] * n[node[m]] * (dpsi_n[m] - ddn_n[m]))
+            dqp = np.sum(vol[m] * p[node[m]] * (ddp_n[m] - dpsi_n[m]))
+            floor = 64 * eps * (qn + qp)
+            if abs(dqn) > LEVEL_TOL_CHARGE * qn + floor or abs(dqp) > LEVEL_TOL_CHARGE * qp + floor:
+                return False
+        return True
+
     def _converged_info(self, state, history):
         ratios = self.residual_ratios(state)
         worst = max(range(3), key=lambda q: ratios[q][0])
@@ -546,8 +714,11 @@ class Problem:
                               residual_equation=EQUATIONS[worst], residual_node=ratios[worst][1])
 
     # ---- Newton -------------------------------------------------------------------------------------
-    def jacobian(self, state):
-        """Jacobian of the stacked residual in (psi, delta_n, delta_p); carrier rows and columns from N on."""
+    def jacobian(self, state, dirichlet=True):
+        """Jacobian of the stacked residual in (psi, delta_n, delta_p); carrier rows and columns from N on.
+
+        With ``dirichlet=False`` the rows of the fixed nodes keep their residual derivatives (for the predicted
+        change of the contact currents); the second value is then None."""
         N, Ns, s_index = self.N, self.Ns, self.d.semi_index
         rows, cols, vals = [], [], []
 
@@ -597,6 +768,8 @@ class Problem:
         rows = np.concatenate(rows)
         cols = np.concatenate(cols)
         vals = np.concatenate(vals)
+        if not dirichlet:
+            return CooMatrix(rows.astype(np.int64), cols.astype(np.int64), vals, (N + 2 * Ns, N + 2 * Ns)), None
         # Dirichlet rows: identity
         fixed = np.concatenate([self.psi_fixed, N + s_index[self.carrier_fixed],
                                 N + Ns + s_index[self.carrier_fixed]])
@@ -638,12 +811,40 @@ class Problem:
             t *= 0.5
         return None
 
+    def _scaled_residual_norm(self, state, row, is_fixed):
+        r = self.stacked_residual(state)
+        r[is_fixed] = 0.0
+        return float(np.linalg.norm(r / row)) if np.all(np.isfinite(r)) else np.inf
+
+    def _line_search(self, state, before, row, is_fixed):
+        """Amendment 2, 3b. ``state`` holds the full (limited) update from ``before``. Returns the step kept: 1.0 when
+        the full update decreases phi = ||D_r r||_2 or ``before`` is at the rounding of its unknowns; else the first
+        t = 1/2, 1/4, ... with phi(t) <= (1 - c t) phi(before), ``state`` moved there; None at the smallest step."""
+        phi0 = self._scaled_residual_norm(before, row, is_fixed)
+        if self._scaled_residual_norm(state, row, is_fixed) < phi0:
+            return 1.0
+        if self.at_unknown_rounding(before)[0]:
+            return 1.0
+        self.line_search_steps += 1
+        full = state.copy()
+        t = 1.0
+        while t > LINE_SEARCH_SMALLEST:
+            t /= 2.0
+            state.psi[:] = before.psi + t * (full.psi - before.psi)
+            state.delta_n[:] = before.delta_n + t * (full.delta_n - before.delta_n)
+            state.delta_p[:] = before.delta_p + t * (full.delta_p - before.delta_p)
+            if self._scaled_residual_norm(state, row, is_fixed) <= (1.0 - LINE_SEARCH_ARMIJO * t) * phi0:
+                return t
+        state.assign(before)
+        return None
+
     def newton(self, state):
         """Full Newton from ``state`` (Dirichlet values already set). Returns (converged, iterations, norms)."""
         N, s = self.N, self.d.semi_nodes
         norms = (np.inf, np.inf, np.inf)
         history = []
         self.last_info = None
+        self.failure_reason = None
         for it in range(1, NEWTON_ITERATIONS + 1):
             jac, is_fixed = self.jacobian(state)
             rhs = -self.stacked_residual(state)
@@ -655,16 +856,36 @@ class Problem:
             np.maximum.at(row, jac.rows, np.abs(jac.values))
             row[row == 0.0] = 1.0
             values = jac.values / row[jac.rows]
+            scaled = CooMatrix(jac.rows, jac.cols, values, jac.shape)
             try:
-                step = _sparse_solve(CooMatrix(jac.rows, jac.cols, values, jac.shape), rhs / row)
+                step = _sparse_solve(scaled, rhs / row)
             except ValueError:
                 return False, it, norms
             if not np.all(np.isfinite(step)):
                 return False, it, norms
+            if REFINE and _backward_error(scaled, step, rhs / row) > REFINE_TRIGGER * np.finfo(float).eps:
+                # amendment 2, 3a: one step of iterative refinement in working precision
+                try:
+                    step = step + _sparse_solve(scaled, rhs / row - _matvec(scaled, step))
+                except ValueError:
+                    return False, it, norms
+                if not np.all(np.isfinite(step)):
+                    return False, it, norms
+                self.refined_steps += 1
+            before = state.copy()
             applied = self._limited_update(state, step[:N], step[N:N + len(s)], step[N + len(s):])
             if applied is None:
                 return False, it, norms
             t, damped, step_psi = applied
+            if LINE_SEARCH:
+                searched = self._line_search(state, before, row, is_fixed)
+                if searched is None:
+                    self.failure_reason = (f"line search reached its smallest step (2^{int(np.log2(LINE_SEARCH_SMALLEST))}) "
+                                           f"at Newton iteration {it}")
+                    return False, it, norms
+                if searched != 1.0:
+                    damped = True
+                    step_psi = searched * step_psi
             norms = (float(np.max(np.abs(step_psi))),
                      float(np.max(np.abs(t * step[N:N + len(s)]))) if len(s) else 0.0,
                      float(np.max(np.abs(t * step[N + len(s):]))) if len(s) else 0.0)
@@ -673,6 +894,9 @@ class Problem:
                 self._converged_info(state, history)
                 return True, it, norms
             if t == 1.0 and not damped and self.floor_reached(state, history):
+                return True, it, norms
+            if t == 1.0 and not damped and self.level_stop(state, before, history, step[:N], step[N:N + len(s)],
+                                                            step[N + len(s):]):
                 return True, it, norms
         self.floor_reached(state, history)
         return False, NEWTON_ITERATIONS, norms

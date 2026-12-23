@@ -300,11 +300,15 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
     device = _dd.build_device(
         mesh.nodes, mesh.triangles, semi_elements=semi, eps_r=eps_r, mu_n=np.nan_to_num(mu_n),
         mu_p=np.nan_to_num(mu_p), tau_n=tau_n, tau_p=tau_p, c_n=c_n, c_p=c_p, doping_pieces=doping,
-        ni_elements=ni, temperature=temperature, contacts=contacts)
+        ni_elements=ni, temperature=temperature, contacts=contacts,
+        element_regions=None if mesh.regions is None else mesh.regions)
     problem = _dd.Problem(device)
     zero = {tag: 0.0 for tag in biases}
     state = problem.neutral_guess(zero)
+    problem.point_levels = []
+    problem.refined_steps = problem.line_search_steps = 0
     ok, iterations, norms = problem.solve(state, method)
+    _note_levels(problem)
     if not ok:
         raise DriftDiffusionConvergenceError(
             f"the equilibrium (all contacts at 0 V) did not converge with {method} after {iterations} iterations; "
@@ -313,6 +317,8 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
     results, previous = [], zero
     for k in range(count):
         target = {tag: biases[tag][k] for tag in biases}
+        problem.point_levels = []
+        problem.refined_steps = problem.line_search_steps = 0
         iterations, norms = _ramp(problem, state, previous, target, method, step, k, count)
         results.append(_result(problem, state, target, iterations, norms))
         previous = target
@@ -324,10 +330,12 @@ def _fmt(norms):
 
 
 def _worst(problem):
+    reason = getattr(problem, "failure_reason", None)
+    reason = f"; {reason}" if reason else ""
     info = getattr(problem, "last_info", None)
     if not info:
-        return ""
-    return (f"; largest residual {info['residual_ratio']:.3g} eps (of the {info['residual_equation']} equation at "
+        return reason
+    return reason + (f"; largest residual {info['residual_ratio']:.3g} eps (of the {info['residual_equation']} equation at "
             f"node {info['residual_node']})")
 
 
@@ -344,6 +352,7 @@ def _ramp(problem, state, start, target, method, step, index, count):
         ok, its, norms = problem.solve(state, method)
         iterations += its
         if ok:
+            _note_levels(problem)
             t = t_new
             if t == 1.0:
                 return iterations, norms
@@ -357,6 +366,13 @@ def _ramp(problem, state, start, target, method, step, index, count):
                 f"towards {target} V, after {_dd.HALVINGS} halvings (smallest contact step {dt * span:.3g} V); "
                 f"last scaled updates (psi, delta_n, delta_p; V_T) = {_fmt(norms)}{_worst(problem)}")
         dt /= 2.0
+
+
+def _note_levels(problem):
+    """Keep the free levels of a step that rule S ended (amendment 1, item 6: any step of the point)."""
+    info = getattr(problem, "last_info", None) or {}
+    if info.get("level_stop"):
+        problem.point_levels.extend(info.get("free_levels", ()))
 
 
 def _readonly(a):
@@ -388,6 +404,12 @@ def _result(problem, state, volts, iterations, norms):
     solver = MappingProxyType({
         "iterations": int(iterations), "update_norms": tuple(float(v) for v in norms),
         "rounding_floor": bool(info.get("rounding_floor", False)),
+        "level_stop": bool(getattr(problem, "point_levels", [])),
+        "refined_steps": int(getattr(problem, "refined_steps", 0)),
+        "line_search_steps": int(getattr(problem, "line_search_steps", 0)),
+        "free_levels": tuple(MappingProxyType(dict(level)) for level in getattr(problem, "point_levels", [])),
+        "free_level_uncertainty": (max(level["uncertainty_V"] for level in problem.point_levels)
+                                   if getattr(problem, "point_levels", []) else None),
         "residual_ratio": float(info.get("residual_ratio", np.nan)),
         "residual_equation": info.get("residual_equation"), "residual_node": info.get("residual_node"),
         "current_rounding_scale_per_depth": MappingProxyType({k: 64 * eps * v[2] + v[5] for k, v in currents.items()}),
