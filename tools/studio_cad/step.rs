@@ -267,9 +267,11 @@ pub fn list_reply(imp: &kernel::StepImport, protocol: u32, text: &str) -> Value 
             if b.closed && !measure_reliable {
                 let (body, face_origin) = settled(imp, index);
                 let known = smlib_passed(imp, index, b.source_item, &body);
-                if let Closed::Invalid { tolerance: Some((_, _, _, names)), .. } = read_closed(body, face_origin, known) {
+                if let Closed::Invalid { tolerance: Some((_, _, _, names, gap)), .. } = read_closed(body, face_origin, known) {
                     solid["hand_over"] = json!("tolerance");
                     solid["checks"] = json!(names);
+                    // the largest gap the kernel certifies, rounded up to the next 1e-6 mm, as repairable_at_mm
+                    solid["hand_over_gap_mm"] = json!(round_up_gap(gap));
                 }
             }
             solid
@@ -834,7 +836,7 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool, s
     let smlib_known = smlib_passed(&imp, index, item, &body);
     match read_closed(body, face_origin, smlib_known) {
         Closed::Valid(imported) => Ok(imported),
-        Closed::Invalid { failed, message, tolerance: Some((body, face_origin, repaired, _)) } if open_ok => {
+        Closed::Invalid { failed, message, tolerance: Some((body, face_origin, repaired, _, _)) } if open_ok => {
             Ok(Imported { body, face_origin, repaired, deferred: Some(json!({"checks": failed, "message": message})) })
         }
         Closed::Invalid { failed, message, .. } => Err(invalid_refusal(&json!({"checks": failed, "message": message}))),
@@ -854,21 +856,34 @@ enum Closed {
     /// Still failing the kernel's check: the `invalid` refusal's checks and message, and, where the only
     /// failures of the repaired body are SmBrep's tolerance tests (v16 section 4.4), that body with its face
     /// origin and what the repair did, and the failing tests' names.
-    Invalid { failed: Vec<&'static str>, message: String, tolerance: Option<(kernel::Body, Vec<u64>, Value, Vec<String>)> },
+    Invalid { failed: Vec<&'static str>, message: String, tolerance: Option<(kernel::Body, Vec<u64>, Value, Vec<String>, f64)> },
 }
 
-/// The names of the tests SMLib's check fails on `body`, in its order, when every one is a tolerance test
-/// of section 5.1's Q14 (SmBrep's #5, #6, #59 and #82, by class and number) and the record itself is valid;
-/// else `None`.
-fn tolerance_only(body: &kernel::Body) -> Option<Vec<String>> {
+/// SmBrep's gap tests (`SmBrep::Test #0` to `#3`, "Bad Gap": an edge or vertex apart from the faces it
+/// bounds), which a closed solid handed to a `repair` may fail beside the tolerance tests (v16 section 4.4;
+/// NIST FTC-11 fails only these).
+const GAP_TESTS: [u32; 4] = [0, 1, 2, 3];
+
+/// What a closed solid that fails the check is handed to a `repair` with (v16 section 4.4): the names of
+/// the tests SMLib's check fails on `body`, in its order, and the largest gap the kernel finds, in mm,
+/// when every failing test is a gap test or a tolerance test of section 5.1's Q14 (SmBrep's #0 to #3, #5,
+/// #6, #59 and #82, by class and number), the record itself is valid, and the kernel's gap repair, asked
+/// up to a repair's largest `gap_mm`, certifies a gap: the largest it covers. Else `None`.
+fn hand_over_tests(body: &kernel::Body) -> Option<(Vec<String>, f64)> {
     if kernel::validity(body).record.is_err() {
         return None;
     }
     let failure = kernel::failing_check(body).ok()??;
     let names: Vec<String> = failure.tests.iter().map(|t| t.name.clone()).collect();
-    let only = !failure.tests.is_empty()
-        && failure.tests.iter().all(|t| crate::repair::brep_number(&t.name, t.number).is_some_and(|n| crate::repair::TOLERANCE_TESTS.contains(&n)));
-    only.then_some(names)
+    let counted = |t: &kernel::FailedTest| {
+        crate::repair::brep_number(&t.name, t.number).is_some_and(|n| GAP_TESTS.contains(&n) || crate::repair::TOLERANCE_TESTS.contains(&n))
+    };
+    if failure.tests.is_empty() || !failure.tests.iter().all(counted) {
+        return None;
+    }
+    let options = kernel::RepairOptions { gap: crate::repair::MAX_GAP_MM, patch_holes: false, heal_first: true };
+    let gap = kernel::repair(body, &options).ok()?.1.gap_repaired.map(|g| g.largest_gap).filter(|g| g.is_finite() && *g > 0.)?;
+    Some((names, gap))
 }
 
 /// The import's checks and own repair (section 4) of closed solid `body`; `smlib_known` when the import's
@@ -919,10 +934,20 @@ fn read_closed(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bool) -> 
     };
     // Repair once with the fixed options (section 4); a valid result is accepted.
     let options = kernel::RepairOptions { gap: GAP_MM, patch_holes: false, heal_first: true };
-    // A repair that fails in the kernel hands nothing over (the coordinator's decision of 2026-12-23: the
-    // import names no reason the user could fix).
+    // A repair that fails in the kernel leaves the body as read (snapped, where that kept its faces): it is
+    // handed over when its failures are only the gap and tolerance tests and the kernel certifies its
+    // largest gap, which the listing gives (v16 section 4.4, the coordinator's decision of 2026-12-23).
     let Ok((repaired_body, report)) = kernel::repair(&body, &options) else {
-        return Closed::Invalid { failed, message, tolerance: None };
+        let tolerance = hand_over_tests(&body).filter(|_| body.face_count() == face_origin.len()).map(|(names, gap)| {
+            let repaired = if moved > 0 {
+                json!({"rebuilt": 0, "refused": 0, "sewn": 0, "healed": false, "moved_vertices": moved,
+                       "grown_vertices": 0, "grown_edges": 0, "largest_gap_mm": snap_gap})
+            } else {
+                Value::Null
+            };
+            (body, face_origin, repaired, names, gap)
+        });
+        return Closed::Invalid { failed, message, tolerance };
     };
     let (still, after) = checks(&repaired_body, false, "repair");
     // Repair keeps the faces of the body it repairs, in order, unless it rebuilt them; the STEP
@@ -943,8 +968,8 @@ fn read_closed(body: kernel::Body, face_origin: Vec<u64>, smlib_known: bool) -> 
     });
     if !still.is_empty() {
         // v16 section 4.4: a solid failing only the tolerance tests can be handed to a following `repair`
-        let tolerance = match tolerance_only(&repaired_body) {
-            Some(names) if repaired_body.face_count() == face_origin.len() => Some((repaired_body, face_origin, repaired, names)),
+        let tolerance = match hand_over_tests(&repaired_body) {
+            Some((names, gap)) if repaired_body.face_count() == face_origin.len() => Some((repaired_body, face_origin, repaired, names, gap)),
             _ => None,
         };
         return Closed::Invalid { failed: still, message: after, tolerance };
