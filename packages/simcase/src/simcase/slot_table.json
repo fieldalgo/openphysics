@@ -3975,6 +3975,7 @@
 {"default": {"type": "single"}, "default_reason": "structural default: one static solve", "kind": "override", "pattern": "study", "physics_kind": "mechanics_shell"},
 {"default": {"type": "single"}, "default_reason": "structural default: the frequencies are physics values", "kind": "override", "pattern": "study", "physics_kind": "mhd2d"},
 {"default": {"type": "single"}, "default_reason": "structural default: the frequencies are physics values", "kind": "override", "pattern": "study", "physics_kind": "mhd_duct2d"},
+{"default": {"type": "single"}, "default_reason": "structural default: one steady solve", "kind": "override", "pattern": "study", "physics_kind": "participating_radiation2d"},
 {"default": {"type": "single"}, "default_reason": "structural default: one load path", "kind": "override", "pattern": "study", "physics_kind": "phase_field_fracture2d"},
 {"default": {"type": "single"}, "default_reason": "structural default: one static solve", "kind": "override", "pattern": "study", "physics_kind": "piezoelectric3d"},
 {"default": {"type": "single"}, "default_reason": "structural default: one study", "kind": "override", "pattern": "study", "physics_kind": "piezoelectric_dynamic3d"},
