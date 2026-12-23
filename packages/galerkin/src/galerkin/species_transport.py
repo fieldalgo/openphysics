@@ -344,6 +344,21 @@ def _rate_constant(constant, temperature):
     return a * temperature ** beta * np.exp(-e / (MOLAR_GAS_CONSTANT * temperature))
 
 
+def _held_way_out(rx, i, names):
+    """The advice of the refusal of a surface reaction that changes species ``i`` where it is held: a reaction that
+    consumes it can keep its rate in that species by writing only the other species, with its orders (review,
+    2026-12-23)."""
+    def num(v):
+        return int(v) if float(v) == int(v) else float(v)
+    if rx.nu[i] < 0 and rx.reverse is None:
+        rest = {names[k]: num(v) for k, v in enumerate(rx.nu) if v and k != i}
+        orders = {names[k]: num(v) for k, v in enumerate(rx.a) if v}
+        if rest:
+            return (f"to keep its rate in {names[i]!r} without changing it, write the reaction as stoichiometry "
+                    f"{rest} with forward_orders {orders}; or prescribe it elsewhere")
+    return "prescribe it elsewhere or leave the reaction out"
+
+
 def _power(c, a):
     """``c^a`` and its derivative, continued oddly below zero: ``c |c|^(a-1)`` (odd integer orders give ``c^a``).
 
@@ -752,11 +767,12 @@ class _Problem:
                 if j != i:
                     continue
                 for tb, rxs in self.surface.items():
-                    if any(rx.nu[i] for rx in rxs) and keys(ta) & keys(tb):
+                    acting = [rx for rx in rxs if rx.nu[i]]
+                    if acting and keys(ta) & keys(tb):
                         raise ValueError(f"prescribed_concentration[{ta!r}] and surface_reactions[{tb!r}] act on "
                                          f"species {name!r} on the same mesh edges: the prescribed concentration "
                                          "holds those nodes, so the surface reaction's change of it would be "
-                                         "ignored; prescribe it elsewhere or leave the reaction out")
+                                         "ignored; " + _held_way_out(acting[0], i, self.names))
         tags = sorted(self.surface)
         for x, ta in enumerate(tags):
             for tb in tags[x + 1:]:
