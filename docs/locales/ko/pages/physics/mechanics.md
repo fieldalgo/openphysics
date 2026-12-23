@@ -9,6 +9,7 @@
 ## 첫 Python 해석 튜토리얼
 
 - [튜토리얼: STEP 파일에서 브래킷의 응력까지](../packages/galerkin/step_stress_tutorial.md)
+- [튜토리얼: 셀 하나의 유효 물성과 층판 이론 비교](../packages/galerkin/unit_cell_tutorial.md)
 - [3D 하중과 변위 구속](../packages/galerkin/elasticity3d.md)
 - [구속된 고체의 고유진동수와 모드 형상](../packages/galerkin/structural_modes3d.md)
 - [축소한 부품을 이은 조립체의 고유진동(Craig–Bampton)](../packages/galerkin/substructuring3d.md)
