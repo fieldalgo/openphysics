@@ -32,7 +32,7 @@ per-depth values: charges in C, energy in J and capacitance in F.
 from galerkin.electrostatics3d import ElectrostaticFactor3D, solve_electrostatics_3d, capacitance_matrix_3d
 ```
 
-`solve_electrostatics_3d(mesh, *, relative_permittivity, conductors, ground=None, free_charge_density=None, reference_electric_potential=None, shared_factor=None)`
+`solve_electrostatics_3d(mesh, *, relative_permittivity, conductors, ground=None, free_charge_density=None, reference_electric_potential=None, shared_factor=None, solver="direct", direct_fallback=True)`
 
 Quantities are keyword-only SI registry names; a `str` given for one raises `TypeError`. The
 module is NumPy and SciPy only: a JAX or PyTorch value raises `TypeError`, as the other
@@ -46,6 +46,8 @@ tetrahedral solvers do.
 | `free_charge_density` | `rho` in C/m³: a scalar, a region table or `(T,)`, constant on each tetrahedron. The P1 load is then exact, `rho V/4` per vertex. `None` is no free charge. |
 | `reference_electric_potential` | `{node: volts}`, exactly one gauge per connected component without a conductor node; that component's net free charge must vanish. |
 | `shared_factor` | an `ElectrostaticFactor3D` (below), or `None`: this call keeps nothing. |
+| `solver` | `"direct"` (default), or `"amg-pcg"`: [iteration without a factorization](#iterative-solve-amg-pcg). |
+| `direct_fallback` | with `"amg-pcg"`: `True` factors when the iteration is not accepted, `False` refuses. |
 
 `Electrostatics3DResult` fields (frozen; read-only snapshots in mesh order; complex values in
 `exp(-i omega t)`; `.units` maps each quantity field to its SI unit, and a `_per_depth` name
@@ -65,6 +67,7 @@ raises `AttributeError` that names the total):
 | `conductor_node_ids` | dict | name -> sorted read-only node ids (`"ground"` included) |
 | `charge` | dict | name -> C, the reaction summed over the conductor |
 | `free_charge` | scalar | C, the sum of `applied_charge` |
+| `solver_info` | dict or `None` | `None` for `"direct"`; what the iteration did for `"amg-pcg"` |
 
 These checks raise `ValueError`, and nothing is repaired:
 
@@ -88,7 +91,7 @@ minimum-degree ordering and no pivoting. A complex one keeps the default orderin
 The factor is the largest array of the solve: 74 million entries at 69,729 unknowns, against 177 million
 with the default ordering.
 
-`capacitance_matrix_3d(mesh, *, relative_permittivity, conductors, ground, shared_factor=None)` returns the Maxwell
+`capacitance_matrix_3d(mesh, *, relative_permittivity, conductors, ground, shared_factor=None, solver="direct", direct_fallback=True)` returns the Maxwell
 capacitance matrix in F of the conductors `{name: node ids}` in their dictionary order, against
 the required nonempty `ground`.
 
@@ -115,6 +118,51 @@ C = capacitance_matrix_3d(mesh, relative_permittivity=eps, conductors=names, gro
 - Another mesh object, the same mesh after its nodes or tetrahedra changed, or another permittivity
   raises `ValueError`.
 - The factors stay in memory as long as the object does; they are the largest arrays of the solve.
+
+## Iterative solve (amg-pcg)
+
+`solver="amg-pcg"` factors nothing. It solves the free block by conjugate gradients with one V-cycle of
+smoothed-aggregation multigrid, from the optional PyAMG (`galerkin[amg]`; without it the call raises an
+`ImportError` that names the extra). The default stays `"direct"`, bit for bit.
+
+- The first solve stops at a relative residual of `1e-13`. Up to three corrections follow, each from the residual
+  of the potential differences, as in the direct solve. The answer is accepted when the last correction is at
+  most `1e-12` of the largest potential and the free residual is at most `1e-10` of the largest flux.
+- Every check listed above then runs unchanged, and so does the comparison of the two capacitance routes.
+- One multigrid hierarchy serves every column of `capacitance_matrix_3d`, and calls that share an
+  `ElectrostaticFactor3D` and hold the same nodes. `factor.hierarchies` counts them.
+- An iteration that is not accepted is solved by the factorization, with a `RuntimeWarning` that says why.
+  Later solves with the same held nodes then factor at once, without another warning
+  (`factor.direct_fallbacks` counts these sets of nodes). `direct_fallback=False` raises `ValueError` instead.
+- `solver_info` holds `path` (`"amg-pcg"` or `"direct-fallback"`), `iterations`, `corrections`, `last_correction`,
+  the number of multigrid `levels` and, after a fallback, the `reason`.
+- A lossy (complex) permittivity is refused: conjugate gradients need a positive definite matrix.
+
+Its criteria were registered before the implementation (2026-12-23). The 40 problems were built before any was
+solved: floating blocks, a conductor inside layers, a permittivity drawn per tetrahedron, a comb on a substrate,
+free charge, tilted gaps of `1e-3` to `1e-7`, and a box without a conductor, at permittivity ratios from 1 to
+`1e8` and at lengths scaled by `1e-9` and `1e3`. The reference is a solution refined in long double.
+
+| Check | Result |
+|---|---|
+| all 40 accepted with `direct_fallback=False` | met; 33 to 1,075 iterations, the most in the `1e-7` gap at ratio 1 |
+| potential within 1e-12, charges, capacitance and energy within 1e-11 of the reference | met: 2e-15 and 5e-16 |
+| eight electrodes: one hierarchy, a symmetric matrix, the two routes within 1e-10 | met: 1; 5e-17; 1e-15 |
+| lengths scaled by 1e-9 and 1e3: the same scaled answer within 1e-12 | met: 7e-14 |
+| four injected faults (early stop, wrong matrix, unsymmetric preconditioner, iteration cap): no wrong answer accepted | met |
+
+The direct solve of the same 40 is within 2e-12 and 6e-14, and it refuses one (no conductor, ratio `1e8`).
+At a ratio of `1e12`, beyond the registered range, six of nine problems are accepted and right. The other three
+are refused by name; the direct solve refuses the same three.
+
+A solve and a two-column capacitance matrix, one thread of a 4-core Linux x86-64 machine, three runs each (the
+largest mesh two):
+
+| Nodes | `"direct"` | `"amg-pcg"` | Peak memory of the process |
+|---|---|---|---|
+| 22,869 | 1.4 to 1.7 s | 0.8 to 0.9 s | 0.32 and 0.22 GiB |
+| 73,955 | 20.3 to 21.1 s | 3.2 to 3.4 s | 1.2 and 0.46 GiB |
+| 1,347,921 | not run | 100 to 103 s | 6.6 GiB |
 
 ## Example
 
@@ -229,6 +277,10 @@ At h = 0.035 m the two discretizations agree to 3e-6 of C. The axisymmetric mesh
   For a structure in open space use [the open-boundary solve](electrostatics_3d_open.md).
 - No anisotropic permittivity, and no JAX or PyTorch derivatives (NumPy only).
 - Free charge is a prescribed density, constant on each tetrahedron.
+- A conductor takes a potential, never a total charge. A floating conductor can only be approximated by a body
+  of large permittivity.
+- `solver="amg-pcg"` is for a real permittivity in this module only: not for the open boundary, a lossy
+  permittivity, 2D or derivatives.
 - Charges come from the assembled reactions, not from integrating `D.n` over faces.
 - A dense body that touches no conductor is still refused from a permittivity ratio of `1e11`: its potential, set
   by a flux that much smaller than its stiffness, is lost to rounding. No wrong value is returned.
