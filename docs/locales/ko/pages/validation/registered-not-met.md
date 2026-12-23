@@ -2193,6 +2193,13 @@
 
 ## simcase
 
+### [buoyant_flow3d.md](../packages/simcase/buoyant_flow3d.md)
+
+- **항목** ([검증](../packages/simcase/buoyant_flow3d.md#검증)): 기준: K11 반올림; 사례: n = 2 정육면체, 593.15 K에서 벽 온도 차 1e-6 K와 1e-10 K, 같은 차의 0 K 엔진과 비교(문서는 0 K를 거부); 문턱: 1e-6 K: 1e-7 안, 경고 없음; 1e-10 K: `prescribed_temperature`의 `W-ROUNDING-RESOLUTION`, 밝힌 분해능이 잰 속도 오차 이상; 측정: 1e-6 K: 6.9e-16, 경고 없음(0 K와 같음). 1e-10 K: 등록했으나 미충족: 엔진이 풀이를 거부하므로(eps T0 / dT = 1.3e-3, 한도 1e-3 위) 종류도 `prescribed_temperature`에서 `E-CONTRACT`로 거부함; 사후로 3e-10 K(4.4e-4)는 코드를 주며 밝힌 값 4.4e-4 대 잰 값 2.8e-11
+  - **원인:** "엔진이 풀이를 거부하므로(eps T0 / dT = 1.3e-3, 한도 1e-3 위)"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 문서의 자연 대류(`thermal.buoyant3d`): 확립되지 않음: "1e-10 K: `prescribed_temperature`의 `W-ROUNDING-RESOLUTION`, 밝힌 분해능이 잰 속도 오차 이상"
+
 ### [conjugate_heat.md](../packages/simcase/conjugate_heat.md)
 
 - **항목** ([검증](../packages/simcase/conjugate_heat.md#검증)): 검사: K4; 경우: `relative_energy_balance`, 3D 예제 0.4 mm(P2), 등록한 단계 중 가장 고운 것; 기준: ≤ 1e-3; 측정: 5.25e-3: 등록했으나 미충족

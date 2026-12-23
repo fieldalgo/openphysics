@@ -132,7 +132,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Fluid-structure interaction | 2D | steady | nonlinear | `fsi` | `fsi.steady2d`, `fsi.transient2d` | no | [page](packages/galerkin/fsi.md#validation) |
 | Compressible inviscid flow (Euler equations) | 2D | transient | nonlinear | `compressible_flow` | Python only | no | [page](packages/galerkin/compressible_flow.md#validation) |
 | Natural convection (Boussinesq, laminar) | 2D | steady | nonlinear | `buoyant_flow` | `thermal.buoyant2d` | no | [page](packages/simcase/buoyant_flow.md#validation) |
-| Natural convection (Boussinesq, laminar) | 3D | steady | nonlinear | `buoyant_flow3d` | Python only | no | [page](packages/galerkin/buoyant_flow3d.md#validation) |
+| Natural convection (Boussinesq, laminar) | 3D | steady | nonlinear | `buoyant_flow3d` | `thermal.buoyant3d` | no | [page](packages/simcase/buoyant_flow3d.md#validation) |
 | **Chemistry** | | | | | | | |
 | Transport of diluted species with reactions | 2D | steady, transient | nonlinear | `species_transport` | `species.transport2d` | no | [page](packages/galerkin/species_transport.md#validation) |
 | Current distribution (dilute transport, Butler-Volmer) | 2D | steady, transient | nonlinear | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | no | [page](packages/galerkin/electrochemistry.md#validation) |

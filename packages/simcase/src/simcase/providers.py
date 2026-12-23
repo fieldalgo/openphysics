@@ -455,6 +455,10 @@ _BUILTIN_MANIFEST = {
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",
                               "location": "element", "combine": "single"}]},
+    # 3D buoyant flow: the temperature at the mesh vertices and the flow's velocity at its own nodes
+    "thermal.buoyant3d": {"field": "heat", "engine": "galerkin", "process": "in_process",
+                          "ports": [_out("temperature", "temperature", "K", "node"),
+                                    _out("velocity", "velocity", "m/s", "node")]},
 }
 
 

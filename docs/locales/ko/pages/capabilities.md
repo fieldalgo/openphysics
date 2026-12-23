@@ -132,7 +132,7 @@
 | 유체-구조 연성 | 2D | 정상 | 비선형 | `fsi` | `fsi.steady2d`, `fsi.transient2d` | 아니요 | [문서](packages/galerkin/fsi.md#검증) |
 | 압축성 비점성 유동(Euler 방정식) | 2D | 과도 | 비선형 | `compressible_flow` | Python만 | 아니요 | [문서](packages/galerkin/compressible_flow.md#검증) |
 | 자연 대류(Boussinesq, 층류) | 2D | 정상 | 비선형 | `buoyant_flow` | `thermal.buoyant2d` | 아니요 | [문서](packages/simcase/buoyant_flow.md#검증) |
-| 자연 대류(Boussinesq, 층류) | 3D | 정상 | 비선형 | `buoyant_flow3d` | Python만 | 아니요 | [문서](packages/galerkin/buoyant_flow3d.md#검증) |
+| 자연 대류(Boussinesq, 층류) | 3D | 정상 | 비선형 | `buoyant_flow3d` | `thermal.buoyant3d` | 아니요 | [문서](packages/simcase/buoyant_flow3d.md#검증) |
 | **화학** | | | | | | | |
 | 반응이 있는 희석 화학종의 수송 | 2D | 정상, 과도 | 비선형 | `species_transport` | `species.transport2d` | 아니요 | [문서](packages/galerkin/species_transport.md#검증) |
 | 전류 분포(묽은 용액 수송, Butler-Volmer) | 2D | 정상, 과도 | 비선형 | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | 아니요 | [문서](packages/galerkin/electrochemistry.md#검증) |

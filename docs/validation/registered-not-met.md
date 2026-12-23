@@ -2116,6 +2116,13 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ## simcase
 
+### [buoyant_flow3d.md](../packages/simcase/buoyant_flow3d.md)
+
+- **Item** ([Validation](../packages/simcase/buoyant_flow3d.md#validation)): Criterion: K11 rounding; Case: the cube at n = 2, at 593.15 K with wall differences of 1e-6 K and 1e-10 K, against the engine at 0 K with the same differences (a document refuses 0 K); Gate: 1e-6 K: within 1e-7, no warning; 1e-10 K: `W-ROUNDING-RESOLUTION` at `prescribed_temperature`, its stated resolution at least the measured velocity error; Measured: 1e-6 K: 6.9e-16, no warning (as at 0 K). 1e-10 K: registered, not met: the engine refuses the solve (eps T0 / dT = 1.3e-3, above its limit 1e-3), so the kind refuses it with `E-CONTRACT` at `prescribed_temperature`; post hoc, 3e-10 K (4.4e-4) gives the code, stated 4.4e-4 against 2.8e-11 measured
+  - **Cause:** "the engine refuses the solve (eps T0 / dT = 1.3e-3, above its limit 1e-3)"
+  - **Next action:** not documented
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "1e-10 K: `W-ROUNDING-RESOLUTION` at `prescribed_temperature`, its stated resolution at least the measured velocity error"
+
 ### [cad_analysis_acceptance.md](../packages/simcase/cad_analysis_acceptance.md)
 
 - **Item** ([Tolerances](../packages/simcase/cad_analysis_acceptance.md#tolerances)): - **Convergence order:** P1 converges at order 2 in the L2 norm and in a reaction heat rate, and inscribed sampling adds an O(h²) geometric error when the sag follows h (**Q1**). The independent runs show 1.68 (Q) and 1.86 (RMS) between 1 and 0.5 mm on the ring and 1.89 to 1.99 on the disc, but below 1 on the coarse pair. So N1 and N2 require every error to decrease and an order of at least 1.5 on the finest pair only. N1 was registered with h = 2, 1 and 0.5 mm; its pair between 1 and 0.5 mm gave 1.44 on a mesh denser than its nominal size at 1 mm, so the registered criterion was not met, and on 2026-12-09, after the result, the user moved its finest pair to 0.5 and 0.25 mm (independent 1.75). The threshold 1.5 and the finest bounds are unchanged; the bounds now apply at 0.25 mm. The ring's 0.25 mm column above and its levels 0.7071 and 0.35 mm in the corpus come from a second independent run on that day.
