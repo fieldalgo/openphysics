@@ -35,8 +35,23 @@ von Mises 노름을 `J`, 누적 소성 변형률을 `p`라 하면 다음과 같�
   연화합니다. 이때 `sigma_y + Q > 0`과 `|Q| b < 3G`가 필요합니다.
 - 갱신은 후방 오일러입니다. 점마다 p의 증분에 대한 스칼라 방정식 하나를 풉니다. 근은 하나뿐이고 구간 안에서 찾습니다.
   접선은 일관 접선이며, 회복이 있으면 대칭이 아닙니다.
-- 메시, 지지, 하중, `load_factors`, `curved_faces`, 뉴턴 반복, 결과, `PlasticityConvergenceError`는
+- 메시, 지지, 하중, `load_factors`, `load_cases`, `curved_faces`, 뉴턴 반복, 결과, `PlasticityConvergenceError`는
   [`solve_j2_plasticity_3d`](plasticity3d.md)와 같습니다. `back_stress`만 배응력을 따로 담습니다.
+
+## 위상이 다른 하중
+
+`load_cases`로 하중마다 계수를 따로 줍니다. 일정하게 당기면서 전단을 반복하거나, 두 하중을 4분의 1주기 어긋나게 줄 수
+있습니다.
+
+```python
+turn = np.linspace(0, 2 * np.pi, 41)[1:]
+result = solve_chaboche_plasticity_3d(
+    mesh, ..., prescribed_displacement=clamp,
+    load_cases={"pull": {"traction": {"x1": (2.4e8, 0.0, 0.0)}}, "shear": {"traction": {"x1": (0.0, 5e6, 0.0)}}},
+    load_factors={"pull": np.sin(turn), "shear": 1 - np.cos(turn)})
+```
+
+규칙은 [하중마다 다른 계수](plasticity3d.md#하중마다-다른-계수)에 있습니다.
 
 ## 하중 계수 고르기
 
@@ -79,9 +94,6 @@ G1의 문턱은 이 모형을 재기 전에 J2 풀이의 결과에서 정했습�
 
 ## 한계
 
-- **비례 하중만 됩니다.** 하중 계수 하나를 모든 하중에 곱하므로, 모든 하중과 처방 변위가 함께 커지고 줄고 뒤집힙니다.
-  인장과 비틀림이 4분의 1주기 어긋나는 것처럼 위상이 다른 주기나, 일정한 하중 위에 반복 하중을 더하는 경우는 줄 수
-  없습니다. 재료 갱신은 그런 경로를 다루지만(C2), 풀이에 그 입력이 없습니다.
 - 소변형, 일정한 온도만 다룹니다. 속도 의존, 손상, 변형률 범위 기억은 없습니다.
 - Armstrong–Frederick 법칙은 라체팅을 크게 예측하는 경향이 있습니다. 이력 곡선뿐 아니라 라체팅 시험으로도 상수를
   맞춥니다.

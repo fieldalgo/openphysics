@@ -55,6 +55,7 @@ class DruckerPrager3DResult(ResultSurface):
     reaction_force_history: np.ndarray
     residual_history: tuple
     geometry_nodes: np.ndarray
+    load_case_names: tuple = ()
 
     BASIS = "3d"
     UNITS = MappingProxyType({
@@ -157,8 +158,8 @@ class _DruckerPragerBody(ModelBody):
 
 def solve_drucker_prager_3d(mesh, *, youngs_modulus, poisson_ratio, friction_angle, dilation_angle, cohesion,
                             cohesion_hardening_modulus=None, cone="compression", prescribed_displacement,
-                            load_factors, body_force_density=None, traction=None, curved_faces=None,
-                            relative_tolerance=1e-10, iteration_limit=25):
+                            load_factors, load_cases=None, body_force_density=None, traction=None,
+                            curved_faces=None, relative_tolerance=1e-10, iteration_limit=25):
     """Quasistatic small-strain Drucker-Prager plasticity along a load-factor path, in metres and SI units.
 
     friction_angle and dilation_angle are in radians, 0 < friction_angle < pi/2 and
@@ -170,9 +171,7 @@ def solve_drucker_prager_3d(mesh, *, youngs_modulus, poisson_ratio, friction_ang
     With dilation_angle 0 the flow has no volume change and cannot reach the apex. A point past it is
     then cut to the apex stress, a tension cut-off; hardening is refused in that case.
 
-    One load factor multiplies every load and prescribed displacement: loading is proportional.
-
-    mesh, elasticity, loads, load_factors, curved_faces, the Newton iteration and its tolerances are
+    mesh, elasticity, loads, load_factors, load_cases, curved_faces, the Newton iteration and its tolerances are
     those of ``solve_j2_plasticity_3d``, which also defines PlasticityConvergenceError. The
     initial state is free of stress.
     """
@@ -180,12 +179,12 @@ def solve_drucker_prager_3d(mesh, *, youngs_modulus, poisson_ratio, friction_ang
                   dilation_angle=dilation_angle, cohesion=cohesion,
                   cohesion_hardening_modulus=cohesion_hardening_modulus,
                   prescribed_displacement=prescribed_displacement, load_factors=load_factors,
-                  body_force_density=body_force_density, traction=traction, curved_faces=curved_faces,
-                  relative_tolerance=relative_tolerance, iteration_limit=iteration_limit)
+                  load_cases=load_cases, body_force_density=body_force_density, traction=traction,
+                  curved_faces=curved_faces, relative_tolerance=relative_tolerance, iteration_limit=iteration_limit)
     body = _DruckerPragerBody(mesh, youngs_modulus, poisson_ratio, friction_angle, dilation_angle, cohesion,
                               0.0 if cohesion_hardening_modulus is None else cohesion_hardening_modulus, cone,
                               body_force_density, traction, curved_faces)
-    common, state, means = solve_path(body, mesh, prescribed_displacement, load_factors, relative_tolerance,
-                                      iteration_limit)
+    common, state, means = solve_path(body, mesh, prescribed_displacement, load_factors, load_cases,
+                                      body_force_density, traction, relative_tolerance, iteration_limit)
     points = np.rint(state[2].sum(axis=1)).astype(int)
     return DruckerPrager3DResult(cohesion=body.cohesion + body.hardening * means[1], apex_points=points, **common)

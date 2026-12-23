@@ -51,6 +51,7 @@ class ChabochePlasticity3DResult(ResultSurface):
     reaction_force_history: np.ndarray
     residual_history: tuple
     geometry_nodes: np.ndarray
+    load_case_names: tuple = ()
 
     BASIS = "3d"
     UNITS = MappingProxyType({
@@ -160,8 +161,8 @@ class _ChabocheBody(ModelBody):
 
 def solve_chaboche_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_stress, back_stress_modulus,
                                  back_stress_recovery, isotropic_saturation_stress=None, isotropic_saturation_rate=None,
-                                 prescribed_displacement, load_factors, body_force_density=None, traction=None,
-                                 curved_faces=None, relative_tolerance=1e-10, iteration_limit=25):
+                                 prescribed_displacement, load_factors, load_cases=None, body_force_density=None,
+                                 traction=None, curved_faces=None, relative_tolerance=1e-10, iteration_limit=25):
     """Quasistatic small-strain Chaboche plasticity along a load-factor path, in metres and SI units.
 
     back_stress_modulus (C_k, Pa) and back_stress_recovery (gamma_k, dimensionless) are sequences with one
@@ -170,9 +171,7 @@ def solve_chaboche_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_s
     negative (cyclic softening) as long as yield_stress + Q > 0 and |Q| b < 3G; isotropic_saturation_rate
     is b. None is 0 for either.
 
-    One load factor multiplies every load and prescribed displacement: loading is proportional.
-
-    mesh, elasticity, loads, load_factors, curved_faces, the Newton iteration and its tolerances are
+    mesh, elasticity, loads, load_factors, load_cases, curved_faces, the Newton iteration and its tolerances are
     those of ``solve_j2_plasticity_3d``, which also defines PlasticityConvergenceError. The backward
     Euler update has a first-order error in the plastic strain increment: refine the load factors,
     above all for ratcheting.
@@ -182,12 +181,12 @@ def solve_chaboche_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_s
                   isotropic_saturation_stress=isotropic_saturation_stress,
                   isotropic_saturation_rate=isotropic_saturation_rate,
                   prescribed_displacement=prescribed_displacement, load_factors=load_factors,
-                  body_force_density=body_force_density, traction=traction, curved_faces=curved_faces,
-                  relative_tolerance=relative_tolerance, iteration_limit=iteration_limit)
+                  load_cases=load_cases, body_force_density=body_force_density, traction=traction,
+                  curved_faces=curved_faces, relative_tolerance=relative_tolerance, iteration_limit=iteration_limit)
     body = _ChabocheBody(mesh, youngs_modulus, poisson_ratio, yield_stress, back_stress_modulus,
                          back_stress_recovery, 0.0 if isotropic_saturation_stress is None else isotropic_saturation_stress,
                          0.0 if isotropic_saturation_rate is None else isotropic_saturation_rate,
                          body_force_density, traction, curved_faces)
-    common, _, means = solve_path(body, mesh, prescribed_displacement, load_factors, relative_tolerance,
-                                  iteration_limit)
+    common, _, means = solve_path(body, mesh, prescribed_displacement, load_factors, load_cases,
+                                  body_force_density, traction, relative_tolerance, iteration_limit)
     return ChabochePlasticity3DResult(back_stress=means[1], **common)
