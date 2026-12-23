@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Meshes and supports shared by the plate and shell frequency and buckling tests.
 
-The registered meshes take about four minutes together; their rows are defined only with OPENPHYSICS_PLATE_SHELL_FULL=1.
+The registered meshes take about seven minutes on one core; their rows are defined only with OPENPHYSICS_PLATE_SHELL_FULL=1.
 """
 import os
 
