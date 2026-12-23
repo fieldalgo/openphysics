@@ -468,12 +468,13 @@ class Model:
         left = max(1.0 - self.travel(u), 1e-3)
         return 0.5*self.eps_r*beta/(self.gap*left)**2
 
-    def lowest(self, operator, reference, factor):
+    def lowest(self, operator, reference, factor, count=EIGENVALUES):
         """(ascending lowest eigenvalues of operator relative to the positive definite reference, how many are negative).
+        count: how many are asked for at first.
 
         The eigenvalues are 1 where the voltage and the deflection change nothing, so those that a voltage drives to zero lie
         at the end of the spectrum, where Lanczos converges first."""
-        size, count = operator.shape[0], EIGENVALUES
+        size = operator.shape[0]
         inverse = LinearOperator(operator.shape, matvec=factor.solve, dtype=float)
         while True:
             if count >= size - 1 or size < 60:

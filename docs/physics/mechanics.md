@@ -129,7 +129,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Two-dimensional RANS with the Spalart–Allmaras model](../packages/galerkin/rans.md) (experimental: the turbulent flat plate converges, but its c_f is not yet grid-converged within the registered 2 %)
 - [Steady two-dimensional fluid–structure interaction](../packages/galerkin/fsi.md) (a St. Venant–Kirchhoff solid in a laminar flow; steady only)
 - [Electrostatic actuation and pull-in in 2D](../packages/galerkin/electrostatic_actuation.md)
-- [Electrostatic actuation and pull-in in 3D, with an initial stress](../packages/galerkin/electrostatic_actuation3d.md)
+- [Electrostatic actuation, pull-in and natural frequencies in 3D, with an initial stress](../packages/galerkin/electrostatic_actuation3d.md)
 - [Three-dimensional steady Stokes flow](../packages/galerkin/stokes3d.md); as a document: [3D flow documents (`flow.stokes3d`)](../packages/simcase/flow3d.md)
 - [Three-dimensional steady Navier–Stokes flow](../packages/galerkin/navier_stokes3d.md); as a document: [`flow.navier_stokes3d`](../packages/simcase/flow3d.md#navierstokes-flownavier_stokes3d)
 - [Three-dimensional transient Navier–Stokes flow](../packages/galerkin/transient_navier_stokes3d.md)

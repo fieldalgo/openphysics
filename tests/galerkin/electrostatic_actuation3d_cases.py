@@ -1,6 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Models of the 3D electrostatic actuation tests: boxes of six tetrahedra per cell, lengths in metres."""
+from functools import cache
+
 import numpy as np
 
 from galerkin import Mesh3D, QuadraticMesh3D
@@ -66,6 +68,17 @@ def slice_of_beam(n, m, length=40.0, thickness=1.0, gap=1.0):
                  {"clamp": [(0, 0)], "middle": [(0, half)], "side": [(1, 0), (1, width)], "ground": [(2, -gap)]})
     return mesh, dict(ground="ground", sliding_boundary=("middle", "side"),
                       prescribed_displacement={"clamp": (0, 0, 0), "middle": (0, None, None), "side": (None, 0, None)})
+
+
+@cache
+def plane_strain_beam():
+    """The beam of slice_of_beam(length=20) in the 2D engine: (mesh, keywords, its voltage maximum), solved once."""
+    from electrostatic_actuation_cases import clamped_beam
+
+    from galerkin.electrostatic_actuation import electrostatic_actuation_path_2d
+    mesh, conditions = clamped_beam(1/20, 1/20, 60, 3, 3, scale=20.0)
+    keywords = dict(youngs_modulus=1e11, poisson_ratio=0.3, arc_step=0.1, **conditions)
+    return mesh, keywords, electrostatic_actuation_path_2d(mesh, maximum_travel=0.5, **keywords).pull_in_electric_potential
 
 
 def stub(level=1, scale=1.0, sides=("middle", "centre")):
