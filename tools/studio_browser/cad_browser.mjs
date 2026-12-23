@@ -679,8 +679,8 @@ try {
     await tab.close();
     check(`MS (${lang}) Messages says what an edit did and that a study run finished, the run's own line says so, and the session file is named after the model`,
       opened && (lang === 'en'
-        ? /^Add study.*: done\.$/.test(ms.edit) && ms.run === 'Run 1 of Warm-up finished. It is listed in Results.' && ms.line === ms.run
-        : /: 적용했습니다\.$/.test(ms.edit) && ms.run === 'Warm-up 실행 1을(를) 마쳤습니다. 결과에 나옵니다.' && ms.line === ms.run)
+        ? /^Add study.*: done\.$/.test(ms.edit) && ms.run === 'Warm-up finished: Run 1 of this model. It is listed in Results.' && ms.line === ms.run
+        : /: 적용했습니다\.$/.test(ms.edit) && ms.run === 'Warm-up 실행을 마쳤습니다: 이 모델의 결과 1. 결과에 나옵니다.' && ms.line === ms.run)
       && /^bar-session-\d{4}-\d{2}-\d{2}-\d{4}\.json$/.test(ms.suggested ?? ''), ms);
   }
 
