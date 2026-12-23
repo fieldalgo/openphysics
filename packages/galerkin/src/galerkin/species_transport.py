@@ -1267,7 +1267,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                             prescribed_concentration=None, inward_species_flux=None, mass_transfer=None,
                             surface_reactions=None, species_source_density=None, initial_concentration=None,
                             time=None, time_stepping="adaptive", relative_tolerance=None,
-                            concentration_tolerance=None, stabilization="none"):
+                            concentration_tolerance=None, stabilization="none", progress=None):
     """Steady (``time=None``) or transient transport of diluted species with reactions; see the module.
 
     ``prescribed_concentration``, ``inward_species_flux`` (mol/(m^2 s), diffusive, positive inward) and
@@ -1278,7 +1278,13 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     steps exactly through ``time``; ``"adaptive"`` controls each step's error estimate with
     ``relative_tolerance`` (default 1e-6) and ``concentration_tolerance`` (default 1e-12 mol/m^3) and lands on
     every output time.
+
+    ``progress`` (a transient run only, optional): a callable ``progress(t, accepted, rejected)`` called after each
+    accepted step with the time reached (s) and the run's accepted and rejected step counts so far. It only reads
+    them: the result is the same with or without it.
     """
+    if progress is not None and not callable(progress):
+        raise ValueError("progress is a callable progress(t, accepted, rejected), or None")
     _refuse(time=time, relative_tolerance=relative_tolerance, concentration_tolerance=concentration_tolerance)
     transient = time is not None
     problem = _Problem(mesh, list(species), list(reactions), advection_velocity, temperature,
@@ -1383,6 +1389,8 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
             sizes.append(h_step)
             t += h_step
             c = c_new
+            if progress is not None:
+                progress(float(t), accepted, rejected)
             totals = info["balance"] if totals is None else _add_balance(totals, info["balance"])
             last = info
         pe = _peclet(problem, c, t) if problem.velocity.kind != "none" else 0.0
