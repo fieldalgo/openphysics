@@ -145,8 +145,13 @@ def _refuse_03(tree):
         flow = entry.get("flow") if isinstance(entry.get("flow"), dict) else {}
         for key, what in (("prescribed_velocity", "a prescribed velocity"), ("traction", "a traction")):
             for tag, value in (flow.get(key) or {}).items() if isinstance(flow.get(key), dict) else ():
-                if _per_time(value, 2):
-                    return (f"{at}.flow.{key}.{tag}", CONSTANT_IN_TIME.format(key=f"flow.{key}", what=what))
+                where, series = f"{at}.flow.{key}.{tag}", _per_time(value, 2)
+                if isinstance(value, dict) and "profile" in value:       # values over the boundary; its mean is a vector
+                    mean = value.get("mean_velocity")
+                    where, series = f"{where}.mean_velocity", _per_time(mean, 2) or isinstance(mean, dict) \
+                        and "values" not in mean
+                if series:
+                    return (where, CONSTANT_IN_TIME.format(key=f"flow.{key}", what=what))
         if _per_time(flow.get("body_force_density"), 2):
             return (f"{at}.flow.body_force_density", CONSTANT_IN_TIME.format(key="flow.body_force_density",
                                                                             what="a body force"))
