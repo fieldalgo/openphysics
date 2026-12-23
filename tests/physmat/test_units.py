@@ -1279,7 +1279,8 @@ PHASE3_L3_OUTPUT_ONLY = {"electric_flux_density": "C/m^2", "applied_charge_per_d
                          "free_charge_per_depth": "C/m"}
 #: output entries that also have an api place (P3_L3_NAMES and P3_L3_CAVITY_API pin their places); their menu is
 #: still checked. resonant_frequency and wavenumber_squared gain theirs in L3 commit 12b0.
-OUTPUT_AND_API = ("unnormalized_electric_field", "unnormalized_electric_field_line_integral", "resonant_frequency",
+OUTPUT_AND_API = ("membrane_force_per_width", "moment_per_width",   # also the section loads of galerkin.laminate_failure
+                  "unnormalized_electric_field", "unnormalized_electric_field_line_integral", "resonant_frequency",
                   "wavenumber_squared", "magnetic_field",       # magnetic_field: the H column of a BHCurve table
                   "surface_charge_density",                     # also a boundary charge load of galerkin.piezoelectric
                   "plastic_strain",                             # also the history of galerkin.fatigue.coffin_manson_damage
@@ -1451,6 +1452,18 @@ PARTICIPATING_RADIATION_MENUS = {"absorption_coefficient": ("1/m", "1/cm"), "sca
                                  "radiative_heat_source_density": ("W/m^3", "W/cm^3", "W/mm^3")}
 PARTICIPATING_RADIATION_OUTPUT_ONLY = {"incident_radiation": "W/m^2", "radiative_heat_flux": "W/m^2",
                                        "wall_radiative_heat_rate_per_depth": "W/m"}
+# The registry addition of galerkin.laminate_failure: the strengths of a ply and the shape parameters of the
+# Tsai-Wu and Puck criteria.
+LAMINATE_FAILURE_MENUS = {
+    **{name: ("Pa", "kPa", "MPa", "GPa", "psi", "ksi") for name in (
+        "longitudinal_tensile_strength", "longitudinal_compressive_strength", "transverse_tensile_strength",
+        "transverse_compressive_strength", "in_plane_shear_strength", "transverse_shear_strength")},
+    "tsai_wu_interaction": ("1",), "shear_inclination_tension": ("1",), "shear_inclination_compression": ("1",),
+    "matrix_stiffness_retention": ("1",), "fiber_stiffness_retention": ("1",)}
+LAMINATE_FAILURE_OUTPUT_ONLY = {"failure_index": "1", "mechanical_reserve_factor": "1",
+                                "first_ply_load_factor": "1", "ultimate_load_factor": "1"}
+FRACTURE_ANGLE_MENUS = {"fracture_angle": ("deg", "rad")}
+
 PLASTIC_MODELS_MENUS = {
     **dict.fromkeys(("back_stress_modulus", "isotropic_saturation_stress", "cohesion", "cohesion_hardening_modulus"),
                     ("Pa", "kPa", "MPa", "GPa", "psi", "ksi")),
@@ -1704,7 +1717,8 @@ def test_r11_every_menu_equals_the_design_table():
               TRANSIENT_FLOW_OUTPUT_ONLY, EXPLICIT_CONTACT_MENUS, TRANSIENT_EDDY3D_MENUS,
               TRANSIENT_EDDY3D_OUTPUT_ONLY, EXPLICIT_CONTACT_CAP_MENUS, PHASE_CHANGE_DOCUMENT_MENUS, FSI_MENUS,
               EXPLICIT_DOCUMENT_MENUS, COMPRESSIBLE_FLOW_MENUS, REACTING_SPECIES_OUTPUT_ONLY, PHASE_FIELD_MENUS,
-              PHASE_FIELD_OUTPUT_ONLY, PARTICIPATING_RADIATION_MENUS, PARTICIPATING_RADIATION_OUTPUT_ONLY)
+              PHASE_FIELD_OUTPUT_ONLY, PARTICIPATING_RADIATION_MENUS, PARTICIPATING_RADIATION_OUTPUT_ONLY,
+              LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, FRACTURE_ANGLE_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1728,7 +1742,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **MOISTURE_MENUS, **FRAME_SPRING_MENUS, **EXPLICIT_CONTACT_MENUS, **TRANSIENT_EDDY3D_MENUS,
                        **PHASE_CHANGE_DOCUMENT_MENUS, **FSI_MENUS, **EXPLICIT_DOCUMENT_MENUS,
                        **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS, **PHASE_FIELD_MENUS,
-                       **PARTICIPATING_RADIATION_MENUS}.items():
+                       **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS, **FRACTURE_ANGLE_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1748,7 +1762,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
                        **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **MOISTURE_OUTPUT_ONLY,
                        **STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY,
-                       **TRANSIENT_EDDY3D_OUTPUT_ONLY, **PHASE_FIELD_OUTPUT_ONLY}.items():
+                       **TRANSIENT_EDDY3D_OUTPUT_ONLY, **PHASE_FIELD_OUTPUT_ONLY,
+                       **LAMINATE_FAILURE_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2403,7 +2418,15 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("absorption_coefficient").places == units.quantity("scattering_coefficient").places == ("api",)
     assert units.quantity("radiative_heat_source_density").places == ("api", "result")
     assert units.q("2 1/cm", "absorption_coefficient") == 200.0
-    assert len(units._ENTRIES) == 686 and len(names) == 935
+    # galerkin.laminate_failure adds six ply strengths, tsai_wu_interaction and Puck's two inclinations and the two
+    # stiffness retentions (api), failure_index, mechanical_reserve_factor, fracture_angle and the first-ply and
+    # ultimate load factors (results), and the api place of membrane_force_per_width and
+    # moment_per_width: 659 and 851 until then.
+    for name in LAMINATE_FAILURE_MENUS:
+        assert units.quantity(name).places == ("api",), name
+    for name in ("membrane_force_per_width", "moment_per_width"):
+        assert units.quantity(name).places == ("api", "result"), name
+    assert len(units._ENTRIES) == 702 and len(names) == 951
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

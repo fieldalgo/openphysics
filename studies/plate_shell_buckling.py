@@ -247,14 +247,14 @@ def b8_flat():
 
 def b8():
     """A prestress in equilibrium without outer loads does no work in a rigid rotation: K_sigma r = 0."""
-    from galerkin import shell
+    from galerkin import _laminate_common, shell
     mesh = eighth(8, 8, 2.0)
     model = pencil.shell_model(mesh, held=EIGHTH, held_vertices=None, laminate=(
         [*cross_ply((0,), 0.01), *cross_ply((90,), 0.01)], (1.0, 0, 0), 5 / 6))
     rigid = shell._rigid_modes(model.geo)
     # a self-equilibrated membrane force: the static shell under a temperature change, free but for rigid motions
     rng = np.random.default_rng(1)
-    c, s = shell.material_rotation(model.geo, (1.0, 0, 0))
+    c, s = _laminate_common.material_rotation(model.geo.frame, (1.0, 0, 0))
     a, b, d, sm, _, thermal = shell.layer_section([*cross_ply((0,), 0.01), *cross_ply((90,), 0.01)], 5 / 6)
     n0 = shell.facet_section(c, s, (a, b, d, sm, None, (np.array([1.0, 0.3, 0]), np.zeros(3), np.zeros(3), np.zeros(3))))[4]
     load, nt, _ = shell._thermal(model.geo, model.local, model.element_dofs, 6 * model.geo.n_p2, n0, 1.0, None)
