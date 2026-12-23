@@ -276,6 +276,9 @@ def test_i8_refusals(small):
         solve_transient_eddy_current_3d(mesh, solver="amg", **kw)
     with pytest.raises(ValueError, match="fallback must be one of"):
         solve_transient_eddy_current_3d(mesh, solver="hx-pcg", fallback="never", **kw)
+    for fallback in ("raise", "direct"):
+        with pytest.raises(ValueError, match='applies to solver="hx-pcg" only'):
+            solve_transient_eddy_current_3d(mesh, fallback=fallback, **kw)
     with pytest.raises(ValueError, match="linear materials only"):
         solve_transient_eddy_current_3d(mesh, solver="hx-pcg", **kw,
                                         magnetic_material={"default": FrohlichBH(initial_relative_permeability=100,
@@ -321,6 +324,19 @@ def test_i8_a_failed_solve_and_the_three_fallbacks(small, monkeypatch):
     ({"/sys/fs/cgroup/memory/memory.limit_in_bytes": str(2 ** 63 - 4096),
       "/sys/fs/cgroup/memory/memory.usage_in_bytes": "1"}, None),                        # v1 "unlimited"
     ({}, None),                                                                         # nothing readable
+    ({"/proc/meminfo": "MemAvailable: 16000000 kB", "/proc/self/cgroup": "0::/user.slice/job/step",
+      "/sys/fs/cgroup/memory.max": "max", "/sys/fs/cgroup/memory.current": "1",
+      "/sys/fs/cgroup/user.slice/memory.max": "max", "/sys/fs/cgroup/user.slice/memory.current": "1",
+      "/sys/fs/cgroup/user.slice/job/memory.max": "8589934592",
+      "/sys/fs/cgroup/user.slice/job/memory.current": "1073741824",
+      "/sys/fs/cgroup/user.slice/job/step/memory.max": "max",
+      "/sys/fs/cgroup/user.slice/job/step/memory.current": "1073741824"}, 7516192768),   # a nested v2 limit
+    ({"/proc/meminfo": "MemAvailable: 16000000 kB",
+      "/proc/self/cgroup": "5:cpu:/\n4:memory:/outer/inner\n0::/",
+      "/sys/fs/cgroup/memory/outer/memory.limit_in_bytes": "4294967296",
+      "/sys/fs/cgroup/memory/outer/memory.usage_in_bytes": "1073741824",
+      "/sys/fs/cgroup/memory/outer/inner/memory.limit_in_bytes": "6442450944",
+      "/sys/fs/cgroup/memory/outer/inner/memory.usage_in_bytes": "1073741824"}, 3221225472),  # nested v1: the outer
 ])
 def test_i8_the_memory_available(monkeypatch, files, expected):
     monkeypatch.setattr(T, "_read_text", files.get)
@@ -372,3 +388,29 @@ def test_i8_steps_stopped_at_the_floor_are_reported():
     assert info["increment"] and len(info["floor_steps"]) == len(info["floor_residuals"])
     assert info["floor_steps"] and all(2 <= k <= 60 for k in info["floor_steps"])
     assert info["floor_residual_max"] == max(info["floor_residuals"]) and np.isfinite(info["floor_residual_max"])
+
+
+# ---------------------------------------------------------------- the B acceptance of a drive through zero
+
+def _sine_wall(p, t):
+    return np.sin(2 * np.pi * 50.0 * t) * box_wall(p, t)
+
+
+def _drop_wall(p, t):
+    return (1.0 if t <= 2e-3 else 1e-4) * box_wall(p, t)
+
+
+@pytest.mark.parametrize("sigma_value, wall", [(1.0, _sine_wall), (0.0, _drop_wall)], ids=["sine", "drop"])
+def test_a_drive_through_zero_or_back_to_almost_zero_is_accepted(sigma_value, wall):
+    """Each step solves for its increment with a floor scaled to the previous field, so B is accepted against the
+    larger of the new field and the previous step's: a sine through zero (20 steps per 50 Hz period, a weak
+    conductor) and a field dropped to 1e-4 of itself (no conductor) are accepted and agree with the direct solve."""
+    mesh, sigma = box(8, sigma_value)
+    kw = {"time": np.linspace(0, 0.02, 21) if wall is _sine_wall else np.linspace(0, 6e-3, 7),
+          "electrical_conductivity": sigma, "flux_walls": ["x0", "x1", "y0", "y1", "z0", "z1"],
+          "wall_vector_potential": wall}
+    d = solve_transient_eddy_current_3d(mesh, **kw)
+    h = solve_transient_eddy_current_3d(mesh, solver="hx-pcg", fallback="raise", **kw)
+    assert h.solver_info["path"] == "hx-pcg"
+    B, Bd = h.magnetic_flux_density, d.magnetic_flux_density
+    assert np.max(np.abs(B - Bd)) <= 1e-10 * np.max(np.abs(Bd))
