@@ -52,7 +52,7 @@ from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS a
                                      exterior_mask as _exterior_mask, local_edges as _local_edges,
                                      per_triangle as _per_triangle, prescribed_temperatures as _prescribed,
                                      source_values as _source, tag_edges as _tag_edges, supg_tau as _tau,
-                                     velocity_values as _velocity)
+                                     velocity_values as _velocity, from_flow_result as _from_flow_result)
 
 __all__ = ["ExcursionWarning", "HeatCapacityRangeWarning", "TransientConjugateHeatResult",
            "solve_transient_conjugate_heat"]
@@ -207,14 +207,12 @@ class _System:
         self.nb = cells.shape[1]
         self.K = self.matrix(np.einsum("t,tq,tqid,tqjd->tij", self.k, w, dphi, dphi))
         self.M = self.matrix(np.einsum("t,tq,qi,qj->tij", self.rho_c, w, phi, phi))
-        # velocity: frozen, or a callable of (x, y, t)
-        self.velocity_of_time = callable(velocity) and not isinstance(velocity, (StokesResult, NavierStokesResult)) \
-            and _arity(velocity) == 3
-        if self.velocity_of_time:
-            self._velocity_callable = velocity
-            self.u_fixed = None
-        else:
-            self.u_fixed = _velocity(mesh, velocity, p, t, space)
+        # velocity: one source, or one per region ({region name: source}, the rest at rest); each source frozen, a
+        # callable of (x, y, t), or a transient flow result interpolated linearly in time
+        self.mesh, self.p, self.t, self.space = mesh, p, t, space
+        self._sources = self._read_velocity(velocity)
+        self.velocity_of_time = any(kind != "frozen" for _mask, kind, _data in self._sources)
+        self.u_fixed = None if self.velocity_of_time else self._combine(0.0)
         self._u_cache = {}
         # boundary pieces
         exterior_local = _exterior_mask(t)
@@ -226,7 +224,6 @@ class _System:
         s = _EDGE_POINTS
         self.edge_shape = (np.stack([1 - s, s], axis=1) if order == 1 else
                            np.stack([(1 - s) * (1 - 2 * s), s * (2 * s - 1), 4 * s * (1 - s)], axis=1))
-        self.mesh = mesh
         self.fluxes = self._read_fluxes(flux)
         self._convection = self._read_convection(convection)
         self._prescribed = self._read_prescribed(prescribed)
@@ -321,15 +318,84 @@ class _System:
         return float(np.min(values)), float(np.max(values))
 
     # -- velocity terms
+    def _read_velocity(self, velocity):
+        """[(triangle mask or None, kind, data)]: kind "frozen" (data (T, 6, 2)), "callable" (data f(x, y, t)) or
+        "flow" (data (times, snapshots, local values cache))."""
+        if isinstance(velocity, Mapping):
+            names = list(self.mesh.region_names or [])
+            if not velocity:
+                raise ValueError("prescribed_velocity: an empty {region name: velocity} table")
+            out = []
+            for name, value in velocity.items():
+                if name not in names:
+                    raise ValueError(f"prescribed_velocity: {name!r} is not a region of the mesh "
+                                     f"(regions: {names})")
+                mask = np.asarray(self.mesh.regions) == names.index(name)
+                out.append((mask,) + self._one_source(value, f"prescribed_velocity[{name!r}]"))
+            return out
+        return [(None,) + self._one_source(velocity, "prescribed_velocity")]
+
+    def _one_source(self, value, name):
+        if type(value).__name__ == "TransientNavierStokesResult":
+            if getattr(value, "node_coordinates", None) is not None:
+                raise ValueError(f"{name}: a TransientNavierStokesResult on a moving mesh is not taken")
+            times = np.asarray(value.time, dtype=float)
+            coords = getattr(value, "coordinate_system", "cartesian")
+            snapshots = [_Snapshot(value.mesh, value.velocity[i], value.edges, coords) for i in range(len(times))]
+            _from_flow_result(self.mesh, snapshots[0], self.p, self.t, self.space)    # checks the mesh match once
+            return "flow", (times, snapshots, {})
+        if type(value).__name__ == "TransientNavierStokes3DResult":
+            raise ValueError(f"{name}: a TransientNavierStokes3DResult is a 3D flow; this engine is 2D")
+        if callable(value) and not isinstance(value, (StokesResult, NavierStokesResult)) and _arity(value) == 3:
+            return "callable", value
+        return "frozen", _velocity(self.mesh, value, self.p, self.t, self.space)
+
+    def _source_at(self, kind, data, time):
+        if kind == "frozen":
+            return data
+        if kind == "callable":
+            return _velocity(self.mesh, lambda x, y: data(x, y, time), self.p, self.t, self.space)
+        times, snapshots, cache = data
+        span = float(times[-1] - times[0])
+        if time < times[0] - 1e-12 * span or time > times[-1] + 1e-12 * span:
+            raise ValueError(f"prescribed_velocity: t = {time:g} s is outside the transient flow result's times "
+                             f"[{times[0]:g}, {times[-1]:g}] s")
+        i = int(np.clip(np.searchsorted(times, time, side="right") - 1, 0, len(times) - 2))
+        theta = float(np.clip((time - times[i]) / (times[i + 1] - times[i]), 0.0, 1.0))
+        for j in (i, i + 1):
+            if j not in cache:
+                if len(cache) >= 4:
+                    cache.pop(next(iter(cache)))
+                cache[j] = _from_flow_result(self.mesh, snapshots[j], self.p, self.t, self.space)
+        return (1.0 - theta) * cache[i] + theta * cache[i + 1]
+
+    def check_flow_times(self, times):
+        """Refuse a run that leaves a transient flow result's stored times (before any step)."""
+        for _mask, kind, data in self._sources:
+            if kind == "flow":
+                stored = data[0]
+                span = float(stored[-1] - stored[0])
+                if times[0] < stored[0] - 1e-12 * span or times[-1] > stored[-1] + 1e-12 * span:
+                    raise ValueError(f"prescribed_velocity: the run [{times[0]:g}, {times[-1]:g}] s leaves the "
+                                     f"transient flow result's times [{stored[0]:g}, {stored[-1]:g}] s")
+
+    def _combine(self, time):
+        sources = self._sources
+        if len(sources) == 1 and sources[0][0] is None:
+            return self._source_at(sources[0][1], sources[0][2], time)
+        u = np.zeros((len(self.t), 6, 2))
+        for mask, kind, data in sources:
+            u[mask] = self._source_at(kind, data, time)[mask]
+        return u
+
     def u_local(self, time):
         if not self.velocity_of_time:
             return self.u_fixed
         key = float(time)
         if key not in self._u_cache:
-            f = self._velocity_callable
             if len(self._u_cache) >= 6:
                 self._u_cache.pop(next(iter(self._u_cache)))
-            self._u_cache[key] = _velocity(self.mesh, lambda x, y: f(x, y, key), self.p, self.t, self.space)
+            self._u_cache[key] = self._combine(key)
         return self._u_cache[key]
 
     def stream(self, u_local):
@@ -439,6 +505,15 @@ class _Stepper:
         return x, lu
 
 
+@dataclass(frozen=True)
+class _Snapshot:
+    """One stored instant of a transient flow result, in the shape the steady velocity mapping reads."""
+    mesh: Mesh
+    velocity: np.ndarray
+    edges: np.ndarray
+    coordinate_system: str = "cartesian"
+
+
 def _key(value):
     """A step size to 12 significant digits: equal output intervals differ in the last bits of t1 - t0."""
     return float(f"{value:.12e}")
@@ -485,15 +560,14 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
         if callable(value) or (isinstance(value, Mapping) and any(callable(v) for v in value.values())):
             raise ValueError(f"{name} must be constant per region: a temperature-dependent (or any callable) "
                              f"{name} is not supported by solve_transient_conjugate_heat")
-    if type(prescribed_velocity).__name__ in ("TransientNavierStokesResult", "TransientNavierStokes3DResult"):
-        raise ValueError(f"prescribed_velocity: a {type(prescribed_velocity).__name__} (a transient flow result) is "
-                         "not taken in this version; give a steady flow result or a callable (x, y, t) -> (..., 2)")
     for name, value in (("thermal_conductivity", thermal_conductivity),
                         ("volumetric_heat_capacity", volumetric_heat_capacity), ("time", time),
                         ("initial_temperature", initial_temperature)):
         refuse_text(name, value)
-    if not isinstance(prescribed_velocity, (StokesResult, NavierStokesResult)) and not callable(prescribed_velocity):
-        refuse_text("prescribed_velocity", prescribed_velocity)
+    for value in (prescribed_velocity.values() if isinstance(prescribed_velocity, Mapping) else [prescribed_velocity]):
+        if not isinstance(value, (StokesResult, NavierStokesResult)) and not callable(value) and \
+                type(value).__name__ not in ("TransientNavierStokesResult", "TransientNavierStokes3DResult"):
+            refuse_text("prescribed_velocity", value)
     if not callable(heat_source_density):
         refuse_text("heat_source_density", heat_source_density)
     refuse_text("relative_tolerance", relative_tolerance)
@@ -533,6 +607,7 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
     order = int(element_order)
     system = _System(mesh, thermal_conductivity, volumetric_heat_capacity, prescribed_velocity,
                      prescribed_temperature, heat_source_density, inward_heat_flux, convection, order, stabilization)
+    system.check_flow_times(times)
     stepper = _Stepper(system)
     T = np.asarray(initial_temperature, dtype=float)
     T = np.full(system.n_dof, float(T)) if T.shape == () else T.astype(float).copy()

@@ -2161,14 +2161,18 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [transient_conjugate_heat.md](../packages/galerkin/transient_conjugate_heat.md)
 
-- **Item** ([Validation](../packages/galerkin/transient_conjugate_heat.md#validation)): Id: G1b; Case: the same; Criterion: `abs(TR(h/8) − BE(h/64)) <= 2 abs(BE(h/64) − BE(h/128))` + the TR-BDF2 time error estimate (max norms); Measured: **registered, not met: `1.0959e-2` K against `1.0952e-2` K**
-  - **Cause:** "Its measured orders are 0.9985 and 0.9993, and its error at `h/64` (`1.0771e-2` K, from TR-BDF2 at `h/64`) exceeds `1.0760e-2` K."
-  - **Next action:** "Next action: none in the engine; the inequality's form leaves no margin for an order just below 1."
-  - **Impact:** 2D transient conjugate heat transfer (advection–diffusion in time): not established: "`1.0959e-2` K against `1.0952e-2` K"
-- **Item** ([Validation](../packages/galerkin/transient_conjugate_heat.md#validation)): Id: G3a; Case: two-layer wall (steel, water), a plug flow along the layers, the exact series as the inlet temperature, P1 `n = 2 … 16`, P2 `n = 2 … 8`; Criterion: L2 order in `[1.85, 2.15]` (P1; P2 `[2.8, 3.2]`, the band of G5); max error `<= 1e-3` of the 50 K step at the finest level; Measured: P1 orders 1.96, 1.95, 1.97; P2 2.94, 2.99, max error `8.4e-3` K; **P1 max error registered, not met: `0.080` K at `n = 16`**
+- **Item** ([Validation](../packages/galerkin/transient_conjugate_heat.md#validation)): Id: G1b; Case: the same, as first registered; Criterion: the same with factor 2; Measured: **registered, not met: `1.0959e-2` K against `1.0952e-2` K**
+  - **Cause:** "Its measured order is 0.9985, and its error at `h/64` (`1.0771e-2` K, from TR-BDF2 at `h/64`) exceeds `1.0760e-2` K."
+  - **Next action:** "Next action: the form with factor 3 (amendment 3), met."
+  - **Impact:** 2D transient conjugate heat transfer (advection–diffusion in time): not established: "registered, not met: `1.0959e-2` K against `1.0952e-2` K"
+- **Item** ([Validation](../packages/galerkin/transient_conjugate_heat.md#validation)): Id: G3a; Case: the same with the outlet left natural, as first registered (now a limit, reported); Criterion: max error `<= 1e-3` of the step; Measured: **P1 registered, not met: `0.080` K at `n = 16`**; P2 `8.4e-3` K
   - **Cause:** "The error is largest on the outflow wall; why it is largest there was not tested."
   - **Next action:** "Next action: a documented limit (Limits)."
-  - **Impact:** 2D transient conjugate heat transfer (advection–diffusion in time): not established: "P1 max error registered, not met: `0.080` K at `n = 16`"
+  - **Impact:** 2D transient conjugate heat transfer (advection–diffusion in time): not established: "P1 registered, not met: `0.080` K at `n = 16`"
+- **Item** ([Validation](../packages/galerkin/transient_conjugate_heat.md#validation)): Id: A12; Case: adaptive steps on the G1b wall (P1 `n = 8`), `rtol = atol` (K) from `1e-4` to `1e-8`, against 2560 fixed steps (amendment 3, judged as chosen after the results at `1e-6` to `1e-8` were known); Criterion: the error falls on every pair; it stays within `10 × tol × (1 + max abs T)` at `1e-4` to `1e-6`; Measured: falls: met; within: met at `1e-4` to `1e-6` (0.08, 0.78, 5.6 ×); **registered, not met at `1e-7` and `1e-8` (13 ×, 29 ×)**
+  - **Cause:** "The controller bounds the local error, and the global error grows with the number of steps (33 and 58 accepted steps)."
+  - **Next action:** "Next action: a documented limit (Limits, with the table of tolerances and errors)."
+  - **Impact:** 2D transient conjugate heat transfer (advection–diffusion in time): not established: "registered, not met at `1e-7` and `1e-8` (13 ×, 29 ×)"
 
 ### [transient_eddy_current.md](../packages/galerkin/transient_eddy_current.md)
 
@@ -2911,6 +2915,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Explains what "registered, not met" and "post hoc" mark; the unmet cases are listed as their own items.
 - **Line** ([Linear solve](../packages/galerkin/thermal3d.md#linear-solve)): The iteration is not accepted when the cap is reached, when a number is not finite or a step is not a descent, when the correction test is not met, or when the result fails one of the solver's checks above (residual, heat balance). The solve is then the direct one, as below 10,000 free unknowns, and its result or refusal is final; it carries no correction test. So a document that the direct solve solves is solved, with the direct solve's numbers when the iteration is not accepted.
   - **Why not an item:** Uses "not met" for the solver's runtime correction test, which sends the solve to the direct path; it records no registered criterion's outcome.
+- **Line** ([Validation](../packages/galerkin/transient_conjugate_heat.md#validation)): The criteria G0–G8 were registered on 2026-12-23 before any code, and amendment 1 before the first run. Amendment 2 is post hoc: it records what was found and changed after the first runs, and relaxes nothing. Amendment 3 answers the review of the registration. It was written before its gates ran, and each of them was run once. Where its thresholds come from the reviewer's measurements, or were chosen with earlier results known, the row says so. This page covers the 2D engine. G3b, G3c, G6, G7 and the 3D cases come later. A criterion that was not met is recorded with its numbers and is not asserted by the tests. Tests: `tests/galerkin/test_transient_conjugate_heat.py` (G1b, G3a, the G5 space orders, the P1 G5 time order at a cell Péclet number above 5, the adaptive gate and the microkelvin room are marked slow).
+  - **Why not an item:** States how this page records the criteria, amendments and unmet results; each result is its own item.
 - **Line** ([Validation](../packages/galerkin/vibroacoustics3d.md#validation)): **Unmet criteria.** The registered criteria are unchanged. They are measured and reported in the tests, not asserted:
   - **Why not an item:** Introduces the list of unmet criteria and says they are reported in the tests, not asserted; the outcomes are listed as their own items.
 - **Line** ([Bilayer warpage (validation)](../packages/galerkin/viscoelastic.md#bilayer-warpage-validation)): - **W1 and W2 are registered, not met.** Their numbers are measured and reported, not asserted.
