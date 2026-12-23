@@ -94,7 +94,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Fatigue life from a load history | post-processing | — | — | `fatigue` | Python only | no | [page](packages/galerkin/fatigue.md#validation) |
 | Plates and shells | 2D plate, 3D shell | steady | linear | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | yes | [page](packages/simcase/mechanics_shell.md#validation) |
 | Frames and trusses: forces, modes and buckling | 3D beams | steady, modal | linear | `frame3d` | `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | no | [page](packages/simcase/frame3d.md#validation) |
-| Topology optimization (minimum compliance) | 2D | steady | linear state | `topology_optimization` | Python only | no | [page](packages/galerkin/topology_optimization.md#validation) |
+| Topology optimization (minimum compliance) | 2D | steady | linear state | `topology_optimization` | `mechanics.topology2d` | no | [page](packages/simcase/mechanics_topology2d.md#validation) |
 | Topology optimization (minimum compliance) | 3D | steady | linear state | `topology_optimization3d` | `mechanics.topology3d` | yes | [page](packages/simcase/mechanics_topology3d.md#validation) |
 | Explicit dynamics, finite strain | 3D | transient | nonlinear | `explicit_dynamics3d` | Python only | no | [page](packages/galerkin/explicit_dynamics3d.md#validation) |
 | Poroelasticity (Biot), quasistatic | 2D | transient | linear | `poroelasticity` | `mechanics.poroelasticity2d` | no | [page](packages/simcase/porous2d.md#validation) |

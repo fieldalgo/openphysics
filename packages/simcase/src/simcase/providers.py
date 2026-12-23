@@ -381,6 +381,10 @@ _BUILTIN_MANIFEST = {
     "homogenization": {"field": "structure", "engine": "galerkin", "process": "in_process",
                        "ports": [_out("elasticity_tensor", "elasticity_tensor", "Pa", "scalar"),
                                  _out("thermal_conductivity", "thermal_conductivity", "W/(m K)", "scalar")]},
+    # 2D topology optimization: the filtered density of every triangle and the final design's displacement
+    "topology2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                   "ports": [_out("filtered_density", "filtered_density", "1", "element"),
+                             _out("displacement", "displacement", "m", "node")]},
     # 2D rotating machine: rotor and stator in one node set (rotor first, in its own frame)
     "rotating_machine2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                            "ports": [_out("magnetic_vector_potential", "magnetic_vector_potential", "Wb/m", "node"),

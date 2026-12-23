@@ -661,7 +661,8 @@ def _headless_thermal_type(doc):
                                     "flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d",
                                     "mechanics.finite_strain_plasticity3d",
                                     "mechanics.homogenization2d", "thermal.homogenization2d",
-                                    "mechanics.homogenization3d", "thermal.homogenization3d")), None)
+                                    "mechanics.homogenization3d", "thermal.homogenization3d",
+                                    "mechanics.topology2d")), None)
 
 
 def _require_studio_physics(doc: Document):
