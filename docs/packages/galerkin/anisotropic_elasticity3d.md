@@ -64,6 +64,7 @@ Every refusal is a `ValueError` that names the argument, the region or tetrahedr
 - A material given twice (`elasticity_tensor` with either modulus) or not at all; six expansion components
   with `youngs_modulus` (use `isotropic_elasticity_tensor`); a mapping that mixes scalars and six components.
 - An `orientation` that is not orthogonal to 1e-12 or is left-handed.
+- A `CurvedMesh3D`: its elements take an isotropic solid.
 - JAX and PyTorch values together with `elasticity_tensor` (`TypeError`): this path has no derivatives.
 
 ## What the stresses mean
