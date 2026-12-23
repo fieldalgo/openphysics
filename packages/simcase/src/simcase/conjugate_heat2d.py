@@ -680,7 +680,8 @@ class ConjugateRunResult:
             notes.append(Diagnostic("W-ENERGY-BALANCE", "mesh.element_size",
                                     f"the relative energy balance is {imbalance:.3g}, above {ENERGY_BALANCE_LIMIT:g}: "
                                     "the heat entering and leaving disagree by that share, so the mesh is too coarse "
-                                    "for this flow; solve again on a finer mesh (a smaller element_size) and compare"))
+                                    "for this flow; solve again on a finer mesh (a smaller element_size) and compare "
+                                    "the temperatures"))
         notes += flow2d.flow_rate_notes(self.prescribed_flow(flows), f"{path}.flow", self.flow_rate_unit)
         if self.temperature_outside_data:
             notes.append(Diagnostic("W-TEMPERATURE-OUTSIDE-DATA", "mesh.element_size", self.temperature_outside_data))
