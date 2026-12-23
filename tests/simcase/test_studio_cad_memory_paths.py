@@ -34,7 +34,8 @@ def test_an_order_1_structure_above_the_iterative_bound_has_two_paths():
     assert max(both) == cad_limits.advice_mb(["steady_heat", "structural"], t, n, coupled=True)
 
 
-def test_an_order_2_structure_has_two_paths():
+def test_an_order_2_structure_has_two_paths(amg):
+    amg(False)                                          # the diagonal's line (the AMG line has its own tests)
     t, n = 20_000.0, 5_000.0
     iterative, direct = cad_limits.advice_paths_mb(["structural_p2"], t, n)
     assert iterative == cad_limits.memory_mb(["structural_p2"], t, n, path="iterative")
@@ -156,8 +157,9 @@ def test_no_measured_model_is_newly_refused(monkeypatch, limit):
         assert cad_limits.after_meshing_refusal(kinds, t, n) is None or before > limit
 
 
-def test_a_large_order_2_structure_has_two_paths_the_factor_s_at_most_the_limit(monkeypatch):
+def test_a_large_order_2_structure_has_two_paths_the_factor_s_at_most_the_limit(monkeypatch, amg):
     monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    amg(False)
     t, n = 100_000.0, 20_000.0
     assert cad_limits.factor_mb_p2(3 * (n + 1.22 * (n + t))) > cad_limits.limit_mb()
     iterative, direct = cad_limits.advice_paths_mb(["structural_p2"], t, n)
