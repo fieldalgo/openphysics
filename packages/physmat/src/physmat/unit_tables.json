@@ -3704,6 +3704,7 @@
   "initial_relative_humidity": "relative_humidity",
   "initial_relative_permeability": "initial_relative_permeability",
   "initial_spalart_allmaras_working_variable": "spalart_allmaras_working_variable",
+  "initial_stress": "initial_stress",
   "initial_temperature": "temperature",
   "initial_time": "time",
   "initial_velocity": "velocity",

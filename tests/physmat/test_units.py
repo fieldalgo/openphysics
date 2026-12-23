@@ -1636,7 +1636,9 @@ PLATE_OUTPUT_ONLY = {"moment_per_width": "N", "transverse_shear_strain": "1", "e
 
 # simcase's em.electrostatic_actuation2d documents: the surface displacement over the gap (a document key and a result) and the
 # force on the electrode (a result).
-ACTUATION_MENUS = {"travel": ("1",), "electric_force_per_depth": ("N/m", "N/mm", "kN/m")}
+ACTUATION_MENUS = {"travel": ("1",), "electric_force_per_depth": ("N/m", "N/mm", "kN/m"),
+                   # galerkin.electrostatic_actuation3d
+                   "initial_stress": ("Pa", "kPa", "MPa", "GPa")}
 
 
 def test_r11_every_menu_equals_the_design_table():
@@ -2335,7 +2337,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # free_charge_density: 656 and 906 until then.
     for name, unit in (("initial_electric_potential", "V"), ("initial_free_charge_density", "C/m^3")):
         assert units.quantity(name).unit == unit and "api" in units.quantity(name).places, name
-    assert len(units._ENTRIES) == 658 and len(names) == 910
+    # initial_stress of galerkin.electrostatic_actuation3d: 658 and 910 until then.
+    assert units.quantity("initial_stress").places == ("api",) and units.quantity("initial_stress").rank == ("tensor",)
+    assert len(units._ENTRIES) == 659 and len(names) == 911
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
