@@ -77,6 +77,12 @@ the same rule. The speed it is held against is the largest of the step and of th
 back is nearly still for a moment. Most steps need no further solve. If 10 solves leave the velocity uncertain by more than
 `1e-4`, the step has not converged and the error says so.
 
+The rule also ends an error of long steps under gravity. The weight is balanced by the pressure, but it is part of the scale of the
+residual, so a slow flow could be far off and still meet `1e-10`. Measured after the rule was written, not registered: water in a
+closed 10 mm box, from 1 µm/s, two steps of `1e8` s, with against without the weight. With a lid at 1 nm/s the velocities differed by
+`1.6e-2` of the largest one, now by `7.8e-6`; at 0.01 nm/s by 160 %, now by `8.2e-4`. What is left has the size of the rule: `1e-8` of the
+speed the step starts from, which is large against a flow that is `1e-5` of it.
+
 | Check (registered 2026-12-23 before the measurements) | Criterion | Measured |
 |---|---|---|
 | 137 random runs from rest with a jump in the driving velocity: a bulk with a channel 1 to 100 long and `1e-3` to `1e-1` high, Re 0.1 to 32, 3 or 5 steps; 82 with this solver (2 on a moving mesh), 55 [two-phase](level_set.md) | the velocity at every time within `1e-7`, or ten times the rounding, of three more Newton solves in every step | 136: met; **one two-phase flow registered, not met**: `1.6e-7`, each step within `1e-8` but growing from step to step in a fast interface. The residual alone: 31 outside, up to `3.7e-4` |
