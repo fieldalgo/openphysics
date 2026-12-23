@@ -13,6 +13,8 @@ passive E N         undamped shell of modulus E: fed power at 21 frequencies abo
 vacuum              steel shell in water at the mesh's own resonance in a vacuum
 oneway              the change that fluid loading makes, against the series: steel in water and in air
 sweep FLUID PART    61 frequencies, ka = 0.1 to 4 (PART 0-3: a quarter): iterations and residuals
+edges SET VALUE     error against edges per shear wavelength of the solid, damping ratio 0.1, with the fluid's force and
+                    without it: SET block (VALUE = Young's modulus at 300 Hz) or corner (an L shape, VALUE = frequency)
 cost M LAYERS       time and peak memory of one solve
 
 Results and thresholds: docs/packages/galerkin/vibroacoustics3d_exterior.md. Prints one line per value; asserts nothing.
@@ -32,6 +34,8 @@ from galerkin import _boundary_elements3d as elements                           
 from galerkin import vibroacoustics3d_exterior as module                                         # noqa: E402
 from galerkin import _fluid_impedance3d as impedance                                             # noqa: E402
 from galerkin.acoustics3d_boundary import PlaneWave                                              # noqa: E402
+from galerkin.mesh3d import Mesh3D                                                               # noqa: E402
+from galerkin.quadratic_mesh3d import QuadraticMesh3D                                            # noqa: E402
 
 WAVE = PlaneWave(direction=(0.0, 0.0, 1.0), acoustic_pressure=1.0)
 LADDER = ((3, 1), (6, 2), (12, 4))
@@ -185,6 +189,38 @@ def sweep(name, part):
               f"{abs(result.power_balance[0]):.1e} {result.dissipation_correction[0]:.2e}", flush=True)
 
 
+def edges(which, value):
+    value = float(value)
+    youngs, hz = (value, 300.0) if which == "block" else (3e9, value)
+    size, ladder = {"block": ((1.0, 0.8, 0.3), ((16, 12, 4), (8, 6, 2), (4, 3, 1))),
+                    "corner": ((0.6, 0.6, 0.6), ((16, 16, 16), (8, 8, 8), (4, 4, 4)))}[which]
+    wavelength = np.sqrt(youngs / (2 * 1.35) / 1200.0) / hz
+    for loading in (True, False):
+        finest = None
+        for cells in ladder:
+            mesh = setup.boxes([((0, 0, 0), size, cells, which == "corner")], quadratic=False)
+            faces = mesh.outward_boundary_faces()
+            low = np.all(np.abs(mesh.nodes[faces][:, :, 2]) < 1e-12, axis=1)
+            mesh = Mesh3D(mesh.nodes, mesh.tets, tagged_faces={"z0": faces[low], "rest": faces[~low]})
+            corner = mesh.nodes[mesh.tets]
+            longest = np.sqrt(np.max(np.sum((corner[:, :, None] - corner[:, None]) ** 2, axis=3)))
+            for space in (QuadraticMesh3D.from_mesh(mesh), mesh)[:1 if finest is None else 2]:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", UserWarning)
+                    result = module.solve_vibroacoustic_exterior_3d(
+                        space, frequency=hz, mass_density=1200.0, youngs_modulus=youngs, poisson_ratio=0.35,
+                        fluid_mass_density=1000.0, speed_of_sound=1500.0, traction={"z0": (0.0, 0.0, 100.0)},
+                        stiffness_proportional_damping_coefficient=0.2 / (2 * np.pi * hz), fluid_loading=loading)
+                moved, keys = result.displacement[0], [tuple(k) for k in np.round(space.nodes * 4800).astype(int)]
+                if finest is None:
+                    finest = dict(zip(keys, moved))
+                exact = np.array([finest[k] for k in keys])
+                print(f"{which} {value:g} {'coupled' if loading else 'one-way'} {cells} P{1 + (space is not mesh)}: "
+                      f"{wavelength / longest:.2f} edges per shear wavelength, displacement error "
+                      f"{np.linalg.norm(moved - exact) / np.linalg.norm(exact):.3f}, {result.iteration_count[0]} iterations",
+                      flush=True)
+
+
 def _status(name):
     with open("/proc/self/status", encoding="ascii") as handle:                                    # Linux only
         return next(int(line.split()[1]) * 1024 for line in handle if line.startswith(name))
@@ -209,4 +245,4 @@ def cost(m, layers):
 
 if __name__ == "__main__":
     {"shell": shell, "solid": solid, "resonance": resonance, "passive": passive, "vacuum": vacuum,
-     "oneway": oneway, "sweep": sweep, "cost": cost}[sys.argv[1]](*sys.argv[2:])
+     "oneway": oneway, "sweep": sweep, "edges": edges, "cost": cost}[sys.argv[1]](*sys.argv[2:])

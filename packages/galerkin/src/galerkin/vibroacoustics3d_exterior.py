@@ -48,6 +48,8 @@ _TOLERANCES, _ACCEPTED, _RESTART, _CAP = (1e-10, 1e-5), 1e-9, 100, 500
 MANY_ITERATIONS = 100
 #: the share of the fluid's force changed by its far-field dissipation above which the solver warns
 LARGE_CORRECTION = 0.1
+#: fewest longest edges per shear wavelength of the solid before the solver warns: P1, then P2 tetrahedra
+SOLID_ELEMENTS_PER_WAVELENGTH = (6.0, 3.0)
 
 
 @dataclass(frozen=True, eq=False)
@@ -112,6 +114,7 @@ class _Solid:
         self.volumes = volumes
         _, _, shear, lame = _elasticity3d.elastic_moduli(linear, youngs_modulus, poisson_ratio)
         density = region_property(linear, mass_density, "mass_density", positive=True)
+        self.shear_speed = np.broadcast_to(np.sqrt(np.asarray(shear) / density), len(linear.tets))
         if quad is None:
             self.num_nodes = linear.num_nodes
             stiffness = _elasticity3d.stiffness_matrix(linear, gradients, volumes, shear, lame)
@@ -137,6 +140,29 @@ class _Solid:
         cols = (3 * space_faces[:, :, None] + np.arange(3)).reshape(size, -1).ravel()
         values = (np.asarray(share)[None, :, None] * normal[:, None, :]).ravel()
         self.normal = sp.csr_matrix((values, (rows, cols)), shape=(size, 3 * self.num_nodes))[:, self.free]
+
+    def warn_resolution(self, hz, stacklevel):
+        """Compare every tetrahedron's longest edge with the shear wavelength of its region at ``hz``."""
+        corner = self.linear.nodes[self.linear.tets]
+        longest = np.max([np.linalg.norm(corner[:, i] - corner[:, j], axis=1) for i in range(4) for j in range(i)],
+                         axis=0)
+        wavelength = self.shear_speed / hz
+        needed = SOLID_ELEMENTS_PER_WAVELENGTH[self.quad is not None]
+        n = int(np.argmax(longest / wavelength))
+        if longest[n] * needed > wavelength[n]:
+            kind = "linear" if self.quad is None else "quadratic"
+            warnings.warn(f"the solid's longest edge, {longest[n]:.3g} m, is over 1/{needed:g} of its shear wavelength there, "
+                          f"{wavelength[n]:.3g} m at {hz:g} Hz, too coarse for {kind} tetrahedra; refine the solid or lower "
+                          "the frequency", stacklevel=stacklevel)
+
+    def soft(self, hz):
+        """Why the iteration is slow and what helps, as far as the solid's shear wavelength tells."""
+        wavelength, size = float(self.shear_speed.min()) / hz, float(np.ptp(self.surface.nodes, axis=0).max())
+        if wavelength < size:
+            return (f"the solid's shear wavelength, {wavelength:.3g} m, is shorter than the body, {size:.3g} m, so that many "
+                    "of its resonances lie close together. More damping of the solid shortens the iteration; a finer mesh "
+                    "does not")
+        return "the frequency may be close to a lightly damped resonance. Damping of the solid shortens the iteration"
 
     def load(self, body_force_density, traction):
         linear, quad = self.linear, self.quad
@@ -215,7 +241,7 @@ def _solve_one(solid, force, hz, rho, c, alpha, beta, wave, loading, quadrature,
         residual = float(np.linalg.norm(left) / np.linalg.norm(first))
         if not residual <= _ACCEPTED:
             raise ValueError(f"the fluid-solid iteration did not converge at {hz:g} Hz: {count} iterations, relative "
-                             f"residual {residual:.1e}; the frequency may lie on an undamped resonance")
+                             f"residual {residual:.1e}; {solid.soft(hz)}")
     derivative = weight * normal                                            # dp/dn into the fluid
     forced, raw = fluid.force(derivative)
     displacement = solve(driving - solid.normal.T @ (forced - local * derivative), refine=True) if loading else start
@@ -257,7 +283,8 @@ def solve_vibroacoustic_exterior_3d(mesh, *, frequency, mass_density, youngs_mod
     before they are allocated; a larger problem raises MemoryError. The solid's sparse factor is not in it.
 
     Returns VibroacousticExterior3DResult. Use a QuadraticMesh3D where the solid bends: P1 is far too stiff there.
-    Warns as solve_acoustic_exterior_3d does, and when dissipation_correction exceeds 0.1 or the iteration 100 steps.
+    Warns as solve_acoustic_exterior_3d does; when a tetrahedron's longest edge exceeds a sixth (P1) or a third (P2) of
+    the solid's shear wavelength; and when dissipation_correction exceeds 0.1 or the iteration 100 steps.
     """
     for name, value in (("frequency", frequency), ("mass_density", mass_density), ("youngs_modulus", youngs_modulus),
                         ("poisson_ratio", poisson_ratio), ("fluid_mass_density", fluid_mass_density),
@@ -289,6 +316,7 @@ def solve_vibroacoustic_exterior_3d(mesh, *, frequency, mass_density, youngs_mod
         raise MemoryError(f"{solid.surface.num_nodes} wet nodes need about {needed / 2 ** 30:.2f} GiB for the fluid, over "
                           f"memory_limit = {limit / 2 ** 30:.2f} GiB; coarsen the surface or raise memory_limit")
     warn_resolution(solid.surface, top, stacklevel=3)
+    solid.warn_resolution(float(frequencies.max()), stacklevel=3)
     rows = [_solve_one(solid, force, float(hz), rho, c, alpha, beta, incident, bool(fluid_loading), elements.DEFAULT)
             for hz in frequencies]
     displacement = np.zeros((len(rows), 3 * solid.num_nodes), dtype=complex)
@@ -299,8 +327,9 @@ def solve_vibroacoustic_exterior_3d(mesh, *, frequency, mass_density, youngs_mod
         warnings.warn(f"the fluid's dissipation from the far field changed its force by up to {correction.max():.0%}: the "
                       "wet surface is too coarse; refine it", stacklevel=2)
     if np.any(count > MANY_ITERATIONS):
-        warnings.warn(f"the fluid-solid iteration took up to {count.max()} steps; the frequency may be close to a lightly "
-                      "damped resonance", stacklevel=2)
+        worst = int(np.argmax(count))
+        warnings.warn(f"the fluid-solid iteration converged, but took {count[worst]} steps at {frequencies[worst]:g} Hz; "
+                      f"{solid.soft(frequencies[worst])}", stacklevel=2)
     return VibroacousticExterior3DResult(
         readonly_copy(frequencies), displacement.reshape(len(rows), -1, 3), solid.surface, readonly_copy(solid.wet_nodes),
         np.array([row[1].acoustic_pressure for row in rows]), tuple(row[1] for row in rows), fed, lost, radiated, balance,
