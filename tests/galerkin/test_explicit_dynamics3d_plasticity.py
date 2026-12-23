@@ -252,3 +252,11 @@ def test_the_step_estimate_forms_the_whole_mesh_once_and_the_chunks_agree(nodal,
     assert estimate == 2.0/np.sqrt(float(np.max(whole)))
     one = np.array([body.element_bounds(u, slice(e, e + 1))[0] for e in range(len(m.tets))])
     assert np.array_equal(one, whole)
+
+
+def test_a_bad_model_is_refused_with_j2_plasticity_named():
+    # review item 4: the error text lists every model the solve takes
+    m = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
+    with pytest.raises(TypeError, match=r"J2Plasticity\(\.\.\.\)"):
+        ed.solve_explicit_dynamics_3d(m, youngs_modulus=E, poisson_ratio=NU, mass_density=RHO, time=[0.0, 1e-3],
+                                      model="j2")
