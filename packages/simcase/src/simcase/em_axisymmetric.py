@@ -221,7 +221,8 @@ def warn_potential_jump(doc, path, pairs, volts, grows, results):
     for a, b in pairs:
         found = Diagnostic(
             "W-POTENTIAL-JUMP", f"{path}.{b}",
-            f"{a!r} ({volts[a]:.6g} V) and {b!r} ({volts[b]:.6g} V) meet with no gap between them: near the corner "
+            f"{a!r} ({volts[a]:.6g} V) and {b!r} ({volts[b]:.6g} V), {abs(volts[a] - volts[b]):.6g} V apart, meet with no "
+            "gap between them: near the corner "
             f"the {grows} grows without bound as the elements shrink, so {results} are values of this mesh, not of "
             "the problem. Leave a gap between the two boundaries, or use a value from a boundary away from the corner")
         if not any(d.code == found.code and d.path == found.path and d.message == found.message

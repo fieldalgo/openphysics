@@ -64,6 +64,7 @@ charge has no limit: beside the corner D is ε V/(θ r) for an angle θ, so each
 energy and the largest |E| are then values of the mesh, and the result carries this warning at the name written later.
 Leave a gap between the two electrodes, or use the charge of an electrode away from the corner. Equal potentials and
 electrodes with a gap give no warning; nor does a common point on the symmetry axis, where the charge is finite.
+The largest |E| still grows as 1/h at such a point on the axis, so read it away from there.
 
 ## Not taken in documents
 
