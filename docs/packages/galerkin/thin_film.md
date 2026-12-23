@@ -48,7 +48,7 @@ and warns below -101325 Pa, which takes your pressures as relative to one atmosp
 - `wall_velocity`: `{"lower": (Ux, Uy), "upper": (Ux, Uy)}` in m/s; a wall left out is at rest.
 - `prescribed_pressure`: at least one edge tag; without one the pressure level (and the oil content) is not determined, and the call is refused. Every separate piece of the mesh needs one. Other exterior edges are sealed.
 - An edge above the cavitation pressure is full film. **An edge at the cavitation pressure only drains.** The one supply there is what the walls carry in; it is flooded
-  unless `prescribed_film_fraction` says otherwise.
+  unless `prescribed_film_fraction` says otherwise; a fraction below 1 at an edge above that pressure is refused.
 - `periodic_tags`: two edges that are translates of each other, joined: a full journal bearing unwrapped to `x = R theta`. `film_resultant(mesh, pressure=, direction=)` gives its
   load components with `direction = (cos theta, sin theta)`. A ring that is carried round with every prescribed edge at the cavitation pressure has no supply: with
   `"mass-conserving"` it runs empty and is refused. Give a groove or a side a higher pressure, or use `"reynolds"`, which assumes a flooded film.
@@ -58,7 +58,7 @@ and warns below -101325 Pa, which takes your pressures as relative to one atmosp
 
 Pressure and film fraction per node, `outward_volumetric_flow_rate` per tag, `force` (the integral of the pressure) and `moment`, `film_friction_force` on both walls, `balance_residual`, and
 `validity`, the numbers behind the warnings. With slip the wall-driven shear of a gas is `mu dU/(h (1 + 2 ((2 - a)/a) Kn))`; with `"veijola"` the friction is `None`, because
-that law describes pressure-driven flow only. For a squeeze film `int p w dA = -(k - i omega c) z`, with `z` the largest displacement.
+that law describes pressure-driven flow only. For a squeeze film `int p (w/z) dA = -(k - i omega c) z`, with `z` the largest displacement.
 
 ## When the thin-film assumption fails
 
@@ -86,6 +86,7 @@ uses Newton's method with the exact Jacobian and, if needed, a ramp of the wall 
 - No heat, no pressure-dependent viscosity, no elastic walls, no film inertia, no perforated plates, no correction for open edges.
 - No gas film in time and no dynamic coefficients of gas bearings. The squeeze film is linearised about rest at uniform pressure.
 - `theta` is first order in the cell size, and the front lies somewhere inside one cell. The transient solver is first order in time.
+- Obtuse triangles can push `theta` slightly outside 0 to 1 (down to -0.009 was seen); the liquid balance still holds. Use right or acute triangles in a ruptured film.
 - Forces are those of the pressure on the flat mid-surface and of the shear on the walls. On an inclined wall the pressure also has a tangential part, `int p grad h dA`, which is not included.
 
 ## Validation

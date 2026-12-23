@@ -46,7 +46,7 @@ s.film_stiffness, s.film_damping_coefficient
   `solve_transient_liquid_film`을 쓰십시오.
 - `wall_velocity`: `{"lower": (Ux, Uy), "upper": (Ux, Uy)}`, m/s. 빠진 벽은 정지해 있습니다.
 - `prescribed_pressure`: 변 태그가 적어도 하나 있어야 합니다. 없으면 압력 수준(과 기름의 양)이 정해지지 않아 호출을 거부합니다. 메시가 여러 조각이면 조각마다 하나씩 필요합니다. 나머지 바깥 변은 막혀 있습니다.
-- 공동 압력보다 높은 변은 완전 유막입니다. **공동 압력인 변은 배출만 합니다.** 그곳의 유일한 공급은 벽이 끌고 들어오는 액체이며, `prescribed_film_fraction`으로 달리 밝히지 않으면 가득 찬 것으로 봅니다.
+- 공동 압력보다 높은 변은 완전 유막입니다. **공동 압력인 변은 배출만 합니다.** 그곳의 유일한 공급은 벽이 끌고 들어오는 액체이며, `prescribed_film_fraction`으로 달리 밝히지 않으면 가득 찬 것으로 봅니다. 공동 압력보다 높은 변에 1보다 작은 값을 주면 거부합니다.
 - `periodic_tags`: 서로 평행 이동한 두 변을 잇습니다. `x = R theta`로 편 온둘레 저널 베어링에 씁니다. `film_resultant(mesh, pressure=, direction=)`에 `direction = (cos theta, sin theta)`를 주면 하중 성분을 얻습니다.
   막이 고리를 따라 도는데 압력을 준 변이 모두 공동 압력이면 공급이 없습니다. `"mass-conserving"`에서는 막이 비어 버리므로 계산을 거부합니다. 홈이나 옆변에 더 높은 압력을 주거나,
   막이 가득 차 있다고 가정하는 `"reynolds"`를 쓰십시오.
@@ -56,7 +56,7 @@ s.film_stiffness, s.film_damping_coefficient
 
 절점별 압력과 막 채움 비율, 태그별 `outward_volumetric_flow_rate`, `force`(압력의 적분)와 `moment`, 두 벽의 `film_friction_force`, `balance_residual`, 그리고 경고의 근거가 되는 수 `validity`를 줍니다.
 미끄럼이 있으면 벽이 끄는 기체의 전단은 `mu dU/(h (1 + 2 ((2 - a)/a) Kn))`입니다. `"veijola"`는 압력이 미는 유동만 나타내는 법칙이므로 마찰이 `None`입니다. 압착막에서는
-`int p w dA = -(k - i omega c) z`이고 `z`는 가장 큰 변위입니다.
+`int p (w/z) dA = -(k - i omega c) z`이고 `z`는 가장 큰 변위입니다.
 
 ## 얇은 막 가정이 깨질 때
 
@@ -83,6 +83,7 @@ s.film_stiffness, s.film_damping_coefficient
 - 열, 압력에 따른 점성, 탄성 벽, 막의 관성, 구멍 뚫린 판, 열린 변의 보정은 없습니다.
 - 시간에 따른 기체 막과 기체 베어링의 동특성 계수는 없습니다. 압착막은 균일한 압력의 정지 상태에 대해 선형화한 것입니다.
 - `theta`는 셀 크기의 1차이고 경계는 한 셀 안의 어딘가에 있습니다. 과도 풀이는 시간의 1차입니다.
+- 둔각 삼각형에서는 `theta`가 0–1을 조금 벗어날 수 있습니다(-0.009까지 보았습니다). 액체 수지는 그래도 맞습니다. 끊어진 막에는 직각이나 예각 삼각형을 쓰십시오.
 - 힘은 평평한 중간면에 작용하는 압력과 벽의 전단에서 온 것입니다. 기울어진 벽에서는 압력에도 접선 성분 `int p grad h dA`가 있으며, 이는 포함하지 않습니다.
 
 ## 검증

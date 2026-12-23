@@ -79,7 +79,7 @@ class LiquidFilmResult(ResultSurface):
     nodes held at the cavitation pressure; outward_volumetric_flow_rate {tag: m^3/s} through every prescribed edge;
     force, int p dA in N, and moment (int y p dA, -int x p dA) in N m about the origin; film_friction_force
     {"lower", "upper"}: (2,) N, the shear force of the film on that wall; balance_residual, the sum of all flows over the
-    sum of their magnitudes. With ``"reynolds"`` it is the liquid the condition creates in the ruptured zone, not an error of the
+    sum of their magnitudes, or over the largest flow through a control volume if that is larger. With ``"reynolds"`` it is the liquid the condition creates in the ruptured zone, not an error of the
     solve. validity: the numbers behind the warnings (None: not checked).
     """
     pressure: np.ndarray
@@ -550,7 +550,7 @@ def _complementarity(film, K, C, source, storage, cavitation, pc, guess):
     raise ThinFilmConvergenceError(f"the cavitated zone did not settle in {limit} iterations")
 
 
-def _supply(film, table, name="prescribed_film_fraction"):
+def _supply(film, table, pc, name="prescribed_film_fraction"):
     out = np.ones(len(film.tags))
     if table is None:
         return out
@@ -558,7 +558,10 @@ def _supply(film, table, name="prescribed_film_fraction"):
     if not isinstance(table, Mapping) or not set(table) <= set(film.tags):
         raise ValueError(f"{name} must map tags of prescribed_pressure to fractions")
     for tag, value in table.items():
-        out[film.tags.index(tag)] = _fraction(value, name)
+        position = film.tags.index(tag)
+        out[position] = _fraction(value, name)
+        if out[position] < 1.0 and np.all(film.values[film.edge_nodes[film.edge_tag == position]] > pc):
+            raise ValueError(f"{name}: the pressure at {tag!r} is above the cavitation pressure, so the film is full there")
     return out
 
 
@@ -688,7 +691,7 @@ def solve_liquid_film(mesh, *, gap, dynamic_viscosity, prescribed_pressure, wall
     wall_velocity: {"lower": (2,), "upper": (2,)} in m/s, tangential; a wall left out is at rest.
     cavitation: "mass-conserving" (JFO: the film breaks up and reforms with its liquid conserved), "reynolds" (Swift-Stieber: only p >=
         p_c, liquid not conserved in the ruptured zone) or "none". cavitation_pressure: p_c in Pa on the scale of prescribed_pressure.
-    prescribed_film_fraction: {prescribed tag: 0 to 1}, the filling of what the walls carry in there; an edge left out is flooded (1). An edge at
+    prescribed_film_fraction: {prescribed tag: 0 to 1}, the filling of what the walls carry in there; an edge left out is flooded (1), and so is one above p_c. An edge at
         p_c supplies nothing else: it only drains.
     film_gap_rate: dh/dt in m/s (as gap), and gap_moves_with: "lower" or "upper", the wall whose shape makes the gap vary and which carries
         that shape along at its wall_velocity (dh/dt = -U . grad h, steps of the gap included). Both give the solution of that instant and are refused with
@@ -716,7 +719,7 @@ def solve_liquid_film(mesh, *, gap, dynamic_viscosity, prescribed_pressure, wall
         carried = walls[0] if gap_moves_with == "lower" else walls[1]
         rate = rate + film.carried(carried, h)
     K = film.stiffness(cubic_mean(h) / (12.0 * mu))
-    couette = _Couette(film, 0.5 * (walls[0] + walls[1]), h, _supply(film, prescribed_film_fraction))
+    couette = _Couette(film, 0.5 * (walls[0] + walls[1]), h, _supply(film, prescribed_film_fraction, pc))
     source = couette.inflow - rate
     zero = np.zeros(film.size)
     guess = np.zeros(film.size, dtype=bool)
@@ -729,6 +732,7 @@ def solve_liquid_film(mesh, *, gap, dynamic_viscosity, prescribed_pressure, wall
     squeezed = float(np.sum(rate))
     terms = [*flows, squeezed]
     size = sum(abs(t) for t in terms) + float(np.sum(np.abs(couette.edge_in)))
+    size = max(size, float(np.max(abs(K) @ np.abs(p - pc) + abs(couette.matrix) @ theta)))    # one open edge: its flow is only rounding
     lowest = float(np.min(p))
     if cavitation == "none" and lowest < LOWEST_PRESSURE:
         warnings.warn(f"the lowest pressure is {lowest:.4g} Pa, below zero absolute if the pressures are relative to one atmosphere: a "
@@ -772,7 +776,7 @@ def solve_transient_liquid_film(mesh, *, gap, dynamic_viscosity, time, prescribe
         raise ValueError("initial_film_fraction must be 0 to 1, a scalar or one value per node")
     theta = np.ones(film.size)
     theta[film.node] = np.broadcast_to(start, (mesh.num_nodes,))
-    supply = _supply(film, prescribed_film_fraction)
+    supply = _supply(film, prescribed_film_fraction, pc)
     mean = 0.5 * (walls[0] + walls[1])
     volume = film.scatter(film.volume(gaps[0]))
     pressures, fractions, sets = [np.full(film.size, np.nan)], [theta], [theta < 1.0]
@@ -838,7 +842,7 @@ class _Slip:
 
 
 def _gas_newton(film, h, mu, velocity, slip, p, source):
-    """Newton with the exact Jacobian and a backtracking line search from p; returns (p, residual, iterations) or None."""
+    """Newton with the exact Jacobian and a backtracking line search from p; returns (p, residual, iterations, residual allowed) or None."""
     free = np.flatnonzero(~film.fixed)
     hq = h @ _QP.T
     faces = film.face_flux(velocity, h)
@@ -902,7 +906,7 @@ def _gas_newton(film, h, mu, velocity, slip, p, source):
         p, r = trial, r_new
         if t == 1.0 and np.max(np.abs(step), initial=0.0) <= 1e-10 * np.max(p) \
                 and np.max(np.abs(r[free]), initial=0.0) <= target:
-            return p, r, iteration
+            return p, r, iteration, target
     return None
 
 
@@ -924,7 +928,7 @@ def _solve_gas(film, h, mu, walls, slip, ambient, source=None):
                                                "the pressure changes fast")
             continue
         p, reached, total, step = found[0], part, total + found[2], 2.0 * step
-    return p, found[1], total
+    return p, found[1], total, found[3]
 
 
 def solve_gas_film(mesh, *, gap, dynamic_viscosity, absolute_pressure, prescribed_pressure, wall_velocity=None, slip_model="none",
@@ -948,11 +952,11 @@ def solve_gas_film(mesh, *, gap, dynamic_viscosity, absolute_pressure, prescribe
     ambient = _positive(absolute_pressure, "absolute_pressure")
     h, mu, walls = _gap(mesh, gap), _viscosity(mesh, dynamic_viscosity), _walls(wall_velocity)
     slip = _Slip(slip_model, mean_free_path, accommodation_coefficient, ambient)
-    p, residual, iterations = _solve_gas(film, h, mu, walls, slip, ambient)
+    p, residual, iterations, target = _solve_gas(film, h, mu, walls, slip, ambient)
     velocity = 0.5 * (walls[0] + walls[1])
     # the residual of a prescribed node is minus everything that leaves through its edges
     flows = _tag_flows(film, np.where(film.fixed, -residual, 0.0), None, None) / ambient
-    size = float(np.sum(np.abs(flows)))
+    size = max(float(np.sum(np.abs(flows))), target / NEWTON_TOLERANCE / ambient)
     centre_p, centre_h = p[film.tri].mean(axis=1), h.mean(axis=1)
     longest = np.max(np.linalg.norm(film.corners - np.roll(film.corners, 1, axis=1), axis=2), axis=1)
     along = longest
