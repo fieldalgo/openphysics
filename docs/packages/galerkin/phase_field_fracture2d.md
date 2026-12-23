@@ -222,6 +222,28 @@ document tests (with the closed-form split and cross-check files) runs 133 tests
 (G2b at c = l/4 and the Griffith bracket; its module fixture alone takes about 40 s) and the document read-back
 test are marked `slow` (5 tests, about 70 s) and run with the full suite on main.
 
+### Measured runs
+
+The runs of this page, one thread (OpenBLAS, Linux, a four-core machine often shared with other runs, so the times
+may be high); staggered iterations summed over the steps:
+
+| Case | Triangles | Steps (solves) | Staggered iterations | Wall time | Per iteration |
+|---|---|---|---|---|---|
+| G2b, c = l/4, AT2, the default scheme | 5,120 | 200 | 368 | 21.7 s | 0.06 s |
+| the shipped document example, 7 load factors past the peak | 7,534 | 7 | 761 | 372 s | 0.49 s |
+| the example before 2026-12-23 (l = 0.06 mm, 3 factors) | 3,024 | 3 | 70 | 9.9 s | 0.14 s |
+| the edge-cracked plate at 0.9 U_c (l/a = 0.1), one step | 22,876 | 1 | 17 | 4.8 s | 0.28 s |
+| the same at 0.96 U_c, one step | 22,876 | 1 | 935 | 305 s | 0.33 s |
+| G4 probes, l/a = 0.1, AT1, no split | 22,876 | 21 | 8,149 | 1,639 s | 0.20 s |
+| G4 probes, l/a = 0.05, AT1, spectral | 49,662 | 22 | 14,227 | 21,222 s | 1.49 s |
+| G4 probes, l/a = 0.05, AT2, spectral | 49,662 | 22 | 19,118 | 27,365 s | 1.43 s |
+| G3 surfing, AT1, 80 steps | 87,040 | 80 | not recorded | 10,380 s | – |
+| G3 surfing, AT2, 80 steps | 87,040 | 80 | not recorded | 9,357 s | – |
+
+The time per iteration grows with the triangle count and, with the spectral split, by about 3 to 10 times (see the scale table above); the
+iteration count grows near a crack's onset (hundreds to thousands in one step). Estimate a run as iterations ×
+time per iteration from the rows nearest in size and split.
+
 ## Staggered scheme and tolerance
 
 The default scheme (`staggered_scheme="over-relaxed"`) and tolerance (`damage_tolerance` 1e-5) were adopted on
