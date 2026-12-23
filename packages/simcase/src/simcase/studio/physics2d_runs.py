@@ -23,6 +23,9 @@ The shell knows no physics. Each problem type is an **adapter** (``ADAPTERS``; t
   (optional: ``code``, ``path``, ``message``) and, for a transient run, ``time`` ``{values, unit}`` with ``steps``
   (per instant: ``fields`` {name: [values]}, ``vector``, ``boundary_rows``, ``values``); its top-level arrays and rows
   are the last instant's, and a field with ``of_vector`` (magnitude, x or y) is computed from the vector.
+  Optional: ``tables`` (``title``, ``unit``, ``columns``, ``rows`` of ``name`` and ``values``, ``note``) and ``values_note``; of a
+  field ``range`` (the colour bar's fixed ends), ``ramp`` (``density``: white 0 to black 1) and ``labels`` (the names of
+  the values 0, 1, …); of the history ``start`` (the number of its first step, else 1).
 
 A run meshes, checks the bound and solves in a **spawn child process** (``Cancel`` terminates it); the parent keeps
 the record. At most one run runs; a few finished runs are kept. The record is ``studio-physics2d-run-v1``:
@@ -63,7 +66,9 @@ RECORD = "studio-physics2d-run-v1"
 #: adapter id -> module path (imported on first use, in the server and in the child)
 ADAPTERS = {"flow2d": "simcase.studio.physics2d_flow", "conjugate2d": "simcase.studio.physics2d_conjugate",
            "porous2d": "simcase.studio.physics2d_porous",
-           "semiconductor2d": "simcase.studio.physics2d_semiconductor"}
+           "semiconductor2d": "simcase.studio.physics2d_semiconductor",
+           "topology2d": "simcase.studio.physics2d_topology",
+           "homogenization2d": "simcase.studio.physics2d_homogenization"}
 MAX_DONE, MAX_FAILED = 4, 4
 RUN_PREFIX = "p2d-"
 RECORD_BYTES = 8_000_000
