@@ -2417,10 +2417,10 @@ It opens with the two-bar eddy-current example.
     energy;
   - for a sweep: the co-energy, against the angle.
 
-  **Values** gives the values at the end. The torque is Arkkio's band formula with the engine's mesh-orientation
-  offset; the page says so.
+  **Values** gives the values at the end. The torque is Arkkio's band formula; the page says when the
 - **Warnings.** Every warning of the document and of its run stands above the field, with its code and its place in the document. One the
   document accepts (`accept`) is marked so. They are kept in the session.
+  machine's [cell diagonals](em_rotating_machine2d.md#cell-diagonals) give it the mesh-orientation offset.
 - **Sessions.** **Save session** writes `{format: "openphysics-studio-session", version: 2, application:
   "magnetics2d", document, runs}` with up to four runs, and **Open session** reads it back. A Studio that does not
   run a record's kind refuses the session in its own words. These sessions are not part of a project file in this

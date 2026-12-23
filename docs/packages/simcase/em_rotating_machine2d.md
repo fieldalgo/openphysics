@@ -31,7 +31,10 @@ cogging.torque                     # (9,) N m over one 15° cogging period
 (rotor iron, a radial sinusoidal magnet, a 4-side winding band and a yoke; N = 96) turning at 9000 deg/s,
 one pitch per step, over one electrical period. Its back-EMF peaks at 3.22 V.
 [`machine_cogging_12s8p.json`](../../../examples/simcase/machine_cogging_12s8p.json) has 12 slots and 8 surface
-poles (N = 192), swept over one cogging period; its peak cogging torque is 0.730 N m.
+poles (N = 192), swept over one cogging period. Its peak cogging torque is 0.322 N m, and zero at 0°, 7.5° and 15° as
+its symmetry requires. That mesh is coarse: the peak converges to about 0.271 N m, so 0.322 is 19 % too high
+([mesh convergence](#mesh-convergence-of-the-cogging-torque)). Until 2026-12-23 this page gave 0.730 N m, which was wrong
+([cell diagonals](#cell-diagonals)).
 
 ## The machine block
 
@@ -52,8 +55,10 @@ poles (N = 192), swept over one cogging period; its peak cogging torque is 0.730
 
 - **Radii.** The rotor's last outer radius is the sliding circle and equals the stator's `inner_radius`. Radii
   increase strictly. Radii are bare numbers in `length_unit`.
-- **Divisions.** `angular_divisions` N (at least 12) is the number of nodes around every ring. `radial_divisions`
-  is per layer.
+- **Divisions.** `angular_divisions` N (at least 12, even unless `cell_diagonals` is `"one_direction"`) is the number of
+  nodes around every ring. `radial_divisions` is per layer.
+- **Cell diagonals.** `cell_diagonals` says how the quadrilaterals between the rings are cut into triangles:
+  `"alternating"` (the default) or `"one_direction"`; see [below](#cell-diagonals).
 - **Air at the circle.** The layer at the sliding circle is air on each side: no sectors, μr = 1, σ = 0 (the
   engine's rule).
 - **Sectors.** A sector takes the elements whose centroid angle lies within `centre ± width/2`. The other elements
@@ -65,6 +70,26 @@ poles (N = 192), swept over one cogging period; its peak cogging torque is 0.730
   per element. `simcase.machine_meshes(doc)` returns them, and `simcase.solve_rotating_machine2d(doc, meshes)`
   solves on them.
 - **Rotor disk only.** A rotor with a bore is not taken.
+
+### Cell diagonals
+
+With `"alternating"` neighbouring quadrilaterals are cut along opposite diagonals, and the mesh is its own mirror image
+about every node line. With `"one_direction"` all are cut the same way; the mesh then has a handedness, and the torque
+carries an offset that a symmetric machine does not have. The cogging example on both, in N m:
+
+| `cell_diagonals` | 0° | 1.875° | 3.75° | 5.625° | 7.5° | 9.375° | 11.25° | 13.125° | 15° |
+|---|---|---|---|---|---|---|---|---|---|
+| `"one_direction"` | 0.424 | 0.629 | 0.730 | 0.634 | 0.370 | 0.116 | 0.068 | 0.224 | 0.424 |
+| `"alternating"` | 0.000 | 0.189 | 0.322 | 0.257 | 0.000 | −0.257 | −0.322 | −0.189 | 0.000 |
+
+- **Documents from before 2026-12-23** were solved in one direction. Without the key they now give other torques; with
+  `"cell_diagonals": "one_direction"` they give the old results, to the bit.
+- **An odd N is refused** with alternating diagonals, because the pattern does not close around the circle. The number is not
+  raised silently: rotor angles and speeds are whole pitches 360/N, so another N would move them off the grid.
+- **The zero is exact** (to rounding) only when the machine is symmetric about a node line. For a skewed or asymmetric
+  machine the alternating mesh has no handedness, but no exact cancellation is claimed.
+- **Fields** change little and are not always closer: the open-circuit field of the slotless machine at N = 192 is
+  7.1e-4 from the closed form, against 5.6e-4 in one direction.
 
 ## Physics keys
 
@@ -96,9 +121,10 @@ gives `rotor_nodes` and `rotor_triangles`). `fields.npz` holds:
 
 The summary gives per winding the values at the end and their largest magnitudes, the torque at the end and its
 largest magnitude, and a note on the torque. **Torque accuracy:** the torque is Arkkio's band formula as the engine
-computes it. It carries the engine's mesh-orientation offset, which falls with refinement (see the
-[engine's validation](../galerkin/rotating_machine.md#validation)). Flux linkages, voltages and fields carry no
-such offset.
+computes it. With `"one_direction"` [cell diagonals](#cell-diagonals) it carries the engine's mesh-orientation offset,
+which falls with refinement (see the [engine's validation](../galerkin/rotating_machine.md#validation)), and the note
+says so; flux linkages, voltages and fields carry no such offset. With alternating diagonals the offset is gone, but the
+torque of a slotted machine still needs a finer mesh to settle. The summary's `mesh` gives `cell_diagonals`.
 
 ## Validation
 
@@ -106,23 +132,44 @@ such offset.
 amendments A1 and A2 changed key forms only). (m1) is the engine's SL machine as a document at N = 192, turning at
 50π rad/s, one pitch per step, one electrical period, open circuit, from the magnetostatic state. (m2) is (m1)
 without the magnet, still, its winding driven by 1 V through 0.1 Ω. (m3) is the cogging example. (m4) is (m1) at
-N = 96, static, with 10 A over 24 angles. Measured on Linux, 2026-12-21:
+N = 96, static, with 10 A over 24 angles. Measured on Linux, 2026-12-21, and again with alternating diagonals on
+2026-12-23; no threshold changed. C1 to C3 were added that day, their gates set after a probe of the same case:
 
 | Check | Case | Threshold | Measured |
 |---|---|---|---|
 | M1 | `simcase.run`, `solve_rotating_machine2d` on the run's meshes, and the engine called with meshes and remanence the test builds itself from the same numbers, (m1)–(m4); the CLI's saved arrays | SHA-256 of every array identical | identical, all four; CLI identical |
-| M2 | (m1)'s A at t0 against the SL closed form | max nodal error / max A ≤ 2e-3 | 5.61e-4 |
+| M2 | (m1)'s A at t0 against the SL closed form | max nodal error / max A ≤ 2e-3 | 7.14e-4 (one direction: 5.61e-4) |
 | M3 | (m1)'s λ and back-EMF against the closed form (EMF from index 2) | ≤ 2e-3; ≤ 5e-3 | 3.65e-4; 1.06e-3 (peak 3.206 V) |
-| M4 | (m2)'s current against (V/R)(1 − e^(−t/τ)), L from the static sweep at 1 A | ≤ 1e-4 of V/R at 1, 2, 5 τ | 3.84e-6, 2.82e-7, 1.55e-7 (L = 2.13107e-5 H) |
-| M5 | (m3)'s torque at 0° and 15° | ≤ 1e-8 of the peak | 1.3e-13 |
+| M4 | (m2)'s current against (V/R)(1 − e^(−t/τ)), L from the static sweep at 1 A | ≤ 1e-4 of V/R at 1, 2, 5 τ | 3.84e-6, 2.82e-7, 1.55e-7 (L = 2.13198e-5 H; one direction: 2.13107e-5 H) |
+| M5 | (m3)'s torque at 0° and 15° | ≤ 1e-8 of the peak | 1.4e-13 |
 | M6 | the angles the engine receives; an off-grid speed or angle | bit for bit; `E-DOMAIN` with the nearest allowed value | equal; refused |
 | M7 | the three magnet patterns and the alternating copies | bit for bit | equal |
 | M8 | refusals: unequal sliding radii, a non-air layer at the circle, radii not increasing, N < 12, overlapping sectors, a duplicate region name, a winding on both sides, a voltage winding without R, a magnet without recoil permeability, a static document with `rotor_speed`, `geometry.components` on a machine type, no torque band; a band off the gap rings (the engine's words) | code and path | all 13 |
 | M9 | (m1) at N = 96 twice in one process and once in a fresh process | bit-identical | identical |
+| C1 | (m3)'s torque at 0°, 7.5° and 15°, and its odd symmetry about 7.5° | ≤ 1e-10 of the peak | 8.7e-14; 7.6e-14 |
+| C2 | (m3) at N = 384, 3.75°: torque against the central difference of the co-energy | ≤ 1e-2 | 1e-4 (0.28274 against 0.28272 N m) |
+| C3 | (m3) in one direction against the engine on uniform meshes | SHA-256 of every array identical | identical |
+
+### Mesh convergence of the cogging torque
+
+The cogging example with every division count, angular and radial, multiplied by 1, 2, 4 and 8. The co-energy column is a
+second route through the same fields: the central difference of the co-energy over one pitch (N = 192: 1.875°; N = 384: 0.9375°;
+N = 768: 0.46875°; N = 1536: 0.234375°) each side. It checks the torque formula, not the fields.
+
+| N | Torque at 3.75° | Co-energy difference | From 0.271 |
+|---|---|---|---|
+| 192 (the example) | 0.3223 | 0.3211 | +19 % |
+| 384 | 0.2827 | 0.2827 | +4 % |
+| 768 | 0.2734 | 0.2736 | +0.9 % |
+| 1536 | 0.2717 | 0.2719 | +0.3 % |
+
+The changes are 0.040, 0.009 and 0.002 N m, so the limit is about 0.271 N m; the last digit is an extrapolation. At N = 768
+and 1536 the largest value among the angles tried is also the one at 3.75°. In one direction the peak was 0.730, 0.431 and
+0.327 N m at N = 192, 384 and 768. No outside tool has checked this value.
 
 ## Limitations
 
 - Linear materials only; whole-pitch angles only (no interpolation between pitches); a rotor disk; P1 triangles.
-- The torque carries the engine's mesh-orientation offset (above); no torque value is checked against a closed
-  form here.
+- The peak torque of a slotted machine depends on the mesh ([above](#mesh-convergence-of-the-cogging-torque)); no torque value is
+  checked against a closed form here. With `"one_direction"` diagonals it also carries the mesh-orientation offset.
 - A solid conductor's eddy-current density is not a result array (the engine returns its loss).

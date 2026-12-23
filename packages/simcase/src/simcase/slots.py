@@ -345,6 +345,8 @@ def _geometry_machine() -> list[dict]:
     return [_obj(m, required=True), _leaf(f"{m}.version", "enum", values=[1], required=True),
             _leaf(f"{m}.length_unit", "length_unit", required=True),
             _q(f"{m}.angular_divisions", "layer_division_count", ("BC",), required=True),
+            _leaf(f"{m}.cell_diagonals", "enum", values=["alternating", "one_direction"], default="alternating",
+                  default_reason="a mesh cut in one direction only gives a symmetric machine a false torque"),
             _q(f"{m}.axial_length", "length", required=True),
             _obj(f"{m}.rotor", required=True), *_machine_layers(f"{m}.rotor"),
             _obj(f"{m}.stator", required=True), _leaf(f"{m}.stator.inner_radius", "shape", required=True),
