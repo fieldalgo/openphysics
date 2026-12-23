@@ -53,9 +53,10 @@ SPLITS = ("none", "volumetric-deviatoric", "spectral")
 RESOLUTION_LIMIT = 0.5
 #: KKT residual (in units of damage) the damage subproblem must reach
 KKT_TOLERANCE = 1e-10
-#: the active-set test leaves a node free while its unconstrained update is within this band of a bound: when psi+
-#: returns to an earlier maximum (a held, reloaded or reversed load) d sits on its lower bound with a gradient at
-#: rounding level, and an exact comparison flips from sweep to sweep. Far below KKT_TOLERANCE, which still checks
+#: the active-set test changes a node's state (on a bound or free) only when its unconstrained update moves past
+#: this band (hysteresis): when psi+ returns to an earlier maximum (a held, reloaded or reversed load) d sits on its
+#: lower bound with a gradient at rounding level, and an exact comparison, or a one-sided band, flips nodes from
+#: sweep to sweep (a bound node with a multiplier smaller than the band). Far below KKT_TOLERANCE, which still checks
 ACTIVE_SET_BAND = 1e-12
 #: a converged step whose largest displacement exceeds this multiple of the body's size has separated: under a
 #: traction the cracked body carries the load by the residual stiffness k alone (displacements of order 1/k)
@@ -490,11 +491,18 @@ class _Failure(Exception):
 def _active_set(a, b, diag, d, lower, upper, pinned, budget):
     """Primal-dual active-set sweeps; (settled, d, sweeps used). A repeated active set is a cycle (_Failure)."""
     seen, previous = set(), None
+    # hysteresis: a node on a bound leaves it only when its update moves past the band into the interior, and a
+    # free node joins a bound only when its update moves past the band outside; nodes inside the band keep their
+    # state, so neither a gradient at rounding level nor a multiplier smaller than the band flips the set
+    on_lower = ~pinned & (d <= lower)
+    on_upper = ~pinned & ~on_lower & (d >= upper)
     for sweep in range(1, budget + 1):
         g = a @ d - b
         trial = d - g / diag
-        at_lower = ~pinned & (trial < lower - ACTIVE_SET_BAND)
-        at_upper = ~pinned & (trial > upper + ACTIVE_SET_BAND)
+        at_lower = ~pinned & np.where(on_lower, trial <= lower + ACTIVE_SET_BAND, trial < lower - ACTIVE_SET_BAND)
+        at_upper = ~pinned & ~at_lower & np.where(on_upper, trial >= upper - ACTIVE_SET_BAND,
+                                                  trial > upper + ACTIVE_SET_BAND)
+        on_lower, on_upper = at_lower, at_upper
         key = (at_lower.tobytes(), at_upper.tobytes())
         if key == previous:
             return True, d, sweep
