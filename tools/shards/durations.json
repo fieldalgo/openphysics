@@ -1482,6 +1482,19 @@
     "tests/galerkin/test_hyperelastic_svk3d.py": 2.0,
     "tests/galerkin/test_fsi3d_plate.py": 1066.0,
     "tests/galerkin/test_fsi3d_edges.py": 9.0,
-    "tests/simcase/test_richards2d.py": 16.3
+    "tests/simcase/test_richards2d.py": 16.3,
+    "tests/galerkin/test_reference_richards_celia1990.py": 5.0,
+    "tests/galerkin/test_richards.py": 47.0,
+    "tests/galerkin/test_richards_air_entry.py": 42.0,
+    "tests/galerkin/test_richards_amendment2.py": 4.0,
+    "tests/galerkin/test_richards_amendment3.py": 147.4,
+    "tests/galerkin/test_richards_balance_floor.py": 3.0,
+    "tests/galerkin/test_richards_convergence.py": 168.2,
+    "tests/galerkin/test_richards_references.py": 4.0,
+    "tests/simcase/test_electrochemistry_seed_independence.py": 4.0,
+    "tests/simcase/test_electrochemistry_solid_start.py": 3.0,
+    "tests/simcase/test_electrochemistry_start_review.py": 25.4,
+    "tests/simcase/test_electrochemistry_step_halving.py": 69.1,
+    "tests/simcase/test_richards2d_resolution.py": 466.3
   }
 }
