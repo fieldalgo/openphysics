@@ -112,6 +112,8 @@
   등방 Mindlin 판과 적층판, 평면·원통·구면의 등방·적층 쉘
 - [판과 쉘의 이름 붙인 적층, 층 강도, 파손](../packages/simcase/mechanics_laminate.md):
   다섯 기준의 파손 여유 배수, 쉘의 층 강성 저감 스터디
+- [판과 쉘의 고유진동수와 좌굴(`mechanics.plate_modes2d`, `mechanics.plate_buckling2d`, `mechanics.shell_modes3d`, `mechanics.shell_buckling3d`)](../packages/simcase/mechanics_shell_modes.md):
+  가장 낮은 진동수, 또는 완전한 형상이 하중의 몇 배에서 좌굴하는지
 - [2D 다공성 매질(`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`)](../packages/simcase/porous2d.md):
   직사각형 또는 2d 구성 요소에서 정상·과도 다르시 유동과 준정적 Biot 압밀, 시간 표
 - [2D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture2d`)](../packages/simcase/mechanics_phase_field_fracture2d.md):
