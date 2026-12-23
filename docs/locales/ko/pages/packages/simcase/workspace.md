@@ -2471,9 +2471,16 @@ example**에는 가장자리 균열이 있는 강판이 균열 전(하중 계수
 - **경고.** `mesh`의 `W-RESOLUTION`(가장 긴 삼각형 변이 ℓ/2 초과)과 하중 계수의 `W-RESOLUTION`(ℓ/2보다 긴 손상 삼각형)은
   그 행에 보입니다.
 
+등록했으나 미달(2026-12-23): 하중–변위 곡선 위 보이는 걸음의 표시가 슬라이더를 움직일 때 손상 맵과 함께 움직임(브라우저
+검사), 그리고 그 x가 남긴 걸음마다 곡선의 x와 같음(화면의 하중 경로 축과 함께). 화면은 이력의 표시를 보이는 순간의 시간에
+두는데, 하중 경로에는 시간이 없으므로 곡선에 표시가 그려지지 않습니다. 기록은 남긴 걸음마다 표시의 x를 주고
+(`history.x.at`, 곡선과 대조해 검사), 다음 조치는 그것을 읽도록 화면을 바꾸는 것입니다. 브라우저 검사는 표시에 대해 NOT MET을
+출력하고 나머지를 검사합니다.
+
 검사: `tests/simcase/test_studio_physics2d_fracture.py`(경로를 `simcase.run`과 비교, 남긴 걸음마다 기록을 결과와 비교,
 곡선, 남긴 걸음, 기록 크기와 한도, 거부와 경고, 멈춘 경로, 취소), `tests/simcase/test_phase_field_fracture2d_exports.py`,
-`studio_physics2d_fracture.cjs`(설정 함수, 남긴 목록, 문구, 세션).
+`studio_physics2d_fracture.cjs`(설정 함수, 남긴 목록, 문구, 세션), `tools/studio_browser/physics2d_fracture_browser.mjs`
+(1440, 1280, 390 픽셀 폭의 로컬 브라우저 검사).
 
 ## 3D 골조
 
