@@ -849,3 +849,9 @@ def test_g5_the_patch_warning_marks_only_the_sphere_the_engine_names():
     kind.engine_warnings(doc, [_engine_warning(engine.ContactResolutionWarning, words)], tags, engine)
     got = [(d.code, d.path) for d in doc.diagnostics if d.code == "W-CONTACT-RESOLUTION"]
     assert got == [("W-CONTACT-RESOLUTION", "physics.indent.contact.far.rigid_sphere.radius")], got
+
+
+def test_the_kind_takes_its_energy_level_from_the_engine():
+    from galerkin import explicit_dynamics3d as engine
+    from simcase import mechanics_explicit3d
+    assert mechanics_explicit3d.ENERGY_LEVEL is engine.ENERGY_BALANCE_LEVEL
