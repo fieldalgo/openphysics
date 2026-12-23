@@ -103,6 +103,12 @@ Code verification (fast tests):
 V1 applies its load in 8 increments. In a single increment at n = 16 the Newton iteration settles on another
 discrete equilibrium (L2 error 1.84e-5 instead of 7.17e-6); this was found after registration.
 
+Gate A in the test suite evaluates the coupling's force functions on the exact flow, without coupling. A coupled
+version was also run once: a plug of E = 1e10 Pa coupled to the same channel, whose largest u_y error against the
+plug alone under the exact load went from 8.7e-3 to 1.6e-8 with the fix. It is not in the test suite: the enclosed
+channel it needs, with every fluid boundary prescribed, is now refused by the steady solver (an enclosed fluid's
+pressure is only a gauge). The uncoupled plug-load gate A stays.
+
 FSI1 (ρ_s = ρ_f = 1000 kg/m³, ν_s = 0.4, μ_s = 0.5e6 Pa, ν_f = 1e-3 m²/s, mean inflow 0.2 m/s). Reference:
 Turek, Hron, Razzaq, Wobker and Schäfer, LNCSE 73 (2010), Table 2, method 3 at its finest mesh: u_x(A) = 2.2705e-5,
 u_y(A) = 8.2088e-4, drag 14.2943, lift 0.76375.
@@ -247,9 +253,15 @@ nodes:
    an end node of the interface on a boundary with a prescribed velocity, that boundary's share, the integral of
    its discrete traction on the new mesh, is taken out as in the steady coupling, so the reaction that holds a
    moving wall or inflow node does not go to the solid; the inertia, a volume term, stays with the interface. On the
-   plate cavity the force at the plate's two end nodes on the left wall is then within 0.4–0.5 % of minus the integral
-   of the interface traction there (the residual's volume terms; the residual alone was 51 % off), and the force over
-   the other interface nodes equals the flow's own wall force to 1e-11 (`tests/galerkin/test_fsi_transient_inputs.py`).
+   plate cavity the force at the plate's two end nodes on the left wall is then close to minus the integral of the
+   interface traction over the interface edges there, computed from the fluid alone, but not equal to it: the
+   residual's volume terms of the cells there (inertia, convection, div σ_h) remain. The agreement, relative to the
+   largest end-node force, is 0.39 % on the test's mesh and 0.50 % and 0.45 % with its cells halved once and twice.
+   The absolute gap falls with the mesh about as h, as the end-node force does, next to the singular corner where
+   the plate meets the wall, so the relative gap does not fall. The test's bound of 1 % was set after these
+   measurements (post hoc). The earlier definition, the residual alone, also holds the wall's reaction there and is
+   51 % off. The force over the other interface nodes equals the flow's own wall force to 1e-11
+   (`tests/galerkin/test_fsi_transient_inputs.py`).
 4. The solid's new interface displacement closes the loop.
 
 The prediction is d + Δt v in the first step and d + Δt(3vⁿ − vⁿ⁻¹)/2 after, from the solid's velocity.

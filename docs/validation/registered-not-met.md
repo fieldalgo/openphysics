@@ -876,6 +876,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "which do not cancel there"
   - **Next action:** not documented
   - **Impact:** 3D steady fluid–structure interaction: not established: "default 1/volume stiffness: 2.5e-2, **registered, not met**"
+- **Item** ([Validation](../packages/galerkin/fsi3d.md#validation)): nx: 56; before: 0.975; after: 0.984; verdict: **registered, not met** (1.63 %)
+  - **Cause:** "The likely cause of the remaining 1.6 % is the 1D model's end: a roller end is not a symmetry plane for the flow."
+  - **Next action:** not documented
+  - **Impact:** 3D steady fluid–structure interaction: not established: "**registered, not met** (1.63 %)"
+- **Item** ([Validation](../packages/galerkin/fsi3d.md#validation)): nx: 112; before: 0.975; after: 0.983; verdict: **registered, not met** (1.67 %)
+  - **Cause:** "The likely cause of the remaining 1.6 % is the 1D model's end: a roller end is not a symmetry plane for the flow."
+  - **Next action:** not documented
+  - **Impact:** 3D steady fluid–structure interaction: not established: "**registered, not met** (1.67 %)"
 - **Item** ([Validation](../packages/galerkin/fsi3d.md#validation)): Check: S-a, B1: u_x(A), u_y(A), drag, lift against 2D; Registered: each within 1 %; Measured: u_x +0.14 %, u_y −1.84 %, drag −0.007 %, lift −0.11 % (with Tᵀ: +0.46 %, −1.81 %, −0.008 %, −0.12 %); Verdict: u_x, drag, lift met; u_y **registered, not met** (1.84 %; cause: the flow's load on the bar, whose lift is 0.85 % lower on the slab)
   - **Cause:** "The difference is in the flow's load on the bar on the split prisms, a discretization error."
   - **Next action:** not documented
