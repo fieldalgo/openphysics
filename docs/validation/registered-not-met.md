@@ -1795,16 +1795,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The comparison holds the error in space"
   - **Next action:** not documented
   - **Impact:** 3D thermoelectric cooling and generation: not established: "Order in time against the series (U1), 32 cells, gate 0.9"
-### [thin_film.md](../packages/galerkin/thin_film.md)
 
-- **Item** ([Validation](../packages/galerkin/thin_film.md#validation)): - **G11 at squeeze number 1000: registered, not met.** On the registered 64 × 64 uniform cells the damping is 1.06 % (square) and 2.05 % (2:1) low against a bound of 0.5 %; the stiffness meets it. The pressure falls to ambient within two cells of the edge. A graded mesh of the same size, chosen afterwards, meets the bound for both: grade the mesh towards vented edges when the squeeze number is large.
-  - **Cause:** "The pressure falls to ambient within two cells of the edge."
-  - **Next action:** "grade the mesh towards vented edges when the squeeze number is large"
-  - **Impact:** Thin-film flow by the Reynolds equation: not established: "the damping is 1.06 % (square) and 2.05 % (2:1) low against a bound of 0.5 %"
-- **Item** ([Validation](../packages/galerkin/thin_film.md#validation)): - **G9, plates that open and close: registered, not met.** The liquid balance holds to 1e-14 in every step, but with the registered 400 steps the front is more than 2 cells off at 3 of 285 instants and the centre pressure more than 1 % off at 37 of 96, by up to 7.7 %. Backward Euler takes the gap's rate half a step late, which shows when the film has just ruptured and when the plates come to rest. With 800 steps the front meets its bound and the largest pressure error halves: halve the step to check a transient result.
-  - **Cause:** "Backward Euler takes the gap's rate half a step late, which shows when the film has just ruptured and when the plates come to rest."
-  - **Next action:** "halve the step to check a transient result"
-  - **Impact:** Thin-film flow by the Reynolds equation: not established: "with the registered 400 steps the front is more than 2 cells off at 3 of 285 instants and the centre pressure more than 1 % off at 37 of 96"
 ### [thermoviscous_acoustics.md](../packages/galerkin/thermoviscous_acoustics.md)
 
 - **Item** ([Validation](../packages/galerkin/thermoviscous_acoustics.md#validation)): Test: G1, G2 characteristic impedance at a/δ_v = 3; Threshold: 2e-3; Measured: **registered, not met**: 4.4e-3 (slit), 5.4e-3 (tube)
@@ -1815,6 +1806,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Both come from the coarse registered mesh, four elements across the duct."
   - **Next action:** "register both again with eight elements across the duct"
   - **Impact:** Thermoviscous acoustics, planar and axisymmetric: not established: "G4 the same, tube: K"
+
+### [thin_film.md](../packages/galerkin/thin_film.md)
+
+- **Item** ([Validation](../packages/galerkin/thin_film.md#validation)): - **G11 at squeeze number 1000: registered, not met.** On the registered 64 × 64 uniform cells the damping is 1.06 % (square) and 2.05 % (2:1) low against a bound of 0.5 %; the stiffness meets it. The pressure falls to ambient within two cells of the edge. A graded mesh of the same size, chosen afterwards, meets the bound for both: grade the mesh towards vented edges when the squeeze number is large.
+  - **Cause:** "The pressure falls to ambient within two cells of the edge."
+  - **Next action:** "grade the mesh towards vented edges when the squeeze number is large"
+  - **Impact:** Thin-film flow by the Reynolds equation: not established: "the damping is 1.06 % (square) and 2.05 % (2:1) low against a bound of 0.5 %"
+- **Item** ([Validation](../packages/galerkin/thin_film.md#validation)): - **G9, plates that open and close: registered, not met.** The liquid balance holds to 1e-14 in every step, but with the registered 400 steps the front is more than 2 cells off at 3 of 285 instants and the centre pressure more than 1 % off at 37 of 96, by up to 7.7 %. Backward Euler takes the gap's rate half a step late, which shows when the film has just ruptured and when the plates come to rest. With 800 steps the front meets its bound and the largest pressure error halves: halve the step to check a transient result.
+  - **Cause:** "Backward Euler takes the gap's rate half a step late, which shows when the film has just ruptured and when the plates come to rest."
+  - **Next action:** "halve the step to check a transient result"
+  - **Impact:** Thin-film flow by the Reynolds equation: not established: "with the registered 400 steps the front is more than 2 cells off at 3 of 285 instants and the centre pressure more than 1 % off at 37 of 96"
 
 ### [threads.md](../packages/galerkin/threads.md)
 
@@ -2348,7 +2350,6 @@ workflow and fails when this page and the documentation disagree in either direc
 - **Item** ([Validation (2026-12-22)](../packages/simcase/thermal_phase_change2d.md#validation-2026-12-22)): Check: D8 mushy strip in 200 steps; Gate: runs; Measured: does not converge: the step ending at 1980 s reaches 50 Newton iterations; **registered, not met**
   - **Cause:** "a nearly uniform strip that crosses the melting range all at once"
   - **Next action:** not documented
-  - **Impact:** Phase change on a rectangle (`thermal.phase_change2d`): not established: "D8 mushy strip in 200 steps"
   - **Impact:** Phase change (`thermal.phase_change2d`): not established: "D8 mushy strip in 200 steps"
 
 ### [thermal_steady3d.md](../packages/simcase/thermal_steady3d.md)

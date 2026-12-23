@@ -11,7 +11,7 @@ from physmat import units
 
 TEXTS = [("10 kN", "force"), ("-5 kN/m", "line_force_density"), ("300 mm", "height"), ("0 kN", "force"),
          ("210 GPa", "youngs_modulus"), ("25 degC", "temperature"), ("1e-3 m", "length")]
-REFUSED = [("10 m", "force"), ("x", "force"), ("-5 mm", "height"), ("5", "force"), ("1e999 N", "force"), ("2 MPa", "pressure")]
+REFUSED = [("10 m", "force"), ("x", "force"), ("-5 mm", "height"), ("5", "force"), ("1e999 N", "force"), ("2 GPa", "pressure")]
 
 
 def fresh(text, quantity, path):

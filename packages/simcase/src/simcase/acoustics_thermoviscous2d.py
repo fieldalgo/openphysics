@@ -629,7 +629,7 @@ def summary_text(doc) -> str:
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
 KIND = register(PhysicsKind(
-    name=KIND_NAME, types=frozenset({PHYSICS}), precedence=79,
+    name=KIND_NAME, types=frozenset({PHYSICS}), precedence=90,
     validate=validate, run=run, summary=summary_text, result_types=(ThermoviscousRunResult,), fresh_output=True,
     stage_refusal="{stage} is not a thermoviscous acoustics stage; use run(document) for acoustics.thermoviscous2d",
     slots=thermoviscous_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03))
