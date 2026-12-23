@@ -701,11 +701,12 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
     sizes, accepted, rejected = [], 0, 0
     t = float(times[0])
     h = (times[1] - times[0]) * (1e-6 if time_stepping == "adaptive" else 1.0)
-    span = float(times[-1] - times[0])
     for target in times[1:]:
-        # the end test is relative to the times' magnitude and span: target * (1 - 1e-14) is above a negative
-        # target, so the loop never ended for times below 0 (independent review, 2026-12-23)
-        while target - t > 1e-14 * max(abs(target), span):
+        # an interval ends within 4 ulp of its output time. The test was once target * (1 - 1e-14), which is above a
+        # negative target (the loop never ended for times below 0; independent review), then 1e-14 of the run's
+        # span, which skipped a short interval in a long run (time = [0, 1e-3, 1, 1e12]: the first interval was
+        # never stepped; review, 2026-12-23)
+        while target - t > 4 * np.spacing(max(abs(target), abs(t))):
             if time_stepping == "fixed":
                 h_step = target - t
             else:
@@ -717,7 +718,7 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
                     raise
                 rejected += 1
                 h = h_step / 2
-                if h < 1e-14 * max(abs(target), 1.0):
+                if h < 4 * np.spacing(max(abs(target), abs(t))):
                     raise
                 continue
             if time_stepping == "adaptive":
@@ -729,14 +730,16 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
                 if err > 1.0:
                     rejected += 1
                     h = h_step * factor
-                    if h < 1e-14 * max(abs(target), 1.0):
+                    if h < 4 * np.spacing(max(abs(target), abs(t))):
                         raise SpeciesTransportConvergenceError("the step size fell below its floor", [err])
                     continue
                 clipped = h_step < h
                 h = max(h, h_step * factor) if clipped else h_step * factor
             accepted += 1
             sizes.append(h_step)
-            t += h_step
+            # a step to the output time lands on it: t + (target - t) can miss it by one ulp, and the loop would then
+            # take a micro-step
+            t = float(target) if h_step == target - t else t + h_step
             c = c_new
             totals = info["balance"] if totals is None else add_balance(totals, info["balance"])
             last = info

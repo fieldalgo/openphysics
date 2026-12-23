@@ -349,3 +349,20 @@ def test_tr_bdf2_with_supg_keeps_order_two_for_a_strongly_varying_velocity():
     d = [np.max(np.abs(finals[i] - finals[i + 1])) for i in range(3)]
     orders = [np.log2(d[0] / d[1]), np.log2(d[1] / d[2])]
     assert min(orders) >= 1.8, orders
+
+
+# ---- review, 2026-12-23: a short first interval in a long run -------------------------------------------------------
+
+@pytest.mark.parametrize("stepping", ["fixed", "adaptive"])
+def test_a_short_first_output_interval_is_not_skipped(stepping):
+    """time = [0, 1e-3, 1, 1e12]: the loop ended an interval when what was left fell below 1e-14 of the run's span
+    (1e-2 s here), so the first interval was never stepped. Now the end test is 4 ulp of the times, and a step that
+    reaches its output time lands on it exactly."""
+    result = st.solve_species_transport(strip(0.01, 0.002, 4, 1), species=species("A"),
+                                        reactions=[st.MassActionReaction(stoichiometry={"A": -1},
+                                                                         forward_rate_constant=1.0)],
+                                        initial_concentration={"A": 1.0}, time=[0.0, 1e-3, 1.0, 1e12],
+                                        time_stepping=stepping)
+    c = [s.concentration["A"].mean() for s in result.states]
+    assert c[1] == pytest.approx(np.exp(-1e-3), rel=1e-6) and c[1] != c[0]
+    assert c[2] == pytest.approx(np.exp(-1.0), rel=0.1 if stepping == "fixed" else 1e-4)    # one step, or adaptive
