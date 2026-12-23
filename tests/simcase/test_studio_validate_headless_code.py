@@ -19,8 +19,6 @@ HEADLESS = {"thermal_slab": "thermal.steady2d", "transient_thermal_regions": "th
             "thermoelastic_bar": "mechanics.thermoelastic2d",
             "response_spectrum_cantilever": "mechanics.response_spectrum3d",
             "random_vibration_cantilever": "mechanics.random_vibration3d",
-            "thermoelectric_generator_leg": "thermoelectric.steady3d",
-            "thermoelectric_pulse_cooling": "thermoelectric.transient3d",
             "phase_field_edge_crack": "mechanics.phase_field_fracture2d",
             "fsi_flap_steady": "fsi.steady2d",
             "prestressed_modes_tension_bar": "mechanics.prestressed_modes3d",

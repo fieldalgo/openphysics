@@ -59,6 +59,7 @@ import {importStepFile,exportStepFile} from './workspace-cad-import.mjs';
 import {contactSavePrompt} from './workspace-cad-contacts.mjs';
 import * as cadFeatureOps from './workspace-cad-features.mjs';
 import {cadRefusal,korean} from './workspace-cad-ko.mjs';
+import {thermoOf,thermoLine,put} from './workspace-model3d-thermoelectric.mjs';
 import {createCadTasks} from './workspace-cad-task.mjs';
 import {BLANK3D,blankDocument} from './workspace-sketch-solid.mjs';
 import {CARD3D,CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,fileHeading,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
@@ -78,7 +79,7 @@ if('scrollRestoration' in history)history.scrollRestoration='manual';
 // U6: a tab opened at /workspace?card=<3D card>&fresh=1 (Open in a new tab): it starts with that card,
 // offers no browser recovery and writes none, so the recovery of the tab it came from stays as it is.
 const cadLanguage=installCadLanguage($('cad-language'));
-$('cad-language').addEventListener('change',()=>{if(m3View.active()&&isCadDocument(m3View.document()))render();});
+$('cad-language').addEventListener('change',()=>{if(m3View.active()&&(isCadDocument(m3View.document())||thermoOf(m3View.document())))render();});
 const FRESH_CARD=freshCard(location.search);
 const ui={page:'Applications',selection:'Geometry',view:'Perspective',body:'Core',shape:0,snap:5,reference:null};const state={height:220,width:500,wavelength:1550,coreMesh:30,modeCount:DEFAULT_MODE_COUNT,groupIndex:false,openBoundary:null,searchTarget:null,shapes:[{name:'Core',type:'rect',material:'Silicon',x:-250,y:0,w:500,h:220}],thermal:validateThermal(DEFAULT_THERMAL),joule:validateJoule(DEFAULT_JOULE),voltage:1,heat:true,structure:true,optics:true};const setup={materials:{Core:'Silicon',Oxide:'Silica',Heater:''},cooling:'',temperature:293.15,fixed:'',terminal:''};const pick={mode:'Bodies',boundary:null};const names=['Geometry','Materials','Electric currents','Heat transfer','Solid mechanics','Optical modes','Couplings','Mesh','Study'];
 // round 29 (L1): the count the slab shortcut replaced (shortcutModesMemory, workspace-closed-target.mjs)
@@ -737,8 +738,8 @@ function refreshInputIssues(){
  }
  for(const id of ['save-project','save-draft','save-session','open-session','restore-draft','menu-open','menu-save','menu-save-as','menu-export-session'])$(id).disabled=numericDrafts.invalid||m3View.drafts()>0||((multiView.active()||m3View.active())&&id==='save-draft');
  $('run-optical').disabled=solverBusy||!!pendingJob||!!opticalBlock()||!!retentionBlock()||numericDrafts.invalid;refreshRunOptions();
- if(m3View.active())$('status').textContent=m3View.blockText()||'3D steady heat · Mesh 1 and Run';
- else if(!applicationChosen()&&!numericDrafts.invalid)$('status').textContent='Choose a model to start';
+ if(m3View.active()){const line=thermoOf(m3View.document())&&!m3View.blockText()?thermoLine('status'):null;put($('status'),line?.en??(m3View.blockText()||'3D steady heat · Mesh 1 and Run'),line?.ko??null);}
+ else if($('status').removeAttribute('data-cad-ko'),!applicationChosen()&&!numericDrafts.invalid)$('status').textContent='Choose a model to start';
  else $('status').textContent=opticalHold()||opticalReadyStatus(opticalFreshness(current(),runs,viewedRun(),state.modeCount,state.groupIndex,pmlNow(),closedTargetNow()));
  refreshSequenceHeading();refreshPersistence();jouleView.refreshControls();
  // the Study panel's next-run line follows every accepted edit (a numeric edit does not redraw the panel)

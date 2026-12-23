@@ -89,8 +89,6 @@ STUDIO_NAMED_NOT_RUN = {
     "mechanics.cohesive2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "em.electrostatic_actuation2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.topology2d": "server.py refuses it as a headless kind (Python and the CLI only)",
-    "thermoelectric.steady3d": "server.py refuses it as a headless kind (Python and the CLI only)",
-    "thermoelectric.transient3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.phase_change2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "species.transport2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "flow.thin_film2d": "server.py refuses it as a headless kind (Python and the CLI only)",

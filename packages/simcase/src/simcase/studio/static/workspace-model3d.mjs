@@ -17,6 +17,7 @@ import {STRESS,STRESS_RECORD,stressRows,isStress} from './workspace-model3d-stre
 import {ELASTIC_RECORD,solidRows,solidOf,STRINGS as SOLID_WORDS} from './workspace-model3d-structure.mjs';   // E1, M1
 import {MODES_RECORD} from './workspace-model3d-modes.mjs';   // M1
 import {NONLINEAR_RECORDS,nonlinearRows,nonlinearOf,isNonlinearRecord,runWords as nonlinearRunWords,stoppedOf,stoppedText} from './workspace-model3d-nonlinear.mjs';   // N1
+import {THERMO_RECORDS,thermoOf,isThermoRecord,thermoRows,thermoStudyRow,runWords as thermoRunWords} from './workspace-model3d-thermoelectric.mjs';
 import {WAVE_RECORDS,waveRows,waveOf,isWaveRecord,runWords as waveRunWords} from './workspace-model3d-wave.mjs';   // W1
 import {EXPLICIT_RECORD,explicitRows,explicitOf,isExplicitRecord,runWords as explicitRunWords,costText as explicitCostText,studyRowOf as explicitStudyRow} from './workspace-model3d-explicit.mjs';   // X1
 import {TRANSIENT,transientRows,studyRow,windowNote,isTransient} from './workspace-model3d-transient.mjs';   // T1 (H1)
@@ -346,18 +347,19 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[],checkin
  rows.push({key:'materials',label:'Materials',level:2,note:Object.keys(doc.materials||{}).join(' · '),problem:false});
  const size=doc.mesh?.element_size,sizeText=size===undefined?'':`size ${shownText(size)}`;
  const est=!refused&&check?.mesh?.ok&&words?words.estimateText(check.mesh.estimate):'';
- if(!solidOf(doc)&&!nonlinearOf(doc)&&!waveOf(doc)&&!explicitOf(doc))rows.push(...heatRows(doc,check,refused,checking));
+ if(!solidOf(doc)&&!nonlinearOf(doc)&&!waveOf(doc)&&!explicitOf(doc)&&!thermoOf(doc))rows.push(...heatRows(doc,check,refused,checking));
  rows.push(...solidRows(doc,check));             // E1, M1: Structure or Natural frequencies, in place of heat
  rows.push(...nonlinearRows(doc,check,runs[keptRunFor(doc,runs)]??null));   // N1: Contact, Plasticity or Large deformation; the kept run's warnings
  rows.push(...waveRows(doc,check));              // W1: Driven guide, Induction heating, Acoustic pressure or modes
  rows.push(...explicitRows(doc,check,runs[keptRunFor(doc,runs)]??null));   // X1: explicit dynamics; the kept run's warnings
+ rows.push(...thermoRows(doc,refused||meshRefusal(check)?null:check,failure));   // thermoelectric devices, in place of heat
  rows.push(...jouleRows(doc,check,failure));     // J1: Electric currents and Multiphysics
  rows.push(...stressRows(doc,check,failure));    // S1: Solid mechanics and Multiphysics
  rows.push({key:'mesh',label:'Mesh 1',level:2,note:meshOff?(meshOff.code==='E-MESH-ESTIMATE'&&!meshOff.covered_strips?'too fine':'refused'):[sizeText,est].filter(Boolean).join(' · '),
   problem:!!meshOff&&(meshOff.feature_index===null||meshOff.feature_index===undefined)});
- const study=explicitOf(doc)?explicitStudyRow(doc):studyRow(doc);rows.push({key:'study',label:study.label,level:2,note:study.note,problem:false});   // T1: Steady or Time dependent
+ const study=explicitOf(doc)?explicitStudyRow(doc):thermoOf(doc)?thermoStudyRow(doc):studyRow(doc);rows.push({key:'study',level:2,problem:false,...study});   // T1: Steady or Time dependent
  rows.push({key:'results',label:'Results',level:2,note:runs.length?`${runs.length} ${runs.length===1?'run':'runs'}`:'no run yet',problem:false});
- runs.forEach((r,i)=>rows.push({key:`run:${i+1}`,label:isExplicitRecord(r)?`Run ${i+1} · ${explicitRunWords(r)}`:isWaveRecord(r)?`Run ${i+1} · ${waveRunWords(r)}`:isNonlinearRecord(r)?(stoppedOf(r)?`Run ${i+1} · ${stoppedText(stoppedOf(r))}`:`Run ${i+1} · ${nonlinearRunWords(r)}`):r?.result===STRESS_RECORD||r?.result===ELASTIC_RECORD?`Run ${i+1} · Displacement (deformed) · von Mises stress`:r?.result===MODES_RECORD?`Run ${i+1} · ${SOLID_WORDS.en.run_modes}`:`Run ${i+1} · Temperature (surfaces)`,level:3,note:'',problem:false}));   // S1: a stress run's row
+ runs.forEach((r,i)=>rows.push({key:`run:${i+1}`,...(isThermoRecord(r)?{labelKo:`해석 ${i+1} · ${thermoRunWords(r).ko}`}:{}),label:isThermoRecord(r)?`Run ${i+1} · ${thermoRunWords(r).en}`:isExplicitRecord(r)?`Run ${i+1} · ${explicitRunWords(r)}`:isWaveRecord(r)?`Run ${i+1} · ${waveRunWords(r)}`:isNonlinearRecord(r)?(stoppedOf(r)?`Run ${i+1} · ${stoppedText(stoppedOf(r))}`:`Run ${i+1} · ${nonlinearRunWords(r)}`):r?.result===STRESS_RECORD||r?.result===ELASTIC_RECORD?`Run ${i+1} · Displacement (deformed) · von Mises stress`:r?.result===MODES_RECORD?`Run ${i+1} · ${SOLID_WORDS.en.run_modes}`:`Run ${i+1} · Temperature (surfaces)`,level:3,note:'',problem:false}));   // S1: a stress run's row
  return rows;
 }
 
@@ -788,7 +790,7 @@ export function runReason({drafts=0,refused=null,check=null,running=false,doc=nu
 /** The index of the latest kept run whose document equals doc (key order aside), or -1. */
 export function keptRunFor(doc,records){
  const text=canonicalJson(doc);
- for(let i=records.length-1;i>=0;i--)if([RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD,ELASTIC_RECORD,MODES_RECORD,...NONLINEAR_RECORDS,...WAVE_RECORDS,EXPLICIT_RECORD].includes(records[i].result)&&canonicalJson(records[i].document)===text)return i;
+ for(let i=records.length-1;i>=0;i--)if([RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD,ELASTIC_RECORD,MODES_RECORD,...NONLINEAR_RECORDS,...WAVE_RECORDS,EXPLICIT_RECORD,...THERMO_RECORDS].includes(records[i].result)&&canonicalJson(records[i].document)===text)return i;
  return -1;
 }
 export const noNeedText=i=>`No need to run: Run ${i+1} already has these results.`;
