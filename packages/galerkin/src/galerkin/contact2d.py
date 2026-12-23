@@ -901,12 +901,30 @@ def _friction_history(pairs, keep, history):
 
 # ----------------------------------------------------------------------------- dual multipliers
 
+def _dual_coefficients(pr):
+    """Per slave edge, the matrix A of the dual test functions psi = A N on the part of the edge that the
+    master covers: A = D M^-1 with D = diag(int_cov N_a ds) and M = int_cov N N^T ds, so that
+    int_cov psi_a N_b ds = delta_ab int_cov N_a ds. On a fully covered edge A = [[2, -1], [-1, 2]]
+    (psi_a = 2 N_a - N_b). On a partly covered edge the full-edge functions would give the far node a
+    negative weight (1.5 s^2 - s on a share s < 2/3), so that an open gap counted as closed."""
+    M, Dv = {}, {}
+    for e, m, s0, s1, sc, sd, gc, gd in pr["pieces"]:
+        q = s0 + (s1 - s0) * _GAUSS[0]
+        w = (s1 - s0) * _GAUSS[1]
+        ns = np.column_stack([1 - q / pr["_length"][e], q / pr["_length"][e]])
+        M[e] = M.get(e, 0.0) + (ns * w[:, None]).T @ ns
+        Dv[e] = Dv.get(e, 0.0) + w @ ns
+    return {e: Dv[e][:, None] * np.linalg.inv(M[e]) for e in M}
+
+
 def _assemble_dual(pr, offsets, size):
-    """Normal and tangential mortar data of one pair with dual test functions psi_a = 2 N_a - N_b.
+    """Normal and tangential mortar data of one pair with dual test functions psi = A N built on the
+    covered part of each slave edge (_dual_coefficients; psi_a = 2 N_a - N_b on a fully covered edge).
 
     Returns (g0, B_N, B_T, T0) with the rows of _assemble_pair (its node order); the nodal
     weights int N_j ds and the row selection stay those of the standard assembly.
     """
+    coefficients = _dual_coefficients(pr)
     edges, normals = pr["edges"], pr["normals"]
     row = {int(v): r for r, v in enumerate(pr["nodes"])}
     g0, t0 = np.zeros(len(row)), np.zeros(len(row))
@@ -922,7 +940,7 @@ def _assemble_dual(pr, offsets, size):
         w = (s1 - s0) * _GAUSS[1]
         length = pr["_length"][e]
         ns = np.column_stack([1 - q / length, q / length])
-        psi = np.column_stack([2 * ns[:, 0] - ns[:, 1], 2 * ns[:, 1] - ns[:, 0]])
+        psi = ns @ coefficients[e].T
         r = (q - sc) / (sd - sc)
         nm = np.column_stack([1 - r, r])
         gap = gc + r * (gd - gc)

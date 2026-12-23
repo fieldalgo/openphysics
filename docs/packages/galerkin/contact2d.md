@@ -404,6 +404,15 @@ nodal normal and Coulomb conditions are the consistent nodal form of the
 continuous ones (Wohlmuth; Hüeber and Wohlmuth; Hüeber, Stadler and Wohlmuth).
 Because ψ₁ + ψ₂ = 1, a constant pressure is still reproduced exactly.
 
+On a slave edge that the master covers only in part, the test functions are built
+on the covered part instead: ψ = A N with A = D M⁻¹, D = diag(∫_cov N_a ds) and
+M = ∫_cov N Nᵀ ds, so that `∫_cov ψ_a N_b ds = δ_ab ∫_cov N_b ds` (Popp, Gee and
+Wall; Wohlmuth). On a fully covered edge this is the formula above. With the
+whole-edge functions on a partly covered edge, the far node's weight is
+1.5 s² − s < 0 for a covered share s < 2/3: an open gap then counted as closed, and
+a cylinder whose polyline ended inside a slave edge gave several times the force,
+with extra active nodes.
+
 Everything else is unchanged:
 
 - the pieces and their exact integration;
@@ -420,8 +429,6 @@ the choice. For frictionless contact with dual multipliers, pass
 - The dual basis is not modified at the ends of a contact boundary, at corner
   points or at nodes with prescribed displacements. There ψ keeps the element
   formula above.
-- On a slave edge that the master covers only in part, biorthogonality holds on
-  the whole edge, not on the covered part.
 - The nodal multipliers are the results. Between nodes, the dual sum Σ λ_j ψ_j can
   be negative even when every λ_j is positive. The error measures below use the P1
   interpolant of the nodal multipliers.
