@@ -228,9 +228,9 @@ the gates compare the iterative solve with the direct solve on the same mesh.
 
 ## Moving conductors
 
-**A moving conductor with μr ≠ 1 has not been validated**: TEAM problem 9b was not reconstructed, and a rotating
-permeable sphere against its closed form missed its criterion by 21–25 % in the loss because of the walls of its box
-(see below).
+**A moving conductor with μr ≠ 1 is checked against one closed form only**: a rotating permeable sphere inside a
+concentric spherical wall, whose loss and in-phase moment agree to 2.1 % at μr up to 50 (its quadrature moment at
+μr = 50 does not meet its criterion); TEAM problem 9b was not reconstructed (see below).
 
 `motion=[Translation(regions, velocity)]` or `[Rotation(regions, axis_point, axis_direction, angular_velocity)]`
 (`galerkin._eddy3d_motion`) moves conducting regions through the mesh: the sources (coils, wall fields) are at rest,
@@ -306,7 +306,9 @@ sheet). One thread, Haswell kernel; the finest mesh of each series the largest u
 | Sphere, a/δ = 2 (Pe 0.66–0.95): loss | finest ≤ 3e-2 | +7.0, +6.0, +5.3 % | **not met** |
 | TEAM 9b: \|V(v)\|/\|V(0)\| and the phase change | ≤ 5e-2, ≤ 3° | μr = 1: 0.90 … 0.21 against 1.10 … 10.45; μr = 50 (5, 10, 20 m/s): 0.66, 0.44, 0.20 against 1.37, 1.86, 3.38 | **not met** |
 | Péclet above 1 | refused unless accepted; warned when accepted | as stated | met |
-| Rotating permeable sphere, μr = 10, 50, a/δ = 0.5 (a third amendment, before its runs): loss; in-phase moment | finest ≤ 3e-2, order ≥ 0.8 | loss −20.7, −25.0 %; moment −11.4, −13.9 %; orders 0.14–0.32 | **not met** |
+| Rotating permeable sphere in a cubic box (±2a), μr = 10, 50, a/δ = 0.5 (a third amendment, before its runs): loss; in-phase moment | finest ≤ 3e-2, order ≥ 0.8 | loss −20.7, −25.0 %; moment −11.4, −13.9 %; orders 0.14–0.32 | **not met** |
+| The same sphere inside a concentric spherical wall at 3a against the exact bounded solution (a fourth amendment, before its runs), μr = 1, 10, 50: loss; in-phase moment | finest ≤ 3e-2, order ≥ 0.8 | +0.17, −1.65, −2.08 %; −1.97, −1.28, −1.49 %; orders 1.71–1.95 | met |
+| The same, quadrature moment (0.3 % of the in-phase one at μr = 50) | finest ≤ 3e-2, order ≥ 0.8 | −0.60, −2.73, −4.70 %; orders at μr 10: 2.98, 0.79; at μr 50: 7.5, −3.45 | μr = 1 met; **μr = 10, 50 not met** |
 
 - **The plate at speed misses by far.** Moving the outer walls from 4h to 6h changed the drag at 1.9 w by −12 % and
   lift/drag by +17 % (at 0.03 w: +1.2 % and +5.4 %); at 6h the drag is still 21 % above the exact slab. Both the
@@ -332,7 +334,13 @@ sheet). One thread, Haswell kernel; the finest mesh of each series the largest u
   quadrature moment to 0.65 %, so the frame mapping holds. With μr = 50 the moment is about 55 times larger and the
   box's flux walls, 2a from the sphere's centre, image it: after the runs (not judged), on one mesh, the loss error was
   −25.7, −11.1 and −6.9 % with the box at 2a, 3a and 4a, and the moment's −14.5, −6.4 and −4.2 %. A permeable body
-  needs its outer walls farther than a non-magnetic one.
+  needs its outer walls farther than a non-magnetic one. With the walls inside the reference instead (a concentric
+  spherical wall at 3a and the exact solution of that bounded problem, l = 1 with one more coefficient; checked by a
+  numerical integration of the radial equation to 1.7e-13 and against the open-space form as the wall recedes), only
+  the mesh is measured: the loss and the in-phase moment converge at second order (1.7–2.0) for μr = 1, 10 and 50.
+  A moving body with μr ≠ 1 warns when its walls are close (χ(ρ/d)² > 0.03, χ = (μr − 1)/(μr + 2), ρ its radius, d the
+  distance to the nearest wall; `motion_info["wall_image"]`); the estimate gives 0.24, 0.10, 0.06 for the box at 2a,
+  3a, 4a, against loss errors of 0.26, 0.11, 0.07.
 - Fault injections: a flipped motional matrix, φ dropped and the wall rows of φ dropped are caught (by the plate at
   speed, the sphere and the strip); the rotation velocity taken at the centroid in C alone is not caught by the power
   identity, which holds whatever C is, and moves the sphere's loss by only 0.2 points.
@@ -379,8 +387,9 @@ predicted from the earlier records at 24 to 55 GB and was not attempted.
 
 ## Limits
 
-- **A moving conductor with μr ≠ 1 has not been validated**: TEAM problem 9b was not reconstructed and the rotating
-  permeable sphere missed its criterion because of its box's walls ([moving conductors](#moving-conductors)).
+- **A moving conductor with μr ≠ 1 is checked against one closed form only** (a rotating permeable sphere inside a
+  spherical wall; its quadrature moment misses at μr = 10, 50); TEAM problem 9b was not reconstructed
+  ([moving conductors](#moving-conductors)).
 - **E2 at a/delta = 3 misses its registered order bound** (orders ≥ 1.5; measured X 1.20–1.36, last
   R pair 0.40) while meeting its error and extrapolation bounds. Diagnosis made after the results:
   R levels off near 3e-4 because the cross-section is a polygon, not the 3D formulation — the 2D
