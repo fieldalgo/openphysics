@@ -43,7 +43,7 @@ x_new = clip(x (max(−dC/dx, 0) / (lambda dV/dx))^(1/2), x − m, x + m)을 [0,
 0.2), lambda는 걸러진 체적이 목표와 반올림 수준까지 같도록 이분법으로 찾습니다. 한 갱신의 최대 설계 변화가
 `relative_tolerance`(기본 1e-2) 이하가 되거나 `iteration_limit`(기본 200)번 갱신하면 멈추고, `reason`이 어느 쪽인지
 알려 줍니다. 갱신마다 희소 직접 풀이 한 번(자유 변위에 SciPy SuperLU)과 이분법이 돌며, 무작위 요소가 없어 두
-실행 결과가 비트 단위로 같습니다.
+실행 결과가 비트 단위로 같습니다. `move_limit`가 `relative_tolerance` 이하이면 거부합니다. 모든 갱신이 수렴으로 읽히기 때문입니다.
 
 **다른 최적화기와 함께.** `evaluate_compliance(..., design_density=x, filter_radius=...)`는 설계 하나의 순응도,
 필터를 거친 dC/dx(`compliance_sensitivity_per_depth`, J/m), 걸러진 밀도, 그 체적 분율, 변위를 돌려주어 다른 갱신

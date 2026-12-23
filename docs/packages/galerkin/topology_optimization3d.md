@@ -53,7 +53,7 @@ starts from x = `volume_fraction` everywhere and updates with the optimality-cri
 rounding). It stops when the largest design change of an update is at most `relative_tolerance` (default
 1e-2), or after `iteration_limit` updates (default 200); `reason` says which. Each update is one sparse direct
 solve (SciPy SuperLU on the free displacements) and the bisection. Nothing is random, so runs are
-bit-identical.
+bit-identical. A `move_limit` at or below `relative_tolerance` is refused: every update would then count as converged.
 
 **Update method.** `method="oc"` (the default) is the optimality-criteria rule above. `method="mma"` uses
 Svanberg's method of moving asymptotes instead:

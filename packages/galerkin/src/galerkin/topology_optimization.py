@@ -34,7 +34,7 @@ from .core.triangles import triangle_geometry, vector_strain
 from ._mechanics_kernels import PLANES, body_load as _body_load, constitutive as _constitutive
 from ._p2_boundary import expand_tags
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from ._topology import Problem as _Problem, fraction as _fraction, iterate
+from ._topology import Problem as _Problem, check_step, fraction as _fraction, iterate
 
 __all__ = ["STOP_REASONS", "ComplianceEvaluation", "TopologyOptimizationResult", "evaluate_compliance",
            "optimize_compliance"]
@@ -166,8 +166,8 @@ def optimize_compliance(mesh, *, youngs_modulus, poisson_ratio, plane, prescribe
     """Minimum-compliance topology optimization of a plane solid (SIMP, density filter, optimality criteria).
 
     The arguments shared with ``evaluate_compliance`` mean the same. volume_fraction in (0, 1): the
-    area-weighted mean of the filtered density every design keeps. move_limit in (0, 1]: the largest
-    change of a design variable per update. The run starts from x = volume_fraction everywhere and
+    area-weighted mean of the filtered density every design keeps. move_limit in (0, 1], above
+    relative_tolerance: the largest change of a design variable per update. The run starts from x = volume_fraction everywhere and
     stops when the largest design change of an update is at most relative_tolerance (> 0) or after
     iteration_limit (>= 0) updates. Returns TopologyOptimizationResult. NumPy values only.
     """
@@ -178,6 +178,7 @@ def optimize_compliance(mesh, *, youngs_modulus, poisson_ratio, plane, prescribe
     move = _fraction(move_limit, "move_limit", low=0.0, high=1.0, low_open=True, high_open=False)
     tolerance = _fraction(relative_tolerance, "relative_tolerance", low=0.0, high=np.inf, low_open=True,
                           high_open=True)
+    check_step(move, tolerance)
     if (isinstance(iteration_limit, (bool, np.bool_)) or not isinstance(iteration_limit, (int, np.integer))
             or iteration_limit < 0):
         raise ValueError("iteration_limit must be a nonnegative integer")

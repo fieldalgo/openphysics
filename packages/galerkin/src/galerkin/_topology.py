@@ -28,6 +28,14 @@ def fraction(value, name, *, low, high, low_open, high_open):
     return v
 
 
+def check_step(move, tolerance):
+    """Refuse a move limit no update can exceed the tolerance with: the first update would stop as converged."""
+    if move <= tolerance:
+        raise ValueError(f"move_limit {move:g} must be above relative_tolerance {tolerance:g}: no update can change a "
+                         "density by more than move_limit, so the run would stop as converged after one update, whatever "
+                         f"the design. Raise move_limit (default 0.2) or give a relative_tolerance below {move:g}")
+
+
 def density_filter(centroids, areas, radius):
     """Sparse (T, T) filter H with rho = H x (rows sum to one), deterministic in its entries' order."""
     tree = cKDTree(centroids)

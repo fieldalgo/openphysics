@@ -199,6 +199,11 @@ def cases():
     out["a filter radius of 0"] = (d, "physics.design.filter_radius")
     d = t1(); p(d)["penalization_exponent"] = 0.5
     out["p below 1"] = (d, "physics.design.penalization_exponent")
+    for value in (0.005, 0.01):
+        d = t1(); p(d)["move_limit"] = value
+        out[f"a move limit of {value} within the tolerance"] = (d, "physics.design.move_limit")
+    d = t1(); p(d)["relative_tolerance"] = 0.3
+    out["a tolerance above the move limit"] = (d, "physics.design.move_limit")
     d = t1(); p(d)["iteration_limit"] = 1001
     out["an iteration limit above 1000"] = (d, "physics.design.iteration_limit")
     d = t1(); comp = d["geometry"]["components"]["beam"]

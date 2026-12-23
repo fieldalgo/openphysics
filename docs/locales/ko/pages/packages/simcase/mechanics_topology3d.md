@@ -39,7 +39,7 @@ result.summary()["reason"]        # "converged" 또는 "iteration_limit"
 | `filter_radius` | 필수: 길이 > 0 |
 | `penalization_exponent` | p ≥ 1, 기본 3 |
 | `minimum_stiffness_ratio` | 기본 1e-9 |
-| `move_limit` | 기본 0.2 |
+| `move_limit` | 기본 0.2; `relative_tolerance` 이하이면 모든 갱신이 수렴으로 읽히므로 거부합니다 |
 | `relative_tolerance` | 기본 1e-2: 갱신의 가장 큰 설계 변화가 이 값 이하이면 멈춤 |
 | `iteration_limit` | 0–1000, 기본 200 |
 
