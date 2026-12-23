@@ -88,10 +88,12 @@ def near_bound():
 
 
 def diverging():
-    """PC6: a consistent mass, a very large h and steps of 1e5 s: the second step does not converge."""
+    """PC6: a consistent mass, a very large h and steps of 1e5 s: the second step does not converge. (h was 1e6
+    W/(m^2 K) until the engine measured Newton's target against the terms that drive a step, which solves that case;
+    at 1e10 W/(m^2 K) the second step stops at the residual's rounding floor.)"""
     d = square(20, 2, 2e5)
     d["physics"]["pc"]["mass"] = "consistent"
-    d["physics"]["pc"]["convection"]["left"]["heat_transfer_coefficient"] = "1e6 W/(m^2 K)"
+    d["physics"]["pc"]["convection"]["left"]["heat_transfer_coefficient"] = "1e10 W/(m^2 K)"
     return d
 
 
