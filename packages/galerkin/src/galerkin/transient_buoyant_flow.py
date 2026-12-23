@@ -242,6 +242,8 @@ class _TransientCoupled(CoupledSystem):
     momentum rows (c M in its Jacobian) and c M_T T - M_T h_T on the heat rows (``heat_parts``'s time term), with
     the step coefficient c and the histories set by the stepper. ``coefficient`` None is the steady system."""
 
+    storage_fixes_level = True   # c M_T makes a component that stores heat well posed without a held temperature
+
     def __init__(self, *args, t0, **kwargs):
         def flow(mesh, rho, mu, prescribed, traction, force):
             return _flow.Transient(mesh, rho, mu, prescribed, traction, force, t0)
