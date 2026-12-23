@@ -1009,6 +1009,14 @@ with its implementation; the worker does not implement it yet.
   surface splits a node at a bonded contact's rim into one vertex per body, each with its own body's stress
   (version 11 section 10, `analysis_adapter` 3; the user's decision). A run that uses them embeds its
   document; the record versions are unchanged (the coordinator's decision, Q8).
+- **A face with no triangle.** A face of the model with an exposed area can get no triangle of the mesh: the
+  mesher can leave a very small face without one (NIST FTC-11, AP242 edition 2, face 1227). A heat
+  record's `values.outward_w` still names such a face, with 0 W, while `field.boundary_faces` and `surface`, which
+  hold the mesh's faces, leave it out. Version 6 section 13's rule that `field.boundary_faces` has exactly the keys
+  of `outward_w` is relaxed for these faces only: a reader accepts a key of `outward_w` that `field.boundary_faces`
+  lacks when its value is exactly 0 (in a record of several times, at every time), and refuses the record
+  otherwise. The server's records are unchanged. A thermal condition on such a face is not lost: the solve has no
+  triangle to put it on and refuses the run, today with `CAD_HEAT` and words that name no face.
 - **Older Studio builds** read at most version 15 and refuse version 16 with `CAD_VERSION_NEWER`.
 - **Freezing.** A document version freezes when the first release whose Studio writes it is published; a key
   or command that lands on main after that belongs to the next version.
