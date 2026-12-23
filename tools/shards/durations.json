@@ -1367,6 +1367,7 @@
     "tests/simcase/test_studio_physics2d_conjugate.py": 18.9,
     "tests/simcase/test_studio_physics2d_porous.py": 21.3,
     "tests/simcase/test_studio_physics2d_semiconductor.py": 189.4,
+    "tests/simcase/test_studio_physics2d_solids.py": 32.0,
     "tests/simcase/test_studio_project_file.py": 0.0,
     "tests/simcase/test_studio_providers.py": 1.9,
     "tests/simcase/test_studio_rectangle_invariants.py": 1.1,

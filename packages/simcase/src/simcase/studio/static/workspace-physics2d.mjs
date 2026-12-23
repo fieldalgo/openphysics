@@ -5,7 +5,8 @@
 // the per-boundary table, the balance and the convergence history. Each problem type is an adapter
 // (registerAdapter; workspace-physics2d-flow.mjs is the first): its title, its types, its setters, its tree rows
 // and its examples. Every function here works on any adapter's record; the arrow and streamline functions refuse a
-// record without a vector field in named words.
+// record without a vector field in named words. A record's optional parts (warnings, tables, a field's fixed range,
+// ramp and labels) are described in physics2d_runs.py.
 
 export const RECORD='studio-physics2d-run-v1';
 export const ARROW_SPACING_PX=28;          // the arrow grid's spacing in screen pixels, the same at every zoom
@@ -30,6 +31,8 @@ export const STRINGS=Object.freeze({
   balance_source_only:'sum of the outward flow rates {sum} {unit} − source {source} {unit} = {net} {unit}; {ratio} of the source (no inflow through a boundary)',
   warnings:'Warnings',warning_at:'at {path}',time:'Time',over_time:'Over time',time_label:'t = {t} {unit} (instant {k} of {n})',kept_instants:'fields, boundary rows and values kept at {n} of {m} instants (evenly spaced); the Over time history has every instant',colour_range:'Colour range',range_all:'over all {n} instants',range_instant:'at this instant',range_note_all:'Colour range over all {n} instants: {min} to {max} {unit}',range_note_instant:'Colour range at this instant: {min} to {max} {unit}',sweep:'Bias point',over_sweep:'Current–voltage',sweep_equilibrium:'equilibrium (every contact at 0 V)',sweep_label:'bias point {k} of {m}: {voltages}',kept_points:'fields kept at {n} of {m} points (evenly spaced); the currents and the values have every point',range_all_points:'over all {n} points',range_point:'at this point',range_note_all_points:'Colour range over all {n} points: {min} to {max} {unit}',range_note_point:'Colour range at this point: {min} to {max} {unit}',log_note:'Log scale; values below {floor} {unit} are drawn at the floor (the probe reads the true value).',masked:'no value ({note})',below_rounding:'below rounding (scale {scale} {unit})',below_rounding_mark:'under the rounding bound: rounding noise, not leakage',row_notes:'Notes',balance_current:'currents balance to {imbalance} {unit}; bound {bound} {unit}',iv_below:'grey: under the rounding bound (at the bottom edge, not in the range)',iv_negative:'hollow and dashed: negative current',iv_zero:'{name}: 0 {unit} at every point',iv_none:'every current is below its rounding scale',iv_axis:'{x}; log10 |I| ({unit})',stopped_title:'The bias sweep stopped',stopped_failed:'Failed: {point} ({voltages}).',stopped_last:'Last converged: {last}.',stopped_next_up:'Next step: end the sweep of {contact} at or below {last} V, its last converged voltage.',stopped_next_down:'Next step: end the sweep of {contact} at or above {last} V, its last converged voltage.',stopped_gate:'A smaller bias step does not help here (strong inversion is a known limit of the engine).',history:'Convergence',values:'Values',stale:'Run {n} does not match the model',
   current:'Run {n} matches the model',refused:'Refused',estimate:'Estimate before the run: about {triangles} triangles, about {seconds} s',
+  estimate_triangles:'Estimate before the run: about {triangles} triangles',mesh_lines:'Mesh',component:'component',
+  view_help_scalar:'Arrow keys pan, + and − zoom, Enter reads the value at the centre.',history_step:'step {first} to {last}',
   flat_field:'{field} is zero to round-off (|values| ≤ {size} {unit}, below 1e-12 of the flow\'s scale): drawn in one colour.',
   uniform_field:'{field} is uniform: {value} {unit} everywhere (its range is below 1e-12 of its size): drawn in one colour.',
   zoom_in:'Zoom in',zoom_out:'Zoom out',zoom_reset:'Fit',view_help:'Arrow keys pan, + and − zoom, Enter places a streamline seed at the centre.',
@@ -54,6 +57,8 @@ export const STRINGS=Object.freeze({
   balance_source_only:'바깥 방향 유량의 합 {sum} {unit} − 유체 원천 {source} {unit} = {net} {unit}; 원천의 {ratio}(경계로 들어오는 유입 없음)',
   warnings:'경고',warning_at:'위치 {path}',time:'시간',over_time:'시간에 따라',time_label:'t = {t} {unit} ({n}개 중 {k}번째 순간)',kept_instants:'장, 경계 행, 값은 {m}개 순간 중 {n}개만 남김(고르게); 시간에 따라의 이력은 모든 순간',colour_range:'색 범위',range_all:'{n}개 순간 전체',range_instant:'이 순간',range_note_all:'{n}개 순간 전체의 색 범위: {min}–{max} {unit}',range_note_instant:'이 순간의 색 범위: {min}–{max} {unit}',sweep:'바이어스 점',over_sweep:'전류–전압',sweep_equilibrium:'평형(모든 접점 0 V)',sweep_label:'{m}개 중 {k}번째 바이어스 점: {voltages}',kept_points:'장은 {m}개 점 중 {n}개만 남김(고르게); 전류와 값은 모든 점',range_all_points:'{n}개 점 전체',range_point:'이 점',range_note_all_points:'{n}개 점 전체의 색 범위: {min}–{max} {unit}',range_note_point:'이 점의 색 범위: {min}–{max} {unit}',log_note:'로그 눈금; {floor} {unit}보다 작은 값은 바닥 색으로 그립니다(탐침은 참값을 읽음).',masked:'값 없음({note})',below_rounding:'반올림 아래(척도 {scale} {unit})',below_rounding_mark:'반올림 한계 아래: 누설이 아니라 반올림 잡음',row_notes:'비고',balance_current:'전류 균형 {imbalance} {unit}; 한계 {bound} {unit}',iv_below:'회색: 반올림 한계 아래(아래 가장자리, 범위에 넣지 않음)',iv_negative:'속 빈 점과 점선: 음의 전류',iv_zero:'{name}: 모든 점에서 0 {unit}',iv_none:'모든 전류가 반올림 척도 아래입니다',iv_axis:'{x}; 전류 log10 |I| ({unit})',stopped_title:'바이어스 훑기가 멈췄습니다',stopped_failed:'실패: {point} ({voltages}).',stopped_last:'마지막으로 수렴한 점: {last}.',stopped_next_up:'다음 단계: {contact}의 훑기를 마지막으로 수렴한 전압 {last} V 이하에서 끝내세요.',stopped_next_down:'다음 단계: {contact}의 훑기를 마지막으로 수렴한 전압 {last} V 이상에서 끝내세요.',stopped_gate:'바이어스 걸음을 줄여도 여기서는 도움이 되지 않습니다(강반전은 엔진의 알려진 한계).',history:'수렴',values:'값',stale:'실행 {n}은 모델과 맞지 않습니다',
   current:'실행 {n}은 모델과 맞습니다',refused:'거부됨',estimate:'실행 전 추정: 삼각형 약 {triangles}개, 약 {seconds}초',
+  estimate_triangles:'실행 전 추정: 삼각형 약 {triangles}개',mesh_lines:'메시',component:'성분',
+  view_help_scalar:'화살표 키로 이동, + 와 − 로 확대·축소, Enter로 가운데의 값을 읽습니다.',history_step:'{first}단계부터 {last}단계까지',
   flat_field:'{field}는 반올림 오차 수준에서 0입니다(|값| ≤ {size} {unit}, 유동 척도의 1e-12 미만): 한 색으로 그립니다.',
   uniform_field:'{field}는 고르게 {value} {unit}입니다(범위가 크기의 1e-12 미만): 한 색으로 그립니다.',
   zoom_in:'확대',zoom_out:'축소',zoom_reset:'맞춤',view_help:'화살표 키로 이동, + 와 − 로 확대·축소, Enter로 가운데에 유선 시작점을 놓습니다.',
@@ -143,6 +148,7 @@ export function checkRecord(r,what='The record'){
   count(s.vector,'vector');count(s.boundary_rows,'boundary rows');count(s.values,'values');count(s.balance,'balance');
   for(const f of r.fields)if(f.of_vector!==undefined&&!['magnitude','x','y'].includes(f.of_vector))fail(`${what}'s field ${f.name} is of the vector's magnitude, x or y.`);
  }
+ for(const t of r.tables??[])if(!Array.isArray(t.columns)||!t.rows.every(x=>x.values.length===t.columns.length&&x.values.every(Number.isFinite)))fail(`${what}'s table ${t.title} is not numbers under its columns.`);
  return r;
 }
 
@@ -238,11 +244,12 @@ export function fieldModel(record,name,{range='all'}={}){
  if(record.whole&&range==='all')({min,max}=rangeOverInstants(record.whole,name));
  else if(f.mask||f.colour==='log')({min,max}=extent(record,name));
  else for(const v of values){if(v<min)min=v;if(v>max)max=v;}
+ if(f.range)[min,max]=f.range;else if(f.labels)[min,max]=[0,f.labels.length-1];   // the record's fixed ends
  // flat: a range of at most FLAT_OF_SCALE of the scale; zero when its size is that small too (a flow's u_y), else
  // uniform at its value (a doping that is the same everywhere): drawn in one colour either way
  const flat=Number.isFinite(f.scale)&&f.scale>=0&&max-min<=FLAT_OF_SCALE*f.scale;
  const size=Math.max(Math.abs(min),Math.abs(max)),zero=flat&&size<=FLAT_OF_SCALE*f.scale;
- const out={name,title:f.title,unit:f.unit,where:f.where,values,min,max,note:f.note??'',flat,zero,
+ const out={name,title:f.title,unit:f.unit,where:f.where,values,min,max,note:f.note??'',flat,zero,ramp:f.ramp??null,labels:f.labels??null,
   flatNote:!flat?'':zero?words('flat_field',{field:f.title,size:sig(size,2),unit:f.unit}):words('uniform_field',{field:f.title,value:sig(max),unit:f.unit})};
  if(record.whole){out.range=range==='all'?'all':'instant';const swept=!!record.whole.sweep;
   out.rangeNote=words(out.range==='all'?(swept?'range_note_all_points':'range_note_all'):(swept?'range_note_point':'range_note_instant'),{n:instantsOf(record.whole),min:sig(min),max:sig(max),unit:f.unit}).trim();}
@@ -419,6 +426,7 @@ export function streamline(record,seed,{maxSteps=MAX_STREAMLINE_STEPS,maxLength=
 export function probeAt(record,field,p){
  const mesh=meshOf(record),hit=locate(mesh,p);if(!hit)return null;
  const f=fieldSpec(record,field),out={field:f.title,unit:f.unit,value:fieldAt(record,field,p,hit),at:p};
+ if(f.labels)out.label=f.labels[out.value];
  if(record.vector)out.vector=vectorAt(record,p,hit);
  return out;
 }
@@ -428,7 +436,7 @@ export function probeText(record,field,p){
   return `${r.field}: ${words('masked',{note:maskOf(record,f.mask)?.note??''})} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;}
  const v=r.vector?`; ${record.vector.title} = (${sig(r.vector[0])}, ${sig(r.vector[1])}) ${record.vector.unit}`:'';
  const c=record.mesh.coordinates||['x','y'];
- return `${r.field} = ${sig(r.value)}${r.unit?` ${r.unit}`:''}${v} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;
+ return `${r.field} = ${r.label??`${sig(r.value)}${r.unit?` ${r.unit}`:''}`}${v} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;
 }
 
 // -- the tables
@@ -481,8 +489,13 @@ export function historyOf(record){
  if(h.form==='iv')return ivOf(h);
  if(Array.isArray(h.series))return {title:h.title,log:!!h.log,unit:h.unit??'',x:{unit:h.x.unit},
   series:h.series.map(s=>({name:s.name,points:s.values.map((v,i)=>[h.x.values[i],v])}))};
- return {title:h.title,log:!!h.log,points:h.values.map((v,i)=>[i+1,v])};
+ return {title:h.title,log:!!h.log,points:h.values.map((v,i)=>[i+(h.start??1),v])};
 }
+/** A table entry to 6 digits, with an exponent where it would be a row of zeros. */
+const entryText=v=>v!==0&&(Math.abs(v)>=1e6||Math.abs(v)<1e-3)?v.toExponential(5):shown(v);
+/** The record's tables: the head (its first cell names the rows) and the rows, the numbers to 6 digits. */
+export const tablesOf=record=>(record.tables??[]).map(t=>({title:`${t.title} (${t.unit})`,head:[W.component,...t.columns],
+ rows:t.rows.map(r=>[r.name,...r.values.map(entryText)]),note:t.note??''}));
 
 /** The current–voltage history (history.form 'iv'): per contact, its points [x, I, scale, below] at every point of
  * the run. The log axis's range comes from the points above their rounding scale only (|I| > scale and not flagged
@@ -501,8 +514,10 @@ export function ivOf(h){
 
 // -- colour: five stops, as the other 2D pages
 const STOPS=[[0x30,0x54,0xbf],[0x21,0xa8,0xd6],[0x4d,0xba,0x5c],[0xf5,0xcc,0x33],[0xd6,0x3d,0x2e]];
-export function colourOf(v,min,max){
- const s=max>min?Math.min(1,Math.max(0,(v-min)/(max-min))):0.5,x=s*(STOPS.length-1),i=Math.min(STOPS.length-2,Math.floor(x)),f=x-i;
+export function colourOf(v,min,max,ramp=null){
+ const s=max>min?Math.min(1,Math.max(0,(v-min)/(max-min))):0.5;
+ if(ramp==='density')return Array(3).fill(Math.round(255*(1-s)));      // empty is white, solid is black
+ const x=s*(STOPS.length-1),i=Math.min(STOPS.length-2,Math.floor(x)),f=x-i;
  return STOPS[i].map((c,k)=>Math.round(c+(STOPS[i+1][k]-c)*f));
 }
 /** Paint a field into an RGBA image ({width, height, data}): each pixel centre inside a triangle takes the field
@@ -526,7 +541,7 @@ export function paintField(image,record,name,transform,{min=null,max=null,sample
     image.data[o]=MASK_GREY[0];image.data[o+1]=MASK_GREY[1];image.data[o+2]=MASK_GREY[2];image.data[o+3]=255;painted++;continue;}
    const value=nodal?l1*v[tri[3*t]]+l2*v[tri[3*t+1]]+l3*v[tri[3*t+2]]:v[t];
    if(sample)sample[py*image.width+px]=value;
-   const [r,g,b]=colourOf(model.flat?0:map(value),lo,hi),o=4*(py*image.width+px);
+   const [r,g,b]=colourOf(model.flat?0:map(value),lo,hi,model.ramp),o=4*(py*image.width+px);
    image.data[o]=r;image.data[o+1]=g;image.data[o+2]=b;image.data[o+3]=255;painted++;
   }
  }
