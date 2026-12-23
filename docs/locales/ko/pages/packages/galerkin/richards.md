@@ -28,7 +28,23 @@ from galerkin.richards import (ExponentialGardner, VanGenuchtenMualem, solve_ric
 | `ExponentialGardner(residual_water_content, saturated_water_content, gardner_alpha, saturated_hydraulic_conductivity)` | `K = Ks e^(alpha h)`, `theta = theta_r + (theta_s - theta_r) e^(alpha h)`: theta가 K에 선형인, Srivastava와 Yeh(1991), Tracy(2006)의 꼴 |
 
 모든 인수는 키워드 전용입니다. `0 <= theta_r < theta_s <= 1`, `alpha > 0`, `Ks > 0`(m/s), `n > 1`, 유한한 `l`이
-필요합니다. 각 클래스에는 `water_content(pressure_head=...)`, `conductivity(pressure_head=...)`,
+필요합니다.
+
+**공기 유입(선택).** `VanGenuchtenMualem(..., air_entry_head=h_s)`는 Vogel, van Genuchten, Cislerova(2001)와
+Ippisch, Vogel, Bastian(2006)의 공기 유입형 꼴을 씁니다.
+- `h_s`는 m 단위이며 −0.1 ≤ `h_s` ≤ 0입니다. `None`이나 0이면 위의 법칙과 비트 단위로 같습니다.
+- `G = [1 + (alpha |h|)^n]^(-m)`, `S_c = G(h_s)`로 두면 `h < h_s`에서
+  `Se = G / S_c`, `K = Ks Se^l [N(G) / N(S_c)]^2`이며, `N(x) = 1 − (1 − x^(1/m))^m`입니다.
+- `h >= h_s`이면 토양은 포화입니다: `theta_s`, `Ks`, `C = 0`이며, `[h_s, 0)`에서 탄성 저장은 없습니다.
+- `n < 2`일 때 포화에서 한없이 커지는 `dK/dh`를 없앱니다.
+- **수치만이 아니라 토양을 바꿉니다.** `h < h_s`에서 K는 위의 법칙에 `S_c^(-l) N(S_c)^(-2)`를 곱한 값입니다:
+  `h_s` = −2 cm에서 `n = 1.09`인 점토는 10.3, Celia 토양은 1.15입니다.
+- **출처:** 두 원 논문은 읽지 못했습니다(유료). 법칙은 이를 다시 적은 공개 논문 네 편과 설명서 하나에서 가져왔으며,
+  등록 문서에 그 목록과 각각이 확인하는 것을 적었습니다.
+- **거부:** −0.1 m보다 작은 값은 거부합니다. 그보다 큰 공기 유입 수두는 정칙화가 아니라 다른 토양 모형이기
+  때문입니다. 양수나 유한하지 않은 값도 거부합니다.
+- **힌트:** `n < 1.2`이고 `air_entry_head`가 없는 토양에서 수렴 거부가 나면 그것을 해결책으로 밝힙니다
+  (예 −0.02 m). 각 클래스에는 `water_content(pressure_head=...)`, `conductivity(pressure_head=...)`,
 `capacity(pressure_head=...)`(`C = d theta/dh`, 1/m)가 있습니다.
 
 ## 입력
@@ -275,6 +291,34 @@ WF의 조용함 조항은 **등록했으나 충족하지 못했습니다**: `fro
 내지 않습니다. `front_resolution`과 `front_conductivity_ratio`는 보고하는 수로 남고, 불포화 흙으로 물이 드는 해석의 문서
 요약은 전선 해상도를 판단하지 않는다고 말합니다. 권하는 점검은 전선에 걸쳐 한 번 다듬은 메시와 반으로 줄인 단계로 같은
 해석을 다시 푸는 것입니다.
+
+### 공기 유입(`air_entry_head`)
+
+기준은 코드보다 먼저 등록했습니다(`tests/galerkin/test_richards_air_entry.py`; 점토는 Carsel–Parrish의 것, Celia
+토양은 C1의 것).
+
+| 기준 | 검사 | 한계 | 측정값 | 판정 |
+|---|---|---|---|---|
+| AE1 | `h_s`를 사이에 둔 수두 11개에서 θ, K, C(−2 cm의 점토, −2와 −0.1 cm의 Celia 토양)를 인쇄된 꼴의 50자리 계산과 비교 | 상대 1e-12; `h >= h_s`에서 정확히 θs, Ks, 0 | 모든 수두에서 1e-12 이내 | 충족 |
+| AE2 | C와 dK/dh를 중앙 차분과 비교 | 1e-7 | 1e-7 이내 | 충족 |
+| AE3 | `h_s` 한 ulp 아래에서의 연속성 | Ks와 θs의 1e-14 | 이내 | 충족 |
+| AE4 | `h_s` 아래에서 dK/dh가 유계(점토) | 유한, 많아야 왼쪽 극한 19.7107244 Ks/m | 성립 | 충족 |
+| AE5 | `h_s → 0⁻`: `K_air/K − 1`을 `S_c^(-l) N(S_c)^(-2) − 1`과 비교, 감소 | 상대 1e-12 | 점토는 모든 `h_s`에서 7e-16 이내; Celia는 −1e-4 m에서 2.3e-13 이내지만 −1e-6에서 −1e-12 m까지 2.2e-11, 1.5e-9, 8.2e-8, 3.9e-6 | **등록했으나 충족하지 못함**(Celia, `h_s` ≤ −1e-6 m) |
+| AE6 | 기본값: 없음, None, 0.0, −0.0 | 비트 단위 동일 | 비트 단위 동일 | 충족 |
+| AE7 | −3 m에서 시작한 검토의 점토, `h_s` = −2 cm, 셀/단계 20/20, 40/20, 40/200, 그리고 480단계로 5–640 셀 | 완료; M1 ≤ 1e-9; NumPy 메시지 없음 | 모두 완료(31.1, 30.6, 30.9 mm; 계열에서 34.6에서 30.47 mm) | 충족 |
+| AE8 | AE7의 메시 수렴 | N = 40에서 320까지 차이가 줄어듦; `|I(320) − I(640)|` ≤ 1 % | 줄어듦; 0.04 %; 관측 차수 1.82 | 충족 |
+| AE9 | Picard, 그리고 `h_s` = −1과 −4 cm | 보고 | Picard 완료(30.95 mm, M1 1.6e-11); 29.3과 33.3 mm | 보고 |
+| AE11, AE12 | 30° 회전; 결정성 | 1e-9; 비트 단위 동일 | 이내; 비트 단위 동일 | 충족 |
+| AE13, AE14 | `"-2 cm"`와 `"-0.02 m"`로 적은 문서 경로 | 엔진과 비트 단위 동일 | 비트 단위 동일 | 충족 |
+| AE15–AE17 | 거부; 힌트; `h_s`에서의 포화 시작 | 등록한 대로 | 등록한 대로 | 충족 |
+
+초과분이 작아지면 AE5의 한계는 배정밀도로 이룰 수 없습니다: `K_air/K − 1`(−1e-6 m 이하의 Celia 토양에서 6.7e-6
+이하)은 배정밀도 두 수의 반올림, 곧 초과분에 대한 eps 정도를 지닙니다. 두 논문의 인쇄된 수치에 대한 기준(AE10)은 둘
+다 읽지 못했으므로 등록하지 않았습니다.
+
+**건조한 끝(사후).** AE1은 수정 3의 `1 − Se^(1/m)` 정확 계산, 곧 `n log a − log1p(a^n)`이 건조한 토양(`a >> 1`)에서
+상쇄된다는 것을 찾았습니다: Celia 토양의 h = −100 m에서 K의 상대 오차 1.3e-10. 이제 `a > 1`이면 `−log1p(a^(−n))`이며,
+h = −0.01에서 −1e4 m까지 50자리 K와 4e-16 이내로 맞습니다.
 
 ### 결함 주입
 

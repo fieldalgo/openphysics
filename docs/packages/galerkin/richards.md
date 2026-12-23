@@ -29,7 +29,23 @@ from galerkin.richards import (ExponentialGardner, VanGenuchtenMualem, solve_ric
 | `ExponentialGardner(residual_water_content, saturated_water_content, gardner_alpha, saturated_hydraulic_conductivity)` | `K = Ks e^(alpha h)`, `theta = theta_r + (theta_s - theta_r) e^(alpha h)`: theta linear in K, the form of Srivastava and Yeh (1991) and Tracy (2006) |
 
 All arguments are keyword-only. They need `0 <= theta_r < theta_s <= 1`, `alpha > 0`, `Ks > 0` (m/s), `n > 1` and a
-finite `l`. Each class has `water_content(pressure_head=...)`, `conductivity(pressure_head=...)` and
+finite `l`.
+
+**Air entry (optional).** `VanGenuchtenMualem(..., air_entry_head=h_s)` takes the air-entry form of Vogel,
+van Genuchten and Cislerova (2001) and Ippisch, Vogel and Bastian (2006).
+- `h_s` is in m, with −0.1 ≤ `h_s` ≤ 0. `None` or 0 is the law above, bit for bit.
+- With `G = [1 + (alpha |h|)^n]^(-m)` and `S_c = G(h_s)`, for `h < h_s`:
+  `Se = G / S_c` and `K = Ks Se^l [N(G) / N(S_c)]^2`, where `N(x) = 1 − (1 − x^(1/m))^m`.
+- For `h >= h_s` the soil is saturated: `theta_s`, `Ks`, `C = 0`, with no elastic storage on `[h_s, 0)`.
+- It removes the unbounded `dK/dh` at saturation for `n < 2`.
+- **It changes the soil, not only the numerics.** On `h < h_s`, K is the law above times `S_c^(-l) N(S_c)^(-2)`:
+  10.3 for the clay with `n = 1.09` at `h_s` = −2 cm, and 1.15 for the Celia soil.
+- **Sources:** the two source papers were not read (paywalled). The law is taken from four open papers and a manual
+  that restate it; the registration lists them and what each confirms.
+- **Refusals:** a value below −0.1 m is refused, since larger air-entry heads are a different soil model, not a
+  regularisation. A positive or non-finite value is refused too.
+- **Hint:** a convergence refusal on a soil with `n < 1.2` and no `air_entry_head` names it as the way out
+  (example −0.02 m). Each class has `water_content(pressure_head=...)`, `conductivity(pressure_head=...)` and
 `capacity(pressure_head=...)` (`C = d theta/dh`, 1/m).
 
 ## Inputs
@@ -291,6 +307,34 @@ few time steps hide the front as well. So no front warning is raised. `front_res
 `front_conductivity_ratio` stay as reported numbers, and the document summary of a run that takes water into
 unsaturated soil says that front resolution is not judged. The recommended check is the same run on a mesh refined
 once across the front with the steps halved.
+
+### Air entry (`air_entry_head`)
+
+The gates were registered before the code (`tests/galerkin/test_richards_air_entry.py`; the clay is Carsel–Parrish's,
+the Celia soil is C1's).
+
+| Gate | Check | Bound | Measured | Verdict |
+|---|---|---|---|---|
+| AE1 | θ, K and C at 11 heads straddling `h_s`, for the clay at −2 cm and the Celia soil at −2 and −0.1 cm, against a 50-digit evaluation of the printed form | 1e-12 relative; exact θs, Ks, 0 at `h >= h_s` | within 1e-12 at every head | met |
+| AE2 | C and dK/dh against central differences | 1e-7 | within 1e-7 | met |
+| AE3 | continuity one ulp below `h_s` | 1e-14 of Ks and θs | within | met |
+| AE4 | dK/dh bounded below `h_s` (clay) | finite, at most the left limit 19.7107244 Ks/m | holds | met |
+| AE5 | `h_s → 0⁻`: `K_air/K − 1` against `S_c^(-l) N(S_c)^(-2) − 1`, decreasing | 1e-12 relative | clay within 7e-16 at every `h_s`; Celia within 2.3e-13 at −1e-4 m but 2.2e-11, 1.5e-9, 8.2e-8 and 3.9e-6 at −1e-6 to −1e-12 m | **registered, not met** (Celia, `h_s` ≤ −1e-6 m) |
+| AE6 | the default: absent, None, 0.0 and −0.0 | bit-identical | bit-identical | met |
+| AE7 | the review's clay from −3 m with `h_s` = −2 cm at 20/20, 40/20 and 40/200 cells/steps, and at 5–640 cells with 480 steps | completes; M1 ≤ 1e-9; no NumPy message | completes everywhere (31.1, 30.6, 30.9 mm; 34.6 to 30.47 mm on the series) | met |
+| AE8 | mesh convergence of AE7 | differences fall from N = 40 to 320; `|I(320) − I(640)|` ≤ 1 % | they fall; 0.04 %; observed order 1.82 | met |
+| AE9 | Picard, and `h_s` = −1 and −4 cm | reported | Picard completes (30.95 mm, M1 1.6e-11); 29.3 and 33.3 mm | reported |
+| AE11, AE12 | rotation by 30°; determinism | 1e-9; bit-identical | within; bit-identical | met |
+| AE13, AE14 | the document route with `"-2 cm"` and `"-0.02 m"` | bit-identical to the engine | bit-identical | met |
+| AE15–AE17 | refusals; the hint; the saturated start at `h_s` | as registered | as registered | met |
+
+AE5's bound is not attainable in double precision once the excess is small: `K_air/K − 1` (6.7e-6 and less for the
+Celia soil at −1e-6 m and below) carries the rounding of two doubles, about eps over the excess. The gate on printed
+numbers of the two papers (AE10) is not registered, because neither was read.
+
+**The dry end (post hoc).** AE1 found that amendment 3's exact evaluation of `1 − Se^(1/m)`, as
+`n log a − log1p(a^n)`, cancels for a dry soil (`a >> 1`): 1.3e-10 relative in K at h = −100 m for the Celia soil.
+It is now `−log1p(a^(−n))` for `a > 1`, within 4e-16 of a 50-digit K from h = −0.01 to −1e4 m.
 
 ### Fault injections
 
