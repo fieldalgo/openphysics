@@ -219,6 +219,7 @@ SOFTWARE.
 |---|---|---|
 | `build`, `pyproject-hooks`, `wheel`, `setuptools`, `pip` | 배포판 빌드·설치 | MIT |
 | `maturin` | meshloom 컴파일 커널 빌드, 배포하지 않음 | MIT OR Apache-2.0 |
+| `uv` | 소스 시험의 고정된 환경 설치, 별도 폴더에서 실행, 배포하지 않음 | MIT OR Apache-2.0 |
 | `twine`, `id`, `readme-renderer`, `requests`, `requests-toolbelt`, `rfc3986` | `twine check --strict` | Apache-2.0 |
 | `docutils` | twine의 README 렌더링 | LicenseRef-Public-Domain AND BSD-2-Clause AND 0BSD(GPL 분류자는 휠에 없는 파일을 가리킴) |
 | `nh3`, `rich`, `markdown-it-py`, `mdurl`, `keyring`, `jaraco-classes`, `jaraco-context`, `jaraco-functools`, `more-itertools`, `jeepney`, `urllib3`, `charset-normalizer` | twine 의존성 | MIT |
@@ -230,7 +231,8 @@ SOFTWARE.
 pip는 certifi의 CA 묶음(MPL-2.0) 사본을 자기 안에 넣어 두고 수정 없이 씁니다. pip와
 setuptools는 Windows 런처 실행 파일도 담고, cryptography·cffi·nh3는 네이티브 코드(OpenSSL,
 libffi, MPL-2.0 두 개를 포함한 Rust crate)를 정적으로 링크합니다. [묶인 구성 요소](#묶인-구성-요소)
-참고.
+참고. `uv` 실행 파일은 Rust crate를 정적으로 링크하며, 휠의 SBOM에 따르면 그 가운데 넷이 MPL-2.0입니다(하나는 LGPL-3.0-or-later로
+고를 수도 있음).
 
 ## 묶인 구성 요소
 

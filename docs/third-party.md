@@ -246,6 +246,7 @@ which are Apache-2.0 packages of this repository.
 |---|---|---|
 | `build`, `pyproject-hooks`, `wheel`, `setuptools`, `pip` | Build and install distributions | MIT |
 | `maturin` | Build meshloom's compiled kernel; not shipped | MIT OR Apache-2.0 |
+| `uv` | Install the pinned environment of the source tests, from its own folder; not shipped | MIT OR Apache-2.0 |
 | `twine`, `id`, `readme-renderer`, `requests`, `requests-toolbelt`, `rfc3986` | `twine check --strict` | Apache-2.0 |
 | `docutils` | README rendering in twine | LicenseRef-Public-Domain AND BSD-2-Clause AND 0BSD (its GPL classifier covers files that are not in the wheel) |
 | `nh3`, `rich`, `markdown-it-py`, `mdurl`, `keyring`, `jaraco-classes`, `jaraco-context`, `jaraco-functools`, `more-itertools`, `jeepney`, `urllib3`, `charset-normalizer` | twine dependencies | MIT |
@@ -257,7 +258,9 @@ which are Apache-2.0 packages of this repository.
 pip vendors a copy of certifi's CA bundle (MPL-2.0), used unmodified. pip and
 setuptools also ship Windows launcher executables, and cryptography, cffi and
 nh3 statically link native code (OpenSSL, libffi, Rust crates including two
-under MPL-2.0); see [bundled components](#bundled-components).
+under MPL-2.0); see [bundled components](#bundled-components). The `uv` executable
+statically links Rust crates, four of them under MPL-2.0 (one of these offers
+LGPL-3.0-or-later instead), as the SBOM in its wheel lists.
 
 ## Bundled components
 
