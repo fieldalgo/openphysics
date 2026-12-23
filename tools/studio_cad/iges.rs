@@ -1090,7 +1090,7 @@ pub const STEP_HINT: &str = "The IGES file is read at the resolution it states; 
 /// faces named by their 510 DE numbers when `item` is a 186 DE (`--iges-list`'s `"naming": "de"`),
 /// else by the translation's face numbers. With `open_ok` (a `repair` of its body follows, v16
 /// sections 4.4 and 5.1), a solid that is not closed is kept as read rather than refused `open`.
-pub fn import_with(text: &str, item: u64, occurrence: &[usize], analytic: bool, open_ok: bool, solids: usize) -> Result<(step::Imported, Option<Value>), Error> {
+pub fn import_with(text: &str, item: u64, occurrence: &[usize], analytic: bool, open_ok: bool, accept: bool, solids: usize) -> Result<(step::Imported, Option<Value>), Error> {
     let prepared = PREPARED.get(text, prepare)?;
     let found = prepared.solids.iter().find(|(_, (de, _))| *de == item).map(|(t, (_, faces))| (*t, faces.clone()));
     let (translated, faces) = match found {
@@ -1100,7 +1100,7 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], analytic: bool, 
     // The listed occurrence leaves out the restatement's root (`unroot`): put its index back.
     let rooted: Vec<usize> = std::iter::once(0).chain(occurrence.iter().copied()).collect();
     let mm = mm_per_unit(prepared.unit.as_deref());
-    let (mut imported, surfaces) = step::import_read(&prepared.step, translated, &rooted, analytic, open_ok, solids).map_err(|e| nonmanifold_reason(e, text, &prepared.step, mm)).map_err(|mut e| {
+    let (mut imported, surfaces) = step::import_read(&prepared.step, translated, &rooted, analytic, open_ok, accept, solids).map_err(|e| nonmanifold_reason(e, text, &prepared.step, mm)).map_err(|mut e| {
         if let Some(p) = e.params.as_mut().filter(|p| p.get("occurrence").is_some()) {
             p["occurrence"] = json!(occurrence);
         }
