@@ -11,6 +11,8 @@ from .core.checks import real_array
 
 #: a vector is dropped when less than this fraction of it is new
 DEPENDENT = 1e-10
+#: cells per block of ``share_above``
+BLOCK = 2 ** 16
 
 
 def face_tag(value):
@@ -42,6 +44,40 @@ def jumping(names, t, table, shortest):
     change = np.abs(np.diff(table, axis=0))
     jumps = np.any((change > 0.5 * np.ptp(table, axis=0)) & (change > 0) & (np.diff(t)[:, None] < shortest * (1 - 1e-9)), axis=0)
     return ", ".join(repr(name) for name, jump in zip(names, jumps) if jump)
+
+
+def share_above(t, table, limit):
+    """(input,) part of the root mean square of each input, linear between the times, that oscillates faster than ``limit`` (Hz).
+
+    The history is cut into blocks. In each the straight line between its ends counts as slow; what is left is averaged over cells of an
+    eighth of the shortest slow period, and its Fourier sum up to ``limit`` is taken from the whole.
+    """
+    step = 1 / (8 * limit)
+    cells = max(1, int(np.ceil((t[-1] - t[0]) / step)))
+    share = np.zeros(table.shape[1])
+    for column in np.flatnonzero(np.ptp(table, axis=0) > 0):
+        u, whole, fast = table[:, column], 0.0, 0.0
+        for first in range(0, cells, BLOCK):
+            edges = np.linspace(t[0] + first * step, min(t[0] + (first + BLOCK) * step, t[-1]), min(BLOCK, cells - first) + 1)
+            inside = t[(t > edges[0]) & (t < edges[-1])]
+            times, place = np.unique(np.concatenate([edges, inside]), return_index=True)
+            values = np.interp(times, t, u)
+            line = np.interp(times, edges[[0, -1]], values[[0, -1]])
+            size, rest = np.diff(times), values - line
+
+            def square(v):
+                return float(np.sum(size * (v[1:] ** 2 + v[1:] * v[:-1] + v[:-1] ** 2)) / 3)
+
+            mean = np.add.reduceat(size * (rest[1:] + rest[:-1]) / 2, np.flatnonzero(place[:-1] < len(edges))) / np.diff(edges)
+            length = edges[-1] - edges[0]
+            frequency = np.arange(len(mean) // 2 + 1) / length
+            slow = frequency <= limit * (1 + 1e-9)
+            power = np.abs(np.fft.rfft(mean) / len(mean) / np.sinc(np.arange(len(frequency)) / len(mean))) ** 2
+            power[1:] *= 2
+            whole += square(values)
+            fast += max(square(rest) - length * float(np.sum(power[slow])), 0.0)
+        share[column] = np.sqrt(fast / whole)
+    return share
 
 
 def angular(frequency):
