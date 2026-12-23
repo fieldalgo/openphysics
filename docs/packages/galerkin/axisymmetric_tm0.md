@@ -236,7 +236,8 @@ Every term of the kernel operator is a fixed matrix times a scalar function of �
 times the permittivity mass, iω times the conductivity mass, the coaxial and radial port terms (iω/Z0 and
 the Hankel ratios) and the degree-wise open-boundary terms. Each sample frequency is one full solve by the
 public solver's path, tree-cotree gauge included. The real and imaginary parts of the drives' edge
-solutions form a real orthonormal basis, and the reduced system is its congruence projection, so S = Sᵀ to
+solutions form a real orthonormal basis; a part is left out only when the relative residual the model keeps
+without it is at most a hundredth of `relative_tolerance`. The reduced system is its congruence projection, so S = Sᵀ to
 rounding. The samples start at both ends and the middle and are added where the relative residual of the
 reduced solution is largest, until it is at most `relative_tolerance` or `iteration_limit` samples are
 solved. Unlike the 3D sweep, no derivative moments are used. The residual is an estimate, not a bound.
@@ -260,15 +261,16 @@ Validation (`tests/galerkin/test_axisymmetric_tm0_sweep.py`,
   solves); the registered 1e-9 is **not met** and is reported, not asserted (the public solver goes through
   the a–φ gauge, the generator solves for the edge values directly; the cause of the difference was not
   measured).
-- The conducting case stops with its residual estimate at 1.9e-8, above the default tolerance, and reports
-  `converged = False`; its S is within 1.3e-9 of the stored values.
+- The conducting case converges with 11 samples and a residual estimate of 4.1e-10; its S is within 1.3e-9 of
+  the stored values. Before 2026-12-23 a part was left out when it was below 1e-10 of its field, and this sweep
+  stopped with the estimate at 1.9e-8, above the default tolerance.
 - Level 2 meshes, 401 frequencies, against the per-frequency solver at every frequency: coax section
   7.0e-9 (11 samples, basis 22), the same with σ = 0.5 S/m 6.5e-9, a radial step in the coax (1–120 GHz)
   1.6e-9, the via into a radial line 7.0e-10, the open coax on a flange 2.9e-10, the via over 10 MHz–1 GHz
   4.4e-11 (3 samples). Largest singular value 1 + 3.5e-13, |1 − Σ|S|²| ≤ 7.0e-13 on the lossless closed
   cases, and the three |S11| minima of the ε_r 4 section found on the reduced model within a relative
-  5.5e-5 of βd = nπ. The open flange at level 2 also stops unconverged, with its residual estimate at
-  1.2e-6.
+  5.5e-5 of βd = nπ. The open flange at level 2 stopped unconverged, with its residual estimate at
+  1.2e-6 after 9 samples; since 2026-12-23 it converges with 11 samples (2.7e-9), its S unchanged within 1e-14.
 - Run time and memory (open flange, level 3, 99,776 triangles, 401 frequencies, one run each in a fresh
   process, one thread): reduced model 1151 s and peak 1130 MiB, per-frequency solver 3070 s and 5821 MiB,
   a ratio of 2.7; the registered ratio of at least 5 is **not met**. The two agree within 1.2e-8.
