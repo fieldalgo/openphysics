@@ -486,6 +486,8 @@ def test_a_part_of_the_field_at_rounding_level_is_not_used():
     (dict(magnetic_flux_density=(1.0, 0.0, 0.0), floating_electrodes=(("left",),)), "belong to"),
     (dict(electrical_conductivity=-1.0), ">= 0"), (dict(initial_velocity=np.zeros((3, 2))), "initial_velocity"),
     (dict(prescribed_electric_potential={"lid": 1.0}), "unknown"), (dict(floating_electrodes=("left",)), "tuple"),
+    (dict(electrical_conductivity=0.0, prescribed_electric_potential={"lid": 1.0}), "unknown"),
+    (dict(electrical_conductivity=0.0, floating_electrodes=(("lid",),)), "unknown"),
     (dict(prescribed_electric_potential={"left": 1.0}, floating_electrodes=(("left",),)), "share a face"),
     (dict(prescribed_velocity={**CAVITY, "top": lambda x, y: np.stack([0*x, x*(1-x)], axis=-1)}), "zero net flux"),
 ])
@@ -497,6 +499,7 @@ def test_refusals_in_the_plane(change, message):
 
 @pytest.mark.parametrize("change, message", [
     (dict(magnetic_flux_density=(1.0, 0.0)), "Bx, By, Bz"), (dict(floating_electrodes=(("lid",),)), "unknown"),
+    (dict(electrical_conductivity=0.0, prescribed_electric_potential={"lid": 1.0}), "unknown"),
     (dict(electrical_conductivity=-1.0), "> 0"), (dict(initial_velocity=np.zeros((3, 3))), "initial_velocity")])
 def test_refusals_in_3d(change, message):
     arguments = {**BASE, "magnetic_flux_density": (0.0, 0.0, 1.0),
