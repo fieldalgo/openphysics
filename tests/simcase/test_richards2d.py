@@ -31,8 +31,8 @@ never loosened:
 - K9: I-DEFAULT-BOUNDARY on exactly left and bottom of the example; W-RICHARDS-PONDING fires on rain above Ks into a
   column with a no-flow base, at its path, and says that the flux is still forced in, that the head there is not
   physical and that the water that could not enter is not estimated; silent on the example and for an upward flux
-  through the bottom of a column holding a water table; W-RICHARDS-FRONT is present exactly when front_conductivity_ratio
-  exceeds 10^2.5 (and fires on a coarse dry column); I-RICHARDS-SUBSTEPS is present exactly when some interval has more
+  through the bottom of a column holding a water table; W-RICHARDS-FRONT is withdrawn (the engine's amendment 3,
+  15.10) and the summary text says "front resolution not judged" exactly when water enters unsaturated soil; I-RICHARDS-SUBSTEPS is present exactly when some interval has more
   than one substep (every transient run here and VG2D-D).
 - G: determinism of the example and of K1b, twice in a process and once in a fresh process (one thread).
 
@@ -168,11 +168,17 @@ def assert_balances(summary, record_property, key):
 
 def assert_notes(result):
     """K9c: I-RICHARDS-SUBSTEPS is present exactly when some interval was solved in more than one substep, and
-    W-RICHARDS-FRONT exactly when front_conductivity_ratio exceeds 10^2.5 (amendment 3 of the engine, 15.2)."""
+    the front note in the summary text exactly when water enters unsaturated soil (the engine's amendment 3, 15.10:
+    W-RICHARDS-FRONT is withdrawn)."""
     codes = {d.code for d in result.doc.diagnostics}
     halved = bool(np.any(np.asarray(result.solved.substeps) > 1)) if not result.steady else False
     assert ("I-RICHARDS-SUBSTEPS" in codes) == halved, halved
-    assert ("W-RICHARDS-FRONT" in codes) == (float(result.solved.front_conductivity_ratio) > 10.0 ** 2.5)
+    assert "W-RICHARDS-FRONT" not in codes
+    noted = richards2d.FRONT_NOTE in result.result_lines()
+    assert noted == result.infiltrates_unsaturated()
+    summary = result.summary()
+    assert summary["front_resolution_judged"] is False
+    assert (summary.get("front_resolution_note") == richards2d.FRONT_NOTE) == noted
     return halved
 
 
@@ -1058,7 +1064,8 @@ def test_k9c_front_note_on_a_coarse_dry_column(record_property):
     result = solved(data)
     report(record_property, "k9c_front", float(result.solved.front_resolution))
     report(record_property, "k9c_front_conductivity_ratio", float(result.solved.front_conductivity_ratio))
-    assert [d.path for d in result.doc.diagnostics if d.code == "W-RICHARDS-FRONT"] == ["physics.column"]
+    assert not [d for d in result.doc.diagnostics if d.code == "W-RICHARDS-FRONT"]
+    assert richards2d.FRONT_NOTE in result.result_lines() and result.infiltrates_unsaturated()
     assert_notes(result)
 
 
