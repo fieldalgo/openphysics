@@ -572,3 +572,38 @@ def test_the_command_line_prints_the_coefficient_and_counts_the_runs_warnings(tm
     assert main(["run", "--strict", str(plain), "--out", str(tmp_path / "strict_out")]) == 3
     assert "W-ABSORPTION-PLANE-WAVE" in capsys.readouterr().err
     assert (tmp_path / "strict_out" / "summary.json").exists()
+
+
+# ---- review 2026-12-23: the plane-wave check at a node of the standing wave ---------------------------------
+
+@pytest.mark.parametrize("quarter,drive", [(1, {}), (2, PRESSED)])
+def test_a_plane_wave_at_a_node_still_gives_its_number(quarter, drive):
+    """54 mm of air on a rigid end, no foam: at c / 4L the velocity-driven boundary is a pressure node, at c / 2L the
+    pressure-driven one a velocity node. The spread was divided by the near-zero mean (27,200 % at the pressure node)
+    and gave null with "not a plane wave"; over the incident amplitude |p + rho c v| / 2 the wave is plane, and
+    nothing is absorbed."""
+    tree = layer("2d", **{f"{SOUND}.porous_regions": None, **drive,
+                          f"{SOUND}.frequency": f"{quarter * AIR.c / (4 * 0.054):.6f} Hz"})
+    tree["geometry"]["components"]["layer"]["features"] = []
+    result = solve(tree)
+    (a,) = coefficients(result)
+    assert a is not None and abs(a["value"]) <= 1e-9, a
+    assert [d.code for d in result.doc.diagnostics if d.code == "W-ABSORPTION-PLANE-WAVE"] == []
+
+
+# ---- review 2026-12-23: what the coefficient counts as absorbed ----------------------------------------------
+
+def test_the_coefficient_counts_every_loss_beyond_the_boundary():
+    """1 - |R|^2 counts all the sound that does not come back, not only the foam's: 300 mm of empty 6 mm channel
+    absorbs 0.131 at 500 Hz through its no-slip walls (0 with slip walls), and a rho c end absorbs all of it."""
+    def empty(**changes):
+        tree = layer("2d", **{f"{SOUND}.porous_regions": None, f"{SOUND}.frequency": "500 Hz",
+                              "mesh.element_size": "2 mm", **changes})
+        component = tree["geometry"]["components"]["layer"]
+        component["features"], component["domain"]["ymax"] = [], 300
+        return tree
+    walls = coefficients(solve(empty(**{f"{SOUND}.slip_walls": ["top"]})))[0]["value"]
+    slip = coefficients(solve(empty()))[0]["value"]
+    open_end = coefficients(solve(empty(**{f"{SOUND}.slip_walls": ["right", "left"],
+                                           f"{SOUND}.specific_acoustic_impedance": {"top": f"{ZC} Pa s/m"}})))[0]["value"]
+    assert walls == pytest.approx(0.131, abs=1e-3) and abs(slip) <= 1e-9 and open_end == pytest.approx(1, abs=1e-9)
