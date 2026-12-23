@@ -3,8 +3,9 @@
 [English](../../../../../packages/galerkin/structural_connections3d.md) | **한국어**
 
 `galerkin.structural_connections3d`는 면 전체를 붙이지 않고 3D 고체 부품을 잇습니다. 기준점과 면을 잇는 강체 연결과 하중 분배
-연결, 점 사이의 선형 스프링, 볼트를 조이는 예하중 단면이 있습니다. `solve_connected_elasticity_3d`가 선형 사면체(`Mesh3D`)와
-10절점 사면체(`QuadraticMesh3D`)에서 선형 정적 문제를 풉니다. 모든 양은 SI 단위의 숫자입니다.
+연결, 점 사이의 선형 스프링, 점질량, 볼트를 조이는 예하중 단면이 있습니다. `solve_connected_elasticity_3d`가 선형 사면체(`Mesh3D`)와
+10절점 사면체(`QuadraticMesh3D`)에서 선형 정적 문제를 풉니다.
+`solve_connected_modes_3d`는 선형 사면체에서 고유진동수를 구합니다. 모든 양은 SI 단위의 숫자입니다.
 
 **접촉은 다루지 않습니다.** 이은 면은 실제 이음이 벌어질 곳에서도 붙은 채로 있습니다. 결과를 믿기 전에 이음면을 읽으십시오.
 [이음이 벌어졌는가](#이음이-벌어졌는가)를 보십시오.
@@ -106,6 +107,31 @@ loaded.pretension_sections["bolt"].axial_force        # 하중을 받을 때의 
 벌어지고 볼트가 하중을 더 받습니다. 응력은 성긴 선형 사면체 메시의 값이므로, 경계에 가까우면 메시를 줄여 보고 판단하십시오. 그
 너머는 접촉 풀이가 필요합니다.
 
+## 고유진동수
+
+`solve_connected_modes_3d`는 같은 연결, 스프링, 접합에 `mass_density`와 `point_masses`를 받습니다. 연결의 기준점에 둔
+`PointMass`는 메시로 만들지 않은 강체 부품을 대신합니다.
+
+```python
+import numpy as np
+from galerkin.structural_connections3d import PointMass, RigidLink, solve_connected_modes_3d
+
+motor = PointMass(mass=0.8, rotational_inertia=np.diag([2e-4, 3e-4, 3e-4]))          # kg, kg m^2
+modes = solve_connected_modes_3d(
+    mesh, youngs_modulus=210e9, poisson_ratio=0.3, mass_density=7850.0, prescribed_displacement=clamp,
+    links={"flange": RigidLink("x1", position=(0.13, 0.01, 0.01))},                  # 모터의 질량 중심
+    point_masses={"flange": motor}, mode_count=4)
+print(modes.frequency)                                                                # Hz
+```
+
+- 연결의 `position`은 질량 중심이어야 합니다. `rotational_inertia`는 그 점에 대한 전역 축의 값입니다. 면에서 떨어진 거리는
+  계산에 들어갑니다.
+- 결과는 `StructuralModes3DResult`입니다. 모드 형상의 일반화 질량은 점질량까지 합쳐 1입니다.
+- 지지와 `prescribed_points`는 0이어야 합니다. 모든 강체 운동을 잡아야 하며, 스프링도 잡는 것으로 셉니다.
+- 조여서 잠근 볼트는 붙은 쌍입니다. 단면의 두 면을 `bonded_interfaces`에 넣으십시오. 예하중은 여기서 진동수를 바꾸지 않으며(응력
+  강성 없음), 이음이 열리고 닫히는 효과도 없습니다.
+- [구조 고유진동](structural_modes3d.md)처럼 선형 사면체만 받습니다. 성긴 메시에서는 굽힘 진동수를 크게 냅니다.
+
 ## 풀이
 
 연결, 단면, 접합을 소거하므로 연산자는 대칭 양정치입니다. 미지수 10,000개까지는 분해하고, 그보다 크면
@@ -136,7 +162,11 @@ loaded.pretension_sections["bolt"].axial_force        # 하중을 받을 때의 
 | U1 | 길이 단위 1e-9~1e3 m, 응력 단위 1e-9~1e11 | ≤ 1e-9 (문턱) |
 | I1 | 반복법과 분해, 미지수 12,000개, 기준점이 면 크기의 절반과 20배 떨어진 경우 | ≤ 1e-8 (문턱) |
 | S2 | 물체 강성의 1e-8~1e8배 스프링: 변위, 응력, 스프링 힘을 확장 정밀도로 다듬은 해와 비교 | ≤ 1e-8 (문턱) 또는 거부 |
-| P | CalculiX 2.21, 같은 메시, CI에서는 돌리지 않음: 강체 연결, 방정식으로 쓴 단면 | 1.2e-7, 2.3e-7 (그 도구의 출력 자릿수, 문턱 1e-6) |
+| K2 | 면에서 떨어진 점에 관성 텐서를 둔 모델 넷의 모드 여섯. 구속식의 영공간으로 줄인 scikit-fem 행렬과 비교: 진동수, 형상 | ≤ 1e-9 (문턱) |
+| U1 | 길이 단위 1e-9~1e3 m에서의 진동수 | ≤ 1e-9 (문턱) |
+| T1 | 끝에 질량, 스프링, 또는 둘 다 있는 축 방향 봉, 두 연결, 모드 셋, 10·20·40분할, 닫힌 꼴 | 차수 2.00~2.01(문턱 1.8~2.2), 마지막 ≤ 1.2e-3(문턱 2e-3) |
+| T3 | 끝에 회전 관성이 있는 둥근 관의 첫 비틀림 모드, 벽 2·3·5분할, 닫힌 꼴 | 차수 2.05(문턱 1.7), 마지막 6.8e-3(문턱 3e-2) |
+| P | CalculiX 2.21, 같은 메시, CI에서는 돌리지 않음: 강체 연결, 방정식으로 쓴 단면 | 1.2e-7, 2.3e-7 (그 도구의 출력 자릿수, 문턱 1e-6). 진동수는 비교하지 않음: 그 도구의 선형 사면체는 질량을 한 점에서 적분함 |
 
 **거의 비압축성인 재료.** 기준을 놓친 뒤에 잰 값(사후)입니다. 16분할까지 가면 이웃한 메시 사이의 차수가 1.86(힘)과 1.75(분배)로
 오릅니다. ν가 0.5에 가까우면 10절점 사면체를 쓰십시오. 그 구에서 ν = 0.49, 변위 성분 13,710개일 때 강성 오차는 선형 사면체가 45 %,

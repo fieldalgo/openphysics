@@ -11,7 +11,7 @@ linear function of the nodal displacements and is no unknown.
 import numpy as np
 from scipy import sparse
 
-from . import _elasticity3d, _spd_solve
+from . import _elasticity3d, _spd_solve, _structural_eigen
 from ._bond_resultant3d import bond_sides
 from ._matched_faces3d import matched_surface_pairs
 from ._quadratic_bulk3d import QuadraticBulk, tet10_basis
@@ -480,6 +480,48 @@ class Connected:
                              f"{change:.1e} of itself on refinement; check extreme stiffness ratios of springs and "
                              "materials")
         return self.known + self.lift @ (scale * y)
+
+    # --------------------------------------------------------------------------------------------- modes
+
+    def modes(self, density, masses, count):
+        """The lowest ``count`` (eigenvalue, nodal shape, residual) of a supported model with zero supports.
+
+        masses: (point name, mass, rotational inertia about the point) of the point masses."""
+        inertia = sparse.block_diag((_elasticity3d.mass_matrix(self.mesh, density),
+                                     sparse.csr_matrix((6 * len(self.rigid),) * 2)), format="csr")
+        for name, mass, rotational in masses:
+            point = self.points[self.index[name]]
+            motion = sparse.csr_matrix(point.to_internal()) @ self.motion(point)
+            block = np.zeros((6, 6))
+            block[:3, :3] = mass * np.eye(3)
+            block[3:, 3:] = rotational / point.size ** 2
+            inertia = inertia + motion.T @ sparse.csr_matrix(block) @ motion
+        transform = self.transform
+        size = transform.shape[1]
+        if count > size:
+            raise ValueError(f"mode_count must not exceed the number of independent displacement components ({size})")
+        stiffness = (transform.T @ self.operator @ transform).tocsr()
+        mass = (transform.T @ inertia @ transform).tocsr()
+        diagonal = stiffness.diagonal()
+        if not np.all(np.isfinite(diagonal) & (diagonal > 0)) or not np.all(np.isfinite(mass.data)):
+            raise ValueError("the connected stiffness or mass exceeds floating-point range")
+        # Unit stiffness diagonal and unit mean mass: Lanczos stops on an absolute floor, which a part of a few
+        # micrometres in SI units would otherwise fall below.
+        scale = sparse.diags(np.ldexp(1., -np.frexp(np.sqrt(diagonal))[1]))
+        stiffness = (scale @ stiffness @ scale).tocsc()
+        mass = (scale @ mass @ scale).tocsc()
+        unit = 1 / mass.diagonal().mean()
+        mass = mass * unit
+        values, vectors = _structural_eigen.lowest_modes(stiffness, mass, count)
+        if not np.all(np.isfinite(values) & (values > 0)):
+            raise ValueError("expected finite positive eigenvalues for a supported model")
+        elastic, inertial = stiffness @ vectors, (mass @ vectors) * values
+        residual = np.linalg.norm(elastic - inertial, axis=0) / (
+            np.linalg.norm(elastic, axis=0) + np.linalg.norm(inertial, axis=0))
+        if not np.all(np.isfinite(residual) & (residual <= 1e-6)):
+            raise ValueError("structural eigenpair residual exceeds 1e-6; check supports, springs and mesh conditioning")
+        shapes = (transform @ (scale @ (np.sqrt(unit) * vectors)))[:self.nodal]
+        return values * unit, shapes.T.reshape(count, -1, 3), residual
 
     # ------------------------------------------------------------------------------------------ recovery
 

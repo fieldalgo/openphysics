@@ -479,6 +479,19 @@ def _connected_elasticity_3d():
         springs={"ground": spring}, body_force_density=(0., 0., 1.), traction={"y0": (0., 1., 0.)})
 
 
+def _connected_modes_3d():
+    from galerkin.structural_connections3d import PointMass, solve_connected_modes_3d
+    _, options = _connected_elasticity_3d()
+    for name in ("force", "moment", "body_force_density", "traction"):
+        del options[name]
+    return solve_connected_modes_3d, dict(options, mass_density=1., point_masses={"end": PointMass(mass=1.)}, mode_count=1)
+
+
+def _point_mass():
+    from galerkin.structural_connections3d import PointMass
+    return PointMass, dict(mass=1., rotational_inertia=((1., 0., 0.), (0., 1., 0.), (0., 0., 1.)))
+
+
 def _connected_bond_resultant():
     from galerkin.mesh3d import Mesh3D, box_mesh
     from galerkin.structural_connections3d import solve_connected_elasticity_3d
@@ -2034,6 +2047,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # links, springs and pretension sections of solids (2026-12-23)
                 "galerkin.structural_connections3d:solve_connected_elasticity_3d": _connected_elasticity_3d,
                 "galerkin.structural_connections3d:ConnectedElasticity3DResult.bond_resultant": _connected_bond_resultant,
+                "galerkin.structural_connections3d:solve_connected_modes_3d": _connected_modes_3d,
+                "galerkin.structural_connections3d:PointMass": _point_mass,
                 "galerkin.structural_connections3d:RigidLink": _rigid_link,
                 "galerkin.structural_connections3d:DistributingLink": _distributing_link,
                 "galerkin.structural_connections3d:PointSpring": _point_spring,

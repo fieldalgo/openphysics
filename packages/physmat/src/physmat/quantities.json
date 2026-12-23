@@ -5964,6 +5964,28 @@
    "places": ["api", "result"],
    "sign": {"adjustment": {"en": "Positive shortens the bolt.", "ko": "양수는 볼트를 짧게 함."}},
    "description": {"en": "Relative normal displacement of the two sides of a pretension section: the length a bolt is tightened by.", "ko": "예하중 단면 두 면의 법선 방향 상대 변위. 볼트를 조인 길이."}
+  },
+  "mass": {
+   "dimension": {"M": 1},
+   "unit": "kg",
+   "menu": ["kg"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Mass of a rigid body carried by a reference point.", "ko": "기준점이 나르는 강체의 질량."}
+  },
+  "rotational_inertia": {
+   "dimension": {"M": 1, "L": 2},
+   "unit": "kg m^2",
+   "menu": ["kg m^2"],
+   "kind": "ordinary",
+   "rank": ["tensor"],
+   "domain": null,
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Inertia tensor of a rigid body about its centre of mass, at the reference point that carries it.", "ko": "강체의 질량 중심에 대한 관성 텐서. 질량 중심은 강체를 나르는 기준점에 있음."}
   }
  }
 }

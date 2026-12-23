@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Bolt preload, rigid and distributing links and point springs of 3D solids, in SI units.
+"""Bolt preload, rigid and distributing links, point springs and point masses of 3D solids, in SI units.
 
 A link ties the faces of a solid to one reference point with a displacement and a small rotation. Import this submodule
 explicitly; docs/packages/galerkin/structural_connections3d.md holds the contract. There is no contact: joined surfaces
@@ -14,11 +14,15 @@ import numpy as np
 
 from . import _connections3d
 from ._public import ResultSurface, refuse_text
-from .core.checks import finite_scalar, real_array
+from ._tetra_materials import region_property
+from .core.checks import finite_scalar, positive_integer, real_array
 from .elasticity3d import Elasticity3DResult
+from .mesh3d import Mesh3D
+from .structural_modes3d import StructuralModes3DResult
 
-__all__ = ["RigidLink", "DistributingLink", "PointSpring", "PretensionSection", "ConnectionPoint", "SpringLoad",
-           "PretensionState", "ConnectedElasticity3DResult", "solve_connected_elasticity_3d"]
+__all__ = ["RigidLink", "DistributingLink", "PointSpring", "PretensionSection", "PointMass", "ConnectionPoint",
+           "SpringLoad", "PretensionState", "ConnectedElasticity3DResult", "solve_connected_elasticity_3d",
+           "solve_connected_modes_3d"]
 
 
 def _vector(name, value):
@@ -132,6 +136,36 @@ class PretensionSection:
                 object.__setattr__(self, name, finite_scalar(getattr(self, name), name))
         if self.axial_force is not None and self.axial_force < 0:
             raise ValueError("axial_force must not be negative: a bolt is tightened in tension")
+
+
+@dataclass(frozen=True, eq=False)
+class PointMass:
+    """A rigid body carried by a link's point: ``mass`` (kg), with its centre of mass at the point.
+
+    ``rotational_inertia`` is its symmetric 3 x 3 inertia tensor (kg m^2) about the point in global axes, zero by
+    default. Put the point of the link where the centre of mass is."""
+
+    mass: float = field(kw_only=True)
+    rotational_inertia: np.ndarray | None = field(default=None, kw_only=True)
+
+    def __post_init__(self):
+        refuse_text("mass", self.mass)
+        refuse_text("rotational_inertia", self.rotational_inertia)
+        mass = finite_scalar(self.mass, "mass")
+        if mass <= 0:
+            raise ValueError("mass must be positive")
+        inertia = np.zeros((3, 3)) if self.rotational_inertia is None else real_array(self.rotational_inertia,
+                                                                                     "rotational_inertia")
+        if inertia.shape != (3, 3) or np.max(np.abs(inertia - inertia.T)) > 1e-12 * np.max(np.abs(inertia)):
+            raise ValueError("rotational_inertia must be a symmetric 3 x 3 tensor")
+        principal = np.linalg.eigvalsh(inertia)
+        # a real body: the largest principal inertia is at most the sum of the other two
+        if principal[0] < -1e-12 * principal[2] or principal[2] > (1 + 1e-9) * (principal[0] + principal[1]):
+            raise ValueError("rotational_inertia is not that of a rigid body: principal values must not be negative and "
+                             "none may exceed the sum of the other two")
+        inertia.flags.writeable = False
+        object.__setattr__(self, "mass", mass)
+        object.__setattr__(self, "rotational_inertia", inertia)
 
 
 @dataclass(frozen=True, eq=False)
@@ -289,3 +323,35 @@ def solve_connected_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescr
         **fields, points=MappingProxyType({name: ConnectionPoint(**values) for name, values in points.items()}),
         springs=MappingProxyType({name: SpringLoad(**values) for name, values in spring_loads.items()}),
         pretension_sections=MappingProxyType({name: PretensionState(**values) for name, values in sections.items()}))
+
+
+def solve_connected_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement=None,
+                             links=None, prescribed_points=None, springs=None, point_masses=None,
+                             bonded_interfaces=None, mode_count=1):
+    """Lowest undamped natural frequencies of a Mesh3D with links, springs and point masses.
+
+    ``point_masses`` maps link names to ``PointMass``. The other connections are those of
+    ``solve_connected_elasticity_3d``; supports and ``prescribed_points`` must be zero and hold every rigid motion,
+    with springs counted as holding. A tightened and locked bolt is a bonded pair here: list the two sides of its
+    section in ``bonded_interfaces``. Preload does not change the frequencies. Returns a ``StructuralModes3DResult``;
+    its mass normalization includes the point masses.
+    """
+    if not isinstance(mesh, Mesh3D):
+        raise TypeError("connected modes take a galerkin.Mesh3D (linear tetrahedra)")
+    refuse_text("mass_density", mass_density)
+    refuse_text("mode_count", mode_count)
+    count = positive_integer(mode_count, "mode_count")
+    system, _ = _system(
+        mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+        prescribed_displacement=prescribed_displacement, links=links, prescribed_points=prescribed_points,
+        springs=springs, pretension_sections=None, bonded_interfaces=bonded_interfaces)
+    if np.any(system.known):
+        raise ValueError("structural dynamics require zero prescribed displacement")
+    masses = _named("point_masses", point_masses, (PointMass,))
+    for name in masses:
+        if name not in system.index:
+            raise ValueError(f"point_masses names {name!r}, which is not a link")
+    density = region_property(mesh, mass_density, "mass_density", positive=True)
+    values, shapes, residual = system.modes(
+        density, [(name, body.mass, body.rotational_inertia) for name, body in masses.items()], count)
+    return StructuralModes3DResult(np.sqrt(values) / (2 * np.pi), shapes, residual)

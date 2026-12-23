@@ -1421,10 +1421,12 @@ FRAME_OUTPUT_ONLY = {"torsion_energy_fraction": "1", "mode_displacement": "1", "
 # (document).
 FRAME_DOCUMENT_MENUS = {"station_displacement": ("um", "mm", "m"), "station_rotation": ("rad", "mrad", "deg"),
                         "orientation_vector": ("1",), "station_count": ("1",)}
-# galerkin.structural_connections3d: point springs (the names of the frames' nodal springs) and pretension sections.
+# galerkin.structural_connections3d: point springs (the names of the frames' nodal springs), pretension sections
+# and point masses.
 CONNECTION_MENUS = {"translational_spring_stiffness": ("N/m", "N/mm", "kN/m", "kN/mm"),
                     "rotational_spring_stiffness": ("N m", "kN m"), "axial_force": ("mN", "N", "kN"),
-                    "adjustment": ("pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil")}
+                    "adjustment": ("pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"),
+                    "mass": ("kg",), "rotational_inertia": ("kg m^2",)}
 
 # The registry additions of galerkin.semiconductor (drift-diffusion inputs and outputs).
 SEMICONDUCTOR_MENUS = {
@@ -2142,9 +2144,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # simcase's mechanics.finite_strain_plasticity3d documents save the plastic metric inverse_plastic_right_cauchy_green
     # (a result): 580 and 761 until then.
     assert units.quantity("inverse_plastic_right_cauchy_green").places == ("result",)
-    # galerkin.structural_connections3d adds the four bases of CONNECTION_MENUS: 581 and 762 until then.
+    # galerkin.structural_connections3d adds the six bases of CONNECTION_MENUS: 581 and 762 until then.
     assert units.quantity("axial_force").places == units.quantity("adjustment").places == ("api", "result")
-    assert len(units._ENTRIES) == 585 and len(names) == 766
+    assert len(units._ENTRIES) == 587 and len(names) == 768
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
