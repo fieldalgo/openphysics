@@ -762,10 +762,15 @@ def solve_phase_change_heat_regions(mesh, *, regions, time, initial_temperature,
                                      f"{int(node_id)}, shared by regions {starts}: give the prescribed value per time, "
                                      f"starting at the regions' common initial temperature")
     G, Hc, B = _boundary(mesh, inward_heat_flux, convection)
+    # every selected edge is validated as transient heat validates it: an edge listed twice (in one tag, reversed,
+    # or in two tags) would otherwise be loaded twice, and an interior edge or a flux on a fully prescribed edge
+    # is no exterior natural condition
+    scalar_boundary_geometry(mesh, mesh.nodes, mesh.triangles, dirichlet, inward_heat_flux, convection)
     natural = bool(inward_heat_flux) or bool(convection)
     out = _regions.solve(mesh, regions, times, T0 if T0 is not None else np.zeros(n), dirichlet,
                          lambda t, i: _sample(dirichlet, t), G, Hc, B, source, lumped_mass,
-                         (MAX_ITERATIONS, MAX_HALVINGS, RELAXATION_STEPS), PhaseChangeConvergenceError, by_region=by_region)
+                         (MAX_ITERATIONS, ITERATIONS_PER_NODE, MAX_HALVINGS, RELAXATION_STEPS, BALANCE_TOLERANCE),
+                         PhaseChangeConvergenceError, by_region=by_region)
     hist, laws, node, wr = out["hist"], out["laws"], out["node"], out["weights_by_region"]
     R = len(laws)
     Ts, Hs = np.array(hist["T"]), np.array(hist["H"])

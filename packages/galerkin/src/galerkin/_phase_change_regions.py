@@ -404,10 +404,11 @@ FLOOR = 1e-8
 
 
 def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped, limits, error, by_region=None):
-    """The region solve (NumPy, SI). ``limits`` = (MAX_ITERATIONS, MAX_HALVINGS, RELAXATION_STEPS);
-    ``error`` = PhaseChangeConvergenceError. ``by_region`` ({region name: K}, or None for the nodal T0) sets each
-    node's mixture enthalpy from every region's own initial temperature. Returns a dict of histories."""
-    max_iterations, max_halvings, relaxation_steps = limits
+    """The region solve (NumPy, SI). ``limits`` = (MAX_ITERATIONS, ITERATIONS_PER_NODE, MAX_HALVINGS,
+    RELAXATION_STEPS, BALANCE_TOLERANCE); ``error`` = PhaseChangeConvergenceError. ``by_region`` ({region name: K},
+    or None for the nodal T0) sets each node's mixture enthalpy from every region's own initial temperature.
+    Returns a dict of histories."""
+    max_iterations, per_node, max_halvings, relaxation_steps, balance_tolerance = limits
     names = list(mesh.region_names)
     n = mesh.num_nodes
     edges, K1r, wr, Mr, cells = region_system(mesh, names, lumped)
@@ -553,17 +554,40 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
     def admissible(T):
         return all(law.covers(T[member[r]]) for r, law in enumerate(laws))
 
+    def balance(R, scale, storage, conv):
+        """(imbalance, bound) of a step, as the check after each step computes them."""
+        out_c = conv if conv is not None else np.zeros(n)
+        reaction = R[fixed] if len(fixed) else np.zeros(0)
+        imbalance = storage.sum() - (F.sum() + reaction.sum() - G.sum() - out_c.sum())
+        bound = np.abs(storage).sum() + np.abs(F).sum() + np.abs(reaction).sum() + np.abs(G).sum() + \
+            np.abs(out_c).sum() + 4 * np.finfo(float).eps * scale.sum()
+        return float(imbalance), float(bound)
+
+    def balanced(R, scale, storage, conv):
+        imbalance, bound = balance(R, scale, storage, conv)
+        return abs(imbalance) <= balance_tolerance * bound
+
+    def unbalanced(i, R, scale, storage, conv, r, norms):
+        imbalance, bound = balance(R, scale, storage, conv)
+        raise error(i, time=times[i], history=norms,
+                    reason=f"the residual reached its rounding floor ({float(r):.3g}) but the step's heat balance "
+                           f"{imbalance:.3g} is outside {balance_tolerance:g} of its bound {bound:.6g}")
+
     def step(i, H_old, T_old, d):
         dt = times[i] - times[i - 1]
         H = H_old.copy()
         if len(fixed):
             H[fixed] = fixed_enthalpy(d, i)
-        R, scale, *_ = residual(H, H_old, T_old, dt)
+        R, scale, storage, conv, *_ = residual(H, H_old, T_old, dt)
         r = normalized(R, scale)
         norms, iterations, relaxing = [r], 0, 0
-        while r > TARGET and len(free):
-            if iterations >= max_iterations:
-                raise error(i, time=times[i], history=norms, reason=f"{max_iterations} iterations")
+        cap = max_iterations + per_node * len(free)
+        # converged: the residual target AND the step's own heat balance (a step can meet the residual target with
+        # its sum still outside the balance tolerance; it then iterates on)
+        while len(free) and (r > TARGET or not balanced(R, scale, storage, conv)):
+            if iterations >= cap:
+                raise error(i, time=times[i], history=norms,
+                            reason=f"{cap} iterations (normalized residual {float(r):.3g})")
             iterations += 1
             if relaxing:
                 relaxing -= 1
@@ -579,7 +603,7 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
                                 reason=f"a relaxation step took regions[{left[0]!r}] to [{float(Tm.min())!r}, "
                                        f"{float(Tm.max())!r}] K, outside its conductivity table")
                 H = trial
-                R, scale, *_ = residual(H, H_old, T_old, dt)
+                R, scale, storage, conv, *_ = residual(H, H_old, T_old, dt)
                 r = normalized(R, scale)
                 norms.append(r)
                 continue
@@ -590,24 +614,26 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
                 trial = H + alpha * delta
                 Tt, _ = node.temperature(trial)
                 if admissible(Tt):
-                    R_t, scale_t, *_ = residual(trial, H_old, T_old, dt)
+                    R_t, scale_t, storage_t, conv_t, *_ = residual(trial, H_old, T_old, dt)
                     if np.linalg.norm(R_t[free]) <= (1.0 - 1e-4 * alpha) * base:
                         accepted = True
                         break
                 alpha *= 0.5
             if not accepted:
                 if r <= FLOOR:
+                    if not balanced(R, scale, storage, conv):
+                        unbalanced(i, R, scale, storage, conv, r, norms)
                     break                      # at the rounding floor: no descent left
                 relaxing = relaxation_steps
                 iterations -= 1
                 norms.append(r)
                 continue
             r_new = normalized(R_t, scale_t)
-            H, R, scale = trial, R_t, scale_t
+            H, R, scale, storage, conv = trial, R_t, scale_t, storage_t, conv_t
             norms.append(r_new)
             stalled = r_new <= FLOOR and r_new > 0.5 * r
             r = r_new
-            if stalled:
+            if stalled and balanced(R, scale, storage, conv):
                 break                          # stagnating at the rounding floor
         if r > FLOOR:
             raise error(i, time=times[i], history=norms, reason="residual above 1e-8")
@@ -628,8 +654,9 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
         imbalance = storage.sum() - (F.sum() + reaction.sum() - G.sum() - out_c.sum())
         bound = np.abs(storage).sum() + np.abs(F).sum() + np.abs(reaction).sum() + np.abs(G).sum() + \
             np.abs(out_c).sum() + 4 * np.finfo(float).eps * scale.sum()
-        if not abs(imbalance) <= 1e-10 * bound:
-            raise error(i, time=times[i], history=norms, reason=f"heat balance {imbalance!r} outside 1e-10 of {bound!r}")
+        if not abs(imbalance) <= balance_tolerance * bound:
+            raise error(i, time=times[i], history=norms, reason=f"heat balance {float(imbalance):.3g} outside "
+                                                                f"{balance_tolerance:g} of {float(bound):.6g}")
         for key, v in (("T", T), ("H", H.copy()), ("d", d), ("storage", storage), ("residual", R),
                        ("reaction", reaction), ("C", out_c)):
             hist[key].append(v)

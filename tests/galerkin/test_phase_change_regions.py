@@ -543,3 +543,56 @@ def test_a_wall_across_an_interface_needs_every_region_at_the_wall_value():
         _start(mesh, {"substrate": TW, "pcm": TI}, prescribed_temperature=bottom)
     r = _start(mesh, {"substrate": 280.0, "pcm": 280.0}, prescribed_temperature=bottom)
     assert np.all(np.isfinite(r.temperature))
+
+
+# ---- review findings 1-3 in the region solve -------------------------------------------------------------------------
+
+ICE = {"thermal_conductivity": {"solid": 2.22, "liquid": 0.56}, "volumetric_heat_capacity": {"solid": 1.93e6,
+                                                                                           "liquid": 4.2e6},
+       "volumetric_latent_heat": 3.06e8, "solidus_temperature": 273.15, "liquidus_temperature": 273.15}
+
+
+def test_regions_an_ordinary_ice_block_melts_without_hitting_the_iteration_cap():
+    """The review's ice block (5 cm at 263.15 K, wall at 283.15 K, 68,304 s) as two regions of the same ice: with a
+    cap of 50 iterations it stopped in its first step."""
+    n, steps = 50, 50
+    base = rectangle_mesh(0.05, 0.05 / n, n, 1)
+    centroid = base.nodes[base.triangles].mean(axis=1)[:, 0]
+    mesh = with_regions(base, (centroid > 0.02).astype(int), ["near", "far"])
+    times = np.linspace(0.0, 68304.0, steps + 1)
+    wall = {float(t): (263.15 if i == 0 else 283.15) for i, t in enumerate(times)}
+    r = solve_phase_change_heat_regions(
+        mesh, regions={"near": ICE, "far": ICE}, time=times, initial_temperature=np.full(mesh.num_nodes, 263.15),
+        prescribed_temperature={int(i): (lambda t: wall[float(t)]) for i in mesh.boundary["left"]})
+    melted = float(r.melted_area[-1].sum()) / (0.05 / n)
+    assert int(r.iteration_count.max()) > 50
+    assert 0.0485 <= melted <= 0.0488
+
+
+def test_regions_a_step_that_starts_converged_by_its_residual_iterates_until_its_balance_holds():
+    """R4's two layers in two steps of 1e8 s: the second step began at a normalized residual of 4.8e-13 and failed
+    the balance check (5.3e-9 against 1e-10). It now iterates and runs."""
+    mesh = rectangle_mesh(LENGTH, LENGTH / 50, 50, 1)
+    centroid = mesh.nodes[mesh.triangles].mean(axis=1)[:, 0]
+    mesh = with_regions(mesh, (centroid > SPLIT).astype(int), ["a", "b"])
+    x = mesh.nodes[:, 0]
+    fixed = {int(i): T_LEFT for i in mesh.boundary["left"]}
+    fixed.update({int(i): T_RIGHT for i in mesh.boundary["right"]})
+    r = solve_phase_change_heat_regions(
+        mesh, regions={"a": {"thermal_conductivity": LAYER_A, "volumetric_heat_capacity": 1.0},
+                       "b": {"thermal_conductivity": LAYER_B, "volumetric_heat_capacity": 2.0}},
+        time=[0.0, 1e8, 2e8], initial_temperature=T_LEFT + (T_RIGHT - T_LEFT) * x / LENGTH,
+        prescribed_temperature=fixed)
+    assert int(r.iteration_count[1]) >= 1
+    assert float(np.abs(r.temperature[-1] - _layers_exact(x)).max() / (T_LEFT - T_RIGHT)) <= 1e-4
+
+
+def test_regions_overlapping_flux_tags_are_refused():
+    mesh, _ = contact_mesh(4)
+    edges = dict(mesh.boundary_edges)
+    edges["wall"] = np.asarray(mesh.boundary_edges["left"])
+    twin = Mesh(mesh.nodes, mesh.triangles, mesh.boundary, edges, regions=mesh.regions, region_names=mesh.region_names)
+    with pytest.raises(ValueError, match="duplicate inward_heat_flux edge"):
+        solve_phase_change_heat_regions(twin, regions={"substrate": SUBSTRATE, "pcm": PCM}, time=[0.0, 1e-3],
+                                        initial_temperature=np.full(mesh.num_nodes, TI), prescribed_temperature={},
+                                        inward_heat_flux={"left": 1.0, "wall": 1.0})
