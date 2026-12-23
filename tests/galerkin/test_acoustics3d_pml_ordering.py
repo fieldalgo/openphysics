@@ -7,7 +7,7 @@ import pytest
 from scipy.sparse.linalg import splu
 
 from galerkin import acoustics3d as ac
-from galerkin.mesh3d import box_mesh
+from galerkin.mesh3d import Mesh3D, box_mesh
 from test_acoustics3d import C, K_TUBE, RHO, RHO_C, V0, space, tube_solve
 from test_acoustics3d_pml import FREQUENCY_C, pml_solve
 
@@ -90,6 +90,30 @@ def test_without_a_layer_a_failed_factor_goes_back_to_the_default_ordering(fail,
     seen = _options(monkeypatch, fail)
     assert np.array_equal(_box(17, 1), before)
     assert seen == ["NATURAL", "default"]
+
+
+def test_a_dissected_solve_is_refined_once():
+    """Half air, half water, 1,864 Hz: without the step this mesh lost two digits (1.7e-10, no resonance near)."""
+    box = box_mesh(1.0, 1.0, 1.0, 9, 9, 9)
+    half = (box.nodes[box.tets].mean(axis=1)[:, 0] > 0.5).astype(int)
+    mesh = space(Mesh3D(box.nodes, box.tets, regions=half, region_names=["air", "water"],
+                        tagged_faces=box.tagged_faces), 2)
+    systems, direct = [], ac._direct_factor
+
+    def keep(matrix, points, layered):
+        systems.append((matrix, direct(matrix, points, layered)))
+        return systems[-1][1]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ac, "_direct_factor", keep)
+        ac.solve_acoustic_pressure_3d(mesh, frequency=1864.0, mass_density={"air": 1.2, "water": 1000.0},
+                                      speed_of_sound={"air": 343.0, "water": 1480.0},
+                                      outward_normal_velocity={"x0": -V0}, specific_acoustic_impedance={"x1": 1.48e6})
+    (matrix, factor), = systems
+    assert factor.refined is matrix
+    load, former = matrix @ np.exp(1j*np.arange(matrix.shape[0])), splu(matrix)
+    reference = former.solve(load)
+    reference = reference + former.solve(load - matrix @ reference)
+    assert np.max(np.abs(factor.solve(load) - reference)) <= 1e-10*np.max(np.abs(reference))
 
 
 def test_a_small_or_slender_mesh_without_a_layer_keeps_the_default_ordering(monkeypatch):
