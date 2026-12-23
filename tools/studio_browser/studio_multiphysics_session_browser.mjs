@@ -25,10 +25,12 @@ import {endScript, launchBrowser} from './browser_launch.mjs';
 import {readSettled} from './download_wait.mjs';
 import {assertLibraryRestore, libraryRestore} from './library_restore_checks.mjs';
 import {fileURLToPath} from 'node:url';
+import {servedOriginLine} from './served_origin.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) =>
   index % 2 ? pairs : [...pairs, [value.replace(/^--/, ''), all[index + 1]]], []));
 if (!args.python || !args.output) throw new Error('usage: --python <python> --output <dir> [--chrome <path>]');
+console.log(servedOriginLine(args.python));
 const out = resolve(args.output);
 await mkdir(out, {recursive: true});
 const report = {status: 'incomplete', node: process.version, platform: process.platform, stages: [], exceptions: [], consoleErrors: []};

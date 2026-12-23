@@ -24,10 +24,12 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {endScript, launchBrowser} from './browser_launch.mjs';
 import {readSettled} from './download_wait.mjs';
 import {assertFirstScreen, assertLibraryRestore, assertNewestDescription, assertNotNow, libraryRestore} from './library_restore_checks.mjs';
+import {servedOriginLine} from './served_origin.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) =>
   index % 2 ? pairs : [...pairs, [value.replace(/^--/, ''), all[index + 1]]], []));
 if (!args.python || !args.output) throw new Error('usage: --python <python> --output <dir> [--chrome <path>] [--suite session|optical-contexts|all]');
+console.log(servedOriginLine(args.python));
 const suite = args.suite ?? 'all';
 if (!['session', 'optical-contexts', 'all'].includes(suite)) throw new Error('unknown workspace browser suite: ' + suite);
 const out = resolve(args.output);
