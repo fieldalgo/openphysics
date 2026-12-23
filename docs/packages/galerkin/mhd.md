@@ -37,7 +37,7 @@ duct.joule_power, duct.power_imbalance
 | prescribed_electric_potential (2D with a normal field, 3D) | `{tag: V}` of perfect conductors, a number or a callback of the points |
 | floating_electrodes (2D with a normal field, 3D) | Groups of tags, each one perfect conductor without net current |
 | wall_sheet_conductance | `{tag: S}`: conductivity times thickness of a thin wall. It carries current along itself, round a corner into the next thin wall and into an electrode that it touches. With the field in the 2D plane it carries the spanwise current. 0 insulates, and so does a conductance below 1e-10 sigma L (the largest conductivity, the extent of the body) |
-| velocity_symmetry (3D) | Tags of symmetry planes, normal to x, y or z: no flow crosses them and no tangential traction acts. **The electric condition of the plane is separate, and a wrong one is not noticed**: none where the field crosses the plane, `prescribed_electric_potential` 0 where the field lies along it. A face cannot also have a prescribed velocity, a traction or a thin wall. Flow rates, currents and powers are those of the modelled part |
+| velocity_symmetry (3D) | Tags of symmetry planes, normal to x, y or z: no flow crosses them and no tangential traction acts. On each plane the field must be normal to it or lie along it, to 1e-6; anything else is refused. **The electric condition of the plane is separate, and a wrong one is not noticed**: none where the field crosses the plane, `prescribed_electric_potential` 0 where the field lies along it. A face cannot also have a prescribed velocity, a traction or a thin wall. Flow rates, currents and powers are those of the modelled part |
 
 Every other part of the boundary insulates, **inlets and outlets included**.
 `reaction_current` (2D: `reaction_current_per_depth`) is positive into the liquid, the current through the rims of thin walls
@@ -241,9 +241,12 @@ staggered grid, was written and its own error published before this solver was r
 | Of it by 3D currents, this solver | 0.06083 | 0.06455 |
 | The same, finite volumes | 0.06081 ± 0.00005 | 0.06455 ± 0.00002 |
 
-- **The field with one component is not curl free.** With `B = (y dB/dx, B(x), 0)`, which is curl free to first order, the
-  pressure drop changed by 1.4e-4 (c = 0) and -7e-5 (c = 0.1), `dp_3D` by 1.4e-3 and -1.2e-3, and the velocity on the axis by up to
-  9.0e-3 of the mean. At other Hartmann numbers and steeper fields this was not measured.
+- **Give the solver the real field.** The case's field has one component and is not curl free. With the field free of curl and divergence
+  that has the same values on the axis, `By + i Bx = b(x + iy)`, the pressure drop grew by 0.28 % (c = 0) and 0.51 % (c = 0.1),
+  `dp_3D`, which still takes off the local gradient of the field on the axis, by 2.9 and 8.9 %, and the velocity on the axis changed by up
+  to 3.4 % of the mean (5 and 6 cells). Nearly all of the change in pressure comes from the variation of `By` across the duct. Adding only
+  the first-order part `Bx = y dB/dx` changed the pressure drop by 0.014 % at most and hides this.
+- **Length.** With the ends at 16L instead of 8L the pressure drop between the same planes, up to 5.9L from the middle, changed by at most 5e-5 of it.
 - **The published formula does not apply here.** Molokov, Politis and Krasnov (2025) give `dp_3D` = 0.032 for c = 0.1 in the limit of large
   Hartmann numbers; it needs c well above `Ha^(-1/2)`, 0.22 here, and the value found is twice as large.
 - **T2 and T3** miss for the velocity alone, by an error two to three Hartmann layers from the wall. The registered cells grow
