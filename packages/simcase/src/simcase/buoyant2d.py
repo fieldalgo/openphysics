@@ -326,6 +326,7 @@ def prepare(doc, meshed=None) -> Prepared:
                 at = f"{path}.flow.{key}.{tag}"
                 common.refuse(f"{at}: {tag!r} has no edge on the fluid's border (it borders solids only); flow data "
                               "go on boundaries of the fluid", at, "E-SELECTION-UNKNOWN")
+    _refuse_unnamed_fluid_borders(fluid_mesh, flow, path)
     t_ref = float(p["reference_temperature"])
     used = list(dict.fromkeys(region_materials[r] for r in region_mesh.region_names))
     values = material_values(doc, used, fluids, t_ref)
@@ -355,6 +356,28 @@ def prepare(doc, meshed=None) -> Prepared:
               "continuation_steps": int(p.get("load_step_count", LOAD_STEPS)),
               "newton_iterations": int(p.get("iteration_limit", ITERATIONS))}
     return Prepared(mesh, region_materials, fluid_regions, fluid_mesh, kwargs, values, taken, split, mesh_seconds)
+
+
+def _refuse_unnamed_fluid_borders(fluid_mesh, flow, path):
+    """Every border of the fluid that is not the fluid–solid interface needs a flow condition: a wall (a
+    prescribed_velocity, [0, 0] m/s) or an open boundary named by a traction ([0, 0] Pa is open). A border left out
+    would be open with no word (a forgotten wall doubles the speed of a cavity), so it is refused by name."""
+    exterior = set(heat2d._exterior_edges(fluid_mesh.triangles))
+    interface = {tuple(sorted(map(int, e))) for e in
+                 np.asarray(fluid_mesh.boundary_edges.get(INTERFACE, np.zeros((0, 2))), dtype=int).reshape(-1, 2)}
+    named = set()
+    for key in flow2d.BOUNDARY_KEYS:
+        for tag in flow.get(key) or {}:
+            named |= {tuple(sorted(map(int, e))) for e in np.asarray(fluid_mesh.boundary_edges[tag]).reshape(-1, 2)}
+    loose = exterior - interface - named
+    if not loose:
+        return
+    tags = sorted(tag for tag, edges in fluid_mesh.boundary_edges.items() if tag != INTERFACE and
+                  {tuple(sorted(map(int, e))) for e in np.asarray(edges).reshape(-1, 2)} & loose)
+    at = f"{path}.flow.prescribed_velocity"
+    common.refuse(f"{at}: the fluid border {', '.join(map(repr, tags)) or '(unnamed edges)'} has no flow condition. "
+                  "Give a wall a prescribed_velocity of [0, 0] m/s, or name an open boundary in flow.traction "
+                  "([0, 0] Pa is open); a border is never open by default here", at, "E-KEY-MISSING")
 
 
 def _heat_arguments(doc, mesh):
