@@ -1196,19 +1196,20 @@ def _stability_note(doc):
 def interface_balance(solved, kwargs, prescribed_tags):
     """The engine study's F1–F4 at the coupled state (registration section 5):
 
-    - F1: the largest component of (sum of the solid's loads − sum of the fluid's interface forces) over the norm of
-      the fluid's total interface force;
+    - F1: the largest component of (sum of the solid's loads − sum of the fluid's interface forces) over the sum of
+      the magnitudes of the fluid's nodal interface forces (the scale of F4 too);
     - F2: the largest residual force of the solid at its free nodal components over the norm of its applied load,
-      and the norm of (sum of reactions + sum of applied loads) over the norm of the total applied load;
+      and the norm of (sum of reactions + sum of applied loads) over the sum of the applied loads' magnitudes;
     - F3: the flow's last normalized residual;
     - F4: the norm of (sum of the momentum residual over every prescribed velocity row + the traction load over the
-      free rows − int rho (u . grad) u dx) over the norm of the fluid's total interface force: the free rows of a
+      free rows − int rho (u . grad) u dx) over that scale: the free rows of a
       traction face hold its load, which the residual leaves out; at its held rows the residual holds it already."""
     from galerkin.fsi3d import momentum_residual_3d, traction_load_3d
     fluid_force = np.asarray(solved.fluid_interface_force, float)
     load = np.asarray(solved.interface_force, float)
     total = fluid_force.sum(axis=0)
-    scale = max(float(np.linalg.norm(total)), np.finfo(float).tiny)
+    # the scales are sums of nodal magnitudes, not the norm of a net force, which is zero where the loads cancel
+    scale = max(float(np.linalg.norm(fluid_force, axis=1).sum()), np.finfo(float).tiny)
     f1 = float(np.max(np.abs(load.sum(axis=0) - total)) / scale)
     solid = solved.solid
     applied = np.asarray(solid.applied_force, float)
@@ -1217,7 +1218,7 @@ def interface_balance(solved, kwargs, prescribed_tags):
     free = reaction == 0.0
     load_norm = max(float(np.linalg.norm(applied)), np.finfo(float).tiny)
     f2_free = float(np.max(np.abs(residual[free])) / load_norm) if np.any(free) else 0.0
-    total_load = max(float(np.linalg.norm(applied.sum(axis=0))), np.finfo(float).tiny)
+    total_load = max(float(np.linalg.norm(applied, axis=1).sum()), np.finfo(float).tiny)
     f2_reaction = float(np.linalg.norm(reaction.sum(axis=0) + applied.sum(axis=0)) / total_load)
     f3 = float(solved.flow.newton_residuals[-1]) if len(solved.flow.newton_residuals) else 0.0
     flow = solved.flow
