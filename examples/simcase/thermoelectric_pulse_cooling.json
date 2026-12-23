@@ -1,6 +1,6 @@
 {
   "openphysics": "0.3",
-  "name": "thermoelectric_pulse_cooling",
+  "name": "Thermoelectric leg, extra cooling from a current pulse",
   "geometry": {
     "version": 1,
     "components": {

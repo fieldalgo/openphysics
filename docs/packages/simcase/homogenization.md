@@ -22,7 +22,7 @@ the 3D ones on the [3D model page](studio_3d.md#periodic-cells).
 Shear strains are engineering strains (γ = 2ε).
 
 ```sh
-python -m simcase example homogenization_fiber_composite > fiber.json
+python -m simcase example homogenization_fiber_composite -o fiber.json
 python -m simcase run fiber.json -o fiber
 ```
 

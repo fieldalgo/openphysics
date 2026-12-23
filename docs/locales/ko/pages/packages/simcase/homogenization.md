@@ -18,7 +18,7 @@
 전단 변형률은 공학 변형률(γ = 2ε)입니다.
 
 ```sh
-python -m simcase example homogenization_fiber_composite > fiber.json
+python -m simcase example homogenization_fiber_composite -o fiber.json
 python -m simcase run fiber.json -o fiber
 ```
 
