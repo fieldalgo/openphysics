@@ -4,7 +4,7 @@
 
 [문서 홈](../../index.md)
 
-네 문서 유형이 주기 미세구조의 유효 강성이나 유효 열전도도를 단위 셀 하나에서 구합니다. 섬유, 비아, 층, 충전 복합재가 대상입니다. P1 삼각형이나 사면체에서 [`galerkin.homogenization`](../galerkin/homogenization.md)을 부릅니다. Python과 명령줄에서 실행하며 Studio는 3D 유형을 [3D 화면](studio_3d.md#주기-셀)에서 열고 2D 유형은 열지 않습니다.
+네 문서 유형이 주기 미세구조의 유효 강성이나 유효 열전도도를 단위 셀 하나에서 구합니다. 섬유, 비아, 층, 충전 복합재가 대상입니다. P1 삼각형이나 사면체에서 [`galerkin.homogenization`](../galerkin/homogenization.md)을 부릅니다. Python과 명령줄에서 실행하며, 2D 유형은 Studio의 [2D 물리 화면](workspace.md#2d-물리-위상-최적화와-주기-셀)에서도 엽니다. 3D 유형은 [3D 화면](studio_3d.md#주기-셀)에서 엽니다.
 
 | 유형 | 구성 요소 | 결과 |
 |---|---|---|

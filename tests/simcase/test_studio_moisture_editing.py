@@ -117,6 +117,9 @@ E3 = [
     *[(["setHumidity", "z1"], t, HELD, v) for t, v in (("0 %", "0 %"), ("0.5", 0.5), ("100.1 %", "100.1 %"), ("2", 2))],
     *[(["setStressFreeHumidity"], t, (*P, "stress_free_relative_humidity"), v) for t, v in (("30 %", "30 %"), ("-0.2", -0.2), ("30", 30))],
     *material("diffusion_coefficient", "1e-12 m^2/s", "1e-8 cm^2/s", "0 m^2/s", "-1e-12 m^2/s", "1e-6 mm^2/s", "1e-12", "1e-12 m/s"),
+    *[(["setMoistureMaterial", "compound", "diffusion_coefficient"], ", ".join(v), (*C, "diffusion_coefficient"), v) for v in (
+        ["8e-12 m^2/s", "4e-8 cm^2/s", "1e-12 m^2/s"], ["8e-12 m^2/s", "0 m^2/s", "1e-12 m^2/s"], ["8e-12 m^2/s", "1e-12 m^2/s"],
+        ["1e-12 m^2/s"] * 4, ["8e-12 m^2/s", "-1e-12 m^2/s", "1e-12 m^2/s"], ["8e-12 m^2/s", "1 K", "1e-12 m^2/s"])],
     *material("saturated_moisture_concentration", "4 kg/m^3", "0 kg/m^3", "-4 kg/m^3", "0.004 g/cm^3", "4"),
     *material("hygroscopic_expansion_coefficient", "2e-4 m^3/kg", "0 m^3/kg", "-1e-4 m^3/kg", "0.2 cm^3/g", "2e-4"),
     *material("youngs_modulus", "24 GPa", "0 GPa", "-1 GPa", "24", "24 kg"),
@@ -167,6 +170,25 @@ def test_taking_the_stress_off_an_orthotropic_model_leaves_a_document_the_reader
     assert reads(base)
     (answer,) = page([{"doc": base, "steps": [["changed", "moisture.transient3d"]]}])
     assert reads(answer["doc"])
+
+
+def test_a_number_without_a_digit_beside_its_point_is_written_as_the_reader_wants():
+    """The page takes ".5 %" and writes "0.5 %"; the reader refuses the first (found in review, 2026-12-23)."""
+    base = swelling()[1]
+    typed = [(call, text, path, want) for call, path, kind in (
+        (["setHumidity", "z1"], HELD, "%"), (["setMoistureMaterial", "compound", "youngs_modulus"], (*C, "youngs_modulus"), "GPa"),
+        (["setLongestStep"], ("study", "time", "maximum_step"), "h")) for text, want in (
+        (f".5 {kind}", f"0.5 {kind}"), (f"5. {kind}", f"5 {kind}"), (f"+.5e0 {kind}", f"+0.5e0 {kind}"))]
+    for (call, text, path, want), answer in zip(typed, page([{"doc": base, "steps": [[*c, t]]} for c, t, _p, _w in typed])):
+        at, raw = answer["doc"], copy.deepcopy(base)
+        for key in path:
+            at = at[key]
+        assert at == want and reads(answer["doc"]), text
+        holder = raw
+        for key in path[:-1]:
+            holder = holder[key]
+        holder[path[-1]] = text
+        assert not reads(raw), text
 
 
 def test_temperatures_come_together_and_above_absolute_zero():

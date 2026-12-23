@@ -8,6 +8,7 @@
 
 import {unchangedForm} from './workspace-form.mjs';
 import {unitsOf} from './workspace-units.mjs';
+import {writtenNumber} from './workspace-number.mjs';
 export const ID='flow2d';
 export const STOKES='flow.stokes2d',NAVIER_STOKES='flow.navier_stokes2d';
 export const TYPES=Object.freeze([STOKES,NAVIER_STOKES]);
@@ -59,7 +60,7 @@ export function quantity(raw,kind,what,{sign='any'}={}){
  if(!u)fail(`Give ${what} a unit (${Object.keys(units).join(', ')}).`);
  if(!(u in units))fail(`${u} is not a unit of ${what} (${Object.keys(units).join(', ')}).`);
  if(sign==='positive'&&!(v>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be above 0.`);
- return {text:`${m[1]} ${u}`,si:v*units[u]};
+ return {text:`${writtenNumber(m[1])} ${u}`,si:v*units[u]};
 }
 /** A vector's two texts, from a list of quantities or {unit, values}. */
 export const shownPair=v=>Array.isArray(v)?v.map(String):isObject(v)&&Array.isArray(v.values)?v.values.map(x=>`${x} ${v.unit}`):['',''];

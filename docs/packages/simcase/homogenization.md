@@ -7,7 +7,8 @@
 Four document types compute the effective stiffness or thermal conductivity of a periodic microstructure from one unit
 cell: fibres, vias, layers, filled composites. They call
 [`galerkin.homogenization`](../galerkin/homogenization.md) on P1 triangles or tetrahedra. They run from Python and the
-command line; Studio opens the 3D ones on the [3D model page](studio_3d.md#periodic-cells) and not the 2D ones.
+command line; Studio opens the 2D ones on its [2D physics page](workspace.md#2d-physics-topology-optimization-and-periodic-cells) and
+the 3D ones on the [3D model page](studio_3d.md#periodic-cells).
 
 | Type | Component | Result |
 |---|---|---|

@@ -9,8 +9,7 @@ import {pathToFileURL} from 'node:url';
 const at = path => new URL(path, import.meta.url), page = name => import(pathToFileURL(join(process.argv[2], name)));
 const EXAMPLES = '../../examples/simcase/';
 const {documentRoute, model3dDocument} = await page('workspace-document-route.mjs');
-const {registerAdapter} = await page('workspace-physics2d.mjs');
-registerAdapter((await page('workspace-physics2d-flow.mjs')).FLOW_ADAPTER);     // as the page does
+await page('workspace-physics2d-view.mjs');     // the 2D physics page registers its adapters, all of them
 const out = {};
 for (const name of readdirSync(at(EXAMPLES)).filter(n => n.endsWith('.json')).sort()) {
   const doc = JSON.parse(readFileSync(at(EXAMPLES + name), 'utf8')), route = documentRoute(doc) ?? 'multiphysics';

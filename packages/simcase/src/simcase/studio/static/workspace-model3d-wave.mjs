@@ -49,7 +49,7 @@
 // each boundary's flow rate and force, the mass balance and, for Stokes, the force balance.
 // The moisture kinds (moisture.transient3d, mechanics.hygrothermal3d) go to workspace-model3d-moisture.mjs, a spinning component
 // (mechanics.rotating_modes3d) to workspace-model3d-rotating.mjs.
-import {componentsOf} from './workspace-number.mjs';
+import {writtenNumber,componentsOf} from './workspace-number.mjs';
 import {perTriangle} from './workspace-model3d-fields.mjs';
 import {modesSurface} from './workspace-model3d-modes.mjs';
 import {MOISTURE,HYGROTHERMAL,MOISTURE_RECORD,HYGROTHERMAL_RECORD,MOISTURE_QUANTITIES,PACKED,TIME_WORD,isMoistureKind,isMoistureRecord,moistureName,
@@ -284,10 +284,12 @@ export function addWave(doc,type){
  if(entryOf(doc)?.type===type)return {doc,notice:null};
  const out=copy(doc),old=entryOf(doc);
  if(isMoistureKind(type)&&isMoistureKind(old?.type)){
-  const entry={type},lost=Object.keys(old).some(k=>k!=='type'&&!MOISTURE_SHARED.includes(k));
-  for(const k of MOISTURE_SHARED)if(old[k]!==undefined)entry[k]=copy(old[k]);
+  const entry={type},lost=k=>k!=='type'&&entry[k]===undefined;
+  // the axes also turn a D of three values: dropping them would change the diffusion without a word
+  const turned=type===HYGROTHERMAL||Object.values(doc.materials||{}).some(m=>Array.isArray(m?.diffusion_coefficient));
+  for(const k of [...MOISTURE_SHARED,...(turned?['material_axes']:[])])if(old[k]!==undefined)entry[k]=copy(old[k]);
   out.physics={[keyOf(doc)]:entry};
-  return {doc:out,notice:lost?W.removed:null};
+  return {doc:out,notice:Object.keys(old).some(lost)?W.removed:null};
  }
  out.physics={[ENTRY_KEY[type]]:DEFAULTS[type]()};
  return {doc:out,notice:old!==null?W.removed:null};
@@ -345,7 +347,7 @@ function quantity(raw,kind,what,{sign='positive',unit=null}={}){
  const si=inSi(v,u);
  if(sign==='positive'&&!(si>0))fail(u==='degC'?`${what} must be above absolute zero.`:`${what} must be positive.`);
  if(sign==='nonnegative'&&si<0)fail(`${what} must not be negative.`);
- return {text:`${m[1]} ${u}`,si,value:v,unit:u};
+ return {text:`${writtenNumber(m[1])} ${u}`,si,value:v,unit:u};
 }
 const NAMES=/^[A-Za-z_][A-Za-z0-9_.\-]*$/;
 /** Boundary names, comma or space separated, each once. */
@@ -398,7 +400,7 @@ export function setFrequency(doc,raw){
   if(zero?x<0:!(x>0))fail(zero?'A frequency must not be negative.':'A frequency must be positive.');}
  if(values.length>1&&e.type!==PRESSURE&&e.type!==PIEZO_HARMONIC)fail(`${kindName(e.type)} takes one frequency.`);
  if(values.length>MAXIMUM_FREQUENCIES)fail(`At most ${MAXIMUM_FREQUENCIES} frequencies.`);
- e.frequency=values.length===1?`${values[0]} ${unit}`:{unit,values:values.map(Number)};
+ e.frequency=values.length===1?`${writtenNumber(values[0])} ${unit}`:{unit,values:values.map(Number)};
  return out;
 }
 /** The ports of a driven guide, in order: one or more boundary names, each once, none also absorbing. */

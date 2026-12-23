@@ -664,16 +664,14 @@ def _headless_thermal_type(doc):
                                     "em.eddy_current_axisymmetric", "em.tm0_axisymmetric", "em.eddy_current2d",
                                     "em.induction_heating_axisymmetric",
                                     "mechanics.response_spectrum3d", "mechanics.random_vibration3d",
-                                    "mechanics.homogenization2d", "thermal.homogenization2d",
-                                    "mechanics.topology2d", "mechanics.cohesive2d",
+                                    "mechanics.cohesive2d",
                                     "thermal.phase_change2d",
                                     "species.transport2d",
                                     "mechanics.phase_field_fracture2d",
                                     "flow.thin_film2d",
                                     "fsi.steady2d", "fsi.transient2d",
                                     "thermal.participating_radiation2d",
-                                    "acoustics.thermoviscous2d",
-                                    "em.electrostatic_actuation2d")), None)
+                                    "acoustics.thermoviscous2d")), None)
 
 
 def _require_studio_physics(doc: Document):
@@ -897,7 +895,8 @@ def _require_run_result(doc: Document):
 
     The job reads the optical runner's ``RunResult`` (its mesh and modes); ``simcase.result_types`` says what
     a document's kind returns, so a kind added later is refused here without being named. A kind the Studio
-    3D run takes (``run_kinds.RUN_KINDS``) is sent to the 3D model page; any other to Python and the CLI. The
+    3D run takes (``run_kinds.RUN_KINDS``) is sent to the 3D model page, one of the 2D physics page
+    (``physics2d_runs.ADAPTERS``) to that page; any other to Python and the CLI. The
     refusal is coded ``E-CONTRACT`` at the entry's ``physics.<name>.type``."""
     from simcase import RunResult, result_types
     from . import run_kinds
@@ -908,6 +907,9 @@ def _require_run_result(doc: Document):
     path = reader.display_path(["physics", name, "type"]) if name is not None else "physics"
     if kind in run_kinds.RUN_KINDS:
         raise _RunRefused(f"{kind} runs as a 3D model in Studio (Model library, 3D models) or through Python and "
+                          "the CLI; a run here shows Optical waveguide results only", path)
+    if any(kind in physics2d_runs.adapter(a).TYPES for a in physics2d_runs.ADAPTERS):
+        raise _RunRefused(f"{kind} runs on Studio's 2D physics page (Model library, 2D physics) or through Python and "
                           "the CLI; a run here shows Optical waveguide results only", path)
     raise _RunRefused(f"{kind} runs through Python and the CLI; Studio does not show its results", path)
 

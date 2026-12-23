@@ -21,6 +21,12 @@ test('a line has the code, the place, the sentence and the reason, in both langu
  assert.deepEqual(Object.keys(V.STRINGS.en).sort(),Object.keys(V.STRINGS.ko).sort());
 });
 
+test('an accepted warning is without the sentence on how to accept it',()=>{
+ const how=' If the value is right, acknowledge it on the value with a reason: {"value": ..., "accept": {"W-MAGNITUDE": "<reason>"}}.';
+ const w={code:'W-MAGNITUDE',path:'p',message:'Large.'+how,acknowledged:null};
+ assert.deepEqual(V.warningLines([w,{...w,acknowledged:'a test'}],'en'),['W-MAGNITUDE at p: Large.'+how,'W-MAGNITUDE at p: Large. (accepted in the document: a test)']);
+});
+
 test('the section: nothing without a warning, every text escaped',()=>{
  for(const none of [undefined,null,[]])assert.equal(V.warningsHtml(none),'');
  const bad='<img src=x onerror=alert(1)>';
@@ -39,6 +45,17 @@ test('the language: the address first, then the stored choice, else English',()=
   set('http://x/workspace?lang=ko',null);assert.equal(V.chosenLanguage(),'ko');
  }finally{for(const [k,d] of saved)if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}
  assert.equal(typeof V.chosenLanguage(),'string');
+});
+
+test('a result that stays after a failed run says which run it is',()=>{
+ assert.match(V.earlierRunHtml(2,'en'),/did not finish\. This is the result of Run 2, from before it\./);
+ assert.match(V.earlierRunHtml(2,'ko'),/Run 2/);
+ for(const name of ['workspace-shell-view.mjs','workspace-magnetics2d-view.mjs']){
+  const text=fs.readFileSync(path.join(DIR,name),'utf8');
+  assert.equal(text.split('if(failed)html+=earlierRunHtml(numbers[viewed]);').length,2,name);
+  assert.equal((text.match(/catch\(e\)\{(?:if\(mine\.opened===opened\)\{)?failed=true;/g)??[]).length,1,name);          // the run's own catch
+  assert.equal(text.split('failed=false').length,4,name);                   // at the start, a new document and a finished run
+ }
 });
 
 test('the warnings among a summary\'s diagnostics',()=>{

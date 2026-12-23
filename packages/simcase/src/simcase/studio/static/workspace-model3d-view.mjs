@@ -1441,7 +1441,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    try{const out=setImpermeable(doc,b.dataset.m3MoistureImpermeable,b.checked);commit(out.doc);lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();}
    catch(err){lastNotice={text:err.message,undo:false};renderDock();}});
   host.querySelectorAll('[data-m3-moisture-remove]').forEach(b=>b.onclick=()=>{const key=b.dataset.m3MoistureRemove,[what,name]=[key.slice(0,key.indexOf(':')),key.slice(key.indexOf(':')+1)];
-   commit(setMoistureField(doc,key,''));selection='wave';lastNotice={text:`${what==='humidity'?OW.prescribed:OW.support} on ${name} deleted; Undo restores it.`,undo:true};ctx.render();});
+   commit(setMoistureField(doc,key,''));selection='wave';lastNotice={text:`${({humidity:OW.prescribed,support:OW.support,axes:OW.axes})[what]} ${what==='axes'?'of':'on'} ${name} deleted; Undo restores it.`,undo:true};ctx.render();});
   const waveCoil=host.querySelector('[data-m3-wave-coil]');
   if(waveCoil)waveCoil.onsubmit=e=>{e.preventDefault();const el=waveCoil.elements,name=el.name.value.trim();
    waveEdit(()=>addCoil(doc,name,Object.fromEntries(['center','inner_radius','outer_radius','zmin','zmax','turns','current'].map(k=>[k,el[k].value]))),`wave:coil:${name}`);};
