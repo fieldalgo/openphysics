@@ -511,9 +511,11 @@ def unsolved_refusal(exc, unknowns, factor_check=None):
     for a referee that failed ``factor_check_reason``. ``"memory_stop"``: the run's first solve began the
     factorization and the memory limit stopped it (retry_after_memory_stop), so this, the second solve, iterated
     alone; the words say so, and ``factor_mb`` is the limit it was stopped at (it needed more), never a compact
-    bound that may lie under the limit. None for another failure."""
+    bound that may lie under the limit. None for another failure, and for a ``factor_check`` that fits (``"n2"``,
+    or a referee under the limit): its solve had the factorization to fall back on, so galerkin cannot have refused
+    it for want of one."""
     from . import cad_limits
-    if "direct_fallback is off" not in str(exc):
+    if "direct_fallback is off" not in str(exc) or (factor_check is not None and factor_check.get("fits")):
         return None
     bound = cad_limits.factor_mb_p2(unknowns) if factor_check is None else factor_check["factor_mb"]
     need, limit, used = math.ceil(bound), cad_limits.limit_mb(), preconditioner()
@@ -543,7 +545,7 @@ def unsolved_refusal(exc, unknowns, factor_check=None):
         machine = cad_limits.machine_mb()
         more = (f" With a memory limit of at least {need:,} MB (the server's {cad_limits.LIMIT_VARIABLE}) it would be "
                 "factored instead."
-                if method in (None, "n2", "referee") and machine is not None and need <= machine else "")
+                if method in (None, "referee") and machine is not None and need <= machine else "")
         return dict(ok=False, code="CAD_STRUCTURE", refused=f"The elastic system of {unknowns:,} second-order "
                     f"unknowns was not solved: {slow}. {advice}{more}",
                     params=dict(reason="unsolved", unknowns=int(unknowns), factor_mb=need, limit_mb=limit,
