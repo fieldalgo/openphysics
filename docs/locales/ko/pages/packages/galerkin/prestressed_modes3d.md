@@ -2,6 +2,8 @@
 
 [English](../../../../../packages/galerkin/prestressed_modes3d.md) | **한국어**
 
+처음이라면 따라 하기 예제부터 보세요: [첫 하중 진동 해석: 음이 바뀌는 띠](prestressed_modes3d_tutorial.md).
+
 `galerkin.prestressed_modes3d.solve_prestressed_modes_3d`는 정적 하중의 응력이 걸린
 고체의 가장 낮은 고유진동수와 모드 형상을 돌려줍니다. 봉을 당기면 굽힘 진동수가
 오르고 누르면 내리며, 좌굴 하중에서 가장 낮은 진동수가 0이 됩니다.
