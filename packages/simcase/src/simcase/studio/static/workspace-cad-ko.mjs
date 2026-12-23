@@ -799,6 +799,17 @@ const V6_MESH_REASONS = {
     if (p.cause === 'display')
       return [`${en} cannot be sampled: the CAD kernel draws no part of it. This surface shape is not supported; a surface that meets its own axis, such as a torus whose tube touches the axis, does this. Change the shape, for example move the profile off the axis`,
         `${ko} 나눌 수 없습니다: CAD 커널이 그 면을 전혀 그리지 못합니다. 이 곡면 모양은 지원하지 않습니다. 자기 축에 닿는 곡면(관이 축에 닿는 토러스 등)이 이렇습니다. 모양을 바꾸세요. 예를 들어 프로파일을 축에서 떼어 놓으세요`];
+    // cause off_surface (cad_document_v16.md section 10): an edge sample lies farther from the face's surface than the
+    // curve tolerance, so no split brings it within; the mesh size does not change that
+    if (p.cause === 'off_surface') {
+      const d = Number.isFinite(p.distance_mm) ? String(Number(Number(p.distance_mm).toPrecision(3))) : null;
+      const edge = Array.isArray(p.edge_faces) && p.edge_faces.length ? p.edge_faces.map(x => String(x)) : null;
+      const name = x => x.startsWith('?') ? [`a face without a name on ${x.slice(1).split('/')[0]}`, `${x.slice(1).split('/')[0]}의 이름 없는 면`] : [x, x];
+      const enEdge = edge ? `the edge between ${edge.map(x => name(x)[0]).join(' and ')}` : 'one of its edges';
+      const koEdge = edge ? `${edge.map(x => name(x)[1]).join('과(와) ')} 사이의 모서리` : '모서리 하나';
+      return [`${en} cannot be meshed: ${enEdge} lies ${d ? `up to ${d} mm ` : ''}off the face's surface, farther than the curve tolerance, so no split of the face reaches it. A smaller or larger mesh size does not change this; a curve tolerance above ${d ? `${d} mm` : 'that distance'}, or a repair of the body (Clean-up and regions › Repair), may`,
+        `${ko} 메시로 나눌 수 없습니다: ${koEdge}이(가) 면의 곡면에서 ${d ? `최대 ${d} mm ` : ''}떨어져 있어 곡선 허용오차보다 멀고, 면을 어떻게 나눠도 닿지 않습니다. 메시 크기를 줄이거나 키워도 달라지지 않습니다. 곡선 허용오차를 ${d ? `${d} mm` : '그 거리'}보다 크게 하거나 바디를 수리하면(정리와 영역 › 수리) 될 수 있습니다`];
+    }
     return [`${en} cannot be sampled within the element limit. Try a larger size or curve tolerance`, `${ko} 요소 한도 안에서 나눌 수 없습니다. 크기나 곡선 허용오차를 키워 보세요`];
   },
   // stage 8 (the server's prototype, cad_mesh.near_contact_gap): two bodies whose outer faces face each other

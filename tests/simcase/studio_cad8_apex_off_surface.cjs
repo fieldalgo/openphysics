@@ -27,3 +27,13 @@ test('a hand-over for the cones\' apexes is told apart from one for gaps',()=>{
  assert.equal(I.apexHandOver([]),false);
  assert.equal(I.apexHandOver(null),false);
 });
+test('a face whose edge lies off its surface: the distance, the edge\'s faces, and that the size does not help',()=>{
+ const r=K.cadRefusal({code:'CAD_MESH_UNSUPPORTED',params:{reason:'surface',face:'body3/import2/face/41',cause:'off_surface',distance_mm:0.0123456,
+  edge_faces:['body3/import2/face/41','body3/import2/face/42']}});
+ assert.match(r.en,/face body3\/import2\/face\/41 cannot be meshed: the edge between body3\/import2\/face\/41 and body3\/import2\/face\/42 lies up to 0\.0123 mm off the face's surface, farther than the curve tolerance, so no split of the face reaches it\. A smaller or larger mesh size does not change this; a curve tolerance above 0\.0123 mm, or a repair of the body \(Clean-up and regions › Repair\), may/);
+ assert.doesNotMatch(r.en,/element limit/);
+ assert.match(r.ko,/최대 0\.0123 mm 떨어져 있어 곡선 허용오차보다 멀고/);
+ assert.match(r.ko,/메시 크기를 줄이거나 키워도 달라지지 않습니다/);
+ // without the cause the words are as before
+ assert.match(K.cadRefusal({code:'CAD_MESH_UNSUPPORTED',params:{reason:'surface',face:'body3/import2/face/41'}}).en,/cannot be sampled within the element limit/);
+});
