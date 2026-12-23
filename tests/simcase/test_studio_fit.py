@@ -622,3 +622,39 @@ def test_the_page_docs_state_the_fits_at_bound_rule():
     korean = (root / "locales" / "ko" / "pages" / "packages" / "simcase" / "studio_fit.md").read_text(encoding="utf-8")
     assert "within one standard error" not in english and "표준오차 하나 이내" not in korean
     assert "fit.md#the-uncertainty-at-the-optimum" in english and "fit.md#최적점의-불확도" in korean
+
+
+
+def test_fit_runs_uses_only_simcases_public_names():
+    import types
+    import simcase
+    from simcase.studio import fit_runs as module
+    own = set(vars(module))
+    for value in list(vars(module).values()):
+        if isinstance(value, type) and value.__module__ == module.__name__:
+            own.update(vars(value))                   # its own methods and attributes (self._prune)
+
+    def codes(code):
+        yield code
+        for const in code.co_consts:
+            if isinstance(const, types.CodeType):
+                yield from codes(const)
+    found = set()
+    for value in list(vars(module).values()):
+        if getattr(value, "__module__", None) != module.__name__:
+            continue                                  # only what fit_runs defines, not what it imports
+        code = getattr(value, "__code__", None)
+        if code is None and isinstance(value, type):
+            for member in vars(value).values():
+                if getattr(member, "__code__", None) is not None:
+                    for c in codes(member.__code__):
+                        found.update(c.co_names)
+        elif code is not None:
+            for c in codes(code):
+                found.update(c.co_names)
+    modules = sorted(n for n in found if n.startswith("simcase."))
+    private = sorted(n for n in found if n.startswith("_") and not n.startswith("__") and n not in own)
+    submodules = sorted(found & {"parameter_fit", "optimization", "uncertainty_analysis", "sweep", "points"})
+    assert modules == [] and private == [] and submodules == [], (modules, private, submodules)
+    used = {n for n in found if n in simcase.__all__}
+    assert {"fit", "fit_check", "fit_parameter", "fit_difference_points", "fit_read"} <= used | set(simcase.__all__)
