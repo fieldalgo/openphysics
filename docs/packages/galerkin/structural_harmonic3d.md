@@ -37,3 +37,6 @@ Here F, N and T are the counts of frequencies, nodes and tetrahedra. Stress is r
 The runnable example applies a 1 N downward load to the end of a 120 × 18 × 12 mm cantilever. Its 10,368-tetrahedron mesh gives a first bending frequency of 719.92 Hz. With 2% damping specified for that mode, the mean downward tip displacement has an amplitude of 2.855 µm at zero frequency and 69.197 µm at the first natural frequency, where it lags the load by 89.92°. At 34,992 tetrahedra (refinement 9), the first frequency is 698.76 Hz. The corresponding static and resonant amplitudes are 3.033 and 73.518 µm. The tests also refine a rod against its analytical axial wave solution and compare displacement, elastic stress and support reactions on a two-material solid with an independent scikit-fem modal expansion.
 
 [Runnable cantilever sweep](../../../examples/galerkin/cantilever_frequency_response_3d.py) · [Analytical tests](../../../tests/galerkin/test_structural_harmonic3d.py) · [Independent finite element comparison](../../../tests/galerkin/test_crosscheck_skfem_structural_harmonic3d.py) · [Natural frequencies and mode shapes](structural_modes3d.md)
+
+Four-node tetrahedra are too stiff for a slender or thin solid: with fewer than 6 across the thickness, deflections come out
+too small and frequencies too high, and the solver [warns](slender_solid3d.md).

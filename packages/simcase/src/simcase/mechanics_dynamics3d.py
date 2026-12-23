@@ -24,7 +24,7 @@ import time
 
 import numpy as np
 
-from . import mechanics3d as m3, thermal3d as t3
+from . import mesh3d_locking, mechanics3d as m3, thermal3d as t3
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -498,6 +498,7 @@ def _finish(doc, result, lines, verbose):
     return result
 
 
+@mesh3d_locking.reported
 def _solve_spectrum(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.response_spectrum3d import solve_response_spectrum_3d
     name, _p = doc.sole_physics()
@@ -505,6 +506,7 @@ def _solve_spectrum(doc, mesh, route, built, t_mesh, verbose):
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     fixed, supports, axes = _prepared(doc, mesh, route, built)
+    mesh3d_locking.warn(doc, mesh, fixed)
     kwargs = spectrum_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
@@ -532,6 +534,7 @@ def _solve_spectrum(doc, mesh, route, built, t_mesh, verbose):
                                                                      zip(AXES, response.base_shear))], verbose)
 
 
+@mesh3d_locking.reported
 def _solve_random(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.random_vibration3d import solve_random_vibration_3d
     name, p = doc.sole_physics()
@@ -539,6 +542,7 @@ def _solve_random(doc, mesh, route, built, t_mesh, verbose):
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     fixed, supports, axes = _prepared(doc, mesh, route, built)
+    mesh3d_locking.warn(doc, mesh, fixed)
     points = response_point_nodes(doc, mesh)
     kwargs = random_inputs(doc, mesh, fixed, points)
     t_mesh += time.perf_counter() - t0
