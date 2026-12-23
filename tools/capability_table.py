@@ -353,7 +353,7 @@ ROWS: tuple[Row, ...] = (
     Row("structures", "J-integral and stress intensity along a 3D crack front", "3D 균열 앞면의 J 적분과 응력 확대 계수",
         ("fracture3d",), ("mechanics.crack3d",), "3D", "steady", "linear", S + "mechanics_crack3d.md#validation"),
     Row("structures", "Fatigue crack growth life", "피로 균열 진전 수명", ("crack_growth",), (),
-        "post-processing", "—", "—", G + "crack_growth.md#validation"),
+        "post-processing", "—", "—", S + "crack_life.md#validation", request="results.crack_growth"),
     Row("structures", "Fatigue life from a load history", "하중 이력의 피로 수명", ("fatigue",), (),
         "post-processing", "—", "—", S + "fatigue_life.md#validation", request="results.fatigue"),
     Row("structures", "Plates and shells", "판과 쉘", ("mindlin_plate", "laminated_plate", "shell"),
