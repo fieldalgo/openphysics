@@ -794,6 +794,16 @@ of it change together, in one change.
 **Defeature survey (draft).** A replay takes the option `--defeature-survey=<body>` (section 5.2), which adds
 `defeature_survey` to its reply and changes nothing else in it.
 
+**Face geometry (draft).** Studio's face list shows each face's surface, which a part reply's face table gives only
+as its kind and centroid; an assembly reply's rows already carry `geometry` (version 13 section 9). A replay takes the
+option `--face-geometry` (the server's replay request key `"face_geometry": true`, passed on), and with it every
+face-table row of a part or an assembly reply carries `geometry` in the body's coordinates: a plane
+`{"point_mm", "normal"}` (the outward unit normal), a cylinder `{"axis_point_mm", "axis", "radius_mm"}`, a cone
+`{"axis_point_mm", "axis"}`, a sphere `{"center_mm", "radius_mm"}`; other faces carry none. An assembly row keeps its
+`geometry` and `placed_geometry` as version 13 gives them, and gains `radius_mm` in both for a cylinder and the
+sphere's geometry in both. Without the option nothing changes: no recorded reply differs by a byte. The option is not
+part of the document and enters no mesh key.
+
 **Import preview (planned, Q11).** No request of its own: `--step-list` and `--iges-list` take an optional
 request key `"preview": true`, off by default. With it, each listed solid also carries a coarse preview
 mesh (the kernel's triangulation at a chord tolerance of 1/200 of the solid's bounding-box diagonal) and
