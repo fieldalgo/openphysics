@@ -72,6 +72,20 @@ _GRADIENT_RANGE = 0.2             # redistance_when="gradient": redistance when 
 _NORMAL_FLOOR = 1e-8              # relative to the median |grad phi| in the band
 _NEWTON_JACOBIANS = ("exact", "reused")
 
+#: the warnings solve_two_phase_flow, advect_level_set and redistance_level_set emit, as str.format templates (a caller
+#: that maps them to its own codes matches these, not copies of their words). A step above the explicit capillary
+#: bound with capillary_time_step="warn" or surface_tension_scheme="semi_implicit" (the ValueError of "refuse" starts
+#: with the same text):
+CAPILLARY_TIME_STEP_WARNING = ("the time step {dt:.4g} s exceeds the explicit capillary bound "
+                               "sqrt(rho_mean h^3/(2 pi sigma)) = {bound:.4g} s, above which spurious currents grow "
+                               "without bound")
+#: ... followed, with surface_tension_scheme="semi_implicit", by:
+SEMI_IMPLICIT_NOTE = "; semi_implicit delays that growth, it does not stop it"
+#: redistancing="p2_closest" with the Newton band 3 eps wider than the inside phase's radius 2A/L:
+BAND_RADIUS_WARNING = ("redistancing=\"p2_closest\": the band 3 eps = {band:.3g} m exceeds the inside phase's radius "
+                       "2A/L = {radius:.3g} m; the redistanced field is then sensitive to rounding near the drop's "
+                       "centre: refine the mesh")
+
 # the 4 sub-triangles of a P2 triangle, as local dofs (vertices 0-2, then edges (0 1), (1 2), (2 0))
 _SUB = np.array([[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]])
 _LOCAL_BARY = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [.5, .5, 0], [0, .5, .5], [.5, 0, .5]])
@@ -490,9 +504,7 @@ def _warn_band_radius(space, phi):
     area, _c, _u, length = space.measures(phi)
     band = _CLOSEST_BAND*_THICKNESS*space.h
     if length > 0 and band > 2*area/length:
-        warnings.warn(f"redistancing=\"p2_closest\": the band 3 eps = {band:.3g} m exceeds the inside phase's radius "
-                      f"2A/L = {2*area/length:.3g} m; the redistanced field is then sensitive to rounding near the "
-                      "drop's centre: refine the mesh", RuntimeWarning, stacklevel=3)
+        warnings.warn(BAND_RADIUS_WARNING.format(band=band, radius=2*area/length), RuntimeWarning, stacklevel=3)
 
 
 def _needs_redistancing(space, phi):
@@ -952,11 +964,10 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     if sigma:
         bound = float(np.sqrt(0.5*(rho_in + rho_out)*space.h**3/(2*np.pi*sigma)))
         if dt > bound*(1 + 1e-12):
-            text = (f"the time step {dt:.4g} s exceeds the explicit capillary bound sqrt(rho_mean h^3/(2 pi sigma)) = "
-                    f"{bound:.4g} s, above which spurious currents grow without bound")
+            text = CAPILLARY_TIME_STEP_WARNING.format(dt=dt, bound=bound)
             if scheme == "semi_implicit" or step_rule == "warn":
-                warnings.warn(text + ("; semi_implicit delays that growth, it does not stop it" if scheme ==
-                                      "semi_implicit" else ""), RuntimeWarning, stacklevel=2)
+                warnings.warn(text + (SEMI_IMPLICIT_NOTE if scheme == "semi_implicit" else ""), RuntimeWarning,
+                              stacklevel=2)
             else:
                 raise ValueError(text + f": use a step of at most {bound:.4g} s, or capillary_time_step=\"warn\" to "
                                  "run it anyway")
