@@ -22,6 +22,7 @@ The cases and their references:
 from __future__ import annotations
 
 import math
+from fractions import Fraction
 
 import numpy as np
 import pytest
@@ -911,3 +912,53 @@ def test_a_csv_number_with_an_underscore_is_refused(tmp_path):
     with pytest.raises(FitError) as caught:
         fit(spec, model=straight)
     assert (caught.value.spec_path, caught.value.line) == ("data.csv[1]", 3) and "3_339" in str(caught.value)
+
+
+
+# -- checks of single rules (each fails with only its fault injected) ------------------------------------
+
+T_SCALE = np.linspace(0.0, 2.0, 20)
+Y_SCALE = np.exp(-2 * T_SCALE) + np.random.default_rng(0).normal(0, 0.02, T_SCALE.size)
+
+
+def scaled_fit(scale):
+    spec = {"parameters": [{"name": "a", "lower": 0, "upper": 10, "start": 2},
+                           {"name": "b", "lower": 0.1, "upper": 20, "start": 0.2}], "data": rows(scale * Y_SCALE)}
+    return fit(spec, model=lambda v: {"y": scale * v["a"] * np.exp(-v["b"] * T_SCALE)})
+
+
+def test_without_sigma_small_outputs_fit_as_the_same_outputs_at_unit_size():
+    # the data-spread scale: outputs 1e-6 times smaller give the same fit (an absolute gtol would stop at the start)
+    small, unit = scaled_fit(1e-6), scaled_fit(1.0)
+    assert small.status == unit.status == "converged", (small.message, unit.message)
+    for p, q in zip(small.parameters, unit.parameters):
+        assert abs(p["value"] / q["value"] - 1) <= 1e-6, (p["value"], q["value"])
+
+
+X_POLISH = np.linspace(0.0, 1.0, 12)
+F_POLISH = np.column_stack([X_POLISH, X_POLISH ** 2])
+
+
+@pytest.mark.parametrize("seed", [1, 2])
+def test_a_search_stopped_near_an_active_bound_is_finished_on_it(seed):
+    # the polish: with a loose tolerance trust-region reflective stops just inside an active bound; the fit ends on
+    # the bound, at the constrained optimum
+    y = 300 + F_POLISH @ np.array([1.5, -0.8]) + np.random.default_rng(seed).normal(0, 0.02, X_POLISH.size)
+    spec = {"parameters": [{"name": "a", "lower": 0, "upper": 3, "start": 2.5},
+                           {"name": "b", "lower": -0.5, "upper": 2, "start": 1.5}], "data": rows(y, 0.02),
+            "tolerance": 1e-3}
+    result = fit(spec, model=lambda v: {"y": 300 + F_POLISH @ np.array([v["a"], v["b"]])})
+    best = _brute_force(F_POLISH, y - 300, np.full(X_POLISH.size, 1 / 0.02), np.array([0.0, -0.5]),
+                        np.array([3.0, 2.0]))
+    assert result.status == "converged", result.message
+    b = result.parameters[1]
+    assert b["at_bound"] == "lower" and b["value"] == -0.5, b
+    assert abs(result.cost - best) <= 1e-10 * best, (result.cost, best)
+
+
+def test_a_parameter_away_from_its_bound_is_not_at_it_whatever_the_gradient():
+    # the position check: a Newton move that would reach the bound does not put a parameter there
+    p = driver._Parameter("a", None, None, "1", Fraction(0), Fraction(1), Fraction(1, 2), Fraction(0), Fraction(1))
+    assert driver._bound_side(p, 0.3, gradient=10.0, curvature=1.0) == 0     # 0.3 from the bound, move 10
+    assert driver._bound_side(p, 1e-9, gradient=10.0, curvature=1.0) == -1   # on it, pressed outward
+    assert driver._bound_side(p, 1e-9, gradient=-10.0, curvature=1.0) == 0   # on it, pulled inward
