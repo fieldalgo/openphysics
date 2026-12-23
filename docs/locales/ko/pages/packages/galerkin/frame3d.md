@@ -18,7 +18,7 @@ members = [Member(0, 1, orientation=(-1, 0, 0), **steel), Member(1, 2, orientati
 held = {0: "clamped", 3: "clamped", 1: ("uz", "rx", "ry"), 2: ("uz", "rx", "ry")}
 r = solve_frame_3d(nodes, members, held=held, force={1: (2e4, 0, 0)}, line_force_density={1: (0, -5e3, 0)})
 r.displacement[1]            # m, 전역 축
-r.bending_moment[1][:, 1]    # 보를 따른 Mz, N m, 11개 지점
+r.bending_moment[1][:, 1]    # 보를 따른 Mz, N m, 11개 계산점
 r.reaction_force[0], r.reaction_moment[0]
 ```
 
@@ -93,8 +93,8 @@ r.reaction_force[0], r.reaction_moment[0]
 | `stations` | 단면력을 보고하는 부재별 점의 개수(기본 11) |
 
 **부재 안의 하중**은 더해집니다: 한 위치의 집중 하중들, 겹치는 구간 하중들. 하중 벡터는 요소 자신의 형상 함수에서 나오므로
-절점 값은 정확하게 남습니다. 단면력, 지점 장, `largest_normal_stress`는 조각마다 하중을 따릅니다: 집중 힘에서 N, V, T가,
-집중 모멘트에서 M이 뜁니다. 하중점 사이에서 M은 많아야 삼차식이고, 안쪽의 극값을 찾습니다. 지점이 집중 하중 위에 정확히
+절점 값은 정확하게 남습니다. 단면력, 계산점 장, `largest_normal_stress`는 조각마다 하중을 따릅니다: 집중 힘에서 N, V, T가,
+집중 모멘트에서 M이 뜁니다. 하중점 사이에서 M은 많아야 삼차식이고, 안쪽의 극값을 찾습니다. 계산점이 집중 하중 위에 정확히
 놓이면 하중 **뒤**(부재 끝 쪽)의 단면력을 보고합니다. 좌굴은 하중점 사이 조각마다 기하 강성을 적분합니다. `springs`는 정적,
 고유진동, 좌굴에 모두 들어가며, 스프링만으로 지지한 골조도 풉니다.
 | `mode_count` | 원하는 모드 또는 좌굴 계수의 개수 |
@@ -109,14 +109,14 @@ r.reaction_force[0], r.reaction_moment[0]
 - 스프링의 −k u인 `spring_force`와 `spring_moment` (N, 3)(`strain_energy`에 스프링의 k u²/2가 들어감);
 - 준 절점 하중 `applied_force`와 `applied_moment`;
 - `strain_energy` ∫ (N²/EA + V²/κGA + T²/GJ + M²/EI)/2;
-- `normal_stress(member, section_points=None)`: 각 지점과 단면점에서 σ = N/A − Mz y/Iz + My z/Iy를 돌려줍니다;
+- `normal_stress(member, section_points=None)`: 각 계산점과 단면점에서 σ = N/A − Mz y/Iz + My z/Iy를 돌려줍니다;
 - `largest_normal_stress(member, section_points=None)`: 부재를 따라 |σ|가 가장 큰 값의 (σ, x, 단면점 번호)를
-  돌려줍니다. 균일 부재 하중에서 한 단면점의 σ는 x의 이차식이므로 양 끝과 꼭짓점에서 계산합니다. 그래서 지점에서의
+  돌려줍니다. 균일 부재 하중에서 한 단면점의 σ는 x의 이차식이므로 양 끝과 꼭짓점에서 계산합니다. 그래서 계산점에서의
   최대가 아니라 정확한 최대입니다;
-- `station_displacement`, `station_rotation` (M, S, 3), 전역 축: 지점에서 요소의 정확한 변위와 회전. 부재의 끝값(해제한
+- `station_displacement`, `station_rotation` (M, S, 3), 전역 축: 계산점에서 요소의 정확한 변위와 회전. 부재의 끝값(해제한
   끝은 그 끝의 미지수)과 단면력에서 적분합니다: u' = N/EA + αΔT, φ' = T/GJ, θ' = M/EI + 열 곡률, w' = θ + V/κGA.
   절점 변위만으로는 부재 안의 처짐을 놓칩니다. 부재 하나로 된 단순 지지 보에 균일 하중을 주면 절점 처짐은 0이고,
-  가운데 지점이 5wL⁴/384EI + wL²/8κGA를 줍니다. 트러스 부재에는 회전 장이 없고(0), 가로 변위는 선형입니다.
+  가운데 계산점이 5wL⁴/384EI + wL²/8κGA를 줍니다. 트러스 부재에는 회전 장이 없고(0), 가로 변위는 선형입니다.
 
 `member_axes(nodes, members)`는 풀지 않고 풀이가 쓰는 (M, 3, 3) 축을 `FrameResult.frame`과 같게 돌려줍니다. 국소 축의
 하중 q_local은 전역 축에서 `R.T @ q_local`입니다.
@@ -163,7 +163,7 @@ Haswell과 SkylakeX에서 결과가 같습니다.
 | 확인 | 사례 | 결과 |
 |---|---|---|
 | S1 | 외팔보 끝 하중, L/h = 3(Φ = 0.34), 두 평면, 요소 1·7개, PL³/(3EI) + PL/(κGA)와 비교 | ≤ 5e-14(기준 1e-12) |
-| S2 | 단순 지간 균일 하중, 요소 2·6개: 중앙 처짐, 부재마다 11개 지점의 M과 V | ≤ 1e-12 |
+| S2 | 단순 지간 균일 하중, 요소 2·6개: 중앙 처짐, 부재마다 11개 계산점의 M과 V | ≤ 1e-12 |
 | S3 | 축력, 비틀림(원, 관, 직사각형, I), 자유·고정 균일 ΔT, 부호 있는 열 기울기 끝값 | ≤ 1e-12 |
 | S4 | 3힌지 문형 골조(기초 핀, 꼭대기 해제): 반력과 모든 부재를 따른 모멘트를 정역학과 비교 | ≤ 1e-12 |
 | S5 | 절점 8개·부재 10개의 공간 골조(경사 부재, 해제, 트러스 부재, 선 하중, ΔT)를 시험 안에 교과서 요소 행렬로 쓴 밀집 행렬 해와 비교 | 2.9e-14(기준 1e-10) |
@@ -186,7 +186,7 @@ Haswell과 SkylakeX에서 결과가 같습니다.
 
 **부재 안의 하중과 스프링**(`tests/galerkin/test_frame3d_loads.py`), 따로 적지 않으면 부재 하나:
 - 외팔보와 단순 지지 보의 집중 힘을 하중 위치와 부재를 따라 P a²(3L − a)/6EI + P a/κGA, P a²b²/3EIL + P a b/κGA L과
-  비교(≤ 1e-10). a에 지점이 없을 때 최대 응력 (P a b/L) c/I(≤ 1e-12). 집중 모멘트, 축·비틀림 집중 하중, 집중 하중 위의 지점;
+  비교(≤ 1e-10). a에 계산점이 없을 때 최대 응력 (P a b/L) c/I(≤ 1e-12). 집중 모멘트, 축·비틀림 집중 하중, 집중 하중 위의 계산점;
 - 삼각형 하중의 최대 모멘트 w₀L²/9√3과 그 위치 L/√3(≤ 1e-12), 외팔보의 삼각형 하중, 부분 하중, 같은 위치·겹치는 하중,
   하중 위치에서 나눈 부재(힌지가 있을 때와 없을 때)(≤ 1e-10);
 - 뿌리 회전 스프링 PL³/3EI + PL/κGA + PL²/k, 스프링 둘 위의 보(≤ 1e-10). 0인 스프링은 스프링이 없을 때와 비트 단위로 같음.
