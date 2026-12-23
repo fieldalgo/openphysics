@@ -2021,10 +2021,6 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [published_problems.md](../packages/simcase/published_problems.md)
 
-- **Item** ([Results](../packages/simcase/published_problems.md#results)): Document (`published_….json`): `square_cylinder_shedding`; Type: `flow.transient_navier_stokes2d`; Compared with: **computed** by Sohankar, Norberg and Davidson, Int. J. Numer. Meth. Fluids 26 (1998), table IV; Published: St 0.146, C_D 1.478, rms C_L 0.153; Fine mesh: 0.1470, 1.511, 0.190; Difference: +0.7, +2.3 %; [the last not met](../packages/simcase/published_problems.md#not-met); Bound: 3, 3, 10 %
-  - **Cause:** TODO
-  - **Next action:** TODO
-  - **Impact:** TODO
 - **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M2: Nusselt number of the square duct within 3 % of 3.608; Measured: 4.198, +16.4 %, with a wall of 60 W/(m K); Verdict: **registered, not met**; *Post hoc*: 3.671, +1.7 %, with 15 W/(m K)
   - **Cause:** "The first document had a wall that conducted too well."
   - **Next action:** "No change of the software follows."
@@ -2034,9 +2030,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The problem will be judged again when the missing terms are in."
   - **Impact:** Published problems as documents: heat, flow, devices and frames: not established: "M8: buckling of an L-shaped frame within 2 %"
 - **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M3: rms lift coefficient behind the square cylinder within 10 % of 0.153; Measured: 0.190, +24 %; Verdict: **registered, not met**; *Post hoc*: 
-  - **Cause:** TODO
-  - **Next action:** TODO
-  - **Impact:** TODO
+  - **Cause:** "The mesh explains a part: the rms falls from 0.206 on the shipped mesh to 0.190 on the fine one, and is still falling."
+  - **Next action:** "A finer mesh and a shorter time step are being tried; the verdict will not change."
+  - **Impact:** Published problems as documents: heat, flow, devices and frames: not established: "M3: rms lift coefficient behind the square cylinder within 10 % of 0.153"
 
 ### [semiconductor2d.md](../packages/simcase/semiconductor2d.md)
 

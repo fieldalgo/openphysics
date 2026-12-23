@@ -23,7 +23,7 @@ The bounds were fixed before the first run, on the fine meshes. Differences are 
 |---|---|---|---|---|---|---|
 | `conjugate_channel` | `thermal.conjugate2d` | Lienhard and Lienhard, *A Heat Transfer Textbook*, v6.00, eq. 7.63 | Nu = 5.385 | 5.412 | +0.5 % | 1 % |
 | `conjugate_square_duct` | `thermal.conjugate3d` | the same book, table 7.4 | Nu = 3.608 | [see below](#not-met) | | 3 % |
-| `square_cylinder_shedding` | `flow.transient_navier_stokes2d` | **computed** by Sohankar, Norberg and Davidson, Int. J. Numer. Meth. Fluids 26 (1998), table IV | St 0.146, C_D 1.478, rms C_L 0.153 | 0.1470, 1.511, 0.190 | +0.7, +2.3 %; [the last not met](#not-met) | 3, 3, 10 % |
+| `square_cylinder_shedding` | `flow.transient_navier_stokes2d` | **computed** by Sohankar, Norberg and Davidson, Int. J. Numer. Meth. Fluids 26 (1998), table IV | St 0.146, C_D 1.478, rms C_L 0.153 | 0.1470, 1.511, 0.190 | +0.7, +2.3 %; [the last below](#not-met) | 3, 3, 10 % |
 | `duct_startup` | `flow.transient_navier_stokes3d` | closed form, a double Fourier series | flow rate at 0.05, 0.1, 0.2 s: 0.02273, 0.03052, 0.03450 | 0.02257, 0.03070, 0.03488 | −0.7, +0.6, +1.1 % | 2 % |
 | the same | | | centre velocity: 0.04314, 0.06226, 0.07209 | 0.04255, 0.06262, 0.07289 | −1.4, +0.6, +1.1 % | 2 % |
 | `silicon_diode` | `semiconductor.steady2d` | Van Zeghbroeck, *Principles of Semiconductor Devices*, example 4.4, the ideal diode law | 40.7 µA | 39.96 | −1.8 % | 3 % |

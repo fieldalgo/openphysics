@@ -23,7 +23,7 @@ python examples/simcase/published_problems.py felix_brick --fine          # 이 
 |---|---|---|---|---|---|---|
 | `conjugate_channel` | `thermal.conjugate2d` | Lienhard와 Lienhard, *A Heat Transfer Textbook*, v6.00, 식 7.63 | Nu = 5.385 | 5.412 | +0.5 % | 1 % |
 | `conjugate_square_duct` | `thermal.conjugate3d` | 같은 책, 표 7.4 | Nu = 3.608 | [아래](#충족하지-못한-것) | | 3 % |
-| `square_cylinder_shedding` | `flow.transient_navier_stokes2d` | Sohankar, Norberg, Davidson의 **계산**, Int. J. Numer. Meth. Fluids 26 (1998), 표 IV | St 0.146, C_D 1.478, C_L의 rms 0.153 | 0.1470, 1.511, 0.190 | +0.7, +2.3 %; [마지막은 미충족](#충족하지-못한-것) | 3, 3, 10 % |
+| `square_cylinder_shedding` | `flow.transient_navier_stokes2d` | Sohankar, Norberg, Davidson의 **계산**, Int. J. Numer. Meth. Fluids 26 (1998), 표 IV | St 0.146, C_D 1.478, C_L의 rms 0.153 | 0.1470, 1.511, 0.190 | +0.7, +2.3 %; [마지막은 아래](#충족하지-못한-것) | 3, 3, 10 % |
 | `duct_startup` | `flow.transient_navier_stokes3d` | 닫힌 식, 이중 푸리에 급수 | 0.05, 0.1, 0.2초의 유량: 0.02273, 0.03052, 0.03450 | 0.02257, 0.03070, 0.03488 | −0.7, +0.6, +1.1 % | 2 % |
 | 같은 문제 | | | 가운데 속도: 0.04314, 0.06226, 0.07209 | 0.04255, 0.06262, 0.07289 | −1.4, +0.6, +1.1 % | 2 % |
 | `silicon_diode` | `semiconductor.steady2d` | Van Zeghbroeck, *Principles of Semiconductor Devices*, 예제 4.4, 이상 다이오드 식 | 40.7 µA | 39.96 | −1.8 % | 3 % |
