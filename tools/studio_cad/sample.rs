@@ -1815,10 +1815,11 @@ pub fn build(
                     )
                 }
                 // A torus (stage 5d2): its step is that of its least radius of curvature, the tube's
-                // or the inner equator's (lattice::torus_rows).
+                // or the inner equator's (lattice::torus_rows); |R - r| on a spindle torus, where R - r
+                // is negative and the root was NaN (the step fell back to h, NIST CTC-02 face 16745).
                 Surf::Torus { center, axis, major, minor } => (
                     lattice::Revolution::torus(center, axis, major, minor),
-                    s.sizing.tolerance.map_or(s.sizing.h, |tol| s.sizing.h.min((8. * minor.min(major - minor) * tol).sqrt())),
+                    s.sizing.tolerance.map_or(s.sizing.h, |tol| s.sizing.h.min((8. * minor.min((major - minor).abs()) * tol).sqrt())),
                 ),
                 _ => (None, s.sizing.h),
             };
