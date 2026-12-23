@@ -9,7 +9,8 @@ on that side, and the answer says nothing of it. The document cannot tell what w
 once at each key that names a side:
 
 - the physics names ``top`` or ``bottom`` and never ``z0`` or ``z1``;
-- a key other than supports names one of ``top`` and ``bottom`` without the other, and neither ``z0`` nor ``z1``.
+- a key other than supports names one of ``top`` and ``bottom``, but neither the other nor the end it may be meant as
+  (``z1`` for ``top``, ``z0`` for ``bottom``): ``top`` alone, or ``z0`` with ``top``, where one of the two was mended.
 
 Not found: supports on ``bottom`` alone with the load on ``z1``, which is also a cantilever held at a side.
 """
@@ -70,10 +71,10 @@ def side_warnings(model, physics) -> list[tuple[str, Diagnostic]]:
     where, out = f"geometry.components.{comp.name}", []
     for path, names in faces.items():
         sides = sorted(names & SIDES.keys())
-        if sides and (no_end or (len(sides) == 1 and not names & ENDS and not _supports(path))):
+        if sides and (no_end or (len(sides) == 1 and SIDES[sides[0]][1] not in names and not _supports(path))):
             what = " and ".join(f"{s!r} is the side at y = {comp.to_unit(comp.domain[SIDES[s][0]]):.15g} {comp.length_unit}"
                                 for s in sides)
-            ends = " and ".join(f"the {SIDES[s][2]} face of the stack is {SIDES[s][1]!r}" for s in sides)
-            out.append((where, Diagnostic(CODE, ".".join(("physics", *path)), f"{what}: the layers are stacked along z, and {ends}. "
-                                  f"If the side is meant, accept {CODE} at {where}.accept.")))
+            ends = " and ".join(f"write {SIDES[s][1]!r} for its {SIDES[s][2]} face" for s in sides)
+            out.append((where, Diagnostic(CODE, ".".join(("physics", *path)), f"{what}: the layers are stacked along z; {ends}. "
+                                  f'If the side is meant, write "accept": {{"{CODE}": "<reason>"}} in {where}.')))
     return out
