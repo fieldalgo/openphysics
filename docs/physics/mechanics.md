@@ -41,6 +41,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one `3d` component, per-material E, ν and density, fixed and roller supports, the lowest modes
 - [Peak response of a 3D component to a design spectrum (`mechanics.response_spectrum3d`)](../packages/simcase/mechanics_response_spectrum3d.md):
   one supported `3d` component shaken at its base, the lowest modes combined by SRSS or CQC
+- [RMS response of a 3D component to random base vibration (`mechanics.random_vibration3d`)](../packages/simcase/mechanics_random_vibration3d.md):
+  one supported `3d` component shaken at its base, a one-sided acceleration density, response densities at named nodes
 - [Linear buckling of a supported 3D component (`mechanics.buckling3d`)](../packages/simcase/mechanics_buckling3d.md):
   one `3d` component, per-material E and ν, fixed and roller supports, the lowest positive load factors of its loads
 - [Topology optimization of a 3D component (`mechanics.topology3d`)](../packages/simcase/mechanics_topology3d.md):

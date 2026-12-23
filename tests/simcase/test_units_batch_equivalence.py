@@ -856,8 +856,8 @@ if (HARNESS / "compare.py").is_file():
     #: P3-1's corpus: the examples and the fixtures/v03 documents, read by both sides
     #: 131 until the three electrochemistry examples, 134 until the four porous-media ones, 138 until the four frame
     #: ones, 142 until the two finite-strain plasticity ones, 144 until the radiating bar of the verification collection,
-    #: 145 until the response spectrum one
-    PHASE3_CORPUS_SIZE = 146
+    #: 145 until the response spectrum and random vibration ones
+    PHASE3_CORPUS_SIZE = 147
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

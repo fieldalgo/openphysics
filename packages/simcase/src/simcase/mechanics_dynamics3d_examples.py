@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The shipped base-excitation example (``examples/simcase/response_spectrum_cantilever.json``), as
-``simcase.examples`` lists it."""
+"""The shipped base-excitation examples (``examples/simcase/response_spectrum_cantilever.json`` and
+``random_vibration_cantilever.json``), as ``simcase.examples`` lists them."""
 
 RESPONSE_SPECTRUM_CANTILEVER = {'openphysics': '0.3',
  'name': 'Cantilever, response spectrum',
@@ -27,3 +27,27 @@ RESPONSE_SPECTRUM_CANTILEVER = {'openphysics': '0.3',
                        'combination': 'cqc',
                        'zero_period_acceleration': '3 m/s^2'}},
  'mesh': {'element_size': '25 mm'}}
+
+RANDOM_VIBRATION_CANTILEVER = {'openphysics': '0.3',
+ 'name': 'Cantilever on a shaker',
+ 'geometry': {'version': 1,
+              'components': {'beam': {'dimension': '3d',
+                                      'length_unit': 'mm',
+                                      'domain': {'xmin': 0,
+                                                 'xmax': 120,
+                                                 'ymin': 0,
+                                                 'ymax': 18,
+                                                 'zmin': 0,
+                                                 'zmax': 12},
+                                      'background': {'material': 'aluminium'}}}},
+ 'materials': {'aluminium': {'youngs_modulus': '70 GPa', 'poisson_ratio': 0.33, 'mass_density': '2700 kg/m^3'}},
+ 'physics': {'shaker': {'type': 'mechanics.random_vibration3d',
+                        'supports': {'x0': 'fixed'},
+                        'excitation_direction': [0, 0, 1],
+                        'frequency': {'unit': 'Hz', 'values': [20, 80, 350, 2000]},
+                        'base_acceleration_spectral_density': {'unit': 'm^2/s^3',
+                                                               'values': [0.9617, 3.847, 3.847, 0.6732]},
+                        'modal_damping_ratio': 0.02,
+                        'mode_count': 6,
+                        'response_points': {'tip': ['120 mm', '0 mm', '0 mm']}}},
+ 'mesh': {'element_size': '4 mm'}}
