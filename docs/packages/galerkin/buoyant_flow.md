@@ -101,7 +101,7 @@ from secondary sources; reported, not judged).
 | B3 | Ra 1e6 at h = 1/16, 1/32, 1/64 (1/128 exceeds 10 minutes; see below) | ≤ 2e-3 against Hortmann; ratio ≥ 2 | 8.700199, 8.821746, 8.824920 (9.1e-6; Le Quéré 3.2e-5); ratio 38 |
 | B4 | scikit-fem 12.0.2, same discretization (no stabilization), written and stored before this engine computed the cases: the cavity at Ra 1e4 and the same with the solid layer, 16 × 16 | max\|difference\| / range ≤ 1e-9 for u, p (mean-free), T | ≤ 9.1e-11 (see the note below) |
 | B5 | heat-rate identities; energy balance; the two walls | identities ≤ 1e-10; balance ≤ 1e-3 on B3's finest; hot and cold Nu agree within the balance | identities ≤ 1e-13; balance ≤ 4.3e-14 (a closed cavity); hot = cold to that |
-| B6 | (a) rho, mu × k; (b) k, rho_c × s; (c) beta × c with g / c; (d) T_ref ± 0.3 dT; the cavity at Ra 1e4 | u, T (and p, scaled by k in a) equal to 1e-9; in (d) only p changes | (a)–(c) ≤ 2.3e-14; (d) u, T ≤ 1.9e-15, p changes by 1.2 of its range |
+| B6 | (a) rho, mu × k; (b) k, rho_c × s; (c) beta × c with g / c; (d) T_ref ± 0.3 dT; the cavity at Ra 1e4 (closed) | u, T (and p, scaled by k in a) equal to 1e-9; in (d) only p changes (a closed or fixed-flux domain only; see the limits) | (a)–(c) ≤ 2.3e-14; (d) u, T ≤ 1.9e-15, p changes by 1.2 of its range |
 | B7 | beta = 0 with a body force, solid layer: against galerkin.navier_stokes on the fluid sub-mesh, then galerkin.conjugate_heat | u, p, T within 1e-10 relative | u 1.6e-9, p 2.6e-9, T 1.0e-10: registered, not met (see below) |
 | B8a | Newton at Ra 1e5, h = 1/32, none | order of the last three residuals ≥ 1.8 | quadratic (residuals … 5.3e-6, 4.0e-9, 1.1e-15) |
 | B8b | the cavity at Ra 1e9, h = 1/64 (reported) | — | BuoyantFlowConvergenceError: no step converged, the first already stalls at g/128 (residual 0.23), 114 s |
@@ -164,13 +164,24 @@ Notes:
 
 ## Limits
 
+- **Open boundaries.**
+  - A fluid edge with neither `prescribed_velocity` nor `traction` is open: it carries a zero traction, it is
+    not a wall. Name every wall with (0, 0). A square cavity at Ra 1e4 whose top wall is forgotten has a largest
+    speed of 35.7 alpha/L, against 19.6 with the wall.
+  - Fluid that enters through an open edge with no prescribed temperature brings the temperature that the
+    edge's natural condition (no conductive flux) gives, not T_ref nor any value you chose. Give the edge a
+    temperature where fluid comes in.
+  - With an open boundary that is not perpendicular to g, T_ref drives the flow. The buoyancy rho beta (T − T_ref)
+    g then has a part the pressure cannot balance along that boundary. The same cavity with its right side open
+    has a largest speed of 46.1 alpha/L at T_ref = 1/2 and 68.5 at 0.8. "T_ref changes only the pressure" holds
+    for closed or fixed-flux domains only.
 - **Steady and laminar.** At high Ra the flow can be unsteady (for the air square cavity, past about 1e8) or have
   several steady solutions. Newton then fails (`BuoyantFlowConvergenceError`, as at Ra 1e9) or converges to one of
   them, depending on the start and the continuation path. A converged result does not show that the flow is steady
   or that it is the solution observed.
 - **Boussinesq.** Constant properties; the density varies only in the buoyancy. Large temperature differences are
   warned (beta dT > 0.1), not modelled; no turbulence model (a Rayleigh estimate above 1e8 is warned).
-- **Heated from below: the rest state.** Below a fluid heated from below, the motionless conduction state solves
+- **Heated from below: the rest state.** For a fluid heated from below, the motionless conduction state solves
   the equations at any Rayleigh number. Above onset (1708 between rigid plates) it is unstable, but Newton started
   from rest converges to it: the square cavity heated from below at Ra 1e4 returns Nu 1.000 instead of about 2.158.
   The result then carries the "at rest above onset" warning. Recipe: solve once with a `body_force_density` of the

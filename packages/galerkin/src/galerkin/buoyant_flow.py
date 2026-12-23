@@ -669,8 +669,8 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
     thermal_conductivity k > 0 W/(m K) and volumetric_heat_capacity rho_c J/(m^3 K): scalars or {region: value}
         on every region (rho_c > 0 in the fluid; any value >= 0 in a solid, where u = 0).
     reference_temperature T_ref (K) and gravitational_acceleration g (m/s^2, a 2-vector such as (0, -9.81)).
-    prescribed_velocity, traction: as galerkin.navier_stokes, on the fluid sub-mesh's tags; every fluid edge
-        without either is a no-slip wall only if listed: name walls with (0, 0). The fluid–solid interface is
+    prescribed_velocity, traction: as galerkin.navier_stokes, on the fluid sub-mesh's tags. A fluid edge with neither
+        is open (zero traction), not a wall: name every wall with (0, 0). The fluid–solid interface is
         no-slip (the tag "interface" is reserved). A fluid triangle with three vertices on prescribed edges
         is refused (split it).
     prescribed_temperature, inward_heat_flux, convection, heat_source_density, stabilization: as
