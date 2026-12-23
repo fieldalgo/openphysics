@@ -17,7 +17,8 @@ test('the page of every shipped example takes it',async()=>{
  const shell=await import(STATIC+'workspace-shell.mjs'),magnetics=await import(STATIC+'workspace-magnetics2d.mjs');
  const flow=await import(STATIC+'workspace-physics2d.mjs');
  flow.registerAdapter((await import(STATIC+'workspace-physics2d-flow.mjs')).FLOW_ADAPTER);     // as the page does
- const entries={'plates-shells':shell.entryOf,'transient-magnetics':magnetics.entryOf,physics2d:flow.entryOf},count={};
+ const frames=await import(STATIC+'workspace-frame.mjs');
+ const entries={'plates-shells':shell.entryOf,'transient-magnetics':magnetics.entryOf,physics2d:flow.entryOf,frames:frames.entryOf},count={};
  assert.ok(names.length>=89);
  for(const name of names){
   const doc=JSON.parse(fs.readFileSync(path.join(EXAMPLES,name),'utf8')),route=documentRoute(doc)??'multiphysics';
@@ -29,5 +30,5 @@ test('the page of every shipped example takes it',async()=>{
    for(const ref of [block?.background?.material,...(block?.features??[]).map(f=>f.material)])assert.ok(materialLabel(ref),name);
   }else assert.ok(entries[route](doc),name);
  }
- for(const page of ['model3d','plates-shells','transient-magnetics','physics2d','multiphysics'])assert.ok(count[page]>0,page);
+ for(const page of ['model3d','plates-shells','transient-magnetics','physics2d','frames','multiphysics'])assert.ok(count[page]>0,page);
 });
