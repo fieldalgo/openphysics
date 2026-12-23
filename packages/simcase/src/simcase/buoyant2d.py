@@ -120,8 +120,10 @@ def buoyant_slots(type_name=TYPE, refused=None, limits=LIMITS, transient=False):
             for key, why in refused.items()]
     out += [{"pattern": f"{p}.flow.model", "kind": "refused", "code": "E-CONTRACT",
              "message": f"flow.model: {refused['model']}; {limits}"}]
+    # a transient solid stores heat: a library solid gives its density and specific heat as well
+    library = ["thermal_conductivity"] + (["mass_density", "specific_heat_capacity"] if transient else [])
     out.append({"pattern": "materials.*", "kind": "override", "library": "any",
-                "library_properties": ["thermal_conductivity"],
+                "library_properties": library,
                 "reads": {type_name: ["thermal_conductivity", "volumetric_heat_capacity", "dynamic_viscosity",
                                       "mass_density", "specific_heat_capacity", BETA_KEY]}})
     shared = common.common_slots(type_name, True)
@@ -156,9 +158,13 @@ def _table_value(record, t_ref, where):
     return float(np.interp(t_ref, temps, values))
 
 
-def material_values(doc, materials_used, fluids, t_ref, type_name=TYPE):
+def material_values(doc, materials_used, fluids, t_ref, type_name=TYPE, solids_heat=None):
     """``{material: {key: {"value", "source", "temperature"}}}``: every property the kind takes, in SI, with where it
-    came from and the temperature it holds at (T_ref for a table; physmat's own for a constant library value)."""
+    came from and the temperature it holds at (T_ref for a table; physmat's own for a constant library value).
+    ``solids_heat`` (thermal.transient_buoyant2d): ``{solid: True}`` for a solid whose heat capacity is read as a
+    fluid's is, ``{solid: False}`` for one named in ``quasi_static_solids`` (heat capacity 0); None (this kind): a
+    solid's heat capacity is not read."""
+    solids_heat = solids_heat or {}
     from .materials import LIBRARY_PREFIX, library_value_note
     table = doc.si.get("materials") or {}
     out = {}
@@ -167,7 +173,10 @@ def material_values(doc, materials_used, fluids, t_ref, type_name=TYPE):
         keys = ["thermal_conductivity"]
         if m in fluids:
             keys += ["mass_density", "dynamic_viscosity", BETA_KEY]
-            keys += ["volumetric_heat_capacity"] if "volumetric_heat_capacity" in rec else ["specific_heat_capacity"]
+        if m in fluids or solids_heat.get(m):
+            keys += ["volumetric_heat_capacity"] if "volumetric_heat_capacity" in rec else ["mass_density",
+                                                                                           "specific_heat_capacity"]
+            keys = list(dict.fromkeys(keys))
         entry = {}
         for key in keys:
             value = rec[key]
@@ -189,10 +198,13 @@ def material_values(doc, materials_used, fluids, t_ref, type_name=TYPE):
                 common.refuse(f"{where}: {type_name} takes one constant value or a physmat temperature table here "
                               f"({LIMITS if type_name == TYPE else 'constant properties at the reference temperature'})",
                               where, "E-CONTRACT")
-        if m in fluids and "volumetric_heat_capacity" not in entry:
+        if (m in fluids or solids_heat.get(m)) and "volumetric_heat_capacity" not in entry:
             rho, cp = entry["mass_density"]["value"], entry["specific_heat_capacity"]["value"]
             entry["volumetric_heat_capacity"] = {"value": rho * cp, "temperature": t_ref,
                                                  "source": "mass_density × specific_heat_capacity"}
+        if m in solids_heat and not solids_heat[m]:
+            entry["volumetric_heat_capacity"] = {"value": 0.0, "temperature": None,
+                                                 "source": "quasi_static_solids: stores no heat"}
         out[m] = entry
     return out
 
@@ -204,10 +216,74 @@ def fluid_materials(doc) -> set:
 
 
 def _material_values_of(type_name, doc, used, fluids, t_ref):
-    """``material_values`` for this kind (its own call, unchanged) or for thermal.transient_buoyant2d."""
+    """``material_values`` for this kind (its own call, unchanged) or for thermal.transient_buoyant2d, whose solids
+    store heat unless named in ``quasi_static_solids``."""
     if type_name == TYPE:
         return material_values(doc, used, fluids, t_ref)
-    return material_values(doc, used, fluids, t_ref, type_name)
+    return material_values(doc, used, fluids, t_ref, type_name, solids_heat(doc, used, fluids))
+
+
+#: the transient kind's key naming the solids that store no heat (their heat capacity is 0)
+QUASI_STATIC_KEY = "quasi_static_solids"
+
+
+def solids_heat(doc, used, fluids) -> dict:
+    """``{solid material: whether it stores heat}`` for thermal.transient_buoyant2d: every solid stores heat unless
+    ``quasi_static_solids`` names it."""
+    _name, p, _path = common.entry(doc)
+    quasi = set(p.get(QUASI_STATIC_KEY) or ())
+    return {m: m not in quasi for m in used if m not in fluids}
+
+
+def _refuse_solid_heat_capacity(doc, used, fluids, type_name):
+    """A solid of the transient kind gives volumetric_heat_capacity, or specific_heat_capacity with its mass_density
+    (the rule of a fluid), unless ``quasi_static_solids`` names it; a name there is a solid of the document that gives
+    no heat capacity of its own."""
+    from .materials import LIBRARY_PREFIX
+    _name, p, path = common.entry(doc)
+    solids = [m for m in used if m not in fluids]
+    quasi = p.get(QUASI_STATIC_KEY) or []
+    for i, m in enumerate(quasi):
+        at = f"{path}.{QUASI_STATIC_KEY}[{i}]"
+        if m in fluids:
+            common.refuse(f"{at}: {m!r} is a fluid (it gives dynamic_viscosity); {QUASI_STATIC_KEY} names solids "
+                          "whose heat capacity is 0", at, "E-CONTRACT")
+        if m not in solids:
+            common.refuse(f"{at}: no region of the geometry is made of {m!r}; the solid materials are {solids}", at,
+                          "E-SELECTION-UNKNOWN")
+        rec = doc.si["materials"].get(m) or {}
+        given = [k for k in ("volumetric_heat_capacity", "specific_heat_capacity") if k in rec]
+        if given and not m.startswith(LIBRARY_PREFIX):
+            common.refuse(f"{at}: {m!r} gives {given[0]}, and {QUASI_STATIC_KEY} would set its heat capacity to 0; "
+                          f"drop one of them", at, "E-CONTRACT")
+    for m in solids:
+        if m in quasi:
+            continue
+        rec = doc.si["materials"].get(m) or {}
+        why = (f"a solid of {type_name} stores heat: give volumetric_heat_capacity, or specific_heat_capacity with "
+               f"its mass_density (rho c_p), or name {m!r} in physics.<n>.{QUASI_STATIC_KEY} for a solid that "
+               "stores no heat (heat capacity 0)")
+        if "volumetric_heat_capacity" in rec and "specific_heat_capacity" in rec:
+            common.refuse(f"materials.{m}: give volumetric_heat_capacity or specific_heat_capacity, not both (they "
+                          "would define rho c_p twice)", f"materials.{m}.specific_heat_capacity", "E-CONTRACT")
+        if "volumetric_heat_capacity" in rec:
+            continue
+        if m.startswith(LIBRARY_PREFIX):
+            from .materials import library_property_note
+            for key in ("mass_density", "specific_heat_capacity"):
+                if key not in rec:
+                    at = f"materials.{m}.{key}"
+                    common.refuse(f"{at}: {library_property_note(m[len(LIBRARY_PREFIX):], key)}; {why}. Describe "
+                                  "the material as a local record in materials with your values", at,
+                                  "E-PROPERTY-MISSING")
+            continue
+        if "specific_heat_capacity" not in rec:
+            at = f"materials.{m}.volumetric_heat_capacity"
+            common.refuse(f"{at}: the solid {m!r} gives no heat capacity; {why}", at, "E-PROPERTY-MISSING")
+        if "mass_density" not in rec:
+            at = f"materials.{m}.mass_density"
+            common.refuse(f"{at}: the solid {m!r} gives specific_heat_capacity but no mass_density; {why}", at,
+                          "E-PROPERTY-MISSING")
 
 
 def _ideal_gas_hint(t_ref):
@@ -268,6 +344,8 @@ def validate_entry(doc, type_name=TYPE) -> None:
                               f"here (conduction only, no flow). Give dynamic_viscosity to make it a fluid, or drop "
                               f"{BETA_KEY} from a solid", at, "E-PROPERTY-MISSING")
             heat2d._constant(doc, m, "thermal_conductivity", type_name)
+    if type_name != TYPE:
+        _refuse_solid_heat_capacity(doc, used, set(fluids), type_name)
     _material_values_of(type_name, doc, used, set(fluids), t_ref)   # refuses a table outside its range
     region_source_03(p, names, path)
     allowed, _axis = common.boundary_choices(h)
@@ -382,8 +460,10 @@ def prepare(doc, meshed=None, timed=False) -> Prepared:
               "dynamic_viscosity": per_region("dynamic_viscosity", fluid_regions),
               BETA_KEY: per_region(BETA_KEY, fluid_regions),
               "thermal_conductivity": per_region("thermal_conductivity", mesh.region_names),
+              # a steady solve does not read a solid's heat capacity (0 here); the transient kind's solids give one
               "volumetric_heat_capacity": {r: (values[region_materials[r]]["volumetric_heat_capacity"]["value"]
-                                               if r in fluid_regions else 0.0) for r in mesh.region_names},
+                                               if "volumetric_heat_capacity" in values[region_materials[r]] else 0.0)
+                                           for r in mesh.region_names},
               "reference_temperature": t_ref,
               "gravitational_acceleration": tuple(float(c) for c in p["gravitational_acceleration"]),
               "prescribed_velocity": prescribed, "traction": traction or None,
@@ -855,9 +935,10 @@ def _value_quantity(key):
     return key
 
 
-def material_notes(doc, prep, solid="a solid here (conduction only, steady)"):
+def material_notes(doc, prep, solid="a solid here (conduction only, steady)", read=False):
     """I-LIBRARY-TEMPERATURE (a constant physmat value held more than LIBRARY_TEMPERATURE_NOTE from T_ref) and
-    I-UNUSED-PROPERTY (fluid keys on a solid region's material), for this kind and its transient twin."""
+    I-UNUSED-PROPERTY (fluid keys on a solid region's material), for this kind and its transient twin (``read``: the
+    keys a solid's heat capacity was taken from are read, and only the others are noted)."""
     from physmat.units import Diagnostic
     _name, p, _path = common.entry(doc)
     notes = []
@@ -870,7 +951,13 @@ def material_notes(doc, prep, solid="a solid here (conduction only, steady)"):
                                         f"{key} of {m} is physmat's constant at {at:g} K, not at "
                                         f"reference_temperature {float(p['reference_temperature']):g} K"))
     for m in dict.fromkeys(prep.region_materials[r] for r in prep.mesh.region_names if r not in prep.fluid_regions):
-        given = sorted(k for k in SOLID_NOTE_KEYS if k in (doc.si["materials"].get(m) or {}))
+        rec = doc.si["materials"].get(m) or {}
+        given = sorted(k for k in SOLID_NOTE_KEYS if k in rec)
+        if read:
+            taken = (("volumetric_heat_capacity",) if "volumetric_heat_capacity" in rec else
+                     ("mass_density", "specific_heat_capacity"))
+            stores = prep.material_values[m]["volumetric_heat_capacity"]["value"] > 0
+            given = [] if m.startswith("physmat:") else [k for k in given if not (stores and k in taken)]
         if given:
             notes.append(Diagnostic("I-UNUSED-PROPERTY", f"materials.{m}",
                                     f"{m!r} gives {', '.join(given)} but no dynamic_viscosity: it is {solid}, so "
