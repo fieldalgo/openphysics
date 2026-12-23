@@ -9,6 +9,7 @@ from scipy.constants import mu_0
 from scipy.integrate import quad
 
 from galerkin import annulus_mesh
+from shared_meshes import shared_sections  # noqa: F401  (the lines differ in roughness, not in shape)
 from sipi import CrossSection, CrossSectionDocument, coupled_microstrip
 from sipi.conductor import surface_impedance, surface_current_factors, surface_conductor_loss
 from sipi.line_model import TransmissionLineDocument
