@@ -84,7 +84,7 @@ DIRECT_COST_UNKNOWNS = 60_000
 #: (seconds, GiB, memory exponent) at DIRECT_COST_REFERENCE unknowns, time exponent DIRECT_TIME_EXPONENT
 DIRECT_COST_REFERENCE = 73_834
 DIRECT_TIME_EXPONENT = 2.45
-DIRECT_COST = {STOKES: (259.0, 4.27, 1.55), NAVIER_STOKES: (1324.0, 4.71, 1.57), TRANSIENT3D: (1324.0, 4.71, 1.57)}
+DIRECT_COST = {STOKES: (193.0, 4.28, 1.55), NAVIER_STOKES: (988.0, 4.70, 1.57), TRANSIENT3D: (988.0, 4.70, 1.57)}
 #: R2: the largest MINRES relative_tolerance a document may set (the engine accepts all of (0, 1))
 MAXIMUM_RELATIVE_TOLERANCE = 1e-6
 SCHUR_COMPLEMENTS = ("lsc", "pressure_mass")
