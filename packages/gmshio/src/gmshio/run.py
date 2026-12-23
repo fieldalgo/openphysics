@@ -301,10 +301,12 @@ def generate(geo: str | Path, dim: int, *, out: str | Path | None = None,
                            "or `pip install \"gmsh<5\"`, or set GMSH_EXECUTABLE")
     if dim not in (1, 2, 3):
         raise ValueError("dim must be 1, 2 or 3")
+    geo_path = Path(geo) if _looks_like_path(geo) else None
+    if geo_path is not None and not geo_path.is_file():        # Gmsh would write an empty mesh for it
+        raise FileNotFoundError(f"no file {str(geo_path)!r} in {Path.cwd()}")
 
     tmpdir = tempfile.mkdtemp(prefix="gmshio_")
     try:
-        geo_path = Path(geo) if _looks_like_path(geo) else None
         if geo_path is None:
             geo_path = Path(tmpdir) / "model.geo"
             geo_path.write_text(str(geo), encoding="utf-8")
@@ -337,4 +339,4 @@ def _looks_like_path(geo: str | Path) -> bool:
     s = str(geo)
     if "\n" in s or ";" in s:
         return False
-    return Path(s).exists()
+    return s.lower().endswith(".geo") or Path(s).exists()      # no script text is one line ending so
