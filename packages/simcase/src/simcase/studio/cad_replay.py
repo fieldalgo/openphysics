@@ -216,16 +216,28 @@ def worker_info():
                 protocol=PROTOCOL, step_protocol=STEP_PROTOCOL, kernel_commit=REVISION)
 
 
+#: s, the base of the limit on every request to the worker, beside 3 s per MiB of file text (cad_document_v7.md
+#: section 10): 60 s since stage 8 (user's approval), where it was 20 s. Public parts of 0.7 to 1.9 MiB that a repair
+#: does not close take 25 to 59 s to be refused, so that the user saw a timeout in place of the reason.
+TIME_BASE_S = 60
+
+
+def request_limit(size):
+    """Seconds Studio waits for the worker on a request carrying ``size`` bytes of file text."""
+    return TIME_BASE_S + 3 * size / (1024 * 1024)
+
+
 def time_limit(doc):
-    """Seconds Studio waits for the worker on a request carrying ``doc``: 20 s plus 3 s per MiB of
+    """Seconds Studio waits for the worker on a request carrying ``doc``: ``TIME_BASE_S`` plus 3 s per MiB of
     file text (cad_document_v7.md section 10)."""
-    return 20 + 3 * _file_text_bytes(doc) / (1024 * 1024)
+    return request_limit(_file_text_bytes(doc))
 
 
 #: s, the base of the limit on the worker's ``--plc`` replay (the replay for meshing), which samples every face
-#: of every body: 30 s, where the other worker requests keep 20 s (user's approval, stage 7c). Measured on the
-#: 400-face sweep model F = 400 (holes_f400): 16.4 to 21.8 s across the CI runner and macOS, one 20 s timeout.
-PLC_TIME_BASE_S = 30
+#: of every body: 60 s since stage 8, as every other request (user's approval); 30 s in stage 7c. Measured: a package
+#: of 484 bumps with its underfill 34 to 39 s; the 400-face sweep model F = 400 (holes_f400) 16.4 to 21.8 s across
+#: the CI runner and macOS.
+PLC_TIME_BASE_S = 60
 
 
 def plc_time_limit(doc):
@@ -586,8 +598,7 @@ def worker_env(budget):
     cache directory (section 4) or removed when there is none, so the worker never uses a cache the
     server did not choose.
 
-    ``budget`` (s) is the shortest time limit of any request on the same file text, ``time_limit(doc)``
-    (the ``--plc`` replay waits longer): the worker writes what a request read into the cache only when the
+    ``budget`` (s) is the shortest time limit of any request on the same file text, ``time_limit(doc)``: the worker writes what a request read into the cache only when the
     request ended within it. A request the server stops at its limit, or one that only a longer limit let
     finish, so leaves the cache as it was, and a later request on the same text reads as this one did:
     its result does not depend on what the cache holds."""
@@ -672,7 +683,7 @@ def step_list(name, text):
     raw = reader.dumps(dict(protocol=STEP_PROTOCOL, text=text), separators=(",", ":"),
                        ensure_ascii=False).encode()
     iges = is_iges(text)
-    result = _run_step("--iges-list" if iges else "--step-list", raw, 20 + 3 * size / (1024 * 1024))
+    result = _run_step("--iges-list" if iges else "--step-list", raw, request_limit(size))
     if not result["ok"]:
         return result
     try:

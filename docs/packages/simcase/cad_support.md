@@ -188,7 +188,7 @@ bonded contact at an edge or a corner.
 | Elements: the expected tetrahedra (version 6 section 8) | at most 600,000 | `CAD_MESH_LIMIT` `reason` `elements` |
 | Memory: the solve's calibrated peak memory before meshing | at most the memory limit | `CAD_MESH_LIMIT` `reason` `memory` |
 | Mesh quality: positive volumes, every body and face present, face areas within 10⁻⁶ and body volumes within 10⁻⁶ plus the curved faces' deviation, no sliver (`V / h³` at least 10⁻¹²; flat tetrahedra are first removed where possible, version 9 section 7), a cone face sampled on its lattice with no angle below 15 degrees | as versions 6 and 9 state | `CAD_MESH_QUALITY` `reason` `orientation`, `missing`, `area`, `volume`, `sliver`, `angle`, `mesher` |
-| A worker replay longer than its limit | 20 s | `CAD_WORKER` `timeout` |
+| A worker request longer than its limit | 60 s plus 3 s per MiB of file text | `CAD_WORKER` `timeout` |
 | A worker that ends without an answer (a fault of the program), in any request | — | `CAD_WORKER` `stopped`, `params` `{exit}`; its output is in the server's log |
 
 The checks before meshing come in the order time (in the worker, during the replay), elements,
@@ -379,7 +379,7 @@ VTU export needs the optional extra `simcase[export]` (meshio).
 | A compact structural model on galerkin's direct path | Its memory was not measured; the structural slope comes from the iterative path and two elongated cantilevers. |
 | Runs above 112,414 tetrahedra, transient runs above 100 steps, another processor | Outside the measured range of the memory and time models. |
 | The memory cap on Windows and macOS | No passing record there yet: in the reporting platform run on main `0250f06ee` (run 50744409773) one memory-cap test failed on macOS and two on Windows, and the rest were skipped. macOS has no backstop; Windows' backstop (3 × the limit plus 64 MB plus 512 MB of commit) is provisional. |
-| A model at F = 400 on a slower processor | Its replay for meshing was measured at 12.2 s (version 9, 400 holes) and 14.9 to 16.0 s (stage 6c, a hole of 16 points patterned 25 times), against the worker's 20 s limit; a slower machine may still reach `CAD_WORKER` `timeout`. |
+| A model at F = 400 on a slower processor | Its replay for meshing was measured at 12.2 s (version 9, 400 holes) and 14.9 to 16.0 s (stage 6c, a hole of 16 points patterned 25 times), against the worker's limit, 60 s since stage 8; a slower machine may still reach `CAD_WORKER` `timeout`. |
 | Steady heat sweep points cancelled while solving | The steady heat child runs to its end (at most 180 s) and its answer is discarded. |
 
 ## Known limits at the close of the CAD work
