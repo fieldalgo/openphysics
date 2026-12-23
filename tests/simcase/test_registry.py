@@ -47,7 +47,8 @@ BUILTIN = {
     "em.transient_eddy3d": {"em.transient_eddy3d"},
     "porous2d": {"flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"},
     "frame3d": {"mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"},
-    "structural_dynamics3d": {"mechanics.response_spectrum3d", "mechanics.random_vibration3d"},
+    "structural_dynamics3d": {"mechanics.response_spectrum3d", "mechanics.random_vibration3d",
+                              "mechanics.prestressed_modes3d"},
     "tracing3d": {"em.charged_particles3d", "flow.particles3d", "em.rays3d"},
     "homogenization": {"mechanics.homogenization2d", "mechanics.homogenization3d",
                        "thermal.homogenization2d", "thermal.homogenization3d"},
@@ -113,7 +114,7 @@ def test_stage_refusals_keep_their_messages():
         "electrochemistry2d": "{stage} is not a stage of the electrochemistry types; use run(document)",
         "porous2d": "{stage} is not a stage of the porous-media kinds; use run(document)",
         "frame3d": "{stage} is an EM 2D stage; use run(document) for the frame types",
-        "structural_dynamics3d": "{stage} is an EM 2D stage; use run(document) for the base-excitation types",
+        "structural_dynamics3d": "{stage} is an EM 2D stage; use run(document) for structural dynamics documents",
         "homogenization": "{stage} is an EM 2D stage; use run(document) for homogenization documents",
         "topology2d": "{stage} is an EM 2D stage; use run(document) for mechanics.topology2d",
         "thermoelectric3d": "{stage} is not a stage of the thermoelectric types; use run(document)",
@@ -200,8 +201,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 49 until the two electrochemistry types, 51 until the three porous-media types, 54 until the three frame types,
     # 57 until mechanics.finite_strain_plasticity3d
     # 65 until the two thermoelectric types, 67 until the two moisture types, 69 until the delamination one,
-    # 70 until em.electrostatic_actuation2d, 71 until the three tracing types
-    assert len(listed) == 74
+    # 70 until em.electrostatic_actuation2d, 71 until the three tracing types, 74 until the prestressed modes
+    assert len(listed) == 75
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

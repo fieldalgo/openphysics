@@ -861,8 +861,9 @@ if (HARNESS / "compare.py").is_file():
     #: 151 until the 2D topology optimization one,
     #: 152 until the four thermoelectric ones and the delamination one,
     #: 157 until the two electrostatic actuation ones,
-    #: 159 until the four tracing ones
-    PHASE3_CORPUS_SIZE = 163
+    #: 159 until the four tracing ones,
+    #: 163 until the prestressed modes one
+    PHASE3_CORPUS_SIZE = 164
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
