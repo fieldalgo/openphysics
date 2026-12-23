@@ -58,7 +58,8 @@ for name, material, mounting in (
 - Towards gas, another porous region, a pressure or an impedance the frame is free, and p and the total flow are continuous. **A rigid or limp region beside it does not hold the frame.** Two moving frames that touch are bonded to each other.
 - A layer that stands off its wall is drawn with the gap.
 - Refused: axisymmetric and 3D solves, an interior impedance or a perforated plate on a moving frame, a sheet with anything but gas on its other side, and a frame lighter than the gas.
-- `PorousMaterialWarning` comes when an edge is longer than 1/|k| of the slowest wave in the frame. That is the shear wave, far shorter than sound: at 1000 Hz 12 mm in the fibrous material below, 343 mm in air.
+- `PorousMaterialWarning` comes when an edge is longer than 1/|k| of the slowest wave in the frame. That is the shear wave, far shorter than sound: at 1000 Hz 12 mm in the fibrous material below, 343 mm in air. A Young's modulus given in kPa or MPa asks for a very fine mesh, and the message says so.
+- `PorousMaterialWarning` also comes when ρ₁/(1 − φ) is above 10⁴ kg/m³, more than any usual solid: `frame_mass_density` is the **bulk** density of the dry foam. With the solid's 1100 kg/m³ in place of 46 the example would absorb 0.589, not 0.285.
 
 The result has `frame_displacement` (m, complex, on the nodes and then the edge midpoints as the pressure; nan where no frame moves) and `frame_dissipation_per_depth` (W/m), the part of `porous_dissipation_per_depth` that is lost in the frame's own stress.
 
