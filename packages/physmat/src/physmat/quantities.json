@@ -6,7 +6,7 @@
  "length_units": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"],
  "qualifier_words": {
   "direction": ["inward", "outward"],
-  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized"],
+  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated"],
   "statistic": ["maximum", "minimum", "mean"],
   "component": ["x", "y", "z", "r", "xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]
  },
@@ -279,6 +279,11 @@
   "species_flux": {"dimension": {"N": 1, "L": -2, "T": -1}, "unit": "mol/(m^2 s)", "menu": ["mol/(m^2 s)"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "qualifiers": {"direction": ["inward"]}, "sign": {"inward_species_flux": {"en": "Normal molar flux of a species through the boundary; positive enters the body.", "ko": "경계를 지나는 화학종의 법선 몰 플럭스. 양수는 물체로 들어감."}}, "description": {"en": "Molar flux density of a dissolved species.", "ko": "용존 화학종의 몰 플럭스 밀도."}},
   "species_rate_per_depth": {"dimension": {"N": 1, "L": -1, "T": -1}, "unit": "mol/(m s)", "menu": ["mol/(m s)"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "qualifiers": {"direction": ["inward"]}, "sign": {"inward_species_rate_per_depth": {"en": "Rate of a species through a boundary per metre of depth of a planar model; positive enters the body.", "ko": "평면 모형에서 깊이 1 m당 경계를 지나는 화학종의 유량. 양수는 물체로 들어감."}}, "description": {"en": "Amount of a species per unit time through a boundary, per metre of depth of a planar model (output).", "ko": "평면 모형에서 깊이 1 m당 경계를 지나는 화학종의 단위 시간당 물질량(출력)."}},
   "species_source_density": {"dimension": {"N": 1, "L": -3, "T": -1}, "unit": "mol/(m^3 s)", "menu": ["mol/(m^3 s)"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Volumetric production rate of a dissolved species (a given source, as in a manufactured solution).", "ko": "용존 화학종의 부피당 생성률(제작 해에서처럼 주어진 원천)."}},
+  "moisture_concentration": {"dimension": {"M": 1, "L": -3}, "unit": "kg/m^3", "menu": ["kg/m^3"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api", "result"], "qualifiers": {"role": ["saturated"]}, "description": {"en": "Mass of absorbed moisture per volume of a solid; the saturated value is that at 100 % relative humidity.", "ko": "고체 부피당 흡수된 수분의 질량. 포화 값은 상대습도 100 %에서의 값."}},
+  "hygroscopic_expansion_coefficient": {"dimension": {"L": 3, "M": -1}, "unit": "m^3/kg", "menu": ["m^3/kg"], "kind": "ordinary", "rank": ["scalar", "tensor"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Linear swelling strain per moisture concentration.", "ko": "수분 농도당 선형 팽윤 변형률."}},
+  "moisture_mass": {"dimension": {"M": 1}, "unit": "kg", "menu": ["kg"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Mass of moisture absorbed in a body (output).", "ko": "물체에 흡수된 수분의 질량(출력)."}},
+  "exposure_mass": {"dimension": {"M": 1}, "unit": "kg", "menu": ["kg"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Moisture a mesh stores at once when the prescribed humidity replaces the initial one at its nodes (output).", "ko": "지정 습도가 절점의 초기 습도를 대신하는 순간 메시에 저장되는 수분(출력)."}},
+  "moisture_mass_rate": {"dimension": {"M": 1, "T": -1}, "unit": "kg/s", "menu": ["kg/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "qualifiers": {"direction": ["inward"]}, "sign": {"inward_moisture_mass_rate": {"en": "Moisture through the boundary; positive enters the body.", "ko": "경계를 지나는 수분. 양수는 물체로 들어감."}}, "description": {"en": "Mass of moisture per unit time through a boundary (output).", "ko": "경계를 지나는 단위 시간당 수분 질량(출력)."}},
   "exchange_current_density": {"dimension": {"I": 1, "L": -2}, "unit": "A/m^2", "menu": ["A/m^2", "mA/cm^2", "A/cm^2"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Exchange current density i_0 of an electrode reaction (Butler-Volmer) at its reference concentrations.", "ko": "기준 농도에서 전극 반응의 교환 전류 밀도 i_0(Butler-Volmer)."}},
   "anodic_transfer_coefficient": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Anodic transfer coefficient alpha_a of an electrode reaction (Butler-Volmer).", "ko": "전극 반응의 양극 전달 계수 alpha_a(Butler-Volmer)."}},
   "cathodic_transfer_coefficient": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Cathodic transfer coefficient alpha_c of an electrode reaction (Butler-Volmer).", "ko": "전극 반응의 음극 전달 계수 alpha_c(Butler-Volmer)."}},
@@ -4593,7 +4598,8 @@
    "rank": ["scalar"],
    "domain": {"min": "0", "max": "1"},
    "band": {"when_unit": "%", "abs_min": "0.01"},
-   "places": ["document", "api"],
+   "places": ["document", "api", "result"],
+   "qualifiers": {"role": ["initial", "prescribed", "stress_free"]},
    "symbols": ["rh"],
    "description": {"en": "Relative humidity as a fraction.", "ko": "분수로 나타낸 상대습도."}
   },

@@ -1344,6 +1344,10 @@ ELECTROCHEMISTRY_MENUS = {"concentration": ("mol/m^3",), "diffusion_coefficient"
                           "specific_interfacial_area": ("1/m",), "current_source_density": ("A/m^3",)}
 ELECTROCHEMISTRY_OUTPUT_ONLY = {"species_rate_per_depth": "mol/(m s)", "faradaic_current_per_depth": "A/m",
                                "cell_peclet_number": "1"}
+# The registry additions of galerkin.moisture3d (api inputs; the concentration is also a result, with a saturated_
+# role) and its outputs (inward_moisture_mass_rate has the inward_ direction).
+MOISTURE_MENUS = {"moisture_concentration": ("kg/m^3",), "hygroscopic_expansion_coefficient": ("m^3/kg",)}
+MOISTURE_OUTPUT_ONLY = {"moisture_mass": "kg", "exposure_mass": "kg", "moisture_mass_rate": "kg/s"}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -1505,7 +1509,8 @@ def test_r11_every_menu_equals_the_design_table():
               NONLINEAR_MATERIAL_MENUS, HYPERELASTIC_DOCUMENT_MENUS, PIEZO_MODES_DOCUMENT_OUTPUT_ONLY,
               PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY, PIEZO_LOSS_MENUS, TOPOLOGY3D_OUTPUT_ONLY, RANS_MENUS,
               ROTATING_MACHINE_MENUS, LEVEL_SET_MENUS, TOPOLOGY_MMA_OUTPUT_ONLY, TOPOLOGY_MMA_MENUS,
-              ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS)
+              ELECTROCHEMISTRY_MENUS, ELECTROCHEMISTRY_OUTPUT_ONLY, SHELL_DOCUMENT_MENUS,
+              MOISTURE_MENUS, MOISTURE_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1521,7 +1526,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **HYPERELASTIC_MODEL_MENUS, **FATIGUE_MENUS, **RESPONSE_SPECTRUM_MENUS,
                        **NONLINEAR_MATERIAL_MENUS, **HYPERELASTIC_DOCUMENT_MENUS, **PIEZO_LOSS_MENUS,
                        **RANS_MENUS, **ROTATING_MACHINE_MENUS, **LEVEL_SET_MENUS, **TOPOLOGY_MMA_MENUS,
-                       **ELECTROCHEMISTRY_MENUS}.items():
+                       **ELECTROCHEMISTRY_MENUS, **MOISTURE_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1537,7 +1542,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **PHASE_CHANGE_OUTPUT_ONLY, **PLASTICITY_DOCUMENT_OUTPUT_ONLY,
                        **HYPERELASTICITY_DOCUMENT_OUTPUT_ONLY, **CONTACT_DOCUMENT_OUTPUT_ONLY,
                        **PIEZO_MODES_DOCUMENT_OUTPUT_ONLY, **PIEZO_HARMONIC_DOCUMENT_OUTPUT_ONLY,
-                       **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY}.items():
+                       **TOPOLOGY3D_OUTPUT_ONLY, **TOPOLOGY_MMA_OUTPUT_ONLY, **ELECTROCHEMISTRY_OUTPUT_ONLY,
+                       **MOISTURE_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1999,7 +2005,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("torque").places == ("result",) and units.quantity("induced_voltage").places == ("result",)
     # its convection adds cell_peclet_number (result, with the maximum_ statistic): 498 and 658 until then.
     assert units.quantity("maximum_cell_peclet_number").places == ("result",)
-    assert len(units._ENTRIES) == 499 and len(names) == 660
+    assert len(units._ENTRIES) == 504 and len(names) == 670
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

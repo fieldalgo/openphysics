@@ -173,6 +173,8 @@
     {"module": "refsol.eddy_current_3d", "class": "EddyFields3D", "reason": "returned by sphere_fields and cylinder_fields"},
     {"module": "refsol.eddy_current_3d", "class": "SphereResponse", "reason": "returned by sphere_response"},
     {"module": "refsol.eddy_current_3d", "class": "CylinderResponse", "reason": "returned by cylinder_response"},
+    {"module": "galerkin.moisture3d", "class": "SteadyMoisture3DResult", "reason": "returned by solve_steady_moisture_3d"},
+    {"module": "galerkin.moisture3d", "class": "TransientMoisture3DResult", "reason": "returned by solve_transient_moisture_3d"},
     {"module": "refsol.anisotropic_elasticity", "class": "AnisotropicField3D", "reason": "returned by uniaxial_tension, pure_bending, stroh_exponential and orthotropic_tube"},
     {"module": "refsol.elasticity3d", "class": "ElasticField3D", "reason": "returned by spherical_shell, kelvin_point_force and boussinesq_point_load"},
     {"module": "refsol.elasticity3d", "class": "CylinderField3D", "reason": "returned by thick_cylinder"},
