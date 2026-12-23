@@ -178,7 +178,10 @@ result.dynamic_viscosity, result.thermal_conductivity   # 구적점에서의 {�
   직접 주어도 됩니다. `TemperatureLaw.from_table`은 physmat의 `TemperatureTable` 같은 온도 표를 감쌉니다: 점 사이는
   선형이고, 기울기는 T가 든 구간의 것입니다(표의 온도에서는 그 위 구간, 위 끝에서는 마지막 구간).
   `values(temperature=...)`와 `slopes(temperature=...)`는 유한하지 않거나 0 K 이하이거나 범위 밖인 온도, 그리고 유한한
-  양수가 아니거나 모양이 틀린 값을 거부합니다. 외삽은 없습니다.
+  양수가 아니거나 모양이 틀린 값을 거부합니다. 외삽은 없습니다. 표에서 만든 법칙은 표의 단위와 물성 키(`unit`,
+  `property_key`)를 지니므로, 다른 단위의 표(`dynamic_viscosity`로 준 kg/m^3의 밀도 표)나 다른 물성의 표는 풀기 전에 둘을
+  알리며 거부합니다. 일반 콜백이나 점으로 만든 법칙과 `SutherlandLaw`에는 단위가 없습니다: 그 값이 Pa s나 W/(m K)인지
+  아무것도 확인하지 않습니다.
 - **공기 상수.** 1.716e-5 Pa s, 273.15 K, 110.4 K(공기에 흔히 인용되는 값, 흔히 White, *Viscous Fluid Flow*에 돌림;
   원문은 보지 않음)는 physmat의 건조 공기 점성 표(NBS Circular 564, 밝힌 불확도 2 %)와 200–1000 K의 인쇄된 65점 모두에서
   6.6e-4까지 같습니다. 그 범위에서만 쓰십시오. galerkin은 재료 데이터를 갖지 않습니다: 상수와 표는 호출하는 쪽의

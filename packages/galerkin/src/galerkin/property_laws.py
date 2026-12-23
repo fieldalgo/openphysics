@@ -14,7 +14,10 @@ differences of the callback when absent), the form of ``galerkin.thermal.Thermal
 ``TemperatureLaw.from_model`` wraps such a model unchanged (it stays a separate type) and ``TemperatureLaw.from_table``
 a temperature table such as physmat's (``temperature``, ``values``, ``range_k`` and ``interpolation``): linear between
 its points, with the slope of the segment that holds T (at a tabulated temperature, the segment above it; at the top
-end, the last segment), so the derivative jumps at each breakpoint.
+end, the last segment), so the derivative jumps at each breakpoint. A law from a table keeps the table's ``unit`` and
+property key (``property_key``, physmat's ``key``), and ``galerkin.buoyant_flow`` refuses it in a slot of another unit or
+property; a law from plain callbacks or points (and ``SutherlandLaw``) has no unit: nothing checks that its values are in
+the unit of the property it is given as.
 
 ``values(temperature=...)`` and ``slopes(temperature=...)`` evaluate a law on an array of temperatures. Both refuse
 (``ValueError``) a temperature that is not finite, at or below 0 K, or outside ``temperature_range``, and a result that
@@ -178,6 +181,18 @@ class TemperatureLaw:
     temperature_range: tuple
     derivative: object = None
 
+    @property
+    def unit(self):
+        """The SI unit of the table the law was made from (``from_table``), or None: a law of plain callbacks has no
+        unit, and nothing checks that its values are in the unit of the property it is given as."""
+        return getattr(self, "_unit", None)
+
+    @property
+    def property_key(self):
+        """The property key of the table the law was made from (physmat's ``key``, such as "dynamic_viscosity"), or
+        None."""
+        return getattr(self, "_key", None)
+
     def __post_init__(self):
         if not callable(self.evaluate):
             raise ValueError("evaluate must be a deterministic vector callback")
@@ -197,7 +212,9 @@ class TemperatureLaw:
         """The law of a temperature table (physmat's ``TemperatureTable`` or one with its attributes ``temperature``,
         ``values`` in SI, ``range_k`` and ``interpolation`` "linear" or "reciprocal_of_linear"): linear between the
         points in the tabulated quantity, refused outside them; the derivative is the slope of the segment holding T
-        (at a tabulated temperature the segment above it, at the top end the last one)."""
+        (at a tabulated temperature the segment above it, at the top end the last one). The law keeps the table's
+        ``unit`` and ``key`` (``unit``, ``property_key``): a table in another unit or of another property is refused
+        where the law is given for a property."""
         t, v, interpolation = _table_points(table)
 
         if interpolation == "linear":
@@ -212,7 +229,11 @@ class TemperatureLaw:
 
             def derivative(T):
                 return -_segment_slopes(t, v, T) / np.interp(T, t, v) ** 2
-        return cls(evaluate, (float(t[0]), float(t[-1])), derivative)
+        law = cls(evaluate, (float(t[0]), float(t[-1])), derivative)
+        unit, key = getattr(table, "unit", None), getattr(table, "key", None)
+        object.__setattr__(law, "_unit", None if unit is None else str(unit))
+        object.__setattr__(law, "_key", None if key is None else str(key))
+        return law
 
     def values(self, *, temperature):
         """The law at ``temperature`` (K, any shape), refused outside its range and at or below 0 K."""
@@ -235,6 +256,18 @@ class TemperatureLaw:
         k_up = _checked(self.evaluate(readonly_copy(up)), flat.shape, what, True)
         k_down = _checked(self.evaluate(readonly_copy(down)), flat.shape, what, True)
         return ((k_up - k_down) / (up - down)).reshape(T.shape)
+
+
+def refuse_mismatch(law, quantity, unit, where):
+    """ValueError when ``law`` (from a table) carries a unit other than ``unit`` or a property key other than
+    ``quantity``; ``where`` names the slot (such as "dynamic_viscosity of region 'fluid'")."""
+    found_unit, found_key = getattr(law, "unit", None), getattr(law, "property_key", None)
+    if found_unit is not None and found_unit != unit:
+        raise ValueError(f"{where}: the law's table is in {found_unit!r}, not {unit!r} ({quantity} takes {unit!r}); "
+                         "give a table of that property")
+    if found_key is not None and found_key != quantity:
+        raise ValueError(f"{where}: the law's table is of {found_key!r}, not {quantity!r}; give a table of that "
+                         "property")
 
 
 def as_law(value):
