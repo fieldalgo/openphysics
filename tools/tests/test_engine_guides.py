@@ -86,3 +86,10 @@ def test_soft_strip_bending(tmp_path):
     assert values["tip_drop"][-1] == pytest.approx(values["beam_tip_drop"], rel=0.02)
     assert values["linear_tip_drop"] > 0.100  # linear theory drops the tip by more than the strip's length
     assert values["support_force"] == pytest.approx(0.075, rel=1e-6)
+
+
+def test_heated_strip_modes(tmp_path):
+    (values,) = quick("heated_strip_modes", tmp_path)
+    assert values["buckled"] == 0  # every temperature lies below buckling
+    assert values["frequency"] == pytest.approx(values["beam"], rel=0.05)
+    assert values["buckling_warming"] == pytest.approx(27.42, rel=0.04)  # the thin beam

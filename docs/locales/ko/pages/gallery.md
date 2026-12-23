@@ -87,6 +87,7 @@ PNG 하나를 씁니다.
 | [첫 정전기 해석: 회로 기판 위의 두 배선](packages/galerkin/electrostatics_tutorial.md) | [`coupled_traces.py`](../../../../examples/galerkin/coupled_traces.py) | 두 배선 주변의 전위와 간격에 따른 결합 |
 | [첫 과도 유동 해석: 돌기 시작한 축 주변의 기름](packages/galerkin/transient_navier_stokes_tutorial.md) | [`shaft_spin_up.py`](../../../../examples/galerkin/shaft_spin_up.py) | 세 시각의 기름 속력, 계산값과 정확해 |
 | [첫 대변형 해석: 크게 휘는 무른 띠](packages/galerkin/hyperelasticity3d_tutorial.md) | [`soft_strip_bending.py`](../../../../examples/galerkin/soft_strip_bending.py) | 휜 모양, 끝의 처짐과 선형 이론의 비교 |
+| [첫 하중 진동 해석: 음이 바뀌는 띠](packages/galerkin/prestressed_modes3d_tutorial.md) | [`heated_strip_modes.py`](../../../../examples/galerkin/heated_strip_modes.py) | 데운 정도에 따른 띠의 첫 진동수와 그 제곱 |
 
 ## 한계
 
