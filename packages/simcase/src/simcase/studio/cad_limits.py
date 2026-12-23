@@ -106,10 +106,21 @@ def second_order(kinds):
     return any(k.endswith("_p2") for k in kinds)
 
 
-def unknowns_before_meshing(tetrahedra, nodes):
-    """Section 15.6: the displacement unknowns of an order 2 solve from the expected tetrahedra T and nodes N
-    (``before_meshing``), 3 (N + (N + T)): the vertices and about one edge per vertex and per tetrahedron."""
-    return 3.0 * (nodes + (nodes + tetrahedra))
+#: section 15.6: the order 2 unknowns before meshing, UNKNOWNS_PER_ESTIMATE e + UNKNOWNS_PER_ESTIMATE_SURFACE e^(2/3)
+#: from cad_mesh.estimate_tetrahedra's e: the volume's and the surface's share of the vertices and edges, set so that
+#: every order 2 mesh of data/cad_memory_calibration_p2.json (15 meshes, estimates 659 to 120,960) has at most as
+#: many (measured 1.00 to 2.41 times fewer; 1.11 to 1.26 times above an estimate of 50,000). The version 12 counts
+#: before meshing (ESTIMATE_FACTOR, NODES_PER_TETRAHEDRON) give 3 (N + (N + T)) = 9.486 e, which was 2.2 to 2.7 times
+#: the count above 50,000 and 0.91 times it on the coarsest mesh
+UNKNOWNS_PER_ESTIMATE = 2.5
+UNKNOWNS_PER_ESTIMATE_SURFACE = 91.81
+
+
+def unknowns_before_meshing(estimate):
+    """Section 15.6: the displacement unknowns of an order 2 solve, from above, from the expected tetrahedra
+    ``estimate`` (``cad_mesh.estimate_tetrahedra``)."""
+    e = float(estimate)
+    return UNKNOWNS_PER_ESTIMATE * e + UNKNOWNS_PER_ESTIMATE_SURFACE * e ** (2.0 / 3.0)
 
 
 def steps_of(study, heat=None):
@@ -276,7 +287,7 @@ def before_meshing_refusal(estimate, kinds, steps=0):
     displacement unknowns over ``MAXIMUM_UNKNOWNS_P2``, ``params`` ``{reason, estimate, limit, element_order}``."""
     tetrahedra, nodes = before_meshing(estimate)
     if second_order(kinds):
-        unknowns = unknowns_before_meshing(tetrahedra, nodes)
+        unknowns = unknowns_before_meshing(estimate)
         if unknowns > MAXIMUM_UNKNOWNS_P2:
             whole = math.ceil(unknowns)
             return _refused("CAD_MESH_LIMIT", f"Second-order elements would need about {whole:,} unknowns, over "

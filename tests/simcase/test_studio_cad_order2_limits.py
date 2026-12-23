@@ -30,17 +30,26 @@ def test_an_order_2_study_has_its_own_kinds_and_order_1_keeps_version_12s():
     assert set(cad_limits.SLOPES) == {"steady_heat", "transient_heat", "electric", "structural"}
 
 
-def test_the_unknowns_before_meshing_are_three_times_vertices_and_edges():
-    tetrahedra, nodes = cad_limits.before_meshing(10_000)
-    assert cad_limits.unknowns_before_meshing(tetrahedra, nodes) == pytest.approx(3 * (2 * nodes + tetrahedra))
-    # the largest estimate an order 2 run accepts: 3 (2 x 0.35 + 1) x 1.86 e <= 820 000
-    largest = cad_limits.MAXIMUM_UNKNOWNS_P2 / (3 * 1.7 * cad_limits.ESTIMATE_FACTOR)
-    assert cad_limits.before_meshing_refusal(largest * (1 - 1e-9), ["structural_p2"]) is None
-    refused = cad_limits.before_meshing_refusal(largest * (1 + 1e-9), ["structural_p2"])
+def test_the_unknowns_before_meshing_bound_every_measured_mesh():
+    meshes = {(r["fixture"], r["h"]): r for r in RUNS}
+    assert len(meshes) == 15
+    for r in meshes.values():
+        counted = 3 * (r["nodes"] + r["quadratic_nodes"])
+        assert counted <= cad_limits.unknowns_before_meshing(r["estimate"]), r
+    e = 10_000.0
+    assert cad_limits.unknowns_before_meshing(e) == pytest.approx(2.5 * e + 91.81 * e ** (2 / 3))
+    # the largest estimate an order 2 run accepts: 2.5 e + 91.81 e^(2/3) <= 820 000 (e about 201,696)
+    lo, hi = 1.0, 1e7
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        lo, hi = (lo, mid) if cad_limits.unknowns_before_meshing(mid) > 820_000 else (mid, hi)
+    assert 201_000 < lo < 202_000
+    assert cad_limits.before_meshing_refusal(lo * (1 - 1e-9), ["structural_p2"]) is None
+    refused = cad_limits.before_meshing_refusal(lo * (1 + 1e-6), ["structural_p2"])
     assert (refused["code"], refused["params"]["reason"], refused["params"]["limit"],
             refused["params"]["element_order"]) == ("CAD_MESH_LIMIT", "unknowns", 820_000, 2)
-    assert refused["params"]["estimate"] == math.ceil(3 * 1.7 * cad_limits.ESTIMATE_FACTOR * largest * (1 + 1e-9))
-    assert cad_limits.before_meshing_refusal(largest * 2, ["structural"]) is None
+    assert refused["params"]["estimate"] == math.ceil(cad_limits.unknowns_before_meshing(lo * (1 + 1e-6)))
+    assert cad_limits.before_meshing_refusal(lo * 2, ["structural"]) is None
 
 
 def test_the_counted_unknowns_after_meshing():
@@ -108,17 +117,16 @@ def test_the_estimate_route_refuses_order_2_where_order_1_is_accepted(native, mo
         return cad_study.estimate(d, "study99", h, None)
     coarse = estimate(2.0, 2)
     assert coarse["ok"] and coarse["element_order"] == 2 and coarse["limits"]["unknowns"] == 820_000
-    # the counts are rounded up each, the unknowns from the unrounded ones
-    assert 0 <= 3 * (2 * coarse["nodes"] + coarse["tetrahedra"]) - coarse["unknowns"] < 9
-    assert coarse["quadratic_nodes"] - (coarse["nodes"] + coarse["tetrahedra"]) in (-1, 0)
+    # the plate at h 2: its estimate 787.5 tetrahedra
+    assert coarse["unknowns"] == math.ceil(cad_limits.unknowns_before_meshing(787.5))
     assert "element_order" not in estimate(2.0, None) and "unknowns" not in estimate(2.0, None)["limits"]
-    # the plate (1000 mm³): its estimate 6300 / h³ gives 9.486 x that unknowns at order 2, over 820 000 below
-    # h = 0.4178 mm, where order 1 (3 N = 1.953 x the estimate) is still accepted
-    h = 0.41
-    refused = estimate(h, 2)
+    # the plate (1000 mm³, estimate 6300 / h³): over 820 000 unknowns at order 2 below h = 0.3149 mm, where order 1 is
+    # still accepted
+    assert estimate(0.32, 2)["ok"]
+    refused = estimate(0.3, 2)
     assert (refused["code"], refused["params"]["reason"], refused["params"]["element_order"]) == (
         "CAD_MESH_LIMIT", "unknowns", 2)
-    assert estimate(h, None)["ok"] and estimate(h, 1)["ok"]
+    assert estimate(0.3, None)["ok"] and estimate(0.3, 1)["ok"]
 
 
 FACTOR = json.loads((Path(__file__).parent / "data" / "cad_factor_calibration_p2.json").read_text())
