@@ -117,4 +117,4 @@ The criteria were fixed before the code was written. Mode matching solves the li
 
 ## Limits
 
-No Studio screen, perforated facing, elastic frame or export to other formats. macOS and Windows are not verified.
+No Studio screen in 3D (the 2D boundary-layer page shows porous regions, [workspace](workspace.md#acoustics-with-boundary-layer-losses-on-the-2d-page)), perforated facing, elastic frame or export to other formats. macOS and Windows are not verified.

@@ -650,13 +650,19 @@ def _material_preview(body: MaterialPreview):
             "refractive_index": {"n": idx.real.tolist(), "k": idx.imag.tolist()}, "source": m.source}
 
 
+def _on_the_2d_page(entry) -> bool:
+    """An entry the 2D physics page runs although its type is headless elsewhere: acoustics.thermoviscous2d with the
+    boundary layers as a wall condition (the resolved model stays headless)."""
+    return entry.get("type") == "acoustics.thermoviscous2d" and entry.get("wall_model") == "boundary_layer"
+
+
 def _headless_thermal_type(doc):
     """The first headless physics type of a document or of its authored tree (None if none)."""
     physics = doc["physics"] if isinstance(doc, Document) else (doc.get("physics") if isinstance(doc, dict) else None)
     if not isinstance(physics, dict):
         return None
     return next((p.get("type") for p in physics.values()
-                 if isinstance(p, dict) and p.get("type") in ("thermal.steady2d", "thermal.transient2d",
+                 if isinstance(p, dict) and not _on_the_2d_page(p) and p.get("type") in ("thermal.steady2d", "thermal.transient2d",
                                     "electric.steady2d", "joule.steady2d", "joule.temperature2d",
                                     "mechanics.elasticity2d", "mechanics.thermoelastic2d",
                                     "em.eddy_current_axisymmetric", "em.tm0_axisymmetric",
