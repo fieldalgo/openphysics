@@ -175,7 +175,9 @@ of nodes below zero.
     inward flux of 1 on a tag the case is **registered, not met**: 33 of the 36 runs stop at the step floor with the
     probe's sentence, with the noise or without it (the flux into the boundary cells jumps by more than the error
     control accepts at the floor), and the other 3 are within 1.3e-8; a flux pulse of 1e-3 is within 8.4e-8 in all
-    36. Rounding noise scaled to 1e-10 beside a pulse of 1 for 30-33 s: the pulse within 1.3e-7, no warning (it gave
+    36. What to do at that stop: declare the jump. With the pulse's two switching times as `breakpoint_times`, all
+    36 runs finish, within 1.2e-13 of exact; a ramp of 0.1 s in place of the jump, without breakpoints, also
+    finishes all 36, within 6.4e-7. Rounding noise scaled to 1e-10 beside a pulse of 1 for 30-33 s: the pulse within 1.3e-7, no warning (it gave
     one "changed" warning per window, 31 and 53 in one run). The same noise of 1e-3 alone: one warning that it does
     not settle, none that it changed. The deterministic n(t) = A (frac(1e4 sin(12345.678 t)) − 0.5) is smooth below
     about 1e-9 s: beside the pulse (A = 1e-10) the pulse is within 1.3e-10 with one "does not settle" warning; alone
