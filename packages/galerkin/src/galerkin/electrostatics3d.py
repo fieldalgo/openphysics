@@ -255,7 +255,11 @@ def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, sha
     bc = {(node,): value - offsets[labels[node]] for node, value in (prescribed | gauges).items()}
     try:
         cache = shared.setdefault("factors", {}) if shared is not None else None
-        increment = _scipy_solve_dirichlet(K, load.astype(K.dtype), bc, factor=True, cache=cache)
+        # A real permittivity is positive and every component holds a prescribed node, so the free block is
+        # symmetric positive definite: a symmetric ordering (spd_splu) fills it far less. A lossy (complex
+        # symmetric) one keeps the default ordering with pivoting.
+        increment = _scipy_solve_dirichlet(K, load.astype(K.dtype), bc, factor=True, cache=cache,
+                                           spd=K.dtype.kind == "f")
     except (RuntimeError, ValueError) as exc:
         raise ValueError("singular or ill-conditioned electrostatic system") from exc
     potential = increment + offsets[labels]

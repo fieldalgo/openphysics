@@ -48,9 +48,9 @@ def count_factors(monkeypatch):
     made = []
     original = core_solve._superlu_factor
 
-    def spy(matrix, dtype):
+    def spy(matrix, dtype, **options):
         made.append(matrix.shape[0])
-        return original(matrix, dtype)
+        return original(matrix, dtype, **options)
     monkeypatch.setattr(core_solve, "_superlu_factor", spy)
     return made
 
