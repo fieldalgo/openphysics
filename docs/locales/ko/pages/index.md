@@ -28,6 +28,7 @@ OpenPhysics는 유한요소 엔진, 메시, 물성, 모델 실행기와 독립 �
 - [열전도](physics/heat.md)
 - [전기전도·Joule 발열](physics/electric-joule.md)
 - [역학·열탄성 연계](physics/mechanics.md)
+- [유동·음향](physics/index.md)
 
 Python 엔진, JSON/CLI와 Studio의 지원 범위는 서로 다릅니다. 각 물리 안내에서 가능한
 인터페이스와 한계를 먼저 확인하세요. 열→역학은 단방향이며, 온도 의존 Joule 반복은
