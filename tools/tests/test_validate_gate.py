@@ -199,6 +199,26 @@ def test_the_source_parts_are_numbered_from_one_to_the_job_count():
     assert "--shard ${{ matrix.shard }}/${{ strategy.job-total }}" in steps and "/18" not in str(job)
 
 
+def test_every_linux_check_runs_in_exactly_one_part():
+    job = load()["jobs"]["linux-py312"]
+    parts = job["strategy"]["matrix"]["part"]
+    assert parts == ["checks", "distributions", "studio"] and job["strategy"]["fail-fast"] is False
+    shared = {"Point the CAD worker tests at the worker", "Install Gmsh system libraries",
+              "Install the Rust toolchain", "Install pinned validation environment",
+              "Verify the optional array libraries import", "Record CPU model and BLAS kernel",
+              "Fetch pinned RII database"}
+    seen = {part: 0 for part in parts}
+    for step in job["steps"]:
+        if "uses" in step or step["name"] in shared:
+            assert "matrix" not in str(step.get("if", "")), step
+            continue
+        # a check without a part, or with a misspelled one, would run three times or never
+        ran = [part for part in parts if evaluate(str(step["if"]), {"matrix.part": part})]
+        assert len(ran) == 1, step["name"]
+        seen[ran[0]] += 1
+    assert seen == {"checks": 16, "distributions": 1, "studio": 4}
+
+
 def gate_regains_draft_term(workflow):
     workflow["jobs"][GATE]["if"] = ("${{ always() && (github.event_name != 'pull_request' || "
                                     "!github.event.pull_request.draft) }}")
