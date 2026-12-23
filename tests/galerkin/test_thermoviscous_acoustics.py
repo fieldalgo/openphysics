@@ -290,6 +290,10 @@ def test_a_coarse_element_behind_a_fine_one_warns(cells, least, most):
     assert any("behind the first elements" in str(w.message) for w in caught) == (least > 0)
 
 
+COLD_HELIUM = dict(mass_density=2.44, speed_of_sound=263.0, dynamic_viscosity=3.5e-6, thermal_conductivity=0.026,
+                   specific_heat_capacity=5250.0, ambient_temperature=20.0)
+
+
 @pytest.mark.parametrize("solve,layer", [(tv.solve_thermoviscous_acoustics, False),
                                          (tv.solve_boundary_layer_acoustics, True)])
 def test_no_drive_a_celsius_temperature_and_missing_wall_tags(solve, layer):
@@ -299,6 +303,9 @@ def test_no_drive_a_celsius_temperature_and_missing_wall_tags(solve, layer):
             solve(SMALL, **case, **drive)
     with pytest.raises(ValueError, match="degrees Celsius"):
         solve(SMALL, **{**case, "ambient_temperature": 20.0}, **DRIVE)
+    helium = {**case, **COLD_HELIUM}                                         # a real gas at 20 K: only a warning
+    with pytest.warns(UserWarning, match="ambient_temperature is 20 K"):
+        solve(SMALL, **helium, **DRIVE)
     for name in ("slip_walls", "adiabatic_walls"):
         with pytest.raises(TypeError, match=f"{name} must be a sequence"):
             solve(SMALL, **case, **DRIVE, **{name: None})
