@@ -904,6 +904,33 @@ def _covariance(J, free: list, norms, r, absolute: bool):
     return cov * scale, scale
 
 
+def _unseen(model: _Model, parameters, best: dict, unc: dict, jac: dict) -> str | None:
+    """Why a fit with a column that is zero or noise is not converged, or None. That column is taken again with the
+    step x10, x100, ... up to 0.1 of the range: when the data then see the parameter, the search could not; when
+    they never do and no parameter moved from its start, the point is flat and other starts are the way out."""
+    import numpy as np
+    invisible = unc.get("invisible") or []
+    if not invisible:
+        return None
+    x = np.asarray(best["x"], dtype=float)
+    ranges = np.array([p.range for p in parameters])
+    floor = unc["identifiability"]["column_noise"]
+    h = jac["step"] * 10
+    while h <= MAX_STEP * (1 + 1e-12):
+        points, combine = _difference_points(x, h, jac["scheme"])
+        got = model.evaluate([x, *points])
+        J = combine(got[0], got[1:])
+        for j in invisible:
+            if np.linalg.norm(J[:, j]) > COLUMN_NOISE_FACTOR * floor * jac["step"] / h and np.linalg.norm(J[:, j]) > 0:
+                return (f"the data see {parameters[j].name} with a step of {h:.3g} but not at {jac['step']:.3g}; fit again "
+                        f"with jacobian.step {h:.3g} or other starts")
+        h *= 10
+    if np.array_equal(x, np.asarray(best["point"], dtype=float)):
+        names = ", ".join(parameters[j].name for j in invisible)
+        return f"{names} {'is' if len(invisible) == 1 else 'are'} not visible at this point; try other starts"
+    return None
+
+
 def _polish(model: _Model, best: dict, parameters, jacobian_at, rounds: int = 3) -> None:
     """Gauss-Newton steps from the search's end, the parameters at a bound set on it and held: trust-region
     reflective stops short of a bound it approaches, and a step from there reaches the constrained optimum (for a
@@ -961,6 +988,7 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
     floor = jac["output_noise"] * float(np.linalg.norm(model_values / weights)) / jac["step"]
     scaled_norms = norms * ranges
     out["identifiability"]["column_noise"] = floor
+    out["invisible"] = [j for j in range(n) if not (norms[j] > 0 and scaled_norms[j] > COLUMN_NOISE_FACTOR * floor)]
     live = [j for j in range(n) if norms[j] > 0 and scaled_norms[j] > COLUMN_NOISE_FACTOR * floor]
     for j in range(n):
         if j not in live:                             # the data do not see it, or only the noise of its column
@@ -1212,6 +1240,9 @@ def fit(spec, model=None, workers=None) -> FitResult:
                 best["status"], best["message"] = stop.status, str(stop)
         if best is not None and best["status"] == "converged":
             uncertainty = _uncertainty(m, parameters, rows, best["x"], best["active"], jacobian_at, settings, jac)
+            unseen = _unseen(m, parameters, best, uncertainty, jac)
+            if unseen:
+                uncertainty["stopped_early"] = unseen
             if uncertainty.get("stopped_early"):
                 best["status"], best["message"] = "not_converged", uncertainty["stopped_early"]
                 uncertainty = None
