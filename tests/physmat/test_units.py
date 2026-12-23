@@ -967,9 +967,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-RICHARDS-PONDING, W-RICHARDS-FRONT and I-RICHARDS-SUBSTEPS of flow.richards2d (an infiltration that raises the
     # head above zero on an upward-facing surface; a front resolved by too few elements; steps solved in substeps):
     # 137, 61 and 24 until then.
-    assert len(codes) == 140
+    # W-RICHARDS-HEAD-NOT-LEVEL of flow.richards2d (one pressure head held along a side that is not level): 140 and 63
+    # until then.
+    assert len(codes) == 141
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 63
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 64
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 25
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

@@ -60,8 +60,8 @@ FACING = 1e-12
 ENGINE_HEAD_TOLERANCE = 1e-8
 #: W-RICHARDS-PONDING fires above this multiple of head_tolerance (galerkin.richards' rule, 14.4 and 14.9)
 PONDING_FACTOR = 10.0
-#: W-RICHARDS-FRONT fires above this front_resolution (galerkin.richards' rule, 14.4)
-FRONT_RESOLUTION_LIMIT = 0.5
+#: W-RICHARDS-FRONT fires above this front_conductivity_ratio (galerkin.richards' rule, 15.2; calibrated, not derived)
+FRONT_CONDUCTIVITY_RATIO_LIMIT = 10.0 ** 2.5
 #: soil_model.type -> (engine class name, required parameters, optional parameters)
 SOIL_LAWS = {
     "van_genuchten_mualem": ("VanGenuchtenMualem",
@@ -92,8 +92,16 @@ def _refuse(message, path=None, code="E-CONTRACT"):
 
 
 def _note(doc, code, path, text):
+    """Add the warning once per (code, path); acknowledged when the physics entry's ``accept`` names its code."""
     from physmat.units import Diagnostic
+    from .diagnostics import acknowledge
     found = Diagnostic(code, path, text)
+    reason = None
+    for entry in (doc.data.get("physics") or {}).values():
+        if isinstance(entry, dict) and entry.get("type") == TYPE and isinstance(entry.get("accept"), dict):
+            reason = entry["accept"].get(code)
+    if reason is not None:
+        found = acknowledge(found, reason)
     if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
         doc.diagnostics.append(found)
 
@@ -147,6 +155,7 @@ def richards_slots():
              "forms": ["QS", "AV"]},
             {"pattern": f"{p}.initial_water_table", "kind": "quantity", "quantity": "position", "forms": ["SL"]},
             {"pattern": f"{p}.nonlinear_solver", "kind": "enum", "values": ["picard", "newton"]},
+            {"pattern": f"{p}.accept", "kind": "accept"},
             {"pattern": f"{p}.head_tolerance", "kind": "quantity", "quantity": "head_tolerance", "forms": ["QS", "AV"]},
             {"pattern": f"{p}.residual_tolerance", "kind": "quantity", "quantity": "residual_tolerance",
              "forms": ["BD", "AV"]},
@@ -607,6 +616,18 @@ def check_after_meshing(doc, mesh):
     refuse_contradictions(mesh.boundary_edges.__getitem__, p.get("prescribed_pressure_head") or {},
                           f"{path}.prescribed_pressure_head")
     gx, gy = (float(v) for v in p["gravity_direction"])
+    tolerance = ENGINE_HEAD_TOLERANCE if p.get("head_tolerance") is None else float(p["head_tolerance"])
+    for bname in p.get("prescribed_pressure_head") or {}:
+        # amendment 3 (15.4): one head over a side that is not level is not a pool (a pool holds h = z_w - z)
+        nodes = np.asarray(mesh.nodes, dtype=float)[np.unique(np.asarray(mesh.boundary_edges[bname], dtype=int))]
+        depth = gx * nodes[:, 0] + gy * nodes[:, 1]
+        span = float(depth.max() - depth.min()) if len(depth) else 0.0
+        if span > PONDING_FACTOR * tolerance:
+            _note(doc, "W-RICHARDS-HEAD-NOT-LEVEL", f"{path}.prescribed_pressure_head.{bname}",
+                  f"one pressure head is held along {bname!r}, whose height spans {span:.4g} m: water standing "
+                  f"against that side would hold h = z_w - z, which varies by {span:.4g} m along it, so this is not a "
+                  "pool or a water table; split the side into level parts, or give a head that is right for the "
+                  "condition meant (a water-level form is not offered yet)")
     for bname in p.get("rainfall_rate") or {}:
         n = outward_normals(mesh, bname)
         if np.any(n[:, 0] * gx + n[:, 1] * gy > FACING):
@@ -729,6 +750,10 @@ def solve(doc, mesh, region_materials):
         kwargs = solver_arguments(doc, mesh, region_materials)
         return engine_function(is_steady(doc))(mesh, **kwargs), kwargs
     except RichardsConvergenceError as exc:
+        tag = getattr(exc, "evaporation_tag", None)
+        if tag is not None:                       # amendment 3 (15.3): the soil cannot supply a forced outflow
+            key = "inward_volumetric_flux" if tag in (_p.get("inward_volumetric_flux") or {}) else "rainfall_rate"
+            raise DocumentError(f"{path}.{key}.{tag}: {exc}", path=f"{path}.{key}.{tag}", code="E-DOMAIN") from exc
         raise DocumentError(f"{path}: the Richards solve did not converge: {exc}", path=path, code="E-DOMAIN") from exc
     except DocumentError:
         raise
@@ -819,7 +844,8 @@ class Richards2DRunResult:
 
     def check_ponding(self):
         """``W-RICHARDS-PONDING`` at each rain or flux name of ``ponding()`` and ``W-RICHARDS-FRONT`` at the physics
-        entry when front_resolution exceeds the engine's 0.5: the engine's two warnings at the document's paths."""
+        entry when front_conductivity_ratio exceeds the engine's 10^2.5: the engine's two warnings at the document's
+        paths."""
         _name, _p, path = _entry(self.doc)
         threshold = self.ponding_threshold()
         for bname, r in self.ponding().items():
@@ -831,11 +857,11 @@ class Richards2DRunResult:
                   "water there and would pond. Ponding is not modelled: the flux is still forced in whatever the head "
                   "becomes, so the head there is not physical (it is not a ponding depth). The water that could not "
                   "have entered is not estimated: that needs a second solve with a head condition on that surface.")
-        front = float(self.solved.front_resolution)
-        if front > FRONT_RESOLUTION_LIMIT:
+        ratio = float(self.solved.front_conductivity_ratio)
+        if ratio > FRONT_CONDUCTIVITY_RATIO_LIMIT:
             _note(self.doc, "W-RICHARDS-FRONT", path,
-                  f"front_resolution is {front:.3g} (above {FRONT_RESOLUTION_LIMIT:g}): an element spans more than half "
-                  "of a soil's water-content range, so the front is resolved by too few elements and the "
+                  f"the hydraulic conductivity changes by a factor {ratio:.3g} across one element (above "
+                  f"{FRONT_CONDUCTIVITY_RATIO_LIMIT:.3g}), so the wetting front is resolved by too few elements and the "
                   "infiltration can be off by tens of percent; refine the mesh across the front (mesh.subdivision_count "
                   "or mesh.element_size)")
 
@@ -1002,6 +1028,7 @@ class Richards2DRunResult:
         out["seepage"] = self.seepage_summary()
         out["ponding"] = self.ponding_summary()
         out["front_resolution"] = float(s.front_resolution)
+        out["front_conductivity_ratio"] = float(s.front_conductivity_ratio)
         out["engine_warnings"] = list(s.warnings)
         out["engine_options"] = self.engine_options()
         out["save_fields"] = doc.si["results"]["save_fields"]
