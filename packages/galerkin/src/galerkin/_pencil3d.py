@@ -22,7 +22,7 @@ DENSE = 96
 #: the count of modes is taken this far (relative, in omega^2) below the highest returned one
 COUNT_MARGIN = 1e-6
 
-_N14, _ = tet10_basis(buckling3d.RULE14[0])
+_N14, D14 = tet10_basis(buckling3d.RULE14[0])
 #: int N_a N_b dV / V on a straight-sided ten-node tetrahedron (degree 4, inside the rule's degree 5)
 _MASS10 = np.einsum("q,qa,qb->ab", buckling3d.RULE14[1], _N14, _N14)
 
