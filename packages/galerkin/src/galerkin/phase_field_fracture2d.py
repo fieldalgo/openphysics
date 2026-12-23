@@ -1266,3 +1266,13 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
         staggered_rejected_moves=np.array(history["rej"], dtype=int),
         resolution=np.array(history["res"]), plane=plane, model=model, split=split,
         staggered_scheme=staggered_scheme)
+
+
+
+# -- shared with galerkin.phase_field_fracture3d; not part of this module's API (not in __all__) -----------------
+C_W = _C_W
+SubproblemFailure = _Failure
+check_positive_scalar = _positive_scalar
+check_load_factors = _load_factors
+solve_damage_subproblem = _solve_d
+flush_step_warnings = _flush_step_warnings

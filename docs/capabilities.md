@@ -99,6 +99,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Linear viscoelasticity (private API) | 3D | transient | linear | `_viscoelastic3d` (private) | Python only | no | [page](packages/galerkin/viscoelastic.md#validation) |
 | Cohesive-zone delamination | 2D | steady (load steps) | nonlinear | `cohesive_zone2d` | Python only | no | [page](packages/galerkin/cohesive_zone2d.md#validation) |
 | Phase-field brittle fracture (crack path not given) | 2D | steady (load steps) | nonlinear | `phase_field_fracture2d` | `mechanics.phase_field_fracture2d` | no | [page](packages/galerkin/phase_field_fracture2d.md#validation) |
+| Phase-field brittle fracture of 3D bodies (crack path not given) | 3D | steady (load steps) | nonlinear | `phase_field_fracture3d` | Python only | no | [page](packages/galerkin/phase_field_fracture3d.md#validation) |
 | Crack-tip J-integral and stress intensity | 2D | steady | linear | `fracture` | Python only | no | [page](packages/galerkin/fracture2d.md#validation) |
 | Fatigue life from a load history | post-processing | — | — | `fatigue` | `results.fatigue` | no | [page](packages/simcase/fatigue_life.md#validation) |
 | Plates and shells | 2D plate, 3D shell | steady | linear | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | yes | [page](packages/simcase/mechanics_shell.md#validation) |
