@@ -20,7 +20,7 @@ from scipy import sparse
 from scipy.sparse.csgraph import reverse_cuthill_mckee
 from scipy.sparse.linalg import splu
 
-from . import _elasticity3d, _pencil3d, _quadratic_bulk3d, buckling3d
+from . import _elasticity3d, _pencil3d, _quadratic_bulk3d
 from ._dynamic_stiffness import inverse_one_norm
 from ._public import ResultSurface, refuse_text
 from .core.checks import optional_nonnegative_scalar, real_array
