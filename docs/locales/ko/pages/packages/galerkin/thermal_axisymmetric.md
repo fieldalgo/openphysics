@@ -7,6 +7,7 @@
 단위 두께당 계산을 유지합니다.
 
 ```python
+import numpy as np
 from galerkin.mesh import rectangle_mesh
 from galerkin.thermal import solve_steady_heat
 
@@ -20,6 +21,7 @@ result = solve_steady_heat(
 assert result.units["generated_heat_rate"] == "W"     # an AxisymmetricSteadyHeatResult
 absorbed_W = result.generated_heat_rate.sum()
 outward_W = -result.reaction_heat_rate.sum()
+exact_rise = Q*(R**2-mesh.nodes[:, 0]**2)/(4*k)
 ```
 
 ## 적분과 경계조건
