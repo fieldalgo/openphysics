@@ -306,8 +306,6 @@ It prints `contact from 0.02 to 2.02 L/c, rebound 0.962 m/s, energy balance 1.4e
   - text and live inputs.
 
 - **Warned:**
-  - `ContactResolutionWarning`: a sphere whose radius is below twice the largest edge of its contact faces (see
-    Limits);
   - `ContactStepWarning`: `contact_penalty_factor` above 100 (`CONTACT_PENALTY_WARNING`), which shrinks the step by
     about √κ under the step cap, and a surface that moves farther in one step than the shortest edge of its contact
     faces, which can pass nodes without a force (warned once, with the time).
@@ -853,9 +851,10 @@ Post hoc, after the first review:
   The contact pressure is nodal force over nodal area, not a continuous field. Steady frictional sliding is
   dynamically unstable in this model (above). The mean friction force is right to 1 to 3 %,
   but the local contact pressure history in long sliding is not.
-- **Spheres smaller than the faces.** Contact is checked at the nodes only, so a sphere can enter the body between
-  nodes with no force. A 0.1 m cube with 0.05 m cells, pressed 0.02 m by a sphere of radius 0.02 m between its
-  nodes, feels no force; Hertz gives about 590 N. A sphere whose radius is below twice the largest edge of its
-  contact faces raises `ContactResolutionWarning`. Refine the faces to edges of at most half the radius.
+- **Spheres smaller than the faces.** A sphere whose radius is below twice the largest edge of its contact faces is
+  checked against the faces as well as the nodes: the closest point of each triangle to the centre, frictionless.
+  It then cannot enter between the nodes. Its force is not accurate on such a mesh: a 0.1 m cube with 0.05 m cells,
+  pressed 0.02 m by a sphere of radius 0.02 m, carries 2,693 N, against 913 N on 16 x 16 x 16 cells; Hertz gives
+  about 590 N. Refine the faces to edges of at most half the radius.
 - One process, one thread for the element loops (NumPy vectorised): about 0.14 s per step at 105,456
   tetrahedra on a 4-core Linux machine, including the re-estimates.

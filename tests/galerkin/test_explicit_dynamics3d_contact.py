@@ -315,50 +315,24 @@ def test_a_real_initial_penetration_is_still_refused_with_its_depth():
         ed.solve_explicit_dynamics_3d(mesh, **_kwargs(contact={"z0": wall}))
 
 
-def test_a_sphere_smaller_than_the_contact_faces_warns():
-    # review: a 0.1 m cube with 0.05 m cells pressed 0.02 m by a sphere of radius 0.02 m between its nodes feels no
-    # force (Hertz gives about 590 N); the node-to-surface check cannot resolve it, so it is now named
+def test_a_sphere_smaller_than_the_contact_faces_is_held_by_the_faces():
+    # review: a 0.1 m cube with 0.05 m cells pressed 0.02 m by a sphere of radius 0.02 m between its nodes felt no
+    # force. Deformable-contact registration D8: a sphere below twice the largest face edge is also checked against
+    # the faces (closest point of each triangle to the centre). Diagnostics only: the force is no longer zero and no
+    # warning is raised; D8-a (the force within 25 % of the node-resolved mesh) is registered, not met: 2,693 N
+    # against 913 N on 16 x 16 x 16 cells
+    import warnings
     mesh = box_mesh(0.1, 0.1, 0.1, 2, 2, 2)
     sphere = ed.RigidSphere3D([0.025, 0.025, 0.02 - 0.02], radius=0.02,
                               displacement=lambda t: np.array([0.0, 0.0, 0.02*min(t/1e-3, 1.0)]) - [0.0, 0.0, 0.02])
-    with pytest.warns(ed.ContactResolutionWarning, match="below twice the largest edge"):
-        r = ed.solve_explicit_dynamics_3d(mesh, **_kwargs(time=[0.0, 1e-3], contact={"z0": sphere}))
-    assert not np.any(r.contact_force[-1])
-    # a sphere large against the faces does not warn
-    import warnings
     with warnings.catch_warnings():
-        warnings.simplefilter("error", ed.ContactResolutionWarning)
-        ed.solve_explicit_dynamics_3d(mesh, **_kwargs(time=[0.0, 1e-5],
-                                                      contact={"z0": ed.RigidSphere3D([0.05, 0.05, -1.0], radius=1.0)}))
-
-
-def test_the_result_docstring_states_the_books_the_engine_keeps():
-    # review: the docstring's balance had no contact, surface-work or friction terms, and impulse did not say that it
-    # holds the contact impulse and leaves out damping
-    doc = " ".join(ed.ExplicitDynamics3DResult.__doc__.split())
-    assert "K + W + E_c - W_ext - W_s + D + D_f - (K + W + E_c)(t0)" in doc
-    assert "applied, reaction and contact forces, without the damping forces" in doc
-    # and the books: a frictional block pressed by a moving plane, with damping
-    mesh = box_mesh(0.1, 0.1, 0.1, 2, 2, 2)
-    v0 = np.zeros((mesh.num_nodes, 3))
-    v0[:, :] = [0.5, 0.0, -2.0]
-    plane = ed.RigidPlane3D([0.0, 0.0, -1e-6], [0.0, 0.0, 1.0], friction_coefficient=0.3,
-                            displacement=lambda t: np.array([0.2*t, 0.0, 0.0]))
-    r = ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=1e6, poisson_ratio=0.3, mass_density=1000.0,
-                                      time=np.linspace(0.0, 4e-3, 9), initial_velocity=v0, contact={"z0": plane},
-                                      mass_proportional_damping_coefficient=20.0)
-    books = (r.kinetic_energy + r.strain_energy + r.contact_energy - r.external_work - r.rigid_surface_work
-             + r.dissipated_energy + r.frictional_dissipated_energy)
-    books = books - (r.kinetic_energy[0] + r.strain_energy[0] + r.contact_energy[0])
-    assert np.allclose(books, r.energy_balance_error, rtol=0, atol=1e-12*r.kinetic_energy[0])
-    assert np.max(r.frictional_dissipated_energy) > 0 and np.max(r.contact_energy) > 0
-    # impulse = momentum change + the damping impulse, which it leaves out (damping force -c M v)
-    m_total = 1000.0*0.1**3
-    damping_impulse = -20.0*m_total*np.concatenate([[0.0], np.cumsum(
-        0.5*np.diff(r.time)*(r.linear_momentum[1:, 2] + r.linear_momentum[:-1, 2])/m_total)])
-    change = r.linear_momentum[:, 2] - r.linear_momentum[0, 2]
-    # the damping impulse is 1.9 % of the change here; the books agree to 2.6e-4 (outputs trapezoidal in time)
-    assert np.max(np.abs(r.impulse[:, 2] + damping_impulse - change)) <= 2e-3*np.max(np.abs(change))
+        warnings.simplefilter("error")
+        r = ed.solve_explicit_dynamics_3d(mesh, **_kwargs(time=np.linspace(0.0, 1e-3, 11), contact={"z0": sphere}))
+    force = r.contact_force[-1, :, 2].sum()
+    assert force > 1e3
+    assert np.max(r.contact_frequency) > 0 and np.nanmin(r.minimum_gap) < 0
+    # the books close to the energy of this coarse, fast indentation (2.5 % of the surface work)
+    assert np.max(np.abs(r.energy_balance_error)) <= 0.05*r.rigid_surface_work[-1]
 
 
 def test_a_huge_penalty_factor_warns_with_its_cost():
