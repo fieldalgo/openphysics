@@ -65,6 +65,7 @@ STUDIO_SOURCES = (
     ("simcase.studio.physics2d_flow", "TYPES", "items"),
     ("simcase.studio.physics2d_conjugate", "TYPES", "items"),
     ("simcase.studio.physics2d_porous", "TYPES", "items"),
+    ("simcase.studio.physics2d_semiconductor", "TYPES", "items"),
     ("simcase.studio.frame_runs", "TYPES", "items"),
 )
 STUDIO_DIR = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio"
@@ -78,7 +79,6 @@ STUDIO_NAMED_NOT_RUN = {
     "em.eddy_current_axisymmetric": "server.py refuses it on the generic 2D routes",
     "em.tm0_axisymmetric": "server.py refuses it on the generic 2D routes",
     "em.cavity3d": "server.py and thermal_api.py refuse it (Python and the CLI only)",
-    "semiconductor.steady2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.phase_change2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.explicit_dynamics3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "species.transport2d": "server.py refuses it as a headless kind (Python and the CLI only)",
