@@ -6,7 +6,9 @@ F = Fe Fp with zero plastic spin and Hencky elasticity, tau = K ln J I + 2 mu de
 deviatoric part is returned in the principal logarithmic strains of the isochoric trial be = Fh Cp^-1 Fh^T,
 Fh = J^(-1/3) F (the backward exponential map; det Cp^-1 = 1 is kept because the flow is deviatoric). The
 volumetric part is not touched by the return: it is K ln J per element or, with nodal_volume, the derivative of a
-nodal energy (galerkin.explicit_dynamics3d). The flow stress sigma_f(ep) hardens isotropically.
+nodal energy (galerkin.explicit_dynamics3d). The flow stress sigma_f(ep) hardens isotropically. The yield
+condition compares it with the von Mises norm of the Kirchhoff stress tau = J sigma, sqrt(3/2) |dev tau|: the
+Cauchy von Mises stress at yield is sigma_f / J, which differs by the elastic volume change J - 1.
 """
 from dataclasses import KW_ONLY, dataclass
 from typing import Any
