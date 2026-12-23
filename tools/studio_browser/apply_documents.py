@@ -4,10 +4,11 @@
 
 ``--write DIR`` takes one shipped document of every kind (the examples, the documents of Studio's cards, the JSON blocks of
 the docs) and writes it as it is and with its values in other units that the reader takes, vectors and time lists also in
-their other form (``{"unit", "values"}`` or a list of quantities). Each file is ``{name, type, variant, doc}``.
+their other form (``{"unit", "values"}`` or a list of quantities), and with every value accepted for a reason
+(``{"value", "accept"}``). Each file is ``{name, type, variant, doc}``.
 ``--judge DIR REPORT`` reads the lines of the browser's report: a form applied unchanged must leave every value (in SI)
-as it was, and a number changed in one field, with its unit kept, must be taken and change that value alone. It prints
-what did not hold and exits 1 if anything did not.
+as it was, and a number changed in one field, with its unit kept, must be taken and change that value alone. A reason
+stays with a value that was not changed and goes with one that was. It prints what did not hold and exits 1 if anything did not.
 """
 from __future__ import annotations
 
@@ -23,6 +24,9 @@ from physmat import units
 from simcase import reader
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests" / "_support"))
+from annotated_values import accepted  # noqa: E402
+
 STATIC = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio" / "static"
 UNITS, SPELLINGS = units._UNITS, units._SPELLINGS
 NUMBER = r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?"
@@ -150,8 +154,8 @@ def write(folder: Path) -> int:
         seen.add(kind)
         other = in_other_units(doc, 0)
         for variant, variation in (("as shipped", doc), ("other units", other), ("more units", in_other_units(doc, 1)),
-                                   ("other form", in_other_form(other or doc))):
-            if variation is not None:
+                                   ("other form", in_other_form(other or doc)), ("accepted", accepted(doc)[0])):
+            if variation is not None and (variant != "accepted" or variation != doc):
                 (folder / f"{n:04d}.json").write_text(json.dumps({"name": name, "type": kind, "variant": variant, "doc": variation}), encoding="utf-8")
                 n += 1
     print(f"{n} documents of {len(seen)} kinds in {folder}")
@@ -160,10 +164,46 @@ def write(folder: Path) -> int:
 
 # -- the judgement ----------------------------------------------------------------------------------------------------
 
+def is_accepted(node):
+    return isinstance(node, dict) and set(node) == {"value", "accept"}
+
+
+def reasons(node, path=()):
+    """{path: (the value, its reason)} of every accepted value."""
+    if is_accepted(node):
+        return {path: (in_si(node), node["accept"])}
+    items = node.items() if isinstance(node, dict) else enumerate(node) if isinstance(node, list) else ()
+    return {k: v for key, value in items for k, v in reasons(value, (*path, key)).items()}
+
+
+def at(node, path):
+    for key in path:
+        try:
+            node = node[key]
+        except (KeyError, IndexError, TypeError):
+            return None
+    return node
+
+
+def misplaced(held, doc):
+    """Reasons that an unchanged value lost, and those that stayed with a changed one."""
+    found = []
+    for path, (value, reason) in reasons(held).items():
+        now = at(doc, path)
+        if now is None:
+            continue
+        kept, unchanged = is_accepted(now) and now["accept"] == reason, not differences(value, in_si(now))
+        if kept != unchanged:
+            found.append((shown(path), "lost its reason unchanged" if unchanged else "kept the reason of the value before"))
+    return found
+
+
 def in_si(node):
     """The document with every value in SI: numbers and lists of numbers."""
     def si(x, unit):
         return [si(v, unit) for v in x] if isinstance(x, list) else x * float(UNITS[unit].factor) + float(UNITS[unit].offset) if isinstance(x, (int, float)) else x
+    if is_accepted(node):
+        return in_si(node["value"])
     if is_array(node):
         return si(node.get("values", node.get("value")), unit_of(node["unit"]))
     if isinstance(node, dict):
@@ -187,7 +227,7 @@ def differences(a, b, path=""):
 
 
 def judge(folder: Path, report: Path) -> int:
-    count, wrong, held = collections.Counter(), collections.defaultdict(list), None
+    count, wrong, held, was = collections.Counter(), collections.defaultdict(list), None, None
     for line in report.read_text(encoding="utf-8").splitlines():
         entry = json.loads(line)
         count[entry["what"]] += 1
@@ -197,7 +237,7 @@ def judge(folder: Path, report: Path) -> int:
         if entry["what"] == "failed":
             wrong[place].append((*say, entry["error"]))
         elif entry["what"] == "opened":
-            held = in_si(entry["held"])
+            was, held = entry["held"], in_si(entry["held"])
         else:
             found = differences(held, in_si(entry["doc"])) if entry["doc"] else []
             if entry["errors"]:
@@ -206,6 +246,8 @@ def judge(folder: Path, report: Path) -> int:
                 wrong[place].append((*say, "applied unchanged:", found[:2] or entry["refused"]))
             elif entry["what"] == "changed" and not found and (not entry["refused"] or re.search(r"is not (a|an) (\w+ )*unit", entry["refused"])):
                 wrong[place].append((*say, "not taken:", entry["refused"]))
+            elif entry["doc"] and (moved := misplaced(was, entry["doc"])):
+                wrong[place].append((*say, "reasons:", len(moved), moved[:2]))
     for place, all_of_it in sorted(wrong.items(), key=str):
         print("FAIL", place, len(all_of_it), "times, such as", all_of_it[0])
     print(f"{dict(count)}; {sum(map(len, wrong.values()))} did not hold")

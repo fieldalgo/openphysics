@@ -173,7 +173,7 @@ export function alignShape(shape,action,reference=null){
 // and a Height edit keeps its bottom edge, so a core resting on y = 0 stays there. Other
 // properties are set as given. The caller validates the result (window, minimum size).
 export function editShapeProperty(shape,prop,value){
- if(shape.type==='rect'&&prop==='w')return {...shape,x:tidy(shape.x+shape.w/2-value/2),w:value};
+ if(shape.type==='rect'&&prop==='w'&&value!==shape.w)return {...shape,x:tidy(shape.x+shape.w/2-value/2),w:value};      // the same width moves nothing, not even the last digits of x
  return {...shape,[prop]:value};
 }
 // A typed shape value, checked (round 16): {shape, kept}. A rectangle's Width keeps its centre when

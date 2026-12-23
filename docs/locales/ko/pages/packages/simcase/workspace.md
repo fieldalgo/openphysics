@@ -3664,7 +3664,10 @@ C2부터 페이지가 [닫힌 창 탐색](#닫힌-창-탐색-문서optical-shape
   window. The next run returns the modes nearest it.* 또는 *Modes to return: highest n_eff above 1.45. The next run returns
   the modes of highest n_eff.*가 나오고, 보관된 실행이 새 입력을 가지면 *No need to run: Run N already has these results.*가
   이어집니다. 설계 범위 밖 굴절률은 그 메시지와 함께 거절되고 선택은 그대로입니다. Highest가 선택된 동안 입력한 굴절률은
-  메모리에만 남습니다. 형상이 창 가장자리에 닿아도 기본값은 Highest입니다.
+  메모리에만 남습니다. 형상이 창 가장자리에 닿아도 기본값은 Highest입니다. 모델 파일에는 이 선택이 들어가지 않고 실행에는
+  들어가며, Nearest를 고르면 패널이 이를 알립니다. 파일이나 브라우저 초안을 열면 Highest에서 시작하고, 앞 모델에 굴절률이
+  있었으면 *Modes to return is back to highest n_eff above 1.45: a model file does not hold this choice.*라고 말합니다. 실행이
+  든 파일을 열면 보이는 실행의 선택을 가져옵니다.
 - **바로 가기.** 닫힌 실행의 가장자리 안내 아래 round 18 행에는 **Use Open boundary**와, C2부터 C0의 *Set Modes to find to 4*
   대신 **Set search near 2.46 · 4 modes**(round 22 V5 전에는 *Search near 2.46 · 4 modes*)가 있습니다: 설계의 기본 목표로
   Nearest to n_eff를 고르고 Modes to find를 4로 정하며 *… Modes to find set to 4. Press Run study to compute.*라고 알리고

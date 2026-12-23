@@ -22,7 +22,7 @@ import {installLayout,installStatusPanels} from './workspace-layout.mjs';
 import {MAX_BYTES,DRAFT_KEY,validateProject,parseProject,snapshot,withStudy,withoutStudy,projectStudy,projectBoundary,STUDY_PROJECT_VERSION,OPEN_PROJECT_VERSION} from './workspace-project.mjs';
 import {checkResultRecord,checkDocuments,openRunRecord,checkLabel,openChoice,targetText,effectiveTarget,isOpenRun,runChoice,signaturePml,parseTarget,pairCheck,checkVerdict,openLoss,openIndexText,openTableTitle,builderBoundary,openEdges,sectionWords,CLOSED_POINTER,OPEN_POLARIZATION_HELP,OPEN_AREA_HELP,CHECK_HEADER,CHECK_HELP,CHECK_STRENGTH,DEPENDS_HELP,OPEN_LOSS_HELP,COMPARE_LOSS_NOTE,COMPARE_LOSS_NOTE_BA} from './workspace-open-run.mjs';
 import {hasOpenEdge,lowerTarget,defaultTarget} from './workspace-open-boundary.mjs';
-import {CLOSED_TARGET_QUERY,checkClosedTarget,shortcutText,runShortcutText,SHORTCUT_MODE_COUNT,closedFoundText,leftOutText,CLOSED_SEARCH_HELP,CLOSED_SEARCH_LEGEND,HIGHEST_LABEL,SHORTCUT_RUN_TEXT,NEAREST_LABEL,NEAR_FIELD_LABEL,closedSearchNotice,shortTarget,slabQuestionText,slabQuestionButtons,slabQuestionKey,slabQuestionMemory,shortcutModesMemory} from './workspace-closed-target.mjs';
+import {CLOSED_TARGET_QUERY,checkClosedTarget,openedSearchText,SEARCH_KEPT_NOTE,shortcutText,runShortcutText,SHORTCUT_MODE_COUNT,closedFoundText,leftOutText,CLOSED_SEARCH_HELP,CLOSED_SEARCH_LEGEND,HIGHEST_LABEL,SHORTCUT_RUN_TEXT,NEAREST_LABEL,NEAR_FIELD_LABEL,closedSearchNotice,shortTarget,slabQuestionText,slabQuestionButtons,slabQuestionKey,slabQuestionMemory,shortcutModesMemory} from './workspace-closed-target.mjs';
 import {boundaryFieldHtml,studyOpenHtml,edgePanel,foundLine,candidatesDisclosure} from './workspace-open-view.mjs';
 import {WorkspaceStore} from './workspace-store.mjs';
 import {cadLabel,historyButtonTitle} from './workspace-cad-history.mjs';
@@ -1054,13 +1054,14 @@ function rejectInvalidInput(){
   numericDrafts.assertValid();if(heatDrafts.size)throw new Error('Correct or restore the highlighted heat inputs before saving or opening files.');
   if(jouleView.hasDrafts())throw new Error('Correct or restore the highlighted Joule inputs before saving or opening files.');
 }
-function applyProject(doc,{saved=true,resetHistory=false,quiet=false}={}){
+// searchTarget: the closed window's Search near n_eff, which no inputs file holds; that of the model before does not stay
+function applyProject(doc,{saved=true,resetHistory=false,quiet=false,searchTarget=null}={}){
   fileScope++;
   doc=edits.replace(doc,{saved,resetHistory});shortcutModes.clear();workspaceLoads.invalidate();numericDrafts.clear();heatDrafts.clear();heatController?.invalidate();jouleView.reset();
   // a file, project or recovery replaces the inputs: the heat result of the plate before goes, as
   // the Joule view's does (Restore run inputs would otherwise write it into the new model)
   heatRun=null;heatProbe=null;
-  pick.boundary=null;pick.mode='Bodies';Object.assign(state,doc.model);setStudy(doc);Object.assign(ui,{page:'Model',selection:'Study',view:'Section'});
+  pick.boundary=null;pick.mode='Bodies';Object.assign(state,doc.model);setStudy(doc);state.searchTarget=searchTarget;ui.closedNear=null;Object.assign(ui,{page:'Model',selection:'Study',view:'Section'});
   Object.assign(setup,doc.setup);ui.body='Core';
   checkpointRecovery();render();updateHistory();refreshPersistence();
   if(!quiet)notice('Model inputs restored. Results and CAD geometry are not included.');
@@ -1110,6 +1111,8 @@ function completeLoad(pending){
  if(pending.multiphysics){pending.multiphysics();return;}
  if(!leaveMultiphysics())return;
  onlyPage(null);
+ const priorTarget=state.openBoundary?null:state.searchTarget;
+ const saySearch=()=>{const words=openedSearchText(priorTarget,closedTargetNow());if(words)$('file-status').append(' '+words);};
  // a file opened with File › Open: an untitled project holding that one model (P3); a browser
  // restore or a draft replaces the workspace inputs inside the project
  if(pending.newProject){multiView.discard();resetProject();}
@@ -1126,7 +1129,7 @@ function completeLoad(pending){
   // before the render that schedules the first recovery save, so that record names the file (the
   // record's file is not part of the save stamp: set later, it would wait for the next change)
   openedFile=pending.source==='file'?pending.label:pending.openedFile||null;
-  applyProject(input,{saved:pending.saved||matched,resetHistory:true});
+  applyProject(input,{saved:pending.saved||matched,resetHistory:true,searchTarget:solverRun&&!projectBoundary(input)?runSearchTarget(solverRun):null});
   // the page a recovery record names (Results, Compare or Model), when its runs allow it; else
   // Compare for two runs or more, Results for one (a session file names no page)
   ui.page=restorePage(pending.page,runs.length);
@@ -1151,8 +1154,9 @@ function completeLoad(pending){
   // run retention: the session's fields have arrived (a file or record within 16 MiB may still be over
   // the field budget, which keeps 16 KiB for the inputs); the words follow the open's
   {const words=applyFieldBudget([],{loaded:true});if(words){$('file-status').append(' '+words);render();}}
+  saySearch();
   pending.then?.();
- }else{loadedSession=null;newModelInputs=null;applyProject(pending.input,{saved:pending.saved});rememberOpened(pending.fileName);refreshPersistence();notice(`Model inputs restored · ${pending.label}. Results and CAD geometry are not included.`);}
+ }else{loadedSession=null;newModelInputs=null;applyProject(pending.input,{saved:pending.saved});rememberOpened(pending.fileName);refreshPersistence();notice(`Model inputs restored · ${pending.label}. Results and CAD geometry are not included.`);saySearch();}
 }
 $('save-project').onclick=()=>{if(multiView.active()){multiView.saveInputs();return;}try{
   rejectInvalidInput();const doc=inputsFile();const blob=new Blob([JSON.stringify(doc,null,2)+'\n'],{type:'application/json'});
@@ -1785,7 +1789,7 @@ function edgeWarningButtons(prefix){
 }
 const closedSearchField=()=>{
  if(state.openBoundary)return '';const near=state.searchTarget!=null,t=near?state.searchTarget:closedNearDraft(),risk=edgeWarning();
- return `${risk?`<div class="closed-edge-warning" id="closed-edge-warning"><p class="validation-warning" id="closed-edge-warning-text">${escapeHtml(edgeSlabWarningText(risk))}</p><p class="closed-edge-actions" id="closed-edge-actions"></p></div>`:''}<fieldset class="boundary-choice closed-search" id="closed-search"><legend>${CLOSED_SEARCH_LEGEND}</legend><label class="radio-field"><input type="radio" name="closed-search" id="closed-search-highest" value="highest"${near?'':' checked'}> ${HIGHEST_LABEL}</label><span class="closed-search-near"><label class="radio-field"><input type="radio" name="closed-search" id="closed-search-nearest" value="nearest"${near?' checked':''}> ${NEAREST_LABEL}</label><input id="closed-target-number" type="number" min="1.45" step="0.001" value="${t.toFixed(3)}" aria-label="${NEAR_FIELD_LABEL}" aria-describedby="closed-search-help"></span></fieldset><p class="input-note" id="closed-search-help">${CLOSED_SEARCH_HELP}</p>`;
+ return `${risk?`<div class="closed-edge-warning" id="closed-edge-warning"><p class="validation-warning" id="closed-edge-warning-text">${escapeHtml(edgeSlabWarningText(risk))}</p><p class="closed-edge-actions" id="closed-edge-actions"></p></div>`:''}<fieldset class="boundary-choice closed-search" id="closed-search"><legend>${CLOSED_SEARCH_LEGEND}</legend><label class="radio-field"><input type="radio" name="closed-search" id="closed-search-highest" value="highest"${near?'':' checked'}> ${HIGHEST_LABEL}</label><span class="closed-search-near"><label class="radio-field"><input type="radio" name="closed-search" id="closed-search-nearest" value="nearest"${near?' checked':''}> ${NEAREST_LABEL}</label><input id="closed-target-number" type="number" min="1.45" step="0.001" value="${t.toFixed(3)}" aria-label="${NEAR_FIELD_LABEL}" aria-describedby="closed-search-help"></span></fieldset><p class="input-note" id="closed-search-help">${CLOSED_SEARCH_HELP}${near?' '+SEARCH_KEPT_NOTE:''}</p>`;
 };
 const bindClosedSearchField=()=>{
  const highest=$('closed-search-highest'),nearest=$('closed-search-nearest'),field=$('closed-target-number');if(!highest||!nearest||!field)return;
