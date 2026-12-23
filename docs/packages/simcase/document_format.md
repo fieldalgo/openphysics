@@ -233,7 +233,7 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 | `W-CAVITY-SCALE` | cavity size × target frequency / c outside 0.1..100 |
 | `W-DEPTH-RATIO` | depth over the in-plane diagonal outside 1e-6..1e6 |
 | `W-MESHER-MISSING` | `simcase validate` only: a `3d` component is not one `layers` stack, so it needs meshloom, and meshloom is not installed; `run` would refuse it. The exit code stays 0 (3 under `--strict`, as for any warning). For a plain box the message gives the `layers` feature that needs no meshloom |
-| `W-LAMINAR-LIMIT` | after a `flow.navier_stokes2d` solve: the Reynolds number of a pipe, annulus or plane channel, on its mean speed and hydraulic diameter, is above 2300, so the laminar solution may not be the real pressure loss. The result is returned and the exit code stays 0, also under `--strict`, which looks at the document before the solve |
+| `W-LAMINAR-LIMIT` | after a `flow.navier_stokes2d` solve: the Reynolds number of a pipe, annulus or plane channel, on its mean speed and hydraulic diameter, is above 2300, so the laminar solution may not be the real pressure loss. The result is returned and the exit code stays 0 (3 under `--strict`, as for any warning) |
 | `W-PRESCRIBED-FLOW` | after a 2D or 3D flow solve: the solved flow rate through a boundary is more than 1 % off that of its `prescribed_velocity`, because the points it shares with a boundary written before it keep that one's velocity. On `flow.stokes2d` and `flow.navier_stokes2d` only an inlet of too few elements is left short: use a smaller `mesh.element_size`. On `flow.stokes3d` and `flow.navier_stokes3d` write the inlet before the walls, or refine the mesh near them. The result is returned |
 | `W-CELSIUS-AS-KELVIN` | an absolute temperature written in K or mK below 150 K while another one is at least 250 K |
 | `E-TEMPERATURE-NONPOSITIVE` | a transient 3D result with a solved temperature at or below 0 K, refused at `physics.<name>` before it is returned; the message gives the lowest value, its time and its node position (a temperature that is not finite is refused first, with `E-CONTRACT`) |
@@ -282,7 +282,8 @@ document errors (also unreadable JSON and a missing file), **3** refused only be
 - **After the run.** When meshing, solving or checking the result added a warning nobody acknowledged, the results
   are written and the exit code is 3. The message names the codes.
 
-Without `--strict` such a run ends with 0; the warnings are in `summary.json` under `diagnostics`.
+Without `--strict` such a run ends with 0. Either way the warnings are in `summary.json` under `diagnostics`, and
+`run` prints them under "warnings raised by the run:" unless `--quiet` is set.
 `simcase optimize --strict` and `simcase uncertainty --strict` follow the same rule: the model is checked before
 the first run, and a warning raised by any of the runs gives 3 at the end, with the result written.
 
