@@ -143,7 +143,7 @@ it, or `None`.
   `material_axes` turns them with the record. A cell that also couples these axes by more than 1 % gives none: a
   conductivity result is refused, and a stiffness result leaves it out, with the reason in `source` and on the error stream.
 - **Documents that read one value.** Three values are read by `thermal.steady3d`, `thermal.transient3d` and
-  `mechanics.thermoelastic3d`. Added to a document of another type (`--into`), the material has no
+  `mechanics.thermoelastic3d`. Added to a document of another type (`--into`, or in Studio), the material has no
   `thermal_conductivity`, and the reason is given in the same places; give one yourself if the document needs it. A
   conductivity result has nothing else to add and is refused there. A stiffness
   result goes into `mechanics.elasticity3d`, `mechanics.thermoelastic3d` and `mechanics.hygrothermal3d` documents only: its

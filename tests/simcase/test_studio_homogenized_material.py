@@ -81,7 +81,7 @@ def test_hs3_hs4_the_entry_and_the_document_of_the_command_line(client, folders,
     code, out, err = command(folders[name])
     assert code == 0 and got["text"] + "\n" == out and got["material"] == json.loads(out)
     assert (f"note: {got['omitted']}\n" if got["omitted"] else "") == err
-    assert (got["omitted"] is None) == ("thermal_conductivity" in got["material"]) == (name == "whole")
+    assert got["omitted"] is None and isinstance(got["material"]["thermal_conductivity"], str if name == "whole" else list)
     model, new = tmp_path / "model.json", tmp_path / "new.json"
     # numbers keep their digits as written through the route, as they do through the command
     text = json.dumps(PART).replace('"poisson_ratio": 0.4', '"poisson_ratio": 0.400')
@@ -89,11 +89,37 @@ def test_hs3_hs4_the_entry_and_the_document_of_the_command_line(client, folders,
     assert command(folders[name], "--into", model, "--name", "board", "-o", new)[0] == 0
     sent = '{"doc": %s, "name": "board", "material": %s}' % (text, got["text"])
     added = client.post(ADD, content=sent, headers={"Content-Type": "application/json"})
-    assert added.status_code == 200 and added.json()["doc"] == json.loads(new.read_text(encoding="utf-8"))
+    assert added.status_code == 200 and added.json() == {"doc": json.loads(new.read_text(encoding="utf-8")), "omitted": None}
     assert '"poisson_ratio":0.400' in added.text
 
 
+def test_hk8_hk9_a_document_that_reads_one_conductivity(client, folders, tmp_path):
+    """Three values are left out of it, with the command line's document and words."""
+    model, new = tmp_path / "model.json", tmp_path / "new.json"
+    doc = {**copy.deepcopy(PART), "physics": {"p": {"type": "mechanics.elasticity3d", "supports": {"z0": "fixed"}}}}
+    model.write_text(json.dumps(doc), encoding="utf-8")
+    code, _out, err = command(folders["layers"], "--into", model, "--name", "board", "-o", new)
+    kept = send(client, *files_of(folders["layers"])).json()["material"]
+    added = client.post(ADD, json={"doc": doc, "name": "board", "material": kept}).json()
+    assert code == 0 and added["doc"] == json.loads(new.read_text(encoding="utf-8"))
+    assert err == f"note: {added['omitted']}\n" and "does not read three values" in added["omitted"]
+    assert "thermal_conductivity" not in added["doc"]["materials"]["board"]
+    doc["physics"]["p"] = {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"}}
+    model.write_text(json.dumps(doc), encoding="utf-8")
+    code, _out, err = command(folders["layers"], "--into", model, "--name", "board", "-o", tmp_path / "none.json")
+    reply = client.post(ADD, json={"doc": doc, "name": "board", "material": kept})
+    assert (code, reply.status_code) == (2, 400) and err == f"error: {reply.json()['detail']}\n"
+    assert "does not read the cell's orthotropic stiffness" in err and not (tmp_path / "none.json").exists()
+
+
 # --------------------------------------------------------------------------- HS6
+
+def saved_heat(tensor) -> list:
+    """The two files of a conductivity result."""
+    data = io.BytesIO()
+    np.savez(data, thermal_conductivity=np.asarray(tensor, dtype=float))
+    return [json.dumps(em.Result(np.asarray(tensor, dtype=float), em.CONDUCTIVITY).summary()).encode(), data.getvalue()]
+
 
 def saved(tensor, alpha=None) -> list:
     """The two files of a result with the given tensors."""
@@ -115,6 +141,7 @@ def test_hs6_refusals_of_a_result_are_the_command_lines(client, folders, tmp_pat
     whole = files_of(folders["layers"])
     cases = {"coupled": saved(em.coupled(0, 3, 0.3)), "turned": saved(turned()),
              "sheared": saved(em.PLY, [1e-5, 2e-5, 3e-5, 1e-5, 0, 0]), "2d": files_of(folders["flat"]),
+             "coupled heat": saved_heat([[2.0, 0.5, 0], [0.5, 1, 0], [0, 0, 1]]),
              "cut": [whole[0], whole[1][:len(whole[1]) // 2]], "empty": [whole[0], b""],
              "no summary": [b"{", whole[1]], "other": saved(em.PLY)}
     summary = json.loads(cases["other"][0])
@@ -132,6 +159,7 @@ def test_hs6_refusals_of_a_result_are_the_command_lines(client, folders, tmp_pat
         words[name] = reply.json()["detail"]
         assert reply.status_code == 400 and words[name] == said.replace(str(folder), "the result", 1), name
     assert "turned axes" in words["turned"] and "shears" in words["sheared"] and "one layer" in words["2d"]
+    assert "k(x, y) = 0.5 W/(m K)" in words["coupled heat"]
     assert "do not hold the same" in words["other"] and words["cut"] == words["empty"]
 
 
