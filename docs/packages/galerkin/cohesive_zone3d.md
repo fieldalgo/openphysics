@@ -90,14 +90,22 @@ of the interface carry no interface traction of their own; the bodies hold them.
   therefore lets the points nearest to their damage surface soften. When every softening point has separated, the response is elastic again and
   displacement control takes over until the next onset. Before 2026-12-23 both cases were left to a singular system of equations whose solution was rounding
   error: on coarse meshes whether the step converged, and to which state, depended on the processor and on the step size.
-- An increment that may have passed over a snap-back or an elastic stretch, into another equilibrium, is halved: a dissipation-controlled one in which
-  all the softening points separate while others grow, and one of the control displacement in which points separate while sound ones begin to
-  soften, with fewer than 2 elements across the softening zone. When a softening point has less than 1e-4 of an integration point's fracture energy left and no smaller substep
+- An increment that may have passed over a snap-back or an elastic stretch, into another equilibrium, is halved. A snap-back releases energy that no
+  point dissipates, so where sound points begin to soften, the work less the stored and the dissipated energy must stay within 2 % of the
+  dissipated energy. This holds for the dissipation-controlled substeps too; those are also halved when all the softening points separate while others grow, and, unless they are
+  small, when the control displacement advances while sound points begin to soften. Dissipation control ends as soon as the damage grows with the control displacement again. An increment of
+  the control displacement is halved as well when a sound point separates in it (except in the smallest increment), and, with fewer than 4 elements across the softening zone, when
+  (a) it ends on the returning part of a snap-back, where the damage would grow with a falling displacement, or (b) sound points begin to soften and
+  the increment repeated in two halves does not balance within 2 % or leads to a load that differs by more than 1e-3. With 4 elements or more, the
+  balance is asked for only where points also separate. The repeated halves are not in the counts of iterations and substeps. These bounds were
+  set after wrong cases were seen. When a softening point has less than 1e-4 of an integration point's fracture energy left and no smaller substep
   converges, it is let go at the same displacement. A DCB 19 mm long with 2 mm arms, elements of 2.5 mm and G_c = 300 N/m gave 36.7 N at an
   opening of 0.3 mm before; it gives 53.9 N in 1, 3 and 8 load steps. The same holds for eight more such
   models with random sizes and toughness: each has the same load and number of separated points for the three step counts. The loads of such coarse meshes follow the path of the coarse model; they still saw, and the
-  warning about the number of elements stays. Two load steps recorded below on mesh C had passed over a snap-back, and were corrected on 2026-12-23: 1.6 % in the
-  DCB at 1.1 mm and 7.0 % with one arm loaded at 1.55 mm. The solver without these rules gives the corrected loads in steps of 0.01 and 0.001 mm. The largest
+  warning about the number of elements stays. Three recorded load steps had passed over a snap-back, two on mesh C and one on mesh A, and were corrected on 2026-12-23: 98.54 N became 100.07 N in the
+  DCB at 1.1 mm (1.6 %), and 114.05 N became 122.01 N with one arm loaded at 1.55 mm (7.0 %). The second point is very sensitive: it lies on a drop of the load from 123.2 N at
+  1.548 mm to 113.9 N at 1.554 mm. On mesh A with ν = 0, 77.00 N became 78.19 N at 1.65 mm (1.5 %); D4 below ends at 1.6 mm and is not affected.
+  The solver without these rules gives the corrected loads in steps of 0.01, 0.001 and 0.005 mm. The largest
   error of mesh C against fracture mechanics is 7.6 % with them, not 6.7 %.
 - The residual may also be accepted at four rounding units of the summed force magnitudes: after a complete separation the remaining
   force can be too small for a relative tolerance.
@@ -115,7 +123,7 @@ of the interface carry no interface traction of their own; the bodies hold them.
   if points separate while no element holds part of the fall, that is when the zone is shorter than an element. At the load steps it was 4.5 to 4.7 on mesh B of the DCB below, 2.4 to 2.6 on A and 1.2 to 1.6 on C, whose force
   saws. The bound was set after those runs, between A and C; mesh C would get the warning. A mesh between them, run afterwards with elements of
   4/3 mm, has 1.8 to 2.1 and gets it too: its load is within 2.5 % of fracture mechanics (A 1.02 %, C 7.6 %) and is the same in steps of 0.05 and
-  0.2 mm to 1.2e-11, with 28 dissipation-controlled substeps.
+  0.2 mm to 1.2e-11.
 - The work balance does not show a move to another equilibrium branch: it can hold on both. Where the path matters, for example
   after a snap-back or a drop of the force, compare the force and the damage with a run in smaller steps.
 
@@ -213,11 +221,12 @@ References, computed before the implementation:
 What the numbers say:
 
 - With 3.7 quadratic elements per cohesive zone the propagation load is within 1 % of fracture mechanics, and with 7.5 within 0.4 %. With
-  1.9 it saws by up to 7 % and the solution snaps back at each row of elements, which is also many times slower. Use at least 4, and look at the
+  1.9 it saws by up to 8 % and the solution snaps back at each row of elements, which is also many times slower. Use at least 4, and look at the
   convergence.
-- On coarser meshes the force also depends on the load steps. In a 14 mm DCB with N = 90 MPa and G_Ic = 150 N/m, about 1.4 elements of 1 mm
-  per cohesive zone, the last force was 12.9 N in 6 steps and 28.6 N in 24 and in 72: the solution had moved to another equilibrium. Without the
-  warning of too few elements, runs of this kind can end without any.
+- On coarser meshes the force could also depend on the load steps. In a 14 mm DCB with N = 90 MPa and G_Ic = 150 N/m, about 1.4 elements of 1 mm
+  per cohesive zone, the last force was 12.9 N in 6 steps and 28.6 N in 24 and in 72 before the increments were checked: the solution had moved to
+  another equilibrium. The checks do not replace a finer mesh. A step can also stop: with G_IIc = 300 N/m such a DCB ends in a
+  `CohesiveConvergenceError` at an opening of about 0.27 mm, where Newton's method does not converge with two points softening together.
 - D5 as registered compares the mean over a strip of the interface with the reference at a point, which overstates the bow near the free edge.
   Compared strip by strip (post hoc) the front follows the reference within 0.03 mm over the whole half width, and the ratio is 1.07 to
   1.09 on mesh B.
@@ -238,10 +247,10 @@ Linux, one BLAS thread each, several runs at once on four cores, so the times ar
 
 | Run | Unknowns | Load steps | Newton iterations, factorizations | Time | Memory |
 |---|---|---|---|---|---|
-| DCB, mesh C | 4,410 | 24 (38) | 230, 2,411 | 248 s | 0.1 GB |
-| DCB, mesh A | 11,286 | 24 (0) | 128, 128 | 67 s | 0.2 GB |
+| DCB, mesh C | 4,410 | 24 (43) | 263, 3,750 | 223 s | 0.1 GB |
+| DCB, mesh A | 11,286 | 24 (0) | 128, 306 | 179 s | 0.2 GB |
 | DCB, mesh A, steps of 0.2 mm | 11,286 | 8 (0) | 62, 62 | 45 s | 0.2 GB |
-| DCB, mesh A, ν = 0 | 11,286 | 24 (36) | 211, 2,190 | 19 min | 0.2 GB |
+| DCB, mesh A, ν = 0 | 11,286 | 24 (79) | 287, 4,233 | 22 min | 0.2 GB |
 | ENF, mesh A | 15,642 | 24 (0) | 315, 645 | 10 min | 0.3 GB |
 | DCB, mesh B | 63,630 | 24 (0) | 148, 148 | 27 min | 1.1 GB |
 
@@ -256,7 +265,7 @@ damage by up to 2.6e-8 (registered, not met); on mesh A it saved no time.
 - Straight-sided ten-node tetrahedra, isotropic linear elastic regions, small displacements and rotations.
 - One pair of tags per call, matching triangle to triangle.
 - Resolve the cohesive zone with at least four elements along the direction of growth, and check the convergence. On coarser meshes the force
-  depends on the steps too; the warning starts only below about two by its own count, which was 0.6 to 0.75 of the formula's in the DCB runs.
+  saws and a step can stop; the warning starts only below about two by its own count, which was 0.6 to 0.75 of the formula's in the DCB runs.
 - That count is too low where elements are long across the width and the front runs obliquely to them, because it then measures part of
   their length: a warning there can come from a mesh that is fine enough in the direction of growth.
 - `external_work` is a trapezoidal sum over the substeps: begin with a step without damage, take small steps where the force changes, and a step at the earlier maximum
