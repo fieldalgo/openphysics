@@ -557,6 +557,14 @@ sharing itself: a new fixture or cache that no entry names under `shares` keeps 
 every log names it (`kept whole, … min`). A test fails when a file of twelve minutes or more shares work that
 nobody has reviewed.
 
+**Two processes per part on pull requests.** A runner has four virtual CPUs and most tests use one, so on a
+pull request each source part runs two pytest processes at once (`.github/actions/source-tests/run.sh`): part k
+of 30 runs parts 2k−1 and 2k of 60, and the CAD parts likewise. The assignment is still fixed before any test
+starts, and every test runs once. On 2026-12-23 two such runs took 8.2 and 10.7 minutes against 12.8 to 13.8 with
+one process; a test took as long as before in the median, and at least 6.8 GB of memory stayed free
+(`source-tests-memory-<k>.txt` in each part's artifact). `main` keeps one process per part: its heaviest tests
+use up to 9.5 GB each.
+
 Rebuild the list from complete main runs, each run's source JUnit files in its own folder, and from
 runs of the fast tier:
 
@@ -1595,7 +1603,7 @@ Each job uploads its artifacts, even after a failure:
   JUnit XML per preflight group, distribution checksums and reports, and
   `numeric-runtime.json`.
 - Source tests: `source-tests-<k>-of-25` and `source-tests-cad-<k>-of-3` (`-of-30` and `-of-6` on pull requests) for each part, the `.validation/`
-  directory with `source-tests-<k>.xml`, the cross-check records and
+  directory with `source-tests-<k>.xml` (two on pull requests, numbered up to 60 and 12), the least free memory, the cross-check records and
   `numeric-runtime.json`.
 - Installed tests: `installed-test-results-<k>-of-28` for each part, the
   `.validation/` directory with the built distributions, `installed-tests.xml`,

@@ -242,32 +242,46 @@ def test_fast_without_the_suite_configuration_stops_the_run(small_suite):
     assert result.returncode == 4 and "configuration file" in result.stderr
 
 
-def test_the_workflow_command_collects_the_fast_tier_of_this_checkout(tmp_path):
-    # The run step of the source parts as written, with collection only and two files.
-    yaml = pytest.importorskip("yaml")
+def run_part(tmp_path, shard_text, processes, python_lines):
+    """.github/actions/source-tests/run.sh as the workflow calls it, with a stand-in for git and for python."""
     if os.name == "nt":
         pytest.skip("the step runs in bash on Linux")
-    action = yaml.safe_load((ROOT / ".github" / "actions" / "source-tests" / "action.yml").read_text(encoding="utf-8"))
-    script = next(step["run"] for step in action["runs"]["steps"] if "openphysics_shard" in step.get("run", ""))
-    (tmp_path / "bin").mkdir()
-    git = tmp_path / "bin" / "git"
-    git.write_text("#!/bin/sh\necho tests/galerkin/test_stokes3d.py\n", encoding="utf-8")
-    git.chmod(0o755)
-    python = tmp_path / "bin" / "python"
-    python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@" --collect-only -p no:cacheprovider '
-                      f'--junitxml="{tmp_path}/junit.xml" tests/galerkin/test_stokes3d.py tests/galerkin/test_maxwell3d_p2.py\n', encoding="utf-8")
-    python.chmod(0o755)
+    (tmp_path / "bin").mkdir(exist_ok=True)
+    for name, lines in {"git": "echo tests/galerkin/test_stokes3d.py", "python": python_lines}.items():
+        path = tmp_path / "bin" / name
+        path.write_text(f"#!/bin/bash\n{lines}\n", encoding="utf-8")
+        path.chmod(0o755)
     env = dict(os.environ, EVENT="pull_request", RUNNER_TEMP=str(tmp_path), PYTHONPATH=str(PLUGIN_DIR),
-               SHARD="1/1", CAD_WORKER="without", JUNIT=str(tmp_path / "junit.xml"),
+               SHARD=shard_text, PROCESSES=str(processes), CAD_WORKER="without", RESULTS=f"{tmp_path}/source-tests-",
                PATH=f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
-    result = subprocess.run(["bash", "-e", "-c", script], cwd=ROOT, env=env, capture_output=True,
-                            text=True, encoding="utf-8", timeout=300)
+    return subprocess.run(["bash", str(ROOT / ".github" / "actions" / "source-tests" / "run.sh")], cwd=ROOT, env=env,
+                          capture_output=True, text=True, encoding="utf-8", timeout=300)
+
+
+def test_the_workflow_command_collects_the_fast_tier_of_this_checkout(tmp_path):
+    # The part as the workflow runs it, with collection only and two files, in two processes.
+    result = run_part(tmp_path, "1/1", 2, f'exec "{sys.executable}" "$@" --collect-only -p no:cacheprovider '
+                      "tests/galerkin/test_stokes3d.py tests/galerkin/test_maxwell3d_p2.py")
     assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-3000:]
     slow = set(shard.load_slow_tests()[0])
-    ids = set(node_ids(result.stdout))
+    ids = node_ids(result.stdout)
     changed = {name for name in slow if name.startswith("tests/galerkin/test_stokes3d.py::")}
     left_out = {name for name in slow if name.startswith("tests/galerkin/test_maxwell3d_p2.py::")}
-    assert changed and changed <= ids and left_out and not left_out & ids
+    assert changed and changed <= set(ids) and left_out and not left_out & set(ids)
+    assert len(ids) == len(set(ids)) and "part 2 of 2" in result.stdout
+
+
+def test_the_processes_of_all_parts_run_every_shard_once_and_any_failure_counts(tmp_path):
+    echo = 'while [ $# -gt 0 ]; do [ "$1" = --shard ] && echo "ran $2" && [ "$2" = "$BAD" ] && exit 1; shift; done; exit 0'
+    ran = []
+    for part in (1, 2, 3):
+        result = run_part(tmp_path, f"{part}/3", 2, echo)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "least memory available" in result.stdout
+        ran += [line.removeprefix("ran ") for line in result.stdout.splitlines() if line.startswith("ran ")]
+    assert ran == [f"{k}/6" for k in range(1, 7)]
+    for bad in ("3/6", "4/6"):
+        assert run_part(tmp_path, "2/3", 2, f"BAD={bad}\n{echo}").returncode == 1
 
 
 def test_the_stored_slow_list_is_long_tests_of_existing_files():
