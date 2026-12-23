@@ -288,7 +288,9 @@ export function createFrameView(ctx){
  /** the drawn releases, springs and member loads as text rows (keyboard and screen reader get the same facts) */
  function glyphRows(dec,shownDoc){
   const rows=shownDoc?drawnRows(dec,shownDoc):[];if(!rows.length)return '';
-  return `<h3>${esc(words('drawn_items'))}</h3><table class="mag-values" data-frame-drawn-rows>${rows.map(r=>`<tr data-frame-drawn="${r.what}"><th scope="row">${esc(r.name)}</th><td>${r.texts.map(esc).join('; ')}</td></tr>`).join('')}</table>`;
+  const shownRows=allRows?rows:rows.slice(0,ROWS);
+  return `<h3>${esc(words('drawn_items'))}</h3>`+(rows.length>shownRows.length?`<p class="note" data-frame-drawn-note>${esc(words('drawn_rows_note',{shown:shownRows.length,total:rows.length}))} <button type="button" data-frame-all-rows>${esc(words('show_all'))}</button></p>`:'')+
+   `<table class="mag-values" data-frame-drawn-rows>${shownRows.map(r=>`<tr data-frame-drawn="${r.what}"><th scope="row">${esc(r.name)}</th><td>${r.texts.map(esc).join('; ')}</td></tr>`).join('')}</table>`;
  }
  const ROWS=200;
  function tables(record,dec){
@@ -389,7 +391,7 @@ export function createFrameView(ctx){
   host.querySelector('[data-frame-sections]')?.addEventListener('change',ev=>{showSections=ev.target.checked;render();});
   host.querySelectorAll('[data-frame-mode]').forEach(r=>r.onchange=()=>{mode=Number(r.value);scale=null;render();});
   host.querySelector('[data-frame-member-filter]')?.addEventListener('change',ev=>{memberFilter=ev.target.value.trim();render();});
-  host.querySelector('[data-frame-all-rows]')?.addEventListener('click',()=>{allRows=true;render();});
+  host.querySelectorAll('[data-frame-all-rows]').forEach(b=>b.addEventListener('click',()=>{allRows=true;render();}));
   const canvas=host.querySelector('[data-frame-canvas]');
   view?.dispose();view=null;
   if(canvas&&dec){
