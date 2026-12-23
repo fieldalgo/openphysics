@@ -8,15 +8,18 @@
 기본값 `element_order=1`은 1차 P1 해석이며 비트까지 그대로입니다.
 
 ```python
+from galerkin.mesh import annulus_mesh
 from galerkin.thermal import solve_steady_heat
 
+mesh = annulus_mesh(1.0, 3.0, 4, 24)                         # 반지름, m. 원은 "inner"와 "outer"
 result = solve_steady_heat(
     mesh, thermal_conductivity=2.0,
-    prescribed_temperature={"inner": 300.0},                 # 경계 태그: 절점과 변 중점
+    prescribed_temperature={"inner": 400.0},                 # 경계 태그: 절점과 변 중점
     convection={"outer": (50.0, 300.0)},
     element_order=2,
     curved_edges={"inner": ((0.0, 0.0), 1.0), "outer": ((0.0, 0.0), 3.0)},
 )
+print(result.reaction_heat_rate_per_depth.sum())             # 물체로 들어가는 W/m. 정확한 값은 1130
 ```
 
 ## 범위

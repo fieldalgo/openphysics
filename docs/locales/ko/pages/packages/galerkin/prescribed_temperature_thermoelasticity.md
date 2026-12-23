@@ -11,6 +11,12 @@
 ## API와 SI 계약
 
 ```python
+from galerkin.mesh import rectangle_mesh
+from galerkin.thermoelasticity import freeze_temperature, solve_thermoelasticity
+
+nx = 20
+mesh = rectangle_mesh(1.0, 1.0, nx, nx)                      # 절점 0은 왼쪽 아래, nx는 오른쪽 아래 모서리
+nodal_temperature = 293.15 + 100.0 * mesh.nodes[:, 0]        # 절점마다 한 값, K
 snapshot = freeze_temperature(mesh, temperature=nodal_temperature)
 result = solve_thermoelasticity(
     mesh, snapshot, stress_free_temperature=293.15,

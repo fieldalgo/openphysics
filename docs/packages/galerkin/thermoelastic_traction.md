@@ -10,7 +10,13 @@ Both `plane="stress"` and `plane="strain"` are required explicit choices.
 ## API and executable example
 
 ```python
+import numpy as np
+from galerkin.mesh import rectangle_mesh
 from galerkin.thermoelasticity import freeze_temperature, solve_thermoelasticity
+
+mesh = rectangle_mesh(0.1, 0.02, 20, 4)
+nodal_temperature = np.full(mesh.num_nodes, 313.15)
+constraints = {(int(n), axis): 0.0 for n in mesh.boundary["left"] for axis in (0, 1)}
 snapshot = freeze_temperature(mesh, temperature=nodal_temperature)
 result = solve_thermoelasticity(
     mesh, snapshot, stress_free_temperature=293.15,

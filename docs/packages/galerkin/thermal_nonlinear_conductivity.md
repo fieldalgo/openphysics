@@ -11,8 +11,12 @@ tetrahedra ([steady 3D](#steady-3d)), `galerkin.transient_heat.solve_transient_h
 ([transient 3D](#transient-3d)).
 
 ```python
+import numpy as np
+from galerkin.mesh import rectangle_mesh
 from galerkin.thermal import ThermalConductivityModel, solve_steady_heat
 
+mesh = rectangle_mesh(0.1, 0.02, 20, 4)
+fixed = {int(n): t for side, t in (("left", 500.0), ("right", 300.0)) for n in mesh.boundary[side]}
 k = ThermalConductivityModel(lambda t: 10*np.exp(2e-3*(t-300)), (200.0, 800.0),
                              derivative=lambda t: 2e-2*np.exp(2e-3*(t-300)))
 result = solve_steady_heat(mesh, thermal_conductivity=k, prescribed_temperature=fixed)
