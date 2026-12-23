@@ -59,11 +59,14 @@ shared edge and a third region that touches it. The mesh may have 100,000 triang
 `initial_damage`, and the engine's arrays: per step `control_displacement`, `force_per_depth`, `load_point_displacement`,
 `damage` at both ends of each interface edge, `delaminated_length`, `process_zone_length`, the dissipated, external and
 strain energies per depth and the iteration counts; at the last step `displacement`, `interface_separation` and
-`interface_traction`, each as [sliding, opening]. `summary.json` repeats the histories; with a component `depth` it adds
+`interface_traction`, each as [sliding, opening]. `delaminated_length` is the summed length of the interface
+edges' fully damaged parts, initial cracks included: not the position of a crack tip, and without the process zone ahead of it.
+`summary.json` repeats the histories and gives `delaminated_length_increase`, what the last step adds to the initial cracks; with a component `depth` it adds
 the totals in N and J. It also gives `relative_energy_imbalance`, (external work − strain energy − dissipated energy) /
 external work after each step, and `warnings`, the engine's warnings about steps that break that balance. A warning
-needs a step that moves the balance by more than 5 % of the external work, so a small departure from the loading path can
-go without one ([engine page](../galerkin/cohesive_zone2d.md)): look at the numbers too. A first step that already damages
+needs a step that moves the balance by more than 5 % of the external work. The energy balance does not show a jump to another
+equilibrium, whose energies balance too ([a run that does](../galerkin/cohesive_zone2d.md)): compare with a run in smaller
+steps, above all where `delaminated_length` jumps in one step. A first step that already damages
 the interface leaves out all it dissipates, because the work of a step is a trapezoid, which from the origin equals the
 strain energy. The force and the damage are not affected; begin with a step that stays elastic when you need the work.
 
@@ -89,7 +92,7 @@ N = 30 MPa, S = 42.4 MPa, K = 1e16 Pa/m); unless stated it is 60 mm long with a 
 
 **D1.** Both largest errors are at the first compared step, 0.8 mm, where the crack has only begun to grow. From 0.9 mm
 on the error falls with the mesh, from 0.65 % to 0.16 %; that reading was made after the result and does not change the
-verdict.
+verdict. Next: compare the sizes from 0.9 mm on under a criterion registered before a new run, with 0.0625 mm as a third size.
 
 **D2, one arm: two judgements.** The path fixed beforehand, to 1 mm, ends before the crack grows (imbalance 5e-5, little
 evidence). A path to 3 mm, added after that result, lets it grow from 2.2 mm on:
@@ -111,7 +114,7 @@ The document changes none of this: it returns the engine's arrays bit for bit (C
 ## Limitations
 
 - Look at `relative_energy_imbalance` before using a result: a large value means steps too large for the work integral or a
-  solution that left the loading path. A mixed-mode load, such as one arm alone, leaves up to 1 % here (D2).
+  solution that left the loading path. A small value does not show that the path was followed; a run in smaller steps does. A mixed-mode load, such as one arm alone, leaves up to 1 % here (D2).
 - One interface, straight edges, small displacements, isotropic linear elastic regions, P1 triangles, zero supports.
 - The interface must resolve the process zone; the summary gives the longest interface edge and the process zone length.
 - D1's finer level and D2's 1 mm paths take minutes and run only with `OPENPHYSICS_COHESIVE2D_FULL=1`; of the
