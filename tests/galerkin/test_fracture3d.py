@@ -385,7 +385,8 @@ def test_overlapping_faces_are_marked():
     closed = dataclasses.replace(result, displacement=-result.displacement, stress=-result.stress)
     with pytest.warns(CrackClosureWarning, match="overlap") as caught:
         mirrored = _front(closed, mesh, rings=WIDE)
-    assert len(caught) == 1 and mirrored.faces_overlap[0, exact > 0.05 * exact.max()].all()
+    assert [w.category for w in caught].count(CrackClosureWarning) == 1          # and one for the linear elements
+    assert mirrored.faces_overlap[0, exact > 0.05 * exact.max()].all()
     assert np.array_equal(mirrored.opening_stress_intensity_factor, -front.opening_stress_intensity_factor)
 
 
