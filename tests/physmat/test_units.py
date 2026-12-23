@@ -957,9 +957,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-CIRCLE-SIDES of the region documents (a circle meshed with the fewest sides, 16): 128 and 23 until then.
     # W-CONTACT-LARGE-SLIDING of mechanics.contact2d and W-THIN-FILM of flow.thin_film2d (their warnings were in the
     # summary only, without a diagnostic): 129 and 53 until then.
-    assert len(codes) == 131
+    # W-ENGINE (any engine warning without a code), W-ROTOR-STEP, W-LENGTH-SCALE and W-STATIC-MODES of
+    # simcase.engine_warnings: 131 and 55 until then.
+    assert len(codes) == 135
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 55
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 59
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
