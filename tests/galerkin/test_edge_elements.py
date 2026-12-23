@@ -15,7 +15,7 @@ import scipy.sparse.linalg as spla
 
 from galerkin import Mesh, rectangle_mesh, EdgeSpace
 from galerkin.kernels import assemble_curlcurl, assemble_edge_mass, eval_edge_field, assemble_mass
-from conftest import assert_second_order
+from convergence_order import assert_second_order
 
 A_WG, B_WG = 1.0, 0.5
 

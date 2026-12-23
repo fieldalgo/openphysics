@@ -22,7 +22,7 @@ import pytest
 
 from galerkin import rectangle_mesh, from_mesher
 from galerkin.kernels import solve_modes
-from conftest import rate
+from convergence_order import rate
 
 # Case 3 has the high-index region wrapping a re-entrant dielectric corner, and
 # its field singularity is strong enough to halve the convergence order. That is

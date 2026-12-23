@@ -26,7 +26,7 @@ from galerkin.kernels import eval_edge_field
 from galerkin.stress_optic import photoelastic_permittivity, solve_stress_optic_modes
 from galerkin.thermoelasticity import freeze_temperature, solve_thermoelasticity
 from galerkin._waveguide_kernels import _solve_modes_numpy
-from conftest import assert_second_order, rate
+from convergence_order import assert_second_order, rate
 
 # -- V1: the slab of test_slab_modes.py, in metres ---------------------------------------------
 N_FILM, N_CLAD, THICKNESS, WAVELENGTH = 3.48, 1.444, 0.22e-6, 1.55e-6

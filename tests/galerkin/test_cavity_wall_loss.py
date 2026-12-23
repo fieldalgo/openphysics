@@ -15,7 +15,7 @@ import pytest
 from galerkin import CavityMaterialRegion, solve_cavity_box, solve_material_cavity_box
 from galerkin.kernels import assemble_curlcurl_3d, assemble_edge_mass_3d
 from galerkin.material_cavity import WALLS, _wall_faces, _wall_mass
-from conftest import rate
+from convergence_order import rate
 
 C0 = 299792458.0
 COPPER = 5.8e7

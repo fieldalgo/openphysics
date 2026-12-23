@@ -17,7 +17,7 @@ import scipy.sparse.linalg as spla
 from galerkin import box_mesh, EdgeSpace3D
 from galerkin.kernels import (assemble_curlcurl_3d, assemble_edge_mass_3d, assemble_edge_grad_3d,
                               assemble_stiffness_3d)
-from conftest import rate
+from convergence_order import rate
 
 
 def _system(nx, ny, nz, a=1.0, b=1.0, d=1.0):

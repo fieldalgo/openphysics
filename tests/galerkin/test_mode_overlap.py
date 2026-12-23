@@ -47,7 +47,7 @@ from galerkin.mode_overlap import (_quartic_integral, _scalar_density, _vector_d
                                    normalize_scalar, normalize_vector, overlap_matrix, scalar_confinement_factor,
                                    scalar_coupling_efficiency, scalar_effective_area, scalar_overlap, scalar_power,
                                    vector_cross_power, vector_field_overlap, vector_power)
-from conftest import rate
+from convergence_order import rate
 
 # -- A: scalar TE slab ----------------------------------------------------------------
 
