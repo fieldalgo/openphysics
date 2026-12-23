@@ -1168,8 +1168,10 @@ def undetermined_levels(names, reactions, anchored):
     """What fixes nothing in a steady problem: ``[(kind, {species: weight}), ...]``, empty when every level is set.
 
     ``reactions`` is a sequence of ``(stoichiometry {species: nu}, reversible)`` (volume and surface reactions
-    alike); ``anchored`` the species that a boundary can take away or hold: a prescribed concentration, a mass
-    transfer with k_m > 0, or an advective outflow. Two cases are found:
+    alike); ``anchored`` the species that a boundary holds: a prescribed concentration or a mass transfer with
+    k_m > 0. An advective outflow does not count: with zero diffusive flux on every edge without a condition, a
+    constant solves the homogeneous problem at any velocity, because the entering fluid brings the unknown level
+    with it (independent re-check, 2026-12-23). Two cases are found:
 
     - ``"no sink"``: a species that is not anchored and that no reaction consumes (nu < 0, or nu > 0 in a
       reversible reaction). Whatever enters it or is produced has nowhere to go: no steady state exists, and a
@@ -1202,32 +1204,24 @@ def level_text(found):
     for kind, combo in found:
         if kind == "no sink":
             (n,), = [tuple(combo)]
-            lines.append(f"species {n!r} has no sink: no prescribed concentration, no mass transfer with k_m > 0, no "
-                         "outflow and no reaction that consumes it, so a steady state does not exist")
+            lines.append(f"species {n!r} has no sink: no prescribed concentration, no mass transfer with k_m > 0 and no "
+                         "reaction that consumes it, so a steady state does not exist")
         else:
             text = ""
             for k, (n, v) in enumerate(combo.items()):
                 coef = "" if abs(v) == 1 else f"{abs(v):g} "
                 text += (("-" if v < 0 else "") if k == 0 else (" - " if v < 0 else " + ")) + coef + n
             lines.append(f"the combination {text} is conserved by every reaction and no boundary holds it (no "
-                         "prescribed concentration, mass transfer with k_m > 0 or outflow for its species), so its "
+                         "prescribed concentration or mass transfer with k_m > 0 for its species), so its "
                          "steady level is not determined")
     return "; ".join(lines)
 
 
 def _steady_anchored(problem):
-    """The species a boundary holds or takes away in a steady solve (``undetermined_levels``)."""
+    """The species a boundary holds in a steady solve (``undetermined_levels``): a prescribed concentration or a mass
+    transfer with k_m > 0; an outflow does not."""
     anchored = {problem.names[i] for (i, _tag) in problem.dirichlet}
     anchored |= {problem.names[i] for (i, _tag), (k_m, _cb) in problem.transfer.items() if k_m > 0}
-    if problem.velocity.kind != "none":
-        speeds = []
-        for tag in problem.tags():
-            edges, pts, shape, wq, normal = problem.own_edge_geo(tag)
-            u = problem.boundary_velocity(edges, pts, shape, 0.0)
-            speeds.append((_einsum("eqi,ei->eq", u, normal), np.abs(u).max(initial=0.0)))
-        top = max((v[1] for v in speeds), default=0.0)
-        if top > 0 and any(np.any(un > 1e-12 * top) for un, _ in speeds):
-            anchored |= set(problem.names)                  # an outflow carries every species away
     return anchored
 
 
@@ -1303,7 +1297,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
         found = undetermined_levels(problem.names, _steady_reactions(problem), _steady_anchored(problem))
         if found:
             raise ValueError("steady solve: " + level_text(found) + "; give a prescribed concentration, a mass "
-                             "transfer or an outflow, or solve in time")
+                             "transfer, or solve in time")
         stage = _Stage(problem, 0.0)
         c, iterations, rel, _ = _newton(problem, stage, _steady_start(problem), "steady solve")
         F, _, parts = problem.residual(c, 0.0, stage.tau, want_jacobian=False, parts=True)
@@ -1311,8 +1305,10 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
         scales = {}
         for name in problem.names:
             t = balance[name]
-            scales[name] = max([abs(v) for v in (*t["diffusive_inflow"].values(), *t["advective_inflow"].values(),
-                                                 t["production"], t["source"], t["assembled_advection"])], default=0.0)
+            # production, sources and diffusive (prescribed) inflows, not the advective terms: a level that nothing
+            # fixes makes the advective terms as large as the drifted level, so they would hide the defect
+            scales[name] = max([abs(v) for v in (*t["diffusive_inflow"].values(), t["production"], t["source"])],
+                               default=0.0)
         # the largest term of any species, but at least D c of the data (mol/s per metre of depth): a problem at
         # rest or at equilibrium has every term near 0
         data = [np.abs(v).max() for (_, _), (_, v) in problem.dirichlet.items()]

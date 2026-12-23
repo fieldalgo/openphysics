@@ -634,3 +634,15 @@ def test_review_a_surface_reaction_is_element_checked():
         Document.from_dict(data).validate()
     assert error.value.path == "physics.s.surface_reactions.top[0].stoichiometry"
     assert "does not conserve the elements" in str(error.value)
+
+
+@pytest.mark.parametrize("velocity", [["0.001 mm/s", "0 mm/s"], None])
+def test_review_an_advective_outflow_does_not_set_b_s_level(velocity):
+    """The re-check: the review's document with advection_velocity 1e-6 m/s still gave B = -8.77e14 mol/m^3, since
+    an outflow was counted as holding B. It is refused by name, with or without a velocity."""
+    data = review_document()
+    if velocity:
+        data["physics"]["s"]["advection_velocity"] = velocity
+    with pytest.raises(DocumentError) as error:
+        Document.from_dict(data).validate()
+    assert error.value.path == "physics.s.species.B" and "species 'B' has no sink" in str(error.value)

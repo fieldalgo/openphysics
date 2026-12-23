@@ -251,3 +251,55 @@ def test_a_species_left_out_of_the_initial_state_warns():
     with pytest.warns(st.MissingInitialConcentrationWarning, match="does not give B: it starts at 0"):
         st.solve_species_transport(strip(0.01, 0.002, 4, 1), species=species("A", "B"), time=[0.0, 1.0],
                                    initial_concentration={"A": 1.0}, prescribed_concentration={"left": {"A": 1.0}})
+
+
+# ---- independent re-check, 2026-12-23: an outflow does not set a level ---------------------------------------------
+
+def _carried(stabilization="supg", **kwargs):
+    """The re-check's channel: 10 x 2 m, D 1, k 0.1, u = (1, 0)."""
+    from galerkin.mesh import rectangle_mesh
+    return st.solve_species_transport(rectangle_mesh(10.0, 2.0, 20, 4), advection_velocity=(1.0, 0.0),
+                                      stabilization=stabilization,
+                                      species=[st.DilutedSpecies(name=n, diffusion_coefficient=1.0) for n in "AB"],
+                                      **kwargs)
+
+
+A_TO_B = st.MassActionReaction(stoichiometry={"A": -1, "B": 1}, forward_rate_constant=0.1)
+A_FROM_B = st.MassActionReaction(stoichiometry={"A": -1, "B": 1}, forward_rate_constant=0.1, reverse_rate_constant=0.2)
+
+
+@pytest.mark.filterwarnings("ignore::galerkin.species_transport.InflowWithoutInletValueWarning")
+@pytest.mark.parametrize("kwargs, text", [
+    (dict(reactions=[A_TO_B], prescribed_concentration={"left": {"A": 1.0}}), "species 'B' has no sink"),
+    (dict(reactions=[st.MassActionReaction(stoichiometry={"A": -1}, forward_rate_constant=0.1)],
+          prescribed_concentration={"left": {"A": 1.0}}, inward_species_flux={"top": {"B": 1.0}}),
+     "species 'B' has no sink"),
+    (dict(reactions=[A_FROM_B]), "the combination A \\+ B is conserved"),
+])
+def test_an_advective_outflow_does_not_set_a_level(kwargs, text):
+    """With zero diffusive flux on every edge without a condition, a constant solves the homogeneous problem at any
+    velocity: the entering fluid brings the unknown level with it. Before the fix these returned B = -9.68e13 and
+    -2.37e13 mol/m^3 and, for closed A <=> B, 0 for an arbitrary level, all reported as converged."""
+    with pytest.raises(ValueError, match=text):
+        _carried(**kwargs)
+
+
+def test_the_held_cases_with_a_velocity_are_unchanged():
+    held = _carried(reactions=[A_TO_B], prescribed_concentration={"left": {"A": 1.0, "B": 0.0}})
+    assert held.concentration["B"].min() >= 0.0 and held.concentration["B"].max() < 1.0
+    danckwerts = _carried(reactions=[A_TO_B], mass_transfer={"left": {
+        "A": st.MassTransfer(mass_transfer_coefficient=1.0, bulk_concentration=1.0),
+        "B": st.MassTransfer(mass_transfer_coefficient=1.0, bulk_concentration=0.0)}})
+    assert np.all(danckwerts.concentration["A"] + danckwerts.concentration["B"] <= 1.0 + 1e-9)
+    equilibrium = _carried(reactions=[A_FROM_B], prescribed_concentration={"left": {"A": 1.0}})
+    assert np.allclose(equilibrium.concentration["B"], 0.5, rtol=1e-8)
+
+
+@pytest.mark.filterwarnings("ignore::galerkin.species_transport.InflowWithoutInletValueWarning")
+def test_the_closure_check_guards_the_velocity_case_too(monkeypatch):
+    """With the rule switched off, the closure check refuses A -> B with a velocity (Galerkin; with SUPG on this mesh
+    Newton stops in its line search instead): its scale is production, sources and diffusive inflows, not the
+    advective terms, which grow with the drifted level."""
+    monkeypatch.setattr(st, "undetermined_levels", lambda *args: [])
+    with pytest.raises(st.SpeciesTransportConvergenceError, match="the balance of 'B' does not close"):
+        _carried(stabilization="none", reactions=[A_TO_B], prescribed_concentration={"left": {"A": 1.0}})
