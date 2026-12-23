@@ -803,7 +803,11 @@ the colours compare between times.
 limit; a sweep with a coupled point gives that worst time for all its points.
 When the route's advisory memory is above the estimate's memory (a coupled run holds its parts at once,
 and the direct solver fills more on compact bodies), Studio adds it as advice: "While solving it may use
-up to about N MB". Only the estimate's own memory refuses a run.
+up to about N MB". When the route gives each solver path's figure (`memory_iterative_mb` and `memory_factor_mb`,
+[contract section 15.6](cad_document_v16.md#156-size-and-memory)), Studio words them apart: the iteration's figure is
+the use to expect when the iteration is accepted, and the factorization's is "about N MB", or, when it equals the
+memory limit, "up to N MB if it factors within the limit, and often much less". That is a cap: a part of 215,000
+second-order unknowns used 1.7 GB under a cap of 8,192 MB. Only the estimate's own memory refuses a run.
 
 **Time warning.** Nothing is refused for its estimated time. When the typical time is over the study
 time limit (900 s), Studio shows a warning under the estimate: it names that time, the limit and, for a
