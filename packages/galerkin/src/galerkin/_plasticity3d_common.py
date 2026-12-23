@@ -418,6 +418,10 @@ def _load_factors(load_factors):
     return factors.astype(float)
 
 
+#: the largest increment-start factor kept for the next increment, in bytes (estimated: stored entries x 12)
+_KEEP_FACTOR_BYTES = 512 * 2**20
+
+
 class _Newton:
     """One converged increment at a time. A load factor is a number, or an array with one entry per load case;
     body.applied is then (C, 3N) and values (C, number of fixed components)."""
@@ -430,8 +434,10 @@ class _Newton:
         self.rtol, self.iteration_limit = rtol, iteration_limit
         self.rounding_cap = 0.0
         # the tangent at an increment's converged start repeats bitwise while the body stays elastic: its factor
-        # is kept for the next increment and released before any other factor, so at most one is alive
-        self.start_factor = KeptFactor(splu)
+        # is kept for the next increment and released before any other factor, so at most one is alive. Kept
+        # only below _KEEP_FACTOR_BYTES: a kept factor is alive while the next tangent is assembled, so above it
+        # the factor is freed after its solve, as when it is not kept
+        self.start_factor = KeptFactor(splu, keep_limit=_KEEP_FACTOR_BYTES)
 
     def load(self, s):
         """Applied force (3N,) at load factor s."""
