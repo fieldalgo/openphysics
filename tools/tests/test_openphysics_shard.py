@@ -462,7 +462,9 @@ def test_every_file_that_can_reach_the_cad_worker_is_classified():
     runs, names = set(data["files"]), set(data["files_that_only_name_it"])
     assert not runs & names and not [name for name in runs | names if not (ROOT / name).is_file()]
     found = {name for name in shard.suite_files(ROOT, ["tests", "tools/tests"])
-             if re.search(r"worker_path|CAD_WORKER|cad_worker\b", reachable_text(ROOT / name, set()))}
+             if re.search(r"worker_path|CAD_WORKER|cad_worker\b|studio_cad|cad_replay|cad_\w+_driver"
+                          r"|\bcad_(heat|mesh|structure|study|part|physics|coupling|sweep|transfer)\b",
+                          reachable_text(ROOT / name, set()))}
     missing = sorted(found - runs - names)
     assert not missing, ("list them in tools/shards/cad_worker_files.json: under files when a test runs the worker "
                          f"(pytest -p openphysics_shard --cad-worker=without <file> tells), else under the others: {missing}")
