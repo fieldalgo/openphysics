@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: **The version 16 contract's regions and gaps between bodies.** An `enclosure` is a box, cylinder or sphere with a margin around the bodies `around` names, or `"all"`; one that `subtract` leaves empty is refused with `CAD_ENCLOSURE` `empty`, and one left in several pieces with `pieces`. A `cavity` makes a new body from the void inside a body, the region an inner shell bounds; one whose void holds an island is refused with `kernel`. The faces a region shares with the bodies are contacts, also on free-form surfaces where both faces come from one enclosure or cavity, and a mesh with such contacts settles within 16 rounds. The enclosure around an assembly (key `regions`, its bodies after every instance body, qualified by the region's own ID) is planned; until then a qualified ID in `around` is refused with `CAD_ID_UNKNOWN`. Two bodies without contact whose outer faces face each other closer than 0.1 times the smaller of their mesh sizes are refused before meshing with `CAD_MESH_UNSUPPORTED` `gap` (`bodies`, `gap_mm`, `limit_mm`, `area_mm2`, `faces`). [CAD document version 16](docs/packages/simcase/cad_document_v16.md).
+
+## 한국어
+
+- `simcase`: **버전 16 계약의 영역과 바디 사이 틈.** `enclosure`는 `around`가 부르는 바디들(또는 `"all"`)을 여유를 두고 둘러싼 상자, 원기둥, 구입니다. `subtract`가 비워 버리는 감싸기는 `CAD_ENCLOSURE` `empty`로, 여러 조각으로 남기는 것은 `pieces`로 거부합니다. `cavity`는 바디 안의 빈 곳, 곧 안쪽 셸이 둘러싼 영역에서 새 바디를 만듭니다. 빈 곳 안에 섬이 있으면 `kernel`로 거부합니다. 영역이 바디와 함께 쓰는 면은 접촉이며, 두 면이 한 감싸기나 빈 곳에서 나오면 자유 곡면 위에서도 그렇습니다. 그런 접촉을 가진 메시는 16회 안에 자리 잡습니다. 조립체를 둘러싼 감싸기(키 `regions`, 그 바디는 모든 인스턴스 바디 뒤에 오고 영역 자신의 ID로 한정)는 계획 중이며, 그때까지 `around`의 한정 ID는 `CAD_ID_UNKNOWN`으로 거부합니다. 접촉이 없는 두 바디의 바깥 면이 두 메시 크기 중 작은 것의 0.1배보다 가깝게 마주 보면 메시 전에 `CAD_MESH_UNSUPPORTED` `gap`(`bodies`, `gap_mm`, `limit_mm`, `area_mm2`, `faces`)으로 거부합니다. [CAD 문서 버전 16](packages/simcase/cad_document_v16.md).
