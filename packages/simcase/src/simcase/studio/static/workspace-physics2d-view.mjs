@@ -25,6 +25,7 @@ import {ACOUSTICS_ADAPTER} from './workspace-physics2d-acoustics.mjs';
 import {SPECIES_ADAPTER} from './workspace-physics2d-species.mjs';
 import {FRACTURE_ADAPTER} from './workspace-physics2d-fracture.mjs';
 import {PHASE_CHANGE_ADAPTER} from './workspace-physics2d-phase-change.mjs';
+import {RICHARDS_ADAPTER} from './workspace-physics2d-richards.mjs';
 import {writePhysics2dSession,readPhysics2dSession,sessionFileName} from './workspace-physics2d-session.mjs';
 
 registerAdapter(FLOW_ADAPTER);
@@ -37,6 +38,7 @@ registerAdapter(ACOUSTICS_ADAPTER);
 registerAdapter(SPECIES_ADAPTER);
 registerAdapter(FRACTURE_ADAPTER);
 registerAdapter(PHASE_CHANGE_ADAPTER);
+registerAdapter(RICHARDS_ADAPTER);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=200,DEADLINE_MS=15*60*1000,MAX_RECORDS=4;
 

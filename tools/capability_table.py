@@ -72,6 +72,7 @@ STUDIO_SOURCES = (
     ("simcase.studio.physics2d_species", "TYPES", "items"),
     ("simcase.studio.physics2d_fracture", "TYPES", "items"),
     ("simcase.studio.physics2d_phase_change", "TYPES", "items"),
+    ("simcase.studio.physics2d_richards", "TYPES", "items"),
     ("simcase.studio.frame_runs", "TYPES", "items"),
 )
 STUDIO_DIR = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio"
@@ -96,7 +97,6 @@ STUDIO_NAMED_NOT_RUN = {
     "thermoelectric.transient3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "flow.thin_film2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.participating_radiation2d": "server.py refuses it as a headless kind (Python and the CLI only)",
-    "flow.richards2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "fsi.steady2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "fsi.transient2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "flow.compressible2d": "server.py refuses it as a headless kind (Python and the CLI only)",
