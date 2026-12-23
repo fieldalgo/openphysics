@@ -203,12 +203,27 @@ def t5ref(args):
                 nominal_stress_per_m=per_m, solves=out)
 
 
+class _ProbeTimeout(Exception):
+    """A probe past its wall-clock limit (amendment 6: 12 hours)."""
+
+
+#: amendment 6: the wall-clock limit of one probe, counted from its first start (kept beside its checkpoint)
+PROBE_LIMIT_S = 12 * 3600
+
+
 class _Checkpoint:
     """The engine's private staggered hook: saves the iterate every `every` iterations to an .npz (atomically) and
-    resumes a restarted probe from it."""
+    resumes a restarted probe from it; stops the probe (_ProbeTimeout) past `limit_s` seconds since its first start,
+    which is kept in `path`.start, with the last damage change and damage."""
 
-    def __init__(self, path, every):
-        self.path, self.every = path, every
+    def __init__(self, path, every, limit_s=PROBE_LIMIT_S):
+        import os
+        self.path, self.every, self.limit_s = path, every, limit_s
+        if not os.path.exists(path + ".start"):
+            with open(path + ".start", "w") as fh:
+                fh.write(repr(time.time()))
+        self.started = float(open(path + ".start").read())
+        self.last_d, self.change, self.iteration_count = None, None, None
 
     def start(self, step):
         import os
@@ -219,6 +234,11 @@ class _Checkpoint:
         return None
 
     def iteration(self, step, it, u, d):
+        if self.last_d is not None:
+            self.change = float(np.abs(d - self.last_d).max())
+        self.last_d, self.iteration_count = d.copy(), it
+        if time.time() - self.started > self.limit_s:
+            raise _ProbeTimeout(f"not decided within {self.limit_s / 3600:g} hours (iteration {it})")
         if it % self.every == 0:
             import os
             tmp = self.path + ".tmp.npz"
@@ -233,19 +253,28 @@ def _t5_probe(factor, ref, limit, checkpoint=None, every=50):
     mesh, ell, r = t5_build(a, T5["ratio"], outer)
     top = factor * ref["sigma_c"] / ref["nominal_stress_per_m"]
     held, disc = _t5_supports(mesh, r, a, top)
-    pf3._staggered_hook = _Checkpoint(checkpoint, every) if checkpoint else None
+    hook = _Checkpoint(checkpoint, every) if checkpoint else None
+    pf3._staggered_hook = hook
     start = time.perf_counter()
+    undecided = None
     try:
         res = _solve(mesh, length_scale=ell, model="AT1", prescribed_displacement=held, load_factors=[1.0],
                      prescribed_damage={int(n): 1.0 for n in disc}, staggered_iteration_limit=limit)
         stopped = None
     except PhaseFieldConvergenceError as exc:
         res, stopped = None, str(exc)
+    except _ProbeTimeout as exc:
+        res, stopped = None, str(exc)
+        on = np.isclose(mesh.nodes[:, 2], 0.0)
+        undecided = dict(last_damage_change=hook.change, iterations=hook.iteration_count,
+                         front_radius=float(r[on & (hook.last_d >= 0.95)].max()), onset=None)
     finally:
         pf3._staggered_hook = None
     out = dict(factor=factor, top_displacement=top, wall_s=time.perf_counter() - start, stopped=stopped,
                peak_rss_mb=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, tets=mesh.num_tets,
                free_unknowns=int(3 * len(mesh.nodes) - len(held)))
+    if undecided is not None:
+        out.update(undecided)
     if res is not None:
         on = np.isclose(mesh.nodes[:, 2], 0.0)
         out.update(linear_solver=res.linear_solver, staggered_iterations=int(res.staggered_iterations[-1]),
@@ -278,7 +307,8 @@ def t5probes(args):
         return done[key]
 
     low, high = probe(0.9), probe(1.1)
-    if not low.get("onset") and high.get("onset"):
+    # an undecided probe (onset None: the 12-hour limit) is not "no onset" (amendment 6)
+    if low.get("onset") is False and high.get("onset") is True:
         verdict = "met: no onset at 0.9 sigma_c, onset at 1.1 sigma_c (within 10 %); 1.0 not run"
     else:
         probe(1.0)
