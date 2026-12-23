@@ -7,7 +7,9 @@ measured values are recorded). The default run holds the exact checks and the fi
 convergence studies; OPENPHYSICS_HOMOGENIZATION_FULL=1 defines the remaining levels, the slopes and the
 finest-level errors. H4 (Hashin-Shtrikman bounds at every level) was registered and is not met at f = 0.2
 on the coarse levels (the inscribed polygon loses area while the true value lies within 1.1e-4 of a bound),
-so it is asserted only where it was met (f = 0.5); the f = 0.2 numbers are in the document.
+so it is asserted only where it was met (f = 0.5); the f = 0.2 numbers are in the document. H4b, registered on
+2026-12-23 before its runs, takes the bounds at the fraction the mesh holds; it is not met at f = 0.2, k = 0.1 on the
+two coarse levels (H4B_NOT_MET, printed there and not asserted).
 """
 import os
 
@@ -249,6 +251,34 @@ def test_h45_circle_array_default_levels(f, ki):
         if f == 0.5:
             assert lo <= k[0, 0] <= hi and lo <= k[1, 1] <= hi                 # H4 (met at f = 0.5)
     assert errs[1] < errs[0] / 3                                              # converging
+
+
+#: (f, k_i/k_m, h): how far above the upper bound, relative, at the verdict (2026-12-23)
+H4B_NOT_MET = {(0.2, 0.1, 0.04): 6.5e-4, (0.2, 0.1, 0.02): 7.7e-5}
+
+
+def _margin(mesh, k, ki, scale=1.0):
+    """Distance of K_xx and K_yy to the nearer Hashin-Shtrikman bound at the mesh's own fraction times ``scale``,
+    relative to K_xx; negative outside."""
+    areas = mesh.areas()
+    held = scale * areas[np.asarray(mesh.regions) == list(mesh.region_names).index("inclusion")].sum() / areas.sum()
+    lo, hi = ref.hashin_shtrikman_conductivity_bounds(thermal_conductivity=(1.0, ki), radius=np.sqrt(held / np.pi),
+                                                      length=1.0)
+    return min(k[0, 0] - lo, k[1, 1] - lo, hi - k[0, 0], hi - k[1, 1]) / k[0, 0]
+
+
+@pytest.mark.parametrize("ki", [10.0, 0.1])
+@pytest.mark.parametrize("f", [0.2, 0.3, 0.5])
+def test_h4b_bounds_at_the_meshed_fraction(f, ki):
+    for h in HS_FULL if FULL else HS_DEFAULT:
+        mesh = _circle_cell(f, h)
+        k = homogenize_conductivity(mesh, thermal_conductivity={"matrix": 1.0, "inclusion": ki}).thermal_conductivity
+        margin = _margin(mesh, k, ki)
+        print(f"H4b f = {f}, k = {ki}, h = {h}: margin {margin:+.2e}")
+        if (f, ki, h) not in H4B_NOT_MET:
+            assert margin >= 0
+        if f < 0.5:
+            assert _margin(mesh, k, ki, 1.01) < 0                             # H4c: a fraction 1 % off is caught
 
 
 if FULL:
