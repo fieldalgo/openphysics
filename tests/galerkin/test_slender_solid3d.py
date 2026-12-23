@@ -11,8 +11,9 @@ import numpy as np
 import pytest
 
 from galerkin import QuadraticMesh3D, slender_solid3d
+from galerkin.adaptive_elasticity3d import solve_elasticity_adaptive_3d
 from galerkin.elasticity3d import solve_elasticity_3d
-from galerkin.mesh3d import Mesh3D
+from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.random_vibration3d import solve_random_vibration_3d
 from galerkin.response_spectrum3d import DesignSpectrum, solve_response_spectrum_3d
 from galerkin.slender_solid3d import (CoarseThinPlateWarning, LinearTetrahedraLockingWarning, slender_solids,
@@ -20,7 +21,7 @@ from galerkin.slender_solid3d import (CoarseThinPlateWarning, LinearTetrahedraLo
 from galerkin.structural_harmonic3d import solve_structural_harmonic_3d
 from galerkin.structural_modes3d import solve_structural_modes_3d
 from galerkin.structural_transient3d import solve_structural_transient_3d
-from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+from galerkin.thermoelasticity3d import ThermoelasticOperator3D, solve_thermoelasticity_3d
 from galerkin.transient_thermoelasticity3d import solve_thermoelasticity_history_3d
 
 CUTS = [(0, 1, 2, 6), (0, 2, 3, 6), (0, 3, 7, 6), (0, 7, 4, 6), (0, 4, 5, 6), (0, 5, 1, 6)]
@@ -173,3 +174,23 @@ def test_every_solver_warns_once_where_it_is_called_and_gives_the_same_arrays(na
     assert len(a) == len(b) > 0 and all(np.array_equal(x, y) for x, y in zip(a, b))
     with pytest.warns(LinearTetrahedraLockingWarning):      # the block above has ended
         slender_solid3d.warn_slender_solids(mesh, clamp)
+
+
+def test_an_operator_warns_when_it_is_built_and_not_at_its_solves():
+    mesh = box(0.05, 0.01, 0.01, 10, 2, 2)
+    with pytest.warns(LinearTetrahedraLockingWarning) as raised:
+        operator = ThermoelasticOperator3D(mesh, prescribed_displacement=hold(mesh, 0, 0.0), **ELASTIC)
+    assert len(raised) == 1 and raised[0].filename == __file__
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for hot in (310.0, 320.0):
+            operator.solve(temperature=np.full(mesh.num_nodes, hot), stress_free_temperature=300.0,
+                           linear_expansion_coefficient=1e-5)
+
+
+def test_an_adaptive_run_warns_once_for_the_mesh_it_returns():
+    mesh = box_mesh(0.05, 0.01, 0.01, 5, 1, 1)
+    with pytest.warns(LinearTetrahedraLockingWarning) as raised:
+        result = solve_elasticity_adaptive_3d(mesh, prescribed_displacement={("x0", c): 0.0 for c in range(3)}, iteration_limit=2,
+                                              relative_tolerance=1e-6, **ELASTIC, **WEIGHT)
+    assert len(result.history) == 2 and len(raised) == 1 and raised[0].filename == __file__

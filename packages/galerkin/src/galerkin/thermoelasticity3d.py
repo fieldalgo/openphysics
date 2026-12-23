@@ -106,6 +106,7 @@ class ThermoelasticOperator3D:
             interface_normal_stiffness=interface_normal_stiffness,
             interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner,
             direct_fallback=direct_fallback)
+        warn_slender_solids(mesh, prescribed_displacement)      # once an operator, not once a solve
 
     def solve(self, *, temperature, stress_free_temperature, linear_expansion_coefficient, thermal_strain=None):
         """``Elasticity3DResult`` at ``temperature``, equal to ``solve_thermoelasticity_3d`` with this
