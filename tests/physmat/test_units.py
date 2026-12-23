@@ -1559,7 +1559,8 @@ CRACK_GROWTH_MENUS = {"stress_intensity_factor": K_MENU,
                       "reference_growth_rate": ('pm', 'nm', 'Angstrom', 'um', 'mm', 'cm', 'm', 'km', 'in', 'mil'),
                       "reference_stress_intensity_range": K_MENU, "paris_exponent": ("1",),
                       "threshold_stress_intensity_range": K_MENU, "fracture_toughness": K_MENU,
-                      "walker_exponent": ("1",), "load_repeats": ("1",)}
+                      "walker_exponent": ("1",), "load_repeats": ("1",),
+                      "surface_growth_ratio": ("1",)}
 FRACTURE3D_OUTPUT_ONLY = {"tearing_stress_intensity_factor": "N/m^(3/2)",
                           "front_position": "m", "front_arc_length": "m"}    # simcase's mechanics.crack3d documents
 
@@ -1753,6 +1754,8 @@ def test_q_array_string_lists_are_short_vectors():
         with pytest.raises(TypeError, match="at most 3 components"):
             q_array(bad, "position")
     assert q_array({"unit": "m", "values": [1] * 10}, "position") == [1.0] * 10
+    with pytest.raises(TypeError, match=r"tagged array \{'values': \[...\]\}"):       # no unit for a bare number
+        q_array([1, 2, 3, 4], "load_factor")
 
 
 def test_gauge_and_absolute_marked_pressures_are_not_reexpressed():
@@ -2348,7 +2351,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name, unit in (("initial_electric_potential", "V"), ("initial_free_charge_density", "C/m^3")):
         assert units.quantity(name).unit == unit and "api" in units.quantity(name).places, name
     # simcase's mechanics.crack3d documents add front_position and front_arc_length (results): 656 and 906 until then.
-    assert len(units._ENTRIES) == 660 and len(names) == 912
+    # results.crack_growth of a surface crack adds surface_growth_ratio (a document key): 660 and 912 until then.
+    assert units.quantity("surface_growth_ratio").places == ("document",)
+    assert len(units._ENTRIES) == 661 and len(names) == 913
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

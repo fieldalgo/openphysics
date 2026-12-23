@@ -1,5 +1,5 @@
 {
- "source": "Validate packages runs 51015250251, 51037771451 and 51088430322 (main, source parts); fast tier: run 51239026123 and local runs of the files whose shared solves moved; runs 51256857334; runs 51250790722, 51256857334; runs 51269096152; test_mechanics_cohesive2d.py's one-arm test from a local Linux one-thread run (2026-12-23); tests/galerkin/test_fracture3d_accuracy.py: local Linux one-thread times (Python 3.12, 2026-12-23, three processes on four cores) until main runs measure it; tests/simcase/test_mechanics_crack3d.py and test_crack_life.py: local Linux one-thread times (Python 3.12, 2026-12-23) until main runs measure it",
+ "source": "Validate packages runs 51015250251, 51037771451 and 51088430322 (main, source parts); fast tier: run 51239026123 and local runs of the files whose shared solves moved; runs 51256857334; runs 51250790722, 51256857334; runs 51269096152; test_mechanics_cohesive2d.py's one-arm test from a local Linux one-thread run (2026-12-23); tests/galerkin/test_fracture3d_accuracy.py: local Linux one-thread times (Python 3.12, 2026-12-23, three processes on four cores) until main runs measure it; tests/simcase/test_mechanics_crack3d.py, test_crack_life.py and test_surface_crack_life.py: local Linux one-thread times (Python 3.12, 2026-12-23) until main runs measure it",
  "limit_seconds": 30.0,
  "tests": {
   "tests/galerkin/test_acoustics3d.py::test_c_pulsating_sphere[2-10.0]": 136.6,
@@ -430,6 +430,13 @@
   "tests/simcase/test_studio_stress3d.py::test_the_engine_s_unknowns_bound_is_studio_s_card_1_at_10_um_runs_and_is_refused_over_the_bound": 51.1,
   "tests/simcase/test_studio_stress3d_study.py::test_ts5_the_three_layer_strip_through_the_route_is_the_engine_s_and_is_recorded": 37.0,
   "tests/simcase/test_subspace_fiber_validation.py::test_rank_three_accidental_cluster_mean_group_index": 74.2,
+  "tests/simcase/test_surface_crack_life.py::test_a_small_semicircle_stays_one": 479.5,
+  "tests/simcase/test_surface_crack_life.py::test_a_surface_crack_against_the_path_of_the_equation": 543.6,
+  "tests/simcase/test_surface_crack_life.py::test_the_surface_value_follows_the_shape_and_size_of_the_equation[0.4-0.6]": 290.9,
+  "tests/simcase/test_surface_crack_life.py::test_the_surface_value_follows_the_shape_and_size_of_the_equation[0.6-0.4]": 208.5,
+  "tests/simcase/test_surface_crack_life.py::test_the_surface_value_follows_the_shape_and_size_of_the_equation[1.0-0.2]": 203.6,
+  "tests/simcase/test_surface_crack_life.py::test_the_table_is_separate_documents": 30.0,
+  "tests/simcase/test_surface_crack_life.py::test_twice_the_intervals_change_less_than_the_estimate": 106.2,
   "tests/simcase/test_thermoelectric3d_documents.py::test_k3f_pulsed_supercooling": 269.7,
   "tests/simcase/test_topology3d.py::test_t1_run_solve_on_mesh_and_the_engine_have_one_sha[t1]": 40.3,
   "tests/simcase/test_topology3d.py::test_t1_run_solve_on_mesh_and_the_engine_have_one_sha[t2]": 48.2,
