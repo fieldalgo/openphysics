@@ -142,3 +142,6 @@ manufactured-solution tests above.
 - Straight-sided triangles; NumPy only, no derivatives.
 - An electrode is an equipotential set of mesh degrees of freedom; it has no thickness or
   stiffness of its own.
+- Electrode charges lose digits when permittivities differ greatly and no check reports it. Two dielectric layers in
+  series without piezoelectric coupling, the dense one on the driven electrode: relative charge error up to `2e-10`
+  at a ratio of `1e4`, `2e-8` at `1e6` and `7e-6` at `1e8`.
