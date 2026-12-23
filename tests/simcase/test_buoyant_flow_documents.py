@@ -252,9 +252,21 @@ def test_s5_turbulence_likely_where_the_engine_warns():
     assert [d.code for d in result.warnings if d.code.startswith("W-")] == ["W-TURBULENCE-LIKELY"]
 
 
-def test_s5_an_engine_warning_without_a_code_is_an_error_not_dropped():
-    with pytest.raises(RuntimeError, match="no diagnostic code"):
-        kind.warning_code("a new warning")
+def test_s5_an_engine_warning_without_a_code_is_w_buoyant_engine_and_the_run_succeeds(monkeypatch):
+    # it was an internal error (RuntimeError); now the warning is kept with the engine's text at physics.<n>
+    assert kind.warning_code("a new warning") == "W-BUOYANT-ENGINE"
+    from galerkin import buoyant_flow
+    original = buoyant_flow.solve_buoyant_flow
+
+    def warned(*args, **kwargs):
+        out = original(*args, **kwargs)
+        object.__setattr__(out, "warnings", tuple(out.warnings) + ("a new warning: its text",))
+        return out
+    monkeypatch.setattr(buoyant_flow, "solve_buoyant_flow", warned)
+    result = run(with_(CAVITY, "mesh.element_size", "12.5 mm"))
+    found = [(d.code, d.path, d.message) for d in result.warnings if d.code == "W-BUOYANT-ENGINE"]
+    assert found == [("W-BUOYANT-ENGINE", "physics.convection", "a new warning: its text")], found
+    assert "W-BUOYANT-ENGINE" in result.summary()["warnings"]
 
 
 def test_s5_a_stopped_continuation_is_a_coded_error_with_how_much_gravity():

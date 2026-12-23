@@ -979,9 +979,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # start): 137 and 24 until then.
     # W-STEP-HALVES-DISAGREE of the same documents (the first step against two half steps): 138 and 61 warnings until
     # then.
-    assert len(codes) == 145
+    # W-BUOYANT-ENGINE of thermal.buoyant2d (an engine warning without a code of its own): 145 and 65 until then.
+    assert len(codes) == 146
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 65
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 66
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 28
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

@@ -526,12 +526,16 @@ def document_rest_recipe(text):
     return head + DOCUMENT_REST_RECIPE.replace("%%", "%")
 
 
+#: an engine warning whose first words have no code of their own: it is kept, with the engine's text
+ENGINE_WARNING = "W-BUOYANT-ENGINE"
+
+
 def warning_code(text):
-    """The code of one engine warning; an engine warning with no code is an internal error, never dropped."""
+    """The code of one engine warning; a warning whose first words have no code is W-BUOYANT-ENGINE (never dropped)."""
     for prefix, code in WARNING_CODES:
         if text.startswith(prefix):
             return code
-    raise RuntimeError(f"{TYPE}: galerkin.buoyant_flow warned {text!r}, which has no diagnostic code here")
+    return ENGINE_WARNING
 
 
 @dataclass
@@ -560,7 +564,8 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                 text = document_rest_recipe(text)
             where = {"W-NON-BOUSSINESQ": f"{path}.reference_temperature",
                      "W-REST-ABOVE-ONSET": f"{path}.flow",
-                     "W-ROUNDING-RESOLUTION": f"{path}.prescribed_temperature"}.get(code, f"{path}.gravitational_acceleration")
+                     "W-ROUNDING-RESOLUTION": f"{path}.prescribed_temperature",
+                     ENGINE_WARNING: path}.get(code, f"{path}.gravitational_acceleration")
             notes.append(Diagnostic(code, where, text))
         for tag, v in self.backflow(self.boundary_flows()).items():
             notes.append(Diagnostic("W-BACKFLOW-TEMPERATURE", f"{path}.flow",
