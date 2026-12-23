@@ -252,7 +252,7 @@ Tests: `tests/galerkin/test_electrostatic_actuation.py` and `test_electrostatic_
 
 ## Limits
 
-- **A model cut at planes of symmetry does not see the structure tilt.** With a `sliding_boundary`, `stable` means stable within that symmetry, and the
+- **A model cut at planes of symmetry does not see the structure tilt.** With a `sliding_boundary`, or a side of the solid held in one direction only, `stable` means stable within that symmetry, and the
   result says so (`symmetry_note`). Half of the plate on a post above gives 5.19 GV, the whole 2.66 GV. Check the voltage on the whole structure.
 - **Large compression.** The solid is geometrically nonlinear, but its material law is linear (St. Venant–Kirchhoff). It is
   wrong at large strain and softens unphysically under strong compression.
