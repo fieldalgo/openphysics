@@ -601,6 +601,35 @@ def _settle_step(jac: dict, model: "_Model") -> None:
     jac["rule"] += f" of output_noise x rms/spread of the data ({ratio:.3g}: a large offset)"
 
 
+#: the kinds whose run is one direct linear solve (or one per time step) for constant properties; checked by the tests
+#: (each kind of the registry in exactly one of the two sets; a direct kind's example reaches no iterative solver)
+DIRECT_KINDS = frozenset({
+    "electric.steady2d", "joule.steady2d", "mechanics.elasticity2d", "mechanics.thermoelastic2d", "thermal.steady2d",
+    "thermal.transient2d", "em.electrostatics2d", "flow.stokes2d", "mechanics.frame3d",
+    "mechanics.plate2d"})
+#: every other kind: an iterative, nonlinear or eigenvalue solve, or not checked; with no stated tolerance its output
+#: noise is assumed to be UNSTATED_TOLERANCE
+ASSUMED_KINDS = frozenset({
+    "acoustics.modes3d", "acoustics.pressure3d", "acoustics.thermoviscous2d", "electrochemistry.secondary2d",
+    "electrochemistry.tertiary2d", "em.cavity3d", "em.driven3d", "em.eddy_current3d", "em.eddy_current_axisymmetric",
+    "em.electrostatics3d",
+    "em.induction_heating3d", "em.magnetostatics2d", "em.magnetostatics3d", "em.modes2d", "em.rotating_machine2d",
+    "em.rotating_machine_static2d", "em.tm0_axisymmetric", "em.transient_eddy2d", "em.transient_eddy3d",
+    "flow.darcy2d", "flow.darcy_transient2d", "flow.navier_stokes2d", "flow.navier_stokes3d", "flow.stokes3d",
+    "flow.thin_film2d", "flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d", "fsi.steady2d",
+    "fsi.transient2d", "joule.steady3d", "joule.temperature2d", "joule.transient3d", "mechanics.buckling3d",
+    "mechanics.contact2d", "mechanics.contact3d", "mechanics.elasticity3d", "mechanics.explicit_dynamics3d",
+    "mechanics.finite_strain_plasticity3d", "mechanics.frame_buckling3d", "mechanics.frame_modes3d",
+    "mechanics.harmonic3d", "mechanics.hyperelasticity3d", "mechanics.modes3d", "mechanics.phase_field_fracture2d",
+    "mechanics.plasticity3d", "mechanics.poroelasticity2d", "mechanics.shell3d", "mechanics.thermoelastic3d",
+    "mechanics.topology3d", "mechanics.transient3d", "mechanics.transient_thermoelastic3d", "mechanics.vibroacoustic3d",
+    "piezoelectric.harmonic3d", "piezoelectric.modes3d", "piezoelectric.static3d", "semiconductor.steady2d",
+    "species.transport2d", "thermal.buoyant2d", "thermal.conjugate2d", "thermal.conjugate3d",
+    "thermal.participating_radiation2d", "thermal.phase_change2d", "thermal.steady3d", "thermal.transient3d"})
+#: the noise source of a kind without a stated tolerance that is not a direct kind
+ASSUMED_WORDS = "an iterative or nonlinear solve with no stated tolerance (assumed 1e-6)"
+
+
 def _document_noise(tree: dict) -> tuple[float, str]:
     """The largest relative solver tolerance of the document's physics (written, else its slot's default)."""
     from .registry import kind_of_type
@@ -630,6 +659,13 @@ def _document_noise(tree: dict) -> tuple[float, str]:
                 found.append((UNSTATED_TOLERANCE, f"{path} (no value and no stated default)"))
             else:
                 found.append((float(default), f"{path} (the kind's default)"))
+    for entry_name, entry in sorted((tree.get("physics") or {}).items()):
+        kind_name = entry.get("type") if isinstance(entry, dict) else None
+        if not isinstance(kind_name, str) or any(path.startswith(f"physics.{entry_name}.") for _, path in found):
+            continue
+        if kind_name in DIRECT_KINDS:
+            continue
+        found.append((UNSTATED_TOLERANCE, f"physics.{entry_name} ({kind_name}): {ASSUMED_WORDS}"))
     if not found:
         return DIRECT_NOISE, "a direct solve (no relative_tolerance in the document's physics)"
     return max(found, key=lambda t: t[0])
