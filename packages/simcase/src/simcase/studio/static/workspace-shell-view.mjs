@@ -8,9 +8,10 @@
 // values, the laminate tables, the ply editor and the through-thickness sketch; saves and opens sessions
 // (workspace-shell-session.mjs) and the document (documentText). A shell with large deflection has rows for its path and
 // imperfection here; its run can be stopped or cancelled, and its record is drawn by workspace-shell-path-view.mjs.
-import {warningsHtml,warningLines,chosenLanguage} from './workspace-warnings.mjs';
+import {acceptanceKeeper} from './workspace-accepted.mjs';
+import {earlierRunHtml,warningsHtml,warningLines,chosenLanguage} from './workspace-warnings.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
-import {W,words,PLATE,SHELL,PATH,isShell,pathFields,setPath,setImperfection,toPath,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SURFACES,EXAMPLES_URL,UNITS,entryOf,kindOf,kindWords,
+import {W,words,PLATE,SHELL,PATH,isShell,pathFields,setPath,setImperfection,toPath,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SURFACES,EXAMPLES_URL,UNITS,PLANFORM_UNITS,entryOf,kindOf,kindWords,
  documentText,setPlanform,setCells,setQuantity,setPoissonRatio,setShearCorrection,setSurface,setSectionKind,setLayer,addLayer,
  removeLayer,moveLayer,setPlyMaterial,setMaterialAxis,setSupport,setMembraneSupport,setHeld,heldOf,setTraction,setPointForce,
  removePointForce,switchUnits,treeRows,fieldOfPath,fieldsOf,componentsOf,fieldModel,autoScale,facetFrame,probeText,
@@ -18,6 +19,7 @@ import {W,words,PLATE,SHELL,PATH,isShell,pathFields,setPath,setImperfection,toPa
 import {writeShellSession,readShellSession,sessionFileName,canonicalJson,recordBytes,MAX_BYTES} from './workspace-shell-session.mjs';
 import {pathWords,pathEstimateText,progressText,ending} from './workspace-shell-path.mjs';
 import {pathStart,pathHtml,bindPath} from './workspace-shell-path-view.mjs';
+import {unchangedForm,unchangedFields} from './workspace-form.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=250,OTHER_MS=2000,DEADLINE_MS=15*60*1000,PATH_DEADLINE_MS=17*60*1000;     // the server ends a path after 15 minutes itself
@@ -99,8 +101,9 @@ export function createShellView(ctx){
  const $=ctx.$;
  // numbers: each kept record's run number, counted from the document's opening (the page keeps the last 4)
  let numbers=[],runCount=0;
+ const keeper=acceptanceKeeper(),written=()=>keeper.written(doc);      // doc has plain values; written() is what leaves the page
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,component=null,scale=null,running=null,message='',
-  refusal=null,checked=null,selection='kind',probe='',picked=null,surface=null,opened={},undo=null,path=null,note='',shipped=null,other=null,looked=false,looking=0;
+  refusal=null,checked=null,selection='kind',probe='',picked=null,surface=null,opened={},undo=null,path=null,note='',shipped=null,other=null,looked=false,looking=0,failed=false;
  /** A shipped example, with what its page must say of it (`note`). */
  const openShipped=x=>{open(x.document,{asTitle:x.title});note=x.note?.[chosenLanguage()]??'';shipped=x.name;render();};
  /** Where the keyboard is among the page's own fields and buttons: a drawing replaces them all, also one that only an answer of the
@@ -120,16 +123,16 @@ export function createShellView(ctx){
  }
  async function check(){
   const asked=doc;refusal=null;                       // an answer about values the page no longer has is dropped
-  try{const answer=await ctx.request('/api/shell/check',{doc:asked});if(asked!==doc)return;checked=answer;if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code};}
+  try{const answer=await ctx.request('/api/shell/check',{doc:written()});if(asked!==doc)return;checked=answer;if(!answer.ok)refusal={detail:answer.detail,path:keeper.shownPath(answer.path),code:answer.code};}
   catch(e){if(asked!==doc)return;refusal={detail:e.message};}
   render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
-  entryOf(next);opened={};message='';undo=null;path=null;note='';shipped=null;checked=null;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;
-  field=null;component=null;scale=null;picked=null;visible=true;selection='kind';probe='';ctx.ui.page='Model';check();render();
+  entryOf(next);opened={};message='';undo=null;path=null;note='';shipped=null;checked=null;doc=keeper.open(JSON.parse(JSON.stringify(next)));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;failed=false;
+  field=null;component=null;scale=null;picked=null;visible=true;ctx.onShow?.();selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
-  try{doc=fn(doc);message=announce;undo=null;check();}
+  try{doc=keeper.taken(fn(doc));message=announce;undo=null;check();}
   catch(e){say(e.message,'error');keepTyped(render);}
  }
  /** A static shell's document becomes one with large deflection, in one step that Undo takes back whole. */
@@ -164,12 +167,12 @@ export function createShellView(ctx){
  async function run(){
   if(running)return say(W.running);
   if(refusal)return say(refusal.detail,'error');
-  const isPath=kindOf(doc)===PATH,mine=running={started:Date.now(),estimate:checked?.estimated_seconds??null,opened,doc,isPath,seconds:600};render();
+  const isPath=kindOf(doc)===PATH,mine=running={started:Date.now(),estimate:checked?.estimated_seconds??null,opened,doc,sent:written(),isPath,seconds:600};render();
   if(isPath)$('canvas').querySelector('[data-shell-progress]')?.focus?.();
   try{
-   const start=await ctx.request('/api/shell/run',{doc:mine.doc});
    const id=mine.id=start.run;let status;mine.seconds=start.path?.seconds??mine.seconds;
    if(mine.asked)await ask(mine,mine.asked);            // pressed before the server had named the run
+   const start=await ctx.request('/api/shell/run',{doc:mine.sent});
    for(;;){
     status=await ctx.get(`/api/shell/runs/${encodeURIComponent(id)}`);
     if(status.status!=='running')break;
@@ -179,16 +182,16 @@ export function createShellView(ctx){
    }
    if(mine.opened!==opened){if(isPath)say(pathWords(status.status==='cancelled'?'cancelled':'left_dropped'));return;}
    if(status.status==='cancelled'){say(pathWords('cancelled'));return;}
-   if(!['done','stopped'].includes(status.status)){if(mine.doc===doc&&status.error?.path)refusal={detail:status.error.detail,path:status.error.path,code:status.error.code};
+   if(!['done','stopped'].includes(status.status)){if(mine.doc===doc&&status.error?.path)refusal={detail:status.error.detail,path:keeper.shownPath(status.error.path),code:status.error.code};
     if(mine.doc===doc&&refusal)selection=fieldOfPath(doc,refusal.path).row;throw new Error(status.error?.detail||'The run failed.');}
    const record=await ctx.get(`/api/shell/runs/${encodeURIComponent(id)}/record`);
    if(mine.opened!==opened)return;
    records.push(record);numbers.push(++runCount);if(records.length>4){records.shift();numbers.shift();}
-   viewed=records.length-1;field=record.default_field;component=null;scale=null;picked=null;path=null;
+   failed=false;viewed=records.length-1;field=record.default_field;component=null;scale=null;picked=null;path=null;
    if(isPath){const end=ending(record),count=record.path.state_count;
     if(end.complete)say(pathWords('run_done',{n:runCount,count,time:shown(status.seconds)}));else say(pathWords('run_stopped',{n:runCount,count,label:end.label}),'error');return;}
    say(`Run ${runCount} complete: ${kindWords(record.kind)}, ${record.values.mesh.triangles} triangles in ${shown(status.seconds)} s.`);
-  }catch(e){if(mine.opened===opened)say(e.message,'error');if(!mine.id){running=null;await lookForOther();}}
+  }catch(e){if(mine.opened===opened){failed=true;say(e.message,'error');if(!mine.id){running=null;await lookForOther();}}}
   finally{const there=globalThis.document?.activeElement?.matches?.('[data-shell-progress]');running=null;render();if(there)($('canvas').querySelector('[data-shell-state]')??$('canvas').querySelector('[data-shell-run]'))?.focus();}
  }
  const showProgress=()=>{const el=$('canvas').querySelector('[data-shell-progress]');if(el&&running?.isPath)el.textContent=progressText({...running,now:Date.now()});};
@@ -203,12 +206,12 @@ export function createShellView(ctx){
  function press(what){if(!running?.isPath)return;ask(running,what);render();$('canvas').querySelector('[data-shell-progress]')?.focus?.();}
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
  function saveSession(){
-  try{const text=writeShellSession(doc,records),name=sessionFileName(title);download(text,name);say(words('saved',{file:name}));}
+  try{const text=writeShellSession(written(),records),name=sessionFileName(title);download(text,name);say(words('saved',{file:name}));}
   catch(e){say(e.message,'error');}
  }
  function saveDocument(){
   const name=`${String(title||'plate').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'plate'}.json`;
-  download(documentText(doc),name);say(words('saved',{file:name}));
+  download(documentText(written()),name);say(words('saved',{file:name}));
  }
  async function openFile(file,asSession){
   try{
@@ -227,8 +230,8 @@ export function createShellView(ctx){
  const refusedAt=(row,inputName)=>{if(!refusal)return '';const f=fieldOfPath(doc,refusal.path);
   return f.row===row&&(inputName===undefined||f.input===inputName)?`<p class="m3-refused shell-refused" role="alert" data-shell-refused="${esc(f.input)}">${esc(refusal.detail)}</p>`:'';};
  function unitsForm(){
-  const kinds=[['length_unit',W.length_unit,Object.keys(UNITS.length),doc.geometry.length_unit??'m'],['modulus','E, G',Object.keys(UNITS.modulus),null],
-   ['length',`${W.thickness}, ${W.radius}`,Object.keys(UNITS.length),null],['pressure',`${W.gauge_pressure}, ${W.traction}`,Object.keys(UNITS.pressure),null],
+  const kinds=[['length_unit',W.length_unit,[...new Set([...PLANFORM_UNITS,doc.geometry.length_unit??'m'])],doc.geometry.length_unit??'m'],['modulus','E, G',Object.keys(UNITS.modulus),null],
+   ['length',`${W.thickness}, ${W.radius}`,Object.keys(UNITS.length),null],['pressure',`${W.gauge_pressure}, ${W.traction}`,Object.keys(UNITS.traction),null],
    ['force',W.point_forces,Object.keys(UNITS.force),null],['angle',W.rotation,Object.keys(UNITS.angle),null],['temperature_gradient',W.temperature_gradient,Object.keys(UNITS.temperature_gradient),null]];
   if(SIDES.some(s=>Object.keys(heldOf(doc,s).values).length))for(const k of ['held_displacement','held_rotation'])kinds.push([k,W[k],Object.keys(UNITS[k]),null]);
   return `<form data-shell-units><fieldset><legend>Units</legend>${kinds.map(([k,label,list,v])=>`<label>${esc(label)} <select name="${k}" data-shell-unit="${k}" aria-label="${esc(label)} unit"><option value="">—</option>${list.map(u=>`<option value="${esc(u)}"${u===v?' selected':''}>${esc(u)}</option>`).join('')}</select></label>`).join('')}</fieldset></form>`;
@@ -253,9 +256,9 @@ export function createShellView(ctx){
    svg+=`<rect x="10" y="${y0.toFixed(1)}" width="${Wd}" height="${Math.max(1,hh).toFixed(1)}" fill="${i%2?'#e8eef8':'#f6eee2'}" stroke="#4b5563"/>`+
     `<line x1="${(85-30*Math.cos(a)).toFixed(1)}" y1="${(y0+hh/2+8*Math.sin(a)).toFixed(1)}" x2="${(85+30*Math.cos(a)).toFixed(1)}" y2="${(y0+hh/2-8*Math.sin(a)).toFixed(1)}" stroke="#7a2e1f"/>`+
     `<text x="${Wd+16}" y="${(y0+hh/2+4).toFixed(1)}" font-size="11">${esc(`${i+1}: ${l.material}, ${l.rotation??'0 deg'}`)}</text>`;});
-  const record=viewed===null?null:records[viewed];
-  if(record&&record.kind===PLATE&&record.triangle.strain&&picked&&String(plyInterfaces(record.document))===String(z)){      // the plies that were run
-   const line=throughThickness(record,record.document,picked.triangle),m=Math.max(1e-300,...line.flatMap(p=>p.strain.map(Math.abs)));
+  const record=viewed===null?null:records[viewed],ran=record&&keeper.plainly(record.document);
+  if(record&&record.kind===PLATE&&record.triangle.strain&&picked&&String(plyInterfaces(ran))===String(z)){      // the plies that were run
+   const line=throughThickness(record,ran,picked.triangle),m=Math.max(1e-300,...line.flatMap(p=>p.strain.map(Math.abs)));
    const x=v=>250+60*v/m,y=zz=>top+H*(1-(zz-z[0])/h);
    for(const [c,colour] of [[0,'#0969da'],[1,'#1a7f37'],[2,'#d1242f']])svg+=`<polyline fill="none" stroke="${colour}" points="${line.map(p=>`${x(p.strain[c]).toFixed(1)},${y(p.z).toFixed(1)}`).join(' ')}"/>`;
    svg+=`<line x1="250" y1="${top}" x2="250" y2="${top+H}" stroke="#9ca3af"/></svg><p class="note" data-shell-strain-line>${esc(words('strain_line',{t:picked.triangle}))}: `+
@@ -314,12 +317,12 @@ export function createShellView(ctx){
  }
  const followHtml=()=>`<p class="note">${esc(W.to_path_note)}</p><button type="button" data-shell-follow>${esc(W.to_path)}</button>`;
  /** The warnings of the path shown, while the document still has the values of its run: they stand at their rows too. */
- const current=()=>{const r=viewed===null?null:records[viewed];return r&&canonicalJson(r.document)===canonicalJson(doc)?r:null;};
+ const current=()=>{const r=viewed===null?null:records[viewed];return r&&canonicalJson(keeper.plainly(r.document))===canonicalJson(doc)?r:null;};
  const warningsOf=()=>{const r=current();return r?.kind===PATH?r.warnings??[]:[];};
  const rowOf=w=>fieldOfPath(doc,w.path).row;
  const estimateNow=()=>!checked?.ok?'':checked.path?pathEstimateText(checked.path,doc,{kept:records.reduce((s,r)=>s+recordBytes(r),0),limit:MAX_BYTES}):estimateText(checked.estimated_seconds,checked.triangles);
  function bindSettings(host){
-  const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();fn(f,new FormData(f));});
+  const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();if(!unchangedForm(f))fn(f,new FormData(f));});
   on('[data-shell-planform]',(f,d)=>edit(x=>setPlanform(x,{xmin:d.get('xmin'),xmax:d.get('xmax'),ymin:d.get('ymin'),ymax:d.get('ymax')})));
   on('[data-shell-cells]',(f,d)=>edit(x=>setCells(x,d.get('nx'),d.get('ny'))));
   on('[data-shell-surface]',(f,d)=>edit(x=>setSurface(x,d.get('type'),d.get('radius'))));
@@ -349,7 +352,7 @@ export function createShellView(ctx){
   const row=i=>host.querySelector(`[data-shell-ply="${i}"]`);
   const focusAfter=(attr,i)=>{requestAnimationFrame(()=>document.querySelector(`[${attr}="${i}"]`)?.focus());};
   host.querySelectorAll('[data-shell-ply-apply]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyApply),r=row(i);
-   edit(x=>setLayer(x,i,{material:r.querySelector('[name=material]').value,thickness:r.querySelector('[name=thickness]').value,rotation:r.querySelector('[name=rotation]').value}));});
+   if(!unchangedFields(r))edit(x=>setLayer(x,i,{material:r.querySelector('[name=material]').value,thickness:r.querySelector('[name=thickness]').value,rotation:r.querySelector('[name=rotation]').value}));});
   host.querySelectorAll('[data-shell-ply-up]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyUp);edit(x=>moveLayer(x,i,-1),words('ply_moved',{from:i+1,to:i}));focusAfter('data-shell-ply-up',Math.max(0,i-1));});
   host.querySelectorAll('[data-shell-ply-down]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyDown);edit(x=>moveLayer(x,i,1),words('ply_moved',{from:i+1,to:i+2}));focusAfter('data-shell-ply-down',i+1);});
   host.querySelectorAll('[data-shell-ply-add]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyAdd);edit(x=>addLayer(x,i),words('ply_added',{n:i+2}));focusAfter('data-shell-ply-add',i+1);});
@@ -392,13 +395,14 @@ export function createShellView(ctx){
   if(other&&!running)html+=`<p class="note shell-note" data-shell-other><span data-shell-other-words>${esc(otherText())}</span> <button type="button" data-shell-cancel-other>${esc(pathWords('cancel_other'))}</button></p>`;
   if(note)html+=`<p class="note shell-note" data-shell-example-note>${esc(note)}</p>`;
   if(record){
-   if(!sameCase(record.document,doc))html+=told('data-shell-stale','stale',{n:numbers[viewed]});
+   if(!sameCase(keeper.plainly(record.document),doc))html+=told('data-shell-stale','stale',{n:numbers[viewed]});
   }
   if(record?.kind===PATH)html+=pathHtml(record,path??=pathStart(record));
   else if(record){
    const specs=fieldsOf(record);if(!field||!specs.some(f=>f.name===field))field=record.default_field;
    const spec=specs.find(f=>f.name===field),comps=componentsOf(spec);if(!component||!comps.includes(component))component=comps[0];
    if(scale===null)scale=autoScale(record);
+   if(failed)html+=earlierRunHtml(numbers[viewed]);
    html+=warningsHtml(record.warnings);
    if(record.kind===SHELL&&kindOf(doc)===SHELL&&(record.warnings??[]).some(w=>['W-SMALL-STRAIN','W-DEFLECTION-LARGE'].includes(w.code)))html+=`<div class="shell-follow">${followHtml()}</div>`;
    html+=`<div class="mag-menus shell-menus"><label>${esc(W.field)} <select data-shell-field>${specs.map(f=>`<option value="${f.name}"${f.name===field?' selected':''}>${esc(f.title)} (${esc(f.unit)})</option>`).join('')}</select></label>`+
@@ -464,10 +468,10 @@ export function createShellView(ctx){
   kind:'plates-shells',active:()=>visible,
   async openExample(index=0){openShipped((await loadExamples())[index]);},
   open,
-  show(){visible=true;looked=false;ctx.ui.page='Model';ctx.render();},
+  show(){visible=true;ctx.onShow?.();looked=false;ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;surface?.dispose();surface=null;},
   renderPage,run,
-  document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,
-  sessionText:()=>writeShellSession(doc,records),documentText:()=>documentText(doc),
+  document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,
+  sessionText:()=>writeShellSession(written(),records),documentText:()=>documentText(written()),
  };
 }
