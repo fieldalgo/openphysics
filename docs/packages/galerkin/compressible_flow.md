@@ -142,6 +142,7 @@ keyword only.
 | `boundary_impulse_per_depth`, `boundary_tags` | N s/m, — | (B, 2) the momentum passed out through each tag over the run (on a slip wall, the time integral of the pressure force on it) |
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | as above |
 | `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages`, `outflow_backflow_edge_stages` | — | boundary misuse counts (Boundary conditions); 0 in a correct use |
+| `misuse_edge_stages_by_tag` | — | the same four counts per boundary tag, {count name: {tag: edge-stages}}; tags with none are left out |
 
 Arrays are read-only.
 
