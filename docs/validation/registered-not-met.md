@@ -2039,6 +2039,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D transient eddy currents (`em.transient_eddy3d`): not established: "J2 the conductor's terminals swapped"
 
+### [fit.md](../packages/simcase/fit.md)
+
+- **Item** ([Validation](../packages/simcase/fit.md#validation)): Gate: F16; Check: y = a + b x, a ≥ 0 near its bound (truth 0.02), σ = 0.05, 200 draws; Threshold: b covered in at least 92 %; at the bound exactly when active; the reaches flag where it applies; Measured: **91.5 % (183 of 200), registered, not met**: a at its bound in 57 draws, where b covered 47 (the conditional interval is narrow); the bound and flag rules hold in every draw (126 flagged)
+  - **Cause:** "with a at its bound b's interval is conditional on a = 0 and too narrow: it covered 47 of 57 such draws, the other draws 136 of 143."
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "b covered in at least 92 %"
+
 ### [fsi2d.md](../packages/simcase/fsi2d.md)
 
 - **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): Case: K2: FSI1 (Turek, Hron, Razzaq, Wobker and Schäfer 2010, Table 2) on a document mesh of B1 size (2,096 triangles; the bar finer than B1's), the parabolic inflow given to the engine; Criterion: u_y(A) within 3 %, u_x(A) within 5 %, drag within 1.0 %, lift within 5 %; Measured: u_x −0.62 %, drag −0.08 %, lift −1.35 %; u_y +5.88 %, **registered, not met** (see below for the earlier −8.56 %)
