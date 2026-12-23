@@ -39,7 +39,7 @@ from scipy.sparse.linalg import splu
 from . import _electrostatics_p2 as _p2
 from ._navier_stokes_common import NavierStokes
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from ._rounding_floor import WARN_EXCESS, at_rounding, floor_excess, floored_ratio
+from ._rounding_floor import FACTOR, WARN_EXCESS, at_rounding, floor_excess, floored_ratio
 from ._conjugate_heat_common import (EDGE_POINTS, EDGE_WEIGHTS, exterior_mask, local_edges, per_triangle,
                                      prescribed_temperatures, source_values, supg_tau, tag_edges)
 from .conjugate_heat import ConjugateHeatResult, region_submesh
@@ -252,6 +252,8 @@ def _diagonal(blocks):
 
 class _Coupled:
     """The residual and Jacobian of the coupled (u, p, T) system for a fraction ``s`` of gravity."""
+
+    tolerance = TOLERANCE      # the normalized residual Newton stops at; the rounding floor is relative to it
 
     def __init__(self, mesh, fluid_regions, rho, mu, beta, k, rho_c, t_ref, g, prescribed_velocity, traction,
                  prescribed_temperature, heat_source_density, inward_heat_flux, convection, stabilization,
@@ -662,19 +664,28 @@ class _Coupled:
         # the scales never fall below the rows' own rounding at the absolute level, where T (in K) is stored
         # (galerkin._rounding_floor): the heat rows' terms with |T|, the buoyancy with |T| + |T_ref|; continuity
         # rows are bounded by their own scale |B| |u|
-        absolute_t = (abs(A_T) @ np.abs(temperature) + np.abs(rhs) + np.abs(held))[self.free_t]
+        absolute_t = abs(A_T) @ np.abs(temperature) + np.abs(rhs) + np.abs(held)
+        if term is not None:                               # a time step's history at its absolute level
+            absolute_t = absolute_t + self.heat_time_absolute(term)
+        absolute_t = absolute_t[self.free_t]
         absolute_b = abs(df_b) @ (np.abs(temperature) + abs(self.t_ref))
-        absolute_u = [absolute_b[self.velocity_slice(part)][part.free_u] for part in self.parts]
+        # with a velocity scale (a time step's hook), the momentum and continuity rows' sizes at it join them
+        least = [self.velocity_floor(part) for part in self.parts]
+        absolute_u = [np.append(absolute_b[self.velocity_slice(part)][part.free_u], m) if m else
+                      absolute_b[self.velocity_slice(part)][part.free_u] for part, (m, _c) in zip(self.parts, least)]
+        absolute_p = [np.append(np.abs(f[3]), c) if c else np.abs(f[3]) for f, (_m, c) in zip(flows, least)]
+        # below FACTOR eps the floor would exceed the terms themselves: a smaller tolerance floors at them
+        tolerance = max(self.tolerance, FACTOR * float(np.finfo(float).eps))
         groups = []
-        for f, a_u in zip(flows, absolute_u):
-            groups += [(f[0], f[1], a_u), (f[2], f[3], np.abs(f[3]))]
+        for f, a_u, a_p in zip(flows, absolute_u, absolute_p):
+            groups += [(f[0], f[1], a_u), (f[2], f[3], a_p)]
         groups.append((r_t[self.free_t], s_t[self.free_t], absolute_t))
-        norm = max(floored_ratio(r, sc, a, TOLERANCE) for r, sc, a in groups)
+        norm = max(floored_ratio(r, sc, a, tolerance) for r, sc, a in groups)
         self.at_rounding = all(at_rounding(r, a) for r, _sc, a in groups)
+        # measured at the default tolerance whatever the run's: the resolution rounding allows does not depend on it
         self.heat_floor_excess = floor_excess(s_t[self.free_t], absolute_t, TOLERANCE)
-        self.part_norms = [max(floored_ratio(f[0], f[1], a_u, TOLERANCE), floored_ratio(f[2], f[3], np.abs(f[3]),
-                                                                                      TOLERANCE))
-                           for f, a_u in zip(flows, absolute_u)]
+        self.part_norms = [max(floored_ratio(f[0], f[1], a_u, tolerance), floored_ratio(f[2], f[3], a_p, tolerance))
+                           for f, a_u, a_p in zip(flows, absolute_u, absolute_p)]
         vector = np.concatenate([f[0] for f in flows] + [f[2] for f in flows] + [r_t[self.free_t]])
         if not jacobian:
             return norm, vector
@@ -705,6 +716,14 @@ class _Coupled:
     def heat_time_term(self, anchor):
         """``heat_parts``'s time_term, or None."""
         return None
+
+    def heat_time_absolute(self, term):
+        """The time term's size at the absolute temperature level on every heat row, for the rounding floor."""
+        return 0.0
+
+    def velocity_floor(self, part):
+        """(momentum, continuity) row sizes at an absolute velocity scale, for the rounding floor: none here."""
+        return 0.0, 0.0
 
     def update(self, u, pressure, multiplier, temperature, step):
         fu, ft = self.free_u, self.free_t
