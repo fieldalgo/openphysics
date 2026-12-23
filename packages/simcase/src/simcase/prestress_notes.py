@@ -27,20 +27,27 @@ def warn(doc, name, key, code, message) -> None:
 
 def warn_released(doc, name, static_key, key, released) -> None:
     """Warn of ``released``, {boundary: words for the components} that the supports ``static_key`` of the static solve
-    hold and the supports ``key`` do not; nothing for an empty one."""
+    hold and the supports ``key`` do not; nothing for an empty one. Each is a key of the entry or a list of keys."""
+    static_key, key = ([k] if isinstance(k, str) else list(k) for k in (static_key, key))
     listed = "; ".join(f"{boundary}: {', '.join(words)}" for boundary, words in released.items() if words)
     if listed:
-        warn(doc, name, static_key, SUPPORT_RELEASED, (
-            f"{static_key} holds {listed} and {key} does not: the reaction of the static solution there is taken to "
+        warn(doc, name, static_key[0], SUPPORT_RELEASED, (
+            f"{' and '.join(static_key)} {'hold' if len(static_key) > 1 else 'holds'} {listed} and {' and '.join(key)} "
+            f"{'do' if len(key) > 1 else 'does'} not: the reaction of the static solution there is taken to "
             "stay on as a constant load when that hold is released; without such a load the prestress would change and "
             "this result does not apply"))
 
 
 def warn_unstable(doc, name, static_key, count) -> None:
-    """Warn that the static state has ``count`` unstable modes on the supports ``static_key``; nothing for 0."""
+    """Warn that the static state has ``count`` unstable modes on the supports ``static_key``, a key of the entry or a
+    list of keys; nothing for 0."""
+    keys = [static_key] if isinstance(static_key, str) else list(static_key)
     if count:
-        warn(doc, name, static_key, UNSTABLE, (
-            f"the static loads buckle the body on {static_key} alone, with {count} unstable mode{'s' * (count > 1)}: the "
+        given = " and ".join(keys)
+        advice = (f"mechanics.buckling3d with {given} as its supports gives the buckling load" if len(keys) == 1
+                  and keys[0] != "prestress_displacement" else "mechanics.buckling3d takes no supports by component, so "
+                  "raise the loads in steps to find where this begins")
+        warn(doc, name, keys[0], UNSTABLE, (
+            f"the static loads buckle the body on {given} alone, with {count} unstable mode{'s' * (count > 1)}: the "
             "static state is not one that it can keep, so this result belongs to no real one. Lower the "
-            f"loads, or give in {static_key} everything that holds the body while it is loaded; mechanics.buckling3d "
-            f"with {static_key} as its supports gives the buckling load"))
+            f"loads, or give in {given} everything that holds the body while it is loaded; {advice}"))
