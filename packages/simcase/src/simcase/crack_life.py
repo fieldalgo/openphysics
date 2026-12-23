@@ -249,6 +249,7 @@ class CrackGrowth:
     life_from_largest: object
     life_from_half: object
     seconds: float
+    warnings = ()
 
     @property
     def interval_estimate(self) -> float:
