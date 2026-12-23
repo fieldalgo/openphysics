@@ -9,7 +9,9 @@ and solid regions, the fluid–solid wall ``interface``), with a transient study
 spaced instants. It is solved by ``galerkin.transient_buoyant_flow.solve_transient_buoyant_flow`` (Taylor–Hood
 P2/P1, P2 temperature, backward Euler in the first step and BDF2 after) from rest, with ``initial_temperature``
 (a temperature, the affine object of ``thermal.transient2d`` or one value per region). ``prescribed_temperature``
-per boundary and ``heat_source_density`` may be one value per study time, linear in time between instants.
+per boundary and ``heat_source_density`` may be one value per study time, linear in time between instants. A solid
+stores heat: its material gives ``volumetric_heat_capacity``, or ``specific_heat_capacity`` with its
+``mass_density``, as a fluid's does; a solid named in ``quasi_static_solids`` stores none (heat capacity 0).
 
 The run is solved in chunks that end at the output instants (``results.output_times``, default the first and the
 last), each continuing BDF2 from the one before (``initial=``): fields are kept at those instants only, series at
@@ -95,6 +97,8 @@ def transient_slots():
             q("initial_temperature.reference_temperature", "reference_temperature"),
             q("initial_temperature.temperature_gradient", "temperature_gradient", ("SL", "TA")),
             q("initial_temperature.*", "initial_temperature"),
+            {"pattern": f"{p}.{steady.QUASI_STATIC_KEY}", "kind": "structural", "forms": ["LIST"]},
+            {"pattern": f"{p}.{steady.QUASI_STATIC_KEY}[]", "kind": "string"},
             {"pattern": "results.output_times", "kind": "quantity", "quantity": "time", "forms": ["TA"],
              "physics_kind": TYPE},
             {"pattern": "results.probes", "kind": "structural", "forms": ["OBJECT"], "physics_kind": TYPE},
@@ -759,8 +763,8 @@ class TransientBuoyantRunResult:
                                     f"fluid enters through {tag!r} at {at}, and {tag!r} has no prescribed_temperature: "
                                     "the temperature of the entering fluid there is what the outflow condition (zero "
                                     "conductive flux) gives, not reference_temperature nor a value you chose"))
-        notes += steady.material_notes(self.doc, self.prepared.steady, "a solid here (conduction only, quasi-static: "
-                                                                        "it stores no heat)")
+        notes += steady.material_notes(self.doc, self.prepared.steady, "a solid here (conduction and stored heat)",
+                                       read=True)
         self.warnings = notes
         self.doc.diagnostics.extend(notes)
 
