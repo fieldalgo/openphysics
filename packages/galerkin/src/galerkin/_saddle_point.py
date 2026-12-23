@@ -18,6 +18,10 @@ from scipy.sparse.linalg import splu
 # accuracy: measured on closed and open cavities to 96 x 96 and boxes to 8^3, the fill is least and flat from 2^-2 to
 # 2^-4 (at 2^-6 four times as much on 64 x 64).
 _PRESSURE_SCALE = 2.0 ** -3
+#: a solve is refused when its velocity is estimated to be further off than this, relative to the largest speed
+_VELOCITY_ERROR = 1e-4
+#: a flow without prescribed motion and below this many eps of the speed its loads round at is at rest
+_REST = 100.0
 
 _TOLERANCE = 1e-10
 _TINY = np.finfo(float).tiny
@@ -31,7 +35,7 @@ def unresolved(system, x, b, velocities, pressures):
     viscosity over length the momentum terms are large and a velocity that does not conserve mass passes. Each is
     therefore judged against its own terms. The velocity in the continuity scale is at least the momentum terms over
     the largest entry of their row of A, the size at which a velocity rounds, so a fluid at rest under a load passes.
-    In a very thin domain that term is large; there the scaled solve, not this test, keeps the velocity right.
+    In a very thin domain that term is large and the test is weak; ``Factored.solve`` also estimates the velocity's error.
     """
     if not np.all(np.isfinite(x)):
         return "system"
@@ -56,6 +60,11 @@ def refusal(part):
     message = "Stokes solve failed the normalized residual tolerance"
     if part == "system":
         return message + " (singular or ill-conditioned)"
+    if part == "velocity":
+        return ("Stokes solve refused: rounding leaves the velocity uncertain by more than 1e-4 of the largest speed. The "
+                "system is too ill-conditioned for the direct solve, as with a channel much thinner than the rest of the "
+                "domain or viscosities more than about 1e13 apart: refine or thicken the thin part, treat it with a "
+                "lubrication model, or bring the viscosities closer")
     return (message + f" of the {part} equation: the system is too ill-conditioned for the direct solve, for example "
             "with elements of extreme shape or viscosities of extreme contrast")
 
@@ -129,21 +138,49 @@ class Factored:
         except RuntimeError as error:
             raise ValueError(refusal("system")) from error
 
-    def solve(self, momentum, continuity, refinement_steps=2, accept=True):
-        """The solution (velocity, pressure, multiplier of the mean pressure). Raises ValueError when ``accept`` is
-        set and the answer does not satisfy the system (``unresolved``)."""
+    def solve(self, momentum, continuity, refinement_steps=2, accept=True, held=None):
+        """The solution (velocity, pressure, multiplier of the mean pressure).
+
+        Unless ``accept`` is False, raises ValueError when the answer does not satisfy the system (``unresolved``) or
+        when its velocity is uncertain (``_uncertain``); ``held`` are the prescribed velocities."""
         b = np.concatenate([momentum, self.s * continuity, np.zeros(1 if self.gauge else 0)])
         x = self.lu.solve(b)
         for _ in range(refinement_steps):           # removes the round-off the fill-reducing ordering spreads
             x += self.lu.solve(b - self.system @ x)
         pressures, velocities = self.shape
         part = unresolved(self.system, x, b, velocities, pressures) if accept else None
+        if part is None and accept and self._uncertain(x, b, held):
+            part = "velocity"
         if part is not None:
             raise ValueError(refusal(part))
         end = velocities + pressures
         return x[:velocities], self.s * x[velocities:end], self.g * float(x[-1]) if self.gauge else 0.0
 
 
-def solve(A, B, mean, momentum, continuity, aspect=1.0, ordering=None, refinement_steps=2):
-    """``Factored(A, B, mean, aspect, ordering).solve(momentum, continuity)``."""
-    return Factored(A, B, mean, aspect, ordering).solve(momentum, continuity, refinement_steps)
+    def _uncertain(self, x, b, held):
+        """Whether the velocity of ``x`` may be off by more than ``_VELOCITY_ERROR`` of the largest speed.
+
+        Small residuals do not show it when the system is ill-conditioned. The correction that one more refinement
+        step would make does: measured on thin channels joined to a bulk and on viscosity contrasts to 1e18, it is
+        within a factor of about 3 of the error, from 1e-15 to 1. It is not added to the answer. A flow without
+        prescribed motion whose speed is at the rounding of its loads is at rest, and passes."""
+        n = self.shape[1]
+        if not n:
+            return False
+        error = float(np.max(np.abs(self.lu.solve(b - self.system @ x)[:n])))
+        moving = 0.0 if held is None or not len(held) else float(np.max(np.abs(held)))
+        speed = max(float(np.max(np.abs(x[:n]))), moving)
+        if error <= _VELOCITY_ERROR * speed:
+            return False
+        if moving:
+            return True
+        rows = abs(self.system[:n].tocsr())
+        largest = rows[:, :n].max(axis=1).toarray().ravel()
+        terms = rows @ np.abs(x) + np.abs(b[:n])
+        rounding = np.divide(terms, largest, out=np.zeros(n), where=largest > 0)
+        return not speed <= _REST * np.finfo(float).eps * float(np.max(rounding))
+
+
+def solve(A, B, mean, momentum, continuity, aspect=1.0, ordering=None, refinement_steps=2, held=None):
+    """``Factored(A, B, mean, aspect, ordering).solve(momentum, continuity, held=held)``."""
+    return Factored(A, B, mean, aspect, ordering).solve(momentum, continuity, refinement_steps, held=held)
