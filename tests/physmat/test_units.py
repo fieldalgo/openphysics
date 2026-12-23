@@ -928,9 +928,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # E-UNREAD, E-VALUE and W-DEGENERATE of semiconductor.steady2d: 84, 41 and 25 until then.
     # I-DEFAULT-AXES of the 3D solids (an orthotropic region without material axes): 84 until then.
     # W-STEP-UNBOUNDED of the moisture documents (no maximum time step): 85 until then.
-    assert len(codes) == 101
+    # W-FILTER-RADIUS of the topology kinds (a filter that reaches almost no neighbour): 86 until then.
+    assert len(codes) == 102
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 50
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 32
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 33
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
