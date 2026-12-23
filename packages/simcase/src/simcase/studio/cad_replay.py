@@ -670,12 +670,13 @@ def cache_dir():
 CACHE_BUDGET_ENV = "OPENPHYSICS_CAD_STEP_CACHE_BUDGET_S"
 
 
-#: Variables the worker reads for tests alone: the test's own limit on a request's samplings (replay.rs), the
+#: Variables the worker reads for tests alone: the test's own limit on a request's samplings (replay.rs), a switch
+#: that leaves no time for a second sampling (sample.rs), the
 #: number of kernel calls after which a defeature's removal stops as if out of time (defeature.rs), and the grouped
 #: contact route made to fail as a kernel failure would (plc.rs). Tests run the worker directly with them; the server
 #: never passes them on (``worker_env``).
-WORKER_TEST_ONLY_ENV = ("OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S", "OPENPHYSICS_CAD_DEFEATURE_TEST_CALLS",
-                        "OPENPHYSICS_CAD_FORCE_GROUP_FAILURE")
+WORKER_TEST_ONLY_ENV = ("OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S", "OPENPHYSICS_CAD_TEST_NO_SECOND_SAMPLING",
+                        "OPENPHYSICS_CAD_DEFEATURE_TEST_CALLS", "OPENPHYSICS_CAD_FORCE_GROUP_FAILURE")
 
 
 def worker_env(budget):
