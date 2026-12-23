@@ -91,6 +91,7 @@
   직사각형 또는 2d 구성 요소에서 정상·과도 다르시 유동과 준정적 Biot 압밀, 시간 표
 - [2D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture2d`)](../packages/simcase/mechanics_phase_field_fracture2d.md):
   `2d` 구성 요소 하나, AT1 또는 AT2, 인장–압축 분할, 기본값 없는 길이 척도와 Gc, 곧은 초기 균열, 하중 경로; 단계마다 손상·반력·에너지
+- [실험 단계: 부서질 때까지 당긴 적층판(`mechanics.laminate_damage2d`)](../packages/simcase/mechanics_laminate_damage2d.md)
 - [3D 골조(`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`)](../packages/simcase/frame3d.md):
   JSON으로 쓴 이름 붙은 절점·부재의 골조: 정적, 고유진동수, 선형 좌굴
 

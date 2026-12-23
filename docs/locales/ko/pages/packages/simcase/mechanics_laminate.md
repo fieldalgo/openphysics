@@ -100,6 +100,9 @@ r.failure.points, r.failure.path              # galerkin의 PlyFailure와 Progre
 | `W-STRENGTH-LOW` | 강도가 너무 낮아 단위가 틀렸을 가능성이 큼 |
 | `W-LAMINATE-ENGINE` | 그 밖의 엔진 경고, 그 문구 그대로. 예: 층의 탄성 계수보다 큰 강도 |
 
+`simcase run --strict`는 이 경고마다 종료 코드 3으로 멈추며, 결과는 저장됩니다. 받아들이려면 물리 항목의 `accept`에 코드와 까닭을
+적으십시오: `"accept": {"W-ULTIMATE-LOAD-MESH": "메시 셋을 비교함"}`.
+
 **최종 하중은 수렴한 값이 아닙니다.** 층 강성 저감에는 길이 척도가 없어 파손이 삼각형 한 줄에 몰리고, 메시를 나눌수록
 하중이 떨어집니다. 위 예제의 값은 다음과 같습니다.
 

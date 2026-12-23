@@ -64,7 +64,7 @@ engineering shear).
 | `layers` | the plies, bottom to top |
 | `shear_correction_factor` | k, default 5/6 |
 | `gauge_pressure`, `force` | as in the Mindlin plate: pressure on the top face (q = −p along +z) and point forces along +z |
-| `temperature_change` | K at the reference surface: a scalar or `callable(points) -> (Q,)` |
+| `temperature_change` | K at the reference surface: a scalar or `callable(points) -> (Q,)`. With a temperature every ply needs its `linear_expansion_coefficient`; give 0 for one that does not expand |
 | `temperature_gradient` | K/m through the thickness, dT/dz: a scalar or a callable |
 | `supports` | w and β, as in the Mindlin plate: `"clamped"`, `"simply_supported"`, `"simply_supported_soft"` |
 | `membrane_supports` | `{tag: "fixed" | "normal" | "tangential"}`: hold u, u · n or u · τ on those edges (tangents as for the hard simple support, the recorded circle's where `mesh.boundary_curves` has one) |
