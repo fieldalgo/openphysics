@@ -32,6 +32,7 @@ from scipy.sparse.linalg import splu
 
 from . import _electrostatics_common as common
 from ._conventions import to_kernel, to_public
+from ._potential_differences import edge_differences, flux, local_gradient
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import refuse_live_3d
 from .core.checks import readonly_copy
@@ -416,13 +417,15 @@ def _setup(mesh, relative_permittivity, open_boundary, image_layers, conductors,
     K = sp.csr_array((np.concatenate([v1, v2]).astype(dtype), (np.concatenate([r1, r2]), np.concatenate([c1, c2]))),
                      shape=(n, n))
     K.sum_duplicates()
+    volume = K                       # the two balls: rows that sum to zero, which the Robin rows do not
     K = (K + robin).tocsr()
     if not np.all(np.isfinite(K.data)):
         raise ValueError("assembled electrostatic stiffness exceeds floating-point range")
     if isinstance(conductors, Mapping) and INFINITY in conductors:
         raise ValueError(f"{INFINITY!r} names the charge at infinity; rename that conductor")
     shared = {"gradients": gradients, "volumes": volumes, "eps_r": eps_r, "eps_out": eps_out, "image": image,
-              "K": K, "robin": robin, "n": n, "factors": {}}
+              "K": K, "volume": volume, "robin": robin, "n": n, "factors": {},
+              "image_field": (image_tets, image_gradients, epsilon_0 * eps_out * image_volumes)}
     if plane is not None:
         plane_faces, _ = _boundary_faces(mesh, plane)
         shared["plane_condition"] = plane_condition
@@ -493,21 +496,32 @@ def _solve(mesh, shared, conductors, ground, density):
     fixed = np.array(sorted(prescribed), dtype=int)
     values = np.array([prescribed[node] for node in fixed.tolist()], dtype=K.dtype)
     potential = _symmetric_solve(K, load.astype(K.dtype), fixed, values, shared["factors"])
-    residual = K @ potential - load
+    # One correction with the same factor, and the volume's K V from potential differences (_potential_differences).
+    volume, robin = shared["volume"], shared["robin"]
+    differences = edge_differences(volume, potential)
+    correction = _symmetric_solve(K, load - flux(volume, differences) - robin @ potential, fixed,
+                                  np.zeros_like(values), shared["factors"])
+    if np.any(potential[fixed] != values):
+        raise ValueError("electrostatic solve moved a prescribed potential")
+    parts = (potential, correction)
+    differences = differences + edge_differences(volume, correction)
+    potential = potential + correction
+    residual = flux(volume, differences) + robin @ potential - load
     free = np.setdiff1d(np.arange(n), fixed)
-    scale = max(np.max(abs(K) @ abs(potential) + abs(load)), np.finfo(float).tiny)
+    # the size of the flux itself: smaller than |K| |V|, which grows with the permittivity whatever the flux
+    scale = max(np.max(flux(abs(volume), abs(differences)) + abs(robin) @ abs(potential) + abs(load)),
+                np.finfo(float).tiny)
     if not np.all(np.isfinite(potential)) or not np.all(np.isfinite(residual)):
         raise ValueError("nonfinite electrostatic solution or residual")
     if len(free) and np.max(abs(residual[free])) > 1e-10 * scale:
         raise ValueError("electrostatic solve failed the normalized free residual tolerance")
     reaction = np.zeros(n, dtype=residual.dtype)
     reaction[fixed] = residual[fixed]
-    infinity = -np.sum(shared["robin"] @ potential)
+    infinity = -np.sum(robin @ potential)
     balance = max(np.sum(abs(reaction)) + np.sum(abs(load)) + abs(infinity), np.finfo(float).tiny)
     if abs(np.sum(reaction) + np.sum(load) + infinity) > 1e-10 * balance:
         raise ValueError("electrostatic solve failed the charge balance with infinity")
-    local = potential[mesh.tets]
-    electric = -np.einsum("ti,tij->tj", local, shared["gradients"])
+    electric = -local_gradient(shared["gradients"], mesh.tets, parts)
     displacement = (epsilon_0 * shared["eps_r"])[:, None] * electric
     energy = 0.5 * (potential @ (residual + load))
     charge = {name: _number(np.sum(reaction[nodes])) for name, (nodes, _) in sets.items()}
@@ -515,7 +529,7 @@ def _solve(mesh, shared, conductors, ground, density):
     conductor_nodes = {name: readonly_copy(nodes) for name, nodes in reported.items()}
     return {"potential": potential, "electric": electric, "displacement": displacement, "energy": _number(energy),
             "load": load, "reaction": reaction, "residual": residual, "conductor_nodes": conductor_nodes,
-            "charge": charge, "total": _number(np.sum(load))}
+            "charge": charge, "total": _number(np.sum(load)), "parts": parts}
 
 
 def _refuse_text(*pairs):
@@ -569,7 +583,7 @@ def capacitance_matrix_3d_open(mesh: Mesh3D, *, relative_permittivity, conductor
     conductors: ``{name: node ids}`` in matrix order; ground: optional node ids at 0 V; infinity is at 0 V
     in every column. Column j is the solve with conductor j at 1 V and every other conductor and the ground
     at 0 V; entry (i, j) is the charge on conductor i. One stiffness and one factor serve every column. The
-    energy route ``V_i^T K V_j`` (K including the exterior) must agree with the charge route to 1e-10 of
+    energy ``int E_i . D_j`` of the element fields, with the exterior's, must agree with the charge route to 1e-10 of
     the largest entry (ValueError otherwise); the charge matrix is then symmetrised and returned.
     open_boundary, relative_permittivity, image_layers, plane, plane_condition: as for
     solve_electrostatics_3d_open (a grounded plane is at 0 V in every column).
@@ -590,8 +604,13 @@ def capacitance_matrix_3d_open(mesh: Mesh3D, *, relative_permittivity, conductor
     for excited in names:
         spec = {name: (nodes, 1.0 if name == excited else 0.0) for name, nodes in conductors.items()}
         results.append(_solve(mesh, shared, spec, ground, density))
-    potentials = np.stack([r["potential"] for r in results], axis=1)
-    energy = potentials.T @ (shared["K"] @ potentials)
+    # The energy route integrates the element fields of the two balls and the Robin term on the sphere: it reads
+    # neither the stiffness nor the reactions.
+    image_tets, image_gradients, weights = shared["image_field"]
+    beyond = [local_gradient(image_gradients, image_tets, r["parts"]) for r in results]
+    energy = np.array([[shared["volumes"] @ np.einsum("tj,tj->t", a["electric"], b["displacement"])
+                        + weights @ np.einsum("tj,tj->t", e, f) + a["potential"] @ (shared["robin"] @ b["potential"])
+                        for b, f in zip(results, beyond)] for a, e in zip(results, beyond)])
     charge = np.array([[r["charge"][name] for r in results] for name in names])
     scale = max(np.max(np.abs(charge)), np.finfo(float).tiny)
     if np.max(np.abs(energy - charge)) > common.ROUTE_TOLERANCE * scale:
