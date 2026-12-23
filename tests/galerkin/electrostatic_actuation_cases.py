@@ -1,6 +1,9 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Models of the electrostatic actuation tests (galerkin.electrostatic_actuation), lengths in metres."""
+import warnings
+from functools import lru_cache
+
 import numpy as np
 
 from galerkin import Mesh
@@ -94,3 +97,26 @@ def beside(first, second, gap=1.0):
     mesh = Mesh(np.concatenate([a.nodes, np.asarray(b.nodes) + [shift, 0.0]]), np.concatenate([a.triangles, b.triangles + n]),
                 {k: np.unique(v) for k, v in edges.items()}, edges, np.concatenate([a.regions, b.regions]), a.region_names)
     return mesh, {**ca, "ground": mesh.boundary["ground"]}
+
+
+def uneven_layer(scale=1.0):
+    """A layer as thick as its gap (1 mm) on a mesh whose inner nodes are moved at random: single elements give way at 0.822 of
+    the voltage maximum, the solid at 0.871."""
+    m, conditions = column(1e-3, 1e-3, width=2e-3, n=6, scale=scale)
+    x = np.asarray(m.nodes)/(1e-3*scale)
+    move = np.random.default_rng(1).uniform(-0.05, 0.05, x.shape)*[2, 1]
+    move[(x[:, 0] < 1e-6) | (x[:, 0] > 2 - 1e-6)] = 0.0
+    move[(np.abs(x[:, 1]) < 1e-6) | (np.abs(x[:, 1]) > 1 - 1e-6), 1] = 0.0
+    return Mesh((x + move)*1e-3*scale, m.triangles, m.boundary, m.boundary_edges, m.regions, m.region_names), conditions
+
+
+@lru_cache(maxsize=None)
+def shared_path(model, *arguments, youngs_modulus=1e6, poisson_ratio=0.3, maximum_travel, options=()):
+    """(curve of ``model(*arguments)``, its warnings as text), computed once for all the tests that look at it."""
+    from galerkin.electrostatic_actuation import electrostatic_actuation_path_2d
+    m, conditions = model(*arguments)
+    with warnings.catch_warnings(record=True) as raised:
+        warnings.simplefilter("always")
+        path = electrostatic_actuation_path_2d(m, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                                               maximum_travel=maximum_travel, **conditions, **dict(options))
+    return path, tuple(str(w.message) for w in raised if issubclass(w.category, RuntimeWarning))
