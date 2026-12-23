@@ -204,6 +204,7 @@
     {"module": "galerkin.contact3d", "class": "FrictionalContactSurface3DResult", "reason": "returned in FrictionalContactStep3DResult.contact"},
     {"module": "galerkin.core_loss", "class": "CoreLossResult", "reason": "returned by sinusoidal_core_loss and waveform_core_loss"},
     {"module": "galerkin.elastohydrodynamic", "class": "LineContactResult", "reason": "returned by solve_line_contact"},
+    {"module": "galerkin.elastohydrodynamic", "class": "PointContactResult", "reason": "returned by solve_point_contact"},
     {"module": "galerkin.thin_film", "class": "LiquidFilmResult", "reason": "returned by solve_liquid_film"},
     {"module": "galerkin.thin_film", "class": "TransientLiquidFilmResult", "reason": "returned by solve_transient_liquid_film"},
     {"module": "galerkin.thin_film", "class": "GasFilmResult", "reason": "returned by solve_gas_film"},

@@ -134,7 +134,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Darcy flow in porous media | 2D | steady, transient | linear | `porous_flow` | `flow.darcy2d`, `flow.darcy_transient2d` | yes | [page](packages/simcase/porous2d.md#validation) |
 | Variably saturated flow in soils (Richards equation) | 2D | steady, transient | nonlinear | `richards` | `flow.richards2d` | no | [page](packages/galerkin/richards.md#validation) |
 | Thin-film flow (Reynolds): bearings, gas films, squeeze films | 2D | steady, transient, frequency | linear; nonlinear | `thin_film` | `flow.thin_film2d` | no | [page](packages/galerkin/thin_film.md#validation) |
-| Elastohydrodynamic lubrication: the line contact | 2D | steady | nonlinear | `elastohydrodynamic` | Python only | no | [page](packages/galerkin/elastohydrodynamic.md#validation) |
+| Elastohydrodynamic lubrication: line and point contacts | 2D, 3D | steady | nonlinear | `elastohydrodynamic` | Python only | no | [page](packages/galerkin/elastohydrodynamic.md#validation) |
 | Fluid-structure interaction | 2D | steady | nonlinear | `fsi` | `fsi.steady2d`, `fsi.transient2d` | no | [page](packages/galerkin/fsi.md#validation) |
 | Fluid-structure interaction | 3D | steady | nonlinear | `fsi3d` | Python only | no | [page](packages/galerkin/fsi3d.md#validation) |
 | Compressible inviscid flow (Euler equations) | 2D | transient | nonlinear | `compressible_flow` | `flow.compressible2d` | no | [page](packages/galerkin/compressible_flow.md#validation) |

@@ -2205,6 +2205,13 @@ def _line_contact():
         poisson_ratio=(0.3, 0.3), inlet_length=0.005, node_count=100)
 
 
+def _point_contact():
+    from galerkin.elastohydrodynamic import solve_point_contact
+    return solve_point_contact, dict(
+        reduced_radius=(0.01, 0.01), force=10.0, wall_velocity=(1.0, 1.0), dynamic_viscosity=0.04, youngs_modulus=(2e11, 2e11),
+        poisson_ratio=(0.3, 0.3), inlet_length=0.001, node_count=33)
+
+
 def _barus_viscosity():
     from galerkin.elastohydrodynamic import BarusViscosity
     return BarusViscosity, dict(dynamic_viscosity=0.04, pressure_viscosity_coefficient=2e-8)
@@ -3175,6 +3182,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.thin_film:film_resultant": _film_resultant,
                 # elastohydrodynamic line contact (2026-12-23)
                 "galerkin.elastohydrodynamic:solve_line_contact": _line_contact,
+                "galerkin.elastohydrodynamic:solve_point_contact": _point_contact,
                 "galerkin.elastohydrodynamic:BarusViscosity": _barus_viscosity,
                 "galerkin.elastohydrodynamic:RoelandsViscosity": _roelands_viscosity,
                 # 2D electrochemistry (2026-12-22)

@@ -63,6 +63,7 @@ references and fixed thresholds.
 | 2D variably saturated flow (Richards equation), per metre of depth: transient (backward Euler, mixed form) and steady pressure head on P1 triangles, van Genuchten–Mualem and Gardner soils per region, prescribed heads, fluxes, free drainage, seepage faces, the mass balance | `galerkin.richards.solve_richards`, `solve_steady_richards` | [Contract and validation](richards.md) | — |
 | Thin films by the Reynolds equation: liquid bearings with mass-conserving (JFO) or Swift–Stieber cavitation, steady and transient; gas films with slip; harmonic squeeze films (stiffness and damping of MEMS plates); warnings where the thin-film assumption fails | `galerkin.thin_film.solve_liquid_film`, `solve_transient_liquid_film`, `solve_gas_film`, `solve_squeeze_film` | [Contract and validation](thin_film.md) | — |
 | Elastohydrodynamic lubrication of a line contact, per metre of depth: film, pressure with its spike, outlet and friction between two elastic cylinders under a prescribed load; Barus or Roelands viscosity, Dowson–Higginson density; steady, isothermal, smooth surfaces | `galerkin.elastohydrodynamic.solve_line_contact` | [Contract and validation](elastohydrodynamic.md) | — |
+| Elastohydrodynamic lubrication of a circular or elliptic point contact: film, pressure and friction between two elastic bodies under a prescribed force; the same oils; steady, isothermal, smooth surfaces | `galerkin.elastohydrodynamic.solve_point_contact` | [Contract and validation](elastohydrodynamic_point.md) | — |
 | 2D quasi-static poroelasticity (Biot), plane strain: Taylor–Hood P2/P1, fully coupled BE or BDF2 steps, reactions, effective and total stress, fluid and force balances; Terzaghi, Mandel–Cryer and the undrained limit | `galerkin.poroelasticity.solve_poroelasticity` | [Contract and validation](poroelasticity.md) | — |
 | 2D planar time-harmonic eddy currents (magnetoquasistatic `A_z`, per metre of depth): the series impedance matrix `Z' = R' - i omega L'` of long conductors at each frequency (skin and proximity effects), conductor current density, loss and energy; flux walls or a return conductor; an optional uniform applied field | `galerkin.eddy_current.impedance_matrix`, `solve_eddy_current` | [Contract and validation](eddy_current.md) | — |
 | 3D linear magnetostatics on lowest-order Nédélec tetrahedra (internal module until its public SI surface lands): tree–cotree gauge, flux and magnetic walls, region `mu_r`, divergence-free sources from DC conduction (terminals or a loop cut) or `curl(Pi T)`, and the inductance matrix in H by the linkage and energy routes | `galerkin.magnetostatics3d.solve_magnetostatics_3d`, `inductance_matrix_3d` | [Contract and validation](magnetostatics_3d.md) | — |
@@ -272,7 +273,7 @@ src/galerkin/
   property_laws.py # temperature laws of a material property (Sutherland, a general callback, a temperature table)
   porous_flow.py # 2D steady and transient Darcy flow (P1, P2)
   thin_film.py  # Thin-film flow by the Reynolds equation: liquid with cavitation, gas with slip, squeeze film
-  elastohydrodynamic.py  # Elastohydrodynamic lubrication: the line contact of two elastic cylinders
+  elastohydrodynamic.py  # Elastohydrodynamic lubrication: the line and the point contact of two elastic bodies
   poroelasticity.py # 2D quasi-static Biot poroelasticity, plane strain (Taylor–Hood)
   participating_radiation.py # 2D radiation in absorbing, emitting and scattering media (P1, discrete ordinates), alone or with conduction
   _participating_inputs.py # its directions and input checks (package-private)
@@ -578,7 +579,8 @@ project.
 
 [2D variably saturated flow (Richards equation): soils, seepage faces, mass balance, validation](richards.md).
 [Thin-film flow: bearings with cavitation, gas films with slip, squeeze films, validation](thin_film.md).
-[Elastohydrodynamic lubrication: the line contact, validation](elastohydrodynamic.md).
+[Elastohydrodynamic lubrication: the line contact, validation](elastohydrodynamic.md),
+[the point contact, validation](elastohydrodynamic_point.md).
 
 [2D radiation in participating media: P1, discrete ordinates, conduction, validation](participating_radiation.md).
 
