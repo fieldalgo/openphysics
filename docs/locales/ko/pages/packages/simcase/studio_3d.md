@@ -136,6 +136,10 @@ is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_cur
   실행은 자식 프로세스가 필요 없으므로 도는 메시 작업 옆에서 풉니다. 다만 시간 의존 실행은 풀이 자식 프로세스가
   그 자리 하나를 차지하므로, 메시 작업이 도는 동안 거부하고(메시 작업의 문구) 그것이 푸는 동안 메시 작업은
   시작하지 않습니다.
+- **답은 물어본 문서의 것입니다.** 다른 문서를 먼저 열면, 서버가 번호를 주는 대로 메시나 실행의 시작을 취소하고, 늦게 온
+  단면, 점 값, 장은 버립니다. 그 전에 **Mesh**나 **Run**을 한 번 더 눌러도 아무것도 시작하지 않습니다.
+- **경고를 받아들인 값.** `{"value": …, "accept": {…}}`로 적은 값은 값만 보여 주고 값만 고칩니다. 보내고 저장하는 모델은 그
+  값이 그대로인 동안 까닭을 지닙니다. 값을 바꾸면 까닭이 빠지고, 실행 취소하면 둘 다 돌아옵니다.
 - **Cancel**은 mesh 단계에서 **Cancel meshing**처럼 자식 프로세스를 끝냅니다. 정상 실행의 풀이는 중단할 수 없으므로
   solve 단계의 Cancel은 실행을 취소로 표시하고("Run cancelled; nothing kept.") 풀이가 돌아오면 결과를
   버립니다.
@@ -1315,6 +1319,7 @@ node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir
 node tools/studio_browser/model3d_transient_browser.mjs http://127.0.0.1:8765 out-dir-transient [http://127.0.0.1:8766]
 node tools/studio_browser/model3d_joule_browser.mjs http://127.0.0.1:8765 out-dir-joule
 node tools/studio_browser/model3d_thermoelectric_browser.mjs http://127.0.0.1:8765 out-dir-thermoelectric
+node tools/studio_browser/model3d_late_answers_browser.mjs http://127.0.0.1:8765 out-dir-late
 ```
 
 W14(실행), 2026-11-28 Linux(Xeon 2.1 GHz, CPU 4개)에서 TestClient로 기록:
