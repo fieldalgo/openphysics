@@ -144,11 +144,12 @@ export function withoutUnconfirmed(r){
  * A run record without its optional `accepted_bodies` (version 16 section 4.9, draft): the bodies of the run's
  * document imported with `"accept": "kernel_check"` although the kernel's strict check fails them, each with the
  * tests it fails. Like `measured` it says how the run came about, not what its values are: the record itself when it
- * has none, null when it has a malformed one or names a body its document does not import with the key.
+ * has none, null when it has a malformed one, holds it anywhere but as its last key, or names a body its document
+ * does not import with the key.
  */
 export function withoutAccepted(r){
  if(!isObject(r)||!Object.hasOwn(r,'accepted_bodies'))return r;
- if(!isAcceptedBodies(r.accepted_bodies,r.document))return null;
+ if(Object.keys(r).at(-1)!=='accepted_bodies'||!isAcceptedBodies(r.accepted_bodies,r.document))return null;
  const {accepted_bodies,...rest}=r;
  return rest;
 }

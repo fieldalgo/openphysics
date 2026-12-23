@@ -5,7 +5,8 @@
  *
  * A test is named by its class, number and label, as the kernel's check prints them
  * (`<class>::Test #<n> <name>: <message>`); the same number names different tests in different tables, so a test
- * is matched by all three. A test this table does not know is shown by the kernel's own label.
+ * is matched by its class, number and name (the label before its first colon). The message after the colon can
+ * carry values: it is shown as printed, never compared. A test this table does not know is shown as printed.
  */
 
 /** Section 4.9's table, in its order: {class, number, label, en, ko}. */
@@ -27,7 +28,10 @@ const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const exactly=(x,keys)=>isObject(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const text=x=>typeof x==='string'&&x.length>0;
 const whole=(x,least)=>Number.isSafeInteger(x)&&x>=least;
-const known=t=>ACCEPT_TESTS.find(k=>k.class===t.class&&k.number===t.number&&k.label===t.label)??null;
+const testName=label=>String(label).split(':')[0].trim();
+const known=t=>ACCEPT_TESTS.find(k=>k.class===t.class&&k.number===t.number&&testName(k.label)===testName(t.label))??null;
+/** A test as the kernel's check prints it: `<class>::Test #<n> <label>`. */
+export const printedTest=t=>`${t.class}::Test #${t.number} ${t.label}`;
 
 /** Whether `x` is a list of section 4.9's tests: at least one `{class, number, label, count}`, none twice. */
 export function isAcceptTests(x){
@@ -36,11 +40,11 @@ export function isAcceptTests(x){
  return new Set(x.map(t=>`${t.class}\u0000${t.number}\u0000${t.label}`)).size===x.length;
 }
 
-/** One test in words, {en, ko}: the table's line, or the kernel's own label for a test it does not list, with
- * how many places fail it when more than one. */
+/** One test in words, {en, ko}: the table's line, or the test as the kernel prints it when the table does not list
+ * it, with how many places fail it when more than one. */
 export function acceptTestWords(t){
  const k=known(t),many=t.count>1;
- const en=k?k.en:`${t.class} #${t.number} "${t.label}"`,ko=k?k.ko:`${t.class} #${t.number} "${t.label}"`;
+ const en=k?k.en:printedTest(t),ko=k?k.ko:printedTest(t);
  return {en:many?`${en} (${t.count} places)`:en,ko:many?`${ko}(${t.count}곳)`:ko};
 }
 
@@ -52,13 +56,13 @@ export function listingAcceptable(x){
  return {tests:x.tests.map(t=>({...t})),volume_mm3:x.volume_mm3,mesh_volume_mm3:x.mesh_volume_mm3,bound_mm3:x.bound_mm3};
 }
 
-/** The bodies a document imports with `"accept": "kernel_check"` (section 4.9 "Accepting"), its parts' included. */
+/** The bodies a document imports with `"accept": "kernel_check"` (section 4.9 "Accepting"), named as its records
+ * name bodies: the body ID in a part document, `<instance>:<body>` in an assembly, one per instance of the part. */
 export function acceptedImports(doc){
- const out=new Set();
- const walk=commands=>{for(const c of Array.isArray(commands)?commands:[])if(c?.op==='import'&&c.accept==='kernel_check'&&text(c.body))out.add(c.body);};
- walk(doc?.commands);
- for(const p of Array.isArray(doc?.parts)?doc.parts:[])walk(p?.document?.commands??p?.commands);
- return out;
+ const of=commands=>(Array.isArray(commands)?commands:[]).filter(c=>c?.op==='import'&&c.accept==='kernel_check'&&text(c.body)).map(c=>c.body);
+ if(doc?.kind!=='assembly')return new Set(of(doc?.commands));
+ const parts=new Map((Array.isArray(doc.parts)?doc.parts:[]).map(p=>[p?.id,p]));
+ return new Set((Array.isArray(doc.instances)?doc.instances:[]).flatMap(x=>of(parts.get(x?.part)?.commands).map(b=>`${x.id}:${b}`)));
 }
 
 /**
@@ -72,9 +76,10 @@ export function isAcceptedBodies(x,doc){
  return new Set(x.map(b=>b.body)).size===x.length;
 }
 
-/** What a listed acceptable solid fails, before the user imports it, {en, ko}. */
+/** What a listed acceptable solid fails, before the user imports it, {en, ko}: each test in words, then as the
+ * kernel printed it (its message can carry values). */
 export function acceptableWords(acceptable){
- const tests=acceptable.tests.map(acceptTestWords);
+ const tests=acceptable.tests.map(t=>{const w=acceptTestWords(t),k=known(t);return k?{en:`${w.en} [${printedTest(t)}]`,ko:`${w.ko} [${printedTest(t)}]`}:w;});
  return {en:`The kernel's strict check fails this solid only on tests that leave its shape for analysis as it is: ${tests.map(t=>t.en).join('; ')}. It is closed and its volume can be trusted (${volume(acceptable.volume_mm3)} mm³, its mesh ${volume(acceptable.mesh_volume_mm3)} mm³, within ${volume(acceptable.bound_mm3)} mm³). It can be imported as read if you accept this, and every result that uses it then says so.`,
   ko:`커널의 엄격한 검사가 이 솔리드를 해석용 형상을 바꾸지 않는 시험에서만 통과시키지 않습니다: ${tests.map(t=>t.ko).join('; ')}. 닫혀 있고 부피를 믿을 수 있습니다(${volume(acceptable.volume_mm3)} mm³, 메시 ${volume(acceptable.mesh_volume_mm3)} mm³, 차이 한계 ${volume(acceptable.bound_mm3)} mm³). 이를 받아들이면 읽은 그대로 가져올 수 있고, 이 솔리드를 쓰는 모든 결과가 그 사실을 알립니다.`};
 }
