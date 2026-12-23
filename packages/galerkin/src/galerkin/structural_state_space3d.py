@@ -29,12 +29,16 @@ from .state_space3d import StateSpaceRangeWarning, StateSpaceSimulation
 __all__ = ["BodyForceInput", "PointDisplacementOutput", "RigidInterface", "StructuralStateSpaceModel", "TractionInput", "join_state_space",
            "reduce_structure_3d"]
 
-#: frequencies per model at which the full problem is solved for the error estimate, and the damping ratio used there
-CHECKS, CHECK_DAMPING = 5, 0.02
+#: frequencies per model at which the full problem is solved for the error estimate
+CHECKS = 5
 #: the model is offered up to this fraction of the lowest natural frequency that it leaves out
 USABLE = 1 / 3
 #: relative size of a singular value that counts as zero, and of damping between two modes that counts as none
 RANK, UNCOUPLED = 1e-9, 1e-8
+#: part of an input's root mean square above the frequency limit that warns
+FAST = 0.1
+#: at most this many elastic modes are examined for locking of linear tetrahedra
+EXAMINED = 10
 _AXES = "xyz"
 _FORCES = tuple(f"{kind}_{axis}" for kind in ("force", "moment") for axis in _AXES)
 _MOTIONS = tuple(f"{kind}_{axis}" for kind in ("displacement", "rotation") for axis in _AXES)
@@ -118,9 +122,10 @@ class StructuralStateSpaceModel(ResultSurface):
     frequencies are rigid motions and exactly 0.
 
     ``frequency_limit`` (Hz) is a third of the lowest natural frequency left out. ``estimated_relative_error`` (output, input) is the largest
-    difference from the full mesh in the frequency response at ``checked_frequency`` (Hz) with a damping ratio of 2 %, relative to the geometric mean of
-    how strongly that input and that output respond to themselves. It is measured there and is not a bound, and nan for joined models.
-    ``mode_shapes`` {body: (3 nodes, mode)} serve ``rebuild``; the only body of a model that is not joined is called None.
+    difference from the full mesh in the frequency response at ``checked_frequency`` (Hz) with the damping of the model, relative to the geometric
+    mean of how strongly that input and that output respond to themselves. With damping, the checked frequencies are those natural
+    ones whose error matters most. What a ratio per mode means for modes that are left out is not contained. It is measured there and is not a bound, and nan for joined models.
+    ``extent`` (m) is the largest dimension of the body. ``mode_shapes`` {body: (3 nodes, mode)} serve ``rebuild``; the only body of a model that is not joined is called None.
     """
 
     natural_frequency: np.ndarray
@@ -134,12 +139,13 @@ class StructuralStateSpaceModel(ResultSurface):
     output_units: tuple
     interface_position: Mapping
     frequency_limit: float
+    extent: float
     checked_frequency: np.ndarray
     estimated_relative_error: np.ndarray
     mode_shapes: Mapping | None = field(default=None, repr=False, kw_only=True)
 
     BASIS = "reduced"
-    UNITS = MappingProxyType({"natural_frequency": "Hz", "damping_rate": "1/s", "frequency_limit": "Hz", "checked_frequency": "Hz",
+    UNITS = MappingProxyType({"natural_frequency": "Hz", "damping_rate": "1/s", "frequency_limit": "Hz", "extent": "m", "checked_frequency": "Hz",
                               "estimated_relative_error": "1"})
 
     @property
@@ -165,12 +171,18 @@ class StructuralStateSpaceModel(ResultSurface):
         """Outputs at the increasing ``time`` (s) for ``inputs`` {name: value or one per time}, from rest.
 
         The equations are solved exactly for inputs that vary linearly between the times, or with ``hold`` stay at the value of the
-        earlier time. An input that jumps faster than the model can follow warns.
+        earlier time. An input that jumps faster than the model can follow warns, and so does one with more than a tenth of its root mean
+        square above ``frequency_limit``.
         """
         t, table = _state_space3d.history(self.input_names, time, inputs)
         names = _state_space3d.jumping(self.input_names, t, table, 1 / (2 * np.pi * self.frequency_limit))
         if names:
             self._warn_fast(f"the input(s) {names} jump within {np.diff(t).min():.3g} s")
+        else:
+            share = _state_space3d.share_above(t, table, self.frequency_limit)
+            if np.any(share > FAST):
+                listed = ", ".join(f"{name!r} {part:.0%}" for name, part in zip(self.input_names, share) if part > FAST)
+                self._warn_fast(f"part of the root mean square of the input(s) {listed} oscillates above the limit")
         forcing = table @ self.input_matrix.T
         modes = len(self.natural_frequency)
         # Columns: displacement, velocity, forcing, and the change of the forcing over the step.
@@ -429,17 +441,30 @@ def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, in
                          sparse.hstack([sparse.csr_matrix((body.count, len(free))), sparse.identity(body.count)])]).tocsr()
     k_tied, m_tied = ((tie.T @ matrix @ tie).tocsc() for matrix in (k_all, m_all))
     omega = 2 * np.pi * limit * np.arange(1, CHECKS + 1) / CHECKS
-    dynamic = -omega ** 2 * (1 + 2j * CHECK_DAMPING)
+    natural = np.sqrt(squares[zeros:])
+    damping, usable = _damping(squares, alpha, beta, modal_damping_ratio)[zeros:], natural <= omega[-1]
+    if np.all(damping > 0) and np.any(usable):
+        # The frequency error of a mode follows from its residual with the interfaces held. The resonances that it disturbs most are checked.
+        shapes = basis[:body.size, zeros:][:, usable]
+        residual = (stiffness @ shapes - (mass @ shapes) * squares[zeros:][usable])[free]
+        shift = np.sum(residual * held.solve(residual), axis=0) / natural[usable] / damping[usable]
+        worst = natural[usable][np.argsort(shift)[::-1][:CHECKS]]
+        omega = np.sort(np.concatenate([worst, omega[len(worst):]]))
+    # (K + dynamic M) times 1 / scale. A ratio per mode is taken at the frequency itself, which is right at a resonance.
+    scale = 1 - 1j * omega * beta
+    dynamic = -(omega ** 2 * (1 + 2j * (modal_damping_ratio or 0.0)) + 1j * omega * alpha) / scale
     both, small = tie.T @ np.column_stack([load, sense.T]), np.column_stack([gain, read.T])
-    full = np.stack([both.T @ _state_space3d.factor(k_tied + w * m_tied).solve(both.astype(complex)) for w in dynamic], axis=2)
-    reduced = np.einsum("na,nf,nb->abf", small, 1 / (squares[:, None] + dynamic), small)
+    full = np.stack([both.T @ _state_space3d.factor(k_tied + w * m_tied).solve(both.astype(complex)) for w in dynamic], axis=2) / scale
+    reduced = np.einsum("na,nf,nb->abf", small, 1 / (squares[:, None] + dynamic) / scale, small)
+    shown = np.flatnonzero(usable)[:EXAMINED] if np.any(usable) else [0]
+    _structural_eigen.warn_locking(mesh, basis[:body.size, zeros + np.asarray(shown)].T.reshape(len(shown), -1, 3), youngs_modulus, poisson_ratio)
     return StructuralStateSpaceModel(
         np.sqrt(squares) / (2 * np.pi), _damping(squares, alpha, beta, modal_damping_ratio), gain, read, zeros,
         (*(f"{name}.{part}" for name in interfaces for part in _FORCES), *inputs),
         (*(("N",) * 3 + ("N*m",) * 3) * len(interfaces), *(r.unit for r in inputs.values())),
         (*(f"{name}.{part}" for name in interfaces for part in _MOTIONS), *outputs),
         (*(("m",) * 3 + ("rad",) * 3) * len(interfaces), *(r.unit for r in outputs.values())),
-        MappingProxyType(dict(body.centers)), float(limit), omega / (2 * np.pi), _relative_errors(reduced, full, load.shape[1]),
+        MappingProxyType(dict(body.centers)), float(limit), float(np.ptp(mesh.nodes, axis=0).max()), omega / (2 * np.pi), _relative_errors(reduced, full, load.shape[1]),
         mode_shapes=MappingProxyType({None: basis[:body.size]}))
 
 
@@ -465,7 +490,6 @@ def join_state_space(models, *, interfaces, modal_damping_ratio=None):
     rate = np.concatenate([m.damping_rate for m in models.values()])
     loose = np.concatenate([np.arange(len(m.natural_frequency)) < m.rigid_mode_count for m in models.values()])
     centers = {f"{name}.{key}": value for name, model in models.items() for key, value in model.interface_position.items()}
-    extent = max((float(np.abs(value).max()) for value in centers.values()), default=0.0)
 
     def motion(interface):
         name, _, key = interface.partition(".")
@@ -487,25 +511,34 @@ def join_state_space(models, *, interfaces, modal_damping_ratio=None):
             raise ValueError(f"the pair {tuple(pair)} joins an interface to itself or is given twice")
         used.add(frozenset(pair))
         distance = float(np.linalg.norm(centers[pair[0]] - centers[pair[1]]))
-        if distance > 1e-6 * extent:
+        if distance > 1e-6 * max(models[interface.partition(".")[0]].extent for interface in pair):
             raise ValueError(f"the reference points of {pair[0]!r} and {pair[1]!r} are {distance:.3g} m apart; give both interfaces the same position")
-        block = motion(pair[0]) - motion(pair[1])
-        rows.append(block / np.linalg.norm(block, axis=1, keepdims=True))
+        rows.append(motion(pair[0]) - motion(pair[1]))
     rows = np.concatenate(rows)
-    allowed = _null(rows, size)[0]
+
+    def unit_rows(matrix):
+        return matrix / np.maximum(np.linalg.norm(matrix, axis=1, keepdims=True), np.finfo(float).tiny)
+
     # Rigid motions of the whole, from those of the bodies, so that they stay exactly free of strain.
     still = np.zeros((size, 0))
     if loose.any():
-        amplitudes = _null(rows[:, loose], int(loose.sum()))[0]
+        amplitudes = _null(unit_rows(rows)[:, loose], int(loose.sum()))[0]
         still = np.zeros((size, amplitudes.shape[1]))
         still[loose] = amplitudes
-    allowed = allowed @ _null(still.T @ allowed, allowed.shape[1])[0]
-    projected = allowed.T @ (squares[:, None] * allowed)
-    values, turn = linalg.eigh((projected + projected.T) / 2)
-    if len(values) and not values[0] > 0:
-        raise ValueError("the joined stiffness is not positive")
-    basis = np.column_stack([still, allowed @ turn])
-    values = np.concatenate([np.zeros(still.shape[1]), values])
+    # With q = p / omega the strain energy is |p|^2 / 2, and the stiffness of a body with very high frequencies cannot drown that of a soft one.
+    # The low modes are then the largest values of the mass against the stiffness.
+    if loose.all():
+        raise ValueError("no body has an elastic mode")
+    elastic = np.sqrt(squares[~loose])
+    omega = np.where(loose, elastic.min(), np.sqrt(squares))
+    allowed = _null(unit_rows(np.vstack([rows / omega, still.T / omega])), size)[0]
+    strain, moved = allowed * ~loose[:, None], allowed / omega[:, None]
+    flexible, turn = linalg.eigh(moved.T @ moved, strain.T @ strain)
+    flexible, turn = flexible[::-1], turn[:, ::-1]
+    if len(flexible) and not flexible[-1] > 0:
+        raise ValueError("the joined mass is not positive")
+    values = np.concatenate([np.zeros(still.shape[1]), 1 / flexible])
+    basis = np.column_stack([still, moved @ turn / np.sqrt(flexible)])
     if modal_damping_ratio is None:
         damping = basis.T @ (rate[:, None] * basis)
         level = np.sqrt(np.outer(np.diag(damping), np.diag(damping)))
@@ -524,5 +557,6 @@ def join_state_space(models, *, interfaces, modal_damping_ratio=None):
         np.sqrt(values) / (2 * np.pi), rate, gain, read, still.shape[1],
         tuple(f"{name}.{key}" for name, m in models.items() for key in m.input_names), tuple(u for m in models.values() for u in m.input_units),
         tuple(f"{name}.{key}" for name, m in models.items() for key in m.output_names), tuple(u for m in models.values() for u in m.output_units),
-        MappingProxyType(centers), min(m.frequency_limit for m in models.values()), np.empty(0), np.full((len(read), gain.shape[1]), np.nan),
+        MappingProxyType(centers), min(m.frequency_limit for m in models.values()),
+        max(m.extent for m in models.values()), np.empty(0), np.full((len(read), gain.shape[1]), np.nan),
         mode_shapes=MappingProxyType(shapes) if shapes else None)
