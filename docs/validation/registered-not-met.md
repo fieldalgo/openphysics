@@ -639,6 +639,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Core loss of a magnetic field solve: not established: "Reversing a random waveform changes its loss by up to 8.6e-2 > 1e-11 in this sample (median 1.7e-2)"
 
+### [crack_growth.md](../packages/galerkin/crack_growth.md)
+
+- **Item** ([Validation](../packages/galerkin/crack_growth.md#validation)): Registered, not met: ΔK_ref = 1 in place of 1e6. In the cases without a warning the crack never starts, so ΔK_ref is not used and the answer is right. Counting only cracks that grow, which was decided after the result, it came in all 6741.
+  - **Cause:** "In the cases without a warning the crack never starts, so ΔK_ref is not used and the answer is right."
+  - **Next action:** not documented
+  - **Impact:** Fatigue crack growth life by the Paris law: not established: "ΔK_ref = 1 in place of 1e6"
+
 ### [creep.md](../packages/galerkin/creep.md)
 
 - **Item** ([Validation](../packages/galerkin/creep.md#validation)): **Global Newton on the six-tetrahedron cube: registered, not met.** One step (Δt = 600 s) gives residuals 226, 4.52, 1.81e-2, 2.82e-5 and 3.74e-11 N, so the last two observed orders are 1.17 and 2.09 against ≥ 1.8: 1.17 < 1.8. The case is measured and reported, not asserted, and the criterion is unchanged. After the result was seen, the assembled tangent was compared with central differences of the residual and agreed to 3.9e-11 relative, which points to a pre-asymptotic iterate. That diagnosis does not replace the criterion.
