@@ -85,8 +85,15 @@ PATCH = {"name": "patch", "type": "box", "xmin": 1, "xmax": 3, "ymin": 2, "ymax"
          "region": "upper", "material": "upper"}
 
 
+_RUNS: dict = {}
+
+
 def _run(doc):
-    return run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
+    """The run of a document, solved once per document in this file; the tests only read it."""
+    key = json.dumps(doc)
+    if key not in _RUNS:
+        _RUNS[key] = run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
+    return _RUNS[key]
 
 
 def _identical(a, b):

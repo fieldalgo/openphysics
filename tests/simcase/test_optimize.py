@@ -19,6 +19,7 @@ The validation cases:
 from __future__ import annotations
 
 import copy
+import functools
 import json
 import os
 import random
@@ -151,8 +152,14 @@ def _deflection(thickness_m: float) -> float:
     return summary["balance"]["maximum_displacement"]["value"]
 
 
+@functools.lru_cache(maxsize=None)
+def cantilever():
+    """The cantilever's optimization, run once for its closed form and as the first of the two reruns below."""
+    return optimize(BEAM_SPEC, model=BEAM)
+
+
 def test_the_cantilever_thickness_at_a_deflection_limit():
-    result = optimize(BEAM_SPEC, model=BEAM)
+    result = cantilever()
     assert result.status == "converged", result.message
     assert result.evaluations <= 80
     thickness = result.optimum["variables"]["thk"]
@@ -192,7 +199,7 @@ def test_a_rerun_and_a_fresh_process_give_the_same_history_bits(which, tmp_path)
         if which == "slab":
             return optimize(length_spec({"upper": "350 K"}, max_evaluations=60), model=SLAB)
         return optimize(BEAM_SPEC, model=BEAM)
-    first, second = bits(once()), bits(once())
+    first, second = bits(once() if which == "slab" else cantilever()), bits(once())
     assert first == second
     child = subprocess.run([sys.executable, "-c", _FRESH, str(Path(__file__).parent), which], capture_output=True,
                            text=True, encoding="utf-8", cwd=tmp_path, timeout=900)

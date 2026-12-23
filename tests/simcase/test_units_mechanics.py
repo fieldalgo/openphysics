@@ -50,8 +50,19 @@ def hexed(value):
     return value
 
 
+_RUNS: dict = {}
+
+
+def run_once(data):
+    """``run`` of a document, solved once per document in this file; the tests only read the result."""
+    key = json.dumps(data)
+    if key not in _RUNS:
+        _RUNS[key] = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+    return _RUNS[key]
+
+
 def saved(data, out):
-    result = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+    result = run_once(data)
     path = result.save(out)
     summary = json.loads((path/"summary.json").read_text(encoding="utf-8"))
     with np.load(path/"fields.npz", allow_pickle=False) as archive:
