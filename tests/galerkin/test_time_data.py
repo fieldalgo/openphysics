@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The time-data probe on its own: the sample pattern's stated properties and the comparison of the sampled and
 scheme integrals of a datum over one step (no engine)."""
+import re
 import warnings
 
 import numpy as np
@@ -95,3 +96,153 @@ def test_a_datum_is_a_callable_of_a_known_kind():
         td.DataProbe({"q": ("flux", lambda t: 0.0)})
     with pytest.raises(TypeError, match="callable"):
         td.DataProbe({"q": (td.RATE, 1.0)})
+
+
+# --- amendment 1: noise, rounding, non-finite values, groups, frequent cuts, fixed runs judged at the end ---------
+
+NOISE = {"sin^2 + cos^2 - 1": lambda t: np.sin(t) ** 2 + np.cos(t) ** 2 - 1,
+         "exp(-t) exp(t) - 1": lambda t: np.exp(-t) * np.exp(t) - 1}
+
+
+def test_the_amendment_constants():
+    assert (td.LOCALIZATION_HALVINGS, td.LOCALIZED_SHARE, td.ROUNDING_ULPS, td.CUT_WARNING_COUNT,
+            td.NOISE_RETEST_STEPS) == (10, 0.25, 8, 1000, 32)
+
+
+@pytest.mark.parametrize("noise", list(NOISE))
+def test_rounding_noise_is_not_cut_for(noise):
+    """Values 0 and a few ulps of 1 never resolve against their own scale, and halving does not change that: the
+    datum does not localize, so the step is not cut for it, at any size. Below its tolerance it is not warned."""
+    f = NOISE[noise]
+    probe = td.DataProbe({"q": (td.RATE, lambda t: np.array([f(t)]))}, tolerance={"q": 1e-12})
+    for t, h in [(0.0, 1e-5), (1.0, 0.5), (3.0, 1.25)]:
+        assert probe.excess(t, h, t + STAGES * h, WEIGHTS)["q"] > 1.0
+        assert not probe.localizes("q", t, h, STAGES, WEIGHTS)
+    assert judge(probe, 3.0, 1.25) is None
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        probe.warn()
+
+
+def test_noise_above_its_tolerance_is_warned_once():
+    rng = np.random.default_rng(1)
+    probe = td.DataProbe({"q": (td.RATE, lambda t: np.array([1.0 + 0.2 * rng.standard_normal()]))})
+    assert all(judge(probe, float(k)) is None for k in range(5))
+    with pytest.warns(td.LoadResolutionWarning, match=r"do not settle under 10 halvings.*'q' in 1 step") as record:
+        probe.warn()
+    assert len(record) == 1
+
+
+@pytest.mark.parametrize("edges, local", [(1, True), (2, True), (16, True), (200, True), (2000, False)])
+def test_jumps_pulses_and_square_waves_localize_up_to_about_256_edges(edges, local):
+    """A square wave with ``edges`` switches in the step: halving localizes it while at most a quarter of the
+    sub-steps of some level hold an edge (2^10 / 4 = 256)."""
+    m = edges / 2.0
+    wave = lambda t: np.array([1.0 if np.mod(m * t + 0.3, 1.0) < 0.5 else 0.0])
+    probe = td.DataProbe({"w": (td.RATE, wave)})
+    probe.excess(0.0, 1.0, STAGES, WEIGHTS)
+    probe._values("w", [0.0, 0.5 / max(m, 1.0) + 0.01])
+    assert probe.localizes("w", 0.0, 1.0, STAGES, WEIGHTS) is local
+
+
+def test_a_smooth_unresolved_curve_localizes_and_is_cut():
+    probe = td.DataProbe({"s": (td.RATE, lambda t: np.array([np.sin(3.0 * t) ** 2]))})
+    assert judge(probe, 0.0, 2.0) == "s"
+    assert probe.localizes("s", 0.0, 2.0, STAGES, WEIGHTS)
+
+
+def test_a_contribution_below_rounding_of_the_tolerance_is_resolved():
+    """8 ulps of the tolerance (1e-12): 1e-30 sin^2 t contributes 1e-30 per step and is resolved; 1e-18 sin^2 t is
+    judged as before."""
+    for a, expect in [(1e-30, None), (1e-18, "s")]:
+        probe = td.DataProbe({"s": (td.RATE, lambda t: np.array([a * np.sin(3.0 * t) ** 2]))}, tolerance={"s": 1e-12})
+        assert judge(probe, 0.0, 2.0) == expect
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf])
+def test_a_datum_not_finite_between_the_stage_times_is_refused_by_name_and_time(bad):
+    probe = td.DataProbe({"q": (td.RATE, lambda t: np.array([bad if 0.40 <= t <= 0.45 else 1.0]))})
+    with pytest.raises(ValueError, match=r"q is not finite at t = 0\.4\d* s"):
+        judge(probe)
+
+
+def test_the_scale_is_per_group():
+    """A pulse of 9 in group 0 beside a steady 1000 in group 1: against the scale of the whole datum (1000) it is
+    resolved; against its group's (9) it is cut."""
+    pulse = lambda t: 9.0 if 0.27 <= t <= 0.33 else 0.0
+    v = lambda t: np.array([[pulse(t), pulse(t)], [1000.0, 1000.0]])
+    assert judge(td.DataProbe({"q": (td.RATE, v)})) is None
+    probe = td.DataProbe({"q": (td.RATE, v)}, groups={"q": np.array([[0], [1]])})
+    assert judge(probe) == "q"
+    assert probe.scale("q") == 1000.0 and probe._group_scales("q").tolist() == [9.0, 1000.0]
+
+
+def test_frequent_cuts_warn_once_at_the_count():
+    probe = td.DataProbe({"q": (td.RATE, lambda t: np.ones(1))})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for k in range(td.CUT_WARNING_COUNT - 1):
+            probe.cut("q", 0.1 * k, (0.0, 10.0))
+            probe.cut("q", 0.1 * k, (10.0, 20.0))
+    with pytest.warns(td.LoadResolutionWarning, match=r"'q' switches often: 1000 steps cut .* \[0, 10\] s") as record:
+        for k in range(2):
+            probe.cut("q", 5.0, (0.0, 10.0))
+            probe.cut("q", 15.0, (10.0, 20.0))
+    assert len(record) == 1
+
+
+def test_explain_names_the_datum_of_the_last_unresolved_step():
+    probe = td.DataProbe({"q": (td.RATE, lambda t: np.array([1e4 if t >= 0.5 else 0.0]))})
+    assert probe.explain(0.5) == ""
+    assert judge(probe, 0.4, 0.2) == "q"
+    text = probe.explain(0.45)
+    assert "'q'" in text and "t = 0.45 s" in text and "breakpoint_times" in text
+    assert probe.explain(2.0) == ""
+
+
+def _noise_then(jump_at, steps=40, h=0.25):
+    f = lambda t: np.sin(t) ** 2 + np.cos(t) ** 2 - 1 + (1.0 if t >= jump_at else 0.0)
+    probe = td.DataProbe({"q": (td.RATE, lambda t: np.array([f(t)]))}, tolerance={"q": 1e-12})
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        for k in range(steps):
+            probe.judge(k * h, h, k * h + STAGES * h, WEIGHTS)
+            probe.step_accepted(k * h, h)
+        probe.warn()
+    return [w for w in caught if issubclass(w.category, td.LoadResolutionWarning)]
+
+
+def test_a_datum_taken_as_noise_that_changes_in_its_window_is_warned_with_the_interval():
+    """Noise opens a window of 32 steps without the test; a jump inside it is named with the window's interval.
+    Noise alone: nothing."""
+    assert not _noise_then(np.inf)
+    found = _noise_then(3.0)
+    assert len(found) == 1
+    assert re.search(r"'q' changed within \[0, 8\] s while the time-data probe took it as noise", str(found[0].message))
+
+
+def test_a_fixed_run_is_judged_at_its_end_against_the_largest_value_of_the_run():
+    """sin^2 t near t = 0 against its small values so far is not resolved; against its largest value over the run
+    it is. A pulse missed by the stage times is flagged all the same."""
+    def run(datum, fixed, h=0.02, n=500):
+        probe = td.DataProbe({"q": (td.RATE, lambda t: np.array([datum(t)]))}, fixed=fixed)
+        named = [probe.judge(k * h, h, k * h + STAGES * h, WEIGHTS) for k in range(n)]
+        for k in range(n):
+            probe.step_accepted(k * h, h)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            probe.warn()
+        return [n for n in named if n], caught
+    named, caught = run(lambda t: np.sin(t) ** 2, fixed=False)
+    assert named                                        # the running scale cuts near t = 0
+    named, caught = run(lambda t: np.sin(t) ** 2, fixed=True)
+    assert not named and not caught
+    named, caught = run(lambda t: 1.0 if 5.003 <= t <= 5.010 else 0.0, fixed=True)
+    assert not named and len(caught) == 1 and "1 fixed step, the first from t = 5 s" in str(caught[0].message)
+
+
+def test_explain_says_noise_for_a_datum_that_does_not_settle():
+    probe = td.DataProbe({"q": (td.RATE, lambda t: np.array([NOISE["sin^2 + cos^2 - 1"](t)]))})
+    assert judge(probe, 1.0, 0.5) is None
+    text = probe.explain(1.2)
+    assert "'q' not settling under 10 halvings" in text and "random values cannot converge" in text
