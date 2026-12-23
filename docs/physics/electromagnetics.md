@@ -89,7 +89,7 @@ Waveguide documents and sweeps have JSON/CLI and Studio routes; 3D cavities have
 - [Charged particles in given electric and magnetic fields](../packages/galerkin/particle_tracing.md); as a document: [3D particle and ray tracing documents (`em.charged_particles3d`)](../packages/simcase/tracing3d.md)
 - [Rays of geometrical optics through lenses and graded media](../packages/galerkin/ray_tracing.md); as a document: [3D particle and ray tracing documents (`em.rays3d`)](../packages/simcase/tracing3d.md)
 
-- [2D eddy currents: the series impedance matrix of long conductors, skin and proximity effects](../packages/galerkin/eddy_current.md)
+- [2D eddy currents: the series impedance matrix of long conductors, skin and proximity effects](../packages/galerkin/eddy_current.md); as a document: [2D eddy currents at a frequency (`em.eddy_current2d`)](../packages/simcase/em_eddy_current2d.md)
 
 - [Axisymmetric eddy currents: coil impedance over conducting plates and cylinders](../packages/galerkin/eddy_current_axisymmetric.md)
 
