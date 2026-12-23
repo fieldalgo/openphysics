@@ -182,7 +182,7 @@ def test_temperatures_come_together_and_above_absolute_zero():
 def test_the_check_answers_the_readers_warnings_of_a_moisture_document():
     pytest.importorskip("fastapi", reason="the studio extra is not installed")
     from simcase.studio.model3d_api import _run_part
-    doc = swelling()[1]
+    doc = copy.deepcopy(swelling()[1])                                   # its study is shared between the tests
     assert _run_part(doc) == {"ok": True}
     del doc["study"]["time"]["maximum_step"]
     answer = _run_part(doc)
