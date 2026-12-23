@@ -81,6 +81,7 @@ class System:
     #: the factors of the last direct ``solve``, released before the next computes its own, and what the state of
     #: the last ``residual`` leaves of the equations
     factors, defect, estimate, terms, keep_factors = (), None, None, None, False
+    earlier_speed = 0.0                         # the largest speed of the states a time step starts from
     solver = "Navier–Stokes"                    # the flow's name in a refusal
 
     def error(self):
@@ -111,7 +112,7 @@ class System:
                                                             (rhs - matrix @ u)[free], -(B @ u), self.aspect, _ORDERING,
                                                             _REFINEMENT_STEPS, held=u,
                                                             keep=self.factors if self.keep_factors else None,
-                                                            solver=self.solver)
+                                                            solver=self.solver, speed=self.earlier_speed)
         return u, pressure, multiplier
 
     def residual(self, u, pressure, multiplier):
