@@ -77,7 +77,7 @@ try {
   if (!chrome) throw Error('No preinstalled browser; no download attempted');
   const profile = await mkdtemp(join(tmpdir(), 'first-run-browser-'));
   const {target} = await launchBrowser({launch, command: chrome, freePort, report,
-    argv: (port, attempt) => ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=' + port, '--user-data-dir=' + profile + '-' + attempt, '--window-size=1400,900', 'about:blank']});
+    argv: (port, attempt) => ['--headless=new', '--disable-gpu', '--enable-unsafe-swiftshader', '--no-first-run', '--no-default-browser-check', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=' + port, '--user-data-dir=' + profile + '-' + attempt, '--window-size=1400,900', 'about:blank']});
   const cdp = new CDP(target.webSocketDebuggerUrl);
   cdp.handlers.push(x => {
     if (x.method === 'Runtime.consoleAPICalled' && x.params.type === 'error') report.console.push(x.params.args.map(a => a.value ?? a.description).join(' '));

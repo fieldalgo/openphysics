@@ -232,7 +232,7 @@ try {
   const startBrowser = async (reuse = null) => {
     const n = reuse ?? ++browsers, dir = join(profiles, 'profile-' + n);
     const {target} = await launchBrowser({launch: (command, argv, attempt) => launch(command, argv, `browser-${n}-${attempt}`), command: chrome, freePort, report,
-      argv: (port, attempt) => ['--headless=new', '--disable-gpu', ...sandbox, '--no-first-run', '--no-default-browser-check', '--remote-debugging-address=127.0.0.1',
+      argv: (port, attempt) => ['--headless=new', '--disable-gpu', '--enable-unsafe-swiftshader', ...sandbox, '--no-first-run', '--no-default-browser-check', '--remote-debugging-address=127.0.0.1',
         '--remote-debugging-port=' + port, '--user-data-dir=' + join(dir, 'attempt-' + attempt), '--window-size=1440,900', 'about:blank']});
     const page = new Page(target.webSocketDebuggerUrl); await page.ready;
     for (const domain of ['Runtime', 'Page', 'DOM', 'Accessibility', 'Network']) await page.call(domain + '.enable');
