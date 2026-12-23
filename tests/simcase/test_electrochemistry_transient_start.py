@@ -122,8 +122,8 @@ def test_t3_a_first_step_that_stops_from_both_starts_is_refused_naming_the_resta
         run(Document.from_dict(transient("0.1 V", "3.9 V", "0 V", "3.6 V")), verbose=False)
     e = caught.value
     assert e.code == "E-SOLVE-STOPPED", (e.code, str(e))
-    assert "The first step stopped from the initial state (each porous solid at 0 V) and again from each porous solid " \
-           "at its collector's potential" in str(e), str(e)
+    assert "The first step stopped from the initial state (each porous solid at 0 V: Factor is exactly singular)" in str(e), str(e)
+    assert " and again from each porous solid at its collector's potential" in str(e), str(e)
     assert "lower its collector potential" not in str(e)          # the far-start shift does not apply after a restart
 
 
@@ -144,3 +144,26 @@ def test_t3_a_run_without_porous_electrodes_is_not_restarted(monkeypatch):
     with pytest.raises(DocumentError):
         run(Document.from_dict(doc), verbose=False)
     assert len(calls) == 1
+
+
+# ---- post hoc: the first attempt stops with a named reason, and prints no numpy warning ------------------------
+
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+def test_the_stopped_first_attempt_names_its_reason_and_prints_no_numpy_warning():
+    """The 2 V cell's first attempt printed numpy's "invalid value encountered in at": a line-search trial took the
+    overpotential so far that the Butler-Volmer exponential overflowed (alpha f eta = 2459) and the residual summed inf
+    and nan. The engine now checks the trial's kinetics before assembling it and stops the attempt with that reason,
+    which the restart's note states. With RuntimeWarning raised as an error the run converges."""
+    result = run(Document.from_dict(transient("0.1 V", "2 V", "0 V", "1.7 V")), verbose=False)
+    assert result.solved.first_step_restarted is True
+    why = result.solved.first_attempt
+    assert why.startswith("the Newton step at iteration ") and "took the overpotential of porous electrode " in why
+    assert "where the Butler-Volmer exponent alpha f eta = " in why and why.endswith("the step left the physical range")
+    (note,) = [d for d in result.doc.diagnostics if d.code == "I-FIRST-STEP-RESTARTED"]
+    assert why in str(note.message)
+
+
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+def test_the_shipped_transient_example_prints_no_numpy_warning():
+    result = run(Document.from_dict(json.loads(EXAMPLE.read_text(encoding="utf-8"))), verbose=False)
+    assert result.solved.first_step_restarted is False and result.solved.first_attempt == ""
