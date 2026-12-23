@@ -320,6 +320,18 @@ def _coarse_patch(n, curved):
     return 0 < n < PATCH_NODES and curved
 
 
+def _conforming(slave_normals, other_normals):
+    """Whether every formed node's reference normal is antiparallel to the other side's normal within
+    PATCH_CURVATURE (rows of nonzero normals only): flat faces pressed face to face. A body landing on its edge or
+    corner is not conforming."""
+    a, b = np.asarray(slave_normals), np.asarray(other_normals)
+    keep = (np.linalg.norm(a, axis=1) > 0) & (np.linalg.norm(b, axis=1) > 0)
+    if not keep.any():
+        return True
+    cos = -np.einsum("ki,ki->k", a[keep], b[keep])
+    return bool(np.all(cos >= np.cos(PATCH_CURVATURE)))
+
+
 def _patch_peaks(peaks, touch, faces_on, pairs, pstate, t):
     """The patch of each rigid surface and declared pair at its largest total normal force so far:
     {key: (force, N, curved, t)}. A new dict, so that a checkpoint keeps the old one."""
@@ -339,19 +351,35 @@ def _patch_peaks(peaks, touch, faces_on, pairs, pstate, t):
                 depths, force = np.concatenate([depths, extra]), force + extra_force
                 normals = np.concatenate([normals, np.zeros((len(extra), 3))])
                 spans = np.concatenate([spans, np.zeros(len(extra))])
-            offer(("surface", s), force, depths, normals, spans, isinstance(touch.surfaces[s], RigidSphere3D))
+            sphere = isinstance(touch.surfaces[s], RigidSphere3D)
+            formed_nodes = touch.last_depth[on] > 0
+            # a plane pressed by a face it is not parallel to (an edge or a corner) is concentrated as a curved one
+            tilted = (not sphere and formed_nodes.any()
+                      and not _conforming(touch.ref_normal[on][formed_nodes], touch.normal[on][formed_nodes]))
+            offer(("surface", s), force, depths, normals, spans, sphere or tilted)
     if pairs is not None and pstate is not None:
         formed = pstate["status"] == _pair_contact.PAIRED
         depth = np.where(formed, -pstate["gap"], 0.0)
         for p in range(len(pairs.passes)//2):
-            # the smaller formed patch of the pair's two passes
+            # the smaller nonzero formed patch of the pair's two passes (a pass with no formed node does not hide the
+            # other: a coarse ball on a plate forms its pairs in one pass only)
             sides = [pairs.slices[2*p], pairs.slices[2*p + 1]]
             counts = [int(np.count_nonzero(formed[sl])) for sl in sides]
-            pick = sides[int(np.argmin(counts))]
+            nonzero = [c for c in counts if c > 0]
+            n_pick = min(nonzero) if nonzero else 0
             force = float(sum(np.sum(pairs.k[sl]*depth[sl]) for sl in sides))
-            # curved if either side's formed nodes are; counted on the smaller side
-            n_pick = _patch(depth[pick], pairs.slot_normal[pick], pairs.slot_span[pick])[0]
+            # curved if either side's formed nodes are, or if the faces do not press face to face (an edge or a
+            # corner on a face): the slave nodes' reference normals against their master faces' reference normals
             curved = any(_patch(depth[sl], pairs.slot_normal[sl], pairs.slot_span[sl])[1] for sl in sides)
+            for sl in sides:
+                on = formed[sl]
+                if curved or not on.any():
+                    continue
+                tri = pstate["masters"][sl][on]
+                xr = pairs.nodes_ref
+                cross = np.cross(xr[tri[:, 1]] - xr[tri[:, 0]], xr[tri[:, 2]] - xr[tri[:, 0]])
+                face_n = cross/np.maximum(np.linalg.norm(cross, axis=1), 1e-300)[:, None]
+                curved = not _conforming(pairs.slot_normal[sl][on], face_n)
             if force > 0 and force > out.get(("pair", p), (0.0,))[0]:
                 out[("pair", p)] = (force, n_pick, curved, t)
     return out

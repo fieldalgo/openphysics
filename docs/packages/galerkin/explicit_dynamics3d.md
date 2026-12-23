@@ -834,15 +834,20 @@ are those of the judged runs.
   names the node, the depth and the time: the bodies passed through each other.
 - **Coarse curved patches** (registered 2026-12-23, post hoc). `ContactResolutionWarning` (for a rigid surface) or
   its subclass `PairResolutionWarning` (for a pair) is raised once per surface or pair when, at its largest
-  force, the patch has fewer than 20 formed nodes (and face points) and is curved: a rigid sphere, or nodes whose
-  reference normals bend by more than 0.01 rad. Such a patch is far stiffer than the continuum (below, D2); a flat
-  contact is silent at any size. Refine the faces where they touch, to about 10 cells across the contact radius
+  force, the patch has fewer than 20 formed nodes (and face points; for a pair, the smaller nonzero count of its
+  two passes) and is curved or not face to face: a rigid sphere, nodes whose reference normals bend by more than
+  0.01 rad, or nodes whose reference normals are not antiparallel to the other side's within 0.01 rad (a body on
+  its edge or corner). Such a patch is far stiffer than the continuum (below, D2); flat faces pressed face to
+  face are silent at any size. Refine the faces where they touch, to about 10 cells across the contact radius
   for 5 % on the peak force.
   - The curvature test is an amendment, made after the registered rule misfired on flat contacts. That rule
     called a patch curved when the spread (max - min)/max of its penetrations exceeded 0.5 (or it had fewer than 4
     nodes). It fired on the D3 cubes (9 nodes, spread 0.70), on D7-t (1 node), and on tilted or wave-loaded rigid
     impacts (spread 0.51 to 0.77): a dynamic flat impact presses its nodes unevenly. The reference geometry does
     not change with the load.
+  - A review then found two misses, fixed: the smaller pass of a pair was counted even when empty (a coarse ball
+    on a plate forms its pairs in one pass only: silent at 2, 4 and 8 cells across), and a cube landing on its
+    edge or corner was taken for a flat contact.
 - **Results:** `contact_force` holds the pair forces (each node's own and the reactions it receives),
   `contact_energy`, `frictional_dissipated_energy` and `minimum_gap` include the pairs, and `contact_frequency`
   (rad/s) is the pair springs' Gershgorin frequency at each output.
