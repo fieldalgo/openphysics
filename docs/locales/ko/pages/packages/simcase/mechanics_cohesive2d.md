@@ -39,6 +39,8 @@ result.solution.delaminated_length     # (S,) m, 초기 균열 포함
 
 **멈춘 경로.** 엔진이 어떤 걸음의 평형을 찾지 못하면 `control_displacement`의 `E-PATH-STOPPED`로 실패합니다. 오류에는 수렴한 걸음이 들어 있고(`error.partial`), `simcase run`은 요약에 `complete` false와 `stopped`를 적어 저장합니다. 계면을 조밀하게 하거나 걸음을 줄이십시오.
 
+두 층이 완전히 떨어지고 그중 하나를 잡는 지지가 없을 때도 `E-PATH-STOPPED`로 멈춥니다. 그 층의 위치가 정해지지 않기 때문입니다. 그 변위 전에 경로를 끝내거나 두 층을 모두 지지하십시오.
+
 ## 결과
 
 `fields.npz`에는 계면 절점이 두 겹인 메시, `interface_lower_edges`와 `interface_upper_edges`, `initial_damage`, 엔진의 배열이 있습니다. 걸음마다 `control_displacement`, `force_per_depth`, `load_point_displacement`, 계면 변 양 끝의 `damage`, `delaminated_length`, `process_zone_length`, 깊이당 소산·외력·변형 에너지, 반복 횟수가 있고, 마지막 걸음의 `displacement`, `interface_separation`, `interface_traction`이 [미끄럼, 벌어짐]으로 있습니다. `delaminated_length`는 완전히 손상된 계면 길이의 합이며 초기 균열도 들어갑니다. 균열 끝의 위치가 아니고, 그 앞의 과정대는 빠져 있습니다. `summary.json`은 이력을 다시 싣고 마지막 걸음에서 초기 균열보다 늘어난 길이 `delaminated_length_increase`를 주며, 구성 요소에 `depth`가 있으면 전체 값을 N과 J로 더합니다. 걸음마다 (외력 일 − 변형 에너지 − 소산 에너지) / 외력 일인 `relative_energy_imbalance`와, 이 균형을 깨는 걸음에 대한 엔진의 경고 `warnings`도 줍니다. 경고는 균형을 외부 일의 5 % 넘게 움직인 걸음에만 나옵니다. 에너지 균형은 다른 평형 가지로 옮긴 것을 못 잡습니다. 그 가지에서도 에너지가 맞기 때문입니다([그런 실행](../galerkin/cohesive_zone2d.md)). 걸음을 줄여 비교하십시오. `delaminated_length`가 한 걸음에 크게 뛰는 곳에서 특히 그렇습니다. 첫 걸음에서 이미 계면이 손상되면 그 걸음의 소산이 일에서 모두 빠집니다. 걸음의 일은 사다리꼴로 구하는데, 원점에서 시작하면 변형 에너지와 같기 때문입니다. 힘과 손상에는 영향이 없습니다. 일이 필요하면 탄성에 머무는 걸음으로 시작하십시오.
