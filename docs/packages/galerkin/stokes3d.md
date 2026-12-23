@@ -116,6 +116,21 @@ elasticity, through one adapter, `galerkin/_stokes3d_adapter.py`.
     inside the 1e-6 bound but above the predicted 1e-8.
   - The condition estimate `kappa_1` in the agreement gate comes from scipy's randomized `onenormest`; unseeded it
     varied by up to about 18 percent between runs. The tests seed it; the gate margins are large either way.
+- **Cells across a passage.** A passage between facing no-slip walls needs at least two cells across, better three. The
+  solvers here and in `navier_stokes3d` and `transient_navier_stokes3d` warn with `CellsAcrossWarning` below 1.5 cells,
+  and change no number.
+  - **Measured flow rate errors:** a square duct on box meshes −36 % at one cell, −5.5 % at two, −1.6 % at three; a
+    square neck between two chambers −29 %, −5 % and −1.5 % (post hoc measurements, 2026-12-23).
+  - **What is counted:** the gap over the largest cell along it, so small cells at the walls do not hide a large one
+    between them (cells of 0.1, 0.8 and 0.1 of the gap count 1.25; that duct is 10 % off). The warning needs three
+    quarters of the wall area around a place to be short of cells. Walls face each other within 30°.
+  - **Gmsh tetrahedra** of the nominal size of n cells count between about 0.6 n and n, a few lower. At a nominal
+    1.5 and below nearly every duct and pipe warned; at 2 some did; from 2.2 none did.
+  - **It can warn where the result is good.** One P2 cell carries the parabola between wide parallel walls: a 1 × 10 slot
+    is 3 % off with one cell, a concentric annulus 0.1 %.
+  - **It misses** walls more than 30° from facing each other (a triangular duct), two walls that meet at a sharper edge
+    than that, and the coarse outline of a round pipe: with 8 points around, the octagon alone carries 19 % less than
+    the circle. Near two cells it is silent, though a neck meshed by Gmsh was still 8 to 13 % off there.
 - Taylor–Hood is weakly, not locally, divergence free. The element integrals of `div u` are about 1e-2 of
   `|u| h^2` (duct, n = 4).
 
