@@ -727,6 +727,7 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .trace-time label{display:flex;gap:8px;align-items:center;flex:1 1 220px;max-width:640px}
 .trace-time input{flex:1;min-width:0}
 .trace-time output{min-width:6em;font-variant-numeric:tabular-nums}
+[data-trace-drawn-at]:empty{display:none}
 .trace-pick span{margin-right:10px}
 .trace-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;max-height:320px;overflow-y:auto}
 .trace-messages{padding-left:16px;font-size:12px;overflow-wrap:anywhere}
