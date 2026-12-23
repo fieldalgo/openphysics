@@ -82,6 +82,9 @@ noted (`I-UNUSED-PROPERTY`): those are not read for a steady solid.
 Refused by name (`E-CONTRACT`): `element_order` (the temperature is P2), `flow.model`, `radiation`,
 `enclosure_radiation`, `natural_convection`, `turbulence`, `initial_temperature`, and material keys on the entry.
 
+<a id="adjacent-walls"></a>Adjacent walls at different temperatures (`left` at 298.15 K and `bottom` at 288.15 K) are refused
+(`E-CONTRACT`, "conflicting corner temperatures"): the corner point would hold two temperatures.
+
 Two names on the same mesh edges (a side and a selection of it) are refused (`E-CONTRACT`), naming both:
 two velocities or a velocity and a traction; two temperatures; a flux or a convection on a fixed-temperature
 edge; two fluxes or two convections. A flux and a convection on one edge add, as in a steady heat document.
@@ -93,7 +96,7 @@ edge; two fluxes or two convections. A flux and a convection on one edge add, as
 | `I-CONTINUATION` | Newton did not converge at full gravity at once, so gravity was ramped; the message lists the steps (fraction of g, iterations, residual) |
 | `W-NON-BOUSSINESQ` | beta · max\|T − T_ref\| over the fluid exceeds 0.1 (the engine's warning) |
 | `W-TURBULENCE-LIKELY` | a fluid region's Rayleigh estimate exceeds 1e8 (the engine's warning) |
-| `W-REST-ABOVE-ONSET` | a fluid region heated from below is at rest although its Rayleigh estimate is above onset (1708): Newton found the usually unstable rest state; the message gives the recipe (a body force of one roll, then `initial=` in Python) |
+| `W-REST-ABOVE-ONSET` | a fluid region heated from below is at rest although its Rayleigh estimate is above onset (1708): Newton found the usually unstable rest state. A document has no initial state, so no document key reaches the convective state (a 1% tilt of gravity stays at rest); the message names the Python route: `galerkin.buoyant_flow.solve_buoyant_flow` with a body force of one roll, then `initial=` |
 | `W-BACKFLOW-TEMPERATURE` | fluid enters through a boundary without a prescribed temperature: it brings what the natural condition gives, not `reference_temperature` |
 | `W-ENERGY-BALANCE` | the relative energy balance exceeds 1e-2: a mesh far too coarse |
 | `I-LIBRARY-TEMPERATURE` | a constant physmat value holds more than 1 K from the reference temperature |
