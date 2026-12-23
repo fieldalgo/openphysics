@@ -47,7 +47,7 @@ import numpy as np
 
 from . import mechanics3d as m3, results_common, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
-from .flow2d import (FLOW_RATE_LIMIT, MIDPOINT_CHANGE_LIMIT, leak_text, pressure_uncertain, solve_noting_pressure,
+from .flow2d import (FLOW_RATE_LIMIT, MIDPOINT_CHANGE_LIMIT, leak_text, pressure_lines, pressure_uncertain, solve_noting_pressure,
                      wall_leaks)
 from .registry import PhysicsKind, register
 from .schema import Document
@@ -845,7 +845,7 @@ def _finish(doc, mesh, route, built, t0, verbose):
     printed = [doc.summary(), *result.result_lines()]
     result.log = log_lines_03(doc, printed)
     if verbose:
-        print("\n".join(printed))
+        print("\n".join([*printed, *pressure_lines(doc)]))
     result.summary()
     return result
 
