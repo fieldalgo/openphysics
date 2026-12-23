@@ -253,9 +253,16 @@ def spanning_refusal(doc, study):
     return None
 
 
+#: coupled heat and structure on a study's listed bodies (cad_document_v16.md section 18.4) is solved; until it is
+#: switched on, such a study is refused with CAD_STUDY_BODIES coupled
+COUPLED_LISTED = False
+
+
 def coupled_refusal(doc, study, heat):
     """CAD_STUDY_BODIES ``coupled`` before meshing (section 18.4): coupled thermo-elasticity, or a structure inside
     a coupled Joule loop (a Joule heat study with an electrical conductivity given as a table)."""
+    if COUPLED_LISTED:
+        return None
     loop = heat is not None and heat.get("kind") == "joule" and any(
         study_runs.is_table(m.get("electrical_conductivity")) for m in doc.get("materials", []))
     if thermoelastic(study, heat) or (study["kind"] == "thermo_structural" and loop):
@@ -855,10 +862,10 @@ def solve(volume_mesh, inputs, report, kept=None):
             hv = inputs["heat_study"]
             heat_inputs = dict(inputs, study=hv, kind=hv["kind"])
             coupled_heat = thermoelastic(inputs["study"], hv if hv["kind"] != "steady_heat" else None)
-            if listed is not None and (coupled_heat or study_runs.coupled_joule(heat_inputs)):
-                return bodies_coupled(inputs["study"])        # section 18.4 (the check refuses it before meshing)
             if coupled_heat:
-                return _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes)
+                result = _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes,
+                                              None if mesh is hmesh else hmesh)
+                return listed_record(result, mesh, inputs) if "values" in result else result
             if study_runs.coupled_joule(heat_inputs):
                 loop = _kept_loop(kept, emesh, hmesh, meshes)
                 if loop is None:
@@ -983,7 +990,7 @@ def _keep_loop(kept, loop, meshes, seconds):
               seconds)
 
 
-def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes=None):
+def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes=None, whole=None):
     """Coupled thermo-elasticity over a transient heat study (section 9): per interval the staggered loop of
     ``simcase.solve_transient_thermoelastic3d_coupled``, with the electric solve first under a coupled
     joule heat study; the record ``cad-structural-v3`` with the structure at every saved time.
@@ -991,7 +998,11 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes=None):
     With ``meshes`` (cad_transfer.Meshes, cad_document_v15.md section 9.5) each part solves on its own mesh
     and every iterate moves the fields between them: the temperature from the heat mesh to the structure's
     (and the electric mesh's), the thermoelastic and Joule heat onto the heat mesh. The loop's temperature
-    and its convergence are the heat mesh's; the structure's tolerance is judged on its own mesh."""
+    and its convergence are the heat mesh's; the structure's tolerance is judged on its own mesh.
+
+    With ``whole`` (one mesh, cad_document_v16.md section 18.4) ``mesh`` is a study's listed bodies of ``whole``
+    (Mesh.listed), and ``whole`` the heat's: the structure reads the temperature at its nodes, and only its
+    tetrahedra take the thermoelastic heat and the capacity at constant strain."""
     import copy
     from simcase import (CapacityError, CouplingError, TableRangeError, solve_transient_heat3d,
                          solve_transient_thermoelastic3d_coupled)
@@ -999,16 +1010,30 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes=None):
     hv = heat_inputs["study"]
     s = inputs["structure"]
     t0 = float(s["reference_kelvin"])
-    hmesh = mesh if meshes is None else meshes.of("heat")
+    hmesh = (mesh if whole is None else whole) if meshes is None else meshes.of("heat")
     emesh = hmesh if meshes is None or "electric" not in inputs else meshes.of("electric")
-    apart = hmesh is not mesh
+    # cad_document_v16.md section 18.4: the structure on a study's listed bodies, a part of the heat's one mesh;
+    # the temperature is read at its nodes, and only its tetrahedra take the thermoelastic term
+    listed = meshes is None and hmesh is not mesh
+    apart = hmesh is not mesh and not listed
     across = emesh is not hmesh
     hel = el if not apart else copy.copy(el)          # the element values of E and alpha on the heat mesh
     if apart:
         hel.mesh = hmesh
 
     def on_structure(T):
+        if listed:
+            return np.asarray(T)[mesh.whole]
         return meshes.interpolate("heat", "structure", T) if apart else T
+
+    def on_heat(values):
+        """A per-tetrahedron array of the listed mesh on the heat mesh's tetrahedra, NaN on left-out ones (no
+        elastic term there: no thermoelastic heat, the capacity rho c)."""
+        if not listed:
+            return values
+        out = np.full(len(hmesh.cells), np.nan)
+        out[mesh.whole_cells] = values
+        return out
 
     def on_electric(T):
         return meshes.interpolate("heat", "electric", T) if across else T
@@ -1073,11 +1098,11 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes=None):
     def elastic(T):
         solution, version, element = el.solve(on_structure(T))
         elastic_version["v"] = version
-        return solution, np.trace(np.asarray(solution.strain, dtype=float), axis1=1, axis2=2)
+        return solution, on_heat(np.trace(np.asarray(solution.strain, dtype=float), axis1=1, axis2=2))
 
     def moduli(T):
-        young, poisson, alpha, _ = hel.values(T)
-        return alpha, young * alpha / (1.0 - 2.0 * poisson)
+        young, poisson, alpha, _ = hel.values(on_structure(T) if listed else T)
+        return on_heat(alpha), on_heat(young * alpha / (1.0 - 2.0 * poisson))
 
     thermo_heat = None
     if apart:
