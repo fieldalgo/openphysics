@@ -2818,7 +2818,8 @@ electrode pulled to a grounded one. It answers first up to which voltage the ele
 - **Usable voltage limit** stands above everything else, with its reason. Where another motion, such as a tilt or surface ripples, gives way
   before the voltage maximum, the block says that the maximum is not a safe limit and what share of it the usable limit is. Where no
   limit was found it says so and where the curve ended. A coarse mesh can put the limit too high; the block repeats the
-  document's note on that, and the note that a model cut at planes of symmetry does not see tilting.
+  document's note on that, and the note that a model which may be cut at planes of symmetry does
+  not see tilting; without a limit found, the block then speaks of the limit within that symmetry only.
 - **Voltage – travel** draws the curve: solid where the solid is stable, dashed where it is not, with the usable limit, the
   voltage maximum and the requested voltages marked. A requested voltage without a stable state, or above the end of a
   curve on which no limit was found, is marked on the voltage axis; the legend says which. A click or the arrow keys read a point.
