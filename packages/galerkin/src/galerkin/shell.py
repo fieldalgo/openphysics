@@ -38,7 +38,8 @@ from . import _laminate_common
 from ._public import ResultSurface, refuse_text
 from .laminated_plate import IsotropicPly, OrthotropicPly
 from .mesh import ShellMesh
-from ._plate_common import MID_RULE, SEVEN_RULE, PlateGeometry, bending_operator, refine, shear_operator
+from ._plate_common import (MID_RULE, SEVEN_RULE, PlateGeometry, bending_operator, refine, shear_operator,
+                            symmetric_factor)
 
 __all__ = ["COMPONENTS", "planar_shell_mesh", "ShellResult", "solve_shell", "solve_laminated_shell"]
 
@@ -397,6 +398,54 @@ def _support_reactions(geo, owner, support):
     return force, moment
 
 
+#: the largest relative residual of a probe solve with which the factors of the tied stiffness are used
+SOUND = 1e-6
+
+
+def _tied_solver(stiffness, ties):
+    """``solve(rhs)`` for [[K, T^T], [T, 0]] from the factors of a positive definite matrix, or None when there are none
+    to trust (the caller then factorizes the whole matrix, with pivoting).
+
+    Each tie gives one unknown that no other tie holds, a component of its midpoint's displacement, in terms of the
+    others: x = B y satisfies T x = 0, and B^T K B is factorized in a symmetric order, which fills in far less than the
+    whole matrix does. Its diagonal is scaled to one, so that displacements and rotations are alike at any length."""
+    size = stiffness.shape[0]
+    nties = ties.shape[0]
+    coo = ties.tocoo()
+    own = np.bincount(coo.col, minlength=size)[coo.col] == 1
+    row, col, val = coo.row[own], coo.col[own], coo.data[own]
+    order = np.lexsort((-np.abs(val), row))                      # the largest coefficient first in each tie
+    row, first = np.unique(row[order], return_index=True)
+    if len(row) != nties:
+        return None
+    eliminated, pivot = col[order][first], val[order][first]
+    kept = np.ones(size, dtype=bool)
+    kept[eliminated] = False
+    kept = np.flatnonzero(kept)
+    lift = sp.diags(-1.0 / pivot) @ ties[:, kept]
+    basis = sp.vstack([sp.identity(len(kept), format="csr"), lift], format="csr")
+    basis = basis[np.argsort(np.concatenate([kept, eliminated]))]
+    reduced = (basis.T @ stiffness @ basis).tocsr()
+    diagonal = reduced.diagonal()
+    if not np.all(diagonal > 0.0):
+        return None
+    scale = sp.diags(1.0 / np.sqrt(diagonal))
+    basis, reduced = (basis @ scale).tocsr(), (scale @ reduced @ scale).tocsr()
+    factored = symmetric_factor(0.5 * (reduced + reduced.T), SOUND)
+    if factored is None or factored[1]:
+        return None
+    lu, across = factored[0], basis.T.tocsr()
+
+    def solve(rhs):
+        force, gap = rhs[:size], rhs[size:]
+        x = np.zeros(size)
+        x[eliminated] = gap / pivot
+        x = x + basis @ lu.solve(across @ (force - stiffness @ x))
+        return np.concatenate([x, (force - stiffness @ x)[eliminated] / pivot])
+
+    return solve
+
+
 def solve_loaded(mesh, geo, ke, extra_load, gauge_pressure, traction, force, held, prescribed, held_vertices,
            second_load=None):
     """Assemble ke (T, 36, 36), the loads and the constraints, and solve: x (6 (N + E),), the stiffness, the
@@ -452,8 +501,9 @@ def solve_loaded(mesh, geo, ke, extra_load, gauge_pressure, traction, force, hel
     rhs_f = load[free] - stiffness[free][:, held_dofs] @ held_vals
     tmat = sp.csr_matrix((t_vals, (t_rows, t_cols)), shape=(len(t_rhs), len(free)))
     big = sp.bmat([[kff, tmat.T], [tmat, None]], format="csc")
-    lu = spla.splu(big).solve
-    sol = refine(lu, big, np.concatenate([rhs_f, np.asarray(t_rhs)]))
+    # the same factors serve the refinement and the second load
+    solve = _tied_solver(kff, tmat) or spla.splu(big).solve
+    sol = refine(solve, big, np.concatenate([rhs_f, np.asarray(t_rhs)]))
     x = xh.copy()
     x[free] = sol[:len(free)]
     if not np.all(np.isfinite(x)):
@@ -470,7 +520,7 @@ def solve_loaded(mesh, geo, ke, extra_load, gauge_pressure, traction, force, hel
             passed[dofs] += multiplier * coef
         return x, stiffness, fv, reaction, gd, _support_reactions(geo, owner, residual + passed)
     x2 = np.zeros(ndof)
-    x2[free] = refine(lu, big, np.concatenate([second_load[free], np.zeros(len(t_rhs))]))[:len(free)]
+    x2[free] = refine(solve, big, np.concatenate([second_load[free], np.zeros(len(t_rhs))]))[:len(free)]
     if not np.all(np.isfinite(x2)):
         raise ValueError("the shell solve produced non-finite values")
     return x, stiffness, fv, reaction, gd, x2
