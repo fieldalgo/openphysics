@@ -12,7 +12,7 @@
 // opens sessions.
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,meshOf,fieldSpec,fieldModel,
  makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,colourOf,warningsOf,
- instantsOf,atInstant,instantText,keptText,stoppedLines,axisOf,deformationScale,outlineOf,
+ instantsOf,atInstant,instantText,keptText,stoppedLines,axisOf,deformationScale,outlineOf,profileOf,marksLegend,marksOf,
  ARROW_SPACING_PX} from './workspace-physics2d.mjs';
 import {FLOW_ADAPTER} from './workspace-physics2d-flow.mjs';
 import {CONJUGATE_ADAPTER} from './workspace-physics2d-conjugate.mjs';
@@ -44,6 +44,34 @@ export function seriesSvg(h,{width=360,height=170,at=null}={}){
   [hi,lo].map(v=>`<text x="2" y="${(y(v)+4).toFixed(1)}" font-size="10">${sig(v,3)}</text>`).join('')+
   `<text x="${width/2}" y="${height-24}" font-size="10" text-anchor="middle">${esc(`t (${h.x.unit}), ${sig(x0,3)} to ${sig(x1,3)}; ${h.unit}`)}</text>`+
   h.series.map((s,i)=>`<text x="${40+i*Math.floor((width-50)/Math.max(1,h.series.length))}" y="${height-6}" font-size="10" fill="${SERIES_COLOURS[i%SERIES_COLOURS.length]}">${esc(s.name)}</text>`).join('')+`</svg>`;
+}
+
+/** A node mark (S12) in SVG at (x, y): shapes, not only colours. */
+export function markSvg(mark,x,y,r=3.5){
+ const c='#111827',f=n=>n.toFixed(1);
+ if(mark==='open')return `<circle data-p2d-mark="open" cx="${f(x)}" cy="${f(y)}" r="${r}" fill="#ffffff" stroke="${c}"/>`;
+ if(mark==='contact')return `<circle data-p2d-mark="contact" cx="${f(x)}" cy="${f(y)}" r="${r}" fill="${c}"/>`;
+ if(mark==='stick')return `<rect data-p2d-mark="stick" x="${f(x-r)}" y="${f(y-r)}" width="${2*r}" height="${2*r}" fill="${c}"/>`;
+ if(mark==='slip')return `<polygon data-p2d-mark="slip" points="${f(x)},${f(y-r)} ${f(x+r)},${f(y+r)} ${f(x-r)},${f(y+r)}" fill="${c}"/>`;
+ return `<path data-p2d-mark="unpaired" d="M${f(x-r)},${f(y-r)}L${f(x+r)},${f(y+r)}M${f(x-r)},${f(y+r)}L${f(x+r)},${f(y-r)}" stroke="#b5452b" stroke-width="1.5"/>`;
+}
+/** A pair's profile (S11): the contact pressure (and, with friction, the tangential traction, dashed) against the arc
+ * length on the left axis, the gap on its own axis (right, dotted); one polyline per chain, never joined across a gap;
+ * each node's mark on the pressure curve. */
+export function profileSvg(pr,{width=360,height=190,units={pressure:'Pa',gap:'m'}}={}){
+ const pts=pr.chains.flatMap(c=>c.points);if(!pts.length)return '';
+ const s1=Math.max(...pts.map(p=>p.s),0),ps=pts.flatMap(p=>[p.pressure,...(p.traction!==undefined?[p.traction]:[])]);
+ const lo=Math.min(0,...ps),hi=Math.max(...ps,0),g=pts.map(p=>p.gap),glo=Math.min(...g),ghi=Math.max(...g),bottom=height-40;
+ const x=v=>44+(width-94)*(s1>0?v/s1:0.5),y=v=>10+(bottom-16)*(hi>lo?(hi-v)/(hi-lo):0.5),yg=v=>10+(bottom-16)*(ghi>glo?(ghi-v)/(ghi-glo):0.5);
+ const line=(c,key,yy,style)=>`<polyline data-p2d-profile-${key} fill="none" ${style} points="${c.points.map(p=>`${x(p.s).toFixed(1)},${yy(p[key]).toFixed(1)}`).join(' ')}"/>`;
+ const label=`${pr.name}: ${words('profile_max',{value:sig(pr.maxPressure),unit:units.pressure})}; ${pr.chains.length} chain(s)`;
+ return `<svg class="p2d-history p2d-profile" data-p2d-profile="${esc(pr.name)}" data-p2d-chains="${pr.chains.length}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}">`+
+  pr.chains.map(c=>line(c,'pressure',y,'stroke="#2f5f9e" stroke-width="1.5"')+(pr.friction?line(c,'traction',y,'stroke="#3c7d3a" stroke-width="1.25" stroke-dasharray="4 2"'):'')+
+   line(c,'gap',yg,'stroke="#6b7280" stroke-width="1" stroke-dasharray="1 2"')+c.points.map(p=>markSvg(p.mark,x(p.s),y(p.pressure))).join('')).join('')+
+  [hi,lo].map(v=>`<text x="2" y="${(y(v)+4).toFixed(1)}" font-size="10">${sig(v,3)}</text>`).join('')+
+  [ghi,glo].map(v=>`<text x="${width-48}" y="${(yg(v)+4).toFixed(1)}" font-size="10" fill="#6b7280">${sig(v,3)}</text>`).join('')+
+  `<text x="${width/2}" y="${height-24}" font-size="10" text-anchor="middle">${esc(`s (m), 0 to ${sig(s1,3)}; ${W.profile_pressure}${pr.friction?`, ${W.profile_traction} (dashed)`:''} (${units.pressure}); ${W.profile_gap} (${units.gap}, right, dotted)`)}</text>`+
+  `<text x="44" y="${height-6}" font-size="10" data-p2d-profile-max>${esc(words('profile_max',{value:sig(pr.maxPressure),unit:units.pressure}))}</text></svg>`;
 }
 
 /** The current–voltage history (ivOf): log10 |I| of the points above their rounding scale, the sign kept (a negative
@@ -282,6 +310,8 @@ export function createPhysics2dView(ctx){
   if(table)html+=`<h3>${esc(W.boundaries)}</h3><div class="p2d-table"><table class="mag-values" data-p2d-boundaries><thead><tr>${table.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${table.rows.map((r,k)=>`<tr data-p2d-row="${esc(r[0])}"${table.marks?.[k]?.length?` class="p2d-warned" data-p2d-row-warned="${esc(table.marks[k].join('; '))}"`:''}>${r.map((v,i)=>i?`<td>${esc(v)}</td>`:`<th scope="row">${esc(v)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`+(table.note?`<p class="note" data-p2d-force-note>${esc(table.note)}</p>`:'');
   const warnings=warningsOf(rec);
   if(warnings.length)html+=`<h3>${esc(W.warnings)}</h3><ul class="p2d-warnings" data-p2d-warnings>${warnings.map(w=>`<li data-p2d-warning="${esc(w.code)}"><strong>${esc(w.code)}</strong> ${esc(w.message)}${w.path===null?'':` <button type="button" class="link-button" data-p2d-warning-row="${esc(adapter().rowOfPath(doc,w.path))}">${esc(words('warning_at',{path:w.path}))}</button>`}</li>`).join('')}</ul>`;
+  for(const p of rec.contact?.pairs??[]){const pr=profileOf(rec,p.name);
+   html+=`<h3>${esc(words('contact_profile',{pair:p.name}))}</h3><p class="note">${esc(W.profile_note)}</p>${profileSvg(pr,{units:rec.contact.units})}<p class="note" data-p2d-marks="${esc(p.name)}">${esc(marksLegend(rec,p.name))}</p>`;}
   const balance=balanceText(rec);if(balance)html+=`<p data-p2d-balance><strong>${esc(W.balance)}:</strong> ${esc(balance)}</p>`;
   const h=historyOf(rec);if(h?.form==='iv')html+=`<h3>${esc(W.over_sweep)}</h3><p class="note">${esc(h.title)}</p>${ivSvg(h,{at:h.x.values[whole.sweep.points[instant].index]})}`;
   else if(h)html+=`<h3>${esc(h.series?W.over_time:W.history)}</h3><p class="note">${esc(h.title)}</p>${h.series?seriesSvg(h,{at:whole.time?.values?.[instant]}):historySvg(h)}`;
@@ -304,6 +334,13 @@ export function createPhysics2dView(ctx){
   if(outline.deformed){g.strokeStyle='#1f2937';g.lineWidth=1.75*dpr;g.beginPath();
    for(const [a0,b0] of outline.deformed){const a=tr.toScreen(a0),b=tr.toScreen(b0);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);}
    g.stroke();g.fillStyle='#1f2937';g.font=`${12*dpr}px sans-serif`;g.fillText(words('deformed',{s:sig(scaleOf(record()),3)}),8*dpr,16*dpr);}
+  if(rec.contact){const s=rec.deformation?scaleOf(record()):0,r=3.5*dpr,c='#111827';   // S12: each slave node's mark
+   for(const m of marksOf(rec,s)){const [px,py]=tr.toScreen(m.at);g.beginPath();g.lineWidth=1*dpr;
+    if(m.mark==='open'){g.arc(px,py,r,0,2*Math.PI);g.fillStyle='#ffffff';g.fill();g.strokeStyle=c;g.stroke();}
+    else if(m.mark==='contact'){g.arc(px,py,r,0,2*Math.PI);g.fillStyle=c;g.fill();}
+    else if(m.mark==='stick'){g.fillStyle=c;g.fillRect(px-r,py-r,2*r,2*r);}
+    else if(m.mark==='slip'){g.moveTo(px,py-r);g.lineTo(px+r,py+r);g.lineTo(px-r,py+r);g.closePath();g.fillStyle=c;g.fill();}
+    else{g.strokeStyle='#b5452b';g.lineWidth=1.5*dpr;g.moveTo(px-r,py-r);g.lineTo(px+r,py+r);g.moveTo(px-r,py+r);g.lineTo(px+r,py-r);g.stroke();}}}
   if(rec.vector&&showArrows){
    g.strokeStyle='#111827';g.fillStyle='#111827';g.lineWidth=1*dpr;
    for(const a of arrowsOf(rec,tr,ARROW_SPACING_PX*dpr)){
