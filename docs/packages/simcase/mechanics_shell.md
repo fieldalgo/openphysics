@@ -95,10 +95,11 @@ gap and solve a slit tube, so a gap below 1/1000 of the circumference is refused
 summary's `mesh.closed` is `true` when the seam was joined, and absent otherwise. `held` on `bottom` or `top` of a closed
 surface holds the seam line.
 
-**A sphere's poles** are at `xmin` = 0 and `xmax` = πR, written to the picometre or to twelve digits; `closed` is about the seam only. Short of a pole the shell keeps a hole there, so
-a hole of radius below 1/1000 of the circumference is refused with the number to write: that near, the pole was meant, and
-a hole below about 1e-8 R would leave triangles so thin that rounding swamps the answer. For a hole on purpose stop at
-least that far from the pole (6.3 mm for R = 1 m, so `xmax` at most 3.1353). A smaller hole cannot be written.
+**A sphere's poles** are at `xmin` = 0 and `xmax` = πR, written to the picometre or to twelve digits; `closed` is about the seam only.
+Short of a pole the shell keeps a hole there, which is solved as you wrote it. A hole of radius below R/1000 is refused, with the
+number that reaches the pole: its triangles get so thin that rounding spoils the static answer below 1e-8 R and stops the
+eigensolver of the [modes and buckling types](mechanics_shell_modes.md) below about 1e-5 R. The limit keeps a hundred times that
+distance.
 
 Refused before any solve, each with one error diagnostic:
 - in the section: `layers` together with `thickness`, `youngs_modulus` or `poisson_ratio`, or an empty `layers`; no
@@ -251,7 +252,7 @@ Criteria were registered before the implementation (2026-12-22, amended the same
 | K1, K2 | `"closed": true` with 3.14, 3.1416, 3.142 and 3.14159265359, cylinder and sphere (the cylinder also in the [modes and buckling types](mechanics_shell_modes.md)), against the exact circumference and the engine on it | SHA-256 equal | equal |
 | K3 | R = 1 nm, 1 mm, 1 km against 1 m | ≤ 1e-9 | met |
 | K5 | `closed` on a plane, an end more than 1 % off, one closed end, `"closed": false` almost closed | refused, code and path | met |
-| post hoc, poles | a sphere that stops 1e-9 m to 6 mm short of a pole (R = 1 m); circumferences rounded to twelve digits, R = 1 nm to 1 km, tube and sphere | refused, with the number to write; joined | met |
+| post hoc, poles | a sphere that stops 1e-9 m to 0.9 mm short of a pole or runs past it (R = 1 m); circumferences rounded to twelve digits, R = 1 nm to 1 km, tube and sphere | refused, with the number to write; joined | met |
 | post hoc, seam | circumferences written to the picometre, R = 1 nm to 1 m, against the engine on an exactly closed cylinder | joined; 1e-9 | met |
 | D1 | plates with `cell_diagonals` absent and `"one_direction"` | SHA-256 equal, and equal to the engine on its one-direction grid | equal |
 | D2 | `"alternating"` against the engine on an alternating grid built in the test | SHA-256 equal | equal |

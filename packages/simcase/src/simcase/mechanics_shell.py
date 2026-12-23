@@ -46,9 +46,11 @@ SURFACES = ("plane", "cylinder", "sphere")
 VERTEX_TOLERANCE = 1e-9
 #: the most triangles one document meshes
 MAX_TRIANGLES = 200_000
-#: a cylinder or sphere whose ends leave a gap, or whose pole a hole of radius, below this fraction of the
-#: circumference is refused as a mistyped pi R (or 0)
+#: a cylinder or sphere whose ends leave a gap below this fraction of the circumference is refused as a mistyped seam
 SEAM_GAP = 1e-3
+#: a sphere with a hole of radius below this part of R at a pole is refused: a hundred times the largest hole whose thin
+#: triangles spoiled an answer or stopped the eigensolver
+POLE_HOLE = 1e-3
 #: an end this close to +-pi R (or 0, at a sphere's pole) means it: a document's lengths are whole picometres (m)
 SEAM_TOLERANCE = 1e-12
 #: the same as a part of pi R: a number rounded to twelve digits is off by up to this part of itself
@@ -431,7 +433,7 @@ def surface_ranges(doc):
     pi R is not a whole number of picometres, as every length of a rectangle is, so an end within ``SEAM_TOLERANCE``
     or ``SEAM_ROUNDING`` pi R (the larger) of +-pi R is taken as +-pi R: the mesher then joins the two ends
     (``closed``). A gap larger than that and below ``SEAM_GAP`` of the circumference would silently make a slit shell,
-    and is refused; so is a hole that small at a sphere's pole. With ``"closed": true`` on the surface
+    and is refused; ``_check_poles`` refuses a tiny hole at a sphere's pole. With ``"closed": true`` on the surface
     the ends are +-pi R, and ymin and ymax only have to be within ``CLOSED_TOLERANCE`` of them."""
     name, p, path, kind = _entry(doc)
     grid = views.rectangle_mesh(doc, "corners")
@@ -458,10 +460,10 @@ def surface_ranges(doc):
         _refuse(f"the cylinder's arc length v runs from -pi R to pi R ({limit:.6g} m): ymin and ymax must "
                 f"lie in it{_full_circumference(doc, limit)}", where, "E-DOMAIN")
     if stype == "sphere":
+        if abs(y0) > limit or abs(y1) > limit:
+            _refuse(f"the sphere's v (longitude arc) runs from -pi R to pi R ({limit:.6g} m): ymin and ymax must lie in "
+                    f"it{_full_circumference(doc, limit)}", where, "E-DOMAIN")
         x0, x1 = (0.0 if abs(x0) <= tolerance else x0), end(x1)
-        if x0 < 0 or x1 > limit or abs(y0) > limit or abs(y1) > limit:
-            _refuse(f"the sphere's u (colatitude arc) runs from 0 to pi R and v from -pi R to pi R "
-                    f"({limit:.6g} m){_full_circumference(doc, limit)}", where, "E-DOMAIN")
         _check_poles(doc, x0, x1, limit)
     closed = y0 == -limit and y1 == limit
     gap = 2 * limit - (y1 - y0)
@@ -477,18 +479,23 @@ def surface_ranges(doc):
 
 
 def _check_poles(doc, x0, x1, limit):
-    """Refuse a sphere that stops just short of a pole. The mesher joins the vertices of a pole only at u = 0 and
-    u = pi R; elsewhere they are a ring around a hole, and below about 1e-8 R the ring's triangles are so thin that
-    rounding swamps the answer. The width is the seam's: that near, the pole itself was meant."""
-    width = SEAM_GAP * 2 * limit
+    """Refuse a sphere that runs past a pole, or stops just short of it.
+
+    The mesher joins the vertices of a pole only at u = 0 and u = pi R; elsewhere they are a ring around a hole. The
+    smaller the hole, the thinner its triangles: below 1e-8 R rounding swamps a static answer, and below about 1e-5 R
+    the eigensolver gives up. ``POLE_HOLE`` keeps a hundred times that distance."""
+    width = POLE_HOLE * limit / np.pi
     for key, hole in (("xmin", x0), ("xmax", limit - x1)):
-        if 0 < hole < width:
-            base, number, unit = _seam_text(doc, limit)
-            told = '"xmin": 0' if key == "xmin" else f'"xmax": {number} (pi R in {unit})'
-            _refuse(f"the sphere stops {hole:.3g} m short of its pole and would keep a hole there. For the whole pole "
-                    f"write {told}; for a hole on purpose give it a radius of at least {SEAM_GAP:g} of the "
-                    f"circumference ({width:.3g} m)",
-                    f"{base}.domain.{key}", "E-DOMAIN")
+        if hole == 0 or hole >= width:
+            continue
+        base, number, unit = _seam_text(doc, limit)
+        told = '"xmin": 0' if key == "xmin" else f'"xmax": {number} (pi R in {unit})'
+        if hole < 0:
+            _refuse(f"the sphere's u (colatitude arc) runs from 0 to pi R ({limit:.6g} m) and {key} is past its pole; for "
+                    f"the whole pole write {told}", f"{base}.domain.{key}", "E-DOMAIN")
+        _refuse(f"the sphere stops {hole:.3g} m short of its pole and would keep a hole there, too small to solve "
+                f"reliably. For the whole pole write {told}; for a hole on purpose give it a radius of at least "
+                f"{POLE_HOLE:g} R ({width:.3g} m)", f"{base}.domain.{key}", "E-DOMAIN")
 
 
 def _seam_text(doc, limit):
