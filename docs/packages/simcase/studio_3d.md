@@ -1041,6 +1041,13 @@ limits are those of [3D explicit dynamics](mechanics_explicit3d.md).
   shows `W-CONTACT-SPHERE-SIZE` only; one between that and twice the largest edge shows `W-CONTACT-RESOLUTION` only. A line says that the absence of these
   warnings is not accuracy: they check the energy balance, the penetration and how finely the contact is resolved in
   space and time only.
+- **J2 plasticity.** A document with `model: {"type": "j2_plasticity"}` runs as the kind runs it. The material row
+  names the model and its hardening; `W-EXPLICIT-PLASTIC-SHOCK` is shown on the run page and on the row its path
+  names (an initial velocity, a prescribed motion, a support or a traction); the energy graph adds the plastic work
+  D_p, so the graphed energies keep the impact energy; the values give the largest equivalent plastic strain with its
+  time, tetrahedron and region, the plastic work and its ratio to the energy scale, and the pressure range. The
+  surfaces show the displacement and the velocity only; the plastic strain and pressure fields are in the CLI's
+  `fields.npz`.
 - **A run that stops.** `E-SOLVE-STOPPED` (an inverted element) is an error that keeps nothing; its banner gives
   the kind's words, with the time reached and the element. After the model is edited, the page says that an earlier
   version stopped instead of showing the banner as the model's.

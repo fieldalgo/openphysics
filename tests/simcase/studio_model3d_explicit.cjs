@@ -26,7 +26,10 @@
 //  X11 the output a run shows is the one chosen for it only while that is one of its own; else its last;
 //  X12 a stop is shown as current only while the document is the one that ran; after an edit it is an earlier one's;
 //  X13 the contact warnings (sphere size, resolution, step) are shown each with its own id, on the contact row whose
-//      path they name or, for the penalty factor, on the step row.
+//      path they name or, for the penalty factor, on the step row;
+//  X14 J2 plasticity: the material row names the model and its hardening (not "undefined"), W-EXPLICIT-PLASTIC-SHOCK
+//      is shown with its own id on the row its path names, D_p is graphed with the energies and the plasticity block
+//      is in the values.
 const {test,before}=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
@@ -241,4 +244,26 @@ test('X13: the contact warnings each with its own id, on the row whose path they
  assert.equal(rows['ex:step'].warning.path,`physics.${k}.contact_penalty_factor`);
  r.values.warnings=[];const plain=Object.fromEntries(X.explicitRows(r.document,null,r).map(x=>[x.key,x]));
  assert.doesNotMatch(plain[`ex:contact:${c}`].note,/W-CONTACT/);assert.equal(plain['ex:step'].warning,null);
+});
+
+test('X14: J2 plasticity: the model on the material row, the shock warning on its row, D_p graphed, the values',()=>{
+ const r=record(),k=Object.keys(r.document.physics)[0],e=X.explicitOf(r.document);
+ e.model={type:'j2_plasticity',hardening:'voce'};
+ const b=Object.keys(e.prescribed_velocity)[0];
+ r.values.warnings=[{code:'W-EXPLICIT-PLASTIC-SHOCK',path:`physics.${k}.prescribed_velocity.${b}`,message:'a step above v_HEL'}];
+ const rows=Object.fromEntries(X.explicitRows(r.document,null,r).map(x=>[x.key,x]));
+ assert.equal(rows['ex:material'].note,'J2 plasticity (voce hardening)');
+ assert.match(rows[`ex:pv:${b}`].note,/ · Warning W-EXPLICIT-PLASTIC-SHOCK$/);assert.ok(rows[`ex:pv:${b}`].warning);
+ assert.match(X.warningRows(r),/id="m3-ex-plastic-shock"/);
+ for(const lang of ['en','ko'])for(const key of ['j2_plasticity','D_p','plasticity','largest_ep','plastic_work','pressure_range'])assert.ok(X.STRINGS[lang][key],`${lang} ${key}`);
+ const h=r.values.history,n=h.x.values.length;
+ h.series.plastic_dissipated_energy={values:h.x.values.map((_,j)=>j),unit:'J'};
+ assert.match(X.historyGraphs(r,0),/D_p \(plastic work\)/);
+ r.values.plasticity={largest_equivalent_plastic_strain:{value:{value:1.5,unit:'1'},time:{value:2e-5,unit:'s'},tetrahedron:7,region:'bar'},
+  final_plastic_work:{value:88.96,unit:'J'},plastic_work_ratio:0.4,pressure_range:{minimum:{value:-2e9,unit:'Pa'},maximum:{value:1e9,unit:'Pa'}}};
+ const v=Object.fromEntries(X.explicitValueRows(r.values));
+ assert.equal(v['Largest equivalent plastic strain'],'1.5 at 0.00002 s, tetrahedron 7 (bar)');
+ assert.equal(v['Plastic work D_p'],'88.96 J = 0.4 of the energy scale');
+ assert.equal(v['Pressure range (tension positive)'],'-2000000000 Pa to 1000000000 Pa');
+ assert.equal(n>0,true);
 });
