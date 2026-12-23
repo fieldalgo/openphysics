@@ -37,7 +37,7 @@ spin.current_density              # (T, 3) A/m^2, 사면체의 sigma (E + v x B)
 |---|---|
 | `physics.<n>.motion` | `{이름: 항목}`, 1–8개. 항목은 `{"region": r, "translation": {"velocity": [vx, vy, vz]}}` 또는 `{"region": r, "rotation": {"axis_point": [x, y, z], "axis_direction": [dx, dy, dz], "angular_velocity": w}}`입니다(길이; 길이 1로 맞추는 방향; rad/s 또는 deg/s, 방향에 대해 오른손 방향). 각 항목은 전도 영역 하나를 한 번만 이릅니다 |
 | `physics.<n>.coils` | [`em.eddy_current3d` 코일](em_magnetic3d.md#키)의 키와 일정한 `"current"`(A)를 가진 감은 솔레노이드 `{이름: 코일}`; 모두 합쳐 여기 하나입니다 |
-| `physics.<n>.applied_flux_density` | 자속 벽에 n × A로 거는 균일 자기장 `[Bx, By, Bz]`(T), A = ½ B × (x − c), c는 메시 경계 상자의 중심; `flux_walls`가 필요합니다 |
+| `physics.<n>.applied_flux_density` | 자속 벽에 n × A로 거는 균일 자기장 `[Bx, By, Bz]`(T), A = ½ B × (x − c), c는 메시 경계 상자의 중심; `flux_walls`가 필요합니다. 다른 바깥 면은 모두 장에 수직이어야 합니다(아래) |
 | `physics.<n>.flux_walls` | n × A를 주는 경계 이름(0, 또는 거는 자기장의 값), 각각 한 번만. 나머지 바깥 면은 자연 조건(n × H = 0)입니다 |
 | `physics.<n>.accept_peclet` | `false`(기본) 또는 `true`: 요소 자기 Péclet 수가 1을 넘어도 풂 |
 | `physics.<n>.accept` | `{코드: 이유}`: 실행의 `W-MOVING-*`와 `W-COIL-RESOLUTION` 경고를 인정해 `run --strict`가 통과시키게 합니다 |
@@ -55,7 +55,10 @@ spin.current_density              # (T, 3) A/m^2, 사면체의 sigma (E + v x B)
 없거나 8개 넘음; `translation`과 `rotation`을 둘 다 주거나 둘 다 안 줌; 길이 0인 축 방향; 두 항목이 한 영역을 움직임;
 전도하지 않는 영역; 원천이 없거나 둘 다 있음; `flux_walls` 없는 `applied_flux_density`; 두 번 이른 자속 벽; `single`이
 아닌 연구. 메시 뒤, 풀이 전: 문서가 이르지 않은 영역의 사면체(개수와 영역 id를 들어 거부; 전도도 0으로 조용히 두지
-않음)와 엔진의 거부(운동 항목 경로에 엔진 문장 그대로): 운동으로 모양이 바뀜(v 방향 단면이 일정하지 않으면서 도메인
+않음); `applied_flux_density`가 있을 때 자속 벽이 아니면서 장과 비스듬한 바깥 면(|n̂ × B̂| > 1e-6), `flux_walls`에서
+개수와 법선을 들어 거부: 자연 면은 n × H = 0을 지키는데 균일 장은 면에 수직일 때만 이를 만족하므로 장이 적힌 값이
+아니게 됩니다(판의 x면을 자연으로 두면 B = 1 T ẑ가 정지 시 0.49 T; 해가 유일하므로 정지 상태를 푸는 것과 같음); 그리고
+엔진의 거부(운동 항목 경로에 엔진 문장 그대로): 운동으로 모양이 바뀜(v 방향 단면이 일정하지 않으면서 도메인
 경계를 지나지 않는 이동 몸; 축에 대한 회전체가 아닌 회전 몸), 미끄럼 접촉(움직이는 몸이 다른 도체나 다른 운동 항목과
 면·변·절점을 나눔), `accept_peclet` 없이 1을 넘는 요소 Péclet 수(`accept_peclet` 경로).
 
@@ -71,7 +74,8 @@ spin.current_density              # (T, 3) A/m^2, 사면체의 sigma (E + v x B)
   메시에서 통과했고 손실이 8–14 % 틀렸습니다. 곡면 몸의 거친 메시는 점검을 통과하지 못할 수 있습니다(예제의 구는 요소
   크기 60 mm에서 거부되고 40 mm에서 받음). 다면 옆면은 경고 없이 자속 벽 위에 있어도 됩니다.
 - **이동하는 몸**은 v 방향 단면이 일정한 채 도메인 경계를 지나갑니다. 자속 벽으로 도메인을 나가면 면 개수와 함께
-  `W-MOVING-FLUX-WALL-EXIT`가 붙습니다: 그 면은 자연 조건으로 두세요.
+  `W-MOVING-FLUX-WALL-EXIT`가 붙습니다: 그 면은 자연 조건으로 두세요. `applied_flux_density`가 있으면 자연 출구 면은
+  장에 수직이어야 합니다(아니면 위처럼 거부). 벽을 두고 경고와 함께 결과를 읽거나, 코일로 장을 거세요.
 - 표피층이 두 셀보다 적으면 `mesh.element_size`에 `W-MOVING-SKIN-CELLS`, 받은 Péclet 수가 1을 넘으면 `accept_peclet`에
   `W-MOVING-PECLET`이 붙습니다.
 - 절점을 공유하지 않고 다른 경계면 위에 놓인 경계면(공통 면에 몸마다 제 절점을 둔 메시로, 엔진은 n × H = 0인 틈으로
