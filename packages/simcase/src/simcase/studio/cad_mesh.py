@@ -731,11 +731,18 @@ def build(solid, doc, settings):
         except Quality:
             raise exc from None
     # version 16 section 17: a study with curved edges, whose PLC gives the points of its round faces' edges
-    split = _split_for_curves(solid, plc, sizes, raw)
-    if split is None:
+    if "edge_points" not in solid["plc"]:
         return mesh
-    kept = {k: mesh[k] for k in ("flat_removed",) if k in mesh}
-    return dict(_checked(solid, plc, sizes, split[0]), **kept, curved_split=split[1])
+    middles = _edge_points(solid, plc, raw)              # splitting keeps the given nodes and their numbers
+    split = _split_for_curves(solid, plc, sizes, raw)
+    if split is not None:
+        kept = {k: mesh[k] for k in ("flat_removed",) if k in mesh}
+        mesh = dict(_checked(solid, plc, sizes, split[0]), **kept, curved_split=split[1])
+    nowhere = (math.nan,) * 3
+    return dict(mesh, edge_points=dict(
+        edges=np.array(list(middles), dtype=np.int64).reshape(-1, 2),
+        points_m=np.array([nowhere if p is None else p for p in middles.values()], dtype=float).reshape(-1, 3) * 1e-3,
+        round_faces=[t for t in mesh["faces"] if t in plc.curved]))
 
 
 def _flat_test(plc, sizes, names):
@@ -756,19 +763,26 @@ def _facet_triangles(raw):
     return [f for faces in raw["facet_faces"] for f in np.asarray(faces, dtype=np.int64).reshape(-1, 3).tolist()]
 
 
+def _edge_points(solid, plc, raw):
+    """The PLC's ``edge_points`` (version 16 section 17.2) by the mesh's nodes: ``{(a, b): point in mm or None}``, a < b, in
+    the PLC's order; empty for a study without curved edges."""
+    points = solid["plc"].get("edge_points")
+    if not points:
+        return {}
+    at = {int(v): i for i, v in enumerate(np.asarray(raw["node_source"]).tolist()) if 0 <= v < len(plc.points)}
+    return {(min(at[a], at[b]), max(at[a], at[b])): None if point is None else tuple(float(v) for v in point)
+            for a, b, point in points if a in at and b in at}
+
+
 def _split_for_curves(solid, plc, sizes, raw):
     """``(raw, counts)``: the mesh with a node inside where two triangles of the skin fold a tetrahedron flat once their edges
     follow the round faces (cad_round), or None without ``edge_points`` or with nothing to split."""
-    points = solid["plc"].get("edge_points")
-    if not points:
+    middles = _edge_points(solid, plc, raw)
+    if not middles:
         return None
     from . import cad_round
 
-    at = {int(v): i for i, v in enumerate(np.asarray(raw["node_source"]).tolist()) if 0 <= v < len(plc.points)}
-    middles = {}
-    for a, b, point in points:
-        if point is not None and a in at and b in at:
-            middles[min(at[a], at[b]), max(at[a], at[b])] = tuple(float(v) for v in point)
+    middles = {e: point for e, point in middles.items() if point is not None}
     facets = _facet_triangles(raw)
     cells = np.asarray(raw["tetrahedra"], dtype=np.int64)
     found = cad_round.split(raw["nodes"], cells, raw["regions"], facets, middles,
@@ -960,10 +974,10 @@ def run_settings(h_mm, curve_tolerance_mm=None):
 TRANSFER_DEPTH_HOOK = None
 
 
-def _replay_plc(doc, settings):
-    """The worker's --plc replay with the run's sizes (cad_document_v6.md section 8)."""
+def _replay_plc(doc, settings, **options):
+    """The worker's --plc replay with the run's sizes (cad_document_v6.md section 8); ``options`` go to ``replay``."""
     return cad_replay.replay(doc, for_mesh=True, h_mm=settings["h_mm"],
-                             curve_tolerance_mm=settings.get("curve_tolerance_mm"))
+                             curve_tolerance_mm=settings.get("curve_tolerance_mm"), **options)
 
 
 #: cad_document_v15.md section 9.4: a torus's or a free-form face's bound is its deviation_mm times this margin
@@ -1075,11 +1089,12 @@ def interface_refusal(doc, solid):
     return None
 
 
-def prepare(doc, h_mm=None, curve_tolerance_mm=None, model=None):
+def prepare(doc, h_mm=None, curve_tolerance_mm=None, model=None, edge_points=False):
     """The checks before meshing that the mesh and heat routes share (cad_document_v6.md section 9):
     CAD_UNRESOLVED, the settings, the worker's --plc replay of ``doc`` (CAD_MESH_UNSUPPORTED and the
     document's own refusals), CAD_CONDITION_INTERFACE. ``model`` is the version 6 form whose sizes and
-    conditions apply (``doc`` itself by default). Returns (prepared, None) or (None, refusal)."""
+    conditions apply (``doc`` itself by default); ``edge_points`` asks for the points of curved edges
+    (cad_document_v16.md section 17). Returns (prepared, None) or (None, refusal)."""
     model = doc if model is None else model
     from .cad_heat import unresolved_refusal  # cad_heat imports this module
     blocked = unresolved_refusal(doc)  # cad_document_v4.md section 6: an unresolved condition blocks meshing
@@ -1094,7 +1109,7 @@ def prepare(doc, h_mm=None, curve_tolerance_mm=None, model=None):
         return None, _refused("CAD_MESHER", "Install meshloom with its compiled kernel to generate a mesh.")
     if not meshloom.kernel_available():
         return None, _refused("CAD_MESHER", "The compiled meshloom kernel is unavailable.")
-    solid = _replay_plc(doc, settings)
+    solid = _replay_plc(doc, settings, **(dict(edge_points=True) if edge_points else {}))
     if not solid["ok"]:
         return None, solid
     refusal = interface_refusal(model, solid)
@@ -1167,7 +1182,11 @@ def _pack_mesh(mesh, solid, key):
                 volume_mesh=dict(nodes_m=pack(nodes, "<f8"), tetrahedra=pack(mesh["tetrahedra"], "<u4"),
                                  regions=pack(mesh["regions"], "<u4"), region_names=bodies,
                                  boundary_faces={t: pack(f, "<u4") for t, f in mesh["faces"].items()},
-                                 volumes_mm3=mesh["volumes_mm3"]))
+                                 volumes_mm3=mesh["volumes_mm3"],
+                                 **({} if "edge_points" not in mesh else dict(edge_points=dict(
+                                     edges=pack(mesh["edge_points"]["edges"], "<u4"),
+                                     points_m=pack(mesh["edge_points"]["points_m"], "<f8"),
+                                     round_faces=mesh["edge_points"]["round_faces"])))))
 
 
 def unpack_mesh(volume_mesh):
@@ -1177,7 +1196,11 @@ def unpack_mesh(volume_mesh):
                 tetrahedra=arr(volume_mesh["tetrahedra"], "<u4").astype(np.int64).reshape(-1, 4),
                 regions=arr(volume_mesh["regions"], "<u4").astype(np.int64), bodies=list(volume_mesh["region_names"]),
                 faces={t: arr(f, "<u4").astype(np.int64).reshape(-1, 3) for t, f in volume_mesh["boundary_faces"].items()},
-                volumes_mm3=volume_mesh["volumes_mm3"])
+                volumes_mm3=volume_mesh["volumes_mm3"],
+                **({} if "edge_points" not in volume_mesh else dict(edge_points=dict(
+                    edges=arr(volume_mesh["edge_points"]["edges"], "<u4").astype(np.int64).reshape(-1, 2),
+                    points_m=arr(volume_mesh["edge_points"]["points_m"], "<f8").reshape(-1, 3),
+                    round_faces=list(volume_mesh["edge_points"]["round_faces"])))))
 
 
 def edge_count(tetrahedra):

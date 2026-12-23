@@ -9,7 +9,8 @@ name: CAD on macOS and Windows
 # within an absolute 16.75 s, stage 7c section 3.4) and LM5 (the F = 400 model), the stage 7c contact cases
 # (test_cad_stage7c_contacts.py: RC1 to RC13b, 21 tests), the removal of flat tetrahedra
 # (test_studio_cad_flat.py, 14 tests, one of them to the last bit), the split before curved edges
-# (test_studio_cad_round.py, 10 tests, one of them to the last bit), the stage 7d transfer cases TR1, TR3a, TR6, TR7 and
+# (test_studio_cad_round.py, 10 tests, one of them to the last bit), the curved second-order elements
+# (test_studio_cad_curved.py, 8 tests), the stage 7d transfer cases TR1, TR3a, TR6, TR7 and
 # TR8 (test_cad_transfer_runner.py: an interpolation, a conservative projection, nodes outside the source mesh
 # within the limit, its CAD_TRANSFER refusal, version 14 records to the bit), the broken STEP and IGES files
 # (test_studio_cad_broken_files.py, 172 files in 4 tests, with the answers recorded on Linux), the import's
@@ -119,6 +120,7 @@ jobs:
             tests/simcase/test_cad_stage7c_contacts.py \
             tests/simcase/test_studio_cad_flat.py \
             tests/simcase/test_studio_cad_round.py \
+            tests/simcase/test_studio_cad_curved.py \
             "tests/simcase/test_cad_transfer_runner.py::test_case[TR1]" \
             "tests/simcase/test_cad_transfer_runner.py::test_case[TR3a]" \
             "tests/simcase/test_cad_transfer_runner.py::test_case[TR6]" \
@@ -136,7 +138,7 @@ jobs:
           suite = suite if suite.tag == "testsuite" else suite.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
-          assert counts == {"tests": 145, "failures": 0, "errors": 0, "skipped": 0}, "every CAD case must run and pass"
+          assert counts == {"tests": 153, "failures": 0, "errors": 0, "skipped": 0}, "every CAD case must run and pass"
           PY
       - name: Run the worker's Node checks
         run: node --test tests/simcase/studio_cad_worker_v8.cjs
