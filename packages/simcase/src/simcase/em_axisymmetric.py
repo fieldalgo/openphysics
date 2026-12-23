@@ -15,6 +15,7 @@ edges under that name, which is the tag the solver receives. Materials are local
 
 from __future__ import annotations
 
+from . import velocity_profile
 from .diagnostics import DocumentError
 
 VACUUM = "physmat:vacuum"
@@ -256,6 +257,12 @@ def warn_concentration_jump(doc, given, results):
 def shown(doc, where):
     """The authored text of a value for the summary (an annotated value's value)."""
     value = doc.authored(where)
+    if value is None:                                                # no quantity itself: a velocity profile
+        found = doc.data
+        for key in where.split("."):
+            found = found.get(key) if isinstance(found, dict) else None
+        if velocity_profile.is_profile(found):
+            return velocity_profile.text(found)
     if isinstance(value, dict) and "value" in value:
         value = value["value"]
     if isinstance(value, dict) and "values" in value:                 # a tagged array
