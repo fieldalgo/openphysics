@@ -44,6 +44,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "build_moving_conductor3d_mesh", "solve_moving_conductor3d",
            "band_average", "band_frequencies",
            "electrochemistry2d_mesh", "solve_electrochemistry2d",
+           "contact2d_mesh", "solve_contact2d_meshed",
            "providers", "multiphysics", "registry", "result_types", "slots", "sweep_point", "sweep_values", "export",
            "frame_model", "frame_member_axes",
            "optimize", "OptimizationResult", "OptimizationError",
@@ -128,7 +129,7 @@ def _import_runner() -> None:
     from .mechanics_nonlinear3d import check_contact3d, contact3d_supports, solve_contact3d
     from .mechanics_nonlinear3d import (check_finite_strain_plasticity3d, finite_strain_plasticity3d_supports,
                                         solve_finite_strain_plasticity3d)
-    from .mechanics_contact2d import solve_contact2d
+    from .mechanics_contact2d import contact2d_mesh, solve_contact2d, solve_contact2d_meshed
     from .mechanics_explicit3d import check_explicit_dynamics3d, solve_explicit_dynamics3d
     from .mechanics_frame import build_model as frame_model, frame_member_axes
     from .moisture3d import check_moisture3d, solve_moisture3d

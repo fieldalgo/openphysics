@@ -91,6 +91,9 @@ result.engine                                                       # galerkin�
 
 `simcase.solve_contact2d(document, mesh, region_materials)`는 `simcase.thermal_regions.build_region_mesh`가 돌려주는
 영역 메시에서 풉니다. 필드는 `run`과 비트 단위로 같습니다.
+`simcase.contact2d_mesh(document)`는 `run`이 거치는 메시 단계(영역 메시, 그 재료, 최소 삼각형 각, 메시 시간, 넘김의
+알림)이고, `simcase.solve_contact2d_meshed(document, meshed)`는 그 위에서 풉니다. 필드, 진단, 요약은 시간 기록을 빼고
+`run`과 같습니다. 호출하는 쪽(Studio의 2D 화면)은 둘 사이에서 메시의 한계를 봅니다.
 
 ## 몸체와 면
 
