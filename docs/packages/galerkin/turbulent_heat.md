@@ -29,14 +29,15 @@ from galerkin.turbulent_heat import solve_turbulent_heat_2d
 
 `solve_turbulent_heat_2d(mesh, *, flow, thermal_conductivity, volumetric_heat_capacity, specific_heat_capacity,
 dynamic_viscosity, prescribed_temperature, turbulent_prandtl_number=0.85, heat_source_density=None,
-inward_heat_flux=None, convection=None, element_order=1, stabilization="supg")`
+inward_heat_flux=None, convection=None, element_order=2, stabilization="supg")`
 
 | Input | Meaning |
 |---|---|
 | `flow` | A RANS result with P2 `velocity` (m/s) and `eddy_viscosity` (Pa s) on `mesh` or on a sub-mesh of it (`region_submesh(mesh, ["fluid"])`). Outside it the velocity and μ_t are zero, and the fluid–solid interface must be a no-slip wall. With `wall_distance` and `wall_shear_stress` (as `galerkin.rans` gives) the wall y⁺ is checked. |
 | `thermal_conductivity` k, `volumetric_heat_capacity` ρc_p | Scalars or `{region: value}`, as in `conjugate_heat`. The fluid's ρc_p over c_p is its density; with a Spalart–Allmaras flow (`spalart_allmaras_working_variable`), a density that is not the flow's is refused: the flow's ρ is recovered from μ_t = ρ ν̃ f_v1(ρν̃/μ) to rounding. |
 | `specific_heat_capacity` c_p, `dynamic_viscosity` μ | The fluid's, for c_p μ_t / Pr_t, the Prandtl number μ c_p / k and the wall y⁺. With a flow that has `wall_shear_stress`, a μ that is not the flow's is refused: the flow's wall shear against μ times its velocity gradient tells (k and μ both ten times too large keep Pr but change the Stanton number). |
-| `turbulent_prandtl_number` Pr_t | A constant > 0, default 0.85. |
+| `turbulent_prandtl_number` Pr_t | A constant > 0, default 0.85; outside 0.5–2 the solve warns. |
+| `element_order` | 2 by default (`conjugate_heat`'s default is 1): on the validation plate M2 the wall heat flux of P1 departs from a smooth fit by up to 31 % away from the ends and P2's by 1 % (on M3 both alternate, P1 by 5 % and P2 by 10 %; see the plate). |
 | `prescribed_temperature` | As `conjugate_heat`, with one difference: where two tags give a shared corner dof different temperatures and exactly one of them is a wall (zero velocity at all its dofs), the wall's value holds the dof, as at the corner of a heated channel's inlet and wall; `wall_corner_dofs` lists such dofs. Two walls that disagree are refused. Every exterior edge through which the flow enters must have a prescribed temperature at all its dofs, otherwise the solve is refused with the edge's tag. |
 | others | As `conjugate_heat`: dof temperatures, a heat source, inward heat fluxes, convection (a load on edges of two tags or of a prescribed temperature is refused), P1 or P2, SUPG or none. |
 
@@ -176,6 +177,9 @@ DNS table at those Reynolds numbers was found.
 - **Wall heat flux:** do not read it within the last three cells of a heated wall that ends at a boundary without a
   prescribed temperature (P1 or P2); the result marks those values.
 - **Fluids:** a constant turbulent Prandtl number only, validated at Pr = 0.71. Outside 0.7–1 the solver warns. Liquid
-  metals (Pr ≪ 1) are out of scope.
+  metals (Pr ≪ 1) are out of scope. The model itself departs from Gnielinski's correlation with the Prandtl number:
+  in the fully developed channel of H6 (Re_Dh 27,698, Pr_t 0.85) its exact 1D Nusselt number is 16.0 % above it at
+  Pr 0.71, 1.3 % below at Pr 7 and 18.9 % below at Pr 100 (post hoc). At high Pr the thermal sublayer is thinner than
+  the viscous one, so a mesh resolved for the flow may not resolve it.
 - **Wall:** resolved, not modelled. There is no thermal wall function, and the first wall node should lie at y⁺ ≤ 1.
 - **Physics:** forced convection only (no buoyancy), steady and planar.

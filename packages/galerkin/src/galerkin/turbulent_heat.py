@@ -35,10 +35,12 @@ from ._conjugate_heat_common import per_triangle as _per_triangle
 from ._public import refuse_tagged_text, refuse_text
 
 __all__ = ["TurbulentHeatExperimentalWarning", "TurbulentHeatPrandtlWarning", "TurbulentHeatResolutionWarning",
-           "TurbulentHeatResult", "solve_turbulent_heat_2d", "WALL_Y_PLUS_LIMIT", "VALIDATED_PRANDTL", "END_CELLS"]
+           "TurbulentHeatResult", "solve_turbulent_heat_2d", "WALL_Y_PLUS_LIMIT", "VALIDATED_PRANDTL", "VALIDATED_TURBULENT_PRANDTL",
+           "END_CELLS"]
 
 WALL_Y_PLUS_LIMIT = 1.0             # the first wall vertex of the flow mesh; set from the registered check W1
 VALIDATED_PRANDTL = (0.7, 1.0)      # the fluid Prandtl numbers the checks cover (they run at 0.71)
+VALIDATED_TURBULENT_PRANDTL = (0.5, 2.0)   # outside this Pr_t the solve warns (the checks run at 0.85 and 0.9)
 END_CELLS = 3                       # edges from an open end of a heated wall whose recovered flux is marked
 
 EXPERIMENTAL_NOTE = ("galerkin.turbulent_heat is experimental, as galerkin.rans is: the heat transfer follows the RANS "
@@ -57,7 +59,7 @@ class TurbulentHeatResolutionWarning(UserWarning):
 
 
 class TurbulentHeatPrandtlWarning(UserWarning):
-    """The fluid's Prandtl number lies outside VALIDATED_PRANDTL: a constant Pr_t is wrong for liquid metals (Pr << 1)
+    """The fluid's Prandtl number lies outside VALIDATED_PRANDTL, or Pr_t outside VALIDATED_TURBULENT_PRANDTL: a constant Pr_t is wrong for liquid metals (Pr << 1)
     and not validated for liquids such as water or oils (Pr >> 1)."""
 
 
@@ -227,7 +229,7 @@ def _flow_viscosity_ratio(flow, viscosity):
 
 def solve_turbulent_heat_2d(mesh, *, flow, thermal_conductivity, volumetric_heat_capacity, specific_heat_capacity,
                             dynamic_viscosity, prescribed_temperature, turbulent_prandtl_number=0.85,
-                            heat_source_density=None, inward_heat_flux=None, convection=None, element_order=1,
+                            heat_source_density=None, inward_heat_flux=None, convection=None, element_order=2,
                             stabilization="supg"):
     """Solve rho_c u . grad T - div((k + c_p mu_t / Pr_t) grad T) = Q; returns a TurbulentHeatResult.
 
@@ -241,7 +243,9 @@ def solve_turbulent_heat_2d(mesh, *, flow, thermal_conductivity, volumetric_heat
         conductivity c_p mu_t / Pr_t, the Prandtl number mu c_p / k and the wall y+.
     turbulent_prandtl_number Pr_t > 0 (default 0.85).
     prescribed_temperature, heat_source_density, inward_heat_flux, convection, element_order, stabilization: as
-        galerkin.conjugate_heat.solve_conjugate_heat.
+        galerkin.conjugate_heat.solve_conjugate_heat, except that element_order defaults to 2: on the validation plate
+        M2 the wall heat flux of P1 departs from a smooth fit by up to 31 % away from the ends, P2's by 1 % (on M3 both
+        alternate, P1 by 5 % and P2 by 10 %).
 
     Warns TurbulentHeatExperimentalWarning on every call, TurbulentHeatPrandtlWarning for a fluid Pr outside
     VALIDATED_PRANDTL and TurbulentHeatResolutionWarning when largest_wall_y_plus exceeds WALL_Y_PLUS_LIMIT. Raises
@@ -288,6 +292,10 @@ def solve_turbulent_heat_2d(mesh, *, flow, thermal_conductivity, volumetric_heat
         raise ValueError("flow covers no triangle of mesh")
     added = c_p * mu_t_local / pr_t                                                   # (T, 6) W/(m K)
 
+    if not VALIDATED_TURBULENT_PRANDTL[0] <= pr_t <= VALIDATED_TURBULENT_PRANDTL[1]:
+        warnings.warn(f"turbulent_prandtl_number {pr_t:.3g} lies outside {VALIDATED_TURBULENT_PRANDTL[0]:g} to "
+                      f"{VALIDATED_TURBULENT_PRANDTL[1]:g}, the range of measured values for gases and liquids away "
+                      "from liquid metals; the checks run at 0.85 and 0.9", TurbulentHeatPrandtlWarning, stacklevel=2)
     fluid_pr = mu * c_p / k[inside]
     fluid_prandtl = float(np.max(fluid_pr))
     if np.any(fluid_pr < VALIDATED_PRANDTL[0]) or np.any(fluid_pr > VALIDATED_PRANDTL[1]):

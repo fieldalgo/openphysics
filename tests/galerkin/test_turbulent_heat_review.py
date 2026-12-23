@@ -203,3 +203,23 @@ def test_9_two_walls_that_disagree_at_a_corner_are_refused():
     fixed, corners = prescribed_temperatures_with_walls(None, {"a": 300.0, "b": 310.0}, 1, None, 3,
                                                         np.zeros((0, 2), int), edges, wall_dofs={1, 2})
     assert fixed[1] == 310.0 and corners == [1]                          # only "b" is a wall
+
+
+@pytest.mark.parametrize("pr_t,warns", [(0.85, False), (1e-6, True), (100.0, True)])
+def test_10_a_turbulent_prandtl_number_outside_0_5_to_2_warns(pr_t, warns):
+    mesh = rectangle_mesh(1.0, 1.0, 4, 4)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        solve_turbulent_heat_2d(mesh, flow=_step_flow(mesh, 1.0), thermal_conductivity=MU * CP / 0.71,
+                                volumetric_heat_capacity=RHO * CP, specific_heat_capacity=CP, dynamic_viscosity=MU,
+                                turbulent_prandtl_number=pr_t, prescribed_temperature={"left": 300.0})
+    assert any("turbulent_prandtl_number" in str(w.message) for w in caught
+               if w.category is th.TurbulentHeatPrandtlWarning) == warns
+
+
+def test_10_the_default_order_is_2():
+    mesh = rectangle_mesh(1.0, 1.0, 4, 4)
+    r = solve_turbulent_heat_2d(mesh, flow=_step_flow(mesh, 1.0), thermal_conductivity=MU * CP / 0.71,
+                                volumetric_heat_capacity=RHO * CP, specific_heat_capacity=CP, dynamic_viscosity=MU,
+                                prescribed_temperature={"left": 300.0})
+    assert r.element_order == 2

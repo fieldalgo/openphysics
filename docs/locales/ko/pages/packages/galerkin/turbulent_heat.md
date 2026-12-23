@@ -27,14 +27,15 @@ from galerkin.turbulent_heat import solve_turbulent_heat_2d
 
 `solve_turbulent_heat_2d(mesh, *, flow, thermal_conductivity, volumetric_heat_capacity, specific_heat_capacity,
 dynamic_viscosity, prescribed_temperature, turbulent_prandtl_number=0.85, heat_source_density=None,
-inward_heat_flux=None, convection=None, element_order=1, stabilization="supg")`
+inward_heat_flux=None, convection=None, element_order=2, stabilization="supg")`
 
 | 입력 | 뜻 |
 |---|---|
 | `flow` | `mesh` 또는 그 부분 메시(`region_submesh(mesh, ["fluid"])`)에서 푼 RANS 결과로, P2 `velocity`(m/s)와 `eddy_viscosity`(Pa s)를 가집니다. 그 밖에서는 속도와 μ_t가 0이고, 유체–고체 경계면은 미끄럼 없는 벽이어야 합니다. `wall_distance`와 `wall_shear_stress`가 있으면(`galerkin.rans`처럼) 벽 y⁺를 확인합니다. |
 | `thermal_conductivity` k, `volumetric_heat_capacity` ρc_p | `conjugate_heat`처럼 스칼라 또는 `{영역: 값}`. 유체의 ρc_p를 c_p로 나눈 값이 그 밀도입니다. Spalart–Allmaras 유동(`spalart_allmaras_working_variable`)이면 유동의 것이 아닌 밀도를 거부합니다. 유동의 ρ는 μ_t = ρ ν̃ f_v1(ρν̃/μ)에서 반올림 수준으로 되찾습니다. |
 | `specific_heat_capacity` c_p, `dynamic_viscosity` μ | 유체의 값. c_p μ_t / Pr_t, Prandtl 수 μ c_p / k, 벽 y⁺에 씁니다. `wall_shear_stress`가 있는 유동에서는 유동의 것이 아닌 μ를 거부합니다. 유동의 벽 전단을 μ와 그 속도 기울기의 곱에 견주면 드러납니다(k와 μ를 모두 열 배로 주면 Pr은 같지만 Stanton 수가 바뀝니다). |
-| `turbulent_prandtl_number` Pr_t | 0보다 큰 상수, 기본 0.85. |
+| `turbulent_prandtl_number` Pr_t | 0보다 큰 상수, 기본 0.85. 0.5–2 밖이면 경고합니다. |
+| `element_order` | 기본 2(`conjugate_heat`의 기본은 1). 검증 평판 M2에서 P1의 벽 열유속은 끝을 빼고도 매끈한 맞춤에서 31 %까지 벗어나고 P2는 1 %입니다(M3에서는 둘 다 흔들림: P1 5 %, P2 10 %; 평판 참고). |
 | `prescribed_temperature` | `conjugate_heat`와 같되 하나가 다릅니다. 두 태그가 공유한 모서리 자유도에 다른 온도를 주고 그중 하나만 벽(모든 자유도에서 속도 0)이면 벽의 값이 그 자유도를 갖습니다. 가열 수로의 입구와 벽이 만나는 모서리가 그렇습니다. `wall_corner_dofs`가 그런 자유도를 알려 줍니다. 두 벽이 다르면 거부합니다. 유동이 들어오는 외곽 변은 모든 자유도에 온도가 지정되어야 하며, 아니면 그 변의 태그를 알리며 거부합니다. |
 | 그 밖 | `conjugate_heat`와 같음: 자유도별 온도, 열원, 들어오는 열유속, 대류(두 태그의 변이나 온도를 지정한 변의 하중은 거부), P1 또는 P2, SUPG 또는 없음. |
 
@@ -165,6 +166,8 @@ Gnielinski보다 16 % 높습니다. C1과 C3은 기준이 없습니다. 그 Reyn
 - **벽 열유속:** 온도를 지정하지 않은 경계에서 끝나는 가열 벽의 마지막 세 셀에서는 읽지 마십시오(P1, P2 모두). 결과가 그 값들을
   표시합니다.
 - **유체:** 상수 난류 Prandtl 수만 있고, Pr = 0.71에서 검증했습니다. 0.7–1 밖이면 경고합니다. 액체금속(Pr ≪ 1)은 범위
-  밖입니다.
+  밖입니다. 모형 자체도 Prandtl 수에 따라 Gnielinski 상관식에서 벗어납니다. H6의 완전 발달 수로(Re_Dh 27,698, Pr_t 0.85)에서
+  정확한 1D Nusselt 수가 Pr 0.71에서 16.0 % 크고, Pr 7에서 1.3 %, Pr 100에서 18.9 % 작습니다(사후). Pr가 크면 열 저층이 점성
+  저층보다 얇아서, 유동에 맞춰 해상한 메시가 그것을 해상하지 못할 수 있습니다.
 - **벽:** 모형으로 대신하지 않고 해상합니다. 열 벽 함수가 없고, 첫 벽 절점은 y⁺ ≤ 1에 있어야 합니다.
 - **물리:** 강제 대류뿐(부력 없음), 정상, 평면.
