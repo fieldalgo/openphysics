@@ -49,8 +49,9 @@ from .navier_stokes import NavierStokesConvergenceError
 from .navier_stokes3d import NavierStokes3DResult, solve_navier_stokes_3d
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["EDGE_RATIO_LIMIT", "FsiConvergenceError", "SteadyFsi3DResult", "edge_ratio_3d", "fluid_boundary_force_3d",
-           "momentum_residual_3d", "region_submesh_3d", "solve_fsi_steady_3d", "traction_load_3d"]
+__all__ = ["EDGE_RATIO_LIMIT", "FsiConvergenceError", "SteadyFsi3DResult", "THIN_CELL_RATIO", "edge_ratio_3d",
+           "fluid_boundary_force_3d", "momentum_residual_3d", "region_submesh_3d", "solve_fsi_steady_3d",
+           "thin_cell_ratio_3d", "traction_load_3d"]
 
 #: a "direct" flow solve above this many unknowns warns with the memory it is estimated to need
 DIRECT_WARNING_UNKNOWNS = 150_000
@@ -303,6 +304,15 @@ def edge_ratio_3d(mesh):
     if not isinstance(mesh, (Mesh3D, QuadraticMesh3D)):
         raise ValueError("mesh must be a galerkin.Mesh3D or QuadraticMesh3D")
     return float(_krylov.cell_stretch(mesh))
+
+
+def thin_cell_ratio_3d(mesh):
+    """The largest cell length over cell thickness of the tetrahedra of a ``Mesh3D`` (or a ``QuadraticMesh3D``'s
+    vertices), about h/t for the cells of a plate h x h x t: the measure of the thin-solid warning of
+    ``solve_fsi_steady_3d``, which warns above ``THIN_CELL_RATIO``."""
+    if not isinstance(mesh, (Mesh3D, QuadraticMesh3D)):
+        raise ValueError("mesh must be a galerkin.Mesh3D or QuadraticMesh3D")
+    return _thin_solid(mesh.linear_mesh if isinstance(mesh, QuadraticMesh3D) else mesh)
 
 
 # ============================================================================= the interface transfer

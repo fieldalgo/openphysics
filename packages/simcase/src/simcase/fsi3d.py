@@ -423,6 +423,7 @@ class Meshed:
     thin: list = field(default_factory=list)
     seconds: float = 0.0
     edge_ratio: float = 0.0
+    thin_ratio: float = 0.0
 
 
 def _owner_of_faces(mesh):
@@ -558,7 +559,7 @@ def solid_values(doc, meshed):
 
 def build(doc):
     """The engine's mesh for a validated document; refuses what needs the mesh."""
-    from galerkin.fsi3d import edge_ratio_3d, region_submesh_3d
+    from galerkin.fsi3d import edge_ratio_3d, region_submesh_3d, thin_cell_ratio_3d
     from .geometry_document import GeometryError
     name, p, path = _entry(doc)
     t0 = time.perf_counter()
@@ -615,6 +616,8 @@ def build(doc):
     _check_interface_inflow(doc, meshed)
     _default_notes(doc, meshed)
     meshed.thin = _thin(doc, mesh, solids)
+    meshed.thin_ratio = thin_cell_ratio_3d(solid)
+    _thin_diagnostics(doc, meshed)
     meshed.edge_ratio = edge_ratio_3d(fluid)
     meshed.seconds = time.perf_counter() - t0
     return meshed
@@ -797,19 +800,21 @@ def _thin(doc, mesh, solids):
 
 
 def _thin_diagnostics(doc, meshed):
+    """W-FSI3D-THIN-SOLID before the solve, by the engine's own measure and threshold (the engine warns on the same
+    solid when it runs; carry_warnings maps that warning to this code)."""
+    from galerkin.fsi3d import THIN_CELL_RATIO
     from physmat.units import Diagnostic
-    comp = doc.component
-    for sname in meshed.thin:
-        idx = next((i for i, f in enumerate(comp.features) if getattr(f, "name", None) == sname), None)
-        where = (f"geometry.components.{comp.name}.features[{idx}]" if idx is not None
-                 else f"geometry.components.{comp.name}.background")
-        found = Diagnostic("I-FSI3D-THIN-SOLID", where,
-                           f"solid region {sname!r} is one tetrahedron across at its thinnest: no mesh vertex is "
-                           "interior to it. A P2 tetrahedron carries a quadratic displacement across the thickness, so "
-                           "bending is represented but stresses across it are coarse; refine the region to resolve "
-                           "them")
-        if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
-            doc.diagnostics.append(found)
+    _name, _p, path = _entry(doc)
+    if meshed.thin_ratio <= THIN_CELL_RATIO:
+        return
+    found = Diagnostic("W-FSI3D-THIN-SOLID", f"{path}.solid_regions",
+                       f"the solid has a tetrahedron {meshed.thin_ratio:.3g} times as long as it is thick (above the "
+                       f"engine's {THIN_CELL_RATIO:g}): P2 tetrahedra that flat lock when the solid bends across "
+                       "them, so its deflection can be a fraction of the true one (one layer of them in a clamped "
+                       "plate reached 0.80 of the plate's deflection at 6.3 and 0.03 at 50); put more cells across "
+                       "the thickness or refine the solid along its plane")
+    if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+        doc.diagnostics.append(found)
 
 
 # ----------------------------------------------------------------------------- probes
@@ -1039,7 +1044,10 @@ def solver_arguments(doc, meshed):
 
 
 _WARNINGS = (("W-FSI3D-STRETCHED-CELLS", "stretched"), ("W-FSI3D-SQUEEZED-CELLS", "squeezes a tetrahedron"),
-             ("W-FSI3D-DIRECT-MEMORY", "sparse LU is estimated"))
+             ("W-FSI3D-DIRECT-MEMORY", "sparse LU is estimated"),
+             ("W-FSI3D-THIN-SOLID", "times as long as it is thick"))
+#: codes the kind raises itself before the solve, at their own path: the engine's warning of the same kind adds none
+_RAISED_BEFORE = {"W-FSI3D-THIN-SOLID": ".solid_regions"}
 
 
 def carry_warnings(doc, caught):
@@ -1049,7 +1057,10 @@ def carry_warnings(doc, caught):
     for w in caught:
         text = str(w.message)
         code = next((c for c, words in _WARNINGS if words in text), "W-FSI3D-ENGINE")
-        found = Diagnostic(code, path, f"galerkin: {text}")
+        at = path + _RAISED_BEFORE.get(code, "")
+        if code in _RAISED_BEFORE and any(d.code == code and d.path == at for d in doc.diagnostics):
+            continue
+        found = Diagnostic(code, at, f"galerkin: {text}")
         if not any(d.code == found.code and d.path == found.path and d.message == found.message
                    for d in doc.diagnostics):
             doc.diagnostics.append(found)
@@ -1118,7 +1129,6 @@ def run(doc, verbose=True, *, progress=None, on_event=None):
     doc.validate()
     name, p, path = _entry(doc)
     meshed = build(doc)
-    _thin_diagnostics(doc, meshed)
     _check_probes(doc, meshed)
     est = estimates(doc, meshed)
     check_size(doc, meshed, est)
@@ -1417,7 +1427,8 @@ class Fsi3DRunResult:
                "mesh": {"fluid_tetrahedra": int(np.sum(regions == 0)), "solid_tetrahedra": int(np.sum(regions == 1)),
                         "interface_faces": int(self.meshed.interface_faces),
                         "split_corner_tetrahedra": int(self.meshed.split),
-                        "thin_solid_regions": list(self.meshed.thin)},
+                        "thin_solid_regions": list(self.meshed.thin),
+                        "thin_cell_ratio": float(self.meshed.thin_ratio)},
                "boundary_faces_used": self.meshed.faces_used,
                "corner_points_taken_from": self.corner_points_taken_from,
                "other_fluid_boundaries": "stress free",

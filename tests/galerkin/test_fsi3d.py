@@ -490,3 +490,12 @@ def test_the_boundary_force_with_the_neighbours_share_taken_out_is_the_interface
     with pytest.raises(ValueError, match="not a face tag"):
         fsi3d.fluid_boundary_force_3d(flow, "interface", mass_density=RHO, dynamic_viscosity=MU,
                                       prescribed_velocity={"nowhere": (0.0, 0.0, 0.0)})
+
+
+def test_thin_cell_ratio_is_the_measure_of_the_thin_solid_warning():
+    """thin_cell_ratio_3d is the engine's thin-solid measure: the flat solid of thin_solid_channel is above
+    THIN_CELL_RATIO (and warns), the small channel's block below it."""
+    for mesh, above in ((c3.thin_solid_channel(), True), (c3.small_channel(), False)):
+        solid, _m = fsi3d.region_submesh_3d(mesh, "solid")
+        assert (fsi3d.thin_cell_ratio_3d(solid) > fsi3d.THIN_CELL_RATIO) is above
+        assert fsi3d.thin_cell_ratio_3d(QuadraticMesh3D(solid)) == fsi3d.thin_cell_ratio_3d(solid)
