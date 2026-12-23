@@ -32,7 +32,7 @@ the method and its limits. Geometry, mesh routes, boundary names, supports and m
     "mode_count": 8,
     "combination": "cqc",
     "zero_period_acceleration": "3 m/s^2"}},
-  "mesh": {"element_size": "25 mm"}
+  "mesh": {"element_size": "7.3 mm"}
 }
 ```
 
@@ -53,7 +53,8 @@ result.displacement                       # (N, 3) m, combined peaks, relative t
 result.base_shear                         # (3,) N
 ```
 
-The spectrum values are for illustration only.
+The spectrum values are for illustration only. The run takes about 25 s: a coarser mesh is too stiff in bending
+([limitations](#limitations)).
 
 ## Keys
 
@@ -124,6 +125,8 @@ refuses this layout; read `fields.npz`.
 
 ## Validation
 
+In these checks "the example" is on a 25 mm mesh, as when they were registered.
+
 `tests/simcase/test_mechanics_response_spectrum3d.py` holds the checks fixed before implementation
 (2026-12-23). Measured on Linux, Python 3.12, one OpenBLAS thread, with the Haswell and SkylakeX kernels; both
 give the same verdicts. All are met.
@@ -150,7 +153,15 @@ The engine's own validation, with the one registered criterion it misses, is in
 - One direction per document. Combine directions yourself (SRSS or 100-30-30).
 - One damping ratio, that of the spectrum. No building-code spectrum shapes: give the breakpoints.
 - Linear tetrahedra are stiff in bending; see the [measurements of
-  `mechanics.modes3d`](mechanics_modes3d.md#limitations). Stresses near supports converge slowly.
+  `mechanics.modes3d`](mechanics_modes3d.md#limitations). On the example, against 41.03 Hz on ten-node tetrahedra
+  ([`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md) without a prestress); "too stiff" is 1 − (41.03 Hz / f₁)²:
+
+  | `element_size` | f₁ | Too stiff | Largest peak displacement | Largest peak stress component |
+  |---|---|---|---|---|
+  | 25 mm | 50.44 Hz | 34 % | 46.8 µm | 1.09 MPa |
+  | 7.3 mm (the example) | 42.04 Hz | 4.8 % | 67.3 µm | 1.69 MPa |
+
+  Stresses near supports converge slowly.
 - The size bound is 100,000 displacement unknowns, and 50,000,000 values in the per-mode arrays.
 - Parts a few micrometres across: the eigenvalue solve converges less well than on larger parts.
 - Headless only: Studio does not open this type. No multiphysics coupling.

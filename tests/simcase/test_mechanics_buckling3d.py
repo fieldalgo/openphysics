@@ -41,8 +41,12 @@ PRESSURE = 100e6
 
 
 def column(**physics):
+    """The shipped document on the linear 5 mm mesh it had when these checks were registered; it is shipped on
+    10 mm at element_order 2."""
     data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    data["mesh"]["element_size"] = "5 mm"
     entry = data["physics"]["buckling"]
+    del entry["element_order"]
     for key, value in physics.items():
         if value is None:
             entry.pop(key, None)
