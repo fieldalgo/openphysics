@@ -199,11 +199,15 @@ def iterate_methods(problem, fraction, move, tolerance, limit, *, method="oc", o
     residuals = [optimality_residual(problem, x, gradient)]
     asymptotes = _mma.Asymptotes(np.zeros_like(x), np.ones_like(x), initial=MMA_INITIAL_ASYMPTOTE)
     reason = "iteration_limit"
+    # MMA's regularization is an absolute number added to the objective gradient (Svanberg assumes a scaled
+    # objective), so the gradient goes in over its largest entry at the first design: no unit is left
+    largest = float(np.abs(gradient).max())
+    unit = 1.0/largest if largest > 0 else 1.0
     for _ in range(limit):
         if method == "oc":
             new = problem.oc_update(x, gradient, fraction, move)
         else:
-            new = _mma.step_linear(x, gradient, problem.volume_gradient, fraction, asymptotes, move)
+            new = _mma.step_linear(x, unit*gradient, problem.volume_gradient, fraction, asymptotes, move)
         change = float(np.max(np.abs(new - x)))
         x = new
         compliance, gradient, rho, u = problem.evaluate(x)
