@@ -1123,8 +1123,9 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-WAVEFORM-SAMPLING, W-POTENTIAL-JUMP, W-CHARGE-REVERSAL and W-QUASISTATIC of the electroquasistatics documents: 249
     # until then.
     # W-FIT-REPEATED-ROWS of simcase.fit (a row that two curves of one model hold alike): 274 and 179 until then.
-    assert len(codes) == 275
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
+    # E-FIT-STRICT of simcase.fit (a strict fit's run with an unacknowledged warning): 275 and 58 until then.
+    assert len(codes) == 276
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 180
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
