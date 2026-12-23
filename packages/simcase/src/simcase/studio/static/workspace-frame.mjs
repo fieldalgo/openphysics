@@ -70,43 +70,53 @@ export const STRINGS=Object.freeze({
   row_release:'{end}: {component} released',row_spring:'spring {component} {value}',
   row_point_force:'point force at {at} m: {value}, {axes}',row_point_moment:'point moment at {at} m: {value}, {axes}',
   row_segment:'line load from {from} m to {to} m: {start} to {end}, {axes}',row_line:'line load over the member: {value}, {axes}',
-  local_axes_given:'given in local axes, drawn in global',global_axes_given:'global axes'}),
+  local_axes_given:'given in local axes, drawn in global',global_axes_given:'global axes',
+  held_help:'clamped holds all six components, pinned holds ux, uy and uz; or give a list such as ux, uy, rx (u: displacement, r: rotation about that axis).',
+  key_line_force_density:'line load',key_line_force_density_end:'line load at its end, for a varying one',key_axes:'axes of the load',key_from:'start of a partial line load',key_to:'end of a partial line load',
+  key_distance:'place of a point load, from the start',key_force:'point force',key_moment:'point moment',key_temperature_change:'temperature change',key_temperature_gradient:'temperature gradient across the section',
+  replace_runs:'{title} has {count} run(s) that no file holds. Opening another frame removes them. Open it?',kept:'{title} and its runs are kept.',
+  state_empty:'No frame is open',state_document:'3D frames: Save document writes the frame to a file',state_unsaved:'3D frames: {count} run(s) that no file holds · Save session keeps them',state_saved:'3D frames: the runs are in the last session file'}),
  ko:Object.freeze({app:'3D 골조',card_status:'골조와 트러스 · 부재력, 모드, 좌굴',
   card_description:'3D 골조를 만들거나 열고 하중을 준 뒤 실행해 단면력도나 모드를 읽습니다.',
   card_scope:'곧은 보와 트러스 부재 · 정적, 모드, 좌굴 · 부재 안 하중, 스프링',
   open_example:'예제 열기',open_file:'문서 열기',save_document:'문서 저장',save_session:'세션 저장',open_session:'세션 열기',
   run:'실행',running:'실행 중…',cancel:'취소',check:'확인',kind_static:'정적',kind_modes:'모드',kind_buckling:'좌굴',
-  nodes:'절점',members:'부재',sections:'단면',loads:'하중',held:'고정',springs:'스프링',releases:'해제',
+  nodes:'절점',members:'부재',sections:'단면',loads:'하중',held:'지지',springs:'스프링',releases:'끝단 해제',
   add_node:'절점 추가',add_member:'부재 추가',add_section:'단면 추가',add_nodal_load:'절점 하중 추가',add_member_load:'부재 하중 추가',
   add_spring:'스프링 추가',remove:'삭제',name:'이름',unit:'단위',out_of_date:'이 실행 뒤에 문서가 바뀌었습니다. 다시 실행하세요.',
   deformed:'변형 모양',diagram:'단면력도',scale:'배율',scale_deformed:'× {scale}',scale_diagram:'1 {unit} = {length} m',
   scale_force:'1 kN = {length} m',scale_moment:'1 kN m = {length} m',scale_line:'1 kN/m = {length} m',
-  polyline:'단면력도와 모양은 지점을 잇는 꺾은선입니다. 지점 사이에서는 계산하지 않습니다.',
-  jump:'이 하중에서 값이 뜁니다. 지점 간격은 {spacing} m입니다',
-  after_load:'집중 하중 위의 지점 값은 하중 뒤의 값입니다.',
+  polyline:'단면력도와 모양은 계산점을 잇는 꺾은선입니다. 계산점 사이에서는 계산하지 않습니다.',
+  jump:'이 하중에서 값이 뜁니다. 계산점 간격은 {spacing} m입니다',
+  after_load:'집중 하중 위의 계산점 값은 하중 뒤의 값입니다.',
   one_part:'부재 {member}는 한 조각으로 풀려 자신의 휨 모드를 담지 못합니다. 조각을 {parts}개 이상 주세요(subdivision_count).',
   reactions:'반력',spring_forces:'스프링 힘',end_forces:'끝단력',stresses:'가장 큰 수직 응력',not_available:'없음',
   summary:'요약',strain_energy:'변형 에너지',maximum_displacement:'가장 큰 변위',equilibrium:'평형 잔차',
-  force:'힘',moment:'모멘트',frequency:'진동수',load_factor:'하중 배수',modal_mass:'모드 질량',torsion_fraction:'비틀림 에너지 비율',
-  mode:'모드',probe:'부재를 가리키면 가장 가까운 지점의 값을 읽습니다.',probe_line:'{member}, {parts}조각 중 {part}번째, 시작에서 {distance} m 지점: {value}(지점 값이며, 지점 사이는 계산하지 않습니다)',
-  estimate:'galerkin 부재 {members}개. 푸는 데 {time} 걸립니다(한 기계에서 잰 실행으로 어림).',
-  time_under:'1초 안',time_about:'약 {seconds}초',
-  too_many:'galerkin 부재 {members}개: Studio는 최대 {max}개를 실행합니다.',information:'알림',
+  force:'힘',moment:'모멘트',frequency:'진동수',load_factor:'하중 계수',modal_mass:'모드 질량',torsion_fraction:'비틀림 에너지 비율',
+  mode:'모드',probe:'부재를 가리키면 가장 가까운 계산점의 값을 읽습니다.',probe_line:'{member}, {parts}조각 중 {part}번째, 시작에서 {distance} m: {value}(계산점의 값이며, 계산점 사이는 계산하지 않습니다)',
+  estimate:'나눈 조각 {members}개. 푸는 시간은 {time}입니다(한 기계에서 잰 실행으로 어림).',
+  time_under:'1초 미만',time_about:'약 {seconds}초',
+  too_many:'나눈 조각이 {members}개입니다. Studio는 최대 {max}개까지 실행합니다.',information:'알림',
   model:'모델',show:'보기',study:'해석 설정',units:'단위',apply:'적용',add:'추가',add_to:'{key}에 추가',remove_named:'{what} 삭제',value:'값',key:'키',
   hint_units:'단위 {menu}',unit_of:'{names} 단위',node:'절점',member:'부재',section:'단면',shape:'모양',material:'재료',component:'성분',
   components:'성분',stiffness:'강성',force_field:'힘',nodal_load_n:'절점 하중 {n}',member_load_n:'부재 하중 {n}',point:'점 {n}',
   under_second:'1초 미만',seconds:'{s}초',probe_deformed:'{member}, {parts}조각 중 {part}번째, {distance} m: u = [{u}] m',
   examples_failed:'예제를 읽지 못했습니다.',units_written:'값 {count}개를 {unit}(으)로 적었습니다.',run_timeout:'실행이 30분 안에 끝나지 않았습니다.',
-  run_failed:'실행하지 못했습니다.',complete:'실행 {n} 완료: {kind}, galerkin 부재 {members}개, {seconds}초.',saved:'{name} 저장함',opened:'{name} 열었음',
+  run_failed:'실행이 실패했습니다.',complete:'실행 {n} 완료: {kind}, 나눈 조각 {members}개, {seconds}초.',saved:'{name} 파일을 저장했습니다.',opened:'{name} 파일을 열었습니다.',
   scale_number:'배율은 0 이상의 수입니다.',view_failed:'3D 보기를 시작하지 못했습니다({reason}). 표와 읽은 값은 그대로입니다.',
   start:'시작',end:'끝',axes:'국소 축',sections_drawn:'단면',
   rows_note:'부재 끝 {total}개 중 {shown}개의 끝단력과, 같은 부재의 가장 큰 수직 응력입니다.',member_filter:'다음을 포함하는 부재',show_all:'모든 행 보기',
   run_elsewhere:'다른 문서를 연 뒤에 {title}의 실행이 끝났습니다. 그 결과는 남기지 않았습니다.',
-  drawn_items:'모델에 그린 것',drawn_rows_note:'{total}행 중 처음 {shown}행입니다.',legend_release:'해제',legend_spring:'스프링',legend_envelope:'선하중(포락선)',
+  drawn_items:'모델에 그린 것',drawn_rows_note:'{total}행 중 처음 {shown}행입니다.',legend_release:'끝단 해제',legend_spring:'스프링',legend_envelope:'선하중(포락선)',
   row_release:'{end}: {component} 해제',row_spring:'스프링 {component} {value}',
   row_point_force:'{at} m의 집중 힘: {value}, {axes}',row_point_moment:'{at} m의 집중 모멘트: {value}, {axes}',
   row_segment:'{from} m에서 {to} m까지 선하중: {start}에서 {end}, {axes}',row_line:'부재 전체 선하중: {value}, {axes}',
-  local_axes_given:'국소 축으로 주고 전역 축으로 그림',global_axes_given:'전역 축'}),
+  local_axes_given:'국소 축으로 주고 전역 축으로 그림',global_axes_given:'전역 축',
+  held_help:'clamped는 여섯 성분을 모두 잡습니다(고정). pinned는 ux, uy, uz를 잡습니다(핀). ux, uy, rx처럼 골라 적어도 됩니다(u는 이동, r은 그 축 둘레의 회전).',
+  key_line_force_density:'선 하중',key_line_force_density_end:'끝의 선 하중(변하는 하중일 때)',key_axes:'하중을 준 축',key_from:'일부 구간 선 하중의 시작',key_to:'일부 구간 선 하중의 끝',
+  key_distance:'집중 하중의 위치(시작에서)',key_force:'집중 힘',key_moment:'집중 모멘트',key_temperature_change:'온도 변화',key_temperature_gradient:'단면을 가로지르는 온도 기울기',
+  replace_runs:'{title}에는 파일로 저장하지 않은 실행이 {count}개 있습니다. 다른 골조를 열면 없어집니다. 열까요?',kept:'{title}과(와) 그 실행을 그대로 두었습니다.',
+  state_empty:'열린 골조가 없습니다',state_document:'3D 골조: «문서 저장»이 골조를 파일로 저장합니다',state_unsaved:'3D 골조: 저장하지 않은 실행 {count}개 · «세션 저장»이 실행까지 저장합니다',state_saved:'3D 골조: 실행이 마지막 세션 파일에 있습니다'}),
 });
 let LANGUAGE='en';
 export const setLanguage=l=>{if(!(l in STRINGS))throw new Error(`No words for language ${JSON.stringify(l)}.`);LANGUAGE=l;};
@@ -125,7 +135,20 @@ export const roundScale=v=>v>0&&Number.isFinite(v)?Number(v.toPrecision(2)):0;
 export const autoScale=(peak,extent)=>peak>0?roundScale(DRAWN_FRACTION*extent/peak):0;
 
 // -- documents
-const fail=message=>{throw new Error(message);};
+const WHAT_KO=Object.freeze({node:'절점',member:'부재',section:'단면','each coordinate':'좌표 셋','the shape':'모양','the start node':'시작 절점','the end node':'끝 절점','the section':'단면',
+ 'the material':'재료','the node':'절점','the member':'부재','the component':'성분','the stiffness':'강성','the held components':'잡을 성분','the end':'부재의 끝'});
+const whatKo=what=>WHAT_KO[what]??what;
+/** The page's own refusals in Korean, from their English; the kind's refusals come from the server in English. */
+const FAIL_KO=[[/^A frame document has one physics entry\.$/,()=>'골조 문서에는 물리 항목이 하나입니다.'],[/^A frame document has a geometry\.frame block\.$/,()=>'골조 문서에는 geometry.frame 블록이 있어야 합니다.'],
+ [/^Frames runs (.+); this entry's type is (.+)\.$/s,(_,types,type)=>`3D 골조 화면은 ${types}를 실행합니다. 이 항목의 type은 ${type}입니다.`],
+ [/^Give the (.+) a name\.$/s,(_,what)=>`${whatKo(what)}의 이름을 적으세요.`],[/^Fill in (.+)\.$/s,(_,what)=>`빈칸을 채우세요: ${whatKo(what)}`],
+ [/^There is already a (\w+) named (.+)\.$/s,(_,what,name)=>`이름이 ${name}인 ${whatKo(what)}이(가) 이미 있습니다.`],[/^There is no (\w+) named (.+)\.$/s,(_,what,name)=>`이름이 ${name}인 ${whatKo(what)}이(가) 없습니다.`],
+ [/^There is no load (\d+) in (\w+)\.$/,(_,n,list)=>`${list}에 ${n}번째 하중이 없습니다.`],[/^(\w+) is already released at the (start|end) of (.+)\.$/s,(_,c,end,member)=>`${member}의 ${end==='start'?'시작':'끝'}에서 ${c}는 이미 해제되어 있습니다.`],
+ [/^The unit conversion answered a different number of values\.$/,()=>'단위 변환이 다른 개수의 값을 돌려주었습니다.']];
+export const failText=message=>{if(LANGUAGE!=='ko')return message;for(const [pattern,ko] of FAIL_KO){const m=pattern.exec(message);if(m)return ko(...m);}return message;};
+const fail=message=>{throw new Error(failText(message));};
+/** A refusal as the page shows it: in Korean the code's short sentence first, then the kind's own words (English). */
+export const refusalText=r=>!r?'':LANGUAGE==='ko'&&r.korean?`${r.korean} ${r.detail}`:r.detail;
 const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const copy=doc=>JSON.parse(JSON.stringify(doc));
 /** The document's text as the page saves it: the shipped examples' layout. */
