@@ -295,3 +295,22 @@ def test_the_verdict_is_that_of_every_strict_pair():
         verdicts.append(triangles._interiors_overlap(q, centers, radii, block=int(rng.integers(1, 6))))
         assert verdicts[-1] == _every_pair_overlaps(q, centers, radii), trial
     assert 50 < sum(verdicts) < 250
+
+
+@pytest.mark.parametrize("moved, overlaps", [(0, False), (3, True)])
+def test_a_fan_is_judged_in_chunks_of_bounded_size(moved, overlaps, monkeypatch):
+    # Every pair of a fan's triangles is close, so a block's pairs are many times the block; they are tested in chunks.
+    n = 600
+    angle = np.linspace(0, 2*np.pi, n+1)
+    rim = np.column_stack([np.cos(angle), np.sin(angle)])
+    q = np.stack([np.zeros((n, 2)), rim[:-1], rim[1:]], axis=1)
+    if moved:
+        q[n//2, 2] = rim[(n//2+moved) % n]
+    centers = q.mean(axis=1)
+    radii = np.linalg.norm(q-centers[:, None], axis=2).max(axis=1)
+    sizes, bounds = [], triangles._projection_bounds
+    monkeypatch.setattr(triangles, "_projection_bounds", lambda x, *rest: sizes.append(len(x)) or bounds(x, *rest))
+    for block, chunk in ((512, 1 << 16), (n, 1000), (7, 64)):
+        sizes.clear()
+        assert triangles._interiors_overlap(q, centers, radii, block=block, chunk=chunk) is overlaps
+        assert 0 < max(sizes) <= chunk
