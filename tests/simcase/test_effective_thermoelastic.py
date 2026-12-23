@@ -8,7 +8,8 @@ Criteria HT1 to HT10, fixed on 2026-12-23 before the implementation (docs/packag
 - HT2: the new arrays are those of the engine's public functions, the stiffness is that of a run without them: SHA-256.
 - HT3: a laminate's record holds the closed form's expansions, 1e-9.
 - HT4: an expansion whose shear costs 0.99 % is taken, 1.01 % refused.
-- HT5: a conductivity 0.99 % from isotropic is taken; at 1.01 % it alone is left out, with the reason.
+- HT5: a conductivity 0.99 % from isotropic is taken as one number. (At 1.01 % it was left out; since criteria HK1 to
+  HK10, test_effective_conductivity.py, it is three values, and left out only where those do not do.)
 - HT6: a stack drawn layer by layer and a block of the record, between rollers and heated by 100 K: displacement and
   reactions against each other and the closed form, 1e-9. All by the command line.
 - HT7: a cell with a cube in it, held and heated: the reactions of the drawn octant and of the record, 1e-8, by hand nothing.
@@ -194,14 +195,14 @@ def test_ht4_an_expansion_that_shears(shear):
     assert homogenized_material(Result(PLY, np.zeros(6))).expansion_deviation == 0
 
 
-def test_ht5_a_conductivity_is_taken_or_left_out_alone():
+def test_ht5_a_conductivity_is_one_number_or_three():
     alpha = [1e-5, 2e-5, 3e-5, 0, 0, 0]
-    taken, left = (homogenized_material(Result(PLY, alpha, 2.0 * np.diag([1 + s, 1 - s, 1.0]))) for s in (0.0099, 0.0101))
+    taken, three = (homogenized_material(Result(PLY, alpha, 2.0 * np.diag([1 + s, 1 - s, 1.0]))) for s in (0.0099, 0.0101))
     assert float(taken.material["thermal_conductivity"].split()[0]) == pytest.approx(2, rel=1e-15) and taken.omitted is None
     assert "0.99 % from an isotropic conductivity" in taken.material["source"]
-    assert "thermal_conductivity" not in left.material and left.material["orthotropic"] == taken.material["orthotropic"]
-    for text in (left.omitted, left.material["source"]):
-        assert "1.9798, 2, 2.0202 W/(m K), up to 1.01 % from their mean" in text
+    assert three.material["thermal_conductivity"] == [f"{2.0 * v!r} W/(m K)" for v in (1 + 0.0101, 1 - 0.0101, 1.0)]
+    assert three.material["orthotropic"] == taken.material["orthotropic"] and three.omitted is None
+    assert "0 % from a conductivity along its x, y, z" in three.material["source"]
 
 
 @pytest.mark.parametrize("changes, message", [
@@ -238,13 +239,8 @@ BLOCK = [{"name": "stack", "type": "layers", "z0": 0, "layers": [
 def test_ht6_a_stack_and_its_material_heated(tmp_path, capsys):
     part = material_of(cell(), heated((2, 2, 3), BLOCK, 1, (*SIDES, "z0"), table={}), tmp_path)
     said = capsys.readouterr()
-    assert "note: thermal_conductivity is left out" in said.err and "thermal_conductivity is left out" in said.out
-    assert "thermal_conductivity" not in part["materials"]["board"]
-    drawn = solve(heated((2, 2, 3), stack(1, 3), 1, (*SIDES, "z0")))
-    results = [drawn]
-    for k in ("1 W/(m K)", "10 W/(m K)"):                       # any: the temperature is the same everywhere
-        part["materials"]["board"]["thermal_conductivity"] = k
-        results.append(solve(part))
+    assert said.err == "" and len(part["materials"]["board"]["thermal_conductivity"]) == 3
+    results = [solve(heated((2, 2, 3), stack(1, 3), 1, (*SIDES, "z0"))), solve(part)]      # nothing added by hand
     e, nu, a, _k, f = np.array(list(LAYERS.values())).T
     lifted = 3e-3 * RISE * (f @ (a * (1 + nu) / (1 - nu)))
     pushed = 2e-3 * 3e-3 * RISE * (f @ (e * a / (1 - nu)))
@@ -254,7 +250,6 @@ def test_ht6_a_stack_and_its_material_heated(tmp_path, capsys):
         assert moved == pytest.approx(np.full(len(moved), lifted), rel=1e-9)
         for side, axis, sign in (("left", 0, 1), ("right", 0, -1), ("bottom", 1, 1), ("top", 1, -1)):
             assert r.reaction_force_by_support()[side][axis] == pytest.approx(sign * pushed, rel=1e-9)
-    assert np.array_equal(results[1].displacement, results[2].displacement)
 
 
 def test_ht7_a_cube_in_a_cell_with_nothing_by_hand(tmp_path):
