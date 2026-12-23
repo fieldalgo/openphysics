@@ -1,0 +1,77 @@
+{
+  "openphysics": "0.3",
+  "name": "Timoshenko: buckling of a bar with hinged ends (VM127)",
+  "geometry": {
+    "frame": {
+      "version": 1,
+      "length_unit": "in",
+      "subdivision_count": 16,
+      "nodes": {
+        "foot": [
+          0,
+          0,
+          0
+        ],
+        "head": [
+          0,
+          0,
+          200
+        ]
+      },
+      "sections": {
+        "bar": {
+          "shape": "rectangle",
+          "width": "0.5 in",
+          "height": "0.5 in"
+        }
+      },
+      "members": {
+        "bar": {
+          "start": "foot",
+          "end": "head",
+          "section": "bar",
+          "material": "steel",
+          "orientation": [
+            1,
+            0,
+            0
+          ]
+        }
+      }
+    }
+  },
+  "materials": {
+    "steel": {
+      "youngs_modulus": "206.842718795 GPa",
+      "poisson_ratio": 0.3
+    }
+  },
+  "physics": {
+    "frame": {
+      "type": "mechanics.frame_buckling3d",
+      "held": {
+        "foot": [
+          "ux",
+          "uy",
+          "uz",
+          "rz"
+        ],
+        "head": [
+          "ux",
+          "uy"
+        ]
+      },
+      "nodal_loads": [
+        {
+          "node": "head",
+          "force": [
+            "0 N",
+            "0 N",
+            "-4.4482216152605 N"
+          ]
+        }
+      ],
+      "mode_count": 1
+    }
+  }
+}
