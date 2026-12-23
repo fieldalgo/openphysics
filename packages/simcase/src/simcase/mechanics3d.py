@@ -1832,11 +1832,14 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
         _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
     t_solve = time.perf_counter() - t0
     _check_solved(name, solid, tied, _load_scale(solve_mesh, solid))
-    joints = connected.joint_states(p, load_mesh, solid, fixed, traction) if model is None else (
-        connected.joint_states(p, solve_mesh, solid, model.fixed, model.traction, model.touched))
+    held = connected.support_faces(doc, mesh, built, axes, model) if p.get("joints") else []
+    joints = connected.joint_states(p, load_mesh, solid, held, traction) if model is None else (
+        connected.joint_states(p, solve_mesh, solid, held, model.traction, model.touched, tightened))
+    clamped = [] if model is None else connected.clamped_states(p, model, solid, tightened)
     result = Elasticity3DRunResult(doc, mesh, solid, route, supports, {"mesh": t_mesh, "solve": t_solve}, built, axes,
                                    model, tightened, joints)
-    connected.warn_open(doc, f"physics.{name}", result.joints)
+    connected.warn(doc, f"physics.{name}", joints, clamped, {} if model is None else connected.pushing(p, solid),
+                   loaded=tightened is not solid)
     i = result.maximum_displacement_node
     printed = [doc.summary(),
                f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "

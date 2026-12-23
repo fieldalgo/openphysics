@@ -290,7 +290,7 @@ Each value gets at most one error, from the first rule that applies:
 
 `gauge_pressure` between 90 and 110 kPa also warns `W-GAUGE-ATMOSPHERIC`. `q()`
 raises `UnitError` for an error and issues each warning as a `UnitWarning`;
-`convert()` returns them. The registry lists all 106 diagnostic codes of the
+`convert()` returns them. The registry lists all 107 diagnostic codes of the
 convention with a one-line English and Korean title (`DIAGNOSTIC_CODES`): the 58
 of the design, 8 for the document reader (`E-FORMAT`, `E-JSON`,
 `E-VALUE-FORM`, `E-MATERIAL-UNKNOWN`, `E-CONTRACT`, `W-SHAPE-DROPPED`,
@@ -302,7 +302,7 @@ documents, `E-PATH-STOPPED` of `mechanics.finite_strain_plasticity3d`, `W-P1-LOC
 of the 3D structure kinds, `W-P2-THIN-PLATE` of those that take ten-node tetrahedra, `W-MESH-ASPECT` and `W-CELL-MEAN-STRESS` of hexahedral grids, `W-MODES-INCOMPLETE` of
 `mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of `results.fatigue`, `W-PRESTRESS-SUPPORT-RELEASED` and
 `W-PRESTRESS-UNSTABLE` of `mechanics.prestressed_modes3d` and `mechanics.rotating_modes3d` (the first also of `mechanics.shell_buckling3d`),
-`W-LOAD-ON-SUPPORT` of `mechanics.shell_buckling3d`, `W-JOINT-OPENS` and `I-JOINT-UNCHECKED` of `mechanics.elasticity3d`, `W-LARGE-STATIC-DEFORMATION` of
+`W-LOAD-ON-SUPPORT` of `mechanics.shell_buckling3d`, `W-JOINT-OPENS`, `W-BOLT-PUSHES` and `I-JOINT-UNCHECKED` of `mechanics.elasticity3d`, `W-LARGE-STATIC-DEFORMATION` of
 `mechanics.rotating_modes3d`, `W-MESHER-MISSING` of `simcase validate`,
 `W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents, `I-DEFAULT-AXES` of the orthotropic 3D solids, `W-STEP-UNBOUNDED` of the moisture documents, `W-FILTER-RADIUS` and `W-ITERATION-LIMIT` of the topology documents, `W-ACTUATION-EARLY-INSTABILITY`,
 `W-ACTUATION-CORNERS`, `W-ACTUATION-MESH-MODES`, `W-ACTUATION-ABOVE-LIMIT` and `W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`, `W-TRACE-LIMITED` of the tracing documents, and `W-SKIN-DEPTH`,

@@ -138,6 +138,18 @@
       "lower",
       "upper"
      ]
+    },
+    "head": {
+     "between": [
+      "upper",
+      "head"
+     ]
+    },
+    "nut": {
+     "between": [
+      "nut",
+      "lower"
+     ]
     }
    },
    "connections": {

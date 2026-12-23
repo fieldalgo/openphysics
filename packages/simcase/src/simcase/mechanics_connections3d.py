@@ -40,6 +40,7 @@ TENSION_TOLERANCE = 1e-9
 #: a plane: the largest distance of its nodes from it, by the size of the face, and 1 - cos of its triangles' normals
 PLANE_TOLERANCE = 1e-8
 OPENS = "W-JOINT-OPENS"
+PUSHES = "W-BOLT-PUSHES"
 UNCHECKED = "I-JOINT-UNCHECKED"
 NO_ORDER = ("the order in which bolts are tightened makes no difference here: the problem is linear and every bolt ends "
             "at its axial_force; leave the key out")
@@ -168,8 +169,8 @@ def validate(doc, plan, comp, p, path, check_name) -> None:
     _validate_connections(p.get("connections") or {}, plan, comp, f"{path}.connections", check_name)
     if p.get("bolts") and not p.get("joints"):
         from physmat.units import Diagnostic
-        found = Diagnostic(UNCHECKED, f"{path}.bolts", "no joints are given: nothing tells whether the parts these bolts "
-                           "clamp stay pressed together, and the run would not warn")
+        found = Diagnostic(UNCHECKED, f"{path}.bolts", "no joints are given: the run reports no force between the parts "
+                           "these bolts clamp, and warns only about faces across a bolt that lead from its head to its nut")
         if not any(d.code == found.code for d in doc.diagnostics):
             doc.diagnostics.append(found)
 
@@ -532,74 +533,211 @@ def check_joints(p, mesh, path) -> None:
         interface(mesh, joint["between"], f"{path}.joints.{name}.between")
 
 
-def joint_states(p, mesh, solid, fixed, traction=None, touched=()) -> dict:
-    """Per joint: ``normal_force`` (N, of the second region on the first, positive in tension), ``maximum_normal_stress``
-    (Pa, the largest of the tetrahedra on either side), ``tensile_area_fraction`` (the triangles with tension on either
-    side) and ``opens``: tension anywhere.
+def support_faces(doc, mesh, built, axes, model) -> list:
+    """``[(faces, held components)]`` of the supports, in the numbers of the solved mesh."""
+    renumber = np.asarray if model is None or model.split is None else model.split.faces
+    return [(renumber(thermal3d_natural.selection_faces(doc, mesh, built, key)), components)
+            for key, components in axes.items()]
 
-    The force on the first region is what its tetrahedra carry at the nodes of the plane less the loads on them. It is None
-    where a node gets a force from elsewhere that no rule shares between the sides: a support along the normal, a link
-    (``touched``) or a third region."""
+
+def _normal_stress(stress, first, second, normal):
+    """Pa: at each triangle of a plane, the larger normal stress of the tetrahedra on its two sides."""
+    return np.max([np.einsum("i,tij,j->t", normal, stress[side], normal) for side in (first, second)], axis=0)
+
+
+def _areas(corners):
+    return np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1) / 2
+
+
+def _tension(mesh, faces, first, second, normal, solid, tightened) -> dict:
+    """What the stress says of a plane: ``maximum_normal_stress``, ``tensile_area_fraction`` (tension on either side) and
+    ``opens``; and of the bolts alone ``tightened_tensile_area_fraction`` with ``opened_area_fraction``, the part in
+    tension under the loads that was not in tension before them (both None without a ``tightened`` solution)."""
+    def pulled(solution):
+        stress = np.asarray(solution.stress, dtype=float)
+        values = _normal_stress(stress, first, second, normal)
+        return values, values > TENSION_TOLERANCE * float(np.abs(stress).max(initial=0.0))
+    area = _areas(np.asarray(mesh.nodes, dtype=float)[faces])
+    values, tensile = pulled(solid)
+    before = None if tightened is None else pulled(tightened)[1]
+
+    def part(chosen):
+        return float(area[chosen].sum() / area.sum())
+    return {"maximum_normal_stress": float(values.max()), "tensile_area_fraction": part(tensile),
+            "opens": bool(tensile.any()),
+            "tightened_tensile_area_fraction": None if before is None else part(before),
+            "opened_area_fraction": None if before is None else part(tensile & ~before)}
+
+
+def joint_states(p, mesh, solid, held, traction=None, touched=(), tightened=None) -> dict:
+    """Per joint ``normal_force`` (N, of the second region on the first, positive in tension) and what ``_tension`` gives.
+
+    The force on a region is what its tetrahedra carry at the nodes of the plane less the loads on them. A support along
+    the normal (``held``, of ``support_faces``) adds a force nothing else gives, so the force is taken from the region that
+    has none there. It is None where both have one, or where a link (``touched``) or a third region acts on the plane."""
     if not p.get("joints"):
         return {}
     x = np.asarray(mesh.nodes, dtype=float)
     tets, stress = np.asarray(mesh.tets, dtype=np.int64), np.asarray(solid.stress, dtype=float)
-    regions, floor = np.asarray(mesh.regions), TENSION_TOLERANCE * float(np.abs(stress).max(initial=0.0))
-    body, out = p.get("body_force_density"), {}
+    regions, body, out = np.asarray(mesh.regions), p.get("body_force_density"), {}
+
+    def force_on(mine, plane, normal):
+        """The force that the tetrahedra ``mine`` pass through the plane, along ``normal``; None at a support."""
+        owned = {tuple(f) for f in np.sort(tets[mine][:, OUTWARD_FACES].reshape(-1, 3), axis=1).tolist()}
+
+        def reached(faces):
+            faces = np.asarray(faces)
+            faces = faces[plane[faces].any(axis=1)]
+            return faces[np.array([tuple(sorted(f)) in owned for f in faces.tolist()], dtype=bool)]
+        if any(abs(normal[c]) >= 1e-14 for faces, components in held if len(reached(faces)) for c in components):
+            return None
+        corners = x[tets[mine]]
+        edges = corners[:, 1:] - corners[:, :1]
+        volume = np.abs(np.linalg.det(edges)) / 6
+        gradient = np.linalg.inv(edges).transpose(0, 2, 1)
+        gradient = np.concatenate([-gradient.sum(axis=1, keepdims=True), gradient], axis=1)
+        carried = np.einsum("tij,taj,t->tai", stress[mine], gradient, volume) @ normal
+        if body is not None:
+            carried -= (volume * (np.asarray(body, dtype=float) @ normal) / 4)[:, None]
+        force = float(carried[plane[tets[mine]]].sum())
+        for tag, load in (traction or {}).items():
+            loaded = reached(mesh.tagged_faces[tag])
+            force -= float((_areas(x[loaded]) / 3 @ plane[loaded].sum(axis=1)) * (np.asarray(load, dtype=float) @ normal))
+        return force
+
     for name, joint in p["joints"].items():
         faces, first, second, normal = interface(mesh, joint["between"], None)
-        worst = np.max([np.einsum("i,tij,j->t", normal, stress[side], normal) for side in (first, second)], axis=0)
-        tri = x[faces]
-        area = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1) / 2
-
         plane = np.zeros(len(x), dtype=bool)
         plane[faces] = True
         ids = [list(mesh.region_names).index(region) for region in joint["between"]]
-        mine = np.flatnonzero(plane[tets].any(axis=1) & (regions == ids[0]))
-        others = plane[tets].any(axis=1) & ~np.isin(regions, ids)
-        along = [c for c in range(3) if abs(normal[c]) >= 1e-14]
-        shared = (others.any() or plane[np.asarray(touched, dtype=np.int64)].any()
-                  or any(plane[n] and c in along for n, c in fixed))
+        near = plane[tets].any(axis=1)
         force = None
-        if not shared:
-            corners = x[tets[mine]]
-            edges = corners[:, 1:] - corners[:, :1]
-            volume = np.abs(np.linalg.det(edges)) / 6
-            gradient = np.linalg.inv(edges).transpose(0, 2, 1)
-            gradient = np.concatenate([-gradient.sum(axis=1, keepdims=True), gradient], axis=1)
-            carried = np.einsum("tij,taj,t->tai", stress[mine], gradient, volume) @ normal
-            if body is not None:
-                carried -= (volume * (np.asarray(body, dtype=float) @ normal) / 4)[:, None]
-            force = float(carried[plane[tets[mine]]].sum())
-            owned = {tuple(f) for f in np.sort(tets[mine][:, OUTWARD_FACES].reshape(-1, 3), axis=1).tolist()}
-            for tag, load in (traction or {}).items():
-                loaded = np.asarray(mesh.tagged_faces[tag])
-                loaded = loaded[plane[loaded].any(axis=1)]
-                loaded = loaded[np.array([tuple(sorted(f)) in owned for f in loaded.tolist()], dtype=bool)]
-                tri = x[loaded]
-                push = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1) / 6
-                force -= float((push @ plane[loaded].sum(axis=1)) * (np.asarray(load, dtype=float) @ normal))
-        out[name] = {"normal_force": force, "maximum_normal_stress": float(worst.max()),
-                     "tensile_area_fraction": float(area[worst > floor].sum() / area.sum()),
-                     "opens": bool(worst.max() > floor)}
+        if not (near & ~np.isin(regions, ids)).any() and not plane[np.asarray(touched, dtype=np.int64)].any():
+            force = force_on(np.flatnonzero(near & (regions == ids[0])), plane, normal)
+            if force is None:
+                force = force_on(np.flatnonzero(near & (regions == ids[1])), plane, -normal)
+        out[name] = {"normal_force": force, **_tension(mesh, faces, first, second, normal, solid, tightened)}
     return out
 
 
-def warn_open(doc, path, states) -> None:
-    """``W-JOINT-OPENS`` once per joint with tension anywhere."""
+def _region_faces(mesh) -> dict:
+    """{(i, j): (faces, tetrahedra of i, tetrahedra of j)} of every two regions that touch, i < j."""
+    tets, size = np.asarray(mesh.tets, dtype=np.int64), int(mesh.num_nodes)
+    regions = np.asarray(mesh.regions)
+    faces = tets[:, OUTWARD_FACES].reshape(-1, 3)
+    low, middle, high = np.sort(faces, axis=1).T
+    key, owner = (low*size + middle)*size + high, np.repeat(np.arange(len(tets)), 4)
+    order = np.argsort(key, kind="stable")
+    twice = np.flatnonzero(key[order][1:] == key[order][:-1])
+    a, b = order[twice], order[twice + 1]
+    apart = regions[owner[a]] != regions[owner[b]]
+    a, b = a[apart], b[apart]
+    swap = regions[owner[a]] > regions[owner[b]]
+    a, b = np.where(swap, b, a), np.where(swap, a, b)
+    pairs = np.stack([regions[owner[a]], regions[owner[b]]], axis=1)
+    return {tuple(pair): (faces[a[mine]], owner[a[mine]], owner[b[mine]])
+            for pair in np.unique(pairs, axis=0).tolist() for mine in [(pairs == pair).all(axis=1)]}
+
+
+def clamped_states(p, model, solid, tightened) -> list:
+    """The faces that bolts clamp and no joint names, as ``{"bolt", "between", **_tension}``.
+
+    They are the faces across a bolt's axis on the way from the parts bonded to one end of its shank (a head, a nut, a
+    threaded part) to those bonded to the other. A part that hangs on that way by one face only, like a welded lug, is
+    not clamped. A face that the tightened bolt pulls on the whole is a part of the bolt itself."""
+    if not p.get("bolts"):
+        return []
+    mesh, out = model.mesh, {}
+    names, x = list(mesh.region_names), np.asarray(mesh.nodes, dtype=float)
+    touching = _region_faces(mesh)
+    named = {frozenset(joint["between"]) for joint in (p.get("joints") or {}).values()}
+    shanks = {names.index(region) for bolt in p["bolts"].values() for region in bolt["between"]}
+    for bolt, tags in model.bolts.items():
+        normal = _plane_normal(mesh, mesh.tagged_faces[tags[0]])
+        mine = {names.index(region) for region in p["bolts"][bolt]["between"]}
+        ends = {i for pair in touching for i in pair if mine & set(pair)} - shanks
+        across = {}
+        for pair, (faces, first, second) in touching.items():
+            corners = x[faces]
+            cross = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+            flat = np.abs(cross @ normal) > (1 - PLANE_TOLERANCE) * np.linalg.norm(cross, axis=1)
+            if not shanks & set(pair) and flat.any():
+                across[pair] = faces[flat], first[flat], second[flat]
+        while True:                                            # drop what hangs on by one face, or by none
+            counts = [i for pair in across for i in pair]
+            loose = {i for i in counts if counts.count(i) == 1} - ends
+            if not loose:
+                break
+            across = {pair: value for pair, value in across.items() if not loose & set(pair)}
+        for pair, (faces, first, second) in across.items():
+            between = frozenset(names[i] for i in pair)
+            if between in named or between in out:
+                continue
+            if tightened is not None:
+                stress = np.asarray(tightened.stress, dtype=float)
+                mean = np.mean([np.einsum("i,tij,j->t", normal, stress[side], normal) for side in (first, second)], axis=0)
+                if mean @ _areas(x[faces]) > 0:
+                    continue
+            out[between] = {"bolt": bolt, "between": [names[i] for i in pair],
+                            **_tension(mesh, faces, first, second, normal, solid, tightened)}
+    return list(out.values())
+
+
+def pushing(p, solid) -> dict:
+    """{bolt: N} of the bolts that push under the loads, which a real bolt cannot."""
+    if not p.get("bolts"):
+        return {}
+    forces = {name: float(state.axial_force) for name, state in solid.pretension_sections.items()}
+    applied = np.abs(np.asarray(solid.applied_force, dtype=float)).sum() + sum(
+        np.abs(np.asarray(point.applied_force)).sum() for point in solid.points.values())
+    floor = TENSION_TOLERANCE * max(applied, *map(abs, forces.values()))
+    return {name: force for name, force in forces.items() if force < -floor}
+
+
+def _cause(state, has_bolts, loaded) -> str:
+    """Whether the bolts or the loads pull a plane apart, and what that means for the bolt force."""
+    parts = "real parts would separate there, and the bolts would take more of the load than given here"
+    alone = ("Bonded parts are pulled where they reach past the zone that the bolt presses; real ones lift off a little "
+             "there, with little effect on the bolt force")
+    if not has_bolts:
+        return "The two parts are solved as bonded; real ones would separate there"
+    before, opened = state["tightened_tensile_area_fraction"], state["opened_area_fraction"]
+    if before is None:
+        return ("Every bolt gives its adjustment, so this run cannot tell the bolts' part from the loads'; with axial_force "
+                f"it can. If the loads cause it, {parts}")
+    if not loaded or not opened:
+        return f"Tightening causes it, not the loads ({100*before:.3g} % before them). {alone}"
+    if not before:
+        return f"The loads cause it: {parts}"
+    return f"Tightening pulls {100*before:.3g} %. {alone}. The loads open another {100*opened:.3g} %: {parts}"
+
+
+def warn(doc, path, joints, clamped, pushed, loaded) -> None:
+    """``W-JOINT-OPENS`` once per joint, or face that a bolt clamps, with tension anywhere, and ``W-BOLT-PUSHES`` once per
+    bolt that pushes."""
     from physmat.units import Diagnostic
     name = path.split(".", 1)[1]
-    reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get(OPENS)
-    for key, state in states.items():
-        if not state["opens"]:
-            continue
-        found = Diagnostic(OPENS, f"{path}.joints.{key}", (
-            f"the joint is in tension over {100*state['tensile_area_fraction']:.3g} % of its area (largest normal stress "
-            f"{state['maximum_normal_stress']:.4g} Pa"
-            + ("" if state["normal_force"] is None else f"; total normal force {state['normal_force']:.4g} N")
-            + "). The two parts are solved as bonded; real ones would part there, and the bolts would take more of the load "
-            "than given here"))
-        doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+    accepted = (doc.data.get("physics") or {}).get(name, {}).get("accept") or {}
+    has_bolts = bool(doc.si["physics"][name].get("bolts"))
+
+    def add(code, at, message):
+        found = Diagnostic(code, at, message)
+        doc.diagnostics.append(found if accepted.get(code) is None else acknowledge(found, accepted[code]))
+
+    def opens(at, subject, state, force=None):
+        if state["opens"]:
+            add(OPENS, at, f"{subject} is in tension over {100*state['tensile_area_fraction']:.3g} % of its area (largest "
+                f"normal stress {state['maximum_normal_stress']:.4g} Pa"
+                + ("" if force is None else f"; total normal force {force:.4g} N")
+                + f"). {_cause(state, has_bolts, loaded)}")
+    for key, state in joints.items():
+        opens(f"{path}.joints.{key}", "the joint", state, state["normal_force"])
+    for state in clamped:
+        opens(f"{path}.bolts.{state['bolt']}", f"the face between {' and '.join(state['between'])}, which this bolt clamps "
+              "and no joint names,", state)
+    for key, force in pushed.items():
+        add(PUSHES, f"{path}.bolts.{key}", f"the bolt pushes with {-force:.4g} N. A real bolt cannot push: it would be "
+            "loose, and the parts would carry this force themselves")
 
 
 def external_force(p, solid) -> np.ndarray:
@@ -634,7 +772,9 @@ def summary_entries(p, tightened, solid, joints) -> dict:
                                 "normal_force": None if state["normal_force"] is None
                                 else vo(state["normal_force"], "normal_force"),
                                 "maximum_normal_stress": vo(state["maximum_normal_stress"], "normal_stress"),
-                                "tensile_area_fraction": state["tensile_area_fraction"], "opens": state["opens"]}
+                                "tensile_area_fraction": state["tensile_area_fraction"],
+                                "tightened_tensile_area_fraction": state["tightened_tensile_area_fraction"],
+                                "opened_area_fraction": state["opened_area_fraction"], "opens": state["opens"]}
                          for name, state in joints.items()}
     if p.get("connections"):
         out["connections"] = echo(p)

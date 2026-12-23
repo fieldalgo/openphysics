@@ -146,6 +146,112 @@ def test_a_joint_opens_at_one_edge_while_it_is_still_pressed_together():
     assert [d.acknowledged for d in accepted.doc.diagnostics if d.code == "W-JOINT-OPENS"] == ["known"]
 
 
+def example(half=12, rope=(0, 0, 500), joints=("flange", "head", "nut"), size="4 mm"):
+    """The shipped bolted plates with plates 2 ``half`` mm wide, another force on the rope and only some of its joints."""
+    from simcase.examples import EXAMPLES
+    data = copy.deepcopy(EXAMPLES["bolted_plates"])
+    part, entry = data["geometry"]["components"]["joint"], data["physics"]["load"]
+    for feature in part["features"]:
+        if feature["name"] in ("lower", "upper"):
+            feature.update(xmin=-half, xmax=half, ymin=-half, ymax=half)
+        if feature["name"] == "lug":
+            feature.update(xmin=half, xmax=half + 8)
+    part["domain"].update(xmin=-half - 8, xmax=half + 13, ymin=-half - 8, ymax=half + 8)
+    entry["connections"]["links"]["rope"].update(position=[f"{half + 18} mm", "0 mm", "20 mm"], force=[f"{v} N" for v in rope])
+    entry["joints"] = {name: entry["joints"][name] for name in joints}
+    data["mesh"]["element_size"] = size
+    return data
+
+
+def opened(result):
+    return {d.path.split("physics.load.")[1]: d.message for d in result.doc.diagnostics if d.code == "W-JOINT-OPENS"}
+
+
+def test_the_warning_tells_tightening_from_the_loads():
+    alone, both = solve(example(18, (0, 0, 0))), solve(example(18, (0, 0, 3000)))
+    before = alone.joints["flange"]
+    assert before["opens"] and before["tensile_area_fraction"] == before["tightened_tensile_area_fraction"] > 0.1
+    assert before["opened_area_fraction"] == 0
+    assert "Tightening causes it, not the loads" in opened(alone)["joints.flange"]
+    after = both.summary()["joints"]["flange"]
+    assert after["tightened_tensile_area_fraction"] == before["tensile_area_fraction"] and after["opened_area_fraction"] > 0.01
+    assert "The loads open another" in opened(both)["joints.flange"]
+    # all of it by the loads; and no solve that tightens alone
+    pulled_open = solve(pulled(30000))
+    assert "The loads cause it" in opened(pulled_open)["joints.flange"]
+    close(pulled_open.joints["flange"]["opened_area_fraction"], 1.0)
+    data = pulled(30000)
+    bolt = data["physics"]["load"]["bolts"]["m"]
+    del bolt["axial_force"]
+    bolt["adjustment"] = "0.01 mm"
+    locked = solve(data)
+    assert locked.summary()["joints"]["flange"]["opened_area_fraction"] is None
+    assert "cannot tell" in opened(locked)["joints.flange"]
+
+
+def test_a_clamped_face_that_no_joint_names_is_watched():
+    sideways = solve(example(rope=(3000, 0, 0), joints=("flange",)))
+    assert sideways.joints["flange"]["opens"] is False
+    assert list(opened(sideways)) == ["bolts.m10"] and "between lower and nut" in opened(sideways)["bolts.m10"]
+    # named, it is the joint's own warning, with the same numbers
+    named = solve(example(rope=(3000, 0, 0)))
+    assert list(opened(named)) == ["joints.nut"]
+    area = f"{100*named.joints['nut']['tensile_area_fraction']:.3g} % of its area"
+    assert area in opened(sideways)["bolts.m10"] and area in opened(named)["joints.nut"]
+
+
+def test_a_part_welded_to_a_clamped_one_is_not_a_clamped_face():
+    data = example(joints=("flange",), size="3 mm")
+    part, entry = data["geometry"]["components"]["joint"], data["physics"]["load"]
+    part["features"].append(box("pad", (-12, 12), (10, 12), (24, 30)))
+    entry["connections"]["links"]["rope"].update(boundaries=["pad.z1"], position=["0 mm", "11 mm", "30 mm"])
+    result = solve(data)
+    pull = result.solid.stress[np.asarray(result.mesh.regions) == list(result.mesh.region_names).index("pad")][:, 2, 2]
+    assert pull.max() > 0 and not any("pad" in text for text in opened(result).values())
+
+
+def test_a_bolt_that_pushes_is_reported():
+    data = pulled(-9000, force="0 N")
+    result = solve(data)
+    assert result.solid.pretension_sections["m"].axial_force < -1000
+    assert codes(result, "W-BOLT-PUSHES") == ["physics.load.bolts.m"]
+    data["physics"]["load"]["accept"] = {"W-BOLT-PUSHES": "known"}
+    accepted = solve(data)
+    assert [d.acknowledged for d in accepted.doc.diagnostics if d.code == "W-BOLT-PUSHES"] == ["known"]
+    # rounding about zero is no push, and neither is a tight bolt
+    assert codes(solve(clamped(force="0 N")), "W-BOLT-PUSHES") == codes(solve(pulled(-9000)), "W-BOLT-PUSHES") == []
+
+
+def test_a_bolt_beside_a_tight_one_can_need_a_negative_adjustment():
+    holes = [box("hole_a", (8, 22), (8, 22), (0, 20), None), box("hole_b", (53, 67), (8, 22), (0, 20), None)]
+    shanks = [box(f"{n}{i}", x, (10, 20), z) for n, x in (("a", (10, 20)), ("b", (55, 65)))
+              for i, z in ((1, (0, 10)), (2, (10, 20)))]
+    heads = [box("head_a", (6, 24), (6, 24), (20, 26)), box("head_b", (51, 69), (6, 24), (20, 26))]
+    plates = [box("lower", (0, 70), (0, 30), (0, 10)), box("upper", (0, 70), (0, 30), (10, 20))]
+    between = {"a": {"between": ["a1", "a2"]}, "b": {"between": ["b1", "b2"]}}
+
+    def two(**bolts):
+        entry = {"type": "mechanics.elasticity3d", "supports": {"z0": "fixed"},
+                 "bolts": {name: {**between[name], **bolt} for name, bolt in bolts.items()}}
+        return document([*plates, *holes, *shanks, *heads], (0, 70, 0, 30, 0, 26), entry, size="5 mm")
+    first = solve(two(a={"axial_force": "25 kN"}, b={"axial_force": "0 N"})).solid
+    adjustments = {name: state.adjustment for name, state in first.pretension_sections.items()}
+    assert adjustments["b"] < -1e-8 < 0 < adjustments["a"]
+    again = solve(two(**{name: {"adjustment": f"{value!r} m"} for name, value in adjustments.items()}))
+    close(again.solid.pretension_sections["a"].axial_force, 25e3)
+    assert abs(again.solid.pretension_sections["b"].axial_force) < 25e3*1e-9 and codes(again, "W-BOLT-PUSHES") == []
+
+
+@pytest.mark.parametrize("held, pull", [("lower", 500), ("upper", 0)])
+def test_a_support_on_one_part_leaves_the_joints_force_defined(held, pull):
+    data = example(joints=("flange",))                     # the rope pulls the upper plate
+    data["physics"]["load"]["supports"] = {f"{held}.x0": "fixed"}
+    result = solve(data)
+    close(result.joints["flange"]["normal_force"], pull - result.solid.pretension_sections["m10"].axial_force, 1e-8)
+    data["physics"]["load"]["supports"] = {"lower.x0": "fixed", "upper.x0": "fixed"}
+    assert solve(data).joints["flange"]["normal_force"] is None
+
+
 def loaded_joint():
     """Everything at once: traction, body force, an eccentric link and a spring to ground, Poisson ratio 0.3."""
     data = pulled(4000, poisson=0.3)

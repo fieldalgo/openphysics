@@ -19,8 +19,8 @@ Three keys of the physics entry model how parts are held together:
 Bolts and connections are solved by [`galerkin.structural_connections3d`](../galerkin/structural_connections3d.md).
 
 > **There is no contact.** Regions that touch are bonded and stay bonded, also where real parts would separate. Give a
-> `joints` entry for every face that the bolts clamp: the run then warns (`W-JOINT-OPENS`) as soon as any point of it is in
-> tension. Where it warns, the bolt force is not valid.
+> `joints` entry for every face that the bolts clamp. The run warns (`W-JOINT-OPENS`) as soon as any point of such a face is in
+> tension, and says whether tightening or the loads cause it ([below](#what-the-warning-means)).
 
 ## A bolted joint
 
@@ -32,7 +32,8 @@ rope that pulls 500 N on a lug. The physics entry:
   "type": "mechanics.elasticity3d",
   "supports": {"nut.bottom": "fixed"},
   "bolts": {"m10": {"between": ["shank_low", "shank_high"], "axial_force": "25 kN"}},
-  "joints": {"flange": {"between": ["lower", "upper"]}},
+  "joints": {"flange": {"between": ["lower", "upper"]}, "head": {"between": ["upper", "head"]},
+             "nut": {"between": ["nut", "lower"]}},
   "connections": {"links": {"rope": {
     "type": "distributing", "boundaries": ["lug.x1"], "position": ["30 mm", "0 mm", "20 mm"],
     "force": ["0 N", "0 N", "500 N"]}}}
@@ -53,10 +54,29 @@ The same document with other forces on the rope:
 |---:|---:|---:|---:|---|
 | 0 N | 25,000 N | −25,000 N | −12.2 MPa | none |
 | 500 N | 25,044 N | −24,544 N | −7.5 MPa | none |
-| 2,000 N | 25,177 N | −23,177 N | **+62.0 MPa** | `W-JOINT-OPENS`, 10 % of the area |
+| 2,000 N | 25,177 N | −23,177 N | **+62.0 MPa** | `W-JOINT-OPENS`, 10 % of the area; also at the nut, 3 % |
 
 At 2,000 N the plates are still pressed together with 23 kN in total, but one edge would lift. The total alone does not
 show it.
+
+### What the warning means
+
+- **Tightening causes it.** Plates that reach far past the bolt are pulled a little there, even without a load, because they
+  are bonded. With plates 36 mm wide instead of 24 mm, 21–32 % of the face is in tension from the 25 kN alone. Real plates
+  lift off there, and the bolt force hardly notices. With the outer part of those plates drawn 0.6 mm apart, a rope of
+  500 N added 54.8 N to the bolt; with the plates bonded all over it added 54.2 N.
+- **The loads cause it.** Real parts would separate where the loads open the face, and the bolt would take more of the load
+  than the run says. Do not use the bolt force then: reduce the load, tighten more, or solve the contact.
+- **Both.** The message gives the two parts of the area. The one the loads open counts.
+
+Loads near the point of opening can warn on one mesh and not on the next: at 700 N the example warned with 6 and 4 mm
+elements and did not with 3 and 2.2 mm. Try a second mesh before you rely on either.
+
+A bolt that ends up pushing (a negative `axial_force` under the loads) gets the warning `W-BOLT-PUSHES`. A real bolt cannot
+push; it would be loose.
+
+Both warnings can be acknowledged with `accept`, for example `{"W-JOINT-OPENS": "wide plates, tightening only"}`. That covers
+every joint of the document, so read `opened_area_fraction` in the summary afterwards.
 
 ### Drawing the bolt
 
@@ -76,7 +96,7 @@ show it.
 |---|---|
 | `bolts.<b>.between` | the two regions of the shank; their whole common face is the section |
 | `bolts.<b>.axial_force` | the tension the bolt is tightened to, not negative (N) |
-| `bolts.<b>.adjustment` | instead of `axial_force`: the length the bolt is shortened by, from an earlier run (m) |
+| `bolts.<b>.adjustment` | instead of `axial_force`: the length the bolt is shortened by, from an earlier run (m). It can be negative: next to a tight bolt, one with little or no force may need to be lengthened |
 
 With an `axial_force` the run solves twice. **First** it tightens all such bolts together without any load. **Then** it
 locks each at the adjustment that took and applies the loads. The fields and the summary are those of the second solve;
@@ -90,6 +110,11 @@ The problem is linear, so the order in which bolts are tightened changes nothing
 `joints.<j>.between` names two regions that share a plane face. A joint changes no bit of the solution. It works with or
 without bolts, and with orthotropic materials when the document has neither bolts nor connections. A document with bolts and
 no joints gets the note `I-JOINT-UNCHECKED`.
+
+**Faces you did not name.** The run also watches the faces that a bolt clamps and no joint names: those across the bolt's axis
+on the way from the parts bonded to one end of its shank to those bonded to the other, such as under the head and the nut.
+It warns with `W-JOINT-OPENS` at the bolt and names the two regions, but gives no numbers in the summary. It does not find
+conical seats, or a clamped part that no face joins to the rest. Name those faces in `joints`.
 
 ### `connections`
 
@@ -145,11 +170,14 @@ section are stored twice, once per side, and `result.bonded_mesh` is the mesh wi
 | `joints.<j>.normal_force` | the force between the two regions along the normal, negative when they press on each other |
 | `joints.<j>.maximum_normal_stress` | the largest normal stress of the tetrahedra on either side |
 | `joints.<j>.tensile_area_fraction`, `.opens` | the part of the area in tension on either side; `opens` is true when there is any |
+| `joints.<j>.tightened_tensile_area_fraction` | the same with the bolts tightened and no load; null without a bolt that gives its `axial_force` |
+| `joints.<j>.opened_area_fraction` | the part in tension under the loads that was not in tension before them; null likewise |
 | `connections.links.<l>` | `displacement`, `rotation`, the `force` and `moment` the link passes to its faces, and `reaction_force` and `reaction_moment` of the held components; moments are about the point |
 | `connections.springs.<s>` | `force` and `moment` on the first of `between`, the moment about the spring's position |
 
-`joints.<j>.normal_force` is null when a support along the normal, a link or a third region acts on a node of the joint's
-edge: the two sides then share a force that nothing divides between them. The stress and the warning are still given.
+`joints.<j>.normal_force` is null when a link or a third region acts on a node of the joint's edge, or when supports along the
+normal reach that edge from both regions: the two sides then share a force that nothing divides between them. A support
+that reaches it from one region only leaves the force defined, from the other region. The stress and the warning are still given.
 `force_imbalance` counts the forces of links and springs to ground too.
 
 For `mechanics.modes3d` the summary lists the links, springs and masses. `mass_total` is that of the mesh alone.
@@ -225,6 +253,9 @@ for the clamped parts; the adjustment that follows is 2.951e-3 in.
   23.1, 23.5 and 26.4 % too large (limit 10 %), its change grows from mesh to mesh (required: shrinks), and the clamped parts are 45, 46
   and 49 % softer than the nearer published value (limit 25 %).
 - **Cause.** The glued end pulls on a disc of the shank's size; the cone formula has the load enter over 1.5 bolt diameters.
+  An independent review confirmed it by changing nothing but that end: with a stiff disc of 1.5 diameters, 0.05 in deep, the
+  difference from the cone formula goes from −46 % to −4 % (4 mm elements). The depth of the disc matters as much as its
+  size: 0.15 in deep gives +46 % (5 mm elements).
 - **After that result**, not registered: a through bolt with a rigid nut of 1.5 diameters under a 5/16 in base, the arrangement the
   formula describes. At 6, 4, 3 and 2.5 mm the adjustment is 4.9, 5.8, 4.4 and 3.9 % too small, and the clamped parts are 15, 20, 13
   and 11 % stiffer than the nearer published value. Both are inside the same limits, and the test asserts them for this arrangement.
@@ -238,4 +269,5 @@ multiplies the tetrahedra by about 6 instead of 8, the same case gives 1.42 and 
 - A bolt keeps its adjustment. Loosening, creep and the preload that heat adds or takes are not modelled.
 - Linear tetrahedra only.
 - Springs act along x, y and z. A link's point cannot be moved by a given amount.
-- Studio's 3D model does not run documents with `bolts` or `connections`.
+- Studio's 3D model does not run documents with `bolts` or `connections`. It runs documents with `joints` alone; how it shows
+  their results has not been checked. The summary has them.

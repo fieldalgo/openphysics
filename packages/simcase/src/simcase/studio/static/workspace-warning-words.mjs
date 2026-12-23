@@ -9,6 +9,7 @@ export const KOREAN=Object.freeze({
  "W-ACTUATION-MESH-MODES":"구동되는 고체의 어떤 전압에서 고유진동수가 메시의 요소 하나 크기의 운동임.",
  "W-ACTUATION-NEAR-LIMIT":"요청한 전압이 한계에 매우 가까워 작은 오차가 변위에서 크게 증폭됨.",
  "W-ANISOTROPY-MISSING":"이방성 데이터가 없음.",
+ "W-BOLT-PUSHES":"하중을 받은 볼트가 밂. 실제 볼트는 밀지 못하고 헐거워짐.",
  "W-CAVITY-SCALE":"공진기 크기와 주파수가 맞지 않음.",
  "W-CELL-MEAN-STRESS":"굽는 물체의 두께에 육면체가 적음. 셀 평균으로 저장한 응력에는 굽힘 응력의 일부가 빠짐.",
  "W-CELSIUS-AS-KELVIN":"K로 쓴 온도가 섭씨 값처럼 보임.",
