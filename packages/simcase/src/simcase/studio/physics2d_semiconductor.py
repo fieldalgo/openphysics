@@ -219,6 +219,24 @@ def digests(result) -> dict:
     return {k: hashlib.sha256(np.ascontiguousarray(v).tobytes()).hexdigest() for k, v in sorted(result.arrays().items())}
 
 
+#: the field export's table (``physics2d_export``): the fields per bias point, the semiconductor mask static
+EXPORT = {"semiconductor.steady2d": {
+    "node_coordinates": ("points", None, None), "triangles": ("cells", None, None),
+    "triangle_regions": ("region", None, None), "semiconductor_nodes": ("point", None, None),
+    **{k: ("point", "points", None) for k in ("electric_potential", "electron_concentration", "hole_concentration",
+                                              "electron_quasi_fermi_potential", "hole_quasi_fermi_potential",
+                                              "recombination_rate")}}}
+
+
+def export_axis(summary, arrays) -> dict:
+    """The field export's axis: the bias point (0 the equilibrium), with each contact's voltage at the point."""
+    points = int(summary["points"])
+    contacts = summary["contacts"]
+    return {"name": "point", "unit": None, "values": np.arange(points, dtype=np.float64), "integer": True,
+            "at": {k: {"voltages": {c: e["voltage"]["values"][k] for c, e in contacts.items()}, "voltage_unit": next(iter(contacts.values()))["voltage"].get("unit", "V")}
+                   for k in range(points)}}
+
+
 COLUMNS = ({"key": "type", "title": "type", "unit": ""},
            {"key": "boundary", "title": "boundary", "unit": ""},
            {"key": "voltage", "title": "voltage", "unit": "V"},

@@ -265,6 +265,13 @@ def digests(result) -> dict:
     return {k: hashlib.sha256(np.ascontiguousarray(v).tobytes()).hexdigest() for k, v in sorted(result.arrays().items())}
 
 
+#: the field export's table (``physics2d_export``): {type: {array: (role, axis, components)}}
+_EXPORT = {"node_coordinates": ("points", None, None), "triangles": ("cells", None, None),
+           "triangle_regions": ("region", None, None), "edges": ("midpoints", None, None),
+           "velocity": ("point", None, "vector"), "pressure": ("point", None, None)}
+EXPORT = {t: _EXPORT for t in TYPES}
+
+
 def record(result) -> dict:
     if result.physics_type == TRANSIENT:
         return transient_record(result)
