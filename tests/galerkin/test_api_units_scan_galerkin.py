@@ -2171,6 +2171,22 @@ def _periodic():
     return Periodic, dict(tags=("left", "right"), translation=(1.0, 0.0))
 
 
+def _no_slip_wall():
+    from galerkin.compressible_flow import NoSlipWall
+    return NoSlipWall, dict(prescribed_velocity=(1.0, 0.0), prescribed_temperature=300.0)
+
+
+def _constant_transport():
+    from galerkin.compressible_flow import ConstantTransport
+    return ConstantTransport, dict(dynamic_viscosity=1.8e-5, thermal_conductivity=0.026)
+
+
+def _sutherland_transport():
+    from galerkin.compressible_flow import SutherlandTransport
+    return SutherlandTransport, dict(reference_dynamic_viscosity=1.716e-5, reference_temperature=273.0,
+                                     sutherland_temperature=111.0, prandtl_number=0.72)
+
+
 def _compressible_flow():
     from galerkin.compressible_flow import AIR, SlipWall, solve_compressible_flow_2d
     from galerkin.mesh import rectangle_mesh
@@ -3029,6 +3045,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.compressible_flow:SubsonicInflow": _subsonic_inflow,
                 "galerkin.compressible_flow:SubsonicOutflow": _subsonic_outflow,
                 "galerkin.compressible_flow:Periodic": _periodic,
+                "galerkin.compressible_flow:NoSlipWall": _no_slip_wall,
+                "galerkin.compressible_flow:ConstantTransport": _constant_transport,
+                "galerkin.compressible_flow:SutherlandTransport": _sutherland_transport,
                 # 3D induction heating (2026-12-19)
                 "galerkin.induction_heating3d:induction_loss_density_3d": _induction_loss_density_3d,
                 "galerkin.induction_heating3d:induction_current_density_3d": _induction_current_density_3d,
