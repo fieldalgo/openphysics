@@ -378,3 +378,28 @@ def test_f6_save_writes_four_files_and_refuses_a_second(tmp_path):
         assert f["velocity"].shape == (len(r.mesh.nodes) + len(r.edges), 3)
     with pytest.raises(FileExistsError):
         r.save(tmp_path)
+
+
+# ----------------------------------------------------------------------------- cells across a passage (2026-12-23)
+
+def cells_across(doc):
+    return [d for d in solve(doc).summary()["diagnostics"] if d["code"] == "W-CELLS-ACROSS"]
+
+
+@pytest.mark.parametrize("kind", BOTH)
+def test_one_cell_across_the_duct_is_a_diagnostic_and_two_are_none(kind):
+    """The duct's pressure drop is 12.5 % too high with one cell across it, 1.6 % with two."""
+    doc = duct(kind)
+    doc["mesh"]["element_size"] = "1 mm"
+    [found] = cells_across(doc)
+    assert (found["path"], found["severity"]) == ("mesh.element_size", "warning")
+    assert "about 1.0 cells across (gap 0.001 m near" in found["message"]
+    doc["mesh"]["element_size"] = "0.5 mm"
+    assert cells_across(doc) == []
+
+
+def test_a_transient_document_reports_one_cell_across():
+    doc = shipped("transient_duct_startup3d")
+    doc["mesh"]["element_size"] = "1 mm"
+    doc["study"]["time"]["values"] = [0.0, 0.1, 0.2]
+    assert [d["path"] for d in cells_across(doc)] == ["mesh.element_size"]

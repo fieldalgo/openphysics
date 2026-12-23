@@ -582,7 +582,8 @@ def run(doc, verbose=True):
         solve_on = quadratic
     start = time.perf_counter()
     try:
-        solved = engine(solve_on, **kwargs)
+        with flow3d.cells_across_noted(doc):
+            solved = engine(solve_on, **kwargs)
     except Diverged as exc:
         _convergence_refusal(exc, path)
     except ValueError as exc:

@@ -20,6 +20,7 @@ inf-sup stability). The P2 space is galerkin.QuadraticMesh3D's. The saddle-point
 LU, refused above 300,000 unknowns; solver="minres" and "minres-amg" are block-preconditioned MINRES options. See
 docs/packages/galerkin/stokes3d.md.
 """
+import warnings
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -27,6 +28,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
+from . import _cells_across
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_text
@@ -34,7 +36,7 @@ from ._saddle_point import refusal, unresolved
 from .quadratic_mesh3d import QuadraticMesh3D
 from ._stokes3d_common import tri6_basis  # noqa: F401  (public name kept here)
 
-__all__ = ["Stokes3DResult", "solve_stokes_3d"]
+__all__ = ["CellsAcrossWarning", "Stokes3DResult", "solve_stokes_3d"]
 
 MAX_UNKNOWNS = 300_000
 MAX_ITERATIVE_UNKNOWNS = 250_000
@@ -50,6 +52,12 @@ _Problem = common.Problem
 _viscosity = common.viscosity
 _boundary_flux = common.boundary_flux
 _wall_shear = common.wall_shear
+
+
+class CellsAcrossWarning(UserWarning):
+    """A passage between facing no-slip walls has fewer than 1.5 cells across: the flow rate through it, or its pressure
+    drop, can be wrong by tens of per cent. Given by solve_stokes_3d, galerkin.navier_stokes3d and
+    galerkin.transient_navier_stokes3d; the result does not change."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -97,7 +105,8 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
 
     Returns a Stokes3DResult. Refuses: P1-P1, a tetrahedron whose four vertices carry a fully prescribed
     velocity, a non-zero net flux with every component prescribed on the whole boundary, more than 300,000
-    unknowns (direct), a disconnected mesh, and text for a quantity (TypeError).
+    unknowns (direct), a disconnected mesh, and text for a quantity (TypeError). Warns (CellsAcrossWarning) when a
+    passage between no-slip walls has too few cells across.
     """
     for name, value in (("dynamic_viscosity", dynamic_viscosity), ("prescribed_velocity", prescribed_velocity),
                         ("traction", traction), ("body_force_density", body_force_density)):
@@ -125,6 +134,9 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
         from . import _amg
         _amg.require('solver="minres-amg"')
     setup = common.Setup(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density)
+    found = _cells_across.coarse_passage(mesh, setup.keys, [setup.u])
+    if found:
+        warnings.warn(_cells_across.message(found), CellsAcrossWarning, stacklevel=2)
     problem, u, free, enclosed, load = setup.problem, setup.u, setup.free, setup.enclosed, setup.load
     A, B = problem.A, problem.B
     blocks = [[A[free][:, free], B[:, free].T], [B[:, free], None]]

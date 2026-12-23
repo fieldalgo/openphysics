@@ -348,3 +348,17 @@ def test_k7e_a_solid_source_applied_to_the_fluid_is_caught(monkeypatch):
     bad = solid_balances(p.mesh, injected.temperature, 2, p.heat_kwargs, p.fluid_regions, 2)["chip"]
     assert good["relative_balance"] <= 1e-10
     assert bad["relative_balance"] > 1e-3
+
+
+def test_one_layer_of_cells_across_the_fluid_is_a_diagnostic():
+    """A water layer 0.8 mm high between a copper slab and the duct's top, with 0.8 mm elements."""
+    tree = copy.deepcopy(BLOCK)
+    tree["physics"]["cooling"]["flow"]["model"] = "flow.stokes3d"
+    component = tree["geometry"]["components"]["duct"]
+    component["domain"].update(xmax=4, zmax=1.4)
+    component["features"][0].update(xmin=0, xmax=4)
+    component["selections"]["walls"] = {"boundary": {"any": ["domain.y0", "domain.y1", "domain.z1"]}}
+    tree["mesh"]["element_size"] = "0.8 mm"
+    [found] = [d for d in run(tree).summary()["diagnostics"] if d["code"] == "W-CELLS-ACROSS"]
+    assert (found["path"], found["severity"]) == ("mesh.element_size", "warning")
+    assert "(gap 0.0008 m near" in found["message"]
