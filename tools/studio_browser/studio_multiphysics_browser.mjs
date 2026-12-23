@@ -459,12 +459,12 @@ try {
   // MB6b: the template as shipped: Δn_eff of the heater, exactly the engine's
   await page.click('nav [data-page=Applications]');
   await page.until("!!document.querySelector('[data-template=heated-waveguide]')", 'start page again');
-  // the cards line up: from seven cards on, four columns at 1440 × 900 by decision (the 2D physics piece, C7), the
-  // registry's cards filling them row by row (start_cards.mjs; [4, 4] for eight); in each row the same tops and title
+  // the cards line up: five columns from 1260 px on, so that nine cards stand in two rows at 1440 × 900 (C7), the
+  // registry's cards filling them row by row (start_cards.mjs; [5, 4] for nine); in each row the same tops and title
   // tops, and every title above the fold at 1440 × 900
   const cards = await page.eval("[...document.querySelectorAll('.cards button')].map(b=>{const r=b.getBoundingClientRect(),t=b.querySelector('strong').getBoundingClientRect();return {top:Math.round(r.top),bottom:Math.round(r.bottom),title:Math.round(t.top),titleBottom:Math.round(t.bottom)}})");
   const columns = await page.eval("getComputedStyle(document.querySelector('.cards')).gridTemplateColumns.split(' ').length");
-  assert.equal(columns, 4, 'four card columns at 1440 × 900');
+  assert.equal(columns, 5, 'five card columns at 1440 × 900');
   assert.equal(cards.length, START_CARDS.length, JSON.stringify(cards));
   const rows = [...new Set(cards.map(c => c.top))];
   assert.deepEqual(rows.map(top => cards.filter(c => c.top === top).length), rowCounts(START_CARDS.length, columns), JSON.stringify(cards));

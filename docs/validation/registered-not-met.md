@@ -314,6 +314,33 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "use about 30 of them."
   - **Impact:** Cohesive-zone delamination of planar elastic bodies: not established: "D3 (registered ≤ 2 %)"
 
+### [cohesive_zone3d.md](../packages/galerkin/cohesive_zone3d.md)
+
+- **Item** ([Double cantilever beam and end-notched flexure](../packages/galerkin/cohesive_zone3d.md#double-cantilever-beam-and-end-notched-flexure)): Criterion: D1 DCB first-step compliance against fracture mechanics, meshes A, B; Registered: ≤ 2 %, 1 % if undamaged; Result: the first step already damages 10 and 32 elements ahead of the crack; Verdict: registered, not decidable
+  - **Cause:** "the first step already damages 10 and 32 elements ahead of the crack"
+  - **Next action:** not documented
+  - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "D1 DCB first-step compliance against fracture mechanics, meshes A, B"
+- **Item** ([Double cantilever beam and end-notched flexure](../packages/galerkin/cohesive_zone3d.md#double-cantilever-beam-and-end-notched-flexure)): Criterion: D5 bow of the front between mid-width and 0.8 of the half width, mesh B, ν = 0.3, at three crack lengths, over the reference's 0.53–0.58 mm; Registered: [0.7, 1.3]; Result: 1.35 at each; Verdict: registered, not met
+  - **Cause:** "compares the mean over a strip of the interface with the reference at a point"
+  - **Next action:** not documented
+  - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "D5 bow of the front between mid-width and 0.8 of the half width"
+- **Item** ([Double cantilever beam and end-notched flexure](../packages/galerkin/cohesive_zone3d.md#double-cantilever-beam-and-end-notched-flexure)): Criterion: N1 ENF first-step compliance, meshes A, C; Registered: ≤ 1.5 %, 3 % if undamaged; Result: the first step already damages 20 and 6 elements; Verdict: registered, not decidable
+  - **Cause:** "the first step already damages 20 and 6 elements"
+  - **Next action:** not documented
+  - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "N1 ENF first-step compliance, meshes A, C"
+- **Item** ([Double cantilever beam and end-notched flexure](../packages/galerkin/cohesive_zone3d.md#double-cantilever-beam-and-end-notched-flexure)): Criterion: E1 the same, ENF mesh A; Registered: ≤ 0.5 %; Result: 0.53 %; Verdict: registered, not met
+  - **Cause:** "most of it comes from the large steps before the crack grows"
+  - **Next action:** "Begin with a step that stays elastic and take small steps until the crack grows when you need the work."
+  - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "E1 the same, ENF mesh A"
+- **Item** ([Double cantilever beam and end-notched flexure](../packages/galerkin/cohesive_zone3d.md#double-cantilever-beam-and-end-notched-flexure)): Criterion: E4 the same at 0.05 mm with a law that does not depend on the mode mixity; Registered: ≤ 0.5 %; Result: 0.61 %; Verdict: registered, not met
+  - **Cause:** "most of it comes from the large steps before the crack grows"
+  - **Next action:** "Begin with a step that stays elastic and take small steps until the crack grows when you need the work."
+  - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "E4 the same at 0.05 mm with a law that does not depend on the mode mixity"
+- **Item** ([Size and time](../packages/galerkin/cohesive_zone3d.md#size-and-time)): T2 (registered: reusing a factorization must leave load and damage within 1e-8) was measured and not adopted. GMRES preconditioned by an earlier factorization needed 54 factorizations instead of 148 on mesh B and 17 min instead of 27, but 1.8 GB instead of 1.1, and changed the damage by up to 2.6e-8 (registered, not met); on mesh A it saved no time.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "reusing a factorization must leave load and damage within 1e-8"
+
 ### [compressible_flow.md](../packages/galerkin/compressible_flow.md)
 
 - **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): Id: K1; Case: Quirk's odd–even test: Mach-6 shock down a channel of 200 × 20 split squares, centreline nodes moved by ±1e-6 h; Gate: with the remedy, max \|v\| / shock speed ≤ 1e-3; Measured: **0.244 with the remedy (0.078 with pure HLLC): registered, not met**
@@ -332,7 +359,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "On split squares the boundary triangle's average sits h/3 along the wall from the triangle that would be across the edge, so an extrapolated ghost is not exact for a flow uniform along the inward normal"
   - **Next action:** "Prescribe the state (`SupersonicInflow`) where gas enters."
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "The difference sits where gas enters through the extrapolated left and bottom sides"
-
 - **Item** ([Viscous validation (stage 2)](../packages/galerkin/compressible_flow.md#viscous-validation-stage-2)): Id: N2; Case: Couette flow with viscous heating (M 0.5 on the wall sound speed), both plates isothermal, ny = 8, 16, 32; started from the exact solution and marched to t = 5, about 3 % of the viscous time H²/ν (so it checks that the discrete steady state stays near the exact one, not the approach to it); Gate: u, T within 1e-3 at ny = 32; order ≥ 1.8; wall heat flux within 1 %; Measured: T 8.6e-3, 1.8e-3, 4.4e-4 of the rise (orders 2.22, 2.06); heat 2.1e-4; u 3e-5 at every level (the exact u is linear, so its order is not decidable): met
   - **Cause:** "the exact u is linear, so its order is not decidable"
   - **Next action:** not documented
@@ -381,52 +407,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the error of the mean is mostly the mesh"
   - **Next action:** "a relaxed pressure outlet is the next registration (before any code)"
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "so 1.7933 (+5.4 %)"
-
-### [cohesive_zone3d.md](../packages/galerkin/cohesive_zone3d.md)
-
-- **Item** ([Double cantilever beam and end-notched flexure](../packages/galerkin/cohesive_zone3d.md#double-cantilever-beam-and-end-notched-flexure)): Criterion: D1 DCB first-step compliance against fracture mechanics, meshes A, B; Registered: ≤ 2 %, 1 % if undamaged; Result: the first step already damages 10 and 32 elements ahead of the crack; Verdict: registered, not decidable
-  - **Cause:** "the first step already damages 10 and 32 elements ahead of the crack"
-  - **Next action:** not documented
-  - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "D1 DCB first-step compliance against fracture mechanics, meshes A, B"
-- **Item** ([Double cantilever beam and end-notched flexure](../packages/galerkin/cohesive_zone3d.md#double-cantilever-beam-and-end-notched-flexure)): Criterion: D5 bow of the front between mid-width and 0.8 of the half width, mesh B, ν = 0.3, at three crack lengths, over the reference's 0.53–0.58 mm; Registered: [0.7, 1.3]; Result: 1.35 at each; Verdict: registered, not met
-  - **Cause:** "compares the mean over a strip of the interface with the reference at a point"
-  - **Next action:** not documented
-  - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "D5 bow of the front between mid-width and 0.8 of the half width"
-- **Item** ([Double cantilever beam and end-notched flexure](../packages/galerkin/cohesive_zone3d.md#double-cantilever-beam-and-end-notched-flexure)): Criterion: N1 ENF first-step compliance, meshes A, C; Registered: ≤ 1.5 %, 3 % if undamaged; Result: the first step already damages 20 and 6 elements; Verdict: registered, not decidable
-  - **Cause:** "the first step already damages 20 and 6 elements"
-  - **Next action:** not documented
-  - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "N1 ENF first-step compliance, meshes A, C"
-- **Item** ([Double cantilever beam and end-notched flexure](../packages/galerkin/cohesive_zone3d.md#double-cantilever-beam-and-end-notched-flexure)): Criterion: E1 the same, ENF mesh A; Registered: ≤ 0.5 %; Result: 0.53 %; Verdict: registered, not met
-  - **Cause:** "most of it comes from the large steps before the crack grows"
-  - **Next action:** "Begin with a step that stays elastic and take small steps until the crack grows when you need the work."
-  - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "E1 the same, ENF mesh A"
-- **Item** ([Double cantilever beam and end-notched flexure](../packages/galerkin/cohesive_zone3d.md#double-cantilever-beam-and-end-notched-flexure)): Criterion: E4 the same at 0.05 mm with a law that does not depend on the mode mixity; Registered: ≤ 0.5 %; Result: 0.61 %; Verdict: registered, not met
-  - **Cause:** "most of it comes from the large steps before the crack grows"
-  - **Next action:** "Begin with a step that stays elastic and take small steps until the crack grows when you need the work."
-  - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "E4 the same at 0.05 mm with a law that does not depend on the mode mixity"
-- **Item** ([Size and time](../packages/galerkin/cohesive_zone3d.md#size-and-time)): T2 (registered: reusing a factorization must leave load and damage within 1e-8) was measured and not adopted. GMRES preconditioned by an earlier factorization needed 54 factorizations instead of 148 on mesh B and 17 min instead of 27, but 1.8 GB instead of 1.1, and changed the damage by up to 2.6e-8 (registered, not met); on mesh A it saved no time.
-  - **Cause:** not documented
-  - **Next action:** not documented
-  - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "reusing a factorization must leave load and damage within 1e-8"
-
-### [compressible_flow.md](../packages/galerkin/compressible_flow.md)
-
-- **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): Id: K1; Case: Quirk's odd–even test: Mach-6 shock down a channel of 200 × 20 split squares, centreline nodes moved by ±1e-6 h; Gate: with the remedy, max \|v\| / shock speed ≤ 1e-3; Measured: **0.244 with the remedy (0.078 with pure HLLC): registered, not met**
-  - **Cause:** "On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls"
-  - **Next action:** not documented
-  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "with the remedy, max \|v\| / shock speed ≤ 1e-3"
-- **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): Id: X1; Case: Lax–Liu configuration 3 against stored Clawpack 5.15.0 values (HLLE, 1200 × 1200), our n = 50, 100, 200 split squares; Gate: L1 rel(ρ) difference at n = 200 ≤ 3.0e-2; decreasing over the ladder; Measured: **6.9e-2, 6.4e-2, 6.3e-2 (decreasing): registered, not met**
-  - **Cause:** "On split squares the boundary triangle's average sits h/3 along the wall from the triangle that would be across the edge, so an extrapolated ghost is not exact for a flow uniform along the inward normal"
-  - **Next action:** "Prescribe the state (`SupersonicInflow`) where gas enters."
-  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "L1 rel(ρ) difference at n = 200 ≤ 3.0e-2"
-- **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): **K1, not met.** On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls (the front runs ahead along the top wall, where the diagonals meet it), so the registered measure does not isolate the odd–even instability it was meant to catch. First-order HLLE gives 0.075–0.09 at nx = 100 too. *Post hoc*: the same runs without the ±1e-6 h perturbation differ from the perturbed ones by at most 2.8e-7 of the shock speed with the remedy and 9.2e-8 without, so the perturbation does not grow; the tests assert that (≤ 1e-5) as a regression guard. The hybrid flux makes the wall effect larger (0.244 against 0.078), not smaller.
-  - **Cause:** "On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls"
-  - **Next action:** not documented
-  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "the registered measure does not isolate the odd–even instability it was meant to catch"
-- **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): **X1, not met.** The cause was found *post hoc*. Clawpack's own solution is converged to 0.55 % (its 400 × 400 run against the stored 1200 × 1200 one), and our HLLE flux gives the same difference as HLLC (6.1e-2 at n = 200). The difference sits where gas enters through the extrapolated left and bottom sides: across y = 0.5 at x = 0.1 the exact solution is a single shock at y ≈ 0.38 (Clawpack has it), while ours has a smeared plateau over y = 0.28–0.64. On split squares the boundary triangle's average sits h/3 along the wall from the triangle that would be across the edge, so an extrapolated ghost is not exact for a flow uniform along the inward normal (on a Cartesian grid it is), and where the inflow is supersonic the flux is that ghost's. A 1D problem in y with extrapolated sides goes 2D (a spread of 2.1 across x) at first order too; with periodic sides it stays 1D to 1e-14. On the domain [−0.5, 1.5]², whose sides are too far for that disturbance to reach the unit square by t = 0.3, the difference inside [0, 1]² is 1.6e-2 (n = 50) and 8.0e-3 (n = 100). Neither a tangentially reconstructed nor a fully reconstructed ghost helped (the latter is unstable). Prescribe the state (`SupersonicInflow`) where gas enters.
-  - **Cause:** "On split squares the boundary triangle's average sits h/3 along the wall from the triangle that would be across the edge, so an extrapolated ghost is not exact for a flow uniform along the inward normal"
-  - **Next action:** "Prescribe the state (`SupersonicInflow`) where gas enters."
-  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "The difference sits where gas enters through the extrapolated left and bottom sides"
 
 ### [conjugate_heat.md](../packages/galerkin/conjugate_heat.md)
 
