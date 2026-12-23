@@ -902,7 +902,7 @@ work.
 | `CAD_ENCLOSURE` (new) | `empty`, `pieces`, `kernel`, `invalid` |
 | `CAD_CAVITY` (new) | `none`, `void`, `kernel` |
 | `CAD_WORKER` | gains `stopped` (section 4.7) |
-| `CAD_MESH_UNSUPPORTED` | gains `gap` (below) |
+| `CAD_MESH_UNSUPPORTED` | gains `gap` (below) and `no_triangle` (section 11) |
 | `CAD_ELEMENT_ORDER` (new) | `heat_study`, `tables`, `meshes` (section 15.3) |
 | `CAD_MESH_LIMIT`, `CAD_RESULT_LIMIT` | gain `unknowns` (section 15.6) |
 | `CAD_STRUCTURE` | gains `unsolved` (section 15.6) |
@@ -1019,8 +1019,13 @@ with its implementation; the worker does not implement it yet.
   hold the mesh's faces, leave it out. Version 6 section 13's rule that `field.boundary_faces` has exactly the keys
   of `outward_w` is relaxed for these faces only: a reader accepts a key of `outward_w` that `field.boundary_faces`
   lacks when its value is exactly 0 (in a record of several times, at every time), and refuses the record
-  otherwise. The server's records are unchanged. A thermal condition on such a face is not lost: the solve has no
-  triangle to put it on and refuses the run, today with `CAD_HEAT` and words that name no face.
+  otherwise. The server's records are unchanged. A condition on such a face would act on nothing, so a run is
+  refused after meshing and before the solve with `CAD_MESH_UNSUPPORTED` `no_triangle`,
+  `params` `{"reason", "face", "condition"}`: the first condition the run solves with, in the document's order, that has a face with no
+  triangle, and that face. The conditions checked are those of the parts the run solves (electric: `potential`,
+  `current`; heat: `fixed_temperature`, `heat_flux`, `convection`; structure: `fixed`, `displacement`,
+  `symmetry`, `pressure`, `force`), on the steady heat route and every study run, at element order 1 and 2. The
+  message says what to do: take the face out of the condition, or mesh with a smaller size.
 - **Older Studio builds** read at most version 15 and refuse version 16 with `CAD_VERSION_NEWER`.
 - **Freezing.** A document version freezes when the first release whose Studio writes it is published; a key
   or command that lands on main after that belongs to the next version.
