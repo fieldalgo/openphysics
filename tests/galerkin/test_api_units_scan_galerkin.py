@@ -1131,6 +1131,35 @@ def _shell():
                              force={4: (0.0, 0.0, 1.0)}, held={"left": "clamped"})
 
 
+def _plate_modes():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.plate_shell_modes import solve_plate_modes
+    return solve_plate_modes, dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), youngs_modulus=1e6, poisson_ratio=0.3,
+                                   thickness=0.01, mass_density=1000.0, shear_correction_factor=5 / 6,
+                                   supports={"left": "clamped"})
+
+
+def _laminated_plate_modes():
+    from galerkin.plate_shell_modes import solve_laminated_plate_modes
+    _, kwargs = _laminated_plate()
+    return solve_laminated_plate_modes, dict(mass_density=1000.0, **{k: kwargs[k] for k in (
+        "mesh", "layers", "shear_correction_factor", "supports", "membrane_supports")})
+
+
+def _shell_modes():
+    from galerkin.plate_shell_modes import solve_shell_modes
+    _, kwargs = _shell()
+    return solve_shell_modes, dict(mass_density=1000.0, **{k: kwargs[k] for k in (
+        "mesh", "youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor", "held")})
+
+
+def _laminated_shell_modes():
+    from galerkin.plate_shell_modes import solve_laminated_shell_modes
+    _, kwargs = _laminated_shell()
+    return solve_laminated_shell_modes, dict(mass_density=1000.0, **{k: kwargs[k] for k in (
+        "mesh", "layers", "material_axis", "shear_correction_factor", "held")})
+
+
 def _frame_parts():
     from galerkin.frame3d import Member, rectangle_section
     sec = rectangle_section(width=0.1, height=0.2, poisson_ratio=0.3)
@@ -2373,6 +2402,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.shell:solve_shell": _shell,
                 "galerkin.shell:planar_shell_mesh": _planar_shell_mesh,
                 "galerkin.shell:solve_laminated_shell": _laminated_shell,
+                "galerkin.plate_shell_modes:solve_plate_modes": _plate_modes,
+                "galerkin.plate_shell_modes:solve_laminated_plate_modes": _laminated_plate_modes,
+                "galerkin.plate_shell_modes:solve_shell_modes": _shell_modes,
+                "galerkin.plate_shell_modes:solve_laminated_shell_modes": _laminated_shell_modes,
                 # 3D frames (2026-12-22)
                 "galerkin.frame3d:solve_frame_3d": _frame_static,
                 "galerkin.frame3d:solve_frame_modes_3d": _frame_modes,
