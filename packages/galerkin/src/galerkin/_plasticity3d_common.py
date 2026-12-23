@@ -4,6 +4,7 @@
 
 ``plasticity3d`` (small strain) and ``finite_strain_plasticity3d`` both use them; the code is that of
 ``plasticity3d``, moved here unchanged so that neither module imports the other's private names.
+``LoadPath`` holds the factors of the small-strain solvers, one for all loads or one per load case.
 """
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ from scipy.sparse.linalg import splu
 from . import _elasticity3d, _tetra_materials
 from ._quadratic_bulk3d import tet10_basis
 from .buckling3d import RULE14
+from .core.checks import refuse_live
 from .core.quadrature import triangle_symmetric_rule
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
@@ -150,7 +152,7 @@ class _Body:
             linear, self.order = mesh, 1
         else:
             raise TypeError("plasticity takes a galerkin.Mesh3D or a straight-sided QuadraticMesh3D")
-        self.mesh = mesh
+        self.mesh, self.linear = mesh, linear
         gradients, self.volumes = _elasticity3d.element_geometry(linear)
         young, poisson, shear, lame = _elasticity3d.elastic_moduli(linear, youngs_modulus, poisson_ratio)
         count = linear.num_tets
@@ -184,6 +186,10 @@ class _Body:
         self.cols = np.tile(dofs, (1, dofs.shape[1]))
         self.size = 3 * len(self.nodes)
         self.applied = self._load(linear, body_force_density, traction)
+
+    def load(self, body_force_density, traction):
+        """Nodal load (3N,) at factor 1."""
+        return self._load(self.linear, body_force_density, traction)
 
     def initial_state(self):
         shape = (len(self.tets), self.points)
@@ -391,6 +397,16 @@ def _positive_integer(value, name, *, minimum):
     return int(value)
 
 
+def _combined(factor, terms):
+    """factor * terms, or the sum over load cases of factor[c] * terms[c]."""
+    if terms.ndim == 1:
+        return factor * terms
+    total = factor[0] * terms[0]
+    for one, term in zip(factor[1:], terms[1:]):
+        total = total + one * term
+    return total
+
+
 def _load_factors(load_factors):
     if (not isinstance(load_factors, (Sequence, np.ndarray)) or isinstance(load_factors, str)
             or isinstance(load_factors, (bool, np.bool_))):
@@ -402,6 +418,9 @@ def _load_factors(load_factors):
 
 
 class _Newton:
+    """One converged increment at a time. A load factor is a number, or an array with one entry per load case;
+    body.applied is then (C, 3N) and values (C, number of fixed components)."""
+
     def __init__(self, body, fixed, values, rtol, iteration_limit):
         self.body, self.fixed, self.values = body, fixed, values
         mask = np.ones(body.size, dtype=bool)
@@ -410,8 +429,12 @@ class _Newton:
         self.rtol, self.iteration_limit = rtol, iteration_limit
         self.rounding_cap = 0.0
 
+    def load(self, s):
+        """Applied force (3N,) at load factor s."""
+        return _combined(s, self.body.applied)
+
     def _converged(self, norm, internal, s, history):
-        scale = max(float(np.linalg.norm(internal)), float(np.linalg.norm(s * self.body.applied)))
+        scale = max(float(np.linalg.norm(internal)), float(np.linalg.norm(self.load(s))))
         # the rounding scale of the iterate, at most that of the converged start of the increment: a diverging
         # displacement makes the iterate's own rounding scale grow without bound, and with it the floor
         rounding = min(self.body.rounding_scale, self.rounding_cap)
@@ -424,10 +447,10 @@ class _Newton:
         body, free, fixed = self.body, self.free, self.fixed
         force, _, _, k = body.internal(u_start, state, tangent=True)
         self.rounding_cap = max(body.rounding_scale, body.plastic_rounding_scale(state))
-        residual = force - s * body.applied
+        residual = force - self.load(s)
         history = [float(np.linalg.norm(residual[free]))]
         increment = np.zeros(body.size)
-        increment[fixed] = (s - s_start) * self.values
+        increment[fixed] = _combined(s - s_start, self.values)
         try:
             increment[free] = splu(k[free][:, free].tocsc()).solve(
                 -(residual[free] + k[free][:, fixed] @ increment[fixed]))
@@ -436,7 +459,7 @@ class _Newton:
         del k
         u = u_start + increment
         force, trial, _ = body.internal(u, state)
-        residual = force - s * body.applied
+        residual = force - self.load(s)
         history.append(float(np.linalg.norm(residual[free])))
         for _ in range(self.iteration_limit):
             if not np.isfinite(history[-1]):
@@ -454,7 +477,7 @@ class _Newton:
                 candidate = u.copy()
                 candidate[free] += alpha * direction
                 c_force, c_trial, _ = body.internal(candidate, state)
-                c_residual = c_force - s * body.applied
+                c_residual = c_force - self.load(s)
                 norm = float(np.linalg.norm(c_residual[free]))
                 if norm <= (1 - _ARMIJO * alpha) * history[-1]:
                     break
@@ -468,6 +491,100 @@ class _Newton:
         return None, history
 
 
+_CASE_LOADS = ("traction", "body_force_density", "prescribed_displacement")
+
+
+def _case_factors(load_factors, names):
+    """(K, C) factors from a mapping of case names to sequences of one length."""
+    if not isinstance(load_factors, Mapping):
+        raise ValueError("with load_cases, load_factors must map every case name to its sequence of factors")
+    missing = [name for name in names if name not in load_factors]
+    extra = [name for name in load_factors if name not in names]
+    if missing or extra:
+        raise ValueError(f"load_factors and load_cases must have the same names; missing factors: {missing}, "
+                         f"factors without a case: {extra}")
+    columns = []
+    for name in names:
+        refuse_live(load_factors[name], f"load_factors[{name!r}]")
+        try:
+            columns.append(_load_factors(load_factors[name]))
+        except ValueError:
+            raise ValueError(f"load_factors[{name!r}] must be a nonempty sequence of finite load factors") from None
+    if len({len(column) for column in columns}) != 1:
+        lengths = ", ".join(f"{name!r}: {len(column)}" for name, column in zip(names, columns))
+        raise ValueError(f"every sequence of load_factors needs the same number of steps, got {lengths}")
+    return np.column_stack(columns)
+
+
+class LoadPath:
+    """The held components, the prescribed values and the steps of a solve, with one factor or with load cases.
+
+    names is () with one factor. values are (F,) or (C, F), targets (K,) or (K, C), and start the factor
+    before the first step. With cases, body.applied becomes (C, 3N).
+    """
+
+    def __init__(self, body, mesh, prescribed_displacement, load_factors, load_cases, body_force_density, traction):
+        if load_cases is None:
+            if isinstance(load_factors, Mapping):
+                raise ValueError("load_factors is a mapping of load case names, but load_cases is not given")
+            fixed_map = _elasticity3d.constrained_dofs(mesh, prescribed_displacement)
+            self.names, self.start = (), 0.0
+            self.fixed = np.array(sorted(fixed_map), dtype=int)
+            self.values = np.array([fixed_map[d] for d in self.fixed], dtype=float)
+            self.targets = _load_factors(load_factors)
+            return
+        if not isinstance(load_cases, Mapping) or not load_cases:
+            raise ValueError("load_cases must be a nonempty mapping of case names to loads")
+        if body_force_density is not None or traction is not None:
+            raise ValueError("with load_cases, traction and body_force_density belong inside the cases")
+        supports = _elasticity3d.constrained_dofs(mesh, prescribed_displacement, allow_rigid_modes=True)
+        if any(value != 0 for value in supports.values()):
+            raise ValueError("with load_cases, the prescribed_displacement outside the cases holds supports and must "
+                             "be zero; put nonzero values into a case")
+        moved, applied = [], []
+        for name, case in load_cases.items():
+            if not isinstance(name, str) or not name:
+                raise ValueError(f"load case names must be nonempty text, got {name!r}")
+            if not isinstance(case, Mapping) or not case:
+                raise ValueError(f"load_cases[{name!r}] must map at least one of {', '.join(_CASE_LOADS)} to its load")
+            unknown = [key for key in case if key not in _CASE_LOADS]
+            if unknown:
+                raise ValueError(f"load_cases[{name!r}] has unknown entries {unknown}; use {', '.join(_CASE_LOADS)}")
+            if all(load is None or (isinstance(load, Mapping) and not load) for load in case.values()):
+                raise ValueError(f"load_cases[{name!r}] has no load")
+            given = case.get("prescribed_displacement")
+            moved.append({} if given is None else
+                         _elasticity3d.constrained_dofs(mesh, given, allow_rigid_modes=True))
+            applied.append(body.load(case.get("body_force_density"), case.get("traction")))
+        # A component named anywhere is held in every step; its value is the sum over the cases.
+        held = sorted(set(supports).union(*moved))
+        _elasticity3d.constrained_dofs(mesh, {(d // 3, d % 3): 0.0 for d in held})
+        self.names = tuple(load_cases)
+        self.targets = _case_factors(load_factors, self.names)
+        self.start = np.zeros(len(self.names))
+        self.fixed = np.array(held, dtype=int)
+        self.values = np.array([[case.get(d, 0.0) for d in held] for case in moved], dtype=float)
+        body.applied = np.array(applied)
+
+
+def _part_way(done, target, cuts):
+    """The next factor to try: the target, or its increment halved cuts times, all cases along one line."""
+    return target if cuts == 0 else done + (target - done) / 2 ** cuts
+
+
+def _recorded(factors, names):
+    """load_factor of a result: (K,), or (K, C) with load cases."""
+    return np.array(factors) if not names else np.array(factors, dtype=float).reshape(-1, len(names))
+
+
+def _describe(done, target, names):
+    """The increment that failed, for the message of PlasticityConvergenceError."""
+    if not names:
+        return f"load factor {done:.6g} towards {target:.6g}"
+    parts = ", ".join(f"{name} {a:.6g} towards {b:.6g}" for name, a, b in zip(names, done, target))
+    return f"load factors {parts}"
+
+
 # The names the solvers import.
 State = _State
 return_map = _return_map
@@ -478,3 +595,6 @@ load_factors = _load_factors
 curved_nodes = _curved_nodes
 ROUNDING = _ROUNDING
 EYE = _EYE
+part_way = _part_way
+recorded_factors = _recorded
+describe_increment = _describe

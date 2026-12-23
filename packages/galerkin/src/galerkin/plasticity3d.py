@@ -21,16 +21,18 @@ from types import MappingProxyType
 
 import numpy as np
 
-from . import _elasticity3d
 from ._plasticity3d_common import CURVE_TOLERANCE  # noqa: F401  (public, documented here)
 from ._plasticity3d_common import EYE as _EYE
 from ._plasticity3d_common import ROUNDING as _ROUNDING  # noqa: F401  (read by the tests)
 from ._plasticity3d_common import Body as _Body
+from ._plasticity3d_common import LoadPath as _LoadPath
 from ._plasticity3d_common import Newton as _Newton
 from ._plasticity3d_common import State as _State  # noqa: F401  (read by the tests)
 from ._plasticity3d_common import curved_nodes as _curved_nodes  # noqa: F401  (read by the tests)
-from ._plasticity3d_common import load_factors as _load_factors
+from ._plasticity3d_common import describe_increment as _describe_increment
+from ._plasticity3d_common import part_way as _part_way
 from ._plasticity3d_common import positive_integer as _positive_integer
+from ._plasticity3d_common import recorded_factors as _recorded_factors
 from ._plasticity3d_common import return_map as _return_map  # noqa: F401  (read by the tests)
 from ._public import ResultSurface, refuse_text
 from .core.checks import refuse_live
@@ -68,6 +70,9 @@ class J2Plasticity3DResult(ResultSurface):
     internal minus applied force at the last factor, reaction_force the support force on the
     prescribed components. History arrays have one entry per converged load factor, halved
     increments included; residual_history holds one tuple of free-residual norms (N) per factor.
+
+    With load_cases, load_case_names lists the C cases, load_factor is (K, C) and applied_force
+    (C, N, 3), each case at factor 1.
     """
 
     displacement: np.ndarray
@@ -86,6 +91,7 @@ class J2Plasticity3DResult(ResultSurface):
     reaction_force_history: np.ndarray
     residual_history: tuple
     geometry_nodes: np.ndarray
+    load_case_names: tuple = ()
 
     BASIS = "3d"
     UNITS = MappingProxyType({
@@ -97,7 +103,7 @@ class J2Plasticity3DResult(ResultSurface):
 
 
 def solve_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_stress, isotropic_hardening_modulus=None,
-                           kinematic_hardening_modulus=None, prescribed_displacement, load_factors,
+                           kinematic_hardening_modulus=None, prescribed_displacement, load_factors, load_cases=None,
                            body_force_density=None, traction=None, curved_faces=None, relative_tolerance=1e-10,
                            iteration_limit=25):
     """Quasistatic small-strain J2 plasticity along a load-factor path, in metres and SI units.
@@ -123,6 +129,17 @@ def solve_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_stress,
     first fraction 1, 1/2, ..., 1/256 that lowers the free-residual norm by 1e-4 times the
     fraction. An increment that fails, or does not converge in iteration_limit updates, is
     halved, at most 8 times in a row (STEP_CUT_LIMIT); then PlasticityConvergenceError is raised.
+
+    load_cases gives every load its own path: a mapping from case names to mappings with any of
+    traction, body_force_density and prescribed_displacement. load_factors is then a mapping with
+    the same names to sequences of one length, and step k applies the sum over the cases of factor k
+    times load. The first step goes on a straight line from 0 for every case.
+    prescribed_displacement then holds the supports (zeros); a component that any case prescribes is
+    held in every step, at the sum of its cases. traction and body_force_density outside the cases
+    are refused. An increment that fails is halved for all cases together. The result has load_factor
+    (K, C), applied_force (C, N, 3) and load_case_names; PlasticityConvergenceError.load_factor has
+    one entry per case.
+
     curved_faces maps exterior face tags of a QuadraticMesh3D to spheres (center (3,), radius) in
     metres; the vertices of those faces must lie on their sphere (to 1e-8 of the radius), and the
     midpoints of their edges move onto it. Elements touching them use the isoparametric map: per
@@ -136,7 +153,7 @@ def solve_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_stress,
                         ("yield_stress", yield_stress), ("isotropic_hardening_modulus", isotropic_hardening_modulus),
                         ("kinematic_hardening_modulus", kinematic_hardening_modulus),
                         ("prescribed_displacement", prescribed_displacement), ("load_factors", load_factors),
-                        ("body_force_density", body_force_density), ("traction", traction),
+                        ("load_cases", load_cases), ("body_force_density", body_force_density), ("traction", traction),
                         ("curved_faces", curved_faces),
                         ("relative_tolerance", relative_tolerance), ("iteration_limit", iteration_limit)):
         refuse_text(name, value)
@@ -146,42 +163,41 @@ def solve_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_stress,
                  0.0 if isotropic_hardening_modulus is None else isotropic_hardening_modulus,
                  0.0 if kinematic_hardening_modulus is None else kinematic_hardening_modulus,
                  body_force_density, traction, curved_faces)
-    fixed_map = _elasticity3d.constrained_dofs(mesh, prescribed_displacement)
-    fixed = np.array(sorted(fixed_map), dtype=int)
-    values = np.array([fixed_map[d] for d in fixed], dtype=float)
-    targets = _load_factors(load_factors)
+    path = _LoadPath(body, mesh, prescribed_displacement, load_factors, load_cases, body_force_density, traction)
+    fixed = path.fixed
     rtol = relative_tolerance
     if isinstance(rtol, (bool, np.bool_)) or not isinstance(rtol, (int, float, np.integer, np.floating)) \
             or not np.isfinite(rtol) or rtol <= 0:
         raise ValueError("relative_tolerance must be a positive finite number")
-    newton = _Newton(body, fixed, values, float(rtol), _positive_integer(iteration_limit, "iteration_limit", minimum=1))
+    newton = _Newton(body, fixed, path.values, float(rtol),
+                     _positive_integer(iteration_limit, "iteration_limit", minimum=1))
     u = np.zeros(body.size)
     state = body.initial_state()
-    s_done = 0.0
+    s_done = path.start
     factors, displacements, plastic, reactions, residuals = [], [], [], [], []
-    for target in targets:
+    for target in path.targets:
         cuts = 0
-        while s_done != target:
-            s = target if cuts == 0 else s_done + (target - s_done) / 2 ** cuts
+        while not np.array_equal(s_done, target):
+            s = _part_way(s_done, target, cuts)
             new, history = newton.step(u, state, s_done, s)
             if new is None:
                 cuts += 1
                 if cuts > STEP_CUT_LIMIT:
                     raise PlasticityConvergenceError(
-                        f"no convergence from load factor {s_done:.6g} towards {target:.6g}",
+                        f"no convergence from {_describe_increment(s_done, target, path.names)}",
                         load_factor=s_done, displacement=u.reshape(-1, 3).copy(), residual_history=tuple(history))
                 continue
             (u, state), s_done, cuts = new, s, 0
             force, _, _ = body.internal(u, state)
             reaction = np.zeros(body.size)
-            reaction[fixed] = (force - s * body.applied)[fixed]
+            reaction[fixed] = (force - newton.load(s))[fixed]
             factors.append(s)
             displacements.append(u.reshape(-1, 3).copy())
             plastic.append(body.mean(state.equivalent))
             reactions.append(reaction.reshape(-1, 3))
             residuals.append(tuple(history))
     force, _, _ = body.internal(u, state)
-    residual = force - s_done * body.applied
+    residual = force - newton.load(s_done)
     reaction = np.zeros(body.size)
     reaction[fixed] = residual[fixed]
     fields = body.fields(u, state)
@@ -191,8 +207,8 @@ def solve_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio, yield_stress,
         displacement=u.reshape(-1, 3), strain=fields["strain"], stress=stress, plastic_strain=fields["plastic"],
         back_stress=fields["back"], equivalent_plastic_strain=fields["ep"],
         von_mises_stress=np.sqrt(1.5 * np.einsum("tij,tij->t", deviator, deviator)),
-        applied_force=body.applied.reshape(-1, 3), reaction_force=reaction.reshape(-1, 3),
-        residual_force=residual.reshape(-1, 3), load_factor=np.array(factors),
+        applied_force=body.applied.reshape(body.applied.shape[:-1] + (-1, 3)), reaction_force=reaction.reshape(-1, 3),
+        residual_force=residual.reshape(-1, 3), load_factor=_recorded_factors(factors, path.names),
         displacement_history=np.array(displacements), equivalent_plastic_strain_history=np.array(plastic),
         reaction_force_history=np.array(reactions), residual_history=tuple(residuals),
-        geometry_nodes=np.array(body.geometry, dtype=float))
+        geometry_nodes=np.array(body.geometry, dtype=float), load_case_names=path.names)

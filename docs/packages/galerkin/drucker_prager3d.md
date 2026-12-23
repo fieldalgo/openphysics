@@ -35,8 +35,27 @@ With the mean stress `p` and the second deviatoric invariant `J2`:
   tangent is consistent and, with unequal angles, not symmetric.
 - `result.cohesion` is the current `c + H kappa`. `result.apex_points` counts the integration points of each element
   whose last return went to the apex. `plastic_strain` includes the plastic volume strain.
-- Mesh, supports, loads, `load_factors`, `curved_faces`, Newton iteration, the other results and
+- Mesh, supports, loads, `load_factors`, `load_cases`, `curved_faces`, Newton iteration, the other results and
   `PlasticityConvergenceError` are those of [`solve_j2_plasticity_3d`](plasticity3d.md).
+
+## Constant and changing loads together
+
+Confining pressure first, then a rising axial load (`supports` holds the zeros of `fixed` above):
+
+```python
+result = solve_drucker_prager_3d(
+    mesh, youngs_modulus=1e9, poisson_ratio=0.3, friction_angle=np.deg2rad(25), dilation_angle=np.deg2rad(10),
+    cohesion=1e6, prescribed_displacement=supports,
+    load_cases={"confinement": {"traction": {"x1": (-3e6, 0, 0), "y1": (0, -3e6, 0), "z1": (0, 0, -3e6)}},
+                "axial": {"traction": {"z1": (0, 0, -7e6)}}},
+    load_factors={"confinement": [1, 1, 1, 1], "axial": [0, 0.5, 0.8, 1]})
+result.stress                        # -10 MPa along z, -3 MPa across; the block fails at an axial load of 7.53 MPa
+```
+
+The first step applies the whole confining pressure on a straight line from zero. That is enough here because the
+pressure alone does not make the block yield. If the first load does, such as gravity on a slope, reach it in several steps.
+The rules are in [Loads with their own factors](plasticity3d.md#loads-with-their-own-factors). A
+[runnable triaxial test](../../../examples/galerkin/triaxial_test_3d.py) controls the axial strain instead.
 
 ## Choosing the cone
 
@@ -91,9 +110,8 @@ The G2 threshold was set from the J2 solver's results, before this model was mea
 - With `dilation_angle = 0` the flow rule has no volume change and cannot reach the apex. A point past the apex is then cut
   to the apex stress and the removed volume strain becomes plastic. That is a tension cut-off, not dilatancy. Hardening is
   refused in this case.
-- **Proportional loading only.** One load factor multiplies every load, so all loads and prescribed displacements change
-  together. A triaxial test with constant confining pressure and a rising axial load, or gravity first and then a
-  footing load, cannot be given. The initial state is free of stress and there is no input for in-situ stress.
+- The initial state is free of stress and there is no input for in-situ stress. Gravity as a first load case builds a stress
+  state, but its displacements stay in the result: subtract those of that step.
 - Small strain. No cohesion softening, compression cap, separate tension cut-off, Mohr–Coulomb corners, pore pressure or
   rate dependence.
 - Dilation continues without limit under continued shear.

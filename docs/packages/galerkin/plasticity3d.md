@@ -45,7 +45,8 @@ plasticity. Each is a scalar or a mapping from region names, like E and nu.
   plastic state per point.
 - **Loads.** Prescribed displacement, body force and traction as in `solve_elasticity_3d` (vectors
   or callables), all multiplied by the load factor. `load_factors` is the path after the unloaded
-  state, in order; it may fall and change sign.
+  state, in order; it may fall and change sign. To give each load its own path, see
+  [Loads with their own factors](#loads-with-their-own-factors).
 - **Newton iteration.** At each factor the prescribed increment is spread through the tangent, then
   Newton's method with the consistent tangent and SciPy's sparse LU. Convergence: the free-residual
   norm at most `relative_tolerance` (1e-10) times the larger of the internal and applied force
@@ -58,6 +59,39 @@ plasticity. Each is a scalar or a mapping from region names, like E and nu.
   and was accepted (A1). Updates take the first fraction
   1, 1/2, ..., 1/256 that lowers the residual norm; an increment that fails is halved up to 8 times,
   then `PlasticityConvergenceError` carries the last converged state.
+
+## Loads with their own factors
+
+`load_cases` names the loads and `load_factors` then gives one sequence per name. It works the same way in this solver,
+[`solve_chaboche_plasticity_3d`](chaboche_plasticity3d.md) and [`solve_drucker_prager_3d`](drucker_prager3d.md). A bar
+is pulled to 1.2 times yield and held there, then sheared:
+
+```python
+result = solve_j2_plasticity_3d(
+    mesh, youngs_modulus=200e9, poisson_ratio=0.3, yield_stress=250e6, isotropic_hardening_modulus=10e9,
+    prescribed_displacement=clamp,                                   # supports only: zeros
+    load_cases={"pull": {"traction": {"x1": (300e6, 0.0, 0.0)}},
+                "shear": {"traction": {"x1": (0.0, 5e6, 0.0)}}},
+    load_factors={"pull": [0.8, 0.9, 1, 1, 1], "shear": [0, 0, 0, 0.5, 1]})
+result.load_factor                   # (5, 2), one column per case
+result.load_case_names               # ("pull", "shear")
+```
+
+- Each case holds any of `traction`, `body_force_density` and `prescribed_displacement`, in the usual forms. Step k applies
+  the sum over the cases of factor k × load. All sequences have the same length.
+- **The first step starts from zero.** All factors move on a straight line from one step to the next, and from 0 to the
+  first entries. If the first load alone makes the body yield, reach it in several steps, as `pull` does here.
+- `prescribed_displacement` outside the cases holds only supports (zeros). A component that any case prescribes is held
+  in every step, also while that case's factor is 0. Its value is the sum over the cases. To control a displacement
+  only after another load is in place, give the first case the displacement that load causes, as the
+  [triaxial example](../../../examples/galerkin/triaxial_test_3d.py) does.
+- `traction` and `body_force_density` belong inside the cases. Unknown entries, names that differ between the two mappings
+  and sequences of different lengths are refused, and the message lists them.
+- An increment that fails is halved for all cases together, along the same line. `PlasticityConvergenceError.load_factor`
+  has one entry per case.
+- In the plastic range the order of loading changes the result. In the tests, 0.4 % axial strain and shear applied in
+  three orders to the same end strain leave a shear stress of 0.58, 0.38 or 0.04 of the yield stress.
+- There is no restart: every call starts free of stress. Put all stages into one call.
 
 ## Curved faces
 
@@ -89,11 +123,13 @@ result = solve_j2_plasticity_3d(mesh, ..., traction={"inner": lambda p, n: -p0 *
 | `applied_force`, `reaction_force`, `residual_force` | (N, 3) | N |
 | `load_factor`, `displacement_history`, `equivalent_plastic_strain_history`, `reaction_force_history` | (K,), (K, N, 3), (K, T), (K, N, 3) | 1, m, 1, N |
 | `residual_history` | K tuples | N |
+| `load_case_names` | `()`, or C names | — |
 
 Per-element values are constant on linear tetrahedra and means of the four points on ten-node
 tetrahedra (`von_mises_stress` is that of the mean stress). `applied_force` is the load at factor
 1; `reaction_force` is the support force on the prescribed components, the internal force there
-minus the load factor times `applied_force`. Histories include halved increments.
+minus the load factor times `applied_force`. Histories include halved increments. With C load cases
+`load_factor` is (K, C) and `applied_force` (C, N, 3), each case at factor 1.
 
 ## Validation
 
@@ -157,7 +193,32 @@ load was accepted on a diverged state and before the change; tests in
 | A4 | the tests catch five altered rules (cap removed, cap without the plastic term, cap from the iterate's plastic strain, rounding clause removed, floor without the elastic force) | each caught | four caught; **the cap without the plastic term is not caught**: on the registered path (0 → 2 → 0 → 1 eps_y) the residual is 0.19 of that smaller floor | **registered, not met** (one of five) |
 | A5 | OpenBLAS Haswell and SkylakeX kernels, one thread and default threads | A1–A3 hold in each | hold | met |
 
+Loads with their own factors, in all three solvers (criteria registered before the code; tests in
+`tests/galerkin/test_plastic_load_cases3d.py`; J2 with E = 200 GPa, nu = 0.3, sigma_y = 250 MPa, the other models with the
+constants of their pages):
+
+| | Check | Criterion | Measured | |
+|---|---|---|---|---|
+| B1 | one-factor calls before and after the change, the three solvers and finite strain: SHA-256 of every result array, with halved increments and failed paths | identical | identical | met |
+| B2 | one load case against the one-factor call | bit-identical | bit-identical | met |
+| S1 | J2: axial strain held at yield, then shear, P1 and P2, 10 to 80 steps, closed form (Prandtl–Reuss) | stress and axial plastic strain ≤ 1e-9; shear strain and p: order 0.9 to 1.15, ≤ 1e-2 at 80 steps | 1.6e-14; order 1.01 and 1.02, 6.8e-3 and 8.4e-3 | met |
+| S2 | Drucker–Prager: triaxial compression and extension under 1 and 3 MPa, against Mohr–Coulomb | ≤ 1e-9 | 9.3e-15 | met |
+| S3 | the same with the axial load raised beyond the strength | stops with the confinement in place, below the strength and within 1 % | confinement factor 1, axial 0.99963 | met |
+| S4 | strain paths with one case per strain component, Chaboche and Drucker–Prager, against a general root finder on the tensor equations | ≤ 1e-9 | 2.1e-13 | met |
+| O1 | J2: three orders of loading to the same end strain, against the root finder | ≤ 1e-9; shear stresses differ by > 0.5 sigma_y | 4.1e-15; 0.54 | met |
+| O2 | elastic range: order; two equal cases against one combined; order of the names | ≤ 1e-10 | 4.8e-16 | met |
+| H1 | halved increments: on the straight line of all factors; rerun with the recorded factors | 1e-14; bit-identical | holds | met |
+| C1 | a plastic body unloaded by an opposite case instead of a falling factor | ≤ 1e-9 | 0 | met |
+| G1 | Drucker–Prager sphere under 3 MPa on both faces, then inner pressure to plastic radii 1.2a and 1.5a, curved P2, n = 4, 6, 8, closed form | at n = 8 ≤ 2e-2; falling; order ≥ 1 | largest 3.9e-2, 1.4e-2, 7.4e-3; order ≥ 2.4 | met |
+| G2 | Chaboche sphere, inner and outer pressure out of phase for 1.25 turns in 40 steps, against a 1D solution | the same | largest 4.7e-2, 1.6e-2, 7.1e-3; order ≥ 2.2 | met |
+| T1 | last residual pair of every plastic step of G2 at n = 4: e_(k+1)/e_k² | ≤ 20 | ≤ 5.3 | met |
+
+The n = 8 rows of G1 and G2 run only with `OPENPHYSICS_PLASTIC_MODELS_GATES=1`.
+
 ## Limits
+
+- `load_cases` covers loads of fixed direction and shape with separate factors. The body starts free of stress and there
+  is no restart; a stress field cannot be given.
 
 - Small strain only; no large rotations (see `galerkin.hyperelasticity3d` for large elastic
   deformation). Linear hardening only; no rate dependence, temperature, damage or contact.

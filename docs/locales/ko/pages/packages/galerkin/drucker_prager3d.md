@@ -33,8 +33,27 @@ result.stress                        # (T, 3, 3) Pa: z 방향 -3.139 MPa, Mohr-C
   접선이며, 두 각이 다르면 대칭이 아닙니다.
 - `result.cohesion`은 현재의 `c + H kappa`입니다. `result.apex_points`는 요소마다 마지막 복귀가 꼭짓점이었던 적분점의
   수입니다. `plastic_strain`에는 소성 부피 변형률도 들어 있습니다.
-- 메시, 지지, 하중, `load_factors`, `curved_faces`, 뉴턴 반복, 나머지 결과, `PlasticityConvergenceError`는
+- 메시, 지지, 하중, `load_factors`, `load_cases`, `curved_faces`, 뉴턴 반복, 나머지 결과, `PlasticityConvergenceError`는
   [`solve_j2_plasticity_3d`](plasticity3d.md)와 같습니다.
+
+## 일정한 하중과 변하는 하중 함께 주기
+
+구속 압력을 먼저 주고 축 하중을 올립니다(`supports`는 위 `fixed`에서 0인 지지만 담은 것입니다).
+
+```python
+result = solve_drucker_prager_3d(
+    mesh, youngs_modulus=1e9, poisson_ratio=0.3, friction_angle=np.deg2rad(25), dilation_angle=np.deg2rad(10),
+    cohesion=1e6, prescribed_displacement=supports,
+    load_cases={"confinement": {"traction": {"x1": (-3e6, 0, 0), "y1": (0, -3e6, 0), "z1": (0, 0, -3e6)}},
+                "axial": {"traction": {"z1": (0, 0, -7e6)}}},
+    load_factors={"confinement": [1, 1, 1, 1], "axial": [0, 0.5, 0.8, 1]})
+result.stress                        # z 방향 -10 MPa, 옆 방향 -3 MPa. 축 하중 7.53 MPa에서 파괴
+```
+
+첫 걸음은 구속 압력 전체를 0에서 직선으로 줍니다. 여기서는 그 압력만으로 항복하지 않으므로 한 걸음이면 됩니다. 비탈의
+자중처럼 첫 하중만으로 항복한다면 여러 걸음으로 나눕니다. 규칙은
+[하중마다 다른 계수](plasticity3d.md#하중마다-다른-계수)에 있습니다. [삼축 시험 실행 예제](../../../../../../examples/galerkin/triaxial_test_3d.py)는
+축 하중 대신 축 변형률을 제어합니다.
 
 ## 원뿔 고르기
 
@@ -87,9 +106,8 @@ G2의 문턱은 이 모형을 재기 전에 J2 풀이의 결과에서 정했습�
   쓰기 전에 메시를 비교합니다.
 - `dilation_angle = 0`이면 흐름 법칙에 부피 변화가 없어 꼭짓점에 이를 수 없습니다. 이때 꼭짓점을 넘은 점은 꼭짓점 응력으로
   자르고, 줄어든 부피 변형률을 소성 변형으로 둡니다. 팽창이 아니라 인장 절단입니다. 이 경우 경화는 거부합니다.
-- **비례 하중만 됩니다.** 하중 계수 하나를 모든 하중에 곱하므로, 모든 하중과 처방 변위가 함께 변합니다. 구속 압력을 일정하게
-  두고 축 하중만 올리는 삼축 시험이나, 자중을 먼저 주고 기초 하중을 더하는 경우는 줄 수 없습니다. 초기 응력은 0이고 현장
-  응력을 줄 입력도 없습니다.
+- 초기 응력은 0이고 현장 응력을 줄 입력이 없습니다. 자중을 첫 하중으로 주면 응력 상태는 만들어지지만 그 변위가 결과에
+  남습니다. 그 걸음의 변위를 빼서 씁니다.
 - 소변형만 다룹니다. 점착력 연화, 압축 캡, 별도의 인장 절단, Mohr–Coulomb 모서리, 간극 수압, 속도 의존은 없습니다.
 - 전단이 계속되면 팽창도 한없이 계속됩니다.
 - simcase 문서와 Studio 화면은 없습니다. JAX와 PyTorch 값은 거부합니다.

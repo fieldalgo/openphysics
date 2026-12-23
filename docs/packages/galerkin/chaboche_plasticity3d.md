@@ -36,9 +36,24 @@ With the von Mises norm `J` and the accumulated plastic strain `p`:
   softens. It needs `sigma_y + Q > 0` and `|Q| b < 3G`.
 - The update is backward Euler: one scalar equation per point for the increment of p. Its root is unique and
   bracketed. The tangent is consistent and, with recovery, not symmetric.
-- Mesh, supports, loads, `load_factors`, `curved_faces`, Newton iteration, results and
+- Mesh, supports, loads, `load_factors`, `load_cases`, `curved_faces`, Newton iteration, results and
   `PlasticityConvergenceError` are those of [`solve_j2_plasticity_3d`](plasticity3d.md), except that
   `back_stress` keeps the back stresses apart.
+
+## Loads out of phase
+
+`load_cases` gives each load its own factors, for example a steady pull under cyclic shear, or two loads a quarter
+period apart:
+
+```python
+turn = np.linspace(0, 2 * np.pi, 41)[1:]
+result = solve_chaboche_plasticity_3d(
+    mesh, ..., prescribed_displacement=clamp,
+    load_cases={"pull": {"traction": {"x1": (2.4e8, 0.0, 0.0)}}, "shear": {"traction": {"x1": (0.0, 5e6, 0.0)}}},
+    load_factors={"pull": np.sin(turn), "shear": 1 - np.cos(turn)})
+```
+
+The rules are in [Loads with their own factors](plasticity3d.md#loads-with-their-own-factors).
 
 ## Choosing the load factors
 
@@ -81,10 +96,6 @@ The G1 threshold was set from the J2 solver's results, before this model was mea
 
 ## Limits
 
-- **Proportional loading only.** One load factor multiplies every load, so all loads and prescribed displacements rise,
-  fall and reverse together. Cycles with loads out of phase, such as tension with torsion a quarter period apart, or a
-  constant load under a cyclic one, cannot be given. The material update itself handles such paths (C2), but the solver
-  has no input for them.
 - Small strain, constant temperature, no rate dependence, damage or strain-range memory.
 - The Armstrong–Frederick law tends to overpredict ratcheting. Calibrate it on ratcheting tests, not only on
   hysteresis loops.
