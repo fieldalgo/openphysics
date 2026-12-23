@@ -36,6 +36,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
+from . import _navier_stokes3d_krylov as _krylov
 from . import _stokes3d_adapter as _adapter
 from . import _stokes3d_common as _common
 from ._public import ResultSurface, refuse_text
@@ -397,6 +398,13 @@ def _prepare(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youn
     held_solid = _solid_constraints(solid_q, prescribed_displacement)
     interface = _Interface(fluid_q, fmap, smap)
     unknowns = 3 * fluid_q.num_nodes + fluid.num_nodes
+    if solver == "gmres":
+        stretch = _krylov.cell_stretch(fluid_q)
+        if stretch > _krylov.STRETCH_LIMIT:
+            warnings.warn(f"the fluid mesh has a tetrahedron whose longest edge is {stretch:.3g} times its shortest "
+                          f"(above {_krylov.STRETCH_LIMIT:g}); solve_navier_stokes_3d's solver='gmres' is not validated "
+                          "on stretched cells and may stall in the first coupling iteration; solver='direct' is the "
+                          "validated choice there", UserWarning, stacklevel=3)
     if solver == "direct" and unknowns > DIRECT_WARNING_UNKNOWNS:
         warnings.warn(f"the flow has {unknowns} unknowns and solver='direct'; its sparse LU is estimated to need about "
                       f"{estimated_direct_memory_gib(unknowns):.0f} GiB (scaled from 9.2 GiB measured at 115,700 "
@@ -489,7 +497,9 @@ def solve_fsi_steady_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
     ``iteration_limit`` (50) updates FsiConvergenceError is raised with the change history, and no result.
     mesh_stiffness: "volume" (the extension's element stiffness 1/volume, default) or "uniform".
     solver and schur_complement: the flow's linear solver, as in ``solve_navier_stokes_3d``; a "direct" request
-    above 150,000 unknowns warns (ResourceWarning) with the memory it is estimated to need.
+    above 150,000 unknowns warns (ResourceWarning) with the memory it is estimated to need, and "gmres" on a fluid
+    mesh whose tetrahedra are stretched beyond the flow solver's validated edge ratio (4) warns (UserWarning) before
+    the first solve.
     A moved fluid mesh that inverts a tetrahedron raises FsiConvergenceError naming it; a flow or solid solve that
     fails raises FsiConvergenceError with that error chained. Regions that share no
     interface, a third region, a tag "interface" and an enclosed fluid are refused (ValueError)."""

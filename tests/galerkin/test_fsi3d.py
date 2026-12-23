@@ -309,3 +309,24 @@ def test_fluid_boundary_force_3d_input_checks(coupled):
         fsi3d.fluid_boundary_force_3d(coupled.flow, "nowhere", mass_density=RHO, dynamic_viscosity=MU)
     both = fsi3d.fluid_boundary_force_3d(coupled.flow, ("interface", "wall"), mass_density=RHO, dynamic_viscosity=MU)
     assert both.shape == (3,) and np.all(np.isfinite(both))
+
+
+def _prepare(mesh, **kw):
+    base = dict(mass_density=RHO, dynamic_viscosity=MU, prescribed_velocity=c3.small_channel_conditions(0.05),
+                youngs_modulus=2e3, poisson_ratio=0.3, prescribed_displacement=SUPPORTS)
+    base.update(kw)
+    return fsi3d._prepare(mesh, **base)
+
+
+def test_gmres_on_stretched_cells_warns_before_the_first_solve():
+    """solve_navier_stokes_3d names the stretched-cell limit only after a GMRES stall; the coupling warns first."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        _prepare(c3.small_channel(nz=10), solver="gmres")
+    messages = [str(w.message) for w in caught if issubclass(w.category, UserWarning)]
+    assert len(messages) == 1 and "stretched" in messages[0] and "direct" in messages[0]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        _prepare(c3.small_channel(), solver="gmres")                       # edge ratio within 4
+        _prepare(c3.small_channel(nz=10))                                  # "direct": no warning
+    assert not [w for w in caught if "stretched" in str(w.message)]
