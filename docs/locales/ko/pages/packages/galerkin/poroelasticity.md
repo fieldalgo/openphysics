@@ -31,7 +31,7 @@ from galerkin.poroelasticity import solve_poroelasticity
 | `storage_coefficient` | 1/Pa 단위의 `S`(`>= 0`)입니다. `S = 0`은 비압축 구성 성분을 뜻합니다. |
 | `permeability`, `dynamic_viscosity` | `galerkin.porous_flow`와 같습니다. m² 단위의 스칼라 또는 대칭 양의 정부호 `(2, 2)` 텐서를 영역별로 받고, `mu`는 Pa s입니다. |
 | `time`, `time_integration` | s 단위로 증가하는 시각입니다. `"bdf2"`(기본값)는 후진 오일러 한 단계 뒤 균일 격자에서 BDF2로 진행합니다. `"backward_euler"`는 어떤 격자든 받습니다. 자료는 각 단계의 끝에서 표본화합니다. |
-| `prescribed_displacement` | `{(태그, 성분 0 또는 1): m 또는 콜백}`입니다. 콜백은 `(points)`, `(points, t)` 또는 `(t)`를 받습니다. 지지는 두 방향 이동과 회전을 모두 막아야 하며, 그렇지 않으면 해석을 거부합니다. |
+| `prescribed_displacement` | `{(태그, 성분 0 또는 1): m 또는 콜백}`입니다. 콜백은 `(points)`, `(points, t)` 또는 `(t)`를 받습니다. 지지는 두 방향 이동과 회전을 모두 막아야 하며, 그렇지 않으면 해석을 거부합니다. 같은 변을 가진 두 태그에 한 성분을 함께 지정할 수 없고, 압력도 그렇습니다. 보고하는 반력이나 유량이 둘로 나뉘기 때문입니다. |
 | `prescribed_pore_pressure` | `{태그: Pa 또는 콜백}`이며, 배수면을 뜻합니다. |
 | `traction` | `{태그: (2,) Pa, 또는 콜백 (points, outward_normals[, t]) 또는 (t)}`입니다. 한 태그가 어떤 변위 성분을 지정하면서 그 성분의 표면력을 함께 줄 수는 없습니다. 그 표면력 성분이 상수 0이면 예외입니다. 같은 변을 가진 두 태그에도 이 규칙을 적용하며, 그 두 태그에 표면력을 함께 줄 수는 없습니다. |
 | `inward_volumetric_flux` | `{태그: m/s 또는 콜백}`입니다. 한 태그에 지정 압력을 함께 줄 수 없습니다. 태그가 없는 변은 불투수입니다. |

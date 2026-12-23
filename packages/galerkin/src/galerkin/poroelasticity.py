@@ -146,6 +146,10 @@ class _Mechanics:
         if not isinstance(traction, Mapping) or any(not isinstance(k, str) for k in traction):
             raise ValueError("traction must map tags of mesh.boundary_edges to tractions in Pa")
         refuse_shared_edges(lambda tag: boundary.edges(tag, "traction"), "traction", tuple(traction))
+        for component in (0, 1):
+            tags = tuple(key[0] for key in prescribed if isinstance(key, tuple) and len(key) == 2 and isinstance(key[0], str) and key[1] == component)
+            refuse_shared_edges(lambda tag: boundary.edges(tag, "prescribed_displacement"), f"prescribed_displacement component {component}", tags,
+                                why="the reported reaction force would be split between them")
         self.rows = pc.Rows()
         for key, value in prescribed.items():
             if (not isinstance(key, tuple) or len(key) != 2 or not isinstance(key[0], str)

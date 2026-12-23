@@ -144,3 +144,23 @@ def test_a_load_on_a_held_component_in_3d(name, key, value, support):
     entry[key] = {**entry.get(key, {}), side: value}
     with pytest.raises(DocumentError, match=f"{key}.{side}: loads the . component of a face whose . displacement support '{side}' holds"):
         run(Document.from_dict(d), verbose=False)
+
+
+def test_two_different_vector_potentials_on_the_same_edges():
+    d, entry = with_selection(named("em_magnetostatics_busbar_pair"), "left", "em.magnetostatics2d")
+    held = entry["prescribed_magnetic_vector_potential"]
+    held["again"] = held["left"]
+    run(Document.from_dict(d), verbose=False)
+    held["again"] = "1 Wb/m"
+    with pytest.raises(DocumentError, match="'again' and 'left' share [0-9]+ edge.*different values"):
+        run(Document.from_dict(d), verbose=False)
+
+
+@pytest.mark.parametrize("kind, key, side, words", [
+    ("flow.darcy_transient2d", "prescribed_pore_pressure", "top", "prescribed_pore_pressure: tags 'top' and 'again'.*reported flow would be split"),
+    ("mechanics.poroelasticity2d", "prescribed_displacement", "bottom", "prescribed_displacement component 0: tags 'bottom' and 'again'.*reaction force")])
+def test_one_condition_under_two_names_in_porous_flow(kind, key, side, words):
+    d, entry = with_selection(CASES[kind][0](), side, kind)
+    entry[key]["again"] = copy.deepcopy(entry[key][side])
+    with pytest.raises(DocumentError, match=words):
+        run(Document.from_dict(d), verbose=False)
