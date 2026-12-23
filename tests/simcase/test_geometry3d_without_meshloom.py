@@ -229,6 +229,8 @@ NOT_A_PLAIN_BOX = {"mechanics.vibroacoustic3d", "piezoelectric.static3d", "mecha
                    "mechanics.frame_modes3d", "mechanics.frame_buckling3d", "mechanics.frame_large_displacement3d",
                    "mechanics.homogenization3d", "thermal.homogenization3d",
                    "thermal.conjugate3d"}
+#: a plain box that the run meshes itself: no mesher is missing
+OWN_MESH = {"mechanics.crack3d"}
 
 
 def _renamed(value, names):
@@ -276,9 +278,15 @@ BOXES = _plain_boxes()
 def test_the_boxes_cover_the_3d_types():
     types_3d = {t for kind in registry.kinds() for t in kind.types if t.endswith("3d")}
     assert set(BOXES) | NOT_A_PLAIN_BOX | BACKGROUND_TYPES == types_3d
+    assert OWN_MESH <= set(BOXES)
 
 
-@pytest.mark.parametrize("type_", sorted(BOXES))
+@pytest.mark.parametrize("type_", sorted(OWN_MESH))
+def test_a_type_that_meshes_itself_misses_no_mesher(no_meshloom, type_):
+    assert mesher_missing(Document.from_dict(copy.deepcopy(BOXES[type_]))) == []
+
+
+@pytest.mark.parametrize("type_", sorted(set(BOXES) - OWN_MESH))
 def test_a_document_changed_as_the_hint_says_is_accepted(no_meshloom, type_):
     d = copy.deepcopy(BOXES[type_])
     (warning,) = mesher_missing(Document.from_dict(d))
