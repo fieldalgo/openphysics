@@ -325,6 +325,8 @@ print(f"contact from {touching[0] * c:.2f} to {touching[-1] * c:.2f} L/c, reboun
   - **끄기.** `contact_step_limit=None`이면 상한이 없어집니다. 접촉면이 들락거리지 않을 때, 예를 들어 매끄러운 압입 하나에서는
     안전합니다(K2: 상한 없이 2.9e-8). 상한을 켠 실행과 끈 실행의 `energy_balance_error`를 비교해 확인하십시오.
   - 상한을 넘는 고정 `time_step`은 거부됩니다.
+  - `contact_step_cap(omega0_squared, contact_penalty_factor, pairs_per_node, contact_step_limit)`는 풀지 않고 같은
+    규칙으로 `(omega_c, cap)`을 줍니다. 풀이가 이 함수를 쓰고, simcase kind의 비용 추정도 이 함수를 씁니다.
 - **에너지.** `energy_balance_error = K + W + E_c - W_ext - W_s + D + D_f - (K + W + E_c)(t0)`이며:
   - `E_c = contact_energy`는 법선 스프링과 고착 스프링의 에너지입니다;
   - `W_s = rigid_surface_work`는 움직이는 면이 물체에 한 일, 곧 면 증분을 따른 쌍의 힘입니다;
