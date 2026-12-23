@@ -299,6 +299,19 @@ function bytesOf(s){
  if(typeof s!=='string'||s.length%4||!/^[A-Za-z0-9+/]*={0,2}$/.test(s))return -1;
  return s.length/4*3-(s.endsWith('==')?2:s.endsWith('=')?1:0);
 }
+/**
+ * Whether a field's boundary faces match the heat rates of `outward_w` (cad_document_v16.md section 11, "A face
+ * with no triangle"): every boundary face has a rate, and a rated face the field lacks (one the mesher left without
+ * a triangle) has exactly 0 W, at every time of a record of several times. Any other difference is refused.
+ */
+export function meshedFaces(boundary,outward){
+ if(!isObject(boundary)||!isObject(outward))return false;
+ return Object.keys(boundary).every(k=>Object.hasOwn(outward,k))
+  &&Object.entries(outward).every(([k,w])=>Object.hasOwn(boundary,k)||zeroRate(w));
+}
+/** A rate that is exactly 0: one value, or every value of a record of several times. An electric record's
+ * current out of a face with no triangle (`outward_a`) is read by the same rule as its heat rate. */
+const zeroRate=w=>Array.isArray(w)?w.every(x=>x===0):w===0;
 /** Two sums that should be equal up to rounding: within 1e-9 of the magnitude of their terms. */
 const agrees=(a,b,scale)=>Math.abs(a-b)<=1e-9*scale+Number.MIN_VALUE;
 const sum=list=>list.reduce((a,b)=>a+b,0);
@@ -357,11 +370,11 @@ function isV3(r){
  if(r.maps==='not kept')return true;
  if(r.maps!=='kept')return false;
  // field: nodes after the node split, one region per body in the order of their new features, and
- // a boundary entry for exactly the faces of outward_w
+ // a boundary entry for each face of outward_w that has a triangle (meshedFaces)
  const f=r.field,nodes=bytesOf(f?.nodes_m)/24;
  if(!exactly(f,['nodes_m','tetrahedra','regions','region_names','boundary_faces','temperature_k'])||!count(nodes)
     ||bytesOf(f.temperature_k)!==nodes*8||bytesOf(f.tetrahedra)!==m.tetrahedra*16||bytesOf(f.regions)!==m.tetrahedra*4
-    ||JSON.stringify(f.region_names)!==JSON.stringify(bodies)||!exactly(f.boundary_faces,Object.keys(out)))return false;
+    ||JSON.stringify(f.region_names)!==JSON.stringify(bodies)||!meshedFaces(f.boundary_faces,out))return false;
  const surf=r.surface,n=surf?.counts?.vertices,t=surf?.counts?.triangles;
  if(!exactly(surf,SURFACE_V3)||!triple(surf.origin_m)||surf.unit!=='mm'||!count(n)||!count(t)||n>nodes
     ||bytesOf(surf.positions)!==n*12||bytesOf(surf.temperature)!==n*4||bytesOf(surf.indices)!==t*12||bytesOf(surf.triangle_faces)!==t*4
@@ -708,8 +721,8 @@ export function isCadStudyRecord(r){
  if(!exactly(f,fieldKeys)||!count(nodes)||bytesOf(f.tetrahedra)!==m.tetrahedra*16||bytesOf(f.regions)!==m.tetrahedra*4
     ||JSON.stringify(f.region_names)!==JSON.stringify(bodies)||!isObject(f.boundary_faces))return false;
  const faces=Object.keys(f.boundary_faces);
- if(hv&&!exactly(f.boundary_faces,Object.keys(hv.outward_w)))return false;
- if(!faces.every(reference)||(ev&&!Object.keys(ev.outward_a).every(k=>faces.includes(k))))return false;
+ if(hv&&!meshedFaces(f.boundary_faces,hv.outward_w))return false;
+ if(!faces.every(reference)||(ev&&!Object.entries(ev.outward_a).every(([k,a])=>faces.includes(k)||zeroRate(a))))return false;
  for(const k of ['joule_w_m3','thermoelastic_w_m3'])if(takes.includes(k)&&bytesOf(f[k])!==m.tetrahedra*8)return false;
  if(takes.includes('temperature_k')&&!heatHere&&bytesOf(f.temperature_k)!==nodes*8)return false;
  if(heatHere){
@@ -941,7 +954,7 @@ export function isCadStructuralRecord(r){
  if(!exactly(f,fieldKeys)||!count(nodes)||bytesOf(f.tetrahedra)!==tets*16||bytesOf(f.regions)!==tets*4
     ||JSON.stringify(f.region_names)!==JSON.stringify(bodies)||!isObject(f.boundary_faces))return false;
  const faces=Object.keys(f.boundary_faces);
- if(!faces.every(reference)||(hv&&!exactly(f.boundary_faces,Object.keys(hv.outward_w))))return false;
+ if(!faces.every(reference)||(hv&&!meshedFaces(f.boundary_faces,hv.outward_w)))return false;
  for(const k of takes)if(bytesOf(f[k])!==tets*8)return false;
  // edge node N + k sits between the two vertices of row k (galerkin's QuadraticMesh3D order)
  if(order2&&(bytesOf(f.quadratic_edges)!==edges*8||!unpack(f.quadratic_edges,'u4').every(i=>i<nodes)))return false;
