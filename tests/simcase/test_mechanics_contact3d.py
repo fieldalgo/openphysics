@@ -425,7 +425,7 @@ def test_a_contact_the_mesh_misses_is_refused_at_its_pair(friction):
 def test_a_load_factor_without_contact_gives_the_warning():
     r = run(_off_the_nodes("1 mm", .3, (.2, 1.)), verbose=False)
     found = [d for d in r.doc.diagnostics if d.code == "W-CONTACT-MISSED"]
-    assert [d.path for d in found] == ["physics.indent.contact.ball"] and "step 0" in found[0].message
+    assert {d.path for d in found} == {"physics.indent.contact.ball"} and "step 0" in found[0].message
     assert "W-CONTACT-MISSED" in [d["code"] for d in r.summary()["diagnostics"]]
 
 

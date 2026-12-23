@@ -132,9 +132,15 @@ It also has `contact`, one `ContactSurface3DResult` per pair, and:
   facets, about h²/8R, larger than a small clearance. A shaft of R = 10 mm in a hole with 20 µm clearance, shifted by 10 µm, does not touch; with 48 and 53
   facets it is refused, and refining only the slave surface to 96, 192 and 384 facets then gives false forces of 794, 17,441 and 23,896 N
   without a warning. Refining both gives the right 0 N.
+- **Part of a contact can be missed too**, for example a second bump of the same rigid surface that comes down between the nodes. A `MissedContactWarning` says so when the
+  surfaces of a pair with a force still overlap by at least a third of the largest overlap that the pair would have without contact. On cylinders and
+  spheres of R = 50 mm the forces with more left than that were from 78 % too low to 30 % too high; resolved contact left less than 5 %. A second bump
+  that comes in less than a third as deep as the first is not reported.
+- **Surfaces that do not face each other never touch.** A pair whose slave surface nowhere faces the master along its normal, because a rigid surface is wound the
+  wrong way round or lies beside the body, gives a force of 0 and a `MissedContactWarning`.
 - **A patch of one or a few nodes carries a force that can be far off either way.** The same sphere at 1 mm gave 0.45 and 0.89 N on a box mesh, by the facets of the sphere,
-  and 4.61 N on a Gmsh mesh. A `CoarseContactWarning` says so when the patch is fewer than 3 slave nodes across: none of its nodes has only
-  active neighbours on the slave surface (a symmetry plane is no edge of the patch), and such patches carry more than half of the force.
+  and 4.61 N on a Gmsh mesh. A `CoarseContactWarning` says so, unless one of the warnings above has, when the patch is fewer than 3 slave nodes across: none of its nodes has only
+  active neighbours on the slave surface (a symmetry plane is no edge of the patch, and gaps of one node are bridged), and such patches carry more than half of the force.
   On a quarter model of the sphere, element size over contact radius 1, 0.5, 0.33 and 0.25 gave 1.53, 1.33, 1.21 and 1.19 of the Hertz force; the first two are
   reported. Flat contact in which every slave node is active is never reported. No warning does not mean a converged force: compare two meshes.
 - With `linear_solver="direct"` the memory of the factorization grows fast in 3D:
