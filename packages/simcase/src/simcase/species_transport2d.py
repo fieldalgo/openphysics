@@ -70,7 +70,7 @@ REACTION_KEYS = frozenset({"stoichiometry", "forward_rate_constant", "forward_ar
                            "reverse_arrhenius", "forward_orders", "reverse_orders", "reaction_enthalpy"})
 TRANSIENT_KEYS = ("initial_concentration", "time_stepping", "relative_tolerance", "concentration_tolerance")
 ENTRY_KEYS = frozenset({"type", "species", "reactions", "surface_reactions", "advection_velocity", "flow", "temperature",
-                        "stabilization", *BOUNDARY_MAPS, *TRANSIENT_KEYS})
+                        "stabilization", "accept", *BOUNDARY_MAPS, *TRANSIENT_KEYS})
 #: keys the engine has that documents do not take in this version, refused by name
 _REFUSED = {
     "species_source_density": "volume sources are not taken in documents (galerkin.species_transport takes them as "
@@ -121,6 +121,7 @@ def species_slots():
     q = lambda pattern, quantity, forms=("QS", "AV"), **extra: {"pattern": pattern, "kind": "quantity",
                                                                 "quantity": quantity, "forms": list(forms), **extra}
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [PHYSICS], "required": True},
+           {"pattern": f"{p}.accept", "kind": "accept"},
            obj(f"{p}.species", required=True), obj(f"{p}.species.*"),
            q(f"{p}.species.*.diffusion_coefficient", "diffusion_coefficient"),
            obj(f"{p}.species.*.diffusion_coefficient_per_region"),
@@ -751,6 +752,7 @@ def run(doc, verbose=True):
     start = time.perf_counter()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", st.InflowWithoutInletValueWarning)
+        warnings.simplefilter("always", st.NegativeConcentrationWarning)
         try:
             solved = st.solve_species_transport(mesh, **kwargs)
         except st.SpeciesTransportConvergenceError as exc:
@@ -764,8 +766,17 @@ def run(doc, verbose=True):
             problem_tags = _warned_tags(str(w.message))
             for tag, missing in problem_tags.items():
                 inflow_warning(doc, path, tag, missing)
+        elif issubclass(w.category, st.NegativeConcentrationWarning):
+            # a warning without a code is lost for ``run --strict``: it is W-NEGATIVE-CONCENTRATION at each species
+            from .diagnostics import acknowledge
+            from physmat.units import Diagnostic
+            reason = (doc.data["physics"][name].get("accept") or {}).get("W-NEGATIVE-CONCENTRATION")
+            for nm in _negative_species(str(w.message)):
+                found = Diagnostic("W-NEGATIVE-CONCENTRATION", f"{path}.species.{nm}", str(w.message))
+                if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+                    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
     for w in caught:
-        if not issubclass(w.category, st.InflowWithoutInletValueWarning):
+        if not issubclass(w.category, (st.InflowWithoutInletValueWarning, st.NegativeConcentrationWarning)):
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     timings = {"mesh": mesh_seconds, "solve": seconds + (0.0 if flow is None else flow.seconds)}
     if flow is not None:
@@ -775,6 +786,12 @@ def run(doc, verbose=True):
     if verbose:
         print("\n".join(result.log))
     return result
+
+
+def _negative_species(message):
+    """The species named by the engine's ``NegativeConcentrationWarning`` text (``'A' to -0.18 mol/m^3, ...``)."""
+    import re
+    return re.findall(r"'([^']+)' to -", message)
 
 
 def _warned_tags(message):
