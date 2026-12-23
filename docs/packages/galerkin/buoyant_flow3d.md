@@ -155,8 +155,8 @@ Ra 1e5, SUPG. The heat out (the reactions) exceeds the heat in (the prescribed f
 while `relative_energy_balance` stays at 3e-10 or below. With a weak through-flow (the same cube, z0 an inlet held at
 T_ref with a profile of peak 0.01 m/s, z1 open) `plain_energy_balance` is 0.1698 at n = 2 and 0.0239 at n = 4, the
 same at 0 K and at 300 K, and warned. Without SUPG it is nearly the same (74 % at n = 2). Two
-held walls with T_ref halfway between them cancel the divergence term by symmetry (to 1e-15), which is why the
-side-heated cavities do not show it.
+held walls whose problem is symmetric about the centre cancel the divergence term (to 1e-15), whatever T_ref is,
+which is why the side-heated cavities do not show it.
 
 `heat.velocity_divergence_heat_rate` is the term itself (W), `heat.exterior_enthalpy_outflow` the enthalpy
 leaving through the exterior faces and `heat.outward_enthalpy_flow` the same per face tag.
@@ -294,7 +294,8 @@ iterations was accepted 8.8e-2 off (stated 6.7e-4), and is now refused.
   temperature brings the temperature that the natural condition (no conductive flux) gives, not T_ref nor a value
   you chose. It is warned ("inflow without temperature:", with its share), not refused, since natural inflow at an
   open end is ordinary. Prescribe the entering temperature where it is known. In an air chimney 10 × 10 × 40 mm
-  (2 × 2 × 8 cells, one wall heated by 26 W/m², the opposite one at 300 K, both ends open) the largest speed is
+  (2 × 2 × 8 cells, air with rho 1.2 kg/m³, mu 1.8e-5 Pa s, k 0.026 W/(m K), cp 1005 J/(kg K), beta 1/300 1/K, one
+  wall heated by 26 W/m², the opposite one at 300 K, both ends open) the largest speed is
   0.060 m/s with the inlet left without a temperature and 0.036 m/s with 300 K prescribed there.
 - **Resolution at an absolute temperature level.** Differences below 1e-3 of eps T0 / dT are refused, and those
   that the rounding warning names are resolved only to about eps T0 / dT (see [Rounding](#rounding)). Solve with
@@ -314,6 +315,11 @@ iterations was accepted 8.8e-2 off (stated 6.7e-4), and is now refused.
   that they do not share an edge).
 - **Convection pairs.** A convection entry is (h, T_ambient). Swapped values (an ambient temperature as h, an h as
   the temperature) are accepted silently when both are valid numbers: check the order.
+- **A small balance does not prove the mesh.** With equal and opposite wall fluxes (the 20 mm air cube, x0 heated and
+  x1 cooled by k · 10 K / L, one temperature dof held at 300 K on y0, Ra 1e5, SUPG) both balances close on any mesh
+  (`plain_energy_balance` 2.2e-12, 2e-14, 7.9e-13 and 3.1e-13 at n = 2 to 5, no warning), while the difference of the
+  area-weighted mean temperatures of the two walls is 4.044, 3.669, 3.384 and 3.242 K: 25 % larger at n = 2 than at
+  n = 5, which itself still changes by 4 % from n = 4. Judge the mesh by refining it.
 - **Wall heat.** `heat.heat_flux` is −k grad T at each tetrahedron's centroid. On coarse meshes wall heat read from it
   differs from the reaction-based heat rates (`heat.reaction_heat_rate`, `heat.outward_convective_heat_rate`,
   `heat.outward_prescribed_heat_rate`) that the balances use. The integral of -k dT/dn over a wall converges with the
