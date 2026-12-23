@@ -655,7 +655,11 @@ def solve_modal_ports_3d(mesh, *, frequency, relative_permittivity, port_faces, 
                               electric_field_line_integral=fields, relative_residual=residuals)
 
 
-_SWEEP_DEPENDENT = 1e-10   # a snapshot is dropped when orthogonalization leaves less than this share of its norm
+#: What orthogonalization leaves of a snapshot is dropped when, times the matrix of its sample, it is at most this
+#: share of ``relative_tolerance`` of the right-hand side: the residual the reduced model keeps without it.
+_SWEEP_NEGLIGIBLE = 1e-2
+#: ... or when it is at most this share of the snapshot's own norm: rounding
+_SWEEP_ROUNDING = 1e-14
 
 
 @dataclass(frozen=True, eq=False)
@@ -779,12 +783,15 @@ def _terms(problem, k):
 
 
 def _snapshots(problem, k):
-    """Fields and k-derivatives of every drive at one sample, from one factorization."""
+    """Fields and k-derivatives of every drive at one sample, from one factorization: [(vector, residual)], where
+    residual(v) is the relative residual at that sample of a model whose field misses v. A derivative is given times
+    the width of the swept band, the largest step it is used for."""
     free = problem["free"]
     terms = _terms(problem, k)
     system = terms[0][0] * terms[0][1]
     for matrix, coefficient, _ in terms[1:]:
         system = system + coefficient * matrix
+    rows = system.tocsr()[free]
     lu = _factor(system.tocsr(), free, (problem["midpoints"], None))
     out = []
     for d, load in enumerate(problem["loads"]):
@@ -800,20 +807,23 @@ def _snapshots(problem, k):
         dx[free] = lu.solve(derivative_rhs[free])
         if not (np.all(np.isfinite(x)) and np.all(np.isfinite(dx))):
             raise ValueError("singular Maxwell system: the frequency is a resonance of the structure")
-        out += [x, dx]
+        size = np.linalg.norm(rhs[free])
+
+        def residual(v, size=size):
+            return np.linalg.norm(rows @ v) / size
+        out += [(x, residual), (problem["band"] * dx, residual)]
     return out
 
 
-def _extend_basis(basis, vectors, free):
-    """Append the real and imaginary parts of ``vectors``, orthonormalized twice; return the new columns."""
+def _extend_basis(basis, snapshots, free, negligible):
+    """Append the real and imaginary parts of the vectors of ``snapshots``, orthonormalized twice, except what would
+    leave a relative residual of at most ``negligible``; return the new columns."""
     added = []
-    for vector in vectors:
+    for vector, residual in snapshots:
+        norm0 = np.linalg.norm(vector[free])
         for part in (vector.real, vector.imag):
             v = np.zeros(len(part))
             v[free] = part[free]
-            norm0 = np.linalg.norm(v)
-            if norm0 == 0.0:
-                continue
             for _ in range(2):
                 if basis.shape[1]:
                     v = v - basis @ (basis.T @ v)
@@ -821,7 +831,7 @@ def _extend_basis(basis, vectors, free):
                     stack = np.column_stack(added)
                     v = v - stack @ (stack.T @ v)
             norm = np.linalg.norm(v)
-            if norm > _SWEEP_DEPENDENT * norm0:
+            if norm > _SWEEP_ROUNDING * norm0 and residual(v) > negligible:
                 added.append(v / norm)
     return np.column_stack(added) if added else np.zeros((basis.shape[0], 0))
 
@@ -870,6 +880,7 @@ def sweep_scattering_3d(mesh, *, frequency, relative_permittivity, port_faces, m
         raise ValueError("iteration_limit must be at least 3 (the starting samples)")
     problem = _sweep_problem(mesh, frequencies, relative_permittivity, port_faces, modes, absorbing_faces)
     free, ks = problem["free"], 2.0 * np.pi * frequencies / _C0
+    problem["band"] = ks[-1] - ks[0]
     count = len(problem["loads"])
     matrices = [problem["stiffness"], problem["mass"]] + ([problem["linear"]] if problem["linear"] is not None
                                                           else []) + [m for m, _ in problem["dispersive"]]
@@ -883,7 +894,7 @@ def sweep_scattering_3d(mesh, *, frequency, relative_permittivity, port_faces, m
     history = []
     while True:
         for j in order:
-            new = _extend_basis(basis, _snapshots(problem, ks[j]), free)
+            new = _extend_basis(basis, _snapshots(problem, ks[j]), free, _SWEEP_NEGLIGIBLE * tolerance)
             if not new.shape[1]:
                 continue
             for n, matrix in enumerate(matrices):
