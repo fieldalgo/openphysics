@@ -182,7 +182,7 @@ export function materialUses(doc){
 // A shape or background may name no material: null is a hole, and a homogeneous rectangle gives its constants in
 // the physics entry.
 export function materialLabel(ref,regions=[]){
- if(typeof ref!=='string'||!ref)return 'no material';
+ if(typeof ref!=='string'||!ref)return 'no material';   // a void region, or a geometry without regions
  const base=ref.startsWith('physmat:')?(LIBRARY_NAMES[ref]||ref.slice(8)):ref[0].toUpperCase()+ref.slice(1);
  const named=regions.filter(r=>r.toLowerCase()!==base.toLowerCase());
  return named.length?`${base} (${named.join(', ')})`:base;

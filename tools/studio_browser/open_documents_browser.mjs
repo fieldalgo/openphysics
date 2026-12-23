@@ -6,8 +6,8 @@
 // (not a repository dependency). From the repository root, with a Studio server running:
 //   python -m simcase.studio --no-browser --port 8765 &
 //   node tools/studio_browser/open_documents_browser.mjs http://127.0.0.1:8765 [report.json]
-// Each file of examples/simcase is opened in a new page. It must open ("Opened …") or be refused with the name of its
-// type and "simcase run", with no uncaught error in the page. Exits non-zero if one does not.
+// Each file of examples/simcase is opened in a new page. It must open ("Opened …") with no uncaught error in the
+// page, or be refused with the name of its type and "simcase run". Exits non-zero if one does not.
 import {createRequire} from 'node:module';
 import {readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {join, dirname} from 'node:path';
