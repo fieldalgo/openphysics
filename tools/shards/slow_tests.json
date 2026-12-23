@@ -1,5 +1,5 @@
 {
- "source": "Validate packages runs 51015250251, 51037771451 and 51088430322 (main, source parts); fast tier: run 51239026123 and local runs of the files whose shared solves moved; runs 51256857334; runs 51250790722, 51256857334; runs 51269096152; local run of the semiconductor 2D page files, 2026-12-23, one thread; local run of the compressible flow files, 2026-12-23, one thread; local run of the compressible flow boundary file, 2026-12-23, one thread; the compressible flow default selection, 2026-12-23, one thread (rows moved to bring it under 60 s); the viscous compressible flow file, 2026-12-23, one thread; the viscous compressible flow file after the review cases were merged into one test, 2026-12-23, one thread, Haswell and SkylakeX (the longer kept)",
+ "source": "Validate packages runs 51015250251, 51037771451 and 51088430322 (main, source parts); fast tier: run 51239026123 and local runs of the files whose shared solves moved; runs 51256857334; runs 51250790722, 51256857334; runs 51269096152; local run of the semiconductor 2D page files, 2026-12-23, one thread; local run of the compressible flow files, 2026-12-23, one thread; local run of the compressible flow boundary file, 2026-12-23, one thread; the compressible flow default selection, 2026-12-23, one thread (rows moved to bring it under 60 s); the viscous compressible flow file, 2026-12-23, one thread; the viscous compressible flow file after the review cases were merged into one test, 2026-12-23, one thread, Haswell and SkylakeX (the longer kept); the compressible flow velocity inlet file, 2026-12-23, one thread, Haswell and SkylakeX (the longer kept)",
  "limit_seconds": 30.0,
  "tests": {
   "tests/galerkin/test_acoustics3d.py::test_c_pulsating_sphere[2-10.0]": 136.6,
@@ -67,6 +67,8 @@
   "tests/galerkin/test_chaboche_plasticity3d.py::test_c3_registered_step_convergence[cycle]": 47.3,
   "tests/galerkin/test_compressible_flow_boundaries.py::test_back_pressure_just_above_the_normal_shock_moves_the_shock_upstream": 33.2,
   "tests/galerkin/test_compressible_flow_boundaries.py::test_nozzle_started_supersonic_takes_the_shock_its_back_pressure_needs": 121.3,
+  "tests/galerkin/test_compressible_flow_velocity_inlet.py::test_vi2_vi6_a_hard_inlet_reflects_with_plus_one_and_scales_to_si": 273.2,
+  "tests/galerkin/test_compressible_flow_velocity_inlet.py::test_vi8_injections": 41.8,
   "tests/galerkin/test_compressible_flow_carbuncle.py::test_k1_prime_alternating_mesh_growth_and_the_remedy": 94.5,
   "tests/galerkin/test_compressible_flow_carbuncle.py::test_k1_quirk_odd_even": 56.0,
   "tests/galerkin/test_compressible_flow_corner.py::test_p1_prandtl_meyer_expansion": 206.6,
@@ -629,6 +631,7 @@
   "tests/galerkin/test_cavity_mesh_slab_refinement.py": 0.0,
   "tests/galerkin/test_chaboche_plasticity3d.py": 30.6,
   "tests/galerkin/test_compressible_flow_boundaries.py": 4.5,
+  "tests/galerkin/test_compressible_flow_velocity_inlet.py": 10.5,
   "tests/galerkin/test_compressible_flow_carbuncle.py": 0.0,
   "tests/galerkin/test_compressible_flow_corner.py": 0.0,
   "tests/galerkin/test_compressible_flow_nozzle.py": 0.0,
