@@ -39,7 +39,7 @@ rod.voltage[:, 0]                 # 10 A 계단 뒤 솔레노이드 단자 전�
 | `physics.<n>.time_integration` | `"bdf2"`(기본) 또는 `"backward_euler"` |
 | `materials.<m>.electrical_conductivity` | S/m, ≥ 0, 상수; 없으면 0 S/m. 코일 영역에는 없음 |
 | `materials.<m>.relative_permeability` | 실수, > 0; 없으면 1 |
-| `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, 균일 간격(걸음의 1e-12까지), 시각 최대 20,001개 |
+| `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, 균일 간격([반올림까지](../galerkin/transient_eddy_current.md#시간-격자)), 시각 최대 20,001개 |
 | `mesh.element_size` | 필수. 특징의 `element_size`가 그 영역을 세분 |
 
 구동은 `em.transient_eddy2d`와 같습니다: 상수(첫 걸음부터 작용), `{"waveform": "sine", "amplitude", "frequency",

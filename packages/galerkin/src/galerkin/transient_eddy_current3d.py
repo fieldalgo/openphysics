@@ -48,7 +48,7 @@ from ._magnetostatics3d_common import region_mask as _region_mask
 from ._magnetostatics3d_common import reluctivity as _nu
 from ._magnetostatics3d_common import wall_faces as _wall_faces
 from .core.backend import is_live
-from .core.checks import real_array
+from .core.checks import real_array, uniform_step
 from .core.spaces import EdgeSpace3D
 from .core.tets import tet_gradients
 from .eddy_current3d import Conductor, StrandedCoil
@@ -58,7 +58,6 @@ from .mesh3d import Mesh3D
 
 __all__ = ["TransientEddyCurrent3DResult", "solve_transient_eddy_current_3d"]
 
-_UNIFORM = 1e-12
 _SCHEMES = ("bdf2", "backward_euler")
 
 #: test hooks for the registered injection checks (never set outside tests)
@@ -122,12 +121,9 @@ def _times(time):
     t = np.array(time, dtype=float)
     if t.ndim != 1 or len(t) < 2 or not np.all(np.isfinite(t)):
         raise ValueError("time must be a finite 1D array of at least two instants (s)")
-    dt = np.diff(t)
-    if np.any(dt <= 0):
+    if np.any(np.diff(t) <= 0):
         raise ValueError("time must be strictly increasing")
-    if np.max(np.abs(dt - dt[0])) > _UNIFORM * dt[0]:
-        raise ValueError("time must be uniformly spaced (to 1e-12 relative)")
-    return t, float(dt[0])
+    return t, uniform_step(t)
 
 
 def _scheme(value):
