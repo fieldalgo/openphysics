@@ -50,6 +50,19 @@ known loss of charging a capacitor. After the jump,
 stored_energy(t) + int joule_power dt = stored_energy(0+) + sum int V dQ
 ```
 
+**Metal at the first instants.** At index 0 metal is only polarized, as if it were a dielectric; its charge moves in the
+first step. Two outputs are therefore not usable at the start, with either scheme and at any practical step:
+
+- `joule_power` at index 0, in any model that holds metal, floating metal included. Sum the loss, and the balance above,
+  from index 1.
+- `current` at indices 0 and 1, for a conductor that touches metal. Take the total current from the differences of
+  `charge`.
+
+For 0.5 mm of copper on 0.5 mm of a dielectric with `sigma = 1e-11 S/m`, 100 V and steps of 0.05 s, the conduction
+current of the plate on the copper is 4.5e18 times the steady value at index 0, -256 times it at index 1 (54 times with
+backward Euler) and right from index 2 on. The loss is 3.4e18 times the steady value at index 0 and right from index 1.
+Potential and `charge` are right at every index. Nothing warns.
+
 ### Time integration
 
 `time_integration="sdirk2"` (default) is the two-stage diagonally implicit scheme with `gamma = 1 - 1/sqrt(2)`:
@@ -121,10 +134,10 @@ read-only; `.units` gives each field's unit):
 |---|---|---|
 | `electric_potential`, `electric_field` | `(N,)` V, `(T, d)` V/m, complex peak values | `(S, N)`, `(S, T, d)` |
 | `current_density` | `kappa E`, conduction plus displacement, A/m² | — |
-| `current` | total current each conductor feeds into the body, A | **conduction** current only, `(S,)` per conductor |
+| `current` (in time, with metal: not at indices 0 and 1) | total current each conductor feeds into the body, A | **conduction** current only, `(S,)` per conductor |
 | `charge` | — | charge each conductor has delivered since before `time[0]`, C |
 | `free_charge` | — | `(S, N)` C, zero at conductor nodes; sum it over an interface's nodes for the interface charge |
-| `joule_power` | time average, `1/2 int (sigma + omega eps0 Im eps_r) \|E\|²`, W | `int sigma \|E\|²`, `(S,)` |
+| `joule_power` (in time, with metal: not at index 0) | time average, `1/2 int (sigma + omega eps0 Im eps_r) \|E\|²`, W | `int sigma \|E\|²`, `(S,)` |
 | `stored_energy` | — | `1/2 int eps0 eps_r \|E\|²`, J |
 
 The mean total current of a conductor over a step is the difference of `charge` divided by the step. The delivered
