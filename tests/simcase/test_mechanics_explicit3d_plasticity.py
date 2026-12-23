@@ -15,8 +15,8 @@ registered gates:
 * XP6 the elastic documents: the shipped bar against a direct engine call, and no plasticity output on an elastic
   run (the study holds the digests of every existing document on the base and on the change);
 * XP7 the summary's plastic values against the arrays and the history;
-* XP9 W-EXPLICIT-PLASTIC-SHOCK on the Taylor example. The registered aluminium cases were not run: their parameters
-  are not in the engine's tests or page. The post hoc checks below use the example's copper.
+* XP9 W-EXPLICIT-PLASTIC-SHOCK on the Taylor example and on the aluminium case amendment 3 registered (its 1.5 mm
+  documents; the 0.75 mm runs are the study's), with post hoc checks on the example's copper.
 """
 from __future__ import annotations
 
@@ -756,3 +756,76 @@ def test_xp9_the_warning_can_be_acknowledged():
     kind.plastic_shock(doc, mesh, built_, kind.plasticity_model(doc, mesh))
     (d,) = [d for d in doc.diagnostics if d.code == "W-EXPLICIT-PLASTIC-SHOCK"]
     assert d.acknowledged == "a step on purpose"
+
+
+# ----------------------------------------------------------------------------- XP9, the aluminium case (amendment 3)
+
+#: amendment 3's aluminium: E, nu, rho, sigma_y, H (SI)
+ALUMINIUM = dict(E=70e9, nu=0.33, rho=2700.0, sy=300e6, H=700e6)
+AL_HEL = closed_form_hel(ALUMINIUM["E"], ALUMINIUM["nu"], ALUMINIUM["rho"], ALUMINIUM["sy"])
+
+
+def aluminium_bar(drive, size="1.5 mm"):
+    """Amendment 3: a 3 x 3 x 60 mm aluminium bar on rollers (uniaxial strain), its z0 face driven along +z, to 8 us."""
+    return document(layers("bar", 3, 3, 60, [{"name": "aluminium", "thickness": 60, "material": "aluminium"}]),
+                    {"aluminium": {"youngs_modulus": "70 GPa", "poisson_ratio": 0.33, "mass_density": "2700 kg/m^3",
+                                   "yield_stress": "300 MPa", "isotropic_hardening_modulus": "700 MPa"}},
+                    {"model": {"type": "j2_plasticity"},
+                     "supports": {s: "roller" for s in ("left", "right", "bottom", "top")},
+                     "prescribed_velocity": {"z0": {"z": drive}}}, [0.0, 4e-6, 8e-6], size)
+
+
+def two_shock_plastic_strain(v, p=ALUMINIUM):
+    """The exact Lagrangian two-shock solution of the Hencky law in uniaxial strain, written here: the equivalent
+    plastic strain behind the plastic shock of a drive at v."""
+    mu = p["E"] / (2 * (1 + p["nu"]))
+    k = p["E"] / (3 * (1 - 2 * p["nu"]))
+    m, mp = k + 4 * mu / 3, k + 4 * mu * p["H"] / (3 * (3 * mu + p["H"]))
+    ey = p["sy"] / (2 * mu)
+    nominal = lambda e: (m * e if e <= ey else m * ey + mp * (e - ey)) * math.exp(e)
+    strain = lambda e: 1 - math.exp(-e)
+    v_y = math.sqrt(nominal(ey) / (p["rho"] * strain(ey))) * strain(ey)
+    after = lambda e: v_y + math.sqrt((nominal(e) - nominal(ey)) / (p["rho"] * (strain(e) - strain(ey)))) * (
+        strain(e) - strain(ey))
+    lo, hi = ey * (1 + 1e-9), 0.5
+    for _ in range(200):
+        lo, hi = ((lo + hi) / 2, hi) if after((lo + hi) / 2) < v else (lo, (lo + hi) / 2)
+    return (2 * mu * (lo + hi) / 2 - p["sy"]) / (3 * mu + p["H"])
+
+
+def aluminium_window():
+    _f, mesh = shock(aluminium_bar("0 m/s"))
+    return 1.02 * 18 * kind.smallest_edge(mesh) / AL_HEL["speed"]
+
+
+ALUMINIUM_CASES = {"XP9-a 400 m/s step": ("400 m/s", True), "XP9-b 150 m/s step": ("150 m/s", True),
+                   "XP9-c 400 m/s ramped": (400.0, False), "XP9-c 150 m/s ramped": (150.0, False),
+                   "XP9-d 0.9 v_HEL step": (None, False)}
+
+
+@pytest.mark.parametrize("case", list(ALUMINIUM_CASES))
+def test_xp9_aluminium_warns_on_the_steps_only(case):
+    drive, warns = ALUMINIUM_CASES[case]
+    if drive is None:
+        drive = f"{0.9 * AL_HEL['velocity']!r} m/s"                # 31.79 m/s; the bar speed would give 21.82
+    elif not isinstance(drive, str):
+        drive = ramp(drive, aluminium_window())
+    found, _ = shock(aluminium_bar(drive))
+    assert [w for w, _m in found] == (["physics.run.prescribed_velocity.z0"] if warns else []), case
+
+
+@pytest.mark.parametrize("speed", [400.0, 150.0])
+def test_xp9_aluminium_ramped_over_the_window_is_within_10_percent(speed):
+    """Amendment 3, XP9-c at 1.5 mm (the 0.75 mm runs are the study's): the mean equivalent plastic strain over
+    8-16 mm at 8 us within 10 % of the two-shock solution, with no warning."""
+    result = solved(aluminium_bar(ramp(speed, aluminium_window())))
+    mesh = result.mesh
+    x = np.asarray(mesh.nodes)[np.asarray(mesh.tets)]
+    centroid = x.mean(axis=1)[:, 2]
+    volume = np.abs(np.einsum("ti,ti->t", x[:, 1] - x[:, 0], np.cross(x[:, 2] - x[:, 0], x[:, 3] - x[:, 0]))) / 6
+    inside = (centroid >= 8e-3) & (centroid <= 16e-3)
+    mean = float(np.asarray(result.solved.equivalent_plastic_strain)[-1][inside] @ volume[inside] / volume[inside].sum())
+    reference = two_shock_plastic_strain(speed)
+    print(f"XP9-c {speed:g} m/s at 1.5 mm: {mean:.5g} against {reference:.5g}, {mean / reference - 1:+.2%}")
+    assert abs(mean / reference - 1) <= 0.10
+    assert "W-EXPLICIT-PLASTIC-SHOCK" not in {d.code for d in result.doc.diagnostics}
