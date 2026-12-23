@@ -40,6 +40,7 @@ from . import em_axisymmetric as common
 from . import results_common
 from .registry import PhysicsKind, register
 from .schema import Document
+from ._shared_boundaries import refuse_contradictions
 
 TYPE = "em.magnetostatics2d"
 RESULT_FORMAT = "em.magnetostatics2d-result-v1"
@@ -232,6 +233,7 @@ def solver_arguments(doc, mesh, region_materials):
     """``(keyword arguments of solve_magnetostatics, corner nodes taken)`` of a validated document on its mesh."""
     from .thermal_regions import handoff_03
     _name, p, path = common.entry(doc)
+    refuse_contradictions(mesh.boundary_edges.__getitem__, p.get(KEY) or {}, f"{path}.{KEY}")
     prescribed, taken = corner_rule(mesh, {tag: float(v) for tag, v in (p.get(KEY) or {}).items()})
     conductors = _conductors(handoff_03(doc), p, path)
     kwargs = {"relative_permeability": {r: float(np.real(v)) for r, v in

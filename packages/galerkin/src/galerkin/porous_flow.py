@@ -119,6 +119,8 @@ class PressureBoundary:
         if both:
             raise ValueError(f"tag {both[0]!r} has both a prescribed_pore_pressure and an inward_volumetric_flux")
         refuse_shared_edges(lambda tag: boundary.edges(tag, "inward_volumetric_flux"), "inward_volumetric_flux", tuple(flux))
+        refuse_shared_edges(lambda tag: boundary.edges(tag, "prescribed_pore_pressure"), "prescribed_pore_pressure", tuple(prescribed),
+                            why="the reported flow would be split between them")
         refuse_shared_edges(lambda tag: boundary.tags.get(tag, ()), "inward_volumetric_flux", tuple(flux),
                             [("prescribed_pore_pressure", tuple(prescribed))])
         self.rows = pc.Rows()
