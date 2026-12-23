@@ -1162,7 +1162,9 @@ A ten-node mesh has about 5.5 to 7 times the nodes of its vertices (vertices plu
 order 2 calibration meshes, rising with the mesh's size), and three times as many structural unknowns, so a
 model that runs at 1 can be refused at 2. Both are known before meshing:
 
-- **Unknowns.** The estimate of version 12 section 8 gives the expected tetrahedra e; at 2 the run
+- **Unknowns.** The estimate of version 12 section 8 gives the expected tetrahedra e (the estimate route's
+  top-level `tetrahedra` is not e but version 12's corrected count, 1.86 times it, which its memory model uses;
+  the refusal below reports e); at 2 the run
   estimates the structure's unknowns as 2.5 e + 91.81 e^(2/3), at least the counted unknowns of every order 2
   calibration mesh (15 meshes; 1.11 to 1.26 times the count above e = 50,000). An earlier estimate,
   3 (N + (N + T)), was 2.2 to 2.7 times too high on large meshes and 0.91 times the count on the coarsest. The
