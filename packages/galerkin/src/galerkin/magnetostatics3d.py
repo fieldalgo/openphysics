@@ -263,7 +263,7 @@ class Magnetostatics3DResult:
     reluctivity: np.ndarray | None = None             # (T,) nu = 1/(mu0 mu_r)
     current_density: np.ndarray | None = None         # (T, 3) or (T, 3, k), as given
     magnet_load: np.ndarray | None = None             # (E,) int nu B_r . curl W_e
-    solver_info: dict | None = None                   # solver="hx-pcg": path, iterations, corrections, levels
+    solver_info: dict | None = None                   # solver="hx-pcg": path, iterations, corrections, acceptance, levels
 
 
 def region_permeability(mesh: Mesh3D, values: dict, default: float = 1.0) -> np.ndarray:
@@ -358,10 +358,10 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
         a[gauge.wall_edges] = dirichlet[:, None]
     info = None
     if solver == "hx-pcg":
-        a, info = _solve_hx(space, gauge, K, a, b, curls)
+        a, info = _solve_hx(space, gauge, K, a, b, curls, nu, vol)
         if info["path"] == "direct-fallback" and not direct_fallback:
             raise ValueError(f'solver="hx-pcg" did not reach its accuracy on {len(gauge.free_edges):,} unknowns, and '
-                             "direct_fallback is off, so nothing was factored")
+                             f"direct_fallback is off, so nothing was factored{_not_accepted(info, nu)}")
     if info is None or info["path"] == "direct-fallback":
         cot = edges
         rhs = b[cot] - K[cot][:, gauge.wall_edges] @ a[gauge.wall_edges]
@@ -393,7 +393,15 @@ def _named(loads):
     return {f"the current density of excitation {k}": loads[:, k] for k in range(loads.shape[1])}
 
 
-def _solve_hx(space, gauge, K, a, b, curls):
+def _not_accepted(info, nu):
+    """What the iteration reached, for the refusal: nothing where it ended before a correction."""
+    if info.get("last_correction") is None:
+        return ""
+    return (f": its last correction was {info['last_correction']:.2g} of the largest B, above {info['acceptance']:.2g}; "
+            f"the permeabilities span a factor of {nu.max() / nu.min():.3g}, which limits what rounding allows")
+
+
+def _solve_hx(space, gauge, K, a, b, curls, nu, vol):
     """(a, info): conjugate gradients with the auxiliary-space preconditioner on the free edges
     (galerkin._curl_iterate). info["path"] is "hx-pcg", or "direct-fallback" when the iteration is
     not accepted (a is then returned with its wall values only, for the direct solve)."""
@@ -408,8 +416,16 @@ def _solve_hx(space, gauge, K, a, b, curls):
         full = np.zeros(space.num_edges)
         full[free] = x
         return np.einsum("te,ted->td", full[space.tet_edges], curls)
+
+    def residual_of(x, k):
+        full = a[:, k].copy()
+        full[free] = x
+        flux = np.einsum("te,ted->td", full[space.tet_edges], curls) * (nu * vol)[:, None]
+        element = np.einsum("ted,td->te", curls, flux)
+        return b[free, k] - np.bincount(space.tet_edges.ravel(), element.ravel(), space.num_edges)[free]
     counts = {}
-    x = _curl_iterate.solve(Kf, rhs, free, curl_of, Pi=Pi, counts=counts, incidence=gauge.incidence)
+    x = _curl_iterate.solve(Kf, rhs, free, curl_of, Pi=Pi, counts=counts, incidence=gauge.incidence,
+                            residual_of=residual_of, accept=_curl_iterate.acceptance(nu))
     info = dict(counts, path="hx-pcg" if x is not None else "direct-fallback")
     if x is None:
         return a, info
