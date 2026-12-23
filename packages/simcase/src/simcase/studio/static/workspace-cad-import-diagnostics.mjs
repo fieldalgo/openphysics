@@ -205,9 +205,14 @@ export function diagnoseReply(reply){
   if(r.notes.some(n=>n.kind==='needs_repair')){r.reliable=false;r.volume_mm3=null;r.area_mm2=null;}
   // version 16 section 4.9: an acceptable solid says what it fails in words instead, before the user imports it
   if(r.acceptable){const w=acceptableWords(r.acceptable);r.notes.push({kind:'acceptable',severity:'check',en:w.en,ko:w.ko});}
-  else if(!r.reliable)r.notes.push({kind:'measure_unreliable',severity:'check',
+  else if(!r.reliable){r.notes.push({kind:'measure_unreliable',severity:'check',
    en:'The kernel\'s check fails this solid, so its volume and area are uncertain until it is repaired; Studio does not use them.',
    ko:'커널 검사가 이 솔리드를 통과시키지 않아, 수리하기 전에는 부피와 넓이가 불확실합니다. Studio는 이 값을 쓰지 않습니다.'});
+   // version 16 section 4.4: a listing judges a hand-over only while it has the time, so a closed solid with neither a
+   // hand-over nor acceptance may simply not have been judged; the words must not read as "cannot be mended"
+   if(r.closed&&r.hand_over===null)r.notes.push({kind:'not_judged',severity:'check',
+    en:'No repair or acceptance is offered here. The listing judges them only while it has the time, so on a large file this can mean it did not judge this solid, not that neither applies. Imported as it is, it is refused while the kernel\'s check fails.',
+    ko:'여기서는 수리도 받아들이기도 제안하지 않습니다. 목록은 시간이 있을 때만 그것을 판정하므로, 큰 파일에서는 둘 다 안 된다는 뜻이 아니라 이 솔리드를 판정하지 못했다는 뜻일 수 있습니다. 그대로 가져오면 커널 검사에 걸리는 동안은 거부됩니다.'});}
   // an IGES body sewn from trimmed surfaces is named by the translation's numbers (cad_document_v16.md section 4.6)
   if(r.naming==='translation')r.notes.push({kind:'translation_names',severity:'info',
    en:'Sewn from trimmed surfaces: its faces are numbered by the kernel\'s translation, not by the file\'s entities, so a changed file may number them differently.',
