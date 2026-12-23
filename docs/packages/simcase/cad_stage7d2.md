@@ -230,6 +230,14 @@ process does not change its mesher or worker, so a change of either, or of any v
 nothing kept. Keeping entries on disk would need the binaries' identity in the keys. Only one run computes at a time (version 12 section
 8); a kept entry is read, never changed, by a run.
 
+Beside the meshes the server keeps what the two checks before meshing found for the last 64 meshing inputs: that
+no two bodies nearly touch, the expected tetrahedra and their volume term. They are found under the mesh key's
+content and what else the two checks read: each body's exact measures, the contacts, and the checks' own
+constants. Only these answers are kept. A gap is looked for again and an estimate over the element limit is made
+again each time, and the element and memory limits are compared with the counts in every run. The checks are no
+stage: `measured.reuse` does not list them, and a run with `"reuse": false` takes a kept answer too, as it takes
+the worker's kept meshing input ([version 16 section 10](cad_document_v16.md)).
+
 Besides the budget, the server keeps the records of the last two finished runs, so that a run's poll can
 read its record once it is done. Studio reads a finished run's record once, when its poll sees the run
 done: Studio's results, comparison and exports work on the copy Studio keeps (an export sends the record
