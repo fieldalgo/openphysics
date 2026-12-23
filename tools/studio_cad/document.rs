@@ -516,6 +516,10 @@ pub enum Command {
         /// Version 16 section 4.1: the solid's display colour; display only, the replay ignores it.
         #[serde(default)]
         appearance: Option<Appearance>,
+        /// Version 16 section 4.2.3 (draft): `true` reads the solid at `occurrence` and moves it back by the
+        /// inverse of the transform the file composes there, so the body is its product's own geometry.
+        #[serde(default)]
+        unplaced: Option<bool>,
     },
     /// Version 7 section 7: the edits of an existing body.
     Fillet {
@@ -969,8 +973,10 @@ fn pattern_keys(kind: &str) -> Option<&'static [&'static str]> {
 /// The keys an import may carry after the version 7 keys, in the writers' order, each with the version
 /// that brought it: how its surfaces are read, then `name` and `appearance` (version 16 section 4.1), which
 /// are display only (no mesh key or record reads them).
-const IMPORT_OPTIONAL_KEYS: [(&str, u64); 4] =
-    [("surfaces", SURFACES_VERSION), ("accept", ACCEPT_VERSION), ("name", 16), ("appearance", 16)];
+const IMPORT_OPTIONAL_KEYS: [(&str, u64); 5] =
+    [("surfaces", SURFACES_VERSION), ("accept", ACCEPT_VERSION), ("name", 16), ("appearance", 16), ("unplaced", UNPLACED_VERSION)];
+/// The document version that brings an import's `unplaced` (version 16 section 4.2.3, draft).
+const UNPLACED_VERSION: u64 = 16;
 /// The document version that brings an import's `accept` (version 16 section 4.9): `"kernel_check"`
 /// accepts a solid that fails only the kernel's named strict tests. One constant, as in Studio's reader.
 const ACCEPT_VERSION: u64 = 16;
@@ -1357,6 +1363,17 @@ fn check_commands(v: &Value, grammar: u64) -> Result<()> {
                 }
                 if let Some(a) = map.get("appearance") {
                     check_appearance(a, &format!("{path}/appearance"))?;
+                }
+                // version 16 section 4.2.3 (draft): `true` only, and only with a solid's place in a product tree
+                if let Some(u) = map.get("unplaced") {
+                    let placed_somewhere = map["occurrence"].as_array().is_some_and(|o| !o.is_empty());
+                    if u != &Value::Bool(true) || !placed_somewhere {
+                        return Err(Error::new(
+                            "CAD_SCHEMA",
+                            format!("{path}/unplaced"),
+                            "An import's unplaced is true, with a non-empty occurrence, or the key is left out.",
+                        ));
+                    }
                 }
             }
             "fillet" | "chamfer" => {
