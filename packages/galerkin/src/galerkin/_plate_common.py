@@ -273,7 +273,7 @@ def _two_product(a, b):
     return p, ((ah * bh - p) + ah * bl + al * bh) + al * bl
 
 
-def _compensated_residual(matrix, x, rhs):
+def compensated_residual(matrix, x, rhs):
     """rhs - matrix @ x as if accumulated in twice the working precision (Ogita-Rump-Oishi Dot2 per row),
     in plain float64 arithmetic so that it behaves alike on every platform and BLAS kernel."""
     a = matrix.tocsr()
@@ -337,7 +337,7 @@ def refine(solve, matrix, rhs, steps=3):
         x, r, norm = x_new, r_new, norm_new
     previous = np.inf
     for _ in range(steps):
-        dx = solve(_compensated_residual(matrix, x, rhs))
+        dx = solve(compensated_residual(matrix, x, rhs))
         size = np.linalg.norm(dx)
         if not size < previous:
             break
