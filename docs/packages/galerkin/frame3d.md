@@ -339,6 +339,19 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
 - **No follower loads and no member loads.** `line_force_density`, `line_loads`, `point_forces` and
   `point_moments` are refused by name. So are `prescribed`, `springs`, `temperature_change`,
   `temperature_gradient`, end releases, a single held rotation component and a zero reference load.
+- **Mechanisms are refused.** Before the path starts, the undeformed tangent (the linear stiffness) goes through
+  `solve_frame_3d`'s mechanism test: the stiffness scaled to a unit diagonal, a pivot at or below 1e-12. A frame
+  that fails it raises `FrameNonlinearError` with the same words as `solve_frame_3d` ("the frame is a mechanism or
+  not supported enough: …", naming the free motions), and its `path` holds the undeformed state only. A beam
+  pinned at both ends is free to twist and is refused, and so is a frame without supports under balanced loads.
+- **A singular tangent along the path stops it.** Every converged state's tangent K goes through the same test,
+  on the pivots of its LU (K itself, because with fixed-axis moments K is not symmetric and its symmetric part can
+  be singular where K is not). A state that fails it raises `FrameNonlinearError` with those words, and the state
+  is the last one in the error's `path`. This is an error, not a warning: every later step would solve with that
+  singular matrix, so what it returned would not be a result. The state is either a mechanism that the load
+  opened, or a critical point hit to rounding, where the branch to follow is not determined (there is no branch
+  switching). A critical point that the path brackets is still placed as above: the bracket of 1e-6 L_c keeps its
+  ends far from the threshold.
 - **No branch switching** (see above).
 - **The (Ip/A) θx'² term** of the strain is a physical second-order term, not a discretisation error, so it does
   not vanish with refinement. It shortens a twisted member. It moves the bend's tip by 1.1e-4, at 8 and at 64
