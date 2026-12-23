@@ -12,7 +12,7 @@
 // opens sessions.
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,meshOf,fieldSpec,fieldModel,
  makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,colourOf,warningsOf,
- instantsOf,atInstant,instantText,keptText,stoppedLines,axisOf,
+ instantsOf,atInstant,instantText,keptText,stoppedLines,axisOf,deformationScale,outlineOf,
  ARROW_SPACING_PX} from './workspace-physics2d.mjs';
 import {FLOW_ADAPTER} from './workspace-physics2d-flow.mjs';
 import {CONJUGATE_ADAPTER} from './workspace-physics2d-conjugate.mjs';
@@ -105,7 +105,8 @@ export function createPhysics2dView(ctx){
   selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',
   asking=false,   // S9: the cost confirmation is showing
   opened=0,   // the open document's token (S0): open() moves it on; a run or check answer for an earlier token is dropped
-  dropping=null;   // the cancel of a run left behind by open(), which a new run waits for (one run at a time)
+  dropping=null,
+  deform={whole:null,s:null};   // S10: the deformation scale the reader set, for the record it was set on   // the cancel of a run left behind by open(), which a new run waits for (one run at a time)
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
  const adapter=()=>doc?adapterFor(doc):adapters()[0];
  async function loadExamples(){
@@ -150,6 +151,8 @@ export function createPhysics2dView(ctx){
  const record=()=>viewed===null?null:records[viewed];
  /** The time or sweep slider: show instant k of the shown record. */
  function showInstant(k){instant=k;probe='';seeds=[];lines=[];render();}
+ /** S10: the deformation scale of the shown run: the reader's, else the starting scale (5% of the domain's size). */
+ const scaleOf=whole=>deform.whole===whole&&Number.isFinite(deform.s)?deform.s:deformationScale(whole);
  /** The shown record at the slider's instant (the last instant first); a record without time is itself. */
  const shownAt=rec=>{const n=instantsOf(rec);if(!n)return rec;if(instant===null||instant>=n)instant=n-1;return atInstant(rec,instant);};
  /** The tree rows the shown record's warnings name ({row: codes}), when that record was run on this document. */
@@ -270,6 +273,7 @@ export function createPhysics2dView(ctx){
     `<fieldset class="p2d-click"><legend>${esc(W.click_mode)}</legend><label><input type="radio" name="p2d-click" value="probe" data-p2d-click${clickMode==='probe'?' checked':''}> ${esc(W.click_probe)}</label> <label><input type="radio" name="p2d-click" value="seed" data-p2d-click${clickMode==='seed'?' checked':''}> ${esc(W.click_seed)}</label></fieldset>`+
     `<button type="button" data-p2d-clear${lines.length?'':' disabled'}>${esc(W.clear_streamlines)}</button>`:'')+
    (count?`<label class="p2d-time">${esc({sweep:W.sweep,path:W.load_step}[axisOf(whole)]??W.time)} <input type="range" min="0" max="${count-1}" step="1" value="${instant}" data-p2d-time aria-valuetext="${esc(instantText(whole,instant))}"></label> <span data-p2d-time-label aria-live="polite">${esc(instantText(whole,instant))}</span>`+(keptText(whole)?` <span class="note" data-p2d-kept>${esc(keptText(whole))}</span>`:'')+` <label>${esc(W.colour_range)} <select data-p2d-range><option value="all"${colourRange==='all'?' selected':''}>${esc(words({sweep:'range_all_points',path:'range_all_steps'}[axisOf(whole)]??'range_all',{n:count}))}</option><option value="instant"${colourRange==='instant'?' selected':''}>${esc({sweep:W.range_point,path:W.range_step}[axisOf(whole)]??W.range_instant)}</option></select></label>`:'')+
+   (rec.deformation?`<label>${esc(W.deformation_scale)} <input type="number" min="0" step="any" value="${sig(scaleOf(whole),3)}" data-p2d-deform></label> <span data-p2d-deformed>${esc(words('deformed',{s:sig(scaleOf(whole),3)}))}</span>`:'')+
    `<button type="button" data-p2d-zoom="in" aria-label="${esc(W.zoom_in)}">+</button><button type="button" data-p2d-zoom="out" aria-label="${esc(W.zoom_out)}">−</button><button type="button" data-p2d-zoom="fit">${esc(W.zoom_reset)}</button></div>`+
    (spec.note?`<p class="note">${esc(spec.note)}</p>`:'')+
    `<div class="shell-stage p2d-stage"><canvas class="shell-canvas p2d-canvas" data-p2d-canvas tabindex="0" aria-describedby="p2d-view-help"></canvas><div class="shell-bar" data-p2d-bar></div></div>`+
@@ -292,9 +296,14 @@ export function createPhysics2dView(ctx){
   const image=g.createImageData(canvas.width,canvas.height);
   for(let i=0;i<image.data.length;i+=4){image.data[i]=0xfb;image.data[i+1]=0xfc;image.data[i+2]=0xfd;image.data[i+3]=255;}
   paintField(image,rec,field,tr,{range:colourRange});g.putImageData(image,0,0);
-  g.strokeStyle='#1f2937';g.lineWidth=1.5*dpr;g.beginPath();
-  for(const [i,j] of mesh.segments){const a=tr.toScreen([mesh.xy[2*i],mesh.xy[2*i+1]]),b=tr.toScreen([mesh.xy[2*j],mesh.xy[2*j+1]]);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);}
+  const outline=outlineOf(rec,rec.deformation?scaleOf(record()):0);
+  // S10: with a deformation the undeformed outline stays drawn, thin, under the outline at x + s·u
+  g.strokeStyle=outline.deformed?'#9ca3af':'#1f2937';g.lineWidth=(outline.deformed?1:1.5)*dpr;g.beginPath();
+  for(const [a0,b0] of outline.undeformed){const a=tr.toScreen(a0),b=tr.toScreen(b0);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);}
   g.stroke();
+  if(outline.deformed){g.strokeStyle='#1f2937';g.lineWidth=1.75*dpr;g.beginPath();
+   for(const [a0,b0] of outline.deformed){const a=tr.toScreen(a0),b=tr.toScreen(b0);g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);}
+   g.stroke();g.fillStyle='#1f2937';g.font=`${12*dpr}px sans-serif`;g.fillText(words('deformed',{s:sig(scaleOf(record()),3)}),8*dpr,16*dpr);}
   if(rec.vector&&showArrows){
    g.strokeStyle='#111827';g.fillStyle='#111827';g.lineWidth=1*dpr;
    for(const a of arrowsOf(rec,tr,ARROW_SPACING_PX*dpr)){
@@ -348,6 +357,8 @@ export function createPhysics2dView(ctx){
   host.querySelector('[data-p2d-time]')?.addEventListener('input',ev=>{showInstant(Number(ev.target.value));
    requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-time]')?.focus());});
   host.querySelector('[data-p2d-field]')?.addEventListener('change',ev=>{field=ev.target.value;probe='';render();});
+  host.querySelector('[data-p2d-deform]')?.addEventListener('change',ev=>{const s=Number(ev.target.value);
+   if(Number.isFinite(s)&&s>=0){deform={whole:rec,s};render();}else{ev.target.value=String(sig(scaleOf(rec),3));}});
   host.querySelector('[data-p2d-range]')?.addEventListener('change',ev=>{colourRange=ev.target.value==='instant'?'instant':'all';render();});
   host.querySelector('[data-p2d-arrows]')?.addEventListener('change',ev=>{showArrows=ev.target.checked;render();});
   host.querySelectorAll('[data-p2d-click]').forEach(r=>r.onchange=()=>{clickMode=r.value;});
