@@ -53,6 +53,9 @@ shared edge and a third region that touches it. The mesh may have 100,000 triang
 `control_displacement`. The error carries the converged steps (`error.partial`), and `simcase run` saves them with
 `complete` false and `stopped` in the summary. Refine the interface or give smaller steps.
 
+The path also stops with `E-PATH-STOPPED` where the layers come apart completely and no support holds one of them, because the position of
+that layer is then undetermined. End the path before that displacement, or give both layers a support.
+
 ## Results
 
 `fields.npz` holds the mesh with the interface nodes twice, `interface_lower_edges` and `interface_upper_edges`,

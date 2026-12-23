@@ -81,6 +81,10 @@ of the interface carry no interface traction of their own; the bodies hold them.
 - On a mesh with fewer than two elements across the softening zone a dissipation-controlled substep can still pass over an elastic stretch between two
   onsets and end in another equilibrium. A DCB 19 mm long with 2 mm arms, elements of 2.5 mm and G_c = 300 N/m gives 36.7 N at an
   opening of 0.3 mm in 1, 2, 3, 4, 6 and 10 load steps; the state on the path carries 53.9 N. The warning about the number of elements appears: do not use such a result.
+- A state in which a part of the body is held by nothing is no solution: its position is undetermined, and any position balances with forces
+  of rounding errors. The supports, the points with damage below 1 and the faces in contact are what holds a part. Newton can
+  reach such a state from far below the separation, by turning the part away; the step is then halved, as after a divergence. When the
+  separation itself is reached, the step ends in `CohesiveConvergenceError` with `separated` true. Support both parts to go on past it.
 - The residual may also be accepted at four rounding units of the summed force magnitudes: after a complete separation the remaining
   force can be too small for a relative tolerance.
 - The dissipated energy of a substep is the mean of the integrals of (K λ²/2) dd at the mode mixity where the point's damage last grew
