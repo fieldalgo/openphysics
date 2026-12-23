@@ -12,6 +12,7 @@
 // The results reuse the thermal stress run's drawing (stressSurface, stressCut, deformation): the
 // record keeps u per surface node and the von Mises stress per surface triangle; it has no temperature.
 // The words of this module are in STRINGS (English and Korean, the same keys).
+import {keepElementOrder,recordKind} from './workspace-model3d-cells.mjs';
 import {orthotropicWords} from './workspace-model3d-moisture.mjs';
 import {writtenNumber} from './workspace-number.mjs';
 import {stressSurface,stressCut,deformation,lengthText,supportLabels,rollerAxis,
@@ -84,7 +85,7 @@ export function replacePhysics(doc,entry){
 /** Add Structure: {doc, notice}; a document that is already Structure is returned as it is. */
 export function addStructure(doc){
  if(isStructure(doc))return {doc,notice:null};
- return replacePhysics(doc,{type:ELASTIC,supports:{}});
+ return replacePhysics(doc,keepElementOrder(doc,{type:ELASTIC,supports:{}}));
 }
 /** Remove the structure or natural frequency entry: physics.solid goes, and physics when it is empty. */
 export function removeSolid(doc){
@@ -214,7 +215,7 @@ export function solidRows(doc,check=null){
 
 /** The quantities of a structure run: the thermal stress run's without the temperature. */
 export const QUANTITIES=Object.freeze(STRESS_QUANTITIES.filter(q=>q.field!=='temperature'));
-export const isStructureRecord=r=>r?.result===ELASTIC_RECORD;
+export const isStructureRecord=r=>recordKind(r?.result)===ELASTIC_RECORD;
 /** The surface the result view loads for a structure record (the thermal stress drawing; no temperature). */
 export function structureSurface(record,field,live=null,scale=deformation(record).scale){
  return stressSurface(record,field==='temperature'?'displacement_magnitude':field,live,scale);

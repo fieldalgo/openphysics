@@ -12,7 +12,7 @@ Registered 2026-12-23 before the implementation (D0 to D16):
 - D8: a column under its own weight and its axial modes: orders 1.8 (8 nodes) and 3.5 (27), exact displacement with 27.
 - D9: a layered wall against the series resistance, 1e-10. D10: reactions against loads, and um against m, 1e-9.
 - D11, D12: what is refused, where, before any mesh. D13: free motions, as on tetrahedra. D14: the count.
-- D15: Studio's check refuses by name. D16: no meshloom is needed.
+- D15: Studio's check refuses thermal stress by name. D16: no meshloom is needed.
 
 D0, that a document without the key gives the arrays it gave before, was checked against the base commit
 (docs/packages/simcase/mechanics_elasticity3d.md, "Hexahedra") and is kept by the tetrahedral kinds' own tests.
@@ -526,11 +526,15 @@ def test_the_nodes_are_counted_before_the_mesh_is_built(order, monkeypatch):
 # ----------------------------------------------------------------------------- D15, D16
 
 def test_d15_tetrahedral_meshing_and_studio_refuse_the_document():
+    """Studio takes elasticity3d and modes3d on hexahedra (test_studio_hexahedra3d.py); thermal stress it refuses."""
     data = cantilever()
     for call in (simcase.estimate_mesh3d, simcase.build_mesh3d, simcase.build_thermal3d_mesh):
         with pytest.raises(GeometryError, match="hexahedron") as caught:
             call(copy.deepcopy(data))
         assert caught.value.path == "mesh.element_type"
+    data["physics"]["s"] = {"type": THERMAL, "element_order": 2, "supports": {"x0": "fixed"}, "stress_free_temperature": "300 K",
+                            "prescribed_temperature": {"x0": "310 K"}}
+    data["materials"] = {"steel": HOT["steel"]}
     from simcase.studio.model3d_api import check_view
     answer = json.dumps(check_view(copy.deepcopy(data)), default=str)
     assert "mesh.element_type" in answer and "simcase.run only" in answer
