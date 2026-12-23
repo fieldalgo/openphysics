@@ -230,7 +230,7 @@ Post hoc check, in place of the band: the solid follows the exact recurrence to 
 poisson_ratio, solid_mass_density, prescribed_displacement, time, body_force_density=None, initial_velocity=None,
 initial_displacement=None, initial_solid_velocity=None, fluid_region="fluid", solid_region="solid",
 coupling="iqn-ils", relative_tolerance=1e-6, iteration_limit=100, reuse_steps=8, mesh_stiffness="area",
-restarts=2, spectral_radius=None, consistent_start=False)` advances the fluid and the solid together on a uniform `time` grid.
+restarts=2, spectral_radius=None, consistent_start=False, restart_trigger="step-growth")` advances the fluid and the solid together on a uniform `time` grid.
 
 **Fields.**
 - The fluid is the moving-mesh flow of [the ALE page](ale_navier_stokes.md): the non-conservative form,
@@ -264,8 +264,22 @@ The prediction is d + Δt v in the first step and d + Δt(3vⁿ − vⁿ⁻¹)/2
 A step stops when the change of d is at most `relative_tolerance` of its size.
 
 **Restarts.** An attempt restarts the step from the prediction, with no columns and relaxation 0.1, when either:
-- the interface residual grows more than tenfold between two iterates;
+- the interface residual overshoots, by the rule `restart_trigger` chooses (below);
 - a fluid or solid trial fails: a Newton failure, or a moved fluid mesh that inverts a triangle.
+
+**`restart_trigger`.** Let r_k be the interface residual at iterate k of an attempt (the solid's interface
+displacement minus the one the iterate started from), and f ten times the iterate's stopping level, that is
+10 · `relative_tolerance` times the size the stopping test uses.
+- `"step-growth"` (default): ‖r_k‖ > 10 ‖r_(k−1)‖.
+- `"gross-or-sustained"` (opt-in): either
+  - gross growth: ‖r_k‖ > 100 ‖r_0‖ and ‖r_k‖ > f; or
+  - sustained growth, from k = 2: ‖r_k‖ > 10 ‖r_(k−1)‖, ‖r_(k−1)‖ > ‖r_(k−2)‖ and ‖r_k‖ > 1000 f.
+
+The opt-in rule leaves alone two growths that IQN-ILS recovers from on its own: a single tenfold jump after the
+residual has already fallen far below r_0, and a bounce near the stopping level late in a step. An overshoot of the
+first update (thousands of times r_0) still restarts at the next iterate. The trial-failure and inversion restarts,
+the restart itself, the limit and the error text are the same under both rules, and where neither rule fires the
+results are the same bit for bit. The default stays `"step-growth"`.
 
 At most `restarts` restarts are made per step. `coupling_restarts` gives the count of every step. When nothing
 restarts, the result is the same, bit for bit, as with `restarts=0`.

@@ -207,7 +207,7 @@ D2의 원인은 일반화 알파가 강성 모드의 세 근을 모두 −ρ∞ 
 poisson_ratio, solid_mass_density, prescribed_displacement, time, body_force_density=None, initial_velocity=None,
 initial_displacement=None, initial_solid_velocity=None, fluid_region="fluid", solid_region="solid",
 coupling="iqn-ils", relative_tolerance=1e-6, iteration_limit=100, reuse_steps=8, mesh_stiffness="area",
-restarts=2, spectral_radius=None, consistent_start=False)`는 균일한 `time` 격자 위에서 유체와 고체를 함께 진행합니다.
+restarts=2, spectral_radius=None, consistent_start=False, restart_trigger="step-growth")`는 균일한 `time` 격자 위에서 유체와 고체를 함께 진행합니다.
 
 **장.**
 - 유체는 [ALE 페이지](ale_navier_stokes.md)의 움직이는 격자 유동입니다. 비보존형이며, 첫 단계는 후방 오일러, 이후는
@@ -238,8 +238,20 @@ restarts=2, spectral_radius=None, consistent_start=False)`는 균일한 `time` �
 d의 변화가 그 크기의 `relative_tolerance` 이하가 되면 한 단계를 멈춥니다.
 
 **재시작.** 다음 중 하나가 일어나면 그 시도를 버리고, 열 없이 완화 0.1로 예측값에서 단계를 다시 시작합니다.
-- 두 반복 사이에 경계면 잔차가 10배 넘게 커질 때;
+- 경계면 잔차가 `restart_trigger`가 고른 규칙(아래)으로 넘칠 때;
 - 유체나 고체 시도가 실패할 때: Newton 실패, 또는 움직인 유체 격자가 삼각형을 뒤집을 때.
+
+**`restart_trigger`.** r_k를 한 시도의 반복 k에서의 경계면 잔차(고체의 경계면 변위에서 그 반복이 시작한 변위를 뺀
+것)라 하고, f를 그 반복의 멈춤 수준의 10배, 곧 10 · `relative_tolerance` 곱하기 멈춤 판정이 쓰는 크기라 합니다.
+- `"step-growth"`(기본값): ‖r_k‖ > 10 ‖r_(k−1)‖.
+- `"gross-or-sustained"`(선택): 다음 중 하나.
+  - 큰 증가: ‖r_k‖ > 100 ‖r_0‖이고 ‖r_k‖ > f;
+  - 이어진 증가, k = 2부터: ‖r_k‖ > 10 ‖r_(k−1)‖, ‖r_(k−1)‖ > ‖r_(k−2)‖이고 ‖r_k‖ > 1000 f.
+
+선택 규칙은 IQN-ILS가 스스로 회복하는 두 가지 증가를 그냥 둡니다. 잔차가 이미 r_0보다 훨씬 작아진 뒤의 한 번의
+10배 도약과, 단계 후반 멈춤 수준 근처의 되튐입니다. 첫 갱신의 넘침(r_0의 수천 배)은 다음 반복에서 여전히 재시작합니다.
+시도 실패와 격자 뒤집힘의 재시작, 재시작 동작, 횟수 한도, 오류 문구는 두 규칙에서 같고, 어느 규칙도 발동하지 않으면
+결과는 비트까지 같습니다. 기본값은 `"step-growth"` 그대로입니다.
 
 재시작은 단계마다 최대 `restarts`번입니다. `coupling_restarts`가 단계별 횟수를 줍니다. 재시작이 없으면 결과는
 `restarts=0`일 때와 비트까지 같습니다.
