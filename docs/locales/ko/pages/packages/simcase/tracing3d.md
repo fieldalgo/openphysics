@@ -113,7 +113,9 @@ meshloom이며, meshloom에서는 형상 id나 부분 이름으로도 경계를 
 
 - **`prescribed_electric_potential`**: `{경계: 전위}`. 같은 경계를 가진 [`em.electrostatics3d`](em_electrostatics3d.md)
   문서와 똑같이 풉니다. 공유 절점 규칙, 나머지 면의 절연, 재료의 `relative_permittivity`(없으면 1), 절점 100,000개 한도가
-  모두 같습니다.
+  모두 같습니다. 전위가 다른 두 경계가 절점을 함께 가지면 그곳의 전기장은 요소 크기에 반비례해 커지므로, 가장 큰 전기장과
+  모서리 가까이 지나는 입자의 궤적은 메시의 값입니다. 나중에 적은 경계에 `W-POTENTIAL-JUMP`가 붙습니다. 두 경계 사이에 틈을
+  두십시오.
 - **`electric_field`**: 대신 쓰는 균일한 `[x, y, z]`. 둘을 함께 쓸 수 없습니다.
 - **`magnetic_flux_density`**: 균일한 `[x, y, z]`.
 - 셋 다 없으면 입자는 똑바로 날아갑니다.
