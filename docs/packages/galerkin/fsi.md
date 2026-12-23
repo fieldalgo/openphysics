@@ -271,6 +271,14 @@ without data (stress free).
   - With generalized-α, the start's fluid force also enters the first step's mixed forces.
   - From rest it gives zero, like the default.
 
+**Recommended settings for time-dependent runs.** Pass `consistent_start=True` and `spectral_radius=0.8`. The
+defaults stay `False` and `None`, so that earlier results are reproduced bit for bit. In the validation cases below,
+S and M are met only with both settings:
+- S (FSI1 started from rest, 60 steps of Δt 0.5 s): the end state is within 1e-4 of the steady coupling (u_x −2.2e-7,
+  u_y +5.9e-7, drag 6.7e-10, lift −2.8e-6, relative). With Newmark's rule (the default) the bar does not settle.
+- M (added-mass ratio about 100, Δt 0.004): the frequency is within 0.43 % of the closed form, at 7.5 coupling
+  iterations a step. With the default start the coupling fails.
+
 **Result.** `TransientFsi2DResult` holds:
 - `flow`: a transient flow result with the node coordinates and mesh velocity of every instant;
 - `solid`: a `StVenantKirchhoffDynamic2DResult`;
@@ -358,8 +366,15 @@ interface involves only the cells next to it, which is why leaving it out is not
 
 ## Limits
 
-- The transient coupling uses Newmark's average-acceleration rule, which has no numerical damping. A transient
-  started from rest does not settle to a steady state; use `solve_fsi_steady_2d` for that.
+- By default the transient coupling uses Newmark's average-acceleration rule, which has no numerical damping. A
+  transient started from rest then does not settle to a steady state. With `spectral_radius=0.8` and
+  `consistent_start=True` it does (S above); `solve_fsi_steady_2d` gives the steady state directly.
+- **Refining the time step can make the result worse.** On E with the recommended settings, the energy defect is
+  about 1.4e-3 of the start energy at Δt 0.01, 0.005 and 0.0025. At Δt 0.00125 the energy grows from t ≈ 0.34 s, although no work
+  enters from outside. By t = 0.5 s the energy held plus that dissipated is about 290 times the start energy; the
+  energy held, mostly in the solid, is about 270 times.
+  The tip's time order is therefore not met (0.65). The cause is under investigation. Until then, check the energy
+  balance of a run (`interface_power_solid` against `interface_power_fluid`) when you refine Δt.
 - The solid's initial acceleration balances its own loads only: there is no fluid force at the first instant. Every
   run that starts loaded or moving starts with a wrong acceleration, and Newmark's rule carries that error on as an
   undamped step-to-step alternation. In M (added-mass ratio about 100) the face acceleration starts at 283 m/s²,
