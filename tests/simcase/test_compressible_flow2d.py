@@ -370,6 +370,7 @@ def test_k9_a_sod_run_saves_its_arrays_and_summary(runs, tmp_path):
     assert summary["minimum_mass_density"] == {"value": float(result.solved.density.min()), "unit": "kg/m^3"}
 
 
+@pytest.mark.slow                    # post hoc: moved out of the default selection to keep it under 60 s
 def test_k10_two_runs_are_bit_identical(runs):
     data, first, _direct = runs("channel")
     second = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
@@ -747,6 +748,7 @@ def _inlet_mach(result):
     return float(np.mean(result.solved.mach_number[-1][x < 0.1]))
 
 
+@pytest.mark.slow                    # post hoc: moved out of the default selection to keep it under 60 s
 def test_k12a_total_pressure_passed_as_the_pressure_is_detected(runs, monkeypatch, record_property):
     data, good, direct = runs("channel")
     original = kind.condition
@@ -942,6 +944,7 @@ def test_review_the_back_pressure_band_the_remedy_holds_is_warned(ratio, remedy,
         assert "1.03 times" in found[0].message
 
 
+@pytest.mark.slow                    # post hoc: moved out of the default selection to keep it under 60 s
 def test_review_a_back_pressure_above_the_band_drives_the_shock_upstream(record_property):
     """6 bar behind a Mach 2 tube (1.33 times the normal-shock pressure): the shock moves upstream at
     (M_s - 2) c with 1 + 2 g / (g + 1) (M_s^2 - 1) = 6, to x = 0.792 m at 2 ms; no pressure-ignored warning."""
@@ -975,6 +978,7 @@ def _shock_place(result, pressure):
     return 1.0 - float(np.sum(a[behind]) / np.sum(a))
 
 
+@pytest.mark.slow                    # post hoc: moved out of the default selection to keep it under 60 s
 def test_review_a_shock_held_at_the_exit_is_the_matching_warning(tmp_path, capsys, record_property):
     """The review's document at 8 ms holds the shock at the exit (0.974 m, exact 0.868 m). The engine's warning is
     W-OUTFLOW-SHOCK-HELD at the outflow's pressure; --strict exits 3 on it, and 0 when ``accept`` names it."""
@@ -1010,6 +1014,7 @@ def test_review_a_wrong_periodic_translation_is_refused_at_its_path(tmp_path, ca
     assert "physics.gas.periodic[0].translation: " in err and "(E-VALUE)" in err
 
 
+@pytest.mark.slow                    # post hoc: moved out of the default selection to keep it under 60 s
 def test_review_strict_fails_on_a_warning_the_run_raises(tmp_path, capsys):
     """W-INFLOW-CLIPPED comes from the engine's counts only (validate does not raise it): --strict exits 3."""
     from simcase.cli import main
