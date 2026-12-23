@@ -143,6 +143,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Steady two-dimensional fluid–structure interaction](../packages/galerkin/fsi.md) (a St. Venant–Kirchhoff solid in a laminar flow; steady only)
 - [Electrostatic actuation and pull-in in 2D](../packages/galerkin/electrostatic_actuation.md)
 - [Steady three-dimensional fluid–structure interaction](../packages/galerkin/fsi3d.md) (a hyperelastic solid in a laminar flow; steady only)
+- [Electrostatic actuation and pull-in in 3D, with an initial stress](../packages/galerkin/electrostatic_actuation3d.md)
 - [Three-dimensional steady Stokes flow](../packages/galerkin/stokes3d.md); as a document: [3D flow documents (`flow.stokes3d`)](../packages/simcase/flow3d.md)
 - [Three-dimensional steady Navier–Stokes flow](../packages/galerkin/navier_stokes3d.md); as a document: [`flow.navier_stokes3d`](../packages/simcase/flow3d.md#navierstokes-flownavier_stokes3d)
 - Transient Navier–Stokes flow as a document, 2D and 3D: [transient flow documents (`flow.transient_navier_stokes2d`, `flow.transient_navier_stokes3d`)](../packages/simcase/transient_flow.md)

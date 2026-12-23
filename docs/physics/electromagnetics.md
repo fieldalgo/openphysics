@@ -89,6 +89,7 @@ Waveguide documents and sweeps have JSON/CLI and Studio routes; 3D cavities have
 - [3D electrostatics and the capacitance matrix](../packages/galerkin/electrostatics_3d.md); as a document: [3D electrostatics documents (`em.electrostatics3d`)](../packages/simcase/em_electrostatics3d.md)
 - [Electrostatic force on conductors and dielectric bodies](../packages/galerkin/electrostatic_force.md)
 - [Electrostatic actuation and pull-in in 2D](../packages/galerkin/electrostatic_actuation.md); as a document: [`em.electrostatic_actuation2d`](../packages/simcase/em_electrostatic_actuation2d.md)
+- [Electrostatic actuation and pull-in in 3D, with an initial stress](../packages/galerkin/electrostatic_actuation3d.md)
 
 - [3D magnetostatics](../packages/galerkin/magnetostatics_3d.md), [3D eddy currents](../packages/galerkin/eddy_current_3d.md) and [3D transient eddy currents](../packages/galerkin/transient_eddy_current_3d.md); as documents: [3D magnetostatics and eddy-current documents (`em.magnetostatics3d`, `em.eddy_current3d`)](../packages/simcase/em_magnetic3d.md) and [3D transient eddy currents (`em.transient_eddy3d`)](../packages/simcase/em_transient_eddy3d.md)
 - [Charged particles in given electric and magnetic fields](../packages/galerkin/particle_tracing.md); as a document: [3D particle and ray tracing documents (`em.charged_particles3d`)](../packages/simcase/tracing3d.md)
