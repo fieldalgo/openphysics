@@ -128,9 +128,9 @@ def test_a_document_with_a_capacitance_matrix_is_factored_once(monkeypatch):
     from galerkin.core import solve as core_solve
     made, original = [], core_solve._superlu_factor
 
-    def spy(matrix, dtype):
+    def spy(matrix, dtype, **options):
         made.append(matrix.shape[0])
-        return original(matrix, dtype)
+        return original(matrix, dtype, **options)
     monkeypatch.setattr(core_solve, "_superlu_factor", spy)
     run(Document.from_dict(shipped("em_electrostatics3d_layered_plate")), verbose=False)
     assert len(made) == 1
