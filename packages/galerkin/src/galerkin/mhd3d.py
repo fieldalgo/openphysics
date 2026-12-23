@@ -13,13 +13,14 @@ SI units, NumPy values only.
 """
 from dataclasses import dataclass
 from types import MappingProxyType
+import warnings
 
 import numpy as np
 
 from . import _navier_stokes3d_common as _flow
 from . import _stokes3d_adapter as _adapter
 from . import _stokes3d_common as _stokes
-from ._mhd_common import (FlowSystem, MhdConvergenceError, MhdWallWarning, PotentialTrace, face_table,
+from ._mhd_common import (Electrode, FlowSystem, MhdConvergenceError, MhdWallWarning, PotentialTrace, face_table,
                           power_imbalance, read_electrodes, read_walls, solve_coupled, wall_scale, warn_walls)
 from ._mhd_layers import THROUGH, MhdLayerWarning, count_layers, impermeable, moves_the_flow, warn_layers
 from ._public import ResultSurface, refuse_text
@@ -124,20 +125,47 @@ def _layers(mesh, faces, setup, field, conductivity):
                         problem.viscosity[owner], conductivity[owner], planes=planes if len(setup.planes) else None)
 
 
-def _check_planes(mesh, planes, value):
-    """Refuse a field that is not its own mirror image in a symmetry plane: on it B must be normal, or lie along it."""
-    if not len(planes):
-        return
-    corners = mesh.nodes[planes[:, :3]]
+def _planes(mesh, faces, setup, value, electrodes):
+    """The ``electrodes`` and, where it follows from the field, the potential of the symmetry planes.
+
+    On a plane the field must be normal, and then no current crosses it, or lie along it, and then its potential is
+    uniform. What contradicts this is refused.
+    """
+    name, along = "velocity_symmetry", []
+    corners, rows = mesh.nodes[setup.planes[:, :3]], _rows(faces, setup.planes[:, :3])
     axis = np.argmin(np.ptp(corners, axis=1), axis=1)
-    place = corners[np.arange(len(planes)), 0, axis]
-    for i, at in sorted(set(zip(axis.tolist(), np.round(place, 12).tolist()))):
-        nodes = np.unique(planes[(axis == i) & (np.round(place, 12) == at)])
-        b = _field(value, mesh.nodes[nodes])
-        through, along = np.abs(b[:, i]).max(), np.abs(np.delete(b, i, axis=1)).max()
-        if min(through, along) > THROUGH*max(through, along):
-            raise ValueError(f"magnetic_flux_density has a part through and a part along the velocity_symmetry plane "
-                             f"{'xyz'[i]} = {at:g}, up to {through:.3g} and {along:.3g} T: the flow is not symmetric")
+    place = np.round(corners[np.arange(len(rows)), 0, axis], 12)
+    for i, at in sorted(set(zip(axis.tolist(), place.tolist()))):
+        on = (axis == i) & (place == at)
+        b = _field(value, mesh.nodes[np.unique(setup.planes[on])])
+        normal, tangential = np.abs(b[:, i]).max(), np.abs(np.delete(b, i, axis=1)).max()
+        plane, largest = f"the {name} plane {'xyz'[i]} = {at:g}", max(normal, tangential)
+        if min(normal, tangential) > THROUGH*largest:
+            raise ValueError(f"magnetic_flux_density has a part through and a part along {plane}, up to {normal:.3g} "
+                             f"and {tangential:.3g} T: the flow is not symmetric")
+        held = [(e, np.isin(rows[on], e.faces)) for e in electrodes if np.any(np.isin(rows[on], e.faces))]
+        if largest == 0 and np.any(_field(value, mesh.linear_mesh.nodes[mesh.linear_mesh.tets].mean(axis=1))):
+            taken = "an electrode, as given" if held else "insulated"
+            warnings.warn(f"the field is zero on {plane}, which leaves open whether current crosses it: it is {taken}",
+                          stacklevel=4)
+        elif normal > tangential and held:
+            raise ValueError(f"{held[0][0].label!r} is an electrode on {plane}, which the field crosses: by symmetry "
+                             "no current does, leave out its potential")
+        elif tangential > normal and held:
+            if len(held) > 1 or callable(held[0][0].potential) or not held[0][1].all():
+                raise ValueError(f"{plane} lies along the field: by symmetry all of it has one uniform potential")
+        elif tangential > normal:
+            along.append((plane, np.unique(rows[on])))
+    if not along:
+        return electrodes
+    if len(along) > 1 or any(e.potential is not None for e in electrodes):
+        raise ValueError(f"{along[0][0]} lies along the field and has a uniform potential, which symmetry does not "
+                         "give where other potentials are prescribed or other such planes exist: add the plane to "
+                         "prescribed_electric_potential or floating_electrodes")
+    tags = [tag for tag, listed in mesh.linear_mesh.tagged_faces.items()
+            if len(listed) and np.isin(np.sort(listed, axis=1), faces.vertices[along[0][1]]).all()
+            and np.isin(_rows(faces, np.asarray(listed)), along[0][1]).all()]
+    return [*electrodes, Electrode(tags[0] if tags else along[0][0], along[0][1], 0.0)]
 
 
 def _sheets(linear, electric, trace, conductance):
@@ -202,6 +230,9 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
         return np.array(found)
 
     electrodes = read_electrodes(prescribed_electric_potential, floating_electrodes, faces_of)
+    conducting = np.any(conductivity > 0)
+    if conducting and len(setup.planes):
+        electrodes = _planes(mesh, faces, setup, magnetic_flux_density, electrodes)
     walls = read_walls(wall_sheet_conductance, electrodes, faces_of,
                        wall_scale(linear.nodes, linear.tets, conductivity))
     planes = _rows(faces, setup.planes[:, :3])
@@ -210,11 +241,8 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
             raise ValueError(f"wall_sheet_conductance {tag!r} has a face on a plane of velocity_symmetry")
     points = np.einsum("qk,tkd->tqd", POINTS, linear.nodes[linear.tets])
     field = _field(magnetic_flux_density, points)
-    conducting = np.any(conductivity > 0)
     if not conducting:                                              # no current: any conductivity gives J = 0 at B = 0
         field = np.zeros_like(field)
-    else:
-        _check_planes(mesh, setup.planes, magnetic_flux_density)
     x, y, z = np.moveaxis(field, -1, 0)
     zero = np.zeros_like(x)
     cross = np.stack([np.stack([zero, z, -y], axis=-1), np.stack([-z, zero, x], axis=-1),
@@ -258,9 +286,9 @@ def solve_mhd_flow_3d(mesh, *, mass_density, dynamic_viscosity, electrical_condu
         face insulates, inlets and outlets included.
     velocity_symmetry: face tags on planes normal to x, y or z where no flow crosses and no tangential traction acts,
         instead of a wall. The field must cross the plane at a right angle or lie along it, everywhere on it.
-        The electric condition of the plane is separate and not checked: none where the field crosses
-        it, ``prescribed_electric_potential`` 0 where the field lies along it. Flow rates, currents and powers are those
-        of the modelled part.
+        Where it crosses, no current does, and the plane takes no potential. Where it lies along the plane, the plane
+        has a uniform potential, 0 if not given; give it (or let it float) with other prescribed potentials or other
+        such planes. Flow rates, currents and powers are those of the modelled part.
     initial_velocity: (N + E, 3) m/s as ``MhdFlow3DResult.velocity``, or None to start from the flow without inertia.
 
     Raises MhdConvergenceError when Picard then Newton do not reach a normalized residual of 1e-12, TypeError for text

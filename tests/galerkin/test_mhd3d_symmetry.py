@@ -155,6 +155,7 @@ def test_t1_sees_wrong_conditions_on_the_planes(monkeypatch, error):
         real, table = mhd3d.read_walls, _mhd_common.face_table(np.asarray(part.tets))
         monkeypatch.setattr(mhd3d, "read_walls", read_walls)
     elif error != "nothing":
+        monkeypatch.setattr(mhd3d, "_planes", lambda mesh, faces, setup, field, electrodes: electrodes)
         zero = {"z0": 0.0, "y0": 0.0} if "across" in error else {}
         arguments["prescribed_electric_potential"] = zero
     u, exact = cases.solve3(part, **arguments)[-1][0], full_section().velocity[:part.num_nodes]
@@ -175,6 +176,47 @@ def test_t10_refusals_of_symmetry_planes(change, message):
         quiet(part, **ACROSS, **{**arguments, **change})
 
 
+def test_the_potential_of_a_plane_along_the_field_follows_from_it():
+    part, arguments = quarter_section()
+    given = quiet(part, **ACROSS, **arguments)
+    del arguments["prescribed_electric_potential"]
+    found = quiet(part, **ACROSS, **arguments)
+    floating = quiet(part, **ACROSS, **arguments, floating_electrodes=(("z0",),))
+    assert np.array_equal(given.velocity, found.velocity)
+    assert np.array_equal(given.electric_potential, found.electric_potential)
+    assert dict(found.reaction_current) == dict(given.reaction_current) and set(found.reaction_current) == {"z0"}
+    np.testing.assert_allclose(floating.velocity, given.velocity, atol=1e-9*given.velocity.max())
+
+
+@pytest.mark.parametrize("change, message", [
+    (dict(prescribed_electric_potential={"z0": 0.0, "y0": 0.0}), "'y0' is an electrode on the velocity_symmetry"),
+    (dict(floating_electrodes=(("y0",),)), "which the field crosses"),
+    (dict(prescribed_electric_potential={"z0": lambda p: p[:, 0]}), "one uniform potential"),
+    (dict(magnetic_flux_density=(10.0, 0.0, 0.0), prescribed_electric_potential=None), "other such planes exist"),
+    (dict(prescribed_electric_potential={"x0": 0.0}), "other potentials are prescribed")])
+def test_electric_conditions_that_contradict_the_symmetry_are_refused(change, message):
+    part, arguments = quarter_section()
+    with pytest.raises(ValueError, match=message):
+        quiet(part, **ACROSS, **{**arguments, **change})
+
+
+def test_no_field_at_all_needs_no_condition():
+    part, arguments = quarter_section()
+    arguments.update(magnetic_flux_density=STILL, prescribed_electric_potential=None)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert solve_mhd_flow_3d(part, **ACROSS, **arguments).joule_power <= 1e-20
+
+
+def test_no_field_on_a_plane_leaves_its_condition_open():
+    part, arguments = quarter_section()
+    arguments.update(magnetic_flux_density=lambda p: np.column_stack([0*p[:, 0], 0*p[:, 0], 10*p[:, 2]]),
+                     velocity_symmetry=("z0", "y0"))
+    del arguments["prescribed_electric_potential"]
+    with pytest.warns(UserWarning, match="z = 0, which leaves open"):
+        quiet(part, **ACROSS, **arguments)
+
+
 @pytest.mark.parametrize("field, plane", [
     ((0.0, 10.0, 1e-4), "y = 0"), ((1.0, 10.0, 0.0), "y = 0"),
     (lambda p: np.column_stack([p[:, 0]*p[:, 2], 10+0*p[:, 0], 0*p[:, 0]]), "y = 0"),
@@ -186,7 +228,7 @@ def test_a_field_oblique_to_a_symmetry_plane_is_refused(field, plane):
 
 
 @pytest.mark.parametrize("field", [
-    lambda p: np.column_stack([p[:, 0]*p[:, 1], 10+p[:, 0], p[:, 1]*p[:, 2]]), (1e-8, 10.0, 0.0), (0.0, 0.0, 0.0)])
+    lambda p: np.column_stack([p[:, 0]*p[:, 1], 10+p[:, 0], p[:, 1]*p[:, 2]]), (1e-8, 10.0, 0.0)])
 def test_a_field_that_varies_with_the_symmetry_or_differs_by_rounding_is_taken(field):
     part, arguments = quarter_section()
     assert quiet(part, **ACROSS, **{**arguments, "magnetic_flux_density": field}).power_imbalance <= 1e-8
