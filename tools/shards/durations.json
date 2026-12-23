@@ -1486,6 +1486,7 @@
     "tests/galerkin/test_explicit_dynamics3d_pairs_cases.py": 211.5,
     "tests/galerkin/test_explicit_dynamics3d_pairs_tipping.py": 633.6,
     "tests/galerkin/test_explicit_dynamics3d_plasticity.py": 8.5,
+    "tests/galerkin/test_explicit_dynamics3d_bulk_viscosity.py": 44.6,
     "tests/galerkin/test_explicit_dynamics3d_plasticity_law.py": 1.3,
     "tests/galerkin/test_explicit_dynamics3d_plasticity_ladders.py": 411.0,
     "tests/galerkin/test_explicit_dynamics3d_plasticity_taylor.py": 688.4,

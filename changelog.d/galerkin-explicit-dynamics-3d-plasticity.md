@@ -16,7 +16,7 @@
   - P9: two of seven injected defects are not caught by the registered criteria (a step bound without its volumetric part, a wrong Voce derivative); two fast checks added after the judgement catch them.
   - P11: the two slow test files take 1,100 s against 900 s, measured beside three other runs.
 
-  There is no artificial viscosity: behind a strong shock the ringing is locked into the plastic strain (Limits), and an initial displacement beyond yield is returned at the start.
+  Without bulk viscosity (an option, added separately) the ringing behind a strong shock is locked into the plastic strain (Limits), and an initial displacement beyond yield is returned at the start.
 
   [Explicit dynamics](docs/packages/galerkin/explicit_dynamics3d.md#j2-plasticity).
 
@@ -36,6 +36,6 @@
   - P9: 등록한 기준은 주입한 결함 일곱 중 둘(부피 부분 없는 간격 한계, 틀린 Voce 도함수)을 잡지 못합니다. 판정 뒤에 더한 빠른 확인 둘이 이들을 잡습니다.
   - P11: 느린 시험 파일 둘이 900 s 기준에 1,100 s이며, 다른 실행 셋 옆에서 잰 값입니다.
 
-  인공 점성은 없습니다: 강한 충격파 뒤의 울림이 소성 변형률에 굳어지며(한계), 항복을 넘는 초기 변위는 시작에서 복귀합니다.
+  체적 점성(따로 더한 옵션) 없이는 강한 충격파 뒤의 울림이 소성 변형률에 굳어지며(한계), 항복을 넘는 초기 변위는 시작에서 복귀합니다.
 
   [양해법 동역학](packages/galerkin/explicit_dynamics3d.md#j2-소성).
