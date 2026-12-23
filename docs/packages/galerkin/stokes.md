@@ -118,7 +118,8 @@ It is an estimate, not a bound, and it errs on the large side: typically ten tim
 The text says whether only the level is uncertain or also the differences inside the region, which are held against the pressure without its
 mean (this last rule was added after the results were seen, post hoc; it only adds warnings). The four estimates must agree that the
 differences hold. A region that holds both a bulk and its thin channel is reported as "differences", because the drop along the channel is
-wrong. On axisymmetric meshes the warning also names every `reaction_force` whose estimated error exceeds `1e-4` of its value; the
+wrong. On axisymmetric meshes the warning also names every `reaction_force` whose estimated error exceeds `1e-4` of its value
+(and the rounding of the terms the forces are summed from, `100 × 2^-52` of the largest such sum, so that a force that is zero is not named); the
 force on a closed body does not feel the level. The 3D and Navier–Stokes, non-Newtonian and two-phase direct solves do the same,
 each with its nonlinear equations (the two-phase flow by phase); the iterative 3D solvers give `None`, and the
 transient Navier–Stokes and turbulent flows give no estimate yet.
