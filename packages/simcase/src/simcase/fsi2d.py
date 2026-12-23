@@ -527,6 +527,7 @@ def solver_arguments(doc, meshed):
     else:
         parts = {b: tf.parts_of(v, 2) for b, v in p["prescribed_velocity"].items()}
         velocity, taken = tf.corner_rule(lambda tag: flow2d.boundary_points(mesh, tag), parts, 2)
+    velocity = _interface_wins(doc, mesh, velocity, taken)
     kwargs = {"mass_density": float(materials[fmat]["mass_density"]),
               "dynamic_viscosity": float(materials[fmat]["dynamic_viscosity"]),
               "prescribed_velocity": velocity,
@@ -542,6 +543,65 @@ def solver_arguments(doc, meshed):
         if body is not None:
             kwargs["body_force_density"] = tuple(float(c) for c in body)
     return kwargs, taken
+
+
+def _edge_points(mesh, edges):
+    """The points galerkin prescribes on ``edges`` (vertices and midpoints), as flow2d.boundary_points makes them."""
+    edges = np.asarray(list(edges), dtype=int).reshape(-1, 2)
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    if not len(edges):
+        return set()
+    pts = np.concatenate([nodes[np.unique(edges)], 0.5 * (nodes[edges[:, 0]] + nodes[edges[:, 1]])])
+    return {tuple(pt) for pt in pts.tolist()}
+
+
+def _interface_edges(mesh):
+    tri, regions = np.asarray(mesh.triangles, int), np.asarray(mesh.regions)
+    edges = _edges_of(tri)
+    owner = np.tile(regions, 3)
+    return {tuple(e) for e in edges[owner == 0].tolist()} & {tuple(e) for e in edges[owner == 1].tolist()}
+
+
+def _no_slip_at(value, points, transient):
+    """``value`` (a constant or a callback) with zero velocity at ``points``: the interface's no-slip value."""
+    def at(x, y, *t):
+        x, y = np.broadcast_arrays(np.asarray(x, dtype=float), np.asarray(y, dtype=float))
+        out = np.empty(x.shape + (2,))
+        out[...] = value(x, y, *t) if callable(value) else value
+        for index in np.ndindex(x.shape):
+            if (float(x[index]), float(y[index])) in points:
+                out[index] = 0.0
+        return out
+    if transient:
+        return lambda x, y, t: at(x, y, t)
+    return lambda x, y: at(x, y)
+
+
+def _interface_wins(doc, mesh, velocity, taken):
+    """Where a prescribed-velocity name meets the interface, the interface's no-slip value wins: zero, at every
+    shared point when steady (the steady interface does not move) and, when transient, at the points a prescribed
+    displacement holds (a clamped corner does not move). A transient shared point the solid can move is refused:
+    a fixed velocity there contradicts the moving wall. The overridden points are counted in ``taken`` under
+    ``interface``."""
+    _name, p, path, kind = _entry(doc)
+    interface = _edge_points(mesh, _interface_edges(mesh))
+    held = set()
+    for bname in p["prescribed_displacement"]:
+        held |= _edge_points(mesh, _side_edges(mesh, bname, 1))
+    out = dict(velocity)
+    for tag, value in velocity.items():
+        shared = _edge_points(mesh, _side_edges(mesh, tag, 0)) & interface
+        if not shared:
+            continue
+        if kind == TRANSIENT and shared - held:
+            x, y = sorted(shared - held)[0]
+            at = f"{path}.prescribed_velocity.{tag}"
+            _refuse(f"{at}: {tag!r} meets the solid at ({x:.6g}, {y:.6g}) m, where the solid can move; a fixed "
+                    "velocity there contradicts the moving wall. End the name before the solid, or hold the solid "
+                    "there by a prescribed displacement", at)
+        out[tag] = _no_slip_at(value, shared, kind == TRANSIENT)
+        taken.setdefault(tag, {})["interface"] = len(shared)
+    return out
 
 
 def _probe_points(doc):
