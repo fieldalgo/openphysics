@@ -650,7 +650,7 @@ def _velocity_history(value, times, name):
 
 STEPS_PER_PERIOD = 20       # below this the phase error of the trapezoidal rule shows after one passage of a room or duct
 _ENERGY = 0.99              # the part of the spectral energy whose highest frequency is judged
-_JUDGED_STEPS = 40          # a shorter record holds too few periods to tell a wave from a slow rise
+_JUDGED_TURNS = 8           # half periods in the record; with fewer a wave is not told from a rise that starts abruptly
 _JUDGED_NODES = 50
 _ROUNDING = 1e-20           # spectral energy of a pressure that is constant to 1e-10
 
@@ -660,18 +660,19 @@ def _shortest_period(pressure, dt):
 
     The spectrum is a cosine transform in time, summed over up to 50 nodes, without its constant: from rest the even
     extension has no jump. The trapezoidal rule gives a wave of frequency f the frequency atan(pi f dt)/(pi dt); that
-    is undone here. None for a short record and for a pressure that does not change beyond rounding.
+    is undone here. None for a record of less than four such periods and for a pressure that does not change beyond rounding.
     """
     steps = len(pressure) - 1
-    if steps < _JUDGED_STEPS:
-        return None
     nodes = np.unique(np.linspace(0, pressure.shape[1] - 1, _JUDGED_NODES).astype(int))
     energy = np.sum(dct(pressure[:, nodes], type=1, axis=0)**2, axis=1)
     constant, energy[0] = energy[0], 0.0
     total = energy.sum()
     if not total > _ROUNDING*constant:
         return None
-    turns = min(np.searchsorted(np.cumsum(energy), _ENERGY*total)/(2*steps), 0.49)   # of a wave, per step
+    halves = np.searchsorted(np.cumsum(energy), _ENERGY*total)                     # half periods in the record
+    if halves < _JUDGED_TURNS:
+        return None
+    turns = min(halves/(2*steps), 0.49)                                            # of a wave, per step
     return np.pi*dt/np.tan(np.pi*turns)
 
 

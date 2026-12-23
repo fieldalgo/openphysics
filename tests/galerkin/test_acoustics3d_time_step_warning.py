@@ -66,3 +66,12 @@ def test_an_initial_pressure_is_judged_like_a_drive():
     bump = np.where(np.abs(x - 0.5) < 0.05, np.cos(np.pi * (x - 0.5) / 0.1)**2, 0.0)
     with pytest.warns(AcousticTimeStepWarning):
         solve(np.arange(170) / CELLS / (2 * C), initial_acoustic_pressure=bump)
+
+
+def test_a_short_record_of_a_tone_is_judged_and_a_much_larger_slow_pressure_does_not_hide_it():
+    time = np.arange(40)/8e3                                                   # 1 kHz, 8 steps per period, 39 steps
+    impedance = {"x1": RHO*C}
+    for slow in (0.0, 10.0):
+        with pytest.warns(AcousticTimeStepWarning):
+            solve(time, specific_acoustic_impedance=impedance, outward_normal_velocity={
+                "x0": lambda t: np.sin(2e3*np.pi*t) + slow*(1 - np.cos(40*np.pi*t))})

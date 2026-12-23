@@ -393,7 +393,7 @@ from galerkin.mesh3d import box_mesh
 
 # a 0.5 m duct, driven at x = 0 by a 0.5 ms sin^2 velocity pulse of 1 mm/s peak, anechoic at x = 0.5 m
 mesh = QuadraticMesh3D.from_mesh(box_mesh(0.5, 0.025, 0.025, 20, 1, 1))
-time = np.linspace(0.0, 2e-3, 113)                 # c dt = 0.245 element lengths
+time = np.linspace(0.0, 2e-3, 141)                 # c dt = 0.196 element lengths
 pulse = lambda t: 1e-3 * np.sin(np.pi * t / 5e-4) ** 2 if t <= 5e-4 else 0.0
 result = solve_acoustic_transient_3d(mesh, mass_density=1.2, speed_of_sound=343.0, time=time,
                                      outward_normal_velocity={"x0": pulse},
@@ -603,7 +603,8 @@ The R3 runs used OpenBLAS one thread on Linux.
   with the distance travelled, and a mesh too coarse for the pulse adds its own.
 - `AcousticTimeStepWarning` names the period and the step to use below 20 steps per period, once per solve; the result is not
   changed. The period is that of the frequency below which 99 % of the energy of the computed pressure lies, so it covers drives and
-  initial pressures alike. The 20 was chosen from the errors above; about 10 % still remains there. A tone that starts abruptly spreads: 30 steps per period of the tone read as 21. Records under 40 steps are not judged.
+  initial pressures alike. The 20 was chosen from the errors above; about 10 % still remains there. A tone that starts abruptly spreads: 30 steps per period of the tone read as 21. A record of less than four periods of its
+  shortest wave is not judged, and no warning is given then; nor is a short wave that holds less than 1 % of the energy beside a much larger slow pressure.
 - No flow; viscous and thermal losses only through the narrow-duct equivalent fluid above; no structural
   coupling. The time domain (above) has rigid, velocity and first-order absorbing faces only: no PML, narrow
   regions or prescribed pressure.
