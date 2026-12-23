@@ -109,6 +109,10 @@ Criteria T1 to T13 were registered on 2026-12-23 before the code. Tests: `tests/
 | T12 | the default cavitation with an exact front: rupture and reformation in a long journal | load 1.2 × element size, fronts 2 elements, flow 0.5 % | 0.001 × element size, 0.22 elements, 6e-6 |
 | T13 | both directions of motion | 1 % | met |
 
+**Decided after a run, not registered:** the 2.1 nodes per square of the estimate was fitted on 15 meshes that include the examples' sizes, so T9 is no independent check. The refined rim of T11 was narrowed from
+0.15 to 0.06 of the width to save test time; both meet the gate. The slip factor behind the edge-layer warning is written in simcase, which may not import galerkin's private names, and a test holds it equal to the
+engine's. `pressure` and `cavitation_pressure` also take kPa, MPa, bar and psi.
+
 T1 only shows that the document adds no error. The physics rests on the [engine's own gates](../galerkin/thin_film.md#validation).
 
 ## Limits
