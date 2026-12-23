@@ -2066,6 +2066,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 판과 쉘(`mechanics.plate2d`, `mechanics.shell3d`): 확립되지 않음: "T2의 8칸에서 16칸 사이 차수 1.75"
 
+### [mechanics_crack3d.md](../packages/simcase/mechanics_crack3d.md)
+
+- **항목** ([검증](../packages/simcase/mechanics_crack3d.md#검증)): 검사: C3; 경우: 같음, h를 줄이면 줄어듦; 문턱: 줄어듦; 측정: **등록, 미충족**: 0.45 % 다음 0.47 %
+  - **원인:** "두 오차 모두 상자 크기가 유한한 영향에 이미 가깝습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 상자 안 균열의 응력 확대 계수(`mechanics.crack3d`): 확립되지 않음: "0.45 % 다음 0.47 %"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_σ 기울기 ≥ 1.7; 측정: L1 2.08(extrude), **1.54(meshloom, 미충족)**; L3 2.08, 2.35
