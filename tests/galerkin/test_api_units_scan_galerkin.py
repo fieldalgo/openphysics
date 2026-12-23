@@ -352,6 +352,13 @@ def _large_sliding_frictional_contact_2d():
     return solve_large_sliding_frictional_contact_2d, kwargs
 
 
+def _finite_strain_frictional_contact_2d():
+    from galerkin.contact2d import solve_finite_strain_frictional_contact_2d
+    _, kwargs = _frictional_contact_2d()
+    kwargs.pop("plane")
+    return solve_finite_strain_frictional_contact_2d, kwargs
+
+
 def _frictional_contact_3d():
     from galerkin.contact3d import (ContactLoadStep3D, ContactPair3D, ElasticBody3D, RigidSurface3D,
                                     solve_frictional_contact_3d)
@@ -3062,6 +3069,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.contact2d:solve_frictional_contact_2d": _frictional_contact_2d,
                 # large-sliding frictional contact 2D (2026-12-22): the load-path solver takes friction_coefficient
                 "galerkin.contact2d:solve_large_sliding_frictional_contact_2d": _large_sliding_frictional_contact_2d,
+                # finite-strain frictional contact 2D (2026-12-23): the load-path solver takes friction_coefficient
+                "galerkin.contact2d:solve_finite_strain_frictional_contact_2d": _finite_strain_frictional_contact_2d,
                 # cohesive zone 2D (2026-12-16): the law record, its evaluation and the load-path solver
                 "galerkin.cohesive_zone2d:CohesiveLaw2D": _cohesive_law_2d,
                 "galerkin.cohesive_zone2d:CohesiveLaw2D.evaluate": _cohesive_law_2d_evaluate,
