@@ -257,6 +257,9 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false}={})
  // version 16 section 4.9: an acceptable solid is imported only once the user accepts it below (where the model
  // can hold the key), never by default; elsewhere it cannot be picked, as the import would be refused `invalid`
  for(const r of rows)if(r.acceptable)r.pickable=false;
+ // a solid the listing had no time to judge (`"judged": false`) is refused `invalid` when imported as read and not
+ // accepted; it is offered acceptance, which the import judges (version 16 sections 4.4 and 4.9)
+ if(accept)for(const r of rows)if(r.judged===false)r.pickable=false;
  // version 16 section 4.4: a solid the listing hands over is refused `invalid` when imported alone; it is picked
  // with its repair (below) where the model can hold one
  if(repair)for(const r of rows)if(repairOffer(r)?.hand_over)r.pickable=false;
@@ -309,12 +312,14 @@ export function chooseSolids(reply,fileName,word,{repair=false,accept=false}={})
   }
   // version 16 section 4.9: the user accepts a solid that fails only the tests the section lets through; the
   // import then carries "accept": "kernel_check" and every result that uses the body says so
-  if(accept&&r.acceptable){
+  if(accept&&(r.acceptable||r.judged===false)){
    const box=ways.accept=el('input',{type:'checkbox',className:'cad-step-accept'});box.dataset.solid=r.key;
    box.onchange=()=>{r.acceptWith=box.checked;if(box.checked&&ways.repair?.checked){ways.repair.checked=false;r.repairWith=null;}chosen();};
-   nameCell.append(el('br'),el('label',{className:'cad-step-accept-offer'},box,' ',
-    word('Accept it as read: import it although the strict check fails, and say so with every result that uses it',
-     '읽은 그대로 받아들이기: 엄격한 검사를 통과하지 못해도 가져오고, 이 솔리드를 쓰는 모든 결과에 그 사실을 알림')));
+   nameCell.append(el('br'),el('label',{className:'cad-step-accept-offer'},box,' ',r.acceptable
+    ?word('Accept it as read: import it although the strict check fails, and say so with every result that uses it',
+     '읽은 그대로 받아들이기: 엄격한 검사를 통과하지 못해도 가져오고, 이 솔리드를 쓰는 모든 결과에 그 사실을 알림')
+    :word('Accept it as read if the import finds it acceptable: not judged here; the import judges it, and refuses it with the reason if it is not',
+     '가져오기가 받아들일 수 있다고 보면 읽은 그대로 받아들이기: 여기서는 판정하지 못했으며, 가져오기가 판정하고 받아들일 수 없으면 이유와 함께 거부합니다')));
   }
   // the row's own notes (a part's are listed once below the table); the open shell's is the line above
   const notes=r.notes.filter(n=>n.kind!=='open_shell');
