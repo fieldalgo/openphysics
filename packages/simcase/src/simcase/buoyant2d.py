@@ -35,7 +35,7 @@ import numpy as np
 from . import conjugate_heat2d as heat2d
 from . import em_axisymmetric as common
 from . import flow2d
-from . import results_common
+from . import results_common, velocity_profile
 from .diagnostics import DocumentError, forget
 from .registry import PhysicsKind, register
 from .schema import Document
@@ -96,7 +96,7 @@ def buoyant_slots(type_name=TYPE, refused=None, limits=LIMITS, transient=False):
            q("gravitational_acceleration", "gravitational_acceleration", ("SL", "TA"), required=True),
            obj("flow", required=True),
            obj("flow.prescribed_velocity", required=True),
-           q("flow.prescribed_velocity.*", "velocity", ("SL", "TA")),
+           *velocity_profile.slots(f"{p}.flow.prescribed_velocity.*"),
            obj("flow.traction"), q("flow.traction.*", "traction", ("SL", "TA")),
            q("flow.body_force_density", "body_force_density", ("SL", "TA"), default=None,
              default_reason="absent: no body force besides the buoyancy (no value is assumed)"),
@@ -363,7 +363,7 @@ def validate_entry(doc, type_name=TYPE) -> None:
             if bname in owner:
                 common.refuse(f"{at}: {bname!r} is also in {owner[bname]}; give each boundary one condition", at)
             owner[bname] = key
-            flow2d._vector(value, at, key)
+            (flow2d.check_velocity if key == "prescribed_velocity" else flow2d._vector)(value, at, key)
     if flow.get("body_force_density") is not None:
         flow2d._vector(flow["body_force_density"], f"{fpath}.body_force_density", "body_force_density")
     flow2d._vector(p["gravitational_acceleration"], f"{path}.gravitational_acceleration", "gravitational_acceleration")
@@ -447,7 +447,8 @@ def prepare(doc, meshed=None, timed=False) -> Prepared:
     values = _material_values_of(p["type"], doc, used, fluids, t_ref)
     # the interface first, so it keeps the points it shares; the engine adds the interface wall itself
     prescribed = {INTERFACE: (0.0, 0.0)} if INTERFACE in fluid_mesh.boundary_edges else {}
-    prescribed.update({tag: tuple(float(c) for c in v) for tag, v in flow["prescribed_velocity"].items()})
+    prescribed.update(flow["prescribed_velocity"])
+    prescribed = flow2d.velocities_on(fluid_mesh, prescribed, f"{path}.flow.prescribed_velocity")
     prescribed, taken, requested = flow2d.boundary_values(fluid_mesh, prescribed)
     prescribed.pop(INTERFACE, None)
     traction = {tag: tuple(float(c) for c in v) for tag, v in (flow.get("traction") or {}).items()}

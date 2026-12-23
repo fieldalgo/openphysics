@@ -71,7 +71,7 @@ noted (`I-UNUSED-PROPERTY`): those are not read for a steady solid.
 | `type` | `thermal.buoyant2d` |
 | `reference_temperature` | required, no default: T_ref of the buoyancy rho beta (T − T_ref) g and of the fluid properties |
 | `gravitational_acceleration` | required, no default: `[x, y]` in m/s², such as `["0 m/s^2", "-9.80665 m/s^2"]` |
-| `flow.prescribed_velocity` | `{boundary: [x, y]}`; a wall is `[0, 0] m/s`. Every border of the fluid other than the fluid–solid interface needs a wall here or an open boundary in `flow.traction`; a fluid bounded by solids only (a cavity in a hollow brick) takes an empty map `{}`; a border with neither is refused by name (`E-KEY-MISSING`), never open by default |
+| `flow.prescribed_velocity` | `{boundary: [x, y]}`; a wall is `[0, 0] m/s`, and an inlet may be a [profile](flow2d.md#velocity-profiles). Every border of the fluid other than the fluid–solid interface needs a wall here or an open boundary in `flow.traction`; a fluid bounded by solids only (a cavity in a hollow brick) takes an empty map `{}`; a border with neither is refused by name (`E-KEY-MISSING`), never open by default |
 | `flow.traction` | `{boundary: [x, y]}`, an open boundary (a zero traction is open) |
 | `flow.body_force_density` | `[x, y]` in N/m³, a force besides the buoyancy |
 | `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density` | as a steady heat region document |
