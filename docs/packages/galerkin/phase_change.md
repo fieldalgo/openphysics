@@ -93,8 +93,11 @@ isothermal front the line search can accept very short steps, and the residual t
 iterations a step needs grow with the mesh: up to 5.3 per free node were measured, and 2890 in one step of a
 400-cell ice strip melted in 25 steps. The earlier cap of 50 stopped such steps while they were still converging. A
 step that reaches its cap, or ends above 1e-8, raises `PhaseChangeConvergenceError`
-(a ValueError) with `time_index`, `time`, `history` and `reason`. Each accepted step is also checked
-for its heat balance within 1e-10 of its summed rates.
+(a ValueError) with `time_index`, `time`, `history` and `reason`. A step is converged only when its heat
+balance also holds within 1e-10 of its summed rates. A step can meet the residual target with the residual's sum
+still outside that, for example one that starts at a near-steady state (a normalized residual of 6.2e-13 and a
+balance of -1.06e-9 were measured). Such a step iterates on. If its residual reaches the rounding floor while the
+balance still fails, it is refused with a reason of its own that names the balance.
 
 The consistent mass is offered for comparison with [transient heat](transient_heat.md). At a sharp
 front it gives non-monotone temperatures (a known property of consistent-mass enthalpy schemes), so
