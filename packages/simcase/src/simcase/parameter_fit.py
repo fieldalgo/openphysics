@@ -26,8 +26,8 @@ together.
 
 At the optimum the covariance is the linearized one: (J^T J)^-1 with sigma given, s^2 (J^T J)^-1 with
 s^2 = 2 cost / (m - n) without. The singular values of the Jacobian with unit-length columns, against a
-threshold that grows with the step's noise (max(1e-6, 10 noise / step)), say what the data cannot determine.
-A parameter on a bound or within one standard error of it gets no interval, and the others' intervals are
+threshold that grows with the step's noise (max(1e-6, noise / step)), say what the data cannot determine.
+A parameter at a bound (the bound active, or nearer than the step) gets no interval, and the others' intervals are
 conditional on it. The goodness of fit (the reduced chi-square and its probability with sigma, the residual
 standard deviation without) is returned, and a probability below 0.01 is said in the report. A geometry
 parameter is refused (it remeshes, so the residual jumps). A failed run ends the fit with ``run_failed``; no penalty value replaces it.
@@ -65,7 +65,7 @@ DEFAULT_LEVEL = 0.95
 #: the largest is not determined by the data
 NOT_DETERMINED = 1e-6
 #: the threshold is at least this many times the relative noise of a difference column, output_noise / step
-NOISE_FACTOR = 10
+NOISE_FACTOR = 1
 #: a parameter whose weight in a direction that is not determined is above this is in that direction
 DIRECTION_WEIGHT = 1e-3
 #: a pair whose correlation exceeds this in magnitude is reported as strongly correlated
@@ -785,15 +785,19 @@ def _search(model: _Model, start, settings: dict, jac: dict) -> dict:
                       "njev": int(found.njev or 0), "optimality": float(found.optimality)}}
 
 
-def _bound_side(p: _Parameter, u: float, se: float | None) -> int:
-    """-1 or 1 when the parameter at scaled ``u`` is on its lower or upper bound or within one standard error
-    of it (exactly on it when it has no standard error), else 0."""
+def _bound_side(p: _Parameter, u: float, delta: float | None, step: float) -> int:
+    """-1 or 1 when the parameter at scaled ``u`` is at its lower or upper bound, else 0. At a bound: the bound
+    is active (the Gauss-Newton step ``delta`` from the estimate, in SI, would carry it beyond the bound), or
+    the distance to the bound is below the finite-difference step taken relative to the parameter's own size,
+    ``step * max(|theta|, |bound|)`` (not to its range, so a far bound changes nothing)."""
     theta = p.si(u)
+    value, lower, upper = float(theta), float(p.lower), float(p.upper)
     below, above = float(theta - p.lower), float(p.upper - theta)
-    reach = 0.0 if se is None else se
-    if min(below, above) > reach:
-        return 0
-    return -1 if below <= above else 1
+    if delta is not None and value + delta < lower or below < step * max(abs(value), abs(lower)):
+        return -1
+    if delta is not None and value + delta > upper or above < step * max(abs(value), abs(upper)):
+        return 1
+    return 0
 
 
 def _covariance(J, free: list, norms, r, absolute: bool):
@@ -847,10 +851,13 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
                                           "si": {names[live[j]]: float(w[j]) for j in range(len(live))},
                                           "parameters": members})
     determined = [j for j in range(n) if names[j] not in out["in_undetermined"]]
-    first = _covariance(J, determined, norms, r, settings["absolute"])[0] if determined else None
+    # the Gauss-Newton step from the estimate, every determined parameter free: where the bound is active it
+    # points beyond the bound
+    delta = (np.linalg.lstsq(J[:, determined] / norms[determined], -r, rcond=None)[0] / norms[determined]
+             if determined else None)
     for j in range(n):
-        se = math.sqrt(first[determined.index(j), determined.index(j)]) if j in determined else None
-        side = _bound_side(parameters[j], float(x[j]), se)
+        dj = float(delta[determined.index(j)]) if j in determined else None
+        side = _bound_side(parameters[j], float(x[j]), dj, jac["step"])
         out["side"][j] = side
     withheld = [j for j in range(n) if names[j] in out["in_undetermined"] or out["side"][j] != 0]
     free = [j for j in range(n) if j not in withheld]
@@ -1087,7 +1094,8 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
     for j, p in enumerate(parameters):
         entry = {"name": p.name, "path": p.path, "unit": p.unit, "value": None, "value_si": None, "text": None,
                  "standard_error": None, "standard_error_si": None, "interval": None, "interval_si": None,
-                 "at_bound": None, "conditional_on": [], "interval_warning": None, "flags": []}
+                 "at_bound": None, "conditional_on": [], "interval_warning": None, "interval_reaches": [],
+                 "flags": []}
         if x is not None:
             si = p.si(float(x[j]))
             entry["value_si"] = float(si)
@@ -1111,6 +1119,11 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
                         ends = sorted([entry["value"] - half * scale, entry["value"] + half * scale])
                         entry["interval"] = ends
                         entry["interval_warning"] = warning
+                        for end, side_name, beyond in ((0, "lower", entry["interval_si"][0] < float(p.lower)),
+                                                       (1, "upper", entry["interval_si"][1] > float(p.upper))):
+                            if beyond and entry["at_bound"] is None:
+                                entry["interval_reaches"].append(side_name)
+                                entry["flags"].append(f"interval reaches the {side_name} bound")
                         if 2 * half > p.range:
                             entry["flags"].append("not determined within the bounds")
                 for c in unc["strongly_correlated"]:
