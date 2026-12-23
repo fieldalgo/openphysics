@@ -52,7 +52,7 @@ from .mesh3d import Mesh3D, tag_faces_by_node_sets as _tag_faces
 __all__ = ["periodic_node_map", "mirror_quarter_cell", "mirror_octant_cell", "ConductivityHomogenizationResult",
            "ElasticityHomogenizationResult", "ElasticityHomogenization3DResult",
            "ThermalExpansionHomogenizationResult", "homogenize_conductivity", "homogenize_elasticity",
-           "homogenize_thermal_expansion"]
+           "homogenize_thermal_expansion", "homogenize_elasticity_and_expansion"]
 
 #: pairing tolerance, as a fraction of the cell diagonal
 PAIR_TOLERANCE = 1e-9
@@ -466,9 +466,13 @@ def _unit_strain_solutions(cell_data, shear, lame):
 
 def _elasticity_3d(mesh, youngs_modulus, poisson_ratio):
     cell_data = _cell(mesh)
-    p, t, grads = cell_data[0], cell_data[1], cell_data[-1]
     _young, _poisson, shear, lame = _elastic_moduli(mesh, youngs_modulus, poisson_ratio)
-    _solve, total, per_node, tensor = _unit_strain_solutions(cell_data, shear, lame)
+    return _elasticity_result_3d(cell_data, shear, lame, _unit_strain_solutions(cell_data, shear, lame))
+
+
+def _elasticity_result_3d(cell_data, shear, lame, solutions):
+    p, t, grads = cell_data[0], cell_data[1], cell_data[-1]
+    _solve, total, per_node, tensor = solutions
     stress = _element_stress_3d(total.reshape(len(p), 3, 6)[t], grads, shear, lame)
     return ElasticityHomogenization3DResult(elasticity_tensor=tensor, displacement=per_node.transpose(2, 0, 1).copy(),
                                             stress=stress)
@@ -484,19 +488,40 @@ def homogenize_thermal_expansion(mesh, *, youngs_modulus, poisson_ratio, linear_
     values would hold the constraint, not the material). NumPy values only (JAX and PyTorch values raise
     TypeError); a str raises TypeError.
     """
+    return _expansion_3d(mesh, "homogenize_thermal_expansion", youngs_modulus, poisson_ratio,
+                         linear_expansion_coefficient)[1]
+
+
+def homogenize_elasticity_and_expansion(mesh, *, youngs_modulus, poisson_ratio, linear_expansion_coefficient):
+    """``(homogenize_elasticity(...), homogenize_thermal_expansion(...))`` of a Mesh3D cell, from one factorization.
+
+    The arguments and the refusals are those of homogenize_thermal_expansion; the pair is an
+    ElasticityHomogenization3DResult and a ThermalExpansionHomogenizationResult with the same bits as the two calls.
+    """
+    return _expansion_3d(mesh, "homogenize_elasticity_and_expansion", youngs_modulus, poisson_ratio,
+                         linear_expansion_coefficient)
+
+
+def _expansion_3d(mesh, caller, youngs_modulus, poisson_ratio, linear_expansion_coefficient):
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("linear_expansion_coefficient", linear_expansion_coefficient)):
         refuse_text(name, value)
         for v in (value.values() if isinstance(value, Mapping) else (value,)):
             refuse_live(v, name)
     if not isinstance(mesh, Mesh3D):
-        raise ValueError("homogenize_thermal_expansion takes a Mesh3D: extrude a 2D cross-section by one layer")
+        raise ValueError(f"{caller} takes a Mesh3D: extrude a 2D cross-section by one layer")
     cell_data = _cell(mesh)
-    p, t, volume, cell, _reduce, weight, grads = cell_data
     _young, _poisson, shear, lame = _elastic_moduli(mesh, youngs_modulus, poisson_ratio)
     alpha = _region_property(mesh, linear_expansion_coefficient, "linear_expansion_coefficient", positive=False,
                              elements=True)
-    solve, total, unit, tensor = _unit_strain_solutions(cell_data, shear, lame)
+    solutions = _unit_strain_solutions(cell_data, shear, lame)
+    return (_elasticity_result_3d(cell_data, shear, lame, solutions),
+            _expansion_result_3d(cell_data, shear, lame, alpha, solutions))
+
+
+def _expansion_result_3d(cell_data, shear, lame, alpha, solutions):
+    p, t, volume, cell, _reduce, weight, grads = cell_data
+    solve, total, unit, tensor = solutions
     thermal = (3 * lame + 2 * shear) * alpha                      # stress of a held element per kelvin, Pa/K
     load = np.zeros((len(p), 3))
     np.add.at(load, t, (volume * thermal)[:, None, None] * grads)
