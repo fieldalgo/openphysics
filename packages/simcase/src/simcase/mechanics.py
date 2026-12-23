@@ -855,7 +855,7 @@ def note_limits(doc, mesh, solved, inputs, snapshot, where):
     ``W-SMALL-STRAIN``; returns the time of a second solve (``_small_strain.note_stretching``)."""
     from . import _small_strain, _stiff_cells
     scale = 0.0 if snapshot is None else _stiff_cells.thermal_stress(inputs, snapshot.temperature)
-    _stiff_cells.note(doc, mesh, solved.stress, inputs, where, 'second-order triangles in Python (galerkin, element_order=2)',
+    _stiff_cells.note(doc, mesh, solved, inputs, where, 'second-order triangles in Python (galerkin, element_order=2)',
                       plane=inputs['plane'], scale=scale)
     _small_strain.note_cells(doc, mesh.nodes, mesh.triangles, solved.displacement,
                              instead='a 3D body of mechanics.hyperelasticity3d, which follows large deformation')
