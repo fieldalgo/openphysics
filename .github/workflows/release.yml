@@ -3,7 +3,8 @@
 # workflow): a dry run builds, checks and installs, and uploads nothing.
 #
 # Order: gate -> build -> select -> install -> publish -> verify.
-# - gate: validate.yml already passed on this exact commit. The suite is not run
+# - gate: validate.yml already passed on this exact commit, in a main push or manual
+#   run (a pull request run leaves tests out and does not count). The suite is not run
 #   again; land on main, wait for its validation to pass, then publish the release.
 #   A release published too early fails here and uploads nothing; re-run this
 #   workflow once validation has passed.
@@ -53,14 +54,16 @@ jobs:
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
-          passed=$(gh api "repos/$REPO/actions/workflows/validate.yml/runs?head_sha=$SHA&status=success&per_page=1" --jq '.total_count')
+          # a pull request run leaves out the slow tests and the installed-package jobs, so it does not count
+          passed=$(gh api "repos/$REPO/actions/workflows/validate.yml/runs?head_sha=$SHA&status=success&per_page=100" \
+            --jq '[.workflow_runs[] | select(.event != "pull_request")] | length')
           if [ "$passed" -gt 0 ]; then
             echo "validation passed on $SHA"
             exit 0
           fi
           latest=$(gh api "repos/$REPO/actions/workflows/validate.yml/runs?head_sha=$SHA&per_page=1" \
             --jq '.workflow_runs[0] | "\(.status) \(.conclusion // "-") \(.html_url)"')
-          echo "::error::no successful validate.yml run on $SHA (latest: ${latest:-none}). If validation is still running, re-run this workflow after it passes; if it failed or was cancelled, fix it or start validation on this commit first."
+          echo "::error::no successful full validate.yml run (main push or manual dispatch) on $SHA (latest: ${latest:-none}). If validation is still running, re-run this workflow after it passes; if it failed or was cancelled, fix it or start validation on this commit first."
           exit 1
 
   build:
