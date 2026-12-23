@@ -1121,6 +1121,12 @@ class _Coupling:
         self.v_prev = None
         self.start_iterations = 0
         if consistent_start:
+            if np.any(self.d_of(sstep.v)):
+                # on a mesh that moves at time[0] the fluid's start acceleration satisfies B a_f = -(dB/dt) u0, not
+                # B a_f = 0; that shape-derivative term is not implemented, so such a start is refused
+                raise ValueError("consistent_start=True needs the interface at rest at time[0]: initial_solid_velocity "
+                                 "moves the interface, and the coupled start on a moving mesh is not implemented; "
+                                 "start with the interface at rest or pass consistent_start=False")
             self._consistent_start()
 
     def _interface_values(self, x, nodal):
