@@ -423,17 +423,17 @@ def build(doc):
             centre = np.asarray(mesh.nodes)[tri[part]].reshape(-1, 2).mean(axis=0)
             _refuse(f"{path}.prescribed_displacement: a solid part near ({centre[0]:.6g}, {centre[1]:.6g}) is held by "
                     "no prescribed displacement; it would float", f"{path}.prescribed_displacement")
-    if kind == TRANSIENT:
-        prescribed = set()
-        for bname in p["prescribed_velocity"]:
-            prescribed.update(_side_edges(mesh, bname, 0))
-        exterior_fluid = [e for e, c in zip(*np.unique(edges[owner == 0], axis=0, return_counts=True)) if c == 1]
-        open_ = [tuple(e) for e in np.asarray(exterior_fluid).tolist() if tuple(e) not in interface
-                 and tuple(e) not in prescribed]
-        if not open_:
-            _refuse(f"{path}.prescribed_velocity: every exterior fluid boundary carries a prescribed velocity; an "
-                    "incompressible fluid enclosed by a moving solid has no solution; leave one boundary without data "
-                    "(stress free)", f"{path}.prescribed_velocity")
+    prescribed = set()                      # both kinds: an enclosed fluid has no pressure level
+    for bname in p["prescribed_velocity"]:
+        prescribed.update(_side_edges(mesh, bname, 0))
+    exterior_fluid = [e for e, c in zip(*np.unique(edges[owner == 0], axis=0, return_counts=True)) if c == 1]
+    open_ = [tuple(e) for e in np.asarray(exterior_fluid).tolist() if tuple(e) not in interface
+             and tuple(e) not in prescribed]
+    if not open_:
+        _refuse(f"{path}.prescribed_velocity: every exterior fluid edge carries a prescribed velocity, so the "
+                "fluid's pressure level is fixed by no condition and the solid's load is arbitrary (and, in "
+                f"{TRANSIENT}, an incompressible fluid enclosed by a moving solid has no solution); leave one "
+                "boundary without data (stress free)", f"{path}.prescribed_velocity")
     thin = []
     names = list(region_mesh.region_names)
     for sname in solids:
@@ -726,6 +726,8 @@ def run(doc, verbose=True):
     except ValueError as exc:
         if "invert" in str(exc) or "collapse" in str(exc):
             _failure(exc, path)
+        if "overlapping interiors" in str(exc):          # the steady engine's moved fluid mesh, built as a Mesh
+            _failure(ValueError(f"the moved fluid mesh inverts a triangle ({exc})"), path)
         common.solver_refusal(exc, path)
     result = Fsi2DRunResult(doc, meshed, kwargs, taken, solved,
                             {"mesh": meshed.seconds, "solve": time.perf_counter() - start}, [])
