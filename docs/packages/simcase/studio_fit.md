@@ -83,6 +83,14 @@ another document type is `E-CONTRACT` at `physics`.
   spelling, and each direction not determined, with its ratio); the Jacobian line
   (scheme, step, output noise and its source); cost, rows, σ, degrees of freedom, s² when σ is estimated; runs and
   seconds; every start.
+- **Points left out.** Under the CSV, **Points left out** lists its rows: tick one to leave it out of the fit and
+  give the reason (required, one line of at most 200 characters; **Fit** stays disabled, with "Give a reason for each
+  point left out.", until every ticked row has one). The page sends them as the spec's `left_out`; the CSV is kept and
+  sent as it is. The results show one line, from the record's `fit.left_out` alone: "Points left out (not in the
+  fit): 2 of 5 — T1 (line 3): the probe came loose; T3 (line 5): outlier", or "Points left out: none of 5" (also for
+  a record saved before this version). The reasons are shown as written, not translated. The plot draws each point
+  left out as a hollow marker titled "left out: <reason>"; the residual panel holds the fitted rows only. A spec with
+  `curves` is refused at `curves` (`E-CONTRACT`): the page fits one document and one CSV.
 - **Words.** The page is in English and Korean. The fixed flags and the statuses are translated; the fit's free
   messages (SciPy's, a run's error) stay in English, verbatim, labelled.
 
@@ -94,7 +102,9 @@ csv_sha256, fit, report, fitted_document, curve, seconds}`. `fit` is `FitResult.
 (its CSV written as `data.csv`), `csv_sha256` the SHA-256 of the CSV bytes as sent. `curve` holds the view, the x
 values (and, for a segment, its start in metres and its direction), the model values, the curve at the rows, the band
 or the reason there is none, and the SI unit of each parameter. A record is at most 8,000,000 bytes; the last four
-finished and four failed fits are kept on the server.
+finished and four failed fits are kept on the server. With points left out, `spec` holds `left_out`, `fit` is
+`simcase-fit-v2` with its `left_out` list, and `curve.left_out` places each point on the x axis (its distance along
+the segment, or its row number in the CSV in the rows view, where the rows then keep their CSV numbers).
 
 **Save session** writes an `openphysics-studio-session` with application `fit`, version 1: the document, the spec,
 the CSV text and up to four records. **Open session** reopens it with the records unchanged.
@@ -123,4 +133,8 @@ conditional flags, the goodness of fit and the misfit sentence as the fit gives 
 [`tests/simcase/studio_fit.cjs`](../../../tests/simcase/studio_fit.cjs) (English and Korean words, the number
 formatter's exact strings, the band rules) and the browser check
 `tools/studio_browser/fit_browser.mjs` (1440 × 900 and 390 × 844, a refusal, Cancel, no console error or CSP
-violation, redraw within 100 ms).
+violation, redraw within 100 ms; and the points left out: Fit disabled until each has a reason, the line, two
+hollow markers, at both sizes). The points left out are checked in
+[`tests/simcase/test_studio_fit_left_out.py`](../../../tests/simcase/test_studio_fit_left_out.py) (the record against
+`simcase.fit` bit for bit, the CSV kept, the line in English and Korean, the markers, a saved file reopened, the
+refusals) and [`tests/simcase/studio_fit_left_out.cjs`](../../../tests/simcase/studio_fit_left_out.cjs).
