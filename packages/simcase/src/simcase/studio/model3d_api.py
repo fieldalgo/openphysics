@@ -1229,9 +1229,10 @@ def model3d_cad_materials(temperature_k: float = 300.0):
 @router.post("/api/model3d/cad/replay")
 async def model3d_cad_replay(request: Request):
     """A model replay, ``{doc}``; ``defeature_survey`` (a body ID) adds the body's holes, fillets and chamfers
-    without removing any (cad_document_v16.md section 5.2)."""
+    without removing any (cad_document_v16.md section 5.2); ``face_geometry`` true adds each analytic face-table
+    row's ``geometry`` (section 10)."""
     from . import cad_replay
-    return await _cad_request(request, cad_replay.replay, optional=("defeature_survey",))
+    return await _cad_request(request, cad_replay.replay, optional=("defeature_survey", "face_geometry"))
 
 
 @router.post("/api/model3d/cad/mesh")

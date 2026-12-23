@@ -912,7 +912,7 @@ of it change together, in one change.
 
 **Face geometry (draft).** Studio's face list shows each face's surface, which a part reply's face table gives only
 as its kind and centroid; an assembly reply's rows already carry `geometry` (version 13 section 9). A replay takes the
-option `--face-geometry` (the server's replay request key `"face_geometry": true` is meant to pass it on; the server does not take that key yet and refuses a request that carries it), and with it each
+option `--face-geometry` (the server's replay request key `"face_geometry": true` passes it on; `false` or `null` is a plain replay, and any other value is refused with `CAD_SCHEMA` at `/face_geometry` before the worker runs), and with it each
 face-table row of a plane, cylinder, cone or sphere in a part or an assembly reply carries `geometry` in the body's
 coordinates: a plane `{"point_mm", "normal"}` (the face's outward unit normal), a cylinder
 `{"axis_point_mm", "axis", "radius_mm"}`, a cone `{"axis_point_mm", "axis", "half_angle_deg"}` (its axis point the
