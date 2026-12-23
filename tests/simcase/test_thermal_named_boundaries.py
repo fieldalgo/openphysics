@@ -144,8 +144,9 @@ def test_g5_4_an_interior_selection_names_its_nodes_but_carries_no_edge_tag_and_
     assert len(result.mesh.boundary["seam"]) >= 40 and "seam" not in result.mesh.boundary_edges
     assert len(result.mesh.selection_edges["seam"]) >= 40
     doubled = _annulus(prescribed_temperature=kelvin({"rim": 300.0}), inward_heat_flux={"inner": "-1 W/m^2", "hole_wall": "-1 W/m^2"})
-    with pytest.raises(DocumentError, match="'hole_wall' and 'inner' share mesh edges"):
+    with pytest.raises(DocumentError, match="'hole_wall' and 'inner' share mesh edges") as refused:
         run(Document.from_dict(doubled), verbose=False)
+    assert refused.value.path == "physics.heat1.inward_heat_flux"
 
 
 def test_g5_5_the_transient_runner_fixes_a_selection_and_refuses_an_unknown_name():
@@ -201,25 +202,29 @@ def test_an_exterior_selection_without_mesh_edges_is_refused_by_name():
     v2 = {"name": "v2", "type": "rect", "x": 15.0, "y": 5.0, "w": 5.0, "h": 10.0, "material": None}
     raw = plate([v1, v2], physics={"prescribed_temperature": kelvin({"left": 300.0, "seam": 350.0})},
                 selections={"seam": {"boundary": {"between": ["v1", "v2"]}}})
-    with pytest.raises(DocumentError, match="no mesh edge lies on 'seam'"):
+    with pytest.raises(DocumentError, match="no mesh edge lies on 'seam'") as refused:
         run(Document.from_dict(raw), verbose=False)
+    assert refused.value.path == "physics.heat1.prescribed_temperature.seam"
     raw["physics"]["heat1"]["prescribed_temperature"] = kelvin({"left": 300.0})
     raw["physics"]["heat1"]["inward_heat_flux"] = {"seam": "-5 W/m^2"}
-    with pytest.raises(DocumentError, match="no mesh edge lies on 'seam'"):
+    with pytest.raises(DocumentError, match="no mesh edge lies on 'seam'") as refused:
         run(Document.from_dict(raw), verbose=False)
+    assert refused.value.path == "physics.heat1.inward_heat_flux.seam"
     moving = plate([v1, v2], kind="transient", size=1.0, selections={"seam": {"boundary": {"between": ["v1", "v2"]}}},
                    physics={"initial_temperature": "300 K", "prescribed_temperature": kelvin({"left": 300.0, "seam": 300.0})})
     moving["study"]["time"] = {"unit": "s", "values": [0.0, 5.0]}
-    with pytest.raises(DocumentError, match="no mesh edge lies on 'seam'"):
+    with pytest.raises(DocumentError, match="no mesh edge lies on 'seam'") as refused:
         run(Document.from_dict(moving), verbose=False)
+    assert refused.value.path == "physics.heat1.prescribed_temperature.seam"
 
 
 def test_a_natural_condition_on_a_dirichlet_boundary_under_another_name_is_refused():
     for physics in ({"inward_heat_flux": {"hole_wall": "-2000.0 W/m^2"}},
                     {"convection": {"hole_wall": film(5.0, 300.0)}}):
         raw = _annulus(prescribed_temperature=kelvin({"inner": 400.0, "rim": 300.0}), **physics)
-        with pytest.raises(DocumentError, match="shares mesh edges with the prescribed-temperature boundary 'inner'"):
+        with pytest.raises(DocumentError, match="shares mesh edges with the prescribed-temperature boundary 'inner'") as refused:
             run(Document.from_dict(raw), verbose=False)
+        assert refused.value.path == f"physics.heat1.{next(iter(physics))}.hole_wall"
 
 
 # ----------------------------------------------------------------- interface Dirichlet (G6-2, G6-3; 2026-11-08)
@@ -279,8 +284,16 @@ def test_a_fixed_selection_touching_a_side_is_refused_by_name_under_that_side_s_
     # the same selection at a value other than the side's names both boundaries
     raw = plate([core], physics={"prescribed_temperature": kelvin({"left": 300.0, "seam": 340.0})},
                 selections={"seam": {"boundary": {"of": "core"}}}, size=1.0)
-    with pytest.raises(DocumentError, match="'left' and 'seam' share node"):
+    with pytest.raises(DocumentError, match="'left' and 'seam' share node") as refused:
         run(Document.from_dict(raw), verbose=False)
+    assert refused.value.path == "physics.heat1.prescribed_temperature"
+
+
+def test_outer_without_a_void_is_refused_at_its_key():
+    raw = plate([], physics={"prescribed_temperature": kelvin({"left": 300.0, "outer": 320.0})})
+    with pytest.raises(DocumentError, match="no mesh edge lies on 'outer'") as refused:
+        run(Document.from_dict(raw), verbose=False)
+    assert (refused.value.code, refused.value.path) == ("E-CONTRACT", "physics.heat1.prescribed_temperature.outer")
 
 
 def test_an_axisymmetric_selection_touching_the_axis_fixes_its_off_axis_nodes_only():

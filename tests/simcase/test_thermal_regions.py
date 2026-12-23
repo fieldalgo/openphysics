@@ -214,8 +214,9 @@ def test_source_on_a_fully_covered_region_is_refused_at_meshing():
     data = wall(2.)
     data['geometry']['shapes'].append({'name': 'cover', 'type': 'rect', 'x': -1., 'y': -1., 'w': 12., 'h': 7.,
                                        'material': 'insulation'})
-    with pytest.raises(DocumentError, match='not in the meshed geometry'):
+    with pytest.raises(DocumentError, match='not in the meshed geometry') as refused:
         run(Document.from_dict(data), verbose=False)
+    assert refused.value.path == 'physics.heat1.heat_source_density'
 
 
 def island(**physics):
@@ -237,8 +238,9 @@ def island(**physics):
 def test_a_part_with_no_fixed_temperature_is_refused_by_region_name():
     # galerkin refuses it by component number ("missing [0]"); the document names the regions
     with pytest.raises(DocumentError, match=r"prescribed_temperature: a part with regions \['island'\] has no "
-                                            "fixed temperature and no convection with a positive coefficient"):
+                                            "fixed temperature and no convection with a positive coefficient") as refused:
         run(Document.from_dict(island()), verbose=False)
+    assert refused.value.path == 'physics.heat1.prescribed_temperature'
     zero = {'outer': {'heat_transfer_coefficient': '0 W/(m^2 K)', 'ambient_temperature': '300 K'}}
     with pytest.raises(DocumentError, match=r"regions \['island'\]"):
         run(Document.from_dict(island(convection=zero)), verbose=False)
