@@ -363,8 +363,8 @@ export function shapeScale(r,mode){
 }
 /** The quantities of the surface, the default first. */
 export const ROTATING_QUANTITIES=Object.freeze([
- Object.freeze({field:'mode_shape_magnitude',label:W.shape_magnitude,unit:'relative',title:W.shape_magnitude,where:'nodes'}),
- Object.freeze({field:'static_displacement_magnitude',label:W.static_magnitude,unit:'m',title:W.static_magnitude,where:'nodes'})]);
+ Object.freeze({field:'mode_shape_magnitude',label:W.shape_magnitude,unit:'relative',title:W.shape_magnitude,titleKo:STRINGS.ko.shape_magnitude,where:'nodes'}),
+ Object.freeze({field:'static_displacement_magnitude',label:W.static_magnitude,unit:'m',title:W.static_magnitude,titleKo:STRINGS.ko.static_magnitude,where:'nodes'})]);
 /** The surface of a mode at a phase (degrees), moved by scale x Re(phi exp(-i phase)) and coloured by |phi|; or the static
  * displacement, moved by itself and coloured by its size. Null without shapes. */
 export function rotatingSurface(r,field,mode,phase=0){
@@ -445,7 +445,7 @@ export function rotatingSections(r,state,{mode,field},language=chosenLanguage())
 // ---- words the shared 3D page asks for -----------------------------------------------------------------
 
 export const rotatingName=()=>W.kind;
-export const rotatingRunWords=()=>W.run;
+export const rotatingRunWords=(language='en')=>STRINGS[language].run;
 /** The menu of the kept modes: none without shapes. */
 export const rotatingMenu=r=>{const at=r.values.mode_shape_speed?.value,s=r.values.speeds.find(x=>x.angular_velocity===at);
  return s&&(hasShapes(r)||r.maps!=='kept')?s.frequency.map((f,j)=>({index:j+1,label:`${W.mode} ${j+1} · ${frequencyOf(s,f,'en')}`})):[];};
@@ -455,6 +455,9 @@ export const rotatingValueRows=v=>[...v.critical_speeds.map((c,i)=>[`${W.critica
  ...v.speeds.map(s=>[`${W.lowest}, ${speedText(s.angular_velocity)}`,frequencyOf(s,s.frequency[0],'en')])];
 export const rotatingProbeText=(a,at)=>`${W.mode} ${a.mode} (${hertz(a.frequency.value)}, ${speedText(a.angular_velocity.value)}): |φ| = ${sig(a.mode_shape_magnitude.value,4)} (relative), `+
  `static u = (${a.static_displacement.value.map(x=>sig(x,4)).join(', ')}) m ${at}`;
+/** The same in Korean, with the point and its region in it. */
+export const rotatingProbeTextKo=(a,unit)=>`(${a.point.map(x=>sig(x,4)).join(', ')}) ${unit}, ${a.region}: ${STRINGS.ko.mode} ${a.mode}(${hertz(a.frequency.value)}, ${speedText(a.angular_velocity.value)}), |φ| = ${sig(a.mode_shape_magnitude.value,4)}(상대값), `+
+ `정적 변위 u = (${a.static_displacement.value.map(x=>sig(x,4)).join(', ')}) m`;
 /** Compare: the critical speeds by number, then the lowest frequency at each speed that both runs have. */
 export function rotatingCompareRows(a,b,row){
  const va=a.values,vb=b.values,out=[];

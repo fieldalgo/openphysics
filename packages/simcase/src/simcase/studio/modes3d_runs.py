@@ -149,10 +149,9 @@ def tet_values(view: ModeView, field: str) -> np.ndarray:      # every mode fiel
     raise KeyError(field)
 
 
-def probe_values(view: ModeView, mesh, found) -> dict:
-    """The probe's values: the mode, its frequency, the shape (P1 in the tetrahedron) and its magnitude."""
-    corners = mesh.tets[found.tetrahedron]
-    u = found.barycentric @ view.shape[corners]
+def probe_values(view: ModeView, mesh, found, shape=None) -> dict:
+    """The probe's values: the mode, its frequency, the shape (``shape``, else P1 in the tetrahedron) and its magnitude."""
+    u = found.barycentric @ view.shape[mesh.tets[found.tetrahedron]] if shape is None else shape
     return {"mode": view.mode, "frequency": {"value": view.frequency, "unit": "Hz"},
             "mode_shape": {"value": [float(v) for v in u], "unit": UNIT},
             "mode_shape_magnitude": {"value": float(np.linalg.norm(u)), "unit": UNIT}}

@@ -169,6 +169,8 @@ the server.
 - **Answers belong to the document they were asked for.** When another document is opened during such a silence, the start of a mesh or
   a run is cancelled as soon as the server names it, and a late section, cut, probe or field is dropped. A second press of
   **Mesh** or **Run** before that starts nothing.
+- **Warnings before a run.** The messages list what the reader warns of in the document, such as a Young's modulus far
+  outside the usual range, for every kind that Run takes, until the document accepts it.
 - **Values as they are written.** A field takes every unit the document reader takes for its value (25 degC, 2 GHz,
   0.4 W/(cm K)) and writes it with that unit. The lengths of the geometry take m, mm, um and nm. Applying a form in which
   nothing was changed is no edit.
@@ -1222,7 +1224,8 @@ load** on the Heat transfer page. A structure keeps its supports and loads when 
   are edited in the file, and so are supports by component. A refusal is said at the value it is about.
 - **Two views of a run.** *Mode shape* draws the chosen mode, whose size is relative: it has no unit and no stress.
   *Static state under the load* draws the displacement (m) and the stress (Pa) on the static supports; it belongs to no
-  mode. With ten-node tetrahedra the values at the corner nodes are drawn.
+  mode. With ten-node tetrahedra the surface and the sections are drawn from the values at the corner nodes, linearly between
+  them; the probe answers the element's own quadratic value at the point.
 - **When the frequencies are not usable.** Loads that already buckle the body on the static supports
   (`W-PRESTRESS-UNSTABLE`) give numbers that belong to no real state. The page says so above the table and writes *(not
   of a real state)* after every frequency of such a run: the table, the mode menu, the caption, the probe, the lists and
@@ -1358,7 +1361,8 @@ has them and edited there.
   circular whirl, and a cross is unstable. Speeds beyond the range of the static form are shaded. The
   points are not joined, and a line beside the diagram says why: each speed is sorted on its own, so the same number at two
   speeds need not be the same mode.
-- **Mode shapes.** They are saved at `mode_shape_speed` only. At another speed the page says so and draws no shape. Choose the
+- **Mode shapes.** The probe of a ten-node run answers the element's own quadratic value; the surface and the sections are
+  drawn linearly between the corner nodes. The shapes are saved at `mode_shape_speed` only. At another speed the page says so and draws no shape. Choose the
   mode and the phase, 0° to 345° in steps of 15°; the shape turns as the mode whirls. It is relative, not a length, and the
   page gives the factor it is drawn with. The static displacement is drawn to scale. A run without shapes draws the body
   at rest.

@@ -11,7 +11,8 @@ frequencies stand on, ``static_*``, in metres and pascals, the same whatever mod
   words, and Studio's memory bound (``solve_limits``), whose refusal says that the command line has no such bound.
 - Solving: ``simcase.solve_prestressed_modes3d`` in the transient heat run's child (``heat3d_transient.child``), which
   Cancel ends.
-- Fields per corner node (ten-node elements hold their corner nodes first); the static stress is per tetrahedron.
+- Fields per corner node (ten-node elements hold their corner nodes first); the static stress is per tetrahedron. A probe
+  also uses the values at the middles of the edges (``quadratic_probe``).
 - Values: per mode the frequency and the relative residual; the close pairs, the static state's largest
   values, ``unstable_static_modes`` and the engine's note on the unloaded frequencies.
 - ``W-PRESTRESS-UNSTABLE`` and ``W-PRESTRESS-SUPPORT-RELEASED`` say when the frequencies are not those of a real state.
@@ -34,7 +35,7 @@ import numpy as np
 import simcase
 from simcase import mesh3d_from_arrays
 
-from . import heat3d_transient, modes3d_runs, run_warnings, solve_limits, wave3d_common as w
+from . import heat3d_transient, modes3d_runs, quadratic_probe, run_warnings, solve_limits, wave3d_common as w
 from .joule3d_runs import triangle_tetrahedra  # noqa: F401  (the same surface triangle -> tetrahedron map)
 
 PHYSICS = "mechanics.prestressed_modes3d"
@@ -62,6 +63,7 @@ NO_SUCH_EXPORT = modes3d_runs.NO_SUCH_EXPORT
 #: the result arrays the solve child writes, by the result's attribute names
 ARRAYS = ("frequency", "relative_residual", "mass_normalized_displacement", "static_displacement", "static_stress",
           "static_von_mises_stress")
+NODAL = ("mass_normalized_displacement", "static_displacement")
 
 read = w.read
 studio_words = w.studio_words
@@ -94,6 +96,7 @@ class Held:
     mesh: object = field(repr=False)
     arrays: dict = field(repr=False)
     summary: dict = field(repr=False)
+    edges: dict = field(repr=False, default_factory=dict)      # ``quadratic_probe``: of ten-node elements
 
     #: the study times of a dropped run (``Heat3DRuns._hold``): none
     time = np.zeros(0)
@@ -106,7 +109,7 @@ class Held:
 
     @property
     def nbytes(self) -> int:
-        return int(sum(a.nbytes for a in self.arrays.values()) + np.asarray(self.mesh.nodes).nbytes
+        return int(sum(a.nbytes for a in (*self.arrays.values(), *self.edges.values())) + np.asarray(self.mesh.nodes).nbytes
                    + np.asarray(self.mesh.tets).nbytes)
 
 
@@ -115,6 +118,7 @@ def write(out: Path, result) -> None:
     arrays = {name: np.asarray(getattr(result, name)) for name in ARRAYS}
     arrays["mass_normalized_displacement"] = arrays["mass_normalized_displacement"][:, :corners]
     arrays["static_displacement"] = arrays["static_displacement"][:corners]
+    quadratic_probe.save(out, result, NODAL)
     heat3d_transient.write_arrays(out, arrays, result.summary())
 
 
@@ -123,7 +127,7 @@ def held_from(workdir: str, mesh_arrays: dict, doc: dict, component: str) -> Hel
     arrays = {name: np.load(out / f"{name}.npy", allow_pickle=False) for name in ARRAYS}
     summary = json.loads((out / heat3d_transient.SUMMARY).read_text(encoding="utf-8"))
     mesh = mesh3d_from_arrays(mesh_arrays, doc, component)
-    return Held(getattr(mesh, "mesh", mesh), arrays, summary)
+    return Held(getattr(mesh, "mesh", mesh), arrays, summary, quadratic_probe.load(out, NODAL))
 
 
 # ----------------------------------------------------------------------------- answers
@@ -173,9 +177,11 @@ def tet_values(view, name: str) -> np.ndarray:
 
 def probe_values(view: ModeView, mesh, found) -> dict:
     """The mode's values at the point, then the static state there, under names of its own."""
-    u = found.barycentric @ view.arrays["static_displacement"][np.asarray(mesh.tets)[found.tetrahedron]]
+    corners, edges = np.asarray(mesh.tets)[found.tetrahedron], view.held.edges
+    shape = quadratic_probe.value(found, view.shape[corners], edges, "mass_normalized_displacement", view.mode - 1)
+    u = quadratic_probe.value(found, view.arrays["static_displacement"][corners], edges, "static_displacement")
     s = view.arrays["static_stress"][found.tetrahedron]
-    return {**modes3d_runs.probe_values(view, mesh, found),
+    return {**modes3d_runs.probe_values(view, mesh, found, shape),
             "static_displacement": {"value": [float(v) for v in u], "unit": "m"},
             "static_displacement_magnitude": w.quantity(np.linalg.norm(u), "m"),
             "static_stress": {"value": {c: float(s[a, b]) for c, (a, b) in _PAIRS.items()}, "unit": "Pa"},
