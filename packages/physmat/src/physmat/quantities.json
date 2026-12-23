@@ -3016,6 +3016,18 @@
    "hint": false,
    "description": {"en": "Slope of the cohesion against the hardening variable of Drucker-Prager plasticity.", "ko": "Drucker-Prager 소성의 경화 변수에 대한 점착력의 기울기."}
   },
+  "seebeck_coefficient": {
+   "dimension": {"M": 1, "L": 2, "T": -3, "I": -1, "Theta": -1},
+   "unit": "V/K",
+   "menu": ["V/K", "mV/K", "uV/K"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["api", "result"],
+   "hint": false,
+   "description": {"en": "Seebeck coefficient S in J = -sigma (grad V + S grad T); the Peltier coefficient is S T.", "ko": "J = -sigma (grad V + S grad T)의 제베크 계수 S. 펠티에 계수는 S T."}
+  },
   "inverse_plastic_right_cauchy_green": {
    "dimension": {},
    "unit": "1",
