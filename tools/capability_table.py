@@ -77,6 +77,7 @@ STUDIO_NAMED_NOT_RUN = {
     "flow.darcy_transient2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.poroelasticity2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.finite_strain_plasticity3d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "mechanics.random_vibration3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.response_spectrum3d": "server.py refuses it as a headless kind (Python and the CLI only)",
 }
 
@@ -215,8 +216,9 @@ ROWS: tuple[Row, ...] = (
         ("mechanics.response_spectrum3d",), "3D", "modal", "linear", S + "mechanics_response_spectrum3d.md#validation"),
     Row("structures", "Assembly modes from reduced parts (Craig–Bampton)", "축소한 부품을 결합한 모드(Craig–Bampton)",
         ("substructuring3d",), (), "3D", "modal", "linear", G + "substructuring3d.md#validation"),
-    Row("structures", "Random base vibration", "랜덤 기초 진동", ("random_vibration3d",), (),
-        "3D", "frequency", "linear", G + "random_vibration3d.md#validation"),
+    Row("structures", "Random base vibration", "랜덤 기초 진동", ("random_vibration3d",),
+        ("mechanics.random_vibration3d",), "3D", "frequency", "linear",
+        S + "mechanics_random_vibration3d.md#validation"),
     Row("structures", "Linear buckling", "선형 좌굴", ("buckling3d",), ("mechanics.buckling3d",),
         "3D", "modal", "linear", S + "mechanics_buckling3d.md#validation"),
     Row("structures", "Plasticity", "소성", ("plasticity3d",), ("mechanics.plasticity3d",),

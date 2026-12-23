@@ -82,6 +82,7 @@
 - [3D 과도 와전류(`em.transient_eddy3d`)](../packages/simcase/em_transient_eddy3d.md)
 - [지지된 3D 구성 요소의 고유진동수(`mechanics.modes3d`)](../packages/simcase/mechanics_modes3d.md)
 - [설계 스펙트럼에 대한 3D 구성 요소의 최대 응답(`mechanics.response_spectrum3d`)](../packages/simcase/mechanics_response_spectrum3d.md)
+- [랜덤 기저 진동에 대한 3D 구성 요소의 RMS 응답(`mechanics.random_vibration3d`)](../packages/simcase/mechanics_random_vibration3d.md)
 - [지지된 3D 구성 요소의 선형 좌굴(`mechanics.buckling3d`)](../packages/simcase/mechanics_buckling3d.md)
 - [3D 구성 요소의 위상 최적화(`mechanics.topology3d`)](../packages/simcase/mechanics_topology3d.md)
 - [판과 쉘(`mechanics.plate2d`, `mechanics.shell3d`)](../packages/simcase/mechanics_shell.md)
