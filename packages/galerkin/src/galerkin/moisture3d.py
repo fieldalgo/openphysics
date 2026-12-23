@@ -22,7 +22,7 @@ from scipy.sparse.csgraph import connected_components
 
 from . import _anisotropic3d, _elasticity3d, _solid_elasticity3d
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from ._tetra_materials import refuse_live_3d, region_property
+from ._tetra_materials import has_tensor, positive_tensor, refuse_live_3d, region_property
 from .core.checks import finite_scalar, real_array
 from .elasticity3d import Elasticity3DResult
 from .mesh3d import Mesh3D
@@ -123,7 +123,9 @@ class _Permeable:
             table[used] = np.arange(len(used))
             regions = table[mesh.regions[self.keep]]
         self.part = Mesh3D(mesh.nodes[self.nodes], tets.reshape(-1, 4), regions=regions, region_names=names)
-        diffusion = self._coefficient(diffusion_coefficient, "diffusion_coefficient")
+        tensors = has_tensor(diffusion_coefficient)
+        diffusion = (self._tensors(diffusion_coefficient, "diffusion_coefficient") if tensors else
+                     self._coefficient(diffusion_coefficient, "diffusion_coefficient"))
         self.saturated = self._coefficient(saturated_moisture_concentration, "saturated_moisture_concentration")
         # the solvers take one value or a table by region
         if isinstance(diffusion, Mapping) or isinstance(self.saturated, Mapping):
@@ -147,6 +149,20 @@ class _Permeable:
                                  "in impermeable_regions")
         region_property(self.part, value, label, positive=True)      # the names, against the permeable regions
         return ({k: float(v) for k, v in value.items()} if isinstance(value, Mapping) else float(value))
+
+    def _tensors(self, value, label):
+        """A diffusion coefficient with a (3, 3) tensor in it: checked entries, a region table's scalars kept."""
+        refuse_text(label, value)
+        refuse_live_3d(value, label)
+        if not isinstance(value, Mapping):
+            return positive_tensor(value, label, "m^2/s")
+        region_property(self.part, dict.fromkeys(value, 1.0), label, positive=True)      # the names
+        scalars = {k: v for k, v in value.items() if not has_tensor(v)}
+        for k, v in scalars.items():
+            if finite_scalar(v, f"{label}[{k!r}]") <= 0:
+                raise ValueError(f"{label}[{k!r}] must be > 0, got {float(v):.6g}; name a region that takes up no "
+                                 "moisture in impermeable_regions")
+        return {k: float(v) if k in scalars else positive_tensor(v, f"{label}[{k!r}]", "m^2/s") for k, v in value.items()}
 
     def prescribed(self, values):
         """{node of the part: w} from {node of the mesh: w}."""
@@ -198,7 +214,9 @@ def solve_steady_moisture_3d(mesh, *, diffusion_coefficient, saturated_moisture_
 
     diffusion_coefficient (m^2/s) and saturated_moisture_concentration (kg/m^3, at 100 % relative humidity) are
     positive scalars or mappings over the permeable region names (every name of the mesh that is not in
-    impermeable_regions). prescribed_relative_humidity maps exterior
+    impermeable_regions). A diffusion coefficient may be a symmetric positive definite (3, 3) tensor on the global axes,
+    alone or in the mapping beside scalars (``galerkin.anisotropic_material.principal_tensor`` makes one from the
+    values along the material axes). prescribed_relative_humidity maps exterior
     nodes to values in [0, 1]; every other boundary is sealed. Each connected permeable body needs a prescribed
     node. impermeable_regions names the regions that take up no moisture."""
     part = _Permeable(mesh, impermeable_regions, diffusion_coefficient, saturated_moisture_concentration)
