@@ -85,7 +85,11 @@ diode.save("out/diode")                       # summary.json, fields.npz, iv.csv
   - `type`: `"ohmic"` 또는 `"gate"`;
   - `boundary`: 변이나 태그;
   - `voltage`: 값 하나나 목록;
-  - 게이트에는 `work_function_difference`가 필수이므로, 없으면 `"0 V"`라고 적습니다.
+  - 게이트에는 `gate_work_function_from_midgap`이 필수입니다(`"0 V"`는 진성 준위 게이트). 게이트 일함수에서
+    반도체의 진성 준위를 뺀 값(q로 나눔)이며, 평탄 대역은 `V_g = gate_work_function_from_midgap + psi_bulk`,
+    `psi_bulk = (kT/q) asinh((N_D - N_A)/(2 ni))`에 있습니다. 교과서의 `phi_ms`(평탄 대역이 `V_g = phi_ms`)에서는
+    `phi_ms - psi_bulk`를 적습니다. 300 K, 1e17 cm^-3 p 몸체에서 `psi_bulk`는 -0.417 V입니다. 이전 키
+    `work_function_difference`는 이 변환을 알려 주며 거부합니다(`E-KEY-UNKNOWN`).
 
   전압 목록이 바이어스 스윕이고, 목록의 길이는 모두 같아야 합니다(`E-BIAS-LENGTHS`). 값 하나는 스윕 내내 그대로
   둡니다.
