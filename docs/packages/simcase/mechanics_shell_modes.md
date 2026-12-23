@@ -114,7 +114,9 @@ Buckling, here of `plate_shear_buckling.json`:
   shape. `buckling_scope` says this in every summary and log.
 - With a pressure, `pressure_load` and `pressure_load_note` repeat that it keeps its direction.
 
-Every summary has `maximum_relative_residual`, the largest eigen-residual, and the mesh counts; for a closed cylinder or sphere
+Every summary has `rounding_error_estimate`, the largest relative error that rounding leaves in a squared frequency or a load
+factor (not the mesh's), `maximum_relative_residual`, the largest eigen-residual, which can be large for a
+[very thin structure](../galerkin/plate_shell_modes.md#very-thin-structures) whose values are right, and the mesh counts; for a closed cylinder or sphere
 `mesh.closed: true`; for a laminate its plies and stiffness.
 
 ## Results
