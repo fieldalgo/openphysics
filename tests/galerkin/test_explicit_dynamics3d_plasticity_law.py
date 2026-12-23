@@ -134,3 +134,18 @@ def test_the_hardening_slope_equals_the_central_difference_of_the_flow_stress(ha
     difference = (flow.value(ep + d) - flow.value(ep - d))/(2*d)
     scale = max(np.max(np.abs(difference)), 1.0)
     assert np.max(np.abs(flow.slope_at(ep) - difference)) <= 1e-6*scale
+
+
+def test_a_table_return_past_a_knot_after_a_steep_segment_lands_on_the_yield_surface():
+    # review item 5: the segment after a breakpoint was found from the breakpoint's strain recomputed as
+    # ep + sqrt(2/3) dgamma, which can round below it and take the slope of the steep segment before; the return
+    # then missed the yield surface by up to 3.4 % (465.2 against 450.0 MPa). The segment now comes from its index.
+    hardening = xp.TabularHardening(equivalent_plastic_strain=[0.0, 1e-3, 0.2], flow_stress=[400e6, 450e6, 450.05e6])
+    flow = xp.FlowStress(xp.J2Plasticity(yield_stress=400e6, hardening=hardening))
+    mu = 43e9
+    rng = np.random.default_rng(0)
+    ep = np.where(rng.random(4000) < 0.5, 0.0, rng.uniform(0.0, 2e-3, 4000))
+    q = np.sqrt(2/3)*flow.value(ep) + rng.uniform(0.0, 2.0, 4000)*mu*2e-3
+    dg = flow.multiplier(q, ep, np.full(4000, mu))
+    residual = q - 2*mu*dg - np.sqrt(2/3)*flow.value(ep + np.sqrt(2/3)*dg)
+    assert np.all(dg > 0) and np.max(np.abs(residual)/q) <= 1e-12
