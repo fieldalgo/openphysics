@@ -119,8 +119,14 @@ The modes stay undamped.
 The weak form and the symmetric indefinite system `[[K, G], [G^T, -M]] [u; phi] = [F; -Q]` are
 those of the plane-strain solver, with the 6-component Voigt strain. The potential is scaled by
 `s = sqrt(max|c| / max|eps|)`, floating electrodes are condensed into one unknown each, and the
-system is solved by sparse LU (SuperLU, `MMD_AT_PLUS_A` ordering) with two iterative-refinement
-steps and a normalised residual check (`1e-10`). Stiffness integrals use the one-point rule (P1)
+system is solved by sparse LU (SuperLU) with two iterative-refinement steps and a normalised
+residual check (`1e-10`). When a section across the mesh's longest side holds at least about 120
+unknowns (a cube of 7 to 8 P1 cells a side), the matrix, and those of the modal solve, are
+factored with diagonal pivots in a nested-dissection order of the node positions, made once for
+all the frequencies of a harmonic solve. A factor with a rounding-sized pivot, or with a backward
+error above `1e-10` on a check solve, is made again in SuperLU's `MMD_AT_PLUS_A` order with
+partial pivoting. That is also the factor of smaller and slender meshes, whose results are
+bit-for-bit those before 2026-12-23; the others changed by rounding. Stiffness integrals use the one-point rule (P1)
 or the positive four-point degree-2 rule (P2), both exact for element-constant materials. Loads
 and callbacks use collapsed Gauss rules: degree 5 in the volume and degree 6 on faces. An
 electrode's charge is the sum of `M phi - G^T u - q` over its degrees of freedom, with the sign
@@ -211,6 +217,7 @@ textbook relation is claimed for the piezoelectrically stiffened mode.
   There is no viscous (Rayleigh) damping and no piezoelectric loss factor. A lossless harmonic solve at an
   undamped resonance is refused. Straight-sided tetrahedra only; NumPy and SciPy only, with no derivatives.
 - The direct solve's fill grows quickly in 3D. The P2 manufactured case at `n = 12` (48,668
-  unknowns) takes about 35 s and about 1 GB in SuperLU on one thread. There is no iterative path.
+  unknowns) and its half-size mesh take 17 s and 2.1 GB for the whole test on one thread (70 s before the
+  nested-dissection order). There is no iterative path.
 - An electrode is an equipotential set of mesh degrees of freedom; it has no thickness or
   stiffness of its own.
