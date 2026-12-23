@@ -8,6 +8,7 @@
 // The page's Korean: each sentence here carries its own (data-cad-ko); short words are taught to the language switch.
 import {shown,sig,STRINGS as SHELL} from './workspace-physics2d.mjs';
 import {addWords} from './workspace-cad-ko.mjs';
+import {writtenNumber} from './workspace-number.mjs';
 
 export const TYPE='em.electrostatic_actuation2d';
 export const DEFAULT_TRAVEL=0.6,VACUUM='physmat:vacuum',GAP_MATERIAL='gap_dielectric';
@@ -119,7 +120,7 @@ export function quantity(raw,units,what,{positive=false}={}){
  if(!unit)fail(`Give ${what} a unit (${names.join(', ')}).`);
  if(!(unit in units))fail(`${unit} is not a unit of ${what} (${names.join(', ')}).`);
  if(positive&&!(Number(m[1])>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be above 0.`);
- return `${m[1]} ${unit}`;
+ return `${writtenNumber(m[1])} ${unit}`;
 }
 export function number(raw,what,{whole=false}={}){
  const m=QNUM.exec(String(raw??'').trim());

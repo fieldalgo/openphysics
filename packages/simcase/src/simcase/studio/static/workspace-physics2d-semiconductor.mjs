@@ -10,6 +10,7 @@
 //    difference; a contact's type and boundary are read-only;
 //  - each material's values that the kind reads, and the element size.
 // The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
+import {writtenNumber} from './workspace-number.mjs';
 
 export const ID='semiconductor2d';
 export const TYPE='semiconductor.steady2d';
@@ -64,7 +65,7 @@ export function quantity(raw,kind,what,{sign='any'}={}){
  if(!(u in units))fail(`${u} is not a unit of ${what} (${Object.keys(units).join(', ')}).`);
  if(sign==='positive'&&!(v>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be above 0.`);
  if(sign==='nonnegative'&&!(v>=0))fail(`${what[0].toUpperCase()+what.slice(1)} must be 0 or above.`);
- return {text:`${m[1]} ${u}`,si:v*units[u],value:v,unit:u};
+ return {text:`${writtenNumber(m[1])} ${u}`,si:v*units[u],value:v,unit:u};
 }
 const sig=(v,n=6)=>Number(Number(v).toPrecision(n));
 /** A concentration in the other unit: "1e16 1/cm^3" → "1e+22 m⁻³" (shown beside the row, never written). */

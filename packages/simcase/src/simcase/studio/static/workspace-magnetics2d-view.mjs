@@ -144,7 +144,7 @@ export function createMagnetics2dView(ctx){
   let html=toolbar();
   if(running&&running.opened!==opened)html+=`<p class="note" role="status" data-mag-left-run>${esc(W.run_left)}</p>`;
   if(record){
-   if(canonicalJson(record.document)!==canonicalJson(doc))html+=`<p class="note" role="status" data-mag-stale>${esc(words('stale',{n:viewed+1}))}</p>`;
+   if(canonicalJson(record.document)!==canonicalJson(doc))html+=`<p class="note" role="status" data-mag-stale>${esc(words('stale',{n:numbers[viewed]}))}</p>`;
    if(failed)html+=earlierRunHtml(numbers[viewed]);
    html+=warningsHtml(record.warnings);
    const menu=menuOf(record);if(instant===null||!record.kept.includes(instant))instant=record.kept.at(-1);

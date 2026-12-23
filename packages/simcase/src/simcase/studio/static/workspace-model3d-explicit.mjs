@@ -17,6 +17,7 @@
 // contact the contact force magnitude) at its kept instants, the last at the top level. The slider runs over the
 // output times; an instant the record does not keep comes from a run the server holds (surface?time=k).
 // The words of this module are in STRINGS (English and Korean, the same keys).
+import {writtenNumber} from './workspace-number.mjs';
 import {lineGraph} from './workspace-model3d-time.mjs';
 import {parseTime,showTime,displayUnit} from './workspace-model3d-transient.mjs';
 
@@ -130,7 +131,7 @@ function quantity(raw,what,{unit=true,positive=false,nonnegative=false}={}){
  if(nonnegative&&!(v>=0))fail(`${what[0].toUpperCase()+what.slice(1)} must not be negative.`);
  if(!unit){if(m[2]!==undefined)fail(`${what[0].toUpperCase()+what.slice(1)} has no unit.`);return v;}
  if(m[2]===undefined)fail(`Give ${what} a unit.`);
- return `${m[1]} ${m[2].trim()}`;
+ return `${writtenNumber(m[1])} ${m[2].trim()}`;
 }
 const vector=(raw,what)=>{
  const parts=Array.isArray(raw)?raw:String(raw??'').split(',');

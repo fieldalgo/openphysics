@@ -5,6 +5,7 @@
 // values only (shapes are edited in the document) and refuse in named words before the document changes; what a kind
 // allows beyond a number and its unit is said by the check, at the row its path names.
 // The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
+import {writtenNumber} from './workspace-number.mjs';
 
 export const TOPOLOGY='mechanics.topology2d',ELASTIC='mechanics.homogenization2d',HEAT='thermal.homogenization2d';
 
@@ -54,7 +55,7 @@ export function quantity(raw,units,what,{positive=false}={}){
  if(!unit)fail(`Give ${what} a unit (${names.join(', ')}).`);
  if(!(unit in units))fail(`${unit} is not a unit of ${what} (${names.join(', ')}).`);
  if(positive&&!(Number(m[1])>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be above 0.`);
- return `${m[1]} ${unit}`;
+ return `${writtenNumber(m[1])} ${unit}`;
 }
 /** A plain number without a unit (whole: an integer). */
 export function number(raw,what,{whole=false}={}){
