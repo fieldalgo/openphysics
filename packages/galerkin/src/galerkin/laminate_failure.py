@@ -34,10 +34,11 @@ from .core.checks import contains_live
 from . import _laminate_common
 from ._public import ResultSurface, refuse_text
 from .laminated_plate import IsotropicPly, LaminatedPlateResult, OrthotropicPly
-from .shell import ShellResult
+from .shell import FacetLaminates, ShellResult
 
 __all__ = ["CRITERIA", "PlyStrength", "PlyStresses", "laminate_ply_stresses", "recover_ply_stresses", "PlyFailure",
-           "ply_failure", "DiscountStep", "ProgressiveFailure", "progressive_failure"]
+           "ply_failure", "DiscountStep", "ProgressiveFailure", "progressive_failure", "ShellDiscountStep",
+           "ProgressiveShellFailure", "solve_progressive_shell"]
 
 _STRENGTHS = ("longitudinal_tensile_strength", "longitudinal_compressive_strength", "transverse_tensile_strength",
               "transverse_compressive_strength", "in_plane_shear_strength")
@@ -163,15 +164,20 @@ def _reference(layers, n, m, dt, dg):
 
 
 def _stresses(layers, n, m, dt, dg):
-    h = float(sum(float(p.thickness) for p in layers))
     try:
         shape = np.broadcast_shapes(n.shape[:-1], m.shape[:-1], dt.shape, dg.shape)
     except ValueError:
         raise ValueError("the resultants and temperatures must have matching section shapes") from None
     n, m = np.broadcast_to(n, (*shape, 3)), np.broadcast_to(m, (*shape, 3))
-    dt, dg = np.broadcast_to(dt, shape)[..., None], np.broadcast_to(dg, shape)[..., None]
-    mech = _reference(layers, n, m, np.zeros(()), np.zeros(()))
-    ther = _reference(layers, np.zeros(3), np.zeros(3), dt[..., 0], dg[..., 0])
+    dt, dg = np.broadcast_to(dt, shape), np.broadcast_to(dg, shape)
+    return _points(layers, _reference(layers, n, m, np.zeros(()), np.zeros(())),
+                   _reference(layers, np.zeros(3), np.zeros(3), dt, dg), dt, dg)
+
+
+def _points(layers, mech, ther, dt, dg):
+    """Ply stresses from the (strain, curvature) of the mechanical and the thermal part and the temperatures."""
+    shape, dt, dg = dt.shape, dt[..., None], dg[..., None]
+    h = float(sum(float(p.thickness) for p in layers))
     edges = -0.5 * h + np.concatenate([[0.0], np.cumsum([float(p.thickness) for p in layers])])
     position = np.stack([edges[:-1], 0.5 * (edges[:-1] + edges[1:]), edges[1:]], axis=1)
     mechanical, thermal = (np.empty((*shape, len(layers), 3, 3)) for _ in range(2))
@@ -548,6 +554,48 @@ def _compliance(layers, load):
     return float(v[:3] @ x[:3] - v[3:] @ x[3:])
 
 
+def _rules(layers, strengths, criterion, matrix_stiffness_retention, fiber_stiffness_retention, discount):
+    """The checked plies, strengths and (matrix, fibre) retentions of a discount path."""
+    layers = _layers(layers)
+    strengths = _strengths(strengths, len(layers))
+    for k in strengths:
+        _checked(criterion, k)
+    if discount not in ("mode", "ply"):
+        raise ValueError('discount must be "mode" or "ply"')
+    fiber = _retention("fiber_stiffness_retention", fiber_stiffness_retention)
+    if discount == "ply" and matrix_stiffness_retention is not None:
+        raise ValueError('matrix_stiffness_retention has no effect with discount="ply"; leave it out')
+    matrix = 1.0 if discount == "ply" else _retention("matrix_stiffness_retention", matrix_stiffness_retention)
+    return layers, strengths, matrix, fiber
+
+
+def _reduced(layers, matrix_failed, ended, matrix, fiber):
+    return tuple(_discounted(p, matrix if a else 1.0, fiber if b else 1.0) if a or b else p
+                 for p, a, b in zip(layers, matrix_failed, ended))
+
+
+def _open_families(criterion, strengths, s, matrix_failed, ended):
+    """Reserve factor and mode index (..., plies, 2) of each ply's matrix and fibre family, inf where it has failed.
+
+    ``matrix_failed`` and ``ended`` (plies,) hold for all the sections of ``s``."""
+    shape = (*s.stress.shape[:-3], len(strengths), 2)
+    factor, number = np.full(shape, np.inf), np.zeros(shape, dtype=int)
+    for i, k in enumerate(strengths):
+        named = _surfaces(criterion, k)[0][0] is not None
+        for family in range(2):
+            if ended[i] or (family == 0 and matrix_failed[i]):
+                continue
+            if not named and family == 1 and not matrix_failed[i]:
+                continue                                           # one surface: family 0 stands for both
+            check = (family == 0, family == 1) if named or matrix_failed[i] else (True, True)
+            _, r, mode = _evaluate(criterion, k, s.thermal_stress[..., i, :, :], s.mechanical_stress[..., i, :, :],
+                                   check)
+            j = np.argmin(r, axis=-1)[..., None]
+            factor[..., i, family] = np.take_along_axis(r, j, -1)[..., 0]
+            number[..., i, family] = np.take_along_axis(mode, j, -1)[..., 0]
+    return factor, number
+
+
 def progressive_failure(layers, strengths, *, criterion, matrix_stiffness_retention=None,
                         fiber_stiffness_retention=None, discount="mode", membrane_force_per_width=None,
                         moment_per_width=None, temperature_change=None, temperature_gradient=None
@@ -560,16 +608,8 @@ def progressive_failure(layers, strengths, *, criterion, matrix_stiffness_retent
 
     The method does not predict the higher transverse strength of thin constrained plies, gradual stiffness
     loss, delamination, non-linear shear or the path after the ultimate load; see the documentation."""
-    layers = _layers(layers)
-    strengths = _strengths(strengths, len(layers))
-    for k in strengths:
-        _checked(criterion, k)
-    if discount not in ("mode", "ply"):
-        raise ValueError('discount must be "mode" or "ply"')
-    fiber = _retention("fiber_stiffness_retention", fiber_stiffness_retention)
-    if discount == "ply" and matrix_stiffness_retention is not None:
-        raise ValueError('matrix_stiffness_retention has no effect with discount="ply"; leave it out')
-    matrix = 1.0 if discount == "ply" else _retention("matrix_stiffness_retention", matrix_stiffness_retention)
+    layers, strengths, matrix, fiber = _rules(layers, strengths, criterion, matrix_stiffness_retention,
+                                              fiber_stiffness_retention, discount)
     n, m = _resultant("membrane_force_per_width", membrane_force_per_width), \
         _resultant("moment_per_width", moment_per_width)
     dt, dg = _temperature("temperature_change", temperature_change), \
@@ -582,26 +622,11 @@ def progressive_failure(layers, strengths, *, criterion, matrix_stiffness_retent
     matrix_failed, ended = np.zeros(len(layers), dtype=bool), np.zeros(len(layers), dtype=bool)
     intact = _compliance(layers, load)
 
-    def reduced(mr, fr):
-        return tuple(_discounted(p, mr if a else 1.0, fr if b else 1.0) if a or b else p
-                     for p, a, b in zip(layers, matrix_failed, ended))
-
     steps, level, end = [], 0.0, "all_plies"
     while not np.all(ended):
-        present = reduced(matrix, fiber)
+        present = _reduced(layers, matrix_failed, ended, matrix, fiber)
         s = _stresses(present, n, m, dt, dg)
-        factor, number = np.full((len(layers), 2), np.inf), np.zeros((len(layers), 2), dtype=int)
-        for i, k in enumerate(strengths):
-            for family in range(2):
-                if ended[i] or (family == 0 and matrix_failed[i]):
-                    continue
-                named = _surfaces(criterion, k)[0][0] is not None
-                if not named and family == 1 and not matrix_failed[i]:
-                    continue                                       # one surface: family 0 stands for both
-                check = (family == 0, family == 1) if named or matrix_failed[i] else (True, True)
-                _, r, mode = _evaluate(criterion, k, s.thermal_stress[i], s.mechanical_stress[i], check)
-                j = int(np.argmin(r))
-                factor[i, family], number[i, family] = r[j], mode[j]
+        factor, number = _open_families(criterion, strengths, s, matrix_failed, ended)
         lowest = float(factor.min())
         if not np.isfinite(lowest):
             end = "no_failure"
@@ -618,10 +643,126 @@ def progressive_failure(layers, strengths, *, criterion, matrix_stiffness_retent
         e, c = _reference(present, level * n, level * m, dt, dg)
         half = np.array([1.0, 1.0, 0.5])
         steps.append(DiscountStep(level, lowest, tuple(failures), e * half, c * half))
-        if not np.all(ended) and not _compliance(reduced(_COLLAPSE_STIFFNESS, _COLLAPSE_STIFFNESS), load) \
-                <= _COLLAPSE_RATIO * intact:
+        bare = _reduced(layers, matrix_failed, ended, _COLLAPSE_STIFFNESS, _COLLAPSE_STIFFNESS)
+        if not np.all(ended) and not _compliance(bare, load) <= _COLLAPSE_RATIO * intact:
             end = "collapse"
             break
     if not steps:
         return ProgressiveFailure((), np.inf, np.inf, end)
     return ProgressiveFailure(tuple(steps), steps[0].load_factor, level, end)
+
+
+@dataclass(frozen=True)
+class ShellDiscountStep(ResultSurface):
+    """One step of a shell's discount path: at ``load_factor`` the plies ``failed_ply`` of the triangles
+    ``failed_facet`` fail in the modes ``mode`` (equal lengths). ``mechanical_reserve_factor`` is the lowest load
+    factor at which the shell, as it then was, reaches a failure. ``maximum_displacement`` (m), ``applied_force``
+    and ``reaction_force`` (3,) (N, totals) belong to ``load_factor`` before the step's discount."""
+    UNITS = MappingProxyType({"load_factor": "1", "mechanical_reserve_factor": "1", "maximum_displacement": "m",
+                              "applied_force": "N", "reaction_force": "N"})
+    BASIS = "3d"
+
+    load_factor: float
+    mechanical_reserve_factor: float
+    failed_facet: np.ndarray
+    failed_ply: np.ndarray
+    mode: np.ndarray
+    maximum_displacement: float
+    applied_force: np.ndarray
+    reaction_force: np.ndarray
+
+
+@dataclass(frozen=True)
+class ProgressiveShellFailure(ResultSurface):
+    """The discount path of a shell: ``steps`` (ShellDiscountStep), the first-ply and ultimate load factors (on the
+    loads and prescribed values; temperatures are held), ``end`` ("collapse", "all_plies", "no_failure" or
+    "step_limit"; with the last, the ultimate load was not reached) and the flags ``matrix_failed`` and
+    ``fiber_failed`` (triangles, plies) at the end."""
+    UNITS = MappingProxyType({"first_ply_load_factor": "1", "ultimate_load_factor": "1"})
+    BASIS = "3d"
+
+    steps: tuple
+    first_ply_load_factor: float
+    ultimate_load_factor: float
+    end: str
+    matrix_failed: np.ndarray
+    fiber_failed: np.ndarray
+
+
+def solve_progressive_shell(mesh, *, layers, strengths, criterion, material_axis, matrix_stiffness_retention=None,
+                            fiber_stiffness_retention=None, discount="mode", load_factor_window=0.0, step_limit=1000,
+                            shear_correction_factor=5.0 / 6.0, gauge_pressure=None, traction=None, force=None,
+                            temperature_change=None, temperature_gradient=None, held=None, prescribed=None,
+                            held_vertices=None) -> ProgressiveShellFailure:
+    """Failure of a laminated shell by ply discount in each triangle, its loads growing in proportion.
+
+    Loads, supports and temperatures as in galerkin.shell.solve_laminated_shell; the discount as in
+    ``progressive_failure``, per triangle and ply, with the stresses at the centroid. Every step solves the shell
+    again. ``load_factor_window`` w lets all plies within a fraction w above the step's load factor fail together:
+    fewer solves, failures up to w early. Either loads or nonzero prescribed values, not both.
+
+    Ply discount has no length scale: where failure localises, the path depends on the mesh and need not converge.
+    See the documentation for what else the method cannot predict."""
+    layers, strengths, matrix, fiber = _rules(layers, strengths, criterion, matrix_stiffness_retention,
+                                              fiber_stiffness_retention, discount)
+    _plain("load_factor_window", load_factor_window)
+    window = float(load_factor_window)
+    if not 0.0 <= window < 1.0:
+        raise ValueError("load_factor_window must lie in [0, 1)")
+    if isinstance(step_limit, bool) or not isinstance(step_limit, (int, np.integer)) or step_limit < 1:
+        raise ValueError("step_limit must be a positive integer")
+    shell = FacetLaminates(mesh, material_axis=material_axis, shear_correction_factor=shear_correction_factor,
+                           gauge_pressure=gauge_pressure, traction=traction, force=force,
+                           temperature_change=temperature_change, temperature_gradient=temperature_gradient,
+                           held=held, prescribed=prescribed, held_vertices=held_vertices,
+                           caller="solve_progressive_shell")
+    dt, dg = shell.centroid
+    count = (len(dt), len(layers))
+    matrix_failed, ended = np.zeros(count, dtype=bool), np.zeros(count, dtype=bool)
+
+    def solve(mr, fr, slot="present"):
+        flags, state = np.unique(np.concatenate([matrix_failed, ended], axis=1), axis=0, return_inverse=True)
+        flags, state = flags.reshape(len(flags), 2, -1), state.reshape(-1)
+        stacks = [_reduced(layers, f[0], f[1], mr, fr) for f in flags]
+        return flags, state, stacks, shell.solve(stacks, state, slot)
+
+    flags, state, stacks, now = solve(matrix, fiber)
+    if not np.any(now["applied"]) and not now["prescribed"]:
+        raise ValueError("solve_progressive_shell needs a load or a nonzero prescribed value to scale")
+    if np.any(now["applied"]) and any(np.any(np.asarray(f(shell.geo.p2_points()))) for pair in
+                                      (prescribed or {}).values() for f in pair):
+        raise ValueError("solve_progressive_shell scales either loads or nonzero prescribed values, not both")
+    intact, steps, level, end = now["energy"], [], 0.0, "all_plies"
+    while not np.all(ended):
+        factor, number = np.empty((*count, 2)), np.empty((*count, 2), dtype=int)
+        for i, stack in enumerate(stacks):
+            at = np.flatnonzero(state == i)
+            s = _points(stack, [v[at] for v in now["mechanical"]], [v[at] for v in now["thermal"]], dt[at], dg[at])
+            factor[at], number[at] = _open_families(criterion, strengths, s, *flags[i])
+        lowest = float(factor.min())
+        if not np.isfinite(lowest):
+            end = "no_failure"
+            break
+        if len(steps) == step_limit:
+            end = "step_limit"
+            break
+        level = max(level, lowest)
+        reach = lowest * (1.0 + TIE_TOLERANCE) if window == 0.0 else level * (1.0 + window)
+        facet, ply, family = np.nonzero(factor <= reach)
+        kind = number[facet, ply, family]
+        whole = (kind < 2) | (discount == "ply")
+        ended[facet[whole], ply[whole]] = True
+        matrix_failed[facet[~whole], ply[~whole]] = True
+        moved = level * now["displacement"][0] + now["displacement"][1]
+        steps.append(ShellDiscountStep(
+            level, lowest, facet, ply, np.array(_MODES[criterion])[kind], float(np.linalg.norm(moved, axis=1).max()),
+            level * now["applied"].sum(0), level * now["reaction"][0] + now["reaction"][1]))
+        if np.all(ended):
+            break
+        bare = solve(_COLLAPSE_STIFFNESS, _COLLAPSE_STIFFNESS, "bare")[-1]["energy"]
+        if not (intact <= _COLLAPSE_RATIO * bare if now["prescribed"] else bare <= _COLLAPSE_RATIO * intact):
+            end = "collapse"
+            break
+        flags, state, stacks, now = solve(matrix, fiber)
+    first = steps[0].load_factor if steps else np.inf
+    return ProgressiveShellFailure(tuple(steps), first, level if steps else np.inf, end, matrix_failed, ended)

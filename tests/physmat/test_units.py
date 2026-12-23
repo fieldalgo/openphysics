@@ -1447,7 +1447,7 @@ LAMINATE_FAILURE_MENUS = {
         "longitudinal_tensile_strength", "longitudinal_compressive_strength", "transverse_tensile_strength",
         "transverse_compressive_strength", "in_plane_shear_strength", "transverse_shear_strength")},
     "tsai_wu_interaction": ("1",), "shear_inclination_tension": ("1",), "shear_inclination_compression": ("1",),
-    "matrix_stiffness_retention": ("1",), "fiber_stiffness_retention": ("1",)}
+    "matrix_stiffness_retention": ("1",), "fiber_stiffness_retention": ("1",), "load_factor_window": ("1",)}
 LAMINATE_FAILURE_OUTPUT_ONLY = {"failure_index": "1", "mechanical_reserve_factor": "1",
                                 "first_ply_load_factor": "1", "ultimate_load_factor": "1"}
 FRACTURE_ANGLE_MENUS = {"fracture_angle": ("deg", "rad")}
@@ -2367,7 +2367,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("api",), name
     for name in ("membrane_force_per_width", "moment_per_width"):
         assert units.quantity(name).places == ("api", "result"), name
-    assert len(units._ENTRIES) == 682 and len(names) == 874
+    # galerkin.laminate_failure.solve_progressive_shell adds load_factor_window (api): 675 and 867 until then.
+    assert len(units._ENTRIES) == 683 and len(names) == 875
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

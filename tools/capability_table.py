@@ -273,7 +273,7 @@ ROWS: tuple[Row, ...] = (
         S + "mechanics_shell.md#validation"),
     Row("structures", "Failure of composite laminates: ply stresses, criteria, ply discount",
         "복합재 적층판의 파손: 층 응력, 파손 기준, 층 강성 저감", ("laminate_failure",), (),
-        "post-processing", "—", "—", G + "laminate_failure.md#validation"),
+        "laminate section, 3D shell", "steady", "nonlinear (ply discount)", G + "laminate_failure.md#validation"),
     Row("structures", "Frames and trusses: forces, modes and buckling", "골조와 트러스: 부재력, 모드, 좌굴", ("frame3d",),
         ("mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"),
         "3D beams", "steady, modal", "linear", S + "frame3d.md#validation"),
