@@ -5,7 +5,13 @@
 // writes one JSON answer on stdout. Actions:
 //   tables   {record, instant?, range?} -> the boundary table, balance line, value rows, warnings, the slider's words,
 //                                         the kept note, the I–V history and each field's colour model (N3, S5–S8)
+//                                         and the warnings that belong to the instant (here)
+//   every    {record}                    -> the tables of every instant in one answer
 //   strings                              -> the shell's and the adapter's words
+//   refused  {doc, error}                -> a run refused by the stubbed server: the selection, the refusal shown, the
+//                                         tree rows, the status and the records kept
+//   late_refusal {doc, row, values, path, detail?, code?} -> a refusal that arrives after an edit of the document
+//   late_open {doc, other, error}        -> a refusal that arrives after another document was opened
 //   confirm  {doc, estimate, confirm?}   -> S9 on a stubbed server: whether Run asked first, and how many runs started
 //   check    {record}                    -> {ok} or {error}: the shell's record check
 //   edit     {doc, ops}                  -> {doc} or {error}
@@ -31,11 +37,18 @@ const SETTERS={setRow:C.setRow,setStudyTimes:C.setStudyTimes,setType:C.setType};
 const at=()=>request.instant===undefined?request.record:P.atInstant(request.record,request.instant);
 let answer;
 const a=request.action;
-if(a==='tables'){
+const tables=r=>({boundary:P.boundaryTable(r),balance:P.balanceText(r),values:P.valueRows(r),here:P.warningsAt(r)});
+if(a==='every'){
+ // every instant's tables in one answer ({record}): [{boundary, balance, values, here, absent, note}] (one for a
+ // record without time)
+ const n=P.instantsOf(request.record);
+ answer=(n?Array.from({length:n},(_,k)=>P.atInstant(request.record,k)):[request.record]).map(r=>{const m=P.fieldModel(r,r.default_field);
+  return {...tables(r),absent:!!m.absent,note:m.absentNote??null};});
+}else if(a==='tables'){
  const r=at();
  answer={kept:P.keptText(request.record),instants:P.instantsOf(request.record),
   point:request.instant===undefined?null:P.instantText(request.record,request.instant),history:P.historyOf(r),
-  boundary:P.boundaryTable(r),balance:P.balanceText(r),values:P.valueRows(r),warnings:P.warningsOf(r),
+  boundary:P.boundaryTable(r),balance:P.balanceText(r),values:P.valueRows(r),warnings:P.warningsOf(r),here:P.warningsAt(r),
   bars:r.fields.map(f=>{const m=P.fieldModel(r,f.name,request.range?{range:request.range}:{});
    return {name:f.name,min:m.min,max:m.max,flat:m.flat,log:!!m.log,floor:m.floor??null,logNote:m.logNote??null,maskNote:m.maskNote??null,rangeNote:m.rangeNote??null};})};
 }else if(a==='strings'){
@@ -63,11 +76,26 @@ if(a==='tables'){
  const first=view.run();await tick();await tick();
  view.edit(d=>C.setRow(d,request.row,request.values));await tick();
  const before=view.selection();
- release({run:'p2d-1',status:'failed',error:{detail:'refused for the earlier text.',code:'E-SOLVE-STOPPED',path:request.path}});await first;
+ release({run:'p2d-1',status:'failed',error:{detail:request.detail??'refused for the earlier text.',code:request.code??'E-SOLVE-STOPPED',path:request.path}});await first;
  const after={refusal:view.refusal(),selectionKept:view.selection()===before,status:view.status(),
   rows:C.treeRows(view.document(),view.refusal())};
  await view.run();
  answer={...after,ran:ran.length,second:ran[1]??null,records:view.records().length};
+}else if(a==='refused'||a==='late_open'){
+ // a run the server refuses ({doc, error}); late_open: the refusal arrives after another document ({other}) opened
+ let release;const late=new Promise(r=>{release=r;});const ran=[];
+ const ctx={ui:{page:''},render(){},notice(){},$:()=>null,
+  async request(url,body){if(url==='/api/physics2d/check')return {ok:true,adapter:C.ID};
+   if(url==='/api/physics2d/run'){ran.push(body.doc);return {run:`p2d-${ran.length}`};}return {};},
+  async get(url){return a==='late_open'?late:{run:'p2d-1',status:'failed',error:request.error};}};
+ const tick=()=>new Promise(r=>setTimeout(r,0));
+ const view=V.createPhysics2dView(ctx);view.open(request.doc);await tick();
+ const first=view.run();await tick();await tick();
+ let before=null;
+ if(a==='late_open'){view.open(request.other);await tick();before=view.selection();release({run:'p2d-1',status:'failed',error:request.error});}
+ await first;
+ answer={selection:view.selection(),refusal:view.refusal(),status:view.status(),records:view.records().length,
+  rows:C.treeRows(view.document(),view.refusal()),document:view.document().name??null,...(before===null?{}:{selectionKept:view.selection()===before})};
 }else if(a==='check'){
  try{P.checkRecord(request.record);answer={ok:true};}catch(e){answer={error:e.message};}
 }else if(a==='edit'){
