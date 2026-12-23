@@ -1185,9 +1185,13 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   the user has not decided it.
 - **Memory and time.** The models of version 12 section 8, fitted separately for order 2 by its rule (the
   largest excess over the base per 1000 tetrahedra, over runs above 5000) from 33 measured order 2 runs
-  (`tests/simcase/data/cad_memory_calibration_p2.json`). Memory is the larger of the base plus 20.522 MB per
-  1000 tetrahedra for the structure (20.759 MB for a `thermo_structural` study's own heat solve) and, where a
-  factorization fits the limit, its model of section 15.4. Time is 4.925 s per 1000 tetrahedra for the
+  (`tests/simcase/data/cad_memory_calibration_p2.json`). Memory is the larger of the order 2 base, 190 MB, plus
+  20.522 MB per 1000 tetrahedra for the structure (20.759 MB for a `thermo_structural` study's own heat solve)
+  and the factorization's model of section 15.4 on that base, at most the limit. The base: a multi-body chip
+  package of 1,531 tetrahedra peaked at 199.7 MB, 168 MB above its slope, plus the 22 MB CI's runner measures
+  above the calibration's processor, rounded up to 5 MB. Every run of the calibration and of
+  `tests/simcase/data/cad_memory_route_p2.json` (public parts and the package, straight and curved) is then at
+  most 0.90 of its estimate. Time is 4.925 s per 1000 tetrahedra for the
   structure and 0.665 s for the own heat solve. The order 1 coefficients are unchanged. The memory limit and its refusals are version 12's.
 - **A system that is not solved.** Where the iteration is not accepted and a factorization would not fit the
   memory limit (section 15.4), the run is refused with `CAD_STRUCTURE` `reason` `unsolved`, `params`
