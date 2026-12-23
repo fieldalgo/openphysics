@@ -28,7 +28,7 @@ import time
 
 import numpy as np
 
-from . import mechanics3d as m3, thermal3d as t3, thermal3d_natural
+from . import mechanics3d as m3, plastic_models, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -37,6 +37,8 @@ PLASTIC = "mechanics.plasticity3d"
 RESULT_FORMAT_PLASTIC = "mechanics.plasticity3d-result-v1"
 FIELD_LAYOUT_PLASTIC = "plasticity3d-p1-node-tet-regions-v1"
 FIELD_LAYOUT_PLASTIC_P2 = "plasticity3d-p2-node-tet-regions-v1"
+#: a document with another model than J2, or with load_cases
+RESULT_FORMAT_PLASTIC_MODELS = "mechanics.plasticity3d-models-result-v1"
 HYPER = "mechanics.hyperelasticity3d"
 RESULT_FORMAT_HYPER = "mechanics.hyperelasticity3d-result-v1"
 FIELD_LAYOUT_HYPER = "hyperelasticity3d-p1-node-tet-regions-v1"
@@ -97,6 +99,24 @@ PLASTIC_FIELDS = {
     "applied_force": ("applied_force", "nodes", None, ["x", "y", "z"]),
     "prescribed_node_ids": (None, "prescribed_dofs", None, None),
     "prescribed_components": (None, "prescribed_dofs", None, None),
+}
+
+
+#: what a ``PlasticModel3DRunResult`` saves: the arrays above, and
+PLASTIC_MODEL_FIELDS = {
+    **PLASTIC_FIELDS,
+    "cohesion": ("cohesion", "tetrahedra", None, None),
+    "apex_points": (None, "tetrahedra", None, None),
+}
+#: the Chaboche model keeps every back stress
+BACK_STRESSES = {"back_stress": ("back_stress", "tetrahedra_back_stresses", None, [f"back_stress_{c}" for c in _T])}
+#: and, along load cases, on the steps of the path instead of one load factor
+PLASTIC_CASE_FIELDS = {
+    **{key: (*spec[:2], "load_step" if spec[2] == "load_factor" else spec[2], spec[3])
+       for key, spec in PLASTIC_MODEL_FIELDS.items()},
+    "load_step": (None, "load_steps", None, None),
+    "load_factor": ("load_factor", "load_steps_load_cases", "load_step", None),
+    "applied_force": ("applied_force", "load_cases_nodes", None, ["x", "y", "z"]),
 }
 
 
@@ -208,9 +228,10 @@ def _rows(kind, extra, refused_extra=()):
 def _slots_plastic():
     def extra(p, q, obj, refused):
         return [obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
-                q("load_factors", "load_path_factor", ("SL", "TA"), required=True),
-                {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS)}]
-    keys = PLASTIC_KEYS + HARDENING_KEYS
+                q("load_factors", "load_path_factor", ("SL", "TA")),
+                {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS)},
+                *plastic_models.slots(p, q, obj)]
+    keys = PLASTIC_KEYS + HARDENING_KEYS + ("back_stresses",) + plastic_models.MATERIAL_KEYS
     return _rows(PLASTIC, extra, {key: f"{PLASTIC} takes it from materials.<m>" for key in keys}
                  | {"curved_faces": f"{PLASTIC} solves on the straight-sided mesh; curved faces are not taken"})
 
@@ -276,7 +297,7 @@ def _overrides(reads):
 
 def _slots():
     return tuple(_slots_plastic() + _slots_hyper() + _slots_contact() + _slots_finite()
-                 + _overrides({PLASTIC: list(PLASTIC_KEYS + HARDENING_KEYS), HYPER: list(ELASTIC_KEYS),
+                 + _overrides({PLASTIC: list(PLASTIC_KEYS + HARDENING_KEYS + ("back_stresses",) + plastic_models.MATERIAL_KEYS), HYPER: list(ELASTIC_KEYS),
                                CONTACT: list(ELASTIC_KEYS), FINITE: list(FINITE_KEYS)}))
 
 
@@ -298,8 +319,31 @@ def _refuse_03(tree):
 
 # ----------------------------------------------------------------------------- validation
 
-def _validate_common(doc, kind, material_keys, boundary_keys):
-    """The checks every type of this kind makes before meshing; returns ``(name, entry, path, plan, comp)``."""
+def _check_boundaries(p, path, plan, comp, boundary_keys) -> None:
+    """The rules of the boundary names and vectors of one entry's supports and loads."""
+    for boundary in p.get("prescribed_displacement") or {}:
+        where = f"{path}.prescribed_displacement.{boundary}"
+        if not p["prescribed_displacement"][boundary]:
+            _refuse(f"{where}: give at least one of x, y and z", where, "E-KEY-MISSING")
+        if boundary in (p.get("supports") or {}):
+            _refuse(f"{where}: {boundary!r} also has a support; give that boundary one entry", where)
+    for key, need in boundary_keys:
+        for boundary in p.get(key) or {}:
+            m3._check_name(plan, comp, boundary, f"{path}.{key}.{boundary}", need)
+    traction = p.get("traction") or {}
+    for boundary, vector in traction.items():
+        m3._vector3(vector, f"{path}.traction.{boundary}", "traction")
+    for boundary in p.get("gauge_pressure") or {}:
+        if boundary in traction:
+            _refuse(f"{path}.gauge_pressure.{boundary}: {boundary!r} also has a traction; give that boundary one "
+                    "entry", f"{path}.gauge_pressure.{boundary}")
+    if p.get("body_force_density") is not None:
+        m3._vector3(p["body_force_density"], f"{path}.body_force_density", "body_force_density")
+
+
+def _validate_common(doc, kind, material_keys, boundary_keys, entry=None):
+    """The checks every type of this kind makes before meshing; returns ``(name, entry, path, plan, comp)``. ``entry``:
+    what to read the boundary names from instead of the document's physics entry."""
     if doc.si is None:
         _refuse(f"{kind} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
     doc.sole_physics()
@@ -307,6 +351,7 @@ def _validate_common(doc, kind, material_keys, boundary_keys):
     if not isinstance(name, str) or not name.isidentifier():
         _refuse("physics: name must be an identifier", f"physics.{name}")
     path = f"physics.{name}"
+    p = p if entry is None else entry
     mesh = doc.si.get("mesh") or {}
     if "element_size" not in mesh:
         _refuse(f'mesh.element_size: required by {kind} (for example "0.5 mm")', "mesh.element_size",
@@ -327,24 +372,8 @@ def _validate_common(doc, kind, material_keys, boundary_keys):
     if not p.get("supports") and not p.get("prescribed_displacement"):
         _refuse(f"{path}.supports: give at least one support or prescribed_displacement, such as "
                 "{\"z0\": \"fixed\"}", f"{path}.supports", "E-KEY-MISSING")
-    for boundary in p.get("prescribed_displacement") or {}:
-        where = f"{path}.prescribed_displacement.{boundary}"
-        if not p["prescribed_displacement"][boundary]:
-            _refuse(f"{where}: give at least one of x, y and z", where, "E-KEY-MISSING")
-        if boundary in (p.get("supports") or {}):
-            _refuse(f"{where}: {boundary!r} also has a support; give that boundary one entry", where)
-    for key, need in boundary_keys:
-        for boundary in p.get(key) or {}:
-            m3._check_name(plan, comp, boundary, f"{path}.{key}.{boundary}", need)
-    traction = p.get("traction") or {}
-    for boundary, vector in traction.items():
-        m3._vector3(vector, f"{path}.traction.{boundary}", "traction")
-    for boundary in p.get("gauge_pressure") or {}:
-        if boundary in traction:
-            _refuse(f"{path}.gauge_pressure.{boundary}: {boundary!r} also has a traction; give that boundary one "
-                    "entry", f"{path}.gauge_pressure.{boundary}")
-    if p.get("body_force_density") is not None:
-        m3._vector3(p["body_force_density"], f"{path}.body_force_density", "body_force_density")
+    if entry is None:
+        _check_boundaries(p, path, plan, comp, boundary_keys)
     named = [k for key, _need in boundary_keys for k in p.get(key) or {}]
     m3.support_notes(doc, plan, comp, named, path)
     if doc.si["study"] != {"type": "single"}:
@@ -355,7 +384,7 @@ def _validate_common(doc, kind, material_keys, boundary_keys):
 
 
 #: the words a missing material property of this kind is named by (the others are mechanics3d's)
-_WORDS = {"yield_stress": "yield stress"}
+_WORDS = {"yield_stress": "yield stress", **plastic_models.WORDS}
 
 _PLASTIC_BOUNDARY_KEYS = (("supports", "A support"), ("prescribed_displacement", "A prescribed displacement"),
                           ("traction", "A load"), ("gauge_pressure", "Pressure"))
@@ -364,21 +393,46 @@ _PLASTIC_BOUNDARY_KEYS = (("supports", "A support"), ("prescribed_displacement",
 def hardening_defaults(doc, mesh=None) -> dict:
     """{material: [the hardening moduli it does not give, taken as 0]} over the used materials, in order."""
     materials = doc.si["materials"]
+    p = next(iter(doc.si["physics"].values()))
+    keys = plastic_models.material_keys(p)[1] if p.get("type") == PLASTIC else HARDENING_KEYS
     used = dict.fromkeys(t3._region_materials(doc, mesh).values()) if mesh is not None else materials
-    return {m: [key for key in HARDENING_KEYS if key not in materials[m]] for m in used
-            if any(key not in materials[m] for key in HARDENING_KEYS)}
+    return {m: [key for key in keys if key not in materials[m]] for m in used
+            if any(key not in materials[m] for key in keys)}
+
+
+def _general_plastic(p) -> bool:
+    """Whether the entry asks for more than one J2 path: another ``model``, or ``load_cases``."""
+    return plastic_models.model(p) != "j2" or p.get("load_cases") is not None
 
 
 def validate_plasticity3d(doc) -> None:
-    name, p, path, plan, _comp = _validate_common(doc, PLASTIC, PLASTIC_KEYS, _PLASTIC_BOUNDARY_KEYS)
-    factors = load_factors(p)
-    where = f"{path}.load_factors"
-    if not factors:
-        _refuse(f"{where}: give at least one load factor", where, "E-DOMAIN")
-    if len(factors) > MAXIMUM_LOAD_FACTORS:
-        _refuse(f"{where}: at most {MAXIMUM_LOAD_FACTORS} load factors", where, "E-DOMAIN")
-    if not all(np.isfinite(factors)):
-        _refuse(f"{where}: every load factor must be finite", where, "E-DOMAIN")
+    p = next(iter(doc.si["physics"].values())) if doc.si is not None and doc.si.get("physics") else {}
+    cases = p.get("load_cases")
+    required, _ = plastic_models.material_keys(p)
+    if cases is None:
+        name, p, path, plan, _comp = _validate_common(doc, PLASTIC, ELASTIC_KEYS + required, _PLASTIC_BOUNDARY_KEYS)
+        where = f"{path}.load_factors"
+        if p.get("load_factors") is None:
+            _refuse(f"{path} needs load_factors", where, "E-KEY-MISSING")
+        factors = load_factors(p)
+        if not factors:
+            _refuse(f"{where}: give at least one load factor", where, "E-DOMAIN")
+        if len(factors) > MAXIMUM_LOAD_FACTORS:
+            _refuse(f"{where}: at most {MAXIMUM_LOAD_FACTORS} load factors", where, "E-DOMAIN")
+        if not all(np.isfinite(factors)):
+            _refuse(f"{where}: every load factor must be finite", where, "E-DOMAIN")
+    else:
+        path = f"physics.{next(iter(doc.si['physics']))}"
+        plastic_models.check_cases(p, path, MAXIMUM_LOAD_FACTORS)
+        *_, plan, _comp = _validate_common(doc, PLASTIC, ELASTIC_KEYS + required, _PLASTIC_BOUNDARY_KEYS,
+                                           plastic_models.common_entry(p))
+        for case in cases:
+            plastic_models.in_case(path, case, lambda: _check_boundaries(
+                plastic_models.case_entry(p, case), path, plan, doc.component, _PLASTIC_BOUNDARY_KEYS))
+    plastic_models.check_material_keys(doc, plan, p)
+    plastic_models.check_model(doc, plan, p, path)
+    if plastic_models.model(p) != "j2":
+        return
     materials = doc.si["materials"]
     for mname in dict.fromkeys(plan.regions.values()):
         spec = materials[mname]
@@ -641,6 +695,34 @@ def _prepare(doc, mesh, built, route, bound_p1, bound_p2, allow_p2=True):
     return fixed, by_key, axes, traction, load_mesh, quadratic
 
 
+def _prepare_plastic(doc, mesh, built, route):
+    """``_prepare`` for ``mechanics.plasticity3d`` and the loads of its cases (None without ``load_cases``; ``fixed`` then
+    holds the supports)."""
+    bounds = (m3.MAXIMUM_FACTORED_UNKNOWNS, m3.MAXIMUM_FACTORED_UNKNOWNS_P2)
+    _name, p = next(iter(doc.si["physics"].items()))
+    if p.get("load_cases") is None:
+        return (*_prepare(doc, mesh, built, route, *bounds), None)
+    quadratic = None
+    if m3.element_order(doc) == 2:
+        from galerkin import QuadraticMesh3D
+        quadratic = QuadraticMesh3D(mesh)
+        m3.check_size(mesh, bounds[1], quadratic=quadratic)
+    else:
+        m3.check_size(mesh, bounds[0])
+    supports, moved, by_key, axes = plastic_models.displacement_inputs(displacement_inputs, doc, mesh, built)
+    held = dict(sorted({**supports, **{pair: 0.0 for case in moved.values() for pair in case}}.items()))
+    m3.check_rigid_motions(doc, mesh, held, route)
+    tractions, load_mesh = plastic_models.load_inputs(doc, mesh, built, axes)
+    if quadratic is not None:
+        supports, moved, by_key, axes = plastic_models.displacement_inputs(displacement_inputs, doc, mesh, built,
+                                                                              quadratic)
+    cases = {}
+    for name, case in p["load_cases"].items():
+        loads = {"prescribed_displacement": moved[name], "traction": tractions[name], "body_force_density": _body_force(case)}
+        cases[name] = {key: load for key, load in loads.items() if load}
+    return supports, by_key, axes, None, load_mesh, quadratic, cases
+
+
 def _solve_mesh(load_mesh, quadratic):
     if quadratic is None:
         return load_mesh
@@ -649,8 +731,13 @@ def _solve_mesh(load_mesh, quadratic):
 
 
 def plasticity_inputs(doc, mesh, fixed):
-    """The keyword arguments of ``galerkin.plasticity3d.solve_j2_plasticity_3d`` besides the mesh and traction."""
+    """The keyword arguments of ``galerkin.plasticity3d.solve_j2_plasticity_3d``, or of the solve of the entry's model,
+    besides the mesh, the traction and the loads of ``load_cases``."""
     _name, p = next(iter(doc.si["physics"].items()))
+    if _general_plastic(p):
+        loads = ({"load_factors": plastic_models.case_factors(p)} if p.get("load_cases") is not None else
+                 {"load_factors": load_factors(p), "body_force_density": _body_force(p)})
+        return {**plastic_models.material_arguments(doc, mesh, p), "prescribed_displacement": fixed, **loads}
     m = material_inputs(doc, mesh, PLASTIC_KEYS, HARDENING_KEYS)
     return {**m, "prescribed_displacement": fixed, "load_factors": load_factors(p),
             "body_force_density": _body_force(p)}
@@ -665,11 +752,16 @@ def hyperelasticity_inputs(doc, mesh, fixed):
 
 def _check_history(doc, nodes, tets, per_node, per_tet, extra=0):
     name, p = next(iter(doc.si["physics"].items()))
-    steps = len(load_factors(p)) if p.get("load_factors") is not None else int(p.get("load_steps") or
-                                                                               DEFAULT_LOAD_STEPS)
+    cases = p.get("load_cases")
+    if cases is not None:
+        steps = len(next(iter(plastic_models.case_factors(p).values())))
+    elif p.get("load_factors") is not None:
+        steps = len(load_factors(p))
+    else:
+        steps = int(p.get("load_steps") or DEFAULT_LOAD_STEPS)
     count = steps * (per_node * nodes + per_tet * tets + extra)
     if count > MAXIMUM_HISTORY_VALUES:
-        key = "load_factors" if p.get("load_factors") is not None else "load_steps"
+        key = "load_cases" if cases is not None else "load_factors" if p.get("load_factors") is not None else "load_steps"
         _refuse(f"physics.{name}.{key}: {steps} load factors × the per-step arrays = {count:,} values; the limit is "
                 f"{MAXIMUM_HISTORY_VALUES:,}. Use fewer load factors or a larger mesh.element_size.",
                 f"physics.{name}.{key}", "E-MESH-COUNT")
@@ -685,19 +777,29 @@ PATH_RESIDUAL_TOLERANCE = 1e-6
 def _check_path(path, solid, key, what):
     """Refuse a returned path whose step keeps a free residual above ``PATH_RESIDUAL_TOLERANCE`` of the force scale
     reached so far: ``E-DOMAIN`` at ``<path>.<key>``, naming the last load factor that passes."""
-    applied = float(np.linalg.norm(np.asarray(solid.applied_force, dtype=float)))
+    names = getattr(solid, "load_case_names", ())
+    load = np.asarray(solid.applied_force, dtype=float)
+    applied = float(np.linalg.norm(load))
     reactions = np.asarray(solid.reaction_force_history if hasattr(solid, "reaction_force_history") else
                            [solid.reaction_force] * len(solid.load_factor), dtype=float)
-    scale, last = 0.0, 0.0
+    scale, last = 0.0, _factor_words(np.zeros(len(names)) if names else 0.0, names)
     for k, factor in enumerate(np.asarray(solid.load_factor, dtype=float)):
-        scale = max(scale, abs(float(factor)) * applied, float(np.linalg.norm(reactions[k])))
+        size = float(np.linalg.norm(np.tensordot(factor, load, 1))) if names else abs(float(factor)) * applied
+        scale = max(scale, size, float(np.linalg.norm(reactions[k])))
         residual = float(solid.residual_history[k][-1])
         if not (residual <= PATH_RESIDUAL_TOLERANCE * scale):
-            _refuse(f"{path}.{key}: the {what} solve does not converge past load factor {last:.12g} (at load factor "
-                    f"{float(factor):.12g} the free residual is {residual:.3g} N, {residual / scale if scale else np.inf:.3g} "
+            _refuse(f"{path}.{key}: the {what} solve does not converge past {last} (at "
+                    f"{_factor_words(factor, names)} the free residual is {residual:.3g} N, {residual / scale if scale else np.inf:.3g} "
                     "of the forces); a load above the limit load of the body has no equilibrium, so lower the load "
                     "factors, add hardening or refine the path", f"{path}.{key}", "E-DOMAIN")
-        last = float(factor)
+        last = _factor_words(factor, names)
+
+
+def _factor_words(factor, names) -> str:
+    """One step of a path in words: ``load factor 0.5``, or the factor of every load case."""
+    if not names:
+        return f"load factor {float(factor):.12g}"
+    return "load factors " + ", ".join(f"{name} {float(f):.12g}" for name, f in zip(names, factor))
 
 
 # ----------------------------------------------------------------------------- running
@@ -731,7 +833,9 @@ def plasticity3d_supports(document, mesh) -> dict:
     """The displacement components each support and each prescribed displacement of a ``mechanics.plasticity3d``
     document holds on a mesh, by name in document order (supports first)."""
     doc, mesh, _route, built = m3._accepted(document, mesh, "plasticity3d_supports", PLASTIC)
-    _fixed, _by_key, axes = displacement_inputs(doc, mesh, built)
+    _name, p = next(iter(doc.si["physics"].items()))
+    axes = (displacement_inputs(doc, mesh, built) if p.get("load_cases") is None else
+            plastic_models.displacement_inputs(displacement_inputs, doc, mesh, built))[-1]
     return {key: tuple("xyz"[c] for c in comps) for key, comps in axes.items()}
 
 
@@ -739,48 +843,55 @@ def check_plasticity3d(document, mesh) -> None:
     """Refuse a ``mechanics.plasticity3d`` document on a mesh as ``run`` refuses it before the solve. Nothing is
     solved."""
     doc, mesh, route, built = m3._accepted(document, mesh, "check_plasticity3d", PLASTIC)
-    _prepare(doc, mesh, built, route, m3.MAXIMUM_FACTORED_UNKNOWNS, m3.MAXIMUM_FACTORED_UNKNOWNS_P2)
+    _prepare_plastic(doc, mesh, built, route)
 
 
 def _solve_plastic(doc, mesh, route, built, t_mesh, verbose):
-    from galerkin.plasticity3d import PlasticityConvergenceError, solve_j2_plasticity_3d
+    from galerkin.plasticity3d import PlasticityConvergenceError
     name, p = doc.sole_physics()
     path = f"physics.{name}"
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
-    fixed, by_key, axes, traction, load_mesh, quadratic = _prepare(
-        doc, mesh, built, route, m3.MAXIMUM_FACTORED_UNKNOWNS, m3.MAXIMUM_FACTORED_UNKNOWNS_P2)
+    p = next(iter(doc.si["physics"].values()))
+    fixed, by_key, axes, traction, load_mesh, quadratic, cases = _prepare_plastic(doc, mesh, built, route)
     nodes = mesh.num_nodes if quadratic is None else quadratic.num_nodes
     _check_history(doc, nodes, mesh.num_tets, 6, 1)
     kwargs = plasticity_inputs(doc, mesh, fixed)
+    key = "load_factors"
+    if cases is not None:
+        kwargs["load_cases"], key = cases, "load_cases"
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     nonfinite = (f"{path}: the plastic solve is not finite; check the material constants, the loads and the "
                  "prescribed displacements")
     try:
-        solid = solve_j2_plasticity_3d(_solve_mesh(load_mesh, quadratic), traction=traction or None, **kwargs)
+        solid = plastic_models.solver(p)(_solve_mesh(load_mesh, quadratic), traction=traction or None, **kwargs)
     except PlasticityConvergenceError as exc:
-        _refuse(f"{path}.load_factors: the plastic solve does not converge past load factor {exc.load_factor:.12g} "
+        reached = _factor_words(exc.load_factor, tuple(cases or ()))
+        _refuse(f"{path}.{key}: the plastic solve does not converge past {reached} "
                 f"({exc}); a load above the limit load of a perfectly plastic body has no equilibrium, so lower the "
-                "load factors, add hardening or refine the path", f"{path}.load_factors", "E-DOMAIN")
+                "load factors, add hardening or refine the path", f"{path}.{key}", "E-DOMAIN")
     except ValueError as exc:
         text = str(exc)
         if "nonfinite" in text or "floating-point range" in text or "not finite" in text:
             _refuse(nonfinite, path, "E-DOMAIN")
         raise DocumentError(f"{path}: the plastic solve failed: {text}", path=path, code="E-CONTRACT") from exc
-    arrays = (solid.displacement, solid.stress, solid.strain, solid.plastic_strain, solid.back_stress,
+    arrays = (solid.displacement, solid.stress, solid.strain, solid.plastic_strain,
+              solid.cohesion if plastic_models.model(p) == "drucker_prager" else solid.back_stress,
               solid.equivalent_plastic_strain, solid.reaction_force, solid.applied_force)
     with np.errstate(over="ignore", invalid="ignore"):
         if not all(np.isfinite(np.asarray(a, dtype=float)).all() for a in arrays):
             _refuse(nonfinite, path, "E-DOMAIN")
-    _check_path(path, solid, "load_factors", "plastic")
+    _check_path(path, solid, key, "plastic")
     t_solve = time.perf_counter() - t0
-    result = Plasticity3DRunResult(doc, mesh, solid, route, by_key, axes, {"mesh": t_mesh, "solve": t_solve},
+    kind = PlasticModel3DRunResult if _general_plastic(p) else Plasticity3DRunResult
+    result = kind(doc, mesh, solid, route, by_key, axes, {"mesh": t_mesh, "solve": t_solve},
                                    built, quadratic)
+    given = len(kwargs["load_factors"]) if cases is None else len(next(iter(kwargs["load_factors"].values())))
     if quadratic is None:
         result.locking = note_plastic_locking(doc, mesh, solid, kwargs, path)
     printed = [doc.summary(),
-               f"load factors {len(solid.load_factor)} (given {len(kwargs['load_factors'])}); "
+               f"load factors {len(solid.load_factor)} (given {given}); "
                f"maximum_equivalent_plastic_strain {float(np.max(solid.equivalent_plastic_strain, initial=0.0)):.12g}; "
                f"maximum_displacement {result.maximum_displacement:.12g} m"]
     from .thermal import log_lines_03
@@ -1414,6 +1525,9 @@ class Plasticity3DRunResult(_NonlinearResult):
     def load_factor(self):
         return self.solid.load_factor
 
+    def _model_arrays(self) -> dict:
+        return {"back_stress": np.asarray(self.solid.back_stress, dtype=float)}
+
     def arrays(self) -> dict:
         out, ids, comps = self._mesh_arrays()
         s = self.solid
@@ -1424,7 +1538,7 @@ class Plasticity3DRunResult(_NonlinearResult):
                     "strain": np.asarray(s.strain, dtype=float),
                     "stress": np.asarray(s.stress, dtype=float),
                     "plastic_strain": np.asarray(s.plastic_strain, dtype=float),
-                    "back_stress": np.asarray(s.back_stress, dtype=float),
+                    **self._model_arrays(),
                     "von_mises_stress": np.asarray(self.von_mises_stress, dtype=float),
                     "residual_force": np.asarray(s.residual_force, dtype=float),
                     "applied_force": np.asarray(s.applied_force, dtype=float),
@@ -1432,14 +1546,18 @@ class Plasticity3DRunResult(_NonlinearResult):
         return out
 
     def summary(self) -> dict:
+        return self._summary(PLASTIC_FIELDS)
+
+    def _summary(self, fields) -> dict:
         from . import results_common
         vo, ta = results_common.value_object, results_common.tagged_array
         arrays = self.arrays()
-        result = self._envelope(PLASTIC, PLASTIC_FIELDS, arrays)
+        result = self._envelope(PLASTIC, fields, arrays)
         self._loads_summary(result)
         s = self.solid
         _name, p = next(iter(self.doc.si["physics"].items()))
-        result["load_factors"] = load_factors(p)
+        names = tuple(s.load_case_names)
+        result["load_factors"] = plastic_models.case_factors(p) if names else load_factors(p)
         result["hardening_taken_as_zero"] = hardening_defaults(self.doc, self.mesh)
         self._solid_summary(result, arrays)
         ep = np.asarray(s.equivalent_plastic_strain, dtype=float)
@@ -1450,7 +1568,8 @@ class Plasticity3DRunResult(_NonlinearResult):
         steps = []
         for k, factor in enumerate(np.asarray(s.load_factor, dtype=float)):
             forces = self._by_name(np.asarray(s.reaction_force_history)[k])
-            steps.append({"load_factor": vo(float(factor), "load_factor"),
+            steps.append({"load_factor": ({name: vo(float(f), "load_factor") for name, f in zip(names, factor)} if names
+                                          else vo(float(factor), "load_factor")),
                           "newton_updates": max(len(s.residual_history[k]) - 1, 0),
                           "maximum_equivalent_plastic_strain": vo(float(np.max(
                               np.asarray(s.equivalent_plastic_strain_history)[k], initial=0.0)),
@@ -1459,6 +1578,70 @@ class Plasticity3DRunResult(_NonlinearResult):
         result["steps"] = steps
         results_common.dumps_summary(result)
         return result
+
+
+class PlasticModel3DRunResult(Plasticity3DRunResult):
+    """The result of a ``mechanics.plasticity3d`` run with the Chaboche or Drucker-Prager model, or along
+    ``load_cases``: ``solid`` is the result of galerkin's solve of the model."""
+
+    result_format = RESULT_FORMAT_PLASTIC_MODELS
+
+    @property
+    def _entry(self):
+        return next(iter(self.doc.si["physics"].values()))
+
+    @property
+    def model(self) -> str:
+        return plastic_models.model(self._entry)
+
+    @property
+    def load_case_names(self) -> tuple:
+        return tuple(self.solid.load_case_names)
+
+    @property
+    def field_layout(self):
+        return _model_layout(self._entry, 1 if self.quadratic is None else 2)
+
+    def _model_arrays(self) -> dict:
+        s = self.solid
+        if self.model == "drucker_prager":
+            return {"cohesion": np.asarray(s.cohesion, dtype=float), "apex_points": np.asarray(s.apex_points, dtype=np.int64)}
+        return super()._model_arrays()
+
+    def arrays(self) -> dict:
+        out = super().arrays()
+        if self.load_case_names:
+            out["load_step"] = np.arange(1, len(self.solid.load_factor) + 1, dtype=np.int64)
+        return out
+
+    def summary(self) -> dict:
+        fields = PLASTIC_CASE_FIELDS if self.load_case_names else PLASTIC_MODEL_FIELDS
+        return self._summary({**fields, **(BACK_STRESSES if self.model == "chaboche" else {})})
+
+    def _loads_summary(self, result):
+        from . import results_common
+        vo, ta = results_common.value_object, results_common.tagged_array
+        p = self._entry
+        result["model"] = {"type": self.model, **({"cone": plastic_models.cone(p)} if self.model == "drucker_prager" else {})}
+
+        def loads(entry):
+            body = entry.get("body_force_density")
+            return {"prescribed_displacement": {k: {c: vo(float(v), "prescribed_displacement") for c, v in comps.items()}
+                                                for k, comps in (entry.get("prescribed_displacement") or {}).items()},
+                    "traction": {t: ta(v, "traction") for t, v in (entry.get("traction") or {}).items()},
+                    "gauge_pressure": {t: vo(v, "gauge_pressure") for t, v in (entry.get("gauge_pressure") or {}).items()},
+                    "body_force_density": None if body is None else ta(body, "body_force_density")}
+        result["supports"] = dict(p.get("supports") or {})
+        if self.load_case_names:
+            result["load_case_names"] = list(self.load_case_names)
+            result["load_cases"] = {name: loads(case) for name, case in p["load_cases"].items()}
+        else:
+            result.update(loads(p))
+
+
+def _model_layout(p, order) -> str:
+    return (f"plasticity3d-{plastic_models.model(p).replace('_', '-')}{'-load-cases' if p.get('load_cases') is not None else ''}"
+            f"-p{order}-node-tet-regions-v1")
 
 
 class Hyperelasticity3DRunResult(_NonlinearResult):
@@ -1816,6 +1999,8 @@ def summary_plasticity3d(doc) -> str:
     name, p = next(iter(doc.si["physics"].items()))
     comp = doc.component
     route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    if _general_plastic(p):
+        return _summary_plastic_model(doc, name, p, comp, route)
     factors = load_factors(p)
     out = [f'{doc.si["name"]} (openphysics 0.3)',
            f"  physics {name}: small-strain J2 plasticity along {len(factors)} load factor(s), on a 3d component",
@@ -1828,6 +2013,24 @@ def summary_plasticity3d(doc) -> str:
            f"  load factors {factors}",
            f"  result: {RESULT_FORMAT_PLASTIC}; layout: "
            f"{FIELD_LAYOUT_PLASTIC if m3.element_order(doc) == 1 else FIELD_LAYOUT_PLASTIC_P2}"]
+    return "\n".join(out)
+
+
+def _summary_plastic_model(doc, name, p, comp, route) -> str:
+    from .thermal import _authored
+    cases = p.get("load_cases")
+    factors = {None: load_factors(p)} if cases is None else plastic_models.case_factors(p)
+    out = [f'{doc.si["name"]} (openphysics 0.3)',
+           f"  physics {name}: small-strain {plastic_models.words(p)} along {len(next(iter(factors.values())))} load factor(s)"
+           f"{'' if cases is None else f' of {len(cases)} load case(s)'}, on a 3d component",
+           f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+           f"{_authored(doc, 'mesh.element_size')}; element_order {m3.element_order(doc)}",
+           f"  supports {dict(p.get('supports') or {})}"]
+    for case, values in factors.items():
+        entry = p if case is None else cases[case]
+        loads = ", ".join(key for key in plastic_models.CASE_LOADS if entry.get(key)) or "none"
+        out.append(f"  {'loads' if case is None else f'load case {case}'}: {loads}; load factors {values}")
+    out.append(f"  result: {RESULT_FORMAT_PLASTIC_MODELS}; layout: {_model_layout(p, m3.element_order(doc))}")
     return "\n".join(out)
 
 
@@ -2468,7 +2671,7 @@ KIND = register(PhysicsKind(
     run=_by_type(run_plasticity3d, run_hyperelasticity3d, run_contact3d, run_finite_plasticity3d),
     summary=_by_type(summary_plasticity3d, summary_hyperelasticity3d, summary_contact3d,
                      summary_finite_plasticity3d),
-    result_types=(Plasticity3DRunResult, Hyperelasticity3DRunResult, Contact3DRunResult,
+    result_types=(Plasticity3DRunResult, PlasticModel3DRunResult, Hyperelasticity3DRunResult, Contact3DRunResult,
                   FrictionalContact3DRunResult, FinitePlasticity3DRunResult), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for 3D mechanics",
     slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))

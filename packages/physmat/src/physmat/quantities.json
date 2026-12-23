@@ -3519,7 +3519,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Modulus C_k of one Armstrong-Frederick back stress: it grows by 2/3 of it times the plastic strain increment, less the recovery.", "ko": "Armstrong-Frederick 배응력 하나의 계수 C_k: 배응력은 소성 변형률 증분에 이 값의 2/3를 곱한 만큼 커지고 회복만큼 줄어든다."}
   },
@@ -3531,7 +3531,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Dynamic recovery coefficient gamma_k of one Armstrong-Frederick back stress, per unit of accumulated plastic strain; the back stress saturates at C_k/gamma_k.", "ko": "Armstrong-Frederick 배응력 하나의 동적 회복 계수 gamma_k(누적 소성 변형률 1당). 배응력은 C_k/gamma_k에서 포화한다."}
   },
@@ -3543,7 +3543,7 @@
    "rank": ["scalar"],
    "domain": null,
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Change Q of the yield stress at saturation of isotropic hardening, sigma_y + Q (1 - exp(-b p)); negative for cyclic softening.", "ko": "등방 경화가 포화할 때의 항복 응력 변화 Q, sigma_y + Q (1 - exp(-b p)). 반복 연화면 음수."}
   },
@@ -3555,7 +3555,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Rate b of saturating isotropic hardening, sigma_y + Q (1 - exp(-b p)), per unit of accumulated plastic strain.", "ko": "포화하는 등방 경화 sigma_y + Q (1 - exp(-b p))의 속도 b(누적 소성 변형률 1당)."}
   },
@@ -3567,7 +3567,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Mohr-Coulomb internal friction angle phi of soil, rock or concrete.", "ko": "흙·암석·콘크리트의 Mohr-Coulomb 내부 마찰각 phi."}
   },
@@ -3579,7 +3579,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Dilation angle psi of the plastic flow of soil, rock or concrete; equal to the friction angle in associative flow.", "ko": "흙·암석·콘크리트 소성 흐름의 팽창각 psi. 연관 흐름이면 마찰각과 같다."}
   },
@@ -3591,7 +3591,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api", "result"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Mohr-Coulomb cohesion c: the shear strength at zero normal stress.", "ko": "Mohr-Coulomb 점착력 c: 수직 응력이 0일 때의 전단 강도."}
   },
@@ -3603,7 +3603,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Slope of the cohesion against the hardening variable of Drucker-Prager plasticity.", "ko": "Drucker-Prager 소성의 경화 변수에 대한 점착력의 기울기."}
   },

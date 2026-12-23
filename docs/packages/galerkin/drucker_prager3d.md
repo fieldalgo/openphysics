@@ -115,7 +115,7 @@ The G2 threshold was set from the J2 solver's results, before this model was mea
 - Small strain. No cohesion softening, compression cap, separate tension cut-off, Mohr–Coulomb corners, pore pressure or
   rate dependence.
 - Dilation continues without limit under continued shear.
-- No simcase document or Studio page. JAX and PyTorch values are refused.
+- [`mechanics.plasticity3d`](../simcase/mechanics_plasticity3d.md#other-models-model) documents take this model; Studio does not. JAX and PyTorch values are refused.
 - Verified on Linux.
 
 [Runnable strength example](../../../examples/galerkin/soil_strength_3d.py)

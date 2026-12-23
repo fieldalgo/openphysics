@@ -82,6 +82,8 @@ def material_summary(materials: dict) -> dict:
                 # three values each on a 3D solid; a ply has one Poisson ratio and two or three of the others
                 out[m][key] = {k: tagged_array(x, k) if isinstance(x, (list, tuple)) else value_object(x, k)
                                for k, x in v.items()}
+            elif key == "back_stresses":
+                out[m][key] = [{k: value_object(x, f"back_stress_{k}") for k, x in item.items()} for item in v]
             else:
                 out[m][key] = copy.deepcopy(v)
     return out

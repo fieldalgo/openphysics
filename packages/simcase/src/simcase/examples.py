@@ -276,8 +276,11 @@ EXAMPLES.update(em_electrostatics3d_layered_plate=ELECTROSTATICS3D_LAYERED_PLATE
                 em_electrostatics3d_spherical_capacitor=ELECTROSTATICS3D_SPHERICAL_CAPACITOR)
 from .mechanics_nonlinear3d_examples import (CONTACT_SPHERE_ON_BLOCK, FINITE_PLASTICITY_BAR_STRETCH,
                                              FINITE_PLASTICITY_CAVITY_BLOCK, HYPERELASTIC_BLOCK_STRETCH,
-                                             PLASTICITY_BAR_CYCLE)
-EXAMPLES.update(plasticity_bar_cycle=PLASTICITY_BAR_CYCLE, hyperelastic_block_stretch=HYPERELASTIC_BLOCK_STRETCH,
+                                             PLASTICITY_BAR_CYCLE, PLASTICITY_CHABOCHE_CYCLE, PLASTICITY_LOAD_CASES,
+                                             PLASTICITY_SOIL_TRIAXIAL)
+EXAMPLES.update(plasticity_bar_cycle=PLASTICITY_BAR_CYCLE, plasticity_chaboche_cycle=PLASTICITY_CHABOCHE_CYCLE,
+                plasticity_soil_triaxial=PLASTICITY_SOIL_TRIAXIAL, plasticity_load_cases=PLASTICITY_LOAD_CASES,
+                hyperelastic_block_stretch=HYPERELASTIC_BLOCK_STRETCH,
                 contact_sphere_on_block=CONTACT_SPHERE_ON_BLOCK,
                 finite_plasticity_bar_stretch=FINITE_PLASTICITY_BAR_STRETCH,
                 finite_plasticity_cavity_block=FINITE_PLASTICITY_CAVITY_BLOCK)

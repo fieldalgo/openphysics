@@ -106,6 +106,8 @@ MATERIAL_PROPERTIES = {
     "yield_stress": LENGTH, "isotropic_hardening_modulus": LENGTH, "kinematic_hardening_modulus": LENGTH,
     "mechanical_loss_factor": ("BD", "AV"), "loss_tangent": ("BD", "AV"),
     "remanent_flux_density": ("SL",),
+    "isotropic_saturation_stress": LENGTH, "isotropic_saturation_rate": ("BD", "AV"), "friction_angle": LENGTH,
+    "dilation_angle": LENGTH, "cohesion": LENGTH, "cohesion_hardening_modulus": LENGTH,
     "specific_heat_capacity": LENGTH, "shear_modulus": LENGTH,
     "permeability": ("QS", "AV", "TA"), "storage_coefficient": LENGTH, "biot_coefficient": ("BD", "AV"),
     "fluid_mass_density": LENGTH, "volumetric_expansion_coefficient": LENGTH,
@@ -158,6 +160,15 @@ MATERIAL_READERS["yield_stress"] = {
     "unread_message": "yield_stress is read by mechanics.plasticity3d, mechanics.finite_strain_plasticity3d, "
                       "mechanics.explicit_dynamics3d (model j2_plasticity) and "
                       "mechanics.frame_large_displacement3d only; give the property the physics reads"}
+#: the physics type whose Chaboche and Drucker-Prager models (``simcase.plastic_models``) read these properties
+PLASTIC_MODEL_READER = {
+    "read_types": ["mechanics.plasticity3d"],
+    "unread_message": "read by the chaboche and drucker_prager models of mechanics.plasticity3d only; give the property the "
+                      "physics reads"}
+MATERIAL_READERS.update({
+    name: PLASTIC_MODEL_READER
+    for name in ("isotropic_saturation_stress", "isotropic_saturation_rate", "friction_angle", "dilation_angle", "cohesion",
+                 "cohesion_hardening_modulus")})
 MATERIAL_READERS.update({
     name: {"read_types": ["piezoelectric.harmonic3d"],
            "unread_message": f"{name} is a material loss read by piezoelectric.harmonic3d only; give the property "
@@ -484,6 +495,9 @@ def _materials() -> list[dict]:
     out += orthotropic_slots(f"{m}.orthotropic")
     from .mechanics_laminate import material_slots
     out += material_slots(m, ORTHOTROPIC_PLY_TYPES)
+    out += [{"pattern": f"{m}.back_stresses", "kind": "structural", "forms": ["LIST"], **PLASTIC_MODEL_READER},
+            _obj(f"{m}.back_stresses[]"), _q(f"{m}.back_stresses[].modulus", "back_stress_modulus", required=True),
+            _q(f"{m}.back_stresses[].recovery", "back_stress_recovery", ("BD", "AV"), required=True)]
     return out
 
 

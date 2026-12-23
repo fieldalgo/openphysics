@@ -442,7 +442,8 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
   `hardening_taken_as_zero`에 적음). 필드: 구조의 것, `equivalent_plastic_strain`(기본)과
   `plastic_strain_xx` … `_xz`, 사면체별·무차원(단위 `1`). 값: 구조의 것, 최대 등가 소성 변형률,
   항복한 사면체 수, 주어진 하중 계수, 수렴한 하중 계수마다 한 줄(`steps`: 계수, 뉴턴 갱신 수, 최대
-  등가 소성 변형률, 지지별 반력).
+  등가 소성 변형률, 지지별 반력). 다른 `model`이나 `load_cases`가 든 문서는 열리지만 실행은 이름으로 거부합니다. Studio에 그 입력 칸이
+  없습니다.
 - **대변형(`mechanics.hyperelasticity3d`).** `load_steps` 또는 `load_factors`. 응력은 코시 응력입니다.
   필드: 구조의 것, `stretch`(최대 주 신장비 √λmax(FᵀF), 기본)와 `volume_ratio`(J = det F), 사면체별·
   무차원. 값: 구조의 것, 변형 에너지, 최소·최대 부피비와 신장비, 수렴한 하중 계수마다 한

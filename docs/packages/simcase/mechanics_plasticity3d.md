@@ -7,12 +7,13 @@
 `mechanics.plasticity3d` follows one `3d` component of a version 1 geometry block through a path of load
 factors: loading past yield, unloading and reversed loading, with the permanent set, the residual stress and the
 plastic strain at the end. The material is small-strain isotropic elasticity with the von Mises (J2) yield
-function and linear isotropic and kinematic hardening. The solve is
+function and linear isotropic and kinematic hardening; `model` gives [Chaboche or Drucker–Prager plasticity](#other-models-model)
+instead, and `load_cases` gives [each load its own path](#a-path-for-each-load-load_cases). The solve is
 [`galerkin.plasticity3d.solve_j2_plasticity_3d`](../galerkin/plasticity3d.md) on linear or ten-node tetrahedra.
 It is the kind `mechanics_nonlinear3d`. Geometry, mesh routes, boundary names, supports and loads are those of
 [`mechanics.elasticity3d`](mechanics_elasticity3d.md). Studio's
-[3D model](studio_3d.md#contact-plasticity-and-large-deformation) builds and runs models of this
-kind, and **File › Open** opens a JSON document of it there.
+[3D model](studio_3d.md#contact-plasticity-and-large-deformation) builds and runs J2 models of this
+kind along one load path, and **File › Open** opens a JSON document of it there.
 
 Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
 
@@ -59,7 +60,9 @@ result.save("out/")                                           # summary.json, fi
 | `physics.<name>.supports` | `{boundary: "fixed" \| "roller"}`, the rules of `mechanics.elasticity3d` |
 | `physics.<name>.prescribed_displacement` | `{boundary: {"x"?: L, "y"?: L, "z"?: L}}`: the displacement at load factor 1 of the named components at every node of the boundary's faces (every ten-node dof at `element_order` 2) |
 | `physics.<name>.traction`, `gauge_pressure`, `body_force_density` | as `mechanics.elasticity3d` (a gauge pressure only on a plane face normal to x, y or z) |
-| `physics.<name>.load_factors` | required: 1 to 200 finite numbers, the path after the stress-free state; may fall and change sign. A short list (`[0.5, 1]`) or a tagged array (`{"values": [...]}`) |
+| `physics.<name>.model` | absent: J2. See [other models](#other-models-model) |
+| `physics.<name>.load_cases` | see [a path for each load](#a-path-for-each-load-load_cases) |
+| `physics.<name>.load_factors` | required without `load_cases`: 1 to 200 finite numbers, the path after the stress-free state; may fall and change sign. A short list (`[0.5, 1]`) or a tagged array (`{"values": [...]}`) |
 | `physics.<name>.element_order` | `1` (the default) or `2` (ten-node tetrahedra on the same mesh). [`mechanics.finite_strain_plasticity3d`](mechanics_finite_plasticity3d.md) defaults to 2 instead: at large strain linear tetrahedra lock under isochoric plastic flow (its engine measured 20 % to 232 % pressure error on a thick sphere); this type keeps 1, its default since it was added |
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [linear tetrahedra that lock](../galerkin/plastic_locking.md#in-documents) at `element_order` 1 |
 | `mesh.element_size` | required |
@@ -72,7 +75,62 @@ least one of `supports` and `prescribed_displacement` is required (`E-KEY-MISSIN
 Refused by name: E, ν, the yield stress and the hardening moduli on the physics entry ("… takes it from
 materials.<m>"), `curved_faces` (the solve is on the straight-sided mesh), `force`, `gravitational_acceleration`,
 `plane`, `absolute_pressure` (`E-ABSOLUTE-AS-LOAD`) and every heat key ("… has no heat; it is isothermal").
-`yield_stress`, `isotropic_hardening_modulus` and `kinematic_hardening_modulus` are read by this type only.
+`yield_stress`, `isotropic_hardening_modulus` and `kinematic_hardening_modulus` are read by this type and
+`mechanics.finite_strain_plasticity3d` only.
+
+## Other models (`model`)
+
+`model` holds for the whole body. It decides which material keys are read, besides `youngs_modulus` and `poisson_ratio`:
+
+| `model.type` | Required | Absent 0 | galerkin's solve |
+|---|---|---|---|
+| `j2` (the default) | `yield_stress` | `isotropic_hardening_modulus`, `kinematic_hardening_modulus` | [`solve_j2_plasticity_3d`](../galerkin/plasticity3d.md) |
+| `chaboche`: metals under cyclic load | `yield_stress`, `back_stresses` | `isotropic_saturation_stress`, `isotropic_saturation_rate` | [`solve_chaboche_plasticity_3d`](../galerkin/chaboche_plasticity3d.md) |
+| `drucker_prager`: soil, rock, concrete | `friction_angle`, `dilation_angle`, `cohesion` | `cohesion_hardening_modulus` | [`solve_drucker_prager_3d`](../galerkin/drucker_prager3d.md) |
+
+```json
+"materials": {"steel": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3, "yield_stress": "250 MPa",
+  "back_stresses": [{"modulus": "60 GPa", "recovery": 400}, {"modulus": "20 GPa", "recovery": 60}],
+  "isotropic_saturation_stress": "-40 MPa", "isotropic_saturation_rate": 20}},
+"physics": {"cycle": {"type": "mechanics.plasticity3d", "model": {"type": "chaboche"}, "...": "..."}}
+```
+
+- **Chaboche.** `back_stresses` lists up to 8 Armstrong–Frederick back stresses: `modulus` C and `recovery` γ, both ≥ 0
+  (γ = 0 is linear hardening). Every material of the body gives the same number; a modulus of 0 adds one without effect.
+  `isotropic_saturation_stress` Q (negative: cyclic softening) and `isotropic_saturation_rate` b come together or not at
+  all; σ_y + Q > 0 and |Q| b < 3G are required.
+- **Drucker–Prager.** Angles take `deg` or `rad`: 0 < `friction_angle` < 90° and 0 ≤ `dilation_angle` ≤ `friction_angle`.
+  `model.cone` names the Mohr–Coulomb states the cone matches: `compression` (the default, triaxial compression),
+  `tension` (triaxial extension) or `plane_strain`. Hardening of the cohesion needs a dilation angle above 0. Stress is
+  positive in tension, so a confining `gauge_pressure` gives negative stress.
+
+A key that belongs to another model is refused before the mesh, by its owner: "materials.steel.yield_stress:
+yield_stress belongs to the j2 and chaboche models of mechanics.plasticity3d; the drucker_prager model does not read it".
+`{"type": "j2"}` gives the same result as no `model`, byte for byte.
+
+## A path for each load (`load_cases`)
+
+With `load_factors` every load grows and falls together. `load_cases` gives each load, or group of loads, its own factors, for
+example a constant pressure and a cyclic displacement:
+
+```json
+"physics": {"triaxial": {"type": "mechanics.plasticity3d", "model": {"type": "drucker_prager"},
+  "supports": {"left": "roller", "bottom": "roller", "z0": "roller"},
+  "load_cases": {
+    "confinement": {"gauge_pressure": {"right": "100 kPa", "top": "100 kPa"}, "load_factors": {"values": [1, 1, 1, 1]}},
+    "compression": {"prescribed_displacement": {"z1": {"z": "-1.5 mm"}}, "load_factors": {"values": [0, 0.3, 0.6, 1]}}}}}
+```
+
+- A case holds any of `prescribed_displacement`, `traction`, `gauge_pressure` and `body_force_density`, and its `load_factors`
+  (required). Every case has the same number of factors (1 to 200), and there are at most 16 cases.
+- Step k applies the sum over the cases of factor k times load. The first step goes on a straight line from no load.
+- Only `supports` stay outside the cases. A displacement component that any case prescribes is held in every step, at the
+  sum of its cases.
+- The same boundary in two cases adds. Two different names that share faces and both carry a load, or that meet and set the
+  same displacement component, are refused, in different cases as well as in one.
+- One case gives the same fields as the same loads with plain `load_factors`, bit for bit.
+
+`load_cases` works with every model. Refusals name the case: `physics.<name>.load_cases.<case>.<key>…`.
 
 ## Prescribed displacements
 
@@ -130,6 +188,20 @@ Refusals of the solve:
 | `applied_force` | (N, 3) | N | the load at load factor 1 |
 | `prescribed_node_ids`, `prescribed_components` | | | the held (node, component) pairs |
 
+A document with another model, or with `load_cases`, has the format `mechanics.plasticity3d-models-result-v1` and a layout that
+names both, such as `plasticity3d-drucker-prager-load-cases-p1-node-tet-regions-v1`. The arrays above change as follows:
+
+| Array | Shape | Unit | |
+|---|---|---|---|
+| `back_stress` (`chaboche`) | (T, M, 3, 3) | Pa | each back stress; their sum is the centre of the yield surface |
+| `cohesion`, `apex_points` (`drucker_prager`, in place of `back_stress`) | (T,) | Pa, | the cohesion at the end, and how many integration points last returned to the apex |
+| `load_step` (`load_cases`) | (K,) | | 1 to K, the time axis of the histories in place of `load_factor` |
+| `load_factor` (`load_cases`) | (K, C) | 1 | the factor of every case at every converged step |
+| `applied_force` (`load_cases`) | (C, N, 3) | N | the load of every case at factor 1 |
+
+Their summary adds `model` and, with cases, `load_case_names` and `load_cases`; `load_factors` and each step's `load_factor` are
+then by case.
+
 Per-tetrahedron values are galerkin's: constant on linear tetrahedra, means of the four points on ten-node
 tetrahedra. The summary adds `load_factors`, `maximum_equivalent_plastic_strain`, `yielded_tetrahedra`, the
 `reaction_force_by_support` at the end (supports and prescribed names, split by the consistent boundary traction
@@ -159,7 +231,31 @@ Criteria were registered before the implementation (2026-12-19). Tests:
 The homogeneous states are exact on any mesh, so these checks need no refinement study; the engine's own
 convergence studies (its Hill thick sphere, curved ten-node faces) stay the reference for non-uniform fields.
 
+### Models and load cases
+
+Criteria were registered before the implementation (2026-12-23). Tests: `tests/simcase/test_mechanics_plastic_models.py`
+(55 tests, about 25 s at one thread), run on OpenBLAS's SkylakeX, Haswell and Prescott kernels.
+
+| | Check | Criterion | Measured |
+|---|---|---|---|
+| D1, D10 | the three models, P1 and ten-node, with `load_factors` and with `load_cases`, against the engine called by the test with its own arguments; also on the `mesh3d_from_arrays` read-back | every array equal in every bit | equal |
+| D2 | J2 documents without `model` against the code before it (seven documents, six refusals), and `{"type": "j2"}` against no `model` | arrays, summary and report byte for byte | equal; a document without `load_factors` is refused with the same error, now after two notes on free boundaries |
+| D3 | one load case against the same loads with `load_factors` | every array equal in every bit | equal |
+| D4, D11 | 25 refusals, among them a key of another model | code and path, before the mesh | met |
+| D5 | other units: metres, Pa, radians | ≤ 1e-12 relative | met |
+| D6 | the stable amplitude of a strain-controlled Chaboche cycle against σ_y + Σ C/γ tanh(γ Δε_p/2) | ≤ 1e-2, falling with the increment | 2.1e-2, 1.0e-2, 4.5e-3 with 5, 10, 20 factors a quarter cycle |
+| D6 | uniaxial compression of a soil against 2 c cos φ/(1 − sin φ) | ≤ 1e-6 | met |
+| D8 | the saved files | arrays and shapes equal | met |
+| D9 | `plasticity_chaboche_cycle`, `plasticity_soil_triaxial` and `plasticity_load_cases` | each below 60 s | 1.2, 0.1 and 2.7 s (one thread) |
+
+The triaxial example ends at the Mohr–Coulomb strength of its confining pressure within 1e-6 (tested).
+
 ## Limitations
+
+- Studio has no form for `model` and `load_cases`: a document with either is refused by name when it is run there. Use
+  `simcase.run` or `simcase run`.
+- The backward Euler update of the Chaboche model has a first-order error in the increment: refine `load_factors`, above all
+  for ratcheting.
 
 - The engine's limits apply ([J2 plasticity](../galerkin/plasticity3d.md#limits)): small strain, linear
   hardening, no rate or temperature dependence. Linear tetrahedra lock under isochoric plastic flow; prefer
