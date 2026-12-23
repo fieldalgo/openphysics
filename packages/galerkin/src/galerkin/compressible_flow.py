@@ -45,7 +45,7 @@ from .core.backend import is_live
 from .core.triangles import edge_table, triangle_geometry
 from .mesh import Mesh
 
-__all__ = ["IdealGas", "AIR", "SupersonicInflow", "SupersonicOutflow", "SubsonicInflow", "SubsonicVelocityInflow",
+__all__ = ["IdealGas", "AIR", "SupersonicInflow", "SupersonicOutflow", "SubsonicInflow", "SubsonicVelocityInflow", "SubsonicMassFluxInflow",
            "SubsonicOutflow", "SlipWall",
            "NoSlipWall", "ConstantTransport", "SutherlandTransport",
            "Periodic", "CompressibleFlow2DResult", "CompressibleFlowPositivityError", "solve_compressible_flow_2d"]
@@ -163,6 +163,26 @@ class SubsonicVelocityInflow:
 
 
 @dataclass(frozen=True, kw_only=True)
+class SubsonicMassFluxInflow:
+    """A subsonic inflow with the mass flux into the domain (kg/(m^2 s), rho times the inward normal speed), the
+    flow direction (a vector, normalized here) and the temperature (K) given; the pressure and the speed come from
+    the outgoing acoustic invariant with the inside entropy together with the mass flux."""
+
+    mass_flux: float
+    flow_direction: tuple
+    prescribed_temperature: float
+
+    def __post_init__(self):
+        object.__setattr__(self, "mass_flux", _number(self.mass_flux, "SubsonicMassFluxInflow.mass_flux"))
+        d = _vector(self.flow_direction, "SubsonicMassFluxInflow.flow_direction")
+        if np.linalg.norm(d) == 0:
+            raise ValueError("SubsonicMassFluxInflow.flow_direction must be nonzero")
+        object.__setattr__(self, "flow_direction", tuple(d / np.linalg.norm(d)))
+        object.__setattr__(self, "prescribed_temperature",
+                           _number(self.prescribed_temperature, "SubsonicMassFluxInflow.prescribed_temperature"))
+
+
+@dataclass(frozen=True, kw_only=True)
 class SubsonicOutflow:
     """The static pressure (Pa) prescribed."""
 
@@ -259,17 +279,19 @@ class Periodic:
         return self.tags[1]
 
 
-_CONDITIONS = (SupersonicInflow, SupersonicOutflow, SubsonicInflow, SubsonicVelocityInflow, SubsonicOutflow, SlipWall,
-               NoSlipWall, Periodic)
+_CONDITIONS = (SupersonicInflow, SupersonicOutflow, SubsonicInflow, SubsonicVelocityInflow, SubsonicMassFluxInflow,
+               SubsonicOutflow, SlipWall, NoSlipWall, Periodic)
+_INLETS = (SubsonicVelocityInflow, SubsonicMassFluxInflow)
 _TRANSPORT = (ConstantTransport, SutherlandTransport)
 
 
 class _InletVacuum(Exception):
-    """Raised inside a step when a SubsonicVelocityInflow ghost would have a pressure <= 0."""
+    """Raised inside a step when a SubsonicVelocityInflow ghost would have a pressure <= 0 (``kind`` "vacuum"), or
+    no subsonic SubsonicMassFluxInflow state carries the given mass flux ("supersonic")."""
 
-    def __init__(self, tag, cell):
+    def __init__(self, tag, cell, condition, kind="vacuum"):
         super().__init__(tag)
-        self.tag, self.cell = tag, cell
+        self.tag, self.cell, self.condition, self.kind = tag, cell, condition, kind
 
 
 class CompressibleFlowPositivityError(ValueError):
@@ -302,8 +324,8 @@ class CompressibleFlow2DResult(ResultSurface):
     not above the normal-shock pressure of the state inside (the pressure has no effect there; warned with the tag);
     outflow_backflow_edge_stages: SubsonicOutflow edge-stages whose inside state moves inward by more than 1e-3 of
     its sound speed (gas entering through an outflow; 0 in a correct use);
-    velocity_inflow_backflow_edge_stages: SubsonicVelocityInflow edge-stages whose inside state moves outward by more
-    than 1e-3 of its sound speed (gas leaving through the inlet; 0 in a correct use);
+    velocity_inflow_backflow_edge_stages: SubsonicVelocityInflow and SubsonicMassFluxInflow edge-stages whose inside
+    state moves outward by more than 1e-3 of its sound speed (gas leaving through the inlet; 0 in a correct use);
     boundary_impulse_per_depth (B, 2) N s/m: the momentum the gas passed out through each boundary tag of
     ``boundary_tags`` (B,) over the run, per metre of depth (on a slip wall the time integral of the pressure force
     on it); for a viscous solve, per NoSlipWall edge at wall_edge_midpoints (W, 2) m: wall_traction (K, W, 2) Pa,
@@ -664,6 +686,12 @@ class _Boundary:
                                      f"{c_b:.6g} m/s of prescribed_temperature at {int(np.sum(inward >= c_b))} of its "
                                      f"{len(idx)} edges; a supersonic inflow needs the pressure too (use "
                                      "SupersonicInflow)")
+            if isinstance(cond, SubsonicMassFluxInflow) and len(idx):
+                inward = -(geo.b_n[idx] @ np.asarray(cond.flow_direction, dtype=float))
+                if np.any(inward <= 0.0):
+                    raise ValueError(f"SubsonicMassFluxInflow {tag!r}: flow_direction {tuple(cond.flow_direction)} "
+                                     f"does not point into the domain at {int(np.sum(inward <= 0.0))} of its "
+                                     f"{len(idx)} edges")
             if len(idx):
                 self.groups.append((idx, cond, tag))
         self.clipped_inflow = 0
@@ -731,7 +759,16 @@ class _Boundary:
                 out, leaving = _velocity_inflow_ghost(q, nn, cond, g, self.R)
                 vacuum = ~(out[:, 3] > 0)
                 if vacuum.any():
-                    raise _InletVacuum(tag, int(self.geo.b_cell[idx[np.argmax(vacuum)]]))
+                    raise _InletVacuum(tag, int(self.geo.b_cell[idx[np.argmax(vacuum)]]), "SubsonicVelocityInflow")
+                ghost[idx] = out
+                if count:
+                    self.velocity_backflow += leaving
+                    self.velocity_backflow_by_tag[tag] = self.velocity_backflow_by_tag.get(tag, 0) + leaving
+            elif isinstance(cond, SubsonicMassFluxInflow):
+                out, leaving, supersonic = _mass_flux_inflow_ghost(q, nn, cond, g, self.R)
+                if supersonic.any():
+                    raise _InletVacuum(tag, int(self.geo.b_cell[idx[np.argmax(supersonic)]]),
+                                       "SubsonicMassFluxInflow", "supersonic")
                 ghost[idx] = out
                 if count:
                     self.velocity_backflow += leaving
@@ -843,6 +880,41 @@ def _velocity_inflow_ghost(q, nn, cond, g, R):
     rb = pb / (R * cond.prescribed_temperature)
     out = np.column_stack([rb, ub[0] + 0 * rb, ub[1] + 0 * rb, pb])
     return out, int(np.sum(un > _ENTERING * c))
+
+
+def _mass_flux_inflow_ghost(q, nn, cond, g, R):
+    """Ghost states (B, 4) of a SubsonicMassFluxInflow from the inside states q (B, 4) and outward normals nn (B, 2),
+    the number of edges whose inside gas moves outward (by more than 1e-3 of its sound speed), and the edges where
+    the state carrying the mass flux would enter at or above the sound speed of the given temperature.
+    On the inside state's outgoing invariant with its entropy, x = c*/c_i gives p = p_i x^k (k = 2g/(g - 1)) and
+    u_n = J+ - a c_i x (a = 2/(g - 1)); with rho = p/(R T) the mass flux m = -rho u_n gives
+    h(x) = x^k (a c_i x - J+) - m R T / p_i = 0, increasing and convex where it is positive: Newton from the right."""
+    rho, u, v, p = q.T
+    c = np.sqrt(g * p / rho)
+    un = u * nn[:, 0] + v * nn[:, 1]
+    k, a = 2.0 * g / (g - 1.0), 2.0 / (g - 1.0)
+    jp = un + a * c
+    t_b = cond.prescribed_temperature
+    target = cond.mass_flux * R * t_b / p
+    h = lambda x: x ** k * (a * c * x - jp) - target
+    x = np.maximum(1.0, jp / (a * c))
+    for _ in range(200):                                     # a start where h >= 0 (to the right of the root)
+        low = h(x) < 0
+        if not low.any():
+            break
+        x = np.where(low, 2.0 * x, x)
+    for _ in range(100):
+        step = h(x) / (x ** (k - 1.0) * (k * (a * c * x - jp) + a * c * x))
+        x = x - step
+        if np.all(np.abs(step) <= 1e-15 * x):
+            break
+    pb = p * x ** k
+    unb = jp - a * c * x
+    d = np.asarray(cond.flow_direction)
+    speed = unb / (nn @ d)                                   # u_n = speed (n . d), both negative for inflow
+    supersonic = -unb >= np.sqrt(g * R * t_b)
+    out = np.column_stack([pb / (R * t_b), speed * d[0], speed * d[1], pb])
+    return out, int(np.sum(un > _ENTERING * c)), supersonic
 
 
 # ----------------------------------------------------------------------------------------------- solver
@@ -1078,7 +1150,7 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
 
     mesh: a galerkin.mesh.Mesh with counter-clockwise triangles; every boundary edge must be in exactly one tag of
     ``boundary_conditions`` ({boundary-edge tag: SupersonicInflow | SupersonicOutflow | SubsonicInflow |
-    SubsonicVelocityInflow | SubsonicOutflow | SlipWall | NoSlipWall | Periodic}). gas: an IdealGas (default AIR, gamma 1.4, R 287.05). initial_mass_density
+    SubsonicVelocityInflow | SubsonicMassFluxInflow | SubsonicOutflow | SlipWall | NoSlipWall | Periodic}). gas: an IdealGas (default AIR, gamma 1.4, R 287.05). initial_mass_density
     (kg/m^3), initial_velocity (m/s, two components) and initial_pressure (Pa): numbers, per-triangle arrays ((T,),
     (T, 2)) or callables of the centroids (T, 2), evaluated at the centroids (point values). output_times: times
     (s) at which to return the state, besides 0 and end_time. courant_number (0, 1]; riemann_solver "hllc" or
@@ -1100,7 +1172,8 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
             raise TypeError("boundary_conditions keys must be boundary-edge tags (str)")
         if not isinstance(cond, _CONDITIONS):
             raise TypeError(f"boundary_conditions[{tag!r}] must be one of SupersonicInflow, SupersonicOutflow, "
-                            "SubsonicInflow, SubsonicVelocityInflow, SubsonicOutflow, SlipWall, NoSlipWall, Periodic")
+                            "SubsonicInflow, SubsonicVelocityInflow, SubsonicMassFluxInflow, SubsonicOutflow, SlipWall, "
+                            "NoSlipWall, Periodic")
     if transport_model is not None and not isinstance(transport_model, _TRANSPORT):
         raise TypeError("transport_model must be None, a ConstantTransport or a SutherlandTransport")
     if transport_model is None and any(isinstance(c, NoSlipWall) for c in boundary_conditions.values()):
@@ -1166,8 +1239,15 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
 
     def vacuum(error, stage, at_step):
         centroid = tuple(geo.centroid[error.cell])
-        text = (f"pressure <= 0 in the SubsonicVelocityInflow {error.tag!r} ghost next to the cell at "
-                f"({centroid[0]:.6g}, {centroid[1]:.6g}) m in stage {stage} of step {at_step} (t = {t:.6g} s): the gas "
+        where = (f"next to the cell at ({centroid[0]:.6g}, {centroid[1]:.6g}) m in stage {stage} of step {at_step} "
+                 f"(t = {t:.6g} s)")
+        if error.kind == "supersonic":
+            out = ValueError(f"SubsonicMassFluxInflow {error.tag!r} {where}: the mass flux needs an inflow at or above "
+                             "the sound speed of prescribed_temperature against the pressure inside, which a subsonic "
+                             "inflow cannot give (use SupersonicInflow, or a smaller mass_flux)")
+            out.time, out.step, out.stage, out.centroid = t, at_step, stage, centroid
+            return out
+        text = (f"pressure <= 0 in the SubsonicVelocityInflow {error.tag!r} ghost {where}: the gas "
                 "inside leaves faster than the inlet supplies it at the given velocity (a vacuum); the solve stops "
                 "instead of clipping")
         out = CompressibleFlowPositivityError(text)
@@ -1230,7 +1310,8 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                           "condition)", RuntimeWarning, stacklevel=2)
     for tag, leaving in boundary.velocity_backflow_by_tag.items():
         if leaving:
-            warnings.warn(f"SubsonicVelocityInflow {tag!r}: gas inside moved out through the inlet at {leaving} "
+            name = type(boundary_conditions[tag]).__name__
+            warnings.warn(f"{name} {tag!r}: gas inside moved out through the inlet at {leaving} "
                           "edge-stages (the inlet then pushes like a piston; move the boundary further away)",
                           RuntimeWarning, stacklevel=2)
     states = np.stack(out)

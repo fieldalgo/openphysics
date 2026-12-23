@@ -9,7 +9,7 @@ viscous stresses, heat conduction and no-slip walls (stage 2, [below](#viscous-f
 
 ```python
 from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, SupersonicOutflow, SubsonicInflow,
-    SubsonicVelocityInflow, SubsonicOutflow, SlipWall, NoSlipWall, Periodic, ConstantTransport, SutherlandTransport,
+    SubsonicVelocityInflow, SubsonicMassFluxInflow, SubsonicOutflow, SlipWall, NoSlipWall, Periodic, ConstantTransport, SutherlandTransport,
     solve_compressible_flow_2d, CompressibleFlowPositivityError)
 ```
 
@@ -102,6 +102,7 @@ default wall). All of them are ghost states.
 | `SupersonicOutflow()` | the boundary cell's average (extrapolation) |
 | `SubsonicInflow(total_pressure, total_temperature, flow_direction)` | the outgoing Riemann invariant `u_n + 2c/(gamma - 1)` from inside; the speed along `flow_direction` from it, `T0` and isentropy; `p` and `rho` from `p0`, `T0` |
 | `SubsonicVelocityInflow(prescribed_velocity, prescribed_temperature)` | `u` and `v` given, `T` given; `p` from the outgoing invariant with the inside entropy, `p_i (c*/c_i)^(2 gamma/(gamma - 1))` with `c* = c_i + (gamma - 1)/2 (u_n,i - u_n,b)`; `rho` from `p` and `T` |
+| `SubsonicMassFluxInflow(mass_flux, flow_direction, prescribed_temperature)` | `T` and the direction given; `p` and the speed together from the outgoing invariant with the inside entropy and `rho u_in = mass_flux` (`rho = p/(R T)`, `u_in` the inward normal speed) |
 | `SubsonicOutflow(pressure)` | `p` given; entropy and the outgoing invariant from inside (a supersonic edge takes the inside state) |
 | `SlipWall()` | the mirror state (normal velocity reversed) |
 | `NoSlipWall(prescribed_velocity=None, prescribed_temperature=None)` | velocity mirrored about the wall's (viscous solves only) |
@@ -158,6 +159,15 @@ Where the gas inside moves away from the inlet so fast that the ghost pressure w
 (`u_n,i - u_n,b <= -2 c_i/(gamma - 1)`, a vacuum), the solve raises `CompressibleFlowPositivityError` with the tag,
 the boundary cell and the stage; nothing is clipped.
 
+**`SubsonicMassFluxInflow`** gives the mass flux into the domain (kg/(m^2 s), `rho` times the inward normal speed),
+the flow direction and the temperature. The pressure and the speed come from inside together: on the inside state's
+outgoing invariant with its entropy, the one state whose `rho u_in` equals the flux (Newton's method on a function
+that is increasing and convex there; it always has that root). A `flow_direction` that does not point into the
+domain at any edge, a zero direction and a mass flux ≤ 0 are refused before the first step. Where that state would
+enter at or above the sound speed of the given temperature, no subsonic inflow carries the flux: the solve raises a
+`ValueError` with the tag, the boundary cell and the stage (use `SupersonicInflow`, or a smaller flux). Gas leaving
+through it is counted in `velocity_inflow_backflow_edge_stages` and warned, as for the velocity inlet.
+
 **These conditions reflect.** They are not non-reflecting. A sound wave reaching `SubsonicOutflow` comes back with
 its pressure amplitude reversed (reflection coefficient −1, the fixed pressure), and one reaching `SubsonicInflow`
 comes back with `−(1 − M)/(1 + M)` (−0.54 at M = 0.3, the fixed `p0` and `T0`); B1 below measures both. Put the
@@ -167,7 +177,8 @@ boundaries far enough away, or run long enough, for the reflected waves to leave
 there), and its fixed temperature sends in an entropy wave, `rho'/rho = 2 (gamma - 1)/gamma p'/p` (0.571 at
 gamma 1.4). With a `SubsonicOutflow` (−1) at the other end, the box is a quarter-wave resonator: the product of the
 two coefficients is 1 in size, so sound is damped only by the scheme, and the longest period is twice the acoustic
-round trip. VI2 below measures +1.
+round trip. VI2 below measures +1. **`SubsonicMassFluxInflow` reflects with `(1 − gamma M)/(1 + gamma M)`** at a
+fixed temperature (0.754 at M 0.1, 0.408 at M 0.3; VI2b measures them), so a box with it loses sound at its ends.
 
 ## Inputs
 
@@ -411,14 +422,19 @@ Registered 2026-12-23 with amendment 1, before any code. Tests: `tests/galerkin/
 | VI2 | B1's channel (h = 1/400) at M 0.3 and 0.1 with the new inlet and `SubsonicOutflow`, 2,000 uniform steps; a pressure pulse of 1e-4 sent to the inlet, B1's probe | uniform to 1e-11; reflected/incident within 0.05 of +1 at both M | uniform 1.9e-14 and 4.1e-14; R 0.9996 and 0.998: met. Reported: the entropy wave's ρ'/ρ over p'/p 0.559 at M 0.3 (predicted 0.571); at M 0.1 it does not reach the probe within the run |
 | VI3 | The channel (h = 1/50) at M 0.3 from a uniform state at T∞, inlet T_b = 1.1 T∞, to 1.5 flow-throughs | behind the contact T within 1e-3 of T_b, u within 1e-3 of U; backflow count 0 | T 1.2e-14, u 2.9e-14; 0: met |
 | VI4 | Re 40 cylinder, mesh A, M 0.2 and 0.1, both forms | C_D in M² to M → 0 within 2 % of 1.7013; L_r within 3 % of 1.983 D | not run yet: the timing run on mesh B comes first (amendment 1) |
+| VI1b | VI1 through `SubsonicMassFluxInflow` (flux ρ∞ U along the channel) | as VI1 | ≤ 1.0e-15: met |
+| VI2b | VI2's channel with `SubsonicMassFluxInflow` at M 0.1 and 0.3 | uniform as VI2; reflected/incident within 0.05 of (1 − γM)/(1 + γM) | uniform 4.1e-14 and 2.0e-14; R 0.7530 against 0.7544 and 0.4083 against 0.4085: met |
 | VI5 | Refusals: velocity outward, along the boundary or zero; supersonic normal speed; T_b ≤ 0; text, booleans, wrong lengths, a missing argument; the vacuum case | refused before stepping; the vacuum case raised at its stage | every case: met (the vacuum case: `CompressibleFlowPositivityError` at stage 1 of step 0) |
 | VI6 | VI2 at M 0.3 scaled to SI (ρ × 1.2, p × 1e5, lengths × 1e-3, R 287.05) | ≤ 1e-10 relative in ρ, u, v, p | 9.5e-14: met |
 | VI7 | Existing cases without the new condition: Sod (HLLC and HLLE), Toro 3, a subsonic periodic channel, Quirk, two Couette runs, two plates; and the default test selection of the compressible flow files | bit-identical to outputs stored before the change; the new counter 0 | identical (SHA-256 of every result array); the default selection passes: met |
 | VI8 | Injected defects: (a) J+ sign flipped; (b) the temperature ignored; (c) the tangential velocity dropped; (d) the given T used for c*; (e) the direction check removed | each detected by its named gate | (a) VI2 R −0.84; (b) VI3 T error 0.091; (d) the ghost check fails; (e) the outward velocity runs: detected. **(c) registered, not met: VI1 does not see it** (deviation 1.0e-15), because its stream runs along its channel, normal to the inlet, with no tangential part. Post hoc: a free stream at 30° across the inlet with periodic sides sees it (0.26; 2.5e-16 without the defect) |
+| VI5b | Refusals of the mass-flux form: direction outward, along the boundary or zero; flux ≤ 0; T ≤ 0; text, booleans, wrong lengths, a missing argument; a flux no subsonic inflow carries | refused before stepping; the last at its stage | every case: met |
 | Ghost | Amendment 1: for 50 random inside states moving unlike the given velocity, the ghost pressure against p_i (c*/c_i)^7 computed from J+ | within 1e-12 relative | 1.8e-15: met |
-| VI9 | Cost | VI1–VI3, VI5–VI7 ≤ 120 s per test file's default selection; each VI4 run ≤ 30 minutes alone | the default selection 10.5 s (VI2 with VI6, 273 s, and VI8, 42 s, are on the slow list), one thread: met; VI4 not run yet |
+| Ghost (mass flux) | For random inside states: the ghost's ρ u_in against the flux, its (p, u_n) on the inside invariant with the inside entropy, ρ = p/(R T), the velocity along the direction (not registered; a check of the construction) | within 1e-12 relative | 6.7e-15: met (a check, not a gate) |
+| VI9 | Cost | VI1–VI3, VI5–VI7 ≤ 120 s per test file's default selection; each VI4 run ≤ 30 minutes alone | the default selection 13.6 s (VI2 with VI6, 285 s, VI2b, 207 s, and VI8, 43 s, are on the slow list), one thread: met; VI4 not run yet |
 
-The mass-flux form (`SubsonicMassFluxInflow`, VI1b, VI2b, VI5b of amendment 1) comes next, before VI4.
+**VI4 waits** for the choice of its judged mesh after the timing run (proposed in amendment 2: mesh A, since neither Mach number fits
+30 minutes on mesh B: 0.0253 and 0.0268 s per step alone, 2,290 and 3,320 s predicted to t = 40).
 
 ## Limitations
 
