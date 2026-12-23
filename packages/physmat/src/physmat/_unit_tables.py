@@ -98,7 +98,9 @@ def dim_sorted(d: dict, order: list[str]) -> dict:
 
 def parse_canonical(text: str, symbols: dict) -> tuple[list, list]:
     """Split a canonical unit into numerator and denominator factors [(token, exponent)]."""
-    num_text, slash, den_text = text.partition("/")
+    # the fraction bar is the first "/" outside parentheses: the one in kg^(1/2) belongs to the exponent
+    bar = next((i for i, c in enumerate(text) if c == "/" and text.count("(", 0, i) == text.count(")", 0, i)), None)
+    num_text, slash, den_text = (text, "", "") if bar is None else (text[:bar], "/", text[bar + 1:])
     if slash and den_text.startswith("(") and den_text.endswith(")"):
         den_items = den_text[1:-1].split(" ")
     elif slash:
@@ -356,7 +358,7 @@ def _ambiguous_forms(parsed: dict) -> set[str]:
         if any(s.isdigit() for s, _ in num + den):
             continue
         den_text = render([], den)[2:] if den else ""
-        if len(num) >= 2:
+        if len(num) >= 2 and all(isinstance(e, int) for _, e in num):   # kg^(1/2)m runs no letters together
             for n in itertools.permutations(num):
                 glued = "".join(fmt(f) for f in n)
                 out.add(glued + (f"/{den_text}" if den else ""))
