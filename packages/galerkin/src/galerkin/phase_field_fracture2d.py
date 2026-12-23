@@ -375,6 +375,23 @@ def _check_supports(mesh, fixed):
                              "that hold x, y and the rotation of every part")
 
 
+#: the damage of a fully broken node for the displacement-failure hint
+BROKEN_DAMAGE = 1.0 - 1e-6
+
+
+def _broken_band_hint(exc, d, split):
+    """The reason a displacement solve may fail across a fully broken band, appended to its message."""
+    broken = int(np.count_nonzero(d >= BROKEN_DAMAGE))
+    if "displacement subproblem" not in str(exc) or broken == 0:
+        return ""
+    kept = {"none": "no stiffness beyond the residual stiffness",
+            "volumetric-deviatoric": "only volumetric compression, so a body with free sides cannot pass a "
+                                     "uniaxial load across it",
+            "spectral": "only compression along the principal directions"}[split]
+    return (f"; {broken} node(s) are fully broken (d = 1), and a fully broken band with split {split!r} keeps "
+            f"{kept}: confine the body, choose another split, or prescribe a displacement")
+
+
 def _load_factors(value):
     refuse_text("load_factors", value)
     if contains_live(value):
@@ -735,15 +752,22 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
                     break
         except _Failure as exc:
             raise PhaseFieldConvergenceError(
-                f"load step {step} (factor {s:g}): {exc}", step_index=step, load_factor=s_done,
-                displacement=u.reshape(-1, 2).copy(), damage=d.copy(), iterate_damage=d_k.copy()) from None
+                f"load step {step} (factor {s:g}): {exc}{_broken_band_hint(exc, d_k, split)}", step_index=step,
+                load_factor=s_done, displacement=u.reshape(-1, 2).copy(), damage=d.copy(),
+                iterate_damage=d_k.copy()) from None
         if not converged:
             raise PhaseFieldConvergenceError(
                 f"load step {step} (factor {s:g}): no convergence in {staggered_iteration_limit} staggered "
                 f"iterations (last damage change {change:.3g})", step_index=step, load_factor=s_done,
                 displacement=u.reshape(-1, 2).copy(), damage=d.copy(), iterate_damage=d_k.copy())
         # the converged displacement for the final damage
-        u_k, state = _solve_u(body, u_k, d_k, s, load, fixed, values, rtol)
+        try:
+            u_k, state = _solve_u(body, u_k, d_k, s, load, fixed, values, rtol)
+        except _Failure as exc:
+            raise PhaseFieldConvergenceError(
+                f"load step {step} (factor {s:g}): {exc}{_broken_band_hint(exc, d_k, split)}", step_index=step,
+                load_factor=s_done, displacement=u.reshape(-1, 2).copy(), damage=d.copy(),
+                iterate_damage=d_k.copy()) from None
         share = (k * float(body.area @ state["psi_p"]) / state["energy"]
                  if s != 0 and load.any() and state["energy"] > 0 else 0.0)
         if share > SEPARATION_SHARE:
