@@ -275,6 +275,56 @@ def test_n3_the_probe_reads_no_solid_phase_outside_the_porous_electrode(client):
     assert re.match(r"φ₁ = -?[\d.e+-]+ V at", texts[1]), texts[1]
 
 
+def thin_separator() -> dict:
+    """Two porous electrodes with a separator 0.02 mm wide between them, under the 0.05 mm element size: every
+    separator triangle has its three nodes on the electrodes (each node has a solid potential)."""
+    doc = example("electrochemistry_porous_transient")
+    p = entry(doc)
+    doc["geometry"]["components"]["cell"]["features"] = [
+        {"type": "rect", "name": "left_electrode", "material": "electrolyte", "x": 0, "y": 0, "w": 0.45, "h": 0.2},
+        {"type": "rect", "name": "separator", "material": "electrolyte", "x": 0.45, "y": 0, "w": 0.02, "h": 0.2},
+        {"type": "rect", "name": "electrode", "material": "electrolyte", "x": 0.47, "y": 0, "w": 0.53, "h": 0.2}]
+    p["porous_electrodes"]["left_electrode"] = copy.deepcopy(p["porous_electrodes"]["electrode"])
+    p["prescribed_electrode_potential"] = {"right": "-50 mV", "left": "0 V"}
+    p.pop("bulk")
+    doc["study"]["time"]["values"] = [0, 0.25]
+    return doc
+
+
+def test_n3_a_separator_one_element_thick_has_no_solid_phase_by_triangle(client):
+    """Review fix: the solid was masked by node, so a separator whose triangles all lie on electrode nodes was drawn
+    and probed with a solid potential. The mask is by triangle (triangle_regions) and the page follows it."""
+    doc = thin_separator()
+    status, record, _ = route(client, doc)
+    assert status["status"] == "done", status
+    result = run(Document.from_dict(doc), verbose=False)
+    a = result.arrays()
+    x, t, reg = np.asarray(a["node_coordinates"]), np.asarray(a["triangles"]), np.asarray(a["triangle_regions"])
+    sep = list(result.mesh.region_names).index("separator")
+    inside = np.flatnonzero(reg == sep)
+    assert len(inside) and np.isfinite(np.asarray(a["electrode_potential"])[-1][t[inside]]).all()   # the case
+    mask = np.frombuffer(base64.b64decode(record["masks"]["no_solid"]["triangles"]), dtype=np.uint8).astype(bool)
+    assert np.array_equal(mask, reg == sep)
+    texts = page({"action": "probe", "record": record, "instant": 1, "field": "electrode_potential",
+                  "points": [x[t[i]].mean(axis=0).tolist() for i in inside[:3]]})
+    assert all(x.startswith("φ₁: no value (outside the porous electrodes: no solid phase)") for x in texts), texts
+    assert page({"action": "check", "record": record}) == {"ok": True}
+
+
+def test_n3_an_older_mask_without_triangles_reads_as_before(client):
+    _doc, _status, record, _ = routed(client, "transient")
+    older = copy.deepcopy(record)
+    older["masks"]["no_solid"].pop("triangles")
+    assert page({"action": "check", "record": older}) == {"ok": True}
+    a = direct("transient").arrays()
+    x, t, reg = a["node_coordinates"], a["triangles"], a["triangle_regions"]
+    names = direct("transient").summary()["region_names"]
+    sep = int(np.flatnonzero(reg == names.index("separator"))[0])
+    texts = page({"action": "probe", "record": older, "instant": 4, "field": "electrode_potential",
+                  "points": [x[t[sep]].mean(axis=0).tolist()]})
+    assert texts[0].startswith("φ₁: no value (outside the porous electrodes: no solid phase)")
+
+
 # --------------------------------------------------------------------------- S9
 
 @pytest.mark.parametrize("estimate, confirm, want", [(45.0, False, {"asked": True, "ran": 0, "records": 0}),
