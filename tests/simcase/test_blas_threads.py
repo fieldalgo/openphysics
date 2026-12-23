@@ -110,7 +110,8 @@ def test_after_numpy_it_warns_and_changes_nothing(early):
                       "seen[:] = [done, [[w.category.__name__, str(w.message), w.filename] for w in caught]]\nreport()")
     done, ((category, message, where),) = seen
     assert done is False and after == dict.fromkeys(READ)
-    assert category == "RuntimeWarning" and "before that import" in message and where == "<string>"
+    assert category == "RuntimeWarning" and where == "<string>"
+    assert "before that import" in message and "OPENBLAS_NUM_THREADS=1" in message
     # the user's own number is kept without a word
     seen, after = run(f"import {early}, simcase, warnings\nwarnings.simplefilter('error')\n"
                       "seen[:] = [simcase.limit_blas_threads()]\nreport()", OPENBLAS_NUM_THREADS="2")
