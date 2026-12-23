@@ -25,6 +25,25 @@ def constants(ply):
     return e1, e2, float(ply.poisson_ratio), g12, g13, g23, a1, a2, theta
 
 
+def require_expansion(layers, *temperatures):
+    """ValueError when a temperature acts and a ply has no expansion coefficient; it would count as 0 without a word."""
+    def acts(value):
+        if value is None or callable(value):
+            return value is not None
+        try:
+            value = np.asarray(value, dtype=float)
+        except (TypeError, ValueError):
+            return False                                              # the caller refuses it by name
+        return bool(np.all(np.isfinite(value)) and np.any(value))
+
+    if not any(acts(v) for v in temperatures):
+        return
+    bare = [i for i, ply in enumerate(layers) if ply.linear_expansion_coefficient is None]
+    if bare:
+        raise ValueError(f"a temperature needs the linear_expansion_coefficient of every ply; ply {', '.join(map(str, bare))} "
+                         "has none. Give 0 for a ply that does not expand")
+
+
 def ply_matrices(ply):
     """Qbar (3 x 3, engineering shear), Qbar_s (2 x 2, (xz, yz)) and alpha (3,) in plate axes."""
     e1, e2, nu12, g12, g13, g23, a1, a2, theta = constants(ply)

@@ -738,6 +738,7 @@ def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_facto
     _check_laminated(mesh, material_axis, (shear_correction_factor, gauge_pressure, traction, force, prescribed,
                                            temperature_change, temperature_gradient), "solve_laminated_shell")
     section = layer_section(layers, shear_correction_factor)
+    _laminate_common.require_expansion(layers, temperature_change, temperature_gradient)
     geo = ShellGeometry(mesh)
     c, s = material_rotation(geo, material_axis)
     a_t, b_t, d_t, s_t, thermal_t = facet_section(c, s, section)

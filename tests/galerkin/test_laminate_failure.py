@@ -15,7 +15,7 @@ STRENGTH = dict(longitudinal_tensile_strength=1500e6, longitudinal_compressive_s
 PLY = dict(thickness=1e-3, youngs_modulus=(140e9, 10e9), poisson_ratio=0.3, shear_modulus=(5e9, 5e9, 3e9),
            linear_expansion_coefficient=(0.0, 3e-5))
 LAYERS = [OrthotropicPly(**PLY), OrthotropicPly(**PLY, rotation=0.7),
-          IsotropicPly(thickness=2e-3, youngs_modulus=70e9, poisson_ratio=0.3)]
+          IsotropicPly(thickness=2e-3, youngs_modulus=70e9, poisson_ratio=0.3, linear_expansion_coefficient=0.0)]
 SIDES = ("left", "right", "bottom", "top")
 
 
