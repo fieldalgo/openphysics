@@ -1,18 +1,22 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""``em.charged_particles3d``: charged particles followed through a ``3d`` component in an electric and a magnetic
-field.
+"""``em.charged_particles3d`` and ``flow.particles3d``: particles followed through a ``3d`` component, charges in an
+electric and a magnetic field, small spheres with drag in a flow.
 
 A format 0.3 document with one version 1 component of dimension ``3d``, meshed by ``mesh.element_size`` on the
-route of ``thermal.steady3d`` (``thermal3d.build``), is traced with
-``galerkin.particle_tracing.trace_charged_particles_3d``. The one physics entry holds the field and the particles:
+route of ``thermal.steady3d`` (``thermal3d.build``), is traced with ``galerkin.particle_tracing``. The one physics
+entry holds the field and the particles:
 
-- the electric field is solved first, on the same mesh, from ``prescribed_electric_potential`` (exactly the
-  ``em.electrostatics3d`` solve of the same boundaries), or is the uniform ``electric_field``, or is absent;
-- the magnetic field is the uniform ``magnetic_flux_density``, or absent;
-- ``releases`` names groups of particles (``position`` points or a ``grid``) with one charge, mass and starting
-  velocity each;
+- ``em.charged_particles3d`` (``trace_charged_particles_3d``): the electric field is solved first, on the same mesh,
+  from ``prescribed_electric_potential`` (exactly the ``em.electrostatics3d`` solve of the same boundaries), or is the
+  uniform ``electric_field``, or is absent; the magnetic field is the uniform ``magnetic_flux_density``, or absent;
+- ``flow.particles3d`` (``trace_drag_particles_3d``): the flow is solved first from ``flow_model``,
+  ``prescribed_velocity`` and ``traction`` (exactly the ``flow.stokes3d`` or ``flow.navier_stokes3d`` solve, on whose
+  mesh the particles then move), or is the uniform ``advection_velocity``; the drag law, gravity with buoyancy and a
+  uniform ``electric_field`` act on the spheres. Particles do not act on the flow;
+- ``releases`` names groups of particles (``position`` points or a ``grid``) with one starting velocity and one set
+  of properties each;
 - ``wall_actions`` gives a boundary ``escape``, ``stop`` or ``reflect``; every other exterior face lets particles
   escape, reported as ``I-DEFAULT-BOUNDARY``.
 
@@ -33,6 +37,7 @@ import numpy as np
 
 from . import em_axisymmetric as common
 from . import em_electrostatics3d as electrostatics
+from . import flow3d
 from . import mechanics3d as m3
 from . import results_common
 from . import thermal3d as t3
@@ -42,9 +47,10 @@ from .registry import PhysicsKind, register
 from .transient_thermal_contract import study_times_03
 
 CHARGED = "em.charged_particles3d"
-TYPES = (CHARGED,)
-RESULT_FORMATS = {CHARGED: "em.charged_particles3d-result-v1"}
-FIELD_LAYOUTS = {CHARGED: "tracing3d-particles-v1"}
+DRAG = "flow.particles3d"
+TYPES = (CHARGED, DRAG)
+RESULT_FORMATS = {CHARGED: "em.charged_particles3d-result-v1", DRAG: "flow.particles3d-result-v1"}
+FIELD_LAYOUTS = {CHARGED: "tracing3d-charged-particles-v1", DRAG: "tracing3d-drag-particles-v1"}
 POTENTIAL = "prescribed_electric_potential"
 #: the most particles of one document
 MAXIMUM_TRACED = 10_000
@@ -54,13 +60,24 @@ MAXIMUM_STORED_POINTS = 2_000_000
 MAXIMUM_STEPS = 100_000
 ACTIONS = ("escape", "stop", "reflect")
 #: how a particle can end, in the order of the ``final_status`` codes (``galerkin.particle_tracing``)
-PARTICLE_STATUSES = ("completed", "stopped", "escaped", "reflection_limit", "speed_limit", "lost")
+STATUSES = {CHARGED: ("completed", "stopped", "escaped", "reflection_limit", "speed_limit", "lost"),
+            DRAG: ("completed", "stopped", "escaped", "reflection_limit", "lost")}
 ARRIVED = ("stopped", "escaped")
 _GRID = ("origin", "first_edge", "second_edge")
 #: what a release gives beside its points: {key: required}
-RELEASE_KEYS = {CHARGED: {"initial_velocity": True, "particle_charge": True, "particle_mass": True}}
-#: the forms of those keys
+RELEASE_KEYS = {CHARGED: {"initial_velocity": True, "particle_charge": True, "particle_mass": True},
+                DRAG: {"initial_velocity": True, "particle_diameter": True, "particle_density": True,
+                       "particle_charge": False}}
+#: those keys that are vectors
 _VECTORS = ("initial_velocity",)
+#: ``flow_model`` -> the document type that solves the flow
+FLOW_MODELS = {"stokes": flow3d.STOKES, "navier_stokes": flow3d.NAVIER_STOKES}
+FLOW_KEYS = ("flow_model", "prescribed_velocity", "traction")
+DRAG_LAWS = ("schiller_naumann", "stokes")
+FLUID_KEYS = ("dynamic_viscosity", "mass_density")
+#: the uniform vectors each type takes
+UNIFORM = {CHARGED: ("electric_field", "magnetic_flux_density"),
+           DRAG: ("advection_velocity", "electric_field", "gravitational_acceleration")}
 _FLOW = f"{CHARGED} follows charges in vacuum; it takes no flow"
 _REFUSED = {
     CHARGED: {
@@ -69,6 +86,14 @@ _REFUSED = {
         "gravitational_acceleration": f"{CHARGED} follows charges under the electric and magnetic force only",
         "relative_permittivity": f"{CHARGED} takes relative_permittivity from materials.<m>",
         "capacitance_matrix": f"{CHARGED} gives no capacitance matrix; use em.electrostatics3d",
+    },
+    DRAG: {
+        "magnetic_flux_density": f"{DRAG} takes no magnetic field; use {CHARGED} for charges in vacuum",
+        POTENTIAL: f"{DRAG} takes a uniform electric_field only; a solved one is not taken in documents (use "
+                   "galerkin.particle_tracing.trace_drag_particles_3d)",
+        "body_force_density": f"{DRAG} solves the flow without a body force; gravitational_acceleration acts on the "
+                              "particles",
+        **{key: f"{DRAG} takes it from materials.<m>" for key in FLUID_KEYS},
     },
 }
 
@@ -109,6 +134,21 @@ def _entry_slots(type_name):
                 {"pattern": f"{p}.{POTENTIAL}.*", "kind": "quantity", "quantity": POTENTIAL, "forms": ["QS", "AV"]},
                 {"pattern": f"{p}.magnetic_flux_density", "kind": "quantity", "quantity": "magnetic_flux_density",
                  "forms": ["SL", "TA"], "default": None, "default_reason": "absent: no magnetic field"}]
+    else:
+        out += [{"pattern": f"{p}.flow_model", "kind": "enum", "values": list(FLOW_MODELS), "default": None,
+                 "default_reason": "absent: no flow is solved"},
+                *({"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], "default": None,
+                   "default_reason": f"absent: no {key}"} for key in FLOW_KEYS[1:]),
+                {"pattern": f"{p}.prescribed_velocity.*", "kind": "quantity", "quantity": "velocity",
+                 "forms": ["SL", "TA"]},
+                {"pattern": f"{p}.traction.*", "kind": "quantity", "quantity": "traction", "forms": ["SL", "TA"]},
+                {"pattern": f"{p}.advection_velocity", "kind": "quantity", "quantity": "advection_velocity",
+                 "forms": ["SL", "TA"], "default": None, "default_reason": "absent: the flow is solved"},
+                {"pattern": f"{p}.gravitational_acceleration", "kind": "quantity",
+                 "quantity": "gravitational_acceleration", "forms": ["SL", "TA"], "default": None,
+                 "default_reason": "absent: no gravity (no value is assumed)"},
+                {"pattern": f"{p}.drag_law", "kind": "enum", "values": list(DRAG_LAWS), "default": DRAG_LAWS[0],
+                 "default_reason": "model default: Schiller-Naumann, which tends to Stokes drag at small Re"}]
     out += [{"pattern": f"{p}.electric_field", "kind": "quantity", "quantity": "electric_field",
              "forms": ["SL", "TA"], "default": None, "default_reason": "absent: no uniform electric field"},
             {"pattern": f"{p}.steps_per_interval", "kind": "index", "default": 1,
@@ -124,7 +164,7 @@ def tracing3d_slots():
     for type_name in TYPES:
         out += _entry_slots(type_name)
     out += [{"pattern": "materials.*", "kind": "override", "library": "vacuum",
-             "reads": {CHARGED: ["relative_permittivity"]}},
+             "reads": {CHARGED: ["relative_permittivity"], DRAG: list(FLUID_KEYS)}},
             {"pattern": "materials.*.relative_permittivity", "kind": "override", "default": 1,
              "default_reason": "dimensionless default: vacuum (relative_permittivity 1)"}]
     return tuple(out + common.common_slots("3D tracing", True))
@@ -145,15 +185,22 @@ def _refuse_03(tree):
 # ----------------------------------------------------------------------------- the field's own document
 
 def field_document(doc):
-    """The ``em.electrostatics3d`` document that solves this one's field (same geometry, mesh and entry name, so
-    paths are unchanged), or None when nothing is solved."""
+    """The ``em.electrostatics3d``, ``flow.stokes3d`` or ``flow.navier_stokes3d`` document that solves this one's
+    field (same geometry, mesh and entry name, so paths are unchanged), or None when nothing is solved."""
     from .schema import Document
     _name, p, _path = common.entry(doc)
-    if p.get(POTENTIAL) is None:
-        return None
     data = copy.deepcopy(doc.data)
     (name, entry), = data["physics"].items()
-    data["physics"] = {name: {"type": electrostatics.TYPE, POTENTIAL: entry[POTENTIAL]}}
+    if p.get(POTENTIAL) is not None:
+        data["physics"] = {name: {"type": electrostatics.TYPE, POTENTIAL: entry[POTENTIAL]}}
+    elif p.get("flow_model") is not None:
+        solver = FLOW_MODELS[p["flow_model"]]
+        data["physics"] = {name: {"type": solver, **{k: entry[k] for k in FLOW_KEYS[1:] if k in entry}}}
+        unread = set(FLUID_KEYS) - set(flow3d.MATERIAL_KEYS[solver])
+        data["materials"] = {m: {k: v for k, v in spec.items() if k not in unread}
+                             for m, spec in data["materials"].items()}
+    else:
+        return None
     data["study"] = {"type": "single"}
     data.pop("results", None)
     return Document.from_dict(data)
@@ -208,6 +255,8 @@ def release_table(doc):
         position.append(points)
         index.append(np.full(len(points), k, dtype=np.int64))
         for key in RELEASE_KEYS[p["type"]]:
+            if spec.get(key) is None:                       # particle_charge: every release has it or none
+                continue
             value = _vector(spec[key], f"{at}.{key}", key) if key in _VECTORS else float(spec[key])
             values.setdefault(key, []).append(np.broadcast_to(value, (len(points),) + np.shape(value)))
     return names, np.concatenate(index), np.concatenate(position), {k: np.concatenate(v) for k, v in values.items()}
@@ -236,6 +285,59 @@ def _check_speed(p, path):
                     "solve is not relativistic", at, "E-DOMAIN")
 
 
+def _check_charged(doc, p, path, plan):
+    _check_speed(p, path)
+    if p.get(POTENTIAL) is not None and p.get("electric_field") is not None:
+        _refuse(f"{path}.electric_field: the electric field is solved from {POTENTIAL} or is the uniform "
+                "electric_field, not both", f"{path}.electric_field")
+    electrostatics._check_materials(doc, plan)
+
+
+def fluid(doc, regions):
+    """``{"dynamic_viscosity", "mass_density"}`` of the one fluid that fills ``regions`` ({region: material}).
+    The engine takes one value of each, so regions that differ are refused."""
+    materials, out, first = doc.si.get("materials") or {}, {}, {}
+    for region, mname in regions.items():
+        where = f"materials.{mname}"
+        if mname is None or mname not in materials:
+            _refuse(f"{where}: region {region!r} names material {mname!r}, which materials does not give; {DRAG} "
+                    "needs a fluid in every region", where, "E-MATERIAL-UNKNOWN")
+        for key in FLUID_KEYS:
+            at = f"{where}.{key}"
+            if key not in materials[mname]:
+                _refuse(f"{at}: {DRAG} needs {key} for every material", at, "E-PROPERTY-MISSING")
+            value = float(materials[mname][key])
+            if value != out.setdefault(key, value):
+                _refuse(f"{at}: {value:g} differs from the {out[key]:g} of material {first[key]!r}; {DRAG} takes the "
+                        "same fluid in every region", at)
+            first.setdefault(key, mname)
+    return out
+
+
+def _check_drag(doc, p, path, plan):
+    given = [key for key in FLOW_KEYS if p.get(key) is not None]
+    if p.get("advection_velocity") is not None and given:
+        at = f"{path}.advection_velocity"
+        _refuse(f"{at}: the flow is solved from {', '.join(given)} or is the uniform advection_velocity, not both", at)
+    if p.get("advection_velocity") is None and p.get("flow_model") is None:
+        at = f"{path}.flow_model"
+        _refuse(f"{at}: {DRAG} needs a flow: flow_model ({' or '.join(FLOW_MODELS)}) with prescribed_velocity, or a "
+                "uniform advection_velocity ([0, 0, 0] m/s is a fluid at rest)", at, "E-KEY-MISSING")
+    density = fluid(doc, plan.regions)["mass_density"]
+    for name, spec in p["releases"].items():
+        at = f"{path}.releases.{name}"
+        if spec["particle_density"] < density:
+            _refuse(f"{at}.particle_density: {spec['particle_density']:g} kg/m^3 is below the fluid's {density:g}; a "
+                    "particle lighter than the fluid needs the added mass, which is not modelled",
+                    f"{at}.particle_density", "E-DOMAIN")
+        if p.get("electric_field") is not None and spec.get("particle_charge") is None:
+            _refuse(f"{at}.particle_charge: required with electric_field (0 C for a neutral particle)",
+                    f"{at}.particle_charge", "E-KEY-MISSING")
+        if p.get("electric_field") is None and spec.get("particle_charge") is not None:
+            _refuse(f"{at}.particle_charge: has no effect without electric_field; give the field or drop the charge",
+                    f"{at}.particle_charge")
+
+
 def _check_times(doc, p, path, total):
     if doc.si["study"].get("type") != "transient":
         _refuse(f'study: {p["type"]} takes {{"type": "transient", "time": ...}} with the output times', "study.type")
@@ -257,6 +359,13 @@ def _note(doc, code, where, text):
         doc.diagnostics.append(Diagnostic(code, where, text))
 
 
+def _take_defaults(doc, view):
+    """The boundaries the field's own document reports as unnamed, once each on this document."""
+    for d in view.diagnostics:
+        if d.code == "I-DEFAULT-BOUNDARY":
+            _note(doc, d.code, d.path, d.message)
+
+
 def validate(doc) -> None:
     if doc.si is None:
         _refuse('3D tracing reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
@@ -270,19 +379,17 @@ def validate(doc) -> None:
             _refuse(f"mesh.{key}: {kind} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {kind} is headless; set results.plots to false", "results.plots")
+    if kind != CHARGED:                     # the shared default of a property this type does not read
+        doc.defaults_applied[:] = [d for d in doc.defaults_applied if not d["path"].endswith(".relative_permittivity")]
     total = _check_releases(p, path)
     _check_times(doc, p, path, total)
     release_table(doc)
-    _check_speed(p, path)
-    for key in ("electric_field", "magnetic_flux_density"):
+    for key in UNIFORM[kind]:
         if p.get(key) is not None:
             _vector(p[key], f"{path}.{key}", key)
-    if p.get(POTENTIAL) is not None and p.get("electric_field") is not None:
-        _refuse(f"{path}.electric_field: the electric field is solved from {POTENTIAL} or is the uniform "
-                "electric_field, not both", f"{path}.electric_field")
     plan = t3._plan(doc, kind=kind)
     comp = doc.component
-    electrostatics._check_materials(doc, plan)
+    (_check_charged if kind == CHARGED else _check_drag)(doc, p, path, plan)
     walls = p.get("wall_actions") or {}
     for boundary in walls:
         m3._check_name(plan, comp, boundary, f"{path}.wall_actions.{boundary}", "A wall action")
@@ -295,6 +402,7 @@ def validate(doc) -> None:
     view = field_document(doc)
     if view is not None:
         view.validate()
+        _take_defaults(doc, view)
 
 
 # ----------------------------------------------------------------------------- mesh and fields
@@ -350,6 +458,8 @@ def _check_inside(doc, mesh, names, index, position):
 class SolvedField:
     """The field a tracing document solved: ``arrays`` to save, ``specs`` of them, and ``summary`` entries."""
     solved: object = None
+    #: the mesh it was solved on (a ``Mesh3D`` or ``QuadraticMesh3D``)
+    mesh: object = None
     arrays: dict = field(default_factory=dict)
     specs: dict = field(default_factory=dict)
     lines: list = field(default_factory=list)
@@ -363,9 +473,7 @@ def _solve_potential(doc, view, mesh, built):
     electrostatics.check_size(mesh)
     kwargs, _matrix, taken, faces = electrostatics.solver_arguments(view, mesh, built)
     electrostatics._insulated(view, mesh, faces)
-    for d in view.diagnostics:
-        if d.code == "I-DEFAULT-BOUNDARY":
-            _note(doc, d.code, d.path, d.message)
+    _take_defaults(doc, view)
     try:
         solved = solve_electrostatics_3d(mesh, **kwargs)
     except ValueError as exc:
@@ -374,7 +482,7 @@ def _solve_potential(doc, view, mesh, built):
     potential, e = np.asarray(solved.electric_potential), np.asarray(solved.electric_field)
     largest = float(np.linalg.norm(e, axis=1).max())
     return SolvedField(
-        solved, {"electric_potential": potential, "electric_field": e},
+        solved, mesh, {"electric_potential": potential, "electric_field": e},
         {"electric_potential": ("electric_potential", "nodes", None),
          "electric_field": ("electric_field", "tetrahedra", ["x", "y", "z"])},
         [f"solved field: potential {float(potential.min()):.8g} to {float(potential.max()):.8g} V, |E| up to "
@@ -383,6 +491,27 @@ def _solve_potential(doc, view, mesh, built):
          "minimum_electric_potential": vo(float(potential.min()), "electric_potential"),
          "maximum_electric_potential": vo(float(potential.max()), "electric_potential"),
          "maximum_electric_field": vo(largest, "electric_field")})
+
+
+def _solve_flow(doc, view, mesh, route, built):
+    """The flow of ``flow_model``, solved as a ``flow.stokes3d`` or ``flow.navier_stokes3d`` document."""
+    solve_mesh, quadratic, _materials, kwargs, taken, split, tag_of = flow3d.prepare(view, mesh, route, built)
+    solved = flow3d.solve_reported(view, quadratic, kwargs)
+    vo = results_common.value_object
+    velocity, pressure = np.asarray(solved.velocity), np.asarray(solved.pressure)
+    rate = {b: float(solved.volumetric_flow_rate[t]) for b, t in tag_of.items() if t in solved.volumetric_flow_rate}
+    return SolvedField(
+        solved, solve_mesh, {"edges": np.asarray(solved.edges, dtype=np.int64), "advection_velocity": velocity,
+                             "pressure": pressure},
+        {"edges": (None, "edge_connectivity", None),
+         "advection_velocity": ("advection_velocity", "p2_nodes_then_edge_midpoints", ["x", "y", "z"]),
+         "pressure": ("pressure", "nodes", None)},
+        [f"solved flow: speed up to {float(np.linalg.norm(velocity, axis=1).max()):.8g} m/s; {split} corner tetrahedra "
+         "split; outward flow rate " + ", ".join(f"{b} {v:.8g} m^3/s" for b, v in rate.items())],
+        {"type": common.entry(view)[1]["type"], "corner_points_taken_from": taken, "split_corner_tetrahedra": split,
+         "minimum_pressure": vo(float(pressure.min()), "pressure"),
+         "maximum_pressure": vo(float(pressure.max()), "pressure"),
+         "volumetric_flow_rate": {b: vo(v, "volumetric_flow_rate") for b, v in rate.items()}})
 
 
 # ----------------------------------------------------------------------------- running
@@ -421,21 +550,33 @@ def run(doc, verbose=True):
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     names, index, position, values = release_table(doc)
     _check_inside(doc, mesh, names, index, position)
-    walls = p.get("wall_actions") or {}
-    trace_mesh, tag_of = wall_mesh(doc, mesh, built)
     t_mesh = time.perf_counter() - t0
     start = time.perf_counter()
     view = field_document(doc)
-    solved = SolvedField() if view is None else _solve_potential(doc, view, mesh, built)
-    from galerkin.particle_tracing import trace_charged_particles_3d
-    electric = _constant(p, "electric_field") if view is None else solved.solved.electric_field
+    if view is None:
+        solved = SolvedField(mesh=mesh)
+    elif p["type"] == CHARGED:
+        solved = _solve_potential(doc, view, mesh, built)
+    else:
+        solved = _solve_flow(doc, view, mesh, route, built)
+    trace_mesh, tag_of = wall_mesh(doc, mesh, built, solved.mesh)
+    materials = t3._region_materials(doc, mesh)
     kwargs = {"position": position, **values, "time": np.array(study_times_03(doc), dtype=float),
-              "electric_field": electric, "magnetic_flux_density": _constant(p, "magnetic_flux_density"),
-              "steps_per_interval": p["steps_per_interval"],
-              "wall_actions": {tag_of[b]: action for b, action in walls.items()}}
-    traced = _traced(doc, path, trace_charged_particles_3d, trace_mesh, **kwargs)
-    result = ParticleTracing3DRunResult(doc, trace_mesh, route, t3._region_materials(doc, mesh), kwargs, tag_of, names,
-                                        index, solved, traced, {"mesh": t_mesh, "solve": time.perf_counter() - start})
+              **{key: _constant(p, key) for key in UNIFORM[p["type"]]}, "steps_per_interval": p["steps_per_interval"],
+              "wall_actions": {tag_of[b]: action for b, action in (p.get("wall_actions") or {}).items()}}
+    from galerkin import QuadraticMesh3D, particle_tracing
+    if p["type"] == CHARGED:
+        if view is not None:
+            kwargs["electric_field"] = solved.solved.electric_field
+        traced = _traced(doc, path, particle_tracing.trace_charged_particles_3d, trace_mesh, **kwargs)
+    else:
+        kwargs.update(fluid(doc, materials), drag_law=p["drag_law"])
+        if view is not None:                                # the flow is known at the P2 nodes of the solve's mesh
+            kwargs["advection_velocity"] = solved.solved.velocity
+        traced = _traced(doc, path, particle_tracing.trace_drag_particles_3d,
+                         trace_mesh if view is None else QuadraticMesh3D(trace_mesh), **kwargs)
+    result = ParticleTracing3DRunResult(doc, trace_mesh, route, materials, kwargs, tag_of, names, index, solved, traced,
+                                        {"mesh": t_mesh, "solve": time.perf_counter() - start})
     from .thermal import log_lines_03
     printed = [doc.summary(), *result.result_lines()]
     result.log = log_lines_03(doc, printed)
@@ -458,8 +599,9 @@ def _range(values, quantity):
 
 @dataclass
 class ParticleTracing3DRunResult:
-    """A particle tracing result in SI: ``traced`` is galerkin's ``ParticleTrajectories3DResult`` on ``mesh`` (the
-    document's mesh with the wall boundaries as face tags), ``solved`` the field solved before it (``SolvedField``)."""
+    """A particle tracing result in SI: ``traced`` is galerkin's ``ParticleTrajectories3DResult``; ``mesh`` is the
+    document's mesh, or the one its flow was solved on, with the wall boundaries as face tags; ``solved`` is the field
+    solved before it (``SolvedField``)."""
     doc: object
     mesh: object
     route: str
@@ -488,7 +630,9 @@ class ParticleTracing3DRunResult:
     def field_layout(self) -> str:
         return FIELD_LAYOUTS[self.physics_type]
 
-    statuses = PARTICLE_STATUSES
+    @property
+    def statuses(self) -> tuple:
+        return STATUSES[self.physics_type]
 
     @property
     def boundary_names(self) -> list:
@@ -552,7 +696,9 @@ class ParticleTracing3DRunResult:
                 "position": r.position, "velocity": r.velocity,
                 "final_status": self.final_status, "arrival_boundary": self.arrival_boundary, "end_time": r.end_time,
                 "reflection_count": r.reflection_count, "final_tetrahedron": r.final_tetrahedron,
-                "step_rotation": r.step_resolution}
+                **({"step_rotation": r.step_resolution} if self.physics_type == CHARGED else
+                   {"steps_per_relaxation_time": r.step_resolution,
+                    "particle_reynolds_number": r.maximum_reynolds_number})}
 
     def _specs(self) -> dict:
         xyz = ["x", "y", "z"]
@@ -565,7 +711,8 @@ class ParticleTracing3DRunResult:
                 "final_status": (None, "particles", None), "arrival_boundary": (None, "particles", None),
                 "end_time": ("end_time", "particles", None), "reflection_count": (None, "particles", None),
                 "final_tetrahedron": (None, "particles", None),
-                "step_rotation": ("step_rotation", "particles", None)}
+                **{key: (key, "particles", None)
+                   for key in ("step_rotation", "steps_per_relaxation_time", "particle_reynolds_number")}}
 
     _time_axes = {"position": "time", "velocity": "time"}
 
@@ -577,11 +724,17 @@ class ParticleTracing3DRunResult:
     def _uniform(self) -> dict:
         p = common.entry(self.doc)[1]
         return {f"uniform_{key}": results_common.tagged_array(_constant(p, key), key)
-                for key in ("electric_field", "magnetic_flux_density") if p.get(key) is not None}
+                for key in UNIFORM[p["type"]] if p.get(key) is not None}
 
     def _limits(self) -> dict:
         vo = results_common.value_object
-        return {"step_rotation": vo(float(self.traced.step_resolution.max()), "step_rotation")}
+        r = self.traced
+        if self.physics_type == CHARGED:
+            return {"step_rotation": vo(float(r.step_resolution.max()), "step_rotation")}
+        given = self.solver_arguments
+        return {"drag_law": given["drag_law"], **{key: vo(given[key], key) for key in FLUID_KEYS},
+                "steps_per_relaxation_time": vo(float(r.step_resolution.min()), "steps_per_relaxation_time"),
+                "particle_reynolds_number": vo(float(r.maximum_reynolds_number.max()), "particle_reynolds_number")}
 
     def summary(self) -> dict:
         doc = self.doc
@@ -630,13 +783,18 @@ def summary_text(doc) -> str:
     if p.get(POTENTIAL) is not None:
         fields.append("electric field solved from " + ", ".join(
             f"{t} {shown(doc, f'{path}.{POTENTIAL}.{t}')}" for t in p[POTENTIAL]))
+    if p.get("flow_model") is not None:
+        fields.append(f"flow solved as {FLOW_MODELS[p['flow_model']]} from " + ", ".join(
+            f"{key} at {b}" for key in FLOW_KEYS[1:] for b in p.get(key) or {}))
     fields += [f"uniform {key} {list(_constant(p, key))} {results_common.value_object(0.0, key)['unit']}"
-               for key in ("electric_field", "magnetic_flux_density") if p.get(key) is not None]
+               for key in UNIFORM[p["type"]] if p.get(key) is not None]
+    what = ("charged particles in a 3d component, Boris steps" if p["type"] == CHARGED else
+            f"small spheres with {p['drag_law']} drag in a 3d component, exponential steps")
     times = study_times_03(doc)
     walls = ", ".join(f"{b} {a}" for b, a in (p.get("wall_actions") or {}).items())
     return "\n".join([
         f"{doc.si['name']} (openphysics 0.3)",
-        f"  physics {name}: {p['type']}, charged particles in a 3d component, Boris steps",
+        f"  physics {name}: {p['type']}, {what}",
         f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
         f"{shown(doc, 'mesh.element_size')}",
         f"  field: {'; '.join(fields) or 'none (straight paths)'}",

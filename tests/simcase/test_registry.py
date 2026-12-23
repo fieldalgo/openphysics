@@ -47,7 +47,7 @@ BUILTIN = {
     "em.transient_eddy3d": {"em.transient_eddy3d"},
     "porous2d": {"flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"},
     "frame3d": {"mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"},
-    "tracing3d": {"em.charged_particles3d"},
+    "tracing3d": {"em.charged_particles3d", "flow.particles3d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -181,8 +181,8 @@ def test_unknown_type_error_lists_every_registered_type():
     data["physics"]["em1"]["type"] = "no.such.type"
     listed = sorted(registry.physics_types())
     # 49 until the two electrochemistry types, 51 until the three porous-media types, 54 until the three frame types,
-    # 57 until mechanics.finite_strain_plasticity3d, 58 until em.charged_particles3d
-    assert len(listed) == 59
+    # 57 until mechanics.finite_strain_plasticity3d, 58 until the tracing types
+    assert len(listed) == 60
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
