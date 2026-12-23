@@ -998,6 +998,8 @@
     "tests/simcase/test_mechanics_buckling3d.py": 21.8,
     "tests/simcase/test_mechanics_buckling3d_p2_column.py": 54.0,
     "tests/simcase/test_mechanics_buckling3d_thermal.py": 16.0,
+    "tests/simcase/test_mechanics_cohesive3d.py": 51.4,
+    "tests/simcase/test_mechanics_cohesive3d_propagation.py": 594.0,
     "tests/simcase/test_mechanics_contact3d.py": 12.4,
     "tests/simcase/test_mechanics_crack3d.py": 460.0,
     "tests/simcase/test_mechanics_edge_crack.py": 33.4,

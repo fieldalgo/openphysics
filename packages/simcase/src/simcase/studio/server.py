@@ -665,7 +665,8 @@ def _headless_thermal_type(doc):
                                     "mechanics.finite_strain_plasticity3d",
                                     "mechanics.response_spectrum3d", "mechanics.random_vibration3d",
                                     "mechanics.prestressed_modes3d",
-                                    "mechanics.cohesive2d", "mechanics.crack3d")), None)
+
+                                    "mechanics.cohesive2d", "mechanics.cohesive3d", "mechanics.crack3d")), None)
 
 
 def _require_studio_physics(doc: Document):

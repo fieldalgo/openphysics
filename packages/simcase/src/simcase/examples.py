@@ -324,3 +324,6 @@ from .mechanics_shell_modes_examples import (PLATE_MODES_SQUARE, PLATE_SHEAR_BUC
                                              SHELL_MODES_PANEL)
 EXAMPLES.update(plate_modes_square=PLATE_MODES_SQUARE, plate_shear_buckling=PLATE_SHEAR_BUCKLING,
                 shell_modes_panel=SHELL_MODES_PANEL, shell_cylinder_buckling=SHELL_CYLINDER_BUCKLING)
+from .mechanics_cohesive3d_examples import COHESIVE3D_DOUBLE_CANTILEVER_BEAM, COHESIVE3D_END_LOADED_SPLIT
+EXAMPLES.update(cohesive3d_double_cantilever_beam=COHESIVE3D_DOUBLE_CANTILEVER_BEAM,
+                cohesive3d_end_loaded_split=COHESIVE3D_END_LOADED_SPLIT)
