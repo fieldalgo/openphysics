@@ -231,6 +231,8 @@
   "W-CRITICAL-POINT-UNPLACED": {"severity": "warning", "en": "A critical point on an arc-length path could not be placed to the engine's tolerance; its bracket is reported, and an arc-length step may have crossed to another branch.", "ko": "호장법 경로의 임계점을 엔진의 허용 오차까지 정하지 못함. 그 구간을 보고하며, 호장법 단계가 다른 가지로 건너갔을 수 있음.", "raised_by": ["simcase.mechanics_frame_large"]},
   "W-FRAME-ENGINE": {"severity": "warning", "en": "Another warning of the large-displacement frame engine; its text is in the message, word for word.", "ko": "대변위 골조 엔진의 그 밖의 경고. 내용은 메시지에 그대로 있음.", "raised_by": ["simcase.mechanics_frame_large"]},
   "W-BIFURCATION-BELOW-LOAD": {"severity": "warning", "en": "The load path passes a bifurcation below the full load (0 < load factor < 1): the perfect frame carries the load only on its unbuckled branch, unstable past it; an imperfect frame buckles there.", "ko": "하중 경로가 전체 하중 아래(0 < 하중 계수 < 1)에서 분기점을 지남. 완전한 골조는 좌굴하지 않은 가지에서만 하중을 견디며 그 가지는 분기점 너머에서 불안정함. 불완전한 골조는 그곳에서 좌굴함.", "raised_by": ["simcase.mechanics_frame_large"]},
+  "W-PATH-END-UNSTABLE": {"severity": "warning", "en": "The final state is unstable: a real structure held by this load would not stay there; the path may also have changed branch. Where its negative-eigenvalue count was not determined, the warning says that the final state's stability was not determined.", "ko": "마지막 상태가 불안정함: 이 하중을 받는 실제 구조는 그 상태에 머물지 않음. 경로가 가지를 바꾸었을 수도 있음. 음의 고유값 수가 정해지지 않았으면, 경고는 마지막 상태의 안정성이 정해지지 않았다고 말함.", "raised_by": ["simcase.mechanics_frame_large"]},
+  "W-PATH-BRANCH-UNSURE": {"severity": "warning", "en": "An arc-length step at the minimum arc length failed the branch-continuity test: no state lies near the middle of its chord, so the step may have changed branch.", "ko": "최소 호장의 호장법 단계가 가지 연속성 검사를 통과하지 못함: 현의 가운데 가까이에 상태가 없으므로 단계가 가지를 바꾸었을 수 있음.", "raised_by": ["simcase.mechanics_frame_large"]},
   "W-MODES-INCOMPLETE": {"severity": "warning", "en": "The modes taken leave out a notable part of a modal superposition: mass, or the upper end of the excitation band.", "ko": "모드 중첩에 쓴 모드가 질량이나 가진 대역의 위쪽 끝을 적잖이 빠뜨림."},
   "W-FATIGUE-UNBOUNDED": {"severity": "warning", "en": "The fatigue damage is infinite somewhere: the mean stress of a counted cycle reaches the ultimate tensile strength, or the sum exceeds the largest number.", "ko": "피로 손상이 무한대인 곳이 있음. 센 사이클의 평균 응력이 인장 강도에 이르거나 합이 표현할 수 있는 가장 큰 수를 넘음."},
   "W-P1-LOCKING": {"severity": "warning", "en": "Linear triangles or tetrahedra lock, in large isochoric plastic flow, in bending or in a nearly incompressible material; the result can be far too stiff.", "ko": "큰 등적 소성 흐름, 굽힘, 거의 비압축성인 재료에서 선형 삼각형이나 사면체가 잠김. 결과가 크게 지나치게 뻣뻣할 수 있음."},
@@ -3641,6 +3643,17 @@
    "places": ["result"],
    "hint": false,
    "description": {"en": "Load factor of a critical point (a limit point or a bifurcation) placed on a load path.", "ko": "하중 경로에서 찾은 임계점(극한점 또는 분기점)의 하중 계수."}
+  },
+  "negative_eigenvalue_count": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "count",
+   "rank": ["scalar"],
+   "domain": {"min": "-1"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Number of negative eigenvalues of the symmetric tangent stiffness at a state of a load path: 0 is a stable equilibrium, more is unstable; -1 where it was not determined (output).", "ko": "하중 경로의 한 상태에서 대칭 접선 강성의 음의 고유값 수: 0은 안정 평형, 그보다 크면 불안정. 정해지지 않은 곳은 -1(출력)."}
   },
   "inverse_plastic_right_cauchy_green": {
    "dimension": {},

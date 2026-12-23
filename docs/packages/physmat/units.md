@@ -322,7 +322,10 @@ the material's yield stress), `W-COARSE-COMPRESSED-MEMBER` (a compressed beam in
 engine needs for a buckling or limit load within 1 %), `W-CRITICAL-POINT-PASSED` (critical-point indicators that
 changed under load control), `W-CRITICAL-POINT-UNPLACED` (a critical point the engine could not place, with its
 bracket), `W-FRAME-ENGINE` (any other warning of the frame engine, its text word for word) and
-`W-BIFURCATION-BELOW-LOAD` (a bifurcation below the full load): 145 codes.
+`W-BIFURCATION-BELOW-LOAD` (a bifurcation below the full load), `W-PATH-END-UNSTABLE` (an arc-length path that ends
+on an unstable state, or one whose stability was not determined) and `W-PATH-BRANCH-UNSURE` (an arc-length step at
+the minimum arc length that fails the branch-continuity test): 147 codes. Its record adds
+`negative_eigenvalue_count` (unit `1`, a result; −1 where not determined).
 
 **Fixes** come only from a closed list: `degC` inside a compound written as `K`, a
 missing space (`"2eV"` → `"2 eV"`, `"25℃"` → `"25 degC"`), a power without `^`

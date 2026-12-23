@@ -286,7 +286,10 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 `W-YIELD-EXCEEDED`(재료의 항복 응력을 넘은 탄성 섬유 응력), `W-COARSE-COMPRESSED-MEMBER`(골조 엔진이 좌굴·극한 하중을
 1 % 안에서 얻는 데 필요한 수보다 요소가 적은 압축 보), `W-CRITICAL-POINT-PASSED`(하중 제어에서 바뀐 임계점 지표),
 `W-CRITICAL-POINT-UNPLACED`(엔진이 위치를 정하지 못한 임계점과 그 구간), `W-FRAME-ENGINE`(골조 엔진의 그 밖의 경고,
-내용 그대로), `W-BIFURCATION-BELOW-LOAD`(전체 하중 아래의 분기점)를 더합니다: 코드 145개.
+내용 그대로), `W-BIFURCATION-BELOW-LOAD`(전체 하중 아래의 분기점), `W-PATH-END-UNSTABLE`(불안정한 상태, 또는 안정성이
+정해지지 않은 상태에서 끝나는 호장법 경로), `W-PATH-BRANCH-UNSURE`(최소 호장에서 가지 연속성 검사를 통과하지 못한
+호장법 단계)를 더합니다: 코드 147개. 그 기록에는 `negative_eigenvalue_count`(단위 `1`, 결과, 정해지지 않은 곳은 −1)가
+더해집니다.
 
 **fix**는 닫힌 목록에서만 나옵니다: 복합 단위 안의 `degC`를 `K`로, 빠진 공백
 (`"2eV"` → `"2 eV"`, `"25℃"` → `"25 degC"`), `^` 없는 거듭제곱(`m2` → `m^2`), 무차원 물리량이나

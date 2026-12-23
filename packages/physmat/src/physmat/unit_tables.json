@@ -4588,6 +4588,7 @@
   "natural_convection_exponent": "natural_convection_exponent",
   "natural_convective_heat_rate": "natural_convective_heat_rate",
   "natural_convective_heat_rate_per_depth": "natural_convective_heat_rate_per_depth",
+  "negative_eigenvalue_count": "negative_eigenvalue_count",
   "node_coordinates": "node_coordinates",
   "node_count_limit": "node_count_limit",
   "normal_direction": "normal_direction",
