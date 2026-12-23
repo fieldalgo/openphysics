@@ -1600,6 +1600,7 @@ COHESIVE_MENUS = {"cohesive_stiffness": ("Pa/m", "MPa/mm", "GPa/mm"), "cohesive_
                   "control_displacement": L_MENU, "damage": ("1",), "interface_separation": L_MENU,
                   "interface_traction": _COHESIVE_PA, "load_point_displacement": L_MENU,
                   "delaminated_length": L_MENU, "process_zone_length": L_MENU,
+                  "delaminated_area": ("m^2",), "process_zone_area": ("m^2",),
                   "dissipated_energy_per_depth": ("J/m", "mJ/mm"), "external_work_per_depth": ("J/m", "mJ/mm"),
                   "substep_count": ("1",), "dissipation_control_substep_count": ("1",)}
 
@@ -2319,7 +2320,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # 621 and 809 until then.
     assert units.quantity("gate_work_function_from_midgap").places == ("document",)
     # simcase's orthotropic records add orthotropic_poisson_ratio (document): 625 and 868 until then.
-    assert len(units._ENTRIES) == 642 and len(names) == 887
+    # galerkin.cohesive_zone3d adds delaminated_area and process_zone_area (results): 625 and 868 until then.
+    assert units.quantity("delaminated_area").places == ("result",)
+    assert len(units._ENTRIES) == 644 and len(names) == 889
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
