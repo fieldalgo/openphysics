@@ -16,7 +16,7 @@ from galerkin._cohesive import (elements_across_the_zone, softened_fraction, war
                                 warn_of_work_defect)
 from galerkin.cohesive_zone2d import CohesiveLaw2D
 from galerkin.cohesive_zone3d import (CohesiveConvergenceError, CohesiveLaw3D, CohesiveZone3DResult,
-                                      solve_cohesive_zone_3d)
+                                      solve_cohesive_zone_3d, split_mesh_at_interface)
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 
@@ -326,6 +326,51 @@ def test_convergence_error_names_the_step():
     with pytest.raises(CohesiveConvergenceError) as info:
         small_dcb(steps=[1e-6, 1e-3], iteration_limit=1)
     assert info.value.step_index == 1
+    kept, alone = info.value.partial, small_dcb(steps=[1e-6], iteration_limit=5)     # the steps before it
+    assert np.array_equal(kept.force, alone.force) and np.array_equal(kept.displacement, alone.displacement)
+
+
+# ------------------------------------------------------------------------------------- splitting a mesh
+
+def slab_stack():
+    """[0, 3] x [0, 1] x [0, 2]: "low" below z = 1, "left" (x < 1) and "right" above it, and box_mesh's face tags."""
+    box = box_mesh(3.0, 1.0, 2.0, 6, 2, 4)
+    x, _, z = box.nodes[box.tets].mean(axis=1).T
+    return Mesh3D(box.nodes, box.tets, regions=np.where(z < 1, 0, np.where(x < 1, 1, 2)),
+                  region_names=["low", "left", "right"], tagged_faces=box.tagged_faces)
+
+
+def test_split_mesh_duplicates_the_shared_faces():
+    mesh = slab_stack()
+    split, tags = split_mesh_at_interface(mesh, lower_regions=["low"], upper_regions=["left", "right"])
+    assert split.check() is split and tags == ("interface_lower", "interface_upper")
+    assert split.num_nodes == mesh.num_nodes + 7 * 3 and np.array_equal(split.regions, mesh.regions)
+    assert np.allclose(split.volumes(), mesh.volumes(), rtol=1e-12)
+    lower, upper = (split.nodes[split.tagged_faces[t]] for t in tags)
+    normal = np.cross(lower[:, 1] - lower[:, 0], lower[:, 2] - lower[:, 0]) / 2
+    assert normal.sum(axis=0) == pytest.approx([0, 0, 3.0], abs=1e-12) and np.all(normal[:, 2] > 0)
+    assert np.array_equal(np.sort(lower, axis=1), np.sort(upper, axis=1))
+    for tag, f in mesh.tagged_faces.items():                                         # the same faces, by position
+        assert np.array_equal(split.nodes[split.tagged_faces[tag]], mesh.nodes[f])
+    # the bodies are apart, and the engine takes the pair: a rigid lift of the upper body opens the whole interface
+    assert not np.intersect1d(split.tets[split.regions == 0], split.tets[split.regions > 0]).size
+    pull = {("z1", 2): 1.0}
+    r = solve_cohesive_zone_3d(QuadraticMesh3D.from_mesh(split), youngs_modulus=E, poisson_ratio=0.0,
+                               cohesive_interface=tags, cohesive_law=CohesiveLaw3D(**LAW),
+                               prescribed_displacement={("z0", c): 0.0 for c in range(3)}, load_pattern=pull,
+                               control_pattern=pull, control_displacement=[1e-10])
+    assert np.allclose(r.interface_traction[..., 2], r.force[0] / 3.0, rtol=1e-6)
+
+
+def test_split_mesh_refuses_what_it_cannot_split():
+    mesh = slab_stack()
+    for match, lower, upper in (("not one of", ["low"], ["up"]), ("share a region", ["low"], ["low", "left"]),
+                                ("neither group", ["low"], ["left"]), ("different region names", [], ["left"])):
+        with pytest.raises(ValueError, match=match):
+            split_mesh_at_interface(mesh, lower_regions=lower, upper_regions=upper)
+    bare = Mesh3D(mesh.nodes, mesh.tets, tagged_faces=mesh.tagged_faces)
+    with pytest.raises(ValueError, match="named regions"):
+        split_mesh_at_interface(bare, lower_regions=["low"], upper_regions=["left"])
 
 
 @pytest.mark.filterwarnings(COARSE)

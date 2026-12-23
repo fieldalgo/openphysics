@@ -38,9 +38,11 @@ from ._matched_faces3d import matched_surface_pairs
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk
 from .core.checks import contains_live
+from .mesh3d import OUTWARD_FACES, Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["CohesiveLaw3D", "CohesiveZone3DResult", "CohesiveConvergenceError", "solve_cohesive_zone_3d"]
+__all__ = ["CohesiveLaw3D", "CohesiveZone3DResult", "CohesiveConvergenceError", "solve_cohesive_zone_3d",
+           "split_mesh_at_interface"]
 
 
 def _scalar(name, value, **rule):
@@ -134,6 +136,80 @@ class CohesiveZone3DResult(ResultSurface):
     interface_axes: np.ndarray
 
 
+def split_mesh_at_interface(mesh, *, lower_regions, upper_regions, lower_tag="interface_lower",
+                            upper_tag="interface_upper"):
+    """Duplicate the nodes on the faces two groups of regions share; return (Mesh3D, (lower_tag, upper_tag)).
+
+    lower_regions and upper_regions are lists of names of ``mesh.region_names`` (or one name). Every node of a shared
+    face gets a copy, used by the tetrahedra of the upper regions; regions of one group stay joined. The two sides of
+    the interface become the face tags lower_tag and upper_tag, row e of one on row e of the other, each wound outward
+    from its own body. The other face tags keep their faces, renumbered on the upper side. Tetrahedra of other regions
+    may not touch the interface, and the two groups may meet only in shared faces and their nodes. Pass
+    ``QuadraticMesh3D.from_mesh`` of the result and the tags to ``solve_cohesive_zone_3d``.
+    """
+    if not isinstance(mesh, Mesh3D):
+        raise TypeError("split_mesh_at_interface takes a galerkin.Mesh3D")
+    if mesh.regions is None or mesh.region_names is None:
+        raise ValueError("the mesh carries no named regions")
+    member = {}
+    for label, names in (("lower_regions", lower_regions), ("upper_regions", upper_regions)):
+        names = [names] if isinstance(names, str) else list(names)
+        if not names or len(set(names)) != len(names):
+            raise ValueError(f"{label}: one or more different region names")
+        for name in names:
+            if not isinstance(name, str) or name not in mesh.region_names:
+                raise ValueError(f"{label}: {name!r} is not one of the mesh region names {mesh.region_names}")
+        member[label] = np.isin(mesh.regions, [mesh.region_names.index(name) for name in names])
+    low, up = member["lower_regions"], member["upper_regions"]
+    if np.any(low & up) or set(np.atleast_1d(lower_regions)) & set(np.atleast_1d(upper_regions)):
+        raise ValueError("lower_regions and upper_regions must not share a region")
+    if lower_tag == upper_tag or {lower_tag, upper_tag} & set(mesh.tagged_faces):
+        raise ValueError("lower_tag and upper_tag must be two names the mesh does not use as face tags")
+    faces = mesh.tets[:, OUTWARD_FACES].reshape(-1, 3)
+    owner = np.repeat(np.arange(len(mesh.tets)), 4)
+    keys = np.sort(faces, axis=1)
+    order = np.lexsort(keys.T[::-1])
+    pair = np.flatnonzero(np.all(keys[order[1:]] == keys[order[:-1]], axis=1))
+    first, second = order[pair], order[pair + 1]
+    flip = up[owner[first]] & low[owner[second]]
+    first, second = np.where(flip, second, first), np.where(flip, first, second)
+    shared = low[owner[first]] & up[owner[second]]
+    first, second = first[shared], second[shared]
+    if not len(first):
+        raise ValueError("the lower and the upper regions share no face")
+    nodes = np.unique(faces[first])
+    if np.isin(mesh.tets[~(low | up)], nodes).any():
+        raise ValueError("a tetrahedron of a region of neither group touches the interface; not supported")
+    if len(np.setdiff1d(np.intersect1d(mesh.tets[low], mesh.tets[up]), nodes)):
+        raise ValueError("the lower and the upper regions also meet in a node or an edge of no shared face; "
+                         "not supported")
+    renumber = np.arange(mesh.num_nodes)
+    renumber[nodes] = mesh.num_nodes + np.arange(len(nodes))
+    tets = mesh.tets.copy()
+    tets[up] = renumber[tets[up]]
+    moved = {tuple(f) for f in keys[up[owner]].tolist()}
+
+    def follow(table):
+        table = np.asarray(table, dtype=int).reshape(-1, 3)
+        on_top = np.array([tuple(f) in moved for f in np.sort(table, axis=1).tolist()], dtype=bool)
+        return np.where(on_top[:, None], renumber[table], table) if len(table) else table
+
+    # row e of both sides starts at the same corner; the upper side runs the other way round
+    lower = faces[first]
+    tags = {tag: follow(f) for tag, f in mesh.tagged_faces.items()}
+    if not tags:
+        tags["exterior"] = follow(mesh.outward_boundary_faces())
+    tags[lower_tag], tags[upper_tag] = lower, renumber[lower[:, [0, 2, 1]]]
+    groups = {name: k for k, names in enumerate((lower_regions, upper_regions)) for name in np.atleast_1d(names)}
+    kept = {key: f for key, f in mesh.interfaces.items()
+            if key[0] not in groups or key[1] not in groups or groups[key[0]] == groups[key[1]]}
+    interfaces = {key: renumber[f] if groups.get(key[0]) == 1 else f for key, f in kept.items()}
+    return Mesh3D(np.vstack([mesh.nodes, mesh.nodes[nodes]]), tets, regions=mesh.regions.copy(),
+                  region_names=list(mesh.region_names), tagged_faces=tags, interfaces=interfaces,
+                  interface_names={k: v for k, v in mesh.interface_names.items() if k in interfaces}), \
+        (lower_tag, upper_tag)
+
+
 def _face_areas(mesh, faces):
     p = mesh.nodes[faces[:, :3]]
     return np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) / 2
@@ -225,7 +301,8 @@ def solve_cohesive_zone_3d(mesh, *, youngs_modulus, poisson_ratio, cohesive_inte
     under P f (P in N) with c . u equal to the step's control_displacement (a rising, falling or mixed sequence, m).
     initial_damage: None or (E,) values in [0, 1] per row of ``mesh.tagged_faces[lower]`` (1 for a pre-crack,
     which still resists interpenetration). Newton stops when the residual norm is at most relative_tolerance
-    times the larger of the internal and the applied force norms.
+    times the larger of the internal and the applied force norms. A step that does not converge raises
+    ``CohesiveConvergenceError``, which names it and keeps the result of the steps before it as ``partial``.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("control_displacement", control_displacement), ("initial_damage", initial_damage)):
@@ -278,11 +355,24 @@ def solve_cohesive_zone_3d(mesh, *, youngs_modulus, poisson_ratio, cohesive_inte
                     corners=np.array([[1.0, -1.0, 1.0], [1.0, 1.0, -1.0], [-1.0, 1.0, 1.0]]))
     history, previous = [], 0.0
     for index, target in enumerate(steps):
-        counts = path.advance(index, previous, target)
+        try:
+            counts = path.advance(index, previous, target)
+        except CohesiveConvergenceError as error:
+            if history:
+                error.partial = _result(history, steps, last, axes)
+            raise
         previous, d = target, path.d_hist
         history.append((control @ path.u, path.lam, load @ path.u, d.reshape(n_el, 3),
                         np.sum(weight[d >= 1.0]), np.sum(weight[(d > 0) & (d < 1)]),
                         path.dissipated, path.work, path.strain_energy(), path.across, *counts))
+        last = path.u, path.state
+    return _result(history, steps, last, axes)
+
+
+def _result(history, steps, last, axes):
+    """The ``CohesiveZone3DResult`` of the converged steps; ``last`` is (displacement, interface state) after them."""
+    u, state = last
+    n_el = len(axes)
 
     def frozen(a, dtype=float):
         a = np.array(a, dtype=dtype)
@@ -290,11 +380,11 @@ def solve_cohesive_zone_3d(mesh, *, youngs_modulus, poisson_ratio, cohesive_inte
         return a
 
     columns = list(zip(*history))
-    warn_of_work_defect(steps, columns[7], columns[8], columns[6], stacklevel=3)
-    warn_of_coarse_interface(steps, columns[9], stacklevel=3)
+    warn_of_work_defect(steps, columns[7], columns[8], columns[6], stacklevel=4)
+    warn_of_coarse_interface(steps, columns[9], stacklevel=4)
     damage = frozen(columns[3])
     return CohesiveZone3DResult(
         *(frozen(c) for c in columns[:3]), damage, frozen(damage.mean(axis=2)),
         *(frozen(c) for c in columns[4:10]), *(frozen(c, int) for c in columns[10:]),
-        frozen(path.u.reshape(-1, 3)), frozen(path.state[0].reshape(n_el, 3, 3)),
-        frozen(path.state[1].reshape(n_el, 3, 3)), frozen(axes))
+        frozen(u.reshape(-1, 3)), frozen(state[0].reshape(n_el, 3, 3)),
+        frozen(state[1].reshape(n_el, 3, 3)), frozen(axes))
