@@ -118,7 +118,8 @@ bit for bit.
 - Boundaries that meet may hold the same component of their shared edge. It is held once, and the order of the
   names does not matter.
 - What the supports leave free is refused before the solve and named: with `{"y", "z"}` on both ends of a beam,
-  "… in 1 independent way (translation along x) …". The refusal is at `physics.<name>.supports`, or at
+  "… in 1 independent way (translation along x); hold one face along x. …". It also says that a face held along its
+  normal cannot turn, and to model one half instead where an end should turn (next paragraph). The refusal is at `physics.<name>.supports`, or at
   `physics.<name>.prescribed_displacement` when the document has only that key.
 
 **A simply supported beam.** Hold y and z on an end face, and the face can still turn. Do not add x on that same
