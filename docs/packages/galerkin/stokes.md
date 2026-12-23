@@ -24,7 +24,7 @@ from galerkin.stokes import solve_stokes
 | Argument | Meaning |
 |---|---|
 | `dynamic_viscosity` | `mu` in Pa s: a positive real scalar or an exact region table. |
-| `prescribed_velocity` | `{tag: velocity}` in m/s on tags of `mesh.boundary_edges` (their nodes and edge midpoints) or `mesh.boundary` (the nodes, and the midpoints of exterior edges between two of them): a constant `(u_x, u_y)` or a callback `(x, y) -> (..., 2)`. A point on two tags (a corner) keeps its first value; values that differ by more than `1e-12` of the larger of the two (or of the tag's largest boundary speed) are refused. |
+| `prescribed_velocity` | `{tag: velocity}` in m/s on tags of `mesh.boundary_edges` (their nodes and edge midpoints) or `mesh.boundary` (the nodes, and the midpoints of exterior edges between two of them): a constant `(u_x, u_y)` or a callback `(x, y) -> (..., 2)`. A point on two tags (a corner) keeps its first value; values that differ by more than `1e-12` of the larger of the two (or of the largest speed prescribed on the tags so far, this one included) are refused. |
 | `traction` | `{tag: traction}` in Pa on exterior boundary tags: `sigma n`, `n` outward, constant or callback. Boundaries in neither mapping are stress-free. Two tags that hold the same edge may not both have a traction, and an edge with a prescribed velocity takes none: it would have no effect. |
 | `body_force_density` | `f` in N/m³: a constant 2-vector or a callback `(x, y) -> (..., 2)`. |
 | `element_order` | `2`, Taylor–Hood, the only element offered. |

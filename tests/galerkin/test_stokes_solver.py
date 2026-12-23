@@ -229,3 +229,31 @@ def test_refusals():
         solve_stokes(mesh, dynamic_viscosity=1.0, prescribed_velocity=walls, body_force_density=(np.nan, 0.0))
     with pytest.raises(ValueError, match="not a tag"):
         solve_stokes(mesh, dynamic_viscosity=1.0, prescribed_velocity={"nowhere": (0.0, 0.0)})
+
+
+def test_a_corner_of_a_zero_wall_and_a_rounded_profile_on_a_turned_mesh_is_one_value():
+    """Plane Poiseuille flow in a strip 2 m by 1 m turned by 0.3 rad: the inlet and outlet profiles, computed in the
+    turned frame, end at rounding (about 1e-15 m/s) at corners, and the walls, given last, are exactly 0. The corner rule
+    scales its 1e-12 by the largest prescribed speed, so these are one value and the flow is the exact one; 1e-9 of
+    the peak speed apart is still two values."""
+    from galerkin.mesh import Mesh
+    base = cases.box_mesh(2.0, 1.0, 8, 4)
+    angle = 0.3
+    R = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+    mesh = Mesh(base.nodes @ R.T, base.triangles, base.boundary, base.boundary_edges, base.regions,
+                base.region_names)
+
+    def profile(x, y):
+        eta = (np.stack([x, y], -1) @ R)[..., 1]
+        return (6.0 * eta * (1.0 - eta))[..., None] * R[:, 0]
+
+    ends = set(np.asarray(mesh.boundary["left"]).tolist()) | set(np.asarray(mesh.boundary["right"]).tolist())
+    walls = set(np.asarray(mesh.boundary["bottom"]).tolist()) | set(np.asarray(mesh.boundary["top"]).tolist())
+    corners = sorted(ends & walls)
+    rounding = float(np.max(np.abs(profile(*mesh.nodes[corners].T))))
+    assert 0 < rounding < 1e-13, rounding                   # the profile ends at rounding, not at exactly 0
+    prescribed = {"left": profile, "right": profile, "bottom": (0.0, 0.0), "top": (0.0, 0.0)}
+    result = solve_stokes(mesh, dynamic_viscosity=1.0, prescribed_velocity=prescribed)
+    assert _relative(np.asarray(result.velocity), profile(*cases.p2_points(mesh, result.edges).T)) <= 1e-10
+    with pytest.raises(ValueError, match="two different values"):
+        solve_stokes(mesh, dynamic_viscosity=1.0, prescribed_velocity=dict(prescribed, top=(1.5e-9, 0.0)))

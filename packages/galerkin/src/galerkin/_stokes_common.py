@@ -156,6 +156,7 @@ class Stokes:
             prescribed = {}
         if not isinstance(prescribed, Mapping):
             raise ValueError("prescribed_velocity must map boundary tags to velocities (m/s)")
+        largest = 0.0           # the largest prescribed speed of the tags so far, this one included
         for tag, value in prescribed.items():
             dofs = set()
             if tag in self.mesh.boundary and tag not in self.mesh.boundary_edges:
@@ -166,12 +167,13 @@ class Stokes:
             if not len(dofs):
                 raise ValueError(f"prescribed_velocity tag {tag!r} has no nodes")
             values = vector_field(value, self.coords[dofs, 0], self.coords[dofs, 1], f"prescribed_velocity[{tag!r}]")
-            speed = float(np.max(np.abs(values))) if len(values) else 0.0
+            largest = max(largest, float(np.max(np.abs(values))) if len(values) else 0.0)
             for dof, v in zip(dofs.tolist(), values):
                 if dof in held:
-                    # a point on two tags (a corner): the values must agree to 1e-12 of the larger of the two
-                    # and of this tag's largest boundary speed; the first value is kept
-                    scale = max(np.max(np.abs(held[dof])), np.max(np.abs(v)), speed)
+                    # a point on two tags (a corner): the values must agree to 1e-12 of the largest prescribed
+                    # speed of the tags so far (this one included), whichever tag is given last; the first value
+                    # is kept
+                    scale = max(np.max(np.abs(held[dof])), np.max(np.abs(v)), largest)
                     if np.max(np.abs(held[dof] - v)) > 1e-12 * scale:
                         raise ValueError(f"prescribed_velocity gives degree of freedom {dof} (at {self.coords[dof]}) "
                                          "two different values")

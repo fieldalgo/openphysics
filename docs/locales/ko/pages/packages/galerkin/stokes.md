@@ -22,7 +22,7 @@ from galerkin.stokes import solve_stokes
 | 인자 | 뜻 |
 |---|---|
 | `dynamic_viscosity` | Pa s 단위 `mu`: 양의 실수 스칼라 또는 정확한 영역 표. |
-| `prescribed_velocity` | `mesh.boundary_edges` 태그(그 절점과 변 중점) 또는 `mesh.boundary` 태그(절점, 그리고 두 절점 사이 바깥 변의 중점)에 m/s 단위 `{tag: 속도}`: 상수 `(u_x, u_y)` 또는 콜백 `(x, y) -> (..., 2)`. 두 태그에 걸친 점(구석)은 첫 값을 씁니다. 두 값의 차가 둘 중 큰 값(또는 그 태그의 최대 경계 속도)의 `1e-12`를 넘으면 거부합니다. |
+| `prescribed_velocity` | `mesh.boundary_edges` 태그(그 절점과 변 중점) 또는 `mesh.boundary` 태그(절점, 그리고 두 절점 사이 바깥 변의 중점)에 m/s 단위 `{tag: 속도}`: 상수 `(u_x, u_y)` 또는 콜백 `(x, y) -> (..., 2)`. 두 태그에 걸친 점(구석)은 첫 값을 씁니다. 두 값의 차가 둘 중 큰 값(또는 그 태그까지 지정한 태그들의 최대 속도)의 `1e-12`를 넘으면 거부합니다. |
 | `traction` | 바깥 경계 태그에 Pa 단위 `{tag: traction}`: `sigma n`(`n` 바깥 방향), 상수 또는 콜백. 어느 쪽에도 없는 경계는 무응력입니다. 같은 변을 가진 두 태그에 견인력을 함께 줄 수 없고, 속도를 지정한 변에도 줄 수 없습니다. 거기서는 효과가 없기 때문입니다. |
 | `body_force_density` | N/m³ 단위 `f`: 상수 2성분 벡터 또는 콜백 `(x, y) -> (..., 2)`. |
 | `element_order` | `2`, Taylor–Hood. 제공하는 유일한 요소입니다. |
