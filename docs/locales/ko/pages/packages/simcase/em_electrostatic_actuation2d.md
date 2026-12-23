@@ -120,7 +120,7 @@ Studio는 이 문서를 열지 않습니다.
 `fields.npz`(`field_layout` `em-electrostatic-actuation2d-p2-v1`): 메시; 안정한 전압의 `electric_potential` (K,)와 메시 절점의
 `displacement` (K, N, 2)(간극에서는 메시의 움직임); 곡선 `curve_electric_potential`, `curve_travel`, `curve_charge_per_depth`,
 `curve_electric_force_per_depth`, `curve_unstable_modes`, `curve_stable`.
-`mode_count`가 있으면 `unbiased_natural_frequency` (m,)와, 계산한 전압의 `mode_electric_potential` (J,), `natural_frequency` (J, m),
+`mode_count`가 있으면 `unbiased_frequency` (m,)와, 계산한 전압의 `modal_electric_potential` (J,), `modal_frequency` (J, m),
 `mode_shape` (J, m, N, 2)도 있습니다. 모드는 깊이 1 m당 일반화 질량이 1이고 간극에서는 0입니다.
 
 전기력은 지지 반력의 반대 부호입니다. 그래서 전극의 날카로운 모서리가 힘을 망치지 않습니다.
