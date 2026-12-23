@@ -1054,6 +1054,19 @@ def default_arc_length(system):
     return INITIAL_FRACTION * size * float(np.linalg.norm(v0)) / float(np.max(np.abs(v0)))
 
 
+def _halfway(system, a, c, tol, limit):
+    """True when an arc-length step from a, half the chord to c long along the chord, converges: the first state the
+    placement of a critical point between a and c bisects to (``place``)."""
+    direction = increment(system, c.state, a.state)
+    try:
+        arc_step(system, a, 0.5 * float(np.linalg.norm(direction)), direction, tol, limit)
+    except StateError:
+        raise
+    except PathError:
+        return False
+    return True
+
+
 def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
     ds = arc["initial"] if arc["initial"] is not None else default_arc_length(system)
     ds_min = arc["minimum"] if arc["minimum"] is not None else 1e-3 * ds
@@ -1094,6 +1107,9 @@ def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
                 indicators(system, c, critical)
                 if abs(c.count - a.count) >= 2:
                     ds = max(0.5 * ds, ds_min)          # two or more crossings: repeat it shorter to separate them
+                    continue
+                if changed(a, c) and not _halfway(system, a, c, tol, limit):
+                    ds = max(0.5 * ds, ds_min)          # no state halfway along the chord: repeat it shorter
                     continue
             break
         reached = None
