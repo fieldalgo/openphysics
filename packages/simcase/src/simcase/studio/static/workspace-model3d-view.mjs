@@ -10,7 +10,7 @@
 // Heat transfer (3D) edits the document's thermal.steady3d block; Run solves it with the run routes
 // (/api/model3d/run, /api/model3d/runs/…), and each finished run is kept as its record (up to 10, saved
 // with the model); Results show a run's surface temperature, a cut plane, a probe and its values.
-import {isCadDocument} from './workspace-cad-document.mjs';
+import {isCadDocument,cadSessionFile} from './workspace-cad-document.mjs';
 import {OPEN_LABEL,checkCadAt} from './workspace-cad-history.mjs';
 import {createCadPanel} from './workspace-cad-panel.mjs';
 import * as cadFeatures from './workspace-cad-features.mjs';
@@ -1883,7 +1883,7 @@ export function createModel3dView(ctx){
  return {
   card:()=>card,kind:'model3d',
   /** The session file name Export suggests: the card's, else the card 1 name of before. */
-  sessionFile:()=>isCadDocument(doc)?'cad-sketch.json':doc?.name===BLANK3D.title?'sketched-model-3d.json':(CARDS3D.find(c=>c.id===card)||CARD3D).sessionFile,
+  sessionFile:()=>isCadDocument(doc)?cadSessionFile(doc):doc?.name===BLANK3D.title?'sketched-model-3d.json':(CARDS3D.find(c=>c.id===card)||CARD3D).sessionFile,
   active:()=>shown,inProject:()=>inProject,
   /** Q1: the dock heading: the state of the model and its last run. */
   sequenceHeading:()=>model3dSequenceHeading(doc,heat.records),
