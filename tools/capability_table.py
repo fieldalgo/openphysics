@@ -63,6 +63,8 @@ STUDIO_SOURCES = (
     ("simcase.studio.multiphysics_api", "STUDIO_TYPES", "keys"),
     ("simcase.studio.shell_runs", "TYPES", "items"),
     ("simcase.studio.physics2d_flow", "TYPES", "items"),
+    ("simcase.studio.physics2d_topology", "TYPES", "items"),
+    ("simcase.studio.physics2d_homogenization", "TYPES", "items"),
 )
 STUDIO_DIR = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio"
 # Registered types that Studio's source names without running them, with where and why. Any other
@@ -82,12 +84,9 @@ STUDIO_NAMED_NOT_RUN = {
     "mechanics.prestressed_modes3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.random_vibration3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.response_spectrum3d": "server.py refuses it as a headless kind (Python and the CLI only)",
-    "mechanics.homogenization2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.homogenization3d": "server.py refuses it as a headless kind (Python and the CLI only)",
-    "thermal.homogenization2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.cohesive2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "em.electrostatic_actuation2d": "server.py refuses it as a headless kind (Python and the CLI only)",
-    "mechanics.topology2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.homogenization3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermoelectric.steady3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermoelectric.transient3d": "server.py refuses it as a headless kind (Python and the CLI only)",
