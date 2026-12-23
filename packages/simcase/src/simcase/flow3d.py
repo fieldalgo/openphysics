@@ -720,8 +720,9 @@ class Flow3DRunResult:
                "other_boundaries": "stress-free (traction 0)",
                "minimum_pressure": vo(float(self.pressure.min()), "pressure"),
                "maximum_pressure": vo(float(self.pressure.max()), "pressure"),
-               "maximum_pressure_error_estimate": vo(float(np.max(np.abs(s.pressure_error_estimate))),
-                                                     "pressure_error_estimate"),
+               **({} if s.pressure_error_estimate is None else {                 # None: an iterative solve has none
+                   "maximum_pressure_error_estimate": vo(float(np.max(np.abs(s.pressure_error_estimate))),
+                                                         "pressure_error_estimate")}),
                "volumetric_flow_rate": {b: vo(v, "volumetric_flow_rate")
                                         for b, v in self.volumetric_flow_rate.items()},
                "viscous_dissipation": vo(float(s.viscous_dissipation), "viscous_dissipation")}
