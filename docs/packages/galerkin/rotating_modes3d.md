@@ -80,7 +80,8 @@ balance is checked just below the highest returned frequency, and the search is 
 ## Validation
 
 Steel, E = 200 GPa, ν = 0.3, ρ = 7850 kg/m³, ten-node tetrahedra. Criteria were fixed before the first run. ω₀ is a mode's
-frequency at rest. Tests: `tests/galerkin/test_rotating_modes3d.py`.
+frequency at rest. Tests: `tests/galerkin/test_rotating_modes3d.py` and
+`tests/galerkin/test_crosscheck_calculix_rotating_modes3d.py`.
 
 | Case | Reference | Measured | Criterion |
 |---|---|---|---|
@@ -96,7 +97,32 @@ frequency at rest. Tests: `tests/galerkin/test_rotating_modes3d.py`.
 | Rest, reversed spin, turned mesh and axis; length 1e-9 to 1e3 m, force unit 1e-9 to 1e3 | the same solid | ≤ 9e-12 | 1e-8 |
 | K_σ, K_c or C left out, C reversed | the first or the blade criterion | all seen | must fail |
 
-The free block and the last two rows check the assembly, not its accuracy. Reversing C leaves every frequency
+### Against CalculiX
+
+A 120 × 18 × 12 mm steel block clamped at one end, on the same ten-node mesh in
+CalculiX 2.21 (stored values), six modes. The criterion was 0.1 % on the frequencies and 1 % on
+their shifts from rest.
+
+| Axis | Speed | Largest frequency difference | Criterion |
+|---|---|---|---|
+| at rest | 0 | 0.0012 % | met |
+| oblique to the block, off its centre (the registered case) | 1000 rad/s | 0.110 %; first shift 8.8 % | **registered, not met: 0.110 % > 0.1 %, 8.8 % > 1 %** |
+| the same | 2000 rad/s | 1.37 %; first shift 26 % | **registered, not met: 1.37 % > 0.1 %, 26 % > 1 %** |
+| across the block (added afterwards) | 1000, 2000 rad/s | 0.024 %, 0.097 % | frequencies met |
+| across, off its centre (added afterwards) | 1000, 2000 rad/s | 0.041 %, 0.16 % (the axial mode; the other five 0.066 %) | met; **not met** for the axial mode at 2000 rad/s |
+
+The difference is the static bending. CalculiX vibrates about the deformed block, this module about the undeformed
+one. About the oblique axis the centrifugal force has a part across the block, which bends it by 1.9 mm and
+7.7 mm at the tip; the block's axis then turns away from the spin axis and the Coriolis
+coupling of its two bending planes falls. On a mesh moved by that static displacement this module's first two
+differences at 2000 rad/s, −1.37 % and +1.12 %, become −0.25 % and −0.42 %, and all six lie
+between −0.25 % and −0.67 %: moving the mesh by a linear displacement stretches it and adds mass. Across the block the shifts of the four bending
+modes agree within 1 %, except the first at 1000 rad/s (2.2 % of 3.4 Hz); the shifts of the torsional and axial
+modes, a few hertz, do not, because they feel the static strain.
+
+### Reading the checks
+
+The free block and the last two rows of the first table check the assembly, not its accuracy. Reversing C leaves every frequency
 unchanged and only swaps the whirl senses, so the tests check those as well.
 
 Two test conditions were changed after the first results; the criteria were not. The block first turned about an arbitrary
@@ -112,7 +138,8 @@ which fails for two critical speeds this close; it is now bracketed.
 - Constant speed (no Euler force), no damping, no contact, tetrahedra only.
 - Vibration about the undeformed solid. The static displacement must stay small against the thickness: when the
   centrifugal force bends the solid, for example about an axis oblique to a slender blade, its axis tilts and
-  the Coriolis coupling changes.
+  the Coriolis coupling changes (1.4 % in frequency at a tip deflection of 7.7 mm for a 12 mm thick block,
+  [above](#against-calculix)). Check the static deflection first.
 - Critical speeds of a solid that is not axisymmetric are resonances of loads fixed in the
   rotating frame, not of loads fixed on the ground.
 
