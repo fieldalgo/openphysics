@@ -4,7 +4,8 @@
    "tests/simcase/test_anisotropic3d_documents.py": 5.4,
    "tests/simcase/test_crosscheck_skfem_anisotropic3d_documents.py": 1.5,
    "tests/simcase/test_crosscheck_skfem_moisture3d_documents.py": 1.8,
-   "tests/simcase/test_moisture3d_documents.py": 11.5
+   "tests/simcase/test_moisture3d_documents.py": 11.5,
+   "tests/simcase/test_studio_moisture3d.py": 14.5
   }
  }
 }

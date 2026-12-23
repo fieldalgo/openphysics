@@ -15,6 +15,7 @@
 
 import {writtenNumber} from './workspace-number.mjs';
 export const STEADY='thermal.steady3d';
+import {isMoistureKind,storedTimesWords} from './workspace-model3d-moisture.mjs';
 export const TRANSIENT='thermal.transient3d';
 export const MAX_TIMES=200;
 /** Studio's ranges, equal to heat3d_transient.CAPACITY_RANGE and INITIAL_RANGE (a check keeps them so) */
@@ -65,6 +66,8 @@ export function showTime(t,times){const u=displayUnit(times);return `${g6(Number
 
 /** The Study 1 row's label and note: "Study 1 · Time dependent", "0–20 ms · 40 steps". */
 export function studyRow(doc){
+ const type=Object.values(doc?.physics||{})[0]?.type;
+ if(isMoistureKind(type))return {label:'Study 1 · Time dependent',note:storedTimesWords(doc.study)};
  if(!isTransient(doc))return {label:'Study 1 · Steady',note:''};
  const t=timesOf(doc);
  if(t.length<2)return {label:'Study 1 · Time dependent',note:'no times yet'};

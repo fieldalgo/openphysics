@@ -112,7 +112,7 @@ test('K5: a Studio before this change refuses the structure file in its own word
  // the session module as it was before this change: the same module without the two new rows of its
  // kind table, its imports pointed at this checkout's static folder
  const source=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-session.mjs'),'utf8');
- const before=source.split('\n').filter(l=>!/^ \{kind:(ELASTIC|MODES|CONTACT|PLASTIC|HYPER)_KIND,/.test(l)&&!/^ \{kind:(DRIVEN|INDUCTION|PRESSURE|AMODES|MAGNETOSTATICS|EDDY|PIEZO_MODES|PIEZO_HARMONIC|TOPOLOGY|CONJUGATE|STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOVING)_KIND,|^ \/\/ (W1|M2|R12|C1|3D flow|X1|moving conductors): /.test(l)).join('\n')   // N1: and its three rows
+ const before=source.split('\n').filter(l=>!/^ \{kind:(ELASTIC|MODES|CONTACT|PLASTIC|HYPER)_KIND,/.test(l)&&!/^ \{kind:(DRIVEN|INDUCTION|PRESSURE|AMODES|MAGNETOSTATICS|EDDY|PIEZO_MODES|PIEZO_HARMONIC|TOPOLOGY|CONJUGATE|STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOVING|MOISTURE|HYGROTHERMAL)_KIND,|^ \/\/ (W1|M2|R12|C1|3D flow|X1|moving conductors): /.test(l)).join('\n')   // N1: and its three rows
   .replace(/^ \{kind:STRESS_KIND,(.*)\},$/m,' {kind:STRESS_KIND,$1}]);')
   .replace(/from '\.\//g,`from '${pathToFileURL(STATIC_DIR).href}/`);
  assert.notEqual(before,source);

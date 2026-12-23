@@ -163,8 +163,8 @@ coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없�
 - **von Mises 응력**은 등방 재료의 척도이며 직교이방성 재료의 파손을 판단하지 못합니다. 이런 영역이 있는 실행의 요약은
   이를 알리고(`von_mises_note`) 사용한 축을 적습니다(`material_axes`). `stress`는 전체 좌표 성분이며, 이 배포판은 재료
   축 성분을 보고하지 않습니다.
-- 일반 이방성 강성((6, 6) 행렬)은 [Python](../galerkin/anisotropic_elasticity3d.md)에서만 쓸 수 있습니다. Studio에는
-  아직 직교이방성 기록의 입력란이 없습니다.
+- 일반 이방성 강성((6, 6) 행렬)은 [Python](../galerkin/anisotropic_elasticity3d.md)에서만 쓸 수 있습니다.
+  [Studio](studio_3d.md#수분-팽윤-직교이방성-재료)는 직교이방성 기록이 있는 문서를 풀고 보이며, 편집란은 없습니다.
 
 ## 지지
 

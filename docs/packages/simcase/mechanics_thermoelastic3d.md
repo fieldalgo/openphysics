@@ -171,7 +171,9 @@ differ along three perpendicular axes 1, 2, 3, such as a carbon-fibre ply. A [0/
   summary of a run with such regions says so (`von_mises_note`) and lists the axes it used (`material_axes`). `stress`
   holds global components; this release reports none on the material axes.
 - A general anisotropic stiffness (a (6, 6) matrix) is available from
-  [Python](../galerkin/anisotropic_elasticity3d.md) only. Studio has no fields for orthotropic records yet.
+  [Python](../galerkin/anisotropic_elasticity3d.md) only.
+  [Studio](studio_3d.md#moisture-swelling-and-orthotropic-materials) runs documents with orthotropic records and shows
+  them; it has no fields to edit them.
 
 ## Supports
 
