@@ -1144,6 +1144,11 @@ export function waveProbeText(answer,unitShown){
  if(answer.displacement_magnitude){const p=answer.electric_potential;
   return `${frequencyText(answer.frequency.value)}: |u| = ${sig(answer.displacement_magnitude.value,4)} m, φ = ${sig(p.re,4)}${p.im<0?'−':'+'}${sig(Math.abs(p.im),4)}i V ${at}`;}
  if(answer.mode_shape_magnitude)return `${W.mode} ${answer.mode} (f_r ${frequencyText(answer.frequency.value)}): |u| = ${sig(answer.mode_shape_magnitude.value,4)} (relative) ${at}`;
+ if(answer.magnetic_peclet_number)return `|B| = ${sig(answer.magnetic_flux_density_magnitude.value,4)} T, `+   // em.moving_conductor3d
+  `|J| = ${sig(answer.current_density_magnitude.value,4)} A/m², J × B = ${vectorText(answer.lorentz_force_density.value,'N/m³')} `+
+  `(|J × B| = ${sig(answer.lorentz_force_density_magnitude.value,4)} N/m³), ${W.joule_density.toLowerCase()} `+
+  `${sig(answer.joule_power_density.value,4)} W/m³, |v| = ${sig(answer.speed.value,4)} m/s, `+
+  `${W.magnetic_peclet.toLowerCase()} ${sig(answer.magnetic_peclet_number.value,4)} ${at}`;
  if(answer.joule_power_density)return `|B| = ${sig(answer.magnetic_flux_density_magnitude.value,4)} T, |J| = ${sig(answer.current_density_magnitude.value,4)} A/m², `+
   `${W.joule_density.toLowerCase()} ${sig(answer.joule_power_density.value,4)} W/m³ ${at}`;
  if(answer.magnetic_field_magnitude)return `B = (${answer.magnetic_flux_density.value.map(v=>sig(v,4)).join(', ')}) T, |B| = ${sig(answer.magnetic_flux_density_magnitude.value,4)} T, `+

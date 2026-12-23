@@ -191,6 +191,10 @@ def test_s3_the_fields_at_the_surface_are_numpy_s_and_the_probe_gives_all_five(c
     found = client.post(f"/api/model3d/runs/{run_id}/probe", json={"point": [10.0, 20.0, 5.0]}).json()
     units = {name: moving_conductor3d_runs.FIELDS[name][1] for name in FIELDS}
     assert {name: found[name]["unit"] for name in FIELDS} == units and found["region"] == "ball"
+    # the force per volume on the conductor at the point: J x B from the run's own J and B there
+    assert found["lorentz_force_density"]["unit"] == "N/m^3" and len(found["lorentz_force_density"]["value"]) == 3
+    assert found["lorentz_force_density_magnitude"]["value"] == pytest.approx(
+        float(np.linalg.norm(found["lorentz_force_density"]["value"])), rel=1e-12)
     reply = client.get(f"/api/model3d/runs/{run_id}/surface", params={"field": "temperature"})
     assert reply.status_code == 400
 
