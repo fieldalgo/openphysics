@@ -306,7 +306,7 @@ def run_region_mechanics(doc, verbose=True, *, mesh_limits=None, prepared=None, 
     mesh_time = time.perf_counter() - start + (prepared.mesh_time if prepared is not None else 0.0)
     start = time.perf_counter()
     solved, heat, snapshot = solve_03(mesh, inputs, heat_args, thermal, label=f'{path} ({kind})',
-                                      temperature=temperature)
+                                      temperature=temperature, doc=doc)
     solve_time = time.perf_counter() - start
     checked = note_limits(doc, mesh, solved, inputs, snapshot, 'mesh.element_size')
     fixed = inputs['prescribed_displacement']
