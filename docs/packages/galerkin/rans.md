@@ -13,7 +13,8 @@ document type.
 > its skin friction is not yet grid-converged within the registered 2 %, and the registered comparisons with the
 > Coles–Fernholz law and the momentum integral fail. No separated flow has been validated (see
 > [Validation](#validation) and [Limits](#limits)). Use the module for verification and method development only,
-> not for turbulent engineering results.
+> not for turbulent engineering results. Every call issues a `RansExperimentalWarning` that says so: on the flat
+> plate the skin friction is 13 to 17 % above the Coles–Fernholz correlation.
 
 ```python
 from galerkin.rans import solve_rans_spalart_allmaras_2d, wall_distance

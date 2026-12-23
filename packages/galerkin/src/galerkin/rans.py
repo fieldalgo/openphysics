@@ -35,6 +35,7 @@ equations. A step that raises the residual more than tenfold is undone with a sm
 stops when the normalized residual of the flow and of the nt equations is at most 1e-8; otherwise
 RansConvergenceError carries the history. NumPy and SciPy only. See docs/packages/galerkin/rans.md.
 """
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -49,8 +50,8 @@ from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 
-__all__ = ["CONSTANTS", "RansConvergenceError", "RansSpalartAllmarasResult", "solve_rans_spalart_allmaras_2d",
-           "wall_distance"]
+__all__ = ["CONSTANTS", "RansConvergenceError", "RansExperimentalWarning", "RansSpalartAllmarasResult",
+           "solve_rans_spalart_allmaras_2d", "wall_distance"]
 
 CB1, SIGMA, CB2, KAPPA = 0.1355, 2.0 / 3.0, 0.622, 0.41
 CW2, CW3, CV1, CV2, CV3, CT3, CN1 = 0.3, 2.0, 7.1, 0.7, 0.9, 1.2, 16.0
@@ -68,6 +69,16 @@ _CFL_GROWTH = 5.0               # at most this factor per step (switched evoluti
 _REJECT = 10.0                  # a step that raises the residual by more than this is undone
 _STEP = 1e-30                       # the complex step
 _CIP_GAMMA = 1.0                    # the edge-gradient-jump coefficient gamma (amendment 2)
+
+
+class RansExperimentalWarning(UserWarning):
+    """Issued by every solve: the turbulent results are not validated (docs/packages/galerkin/rans.md#validation)."""
+
+
+EXPERIMENTAL_NOTE = ("galerkin.rans is experimental: on the turbulent flat plate the skin friction is 13 to 17 % above "
+                     "the Coles-Fernholz correlation and not grid-converged within the registered 2 %; use it for "
+                     "verification and method development, not for engineering results "
+                     "(docs/packages/galerkin/rans.md#validation)")
 
 
 class RansConvergenceError(RuntimeError):
@@ -661,6 +672,7 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
     (default: the Stokes flow with the boundary velocities, and the largest prescribed nt). characteristic_velocity U_ref (m/s) gives the skin-friction
     coefficient. Raises RansConvergenceError when the normalized residual does not reach 1e-8 in ``max_steps``.
     """
+    warnings.warn(EXPERIMENTAL_NOTE, RansExperimentalWarning, stacklevel=2)
     refuse_text("mass_density", mass_density)
     refuse_text("dynamic_viscosity", dynamic_viscosity)
     rho = _positive(mass_density, "mass_density")
