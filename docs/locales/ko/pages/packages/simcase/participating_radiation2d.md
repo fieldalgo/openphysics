@@ -38,8 +38,8 @@
 | `method` | 필수: `"p1"` 또는 `"discrete-ordinates"`. [고르는 법](../galerkin/participating_radiation.md#방법-고르기) |
 | `angular_quadrature` | `{"polar": n, "azimuthal": n}`. 구분종좌표에서는 필수, P1에서는 거부. `azimuthal`은 4의 배수 |
 | `wall_radiation` | `{경계: {"emissivity": [0, 1]의 수}}`. **대칭선이 아닌 모든 바깥 변에 방사율이 필요합니다.** 가정하는 값은 없습니다 |
-| `symmetry` | 거울 대칭선인 경계의 목록. 다른 조건을 받지 않습니다 |
-| `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density` | [`thermal.steady2d`](thermal_regions2d.md) 영역 문서와 같고 상수 |
+| `symmetry` | 거울 대칭선인 경계의 목록. 다른 조건을 받지 않으며, 같은 변을 가진 선택 이름으로 준 조건도 거부합니다 |
+| `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density` | [`thermal.steady2d`](thermal_regions2d.md) 영역 문서와 같고 상수. 이웃한 두 벽은 온도가 하나인 모서리 절점을 함께 쓰므로 거기서 서로 다른 지정 온도는 거부합니다 |
 
 벽의 온도는 그 위에 있는 매질 절점의 온도입니다. 열 조건이 없는 벽은 단열입니다. 그래도 흡수하고 방출하며, 받은 열은 전도로
 돌려줍니다. 한 변의 일부에 붙인 `boundary_tags` 이름은 그 변에서 변 조각을 가져가므로 둘 다 쓸 수 있습니다. 선택 영역(selection)은
