@@ -67,6 +67,9 @@ export const CARD_OPEN_TEXT='Open model';
 // Round 20 (Z3): two such cards read alike, so the words name the model: "Return to Optical
 // waveguide (2 runs)", "Return to Heated silicon waveguide (1 run)", "Return to Optical waveguide".
 export const returnToModelText=(runs,title='model')=>Number.isInteger(runs)&&runs>0?`Return to ${title} (${runs} ${runs===1?'run':'runs'})`:`Return to ${title}`;
+// From the optical model's own Library page its card sets the study settings back (Modes to find, the group index, the search
+// and the boundary; the shapes, the wavelength and the runs stay): with any of them set, the card says that instead.
+export const restudyText=(runs,title='model')=>`Open ${title} with default study settings`+(Number.isInteger(runs)&&runs>0?` (${runs} ${runs===1?'run':'runs'} kept)`:'');
 export const CARD_STAY_TEXT='Runs stay in this tab when you switch models; this browser can bring completed runs back after you close it.';
 export const RESUME_NOT_NOW_TEXT='Not now (choose a model below)';
 // The time an offer names: the time of day for a session saved today, else the date and time.
@@ -289,9 +292,9 @@ function projectNameForm(project,draft=null){
 // inProject: the cards whose model is in the project but not shown, with its run count; the card
 // reads "In this project · N runs", and choosing it shows that model (P3).
 export const inProjectText=runs=>`In this project · ${runs} ${runs===1?'run':'runs'}`;
-// returnTo: the cards whose model is in the project, shown or not, with its run count (round 18).
+// returnTo: the cards whose model is in the project, shown or not, with its run count (round 18). restudy: the card that sets its shown model's study settings back.
 // model3d (R3): the 3D record's offer for the box (resumeCard's m3), or null.
-export function renderApplications(host,resume=null,_unused=null,{onOpenFile=null,project=null,inProject={},returnTo={},kept={},model3d=null}={}){
+export function renderApplications(host,resume=null,_unused=null,{onOpenFile=null,project=null,inProject={},returnTo={},restudy=null,kept={},model3d=null}={}){
  // the earlier copies keep their open state across a re-render (a browser recovery update, for example)
  const earlierOpen=!!host.querySelector?.('#earlier-copies')?.open;
  const draft=projectNameDraft(host.ownerDocument);host.replaceChildren();
@@ -309,6 +312,7 @@ export function renderApplications(host,resume=null,_unused=null,{onOpenFile=nul
   // in "What this workspace supports" below the cards (CHOOSER_NOTES) and on the model's own page
   // what the card does (round 15; words of round 16): it opens the model; the description says the runs stay
   const action=document.createElement('span');action.className='card-action';action.textContent=CARD_OPEN_TEXT;if(returnTo[app.id]!==undefined)action.textContent=returnToModelText(returnTo[app.id],app.title);
+  if(restudy===app.id)action.textContent=restudyText(returnTo[app.id],app.title);
   button.append(title,status,description,action);
   // a model of the project not shown (P3): "In this project · N runs"
   if(inProject[app.id]!==undefined){const here=document.createElement('span');here.className='card-project';here.textContent=inProjectText(inProject[app.id]);button.append(here);}

@@ -22,7 +22,7 @@
 //  B   a 3D model opened from a file has a way back in the Library.
 //  U   an edited optical model is not changed by Undo (the button, Ctrl+Z) while 2D physics is shown.
 //  Q   the card "Return to Optical waveguide" leaves the modes to find, the group index, the index searched near and the
-//      open boundary as they were when another page was shown; from the optical model's own Library it starts over and says so.
+//      open boundary as they were when another page was shown; from the optical model's own Library it sets them back, and the card says so.
 //  E   on the 3D page, what an entry was refused for goes once another entry is taken.
 //  J   an optical project opened from the 3D page leaves no 3D Run button.
 //  N   a 2D run that ends after its page was left is not announced on the other model's page, and is there on return.
@@ -189,11 +189,12 @@ await attempt('Q', async (s, d) => {
       d.card = await s.page.textContent('[data-template="optical"] .card-action'); await s.page.click('[data-template="optical"]'); await s.page.waitForTimeout(200); d[name].push(await read());
     }
   }
-  // from the optical model's own Library the card starts it over, and says so
-  await s.library(); await s.page.click('[data-template="optical"]'); await s.page.waitForTimeout(200); d.over = await s.status(); d.fresh = await read();
+  // from the optical model's own Library the card sets them back; it and the message say so
+  await s.library(); d.own = await s.page.textContent('[data-template="optical"] .card-action'); await s.page.click('[data-template="optical"]'); await s.page.waitForTimeout(200); d.over = await s.status(); d.fresh = await read();
   await s.page.click('#undo-edit'); await s.page.waitForTimeout(200); d.undone = await read();
+  await s.open(optical); await s.library(); d.plain = await s.page.textContent('[data-template="optical"] .card-action');
   return /^Return to Optical waveguide/.test(d.card) && [d.near, d.open].every(all => all.every(x => x === all[0])) && d.near[0] === '4,true,true,2.200,false' && d.open[0].startsWith('3,false') && d.open[0].endsWith('true')
-    && /study settings are back at their defaults; Undo restores them/.test(d.over) && d.fresh.startsWith('2,false,false') && d.undone === d.open[0];
+    && d.own === 'Open Optical waveguide with default study settings' && d.plain === 'Return to Optical waveguide' && /study settings are back at their defaults; Undo restores them/.test(d.over) && d.fresh.startsWith('2,false,false') && d.undone === d.open[0];
 });
 await attempt('E', async (s, d) => {
   await s.open(await example('contact_sphere_on_block'));
