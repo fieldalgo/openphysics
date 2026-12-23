@@ -34,7 +34,7 @@ from .core.triangles import triangle_geometry, vector_strain
 from ._mechanics_kernels import PLANES, body_load as _body_load, constitutive as _constitutive
 from ._p2_boundary import expand_tags
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from ._topology import Problem as _Problem, check_step, fraction as _fraction, iterate
+from ._topology import Problem as _Problem, check_step, fraction as _fraction, iterate_methods
 
 __all__ = ["STOP_REASONS", "ComplianceEvaluation", "TopologyOptimizationResult", "evaluate_compliance",
            "optimize_compliance"]
@@ -72,11 +72,13 @@ class TopologyOptimizationResult(ResultSurface):
     design_density (T,): the final design variables x. filtered_density (T,): the final physical
     density rho. displacement (N, 2) in m for the final design. compliance_per_depth (n+1,) in J/m
     and volume_fraction (n+1,): the start (uniform design) and every update. relative_update (n,):
-    the largest design change of each update. iteration_count: n. reason: one of STOP_REASONS.
+    the largest design change of each update. optimality_residual (n+1,): how far the start and every update
+    are from meeting the first-order (KKT) conditions, relative to the largest compliance derivative; it does
+    not stop the run. iteration_count: n. reason: one of STOP_REASONS.
     """
     UNITS = MappingProxyType({"design_density": "1", "filtered_density": "1", "displacement": "m",
                               "compliance_per_depth": "J/m", "volume_fraction": "1", "relative_update": "1",
-                              "iteration_count": "1"})
+                              "optimality_residual": "1", "iteration_count": "1"})
     BASIS = "planar"
 
     design_density: np.ndarray
@@ -85,6 +87,7 @@ class TopologyOptimizationResult(ResultSurface):
     compliance_per_depth: np.ndarray
     volume_fraction: np.ndarray
     relative_update: np.ndarray
+    optimality_residual: np.ndarray
     iteration_count: int
     reason: str
 
@@ -189,6 +192,6 @@ def optimize_compliance(mesh, *, youngs_modulus, poisson_ratio, plane, prescribe
 
 
 def _optimize(problem, fraction, move, tolerance, limit, components):
-    x, rho, u, history, volumes, updates, reason = iterate(problem, fraction, move, tolerance, limit)
+    x, rho, u, history, volumes, updates, residuals, reason = iterate_methods(problem, fraction, move, tolerance, limit)
     return TopologyOptimizationResult(x, rho, u.reshape(-1, components) if components > 1 else u, history, volumes,
-                                      updates, len(updates), reason)
+                                      updates, residuals, len(updates), reason)
