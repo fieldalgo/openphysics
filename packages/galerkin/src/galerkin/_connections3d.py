@@ -403,11 +403,12 @@ class Connected:
                              f"motion{'' if free == 1 else 's'} of the solids, links and pretension sections; add "
                              "supports, springs or links")
 
-    def ties(self):
-        """(n, 2) node pairs that join solids stiffly: bonds, pretension sections and the nodes of each rigid link."""
+    def ties(self, links):
+        """(n, 2) node pairs that join solids stiffly: bonds, pretension sections and, with ``links``, each rigid link's nodes."""
         pairs = [np.column_stack((a.ravel(), b.ravel())) for a, b in self.bonded]
         pairs += [np.column_stack((section.a, section.b)) for section in self.sections]
-        pairs += [np.column_stack((np.full(len(point.nodes), point.nodes[0]), point.nodes)) for point in self.rigid]
+        pairs += [np.column_stack((np.full(len(point.nodes), point.nodes[0]), point.nodes))
+                  for point in (self.rigid if links else ())]
         return np.concatenate(pairs) if pairs else np.zeros((0, 2), dtype=int)
 
     def holders(self, ties=None):
