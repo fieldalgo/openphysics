@@ -254,11 +254,13 @@ fn excusable(body: &kernel::Body, before: &kernel::Body, sewn: &[(usize, f64)]) 
     excuse_holds(numbers(body).as_deref(), numbers(before).as_deref(), &edges, &vertices, floors, sewn)
 }
 
-/// A failed test's number when it is one of SmBrep's tests (`SmBrep::Test #59 Tolerance: ...`), the class
-/// Q14's four belong to, else `None`: another class numbers its own tests (`SmSurface::Test #5 Bad Surf Pole
-/// Approximation` is not SmBrep's #5, the face tolerance), and such a failure is no tolerance test.
+/// A failed test's number when it is one of SmBrep's tolerance tests (`SmBrep::Test #59 Tolerance: ...`), the
+/// class and name Q14's four have, else `None`. A test is its class, number and name together (v16 section 4.9):
+/// another class numbers its own tests (`SmSurface::Test #5 Bad Surf Pole Approximation` is not SmBrep's #5, the
+/// face tolerance), and SmBrep's own tables share numbers (`SmBrep::Test #5 Bad Gap: ...` is a gap test).
 fn brep_number(name: &str, number: Option<u32>) -> Option<u32> {
-    number.filter(|_| name.starts_with("SmBrep::"))
+    let (class, n, test, _) = step::test_parts(name)?;
+    (class == "SmBrep" && test == "Tolerance" && number == Some(n)).then_some(n)
 }
 
 /// [`excusable`]'s decision on plain values: `result` and `before` the numbers of the tests SMLib's check
@@ -385,7 +387,7 @@ mod tests {
     }
 
     #[test]
-    fn only_smbreps_tests_count_by_their_number() {
+    fn only_smbreps_tolerance_tests_count_by_their_number() {
         use super::brep_number;
         assert_eq!(brep_number("SmBrep::Test #59 Tolerance: Edge tolerance relative to brep tolerance", Some(59)), Some(59));
         assert_eq!(brep_number("SmBrep::Test #5 Tolerance: Face tolerance relative to brep tolerance", Some(5)), Some(5));
@@ -393,6 +395,9 @@ mod tests {
         assert_eq!(brep_number("SmSurface::Test #5 Bad Surf Pole Approximation: Surface is close to singular at boundary", Some(5)), None);
         assert_eq!(brep_number("SmEdge::Test #7 Bad Edge Length: less than edge tolerance", Some(7)), None);
         assert_eq!(brep_number("SmBrep::Test without a number", None), None);
+        // SmBrep's gap table numbers its tests from 0 as well: its #5 is no tolerance test
+        assert_eq!(brep_number("SmBrep::Test #5 Bad Gap: Vertex/Face gap across Edgeuse end larger than tol", Some(5)), None);
+        assert_eq!(brep_number("SmBrep::Test #82 Tolerance: Vertex tolerance is too wide to excuse by clearance (offset=0.0075, tolerance=0.0001)", Some(82)), Some(82));
     }
 
     #[test]

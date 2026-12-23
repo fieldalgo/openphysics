@@ -938,7 +938,7 @@ const ACCEPTED_TESTS: [(&str, u32, &str); 11] = [
 
 /// A failed test's class, number, name and label from its name as the check prints it
 /// (`<class>::Test #<n> <name>: <message>`, the label being `<name>: <message>`); `None` for another form.
-fn test_parts(printed: &str) -> Option<(&str, u32, &str, &str)> {
+pub(crate) fn test_parts(printed: &str) -> Option<(&str, u32, &str, &str)> {
     let (class, rest) = printed.split_once("::Test #")?;
     let digits = rest.find(|c: char| !c.is_ascii_digit())?;
     let number: u32 = rest[..digits].parse().ok()?;
