@@ -290,7 +290,7 @@ Each value gets at most one error, from the first rule that applies:
 
 `gauge_pressure` between 90 and 110 kPa also warns `W-GAUGE-ATMOSPHERIC`. `q()`
 raises `UnitError` for an error and issues each warning as a `UnitWarning`;
-`convert()` returns them. The registry lists all 111 diagnostic codes of the
+`convert()` returns them. The registry lists all 112 diagnostic codes of the
 convention with a one-line English and Korean title (`DIAGNOSTIC_CODES`): the 58
 of the design, 8 for the document reader (`E-FORMAT`, `E-JSON`,
 `E-VALUE-FORM`, `E-MATERIAL-UNKNOWN`, `E-CONTRACT`, `W-SHAPE-DROPPED`,
@@ -312,7 +312,7 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 `W-TRACE-LIMITED` of the tracing documents,
 `W-ACTUATION-MESH-MODES`, `W-ACTUATION-ABOVE-LIMIT` and `W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`, and `W-TRACE-LIMITED` of the tracing documents,
 `W-PRESTRESS-SUPPORT-RELEASED` and `W-PRESTRESS-UNSTABLE` of `mechanics.prestressed_modes3d`, `W-MESHER-MISSING` of `simcase validate`, `W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents, `I-DEFAULT-AXES` of the orthotropic 3D solids, `W-STEP-UNBOUNDED` of the moisture documents, `W-FILTER-RADIUS` of the topology documents, `W-ACTUATION-EARLY-INSTABILITY`, `W-ACTUATION-CORNERS`, `W-ACTUATION-MESH-MODES`, `W-ACTUATION-ABOVE-LIMIT` and `W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`, and `W-TRACE-LIMITED` of the tracing documents,
-`W-LARGE-STATIC-DEFORMATION` of `mechanics.rotating_modes3d`, `W-MESHER-MISSING` of `simcase validate`, `W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents, `I-DEFAULT-AXES` of the orthotropic 3D solids, `W-STEP-UNBOUNDED` of the moisture documents, `W-FILTER-RADIUS` of the topology documents, `W-ACTUATION-EARLY-INSTABILITY`, `W-ACTUATION-CORNERS`, `W-ACTUATION-MESH-MODES`, `W-ACTUATION-ABOVE-LIMIT` and `W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`, and `W-TRACE-LIMITED` of the tracing documents. This module raises 16 of them
+`W-LARGE-STATIC-DEFORMATION` of `mechanics.rotating_modes3d`, `W-BENDING-BUCKLING` of `mechanics.frame_buckling3d`, `W-MESHER-MISSING` of `simcase validate`, `W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents, `I-DEFAULT-AXES` of the orthotropic 3D solids, `W-STEP-UNBOUNDED` of the moisture documents, `W-FILTER-RADIUS` of the topology documents, `W-ACTUATION-EARLY-INSTABILITY`, `W-ACTUATION-CORNERS`, `W-ACTUATION-MESH-MODES`, `W-ACTUATION-ABOVE-LIMIT` and `W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`, and `W-TRACE-LIMITED` of the tracing documents. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English.
 
