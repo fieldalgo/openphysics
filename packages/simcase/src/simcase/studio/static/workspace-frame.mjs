@@ -78,8 +78,9 @@ export const STRINGS=Object.freeze({
   member_removed:'Removed member {name} and its {loads} member load(s). The supports and loads of its nodes stay. Undo brings it back.',
   member_removed_loose:'Removed member {name} and its {loads} member load(s). No member holds {nodes} now: connect or remove it before the run. Undo brings the member back.',
   undone:'Undone.',redone:'Redone.',
-  replace_runs:'{title} has {count} run(s) that no file holds. Opening another frame removes them. Open it?',kept:'{title} and its runs are kept.',
-  state_empty:'No frame is open',state_document:'3D frames: Save document writes the frame to a file',state_unsaved:'3D frames: {count} run(s) that no file holds · Save session keeps them',state_saved:'3D frames: the runs are in the last session file'}),
+  replace_runs:'{title} has {count} run(s) that no file holds. Opening another frame removes them. Open it?',
+  replace_edits:'{title} has edits that no file holds. Opening another frame removes them. Open it?',replace_both:'{title} has {count} run(s) and edits that no file holds. Opening another frame removes them. Open it?',kept:'{title} is kept as it is.',
+  state_empty:'No frame is open',state_document:'3D frames: Save document writes the frame to a file',state_unsaved:'3D frames: {count} run(s) that no file holds · Save session keeps them',state_edited:'3D frames: edits that no file holds · Save document keeps them',state_saved:'3D frames: the runs are in the last session file'}),
  ko:Object.freeze({app:'3D 골조',card_status:'골조와 트러스 · 부재력, 모드, 좌굴',
   card_description:'3D 골조를 만들거나 열고 하중을 준 뒤 실행해 단면력도나 모드를 읽습니다.',
   card_scope:'곧은 보와 트러스 부재 · 정적, 모드, 좌굴 · 부재 안 하중, 스프링',
@@ -123,8 +124,9 @@ export const STRINGS=Object.freeze({
   member_removed:'부재 {name}과(와) 그 부재 하중 {loads}개를 삭제했습니다. 절점의 지지와 하중은 그대로입니다. 실행 취소로 되돌릴 수 있습니다.',
   member_removed_loose:'부재 {name}과(와) 그 부재 하중 {loads}개를 삭제했습니다. 이제 {nodes}에 닿은 부재가 없습니다. 실행하기 전에 잇거나 삭제하세요. 실행 취소로 부재를 되돌릴 수 있습니다.',
   undone:'되돌렸습니다.',redone:'다시 적용했습니다.',
-  replace_runs:'{title}에는 파일로 저장하지 않은 실행이 {count}개 있습니다. 다른 골조를 열면 없어집니다. 열까요?',kept:'{title}과(와) 그 실행을 그대로 두었습니다.',
-  state_empty:'열린 골조가 없습니다',state_document:'3D 골조: «문서 저장»이 골조를 파일로 저장합니다',state_unsaved:'3D 골조: 저장하지 않은 실행 {count}개 · «세션 저장»이 실행까지 저장합니다',state_saved:'3D 골조: 실행이 마지막 세션 파일에 있습니다'}),
+  replace_runs:'{title}에는 파일로 저장하지 않은 실행이 {count}개 있습니다. 다른 골조를 열면 없어집니다. 열까요?',
+  replace_edits:'{title}에는 파일로 저장하지 않은 편집이 있습니다. 다른 골조를 열면 없어집니다. 열까요?',replace_both:'{title}에는 파일로 저장하지 않은 실행 {count}개와 편집이 있습니다. 다른 골조를 열면 없어집니다. 열까요?',kept:'{title}을(를) 그대로 두었습니다.',
+  state_empty:'열린 골조가 없습니다',state_document:'3D 골조: «문서 저장»이 골조를 파일로 저장합니다',state_unsaved:'3D 골조: 저장하지 않은 실행 {count}개 · «세션 저장»이 실행까지 저장합니다',state_edited:'3D 골조: 저장하지 않은 편집이 있습니다 · «문서 저장»이 저장합니다',state_saved:'3D 골조: 실행이 마지막 세션 파일에 있습니다'}),
 });
 let LANGUAGE='en';
 export const setLanguage=l=>{if(!(l in STRINGS))throw new Error(`No words for language ${JSON.stringify(l)}.`);LANGUAGE=l;};
