@@ -26,6 +26,7 @@
   "tests/simcase/test_studio_cad_bonded_stress.py",
   "tests/simcase/test_studio_cad_boundary_sag.py",
   "tests/simcase/test_studio_cad_broken_files.py",
+  "tests/simcase/test_studio_cad_condition_no_triangle.py",
   "tests/simcase/test_studio_cad_conditions.py",
   "tests/simcase/test_studio_cad_cone_band.py",
   "tests/simcase/test_studio_cad_cone_lattice.py",
