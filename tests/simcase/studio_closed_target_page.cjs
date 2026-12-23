@@ -68,6 +68,14 @@ test('K12: the words: the shortcut, the edge note (C0), the plan, the run tag an
  assert.equal(C.closedSearchNotice(null),'Modes to return: highest n_eff above 1.45. The next run returns the modes of highest n_eff.');
 });
 
+test('an open does not leave the model before its target, and says what became of the choice',()=>{
+ assert.equal(C.openedSearchText(null,null),'');
+ assert.equal(C.openedSearchText(2.6,null),'Modes to return is back to highest n_eff above 1.45: a model file does not hold this choice.');
+ assert.equal(C.openedSearchText(2.6,2.46),'Modes to return: nearest to n_eff 2.46, as the run shown asked.');
+ const app=fs.readFileSync(path.join(__dirname,STATIC,'workspace-app.mjs'),'utf8'),apply=app.slice(app.indexOf('\nfunction applyProject('),app.indexOf('\n}\n',app.indexOf('\nfunction applyProject(')));
+ assert.ok(apply.includes('searchTarget=null}={}')&&apply.includes('state.searchTarget=searchTarget;ui.closedNear=null;'));
+});
+
 test('the core-mode note: a closed targeted run with an edge-touching shape names a mode mostly in a shape away from the edge',()=>{
  // two triangles, one in the core and one in the substrate; mode 1 in the substrate, mode 2 in the core
  const shapes=[{name:'Core',type:'rect',material:'Silicon',x:-250,y:0,w:500,h:220},SUBSTRATE];

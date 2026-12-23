@@ -111,6 +111,8 @@ test('added materials map to physmat names, guide only above silica and keep run
 
 test('a rectangle Width edit keeps its horizontal centre and a Height edit its bottom edge; the window rule still refuses',()=>{
  const core=rect('Core',-250,0,500,220);
+ const long={...core,x:-250.308641972525,w:500.61728394505};
+ assert.deepEqual(S.editShapeProperty(long,'w',long.w),long);assert.deepEqual(S.fitShapeEdit(long,'w',long.w).shape,long);      // the same width moves nothing
  const wider=S.editShapeProperty(core,'w',600);assert.deepEqual(wider,{...core,x:-300,w:600});
  assert.deepEqual(S.editShapeProperty(wider,'w',700),{...core,x:-350,w:700});
  assert.deepEqual(S.editShapeProperty(core,'h',300),{...core,h:300});
