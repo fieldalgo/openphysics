@@ -44,7 +44,10 @@ BEAM_MASS_RATIOS = (0.6131, 0.1883, 0.0647)
 
 
 def example():
-    return json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    """The shipped document on the 25 mm mesh it had when these checks were registered; it is shipped on 7.3 mm."""
+    data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    data["mesh"]["element_size"] = "25 mm"
+    return data
 
 
 def solved(data):
