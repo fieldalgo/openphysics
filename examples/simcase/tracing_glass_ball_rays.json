@@ -1,0 +1,94 @@
+{
+  "openphysics": "0.3",
+  "name": "Parallel rays focused by a glass ball",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "lens": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": -6,
+          "xmax": 6,
+          "ymin": -6,
+          "ymax": 6,
+          "zmin": -10,
+          "zmax": 10
+        },
+        "background": {
+          "material": "air"
+        },
+        "features": [
+          {
+            "name": "ball",
+            "type": "sphere",
+            "cx": 0,
+            "cy": 0,
+            "cz": 0,
+            "r": 5,
+            "material": "glass"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {
+      "refractive_index": 1,
+      "source": "document value"
+    },
+    "glass": {
+      "refractive_index": 1.5,
+      "source": "document value"
+    }
+  },
+  "physics": {
+    "rays": {
+      "type": "em.rays3d",
+      "surface_normals": "smooth",
+      "releases": {
+        "bundle": {
+          "grid": {
+            "origin": [
+              "-2 mm",
+              "-2 mm",
+              "-9 mm"
+            ],
+            "first_edge": [
+              "4 mm",
+              "0 mm",
+              "0 mm"
+            ],
+            "second_edge": [
+              "0 mm",
+              "4 mm",
+              "0 mm"
+            ],
+            "counts": [
+              4,
+              4
+            ]
+          },
+          "ray_direction": [
+            0,
+            0,
+            1
+          ]
+        }
+      },
+      "wall_actions": {
+        "z1": "stop"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "1.4 mm"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  },
+  "study": {
+    "type": "single"
+  }
+}
