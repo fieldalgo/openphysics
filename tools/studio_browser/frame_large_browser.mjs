@@ -12,6 +12,14 @@
 // with six modes. Times are wall-clock in headless Chromium, whose WebGL is software-rendered (the renderer string is
 // recorded). Registered bounds: open and draw at most 5 s, check at most 5 s, a pointer pick under 100 ms; at N_run a
 // static run at most 60 s, six modes at most 120 s, the drawing of results at most 5 s.
+// Load paths (gates P10 and P14 of mechanics.frame_large_displacement3d), with the same server:
+//   node tools/studio_browser/frame_large_browser.mjs http://127.0.0.1:8765 out-dir paths n:levels:family:count ...
+// Each document is the size measurement's grid (n × n bays, `levels` storeys, 200 × 300 mm steel, 4 parts per member,
+// 1 MN down at each top node with 1e-3 of it along x): family A by arc length with max_steps `count`, family B under
+// load control with `count` load factors evenly up to 0.9 of `factor` (the grid's first linear buckling factor, given
+// as n:levels:B:count:factor). Four runs each: Run to the drawn chart and shape (the P14 page time, bound 60 s), the
+// record's arrival to the drawn chart and shape (P10, bound 5 s), and twenty state changes by the keyboard, each from
+// the key to the redrawn shape (P10, median 250 ms, max 1 s).
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -94,8 +102,68 @@ async function runDocument(page, wait) {
     result_drawing: rec ? (t1 - rec.end) / 1000 : null, record_bytes: rec?.bytes ?? null};
 }
 
+function pathGrid(n, levels, family, count, factor) {
+  const nodes = {}, members = {}, name = (i, j, k) => `n${i}_${j}_${k}`;
+  for (let k = 0; k <= levels; k++) for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) nodes[name(i, j, k)] = [4 * i, 4.6 * j, 3.5 * k];
+  const m = (key, a, b, o) => { members[key] = {start: a, end: b, section: 's', material: 'physmat:structural_steel', orientation: o}; };
+  for (let k = 0; k <= levels; k++) for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
+    if (k < levels) m(`c${i}_${j}_${k}`, name(i, j, k), name(i, j, k + 1), [1, 0, 0]);
+    if (k > 0 && i < n) m(`x${i}_${j}_${k}`, name(i, j, k), name(i + 1, j, k), [0, 0, 1]);
+    if (k > 0 && j < n) m(`y${i}_${j}_${k}`, name(i, j, k), name(i, j + 1, k), [0, 0, 1]);
+  }
+  const held = {}, loads = [];
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { held[name(i, j, 0)] = ['clamped']; loads.push({node: name(i, j, levels), force: ['1000 N', '0 N', '-1000000 N']}); }
+  const path = family === 'A' ? {control: 'arc_length', arc_length: {max_steps: count}}
+    : {control: 'load', load_factors: Array.from({length: count}, (_, k) => 0.9 * factor * (k + 1) / count)};
+  return {openphysics: '0.3', name: `grid_${n}x${n}x${levels}`, geometry: {frame: {version: 1, length_unit: 'm', subdivision_count: 4, nodes,
+    sections: {s: {shape: 'rectangle', width: '200 mm', height: '300 mm'}}, members}},
+    physics: {frame: {type: 'mechanics.frame_large_displacement3d', held, nodal_loads: loads, path}}, results: {save_fields: true}};
+}
+/** twenty state changes by the keyboard: each from the key to the shape redrawn (the page's next task, then a frame) */
+const stateChanges = page => page.evaluate(async () => { const input = document.querySelector('[data-frame-state]'), times = [];
+  input.focus();
+  for (let k = 0; k < 20; k++) { const t = performance.now();
+    input.dispatchEvent(new KeyboardEvent('keydown', {key: k % 2 ? 'ArrowLeft' : 'PageDown', bubbles: true, cancelable: true}));
+    await new Promise(r => setTimeout(() => requestAnimationFrame(() => r()), 0)); times.push((performance.now() - t) / 1000); }
+  const sorted = [...times].sort((a, b) => a - b); return {median: sorted[10], max: sorted.at(-1), times}; });
+const median = list => { const s = [...list].sort((a, b) => a - b), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+
 const browser = await chromium.launch();
 report.versions = {chromium: browser.version(), node: process.version};
+if (process.argv[4] === 'paths') {
+  report.paths = {};
+  try {
+    const {page, errors} = await openPage(browser);
+    for (const spec of process.argv.slice(5)) {
+      const [n, levels, family, count, factor] = spec.split(':');
+      const doc = pathGrid(Number(n), Number(levels), family, Number(count), Number(factor));
+      const file = join(out, `path-${spec.replace(/:/g, '-')}.json`);
+      await writeFile(file, JSON.stringify(doc));
+      const runs = [];
+      for (let k = 0; k < 4; k++) {
+        await page.setInputFiles('[data-frame-file]', file);
+        await page.waitForSelector('[data-frame-estimate]', {timeout: 600000});
+        await page.waitForSelector('[data-frame-run]:not([disabled])');
+        await page.waitForTimeout(500);
+        const one = await runDocument(page, '[data-frame-path-chart]');
+        one.state_changes = await stateChanges(page);
+        runs.push(one);
+        console.log(spec, k, JSON.stringify({...one, state_changes: {median: one.state_changes.median, max: one.state_changes.max}}));
+      }
+      report.paths[spec] = {estimate: await page.textContent('[data-frame-estimate]').catch(() => null), runs,
+        median_click_to_results: median(runs.map(r => r.click_to_results)), median_result_drawing: median(runs.map(r => r.result_drawing)),
+        median_state_change: median(runs.flatMap(r => r.state_changes.times)), max_state_change: Math.max(...runs.flatMap(r => r.state_changes.times))};
+      await page.screenshot({path: join(out, `path-${spec.replace(/:/g, '-')}.png`)});
+    }
+    report.errors = errors;
+  } finally {
+    await browser.close();
+    await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1));
+  }
+  console.log(JSON.stringify(Object.fromEntries(Object.entries(report.paths).map(([k, v]) => [k, {click: v.median_click_to_results, drawing: v.median_result_drawing,
+    state: v.median_state_change, state_max: v.max_state_change}]))));
+  process.exit(0);
+}
 try {
   const {page, errors} = await openPage(browser);
   const big = grid(16, 16, 10, 'mechanics.frame3d', 24);

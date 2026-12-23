@@ -16,6 +16,16 @@
 //  F8 keyboard   the model tree with the keyboard alone (one tab stop, arrows, Home/End, Enter); Tab moves on from
 //                the tree into the settings, and the Run button and the 3D view are reached by Tab.
 //  F8 refusal    a refusal shown at the field its path names, its tree row marked.
+// Load paths (gate P13, mechanics.frame_large_displacement3d), at 1440 × 900 and 390 × 844:
+//  P13 lee       Lee's frame opened from its file and run: the chart with its two limit markers and the λ = 1 line,
+//                the state chooser moved by the keyboard alone (Home, ArrowRight, PageUp, End) with aria-valuetext,
+//                the step row and the chart's marker naming the same state, the shape drawn.
+//  P13 stopped   Lee by load control to λ = 2: a stopped run, its banner's three lines, the ✕ at its last state, the
+//                run row "Run n stopped: S states kept".
+//  P13 warnings  Lee at 2 kN: W-LOAD-ABOVE-LIMIT in the banner and the warnings list, visible without horizontal
+//                scroll at 390.
+//  P13 arch      (1440 only) the shallow arch: a marker per critical point of the record, the λ = 1 tick at the edge
+//                and no λ = 1 line, the banner in W-LOAD-ABOVE-LIMIT's words.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
@@ -184,12 +194,119 @@ async function keyboard(browser) {
   await page.close();
 }
 
+// -- load paths (P13)
+const LEE = 'examples/simcase/frame_lee_large_displacement.json';
+async function pathDocuments() {
+  const lee = JSON.parse(await readFile(LEE, 'utf8')), docs = {lee: LEE};
+  const write = async (name, doc) => { const file = join(out, `${name}.json`); await writeFile(file, JSON.stringify(doc, null, 2) + '\n'); docs[name] = file; };
+  const past = structuredClone(lee); past.name = 'lee_past';
+  past.physics.frame.path = {control: 'load', load_factors: {values: [0.5, 1.0, 1.5, 2.0]}};
+  await write('lee_past', past);
+  const two = structuredClone(lee); two.name = 'lee_2kn';
+  two.physics.frame.nodal_loads = [{node: 'load', force: ['0 kN', '-2 kN', '0 kN']}];
+  two.physics.frame.path = {control: 'arc_length', arc_length: {initial: '7 cm', maximum: '28 cm', max_steps: 400, stop_load_factor: 1}};
+  await write('lee_2kn', two);
+  // the shallow arch of the kind's tests (frame_large_cases.parabolic_arch): 20 chords, pinned in its plane
+  const nodes = {}, members = {}, held = {}, n = 20;
+  for (let i = 0; i <= n; i++) { const x = (2 * i) / n - 1; nodes[`n${i}`] = [x, 0.15 * (1 - x * x), 0]; held[`n${i}`] = ['uz', 'rx', 'ry']; }
+  held.n0 = held[`n${n}`] = ['ux', 'uy', 'uz', 'rx', 'ry'];
+  for (let i = 0; i < n; i++) members[`m${i + 1}`] = {start: `n${i}`, end: `n${i + 1}`, section: 'square', material: 'steel', orientation: [0, 0, 1]};
+  await write('arch', {openphysics: '0.3', name: 'arch', geometry: {frame: {version: 1, length_unit: 'm', nodes,
+    sections: {square: {shape: 'rectangle', width: '20 mm', height: '20 mm'}}, members}},
+    materials: {steel: {youngs_modulus: '200 GPa', poisson_ratio: 0.3}},
+    physics: {frame: {type: 'mechanics.frame_large_displacement3d', held, nodal_loads: [{node: 'n10', force: ['10 N', '-10 kN', '0 N']}],
+      path: {control: 'arc_length', arc_length: {}}}}, results: {save_fields: true}});
+  return docs;
+}
+async function runPath(page, file) {
+  await page.setInputFiles('[data-frame-file]', file); await page.waitForTimeout(1200);
+  await page.waitForSelector('[data-frame-estimate]', {timeout: 30000});
+  const t0 = Date.now();
+  await page.click('[data-frame-run]');
+  await page.waitForSelector('[data-frame-path-chart]', {timeout: 300000});
+  await page.waitForSelector('[data-frame-run]:not([disabled])', {timeout: 60000});
+  await page.waitForTimeout(600);
+  return (Date.now() - t0) / 1000;
+}
+const stateNow = page => page.evaluate(() => { const i = document.querySelector('[data-frame-state]');
+  return {value: Number(i.value), text: i.getAttribute('aria-valuetext'), row: document.querySelector('[data-frame-step-row]').textContent,
+    marker: Number(document.querySelector('[data-frame-state-at]')?.dataset.frameStateAt ?? -1)}; });
+const noHscroll = page => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
+async function paths(browser, viewport, docs) {
+  const wide = viewport.width > 400, tag = viewport.width;
+  {
+    const {page, seen} = await openPage(browser, viewport);
+    const seconds = await runPath(page, docs.lee);
+    const marks = await page.$$eval('[data-frame-critical]', els => els.map(e => e.dataset.kind));
+    const full = await page.$$eval('[data-frame-full-load]', els => els.length);
+    await page.focus('[data-frame-state]');
+    const states = [];
+    for (const key of ['Home', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'PageUp', 'End']) { await page.keyboard.press(key); await page.waitForTimeout(150); states.push(await stateNow(page)); }
+    await page.selectOption('[data-frame-show]', 'shape'); await page.waitForTimeout(500);
+    const pixels = await drawnPixels(page);
+    const S = states.at(-1).value + 1;
+    const want = [0, 1, 2, 3, 13, S - 1];
+    const same = states.every((s, i) => s.value === want[i] && s.marker === want[i] && s.text.startsWith(`state ${want[i]} of ${S - 1}: `) && s.row.startsWith(`State ${want[i]} of ${S - 1}: `));
+    const ok = JSON.stringify(marks) === '["limit","limit"]' && full === 1 && same && pixels > 500 && !seen.console.length && !seen.pageErrors.length &&
+      (wide || await noHscroll(page));
+    record(`P13 lee-${tag}`, ok, {seconds, marks, full, states, pixels, console: seen.console, pageErrors: seen.pageErrors});
+    await page.screenshot({path: join(out, `path-lee-${tag}.png`), fullPage: true});
+    await page.close();
+  }
+  {
+    const {page, seen} = await openPage(browser, viewport);
+    await runPath(page, docs.lee_past);
+    await page.waitForSelector('[data-frame-stopped]', {timeout: 30000});
+    const lines = await page.$$eval('[data-frame-stopped-line]', els => els.map(e => e.textContent));
+    const mark = await page.$$eval('[data-frame-stopped-mark]', els => els.length);
+    const role = await page.$eval('[data-frame-stopped]', e => e.getAttribute('role'));
+    const status = await page.textContent('[data-frame-status]').catch(() => null);
+    const ok = lines.length === 3 && /^The path stopped at λ = 1\.500 \(state 3\)\.$/.test(lines[0]) && lines[1] === 'It was going to: λ = 2.000' &&
+      lines[2].startsWith('Reason: ') && mark === 1 && role === 'alert' && /^Run \d+ stopped: 4 states kept\.$/.test(status ?? '') &&
+      !seen.pageErrors.length && (wide || await noHscroll(page));
+    record(`P13 stopped-${tag}`, ok, {lines, mark, role, status, pageErrors: seen.pageErrors});
+    await page.screenshot({path: join(out, `path-stopped-${tag}.png`), fullPage: true});
+    await page.close();
+  }
+  {
+    const {page, seen} = await openPage(browser, viewport);
+    await runPath(page, docs.lee_2kn);
+    const banner = await page.textContent('[data-frame-limit-banner]').catch(() => null);
+    const listed = await page.$$eval('[data-frame-warning-item]', els => els.map(e => ({code: e.dataset.frameWarningItem, inside: e.getBoundingClientRect().right <= innerWidth + 0.5})));
+    const tree = await page.$$eval('[data-frame-warned-row]', els => els.map(e => [e.dataset.frameSelect, e.dataset.frameWarnedRow]));
+    const ok = /^This frame does not carry the load you gave it/.test(banner ?? '') && listed.some(w => w.code === 'W-LOAD-ABOVE-LIMIT') &&
+      listed.every(w => w.inside) && JSON.stringify(tree) === '[["loads","1"]]' && await noHscroll(page) && !seen.pageErrors.length;
+    record(`P13 warnings-${tag}`, ok, {banner, listed, tree, pageErrors: seen.pageErrors});
+    await page.screenshot({path: join(out, `path-warnings-${tag}.png`), fullPage: true});
+    await page.close();
+  }
+  if (wide) {
+    const {page, seen} = await openPage(browser, viewport);
+    await runPath(page, docs.arch);
+    const marks = await page.$$eval('[data-frame-critical]', els => els.length);
+    const rows = await page.$$eval('[data-frame-critical-table] tr', rs => rs.length - 1);
+    const line = await page.$$eval('[data-frame-full-load]', els => els.length);
+    const edge = await page.$$eval('[data-frame-full-load-edge]', els => els.length);
+    const banner = await page.textContent('[data-frame-limit-banner]').catch(() => null);
+    const first = await page.textContent('[data-frame-critical-label="0"]').catch(() => null);
+    const ok = marks === rows && marks >= 1 && first === 'limit λ = 0.8931' && line === 0 && edge === 1 &&
+      /λ = 1 is not reached on the computed path$/.test(banner ?? '') && !seen.pageErrors.length;
+    record(`P13 arch-${tag}`, ok, {marks, rows, line, edge, banner, first, pageErrors: seen.pageErrors});
+    await page.screenshot({path: join(out, `path-arch-${tag}.png`), fullPage: true});
+    await page.close();
+  }
+}
+
 const browser = await chromium.launch();
 report.versions = {chromium: browser.version(), node: process.version};
 try {
-  for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}])
-    for (const c of CASES) await runCase(browser, viewport, c);
-  await keyboard(browser);
+  const only = process.argv[4];                     // "paths": the load-path checks alone
+  const docs = await pathDocuments();
+  for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}]) {
+    if (only !== 'paths') for (const c of CASES) await runCase(browser, viewport, c);
+    await paths(browser, viewport, docs);
+  }
+  if (only !== 'paths') await keyboard(browser);
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1));
