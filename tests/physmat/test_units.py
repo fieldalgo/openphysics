@@ -1060,6 +1060,7 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-BENDING-BUCKLING of mechanics.frame_buckling3d (moments whose geometric terms the solve leaves out): 111 until then.
     # W-ACTUATION-UNJUDGED-MOTION of em.electrostatic_actuation2d (a motion the mesh is too coarse to judge): 150 and 73 until then.
     # W-MESH-GRADING-UNUSED of the document reader (mesh.grading that no physics reads): 99 and 31 until then.
+    # W-MESH-INPUT-UNUSED of the document reader (a mesh input without effect): 99 and 31 until then.
     assert len(codes) == 225
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 135

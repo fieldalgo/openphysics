@@ -305,15 +305,6 @@ def validate_shell(doc) -> None:
         mechanics_laminate.check_materials(doc, stack)
         plies(doc)
         _check_expansion(doc, p, stack)
-        heated = next((key for key in ("temperature_change", "temperature_gradient") if p.get(key)), None)
-# not 0
-        for layer in p["layers"] if heated else ():
-            record, where = doc.si["materials"][layer["material"]], f"materials.{layer['material']}"
-            if "orthotropic" in record:
-                record, where = record["orthotropic"], f"{where}.orthotropic"
-            if "linear_expansion_coefficient" not in record:
-                _refuse(f"{heated} acts on every ply, and this ply gives no linear_expansion_coefficient (write 0 for a ply "
-                        "that does not expand)", f"{where}.linear_expansion_coefficient", "E-PROPERTY-MISSING")
     else:
         if "layers" in p:
             _refuse("give at least one layer, or no layers for an isotropic section", f"{path}.layers", "E-DOMAIN")
