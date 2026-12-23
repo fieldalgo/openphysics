@@ -55,7 +55,8 @@ from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _electrostatics_p2 as _p2
 from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS as _EDGE_WEIGHTS,
                                      exterior_mask as _exterior_mask, local_edges as _local_edges,
-                                     per_triangle as _per_triangle, prescribed_temperatures as _prescribed,
+                                     per_triangle as _per_triangle,
+                                     prescribed_temperatures_with_walls as _prescribed_with_walls,
                                      source_values as _source, tag_edges as _tag_edges, supg_tau as _tau,
                                      velocity_values as _velocity, from_flow_result as _from_flow_result,
                                      local_points as _local_points,
@@ -308,6 +309,7 @@ class _System:
         self.flux_heats = any(timed or q_of(self.start) != 0.0
                               for (_d, _s, q_of), timed in zip(self.fluxes, self.flux_of_time))
         self._convection = self._read_convection(convection)
+        self.wall_dofs = self._walls()
         self._prescribed = self._read_prescribed(prescribed)
         _refuse_overlapping_loads(self.tag_edges, prescribed, flux, convection)
         self._source = heat_source
@@ -419,9 +421,25 @@ class _System:
         return {key: f for key, (f, _timed) in read.items()}
 
     def fixed_values(self, time):
+        """{dof: K} of the prescribed temperatures at ``time``. A dof shared by two tags of different values takes the
+        value of the one that is a wall (the velocity zero at all its dofs, at the run's start) when the other is not,
+        as at an inlet beside a held wall (the steady engines' shared corner rule); other disagreements are refused."""
         values = {key: f(time) for key, f in self._prescribed.items()}
-        return _prescribed(self.mesh, values, self.order, self.space, self.n_dof, self.exterior_oriented[:, :2],
-                           self.tag_edges)
+        return _prescribed_with_walls(self.mesh, values, self.order, self.space, self.n_dof,
+                                      self.exterior_oriented[:, :2], self.tag_edges, self.wall_dofs)[0]
+
+    def _walls(self):
+        """The temperature dofs where the velocity at the run's start is zero (to 1e-12 of its largest value)."""
+        u = self.u_fixed if self.u_fixed is not None else self._combine(self.start)
+        speed = np.linalg.norm(u, axis=2)                                    # (T, 6) at the P2 points
+        if self.order == 1:
+            cells, speed = self.t, speed[:, :3]
+        else:
+            cells = self.space.cells
+        at = np.zeros(self.n_dof)
+        np.maximum.at(at, cells.ravel(), speed.ravel())
+        top = float(at.max()) if at.size else 0.0
+        return set(np.flatnonzero(at <= 1e-12 * top).tolist())
 
     def time_probe(self, temperature_tolerance, fixed=False):
         """The time-data probe of the run (``_time_data``): every load given as a callable of time, reduced to its

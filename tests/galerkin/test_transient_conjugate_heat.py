@@ -952,6 +952,30 @@ def test_a_wall_oscillating_between_outputs_is_inside_the_data_range():
     assert r.temperature_excursion <= 1e-9
 
 
+def test_a_ramped_inlet_beside_a_held_wall_runs_to_the_end():
+    """Item 6 (c): an inlet whose temperature is ramped (300 -> 310 K over 10 s) beside a wall held at 300 K stopped
+    mid-run with "prescribed_temperature gives dof 0 two temperatures: 305.0 K from tag 'left' and 300.0 K from tag
+    'bottom'": the two tags share the corner node, and they agree at t = 0 only. The shared corner rule of the steady
+    conjugate engines now decides it: where exactly one of the two tags is a wall (the velocity zero at all its dofs,
+    at the start), the wall's value holds the shared dof. Two tags that are both walls (or both not) and disagree are
+    refused as before."""
+    mesh = rectangle_mesh(0.05, 0.005, 20, 4)
+    nodes = np.asarray(mesh.nodes)
+
+    def channel(x, y):
+        return np.stack([1e-3 * 4 * y * (0.005 - y) / 0.005 ** 2, 0 * y], axis=-1)
+    common = dict(thermal_conductivity=0.6, volumetric_heat_capacity=4.18e6, time=np.linspace(0.0, 20.0, 5),
+                  initial_temperature=300.0)
+    ramp = {"left": lambda t: 300.0 + 10.0 * min(1.0, t / 10.0), "bottom": 300.0}
+    r = solve_transient_conjugate_heat(mesh, prescribed_velocity=channel, prescribed_temperature=ramp, **common)
+    corner = int(np.flatnonzero(np.all(np.abs(nodes) < 1e-12, axis=1))[0])
+    inlet = np.flatnonzero((np.abs(nodes[:, 0]) < 1e-12) & (nodes[:, 1] > 1e-12))
+    assert np.all(r.temperature[:, corner] == 300.0)
+    assert np.all(r.temperature[-1, inlet] == 310.0)
+    with pytest.raises(ValueError, match="two temperatures"):
+        solve_transient_conjugate_heat(mesh, prescribed_velocity=(0.0, 0.0), prescribed_temperature=ramp, **common)
+
+
 def strip_with_selections(**loads):
     """Water, 10 x 2.5 mm, at rest; "all" holds the edges of "right" the other way round, "part" one of its two,
     "low" and "high" one half each. 1000 s, 2 fixed steps."""

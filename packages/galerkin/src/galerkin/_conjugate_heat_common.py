@@ -145,6 +145,73 @@ def prescribed_temperatures(mesh, prescribed, order, space, n_dof, exterior_edge
     return fixed
 
 
+def prescribed_temperatures_with_walls(mesh, prescribed, order, space, n_dof, exterior_edges, tag_edges,
+                                       wall_dofs=None):
+    """({dof: K}, wall corners) of prescribed_temperature. With ``wall_dofs`` (a set of temperature dofs where the
+    velocity is zero), a dof shared by two tags of different values takes the value of the tag that is a wall (all
+    its dofs in wall_dofs) when the other is not: the heated channel's inlet at 300 K meeting its wall at 310 K. The
+    dofs so decided are returned sorted. Two walls, two tags that are not walls, or a dof entry of its own that
+    disagree are refused, as without wall_dofs."""
+    if not isinstance(prescribed, Mapping):
+        raise ValueError("prescribed_temperature must map boundary tags or dof indices to temperatures in K")
+    fixed, origin, tag_dofs = {}, {}, {}
+    walls = set() if wall_dofs is None else set(int(d) for d in wall_dofs)
+    corners = set()
+
+    def is_wall(source):
+        return wall_dofs is not None and source in tag_dofs and tag_dofs[source] <= walls
+
+    def put(dofs, value, source):
+        for dof in dofs:
+            if dof not in fixed:
+                fixed[dof], origin[dof] = value, source
+                continue
+            if fixed[dof] == value:
+                continue
+            first, second = is_wall(origin[dof]), is_wall(source)
+            if first != second:                     # exactly one of the two tags is a wall: its value holds the dof
+                if second:
+                    fixed[dof], origin[dof] = value, source
+                corners.add(dof)
+                continue
+            raise ValueError(f"prescribed_temperature gives dof {dof} two temperatures: {fixed[dof]!r} K from "
+                             f"{origin[dof]} and {value!r} K from {source}")
+
+    entries = []
+    for key, value in prescribed.items():
+        if is_live(value):
+            raise TypeError("prescribed_temperature: galerkin.conjugate_heat takes NumPy values only")
+        value = finite_scalar(value, "prescribed_temperature value")
+        if isinstance(key, str):
+            rows = tag_edges(key, "prescribed_temperature")
+            if not len(rows):
+                raise ValueError(f"prescribed_temperature tag {key!r} holds no exterior edge")
+            dofs = rows[:, :2].ravel().tolist()
+            if order == 2:
+                dofs += [space.edge_dof[(min(a, b), max(a, b))] for a, b in rows[:, :2].tolist()]
+            tag_dofs[f"tag {key!r}"] = set(dofs)
+            entries.append((sorted(set(dofs)), value, f"tag {key!r}"))
+            continue
+        if isinstance(key, (bool, np.bool_)) or not isinstance(key, (int, np.integer)):
+            raise ValueError("prescribed_temperature keys must be boundary tags (str) or dof indices (int)")
+        if not 0 <= key < n_dof:
+            raise ValueError(f"prescribed_temperature dof {key} is outside the {n_dof} temperature dofs")
+        entries.append(([int(key)], value, "its own entry"))
+    for dofs, value, source in entries:
+        put(dofs, value, source)
+    if order == 2 and fixed and not any(isinstance(k, str) for k in prescribed) and max(fixed) < space.nodes:
+        member = np.zeros(space.nodes, dtype=bool)
+        member[list(fixed)] = True
+        both = exterior_edges[member[exterior_edges].all(axis=1)]
+        if len(both):
+            a, b = (int(i) for i in both[0])
+            raise ValueError(f"prescribed_temperature names both ends of {len(both)} exterior edge(s) "
+                             f"(e.g. ({a}, {b})) "
+                             "and no midpoint dof; with element_order=2 give the tag ({'left': 300.0}) or the midpoint "
+                             "dofs (N + the edge's index in result.edges) as well")
+    return fixed, sorted(corners)
+
+
 def supg_tau(speed, h, rho_c, k, order):
     """The SUPG parameter per triangle."""
     tau = np.zeros_like(speed)
