@@ -36,7 +36,7 @@ result.summary()["reason"]        # "converged" 또는 "iteration_limit"
 | `traction` | `{경계: [x, y, z]}`, Pa, 전체 표면력 |
 | `body_force_density` | `[x, y, z]`, N/m³, 상수(밀도로 비례 조정하지 않음) |
 | `volume_fraction` | 필수: (0, 1), 모든 설계가 지키는 필터한 밀도의 부피 가중 평균 |
-| `filter_radius` | 필수: 길이 > 0. 요소 크기의 두 배 이상을 쓰십시오. 그 안의 다른 사면체가 평균 하나보다 적으면 필터가 거의 없는 셈이라 `W-FILTER-RADIUS`로 경고합니다 |
+| `filter_radius` | 필수: 길이 > 0. 요소 크기의 두 배 이상을 쓰십시오. 그 안의 다른 사면체가 평균 하나보다 적으면 필터가 거의 없는 셈이라 `W-FILTER-RADIUS`로 경고합니다. 요소를 반으로 줄이면 반지름과 상관없이 순응도가 19~45 % 달라 문턱을 재지 못했고, 이웃 하나라는 문턱은 잰 뒤에 고른 것입니다 |
 | `penalization_exponent` | p ≥ 1, 기본 3 |
 | `minimum_stiffness_ratio` | 기본 1e-9 |
 | `move_limit` | 기본 0.2; `relative_tolerance` 이하이면 모든 갱신이 수렴으로 읽히므로 거부합니다 |

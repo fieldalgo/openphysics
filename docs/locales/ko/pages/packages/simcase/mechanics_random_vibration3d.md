@@ -59,7 +59,7 @@ result.frequency, result.displacement_spectral_density[:, 0, 2]   # Hz, 끝점�
 | `physics.<name>.excitation_direction` | 필수: 밑면이 움직이는 방향, 단위 없는 수 셋. 정규화됨 |
 | `physics.<name>.frequency` | 필수: 밀도의 꺾은점 둘 이상, 0보다 크고 엄격히 증가 |
 | `physics.<name>.base_acceleration_spectral_density` | 필수: 꺾은점마다 단측 밀도, 0보다 큼. 단위 `m^2/s^3`은 (m/s²)²/Hz와 같음 |
-| `physics.<name>.modal_damping_ratio` | 임계 감쇠에 대한 비, 0보다 크고 1보다 작음(2 %는 `0.02`). 수 하나, 또는 모드마다 하나씩 `{"values": […]}` |
+| `physics.<name>.modal_damping_ratio` | 임계 감쇠에 대한 비, 0보다 크고 1보다 작음(2 %는 `0.02`). 수 하나, 또는 모드마다 하나씩 `{"values": […]}`. 과감쇠 모드(1 이상)는 Rayleigh 계수로 주거나 엔진을 직접 부릅니다 |
 | `physics.<name>.mass_proportional_damping_coefficient`, `.stiffness_proportional_damping_coefficient` | 감쇠비 대신 쓰는 Rayleigh 감쇠, 예: `"30 1/s"`, `"2e-6 s"` |
 | `physics.<name>.response_points` | 선택: `{이름: [x, y, z]}`, 응답 밀도를 저장할 점 |
 | `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "이유"}`: 아래 경고를 인정함 |
