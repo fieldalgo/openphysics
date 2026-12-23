@@ -85,6 +85,7 @@
   "tests/simcase/test_studio_cad_step_worker.py",
   "tests/simcase/test_studio_cad_structure.py",
   "tests/simcase/test_studio_cad_study.py",
+  "tests/simcase/test_studio_cad_study_bodies.py",
   "tests/simcase/test_studio_cad_sweep_job.py",
   "tests/simcase/test_studio_cad_tag_area.py",
   "tests/simcase/test_studio_cad_thermoelastic.py",
