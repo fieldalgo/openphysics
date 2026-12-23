@@ -248,7 +248,8 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
     residual = np.linalg.norm(elastic + geometric, axis=0) / (
         np.linalg.norm(elastic, axis=0) + np.linalg.norm(geometric, axis=0))
     if not np.all(np.isfinite(residual) & (residual <= 1e-6)):
-        raise ValueError("buckling eigenpair residual exceeds 1e-6; check supports and mesh conditioning")
+        raise ValueError(("buckling eigenpair residual exceeds 1e-6; check supports and mesh conditioning; the solid may also "
+                         "be too slender or thin: rounding alone can cause this from a length of about 100 times the thickness"))
     shapes = np.zeros((count, 3 * mesh.num_nodes))
     shapes[:, free] = vectors.T
     shapes = shapes.reshape(count, mesh.num_nodes, 3)

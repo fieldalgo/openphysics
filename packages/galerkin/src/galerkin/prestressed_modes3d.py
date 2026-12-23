@@ -14,7 +14,7 @@ from types import MappingProxyType
 
 import numpy as np
 
-from . import _elasticity3d, _pencil3d, buckling3d
+from . import _elasticity3d, _pencil3d, _structural_eigen, buckling3d
 from ._public import ResultSurface, refuse_text
 from .core.checks import positive_integer
 from .mesh3d import Mesh3D
@@ -85,7 +85,7 @@ def solve_prestressed_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
         forces.append(geometric @ vectors)
     residual = np.linalg.norm(sum(forces), axis=0) / sum(np.linalg.norm(f, axis=0) for f in forces)
     if not np.all(np.isfinite(residual) & (residual <= 1e-6)):
-        raise ValueError("structural eigenpair residual exceeds 1e-6; check supports and mesh conditioning")
+        raise ValueError(_structural_eigen.RESIDUAL_REFUSAL)
     shapes = np.zeros((count, 3 * mesh.num_nodes))
     shapes[:, free] = vectors.T
     return PrestressedModes3DResult(np.sqrt(values) / (2 * np.pi), shapes.reshape(count, mesh.num_nodes, 3), residual)

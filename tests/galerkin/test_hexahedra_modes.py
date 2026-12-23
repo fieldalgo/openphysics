@@ -72,7 +72,7 @@ def test_frequency_order_without_lateral_contraction(order):
     assert a > b > 0 and np.log2(a / b) >= (1.8 if order == 1 else 3.5)
 
 
-# Registered, not met, and expected so: flat warped 8-node cells lock in bending (7.6 % too high).
+# Registered, not met, and expected so: flat warped 8-node cells lock in bending (7.60 and 7.91 % too high).
 UNMET_LAMINATE = {(1, 20, 0.2, 1), (1, 20, 0.2, 2)}
 
 
@@ -147,3 +147,18 @@ def test_distorted_first_order_cells_warn_at_the_caller():
         solve_structural_modes_hex_3d(mesh, youngs_modulus=1.0, poisson_ratio=0.3, mass_density=1.0,
                                       prescribed_displacement=held)
     assert len(caught) == 1 and caught[0].filename == __file__
+
+
+@pytest.mark.parametrize("length", [100, 400])
+def test_a_slender_bar_is_solved_or_refused_with_its_slenderness_as_a_cause(length):
+    """Rounding fails the residual of a well supported bar 400 times as long as thick; the refusal must not blame the
+    supports alone."""
+    mesh = box_hex_mesh(np.linspace(0, length, 41), [0, 1], [0, 1])
+    held = {(int(n), c): 0.0 for n in mesh.boundary["x0"] for c in range(3)}
+    solve = dict(youngs_modulus=1.0, poisson_ratio=0.3, mass_density=1.0, prescribed_displacement=held)
+    if length == 400:
+        with pytest.raises(ValueError, match="too slender or thin"):
+            solve_structural_modes_hex_3d(mesh, **solve)
+        return
+    beam = 1.8751040687 ** 2 / (2 * np.pi * length ** 2) * np.sqrt(1 / 12)
+    assert solve_structural_modes_hex_3d(mesh, **solve).frequency[0] == pytest.approx(beam, rel=5e-3)

@@ -10,6 +10,11 @@ from scipy.sparse.linalg import eigsh
 
 from .core.eigen import arpack_rng
 
+#: the refusal of an eigenpair whose residual fails: rounding alone fails it on a slender solid that is well supported
+#: (measured: solved up to 100 to 130 thicknesses long, refused from 160 to 300)
+RESIDUAL_REFUSAL = ("structural eigenpair residual exceeds 1e-6; check supports and mesh conditioning; the solid may also be "
+                    "too slender or thin: rounding alone can cause this from a length of about 150 times the thickness")
+
 
 def solve_block(stiffness, mass, count):
     size = stiffness.shape[0]
