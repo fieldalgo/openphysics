@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 import time
 import warnings
 
@@ -594,6 +595,25 @@ def _free_motions(rows, rank) -> str:
     return "; ".join(said)
 
 
+def _advice(free, single, several) -> str:
+    """What holds a body whose motions ``free`` (``_free_motions``) are left. Where only translations are, the body needs
+    one held component each, not a fixed face. ``single``: the document holds single components, so that a face of it may be
+    meant to turn; holding a whole face along its normal stops that and clamps the end."""
+    one = "one of its faces" if several else "one face"
+    along = re.fullmatch(r"translation along ([xyz](?:(?:, | and )[xyz])*)", free)
+    if along is None:
+        return (f"fix {one}, or add rollers on three {'of its faces' if several else 'faces'}, normal to x, y and z"
+                + ("; prescribed_displacement holds single components, and a face held along its normal cannot turn" if single
+                   else ""))
+    axes = re.findall("[xyz]", along[1])
+    said = f"hold {one} along " + " and one along ".join(axes)
+    if not single:
+        return said + ", with a roller on a face normal to " + ("it" if len(axes) == 1 else "each")
+    return (said + ". A face held along its normal cannot turn: on the end of a simply supported beam that makes a clamped "
+            "end. Where the part, its supports and its loads are symmetric, model one half and hold the plane of symmetry "
+            f"along {axes[0]} instead; motions that are antisymmetric about it are then left out")
+
+
 def _loose(doc, mesh, route, of_tet, group, several):
     """Who the supports leave free: the component, or, when the mesh holds several separate bodies, the
     body by its regions (``thermal3d.body_label``)."""
@@ -617,7 +637,7 @@ def check_rigid_motions(doc, mesh, fixed, route, supports_key="supports"):
     name, p = next(iter(doc.si["physics"].items()))
     given = supports_key if p.get(supports_key) or not p.get("prescribed_displacement") else "prescribed_displacement"
     where = f"physics.{name}.{given}"
-    more = "; prescribed_displacement holds single components" if p.get("prescribed_displacement") else ""
+    single = bool(p.get("prescribed_displacement"))
     tets = np.asarray(mesh.tets)
     rows = np.repeat(tets[:, :1], 3, axis=1).ravel()
     cols = tets[:, 1:].ravel()
@@ -628,8 +648,9 @@ def check_rigid_motions(doc, mesh, fixed, route, supports_key="supports"):
     of_tet = labels[tets[:, 0]]
     groups = np.unique(labels[used])
     several = len(groups) > 1
-    def ways(k, rows, rank):
-        return f"in {k} independent way" + ("" if k == 1 else "s") + f" ({_free_motions(rows, rank)})"
+
+    def ways(k, free):
+        return f"in {k} independent way" + ("" if k == 1 else "s") + f" ({free})"
 
     for group in groups:
         who = _loose(doc, mesh, route, of_tet, group, several)
@@ -646,11 +667,9 @@ def check_rigid_motions(doc, mesh, fixed, route, supports_key="supports"):
                 rows = _modes((mesh.nodes[mine[:, 0]] - centre) / scale, mine[:, 1])
                 rank = np.linalg.matrix_rank(rows, tol=RIGID_RANK_TOLERANCE)
             if rank < 6:
-                free = ways(6 - rank, rows, rank)
-                _refuse(f"Supports leave {who} free to move or turn {free}; fix one of its faces, or add rollers on "
-                        f"three of its faces, normal to x, y and z{more}." if several else
-                        f"Supports leave {who} free to move or turn {free}; fix one face, or add rollers on three "
-                        f"faces, normal to x, y and z{more}.", where)
+                free = _free_motions(rows, rank)
+                _refuse(f"Supports leave {who} free to move or turn {ways(6 - rank, free)}; "
+                        f"{_advice(free, single, several)}.", where)
             continue
         # several parts: (node, part) pairs; each part's motions about its own centre, one scale
         pairs = np.unique(np.column_stack([mine_tets.ravel(), np.repeat(part_of, 4)]), axis=0)
@@ -676,7 +695,7 @@ def check_rigid_motions(doc, mesh, fixed, route, supports_key="supports"):
         rows = np.vstack(blocks) if blocks else np.zeros((0, 6 * parts))
         rank = np.linalg.matrix_rank(rows, tol=RIGID_RANK_TOLERANCE) if blocks else 0
         if rank < 6 * parts:
-            free = ways(6 * parts - rank, rows, rank)
+            free = ways(6 * parts - rank, _free_motions(rows, rank))
             _refuse(f"Supports leave {who} free to move or turn {free}: parts of it meet only along an edge "
                     "or at a point; join them by a face, or support each part.", where)
 
