@@ -540,9 +540,42 @@ def solve(doc, mesh, region_materials):
     return solid, kwargs, stopped
 
 
+def _document_of(doc, what):
+    """A validated ``Document`` of this kind (a tree is read first); another kind is refused at its type."""
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    name, p = doc.sole_physics()
+    if p.get("type") != FRACTURE:
+        raise DocumentError(f"physics.{name}.type: {what} takes {FRACTURE}, not {p.get('type')}",
+                            path=f"physics.{name}.type", code="E-CONTRACT")
+    return doc
+
+
+def phase_field_fracture2d_mesh(doc):
+    """``(mesh, {region: material})`` of a ``mechanics.phase_field_fracture2d`` document: the region mesh ``run``
+    solves on."""
+    doc = _document_of(doc, "phase_field_fracture2d_mesh")
+    mesh, region_materials, _seconds = build_mesh(doc)
+    return mesh, region_materials
+
+
+def solve_phase_field_fracture2d(doc, meshed, verbose=False):
+    """Solve a ``mechanics.phase_field_fracture2d`` document on ``meshed`` = ``phase_field_fracture2d_mesh(doc)``, as
+    ``run`` does on the same mesh: the same result arrays, the same ``W-RESOLUTION`` diagnostics on the document and
+    the same ``E-PATH-STOPPED`` (``PathStoppedError`` with the converged steps as ``partial``)."""
+    doc = _document_of(doc, "solve_phase_field_fracture2d")
+    mesh, region_materials = meshed
+    return _finish(doc, mesh, region_materials, 0.0, verbose)
+
+
 def run(doc, verbose=True):
     doc.validate()
     mesh, region_materials, mesh_seconds = build_mesh(doc)
+    return _finish(doc, mesh, region_materials, mesh_seconds, verbose)
+
+
+def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
     start = time.perf_counter()
     solid, kwargs, stopped = solve(doc, mesh, region_materials)
     result = FractureRunResult(doc, mesh, region_materials, kwargs, solid,
