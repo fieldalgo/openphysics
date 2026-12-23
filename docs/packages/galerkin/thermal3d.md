@@ -341,6 +341,18 @@ unknowns) the AMG iteration is accepted after 46 iterations and one correction (
 2026-12-07). PyAMG has wheels for Linux x86_64, macOS and Windows x86_64, not for Linux aarch64 or
 Windows ARM64. macOS and Windows were not run.
 
+**For a large model, take `"amg"`.** The diagonal iteration's count grows with the mesh, the AMG one's hardly. A unit cube of
+one material, held on one face and heated throughout, on one thread, one run each (2026-12-23):
+
+| Free unknowns | `"diagonal"`: iterations, whole solve, peak memory | `"amg"` |
+|---|---|---|
+| 67,240 | 769, 2.1 s, 0.2 GiB | 55, 1.9 s, 0.3 GiB |
+| 223,260 | 1,175, 9.5 s, 0.5 GiB | 62, 6.9 s, 0.7 GiB |
+| 1,248,048 | 1,967, 98.9 s, 2.5 GiB | 78, 48.2 s, 3.0 GiB |
+
+Both are accepted by the same rule and their temperatures differ at rounding level. simcase heat documents use the diagonal
+preconditioner and have no key for this choice.
+
 ### Iteration for the ten-node solve
 
 The internal ten-node (P2) solve, `galerkin._thermal3d_p2.solve_steady_heat(..., preconditioner=None)`,
