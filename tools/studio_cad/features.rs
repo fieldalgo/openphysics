@@ -1916,6 +1916,15 @@ impl Features {
         for ((id, solid), table) in bodies.iter().zip(&tables) {
             let measure = measured(&solid.body, self.imports.contains_key(*id).then_some(*id))?;
             let mut entry = json!({"id":id,"measure":measure,"face_table":table});
+            // --face-geometry (cad_document_v16.md section 10): each row of a plane, cylinder, cone or sphere
+            if crate::placement::FACE_GEOMETRY.load(std::sync::atomic::Ordering::Relaxed) {
+                let geometry = crate::placement::face_geometry(&solid.body)?;
+                for row in entry["face_table"].as_array_mut().into_iter().flatten() {
+                    if let Some(g) = row["index"].as_u64().and_then(|i| geometry.get(i as usize)).cloned().flatten() {
+                        row["geometry"] = g;
+                    }
+                }
+            }
             // a helix's box in closed form where the kernel's bounds the wall's net (version 9)
             if let Some([lo, hi]) = faces::screw_box(&solid.body) {
                 entry["measure"]["bbox"] = json!({"min": lo, "max": hi});
