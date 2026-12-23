@@ -107,3 +107,39 @@ def test_a_balanced_zero_order_sink_is_refused_by_name(kwargs):
     assert rule(["A"], [({"A": -1}, False, None, None)], set()) == []          # the default order |nu| = 1
     assert rule(["A"], [({"A": -1}, False)], set()) == []
     assert rule(["A", "B"], [({"A": 1, "B": -1}, True, {"B": 1}, {})], {"B"}) == [("no sink", {"A": 1.0})]
+
+
+# ---- a condition on a held boundary -------------------------------------------------------------------------------
+
+SURFACE_A_TO_B = st.MassActionReaction(stoichiometry={"A": -1, "B": 1}, forward_rate_constant=2.0)
+
+
+@pytest.mark.parametrize("extra, text", [
+    (dict(inward_species_flux={"left": {"A": 5.0}}),
+     r"prescribed_concentration\['left'\] and inward_species_flux\['left'\] give species 'A' .* would be ignored"),
+    (dict(mass_transfer={"left": {"A": st.MassTransfer(mass_transfer_coefficient=3.0, bulk_concentration=7.0)}}),
+     r"prescribed_concentration\['left'\] and mass_transfer\['left'\] give species 'A' .* would be ignored"),
+    (dict(surface_reactions={"left": [SURFACE_A_TO_B]}),
+     r"prescribed_concentration\['left'\] and surface_reactions\['left'\] act on species 'A' .* would be ignored"),
+])
+def test_a_condition_on_a_held_boundary_of_the_same_tag_is_refused(extra, text):
+    """With A prescribed on 'left', a flux 5 or a mass transfer there left the field unchanged to the bit, and a
+    surface reaction's consumption of A there was absorbed by the prescribed nodes."""
+    with pytest.raises(ValueError, match=text):
+        st.solve_species_transport(rectangle_mesh(1.0, 0.1, 10, 1), species=[one("A"), one("B")],
+                                   prescribed_concentration={"left": {"A": 1.0}, "right": {"A": 0.0, "B": 0.0}},
+                                   **extra)
+
+
+def test_a_surface_reaction_is_refused_only_on_a_species_held_where_it_acts():
+    """B held on 'left' with A -> C there is taken; holding A there too is refused."""
+    rx = st.MassActionReaction(stoichiometry={"A": -1, "C": 1}, forward_rate_constant=2.0)
+    kwargs = dict(species=[one("A"), one("B"), one("C")], surface_reactions={"left": [rx]},
+                  reactions=[st.MassActionReaction(stoichiometry={"B": -1}, forward_rate_constant=1.0)])
+    mesh = rectangle_mesh(1.0, 0.1, 10, 1)
+    result = st.solve_species_transport(mesh, prescribed_concentration={"left": {"B": 1.0},
+                                                                        "right": {"A": 1.0, "C": 0.0}}, **kwargs)
+    assert result.balance["C"]["closure"] == pytest.approx(0.0, abs=1e-9)
+    with pytest.raises(ValueError, match=r"surface_reactions\['left'\] act on species 'A'"):
+        st.solve_species_transport(mesh, prescribed_concentration={"left": {"A": 1.0, "B": 1.0},
+                                                                   "right": {"C": 0.0}}, **kwargs)
