@@ -709,3 +709,26 @@ def test_review_2_a_transient_inlet_against_a_movable_solid_is_refused(monkeypat
     with pytest.raises(DocumentError) as info:
         solved(data)
     assert (info.value.code, info.value.path) == ("E-CONTRACT", "physics.fsi.prescribed_velocity.left")
+
+
+def floor_named_twice(key, value):
+    data = flap()
+    data["geometry"]["components"]["channel"]["selections"] = {"floor": {"boundary": "bottom"}}
+    data["physics"]["fsi"][key]["floor"] = value
+    return data
+
+
+@pytest.mark.parametrize("key, same, other", [("prescribed_displacement", ["0 mm", "0 mm"], ["10 mm", "0 m"]),
+                                              ("prescribed_velocity", ["0 mm/s", "0 m/s"], ["0.1 m/s", "0 m/s"])])
+def test_review_3_two_names_on_the_same_edges_must_agree(key, same, other):
+    """A selection that covers the same edges as a side: equal values are accepted (whatever the unit), different
+    values are refused at the later name, naming both, instead of letting the order decide."""
+    doc = Document.from_dict(floor_named_twice(key, same))
+    doc.validate()
+    assert fsi2d.build(doc).edges_used[key]["floor"] == fsi2d.build(doc).edges_used[key]["bottom"]
+    doc = Document.from_dict(floor_named_twice(key, other))
+    doc.validate()
+    with pytest.raises(DocumentError) as info:
+        fsi2d.build(doc)
+    assert (info.value.code, info.value.path) == ("E-CONTRACT", f"physics.fsi.{key}.floor")
+    assert "'floor' and 'bottom' share" in str(info.value)
