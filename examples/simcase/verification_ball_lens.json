@@ -1,0 +1,103 @@
+{
+  "openphysics": "0.3",
+  "name": "Ball lens of 5 mm, N-BK7, 587.6 nm",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "lens": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": -3,
+          "xmax": 3,
+          "ymin": -3,
+          "ymax": 3,
+          "zmin": -3,
+          "zmax": 3
+        },
+        "background": {
+          "material": "air"
+        },
+        "features": [
+          {
+            "name": "ball",
+            "type": "sphere",
+            "cx": 0,
+            "cy": 0,
+            "cz": 0,
+            "r": 2.5,
+            "material": "glass"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {
+      "refractive_index": 1
+    },
+    "glass": {
+      "refractive_index": 1.51674
+    }
+  },
+  "physics": {
+    "rays": {
+      "type": "em.rays3d",
+      "surface_normals": "smooth",
+      "releases": {
+        "ring": {
+          "position": [
+            [
+              "0.248751041 mm",
+              "0.0249583542 mm",
+              "-2.9 mm"
+            ],
+            [
+              "0.158245327 mm",
+              "0.19354177 mm",
+              "-2.9 mm"
+            ],
+            [
+              "-0.0249583542 mm",
+              "0.248751041 mm",
+              "-2.9 mm"
+            ],
+            [
+              "-0.19354177 mm",
+              "0.158245327 mm",
+              "-2.9 mm"
+            ],
+            [
+              "-0.248751041 mm",
+              "-0.0249583542 mm",
+              "-2.9 mm"
+            ],
+            [
+              "-0.158245327 mm",
+              "-0.19354177 mm",
+              "-2.9 mm"
+            ],
+            [
+              "0.0249583542 mm",
+              "-0.248751041 mm",
+              "-2.9 mm"
+            ],
+            [
+              "0.19354177 mm",
+              "-0.158245327 mm",
+              "-2.9 mm"
+            ]
+          ],
+          "ray_direction": [
+            0,
+            0,
+            1
+          ]
+        }
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.7 mm"
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "openphysics": "0.3",
+  "name": "Lindberg 1986: blade on a wheel that spins about the blade's thickness direction",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "blade": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": -14,
+          "xmax": 14,
+          "ymin": 150,
+          "ymax": 478,
+          "zmin": 0,
+          "zmax": 3
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "stack",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "blade",
+                "thickness": 3,
+                "material": "steel"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "steel": {
+      "youngs_modulus": "217 GPa",
+      "poisson_ratio": 0.3,
+      "mass_density": "7850 kg/m^3"
+    }
+  },
+  "physics": {
+    "blade": {
+      "type": "mechanics.rotating_modes3d",
+      "supports": {
+        "bottom": "fixed"
+      },
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "position": [
+        "0 mm",
+        "0 mm",
+        "1.5 mm"
+      ],
+      "angular_velocity": {
+        "unit": "rpm",
+        "values": [
+          0,
+          1500,
+          3000,
+          4500
+        ]
+      },
+      "mode_count": 1,
+      "element_order": 2
+    }
+  },
+  "mesh": {
+    "element_size": "14 mm"
+  }
+}
