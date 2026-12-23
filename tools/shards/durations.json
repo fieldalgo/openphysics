@@ -1398,6 +1398,7 @@
     "tests/simcase/test_thermal_transient3d_radiation.py": 5.3,
     "tests/simcase/test_thermoelastic3d_shared_node_support_reactions.py": 11.6,
     "tests/simcase/test_topology3d.py": 138.5,
+    "tests/simcase/test_tracing3d.py": 35.0,
     "tests/simcase/test_tracking.py": 0.0,
     "tests/simcase/test_transient_boundary.py": 3.0,
     "tests/simcase/test_transient_checks.py": 0.4,
