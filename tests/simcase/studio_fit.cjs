@@ -52,9 +52,11 @@ test('G13: a value at one digit beyond the first two significant digits of its s
  assert.equal(f(19957.99840974582,5270),'19960');
  assert.equal(f(2.5e-7,1.234e-9),'2.5000e-7');
  assert.equal(f(312.31,null),'312.310');
- for(const [v,se] of [[1.997436479505506,0.0041],[19957.99840974582,52.7],[2.5e-7,1.234e-9],[312.31,null]]){
-  assert.equal(M.formatValue(v,se).title,String(v));
-  assert.equal(M.formatValue(v,se,{fullPrecision:true}).text,String(v));
+ // the full value in the record's JSON spelling (amendment 1c): shortest digits, Python's exponent form
+ for(const [v,se,text] of [[1.997436479505506,0.0041,'1.997436479505506'],[19957.99840974582,52.7,'19957.99840974582'],
+  [2.5e-7,1.234e-9,'2.5e-07'],[312.31,null,'312.31'],[9.999999999999999e-06,null,'9.999999999999999e-06'],[1e20,null,'1e+20']]){
+  assert.equal(M.formatValue(v,se).title,text);
+  assert.equal(M.formatValue(v,se,{fullPrecision:true}).text,text);
  }
  assert.equal(M.placeOf(0.001),-5);
  assert.equal(M.placeOf(1000),1);
