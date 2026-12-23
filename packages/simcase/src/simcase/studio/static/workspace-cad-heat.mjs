@@ -14,6 +14,7 @@ import {keepAmounts} from './workspace-cad-amounts.mjs';
 import {studyText} from './workspace-cad-studies.mjs';
 import {cadContacts,cadContactWarning,cadContactWarningText} from './workspace-cad-contacts.mjs';
 import {bodySurface,fieldBodies} from './workspace-cad-body-surface.mjs';
+import {colourBar,resultHead,staleResultText} from './workspace-cad-result-view.mjs';
 
 const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
 // six significant digits, as the Results tables write a value (stage 8: nine gave "300–610.383131 K")
@@ -258,7 +259,13 @@ export function createCadHeatControls(){
     word(`colour scale over the surface of the bodies shown (${shownBodies.join(', ')}); the whole run: ${format(lo)}–${format(hi)} K`,
      `색 범위: 보이는 바디(${shownBodies.join(', ')})의 표면; 실행 전체: ${format(lo)}–${format(hi)} K`);
    else legend.textContent=word('Choose at least one body to show.','보일 바디를 하나 이상 고르세요.');
-   host.replaceChildren(element('h3',word('Temperature field','온도장')+' · '+word('Run','결과')+' '+(shown+1)+(d===null?'':' · '+format(d)+' mm')),legend);
+   // stage 8 (item 9): the centre view's frame: what is shown (and first, when it is of another shape), Show
+   // model, and the colour bar of the range the colours span; the legend line says which range that is
+   const title=word('Temperature field','온도장')+' · '+word('Run','결과')+' '+(shown+1)+(d===null?'':' · '+format(d)+' mm');
+   const head=resultHead({stale:v6?staleResultText(runStatus(r,doc,runSettings())):null,title,word,pick:t=>word(t.en,t.ko),
+    onModel:()=>{shown=null;ctx.render();}});
+   const [blo,bhi]=partial?(surface?[surface.temperature_min.value,surface.temperature_max.value]:[null,null]):[lo,hi];
+   host.replaceChildren(head,...(blo===null?[]:[colourBar({lo:blo,hi:bhi,unit:'K',title:word('Temperature','온도'),word})]),legend);
    if(bodies.length>1){
     const box=document.createElement('fieldset');box.id='cad-temperature-bodies';
     const legendOf=document.createElement('legend');legendOf.textContent=word('Bodies shown','보이는 바디');box.append(legendOf);
