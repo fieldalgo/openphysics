@@ -324,6 +324,7 @@ def prepare(doc, meshed=None) -> Prepared:
                 common.refuse(f"{at}: {tag!r} has no edge on the fluid's border (it borders solids only); flow data "
                               "go on boundaries of the fluid", at, "E-SELECTION-UNKNOWN")
     _refuse_unnamed_fluid_borders(fluid_mesh, flow, path)
+    _refuse_shared_edges(fluid_mesh, path, [("flow." + key, flow.get(key)) for key in flow2d.BOUNDARY_KEYS])
     t_ref = float(p["reference_temperature"])
     used = list(dict.fromkeys(region_materials[r] for r in region_mesh.region_names))
     values = material_values(doc, used, fluids, t_ref)
@@ -335,6 +336,9 @@ def prepare(doc, meshed=None) -> Prepared:
     traction = {tag: tuple(float(c) for c in v) for tag, v in (flow.get("traction") or {}).items()}
     body = flow.get("body_force_density")
     heat = _heat_arguments(doc, mesh)
+    _refuse_shared_edges(mesh, path, [("prescribed_temperature", p.get("prescribed_temperature")),
+                                      ("inward_heat_flux", p.get("inward_heat_flux")),
+                                      ("convection", p.get("convection"))], allowed={("inward_heat_flux", "convection")})
 
     def per_region(key, regions):
         return {r: values[region_materials[r]][key]["value"] for r in regions}
@@ -375,6 +379,22 @@ def _refuse_unnamed_fluid_borders(fluid_mesh, flow, path):
     common.refuse(f"{at}: the fluid border {', '.join(map(repr, tags)) or '(unnamed edges)'} has no flow condition. "
                   "Give a wall a prescribed_velocity of [0, 0] m/s, or name an open boundary in flow.traction "
                   "([0, 0] Pa is open); a border is never open by default here", at, "E-KEY-MISSING")
+
+
+def _refuse_shared_edges(mesh, path, groups, allowed=()):
+    """Two names on the same mesh edges are refused: the engine would keep one of two velocities, drop a traction
+    under a wall, solve a flux on a fixed-temperature edge or add two equal fluxes, each with no word. ``groups``
+    is ``[(key, {tag: value})]``; a pair of keys in ``allowed`` may share edges (a flux and a convection add)."""
+    named = [(key, tag, {tuple(sorted(map(int, e))) for e in np.asarray(mesh.boundary_edges[tag]).reshape(-1, 2)})
+             for key, table in groups for tag in (table or {})]
+    for i, (key_a, a, edges_a) in enumerate(named):
+        for key_b, b, edges_b in named[i + 1:]:
+            if (key_a, key_b) in allowed or (key_b, key_a) in allowed or not edges_a & edges_b:
+                continue
+            at = f"{path}.{key_b}.{b}"
+            common.refuse(f"{at}: {b!r} shares {len(edges_a & edges_b)} mesh edges with {key_a}.{a}; a boundary "
+                          "takes one condition of a kind here (one velocity or traction, one temperature or flux). "
+                          "Split the boundary into selections that do not overlap", at, "E-CONTRACT")
 
 
 def _heat_arguments(doc, mesh):
