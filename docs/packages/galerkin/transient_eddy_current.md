@@ -53,7 +53,7 @@ Displacement current is absent; `mu_r` and `sigma` are real, linear and constant
 
 | Argument | Planar | Axisymmetric |
 |---|---|---|
-| `time` | `(S+1,)` instants in s, strictly increasing and uniform (1e-12 relative) | same |
+| `time` | `(S+1,)` instants in s, strictly increasing and uniform ([time grid](#time-grid)) | same |
 | `electrical_conductivity`, `relative_permeability` | as in `solve_eddy_current` | as in `solve_axisymmetric_eddy_current` |
 | conductors / `coils` | `conductors` as in `solve_eddy_current` | `coils` as in `solve_axisymmetric_eddy_current` (may be empty) |
 | `current` | `{conductor: A}`, a number or a callback `t -> A` | `{coil: A}`, likewise |
@@ -63,6 +63,18 @@ Displacement current is absent; `mu_r` and `sigma` are real, linear and constant
 | `time_integration` | `"bdf2"` (default) or `"backward_euler"` | same |
 
 A conductor or coil given neither a current nor a voltage carries 0 A; none may be given both.
+
+### Time grid
+
+The solvers with a fixed step share one test of the grid: this one, the [3D](transient_eddy_current_3d.md),
+[rotating-machine](rotating_machine.md), [circuit](circuit_eddy_current.md), [level-set](level_set.md) and transient
+Navier–Stokes ([2D](transient_navier_stokes.md), [3D](transient_navier_stokes3d.md)) solvers. Steps equal to 1e-12 of the
+first are uniform. A long grid from `numpy.linspace` or `numpy.arange` misses that from about 8,000 steps on, only
+because its instants are rounded. It is accepted when every step is within `4 eps max|t|` of the mean step and within
+1e-9 of a step. The step used is `time[1] - time[0]`.
+
+Still refused are uneven grids, instants in single precision or in short decimal text, and long grids that start far
+from 0, where rounding alone exceeds 1e-9 of a step (`eps max|t|` above about 2e-10 of a step). Start such a run at 0.
 
 ## Results
 

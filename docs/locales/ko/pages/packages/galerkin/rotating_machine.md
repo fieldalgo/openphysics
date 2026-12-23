@@ -78,7 +78,7 @@ stator = layered_annulus_mesh(25e-3, [26e-3, 30e-3, 40e-3], [2, 4, 5], 192, ["st
 | 인수 | 뜻 |
 |---|---|
 | `rotor_mesh`, `stator_mesh` | 영역이 있는 galerkin `Mesh`, 미끄럼 원에서 만남 |
-| `time` | (S+1,) s, 균일(과도만) |
+| `time` | (S+1,) s, 균일([반올림까지](transient_eddy_current.md#시간-격자), 과도만) |
 | `rotor_angle` | rad, 시각마다(배열 또는 콜백 t -> rad) 또는 스윕의 (K,) 각도. 피치 배수 |
 | `relative_permeability` | 수 하나 또는 자석을 뺀 모든 영역의 `{영역: mu_r}` |
 | `length` | 축 길이 L, m |

@@ -452,6 +452,19 @@ def test_k9_refusals(physics, study, material, code, path, no_solve):
     assert (err.code, err.path) == (code, path), str(err)
 
 
+def test_a_long_uniform_grid_reaches_the_solve(no_solve):
+    """8,000 steps to 1/60 s: the instants' rounding exceeds 1e-12 of a step."""
+    data = _load(ROD)
+    times = np.linspace(0, 1/60, 8001)
+    data["study"] = {"type": "transient", "time": {"unit": "s", "values": times.tolist()}}
+    with pytest.raises(AssertionError, match="a solve ran"):
+        run(Document.from_dict(data), verbose=False)
+    times[4000] += 1e-8*times[1]
+    data["study"]["time"]["values"] = times.tolist()
+    err = _refusal(lambda: run(Document.from_dict(data), verbose=False))
+    assert (err.code, err.path) == ("E-DOMAIN", "study.time") and "uniformly spaced" in str(err)
+
+
 def test_k9_refusals_after_meshing(no_solve, monkeypatch):
     import simcase.em_transient_eddy3d as kind
     data = _load(COAX)
