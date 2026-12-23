@@ -127,9 +127,9 @@ def test_d_determinism_in_process_and_subprocess():
 def test_short_corner_run_and_history():
     seen = []
     field = cases.field_of("L")
-    result = solve_elasticity_adaptive(cases.mesher_for("L"), relative_tolerance=0.35, on_iteration=seen.append,
+    result = solve_elasticity_adaptive(cases.mesher_for("L"), relative_tolerance=0.25, on_iteration=seen.append,
                                        **cases.data_for("L", field))
-    assert result.reason == STOP_REASONS[0] and result.relative_error_estimate <= 0.35
+    assert result.reason == STOP_REASONS[0] and result.relative_error_estimate <= 0.25
     assert seen[-1] is result and [r.reason for r in seen[:-1]] == [None]*(len(seen) - 1) and len(seen) >= 3
     assert result.history[-1].degree_of_freedom_count == 2*len(result.mesh.nodes) == result.displacement.size
     assert result.history[-1].marked_element_count == 0 and np.isclose(result.error_indicator_share.sum(), 1.0)

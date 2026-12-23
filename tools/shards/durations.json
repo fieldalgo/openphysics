@@ -37,6 +37,7 @@
     "tests/galerkin/test_buckling3d_refusals.py": 47.1,
     "tests/galerkin/test_buckling3d_skfem_values.py": 5.5,
     "tests/galerkin/test_buckling3d_thermal.py": 18.6,
+    "tests/galerkin/test_buoyant_flow.py": 2060.0,
     "tests/galerkin/test_cavity3d_mesh_validation.py": 0.4,
     "tests/galerkin/test_cavity3d_validation.py": 35.5,
     "tests/galerkin/test_cavity_gradients.py": 25.0,

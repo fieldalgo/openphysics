@@ -643,7 +643,7 @@ class _Walker:
         name, where = slot["quantity"], display_path(path)
         if name not in PROPERTY_REFERENCE_KEYS:
             self.error("E-CONTRACT", path, f'"{value}": a physmat reference is taken by '
-                                           + " and ".join(PROPERTY_REFERENCE_KEYS) + f" only (a temperature table); "
+                                           + ", ".join(PROPERTY_REFERENCE_KEYS[:-1]) + f" and {PROPERTY_REFERENCE_KEYS[-1]} only (a temperature table); "
                                            f"{name} takes a value")
             return None
         if slot.get("model_types") is not None and not self._physics_types() & set(slot["model_types"]):
