@@ -4379,6 +4379,7 @@
   "frame_dissipation": "frame_dissipation",
   "frame_dissipation_per_depth": "frame_dissipation_per_depth",
   "frame_mass_density": "frame_mass_density",
+  "frame_youngs_modulus": "frame_youngs_modulus",
   "free_charge": "free_charge",
   "free_charge_density": "free_charge_density",
   "free_charge_per_depth": "free_charge_per_depth",

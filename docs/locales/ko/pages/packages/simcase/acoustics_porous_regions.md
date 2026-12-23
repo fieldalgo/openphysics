@@ -85,7 +85,7 @@
     "foam": {"porosity": 0.97, "airflow_resistivity": "57000 Pa s/m^2", "tortuosity": 1.54,
              "viscous_characteristic_length": "24.6 um", "thermal_characteristic_length": "73.8 um",
              "frame_mass_density": "46 kg/m^3", "poisson_ratio": 0.3, "mechanical_loss_factor": 0.115,
-             "youngs_modulus": {"value": "214 kPa", "accept": {"W-MAGNITUDE": "measured on the dry foam"}}}},
+             "frame_youngs_modulus": "214 kPa"}},
   "physics": {"sound": {
     "porous_regions": {"lining": {"model": "johnson_champoux_allard", "gas": "air", "frame": "moving"}},
     "frame_mounting": {"right": "bonded", "bottom": "sliding", "top": "sliding"},
@@ -97,11 +97,11 @@
 
 | 키 | 뜻 |
 |---|---|
-| `porous_regions.<영역>.frame` | `rigid`, `limp`, `moving`. 없으면 `frame_mass_density`가 있을 때 무른 골격, 아니면 강체입니다. **`moving`은 재료만 보고 정하지 않습니다.** `youngs_modulus`만 적으면 아무것도 바뀌지 않고 그 사실을 알립니다(`I-UNUSED-PROPERTY`). 그래서 한 재료를 세 경우에 모두 쓸 수 있습니다 |
+| `porous_regions.<영역>.frame` | `rigid`, `limp`, `moving`. 없으면 `frame_mass_density`가 있을 때 무른 골격, 아니면 강체입니다. **`moving`은 재료만 보고 정하지 않습니다.** `frame_youngs_modulus`만 적으면 아무것도 바뀌지 않고 그 사실을 알립니다(`I-UNUSED-PROPERTY`). 그래서 한 재료를 세 경우에 모두 쓸 수 있습니다 |
 | `frame_mounting` {경계: `bonded` 또는 `sliding`} | 움직이는 골격이 닿는 **모든** 벽에 어떻게 놓이는지 적습니다. 빠진 벽은 이름을 들어 거부합니다. `bonded`는 접착되어 벽의 `outward_normal_velocity`를 따라가고, `sliding`은 대칭선에서처럼 법선 방향으로만 따라갑니다. 벽 자체의 조건과 따로 적습니다 |
 | `bonded_sheets.<선택>.surface_mass_density` | 골격의 기체 쪽 면에 접착된, 공기가 통하지 않는 늘어진 시트. 그냥 얹혀 있는 필름은 [`acoustic_screens`](acoustic_screens.md)로 놓으십시오 |
 
-- `moving`에는 `frame_mass_density`, `youngs_modulus`, `poisson_ratio`(0–0.45), `mechanical_loss_factor`(0–1)가 필요합니다. 폼을 이루는 고체가 아니라 **마른 폼 전체**의 값입니다. `youngs_modulus`의 통상 범위는 고체의 것이라 폼의 값에는 `W-MAGNITUDE`가 나옵니다. 위처럼 값에서 확인하십시오.
+- `moving`에는 `frame_mass_density`, `frame_youngs_modulus`, `poisson_ratio`(0–0.45), `mechanical_loss_factor`(0–1)가 필요합니다. 폼을 이루는 고체가 아니라 **마른 폼 전체**의 값입니다. `frame_youngs_modulus`가 1 kPa–10 MPa를 벗어나면 `W-MAGNITUDE`가 나옵니다. 다공성 재료의 `youngs_modulus`는 거절합니다.
 - 결과에 `porous_dissipation_per_depth`의 일부인 `frame_dissipation_per_depth`와, 저장 필드의 `frame_displacement`(움직이는 골격이 없는 곳은 nan)가 더해집니다.
 - 축대칭과 3D 문서는 `moving`을 거부하고, 움직이는 골격 위의 판과 스크린도 거부합니다.
 
