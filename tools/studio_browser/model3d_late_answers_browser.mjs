@@ -13,7 +13,8 @@
 //  mesh    the late start of a mesh is cancelled and no mesh is drawn; the open document still meshes;
 //  twice   Run pressed twice before the server names the run starts one run, and Mesh one mesh;
 //  section, cut, probe   a late answer changes nothing and writes nothing to Messages.
-//  accepted  values written {"value", "accept"} show as the value; the saved model keeps the reason until the value changes.
+//  accepted  values written {"value", "accept"} show as the value; the document sent keeps the reason until the value changes, and it
+//            meshes and runs.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -123,7 +124,7 @@ for (const [name, doc] of Object.entries(documents)) {
 {
   const doc = structuredClone(documents.thermoelectric), entry = Object.values(doc.physics)[0], face = Object.keys(entry.prescribed_temperature)[0];
   const value = entry.prescribed_temperature[face], as = v => ({value: v, accept: {'W-MAGNITUDE': 'checked by hand'}});
-  entry.prescribed_temperature[face] = as(value);
+  entry.prescribed_temperature[face] = as(value); doc.mesh.element_size = as(doc.mesh.element_size);
   const {page, errors} = await start('accepted', doc), field = `[data-m3-te="prescribed_temperature"][data-m3-te-key="${face}"]`, sent = [];
   page.on('request', r => { if (/\/api\/model3d\/check$/.test(r.url())) sent.push(Object.values(r.postDataJSON().doc.physics)[0].prescribed_temperature[face]); });
   await page.click(`[data-m3-node="te:prescribed_temperature:${face}"]`);
@@ -131,7 +132,10 @@ for (const [name, doc] of Object.entries(documents)) {
   await page.fill(field, '301 K'); await page.press(field, 'Tab'); await at();
   await page.click('#undo-edit'); await at();
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  record('accepted', shown === value && sent.length === 2 && sent[0] === '301 K' && same(sent[1], as(value)) && !errors.length, {shown, sent, errors});
+  // it meshes and runs, and the page knows the run as the one of these inputs
+  await page.waitForSelector('#m3-run:not([disabled])', {timeout: 60000}); await finishRun(page);
+  const current = /up to date/.test(await page.innerText('#m3-run-why').catch(() => '')) || /up to date/.test(await page.evaluate(() => document.body.innerText));
+  record('accepted', current && shown === value && sent.length === 2 && sent[0] === '301 K' && same(sent[1], as(value)) && !errors.length, {current, shown, sent, errors});
   await page.close();
 }
 await browser.close();
