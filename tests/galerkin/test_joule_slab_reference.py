@@ -25,7 +25,7 @@ import pytest
 
 from galerkin.mesh import rectangle_mesh
 from galerkin.temperature_joule_heating import ConductivityModel, solve_temperature_joule_heat
-from conftest import rate
+from convergence_order import rate
 
 BARY = np.array([[2 / 3, 1 / 6, 1 / 6], [1 / 6, 2 / 3, 1 / 6], [1 / 6, 1 / 6, 2 / 3]])
 WIDTH = 0.25

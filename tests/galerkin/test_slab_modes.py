@@ -30,7 +30,7 @@ import pytest
 
 from galerkin import rectangle_mesh
 from galerkin.kernels import solve_modes
-from conftest import assert_second_order
+from convergence_order import assert_second_order
 
 N_FILM, N_CLAD, THICKNESS, WAVELENGTH = 3.48, 1.444, 0.22, 1.55   # SOI, 220 nm
 K0 = 2.0 * np.pi / WAVELENGTH

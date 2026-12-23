@@ -35,7 +35,7 @@ import pytest
 from galerkin import rectangle_mesh
 from galerkin.kernels import solve_modes
 from galerkin.mode_coordinates import mode_coordinates, solve_scalar_coordinates
-from conftest import rate
+from convergence_order import rate
 
 WL = 1.55
 K0 = 2 * math.pi / WL

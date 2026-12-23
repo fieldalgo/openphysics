@@ -28,7 +28,7 @@ from galerkin import (ElementPermittivity, annulus_mesh, capacitance_matrix, rec
                       solve_electrostatics)
 from galerkin.kernels import assemble_stiffness
 from galerkin.mesh import layered_rectangle_mesh
-from conftest import rate
+from convergence_order import rate
 
 A, B = 1.0, 3.0
 #: the coax potentials refsol.metallic took by default before the galerkin step, written out

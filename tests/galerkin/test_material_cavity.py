@@ -15,7 +15,7 @@ import scipy.linalg as la
 from galerkin import CavityMaterialRegion, MaterialCavityResult, solve_cavity_box, solve_material_cavity_box
 from galerkin.kernels import assemble_curlcurl_3d, assemble_edge_mass_3d, eval_edge_field_3d
 from galerkin.core.pivots import pivot_index
-from conftest import rate
+from convergence_order import rate
 
 C0 = 299792458.0
 LENGTHS = (1.0, 0.8, 0.6)

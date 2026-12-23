@@ -29,7 +29,7 @@ import pytest
 from galerkin import (CavityMaterialRegion, Mesh3D, box_mesh, from_mesher, solve_cavity,
                       solve_cavity_box, solve_material_cavity, solve_material_cavity_box)
 from galerkin._cavity_common import C0, cavity_mesh, gradient_potentials
-from conftest import rate
+from convergence_order import rate
 
 meshine = pytest.importorskip("meshine")
 
