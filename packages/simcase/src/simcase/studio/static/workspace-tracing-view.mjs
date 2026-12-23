@@ -10,13 +10,13 @@ import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {View3D} from '/model3d-assets/model3d-view.mjs';
 import {viewCamera} from '/model3d-assets/model3d-model.mjs';
 import {warningsHtml} from './workspace-warnings.mjs';
+import {ask,SILENT} from './workspace-patience.mjs';
 import {EXAMPLES_URL,SHAPES,words,setLanguage,entryOf,kindWords,statusWords,modelOf,segments,markers,colours,colouringsOf,
  rowAt,nearest,describe,arrivalTable,statusRows,notArrivedText,drawnText,drawnAtText,pathNote,timeText,language,firstOfReleases,quantity,
  releaseColour,statusColour} from './workspace-tracing.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const POLL_MS=250,ANSWER_MS=5000,SILENT=3,      // a server that does not answer SILENT questions in a row holds the page no longer
- LONG_MS=15*60*1000,PLAY_MS=200;
+const POLL_MS=250, LONG_MS=15*60*1000,PLAY_MS=200;
 const MARKER_PX={moving:9,stopped:11,escaped:12,ended:13};
 
 /** Vertex colours are read as linear light, the page's colours are sRGB: the linear value of each byte, so that a path has
@@ -126,15 +126,16 @@ export function createTracingView(ctx){
   if(refusal){say(refusal.detail,'error');return;}
   const mine=running={id:null,cancelled:false,unanswered:0,started:Date.now()},asked=doc;stop();render();
   try{
-   const slow=setTimeout(()=>{mine.unanswered=SILENT;if(running===mine&&asked===doc)say(words('silent'),'error');},SILENT*ANSWER_MS);
-   try{mine.id=(await ctx.request('/api/tracing/run',{doc:asked})).run;}finally{clearTimeout(slow);}
-   if(running!==mine)mine.cancelled=true;else mine.unanswered=0;
-   if(mine.cancelled&&running!==mine){ctx.request(`/api/tracing/runs/${encodeURIComponent(mine.id)}/cancel`,{}).catch(()=>{});return;}   if(mine.cancelled)await cancel();
+   // the answers are taken however late they come; after 15 s without one the page may be left (workspace-patience.mjs)
+   const patiently=(question,again=false)=>ask(question,mine,{again,here:()=>running===mine&&asked===doc,silent:()=>say(words('silent'),'error'),heard:()=>say('')});
+   mine.id=(await patiently(()=>ctx.request('/api/tracing/run',{doc:asked}))).run;
+   if(running!==mine)mine.cancelled=true;
+   if(mine.cancelled&&running!==mine){ctx.request(`/api/tracing/runs/${encodeURIComponent(mine.id)}/cancel`,{}).catch(()=>{});return;}  
+   if(mine.cancelled)await cancel();
    const url=`/api/tracing/runs/${encodeURIComponent(mine.id)}`;let status,long=false;
    for(;;){
-    status=await Promise.race([ctx.get(url),new Promise(r=>setTimeout(r,ANSWER_MS,null))]);if(running!==mine)return;
-    if(status===null){if(++mine.unanswered===SILENT&&asked===doc)say(words('silent'),'error');continue;}      // it is asked again; the page may be left
-    mine.unanswered=0;if(status.status!=='running')break;
+    status=await patiently(()=>ctx.get(url),true);if(running!==mine)return;
+    if(status.status!=='running')break;
     // a long run is only announced: it goes on at the server, so the page keeps following it and offers Cancel
     if(!long&&Date.now()-mine.started>LONG_MS){long=true;if(asked===doc)say(words('still_running',{minutes:LONG_MS/60000}));}
     await new Promise(r=>setTimeout(r,POLL_MS));
@@ -142,7 +143,7 @@ export function createTracingView(ctx){
    if(asked!==doc)return;                              // another document is open: this run's end is not its news
    if(status.status==='cancelled'){say(words('cancelled'));return;}
    if(status.status!=='done'){if(status.error?.path)refusal=status.error;throw new Error(status.error?.detail||'The run failed.');}
-   const answer=await ctx.get(url+'/record');if(asked!==doc)return;
+   const answer=await patiently(()=>ctx.get(url+'/record'));if(asked!==doc)return;
    model=modelOf(answer);model.first=firstOfReleases(doc);record=answer;runs++;picked=null;instant=model.times-1;highlight='';selection='run';
    if(!colouringsOf(model).includes(by))by='status';
    surface?.show(model);

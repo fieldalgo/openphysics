@@ -250,7 +250,7 @@ export const shapesHere=(r,state)=>r.values.speeds[state.speed]?.angular_velocit
 /** The warning of linear elements too few across the thickness, in short; null for another warning. */
 function coarseWords(w,T){
  const m=w.code==='W-P1-LOCKING'?/about ([\d.e+-]+) elements across[^]*element_size of at most ([\d.e+-]+ \w+)/.exec(w.message):null;
- return m?fill(T.coarse,{across:m[1],size:m[2]}):null;
+ return m?fill(T.coarse,{across:m[1],size:m[2]}).replace(/\b1 elements/,'1 element'):null;
 }
 /** The things to check before the numbers are used, in the page's language: an unstable speed, and every warning, also one
  * that the document accepts: it still says what the result is (the static deformation in this page's words, any other by its code

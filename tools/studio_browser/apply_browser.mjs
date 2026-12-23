@@ -18,8 +18,8 @@ import {join} from 'node:path';
 
 const require = createRequire(import.meta.url);
 const {chromium} = require('playwright');
-const [, , base = 'http://127.0.0.1:8769', folder, out = 'apply-report.jsonl', part = '0', parts = '1'] = process.argv;
-if (!folder) throw new Error('usage: apply_browser.mjs <url> <documents> [report] [part parts]');
+const [, , base = 'http://127.0.0.1:8769', folder, out, part = '0', parts = '1'] = process.argv;
+if (!folder || !out) throw new Error('usage: apply_browser.mjs <url> <documents> <report> [part parts]');
 const PAGES = {'data-m3-node': '3D model', 'data-p2d-select': '2D physics', 'data-shell-select': 'plates and shells',
   'data-mag-select': '2D magnetics', 'data-trace-select': 'particles and rays', 'data-mp-node': 'multiphysics'};
 const NUMBER = /^\s*[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/i;
