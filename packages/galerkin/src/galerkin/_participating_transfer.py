@@ -146,7 +146,8 @@ class Diffusion:
         self.coefficient = eps/(2*(2-eps))
         self.absorption = mesh.cells(kappa)
         self.walls = mesh.walls(self.coefficient)
-        self.matrix = mesh.stiffness(DIFFUSION/beta)+self.absorption+self.walls
+        self.stiffness = mesh.stiffness(DIFFUSION/beta)
+        self.matrix = self.stiffness+self.absorption+self.walls
 
 
 class Transport:
@@ -260,8 +261,12 @@ class Transport:
         """Interior edges whose upwind trace is the neighbour's."""
         return through < 0
 
-    def sweep(self, source, incoming, *, vectors=False):
-        """(G (3M,), G_w (walls, 2)[, q (3M, 2)]) for (3M,) ``source`` and (walls, 2) ``incoming`` in W/(m^2 sr)."""
+    def sweep(self, source, incoming, *, streaming=None, vectors=False):
+        """(G (3M,), G_w (walls, 2)[, q (3M, 2)]) for (3M,) ``source`` and (walls, 2) ``incoming`` in W/(m^2 sr).
+
+        ``streaming`` (M, 2) adds the source -s.streaming, that of the deviation from an isotropic field with
+        that gradient.
+        """
         mesh = self.mesh
         volume = (mesh.area[:, None]*(source.reshape(-1, 3)@_CELL)).ravel()
         edge = incoming@_EDGE
@@ -272,6 +277,8 @@ class Transport:
         for group, order, factor in self.groups:
             rhs = np.tile(volume, len(group))
             for k, d in enumerate(group):
+                if streaming is not None:
+                    rhs[k*count:(k+1)*count] -= np.repeat(mesh.area/3*(streaming@self.s[d]), 3)
                 load = np.maximum(-self._through[:, d], 0.0)[:, None]*edge
                 rhs[k*count:(k+1)*count] += np.bincount(ends, load.ravel(), minlength=count)
             if order is None:

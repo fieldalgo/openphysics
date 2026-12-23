@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Radiation in participating media against its registered gates (registration r0 with amendment 1).
 
-The gates were registered before the solver existed; the names (A1, B2, ...) are the registration's.
-Registered, not met: B2 at kappa L = 10, E1 at beta L = 1e4 and D4 in one case. Those tests assert the measured
-value and that it misses, so a change in either direction shows.
+The gates were registered before the solver existed; the names (A1, B2, ...) are the registration's. The coupled
+solve took the deviation from local equilibrium as its unknown afterwards (amendment 2): E1 at beta L = 1e4 is
+met since then, post hoc. Registered, not met: B2 at kappa L = 10 and D4 in three of six cases. Those tests
+assert the measured value and that it misses, so a change in either direction shows.
 """
 import numpy as np
 import pytest
@@ -169,12 +170,8 @@ def test_c2_rosseland_limit(beta, gate, albedo, quadrature):
     k = _half_radiative(beta)
     flux, _, _, reactions, radiation, _ = cases.coupled_slab(16, beta, quadrature, k, albedo=albedo)
     assert abs(flux/(2*k*500.0)-1) <= gate
-    if beta < 1e4:
-        assert max(reactions, radiation) <= BALANCE
-    else:
-        # E1 is registered at 1e-10 and NOT MET at beta L = 1e4 (up to 7.8e-9; the direct P1 solve gives
-        # up to 1.3e-9): kappa (4 E - G) is a difference of two numbers about 1e8 times larger
-        assert max(reactions, radiation) <= 5e-8
+    # E1; the solve in G instead of G - 4 E missed it at beta L = 1e4 (up to 7.8e-9)
+    assert max(reactions, radiation) <= BALANCE
 
 
 @pytest.mark.parametrize("quadrature", [None, ORDINATES])
@@ -250,10 +247,12 @@ def test_d1_d2_d4_conduction_and_radiation_in_a_slab(emissivity, albedo, number)
     assert error <= 5e-3 and balance <= BALANCE
     assert len(history)-1 <= 15
     order = _newton_order(history)
-    if (emissivity, albedo, number) == COUPLED[0]:
-        # D4 registered an observed order >= 1.8; NOT MET here: conduction dominates, the start is nearly
-        # right and the residuals 9e-6, 1e-4, 1e-10, 9e-16 show no order
+    if number == 1.0:
+        # D4 registered an observed order >= 1.8; NOT MET here: the start is within 1e-5 and the solve
+        # reaches rounding before three residuals above the floor could show an order
         assert order is None and len(history) <= 5
+    elif (emissivity, number) == (0.5, 0.1):
+        assert order == pytest.approx(1.757, abs=0.02)      # D4 NOT MET: 7e-5, 8e-7, 3e-10, then rounding
     else:
         assert order >= 1.8
 
@@ -333,9 +332,9 @@ def test_x5_diffusion_coefficient_without_the_third(monkeypatch, fresh):
 
 
 def test_x6_wall_gain_left_out_of_the_conduction(monkeypatch, fresh):
-    def heat(self, power, x):
+    def heat(self, x):
         volume, _ = self._parts(x)
-        return 4*self.grid.cells(self.kappa)@power-self.grid.corner_load(self.kappa, volume)
+        return -self.grid.corner_load(self.kappa, volume)
     monkeypatch.setattr(module._OrdinatesCoupling, "heat", heat)
     k = 0.1*4*SIGMA*1000.0**3
     flux, _, _, reactions, _, _ = cases.coupled_slab(16, 1.0, (4, 8), k)
