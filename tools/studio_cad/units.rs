@@ -146,6 +146,17 @@ impl Units {
         found
     }
 
+    /// Every item of a representation whose length unit cannot be read, with why (`of` gives them the same).
+    pub fn unreadable(&self) -> std::collections::HashMap<u64, String> {
+        self.contexts
+            .keys()
+            .filter_map(|&item| match self.of(item) {
+                Unit::Unreadable(why) => Some((item, why)),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The solids the file defines, by entity number.
     fn solids(&self) -> impl Iterator<Item = u64> + '_ {
         const KINDS: [&str; 3] = ["MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS", "FACETED_BREP"];
