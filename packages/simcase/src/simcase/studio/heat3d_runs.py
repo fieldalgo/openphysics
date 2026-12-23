@@ -48,8 +48,8 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
-from simcase import Document, DocumentError, GeometryError, mesh3d_from_arrays, parse_geometry, reader
-from . import heat3d_slice, heat3d_transient, joule3d_runs, mesh3d_jobs, run_kinds, run_warnings
+from simcase import Document, DocumentError, GeometryError, HomogenizedMaterialError, mesh3d_from_arrays, parse_geometry, reader
+from . import heat3d_slice, heat3d_transient, joule3d_runs, material_api, mesh3d_jobs, run_kinds, run_warnings
 from .bodies import RequestRefused, exact_json, read_envelope
 from .thermal_regions_api import ENCLOSURE_REFUSED, TABLE_REFUSED, conductivity_table_path, enclosure_path
 
@@ -956,6 +956,17 @@ class Heat3DRuns:
                 "region": mesh.region_names[int(mesh.regions[found.tetrahedron])],
                 "barycentric": found.barycentric.tolist()}
 
+    def material(self, run_id: str) -> dict:
+        """A periodic cell's run as a material (``material_api``'s answer), or its refusal in the command line's words."""
+        run = self.done(run_id)
+        make = getattr(_answers(run), "material", None)
+        if make is None:
+            raise Refused(400, f"material: a {run_kinds.kind_of(run.doc)} run is not a periodic cell")
+        try:
+            return material_api.answer(make(run.result))
+        except HomogenizedMaterialError as exc:
+            raise Refused(400, str(exc)) from exc
+
     # -- exports
     def _header(self, run: Run, first: str) -> list[str]:
         return [f"# {first}", f"# run: {run.id}", f"# document_sha256: {run.values['document_sha256']}"]
@@ -1206,6 +1217,11 @@ def model3d_run_status(run_id: str):
 @router.post("/api/model3d/runs/{run_id}/cancel")
 def model3d_run_cancel(run_id: str):
     return _answer(runs.cancel, run_id)
+
+
+@router.get("/api/model3d/runs/{run_id}/material")
+def model3d_run_material(run_id: str):
+    return _answer(runs.material, run_id)
 
 
 @router.get("/api/model3d/runs/{run_id}/values")
