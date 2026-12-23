@@ -990,12 +990,11 @@ def test_u13_a_library_solid_takes_its_density_and_specific_heat_from_physmat():
 # ---------------------------------------------------------------------------------------------- the kind
 
 def test_kind_takes_precedence_95_after_the_steady_kind():
-    # 81 was the number after the steady kind's 80; the steady kind now takes 91, and no kind lies between 91 and 95;
-    # registry.kinds() orders by precedence alone
+    # registry.kinds() orders by precedence alone; the liquid-metal kinds may lie between the two
     assert kind.KIND.precedence == 95 and steady.KIND.precedence == 91
     from simcase import registry
     names = [k.name for k in registry.kinds()]
-    assert names.index(kind.TYPE) == names.index(steady.TYPE) + 1, names
+    assert names.index(kind.TYPE) > names.index(steady.TYPE), names
 
 
 def test_kind_initial_temperature_per_region_takes_the_mean_on_an_interface():
