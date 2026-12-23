@@ -66,7 +66,7 @@ OGDEN_TERMS = (1, 6)
 ELASTIC_KEYS = ("youngs_modulus", "poisson_ratio")
 HARDENING_KEYS = ("isotropic_hardening_modulus", "kinematic_hardening_modulus")
 PLASTIC_KEYS = ELASTIC_KEYS + ("yield_stress",)
-COMPONENTS = ("x", "y", "z")
+COMPONENTS = m3.COMPONENTS
 #: the most load factors one document asks (the converged path can hold more: halved increments)
 MAXIMUM_LOAD_FACTORS = 200
 #: the floats the per-factor arrays may hold before the solve: K (6 N + T), about 400 MB at 8 bytes each
@@ -563,45 +563,6 @@ def load_factors(p) -> list:
 
 # ----------------------------------------------------------------------------- solver inputs
 
-def displacement_inputs(doc, mesh, built, quadratic=None):
-    """``(prescribed_displacement {(node, component): m} sorted, {name: [(node, component)]}, {name: the
-    components it holds})`` over ``supports`` (value 0) then ``prescribed_displacement`` (the given value at load
-    factor 1), in document order. A (node, component) two names hold is taken once when their values agree and
-    refused (``E-CONTRACT`` at the later name) when they do not. With ``quadratic`` the nodes are every ten-node
-    dof of each name's faces."""
-    name, p = next(iter(doc.si["physics"].items()))
-    if p.get("supports"):
-        fixed, by_key, axes = m3.support_inputs(doc, mesh, built, quadratic)
-    else:
-        fixed, by_key, axes = {}, {}, {}
-    owner = {pair: key for key, pairs in by_key.items() for pair in pairs}
-    values = dict(fixed)
-    for key, comps in (p.get("prescribed_displacement") or {}).items():
-        where = f"physics.{name}.prescribed_displacement.{key}"
-        faces = thermal3d_natural.selection_faces(doc, mesh, built, key)
-        if not len(faces):
-            _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
-        nodes = np.unique(faces if quadratic is None else m3.lift_faces(quadratic, faces)).tolist()
-        held = tuple(sorted(COMPONENTS.index(c) for c in comps))
-        axes[key] = held
-        mine = []
-        for c in held:
-            value = float(comps[COMPONENTS[c]])
-            for node in nodes:
-                pair = (node, c)
-                if pair in values:
-                    if values[pair] != value:
-                        _refuse(f"{where}: sets the {COMPONENTS[c]} displacement of a node that {owner[pair]!r} "
-                                f"holds at {values[pair]:.12g} m to {value:.12g} m; the two names must agree where "
-                                "they meet", where)
-                    continue
-                values[pair] = value
-                owner[pair] = key
-                mine.append(pair)
-        by_key[key] = mine
-    return dict(sorted(values.items())), by_key, axes
-
-
 def _faces_by_key(doc, mesh, built, axes, quadratic=None):
     faces = {key: thermal3d_natural.selection_faces(doc, mesh, built, key) for key in axes}
     if quadratic is not None:
@@ -633,11 +594,11 @@ def _prepare(doc, mesh, built, route, bound_p1, bound_p2, allow_p2=True):
         m3.check_size(mesh, bound_p2, quadratic=quadratic)
     else:
         m3.check_size(mesh, bound_p1)
-    fixed, by_key, axes = displacement_inputs(doc, mesh, built)
+    fixed, by_key, axes = m3.displacement_inputs(doc, mesh, built)
     m3.check_rigid_motions(doc, mesh, fixed, route)
     traction, load_mesh = m3._load_inputs(doc, mesh, built, axes)
     if quadratic is not None:
-        fixed, by_key, axes = displacement_inputs(doc, mesh, built, quadratic)
+        fixed, by_key, axes = m3.displacement_inputs(doc, mesh, built, quadratic)
     return fixed, by_key, axes, traction, load_mesh, quadratic
 
 
@@ -731,7 +692,7 @@ def plasticity3d_supports(document, mesh) -> dict:
     """The displacement components each support and each prescribed displacement of a ``mechanics.plasticity3d``
     document holds on a mesh, by name in document order (supports first)."""
     doc, mesh, _route, built = m3._accepted(document, mesh, "plasticity3d_supports", PLASTIC)
-    _fixed, _by_key, axes = displacement_inputs(doc, mesh, built)
+    _fixed, _by_key, axes = m3.displacement_inputs(doc, mesh, built)
     return {key: tuple("xyz"[c] for c in comps) for key, comps in axes.items()}
 
 
@@ -811,7 +772,7 @@ def hyperelasticity3d_supports(document, mesh) -> dict:
     """The displacement components each support and prescribed displacement of a ``mechanics.hyperelasticity3d``
     document holds on a mesh, by name in document order (supports first)."""
     doc, mesh, _route, built = m3._accepted(document, mesh, "hyperelasticity3d_supports", HYPER)
-    _fixed, _by_key, axes = displacement_inputs(doc, mesh, built)
+    _fixed, _by_key, axes = m3.displacement_inputs(doc, mesh, built)
     return {key: tuple("xyz"[c] for c in comps) for key, comps in axes.items()}
 
 
@@ -984,7 +945,7 @@ def contact_inputs(doc, mesh, built, route, factors=None):
     name, p = next(iter(doc.si["physics"].items()))
     path = f"physics.{name}"
     m3.check_size(mesh, MAXIMUM_CONTACT_UNKNOWNS)
-    fixed, by_key, axes = displacement_inputs(doc, mesh, built)
+    fixed, by_key, axes = m3.displacement_inputs(doc, mesh, built)
     m3.check_rigid_motions(doc, mesh, fixed, route)
     traction, load_mesh = m3._load_inputs(doc, mesh, built, axes)
     loaded = set()
@@ -1132,7 +1093,7 @@ def contact3d_supports(document, mesh) -> dict:
     """The displacement components each support and prescribed displacement of a ``mechanics.contact3d`` document
     holds on a mesh, by name in document order (supports first)."""
     doc, mesh, _route, built = m3._accepted(document, mesh, "contact3d_supports", CONTACT)
-    _fixed, _by_key, axes = displacement_inputs(doc, mesh, built)
+    _fixed, _by_key, axes = m3.displacement_inputs(doc, mesh, built)
     return {key: tuple("xyz"[c] for c in comps) for key, comps in axes.items()}
 
 
@@ -1996,11 +1957,11 @@ def _prepare_finite(doc, mesh, built, route):
         m3.check_size(mesh, m3.MAXIMUM_FACTORED_UNKNOWNS_P2, quadratic=quadratic)
     else:
         m3.check_size(mesh, m3.MAXIMUM_FACTORED_UNKNOWNS)
-    fixed, by_key, axes = displacement_inputs(doc, mesh, built)
+    fixed, by_key, axes = m3.displacement_inputs(doc, mesh, built)
     m3.check_rigid_motions(doc, mesh, fixed, route)
     traction, load_mesh = m3._load_inputs(doc, mesh, built, axes)
     if quadratic is not None:
-        fixed, by_key, axes = displacement_inputs(doc, mesh, built, quadratic)
+        fixed, by_key, axes = m3.displacement_inputs(doc, mesh, built, quadratic)
     return fixed, by_key, axes, traction, load_mesh, quadratic
 
 
@@ -2025,7 +1986,7 @@ def finite_strain_plasticity3d_supports(document, mesh) -> dict:
     """The displacement components each support and prescribed displacement of a finite-strain plasticity document
     holds on a mesh, by name in document order (supports first)."""
     doc, mesh, _route, built = m3._accepted(document, mesh, "finite_strain_plasticity3d_supports", FINITE)
-    _fixed, _by_key, axes = displacement_inputs(doc, mesh, built)
+    _fixed, _by_key, axes = m3.displacement_inputs(doc, mesh, built)
     return {key: tuple("xyz"[c] for c in comps) for key, comps in axes.items()}
 
 

@@ -412,12 +412,13 @@ def test_the_column_reaction_equals_its_weight_and_its_end_moves_as_closed_form(
 
 # ----------------------------------------------------------------------------- ME5
 
-def words(k):
-    return (f"Supports leave stack3d free to move or turn in {k} independent way{'' if k == 1 else 's'}; fix one face, "
-            "or add rollers on three faces, normal to x, y and z.")
+def words(k, motions):
+    return (f"Supports leave stack3d free to move or turn in {k} independent way{'' if k == 1 else 's'} ({motions}); "
+            "fix one face, or add rollers on three faces, normal to x, y and z.")
 
 
-FREE = {"one roller": 3, "two rollers": 1, "four side rollers": 1, "two end rollers": 3}
+FREE = {"one roller": (3, "translation along x and y; rotation about z"), "two rollers": (1, "translation along y"),
+        "four side rollers": (1, "translation along z"), "two end rollers": (3, "translation along x and y; rotation about z")}
 LOOSE = {
     "one roller": {"z0": "roller"},
     "two rollers": {"z0": "roller", "x0": "roller"},
@@ -430,7 +431,7 @@ LOOSE = {
 def test_me5_supports_that_free_a_motion_are_refused_in_words_before_any_solve(case, no_solve):
     code, path, said = _refusal(lambda: run(Document.from_dict(card1(LOOSE[case])), verbose=False))
     assert (code, path) == ("E-CONTRACT", "physics.load.supports")
-    assert said.endswith(words(FREE[case]))
+    assert said.endswith(words(*FREE[case]))
 
 
 def test_me5_a_pressure_on_a_curved_face_is_refused_in_words(no_solve):
@@ -636,8 +637,8 @@ def test_parts_meeting_at_an_edge_are_counted_exactly(no_solve):
             "mesh": {"element_size": "0.5 mm"}}
     code, path, said = _refusal(lambda: run(Document.from_dict(data), verbose=False))
     assert (code, path) == ("E-CONTRACT", "physics.s.supports")
-    assert said.endswith("Supports leave c free to move or turn in 1 independent way: parts of it meet only along an "
-                         "edge or at a point; join them by a face, or support each part.")
+    assert said.endswith("Supports leave c free to move or turn in 1 independent way (rotation about z): parts of it "
+                         "meet only along an edge or at a point; join them by a face, or support each part.")
 
 
 def test_the_backstop_scale_is_the_largest_stress_times_an_element_area(monkeypatch):
