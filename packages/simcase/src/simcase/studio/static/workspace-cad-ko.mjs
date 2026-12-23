@@ -231,7 +231,7 @@ const labels = new Map(Object.entries({
   "Steady heat under a heater gives n(T) to a silicon core's optical modes on one mesh.": "히터 아래 정상 열전달이 한 메시에서 실리콘 코어의 광 모드에 n(T)를 줍니다.",
   "Run eddy-current or machine examples, then step through their fields in time or angle.": "와전류나 회전기 예제를 실행한 뒤, 시각이나 각도마다 장을 넘겨 봅니다.",
   "Edit a plate's or shell's plies, edges and loads, then read deflection and forces.": "판이나 셸의 플라이, 가장자리, 하중을 고친 뒤 처짐과 힘을 읽습니다.",
-  "Open a 2D flow example or document, edit its values, run it, and read its fields and flows.": "2D 유동 예제나 문서를 열고 값을 고쳐 실행한 뒤, 장과 유량을 읽습니다.",
+  "Open a flow or an electrostatic actuator document, edit its values, run it, read its fields.": "유동이나 정전 구동 문서를 열고 값을 고쳐 실행한 뒤 장을 읽습니다.",
   "Transient magnetics": "과도 자기",
   "Transient eddy currents and rotating machines · 2D": "과도 와전류와 회전기 · 2D",
   "2D planar or axisymmetric · eddy currents in time · machines turning or swept by angle · shapes edited in the document": "2D 평면 또는 축대칭 · 시간 영역 와전류 · 회전하거나 각도로 훑는 회전기 · 모양은 문서에서 고침",
@@ -241,9 +241,9 @@ const labels = new Map(Object.entries({
   "2D physics": "2D 물리",
   "Transient magnetics: 2D planar or axisymmetric eddy currents in time, rotating machines turning in time or swept by rotor angle; shapes are edited in the document, the page edits values.": "과도 자기: 시간 영역의 2D 평면 또는 축대칭 와전류, 시간에 따라 돌거나 회전자 각도로 훑는 회전기. 모양은 문서에서 고치고, 페이지는 값을 고칩니다.",
   "Plates and shells: static rectangular plates and cylinder, sphere or plane shells, isotropic or ply stacks, with their edges and loads.": "판과 셸: 정적 직사각형 판과 원통, 구, 평면 셸. 등방성 또는 플라이 적층, 가장자리와 하중.",
-  "2D physics: steady Stokes or Navier–Stokes flow, planar or axisymmetric, with arrows, streamlines, per-boundary flow rates and forces, the mass balance and the convergence history; Cancel ends a run.": "2D 물리: 평면 또는 축대칭의 정상 스토크스·나비에–스토크스 유동. 화살표, 유선, 경계별 유량과 힘, 질량 수지, 수렴 이력; 취소로 실행을 멈춥니다.",
-  "Steady flow on a 2D mesh": "2D 메시 위의 정상 유동",
-  "Stokes or Navier–Stokes · planar or axisymmetric · arrows, streamlines, boundary forces": "스토크스 또는 나비에–스토크스 · 평면 또는 축대칭 · 화살표, 유선, 경계 힘",
+  "2D physics: steady Stokes or Navier–Stokes flow, planar or axisymmetric, with arrows, streamlines, per-boundary flow rates and forces, the mass balance and the convergence history; the voltage up to which an elastic electrode is stable, with its displacement, force and natural frequencies. Cancel ends a run.": "2D 물리: 평면 또는 축대칭의 정상 스토크스·나비에–스토크스 유동. 화살표, 유선, 경계별 유량과 힘, 질량 수지, 수렴 이력. 탄성 전극이 안정한 전압의 한계와 그 변위, 힘, 고유진동수. 취소로 실행을 멈춥니다.",
+  "Steady flow and electrostatic actuation · 2D": "정상 유동과 정전 구동 · 2D",
+  "Stokes or Navier–Stokes flow · the voltage an elastic electrode survives, its displacement and natural frequencies": "스토크스·나비에–스토크스 유동 · 탄성 전극이 견디는 전압과 그 변위, 고유진동수",
   "500 × 220 nm core on oxide · 2 µm heater 1.1 µm above · bottom at 300 K · λ 1550 nm": "산화막 위 500 × 220 nm 코어 · 1.1 µm 위에 폭 2 µm 히터 · 바닥 300 K · 파장 1550 nm",
   "Optical: up to 8 rectangles, circles or polygons of ten lossless materials (silicon, silicon nitride, silica, air, sapphire, lithium niobate, InP, GaAs, CaF2, MgF2) in a silica background; wavelength 1400–1700 nm, core mesh 20–60 nm, 1 to 8 modes (Modes to find, 2 by default). File › Save keeps the inputs, the runs and the comparison.": "광학은 실리카 배경에서 무손실 재료 10종(실리콘, 질화규소, 실리카, 공기, 사파이어, 니오브산리튬, InP, GaAs, CaF₂, MgF₂)으로 직사각형·원·다각형을 최대 8개 구성합니다. 파장은 1400~1700 nm, 코어 메시 크기는 20~60 nm, 모드는 1~8개(기본 2개)입니다. 파일 › 저장으로 입력, 해석 결과, 비교를 보관합니다.",
   "Steady heat: one homogeneous rectangle with constant conductivity and source; each side insulated, at fixed temperature, with inward heat flux or with convection. File › Save keeps the plate inputs; heat results stay in this tab.": "정상 상태 열전도는 일정한 열전도율과 열원을 가진 균질 직사각형을 해석합니다. 각 변에는 단열, 고정 온도, 유입 열유속 또는 대류를 지정합니다. 파일 › 저장은 판의 입력을 보관하며 열 해석 결과는 이 탭에 남습니다.",
@@ -464,6 +464,18 @@ export function korean(source) {
     }
   }
   return translation === undefined ? source : source.replace(key, () => translation);
+}
+
+/** Teach the language switch a page module's words: {key: English} and {key: Korean} with the same keys. A {name} stands
+ * for any text and is carried over; a text that already has its Korean keeps it. */
+export function addWords(en, ko) {
+  for (const [key, text] of Object.entries(en)) {
+    const names = [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]);
+    if (!names.length) { if (!labels.has(text)) labels.set(text, ko[key]); continue; }
+    const escaped = text.split(/\{\w+\}/).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    patterns.push([new RegExp(`^${escaped.join('(.+?)')}$`), (_, ...found) =>
+      ko[key].replace(/\{(\w+)\}/g, (_match, name) => { const value = found[names.indexOf(name)]; return labels.get(value) ?? value; })]);
+  }
 }
 
 // ---- CAD version 5 refusals and sketch diagnostics ------------------------------------------------
