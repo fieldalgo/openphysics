@@ -28,5 +28,5 @@
       "element_order": 2
     }
   },
-  "mesh": {"element_size": "4 mm"}
+  "mesh": {"element_size": "1.4 mm"}
 }

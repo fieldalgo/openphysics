@@ -43,6 +43,9 @@ convergence orders P1 L2 >= 1.8 and H1 >= 0.9 (12 to 24 cells per side), P2
 L2 >= 2.7 and H1 >= 1.8 (6 to 12), and patch tests with a linear and a
 quadratic displacement.
 
+Four-node tetrahedra are too stiff for a slender or thin solid: with fewer than 6 across the thickness, deflections come out
+too small and frequencies too high, and the solver [warns](slender_solid3d.md).
+
 ## Linear solve
 
 An operator of at most 10,000 free displacement unknowns, every operator with a spring interface,

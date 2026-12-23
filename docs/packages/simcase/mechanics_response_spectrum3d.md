@@ -54,7 +54,10 @@ result.displacement                       # (N, 3) m, combined peaks, relative t
 result.base_shear                         # (3,) N
 ```
 
-The spectrum values are for illustration only. The run takes about 4 s on ten-node tetrahedra ([element
+**The example's mesh is coarse, so the run warns** ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)), and `simcase run --strict` exits 3. It has 2 elements across the beam; at 7 mm it still has fewer than 6 and takes over 30 s.
+
+The spectrum values are for illustration only.
+The run takes about 4 s on ten-node tetrahedra ([element
 order](#element-order)).
 
 ## Keys
@@ -71,7 +74,7 @@ order](#element-order)).
 | `physics.<name>.design_spectrum.spectral_acceleration` or `.spectral_displacement` | exactly one: the pseudo-acceleration Sa or the displacement Sd at each breakpoint, above 0 |
 | `physics.<name>.combination` | required: `"cqc"` or `"srss"` |
 | `physics.<name>.zero_period_acceleration` | optional, such as `"3 m/s^2"`: adds the static response of the mass the modes leave out. Absent: no correction |
-| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`: acknowledges the warning below |
+| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`: acknowledges the warning below; `W-P1-LOCKING`, of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending), likewise |
 | `physics.<name>.element_order` | 1 (linear tetrahedra, the default) or 2 (ten-node tetrahedra, which do not lock in bending; [element order](#element-order)) |
 | `mesh.element_size` | required |
 
@@ -174,7 +177,7 @@ At `element_order: 2` (registered 2026-12-23 before the code; `tests/galerkin/te
 
 - One direction per document. Combine directions yourself (SRSS or 100-30-30).
 - One damping ratio, that of the spectrum. No building-code spectrum shapes: give the breakpoints.
-- Linear tetrahedra (`element_order: 1`) are stiff in bending; see the [measurements of
+- Linear tetrahedra (`element_order: 1`) are stiff in bending, and the run warns of it ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)); see the [measurements of
   `mechanics.modes3d`](mechanics_modes3d.md#limitations). On the example, against the Euler–Bernoulli beam (40.90 Hz;
   the stress of its first mode at the support for the same deflection is 1.24 MPa):
 

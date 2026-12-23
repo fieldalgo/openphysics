@@ -7,6 +7,7 @@ from .elasticity3d import Elasticity3DResult
 from .mesh3d import Mesh3D
 from .curved_mesh3d import CurvedMesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
+from .slender_solid3d import warn_slender_solids
 
 __all__ = ["ThermoelasticOperator3D", "solve_thermoelasticity_3d"]
 
@@ -69,6 +70,7 @@ def solve_thermoelasticity_3d(
         interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner,
         direct_fallback=direct_fallback,
     )
+    warn_slender_solids(mesh, prescribed_displacement)
     return Elasticity3DResult(**fields)
 
 
@@ -105,6 +107,7 @@ class ThermoelasticOperator3D:
             interface_normal_stiffness=interface_normal_stiffness,
             interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner,
             direct_fallback=direct_fallback)
+        warn_slender_solids(mesh, prescribed_displacement)      # once an operator, not once a solve
 
     def solve(self, *, temperature, stress_free_temperature, linear_expansion_coefficient, thermal_strain=None):
         """``Elasticity3DResult`` at ``temperature``, equal to ``solve_thermoelasticity_3d`` with this

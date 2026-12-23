@@ -19,7 +19,7 @@ import time
 
 import numpy as np
 
-from . import fatigue_life, fatigue_time_error, mechanics3d as m3, thermal3d as t3, thermal_transient3d as tt3
+from . import mesh3d_locking, fatigue_life, fatigue_time_error, mechanics3d as m3, thermal3d as t3, thermal_transient3d as tt3
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -103,7 +103,7 @@ def heat_document(doc):
     from .schema import Document
     data = copy.deepcopy(doc.data)
     (name, entry), = data["physics"].items()
-    entry = {k: v for k, v in entry.items() if k not in MECHANICAL_KEYS}
+    entry = {k: v for k, v in entry.items() if k not in MECHANICAL_KEYS and k != "accept"}
     entry["type"] = tt3.PHYSICS
     data["physics"] = {name: entry}
     if isinstance(data.get("results"), dict):
@@ -190,6 +190,7 @@ def solve_transient_thermoelastic3d(doc, mesh, verbose=True):
     return _solve(doc, heat, mesh, route, built, 0.0, verbose)
 
 
+@mesh3d_locking.reported
 def _solve(doc, heat_doc, mesh, route, built, t_mesh, verbose):
     from galerkin.thermoelasticity3d import ThermoelasticOperator3D
     name, _p = doc.sole_physics()
@@ -199,6 +200,7 @@ def _solve(doc, heat_doc, mesh, route, built, t_mesh, verbose):
     fatigue_life.check_size(doc, mesh, len(doc.si["study"]["time"]))
     fixed, supports, axes = m3.support_inputs(doc, mesh, built)
     m3.check_rigid_motions(doc, mesh, fixed, route)
+    mesh3d_locking.warn(doc, mesh, fixed)
     mech = m3.mechanics_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     try:

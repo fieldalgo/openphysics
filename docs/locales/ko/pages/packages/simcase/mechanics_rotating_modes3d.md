@@ -105,7 +105,8 @@ result.critical_angular_velocity    # rad/s: 5137.7, 5137.7 (49062 rpm), 굽힘�
 회전수를 알립니다. 그때는 `"static_deformation": "large"`로 바꾸십시오. 큰 회전에서 정적 형상을 찾고 그 둘레의 진동을
 풉니다. 시간이 몇 배 걸리며, 선형 응력-변형률 법칙이 끝나는 변형률 0.05를 넘으면 경고합니다.
 
-이 경고는 푼 뒤에 나옵니다. `run --strict`는 이때 3으로 끝나고, `accept`로 확인했다고 적을 수 있습니다.
+이 경고는 푼 뒤에 나옵니다. `run --strict`는 이때 3으로 끝나고, `accept`로 확인했다고 적을 수 있습니다. 풀기 전에 나오는
+[굽힘에 요소가 모자랄 때의 경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고) `W-P1-LOCKING`과 `W-P2-THIN-PLATE`도 같습니다.
 
 ## 성분별 지지
 

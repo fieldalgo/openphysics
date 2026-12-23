@@ -449,7 +449,7 @@ job 44개짜리 pull request 실행 둘이 함께 돌 자리가 남습니다.
 
 **pull request의 빠른 시험.** pull request에서 소스 시험은 설치 부분이 비운 러너까지 써서 서른여섯 부분으로, `--fast`로 돌며, `tools/shards/slow_tests.json`에
 적힌 시험을 뺍니다. main 실행 세 번의 평균이나 빠른 시험 실행에서의 시간이 30초 이상인 시험과, 그 시험과 느린 풀이를 함께 쓰는
-시험입니다(약 32,000개 중 432개). 아주 빼는 것은 아닙니다. 병합 뒤의 main push 실행이 모든 시험과 Linux 설치 부분, Linux·macOS·Windows
+시험입니다(약 32,000개 중 434개). 아주 빼는 것은 아닙니다. 병합 뒤의 main push 실행이 모든 시험과 Linux 설치 부분, Linux·macOS·Windows
 설치 패키지 검사, `main-only` job을 돌립니다. 목록에 없는 시험은 돌기 때문에 새 시험은 언제나 돕니다. pull request가 바꾼 시험 파일의 시험도
 모두 돕니다(`--changed-files=PATH`). 패키지 코드만 바꾸거나 여러 시험이 함께 쓰는
 파일(`*_cases.py`, `conftest.py`, 저장된 기준값)만 바꾼 경우에는 그것을 쓰는 느린 시험이 돌지 않으므로, 해당하는

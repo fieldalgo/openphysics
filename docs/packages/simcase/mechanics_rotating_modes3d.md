@@ -109,7 +109,8 @@ the static solution turns or strains the body by more than 0.01, the run warns `
 `"static_deformation": "large"` then: it finds the static shape at large rotations and vibrates about it. It takes several
 times longer and warns above a strain of 0.05, where the linear stress-strain law ends.
 
-The warning comes after the solve; `run --strict` then exits with 3, and `accept` acknowledges it.
+The warning comes after the solve; `run --strict` then exits with 3, and `accept` acknowledges it. The same holds for `W-P1-LOCKING`
+and `W-P2-THIN-PLATE`, of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending), which come before the solve.
 
 ## Supports by component
 

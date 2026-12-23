@@ -47,12 +47,15 @@ result.buckling_displacement       # (2, N, 3), 모드마다 max |u| = 1로 맞�
 result.summary()["modes"]          # [{"index": 1, "load_factor": {"value": ..., "unit": "1"}, ...}, ...]
 ```
 
+**예제의 메시가 거칠어 실행이 경고합니다**([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)). `simcase run --strict`는 3으로 끝납니다. 기둥 두께에 요소가 4개이고 하중 배수가 19 % 높습니다([한계](#한계)). 3.3 mm로 줄이면 약 8초에 4.505로 9.6 % 높고 경고가 없으며, `element_order: 2`가 더 낫습니다.
+
 ## 키
 
 | 키 | 뜻 |
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio` | `mechanics.elasticity3d`와 같음 |
 | `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [굽힘에 요소가 모자랄 때의 경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)(`W-P1-LOCKING`과 `W-P2-THIN-PLATE`)를 인정함 |
 | `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | 하중, `mechanics.elasticity3d`와 같음; 적어도 하나 필요 |
 | `physics.<name>.mode_count` | 필수: 가장 낮은 양의 하중 배수 몇 개, 1부터 100까지의 정수 |
 | `physics.<name>.stress_free_temperature`와 열 키 `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density` | [열 예응력](#열-예응력), `mechanics.thermoelastic3d`와 같음; 함께 줍니다 |

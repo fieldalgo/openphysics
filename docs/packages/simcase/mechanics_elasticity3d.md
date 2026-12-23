@@ -54,7 +54,8 @@ result.save("out/")                                           # summary.json, fi
 Linear tetrahedra are too stiff in bending. The run reports it as `W-P1-LOCKING` when it is off by about 10 % or more
 ([what it counts and misses](../galerkin/stress_recovery.md#in-documents)). A 100 × 10 × 10 mm cantilever
 under an end shear deflects 17.3 % less at its tip than beam theory with 4 elements through its height, 5.2 % less with 8
-and 3.5 % less with 10. Refine until the result stops changing. This kind has no second-order elements;
+and 3.5 % less with 10. The run warns of it ([`W-P1-LOCKING`](#warning-of-too-few-elements-in-bending)).
+Refine until the result stops changing. This kind has no second-order elements;
 [`mechanics.plasticity3d`](mechanics_plasticity3d.md) with `element_order` 2 and a yield stress that is not reached
 gives the linear answer, within 0.2 % of beam theory with 2 elements through the height.
 
@@ -79,6 +80,7 @@ read-back, and returns the result `simcase.run` returns, bit for bit, with no me
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
 | `physics.<name>.traction` | `{boundary: [x, y, z]}` in Pa: the total traction σ·n, a global Cartesian vector |
 | `physics.<name>.gauge_pressure` | `{boundary: p}` in Pa, **positive into the body**: traction = −p n, n the outward normal |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the [warning](#warning-of-too-few-elements-in-bending) |
 | `physics.<name>.body_force_density` | `[x, y, z]` in N/m³ over every region; absent: none |
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents); `W-SMALL-STRAIN`, of [small-strain theory](#small-strain-theory), likewise |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
@@ -153,6 +155,40 @@ answers zeros.
 
 `"results": {"mesh_check": true}` solves the document again with every tetrahedron split in eight and says how much the displacement
 changed, and whether a finer mesh would settle the largest stress ([3D documents](mesh_check.md#3d-documents)).
+
+## Warning of too few elements in bending
+
+`W-P1-LOCKING` (a warning, at `mesh.element_size`) is raised before the solve when, along x, y or z, a body
+
+- reaches at least 2 thicknesses from its supports: the distance, in the plane normal to that axis, from its
+  farthest node to the nearest node whose displacement along the axis is held. It is 0 for a body fixed over its base; and
+- has fewer than 6 elements across that thickness: its extent along the axis over the element size.
+  Half of the body's volume is in tetrahedra of at least that size, a tetrahedron's size being its largest extent along x, y or z.
+
+| Elements across | Tip deflection, cantilevers 2 to 5 thicknesses long | First frequency, width = thickness | First frequency, width = length |
+|---|---|---|---|
+| 1 | −65 to −76 % | +28 to +50 % | +61 to +93 % |
+| 2 | −42 to −45 % | +10 to +13 % | +29 to +34 % |
+| 4 | −18 to −19 % | +3 to +4 % | +10 to +11 % |
+| 6 | −8 to −10 % | +2 to +3 % | +5 % |
+| 8 | −5 to −6 % | +1 % | +3 % |
+
+The reference is a mesh of 27-node hexahedra. The thresholds were chosen from this table. On three cases that were not
+used for it (a beam held at both ends, a plate held on its sides, a strip of ten layers), 4 elements left the
+deflection 7 to 17 % short, with the warning, and 7 elements 4 to 7 %, without it.
+
+The other 3D structure kinds on linear tetrahedra raise it too: `thermoelastic3d`, `transient_thermoelastic3d`, `buckling3d`,
+`harmonic3d`, `transient3d`, `response_spectrum3d`, `random_vibration3d`, `topology3d`, `hygrothermal3d`,
+`prestressed_modes3d` and `rotating_modes3d`. At `element_order: 2`,
+`thermoelastic3d`, `buckling3d`, `hygrothermal3d`, `prestressed_modes3d` and `rotating_modes3d` raise `W-P2-THIN-PLATE` instead, for a thin plate on long ten-node tetrahedra: the
+element size squared exceeds the thickness times the reach. The rule of both is
+[`galerkin.slender_solid3d.slender_solids`](../galerkin/slender_solid3d.md), with measurements up to 1000 thicknesses.
+
+The check does not see the load. It also warns for a bar in pure tension or compression, where `accept` acknowledges it;
+`simcase run --strict` exits 3 when it is not acknowledged. It reads the outer box of each separate body, so it
+misses a thin part of a thick body, a tube, a shell, an L-shape and a body that is thin along another direction. A
+body shorter than 2 thicknesses is not reported either, although a coarse mesh of it is inaccurate too: a cube
+pushed sideways deflects 33 % too little with 2 elements. The warning changes no result.
 
 ## Results
 

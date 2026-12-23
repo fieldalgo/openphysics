@@ -57,6 +57,9 @@ The difference is mesh error; it halves from 40 to 80 cells. Against eigenvalues
 residual that rounding happens to leave, and that differs: the estimates differ by up to 50 %, and at a ratio of 1000 by 0.85 % against 1.01 %, so that
 the warning can depend on the unit. No bar in the table was accepted in one unit and refused in another.
 
+Four-node tetrahedra are too stiff for a slender or thin solid: with fewer than 6 across the thickness, deflections come out
+too small and frequencies too high, and the solver [warns](slender_solid3d.md).
+
 ## Cantilever verification
 
 Run `python examples/galerkin/cantilever_modes_3d.py` from a checkout with the package installed. The rectangular cantilever is 120 × 18 × 12 mm with $E=70$ GPa, $\rho=2700$ kg/m³ and $\nu=0$. Its two lowest modes bend in the thickness and width directions respectively.

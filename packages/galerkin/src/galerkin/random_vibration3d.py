@@ -17,6 +17,7 @@ from . import _elasticity3d, _structural_eigen
 from ._public import ResultSurface, refuse_text
 from ._solid_operators3d import SolidOperators, accepts
 from .core.checks import optional_nonnegative_scalar, positive_integer, real_array
+from .slender_solid3d import warn_slender_solids
 
 __all__ = ["RandomVibration3DResult", "solve_random_vibration_3d"]
 
@@ -187,6 +188,7 @@ def solve_random_vibration_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
     _, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
+    warn_slender_solids(mesh, prescribed_displacement)
     mass_full = solid.mass
     stiffness = solid.stiffness[free][:, free]
     mass = mass_full[free][:, free]

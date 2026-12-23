@@ -13,6 +13,7 @@ from . import _elasticity3d, _solid_elasticity3d, _spd_solve
 from ._elasticity3d_live import live_leaves as _live_leaves
 from ._elasticity3d_live import solve_elasticity_3d_live as _solve_live
 from .mesh3d import Mesh3D
+from .slender_solid3d import warn_slender_solids
 from ._solid_section3d import measure_section
 from ._public import ResultSurface, refuse_text
 from .core.checks import real_array
@@ -255,4 +256,6 @@ def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasti
         traction=traction, bonded_interfaces=bonded_interfaces, interface_normal_stiffness=interface_normal_stiffness,
         interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner,
         direct_fallback=direct_fallback)
-    return Elasticity3DResult(**system.fields())
+    fields = system.fields()
+    warn_slender_solids(mesh, prescribed_displacement)
+    return Elasticity3DResult(**fields)

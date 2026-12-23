@@ -55,6 +55,7 @@ result.save("out/")                      # summary.json, fields.npz, model.json,
 | `materials.<m>.youngs_modulus`, `poisson_ratio`, `linear_expansion_coefficient` | [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md#키)와 같음. 쓰는 재료마다 `thermal_conductivity`, `volumetric_heat_capacity`와 함께 줍니다 |
 | `physics.<name>.stress_free_temperature` | 필수, 0 K보다 높음 |
 | `physics.<name>.supports` | 필수: `{경계: "fixed" \| "roller"}`, [정적 종류의 지지](mechanics_thermoelastic3d.md#지지)와 강체 운동 규칙 |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [굽힘에 요소가 모자랄 때의 경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)(`W-P1-LOCKING`)를 인정함 |
 
 `element_order`, 하중(`traction`, `gauge_pressure`, `body_force_density`, `force`, `gravitational_acceleration`),
 `prescribed_displacement`는 이름을 들어 거부합니다. 열 단계의 거부는 이 종류의 이름을 쓰고 `thermal.transient3d`의 경로와

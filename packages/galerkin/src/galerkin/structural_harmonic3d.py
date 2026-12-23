@@ -13,6 +13,7 @@ from ._dynamic_stiffness import SYMMETRIC_ORDERING, inverse_one_norm as _inverse
 from ._public import ResultSurface, refuse_text
 from ._solid_operators3d import SolidOperators, accepts
 from .core.checks import optional_nonnegative_scalar, real_array
+from .slender_solid3d import warn_slender_solids
 
 __all__ = ["StructuralHarmonic3DResult", "solve_structural_harmonic_3d"]
 
@@ -96,6 +97,7 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
     accepts(mesh, "the harmonic response")
     solid = SolidOperators(mesh, youngs_modulus, poisson_ratio, mass_density)
     fixed, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
+    warn_slender_solids(mesh, prescribed_displacement)
     force = solid.load(body_force_density, traction, complex_amplitude=True).ravel()
     stiffness, mass = solid.stiffness[:, free], solid.mass[:, free]
     solid.stiffness = solid.mass = None              # not held through the factorizations

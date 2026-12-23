@@ -46,6 +46,8 @@ result.maximum_displacement_magnitude   # (81,) m, the largest |u| over the node
 result.external_work                    # (81,) J; also kinetic_energy, strain_energy, dissipated_energy
 ```
 
+**The example's mesh is coarse, so the run warns** ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)), and `simcase run --strict` exits 3. It has 2 elements across the plate, and 6 would pass the size bound of this type.
+
 ## Keys
 
 | Key | Meaning |
@@ -53,6 +55,7 @@ result.external_work                    # (81,) J; also kinetic_energy, strain_e
 | `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | as in `mechanics.modes3d` |
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
 | `physics.<name>.accept` | `{"W-SMALL-STRAIN": "reason"}`: acknowledges the warning of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory); `W-FEW-TIME-STEPS`, of [too few time steps](#limitations), likewise |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending) (`W-P1-LOCKING`) |
 | `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | the loads, as in `mechanics.elasticity3d`, constant from the first study time on (a step load); at least one is required |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); absent means 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); absent means 0 |
@@ -157,7 +160,7 @@ with its residual; the error then no longer grows with the number of steps.
 
 - **Linear tetrahedra are stiff in bending**, as in `mechanics.modes3d`: at `element_order: 1` the periods of slender
   parts come out short. On linear tetrahedra of 2.5 mm the example's first period is 1.79 ms and its largest displacement
-  18.8 µm, against 2.41 ms and 34.0 µm on ten-node tetrahedra of that size. Use `element_order: 2` where a part bends.
+  18.8 µm, against 2.41 ms and 34.0 µm on ten-node tetrahedra of that size. Use `element_order: 2` where a part bends. The run warns ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)).
 - Step loads only: every load is constant from the first study time on. A load that varies in time (the
   engine takes one) is not taken yet.
 - The [fatigue life](fatigue_life.md) of the stored history is on request (`results.fatigue`).
