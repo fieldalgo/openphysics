@@ -612,11 +612,18 @@ def inflow_advice(entering):
             "flow so that the fluid leaves there")
 
 
+def document_failure(text):
+    """The engine's failure without its advice, which names what a document does not take, and in the document's names."""
+    from galerkin.buoyant_flow import ADVICE
+    return text.replace(ADVICE, "").replace("continuation_steps", "load_step_count")
+
+
 def continuation_refusal(exc, path, prep=None):
     at = f"{path}.load_step_count"
     advice = inflow_advice(inflow_without_temperature(prep, getattr(exc, "last", None))) if prep is not None else ""
     error = ContinuationStoppedError(
-        f"{at}: the buoyant flow did not converge at full gravity (no result is returned). {exc}. In the document: "
+        f"{at}: the buoyant flow did not converge at full gravity (no result is returned). {document_failure(str(exc))}. "
+        "In the document: "
         + (advice if advice else "raise load_step_count or iteration_limit, or the flow may have no steady laminar "
            "solution here"),
         path=at, code="E-CONTINUATION-STOPPED")

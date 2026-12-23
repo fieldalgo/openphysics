@@ -1,13 +1,19 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The two buoyant flow documents: an inlet that carries less than its velocity prescribes is reported."""
+"""The two buoyant flow documents: an inlet that carries less than its velocity prescribes is reported, and neither a
+refusal nor a warning advises something a document does not take."""
 import pytest
 
 import simcase
+from galerkin import transient_buoyant_flow as engine
 from simcase import Document
 from simcase import transient_buoyant2d as transient
+from simcase.diagnostics import DocumentError
 
 KINDS = ("thermal.buoyant2d", "thermal.transient_buoyant2d")
+#: arguments of the Python engines that no document has
+ENGINE_WORDS = ("continuation_steps", "newton_iterations", "newton_tolerance", "initial=", "initial_velocity",
+                "initial_temperature=", "result.")
 AIR = {"mass_density": "1.2 kg/m^3", "dynamic_viscosity": "1.8e-5 Pa*s", "specific_heat_capacity": "1005 J/(kg K)",
        "thermal_conductivity": "0.0257 W/(m K)", "isobaric_expansion_coefficient": "0.0034 1/K", "source": "round"}
 
@@ -76,3 +82,35 @@ def test_a_first_instant_alone_reports_no_flow():
     result.add_warnings()
     assert "W-PRESCRIBED-FLOW" not in [d.code for d in result.warnings]
     assert "prescribed_flow" not in result.summary()["last_instant"]
+
+
+@pytest.mark.parametrize("kind, code", list(zip(KINDS, ("E-CONTINUATION-STOPPED", "E-STEP-STOPPED"))))
+def test_a_failed_solve_advises_what_a_document_takes(kind, code):
+    with pytest.raises(DocumentError) as error:
+        run(duct(kind, 2, speed=500.0, difference=500.0, step=50.0))
+    assert error.value.code == code
+    assert not [word for word in ENGINE_WORDS if word in str(error.value)]
+    if kind == KINDS[0]:
+        assert "load_step_count 8" in str(error.value)
+
+
+def test_the_warnings_advise_what_a_document_takes():
+    """The heat defect of a coarse channel without plates."""
+    tree = duct(transient.TYPE, 5, gap=-10.0)
+    del tree["geometry"]["components"]["duct"]["features"], tree["materials"]["steel"]
+    velocity = tree["physics"]["flow"]["flow"]["prescribed_velocity"]
+    velocity.update(bottom=["0 m/s", "0 m/s"], top=["0 m/s", "0 m/s"])
+    _result, doc = run(tree)
+    texts = {d.code: d.message for d in doc.diagnostics if d.code.startswith("W-")}
+    assert "a smaller element_size" in texts["W-HEAT-DEFECT"]
+    assert not [(code, word) for code, text in texts.items() for word in ENGINE_WORDS if word in text]
+
+
+@pytest.mark.parametrize("code, words, kept", [
+    ("W-HEAT-DEFECT", "heat balance: x; {DEFECT_ADVICE}", "heat balance: x; refine the mesh"),
+    ("W-INPUT-JUMP", "time-dependent inputs jump: x. {JUMP_ADVICE}", "time-dependent inputs jump: x. Take a smaller"),
+    ("W-NEWTON-RESIDUAL", "Newton's residual: x (newton_tolerance 1e-10); y", "Newton's residual: x; y")])
+def test_the_advice_of_every_engine_warning_is_replaced(code, words, kept):
+    text = transient.document_advice(code, words.format(DEFECT_ADVICE=engine.DEFECT_ADVICE, JUMP_ADVICE=engine.JUMP_ADVICE))
+    assert text.startswith(kept) and not [word for word in ENGINE_WORDS if word in text]
+    assert transient.document_advice("W-NON-BOUSSINESQ", "kept") == "kept"

@@ -68,6 +68,9 @@ __all__ = ["BuoyantFlowConvergenceError", "BuoyantFlowResult", "solve_buoyant_fl
 NEWTON_ITERATIONS = 30            # per continuation step
 STALL_AFTER, STALL_DROP = 10, 1e-3  # a step stops early when, after 10 iterations, the residual has not fallen 1e3-fold
 CONTINUATION_STEPS = 8            # default largest number of gravity steps
+#: what a failure advises a Python caller (simcase.buoyant2d replaces it: a document takes other names)
+ADVICE = ("; raise continuation_steps or newton_iterations, start from a solution at lower gravity (initial=...), or "
+          "the flow may have no steady solution here")
 
 
 class BuoyantFlowConvergenceError(RuntimeError):
@@ -798,9 +801,7 @@ def _solved(system, start, steps_limit, newton_iterations):
             f"Newton did not reach the normalized residual {TOLERANCE:g} at full gravity: the largest fraction of g "
             f"reached is {reached:g}, the last residual {path[-1][2]:.3e} after {path[-1][1]} iterations at "
             f"{path[-1][0]:g} g ({len(path)} attempt(s), continuation_steps {steps_limit}){where}"
-            + (f"; {system.shortfall}" if system.shortfall else "")
-            + "; raise continuation_steps or newton_iterations, start from a solution at lower gravity (initial=...), or "
-            "the flow may have no steady solution here"
+            + (f"; {system.shortfall}" if system.shortfall else "") + ADVICE
             + ("; the residual is at the rounding level of its terms (eps |A| |x|), which no iteration lowers"
                if getattr(system, "at_rounding", False) else "") + _halving_note(system), reached, path[-1][2], path)
         error.last = _last_iterate(system, last)

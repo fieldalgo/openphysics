@@ -55,6 +55,12 @@ NEWTON_STEPS = _flow.NEWTON_STEPS   # Newton solves per time step, at most (at l
 #: one still falls clearly (by more than STALL_RATIO per solve): the floor does not end a falling step for want of
 #: solves. A step still falling then is not at rounding and is refused as unconverged
 ROUNDING_EXTRA_STEPS = 5
+#: what two warnings advise a Python caller (simcase.transient_buoyant2d replaces them: a document takes neither
+#: newton_tolerance nor an initial velocity)
+JUMP_ADVICE = ("Restart at the jump: end the run at its instant and start a new run there from the last level "
+               "(initial_temperature=result.temperature[-1], initial_velocity=result.velocity[-1]: one level, so "
+               "backward Euler, then BDF2)")
+DEFECT_ADVICE = "refine the mesh for the first, lower newton_tolerance for the second"
 MATCH = 1e-12                     # equal temperatures of a dof named by two tags, relative
 CONTINUE = 1e-12                  # a continued run's first instant and step against the earlier run's, relative to dt
 HEAT_DEFECT = 1e-3                # relative_heat_defect above this at some step: warned
@@ -1130,9 +1136,7 @@ def _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, p
                        for reached, where, size in jumps[:3]) + (f" and {len(jumps) - 3} more" if len(jumps) > 3 else "")
         warnings.append(
             f"time-dependent inputs jump: {at}. BDF2 across a discontinuity of the prescribed values or loads is first "
-            "order in time from there on (the error halves, not quarters, with dt). Restart at the jump: end the run "
-            "at its instant and start a new run there from the last level (initial_temperature=result.temperature[-1], "
-            "initial_velocity=result.velocity[-1]: one level, so backward Euler, then BDF2)")
+            "order in time from there on (the error halves, not quarters, with dt). " + JUMP_ADVICE)
     worst = int(np.argmax(series["heat_defect_warned"])) if series["heat_defect_warned"] else 0
     if series["heat_defect_warned"] and series["heat_defect_warned"][worst] > HEAT_DEFECT:
         warnings.append(
@@ -1140,7 +1144,7 @@ def _result(system, t, dt, stored, series, tags, heat, energy, probe, probe_u, p
             f"and stored misses {series['heat_defect'][worst]:.3g} of the largest heat term (above {HEAT_DEFECT:g}): "
             f"the divergence defect -int rho_c T div u is {series['defect'][worst]:.3e} W/m and the free temperature "
             f"rows' residual {series['residual'][worst]:.3e} W/m. relative_energy_balance holds both and closes "
-            "anyway; refine the mesh for the first, lower newton_tolerance for the second")
+            "anyway; " + DEFECT_ADVICE)
     worst = int(np.argmax(series["free_gross_warned"])) if series["free_gross_warned"] else 0
     if series["free_gross_warned"] and series["free_gross_warned"][worst] > HEAT_DEFECT:
         warnings.append(

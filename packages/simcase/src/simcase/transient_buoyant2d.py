@@ -807,7 +807,7 @@ class TransientBuoyantRunResult:
         notes = []
         for text in dict.fromkeys(merged_warnings(self.collected.warnings)):
             code = warning_code(text)
-            notes.append(Diagnostic(code, self.warning_path(code), text))
+            notes.append(Diagnostic(code, self.warning_path(code), document_advice(code, text)))
         if self.instants and self.instants[-1] > 0:     # the first instant is at rest, whatever the inlet prescribes
             notes += steady.flow_rate_notes(self.instant(self.instants[-1]).prescribed_flow(), path)
         entering = {}
@@ -1039,6 +1039,17 @@ def warning_code(text):
         if text.startswith(prefix):
             return code
     return steady.ENGINE_WARNING
+
+
+def document_advice(code, text):
+    """An engine warning whose advice names an argument of its own, with what a document can do instead."""
+    from galerkin import transient_buoyant_flow as engine
+    replaced = {"W-INPUT-JUMP": (engine.JUMP_ADVICE, "Take a smaller step (more study times over the same span) or ramp "
+                                 "the values over several steps; a document cannot restart from a run's last level"),
+                "W-HEAT-DEFECT": (engine.DEFECT_ADVICE, "refine the mesh for the first (a smaller element_size); no "
+                                  "document key changes the second"),
+                "W-NEWTON-RESIDUAL": (f" (newton_tolerance {engine.TOLERANCE:g})", "")}
+    return text.replace(*replaced[code]) if code in replaced else text
 
 
 def summary_text(doc) -> str:
