@@ -24,6 +24,8 @@ Registered before the code (2026-12-23; amendments 1 and 1b; thresholds never lo
 - G8 (amendment 1c): the fit's per-entry ``conditional on`` flag beside the interval it qualifies (a parameter at a
   bound; two parameters not determined and a third conditional on them), none for F1-doc; the identifiability ratio
   and threshold in the record's spelling.
+- G15 (amendment 1c): the fit's sentence that an interval with an estimate at a bound is not at its level, beside
+  the interval, from the record; none for F1-doc.
 - G12b (amendment 1c): the record's goodness of fit as given; the misfit sentence from the record's report for the
   slab fitted without its source, none for F1-doc.
 G6 and G13 are in ``studio_fit.cjs``; G9 and G10 in ``tools/studio_browser/fit_browser.mjs``.
@@ -498,3 +500,18 @@ def test_g12b_the_goodness_of_fit_and_the_misfit_sentence_as_the_fit_gives_them(
                                  f"{reduced}; probability {p}"]
     estimated = c.page({"action": "view", "record": routed(client, "no_sigma")[4]})
     assert len(estimated["goodness"]) == 1 and estimated["goodness"][0].startswith("residual standard deviation s = ")
+
+
+# -- G15: an interval with an estimate at a bound ------------------------------------------------------
+
+def test_g15_the_fit_says_an_interval_with_an_estimate_at_a_bound_is_not_at_its_level(client):
+    bound = routed(client, "bound")[4]
+    sentence = "with an estimate at a bound the interval is not a 95 % one"
+    assert bound["fit"]["interval_warning"] == sentence and sentence in [line.strip() for line in bound["report"].splitlines()]
+    rows = {r["name"]: r for r in c.page({"action": "view", "record": bound})["rows"]}
+    entries = {p["name"]: p for p in bound["fit"]["parameters"]}
+    assert rows["k"]["warning"] == entries["k"]["interval_warning"] == sentence and rows["k"]["interval"] is not None
+    assert rows["q"]["warning"] is None and rows["q"]["interval"] is None
+    plain = c.page({"action": "view", "record": routed(client, "slab")[4]})
+    assert routed(client, "slab")[4]["fit"]["interval_warning"] is None
+    assert all(r["warning"] is None for r in plain["rows"])

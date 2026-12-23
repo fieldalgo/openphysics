@@ -57,7 +57,9 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/fit 을 �
   값은 유효숫자 6자리입니다. 전체 값은 각 숫자의 도움말이고, **전체 자릿수**를 켜면 그 자리에 보입니다. 각
   매개변수의 단위는 범위의 단위와 SI 사이에서 바꿀 수 있습니다. 맞춤이 어떤 매개변수를 고정하면(정해지지 않거나
   경계에 있을 때: 경계에서 표준오차 하나 이내) 다른 매개변수의 항목에는 맞춤의 `conditional on <이름>`이 있고,
-  페이지는 그것을 그 구간 옆에 보입니다.
+  페이지는 그것을 그 구간 옆에 보입니다. 구간 옆에는 기록에 있을 때 맞춤의 `interval_warning`("with an estimate at
+  a bound the interval is not a 95 % one")과 표시 `interval reaches the lower bound`, `interval reaches the upper
+  bound`도 그대로 보입니다(두 표시는 한국어로 번역).
 - **맞음의 정도**는 맞춤이 주는 그대로(`goodness_of_fit`): σ가 있으면 χ², 그 자유도, 축소 χ², 확률; σ가 없으면 잔차
   표준편차. 맞춤의 보고가 "the residuals are larger than sigma explains; the intervals assume that the model is
   right"라고 하면 페이지가 그 문장을 보입니다. 페이지는 이 가운데 어느 것도 계산하지 않습니다.
