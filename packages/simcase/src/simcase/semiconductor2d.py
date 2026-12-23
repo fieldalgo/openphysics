@@ -294,6 +294,7 @@ def grid(doc) -> Grid:
         cells[yi[y0]:yi[y1], xi[x0]:xi[x1]] = code
     spans = {"left": ("left", 0, len(y) - 1), "right": ("right", 0, len(y) - 1),
              "bottom": ("bottom", 0, len(x) - 1), "top": ("top", 0, len(x) - 1)}
+    tagged = {}
     for tag in comp.get("boundary_tags") or []:
         name = tag.get("tag")
         sel = tag.get("select") or {}
@@ -303,7 +304,17 @@ def grid(doc) -> Grid:
                     '({"boundary": {"feature": <segment name>}})', f"{base}.boundary_tags", "E-CONTACT-SPAN")
         side, lo, hi = segments[feature]
         index = xi if side in ("bottom", "top") else yi
-        spans[name] = (side, index[lo], index[hi])
+        span = (side, index[lo], index[hi])
+        if name in tagged:
+            _refuse(f"{base}.boundary_tags: tag {name!r} is given to segments {tagged[name]!r} and {feature!r}; a tag "
+                    "names one segment (give each its own tag and contact)", f"{base}.boundary_tags",
+                    "E-CONTACT-SPAN")
+        if name in SIDES and span != spans[name]:
+            _refuse(f"{base}.boundary_tags: tag {name!r} is the name of a whole side, but segment {feature!r} is "
+                    f"{'not that side' if side != name else 'only a part of it'}; the mesh would put the contact on "
+                    "the whole side. Give the segment another tag", f"{base}.boundary_tags", "E-CONTACT-SPAN")
+        tagged[name] = feature
+        spans[name] = span
     result = Grid(xs, ys, x, y, cells, names, spans, unit, pm_per_unit)
     doc._semiconductor_grid = (key, result)
     return result
