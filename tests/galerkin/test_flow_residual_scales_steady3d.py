@@ -11,6 +11,9 @@ import pytest
 
 import flow_scaling_cases as fc
 
+# Each test or its module reference takes more than 30 s alone (single thread): slow list.
+pytestmark = pytest.mark.slow
+
 
 @pytest.fixture(scope="module")
 def reference():
