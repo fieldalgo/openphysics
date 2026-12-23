@@ -218,6 +218,7 @@ def test_u2_output_every_fifth_instant_against_the_last_only(cavity):
         assert np.array_equal(every.series(name), last.series(name)), name
 
 
+@pytest.mark.slow  # 1.5 s here: the default tests took 97 s, the budget is about 45 s (post hoc)
 def test_u2_injection_chunks_restarted_with_backward_euler_is_caught(monkeypatch):
     def restart(previous):
         return {"initial_temperature": np.asarray(previous.temperature[-1]),
@@ -506,6 +507,7 @@ def _ramp_direct(result):
     return direct(result, times, prescribed_temperature={"left": left, "right": T_COLD})
 
 
+@pytest.mark.slow  # 1.7 s here: the default tests took 97 s, the budget is about 45 s (post hoc)
 def test_u8_a_temperature_table_equals_the_direct_call_with_the_same_callback():
     result = run(_ramp_document())
     assert same_as_direct(result, _ramp_direct(result)) == []
@@ -586,6 +588,7 @@ def test_u10_a_document_shifted_by_300_k_against_the_same_at_10_k():
     assert max(worst.values()) <= 1e-12, worst
 
 
+@pytest.mark.slow  # 1.8 s here: the default tests took 97 s, the budget is about 45 s (post hoc)
 def test_u10_injection_initial_temperature_in_celsius_taken_as_kelvin_is_not_seen_by_u10(monkeypatch):
     # registered as caught by U3 and U10; U10 does not see it (registered, not met): both documents move by the same
     # -273.15 K, and U10 compares the two. Measured 9.3e-16 (u) and 1.7e-15 (T) against 1e-12. U3 catches it.
@@ -606,6 +609,7 @@ def _refused_before_solving(tree, monkeypatch):
     return refusal(tree)
 
 
+@pytest.mark.slow  # 1.9 s here: the default tests took 97 s, the budget is about 45 s (post hoc)
 def test_u11_a_run_estimated_beyond_24_hours_is_refused_before_any_solve(monkeypatch):
     times = instants(3000)
     tree = with_(with_(CAVITY, "mesh.element_size", "0.25 mm"), "study.time", {"unit": "s", "values": times})
@@ -616,6 +620,7 @@ def test_u11_a_run_estimated_beyond_24_hours_is_refused_before_any_solve(monkeyp
     assert "wall time" in text and "24 h" in text and "8 GB" in text and "GB of peak memory" in text, text
 
 
+@pytest.mark.slow  # 1.6 s here: the default tests took 97 s, the budget is about 45 s (post hoc)
 def test_u11_a_run_estimated_beyond_8_gb_is_refused_before_any_solve(monkeypatch):
     times = instants(1500)          # 1500 steps stay within 24 h; the fields at every instant do not fit 8 GB
     tree = with_(with_(CAVITY, "mesh.element_size", "0.25 mm"), "study.time", {"unit": "s", "values": times})
@@ -682,6 +687,7 @@ def _fail_at(monkeypatch, index=FAIL_AT):
     monkeypatch.setattr(engine, "_newton", newton)
 
 
+@pytest.mark.slow  # 1.5 s here: the default tests took 97 s, the budget is about 45 s (post hoc)
 def test_u12_a_failed_step_keeps_the_instants_before_it_bit_for_bit_and_the_cli_exits_non_zero(monkeypatch,
                                                                                                 tmp_path):
     tree = small(outputs=(0, 3, 6, STEPS))
@@ -908,6 +914,7 @@ def _orders(errors):
     return np.log2(errors[:-1] / errors[1:])
 
 
+@pytest.mark.slow  # 2.4 s here: the default tests took 97 s, the budget is about 45 s (post hoc)
 def test_u13_the_error_falls_as_dt_squared(layers, layer_reference):
     """U13, time: 1 mm elements, steps of 1, 0.5 and 0.25 s; each halving lowers the error against the reference by
     BDF2's order 2 (registered before the run: at least 1.8), at 5 and 10 s, for both quantities. Registered, not
