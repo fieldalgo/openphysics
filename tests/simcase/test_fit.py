@@ -880,3 +880,24 @@ def test_f21_a_column_seen_only_with_a_larger_step_names_that_step():
     result = fit(spec, model=Weak(1e-5))
     assert result.status == "not_converged", (result.status, result.message)
     assert "with a step of" in result.message and "b" in result.message
+
+
+
+# -- F22 a parameter moved by an undetermined direction gets no interval ---------------------------------
+
+X22 = np.linspace(1.0, 2.0, 10)
+
+
+def drifting(v):
+    return {"y": (v["a"] + 1e-4 * v["b"]) * X22 + (v["b"] - v["c"]) * X22 ** 2}
+
+
+def test_f22_a_small_weight_in_an_undetermined_direction_withholds_the_interval():
+    y = (1 + 1e-4 * 2) * X22 + 0 * X22 ** 2 + np.random.default_rng(0).normal(0, 1e-3, X22.size)
+    result = fit({"parameters": [{"name": "a", "lower": 0, "upper": 2, "start": 0.5},
+                                 {"name": "b", "lower": 0, "upper": 10, "start": 5},
+                                 {"name": "c", "lower": 0, "upper": 10, "start": 1}], "data": rows(y, 1e-3)},
+                 model=drifting)
+    assert result.not_determined and {"b", "c"} <= set(result.not_determined[0]["parameters"]), result.not_determined
+    a = result.parameters[0]
+    assert a["interval"] is None and "not determined" in a["flags"], a
