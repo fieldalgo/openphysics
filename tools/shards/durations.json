@@ -1479,7 +1479,7 @@
     "tests/simcase/test_studio_moving_conductor3d.py": 90.0,
     "tests/simcase/test_studio_moving_conductor3d_fixtures.py": 44.0,
     "tests/simcase/test_studio_physics2d_conjugate.py": 18.9,
-    "tests/simcase/test_studio_acoustic_layers.py": 34.0,
+    "tests/simcase/test_studio_acoustic_layers.py": 24.0,
     "tests/simcase/test_studio_physics2d_porous.py": 21.3,
     "tests/simcase/test_thermal_phase_change2d.py": 5.3,
     "tests/simcase/test_semiconductor2d_exports.py": 101.4,
