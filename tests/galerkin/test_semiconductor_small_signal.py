@@ -80,3 +80,85 @@ def test_without_frequencies_the_steady_solve_is_unchanged(bar):
     n0 = 1e22 / 2 + np.hypot(1e22 / 2, 1e16)
     expected = e * (0.14 * n0 + 0.045 * 1e32 / n0) * 0.1 * 0.5e-6 / 1e-6
     assert result.inward_current_per_depth["left"] == pytest.approx(expected, rel=1e-10, abs=0.0)
+
+
+# ---- shared cases -----------------------------------------------------------------------------------------
+
+from scipy.constants import epsilon_0, k  # noqa: E402
+
+from galerkin import _drift_diffusion as dd  # noqa: E402
+from galerkin.mesh import layered_rectangle_mesh  # noqa: E402
+
+VT = k * T / e
+
+
+def rounding_ok(value, scale, bound):
+    """|value| within ``bound`` plus its rounding scale (S2: the sums are exact up to rounding)."""
+    return abs(value) <= bound + abs(scale)
+
+
+def pn_strip(n_doping, ni, *, length, divisions, height, **kwargs):
+    mesh = layered_rectangle_mesh([length / 2, length], height, [divisions // 2, divisions // 2], 1,
+                                  region_names=["p", "n"])
+    sweep = solve_drift_diffusion(
+        mesh, intrinsic_carrier_concentration=ni, donor_concentration={"p": 0.0, "n": n_doping},
+        acceptor_concentration={"p": n_doping, "n": 0.0}, **{**SILICON_LIKE, **kwargs})
+    return mesh, sweep
+
+
+def depletion_capacitance(n_doping, ni, reverse, height):
+    """sqrt(e eps N / (4 (V_bi + V_R - 2 V_T))) per area of the symmetric abrupt junction, times the height."""
+    built_in = 2 * VT * np.arcsinh(n_doping / (2 * ni))
+    return np.sqrt(e * 11.7 * epsilon_0 * n_doping / (4 * (built_in + reverse - 2 * VT))) * height
+
+
+# ---- S1, S2, S12: the uniform bar -------------------------------------------------------------------------
+
+@pytest.mark.parametrize("volts", [0.01, 1.0])
+def test_s1_s2_s12_the_bar_is_an_exact_rc(volts):
+    """Y = (sigma - i omega eps) H / L on the mesh, its corner at sigma / (2 pi eps); rows and columns sum to 0."""
+    length, height, donors, ni = 10e-6, 1e-6, 1e22, 1e16
+    n0 = donors / 2 + np.hypot(donors / 2, ni)
+    sigma = e * (0.14 * n0 + 0.045 * ni * ni / n0)
+    eps = 11.7 * epsilon_0
+    f_d = sigma / eps / (2 * np.pi)
+    frequencies = [1e-3 * f_d, f_d, 1e3 * f_d]
+    sweep = solve_drift_diffusion(rectangle_mesh(length, height, 20, 4), intrinsic_carrier_concentration=ni,
+                                  donor_concentration=donors, ohmic_contacts={"left": volts, "right": 0.0},
+                                  frequencies=frequencies, **SILICON_LIKE)
+    ss = sweep[0].small_signal
+    assert ss.contacts == ss.driven_contacts == ("left", "right")
+    Y, scale = ss.admittance_per_depth, ss.admittance_rounding_scale_per_depth
+    for f, y, sc in zip(frequencies, Y, scale):
+        exact = (sigma - 2j * np.pi * f * eps) * height / length
+        biggest = np.max(np.abs(y))
+        assert abs(y[0, 0] - exact) <= 1e-10 * abs(exact), (f, abs(y[0, 0] / exact - 1))
+        assert y[0, 0].imag < 0 and ss.capacitance_per_depth[0, 0, 0] > 0           # S12
+        for j in range(2):                                                          # S2
+            assert rounding_ok(y[:, j].sum(), sc[:, j].sum(), 1e-12 * biggest)
+            assert rounding_ok(y[j, :].sum(), sc[j, :].sum(), 1e-12 * biggest)
+    assert ss.quasi_static_capacitance_per_depth[0, 0] == pytest.approx(eps * height / length, rel=1e-6)
+    assert ss.quasi_static_conductance_per_depth[0, 0] == pytest.approx(sigma * height / length, rel=1e-10)
+
+
+# ---- S4b, S4d, S12 on the reverse-biased junction -----------------------------------------------------------
+
+@pytest.mark.slow
+def test_s4b_s4d_the_depletion_capacitance_is_the_derivative_of_one_side_s_charge():
+    """Slow (about 2 minutes): the ramp to 20 V reverse."""
+    n_doping, ni, length, height, dv = 1e23, 1e16, 4e-6, 1e-8, 1e-3
+    reverses = (1.0, 5.0, 20.0)
+    biases = [v for r in reverses for v in (-r + dv, -r, -r - dv)]
+    mesh, sweep = pn_strip(n_doping, ni, length=length, divisions=400, height=height,
+                           ohmic_contacts={"left": biases, "right": 0.0}, bias_step=1.0, frequencies=[1e3])
+    geometry = dd.box_geometry(mesh.nodes, mesh.triangles)
+    p_side = mesh.regions == mesh.region_names.index("p")
+    volume = np.bincount(mesh.triangles[p_side].ravel(), geometry.piece_volume[p_side].ravel(),
+                         minlength=len(mesh.nodes))
+    charge = [e * np.sum(volume * (r.hole_concentration - r.electron_concentration - n_doping)) for r in sweep]
+    for k, reverse in enumerate(reverses):
+        ss = sweep[3 * k + 1].small_signal
+        c0 = ss.quasi_static_capacitance_per_depth[0, 0]
+        assert abs(c0 / ((charge[3 * k] - charge[3 * k + 2]) / (2 * dv)) - 1) <= 1e-5, reverse         # S4d
+        assert abs(ss.capacitance_per_depth[0, 0, 0] - c0) <= 1e-6 * c0, reverse                      # S4b
+        assert ss.admittance_per_depth[0, 0, 0].imag < 0                                               # S12
