@@ -474,3 +474,25 @@ def test_a_closed_solid_failing_tolerance_tests_with_a_repair_after_it_is_refuse
         False, "CAD_IMPORT", "/commands/0", "invalid", ["smlib"])
     assert all(name in alone["params"]["message"] for name in TOLERANCE_CHECKS)
     assert replayed(worker, text, {"gap_mm": 0.01}) == alone
+
+
+@pytest.mark.parametrize("x", ["20.0009", "20.001", "20.00105", "20.0011", "20.0013", "20.0015", "20.002"])
+def test_the_listing_hands_over_a_closed_solid_exactly_where_its_replay_does(worker, x):
+    """Section 4.4: the listing's `hand_over` is the import's own decision. box_vertex_off.step with its moved
+    vertex at x = `x` mm: where the import alone is refused, the listing gives `hand_over` exactly when a
+    `repair` at 0.01 mm after the import is not refused at the import, and the listing's `checks` are then
+    the failing tests the import's refusal names. The listing judges the solid before it measures it:
+    measuring a body changes the form the kernel holds it in, and judged after, these solids were listed
+    otherwise than their replays went."""
+    text = (DATA / "box_vertex_off.step").read_text(encoding="utf-8").replace("(20.0005,10.0,5.0)", f"({x},10.0,5.0)")
+    solid = listed(worker, text)
+    alone = replayed(worker, text)
+    repaired = replayed(worker, text, {"gap_mm": 0.01})
+    if alone["ok"]:
+        assert "hand_over" not in solid
+        return
+    assert (alone["code"], alone["path"]) == ("CAD_IMPORT", "/commands/0")
+    handed = not (repaired.get("ok") is False and repaired.get("path") == "/commands/0")
+    assert ("hand_over" in solid) == handed
+    if handed:
+        assert all(name in alone["params"]["message"] for name in solid["checks"])

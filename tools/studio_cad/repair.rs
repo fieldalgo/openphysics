@@ -24,7 +24,7 @@ use crate::{features, step};
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
 use solidcraft_kernel::api::record::Vec3;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 #[path = "repair_extend.rs"]
 mod extend;
@@ -185,6 +185,54 @@ fn undrawn(body: &kernel::Body) -> Option<usize> {
 
 fn no_history(message: String) -> Error {
     Error::coded("CAD_WORKER", message).with_params(json!({"reason": "history"}))
+}
+
+/// The face of `was` each face of `now` is, for a result of the kernel's bad-gap repair alone (vertices
+/// moved and tolerances grown; nothing sewn, rebuilt or turned), which gives no face history: the one face
+/// of `was` with the same parameter rectangle, the same loops (the same number of edges in each, in
+/// order) and the same parameter surface (the NURBS form a face is parameterised on, or its surface when it
+/// has none; an analytic face the repair writes back as its NURBS form is that face), all to the bit, every
+/// face of `was` taken once. When the kernel's heal ran first, its map (`heal`, each face of the healed body
+/// by the face of `was` it was) must be that same map: the bad-gap repair after it kept the healed body's
+/// faces in place. `Err(face)`: the first face of `now` with no such face, with more than one (twin faces,
+/// alike in all three, are never told apart by their order), or the heal's map giving it another face.
+fn same_faces(
+    was: &[kernel::api::record::brep::Face],
+    now: &[kernel::api::record::brep::Face],
+    heal: Option<&[usize]>,
+) -> std::result::Result<Vec<usize>, usize> {
+    use kernel::api::record::brep::{Face, Loop};
+    // Rust writes an f64 as the shortest decimal that reads back to the same bits (and -0 apart from 0), so
+    // equal texts are equal numbers to the bit.
+    let key = |f: &Face| -> String {
+        let shape: Vec<isize> = f.loops.iter().map(|l| match l {
+            Loop::Edges { edges } => edges.len() as isize,
+            Loop::Vertex { .. } => -1,
+        }).collect();
+        format!("{:?}|{:?}|{:?}", f.domain, shape, f.nurbs.as_ref().unwrap_or(&f.surface))
+    };
+    if was.len() != now.len() {
+        return Err(0);
+    }
+    let mut by_key: HashMap<String, Vec<usize>> = HashMap::new();
+    for (j, w) in was.iter().enumerate() {
+        by_key.entry(key(w)).or_default().push(j);
+    }
+    let mut taken = vec![false; was.len()];
+    let mut map = Vec::with_capacity(now.len());
+    for (i, f) in now.iter().enumerate() {
+        match by_key.get(&key(f)).map(Vec::as_slice) {
+            Some(&[j]) if !taken[j] && heal.is_none_or(|h| h.get(i) == Some(&j)) => {
+                taken[j] = true;
+                map.push(j);
+            }
+            _ => return Err(i),
+        }
+    }
+    if heal.is_some_and(|h| h.len() != map.len()) {
+        return Err(0);
+    }
+    Ok(map)
 }
 
 /// The kernel's tolerance-bound tests (SMLib's), the ones section 5.1's Q14 excuse may excuse.
@@ -382,6 +430,97 @@ mod tests {
         // nothing fails: nothing to excuse
         let (e, v) = square(0.2, 0.2, 0.2);
         assert!(!excuse_holds(Some(&[]), Some(&[]), &e, &v, FLOORS, &[(0, 0.05)]));
+    }
+
+    /// The faces of a cylinder of radius 5 and height 10 (its side has a NURBS form), as its record holds them.
+    fn cylinder_faces() -> Vec<solidcraft_kernel::api::record::brep::Face> {
+        use solidcraft_kernel::api::record::Vec3;
+        let body = solidcraft_kernel::cylinder(Vec3::new(0., 0., 0.), Vec3::new(0., 0., 1.), 5.0, 10.0).unwrap();
+        body.record().faces.clone()
+    }
+
+    #[test]
+    fn a_gap_repair_keeping_the_faces_maps_each_to_itself_or_its_place() {
+        use super::same_faces;
+        let faces = cylinder_faces();
+        let n = faces.len();
+        assert_eq!(same_faces(&faces, &faces, None), Ok((0..n).collect()));
+        // written in another order: each face is still the one it matches
+        let mut turned = faces.clone();
+        turned.rotate_left(1);
+        assert_eq!(same_faces(&faces, &turned, None), Ok((0..n).map(|i| (i + 1) % n).collect()));
+    }
+
+    #[test]
+    fn an_analytic_face_written_back_as_its_nurbs_form_is_that_face() {
+        use super::same_faces;
+        let faces = cylinder_faces();
+        let side = faces.iter().position(|f| f.nurbs.is_some()).expect("the side has a NURBS form");
+        let mut written = faces.clone();
+        written[side].surface = written[side].nurbs.take().unwrap();
+        assert_eq!(same_faces(&faces, &written, None), Ok((0..faces.len()).collect()));
+    }
+
+    #[test]
+    fn a_face_matching_none_is_named() {
+        use super::same_faces;
+        let faces = cylinder_faces();
+        // its parameter rectangle moved by the least step: no face of the body is it
+        let mut moved = faces.clone();
+        moved[1].domain[0][1] = f64::from_bits(moved[1].domain[0][1].to_bits() + 1);
+        assert_eq!(same_faces(&faces, &moved, None), Err(1));
+        // a zero turned into a negative zero is another number to the bit
+        let mut signed = faces.clone();
+        let k = signed.iter().flat_map(|f| f.domain.iter().flatten()).position(|&x| x == 0.0).expect("a face's rectangle starts at 0");
+        let (f, at) = (k / 4, k % 4);
+        signed[f].domain[at / 2][at % 2] = -0.0;
+        assert_eq!(same_faces(&faces, &signed, None), Err(f));
+        // a loop more: not the face
+        let mut looped = faces.clone();
+        let extra = looped[1].loops[0].clone();
+        looped[1].loops.push(extra);
+        assert_eq!(same_faces(&faces, &looped, None), Err(1));
+        // the face count changed
+        assert_eq!(same_faces(&faces, &faces[1..], None), Err(0));
+    }
+
+    #[test]
+    fn twin_faces_are_never_paired_by_their_order() {
+        use super::same_faces;
+        // two faces alike in rectangle, loops and surface, as a symmetric part's could be: whatever order
+        // the result writes them in, neither is given an owner
+        let faces = cylinder_faces();
+        let mut twins = faces.clone();
+        twins[2] = twins[0].clone();
+        let n = twins.len();
+        assert_eq!(same_faces(&twins, &twins, None), Err(0));
+        let mut swapped = twins.clone();
+        swapped.swap(0, 2);
+        assert_eq!(same_faces(&twins, &swapped, None), Err(0));
+        // a twin that is not first is named where the result has it
+        let mut later = faces.clone();
+        later[n - 1] = later[1].clone();
+        let mut out = faces.clone();
+        out[n - 1] = out[1].clone();
+        assert_eq!(same_faces(&later, &out, None), Err(1));
+    }
+
+    #[test]
+    fn a_heal_before_the_gap_repair_must_give_the_same_map() {
+        use super::same_faces;
+        let faces = cylinder_faces();
+        let n = faces.len();
+        let mut turned = faces.clone();
+        turned.rotate_left(1);
+        let matched: Vec<usize> = (0..n).map(|i| (i + 1) % n).collect();
+        // the heal's map is the one the faces give: kept
+        assert_eq!(same_faces(&faces, &turned, Some(&matched)), Ok(matched.clone()));
+        // the heal said the faces kept their places, but the gap repair wrote them in another order: refused at
+        // the first face the two maps disagree on
+        let kept: Vec<usize> = (0..n).collect();
+        assert_eq!(same_faces(&faces, &turned, Some(&kept)), Err(0));
+        // a heal map of another length
+        assert_eq!(same_faces(&faces, &faces, Some(&kept[1..])), Err(0));
     }
 
     #[test]
@@ -646,8 +785,20 @@ fn repaired(
             .collect::<Option<Vec<usize>>>()
     });
     let untouched = report.sewn.is_empty() && report.healed.is_none() && report.gap_repaired.is_none();
+    // The kernel's bad-gap repair gives no face history and may write faces in another order: with nothing
+    // sewn, rebuilt or turned, each face is the one face of the repair's input it matches (`same_faces`), as
+    // NIST FTC-11 needs; a face with no such face is refused by name, no owner guessed. When the heal ran
+    // first, its map must agree, else the bad-gap repair moved the healed faces.
+    let gap_only = report.gap_repaired.is_some() && report.sewn.is_empty() && report.rebuilt.is_empty() && !report.reoriented;
     let kept: Vec<usize> = match (from_history, &report.healed) {
         (Some(map), _) => map,
+        (None, healed) if gap_only => same_faces(&input.record().faces, &sewn.record().faces, healed.as_ref().map(|h| h.face_source.as_slice())).map_err(|face| {
+            let tag = format!("?{body_id}/{face}");
+            let message = format!(
+                "The repair's gap repair gave face {tag} of the repaired body no single face of the body it repaired, so its source would not hold"
+            );
+            refused("history", message.clone(), json!({"face": tag, "message": message}))
+        })?,
         (None, Some(h)) if report.sewn.is_empty() => h.face_source.clone(),
         (None, None) if untouched => (0..target.sources.len()).collect(),
         _ => return Err(no_history("The repair gave no exact face history, so the faces' sources would not hold".into())),
