@@ -1,5 +1,5 @@
 {
- "source": "Validate packages runs 51015250251, 51037771451 and 51088430322 (main, source parts); fast tier: run 51239026123 and local runs of the files whose shared solves moved; runs 51256857334; runs 51250790722, 51256857334; runs 51269096152; local run of the semiconductor 2D page files, 2026-12-23, one thread; local run of the compressible flow files, 2026-12-23, one thread; local run of the compressible flow boundary file, 2026-12-23, one thread; the compressible flow default selection, 2026-12-23, one thread (rows moved to bring it under 60 s); local runs of the 2D Richards slow file, 2026-12-23, one thread (TR3s 107.2 s from the JUnit times of the run on the engine after its amendment 2)",
+ "source": "Validate packages runs 51015250251, 51037771451 and 51088430322 (main, source parts); fast tier: run 51239026123 and local runs of the files whose shared solves moved; runs 51256857334; runs 51250790722, 51256857334; runs 51269096152; local run of the semiconductor 2D page files, 2026-12-23, one thread; local run of the compressible flow files, 2026-12-23, one thread; local run of the compressible flow boundary file, 2026-12-23, one thread; the compressible flow default selection, 2026-12-23, one thread (rows moved to bring it under 60 s); local run of the electrochemistry start and step-halving files, 2026-12-23, one thread (three tests listed below the limit to bring their fast tier under 60 s)",
  "limit_seconds": 30.0,
  "tests": {
   "tests/galerkin/test_acoustics3d.py::test_c_pulsating_sphere[2-10.0]": 136.6,
@@ -380,6 +380,9 @@
   "tests/simcase/test_cad_transfer_runner.py::test_case[TR8]": 76.4,
   "tests/simcase/test_cad_transfer_runner.py::test_case[TR9]": 53.6,
   "tests/simcase/test_electrochemistry2d.py::test_k3_t3_cottrell_transient": 49.3,
+  "tests/simcase/test_electrochemistry_start_review.py::test_with_small_steps_the_restart_gives_the_answer_of_the_start_at_0_volts": 12.4,
+  "tests/simcase/test_electrochemistry_step_halving.py::test_a6_a_set_current_is_judged_by_its_mean_solid_potential": 12.7,
+  "tests/simcase/test_electrochemistry_step_halving.py::test_h3_the_halves_of_later_steps_cost_little_on_400_log_spaced_steps": 25.4,
   "tests/simcase/test_em_tm0_axisymmetric_document.py::test_t1_coax_line_through_a_document[air]": 183.8,
   "tests/simcase/test_em_tm0_axisymmetric_document.py::test_t1_coax_line_through_a_document[lossy]": 183.9,
   "tests/simcase/test_em_tm0_axisymmetric_document.py::test_t1_coax_line_through_a_document[mu2]": 184.7,
@@ -488,7 +491,11 @@
   "tools/tests/test_examples_smoke.py::test_example_runs[simcase/gallery_box_cavity.json]": 32.2,
   "tools/tests/test_examples_smoke.py::test_example_runs[sipi/design.py]": 42.4
  },
- "listed_below_the_limit": {},
+ "listed_below_the_limit": {
+  "tests/simcase/test_electrochemistry_start_review.py::test_with_small_steps_the_restart_gives_the_answer_of_the_start_at_0_volts": "left out of the fast tier to keep the electrochemistry start and step-halving files under 60 s there (amendment 1 of the step-halving study, fast tier)",
+  "tests/simcase/test_electrochemistry_step_halving.py::test_a6_a_set_current_is_judged_by_its_mean_solid_potential": "left out of the fast tier to keep the electrochemistry start and step-halving files under 60 s there (amendment 1 of the step-halving study, fast tier)",
+  "tests/simcase/test_electrochemistry_step_halving.py::test_h3_the_halves_of_later_steps_cost_little_on_400_log_spaced_steps": "the 400-step cost bound of the step-halving check (H3/(b)); left out of the fast tier to keep the electrochemistry start and step-halving files under 60 s there (amendment 1 of the step-halving study, fast tier)"
+ },
  "slow_only_in_the_fast_tier": [
   "tests/galerkin/test_buckling3d_columns.py::test_the_clamped_columns_low_order_comes_from_poissons_ratio",
   "tests/galerkin/test_buckling3d_columns.py::test_the_finest_mesh_is_within_half_a_percent_of_engesser[lambda1-L/b=20 clamped-free]",
@@ -773,6 +780,8 @@
   "tests/simcase/test_cad_sweep_runner.py": 118.1,
   "tests/simcase/test_cad_transfer_runner.py": 51.7,
   "tests/simcase/test_electrochemistry2d.py": 4.5,
+  "tests/simcase/test_electrochemistry_start_review.py": 10.5,
+  "tests/simcase/test_electrochemistry_step_halving.py": 21.7,
   "tests/simcase/test_em_tm0_axisymmetric_document.py": 31.0,
   "tests/simcase/test_flow2d_prescribed_flow.py": 10.0,
   "tests/simcase/test_flow3d.py": 27.9,
