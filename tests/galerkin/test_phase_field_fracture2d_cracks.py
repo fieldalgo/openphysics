@@ -13,7 +13,9 @@ import pytest
 
 from phase_field_cases import C_W, g2b_run, griffith_displacement, plate_advance, plate_case
 
-pytestmark = pytest.mark.filterwarnings("error::galerkin.phase_field_fracture2d.PhaseFieldResolutionWarning")
+# the module fixture alone takes about 40 s on one thread, so the file runs with the slow tests (main and manual runs)
+pytestmark = [pytest.mark.slow,
+              pytest.mark.filterwarnings("error::galerkin.phase_field_fracture2d.PhaseFieldResolutionWarning")]
 
 
 @pytest.fixture(scope="module")
