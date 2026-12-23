@@ -150,7 +150,7 @@ mechanics kinds, the loads as given (SI), both damping coefficients, and per fre
 |---|---|
 | `frequencies[j].frequency` | Hz |
 | `frequencies[j].maximum_displacement_amplitude`, `.maximum_displacement_node` | the largest \|u\| = √(Σ\|uᵢ\|²) over the nodes, and that node |
-| `frequencies[j].reaction_force_by_support` | per support `{"unit": "N", "re": [x, y, z], "im": [x, y, z], "time_convention": …}` |
+| `frequencies[j].reaction_force_by_support` | per support, `supports` before `prescribed_displacement`; where two hold the same component of a shared edge, the first named has all of that reaction, and the sum over the supports is the total; `{"unit": "N", "re": [x, y, z], "im": [x, y, z], "time_convention": …}` |
 | `frequencies[j].relative_residual` | the engine's free-equation residual |
 | `maximum_relative_residual` | the largest of them |
 
