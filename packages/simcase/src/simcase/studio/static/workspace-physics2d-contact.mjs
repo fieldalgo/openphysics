@@ -66,7 +66,7 @@ const masterOf=c=>c.master!==undefined?'master':c.rigid_line?'rigid_line':c.rigi
 // the reader's spellings, the first the default
 export const UNITS=Object.freeze({modulus:['GPa','MPa','kPa','Pa'],traction:['Pa','kPa','MPa','GPa'],length:['mm','um','m','cm']});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
-/** "<number> <unit>" of a kind, written as typed; refused in named words. */
+/** "<number> <unit>" of a kind, written as typed (trimmed, its spacing kept); refused in named words. */
 export function quantity(raw,kind,what,{sign='any'}={}){
  const m=QNUM.exec(String(raw??'')),units=UNITS[kind];
  if(!m)fail(`Enter ${what} as a number and a unit such as 1 ${units[0]}.`);
@@ -76,7 +76,7 @@ export function quantity(raw,kind,what,{sign='any'}={}){
  if(!units.includes(u))fail(`${u} is not a unit of ${what} (${units.join(', ')}).`);
  if(sign==='positive'&&!(v>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be above 0.`);
  if(sign==='nonnegative'&&!(v>=0))fail(`${what[0].toUpperCase()+what.slice(1)} must be 0 or above.`);
- return `${m[1]} ${u}`;
+ return String(raw).trim();
 }
 function number(raw,what,{min=-Infinity,max=Infinity,open=false}={}){
  const t=String(raw??'').trim(),v=Number(t);
@@ -155,6 +155,18 @@ export const treeRows=(doc,refusal=null)=>rows(doc).map(([key,label,text])=>[key
 const rowFields=(doc,key)=>(rows(doc).find(r=>r[0]===key)??fail(`No row ${key}.`))[3];
 const holder=(out,f)=>{const {e}=entryOf(out);return f.root?(f.root.length?f.root.reduce((o,k)=>o?.[k],out):out):e;};
 const getAt=(o,path)=>path.reduce((x,k)=>x?.[k],o);
+/** A quantity written as {value, accept} (an accepted warning) reads and writes its value; accept is kept. */
+const accepted=v=>isObject(v)&&'value' in v;
+const valueOf=v=>accepted(v)?v.value:v;
+/** The text a field's form shows for the document's value: a submitted text equal to it leaves the value as it is. */
+function shownText(f,raw){
+ const v=valueOf(raw);
+ if(Array.isArray(f.kind))return String(v??f.kind[0][0]);
+ if(f.kind==='vector'||f.kind==='direction')return pairText(v);
+ if(f.kind==='factors')return (factorValues(v)??[]).join(', ');
+ if(f.kind==='translation')return rowsText(v);
+ return String(v??'');
+}
 function setAt(o,path,v){let x=o;for(const k of path.slice(0,-1)){if(!isObject(x[k]))x[k]={};x=x[k];}if(v===undefined)delete x[path.at(-1)];else x[path.at(-1)]=v;}
 /** A row's fields: {label: raw}; a blank optional field is removed (the kind's default applies). The load path's
  * columns (the load factors and each translation) keep one length, as the kind requires: a change that leaves two
@@ -163,7 +175,8 @@ export function setRow(doc,key,values){
  const out=copy(doc),fields=rowFields(out,key);
  for(const f of fields){
   if(!(f.label in values))continue;
-  const raw=values[f.label],h=holder(out,f),blank=String(raw??'').trim()==='';
+  const raw=values[f.label],h=holder(out,f),blank=String(raw??'').trim()==='',current=getAt(h,f.path);
+  if(String(raw??'')===shownText(f,current))continue;     // unchanged: the document's own value, as it is written
   if(blank&&f.optional){setAt(h,f.path,undefined);continue;}
   const what=`the ${String(f.label).replace(/\s*\(.*\)$/,'').toLowerCase()}`;
   let v;
@@ -171,10 +184,11 @@ export function setRow(doc,key,values){
   else if(f.kind==='number')v=number(raw,what,f);
   else if(f.kind==='vector')v=pair2(raw,f.of,what);
   else if(f.kind==='direction')v=pair2(raw,'number',what);
-  else if(f.kind==='factors')v={values:factorList(raw)};
+  else if(f.kind==='factors'){const list=factorList(raw);   // the document's own form: a list (up to 3) or a tagged array
+   v=Array.isArray(current)&&list.length<=3?list:isObject(current)?{...current,values:list}:{values:list};}
   else if(f.kind==='translation')v=translationRows(raw);
   else v=quantity(raw,f.kind,what,f);
-  setAt(h,f.path,v);
+  setAt(h,f.path,accepted(current)?{...current,value:v}:v);
  }
  const {e}=entryOf(out),p=e.load_path??{};
  const lengths=[...(factorValues(p.load_factor)?[['load_factor',factorValues(p.load_factor).length]]:[]),...Object.entries(p.translation??{}).map(([q,r])=>[`translation of ${q}`,r.length])];
@@ -218,8 +232,8 @@ export function unsettledLines(u){
 export function settingsOf(doc,selection,h){
  const row=rows(doc).find(r=>r[0]===selection);if(!row||!row[3].length)return '';
  const fields=row[3].map(f=>{const v=getAt(holder(doc,f),f.path);
-  if(Array.isArray(f.kind))return h.select(f.label,f.label,f.kind,v??f.kind[0][0]);
-  const text=f.kind==='vector'||f.kind==='direction'?pairText(v):f.kind==='factors'?(factorValues(v)??[]).join(', '):f.kind==='translation'?rowsText(v):v;
+  if(Array.isArray(f.kind))return h.select(f.label,f.label,f.kind,shownText(f,v));
+  const text=shownText(f,v);
   const units=UNITS[f.kind]??(f.kind==='vector'||f.kind==='translation'?UNITS[f.of??'length']:null);
   return h.input(f.label,`${f.label}${units?` (${units.join(', ')})`:''}`,text??'');}).join('');
  return h.form(`data-ct-row="${h.esc(selection)}"`,row[1],fields)+h.refusedAt(selection);
