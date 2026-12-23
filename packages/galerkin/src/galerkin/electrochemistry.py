@@ -748,8 +748,7 @@ class _Assembler:
             ea, ec = np.exp(aa * f * eta), np.exp(-ac * f * eta)
             fa = _orders_product(conc, rx, rx.anodic_orders) * np.ones_like(eta)
             fc = _orders_product(conc, rx, rx.cathodic_orders) * np.ones_like(eta)
-            # fa ea - fc ec, without the cancellation of the two exponentials at a small overpotential
-            i_n = i0 * (fa * np.expm1(aa * f * eta) - fc * np.expm1(-ac * f * eta) + (fa - fc))
+            i_n = i0 * _rate_difference(fa, aa * f * eta, fc, -ac * f * eta)
             di_dphi = -i0 * f * (aa * fa * ea + ac * fc * ec)
             di_dc = {}
             for nm in _Assembler.kinetic_species(rx):
@@ -956,6 +955,17 @@ class _Solver:
 # -- kinetics with reaction orders (exact derivatives, finite at c = 0 for order-1 species) ----------------
 def _equilibrium(rx):
     return 0.0 if rx.equilibrium_potential is None else float(rx.equilibrium_potential)
+
+
+def _rate_difference(forward, a, backward, b):
+    """forward exp(a) - backward exp(b) without avoidable cancellation.
+
+    Where both exponents are at most 1 in size the ones are taken out of the exponentials, which keeps a small
+    overpotential. Beyond that the difference is formed as written: with one factor near 0 and the other exponential
+    tiny, taking the ones out would lose the result."""
+    small = np.maximum(np.abs(a), np.abs(b)) <= 1.0
+    return np.where(small, forward * np.expm1(a) - backward * np.expm1(b) + (forward - backward),
+                    forward * np.exp(a) - backward * np.exp(b))
 
 
 def _orders_product(conc, rx, orders, skip=None):
