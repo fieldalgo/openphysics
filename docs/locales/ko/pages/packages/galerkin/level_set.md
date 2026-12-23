@@ -52,7 +52,7 @@ from galerkin.level_set import advect_level_set, redistance_level_set, solve_two
 | 인수 | 뜻 |
 |---|---|
 | `mesh` | m 단위 galerkin `Mesh`. 교차("union jack") 메시는 거울 대칭을 지킴 |
-| `time` | (S+1,) s, 균일 간격 |
+| `time` | (S+1,) s, 균일 간격([반올림까지](transient_eddy_current.md#시간-격자)) |
 | `advection_velocity` | (`advect_level_set`) 콜백 `(x, y, t) -> (..., 2)` m/s, 걸음 가운데서 읽음 |
 | `initial_level_set`, `level_set` | P2 자유도의 (N+E,) m 또는 콜백 `(x, y) -> m`. 두 상이 다 있어야 하며 부호 있는 거리가 가장 좋음 |
 | `mass_density`, `dynamic_viscosity` | (안쪽, 바깥) 쌍, kg/m^3와 Pa s, 각각 > 0 |

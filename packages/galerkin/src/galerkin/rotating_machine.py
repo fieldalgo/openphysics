@@ -39,14 +39,13 @@ from scipy.sparse.linalg import splu
 from . import _magnetostatics_common as _common
 from . import _magnetostatics_force as _force
 from .core.backend import is_live
-from .core.checks import readonly_copy
+from .core.checks import readonly_copy, uniform_step
 from .mesh import Mesh
 from ._public import ResultSurface, refuse_text
 
 __all__ = ["RotatingMachineResult", "RotatingMachineStaticResult", "solve_rotating_machine",
            "solve_rotating_machine_static"]
 
-_UNIFORM = 1e-12
 _ON_CIRCLE = 1e-9          # relative radius tolerance of the sliding-circle nodes
 _ON_PITCH = 1e-8           # angle tolerance, in pitches
 _SCHEMES = ("bdf2", "backward_euler")
@@ -161,12 +160,9 @@ def _times(time):
     t = np.array(time, dtype=float) if not isinstance(time, (str, bytes)) and not is_live(time) else None
     if t is None or t.ndim != 1 or len(t) < 2 or not np.all(np.isfinite(t)):
         raise ValueError("time must be a finite 1D array of at least two instants (s)")
-    dt = np.diff(t)
-    if np.any(dt <= 0):
+    if np.any(np.diff(t) <= 0):
         raise ValueError("time must be strictly increasing")
-    if np.max(np.abs(dt - dt[0])) > _UNIFORM*dt[0]:
-        raise ValueError("time must be uniformly spaced (to 1e-12 relative)")
-    return t, float(dt[0])
+    return t, uniform_step(t)
 
 
 def _signal(value, name):
@@ -666,7 +662,7 @@ def solve_rotating_machine(rotor_mesh, stator_mesh, *, time, rotor_angle, relati
                            time_integration="bdf2") -> RotatingMachineResult:
     """Transient 2D machine with a turning rotor, in SI; returns a RotatingMachineResult.
 
-    time: (S+1,) instants in s, strictly increasing and uniformly spaced (1e-12 relative), S >= 1.
+    time: (S+1,) instants in s, strictly increasing and uniformly spaced (to rounding), S >= 1.
     rotor_angle: (S+1,) rad or a callback t -> rad, each an integer multiple of the pitch 2 pi / N.
     rotor_mesh, stator_mesh, relative_permeability, length, integration_annulus_radii, permanent_magnet, windings:
         as in solve_rotating_machine_static.
