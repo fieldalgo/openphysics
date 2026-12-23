@@ -307,6 +307,8 @@ def check(doc, study_id, h_mm=None, curve_tolerance_mm=None):
         return dict(refusal=reply)
     if refusal and refusal["code"] != "CAD_MESH_SIZE":
         return dict(refusal=refusal)
+    if "bodies" in study:
+        return dict(refusal=bodies_refusal(study))
     if parts is None:            # the run's own settings: refused where version 14 refuses them
         meshes, settings = None, dict(h_mm=h_mm, curve_tolerance_mm=curve_tolerance_mm)
     else:
@@ -336,6 +338,15 @@ def check(doc, study_id, h_mm=None, curve_tolerance_mm=None):
 
 
 STRUCTURAL_KINDS = ("structural", "thermo_structural")
+
+
+def bodies_refusal(study):
+    """CAD_STUDY_BODIES ``not_built`` (cad_document_v16.md section 18): the readers accept a study's ``bodies``, but
+    the server does not yet solve on the listed bodies only, so it refuses the study rather than solve the whole
+    model as if the key were absent."""
+    return dict(ok=False, code="CAD_STUDY_BODIES", refused=f"Study {study['id']} lists the bodies of its elastic "
+                "solve; solving on some of the bodies is not built yet. Remove the list to solve every body.",
+                params=dict(reason="not_built", study=study["id"]))
 
 
 def check_study(doc, study, h_mm=None, curve_tolerance_mm=None, edge_points=False):
