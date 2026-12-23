@@ -24,6 +24,7 @@ import json
 import shutil
 import subprocess
 import time
+from multiprocessing import connection
 from pathlib import Path
 
 import numpy as np
@@ -357,7 +358,8 @@ def test_t7_cancel_ends_the_process_and_the_next_run_works(client):
     start = time.monotonic()
     answer = client.post(f"/api/tracing/runs/{run_id}/cancel").json()
     assert answer["status"] == "cancelled" and answer["alive"] is False and time.monotonic() - start <= 5.0
-    assert not process.is_alive()
+    # the operating system's word: is_alive() may still say True while the run's own thread collects the process
+    assert connection.wait([process.sentinel], 0) == [process.sentinel]
     assert client.get(f"/api/tracing/runs/{run_id}").json()["status"] == "cancelled"
     assert client.get(f"/api/tracing/runs/{run_id}/record").status_code == 409
     status, record, _seconds = route(client, shipped("tracing_electron_gap"))
