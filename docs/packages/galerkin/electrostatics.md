@@ -126,7 +126,9 @@ values) may be JAX or PyTorch float64 values, as in
 [differentiation contract](differentiation.md). Results and the capacitance matrix
 are then in that library and carry the derivative with respect to those inputs;
 the free-residual, balance and route checks read snapshots of the numbers. A
-live solve factors once, as a NumPy one does, and its derivative pass factors again. A
+live solve factors once, as a NumPy one does, and its derivative pass factors again. The derivative is
+formed from potential differences too: for the plate capacitance it is exact to `1e-8` at a ratio of
+`1e6`, for both orders. A
 complex live permittivity raises `TypeError`: complex permittivity is NumPy only.
 `ElementPermittivity` values are NumPy.
 
