@@ -8,9 +8,11 @@ const test=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
 const EXAMPLES=path.join(__dirname,'../../examples/simcase');
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
+// Named laminates and ply failure have no page yet: the page refuses these three by name instead of dropping keys.
+const REFUSED={'plate_laminate_reserve.json':'laminate','shell_laminate_cylinder.json':'laminate','shell_ply_discount_panel.json':'laminate'};
 const names=fs.readdirSync(EXAMPLES).filter(n=>n.endsWith('.json')).sort();
 
-test('the page of every shipped example takes it',async()=>{
+test('the page of every shipped example takes it, or refuses it by name',async()=>{
  const {documentRoute}=await import(STATIC+'workspace-document-route.mjs');
  const {materialUses,materialLabel,geometryOf}=await import(STATIC+'workspace-multiphysics.mjs');
  const {writeModel3dSession,readModel3dSession}=await import(STATIC+'workspace-model3d-session.mjs');
@@ -27,7 +29,8 @@ test('the page of every shipped example takes it',async()=>{
    const block=geometryOf(doc);
    for(const use of materialUses(doc))assert.ok(use.label,name);
    for(const ref of [block?.background?.material,...(block?.features??[]).map(f=>f.material)])assert.ok(materialLabel(ref),name);
-  }else assert.ok(entries[route](doc),name);
+  }else if(REFUSED[name])assert.throws(()=>entries[route](doc),new RegExp(`does not show named laminates .* uses "${REFUSED[name]}"\\. Run it with simcase`),name);
+  else assert.ok(entries[route](doc),name);
  }
  for(const page of ['model3d','plates-shells','transient-magnetics','physics2d','multiphysics'])assert.ok(count[page]>0,page);
 });
