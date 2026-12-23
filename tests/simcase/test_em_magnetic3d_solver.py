@@ -68,7 +68,7 @@ def test_hx_pcg_gives_the_direct_solves_fields(shape):
         assert np.max(np.abs(getattr(iterated, form) - L)) <= 1e-9*np.max(np.abs(L))
     report = iterated.summary()["solver"]
     assert report["requested"] == report["path"] == "hx-pcg" and report["iterations"] > 0
-    assert report["last_correction"] < 1e-10
+    assert report["last_correction"] <= report["largest_accepted_correction"] == 1e-12      # permeabilities of one size
     assert any(line.startswith("solver hx-pcg: ") for line in iterated.log)
 
 
@@ -133,7 +133,7 @@ def test_a_tight_direct_solve_prints_its_note_before_it_starts(ratio, monkeypatc
         return solve(*args, **kwargs)
     monkeypatch.setattr(em, "solve_magnetostatics", watched)
     result = run(Document.from_dict(document()), verbose=False)
-    assert len(seen) == 1 and seen[0].startswith("note: memory may run out: the direct solve of")
+    assert len(seen) == 1 and seen[0].startswith("note: memory may run out (the estimate can be a third too low): the direct solve of")
     assert 'physics.field.solver to "hx-pcg"' in seen[0] and "galerkin[amg]" in seen[0]
     assert seen[0].strip() in result.log
 
@@ -162,7 +162,7 @@ def test_an_iteration_that_fails_factors_only_when_the_memory_allows(monkeypatch
     memory(monkeypatch, 0.5)
     fallen = run(Document.from_dict(document(solver="hx-pcg")), verbose=False)
     assert fallen.summary()["solver"] == {"requested": "hx-pcg", "path": "direct-fallback", "iterations": None,
-                                          "last_correction": None}
+                                          "last_correction": None, "largest_accepted_correction": None}
     assert "solver hx-pcg: not accepted; solved by the direct factorization instead" in fallen.log
     assert fallen.magnetic_flux_density.tobytes() == solved("solenoid", None).magnetic_flux_density.tobytes()
 
