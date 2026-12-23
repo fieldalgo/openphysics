@@ -720,7 +720,9 @@ class _Assembler:
 
     @staticmethod
     def _kinetic_species(rx):
-        return set(rx.anodic_orders) | set(rx.cathodic_orders)
+        """The species with a reaction order, in sorted order: the order in which their derivative terms enter the
+        Newton matrix sets its round-off, so it must not follow the process's string hashing (a set did)."""
+        return sorted(set(rx.anodic_orders) | set(rx.cathodic_orders))
 
     def kinetics(self, rx, phi, conc, solid=None):
         """i_n, d i_n/d phi (electrolyte; d/d phi_1 is its negative) and d i_n/d c_j at given values."""
@@ -736,7 +738,7 @@ class _Assembler:
             i_n = i0 * (fa * ea - fc * ec)
             di_dphi = -i0 * f * (aa * fa * ea + ac * fc * ec)
             di_dc = {}
-            for nm in set(rx.anodic_orders) | set(rx.cathodic_orders):
+            for nm in _Assembler._kinetic_species(rx):
                 cr = rx.reference_concentration[nm]
                 x = conc[nm] / cr
                 d = np.zeros_like(eta)
@@ -1000,7 +1002,7 @@ def _check_reaction(tag, rx, names, species, mode, porous=False):
         for nm in group:
             if nm not in names:
                 raise ValueError(f"electrodes[{tag!r}] names unknown species {nm!r}")
-    for nm in set(rx.anodic_orders) | set(rx.cathodic_orders):
+    for nm in sorted(set(rx.anodic_orders) | set(rx.cathodic_orders)):
         if nm not in rx.reference_concentration:
             raise ValueError(f"electrodes[{tag!r}]: no reference_concentration for {nm!r}")
     if mode == "nernst-planck":
@@ -1078,7 +1080,7 @@ def _result(asm, solver, u, it, rel, prev=None, dt=None, potential_tags=(), bulk
         e, length, _ = geo.edges(tag)
         psi = np.stack([1 - _G, _G], axis=1)
         phq = phi[e] @ psi.T
-        cq = {nm: c[asm.index[nm]][e] @ psi.T for nm in set(rx.anodic_orders) | set(rx.cathodic_orders)}
+        cq = {nm: c[asm.index[nm]][e] @ psi.T for nm in asm._kinetic_species(rx)}
         i_n, _, _ = asm.kinetics(rx, phq, cq)
         I = float((length[:, None] * _GW[None, :] * i_n).sum())
         current[tag] = I
