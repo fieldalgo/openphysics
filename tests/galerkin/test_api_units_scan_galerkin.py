@@ -1090,6 +1090,25 @@ def _anisotropic(name, **kwargs):
     return make
 
 
+def _moisture(name, **change):
+    def make():
+        import numpy as np
+        from galerkin import moisture3d
+        from galerkin.mesh3d import box_mesh
+        mesh = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
+        common = dict(mesh=mesh, saturated_moisture_concentration=4.0)
+        if name == "solve_hygrothermal_elasticity_3d":
+            held = {(i, k): 0.0 for i in range(8) for k in range(3)}
+            common.update(relative_humidity=np.ones(8), hygroscopic_expansion_coefficient=2e-4,
+                          stress_free_relative_humidity=0.0, temperature=np.full(8, 300.0),
+                          stress_free_temperature=293.0, linear_expansion_coefficient=1e-5, youngs_modulus=1e9,
+                          poisson_ratio=0.3, prescribed_displacement=held)
+        else:
+            common.update(diffusion_coefficient=1e-12, prescribed_relative_humidity={0: 1.0})
+        return getattr(moisture3d, name), dict(common, **change)
+    return make
+
+
 def _laminated_plate():
     from galerkin.laminated_plate import OrthotropicPly, solve_laminated_plate
     from galerkin.mesh import rectangle_mesh
@@ -2329,6 +2348,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # Reissner-Mindlin plate (2026-12-15)
                 "galerkin.mindlin_plate:solve_mindlin_plate": _mindlin_plate,
                 # laminated plate (2026-12-15)
+                "galerkin.moisture3d:solve_steady_moisture_3d": _moisture("solve_steady_moisture_3d"),
+                "galerkin.moisture3d:solve_transient_moisture_3d": _moisture(
+                    "solve_transient_moisture_3d", time=[0.0, 1e3], initial_relative_humidity=0.5),
+                "galerkin.moisture3d:solve_hygrothermal_elasticity_3d": _moisture("solve_hygrothermal_elasticity_3d"),
                 "galerkin.anisotropic_material:isotropic_elasticity_tensor": _anisotropic(
                     "isotropic_elasticity_tensor", youngs_modulus=1e9, poisson_ratio=0.3),
                 "galerkin.anisotropic_material:orthotropic_elasticity_tensor": _anisotropic(
