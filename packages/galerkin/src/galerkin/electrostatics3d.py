@@ -297,7 +297,6 @@ def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, sha
     vertices = mesh.tets
     local = ((increment[vertices[:, 1:]] - increment[vertices[:, :1]])
              + (correction[vertices[:, 1:]] - correction[vertices[:, :1]]))
-    parts = (increment, correction)
     increment = increment + correction
     potential = increment + offsets[labels]
     fixed = np.array(sorted(prescribed), dtype=int)
@@ -325,7 +324,7 @@ def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, sha
     charge = {name: _number(np.sum(reaction[nodes])) for name, (nodes, _) in sets.items()}
     conductor_nodes = {name: readonly_copy(nodes) for name, (nodes, _) in sets.items()}
     return {"potential": potential, "increment": increment, "electric": electric, "displacement": displacement,
-                "energy": _number(energy), "load": load, "reaction": reaction, "residual": residual, "parts": parts,
+                "energy": _number(energy), "load": load, "reaction": reaction, "residual": residual,
                 "conductor_nodes": conductor_nodes, "charge": charge, "total": _number(np.sum(load))}
 
 
@@ -364,10 +363,11 @@ def capacitance_matrix_3d(mesh: Mesh3D, *, relative_permittivity, conductors, gr
     relative_permittivity: as for solve_electrostatics_3d. conductors: ``{name: node ids}`` in matrix
     order; ground: node ids at 0 V (required, nonempty). Column j is the solve with conductor j at 1 V
     and every other conductor and the ground at 0 V; entry (i, j) is the charge on conductor i (the
-    reaction sum). One stiffness and one factor of its free block serve every column. The energy form
-    ``V_i^T K V_j`` is computed as well and must agree with it to 1e-10 of the largest charge entry
-    (ValueError otherwise); the charge matrix is then symmetrised, ``(C + C^T)/2``, and returned. A
-    complex permittivity gives a complex matrix whose loss matrix ``Im C`` is positive semidefinite.
+    reaction sum). One stiffness and one factor of its free block serve every column. The energy
+    ``int E_i . D_j``, summed over the tetrahedra, is computed as well and must agree with it to 1e-10
+    of the largest charge entry (ValueError otherwise); the charge matrix is then symmetrised,
+    ``(C + C^T)/2``, and returned. A complex permittivity gives a complex matrix whose loss matrix
+    ``Im C`` is positive semidefinite.
     shared_factor: an ElectrostaticFactor3D, for example the one a solve_electrostatics_3d call on the same
     conductors filled; the matrix then needs no factorization of its own.
     """
@@ -387,10 +387,10 @@ def capacitance_matrix_3d(mesh: Mesh3D, *, relative_permittivity, conductors, gr
         spec = {name: (nodes, 1.0 if name == excited else 0.0) for name, nodes in conductors.items()}
         results.append(_solve(mesh, eps_r=eps_r, conductors=spec, ground=ground, density=density,
                               reference_potential=None, shared=shared))
-    potentials = np.stack([r["potential"] for r in results], axis=1)
-    K = shared["stiffness"]             # the energy route forms its own K V; it does not read the reactions
-    energy = potentials.T @ np.stack([_flux(K, sum(_edge_differences(K, part) for part in r["parts"]))
-                                      for r in results], axis=1)
+    # The energy route integrates E_i . D_j over the tetrahedra: it reads neither the stiffness nor the reactions.
+    volumes = shared["geometry"][1]
+    energy = np.array([[volumes @ np.einsum("tj,tj->t", a["electric"], b["displacement"]) for b in results]
+                       for a in results])
     charge = np.array([[r["charge"][name] for r in results] for name in names])
     scale = max(np.max(np.abs(charge)), np.finfo(float).tiny)
     if np.max(np.abs(energy - charge)) > common.ROUTE_TOLERANCE * scale:
