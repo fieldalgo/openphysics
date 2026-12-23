@@ -313,6 +313,8 @@ def check(doc, study_id, h_mm=None, curve_tolerance_mm=None):
         meshes, settings = None, dict(h_mm=h_mm, curve_tolerance_mm=curve_tolerance_mm)
     else:
         meshes = cad_parts.meshes_of(parts)
+        if "bodies" in study and len(meshes) > 1:
+            return dict(refusal=bodies_refusal(study))    # cad_document_v16.md section 18 on several meshes: not built
         own = cad_parts.own_part(study)
         primary = next(m for m in meshes if own in m["parts"])
         settings = dict(h_mm=primary["settings"]["h_mm"],
@@ -342,7 +344,7 @@ STRUCTURAL_KINDS = ("structural", "thermo_structural")
 
 #: the study kinds whose solve on listed bodies is built in full (cad_document_v16.md section 18: the solve, the
 #: refusals, the record, the reuse key and the estimate); a study of another kind that lists its bodies is refused
-BODIES_BUILT = frozenset()
+BODIES_BUILT = frozenset(STRUCTURAL_KINDS)
 
 
 def bodies_refusal(study):

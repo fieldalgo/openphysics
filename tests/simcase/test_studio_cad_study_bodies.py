@@ -22,23 +22,20 @@ def listed(kind, every=False):
 
 @pytest.mark.parametrize("kind", ["structural", "thermo_structural"])
 @pytest.mark.parametrize("every", [False, True])
-def test_a_study_that_lists_its_bodies_is_refused_before_meshing(native, monkeypatch, kind, every):
+def test_a_study_that_lists_its_bodies_is_checked_and_not_refused(native, kind, every):
     doc, h = listed(kind, every)
+    rollers = [dict(r, id=f"r{i}") for i, r in enumerate(ROLLERS, start=1)]   # the part held on its own faces
+    doc = dict(doc, conditions=[c for c in doc["conditions"] if c["kind"] != "fixed"] + rollers)
+    assert "refusal" not in cad_study.check(doc, "study99", h)
+
+
+def test_a_study_kind_whose_listed_solve_is_not_built_is_refused_before_meshing(native, monkeypatch):
+    doc, h = listed("structural")
+    monkeypatch.setattr(cad_study, "BODIES_BUILT", frozenset())
     monkeypatch.setattr(cad_mesh, "prepare", lambda *a, **k: pytest.fail("meshing was prepared"))
     refused = cad_study.check(doc, "study99", h)["refusal"]
     assert refused["code"] == "CAD_STUDY_BODIES" and refused["params"] == dict(reason="not_built", study="study99")
     assert "Remove the list to solve every body." in refused["refused"]
-
-
-def test_the_job_route_refuses_it_when_the_run_is_asked_for(native):
-    import test_studio_cad_order2_limits as O
-    from simcase.studio import cad_runs
-    doc, h = listed("structural")
-    class Slots(O.Jobs):
-        def child_running(self):
-            return False
-    started = cad_runs.CadRuns(Slots()).start(doc, "study99", h)
-    assert started["code"] == "CAD_STUDY_BODIES" and started["params"] == dict(reason="not_built", study="study99")
 
 
 @pytest.mark.parametrize("kind", ["structural", "thermo_structural"])
