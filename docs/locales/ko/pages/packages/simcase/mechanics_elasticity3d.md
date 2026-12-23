@@ -109,9 +109,9 @@ three entries; for a normal load on a plane face use gauge_pressure". 한 경계
 풀이 전에 메시에서 거부하며, 모두 `E-CONTRACT`입니다:
 - 메시 삼각형을 함께 쓰는 하중 이름 두 개: "'x1' and 'domain.x1' share mesh faces and both carry a traction or
   gauge pressure; give that face one entry";
-- 세 절점이 모두 그 성분을 붙잡힌 삼각형에 그 성분이 0이 아닌 하중: "…: loads the z component of a face whose
-  z displacement support 'z1' holds". 이름은 그 삼각형을 자기 면으로 가진 지지, 없으면 절점을 가장 많이
-  붙잡은 지지입니다.
+- 그 성분을 붙잡는 지지의 면에 그 성분이 0이 아닌 하중: "…: loads the z component of a face whose
+  z displacement support 'z1' holds". 붙잡힌 두 옆면 사이의 모서리 삼각형은 지지의 면이 아니므로, 사방을 고정한
+  판은 성긴 메시에서도 압력을 받습니다.
 
 ## 실행
 

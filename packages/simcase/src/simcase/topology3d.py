@@ -222,7 +222,7 @@ def solver_inputs(doc, mesh, built, route=None):
     m3.check_size(mesh)
     fixed, by_key, axes = m3.support_inputs(doc, mesh, built)
     m3.check_rigid_motions(doc, mesh, fixed, route)
-    traction, load_mesh = m3._load_inputs(doc, mesh, built, fixed, by_key)
+    traction, load_mesh = m3._load_inputs(doc, mesh, built, axes)
     material = doc.si["materials"][next(m for m in t3._region_materials(doc, mesh).values())]
     body = p.get("body_force_density")
     kwargs = {"youngs_modulus": float(material["youngs_modulus"]), "poisson_ratio": float(material["poisson_ratio"]),

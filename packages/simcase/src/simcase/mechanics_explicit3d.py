@@ -465,6 +465,13 @@ def _with_face_tags(doc, mesh, built, keys):
     """``(mesh with every key a face tag, {key: tag})``: a key that is not a face tag of the mesh is added as a tag of
     a shallow copy (the nodes and tetrahedra are shared), as the static kinds add their load tags."""
     extra, tags = {}, {}
+    faces = {key: thermal3d_natural.face_keys(thermal3d_natural.selection_faces(doc, mesh, built, key)) for key in dict.fromkeys(keys)}
+    names, path = list(faces), _entry(doc)[2]
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            if faces[a] & faces[b]:
+                _refuse(f"{path}: {a!r} and {b!r} share {len(faces[a] & faces[b])} mesh faces and both carry a traction or a contact; the later one "
+                        "would take the faces from the first. Give those faces one name", path)
     for key in keys:
         if key not in tags:
             tags[key] = m3._tag(doc, mesh, built, key, extra)
@@ -488,9 +495,8 @@ def explicit_inputs(doc, mesh, built):
         if not len(thermal3d_natural.selection_faces(doc, mesh, built, key)):
             _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
     m3.refuse_held_loads(path, {("traction", k): thermal3d_natural.selection_faces(doc, mesh, built, k) for k in traction},
-                         {("traction", k): _load_components(v) for k, v in traction.items()}, {**(pd or {}), **(pv or {})}, by_key,
-                         {k: thermal3d_natural.face_keys(thermal3d_natural.selection_faces(doc, mesh, built, k)) for k in by_key},
-                         own_faces=True)
+                         {("traction", k): _load_components(v) for k, v in traction.items()}, axes,
+                         {k: thermal3d_natural.face_keys(thermal3d_natural.selection_faces(doc, mesh, built, k)) for k in axes})
     run_mesh, tags = _with_face_tags(doc, mesh, built, list(traction) + [e["boundary"] for e in contact.values()])
     materials = doc.si["materials"]
     table = t3._region_materials(doc, mesh)

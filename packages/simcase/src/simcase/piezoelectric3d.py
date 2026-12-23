@@ -245,12 +245,12 @@ def validate_piezoelectric3d(doc) -> None:
 
 # ----------------------------------------------------------------------------- solver inputs
 
-def solver_inputs(doc, mesh, built, fixed, by_key):
+def solver_inputs(doc, mesh, built, fixed, axes):
     """``(keyword arguments of solve_piezoelectric_3d, the mesh its tags are on)``: materials per region,
     supports per node, electrodes as node ids per boundary, traction and surface charge by face tag."""
     name, p = next(iter(doc.si["physics"].items()))
     path = f"physics.{name}"
-    traction, load_mesh = m3._load_inputs(doc, mesh, built, fixed, by_key)
+    traction, load_mesh = m3._load_inputs(doc, mesh, built, axes)
     extra, charge = {}, {}
     for key, value in (p.get("surface_charge_density") or {}).items():
         if not len(thermal3d_natural.selection_faces(doc, mesh, built, key)):
@@ -330,9 +330,9 @@ def check_piezoelectric3d(document, mesh) -> None:
     solved."""
     doc, mesh, route, built = m3._accepted(document, mesh, "check_piezoelectric3d", TYPE)
     m3.check_size(mesh, m3._modes_bound())
-    fixed, by_key, _axes = m3.support_inputs(doc, mesh, built)
+    fixed, _by_key, axes = m3.support_inputs(doc, mesh, built)
     m3.check_rigid_motions(doc, mesh, fixed, route)
-    solver_inputs(doc, mesh, built, fixed, by_key)
+    solver_inputs(doc, mesh, built, fixed, axes)
 
 
 def _solve(doc, mesh, route, built, t_mesh, verbose):
@@ -343,7 +343,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     m3.check_size(mesh, m3._modes_bound())          # the coupled system is factored
     fixed, supports, axes = m3.support_inputs(doc, mesh, built)
     m3.check_rigid_motions(doc, mesh, fixed, route)
-    kwargs, load_mesh = solver_inputs(doc, mesh, built, fixed, supports)
+    kwargs, load_mesh = solver_inputs(doc, mesh, built, fixed, axes)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
