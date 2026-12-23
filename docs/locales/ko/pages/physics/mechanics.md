@@ -90,6 +90,8 @@
   주파수 목록에서 무손실 응답, 구동 전극의 어드미턴스·임피던스
 - [3D 구성 요소의 하중 아래 정적 응력(`mechanics.elasticity3d`)](../packages/simcase/mechanics_elasticity3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν, fixed·roller 지지, 견인력, 게이지 압력, 체적력
+- [3D 구성 요소의 볼트, 이음, 링크, 스프링](../packages/simcase/mechanics_connections3d.md):
+  볼트 예하중과 하중을 받을 때의 변화, 이음이 벌어질 곳의 경고, 강체·분배 링크, 스프링, 점 질량
 - [하중 경로를 따른 3D 구성 요소의 J2 소성(`mechanics.plasticity3d`)](../packages/simcase/mechanics_plasticity3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν·항복 응력·선형 경화, 지지와 지정 변위, 부하·제하·반전
 - [3D 구성 요소의 대변형 J2 소성(`mechanics.finite_strain_plasticity3d`)](../packages/simcase/mechanics_finite_plasticity3d.md):

@@ -385,3 +385,6 @@ EXAMPLES.update(tracing_electron_gap=TRACING_ELECTRON_GAP, tracing_proton_cyclot
 from .mechanics_cohesive3d_examples import COHESIVE3D_DOUBLE_CANTILEVER_BEAM, COHESIVE3D_END_LOADED_SPLIT
 EXAMPLES.update(cohesive3d_double_cantilever_beam=COHESIVE3D_DOUBLE_CANTILEVER_BEAM,
                 cohesive3d_end_loaded_split=COHESIVE3D_END_LOADED_SPLIT)
+
+from .mechanics_connections3d_examples import BOLTED_PLATES, MOTOR_BRACKET_MODES
+EXAMPLES.update(bolted_plates=BOLTED_PLATES, motor_bracket_modes=MOTOR_BRACKET_MODES)

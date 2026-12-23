@@ -312,7 +312,8 @@ ROWS: tuple[Row, ...] = (
         ("substructuring3d",), (), "3D", "modal", "linear", G + "substructuring3d.md#validation"),
     Row("structures", "Bolt preload, rigid and distributing links, point springs and masses",
         "볼트 예하중, 강체 연결과 하중 분배, 점 스프링과 점질량",
-        ("structural_connections3d",), (), "3D", "steady, modal", "linear", G + "structural_connections3d.md#validation"),
+        ("structural_connections3d",), (), "3D", "steady, modal", "linear", S + "mechanics_connections3d.md#validation",
+        request="connections"),
     Row("structures", "Random base vibration", "랜덤 기초 진동", ("random_vibration3d",),
         ("mechanics.random_vibration3d",), "3D", "frequency", "linear",
         S + "mechanics_random_vibration3d.md#validation"),
@@ -524,8 +525,12 @@ def public_modules() -> set[str]:
 
 
 def requests() -> set[str]:
-    """The shared keys of a simcase document, by their slot patterns."""
-    return {slot["pattern"] for slot in importlib.import_module("simcase.slots").shared_slots()}
+    """The keys of a simcase document that ask for more: the shared ones by their slot patterns, and those of a physics
+    entry as they stand in it (``connections`` for ``physics.*{type}.connections``)."""
+    slots = importlib.import_module("simcase.slots")
+    entries = {slot["pattern"].split("}.", 1)[-1] for kind in importlib.import_module("simcase.registry").kinds()
+               for slot in kind.slots if slot["pattern"].startswith("physics.*{") and slot["kind"] != "refused"}
+    return {slot["pattern"] for slot in slots.shared_slots()} | entries
 
 
 def studio_cell(row: Row, studio: set[str]) -> str:

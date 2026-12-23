@@ -55,9 +55,19 @@ probe_values = stress3d_runs.probe_values
 studio_words = stress3d_runs.studio_words
 
 
+def refuse_connections(doc: dict, refused) -> None:
+    """The 3D model draws no bolts, links or springs, and its values would leave out what they carry."""
+    for name, entry in (doc.get("physics") or {}).items():
+        for key in ("bolts", "connections"):
+            if isinstance(entry, dict) and entry.get(key):
+                raise refused(400, f"The 3D model does not run a document with {key} yet. Run it with simcase run.",
+                              code="E-CONTRACT", path=f"physics.{name}.{key}")
+
+
 def read(doc: dict, refused) -> None:
     """Read a ``mechanics.elasticity3d`` document as Run does: the engine's reader, Studio's words."""
     stress3d_runs.read(doc, refused)
+    refuse_connections(doc, refused)
 
 
 def check_on_mesh(doc: dict, mesh, refused) -> None:
