@@ -448,14 +448,17 @@ export function addImport(doc,{name,text,solids}){
   next={...next,files:[...next.files,{id:file,name,sha256,bytes,text}]};
  }
  const ids=[],bodies=[],commands=[];
- for(const {item,occurrence,name:label,appearance} of solids){
+ for(const {item,occurrence,name:label,appearance,accept} of solids){
   const made=allocateIds(next,['import','body']);next=made.doc;
   const [id,body]=made.ids;ids.push(id);bodies.push(body);
   // version 16 section 4.1: the display name and colour the reader gives, in a version 16 document only
   const shown=doc.version>=16?importShown({name:label,color:appearance?.color}):{};
   // version 16 section 4.1: a new import reads revolved lines as the surfaces they are
   const surfaces=doc.version>=CAD_SURFACES_VERSION?{surfaces:'analytic'}:{};
-  commands.push({op:'import',id,file,body,item,occurrence:structuredClone(occurrence),...surfaces,...shown});
+  // version 16 section 4.9: a solid the user accepted although it fails the kernel's strict check, after `surfaces`
+  // and before `name`; only in a version 16 document
+  const accepted=accept==='kernel_check'&&doc.version>=16?{accept:'kernel_check'}:{};
+  commands.push({op:'import',id,file,body,item,occurrence:structuredClone(occurrence),...surfaces,...accepted,...shown});
  }
  return {doc:checked(doc,{...next,commands:[...next.commands,...commands]}),file,ids,bodies};
 }
