@@ -181,6 +181,26 @@ def test_heat_through_a_tube_and_its_free_growth():
     assert abs(values["balance_w"]) < 1e-9 * flux * area
 
 
+def test_the_amounts_of_a_curved_run_are_those_of_its_curved_faces():
+    """What a flux on the bore puts in, beside what was asked: the curved faces give it whole, the chords of a straight mesh
+    do not. The heat of the solve itself is the same number."""
+    doc = quarter()
+    find = faces(doc)
+    inner, outer = find("body3", "cylinder", radius=A), find("body3", "cylinder", radius=B)
+    conditions = symmetry(find) + [dict(kind="heat_flux", flux=1e5, faces=inner),
+                                   dict(kind="convection", coefficient=500.0, ambient_kelvin=300.0, faces=outer)]
+    given = {}
+    for shape in ("curved", None):
+        reply = cad_study.run(study(doc, conditions, "thermo_structural", shape), "study99", 4.0, None, jobs=Jobs(), reuse=False)
+        assert reply["ok"], reply
+        entry = reply["amounts"]["conditions"]["bc83"]
+        assert entry["asked"] == pytest.approx(1e5 * math.pi / 2 * A * L * 1e-6, rel=1e-9)
+        solved = -reply["record"]["values"]["heat"]["outward_w"][inner[0]]
+        assert entry["applied"] == pytest.approx(solved, rel=1e-7)
+        given[shape] = abs(entry["applied"] / entry["asked"] - 1)
+    assert given["curved"] < 1e-4 and given[None] > 20 * given["curved"]
+
+
 def built(doc, h, tolerance=None):
     prepared, refusal = cad_mesh.prepare(doc, h, tolerance, edge_points=True)
     assert refusal is None, refusal
