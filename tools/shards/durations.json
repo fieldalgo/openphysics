@@ -1011,6 +1011,7 @@
     "tests/simcase/test_mechanics_finite_plasticity3d.py": 92,
     "tests/simcase/test_mechanics_frame.py": 1.0,
     "tests/simcase/test_mechanics_harmonic3d.py": 5.1,
+    "tests/simcase/test_mechanics_hexahedra3d.py": 9.0,
     "tests/simcase/test_mechanics_hyperelasticity3d.py": 8.3,
     "tests/simcase/test_mechanics_modes3d.py": 24.9,
     "tests/simcase/test_mechanics_modes3d_study.py": 456.5,

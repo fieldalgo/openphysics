@@ -176,6 +176,22 @@ def test_quadratic_displacement_is_exact_on_warped_27_node_cells(poisson_ratio):
     assert np.max(np.abs(result.displacement - exact)) <= 1e-11 * np.max(np.abs(exact))
 
 
+@pytest.mark.parametrize("order", [1, 2])
+@pytest.mark.parametrize("across", [1, 2])
+def test_the_corner_stress_is_exact_in_pure_bending(order, across):
+    """sigma_xx = E z and nothing else, also with one cell across, where the mean of the cell is zero."""
+    young, nu = 200e9, 0.3
+    mesh = by_order(box_hex_mesh(np.linspace(0, 4, 5), np.linspace(0, 1, 3), np.linspace(-0.5, 0.5, across + 1)), order)
+    x, y, z = mesh.nodes.T
+    exact = np.column_stack([x * z, -nu * y * z, -(x * x + nu * (z * z - y * y)) / 2])
+    held = {(int(n), c): exact[n, c] for n in np.unique(mesh.outward_boundary_faces()) for c in range(3)}
+    result = solve_elasticity_hex_3d(mesh, youngs_modulus=young, poisson_ratio=nu, prescribed_displacement=held)
+    want = np.zeros((mesh.num_hexes, 8, 3, 3))
+    want[..., 0, 0] = young * z[mesh.hexes[:, :8]]
+    np.testing.assert_allclose(result.corner_stress, want, rtol=0, atol=1e-10 * young)
+    assert np.abs(result.stress[:, 0, 0]).max() == pytest.approx(young * (0.5 - 0.5 / across), abs=1e-10 * young)
+
+
 def test_quadratic_temperature_is_exact_on_warped_27_node_cells():
     mesh = warped(2)
     form = np.random.default_rng(4).normal(size=(3, 3))
@@ -454,3 +470,27 @@ def test_the_documented_example_runs(page, capsys):
     code = path.read_text(encoding="utf-8").split("```python\n")[1].split("```")[0]
     exec(compile(code, page, "exec"), {})
     assert "displacement components, tip -" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_direct_fallback_off_iterates_alone_and_refuses_what_it_does_not_solve(order, monkeypatch):
+    from galerkin import _spd_solve
+    from galerkin.hexahedra import solve_thermoelasticity_hex_3d
+    monkeypatch.setattr(_spd_solve, "ITERATIVE_ABOVE", 50)
+
+    def model(length, cells):
+        mesh = box_hex_mesh(np.linspace(0, length, cells + 1), np.linspace(0, 1, 4), np.linspace(0, 1, 4))
+        mesh = mesh if order == 1 else QuadraticHexMesh3D.from_mesh(mesh)
+        return mesh, dict(youngs_modulus=1.0, poisson_ratio=0.3, body_force_density=(0.0, 0.0, -1.0),
+                          prescribed_displacement={(int(n), c): 0.0 for n in mesh.boundary["x0"] for c in range(3)})
+
+    mesh, given = model(1.0, 3)
+    want = solve_elasticity_hex_3d(mesh, **given)
+    monkeypatch.setattr("galerkin.hexahedra.factor_operator", None)             # nothing may be factored
+    got = solve_elasticity_hex_3d(mesh, direct_fallback=False, **given)
+    np.testing.assert_allclose(got.displacement, want.displacement, rtol=0, atol=1e-7 * np.abs(want.displacement).max())
+    hot = dict(temperature=np.full(mesh.num_nodes, 310.0), stress_free_temperature=300.0, linear_expansion_coefficient=1e-5)
+    solve_thermoelasticity_hex_3d(mesh, direct_fallback=False, **hot, **given)
+    mesh, given = model(3000.0, 60)
+    with pytest.raises(ValueError, match="direct_fallback is off"):
+        solve_elasticity_hex_3d(mesh, direct_fallback=False, **given)

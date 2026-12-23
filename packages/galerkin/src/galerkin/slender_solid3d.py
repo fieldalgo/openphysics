@@ -20,8 +20,8 @@ from ._public import refuse_text
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["CoarseThinPlateWarning", "LinearTetrahedraLockingWarning", "SlenderSolid3D", "slender_solids",
-           "slender_solids_reported"]
+__all__ = ["CoarseThinPlateWarning", "LinearTetrahedraLockingWarning", "SlenderSolid3D", "cells_across",
+           "slender_solids", "slender_solids_reported"]
 
 #: four-node tetrahedra: fewer elements than this across the thickness are reported
 MIN_ACROSS = 6
@@ -91,6 +91,56 @@ def _groups(labels):
     return np.split(order, np.flatnonzero(np.diff(labels[order])) + 1)
 
 
+def _bodies(nodes, cells, prescribed_displacement):
+    """For each solid (cells joined by shared nodes): the numbers of its cells, its extents along x, y and z, and a function of
+    an axis that gives its reach there, or None when nothing holds it along the axis."""
+    rows = np.repeat(cells[:, 0], cells.shape[1] - 1)
+    graph = coo_matrix((np.ones(len(rows)), (rows, cells[:, 1:].ravel())), shape=(len(nodes), len(nodes)))
+    labels = connected_components(graph, directed=False)[1]
+    held = np.zeros((len(nodes), 3), dtype=bool)
+    keys = np.array(list(prescribed_displacement), dtype=np.int64).reshape(-1, 2)
+    held[keys[:, 0], keys[:, 1]] = True
+    owned = {int(labels[cells[mine[0], 0]]): mine for mine in _groups(labels[cells[:, 0]])}
+    for members in _groups(labels):
+        mine = owned.get(int(labels[members[0]]))
+        if mine is None:                                # a node of no cell
+            continue
+        x = nodes[members]
+
+        def reach(axis, members=members, x=x):
+            holders = members[held[members, axis]]
+            plane = [k for k in range(3) if k != axis]
+            return float(cKDTree(nodes[holders][:, plane]).query(x[:, plane])[0].max()) if len(holders) else None
+        yield mine, np.ptp(x, axis=0), reach
+
+
+def cells_across(mesh, *, prescribed_displacement):
+    """The fewest cells of a ``HexMesh3D`` across the thickness of a solid that reaches at least 2
+    thicknesses from its supports: ``(cells, axis, thickness, reach)``, or None when no solid does (``slender_solids``).
+    A mean over a cell leaves out about one part in ``cells`` of the bending stress at the surface."""
+    from .hexahedra import HexMesh3D
+    if not isinstance(mesh, HexMesh3D):
+        raise TypeError("cells_across takes a galerkin.hexahedra.HexMesh3D")
+    refuse_text("prescribed_displacement", prescribed_displacement)
+    corners = np.asarray(mesh.hexes, dtype=np.int64)
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    extent, volumes = np.ptp(nodes[corners], axis=1), np.asarray(mesh.volumes(), dtype=float)
+    used, local = np.unique(corners, return_inverse=True)
+    number = np.full(len(nodes), -1)
+    number[used] = np.arange(len(used))
+    held = [(number[n], c) for n, c in prescribed_displacement if n < len(nodes) and number[n] >= 0]
+    worst = None
+    for mine, extents, reach in _bodies(nodes[used], local.reshape(-1, 8), held):
+        for axis in range(3):
+            across = extents[axis] / _half_volume_size(extent[mine, axis], volumes[mine])
+            if worst is not None and across >= worst[0]:
+                continue
+            far = reach(axis)
+            if far is not None and far >= MIN_REACH * extents[axis] * (1 - ROUNDING):
+                worst = float(across), axis, float(extents[axis]), far
+    return worst
+
+
 def slender_solids(mesh, *, prescribed_displacement) -> list:
     """The solids of a ``Mesh3D`` or ``QuadraticMesh3D`` (metres) that bend on too few or too long elements, worst first.
 
@@ -113,36 +163,20 @@ def slender_solids(mesh, *, prescribed_displacement) -> list:
     refuse_text("prescribed_displacement", prescribed_displacement)
     nodes = np.asarray(mesh.nodes, dtype=float)
     tets = np.asarray(mesh.tets, dtype=np.int64)
-    rows = np.repeat(tets[:, 0], tets.shape[1] - 1)
-    graph = coo_matrix((np.ones(len(rows)), (rows, tets[:, 1:].ravel())), shape=(len(nodes), len(nodes)))
-    labels = connected_components(graph, directed=False)[1]
-    held = np.zeros((len(nodes), 3), dtype=bool)
-    keys = np.array(list(prescribed_displacement), dtype=np.int64).reshape(-1, 2)
-    held[keys[:, 0], keys[:, 1]] = True
     largest = np.ptp(np.asarray(linear.nodes)[np.asarray(linear.tets)], axis=1).max(axis=1)
-    volumes = np.abs(np.asarray(linear.volumes(), dtype=float))
-    sizes = {int(labels[tets[mine[0], 0]]): _half_volume_size(largest[mine], volumes[mine])
-             for mine in _groups(labels[tets[:, 0]])}
+    volumes = np.asarray(linear.volumes(), dtype=float)
     found = []
-    for members in _groups(labels):
-        size = sizes.get(int(labels[members[0]]))
-        if size is None:                                # a node of no tetrahedron
-            continue
-        x = nodes[members]
-        extents = np.ptp(x, axis=0)
+    for mine, extents, reaches in _bodies(nodes, tets, prescribed_displacement):
+        size = _half_volume_size(largest[mine], volumes[mine])
         worst = None
         for axis in range(3):
             thickness = float(extents[axis])
-            plane = [k for k in range(3) if k != axis]
             if order == 1 and thickness >= MIN_ACROSS * size * (1 - ROUNDING):
                 continue
-            if order == 2 and extents[plane].min() < PLATE_ELEMENTS * size * (1 - ROUNDING):
+            if order == 2 and np.delete(extents, axis).min() < PLATE_ELEMENTS * size * (1 - ROUNDING):
                 continue
-            holders = members[held[members, axis]]
-            if not len(holders):
-                continue
-            reach = float(cKDTree(nodes[holders][:, plane]).query(x[:, plane])[0].max())
-            if reach < MIN_REACH * thickness * (1 - ROUNDING):
+            reach = reaches(axis)
+            if reach is None or reach < MIN_REACH * thickness * (1 - ROUNDING):
                 continue
             if order == 2 and size ** 2 <= MAX_PLATE_RATIO * thickness * reach * (1 + ROUNDING):
                 continue
