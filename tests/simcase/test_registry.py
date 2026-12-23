@@ -47,7 +47,8 @@ BUILTIN = {
     "em.transient_eddy3d": {"em.transient_eddy3d"},
     "porous2d": {"flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"},
     "frame3d": {"mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"},
-    "structural_dynamics3d": {"mechanics.response_spectrum3d", "mechanics.random_vibration3d"},
+    "structural_dynamics3d": {"mechanics.response_spectrum3d", "mechanics.random_vibration3d",
+                              "mechanics.prestressed_modes3d"},
     "thermal.conjugate3d": {"thermal.conjugate3d"},
     "transient_flow": {"flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d"},
     "semiconductor2d": {"semiconductor.steady2d"},
@@ -122,7 +123,7 @@ def test_stage_refusals_keep_their_messages():
         "electrochemistry2d": "{stage} is not a stage of the electrochemistry types; use run(document)",
         "porous2d": "{stage} is not a stage of the porous-media kinds; use run(document)",
         "frame3d": "{stage} is an EM 2D stage; use run(document) for the frame types",
-        "structural_dynamics3d": "{stage} is an EM 2D stage; use run(document) for the base-excitation types",
+        "structural_dynamics3d": "{stage} is an EM 2D stage; use run(document) for structural dynamics documents",
         "homogenization": "{stage} is an EM 2D stage; use run(document) for homogenization documents",
         "topology2d": "{stage} is an EM 2D stage; use run(document) for mechanics.topology2d",
         "thermoelectric3d": "{stage} is not a stage of the thermoelectric types; use run(document)",
@@ -226,7 +227,7 @@ def test_unknown_type_error_lists_every_registered_type():
     # 74 until mechanics.explicit_dynamics3d
     # 75 until species.transport2d
     # 76 until mechanics.phase_field_fracture2d    # 72 until the two moisture types
-    assert len(listed) == 84
+    assert len(listed) == 85
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
