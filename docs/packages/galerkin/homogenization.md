@@ -36,7 +36,8 @@ distance, when the opposite edges do not hold matching nodes within 1e-9 of the 
 Structured meshes (`rectangle_mesh`, `layered_rectangle_mesh`) match as they are. For a
 general mesher, `mirror_quarter_cell(mesh)` reflects a mesh of the lower-left quarter about
 its right and top edges: the result pairs node for node and keeps regions and region names
-(for microstructures symmetric about both mirror lines). meshine itself has no periodic option.
+(for microstructures symmetric about both mirror lines). For other 2D cells,
+[`meshine.generate(periodic=...)`](../meshine/overview.md#paired-sides) gives opposite sides the same nodes.
 
 **Heat.** For a macroscopic gradient G the temperature is G·x + χ with χ periodic and
 ∫ k (G + ∇χ)·∇v = 0 for every periodic v. One solve per unit gradient gives
