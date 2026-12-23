@@ -176,6 +176,7 @@ main.choosing .workspace>.note{display:none}
 .cards button[data-template=physics2d]::before{content:'≋';background:#e6f0f7;color:#2c6f9c}
 .cards button[data-template=frames]::before{content:'⊓';background:#eef1e4;color:#5b6d2a}
 .cards button[data-template=tracing]::before{content:'⤳';background:#edf5e9;color:#3d7a35}
+.cards button[data-template=frames]::before{content:'⊓';background:#eef1e4;color:#5b6d2a}
 .cards strong{display:block;font-size:16px;font-weight:600;margin-bottom:10px}
 /* round 16: the description line also says the runs stay; tighter spacing keeps the card height */
 .cards p{font-size:12px;margin:8px 0}
