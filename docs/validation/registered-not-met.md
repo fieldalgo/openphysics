@@ -888,8 +888,16 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "five caught"
 - **Item** ([Validation of plasticity](../packages/galerkin/explicit_dynamics3d.md#validation-of-plasticity)): P11; Check: cost; Criterion: non-slow tests ≤ 60 s; slow ≤ 15 min, files ≤ 900 s; one step at 1e5 tetrahedra ≤ 1 s; Measured: non-slow 9.8 s; slow **registered, not met**, 1,100 s against 900 s in total; each file within 900 s (411 s, 688 s); one step at 104,544 tetrahedra: met on average (0.71 to 0.84 s; corrected after a review, first reported as 0.58 s); **registered, not met** for the step that carries the step estimate (5.1 s)
   - **Cause:** "The rest is the elastic Hencky tangent of the 9 × 9 bound, evaluated on every element"
-  - **Next action:** "Next: a cheap upper bound for the plastic body, registered before it is used."
+  - **Next action:** "Next: a tighter bound of the material part, which dominates on uniform meshes."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "1,100 s against 900 s in total"
+- **Item** ([Validation of plasticity](../packages/galerkin/explicit_dynamics3d.md#validation-of-plasticity)): - On a uniform mesh the element values lie within that factor of each other, so the bound rules out none: 3.2 s at 105,456 tetrahedra, **registered, not met** against 1.0 s (CB3). On a graded cube (cells about 50 times apart) it evaluates 1,024 of 105,456 elements: 0.31 s.
+  - **Cause:** "On a uniform mesh the element values lie within that factor of each other, so the bound rules out none"
+  - **Next action:** "Next: a tighter bound of the material part, which dominates on uniform meshes."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "3.2 s at 105,456 tetrahedra"
+- **Item** ([Validation of plasticity](../packages/galerkin/explicit_dynamics3d.md#validation-of-plasticity)): - The registered injection, the bound times 0.9, leaves a valid bound (smallest ratio 1.12), so neither CB1 nor CB2 can catch it: **registered, not met** (CB4); a factor below about 0.8 is caught by CB1.
+  - **Cause:** "The registered injection, the bound times 0.9, leaves a valid bound (smallest ratio 1.12), so neither CB1 nor CB2 can catch it"
+  - **Next action:** "a factor below about 0.8 is caught by CB1"
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "the bound times 0.9"
 - **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): D2; Check: Hertz impact of two equal elastic quarter balls, R = 1, approaching at 1e-3 c_0, graded toward the poles at a*/h = 4, 8 and 16; Criterion: finest: t_c within 3 % of 2.868 (m^2/(R* E*^2 V))^(1/5), 4 times the quarter peak within 5 % of 1.283 (E*^2 R* m^3 V^6)^(1/5), both errors decreasing; Measured: **registered, not met**: a*/h = 4: −35.8 % and +40.8 %; 8: −29.6 % and +41.1 %; 16: −18.5 % and +21.0 %; from 8 to 16 both errors decrease, from 4 to 8 the peak's does not; energy ≤ 5.4e-7 of the impact energy, restitution 0.991 to 1.001
   - **Cause:** "the elastic field under the contact is likely under-resolved, which stiffens it"
   - **Next action:** "Next: a mesh fine and uniform up to about 5 a* around the pole, graded beyond."
