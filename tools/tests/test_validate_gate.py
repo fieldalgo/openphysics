@@ -218,6 +218,25 @@ def test_every_linux_check_runs_in_exactly_one_part():
     assert seen == {"checks": 16, "distributions": 1, "studio": 4}
 
 
+def test_the_solidcraft_cache_follows_the_pinned_build():
+    # The checkout with its build is reused only for the same build.py (revision, flags) and toolchain, and
+    # only when the worker itself has to be rebuilt.
+    build = (ROOT / "tools" / "studio_cad" / "build.py").read_text(encoding="utf-8")
+    pin = re.search(r'pin = "\+([\d.]+)"', build).group(1)
+    steps = load()["jobs"]["cad-worker"]["steps"]
+    caches = {step["id"]: step for step in steps if step.get("uses", "").startswith("actions/cache@")}
+    assert set(caches) == {"cache", "solidcraft"}
+    for step in caches.values():
+        assert f"-rust{pin}-" in step["with"]["key"] and "restore-keys" not in step["with"]
+    assert "hashFiles('tools/studio_cad/**')" in caches["cache"]["with"]["key"]
+    assert "hashFiles('tools/studio_cad/build.py')" in caches["solidcraft"]["with"]["key"]
+    rebuild = "steps.cache.outputs.cache-hit != 'true'"
+    assert caches["solidcraft"]["if"] == rebuild
+    for step in steps:
+        if "studio_cad/build" in step.get("run", "") and "Fetch" not in step["name"]:
+            assert step["if"] == rebuild, step["name"]
+
+
 def gate_regains_draft_term(workflow):
     workflow["jobs"][GATE]["if"] = ("${{ always() && (github.event_name != 'pull_request' || "
                                     "!github.event.pull_request.draft) }}")

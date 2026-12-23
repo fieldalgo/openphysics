@@ -47,12 +47,23 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ${{ runner.temp }}/cad-worker
-          key: cad-worker-${{ runner.os }}-rust1.99.1-${{ hashFiles('tools/studio_cad/**') }}
+          key: cad-worker-3-${{ runner.os }}-rust1.99.1-${{ hashFiles('tools/studio_cad/**') }}
+      # The pinned SolidCraft checkout with its cargo target folder. Compiling it took 11.6 of the
+      # 12.0 min of a rebuild (run 51257181418), and it changes only with build.py (its
+      # revision, flags and toolchain), while the worker's own sources change often. The whole checkout is
+      # kept, so its files keep the modification times cargo compares; build.py still refuses a checkout
+      # that is not clean at the pinned revision, and cargo rebuilds whatever it finds out of date.
+      - id: solidcraft
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/solidcraft
+          key: solidcraft-${{ runner.os }}-rust1.99.1-${{ hashFiles('tools/studio_cad/build.py') }}
       - name: Install the Rust toolchain the worker build pins
         if: steps.cache.outputs.cache-hit != 'true'
         run: rustup toolchain install 1.99.1 --profile minimal --component rust-src --no-self-update
       - name: Fetch the pinned SolidCraft commit
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: steps.cache.outputs.cache-hit != 'true' && steps.solidcraft.outputs.cache-hit != 'true'
         run: |
           revision=$(python3 -c "import ast, sys; tree = ast.parse(open(sys.argv[1]).read()); print(next(n.value.value for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == 'REVISION'))" tools/studio_cad/build.py)
           git init --quiet "$RUNNER_TEMP/solidcraft"
@@ -62,6 +73,10 @@ jobs:
       - name: Build the worker
         if: steps.cache.outputs.cache-hit != 'true'
         run: python3 tools/studio_cad/build.py "$RUNNER_TEMP/solidcraft" "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
+      # 2.0 GB, 800 MB in the cache, of the 10 GB all caches of the repository share (2026-12-23).
+      - name: Report the size of the SolidCraft checkout with its build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: du -sh "$RUNNER_TEMP/solidcraft"
       # The worker's Rust unit tests (#[cfg(test)]), built from the same SolidCraft target as the worker:
       # they change only with tools/studio_cad/, as the cache key does, so a cache hit has nothing new to run.
       - name: Run the worker's unit tests

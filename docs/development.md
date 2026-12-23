@@ -1506,7 +1506,8 @@ it is **not** part of the required `tests` check and has no concurrency group,
 so the main validation queue is unchanged. `validate.yml` still builds the worker
 and runs the CAD cases on Ubuntu only. Both workflows also build and run the worker's Rust unit tests
 (`build.py --test`) right after the worker; in `validate.yml` only when the worker is rebuilt, since the
-cache key covers the same sources.
+cache key covers the same sources. A rebuild there reuses the pinned SolidCraft checkout with its build from a second
+cache, keyed by `tools/studio_cad/build.py`, so it compiles only the worker's own sources unless that file changed.
 
 ## Reading results
 
