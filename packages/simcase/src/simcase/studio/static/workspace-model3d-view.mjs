@@ -51,7 +51,7 @@ import {isStress,STRESS_RECORD,addSolidMechanics,removeSolidMechanics,setSupport
 // E1, M1: Structure and Natural frequencies (no heat; physics.solid) and their runs
 import {ELASTIC,ELASTIC_RECORD,solidOf,addStructure,removeSolid,setSolidSupport,removeSolidSupport,setTraction,setGaugePressure,setBodyForce,removeLoad,
  loadLabels,QUANTITIES as STRUCTURE_QUANTITIES,structureSurface,structureCut,structureValueRows,structureProbeText,structureCompareRows,
- STRINGS as SOLID_STRINGS} from './workspace-model3d-structure.mjs';
+ heldComponents,STRINGS as SOLID_STRINGS} from './workspace-model3d-structure.mjs';
 import {MODES_RECORD,addModes,setModeCount,setMassDensity,QUANTITIES as MODES_QUANTITIES,quantityOf as modesQuantityOf,modesSurface,modesCut,
  modeText,frequencyRows,modesValueRows,frequenciesCsv,modeShapeCsv,modesProbeText,modesCompareRows,modeCountOf,MAXIMUM_MODES} from './workspace-model3d-modes.mjs';
 const SW=SOLID_STRINGS.en;
@@ -578,6 +578,8 @@ export function createModel3dView(ctx){
   if(m&&e.supports?.[m[1]]!==undefined){const kind=e.supports[m[1]],axis=rollerAxis(m[1]);
    return `<h3>${esc(labels[m[1]])}</h3><p>On <code>${esc(m[1])}</code>: ${kind==='fixed'?'u = 0 in all directions.':`the normal component${axis?` (u_${axis})`:''} is 0; the face is free to slide.`}</p>`+
     `<div class="m3-actions"><button type="button" data-m3-solid-unsupport="${esc(m[1])}">Delete</button></div>`;}
+  m=/^solid:held:(.+)$/.exec(selection);
+  if(m&&heldComponents(doc)[m[1]]!==undefined)return `<h3>${esc(SW.held)}</h3><p>On <code>${esc(m[1])}</code>: ${esc(heldComponents(doc)[m[1]])} held at 0 (prescribed_displacement of the document). Studio keeps it and does not edit it.</p>`;
   m=/^solid:(traction|gauge_pressure):(.+)$/.exec(selection);
   if(m&&e[m[1]]?.[m[2]]!==undefined){const v=e[m[1]][m[2]];
    return `<h3>${esc(loads[`${m[1]}:${m[2]}`])}</h3><p>On <code>${esc(m[2])}</code>: ${esc(Array.isArray(v)?`(${v.join(', ')})`:v)}${m[1]==='gauge_pressure'?' (positive pushes into the body)':''}.</p>`+
