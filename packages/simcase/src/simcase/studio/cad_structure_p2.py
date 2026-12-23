@@ -13,10 +13,8 @@ import math
 
 import numpy as np
 
-#: section 15.6 and mechanics.thermoelastic3d (Limitations): the engine's displacement unknowns at order 2,
-#: and the largest count it factors; above it the solve iterates alone
+#: section 15.6 and mechanics.thermoelastic3d (Limitations): the engine's displacement unknowns at order 2
 MAXIMUM_UNKNOWNS = 820_000
-MAXIMUM_FACTORED_UNKNOWNS = 76_000
 #: cad_document_v11.md section 10, unchanged at order 2 (section 15.5)
 BALANCE_BOUND = 1e-9
 
@@ -189,10 +187,12 @@ def solve(lifted, el, temperature=None):
         thermal = dict(temperature=temperature, stress_free_temperature=float(el.tref),
                        linear_expansion_coefficient={b: float(s["bodies"][b]["alpha"]) for b in mesh.bodies})
         theta = thermal_strain(lifted, temperature, float(el.tref), alpha)
-    # the rigid-motion check is order 1's, on the vertices
+    # the rigid-motion check is order 1's, on the vertices. Section 15.4: as at order 1, an iteration that is not
+    # accepted falls back to a factorization, but only where the factorization's memory model fits the run's limit;
+    # above it the iteration alone solves
     solution, version = solve_linear_elastic3d_p2(
         lifted.q, mesh.galerkin, el.prescribed, prescribed, youngs_modulus=E, poisson_ratio=dict(el.nu),
-        traction=el.traction, direct_fallback=lifted.unknowns <= MAXIMUM_FACTORED_UNKNOWNS, **thermal)
+        traction=el.traction, direct_fallback=factor_fits(lifted.unknowns), **thermal)
     u = np.asarray(solution.displacement, dtype=float)
     work, force, twork = integrals(lifted, u, shear, lame, theta)
     thermal_force = math.fsum(force) if force is not None else 0.0
@@ -296,17 +296,26 @@ def run(mesh, inputs, el, report, kept):
                 mesh=dict(element_order=2, quadratic_nodes=lifted.quadratic_nodes))
 
 
+def factor_fits(unknowns):
+    """Whether the order 2 solve may fall back to factoring ``unknowns`` (section 15.4): the factorization's
+    memory model (``cad_limits.factor_mb_p2``) within the run's memory limit."""
+    from . import cad_limits
+    return cad_limits.factor_mb_p2(unknowns) <= cad_limits.limit_mb()
+
+
 def unsolved_refusal(exc, unknowns):
-    """CAD_STRUCTURE ``unsolved``: above ``MAXIMUM_FACTORED_UNKNOWNS`` the order 2 solve iterates alone
-    (section 15.4), and an iteration galerkin does not accept leaves the system unsolved; ``params``
-    ``{reason, unknowns, factored_limit, element_order}``. None for another failure."""
+    """CAD_STRUCTURE ``unsolved``: where factoring would not fit the memory limit (``factor_fits``) the order 2
+    solve iterates alone (section 15.4), and an iteration galerkin does not accept leaves the system unsolved;
+    ``params`` ``{reason, unknowns, factor_mb, limit_mb, element_order}``, ``factor_mb`` the model's memory of the
+    factorization that was not started. None for another failure."""
+    from . import cad_limits
     if "direct_fallback is off" not in str(exc):
         return None
+    need, limit = math.ceil(cad_limits.factor_mb_p2(unknowns)), cad_limits.limit_mb()
     return dict(ok=False, code="CAD_STRUCTURE", refused=f"The elastic system of {unknowns:,} second-order unknowns "
-                f"was not solved: above {MAXIMUM_FACTORED_UNKNOWNS:,} unknowns the solver only iterates, and its "
-                "iteration was not accepted. Use a larger mesh size or element order 1.",
-                params=dict(reason="unsolved", unknowns=int(unknowns), factored_limit=MAXIMUM_FACTORED_UNKNOWNS,
-                            element_order=2))
+                f"was not solved: its iteration was not accepted, and factoring it would need about {need:,} MB, over "
+                f"the {limit:,} MB limit. Use a larger mesh size or element order 1.",
+                params=dict(reason="unsolved", unknowns=int(unknowns), factor_mb=need, limit_mb=limit, element_order=2))
 
 
 def _kept_heat(lifted, heat_inputs, kept):
