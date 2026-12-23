@@ -140,6 +140,9 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
     the scaled coordinates, whatever the parameter does; under a large output (300 K) that noise can look like
     a determined column. A parameter whose column norm is at most 3 ε ‖y / σ‖ / h (two runs per difference, and
     the scatter of a norm) is not determined alone; `identifiability.column_noise` holds ε ‖y / σ‖ / h.
+  - **A small weight in an undetermined direction.** A parameter outside such a direction can still move with it.
+    When moving along the direction across the box (as far as every parameter stays within its bounds) shifts the
+    parameter by more than its standard error, it is flagged `not determined` and gets no interval.
   - **A column not seen is checked with larger steps.** Such a column is taken again with the step ×10, ×100, … up
     to 0.1 of the range. If the data then see the parameter, the fit is `not_converged` ("the data see b with a
     step of h′ but not at h; fit again with jacobian.step h′ or other starts"). If they never do and no parameter
@@ -239,8 +242,8 @@ is evaluated in this process and takes no workers.
   fit put θ at the lower bound in 31 % of the draws and gave no interval there; the linearized intervals given
   covered the truth in 88 % of their draws, not 95 %.
 - **A small weight in a direction that is not determined.** A parameter whose weight in such a direction is below
-  1e-3 keeps its interval, conditional on the parameters of the direction ("conditional on b, c"); that interval
-  can be tight and wrong (a review found a = 1.003574 ± 4.2e-6 with the truth 1).
+  1e-3 keeps its interval only while moving along the direction across the box shifts it by less than its standard
+  error; otherwise it is `not determined` (a review found a = 1.003574 ± 4.2e-6 with the truth 1 before that rule).
 - **A nonlinear parameter with a very far bound.** y = exp(−b x) with an upper bound of 1e10 on b gets a coarse step
   and can end far from the truth (b = 0.61 against 2, misfit probability 0, in a review's case). The convergence check
   reports such a search `not_converged` in the test case; a misfit probability below 0.01 also says so.
@@ -280,6 +283,7 @@ gates were registered with their thresholds before the code.
 | F18 | the bar, 20 readings of its largest displacement in mm with 0.2 % noise and no σ, start 150 GPa; and the F1 model with `tolerance` 0.5 | converged, within 0.5 %, truth inside; the early stop `not_converged` | E = 200.07 GPa (+0.04 %), interval [199.91, 200.24], 12 runs (before the fix: E = 150 GPa after 2 runs, `converged`); the early stop: **converged within 0.1 standard error of the full fit, registered, not met** since the polish of amendment 4 finishes the search |
 | F20 | y = 101325 + a x, a ∈ [1, 3], start 1.5, no σ | a = 1 at the bound and converged, or not_converged; never the start | a = 1.0 at the lower bound, converged (before the fix: a = 1.5, converged after 2 runs) |
 | F21 | y = a exp(−b (x + 0.1)) from b = 500; with eight starts; and y = 300 + a x + 0.1 b x (ε 1e-5) | not_converged with "try other starts"; converged with b within 3 SE of 3.03; not_converged naming a larger step | as required: b = 2.997 ± 0.027 from eight starts (before the fix: the start returned `converged`) |
+| F22 | y = (a + 1e-4 b) x + (b − c) x², the direction (b, c) not determined | a has no interval | as required (before the fix: a = 1.00075, interval [1.00034, 1.00115], truth 1, "conditional on b, c") |
 | R1 | 200 random linear fits, offsets 0, 300, 1e6, random bounds, σ or none (seeds 0–19 by default, 20–199 slow) | each at the brute-force constrained optimum (cost within 1e-6) or not_converged | 200 of 200 (before the fix: 30 failed) |
 | F12 | the F1 model with a's upper bound at 10, 1e3, 1e6 and 1e8 | estimates, intervals and flags agree within 1 % | largest deviation 2.5e-9 (estimates and standard errors), 3.7e-10 (interval ends); no flag in any |
 
