@@ -30,6 +30,7 @@
 | 가상 일로 구하는 도체와 강체 유전체의 정전기력: 물체마다의 힘과 절점력; 평면, 축대칭(P1, P2, 곡선 P2), 3D(P1) | `galerkin.electrostatic_force.solve_electrostatic_force`, `solve_electrostatic_force_3d` | [계약과 검증](electrostatic_force.md) | — |
 | 2D 정전 구동: 탄성 전극과 간극 전기장의 연성, 풀인을 지나는 전압–변위 곡선, 고정 전압에서의 안정성과 고유진동수 | `galerkin.electrostatic_actuation.solve_electrostatic_actuation_2d`, `electrostatic_actuation_path_2d`, `solve_electrostatic_actuation_modes_2d` | [계약과 검증](electrostatic_actuation.md) | — |
 | 준정전 해석, 2D(평면, 축대칭)와 3D: 전도와 분극을 함께. 전압 계단 뒤의 전위·계면 전하·나른 전하, 또는 한 주파수의 어드미턴스 행렬과 손실. 금속과 절연체의 전도도 비는 얼마든 됨 | `galerkin.electroquasistatic.solve_transient_electroquasistatic`, `solve_harmonic_electroquasistatic`, `admittance_matrix`; `galerkin.electroquasistatic3d`에 `_3d`를 붙인 같은 함수 | [계약과 검증](electroquasistatic.md) | — |
+| 단단한 구조의 3D 정전 구동, 균일한 초기응력: 풀인을 지나는 전압–변위 곡선, 쓸 수 있는 한계, 고정 전압에서의 고유진동수; 표면 잔물결은 판정하지 않음 | `galerkin.electrostatic_actuation3d.solve_electrostatic_actuation_3d`, `electrostatic_actuation_path_3d`, `solve_electrostatic_actuation_modes_3d` | [계약과 검증](electrostatic_actuation3d.md) | — |
 | 2D 선형 정자기, 평면 `A_z`(깊이 1 m당)와 축대칭 `A_phi`(전체 회전): `B`, `H`, 에너지, 에너지·쇄교 자속 두 경로로 확인한 인덕턴스 행렬; 자속 벽, 자기 벽, 영역별 `mu_r`; Newton으로 푸는 비선형 B-H 곡선과 증분 인덕턴스 | `galerkin.magnetostatics.solve_magnetostatics`, `inductance_matrix`, `incremental_inductance_matrix` | [계약과 검증](magnetostatics.md) | — |
 | Taylor–Hood(P2–P1) 삼각형 위 2D 정상 Stokes 유동, 깊이 1 m당: 속도, 압력, 유량, 벽 전단, 점성 소산; 속도 고정, traction(무응력, 압력 출구), 영역 점도 | `galerkin.stokes.solve_stokes` | [계약과 검증](stokes.md) | — |
 | Taylor–Hood(P2–P1) 사면체 위 3D 정상 Stokes 유동: 속도, 압력, 유량, 벽 전단, 점성 소산; 성분별 속도 고정(slip 벽), traction, 영역 점도 | `galerkin.stokes3d.solve_stokes_3d` | [계약과 검증](stokes3d.md) | — |
@@ -109,6 +110,7 @@
 | 3D 구조 고유진동 | `galerkin.structural_modes3d.solve_structural_modes_3d` | [계약과 외팔보 검증](structural_modes3d.md) | |
 | 3D Craig–Bampton 부분구조법: 부품을 인터페이스와 몇 개의 모드로 줄여 배치하고 잇기, 강체 운동과 힌지 포함 | `galerkin.substructuring3d.reduce_substructure_3d`, `solve_assembled_modes_3d` | [계약, 검증, 한계](substructuring3d.md) | |
 | 정적 하중을 받는 3D 고유진동수 | `galerkin.prestressed_modes3d.solve_prestressed_modes_3d` | [사용법과 검증](prestressed_modes3d.md) | |
+| 정적 하중을 받는 3D 조화 응답 | `galerkin.prestressed_harmonic3d.solve_prestressed_harmonic_3d` | [사용법과 검증](prestressed_harmonic3d.md) | |
 | 회전하는 3D 고체: 모드, 캠벨 선도, 임계 속도(회전 좌표계) | `galerkin.rotating_modes3d.solve_rotating_modes_3d`, `campbell_diagram_3d`, `critical_speeds_3d` | [사용법과 검증](rotating_modes3d.md) | |
 | 3D 고체의 볼트 예하중, 강체 연결(RBE2)과 하중 분배(RBE3), 점 스프링, 점질량 | `galerkin.structural_connections3d.solve_connected_elasticity_3d`, `solve_connected_modes_3d` | [계약, 검증, 한계](structural_connections3d.md) | [볼트 이음](../../../../../../examples/galerkin/bolted_joint_3d.py) |
 | 3D 구조 강제진동 | `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` | [사용법과 검증](structural_harmonic3d.md) | |
@@ -550,3 +552,5 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [2D 정전 구동: 풀인과 검증](electrostatic_actuation.md).
 
 [준정전 해석: 전하 이완, 손실 유전체, 검증](electroquasistatic.md).
+
+[3D 정전 구동: 풀인, 초기응력, 고유진동수와 검증](electrostatic_actuation3d.md).

@@ -170,6 +170,65 @@ def _neo_hookean(h, mu, lam, *, tangent=False):
     return energy, piola, a
 
 
+# The laws are evaluated from the displacement gradient H = F - I. Written with F, as mu (F - F^-T) and ln det F, they
+# subtract numbers of order one: strains lose what lies below 1e-16, and the forces of a small load vanish in it.
+
+
+def _difference_from_identity(deformation_gradient):
+    """H = F - I, exact wherever F is within a factor of two of I."""
+    return np.asarray(deformation_gradient, dtype=float) - _EYE
+
+
+def _volume(h):
+    """(J - 1, J - 1 - tr H) for F = I + H; ValueError unless J > 0."""
+    minors = (h[..., 0, 0] * h[..., 1, 1] - h[..., 0, 1] * h[..., 1, 0]
+              + h[..., 1, 1] * h[..., 2, 2] - h[..., 1, 2] * h[..., 2, 1]
+              + h[..., 2, 2] * h[..., 0, 0] - h[..., 2, 0] * h[..., 0, 2])
+    higher = minors + np.linalg.det(h)
+    change = np.trace(h, axis1=-2, axis2=-1) + higher
+    if not np.all(np.linalg.det(_EYE + h) > 0) or not np.all(change > -1):
+        raise ValueError("the deformation gradient must have a positive determinant")
+    return change, higher
+
+
+def _minus_log1p(x):
+    """x - ln(1 + x) without the cancellation at small x."""
+    small = np.abs(x) < 0.1
+    y = np.where(small, x, 0.0)
+    total = np.zeros_like(y)
+    for n in range(17, 1, -1):
+        total = total * y + (1.0 if n % 2 == 0 else -1.0) / n
+    return np.where(small, y * y * total, x - np.log1p(x))
+
+
+def _expm1_minus(x):
+    """exp(x) - 1 - x without the cancellation at small x."""
+    small = np.abs(x) < 0.5
+    y = np.where(small, x, 0.0)
+    total = np.ones_like(y)
+    for n in range(17, 2, -1):
+        total = 1.0 + total * y / n
+    with np.errstate(over="ignore", invalid="ignore"):
+        return np.where(small, y * y / 2 * total, np.expm1(x) - x)
+
+
+def _neo_hookean(h, mu, lam, *, tangent=False):
+    change, higher = _volume(h)
+    finv = np.linalg.inv(_EYE + h)
+    finv_t = np.swapaxes(finv, -1, -2)
+    log_j = np.log1p(change)
+    # (tr C - 3) / 2 - ln J = H:H / 2 - (minors + det H) + (J - 1 - ln J)
+    energy = (mu * (np.einsum("...ij,...ij->...", h, h) / 2 - higher + _minus_log1p(change)) + lam / 2 * log_j ** 2)
+    # F - F^-T = H + H^T F^-T
+    piola = (mu[..., None, None] * (h + np.swapaxes(h, -1, -2) @ finv_t) + (lam * log_j)[..., None, None] * finv_t)
+    if not tangent:
+        return energy, piola
+    a = (mu[..., None, None, None, None] * np.einsum("ik,JL->iJkL", _EYE, _EYE)
+         + (mu - lam * log_j)[..., None, None, None, None] * np.einsum("...Li,...Jk->...iJkL", finv, finv)
+         + lam[..., None, None, None, None] * np.einsum("...Ji,...Lk->...iJkL", finv, finv))
+    return energy, piola, a
+
+
 def neo_hookean_stress(deformation_gradient, shear_modulus, lame_parameter, *, tangent=False):
     """Energy density W (Pa), first Piola-Kirchhoff stress P (Pa) and optionally dP/dF (Pa).
 

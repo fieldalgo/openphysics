@@ -84,6 +84,7 @@ def test_the_frozen_table_equals_its_generator():
                                           "mechanics.frame_modes3d"],
                               "structural_dynamics3d": ["mechanics.prestressed_modes3d", "mechanics.random_vibration3d",
                                                         "mechanics.response_spectrum3d", "mechanics.rotating_modes3d"],
+                              "prestressed_harmonic3d": ["mechanics.prestressed_harmonic3d"],
                               "thermoelectric3d": ["thermoelectric.steady3d", "thermoelectric.transient3d"],
                               "tracing3d": ["em.charged_particles3d", "em.rays3d", "flow.particles3d"],
                               "mechanics_shell_modes": ["mechanics.plate_buckling2d", "mechanics.plate_modes2d",

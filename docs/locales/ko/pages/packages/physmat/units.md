@@ -122,7 +122,7 @@ suggestion으로 줍니다(fix는 아님). `allow_gain=True`면 받습니다. `[
 
 - `"200 GPa"`, `"200000 MPa"`, `"2e11 Pa"`는 비트까지 같은 double이 됩니다.
   `"25 degC"`는 298.15에 가장 가까운 double입니다.
-- 계수는 정확합니다: `in` = 0.0254 m, `mil` = 25.4 µm,
+- 계수는 정확합니다(응력 확대 계수 단위 셋의 제곱근만 예외, 아래 참고): `in` = 0.0254 m, `mil` = 25.4 µm,
   `psi` = 44482216152605/6451600000 Pa, `atm` = 101325 Pa, `eV` = 1.602176634e-19 J.
   `deg`는 40자리로 한 번 반올림한 π로 만든 π/180이므로 `"180 deg"`는 `math.pi`입니다.
   `dB/(180 deg)`는 정확히 `dB/(90 deg)`의 절반입니다.
@@ -179,6 +179,11 @@ suggestion으로 줍니다(fix는 아님). `allow_gain=True`면 받습니다. `[
 괄호로 묶고, 지수는 `^n`으로 씁니다: `W/(m K)`, `J/(kg K)`, `kg/m^3`, `S/m`, `1/K`,
 `Ohm m`, `dB/m`. 출력에만 쓰는 두 단위는 지수가 반정수이며 괄호 안에 씁니다: `1/m^(1/2)`,
 `1/m^(3/2)`(`m^(-1/2)`, `m^(-3/2)`로도 읽음). 어느 입력 메뉴에도 없습니다.
+응력 확대 계수의 네 입력 이름(`stress_intensity_factor`, `reference_stress_intensity_range`,
+`threshold_stress_intensity_range`, `fracture_toughness`)도 반정수 지수를 받습니다: `MPa m^(1/2)`,
+`N/mm^(3/2)`, `psi in^(1/2)`, `ksi in^(1/2)`. 뒤의 셋은 제곱근이 무리수라 π처럼 40자리까지
+둡니다. 다른 물리량은 이런 단위를 가질 수 없습니다. 반정수 지수는 이 꼴로만 읽습니다.
+`MPa sqrt(m)`, `MPa m^0.5`, `MPa√m`은 `^(1/2)`로 고쳐 쓴 수정안과 함께 거부합니다.
 
 **알려진 거부 목록.** 같은 생성기가 알아보지만 거부하는 철자를 코드와 읽는 법과 함께 씁니다.
 
@@ -268,8 +273,8 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 전기화학 문서의 `W-NEGATIVE-CONCENTRATION`, 골조 문서의 `I-NODE-ON-MEMBER`,
 `mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`, 이 형식과 3D 구조 종류의 `W-P1-LOCKING`, `mechanics.thermoelastic3d`와 `mechanics.buckling3d`의 `W-P2-THIN-PLATE`, 육면체 격자의 `W-MESH-ASPECT`와 `W-CELL-MEAN-STRESS`,
 `mechanics.response_spectrum3d`와 `mechanics.random_vibration3d`의 `W-MODES-INCOMPLETE`,
-`results.fatigue`의 `W-FATIGUE-UNBOUNDED`, `mechanics.prestressed_modes3d`와 `mechanics.rotating_modes3d`의 `W-PRESTRESS-SUPPORT-RELEASED`와
-`W-PRESTRESS-UNSTABLE`(앞의 것은 `mechanics.shell_buckling3d`도), `mechanics.shell_buckling3d`의 `W-LOAD-ON-SUPPORT`, `mechanics.rotating_modes3d`의 `W-LARGE-STATIC-DEFORMATION`, `simcase validate`의 `W-MESHER-MISSING`, 유동 문서의 `W-LAMINAR-LIMIT`과 `W-PRESCRIBED-FLOW`, 직교이방성 3D 고체의 `I-DEFAULT-AXES`, 수분 문서의 `W-STEP-UNBOUNDED`,
+`results.fatigue`의 `W-FATIGUE-UNBOUNDED`, `mechanics.prestressed_modes3d`, `mechanics.prestressed_harmonic3d`, `mechanics.rotating_modes3d`의 `W-PRESTRESS-SUPPORT-RELEASED`와
+`W-PRESTRESS-UNSTABLE`(앞의 것은 `mechanics.shell_buckling3d`도), `mechanics.shell_buckling3d`의 `W-LOAD-ON-SUPPORT`, `mechanics.rotating_modes3d`의 `W-LARGE-STATIC-DEFORMATION`, `simcase validate`의 `W-MESHER-MISSING`, 유동 문서의 `W-LAMINAR-LIMIT`, `W-PRESCRIBED-FLOW`, `W-PRESSURE-UNCERTAIN`, 직교이방성 3D 고체의 `I-DEFAULT-AXES`, 수분 문서의 `W-STEP-UNBOUNDED`,
 위상 최적화 문서의 `W-FILTER-RADIUS`와 `W-ITERATION-LIMIT`,
 `em.electrostatic_actuation2d`의 `W-ACTUATION-EARLY-INSTABILITY`·`W-ACTUATION-CORNERS`·`W-ACTUATION-MESH-MODES`·`W-ACTUATION-ABOVE-LIMIT`·`W-ACTUATION-NEAR-LIMIT`, 추적 문서의 `W-TRACE-LIMITED`, 와전류 문서와 그 철손의 `W-SKIN-DEPTH`·`W-PERIODIC-STATE`·`W-WAVEFORM-SAMPLING`입니다. 이 모듈은 그중 16개를
 냅니다(`E-VALUE-FORM`과 `E-GAIN`은 `convert_array`와 `convert_complex`에서).
@@ -386,10 +391,10 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 | `ultimate_tensile_strength`(Goodman·Gerber 보정의 S_u > 0) | Pa | `Pa kPa MPa GPa psi ksi` |
 | `particle_charge` (부호 포함), `particle_mass`, `particle_diameter`, `particle_density` ([입자 추적](../galerkin/particle_tracing.md)의 입자. 뒤의 셋은 > 0) | C, kg, m, kg/m^3 | `C`, `kg`, `pm nm Angstrom um mm cm m km in mil`, `kg/m^3 g/cm^3` |
 | `ray_direction` (길이는 자유인 벡터), `step_length`, `path_length` (+ `maximum_`), `optical_path_length` ([광선 추적](../galerkin/ray_tracing.md). 마지막은 출력) | 1, m | `1`, `pm nm Angstrom um mm cm m km in mil`, `m` |
-| `stress_intensity_factor`, `reference_stress_intensity_range`, `threshold_stress_intensity_range`, `fracture_toughness`([균열 진전](../galerkin/crack_growth.md), 0보다 큼) | N/m^(3/2) | `N/m^(3/2)` |
+| `stress_intensity_factor`, `reference_stress_intensity_range`, `threshold_stress_intensity_range`, `fracture_toughness`([균열 진전](../galerkin/crack_growth.md), 0보다 큼) | N/m^(3/2) | `N/m^(3/2) MPa m^(1/2) N/mm^(3/2) psi in^(1/2) ksi in^(1/2)` |
 | `crack_length`, `reference_growth_rate`(한 주기의 진전, 0보다 큼) | m | `pm nm Angstrom um mm cm m km in mil` |
 | `front_averaging_length`([3D 균열 앞면](../galerkin/fracture3d.md)의 창 반폭; ≥ 0) | m | `pm nm Angstrom um mm cm m km in mil` |
-| `paris_exponent`(0보다 큼), `walker_exponent`((0, 1]), `load_repeats`(0 이상), `load_factor`(하중의 배수) | 1 | `1` |
+| `paris_exponent`(0보다 큼), `walker_exponent`((0, 1]), `load_repeats`(0 이상), `load_factor`(하중의 배수), `surface_growth_ratio`([표면 균열](../simcase/crack_life.md#표면-균열), 0보다 큼) | 1 | `1` |
 | `turn_count`(다발 코일의 감은 수, 0보다 큰 개수) | 1 | 맨 정수 |
 | `outside_distance_limit`([필드 전달](../galerkin/coupling.md#사면체-메시-사이-전달)에서 점이 자기 바디의 원본 메시 밖에 놓일 수 있는 거리, 0 이상) | m | `pm nm Angstrom um mm cm m km in mil` |
 | `volumetric_latent_heat`([상변화](../galerkin/phase_change.md)의 단위 부피당 융해 잠열 ρL, 0 이상) | J/m^3 | `J/m^3 MJ/m^3` |

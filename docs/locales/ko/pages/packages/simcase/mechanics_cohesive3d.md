@@ -64,6 +64,8 @@ result.arrays()["delaminated_length_increase"]     # (S, 4) m, 가운데 면에�
 
 ## 검증
 
+[공개된 문제를 문서로 풀기](verification_documents.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
+
 구현 전(2026-12-23)에 등록했습니다. 시험은 `tests/simcase/test_mechanics_cohesive3d.py`에 있고, 1.5 mm의 D1과 D3은 느린 시험인 `test_mechanics_cohesive3d_propagation.py`에 있습니다. 전파 실행 D1–D4는 엔진 문서의 재료와 팔(E = 70 GPa, ν = 0.3, H = 2 mm, 폭 20 mm의 절반, G_Ic = 300 N/m, G_IIc = 600 N/m, N = 30 MPa, S = 42.4 MPa, K = 1e16 Pa/m)로 된 45 mm 보입니다. 1 mm의 D1, D4, 위쪽 팔에만 하중을 건 D2의 두 실행은 시험 모음 밖에서 한 번 돌렸습니다. 기준은 scikit-fem으로 푼 3D 선형 탄성 파괴역학이고, 에너지 해방률이 앞면을 따라 고르게 될 때까지 균열 앞면을 옮겼습니다. D1과 D4의 문턱은 규칙 메시에서 엔진이 낸 결과를 알고 정했습니다. Linux, Python 3.12에서 쟀습니다.
 
 | 검사 | 경우 | 문턱 | 측정값 |

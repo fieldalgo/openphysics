@@ -250,6 +250,27 @@ def _electrostatic_actuation_modes():
     return solve_electrostatic_actuation_modes_2d, dict(_actuation_inputs(), mass_density=1e3, electric_potential=1.0, mode_count=1)
 
 
+def _actuation3d_inputs():
+    from electrostatic_actuation3d_cases import column
+    mesh, conditions = column(1e-3, 1e-6, 2e-4)
+    return dict(mesh=mesh, youngs_modulus=1e11, poisson_ratio=0.3, relative_permittivity=1.0, electric_potential=1.0, **conditions)
+
+
+def _electrostatic_actuation_3d():
+    from galerkin.electrostatic_actuation3d import solve_electrostatic_actuation_3d
+    return solve_electrostatic_actuation_3d, _actuation3d_inputs()
+
+
+def _electrostatic_actuation_path_3d():
+    from galerkin.electrostatic_actuation3d import electrostatic_actuation_path_3d
+    return electrostatic_actuation_path_3d, _actuation3d_inputs()
+
+
+def _electrostatic_actuation_modes_3d():
+    from galerkin.electrostatic_actuation3d import solve_electrostatic_actuation_modes_3d
+    return solve_electrostatic_actuation_modes_3d, dict(_actuation3d_inputs(), mass_density=1e3, mode_count=1)
+
+
 def _capacitance_matrix_3d_open():
     from galerkin.electrostatics3d_open import capacitance_matrix_3d_open
     mesh, inner = _open_shell_inputs()
@@ -648,6 +669,16 @@ def _prestressed_modes_3d():
         kwargs, prestress_displacement=kwargs["prescribed_displacement"], traction={"x1": (1., 0., 0.)},
         body_force_density=(1., 0., 0.), temperature=[301.] * kwargs["mesh"].num_nodes, stress_free_temperature=300.,
         linear_expansion_coefficient=1e-6)
+
+def _prestressed_harmonic_3d():
+    from galerkin.prestressed_harmonic3d import solve_prestressed_harmonic_3d
+    _, kwargs = _structural_modes_3d()
+    del kwargs["mode_count"]
+    return solve_prestressed_harmonic_3d, dict(
+        kwargs, prestress_displacement=kwargs["prescribed_displacement"], frequency=[1.], traction={"x1": (1., 0., 0.)},
+        body_force_density=(1., 0., 0.), mass_proportional_damping_coefficient=1.,
+        stiffness_proportional_damping_coefficient=1.)
+
 
 def _rotating_modes_3d():
     from galerkin.rotating_modes3d import solve_rotating_modes_3d
@@ -2520,6 +2551,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.electrostatic_actuation:solve_electrostatic_actuation_2d": _electrostatic_actuation,
                 "galerkin.electrostatic_actuation:electrostatic_actuation_path_2d": _electrostatic_actuation_path,
                 "galerkin.electrostatic_actuation:solve_electrostatic_actuation_modes_2d": _electrostatic_actuation_modes,
+                "galerkin.electrostatic_actuation3d:solve_electrostatic_actuation_3d": _electrostatic_actuation_3d,
+                "galerkin.electrostatic_actuation3d:electrostatic_actuation_path_3d": _electrostatic_actuation_path_3d,
+                "galerkin.electrostatic_actuation3d:solve_electrostatic_actuation_modes_3d": _electrostatic_actuation_modes_3d,
                 "galerkin.electrostatics3d_open:capacitance_matrix_3d_open": _capacitance_matrix_3d_open,
                 "galerkin.joule_heating:solve_steady_joule_heat": _steady_joule_heat,
                 "galerkin.temperature_joule_heating:solve_temperature_joule_heat": _temperature_joule_heat,
@@ -2567,6 +2601,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.elasticity3d:solve_elasticity_3d": _elasticity_3d,
                 "galerkin.buckling3d:solve_linear_buckling_3d": _linear_buckling_3d,
                 "galerkin.prestressed_modes3d:solve_prestressed_modes_3d": _prestressed_modes_3d,
+                "galerkin.prestressed_harmonic3d:solve_prestressed_harmonic_3d": _prestressed_harmonic_3d,
                 "galerkin.rotating_modes3d:solve_rotating_modes_3d": _rotating_modes_3d,
                 "galerkin.rotating_modes3d:campbell_diagram_3d": _campbell_diagram_3d,
                 "galerkin.rotating_modes3d:critical_speeds_3d": _critical_speeds_3d,

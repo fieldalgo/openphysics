@@ -14,6 +14,7 @@
 - [구속된 고체의 고유진동수와 모드 형상](../packages/galerkin/structural_modes3d.md)
 - [축소한 부품을 이은 조립체의 고유진동(Craig–Bampton)](../packages/galerkin/substructuring3d.md)
 - [정적 하중을 받는 고체의 고유진동수](../packages/galerkin/prestressed_modes3d.md)
+- [정적 하중을 받는 고체의 조화 응답](../packages/galerkin/prestressed_harmonic3d.md)
 - [회전하는 고체의 모드, 캠벨 선도, 임계 속도](../packages/galerkin/rotating_modes3d.md)
 - [볼트 예하중, 강체 연결과 하중 분배, 점 스프링](../packages/galerkin/structural_connections3d.md)
 - [조화 하중에 대한 변위·응력의 크기와 위상](../packages/galerkin/structural_harmonic3d.md)
@@ -45,6 +46,8 @@
   밑면이 흔들리는 `3d` 구성 요소 하나, 단측 가속도 밀도, 이름을 준 절점의 응답 밀도
 - [정적 하중을 받는 3D 구성 요소의 고유진동수(`mechanics.prestressed_modes3d`)](../packages/simcase/mechanics_prestressed_modes3d.md):
   견인력, 압력, 체적력이나 열응력, 4절점·10절점 사면체
+- [정적 하중을 받는 3D 구성 요소의 조화 응답(`mechanics.prestressed_harmonic3d`)](../packages/simcase/mechanics_prestressed_harmonic3d.md):
+  응력을 주는 변하지 않는 하중과 물체를 흔드는 조화 하중, Rayleigh 감쇠
 - [도는 3D 구성 요소의 진동(`mechanics.rotating_modes3d`)](../packages/simcase/mechanics_rotating_modes3d.md):
   캠벨 선도, 두 좌표계의 선회, 안정성, 임계 회전수
 - [지지된 3D 구성 요소의 선형 좌굴(`mechanics.buckling3d`)](../packages/simcase/mechanics_buckling3d.md):
@@ -59,6 +62,8 @@
   `3d` 구성 요소 하나의 두 층 사이 같은 법칙, 영역으로 그리는 균열, 폭을 나눈 띠의 앞면
 - [상자 안 균열의 응력 확대 계수(`mechanics.crack3d`)](../packages/simcase/mechanics_crack3d.md):
   상자 안의 표면, 묻힌, 폭 전체 균열. 메시는 실행이 만듭니다
+- [상자 안 균열의 피로 수명(`results.crack_growth`)](../packages/simcase/crack_life.md):
+  폭 전체, 원형, 표면 균열의 여러 크기에서 푼 K에 Paris 법칙을 적분
 - [주기 단위 셀의 유효 물성(`mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d`)](../packages/simcase/homogenization.md):
   재료 영역의 `2d`·`3d` 셀 하나의 유효 강성 또는 열전도도, 전체 셀 또는 거울 복사한 1/4·1/8 셀
 - [지지된 3D 구성 요소의 조화 응답(`mechanics.harmonic3d`)](../packages/simcase/mechanics_harmonic3d.md):
@@ -118,6 +123,7 @@
 - [Spalart–Allmaras 모델의 2D RANS](../packages/galerkin/rans.md)(실험적: 난류 평판은 수렴하지만 c_f가 아직 등록한 2 % 안으로 격자 수렴하지 않음)
 - [정상 2D 유체–구조 연성](../packages/galerkin/fsi.md)(층류 속 St. Venant–Kirchhoff 고체; 정상만)
 - [2D 정전 구동과 풀인](../packages/galerkin/electrostatic_actuation.md)
+- [초기응력이 있는 3D 정전 구동, 풀인, 고유진동수](../packages/galerkin/electrostatic_actuation3d.md)
 - [3D 정상 Stokes 유동](../packages/galerkin/stokes3d.md); 문서로는 [3D 유동 문서(`flow.stokes3d`)](../packages/simcase/flow3d.md)
 - [3D 정상 Navier–Stokes 유동](../packages/galerkin/navier_stokes3d.md); 문서로는 [`flow.navier_stokes3d`](../packages/simcase/flow3d.md#navierstokesflownavier_stokes3d)
 - [3D 과도 Navier–Stokes 유동](../packages/galerkin/transient_navier_stokes3d.md)

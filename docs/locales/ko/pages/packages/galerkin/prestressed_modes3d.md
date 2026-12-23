@@ -45,6 +45,9 @@ for pull in (0.0, 100e6):
 분해를 한 번 더 하며(성분 69,333개인 가는 봉에서 28.7초 가운데 4.1초), 정적 지지가 진동의 지지를 모두 잡으면 하지
 않습니다.
 
+`static_displacement`(절점, 3, m)와 `static_stress`(사면체, 3, 3, Pa)는 σ₀을 주는 정적 해입니다. 10절점
+사면체의 응력은 요소의 부피 평균이고, K_σ는 요소 안의 값을 씁니다. 하중이 없으면 둘 다 0입니다.
+
 ## 방법
 
 문제는 (K + K_σ(σ₀)) φ = ω² M φ입니다. 정적 응력 σ₀과 K_σ = ∫ ∇Nᵀ σ₀ ∇N dV는
@@ -93,4 +96,4 @@ b = 10 mm입니다. 기준은 축력을 받는 핀 지지 Timoshenko 보의 닫�
 - 3D 고체에서 한 점 지지는 무른 스프링이라 위에서처럼 자기 모드를 더합니다.
 - 사면체만 받습니다.
 
-[선형 좌굴](buckling3d.md) · [구조 모드](structural_modes3d.md) · [simcase 문서로 풀기](../simcase/mechanics_prestressed_modes3d.md)
+[정적 하중을 받는 조화 응답](prestressed_harmonic3d.md) · [선형 좌굴](buckling3d.md) · [구조 모드](structural_modes3d.md) · [simcase 문서로 풀기](../simcase/mechanics_prestressed_modes3d.md)

@@ -304,6 +304,8 @@ def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, sha
             raise ValueError("electrostatic solve failed component charge balance")
     electric = -np.einsum("ti,tij->tj", local, gradients[:, 1:])
     displacement = (epsilon_0 * eps_r)[:, None] * electric
+    common.check_charges(sets, residual, load, *common.element_flux(
+        n, vertices, volumes[:, None], gradients[:, None], displacement[:, None]))
     energy = 0.5 * (increment @ (residual + load))
     if not all(np.all(np.isfinite(v)) for v in (electric, displacement, energy)):
         raise ValueError("electrostatic fields or energy exceed floating-point range")

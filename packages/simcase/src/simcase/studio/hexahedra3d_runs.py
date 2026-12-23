@@ -26,19 +26,19 @@ import types
 import numpy as np
 
 import simcase
-from simcase import Document, GeometryError, mesh3d_hexahedra as grid3
+from simcase import Document, DocumentError, GeometryError
 
 from . import elasticity3d_runs, modes3d_runs, stress3d_runs
 
 STRUCTURE_RECORD = "mechanics-elasticity3d-hexahedra-run-v1"
 MODES_RECORD = "mechanics-modes3d-hexahedra-run-v1"
 KINDS = (elasticity3d_runs.PHYSICS, modes3d_runs.PHYSICS)
-ROUTE = grid3.ROUTE
 #: a rough speed of the grid and its drawing, for the expected time (s per cell, beside a start of 1 s)
 SECONDS_PER_CELL = 1e-4
 _PAIRS = stress3d_runs._PAIRS
-#: the six tetrahedra of a box of eight corners, as ``simcase``'s checks cut it
-_CUT = grid3.Tetrahedra.CUT
+#: the six tetrahedra a box of eight corners is drawn as, all around its diagonal 0-6: equal cuts of equal boxes match on
+#: the face between them
+_CUT = np.array([(0, 1, 2, 6), (0, 2, 3, 6), (0, 3, 7, 6), (0, 7, 4, 6), (0, 4, 5, 6), (0, 5, 1, 6)])
 _CORNERS = np.array([(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)])
 _TET_FACES = np.array([(1, 2, 3), (0, 3, 2), (0, 1, 3), (0, 2, 1)])
 
@@ -47,7 +47,9 @@ def wanted(doc) -> bool:
     """Whether a document of one of ``KINDS`` asks for hexahedra."""
     physics = doc.get("physics") if isinstance(doc, dict) else None
     types_ = [p.get("type") for p in physics.values() if isinstance(p, dict)] if isinstance(physics, dict) else []
-    return grid3.wanted(doc) and len(types_) == 1 and types_[0] in KINDS
+    mesh_ = doc.get("mesh") if isinstance(doc, dict) else None
+    hexahedra = isinstance(mesh_, dict) and mesh_.get("element_type") == "hexahedron"
+    return hexahedra and len(types_) == 1 and types_[0] in KINDS
 
 
 def order_of(doc):
@@ -59,7 +61,6 @@ def order_of(doc):
 
 def _read(doc) -> Document:
     """The document as the engine reads it; a refusal as ``GeometryError``, which the mesh routes answer."""
-    from simcase import DocumentError
     try:
         out = Document.from_dict(copy.deepcopy(doc))
         out.validate()
@@ -71,32 +72,27 @@ def _read(doc) -> Document:
                             code=getattr(first, "code", None)) from exc
 
 
+def _estimate(read):
+    """``simcase.estimate_hexahedra3d``; a refusal as ``GeometryError``."""
+    try:
+        return simcase.estimate_hexahedra3d(read)
+    except DocumentError as exc:
+        raise GeometryError(getattr(exc, "message", None) or str(exc), path=exc.path, code=exc.code) from exc
+
+
 def estimate(doc: dict, component: str | None = None) -> dict:
     """``mesh3d_jobs.estimate`` of a hexahedral document: the exact count, or the engine's refusal (a shape the grid cannot
     follow, too many cells, too many unknowns) before anything is built."""
-    from simcase import DocumentError
-    from simcase.mechanics_hexahedra3d import _size
     read = _read(doc)
     name = read.component.name
     if component is not None and component != name:
         raise GeometryError(f"no component {component!r}")
-    order = int(order_of(read.si))
-    try:
-        blocks = grid3.Blocks(read)
-        blocks.check()
-        nodes = blocks.node_count(order)
-        _size(nodes, order, next(iter(read.si["physics"].values()))["type"] == modes3d_runs.PHYSICS)
-    except DocumentError as exc:
-        raise GeometryError(getattr(exc, "message", None) or str(exc), path=exc.path, code=exc.code) from exc
-    found = next(d for d in read.diagnostics if d.code == "I-MESH-ESTIMATE")
-    limit = (doc.get("mesh") or {}).get("element_count_limit")
-    from simcase.geometry_engine3d import DEFAULT_ELEMENT_COUNT_LIMIT
-    cells = blocks.count()
-    return {"code": found.code, "message": found.message, "component": name, "hexahedra": cells,
-            "nodes_per_cell": grid3.NODES[order], "nodes": nodes,
-            "limit": int(limit if limit is not None else DEFAULT_ELEMENT_COUNT_LIMIT),
-            "seconds": 1.0 + SECONDS_PER_CELL * cells, "route": ROUTE, "count": "exact",
-            "notes": [d.message for d in read.diagnostics if d.code == "W-MESH-ASPECT"]}
+    size = _estimate(read)
+    found = next(d for d in size.diagnostics if d.code == "I-MESH-ESTIMATE")
+    return {"code": found.code, "message": found.message, "component": name, "hexahedra": size.hexahedra,
+            "nodes_per_cell": size.nodes_per_cell, "nodes": size.nodes, "limit": size.limit,
+            "seconds": 1.0 + SECONDS_PER_CELL * size.hexahedra, "route": size.route, "count": "exact",
+            "notes": [d.message for d in size.diagnostics if d.code == "W-MESH-ASPECT"]}
 
 
 def _lattice(nodes, hexes, order) -> np.ndarray:
@@ -140,21 +136,20 @@ def mesh(doc: dict, component, cx) -> tuple[dict, dict, dict]:
     from . import mesh3d_jobs
     read = _read(doc)
     order = int(order_of(read.si))
-    grid = grid3.Grid(read)
-    solver = grid.mesh(order)
+    size, linear = _estimate(read), simcase.build_hexahedra3d(read)
+    solver = simcase.quadratic_hexahedra3d(linear) if order == 2 else linear
     nodes, hexes = np.asarray(solver.nodes, dtype=np.float64), np.asarray(solver.hexes, dtype=np.int64)
-    regions = np.asarray(grid.linear.regions, dtype=np.int64)
+    regions = np.asarray(linear.regions, dtype=np.int64)
     tets, cell = split(nodes, hexes, order)
     drawn = types.SimpleNamespace(nodes=nodes, tagged_faces={"drawn": drawn_faces(tets, regions[cell])}, interfaces={})
     used, triangles, faces, colour, names = mesh3d_jobs._surface_extrude(drawn, cx)
-    ratio = float(grid.blocks.aspect()[0])
-    stats = {"nodes": int(len(nodes)), "hexahedra": int(len(hexes)), "nodes_per_cell": grid3.NODES[order],
-             "regions": int(len(grid.linear.region_names)), "longest_over_shortest": ratio,
+    stats = {"nodes": int(len(nodes)), "hexahedra": int(len(hexes)), "nodes_per_cell": size.nodes_per_cell,
+             "regions": int(len(linear.region_names)), "longest_over_shortest": size.longest_over_shortest,
              "surface_triangles": int(len(triangles))}
-    summary = {"component": read.component.name, "region_names": names, "route": ROUTE,
-               "mesh_region_names": list(grid.linear.region_names), "estimate": float(len(hexes)),
-               "diagnostics": [d.message for d in read.diagnostics if d.code in ("I-MESH-ESTIMATE", "W-MESH-ASPECT")],
-               "stats": stats, "corner_nodes": int(grid.linear.num_nodes)}
+    summary = {"component": read.component.name, "region_names": names, "route": size.route,
+               "mesh_region_names": list(linear.region_names), "estimate": float(len(hexes)),
+               "diagnostics": [d.message for d in size.diagnostics],
+               "stats": stats, "corner_nodes": int(linear.num_nodes)}
     arrays = {"nodes": nodes, "tetrahedra": tets, "tetrahedron_regions": regions[cell], "surface_nodes": used,
               "surface_triangles": triangles, "surface_faces": faces, "surface_regions": colour, "quality": np.zeros(0)}
     return arrays, summary, {"hexahedra": hexes, "hexahedron_regions": regions}
@@ -224,8 +219,7 @@ def solve(doc: dict, kept) -> CellView:
 
 def _component(tensor, field) -> np.ndarray:
     if field == "von_mises_stress":
-        from simcase.mechanics3d import von_mises
-        return von_mises(tensor.reshape(-1, 3, 3)).reshape(tensor.shape[:-2])
+        return simcase.von_mises(tensor)
     a, b = _PAIRS[field.rsplit("_", 1)[1]]
     return tensor[..., a, b]
 

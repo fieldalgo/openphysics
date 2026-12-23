@@ -244,7 +244,7 @@ def test_result_surface_units_and_naming():
         for name, unit in result.units.items():
             assert units.quantity(name).unit == unit, name
         assert not result.magnetic_vector_potential.flags.writeable
-        assert np.allclose(result.magnetic_field*mu_0*2.0, result.magnetic_flux_density)
+        assert np.allclose(result.magnetic_field*mu_0*2.0, result.magnetic_flux_density, atol=0)
     with pytest.raises(AttributeError, match="magnetic_energy_per_depth"):
         planar.magnetic_energy
     with pytest.raises(AttributeError, match="full revolution"):

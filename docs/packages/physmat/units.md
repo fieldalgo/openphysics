@@ -139,7 +139,7 @@ by the factor of the canonical unit and rounded **once** to a double.
 
 - `"200 GPa"`, `"200000 MPa"` and `"2e11 Pa"` give the bit-identical double.
   `"25 degC"` gives the double nearest 298.15.
-- Factors are exact: `in` = 0.0254 m, `mil` = 25.4 µm,
+- Factors are exact, but for the roots in three stress intensity units (below): `in` = 0.0254 m, `mil` = 25.4 µm,
   `psi` = 44482216152605/6451600000 Pa, `atm` = 101325 Pa,
   `eV` = 1.602176634e-19 J. `deg` is π/180 with π rounded once to 40 digits,
   so `"180 deg"` gives `math.pi`. `dB/(180 deg)` is exactly half of `dB/(90 deg)`.
@@ -205,6 +205,13 @@ form, which tools write, is ASCII with factors separated by one space, at most o
 `W/(m K)`, `J/(kg K)`, `kg/m^3`, `S/m`, `1/K`, `Ohm m`, `dB/m`. Two output-only
 units have a half-integer power, written in parentheses: `1/m^(1/2)` and
 `1/m^(3/2)` (also read as `m^(-1/2)`, `m^(-3/2)`); they are on no input menu.
+The four input names of stress intensity (`stress_intensity_factor`,
+`reference_stress_intensity_range`, `threshold_stress_intensity_range`,
+`fracture_toughness`) take half powers too: `MPa m^(1/2)`, `N/mm^(3/2)`,
+`psi in^(1/2)` and `ksi in^(1/2)`. The roots in the last three are irrational and are
+kept to 40 digits, as π is; no other quantity may have such a unit. A half power is
+read in this form only: `MPa sqrt(m)`, `MPa m^0.5` and `MPa√m` are refused with a fix
+that writes `^(1/2)`.
 
 **Known-refused list.** The same generator writes the spellings that are recognised
 but refused, each with its code and reading:
@@ -301,10 +308,10 @@ loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT
 documents, `E-PATH-STOPPED` of `mechanics.finite_strain_plasticity3d`, `W-P1-LOCKING` of that type and
 of the 3D structure kinds, `W-P2-THIN-PLATE` of those that take ten-node tetrahedra, `W-MESH-ASPECT` and `W-CELL-MEAN-STRESS` of hexahedral grids, `W-MODES-INCOMPLETE` of
 `mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of `results.fatigue`, `W-PRESTRESS-SUPPORT-RELEASED` and
-`W-PRESTRESS-UNSTABLE` of `mechanics.prestressed_modes3d` and `mechanics.rotating_modes3d` (the first also of `mechanics.shell_buckling3d`),
+`W-PRESTRESS-UNSTABLE` of `mechanics.prestressed_modes3d`, `mechanics.prestressed_harmonic3d` and `mechanics.rotating_modes3d` (the first also of `mechanics.shell_buckling3d`),
 `W-LOAD-ON-SUPPORT` of `mechanics.shell_buckling3d`, `W-LARGE-STATIC-DEFORMATION` of
 `mechanics.rotating_modes3d`, `W-MESHER-MISSING` of `simcase validate`,
-`W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents, `I-DEFAULT-AXES` of the orthotropic 3D solids, `W-STEP-UNBOUNDED` of the moisture documents, `W-FILTER-RADIUS` and `W-ITERATION-LIMIT` of the topology documents, `W-ACTUATION-EARLY-INSTABILITY`,
+`W-LAMINAR-LIMIT`, `W-PRESCRIBED-FLOW` and `W-PRESSURE-UNCERTAIN` of the flow documents, `I-DEFAULT-AXES` of the orthotropic 3D solids, `W-STEP-UNBOUNDED` of the moisture documents, `W-FILTER-RADIUS` and `W-ITERATION-LIMIT` of the topology documents, `W-ACTUATION-EARLY-INSTABILITY`,
 `W-ACTUATION-CORNERS`, `W-ACTUATION-MESH-MODES`, `W-ACTUATION-ABOVE-LIMIT` and `W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`, `W-TRACE-LIMITED` of the tracing documents, and `W-SKIN-DEPTH`,
 `W-PERIODIC-STATE` and `W-WAVEFORM-SAMPLING` of the eddy-current documents and their core loss. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
@@ -443,10 +450,10 @@ Selected menus:
 | `ultimate_tensile_strength` (S_u > 0 of the Goodman and Gerber corrections) | Pa | `Pa kPa MPa GPa psi ksi` |
 | `particle_charge` (signed), `particle_mass`, `particle_diameter`, `particle_density` (of the traced particles of [particle tracing](../galerkin/particle_tracing.md); the last three > 0) | C, kg, m, kg/m^3 | `C`, `kg`, `pm nm Angstrom um mm cm m km in mil`, `kg/m^3 g/cm^3` |
 | `ray_direction` (a vector of any length), `step_length`, `path_length` (+ `maximum_`), `optical_path_length` (of [ray tracing](../galerkin/ray_tracing.md); the last is an output) | 1, m | `1`, `pm nm Angstrom um mm cm m km in mil`, `m` |
-| `stress_intensity_factor`, `reference_stress_intensity_range`, `threshold_stress_intensity_range`, `fracture_toughness` (of [crack growth](../galerkin/crack_growth.md); > 0) | N/m^(3/2) | `N/m^(3/2)` |
+| `stress_intensity_factor`, `reference_stress_intensity_range`, `threshold_stress_intensity_range`, `fracture_toughness` (of [crack growth](../galerkin/crack_growth.md); > 0) | N/m^(3/2) | `N/m^(3/2) MPa m^(1/2) N/mm^(3/2) psi in^(1/2) ksi in^(1/2)` |
 | `crack_length`, `reference_growth_rate` (growth per cycle; > 0) | m | `pm nm Angstrom um mm cm m km in mil` |
 | `front_averaging_length` (of [3D crack fronts](../galerkin/fracture3d.md); ≥ 0) | m | `pm nm Angstrom um mm cm m km in mil` |
-| `paris_exponent` (> 0), `walker_exponent` (in (0, 1]), `load_repeats` (at least 0), `load_factor` (a multiplier of the loads) | 1 | `1` |
+| `paris_exponent` (> 0), `walker_exponent` (in (0, 1]), `load_repeats` (at least 0), `load_factor` (a multiplier of the loads), `surface_growth_ratio` (> 0, of a [surface crack](../simcase/crack_life.md#surface-cracks)) | 1 | `1` |
 | `turn_count` (turns of a stranded coil; a count > 0) | 1 | a bare whole number |
 | `outside_distance_limit` (how far a point may lie outside its body's source mesh in a [field transfer](../galerkin/coupling.md#transfer-between-tetrahedral-meshes); at least 0) | m | `pm nm Angstrom um mm cm m km in mil` |
 | `volumetric_latent_heat` (latent heat of melting per unit volume, ρL, for [phase change](../galerkin/phase_change.md); at least 0) | J/m^3 | `J/m^3 MJ/m^3` |

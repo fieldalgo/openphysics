@@ -19,11 +19,13 @@ import {STRESS,STRESS_RECORD,stressRows,isStress} from './workspace-model3d-stre
 import {ELASTIC_RECORD,solidRows,solidOf,STRINGS as SOLID_WORDS} from './workspace-model3d-structure.mjs';   // E1, M1
 import {MODES_RECORD} from './workspace-model3d-modes.mjs';   // M1
 import {recordKind,cellCount,cellWords} from './workspace-model3d-cells.mjs';
+import {PRESTRESSED_RECORD,prestressedOf,prestressedRows,isPrestressedRecord,frequenciesTitle} from './workspace-model3d-prestressed.mjs';
 import {NONLINEAR_RECORDS,nonlinearRows,nonlinearOf,isNonlinearRecord,runWords as nonlinearRunWords} from './workspace-model3d-nonlinear.mjs';   // N1
 import {THERMO_RECORDS,thermoOf,isThermoRecord,thermoRows,thermoStudyRow,runWords as thermoRunWords} from './workspace-model3d-thermoelectric.mjs';
 import {WAVE_RECORDS,waveRows,waveOf,isWaveRecord,runWords as waveRunWords} from './workspace-model3d-wave.mjs';   // W1
 import {TRANSIENT,transientRows,studyRow,windowNote,isTransient} from './workspace-model3d-transient.mjs';   // T1 (H1)
 import {extrudeFields,extrudeSummary,newExtrude,profileProblem,profileWords} from './workspace-model3d-extrude.mjs';
+import {unitsOf,inSi} from './workspace-units.mjs';
 // Slice C's mesh words (estimateText, meshBlocked) live in /model3d-assets/model3d-mesh-model.mjs;
 // the page passes them in (words), so this module keeps to the workspace assets and Node tests it.
 
@@ -103,6 +105,7 @@ const component=doc=>doc.geometry.components[componentName(doc)];
 
 /** Metres per unit of the length units a 3D component uses. */
 export const UNITS=Object.freeze({m:1,mm:1e-3,um:1e-6,'µm':1e-6,nm:1e-9});
+const MESH_UNITS=Object.freeze({...UNITS,...unitsOf(['element_size'],[])});
 /** A unit as shown: um → µm. */
 export const shownUnit=unit=>unit==='um'?'µm':unit;
 /** U8: document text as shown where it cannot be edited (a note, a label): um → µm. Inputs keep what was written. */
@@ -128,10 +131,11 @@ export function parseLength(raw,unit,rule={}){
   return {value:v,si:v*UNITS[unit]};
  }
  const q=/^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s+(\S+)$/.exec(text);
- if(q&&q[2] in UNITS){
+ const units=rule.meshSize?MESH_UNITS:UNITS;       // the reader takes more units for a mesh size than for the geometry
+ if(q&&q[2] in units){
   const v=Number(q[1]);if(!Number.isFinite(v))return {problem:`${q[1]} is not a finite number.`};
   if(rule.positive&&!(v>0))return {problem:'positive'};
-  return {value:`${writtenNumber(q[1])} ${q[2]}`,si:v*UNITS[q[2]]};
+  return {value:`${writtenNumber(q[1])} ${q[2]}`,si:v*units[q[2]]};
  }
  if(q)return {problem:`${q[2]} is not a length unit (m, mm, um, nm).`};
  if(/^[A-Za-z0-9_+\-*/(). ]+$/.test(text))return {value:text,si:null};
@@ -349,8 +353,9 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[],checkin
  rows.push({key:'materials',label:'Materials',level:2,note:Object.keys(doc.materials||{}).join(' · '),problem:false});
  const size=doc.mesh?.element_size,sizeText=size===undefined?'':`size ${shownText(size)}`;
  const est=!refused&&check?.mesh?.ok&&words?words.estimateText(check.mesh.estimate):'';
- if(!solidOf(doc)&&!nonlinearOf(doc)&&!waveOf(doc)&&!thermoOf(doc))rows.push(...heatRows(doc,check,refused,checking));
+ if(!solidOf(doc)&&!nonlinearOf(doc)&&!waveOf(doc)&&!thermoOf(doc)&&!prestressedOf(doc))rows.push(...heatRows(doc,check,refused,checking));
  rows.push(...solidRows(doc,check));             // E1, M1: Structure or Natural frequencies, in place of heat
+ rows.push(...prestressedRows(doc,check,failure));   // Natural frequencies under load
  rows.push(...nonlinearRows(doc,check));         // N1: Contact, Plasticity or Large deformation, in place of heat
  rows.push(...waveRows(doc,check));              // W1: Driven guide, Induction heating, Acoustic pressure or modes
  rows.push(...thermoRows(doc,refused||meshRefusal(check)?null:check,failure));   // thermoelectric devices, in place of heat
@@ -360,7 +365,7 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[],checkin
   problem:!!meshOff&&(meshOff.feature_index===null||meshOff.feature_index===undefined)});
  const study=thermoOf(doc)?thermoStudyRow(doc):studyRow(doc);rows.push({key:'study',level:2,problem:false,...study});   // T1: Steady or Time dependent
  rows.push({key:'results',label:'Results',level:2,note:runs.length?`${runs.length} ${runs.length===1?'run':'runs'}`:'no run yet',problem:false});
- runs.forEach((r,i)=>rows.push({key:`run:${i+1}`,...(isThermoRecord(r)?{labelKo:`해석 ${i+1} · ${thermoRunWords(r).ko}`}:{}),label:isThermoRecord(r)?`Run ${i+1} · ${thermoRunWords(r).en}`:isWaveRecord(r)?`Run ${i+1} · ${waveRunWords(r)}`:isNonlinearRecord(r)?`Run ${i+1} · ${nonlinearRunWords(r)}`:r?.result===STRESS_RECORD||recordKind(r?.result)===ELASTIC_RECORD?`Run ${i+1} · Displacement (deformed) · von Mises stress`:recordKind(r?.result)===MODES_RECORD?`Run ${i+1} · ${SOLID_WORDS.en.run_modes}`:`Run ${i+1} · Temperature (surfaces)`,level:3,note:'',problem:false}));   // S1: a stress run's row
+ runs.forEach((r,i)=>rows.push({key:`run:${i+1}`,...(isThermoRecord(r)?{labelKo:`해석 ${i+1} · ${thermoRunWords(r).ko}`}:{}),label:isThermoRecord(r)?`Run ${i+1} · ${thermoRunWords(r).en}`:isPrestressedRecord(r)?`Run ${i+1} · ${frequenciesTitle(r)}`:isWaveRecord(r)?`Run ${i+1} · ${waveRunWords(r)}`:isNonlinearRecord(r)?`Run ${i+1} · ${nonlinearRunWords(r)}`:r?.result===STRESS_RECORD||recordKind(r?.result)===ELASTIC_RECORD?`Run ${i+1} · Displacement (deformed) · von Mises stress`:recordKind(r?.result)===MODES_RECORD?`Run ${i+1} · ${SOLID_WORDS.en.run_modes}`:`Run ${i+1} · Temperature (surfaces)`,level:3,note:'',problem:false}));   // S1: a stress run's row
  return rows;
 }
 
@@ -627,17 +632,19 @@ function heatRows(doc,check,refused,checking=false){
 const QNUM=/^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)(?:\s*(\S.*))?$/;
 // a quantity typed in a heat field: a number (in the field's unit) or a number and that unit
 function quantity(raw,spec){
- const {label,unit,aliases,min,max,shown}=spec;
+ const {label,unit,units,aliases,min,max,shown}=spec;
  const m=QNUM.exec(String(raw??'').trim());
  if(!m)return fail(`Enter ${label.toLowerCase()} as a number or a quantity such as ${min>0?min*100:1} ${shown}.`);
- const v=Number(m[1]);if(!Number.isFinite(v))return fail(`${m[1]} is not a finite number.`);
- if(m[2]!==undefined&&!aliases.includes(m[2]))return fail(`${m[2]} is not a ${label==='Fixed temperature'?'temperature':label==='Heat source'?'heat source density':'conductivity'} unit (${shown}).`);
+ if(!Number.isFinite(Number(m[1])))return fail(`${m[1]} is not a finite number.`);
+ const given=m[2]===undefined||aliases.includes(m[2])?unit:m[2];
+ if(!(given in units))return fail(`${m[2]} is not a ${label==='Fixed temperature'?'temperature':label==='Heat source'?'heat source density':'conductivity'} unit (${Object.keys(units).join(', ')}).`);
+ const v=inSi(Number(m[1]),given);
  if(v<min||v>max)return fail(betweenText(label,spec.minText??min,spec.maxText??max,shown));
- return `${writtenNumber(m[1])} ${unit}`;
+ return `${writtenNumber(m[1])} ${given}`;
 }
-const T_FIELD={label:'Fixed temperature',unit:'K',aliases:['K'],min:1,max:2000,shown:'K'};
-const Q_FIELD={label:'Heat source',unit:'W/m^3',aliases:['W/m^3','W/m³'],min:-1e15,max:1e15,minText:'-1e15',maxText:'1e15',shown:'W/m³'};
-const K_FIELD={label:'Thermal conductivity',unit:'W/(m K)',aliases:['W/(m K)','W/(m·K)','W/m/K'],min:1e-3,max:1e4,shown:'W/(m K)'};
+const T_FIELD={label:'Fixed temperature',unit:'K',units:unitsOf(['prescribed_temperature'],['K']),aliases:['K'],min:1,max:2000,shown:'K'};
+const Q_FIELD={label:'Heat source',unit:'W/m^3',units:unitsOf(['heat_source_density'],['W/m^3']),aliases:['W/m^3','W/m³'],min:-1e15,max:1e15,minText:'-1e15',maxText:'1e15',shown:'W/m³'};
+const K_FIELD={label:'Thermal conductivity',unit:'W/(m K)',units:unitsOf(['thermal_conductivity'],['W/(m K)']),aliases:['W/(m K)','W/(m·K)','W/m/K'],min:1e-3,max:1e4,shown:'W/(m K)'};
 function withHeat(doc){
  const out=copy(doc);out.physics=out.physics||{};
  if(!heatOf(out))out.physics.heat={type:HEAT};
@@ -785,7 +792,7 @@ export function runReason({drafts=0,refused=null,check=null,running=false,doc=nu
 /** The index of the latest kept run whose document equals doc (key order aside), or -1. */
 export function keptRunFor(doc,records){
  const text=canonicalJson(doc);
- for(let i=records.length-1;i>=0;i--)if([RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD,ELASTIC_RECORD,MODES_RECORD,...NONLINEAR_RECORDS,...WAVE_RECORDS,...THERMO_RECORDS].includes(recordKind(records[i].result))&&canonicalJson(records[i].document)===text)return i;
+ for(let i=records.length-1;i>=0;i--)if([RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD,ELASTIC_RECORD,MODES_RECORD,PRESTRESSED_RECORD,...NONLINEAR_RECORDS,...WAVE_RECORDS,...THERMO_RECORDS].includes(recordKind(records[i].result))&&canonicalJson(records[i].document)===text)return i;
  return -1;
 }
 export const noNeedText=i=>`No need to run: Run ${i+1} already has these results.`;

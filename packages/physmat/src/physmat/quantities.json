@@ -6,11 +6,11 @@
  "length_units": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"],
  "qualifier_words": {
   "direction": ["inward", "outward"],
-  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated", "modal", "missing_mass", "cumulative", "rms", "curve", "unbiased"],
+  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated", "modal", "missing_mass", "static", "cumulative", "rms", "curve", "unbiased"],
   "statistic": ["maximum", "minimum", "mean"],
   "component": ["x", "y", "z", "r", "xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]
  },
- "output_only_words": ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative", "curve", "unbiased"],
+ "output_only_words": ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "static", "cumulative", "curve", "unbiased"],
  "symbols": {
   "pm": {"name": "picometre", "dimension": {"L": 1}, "factor": "1/1000000000000"},
   "nm": {"name": "nanometre", "dimension": {"L": 1}, "factor": "1/1000000000"},
@@ -269,6 +269,7 @@
   "W-SHAPE-DROPPED": {"severity": "warning", "en": "A sliver shape is dropped before meshing.", "ko": "가는 조각 형상을 메시 전에 버림."},
   "W-MESHER-MISSING": {"severity": "warning", "en": "A 3D component needs meshloom to be meshed, and it is not installed.", "ko": "3D 구성 요소의 메시에 필요한 meshloom이 설치되어 있지 않음."},
   "W-PRESCRIBED-FLOW": {"severity": "warning", "en": "The solved flow rate through a boundary is off that of its prescribed velocity.", "ko": "경계를 지나는 풀린 유량이 지정한 속도의 유량과 다름."},
+  "W-PRESSURE-UNCERTAIN": {"severity": "warning", "en": "The computed pressure of a flow, or a force from it, is uncertain by rounding, as with a very thin channel or viscosities far apart.", "ko": "유동의 압력이나 그 압력에서 얻은 힘이 반올림 때문에 믿을 만하지 않음. 몹시 얇은 채널이나 크게 다른 점도가 있을 때 생김."},
   "W-FILTER-RADIUS": {"severity": "warning", "en": "The density filter of a topology optimization reaches almost no neighbouring element.", "ko": "위상 최적화의 밀도 필터가 이웃 요소에 거의 닿지 않음."},
   "W-ITERATION-LIMIT": {"severity": "warning", "en": "An optimization stopped at its iteration limit before it converged; its result is not an optimum.", "ko": "최적화가 수렴하기 전에 반복 한도에서 멈춤. 결과는 최적해가 아님."},
   "W-LAMINAR-LIMIT": {"severity": "warning", "en": "The Reynolds number of a pipe or channel is above the laminar range, so the laminar solution may not be the real pressure loss.", "ko": "관이나 채널의 레이놀즈 수가 층류 범위를 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음."},
@@ -306,12 +307,12 @@
   "surface_charge_density": {"dimension": {"T": 1, "I": 1, "L": -2}, "unit": "C/m^2", "menu": ["C/m^2"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "description": {"en": "Free charge per area on an electrode or boundary, -D . n with n the outward normal of the dielectric: positive when the electrode carries positive charge (an output, or a prescribed boundary charge on a non-electrode boundary).", "ko": "전극이나 경계의 단위 면적당 자유 전하, -D . n(n은 유전체의 바깥 법선): 전극이 양전하면 양수(출력, 또는 전극이 아닌 경계에 주는 경계 전하)."}},
   "electrode_potential": {"dimension": {"M": 1, "L": 2, "T": -3, "I": -1}, "unit": "V", "menu": ["mV", "V"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "qualifiers": {"role": ["prescribed"]}, "description": {"en": "Potential of an electrode: of an equipotential conductor set, the prescribed voltage or, for a floating electrode, the solved one (output); of an electrochemical electrode, the applied potential V_e (input).", "ko": "전극의 전위: 등전위 도체 집합이면 지정 전압 또는 부유 전극의 푼 전위(출력), 전기화학 전극이면 가한 전위 V_e(입력)."}},
   "concentration": {"dimension": {"N": 1, "L": -3}, "unit": "mol/m^3", "menu": ["mol/m^3", "mmol/cm^3"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "qualifiers": {"role": ["initial", "prescribed", "reference"], "statistic": ["minimum", "maximum"]}, "description": {"en": "Amount-of-substance concentration of a dissolved species.", "ko": "용존 화학종의 물질량 농도."}},
-  "diffusion_coefficient": {"dimension": {"L": 2, "T": -1}, "unit": "m^2/s", "menu": ["cm^2/s", "m^2/s"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["document", "material", "api"], "description": {"en": "Diffusion coefficient D of a dissolved species or of moisture in a solid (Fick's law; an ion's Nernst-Einstein mobility is D/(R T)).", "ko": "용존 화학종 또는 고체 속 수분의 확산 계수 D(Fick 법칙. 이온의 Nernst-Einstein 이동도는 D/(R T))."}},
+  "diffusion_coefficient": {"dimension": {"L": 2, "T": -1}, "unit": "m^2/s", "menu": ["cm^2/s", "m^2/s"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["document", "material", "api", "result"], "description": {"en": "Diffusion coefficient D of a dissolved species or of moisture in a solid (Fick's law; an ion's Nernst-Einstein mobility is D/(R T)).", "ko": "용존 화학종 또는 고체 속 수분의 확산 계수 D(Fick 법칙. 이온의 Nernst-Einstein 이동도는 D/(R T))."}},
   "species_flux": {"dimension": {"N": 1, "L": -2, "T": -1}, "unit": "mol/(m^2 s)", "menu": ["mol/(m^2 s)", "mol/(cm^2 s)"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api"], "qualifiers": {"direction": ["inward"]}, "sign": {"inward_species_flux": {"en": "Normal molar flux of a species through the boundary; positive enters the body.", "ko": "경계를 지나는 화학종의 법선 몰 플럭스. 양수는 물체로 들어감."}}, "description": {"en": "Molar flux density of a dissolved species.", "ko": "용존 화학종의 몰 플럭스 밀도."}},
   "species_rate_per_depth": {"dimension": {"N": 1, "L": -1, "T": -1}, "unit": "mol/(m s)", "menu": ["mol/(m s)"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "qualifiers": {"direction": ["inward"]}, "sign": {"inward_species_rate_per_depth": {"en": "Rate of a species through a boundary per metre of depth of a planar model; positive enters the body.", "ko": "평면 모형에서 깊이 1 m당 경계를 지나는 화학종의 유량. 양수는 물체로 들어감."}}, "description": {"en": "Amount of a species per unit time through a boundary, per metre of depth of a planar model (output).", "ko": "평면 모형에서 깊이 1 m당 경계를 지나는 화학종의 단위 시간당 물질량(출력)."}},
   "species_source_density": {"dimension": {"N": 1, "L": -3, "T": -1}, "unit": "mol/(m^3 s)", "menu": ["mol/(m^3 s)"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Volumetric production rate of a dissolved species (a given source, as in a manufactured solution).", "ko": "용존 화학종의 부피당 생성률(제작 해에서처럼 주어진 원천)."}},
   "moisture_concentration": {"dimension": {"M": 1, "L": -3}, "unit": "kg/m^3", "menu": ["kg/m^3"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["material", "api", "result"], "qualifiers": {"role": ["saturated"]}, "description": {"en": "Mass of absorbed moisture per volume of a solid; the saturated value is that at 100 % relative humidity.", "ko": "고체 부피당 흡수된 수분의 질량. 포화 값은 상대습도 100 %에서의 값."}},
-  "hygroscopic_expansion_coefficient": {"dimension": {"L": 3, "M": -1}, "unit": "m^3/kg", "menu": ["m^3/kg"], "kind": "ordinary", "rank": ["scalar", "tensor"], "domain": null, "band": null, "places": ["material", "api"], "description": {"en": "Linear swelling strain per moisture concentration.", "ko": "수분 농도당 선형 팽윤 변형률."}},
+  "hygroscopic_expansion_coefficient": {"dimension": {"L": 3, "M": -1}, "unit": "m^3/kg", "menu": ["m^3/kg"], "kind": "ordinary", "rank": ["scalar", "tensor"], "domain": null, "band": null, "places": ["material", "api", "result"], "description": {"en": "Linear swelling strain per moisture concentration.", "ko": "수분 농도당 선형 팽윤 변형률."}},
   "moisture_mass": {"dimension": {"M": 1}, "unit": "kg", "menu": ["kg"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Mass of moisture absorbed in a body (output).", "ko": "물체에 흡수된 수분의 질량(출력)."}},
   "exposure_mass": {"dimension": {"M": 1}, "unit": "kg", "menu": ["kg"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Moisture a mesh stores at once when the prescribed humidity replaces the initial one at its nodes (output).", "ko": "지정 습도가 절점의 초기 습도를 대신하는 순간 메시에 저장되는 수분(출력)."}},
   "moisture_mass_rate": {"dimension": {"M": 1, "T": -1}, "unit": "kg/s", "menu": ["kg/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "qualifiers": {"direction": ["inward"]}, "sign": {"inward_moisture_mass_rate": {"en": "Moisture through the boundary; positive enters the body.", "ko": "경계를 지나는 수분. 양수는 물체로 들어감."}}, "description": {"en": "Mass of moisture per unit time through a boundary (output).", "ko": "경계를 지나는 단위 시간당 수분 질량(출력)."}},
@@ -338,6 +339,7 @@
   "view_factor": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "fraction", "rank": ["scalar"], "domain": {"min": "0", "max": "1"}, "band": null, "places": ["result"], "description": {"en": "View factor (output): the fraction of the diffuse radiation leaving surface i that reaches surface j, dimensionless in [0, 1].", "ko": "시야 인자(출력): 면 i에서 나간 확산 복사 중 면 j에 닿는 비율, 무차원 [0, 1]."}},
   "gap": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["api", "result"], "description": {"en": "Gap: the clearance between two surfaces (0 when they touch).", "ko": "간격: 두 면 사이의 틈(맞닿으면 0)."}},
   "electric_force_per_depth": {"dimension": {"M": 1, "T": -2}, "unit": "N/m", "menu": ["N/m", "N/mm", "kN/m"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["result"], "qualifiers": {"role": ["curve"]}, "description": {"en": "Total electric force on an electrode per metre of depth (output).", "ko": "깊이 1 m당 전극에 작용하는 전기력의 합(출력)."}},
+  "initial_stress": {"dimension": {"M": 1, "L": -1, "T": -2}, "unit": "Pa", "menu": ["Pa", "kPa", "MPa", "GPa"], "kind": "ordinary", "rank": ["tensor"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Stress that a solid carries in its given shape before any load, tension positive: a second Piola-Kirchhoff stress on that shape.", "ko": "하중을 주기 전에 주어진 모양의 고체에 있는 응력, 인장이 양수: 그 모양에 대한 제2 피올라–키르히호프 응력."}},
   "travel": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min": "0"}, "band": null, "places": ["document", "result"], "qualifiers": {"role": ["curve"], "statistic": ["maximum"]}, "description": {"en": "Travel of an actuated electrode: the largest displacement of its surface over the initial gap.", "ko": "구동 전극의 이동비: 표면의 가장 큰 변위를 처음 간극으로 나눈 값."}},
   "separation": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Separation: the distance between two parallel planes, or from an axis to a plane.", "ko": "떨어진 거리: 평행한 두 평면 사이, 또는 축에서 평면까지의 거리."}},
   "offset": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Offset: a signed lateral shift or position along a line, or the distance between two centres.", "ko": "어긋남: 선을 따른 부호 있는 옆 이동이나 위치, 또는 두 중심 사이 거리."}},
@@ -351,7 +353,7 @@
   "plate_buckling_coefficient": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["result"], "description": {"en": "Plate buckling coefficient k = N_cr b^2/(pi^2 D) (output).", "ko": "판 좌굴 계수 k = N_cr b^2/(pi^2 D)(출력)."}},
   "half_wave_count": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "count", "rank": ["scalar"], "domain": {"min": "1"}, "band": null, "places": ["api", "result"], "description": {"en": "Number of half-waves of a buckling mode along a side.", "ko": "한 변을 따른 좌굴 모드의 반파 개수."}},
   "reversed_load_factor": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Negative buckling load factor of smallest magnitude, reported when the reversed load buckles the structure at least as early as the given one (output).", "ko": "크기가 가장 작은 음의 좌굴 하중계수. 하중을 뒤집었을 때 주어진 하중만큼 또는 더 일찍 좌굴하면 알린다(출력)."}},
-  "load_factor": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api", "result"], "description": {"en": "Load factor lambda, the multiplier of the given loads: the linear buckling load factor (the structure buckles under lambda times the loads; output), or one step of a load path or load history (every load and prescribed displacement times lambda; may be zero or negative).", "ko": "하중계수 lambda, 주어진 하중의 배수: 선형 좌굴 하중계수(하중의 lambda배에서 구조가 좌굴한다; 출력), 또는 하중 경로나 하중 이력의 한 걸음(모든 하중과 지정 변위의 lambda배; 0이나 음수일 수 있음)."}},
+  "load_factor": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "description": {"en": "Load factor lambda, the multiplier of the given loads: the linear buckling load factor (the structure buckles under lambda times the loads; output), or one step of a load path or load history (every load and prescribed displacement times lambda; may be zero or negative).", "ko": "하중계수 lambda, 주어진 하중의 배수: 선형 좌굴 하중계수(하중의 lambda배에서 구조가 좌굴한다; 출력), 또는 하중 경로나 하중 이력의 한 걸음(모든 하중과 지정 변위의 lambda배; 0이나 음수일 수 있음)."}},
   "buckling_displacement": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Buckling mode displacement scaled to a largest component of +1, Cartesian components (output).", "ko": "가장 큰 성분이 +1이 되도록 맞춘 좌굴 모드 변위, 직교 좌표 성분(출력)."}},
   "prestress_displacement": {"dimension": {"L": 1}, "unit": "m", "menu": ["pm", "nm", "um", "mm", "m", "in", "mil"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["document", "api", "result"], "description": {"en": "Prescribed displacement of the static solve that gives a prestress, separate from the supports of the buckling or vibration: by (node, component), or in a document by boundary and component, where only 0 is taken.", "ko": "초기 응력을 주는 정적 해석의 지정 변위. 좌굴이나 진동의 지지와 따로 둔다. (node, component)별이며, 문서에서는 경계와 성분별로 적고 0만 받는다."}},
   "load_ratio": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Ratio of two loads applied together, such as N_y/N_x for a biaxially compressed plate (negative for tension).", "ko": "함께 거는 두 하중의 비, 예를 들어 이축 압축 판의 N_y/N_x(인장이면 음수)."}},
@@ -388,6 +390,7 @@
   "volumetric_flow_rate": {"dimension": {"L": 3, "T": -1}, "unit": "m^3/s", "menu": ["m^3/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Volumetric flow rate through a cross-section (output).", "ko": "단면을 지나는 부피 유량(출력)."}},
   "volumetric_flow_rate_per_depth": {"dimension": {"L": 2, "T": -1}, "unit": "m^2/s", "menu": ["m^2/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Volumetric flow rate per metre of depth of a planar flow (output).", "ko": "평면 유동의 깊이 1 m당 부피 유량(출력)."}, "qualifiers": {"direction": ["outward"]}, "sign": {"outward_volumetric_flow_rate_per_depth": {"en": "Net volume of fluid leaving the body through the boundary, per metre of depth per second; positive leaves the body.", "ko": "경계를 지나 물체를 떠나는 유체의 순 부피, 깊이 1 m당 초당. 양수는 물체를 떠남."}}},
   "wall_shear_stress": {"dimension": {"M": 1, "L": -1, "T": -2}, "unit": "Pa", "menu": ["Pa"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Wall shear stress: the tangential force per area that the fluid exerts on a wall (the drag on the wall), signed along the stated direction (output).", "ko": "벽 전단 응력: 유체가 벽에 주는 단위 면적당 접선 힘(벽이 받는 끌림), 밝힌 방향으로 부호(출력)."}},
+  "pressure_error_estimate": {"dimension": {"M": 1, "L": -1, "T": -2}, "unit": "Pa", "menu": ["Pa"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "qualifiers": {"statistic": ["maximum"]}, "description": {"en": "Estimated error of a computed pressure, computed minus exact; an estimate, not a bound (output).", "ko": "계산한 압력의 추정 오차(계산값에서 정확한 값을 뺀 것). 추정이며 상한이 아님(출력)."}},
   "pressure_gradient": {"dimension": {"M": 1, "L": -2, "T": -2}, "unit": "Pa/m", "menu": ["Pa/m"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Pressure drop per length along a duct, G = -dp/dx (positive drives flow forward).", "ko": "관로를 따른 길이당 압력 강하 G = -dp/dx(양수면 앞으로 흐름)."}},
   "wall_velocity": {"dimension": {"L": 1, "T": -1}, "unit": "m/s", "menu": ["mm/s", "m/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Tangential speed of a moving wall, signed along the stated direction.", "ko": "움직이는 벽의 접선 속력, 밝힌 방향으로 부호."}},
   "angular_velocity": {"dimension": {"T": -1}, "unit": "rad/s", "menu": ["deg/s", "rpm", "rad/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["document", "api", "result"], "description": {"en": "Angular velocity of a rotating body, counterclockwise positive.", "ko": "회전체의 각속도, 반시계 방향이 양수."}},
@@ -3375,9 +3378,9 @@
    "domain": null,
    "band": null,
    "places": ["document", "api", "result"],
-   "qualifiers": {"role": ["prescribed", "initial", "modal", "missing_mass", "rms"], "statistic": ["maximum", "mean"], "component": ["x", "y", "z", "r"]},
+   "qualifiers": {"role": ["prescribed", "initial", "modal", "missing_mass", "static", "rms"], "statistic": ["maximum", "mean"], "component": ["x", "y", "z", "r"]},
    "name_rank": {"maximum_displacement": ["scalar"]},
-   "name_complex": {"maximum_displacement": false, "mean_displacement": false, "modal_displacement": false, "missing_mass_displacement": false, "rms_displacement": false, "prescribed_displacement": false, "initial_displacement": false, "initial_displacement_x": false, "initial_displacement_y": false, "initial_displacement_z": false, "initial_displacement_r": false},
+   "name_complex": {"maximum_displacement": false, "mean_displacement": false, "modal_displacement": false, "missing_mass_displacement": false, "static_displacement": false, "rms_displacement": false, "prescribed_displacement": false, "initial_displacement": false, "initial_displacement_x": false, "initial_displacement_y": false, "initial_displacement_z": false, "initial_displacement_r": false},
    "statistic_definitions": {"maximum_displacement": {"en": "Largest nodal Euclidean norm of the displacement.", "ko": "절점 변위의 유클리드 노름 가운데 가장 큰 값."}, "mean_displacement": {"en": "Length-weighted mean of the displacement over a boundary tag's edges (per component).", "ko": "경계 태그의 변에 걸친 변위의 길이 가중 평균(성분별)."}},
    "symbols": ["u"],
    "description": {"en": "Displacement.", "ko": "변위."}
@@ -3568,9 +3571,9 @@
    "domain": null,
    "band": null,
    "places": ["document", "api", "result"],
-   "qualifiers": {"role": ["modal", "missing_mass", "rms"], "statistic": ["maximum", "minimum"], "component": ["xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]},
+   "qualifiers": {"role": ["modal", "missing_mass", "static", "rms"], "statistic": ["maximum", "minimum"], "component": ["xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]},
    "name_rank": {"maximum_stress": ["scalar"]},
-   "name_complex": {"maximum_stress": false, "minimum_stress": false, "modal_stress": false, "missing_mass_stress": false, "rms_stress": false},
+   "name_complex": {"maximum_stress": false, "minimum_stress": false, "modal_stress": false, "missing_mass_stress": false, "static_stress": false, "rms_stress": false},
    "statistic_definitions": {"maximum_stress": {"en": "Largest absolute in-plane Cartesian stress component over elements.", "ko": "요소들에 걸친 면내 직교 응력 성분의 절댓값 가운데 가장 큰 값."}},
    "symbols": ["sigma_stress"],
    "description": {"en": "Cauchy stress.", "ko": "코시 응력."}
@@ -5867,7 +5870,7 @@
   "stress_intensity_factor": {
    "dimension": {"M": 1, "L": -0.5, "T": -2},
    "unit": "N/m^(3/2)",
-   "menu": ["N/m^(3/2)"],
+   "menu": ["N/m^(3/2)", "MPa m^(1/2)", "N/mm^(3/2)", "psi in^(1/2)", "ksi in^(1/2)"],
    "kind": "ordinary",
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
@@ -5883,7 +5886,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["document", "api", "result"],
    "description": {"en": "Length (or depth or radius) of a crack that a table of stress intensity factors refers to.", "ko": "응력 확대 계수 표가 기준으로 삼는 균열의 길이(또는 깊이, 반지름)."}
   },
   "reference_growth_rate": {
@@ -5894,18 +5897,18 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api"],
    "description": {"en": "Paris law: crack growth per cycle at the reference stress intensity range.", "ko": "Paris 법칙: 기준 응력 확대 계수 범위에서 한 사이클에 자라는 균열 길이."}
   },
   "reference_stress_intensity_range": {
    "dimension": {"M": 1, "L": -0.5, "T": -2},
    "unit": "N/m^(3/2)",
-   "menu": ["N/m^(3/2)"],
+   "menu": ["N/m^(3/2)", "MPa m^(1/2)", "N/mm^(3/2)", "psi in^(1/2)", "ksi in^(1/2)"],
    "kind": "ordinary",
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api"],
    "description": {"en": "Paris law: stress intensity range Delta K_ref at which the reference growth rate applies.", "ko": "Paris 법칙: 기준 성장 속도가 성립하는 응력 확대 계수 범위 Delta K_ref."}
   },
   "paris_exponent": {
@@ -5916,30 +5919,41 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api"],
    "description": {"en": "Exponent m of the Paris law da/dN = v (Delta K / Delta K_ref)^m.", "ko": "Paris 법칙 da/dN = v (Delta K / Delta K_ref)^m의 지수 m."}
   },
   "threshold_stress_intensity_range": {
    "dimension": {"M": 1, "L": -0.5, "T": -2},
    "unit": "N/m^(3/2)",
-   "menu": ["N/m^(3/2)"],
+   "menu": ["N/m^(3/2)", "MPa m^(1/2)", "N/mm^(3/2)", "psi in^(1/2)", "ksi in^(1/2)"],
    "kind": "ordinary",
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api"],
    "description": {"en": "Stress intensity range at or below which a cycle does not grow a fatigue crack.", "ko": "이 값 이하의 사이클은 피로 균열을 키우지 않는 응력 확대 계수 범위."}
   },
   "fracture_toughness": {
    "dimension": {"M": 1, "L": -0.5, "T": -2},
    "unit": "N/m^(3/2)",
-   "menu": ["N/m^(3/2)"],
+   "menu": ["N/m^(3/2)", "MPa m^(1/2)", "N/mm^(3/2)", "psi in^(1/2)", "ksi in^(1/2)"],
    "kind": "ordinary",
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api"],
    "description": {"en": "Critical stress intensity factor K_c at which a crack grows without further cycles.", "ko": "균열이 추가 사이클 없이 자라는 임계 응력 확대 계수 K_c."}
+  },
+  "surface_growth_ratio": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["document"],
+   "description": {"en": "Factor on the stress intensity range where a crack meets a free surface, in the growth law of its deepest point (beta of Newman and Raju; 1 means no correction).", "ko": "균열이 자유 표면과 만나는 곳의 응력 확대 계수 범위에 곱하는 수. 가장 깊은 점의 진전 법칙과 함께 쓴다(Newman–Raju의 beta. 1이면 보정 없음)."}
   },
   "walker_exponent": {
    "dimension": {},
@@ -5949,7 +5963,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0", "max": "1"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api"],
    "description": {"en": "Exponent gamma of the Walker load-ratio correction, Delta K / (1 - R)^(1 - gamma).", "ko": "Walker 하중비 보정 Delta K / (1 - R)^(1 - gamma)의 지수 gamma."}
   },
   "load_repeats": {
@@ -5960,7 +5974,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["api", "result"],
    "description": {"en": "Number of passes of a load history, not necessarily whole.", "ko": "하중 이력을 되풀이한 횟수. 정수가 아니어도 된다."}
   },
   "energy_release_rate": {

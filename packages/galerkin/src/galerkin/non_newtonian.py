@@ -33,6 +33,7 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 
+from . import _flow_residual
 from . import _navier_stokes_common as _ns_common
 from . import _stokes_common as _stokes
 from . import navier_stokes as _navier_stokes
@@ -384,7 +385,8 @@ class NonNewtonianFlowResult(ResultSurface):
     galerkin.stokes.StokesResult (the wall viscosity taken at the edge midpoint from the owning triangle);
     viscous_dissipation_per_depth W/m, int mu gamma^2; newton_residuals, the normalized residual after every
     Newton step of every stage (empty when the Newtonian path ran); iteration_count, their number; continuation,
-    the labels of the stages solved. Arrays are read-only.
+    the labels of the stages solved; pressure_error_estimate (N,) Pa as in galerkin.stokes.StokesResult, or None
+    when initial_velocity was already the solution. Arrays are read-only.
     """
     mesh: Mesh
     velocity: np.ndarray
@@ -401,6 +403,7 @@ class NonNewtonianFlowResult(ResultSurface):
     newton_residuals: tuple
     iteration_count: int
     continuation: tuple
+    pressure_error_estimate: np.ndarray = None
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -408,7 +411,8 @@ class NonNewtonianFlowResult(ResultSurface):
     UNITS = MappingProxyType({
         "velocity": "m/s", "pressure": "Pa", "shear_rate": "1/s",
         "dynamic_viscosity": "Pa s", "equivalent_stress": "Pa", "volumetric_flow_rate_per_depth": "m^2/s",
-        "wall_shear_stress": "Pa", "viscous_dissipation_per_depth": "W/m", "iteration_count": "1"})
+        "wall_shear_stress": "Pa", "viscous_dissipation_per_depth": "W/m", "iteration_count": "1",
+        "pressure_error_estimate": "Pa"})
 
 
 # -- the problem -----------------------------------------------------------------------------------
@@ -563,13 +567,16 @@ def _residual(problem, mu_A, u, pressure, multiplier, gauge, free):
     if gauge:
         parts.append(np.array([problem.mean @ pressure]))
         scales.append(np.array([problem.mean @ np.abs(pressure)]))
+    problem.defect, problem.estimate = (parts[0], parts[1], float(parts[2][0]) if gauge else 0.0), None
+    problem.terms = scales[0], scales[1]
     return max((float(np.max(np.abs(r))) / max(float(np.max(s)), np.finfo(float).tiny) if len(r) else 0.0)
                for r, s in zip(parts, scales))
 
 
-def _newton(problem, laws, state, gauge, free, history):
+def _newton(problem, laws, state, gauge, free, history, velocity=True):
     """Newton with line search for the given laws from ``state`` = (u, p, multiplier); returns the converged state
-    or None (history extended either way)."""
+    or None (history extended either way). ``velocity``: ask for a converged velocity too, not only the residual (a state
+    that only starts the next stage of a continuation needs none)."""
     u, pressure, multiplier = state
 
     def evaluate(u_, p_, m_):
@@ -577,8 +584,21 @@ def _newton(problem, laws, state, gauge, free, history):
         mu_, _d = problem.viscosity(gamma_, laws)
         return _residual(problem, problem.viscous_matrix(mu_), u_, p_, m_, gauge, free)
 
+    settled = _flow_residual.Settled(problem, "Non-Newtonian")
+
+    def done():
+        return r <= _TOLERANCE and (not velocity or settled(u))
+
+    def give_up():
+        """No further step from here: the state itself if only its velocity was asked to be better and it will do,
+        or None."""
+        if r > _TOLERANCE or not settled.usable:
+            return None
+        evaluate(u, pressure, multiplier)                                       # its defect, not that of a refused step
+        return u, pressure, multiplier
+
     r = evaluate(u, pressure, multiplier)
-    if r <= _TOLERANCE:
+    if done():
         return u, pressure, multiplier
     slow = 0
     for _ in range(_NEWTON_STEPS):
@@ -593,29 +613,30 @@ def _newton(problem, laws, state, gauge, free, history):
         try:
             u_new, p_new, m_new, _reaction = problem.solve(J, load)
         except ValueError:
-            return None
+            return give_up()
         step, accepted = 1.0, False
         for _halving in range(_LINE_SEARCH + 1):
             u_t = u + step * (u_new - u)
             p_t = pressure + step * (p_new - pressure)
             m_t = multiplier + step * (m_new - multiplier)
             r_t = evaluate(u_t, p_t, m_t)
-            if np.isfinite(r_t) and (r_t <= (1 - _ARMIJO * step) * r or not _LINE_SEARCH_ON):
+            if np.isfinite(r_t) and (r_t <= max((1 - _ARMIJO * step) * r, _TOLERANCE if r <= _TOLERANCE else 0.0)
+                                     or not _LINE_SEARCH_ON):
                 accepted = True
                 break
             step *= 0.5
         if not accepted:
             history.append(r_t if np.isfinite(r_t) else np.inf)
-            return None
+            return give_up()
         u, pressure, multiplier = u_t, p_t, m_t
         history.append(r_t)
-        slow = slow + 1 if r_t > _STAGNATION[1] * r else 0
+        slow = slow + 1 if r_t > _STAGNATION[1] * r and r_t > _TOLERANCE else 0
         r = r_t
-        if r <= _TOLERANCE:
+        if done():
             return u, pressure, multiplier
         if slow >= _STAGNATION[0]:
             return None
-    return None
+    return give_up()
 
 
 def _label(law):
@@ -672,6 +693,7 @@ def _solve(mesh, *, viscosity_model, mass_density, prescribed_velocity=None, tra
         return _newtonian(mesh, mu, laws, law_index, mass_density, prescribed_velocity, traction, body_force_density,
                           initial_velocity)
     problem = _Problem(mesh, mass_density, laws, law_index, None, prescribed_velocity, traction, body_force_density)
+    problem.keep_factors = True
     problem.temperature = _temperature_points(temperature, problem.points, laws)
     if problem.temperature is not None:          # a shifted law starts from a_T mu_start at the element's mean T
         mean_t = problem.temperature.mean(axis=1)
@@ -699,7 +721,7 @@ def _solve(mesh, *, viscosity_model, mass_density, prescribed_velocity=None, tra
             stage = [p[min(k, len(p) - 1)] for p in paths]
             label = "; ".join(_label(law) for law in stage)
             tried.append(label)
-            result = _newton(problem, stage, result, gauge, free, history)
+            result = _newton(problem, stage, result, gauge, free, history, velocity=k == count - 1)
             if result is None:
                 break
             stages_done.append(label)
@@ -707,7 +729,7 @@ def _solve(mesh, *, viscosity_model, mass_density, prescribed_velocity=None, tra
         last = history[-1] if history else float("nan")
         raise NonNewtonianConvergenceError(
             f"no convergence to the normalized residual {_TOLERANCE:g} (last {last:.3e}) by Newton with line search "
-            f"and continuation; stages tried: {tried}", history, tried)
+            f"and continuation, with a converged velocity; stages tried: {tried}", history, tried)
     u, pressure, multiplier = result
     _eps, gamma = problem.strain(u)
     mu, _d = problem.viscosity(gamma)
@@ -763,6 +785,7 @@ def solve_non_newtonian_flow(mesh, *, viscosity_model, mass_density, prescribed_
         public = problem.newtonian_result
         flow, shear = dict(public.volumetric_flow_rate_per_depth), dict(public.wall_shear_stress)
         dissipation = public.viscous_dissipation_per_depth
+        error = public.pressure_error_estimate
         _eps, gamma = problem.strain(u)
         values = np.array([law.dynamic_viscosity for law in problem.laws])[problem.law_index]
         mu = np.broadcast_to(values[:, None], gamma.shape).copy()
@@ -778,6 +801,7 @@ def solve_non_newtonian_flow(mesh, *, viscosity_model, mass_density, prescribed_
         _eps, gamma = problem.strain(u)
         mu, _d = problem.viscosity(gamma)
         dissipation = problem.dissipation(u)
+        error = problem.pressure_error("solve_non_newtonian_flow", u, pressure, viscosity=mu)
     stress = mu * gamma
     yield_laws = [_yield_stress(law) for law in problem.laws]
     if any(v is not None for v in yield_laws):
@@ -791,4 +815,4 @@ def solve_non_newtonian_flow(mesh, *, viscosity_model, mass_density, prescribed_
     return NonNewtonianFlowResult(
         snapshot, readonly_copy(np.stack([u[:n2], u[n2:]], axis=1)), readonly_copy(problem.space.edges),
         readonly_copy(pressure), readonly_copy(problem.points), readonly_copy(gamma), readonly_copy(mu),
-        readonly_copy(stress), yielded, flow, shear, dissipation, tuple(history), len(history), stages)
+        readonly_copy(stress), yielded, flow, shear, dissipation, tuple(history), len(history), stages, error)

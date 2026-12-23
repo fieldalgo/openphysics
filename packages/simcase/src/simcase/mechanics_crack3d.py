@@ -14,6 +14,7 @@ elasticity on ten-node tetrahedra and evaluates ``galerkin.fracture3d.crack_fron
 - Motions the supports leave free are held at corners of the box when the loads balance along them.
 - ``published_comparison``: K_I of Newman and Raju's equation for a surface crack in tension, only for a document
   within the equation's range; otherwise the reason why there is none.
+- ``results.crack_growth``: the fatigue life of the crack, from solves at more crack lengths (``crack_life``).
 
 See docs/packages/simcase/mechanics_crack3d.md.
 """
@@ -25,7 +26,7 @@ import warnings
 
 import numpy as np
 
-from . import crack_mesh3d
+from . import crack_life, crack_mesh3d
 from . import em_axisymmetric as common
 from . import mechanics3d as m3
 from . import results_common
@@ -50,6 +51,8 @@ MAXIMUM_FACTORED_UNKNOWNS = 140_000
 #: the largest count of displacement unknowns the run takes. Above ``MAXIMUM_FACTORED_UNKNOWNS`` only the iteration
 #: solves; in a compact box it solved 350,000 in 13 minutes (1.4 GB) and failed on 760,000 after 25
 MAXIMUM_UNKNOWNS = 360_000
+#: a lower bound of the nodes of the quadratic mesh for each vertex of the linear one (6.4 to 7.5 were counted)
+NODES_PER_VERTEX = 6
 #: K of the two default tubes may differ by this part of the largest |K| before the run warns
 TUBE_AGREEMENT = 5e-3
 #: loads are balanced along a free motion within this part of the largest nodal force sum
@@ -77,6 +80,7 @@ FIELDS = {
     **{f"{m}_stress_intensity_factor": (f"{m}_stress_intensity_factor", "integration_tubes_front_vertices", None)
        for m in _MODES},
     "energy_release_rate": ("energy_release_rate", "integration_tubes_front_vertices", None),
+    **{key: (quantity, location, None) for key, (quantity, location) in crack_life.FIELDS.items()},
 }
 _ON_FRONT = ("j_integral", *(f"{m}_stress_intensity_factor" for m in _MODES), "energy_release_rate")
 
@@ -122,12 +126,12 @@ def _slots():
                    "above the surroundings)", "E-ABSOLUTE-AS-LOAD"),
            refused("crack.pressure", f"{TYPE} takes no load on the crack faces"),
            refused("crack.gauge_pressure", f"{TYPE} takes no load on the crack faces")]
-    out += [refused(key, f"{TYPE} takes it from materials.<m>") for key in MATERIAL_KEYS]
+    out += [refused(key, f"{TYPE} takes it from materials.<m>") for key in MATERIAL_KEYS + crack_life.MATERIAL_KEYS]
     out += [refused(key, f"{TYPE} is isothermal; it takes no heat") for key in (
         "stress_free_temperature", "prescribed_temperature", "inward_heat_flux", "convection",
         "heat_source_density")]
     reason = "structural default of mechanics documents"
-    out += [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": {TYPE: list(MATERIAL_KEYS)}},
+    out += [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": {TYPE: list(MATERIAL_KEYS + crack_life.MATERIAL_KEYS)}},
             {"pattern": "name", "kind": "override", "default": "untitled",
              "default_reason": "structural default: the document has no name"},
             {"pattern": "results", "kind": "override", "default": {"save_fields": True, "plots": False},
@@ -271,6 +275,12 @@ def _outer_radius(crack):
     return min(TUBE["size"] * behind, TUBE["side"] * min(*sides, ahead))
 
 
+def largest_element_size(crack):
+    """The largest element size at the front whose first layer, sqrt(2) h or a little more, stays inside the default
+    tubes."""
+    return _outer_radius(crack) / 2 / np.sqrt(2)
+
+
 # ----------------------------------------------------------------------------- validation
 
 def validate_crack3d(doc) -> None:
@@ -345,6 +355,7 @@ def validate_crack3d(doc) -> None:
         _refuse(f'study: {TYPE} supports only {{"type": "single"}}', "study.type")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {TYPE} is headless; plots=true is not supported", "results.plots")
+    crack_life.validate(doc, mouths, _halves(p, mouths))
 
 
 def loads_by_side(p) -> dict:
@@ -371,13 +382,18 @@ def build_mesh(doc):
         _refuse(f"mesh.element_size: {h:.6g} m is too coarse for this crack: the integration tubes start "
                 f"{inner:.6g} m from the front, and the first layer of elements must stay inside. Give at most "
                 f"{0.98 * inner / np.sqrt(2):.3g} m", "mesh.element_size", "E-DOMAIN")
+    def check(count, about=""):
+        if count > MAXIMUM_UNKNOWNS:
+            _refuse(f"mesh.element_size: {about}{count:,} displacement unknowns; the limit is {MAXIMUM_UNKNOWNS:,}, about the "
+                    "largest model the iterative solve was seen to finish. Use a larger mesh.element_size, symmetry "
+                    "planes or a smaller box", "mesh.element_size", "E-MESH-COUNT")
+    # ten-node tetrahedra from these prisms have more than NODES_PER_VERTEX nodes a vertex; a mesh far too large for the
+    # memory is refused before it is made
+    vertices = crack_mesh3d.vertex_count(crack, h, MAXIMUM_UNKNOWNS)
+    check(3 * NODES_PER_VERTEX * vertices, "more than ")
     mesh, front = crack_mesh3d.box_crack_mesh(crack, h)
     quadratic = QuadraticMesh3D.from_mesh(mesh)
-    count = 3 * int(quadratic.num_nodes)
-    if count > MAXIMUM_UNKNOWNS:
-        _refuse(f"mesh.element_size: {count:,} displacement unknowns; the limit is {MAXIMUM_UNKNOWNS:,}, about the largest "
-                "model the iterative solve was seen to finish. Use a larger mesh.element_size, symmetry planes or a "
-                "smaller box", "mesh.element_size", "E-MESH-COUNT")
+    check(3 * int(quadratic.num_nodes))
     return quadratic, front
 
 
@@ -504,7 +520,8 @@ def run_crack3d(doc, verbose=True):
     doc.validate()
     start = time.perf_counter()
     quadratic, front = build_mesh(doc)
-    return _solve(doc, quadratic, time.perf_counter() - start, verbose)
+    longer = crack_life.prepare(doc)
+    return _solve(doc, quadratic, time.perf_counter() - start, verbose, longer)
 
 
 def solver_arguments(doc, quadratic):
@@ -521,7 +538,33 @@ def solver_arguments(doc, quadratic):
                  front_averaging_length=0.0, traction=traction, body_force_density=(0.0, 0.0, 0.0), **material), extra)
 
 
-def _solve(doc, quadratic, mesh_seconds, verbose):
+def _solve(doc, quadratic, mesh_seconds, verbose, longer=()):
+    """The run on a mesh; ``longer`` are the documents and meshes ``crack_life.prepare`` made."""
+    result = _solved(doc, quadratic, mesh_seconds)
+    told = []
+
+    def solve(document, mesh):
+        other = _solved(document, mesh, 0.0)
+        told.append([text for text in other.warnings if not text.startswith("no K at")])
+        return other
+    result.growth = crack_life.grow(doc, result, longer, solve)
+    if any(told):
+        first = next(texts[0] for texts in told if texts)
+        result.warnings.append(f"at {sum(map(bool, told))} of the {len(told)} other crack sizes solved for the growth: "
+                               f"{first}")
+    if result.growth is not None:
+        result.warnings += result.growth.warnings
+        result.timings["solve"] += result.growth.seconds
+    printed = [doc.summary(), *result.result_lines()]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+def _solved(doc, quadratic, mesh_seconds):
     from galerkin.elasticity3d import solve_elasticity_3d
     from galerkin.fracture3d import CrackEndWarning, crack_front_integrals
     name, _p, path = common.entry(doc)
@@ -550,15 +593,8 @@ def _solve(doc, quadratic, mesh_seconds, verbose):
         at = f"{path}.crack.integration_annulus_radii"
         raise DocumentError(f"{at}: {exc}", path=at, code="E-CONTRACT") from exc
     notes = [str(w.message) for w in caught if not issubclass(w.category, CrackEndWarning)]
-    result = Crack3DRunResult(doc, quadratic, solid, front, solve, extra, notes, beside,
-                              {"mesh": mesh_seconds, "solve": time.perf_counter() - start})
-    printed = [doc.summary(), *result.result_lines()]
-    from .thermal import log_lines_03
-    result.log = log_lines_03(doc, printed)
-    if verbose:
-        print("\n".join(printed))
-    result.summary()
-    return result
+    return Crack3DRunResult(doc, quadratic, solid, front, solve, extra, notes, beside,
+                            {"mesh": mesh_seconds, "solve": time.perf_counter() - start})
 
 
 def _second_tube(solid, quadratic, integrals):
@@ -579,12 +615,14 @@ def _second_tube(solid, quadratic, integrals):
 class Crack3DRunResult:
     """The result of a ``mechanics.crack3d`` run: ``mesh`` (``galerkin.QuadraticMesh3D``, metres), ``solid``
     (``Elasticity3DResult``) and ``front`` (``CrackFrontResult``, values at single vertices). An end of the front at a
-    free surface has no K: its values are nan."""
+    free surface has no K: its values are nan. ``growth`` is the ``crack_life.CrackGrowth`` a document with
+    ``results.crack_growth`` asks for, else None; everything else is of the document's own crack length."""
 
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
     unbounded_arrays = _ON_FRONT
     save = m3._SolidResult.save
+    growth = None
 
     def __init__(self, doc, mesh, solid, front, solver_arguments_, held_at_corners, notes, second_tube, timings):
         self.doc, self.mesh, self.solid, self.front = doc, mesh, solid, front
@@ -646,7 +684,8 @@ class Crack3DRunResult:
                 "front_arc_length": np.asarray(f.arc_length, dtype=float),
                 "front_end_condition": self.front_end_condition,
                 "integration_annulus_radii": np.asarray(f.integration_annulus_radii, dtype=float),
-                **{key: np.asarray(getattr(f, key), dtype=float) for key in _ON_FRONT}}
+                **{key: np.asarray(getattr(f, key), dtype=float) for key in _ON_FRONT},
+                **(self.growth.arrays() if self.growth is not None else {})}
 
     def largest(self, key):
         """(value, front vertex) of the largest ``|key|`` on the front, first tube; ends without K are left out."""
@@ -684,6 +723,8 @@ class Crack3DRunResult:
                    f"{100 * comparison['largest_relative_difference']:.2g} %" if comparison["available"]
                    else f"no published equation to compare with: {comparison['reason']}")
         out += m3.rounding_lines(m3.rounding_summary([self.solid]))
+        if self.growth is not None:
+            out += self.growth.lines()
         return out + [f"warning: {text}" for text in self.warnings]
 
     def _front_length(self):
@@ -734,6 +775,8 @@ class Crack3DRunResult:
         out["maximum_displacement"] = vo(float(np.linalg.norm(s.displacement, axis=1).max()), "maximum_displacement")
         out["force_imbalance"] = ta(total, "force_imbalance")
         out["rounding"] = m3.rounding_summary([s])
+        if self.growth is not None:
+            out["crack_growth"] = self.growth.summary()
         out["warnings"] = list(self.warnings)
         results_common.dumps_summary(out)
         return out
@@ -758,6 +801,7 @@ def summary_crack3d(doc) -> str:
         f"  crack normal to {crack['normal']}: {text}; opens into "
         f"{[m for m in mouths if m not in _halves(p, mouths)] or 'no side'}, halved by {_halves(p, mouths) or 'none'}",
         f"  supports {dict(p.get('supports') or {})}; tractions {loads} Pa",
+        *crack_life.summary_lines(doc),
         f"  result: {RESULT_FORMAT}"])
 
 

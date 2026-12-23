@@ -84,7 +84,8 @@ from galerkin import solve_electrostatics, capacitance_matrix, ElementPermittivi
 `max_i(sum_j abs(K_ij (V_j - V_i)) + abs(f_i))`의 `1e-10`을 넘는 자유 잔차; 정해 준 전위를 갖지 않는
 고정 절점; 성분별 전하 수지
 `abs(sum(reaction) + sum(load)) <= 1e-10 (sum(abs(reaction)) + sum(abs(load)))`;
-특이 계. 어떤 것도 고쳐 쓰지 않습니다. 거절 메시지는 공개 인자 이름
+도체 전하나 미지수마다의 `K V`가 강성 행렬을 읽지 않고 요소 전기장에서 구한 `-int D . grad phi_i`와, 하중을
+넣은 크기 합의 `1e-10`을 넘게 다른 경우; 특이 계. 어떤 것도 고쳐 쓰지 않습니다. 거절 메시지는 공개 인자 이름
 (`relative_permittivity`, `free_charge_density`, `reference_electric_potential`)을 씁니다.
 
 `K V`는 전위 차로, 곧 `sum_j K_ij (V_j - V_i)`로 구합니다. 삼각형이 만드는 `K`의 모든 행 합이 0이기 때문입니다.

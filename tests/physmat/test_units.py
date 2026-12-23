@@ -46,7 +46,7 @@ import struct
 import subprocess
 import sys
 import unicodedata
-from decimal import Decimal
+from decimal import ROUND_DOWN, Context, Decimal, localcontext
 from fractions import Fraction
 from importlib import resources
 from pathlib import Path
@@ -128,11 +128,17 @@ def parse_unit(text: str) -> list[tuple[str, int | Fraction]]:
 
 
 def exact_power(f: Fraction, exp: int | Fraction) -> Fraction:
-    """f**exp exactly; a half-integer power occurs only on a factor of 1 (output units in m^(1/2))."""
+    """f**exp exactly; a half-integer power occurs on a factor of 1 (m^(1/2)) and on the two of the stress intensity
+    units, whose roots are the first 40 digits (``decimal`` here, an integer square root in the generator)."""
     if F(exp).denominator == 1:
         return f ** int(exp)
-    assert f == 1, (f, exp)
-    return F(1)
+    if f == 1:
+        return F(1)
+    assert (f, exp) in {(F(1, 1000), F(-3, 2)), (F(127, 5000), F(1, 2))}, (f, exp)      # N/mm^(3/2), psi in^(1/2)
+    square = f ** int(2 * exp)
+    with localcontext(prec=90):
+        root = (Decimal(square.numerator) / square.denominator).sqrt()
+    return F(Context(prec=40, rounding=ROUND_DOWN).plus(root))
 
 
 def expected_unit(text: str) -> tuple[Fraction, dict, int]:
@@ -935,9 +941,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-P2-THIN-PLATE of the 3D structure kinds (ten-node tetrahedra too long for a thin plate): 101 until then.
     # W-MESH-ASPECT of the hexahedral grids of simcase (two faces that nearly coincide): 102 until then.
     # W-CELL-MEAN-STRESS of those grids (few cells across a body that bends): 103 until then.
-    assert len(codes) == 104
+    # W-PRESSURE-UNCERTAIN of the flow documents (rounding leaves the pressure or a force uncertain): 104 until then.
+    assert len(codes) == 105
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 44
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 45
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1522,7 +1529,7 @@ BUCKLING_OUTPUT_ONLY = {"critical_force": "N", "critical_force_per_length": "N/m
 STOKES_MENUS = {"dynamic_viscosity": ("Pa s",), "pressure_gradient": ("Pa/m",), "wall_velocity": ("mm/s", "m/s"),
                 "angular_velocity": ("deg/s", "rpm", "rad/s"), "characteristic_velocity": ("mm/s", "m/s")}
 STOKES_OUTPUT_ONLY = {"pressure": "Pa", "volumetric_flow_rate": "m^3/s", "volumetric_flow_rate_per_depth": "m^2/s",
-                      "wall_shear_stress": "Pa", "moment_per_depth": "N"}
+                      "wall_shear_stress": "Pa", "moment_per_depth": "N", "pressure_error_estimate": "Pa"}
 # The registry addition of galerkin.stokes: the viscous dissipation (output) and the prescribed_ role of velocity.
 GALERKIN_STOKES_OUTPUT_ONLY = {"viscous_dissipation_per_depth": "W/m"}
 # The registry addition of galerkin.acoustics3d: the complex acoustic pressure (input with the role prescribed,
@@ -1555,13 +1562,15 @@ FRACTURE_MENUS = {"crack_direction": ("1",), "integration_annulus_radii": ('pm',
 FRACTURE_OUTPUT_ONLY = {"j_integral": "N/m", "opening_stress_intensity_factor": "N/m^(3/2)",
                         "sliding_stress_intensity_factor": "N/m^(3/2)", "energy_release_rate": "N/m"}
 # The registry addition of galerkin.fracture3d and galerkin.crack_growth: K_III and the Paris-law inputs.
-CRACK_GROWTH_MENUS = {"stress_intensity_factor": ("N/m^(3/2)",),
+K_MENU = ("N/m^(3/2)", "MPa m^(1/2)", "N/mm^(3/2)", "psi in^(1/2)", "ksi in^(1/2)")
+CRACK_GROWTH_MENUS = {"stress_intensity_factor": K_MENU,
                       "front_averaging_length": ('pm', 'nm', 'Angstrom', 'um', 'mm', 'cm', 'm', 'km', 'in', 'mil'),
                       "crack_length": ('pm', 'nm', 'Angstrom', 'um', 'mm', 'cm', 'm', 'km', 'in', 'mil'),
                       "reference_growth_rate": ('pm', 'nm', 'Angstrom', 'um', 'mm', 'cm', 'm', 'km', 'in', 'mil'),
-                      "reference_stress_intensity_range": ("N/m^(3/2)",), "paris_exponent": ("1",),
-                      "threshold_stress_intensity_range": ("N/m^(3/2)",), "fracture_toughness": ("N/m^(3/2)",),
-                      "walker_exponent": ("1",), "load_repeats": ("1",)}
+                      "reference_stress_intensity_range": K_MENU, "paris_exponent": ("1",),
+                      "threshold_stress_intensity_range": K_MENU, "fracture_toughness": K_MENU,
+                      "walker_exponent": ("1",), "load_repeats": ("1",),
+                      "surface_growth_ratio": ("1",)}
 FRACTURE3D_OUTPUT_ONLY = {"tearing_stress_intensity_factor": "N/m^(3/2)",
                           "front_position": "m", "front_arc_length": "m"}    # simcase's mechanics.crack3d documents
 
@@ -1649,7 +1658,9 @@ PLATE_OUTPUT_ONLY = {"moment_per_width": "N", "transverse_shear_strain": "1", "e
 
 # simcase's em.electrostatic_actuation2d documents: the surface displacement over the gap (a document key and a result) and the
 # force on the electrode (a result).
-ACTUATION_MENUS = {"travel": ("1",), "electric_force_per_depth": ("N/m", "N/mm", "kN/m")}
+ACTUATION_MENUS = {"travel": ("1",), "electric_force_per_depth": ("N/m", "N/mm", "kN/m"),
+                   # galerkin.electrostatic_actuation3d
+                   "initial_stress": ("Pa", "kPa", "MPa", "GPa")}
 
 
 def test_r11_every_menu_equals_the_design_table():
@@ -1758,6 +1769,8 @@ def test_q_array_string_lists_are_short_vectors():
         with pytest.raises(TypeError, match="at most 3 components"):
             q_array(bad, "position")
     assert q_array({"unit": "m", "values": [1] * 10}, "position") == [1.0] * 10
+    with pytest.raises(TypeError, match=r"tagged array \{'values': \[...\]\}"):       # no unit for a bare number
+        q_array([1, 2, 3, 4], "load_factor")
 
 
 def test_gauge_and_absolute_marked_pressures_are_not_reexpressed():
@@ -2338,8 +2351,14 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("modal_electric_potential").unit == "V"
     # galerkin.fracture3d and galerkin.crack_growth add CRACK_GROWTH_MENUS (api), tearing_stress_intensity_factor (a
     # result) and an api place for load_factor: 645 and 895 until then.
-    assert units.quantity("load_factor").places == ("api", "result")
-    assert units.quantity("fracture_toughness").places == ("api",)
+    # The static solution under a vibration (mechanics.prestressed_modes3d) is a role word, "static": 906 until then.
+    assert units.quantity("static_displacement").unit == "m" and units.quantity("static_stress").unit == "Pa"
+    # results.crack_growth of simcase's mechanics.crack3d reads them: ("api", "result") and ("api",) until then.
+    assert units.quantity("load_factor").places == ("document", "api", "result") == units.quantity("crack_length").places
+    assert units.quantity("load_repeats").places == ("api", "result")
+    for name in ("fracture_toughness", "threshold_stress_intensity_range", "reference_stress_intensity_range",
+                 "reference_growth_rate", "paris_exponent", "walker_exponent"):
+        assert units.quantity(name).places == ("material", "api"), name
     # simcase's core_loss block adds the totals core_loss and core_loss_per_depth (results) and document places for the
     # loss-law coefficients: 656 and 906 until then.
     for name in ("reference_core_loss_density", "frequency_exponent", "flux_density_exponent"):
@@ -2355,7 +2374,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("strip_count").places == ("document",)
     for name in ("delaminated_length_increase", "delaminated_area_increase", "front_spread", "strip_edges"):
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 671 and len(names) == 923
+    # initial_stress of galerkin.electrostatic_actuation3d: 671 and 923 until then.
+    assert units.quantity("initial_stress").places == ("api",) and units.quantity("initial_stress").rank == ("tensor",)
+    # results.crack_growth of a surface crack adds surface_growth_ratio (a document key): 671 and 923 until then.
+    assert units.quantity("surface_growth_ratio").places == ("document",)
+    # galerkin's flow solves add pressure_error_estimate (a result, with the maximum_ statistic): 672 and 939 until then.
+    assert units.quantity("maximum_pressure_error_estimate").places == ("result",)
+    assert len(units._ENTRIES) == 674 and len(names) == 942
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -2485,8 +2510,8 @@ def test_p2_r2_r5_temperatures_and_potentials():
     assert q("1 mV", "prescribed_electric_potential") == 1e-3
     assert q("0 mm", "prescribed_displacement_x") == 0.0
     reg = registry()
-    assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative",
-                                        "curve", "unbiased"]
+    assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "static",
+                                        "cumulative", "curve", "unbiased"]
     assert set(reg["output_only_words"]) <= set(reg["qualifier_words"]["role"])
 
 
@@ -2552,6 +2577,41 @@ def test_p2_r22_half_power_output_units_are_exact():
               for u in e["menu"]}
     assert not {"1/m^(1/2)", "1/m^(3/2)"} & inputs                       # on no input menu
     assert units.quantity("mode_power").base == "mode_power" == units.quantity("unnormalized_mode_power").base
+
+
+@pytest.mark.parametrize("unit, square", [
+    ("N/mm^(3/2)", F(1000) ** 3), ("psi in^(1/2)", F(8896443230521, 1290320000) ** 2 * F(127, 5000)),
+    ("ksi in^(1/2)", F(8896443230521, 1290320) ** 2 * F(127, 5000)), ("MPa m^(1/2)", F(10) ** 12)])
+def test_stress_intensity_units_have_the_nearest_factor(unit, square):
+    """The factor squared is the square of the exact one to 39 digits, never above it, and what a document is converted
+    to is the double nearest to the irrational product: its square lies between those of the neighbours' midpoints."""
+    factor = F(tables()["units"][unit]["factor"])
+    assert 0 <= 1 - factor ** 2 / square < F(1, 10 ** 38)
+    for text in ("1", "3", "5.5", "24.7", "1e-3", "123456.789", "0.1", "7e11"):
+        got = convert(f"{text} {unit}", "fracture_toughness").value
+        exact = F(text) ** 2 * square
+        below, above = (F(math.nextafter(got, to)) for to in (0.0, math.inf))
+        assert ((below + F(got)) / 2) ** 2 < exact < ((above + F(got)) / 2) ** 2 or F(got) ** 2 == exact, (text, got)
+
+
+@pytest.mark.parametrize("text, right", [
+    ("MPa sqrt(m)", "MPa m^(1/2)"), ("MPa*sqrt(m)", "MPa m^(1/2)"), ("MPa m^0.5", "MPa m^(1/2)"),
+    ("MPa m^1/2", "MPa m^(1/2)"), ("MPa\u221am", "MPa m^(1/2)"), ("MPa\u00b7\u221am", "MPa m^(1/2)"),
+    ("ksi sqrt(in)", "ksi in^(1/2)"), ("ksi\u221ain", "ksi in^(1/2)"), ("psi in^0.5", "psi in^(1/2)"),
+    ("N/mm^1.5", "N/mm^(3/2)"), ("N mm^-1.5", "N/mm^(3/2)"), ("N/m^1.5", "N/m^(3/2)")])
+def test_a_half_power_is_read_in_one_form_and_the_others_name_it(text, right):
+    got = convert(f"30 {text}", "fracture_toughness")
+    assert got.error.code == "E-UNIT-NOT-ACCEPTED" and got.error.fix.value == f"30 {right}"
+    assert right in got.error.message and "^(1/2)" in got.error.message
+    assert convert(got.error.fix.value, "fracture_toughness").ok
+
+
+def test_other_half_powers_stay_refused():
+    for text, words in (("30 MPa mm^(1/2)", "millimetre"), ("30 GPa m^(1/2)", "gigapascal"),
+                        ("30 ksi m^(1/2)", "not a unit spelling"), ("30 N/cm^(3/2)", "centimetre")):
+        error = convert(text, "fracture_toughness").error
+        assert error is not None and words in error.message, (text, error)
+    assert not convert("30 ksi in^(1/2)", "opening_stress_intensity_factor").ok           # a result: N/m^(3/2) only
 
 
 def test_p2_r24_display_group_length():
@@ -2660,7 +2720,7 @@ def _render(factors: list) -> str:
     den = [(s, -e) for s, e in factors if e < 0]
 
     def one(s, e):
-        return s if e == 1 else f"{s}^{e}"
+        return s if e == 1 else f"{s}^{e}" if F(e).denominator == 1 else f"{s}^({e})"
     head = " ".join(one(*f) for f in num) or "1"
     if not den:
         return head
@@ -2848,7 +2908,13 @@ def test_p2_generator_refuses_broken_name_fields():
     broken(lambda s: s["quantities"]["constant"].update({"hint": True}))
     broken(lambda s: s["quantities"]["constant"].update({"scope": {"quantity": "no_such", "model": "sellmeier"}}))
     broken(lambda s: s["quantities"]["unnormalized_electric_field"].update({"places": ["document", "result"]}))
+    # an irrational factor is taken on the menus of the four stress intensity names only, and there only while no other
+    # quantity uses the unit; "mm^(1/2)" of another quantity stays refused, also when it is dimensionally right
     broken(lambda s: s["quantities"]["mode_field_square_integral"].update({"unit": "mm^(1/2)", "menu": ["mm^(1/2)"]}))
+    broken(lambda s: s["quantities"]["mass_normalized_electric_field_line_integral"].update(
+        {"menu": ["1/m^(1/2)", "1/mm^(1/2)"]}))
+    for unit in ("N/mm^(3/2)", "ksi in^(1/2)"):
+        broken(lambda s: s["quantities"]["opening_stress_intensity_factor"].update({"menu": ["N/m^(3/2)", unit]}))
     broken(lambda s: s["display_groups"]["length"].update({"menu": ["m", "s"]}))
     broken(lambda s: s["output_only_words"].append("sideways"))
 

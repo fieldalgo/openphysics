@@ -93,15 +93,6 @@ accepted velocities are right to the estimate, and the others are refused:
   differ by powers of two always give the same verdict; with other units it can differ between `1e13` and `4e15`, but an accepted
   velocity is right in every one.
 
-**The pressure is not judged.** Its level can be wrong in an accepted answer whose velocity is right. In the lid-driven bulk above, only the
-thin channel ties the pressure to the outlet, and the rounding of the flux times the channel's resistance shifts the
-whole bulk by a constant. With a channel of length 1 the shift was `2e-9` of the largest bulk pressure at `h = 1e-3`, `6e-6` at
-`1e-4`, `7e-3` at `1e-5` and `0.7` at `1e-6`; with length 100 it was `0.3` at `1e-5`. Pressure differences inside the bulk stayed
-right to `5e-12`. The solve before the scaling had shifts of the same kind (`0.2` at `1e-5`). In two layers the pressure is right relative to its
-largest value (`2e-6` at a contrast of `1e12`, `1e-4` at `1e14`), but in the thin fluid below a thick one it was off by up to `2e-4` and
-`1e-2` of that fluid's own largest pressure. In developed channels, 2D to `r = 1e12` and 3D to `1e10`, accepted
-pressures were right to `5e-9`.
-
 | Check (registered 2026-12-23) | Criterion | Measured |
 |---|---|---|
 | The same cavity in 2D and 3D from `1e-15` to `1e18 Pa s/m`, and `1e10 Pa s` over 1 µm, `1e21 Pa s` over 1000 km | velocity within `1e-12` | `3e-15`: met |
@@ -109,6 +100,48 @@ pressures were right to `5e-9`.
 | The channel turned by 0.3 rad and 45°, `r = 1e6` | `1e-8` | `1e-9`: met |
 | A thin channel on a bulk (`h` from `1e-2` to `1e-10`, length 1, 10, 100) and two layers (contrast `1e6` to `1e18`, five units), against the same system refined with 80-bit residuals | an accepted velocity within `1e-3`; contrast `1e14` on 12×12 cells accepted within `1e-12` | `2e-4`; `1e-15`: met |
 | Fill of the factors, 64×64 and 96×96 cavities and boxes to 8³ | not above the unscaled solve | with the mean pressure outside the factors 14.2 against 79.0 million (closed 64×64), 41.3 against 118.1 (closed 96×96), 14.6 against 20.4 (open 64×64), 15.7 against 20.7 (8³): met |
+
+### Error of the pressure
+
+An accepted velocity can come with a wrong pressure. In the lid-driven bulk above, only the thin channel ties the pressure to the
+outlet, and the rounding of the flux times the channel's resistance shifts the whole bulk by a constant: by `7e-3` of its
+largest pressure at `h = 1e-5` with a channel of length 1, and by `0.3` with length 100. Differences inside the bulk
+stayed right to `5e-12`. In two layers of very different viscosity the thin fluid's level can be off in the same way. The matrices themselves are rounded
+there, so no solver fixes the level.
+
+The result therefore gives `pressure_error_estimate` (Pa, one value per pressure node): an estimated error, computed minus exact.
+The last factors are applied to four right-hand sides: what the returned velocity and pressure leave of the equations, and three
+roundings of the size every row can have (its sum of absolute terms times `2^-52`) with random signs. One residual alone
+can be small by chance just where the system is sensitive. The signs are drawn from a fixed seed, so the same input gives the same
+answer. The field is the largest of the four, whole, so that differences of it are those of one possible error.
+It is an estimate, not a bound, and it errs on the large side: typically ten times the error, a few hundred times now and then. The solve is not refused and no value changes. It gives one `RuntimeWarning` when in some mesh region the estimate exceeds
+`1e-4` of that region's scale, the largest of:
+- the mean of `|p|` over the region (not the largest `|p|`, which grows without bound at a lid's corner as the mesh is refined);
+- the mean over the elements of their largest viscous stress;
+- viscosity × largest speed / region size.
+
+The text says whether only the level is uncertain or also the differences inside the region, which are held against the pressure without its
+mean (this last rule was added after the results were seen, post hoc; it only adds warnings). The four estimates must agree that the
+differences hold. A region that holds both a bulk and its thin channel is reported as "differences", because the drop along the channel is
+wrong. On axisymmetric meshes the warning also names every `reaction_force` whose estimated error exceeds `1e-4` of its value
+(and the rounding of the terms the forces are summed from, `100 × 2^-52` of the largest such sum, so that a force that is zero is not named); the
+force on a closed body does not feel the level. The 3D and Navier–Stokes, non-Newtonian and two-phase direct solves do the same,
+each with its nonlinear equations (the two-phase flow by phase); the iterative 3D solvers give `None`, and the
+transient Navier–Stokes and turbulent flows give no estimate yet.
+
+| Check (registered 2026-12-23 before the implementation; the thresholds set knowing a prototype's measurements) | Criterion | Measured |
+|---|---|---|
+| 152 chosen regions (the first version, one residual): bulk with a channel in 2D and 3D, two layers, developed channels, Couette, hydrostatic and uniform flow, lid corners refined to `5e-5`, Navier–Stokes at Re 1 and 100, one step of a two-phase flow with ratios of 1000 | an error over `1e-3` of the scale always reported, one under `1e-6` never | none missed, none false: met. **Registered, not met beyond these**: two independent reviews found 9 of 3,990 random regions, and 19 of 547 renumberings of one mesh, missed. The four samples answer that |
+| Four samples, registered before measuring: 1,061 new random regions and 286 renumbered ones, with an exact enough reference of the same matrices | at most 0.1 % of the regions missed, at most 0.1 % false | none missed; 1 false, its error `3e-7` of the scale (0.09 %): met. Left out because the reference was too coarse: 139 and 214 more regions |
+| Four samples on 1,043 further renumbered regions, post hoc: drawn after the result above because so many had been left out; none left out here | (not registered) | none of 176 missed (one residual: 4); 3 false (0.29 %, over the registered 0.1 %), their errors 5 to `6e-7` of the scale |
+| Four samples on the 152 chosen regions | none missed, none false | met |
+| Four samples on the review's 3,990 random regions, against its own reference with 80-bit matrices | (not registered) | none missed (9 before), 1 false, none understated more than 20 times |
+| The registered sample: errors over `1e-4` understated more than 20 times | at most 1 % | none of 432: met. Overstated: median 9 to 10 times, 99th percentile 220 to 310 |
+| The 152 regions, one residual | estimate over error between 0.05 and 20 where the error exceeds `1e-10` | met there; outside for 62 of 563 in the review |
+| A block in a container behind a channel, `h` to `1e-6` | its force not reported and right to `1e-4` | right to `6e-11`: met |
+| Velocity and pressure of six flows | the same bits as before | met |
+| CPU time added to a 64×64 Stokes solve | at most 1 %, with four samples at most 5 % | 3.8 % (median of 7): met. One residual: first 4.2 %, not met, then 0.86 % |
+| Viscosity in units that differ by powers of two | the same bits and the same verdict | met; with other units the verdict can differ where the estimate is near `1e-4` |
 
 ## Results
 
@@ -122,6 +155,7 @@ pressures were right to `5e-9`.
 | `volumetric_flow_rate_per_depth` | dict | `{tag: m²/s}`, the outward flux `int u . n ds` through every boundary edge tag |
 | `wall_shear_stress` | dict | `{tag: (E_tag,) Pa}`, the shear the fluid exerts on the wall: the component of the wall traction `-sigma n` (`n` the fluid's outward normal) along each edge as listed in `mesh.boundary_edges[tag]` (first node to second), at the edge midpoints. With edges listed along `+x`: `+mu du/dy` on a lower wall, `-mu du/dy` on an upper wall |
 | `viscous_dissipation_per_depth` | float | `int 2 mu eps(u):eps(u)`, W/m |
+| `pressure_error_estimate` | (N,) | Pa, the estimated error of `pressure` ([Error of the pressure](#error-of-the-pressure)) |
 
 ## Stability and refusals
 

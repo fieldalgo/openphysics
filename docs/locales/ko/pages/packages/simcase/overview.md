@@ -78,7 +78,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `mechanics.topology2d` | 빈 특징을 둘 수 있는 `2d` 구성 요소 하나에서 고체 재료 하나의 최소 순응도 위상 최적화, 평면 응력 또는 변형률: SIMP, 물리 반지름 밀도 필터, 최적성 기준 갱신, 성분별 지지, 견인력·체적력, 부피 분율; 깊이 1미터당, P1 | `topology_cantilever2d` | [2D 위상 최적화](mechanics_topology2d.md) |
 | `mechanics.cohesive2d` | `2d` 구성 요소 하나의 두 영역 사이 계면의 응집 영역 박리, 평면 응력 또는 변형률: 이중선형 혼합 모드 법칙(강도, G_Ic, G_IIc), 계면을 따른 초기 균열, 성분별 지지, 경계의 하중·제어 패턴, 되돌림을 포함한 제어 변위 경로; 걸음별 힘·손상·에너지, 깊이 1미터당, P1 | `cohesive_double_cantilever_beam` | [2D 박리](mechanics_cohesive2d.md) |
 | `mechanics.cohesive3d` | `3d` 구성 요소 하나의 두 층 사이 계면의 응집 영역 박리: 같은 법칙, 영역 쌍으로 주는 초기 균열, `fixed`와 `roller` 지지, 경계의 하중·제어 패턴, 되돌림을 포함한 제어 변위 경로; 걸음별 힘·손상·넓이·에너지, 폭을 나눈 띠의 박리 길이; 10절점 사면체 | `cohesive3d_double_cantilever_beam`, `cohesive3d_end_loaded_split` | [3D 박리](mechanics_cohesive3d.md) |
-| `mechanics.crack3d` | 등방 재료 하나인 상자 안의 평면 균열 하나에서 앞면을 따른 J, K_I, K_II, K_III: 표면·묻힌 타원(대칭면으로 절반이나 1/4도 가능), 또는 폭 전체를 지나는 균열. 메시는 실행이 만들고, `"fixed"`·`"roller"` 지지, 견인력과 게이지 압력을 받으며, 범위 안에서 Newman–Raju 식을 K_I과 함께 냅니다. P2 사면체 | `surface_crack_plate` | [상자 안의 균열](mechanics_crack3d.md) |
+| `mechanics.crack3d` | 등방 재료 하나인 상자 안의 평면 균열 하나에서 앞면을 따른 J, K_I, K_II, K_III: 표면·묻힌 타원(대칭면으로 절반이나 1/4도 가능), 또는 폭 전체를 지나는 균열. 메시는 실행이 만들고, `"fixed"`·`"roller"` 지지, 견인력과 게이지 압력을 받으며, 범위 안에서 Newman–Raju 식을 K_I과 함께 냅니다. 폭 전체, 원형, 표면 균열의 [피로 수명](crack_life.md)은 요청하면 구합니다. P2 사면체 | `surface_crack_plate` | [상자 안의 균열](mechanics_crack3d.md) |
 | `mechanics.homogenization2d` | 재료 영역의 `2d` 구성 요소로 그린 주기 단위 셀의 유효 평면 강성(3 × 3), 평면 변형률 또는 응력: 전체 셀 또는 거울 복사한 1/4 셀; P1 | `homogenization_fiber_composite` | [균질화 문서](homogenization.md) |
 | `mechanics.homogenization3d` | 주기 `3d` 셀 또는 거울 복사한 1/8 셀의 유효 강성(6 × 6); P1 사면체 | `homogenization_layer_stack` | [균질화 문서](homogenization.md) |
 | `thermal.homogenization2d` | 같은 `2d` 셀의 유효 면내 열전도도(2 × 2), 재료마다 상수 k 하나 | `homogenization_via_sheet` | [균질화 문서](homogenization.md) |
@@ -98,6 +98,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `mechanics.response_spectrum3d` | 지지가 흔들리는 `3d` 구성 요소 하나의 최대 변위·응력·반력·밑면 전단력을 설계 응답 스펙트럼에서 구함: 가장 낮은 모드들을 SRSS나 CQC로 합치고, 누락 질량 보정을 더할 수 있음. P1 사면체 | `response_spectrum_cantilever` † | [응답 스펙트럼](mechanics_response_spectrum3d.md) |
 | `mechanics.random_vibration3d` | 지지가 랜덤 가속도 밀도로 흔들리는 `3d` 구성 요소 하나의 RMS 변위·가속도·응력과, 이름을 준 절점의 응답 밀도: 모드 중첩, P1 사면체 | `random_vibration_cantilever` † | [랜덤 진동](mechanics_random_vibration3d.md) |
 | `mechanics.prestressed_modes3d` | 정적 하중이나 정상 온도장의 응력이 걸린 `3d` 구성 요소 하나의 가장 낮은 고유진동수: 정적 풀이의 지지를 따로 줄 수 있음, P1·P2 사면체 | `prestressed_modes_tension_bar` | [정적 하중을 받는 고유진동수](mechanics_prestressed_modes3d.md) |
+| `mechanics.prestressed_harmonic3d` | 정적 하중이나 정상 온도장의 응력이 걸린 `3d` 구성 요소 하나의 조화 응답: 변하지 않는 하중과 조화 하중 두 벌, Rayleigh 감쇠, P1·P2 사면체 | `prestressed_harmonic_tension_bar` | [정적 하중을 받는 조화 응답](mechanics_prestressed_harmonic3d.md) |
 | `mechanics.rotating_modes3d` | 회전수 1–100개로 도는 `3d` 구성 요소 하나의 진동수, 증가율, 선회 방향과 임계 회전수, 한 회전수에서의 모드 형상: 정적 형상은 작은 변위나 큰 변위로 풂, P1·P2 사면체 | `rotating_overhung_rotor`, `rotating_blade_oblique` | [도는 구성 요소의 진동](mechanics_rotating_modes3d.md) |
 | `mechanics.harmonic3d` | 지지된 `3d` 구성 요소 하나가 주파수 1–100개에서 같은 위상의 하중에 내는 정상 조화 응답: 재료별 E·ν·밀도, `"fixed"`·`"roller"` 지지, 견인력·게이지 압력·체적력, Rayleigh 감쇠, 복소 변위·응력·반력, P1 사면체 | — | [3D 조화 응답](mechanics_harmonic3d.md) |
 | `mechanics.vibroacoustic3d` | 영역이 탄성 고체와 음향 유체인 `3d` 구성 요소 하나의 주파수 1–100개 연성 조화 응답: 재료로 고체·유체 구분, 고체에 지지·하중, 유체에 압력·법선 속도·임피던스, Rayleigh 감쇠, 복소 변위·압력, P1 사면체 | — | [3D 음향–구조 연성 응답](mechanics_vibroacoustic3d.md) |
@@ -648,6 +649,7 @@ script / CLI  ->  runs the document      simcase.run
 | 판·쉘 문서 | [Contract](../../../../../packages/simcase/mechanics_shell.md) | [한국어](mechanics_shell.md) |
 | 판·쉘 진동수·좌굴 문서 | [Contract](../../../../../packages/simcase/mechanics_shell_modes.md) | [한국어](mechanics_shell_modes.md) |
 | 골조 문서 | [Contract](../../../../../packages/simcase/frame3d.md) | [한국어](frame3d.md) |
+| 공개된 문제를 문서로 풀기 | [Comparison](../../../../../packages/simcase/verification_documents.md) | [한국어](verification_documents.md) |
 | 추적 문서 | [Contract](../../../../../packages/simcase/tracing3d.md) | [한국어](tracing3d.md) |
 | 정상 열전도 문서 | [Contract](../../../../../packages/simcase/thermal_steady2d.md) | [한국어](thermal_steady2d.md) |
 | 정상 열전도 검증 | [Report](../../../../../packages/simcase/thermal_simcase_independent_validation.md) | [한국어](thermal_simcase_independent_validation.md) |
