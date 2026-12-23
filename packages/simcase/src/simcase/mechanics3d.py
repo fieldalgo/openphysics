@@ -1557,12 +1557,14 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
     _stiff_cells.note(doc, mesh, solid.stress, kwargs, "mesh.element_size",
                       "mechanics.plasticity3d with element_order 2 and a yield_stress that is not reached")
     _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
-    _small_strain.note_stretching(doc, mesh, solid.displacement, kwargs, direct_fallback=direct_fallback(mesh))
-    result = Elasticity3DRunResult(doc, mesh, solid, route, supports, {"mesh": t_mesh, "solve": t_solve}, built, axes)
+    checked = _small_strain.note_stretching(doc, mesh, solid.displacement, kwargs, direct_fallback=direct_fallback(mesh))
+    result = Elasticity3DRunResult(doc, mesh, solid, route, supports, {"mesh": t_mesh, "solve": t_solve, **checked}, built,
+                                   axes)
     i = result.maximum_displacement_node
     printed = [doc.summary(),
                f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "
-               f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa"]
+               f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa",
+               *_small_strain.note_time(checked)]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -1627,8 +1629,7 @@ class Elasticity3DRunResult(_SolidResult):
         vol = self.mesh.volumes()
         result = {"name": doc.si["name"], "physics_name": name, "physics_type": ELASTIC,
                   **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
-                                            timing_=results_common.timing(self.timings["mesh"],
-                                                                          self.timings["solve"])),
+                                            timing_=results_common.timing_of(self.timings)),
                   **maps,
                   "mesh_route": self.route,
                   "region_names": list(self.mesh.region_names),
