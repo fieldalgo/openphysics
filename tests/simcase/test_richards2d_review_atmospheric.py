@@ -255,3 +255,17 @@ def test_ak18_evaporation_on_thick_surface_elements_on_the_registered_cases(reco
         outcomes[key] = {"warned": warned, "e": stored["e"]}
     assert len(false) <= 2, false                                                 # (b)
     report(record_property, "ak18", {"outcomes": outcomes, "false_warnings": false})
+
+
+def test_ak19_the_split_route_checks_a_region_document_s_tables_as_run_does():
+    """The split route of Studio (richards2d_mesh, solve_richards2d) checks the tables against the region soils as
+    run does: C10, rain over loam and clay loam, raises the same diagnostics."""
+    from simcase.richards2d import richards2d_mesh, solve_richards2d
+    data = recheck_cases().hidden_cases()["C10"]
+    doc = Document.from_dict(copy.deepcopy(data))
+    doc.validate()
+    split = solve_richards2d(doc, richards2d_mesh(doc))
+    whole = solved(data)
+    assert [(d.code, d.path, d.message) for d in split.doc.diagnostics] == \
+        [(d.code, d.path, d.message) for d in whole.doc.diagnostics]
+    assert found(split, "W-RICHARDS-STEP-PEAK")
