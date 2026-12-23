@@ -42,6 +42,8 @@ Studio runs those documents. The last column links the page that holds its valid
 | Stress-optic waveguide modes | 2D | modal | linear | `stress_optic` | Python only | no | [page](packages/galerkin/stress_optic_modes.md#validation-registered-criteria-and-measured-values) |
 | Electrostatics and capacitance | 2D, axisymmetric | steady | linear | `electrostatics` | `em.electrostatics2d` | no | [page](packages/galerkin/electrostatics.md#validation) |
 | Electrostatics and capacitance | 3D | steady | linear | `electrostatics3d`, `electrostatics3d_open` | `em.electrostatics3d` | no | [page](packages/galerkin/electrostatics_3d.md#validation) |
+| Electroquasistatics: charge relaxation, lossy dielectrics | 2D, axisymmetric | transient, frequency | linear | `electroquasistatic` | Python only | no | [page](packages/galerkin/electroquasistatic.md#validation) |
+| Electroquasistatics: charge relaxation, lossy dielectrics | 3D | transient, frequency | linear | `electroquasistatic3d` | Python only | no | [page](packages/galerkin/electroquasistatic.md#validation) |
 | Boundary-element (panel) electrostatics | 3D | steady | linear | `panel_electrostatics` | Python only | no | [page](packages/galerkin/panel_electrostatics.md#validation) |
 | Semiconductor drift-diffusion | 2D | steady | nonlinear | `semiconductor`, `_drift_diffusion` (private) | Python only | no | [page](packages/galerkin/semiconductor.md#validation) |
 | Magnetostatics | 2D, axisymmetric | steady | linear; nonlinear B-H | `magnetostatics` | `em.magnetostatics2d` | no | [page](packages/galerkin/magnetostatics.md#validation) |

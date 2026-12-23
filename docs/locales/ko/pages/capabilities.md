@@ -42,6 +42,8 @@
 | 응력광학 도파로 모드 | 2D | 모드 | 선형 | `stress_optic` | Python만 | 아니요 | [문서](packages/galerkin/stress_optic_modes.md#검증등록한-기준과-측정값) |
 | 정전기와 정전용량 | 2D, 축대칭 | 정상 | 선형 | `electrostatics` | `em.electrostatics2d` | 아니요 | [문서](packages/galerkin/electrostatics.md#검증) |
 | 정전기와 정전용량 | 3D | 정상 | 선형 | `electrostatics3d`, `electrostatics3d_open` | `em.electrostatics3d` | 아니요 | [문서](packages/galerkin/electrostatics_3d.md#검증) |
+| 준정전 해석: 전하 이완, 손실 유전체 | 2D, 축대칭 | 과도, 주파수 | 선형 | `electroquasistatic` | Python만 | 아니요 | [문서](packages/galerkin/electroquasistatic.md#검증) |
+| 준정전 해석: 전하 이완, 손실 유전체 | 3D | 과도, 주파수 | 선형 | `electroquasistatic3d` | Python만 | 아니요 | [문서](packages/galerkin/electroquasistatic.md#검증) |
 | 경계요소(패널) 정전기 | 3D | 정상 | 선형 | `panel_electrostatics` | Python만 | 아니요 | [문서](packages/galerkin/panel_electrostatics.md#검증) |
 | 반도체 drift-diffusion | 2D | 정상 | 비선형 | `semiconductor`, `_drift_diffusion` (비공개) | Python만 | 아니요 | [문서](packages/galerkin/semiconductor.md#검증) |
 | 정자기 | 2D, 축대칭 | 정상 | 선형; 비선형 B-H | `magnetostatics` | `em.magnetostatics2d` | 아니요 | [문서](packages/galerkin/magnetostatics.md#검증) |
