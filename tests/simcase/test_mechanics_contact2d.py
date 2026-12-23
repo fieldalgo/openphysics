@@ -1023,3 +1023,13 @@ def test_c_a_pair_with_no_paired_slave_node_warns():
     assert w["path"].endswith(".contact.face") and "no slave node is paired" in w["message"]
     assert s["steps"][-1]["contact"]["face"]["unpaired_slave_nodes"] > 0
     assert go(two()).summary()["warnings"] == []
+
+
+def test_r_a_rigid_line_perpendicular_to_the_slave_is_refused():
+    """A rigid line perpendicular to a straight slave (beside the block, facing its end) has a zero-length middle
+    segment: galerkin's raw ValueError "RigidSurface2D nodes must not repeat consecutively" escaped the run."""
+    data = coarse()
+    data["physics"]["indent"]["contact"] = {
+        "top": {"slave": "top", "rigid_line": {"point": ["9 mm", "0 mm"], "normal": [-1, 0]}}}
+    code, path, message = refusal(data, solve=True)
+    assert (code, path) == ("E-DOMAIN", f"{P}.contact.top.rigid_line.normal") and "perpendicular" in message
