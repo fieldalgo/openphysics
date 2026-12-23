@@ -58,6 +58,7 @@ const labels = new Map(Object.entries({
   'Correct the highlighted field or restore its last valid value first.': '강조된 입력란을 수정하거나 이전 유효 값을 복원하세요.',
   'Correct the highlighted fields or restore their last valid values first.': '강조된 입력란을 수정하거나 이전 유효 값을 복원하세요.',
   'Save As': '다른 이름으로 저장', 'Download again?': '다시 다운로드할까요?', 'Download again': '다시 다운로드',
+  'The 3D frame is not in this file: save it on its page.': '3D 골조는 이 파일에 들어가지 않습니다. 골조 화면에서 따로 저장하세요.',
   'Letters, digits, spaces and . _ - ( ) only; .json is added if missing.': '영문자, 숫자, 공백, . _ - ( )를 사용하세요. 확장자가 없으면 .json을 붙입니다.',
   'Your browser saves to its Downloads folder, or asks where if you set it to.': '브라우저의 다운로드 폴더에 저장합니다. 브라우저 설정에 따라 저장 위치를 물어볼 수 있습니다.',
   'Your browser saves to its Downloads folder, or asks where if you set it to. If that folder already has a file of this name, the browser may add “ (1)” to the new one.': '브라우저 설정에 따라 다운로드 폴더에 저장하거나 위치를 물어봅니다. 같은 이름의 파일이 있으면 새 파일 이름에 “ (1)”이 붙을 수 있습니다.',
