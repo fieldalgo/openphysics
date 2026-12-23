@@ -46,7 +46,9 @@ from galerkin import species_transport3d as st3
   - `"gmres"`: SciPy GMRES, 재시작 50, SciPy `spilu`(버림 허용오차 1e-5, 채움 비율 15) 전처리, 오른쪽 변 노름의 1e-12까지
     최대 2000회 반복. 닿지 못하면 그 스텝을 이름으로 대며 `SpeciesTransportConvergenceError`를 일으킵니다;
   - `"auto"`(기본값): `MAX_DIRECT_UNKNOWNS` = 50,000 미지수(절점 × 화학종)까지는 직접법, 그 위로는 GMRES.
-  결과마다 어느 경로를 썼는지(`linear_solver`) 적습니다.
+  결과마다 어느 경로를 썼는지(`linear_solver`) 적습니다. 인수분해가 실패하거나(작업 정밀도에서 특이한 행렬) 오른쪽 변이
+  유한하지 않으면, Newton에서든 스텝 오차 추정에서든 그 스텝과 원인을 이름으로 대며
+  `SpeciesTransportConvergenceError`를 일으킵니다. 적응 계산은 그때 스텝을 반으로 줄입니다.
 - **수지**(`balance`): 2D의 항(태그별 확산·이류 유입, 발산 항, 조립된 이류, 생성, 원천, 축적, 닫힘, 부분적분 결손)을
   정상에서는 mol/s, 과도에서는 스텝당 mol과 계산 전체의 합으로, 화학종별로, 원소 조성이 있으면 원소별로도 줍니다.
 - **거부와 경고:** 정상 준위 규칙, 정상 풀이 뒤의 닫힘 검사(`STEADY_CLOSURE_LIMIT`; 척도의 하한은 D c l, l은 부피의

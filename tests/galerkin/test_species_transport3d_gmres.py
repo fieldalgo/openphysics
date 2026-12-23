@@ -57,3 +57,80 @@ def test_s7a_gmres_equals_direct(monkeypatch, record_property):
 def test_s7b_gmres_equals_direct_at_sixty_thousand_unknowns(monkeypatch, record_property):
     assert 39 ** 3 > st3.MAX_DIRECT_UNKNOWNS                             # "auto" takes GMRES (checked in _compare)
     _compare(38, monkeypatch, record_property, iterative="auto")
+
+
+# ---- review, 2026-12-23: failed linear solves are the engine's error, with their own message ----------------------
+
+def _problem(linear_solver):
+    mesh = box_mesh(1.0, 1.0, 1.0, 2, 2, 2)
+    return st3._Problem(mesh, [st.DilutedSpecies(name="A", diffusion_coefficient=1.0)], [], None, None,
+                        {"x0": {"A": 1.0}}, None, None, None, None, "none", True, linear_solver)
+
+
+@pytest.mark.parametrize("linear_solver", ["direct", "gmres"])
+def test_a_singular_matrix_is_named_as_a_failed_factorization(linear_solver):
+    import scipy.sparse as sp
+    singular = sp.csc_matrix(np.ones((4, 4)))
+    with pytest.raises(st3.core.LinearSolveError, match="singular to working precision"):
+        _problem(linear_solver).factor(singular)
+
+
+def test_a_non_finite_right_hand_side_is_named_by_gmres():
+    import scipy.sparse as sp
+    solver = _problem("gmres").factor(sp.csc_matrix(np.eye(3) * 2.0))
+    with pytest.raises(st3.core.LinearSolveError, match="right-hand side is not finite"):
+        solver.solve(np.array([1.0, np.nan, 0.0]))
+
+
+@pytest.mark.parametrize("linear_solver", ["direct", "gmres"])
+def test_a_failed_factorization_in_a_step_is_a_convergence_error_naming_it(linear_solver, monkeypatch):
+    """Each factorization fails: the first TR stage reports it under its own name and the engine's error type; a
+    fixed-step run does not retry."""
+    def failing(*args, **kwargs):
+        raise RuntimeError("Factor is exactly singular")
+    monkeypatch.setattr(st3, "splu" if linear_solver == "direct" else "spilu", failing)
+    with pytest.raises(st.SpeciesTransportConvergenceError, match="TR stage at t = 0 s: the .* failed: the matrix is "
+                                                                   "singular"):
+        st3.solve_species_transport_3d(box_mesh(1.0, 1.0, 1.0, 2, 2, 2),
+                                       species=[st.DilutedSpecies(name="A", diffusion_coefficient=1.0)],
+                                       reactions=[first_order(k=1.0)], prescribed_concentration={"x0": {"A": 1.0}},
+                                       initial_concentration={"A": 0.0}, time=[0.0, 0.1], time_stepping="fixed",
+                                       linear_solver=linear_solver)
+
+
+def test_a_failed_factorization_of_the_step_estimate_is_a_convergence_error(monkeypatch):
+    """SuperLU fails in the estimate's factorization only (M + beta J at the step's end): before, its RuntimeError
+    escaped the step unconverted. A second-order rate, so that the estimate's matrix is not the last one factored."""
+    from galerkin import _species_core as core
+    original = st3.splu
+    calls = {"estimate": False}
+
+    def factor(*args, **kwargs):
+        if calls["estimate"]:
+            raise RuntimeError("Factor is exactly singular")
+        return original(*args, **kwargs)
+    original_step = core.tr_bdf2_step
+
+    def step(problem, c_n, t, h):
+        # fail only after both Newton stages, i.e. in the estimate: flag it when the second stage's Newton returns
+        original_newton = core.newton
+
+        def newton(p, stage, c0, what):
+            out = original_newton(p, stage, c0, what)
+            if what.startswith("BDF2"):
+                calls["estimate"] = True
+            return out
+        monkeypatch.setattr(core, "newton", newton)
+        try:
+            return original_step(problem, c_n, t, h)
+        finally:
+            monkeypatch.setattr(core, "newton", original_newton)
+    monkeypatch.setattr(st3, "splu", factor)
+    monkeypatch.setattr(core, "tr_bdf2_step", step)
+    with pytest.raises(st.SpeciesTransportConvergenceError, match="the error estimate of the step from t = 0 s"):
+        st3.solve_species_transport_3d(box_mesh(1.0, 1.0, 1.0, 2, 2, 2),
+                                       species=[st.DilutedSpecies(name="A", diffusion_coefficient=1.0)],
+                                       reactions=[st.MassActionReaction(stoichiometry={"A": -2},
+                                                                        forward_rate_constant=1.0)],
+                                       prescribed_concentration={"x0": {"A": 1.0}},
+                                       initial_concentration={"A": 0.5}, time=[0.0, 0.1], time_stepping="fixed")

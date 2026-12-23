@@ -343,7 +343,8 @@ class _Krylov:
 
     def solve(self, rhs):
         if not np.all(np.isfinite(rhs)):
-            raise RuntimeError("the right-hand side is not finite")
+            raise core.LinearSolveError("GMRES: the right-hand side is not finite (a NaN or inf in a source, a "
+                                        "flux, a rate or the state)")
         count = [0]
 
         def tick(_residual):
@@ -711,10 +712,18 @@ class _Problem:
         if (last is not None and last[0].shape == matrix.shape and np.array_equal(last[0].indptr, matrix.indptr)
                 and np.array_equal(last[0].indices, matrix.indices) and np.array_equal(last[0].data, matrix.data)):
             return last[1]
-        if self.linear_solver == "direct":
-            solver = splu(matrix, permc_spec=core.ORDERING)
-        else:
-            solver = _Krylov(matrix.tocsr(), self.fill_factor)
+        # a factorization that fails is the engine's error, named by the step that needed it: Newton and the step
+        # estimate turn LinearSolveError into SpeciesTransportConvergenceError (review, 2026-12-23: SuperLU's and
+        # spilu's RuntimeError read as a singular Jacobian in Newton and escaped the step estimate unconverted)
+        try:
+            if self.linear_solver == "direct":
+                solver = splu(matrix, permc_spec=core.ORDERING)
+            else:
+                solver = _Krylov(matrix.tocsr(), self.fill_factor)
+        except RuntimeError as error:
+            name = "the sparse LU" if self.linear_solver == "direct" else "the incomplete LU of GMRES"
+            raise core.LinearSolveError(f"{name} failed: the matrix is singular to working precision ({error})") \
+                from None
         self._last_factor = (matrix.copy(), solver)
         return solver
 
