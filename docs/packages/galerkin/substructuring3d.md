@@ -90,7 +90,7 @@ Largest frequency error against the full mesh over the first six elastic modes, 
 
 These are errors of the reduction. The mesh adds its own, as in the [supported solid](structural_modes3d.md).
 
-## Verification
+## Validation
 
 - Reduced matrices and assembled frequencies agree with a separate dense reduction of scikit-fem matrices to
   1.7e−12 and 2.6e−11.
