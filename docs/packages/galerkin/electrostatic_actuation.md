@@ -42,10 +42,17 @@ state.displacement                                    # (2, N + E, 2) m
   [one layer of nodal forces](electrostatic_force.md#corners-and-the-one-layer-sum).
 - **Curve:** pseudo-arc-length steps from V = 0. Pull-in is the first maximum of V, located by root finding on the
   slope along the arc. A requested voltage is found on the curve before that maximum, never by a jump.
-- **Stability:** a state is stable when the solid's tangent stiffness, with field and gap condensed, has no negative
-  eigenvalue. They are counted, not searched for: the solid's interior by a symmetric factorization, its surface by all
-  eigenvalues of the dense condensed stiffness (`unstable_modes`). The state where stability is first lost is located to
-  1e-6 of the gap.
+- **Stability:** a state is stable when two things hold, and the usable limit is where the first of them fails:
+  - no surface motion that the mesh resolves (wavelengths of two or more of its longest surface edges) has a negative
+    eigenvalue of the solid's tangent stiffness, with field and gap condensed (`resolved_unstable_modes`). They are
+    counted, not searched for: the solid's interior by a symmetric factorization, its surface by all eigenvalues of
+    the dense condensed stiffness;
+  - no shorter wave has lost its stiffness at any point of the surface (`short_wave_stiffness`). Such a wave sees only the
+    local strain and field, a half-space without a length, so this needs no mesh size.
+
+  `stability_limit_reason` names the first to fail, or `pull_in`. The state is located to 1e-6 of the gap. All motions of
+  the mesh, single elements included, are still counted (`unstable_modes`, `mesh_stability_limit_electric_potential`): that
+  limit is a mesh diagnostic, see [the ripple limit](#the-ripple-limit).
 - **Force:** `reaction_force_per_depth` is the force of the supports on the solid, so the total electric force is minus it.
   It comes from the equilibrium of the discrete equations, not from a sum of nodal forces at the surface. For the
   column it equals ½εV²w/(g − d)² to 1e-9.
@@ -107,8 +114,30 @@ check. Leaving the interior-mesh part out of the force on the solid is caught by
 pull-in voltage by 0.07 to 0.09 %, too little for B3.
 
 The stability flag was corrected after an independent review. It had looked at the three eigenvalues nearest zero; with many
-ripples the negative ones lie farther away, and unstable states were called stable. It now agrees with dense eigenvalues at
-every state of six columns in the tests (g/H from 0.1 to 1) and of a seventh, 16 cells wide, run once by hand. The values in the table did not change.
+ripples the negative ones lie farther away, and unstable states were called stable. The count now agrees with dense
+eigenvalues at every state of six columns in the tests (g/H from 0.1 to 1) and of a seventh, 16 cells wide, run once by hand.
+The values in the table did not change.
+
+### The ripple limit
+
+For g = H, every wavelength below about 0.8 g loses its stability at the same voltage. The critical motion on a mesh is then as
+short as its elements, which no mesh resolves, and the limit over all motions of the mesh does not converge: 0.848 to 0.874
+of the voltage maximum on unstructured meshes with 4 to 9 cells, 0.839 after splitting every triangle of one in four, 0.822 on a
+strongly distorted mesh, against 0.87145 from the equations per wavelength. Hence the two-part limit above. Registered
+before the code; the reference is a differential equation per wavelength, without a mesh.
+
+| Check | Registered | Measured | Verdict |
+|---|---|---|---|
+| R1, short waves at a point against the equation, g/H = 0.7, 1, 1.5, 2, also turned by 30° | 1e-6 | 4e-14 | met |
+| R2, g = H on 15 unstructured meshes with 4 to 15 cells | 0.87145 ± 0.005 | within 1e-5 on each | met |
+| R3, three of them with every triangle split in four | 0.87145 ± 0.002 | within 1e-5 | met |
+| R4, g/H = 0.5, 0.7, 1.5, 2 g wide, 8 cells, against the equation for that width | ± 0.002, 0.005, 0.005 | below 1e-5, 2e-5, below 1e-5 | met |
+| R6, curve, voltage maximum and pull-in limit before and after this change, 8 models | 1e-9 | identical | met |
+| R7, gaps of 1e-9, 1e-3 and 1e3 m | 1e-9 | limit 2e-15, limit of all mesh motions 3e-11 | met |
+| R8, added time of a run, clamped beam and g = H layer | ≤ 10 % | beam 4 to 9 %, layer 11 to 20 % | **registered, not met** for the layer |
+| R9, seven faults | each caught | each caught, one only after a harder mesh was put into the test | met |
+
+R8: a rippling layer takes longer because the limit over all motions of the mesh is located as well.
 
 Tests: `tests/galerkin/test_electrostatic_actuation.py`, fast and slow parts.
 
@@ -117,15 +146,16 @@ Tests: `tests/galerkin/test_electrostatic_actuation.py`, fast and slow parts.
 - **Large compression.** The solid is geometrically nonlinear, but its material law is linear (St. Venant–Kirchhoff). It is
   wrong at large strain and softens unphysically under strong compression.
 - **Soft, thick layers ripple first.** When the gap is about as deep as the solid is thick, the surface loses its
-  stability to ripples before V reaches its maximum. For the column with g = H this happens at 0.872 of the maximum on
-  fine meshes (0.90 with 2 cells across the gap, 0.873 with 8), for g/H = 0.7 at 0.98 (4 cells), for g/H = 0.5 at 0.9991 (3 cells) and
-  for g/H ≤ 0.4 within 1e-4 of the maximum. The path then warns, `stability_limit_electric_potential` is the usable limit and voltages above
-  it are refused; `pull_in_electric_potential` is still the maximum of V, which is **not safe** there. For the beams above
-  the two are the same state. The model has no length that selects a ripple: for g = H, every
-  wavelength below about 0.8 g loses its stability at the same voltage (0.8715 of the maximum, from the equations per wavelength), so
-  the critical ripple on a mesh is as short as its elements. Irregular meshes gave 0.848 to 0.874 with 4 to 9 cells. The low values are
-  errors of the field in single elements, and **refining does not cure them**: one went from 0.848 to 0.839 when every triangle was split in four. Coarse regular
-  meshes report it too high (0.90 above).
+  stability to ripples before V reaches its maximum: at 0.8715 of it for g = H, 0.98 for g/H = 0.7, 0.9991 for 0.5 and within
+  1e-4 of it for g/H ≤ 0.4. The path then warns, `stability_limit_electric_potential` is the usable limit and voltages above it are
+  refused; `pull_in_electric_potential` is still the maximum of V, which is **not safe** there. For the beams above the two are
+  the same state.
+- **What the ripple limit does not cover.** It was checked against an independent reference in uniform states only, not in bent ones.
+  Points within two surface edges of a corner of more than 30° are left out, because the field or the stress is singular there
+  (`surface_edges_near_corners`). One longest edge counts for the whole surface: on a graded surface, waves between two fine and two
+  coarse edges are judged by neither part. The model has no surface tension, which would select a wavelength in reality.
+- Between the mesh's own limit and the usable one, the discrete equations are already unstable to motions of single elements. The
+  curve follows the smooth equilibrium there.
 - Two maxima of V within one arc step would be missed; reduce `arc_step` if in doubt.
 - The curve follows the equilibrium that starts at V = 0. It does not switch to a bifurcating branch.
 - No contact after pull-in, dynamics, squeeze-film damping, residual stress, deformable dielectric or 3D.
