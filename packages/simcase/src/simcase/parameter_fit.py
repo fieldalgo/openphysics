@@ -74,6 +74,8 @@ STRONG_CORRELATION = 0.99
 DIRECT_NOISE = 1e-12
 #: the output noise taken for a relative_tolerance slot that states no default
 UNSTATED_TOLERANCE = 1e-6
+#: a fit is converged only when the Gauss-Newton step at its optimum is at most this many standard errors
+CONVERGED_STEP = 0.1
 #: with sigma given, a chi-square probability below this puts MISFIT_WORDS in the report
 MISFIT_PROBABILITY = 0.01
 MISFIT_WORDS = "the residuals are larger than sigma explains; the intervals assume that the model is right"
@@ -638,6 +640,8 @@ class _Model:
         self.runs = 0
         self.run_seconds = 0.0
         self.bound = False
+        #: without sigma, every residual is divided by this data scale, sqrt(mean y^2) in SI (1 with sigma)
+        self.data_scale = 1.0
         self.pool = None
         self.budget = None
         self.start = 0
@@ -661,6 +665,10 @@ class _Model:
         if not self.bound:
             _bind(self.rows, results, document)
             self.bound = True
+            if self.rows[0].sigma_si is None:
+                values = np.array([r.value_si for r in self.rows])
+                rms = float(np.sqrt(np.mean(values ** 2)))
+                self.data_scale = rms if rms > 0 and math.isfinite(rms) else 1.0
         model = np.empty(len(self.rows))
         for i, row in enumerate(self.rows):
             value, unit = _read(results, row.result, f"data[{i}].result")
@@ -669,7 +677,7 @@ class _Model:
                                                     f"{row.unit_si!r}")
             model[i] = value
         data = np.array([r.value_si for r in self.rows])
-        sigma = np.array([1.0 if r.sigma_si is None else r.sigma_si for r in self.rows])
+        sigma = np.array([self.data_scale if r.sigma_si is None else r.sigma_si for r in self.rows])
         return model, (model - data) / sigma
 
     def evaluate(self, us: list) -> list:
@@ -700,7 +708,7 @@ class _Model:
                     bad = self.rows[int(np.flatnonzero(~np.isfinite(model))[0])]
                     record["status"], record["error"] = "failed", f"the result {bad.result} is not finite"
                     raise _Stop("run_failed", f"run {record['index']} failed: {record['error']}")
-                record["cost"] = float(0.5 * r @ r)
+                record["cost"] = float(0.5 * r @ r) * self.data_scale ** 2
                 self.cache[k] = (model, r)
         return [self.cache[k][1] for k in keys]
 
@@ -779,7 +787,7 @@ def _search(model: _Model, start, settings: dict, jac: dict) -> dict:
                 "runs": model.runs - runs_before, "scipy": None, "jacobians": jacobians}
     status = "converged" if found.status > 0 else "not_converged"
     return {"status": status, "message": f"scipy least_squares: {found.message}", "x": np.asarray(found.x),
-            "cost": float(found.cost), "active": [int(a) for a in found.active_mask],
+            "cost": float(found.cost) * model.data_scale ** 2, "active": [int(a) for a in found.active_mask],
             "runs": model.runs - runs_before, "jacobians": jacobians,
             "scipy": {"status": int(found.status), "message": str(found.message), "nfev": int(found.nfev),
                       "njev": int(found.njev or 0), "optimality": float(found.optimality)}}
@@ -877,10 +885,21 @@ def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settin
             "residual_standard_deviation": None}
     else:
         out["goodness_of_fit"] = {"dof": dof, "chi_square": None, "reduced_chi_square": None, "probability": None,
-                                  "residual_standard_deviation": math.sqrt(chi_square / dof) if dof > 0 else None}
+                                  "residual_standard_deviation": model.data_scale * math.sqrt(chi_square / dof)
+                                  if dof > 0 else None}
     if not free:
         return out
     cov, out["scale"] = _covariance(J, free, norms, r, settings["absolute"])
+    if out["scale"] is not None:
+        out["scale"] *= model.data_scale ** 2           # s^2 in the data's units (the covariance needs no change)
+    # the Gauss-Newton step from the optimum, the parameters at a bound held: a search that stopped early leaves
+    # a step that is not small against the standard errors
+    step = np.linalg.lstsq(J[:, free] / norms[free], -r, rcond=None)[0] / norms[free]
+    worst = max(range(len(free)), key=lambda a: abs(step[a]) / math.sqrt(cov[a, a]) if cov[a, a] > 0 else 0.0)
+    if cov[worst, worst] > 0 and abs(step[worst]) > CONVERGED_STEP * math.sqrt(cov[worst, worst]):
+        out["stopped_early"] = (f"the search stopped before the optimum: the Gauss-Newton step there is "
+                                f"{abs(step[worst]) / math.sqrt(cov[worst, worst]):.3g} standard errors of "
+                                f"{names[free[worst]]}")
     for a in range(len(free)):
         for b in range(len(free)):
             out["covariance"][free[a]][free[b]] = float(cov[a, b])
@@ -1067,6 +1086,9 @@ def fit(spec, model=None, workers=None) -> FitResult:
                     best["jacobians"][key] = combine(got[0], got[1:])
                 return best["jacobians"][key]
             uncertainty = _uncertainty(m, parameters, rows, best["x"], best["active"], jacobian_at, settings, jac)
+            if uncertainty.get("stopped_early"):
+                best["status"], best["message"] = "not_converged", uncertainty["stopped_early"]
+                uncertainty = None
     finally:
         m.close()
     return _result(m, parameters, rows, settings, jac, searches, best, uncertainty, began)
@@ -1136,6 +1158,7 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
         out_params.append(entry)
     if x is not None:
         model_values, r = m.cache[m.key(x)]
+        r = r * m.data_scale                             # in the data's units without sigma
         cost = float(0.5 * r @ r)
         for i, row in enumerate(rows):
             residuals.append({"name": row.name, "result": row.result, "unit": row.unit_si or "1",
