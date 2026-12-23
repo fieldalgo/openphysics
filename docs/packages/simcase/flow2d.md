@@ -106,8 +106,8 @@ parallel to them, the walls' corner points move with the inlet and fluid crosses
 through each wall of a 4 mm channel at 0.8 mm for a velocity of (1, 0.5) mm/s. Compare the walls' entries of the
 summary's flow rates with zero, or write the walls first.
 
-The [3D flow documents](flow3d.md) have the same corner
-rule without this correction: they only warn.
+The [3D flow documents](flow3d.md) correct
+the whole inlet by one factor instead.
 
 ## Input
 
