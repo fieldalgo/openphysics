@@ -109,7 +109,8 @@ Contract rules:
   body, or both a rigid surface) are refused ("… give each contact surface once"): the second would change
   the pairing of the first. The surfaces reach the engine as the tags `contact:<pair>:slave` and
   `contact:<pair>:master`.
-- **Rigid line.** A polyline along the line: over the slave's extent projected on the line, widened by the load
+- **Rigid line.** A line perpendicular to the slave (the slave has no extent along it) is refused with `E-DOMAIN`
+  ("… the line is perpendicular to the slave …"). A polyline along the line: over the slave's extent projected on the line, widened by the load
   path's translations and the slave body's prescribed displacements, plus two element sizes on each side, with short
   end segments of two element sizes.
 - **Rigid cylinder.** The slave must be one straight boundary, and the centre on the side it looks to. The circle is
