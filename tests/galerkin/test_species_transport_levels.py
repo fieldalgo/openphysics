@@ -97,10 +97,13 @@ def test_an_unused_tag_on_the_same_edges_counts_no_edge_twice():
 @pytest.mark.parametrize("transient", [False, True])
 def test_a_nan_source_on_the_second_species_is_refused(transient):
     """Python's max((x, nan)) is x: before the fix, a NaN source on B left the stopping measure at A's value and the
-    solve reported convergence with B = NaN."""
+    solve reported convergence with B = NaN. In a transient run the time-data probe reads the source first and
+    refuses it by name and time (ValueError)."""
     nan_source = {"B": lambda points, time: np.full(points.shape[:-1], np.nan)}
     extra = dict(time=[0.0, 1.0], initial_concentration={"A": 0.0, "B": 0.0}) if transient else {}
-    with pytest.raises(st.SpeciesTransportConvergenceError, match="not finite"):
+    refusal = (ValueError, r"species_source_density\['B'\] is not finite at t = ") if transient else \
+        (st.SpeciesTransportConvergenceError, "not finite")
+    with pytest.raises(refusal[0], match=refusal[1]):
         st.solve_species_transport(strip(0.01, 0.002, 10, 2), species=species("A", "B"),
                                    prescribed_concentration={"left": {"A": 1.0, "B": 0.0}},
                                    species_source_density=nan_source, **extra)
