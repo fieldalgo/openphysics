@@ -302,20 +302,6 @@ pub fn replay(doc: Document, request: Option<plc::Request>, kept: Option<mesh_in
     // above the limit with the assembly's running F.
     let mut replayed: Vec<Replayed> = Vec::with_capacity(doc.parts.len());
     let mut f_total = 0;
-    // The different solids all part definitions import of each text (version 16 section 4.2.4: a file is parsed
-    // once per request, whatever the number of part definitions reading it).
-    let mut solids: HashMap<String, HashSet<(u64, Vec<u64>)>> = HashMap::new();
-    for part in &doc.parts {
-        let doc = part.document(&part.name, &unit);
-        for c in &doc.commands {
-            if let document::Command::Import { file, item, occurrence, .. } = c
-                && let Some(f) = doc.files.iter().find(|f| f.id == *file)
-            {
-                solids.entry(f.sha256.clone()).or_default().insert((*item, occurrence.clone()));
-            }
-        }
-    }
-    crate::step::note_request_solids(solids.into_iter().map(|(sha, s)| (sha, s.len())).collect());
     for (k, part) in doc.parts.iter().enumerate() {
         let at = format!("/parts/{k}");
         let id = part.id.clone();
