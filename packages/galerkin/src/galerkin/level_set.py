@@ -34,6 +34,7 @@ from scipy.sparse.linalg import splu
 
 from . import _flow_residual
 from . import _navier_stokes_common as _ns_common
+from . import _saddle_point
 from . import _p2_geometry as _p2
 from . import _stokes_common as _stokes
 from .core.backend import is_live
@@ -565,23 +566,18 @@ class _TwoPhase(_ns_common.NavierStokes):
         """The LU of the saddle-point system on the free dofs (pressure pinned at node 0 in a closed domain)."""
         _u, free = self.held_velocity()
         rows = np.arange(self.n1)[1:] if self.closed else np.arange(self.n1)
-        bp = self.B[rows]
-        system = sp.bmat([[matrix[free][:, free], bp[:, free].T], [bp[:, free], None]], format="csc")
-        return system, splu(system), free, rows
+        return _saddle_point.Factored(matrix[free][:, free], self.B[rows][:, free], aspect=self.aspect), free, rows
 
     def correct(self, factored, u, pressure, coefficient, load, history):
         """One Newton correction with a given factorization: solve J [du; dp] = -R(u, p) on the free dofs."""
-        system, lu, free, rows = factored
+        factors, free, rows = factored
         C = self.oseen(u)
         momentum = coefficient*(self.M @ u) + self.A @ u + C @ u + self.B.T @ pressure - load - history
-        b = -np.concatenate([momentum[free], (self.B @ u)[rows]])
-        x = lu.solve(b)
-        for _ in range(2):
-            x += lu.solve(b - system @ x)
+        velocity, correction, _ = factors.solve(-momentum[free], -(self.B @ u)[rows], accept=False)
         u = u.copy()
-        u[free] += x[:len(free)]
+        u[free] += velocity
         p = pressure.copy()
-        p[rows] += x[len(free):]
+        p[rows] += correction
         if self.closed:
             p -= (self.mean @ p)/self.mean.sum()
         return u, p
@@ -598,16 +594,9 @@ class _TwoPhase(_ns_common.NavierStokes):
         # dense mean-value row would fill the LU factors.
         rows = np.arange(n1)[1:] if self.closed else np.arange(n1)
         bp = self.B[rows]
-        blocks = [[matrix[free][:, free], bp[:, free].T], [bp[:, free], None]]
-        system = sp.bmat(blocks, format="csc")
-        b = np.concatenate([(rhs - matrix @ u)[free], -(bp @ u)])
-        lu = splu(system)
-        x = lu.solve(b)
-        for _ in range(2):
-            x += lu.solve(b - system @ x)
-        u[free] = x[:len(free)]
         pressure = np.zeros(n1)
-        pressure[rows] = x[len(free):]
+        u[free], pressure[rows], _ = _saddle_point.solve(matrix[free][:, free], bp[:, free], None,
+                                                         (rhs - matrix @ u)[free], -(bp @ u), self.aspect)
         if self.closed:
             pressure -= (self.mean @ pressure)/self.mean.sum()
         return u, pressure, 0.0, free

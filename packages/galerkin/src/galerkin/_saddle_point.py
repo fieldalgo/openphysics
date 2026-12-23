@@ -1,10 +1,24 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Acceptance of a direct solve of the Stokes saddle-point system [[A, B^T, 0], [B, 0, c], [0, c^T, 0]].
+"""The scaled direct solve of the Stokes saddle-point system [[A, B^T, 0], [B, 0, c], [0, c^T, 0]] and its acceptance.
 
-Package-private: galerkin._stokes_common and galerkin.stokes3d share it.
+A grows with the viscosity and B with the mesh size, so without scaling the factorization loses mass conservation
+when the viscosity over the size is large. The pressure and the continuity rows are multiplied by s, the mean
+pressure row and its multiplier by g, which keeps the system symmetric; both are powers of two, so units that differ
+by powers of two give the same bits.
+
+Package-private: the direct Stokes and Navier-Stokes solves and the two-phase flow share it.
 """
 import numpy as np
+import scipy.sparse as sp
+from scipy.sparse.linalg import splu
+
+# The largest entry of s B, and of the scaled mean-pressure row, relative to the largest entry of A. They set the
+# pivots and with them the fill, not the accuracy: measured on closed and open cavities to 96 x 96 and boxes to 8^3,
+# the fill is least and flat from 2^-2 to 2^-4 for B (at 2^-6 four times as much on 64 x 64), and a mean-pressure
+# row near 1 is taken as a pivot early and fills the factors (five times as much).
+_PRESSURE_SCALE = 2.0 ** -3
+_MEAN_SCALE = 2.0 ** -10
 
 _TOLERANCE = 1e-10
 _TINY = np.finfo(float).tiny
@@ -18,7 +32,7 @@ def unresolved(system, x, b, velocities, pressures):
     viscosity over length the momentum terms are large and a velocity that does not conserve mass passes. Each is
     therefore judged against its own terms. The velocity in the continuity scale is at least the momentum terms over
     the largest entry of their row of A, the size at which a velocity rounds, so a fluid at rest under a load passes.
-    In a very thin domain (length over gap from about 1e4) that term is large and can still hide a wrong velocity.
+    In a very thin domain that term is large; there the scaled solve, not this test, keeps the velocity right.
     """
     if not np.all(np.isfinite(x)):
         return "system"
@@ -43,7 +57,66 @@ def refusal(part):
     message = "Stokes solve failed the normalized residual tolerance"
     if part == "system":
         return message + " (singular or ill-conditioned)"
-    return (message + f" of the {part} equation: the viscosity over the smallest dimension of the flow (a gap, a "
-            "radius) is too large or too small for the direct solve in these units. Divide the viscosity (every stress "
-            "and viscosity of a non-Newtonian law), the density, the tractions and the body forces by one number that "
-            "brings it near 1 Pa s/m: the velocity stays the same and the pressure is divided by that number")
+    return (message + f" of the {part} equation: the system is too ill-conditioned for the direct solve, for example "
+            "with elements of extreme shape or viscosities of extreme contrast")
+
+
+def _power(x):
+    """The power of two nearest to x (1 where x is not a positive finite number)."""
+    return 2.0 ** np.round(np.log2(x)) if 0 < x < np.inf else 1.0
+
+
+def _largest(matrix):
+    return float(np.max(np.abs(matrix.data))) if matrix.nnz else 0.0
+
+
+def thinness(B, components):
+    """The aspect ratio (>= 1) of the domain as B sees it: the root of the ratio of the extreme eigenvalues of
+    sum_i int psi_i grad N_j (...)^T over the entries, with ``components`` the column index of each velocity
+    component. It does not depend on the axes."""
+    parts = [B[:, columns] for columns in components]
+    gram = np.array([[float(p.multiply(q).sum()) for q in parts] for p in parts])
+    low, high = np.linalg.eigvalsh(gram)[[0, -1]]
+    return float(np.sqrt(high / max(low, np.finfo(float).eps ** 2 * high))) if high > 0 else 1.0
+
+
+class Factored:
+    """The factors of the scaled system; ``mean`` None leaves the last row and column out.
+
+    ``aspect`` is the ``thinness`` of the domain: along a thin gap the entries of B in the long direction are that
+    much smaller, and s grows with it so that they are not lost. Raises ValueError for a singular system."""
+
+    def __init__(self, A, B, mean=None, aspect=1.0, ordering=None):
+        A, B = A.tocsr(), B.tocsr()
+        largest = _largest(A)
+        self.s = s = _PRESSURE_SCALE * _power(largest * aspect / (_largest(B) or np.inf))
+        self.g = g = 1.0 if mean is None else _MEAN_SCALE * _power(largest / (s * float(np.max(np.abs(mean))) or np.inf))
+        blocks = [[A, s * B.T], [s * B, None]]
+        if mean is not None:
+            row = sp.csr_matrix(s * g * mean[None, :])
+            blocks = [[A, blocks[0][1], None], [blocks[1][0], None, row.T], [None, row, None]]
+        self.shape, self.gauge = B.shape, mean is not None
+        self.system = sp.bmat(blocks, format="csc")
+        try:
+            self.lu = splu(self.system, permc_spec=ordering)
+        except RuntimeError as error:
+            raise ValueError(refusal("system")) from error
+
+    def solve(self, momentum, continuity, refinement_steps=2, accept=True):
+        """The solution (velocity, pressure, multiplier of the mean pressure). Raises ValueError when ``accept`` is
+        set and the answer does not satisfy the system (``unresolved``)."""
+        b = np.concatenate([momentum, self.s * continuity, np.zeros(1 if self.gauge else 0)])
+        x = self.lu.solve(b)
+        for _ in range(refinement_steps):           # removes the round-off the fill-reducing ordering spreads
+            x += self.lu.solve(b - self.system @ x)
+        pressures, velocities = self.shape
+        part = unresolved(self.system, x, b, velocities, pressures) if accept else None
+        if part is not None:
+            raise ValueError(refusal(part))
+        end = velocities + pressures
+        return x[:velocities], self.s * x[velocities:end], self.g * float(x[-1]) if self.gauge else 0.0
+
+
+def solve(A, B, mean, momentum, continuity, aspect=1.0, ordering=None, refinement_steps=2):
+    """``Factored(A, B, mean, aspect, ordering).solve(momentum, continuity)``."""
+    return Factored(A, B, mean, aspect, ordering).solve(momentum, continuity, refinement_steps)
