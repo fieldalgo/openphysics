@@ -11,6 +11,13 @@ heat-to-mechanics workflow. Import from `galerkin.thermoelasticity` and
 ## API and SI contract
 
 ```python
+from galerkin.mesh import rectangle_mesh
+from galerkin.thermoelasticity import freeze_temperature, solve_thermoelasticity
+
+nx = 20
+# node 0 is the lower left corner, node nx the lower right
+mesh = rectangle_mesh(1.0, 1.0, nx, nx)
+nodal_temperature = 293.15 + 100.0 * mesh.nodes[:, 0]        # K, one value per node
 snapshot = freeze_temperature(mesh, temperature=nodal_temperature)
 result = solve_thermoelasticity(
     mesh, snapshot, stress_free_temperature=293.15,
