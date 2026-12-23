@@ -55,7 +55,10 @@ MOMENT_WORDS = ("only fixed-axis moments in planar models are supported (all nod
                 "conservative work, and semi-tangential moments are not supported in this version")
 #: the planarity tolerance of the engine's check
 PLANAR_TOLERANCE = 1e-9
-_JUMP = "the displacement increment per unit load factor is"
+#: the engine's two jump warnings of a load-controlled step (a jump in the increment per unit load, a secant check)
+_JUMPS = ("the displacement increment per unit load factor is", "the path jumped")
+#: the engine's words for a frame that is a mechanism before the path starts (solve_frame_3d's mechanism test)
+_MECHANISM = "the frame is a mechanism or not supported enough"
 
 
 def _refuse(message, path=None, code="E-CONTRACT"):
@@ -356,22 +359,6 @@ def _engine():
     return gf.solve_frame_3d_nonlinear
 
 
-def _stop_met(solved, arc, model):
-    """Whether the last converged state meets the document's arc-length stop condition (None: none given)."""
-    lam_stop, disp_stop = arc.get("stop_load_factor"), arc.get("stop_displacement")
-    if lam_stop is None and disp_stop is None:
-        return None
-    lam = float(solved.load_factor[-1])
-    if lam_stop is not None and (lam - lam_stop) * math.copysign(1.0, lam_stop) >= 0:
-        return True
-    if disp_stop is not None:
-        node, comp, value = disp_stop
-        u = float(solved.displacement[-1, node, COMPONENTS.index(comp)])
-        if u * math.copysign(1.0, value) >= abs(value):
-            return True
-    return False
-
-
 def _target(doc, kw, solved):
     """``(target dict, words)``: where the path was going when it stopped."""
     from .results_common import value_object as vo
@@ -411,12 +398,18 @@ def run_frame_large(doc, verbose=True):
             solved = _engine()(model.nodes, model.members, **kw)
     except FrameNonlinearError as exc:
         solved = exc.path
-        _where, reason = mf.translate_refusal(str(exc), model, path)
+        where, reason = mf.translate_refusal(str(exc), model, path)
+        if len(solved.load_factor) == 1 and _MECHANISM in str(exc):
+            # a mechanism before the path starts is a refusal of the document, not a stopped path
+            raise DocumentError(f"{where}: the {TYPE} solve refused the document: {reason}", path=where,
+                                code="E-CONTRACT") from exc
         stopped = [float(solved.load_factor[-1]), None, reason]
     except ValueError as exc:
         raise mf._refused_solve(exc, model, path, TYPE) from exc
-    if stopped is None and kw["control"] == "arc_length" and _stop_met(solved, kw["arc_length"], model) is False:
-        steps = int(kw["arc_length"].get("max_steps", 100))
+    arc = kw.get("arc_length") or {}
+    given = "stop_load_factor" in arc or "stop_displacement" in arc
+    if stopped is None and solved.stop_reason == "max_steps" and given:      # out of steps before the target
+        steps = int(arc.get("max_steps", 100))
         stopped = [float(solved.load_factor[-1]), None, f"max_steps ({steps}) reached before the stop condition"]
     target = None
     if stopped is not None:
@@ -453,7 +446,7 @@ def _jumps(doc, result):
     factors = [float(v) for v in result.inputs["load_factors"]]
     out, used = [], set()
     for message in result.solved.warnings:
-        if _JUMP not in message or not message.startswith("load factor "):
+        if not any(j in message for j in _JUMPS) or not message.startswith("load factor "):
             continue
         text = message[len("load factor "):].split(":", 1)[0]
         k = next((i for i, v in enumerate(factors) if f"{v:.9g}" == text and i not in used), None)
@@ -482,8 +475,66 @@ def _load_above_limit(result):
             "largest_state": j, "again": None if again is None else (again, float(lam[again]))}
 
 
+def _straight_runs(block):
+    """The document beams grouped into straight runs: beams joined end to end at a node that only those two members
+    meet, along one line (a column drawn as several members is one run)."""
+    members = block["members"]
+    beams = [m for m, rec in members.items() if rec.get("kind", "beam") == "beam"]
+    parent = {m: m for m in beams}
+
+    def find(m):
+        while parent[m] != m:
+            parent[m] = parent[parent[m]]
+            m = parent[m]
+        return m
+
+    def direction(m):
+        rec = members[m]
+        d = np.subtract(block["nodes"][rec["end"]], block["nodes"][rec["start"]], dtype=float)
+        return d / np.linalg.norm(d)
+
+    meeting = {}
+    for m, rec in members.items():
+        for end in ("start", "end"):
+            meeting.setdefault(rec[end], []).append(m)
+    for node, ms in meeting.items():
+        if len(ms) == 2 and all(m in parent for m in ms) and abs(float(direction(ms[0]) @ direction(ms[1]))) >= 1 - 1e-9:
+            parent[find(ms[0])] = find(ms[1])
+    runs = {}
+    for m in beams:
+        runs.setdefault(find(m), []).append(m)
+    return list(runs.values())
+
+
+def _coarse_compressed(result):
+    """``[(run, elements, (state, N))]``: the straight runs of beams in compression at some state (N below
+    -1e-9 of the largest |N| of the path) with fewer galerkin elements than
+    ``galerkin.frame3d.BUCKLING_ELEMENTS_PER_MEMBER``, and the most compressive state of each."""
+    from galerkin.frame3d import BUCKLING_ELEMENTS_PER_MEMBER as needed
+    m = result.model
+    normal = np.asarray(result.solved.normal_force, dtype=float)
+    floor = 1e-9 * float(np.max(np.abs(normal), initial=0.0))
+    out = []
+    for run in _straight_runs(mf._block(result.doc)):
+        elements = [i for name in run for i in m.elements_of[name]]
+        n = normal[:, elements]
+        if len(elements) >= needed or not np.any(n < -floor):
+            continue
+        st, _ = np.unravel_index(int(np.argmin(n)), n.shape)
+        out.append((run, len(elements), (int(st), float(n.min()))))
+    return out, needed
+
+
 def _diagnostics(doc, result, path):
     from physmat.units import Diagnostic
+    coarse, needed = _coarse_compressed(result)
+    for run, count, (st, n) in coarse:
+        names = ", ".join(run)
+        doc.diagnostics.append(Diagnostic("W-COARSE-COMPRESSED-MEMBER", f"{BLOCK}.members.{run[0]}", (
+            f"member{'s' if len(run) > 1 else ''} {names} {'are' if len(run) > 1 else 'is'} in compression (N = "
+            f"{n:.6g} N at state {st}) and split into {count} element{'s' if count != 1 else ''} along "
+            f"{'their' if len(run) > 1 else 'its'} straight run; galerkin.frame3d needs {needed} per member for a "
+            f"buckling or limit load within 1 %; give subdivision_count {needed} or more")))
     for k, lam, message in _jumps(doc, result):
         doc.diagnostics.append(Diagnostic("W-PATH-JUMP", f"{path}.path.load_factors[{k}]", (
             f"load factor {lam:.12g}: the converged state lies on another branch of the path: the step jumped "
