@@ -103,6 +103,30 @@ export function ivSvg(h,{width=360,height=180,at=null}={}){
   `<p class="note" data-p2d-iv-legend>${esc([W.iv_negative,W.iv_below,...h.zeros].join(' · '))}</p>`;
 }
 
+/** S18: a history over frequency, one small graph per series (each its own linear y axis and unit), a null a gap in
+ * the line and a mark at the bottom; the shown frequency marked. */
+export function spectrumSvg(h,{width=360,height=120,at=null}={}){
+ if(!h||!h.series?.length)return '';
+ const xs=h.x.values,lo=Math.min(...xs),hi=Math.max(...xs),fx=h.x.log?Math.log10:v=>v,x0=fx(lo),x1=fx(hi);
+ const x=v=>44+(width-54)*(x1>x0?(fx(v)-x0)/(x1-x0):0.5);
+ return h.series.map((s,si)=>{
+  const ys=s.points.filter(p=>p[1]!==null).map(p=>p[1]),y0=ys.length?Math.min(...ys,0):0,y1=ys.length?Math.max(...ys,0):1,bottom=height-30;
+  const y=v=>10+(bottom-16)*(y1>y0?(y1-v)/(y1-y0):0.5),colour=SERIES_COLOURS[si%SERIES_COLOURS.length];
+  const runs=[];let run=[];for(const p of s.points){if(p[1]===null){if(run.length)runs.push(run);run=[];}else run.push(p);}if(run.length)runs.push(run);
+  const unit=s.unit?` ${s.unit}`:'',gaps=s.points.filter(p=>p[1]===null);
+  const label=`${s.name}: `+s.points.map(([f,v])=>`${sig(f,4)} ${h.x.unit} ${v===null?words('spectrum_gap',{x:sig(f,4),unit:h.x.unit}):`${sig(v,4)}${unit}`}`).join(', ');
+  return `<svg class="p2d-history" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}" data-p2d-spectrum="${esc(s.name)}">`+
+   runs.map(r=>`<polyline fill="none" stroke="${colour}" stroke-width="1.5" points="${r.map(([f,v])=>`${x(f).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}"/>`).join('')+
+   s.points.map(([f,v],i)=>v===null?`<circle cx="${x(f).toFixed(1)}" cy="${bottom}" r="3" fill="#9ca3af" data-p2d-spectrum-gap="${i}"><title>${esc(words('spectrum_gap',{x:sig(f,4),unit:h.x.unit}))}</title></circle>`:
+    `<circle cx="${x(f).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.5" fill="${colour}" data-p2d-spectrum-point="${i}"><title>${esc(`${sig(f,4)} ${h.x.unit}: ${sig(v)}${unit}`)}</title></circle>`).join('')+
+   (at!==null?`<line data-p2d-history-at x1="${x(at).toFixed(1)}" x2="${x(at).toFixed(1)}" y1="10" y2="${bottom}" stroke="#111827" stroke-dasharray="3 2"/>`:'')+
+   [y1,y0].map(v=>`<text x="2" y="${(y(v)+4).toFixed(1)}" font-size="10">${sig(v,3)}</text>`).join('')+
+   `<text x="${width/2}" y="${height-16}" font-size="10" text-anchor="middle">${esc(words('spectrum_axis',{label:h.x.label,unit:h.x.unit,lo:sig(lo,4),hi:sig(hi,4),log:h.x.log?W.spectrum_log:''}))}</text>`+
+   `<text x="44" y="${height-3}" font-size="10" fill="${colour}">${esc(`${s.name}${s.unit?` (${s.unit})`:''}`)}</text>`+
+   (gaps.length?`<text x="${width-10}" y="${height-3}" font-size="10" text-anchor="end" fill="#6b7280">${esc(gaps.map(([f])=>words('spectrum_gap',{x:sig(f,4),unit:h.x.unit})).join('; '))}</text>`:'')+`</svg>`;
+ }).join('');
+}
+
 /** A log-axis line of the convergence history as SVG. */
 export function historySvg(h,{width=320,height=150}={}){
  if(h?.series)return seriesSvg(h,{width,height});
@@ -316,7 +340,8 @@ export function createPhysics2dView(ctx){
   for(const p of rec.contact?.pairs??[]){const pr=profileOf(rec,p.name);
    html+=`<h3>${esc(words('contact_profile',{pair:p.name}))}</h3><p class="note">${esc(W.profile_note)}</p>${profileSvg(pr,{units:rec.contact.units})}<p class="note" data-p2d-marks="${esc(p.name)}">${esc(marksLegend(rec,p.name))}</p>`;}
   const balance=balanceText(rec);if(balance)html+=`<p data-p2d-balance><strong>${esc(W.balance)}:</strong> ${esc(balance)}</p>`;
-  const h=historyOf(rec);if(h?.form==='iv')html+=`<h3>${esc(W.over_sweep)}</h3><p class="note">${esc(h.title)}</p>${ivSvg(h,{at:h.x.values[whole.sweep.points[instant].index]})}`;
+  const h=historyOf(rec);if(h?.form==='spectrum')html+=`<h3>${esc(W.over_frequency)}</h3><p class="note">${esc(h.title)}</p>${spectrumSvg(h,{at:whole.frequency?.values[instant]??null})}`;
+  else if(h?.form==='iv')html+=`<h3>${esc(W.over_sweep)}</h3><p class="note">${esc(h.title)}</p>${ivSvg(h,{at:h.x.values[whole.sweep.points[instant].index]})}`;
   else if(h)html+=`<h3>${esc(h.series?W.over_time:W.history)}</h3><p class="note">${esc(h.title)}</p>${h.series?seriesSvg(h,{at:whole.time?.values?.[instant]}):historySvg(h)}`;
   html+=`<h3>${esc(W.values)}</h3><table class="mag-values" data-p2d-values>${valueRows(rec).map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`;
   return html;

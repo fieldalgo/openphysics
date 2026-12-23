@@ -45,6 +45,7 @@ export const STRINGS=Object.freeze({
   deformation_probe:'{title} = ({x}, {y}) {unit} (at the undeformed position)',load_step:'Load step',path_label:'step {k} of {m}: load factor {f}',path_moved:'{pair} moved ({x}, {y}) mm',kept_steps:'fields kept at {n} of {m} steps (evenly spaced); the rows and the values have every step',
   range_all_steps:'over all {n} steps',range_step:'at this step',range_note_all_steps:'Colour range over all {n} steps: {min} to {max} {unit}',range_note_step:'Colour range at this step: {min} to {max} {unit}',
   p2_note:'A quadratic (P2) field: exact at the vertices and edge midpoints, drawn linear on each triangle\'s four sub-triangles; the probe reads the same sub-triangle.',
+  over_frequency:'Over frequency',spectrum_axis:'{label} ({unit}), {lo} to {hi}{log}',spectrum_log:'; log scale',spectrum_gap:'no value at {x} {unit}',
   frequency:'Frequency',frequency_label:'f = {f} {unit} (frequency {k} of {n})',kept_frequencies:'fields kept at {n} of {m} frequencies (evenly spaced); the rows and the graph have every frequency',range_all_frequencies:'over all {n} frequencies',range_frequency:'at this frequency',range_note_all_frequencies:'Colour range over all {n} frequencies: {min} to {max} {unit}',range_note_frequency:'Colour range at this frequency: {min} to {max} {unit}',
   older_session:'This 2D physics session holds a {kind} record, which this Studio does not run; it runs {kinds}.',
   seed_stopped:'Streamline from ({x}, {y}): {steps} steps, stopped {why}.',
@@ -79,6 +80,7 @@ export const STRINGS=Object.freeze({
   deformation_probe:'{title} = ({x}, {y}) {unit} (변형 전 위치에서)',load_step:'하중 걸음',path_label:'{m}걸음 중 {k}번째: 하중 계수 {f}',path_moved:'{pair} 이동 ({x}, {y}) mm',kept_steps:'장은 {m}걸음 중 {n}걸음만 남김(고르게); 행과 값은 모든 걸음',
   range_all_steps:'{n}걸음 전체',range_step:'이 걸음',range_note_all_steps:'{n}걸음 전체의 색 범위: {min}–{max} {unit}',range_note_step:'이 걸음의 색 범위: {min}–{max} {unit}',
   p2_note:'2차(P2) 장: 꼭짓점과 변 중점에서 정확하며, 삼각형마다 네 작은 삼각형 위에서 선형으로 그립니다. 탐침도 같은 작은 삼각형을 읽습니다.',
+  over_frequency:'주파수에 따라',spectrum_axis:'{label}({unit}), {lo}부터 {hi}까지{log}',spectrum_log:'; 로그 눈금',spectrum_gap:'{x} {unit}에서 값 없음',
   frequency:'주파수',frequency_label:'f = {f} {unit} ({n}개 중 {k}번째 주파수)',kept_frequencies:'장은 {m}개 주파수 중 {n}개만 남김(고르게); 행과 그래프는 모든 주파수',range_all_frequencies:'{n}개 주파수 전체',range_frequency:'이 주파수',range_note_all_frequencies:'{n}개 주파수 전체의 색 범위: {min}–{max} {unit}',range_note_frequency:'이 주파수의 색 범위: {min}–{max} {unit}',
   older_session:'이 2D 물리 세션에는 {kind} 기록이 있는데, 이 Studio는 그 종류를 실행하지 않습니다. 실행하는 종류: {kinds}.',
   seed_stopped:'({x}, {y})에서 시작한 유선: {steps}단계, {why} 멈춤.',
@@ -159,6 +161,10 @@ export function checkRecord(r,what='The record'){
  if(r.contact!==undefined&&r.contact!==null)checkContact(r,what);
  for(const [name,m] of Object.entries(r.masks??{})){if(bytesOf(m.nodes).length!==n)fail(`${what}'s mask ${name} has one byte per node, not ${bytesOf(m.nodes).length} for ${n}.`);
   if(m.triangles!==undefined&&!(typeof m.triangles==='string'&&bytesOf(m.triangles).length===r.mesh.triangle_count))fail(`${what}'s mask ${name} has one byte per triangle, or no triangles.`);}
+ // S18: a spectrum history gives one value or null per frequency in each series
+ if(r.history?.form==='spectrum'){const h=r.history,n=Array.isArray(h.x?.values)?h.x.values.length:-1;
+  if(n<1||!h.x.values.every(v=>Number.isFinite(v)&&v>0)||!Array.isArray(h.series)||!h.series.every(s=>typeof s.name==='string'&&Array.isArray(s.values)&&s.values.length===n&&s.values.every(v=>v===null||Number.isFinite(v))))
+   fail(`${what}'s spectrum gives its frequencies (above 0) and, per series, a name and one number or null per frequency.`);}
  // S16: a field's NaN values are no value there (per step: an acoustic phase where |p| is too small to have one)
  for(const f of r.fields)if(f.no_value_note!==undefined&&typeof f.no_value_note!=='string')fail(`${what}'s field ${f.name} gives the words of its no-value places as text.`);
  const given=k=>r[k]!==undefined&&r[k]!==null;
@@ -658,11 +664,19 @@ export const valueRows=record=>(record.values||[]).map(([label,value,unit])=>[la
 export function historyOf(record){
  const h=record.history;if(!h)return null;
  if(h.form==='iv')return ivOf(h);
+ if(h.form==='spectrum')return spectrumOf(h);
  if(Array.isArray(h.series))return {title:h.title,log:!!h.log,unit:h.unit??'',x:{unit:h.x.unit},
   series:h.series.map(s=>({name:s.name,points:s.values.map((v,i)=>[h.x.values[i],v])}))};
  return {title:h.title,log:!!h.log,points:h.values.map((v,i)=>[i+1,v])};
 }
 
+/** S18: a history over frequency (history.form 'spectrum'): x the frequencies, one series per row with its own unit,
+ * a null a gap; the x axis is logarithmic when the frequencies span more than one decade. */
+export function spectrumOf(h){
+ const x=h.x.values,lo=Math.min(...x),hi=Math.max(...x);
+ return {form:'spectrum',title:h.title,x:{values:x,unit:h.x.unit,label:h.x.label??W.frequency,log:lo>0&&hi/lo>10},
+  series:h.series.map(s=>({name:s.name,unit:s.unit??'',points:s.values.map((v,i)=>[x[i],v===null||v===undefined?null:v])}))};
+}
 /** The current–voltage history (history.form 'iv'): per contact, its points [x, I, scale, below] at every point of
  * the run. The log axis's range comes from the points above their rounding scale only (|I| > scale and not flagged
  * below); a point at or below it is drawn grey at the bottom edge, at its x. A contact whose current is exactly 0 at
