@@ -20,6 +20,8 @@ constant (translation) mode; every fluctuation is then shifted to zero area-weig
 Three dimensions (``Mesh3D``, P1 tetrahedra): the faces x1, y1, z1 are tied to x0, y0, z0 (edges and
 corners by composition), ``mirror_octant_cell`` reflects an octant, the conductivity is (3, 3) and the
 stiffness (6, 6) on Voigt [eps_xx, eps_yy, eps_zz, gamma_yz, gamma_xz, gamma_xy] (engineering shear).
+Thermal expansion (3D cells): the free strain per kelvin of the cell without mean stress, from the unit
+strain solutions, and the microscopic stress of that state from one more solve with the thermal load.
 NumPy values only. See docs/packages/galerkin/homogenization.md.
 """
 from __future__ import annotations
@@ -43,12 +45,14 @@ from ._public import ResultSurface, refuse_text
 from .assembly3d import assemble_stiffness_3d as _assemble_stiffness_3d
 from ._elasticity3d import (elastic_moduli as _elastic_moduli, element_geometry as _element_geometry,
                             stiffness_matrix as _stiffness_matrix_3d)
+from ._tetra_materials import region_property as _region_property
 from .mesh import Mesh
 from .mesh3d import Mesh3D, tag_faces_by_node_sets as _tag_faces
 
 __all__ = ["periodic_node_map", "mirror_quarter_cell", "mirror_octant_cell", "ConductivityHomogenizationResult",
-           "ElasticityHomogenizationResult", "ElasticityHomogenization3DResult", "homogenize_conductivity",
-           "homogenize_elasticity"]
+           "ElasticityHomogenizationResult", "ElasticityHomogenization3DResult",
+           "ThermalExpansionHomogenizationResult", "homogenize_conductivity", "homogenize_elasticity",
+           "homogenize_thermal_expansion"]
 
 #: pairing tolerance, as a fraction of the cell diagonal
 PAIR_TOLERANCE = 1e-9
@@ -228,10 +232,10 @@ def _cell(mesh):
     return p, t, measure, cell, reduce, weight, grads
 
 
-def _solve_periodic(stiffness, reduce, loads, components):
-    """Periodic fluctuations for the columns of ``loads`` (n*c, m) with ``components`` per node.
+def _periodic_solver(stiffness, reduce, components):
+    """``solve(loads)``: the periodic fluctuations for the columns of ``loads`` (n*c, m), ``components`` per node.
 
-    The first independent node's components are held at zero (constant mode).
+    The first independent node's components are held at zero (constant mode); the matrix is factored once.
     """
     if components == 1:
         r = reduce
@@ -240,10 +244,13 @@ def _solve_periodic(stiffness, reduce, loads, components):
     a = (r.T @ stiffness @ r).tocsc()
     free = np.arange(components, a.shape[0])
     lu = splu(a[free][:, free].tocsc())
-    rhs = r.T @ loads
-    sol = np.zeros((a.shape[0], loads.shape[1]))
-    sol[free] = lu.solve(np.ascontiguousarray(rhs[free]))
-    return r @ sol, r
+
+    def solve(loads):
+        rhs = r.T @ loads
+        sol = np.zeros((a.shape[0], loads.shape[1]))
+        sol[free] = lu.solve(np.ascontiguousarray(rhs[free]))
+        return r @ sol
+    return solve
 
 
 def _regions(mesh, cells):
@@ -336,6 +343,25 @@ class ElasticityHomogenization3DResult(ResultSurface):
     stress: np.ndarray
 
 
+@dataclass(frozen=True)
+class ThermalExpansionHomogenizationResult(ResultSurface):
+    """Effective linear expansion coefficient (6,) in 1/K of a 3D cell, and the cell heated by 1 K without mean stress.
+
+    ``linear_expansion_coefficient`` is on [xx, yy, zz, yz, xz, xy] with engineering shear, and
+    ``elasticity_tensor`` (6, 6) in Pa is that of homogenize_elasticity. ``displacement`` (N, 3) in m is the
+    periodic fluctuation about the free strain for a uniform 1 K rise, with zero volume-weighted mean, and
+    ``stress`` (T, 6) in Pa the microscopic stress of that state, whose volume mean is zero.
+    """
+    UNITS = MappingProxyType({"linear_expansion_coefficient": "1/K", "elasticity_tensor": "Pa", "displacement": "m",
+                              "stress": "Pa"})
+    BASIS = "3d"
+
+    linear_expansion_coefficient: np.ndarray
+    elasticity_tensor: np.ndarray
+    displacement: np.ndarray
+    stress: np.ndarray
+
+
 def homogenize_conductivity(mesh, *, thermal_conductivity):
     """Effective conductivity of the periodic cell spanned by ``mesh`` (P1 triangles or tetrahedra).
 
@@ -354,7 +380,7 @@ def homogenize_conductivity(mesh, *, thermal_conductivity):
     else:
         stiffness = sp.csr_array(_assemble_stiffness(Mesh(p, t, {}), k))
     linear = p.copy()                                                     # one column per axis
-    fluct, _ = _solve_periodic(stiffness, reduce, -(stiffness @ linear), 1)
+    fluct = _periodic_solver(stiffness, reduce, 1)(-(stiffness @ linear))
     fluct -= (weight @ fluct) / weight.sum()
     total = linear + fluct
     tensor = total.T @ (stiffness @ total) / cell
@@ -392,7 +418,7 @@ def homogenize_elasticity(mesh, *, youngs_modulus, poisson_ratio, plane=None):
     zero = np.zeros_like(x)
     linear = np.stack([np.column_stack([x, zero]).ravel(), np.column_stack([zero, y]).ravel(),
                        np.column_stack([y / 2, x / 2]).ravel()], axis=1)    # (2N, 3)
-    fluct, _ = _solve_periodic(stiffness, reduce, -(stiffness @ linear), 2)
+    fluct = _periodic_solver(stiffness, reduce, 2)(-(stiffness @ linear))
     per_node = fluct.reshape(len(p), 2, 3)
     per_node -= np.einsum("n,ncj->cj", weight, per_node)[None] / weight.sum()
     fluct = per_node.reshape(n, 3)
@@ -410,24 +436,78 @@ _UNIT_STRAINS_3D = [np.diag([1.0, 0, 0]), np.diag([0, 1.0, 0]), np.diag([0, 0, 1
                     np.array([[0, .5, 0], [.5, 0, 0], [0, 0, 0]])]
 
 
-def _elasticity_3d(mesh, youngs_modulus, poisson_ratio):
-    p, t, volume, cell, reduce, weight, grads = _cell(mesh)
-    _young, _poisson, shear, lame = _elastic_moduli(mesh, youngs_modulus, poisson_ratio)
-    stiffness = sp.csr_array(_stiffness_matrix_3d(mesh, grads, volume, shear, lame))
-    n = 3 * len(p)
-    linear = np.stack([(p @ g.T).ravel() for g in _UNIT_STRAINS_3D], axis=1)        # (3N, 6), node-major
-    fluct, _ = _solve_periodic(stiffness, reduce, -(stiffness @ linear), 3)
-    per_node = fluct.reshape(len(p), 3, 6)
+def _zero_mean(fluct, weight, columns):
+    """(N, 3, columns) fluctuations with zero volume-weighted mean per component."""
+    per_node = fluct.reshape(len(weight), 3, columns)
     per_node -= np.einsum("n,ncj->cj", weight, per_node)[None] / weight.sum()
-    fluct = per_node.reshape(n, 6)
-    total = linear + fluct
-    tensor = total.T @ (stiffness @ total) / cell
-    u = total.reshape(len(p), 3, 6)[t]                                             # (T, 4, 3, 6)
+    return per_node
+
+
+def _element_stress_3d(u, grads, shear, lame):
+    """(load, T, 6) stress [xx, yy, zz, yz, xz, xy] of the element displacements u (T, 4, 3, load)."""
     gradient = np.einsum("tacj,tad->tjcd", u, grads)                                # (T, load, i, j) = du_i/dx_j
     eps = (gradient + gradient.transpose(0, 1, 3, 2)) / 2
     trace = np.trace(eps, axis1=2, axis2=3)
     sig = 2 * shear[:, None, None, None] * eps + (lame[:, None] * trace)[:, :, None, None] * np.eye(3)
-    stress = np.stack([sig[..., 0, 0], sig[..., 1, 1], sig[..., 2, 2], sig[..., 1, 2], sig[..., 0, 2],
-                       sig[..., 0, 1]], axis=-1).transpose(1, 0, 2)                # (load, T, 6)
+    return np.stack([sig[..., 0, 0], sig[..., 1, 1], sig[..., 2, 2], sig[..., 1, 2], sig[..., 0, 2],
+                     sig[..., 0, 1]], axis=-1).transpose(1, 0, 2)
+
+
+def _unit_strain_solutions(cell_data, shear, lame):
+    """The solver of the 3D cell, its six unit-strain solutions (total (3N, 6), fluctuations (N, 3, 6)) and C."""
+    p, t, volume, cell, reduce, weight, grads = cell_data
+    stiffness = sp.csr_array(_stiffness_matrix_3d(Mesh3D(p, t), grads, volume, shear, lame))
+    linear = np.stack([(p @ g.T).ravel() for g in _UNIT_STRAINS_3D], axis=1)        # (3N, 6), node-major
+    solve = _periodic_solver(stiffness, reduce, 3)
+    per_node = _zero_mean(solve(-(stiffness @ linear)), weight, 6)
+    total = linear + per_node.reshape(3 * len(p), 6)
+    return solve, total, per_node, total.T @ (stiffness @ total) / cell
+
+
+def _elasticity_3d(mesh, youngs_modulus, poisson_ratio):
+    cell_data = _cell(mesh)
+    p, t, grads = cell_data[0], cell_data[1], cell_data[-1]
+    _young, _poisson, shear, lame = _elastic_moduli(mesh, youngs_modulus, poisson_ratio)
+    _solve, total, per_node, tensor = _unit_strain_solutions(cell_data, shear, lame)
+    stress = _element_stress_3d(total.reshape(len(p), 3, 6)[t], grads, shear, lame)
     return ElasticityHomogenization3DResult(elasticity_tensor=tensor, displacement=per_node.transpose(2, 0, 1).copy(),
                                             stress=stress)
+
+
+def homogenize_thermal_expansion(mesh, *, youngs_modulus, poisson_ratio, linear_expansion_coefficient):
+    """Effective linear expansion coefficient of the periodic cell spanned by ``mesh``, a Mesh3D.
+
+    youngs_modulus (Pa), poisson_ratio and linear_expansion_coefficient (1/K): scalars or {region name: value}
+    mappings over mesh.region_names, isotropic in each region. Gives a ThermalExpansionHomogenizationResult; its
+    linear_expansion_coefficient (6,) is what solve_thermoelasticity_3d takes with its elasticity_tensor.
+    A 2D cell is refused: extrude the cross-section by one layer of elements (in plane strain the in-plane
+    values would hold the constraint, not the material). NumPy values only (JAX and PyTorch values raise
+    TypeError); a str raises TypeError.
+    """
+    for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+                        ("linear_expansion_coefficient", linear_expansion_coefficient)):
+        refuse_text(name, value)
+        for v in (value.values() if isinstance(value, Mapping) else (value,)):
+            refuse_live(v, name)
+    if not isinstance(mesh, Mesh3D):
+        raise ValueError("homogenize_thermal_expansion takes a Mesh3D: extrude a 2D cross-section by one layer")
+    cell_data = _cell(mesh)
+    p, t, volume, cell, _reduce, weight, grads = cell_data
+    _young, _poisson, shear, lame = _elastic_moduli(mesh, youngs_modulus, poisson_ratio)
+    alpha = _region_property(mesh, linear_expansion_coefficient, "linear_expansion_coefficient", positive=False,
+                             elements=True)
+    solve, total, unit, tensor = _unit_strain_solutions(cell_data, shear, lame)
+    thermal = (3 * lame + 2 * shear) * alpha                      # stress of a held element per kelvin, Pa/K
+    load = np.zeros((len(p), 3))
+    np.add.at(load, t, (volume * thermal)[:, None, None] * grads)
+    load = load.ravel()
+    # the mean stress of the held cell is -held: the thermal load does work on the unit-strain solutions
+    held = total.T @ load / cell
+    expansion = np.linalg.solve((tensor + tensor.T) / 2, held)
+    # the free cell: the strain `expansion` and the fluctuation of the thermal load, without mean stress
+    warped = _zero_mean(solve(load[:, None]), weight, 1)[..., 0]
+    moved = warped + (total @ expansion).reshape(len(p), 3)
+    stress = _element_stress_3d(moved[t][..., None], grads, shear, lame)[0]
+    stress[:, :3] -= thermal[:, None]
+    return ThermalExpansionHomogenizationResult(linear_expansion_coefficient=expansion, elasticity_tensor=tensor,
+                                                displacement=warped + unit @ expansion, stress=stress)
