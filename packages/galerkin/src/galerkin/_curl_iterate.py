@@ -74,6 +74,13 @@ def acceptance(reluctivity) -> float:
     return min(max(ACCEPT_B, 2.0 ** -52 * float(reluctivity.max() / reluctivity.min())), ACCEPT_B_LARGEST)
 
 
+def estimated_error(last_correction, reluctivity) -> float:
+    """An estimate of the relative error of B: the last correction, and the rounding of the load and of the flux
+    density, which no correction removes: eps max(nu) / min(nu), doubled. The errors measured reached 0.82 of it before
+    doubling."""
+    return last_correction + 2.0 ** -51 * float(reluctivity.max() / reluctivity.min())
+
+
 def kernel_measure(G, v) -> float:
     """max |G^T v| / max(|G|^T |v|): the compatibility measure of galerkin.magnetostatics3d."""
     num = np.abs(G.T @ v)
@@ -206,7 +213,8 @@ def projected_pcg(A, b, maxiter, apply, project, counts, x0=None, floor=0.0):
 
 def solve(K, rhs, free, curl_of, *, Pi, counts, incidence, residual_of, accept):
     """The accepted free-edge solutions (n_free, k) of K_f x = rhs, or None; ``counts`` receives
-    unknowns, cap, iterations (summed), corrections, last_correction (on B), acceptance, levels.
+    unknowns, cap, iterations (summed), corrections, last_correction (on B, the largest of the
+    columns), acceptance, levels.
 
     K: the free block K_f (CSR); rhs: (n_free, k); curl_of(x) -> (T, 3) the B of a free-edge vector
     (walls zero); Pi: nodal interpolation restricted to the free edges; incidence: the gauge's kernel
@@ -263,10 +271,11 @@ def solve(K, rhs, free, curl_of, *, Pi, counts, incidence, residual_of, accept):
             Be = np.abs(curl_of(correction)).max()
             if not (np.isfinite(Bx) and Bx > 0.0 and np.isfinite(Be)):
                 return None
-            counts["last_correction"] = float(Be / Bx)
-            if counts["last_correction"] <= accept:
+            last = float(Be / Bx)
+            if last <= accept:
                 accepted = True
                 break
+        counts["last_correction"] = max(last, counts["last_correction"] or 0.0)
         if not accepted:
             return None
         x = np.ldexp(x, load_exponent - matrix_exponent)
