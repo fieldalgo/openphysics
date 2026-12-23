@@ -46,6 +46,9 @@ from ._contact_search import boxes_of_triangles, points_in_boxes
 FIRST_DEPTH = 0.25
 #: depth (share of the shortest edge of the master triangle) beyond which a formed pair stops the run
 STOP_DEPTH = 0.5
+#: largest depth (share of the face's reference length) of a pair formed by the initial state; a deeper starting
+#: overlap is refused (its spring energy would throw the bodies apart: review of 2026-12-23, point 3)
+INITIAL_DEPTH = 1e-3
 #: a node off the rim's footprint by at most this share of the master triangle's shortest edge still pairs, so
 #: that nodes placed on the rim of a matching face do not switch on and off with rounding-size lateral motion
 RIM_TOLERANCE = 1e-3
