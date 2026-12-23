@@ -348,7 +348,7 @@ def _uniform_p1():
 def test_flow_rate_spread_of_exact_flows_is_zero(record_property):
     uniform = flow_rate_spread(_uniform_p1(), 0)
     mesh, kwargs = ns_cases._stokes_pairs(1.0)["P"]
-    poiseuille = flow_rate_spread(solve_navier_stokes_3d(mesh, mass_density=1.0, **kwargs), 0, sections=7)
+    poiseuille = flow_rate_spread(solve_navier_stokes_3d(mesh, mass_density=1.0, **kwargs), 0, section_count=7)
     record_property("spread_exact", {"uniform_p1": uniform, "poiseuille_th": poiseuille})
     assert uniform <= 1e-12 and poiseuille <= 1e-12, (uniform, poiseuille)
 
@@ -372,9 +372,9 @@ def test_flow_rate_spread_of_the_p1_duct_shows_the_mass_loss(record_property, mo
 
 def test_flow_rate_spread_refusals():
     result = _uniform_p1()
-    for sections in (1, 0, 2.0, True, "21"):
-        with pytest.raises(ValueError, match="sections"):
-            flow_rate_spread(result, 0, sections=sections)
+    for count in (1, 0, 2.0, True, "21"):
+        with pytest.raises(ValueError, match="section_count"):
+            flow_rate_spread(result, 0, section_count=count)
     with pytest.raises(ValueError, match="axis"):
         flow_rate_spread(result, 3)
     with pytest.raises(ValueError, match="zero flow rate"):

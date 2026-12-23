@@ -370,19 +370,20 @@ def section_flow_rate(result, axis, *, offset):
     return float(np.sum(area*normal_velocity.mean(axis=1)))
 
 
-def flow_rate_spread(result, axis, *, sections=21):
+def flow_rate_spread(result, axis, *, section_count=21):
     """The spread (max Q - min Q) / max |Q| of the flow rates Q_k = section_flow_rate(result, axis, offset=x_k) through
-    ``sections`` planes equally spaced along axis, x_k = a + (k + 1/2)(b - a)/sections (k = 0 .. sections - 1), a and
+    ``section_count`` planes equally spaced along axis, x_k = a + (k + 1/2)(b - a)/section_count (k = 0 .. section_count - 1), a and
     b the smallest and largest coordinate of the mesh's vertices along axis.
 
     In a flow that enters and leaves through the ends of a channel along axis every section carries the same flow
     rate, so the spread measures the mass the discrete field loses inside the domain (element_order=1 does not
-    conserve mass element by element). result and axis are as in section_flow_rate; sections is an int >= 2.
+    conserve mass element by element). result and axis are as in section_flow_rate; section_count is an int >= 2.
     Refuses a flow whose sections all carry zero flow rate (an enclosed flow, for example). Warns (UserWarning) when
     the spread is above FLOW_RATE_SPREAD_WARNING, when that is set.
     """
-    if isinstance(sections, (bool, np.bool_)) or not isinstance(sections, (int, np.integer)) or sections < 2:
-        raise ValueError(f"sections must be an int >= 2, not {sections!r}")
+    if isinstance(section_count, (bool, np.bool_)) or not isinstance(section_count, (int, np.integer)) \
+            or section_count < 2:
+        raise ValueError(f"section_count must be an int >= 2, not {section_count!r}")
     mesh = getattr(result, "mesh", None)
     if not isinstance(mesh, (Mesh3D, QuadraticMesh3D)):
         raise TypeError("flow_rate_spread takes a 3D flow result whose mesh is a galerkin.Mesh3D or "
@@ -391,8 +392,8 @@ def flow_rate_spread(result, axis, *, sections=21):
         raise ValueError(f"axis must be 0, 1 or 2 (x, y or z), not {axis!r}")
     linear = mesh.linear_mesh if isinstance(mesh, QuadraticMesh3D) else mesh
     low, high = float(linear.nodes[:, axis].min()), float(linear.nodes[:, axis].max())
-    flows = np.array([section_flow_rate(result, axis, offset=low + (k + 0.5)*(high - low)/sections)
-                      for k in range(int(sections))])
+    flows = np.array([section_flow_rate(result, axis, offset=low + (k + 0.5)*(high - low)/section_count)
+                      for k in range(int(section_count))])
     largest = float(np.max(np.abs(flows)))
     if largest == 0.0:
         raise ValueError(f"every section along axis {axis} carries zero flow rate: the spread is undefined")
