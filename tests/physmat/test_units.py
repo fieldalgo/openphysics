@@ -1118,6 +1118,7 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-WAVEFORM-SAMPLING, W-POTENTIAL-JUMP, W-CHARGE-REVERSAL and W-QUASISTATIC of the electroquasistatics documents: 249
     # until then.
     # W-MESH-GRADING-UNUSED of the document reader (mesh.grading that no physics reads): 99 and 31 until then.
+    # W-MESH-INPUT-UNUSED of the document reader (a mesh input without effect): 99 and 31 until then.
     assert len(codes) == 267
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 172
