@@ -567,7 +567,7 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
                 Ok(reply)
             }
             // A thin penetration (section 7): the face that cannot be sampled lies in a contact.
-            Err(plc::Unsampled(k, face, cause)) => match meeting.contacts.iter().find(|c| {
+            Err(plc::Unsampled(k, face, cause, off)) => match meeting.contacts.iter().find(|c| {
                 (c.a == k && c.pieces_a.iter().any(|p| p.face == face)) || (c.b == k && c.pieces_b.iter().any(|p| p.face == face))
             }) {
                 Some(c) => Err(contact(c)),
@@ -575,6 +575,11 @@ pub fn replay(doc: Document, request: Option<plc::Request>) -> Result<Value, Err
                     let mut params = json!({"reason": "surface", "face": name(k, face)});
                     if let Some(cause) = cause {
                         params["cause"] = json!(cause);
+                    }
+                    // cause off_surface: how far the edge's sample lies off the face, and the edge's faces
+                    if let Some(off) = off {
+                        params["distance_mm"] = json!(off.distance);
+                        params["edge_faces"] = json!(off.edge_faces.iter().map(|&(k, f)| name(k, f)).collect::<Vec<_>>());
                     }
                     Err(Error::coded("CAD_MESH_UNSUPPORTED", format!("The worker cannot sample face {} for meshing.", name(k, face))).with_params(params))
                 }
