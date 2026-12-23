@@ -38,7 +38,7 @@ def cavity_mesh(n):
     c, d = i[down], j[down]
     triangles = np.vstack([np.column_stack([index[a, b], index[a + 1, b], index[a, b + 1]]),
                            np.column_stack([index[c + 1, d], index[c + 1, d + 1], index[c, d + 1]])])
-    nodes[i + j == n, 1] = 1.0              # exactly level: the solver refuses a lid whose rounding lets fluid through
+    nodes[i + j == n, 1] = 1.0              # exactly level, without the rounding of the line above
     k = np.arange(n)
     edges = {'lid': np.column_stack([index[n - k, k], index[n - k - 1, k + 1]]),
              'walls': np.vstack([np.column_stack([index[k, 0], index[k + 1, 0]]), np.column_stack([index[0, k], index[0, k + 1]])])}
