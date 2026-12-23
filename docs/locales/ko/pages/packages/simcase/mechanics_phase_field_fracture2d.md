@@ -130,7 +130,9 @@ W-RESOLUTION at physics.crack.load_factors: load steps [2] leave damaged triangl
 풀이 중 엔진의 경고는 진단이 되며 각각 한 번씩 나옵니다. 거친 손상 삼각형을 남기거나 가장 큰 손상 구동력이 거친 삼각형에
 있는 단계(거친 균열 끝은 더 큰 하중을 견딤)는 `physics.<name>.load_factors`에서 `W-RESOLUTION`, 하중이 10 % 넘게 오르며
 균열이 2 l 넘게 자란 단계(그러면 균열 경로와 길이가 단계에 따라 달라짐)는 같은 곳에서 `W-LOAD-STEP`, l이 몸체의 작은 쪽
-길이의 4분의 1을 넘으면 `physics.<name>.length_scale`에서 `W-LENGTH-SCALE`입니다.
+길이의 4분의 1을 넘으면 `physics.<name>.length_scale`에서 `W-LENGTH-SCALE`, 분할 `"none"`이나 `"volumetric-deviatoric"`에서
+균열이 압축으로 닫히면 `physics.<name>.split`에서 `W-CRACK-CLOSING`입니다(그곳의 반력이 틀림; `"spectral"`을 쓸 것). 경로가
+멈춰도 남고, `simcase run --strict`는 승인되지 않은 이 경고가 하나라도 난 실행을 거부합니다.
 
 그다음 E, ν, 평면, Gc, l, 모델과 분할, 하중계수 1에서의 변위와 견인력, 하중계수, 묶인 손상, 선택 키로
 `solve_phase_field_fracture_2d`를 부릅니다. 문서 실행과 이 직접 호출은 바이트 단위로 같은 배열을 냅니다.
