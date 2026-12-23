@@ -200,3 +200,13 @@ def test_a_third_region_is_refused_by_name():
                                prescribed_velocity=fc.flow_conditions(0.2), youngs_modulus=1e6, poisson_ratio=0.4,
                                solid_mass_density=1000.0, prescribed_displacement={"cylinder": (0.0, 0.0)},
                                time=np.array([0.0, 0.01]))
+
+
+def test_an_enclosed_fluid_is_refused():
+    """With every fluid boundary prescribed the pressure level is set by a gauge only, so the steady solid's load is
+    arbitrary; the steady solver accepted that, and now refuses it as the transient one does."""
+    m = fc.benchmark_meshes(1)[0]
+    bc = dict(fc.flow_conditions(0.2), outflow=fc.inflow(0.2))
+    with pytest.raises(ValueError, match="is enclosed"):
+        solve_fsi_steady_2d(m, mass_density=1000.0, dynamic_viscosity=1.0, prescribed_velocity=bc,
+                            youngs_modulus=1e6, poisson_ratio=0.4, prescribed_displacement={"cylinder": (0.0, 0.0)})
