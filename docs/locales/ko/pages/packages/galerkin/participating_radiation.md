@@ -36,11 +36,14 @@ heat = solve_conduction_radiation(
 | absorption_coefficient, scattering_coefficient(기본: 없음) | 열적(전 파장, 회색) 계수, 1/m, `>= 0`, 스칼라 또는 영역별. 한 파장에서의 광학 계수가 아닙니다. 산란은 등방입니다 |
 | temperature 또는 radiative_heat_source_density | `solve_radiative_transfer`에서 정확히 하나: 매질의 온도 K(`> 0`, 스칼라 또는 절점 값), 또는 매질이 다른 곳에서 받아 복사에 내주는 열 W/m³(0이면 복사 평형. 이때 온도가 미지수이고 흡수는 `> 0`이어야 합니다) |
 | wall_radiation | `{태그: (방사율, 온도)}`, 전도와 함께면 `{태그: 방사율}`이고 벽 온도는 그 절점의 온도입니다. 확산, 회색, 불투명 |
-| symmetry | 대칭선의 태그. 구분종좌표에서는 수평 또는 수직만 |
+| symmetry | 대칭선의 태그. 구분종좌표에서는 수평 또는 수직만, P1에서는 어느 방향이든 됩니다. 대칭선으로는 열이 지나지 않으므로 그 변에 준 열 조건은 태그 이름이 달라도 거부합니다 |
 | 바깥 변 | 모두 벽이거나 대칭선이어야 합니다. 아니면 빠진 태그의 이름을 대며 거부합니다 |
 | method | `"p1"` 또는 `"discrete-ordinates"`, 기본값 없음 |
 | quadrature | 구분종좌표의 `AngularQuadrature(polar=, azimuthal=)`: 셋째 방향 코사인의 `2 polar`점 Gauss–Legendre 규칙을 반으로 접고, 등간격 방위각 `azimuthal`개(4의 배수)를 곱합니다 |
 | thermal_conductivity, prescribed_temperature, heat_source_density, inward_heat_flux, convection | [정상 열전도](thermal_steady2d.md)와 같습니다. 열전도율은 영역별 상수 |
+
+이웃한 두 벽은 모서리 절점을 함께 쓰고, 절점의 온도는 하나입니다. 전도와 함께 풀 때 두 벽의 지정 온도가 다르면 거부하므로,
+한쪽 벽은 모서리를 뺀 절점으로 지정하거나 대류로 온도를 잡으십시오.
 
 `wall_radiative_heat_rate_per_depth`는 **벽으로 들어갈 때 양수**입니다. `solve_steady_heat`의
 `outward_radiative_heat_rate_per_depth`는 부호가 반대로, 물체를 떠나는 열이 양수입니다.

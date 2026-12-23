@@ -39,8 +39,8 @@ materials. Void features are refused: there is no radiation across a gap or arou
 | `method` | Required: `"p1"` or `"discrete-ordinates"`. [Which one](../galerkin/participating_radiation.md#which-method) |
 | `angular_quadrature` | `{"polar": n, "azimuthal": n}`, required with discrete ordinates and refused with P1; `azimuthal` is a multiple of 4 |
 | `wall_radiation` | `{boundary: {"emissivity": number in [0, 1]}}`. **Every exterior edge that is no symmetry line needs an emissivity**; none is assumed |
-| `symmetry` | List of boundaries that are mirror lines; they take no other condition |
-| `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density` | As in [`thermal.steady2d`](thermal_regions2d.md) region documents, constant |
+| `symmetry` | List of boundaries that are mirror lines; they take no other condition, also not through a selection on the same edges |
+| `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density` | As in [`thermal.steady2d`](thermal_regions2d.md) region documents, constant. Two adjacent walls share a corner node with one temperature: different prescribed temperatures there are refused |
 
 A wall has the temperature of the medium's nodes on it. A wall without a thermal condition is insulated: it still absorbs and
 emits, and gives back by conduction what it takes. A `boundary_tags` name on part of a side takes its edges from the side, so

@@ -429,6 +429,25 @@ def test_a_symmetry_line_takes_no_thermal_condition(tag, text, name, value):
         cases.quiet(solve_conduction_radiation, mesh, **arguments)
 
 
+@pytest.mark.parametrize("method, degrees", [("p1", 30), ("p1", 90), ("discrete-ordinates", 90)])
+def test_a_turned_slab_keeps_its_symmetry_lines(method, degrees):
+    """A quarter turn leaves 6e-17 of an edge's other component; P1 has no directions and takes any straight line."""
+    mesh, a = rectangle_mesh(1.0, 0.25, 8, 2), np.radians(degrees)
+    turned = Mesh(mesh.nodes@np.array([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]]), mesh.triangles, mesh.boundary,
+                  mesh.boundary_edges)
+    arguments = dict(thermal_conductivity=1.0, absorption_coefficient=1.0, symmetry=("top", "bottom"), method=method,
+                     wall_radiation={"left": 0.8, "right": 0.6}, prescribed_temperature={"left": 900.0, "right": 400.0},
+                     quadrature=None if method == "p1" else AngularQuadrature(polar=2, azimuthal=8))
+    one, two = (cases.quiet(solve_conduction_radiation, m, **arguments).temperature for m in (mesh, turned))
+    np.testing.assert_allclose(two, one, rtol=1e-9)
+    if method != "p1":
+        a = np.radians(30)
+        tilted = Mesh(mesh.nodes@np.array([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]]), mesh.triangles,
+                      mesh.boundary, mesh.boundary_edges)
+        with pytest.raises(ValueError, match="neither horizontal nor vertical"):
+            cases.quiet(solve_conduction_radiation, tilted, **arguments)
+
+
 def test_warnings_name_the_thin_medium_the_coarse_mesh_and_negative_values():
     mesh = cases.rectangle(4, 4)
     with pytest.warns(ParticipatingRadiationWarning, match="thin medium") as caught:

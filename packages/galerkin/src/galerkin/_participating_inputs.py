@@ -21,6 +21,8 @@ __all__ = ["METHODS", "AngularQuadrature", "MediumBoundary", "check_method", "me
            "medium_coefficients", "refuse_on_symmetry"]
 
 METHODS = ("p1", "discrete-ordinates")
+#: an edge this straight, relative to its length, lies along a coordinate axis
+ALIGNED = 1e-9
 
 
 def _count(value, name, minimum, multiple=1):
@@ -166,8 +168,11 @@ def _wall(tag, condition, with_temperature):
     return emissivity, temperature
 
 
-def medium_boundary(mesh, p, t, walls, symmetry, *, with_temperature):
-    """The checked ``MediumBoundary``: every exterior edge is in exactly one wall or symmetry tag."""
+def medium_boundary(mesh, p, t, walls, symmetry, *, with_temperature, directions=True):
+    """The checked ``MediumBoundary``: every exterior edge is in exactly one wall or symmetry tag.
+
+    With ``directions``, which a symmetry line maps to each other, the lines must be horizontal or vertical.
+    """
     if not isinstance(walls, Mapping):
         raise ValueError("wall_radiation must map boundary edge tags to conditions")
     refuse_text("wall_radiation", walls)
@@ -213,15 +218,16 @@ def medium_boundary(mesh, p, t, walls, symmetry, *, with_temperature):
     is_wall = tag_index < len(walls)
     count = int(np.count_nonzero(is_wall))
     lines = tangent[count:]
-    aligned = np.any(lines == 0, axis=1)
-    if not np.all(aligned):
+    across = np.argmin(abs(lines), axis=1) if len(lines) else np.zeros(0, dtype=int)
+    aligned = np.min(abs(lines), axis=1, initial=np.inf) <= ALIGNED*length[count:]
+    if directions and not np.all(aligned):
         bad = tags[tag_index[count+int(np.flatnonzero(~aligned)[0])]]
         raise ValueError(f"symmetry tag {bad!r} has an edge that is neither horizontal nor vertical; the "
                          "directions are mirror images of each other in the coordinate axes only")
     emissivity = np.array([conditions[i][0] for i in tag_index[:count]], dtype=float)
     temperature = np.array([conditions[i][1] for i in tag_index[:count]], dtype=float) if with_temperature else None
     return MediumBoundary(tags, edges, owner, normal, length, tag_index, count, emissivity, temperature,
-                          np.where(lines[:, 0] == 0, 0, 1))
+                          across)
 
 
 def refuse_on_symmetry(mesh, symmetry, **conditions):
