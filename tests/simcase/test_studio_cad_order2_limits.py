@@ -397,3 +397,29 @@ def test_only_an_order_2_structural_memory_stop_is_solved_again():
     assert not cad_structure_p2.retry_after_memory_stop(other, order2)
     assert cad_structure_p2.with_memory_stop(dict(other), stop) == other
     assert cad_structure_p2.with_memory_stop(dict(solver=None), stop) == dict(solver=None)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="one real memory stop, measured on Linux")
+def test_a_real_memory_stop_of_a_factorization_is_solved_again_without_factoring(native, monkeypatch, tmp_path):
+    """The bimetal cantilever at h 1 mm (87,138 unknowns): factoring it peaks at about 1,210 MB, its AMG iteration at
+    about 680 MB. Under a 1,000 MB limit, with the factor guard told to answer "fits" in the solve child (the only
+    thing replaced: a ``sitecustomize`` on the child's path), the real watchdog stops the factorization and the run
+    solves the structure again without factoring."""
+    pytest.importorskip("pyamg")
+    hook = tmp_path / "hook"
+    hook.mkdir()
+    (hook / "sitecustomize.py").write_text(
+        "import os\n"
+        "if os.environ.get('OPENPHYSICS_TEST_TRUST_FACTOR'):\n"
+        "    from simcase.studio import cad_fill\n"
+        "    cad_fill.check = lambda lifted, prescribed: dict(fits=True, factor_mb=0.0, method='referee')\n")
+    monkeypatch.syspath_prepend(str(hook))          # the solve child's PYTHONPATH is the parent's sys.path
+    monkeypatch.setenv("OPENPHYSICS_TEST_TRUST_FACTOR", "1")
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "1000")
+    out = cad_study.run(bimetal_cantilever(1.0), "study99", 1.0, None, jobs=Jobs())
+    assert out["ok"], out
+    solver = out["record"]["solver"]
+    stop = solver["memory_stop"]
+    assert stop["limit_mb"] == 1000 and stop["mechanism"] in ("rss_watchdog", "rlimit_as"), stop
+    assert stop["peak_mb"] is None or stop["peak_mb"] > 900, stop
+    assert solver["factorized"] is False and solver["preconditioner"] == "amg" and solver["iterations"] > 0
