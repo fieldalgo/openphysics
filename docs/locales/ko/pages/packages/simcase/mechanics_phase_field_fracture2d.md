@@ -8,7 +8,8 @@
 따라갑니다. 균열 경로는 주지 않습니다. 손상장 d(0은 온전, 1은 부서짐)가 정규화된 Griffith 에너지가 정하는 곳에서
 자랍니다. 풀이는 [`galerkin.phase_field_fracture2d.solve_phase_field_fracture_2d`](../galerkin/phase_field_fracture2d.md)이며
 선형 삼각형을 쓰고 깊이 1 m당 값입니다. 종류 이름은 `phase_field_fracture2d`입니다. 형상, 영역 메시 경로, 경계 이름,
-변위와 견인력 규칙은 [`mechanics.elasticity2d` 영역 문서](mechanics2d.md)와 같습니다. Studio는 이 종류를 열지 않습니다.
+변위와 견인력 규칙은 [`mechanics.elasticity2d` 영역 문서](mechanics2d.md)와 같습니다. Studio는 2D 물리 화면에서 이 종류를
+풉니다([Studio: 위상장 파괴](workspace.md#2d-화면의-위상장-파괴)).
 
 ```json
 {
@@ -204,4 +205,5 @@ J 적분 대비 개시 측정은 그 [검증](../galerkin/phase_field_fracture2d
   균열이 놓인 곳을 세분하십시오.
 - `refine near initial_cracks` 메시 키는 없습니다: 예상 경로 위의 `segment` 특징과 그 거리 등급, 또는 자기
   `element_size`를 가진 영역으로 세분합니다.
-- Studio에 없음.
+- Studio의 2D 물리 화면에서 풉니다. 초기 균열, 메시 제어, 고른 증가가 아닌 하중 계수 목록은 문서에서 고칩니다
+  ([Studio: 위상장 파괴](workspace.md#2d-화면의-위상장-파괴)).
