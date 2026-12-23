@@ -66,7 +66,7 @@ def cavity(n, ra, *, hot="left", stabilization="none", layer=None, solid=None, *
     k = 1.0 if layer is None else {"solid": 5.0, "fluid": 1.0}
     rho_c = 1.0 if layer is None else {"solid": 0.0, "fluid": 1.0}
     kwargs = dict(fluid_regions="fluid", mass_density=1.0, dynamic_viscosity=PR, thermal_conductivity=k,
-                  volumetric_heat_capacity=rho_c, volumetric_expansion_coefficient=BETA, reference_temperature=0.5,
+                  volumetric_heat_capacity=rho_c, isobaric_expansion_coefficient=BETA, reference_temperature=0.5,
                   gravitational_acceleration=(0.0, -ra * PR / BETA), prescribed_velocity={t: (0.0, 0.0) for t in walls},
                   prescribed_temperature=temperature, stabilization=stabilization)
     if solid is not None:
@@ -174,7 +174,7 @@ def manufactured(n, layer=None, stabilization="none"):
         mesh, fluid_regions="fluid", mass_density=1.0, dynamic_viscosity=PR,
         thermal_conductivity=1.0 if layer is None else {"solid": 5.0, "fluid": 1.0},
         volumetric_heat_capacity=1.0 if layer is None else {"solid": 0.0, "fluid": 1.0},
-        volumetric_expansion_coefficient=BETA, reference_temperature=0.5, gravitational_acceleration=(0.0, -g),
+        isobaric_expansion_coefficient=BETA, reference_temperature=0.5, gravitational_acceleration=(0.0, -g),
         prescribed_velocity={t: (0.0, 0.0) for t in walls}, prescribed_temperature={"left": 1.0, "right": 0.0},
         heat_source_density=source, body_force_density=body, stabilization=stabilization)
 
@@ -266,7 +266,7 @@ def slot(n, solid=False, t_ref=None, gravity_sign=1.0):
         mesh, fluid_regions="fluid", mass_density=1.0, dynamic_viscosity=nu,
         thermal_conductivity=1.0 if not solid else {"solid": k_s, "fluid": k_f},
         volumetric_heat_capacity=1.0 if not solid else {"solid": 0.0, "fluid": 1.0},
-        volumetric_expansion_coefficient=BETA, reference_temperature=ref, gravitational_acceleration=(0.0, -g),
+        isobaric_expansion_coefficient=BETA, reference_temperature=ref, gravitational_acceleration=(0.0, -g),
         prescribed_velocity={**walls, **profile}, prescribed_temperature={"left": 1.0, "right": 0.0},
         stabilization="none")
     return result, v_exact, (t_i, t_c)
@@ -374,7 +374,7 @@ def glazing_data(ra, *, stabilization="none", pane_temperature=None, open_top=Fa
     return dict(fluid_regions=("gap1", "gap2"), mass_density=1.0, dynamic_viscosity=mu,
                 thermal_conductivity={"gap1": 1.0, "pane": 5.0, "gap2": 1.0},
                 volumetric_heat_capacity={"gap1": 1.0, "pane": 0.0, "gap2": 1.0},
-                volumetric_expansion_coefficient=beta, reference_temperature=0.5,
+                isobaric_expansion_coefficient=beta, reference_temperature=0.5,
                 gravitational_acceleration=(0.0, -ra * PR / BETA),
                 prescribed_velocity={t: (0.0, 0.0) for t in walls},
                 traction={"top_open": (0.0, 0.0)} if open_top else None,
@@ -398,7 +398,7 @@ def one_gap(which, ra, *, pane_temperature, stabilization="none", open_top=False
         {"left": pane_temperature, "right": 0.0}
     return mesh, solve_buoyant_flow(
         mesh, fluid_regions=which, mass_density=1.0, dynamic_viscosity=pick(mu), thermal_conductivity=1.0,
-        volumetric_heat_capacity=1.0, volumetric_expansion_coefficient=pick(beta), reference_temperature=0.5,
+        volumetric_heat_capacity=1.0, isobaric_expansion_coefficient=pick(beta), reference_temperature=0.5,
         gravitational_acceleration=(0.0, -ra * PR / BETA), prescribed_velocity={t: (0.0, 0.0) for t in walls},
         traction={"top": (0.0, 0.0)} if open_top else None, prescribed_temperature=temperature,
         stabilization=stabilization)
