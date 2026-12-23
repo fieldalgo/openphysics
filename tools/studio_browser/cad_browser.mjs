@@ -481,22 +481,25 @@ try {
       const pause = ms => new Promise(r => setTimeout(r, ms));
       const legendOf = box => box.querySelector('.cad-structure-legend, .cad-study-map-legend')?.textContent ?? null;
       const out = {};
+      // stage 8 (item 9): a structural map is drawn in the centre Graphics view (#canvas) of the run that holds it
+      const C = await import('/workspace-assets/workspace-cad-centre.mjs'), centre = document.getElementById('canvas');
+      C.claimCentre({kind: 'structure', key: structure.run ?? 'run'});
       const sbox = document.createElement('div'); host.append(sbox);
       const sstate = {};
       SR.mountStructureResults(sbox, structure, sstate, {word: e => e}); await pause(800);
-      out.ticks = [...sbox.querySelectorAll('.cad-map-bodies input[data-body]')].map(i => [i.dataset.body, i.checked]);
-      out.all = legendOf(sbox);
-      const tick = b => { const i = sbox.querySelector(`.cad-map-bodies input[data-body="${b}"]`); i.click(); };
+      out.ticks = [...centre.querySelectorAll('.cad-map-bodies input[data-body]')].map(i => [i.dataset.body, i.checked]);
+      out.all = legendOf(centre);
+      const tick = b => { const i = centre.querySelector(`.cad-map-bodies input[data-body="${b}"]`); i.click(); };
       tick('body7'); await pause(800);
-      out.body3 = legendOf(sbox); out.body3Canvas = !!sbox.querySelector('.cad-structure-map canvas');
+      out.body3 = legendOf(centre); out.body3Canvas = !!centre.querySelector('.cad-structure-map canvas');
       tick('body3'); await pause(500);
-      out.none = legendOf(sbox); out.noneCanvas = !!sbox.querySelector('.cad-structure-map canvas');
+      out.none = legendOf(centre); out.noneCanvas = !!centre.querySelector('.cad-structure-map canvas');
       tick('body3'); tick('body7'); await pause(800);
-      out.back = legendOf(sbox);
+      out.back = legendOf(centre);
       // the Joule run: the potential with an insulating body (its nodes have none: NaN), of it alone, and its temperature
       // stage 8 (item 9): a study map is drawn in the centre Graphics view (#canvas), chosen in the run's box
       const jbox = document.createElement('div'); host.append(jbox);
-      const jstate = {}, centre = document.getElementById('canvas');
+      const jstate = {};
       const mountJoule = () => { jbox.replaceChildren(); ST.mountStudyResults(jbox, joule, jstate, {word: e => e, render: mountJoule, title: 'Run 1'}); };
       mountJoule();
       const pick = k => { const c = jbox.querySelector('select'); c.value = k; c.dispatchEvent(new Event('change')); };
@@ -1016,7 +1019,7 @@ try {
         {id: 'body5', face_table: []}], contacts: [{bodies: ['body3', 'body5'], tag: '~body3|body5', area_mm2: 50, faces: []}]};
       const mount = (records = []) => { host.replaceChildren(); const box = document.createElement('div'); host.append(box);
         M.mountPhysicsPanels(box, doc, reply, {word: en => en, apply: (next, label) => { doc = next; labels.push(label.en); mount(records); }, ops: P, state: {}, records,
-          settings: {h_mm: 2}, onNotice: n => notes.push(n), selection}); };
+          settings: {h_mm: 2}, onNotice: n => notes.push(n), selection, render: () => mount(records)}); };
       mount();
       const q = s => host.querySelector(s);
       // the elastic properties of mat90, one Apply
@@ -1080,11 +1083,15 @@ try {
           bodies: {body3: {volume_mm3: 1000, max_displacement_mm: 0.01, max_von_mises_pa: 3e7, min_principal_pa: -2e7, max_principal_pa: 2e7}},
           load_work_j: 0.25, stress_work_j: 0.25}}};
       mount([record, tension]);
+      await new Promise(r => setTimeout(r, 800));
+      // stage 8 (item 9): the map is chosen in the run's box and drawn in the centre Graphics view
+      const tselect = [...host.querySelectorAll('#cad-results details')].at(-1).querySelector('select');
+      tselect.value = 'von_mises'; tselect.dispatchEvent(new Event('change'));
       await new Promise(r => setTimeout(r, 1500));
-      const d = host.querySelector('#cad-results details');
+      const d = host.querySelector('#cad-results details'), centre = document.getElementById('canvas');
       const t = [...host.querySelectorAll('#cad-results details')].at(-1);
-      const tensionMap = {open: t.open, map: t.querySelector('select')?.value ?? '', canvas: !!t.querySelector('canvas.cad-structure-map-canvas'),
-        legend: t.querySelector('.cad-structure-legend')?.textContent ?? '', scale: t.querySelector('.cad-structure-scale')?.textContent ?? '',
+      const tensionMap = {open: t.open, map: t.querySelector('select')?.value ?? '', canvas: !!centre.querySelector('canvas.cad-structure-map-canvas'),
+        legend: centre.querySelector('.cad-structure-legend')?.textContent ?? '', scale: t.querySelector('.cad-structure-scale')?.textContent ?? '',
         cells: [...t.querySelectorAll('td')].map(x => x.textContent)};
       const results = {summary: d?.querySelector('summary')?.textContent ?? '', load: d?.querySelector('.cad-structure-load')?.textContent ?? '',
         cells: [...(d?.querySelectorAll('td') ?? [])].map(x => x.textContent), checks: d?.querySelector('.cad-structure-checks')?.textContent ?? '',
@@ -1151,7 +1158,7 @@ try {
     const run = await tab.evaluate(() => { const d = [...document.querySelectorAll('#cad-results details')].at(-1);
       return d ? {summary: d.querySelector('summary').textContent, cells: [...d.querySelectorAll('td')].map(x => x.textContent),
         checks: d.querySelector('.cad-structure-checks')?.textContent ?? '', map: d.querySelector('select')?.value ?? '',
-        canvas: !!d.querySelector('canvas.cad-structure-map-canvas'), legend: d.querySelector('.cad-structure-legend')?.textContent ?? '',
+        canvas: !!document.querySelector('#canvas canvas.cad-structure-map-canvas'), legend: document.querySelector('#canvas .cad-structure-legend')?.textContent ?? '',
         scale: d.querySelector('.cad-structure-scale')?.textContent ?? ''} : null; });
     await tab.screenshot({path: join(out, 'zr-structural-run.png')});
     await tab.close();
@@ -1563,9 +1570,11 @@ try {
           principal_max: [0, 0.5, 1].map(f => scaled(ts.principal_max, f)), principal_min: [0, 0.5, 1].map(f => scaled(ts.principal_min, f)),
           von_mises_min: {value: 0, unit: 'Pa'}}};
       const sbox = document.createElement('div'); document.body.append(sbox); const sstate = {};
+      (await import('/workspace-assets/workspace-cad-centre.mjs')).claimCentre({kind: 'structure', key: 'tb2'});
       SR.mountStructureResults(sbox, series, sstate, {word: e => e}); await new Promise(res => setTimeout(res, 800));
+      const centre = document.getElementById('canvas');
       const slider = sbox.querySelector('#cad-structure-time-tb2'), tlabel = () => sbox.querySelector('.cad-structure-time-label')?.textContent ?? '';
-      r.series = {first: tlabel(), canvas: sbox.querySelectorAll('canvas').length, legend: sbox.querySelector('.cad-structure-legend')?.textContent ?? ''};
+      r.series = {first: tlabel(), canvas: centre.querySelectorAll('.cad-structure-map canvas').length + sbox.querySelectorAll('canvas').length, legend: centre.querySelector('.cad-structure-legend')?.textContent ?? ''};
       if (slider) { slider.value = '1'; slider.dispatchEvent(new Event('input')); await new Promise(res => setTimeout(res, 300)); }
       r.series.moved = tlabel(); r.series.kept = sstate.time?.tb2 ?? null;
       sbox.remove();
@@ -1698,7 +1707,7 @@ try {
       const r = {summary: d.querySelector('summary').textContent, coupling: [...d.querySelectorAll('.cad-coupling-summary')].map(p => p.textContent),
         te: [...d.querySelectorAll('.cad-thermoelastic tr[data-body]')].map(tr => [...tr.cells].map(c => c.textContent)),
         strain: d.querySelector('.cad-thermal-strain')?.textContent ?? '', time: d.querySelector('.cad-structure-time-label')?.textContent ?? '',
-        legend: d.querySelector('.cad-structure-legend')?.textContent ?? '', canvas: d.querySelectorAll('canvas').length};
+        legend: document.querySelector('#canvas .cad-structure-legend')?.textContent ?? '', canvas: document.querySelectorAll('#canvas .cad-structure-map canvas').length + d.querySelectorAll('canvas').length};
       const s = d.querySelector('input[id^=cad-structure-time]');
       if (s) { s.value = '0'; s.dispatchEvent(new Event('input')); await new Promise(x => setTimeout(x, 500)); }
       r.moved = d.querySelector('.cad-structure-time-label')?.textContent ?? '';
@@ -1829,7 +1838,7 @@ try {
     await tab.waitForTimeout(1500);
     const state = () => tab.evaluate(() => {
       const c = document.getElementById('cad-canvas'), g = c && (c.getContext('webgl2') || c.getContext('webgl'));
-      return {made: window.__glMade, maps: document.querySelectorAll('canvas.cad-structure-map-canvas').length, mainLost: !g || g.isContextLost()};
+      return {made: window.__glMade, maps: document.querySelectorAll('canvas.cad-structure-map-canvas').length, mainLost: c ? !g || g.isContextLost() : null};
     });
     const before = await state();
     for (let i = 0; i < 24; i++) {
@@ -1840,6 +1849,9 @@ try {
     // a render opens only the newest run again; open the other one so that both maps are drawn once more
     await openRuns(); await tab.waitForTimeout(800);
     const after = await state();
+    // stage 8 (item 9): the map holds the centre view; Show model brings the main view back
+    await tab.click('#cad-result-model').catch(() => {}); await tab.waitForTimeout(1200);
+    const model = await state();
     // the main view still draws: a turn of the view changes its pixels
     const main = tab.locator('#cad-canvas');
     const pixels = async () => (await main.screenshot()).toString('base64');
@@ -1848,8 +1860,8 @@ try {
     const drawn = p0 !== await pixels();
     await tab.screenshot({path: join(out, 'wg-contexts.png')});
     await tab.close();
-    check('WG results maps keep their WebGL contexts: 24 face clicks and 12 language changes with two structural maps shown, at most 8 contexts, the main 3D view alive and drawing',
-      opened && before.maps === 2 && after.maps === 2 && after.made <= 8 && !after.mainLost && drawn, {before, after, drawn});
+    check('WG results maps keep their WebGL contexts: 24 face clicks and 12 language changes with a structural map shown in the Graphics view, at most 8 contexts, the main 3D view alive and drawing after Show model',
+      opened && before.maps === 1 && after.maps === 1 && after.made <= 8 && model.maps === 0 && model.mainLost === false && model.made <= 8 && drawn, {before, after, model, drawn});
   }
 
   // ---- WX: VTU exports of runs with and without saved maps ----
