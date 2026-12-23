@@ -58,6 +58,8 @@ pub struct Features {
     imported: step::Reads,
     /// What each `repair` on a body did, in command order (version 16 section 5.1), for its reply entry.
     repairs: HashMap<String, Vec<Value>>,
+    /// The tests each body imported with `accept` was accepted on (v16 section 4.9), by body.
+    accepted: HashMap<String, Value>,
     /// What each `defeature` on a body found and removed, in command order (version 16 section 5.2).
     defeatures: HashMap<String, Vec<Value>>,
     /// Each region body (version 16 section 6) with the bodies it was cut from: an enclosure's `around`
@@ -96,6 +98,7 @@ pub struct Part {
     pub unresolved_sources: Vec<String>,
     pub imports: HashMap<String, Value>,
     pub repairs: HashMap<String, Vec<Value>>,
+    pub accepted: HashMap<String, Value>,
     pub defeatures: HashMap<String, Vec<Value>>,
 }
 
@@ -334,7 +337,7 @@ impl Features {
     pub fn part(self) -> Result<Part, Error> {
         let bodies: Vec<(&str, &Solid)> = self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
         let (tables, unresolved_sources) = faces::model_faces(&bodies, &self.created, &self.owners, &[])?;
-        Ok(Part { bodies: self.bodies, tables, unresolved_sources, imports: self.imports, repairs: self.repairs, defeatures: self.defeatures })
+        Ok(Part { bodies: self.bodies, tables, unresolved_sources, imports: self.imports, repairs: self.repairs, accepted: self.accepted, defeatures: self.defeatures })
     }
 
     /// Whether any feature has made a body.
@@ -1087,6 +1090,7 @@ impl Features {
         occurrence: Vec<u64>,
         analytic: bool,
         open_ok: bool,
+        accept: bool,
     ) -> Result<(), Error> {
         let path = format!("/commands/{index}");
         register(ids, &id)?;
@@ -1108,6 +1112,14 @@ impl Features {
                 }
             }))
             .map_err(|e| at(&path, e))?;
+        // v16 section 4.9: a solid that fails only the kernel's tests an import may accept is imported as
+        // read with `accept`, and refused `invalid` as before without it.
+        if let Some((acceptable, invalid)) = &imported.acceptable {
+            if !accept {
+                return Err(at(&path, step::invalid_refusal(invalid)));
+            }
+            self.accepted.insert(body.clone(), acceptable["tests"].clone());
+        }
         let sources: Vec<Vec<String>> = imported.face_origin.iter().map(|n| vec![format!("{id}/face/{n}")]).collect();
         let mut count: HashMap<&str, usize> = HashMap::new();
         for s in sources.iter().flatten() {
@@ -1926,6 +1938,9 @@ impl Features {
             }
             if let Some(repairs) = self.repairs.get(*id) {
                 entry["repairs"] = json!(repairs);
+            }
+            if let Some(tests) = self.accepted.get(*id) {
+                entry["accepted"] = tests.clone();
             }
             entry["voids"] = json!(crate::region::void_count(&solid.body));
             if let Some(done) = self.defeatures.get(*id) {
