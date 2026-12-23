@@ -524,7 +524,7 @@ def validate_prestressed_modes3d(doc) -> None:
     if thermal:
         m3._validate_heat_keys(doc, p, path, plan, comp, PRESTRESSED)
     m3.support_notes(doc, plan, comp, list(dict.fromkeys(named)), path)
-    _warn_released(doc, p)
+    warn_released(doc, p)
 
 
 def static_keys(p) -> tuple:
@@ -533,7 +533,7 @@ def static_keys(p) -> tuple:
     return STATIC_KEYS if any(key in p for key in STATIC_KEYS) else m3.SUPPORT_KEYS
 
 
-def _given(p, keys) -> list:
+def given_keys(p, keys) -> list:
     return [key for key in keys if p.get(key)]
 
 
@@ -571,11 +571,18 @@ def released_supports(p, rollers=None):
     return out
 
 
-def _warn_released(doc, p, rollers=None) -> None:
+def warn_released(doc, p, rollers=None) -> None:
     """The warning of ``released_supports``: with the document, or with its mesh when a roller's axis is needed."""
     released = released_supports(p, rollers)
     if released:
-        prestress_notes.warn_released(doc, doc.sole_physics()[0], _given(p, STATIC_KEYS), _given(p, m3.SUPPORT_KEYS), released)
+        prestress_notes.warn_released(doc, doc.sole_physics()[0], given_keys(p, STATIC_KEYS), given_keys(p, m3.SUPPORT_KEYS), released)
+
+
+def warn_released_on_mesh(doc, p, axes, static_axes) -> None:
+    """``warn_released`` where the document alone could not tell: a roller against components, whose axis the mesh gives."""
+    if released_supports(p) is None:
+        warn_released(doc, p, {keys[0]: {b: held_axes[b][0] for b, word in (p.get(keys[0]) or {}).items() if word == "roller"}
+                               for keys, held_axes in ((m3.SUPPORT_KEYS, axes), (STATIC_KEYS, static_axes))})
 
 
 def _check_axisymmetric_supports(p, path, axis) -> None:
@@ -636,7 +643,7 @@ def validate_rotating_modes3d(doc) -> None:
         _refuse(f"{where}: {float(shown):.9g} rad/s is not one of the angular_velocity values; give one of them", where,
                 "E-DOMAIN")
     m3.support_notes(doc, plan, doc.component, list(dict.fromkeys(named)), path)
-    _warn_released(doc, p)
+    warn_released(doc, p)
 
 
 # ----------------------------------------------------------------------------- solver inputs
@@ -808,9 +815,7 @@ def _prepared_prestressed(doc, mesh, route, built):
     held, held_by, static_axes = m3.displacement_inputs(doc, mesh, built, keys=group)
     if group == STATIC_KEYS:
         m3.check_rigid_motions(doc, mesh, held, route, group, sliding=SLIDING)
-        if released_supports(p) is None:         # a roller against components: the mesh gives the roller's axis
-            _warn_released(doc, p, {keys[0]: {b: held_axes[b][0] for b, word in (p.get(keys[0]) or {}).items() if word == "roller"}
-                                    for keys, held_axes in ((m3.SUPPORT_KEYS, axes), (STATIC_KEYS, static_axes))})
+        warn_released_on_mesh(doc, p, axes, static_axes)
     traction, load_mesh = m3._load_inputs(doc, mesh, built, static_axes)
     if quadratic is not None:                    # every ten-node dof of a support's faces
         fixed, supports, _axes = m3.displacement_inputs(doc, mesh, built, quadratic)
@@ -859,7 +864,7 @@ def _solve_prestressed(doc, mesh, route, built, t_mesh, verbose):
     if not (np.isfinite(modes.frequency).all() and np.isfinite(modes.mass_normalized_displacement).all()):
         _refuse(f"{path}: the eigen solve under static load is not finite; check the materials and the loads", path,
                 "E-DOMAIN")
-    prestress_notes.warn_unstable(doc, name, _given(next(iter(doc.si["physics"].values())), STATIC_KEYS), modes.unstable_static_modes)
+    prestress_notes.warn_unstable(doc, name, given_keys(next(iter(doc.si["physics"].values())), STATIC_KEYS), modes.unstable_static_modes)
     result = PrestressedModes3DRunResult(doc, mesh, modes, route, supports,
                                          {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built, None, held_by,
                                          quadratic, heat)
@@ -966,7 +971,7 @@ def _solve_rotating(doc, mesh, route, built, t_mesh, verbose):
         _refuse(f"{path}: the rotating eigen solve is not finite; check the materials, the speeds and the loads", path,
                 "E-DOMAIN")
     counts = [sweep.unstable_static_modes] + ([] if critical is None else [critical.unstable_static_modes])
-    prestress_notes.warn_unstable(doc, name, _given(next(iter(doc.si["physics"].values())), STATIC_KEYS), int(max(np.max(c) for c in counts)))
+    prestress_notes.warn_unstable(doc, name, given_keys(next(iter(doc.si["physics"].values())), STATIC_KEYS), int(max(np.max(c) for c in counts)))
     result = RotatingModes3DRunResult(doc, mesh, sweep, route, supports,
                                       {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built, held_by, quadratic,
                                       shapes, critical, outside)
