@@ -86,7 +86,7 @@ def test_without_frequencies_the_steady_solve_is_unchanged(bar):
 
 from scipy.constants import epsilon_0, k  # noqa: E402
 
-from test_semiconductor import partial_contact_diode  # noqa: E402
+from test_semiconductor import mos_solve, mos_surface_potential_exact, partial_contact_diode  # noqa: E402
 
 from galerkin import _drift_diffusion as dd  # noqa: E402
 from galerkin.mesh import Mesh, layered_rectangle_mesh  # noqa: E402
@@ -275,6 +275,71 @@ def test_s7_the_long_diode_follows_the_layered_closed_form():
     measured, expected = y.imag / omega, (prefactor * layered(0.0) * ratio).imag / omega
     for a, b in ((0, 1), (1, 2)):
         assert abs((measured[a] - measured[b]) / (expected[a] - expected[b]) - 1) <= 1e-2
+
+
+# ---- S4c, S8, S9a, S9b: the MOS capacitor ----------------------------------------------------------------
+
+def mos_capacitance(gate, phi_ms, eps_oxide, n_a=1e23, ni=1e16, oxide=10e-9, height=1e-8):
+    """(1/C_ox + 1/C_s)^-1 per depth, C_s = sqrt(eps e / (2 V_T)) |g'(u)| / sqrt(g(u)) from the first integral."""
+    half = -n_a / 2
+    n0 = ni * ni / (np.hypot(half, ni) - half)
+    p0 = ni * ni / n0
+    u = (mos_surface_potential_exact(gate, phi_ms, eps_oxide) - VT * np.arcsinh(-n_a / (2 * ni))) / VT
+    g = p0 * (np.exp(-u) + u - 1) + n0 * (np.exp(u) - u - 1)
+    slope = p0 * (1 - np.exp(-u)) + n0 * (np.exp(u) - 1)
+    c_s = np.sqrt(11.7 * epsilon_0 * e / (2 * VT)) * abs(slope) / np.sqrt(g)
+    return height / (oxide / (eps_oxide * epsilon_0) + 1 / c_s)
+
+
+#: S8, registered, not met (the finest of three levels). Strong accumulation needs finer interface cells, as G10
+#: at -1 V: the error falls with the level and is recorded. Near inversion the steady solve ends at its floor and
+#: C(0) depends on the bias path (11.7 / 0 at 0.5 V: -1.6e-3 alone, -1.4e-2 in this sweep, 6.7e-3 through
+#: 0.5 +- 1e-4 V; 3.9 / -0.9 at 0 V: -3.4e-2 alone, -1.2e-2 here): only the bound is checked there
+S8_NOT_MET = {(3.9, 0.0, -1.0): 1.0025e-3, (11.7, 0.0, -1.0): 6.55e-3, (11.7, -0.9, 0.0): 4.12e-3}
+S8_PATH_DEPENDENT = {(11.7, 0.0, 0.5), (3.9, -0.9, 0.0)}
+G10_GATES = [(3.9, 0.0, (-1.0, 0.0, 0.5)), (3.9, -0.9, (-1.0, 0.0)), (11.7, 0.0, (-1.0, 0.0, 0.5)), (11.7, -0.9, (0.0,))]
+
+
+@pytest.mark.parametrize("eps_oxide, phi_ms, gates", G10_GATES)
+def test_s8_the_low_frequency_mos_capacitance_against_the_first_integral(eps_oxide, phi_ms, gates):
+    errors = []
+    for level in (1, 2, 4):
+        _, sweep, _ = mos_solve(level, list(gates), phi_ms, eps_oxide, frequencies=[1e8 / (2 * np.pi)])
+        row = []
+        for gate, result in zip(gates, sweep):
+            ss = result.small_signal
+            k = ss.contacts.index("left")
+            row.append(ss.quasi_static_capacitance_per_depth[k, k] / mos_capacitance(gate, phi_ms, eps_oxide) - 1)
+        errors.append(row)
+    for gate, (e1, e2, e4) in zip(gates, np.array(errors).T):
+        print(f"S8 {eps_oxide}/{phi_ms} at {gate} V: {e1:.3g}, {e2:.3g}, {e4:.3g}")
+        if (eps_oxide, phi_ms, gate) in S8_NOT_MET:                    # recorded, not asserted at the gate
+            assert e4 == pytest.approx(S8_NOT_MET[(eps_oxide, phi_ms, gate)], rel=2e-2)
+            assert abs(e4) < abs(e2) < abs(e1)
+        elif (eps_oxide, phi_ms, gate) in S8_PATH_DEPENDENT:
+            assert abs(e4) <= 5e-2
+        else:
+            assert abs(e4) <= 1e-3 and abs(e4) <= abs(e1)
+
+
+def test_s4c_s9a_s9b_the_gate_capacitance_derivative_and_the_high_frequency_plateau():
+    """eps_ox 3.9, phi_ms 0 at -1, 0 and 0.5 V on the finest level: C_gg(0) against the central difference of the
+    gate charge eps_ox (V_g - phi_ms - psi_s) / t_ox (S4c, accumulation and depletion; weak inversion recorded);
+    the plateau C(1e7) / C(1e9) (S9a) and C(1e8) / C(0) in accumulation and depletion (S9b), omega in rad/s."""
+    dv, gates = 1e-4, (-1.0, 0.0, 0.5)
+    omegas = np.array([1e7, 1e8, 1e9])
+    _, sweep, interface = mos_solve(4, [v for g in gates for v in (g - dv, g, g + dv)], 0.0, 3.9,
+                                    frequencies=list(omegas / (2 * np.pi)))
+    for i, gate in enumerate(gates):
+        charge = [3.9 * epsilon_0 * 1e-8 * (r.electrode_potential["left"] - r.electric_potential[interface].mean())
+                  / 10e-9 for r in (sweep[3 * i], sweep[3 * i + 2])]
+        ss = sweep[3 * i + 1].small_signal
+        k = ss.contacts.index("left")
+        c0, c = ss.quasi_static_capacitance_per_depth[k, k], ss.capacitance_per_depth[:, k, k]
+        assert abs(c0 / ((charge[1] - charge[0]) / (2 * dv)) - 1) <= 1e-5, gate                       # S4c
+        assert abs(c[0] / c[2] - 1) <= 1e-4, gate                                                     # S9a
+        if gate < 0.5:
+            assert abs(c[1] / c0 - 1) <= 1e-4, gate                                                   # S9b
 
 
 # ---- S4b, S4d, S12 on the reverse-biased junction -----------------------------------------------------------
