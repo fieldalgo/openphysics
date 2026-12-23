@@ -127,7 +127,7 @@ refused, unless the element's range is below 1e-6 of the largest. At 1e-2 a deca
 - **Do not count eddy currents twice.** The classical part is for laminations the mesh does not resolve. Where the field solve has `sigma > 0`, its Joule loss already
   holds them: use no `BertottiLoss` there.
 - **The classical part assumes `delta >> d`.** The exact factor is `3 (sinh x - sin x) / (x (cosh x - cos x))` with `x = d/delta`: −1.3e-5 at 0.3, −1.6e-3 at 1, −11 % at 3. The code does
-  not apply it.
+  not apply it, and nothing here warns: a `BertottiLoss` does not know the permeability. The documents do ([core loss](../simcase/em_eddy_current2d.md#core-loss)).
 - DC bias has no effect and an interval of constant flux no loss, though both are measured in ferrites (relaxation, same paper). No temperature dependence, no hysteresis
   model, no fitting. 2D and axisymmetric fields only.
 - Cost: elements whose waveform has no minor loop are computed together (0.05 s for 2,000 elements and 200 steps, both axes); each one with minor loops takes a Python loop (0.4 s for 2,000 such elements).
