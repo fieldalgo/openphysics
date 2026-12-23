@@ -213,14 +213,15 @@ def test_g1_data_zero_up_to_rounding_finish(noise, monkeypatch):
 @pytest.mark.parametrize("noise", list(NOISE))
 def test_g1_noise_beside_a_real_slowly_varying_source(noise, monkeypatch):
     """G1 addition: the noise as species A's source beside 1 + 0.5 sin(0.5 t) on species B finishes in <= 5 s, B
-    within 1e-5 of exact (4.4e-6 and 3.5e-6), A within 1e-14, at most 20 cuts. No warning is registered, not met
-    for sin^2 + cos^2 - 1: its sparse rounding spikes localize in one re-test after the 32-step window, which warns
-    that the datum changed within it (1 warning, 4 cuts); exp(-t) exp(t) - 1 gives none (not asserted)."""
+    within 1e-5 of exact (4.4e-6 and 3.5e-6), A within 1e-14, at most 20 cuts, no warning. For sin^2 + cos^2 - 1 the
+    last was registered, not met at first: its sparse rounding spikes localize in one re-test after the 32-step
+    window (4 cuts), which warned that the datum changed within it. Met after addendum 3 (post hoc): the re-test
+    warns only when the step's unresolved part also exceeds the datum's tolerance."""
     bounded(monkeypatch)
     b = st.DilutedSpecies(name="B", diffusion_coefficient=1e-3)
     f = NOISE[noise]
     start = wall.perf_counter()
-    with warnings.catch_warnings(record=True):
+    with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         result = st.solve_species_transport(
             rectangle_mesh(1.0, 1.0, 4, 4), species=[SPECIES, b], initial_concentration={"A": 0.0, "B": 0.0},
@@ -230,6 +231,7 @@ def test_g1_noise_beside_a_real_slowly_varying_source(noise, monkeypatch):
     assert wall.perf_counter() - start <= 5.0
     assert abs(result.balance["B"]["accumulation"] / (11.0 - np.cos(5.0)) - 1) <= 1e-5
     assert abs(result.balance["A"]["accumulation"]) <= 1e-14 and result.probe_cut_steps <= 20
+    assert not [w for w in caught if issubclass(w.category, st.LoadResolutionWarning)]
 
 
 def test_g2_a_real_source_of_1e_18_is_still_resolved():
