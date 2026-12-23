@@ -247,9 +247,9 @@ def extended_solve(matrix, load):
 
 
 def test_ph5_at_rest_the_response_is_the_static_deflection_of_the_loaded_stiffness():
-    """A cantilever of 100 mm at 0.9 of its buckling load. The first runs had 200 mm: there the round-off of any double
-    precision solve, the engine's or one written here, is 0.2e-9 to 7e-9 by the BLAS kernel, across the threshold. The bar
-    was halved and the solution here refined after those results; the threshold was not changed."""
+    """Post hoc: a cantilever of 100 mm at 0.9 of its buckling load. The registered comparison ran on 200 mm and does not
+    hold with every BLAS kernel (5.4e-10 to 1.7e-9): plain double precision solves are off by as much there. The threshold
+    was not changed."""
     clamped = {"z0": "fixed"}
     buckling = P.bar(-1e8, order=2, supports=clamped, count=1, length=100)
     buckling["physics"]["bar"]["type"] = "mechanics.buckling3d"
