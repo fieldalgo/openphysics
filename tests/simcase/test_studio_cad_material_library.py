@@ -87,3 +87,24 @@ def test_a_temperature_outside_1_to_3000_k_is_refused_in_words(client, t):
 def test_every_value_is_finite(client):
     for entry in client.get("/api/model3d/cad/materials").json()["materials"]:
         assert all(math.isfinite(p["value"]) for p in entry["properties"].values())
+
+
+def test_aluminum_from_the_thermomechanical_set_brings_its_elastic_values(client):
+    """physmat's thermal and mechanical constants are offered after its library: "aluminum" with the
+    Young's modulus, Poisson's ratio and expansion coefficient a structural study needs, each with its
+    source and reference temperature. Independently, polycrystalline aluminium has E ≈ 70 GPa and
+    ν ≈ 0.33–0.35 (Callister and Rethwisch, Materials Science and Engineering, Table 6.1: 69 GPa, 0.33)."""
+    names = offered(client.get("/api/model3d/cad/materials").json())
+    al = names["physmat:aluminum"]["properties"]
+    m = physmat.material("aluminum")
+    for cad, key in (("young_modulus", "youngs_modulus"), ("poisson_ratio", "poisson_ratio"),
+                     ("thermal_expansion", "thermal_expansion"), ("specific_heat", "specific_heat")):
+        assert al[cad]["value"] == float(m.properties[key].value)
+        assert al[cad]["source"] == m.properties[key].source
+        assert (al[cad]["temperature_basis"], al[cad]["temperature_k"]) == ("reference", 293.15)
+    assert abs(al["young_modulus"]["value"] - 69e9) / 69e9 < 0.05
+    assert 0.32 <= al["poisson_ratio"]["value"] <= 0.36
+    assert names["physmat:aluminum"]["missing"] == {"electrical_conductivity": "not in physmat"}
+    # the library's names come first, as before
+    order = [n["name"] for n in client.get("/api/model3d/cad/materials").json()["materials"]]
+    assert order.index("physmat:Al") < order.index("physmat:aluminum")
