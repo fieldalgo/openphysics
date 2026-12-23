@@ -607,11 +607,15 @@ The R3 runs used OpenBLAS one thread on Linux.
   `QuadraticMesh3D`: with 8 quadratic cells per wavelength and 100 steps the same wave is wrong by 0.015.
 - `AcousticDispersionWarning` states both parts when either reaches 0.1, says which dominates, and names the step and the cell length that
   leave about 0.05 each, once per solve; the result is not changed. They are averaged over the spectrum of the computed
-  pressure, for the length of the record or, with absorbing faces, the mean time until they have taken the energy. The part of the
+  pressure, for the length of the record or, with absorbing faces, the mean time until they have taken the energy. Unconnected
+  parts of the mesh, and with absorbing faces up to ten parts of the record, are judged separately, each by its share of the largest pressure. The part of the
   cells is computed along the directions in which the waves of the result travel. Compared with exact solutions the part of the step was within 25 %
   for standing waves; that of the cells was up to 30 % too high for modes of a box, and up to twice for quadratic cells in a thin duct or on a Gmsh mesh.
-  The local error of the field between the nodes is not in it: modes with 4 to 5 quadratic cells per wavelength were off by 0.11 to 0.15 at single nodes with a drift below 0.1.
-  **Nor is that of a source switched on abruptly:** a tone started at full strength in an absorbing duct is wrong by 0.18 at 24 steps per period
+  The local error of the field between the nodes is not in it: modes with 4 to 5 quadratic cells per wavelength were off by 0.11 to 0.15 at single nodes with a drift below 0.1,
+  and the mode (2,2,2) of a cube with 3.5 cells per wavelength by 0.37 (0.12 in the root mean square), all silent.
+- **It can warn where nothing is wrong:** a field that does not travel, such as a duct driven below its cut-on frequency, is taken for a wave.
+  At 40 steps per period over 20 periods it stated 0.26 where the error of the time step was below 0.005.
+- **The error of a source switched on abruptly is not in it either:** a tone started at full strength in an absorbing duct is wrong by 0.18 at 24 steps per period
   and 0.11 at 48, without a warning. Raise such a source over a few periods, or compare two time steps.
 - No flow; viscous and thermal losses only through the narrow-duct equivalent fluid above; no structural
   coupling. The time domain (above) has rigid, velocity and first-order absorbing faces only: no PML, narrow
