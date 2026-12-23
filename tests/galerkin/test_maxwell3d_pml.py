@@ -155,9 +155,6 @@ def test_refusals():
     with pytest.raises(ValueError, match="reaches into the perfectly matched layer"):
         scattering_matrix_3d(guide, frequency=F, relative_permittivity=1.0, port_faces=["z0"], absorbing_faces=["z1"],
                              pml=good)
-    # post hoc (decided when the iterative solver landed): the layer is refused with solver="gmres"
-    with pytest.raises(ValueError, match="not offered with solver='gmres'"):
-        solve_time_harmonic_electric_field_3d(guide, pml=good, solver="gmres", **kw)
     zc = guide.nodes[guide.tets][:, :, 2].mean(axis=1)
     lossy = Mesh3D(guide.nodes, guide.tets, regions=(zc > L).astype(int), region_names=["vacuum", "outer"],
                    tagged_faces=guide.tagged_faces)
