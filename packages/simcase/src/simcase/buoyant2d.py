@@ -709,6 +709,7 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
 
     def add_warnings(self):
         from physmat.units import Diagnostic
+        self.flag_convection_corner()
         name, p, path = common.entry(self.doc)
         notes = []
         engine = self.engine
