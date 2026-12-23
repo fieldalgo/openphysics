@@ -224,6 +224,12 @@ is evaluated in this process and takes no workers.
 - **Strongly curved models.** For y = θ² at five points with θ = 0.1 and σ = 0.05 (400 draws, no gate), the
   fit put θ at the lower bound in 31 % of the draws and gave no interval there; the linearized intervals given
   covered the truth in 88 % of their draws, not 95 %.
+- **A small weight in a direction that is not determined.** A parameter whose weight in such a direction is below
+  1e-3 keeps its interval, conditional on the parameters of the direction ("conditional on b, c"); that interval
+  can be tight and wrong (a review found a = 1.003574 ± 4.2e-6 with the truth 1).
+- **A nonlinear parameter with a very far bound.** y = exp(−b x) with an upper bound of 1e10 on b gets a coarse step
+  and can end far from the truth (b = 0.61 against 2, misfit probability 0, in a review's case). The convergence check
+  reports such a search `not_converged` in the test case; a misfit probability below 0.01 also says so.
 - **Studio:** the [parameter-fit page](studio_fit.md) at `/fit` runs a fit of a `thermal.steady2d` or
   `mechanics.elasticity2d` document; there is no command-line command and no MCP tool yet.
 
