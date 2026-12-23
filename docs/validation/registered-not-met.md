@@ -2637,6 +2637,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The registered measure read the instantaneous powers, whose alternation cancels over steps."
   - **Next action:** not documented
   - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "on K3 it fires"
+- **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): Check: `W-LAMINAR-LIMIT`; Criterion: silent at Re 2,200, raised at 2,400 and 5,000; Measured: met. With a flap on the floor raised at 2,400; at 5,000 the steady flow past a flap 0.05 or 0.1 m high does not converge, each on two meshes: **registered, not met**
+  - **Cause:** "at 5,000 the steady flow past a flap 0.05 or 0.1 m high does not converge, each on two meshes"
+  - **Next action:** not documented
+  - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "raised at 2,400 and 5,000"
+- **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): Check: The largest Reynolds number of a transient inflow that rises and falls; Criterion: within 1e-6 of the largest inflow's; Measured: met with a stiff floor (200 GPa). With a soft one (200 kPa) 1.4e-4 above, **registered, not met**: the moving floor pushes fluid out, and the outlet carries more than the inlet
+  - **Cause:** "the moving floor pushes fluid out, and the outlet carries more than the inlet"
+  - **Next action:** not documented
+  - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "With a soft one (200 kPa) 1.4e-4 above"
 - **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): - **K7 on K3** is recorded as not met, with the registered measure's D (the largest |W_s − W_f| over the largest
   - **Cause:** "The registered measure read the instantaneous powers, whose alternation cancels over steps."
   - **Next action:** not documented
