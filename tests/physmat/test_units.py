@@ -1100,9 +1100,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # a member it does not join): 237 and 147 until then.
     # W-AXISYMMETRIC-FLUX of the axisymmetric magnetic kinds: 240 and 149 until then.
     # I-ACCEPT-UNUSED of simcase (an accept that does not reach the warning it names): 247 and 33 until then.
-    assert len(codes) == 249
+    # W-MESH-GRADING-UNUSED of the document reader (mesh.grading that no physics reads): 99 and 31 until then.
+    assert len(codes) == 250
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 157
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 158
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 34
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
