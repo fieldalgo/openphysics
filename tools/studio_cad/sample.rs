@@ -2614,6 +2614,49 @@ fn build_with(
             }
         }
     }
+    // A planar band on its lattice, narrower than the size, whose other long side a neighbour samples under a third of
+    // this side's step (a strip beside a fillet of small radius: NIST FTC-07 rd faces 1528, 6605, 6374, 1430, 6496,
+    // 6472 and 632 at h 20.32, one side every 0.5 mm, this one every 17.5 mm, triangles down to 0.80 degrees with up
+    // to 38 sides at one point, which the mesher's segment recovery filled with 330,000 points): its straight side is
+    // sampled at the band's width (the largest distance of its boundary from that side's line), as a late plane's
+    // unsampled side is, so its steps follow on from the other side's. "Long": a side at least half as long as this
+    // one, so a short end of the band does not count. Every other face keeps its steps.
+    for (i, pieces) in body_pieces.iter().enumerate() {
+        let topo = s.cuts[i].topology();
+        for (f, &piece) in pieces.iter().enumerate() {
+            if !matches!(s.pieces[piece].lattice, Some(lattice::Domain::Plane(_))) {
+                continue;
+            }
+            let Some(rings) = rings(&s, topo, &body_lines[i], f) else { continue };
+            let sides: Vec<usize> =
+                topo.face_edge_loops(f).into_iter().flatten().flatten().filter_map(|(e, _)| body_lines[i].get(e as usize).copied().flatten()).collect();
+            let chord = |l: usize| len(s.p(*s.lines[l].last().expect("a polyline has points")) - s.p(s.lines[l][0]));
+            let mut narrowed: Vec<(usize, f64)> = Vec::new();
+            for &l in &sides {
+                let Curve::Line { point, along } = s.curves[l] else { continue };
+                let width = rings
+                    .iter()
+                    .flatten()
+                    .map(|&v| {
+                        let d = s.p(v) - point;
+                        len(d - along * dot(d, along))
+                    })
+                    .fold(0f64, f64::max);
+                let ends = (s.p(s.lines[l][0]), s.p(*s.lines[l].last().expect("a polyline has points")));
+                let own = s.line_step[l].min(s.sizing.at(mid(ends.0, ends.1)));
+                if !(width > 0. && width < own) {
+                    continue;
+                }
+                let fine = sides.iter().filter(|&&j| j != l && chord(j) >= 0.5 * chord(l)).map(|&j| s.line_step[j]).fold(f64::INFINITY, f64::min);
+                if 3. * fine < own {
+                    narrowed.push((l, width));
+                }
+            }
+            for (l, width) in narrowed {
+                s.line_step[l] = s.line_step[l].min(width);
+            }
+        }
+    }
     let mut wanted = vec![false; s.lines.len()];
     let mut blocked = vec![false; s.lines.len()];
     let mut step = vec![f64::INFINITY; s.lines.len()];
