@@ -65,6 +65,10 @@ fn rotation(m: &M4) -> Option<Value> {
     let vee = [r[1][2] - r[2][1], r[2][0] - r[0][2], r[0][1] - r[1][0]];
     let s = norm(vee) / 2.;
     let c = (r[0][0] + r[1][1] + r[2][2] - 1.) / 2.;
+    // no turn above 1e-12 rad (a rotation within the kernel's tolerance of the identity, its deviation symmetric)
+    if c > 0. && s <= EXACT {
+        return None;
+    }
     let mut axis = if c > 0. || s >= 1e-6 {
         let n = norm(vee);
         [vee[0] / n, vee[1] / n, vee[2] / n]
@@ -101,14 +105,30 @@ fn rotation(m: &M4) -> Option<Value> {
             }
         }
     }
-    Some(json!({"axis": axis, "angle": angle}))
+    // a negative zero is written as 0 (adding 0 turns -0.0 into 0.0)
+    Some(json!({"axis": axis.map(|x| x + 0.), "angle": angle}))
+}
+
+/// How far a rigid placement's rotation may be from orthonormal (each entry of RᵀR − I) and its determinant from 1: the
+/// kernel's own test of a rigid motion (`placement::Rigid::of_matrix`), so the listing and the import agree.
+const ORTHONORMAL: f64 = 1e-9;
+
+/// Whether `m` is a rigid motion: its rotation orthonormal and of determinant 1, within [`ORTHONORMAL`].
+fn rigid(m: &M4) -> bool {
+    let dot = |a: usize, b: usize| (0..3).map(|k| m[a][k] * m[b][k]).sum::<f64>();
+    (0..3).all(|a| (0..3).all(|b| (dot(a, b) - if a == b { 1. } else { 0. }).abs() <= ORTHONORMAL))
+        && (determinant(m) - 1.).abs() <= ORTHONORMAL
 }
 
 /// The placement `m` composes, as version 13's `{"translation", "rotation"}` in mm: `translation` omitted when its
-/// three numbers are 0, `rotation` omitted for the identity; `{}` for the identity.
+/// three numbers are 0, `rotation` omitted for the identity; `{}` for the identity; `null` for a transform that is not
+/// rigid (it mirrors or scales: version 13 has no such placement, and `determinant` and `scale` say which).
 fn placement(m: &M4) -> Value {
+    if !rigid(m) {
+        return Value::Null;
+    }
     let mut out = serde_json::Map::new();
-    let t = [m[3][0], m[3][1], m[3][2]];
+    let t = [m[3][0] + 0., m[3][1] + 0., m[3][2] + 0.];
     if t.iter().any(|&x| x != 0.) {
         out.insert("translation".into(), json!(t));
     }
@@ -123,6 +143,7 @@ fn placement(m: &M4) -> Value {
 /// child positions `solids` gives it (`step::placements`) and the placement composed from the root to it; nodes that
 /// hold none are kept only through the placements they compose. A node's product is its own solids' items, in reader
 /// order: two nodes are one product when their items are the same. A solid outside every product is in no occurrence.
+/// An occurrence whose composed transform is not rigid has `placement` null.
 pub fn tree(imp: &kernel::StepImport, text: &str) -> Value {
     if !text.contains("NEXT_ASSEMBLY_USAGE_OCCURRENCE") {
         return Value::Null;
@@ -235,6 +256,26 @@ mod tests {
         let m = rodrigues([0., -0.6, 0.8], 180., [0., 0., 0.]);
         let (axis, angle) = read(&placement(&m));
         assert!((angle - 180.).abs() < 1e-9 && axis[2] > 0. && (axis[1] + 0.6).abs() < 1e-9, "{axis:?} {angle}");
+        // half a turn about the diagonal (1, -1, 0) / √2, as NIST-like AS1 places its bolts: no negative zero written
+        let m = rodrigues([0.5f64.sqrt(), -(0.5f64.sqrt()), 0.], 180., [25., 75., -0.]);
+        let p = placement(&m);
+        let text = p.to_string();
+        assert!(!text.contains("-0.0") && !text.contains("-0,") && !text.contains("-0]"), "{text}");
+    }
+
+    #[test]
+    fn a_mirrored_or_scaled_placement_is_null() {
+        let mut mirror = IDENTITY;
+        mirror[0][0] = -1.;
+        assert_eq!(placement(&mirror), Value::Null);
+        assert_eq!(determinant(&mirror), -1.);
+        let mut scaled = IDENTITY;
+        scaled[2][2] = 2.;
+        assert_eq!(placement(&scaled), Value::Null);
+        // within the kernel's 1e-9 a placement is rigid
+        let mut nearly = IDENTITY;
+        nearly[1][1] = 1. + 4e-10;
+        assert_eq!(placement(&nearly), json!({}));
     }
 
     #[test]
