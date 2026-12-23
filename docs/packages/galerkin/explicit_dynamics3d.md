@@ -1030,7 +1030,9 @@ Post hoc, after the first review:
 - Dead loads only (no follower pressure), no rate dependence, no thermal coupling, no mass scaling and no
   subcycling. Damping is mass-proportional only.
 - **Plasticity** is J2 with isotropic hardening (above): no kinematic hardening, no rate dependence, no heating from
-  plastic work, no damage. The nodal volume is the default; the plain element locks in plastic flow.
+  plastic work, no damage. The nodal volume is the default; the plain element locks in plastic flow, and a run
+  with `nodal_volume=False` that yields ends with a `PlasticLockingWarning` (a review found a Taylor foot spread of
+  1.59 mm against 4.18 mm, without a word).
   - One `J2Plasticity` serves every region: the elastic constants can differ per region, the yield stress and the
     hardening cannot, and no region can stay elastic.
   - There is no stress output: the results give `pressure`, `equivalent_plastic_strain` and the energies, not the
