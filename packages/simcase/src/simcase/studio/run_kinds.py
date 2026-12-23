@@ -20,7 +20,8 @@ entry (``MODES = True``). M2: ``em.magnetostatics3d`` and ``em.eddy_current3d`` 
 entry. R12: ``mechanics.topology3d`` (``simcase.solve_topology3d``) likewise, without a menu.
 ``moisture.transient3d`` and ``mechanics.hygrothermal3d`` (``simcase.solve_moisture3d``): a stored time is the menu
 entry, and the solve runs in a child, as the transient heat run's does. ``thermoelectric.steady3d``
-and ``thermoelectric.transient3d`` (``simcase.solve_thermoelectric3d``) both solve in that child.
+and ``thermoelectric.transient3d`` (``simcase.solve_thermoelectric3d``) both solve in that child, and so
+does ``mechanics.rotating_modes3d``, whose modes at one speed are the menu.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ from simcase import reader
 from . import (acoustic_modes3d_runs, acoustics3d_runs, contact3d_runs, contact_friction3d_runs, driven3d_runs,
                eddy_current3d_runs, elasticity3d_runs, homogenization3d_heat_runs, homogenization3d_runs, hygrothermal3d_runs, hyperelasticity3d_runs, induction3d_runs,
                joule3d_runs, magnetostatics3d_runs, modes3d_runs, moisture3d_runs, piezo_harmonic3d_runs, piezo_modes3d_runs, plasticity3d_runs,
-               stress3d_runs, thermoelectric3d_runs, topology3d_runs)
+               rotating3d_runs, stress3d_runs, thermoelectric3d_runs, topology3d_runs)
 
 
 @dataclass(frozen=True)
@@ -111,6 +112,10 @@ RUN_KINDS: dict[str, RunKind] = {
     # the thermoelectric kinds: both solve in the child, so Cancel ends the solve
     **{kind: RunKind(kind, record, simcase.build_thermal3d_mesh, simcase.solve_thermoelectric3d, child_solve=True,
                      answers=thermoelectric3d_runs) for kind, record in thermoelectric3d_runs.RECORDS.items()},
+    # a spinning component: a mode at mode_shape_speed is the menu entry; solved in a child that Cancel ends
+    "mechanics.rotating_modes3d": RunKind("mechanics.rotating_modes3d", rotating3d_runs.RECORD,
+                                          simcase.build_thermal3d_mesh, simcase.solve_rotating_modes3d, child_solve=True,
+                                          answers=rotating3d_runs),
 }
 #: F1: a mechanics.contact3d document with a friction coefficient: a load path, its own answers and record format
 FRICTION = RunKind("mechanics.contact3d", contact_friction3d_runs.RECORD, simcase.build_thermal3d_mesh,
