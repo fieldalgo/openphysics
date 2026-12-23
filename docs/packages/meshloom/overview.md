@@ -842,7 +842,9 @@ See [third-party software](../../third-party.md).
     them, and each such point is then moved into the domain: the fans of facet triangles
     around it are triangulated again without it, and the space around it is refilled
     from a new point inside (exact `orient3d` > 0 for every new tetrahedron), or the
-    point is collapsed onto a neighbour on its segment. The method follows the papers
+    point is collapsed onto a neighbour on its segment. A new point nearer than 1e-6 of the
+    local spacing has not left the surface, and the tetrahedra on it are flat: a larger
+    space, the collapse and the other points' moves are tried first. The method follows the papers
     that relocate boundary Steiner points into the interior (Si and Gärtner 2011).
     C1–C6 mesh at all sizes with every boundary and interface face an input triangle.
     On C7, the 15° wedge, it fails at all three sizes with `RecoveryError`: 18–38 points
