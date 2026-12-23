@@ -3,9 +3,9 @@
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/structural_connections3d.md)
 
 `galerkin.structural_connections3d` joins 3D solid parts without gluing whole faces: rigid and distributing links from a
-reference point to faces, linear springs between points, and pretension sections that tighten a bolt.
+reference point to faces, linear springs between points, point masses, and pretension sections that tighten a bolt.
 `solve_connected_elasticity_3d` solves the static, linear problem on linear (`Mesh3D`) or ten-node
-(`QuadraticMesh3D`) tetrahedra. All quantities are SI numbers.
+(`QuadraticMesh3D`) tetrahedra; `solve_connected_modes_3d` finds natural frequencies on linear ones. All quantities are SI numbers.
 
 **There is no contact.** Faces that are joined stay joined, also where a real joint would open. Read the joint before
 trusting a result: see [Has the joint opened?](#has-the-joint-opened)
@@ -114,6 +114,31 @@ At 5 kN the joint still pushes with 15 kN in total, but its rim is in tension. T
 joint opens at the rim and the bolt takes more of the load. The stresses come from linear tetrahedra on a coarse mesh; near the
 limit, refine before deciding. A contact solve is needed beyond it.
 
+## Natural frequencies
+
+`solve_connected_modes_3d` takes the same links, springs and bonded interfaces, `mass_density`, and `point_masses`: a `PointMass`
+on a link's point stands for a rigid part that is not meshed.
+
+```python
+import numpy as np
+from galerkin.structural_connections3d import PointMass, RigidLink, solve_connected_modes_3d
+
+motor = PointMass(mass=0.8, rotational_inertia=np.diag([2e-4, 3e-4, 3e-4]))          # kg, kg m^2
+modes = solve_connected_modes_3d(
+    mesh, youngs_modulus=210e9, poisson_ratio=0.3, mass_density=7850.0, prescribed_displacement=clamp,
+    links={"flange": RigidLink("x1", position=(0.13, 0.01, 0.01))},                  # the motor's centre of mass
+    point_masses={"flange": motor}, mode_count=4)
+print(modes.frequency)                                                                # Hz
+```
+
+- `position` of the link must be the centre of mass; `rotational_inertia` is about it, in global axes. The offset from the faces is
+  accounted for.
+- The result is a `StructuralModes3DResult`. Its shapes have unit generalized mass, the point masses included.
+- Supports and `prescribed_points` must be zero. Every rigid motion must be held; springs count as holding.
+- A tightened, locked bolt is a joined pair: list the two sides of its section in `bonded_interfaces`. Preload does not change the
+  frequencies here (no stress stiffening), and the opening of a joint is not modelled.
+- Linear tetrahedra only, as in [structural modes](structural_modes3d.md); they overestimate bending frequencies on coarse meshes.
+
 ## Solution
 
 Links, sections and bonds are eliminated, so the operator stays symmetric positive definite. Up to 10,000 unknowns it is
@@ -145,7 +170,11 @@ Criteria and thresholds were registered before the code. Errors are relative.
 | U1 | length units 1e-9 to 1e3 m, stress units 1e-9 to 1e11 | ≤ 1e-9 (gate) |
 | I1 | iteration against factorization, 12,000 unknowns, point half a face and 20 faces away | ≤ 1e-8 (gate) |
 | S2 | springs 1e-8 to 1e8 of the body's stiffness: displacement, stress and spring force against an extended-precision refinement | ≤ 1e-8 (gate) or refused |
-| P | CalculiX 2.21, same mesh, not run in CI: rigid link; section written as equations | 1.2e-7; 2.3e-7 (its printed digits; gate 1e-6) |
+| K2 | six modes of four models with full inertia tensors at eccentric points, against scikit-fem matrices reduced by the null space of the constraint rows: frequencies, shapes | ≤ 1e-9 (gate) |
+| U1 | frequencies in length units 1e-9 to 1e3 m | ≤ 1e-9 (gate) |
+| T1 | axial rod with tip mass, spring or both on either link, three modes, 10, 20, 40 divisions, closed form | orders 2.00 to 2.01 (gate 1.8 to 2.2), last ≤ 1.2e-3 (gate 2e-3) |
+| T3 | first torsion mode of a round tube with a tip rotary inertia, 2, 3, 5 divisions of the wall, closed form | order 2.05 (gate 1.7), last 6.8e-3 (gate 3e-2) |
+| P | CalculiX 2.21, same mesh, not run in CI: rigid link; section written as equations | 1.2e-7; 2.3e-7 (its printed digits; gate 1e-6). Frequencies are not compared: its linear tetrahedra integrate the mass at one point |
 
 **Nearly incompressible materials.** Measured after the criterion was missed (post hoc): with 16 divisions the order between
 neighbouring meshes rises to 1.86 (force) and 1.75 (distributing). Use ten-node tetrahedra when ν approaches 0.5. On that sphere at
