@@ -42,9 +42,9 @@ result = solve_transient_buoyant_flow(
     reference_temperature=300.0, gravitational_acceleration=(0.0, -9.81),
     prescribed_velocity={"left": (0, 0), "right": (0, 0), "bottom": (0, 0), "top": (0, 0)},
     prescribed_temperature={"left": lambda x, y, t: 300.0 + 10.0 * np.minimum(t / 30.0, 1.0), "right": 300.0},
-    time=np.linspace(0.0, 60.0, 61), initial_temperature=300.0,
-    probes={"centre": (0.01, 0.01)}, field_interval=20)
-result.time, result.field_steps           # (S+1,) s; 저장한 시간 수준(20번째마다와 마지막 둘)
+    time=np.linspace(0.0, 60.0, 31), initial_temperature=300.0,
+    probes={"centre": (0.01, 0.01)}, field_interval=10)
+result.time, result.field_steps           # (S+1,) s; 저장한 시간 수준(10번째마다와 마지막 둘)
 result.velocity, result.temperature       # 저장한 수준에서, BuoyantFlowResult의 필드와 같은 배치
 result.reaction_heat_rate_per_depth       # {태그: (S,)} W/m, 단계마다의 일관 반력
 result.probe_temperature["centre"]        # (S+1,) K
@@ -78,10 +78,10 @@ result.fields_at(points, level=-1)        # 저장한 필드를 점 (P, 2) m에�
   |M_T|(|h| + c |anchor|)를 더한 것, 운동량 행은 |T| + |T_ref|로 셈한 부력입니다. 운동량 행과 연속 행에는 풀이의 속도
   척도 U에서의 두 번째 하한 (|A| + c|M|) U와 |B| U가 있습니다. U는 초기 속도, 그 단계의 지정 속도, 자유 낙하 속도
   (|g| beta dT L)^(1/2) 가운데 가장 큰 것입니다(dT는 초기 온도와 지정 온도의 가장 큰 |T − T_ref|, L은 g 방향의 유체
-  길이). 이 하한이 없으면 beta = 0에서 감쇠하는 소용돌이가 65단계에서 5e-31 m/s에 멈췄습니다. 허용 오차와 관계없이 하한은
+  길이). 이 하한이 없으면 beta = 0에서 감쇠하는 소용돌이가 8 × 8에서 65단계에 이르러 5e-31 m/s로 멈췄습니다. 허용 오차와 관계없이 하한은
   절대 항의 100 eps만큼의 잔차를 허용합니다: 수준 T0에서 차이 dT는 단계마다 대략 100 eps T0 / dT까지 풀리고(310 K에서
   1e-3 K 경사는 0 K의 같은 풀이와 T가 1.1e-8, u가 7.6e-9까지 일치), 속도는 대략 100 eps U까지 풀립니다. 300 K 옮긴 같은
-  풀이는 u와 T − 300 K가 2.2e-15와 4.7e-15까지 같습니다(±10 K의 벽, 그리고 대류만). 모든 잔차가 그 항들의 반올림 수준에
+  풀이는 u와 T − 300 K가 4 × 4에서 2.2e-15와 3.7e-15까지 같습니다(±10 K의 벽, 그리고 대류만). 모든 잔차가 그 항들의 반올림 수준에
   머문 채 멈춘 단계는 오류가 그렇게 알립니다. T1a, T2, T3b(i), T8의 풀이는 하한이 있으나 없으나 비트 단위로 같습니다.
 - **시간 속의 SUPG.** 강한 잔차에 단계의 이산 시간 미분이 들어가
   `rho_c (D_t T + u . grad T) - k lap T - Q`가 되므로 기법이 일관성을 유지합니다. 이는
