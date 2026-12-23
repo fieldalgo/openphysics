@@ -565,3 +565,51 @@ def test_kind_review_6_the_heat_leaving_with_the_fluid_is_reported():
     inward = sum(v["value"] for v in summary["inward_heat_rate_per_depth"].values())
     assert balance["conductive_in_per_depth"] == pytest.approx(inward, rel=1e-12)
     assert abs(inward - out["top"]) <= 2e-2 * inward
+
+
+@pytest.mark.parametrize("key, value, word", [
+    # the reviewer's air cavity (2 K, true Nu 3.019) gave 3.199, 3.056 and 3.644 by averaging intake and release
+    ("inward_heat_flux", {"top": "1 W/m^2"}, "inward_heat_flux"),
+    ("heat_source_density", "50 W/m^3", "heat_source_density"),
+    ("convection", {"top": {"heat_transfer_coefficient": "5 W/(m^2 K)", "ambient_temperature": "293.15 K"}},
+     "convection"),
+])
+def test_kind_recheck_the_gap_nusselt_number_is_left_out_when_heat_enters_elsewhere(key, value, word):
+    tree = with_(with_(CAVITY, f"physics.convection.{key}", value), "mesh.element_size", "12.5 mm")
+    summary = run(tree).summary()
+    assert summary["nusselt_number_by_part"] == {}
+    assert word in summary["nusselt_number_note"], summary["nusselt_number_note"]
+
+
+def test_kind_recheck_a_hot_temperature_on_part_of_its_side_is_not_the_layout():
+    # the hot tag on the lower half of the left side only: Nu 2.795 with intake = release
+    tree = copy.deepcopy(CAVITY)
+    comp = tree["geometry"]["components"]["cavity"]
+    comp["features"] = [{"name": "low", "type": "rect", "x": 0, "y": 0, "w": 25, "h": 25, "material": "air"}]
+    comp["selections"] = {"lower_left": {"boundary": "low.left"}}
+    tree["physics"]["convection"]["prescribed_temperature"] = {"lower_left": "298.15 K", "right": "288.15 K"}
+    summary = run(with_(tree, "mesh.element_size", "6.25 mm")).summary()
+    assert summary["nusselt_number_by_part"] == {}
+    assert "covers only part of its side" in summary["nusselt_number_note"], summary["nusselt_number_note"]
+
+
+def test_kind_recheck_the_heat_carried_by_a_through_flow():
+    # 1 mm/s in through the bottom (293.15 K), out through the open top, 1 W/m^2 into each side wall. Net heat out
+    # with the fluid against the conductive heat in: 3.3e-3, 7.7e-4, 1.0e-4 of it at 12.5, 6.25, 3.125 mm (measured;
+    # the bound is post hoc)
+    tree = copy.deepcopy(CAVITY)
+    physics = tree["physics"]["convection"]
+    physics["flow"] = {"prescribed_velocity": {"left": ["0 m/s", "0 m/s"], "right": ["0 m/s", "0 m/s"],
+                                               "bottom": ["0 m/s", "1 mm/s"]},
+                       "traction": {"top": ["0 Pa", "0 Pa"]}}
+    physics["prescribed_temperature"] = {"bottom": "293.15 K"}
+    physics["inward_heat_flux"] = {"left": "1 W/m^2", "right": "1 W/m^2"}
+    summary = run(with_(tree, "mesh.element_size", "6.25 mm")).summary()
+    flow = {t: v["value"] for t, v in summary["volumetric_flow_rate_per_depth"].items()}
+    assert flow["bottom"] < 0 < flow["top"] and abs(flow["top"] + flow["bottom"]) <= 1e-12 * flow["top"], flow
+    out = {t: v["value"] for t, v in summary["outward_enthalpy_flow_per_depth"].items()}
+    assert out["bottom"] < 0 < out["top"], out
+    balance = {k: v["value"] for k, v in summary["energy_balance"].items()}
+    assert balance["enthalpy_outflow_per_depth"] == pytest.approx(sum(out.values()), rel=1e-9)
+    assert abs(balance["enthalpy_outflow_per_depth"] - balance["conductive_in_per_depth"]) \
+        <= 2e-3 * balance["conductive_in_per_depth"]
