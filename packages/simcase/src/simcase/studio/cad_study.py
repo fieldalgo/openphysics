@@ -1555,10 +1555,13 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs, reuse=True):
         return _refused("CAD_HEAT_BUSY", "A 3D computation is running. Try again when it finishes.")
     try:
         from . import cad_limits, cad_memory
+        from . import cad_structure_p2
         child_start = time.perf_counter()
         # the solve child runs under the study memory limit (cad_memory): a factorization that outgrows it is
         # stopped and answered with CAD_RESULT_LIMIT memory
         def attempt(given, timeout):
+            # the child's own time limit, which bounds its order 2 iteration (cad_structure_p2.take_time_left)
+            given = dict(given, **{cad_structure_p2.TIME_LEFT_KEY: timeout})
             proc = cad_memory.popen([sys.executable, "-m", __spec__.name], cad_limits.limit_mb(),
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
@@ -1575,7 +1578,6 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs, reuse=True):
                 return failure if failure is not None else cad_memory.worker_refusal(stderr)
             return json.loads(stdout)
         solved = attempt(inputs, TIME_LIMIT_S)
-        from . import cad_structure_p2
         if cad_structure_p2.retry_after_memory_stop(solved, inputs):
             # cad_document_v16.md section 15.4: an order 2 factorization stopped at the memory limit; the same mesh
             # and inputs are solved once more with the iteration alone, in the time that remains
@@ -1605,7 +1607,8 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs, reuse=True):
 
 
 def _reply(volume_mesh, inputs, reuse=None, clock=None, limit_mb=None):
-    from . import cad_measured, cad_memory
+    from . import cad_measured, cad_memory, cad_structure_p2
+    cad_structure_p2.take_time_left(inputs)
     clock = clock or cad_measured.Clock()
     from simcase import record_factorizations
     try:
