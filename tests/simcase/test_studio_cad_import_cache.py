@@ -341,15 +341,18 @@ def test_a_later_listing_takes_the_judgments_of_the_first(worker, cache):
     listed = list_solids(worker, text)
     assert list_solids(worker, text, cache) == listed
     (judged,), kept = kept_files(cache, ".judged.json"), held(cache)
-    assert json.loads(judged.read_text()) == [None]
+    assert json.loads(listed)["solids"][0]["acceptable"] is None
+    assert json.loads(judged.read_text()) == [[None, None]]
     assert list_solids(worker, text, cache) == listed and held(cache) == kept
     # they are what the second listing gives: changed there, they change its answer
-    judged.write_text(json.dumps([[["SmBrep::Test #0 Bad Gap"], 0.25]]))
+    accepted = {"tests": [], "volume_mm3": 1.5, "mesh_volume_mm3": 1.25, "bound_mm3": 0.5}
+    judged.write_text(json.dumps([[[["SmBrep::Test #0 Bad Gap"], 0.25], accepted]]))
     solid = json.loads(list_solids(worker, text, cache))["solids"][0]
     assert (solid["hand_over"], solid["checks"], solid["hand_over_gap_mm"]) == ("tolerance", ["SmBrep::Test #0 Bad Gap"], 0.25)
+    assert solid["acceptable"] == accepted
     judged.write_text("[[")                                    # damaged: judged again
     assert list_solids(worker, text, cache) == listed
-    assert json.loads(judged.read_text()) == [None]
+    assert json.loads(judged.read_text()) == [[None, None]]
 
 
 @pytest.mark.parametrize("first", ["listing", "replay"])
@@ -374,7 +377,8 @@ def test_a_listing_the_cache_makes_quick_counts_the_time_the_read_took(worker, c
     for judged in kept_files(cache, ".judged.json"):
         judged.unlink()
     took.write_text("1000.0")                                  # a read as slow as no limit allows: not judged
-    assert list_solids(worker, text, cache) == listed and not kept_files(cache, ".judged.json")
+    late = json.loads(list_solids(worker, text, cache))["solids"][0]
+    assert late["acceptable"] is None and not kept_files(cache, ".judged.json")
     took.write_text("0.01")
     assert list_solids(worker, text, cache) == listed and kept_files(cache, ".judged.json")
 
