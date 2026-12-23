@@ -43,57 +43,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - id: cache
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ${{ runner.temp }}/cad-worker
-          key: cad-worker-3-${{ runner.os }}-rust1.99.1-${{ hashFiles('tools/studio_cad/**') }}
-      # The pinned SolidCraft checkout with its cargo target folder. Compiling it took 11.6 of the
-      # 12.0 min of a rebuild (run 51257181418), and it changes only with build.py (its
-      # revision, flags and toolchain), while the worker's own sources change often. The whole checkout is
-      # kept, so its files keep the modification times cargo compares; build.py still refuses a checkout
-      # that is not clean at the pinned revision, and cargo rebuilds whatever it finds out of date.
-      - id: solidcraft
-        if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ${{ runner.temp }}/solidcraft
-          key: solidcraft-${{ runner.os }}-rust1.99.1-${{ hashFiles('tools/studio_cad/build.py') }}
-      - name: Install the Rust toolchain the worker build pins
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: rustup toolchain install 1.99.1 --profile minimal --component rust-src --no-self-update
-      - name: Fetch the pinned SolidCraft commit
-        if: steps.cache.outputs.cache-hit != 'true' && steps.solidcraft.outputs.cache-hit != 'true'
-        run: |
-          revision=$(python3 -c "import ast, sys; tree = ast.parse(open(sys.argv[1]).read()); print(next(n.value.value for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == 'REVISION'))" tools/studio_cad/build.py)
-          git init --quiet "$RUNNER_TEMP/solidcraft"
-          git -C "$RUNNER_TEMP/solidcraft" remote add origin https://github.com/tangency-labs/solidcraft.git
-          git -C "$RUNNER_TEMP/solidcraft" fetch --quiet --depth 1 origin "$revision"
-          git -C "$RUNNER_TEMP/solidcraft" checkout --quiet FETCH_HEAD
-      - name: Build the worker
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: python3 tools/studio_cad/build.py "$RUNNER_TEMP/solidcraft" "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
-      # 2.0 GB, 800 MB in the cache, of the 10 GB all caches of the repository share (2026-12-23).
-      - name: Report the size of the SolidCraft checkout with its build
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: du -sh "$RUNNER_TEMP/solidcraft"
-      # The worker's Rust unit tests (#[cfg(test)]), built from the same SolidCraft target as the worker:
-      # they change only with tools/studio_cad/, as the cache key does, so a cache hit has nothing new to run.
-      - name: Run the worker's unit tests
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          python3 tools/studio_cad/build.py "$RUNNER_TEMP/solidcraft" "$RUNNER_TEMP/cad-worker-tests" --test
-          "$RUNNER_TEMP/cad-worker-tests"
-      - name: Check the worker's third-party notices against the pinned SolidCraft
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: python3 tools/studio_cad/build_worker_notices.py "$RUNNER_TEMP/solidcraft" --check
-      - name: Record the worker's size and SHA-256
-        run: |
-          test -x "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
-          ls -l "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
-          sha256sum "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
-          "$RUNNER_TEMP/cad-worker/openphysics-cad-worker" --notices | cmp - tools/studio_cad/THIRD_PARTY_NOTICES
-          cmp "$RUNNER_TEMP/cad-worker/openphysics-cad-worker.notices.txt" tools/studio_cad/THIRD_PARTY_NOTICES
+      - uses: ./.github/actions/cad-worker
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: cad-worker
@@ -373,25 +323,6 @@ jobs:
       # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
       - name: Install the Rust toolchain
         run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
-      # Compiling the kernel took each part about a minute. cargo decides by modification times, which a
-      # checkout sets anew, so after an exact hit (the key hashes every file of the package) the sources are
-      # dated before the cached build; a changed file changes the key and the part compiles as before.
-      - id: meshloom
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: packages/meshloom/target
-          key: meshloom-target-${{ runner.os }}-rust1.97.0-${{ hashFiles('packages/meshloom/**') }}
-      # The build carries the checksum of the sources it was made from; one that does not match this checkout
-      # is thrown away and the kernel compiled as without a cache.
-      - name: Check the cached meshloom build against the sources and date them before it
-        if: steps.meshloom.outputs.cache-hit == 'true'
-        run: |
-          if git ls-files -s packages/meshloom | sha256sum | cmp - packages/meshloom/target/sources.sha256; then
-            find packages/meshloom -path packages/meshloom/target -prune -o -type f -exec touch -d 2020-01-01 {} +
-          else
-            echo "::warning::the cached meshloom build is of other sources; compiling"
-            rm -rf packages/meshloom/target
-          fi
       - name: Install pinned validation environment
         run: |
           python -m pip install -r tools/requirements-py312-linux.txt
@@ -399,18 +330,15 @@ jobs:
           # the CPU build (the PyPI Linux wheel pulls CUDA packages).
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1+cpu
           python -m pip install -r tools/requirements-py312-linux-backends.txt
+      # meshloom with its compiled kernel, from the cache when no file of the package changed
+      - uses: ./.github/actions/meshloom
+      - name: Install the other packages and check the environment
+        run: |
           python -m pip install --no-deps --no-build-isolation \
             -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine \
-            -e packages/meshloom \
             -e packages/gmshio -e packages/physmat -e packages/simcase -e packages/sipi
           python -m pip check
           gmsh --version
-      # Tests that need the kernel skip without it, so a part without one must fail here.
-      - name: Check that meshloom's kernel loads and record its sources
-        run: |
-          python -c "import meshloom._kernel as k; print(k.__file__)"
-          test -f packages/meshloom/src/meshloom/_kernel.abi3.so
-          git ls-files -s packages/meshloom | sha256sum > packages/meshloom/target/sources.sha256
       # The backend tests skip when a library is absent; here an absent one must
       # fail the job instead of turning those tests into silent skips.
       - name: Verify the optional array libraries import

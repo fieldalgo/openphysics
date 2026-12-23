@@ -250,6 +250,12 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 `tests`는 셋 다 건너뜀이기를 요구합니다. 문서만 바꾼 변경도 이 검사가 필요합니다. `pyodide-smoke`는
 `tests`가 요구하는 job이 아닙니다. 결과는 pull request에 보이지만 병합을 막지 않습니다.
 
+**`main`에서 채우는 캐시.** `warm-caches.yml`은 `main` push가 CAD 작업기나 meshloom의 소스(또는 캐시 키)를 바꾸면 곧바로
+CAD 작업기, 그 SolidCraft 빌드, meshloom 커널을 빌드해 둡니다. 전체 실행의 대기열과는 따로 돕니다. pull request는 `main`이
+쓴 캐시와 자기 캐시만 읽으므로, 전체 실행이 앞 실행을 기다리는 동안에는 새 pull request마다 작업기를 다시 컴파일했습니다. 키와
+경로는 `.github/actions/`의 action에 한 번만 적고, 이 워크플로와 `validate.yml`이 함께 씁니다. 필수 검사가 아닙니다. 이것이
+실패하거나 캐시가 지워졌으면 `validate.yml`이 없는 것을 빌드합니다.
+
 **Studio 3D 면 브라우저 검사** (`studio-3d-faces-browser`). 이 job은
 `tools/studio_browser/model3d_faces_browser.mjs`를 Chromium에서, job이 띄운 Studio 서버에 대고 돌립니다.
 Studio 3D 페이지의 호출 지점 여섯 곳을 지키는 유일한 검사입니다. 그곳의 변이 여섯 개는 다른 검사를 모두
