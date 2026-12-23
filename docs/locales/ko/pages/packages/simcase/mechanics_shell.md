@@ -55,7 +55,7 @@ roof.summary()["strain_energy"]
 | `shear_correction_factor` | 둘 다 | k, 없으면 5/6 |
 | `gauge_pressure` | 둘 다 | Pa, 균일. 판: 윗면에, 하중 −p(z 방향). 쉘: 면 법선이 향하지 않는 쪽에, 하중 −p n |
 | `point_forces` | 둘 다 | `[{"position": [x, y], "force": Fz}]`(판, z 방향 N) 또는 `[{"position": [x, y, z], "force": [Fx, Fy, Fz]}]`(쉘); 위치는 메시 꼭짓점이어야 함 |
-| `temperature_change`, `temperature_gradient` | 둘 다, 층만 | 중립면의 K와 두께 방향 K/m, 균일 |
+| `temperature_change`, `temperature_gradient` | 둘 다, 층만 | 중립면의 K와 두께 방향 K/m, 균일. 모든 층 재료에 `linear_expansion_coefficient`가 있어야 합니다(팽창하지 않는 층은 0) |
 | `supports` | 판, 필수 | `{변: "clamped" \| "simply_supported" \| "simply_supported_soft"}` |
 | `membrane_supports` | 판, 층만 | `{변: "fixed" \| "normal" \| "tangential"}`: 면내 변위 |
 | `surface` | 쉘, 필수 | `{"type": "plane"}`, `{"type": "cylinder", "radius": R}`, `{"type": "sphere", "radius": R}` |
