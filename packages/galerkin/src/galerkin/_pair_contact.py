@@ -166,6 +166,26 @@ class _Tag:
         return n, edge_n, vertex_n, reference
 
 
+def nodes_inside(x, tets, points, tol=-1e-9):
+    """The indices into points (P,) of the nodes x[points] in a closed tetrahedron of tets (T, 4) at x: all four
+    barycentric coordinates above tol (a node on an element's face, edge or corner counts, so a node on the body's
+    surface does too: the caller tells touching from overlapping by the pair status)."""
+    points = np.asarray(points, dtype=np.int64)
+    if not len(points) or not len(tets):
+        return np.zeros(0, dtype=np.int64)
+    corners = x[tets]                                                   # (T, 4, 3)
+    lo, hi = corners.min(axis=1), corners.max(axis=1)
+    box, point = points_in_boxes(x[points], lo, hi)
+    if not box.size:
+        return np.zeros(0, dtype=np.int64)
+    a = corners[box, 0]
+    m = np.stack([corners[box, 1] - a, corners[box, 2] - a, corners[box, 3] - a], axis=2)   # (K, 3, 3)
+    lam = np.linalg.solve(m, (x[points[point]] - a)[:, :, None])[:, :, 0]
+    bary = np.concatenate([1.0 - lam.sum(axis=1, keepdims=True), lam], axis=1)
+    inside = np.all(bary > tol, axis=1)
+    return np.unique(point[inside])
+
+
 def vertex_normals(faces, x):
     """Angle-weighted unit normals (N, 3) at the nodes x (N, 3) of the triangles faces (F, 3), as in the tags' frame
     (zero at nodes of no face), and each node's largest angle (rad) between that normal and its incident faces."""
@@ -264,11 +284,30 @@ class PairContact:
                                          zip(self.passes, self.slices)])
         self.shortest_reference = min(float(tags[name].frame(x)[3].min()) for name in tags)
         # the reach of the check of the initial state: the largest edge of the paired tags
+        # the body (connected part of the mesh) of each tag, for the check of the initial state
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.csgraph import connected_components
+        tets = np.asarray(mesh.tets)
+        rows = np.repeat(tets, 4, axis=1).ravel()
+        cols = np.tile(tets, (1, 4)).ravel()
+        graph = coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(self.n, self.n))
+        _, label = connected_components(graph, directed=False)
+        element_label = label[tets[:, 0]]
+        self.body_tets = {name: tets[np.isin(element_label, np.unique(label[tag.nodes]))] for name, tag in tags.items()}
         self.searches = 0
         self.skin_checks = 0
         self._cache = None
         self.initial_reach = max(float(np.max(np.linalg.norm(x[t.edges[:, 0]] - x[t.edges[:, 1]], axis=1)))
                                  for t in tags.values())
+
+    def inside_other_body(self, x):
+        """Per slot, whether its node lies in a closed element of the master tag's body at x (N, 3)."""
+        out = np.zeros(len(self.node), dtype=bool)
+        for (slave, master), sl in zip(self.passes, self.slices):
+            nodes = self.node[sl]
+            hit = nodes_inside(x, self.body_tets[master], nodes)
+            out[sl.start + hit] = True
+        return out
 
     def initial_state(self, reach=0.0):
         """The state before the first step; reach widens the capture boxes (the check of the initial state)."""

@@ -1326,16 +1326,21 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             raise ValueError(f"the initial state has node {exc.node} {exc.depth:.3g} m inside a paired surface: start "
                              "with the paired bodies apart, touching or overlapping by less than "
                              f"{_pair_contact.FIRST_DEPTH:g} of the shortest face edge") from None
-        # a rejection deeper than the face's reference length (its element's height on a thin body) lies beyond the
-        # body, on its other side, and is no penetration
-        bad = np.flatnonzero((pair_state["status"] == _pair_contact.REJECTED)
-                             & (-pair_state["gap"] < pair_state["reference"]))
+        # a node in an element of the other body without a pair (rejected: deeper than FIRST_DEPTH; or not found
+        # by the search) would pass through in silence: refused. A node touching the other body is found (outside
+        # or paired); one beyond a thin body's other face lies in none of its elements and is no penetration
+        inside = pairs.inside_other_body(mesh.nodes + u3)
+        status = pair_state["status"]
+        bad = np.flatnonzero(inside & ((status == _pair_contact.REJECTED) | (status == _pair_contact.NONE)))
         if bad.size:
             shown = ", ".join(str(int(k)) for k in np.unique(pairs.node[bad])[:10])
-            raise ValueError(f"the initial state penetrates a paired surface at node(s) {shown}, deepest by "
-                             f"{-float(np.min(pair_state['gap'][bad])):.3g} m, beyond {_pair_contact.FIRST_DEPTH:g} of "
-                             "the face's reference length (its shortest edge, or the element's height): start with "
-                             "the paired bodies apart, touching or overlapping by less")
+            known = pair_state["gap"][bad]
+            known = known[np.isfinite(known)]
+            depth = (f", deepest found {-float(np.min(known)):.3g} m" if known.size and np.min(known) < 0 else "")
+            raise ValueError(f"the initial state has {len(np.unique(pairs.node[bad]))} node(s) inside the other body of "
+                             f"a pair beyond {_pair_contact.FIRST_DEPTH:g} of the face's reference length (its shortest "
+                             f"edge, or the element's height): node(s) {shown}{depth}; start with the paired bodies "
+                             "apart, touching or overlapping by less")
     contact_on = touch is not None or pairs is not None
     pair_omega_sq = pair_omega_sq + face_omega_sq
     pair_cap = [np.inf]
