@@ -15,6 +15,8 @@
 //     masses are those of the saved file.
 //  S  Swelling stress in its place keeps the exposure; supports and elastic values; the largest displacement and von
 //     Mises stress are those of the saved file.
+//  A  (F10) three diffusion coefficients along the material axes and a second exposed face: the page shows them, the
+//     masses change and are those of the saved file.
 //  E  every edit of the page is one Undo step, and Redo brings it back; after a reload the recovered model is the edited one.
 // No page error and no console error. It writes report.json and screenshots to out-dir and exits non-zero on a failure.
 import {createRequire} from 'node:module';
@@ -135,6 +137,16 @@ await check('S', async () => {
   const want = summary.maximum_displacement.values.map((u, k) => [shown(u, 4), shown(summary.maximum_von_mises_stress.values[k], 4)]);
   return {ok: humidity === '10 %' && masses(rows, summary) && JSON.stringify(rows.map(r => [r[3], r[4]])) === JSON.stringify(want), rows, want};
 });
+await check('A', async () => {
+  await node('run:3'); const before = (await table('#m3-times')).slice(1);
+  await node('wave:material'); await moist('mat:Solid:diffusion_coefficient', '4e-12, 2e-12, 1e-12 m^2/s');
+  const field = await page.inputValue('[data-m3-heat="mo"][data-m3-key="mat:Solid:diffusion_coefficient"]'), tree = await label('wave:material');
+  await node('wave'); await page.fill('[data-m3-moisture-humidity] [name="name"]', 'x1'); await page.fill('[data-m3-moisture-humidity] [name="value"]', '10 %');
+  await page.click('[data-m3-moisture-humidity] button'); await settled();
+  const rows = await run(4), {doc, summary} = await saved('anisotropic');
+  return {ok: field === '4e-12 m^2/s, 2e-12 m^2/s, 1e-12 m^2/s' && /D \(4e-12 m\^2\/s, 2e-12/.test(tree) && doc.materials.Solid.diffusion_coefficient.length === 3 &&
+    masses(rows, summary) && rows.at(-1)[1] !== before.at(-1)[1], field, tree, rows, before};
+});
 await check('E', async () => {
   const tree = () => page.$$eval('[data-m3-node]', list => list.filter(b => !/^(run:|results|mesh)/.test(b.dataset.m3Node)).map(b => b.textContent).join('\n'));
   const edit = (at, key, value) => async () => { await node(at); await moist(key, value); };
@@ -147,7 +159,7 @@ await check('E', async () => {
     diffusion: edit('wave:material', 'mat:Solid:diffusion_coefficient', '2e-12 m^2/s'), saturated: edit('wave:material', 'mat:Solid:saturated_moisture_concentration', '5 kg/m^3'),
     swelling: edit('wave:material', 'mat:Solid:hygroscopic_expansion_coefficient', '1e-4 m^3/kg'), youngs: edit('wave:material', 'mat:Solid:youngs_modulus', '20 GPa'),
     poisson: edit('wave:material', 'mat:Solid:poisson_ratio', '0.25'), step: edit('study', 'step', '2 h'), support: edit('wave:support:z0', 'support:z0', 'roller'),
-    add_humidity: form('humidity', {name: 'x1', value: '50 %'}), add_support: form('support', {name: 'x0', kind: 'roller'}),
+    add_humidity: form('humidity', {name: 'y1', value: '50 %'}), add_support: form('support', {name: 'x0', kind: 'roller'}),
     temperatures: form('temperatures', {temperature: '358 K', stress_free: '448 K'}), range: form('times', {from: '0 h', to: '48 h', steps: '4'}), list: form('list', {list: '0, 5, 50 h'}),
     impermeable: async () => { await node('wave:material'); await page.click('[data-m3-moisture-impermeable="Solid"]'); await settled(); },
     unhumidity: async () => { await node('wave:humidity:z1'); await page.click('[data-m3-moisture-remove]'); await settled(); },
