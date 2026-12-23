@@ -532,6 +532,24 @@ def _prestressed_modes_3d():
         body_force_density=(1., 0., 0.), temperature=[301.] * kwargs["mesh"].num_nodes, stress_free_temperature=300.,
         linear_expansion_coefficient=1e-6)
 
+def _rotating_modes_3d():
+    from galerkin.rotating_modes3d import solve_rotating_modes_3d
+    _, kwargs = _prestressed_modes_3d()
+    return solve_rotating_modes_3d, dict(kwargs, angular_velocity=1., rotation_axis=(0., 0., 1.), position=(0., 0., 0.))
+
+
+def _campbell_diagram_3d():
+    from galerkin.rotating_modes3d import campbell_diagram_3d
+    _, kwargs = _rotating_modes_3d()
+    return campbell_diagram_3d, dict(kwargs, angular_velocity=[1., 2.])
+
+
+def _critical_speeds_3d():
+    from galerkin.rotating_modes3d import critical_speeds_3d
+    _, kwargs = _rotating_modes_3d()
+    del kwargs["angular_velocity"]
+    return critical_speeds_3d, dict(kwargs, mode_count=1)
+
 
 def _random_vibration_3d():
     from galerkin.random_vibration3d import solve_random_vibration_3d
@@ -2162,6 +2180,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.elasticity3d:solve_elasticity_3d": _elasticity_3d,
                 "galerkin.buckling3d:solve_linear_buckling_3d": _linear_buckling_3d,
                 "galerkin.prestressed_modes3d:solve_prestressed_modes_3d": _prestressed_modes_3d,
+                "galerkin.rotating_modes3d:solve_rotating_modes_3d": _rotating_modes_3d,
+                "galerkin.rotating_modes3d:campbell_diagram_3d": _campbell_diagram_3d,
+                "galerkin.rotating_modes3d:critical_speeds_3d": _critical_speeds_3d,
                 # frictionless contact 2D (2026-12-15): the body and rigid-surface records take the quantities
                 "galerkin.contact2d:ElasticBody2D": _contact_body_2d,
                 "galerkin.contact2d:RigidSurface2D": _rigid_surface_2d,
