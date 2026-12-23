@@ -108,9 +108,10 @@ pub struct Contact {
     /// The pieces of a's faces and of b's faces in the contact area.
     pub pieces_a: Vec<Piece>,
     pub pieces_b: Vec<Piece>,
-    /// Version 16 section 6.3: the contact came from a region's construction, and every piece on either
-    /// side is a whole face of its body, one face of a on one face of b. Imprinting either body with the
-    /// other then cuts no face at the contact, so the PLC need not imprint them with each other.
+    /// Every piece on either side is a whole face of its body, one face of a on one face of b: a contact
+    /// from a region's construction (version 16 section 6.3), or a pair whose pieces show it
+    /// (`whole_faces`). Imprinting either body with the other then cuts no face at the contact, so the
+    /// PLC need not imprint them with each other.
     pub whole: bool,
 }
 
@@ -781,7 +782,8 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
             Ok((pa, pb)) if pa.is_empty() && pb.is_empty() => {}
             Ok((pa, pb)) => {
                 let area = pa.iter().map(|p| p.area).sum();
-                found.contacts.push(Contact { a: i, b: j, area: Some(area), pieces_a: pa, pieces_b: pb, whole: false });
+                let whole = whole_faces(bodies[i], &pa, bodies[j], &pb);
+                found.contacts.push(Contact { a: i, b: j, area: Some(area), pieces_a: pa, pieces_b: pb, whole });
             }
             Err(_) => found.contacts.push(Contact { a: i, b: j, area: None, pieces_a: Vec::new(), pieces_b: Vec::new(), whole: false }),
         }
@@ -813,6 +815,28 @@ fn apart_groups(bodies: &[&kernel::Body], around: &[usize]) -> Vec<Vec<usize>> {
     }
     groups.retain(|g| g.len() >= 2);
     groups
+}
+
+/// Whether a contact's pieces are whole faces on both sides, one face of `a` on one face of `b` (the
+/// meaning of `Contact::whole`): every piece has its face's whole area to 10⁻⁹, no face carries two
+/// pieces, and each piece of `a` on face g of `b` is matched by the piece of `b` on g that lies on it.
+/// Imprinting either body with the other then cuts no face at the contact.
+fn whole_faces(a: &kernel::Body, pa: &[Piece], b: &kernel::Body, pb: &[Piece]) -> bool {
+    let full = |body: &kernel::Body, p: &Piece| {
+        body.face_area(p.face).ok().flatten().is_some_and(|area| (p.area - area).abs() <= 1e-9 * area)
+    };
+    let distinct = |pieces: &[Piece]| {
+        let mut faces: Vec<usize> = pieces.iter().map(|p| p.face).collect();
+        faces.sort_unstable();
+        faces.windows(2).all(|w| w[0] != w[1])
+    };
+    !pa.is_empty()
+        && pa.len() == pb.len()
+        && distinct(pa)
+        && distinct(pb)
+        && pa.iter().all(|p| full(a, p))
+        && pb.iter().all(|q| full(b, q))
+        && pa.iter().all(|p| pb.iter().any(|q| q.face == p.other && q.other == p.face))
 }
 
 /// `f(k)` for each k below `n`, on up to as many threads as the machine has cores, in k's order.
