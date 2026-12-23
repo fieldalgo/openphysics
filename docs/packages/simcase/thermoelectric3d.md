@@ -138,6 +138,9 @@ converts. When a refused temperature would lie inside the table as degrees Celsi
 > 25 K lies outside the 290 to 315 K of material leg's seebeck_coefficient; the property is not extrapolated. 25 K would
 > be inside the range as 25 degC: write a temperature in degrees Celsius with its unit, "25 degC".
 
+A temperature that only the solution reaches brings no such advice. An ambient temperature may lie outside a table, so one
+that looks like degrees Celsius written as kelvin is named when the solution leaves the table.
+
 With constant properties only, no range exists and `"25 K"` is solved as 25 K.
 
 ## Transients
