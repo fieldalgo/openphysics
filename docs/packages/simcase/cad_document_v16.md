@@ -1636,10 +1636,16 @@ conductivity.
 
 - A listed body without `young_modulus` or `poisson_ratio`, or without `thermal_expansion` in a
   `thermo_structural` study, is refused as today with `CAD_MATERIAL_PROPERTY`. An unlisted body needs none of them.
-- A structural condition (`fixed`, `displacement`, `symmetry`, `pressure`, `force`) with a face of an unlisted
-  body acts on nothing, so the run is refused before meshing with `CAD_STUDY_BODIES` (new),
-  `params` `{"reason": "condition", "condition", "face", "body"}`: the first such condition in the document's order, its first such
-  face, and that face's body. A face of a listed body that other listed bodies cover wholly stays refused with
+- Conditions belong to the document, not to a study, as a structural study passes over the heat conditions
+  today. A structural condition (`fixed`, `displacement`, `symmetry`, `pressure`, `force`) whose faces all belong
+  to unlisted bodies takes no part in the study and is not refused, so that a document may hold one structural
+  study per part, each with its own supports and loads. It is said: the record lists it (section 18.5), and
+  Studio shows such conditions before the run and with the result.
+- A structural condition with faces on listed and on unlisted bodies is refused before meshing with
+  `CAD_STUDY_BODIES` (new), since a total force would otherwise be shared over fewer faces than the user chose:
+  `params` `{"reason": "condition", "condition", "face", "body"}`, the first such condition in the document's
+  order, its first face on an unlisted body, and that face's body. A study left without any support keeps
+  `CAD_STRUCTURE_ANCHOR` (section 18.2). A face of a listed body that other listed bodies cover wholly stays refused with
   `CAD_CONDITION_INTERFACE`, as today.
 - Thermal conditions belong to the heat solve and are checked on the whole model, as today. Section 11's
   `no_triangle` check takes the structural conditions of the listed bodies.
@@ -1648,7 +1654,9 @@ conductivity.
 
 - **Record.** A structural record's `field` and `surface` hold the listed bodies only: `region_names` the listed
   bodies in the model's order, the nodes their tetrahedra use, and the faces exposed for the elastic solve (section
-  18.2). `values.bodies` has the listed bodies. The embedded document carries the key, so the record says which
+  18.2). `values.bodies` has the listed bodies, and `values.unused_conditions`, the last key of `values`, lists by id
+  the structural conditions that took no part (section 18.4), in the document's order, only with the key and only
+  when there are any. The embedded document carries the key, so the record says which
   bodies were solved. `mesh` keeps the whole mesh's figures and gains `solved_tetrahedra`, the listed bodies'
   tetrahedra, right after `tetrahedra`, only with the key. A thermo-structural record's temperature is on the same
   listed nodes. `accepted_bodies` (section 4.9) still names every accepted body of the run's model.
@@ -1669,8 +1677,11 @@ conductivity.
 - **SB4**: `bodies` naming every body gives the record of the same study without the key, apart from the embedded
   document.
 - **SB5**: the refusals in order: the reader's (kind, empty list, unknown body, repeated body, order), a structural
-  condition on the air, a listed body without `young_modulus`; and an unlisted body without elastic values is
+  condition with faces on the part and on the air, a listed body without `young_modulus`; and an unlisted body without elastic values is
   accepted.
+- **SB6**: two parts and two structural studies in one document, each study listing one part and the document
+  holding each part's own support and load. Each study gives the result of its part solved alone on the same mesh,
+  and lists the other part's conditions in `unused_conditions`.
 - A Studio scenario: the air box document of the customer walk runs with the part listed.
 
 ### 18.7 Who changes what
@@ -1679,7 +1690,7 @@ conductivity.
 |---|---|
 | Readers (JavaScript, the worker's Rust reader, Python) | the key, its place and its refusals (section 18.1) |
 | Server | the elastic solve on the listed tetrahedra, the exposed faces, the refusals of section 18.4, the reuse key, the record and the estimate |
-| Studio | the study panel's list of bodies, the record reader, the estimate |
+| Studio | the study panel's list of bodies, the conditions a study leaves out (before the run and with the result), the record reader, the estimate |
 | Acceptance | the cases of section 18.6 |
 
 ### 18.8 Questions for review
@@ -1688,6 +1699,6 @@ conductivity.
    displacement, would show the air as if it were held still; the draft does not take it.
 2. Heat and electric studies do not take the key. A later version may, for instance to leave a body out of a heat
    solve; nothing here depends on it.
-3. `CAD_STUDY_BODIES` is a new code. The other choice is a new reason of `CAD_CONDITION_INTERFACE`, which today
-   speaks of contacts only.
+3. `CAD_STUDY_BODIES` is a new code, for a condition that spans listed and unlisted bodies. The coordinator kept
+   it over a new reason of `CAD_CONDITION_INTERFACE`, which today speaks of contacts only.
 4. A sweep cannot sweep `bodies`. A study per list serves where several lists are wanted.
