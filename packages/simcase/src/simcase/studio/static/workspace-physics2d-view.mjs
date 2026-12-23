@@ -12,7 +12,7 @@
 // opens sessions.
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,meshOf,fieldSpec,fieldModel,
  makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,historiesOf,colourOf,warningsOf,
- instantsOf,atInstant,instantText,axisAt,historyMarkAt,streamlineWords,keptText,stoppedLines,axisOf,deformationScale,outlineOf,profileOf,marksLegend,marksOf,isolinesOf,isolineSegments,isolineText,
+ instantsOf,atInstant,instantText,axisAt,progressText,historyMarkAt,streamlineWords,keptText,stoppedLines,axisOf,deformationScale,outlineOf,profileOf,marksLegend,marksOf,isolinesOf,isolineSegments,isolineText,
  ARROW_SPACING_PX} from './workspace-physics2d.mjs';
 import {FLOW_ADAPTER} from './workspace-physics2d-flow.mjs';
 import {CONJUGATE_ADAPTER} from './workspace-physics2d-conjugate.mjs';
@@ -250,6 +250,8 @@ export function createPhysics2dView(ctx){
    for(;;){
     status=await ctx.get(`/api/physics2d/runs/${encodeURIComponent(start.run)}`);
     if(status.status!=='running')break;
+    if(running===mine&&!mine.dropped&&!elsewhere()){mine.progress=progressText(status);   // beside Cancel, without a redraw
+     const line=globalThis.document?.querySelector?.('[data-p2d-progress]');if(line)line.textContent=mine.progress;}
     if(Date.now()-mine.started>DEADLINE_MS)throw new Error('The run did not finish within 15 minutes.');
     await new Promise(r=>setTimeout(r,POLL_MS));
    }
@@ -329,6 +331,7 @@ export function createPhysics2dView(ctx){
    `<label>${esc(W.open_session)} <input type="file" accept=".json,application/json" data-p2d-session></label>`+
    `<button type="button" data-p2d-run${running||!doc?' disabled':''}>${esc(running?W.running:W.run)}</button>`+
    `<button type="button" data-p2d-cancel${running?'':' hidden'}>${esc(W.cancel)}</button>`+
+   (running?`<span class="note" data-p2d-progress aria-live="polite">${esc(running.progress??'')}</span>`:'')+
    `<button type="button" data-p2d-save${doc?'':' disabled'}>${esc(W.save_session)}</button></div>`;
  }
  function results(whole){
@@ -515,7 +518,7 @@ export function createPhysics2dView(ctx){
   document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,checked:()=>checked,
   selection:()=>selection,status:()=>message,edit,asking:()=>asking,instant:()=>instant,showInstant,
   sessionText:()=>writePhysics2dSession(doc,records),
-  streamlines:()=>lines.slice(),
+  streamlines:()=>lines.slice(),progress:()=>running?.progress??"",
   isolines:()=>{const rec=record();if(!rec)return [];const at=shownAt(rec);
    return isolinesOf(at).map(s=>{const {segments,length}=isolineSegments(at,s.field,s.value);return {title:s.title,shown:!hiddenIsolines.has(s.title),segments:segments.length,length,text:isolineText(at,s)};});},
  };

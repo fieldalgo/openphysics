@@ -13,6 +13,9 @@ The shell knows no physics. Each problem type is an **adapter** (``ADAPTERS``; t
   solve, as ``{detail, code, path}`` (a transient record's estimated size);
 - ``solve(document, meshed) -> result``; a ``DocumentError`` it raises may carry ``studio`` (a dict), whose keys are
   added to the refusal (the semiconductor adapter's ``stopped``: the bias point that failed and the last that converged);
+- ``PROGRESS = True`` with ``end_time(document) -> seconds or None`` (optional): ``solve(document, meshed,
+  progress=...)`` then calls ``progress(t, accepted, rejected)`` after its steps; the child sends it as a ``progress``
+  message (at most every ``PROGRESS_SECONDS``) and the status of the running run gives it with ``elapsed_seconds``;
 - ``digests(result) -> dict`` (optional): the SHA-256 of each full-precision result array, kept in the record as
   ``result_sha256`` (the record's fields are float32);
 - ``record(result) -> dict``: the mesh (``nodes``, ``triangles``, ``boundary`` edges per name), ``fields`` (name,
@@ -126,6 +129,26 @@ def text_of(tree) -> str:
 
 # ----------------------------------------------------------------------------- the child
 
+#: the shortest time between two progress messages of a run
+PROGRESS_SECONDS = 0.25
+
+
+def progress_sender(conn, end_time, every=PROGRESS_SECONDS, clock=time.monotonic):
+    """The ``progress(t, accepted, rejected)`` callback an adapter with ``PROGRESS`` passes to its solve: it sends
+    ``("progress", {time, end_time, accepted_steps, rejected_steps})`` on ``conn``, at most once every ``every``
+    seconds (the first at once), the same shape as the ``meshed`` message. It reads the numbers only."""
+    last = [None]
+
+    def send(t, accepted, rejected=0):
+        now = clock()
+        if last[0] is not None and now - last[0] < every:
+            return
+        last[0] = now
+        conn.send(("progress", {"time": float(t), "end_time": None if end_time is None else float(end_time),
+                                "accepted_steps": int(accepted), "rejected_steps": int(rejected)}))
+    return send
+
+
 def child(module, doc, conn) -> None:
     """In a spawn child: read, mesh, the bound, solve, the record; one message on ``conn``. ``module`` is the
     adapter's module path (the child imports it; an adapter added to ``ADAPTERS`` at run time is found too)."""
@@ -146,7 +169,10 @@ def child(module, doc, conn) -> None:
                 conn.send(("refused", refusal))
                 return
         conn.send(("meshed", {"triangles": count}))
-        result = a.solve(document, meshed)
+        if getattr(a, "PROGRESS", False):     # a run in time that reports its steps: the progress message
+            result = a.solve(document, meshed, progress=progress_sender(conn, a.end_time(document)))
+        else:
+            result = a.solve(document, meshed)
         record = a.record(result)
         if hasattr(a, "digests"):        # SHA-256 of the solve's full-precision arrays (the record stores float32)
             record["result_sha256"] = a.digests(result)
@@ -185,6 +211,7 @@ class Run:
         self.id, self.adapter, self.doc = run_id, adapter_id, doc
         self.status, self.error, self.record, self.process = "running", None, None, None
         self.started, self.seconds, self.triangles = time.monotonic(), None, None
+        self.progress = None
 
 
 class Physics2DRuns:
@@ -232,6 +259,10 @@ class Physics2DRuns:
                 if kind == "meshed":
                     with self.lock:
                         run.triangles = body["triangles"]
+                    continue
+                if kind == "progress":
+                    with self.lock:
+                        run.progress = body
                     continue
                 with self.lock:
                     if run.status != "running":          # cancelled meanwhile: nothing is kept
@@ -284,6 +315,9 @@ class Physics2DRuns:
         out = {"run": run.id, "status": run.status, "adapter": run.adapter}
         if run.triangles is not None:
             out["triangles"] = run.triangles
+        if run.status == "running" and run.progress is not None:
+            out["progress"] = dict(run.progress)
+            out["elapsed_seconds"] = time.monotonic() - run.started
         if run.error:
             out["error"] = run.error
         if run.status == "done":
