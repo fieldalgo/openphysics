@@ -140,6 +140,13 @@ W-RESOLUTION at physics.crack.load_factors: load steps [2] leave damaged triangl
   저장합니다. [대변형 소성](mechanics_finite_plasticity3d.md)과 같습니다. 첫 계수에서 멈춘 경로는 아무것도 남기지 않습니다;
 - 유한하지 않은 결과 → `E-DOMAIN`; 엔진의 다른 `ValueError` → `physics.<name>`에서 `E-CONTRACT`.
 
+## 메시를 한 번 만들고 그 위에서 풀기(Python)
+
+`simcase.phase_field_fracture2d_mesh(doc)`는 `run`이 푸는 영역 메시와 영역 재료를 `(mesh, {region: material})`로 돌려주고,
+`simcase.solve_phase_field_fracture2d(doc, meshed)`는 `run`처럼 그 위에서 풉니다. 결과 배열은 비트 단위로 같고, 요약은
+벽시계 시간만 다르며, 같은 `W-RESOLUTION` 진단이 문서에 붙고, 멈춘 경로는 수렴한 단계를 `partial`로 가진 같은
+`E-PATH-STOPPED`를 냅니다(`tests/simcase/test_phase_field_fracture2d_exports.py`). 다른 종류는 그 type에서 거부합니다.
+
 ## 결과
 
 `mechanics.phase_field_fracture2d-result-v1`, 배치 `phase-field-fracture2d-p1-node-cell-regions-v1`.
