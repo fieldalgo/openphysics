@@ -351,8 +351,9 @@ def test_dissipation_control_stays_on_the_loading_path():
 
 def test_a_dissipation_control_that_finds_no_path_ends_in_a_named_error(monkeypatch):
     monkeypatch.setattr("galerkin._cohesive.RELEASED_FRACTION", 1e9)           # no substep is ever accepted
-    with pytest.raises(CohesiveConvergenceError, match="did not converge under displacement or dissipation control"):
+    with pytest.raises(CohesiveConvergenceError, match="did not converge under displacement or dissipation control") as caught:
         dcb(UP)
+    assert f"(control_displacement {float(UP[caught.value.step_index])!r} m)" in str(caught.value)       # no np.float64(...)
 
 
 def test_a_step_too_large_for_the_work_integral_warns():
