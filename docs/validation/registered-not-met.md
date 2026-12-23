@@ -1101,6 +1101,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "by an error two to three Hartmann layers from the wall"
   - **Next action:** "Put two more cells between the wall and the middle where such velocities matter (four for the insulating duct)."
   - **Impact:** Liquid-metal flow in a magnetic field (2D and 3D): not established: "**1.1e-2, NOT MET**"
+- **Item** ([Hartmann number 100 (3D)](../packages/galerkin/mhd.md#hartmann-number-100-3d)): Gate: G4; Case: The same, c = 0.1; Measured: **3.8e-2, NOT MET**; 1.8e-2 with 36 cells along; Limit: 2e-2
+  - **Cause:** "The cells along the duct are too long there"
+  - **Next action:** "Use at least 36 cells along where the velocity in the fringe matters"
+  - **Impact:** Liquid-metal flow in a magnetic field (2D and 3D): not established: "**3.8e-2, NOT MET**"
 
 ### [mindlin_plate.md](../packages/galerkin/mindlin_plate.md)
 

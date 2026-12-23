@@ -1016,8 +1016,13 @@ def test_refusals_in_3d(change, message):
                  "prescribed_velocity": dict.fromkeys(cases.FACES, (0.0, 0.0, 0.0)), **change}
     with pytest.raises(ValueError, match=message):
         quiet(solve_mhd_flow_3d, cases.cube(2), **arguments)
-    with pytest.raises(ValueError, match="direct-solve limit"):
-        solve_mhd_flow_3d(box_mesh(1.0, 1.0, 1.0, 14, 14, 14), **BASE, magnetic_flux_density=(0.0, 0.0, 1.0))
+
+
+def test_the_size_limit_in_3d(monkeypatch):
+    assert mhd3d.MAX_UNKNOWNS == 280_000                                          # measured: see the documentation
+    monkeypatch.setattr(mhd3d, "MAX_UNKNOWNS", 1000)
+    with pytest.raises(ValueError, match="direct-solve limit of 1000"):
+        solve_mhd_flow_3d(cases.cube(3), **BASE, magnetic_flux_density=(0.0, 0.0, 1.0))
 
 
 # -- the factorization --------------------------------------------------------------------------------------------

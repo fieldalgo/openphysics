@@ -59,6 +59,11 @@ and across every face to rounding**, unlike in the duct solver, whose potential 
 eliminated cell by cell; velocity, pressure and trace are solved together, by Picard steps and then Newton. The current is
 never taken from the last step: such an iteration diverges at large interaction parameters `N = Ha²/Re`.
 
+In 3D each linear system is factored in the order of nested dissection, without exchanging rows unless a pivot is exactly zero. After two to
+five refinement steps **every row must have `|b - K x| <= 1e-13 (|K| |x| + |b|)`**. If not, the factorization with partial pivoting
+gives the result, `MhdFactorizationWarning` says so with the residual that failed, and `factorization` in the result
+tells which one answered. Above 120,000 equations that second try does not fit and the solve is refused.
+
 With `(J × B) · v = -J · (v × B)`, the force enters the left side as `+ ∫ J · (v × B)`, the negative transpose of the term in
 Ohm's law. The charge equation is multiplied by -1, which makes the electric part symmetric and positive semidefinite. The
 power balance (work of the boundary forces and loads plus the electrodes' power, against viscous, Joule and convected
@@ -261,17 +266,53 @@ Hartmann number of the full field (T4). Each fails its gate.
 
 **Not covered**: inertia in the fringe (allowed, not compared), Hartmann numbers above 50, and any measured duct.
 
+### Hartmann number 100 (3D)
+
+The same quarter section, registered separately, with cells that grow by 1.4 from the walls. The reference of the magnet is again the
+finite volume solver, whose error at this Hartmann number was measured and published first.
+
+| Gate | Case | Measured | Limit |
+| --- | --- | --- | --- |
+| G1 | The reordered solve against partial pivoting: 10 cases with walls, electrodes, inertia and an outlet | ≤ 2.1e-11 | 1e-10 |
+| G2 | Uniform field, c 0.05 on the Hartmann walls, 16 cells from the wall to the middle: pressure gradient; largest velocity error | 5.4e-5; 3.4e-3 | 3e-3; 5e-3 |
+| G3 | The insulating duct against the series, 16 cells | 1.7e-4; 4.2e-3 | 3e-3; 5e-3 |
+| G4 | The magnet, 11 cells and 24 along, c = 0 and 0.1: pressure drop | 2.1e-4, 5.9e-5 | 1e-2 |
+| G4 | Its part `dp_3D` | 2.0e-4, 5.3e-4 | 5e-2 |
+| G4 | Velocity on the axis over the mean, c = 0 | 1.2e-2 | 2e-2 |
+| G4 | The same, c = 0.1 | **3.8e-2, NOT MET**; 1.8e-2 with 36 cells along | 2e-2 |
+| G5 | Memory and time of the magnet, one thread | 6.3 GB, 3.7 min | 12 GB, 15 min |
+| G6 | Charge in cells; into walls; along the magnet's duct through each plane; power | 3e-12; 3e-11; 2.2e-11; 1e-10 | 1e-10; 1e-9; 1e-9; 1e-8 |
+| G7 | Cavities at densities up to 1,000 and a duct with an outlet, against partial pivoting | 1.8e-13 | 1e-9 |
+| G8 | Electrodes on two walls, floating electrodes beside good walls, against partial pivoting | 3.7e-14 | 1e-9 |
+| G9 | Lithium and mercury in SI units against the scaled problem | 7e-12 | 1e-9 |
+| G10 | 2D results against the version before | identical in every bit | identical |
+
+- **G4's velocity at c = 0.1** misses upstream of the middle, at 1 and 2 half widths. The cells along the duct are too long there: 36 instead of 24
+  along meet the limit, a finer section does not help. Use at least 36 cells along where the velocity in the fringe matters; the pressure drop
+  does not need them.
+- **`dp_3D` is 0.0470 (c = 0) and 0.0511 (c = 0.1)** in units of `sigma U B0² L`, against 0.0608 and 0.0646 at Hartmann number 20. It moves
+  toward the published 0.032 (c = 0.1) and is still far from it.
+- With the field free of curl and divergence `dp_3D` was 3.8 % and 11.8 % larger, the pressure drop 1.4 and 1.0 %.
+- Where a part eliminated its pressures among its velocities, the residual test failed with a residual of 1 and partial pivoting answered.
+
 ## Cost
 
-Direct solves only, one thread, Linux: in 2D 2.9e4 unknowns took about 10 s a step. In 3D 1.9e4 unknowns (1,584
-tetrahedra) took about 7 s a step, 4.0e4 unknowns (3D duct with 8 × 8 × 8 boxes) 34 to 48 s and 1.5 GB. The limits are 500,000 unknowns
-in 2D, not run at that size, and 120,000 in 3D. There one factorization took 390 to 595 s and 7.6 GB (long duct) to 8.8 GB (cube);
-1.48e5 unknowns did not fit in 14.5 GB. A quarter section between symmetry planes puts the same cells across a layer for about a quarter of the unknowns.
+Direct solves only, one thread, Linux: in 2D 2.9e4 unknowns took about 10 s a step; the limit is 500,000, not run at that size. In 3D one
+factorization and the peak memory were
+
+| Unknowns | 7.3e4 | 1.5e5 | 1.9e5 | 2.3e5 | 2.7e5 | 2.9e5 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Mesh | 10³ boxes | 13³ | 11 × 11 × 24 | 15³ | 16³ | 11 × 11 × 36 |
+| Time | 33 s | 146 s | 142 s | 286 s | 189 s | 6.4 min for the whole solve |
+| Memory | 1.9 GB | 5.1 GB | 6.2 GB | 9.8 GB | 8.2 GB | 11.8 GB |
+
+The limit is 280,000; 3.4e5 unknowns did not fit in 14.8 GB. A quarter section between symmetry planes puts the same cells across a
+layer for about a quarter of the unknowns.
 
 ## Limits
 
-- Hartmann numbers of some tens in 3D, by the size limit and cells that satisfy the layer warning about 35 for a quarter section with
-  24 cells along the duct and 50 with 17: finer layers need meshes that this direct solve cannot take. The benchmark cases B of
+- Compared up to Hartmann number 100 in 3D, on a quarter section. By the size limit and cells that satisfy the layer warning, 150 to 200 is an estimate
+  of the end, not a result: finer layers need meshes that this direct solve cannot take. The benchmark cases B of
   Smolentsev et al. (2015), a pipe and a duct leaving a magnet at Ha 6,600 and 2,900, are **not covered and were not attempted**.
 - The layer warning counts cells across walls, for layers of the magnetic field only. It does not judge the cells along
   the flow, layers at open ends or inside the liquid, or corners.
