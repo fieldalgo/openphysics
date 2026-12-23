@@ -4070,6 +4070,7 @@
   "initial_time": "time",
   "initial_velocity": "velocity",
   "input_impedance": "input_impedance",
+  "intact_load": "intact_load",
   "integration_annulus_radii": "integration_annulus_radii",
   "interface_normal_stiffness": "interface_normal_stiffness",
   "interface_power_per_depth": "interface_power_per_depth",

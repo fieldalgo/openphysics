@@ -72,6 +72,8 @@ refused, naming the ply, the mode, its size and the limit. For IM7/8552 the limi
 With `"maximum_stress"`, transverse stress and shear can reach their strengths together. Their stored energies then add,
 so the limit for the matrix is lower: 0.39 mm with compression and 0.67 mm with tension.
 
+`largest_facet_extent` gives these limits for your plies and criterion, before you make a mesh.
+
 The method therefore suits coupons, holes and details of some centimetres, not whole panels.
 `oversized_facets="lower_strength"` lowers the strength of a large triangle until it fits, with a warning. Damage then
 starts too early there. `size_ratio` gives the largest size over the limit for every ply and mode.
@@ -81,6 +83,8 @@ starts too early there. `size_ratio` gives the largest size over the limit for e
 - `ultimate_load_factor` belongs to the largest load carried. It is `None` unless the path passed that load.
 - `load_carried` is the load factor. With prescribed values it is the force they need, over that of the undamaged
   shell at load factor 1.
+- **Force in newtons.** If one edge is moved by d at load factor 1, the force along d is `load_carried * intact_load / d`.
+  It includes the force of the held temperatures, so it need not be zero at load factor 0.
 - `end` says how the path ended and `end_reason` says why, in words. `"load_drop"`: the load stayed below
   `end_load_ratio` (default 0.5) of its maximum for 10 `tooth_count` steps. `"collapse"`: almost no stiffness is left.
   `"energy_balance"`: a step missed the balance of work and energy by more than 1e-6; it is dropped. The others are
@@ -113,6 +117,7 @@ Every run of the crack band below used `"hashin_rotem"`.
 |---|---|---|
 | One square cell, five modes, two sizes, two mesh orientations, 2 to 20 teeth | D = G V/l within 1e-5; peak stress is the strength within 1e-9 | 1e-13; 1e-15 |
 | One cell with `"maximum_stress"`, transverse stress and shear at their strengths together, 0.3, 0.58, 0.9 mm (post hoc) | D is the mix of the two energies | within 1e-5; the two larger ones need lowered strengths. Before the stricter limit the 0.58 mm cell passed unlowered and dissipated 1742 J/m² where 1309 and 788 were given |
+| Force of a uniformly strained sheet, [0] with ν₁₂ = 0 and [30/−30], with and without cooling, against Σ t Q̄ (ε − α ΔT) (post hoc) | 1e-9 | met |
 | Every run: work = strain energy + released energy | 1e-6 | 1e-9 or better |
 | Notched strip, (released − dissipated)/work with 5, 10, 20, 40 teeth | not negative, falling | 0.188, 0.099, 0.051, 0.027 |
 | Strip, weak row along the mesh lines, tension on matrix and on fibres, 0.5, 0.25, 0.125 mm | D/(G w t) within 2 % of 1 | 1.000 at all sizes |

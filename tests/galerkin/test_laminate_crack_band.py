@@ -293,6 +293,51 @@ def test_a_large_facet_is_refused_or_lowered():
     assert fine.lowered_facets == 0 and fine.size_ratio.max() < 1
 
 
+@pytest.mark.parametrize("angles, poisson, cooling", [((0,), 0.0, 0.0), ((0,), 0.0, -100.0), ((30, -30), 0.32, 0.0),
+                                                      ((30, -30), 0.32, -100.0)])
+def test_the_force_of_a_uniformly_strained_sheet(angles, poisson, cooling):
+    """Force along the pull = load_carried * intact_load / displacement, against sum t Q (strain - alpha dT) worked out
+    here with rotated tensors; the cooling loads the grips at load factor 0. Width held, so the strain is uniform."""
+    width, height, pull = 3e-3, 2e-3, 1e-5
+    layers = [ply(a, poisson_ratio=poisson) for a in angles]
+    r = solve(flat(10, 8, width, height), layers, temperature_change=cooling, step_limit=1,
+              held={"all": ("uz", "rx", "ry"), "left": ("ux",), "right": ("ux",), "bottom": ("ux", "uy")},
+              prescribed={"top": (lambda p: np.tile([0.0, pull, 0.0], (len(p), 1)), np.zeros_like)})
+    e1, e2, g12, (a1, a2) = 171.42e9, 9.08e9, 5.29e9, CARBON["linear_expansion_coefficient"]
+    c = np.array([[e1, poisson * e2], [poisson * e2, e2]]) / (1 - poisson ** 2 * e2 / e1)
+    force = 0.0
+    for angle in np.deg2rad(angles):
+        turn = np.array([[np.cos(angle), np.sin(angle)], [-np.sin(angle), np.cos(angle)]])
+        strain = turn @ np.diag([0.0, r.load_factor[0] * pull / height]) @ turn.T - cooling * np.diag([a1, a2])
+        normal = c @ np.diag(strain)
+        shear = 2 * g12 * strain[0, 1]
+        stress = turn.T @ np.array([[normal[0], shear], [shear, normal[1]]]) @ turn
+        force += T * width * stress[1, 1]
+    assert abs(r.load_carried[0] * r.intact_load / pull / force - 1) <= 1e-9
+
+
+def test_a_shell_under_loads_has_no_intact_load():
+    assert plate(step_limit=1).intact_load is None
+
+
+@pytest.mark.parametrize("criterion", ["hashin_rotem", "maximum_stress"])
+def test_the_largest_extent_is_where_the_solver_starts_to_refuse(criterion):
+    given = dict(layers=[ply(0.0)], criterion=criterion)
+    extent = cb.largest_facet_extent(strengths=STRENGTH, fracture_energies=ENERGY, **given)
+    assert extent.shape == (1, 5)
+    single = [2 * m * g / x ** 2 for _, _, x, m, g in MODES.values()]
+    if criterion == "hashin_rotem":
+        assert np.abs(extent[0] / single - 1).max() <= 1e-12
+    kw = dict(criterion=criterion, held={"bottom": "clamped"}, step_limit=1,
+              prescribed={"top": (lambda p: np.tile([0.0, 1e-6, 0.0], (len(p), 1)), np.zeros_like)})
+    size = extent.min()                                                 # a cell's extent is its side at angle 0
+    r = solve(flat(1, 1, size, size), given["layers"], **kw)
+    assert abs(r.size_ratio.max() - 1) <= 1e-12
+    solve(flat(1, 1, size * (1 - 1e-11), size * (1 - 1e-11)), given["layers"], **kw)
+    with pytest.raises(ValueError, match="too large to soften"):
+        solve(flat(1, 1, size * (1 + 1e-11), size * (1 + 1e-11)), given["layers"], **kw)
+
+
 @pytest.mark.parametrize("change, error, match", [
     (dict(tooth_count=1), ValueError, "tooth_count must be an integer of at least 2"),
     (dict(tooth_count=2.5), ValueError, "tooth_count"),
