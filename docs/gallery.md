@@ -95,6 +95,7 @@ limits. Each script is run on its own and writes one PNG.
 | [First vibration under load: a strip that changes pitch](packages/galerkin/prestressed_modes3d_tutorial.md) | [`heated_strip_modes.py`](../examples/galerkin/heated_strip_modes.py) | First frequency of a strip, and its square, against warming |
 | [First spinning part: when does a blade resonate?](packages/galerkin/rotating_modes3d_tutorial.md) | [`spinning_blade.py`](../examples/galerkin/spinning_blade.py) | Campbell diagram of a blade, and its first frequency against speed |
 | [First electrostatic actuator: a beam that snaps down](packages/galerkin/electrostatic_actuation_tutorial.md) | [`beam_pull_in.py`](../examples/galerkin/beam_pull_in.py) | A beam at pull-in, and its drop against voltage |
+| [First ray tracing: a flat rod that focuses light](packages/galerkin/ray_tracing_tutorial.md) | [`graded_rod_lens.py`](../examples/galerkin/graded_rod_lens.py) | Rays through a graded rod, and focus against entry height |
 
 ## Limits
 
