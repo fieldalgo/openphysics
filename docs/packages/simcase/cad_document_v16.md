@@ -435,10 +435,12 @@ result of that document says so.
   `invalid` included, are at its own path (the import, which accepted the body, holds no refusal back, unlike the
   hand-over of section 4.4). The body keeps `accepted` in the reply and the records even where the repair leaves it
   passing every test, since it came in accepted.
-- **Every result says so.** The replay's reply gives such a body `accepted` (its `tests`), and every record of a run
+- **Every result says so.** The replay's reply gives such a body `accepted` (its `tests`), in its `bodies` entry after
+  `repairs` and before `voids`, in part and assembly replies alike, and every record of a run
   in which a body was accepted gains `accepted_bodies`: a list of `{"body", "tests"}`, absent when no body was.
-  It is the record's last top-level key, on every kind of CAD record (each sweep point's record when its own
-  document holds an accepted body); `body` names the body as the record names bodies elsewhere, the qualified
+  It is the record's last top-level key, on every kind of CAD record. A sweep's record holds one `accepted_bodies`
+  at its top level: the bodies accepted in its finished points, each body once with the tests of the first point
+  that accepted it; a refused point adds none, and the point entries carry no such key; `body` names the body as the record names bodies elsewhere, the qualified
   `<instance>:<body>` in an assembly, one entry for each instance of an accepted part body. Studio shows the warning
   beside the run's results. A record of a run without the key is unchanged.
 - **A repair first.** A `repair` (section 5.1) may still follow the import; the key accepts only what the file's
@@ -678,7 +680,8 @@ search and removes nothing.
   server with `CAD_SCHEMA` at `/defeature_survey` before the worker runs. The replay's refusals come next. A
   `<body>` that the document does not make is `CAD_ID_UNKNOWN`
   at `/defeature_survey`; a body the search cannot read (the kernel refuses its faces' classification) is
-  `CAD_DEFEATURE` `kernel` with `message`, without `failed`.
+  `CAD_DEFEATURE` `kernel` with `message`, without `failed`; a body the kernel cannot measure (its bounding box) is
+  `CAD_WORKER` with the kernel's message and no `params`.
 - **Same bytes.** The rest of the reply is byte for byte the reply of the same replay without the option.
 
 ### 5.3 Merging faces (not in this version)
@@ -883,10 +886,16 @@ its code and `params`. Two kinds are not refusals of a command: the defeature su
 ## 10. Worker protocol 11
 
 Protocol 11 keeps protocol 10's requests ([stage 7c section 1.1](cad_stage7c.md)) and replies and adds: the features of sections 5 and 6 in a
-replay; in `--step-list` and `--iges-list` (section 4.6), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit`, `measure_reliable`, `face_colors` and the open-shell keys
-of section 4.4, in `--iges-list` alone `naming` (section 4.6), the structured `issues` of section 4.5 (beside version 7's `warnings` strings), and the file's product tree (each node's name, its transform in mm and its children); and
+replay; in `--step-list` and `--iges-list` (section 4.6), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit`, `measure_reliable`, `face_colors`, the open-shell keys
+of section 4.4, then the closed-solid hand-over's `hand_over`, `checks` and `hand_over_gap_mm` (section 4.4, only on a
+solid handed over) and `acceptable` (section 4.9, `null` on any other solid), in `--iges-list` alone `naming` (section 4.6), the structured `issues` of section 4.5 (beside version 7's `warnings` strings), and the file's product tree (each node's name, its transform in mm and its children); and
 the replies of sections 5 and 6 (`repaired`, with `tolerance_excused` and `largest_tolerance_mm` of section
-5.1, the groups of `defeature`, the enclosure's and cavity's faces).
+5.1, the groups of `defeature`, the enclosure's and cavity's faces, and an accepted body's `accepted`, section
+4.9). A `CAD_MESH_UNSUPPORTED` `surface` refusal (version 6 section 8) may carry `cause` `"off_surface"`, after
+`reason` and `face`: a side of the face too short to split has an end that is a sample of an edge lying farther from
+the face's surface than the curve tolerance, so no split brings it within; `distance_mm` (a number, the farther
+such end's distance from the surface) and `edge_faces` (the faces of that edge, as face references) follow. They are
+absent with any other cause, in parts and assemblies alike.
 Studio and the Python side check protocol 11 and the pinned kernel, as before.
 
 **The import cache.** Version 7's cache of STEP reads ([version 7 section 10](cad_document_v7.md)) holds as
@@ -1383,9 +1392,10 @@ amount applied.
 
 ## 17. Curved second-order elements (draft)
 
-**Status: draft, not built; only the wire format is settled here.** The user decided on 2026-12-23 to develop
-second-order elements whose edges follow the CAD's round faces. Straight edges stay the default until measured
-results have been shown to the user. This section is new surface on the first unreleased document version: it
+**Status: built; the key is opt-in.** The readers take `element_shape`, the worker gives `edge_points`, the
+mesher prepares the mesh, and the server places the nodes and writes the record keys below. The user decided on
+2026-12-23 to develop second-order elements whose edges follow the CAD's round faces. Straight edges stay the default
+until measured results have been shown to the user. This section is new surface on the first unreleased document version: it
 belongs to version 16 while version 16 is unreleased, and moves unchanged to version 17 if version 16 is released
 first. Each reader takes the version of the key below from one constant, so the move changes that constant and the
 section's place, not its text.
@@ -1459,9 +1469,10 @@ is not at its exact point:
   middle node is at its exact point. A record of a study without the key has no `straight_faces`.
 - A face in the list that carries a condition is refused rather than solved, whatever its `kept` or `reason`
   (a loaded face of which only the rim went straight too), with `CAD_ELEMENT_SHAPE` (provisional name), `params`
-  `{"faces", "curve_tolerance_mm"}`: `faces` its entries of the list, `curve_tolerance_mm` a curve tolerance to run
-  with, a quarter of the largest chord gap on the faces that went straight (twice as many pieces round each
-  circle); without `curve_tolerance_mm` when a face has the reason `"no_point"`. The message and the warnings at a
+  `{"faces", "curve_tolerance_mm"}` and no `path`: `faces` its entries of the list, `curve_tolerance_mm` a curve
+  tolerance to run with, a quarter of the largest chord gap over the edges of those faces (the ones with a condition),
+  to three significant digits (twice as many pieces round each circle); without `curve_tolerance_mm` when one of them
+  has the reason `"no_point"`. The message and the warnings at a
   number follow in a later revision.
 
 ### 17.4 The record's nodes
