@@ -16,7 +16,7 @@ from scipy.spatial.transform import Rotation
 from galerkin import _laminate_common
 from galerkin.laminated_plate import IsotropicPly, OrthotropicPly, solve_laminated_plate
 from galerkin.mesh import ShellMesh, parametric_shell_mesh, rectangle_mesh
-from galerkin.shell import (_facet_section, laminate_stiffness_matrix, planar_shell_mesh, solve_laminated_shell,
+from galerkin.shell import (facet_section, laminate_stiffness_matrix, planar_shell_mesh, solve_laminated_shell,
                             solve_shell, tied_basis)
 
 E2 = 1.0e6
@@ -133,7 +133,7 @@ def test_facet_rotation_equals_rotating_every_ply_post_hoc():
     """Post hoc: A, B, D, A_s and the thermal resultants turned into a facet frame at angle phi from the
     material axis equal the section of the same plies each rotated by phi."""
     phi = 0.7
-    turned = _facet_section(np.array([np.cos(phi)]), np.array([np.sin(phi)]),
+    turned = facet_section(np.array([np.cos(phi)]), np.array([np.sin(phi)]),
                             _laminate_common.section(plies((30, -60, 15), 0.009), 5 / 6))
     direct = _laminate_common.section(plies((30, -60, 15), 0.009, shift=phi), 5 / 6)
     for ours, ref in zip(turned[:4], direct[:4]):
