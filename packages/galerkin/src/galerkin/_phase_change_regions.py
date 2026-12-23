@@ -21,7 +21,7 @@ import numpy as np
 from scipy.sparse import coo_array, diags_array
 from scipy.sparse.linalg import splu
 
-from ._rounding_floor import at_rounding, floored_ratio, resolution
+from ._rounding_floor import at_rounding, floored_ratio, rounding_stop, resolution
 from .core import kernels
 
 __all__ = ["NodeLaw", "RegionLaw", "refuse_unresolved_drive", "solve"]
@@ -697,7 +697,7 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
                         break
                 alpha *= 0.5
             if not accepted:
-                if r <= FLOOR and at_floor(R, scale):
+                if rounding_stop(norms, TARGET, r <= FLOOR and at_floor(R, scale), last=True) is not None:
                     if not balanced(R, scale, storage, conv, H, H_old, dt):
                         unbalanced(i, R, scale, storage, conv, r, norms)
                     break                      # at the rounding floor: no descent left
@@ -708,9 +708,11 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
             r_new = normalized(R_t, scale_t)
             H, R, scale, storage, conv = trial, R_t, scale_t, storage_t, conv_t
             norms.append(r_new)
-            stalled = r_new <= FLOOR and r_new > 0.5 * r and at_floor(R_t, scale_t)
+            # the floor accepts only a stalled iteration (galerkin._rounding_floor.rounding_stop): the residual at most
+            # TARGET, or below FLOOR at rounding of its terms and no longer halving
+            stop = rounding_stop(norms, TARGET, r_new <= FLOOR and at_floor(R_t, scale_t))
             r = r_new
-            if stalled and balanced(R, scale, storage, conv, H, H_old, dt):
+            if stop is not None and balanced(R, scale, storage, conv, H, H_old, dt):
                 break                          # stagnating at the rounding floor
         if r > FLOOR:
             raise error(i, time=times[i], history=norms, reason="residual above 1e-8")
