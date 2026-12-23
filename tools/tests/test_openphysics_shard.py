@@ -331,3 +331,39 @@ def test_slowest_keeps_each_files_longest_run(small_suite, tmp_path_factory):
 def test_slowest_refuses_a_folder_without_junit(tmp_path):
     with pytest.raises(SystemExit, match="no JUnit XML"):
         shard.update_slowest([tmp_path], "empty", tmp_path / "durations.json", root=tmp_path)
+
+
+def test_adding_a_fast_run_extends_both_tables(tmp_path):
+    fixture = "import pytest\n\n@pytest.fixture(scope='module')\ndef solved():\n    pass\n\n"
+    use = "def test_{0}(solved):\n    pass\n\n"
+    for name in ("test_old.py", "test_new.py", "test_server.py", "test_cheap.py"):
+        (tmp_path / name).write_text(fixture + "".join(use.format(c) for c in "abc"), encoding="utf-8")
+    slow, durations = tmp_path / "slow.json", tmp_path / "durations.json"
+    slow.write_text(json.dumps({
+        "source": "full runs", "limit_seconds": 30, "slow_only_in_the_fast_tier": [],
+        "sharing_a_fixture_with_those": [], "tests": {"test_old.py::test_a": 90.0},
+        "other_tests_seconds": {"test_old.py": 0.2}}), encoding="utf-8")
+    durations.write_text(json.dumps({"source": "t", "seconds": {"test_old.py": 90.2}}), encoding="utf-8")
+    times = {"test_old": {"b": 460.0, "c": 15.0},  # pays for the solve of the listed test_a
+             "test_new": {"a": 130.0, "b": 0.1, "c": 44.0},  # slow by itself; c is within a slow runner's margin
+             "test_server": {"a": 60.0, "b": 12.0, "c": 1.0},  # slow by itself
+             "test_cheap": {"a": 60.0, "b": 0.5, "c": 0.5}}  # pays for a solve too short to drop b and c for
+    body = "".join(f'<testcase classname="{file}" name="test_{t}" time="{s}"/>'
+                   for file, tests in times.items() for t, s in tests.items())
+    (tmp_path / "run").mkdir()
+    (tmp_path / "run" / "source-tests-1.xml").write_text(f"<testsuite>{body}</testsuite>", encoding="utf-8")
+    report = shard.add_fast_runs([tmp_path / "run"], "run 1", slow, durations, root=tmp_path)
+    assert report["slow tests added"] == ["test_new.py::test_a", "test_old.py::test_b", "test_server.py::test_a"]
+    assert report["tests sharing their solve added"] == ["test_old.py::test_c"]
+    assert report["test files added to the durations"] == ["test_cheap.py", "test_new.py", "test_server.py"]
+    data = json.loads(slow.read_text(encoding="utf-8"))
+    assert data["tests"]["test_old.py::test_a"] == 90.0 and data["source"] == "full runs; run 1"
+    assert data["other_tests_seconds"] == {"test_new.py": 44.1, "test_old.py": 0.0, "test_server.py": 13.0}
+    assert json.loads(durations.read_text(encoding="utf-8"))["seconds"] == {
+        "test_cheap.py": 61.0, "test_new.py": 174.1, "test_old.py": 90.2, "test_server.py": 73.0}
+    assert shard.load_slow_tests(slow)[0] == data["tests"]
+    # A second time nothing changes.
+    before = slow.read_text(encoding="utf-8"), durations.read_text(encoding="utf-8")
+    again = shard.add_fast_runs([tmp_path / "run"], "run 1", slow, durations, root=tmp_path)
+    assert not any(again.values())
+    assert (slow.read_text(encoding="utf-8"), durations.read_text(encoding="utf-8")) == before

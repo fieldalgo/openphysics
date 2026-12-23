@@ -332,6 +332,68 @@ def update_slow_tests(run_dirs, limit, source, output=SLOW_TESTS, root=Path(".")
     return table
 
 
+def add_fast_runs(run_dirs, source, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Path("."),
+                  margin=1.5, group_from=300.0):
+    """Add to the stored tables what runs of the fast tier show, without the full runs they were made from.
+
+    One run is on fast and slow runners (0.66 to 1.56 times the usual time so far), so a test joins the list
+    at margin times its limit. A test at least ten times as slow as every other one left that asks for the same
+    module or session fixture pays for their solve, which would move to the next one: from group_from seconds
+    they all join; below that none does, since a part has about eight minutes of tests and such a solve does
+    not set its length, while the group may be a hundred quick checks. A test file durations.json does not list gets its time."""
+    data = json.loads(Path(slow_tests).read_text(encoding="utf-8"))
+    table = json.loads(Path(durations).read_text(encoding="utf-8"))
+    tests, seconds = data["tests"], {}
+    for run_dir in run_dirs:
+        for name, value in mean_test_seconds([run_dir], root).items():
+            seconds[name] = max(seconds.get(name, 0.0), value)
+
+    def function(name):
+        return name.split("::")[-1].split("[")[0]
+
+    slow, grouped = [], set()
+    for name in sorted(name for name, value in seconds.items()
+                       if value >= margin * data["limit_seconds"] and name not in tests):
+        file, listed = name.split("::")[0], True
+        for sharing in shared_fixture_tests(Path(root) / file).values():
+            others = {other for other in seconds if other.split("::")[0] == file and function(other) in sharing
+                      and other != name and other not in tests} if function(name) in sharing else set()
+            if others and all(10 * seconds[other] <= seconds[name] for other in others):
+                if seconds[name] >= group_from:
+                    grouped |= others
+                else:
+                    listed = False
+        if listed:
+            slow.append(name)
+    grouped -= set(slow)
+    tests.update({name: round(seconds[name], 1) for name in [*slow, *grouped]})
+    data["tests"] = dict(sorted(tests.items()))
+    data["slow_only_in_the_fast_tier"] = sorted({*data["slow_only_in_the_fast_tier"], *slow})
+    data["sharing_a_fixture_with_those"] = sorted({*data["sharing_a_fixture_with_those"], *grouped})
+    left = dict.fromkeys({name.split("::")[0] for name in seconds}, 0.0)
+    total = dict(left)
+    for name, value in seconds.items():
+        total[name.split("::")[0]] += value
+        if name not in tests:
+            left[name.split("::")[0]] += value
+    rest = data["other_tests_seconds"]
+    for file in {name.split("::")[0] for name in tests}:
+        if file in left:
+            rest[file] = round(left[file], 1)
+    data["other_tests_seconds"] = dict(sorted(rest.items()))
+    added = sorted(file for file in total if file not in table["seconds"])
+    table["seconds"].update({file: round(total[file], 1) for file in added})
+    table["seconds"] = dict(sorted(table["seconds"].items()))
+    if slow or grouped:
+        data["source"] += f"; {source}"
+    if added:
+        table["source"] += f"; new files: {source}"
+    Path(slow_tests).write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    Path(durations).write_text(json.dumps(table, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return {"slow tests added": slow, "tests sharing their solve added": sorted(grouped),
+            "test files added to the durations": added}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     mode = parser.add_mutually_exclusive_group(required=True)

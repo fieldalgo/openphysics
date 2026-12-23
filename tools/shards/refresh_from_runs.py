@@ -1,0 +1,72 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Bring the shard tables up to date from pull request runs of validate.yml, after they finish::
+
+    python tools/shards/refresh_from_runs.py 51256857334
+
+It downloads the source parts' JUnit files of each run (through ``gh api``, which needs a login that
+may read the repository's Actions) and passes them to openphysics_shard.add_fast_runs: tests that took
+30 s or more in the fast tier join slow_tests.json, and test files durations.json does not list get
+their measured time. Run it from the repository root of a checkout that has the runs' test files, read
+the diff and commit it. Nothing is lost by doing it late: a test that is not listed runs.
+"""
+import argparse
+import collections
+import io
+import json
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import openphysics_shard as shard  # noqa: E402
+
+
+def gh(path):
+    return subprocess.run(["gh", "api", path], check=True, capture_output=True).stdout
+
+
+def download(repository, run, folder):
+    """Unpack the JUnit files of the run's source parts into folder; return how many parts there were."""
+    parts, page = [], 1
+    while True:
+        found = json.loads(gh(f"repos/{repository}/actions/runs/{run}/artifacts?per_page=100&page={page}"))["artifacts"]
+        parts += [item for item in found if item["name"].startswith("source-tests-")]
+        if len(found) < 100:
+            break
+        page += 1
+    expected = {int(item["name"].rsplit("-of-", 1)[1]) for item in parts}
+    if len(expected) != 1 or len(parts) != expected.pop():
+        raise SystemExit(f"run {run}: {len(parts)} source parts found; wait until every part has finished")
+    for item in parts:
+        data = zipfile.ZipFile(io.BytesIO(gh(f"repos/{repository}/actions/artifacts/{item['id']}/zip")))
+        for name in data.namelist():
+            base = name.rsplit("/", 1)[-1]
+            if base.startswith("source-tests-") and base.endswith(".xml"):
+                (folder / base).write_bytes(data.read(name))
+    return len(parts)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("runs", nargs="+", metavar="RUN_ID")
+    parser.add_argument("--repository", default="fieldalgo/openphysics")
+    args = parser.parse_args(argv)
+    with tempfile.TemporaryDirectory(prefix="openphysics-shard-runs-") as directory:
+        folders = []
+        for run in args.runs:
+            folder = Path(directory) / run
+            folder.mkdir()
+            print(f"run {run}: {download(args.repository, run, folder)} source parts")
+            folders.append(folder)
+        report = shard.add_fast_runs(folders, "runs " + ", ".join(args.runs))
+    for title, names in report.items():
+        print(f"{title}: {len(names)}")
+        for file, count in sorted(collections.Counter(name.split("::")[0] for name in names).items()):
+            print(f"  {file}" + (f" ({count} tests)" if "::" in names[0] else ""))
+
+
+if __name__ == "__main__":
+    main()

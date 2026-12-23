@@ -511,8 +511,18 @@ left out too. So the file records three groups: `tests` with their times, `slow_
 those slow only there, and `sharing_a_fixture_with_those` for the quick tests that ask for the same module or
 session fixture as a test now at least ten times as slow; they are left out as one group, since the solve
 would otherwise move to them one by one. A solve shared through a cache moves by one test per run: run
-the changed files again with `--fast` until no test in them takes 30 seconds. A new slow test of a pull
-request joins the list the same way, from that pull request's JUnit files.
+the changed files again with `--fast` until no test in them takes 30 seconds.
+
+When a pull request that adds tests has run, add what its run shows to the list and to the weights of new
+files, from a checkout that has those tests, then read the diff and commit it with the next change:
+
+```bash
+python tools/shards/refresh_from_runs.py <run id>
+```
+
+It adds tests of 45 seconds or more (half again the limit, since one run may have used slow runners), and
+tests that share a solve as one group only when it takes 300 seconds or more. Until then a new test runs on
+every pull request, however slow it is.
 
 On 2026-12-04 the weights were extended with all 18 source and 18 installed parts from each
 of main runs 47311713729 and 47315648180. Of the 680 files in the latter source run, 64 had
