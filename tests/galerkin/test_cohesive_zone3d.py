@@ -207,15 +207,19 @@ def test_a_separated_element_has_dissipated_its_toughness(direction, b):        
         assert r.delaminated_area[-1] == pytest.approx(1e-6, rel=1e-12) and r.process_zone_area[-1] == 0
 
 
-def pull_two_blocks(steps, held=(), damage=None):
+def pull_two_blocks(steps, held=(), damage=None, on_step=None):
     """Two 1 mm cubes, the lower one fixed at its far face; the upper one is moved along z by its far face."""
     mesh = two_bodies(*[[0, 0.5e-3, 1e-3]] * 2, [0, 1e-3])
+    given = [mesh.nodes.copy(), mesh.tets.copy(), *(f.copy() for f in mesh.tagged_faces.values())]
     pattern = {("up_z1", 2): 1.0}
-    return solve_cohesive_zone_3d(
-        mesh, youngs_modulus=E, poisson_ratio=0.0, cohesive_interface=PAIR, cohesive_law=CohesiveLaw3D(**LAW),
-        prescribed_displacement={**{("lo_z1", c): 0.0 for c in range(3)}, **{(tag, c): 0.0 for tag, c in held}},
-        load_pattern=pattern, control_pattern=pattern, control_displacement=steps,
-        initial_damage=None if damage is None else np.full(len(mesh.tagged_faces["lo_z0"]), damage))
+    try:
+        return solve_cohesive_zone_3d(
+            mesh, youngs_modulus=E, poisson_ratio=0.0, cohesive_interface=PAIR, cohesive_law=CohesiveLaw3D(**LAW),
+            prescribed_displacement={**{("lo_z1", c): 0.0 for c in range(3)}, **{(tag, c): 0.0 for tag, c in held}},
+            load_pattern=pattern, control_pattern=pattern, control_displacement=steps, on_step=on_step,
+            initial_damage=None if damage is None else np.full(len(mesh.tagged_faces["lo_z0"]), damage))
+    finally:                                                                        # the solve leaves its inputs as they were
+        assert all(map(np.array_equal, given, [mesh.nodes, mesh.tets, *mesh.tagged_faces.values()]))
 
 
 def test_the_path_ends_where_a_part_that_nothing_holds_comes_off():
@@ -234,6 +238,35 @@ def test_the_path_ends_where_a_part_that_nothing_holds_comes_off():
     assert np.abs(before.displacement).max() < 25e-6
     with pytest.raises(CohesiveConvergenceError, match="separates"):                # free to turn as well
         pull_two_blocks(steps)
+
+
+def test_on_step_reports_each_converged_step_and_changes_nothing():
+    steps, sides = np.array([2, 6, 12, 5, 14]) * 1e-6, [("up_x0", 0), ("up_y0", 1)]
+    plain, calls = pull_two_blocks(steps, sides), []
+    told = pull_two_blocks(steps, sides, on_step=lambda *a: calls.append(a) or "ignored")
+    assert calls == [(k, 5) for k in range(1, 6)]
+    names = ("force", "damage", "displacement", "external_work", "dissipated_energy", "strain_energy")
+    assert all(np.array_equal(getattr(plain, n), getattr(told, n)) for n in names)
+
+    class Cancelled(Exception):
+        pass
+
+    for error in (Cancelled("stop"), CohesiveConvergenceError("the caller's own", 0)):
+        def cancel(done, count):
+            if done == 3:
+                raise error
+        with pytest.raises(type(error)) as caught:
+            pull_two_blocks(steps, sides, on_step=cancel)
+        assert caught.value is error and getattr(error, "partial", None) is None
+        again = pull_two_blocks(steps, sides)
+        assert all(np.array_equal(getattr(plain, n), getattr(again, n)) for n in names)
+    # a step that does not converge is not reported
+    calls.clear()
+    with pytest.raises(CohesiveConvergenceError):
+        pull_two_blocks([10e-6, 30e-6], sides, on_step=lambda *a: calls.append(a))
+    assert calls == [(1, 2)]
+    with pytest.raises(TypeError, match="on_step"):
+        pull_two_blocks(steps, sides, on_step=1)
 
 
 def test_a_separated_part_may_rest_on_the_other_one():
