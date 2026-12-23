@@ -369,7 +369,12 @@ def test_overlapping_numpy_solves_leave_the_warning_filters_alone(monkeypatch, p
     first_inside, first_done = threading.Event(), threading.Event()
     both_inside = threading.Barrier(2, timeout=30)
 
+    met = set()
+
     def held(*args, **kwargs):
+        if threading.current_thread().name in met:                # a later call of the same solve (its correction)
+            return original(*args, **kwargs)
+        met.add(threading.current_thread().name)
         if threading.current_thread().name == "first":
             first_inside.set()
         both_inside.wait()
