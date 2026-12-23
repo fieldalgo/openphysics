@@ -117,7 +117,7 @@ warning although the stress factor there is 2.68 instead of 3.
 
 **Registered, not met:** the flux error at the insulated hole was to fall at each refinement. With the cut at 1.5a it went 5.1e-4, 1.6e-4, 2.0e-4. The
 flux was averaged over the two sides of the plate, whose errors of about 0.7 % have opposite signs and nearly cancel, so the
-small remainder does not show the convergence. The worse side alone, looked at after this result, falls at every refinement and stays within 1 % for all three cuts.
+small remainder does not show the convergence. The worse side alone (a reading chosen after the result) falls at every refinement and stays within 1 % for all three cuts.
 
 Faults were put into the code on purpose: linear interpolation of a quadratic field, the local stress on both sides, the wrong tetrahedron, cut nodes moved silently to the boundary, a cut
 that overrides a support, no warning, one submodel compared with itself. The tests caught each of them.
