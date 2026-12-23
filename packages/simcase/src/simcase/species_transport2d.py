@@ -766,10 +766,14 @@ def run(doc, verbose=True):
         try:
             solved = st.solve_species_transport(mesh, **kwargs)
         except st.SpeciesTransportConvergenceError as exc:
+            entering = _entering_text(caught)
+            if entering:
+                _refuse(f"{path}: the species solve did not converge ({exc}); {entering}", path, "E-DOMAIN")
             _refuse(f"{path}: the species solve did not converge ({exc}); refine the mesh, use stabilization "
                     '"supg" where the cell Peclet number is above 1, or take smaller steps', path, "E-DOMAIN")
         except ValueError as exc:
-            common.solver_refusal(exc, path)
+            entering = _entering_text(caught)
+            common.solver_refusal(ValueError(f"{exc}; {entering}") if entering else exc, path)
     seconds = time.perf_counter() - start
     for w in caught:
         if issubclass(w.category, st.InflowWithoutInletValueWarning):
@@ -802,6 +806,25 @@ def _negative_species(message):
     """The species named by the engine's ``NegativeConcentrationWarning`` text (``'A' to -0.18 mol/m^3, ...``)."""
     import re
     return re.findall(r"'([^']+)' to -", message)
+
+
+def _entering_text(caught):
+    """The sides the velocity enters without an inlet value, from the engine's warnings recorded before a failed
+    solve, as one sentence; "" when there is none. A failed solve is most often that inflow."""
+    tags = {}
+    for w in caught:
+        if issubclass(w.category, _species_engine().InflowWithoutInletValueWarning):
+            tags.update(_warned_tags(str(w.message)))
+    if not tags:
+        return ""
+    sides = "; ".join(f"{tag!r} ({', '.join(names)})" for tag, names in sorted(tags.items()))
+    return (f"the velocity enters through {sides} without an inlet value: give prescribed_concentration there, or "
+            "mass_transfer with k_m = u.n for a Danckwerts inlet, or check the direction of the flow")
+
+
+def _species_engine():
+    from galerkin import species_transport as st
+    return st
 
 
 def _warned_tags(message):
