@@ -323,6 +323,7 @@ ROWS: tuple[Row, ...] = (
 # Public galerkin modules that implement no physics of their own, with the reason.
 INFRASTRUCTURE = {
     "assembly": "2D matrix assembly", "assembly3d": "3D matrix assembly",
+    "curved_mesh3d": "second-order 3D meshes with curved edges",
     "dense_residual": "dense residual helpers", "edge": "2D edge elements", "edge3d": "3D edge elements",
     "factorizations": "linear-solver back ends", "gmsh": "Gmsh mesh reading", "heat_source": "heat-source helpers",
     "interop": "export to other formats", "kernels": "element kernels", "materials": "material containers",
