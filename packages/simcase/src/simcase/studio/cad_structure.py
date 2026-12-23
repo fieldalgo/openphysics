@@ -85,20 +85,37 @@ def interface_refusal(doc, solid, bodies=None):
 def symmetry_axes(doc, plc):
     """{face: (axis, offset_mm, deviation)} of each symmetry face from its PLC facets: the axis of the
     largest component of the area-weighted normal (Newell), the facets' mean coordinate along it and the
-    largest distance of a facet point from it."""
+    largest distance of a facet point from it. With the contact pairs (cad_document_v16.md section 18.2.1) a contact
+    facet whose pair has the face is the face's too, its normal turned to agree with the face's own."""
     out = {}
+    pairs = getattr(plc, "facet_pairs", None)
+
+    def on(face, k, tag):
+        if tag == face:
+            return True
+        if pairs is None or pairs[k] is None or tag not in plc.contacts:
+            return False
+        return face in plc.contacts[tag]["faces"][pairs[k]]
+
     for c in _structural(doc):
         if c.get("kind") != "symmetry":
             continue
         for face in c.get("faces", []):
-            normal, points = np.zeros(3), []
-            for tag, facet in zip(plc.tags, plc.facets):
-                if tag != face:
+            normal, points, paired = np.zeros(3), [], np.zeros(3)
+            for k, (tag, facet) in enumerate(zip(plc.tags, plc.facets)):
+                if not on(face, k, tag):
                     continue
+                n = np.zeros(3)
                 for loop in facet:
                     p = plc.points[list(loop)]
-                    normal += 0.5 * np.cross(p, np.roll(p, -1, axis=0)).sum(axis=0)
+                    n += 0.5 * np.cross(p, np.roll(p, -1, axis=0)).sum(axis=0)
                     points.append(p)
+                if tag == face:
+                    normal += n
+                else:
+                    paired += n if n @ (paired if paired.any() else normal) >= 0 else -n
+            if paired.any():
+                normal = normal + (paired if paired @ normal >= 0 else -paired)
             if not points:
                 continue
             p = np.concatenate(points)
