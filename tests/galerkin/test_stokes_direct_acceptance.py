@@ -213,7 +213,7 @@ def test_a_large_viscosity_contrast_is_right_or_refused_in_every_unit(monkeypatc
 
 
 def test_without_the_estimate_wrong_velocities_pass(monkeypatch):
-    monkeypatch.setattr(_saddle_point.Factored, "_uncertain", lambda self, x, b, held: False)
+    monkeypatch.setattr(_saddle_point.Factored, "_uncertain", lambda self, *args: False)
     _squeezed(1e-8, 1.0)                                 # 30 % off, and accepted
     _layers(1e16, 1.0, "lower")
 
@@ -322,3 +322,22 @@ def test_two_phases_at_every_viscosity():
     reference = velocity(1.0)
     k = 1e10                                             # 1.3e-4 off without the scale
     assert np.max(np.abs(velocity(k) - reference)) <= 1e-9 * np.max(np.abs(reference))
+
+
+def test_a_flow_that_turns_back_under_gravity_is_not_refused():
+    """Water, 10 mm, a lid that swings with 1e-9 m/s over 1e4 s: at the instant it stands still the rounding of the weight
+    is far above 1e-4 of the speed, but not of the speed the step starts from. Slower still, the answer is lost."""
+    from galerkin.transient_navier_stokes import solve_transient_navier_stokes
+    size, period, wall = 0.01, 1e4, (0.0, 0.0)
+
+    def run(speed, gravity):
+        def lid(x, y, t):
+            return np.stack([4*x/size*(1 - x/size)*speed*np.sin(2*np.pi*t/period), 0*x], axis=-1)
+        return solve_transient_navier_stokes(
+            cases.box_mesh(size, size, 8, 8), mass_density=1000.0, dynamic_viscosity=1e-3,
+            time=np.linspace(0, period, 9), initial_velocity=lambda x, y: np.stack([0*x, 0*x], axis=-1),
+            prescribed_velocity={"top": lid, "left": wall, "right": wall, "bottom": wall},
+            body_force_density=(0.0, -1000*gravity)).velocity
+    assert np.max(np.abs(run(1e-9, 9.81) - run(1e-9, 0.0))) <= 1e-4*1e-9
+    with pytest.raises(ValueError, match="Navier–Stokes solve refused: rounding leaves the velocity uncertain.*weight"):
+        run(1e-12, 9.81)

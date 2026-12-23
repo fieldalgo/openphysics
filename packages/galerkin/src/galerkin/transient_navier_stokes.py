@@ -157,6 +157,7 @@ def _solve_all(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity,
             coefficient = 1.5 / dt
             history = problem.M @ (2.0 * velocities[-1] - 0.5 * velocities[-2]) / dt
             u = 2.0 * velocities[-1] - velocities[-2]
+        problem.earlier_speed = max(float(np.max(np.abs(v))) for v in velocities[-2:])
         residuals = []
         pressure, multiplier = None, 0.0
         for _ in range(_NEWTON_STEPS):
