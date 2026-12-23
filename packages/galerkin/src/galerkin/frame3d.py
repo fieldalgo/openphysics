@@ -1483,7 +1483,7 @@ def _scale(model, disp, rot, full):
 
 
 #: test hooks for the registered injection checks (never set outside tests)
-INJECT = {"moment": 1.0, "shear": 1.0, "member_rotation": False}
+INJECT = {"moment": 1.0, "shear": 1.0, "member_rotation": False, "release": 1.0}
 
 
 def _moment_terms(length, planes, x, w, g):
@@ -1519,6 +1519,46 @@ def _moment_terms(length, planes, x, w, g):
         add(-one * value, p, dq)
         add(two * value, q, dp)
     return out
+
+
+def _release_terms(model, ends):
+    """The geometric matrix of the released ends (None without any). A pin turns with its node: the member's end has the
+    rotation R exp(Φ), with R the node's rotation and Φ the turn of the pin about its released local axes, so its
+    rotation vector is θ + Φ + θ×Φ/2, and the end moment M does the work M·(θ×Φ)/2 beside the linear one. A sliding
+    end moves by s R x̂ along a rail that turns with the node, and the end force F does the work s F·(θ×x̂).
+
+    Two rotations released at one end are read as one rotation vector Φ, a constant-velocity joint."""
+    private = {key: model.size - len(model.private) + k for k, key in enumerate(model.private)}
+    rows, cols, vals = [], [], []
+    for i, released in enumerate(model.rel):
+        for e, end in enumerate(_ENDS):
+            comps = [c for c in _RELEASABLE if (c, end) in released]
+            if not comps:
+                continue
+            node = (model.members[i].start, model.members[i].end)[e]
+            dof = np.concatenate([model.dof[node], [private[i, c, end] for c in comps]])
+            turn = np.zeros((3, len(dof)))                               # θ of the node, local axes
+            turn[:, 3:6] = model.frames[i]
+            pin, slide = np.zeros_like(turn), np.zeros(len(dof))
+            for k, c in enumerate(comps):
+                if c == "ux":
+                    slide[6 + k] = 1.0
+                    slide[:3] = -model.frames[i][0]
+                else:
+                    a = "xyz".index(c[1])
+                    pin[a] = -turn[a]
+                    pin[a, 6 + k] = 1.0
+            force, moment = ends[i][6 * e:6 * e + 3], ends[i][6 * e + 3:6 * e + 6]
+            g = 0.5 * turn.T @ np.cross(pin.T, moment).T                  # M·(θ×Φ) = θ·(Φ×M)
+            g += np.outer(turn.T @ np.cross([1.0, 0.0, 0.0], force), slide)
+            g = INJECT["release"] * (g + g.T)
+            rows.append(np.repeat(dof, len(dof)))
+            cols.append(np.tile(dof, len(dof)))
+            vals.append(g.ravel())
+    if not rows:
+        return None
+    return sp.coo_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
+                         shape=(model.size, model.size)).tocsr()
 
 
 def _bent(model, pre):
@@ -1562,7 +1602,9 @@ def _geometric(model, ends, loads, torsional_buckling=True, bent=True):
             for c in (1, 2):
                 kg[np.ix_([c, c + 6], [c, c + 6])] += n_int / length ** 2 * bar
         local.append(kg)
-    return model.assemble_local(local)
+    out = model.assemble_local(local)
+    turned = _release_terms(model, ends) if bent else None
+    return out if turned is None else (out + turned).tocsr()
 
 
 def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force=None, moment=None,
@@ -1575,7 +1617,7 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
     terms of the shear forces and of the bending and twisting moments (lateral-torsional buckling; ``_moment_terms``).
     A nodal ``moment`` is semitangential: it does the work M·θ on the rotation vector θ. Left out: warping, a shear centre
     off the centroid, sections with one axis of symmetry or none, loads off the member's axis, and the deflection
-    before buckling.
+    before buckling. A hinge's axis and a sliding end's rail turn with their node (``_release_terms``).
 
     Pure torsional buckling of a member under a uniform axial force is a repeated factor: every torsional shape
     of the member has λ = G J A/(Ip |N|), one per free twist unknown, so on a section whose torsional load is the
