@@ -66,9 +66,9 @@ plt.gca().set_aspect("equal")
 plt.savefig("plate.png", dpi=150)                             # 검정은 재료, 흰색은 빈 곳
 ```
 
-`fields.npz`에는 메시, `design_density`와 `filtered_density` (T,), 마지막 설계의 `displacement` (N, 2), `compliance_per_depth`와 `volume_fraction` (n + 1,), `relative_update` (n,)가 있습니다. `summary.json`에는 설정, 갱신 횟수, `reason`, 처음과 마지막의 깊이당 순응도가 더 있습니다. 구성 요소에 `depth`가 있으면 전체 값 `initial_compliance`와 `compliance`를 J로 함께 줍니다.
+`fields.npz`에는 메시, `design_density`와 `filtered_density` (T,), 마지막 설계의 `displacement` (N, 2), `compliance_per_depth`와 `volume_fraction` (n + 1,), `relative_update` (n,), `optimality_residual` (n + 1,)가 있습니다. `summary.json`에는 설정, 갱신 횟수, `reason`, 처음과 마지막의 깊이당 순응도, 마지막 `optimality_residual`이 더 있습니다. 구성 요소에 `depth`가 있으면 전체 값 `initial_compliance`와 `compliance`를 J로 함께 줍니다.
 
-`converged`는 마지막 갱신이 작았다는 뜻일 뿐입니다. 수렴은 순응도 이력으로도 판단하십시오. 최적성 기준 갱신은 순응도가 자리 잡은 뒤에도 회색 밀도를 계속 바꿀 수 있습니다.
+`reason`이 `converged`이면 마지막 갱신에서 설계가 조금만 바뀌었다는 뜻이지 가장 좋은 설계라는 뜻은 아닙니다. `optimality_residual`은 마지막 설계가 최적 조건에서 얼마나 벗어났는지를 말합니다. 최적이면 0이고, 멀수록 커집니다. 수렴은 순응도 이력으로도 판단하십시오. 최적성 기준 갱신은 순응도가 자리 잡은 뒤에도 회색 밀도를 계속 바꿀 수 있습니다.
 
 ## 검증
 
