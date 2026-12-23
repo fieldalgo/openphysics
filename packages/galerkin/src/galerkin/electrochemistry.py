@@ -967,6 +967,15 @@ class _Solver:
         inside = np.where(self.fixed, -1, np.tile(self.part, asm.fields))
         free = (inside[row] >= 0) & (inside[column] >= 0)
         row, column, value_of = row[free], column[free], value_of[free]
+        # unknowns that depend on each other form a group. Where a group appears in no other equation, or its equations hold
+        # no other unknown, the Jacobian is block triangular and singular with the block of the group: only that one counts,
+        # or a species that nothing sets hides behind the dependence of its balance on the others
+        kinds = len(owner)
+        coupled = coo_matrix((np.ones(np.count_nonzero(value_of)), (balance[row[value_of != 0]], balance[column[value_of != 0]])),
+                             shape=(kinds, kinds)).tocsr()
+        group = connected_components(coupled, directed=True, connection="strong")[1]
+        within = group[balance[row]] == group[balance[column]]
+        row, column, value_of = row[within], column[within], value_of[within]
         # an unknown to which a constant can be added is named itself; dependent balances name all that take part
         found = self._dependent(balance, owner, names, inside, row, column, value_of)
         for part, lost in self._dependent(balance, owner, names, inside, column, row, value_of).items():

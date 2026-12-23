@@ -115,6 +115,27 @@ def test_a_species_without_a_value_is_refused_beside_one_with_a_value():
     assert np.all(np.isfinite(found.concentration["Fe2"]))
 
 
+def stirred(speed, size=1e-3):
+    """A circulation that is zero on the walls of a square; its discrete divergence is not exactly zero."""
+    def velocity(points):
+        x, y = np.pi * points.T / size
+        return speed * np.stack([np.sin(x)**2 * np.sin(2 * y), -np.sin(2 * x) * np.sin(y)**2], axis=1)
+    return velocity
+
+
+@pytest.mark.parametrize("speed", [1e-12, 1e-9, 1e-5])
+def test_a_flow_does_not_hide_a_species_without_a_value(speed):
+    """A constant added to Fe2 changes its own balance a little where the discrete flow is not free of divergence."""
+    m = rectangle_mesh(1e-3, 1e-3, 8, 8)
+    kw = dict(species=IRON, temperature=300.0, transport="supporting-electrolyte", electrical_conductivity=1.0, bulk={},
+              prescribed_electric_potential={"right": 0.0}, initial_concentration={"Fe3": 1.0, "Fe2": 1.0},
+              electrodes={"left": iron()}, advection_velocity=stirred(speed))
+    with pytest.raises(ValueError, match="nothing sets the concentration of Fe2 in the separate part"):
+        solve_tertiary_current_distribution(m, **kw, prescribed_concentration={"right": {"Fe3": 1.0}})
+    found = solve_tertiary_current_distribution(m, **kw, prescribed_concentration={"right": {"Fe3": 1.0, "Fe2": 1.0}})
+    assert np.all(np.isfinite(found.concentration["Fe2"]))
+
+
 @pytest.mark.parametrize("supporting", [False, True])
 def test_the_verdict_is_the_rank_of_the_jacobian(monkeypatch, supporting):
     """Random boundary data on random squares; the state for the rank is not a special one."""
