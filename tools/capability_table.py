@@ -262,6 +262,8 @@ ROWS: tuple[Row, ...] = (
     Row("structures", "Plates and shells", "판과 쉘", ("mindlin_plate", "laminated_plate", "shell"),
         ("mechanics.plate2d", "mechanics.shell3d"), "2D plate, 3D shell", "steady", "linear",
         S + "mechanics_shell.md#validation"),
+    Row("structures", "Natural frequencies of plates and shells", "판과 쉘의 고유진동수", ("plate_shell_modes",), (),
+        "2D plate, 3D shell", "modal", "linear", G + "plate_shell_modes.md#validation"),
     Row("structures", "Frames and trusses: forces, modes and buckling", "골조와 트러스: 부재력, 모드, 좌굴", ("frame3d",),
         ("mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"),
         "3D beams", "steady, modal", "linear", S + "frame3d.md#validation"),

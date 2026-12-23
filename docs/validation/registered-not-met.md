@@ -1027,6 +1027,29 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D J2 (von Mises) plasticity: not established: "the cap without the plastic term is not caught"
 
+### [plate_shell_modes.md](../packages/galerkin/plate_shell_modes.md)
+
+- **Item** ([Validation](../packages/galerkin/plate_shell_modes.md#validation)): Case: M4 [0/90/90/0], h/a = 0.01; Reference: same; Criterion: same; Result: **registered, not met: 8.4e-3**, order 1.85: the mode with two half waves along the outer fibres. Post hoc: 2e-3 at n = 128, so the mesh is the cause
+  - **Cause:** "Post hoc: 2e-3 at n = 128, so the mesh is the cause"
+  - **Next action:** not documented
+  - **Impact:** Natural frequencies of plates and shells: not established: "M4 [0/90/90/0], h/a = 0.01"
+- **Item** ([Validation](../packages/galerkin/plate_shell_modes.md#validation)): Case: M4 [0/90] and [0/90/90/0], h/a = 0.1; Reference: same; Criterion: same; Result: **registered, not met: 0.25 and 0.37.** The reference had left out the in-plane shear modes u_x(y) and u_y(x). Post hoc, with them: 8.0e-4 and 9.8e-4, order 1.92 and 1.97
+  - **Cause:** "The reference had left out the in-plane shear modes u_x(y) and u_y(x)."
+  - **Next action:** not documented
+  - **Impact:** Natural frequencies of plates and shells: not established: "M4 [0/90] and [0/90/90/0], h/a = 0.1"
+- **Item** ([Validation](../packages/galerkin/plate_shell_modes.md#validation)): Case: M6 same, L/R = 1, h/R = 0.02; Reference: same; Criterion: 1e-2 at 32 × 32, order ≥ 1.8; Result: **registered, not met: 2.4e-2**, order 1.91: twelve waves around the circumference. Post hoc: 4e-3 at 32 × 64, so the mesh is the cause
+  - **Cause:** "Post hoc: 4e-3 at 32 × 64, so the mesh is the cause"
+  - **Next action:** not documented
+  - **Impact:** Natural frequencies of plates and shells: not established: "M6 same, L/R = 1, h/R = 0.02; Reference: same; Criterion: 1e-2 at 32 × 32, order ≥ 1.8"
+- **Item** ([Validation](../packages/galerkin/plate_shell_modes.md#validation)): Case: M8 (similar seen) closed cylinder, h/R = 0.05, 16 × 64, twelve modes, axial motion held at one vertex; Reference: Navier solution, cosine and sine pairs; Criterion: 1.2e-2, pairs equal within 1e-3; Result: **registered, not met: 0.37 and 0.59.** The held vertex is a support (above). Post hoc, held on the middle ring, eight modes with odd half waves: 5.5e-3 and 2e-13
+  - **Cause:** "The held vertex is a support (above)."
+  - **Next action:** not documented
+  - **Impact:** Natural frequencies of plates and shells: not established: "M8 (similar seen) closed cylinder, h/R = 0.05, 16 × 64, twelve modes, axial motion held at one vertex"
+- **Item** ([Validation](../packages/galerkin/plate_shell_modes.md#validation)): Case: M11 one-ply laminate, flat shell and turned flat shell against the plate, h/a = 0.1 and 0.001; Reference: each other; Criterion: 1e-9 and 1e-6; Result: laminate and all of h/a = 0.001 met (1.7e-8); **registered, not met: 0.15 for the shells at h/a = 0.1**, whose in-plane modes shifted the order. Post hoc, bending modes only: 3.2e-12
+  - **Cause:** "whose in-plane modes shifted the order."
+  - **Next action:** not documented
+  - **Impact:** Natural frequencies of plates and shells: not established: "registered, not met: 0.15 for the shells at h/a = 0.1"
+
 ### [poroelasticity.md](../packages/galerkin/poroelasticity.md)
 
 - **Item** ([Validation](../packages/galerkin/poroelasticity.md#validation)): Gate: B6; Check: fluid and force balances, every step, on T, M, the manufactured runs and SK; Bound: ≤ 1e-10 of the step's own absolute sum (registered); Measured: under the registered normalization T3's drained steps read 1.0 (every term at rounding): **registered, not met** for those steps, met everywhere else; with the run-wide normalization of `fluid_balance_residual`, chosen after this result (post hoc), all within the bound
@@ -1869,6 +1892,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Introduces the outcomes listed as their own items.
 - **Line** ([Validation](../packages/galerkin/piezoelectric3d.md#validation)): **Registered, not met.** Both misses are reported by the tests and not asserted; the gates are unchanged.
   - **Why not an item:** Introduces the list of misses and states they are reported, not asserted; the outcomes (S2(a), S4 on P2) are listed as their own items.
+- **Line** ([Validation](../packages/galerkin/plate_shell_modes.md#validation)): The criteria were fixed before the product's first run, after a prototype of the same element had shown the values of the rows marked *seen*; the other rows had not been computed. "Registered, not met" marks a criterion measured and reported, not asserted, that stays as registered; "post hoc" marks what was changed or added after a first result. The verdict is that of the first run. ν = 0.3, k = 5/6. Errors are relative errors of the frequencies. The Navier, Ritz and sphere solutions were derived for this work by the same author; an independent review derived the cylinder equations again and compared them with 3D elasticity. The tests run coarser meshes by default and the registered ones with `OPENPHYSICS_PLATE_SHELL_FULL=1`: `tests/galerkin/test_plate_shell_modes.py`, `tests/galerkin/test_reference_plate_shell_modes.py`; tables: `studies/plate_shell_modes.py`.
+  - **Why not an item:** States the page's convention for reporting criteria that are not met; the outcomes are listed as their own items.
 - **Line** ([Published values: NAFEMS LE1, NAFEMS LE10, Schäfer–Turek 2D-1, and a measured warpage](../packages/galerkin/public_benchmarks.md#published-values-nafems-le1-nafems-le10-schäferturek-2d-1-and-a-measured-warpage)): Four more cases, added on 2026-12-18. Each reference value, quantity, mesh ladder, tolerance and expected convergence order was registered before any of them was computed, and the verdicts below are those of the registered criteria. A criterion that was not met is reported with its numbers and is not asserted by the tests. The cases, meshes and point recovery are in `tests/galerkin/published_benchmark_cases.py`, and the gates are in `tests/galerkin/test_public_benchmarks_published.py`. No engine code changed. Only the published numbers are quoted; no figure, table or text of the documents is reproduced.
   - **Why not an item:** States the convention that unmet criteria are reported with their numbers and not asserted; the outcomes are listed as their own items.
 - **Line** ([Published values: NAFEMS LE11, Schäfer–Turek 3D-1Z and the lid-driven cavity at Re = 1000](../packages/galerkin/public_benchmarks.md#published-values-nafems-le11-schäferturek-3d-1z-and-the-lid-driven-cavity-at-re--1000)): Three more cases, added on 2026-12-20. They cover 3D thermal stress, 3D flow and a recirculating 2D flow. Each reference value, quantity, mesh ladder, tolerance and convergence check was registered before any of them was computed. The verdicts below are those of the registered criteria. A criterion that was not met is reported with its numbers.

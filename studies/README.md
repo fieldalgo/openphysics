@@ -30,6 +30,7 @@ the tests in `tests/` and the checks in `tools/` are.
 | `mesh3d_estimate_grading_calibration.py` | The two constants of the 3D mesh estimate under a distance grading, fitted on their own calibration set, and its check set ([3D boxes, slab layers and extrudes](../docs/packages/simcase/geometry_engine3d.md)) |
 | `creep3d_unmet_causes.py` | The causes of three 3D-creep criteria recorded as registered, not met: the 1D reference's own order-2 convergence (B2), the Anand Newton order (B3 (b)) and the backward-Euler energy defect under step halving (B7) ([causes of three B misses](../docs/packages/galerkin/creep.md#causes-of-three-b-misses-study-after-the-results)) |
 | `shell_unmet_causes.py` | The causes of four shell criteria recorded as registered, not met: the pressurized sphere's flat-facet error, the cross-ply cylinder's convergence, and the rounding sensitivity of the laminated free expansion and the bimetal twist ([sphere](../docs/packages/galerkin/shell.md#validation), [laminated shells](../docs/packages/galerkin/shell.md#validation-of-laminated-shells)) |
+| `plate_shell_modes.py` | The registered checks of `galerkin.plate_shell_modes`, one table per case ([natural frequencies of plates and shells](../docs/packages/galerkin/plate_shell_modes.md#validation)) |
 
 Run a study from the repository root in the pinned environment of the
 [development guide](../docs/development.md), for example

@@ -33,6 +33,7 @@
       "galerkin.mindlin_plate",
       "galerkin.laminated_plate",
       "galerkin.shell",
+      "galerkin.plate_shell_modes",
       "galerkin.frame3d",
       "galerkin.hexahedra",
       "galerkin.eddy_current_axisymmetric",
