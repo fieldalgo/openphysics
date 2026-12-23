@@ -11,6 +11,8 @@
 //     with the seed choice.
 //  K3 every plot has its values as a table: one closed "Table of the values" under each history, opened with Enter
 //     on its summary, a header row and one row per instant.
+//  K4 the page's notes (the probe line, the colour range note, the view help, the history titles) have a text contrast
+//     of at least 4.5:1 against their background.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
@@ -96,6 +98,14 @@ async function check(browser, v) {
   const ok3 = tb.histories === 3 && tb.tables.length === 3 && tb.tables.every(o => !o) && tb.opened.open &&
     tb.opened.rows >= tb.instants && /^t \(s\)$/.test(tb.opened.head[0] ?? '') && !seen.pageErrors.length;
   record(`K3 plot tables ${v.name}`, ok3, tb);
+  const ratios = await page.evaluate(() => {
+    const lum = c => { const m = c.match(/[\d.]+/g).map(Number), f = x => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+      return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]); };
+    const bg = e => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!/rgba\(0, 0, 0, 0\)|transparent/.test(c)) return c; } return 'rgb(255, 255, 255)'; };
+    return [...document.querySelectorAll('#canvas .note, #inspector .note')].filter(e => e.textContent.trim() && e.getClientRects().length)
+      .map(e => { const a = lum(getComputedStyle(e).color), b = lum(bg(e)); return +((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toFixed(2); });
+  });
+  record(`K4 note contrast ${v.name}`, ratios.length > 3 && ratios.every(r => r >= 4.5), {lowest: Math.min(...ratios), notes: ratios.length});
   await page.close();
 }
 
