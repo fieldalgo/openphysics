@@ -40,6 +40,17 @@ if(a==='tables'){
 }else if(a==='iv'){
  const r=at(),h=P.historyOf(r),whole=request.record;
  answer={history:h,svg:V.ivSvg(h,{at:request.instant===undefined?null:h.x.values[whole.sweep.points[request.instant].index]})};
+}else if(a==='apply_unchanged'){
+ // A1 (review): every doping or profile row's form, applied as the page fills it, leaves the document byte-identical
+ const out=[];let d=request.doc;
+ for(const [key] of C.treeRows(d).filter(([k])=>k.startsWith('doping.')||k==='profile')){
+  const seen={},h={esc:x=>String(x),form:(_a,_l,body)=>body,refusedAt:()=>'',input:(name,_l,value)=>{seen[name]=String(value??'');return '';},
+   select:(name,_l,_o,value)=>{seen[name]=value;return '';}};
+  C.settingsOf(d,key,h);
+  const next=key==='profile'?C.setProfile(d,seen):C.setDoping(d,key.slice('doping.'.length),seen);
+  out.push([key,seen,P.canonicalJson(next)===P.canonicalJson(d)]);d=next;
+ }
+ answer={rows:out,same:JSON.stringify(d)===JSON.stringify(request.doc)};
 }else if(a==='check'){
  try{P.checkRecord(request.record);answer={ok:true};}catch(e){answer={error:e.message};}
 }else if(a==='edit'){
