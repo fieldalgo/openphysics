@@ -136,7 +136,8 @@ time axis (state 0 is the initial state).
   (η = V_e − φ − U) and of each porous electrode (η = φ₁ − φ − U). This is the engine's activation overpotential at
   the reference concentrations, not a concentration overpotential.
 - **Concentrations.** The minimum and maximum of each species. `W-NEGATIVE-CONCENTRATION` is added when one falls
-  below zero: P1 transport without upwinding can undershoot.
+  below zero: P1 transport without upwinding can undershoot. `simcase run --strict` then exits 3 (the results are
+  written) unless the physics block acknowledges it with `"accept": {"W-NEGATIVE-CONCENTRATION": "<reason>"}`.
 - **The distribution:** primary, secondary or tertiary with its transport.
 - **The solve:** Newton iterations and the final relative residual.
 

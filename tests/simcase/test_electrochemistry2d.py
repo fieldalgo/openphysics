@@ -1078,3 +1078,29 @@ def test_a_side_partly_under_a_named_selection_says_part_of_it():
 
 def test_the_shipped_examples_keep_their_default_boundary_notes():
     assert sorted(_default_notes(_porous_example())) == ["bottom", "top"]
+
+
+def test_w_negative_concentration_is_refused_by_strict_and_taken_with_accept(monkeypatch, tmp_path, capsys):
+    """The undershoot of the test above under ``run --strict``: exit 3 with the results written, and 0 once
+    ``physics.<name>.accept`` gives the code a reason (it exited 0 before: not a late warning)."""
+    from simcase import electrochemistry2d as kind
+    from simcase.cli import main
+    original = kind.Electrochemistry2DRunResult.flag_negative_concentration
+
+    def lowered(self):
+        c = dict(self.solved.concentration)
+        object.__setattr__(self.solved, "concentration", {**c, "M": np.asarray(c["M"]) - 1e3})
+        return original(self)
+    monkeypatch.setattr(kind.Electrochemistry2DRunResult, "flag_negative_concentration", lowered)
+    data = copy.deepcopy(K1["tertiary_binary"])
+    name = next(iter(data["physics"]))
+    for out, reason, code in (("a", None, 3), ("b", "lowered by the test", 0)):
+        if reason:
+            data["physics"][name]["accept"] = {"W-NEGATIVE-CONCENTRATION": reason}
+        path = tmp_path / f"{out}.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        assert main(["run", "--strict", str(path), "-o", str(tmp_path / out)]) == code
+        capsys.readouterr()
+        summary = json.loads((tmp_path / out / "summary.json").read_text(encoding="utf-8"))
+        found = [d for d in summary["diagnostics"] if d["code"] == "W-NEGATIVE-CONCENTRATION"]
+        assert found and all(d["acknowledged"] == reason for d in found)

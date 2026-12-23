@@ -130,7 +130,8 @@ layer.summary()["relative_species_balance"]
 - **과전압.** `maximum_overpotential`: 각 운동론 전극 절점(η = V_e − φ − U)과 각 다공성 전극 절점
   (η = φ₁ − φ − U)에서 가장 큰 |η|. 기준 농도에서 엔진의 활성화 과전압이며, 농도 과전압이 아닙니다.
 - **농도.** 화학종마다 최솟값과 최댓값. 0보다 작아지면 `W-NEGATIVE-CONCENTRATION`을 더합니다. 업윈딩 없는 P1
-  수송은 아래로 넘칠 수 있습니다.
+  수송은 아래로 넘칠 수 있습니다. physics 블록이 `"accept": {"W-NEGATIVE-CONCENTRATION": "<이유>"}`로 승인하지 않으면
+  `simcase run --strict`는 3으로 끝납니다(결과는 기록됨).
 - **분포:** 1차, 2차, 또는 수송 방식과 함께 3차.
 - **풀이:** Newton 반복 수와 마지막 상대 잔차.
 
