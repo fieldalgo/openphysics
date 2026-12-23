@@ -355,3 +355,18 @@ def test_the_summary_gives_why_the_first_attempt_stopped_and_whether_the_step_wa
     assert s["first_attempt"] == "Factor is exactly singular"
     plain = run(Document.from_dict(json.loads(EXAMPLE.read_text(encoding="utf-8"))), verbose=False).summary()
     assert (plain["first_step_restarted"], plain["first_attempt"], plain["first_step_halved"]) == (False, "", False)
+
+
+def test_the_summary_lists_the_judged_steps():
+    """The A2 case [0, 0.001, 10 s] judges step 2 only; the shipped porous transient judges none. The summary's
+    halved_steps is the engine's tuple as a list of ints."""
+    doc = accelerating(0.0, collector=-0.4, total=1.0)
+    doc["study"]["time"]["values"] = [0, 0.001, 10.0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        a2 = run(Document.from_dict(doc), verbose=False)
+    s = a2.summary()
+    assert s["halved_steps"] == [2] and s["first_step_halved"] is False
+    assert all(type(k) is int for k in s["halved_steps"]) and tuple(s["halved_steps"]) == a2.solved.halved_steps
+    plain = run(Document.from_dict(json.loads(EXAMPLE.read_text(encoding="utf-8"))), verbose=False).summary()
+    assert plain["halved_steps"] == []

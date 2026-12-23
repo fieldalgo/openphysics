@@ -172,7 +172,8 @@ layer.summary()["relative_species_balance"]
 이 규칙이 잡지 못합니다.
 
 요약은 `first_step_restarted`, `first_attempt`(첫 시도가 멈춘 까닭, 엔진의 말; 다시 풀지 않았으면 빈 문자열),
-`first_step_halved`(첫 단계를 판단하려고 같은 구간을 반 걸음 둘로도 풀었는지)와 정보 메모 `I-FIRST-STEP-RESTARTED`(`physics.<entry>`)를 줍니다. 메모는
+`first_step_halved`(첫 단계를 판단하려고 같은 구간을 반 걸음 둘로도 풀었는지), `halved_steps`(판단하려고 반 걸음 둘로도
+푼 단계의 번호, 엔진의 `halved_steps`와 같은 정수 목록; 판단한 단계가 없으면 빈 목록)와 정보 메모 `I-FIRST-STEP-RESTARTED`(`physics.<entry>`)를 줍니다. 메모는
 첫 시도가 멈춘 까닭을 적습니다. 예를 들어 Newton 걸음이 닿은 과전압에서 Butler-Volmer 지수가 넘친 것입니다. 두 시작 모두에서 멈춘 첫
 단계는 `E-SOLVE-STOPPED`로 거부되며, 둘 다에서 멈췄다고 말합니다. 엔진이 꾸밈없는 `RuntimeError`로 내는
 특이한 분해도 같은 식으로 거부됩니다. 전극의 평형 전위와 집전체 전위를 같은 만큼 옮기면 과전압, 전류, 농도는 바뀌지 않습니다(고체가

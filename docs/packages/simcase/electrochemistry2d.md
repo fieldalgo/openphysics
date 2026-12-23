@@ -189,7 +189,8 @@ second solution whose concentration is only slightly negative.
 
 The summary gives `first_step_restarted`, `first_attempt` (why the first attempt stopped, in the engine's words; empty
 when the step was not restarted), `first_step_halved` (whether the first step was also taken as two half steps to
-judge it) and the info note `I-FIRST-STEP-RESTARTED` at `physics.<entry>`. The note
+judge it), `halved_steps` (the indices of the steps taken again as two half steps to judge them, a list of ints, as
+the engine's `halved_steps`; empty when no step was judged) and the info note `I-FIRST-STEP-RESTARTED` at `physics.<entry>`. The note
 states why the first attempt stopped, for example the Butler-Volmer exponent overflowing at an overpotential the Newton
 step reached. A first step
 that stops from both starts is refused with `E-SOLVE-STOPPED`, saying it stopped from both. A singular factorisation, which the engine raises as a bare `RuntimeError`, is refused the same way. Shifting an
