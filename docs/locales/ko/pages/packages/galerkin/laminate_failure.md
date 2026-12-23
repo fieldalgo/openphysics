@@ -64,12 +64,31 @@ z의 응력은 Q̄ (ε⁰ − z κ − α ΔT(z))이고, 층 축으로 돌려 `[
   것으로 붙인 이름표입니다.
 - `fracture_angle`은 Puck 모드 C의 파손면 각이고, `notes`는 기준이 다루지 않는 것을 적습니다.
 
-기준의 두 성질은 조심해야 합니다.
+세 가지는 조심해야 합니다.
 
 - **Puck에서 섬유 응력에 따른 약화를 뺐습니다.** 섬유 방향 응력이 크면 섬유 사이 기지가 약해집니다. 이것을 넣지 않았으므로 |s11|이 X에
   가까운 곳에서 섬유 사이 파손의 여유는 **안전하지 않은 쪽**입니다.
+- **구속된 열팽창.** 지지가 데워지거나 식은 판을 붙잡으면 합력 N과 모멘트 M에 온도의 반력이 들어 있습니다. `recover_ply_stresses`는 합친 값만
+  보므로 여유 계수가 그 반력에도 곱해집니다. 이것은 **안전하지 않을 수** 있습니다. 0.1 MPa와 +60 K를 받는 검증의 고정 [0/90]s 판(32 × 32)에서 이 값은
+  5.12이지만, 압력은 4.69배까지만 커질 수 있습니다. 올바른 계수는 다음 절에 있습니다.
 - **Hashin의 섬유 인장**은 s11이 인장이 되는 순간 전단 항을 모두 가집니다. 그래서 횡방향 압축이 있어도 |s12|가 S에서 막히고, 지수가 s11 = 0에서
   뜁니다. 여유 계수는 그 자리에서 멈춥니다.
+
+### 열팽창이 구속될 때의 여유 계수
+
+하중과 온도를 따로 풀고, 온도가 만든 응력을 고정합니다.
+
+```python
+from galerkin.laminate_failure import PlyStresses, recover_ply_stresses
+
+by_loads = recover_ply_stresses(solve_laminated_plate(mesh, layers=layers, gauge_pressure=1e5, **supports), layers)
+by_heat = recover_ply_stresses(solve_laminated_plate(mesh, layers=layers, temperature_change=60.0, **supports), layers,
+                               temperature_change=60.0)
+stresses = PlyStresses(by_loads.stress + by_heat.stress, by_loads.stress, by_heat.stress, by_loads.position, layers)
+ply_failure(stresses, strength, criterion="maximum_stress").mechanical_reserve_factor
+```
+
+`solve_progressive_shell`의 첫 단계도 같은 계수를 줍니다. 지지가 팽창을 구속하지 않으면 한 번만 풀어도 됩니다.
 
 ## 층 강성 저감
 
