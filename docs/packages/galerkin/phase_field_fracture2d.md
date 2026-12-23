@@ -150,7 +150,13 @@ node (h_e the longest edge).
   with a through crack and free sides pressed by a displacement carries 0 (none), 0.21 (volumetric-deviatoric) and
   0.83 (spectral) of the intact plate's reaction; an independent 3D check of a block gave −0.94, −1.11 and −2.00 N
   against 2.10 N. A broken band left unloaded after a full break is not counted. Use `"spectral"` where a crack
-  closes.
+  closes. The two thresholds were chosen post hoc, after the shipped example (its first form, without
+  `CLOSURE_STRAIN`, warned there after the full break); on cases not seen then, with predictions written first (an
+  oblique crack pressed, a half-width crack pressed, a through crack pressed and sheared, and an oblique crack opened
+  as the control), the warning came where predicted in every case. Spectral is not exact under closure either: it
+  carries 0.81 to 0.89 of the intact reaction in those cases (its band keeps the compressive principal strains, not
+  the shear and the lateral coupling across it), and the warning stays silent for it because it keeps the contact
+  itself.
 - `PhaseFieldConvergenceError` when the displacement matrix is singular (with k = 0 a fully broken band carries no
   stiffness): the message names `residual_stiffness`, and the converged steps are kept.
 - TypeError: a mesh that is not a `galerkin.mesh.Mesh`, text quantities, JAX and PyTorch values.
