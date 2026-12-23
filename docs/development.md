@@ -614,6 +614,13 @@ does that work itself there: a new one that was alone in this solved its file's 
 command without a run id, `python tools/shards/refresh_from_runs.py`: a test that would do the shared work
 alone joins the list, any other is recorded and gets its time from the next refresh. No time is typed by hand.
 
+The parts stay even only while the times are right. From time to time, or when one part of a pull request runs much
+longer than the others, set them from the newest runs, five or more because the runners' processors differ:
+
+```bash
+python tools/shards/refresh_from_runs.py --times <run id> <run id> <run id> <run id> <run id>
+```
+
 A test below the limit can be kept off pull requests too, for instance one of several in a file that add up:
 give its time in `tests` and the reason in `listed_below_the_limit`. Rebuilding the list keeps these entries.
 
