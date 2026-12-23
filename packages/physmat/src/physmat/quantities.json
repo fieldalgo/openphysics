@@ -1295,6 +1295,28 @@
    "symbols": ["dt"],
    "description": {"en": "Time step.", "ko": "시간 간격."}
   },
+  "time_step_limit": {
+   "dimension": {"T": 1},
+   "unit": "s",
+   "menu": ["fs", "ps", "ns", "us", "ms", "s", "min", "h"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Upper bound of every time step an adaptive or fixed time integration takes (an input bound, not a result statistic).", "ko": "적응 또는 고정 시간 적분이 쓰는 모든 시간 간격의 상한(결과 통계가 아니라 입력 상한)."}
+  },
+  "breakpoint_times": {
+   "dimension": {"T": 1},
+   "unit": "s",
+   "menu": ["fs", "ps", "ns", "us", "ms", "s", "min", "h"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Times at which a time-dependent load changes abruptly; no time step crosses one.", "ko": "시간에 따른 하중이 갑자기 바뀌는 시각. 어떤 시간 간격도 이를 건너지 않는다."}
+  },
   "duration": {
    "dimension": {"T": 1},
    "unit": "s",

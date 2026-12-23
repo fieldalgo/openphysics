@@ -1445,6 +1445,9 @@ REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s", "1/min"),
                           # galerkin.species_transport (api inputs; concentration gains the bulk_ role)
                           "mass_transfer_coefficient": ("m/s", "cm/s", "mm/s"), "reaction_enthalpy": ("J/mol", "kJ/mol"),
                           "concentration_tolerance": ("mol/m^3", "mmol/cm^3"),
+                          # its time-step bound and the times no step crosses (api inputs; time menus)
+                          "time_step_limit": ("fs", "ps", "ns", "us", "ms", "s", "min", "h"),
+                          "breakpoint_times": ("fs", "ps", "ns", "us", "ms", "s", "min", "h"),
                           # simcase's species.transport2d: one rate-constant quantity per total order and place
                           "zeroth_order_rate_constant": ("mol/(m^3 s)", "mmol/(cm^3 s)"),
                           "second_order_rate_constant": ("m^3/(mol s)", "cm^3/(mol s)"),
@@ -2516,7 +2519,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # 721 and 916 until then.
     assert units.quantity("gate_work_function_from_midgap").places == ("document",)
     # galerkin.shell adds support_force and support_moment (results): 741 and 993 until then.
-    assert len(units._ENTRIES) == 743 and len(names) == 995
+    # galerkin.species_transport bounds its steps and takes the times no step crosses (time_step_limit,
+    # breakpoint_times; api): 743 and 995 until then.
+    assert units.quantity("time_step_limit").places == ("api",) == units.quantity("breakpoint_times").places
+    assert len(units._ENTRIES) == 745 and len(names) == 997
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
