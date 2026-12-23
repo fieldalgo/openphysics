@@ -201,24 +201,24 @@ class JohnsonChampouxAllard(_Porous):
 @dataclass(frozen=True, init=False)
 class MovingFrame:
     """A porous material whose frame moves, as Biot's equations have it: ``absorber``, the JohnsonChampouxAllard of its pores without a
-    frame_mass_density, and the frame in vacuum: frame_mass_density (kg/m^3, the bulk density of the dry frame), youngs_modulus
+    frame_mass_density, and the frame in vacuum: frame_mass_density (kg/m^3, the bulk density of the dry frame), frame_youngs_modulus
     (Pa), poisson_ratio (0 to 0.45) and mechanical_loss_factor (0 to 1).
 
     For ``solve_boundary_layer_acoustics`` with coordinate_system "cartesian". Both constants of the frame belong to one frequency:
     a foam measured at 5 Hz is stiffer at 1000 Hz."""
     absorber: JohnsonChampouxAllard
     frame_mass_density: float
-    youngs_modulus: float
+    frame_youngs_modulus: float
     poisson_ratio: float
     mechanical_loss_factor: float
 
-    def __init__(self, *, absorber, frame_mass_density, youngs_modulus, poisson_ratio, mechanical_loss_factor):
+    def __init__(self, *, absorber, frame_mass_density, frame_youngs_modulus, poisson_ratio, mechanical_loss_factor):
         if not isinstance(absorber, JohnsonChampouxAllard):
             raise ValueError("absorber must be a JohnsonChampouxAllard: the coupling of frame and air needs its porosity")
         if absorber.frame_mass_density is not None:
             raise ValueError("absorber has a frame_mass_density, which makes its frame limp: give the density to MovingFrame instead")
         object.__setattr__(self, "absorber", absorber)
-        for name, value in (("frame_mass_density", frame_mass_density), ("youngs_modulus", youngs_modulus)):
+        for name, value in (("frame_mass_density", frame_mass_density), ("frame_youngs_modulus", frame_youngs_modulus)):
             object.__setattr__(self, name, _positive(name, value))
         for name, value, most in (("poisson_ratio", poisson_ratio, LARGEST_POISSON_RATIO), ("mechanical_loss_factor", mechanical_loss_factor, 1.0)):
             refuse_text(name, value)
@@ -235,7 +235,7 @@ def _biot(material, density, mass_density):
     phi, nu = material.absorber.porosity, material.poisson_ratio
     rho22 = phi ** 2 * density
     rho12 = phi * mass_density - rho22
-    shear = material.youngs_modulus * (1 - 1j * material.mechanical_loss_factor) / (2 * (1 + nu))
+    shear = material.frame_youngs_modulus * (1 - 1j * material.mechanical_loss_factor) / (2 * (1 + nu))
     return material.frame_mass_density - rho12 - rho12 ** 2 / rho22, phi * rho12 / rho22 - (1 - phi), 2 * nu / (1 - 2 * nu) * shear, shear
 
 
@@ -267,13 +267,13 @@ def moving_frames(porous_regions, porous, frequency, mass_density, longest_edge,
         if k * step > limit * (1 + 1e-9):
             warnings.warn(f"the longest edge in porous region {name!r}, {step:.3g} m, is {k * step:.3g} times 1/|k| of the slowest wave in "
                           f"its moving frame, {1 / k:.3g} m (at most {limit:g}): use edges of at most {limit / k:.3g} m there. If that is far finer than "
-                          f"you expect, check youngs_modulus, {material.youngs_modulus:.4g} Pa: a foam has 10^4 to 10^6 Pa",
+                          f"you expect, check frame_youngs_modulus, {material.frame_youngs_modulus:.4g} Pa: a foam has 10^4 to 10^6 Pa",
                           PorousMaterialWarning, stacklevel=stacklevel)
         out.append((cells, r, g, lam, n))
     return out
 
 
-def frame_resonance_frequency(*, thickness, frame_mass_density, youngs_modulus, poisson_ratio):
+def frame_resonance_frequency(*, thickness, frame_mass_density, frame_youngs_modulus, poisson_ratio):
     """The first resonance (Hz) of the frame of a layer of ``thickness`` (m) that is bonded to a wall and free at its face:
     sqrt(P / frame_mass_density) / (4 thickness), P = E (1 - nu) / ((1 + nu) (1 - 2 nu)), in vacuum and without losses.
 
@@ -283,7 +283,7 @@ def frame_resonance_frequency(*, thickness, frame_mass_density, youngs_modulus, 
     refuse_text("poisson_ratio", nu)
     if isinstance(nu, (bool, np.bool_)) or not -1 < nu < 0.5:
         raise ValueError(f"poisson_ratio lies between -1 and 0.5, not {nu!r}")
-    stiff = _positive("youngs_modulus", youngs_modulus) * (1 - nu) / ((1 + nu) * (1 - 2 * nu))
+    stiff = _positive("frame_youngs_modulus", frame_youngs_modulus) * (1 - nu) / ((1 + nu) * (1 - 2 * nu))
     return float(np.sqrt(stiff / _positive("frame_mass_density", frame_mass_density)) / (4 * _positive("thickness", thickness)))
 
 

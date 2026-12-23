@@ -844,7 +844,7 @@ def _johnson_champoux_allard():
 
 def _frame_resonance():
     from galerkin.porous_acoustics import frame_resonance_frequency
-    return frame_resonance_frequency, dict(thickness=0.02, frame_mass_density=46.0, youngs_modulus=214e3, poisson_ratio=0.3)
+    return frame_resonance_frequency, dict(thickness=0.02, frame_mass_density=46.0, frame_youngs_modulus=214e3, poisson_ratio=0.3)
 
 
 def _delany_bazley_miki():
