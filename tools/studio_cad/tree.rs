@@ -1,0 +1,250 @@
+//! The listing's `tree` (cad_document_v16.md section 4.2.1): the products of a STEP assembly and every occurrence of
+//! one, with the placement the file composes from the root to it, in version 13's form.
+
+use serde_json::{Value, json};
+use solidcraft_kernel as kernel;
+
+/// A column-major 4×4 transform (columns 0 to 2 the images of x, y and z, column 3 the translation), millimetres.
+type M4 = [[f64; 4]; 4];
+
+const IDENTITY: M4 = [[1., 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1., 0.], [0., 0., 0., 1.]];
+
+/// How close an entry of the rotation must be to 0 or ±1 for the rotation to be written exactly (a quarter turn, or
+/// the identity, which is then omitted).
+const EXACT: f64 = 1e-12;
+
+/// `a · b`: the transform that applies `b`, then `a` (a parent's placement, then its child's within it).
+fn compose(a: &M4, b: &M4) -> M4 {
+    let mut out = [[0.0; 4]; 4];
+    for (col, out_col) in out.iter_mut().enumerate() {
+        for (row, cell) in out_col.iter_mut().enumerate() {
+            *cell = (0..4).map(|k| a[k][row] * b[col][k]).sum();
+        }
+    }
+    out
+}
+
+/// A number to 1e-12, as the listing gives `determinant` and `scale`.
+fn to_12(x: f64) -> f64 {
+    (x * 1e12).round() / 1e12
+}
+
+fn determinant(m: &M4) -> f64 {
+    let c = |i: usize, j: usize| m[j][i];
+    c(0, 0) * (c(1, 1) * c(2, 2) - c(1, 2) * c(2, 1)) - c(0, 1) * (c(1, 0) * c(2, 2) - c(1, 2) * c(2, 0))
+        + c(0, 2) * (c(1, 0) * c(2, 1) - c(1, 1) * c(2, 0))
+}
+
+fn norm(v: [f64; 3]) -> f64 {
+    (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
+}
+
+/// The rotation of `m` as version 13 writes it, `{"axis", "angle"}` (a unit axis, the angle in degrees in
+/// (0, 180]), or `None` for the identity. A rotation whose entries are all within [`EXACT`] of 0 or ±1 is taken as
+/// exact: the identity is omitted and a quarter or half turn about x, y or z has an axis of 0 and ±1 and the angle 90
+/// or 180. Otherwise the angle is atan2(s, c), with c = (trace − 1) / 2 and s half the length of the axial vector of
+/// R − Rᵀ, which is well conditioned everywhere, and the axis is that vector made unit. Near half a turn, where it
+/// vanishes, the axis is the longest column of (R + Rᵀ) / 2 − c I, which is (1 − c) a aᵀ, turned toward that vector.
+/// At exactly half a turn the axis's largest entry is positive (an axis and its opposite are then the same rotation).
+fn rotation(m: &M4) -> Option<Value> {
+    let mut r = [[0.0; 3]; 3]; // r[col][row]
+    for (col, out) in r.iter_mut().enumerate() {
+        out.copy_from_slice(&m[col][..3]);
+    }
+    let exact = r.iter().flatten().all(|&x| x.abs() <= EXACT || (x.abs() - 1.).abs() <= EXACT);
+    if exact {
+        for x in r.iter_mut().flatten() {
+            *x = if x.abs() <= EXACT { 0. } else { x.signum() };
+        }
+        if (0..3).all(|i| (0..3).all(|j| r[i][j] == if i == j { 1. } else { 0. })) {
+            return None;
+        }
+    } else if (0..3).all(|i| (0..3).all(|j| (r[i][j] - if i == j { 1. } else { 0. }).abs() <= EXACT)) {
+        return None;
+    }
+    let vee = [r[1][2] - r[2][1], r[2][0] - r[0][2], r[0][1] - r[1][0]];
+    let s = norm(vee) / 2.;
+    let c = (r[0][0] + r[1][1] + r[2][2] - 1.) / 2.;
+    let mut axis = if c > 0. || s >= 1e-6 {
+        let n = norm(vee);
+        [vee[0] / n, vee[1] / n, vee[2] / n]
+    } else {
+        // near half a turn: the symmetric part less c I is (1 − c) a aᵀ, its longest column a multiple of the axis
+        let sym = |i: usize, j: usize| (r[i][j] + r[j][i]) / 2. - if i == j { c } else { 0. };
+        let cols: Vec<[f64; 3]> = (0..3).map(|k| [sym(k, 0), sym(k, 1), sym(k, 2)]).collect();
+        let longest = cols.iter().copied().max_by(|a, b| norm(*a).total_cmp(&norm(*b))).expect("three columns");
+        let n = norm(longest);
+        let mut a = [longest[0] / n, longest[1] / n, longest[2] / n];
+        let toward = a[0] * vee[0] + a[1] * vee[1] + a[2] * vee[2];
+        if toward < 0. || (toward == 0. && {
+            let k = (0..3).max_by(|&i, &j| a[i].abs().total_cmp(&a[j].abs()).then(j.cmp(&i))).expect("three entries");
+            a[k] < 0.
+        }) {
+            a = [-a[0], -a[1], -a[2]];
+        }
+        a
+    };
+    let mut angle = s.atan2(c).to_degrees();
+    if exact {
+        // an axis along x, y or z and a quarter or half turn, written exactly
+        if let Some(k) = (0..3).find(|&k| (axis[k].abs() - 1.).abs() <= 1e-9) {
+            for (i, x) in axis.iter_mut().enumerate() {
+                *x = if i == k { x.signum() } else { 0. };
+            }
+            for whole in [90., 180.] {
+                if (angle - whole).abs() <= 1e-9 {
+                    angle = whole;
+                }
+            }
+            if angle == 180. {
+                axis[k] = 1.;
+            }
+        }
+    }
+    Some(json!({"axis": axis, "angle": angle}))
+}
+
+/// The placement `m` composes, as version 13's `{"translation", "rotation"}` in mm: `translation` omitted when its
+/// three numbers are 0, `rotation` omitted for the identity; `{}` for the identity.
+fn placement(m: &M4) -> Value {
+    let mut out = serde_json::Map::new();
+    let t = [m[3][0], m[3][1], m[3][2]];
+    if t.iter().any(|&x| x != 0.) {
+        out.insert("translation".into(), json!(t));
+    }
+    if let Some(r) = rotation(m) {
+        out.insert("rotation".into(), r);
+    }
+    Value::Object(out)
+}
+
+/// The listing's `tree` of `imp` (read from `text`): `null` for a file without `NEXT_ASSEMBLY_USAGE_OCCURRENCE`, else
+/// `{"products", "occurrences"}`. A node of the product tree that holds solids is an occurrence, with the path of
+/// child positions `solids` gives it (`step::placements`) and the placement composed from the root to it; nodes that
+/// hold none are kept only through the placements they compose. A node's product is its own solids' items, in reader
+/// order: two nodes are one product when their items are the same. A solid outside every product is in no occurrence.
+pub fn tree(imp: &kernel::StepImport, text: &str) -> Value {
+    if !text.contains("NEXT_ASSEMBLY_USAGE_OCCURRENCE") {
+        return Value::Null;
+    }
+    struct Walk<'a> {
+        imp: &'a kernel::StepImport,
+        products: Vec<(String, Vec<u64>)>,
+        occurrences: Vec<Value>,
+    }
+    fn walk(w: &mut Walk, nodes: &[kernel::StepNode], parent: &M4, path: &mut Vec<usize>) {
+        for (i, node) in nodes.iter().enumerate() {
+            path.push(i);
+            let placed = compose(parent, &node.transform);
+            // the node's own solids that the reader placed in a product (a solid outside every product has no path)
+            let own: Vec<usize> = node.bodies.iter().copied().filter(|&b| w.imp.bodies.get(b).is_some_and(|x| !x.path.is_empty())).collect();
+            if !own.is_empty() {
+                let items: Vec<u64> = if node.items.len() == node.bodies.len() {
+                    node.bodies.iter().zip(&node.items).filter(|(b, _)| own.contains(b)).map(|(_, &item)| item).collect()
+                } else {
+                    own.iter().map(|&b| w.imp.bodies[b].source_item).collect()
+                };
+                let product = match w.products.iter().position(|(_, it)| *it == items) {
+                    Some(k) => k,
+                    None => {
+                        w.products.push((node.name.clone(), items));
+                        w.products.len() - 1
+                    }
+                };
+                let name = w.imp.bodies[own[0]].instance.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| node.name.clone());
+                let det = determinant(&placed);
+                let scale: Vec<f64> = (0..3).map(|k| to_12(norm([placed[k][0], placed[k][1], placed[k][2]]))).collect();
+                w.occurrences.push(json!({
+                    "occurrence": path.clone(),
+                    "product": product,
+                    "root": path.len() == 1,
+                    "name": name,
+                    "placement": placement(&placed),
+                    "determinant": to_12(det),
+                    "scale": scale,
+                }));
+            }
+            walk(w, &node.children, &placed, path);
+            path.pop();
+        }
+    }
+    let mut w = Walk { imp, products: Vec::new(), occurrences: Vec::new() };
+    walk(&mut w, &imp.tree, &IDENTITY, &mut Vec::new());
+    let products: Vec<Value> = w.products.iter().map(|(name, items)| json!({"name": name, "items": items})).collect();
+    json!({"products": products, "occurrences": w.occurrences})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A rotation by `deg` about the unit axis `a` (Rodrigues, as version 13 builds it), then `t`.
+    fn rodrigues(a: [f64; 3], deg: f64, t: [f64; 3]) -> M4 {
+        let (s, c) = deg.to_radians().sin_cos();
+        let k = 1. - c;
+        let [x, y, z] = a;
+        [
+            [k * x * x + c, k * x * y + s * z, k * x * z - s * y, 0.],
+            [k * x * y - s * z, k * y * y + c, k * y * z + s * x, 0.],
+            [k * x * z + s * y, k * y * z - s * x, k * z * z + c, 0.],
+            [t[0], t[1], t[2], 1.],
+        ]
+    }
+
+    fn read(p: &Value) -> ([f64; 3], f64) {
+        let r = &p["rotation"];
+        let a: Vec<f64> = r["axis"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+        ([a[0], a[1], a[2]], r["angle"].as_f64().unwrap())
+    }
+
+    #[test]
+    fn the_identity_is_an_empty_placement_and_a_translation_alone_has_no_rotation() {
+        assert_eq!(placement(&IDENTITY), json!({}));
+        let mut m = IDENTITY;
+        m[3] = [10., 0., -2.5, 1.];
+        assert_eq!(placement(&m), json!({"translation": [10., 0., -2.5]}));
+    }
+
+    #[test]
+    fn quarter_and_half_turns_about_an_axis_are_written_exactly() {
+        // a quarter turn about z as a file writes it, its cosine a rounding away from 0
+        let m = [[6.123233995736766e-17, 1., 0., 0.], [-1., 6.123233995736766e-17, 0., 0.], [0., 0., 1., 0.], [0., 0., 0., 1.]];
+        assert_eq!(placement(&m), json!({"rotation": {"axis": [0., 0., 1.], "angle": 90.}}));
+        // the other way round about x
+        let m = [[1., 0., 0., 0.], [0., 0., -1., 0.], [0., 1., 0., 0.], [0., 0., 0., 1.]];
+        assert_eq!(placement(&m), json!({"rotation": {"axis": [-1., 0., 0.], "angle": 90.}}));
+        // half a turn about y: the axis positive
+        let m = [[-1., 0., 0., 0.], [0., 1., 0., 0.], [0., 0., -1., 0.], [0., 0., 0., 1.]];
+        assert_eq!(placement(&m), json!({"rotation": {"axis": [0., 1., 0.], "angle": 180.}}));
+    }
+
+    #[test]
+    fn any_rotation_reads_back_as_itself_also_near_half_a_turn() {
+        let axes = [[0.6, 0.0, 0.8], [0.0, -0.6, 0.8], [1. / 3f64.sqrt(), -1. / 3f64.sqrt(), 1. / 3f64.sqrt()]];
+        for a in axes {
+            for deg in [0.001, 1., 37., 90., 179.9, 179.999999, 180. - 1e-9] {
+                let m = rodrigues(a, deg, [1., 2., 3.]);
+                let (axis, angle) = read(&placement(&m));
+                let back = rodrigues(axis, angle, [1., 2., 3.]);
+                let worst = (0..3).flat_map(|i| (0..3).map(move |j| (i, j))).map(|(i, j)| (back[i][j] - m[i][j]).abs()).fold(0., f64::max);
+                assert!(worst < 1e-9, "axis {a:?} angle {deg}: read back as {axis:?} {angle}, off by {worst}");
+                assert!(angle > 0. && angle <= 180.);
+            }
+        }
+        // exactly half a turn about a slanted axis: the largest entry positive, whichever sign it came with
+        let m = rodrigues([0., -0.6, 0.8], 180., [0., 0., 0.]);
+        let (axis, angle) = read(&placement(&m));
+        assert!((angle - 180.).abs() < 1e-9 && axis[2] > 0. && (axis[1] + 0.6).abs() < 1e-9, "{axis:?} {angle}");
+    }
+
+    #[test]
+    fn a_parent_placement_applies_after_the_child_s() {
+        // a child shifted 10 along x inside a parent turned a quarter about z: the child ends at y = 10
+        let parent = [[0., 1., 0., 0.], [-1., 0., 0., 0.], [0., 0., 1., 0.], [0., 0., 0., 1.]];
+        let mut child = IDENTITY;
+        child[3] = [10., 0., 0., 1.];
+        let placed = compose(&parent, &child);
+        assert_eq!(placement(&placed), json!({"translation": [0., 10., 0.], "rotation": {"axis": [0., 0., 1.], "angle": 90.}}));
+        assert_eq!(determinant(&placed), 1.);
+    }
+}
