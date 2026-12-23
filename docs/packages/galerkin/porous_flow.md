@@ -68,6 +68,9 @@ over the run. Backward Euler uses `a = (1, −1, 0)` and BDF2 uses `(3/2, −2, 
 - So is a separate part of the mesh whose pressure level nothing sets, before the solve and with its region and place: a part without a
   prescribed pressure in a steady solve, or without both a prescribed pressure and a region of `S > 0` in a transient one. Parts that share a
   node share its pressure and count as one.
+- So is a time step in which storage, the only thing that carries the pressure level of a closed part, is lost in rounding: `S h²` far below
+  `dt k/mu`. The rows of the part add up to its stored fluid, so their residual gives the error of the level; above 1e-6 of the pressure the step is
+  refused, with the part and the time step. Before, a closed block at 5 Pa read 728 Pa after a step of 1e7 s.
 
 ## Numerics
 
