@@ -6,6 +6,8 @@
 // two-electrode study as derived text, and the panel that shows them with a slider over the saved times
 // and graphs over time. A `joule` record's values are {electric, heat}.
 import {keptMapViewer,dropMapViewer} from './workspace-cad-map-viewers.mjs';
+import {colourBar,resultHead} from './workspace-cad-result-view.mjs';
+import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
 import {cadText} from './workspace-cad-ko.mjs';
 import {lineGraph} from './workspace-model3d-time.mjs';
 import {timeText} from './workspace-cad-studies.mjs';
@@ -121,7 +123,7 @@ export function mapSurface(record,key){
  * Mount the results of one study record in `host`. state keeps the grid index shown (per record run
  * ID). word(en, ko) gives the page's language.
  */
-export function mountStudyResults(host,record,state,{word}){
+export function mountStudyResults(host,record,state,{word,render=()=>{},title='',stale=null}){
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
  const table=(caption,head,rows)=>{const t=el('table',{},el('caption',{},caption));t.append(el('tr',{},...head.map(h=>el('th',{},h))));
   for(const r of rows)t.append(el('tr',{},...r.map(c=>el('td',{translate:false},c))));return t;};
@@ -170,14 +172,16 @@ export function mountStudyResults(host,record,state,{word}){
   }
  }
  // the maps the record keeps, shown in the temperature viewer (loaded when first asked for)
+ // stage 8 (item 9): a map chosen here is drawn in the centre Graphics view, under the header of a result shown
+ // there; only the run that holds that view keeps its choice
  const maps=recordMaps(record);
  if(maps.length){
   const key=record.run??'run';state.map??={};
+  if(!ownsCentre('study',key))state.map[key]='';
   const choose=el('select',{id:`cad-study-map-${key}`,'aria-label':word('Map','지도')});
   choose.add(new Option(word('No map','지도 없음'),''));
   for(const m of maps)choose.add(new Option(word(m.en,m.ko),m.key));
   choose.value=state.map[key]??'';
-  const legend=el('p',{className:'cad-study-map-legend'}),view=el('div',{className:'cad-study-map'});
   // the run's map viewer is kept in state across renders (workspace-cad-map-viewers.mjs)
   state.viewers??={};
   // stage 8: the bodies drawn, as on a steady heat map: some bodies show their own boundary from the kept field
@@ -185,27 +189,42 @@ export function mountStudyResults(host,record,state,{word}){
   const hidden=state.hidden[key];
   const choice=bodyChoice(record,hidden,{word,onChange:()=>show(choose.value)});
   const show=async k=>{
-   state.map[key]=k;legend.textContent='';
+   const host=document.getElementById('canvas');
+   if(!host||!k||!ownsCentre('study',key))return;
+   const legend=el('p',{className:'cad-study-map-legend'}),view=el('div',{className:'cad-study-map'});
+   const name=maps.find(m=>m.key===k),mapName=name?word(name.en,name.ko):k;
+   const head=resultHead({stale,title:`${title} · ${mapName}`,word,pick:t=>word(t.en,t.ko),
+    onModel:()=>{state.map[key]='';releaseCentre('study',key);render();}});
    const {shown,partial}=shownBodies(record,hidden);
-   const sub=partial&&k&&shown.length?bodyFieldSurface(record,shown):null;
+   const sub=partial&&shown.length?bodyFieldSurface(record,shown):null;
    // a potential on insulating bodies only has no finite value to draw
    const usable=sub&&!(k==='potential'&&!Number.isFinite(sub.potential_min?.value));
-   const surface=!k||(partial&&!usable)?null:mapSurface(partial?{...record,surface:sub}:record,k);
-   if(!surface){view.replaceChildren();dropMapViewer(state.viewers,key);
-    if(k&&partial)cadText(legend,shown.length?{en:'The bodies shown carry no potential: they do not conduct.',ko:'보이는 바디는 전류가 흐르지 않아 전위가 없습니다.'}:NO_BODY_TEXT);return;}
+   const surface=partial&&!usable?null:mapSurface(partial?{...record,surface:sub}:record,k);
+   if(!surface){dropMapViewer(state.viewers,key);
+    if(partial)cadText(legend,shown.length?{en:'The bodies shown carry no potential: they do not conduct.',ko:'보이는 바디는 전류가 흐르지 않아 전위가 없습니다.'}:NO_BODY_TEXT);
+    host.replaceChildren(head,legend,...choice?[choice]:[]);return;}
    const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
    const {canvas,viewer}=await keptMapViewer(state.viewers,key,()=>{
     const canvas=document.createElement('canvas');canvas.tabIndex=0;canvas.className='cad-study-map-canvas';
     return {canvas,viewer:new TemperatureView3D(canvas,{})};});
+   if(!ownsCentre('study',key)||state.map[key]!==k)return;      // another result took the view while loading
    canvas.setAttribute('aria-label',word('Saved field of the run','실행에 저장된 장'));
-   if(canvas.parentElement!==view)view.replaceChildren(canvas);viewer.load(surface);
+   view.replaceChildren(canvas);
    const lo=surface.temperature_min,hi=surface.temperature_max;
    const whole=partial?mapSurface(record,k):null;
    const tail=whole?partialScaleText(shown,`${g(whole.temperature_min.value)}–${g(whole.temperature_max.value)} ${whole.temperature_max.unit}`):{en:'',ko:''};
    cadText(legend,{en:`Blue ${g(lo.value)} ${lo.unit} — Red ${g(hi.value)} ${hi.unit}${tail.en}`,ko:`파랑 ${g(lo.value)} ${lo.unit} — 빨강 ${g(hi.value)} ${hi.unit}${tail.ko}`});
+   host.replaceChildren(head,colourBar({lo:lo.value,hi:hi.value,unit:hi.unit,title:mapName,word}),legend,...choice?[choice]:[],view);
+   viewer.load(surface);
   };
-  choose.onchange=()=>show(choose.value);
-  box.append(el('p',{},el('label',{},word('Map ','지도 '),choose)),...choice?[choice]:[],legend,view);
+  choose.onchange=()=>{
+   const k=choose.value;state.map[key]=k;
+   if(k)claimCentre({kind:'study',key,map:k});else{releaseCentre('study',key);dropMapViewer(state.viewers,key);}
+   render();
+  };
+  if(!choose.value)dropMapViewer(state.viewers,key);
+  box.append(el('p',{},el('label',{},word('Map ','지도 '),choose),' ',
+   el('span',{className:'cad-study-map-where'},word('(drawn in the Graphics view)','(그래픽 보기에 그림)'))));
   if(choose.value)show(choose.value);
  }
  host.append(box);
