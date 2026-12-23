@@ -221,6 +221,31 @@ def test_e3_u1_a_plate_balances_and_takes_any_units():
     assert np.abs(small.size_ratio / r.size_ratio - 1).max() <= 1e-9
 
 
+def test_a_broken_strip_stops_with_its_reason():
+    """One cell pulled apart: the path ends at its last tooth and says why."""
+    mesh = flat(1, 1, 2e-4, 2e-4)
+    pull = {"top": (lambda p: np.tile([0.0, 1e-6, 0.0], (len(p), 1)), np.zeros_like)}
+    kw = dict(prescribed=pull, held={"bottom": "clamped", "all": ("uz", "rx", "ry")}, end_load_ratio=0.0)
+    r = solve(mesh, [ply(0.0, poisson_ratio=0.0)], **kw)
+    assert r.end == "collapse" and r.end_reason.startswith("the stiffness fell to ") and balance(r) <= 1e-6
+    assert "step_limit = 2 was reached" in solve(mesh, [ply(0.0, poisson_ratio=0.0)], step_limit=2, **kw).end_reason
+
+
+def test_a_step_that_breaks_the_energy_balance_is_dropped(monkeypatch):
+    whole, update, calls = plate(), DamagedFacets.update, []
+
+    def wrong(self, *args):
+        released, dissipated = update(self, *args)
+        calls.append(1)
+        return (released if len(calls) < 5 else lambda level: 1.01 * released(level)), dissipated
+
+    monkeypatch.setattr(DamagedFacets, "update", wrong)
+    r = plate()
+    assert r.end == "energy_balance" and r.ultimate_load_factor is None and balance(r) <= 1e-6
+    assert "that step was dropped" in r.end_reason and 5 <= len(r.load_factor) < len(whole.load_factor)
+    assert np.array_equal(r.load_factor, whole.load_factor[:len(r.load_factor)])
+
+
 def test_a_large_facet_is_refused_or_lowered():
     kw = dict(prescribed={"top": (lambda p: np.tile([0.0, 1e-5, 0.0], (len(p), 1)), np.zeros_like)},
               held={"bottom": "clamped"}, step_limit=1)
