@@ -38,6 +38,8 @@ import sys
 from functools import lru_cache
 from importlib import resources
 
+from . import fatigue_life
+
 TABLE_FILE = "slot_table.json"
 TABLE_FORMAT = "simcase-slot-table/1"
 
@@ -103,6 +105,8 @@ MATERIAL_PROPERTIES = {
     "specific_heat_capacity": LENGTH, "shear_modulus": LENGTH,
     "permeability": ("QS", "AV", "TA"), "storage_coefficient": LENGTH, "biot_coefficient": ("BD", "AV"),
     "fluid_mass_density": LENGTH,
+    "fatigue_strength_coefficient": LENGTH, "fatigue_strength_exponent": ("BD", "AV"),
+    "ultimate_tensile_strength": LENGTH,
 }
 
 #: material properties only some physics types read (``read_types``); for any other type they are refused as
@@ -142,6 +146,13 @@ MATERIAL_READERS["shear_modulus"] = {
     "read_types": FRAME_TYPES,
     "unread_message": "shear_modulus is read by the frame types (mechanics.frame3d, .frame_modes3d, "
                       ".frame_buckling3d) only; give the property the physics reads"}
+#: the S-N constants of ``results.fatigue`` (``simcase.fatigue_life``)
+FATIGUE_TYPES = list(fatigue_life.TYPES)
+MATERIAL_READERS.update({
+    name: {"read_types": FATIGUE_TYPES,
+           "unread_message": f"{name} is a fatigue constant read by results.fatigue of {' and '.join(FATIGUE_TYPES)} "
+                             "only; give the property the physics reads"}
+    for name in fatigue_life.MATERIAL_KEYS})
 #: the physics types that read a material's ``bh_model`` and ``remanent_flux_density``
 MAGNETIC_MATERIAL_TYPES = ["em.magnetostatics3d"]
 MATERIAL_READERS["remanent_flux_density"] = {
@@ -329,6 +340,10 @@ def _materials() -> list[dict]:
             for name, forms in MATERIAL_PROPERTIES.items()]
     out += [_refused(f"{m}.{name}", "E-CONTRACT", f"{name} is a registry property that this release does not read; "
                                                   "give the property the physics reads") for name in NOT_READ_PROPERTIES]
+    out += [_refused(f"{m}.{name}", "E-CONTRACT", f"{name} is a Coffin-Manson constant, which needs a plastic strain "
+                                                  "history; results.fatigue reads the Basquin constants "
+                                                  "fatigue_strength_coefficient and fatigue_strength_exponent")
+            for name in ("fatigue_ductility_coefficient", "fatigue_ductility_exponent")]
     out += [_leaf(f"{n}.model", "enum", values=["sellmeier"], required=True,
                   refused_values={"rii_formula": "the rii_formula model is not read in this release; write the "
                                                  "Sellmeier model"}),
@@ -456,6 +471,7 @@ def shared_slots() -> list[dict]:
            _q("study.time", "time", ("TA",)),
            _leaf("results.save_fields", "bool"), _leaf("results.plots", "bool")]
     out += _derived()
+    out += fatigue_life.slots()
     out += (_geometry_flat("rect") + _geometry_flat("regions") + _geometry_v1() + _geometry_machine() + _geometry_frame()
            + _materials()
             + _mesh())

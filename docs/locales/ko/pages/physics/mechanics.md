@@ -45,6 +45,8 @@
   유체 영역으로 된 `3d` 구성 요소 하나, 경계별 압력·법선 속도·임피던스, 주어진 주파수의 구동 응답 또는 공동 모드
 - [지지된 3D 구성 요소의 과도 응답(`mechanics.transient3d`)](../packages/simcase/mechanics_transient3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν·밀도, fixed·roller 지지, 정지에서의 계단 하중, Rayleigh 감쇠
+- [문서의 응력 이력에서 구하는 피로 수명(`results.fatigue`)](../packages/simcase/fatigue_life.md):
+  3D 과도 문서가 저장한 열 사이클이나 진동에 대한 rainflow 계수와 Miner 합
 - [지지된 3D 구성 요소의 정적 압전(`piezoelectric.static3d`)](../packages/simcase/piezoelectric_static3d.md):
   `3d` 구성 요소 하나, 재료별 전체 압전 텐서, fixed·roller 지지, 전압 전극과 부유 전극
 - [압전 3D 구성 요소의 공진·반공진(`piezoelectric.modes3d`)](../packages/simcase/piezoelectric_modes3d.md):
