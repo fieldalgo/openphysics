@@ -41,6 +41,7 @@ coefficients of 0.225, 0.775, 0.993, 0.822 and 0.467. The silencer's transmissio
 | `open_area_ratio`, or `hole_spacing` with `hole_pattern` | one of the two. The spacing b is from centre to centre; the open share is πd²/(4b²) for `square` and πd²/(2√3 b²) for `triangular`, 15 % more. The pattern has no default |
 | `hole_ends` | required: `computed_sharp_edges`, or `given_factors` with `end_resistance_factor` and, if known, `end_mass_factor`: the friction and the mass at the ends of a hole ([what they are](../galerkin/perforated_plates.md#friction-at-the-hole-ends)) |
 | `porous_contact` | `true` or `false`; required for a plate on a region of `porous_regions`, refused elsewhere |
+| `frame_contact` | `bonded` or `gap`; required in its place where the [frame](acoustics_porous_regions.md#a-frame-that-moves) of that region moves |
 
 - `computed_sharp_edges` is for clean, sharp edges; no measurement was compared. For rounded, burred or painted edges give factors measured on such a plate.
 - **`porous_contact`** decides much: an absorber that touches the plate can multiply its resistance ([by how much](../galerkin/perforated_plates.md#an-absorber-beside-the-plate)). `false` stands for a gap of about a hole diameter or more that the drawing

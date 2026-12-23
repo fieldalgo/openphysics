@@ -40,6 +40,7 @@
 | `open_area_ratio` 또는 `hole_spacing`과 `hole_pattern` | 둘 중 하나. 간격 b는 구멍 중심 사이의 거리입니다. 개구율은 `square`에서 πd²/(4b²), `triangular`에서 πd²/(2√3 b²)로 15 % 더 큽니다. 배열에는 기본값이 없습니다 |
 | `hole_ends` | 필수: `computed_sharp_edges`, 또는 `given_factors`와 `end_resistance_factor`, 알면 `end_mass_factor`. 구멍 끝의 마찰과 질량입니다([설명](../galerkin/perforated_plates.md#구멍-끝의-마찰)) |
 | `porous_contact` | `true` 또는 `false`. `porous_regions`의 영역에 놓은 판에는 필수이고, 다른 곳에서는 거부합니다 |
+| `frame_contact` | `bonded` 또는 `gap`. 그 영역의 [골격이 움직이면](acoustics_porous_regions.md#움직이는-골격) 대신 필요합니다 |
 
 - `computed_sharp_edges`는 깨끗하고 날카로운 모서리용이며 측정과 비교하지 않았습니다. 둥글거나 거스러미가 있거나 칠한 모서리에는 그런 판에서 잰 값을 주십시오.
 - **`porous_contact`**의 영향은 큽니다. 맞닿은 흡음재는 판의 저항을 몇 배로 만들 수 있습니다([크기](../galerkin/perforated_plates.md#판-옆의-흡음재)). `false`는 그림에 없는, 구멍 지름쯤 또는 그보다 넓은 틈이 있다는 뜻입니다.

@@ -245,6 +245,50 @@ def frame_wavenumber(material, frequency, mass_density, speed_of_sound):
     return _slowest(*_biot(material, rho, mass_density), rho, bulk, (2 * np.pi * frequency) ** 2)
 
 
+#: how a layer of ``interior_impedances`` meets a moving frame: glued to it and at rest; at rest with a gap between them; glued to it and carried
+CONTACTS = ("bonded", "gap", "carried")
+
+
+def frame_contacts(given, layers, sheets, on_frame, moving):
+    """``frame_contact`` {tag: one of ``CONTACTS``} checked against the solve: the tags in it. ``layers`` {tag: PerforatedPlate or number} of
+    interior_impedances, ``sheets`` the tags of surface_mass_density, ``on_frame(tag)`` how many of its sides lie on a moving frame, -1
+    where that changes along it. For the solvers; not in ``__all__``."""
+    if given is not None and not isinstance(given, Mapping):
+        raise ValueError("frame_contact must map tags of interior_impedances to " + ", ".join(map(repr, CONTACTS)))
+    given = dict(given or {})
+    if given and not moving:
+        raise ValueError("frame_contact belongs to a MovingFrame in porous_regions, and there is none")
+    for tag, how in given.items():
+        if how not in CONTACTS:
+            raise ValueError(f"frame_contact[{tag!r}] must be one of {', '.join(map(repr, CONTACTS))}, not {how!r}")
+        if tag not in layers:
+            raise ValueError(f"frame_contact: {tag!r} is no tag of interior_impedances")
+    for tag, layer in layers.items():
+        touched, how, where = on_frame(tag), given.get(tag), f"interior_impedances[{tag!r}]"
+        plate = hasattr(layer, "porous_contact")
+        if how is None:
+            if touched:
+                raise ValueError(f"{where}: {tag!r} lies on a region with a MovingFrame, so frame_contact has to say how it meets the frame: "
+                                 "'bonded' (at rest, the frame is glued to it), 'gap' (at rest, the frame is free behind a narrow gap) or 'carried' (a cloth "
+                                 "that is glued to the frame and moves with it). An airtight sheet goes into surface_mass_density alone")
+            continue
+        if touched != 1:
+            raise ValueError(f"frame_contact: {tag!r} must lie on one region with a MovingFrame, with none on its other side")
+        if how == "carried":
+            if plate:
+                raise ValueError(f"{where}: a perforated plate that moves with the frame is not modelled; it is at rest, 'bonded' or 'gap'")
+            if complex(layer).imag != 0:
+                raise ValueError(f"{where}: a cloth that the frame carries has a real flow resistance; its mass goes into surface_mass_density")
+        elif plate and layer.porous_contact is not (how == "bonded"):
+            raise ValueError(f"{where}: frame_contact {how!r} needs PerforatedPlate(porous_contact={how == 'bonded'}): the holes end " + (
+                "in the pores of the absorber" if how == "bonded" else "in the gas of the gap"))
+    for tag in sheets:
+        if tag in layers and given.get(tag) != "carried":
+            raise ValueError(f"{tag!r} is in interior_impedances and in surface_mass_density: with frame_contact 'carried' that is a cloth with a "
+                             "flow resistance and a mass, glued to the frame")
+    return given
+
+
 def _slowest(r, g, lam, n, rho, bulk, w2):
     stiff = lam + 2 * n
     squares = np.append(np.roots([stiff / (w2 * rho), -(stiff / bulk + r / rho + g * g), w2 * r / bulk]), w2 * r / n)

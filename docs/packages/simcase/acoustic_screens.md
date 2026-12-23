@@ -24,6 +24,7 @@
 | `specific_acoustic_impedance` (Pa s/m) | the flow resistance R: pressure difference over the velocity of a steady flow through the cloth |
 | `surface_mass_density` (kg/m², g/m²) | the mass per area m of a limp screen, which the sound moves |
 | `between` | 3D only and required: the two regions whose common faces are the screen ([as for plates](acoustics_perforated_plates.md#three-dimensions)) |
+| `frame_contact` | `bonded`, required for a cloth on an absorber whose [frame moves](acoustics_porous_regions.md#a-frame-that-moves) and refused elsewhere: the frame carries it, so it needs an R, and the impedance is R alone |
 | `accept` | {code: reason} for `W-PERFORATED-PLATE-RIM` |
 
 - At least one of the first two. **R alone is a screen that is held still, m alone an airtight limp film, both a limp cloth.**

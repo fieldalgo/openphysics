@@ -220,10 +220,10 @@ def duct():
     (dict(bonded_walls="top"), "sequence of boundary tags"),
     (dict(prescribed_acoustic_pressure={"top": 1.0}), "'top' has a pressure or an impedance"),
     (dict(surface_mass_density={"face": 0.0}), "must be positive"),
-    (dict(surface_mass_density={"face": 0.5}, interior_impedances={"face": 100.0}), "is in interior_impedances and in surface_mass_density"),
-    (dict(interior_impedances={"face": 100.0}), "goes into surface_mass_density"),
+    (dict(surface_mass_density={"face": 0.5}, interior_impedances={"face": 100.0}), "frame_contact has to say how it meets the frame"),
+    (dict(interior_impedances={"face": 100.0}), "goes into surface_mass_density alone"),
     (dict(interior_impedances={"face": PerforatedPlate(hole_diameter=1e-3, plate_thickness=1e-3, open_area_ratio=0.05, end_resistance_factor=4.0, dynamic_viscosity=AIR.eta,
-                                                       porous_contact=True)}), "perforated plate on a moving frame is not modelled"),
+                                                       porous_contact=True)}), "frame_contact has to say how it meets the frame"),
     (dict(outward_normal_velocity={"bottom": -1.0, "top": 1.0}, bonded_walls=("top", "left:foam"), sliding_walls=("right:foam",)), "different displacements"),
 ])
 def test_v10_solves_refused(changes, match):
