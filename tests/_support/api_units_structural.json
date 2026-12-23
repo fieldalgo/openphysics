@@ -483,6 +483,11 @@
     {"name": "floating_electrodes", "category": "mapping of tags", "source": "fully developed MHD duct (2026-12-23)", "scope": ["galerkin.mhd_duct", "galerkin.mhd", "galerkin.mhd3d"], "note": "groups of edge or face tags, each one perfect conductor without net current", "reviewer_note": "Names boundary edges; carries no values."},
     {"name": "velocity_symmetry", "category": "mapping of tags", "source": "fully developed MHD duct (2026-12-23)", "scope": ["galerkin.mhd_duct", "galerkin.mhd3d"], "note": "the edge or face tags of symmetry planes", "reviewer_note": "Names boundary edges or faces; carries no values."},
     {"name": "unknowns", "category": "index or count", "source": "3D MHD at Hartmann number 100 (2026-12-23)", "scope": ["galerkin.mhd3d"], "note": "the size of the system that MhdSizeWarning speaks of", "reviewer_note": "A count."},
+    {"name": "flow", "category": "object", "source": "heat in liquid-metal flow (2026-12-23)", "scope": ["galerkin.duct_heat"], "note": "the MhdDuctResult whose temperature is solved", "reviewer_note": "A result object; its fields are registered."},
+    {"name": "joule_heating", "category": "flag", "source": "heat in liquid-metal flow (2026-12-23)", "scope": ["galerkin.duct_heat"], "note": "whether the flow's Joule heat counts", "reviewer_note": "Carries no value with a unit."},
+    {"name": "viscous_heating", "category": "flag", "source": "heat in liquid-metal flow (2026-12-23)", "scope": ["galerkin.duct_heat"], "note": "whether the flow's viscous heat counts", "reviewer_note": "Carries no value with a unit."},
+    {"name": "joule", "category": "flag", "source": "heat in liquid-metal flow (2026-12-23)", "scope": ["galerkin._mhd_heat"], "note": "whether heat_source_density has the Joule heat", "reviewer_note": "Carries no value with a unit."},
+    {"name": "viscous", "category": "flag", "source": "heat in liquid-metal flow (2026-12-23)", "scope": ["galerkin._mhd_heat"], "note": "whether heat_source_density has the viscous heat", "reviewer_note": "Carries no value with a unit."},
     {"name": "solid_regions", "category": "mapping of tags", "source": "conducting walls of the MHD duct (2026-12-23)", "scope": ["galerkin.mhd_duct"], "note": "names of mesh regions that are solid walls", "reviewer_note": "Names regions; carries no values."}
   ]
 }

@@ -25,9 +25,9 @@ from galerkin.conjugate_heat import region_submesh, solve_conjugate_heat
 |---|---|
 | `thermal_conductivity` | `k`, W/(m K), `> 0`: 스칼라 또는 영역 표. |
 | `volumetric_heat_capacity` | `rho_c`, J/(m³ K), `>= 0`: 스칼라 또는 영역 표. 고체에서는 어차피 속도가 0이므로 `0`이어도 됩니다. |
-| `prescribed_velocity` | 모든 곳의 유동 장, m/s(`galerkin.stokes`에서처럼 경계값이 아님). 다음 중 하나: 메시 또는 그 부분 메시에서 푼 평면 `StokesResult`·`NavierStokesResult`; 메시 P2 자유도(절점, 그다음 `edges` 순서의 변 중점)의 `(N + E, 2)` 배열; 호출 가능 객체 `(x, y) -> (..., 2)`; 상수 2-벡터. |
+| `prescribed_velocity` | 모든 곳의 유동 장, m/s(`galerkin.stokes`에서처럼 경계값이 아님). 다음 중 하나: 메시 또는 그 부분 메시에서 푼 평면 `StokesResult`·`NavierStokesResult`·`MhdFlowResult`; 메시 P2 자유도(절점, 그다음 `edges` 순서의 변 중점)의 `(N + E, 2)` 배열; 호출 가능 객체 `(x, y) -> (..., 2)`; 상수 2-벡터. |
 | `prescribed_temperature` | `{경계 태그: K}`는 태그의 외부 변 위 온도 자유도를 모두(P2 중점 포함) 고정합니다. `{자유도 번호: K}`는 절점 하나를, `element_order=2`이면 중점 `N + e`도 고정합니다. `element_order=2`에서 외부 변의 두 끝을 번호로 주고 중점을 주지 않으면 거부합니다. |
-| `heat_source_density` | `Q`, W/m³: 스칼라, 영역 표 또는 콜백 `(Q, 2) 위치 -> (Q,)`; `None`은 0. |
+| `heat_source_density` | `Q`, W/m³: 스칼라, 영역 표, 콜백 `(Q, 2) 위치 -> (Q,)`, 또는 [액체금속 유동](duct_heat.md#평면-유동의-열)이 주는 것과 같은 (삼각형, 적분점) 배열; `None`은 0. |
 | `inward_heat_flux` | `{태그: q}`, W/m², 물체로 들어가면 양수. 스칼라. 같은 변을 가진 두 태그에 함께 줄 수 없고, 온도를 지정한 변에는 열유속도 대류도 줄 수 없습니다. 한 변의 열유속과 대류는 더해집니다. |
 | `convection` | `{태그: (h, ambient_temperature)}`, `h >= 0`, W/(m² K). 스칼라. |
 | `element_order` | `1`(P1 온도, 기본값) 또는 `2`(P2). |

@@ -30,6 +30,7 @@ from .core.backend import is_live
 from .core.checks import finite_scalar, readonly_copy
 from .core.triangles import triangle_geometry
 from .mesh import Mesh, refuse_untagged
+from .mhd import MhdFlowResult
 from .navier_stokes import NavierStokesResult
 from .stokes import StokesResult
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
@@ -173,7 +174,7 @@ def _check_velocity_array(array, shape, name):
 
 def _velocity(mesh, velocity, p, t, space):
     """The velocity as (T, 6, 2) values at every triangle's P2 points."""
-    if isinstance(velocity, (StokesResult, NavierStokesResult)):
+    if isinstance(velocity, (StokesResult, NavierStokesResult, MhdFlowResult)):
         return _from_flow_result(mesh, velocity, p, t, space)
     if callable(velocity):
         points = _local_points(p, t)
@@ -252,7 +253,8 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     volumetric_heat_capacity: rho_c >= 0 J/(m^3 K), a scalar or {region name: rho_c} (0 in a solid is fine:
         the velocity is zero there anyway).
     prescribed_velocity (m/s): the given flow field everywhere (not boundary values, as it is in galerkin.stokes):
-        a galerkin.stokes StokesResult or galerkin.navier_stokes NavierStokesResult, planar, solved
+        a galerkin.stokes StokesResult, galerkin.navier_stokes NavierStokesResult or galerkin.mhd MhdFlowResult,
+        planar, solved
         on ``mesh`` or on a sub-mesh of it (for example ``region_submesh(mesh, ["fluid"])``; nodes matched by
         coordinates to 1e-12 of the mesh extent; the velocity is zero on the triangles outside it, and a
         nonzero velocity at a dof shared with them is refused: the interface must be a no-slip wall); a
@@ -262,7 +264,8 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     prescribed_temperature: {boundary tag: K} (every temperature dof on the tag's exterior edges) and
         {dof index: K} (a node, or with element_order=2 a midpoint N + e). With element_order=2, naming both
         ends of an exterior edge by index and not its midpoint is refused.
-    heat_source_density: Q W/m^3, a scalar, {region name: Q} or a callback (Q, 2) positions -> (Q,); None is 0.
+    heat_source_density: Q W/m^3, a scalar, {region name: Q}, a callback (Q, 2) positions -> (Q,), or a (triangles,
+        quadrature points) array such as MhdFlowResult.heat_source_density() gives; None is 0.
     inward_heat_flux: {tag: q W/m^2 entering the body}; convection: {tag: (h W/(m^2 K) >= 0, ambient K)};
         scalars. Untagged exterior edges have zero conductive flux (an insulated wall; at an outlet the usual
         outflow condition).
@@ -276,7 +279,7 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
                         ("volumetric_heat_capacity", volumetric_heat_capacity),
                         ("heat_source_density", heat_source_density)):
         refuse_text(name, value)
-    if not isinstance(prescribed_velocity, (StokesResult, NavierStokesResult)):
+    if not isinstance(prescribed_velocity, (StokesResult, NavierStokesResult, MhdFlowResult)):
         refuse_text("prescribed_velocity", prescribed_velocity)
     for name, value in (("prescribed_temperature", prescribed_temperature), ("inward_heat_flux", inward_heat_flux),
                         ("convection", convection)):
