@@ -31,6 +31,7 @@ The bounds were fixed before the first run, on the fine meshes. Differences are 
 | `portal_frame`, four loads | `mechanics.frame3d` | Code_Aster V3.01.014 (SSLL14), analytical | five values for each load | equal in four digits | 0.002 % at most | 0.1 % |
 | `hinged_column` | `mechanics.frame_buckling3d` | Timoshenko (1956), quoted by the Ansys Verification Manual, VM127 | 38.553 lbf | 38.553 | −0.001 % | 0.1 % |
 | `sway_frame` | `mechanics.frame_buckling3d` | closed form, k h tan(k h) = 6 | 199.20 kN | 198.97 | −0.1 % | 0.5 % |
+| `l_frame`, pulled and pushed | `mechanics.frame_buckling3d` | Code_Aster V3.01.105 (SSLL105), the mean of eight programs | 1.088, 0.680 N | 1.0867, 0.6798 | −0.1, −0.03 %, [solved again](#not-met) | 2 % |
 
 ## Not met
 
@@ -45,9 +46,8 @@ flux that reaches the water at the place of comparison is 13 % less than the hea
 without this software, gives 3.583 for that wall and 3.6085 for a perfect one. No change of the software follows.
 
 **The L-shaped frame.** The solver this was registered for left out the effect of bending moments, so it did not see a frame that buckles sideways and twists: 1.65 N where 0.68 N is right.
-Solved again, unchanged, with the terms of bending and twisting moments added to the solver, the same document gives 1.0867 N (−0.1 %) and 0.6798 N (−0.03 %), inside the bound.
-That is a new result beside the old one, and the verdict stays. [The frame page](frame3d.md) says whether the version you have includes these terms. Without them, use
-`mechanics.frame_buckling3d` only where the members carry axial force, as in the two frames above. The document and its test follow once the terms are in.
+The solver now has the terms of bending and twisting moments. The same document, unchanged, gives 1.0867 N (−0.1 %) and 0.6798 N (−0.03 %), inside the bound.
+That is a new result beside the old one, and the verdict stays. The document `l_frame` is shipped and tested in both directions. What the solver still leaves out is on [the frame page](frame3d.md).
 
 **The lift behind the square cylinder.** The reference value looks about 20 % low; ours holds. A separate finite-difference solution, written for the review without this software, gives 0.199, 0.187 and 0.187
 with cells of 0.1, 0.05 and 0.025 m. Our own finer mesh, 0.06 m at the cylinder, gives 0.188, and half the time step changes 0.2061 to 0.2065 on the shipped mesh. For the same flow a table in
