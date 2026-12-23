@@ -522,6 +522,19 @@ and 920 s (the first three beside test runs, load about 2; the fourth alone). Wh
   The values at one instant hardly depend on the mesh; the means fall with it, by about as much as the matched-inlet
   difference does. So the error at an instant is the resonance, and the error of the mean is mostly the mesh.
 
+**What rings (VI4p, amendment 3; study runs, not judged).** Mesh A's cell sizes, velocity form, M 0.2, t = 80 D/U:
+the registered box, a box 18 D high instead of 12 D, and a box 27 D long instead of 18 D. The period (a sine fitted over
+40–80 D/U) is 5.08, 5.03 and 7.48 D/U. The axial third harmonic predicted 5.00, 5.00 and 7.50; a transverse mode
+between the walls would have given 4.90, 7.35 and 4.90. So it is the axial inlet–outlet resonator, as predicted. The
+oscillation decays slowly: the fluctuation over the last 20 D/U is 7.6 % at t = 80 (17 % over 30–40 D/U).
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| VI4m | VI4's case (mesh A, velocity form, M 0.2 and 0.1), to t = 80 D/U; the mean of C_D and L_r over the last 20 D/U, outputs every 0.2 D/U, extrapolated in M² (amendment 3; not a replacement for VI4) | C_D within 2 % of 1.7013; L_r within 3 % of 1.983 D | **C_D 1.8318 and 1.8029, so 1.7933 (+5.4 %); L_r 2.147 and 2.105 D, so 2.091 D (+5.5 %): registered, not met.** Predicted: C_D about +5.8 %, not met; L_r +2–3 %, met (wrong). 1,080 and 1,423 s; the first run had test runs beside it for 8 minutes |
+
+With the period axial and the fluctuation above 1 % at the third harmonic at both Mach numbers, the trigger of
+amendment 4 holds: a relaxed pressure outlet is the next registration (before any code).
+
 ## Limitations
 
 - 2D, one calorically perfect ideal gas; laminar only (no turbulence model), no bulk viscosity.
