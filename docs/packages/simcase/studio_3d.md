@@ -956,7 +956,7 @@ with a notice that Undo answers.
 
 The 3D run also takes `mechanics.explicit_dynamics3d`. It meshes as `thermal.steady3d` (Mesh 1 is shared and reused);
 the solve runs in a child process that **Cancel** ends, through
-`simcase.mechanics_explicit3d.solve_explicit_dynamics3d` on the kept mesh. The keys, the engine's checks and its
+`simcase.solve_explicit_dynamics3d` on the kept mesh. The keys, the engine's checks and its
 limits are those of [3D explicit dynamics](mechanics_explicit3d.md).
 
 - **Cost before the run.** The cost is the kind's own estimate, `explicit_dynamics3d_cost`: the stable step, the
