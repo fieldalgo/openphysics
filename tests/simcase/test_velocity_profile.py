@@ -369,6 +369,7 @@ def test_v12_what_the_document_shows_is_refused_by_validate(inlet, code, path):
 
 @pytest.mark.parametrize("inlet, code, path, words", [
     (developed("0 m/s", "1 m/s"), "E-CONTRACT", ".mean_velocity", "does not cross it"),
+    (developed("0.2 m/s", "0.1 m/s"), "E-CONTRACT", ".mean_velocity", "component along"),
     (table(ROWS[:2]), "E-CONTRACT", ".position", "covers the whole boundary"),
     (table([*ROWS[:2], (0.1, 0.3, 0.1, 0.0), ROWS[2]]), "E-CONTRACT", ".position[2]", "not on the boundary"),
     (table([ROWS[0], (0.0, 0.3, 0.1, 0.0), ROWS[1], ROWS[2]]), "E-DOMAIN", ".position", "one direction")])
