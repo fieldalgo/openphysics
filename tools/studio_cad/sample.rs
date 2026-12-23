@@ -1830,7 +1830,8 @@ pub fn build(
         eprintln!("sampling: bodies cut and their faces' points found in {:.3} s", started.elapsed().as_secs_f64());
     }
     let mut tries = 0usize;
-    // the longest sampling so far: another starts only with twice that left of the request's time ([`time_for_another`])
+    // the longest sampling so far: another starts only with RETRY_FACTOR times that left of the request's time
+    // ([`time_for_another`])
     let longest = std::cell::Cell::new(std::time::Duration::ZERO);
     let mut attempt = |relay: &Relay| -> Result<Result<Value, Unsampled>, Error> {
         let at = std::time::Instant::now();
@@ -1965,9 +1966,9 @@ pub fn set_time_limit(started: std::time::Instant, limit_s: f64) {
     let _ = DEADLINE.set(started + std::time::Duration::from_secs_f64(limit_s.max(0.0)));
 }
 
-/// Whether another sampling ([`build`]), the longest so far having taken `took`, has the time: twice that left of the
-/// request's (always where no limit is known). Begun without the time for it, the request would end in the server's
-/// timeout; [`build`] refuses it by name instead ([`out_of_time`]).
+/// Whether another sampling ([`build`]), the longest so far having taken `took`, has the time: [`RETRY_FACTOR`] times
+/// that left of the request's (always where no limit is known). Begun without the time for it, the request would end
+/// in the server's timeout; [`build`] refuses it by name instead ([`out_of_time`]).
 fn time_for_another(took: std::time::Duration) -> bool {
     enough_for_another(took, DEADLINE.get().map(|end| end.saturating_duration_since(std::time::Instant::now())))
 }
@@ -1982,8 +1983,14 @@ fn out_of_time() -> Error {
 
 /// [`time_for_another`] with `left` of the request's time (`None`: no limit known).
 fn enough_for_another(took: std::time::Duration, left: Option<std::time::Duration>) -> bool {
-    left.is_none_or(|left| left >= took * 2)
+    left.is_none_or(|left| left >= took.mul_f64(RETRY_FACTOR))
 }
+
+/// How many times the longest sampling so far must be left for another to start ([`time_for_another`]). Which
+/// samplings are made follows from their answers alone, so this decides only between that answer and the refusal for
+/// time: twice gave up with 24 s of 60 still left (NIST FTC-07 rd refused at 36 s on a busy machine,
+/// coordinator's comparison of 2026-12-23), a little over once tries whenever the next sampling may fit.
+const RETRY_FACTOR: f64 = 1.1;
 
 /// The most samplings again with faces seeded ([`build`]) before the first sampling's answer stands. Each seeds
 /// the face the sampling before refused, with the sphere faces it found turned (`Relay::folded`).
@@ -3642,12 +3649,12 @@ mod tests {
     use solidcraft_kernel as kernel;
 
     #[test]
-    fn a_sampling_again_starts_only_with_twice_the_longest_sampling_left() {
+    fn a_sampling_again_starts_only_with_1_1_times_the_longest_sampling_left() {
         use std::time::Duration;
         let took = Duration::from_secs(10);
         assert!(super::enough_for_another(took, None));
-        assert!(super::enough_for_another(took, Some(Duration::from_secs(20))));
-        assert!(!super::enough_for_another(took, Some(Duration::from_millis(19_999))));
+        assert!(super::enough_for_another(took, Some(Duration::from_secs(11))));
+        assert!(!super::enough_for_another(took, Some(Duration::from_millis(10_999))));
         assert!(!super::enough_for_another(took, Some(Duration::ZERO)));
     }
 
