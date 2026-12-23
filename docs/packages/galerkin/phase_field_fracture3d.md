@@ -56,10 +56,21 @@ The displacement systems:
 - `PhaseFieldResolutionWarning` after a step that leaves a damaged tetrahedron (d ≥ 0.5 at a node) longer than l/2,
   and after a step in which any tetrahedron whose driving force (1 − d̄) ψ⁺ is at least `DRIVING_SHARE` = 0.5 of the
   largest is longer than l/2 (the planar rule: a crack starting from a coarse tip carries a larger load, before any
-  damage reaches 0.5; a notched slab warns with tip cells of 2 l and l, not of l/4);
-  `UserWarning` when l is more than `LENGTH_SCALE_WARNING` = 0.25 of the body's largest extent (the planar value:
-  the damage band no longer fits, and a crack's surface energy falls below Gc; also a unit slip; homogeneous bars
-  shorter than 4 l warn), and when ν is above
+  damage reaches 0.5; a notched slab warns with tip cells of 2 l and l, not of l/4); the message names both
+  conditions;
+- `PhaseFieldLoadStepWarning` (the planar class) after a step that grows the crack area, the fracture-energy
+  increase over Gc, by more than (2 l)² (`JUMP_LENGTH` = 2 of the planar module: a front of 2 l advancing 2 l; the
+  engine does not measure the front's length) while raising the load factor by more than `JUMP_LOAD` = 10 % of its
+  size; the first step counts from the damage relaxed at zero load. A seeded bar of section 3 l × 2 l broken in
+  one step grows 4.4 l² and warns; the same bar loaded in 40 steps ends with 5.25 l² Gc of fracture energy against
+  6.54 l² Gc in one step. Its break is unstable, so a crack that jumps through a section warns in any step;
+- `UserWarning` when l is more than `LENGTH_SCALE_WARNING` = 0.25 (the planar value) of the body's middle extent:
+  a crack across an extent H keeps about tanh(H/(2 l)) of Gc (AT2), and a crack spans the two other extents. A
+  3D strip 8 l × H × l/4 with a held crack along its middle gives 1.003, 0.967, 0.765, 0.464, 0.245 and 0.124 Gc at
+  l/H = 0.1, 0.25, 0.5, 1, 2 and 4 (tanh(H/(2 l)) 1.000, 0.964, 0.762, 0.462, 0.245, 0.124), and warns from
+  l/H = 0.5. The smallest extent is often the thickness along a crack front (the thin T1 prism, which no crack
+  crosses), so it is not used; a thin plate split in its own plane is not warned. Bodies whose middle extent is
+  below 4 l, such as the homogeneous bars, warn; also a unit slip. A `UserWarning` also when ν is above
   `POISSON_LOCKING_WARNING` = 0.49: P1 tetrahedra lock as ν approaches 1/2, so the displacements and the energy
   release rate come out too small.
 - `PhaseFieldStrengthWarning` when the mean largest principal stress of the tetrahedra before their peak (every
@@ -159,6 +170,10 @@ the memory.
 - A split does not release all shear across a crack: a block sheared purely across a through crack (6,144
   tetrahedra, two node layers at d = 1) keeps 54 % of its intact shear stiffness with the spectral split, and 2e-5
   with volumetric-deviatoric and none.
+- A narrow remaining section is not warned: in the planar engine a ligament of l gave a load 54 % low and one of
+  2 l 30 % low. A hole smaller than l barely changes the result.
+- h ≤ l/2 resolves the damage band; it is not an accuracy limit (planar: h = 0.45 l gave a load 7 % low and a late
+  break). Compare with a finer mesh where the load matters.
 - The effective toughness of an opening crack at c = l/4 is about 1.1 Gc (T4, amendment 4: 1.149 Gc AT2, 1.116 Gc
   AT1): compare loads with a Griffith value of that toughness, not of Gc.
 - The thin-prism equivalence with the planar engine holds in the thin limit only: a one-layer prism is not

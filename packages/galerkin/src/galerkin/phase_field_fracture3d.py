@@ -43,6 +43,7 @@ from .phase_field_fracture2d import (ACTIVE_SET_BAND, ENERGY_CHECK_ROUNDING, ENE
                                      LENGTH_SCALE_WARNING, MODELS, NEWTON_LIMIT, RESOLUTION_LIMIT, SEPARATION_SHARE,
                                      SPLITS, PhaseFieldConvergenceError, PhaseFieldResolutionWarning)
 from .phase_field_fracture2d import DRIVING_SHARE, PIECE_DAMAGE, pieces_held_by_broken_nodes
+from .phase_field_fracture2d import JUMP_LENGTH, JUMP_LOAD, PhaseFieldLoadStepWarning
 from .phase_field_fracture2d import C_W as _C_W
 from .phase_field_fracture2d import SubproblemFailure as _Failure
 from .phase_field_fracture2d import check_load_factors as _load_factors
@@ -50,6 +51,16 @@ from .phase_field_fracture2d import check_positive_scalar as _positive_scalar
 from .phase_field_fracture2d import solve_damage_subproblem as _solve_d
 
 _EPS = np.finfo(float).eps
+#: the length-scale warning (LENGTH_SCALE_WARNING of the planar module, 0.25) compares l with the middle of the
+#: body's three extents: a crack's surface energy falls to about tanh(H / (2 l)) of Gc (AT2) when the extent H
+#: across the crack is small, and a crack spans the two others. The smallest extent is often the thickness along a
+#: crack front (the thin prism of T1, which no crack crosses), where the band fits; the middle one warns for a strip
+#: as narrow as about 4 l across its crack. A thin plate split in its own plane (the extent across the crack the
+#: smallest) is not warned.
+#: a load step warns (PhaseFieldLoadStepWarning) when the crack area it grows, the fracture-energy increase over Gc,
+#: exceeds (JUMP_LENGTH l)^2 (the planar JUMP_LENGTH = 2: a front of 2 l advancing 2 l; the area is used, not the
+#: advance along the front, whose length the engine does not measure) while the load factor rises by more than
+#: JUMP_LOAD of its size
 #: a private hook for long study runs, not part of the API (None in normal use): an object whose start(step) returns
 #: None or (iteration, displacement (N, 3), damage (N,)) to resume that step's staggered loop from a saved iterate,
 #: and whose iteration(step, iteration, displacement, damage) is called after every staggered iteration
@@ -59,7 +70,8 @@ __all__ = ["MODELS", "SPLITS", "LINEAR_SOLVERS", "RESOLUTION_LIMIT", "KKT_TOLERA
            "DIRECT_LIMIT", "DIRECT_FORCED_LIMIT", "MAX_TETS", "MAX_FREE_DOFS", "HISTORY_LIMIT_BYTES",
            "ACCEPT_TOLERANCE", "STRENGTH_WARNING", "STRENGTH_DAMAGE", "POISSON_LOCKING_WARNING",
            "PhaseFieldFracture3DResult", "PhaseFieldConvergenceError",
-           "PhaseFieldResolutionWarning", "PhaseFieldStrengthWarning", "solve_phase_field_fracture_3d"]
+           "PhaseFieldResolutionWarning", "PhaseFieldStrengthWarning", "PhaseFieldLoadStepWarning",
+           "solve_phase_field_fracture_3d"]
 
 LINEAR_SOLVERS = ("auto", "direct", "amg-cg")
 #: free displacement unknowns up to which "auto" factorises by SuperLU (about 2.5 GB of fill)
@@ -560,6 +572,12 @@ def _pcg(a, b, apply, target):
     return x, CG_LIMIT
 
 
+def _warn_step(warning, step, factor):
+    """Warn with the step index and load factor on the warning (``warning.step_index``, ``warning.load_factor``)."""
+    warning.step_index, warning.load_factor = int(step), float(factor)
+    warnings.warn(warning, stacklevel=3)
+
+
 def _separated_piece(body, d, state, fixed, load):
     """(nodes, share) of a piece under a traction held only through broken nodes whose residual stiffness carries more
     than SEPARATION_SHARE of the energy of the piece and its band (k psi+ of the band over that energy; with k = 0 any
@@ -627,9 +645,12 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
     refused above DIRECT_FORCED_LIMIT; "amg-cg" needs PyAMG (galerkin[amg]). Refused before the solve: more than
     MAX_TETS tetrahedra or MAX_FREE_DOFS free unknowns, histories above HISTORY_LIMIT_BYTES, a mesh with no
     tetrahedron of longest edge at most RESOLUTION_LIMIT * l, a part of the body free to move rigidly, a node in
-    no tetrahedron. Warned: a damaged tetrahedron longer than RESOLUTION_LIMIT * l (PhaseFieldResolutionWarning),
-    l above LENGTH_SCALE_WARNING (0.25) of the body's largest extent (UserWarning), a mean largest principal stress of the intact
-    tetrahedra above STRENGTH_WARNING of uniform_strength (PhaseFieldStrengthWarning). The staggered loop and its
+    no tetrahedron. Warned: a damaged or crack-driving tetrahedron longer than RESOLUTION_LIMIT * l (one
+    PhaseFieldResolutionWarning per step), l above LENGTH_SCALE_WARNING (0.25) of the body's middle extent
+    (UserWarning), a mean largest principal stress of the tetrahedra before their peak above STRENGTH_WARNING of
+    uniform_strength (PhaseFieldStrengthWarning), a step that grows the crack by more than (2 l)^2 while raising
+    the load factor by more than 10 % (PhaseFieldLoadStepWarning); the step warnings carry step_index and
+    load_factor. The staggered loop and its
     stopping rule, the damage QP and the errors are those of solve_phase_field_fracture_2d; an iterative solve
     that is not accepted and a step that separated under a traction raise PhaseFieldConvergenceError.
     """
@@ -683,12 +704,13 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
     start = _damage_field("initial_damage", initial_damage, mesh, per_node=True)
     _check_supports(mesh, fixed)
     body = _Body(mesh, e, nu, split, gc, ell, model, k)
-    size = float(np.ptp(mesh.nodes, axis=0).max())
+    size = float(np.sort(np.ptp(mesh.nodes, axis=0))[1])
     if ell > LENGTH_SCALE_WARNING * size:
-        warnings.warn(f"length_scale {ell:g} m is {ell / size:.3g} times the body ({size:g} m across): the damage "
-                      "band (about 2 to 4 l wide) does not fit, and a crack's surface energy falls to about "
-                      f"size / (2 l) of Gc above l = size / 2; check the unit (lengths are in m); a uniform state "
-                      "that does not localise is not affected", UserWarning, stacklevel=2)
+        warnings.warn(f"length_scale {ell:g} m is {ell / size:.3g} times the body's middle extent ({size:g} m): the "
+                      "damage band (about 2 to 4 l wide) does not fit across it, and a crack across that extent "
+                      f"keeps about tanh(H / (2 l)) of Gc (AT2; {np.tanh(size / (2 * ell)):.3g} here); check the unit "
+                      "(lengths are in m); a uniform state that does not localise is not affected", UserWarning,
+                      stacklevel=2)
     if start is not None:
         for node, value in held.items():
             if start[node] > value:
@@ -712,6 +734,12 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
     hist = {name: [] for name in ("s", "u", "d", "r", "el", "fr", "w", "it", "dd", "res", "lin")}
     s_done = 0.0
     strength_warned = False
+    # the crack-growth baseline of the first step: the held and initial damage relaxed at zero load (as planar)
+    try:
+        relaxed = _solve_d(body, np.zeros(len(body.t)), d, d, held_nodes, held_values)
+    except _Failure:
+        relaxed = d
+    fracture_before, s_before = body.fracture_energy(relaxed), 0.0
     for step, s in enumerate(factors):
         lower = d.copy()
         u_k, d_k = u, d
@@ -786,28 +814,39 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
                 step_index=step, load_factor=s_done, displacement=u.reshape(-1, 3).copy(), damage=d.copy(),
                 iterate_damage=d_k.copy())
         u, d, s_done = u_k, d_k, float(s)
+        coarse_parts = []
+        damaged = (d[body.t] >= 0.5).any(axis=1)
+        resolution = float((body.h[damaged] / ell).max()) if damaged.any() else 0.0
+        if resolution > RESOLUTION_LIMIT:
+            coarse = int(np.count_nonzero(damaged & (body.h > RESOLUTION_LIMIT * ell)))
+            coarse_parts.append(f"{coarse} damaged tetrahedra longer than {RESOLUTION_LIMIT:g} length_scale "
+                                f"(largest {resolution:.3g} l)")
         driving = (1.0 - d[body.t].mean(axis=1)) * state["psi_p"]
         top = float(driving.max()) if driving.size else 0.0
         if top > 0:
             tip = driving >= DRIVING_SHARE * top
             coarse = int(np.count_nonzero(tip & (body.h > RESOLUTION_LIMIT * ell)))
             if coarse:
-                warnings.warn(f"load factor {s:g}: {coarse} of the {int(tip.sum())} tetrahedra with the largest "
-                              f"damage driving force (1 - d) psi+ are longer than {RESOLUTION_LIMIT:g} length_scale "
-                              f"(largest {float(body.h[tip].max() / ell):.3g} l): a crack starting there carries a "
-                              "larger load than on a fine mesh; refine the mesh where the crack starts",
-                              PhaseFieldResolutionWarning, stacklevel=2)
+                coarse_parts.append(f"{coarse} of the {int(tip.sum())} tetrahedra with the largest damage driving "
+                                    f"force (1 - d) psi+ are longer than {RESOLUTION_LIMIT:g} length_scale (largest "
+                                    f"{float(body.h[tip].max() / ell):.3g} l): a crack starting there carries a "
+                                    "larger load than on a fine mesh")
+        if coarse_parts:
+            _warn_step(PhaseFieldResolutionWarning(f"load factor {s:g}: " + "; ".join(coarse_parts) + "; refine the "
+                                                   "mesh where the crack starts and runs"), step, s)
+        fracture = body.fracture_energy(d)
+        grown = (fracture - fracture_before) / gc
+        raised = abs(float(s) - s_before) > JUMP_LOAD * max(abs(float(s)), abs(s_before))
+        if grown > (JUMP_LENGTH * ell) ** 2 and raised:
+            _warn_step(PhaseFieldLoadStepWarning(
+                f"load factor {s:g}: the crack grew by about {grown / ell ** 2:.3g} l^2 (fracture energy over Gc) in "
+                f"one step from load factor {s_before:g}, more than ({JUMP_LENGTH:g} l)^2: the crack path and "
+                "area then depend on the load step; load in smaller steps where the crack grows"), step, s)
+        fracture_before, s_before = fracture, float(s)
         reaction = np.where(fixed_mask, state["force"] - s * load, 0.0)
         external = np.where(fixed_mask, state["force"], s * load)
         work += 0.5 * float((external + prev_ext) @ (u - (hist["u"][-1].ravel() if hist["u"] else 0.0)))
         prev_ext = external
-        damaged = (d[body.t] >= 0.5).any(axis=1)
-        resolution = float((body.h[damaged] / ell).max()) if damaged.any() else 0.0
-        if resolution > RESOLUTION_LIMIT:
-            coarse = int(np.count_nonzero(damaged & (body.h > RESOLUTION_LIMIT * ell)))
-            warnings.warn(f"load factor {s:g}: {coarse} damaged tetrahedra longer than {RESOLUTION_LIMIT:g} "
-                          f"length_scale (largest {resolution:.3g} l); refine the mesh where the crack runs",
-                          PhaseFieldResolutionWarning, stacklevel=2)
         intact = (d[body.t] < STRENGTH_DAMAGE[model]).all(axis=1)
         if not strength_warned and intact.any():
             principal = np.linalg.eigvalsh(_stress_tensor(state["stress"][intact]))[:, 2]
@@ -823,7 +862,7 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
         hist["d"].append(d.copy())
         hist["r"].append(reaction.reshape(-1, 3))
         hist["el"].append(state["energy"])
-        hist["fr"].append(body.fracture_energy(d))
+        hist["fr"].append(fracture)
         hist["w"].append(work)
         hist["it"].append(it)
         hist["dd"].append(change)
