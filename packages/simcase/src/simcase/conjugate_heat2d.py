@@ -274,7 +274,7 @@ def flow_arguments(doc, fluid_mesh, region_materials):
     regions = list(fluid_mesh.region_names)
     prescribed = {INTERFACE: (0.0, 0.0)} if INTERFACE in fluid_mesh.boundary_edges else {}
     prescribed.update({tag: tuple(float(c) for c in v) for tag, v in flow["prescribed_velocity"].items()})
-    prescribed, taken = flow2d.corner_rule(fluid_mesh, prescribed)
+    prescribed, taken, _flow = flow2d.boundary_values(fluid_mesh, prescribed)
     traction = {tag: tuple(float(c) for c in v) for tag, v in (flow.get("traction") or {}).items()}
     body = flow.get("body_force_density")
     kwargs = {"dynamic_viscosity": {r: float(materials[region_materials[r]]["dynamic_viscosity"]) for r in regions},
@@ -853,7 +853,7 @@ def summary_text(doc) -> str:
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
 KIND = register(PhysicsKind(
-    name="thermal.conjugate2d", types=frozenset({TYPE}), precedence=65,
+    name="thermal.conjugate2d", types=frozenset({TYPE}), precedence=69,
     validate=validate, run=run, summary=summary_text, result_types=(ConjugateRunResult,), fresh_output=True,
     stage_refusal="{stage} is not a conjugate heat stage; use run(document)", slots=conjugate_heat_slots(),
     forms_03=frozenset({"v1"}), refuse_03=_refuse_03))

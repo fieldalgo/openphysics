@@ -1881,6 +1881,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the P2 balance follows the flow's discrete divergence, which shrinks slowly with h"
   - **Next action:** "Judge a 3D result by its energy balance and a second, finer mesh."
   - **Impact:** Conjugate heat transfer in a laminar flow (`thermal.conjugate2d`, `thermal.conjugate3d`): not established: "5.25e-3: registered, not met"
+- **Item** ([Validation](../packages/simcase/conjugate_heat.md#validation)): Check: K5; Case: 2D example at 0.5, 0.25, 0.125 mm: the chip's largest temperature rise; Threshold: ratio ≥ 2; Measured: 4.6143, 4.6176, 4.6247 K (ratio 0.47): registered, not met since the inlet carries the flow rate it prescribes (see below)
+  - **Cause:** "What is left in the chip's rise is small and not yet in its asymptotic range at 0.5 mm"
+  - **Next action:** not documented
+  - **Impact:** Conjugate heat transfer in a laminar flow (`thermal.conjugate2d`, `thermal.conjugate3d`): not established: "4.6143, 4.6176, 4.6247 K (ratio 0.47)"
 - **Item** ([Validation](../packages/simcase/conjugate_heat.md#validation)): Check: K5; Case: 3D example at 1.6, 0.8, 0.4 mm, the same two values; Threshold: ratio ≥ 2; Measured: rise 16.161, 14.812, 16.830 K (ratio 0.67); mixing cup 2.766, 2.022, 1.585 K (ratio 1.70): registered, not met
   - **Cause:** "the 1.6 mm level has under two elements across the 2 mm duct, too coarse for the flow"
   - **Next action:** "Judge a 3D result by its energy balance and a second, finer mesh."

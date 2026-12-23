@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The byte cap on the held results of the stepped 3D run kinds (``heat3d_runs.HELD_STEP_BYTES``).
 
-Registered with the Studio finite-strain plasticity run (amendment 1, M1; the coordinator put the cap on every
+Registered with the Studio finite-strain plasticity run (amendment 1, M1; the cap holds for every
 stepped kind): the finished runs of the kinds with a history per load factor (``STEPS = True``) hold at most
 ``HELD_STEP_BYTES`` together. The oldest are freed first and the newest is always kept. A freed run answers as a
 pruned one ("no such 3D heat run"), so the page keeps its record and asks for a recompute.
