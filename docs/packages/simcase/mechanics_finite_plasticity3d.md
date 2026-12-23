@@ -125,8 +125,8 @@ At `element_order: 1`, `W-P1-LOCKING` (a warning, at `physics.<name>.element_ord
 - **The force is wrong.** [An estimate along the path](../galerkin/plastic_locking.md#in-documents) finds the linear tetrahedra too
   stiff. Locking keeps the plastic strain small there, so the second rule does not see it.
 - **The force may be right and the local fields wrong.** A tetrahedron's equivalent plastic strain exceeds 10 σ_y/E of its
-  material (ten yield strains) and the state is not uniform: the mean stress jumps between neighbouring cells by more than 5 % of
-  σ_y (root mean square). It gives the count and the share: "61 of 1185 tetrahedra (5 %) exceed 10 yield strains of equivalent
+  material (ten yield strains) and the state is not uniform: the mean stress of such a tetrahedron is more than 5 % of σ_y from
+  its neighbours' average. One tetrahedron is enough, so a small defect in a long body counts. It gives the count and the share: "61 of 1185 tetrahedra (5 %) exceed 10 yield strains of equivalent
   plastic strain (largest 0.01436, tetrahedron 320, material steel) …; use element_order 2". Around the cavity of
   `finite_plasticity_cavity_block.json` the force is 2 % off at order 1, the largest mean stress 4.55 σ_y instead of 2.80 σ_y.
 
