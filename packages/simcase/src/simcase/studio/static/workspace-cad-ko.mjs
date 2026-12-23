@@ -323,7 +323,7 @@ const labels = new Map(Object.entries({
   'A version 7 document carries its own materials and heat sources.': '버전 7 문서는 재료와 열원을 문서 안에 담습니다.',
   'A version 8 document carries its own materials and heat sources.': '버전 8 문서는 재료와 열원을 문서 안에 담습니다.',
   'The SolidCore worker is not installed on this Studio server.': '이 Studio 서버에 SolidCore CAD 작업기가 설치되어 있지 않습니다.',
-  'The CAD worker is not installed on this Studio server. Install the openphysics-cad-worker wheel of the same release as simcase, or set OPENPHYSICS_CAD_WORKER to the path of a worker built from these sources (tools/studio_cad/build.py).': '이 Studio 서버에 CAD 작업기가 설치되어 있지 않습니다. simcase와 같은 릴리스의 openphysics-cad-worker 휠을 설치하거나, OPENPHYSICS_CAD_WORKER에 이 소스로 지은 작업기의 경로를 지정하세요(tools/studio_cad/build.py).',
+  'The CAD worker is not installed on this Studio server. Install the openphysics-cad-worker wheel built from the same commit (tools/studio_cad/build_wheel.py), or set OPENPHYSICS_CAD_WORKER to the path of a worker built from these sources (tools/studio_cad/build.py).': '이 Studio 서버에 CAD 작업기가 설치되어 있지 않습니다. 같은 커밋으로 지은 openphysics-cad-worker 휠(tools/studio_cad/build_wheel.py)을 설치하거나, OPENPHYSICS_CAD_WORKER에 이 소스로 지은 작업기의 경로를 지정하세요(tools/studio_cad/build.py).',
   'The CAD worker is busy. Try again.': 'CAD 작업기가 사용 중입니다. 다시 시도하세요.',
   'The installed CAD worker has an incompatible version.': '설치된 CAD 작업기의 버전이 맞지 않습니다.',
   'The installed CAD worker lacks the planar boundary adapter.': '설치된 CAD 작업기에 평면 경계 변환기가 없습니다.',
@@ -1038,8 +1038,8 @@ const materialName = (doc, id) => { const m = (doc?.materials ?? []).find(x => x
  * sentence says what is kept (a session, project or recovery that was not opened).
  */
 /** What to do when the server has no CAD worker or one of another release (cad_replay.WORKER_INSTALL), EN and KO. */
-const WORKER_INSTALL = Object.freeze(['Install the openphysics-cad-worker wheel of the same release as simcase, or set OPENPHYSICS_CAD_WORKER to the path of a worker built from these sources (tools/studio_cad/build.py).',
-  'simcase와 같은 릴리스의 openphysics-cad-worker 휠을 설치하거나, OPENPHYSICS_CAD_WORKER에 이 소스로 지은 작업기의 경로를 지정하세요(tools/studio_cad/build.py).']);
+const WORKER_INSTALL = Object.freeze(['Install the openphysics-cad-worker wheel built from the same commit (tools/studio_cad/build_wheel.py), or set OPENPHYSICS_CAD_WORKER to the path of a worker built from these sources (tools/studio_cad/build.py).',
+  '같은 커밋으로 지은 openphysics-cad-worker 휠(tools/studio_cad/build_wheel.py)을 설치하거나, OPENPHYSICS_CAD_WORKER에 이 소스로 지은 작업기의 경로를 지정하세요(tools/studio_cad/build.py).']);
 export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null, h_mm = null} = {}) {
   const p = params ?? {}, at = cadPathSubject(doc, path);
   const where = at ? [` (${at.en})`, ` (${at.ko})`] : ['', ''];
