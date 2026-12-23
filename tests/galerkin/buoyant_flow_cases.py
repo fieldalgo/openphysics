@@ -409,3 +409,17 @@ def at_points(points, values, where, digits=9):
     index = {tuple(k): i for i, k in enumerate(np.round(np.asarray(points, dtype=float), digits).tolist())}
     rows = [index[tuple(k)] for k in np.round(np.asarray(where, dtype=float), digits).tolist()]
     return np.asarray(values)[rows]
+
+
+def raw_held_pressures(monkeypatch, open_top=False):
+    """The pressure, before the zero-mean shift, at the first node of every enclosed part (None for an open part)."""
+    import galerkin.buoyant_flow as bf
+    seen = {}
+    original = bf._Coupled.zero_mean
+
+    def record(self, pressure):
+        seen["raw"] = [float(pressure[q.p_offset]) if q.gauge else None for q in self.parts]
+        return original(self, pressure)
+    monkeypatch.setattr(bf._Coupled, "zero_mean", record)
+    glazing(1e4, open_top=open_top)
+    return seen["raw"]

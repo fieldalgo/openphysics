@@ -99,7 +99,7 @@ from secondary sources; reported, not judged).
 | B2 | developed vertical slot (height 20 w), v = (g beta dT w² / (12 nu)) xi (1 − xi)(1 − 2 xi), and with a solid layer w/2 on the hot side; w/4, w/8, w/16 | mid-height error / max\|v\| ≤ 1e-3 at the finest, order ≥ 2.8 | ≤ 1.3e-9 at every size (2.4e-15 at w/16). The Galerkin solution of this 1D problem is exact at the nodes, so the order is rounding and says nothing. Post hoc, the L2 error over the fluid: 1.56e-2, 1.95e-3, 2.44e-4 (order 3.00) |
 | B3 | side-heated cavity Ra 1e3, 1e4, 1e5 at h = 1/32, 1/64, 1/128 | finest: \|Nu/ref − 1\| ≤ 1e-2 (Ra 1e3), ≤ 2e-3 (Hortmann); differences shrink by ≥ 2 | 1.117790 (1.9e-4), 2.244816 (8.2e-5), 4.521635 (8.1e-5); ratios 15.6, 15.5, 15.7 |
 | B3 | Ra 1e6 at h = 1/16, 1/32, 1/64 (1/128 exceeds 10 minutes; see below) | ≤ 2e-3 against Hortmann; ratio ≥ 2 | 8.700199, 8.821746, 8.824920 (9.1e-6; Le Quéré 3.2e-5); ratio 38 |
-| B4 | scikit-fem 12.0.2, same discretization (no stabilization), written and stored before this engine computed the cases: the cavity at Ra 1e4 and the same with the solid layer, 16 × 16 | max\|difference\| / range ≤ 1e-9 for u, p (mean-free), T | ≤ 9.1e-11 (see the note below) |
+| B4 | scikit-fem 12.0.2, same discretization (no stabilization), written and stored before this engine computed the cases: the cavity at Ra 1e4 and the same with the solid layer, 16 × 16 | max\|difference\| / range ≤ 1e-9 for u, p (mean-free), T | ≤ 1.2e-10 (9.1e-11 before Newton started from the conduction solution; see the note below) |
 | B5 | heat-rate identities; energy balance; the two walls | identities ≤ 1e-10; balance ≤ 1e-3 on B3's finest; hot and cold Nu agree within the balance | identities ≤ 1e-13; balance ≤ 4.3e-14 (a closed cavity); hot = cold to that |
 | B6 | (a) rho, mu × k; (b) k, rho_c × s; (c) beta × c with g / c; (d) T_ref ± 0.3 dT; the cavity at Ra 1e4 (closed) | u, T (and p, scaled by k in a) equal to 1e-9; in (d) only p changes (a closed or fixed-flux domain only; see the limits) | (a)–(c) ≤ 2.3e-14; (d) u, T ≤ 1.9e-15, p changes by 1.2 of its range |
 | B7 | beta = 0 with a body force, solid layer: against galerkin.navier_stokes on the fluid sub-mesh, then galerkin.conjugate_heat | u, p, T within 1e-10 relative | u 1.6e-9, p 2.6e-9, T 1.0e-10: registered, not met (see below) |
@@ -136,14 +136,15 @@ and the cold wall at x = 24/11 (T 0); top and bottom are insulated; Ra is per ga
 | Check | Case | Threshold | Measured |
 |---|---|---|---|
 | P1 | one connected fluid: the cavity at Ra 1e4 (16 × 16, none and SUPG), with a solid layer, and at Ra 1e6 (32 × 32) | arrays and continuation record bit-identical to before the change | equal (SHA-256 of u, p, T, four cases); the test recomputes through the per-part builder: equal |
-| P2 | glazing with every pane dof held at T 0.5, against each gap solved alone; Ra 1e4 and 1e5, none and SUPG | max\|difference\| / range ≤ 1e-10 for u, p, T | ≤ 6.1e-12 |
-| P3 | scikit-fem 12.0.2, same discretization (no stabilization), written and stored before this engine computed the case: the glazing at Ra 1e4 | ≤ 1e-9 | u 1.2e-10, p 6.5e-11, T 2.3e-11 |
+| P2 | glazing with every pane dof held at T 0.5, against each gap solved alone; Ra 1e4 and 1e5, none and SUPG | max\|difference\| / range ≤ 1e-10 for u, p, T | ≤ 1.7e-14 (6.1e-12 before the conduction start) |
+| P3 | scikit-fem 12.0.2, same discretization (no stabilization), written and stored before this engine computed the case: the glazing at Ra 1e4 | ≤ 1e-9 | u 1.8e-14, p 1.5e-14, T 1.2e-14 (u 1.2e-10, p 6.5e-11, T 2.3e-11 before the conduction start) |
 | P4 | heat through the three layers, Ra 1e4 | balance ≤ 1e-10; hot = cold within it; the pane's heat (its region's balance) within 1e-10 of the hot wall's | balance 9.2e-14, hot = cold to that; pane −9.6e-5: registered, not met (see below) |
-| P5 | gap 2's top edge open (zero traction), against each gap alone | ≤ 1e-10; gap 1's mean pressure ≤ 1e-12 of its range | ≤ 2.0e-11; 2.3e-17; gap 2 not shifted |
-| P6 | triangles in reverse order, region names reordered | ≤ 1e-10; the same parts | ≤ 3.3e-15; same |
-| A2 | P2 with gap 2's beta 1e-7 (Ra 1e5 and 1e1) | each gap ≤ 1e-10 of its own range | ≤ 3.2e-11 |
+| P5 | gap 2's top edge open (zero traction), against each gap alone | ≤ 1e-10; gap 1's mean pressure ≤ 1e-12 of its range | ≤ 1.6e-14 (2.0e-11 before); 5.9e-17; gap 2 not shifted |
+| P6 | triangles in reverse order, region names reordered | ≤ 1e-10; the same parts | ≤ 2.0e-15; same |
+| A2 | P2 with gap 2's beta 1e-7 (Ra 1e5 and 1e1) | each gap ≤ 1e-10 of its own range | ≤ 2.8e-13 (3.2e-11 before the conduction start) |
 | A1, A4 | two parts touching at one point; Newton cut short at Ra 1e5 | refused with the point; the error names the part | as required |
-| Injections | (a) only the first part's pressure node held; (b) the second part not shifted to zero mean; (c) the parts' dof maps swapped; (d) one zero mean over both parts; (e) one residual scale for all parts (reported only) | (a)–(d) each caught by P2–P6 | (a) not caught: registered, not met (see below); (b) P3 p 0.32; (c) P3 u 2.8e-2; (d) P3 p 0.38; (e) not caught (gap 2 3.2e-11 either way) |
+| P8 | amendment 2, added after the results: the raw pressure, before the zero-mean shift, at each enclosed part's held node; the glazing and P5 | exactly 0.0 | 0.0 in every enclosed part |
+| Injections | (a) only the first part's pressure node held; (b) the second part not shifted to zero mean; (c) the parts' dof maps swapped; (d) one zero mean over both parts; (e) one residual scale for all parts (reported only) | (a)–(d) each caught by P2–P6 | (a) not caught by P2–P6: registered, not met (see below), caught by P8 (the held node at −2.9e3 instead of 0); (b) P3 p 0.32; (c) P3 u 2.8e-2; (d) P3 p 0.38; (e) not caught (gap 2 2.8e-13 either way) |
 
 Notes:
 
@@ -154,13 +155,15 @@ Notes:
   with two uniform wall temperatures only by symmetry: T minus its mean is odd about the centre and div u_h even.
   With a non-uniform wall temperature (0.3 + 0.4 y² on one wall) a single gap has 1.8e-4 W/m and a relative
   energy balance of 1.6e-4. P3's scikit-fem solution of the
-  same discretization agrees with this one to 1.2e-10, so it has the same difference. Post hoc, the pane's heat
+  same discretization agrees with this one to 1.8e-14, so it has the same difference. Post hoc, the pane's heat
   equals the hot wall's less gap 1's advective rows to 1e-10. The amendment's section integral of −k dT/dx across
   the pane (x = 1 + 1/22) differs from the hot wall's heat by 4.8e-3: the error of the P2 gradient on a line. It is
   reported; no threshold was registered.
 - **Injection (a), registered, not met.** With the second part's pressure node not held, its constant pressure is
   free and the Jacobian singular. SuperLU still factors it (a rounding-level pivot), and the zero-mean shift then
-  removes the constant, so no field changes: P3's misfit stays at the honest run's.
+  removes the constant, so no field changes: P3's misfit stays at the honest run's. P8 (amendment 2, added after this
+  result) sees it: the second part's first pressure node is then a free unknown, at −2.9e3 before the shift instead
+  of exactly 0.
 
 ## Limits
 
