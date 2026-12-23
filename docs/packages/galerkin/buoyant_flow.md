@@ -63,7 +63,8 @@ result.relative_energy_balance, result.continuation, result.warnings
   only up to a constant. One of the part's own pressure nodes is held during the solve, and the result is shifted
   to zero mean over that part (the same solution as a mean-value constraint, with a much sparser factorization).
   So the pressure's zero is set separately in each enclosed part: pressures in two enclosed gaps cannot be compared
-  with each other, only differences within a gap mean anything. In a part with an open boundary (a traction or an
+  with each other, only differences within a gap mean anything. An enclosed part's prescribed velocity must carry
+  zero net flux, as in galerkin.navier_stokes; otherwise the solve is refused, naming the part and the flux. In a part with an open boundary (a traction or an
   edge with no condition), the boundary fixes the pressure, and it is not shifted. One solve can mix both kinds.
 - **Results.** `heat` is `galerkin.conjugate_heat.solve_conjugate_heat` called with the converged velocity, so its
   heat rates and identities are as documented there; `temperature` is its temperature, which agrees with the
