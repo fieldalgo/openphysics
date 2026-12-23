@@ -5,7 +5,7 @@
 
 Builds every package (each wheel from its sdist) and installs the wheels, with
 all of their extras, into a fresh venv in a temporary directory outside the
-checkout. The tracked files under tests/, examples/ and docs/, the units
+checkout, together with the pinned TEST_ONLY distributions. The tracked files under tests/, examples/ and docs/, the units
 batch's fixture documents (tools/units_batch/fixtures/, JSON data the tests
 read) and the root pyproject.toml are copied next to it; nothing under
 packages/ and no other file under tools/ is copied.
@@ -45,6 +45,9 @@ from packaging.utils import parse_wheel_filename
 import check_distributions as distributions
 
 ROOT = distributions.ROOT
+# Distributions some tests need that are no package's requirement or extra, at their pin in
+# tools/requirements-py312-linux.txt: simcase.geometry_wavebit imports Wavebit only when it is called.
+TEST_ONLY = ("wavebit",)
 # tools/units_batch/fixtures/ holds JSON documents only; the harness code beside it stays behind.
 COPIED_ROOTS = ("tests/", "examples/", "docs/", "tools/units_batch/fixtures/")
 
@@ -55,6 +58,12 @@ def wheel_extras(wheel):
         name = next(n for n in archive.namelist() if n.endswith(".dist-info/METADATA"))
         metadata = BytesParser().parsebytes(archive.read(name))
     return sorted(metadata.get_all("Provides-Extra") or [])
+
+
+def test_only_pins():
+    """The pinned requirement of every TEST_ONLY distribution."""
+    lines = (ROOT / "tools" / "requirements-py312-linux.txt").read_text(encoding="utf-8").splitlines()
+    return [next(line.strip() for line in lines if line.startswith(f"{name}==")) for name in TEST_ONLY]
 
 
 def copied_sources():
@@ -181,7 +190,7 @@ def main():
                           "--index-url", "https://download.pytorch.org/whl/cpu", torch_pin, cwd=work, env=env)
         distributions.run(python, "-I", "-m", "pip", "install", "--only-binary=:all:",
                           "--find-links", dist, "-c", ROOT / "tools" / "requirements-py312-linux.txt",
-                          "-c", backends, *requirements, cwd=work, env=env)
+                          "-c", backends, *requirements, *test_only_pins(), cwd=work, env=env)
         distributions.run(python, "-I", "-m", "pip", "check", cwd=work, env=env)
         distributions.run(sys.executable, ROOT / "tools" / "check_licenses.py", "--python", python,
                           "--report", output / "licenses-installed.json", cwd=ROOT)

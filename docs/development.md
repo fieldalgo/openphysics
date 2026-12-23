@@ -653,7 +653,8 @@ checksums and their exact sdist and wheel contents.
 wheel from its sdist, and checks the archives with the same rules as the
 distribution check. All nine wheels are installed, each with every extra its
 metadata declares, into a fresh environment in a temporary directory outside the
-checkout. Next to it, the script copies the tracked files under `tests/`,
+checkout, together with the distributions that only tests need and no package
+declares (`TEST_ONLY` in the script, at their pins). Next to it, the script copies the tracked files under `tests/`,
 `examples/` and `docs/`, the units batch's fixture documents
 (`tools/units_batch/fixtures/`, JSON data the tests read) and the root
 `pyproject.toml`, but nothing under `packages/` and no other file under `tools/`;
