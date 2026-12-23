@@ -136,6 +136,7 @@ changed. Flat meshes come from `rectangle_mesh` and are the same in both runs.
 | Pinched hemisphere with an 18° hole (R = 10, h = 0.04, E = 6.825e7, ν = 0.3, loads ±2) | 0.094 (MacNeal and Harder) | met: 0.0229, 0.0717, 0.0920, 0.0936; 4.6e-3 at n = 32 (bound 3e-2) | met: 0.0230, 0.0687, 0.0913, 0.0935; 5.5e-3 |
 | Same hemisphere, h = 0.04 and 0.004 with the load scaled by h³ (report) | equal values when nothing locks | h = 0.004: 0.0031, 0.0281, 0.0793 at n = 8, 16, 32 against 0.0717, 0.0920, 0.0936: **membrane locking on coarse meshes of very thin shells** | 0.0030, 0.0252, 0.0771 against 0.0687, 0.0913, 0.0935 |
 | Five representative plate and laminated-plate solves | SHA-256 of their result arrays before this module | met: unchanged | same |
+| Faster assembly of the element stiffness (2026-12-23): 50 static, frequency and buckling solves of the tests, before and after | the earlier code, all fields relative to their largest value | **registered, not met: 1e-12 is exceeded in 18 of the 50 solves**, by the displacement at most 6.1e-10, rotation 6.4e-9, forces and moments that are not zero 2.1e-9, frequencies 1.4e-11, load factors 1.1e-10. The element stiffness itself changes by 3.3e-16, which thin shells amplify. Post hoc: a random change of the earlier stiffness in its last bit gives the same size (7.7e-10, 3.7e-9, 1.1e-9, 7.7e-11, 9.8e-11) | not applicable |
 
 **Post hoc: cell diagonals (a change after the results; reason: a spurious circumferential
 wave).** On the cylinder with symmetric ends (exact answer w = w_∞ everywhere), the
