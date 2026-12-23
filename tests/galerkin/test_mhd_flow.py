@@ -11,6 +11,7 @@ import pytest
 
 from galerkin import _mhd_common as common
 from galerkin import mhd
+from galerkin._mhd_layers import impermeable
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.mhd import MhdConvergenceError, MhdLayerWarning, solve_mhd_flow
 from galerkin.mhd3d import solve_mhd_flow_3d
@@ -350,17 +351,41 @@ def test_electrodes_drive_a_pump_and_the_power_balances():
     assert all(abs(i) < 1e-10 for i in floating.reaction_current_per_depth.values())
 
 
-def test_the_layer_warning_names_still_walls_only():
+def test_the_layer_warning_names_still_and_moving_walls():
     mesh = cases.square(6)
     with pytest.warns(MhdLayerWarning) as seen:
         solve_mhd_flow(mesh, mass_density=0.0, dynamic_viscosity=1.0, electrical_conductivity=1.0,
                        magnetic_flux_density=(0.0, 200.0, 0.0), prescribed_velocity=CAVITY)
-    assert {(w.message.layer, w.message.tag) for w in seen} == {("hartmann", "bottom"), ("side", "left"),
-                                                                ("side", "right")}
+    assert {(w.message.layer, w.message.tag) for w in seen} == {("hartmann", "bottom"), ("hartmann", "top"),
+                                                                ("side", "left"), ("side", "right")}
     with warnings.catch_warnings():
         warnings.simplefilter("error", MhdLayerWarning)
         solve_mhd_flow(mesh, mass_density=0.0, dynamic_viscosity=1.0, electrical_conductivity=1.0,
                        magnetic_flux_density=(0.0, 0.0, 200.0), prescribed_velocity=CAVITY)
+
+
+def test_a_moving_wall_with_a_coarse_layer_warns():
+    """Couette flow at Ha 200 without a spanwise field: the flow rate is 1/200, all of it in the layer at the lid."""
+    fine = np.expm1(5*np.linspace(0, 1, 25))/np.expm1(5)
+    for y, wall, exact in ((fine, "top", False), (1-fine[::-1], "bottom", True)):
+        with pytest.warns(MhdLayerWarning) as seen:
+            flow = solve_mhd_flow(cases.grid(np.linspace(0, 1, 3), y), **BASE, magnetic_flux_density=(0.0, 200.0, 0.0),
+                                  spanwise_electric_field=0.0, traction={"left": (0.0, 0.0), "right": (0.0, 0.0)},
+                                  prescribed_velocity={"bottom": (0.0, 0.0), "top": (1.0, 0.0)})
+        assert [(w.message.layer, w.message.tag) for w in seen] == [("hartmann", wall)]
+        assert "not checked" in str(seen[0].message)                   # the coarse layer at the bottom carries nothing
+        assert (abs(flow.volumetric_flow_rate_per_depth["right"]*200-1) <= 1e-3) == exact
+
+
+def test_which_faces_are_walls():
+    normal = np.array([0.6, 0.8])
+    along, node = np.array([-0.8, 0.6]), np.ones((3, 1))
+    faces = {"at rest": 0*node*along, "sliding": node*along, "sliding, rounded": node*(along+1e-7*normal),
+             "rotating polygon": node*along+np.array([[-0.1], [0.1], [0.0]])*normal,
+             "inlet": node*normal, "inlet at a corner": np.array([[0.0], [1.0], [0.7]])*normal,
+             "slow oblique inlet": node*(along+1e-3*normal)}
+    walls = impermeable(np.array(list(faces.values())), np.tile(normal, (len(faces), 1)))
+    assert dict(zip(faces, walls.tolist())) == {name: "inlet" not in name for name in faces}
 
 
 BASE = dict(mass_density=0.0, dynamic_viscosity=1.0, electrical_conductivity=1.0)

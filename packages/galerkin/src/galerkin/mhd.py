@@ -21,7 +21,7 @@ from . import _p2_geometry as _p2
 from . import _stokes_common as _stokes
 from ._mhd_common import (FlowSystem, MhdConvergenceError, PotentialTrace, SpanwiseField, face_table, power_imbalance,
                           read_electrodes, solve_coupled)
-from ._mhd_layers import MhdLayerWarning, count_layers, warn_layers
+from ._mhd_layers import MhdLayerWarning, count_layers, impermeable, warn_layers
 from ._public import ResultSurface, refuse_text
 from .core.checks import finite_scalar, readonly_copy, real_array, refuse_live
 from .core.triangles import triangle_geometry
@@ -116,11 +116,15 @@ def _flow_system(problem, start):
 
 
 def _layers(mesh, problem, field, conductivity):
-    """The layer counts of the exterior edges without slip, for the part of the field in the plane."""
-    edges = problem.exterior
-    still = np.array([all(k in problem.held and not np.any(problem.held[k]) for k in (a, b, problem.space.edge_dof[
-        (min(a, b), max(a, b))])) for a, b in edges.tolist()], dtype=bool)
-    edges = edges[still]
+    """The layer counts of the walls, at rest or sliding along themselves, for the part of the field in the plane."""
+    p = np.asarray(mesh.nodes)
+    dofs = np.array([(a, b, problem.space.edge_dof[(min(a, b), max(a, b))]) for a, b in problem.exterior.tolist()])
+    dofs = dofs[np.isin(dofs, problem.fixed).all(axis=1)]
+    tangent = p[dofs[:, 1]]-p[dofs[:, 0]]
+    normal = np.column_stack([tangent[:, 1], -tangent[:, 0]])/np.hypot(*tangent.T)[:, None]
+    velocity = np.array([problem.held[k] for k in dofs.ravel().tolist()]).reshape(-1, 3, 2)
+    wall = impermeable(velocity, normal)
+    edges, normal = dofs[wall, :2], normal[wall]
     names = {}
     for tag, pairs in mesh.boundary_edges.items():
         for a, b in np.asarray(pairs).reshape(-1, 2).tolist():
@@ -128,10 +132,6 @@ def _layers(mesh, problem, field, conductivity):
     table = face_table(np.asarray(mesh.triangles))
     faces = np.array([table.lookup[(min(a, b), max(a, b))] for a, b in edges.tolist()], dtype=int)
     owner = table.owner[faces]
-    p = np.asarray(mesh.nodes)
-    tangent = p[edges[:, 1]]-p[edges[:, 0]]
-    length = np.hypot(*tangent.T)
-    normal = np.column_stack([tangent[:, 1], -tangent[:, 0]])/length[:, None] if len(edges) else np.zeros((0, 2))
     b = _field(field, p[edges].mean(axis=1))[:, :2] if len(edges) else np.zeros((0, 2))
     return count_layers(p, problem.t, [names.get((min(a, c), max(a, c)), "(untagged)") for a, c in edges.tolist()],
                         edges, normal, owner, b, problem.mu[owner], conductivity[owner])
