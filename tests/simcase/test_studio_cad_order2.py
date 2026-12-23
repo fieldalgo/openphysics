@@ -276,3 +276,33 @@ def test_order_2_answers_a_structural_table_before_version_14s_table_refusal(nat
     assert cad_study.run(document(doc["conditions"], dict(kind="structural"), materials=doc["materials"],
                                   element_order=None) | dict(version=14), "study99", 2.0, None,
                          jobs=Jobs())["code"] == "CAD_MATERIAL_RANGE"
+
+
+def test_an_order_2_record_exports_ten_node_tetrahedra(native, order, tmp_path):
+    meshio = pytest.importorskip("meshio")
+    from simcase import export
+    force = 1000.0
+    record = run(document(AXIAL + [dict(id="bc84", kind="force", fx=force, fy=0, fz=0, faces=[RIGHT])],
+                          dict(kind="structural")))["record"]
+    nodes, vertices, tets, edges = ten_node(record["field"])
+    path = export.export_cad_record(record, tmp_path / "fields.vtu")
+    mesh = meshio.read(path)
+    assert [block.type for block in mesh.cells] == ["tetra10"] and len(mesh.cells[0].data) == len(tets)
+    assert np.array_equal(mesh.points, nodes)
+    cells = mesh.cells[0].data
+    assert np.array_equal(cells[:, :4], tets)
+    # each edge node is the midpoint of its tetrahedron's edge, in VTK's (and galerkin's) edge order
+    pairs = [(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)]
+    for k, (a, b) in enumerate(pairs):
+        assert np.array_equal(mesh.points[cells[:, 4 + k]], (vertices[tets[:, a]] + vertices[tets[:, b]]) / 2)
+    u = mesh.point_data["displacement"]
+    assert np.array_equal(u, unpack(record["field"]["displacement_m"], "<f8", 3))
+    strain = force / (E * A)
+    assert np.abs(u[:, 0] - strain * nodes[:, 0]).max() <= 1e-9 * strain * L
+    assert np.array_equal(mesh.cell_data["regions"][0], unpack(record["field"]["regions"], "<u4"))
+    with meshio.xdmf.TimeSeriesReader(export.export_cad_xdmf(record, tmp_path / "fields.xdmf")) as reader:
+        points, blocks = reader.read_points_cells()
+        _, point_data, _ = reader.read_data(0)
+    assert [block.type for block in blocks] == ["tetra10"] and np.array_equal(blocks[0].data, cells)
+    assert np.array_equal(points, nodes) and np.array_equal(point_data["displacement"], u)
+
