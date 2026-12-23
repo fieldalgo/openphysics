@@ -35,6 +35,7 @@ export const comparable=records=>records.map((r,i)=>r?.result==='thermal-steady3
 const KIND={'thermal-steady3d-run-v1':['steady','heat transfer'],'thermal-transient3d-run-v1':['time dependent','heat transfer'],
  'joule-steady3d-run-v1':['steady','Joule heating'],'mechanics-thermoelastic3d-run-v1':['steady','thermal stress'],   // S1
  'mechanics-elasticity3d-run-v1':['steady','structure'],'mechanics-modes3d-run-v1':['natural frequencies','natural frequencies'],   // E1, M1
+ 'mechanics-prestressed-modes3d-run-v1':['natural frequencies under load','natural frequencies under load'],
  'mechanics-contact3d-run-v1':['steady','contact'],'mechanics-plasticity3d-run-v1':['load path','plasticity'],
  'mechanics-hyperelasticity3d-run-v1':['load path','large deformation'],   // N1
  'mechanics-contact3d-friction-run-v1':['load path','frictional contact']};   // F1

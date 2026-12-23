@@ -14,6 +14,7 @@ Choose plane stress or plane strain and define displacement constraints and load
 - [Natural frequencies and mode shapes of a supported solid](../packages/galerkin/structural_modes3d.md)
 - [Modes of an assembly of reduced parts (Craig–Bampton)](../packages/galerkin/substructuring3d.md)
 - [Natural frequencies of a solid under static load](../packages/galerkin/prestressed_modes3d.md)
+- [Harmonic response of a solid under static load](../packages/galerkin/prestressed_harmonic3d.md)
 - [Modes, Campbell diagram and critical speeds of a spinning solid](../packages/galerkin/rotating_modes3d.md)
 - [Bolt preload, rigid and distributing links, point springs](../packages/galerkin/structural_connections3d.md)
 - [Displacement and stress under harmonic loading](../packages/galerkin/structural_harmonic3d.md)
@@ -53,6 +54,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   one supported `3d` component shaken at its base, a one-sided acceleration density, response densities at named nodes
 - [Natural frequencies of a 3D component under static load (`mechanics.prestressed_modes3d`)](../packages/simcase/mechanics_prestressed_modes3d.md):
   tractions, pressures, a body force or a thermal prestress, four- or ten-node tetrahedra
+- [Harmonic response of a 3D component under static load (`mechanics.prestressed_harmonic3d`)](../packages/simcase/mechanics_prestressed_harmonic3d.md):
+  a constant set of loads that gives the stress and a harmonic one that shakes the body, Rayleigh damping
 - [Vibration of a spinning 3D component (`mechanics.rotating_modes3d`)](../packages/simcase/mechanics_rotating_modes3d.md):
   Campbell diagram, whirl in both frames, stability and critical speeds
 - [Linear buckling of a supported 3D component (`mechanics.buckling3d`)](../packages/simcase/mechanics_buckling3d.md):
@@ -67,6 +70,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   the same law between two layers of one `3d` component, cracks drawn as regions, the front in strips across the width
 - [Stress intensity factors of a crack in a box (`mechanics.crack3d`)](../packages/simcase/mechanics_crack3d.md):
   a surface, embedded or full-width crack in a box; the run makes the mesh
+- [Fatigue life of a crack in a box (`results.crack_growth`)](../packages/simcase/crack_life.md):
+  Paris law over K solved at several sizes of a full-width, circular or surface crack
 - [Effective properties of periodic unit cells (`mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d`)](../packages/simcase/homogenization.md):
   effective stiffness or conductivity of one `2d` or `3d` cell of material regions, whole or mirrored from its quarter or octant
 - [Harmonic response of a supported 3D component (`mechanics.harmonic3d`)](../packages/simcase/mechanics_harmonic3d.md):
@@ -126,6 +131,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Two-dimensional RANS with the Spalart–Allmaras model](../packages/galerkin/rans.md) (experimental: the turbulent flat plate converges, but its c_f is not yet grid-converged within the registered 2 %)
 - [Steady two-dimensional fluid–structure interaction](../packages/galerkin/fsi.md) (a St. Venant–Kirchhoff solid in a laminar flow; steady only)
 - [Electrostatic actuation and pull-in in 2D](../packages/galerkin/electrostatic_actuation.md)
+- [Electrostatic actuation, pull-in and natural frequencies in 3D, with an initial stress](../packages/galerkin/electrostatic_actuation3d.md)
 - [Three-dimensional steady Stokes flow](../packages/galerkin/stokes3d.md); as a document: [3D flow documents (`flow.stokes3d`)](../packages/simcase/flow3d.md)
 - [Three-dimensional steady Navier–Stokes flow](../packages/galerkin/navier_stokes3d.md); as a document: [`flow.navier_stokes3d`](../packages/simcase/flow3d.md#navierstokes-flownavier_stokes3d)
 - [Three-dimensional transient Navier–Stokes flow](../packages/galerkin/transient_navier_stokes3d.md)

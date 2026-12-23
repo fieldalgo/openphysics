@@ -48,6 +48,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Electrostatic actuation, pull-in and natural frequencies of an elastic electrode | 2D | steady, modal | nonlinear | `electrostatic_actuation`, `_actuation_vibration` (private) | `em.electrostatic_actuation2d` | yes | [page](packages/simcase/em_electrostatic_actuation2d.md#validation) |
 | Electroquasistatics: charge relaxation, lossy dielectrics | 2D, axisymmetric | transient, frequency | linear | `electroquasistatic` | Python only | no | [page](packages/galerkin/electroquasistatic.md#validation) |
 | Electroquasistatics: charge relaxation, lossy dielectrics | 3D | transient, frequency | linear | `electroquasistatic3d` | Python only | no | [page](packages/galerkin/electroquasistatic.md#validation) |
+| Electrostatic actuation, pull-in and natural frequencies of a stiff 3D structure with an initial stress | 3D | steady | nonlinear | `electrostatic_actuation3d`, `_actuation3d`, `_actuation_vibration3d` (private) | Python only | no | [page](packages/galerkin/electrostatic_actuation3d.md#validation) |
 | Boundary-element (panel) electrostatics | 3D | steady | linear | `panel_electrostatics` | Python only | no | [page](packages/galerkin/panel_electrostatics.md#validation) |
 | Semiconductor drift-diffusion | 2D | steady | nonlinear | `semiconductor`, `_drift_diffusion` (private) | Python only | no | [page](packages/galerkin/semiconductor.md#validation) |
 | Charged particles and small spheres with drag in given fields | 3D | transient | nonlinear | `particle_tracing` | `em.charged_particles3d`, `flow.particles3d` | yes | [page](packages/galerkin/particle_tracing.md#validation) |
@@ -82,7 +83,8 @@ Studio runs those documents. The last column links the page that holds its valid
 | Moisture diffusion and hygroscopic swelling stress | 3D | steady, transient | linear | `moisture3d` | `moisture.transient3d`, `mechanics.hygrothermal3d` | yes | [page](packages/simcase/moisture3d.md#validation) |
 | Transient heat then quasistatic stress | 3D | transient | linear | `transient_thermoelasticity3d` | `mechanics.transient_thermoelastic3d` | no | [page](packages/simcase/mechanics_transient_thermoelastic3d.md#validation) |
 | Natural frequencies and mode shapes | 3D | modal | linear | `structural_modes3d` | `mechanics.modes3d` | yes | [page](packages/simcase/mechanics_modes3d.md#validation) |
-| Natural frequencies under static load | 3D | modal | linear | `prestressed_modes3d` | `mechanics.prestressed_modes3d` | no | [page](packages/simcase/mechanics_prestressed_modes3d.md#validation) |
+| Natural frequencies under static load | 3D | modal | linear | `prestressed_modes3d` | `mechanics.prestressed_modes3d` | yes | [page](packages/simcase/mechanics_prestressed_modes3d.md#validation) |
+| Harmonic response under static load | 3D | harmonic | linear | `prestressed_harmonic3d` | `mechanics.prestressed_harmonic3d` | no | [page](packages/simcase/mechanics_prestressed_harmonic3d.md#validation) |
 | Spinning solids: modes, Campbell diagram, critical speeds | 3D | modal | linear | `rotating_modes3d` | `mechanics.rotating_modes3d` | yes | [page](packages/simcase/mechanics_rotating_modes3d.md#validation) |
 | Forced harmonic vibration | 3D | frequency | linear | `structural_harmonic3d` | `mechanics.harmonic3d` | no | [page](packages/simcase/mechanics_harmonic3d.md#validation) |
 | Transient structural dynamics | 3D | transient | linear | `structural_transient3d` | `mechanics.transient3d` | no | [page](packages/simcase/mechanics_transient3d.md#validation) |
@@ -104,7 +106,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Cohesive-zone delamination | 3D | steady (load steps) | nonlinear | `cohesive_zone3d` | `mechanics.cohesive3d` | no | [page](packages/simcase/mechanics_cohesive3d.md#validation) |
 | Crack-tip J-integral and stress intensity | 2D | steady | linear | `fracture` | Python only | no | [page](packages/galerkin/fracture2d.md#validation) |
 | J-integral and stress intensity along a 3D crack front | 3D | steady | linear | `fracture3d` | `mechanics.crack3d` | no | [page](packages/simcase/mechanics_crack3d.md#validation) |
-| Fatigue crack growth life | post-processing | — | — | `crack_growth` | Python only | no | [page](packages/galerkin/crack_growth.md#validation) |
+| Fatigue crack growth life | post-processing | — | — | `crack_growth` | `results.crack_growth` | no | [page](packages/simcase/crack_life.md#validation) |
 | Fatigue life from a load history | post-processing | — | — | `fatigue` | `results.fatigue` | no | [page](packages/simcase/fatigue_life.md#validation) |
 | Plates and shells | 2D plate, 3D shell | steady | linear | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | yes | [page](packages/simcase/mechanics_shell.md#validation) |
 | Natural frequencies of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_modes` | `mechanics.plate_modes2d`, `mechanics.shell_modes3d` | no | [page](packages/simcase/mechanics_shell_modes.md#validation) |

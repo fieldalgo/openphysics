@@ -201,7 +201,8 @@ def test_functions_agree_and_the_factor_scales_with_the_load():
     held = {"left": ("ux", "uy", "uz", "rx"), "right": ("uy", "uz", "rx"), "bottom": ("uz", "ry"), "top": ("uz", "ry")}
     ply = [IsotropicPly(thickness=h, youngs_modulus=1.0, poisson_ratio=0.3)]
     plate = simple(6, h, (-1.0, 0.0, 0.0)).load_factor[0]
-    assert simple(6, h, lambda p: np.tile([-1e6, 0, 0], (len(p), 1))).load_factor[0] == pytest.approx(plate / 1e6, rel=1e-9)
+    assert simple(6, h, lambda p: np.tile([-1e6, 0, 0], (len(p), 1))).load_factor[0] == pytest.approx(
+        plate / 1e6, rel=1e-9, abs=0)
     others = [solve_laminated_plate_buckling(flat, layers=ply, supports=SIMPLE, membrane_force_per_width=(-1.0, 0, 0)),
               solve_shell_buckling(planar_shell_mesh(flat), thickness=h, held=held, membrane_force_per_width=AXIAL, **ONE),
               solve_laminated_shell_buckling(planar_shell_mesh(flat), layers=ply, material_axis=(0.0, 1.0, 0.0), held=held,

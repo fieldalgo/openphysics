@@ -46,7 +46,8 @@ backflow stabilization, so an outlet with inflow through it may not converge.
 ## Results
 
 `NavierStokes3DResult` has the fields of `Stokes3DResult` (`velocity`, `edges`, `pressure`,
-`volumetric_flow_rate`, `wall_shear_stress`, `viscous_dissipation`) and two more:
+`volumetric_flow_rate`, `wall_shear_stress`, `viscous_dissipation`, `pressure_error_estimate`,
+`None` with `solver="gmres"`: [error of the pressure](stokes.md#error-of-the-pressure)) and two more:
 
 - `newton_residuals`: the normalized residuals after every nonlinear step, Picard steps first, then Newton.
 - `iteration_count`: the number of those steps.
@@ -61,7 +62,8 @@ of the 2D solver:
 2. Take Picard (Oseen) steps `(A + C(u_k)) u_{k+1} + B^T p = f` until the relative velocity update is
    below `1e-2`, for at most 5 steps.
 3. Take Newton steps with the exact Jacobian `A + C(u) + N(u)`, where `N(u)` has the entries
-   `int rho N_a N_b du_i/dx_j`, until the normalized residual is at most `1e-10`, for at most 25 steps.
+   `int rho N_a N_b du_i/dx_j`, until the normalized residual is at most `1e-10` and, with the direct solver,
+   [the velocity has converged](navier_stokes.md#convergence-of-the-velocity), for at most 25 steps.
 
 Every linear system is non-symmetric and is solved by sparse LU (COLAMD) with two refinement steps.
 Systems above 300,000 unknowns are refused. If the step limit is reached, or the residual stagnates

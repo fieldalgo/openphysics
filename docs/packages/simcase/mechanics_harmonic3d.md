@@ -140,6 +140,8 @@ damped peak sits slightly below the undamped frequency.
 
 ## Limitations
 
+- **The body carries no static stress.** Under a preload the resonances move: use
+  [`mechanics.prestressed_harmonic3d`](mechanics_prestressed_harmonic3d.md).
 - **Linear tetrahedra are stiff in bending**, as in `mechanics.modes3d`: resonances of slender parts come
   out high (the example's first natural frequency is 559 Hz on this mesh against about 411 Hz for an
   Euler–Bernoulli cantilever of the same plate). The run warns
@@ -147,7 +149,7 @@ damped peak sits slightly below the undamped frequency.
 - In-phase loads only: each load is a real amplitude. A load with its own phase is not taken yet.
 - Rayleigh damping only (one α and one β for the body); no per-material or modal damping.
 - Supports hold their components at zero. Small strain, constant isotropic materials, bonded at every
-  interface. No prestress.
+  interface.
 - The size bound is 100,000 displacement unknowns (the solve factorizes once per frequency), and the
   returned arrays are bounded as above.
 - Headless only: Studio's validate answers it, Studio's mesh and run refuse it as they refuse

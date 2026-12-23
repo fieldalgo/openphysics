@@ -24,6 +24,8 @@ _VELOCITY_ERROR = 1e-4
 _REST = 100.0
 
 _TOLERANCE = 1e-10
+#: how many random roundings ``samples`` draws, and the seed of their signs: the same input gives the same answer
+_SAMPLES, _SEED = 3, 20261223
 _TINY = np.finfo(float).tiny
 
 
@@ -55,13 +57,13 @@ def unresolved(system, x, b, velocities, pressures):
     return None
 
 
-def refusal(part):
-    """The error message for ``part`` of ``unresolved``."""
+def refusal(part, solver="Stokes"):
+    """The error message for ``part`` of ``unresolved``; ``solver`` names the flow whose velocity is refused."""
     message = "Stokes solve failed the normalized residual tolerance"
     if part == "system":
         return message + " (singular or ill-conditioned)"
     if part == "velocity":
-        return ("Stokes solve refused: rounding leaves the velocity uncertain by more than 1e-4 of the largest speed. The "
+        return (f"{solver} solve refused: rounding leaves the velocity uncertain by more than 1e-4 of the largest speed. The "
                 "system is too ill-conditioned for the direct solve, as with a channel much thinner than the rest of the "
                 "domain or viscosities more than about 1e13 apart: refine or thicken the thin part, treat it with a "
                 "lubrication model, or bring the viscosities closer")
@@ -104,6 +106,16 @@ class _EnclosedFactor:
         self.lu = splu(system[:, self.kept][self.kept], permc_spec=ordering)
 
     def solve(self, b):
+        """For one right-hand side, or for the columns of several."""
+        if b.ndim == 2:
+            x = np.zeros(b.shape)
+            x[-1] = np.sum(b[self.first:-1], axis=0) / self.total
+            rhs = b[:-1].copy()
+            rhs[self.first:] -= self.mean[:, None] * x[-1]
+            x[self.kept] = self.lu.solve(rhs[self.kept])
+            pressure = x[self.first:-1]
+            pressure += (b[-1] - self.mean @ pressure) / self.total
+            return x
         x = np.zeros(len(b))
         x[-1] = np.sum(b[self.first:-1]) / self.total
         rhs = b[:-1].copy()
@@ -131,6 +143,8 @@ class Factored:
             row = sp.csr_matrix(condition[None, :])
             blocks = [[A, blocks[0][1], None], [blocks[1][0], None, row.T], [None, row, None]]
         self.shape, self.gauge = B.shape, mean is not None
+        self.correction = self.solution = None  # of the last accepted solution, see error() and samples()
+        self.at_rest = False                    # whether that solution was accepted as a fluid at rest
         self.system = sp.bmat(blocks, format="csc")
         try:
             self.lu = (splu(self.system, permc_spec=ordering) if mean is None else
@@ -156,6 +170,43 @@ class Factored:
         end = velocities + pressures
         return x[:velocities], self.s * x[velocities:end], self.g * float(x[-1]) if self.gauge else 0.0
 
+    def error(self, defect=None):
+        """The estimated errors (velocity, pressure), computed minus exact, or None when there is no estimate.
+
+        ``defect`` None: of the solution ``solve`` accepted last, at no cost. Otherwise ``defect`` is (momentum,
+        continuity, mean pressure), what the terms at some (velocity, pressure) exceed the right-hand side by; of a
+        nonlinear flow these factors are of its last linearization, and the estimate includes what the iteration
+        left."""
+        if defect is None:
+            if self.correction is None:
+                return None
+            y = -self.correction
+        else:
+            momentum, continuity, mean = defect
+            y = self.lu.solve(np.concatenate([momentum, self.s * continuity, [self.g * mean] if self.gauge else []]))
+        return self._parts(y)
+
+    def _parts(self, y):
+        velocities = self.shape[1]
+        return y[:velocities], self.s * y[velocities:velocities + self.shape[0]]
+
+    def samples(self, terms=None):
+        """What roundings of the equations of the usual size do to the solution: [(velocity, pressure)] for ``_SAMPLES``
+        right-hand sides, each row's sum of absolute terms times 2^-52 with a random sign. One residual can be small by
+        chance in the very direction the system is sensitive to; these draw it again. ``terms`` are those sums (momentum,
+        continuity) at a nonlinear state, None those of the solution ``solve`` accepted last."""
+        if terms is None:
+            if self.solution is None:
+                return []
+            x, b = self.solution
+            size = abs(self.system) @ np.abs(x) + np.abs(b)
+            if self.gauge:
+                size[-1] = 0.0
+        else:
+            size = np.concatenate([terms[0], self.s * terms[1], [0.0] if self.gauge else []])
+        signs = 2.0*np.random.default_rng(_SEED).integers(0, 2, size=(len(size), _SAMPLES)) - 1.0
+        y = self.lu.solve(np.finfo(float).eps * size[:, None] * signs)
+        return [self._parts(column) for column in y.T]
 
     def _uncertain(self, x, b, held):
         """Whether the velocity of ``x`` may be off by more than ``_VELOCITY_ERROR`` of the largest speed.
@@ -167,7 +218,8 @@ class Factored:
         n = self.shape[1]
         if not n:
             return False
-        error = float(np.max(np.abs(self.lu.solve(b - self.system @ x)[:n])))
+        self.correction, self.solution = self.lu.solve(b - self.system @ x), (x, b)
+        error = float(np.max(np.abs(self.correction[:n])))
         moving = 0.0 if held is None or not len(held) else float(np.max(np.abs(held)))
         speed = max(float(np.max(np.abs(x[:n]))), moving)
         if error <= _VELOCITY_ERROR * speed:
@@ -178,9 +230,15 @@ class Factored:
         largest = rows[:, :n].max(axis=1).toarray().ravel()
         terms = rows @ np.abs(x) + np.abs(b[:n])
         rounding = np.divide(terms, largest, out=np.zeros(n), where=largest > 0)
-        return not speed <= _REST * np.finfo(float).eps * float(np.max(rounding))
+        self.at_rest = speed <= _REST * np.finfo(float).eps * float(np.max(rounding))
+        return not self.at_rest
 
 
-def solve(A, B, mean, momentum, continuity, aspect=1.0, ordering=None, refinement_steps=2, held=None):
-    """``Factored(A, B, mean, aspect, ordering).solve(momentum, continuity, held=held)``."""
-    return Factored(A, B, mean, aspect, ordering).solve(momentum, continuity, refinement_steps, held=held)
+def solve(A, B, mean, momentum, continuity, aspect=1.0, ordering=None, refinement_steps=2, held=None, keep=None):
+    """``Factored(A, B, mean, aspect, ordering).solve(momentum, continuity, held=held)``; the factors are appended to
+    the list ``keep``, if given."""
+    factors = Factored(A, B, mean, aspect, ordering)
+    solution = factors.solve(momentum, continuity, refinement_steps, held=held)
+    if keep is not None:
+        keep.append(factors)
+    return solution

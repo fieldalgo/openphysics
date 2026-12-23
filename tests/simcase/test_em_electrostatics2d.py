@@ -127,9 +127,9 @@ def test_e2_two_layer_parallel_plate_is_exact():
     assert abs(result.charge["bottom"] + q) <= 1e-10 * q
     assert abs(result.stored_energy - q * V0 / 2) <= 1e-10 * q * V0 / 2
     s = result.summary()
-    assert s["charge_per_depth"]["top"]["value"] == pytest.approx(q, rel=1e-10)
-    assert s["charge"]["top"]["value"] == pytest.approx(q * depth, rel=1e-10)
-    assert s["stored_energy"]["value"] == pytest.approx(q * V0 / 2 * depth, rel=1e-10)
+    assert s["charge_per_depth"]["top"]["value"] == pytest.approx(q, rel=1e-10, abs=0)
+    assert s["charge"]["top"]["value"] == pytest.approx(q * depth, rel=1e-10, abs=0)
+    assert s["stored_energy"]["value"] == pytest.approx(q * V0 / 2 * depth, rel=1e-10, abs=0)
     assert s["corner_nodes_taken_from"] == {}
 
 
@@ -272,7 +272,7 @@ def test_e5_save_writes_the_result_and_refuses_a_second_save(tmp_path):
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
     assert summary["result_format"] == "em.electrostatics2d-result-v1"
     assert summary["field_layout"] == "em-electrostatics-axisymmetric-p1-v1"
-    assert summary["charge"]["left"]["value"] == pytest.approx(result.charge["left"], rel=1e-15)
+    assert summary["charge"]["left"]["value"] == pytest.approx(result.charge["left"], rel=1e-15, abs=0)
     with np.load(out / "fields.npz") as f:
         assert sha(f["electric_potential"]) == sha(result.electric_potential)
     with pytest.raises(FileExistsError):

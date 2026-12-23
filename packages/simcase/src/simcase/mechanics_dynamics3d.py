@@ -151,6 +151,8 @@ PRESTRESSED_FIELDS = {
     "mass_normalized_displacement": ("mass_normalized_displacement", "mass_normalized_displacement", "modes_nodes",
                                      _XYZ),
     "relative_residual": ("relative_residual", "relative_residual", "modes", None),
+    "static_displacement": ("static_displacement", "static_displacement", "nodes", _XYZ),
+    "static_stress": ("static_stress", "static_stress", "tetrahedra", _T),
 }
 #: the engine's arrays of a spinning body: the sweep over the speeds,
 ROTATING_FIELDS = {
@@ -524,7 +526,7 @@ def validate_prestressed_modes3d(doc) -> None:
     if thermal:
         m3._validate_heat_keys(doc, p, path, plan, comp, PRESTRESSED)
     m3.support_notes(doc, plan, comp, list(dict.fromkeys(named)), path)
-    _warn_released(doc, p)
+    warn_released(doc, p)
 
 
 def static_keys(p) -> tuple:
@@ -533,7 +535,7 @@ def static_keys(p) -> tuple:
     return STATIC_KEYS if any(key in p for key in STATIC_KEYS) else m3.SUPPORT_KEYS
 
 
-def _given(p, keys) -> list:
+def given_keys(p, keys) -> list:
     return [key for key in keys if p.get(key)]
 
 
@@ -571,11 +573,18 @@ def released_supports(p, rollers=None):
     return out
 
 
-def _warn_released(doc, p, rollers=None) -> None:
+def warn_released(doc, p, rollers=None) -> None:
     """The warning of ``released_supports``: with the document, or with its mesh when a roller's axis is needed."""
     released = released_supports(p, rollers)
     if released:
-        prestress_notes.warn_released(doc, doc.sole_physics()[0], _given(p, STATIC_KEYS), _given(p, m3.SUPPORT_KEYS), released)
+        prestress_notes.warn_released(doc, doc.sole_physics()[0], given_keys(p, STATIC_KEYS), given_keys(p, m3.SUPPORT_KEYS), released)
+
+
+def warn_released_on_mesh(doc, p, axes, static_axes) -> None:
+    """``warn_released`` where the document alone could not tell: a roller against components, whose axis the mesh gives."""
+    if released_supports(p) is None:
+        warn_released(doc, p, {keys[0]: {b: held_axes[b][0] for b, word in (p.get(keys[0]) or {}).items() if word == "roller"}
+                               for keys, held_axes in ((m3.SUPPORT_KEYS, axes), (STATIC_KEYS, static_axes))})
 
 
 def _check_axisymmetric_supports(p, path, axis) -> None:
@@ -636,7 +645,7 @@ def validate_rotating_modes3d(doc) -> None:
         _refuse(f"{where}: {float(shown):.9g} rad/s is not one of the angular_velocity values; give one of them", where,
                 "E-DOMAIN")
     m3.support_notes(doc, plan, doc.component, list(dict.fromkeys(named)), path)
-    _warn_released(doc, p)
+    warn_released(doc, p)
 
 
 # ----------------------------------------------------------------------------- solver inputs
@@ -804,9 +813,7 @@ def _prepared_prestressed(doc, mesh, route, built):
     held, held_by, static_axes = m3.displacement_inputs(doc, mesh, built, keys=group)
     if group == STATIC_KEYS:
         m3.check_rigid_motions(doc, mesh, held, route, group, sliding=SLIDING)
-        if released_supports(p) is None:         # a roller against components: the mesh gives the roller's axis
-            _warn_released(doc, p, {keys[0]: {b: held_axes[b][0] for b, word in (p.get(keys[0]) or {}).items() if word == "roller"}
-                                    for keys, held_axes in ((m3.SUPPORT_KEYS, axes), (STATIC_KEYS, static_axes))})
+        warn_released_on_mesh(doc, p, axes, static_axes)
     traction, load_mesh = m3._load_inputs(doc, mesh, built, held, held_by)
     if quadratic is not None:                    # every ten-node dof of a support's faces
         fixed, supports, _axes = m3.displacement_inputs(doc, mesh, built, quadratic)
@@ -855,7 +862,7 @@ def _solve_prestressed(doc, mesh, route, built, t_mesh, verbose):
     if not (np.isfinite(modes.frequency).all() and np.isfinite(modes.mass_normalized_displacement).all()):
         _refuse(f"{path}: the eigen solve under static load is not finite; check the materials and the loads", path,
                 "E-DOMAIN")
-    prestress_notes.warn_unstable(doc, name, _given(next(iter(doc.si["physics"].values())), STATIC_KEYS), modes.unstable_static_modes)
+    prestress_notes.warn_unstable(doc, name, given_keys(next(iter(doc.si["physics"].values())), STATIC_KEYS), modes.unstable_static_modes)
     result = PrestressedModes3DRunResult(doc, mesh, modes, route, supports,
                                          {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built, None, held_by,
                                          quadratic, heat)
@@ -962,7 +969,7 @@ def _solve_rotating(doc, mesh, route, built, t_mesh, verbose):
         _refuse(f"{path}: the rotating eigen solve is not finite; check the materials, the speeds and the loads", path,
                 "E-DOMAIN")
     counts = [sweep.unstable_static_modes] + ([] if critical is None else [critical.unstable_static_modes])
-    prestress_notes.warn_unstable(doc, name, _given(next(iter(doc.si["physics"].values())), STATIC_KEYS), int(max(np.max(c) for c in counts)))
+    prestress_notes.warn_unstable(doc, name, given_keys(next(iter(doc.si["physics"].values())), STATIC_KEYS), int(max(np.max(c) for c in counts)))
     result = RotatingModes3DRunResult(doc, mesh, sweep, route, supports,
                                       {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built, held_by, quadratic,
                                       shapes, critical, outside)
@@ -1156,8 +1163,10 @@ class _ModalResult:
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"},
-                  **m3.supports_echo(p), "mode_count": int(p["mode_count"])}
-        if kind in (PRESTRESSED, ROTATING):
+                  **m3.supports_echo(p)}
+        if "mode_count" in p:
+            result["mode_count"] = int(p["mode_count"])
+        if "excitation_direction" not in p:
             return result, p
         result["excitation_direction"] = ta(p["excitation_direction"], "excitation_direction")
         result["total_mass"] = vo(r.total_mass, "effective_mass")
@@ -1283,7 +1292,35 @@ class _PrestressResult(_ModalResult):
         held = sorted(pair for pairs in self.prestress_supports.values() for pair in pairs)
         out["prestress_prescribed_node_ids"] = np.array([n for n, _ in held], dtype=np.int64)
         out["prestress_prescribed_components"] = np.array([c for _, c in held], dtype=np.int64)
+        if self.heat is not None:
+            out["temperature"] = np.asarray(self.temperature, dtype=float)
         return out
+
+    @property
+    def temperature(self):
+        """K at every node (every ten-node dof at element_order 2) of the thermal prestress; None without one."""
+        if self.heat is None:
+            return None
+        return self.heat.temperature if self.quadratic is None else self.heat.full_temperature
+
+    @property
+    def static_von_mises_stress(self):
+        """(T,) Pa: the von Mises stress of the static solution in each tetrahedron."""
+        s = np.asarray(self.response.static_stress)
+        deviator = s - np.trace(s, axis1=1, axis2=2)[:, None, None] / 3 * np.eye(3)
+        return np.sqrt(1.5 * np.sum(deviator ** 2, axis=(1, 2)))
+
+    def static_state(self) -> dict:
+        """The summary's ``static_state``: where the static displacement and von Mises stress are largest."""
+        from .results_common import tagged_array as ta, value_object as vo
+        size, stress = np.linalg.norm(self.response.static_displacement, axis=1), self.static_von_mises_stress
+        n, t = int(size.argmax()), int(stress.argmax())
+        nodes = np.asarray(self.mesh.nodes)
+        return {"maximum_displacement": vo(size[n], "maximum_displacement"), "node": n,
+                "position": ta(np.asarray(self.nodal_mesh.nodes)[n], "position"),
+                "maximum_von_mises_stress": vo(stress[t], "maximum_von_mises_stress"), "tetrahedron": t,
+                "region": self.mesh.region_names[int(np.asarray(self.mesh.regions)[t])],
+                "centroid": ta(nodes[np.asarray(self.mesh.tets)[t]].mean(axis=0), "position")}
 
     def _static_echo(self, result, p):
         """The summary's static supports, loads and element order."""
@@ -1305,21 +1342,8 @@ class PrestressedModes3DRunResult(_PrestressResult):
     result_format = RESULT_FORMAT_PRESTRESSED
     layouts = (FIELD_LAYOUT_PRESTRESSED, FIELD_LAYOUT_PRESTRESSED_P2)
 
-    @property
-    def temperature(self):
-        """K at every node (every ten-node dof at element_order 2) of the thermal prestress; None without one."""
-        if self.heat is None:
-            return None
-        return self.heat.temperature if self.quadratic is None else self.heat.full_temperature
-
     def engine_fields(self) -> dict:
         return PRESTRESSED_FIELDS
-
-    def arrays(self) -> dict:
-        out = super().arrays()
-        if self.heat is not None:
-            out["temperature"] = np.asarray(self.temperature, dtype=float)
-        return out
 
     def close_pairs(self) -> list:
         """1-based indices of consecutive modes whose frequencies agree within ``mechanics3d.CLOSE_PAIR``."""
@@ -1341,6 +1365,7 @@ class PrestressedModes3DRunResult(_PrestressResult):
                            for i, (f, e) in enumerate(zip(r.frequency, r.relative_residual))]
         result["maximum_relative_residual"] = float(np.max(r.relative_residual))
         result["close_pairs"] = self.close_pairs()
+        result["static_state"] = self.static_state()
         result["unstable_static_modes"] = int(r.unstable_static_modes)
         result["unloaded_frequencies"] = self.unloaded_note()
         results_common.dumps_summary(result)

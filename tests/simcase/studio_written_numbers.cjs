@@ -5,7 +5,7 @@
 const {test,before}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
 const STATIC=path.join(__dirname,'../../packages/simcase/src/simcase/studio/static');
 const M={};
-before(async()=>{for(const n of ['number','model3d','model3d-joule','model3d-modes','model3d-moisture-edit','model3d-nonlinear','model3d-stress','model3d-structure','model3d-transient','model3d-wave','magnetics2d','physics2d-flow','shell'])
+before(async()=>{for(const n of ['number','model3d','model3d-joule','model3d-modes','model3d-moisture-edit','model3d-nonlinear','model3d-prestressed','model3d-stress','model3d-structure','model3d-transient','model3d-wave','magnetics2d','physics2d-flow','shell'])
  M[n]=await import(require('node:url').pathToFileURL(path.join(STATIC,`workspace-${n}.mjs`)).href);});
 const READER=/^[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)? \S/;                              // physmat.units._QTY
 const doc=(type,entry={},key='s')=>({openphysics:'0.3',materials:{m:{youngs_modulus:'1 GPa',poisson_ratio:0.3}},geometry:{version:1,components:{c:{dimension:'3d',length_unit:'mm',background:{material:'m'},
@@ -20,6 +20,7 @@ test('the written number',()=>{
 test('every setter that writes typed text writes a number the reader takes',()=>{
  const heat=doc('thermal.steady3d',{},'heat'),stress=doc('mechanics.thermoelastic3d',{supports:{}},'heat'),joule=doc('joule.steady3d',{prescribed_electric_potential:{}},'heat');
  const solid=doc('mechanics.elasticity3d',{supports:{}}),modes=doc('mechanics.modes3d',{supports:{},mode_count:3}),contact=doc('mechanics.contact3d',{supports:{},contact:{}});
+ const loaded=doc('mechanics.prestressed_modes3d',{supports:{}});
  const sound=doc('acoustics.pressure3d',{frequency:'1 Hz'}),warm=doc('thermal.transient3d',{},'heat');
  const cases=n=>[
   ['K',()=>M.model3d.setFixedTemperature(heat,'z0',`${n} K`).physics.heat.prescribed_temperature.z0],
@@ -35,6 +36,9 @@ test('every setter that writes typed text writes a number the reader takes',()=>
   ['MPa',()=>M['model3d-structure'].setGaugePressure(solid,'z1',`${n} MPa`).physics.s.gauge_pressure.z1],
   ['kg/m^3',()=>M['model3d-modes'].setMassDensity(modes,'m',n).materials.m.mass_density],
   ['mm',()=>M['model3d-nonlinear'].setPrescribedDisplacement(contact,'z1',{x:'',y:'',z:`${n} mm`}).physics.s.prescribed_displacement.z1],
+  ['kPa',()=>M['model3d-prestressed'].setPrestressedField(loaded,'gauge_pressure:z1',`${n} kPa`).physics.s.gauge_pressure.z1],
+  ['MPa',()=>M['model3d-prestressed'].setPrestressedField(loaded,'traction:z1',`0, 0, ${n} MPa`).physics.s.traction.z1[2]],
+  ['N/m^3',()=>M['model3d-prestressed'].setPrestressedField(loaded,'body',`${n}, ${n}, ${n} N/m^3`).physics.s.body_force_density[0]],
   ['Hz',()=>M['model3d-wave'].setFrequency(sound,`${n} Hz`).physics.s.frequency],
   ['m/s',()=>M['model3d-wave'].setMaterialValue(sound,'m','speed_of_sound',n).materials.m.speed_of_sound]];
  for(const [typed,want] of [['5.','5'],['55.','55']])for(const [unit,run] of cases(typed)){

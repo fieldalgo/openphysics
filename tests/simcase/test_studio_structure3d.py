@@ -57,7 +57,7 @@ WAIT = 600.0
 ELASTIC = "mechanics.elasticity3d"
 MODES = "mechanics.modes3d"
 SIX = ("acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, "
-       "mechanics.plasticity3d, mechanics.rotating_modes3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d")   # N1: nine kinds; W1: thirteen
+       "mechanics.plasticity3d, mechanics.prestressed_modes3d, mechanics.rotating_modes3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d")   # N1: nine kinds; W1: thirteen
 
 
 def rigid(k, motions):
@@ -268,7 +268,7 @@ def test_e2_the_uniaxial_bar_through_the_route_is_exact(client):
     r_error = abs(rx + SIGMA * W_E * W_E) / (SIGMA * W_E * W_E)
     print(f"E2 ({result.mesh.num_tets} tets): u {u_error:.3e}, von Mises {vm_error:.3e}, sum R_x {rx!r} N "
           f"({r_error:.3e}); u_x(x1) {exact[:, 0].max()!r} m")
-    assert np.isclose(exact[:, 0].max(), SIGMA * L_E / E_BAR, rtol=1e-12)
+    assert np.isclose(exact[:, 0].max(), SIGMA * L_E / E_BAR, rtol=1e-12, atol=0)
     assert u_error <= 1e-6
     assert vm_error <= 1e-6
     assert r_error <= 1e-6

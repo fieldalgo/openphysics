@@ -8,6 +8,7 @@
 // final newline, the layout of the shipped examples.
 
 import {writtenNumber} from './workspace-number.mjs';
+import {unitsOf} from './workspace-units.mjs';
 export const RECORD='studio-shell-run-v1';
 export const PLATE='mechanics.plate2d',SHELL='mechanics.shell3d';
 export const TYPES=Object.freeze([PLATE,SHELL]);
@@ -41,6 +42,8 @@ export const STRINGS=Object.freeze({
   free:'free',deflection:'Deflection w',displacement:'Displacement',rotation_field:'Rotation',curvature:'Curvature',strain:'Mid-surface strain',
   membrane_force_per_width:'Membrane force per width',moment_per_width:'Moment per width',shear_force_per_width:'Shear force per width',
   transverse_shear_strain:'Transverse shear strain',applied_force:'Applied force',reaction_force:'Reaction force',
+  stale:'The document has changed since Run {n}. This result is of the values before the change.',
+  run_left:'The run of the document opened before is still going. Its result will not be kept; Run is off until it ends.',
   saved:'Saved {file}',opened:'Opened {file}',older_session:'This plates-and-shells session holds a {kind} record, which this Studio does not run; it runs {kinds}.',
   ply_moved:'Ply {from} moved to position {to}.',ply_added:'Ply {n} added.',ply_removed:'Ply {n} removed.',apply:'Apply',
   view_note:'The surface is drawn deformed by the scale shown; values are the run\'s.'}),
@@ -63,6 +66,8 @@ export const STRINGS=Object.freeze({
   free:'자유',deflection:'처짐 w',displacement:'변위',rotation_field:'회전',curvature:'곡률',strain:'중앙면 변형률',
   membrane_force_per_width:'폭당 막력',moment_per_width:'폭당 모멘트',shear_force_per_width:'폭당 전단력',
   transverse_shear_strain:'횡전단 변형률',applied_force:'가한 힘',reaction_force:'반력',
+  stale:'Run {n} 뒤에 문서가 바뀌었습니다. 이 결과는 바뀌기 전 값의 것입니다.',
+  run_left:'앞에 열었던 문서의 실행이 아직 돌고 있습니다. 그 결과는 남기지 않으며, 끝날 때까지 실행할 수 없습니다.',
   saved:'{file} 저장함',opened:'{file} 열었음',older_session:'이 판·셸 세션에는 {kind} 기록이 있는데, 이 Studio는 그 종류를 실행하지 않습니다. 실행하는 종류: {kinds}.',
   ply_moved:'플라이 {from}을(를) {to}번째로 옮김.',ply_added:'플라이 {n} 추가함.',ply_removed:'플라이 {n} 삭제함.',apply:'적용',
   view_note:'면은 보이는 배율로 변형해 그리고, 값은 실행 결과 그대로입니다.'}),
@@ -88,9 +93,9 @@ export const kindWords=kind=>({[PLATE]:W.kind_plate,[SHELL]:W.kind_shell})[kind]
 export const layered=doc=>Array.isArray(entryOf(doc).e.layers);
 
 export const UNITS=Object.freeze({
- length:{m:1,cm:1e-2,mm:1e-3,um:1e-6},modulus:{Pa:1,kPa:1e3,MPa:1e6,GPa:1e9},pressure:{Pa:1,kPa:1e3,MPa:1e6},
- force:{N:1,mN:1e-3,kN:1e3},angle:{deg:Math.PI/180,rad:1},temperature_change:{K:1},
- temperature_gradient:{'K/m':1,'K/mm':1e3},expansion:{'1/K':1,'ppm/K':1e-6}});
+ length:unitsOf(['thickness','length'],['m','cm','mm','um']),modulus:unitsOf(['youngs_modulus','shear_modulus'],['Pa','kPa','MPa','GPa']),pressure:unitsOf(['gauge_pressure'],['Pa','kPa','MPa']),
+ traction:unitsOf(['traction'],['Pa','kPa','MPa']),force:unitsOf(['force'],['N','mN','kN']),angle:unitsOf(['rotation'],['deg','rad']),temperature_change:unitsOf(['temperature_change'],['K']),
+ temperature_gradient:unitsOf(['temperature_gradient'],['K/m','K/mm']),expansion:unitsOf(['linear_expansion_coefficient'],['1/K','ppm/K'])});
 /** each quantity key of a physics entry: its unit kind and sign rule */
 export const ENTRY_QUANTITIES=Object.freeze({youngs_modulus:['modulus','positive'],thickness:['length','positive'],
  gauge_pressure:['pressure','any'],temperature_change:['temperature_change','any'],temperature_gradient:['temperature_gradient','any']});
@@ -283,7 +288,7 @@ export function setTraction(doc,list){
  if(e.type!==SHELL)fail('A plate takes a pressure; a traction belongs to a shell.');
  if(list===null){delete e.traction;return out;}
  if(!Array.isArray(list)||list.length!==3)fail('Give the traction as x, y and z.');
- e.traction=list.map((v,k)=>quantity(v,'pressure',`the traction ${'xyz'[k]}`).text);return out;
+ e.traction=list.map((v,k)=>quantity(v,'traction',`the traction ${'xyz'[k]}`).text);return out;
 }
 const r12=v=>Number(Number(v).toPrecision(12));
 /** The grid vertex (i, j) (0 <= i <= nx, 0 <= j <= ny) as numbers in the document's length unit: [x, y] on a
@@ -317,9 +322,10 @@ export function removePointForce(doc,k){
 
 // -- unit switching (P4): the document rewritten in another unit, the same case
 /** The length unit of the rectangle (point force positions carry their own unit). */
+export const PLANFORM_UNITS=Object.freeze(['m','cm','mm','um']);
 export function setLengthUnit(doc,unit){
+ if(!PLANFORM_UNITS.includes(unit))fail(`${unit} is not a length unit (${PLANFORM_UNITS.join(', ')}).`);
  const out=copy(doc),from=UNITS.length[out.geometry.length_unit??'m'],to=UNITS.length[unit];
- if(to===undefined)fail(`${unit} is not a length unit (${Object.keys(UNITS.length).join(', ')}).`);
  const f=from/to;
  for(const k of ['xmin','xmax','ymin','ymax'])out.geometry.domain[k]=clean(out.geometry.domain[k]*f);
  out.geometry.length_unit=unit;

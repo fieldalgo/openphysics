@@ -125,7 +125,7 @@ def test_d2_d6_column_against_its_equation():
         assert row["maximum_displacement"]["value"] == pytest.approx(x*1e-6, rel=1e-9)
         assert row["electric_force_per_depth"]["y"]["value"] == pytest.approx(-force, rel=1e-9)
         assert row["electric_force"]["y"]["value"] == pytest.approx(-force*2e-6, rel=1e-9)
-        assert row["charge_per_depth"]["value"] == pytest.approx(epsilon_0*v/(1 - x), rel=1e-9)
+        assert row["charge_per_depth"]["value"] == pytest.approx(epsilon_0*v/(1 - x), rel=1e-9, abs=0)
         assert row["voltage_over_usable_limit"] == pytest.approx(v/top, rel=1e-9)
         h = 1e-6*x
         slope = (np.log(column_volts(x + h)) - np.log(column_volts(x - h)))/(np.log(x + h) - np.log(x - h))
@@ -182,6 +182,12 @@ def test_d5_ripples_come_first():
     assert abs(mesh["over_usable_limit"] - 1) > 1e-3 and "mesh error" in mesh["note"]
     assert s["surface_edges_near_corners"] == 0 and "near corners" in s["ripples_note"]
     assert "independent reference in uniform states only" in s["ripples_note"]
+
+
+def test_a_model_cut_at_planes_of_symmetry_says_so():
+    r = rippling_layer(2.5, 20)
+    s = check_ripples(r)
+    assert "stable within the symmetry" in s["symmetry_note"] and f"symmetry: {s['symmetry_note']}" in r.result_lines()
 
 
 @pytest.mark.slow
@@ -364,7 +370,7 @@ def test_the_permittivity_of_the_gap_scales_the_voltage():
     assert oil.limit_reason == vacuum.limit_reason == "pull_in"
     assert oil.arrays()["displacement"] == pytest.approx(vacuum.arrays()["displacement"], rel=1e-9, abs=1e-18)
     for a, b in zip(oil.summary()["voltages"], vacuum.summary()["voltages"], strict=True):
-        assert a["charge_per_depth"]["value"] == pytest.approx(root*b["charge_per_depth"]["value"], rel=1e-9)
+        assert a["charge_per_depth"]["value"] == pytest.approx(root*b["charge_per_depth"]["value"], rel=1e-9, abs=0)
         assert a["electric_force_per_depth"]["y"]["value"] == pytest.approx(b["electric_force_per_depth"]["y"]["value"], rel=1e-9)
 
 

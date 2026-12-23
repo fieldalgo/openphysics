@@ -184,7 +184,7 @@ def test_backward_eulers_factor_is_explicit_stepping(lam, dt, n):
     value = 1.0
     for _ in range(n):
         value = value / (1 + lam * dt)
-    assert be_factor(lam, n * dt, dt) == pytest.approx(value, rel=1e-12)
+    assert be_factor(lam, n * dt, dt) == pytest.approx(value, rel=1e-12, abs=0)
 
 
 def test_the_joule_bar_solves_its_equation_and_balance():

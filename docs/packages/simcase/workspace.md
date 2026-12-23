@@ -331,6 +331,10 @@ limit. Steady heat, Joule heating, 3D models, 2D magnetics, Plates and shells, 2
 of its run above the result. The classic page at `/`, the optical results and the multiphysics results do not yet. Each line gives the code, the place in the document and the sentence. A warning that the document
 accepts (`accept`) stays in the list with its reason, without the sentence on how to accept it. Without a warning nothing is shown.
 
+A value written `{"value": …, "accept": {…}}` is shown and edited as the value alone on the pages of 3D models, 2D physics, Transient
+magnetics, Plates and shells and the multiphysics model. The document that is checked, run and saved keeps the reason while the value is
+the accepted one: another value loses it, and the old value brings it back.
+
 The detailed sentence is English. When the workspace's language is Korean (`?lang=ko` in the address, or the choice made on the CAD
 page), the heading and a short Korean sentence for the code come first.
 
@@ -1587,7 +1591,7 @@ every later run in that order is written without its map, even one whose smaller
 Keep writes only the runs the question named without maps: if they changed meanwhile (another run
 shown, a run added), Save asks again with the new runs.
 Those runs are written in the values-only form of `thermal-steady3d-run-v1` (`"maps":"not kept"` and
-the counts of the map; values, document and mesh unchanged), so no format changes. The notice says which
+the counts of the map; values, document, mesh and the run's warnings unchanged), so no format changes. The notice says which
 runs (*… Via in a layer stack (3D heat) keeps values only for Run 1, without maps.*, or for the session
 file *Maps not kept for Run 1; its temperatures, heat rates and mesh counts were.*); the tab keeps its
 maps. Under the limit nothing is asked and the file is byte for byte as before. Opened again, such a run
@@ -2399,6 +2403,8 @@ with the clamped steel plate.
   every edit: a refusal is shown at the field its path names, and its tree row is marked.
 - **Run.** The check gives the number of triangles and an estimated solve time from runs measured on one machine,
   shown before the run. A grid above 8,192 triangles (64 × 64 cells) is refused before solving.
+  A run belongs to the document it was started from: if another document is opened during it, neither its result nor its
+  refusal reaches the new document, and Run is off until it ends. A result says when the document has changed since its run.
 - **Results.** The surface is drawn in a 3D view (drag to turn, wheel to zoom, arrow keys, **Top**, **Iso**),
   deformed by the **Deformation scale** (chosen so that the largest displacement is a tenth of the size). **Colour
   by** offers the deflection w and the displacement, the rotation, the applied and reaction forces (per vertex),
@@ -2422,6 +2428,7 @@ Checks:
   numpy; the refusals at their fields; the budgets.
 - `test_studio_shell_fixtures.py`: five record fixtures.
 - `studio_shell.cjs`: setters and their inverses, refusals, tree, sessions and words.
+- `studio_shell_page.cjs`: another document opened during a check or a run, and an edit after a run.
 - `tools/studio_browser/shell_browser.mjs`: a local browser check.
 
 ## 2D physics
@@ -2541,10 +2548,10 @@ The same page opens, edits and runs [`em.electrostatic_actuation2d`](em_electros
 Open**, **Open document**, **Open example** or **Problem types** (which opens the first example of the type chosen): an elastic
 electrode pulled to a grounded one. It answers first up to which voltage the electrode holds.
 
-- **Usable voltage limit** stands above everything else, with its reason. Where another motion, such as surface ripples, gives way
+- **Usable voltage limit** stands above everything else, with its reason. Where another motion, such as a tilt or surface ripples, gives way
   before the voltage maximum, the block says that the maximum is not a safe limit and what share of it the usable limit is. Where no
   limit was found it says so and where the curve ended. A coarse mesh can put the limit too high; the block repeats the
-  document's note on that.
+  document's note on that, and the note that a model cut at planes of symmetry does not see tilting.
 - **Voltage – travel** draws the curve: solid where the solid is stable, dashed where it is not, with the usable limit, the
   voltage maximum and the requested voltages marked. A requested voltage without a stable state, or above the end of a
   curve on which no limit was found, is marked on the voltage axis; the legend says which. A click or the arrow keys read a point.

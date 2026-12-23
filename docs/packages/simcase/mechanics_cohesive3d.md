@@ -94,6 +94,8 @@ dissipates, because the work of a step is a trapezoid; begin with a step that st
 
 ## Validation
 
+[Published problems as documents](verification_documents.md) compares this page's documents with published values.
+
 Registered before the implementation (2026-12-23); tests in `tests/simcase/test_mechanics_cohesive3d.py`, and
 for D1 and D3 at 1.5 mm in `test_mechanics_cohesive3d_propagation.py`, marked slow. The propagation
 runs D1 to D4 use the engine page's material and arms (E = 70 GPa, ν = 0.3, H = 2 mm, width 20 mm, half of it modelled,

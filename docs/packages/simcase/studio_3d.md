@@ -140,12 +140,13 @@ the server.
   the [nonlinear solid kinds](#contact-plasticity-and-large-deformation), the
   [electromagnetic and acoustic kinds](#electromagnetic-and-acoustic-kinds), the
   [moisture kinds](#moisture-swelling-and-orthotropic-materials) and
-  [spinning components](#spinning-components).
+  [spinning components](#spinning-components), and
+  [natural frequencies under load](#natural-frequencies-under-load).
   A document whose one physics entry is of another kind is refused before anything starts, by the
   check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take thermal.transient2d documents
-  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.rotating_modes3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* A `type` that is not a string is shown as JSON
+  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.prestressed_modes3d, mechanics.rotating_modes3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* A `type` that is not a string is shown as JSON
   (cut to 40 characters): *Studio's 3D run takes a physics type written as a name in quotes; this
-  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.rotating_modes3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* A mesh-only document meshes with the
+  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.prestressed_modes3d, mechanics.rotating_modes3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* A mesh-only document meshes with the
   `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
@@ -163,6 +164,9 @@ the server.
 - **Answers belong to the document they were asked for.** When another document is opened first, the start of a mesh or
   a run is cancelled as soon as the server names it, and a late section, cut, probe or field is dropped. A second press of
   **Mesh** or **Run** before that starts nothing.
+- **Values as they are written.** A field takes every unit the document reader takes for its value (25 degC, 2 GHz,
+  0.4 W/(cm K)) and writes it with that unit. The lengths of the geometry take m, mm, um and nm. Applying a form in which
+  nothing was changed is no edit.
 - **Accepted values.** A value written `{"value": …, "accept": {…}}` is shown and edited as the value alone. The model
   that is sent and saved keeps the reason while the value is the accepted one: another value loses it, and Undo brings
   both back.
@@ -217,6 +221,8 @@ with *Time settings removed; Undo restores them.* Earlier runs keep their own do
   0–2 ms*). Study 1 reads *Time dependent 0–20 ms · 40 steps*.
 - **Times.** A range (from, to, steps) or a list, written as `study.time`
   `{"unit": "s", "values": […]}`. At most 200 times (the engine's cap), increasing.
+  A document's own times may be in any unit from fs to h; **Set times** leaves them as they are when
+  the form is unchanged. Times that are not equal steps stand in the list; a range typed beside them takes their place.
 - **Studio's guards**, checked before the engine's reader, by the page and by the run route in the
   same words:
   - *The study has 201 times; the 3D transient run takes at most 200 times.*
@@ -878,6 +884,44 @@ injected faults), `studio_model3d_directions.cjs` and, by hand, `tools/studio_br
 laminate made from the blank model and run, then its anisotropic heat conduction, against `simcase run`; a refused value; Undo and
 Redo of 9 edits, recovery; an orthotropic record left behind by a removed Structure; 5 checks, about a minute).
 
+### Natural frequencies under load
+
+The 3D run also takes `mechanics.prestressed_modes3d`
+([frequencies under static load](mechanics_prestressed_modes3d.md)): the lowest natural frequencies of a body that a
+static load has already stressed. Open such a document with **File › Open**, or press **Add Natural frequencies under
+load** on the Heat transfer page. A structure keeps its supports and loads when it becomes this kind.
+
+- **Inputs.** The supports of the vibration, the static supports (what holds the body while it is loaded, when that
+  differs), tractions, gauge pressures, a body force, the mode count, the element order and each material's E, ν and
+  density, with k and α when the document has a temperature. The keys of a temperature field are shown and kept; they
+  are edited in the file, and so are supports by component. A refusal is said at the value it is about.
+- **Two views of a run.** *Mode shape* draws the chosen mode, whose size is relative: it has no unit and no stress.
+  *Static state under the load* draws the displacement (m) and the stress (Pa) on the static supports; it belongs to no
+  mode. With ten-node tetrahedra the values at the corner nodes are drawn.
+- **When the frequencies are not usable.** Loads that already buckle the body on the static supports
+  (`W-PRESTRESS-UNSTABLE`) give numbers that belong to no real state. The page says so above the table and writes *(not
+  of a real state)* after every frequency of such a run: the table, the mode menu, the caption, the probe, the lists and
+  Compare, which gives no difference for them. The displacement and stress of that static state carry the same words. `W-PRESTRESS-SUPPORT-RELEASED` says on what condition the frequencies
+  hold. Both stand in the head of every CSV file, in the run's JSON and in the saved record.
+- **Finished, not complete.** A run with warnings ends as *Run 1 finished — 1 thing to check*, not in the colour of
+  success. Other kinds keep their words.
+- **Solving.** `simcase.solve_prestressed_modes3d` runs in a process of its own, so **Cancel** ends it.
+- **Size.** A model whose solve would need more than 4 GB is refused before it starts, and the words say that `simcase
+  run` takes it. The memory is estimated from the bandwidth of the matrix, so a slender bar may have more nodes than a
+  cube. Just under the bound a 10 × 10 × 200 mm bar (3,485 mesh nodes, ten-node elements) took 25 s and 3.6 GB, the same bar
+  with 23,925 nodes, linear elements and 100 modes 177 s and 3.6 GB, and a 60 mm cube (1,160 nodes, ten-node elements,
+  100 modes) 52 s and 2.5 GB (x86-64, one thread).
+- **Without the load.** The page does not solve twice. It repeats the summary's advice: run the same document with a zero
+  body force as its only load, and use Compare.
+- **Records.** `mechanics-prestressed-modes3d-run-v1` keeps every mode and the whole static state at the surface in a
+  version 2 session, so an opened file shows them without a solve. An earlier Studio refuses such a file in its own words.
+- **Words.** The kind's own words are English or Korean, as the workspace's language.
+
+Checks: `tests/simcase/test_studio_prestressed_modes3d.py` (the bits of `simcase.run`, warnings, refusals, Cancel, the
+size bound), `studio_model3d_prestressed.cjs` (the page's functions) and, by hand,
+`tools/studio_browser/model3d_prestressed_browser.mjs`: 10 checks in Chromium, about 1.5 minutes, among them 0.99 and 1.01
+times the load that buckles the bar on its static supports, three window sizes and the keyboard alone.
+
 ### Periodic cells
 
 The 3D run takes `mechanics.homogenization3d` and `thermal.homogenization3d` documents
@@ -978,8 +1022,9 @@ Cancel, refusals, warnings, editing, the Korean page). They check what reaches t
 
 The 3D run also takes `mechanics.rotating_modes3d` ([vibration of a spinning component](mechanics_rotating_modes3d.md)).
 Open a document with **File › Open**. The page then edits the speeds, the axis and a point on it, the counts, the speed of the
-mode shapes, the form of the static deformation, `axisymmetric_rotor`, the supports and the materials. Static loads and
-`prestress_supports` are shown as the file has them and edited there.
+mode shapes, the form of the static deformation, `axisymmetric_rotor`, the supports and the materials. Static loads,
+`prestress_supports` and supports by component (`prescribed_displacement`, `prestress_displacement`) are shown as the file
+has them and edited there.
 
 - **Two frames.** Every frequency is first shown in the frame that turns with the body. The **Stationary frame** is offered
   only when the document declares `axisymmetric_rotor`. It shows a value only for the modes that have one there, and says

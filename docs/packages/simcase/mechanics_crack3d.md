@@ -39,7 +39,7 @@ The geometry is one `3d` component with a `domain`, a `background` material and 
 - **`supports`**: `{side: "fixed" | "roller"}` on the sides `x0` to `z1`. You may leave motions of the box free if the loads balance along them. The run then holds the box at corners, where the reaction is zero. That is the right model of a plate pulled at both ends: a fixed end keeps the plate from narrowing and changes K (by 5 % for a crack 5 radii away).
 - **`traction`** and **`gauge_pressure`** by side. Other sides and the crack's faces are free. Body forces, loads on the crack's faces, prescribed motion and heat are refused.
 
-The limit is 360,000 displacement unknowns. Above 140,000 the system is solved by iteration alone, and a thin box may then be refused (`E-MESH-COUNT`). In a nearly cubic box 350,000 took 13 minutes and 1.4 GB; 760,000 was not solved.
+The limit is 360,000 displacement unknowns. Above 140,000 the system is solved by iteration alone, and a thin box may then be refused (`E-MESH-COUNT`). In a nearly cubic box 350,000 took 13 minutes and 1.4 GB; 760,000 was not solved. Where little of the thickness is left ahead of the crack the iteration can fail much earlier: 237,000 at 0.8 of the thickness.
 
 **No load on the side a surface crack opens into**: it is refused, because K cannot be evaluated at the ends of the front then. A crack across the whole width may have a load on such sides.
 
@@ -69,6 +69,8 @@ Otherwise `available` is false and `reason` says why. The authors' range is wide
 
 ## Validation
 
+[Published problems as documents](verification_documents.md) compares this page's documents with published values.
+
 Registered on 2026-12-23, before the implementation. Tests: `tests/simcase/test_mechanics_crack3d.py`; ν = 0.3, h is `element_size`, Linux, Python 3.12.
 
 | Check | Case | Threshold | Measured |
@@ -85,7 +87,7 @@ Registered on 2026-12-23, before the implementation. Tests: `tests/simcase/test_
 | C9 | the equation answers just inside its range and not just outside | all | all |
 | C10 | ends marked as free surface and as symmetry plane | all | all |
 
-**C3.** The error does not fall with h, and the cause is only partly known. The comparison is with an infinite body, so a check was fixed afterwards: in a box twice as large the error at h = a/10 should drop below half if the finite box were the cause. It dropped from 0.47 to 0.29 %, not below half, so the box explains only a part. In that larger box the error does fall with h, from 0.50 to 0.29 %. The largest differences are at the ends of the front, on the symmetry planes. The verdict stays as it is.
+**C3.** The error does not fall with h, and the cause is only partly known. The comparison is with an infinite body, so a check was fixed afterwards: in a box twice as large the error at h = a/10 should drop below half if the finite box were the cause. It dropped from 0.47 to 0.29 %, not below half, so the box explains only a part. In that larger box the error does fall with h, from 0.50 to 0.29 %. The largest differences are at the ends of the front, on the symmetry planes. The mesh that the run makes for a whole crack has no symmetry planes and jumps too, in a small box: 5.29 to 5.51 % at the vertex where the numbering of the front starts and ends and at its two neighbours, 5.38 to 5.41 % at all others. The verdict stays as it is.
 
 **C5** was registered again after the first run, whose two meshes were not mirror images. The meshes that the run itself makes for a quarter and for the whole crack give K within 0.58 % of each other.
 
@@ -94,7 +96,7 @@ Each of these faults, put in on purpose, fails a test: the crack's face tags swa
 ## Limits
 
 - One planar crack in a plain box, one isotropic linear elastic material. No corner crack, no holes or fillets, no contact between the crack's faces (an overlap is warned about).
-- No crack growth and no life. Use K from several runs with [`galerkin.crack_growth`](../galerkin/crack_growth.md).
+- A [fatigue life](crack_life.md) on request (`results.crack_growth`) for a crack across the whole width, a circular one inside the box and a surface crack. For other cracks use K from several runs with [`galerkin.crack_growth`](../galerkin/crack_growth.md).
 - Not compared with an independent code. Not run on macOS or Windows.
 
 ```sh

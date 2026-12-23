@@ -49,6 +49,10 @@ to no real one. The call does not refuse it. The count takes one more factorizat
 28.7 s for a slender bar with 69,333 components), and none when the static supports hold all
 that the vibration's do.
 
+`static_displacement` (nodes, 3) in m and `static_stress` (tetrahedra, 3, 3) in Pa are the static
+solution that gives σ₀; on ten-node tetrahedra the stress is the volume mean of each element, while
+K_σ uses its values inside. Both are zero without a load.
+
 ## Method
 
 The problem is (K + K_σ(σ₀)) φ = ω² M φ, with the static stress σ₀ and
@@ -97,4 +101,4 @@ section. The criteria did not change.
 - A point support is a soft spring in a 3D solid and adds modes of its own, as above.
 - Tetrahedra only.
 
-[Linear buckling](buckling3d.md) · [Structural modes](structural_modes3d.md) · [As a simcase document](../simcase/mechanics_prestressed_modes3d.md)
+[Harmonic response under static load](prestressed_harmonic3d.md) · [Linear buckling](buckling3d.md) · [Structural modes](structural_modes3d.md) · [As a simcase document](../simcase/mechanics_prestressed_modes3d.md)

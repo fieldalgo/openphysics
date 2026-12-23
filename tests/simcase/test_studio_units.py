@@ -61,6 +61,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d",
             "mechanics.response_spectrum3d", "mechanics.random_vibration3d", "mechanics.prestressed_modes3d",
             "em.charged_particles3d", "flow.particles3d", "em.rays3d",
+            "mechanics.prestressed_harmonic3d",
             "mechanics.plate_modes2d", "mechanics.plate_buckling2d", "mechanics.shell_modes3d",
             "mechanics.shell_buckling3d",
             # the 2D magnetics page checks these through /api/magnetics2d/check, outside this round trip
@@ -141,7 +142,7 @@ OPTICAL_EXAMPLES = [name for name in STUDIO_EXAMPLES
 
 def test_the_round_trip_covers_the_studio_examples():
     # every em.modes2d, em.cavity3d, heat and rotating component example has a Studio validation route
-    assert len(STUDIO_EXAMPLES) == 29 and len(OPTICAL_EXAMPLES) == 18, STUDIO_EXAMPLES
+    assert len(STUDIO_EXAMPLES) == 32 and len(OPTICAL_EXAMPLES) == 21, STUDIO_EXAMPLES
     assert {"soi_strip.json", "cavity_box.json", "thermal_regions.json",
             "transient_thermal_uniform.json"} <= set(STUDIO_EXAMPLES)
 

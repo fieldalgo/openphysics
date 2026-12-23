@@ -115,7 +115,7 @@ test('K2 (R2): values outside the form are refused in named words before the doc
  assert.throws(()=>V.setFrequency(a,'fast'),{message:/^Enter the frequency as a positive number and a unit/});
  assert.throws(()=>V.setFrequency(a,'10 GHz, 11 GHz'),{message:/^Enter the frequency/});
  assert.throws(()=>V.setFrequency(a,'10, 11 GHz'),{message:'Driven guide (3D) takes one frequency.'});
- assert.throws(()=>V.setFrequency(a,'10 THz'),{message:'THz is not a unit of frequency (Hz, kHz, MHz, GHz).'});
+ assert.throws(()=>V.setFrequency(a,'10 PHz'),{message:'PHz is not a unit of frequency (Hz, kHz, MHz, GHz, THz).'});
  assert.throws(()=>V.setPorts(a,''),{message:'Name at least one port (a boundary name).'});
  assert.throws(()=>V.setPorts(a,'port_in, port_in'),{message:'port_in is listed twice.'});
  assert.throws(()=>V.setAbsorbing(a,'port_out'),{message:'port_out is also a port; give each face one condition.'});
@@ -139,7 +139,7 @@ test('K2 (R2): values outside the form are refused in named words before the doc
 
 test('K5: version 2 digests; a Studio before this change refuses each new session in its own words',async()=>{
  const source=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-session.mjs'),'utf8');
- const before=source.split('\n').filter(l=>!/^ \{kind:(DRIVEN|INDUCTION|PRESSURE|AMODES|MAGNETOSTATICS|EDDY|PIEZO_MODES|PIEZO_HARMONIC|TOPOLOGY|MOISTURE|HYGROTHERMAL|CELL_STIFFNESS|CELL_CONDUCTIVITY|THERMO_STEADY|THERMO_TRANSIENT|ROTATING)_KIND,/.test(l)&&!/^ \/\/ (W1: a driven run|M2: |R12: |thermoelectric: )/.test(l)).join('\n')
+ const before=source.split('\n').filter(l=>!/^ \{kind:(DRIVEN|INDUCTION|PRESSURE|AMODES|MAGNETOSTATICS|EDDY|PIEZO_MODES|PIEZO_HARMONIC|TOPOLOGY|MOISTURE|HYGROTHERMAL|PRESTRESSED|CELL_STIFFNESS|CELL_CONDUCTIVITY|THERMO_STEADY|THERMO_TRANSIENT|ROTATING)_KIND,/.test(l)&&!/^ \/\/ (W1: a driven run|M2: |R12: |thermoelectric: )/.test(l)).join('\n')
   .replace(/(\{kind:CONTACT_KIND,record:FRICTION_RECORD,.*\}),(   \/\/ F1)$/m,'$1]);$2')
   .replace(/from '\.\//g,`from '${pathToFileURL(STATIC_DIR).href}/`);
  assert.notEqual(before,source);
