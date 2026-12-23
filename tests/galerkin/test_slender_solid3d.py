@@ -5,6 +5,7 @@
 The four-node rule is measured on documents in tests/simcase/test_mechanics3d_p1_locking.py. Here: the geometry of the
 rule, and the ten-node rule on a plate it was not chosen from, against the Navier series of a thin plate plus shear.
 """
+import re
 import warnings
 
 import numpy as np
@@ -261,7 +262,7 @@ def locking(solve):
         warnings.simplefilter("always")
         solve()
     assert len(raised) <= 1 and all(w.category is LinearTetrahedraLockingWarning for w in raised)
-    return float(str(raised[0].message).split("reaches ")[1].split(" m")[0]) if raised else None
+    return float(re.search(r"reach(?:es)? (\S+) m", str(raised[0].message))[1]) if raised else None
 
 
 def test_a_connected_cantilever_that_locks_warns():
@@ -308,10 +309,11 @@ def test_both_ends_hold_and_a_loaded_link_does_not():
     # a spring holds along its own axes only: turned by 90 degrees about x, its y is the global z
     turned = PointSpring("b", translational_spring_stiffness=(0, 1e6, 0), axes=((1, 0, 0), (0, 0, 1), (0, -1, 0)))
     from galerkin.structural_connections3d import _system
-    system, _ = _system(mesh, prescribed_displacement=None, prescribed_points=one, links=ends["links"],
-                        springs={"s": turned}, pretension_sections=None, bonded_interfaces=None, **ELASTIC)
     far = set(np.flatnonzero(mesh.nodes[:, 0] == mesh.nodes[:, 0].max()).tolist())
-    assert {c for n, c in system.holders() if n in far} == {2}
+    for points, axes in (({k: 0.0 for k in one if k[1] != "uz"}, {2}), (one, set())):      # and only where nothing else holds
+        system, _ = _system(mesh, prescribed_displacement=None, prescribed_points=points, links=ends["links"],
+                            springs={"s": turned}, pretension_sections=None, bonded_interfaces=None, **ELASTIC)
+        assert {c for n, c in system.holders() if n in far} == axes
 
 
 def two_bars(gap):
@@ -346,6 +348,41 @@ def test_a_solid_that_hangs_on_another_one_is_held_where_they_join(how):
         int(n) + count for n in np.flatnonzero(bar(1).nodes[:, 0] == 0)}       # not the first bar's far end
     found = slender_solids(mesh, prescribed_displacement=system.holders())
     np.testing.assert_allclose([s.reach for s in found], [0.2, 0.2], rtol=1e-12)
+
+
+def test_a_soft_spring_does_not_shorten_a_supported_solid():
+    """Independent review: 1 N/m at the free end halved the reach, and a locked bar 3.5 thicknesses long went without a warning."""
+    mesh = box(0.035, 0.01, 0.01, 7, 2, 2)
+    mesh = Mesh3D(mesh.nodes, mesh.tets, tagged_faces=box_mesh(0.035, 0.01, 0.01, 7, 2, 2).tagged_faces)
+    soft = dict(links={"e": DistributingLink("x1", position=(0.035, 0.005, 0.005))},
+                springs={"s": PointSpring("e", translational_spring_stiffness=(1.0, 1.0, 1.0))})
+    clamp = hold(mesh, 0, 0.0)
+    assert locking(lambda: solve_connected_elasticity_3d(mesh, prescribed_displacement=clamp, **ELASTIC, **WEIGHT)) == 0.035
+    assert locking(lambda: solve_connected_elasticity_3d(mesh, prescribed_displacement=clamp, **soft, **ELASTIC, **WEIGHT)) == 0.035
+
+
+@pytest.mark.parametrize("how", ["bond", "section", "link", "spring"])
+def test_a_row_of_blocks_is_read_as_one_bar(how):
+    """Five cubes, 2 elements across: 46 to 49 % too stiff joined stiffly. With 6 across, or joined by springs, no warning."""
+    def solve(across):
+        cube, gap = box_mesh(1, 1, 1, across, across, across), 0.1 if how in ("link", "spring") else 0.0
+        faces = {f"b{i}_{tag}": f + i * cube.num_nodes for i in range(5) for tag, f in cube.tagged_faces.items()}
+        mesh = Mesh3D(np.vstack([cube.nodes + (i * (1 + gap), 0, 0) for i in range(5)]),
+                      np.vstack([cube.tets + i * cube.num_nodes for i in range(5)]), tagged_faces=faces)
+        pairs = [(f"b{i}_x1", f"b{i + 1}_x0") for i in range(4)]
+        middle = [(1.1 * i + 1.05, 0.5, 0.5) for i in range(4)]
+        ends = {f"{side}{i}": RigidLink(pair[k], position=at) for i, (pair, at) in enumerate(zip(pairs, middle))
+                for k, side in enumerate("pq")}
+        join = {"bond": dict(bonded_interfaces=pairs),
+                "section": dict(pretension_sections={f"s{i}": PretensionSection(p, adjustment=0.0) for i, p in enumerate(pairs)}),
+                "link": dict(links={f"l{i}": RigidLink(p, position=at) for i, (p, at) in enumerate(zip(pairs, middle))}),
+                "spring": dict(links=ends, springs={f"s{i}": PointSpring(
+                    f"p{i}", f"q{i}", translational_spring_stiffness=(2e11,) * 3,
+                    rotational_spring_stiffness=(2e10,) * 3) for i in range(4)})}[how]
+        return locking(lambda: solve_connected_elasticity_3d(mesh, prescribed_displacement=hold(mesh, 0, 0.0), **join,
+                                                             **ELASTIC, **WEIGHT))
+    assert solve(2) == (None if how == "spring" else pytest.approx(5.4 if how == "link" else 5.0))
+    assert solve(6) is None
 
 
 def test_a_very_long_bar_is_refused_for_its_length_not_for_springs_it_does_not_have():

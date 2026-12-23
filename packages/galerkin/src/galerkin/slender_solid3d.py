@@ -91,11 +91,14 @@ def _groups(labels):
     return np.split(order, np.flatnonzero(np.diff(labels[order])) + 1)
 
 
-def _bodies(nodes, cells, prescribed_displacement):
-    """For each solid (cells joined by shared nodes): the numbers of its cells, its extents along x, y and z, and a function of
-    an axis that gives its reach there, or None when nothing holds it along the axis."""
+def _bodies(nodes, cells, prescribed_displacement, ties=None):
+    """For each solid (cells joined by shared nodes, and by the node pairs ``ties``): the numbers of its cells, its extents
+    along x, y and z, and a function of an axis that gives its reach there, or None when nothing holds it along the axis."""
     rows = np.repeat(cells[:, 0], cells.shape[1] - 1)
-    graph = coo_matrix((np.ones(len(rows)), (rows, cells[:, 1:].ravel())), shape=(len(nodes), len(nodes)))
+    ends = np.column_stack((rows, cells[:, 1:].ravel()))
+    if ties is not None:
+        ends = np.concatenate((ends, ties))
+    graph = coo_matrix((np.ones(len(ends)), ends.T), shape=(len(nodes), len(nodes)))
     labels = connected_components(graph, directed=False)[1]
     held = np.zeros((len(nodes), 3), dtype=bool)
     keys = np.array(list(prescribed_displacement), dtype=np.int64).reshape(-1, 2)
@@ -154,6 +157,11 @@ def slender_solids(mesh, *, prescribed_displacement) -> list:
     The load is not looked at, so a bar in pure tension is reported too. The outer box of each solid is read, so a thin
     part of a thick solid, a tube, a shell or an L-shape is not.
     """
+    return _slender(mesh, prescribed_displacement)
+
+
+def _slender(mesh, prescribed_displacement, ties=None):
+    """``slender_solids``, with the solids that the node pairs ``ties`` join read as one."""
     if isinstance(mesh, QuadraticMesh3D):
         order, linear = 2, mesh.linear_mesh
     elif isinstance(mesh, Mesh3D):
@@ -166,7 +174,7 @@ def slender_solids(mesh, *, prescribed_displacement) -> list:
     largest = np.ptp(np.asarray(linear.nodes)[np.asarray(linear.tets)], axis=1).max(axis=1)
     volumes = np.asarray(linear.volumes(), dtype=float)
     found = []
-    for mine, extents, reaches in _bodies(nodes, tets, prescribed_displacement):
+    for mine, extents, reaches in _bodies(nodes, tets, prescribed_displacement, ties):
         size = _half_volume_size(largest[mine], volumes[mine])
         worst = None
         for axis in range(3):
@@ -206,22 +214,37 @@ def slender_solids_reported():
 def warn_slender_solids(mesh, prescribed_displacement, four_node=True):
     """The solvers' warning, one a solve, at the line that called the solver; nothing inside ``slender_solids_reported``.
     four_node=False: the solver judges four-node tetrahedra by its own result, so only ten-node ones are looked at."""
-    if _REPORTED.get() or not (four_node or isinstance(mesh, QuadraticMesh3D)):
+    if not _REPORTED.get() and (four_node or isinstance(mesh, QuadraticMesh3D)):
+        _warn(slender_solids(mesh, prescribed_displacement=prescribed_displacement))
+
+
+def warn_joined_solids(mesh, system):
+    """``warn_slender_solids`` for a ``_connections3d.Connected``: each solid alone, and those that are joined stiffly as one."""
+    if _REPORTED.get():
         return
-    found = slender_solids(mesh, prescribed_displacement=prescribed_displacement)
+    alone, ties = _slender(mesh, system.holders()), system.ties()
+    joined = _slender(mesh, system.holders(ties), ties) if len(ties) else []
+    if joined and (not alone or _severity(joined[0]) > _severity(alone[0]) * (1 + ROUNDING)):
+        _warn(joined, "the joined solids are")
+    else:
+        _warn(alone)
+
+
+def _warn(found, subject="the solid is"):
     if not found:
         return
     solid = found[0]
     others = "" if len(found) == 1 else f" ({len(found)} separate solids are; this is the worst)"
-    said = (f"the solid is {solid.thickness:.3g} m thick along {'xyz'[solid.axis]} and reaches {solid.reach:.3g} m from its "
-            "supports")
+    said = (f"{subject} {solid.thickness:.3g} m thick along {'xyz'[solid.axis]} and "
+            f"{'reaches' if subject.endswith(' is') else 'reach'} {solid.reach:.3g} m from "
+            f"{'its' if subject.endswith(' is') else 'their'} supports")
     if solid.element_order == 1:
         warnings.warn(f"{said}, on four-node tetrahedra about {solid.element_extent:.3g} m long, "
                       f"{solid.elements_across:.2g} to the thickness{others}: too stiff in bending, so deflections come out "
                       f"too small and frequencies too high. Use at least {MIN_ACROSS} across the thickness, and no longer elements along the solid, or second-order elements (QuadraticMesh3D, galerkin.hexahedra). "
-                      "A solid that does not bend is not affected", LinearTetrahedraLockingWarning, stacklevel=3)
+                      "A solid that does not bend is not affected", LinearTetrahedraLockingWarning, stacklevel=4)
     else:
         warnings.warn(f"{said}, on ten-node tetrahedra about {solid.element_extent:.3g} m long{others}: too stiff in a thin "
                       "plate held on its sides, so deflections come out too small and frequencies too high. Use elements "
                       f"of at most {solid.advised_extent:.3g} m, or a shell (galerkin.shell)", CoarseThinPlateWarning,
-                      stacklevel=3)
+                      stacklevel=4)
