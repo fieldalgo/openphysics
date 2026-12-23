@@ -522,6 +522,10 @@ def solve_magnetic3d(doc, mesh, verbose=True):
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
+#: the starts of galerkin.magnetostatics3d's words for a nonlinear Newton that stopped (it raises ValueError for them)
+_NOT_CONVERGED = ("Newton did not reach", "the line search found no decrease", "nonfinite residual at Newton iteration")
+
+
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     name, p = next(iter(doc.si["physics"].items()))
     kind = p["type"]
@@ -538,6 +542,11 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         else:
             solved = solve_magnetostatics(inputs)
     except ValueError as exc:
+        if kind == MAGNETOSTATICS and str(exc).startswith(_NOT_CONVERGED):
+            raise DocumentError(
+                f"{path}: the nonlinear {kind} solve did not converge; no result is returned. The engine: {exc}. "
+                "Next step: run it at a smaller coil or conductor current first, where the bh_model saturates less, "
+                "and raise the current over several runs", path=path, code="E-SOLVE-STOPPED") from exc
         raise DocumentError(f"{path}: the {kind} solve refused the document: {exc}", path=path,
                             code="E-CONTRACT") from exc
     t_solve = time.perf_counter() - t0
