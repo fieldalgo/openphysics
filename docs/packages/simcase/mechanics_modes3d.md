@@ -54,6 +54,7 @@ result.summary()["modes"]               # [{"index": 1, "frequency": {"value": .
 | `materials.<m>.mass_density` | ρ > 0, such as `"7850 kg/m^3"` |
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
 | `physics.<name>.mode_count` | required: how many of the lowest modes, a whole number from 1 to 100 |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the [warning](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending) |
 | `mesh.element_size` | required |
 
 A material without a density is refused: "copper gives no mass density; mechanics.modes3d needs
@@ -153,6 +154,8 @@ same six frequencies within 5.8e-14 (gate 1e-9), and the same mode subspaces:
 
 - **Linear tetrahedra are stiff in bending**, so bending frequencies come out high: FE2's first mode is
   15.5, 3.66 and 1.17 % above Euler–Bernoulli at three, six and nine elements through the thickness.
+  A thin plate is worse: with one element across, the first frequency of a cantilever plate is up to 93 % high. The run
+  warns ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending), with the bodies it misses).
   Refine through the thickness before trusting a bending frequency.
 - **FE2's second mode is recorded, not gated** (post hoc, after measurement). It was registered as
   decreasing and below 1 % at thickness/9. It measured +1.17, −0.72 and −1.13 % against the beam on

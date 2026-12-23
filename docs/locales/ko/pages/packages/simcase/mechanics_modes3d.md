@@ -51,6 +51,7 @@ result.summary()["modes"]               # [{"index": 1, "frequency": {"value": .
 | `materials.<m>.mass_density` | ρ > 0, 예: `"7850 kg/m^3"` |
 | `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
 | `physics.<name>.mode_count` | 필수: 가장 낮은 모드 몇 개, 1–100의 정수 |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)를 인정함 |
 | `mesh.element_size` | 필수 |
 
 밀도가 없는 재료는 거부합니다: "copper gives no mass density; mechanics.modes3d needs mass_density for every
@@ -139,7 +140,8 @@ solve failed: …").
 ## 한계
 
 - **선형 사면체는 굽힘에 뻣뻣해서** 굽힘 진동수가 높게 나옵니다. FE2의 첫 모드는 두께를 셋, 여섯, 아홉 요소로 나눌 때
-  Euler–Bernoulli보다 15.5, 3.66, 1.17 % 높습니다. 굽힘 진동수를 믿기 전에 두께 방향으로 세분합니다.
+  Euler–Bernoulli보다 15.5, 3.66, 1.17 % 높습니다. 얇은 판은 더 나쁩니다. 두께에 요소가 하나면 한쪽을 고정한 판의 첫 진동수가 93 %까지
+  높습니다. 실행이 경고합니다([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고), 놓치는 물체도 거기에 있습니다). 굽힘 진동수를 믿기 전에 두께 방향으로 세분합니다.
 - **FE2의 둘째 모드는 판정하지 않고 기록합니다**(측정 뒤 사후 변경). 두께/9에서 감소하고 1 % 미만이라고 등록했습니다.
   extrude 경로에서 보와 비교한 오차는 +1.17, −0.72, −1.13 %로 0을 가로지릅니다. 고체는 보보다 낮고(L/w = 6.7에서
   전단과 회전 관성), 그 차이가 /6의 이산화 오차만 하므로 보로는 거기서 수렴을 보일 수 없습니다. 진동수는 /6에서

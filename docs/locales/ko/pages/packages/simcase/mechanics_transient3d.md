@@ -42,12 +42,15 @@ result.maximum_displacement_magnitude   # (81,) m, 시각마다 절점 가운데
 result.external_work                    # (81,) J; kinetic_energy, strain_energy, dissipated_energy도
 ```
 
+**예제의 메시가 거칠어 실행이 경고합니다**([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)). `simcase run --strict`는 3으로 끝납니다. 판 두께에 요소가 2개이고, 6개로 줄이면 이 종류의 크기 한도를 넘습니다.
+
 ## 키
 
 | 키 | 뜻 |
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | `mechanics.modes3d`와 같음 |
 | `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [굽힘에 요소가 모자랄 때의 경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)(`W-P1-LOCKING`)를 인정함 |
 | `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | 하중, `mechanics.elasticity3d`와 같고 첫 연구 시각부터 일정(계단 하중); 적어도 하나 필요 |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); 없으면 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); 없으면 0 |
@@ -117,6 +120,7 @@ result.external_work                    # (81,) J; kinetic_energy, strain_energy
   주기는 이 메시에서 1.79 ms, 10절점 사면체에서 2.41 ms입니다(판이 45 % 너무 뻣뻣함). 요소 크기를 반으로 줄이면 저장하는
   시각 81개가 배열 상한을 넘습니다. 주기를 믿기 전에 첫 진동수를 예응력 없이 `QuadraticMesh3D`에서 푼
   [`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md)와 비교하십시오.
+  가는 물체에 요소가 모자라면 실행이 경고합니다([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)).
 - 계단 하중만: 모든 하중이 첫 연구 시각부터 일정합니다. 시간에 따라 변하는 하중(엔진은 받음)은 아직 받지 않습니다.
 - 저장한 이력의 [피로 수명](fatigue_life.md)은 요청하면 구합니다(`results.fatigue`).
 - 운동은 정지에서 시작합니다. 주어진 처음 변위나 속도는 아직 받지 않습니다.

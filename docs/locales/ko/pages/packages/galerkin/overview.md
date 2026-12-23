@@ -114,6 +114,7 @@
 | 셀마다 8 또는 27절점인 육면체 메시: 정상 열, 등방성 선형 탄성, 열응력, 고유진동수, 굽힘과 거의 비압축 재료 포함 | `galerkin.hexahedra.solve_elasticity_hex_3d`, `solve_steady_heat_hex_3d`, `solve_thermoelasticity_hex_3d`, `solve_structural_modes_hex_3d` | [메시 형식, 요소, 검증](hexahedra.md) | — |
 | 3D 고체의 2차 사면체 | `QuadraticMesh3D.from_mesh` | [변위·접합면 모멘트](quadratic_elasticity3d.md) | [히터 가열과 냉각](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D 고체 내부의 임의 평면 단면 | `section_resultant` | [축력·전단·굽힘·비틀림](solid_section3d.md) | [히터의 자유물체 하중](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
+| 가늘거나 얇은 3D 고체의 굽힘에 사면체가 모자라거나 너무 긴지 | `galerkin.slender_solid3d.slender_solids` | [규칙, 측정, 놓치는 것](slender_solid3d.md) | |
 | 3D 구조 고유진동 | `galerkin.structural_modes3d.solve_structural_modes_3d` | [계약과 외팔보 검증](structural_modes3d.md) | |
 | 3D Craig–Bampton 부분구조법: 부품을 인터페이스와 몇 개의 모드로 줄여 배치하고 잇기, 강체 운동과 힌지 포함 | `galerkin.substructuring3d.reduce_substructure_3d`, `solve_assembled_modes_3d` | [계약, 검증, 한계](substructuring3d.md) | |
 | 정적 하중을 받는 3D 고유진동수 | `galerkin.prestressed_modes3d.solve_prestressed_modes_3d` | [사용법과 검증](prestressed_modes3d.md) | |

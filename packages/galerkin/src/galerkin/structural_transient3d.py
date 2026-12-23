@@ -18,6 +18,7 @@ from ._solid_section_field3d import snapshot_geometry
 from .elasticity3d import SectionResultant3D
 from ._tetra_materials import region_property
 from .core.checks import optional_nonnegative_scalar, real_array, sample_indices as _sample_indices
+from .slender_solid3d import warn_slender_solids
 
 __all__ = ["StructuralTransient3DResult", "solve_structural_transient_3d"]
 
@@ -327,6 +328,7 @@ def solve_structural_transient_3d(
     beta = optional_nonnegative_scalar(stiffness_proportional_damping_coefficient, "stiffness_proportional_damping_coefficient")
     nominal = _uniform_interval(times, intervals)
     system = _Dynamics(mesh, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement, alpha, beta, nominal)
+    warn_slender_solids(mesh, prescribed_displacement)
     loads = _Loads(mesh, system.volumes, len(times), body_force_density, traction)
     u = _initial(initial_displacement, "initial_displacement", mesh, system.fixed, system.free)
     v = _initial(initial_velocity, "initial_velocity", mesh, system.fixed, system.free)

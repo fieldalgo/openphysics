@@ -79,6 +79,7 @@
       "galerkin.semiconductor",
       "galerkin.elasticity3d",
       "galerkin.section_convergence3d",
+      "galerkin.slender_solid3d",
       "galerkin.structural_harmonic3d",
       "galerkin.structural_modes3d",
       "galerkin.substructuring3d",

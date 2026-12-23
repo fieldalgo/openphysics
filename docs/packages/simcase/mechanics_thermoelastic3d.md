@@ -84,6 +84,7 @@ component is refused by name.
 | `physics.<name>.convection` | `{boundary: {"heat_transfer_coefficient": "20 W/(m^2 K)", "ambient_temperature": "300 K"}}` |
 | `physics.<name>.heat_source_density` | one value, or `{region: value}` over the meshed regions; absent: no source |
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending) (`W-P1-LOCKING` and `W-P2-THIN-PLATE`) |
 | `physics.<name>.element_order` | `1` (linear tetrahedra; the default when absent) or `2` (ten-node tetrahedra): [element order](#element-order) |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 

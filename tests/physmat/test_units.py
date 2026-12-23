@@ -998,9 +998,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # Seven warnings and I-FIRST-DAMAGE-AT-HOLE of mechanics.laminate_damage2d: 174, 88 and 29 until then.
     # W-MHD-HARTMANN-LAYER, W-MHD-SIDE-LAYER, W-MHD-TURBULENT, W-MHD-WALL and W-MHD-ENGINE of flow.mhd_duct2d and
     # flow.mhd2d: 182 and 95 until then.
-    assert len(codes) == 187
+    # W-P2-THIN-PLATE of the 3D structure kinds (ten-node tetrahedra too long for a thin plate): 187 and 100 until then.
+    assert len(codes) == 188
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 100
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 101
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 30
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

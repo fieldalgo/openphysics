@@ -67,7 +67,7 @@ result.base_shear                         # (3,) N
 | `physics.<name>.design_spectrum.spectral_acceleration` 또는 `.spectral_displacement` | 하나만: 꺾은점마다 유사 가속도 Sa 또는 변위 Sd, 0보다 큼 |
 | `physics.<name>.combination` | 필수: `"cqc"` 또는 `"srss"` |
 | `physics.<name>.zero_period_acceleration` | 선택, 예: `"3 m/s^2"`. 모드가 빠뜨린 질량의 정적 응답을 더함. 없으면 보정하지 않음 |
-| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "이유"}`: 아래 경고를 인정함 |
+| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "이유"}`: 아래 경고를 인정함. [굽힘에 요소가 모자랄 때의 경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고) `W-P1-LOCKING`도 같음 |
 | `mesh.element_size` | 필수 |
 
 중력 가속도의 배수로 적힌 스펙트럼은 9.80665를 곱하면 m/s²입니다. 여기서 `g`는 그램이므로 `{"unit": "g", …}`는 거부합니다.
@@ -143,7 +143,7 @@ RS3의 오차는 가장 고운 메시에서 부호가 바뀝니다. 입체는 �
 
 - 문서 하나에 방향 하나입니다. 여러 방향은 직접 합치십시오(SRSS 또는 100-30-30).
 - 감쇠비는 스펙트럼의 것 하나입니다. 건축 기준의 스펙트럼 모양은 없으니 꺾은점을 주십시오.
-- 선형 사면체는 굽힘에 뻣뻣합니다. [`mechanics.modes3d`의 측정](mechanics_modes3d.md)을 보십시오. 예제를 10절점
+- 선형 사면체는 굽힘에 뻣뻣하며, 실행이 이를 경고합니다([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)). [`mechanics.modes3d`의 측정](mechanics_modes3d.md)을 보십시오. 예제를 10절점
   사면체의 41.03 Hz(예응력 없는 [`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md))와 비교하면 다음과 같습니다. "너무 뻣뻣함"은
   1 − (41.03 Hz / f₁)²입니다:
 

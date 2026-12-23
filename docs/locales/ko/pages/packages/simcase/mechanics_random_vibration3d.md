@@ -28,7 +28,7 @@
     "modal_damping_ratio": 0.02,
     "mode_count": 6,
     "response_points": {"tip": ["120 mm", "0 mm", "0 mm"]}}},
-  "mesh": {"element_size": "1.6 mm"}
+  "mesh": {"element_size": "1.4 mm"}
 }
 ```
 
@@ -61,7 +61,7 @@ result.frequency, result.displacement_spectral_density[:, 0, 2]   # Hz, 끝점�
 | `physics.<name>.modal_damping_ratio` | 임계 감쇠에 대한 비, 0보다 크고 1보다 작음(2 %는 `0.02`). 수 하나, 또는 모드마다 하나씩 `{"values": […]}` |
 | `physics.<name>.mass_proportional_damping_coefficient`, `.stiffness_proportional_damping_coefficient` | 감쇠비 대신 쓰는 Rayleigh 감쇠, 예: `"30 1/s"`, `"2e-6 s"` |
 | `physics.<name>.response_points` | 선택: `{이름: [x, y, z]}`, 응답 밀도를 저장할 점 |
-| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "이유"}`: 아래 경고를 인정함 |
+| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "이유"}`: 아래 경고를 인정함. [굽힘에 요소가 모자랄 때의 경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고) `W-P1-LOCKING`도 같음 |
 | `mesh.element_size` | 필수 |
 
 g²/Hz 값은 9.80665² = 96.17을 곱하면 m²/s³입니다. 여기서 `g`는 그램이므로 `g^2/Hz`라고 쓰면 거부합니다. 꺾은점
@@ -134,8 +134,8 @@ OpenBLAS 스레드 하나, Haswell과 SkylakeX 커널에서 쟀고 판정은 같
 - 요청한 모드만 응답하고 나머지는 보정하지 않습니다. 지지 근처의 절대 가속도와 응력은 `mode_count`에 대해 느리게
   수렴합니다.
 - von Mises RMS, 피크 계수, 밀도에서 구하는 피로는 없습니다.
-- 선형 사면체는 굽힘에 뻣뻣합니다. [`mechanics.modes3d`의 측정](mechanics_modes3d.md)을 보십시오. 예제의 첫 진동수는
-  1.6 mm 메시에서 701.2 Hz(4.3 % 너무 뻣뻣함), 4 mm 메시에서 762.2 Hz(19 % 너무 뻣뻣하고 가장 큰 RMS 응력이 22 % 낮음)이고,
+- 선형 사면체는 굽힘에 뻣뻣하며, 실행이 이를 경고합니다([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)). [`mechanics.modes3d`의 측정](mechanics_modes3d.md)을 보십시오. 예제의 첫 진동수는
+  1.4 mm 메시에서 697.1 Hz(3.2 % 너무 뻣뻣함), 4 mm 메시에서 762.2 Hz(19 % 너무 뻣뻣하고 가장 큰 RMS 응력이 22 % 낮음)이고,
   10절점 사면체에서는 686.1 Hz입니다.
 - 크기 한도는 변위 미지수 100,000개, 모드별 배열의 값 50,000,000개입니다.
 - 크기가 몇 µm인 부품에서는 고유값 풀이가 큰 부품보다 덜 수렴합니다.

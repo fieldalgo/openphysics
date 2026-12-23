@@ -419,6 +419,7 @@ INFRASTRUCTURE = {
     "mode_overlap": "mode post-processing", "pml": "perfectly matched layers", "postprocess": "post-processing",
     "property_laws": "temperature laws of material properties (used by buoyant_flow)",
     "quadratic_mesh3d": "second-order 3D meshes", "section_convergence3d": "3D convergence helpers",
+    "slender_solid3d": "mesh check before a solve",
     "solver": "linear solvers",
 }
 INFRASTRUCTURE_PREFIXES = {"laplace_": "panel-electrostatics internals (see panel_electrostatics)"}

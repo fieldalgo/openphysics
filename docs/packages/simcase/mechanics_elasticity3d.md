@@ -48,9 +48,10 @@ result.summary()["reaction_force_by_support"]                 # {"z0": {"unit": 
 result.save("out/")                                           # summary.json, fields.npz, model.json, log.txt
 ```
 
-Linear tetrahedra are too stiff in bending, and the run does not warn. A 100 × 10 × 10 mm cantilever
+Linear tetrahedra are too stiff in bending. A 100 × 10 × 10 mm cantilever
 under an end shear deflects 17.3 % less at its tip than beam theory with 4 elements through its height, 5.2 % less with 8
-and 3.5 % less with 10. Refine until the result stops changing. This kind has no second-order elements;
+and 3.5 % less with 10. The run warns of it ([`W-P1-LOCKING`](#warning-of-too-few-elements-in-bending)).
+Refine until the result stops changing. This kind has no second-order elements;
 [`mechanics.plasticity3d`](mechanics_plasticity3d.md) with `element_order` 2 and a yield stress that is not reached
 gives the linear answer, within 0.2 % of beam theory with 2 elements through the height.
 
@@ -74,6 +75,7 @@ read-back, and returns the result `simcase.run` returns, bit for bit, with no me
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
 | `physics.<name>.traction` | `{boundary: [x, y, z]}` in Pa: the total traction σ·n, a global Cartesian vector |
 | `physics.<name>.gauge_pressure` | `{boundary: p}` in Pa, **positive into the body**: traction = −p n, n the outward normal |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the [warning](#warning-of-too-few-elements-in-bending) |
 | `physics.<name>.body_force_density` | `[x, y, z]` in N/m³ over every region; absent: none |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
@@ -145,6 +147,40 @@ scale is the largest, over tetrahedra, of max |σ_ij| · V^(2/3), a stress times
 With no load it is zero, and only an exactly zero residual is accepted: a document without loads
 answers zeros.
 
+## Warning of too few elements in bending
+
+`W-P1-LOCKING` (a warning, at `mesh.element_size`) is raised before the solve when, along x, y or z, a body
+
+- reaches at least 2 thicknesses from its supports: the distance, in the plane normal to that axis, from its
+  farthest node to the nearest node whose displacement along the axis is held. It is 0 for a body fixed over its base; and
+- has fewer than 6 elements across that thickness: its extent along the axis over the element size.
+  Half of the body's volume is in tetrahedra of at least that size, a tetrahedron's size being its largest extent along x, y or z.
+
+| Elements across | Tip deflection, cantilevers 2 to 5 thicknesses long | First frequency, width = thickness | First frequency, width = length |
+|---|---|---|---|
+| 1 | −65 to −76 % | +28 to +50 % | +61 to +93 % |
+| 2 | −42 to −45 % | +10 to +13 % | +29 to +34 % |
+| 4 | −18 to −19 % | +3 to +4 % | +10 to +11 % |
+| 6 | −8 to −10 % | +2 to +3 % | +5 % |
+| 8 | −5 to −6 % | +1 % | +3 % |
+
+The reference is a mesh of 27-node hexahedra. The thresholds were chosen from this table. On three cases that were not
+used for it (a beam held at both ends, a plate held on its sides, a strip of ten layers), 4 elements left the
+deflection 7 to 17 % short, with the warning, and 7 elements 4 to 7 %, without it.
+
+The other 3D structure kinds on linear tetrahedra raise it too: `thermoelastic3d`, `transient_thermoelastic3d`, `buckling3d`,
+`harmonic3d`, `transient3d`, `response_spectrum3d`, `random_vibration3d` and
+`topology3d`. At `element_order: 2`,
+`thermoelastic3d` and `buckling3d` raise `W-P2-THIN-PLATE` instead, for a thin plate on long ten-node tetrahedra: the
+element size squared exceeds the thickness times the reach. The rule of both is
+[`galerkin.slender_solid3d.slender_solids`](../galerkin/slender_solid3d.md), with measurements up to 1000 thicknesses.
+
+The check does not see the load. It also warns for a bar in pure tension or compression, where `accept` acknowledges it;
+`simcase run --strict` exits 3 when it is not acknowledged. It reads the outer box of each separate body, so it
+misses a thin part of a thick body, a tube, a shell, an L-shape and a body that is thin along another direction. A
+body shorter than 2 thicknesses is not reported either, although a coarse mesh of it is inaccurate too: a cube
+pushed sideways deflects 33 % too little with 2 elements. The warning changes no result.
+
 ## Results
 
 The result format is `mechanics.elasticity3d-result-v1`, layout
@@ -212,7 +248,8 @@ engine's own scikit-fem check is `tests/galerkin/test_crosscheck_skfem_elasticit
 ## Limitations
 
 - **Linear tetrahedra are stiff in bending.** ME7's cantilever misses the Euler–Bernoulli tip
-  deflection by 45 %, 17 % and 5.2 % at 0.5, 0.25 and 0.125 mm. Check bending-dominated results by mesh refinement.
+  deflection by 45 %, 17 % and 5.2 % at 0.5, 0.25 and 0.125 mm. `W-P1-LOCKING`
+  reports it, with [these gaps](#warning-of-too-few-elements-in-bending). Check bending-dominated results by mesh refinement.
 - **The backstop's margin on a slender, traction-loaded cantilever is about 6×, against about
   100× for `mechanics.thermoelastic3d`.** The scale was registered as the largest applied nodal
   force; on a held strip that put the free residual 79 to 200 times above the 1e-8 line (ME8's stop

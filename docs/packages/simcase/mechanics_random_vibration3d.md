@@ -29,7 +29,7 @@ and its limits. Geometry, mesh routes, boundary names, supports and materials ar
     "modal_damping_ratio": 0.02,
     "mode_count": 6,
     "response_points": {"tip": ["120 mm", "0 mm", "0 mm"]}}},
-  "mesh": {"element_size": "1.6 mm"}
+  "mesh": {"element_size": "1.4 mm"}
 }
 ```
 
@@ -62,7 +62,7 @@ result.frequency, result.displacement_spectral_density[:, 0, 2]   # Hz, m^2/Hz a
 | `physics.<name>.modal_damping_ratio` | the fraction of critical damping, above 0 and below 1 (2 % is `0.02`): one number, or `{"values": […]}` with one per mode |
 | `physics.<name>.mass_proportional_damping_coefficient`, `.stiffness_proportional_damping_coefficient` | Rayleigh damping, such as `"30 1/s"` and `"2e-6 s"`, in place of the ratio |
 | `physics.<name>.response_points` | optional: `{name: [x, y, z]}`, the points whose densities are saved |
-| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`: acknowledges the warning below |
+| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`: acknowledges the warning below; `W-P1-LOCKING`, of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending), likewise |
 | `mesh.element_size` | required |
 
 A density in g²/Hz is multiplied by 9.80665² = 96.17 to give m²/s³; `g^2/Hz` itself is refused, because `g` is
@@ -144,9 +144,9 @@ given always or never.
 - Only the modes asked respond; there is no correction for the rest. Absolute acceleration and stress near the
   supports converge slowly with `mode_count`.
 - No von Mises RMS, peak factor or fatigue from a density.
-- Linear tetrahedra are stiff in bending; see the [measurements of
-  `mechanics.modes3d`](mechanics_modes3d.md#limitations). The example's first frequency is 701.2 Hz on its 1.6 mm
-  mesh (4.3 % too stiff) and 762.2 Hz on a 4 mm mesh (19 % too stiff, the largest RMS stress 22 % lower), against
+- Linear tetrahedra are stiff in bending, and the run warns of it ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)); see the [measurements of
+  `mechanics.modes3d`](mechanics_modes3d.md#limitations). The example's first frequency is 697.1 Hz on its 1.4 mm
+  mesh (3.2 % too stiff) and 762.2 Hz on a 4 mm mesh (19 % too stiff, the largest RMS stress 22 % lower), against
   686.1 Hz on ten-node tetrahedra.
 - The size bound is 100,000 displacement unknowns, and 50,000,000 values in the per-mode arrays.
 - Parts a few micrometres across: the eigenvalue solve converges less well than on larger parts.

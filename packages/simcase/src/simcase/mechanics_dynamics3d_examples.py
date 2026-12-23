@@ -50,7 +50,7 @@ RANDOM_VIBRATION_CANTILEVER = {'openphysics': '0.3',
                         'modal_damping_ratio': 0.02,
                         'mode_count': 6,
                         'response_points': {'tip': ['120 mm', '0 mm', '0 mm']}}},
- 'mesh': {'element_size': '1.6 mm'}}
+ 'mesh': {'element_size': '1.4 mm'}}
 
 FATIGUE_POWER_CYCLE = {'openphysics': '0.3',
  'name': 'Bar between rigid walls, one power cycle',

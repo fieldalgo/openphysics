@@ -69,7 +69,7 @@ The spectrum values are for illustration only. The run takes about 25 s: a coars
 | `physics.<name>.design_spectrum.spectral_acceleration` or `.spectral_displacement` | exactly one: the pseudo-acceleration Sa or the displacement Sd at each breakpoint, above 0 |
 | `physics.<name>.combination` | required: `"cqc"` or `"srss"` |
 | `physics.<name>.zero_period_acceleration` | optional, such as `"3 m/s^2"`: adds the static response of the mass the modes leave out. Absent: no correction |
-| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`: acknowledges the warning below |
+| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`: acknowledges the warning below; `W-P1-LOCKING`, of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending), likewise |
 | `mesh.element_size` | required |
 
 A spectrum given in multiples of standard gravity is multiplied by 9.80665 to give m/s²: `g` is the gram here, so
@@ -152,7 +152,7 @@ The engine's own validation, with the one registered criterion it misses, is in
 
 - One direction per document. Combine directions yourself (SRSS or 100-30-30).
 - One damping ratio, that of the spectrum. No building-code spectrum shapes: give the breakpoints.
-- Linear tetrahedra are stiff in bending; see the [measurements of
+- Linear tetrahedra are stiff in bending, and the run warns of it ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)); see the [measurements of
   `mechanics.modes3d`](mechanics_modes3d.md#limitations). On the example, against 41.03 Hz on ten-node tetrahedra
   ([`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md) without a prestress); "too stiff" is 1 − (41.03 Hz / f₁)²:
 

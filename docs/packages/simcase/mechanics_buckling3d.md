@@ -47,12 +47,15 @@ result.buckling_displacement       # (2, N, 3), each mode scaled to max |u| = 1
 result.summary()["modes"]          # [{"index": 1, "load_factor": {"value": ..., "unit": "1"}, ...}, ...]
 ```
 
+**The example's mesh is coarse, so the run warns** ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)), and `simcase run --strict` exits 3. It has 4 elements across the column, and its load factors are 19 % high ([Limitations](#limitations)); 3.3 mm gives 4.505 without the warning, 9.6 % high, in about 8 s, and `element_order: 2` is better still.
+
 ## Keys
 
 | Key | Meaning |
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio` | as in `mechanics.elasticity3d` |
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending) (`W-P1-LOCKING` and `W-P2-THIN-PLATE`) |
 | `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | the loads, as in `mechanics.elasticity3d`; at least one is required |
 | `physics.<name>.mode_count` | required: how many of the lowest positive load factors, a whole number from 1 to 100 |
 | `physics.<name>.stress_free_temperature` and the heat keys `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density` | a [thermal prestress](#thermal-prestress), as in `mechanics.thermoelastic3d`; they come together |

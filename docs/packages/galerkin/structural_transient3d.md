@@ -73,6 +73,9 @@ solver roundoff. Work uses mean endpoint load times step displacement.
 Dissipation uses midpoint velocity and the Rayleigh damping matrix over
 each step. This balance includes steps between the selected outputs.
 
+Four-node tetrahedra are too stiff for a slender or thin solid: with fewer than 6 across the thickness, deflections come out
+too small and frequencies too high, and the solver [warns](slender_solid3d.md).
+
 ## Pulse and release of a cantilever
 
 The [runnable example](../../../examples/galerkin/structural_transient_3d.py)

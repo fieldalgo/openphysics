@@ -47,6 +47,8 @@ result.maximum_displacement_amplitude    # (3,) m, 절점 가운데 가장 큰 |
 result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "reaction_force_by_support": ...}
 ```
 
+**예제의 메시가 거칠어 실행이 경고합니다**([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)). `simcase run --strict`는 3으로 끝납니다. 판 두께에 요소가 2개이고, 6개로 줄이면 이 종류의 크기 한도를 넘습니다.
+
 ## 키
 
 | 키 | 뜻 |
@@ -57,6 +59,7 @@ result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "react
 | `physics.<name>.frequency` | 필수: 주파수 하나 또는 1–100개의 태그 배열, 각각 0 Hz 이상이고 한 번씩 |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); 없으면 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); 없으면 0 |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [경고](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)를 인정함 |
 | `mesh.element_size` | 필수 |
 
 하중이 없는 문서는 풀이 전에 거부됩니다: "a harmonic response needs a load: give a traction, a gauge_pressure or a
@@ -133,6 +136,7 @@ component): 0.0}`, 면 견인(게이지 압력 p는 −p n), 체적력, 주파�
   45 % 너무 뻣뻣합니다). 1.25 mm에서는 458.6 Hz(18 % 너무 뻣뻣함, 약 17초), 1 mm에서는 445 Hz(13 %, 약 1분)이고, 더 고운
   메시는 크기 상한을 넘습니다. 공진을 믿기 전에 첫 진동수를 예응력 없이 `QuadraticMesh3D`에서 푼
   [`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md)와 비교하십시오.
+  가는 물체에 요소가 모자라면 실행이 경고합니다([`W-P1-LOCKING`](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)).
 - 같은 위상의 하중만: 하중마다 실수 진폭입니다. 자기 위상을 가진 하중은 아직 받지 않습니다.
 - Rayleigh 감쇠만(몸체 전체에 α 하나, β 하나). 재료별·모드별 감쇠는 없습니다.
 - 지지는 그 성분을 0으로 잡습니다. 소변형률, 상수 등방 재료, 모든 계면 접합. 예응력 없음.

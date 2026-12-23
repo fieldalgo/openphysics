@@ -27,5 +27,5 @@
       "response_points": {"tip": ["120 mm", "0 mm", "0 mm"]}
     }
   },
-  "mesh": {"element_size": "1.6 mm"}
+  "mesh": {"element_size": "1.4 mm"}
 }

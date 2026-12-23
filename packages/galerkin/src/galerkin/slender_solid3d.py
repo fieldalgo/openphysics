@@ -1,0 +1,192 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Whether tetrahedra are too few or too long for a slender or thin supported solid to bend.
+
+``slender_solids`` reads the mesh and the supports. The 3D structural solvers warn with its result
+(``LinearTetrahedraLockingWarning``, ``CoarseThinPlateWarning``). See docs/packages/galerkin/slender_solid3d.md.
+"""
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
+import math
+import warnings
+
+import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
+
+from ._public import refuse_text
+from .mesh3d import Mesh3D
+from .quadratic_mesh3d import QuadraticMesh3D
+
+__all__ = ["CoarseThinPlateWarning", "LinearTetrahedraLockingWarning", "SlenderSolid3D", "slender_solids",
+           "slender_solids_reported"]
+
+#: four-node tetrahedra: fewer elements than this across the thickness are reported
+MIN_ACROSS = 6
+#: a solid bends when it reaches at least this many thicknesses from what holds it (84 % of a cantilever's tip
+#: deflection is bending at 2, by beam theory)
+MIN_REACH = 2
+#: the advised size leaves this room below the limit: a mesh's elements come out up to 1.36 times the size asked for
+#: (45 meshes of simcase, both routes)
+ROOM = 1.5
+#: ten-node tetrahedra: a plate is reported when size^2 / (thickness reach) exceeds this
+MAX_PLATE_RATIO = 1
+#: ten-node tetrahedra: a plate is at least this many elements wide in both directions; a bar is not affected
+PLATE_ELEMENTS = 2
+#: relative rounding allowance of the comparisons
+ROUNDING = 1e-9
+
+
+_REPORTED = ContextVar("slender_solids_reported", default=False)
+
+
+class LinearTetrahedraLockingWarning(UserWarning):
+    """Four-node tetrahedra are too few across a slender solid: the result is too stiff in bending."""
+
+
+class CoarseThinPlateWarning(UserWarning):
+    """Ten-node tetrahedra are too long for a thin plate: the result is too stiff in bending."""
+
+
+@dataclass(frozen=True)
+class SlenderSolid3D:
+    """One solid that is reported. Lengths are in metres.
+
+    ``thickness`` is the solid's extent along ``axis`` (0, 1, 2), ``reach`` the largest distance from its supports in the
+    plane normal to that axis, ``element_extent`` the largest size (a tetrahedron's largest extent along x, y or z) such that
+    tetrahedra of at least that size fill half of the solid's volume,
+    ``advised_extent`` an element size to ask a mesher for, at which it is not reported, and ``element_order`` 1 or 2.
+    """
+
+    axis: int
+    thickness: float
+    reach: float
+    element_extent: float
+    advised_extent: float
+    element_order: int
+
+    @property
+    def elements_across(self) -> float:
+        """The thickness over ``element_extent``."""
+        return self.thickness / self.element_extent
+
+    @property
+    def plate_ratio(self) -> float:
+        """``element_extent`` squared over thickness times reach: the error of ten-node plates follows it."""
+        return self.element_extent ** 2 / (self.thickness * self.reach)
+
+
+def _half_volume_size(sizes, volumes):
+    """The largest of ``sizes`` such that elements of at least that size fill half of the volume. By volume, not by count:
+    a mesh refined at its support has most of its elements there."""
+    order = np.argsort(-sizes, kind="stable")
+    filled = np.cumsum(volumes[order])
+    return float(sizes[order][np.searchsorted(filled, 0.5 * filled[-1] * (1 - ROUNDING))])
+
+
+def _groups(labels):
+    order = np.argsort(labels, kind="stable")
+    return np.split(order, np.flatnonzero(np.diff(labels[order])) + 1)
+
+
+def slender_solids(mesh, *, prescribed_displacement) -> list:
+    """The solids of a ``Mesh3D`` or ``QuadraticMesh3D`` (metres) that bend on too few or too long elements, worst first.
+
+    ``prescribed_displacement`` is the solvers': its (node, component) keys are the supports, whatever their values. A
+    solid is a set of tetrahedra joined by shared nodes. Along each axis its thickness is its extent and its reach
+    is the largest distance, in the plane normal to the axis, from its nodes to the nearest one whose displacement along
+    the axis is prescribed: 0 for a solid held over its base. A solid is reported when its reach is at least 2
+    thicknesses and, on four-node tetrahedra, fewer than 6 elements lie across the thickness; on ten-node tetrahedra,
+    size^2 / (thickness reach) exceeds 1 in a solid at least 2 elements wide in both other directions.
+
+    The load is not looked at, so a bar in pure tension is reported too. The outer box of each solid is read, so a thin
+    part of a thick solid, a tube, a shell or an L-shape is not.
+    """
+    if isinstance(mesh, QuadraticMesh3D):
+        order, linear = 2, mesh.linear_mesh
+    elif isinstance(mesh, Mesh3D):
+        order, linear = 1, mesh
+    else:
+        raise TypeError("slender_solids takes a galerkin.Mesh3D or QuadraticMesh3D")
+    refuse_text("prescribed_displacement", prescribed_displacement)
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    tets = np.asarray(mesh.tets, dtype=np.int64)
+    rows = np.repeat(tets[:, 0], tets.shape[1] - 1)
+    graph = coo_matrix((np.ones(len(rows)), (rows, tets[:, 1:].ravel())), shape=(len(nodes), len(nodes)))
+    labels = connected_components(graph, directed=False)[1]
+    held = np.zeros((len(nodes), 3), dtype=bool)
+    keys = np.array(list(prescribed_displacement), dtype=np.int64).reshape(-1, 2)
+    held[keys[:, 0], keys[:, 1]] = True
+    largest = np.ptp(np.asarray(linear.nodes)[np.asarray(linear.tets)], axis=1).max(axis=1)
+    volumes = np.abs(np.asarray(linear.volumes(), dtype=float))
+    sizes = {int(labels[tets[mine[0], 0]]): _half_volume_size(largest[mine], volumes[mine])
+             for mine in _groups(labels[tets[:, 0]])}
+    found = []
+    for members in _groups(labels):
+        size = sizes.get(int(labels[members[0]]))
+        if size is None:                                # a node of no tetrahedron
+            continue
+        x = nodes[members]
+        extents = np.ptp(x, axis=0)
+        worst = None
+        for axis in range(3):
+            thickness = float(extents[axis])
+            plane = [k for k in range(3) if k != axis]
+            if order == 1 and thickness >= MIN_ACROSS * size * (1 - ROUNDING):
+                continue
+            if order == 2 and extents[plane].min() < PLATE_ELEMENTS * size * (1 - ROUNDING):
+                continue
+            holders = members[held[members, axis]]
+            if not len(holders):
+                continue
+            reach = float(cKDTree(nodes[holders][:, plane]).query(x[:, plane])[0].max())
+            if reach < MIN_REACH * thickness * (1 - ROUNDING):
+                continue
+            if order == 2 and size ** 2 <= MAX_PLATE_RATIO * thickness * reach * (1 + ROUNDING):
+                continue
+            advised = (thickness / MIN_ACROSS if order == 1 else math.sqrt(MAX_PLATE_RATIO * thickness * reach)) / ROOM
+            solid = SlenderSolid3D(axis, thickness, reach, size, advised, order)
+            if worst is None or _severity(solid) > _severity(worst):
+                worst = solid
+        if worst is not None:
+            found.append(worst)
+    return sorted(found, key=_severity, reverse=True)
+
+
+def _severity(solid):
+    return 1 / solid.elements_across if solid.element_order == 1 else solid.plate_ratio
+
+
+@contextmanager
+def slender_solids_reported():
+    """Keep the solvers inside the ``with`` block from warning: for a caller that reports ``slender_solids`` itself."""
+    token = _REPORTED.set(True)
+    try:
+        yield
+    finally:
+        _REPORTED.reset(token)
+
+
+def warn_slender_solids(mesh, prescribed_displacement):
+    """The solvers' warning, one a solve, at the line that called the solver; nothing inside ``slender_solids_reported``."""
+    if _REPORTED.get():
+        return
+    found = slender_solids(mesh, prescribed_displacement=prescribed_displacement)
+    if not found:
+        return
+    solid = found[0]
+    others = "" if len(found) == 1 else f" ({len(found)} separate solids are; this is the worst)"
+    said = (f"the solid is {solid.thickness:.3g} m thick along {'xyz'[solid.axis]} and reaches {solid.reach:.3g} m from its "
+            "supports")
+    if solid.element_order == 1:
+        warnings.warn(f"{said}, on four-node tetrahedra about {solid.element_extent:.3g} m long, "
+                      f"{solid.elements_across:.2g} to the thickness{others}: too stiff in bending, so deflections come out "
+                      f"too small and frequencies too high. Use at least {MIN_ACROSS} across the thickness, and no longer elements along the solid, or second-order elements (QuadraticMesh3D, galerkin.hexahedra). "
+                      "A solid that does not bend is not affected", LinearTetrahedraLockingWarning, stacklevel=3)
+    else:
+        warnings.warn(f"{said}, on ten-node tetrahedra about {solid.element_extent:.3g} m long{others}: too stiff in a thin "
+                      "plate held on its sides, so deflections come out too small and frequencies too high. Use elements "
+                      f"of at most {solid.advised_extent:.3g} m, or a shell (galerkin.shell)", CoarseThinPlateWarning,
+                      stacklevel=3)

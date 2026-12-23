@@ -30,7 +30,7 @@ import time
 
 import numpy as np
 
-from . import fatigue_life, thermal3d as t3, thermal3d_natural
+from . import fatigue_life, mesh3d_locking, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -121,6 +121,7 @@ def _slots():
            q("convection.*.heat_transfer_coefficient", "heat_transfer_coefficient", required=True),
            q("convection.*.ambient_temperature", "ambient_temperature", required=True),
            obj("supports", required=True),
+           {"pattern": f"{p}.accept", "kind": "accept"},
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
            refused("prescribed_displacement", f"{PHYSICS} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
@@ -715,6 +716,7 @@ def heat_inputs_p2(doc, mesh, built, quadratic, heat_kwargs):
     return {**heat_kwargs, "prescribed_temperature": dict(sorted(dofs.items())), "element_order": 2}
 
 
+@mesh3d_locking.reported
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.thermal3d import solve_steady_heat_3d
     from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
@@ -726,6 +728,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     check_size(mesh)
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
+    mesh3d_locking.warn(doc, mesh, fixed, "use element_order 2")
     heat_mesh, heat_kwargs, by_key = heat_inputs(doc, mesh, built)
     check_anchors(doc, heat_mesh, route, heat_kwargs)
     mech_kwargs = mechanics_inputs(doc, mesh, fixed)
@@ -782,6 +785,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     return result
 
 
+@mesh3d_locking.reported
 def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
     """``_solve`` at element_order 2: one ``QuadraticMesh3D`` of the mesh for the heat and the solid; the fixed
     temperatures and the supports hold every ten-node dof of their faces; the solid takes the temperature of
@@ -797,6 +801,7 @@ def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
     linear_fixed, _supports, _axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, linear_fixed, route)          # the rank is that of the vertex pairs
     fixed, supports, axes = support_inputs(doc, mesh, built, quadratic)
+    mesh3d_locking.warn(doc, quadratic, fixed, THIN_PLATE)
     heat_mesh, heat_kwargs, by_key = heat_inputs(doc, mesh, built)
     check_anchors(doc, heat_mesh, route, heat_kwargs)
     heat_kwargs = heat_inputs_p2(doc, mesh, built, quadratic, heat_kwargs)
@@ -1223,6 +1228,14 @@ ELASTIC_FIELDS = {k: v for k, v in FIELDS.items() if k in (
     "applied_force", "reaction_force", "residual_force", "prescribed_node_ids", "prescribed_components")}
 
 
+#: what a thin plate on long ten-node tetrahedra is better solved as (``W-P2-THIN-PLATE``)
+THIN_PLATE = "solve it as a shell (mechanics.shell3d)"
+#: what solves the same problem without locking, the end of the ``W-P1-LOCKING`` message (``mesh3d_locking``)
+ELASTIC_UNLOCKED = ("solve it as mechanics.plasticity3d with element_order 2 and a yield_stress that is not reached, or "
+                    "with galerkin.hexahedra in Python")
+MODES_UNLOCKED = "solve it with galerkin.hexahedra, or on a QuadraticMesh3D with solve_prestressed_modes_3d, in Python"
+
+
 def _slots_elastic():
     p = "physics.*{" + ELASTIC + "}"
 
@@ -1244,6 +1257,7 @@ def _slots_elastic():
            obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
            q("body_force_density", "body_force_density", ("SL", "TA"), default=None,
              default_reason="absent: no body force (no value is assumed)"),
+           {"pattern": f"{p}.accept", "kind": "accept"},
            refused("prescribed_displacement", f"{ELASTIC} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
                    "a prescribed nonzero displacement is not taken yet"),
            refused("gravitational_acceleration", "gravity needs mass_density, which this release does not read; "
@@ -1511,6 +1525,7 @@ def check_elasticity3d(document, mesh) -> None:
     _load_inputs(doc, mesh, built, axes)
 
 
+@mesh3d_locking.reported
 def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.elasticity3d import solve_elasticity_3d
     name, _p = doc.sole_physics()
@@ -1519,6 +1534,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
     check_size(mesh)
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
+    mesh3d_locking.warn(doc, mesh, fixed, ELASTIC_UNLOCKED)
     traction, load_mesh = _load_inputs(doc, mesh, built, axes)
     kwargs = elastic_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
@@ -1700,6 +1716,7 @@ def _slots_modes():
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
            {"pattern": f"{p}.mode_count", "kind": "quantity", "quantity": "mode_count", "forms": ["BC"],
             "required": True},
+           {"pattern": f"{p}.accept", "kind": "accept"},
            refused("absolute_pressure", "an absolute pressure is not a load; give the gauge_pressure (the pressure "
                    "above the surroundings)", "E-ABSOLUTE-AS-LOAD"),
            refused("plane", f"{MODES} solves the 3d body; plane is a 2D key")]
@@ -1829,6 +1846,7 @@ def check_modes3d(document, mesh) -> None:
     _check_mode_count(doc, mesh, fixed)
 
 
+@mesh3d_locking.reported
 def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.structural_modes3d import solve_structural_modes_3d
     name, _p = doc.sole_physics()
@@ -1837,6 +1855,7 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
     check_size(mesh, _modes_bound())
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
+    mesh3d_locking.warn(doc, mesh, fixed, MODES_UNLOCKED)
     _check_mode_count(doc, mesh, fixed)
     kwargs = modes_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
@@ -2014,6 +2033,7 @@ def _slots_buckling():
 
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [BUCKLING], "required": True},
            obj("supports", required=True),
+           {"pattern": f"{p}.accept", "kind": "accept"},
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
            obj("traction"), q("traction.*", "traction", ("SL", "TA")),
            obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
@@ -2184,6 +2204,7 @@ def check_buckling3d(document, mesh) -> None:
     _check_mode_count(doc, mesh, fixed)
 
 
+@mesh3d_locking.reported
 def _solve_buckling(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.buckling3d import solve_linear_buckling_3d
     name, _p = doc.sole_physics()
@@ -2203,6 +2224,7 @@ def _solve_buckling(doc, mesh, route, built, t_mesh, verbose):
     traction, load_mesh = _load_inputs(doc, mesh, built, axes)
     if quadratic is not None:              # every ten-node dof of a support's faces (stage-1 lifting)
         fixed, supports, axes = support_inputs(doc, mesh, built, quadratic)
+    mesh3d_locking.warn(doc, mesh if quadratic is None else quadratic, fixed, "use element_order 2" if quadratic is None else THIN_PLATE)
     _check_mode_count(doc, mesh, fixed, quadratic)
     kwargs = buckling_inputs(doc, mesh, fixed)
     thermal = buckling_thermal(doc)
@@ -2463,6 +2485,7 @@ def _slots_harmonic():
              default_reason="absent: no mass-proportional damping (alpha = 0)"),
            q("stiffness_proportional_damping_coefficient", "stiffness_proportional_damping_coefficient",
              default=None, default_reason="absent: no stiffness-proportional damping (beta = 0)"),
+           {"pattern": f"{p}.accept", "kind": "accept"},
            refused("prescribed_displacement", f"{HARMONIC} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
                    "a harmonic support holds its components at zero"),
            refused("gravitational_acceleration", "gravity is a static load; give a harmonic body force as "
@@ -2604,6 +2627,7 @@ def check_harmonic3d(document, mesh) -> None:
     _load_inputs(doc, mesh, built, axes)
 
 
+@mesh3d_locking.reported
 def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.structural_harmonic3d import solve_structural_harmonic_3d
     name, _p = doc.sole_physics()
@@ -2614,6 +2638,7 @@ def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
     _check_harmonic_size(doc, mesh)
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
+    mesh3d_locking.warn(doc, mesh, fixed)
     traction, load_mesh = _load_inputs(doc, mesh, built, axes)
     kwargs = harmonic_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
@@ -2832,6 +2857,7 @@ def _slots_transient():
     at_rest = f"{TRANSIENT} starts at rest (zero displacement and velocity); a given initial state is not taken yet"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TRANSIENT], "required": True},
            obj("supports", required=True),
+           {"pattern": f"{p}.accept", "kind": "accept"},
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
            obj("traction"), q("traction.*", "traction", ("SL", "TA")),
            obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
@@ -2983,6 +3009,7 @@ def check_transient3d(document, mesh) -> None:
     _load_inputs(doc, mesh, built, axes)
 
 
+@mesh3d_locking.reported
 def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.structural_transient3d import solve_structural_transient_3d
     name, _p = doc.sole_physics()
@@ -2993,6 +3020,7 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     _check_transient_size(doc, mesh)
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
+    mesh3d_locking.warn(doc, mesh, fixed)
     traction, load_mesh = _load_inputs(doc, mesh, built, axes)
     kwargs = transient_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0

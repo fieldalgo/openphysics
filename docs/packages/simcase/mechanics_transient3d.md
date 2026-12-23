@@ -47,12 +47,15 @@ result.maximum_displacement_magnitude   # (81,) m, the largest |u| over the node
 result.external_work                    # (81,) J; also kinetic_energy, strain_energy, dissipated_energy
 ```
 
+**The example's mesh is coarse, so the run warns** ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)), and `simcase run --strict` exits 3. It has 2 elements across the plate, and 6 would pass the size bound of this type.
+
 ## Keys
 
 | Key | Meaning |
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | as in `mechanics.modes3d` |
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending) (`W-P1-LOCKING`) |
 | `physics.<name>.traction`, `.gauge_pressure`, `.body_force_density` | the loads, as in `mechanics.elasticity3d`, constant from the first study time on (a step load); at least one is required |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); absent means 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); absent means 0 |
@@ -131,6 +134,7 @@ W, so roundings of W add up. The engine's own energy checks are in its tests.
   compare the first frequency with
   [`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md)
   on a `QuadraticMesh3D` without a prestress.
+  The run warns of too few elements across a slender body ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)).
 - Step loads only: every load is constant from the first study time on. A load that varies in time (the
   engine takes one) is not taken yet.
 - The [fatigue life](fatigue_life.md) of the stored history is on request (`results.fatigue`).
