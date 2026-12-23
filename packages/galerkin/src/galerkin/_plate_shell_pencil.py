@@ -19,7 +19,7 @@ import numpy as np
 import scipy.linalg as la
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import LinearOperator, eigsh, splu
+from scipy.sparse.linalg import ArpackError, LinearOperator, eigsh, splu
 
 from . import _laminate_common, laminated_plate as _lp, mindlin_plate as _mp, shell as _sh
 from ._plate_common import SEVEN_RULE, PlateGeometry, bending_operator, check_rigid, plate_constraints
@@ -36,6 +36,14 @@ RESIDUAL = 1e-6
 ZERO = 1e-10
 #: largest set of the largest-magnitude search
 SEARCH_LIMIT = 256
+#: load factors closer than this (relative) are not told apart by counting between them
+GAP = 1e-6
+#: restarts allowed beside a shift; far fewer are needed there, and a search that needs more starts over from zero load
+RESTARTS = 100
+#: cycles of the first try from zero load, which is enough for load factors well apart
+EASY = 1
+#: the largest relative residual of a probe solve with which the signs of the pivots are trusted
+PIVOTS = 1e-4
 
 
 # -- inputs ------------------------------------------------------------------------------------------------
@@ -411,7 +419,28 @@ def reduced(model, matrix):
     return 0.5 * (r + r.T)
 
 
+def _symmetric_factor(matrix):
+    """``(the LU factors of a symmetric matrix, its number of negative eigenvalues)`` in a symmetric fill-reducing order
+    without pivoting, or None when the pivots cannot be trusted.
+
+    With one order for rows and columns the pivots are those of L D L^T, so their signs count the eigenvalues'."""
+    try:
+        lu = splu(matrix.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+    except RuntimeError:
+        return None
+    pivots = lu.U.diagonal()
+    if not (np.array_equal(lu.perm_r, lu.perm_c) and np.all(np.isfinite(pivots)) and np.all(pivots)):
+        return None
+    probe = np.random.default_rng(1).standard_normal(len(pivots))
+    if not np.linalg.norm(matrix @ lu.solve(probe) - probe) <= PIVOTS * np.linalg.norm(probe):
+        return None
+    return lu, int(np.count_nonzero(pivots < 0))
+
+
 def _factor(stiffness):
+    factored = _symmetric_factor(stiffness)
+    if factored is not None and factored[1] == 0:                # about a fifth of the fill of the default order
+        return factored[0]
     try:
         return splu(stiffness.tocsc())
     except RuntimeError as exc:
@@ -466,19 +495,173 @@ def lowest_frequencies(model, mass, count):
     if not np.all(np.isfinite(theta) & (theta > 0)):
         raise ValueError("expected finite positive eigenvalues for a supported structure")
     vectors = vectors / np.sqrt(np.einsum("im,im->m", vectors, m @ vectors))
-    return 1.0 / theta, (model.basis @ vectors).T, _residual(k, m, 1.0 / theta, vectors)
+    square = np.einsum("im,im->m", vectors, k @ vectors)          # theta carries the rounding of the solves; this does not
+    order = np.argsort(square, kind="stable")
+    square, vectors = square[order], vectors[:, order]
+    return square, (model.basis @ vectors).T, _residual(k, m, square, vectors)
+
+
+def _ends(other, stiffness, solve, steps=30):
+    """Estimates of the largest and smallest theta of other x = theta K x, from inside the spectrum: the extreme Ritz
+    values of a short Lanczos run in the K inner product."""
+    q = solve(other @ np.random.default_rng(0).standard_normal(stiffness.shape[0]))
+    basis, images, alpha, beta = [], [], [], []
+    for _ in range(min(steps, len(q))):
+        image = stiffness @ q
+        norm = np.sqrt(max(q @ image, 0.0))
+        if not norm > 0 or (beta and norm <= 1e-10 * max(map(abs, alpha + beta[1:]), default=0.0)):
+            break
+        beta.append(norm)
+        basis.append(q / norm)
+        images.append(image / norm)
+        q = solve(other @ basis[-1])
+        alpha.append(float(q @ images[-1]))
+        for _ in range(2):                                       # keep the basis K-orthogonal
+            q = q - np.array(basis).T @ (np.array(images) @ q)
+    if not alpha:
+        return 0.0, 0.0
+    ritz = la.eigh_tridiagonal(alpha, beta[1:len(alpha)], eigvals_only=True)
+    return float(ritz[-1]), float(ritz[0])
+
+
+def _count_below(other, stiffness, factor):
+    """The number of load factors of K x = lambda other x between 0 and ``factor`` (Sturm: the negative eigenvalues of
+    K - factor other, K being positive definite), or None when it cannot be trusted."""
+    factored = _symmetric_factor(stiffness - factor * other)
+    return None if factored is None else factored[1]
+
+
+def _beside(other, stiffness, lu, shift, k, ceiling):
+    """The ``k`` load factors nearest ``shift`` in the sense of |lambda / (lambda - shift)|, ascending, those between 0
+    and ``ceiling`` only, with their vectors; None when ARPACK gives up. Factors at infinity (no geometric stiffness)
+    are at 1 in that sense, and come out as noise above the ceiling."""
+    size = stiffness.shape[0]
+    try:
+        found, x = eigsh(stiffness, k=k, M=other, sigma=shift, mode="buckling", which="LM", maxiter=RESTARTS,
+                         OPinv=LinearOperator(stiffness.shape, matvec=lu.solve, dtype=float),
+                         ncv=min(size, max(3 * k, 20)), v0=np.random.default_rng(0).standard_normal(size),
+                         **arpack_rng("eigsh"))
+    except ArpackError:
+        return None
+    order = np.argsort(found, kind="stable")
+    order = order[(found[order] > 0) & (found[order] < ceiling)]
+    return found[order], x[:, order]
+
+
+def _lowest_shifted(other, stiffness, estimate, count, ceiling):
+    """The ``count`` lowest positive factors of K x = lambda other x and their K-orthonormal vectors, by shift and
+    invert near ``estimate`` (at or above the lowest), or None when their number cannot be confirmed.
+
+    The factors of a compressed shell crowd together, more so on fine meshes; from a shift beside them they are far
+    apart again. A Lanczos run can miss copies, so the factors up to a gap above the last one are counted."""
+    shift, want, clear = 0.99 * estimate, count + 4, False
+    for _ in range(40):
+        if want >= stiffness.shape[0] - 1:
+            return None
+        factored = _symmetric_factor(stiffness - shift * other)
+        if factored is None:
+            return None
+        lu, below = factored
+        if clear and below:                                      # still above the lowest factor
+            shift *= 0.7
+            continue
+        pairs = _beside(other, stiffness, lu, shift, want, ceiling)
+        del lu, factored
+        if pairs is None:
+            return None
+        found, x = pairs
+        if np.count_nonzero(found < shift) != below:             # factors far below the shift are not among the nearest
+            shift, clear = 0.7 * shift, True
+            continue
+        gaps = np.flatnonzero(np.diff(found) > GAP * found[:-1]) + 1
+        gaps = gaps[gaps >= count]
+        if len(gaps) and _count_below(other, stiffness, 0.5 * (found[gaps[0] - 1] + found[gaps[0]])) == gaps[0]:
+            x = x[:, :count]
+            scale = np.einsum("im,im->m", x, stiffness @ x)
+            return scale / np.einsum("im,im->m", x, other @ x), x / np.sqrt(scale)
+        want *= 2
+        if want > SEARCH_LIMIT:
+            return None
+    return None
+
+
+def _from_zero(other, stiffness, solve, count):
+    """(factors, vectors, the reversed factor) from the largest |theta| of other x = theta K x when one cycle finds
+    them and the count agrees, else None. Enough for load factors that lie well apart, as a plate's do."""
+    size = stiffness.shape[0]
+    if count + 4 >= size - 1:
+        return None
+    try:
+        theta, x = eigsh(other, k=count + 4, M=stiffness, which="LM", ncv=min(size, max(3 * count + 12, 40)),
+                         Minv=LinearOperator(stiffness.shape, matvec=solve, dtype=float), maxiter=EASY,
+                         v0=np.random.default_rng(0).standard_normal(size), **arpack_rng("eigsh"))
+    except ArpackError:
+        return None
+    order = np.argsort(-theta, kind="stable")
+    theta, x = theta[order], x[:, order]
+    floor = np.abs(theta).min()                                  # every |theta| above it is among these
+    good = theta[theta > floor * (1 + GAP)]
+    if len(good) < count:
+        return None
+    inner = np.append(good, floor)
+    gaps = np.flatnonzero(inner[:-1] > (1 + GAP) * inner[1:]) + 1
+    top = gaps[gaps >= count][0]
+    if _count_below(other, stiffness, 2.0 / (inner[top - 1] + inner[top])) != top:
+        return None
+    x = x[:, :count]
+    scale = np.einsum("im,im->m", x, stiffness @ x)
+    factor = scale / np.einsum("im,im->m", x, other @ x)
+    return factor, x / np.sqrt(scale), float(1.0 / theta[-1]) if -theta[-1] >= theta[0] * (1 - 1e-9) else np.nan
+
+
+def _shifted_load_factors(stiffness, other, count):
+    """(factors, vectors, the reversed factor) as ``lowest_load_factors`` defines them, counted, or None."""
+    factored = _symmetric_factor(stiffness)
+    if factored is None or factored[1]:
+        return None
+    solve = factored[0].solve
+    easy = _from_zero(other, stiffness, solve, count)
+    if easy is not None:
+        return easy
+    high, low = _ends(other, stiffness, solve)
+    del factored, solve
+    if not high > 1e-6 * abs(low):
+        return None                                              # hardly compressive: the full search decides
+    ceiling = 1.0 / (ZERO * max(high, -low))
+    lowest = _lowest_shifted(other, stiffness, 1.0 / high, count, ceiling)
+    if lowest is None:
+        return None
+    factor, x = lowest
+    reverse, limit = np.nan, factor[0] * (1 + 1e-6)
+    earlier = _count_below(-other, stiffness, limit)
+    if earlier is None:
+        return None
+    if earlier:
+        against = _lowest_shifted(-other, stiffness, min(limit, 1.0 / max(-low, 1.0 / limit)), 1, ceiling)
+        if against is None:
+            return None
+        if against[0][0] * (1 - 1e-9) <= factor[0]:
+            reverse = -against[0][0]
+    return factor, x, float(reverse)
 
 
 def lowest_load_factors(model, geometric, count):
     """(ascending positive factors, unknowns (count, dofs), residuals, the reversed factor).
 
-    -K_sigma x = theta K x with theta = 1/factor. The largest |theta| are taken in growing sets: a positive
-    theta above the smallest |theta| of its set is a true largest one. The reversed factor is the negative
-    factor of smallest magnitude when that is no larger than the first positive factor, otherwise nan."""
+    The reversed factor is the negative factor of smallest magnitude when that is no larger than the first positive
+    factor, otherwise nan. A large model is solved beside its lowest factors and the factors are counted
+    (``_shifted_load_factors``). A small one, and one whose count cannot be confirmed, is searched from zero load:
+    -K_sigma x = theta K x with theta = 1/factor, the largest |theta| in growing sets, where a positive theta above the
+    smallest |theta| of its set is a true largest one."""
     k, g = reduced(model, model.stiffness), -reduced(model, geometric)
     size = k.shape[0]
     if count > size:
         raise ValueError(f"mode_count must not exceed the number of free unknowns ({size})")
+    if size > DENSE:
+        shifted = _shifted_load_factors(k, g, count)
+        if shifted is not None:
+            factor, x, reverse = shifted
+            return factor, (model.basis @ x).T, _residual(k, g, factor, x), reverse
     solve = _factor(k).solve if size > DENSE else None
     search = count + 4
     while True:
