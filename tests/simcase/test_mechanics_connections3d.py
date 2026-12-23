@@ -179,6 +179,7 @@ def test_the_warning_tells_tightening_from_the_loads():
     # all of it by the loads; and no solve that tightens alone
     pulled_open = solve(pulled(30000))
     assert "The loads cause it" in opened(pulled_open)["joints.flange"]
+    assert all("do not rely on axial_force_change" in opened(result)["joints.flange"] for result in (pulled_open, both))
     close(pulled_open.joints["flange"]["opened_area_fraction"], 1.0)
     data = pulled(30000)
     bolt = data["physics"]["load"]["bolts"]["m"]
@@ -193,6 +194,7 @@ def test_a_clamped_face_that_no_joint_names_is_watched():
     sideways = solve(example(rope=(3000, 0, 0), joints=("flange",)))
     assert sideways.joints["flange"]["opens"] is False
     assert list(opened(sideways)) == ["bolts.m10"] and "between lower and nut" in opened(sideways)["bolts.m10"]
+    assert "smaller mesh.element_size" in opened(sideways)["bolts.m10"]
     # named, it is the joint's own warning, with the same numbers
     named = solve(example(rope=(3000, 0, 0)))
     assert list(opened(named)) == ["joints.nut"]
@@ -215,6 +217,9 @@ def test_a_bolt_that_pushes_is_reported():
     result = solve(data)
     assert result.solid.pretension_sections["m"].axial_force < -1000
     assert codes(result, "W-BOLT-PUSHES") == ["physics.load.bolts.m"]
+    assert "not tightened (axial_force is 0)" in next(d.message for d in result.doc.diagnostics if d.code == "W-BOLT-PUSHES")
+    pressed = solve(pulled(-200000))
+    assert "A real bolt cannot push" in next(d.message for d in pressed.doc.diagnostics if d.code == "W-BOLT-PUSHES")
     data["physics"]["load"]["accept"] = {"W-BOLT-PUSHES": "known"}
     accepted = solve(data)
     assert [d.acknowledged for d in accepted.doc.diagnostics if d.code == "W-BOLT-PUSHES"] == ["known"]
