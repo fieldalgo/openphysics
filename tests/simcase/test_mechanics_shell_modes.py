@@ -352,6 +352,51 @@ def test_s1_a_factor_below_one_and_a_pressure_are_said(capsys):
     assert s["pressure_load"] == "fixed_direction" and "3/4" in s["pressure_load_note"]
 
 
+def released():
+    """A tube pulled while both ends are clamped, whose right end is then let go (an independent review's case)."""
+    data = _load("shell_cylinder_buckling")
+    p = _entry(data)
+    del p["line_force_density"]
+    p.update(traction=["1 MPa", "0 Pa", "0 Pa"], held={"left": ["clamped"]}, mode_count=1,
+             prestress_held={"left": ["clamped"], "right": ["clamped"]})
+    return data
+
+
+def _warnings(document):
+    return [(d.code, d.path, d.acknowledged) for d in document.diagnostics if d.severity == "warning"
+            and d.code.startswith(("W-PRESTRESS", "W-LOAD"))]
+
+
+def test_w_a_hold_of_the_static_solution_that_is_released_is_said():
+    """Post hoc (an independent review): the reaction there must stay on as a load, or the factor means nothing."""
+    path = f"{TUBE}.prestress_held"
+    document = Document.from_dict(released())
+    document.validate()
+    assert _warnings(document) == [("W-PRESTRESS-SUPPORT-RELEASED", path, None)]
+    said = next(d.message for d in document.diagnostics if d.code == "W-PRESTRESS-SUPPORT-RELEASED")
+    assert "right: ux, uy, uz, rx, ry, rz" in said and "constant load" in said and "left" not in said
+    data = released()
+    _entry(data)["accept"] = {"W-PRESTRESS-SUPPORT-RELEASED": "the pull stays on"}
+    assert _warnings(Document.from_dict(data)) == [("W-PRESTRESS-SUPPORT-RELEASED", path, "the pull stays on")]
+    # fewer or the same holds say nothing
+    assert _warnings(Document.from_dict(_load("shell_cylinder_buckling"))) == []
+    assert _warnings(Document.from_dict(eighth("buckling", 4))) == []
+
+
+def test_w_an_edge_force_on_a_held_component_is_said():
+    """Post hoc (an independent review): such a force goes into the support."""
+    data = _load("shell_cylinder_buckling")
+    data["mesh"]["subdivision_count"] = [4, 12]
+    p = _entry(data)
+    p["line_force_density"]["left"] = ["5 kN/m", "0 N/m", "0 N/m"]
+    document = Document.from_dict(data)
+    assert _warnings(document) == [("W-LOAD-ON-SUPPORT", f"{TUBE}.line_force_density", None)]
+    assert "(left: ux)" in str([d.message for d in document.diagnostics])
+    del p["line_force_density"]["right"]
+    err = _refusal(data)
+    assert (err.code, err.path) == ("E-DOMAIN", TUBE) and "zero" in str(err) and "give prestress_held" in str(err)
+
+
 @pytest.mark.parametrize("unit,size", [("nm", 1), ("m", 1000)])
 def test_u_plates_and_tubes_of_any_size(unit, size):
     length = size * {"nm": 1e-9, "m": 1.0}[unit]
