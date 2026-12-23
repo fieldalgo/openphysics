@@ -91,3 +91,17 @@ test('a view that comes up closes the other pages, whichever way it was opened',
   assert.ok(shows.length>=2,name);for(const next of shows)assert.equal(next,'ctx.onShow?.();'+next.slice(15),name);
  }
 });
+
+test('leaving a page loses and changes nothing unseen',()=>{
+ // done in a browser by tools/studio_browser/leave_page_browser.mjs
+ const fs=require('node:fs'),path=require('node:path'),dir=path.join(__dirname,'../../packages/simcase/src/simcase/studio/static');
+ const app=fs.readFileSync(path.join(dir,'workspace-app.mjs'),'utf8'),body=name=>app.slice(app.indexOf(`function ${name}(`)).split(/\n}\n/)[0];
+ const own=Object.fromEntries([.../const OWN_PAGES=\{([^}]+)\}/.exec(app)[1].matchAll(/'?([\w-]+)'?:(\w+)/g)].map(m=>[m[1],m[2]]));
+ assert.deepEqual(Object.keys(own).sort(),['physics2d','plates-shells','tracing','transient-magnetics']);
+ for(const view of Object.values(own))assert.ok(app.includes(`notice:(text,kind)=>{if(${view}.active())notice(text,kind);}`),view);   // a run of a page that was left
+ assert.match(body('openTemplateCard'),/if\(view\.document\(\)\)\{view\.show\(\);topOfPage\(\);\}else view\.openExample\(0\)/);          // the document it holds, not the example
+ for(const name of ['chooseTemplate','requestLoad','guardLeave'])assert.match(body(name),/heldBy3d\(\)\)return;/,name);
+ assert.ok(body('chooseTemplate').indexOf('heldBy3d()')<body('chooseTemplate').indexOf('.leave()'));
+ assert.match(body('library3d'),/m3View\.inProject\(\)&&!held/);assert.match(body('updateHistory'),/disabled=ownPage\(\)\|\|/);
+ for(const key of ['undo','redo'])assert.ok(app.includes(`$('${key}-edit').onclick=()=>{if(ownPage())return;`),key);
+});
