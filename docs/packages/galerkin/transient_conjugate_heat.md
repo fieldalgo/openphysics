@@ -38,6 +38,8 @@ these differences:
 | `time_step` | `None`, or the longest step in s. Fixed steps split each output interval into equal steps no longer than it; adaptive steps never grow past it. Give it shorter than the shortest load pulse: near equilibrium the error estimate is 0 and the adaptive steps grow fivefold per step, past a pulse that falls between two stages. |
 | `time_stepping` | `"adaptive"` (the default; TR-BDF2 only): error-controlled steps that land on every output time, with `relative_tolerance` (default `1e-6`) and `temperature_tolerance` (default `1e-6` K). `"fixed"`: one step per output interval. Backward Euler needs `"fixed"`. |
 
+A callable is read by its positional signature, which must be unambiguous: the frozen form (`f(x, y)` for a velocity, `f(points)` for a source), or the frozen form and one positional time, `f(x, y, t)`, `f(points, t)`, `f(t)` for a load. The time may be required under any name, and defaulted parameters after it are constants (`lambda t, p=p: ...`); or it may be defaulted when it is named `t` or `time` and is the one parameter after the required ones (`Q(p, t=0.0)` receives the time). Any other signature is refused with `ValueError`: `*args`, a required keyword-only parameter, and, when the time is not required, `**kwargs`, a keyword-only parameter (`Q(p, *, t=0.0)`), a defaulted parameter not named `t` or `time` (`Q(p, t_s=0.0)`) or other defaulted parameters (`Q(p, q=1e5, t=0.0)`, `u(x, y, U=1e-3, t=0.0)`). Bind such constants in a closure, or put them after a required time. A callable whose signature cannot be inspected (some builtins) is taken in its frozen form, and a load as `f(t)`.
+
 ## Results
 
 `TransientConjugateHeatResult` (arrays are read-only):

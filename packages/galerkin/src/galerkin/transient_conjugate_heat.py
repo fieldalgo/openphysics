@@ -158,26 +158,42 @@ class TransientConjugateHeatResult(ResultSurface):
             "advective_heat_rate_per_depth", "balance_closure_per_depth")}})
 
 
-def _arity(f):
-    """The number of positional parameters a callback takes, or None for a value: the required ones, and one more
-    when the next positional parameter is named t or time (a defaulted time still receives the time)."""
-    if not callable(f):
-        return None
+def _takes_time(f, frozen, label, forms):
+    """Whether the callback ``f`` takes the time, given ``frozen`` positional arguments in its frozen form.
+
+    Only a signature that fixes the place of the time is taken: exactly ``frozen`` required positional parameters
+    (the frozen form), with nothing more; or those and one more required positional parameter, the time (defaulted
+    parameters after a required time are constants, as in ``lambda t, p=p: ...``); or ``frozen`` required ones and a
+    single defaulted positional named t or time right after them. Anything else (a *args, a required keyword-only
+    parameter, or, when the time is not required, a keyword-only, **kwargs or defaulted parameter other than that t
+    or time) is refused with ValueError naming ``forms``. A callable without an inspectable signature (some builtins)
+    is taken in its frozen form, or as f(t) for a load that is a callable of t alone."""
     try:
-        params = inspect.signature(f).parameters.values()
+        params = list(inspect.signature(f).parameters.values())
     except (TypeError, ValueError):
-        return 1
+        return frozen == 0
     positional = [p for p in params if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
     required = sum(1 for p in positional if p.default is p.empty)
-    if len(positional) > required and positional[required].name in ("t", "time"):
-        return required + 1
-    return required
+    open_ended = any(p.kind is p.VAR_POSITIONAL or (p.kind is p.KEYWORD_ONLY and p.default is p.empty)
+                     for p in params)
+    if not open_ended:
+        if required == frozen + 1:
+            return True
+        rest = params[required:]
+        if required == frozen and not rest:
+            return False
+        if required == frozen and len(rest) == 1 and rest[0].kind is not rest[0].KEYWORD_ONLY and \
+                rest[0].name in ("t", "time"):
+            return True
+    raise ValueError(f"{label} must be {forms}, with the time t in s positional (required, or a default named t or "
+                     f"time right after the other parameters); a signature {inspect.signature(f)} leaves the number "
+                     "of arguments or the place of the time open")
 
 
 def _of_time(value, label):
     """A scalar or a callable of t, as a function of t returning a finite float."""
     if callable(value):
-        if _arity(value) != 1:
+        if not _takes_time(value, 0, label, "f(t)"):
             raise ValueError(f"{label}: a callable takes the time t (s) alone")
 
         def at(t):
@@ -257,9 +273,8 @@ class _System:
         self._prescribed = self._read_prescribed(prescribed)
         _refuse_overlapping_loads(self.tag_edges, prescribed, flux, convection)
         self._source = heat_source
-        self.source_of_time = callable(heat_source) and _arity(heat_source) == 2
-        if callable(heat_source) and not self.source_of_time and _arity(heat_source) != 1:
-            raise ValueError("heat_source_density: a callback takes the (Q, 2) positions, or (positions, t)")
+        self.source_of_time = callable(heat_source) and _takes_time(heat_source, 1, "heat_source_density",
+                                                                    "f(points) or f(points, t)")
         # a source or a flux that heats lets the solution leave the data's range, so the excursion only reports then;
         # an explicit zero does not count
         self.source_free = heat_source is None or (not callable(heat_source) and not np.any(
@@ -403,7 +418,8 @@ class _System:
             return "flow", (times, snapshots, {})
         if type(value).__name__ == "TransientNavierStokes3DResult":
             raise ValueError(f"{name}: a TransientNavierStokes3DResult is a 3D flow; this engine is 2D")
-        if callable(value) and not isinstance(value, (StokesResult, NavierStokesResult)) and _arity(value) == 3:
+        if callable(value) and not isinstance(value, (StokesResult, NavierStokesResult)) and _takes_time(
+                value, 2, name, "f(x, y) or f(x, y, t)"):
             return "callable", value
         return "frozen", _velocity(self.mesh, value, self.p, self.t, self.space)
 
@@ -641,6 +657,8 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
         (positions, t); None is 0.
     inward_heat_flux: {tag: q W/m^2 entering, or a callable of t}; convection: {tag: (h, ambient)}, each a scalar
         or a callable of t. Untagged exterior edges are insulated (an outflow at an outlet).
+    A callable is taken in its frozen form or with one positional time (required, or a default named t or time
+        right after the other parameters); any signature that leaves the time's place open is refused.
     element_order: 1 or 2; stabilization: "supg" (the default) or "none".
     time_integration: "tr-bdf2" (the default) or "backward_euler" (fixed steps only).
     time_stepping: "adaptive" (the default; TR-BDF2 only: error-controlled steps that land on every output time, with
