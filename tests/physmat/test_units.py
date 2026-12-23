@@ -935,9 +935,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-P2-THIN-PLATE of the 3D structure kinds (ten-node tetrahedra too long for a thin plate): 101 until then.
     # W-MESH-ASPECT of the hexahedral grids of simcase (two faces that nearly coincide): 102 until then.
     # W-CELL-MEAN-STRESS of those grids (few cells across a body that bends): 103 until then.
-    assert len(codes) == 104
+    # W-PRESSURE-UNCERTAIN of the flow documents (rounding leaves the pressure or a force uncertain): 104 until then.
+    assert len(codes) == 105
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 44
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 45
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1522,7 +1523,7 @@ BUCKLING_OUTPUT_ONLY = {"critical_force": "N", "critical_force_per_length": "N/m
 STOKES_MENUS = {"dynamic_viscosity": ("Pa s",), "pressure_gradient": ("Pa/m",), "wall_velocity": ("mm/s", "m/s"),
                 "angular_velocity": ("deg/s", "rpm", "rad/s"), "characteristic_velocity": ("mm/s", "m/s")}
 STOKES_OUTPUT_ONLY = {"pressure": "Pa", "volumetric_flow_rate": "m^3/s", "volumetric_flow_rate_per_depth": "m^2/s",
-                      "wall_shear_stress": "Pa", "moment_per_depth": "N"}
+                      "wall_shear_stress": "Pa", "moment_per_depth": "N", "pressure_error_estimate": "Pa"}
 # The registry addition of galerkin.stokes: the viscous dissipation (output) and the prescribed_ role of velocity.
 GALERKIN_STOKES_OUTPUT_ONLY = {"viscous_dissipation_per_depth": "W/m"}
 # The registry addition of galerkin.acoustics3d: the complex acoustic pressure (input with the role prescribed,
@@ -2361,7 +2362,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("result",), name
     # initial_stress of galerkin.electrostatic_actuation3d: 671 and 923 until then.
     assert units.quantity("initial_stress").places == ("api",) and units.quantity("initial_stress").rank == ("tensor",)
-    assert len(units._ENTRIES) == 672 and len(names) == 939
+    # galerkin's flow solves add pressure_error_estimate (a result, with the maximum_ statistic): 672 and 939 until then.
+    assert units.quantity("maximum_pressure_error_estimate").places == ("result",)
+    assert len(units._ENTRIES) == 673 and len(names) == 941
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
