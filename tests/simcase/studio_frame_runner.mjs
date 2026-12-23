@@ -14,6 +14,8 @@
 //   refusal {doc, path}                     -> the field and the tree group a refusal path names (F6)
 //   session {doc, records, source}          -> the records as a saved session gives them back (F3, downloads)
 //   info    {check, language}               -> the information lines of a check (I-NODE-ON-MEMBER, one-part members)
+//   glyphs  {check, doc, language}          -> releases, springs, line-load glyphs, point arrows, the arrow legend and
+//                                             the text rows, as the page draws them before a run (G4)
 import {readFileSync} from 'node:fs';
 
 const [root]=process.argv.slice(2);  // the installed package's studio/static folder, as a file URL ending in /
@@ -57,6 +59,10 @@ if(request.action==='edit'){
  if(d.modes){out.modes=[];for(let j=0;j<d.modes.count;j++)out.modes.push(list(M.modeGeometry(d,j,1.0)));}
  out.arrows=M.loadArrows(d,s).map(a=>({at:a.at,value:a.value,what:a.what,source:a.source,length:a.length,scale:a.scale}));
  answer=out;
+}else if(request.action==='glyphs'){
+ const d={model:M.decodeModel(request.check.model),loads:request.check.loads},s=M.scalesOf(d);
+ answer={scales:s,h:M.glyphSize(d),releases:M.releaseGlyphs(d,request.doc),springs:M.springGlyphs(d,request.doc),
+  lines:M.lineLoadGlyphs(d,s),arrows:M.loadArrows(d,s),legend:M.arrowLegend(s),rows:M.drawnRows(d,request.doc)};
 }else if(request.action==='refusal'){
  const shown=M.shownPaths(request.doc);
  answer={field:M.fieldForRefusal(request.path,shown),group:M.groupOfPath(request.doc,M.parsePath(request.path??'')),shown};

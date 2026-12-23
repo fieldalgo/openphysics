@@ -12,7 +12,7 @@ import {STATIC,MODES,BUCKLING,BLOCK,EXAMPLES_URL,DIAGRAMS,words,setLanguage,show
  pathText,parsePath,fieldOf,quantityOf,getAt,edit as editDoc,quantityTexts,unitRequest,applyConverted,fieldForRefusal,
  decode,decodeModel,extentOf,diagramGeometry,deformedGeometry,modeGeometry,loadArrows,jumpMarkers,informationLines,
  shownValues,nodeRows,endRows,stressRows,modeRows,probe as probeAt,scaleWords,scalesOf,savedText,outOfDate,documentText,
- roundScale,autoScale,axisOf,GROUPS,fieldPaths,anchorPaths,shownPaths,groupOfPath,unitGroups} from './workspace-frame.mjs';
+ roundScale,autoScale,axisOf,releaseGlyphs,springGlyphs,lineLoadGlyphs,arrowLegend,drawnRows,GROUPS,fieldPaths,anchorPaths,shownPaths,groupOfPath,unitGroups} from './workspace-frame.mjs';
 import {writeFrameSession,readFrameSession,sessionFileName} from './workspace-frame-session.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -275,11 +275,20 @@ export function createFrameView(ctx){
    `<button type="button" data-frame-save${doc?'':' disabled'}>${esc(words('save_session'))}</button>`+
    (est?`<span class="note" data-frame-estimate>${esc(est)}</span>`:'')+`</div>`;
  }
- function scaleLabels(scales){
-  const out=[];if(scales.force)out.push(`<span data-frame-scale="force">${esc(scaleWords('diagram',scales.force,'N'))}</span>`);
-  if(scales.moment)out.push(`<span data-frame-scale="moment">${esc(scaleWords('diagram',scales.moment,'N m'))}</span>`);
-  if(scales.line)out.push(`<span data-frame-scale="line">${esc(scaleWords('diagram',scales.line,'N/m'))}</span>`);
+ const packed=list=>{let n=0;for(const g of list)n+=g.segments.length;const out=new Float32Array(n);let o=0;for(const g of list){out.set(g.segments,o);o+=g.segments.length;}return out;};
+ const GLYPH_COLOURS=Object.freeze({release:0x0f766e,spring:0x9a6700,envelope:0xd1242f});
+ const swatch=c=>`<span aria-hidden="true" style="color:#${c.toString(16).padStart(6,'0')}">■</span>`;
+ function scaleLabels(scales,dec,shownDoc){
+  const out=arrowLegend(scales).map(l=>`<span data-frame-scale="${l.kind}">${esc(l.text)}</span>`);
+  if(dec&&shownDoc){if(releaseGlyphs(dec,shownDoc).length)out.push(`<span data-frame-legend="release">${swatch(GLYPH_COLOURS.release)} ${esc(words('legend_release'))}</span>`);
+   if(springGlyphs(dec,shownDoc).length)out.push(`<span data-frame-legend="spring">${swatch(GLYPH_COLOURS.spring)} ${esc(words('legend_spring'))}</span>`);
+   if(dec.loads&&(dec.loads.segments.length||dec.loads.lines.length))out.push(`<span data-frame-legend="envelope">${swatch(GLYPH_COLOURS.envelope)} ${esc(words('legend_envelope'))}</span>`);}
   return out.length?`<p class="note" data-frame-arrow-scales>${out.join(' · ')}</p>`:'';
+ }
+ /** the drawn releases, springs and member loads as text rows (keyboard and screen reader get the same facts) */
+ function glyphRows(dec,shownDoc){
+  const rows=shownDoc?drawnRows(dec,shownDoc):[];if(!rows.length)return '';
+  return `<h3>${esc(words('drawn_items'))}</h3><table class="mag-values" data-frame-drawn-rows>${rows.map(r=>`<tr data-frame-drawn="${r.what}"><th scope="row">${esc(r.name)}</th><td>${r.texts.map(esc).join('; ')}</td></tr>`).join('')}</table>`;
  }
  const ROWS=200;
  function tables(record,dec){
@@ -319,7 +328,14 @@ export function createFrameView(ctx){
    if(s.shape==='circle'||s.shape==='tube'){const r=s.radius??s.tube_outer_radius;for(let t=0;t<24;t++){const u=2*Math.PI*t/24,w=2*Math.PI*(t+1)/24;pts.push(...at(r*Math.cos(u),r*Math.sin(u)),...at(r*Math.cos(w),r*Math.sin(w)));}}
    else{const hw=(s.width??s.flange_width??Math.sqrt(s.cross_section_area??0))/2,hh=(s.height??Math.sqrt(s.cross_section_area??0))/2,c4=[[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh]];for(let t=0;t<4;t++)pts.push(...at(...c4[t]),...at(...c4[(t+1)%4]));}
    v.lines(pts,0x7a2e1f);}
-  const arrows=loadArrows(dec,scales);for(const [what,colour] of [['force',0xd1242f],['line',0xd1242f],['moment',0x8250df],['gravity',0x57606a]])v.arrows(arrows.filter(a=>a.what===what),colour);
+  const arrows=loadArrows(dec,scales);for(const [what,colour] of [['force',0xd1242f],['moment',0x8250df],['gravity',0x57606a]])v.arrows(arrows.filter(a=>a.what===what),colour);
+  const shownDoc=record?record.document:doc,lineGlyphs=lineLoadGlyphs(dec,scales);
+  if(lineGlyphs.length){v.arrows(lineGlyphs.flatMap(g=>g.arrows),GLYPH_COLOURS.envelope);const env=[],baseLine=[];
+   for(const g of lineGlyphs){for(let j=0;j+1<g.envelope.length;j++)env.push(...g.envelope[j],...g.envelope[j+1]);baseLine.push(...g.base[0],...g.base[1]);}
+   v.lines(env,GLYPH_COLOURS.envelope,0.8);v.lines(baseLine,GLYPH_COLOURS.envelope);}
+  if(shownDoc){const rel=releaseGlyphs(dec,shownDoc),spr=springGlyphs(dec,shownDoc);
+   if(rel.length)v.lines(packed(rel),GLYPH_COLOURS.release);
+   if(spr.length)v.lines(packed(spr),GLYPH_COLOURS.spring);}
   if(!record)return scales;
   if(dec.stations&&show!=='model'){
    const S=dec.stations.count,n=dec.model.memberOf.length;
@@ -353,10 +369,11 @@ export function createFrameView(ctx){
     `<label>${esc(words('scale'))} <input data-frame-scale-input value="${esc(scale??current??'')}" size="9" aria-label="${esc(words('scale'))}"></label>`+
     `<label><input type="checkbox" data-frame-axes${showAxes?' checked':''}> ${esc(words('axes'))}</label><label><input type="checkbox" data-frame-sections${showSections?' checked':''}> ${esc(words('sections_drawn'))}</label></div>`;
    if(record&&outOfDate(record,doc))html+=`<p class="m3-refused" data-frame-out-of-date>${esc(words('out_of_date'))}</p>`;
-   html+=`<div class="frame-stage"><canvas class="frame-canvas" data-frame-canvas tabindex="0" aria-label="${esc(words('app'))}"></canvas></div><p class="note" data-frame-scale-label></p>`+scaleLabels(sc)+
+   html+=`<div class="frame-stage"><canvas class="frame-canvas" data-frame-canvas tabindex="0" aria-label="${esc(words('app'))}"></canvas></div><p class="note" data-frame-scale-label></p>`+scaleLabels(sc,dec,record?record.document:doc)+
     `<p class="note" data-frame-probe aria-live="polite">${esc(probeText||words('probe'))}</p>`;
    if(record&&dec.stations&&show!=='model')html+=`<p class="note">${esc(words('polyline'))} ${esc(words('after_load'))}</p>`+
     (DIAGRAMS.some(d=>d.id===show)?`<ul class="note" data-frame-jumps>${jumpMarkers(dec).map(m=>`<li>${esc(dec.model.memberNames[m.member])} @ ${esc(shown(m.distance))} m: ${esc(m.text)}</li>`).join('')}</ul>`:'');
+   html+=glyphRows(dec,record?record.document:doc);
    if(record)html+=(dec.modes?modeList(dec):'')+tables(record,dec);
   }
   host.innerHTML=html;
