@@ -99,6 +99,8 @@ interface; the six of each interface count towards the limits of 50 and 200.
 | `W-MODEL-ERROR` | the estimated error of a pair of input and output is above 1 % of their largest responses. The estimate is an order of magnitude. In a very slender body, or a stiff one on a soft support, the full solve that the model is compared with can be the wrong one: for a strip of 4 m × 40 mm × 1 mm the estimate was 32 % and the error 0.7 % ([table](../galerkin/structural_state_space3d.md#very-slender-bodies)) |
 | `W-NO-EFFECT` | supports hold every node that an input acts on, or the point of an output, in its direction. That entry then does nothing and its estimated error is 0 |
 
+**Without damping** the estimated error is not checked at the resonances; the summary says `resonances_checked: false` and the run gives the information `I-RESONANCES-UNCHECKED`.
+
 `python -m simcase run --strict` ends with an error when one of them is not acknowledged.
 
 ## Names of both types
@@ -137,7 +139,7 @@ the name of the document. Without `-o` the file is `state_space.<format>` in the
 - More than 50,000 nodes for heat, or 50,000 displacement components (three times all nodes, with those on the edges) for parts (`E-MESH-COUNT`). Compact bodies cost most, on one core:
   a cube with 46,656 nodes took 6 minutes and 1.7 GB, and a quadratic one with 46,875 components 6 minutes and 3.2 GB.
 
-One refusal needs part of the work: a `frequency_limit` that 200 modes do not serve is found after those modes were computed. The message says how far they reach.
+Two refusals need part of the work. A model whose estimated error is above 10 is refused after the reduction, because rounding has taken over ([when](../galerkin/structural_state_space3d.md#very-slender-bodies)). And a `frequency_limit` that 200 modes do not serve is found after those modes were computed. The message says how far they reach.
 
 ## Validation
 

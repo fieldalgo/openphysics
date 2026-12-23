@@ -95,6 +95,8 @@ model.frequency_response(frequency=[100, 400])[model.output_names.index("tip.dis
 | `W-MODEL-ERROR` | 입력과 출력의 한 쌍에서 오차 추정이 가장 큰 응답의 1 %를 넘음. 추정은 크기의 정도만 알려 줍니다. 아주 가늘고 긴 물체나 무른 지지 위의 단단한 물체에서는 비교 기준인 전체 해석이 틀린 것일 수 있습니다. 4 m × 40 mm × 1 mm의 띠에서는 추정이 32 %, 실제 오차가 0.7 %였습니다([표](../galerkin/structural_state_space3d.md#아주-가늘고-긴-물체)) |
 | `W-NO-EFFECT` | 입력이 작용하는 모든 절점이나 출력의 점을 지지가 그 방향으로 잡고 있음. 그 항목은 아무 일도 하지 않으며 오차 추정은 0입니다 |
 
+**감쇠가 없으면** 오차 추정을 공진에서 확인하지 않습니다. 요약에 `resonances_checked: false`가 적히고 실행이 정보 `I-RESONANCES-UNCHECKED`를 냅니다.
+
 인정하지 않은 경고가 있으면 `python -m simcase run --strict`는 오류로 끝납니다.
 
 ## 두 유형의 이름
@@ -128,7 +130,7 @@ python -m simcase state-space chip --format fmu --name chip_on_plate -o chip.fmu
 - 열에서는 절점 50,000개, 부품에서는 변위 성분(변의 절점을 포함한 모든 절점의 3배) 50,000개를 넘는 메시(`E-MESH-COUNT`). 속이 찬 물체가 비용이 가장 큽니다.
   코어 하나에서 절점 46,656개의 정육면체는 6분과 1.7 GB, 변위 성분 46,875개의 2차 정육면체는 6분과 3.2 GB가 들었습니다.
 
-한 가지 거부는 계산을 조금 한 뒤에 나옵니다. 모드 200개로도 `frequency_limit`에 이르지 못한다는 것은 그 모드들을 계산한 뒤에 알 수 있습니다. 메시지가 어디까지 이르는지 알려 줍니다.
+두 가지 거부는 계산을 한 뒤에 나옵니다. 추정 오차가 10을 넘는 모델은 반올림이 지배하므로 축소한 뒤 거부합니다([언제인지](../galerkin/structural_state_space3d.md#아주-가늘고-긴-물체)). 또 모드 200개로도 `frequency_limit`에 이르지 못한다는 것은 그 모드들을 계산한 뒤에 알 수 있습니다. 메시지가 어디까지 이르는지 알려 줍니다.
 
 ## 검증
 
