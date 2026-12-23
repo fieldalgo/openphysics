@@ -12,7 +12,7 @@ import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
 import {cadText,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
-import {ELEMENT_MEANS,recordOrderText,recordSolverText} from './workspace-cad-element-order.mjs';
+import {ELEMENT_MEANS,recordMemoryStopText,recordOrderText,recordSolverText} from './workspace-cad-element-order.mjs';
 import {bodyFieldSurface,bodyChoice,shownBodies,partialScaleText,NO_BODY_TEXT,HIDDEN_BODIES} from './workspace-cad-body-surface.mjs';
 
 export const STRUCTURAL_RECORD='cad-structural-v2';
@@ -217,6 +217,9 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  // version 16 section 15.5: a run at second order says so
  const order=recordOrderText(record);
  if(order){const p=el('p',{className:'cad-structure-order'});cadText(p,order);box.append(p);}
+ // section 15.5: a run whose first solve was stopped at the memory limit says why it was solved again
+ const stop=recordMemoryStopText(record);
+ if(stop){const p=el('p',{className:'cad-structure-memory-stop'});cadText(p,stop);box.append(p);}
  const solver=recordSolverText(record);
  if(solver){const p=el('p',{className:'cad-structure-solver'});cadText(p,solver);box.append(p);}
  const load=loadTimeText(record);
