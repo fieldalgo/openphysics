@@ -151,6 +151,11 @@ for bit (`tests/simcase/test_species_transport2d_exports.py`: steady with and wi
 the summary, diagnostics included, differs only in its wall times. A boundary name without mesh edges is refused by
 both, as by `run`, and another kind is refused at its type.
 
+`simcase.solve_species_transport2d(doc, meshed, progress=...)` passes `progress` to galerkin's solve
+([API](../galerkin/species_transport.md#api)): in a study in time, `progress(t, accepted, rejected)` is called after
+each accepted step with the time reached (s) and the step counts so far; a steady study never calls it. It only
+reads: the arrays and the summary (but for the wall times) are the same with or without it. `run` takes no callback.
+
 ## Results
 
 `species.transport2d-result-v1`, field layout `species-transport2d-p1-v1` (with a `flow` block

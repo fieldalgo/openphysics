@@ -94,3 +94,29 @@ def test_another_kind_is_refused_at_its_type():
     with pytest.raises(DocumentError) as caught:
         simcase.solve_species_transport2d(doc, simcase.flow2d_mesh(doc))
     assert (caught.value.path, caught.value.code) == ("physics.flow.type", "E-CONTRACT")
+
+
+def test_progress_reads_only_at_document_level():
+    """``solve_species_transport2d(..., progress=...)``: the same arrays and summary as without it; the time reported
+    after each accepted step increases to the end time, one call per accepted step; a steady study never calls it."""
+    data = example("species_tubular_reactor")           # the tube in time from empty, coarse: about 40 steps
+    data["physics"]["reactor"].update(initial_concentration={n: "0 mol/m^3" for n in "ABC"}, relative_tolerance=1e-3,
+                                      concentration_tolerance="1e-6 mol/m^3")
+    data["mesh"]["element_size"] = "2.5 mm"
+    data["study"] = {"type": "transient", "time": {"unit": "s", "values": [0, 10, 20]}}
+    calls = []
+    without = simcase.solve_species_transport2d(copy.deepcopy(data), simcase.species_transport2d_mesh(copy.deepcopy(data)))
+    seen = simcase.solve_species_transport2d(copy.deepcopy(data), simcase.species_transport2d_mesh(copy.deepcopy(data)),
+                                             progress=lambda t, a, r: calls.append((t, a, r)))
+    assert {k: sha(v) for k, v in without.arrays().items()} == {k: sha(v) for k, v in seen.arrays().items()}
+    summary_a, summary_b = without.summary(), seen.summary()
+    summary_a.pop("timing"), summary_b.pop("timing")
+    assert plain(summary_a) == plain(summary_b)
+    times = [t for t, _a, _r in calls]
+    assert all(b > a for a, b in zip(times, times[1:])) and times[-1] == pytest.approx(20.0, rel=1e-14)
+    assert [a for _t, a, _r in calls] == list(range(1, seen.solved.accepted_steps + 1))
+    assert calls[-1][2] <= seen.solved.rejected_steps
+    steady = example("species_tubular_reactor")
+    simcase.solve_species_transport2d(steady, simcase.species_transport2d_mesh(steady),
+                                      progress=lambda *a: pytest.fail("a steady study reported progress"))
+
