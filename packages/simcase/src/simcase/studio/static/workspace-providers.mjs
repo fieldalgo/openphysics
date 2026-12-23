@@ -4,6 +4,8 @@
 // The installed physics providers (GET /api/providers), shown as text. A provider's
 // strings are data: every one is escaped, and nothing a provider supplies is run or
 // inserted as markup (docs/packages/simcase/providers.md).
+import {WORKER_INFO_ROUTE,readWorkerInfo,workerInfoLine,workerMismatch} from './workspace-cad-worker-info.mjs';
+
 const STATUSES=['available','unavailable'];
 const UNREADABLE='Studio sent a provider list this page cannot read. Update Studio and retry.';
 // Longer strings (an error can quote a long import message) are cut for display, never refused.
@@ -34,14 +36,27 @@ export function providersHtml(list){
  const rows=list.map(p=>`<tr class="provider-${p.status}">${cell(p.name,'unnamed')}${cell(p.version)}${cell(p.distribution)}<td>${p.status==='available'?'Available':'Unavailable'}</td>${cell(p.kinds.length?p.kinds.map(k=>k===''?'(unnamed)':k).join(', '):null,'none')}</tr>`+(p.error===null?'':`<tr class="provider-error"><td colspan="5">${shown(p.error)}</td></tr>`)).join('');
  return `<table class="providers"><thead><tr><th scope="col">Provider</th><th scope="col">Version</th><th scope="col">Distribution</th><th scope="col">Status</th><th scope="col">Physics kinds</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
-// Lists the providers into `target` each time `details` opens (one request at a time).
+// The CAD worker lines under the providers (GET /api/model3d/cad/worker): where the worker Studio runs comes from,
+// what a reply must carry and the versions, then a warning when the worker wheel is another release than simcase.
+// Each element holds its English and, in data-cad-ko, its Korean; a reply this page cannot read adds nothing.
+export function workerInfoElements(info){
+ if(!info)return [];
+ const line=(t,id,cls)=>{const p=document.createElement('p');p.id=id;if(cls)p.className=cls;p.textContent=t.en;p.setAttribute('data-cad-ko',t.ko);return p;};
+ const out=[line(workerInfoLine(info),'cad-worker-info',null)],warn=workerMismatch(info);
+ if(warn)out.push(line(warn,'cad-worker-mismatch','validation-warning'));
+ return out;
+}
+// Lists the providers into `target` each time `details` opens (one request at a time), then the CAD worker lines.
 // A failure is shown as text; `request` is solverApi, whose error carries the reply's detail.
 export function installProviderList(details,target,request){
  let pending=null;
  const load=async()=>{
   target.textContent='Listing installed physics…';
   try{target.innerHTML=providersHtml(readProviders(await request('/api/providers')));}
-  catch(error){target.textContent='Installed physics could not be listed: '+(error?.message||'the request failed.');}
+  catch(error){target.textContent='Installed physics could not be listed: '+(error?.message||'the request failed.');return;}
+  let info=null;
+  try{info=readWorkerInfo(await request(WORKER_INFO_ROUTE));}catch{info=null;}
+  target.append(...workerInfoElements(info));
  };
  details.addEventListener('toggle',()=>{if(details.open&&!pending)pending=load().finally(()=>{pending=null;});});
  return ()=>pending;
