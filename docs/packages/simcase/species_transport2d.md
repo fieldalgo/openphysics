@@ -173,6 +173,18 @@ warning at `physics.<name>.species.<species>`, with the lowest value and that sp
 `summary.json`, and `simcase run --strict` then exits 3 (the results are written). Acknowledge it with
 `"accept": {"W-NEGATIVE-CONCENTRATION": "<reason>"}` in the physics block.
 
+**Prescribed concentrations that meet at a corner.** A node of two boundaries with different
+`prescribed_concentration` values takes that of the boundary through which the more fluid enters beside it, whatever
+is written first, so an inlet beside a wall carries the concentration it prescribes
+([the rule](../galerkin/species_transport.md#formulation)). Without inflow there, the boundary written last sets the
+value. The summary has `corner_nodes_taken_from`, `{species: {boundary: {the boundary whose value it holds: nodes}}}`,
+and `prescribed_inflow`, the requested and the actual advective inflow (mol/(m s)) of each inlet with a prescribed
+concentration.
+
+**`W-PRESCRIBED-INFLOW`.** Two inlets that meet with different concentrations cannot both be kept. The one with the
+smaller inflow gets this warning when its actual inflow is off by more than 1 % of the largest one prescribed for the
+species. The difference falls in proportion to the element size.
+
 ## Validation
 
 The criteria were registered before the code ([engine validation](../galerkin/species_transport.md#validation) for
@@ -196,6 +208,15 @@ The `flow` block was added by amendment 1 (registered before its first run):
 | Diagnostics | `I-DEFAULT-BOUNDARY` of the flow; a Navier–Stokes iteration that does not converge; an inlet without an inlet value | at `physics.<name>.flow…`; `E-DOMAIN` at `physics.<name>.flow`; `W-INFLOW-NO-INLET` in validate and run | met |
 | Fields | velocity, pressure and edges saved | equal to the flow result | met |
 | Example | The shipped channel | closure ≤ 1e-10 of the largest balance term | 1.95e-10 (A, B), 2.46e-10 (C): **registered, not met**. The closure is the Newton stopping residual (scaled 3.0e-11), not a defect of the balance |
+
+Prescribed concentrations that meet at a corner (criteria registered before the code, 2026-12-23; tests
+`tests/simcase/test_species_transport2d_corners.py` and `tests/galerkin/test_species_transport_corners.py`):
+
+| Case | Gate | Measured |
+|---|---|---|
+| A 2 mm channel, inlet 1 and walls 0 mol/m^3, the boundaries in three orders: constant velocity and `flow` block at 0.5, 0.25 and 0.125 mm; transient at 0.5 mm | the inlet's advective inflow within 1e-10 of c u H; the same concentrations bit for bit in every order | to rounding; equal: met. Before the change an inlet written first lost 20.8 % (0.5 mm) to 5.2 % (0.125 mm) with the `flow` block |
+| The walls written first, and the shipped examples | concentrations bitwise as before the change; the sum of the diffusive inflows within 1e-12 | equal; 3e-17: met |
+| Two inlets at a corner | the loss within 1e-10 of \|Δc\| u h/2, in either order; a warning above 1 % | met |
 
 ## Limits
 
