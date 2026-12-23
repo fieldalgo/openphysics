@@ -19,7 +19,7 @@
 //     values name the momentum change and, beside it, the prescribed velocity that also acts;
 //  L  its colour bar for the contact force is titled so and in N, never a temperature in K;
 //  X  the inverting impact: the run stops with E-SOLVE-STOPPED, nothing is kept, the banner gives the time reached
-//     and the element;
+//     and the element; E  after an edit, that stop is said to be of an earlier version, not shown as current;
 //  every page without a console error or a CSP violation, and with no horizontal scroll at 390.
 // With --bound, at 1440 × 900 only: the bar at 6.25 mm over 0.11 ms in 151 outputs (189,883,200 element-steps under the
 // engine's contact step cap, just under Studio's 2e8; the kind refuses 301 outputs there; the record at its 16 MiB cap): the run's time on this machine, the kept instants' words, and the
@@ -211,6 +211,12 @@ try {
       record(`X ${tag}: E-SOLVE-STOPPED keeps nothing; the banner gives the time and the element`,
         /the run stopped at t = /.test(banner) && /inverted/.test(banner) && /Nothing is kept/.test(banner) && runs.length === 0, {banner, runs: runs.length});
       await page.screenshot({path: join(out, `stopped-${tag}.png`)});
+      // E (B5): after an edit the stop is no longer this model's: it is said to be of an earlier version
+      await page.fill('[data-m3-ex-times] input[name="steps"]', '20'); await page.click('[data-m3-ex-times] button[type="submit"]');
+      await page.waitForFunction(() => /^21 output times/.test(document.getElementById('m3-ex-times')?.textContent || ''), null, {timeout: 30000});
+      const after = await page.evaluate(() => ({current: !!document.getElementById('m3-stopped'), earlier: document.getElementById('m3-stopped-earlier')?.textContent ?? ''}));
+      record(`E ${tag}: after an edit the stop is said to be of an earlier version, not shown as current`,
+        !after.current && /^An earlier version of this model stopped; the model has been edited since: .*the run stopped at t = /.test(after.earlier), after);
       await clean(`X ${tag}`, seen, page)({messages: (await messages(page)).slice(0, 300)});
       await page.close();
     }
