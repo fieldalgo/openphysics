@@ -24,7 +24,10 @@ it) and is refused by name.
 Shared points: a point that two ``prescribed_velocity`` names both hold (a corner where an inlet meets a
 wall, the corners of a driven lid) takes the value of the name written first in the document. The later
 name is handed to galerkin as a callback that returns the earlier value at those points; the summary lists
-how many points each name took from another (``corner_points_taken_from``).
+how many points each name took from another (``corner_points_taken_from``). An inlet edge at such a corner
+carries the prescribed flow all the same: the velocity at its midpoint is changed along the normal
+(``boundary_values``). The summary gives the prescribed and the solved flow rate (``prescribed_flow``), and a
+difference above ``FLOW_RATE_LIMIT`` adds the warning ``W-PRESCRIBED-FLOW``.
 
 galerkin's own refusals (a triangle whose three vertices all carry a prescribed velocity, a nonzero net
 flux through a fully prescribed boundary, a disconnected mesh) are refused after meshing, ``E-CONTRACT`` at
@@ -39,6 +42,7 @@ returned. See docs/packages/simcase/flow2d.md.
 from __future__ import annotations
 
 import time
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -63,6 +67,11 @@ MATERIAL_KEYS = {STOKES: ("dynamic_viscosity",), NAVIER_STOKES: ("dynamic_viscos
 #: The Reynolds number on the hydraulic diameter above which a flow in a pipe, an annulus or a plane channel is no
 #: longer taken as laminar: the usual engineering value for the onset of transition.
 LAMINAR_LIMIT = 2300.0
+#: The largest change of an inlet edge's midpoint velocity (``boundary_values``), relative to the prescribed one.
+MIDPOINT_CHANGE_LIMIT = 0.5
+#: The relative difference between the solved and the prescribed flow rate of a boundary that adds
+#: ``W-PRESCRIBED-FLOW``. Uncorrected, an inlet beside a wall is below it from about 30 elements across a pipe's radius.
+FLOW_RATE_LIMIT = 0.01
 
 
 # ----------------------------------------------------------------------------- reading
@@ -220,32 +229,112 @@ def boundary_points(mesh, tag) -> np.ndarray:
     return np.concatenate([nodes[np.unique(edges)], 0.5 * (nodes[edges[:, 0]] + nodes[edges[:, 1]])])
 
 
-def corner_rule(mesh, prescribed):
-    """``({tag: velocity or callback}, {tag: {earlier tag: points}})``: a point two names hold keeps the value
-    of the name written first. A name sharing no point is handed on as its constant."""
-    claimed = {}                  # (x, y) -> (tag, value) of the first name holding the point
-    out, taken = {}, {}
+def _values(value, points) -> np.ndarray:
+    """(K, 2) velocities at ``points``: of a constant vector, or of a function ``(x, y) -> (..., 2)``."""
+    points = np.asarray(points, dtype=float).reshape(-1, 2)
+    if callable(value):
+        return np.asarray(value(points[:, 0], points[:, 1]), dtype=float).reshape(-1, 2)
+    return np.tile(np.asarray(value, dtype=float), (len(points), 1))
+
+
+def _outward_normals(mesh, edges) -> np.ndarray:
+    """(K, 2) unit normals of exterior ``edges``, away from the triangle each one belongs to."""
+    third = {}
+    for a, b, c in np.asarray(mesh.triangles, dtype=int).tolist():
+        third[(min(a, b), max(a, b))] = c
+        third[(min(b, c), max(b, c))] = a
+        third[(min(c, a), max(c, a))] = b
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    a, b = nodes[edges[:, 0]], nodes[edges[:, 1]]
+    inside = nodes[[third[(min(e), max(e))] for e in edges.tolist()]]
+    normal = np.stack([b[:, 1] - a[:, 1], a[:, 0] - b[:, 0]], axis=1) / np.hypot(*(b - a).T)[:, None]
+    normal[np.einsum("ij,ij->i", inside - a, normal) > 0] *= -1.0
+    return normal
+
+
+def _normal_part(velocity, normal) -> np.ndarray:
+    """``velocity . normal`` per row, zero where it is round-off of a velocity along the edge."""
+    part = np.einsum("ij,ij->i", velocity, normal)
+    return np.where(np.abs(part) <= 1e-12 * np.hypot(*velocity.T), 0.0, part)
+
+
+def boundary_values(mesh, prescribed, axisymmetric=False):
+    """``(velocities, taken, flow)``: the boundary velocities the solve is given, from the document's
+    ``{name: (u, v)}`` in its order (a function ``(x, y) -> (..., 2)`` is read alike).
+
+    ``velocities`` is ``{name: velocity or callback}`` and ``taken`` ``{name: {earlier name: points}}``: a point two
+    names hold keeps the value of the name written first. A name sharing no point is handed on as it is.
+
+    An edge that meets such a corner would carry less (or more) than the prescribed flow, because the P2 velocity
+    falls to the corner's value across it: h/(3 R) of a pipe's flow is lost in the inlet edge of length h at the wall.
+    The velocity at that edge's midpoint is therefore changed, along the normal only, so that the edge carries the
+    flow of the prescribed velocity: 5/4 of it beside a wall on a planar component. Nothing changes where the normal
+    velocity at the corner is the prescribed one (a driven lid, a profile that is zero at the wall). The change is not
+    made on an edge that is the whole inlet (one element) or where it would exceed ``MIDPOINT_CHANGE_LIMIT`` of the
+    prescribed normal velocity.
+
+    ``flow`` is ``{name: {"requested", "corrected_points", "uncorrected_points"}}`` of each name whose prescribed
+    velocity has a net flow: the outward flow in m^2/s (m^3/s over the revolution when ``axisymmetric``)."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    held = {}                     # (x, y) -> (name, velocity) of the first name holding the point
+    taken, override = {}, {}
     for tag, value in prescribed.items():
-        points = [tuple(pt) for pt in boundary_points(mesh, tag).tolist()]
-        earlier = {pt: claimed[pt] for pt in points if pt in claimed}
+        points = boundary_points(mesh, tag)
+        values = _values(value, points)
+        earlier = {}
+        for point, velocity in zip(map(tuple, points.tolist()), values, strict=True):
+            if point in held:
+                earlier[point] = held[point]
+            else:
+                held[point] = (tag, velocity)
         if earlier:
-            counts = {}
-            for owner, _v in earlier.values():
-                counts[owner] = counts.get(owner, 0) + 1
-            taken[tag] = counts
-            out[tag] = _callback(value, {pt: v for pt, (_o, v) in earlier.items()})
-        else:
-            out[tag] = value
-        for pt in points:
-            claimed.setdefault(pt, (tag, value))
-    return out, taken
+            taken[tag] = dict(Counter(owner for owner, _v in earlier.values()))
+        override[tag] = {point: v for point, (_owner, v) in earlier.items()}
+
+    flow = {}
+    for tag, value in prescribed.items():
+        edges = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
+        ends = nodes[edges[:, 0]], nodes[edges[:, 1]]
+        middle = 0.5 * (ends[0] + ends[1])                                    # as boundary_points gives it
+        owners = [held[tuple(m)][0] for m in middle.tolist()]                 # an edge two names hold is the first's
+        normal = _outward_normals(mesh, edges)
+        # Simpson's rule on each edge: exact for the P2 velocity, and for its product with r
+        weight = np.stack([np.ones(len(edges)), np.full(len(edges), 4.0), np.ones(len(edges))])
+        if axisymmetric:
+            weight = weight * 2.0 * np.pi * np.stack([ends[0][:, 0], middle[:, 0], ends[1][:, 0]])
+        asked = np.empty((3, len(edges)))
+        for owner in dict.fromkeys(owners):
+            rows = np.array([o == owner for o in owners])
+            for k, points in enumerate((ends[0], middle, ends[1])):
+                asked[k, rows] = _normal_part(_values(prescribed[owner], points[rows]), normal[rows])
+        length = np.hypot(*(ends[1] - ends[0]).T)
+        requested = float(np.sum(length * np.sum(weight * asked, axis=0)) / 6.0)
+        given = [_normal_part(np.array([held[tuple(p)][1] for p in points.tolist()]), normal) for points in ends]
+        short = weight[0] * (asked[0] - given[0]) + weight[2] * (asked[2] - given[1])
+        uses = Counter(edges.ravel().tolist())
+        corrected = uncorrected = 0
+        for i in np.flatnonzero(short).tolist():
+            if owners[i] != tag:
+                continue
+            change = float(short[i] / weight[1, i])
+            whole = uses[int(edges[i, 0])] == uses[int(edges[i, 1])] == 1     # no other edge of the name beside it
+            if whole or abs(change) > MIDPOINT_CHANGE_LIMIT * abs(float(asked[1, i])):
+                uncorrected += 1
+                continue
+            override[tag][tuple(middle[i].tolist())] = _values(value, middle[i])[0] + change * normal[i]
+            corrected += 1
+        if requested != 0.0:
+            flow[tag] = {"requested": requested, "corrected_points": corrected, "uncorrected_points": uncorrected}
+    velocities = {tag: _callback(value, override[tag]) if override[tag] else value for tag, value in prescribed.items()}
+    return velocities, taken, flow
 
 
 def _callback(value, override):
     def velocity(x, y):
         x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
-        out = np.empty(np.broadcast(x, y).shape + (2,))
-        out[...] = value
+        shape = np.broadcast(x, y).shape
+        x, y = np.broadcast_to(x, shape), np.broadcast_to(y, shape)
+        out = _values(value, np.stack([x.ravel(), y.ravel()], axis=1)).reshape(shape + (2,))
         for index in np.ndindex(out.shape[:-1]):
             hit = override.get((float(x[index]), float(y[index])))
             if hit is not None:
@@ -254,12 +343,18 @@ def _callback(value, override):
     return velocity
 
 
+def document_velocities(doc) -> dict:
+    """``{name: (u, v)}`` in m/s of the document's ``prescribed_velocity``, in its order."""
+    return {tag: tuple(float(c) for c in v)
+            for tag, v in common.entry(doc)[1]["prescribed_velocity"].items()}
+
+
 def solver_arguments(doc, mesh, region_materials):
     """``(keyword arguments of the galerkin solve, corner points taken)`` of a validated document on its mesh."""
     _name, p, _path = common.entry(doc)
     materials = doc.si.get("materials") or {}
-    prescribed, taken = corner_rule(mesh, {tag: tuple(float(c) for c in v)
-                                           for tag, v in p["prescribed_velocity"].items()})
+    axisymmetric = doc.component.dimension == "axisymmetric"
+    prescribed, taken, _flow = boundary_values(mesh, document_velocities(doc), axisymmetric)
     traction = {tag: tuple(float(c) for c in v) for tag, v in (p.get("traction") or {}).items()}
     body = p.get("body_force_density")
     kwargs = {"dynamic_viscosity": {r: float(materials[m]["dynamic_viscosity"]) for r, m in region_materials.items()},
@@ -267,7 +362,7 @@ def solver_arguments(doc, mesh, region_materials):
                  if p["type"] == NAVIER_STOKES else {}),
               "prescribed_velocity": prescribed, "traction": traction or None,
               "body_force_density": None if body is None else tuple(float(c) for c in body),
-              "coordinate_system": "axisymmetric" if doc.component.dimension == "axisymmetric" else "cartesian"}
+              "coordinate_system": "axisymmetric" if axisymmetric else "cartesian"}
     return kwargs, taken
 
 
@@ -396,6 +491,7 @@ def _finish(doc, region_mesh, region_materials, mesh_seconds, verbose):
         common.solver_refusal(exc, path)
     result = FlowRunResult(doc, mesh, region_materials, kwargs, taken, solved,
                            {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [], split)
+    result.flag_prescribed_flow()
     result.flag_laminar_limit()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
@@ -462,6 +558,33 @@ class FlowRunResult:
         named = set(self.solver_arguments["prescribed_velocity"])
         return "set by the traction boundaries" if _stress_free(self.mesh, named) else "zero mean"
 
+    def prescribed_flow(self) -> dict:
+        """``{name: {"requested", "actual", "corrected_points", "uncorrected_points"}}`` of each name whose prescribed
+        velocity has a net flow (``boundary_values``): the outward flow rates in m^2/s, or m^3/s over the revolution."""
+        rates = self.solved.volumetric_flow_rate if self.axisymmetric else self.solved.volumetric_flow_rate_per_depth
+        flow = boundary_values(self.mesh, document_velocities(self.doc), self.axisymmetric)[2]
+        return {tag: {**entry, "actual": float(rates[tag])} for tag, entry in flow.items()}
+
+    def flag_prescribed_flow(self):
+        """``W-PRESCRIBED-FLOW`` at a name whose solved flow rate is off the prescribed one by more than
+        ``FLOW_RATE_LIMIT``; nothing is refused."""
+        path = common.entry(self.doc)[2]
+        unit = "m^3/s" if self.axisymmetric else "m^2/s"
+        for tag, flow in self.prescribed_flow().items():
+            off = flow["actual"] / flow["requested"] - 1.0
+            if abs(off) > FLOW_RATE_LIMIT:
+                self._warn("W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{tag}",
+                           f"the solved flow rate through {tag!r} is {flow['actual']:.6g} {unit}, {100 * abs(off):.3g} % "
+                           f"{'below' if off < 0 else 'above'} the {flow['requested']:.6g} {unit} of its prescribed "
+                           "velocity: a corner point keeps another name's velocity and the boundary has too few elements "
+                           "to make up for it; use a smaller element_size")
+
+    def _warn(self, code, path, message):
+        from physmat.units import Diagnostic
+        found = Diagnostic(code, path, message)
+        if found not in list(self.doc.diagnostics):                          # the same document run again
+            self.doc.diagnostics.append(found)
+
     def duct_flow(self):
         """``{"shape", "hydraulic_diameter", "mean_speed", "reynolds_number"}`` in SI of a Navier–Stokes flow of one
         fluid in a straight duct (``duct_of``), or None. The mean speed is that of the solved flow, the flow rate
@@ -471,9 +594,7 @@ class FlowRunResult:
         used = [self.mesh.region_names[i] for i in np.unique(np.asarray(self.mesh.regions)).tolist()]
         fluids = {(self.solver_arguments["mass_density"][r], self.solver_arguments["dynamic_viscosity"][r])
                   for r in used}
-        prescribed = {t: tuple(float(c) for c in v)
-                      for t, v in common.entry(self.doc)[1]["prescribed_velocity"].items()}
-        duct = duct_of(self.mesh, prescribed, self.axisymmetric) if len(fluids) == 1 else None
+        duct = duct_of(self.mesh, document_velocities(self.doc), self.axisymmetric) if len(fluids) == 1 else None
         if duct is None:
             return None
         shape, diameter, area, inflow = duct
@@ -494,18 +615,13 @@ class FlowRunResult:
 
     def flag_laminar_limit(self):
         """``W-LAMINAR-LIMIT`` at the physics entry for a duct flow above ``LAMINAR_LIMIT``; nothing is refused."""
-        from physmat.units import Diagnostic
-        path = common.entry(self.doc)[2]
         duct = self.duct_flow()
         if duct is not None and duct["reynolds_number"] > LAMINAR_LIMIT:
-            found = Diagnostic(
-                "W-LAMINAR-LIMIT", path,
-                f"the Reynolds number of this {duct['shape']} is {duct['reynolds_number']:.4g} (mean speed "
-                f"{duct['mean_speed']:.4g} m/s, hydraulic diameter {duct['hydraulic_diameter']:.4g} m), above "
-                f"{LAMINAR_LIMIT:g}, where the real flow is usually turbulent: this laminar solution may not be the "
-                "real pressure loss, which is then higher; use a friction-factor formula")
-            if found not in list(self.doc.diagnostics):                      # the same document run again
-                self.doc.diagnostics.append(found)
+            self._warn("W-LAMINAR-LIMIT", common.entry(self.doc)[2],
+                       f"the Reynolds number of this {duct['shape']} is {duct['reynolds_number']:.4g} (mean speed "
+                       f"{duct['mean_speed']:.4g} m/s, hydraulic diameter {duct['hydraulic_diameter']:.4g} m), above "
+                       f"{LAMINAR_LIMIT:g}, where the real flow is usually turbulent: this laminar solution may not be "
+                       "the real pressure loss, which is then higher; use a friction-factor formula")
 
     def result_lines(self) -> list:
         s = self.solved
@@ -517,6 +633,11 @@ class FlowRunResult:
                  f"{float(self.pressure.min()):.8g} to {float(self.pressure.max()):.8g} Pa ({self.pressure_gauge})"]
         lines.append("outward volumetric flow rate: " + ", ".join(
             f"{tag} {float(v):.8g} {unit}" for tag, v in rate.items()))
+        for tag, flow in self.prescribed_flow().items():
+            if flow["corrected_points"] or flow["uncorrected_points"]:
+                lines.append(f"prescribed flow rate: {tag} {flow['requested']:.8g} {unit}, solved {flow['actual']:.8g} "
+                             f"({flow['corrected_points']} point(s) beside a corner changed, "
+                             f"{flow['uncorrected_points']} left)")
         duct = self.duct_flow()
         if duct is not None:
             lines.append(f"{duct['shape']}: Reynolds number {duct['reynolds_number']:.6g} (mean speed "
@@ -549,6 +670,7 @@ class FlowRunResult:
         doc = self.doc
         name, p, _path = common.entry(doc)
         s = self.solved
+        rate = "volumetric_flow_rate" if self.axisymmetric else "volumetric_flow_rate_per_depth"
         out = {"name": doc.si["name"], "physics_name": name, "physics_type": self.physics_type,
                **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
                                          timing_=results_common.timing(self.timings["mesh"], self.timings["solve"])),
@@ -562,6 +684,10 @@ class FlowRunResult:
                         "edges": int(len(self.edges)), "boundary_tags": sorted(self.mesh.boundary_edges)},
                "pressure_gauge": self.pressure_gauge,
                "corner_points_taken_from": self.corner_points_taken_from,
+               "prescribed_flow": {
+                   tag: {"requested": vo(f["requested"], rate), "actual": vo(f["actual"], rate),
+                         "corrected_points": f["corrected_points"], "uncorrected_points": f["uncorrected_points"]}
+                   for tag, f in self.prescribed_flow().items()},
                "split_corner_triangles": self.split_corner_triangles,
                "other_boundaries": "stress-free (traction 0)",
                "minimum_pressure": vo(float(self.pressure.min()), "pressure"),
@@ -625,7 +751,6 @@ def _stress_free(mesh, named) -> bool:
     held = set()
     for tag in named:
         held.update(tuple(sorted(e)) for e in np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2).tolist())
-    from collections import Counter
     t = np.asarray(mesh.triangles, dtype=int)
     count = Counter(tuple(sorted(e)) for tri in t.tolist() for e in ((tri[0], tri[1]), (tri[1], tri[2]),
                                                                        (tri[2], tri[0])))

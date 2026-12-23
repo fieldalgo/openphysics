@@ -917,10 +917,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-MODES-INCOMPLETE of simcase's mechanics.response_spectrum3d and
     # mechanics.random_vibration3d (the modes leave out mass or the end of the band): 80 until then.
     # W-FATIGUE-UNBOUNDED of results.fatigue (an infinite Miner sum): 81 until then.
-    # W-LAMINAR-LIMIT of flow.navier_stokes2d (a pipe or channel above the laminar range): 82 until then.
-    assert len(codes) == 83
+    # W-LAMINAR-LIMIT of flow.navier_stokes2d (a pipe or channel above the laminar range) and
+    # W-PRESCRIBED-FLOW of the 2D flow kinds (the solved flow rate is off the prescribed one): 82 until then.
+    assert len(codes) == 84
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 24
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 25
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
