@@ -359,3 +359,27 @@ def test_the_result_docstring_states_the_books_the_engine_keeps():
     change = r.linear_momentum[:, 2] - r.linear_momentum[0, 2]
     # the damping impulse is 1.9 % of the change here; the books agree to 2.6e-4 (outputs trapezoidal in time)
     assert np.max(np.abs(r.impulse[:, 2] + damping_impulse - change)) <= 2e-3*np.max(np.abs(change))
+
+
+def test_a_huge_penalty_factor_warns_with_its_cost():
+    # review: contact_penalty_factor 1e6 was accepted silently (about 1000 times the steps under the step cap)
+    mesh = box_mesh(0.1, 0.1, 0.1, 2, 2, 2)
+    with pytest.warns(ed.ContactStepWarning, match="shrinks the step by about 1e\\+03 times"):
+        ed.solve_explicit_dynamics_3d(mesh, **_kwargs(time=[0.0, 1e-6], contact_penalty_factor=1e6,
+                                                      contact={"z0": ed.RigidPlane3D([0, 0, -1e-6], [0, 0, 1.0])}))
+
+
+def test_a_surface_that_jumps_past_the_body_in_one_step_warns():
+    # review: a sphere moved through the body within one step passed it without a force, silently
+    mesh = box_mesh(0.1, 0.1, 0.1, 2, 2, 2)
+    sphere = ed.RigidSphere3D([0.05, 0.05, 0.31], radius=0.2,
+                              displacement=lambda t: np.array([0.0, 0.0, -1.0 if t > 2e-4 else 0.0]))
+    with pytest.warns(ed.ContactStepWarning, match="more than the shortest edge"):
+        r = ed.solve_explicit_dynamics_3d(mesh, **_kwargs(time=[0.0, 1e-3], contact={"z1": sphere}))
+    assert not np.any(r.contact_force)
+    # a surface moving a fraction of an edge per step does not warn
+    import warnings
+    slow = ed.RigidSphere3D([0.05, 0.05, 0.31], radius=0.2, displacement=lambda t: np.array([0.0, 0.0, -1.0*t]))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ed.ContactStepWarning)
+        ed.solve_explicit_dynamics_3d(mesh, **_kwargs(time=[0.0, 1e-3], contact={"z1": slow}))

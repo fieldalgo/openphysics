@@ -277,6 +277,11 @@ print(f"contact from {touching[0] * c:.2f} to {touching[-1] * c:.2f} L/c, reboun
   - mu < 0;
   - `contact_penalty_factor` ≤ 0;
   - 문자열과 live 입력.
+- **경고:**
+  - `ContactResolutionWarning`: 반지름이 접촉 면의 가장 긴 변의 두 배보다 작은 구(한계 참고);
+  - `ContactStepWarning`: 100(`CONTACT_PENALTY_WARNING`)을 넘는 `contact_penalty_factor`는 간격 상한 아래에서 간격을 약 √κ배
+    줄입니다. 한 단계에 접촉 면의 가장 짧은 변보다 멀리 움직이는 면은 힘 없이 절점을 지나칠 수 있습니다(시각과 함께 한 번
+    경고).
 
   한두 성분만 지정된 절점(대칭면)은 허용하며, 그 성분에 걸리는 접촉력은 반력으로 들어갑니다. 구의 중심에 닿은 절점은
   실행을 멈춥니다.

@@ -305,6 +305,13 @@ It prints `contact from 0.02 to 2.02 L/c, rebound 0.962 m/s, energy balance 1.4e
   - `contact_penalty_factor` ≤ 0;
   - text and live inputs.
 
+- **Warned:**
+  - `ContactResolutionWarning`: a sphere whose radius is below twice the largest edge of its contact faces (see
+    Limits);
+  - `ContactStepWarning`: `contact_penalty_factor` above 100 (`CONTACT_PENALTY_WARNING`), which shrinks the step by
+    about √κ under the step cap, and a surface that moves farther in one step than the shortest edge of its contact
+    faces, which can pass nodes without a force (warned once, with the time).
+
   A node with one or two prescribed components (a symmetry plane) is allowed; the contact force on those
   components goes into their reaction. A node that reaches the centre of a sphere stops the run.
 
