@@ -629,7 +629,8 @@ def _from_zero(other, stiffness, solve, count):
 
 
 def _shifted_load_factors(stiffness, other, count):
-    """(factors, vectors, the reversed factor) as ``lowest_load_factors`` defines them, counted, or None."""
+    """(factors, vectors, the reversed factor) as ``lowest_load_factors`` defines them, or None. The factors are counted;
+    the reversed one only beside the lowest factor, not when ``_from_zero`` answers."""
     factored = _symmetric_factor(stiffness, SOUND)
     if factored is None or factored[1]:
         return None
