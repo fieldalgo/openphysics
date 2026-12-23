@@ -13,12 +13,19 @@ import verification_assembled_beam as assembled_beam
 import verification_curved_beam as curved_beam
 import verification_deep_beam_vibration as deep_beam_vibration
 import verification_double_cross as double_cross
+import verification_fibre_composite as fibre_composite
 import verification_incompressible_cylinder as incompressible_cylinder
+import verification_l_bracket as l_bracket
 import verification_laminated_strip as laminated_strip
 import verification_plate_cracks as plate_cracks
+import verification_plate_modes as plate_modes
+import verification_random_beam as random_beam
+import verification_rotating_blade as rotating_blade
 import verification_skew_plate as skew_plate
+import verification_spectrum_beam as spectrum_beam
 import verification_strip_footing as strip_footing
 import verification_tension_shear_path as tension_shear_path
+import verification_tensioned_bar as tensioned_bar
 import verification_thick_plate_modes as thick_plate_modes
 import verification_twisted_beam as twisted_beam
 import verification_wrapped_cylinder as wrapped_cylinder
@@ -167,3 +174,64 @@ def test_assembled_beam_short_ladder():
         print("assembled beam:", n, values)
         assert abs(values["assembled"]/values["whole"] - 1) <= 1e-3
     assert abs(values["assembled"]/42.650 - 1) <= 0.04
+
+
+def test_rotating_blade_short_ladder():
+    """Rayleigh quotient as quoted: 3 % at rest and at every speed on ten cells along the blade."""
+    values = rotating_blade.solve(rotating_blade.CI_LADDER[-1])
+    print("rotating blade:", values)
+    for name, (published, _) in rotating_blade.REFERENCE.items():
+        assert abs(values[name]/published - 1) <= 0.03, name
+
+
+def test_tensioned_bar_short_ladder():
+    """Timoshenko's frequencies as quoted, with and without tension: 0.5, 1.5 and 2.5 % for the three modes."""
+    values = tensioned_bar.solve(tensioned_bar.CI_LADDER[-1])
+    print("bar under tension:", values)
+    for case, row in tensioned_bar.PUBLISHED.items():
+        for k, (published, bound) in enumerate(zip(row, (0.005, 0.015, 0.025)), 1):
+            assert abs(values[f"{case}, mode {k}"]/published - 1) <= bound, (case, k)
+
+
+def test_plate_modes_short_ladder():
+    """NAFEMS FV15, FV16 and FV22 as quoted on 16 cells a side: 5, 1.5 and 3 %; the shell repeats the plate. The bounds registered for the
+    two rhombic plates are not met on 32 cells; the documentation gives the numbers."""
+    values = [plate_modes.solve(n) for n in plate_modes.CI_LADDER]
+    print("plates:", values)
+    for test, bound in (("FV15", 0.05), ("FV16", 0.015), ("FV22", 0.03)):
+        for k, published in enumerate(plate_modes.TESTS[test][2], 1):
+            assert abs(values[-1][f"{test}, mode {k}"]/published - 1) <= bound, (test, k)
+    for k in range(1, 7):
+        assert abs(values[-1][f"FV16 as a shell, mode {k}"]/values[-1][f"FV16, mode {k}"] - 1) <= 1e-3
+
+
+def test_l_bracket_short_ladder():
+    """Lateral buckling of an L-bracket, 1.155 N as quoted: 5 %."""
+    values = [l_bracket.solve(n)["buckling load"] for n in l_bracket.CI_LADDER]
+    print("L-bracket:", values)
+    assert abs(values[-1]/1.155 - 1) <= 0.05
+
+
+def test_random_beam_short_ladder():
+    """NAFEMS test 5R as quoted: 15 % on four elements per metre, the densities rising towards the target."""
+    values = [random_beam.solve(n) for n in random_beam.CI_LADDER]
+    print("random vibration of a beam:", values)
+    for name, (published, _) in random_beam.REFERENCE.items():
+        assert abs(values[-1][name]/published - 1) <= 0.15, name
+        assert abs(values[-1][name] - published) < 0.5*abs(values[0][name] - published), name
+
+
+def test_spectrum_beam_short_ladder():
+    """Biggs' beam as quoted: frequency 4 %, participation factor 1 %, displacement and stress 12 % with four cells over half the depth."""
+    values = spectrum_beam.solve(spectrum_beam.CI_LADDER[-1])
+    print("response spectrum of a beam:", values)
+    for name, bound in (("frequency", 0.04), ("participation factor", 0.01), ("displacement", 0.12), ("stress", 0.12)):
+        assert abs(values[name]/spectrum_beam.REFERENCE[name][0] - 1) <= bound, name
+
+
+def test_fibre_composite_short_ladder():
+    """Boron fibres in aluminium as quoted from Sun and Vaidya: 3 % with 32 cells around the fibre."""
+    values = [fibre_composite.solve(n) for n in fibre_composite.CI_LADDER]
+    print("fibre composite:", values)
+    for name, (published, _) in fibre_composite.REFERENCE.items():
+        assert abs(values[-1][name]/published - 1) <= 0.03, name
