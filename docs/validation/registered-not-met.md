@@ -2668,11 +2668,11 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Impact:** Verification collection: published problems to run yourself: not established: "P3-b: FV22 within 2 %"
 - **Item** ([Buckling of a laminated panel with a hole](../packages/galerkin/verification_collection.md#buckling-of-a-laminated-panel-with-a-hole)): Criterion, fixed before the run: L1-c: second and third load within 5 % of S9R5; Measured on 16 rings: 5.61 % and 4.14 %; Verdict: **registered, not met**
   - **Cause:** "The loads rise with the mesh, and 16 rings are not yet enough."
-  - **Next action:** "On 32 rings, solved afterwards, the second load is 4.4 % below S9R5."
+  - **Next action:** "No change is planned: the full ladder stays at 16 rings."
   - **Impact:** Verification collection: published problems to run yourself: not established: "L1-c: second and third load within 5 % of S9R5"
 - **Item** ([Peeling of a 3D double cantilever beam](../packages/galerkin/verification_collection.md#peeling-of-a-3d-double-cantilever-beam)): Criterion, fixed before the run: I1-b: the two meshes differ by less than 1 %; Measured: 4.2 % at most; Verdict: **registered, not met**
   - **Cause:** "Elements of 1 mm are too long for this interface: the force rises and falls a little each time the crack passes a row of elements."
-  - **Next action:** "Between 0.5 and 1/3 mm, solved afterwards, the largest change is 0.7 %."
+  - **Next action:** "No change is planned: the full ladder stays at 1 and 0.5 mm."
   - **Impact:** Verification collection: published problems to run yourself: not established: "I1-b: the two meshes differ by less than 1 %"
 - **Item** ([NAFEMS T3: a bar with an oscillating end temperature](../packages/galerkin/verification_collection.md#nafems-t3-a-bar-with-an-oscillating-end-temperature)): Criterion, fixed before the run: T2-b: order in the mesh size at least 1.7 on the last two levels; Measured: 1.89 against the exact series, 1.50 from the three values alone; Verdict: **not decidable as registered**
   - **Cause:** "The criterion did not say how to measure the order, and the two usual ways fall on either side of the bound."
