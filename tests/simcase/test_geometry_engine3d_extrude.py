@@ -854,7 +854,8 @@ def _inside(p, loops):
     for lp in loops:
         for i in range(len(lp)):
             (x0, y0), (x1, y1) = lp[i], lp[(i + 1) % len(lp)]
-            if (y0 > y) != (y1 > y) and ((x - x0) * (y1 - y0) < (y - y0) * (x1 - x0)) == (y1 > y0):
+            left, right = (x - x0) * (y1 - y0), (y - y0) * (x1 - x0)      # x < the crossing, times y1 - y0
+            if (y0 > y) != (y1 > y) and (left < right if y1 > y0 else left > right):
                 n_cross += 1
     return n_cross % 2 == 1
 
