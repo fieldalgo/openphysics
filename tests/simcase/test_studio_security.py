@@ -482,3 +482,13 @@ def test_frame_and_form_routes_take_only_capped_json(client, path):
     r = client.post(path, content=b" " * (security.OPTICAL_BODY_BYTES + 1), headers={"content-type": "application/json"})
     assert r.status_code == 400, r.text                    # over the 1 MiB cap of the other routes, within theirs
 
+
+@pytest.mark.parametrize("depth", [1000, 100_000])
+def test_deeply_nested_json_is_refused_not_a_server_error(client, depth):
+    nested = ("[" * depth + "]" * depth).encode()
+    posts = sorted({r.path for r in server.app.routes if "POST" in (getattr(r, "methods", None) or set())
+                    and security._capped(r.path) and "{" not in r.path})
+    for path in posts:
+        for body in (nested, b'{"doc":' + nested + b"}"):
+            r = client.post(path, content=body, headers={"content-type": "application/json"})
+            assert r.status_code < 500, (path, r.status_code, r.text[:200])
