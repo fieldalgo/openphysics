@@ -1,0 +1,4835 @@
+{
+ "ia1_two_levels.step": {
+  "sha256": "89ec19f6e5d57ea19df3bd1fc14008c97371e5835727df534cf54579f4384c44",
+  "bytes": 16135,
+  "products": [
+   {
+    "name": "pin",
+    "boxes": 1
+   },
+   {
+    "name": "block",
+    "boxes": 1
+   }
+  ],
+  "occurrences": [
+   {
+    "path": [
+     0,
+     0,
+     0
+    ],
+    "product": "pin",
+    "root": false,
+    "usage": "pin_a",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ]
+    ],
+    "translation_mm": [
+     60.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      60.0,
+      -12.0,
+      0.0,
+      64.0,
+      0.0,
+      6.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     0,
+     1
+    ],
+    "product": "pin",
+    "root": false,
+    "usage": "pin_b",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      -1.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ]
+    ],
+    "translation_mm": [
+     60.0,
+     0.0,
+     25.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      60.0,
+      -12.0,
+      25.0,
+      64.0,
+      0.0,
+      31.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     1
+    ],
+    "product": "block",
+    "root": false,
+    "usage": "block_1",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     0.0,
+     0.0,
+     40.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      0.0,
+      0.0,
+      40.0,
+      30.0,
+      20.0,
+      50.0
+     ]
+    ]
+   }
+  ]
+ },
+ "ia2_three_turns.step": {
+  "sha256": "232011eb107a2ac90db4c8e6af99068c04ba76bef6f60b1d5a63b2d60bac8429",
+  "bytes": 8873,
+  "products": [
+   {
+    "name": "key",
+    "boxes": 1
+   }
+  ],
+  "occurrences": [
+   {
+    "path": [
+     0,
+     0
+    ],
+    "product": "key",
+    "root": false,
+    "usage": "about_z",
+    "rotation_matrix": [
+     [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      -4.0,
+      0.0,
+      0.0,
+      0.0,
+      10.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     1
+    ],
+    "product": "key",
+    "root": false,
+    "usage": "about_x",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      -1.0
+     ]
+    ],
+    "translation_mm": [
+     40.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      40.0,
+      -4.0,
+      -2.0,
+      50.0,
+      0.0,
+      0.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     2
+    ],
+    "product": "key",
+    "root": false,
+    "usage": "about_111",
+    "rotation_matrix": [
+     [
+      0.0,
+      0.0,
+      1.0
+     ],
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ]
+    ],
+    "translation_mm": [
+     0.0,
+     40.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      0.0,
+      40.0,
+      0.0,
+      2.0,
+      50.0,
+      4.0
+     ]
+    ]
+   }
+  ]
+ },
+ "ia5_65_instances.step": {
+  "sha256": "5874784d379269a74a63b2f763db4dd49e5c00054352901c192b897a79570b98",
+  "bytes": 41198,
+  "products": [
+   {
+    "name": "cube",
+    "boxes": 1
+   }
+  ],
+  "occurrences": [
+   {
+    "path": [
+     0,
+     0
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_1",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      0.0,
+      0.0,
+      0.0,
+      2.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     1
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_2",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     5.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      5.0,
+      0.0,
+      0.0,
+      7.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     2
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_3",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     10.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      10.0,
+      0.0,
+      0.0,
+      12.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     3
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_4",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     15.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      15.0,
+      0.0,
+      0.0,
+      17.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     4
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_5",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     20.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      20.0,
+      0.0,
+      0.0,
+      22.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     5
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_6",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     25.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      25.0,
+      0.0,
+      0.0,
+      27.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     6
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_7",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     30.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      30.0,
+      0.0,
+      0.0,
+      32.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     7
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_8",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     35.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      35.0,
+      0.0,
+      0.0,
+      37.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     8
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_9",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     40.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      40.0,
+      0.0,
+      0.0,
+      42.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     9
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_10",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     45.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      45.0,
+      0.0,
+      0.0,
+      47.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     10
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_11",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     50.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      50.0,
+      0.0,
+      0.0,
+      52.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     11
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_12",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     55.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      55.0,
+      0.0,
+      0.0,
+      57.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     12
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_13",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     60.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      60.0,
+      0.0,
+      0.0,
+      62.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     13
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_14",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     65.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      65.0,
+      0.0,
+      0.0,
+      67.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     14
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_15",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     70.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      70.0,
+      0.0,
+      0.0,
+      72.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     15
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_16",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     75.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      75.0,
+      0.0,
+      0.0,
+      77.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     16
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_17",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     80.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      80.0,
+      0.0,
+      0.0,
+      82.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     17
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_18",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     85.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      85.0,
+      0.0,
+      0.0,
+      87.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     18
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_19",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     90.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      90.0,
+      0.0,
+      0.0,
+      92.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     19
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_20",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     95.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      95.0,
+      0.0,
+      0.0,
+      97.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     20
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_21",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     100.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      100.0,
+      0.0,
+      0.0,
+      102.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     21
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_22",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     105.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      105.0,
+      0.0,
+      0.0,
+      107.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     22
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_23",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     110.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      110.0,
+      0.0,
+      0.0,
+      112.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     23
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_24",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     115.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      115.0,
+      0.0,
+      0.0,
+      117.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     24
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_25",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     120.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      120.0,
+      0.0,
+      0.0,
+      122.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     25
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_26",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     125.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      125.0,
+      0.0,
+      0.0,
+      127.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     26
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_27",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     130.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      130.0,
+      0.0,
+      0.0,
+      132.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     27
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_28",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     135.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      135.0,
+      0.0,
+      0.0,
+      137.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     28
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_29",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     140.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      140.0,
+      0.0,
+      0.0,
+      142.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     29
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_30",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     145.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      145.0,
+      0.0,
+      0.0,
+      147.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     30
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_31",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     150.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      150.0,
+      0.0,
+      0.0,
+      152.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     31
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_32",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     155.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      155.0,
+      0.0,
+      0.0,
+      157.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     32
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_33",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     160.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      160.0,
+      0.0,
+      0.0,
+      162.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     33
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_34",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     165.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      165.0,
+      0.0,
+      0.0,
+      167.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     34
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_35",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     170.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      170.0,
+      0.0,
+      0.0,
+      172.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     35
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_36",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     175.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      175.0,
+      0.0,
+      0.0,
+      177.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     36
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_37",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     180.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      180.0,
+      0.0,
+      0.0,
+      182.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     37
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_38",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     185.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      185.0,
+      0.0,
+      0.0,
+      187.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     38
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_39",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     190.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      190.0,
+      0.0,
+      0.0,
+      192.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     39
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_40",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     195.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      195.0,
+      0.0,
+      0.0,
+      197.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     40
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_41",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     200.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      200.0,
+      0.0,
+      0.0,
+      202.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     41
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_42",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     205.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      205.0,
+      0.0,
+      0.0,
+      207.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     42
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_43",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     210.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      210.0,
+      0.0,
+      0.0,
+      212.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     43
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_44",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     215.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      215.0,
+      0.0,
+      0.0,
+      217.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     44
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_45",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     220.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      220.0,
+      0.0,
+      0.0,
+      222.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     45
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_46",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     225.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      225.0,
+      0.0,
+      0.0,
+      227.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     46
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_47",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     230.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      230.0,
+      0.0,
+      0.0,
+      232.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     47
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_48",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     235.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      235.0,
+      0.0,
+      0.0,
+      237.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     48
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_49",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     240.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      240.0,
+      0.0,
+      0.0,
+      242.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     49
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_50",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     245.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      245.0,
+      0.0,
+      0.0,
+      247.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     50
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_51",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     250.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      250.0,
+      0.0,
+      0.0,
+      252.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     51
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_52",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     255.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      255.0,
+      0.0,
+      0.0,
+      257.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     52
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_53",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     260.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      260.0,
+      0.0,
+      0.0,
+      262.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     53
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_54",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     265.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      265.0,
+      0.0,
+      0.0,
+      267.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     54
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_55",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     270.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      270.0,
+      0.0,
+      0.0,
+      272.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     55
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_56",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     275.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      275.0,
+      0.0,
+      0.0,
+      277.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     56
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_57",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     280.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      280.0,
+      0.0,
+      0.0,
+      282.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     57
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_58",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     285.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      285.0,
+      0.0,
+      0.0,
+      287.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     58
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_59",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     290.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      290.0,
+      0.0,
+      0.0,
+      292.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     59
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_60",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     295.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      295.0,
+      0.0,
+      0.0,
+      297.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     60
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_61",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     300.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      300.0,
+      0.0,
+      0.0,
+      302.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     61
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_62",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     305.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      305.0,
+      0.0,
+      0.0,
+      307.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     62
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_63",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     310.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      310.0,
+      0.0,
+      0.0,
+      312.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     63
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_64",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     315.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      315.0,
+      0.0,
+      0.0,
+      317.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     64
+    ],
+    "product": "cube",
+    "root": false,
+    "usage": "cube_65",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     320.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      320.0,
+      0.0,
+      0.0,
+      322.0,
+      2.0,
+      2.0
+     ]
+    ]
+   }
+  ]
+ },
+ "ia5_33_parts.step": {
+  "sha256": "f43f0ea7194754fdcbe4634563a639eaa05d3102b7bb01f16a75388ad0c6295a",
+  "bytes": 231418,
+  "products": [
+   {
+    "name": "cube1",
+    "boxes": 1
+   },
+   {
+    "name": "cube2",
+    "boxes": 1
+   },
+   {
+    "name": "cube3",
+    "boxes": 1
+   },
+   {
+    "name": "cube4",
+    "boxes": 1
+   },
+   {
+    "name": "cube5",
+    "boxes": 1
+   },
+   {
+    "name": "cube6",
+    "boxes": 1
+   },
+   {
+    "name": "cube7",
+    "boxes": 1
+   },
+   {
+    "name": "cube8",
+    "boxes": 1
+   },
+   {
+    "name": "cube9",
+    "boxes": 1
+   },
+   {
+    "name": "cube10",
+    "boxes": 1
+   },
+   {
+    "name": "cube11",
+    "boxes": 1
+   },
+   {
+    "name": "cube12",
+    "boxes": 1
+   },
+   {
+    "name": "cube13",
+    "boxes": 1
+   },
+   {
+    "name": "cube14",
+    "boxes": 1
+   },
+   {
+    "name": "cube15",
+    "boxes": 1
+   },
+   {
+    "name": "cube16",
+    "boxes": 1
+   },
+   {
+    "name": "cube17",
+    "boxes": 1
+   },
+   {
+    "name": "cube18",
+    "boxes": 1
+   },
+   {
+    "name": "cube19",
+    "boxes": 1
+   },
+   {
+    "name": "cube20",
+    "boxes": 1
+   },
+   {
+    "name": "cube21",
+    "boxes": 1
+   },
+   {
+    "name": "cube22",
+    "boxes": 1
+   },
+   {
+    "name": "cube23",
+    "boxes": 1
+   },
+   {
+    "name": "cube24",
+    "boxes": 1
+   },
+   {
+    "name": "cube25",
+    "boxes": 1
+   },
+   {
+    "name": "cube26",
+    "boxes": 1
+   },
+   {
+    "name": "cube27",
+    "boxes": 1
+   },
+   {
+    "name": "cube28",
+    "boxes": 1
+   },
+   {
+    "name": "cube29",
+    "boxes": 1
+   },
+   {
+    "name": "cube30",
+    "boxes": 1
+   },
+   {
+    "name": "cube31",
+    "boxes": 1
+   },
+   {
+    "name": "cube32",
+    "boxes": 1
+   },
+   {
+    "name": "cube33",
+    "boxes": 1
+   }
+  ],
+  "occurrences": [
+   {
+    "path": [
+     0,
+     0
+    ],
+    "product": "cube1",
+    "root": false,
+    "usage": "cube_1",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      0.0,
+      0.0,
+      0.0,
+      2.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     1
+    ],
+    "product": "cube2",
+    "root": false,
+    "usage": "cube_2",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     5.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      5.0,
+      0.0,
+      0.0,
+      7.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     2
+    ],
+    "product": "cube3",
+    "root": false,
+    "usage": "cube_3",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     10.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      10.0,
+      0.0,
+      0.0,
+      12.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     3
+    ],
+    "product": "cube4",
+    "root": false,
+    "usage": "cube_4",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     15.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      15.0,
+      0.0,
+      0.0,
+      17.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     4
+    ],
+    "product": "cube5",
+    "root": false,
+    "usage": "cube_5",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     20.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      20.0,
+      0.0,
+      0.0,
+      22.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     5
+    ],
+    "product": "cube6",
+    "root": false,
+    "usage": "cube_6",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     25.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      25.0,
+      0.0,
+      0.0,
+      27.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     6
+    ],
+    "product": "cube7",
+    "root": false,
+    "usage": "cube_7",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     30.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      30.0,
+      0.0,
+      0.0,
+      32.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     7
+    ],
+    "product": "cube8",
+    "root": false,
+    "usage": "cube_8",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     35.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      35.0,
+      0.0,
+      0.0,
+      37.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     8
+    ],
+    "product": "cube9",
+    "root": false,
+    "usage": "cube_9",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     40.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      40.0,
+      0.0,
+      0.0,
+      42.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     9
+    ],
+    "product": "cube10",
+    "root": false,
+    "usage": "cube_10",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     45.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      45.0,
+      0.0,
+      0.0,
+      47.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     10
+    ],
+    "product": "cube11",
+    "root": false,
+    "usage": "cube_11",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     50.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      50.0,
+      0.0,
+      0.0,
+      52.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     11
+    ],
+    "product": "cube12",
+    "root": false,
+    "usage": "cube_12",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     55.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      55.0,
+      0.0,
+      0.0,
+      57.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     12
+    ],
+    "product": "cube13",
+    "root": false,
+    "usage": "cube_13",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     60.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      60.0,
+      0.0,
+      0.0,
+      62.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     13
+    ],
+    "product": "cube14",
+    "root": false,
+    "usage": "cube_14",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     65.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      65.0,
+      0.0,
+      0.0,
+      67.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     14
+    ],
+    "product": "cube15",
+    "root": false,
+    "usage": "cube_15",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     70.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      70.0,
+      0.0,
+      0.0,
+      72.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     15
+    ],
+    "product": "cube16",
+    "root": false,
+    "usage": "cube_16",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     75.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      75.0,
+      0.0,
+      0.0,
+      77.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     16
+    ],
+    "product": "cube17",
+    "root": false,
+    "usage": "cube_17",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     80.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      80.0,
+      0.0,
+      0.0,
+      82.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     17
+    ],
+    "product": "cube18",
+    "root": false,
+    "usage": "cube_18",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     85.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      85.0,
+      0.0,
+      0.0,
+      87.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     18
+    ],
+    "product": "cube19",
+    "root": false,
+    "usage": "cube_19",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     90.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      90.0,
+      0.0,
+      0.0,
+      92.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     19
+    ],
+    "product": "cube20",
+    "root": false,
+    "usage": "cube_20",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     95.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      95.0,
+      0.0,
+      0.0,
+      97.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     20
+    ],
+    "product": "cube21",
+    "root": false,
+    "usage": "cube_21",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     100.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      100.0,
+      0.0,
+      0.0,
+      102.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     21
+    ],
+    "product": "cube22",
+    "root": false,
+    "usage": "cube_22",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     105.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      105.0,
+      0.0,
+      0.0,
+      107.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     22
+    ],
+    "product": "cube23",
+    "root": false,
+    "usage": "cube_23",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     110.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      110.0,
+      0.0,
+      0.0,
+      112.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     23
+    ],
+    "product": "cube24",
+    "root": false,
+    "usage": "cube_24",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     115.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      115.0,
+      0.0,
+      0.0,
+      117.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     24
+    ],
+    "product": "cube25",
+    "root": false,
+    "usage": "cube_25",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     120.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      120.0,
+      0.0,
+      0.0,
+      122.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     25
+    ],
+    "product": "cube26",
+    "root": false,
+    "usage": "cube_26",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     125.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      125.0,
+      0.0,
+      0.0,
+      127.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     26
+    ],
+    "product": "cube27",
+    "root": false,
+    "usage": "cube_27",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     130.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      130.0,
+      0.0,
+      0.0,
+      132.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     27
+    ],
+    "product": "cube28",
+    "root": false,
+    "usage": "cube_28",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     135.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      135.0,
+      0.0,
+      0.0,
+      137.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     28
+    ],
+    "product": "cube29",
+    "root": false,
+    "usage": "cube_29",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     140.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      140.0,
+      0.0,
+      0.0,
+      142.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     29
+    ],
+    "product": "cube30",
+    "root": false,
+    "usage": "cube_30",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     145.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      145.0,
+      0.0,
+      0.0,
+      147.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     30
+    ],
+    "product": "cube31",
+    "root": false,
+    "usage": "cube_31",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     150.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      150.0,
+      0.0,
+      0.0,
+      152.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     31
+    ],
+    "product": "cube32",
+    "root": false,
+    "usage": "cube_32",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     155.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      155.0,
+      0.0,
+      0.0,
+      157.0,
+      2.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     32
+    ],
+    "product": "cube33",
+    "root": false,
+    "usage": "cube_33",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     160.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      160.0,
+      0.0,
+      0.0,
+      162.0,
+      2.0,
+      2.0
+     ]
+    ]
+   }
+  ]
+ },
+ "ia6_names_colours.step": {
+  "sha256": "9a5b0ef1168e0febe8842aa2b0ae90e82925d3c02f11aa0500db8841f9af6557",
+  "bytes": 15991,
+  "products": [
+   {
+    "name": "plain",
+    "boxes": 1
+   },
+   {
+    "name": "tag",
+    "boxes": 1
+   }
+  ],
+  "occurrences": [
+   {
+    "path": [
+     0,
+     0
+    ],
+    "product": "plain",
+    "root": false,
+    "usage": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\X2\\AC00\\X0\\b",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      0.0,
+      0.0,
+      0.0,
+      5.0,
+      5.0,
+      5.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     1
+    ],
+    "product": "plain",
+    "root": false,
+    "usage": "",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     20.0,
+     0.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      20.0,
+      0.0,
+      0.0,
+      25.0,
+      5.0,
+      5.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     2
+    ],
+    "product": "tag",
+    "root": false,
+    "usage": "tag_1",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     0.0,
+     20.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      0.0,
+      20.0,
+      0.0,
+      8.0,
+      28.0,
+      1.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     3
+    ],
+    "product": "tag",
+    "root": false,
+    "usage": "tag_2",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     20.0,
+     20.0,
+     0.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      20.0,
+      20.0,
+      0.0,
+      28.0,
+      28.0,
+      1.0
+     ]
+    ]
+   }
+  ]
+ },
+ "ia7_root_solid.step": {
+  "sha256": "6aa5b2faa351c13e7b2554481eb44668b91a62c2d4af1326a0c1c44b3b1baa51",
+  "bytes": 13394,
+  "products": [
+   {
+    "name": "ia7",
+    "boxes": 1
+   },
+   {
+    "name": "post",
+    "boxes": 1
+   }
+  ],
+  "occurrences": [
+   {
+    "path": [
+     0
+    ],
+    "product": "ia7",
+    "root": true,
+    "usage": "ia7",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     0,
+     0,
+     0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      0.0,
+      0.0,
+      0.0,
+      50.0,
+      50.0,
+      2.0
+     ]
+    ]
+   },
+   {
+    "path": [
+     0,
+     0
+    ],
+    "product": "post",
+    "root": false,
+    "usage": "post_1",
+    "rotation_matrix": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "translation_mm": [
+     10.0,
+     10.0,
+     2.0
+    ],
+    "determinant": 1.0,
+    "placed_boxes": [
+     [
+      10.0,
+      10.0,
+      2.0,
+      13.0,
+      13.0,
+      22.0
+     ]
+    ]
+   }
+  ]
+ }
+}
