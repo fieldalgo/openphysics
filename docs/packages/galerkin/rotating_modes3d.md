@@ -120,6 +120,7 @@ frequency at rest. Tests: `tests/galerkin/test_rotating_modes3d.py` and
 | Mesh convergence, 1, 2, 4 cells across | observed order | shaft ≥ 3.3, blade ≥ 2.0 | ≥ 3; ≥ 1.8 |
 | Free two-material block: virial of the centrifugal stress; small turn about the spin axis at zero force; translation at ω = Ω; P1 and P2 | exact on any mesh | ≤ 3e-15; ≤ 2e-13; ≤ 2e-13 | 1e-9; 1e-9; 1e-8 |
 | Rest, reversed spin, turned mesh and axis; length 1e-9 to 1e3 m, force unit 1e-9 to 1e3 | the same solid | ≤ 9e-12 | 1e-8 |
+| Two-material clamped block under an oblique end load, skew axis off its centre, P1 and P2, six modes | scikit-fem's own static solution and matrices ([test](../../../tests/galerkin/test_crosscheck_skfem_rotating_modes3d.py)) | 3e-14 | ≤ 1e-8 |
 | Small bar of section b × 1.2b, the eight lowest modes at 0.5, 1.3 and 3 times the first critical speed and inside the unstable range | dense solution of the whole spectrum | 3e-12 in ω; none missing | ≤ 1e-7 |
 | K_σ, K_c or C left out, C reversed | the first or the blade criterion | all seen | must fail |
 
