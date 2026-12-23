@@ -46,17 +46,27 @@ export function workerInfoElements(info){
  if(warn)out.push(line(warn,'cad-worker-mismatch','validation-warning'));
  return out;
 }
-// Lists the providers into `target` each time `details` opens (one request at a time), then the CAD worker lines.
+// Lists the providers into `target` each time `details` opens (one request at a time).
 // A failure is shown as text; `request` is solverApi, whose error carries the reply's detail.
 export function installProviderList(details,target,request){
  let pending=null;
  const load=async()=>{
   target.textContent='Listing installed physics…';
   try{target.innerHTML=providersHtml(readProviders(await request('/api/providers')));}
-  catch(error){target.textContent='Installed physics could not be listed: '+(error?.message||'the request failed.');return;}
+  catch(error){target.textContent='Installed physics could not be listed: '+(error?.message||'the request failed.');}
+ };
+ details.addEventListener('toggle',()=>{if(details.open&&!pending)pending=load().finally(()=>{pending=null;});});
+ return ()=>pending;
+}
+// Shows the CAD worker lines in their own `target` beside the provider list each time `details` opens, one
+// request at a time and apart from the list's own request, so a slow or failing worker route never touches
+// the list. Each answer replaces the lines; a route that fails, or a reply this page cannot read, leaves none.
+export function installWorkerInfo(details,target,request){
+ let pending=null;
+ const load=async()=>{
   let info=null;
   try{info=readWorkerInfo(await request(WORKER_INFO_ROUTE));}catch{info=null;}
-  target.append(...workerInfoElements(info));
+  target.replaceChildren(...workerInfoElements(info));
  };
  details.addEventListener('toggle',()=>{if(details.open&&!pending)pending=load().finally(()=>{pending=null;});});
  return ()=>pending;
