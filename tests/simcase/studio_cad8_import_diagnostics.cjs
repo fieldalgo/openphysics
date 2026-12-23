@@ -54,7 +54,7 @@ test('a stated area that an open sheet accounts for is explained, and faces on o
  assert.deepEqual(stated.explained,{sheets:['6535@0'],area_mm2:1612.9});
  assert.match(stated.en,/open sheet #6535 \(1612\.9 mm²\)/);
  assert.equal(solid.mergeable,47);
- assert.deepEqual(D.diagnosisSummary(d),{solids:2,importable:1,open:1,repair:0,uncertain:0,sheets:1,surface_models:0,open_solids:0,mergeable:47});
+ assert.deepEqual(D.diagnosisSummary(d),{solids:2,importable:1,open:1,repair:0,uncertain:0,acceptable:0,sheets:1,surface_models:0,open_solids:0,mergeable:47});
  assert.equal(D.summaryWords(D.diagnosisSummary(d)).ko,'솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(면 하나짜리 1개) · 이웃과 같은 곡면 위의 면 47개');
 });
 
