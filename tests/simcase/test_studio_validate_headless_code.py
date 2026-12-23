@@ -21,7 +21,8 @@ HEADLESS = {"thermal_slab": "thermal.steady2d", "transient_thermal_regions": "th
             "porous_terzaghi_column": "mechanics.poroelasticity2d",
             "finite_plasticity_bar_stretch": "mechanics.finite_strain_plasticity3d",
             "response_spectrum_cantilever": "mechanics.response_spectrum3d",
-            "random_vibration_cantilever": "mechanics.random_vibration3d"}
+            "random_vibration_cantilever": "mechanics.random_vibration3d",
+            "prestressed_modes_tension_bar": "mechanics.prestressed_modes3d"}
 
 
 @pytest.fixture(scope="module")

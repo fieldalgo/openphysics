@@ -858,8 +858,9 @@ if (HARNESS / "compare.py").is_file():
     #: ones, 142 until the two finite-strain plasticity ones, 144 until the radiating bar of the verification collection,
     #: 145 until the response spectrum, random vibration and fatigue ones,
     #: 148 until the three homogenization ones,
-    #: 151 until the 2D topology optimization one
-    PHASE3_CORPUS_SIZE = 152
+    #: 151 until the 2D topology optimization one,
+    #: 152 until the prestressed modes one
+    PHASE3_CORPUS_SIZE = 153
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
