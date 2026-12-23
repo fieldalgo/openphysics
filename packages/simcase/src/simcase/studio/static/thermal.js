@@ -541,7 +541,7 @@
       for(let i=0;i<100;i++){ctx.fillStyle='rgb('+color(model.min+(model.max-model.min)*(i/99),model.min,model.max).join(',')+')';ctx.fillRect(12+i*1.5,27,2,10);}
       ctx.fillStyle='#17212b';ctx.fillText(model.max===model.min?'constant field':label(model.min)+' … '+label(model.max)+' '+model.unit,12,51);
       if(model.markers)ctx.fillText('Boundary nodes only; each node\'s share of the boundary heat rate, not interpolated',12,H-31);
-      else if(!model.nodal)ctx.fillText('Cell flux; arrows max 22 px (view only), global +y upward',12,H-31);
+      else if(maxQ>0)ctx.fillText('Cell flux; arrows max 22 px (view only), global +y upward',12,H-31);
     }
     return true;
   }

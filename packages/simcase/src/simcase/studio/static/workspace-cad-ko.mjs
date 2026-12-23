@@ -505,11 +505,17 @@ function estimateKorean(text) {
   return ` · 사면체 ${m[1]}개의 추정: 약 ${span}, 최대 ${m[3]} MB (한 컴퓨터에서 잰 실행으로 낸 추정${m[4] ? '; 뉴턴 반복이 많으면 더 걸림' : ''})`;
 }
 
-export function korean(source) {
+// Sentences with a {name} in them that only one page writes (addWords) are read on that page alone: elsewhere they would
+// put Korean into part of another page's English. The language switch says which page is shown.
+let shownPage = null;
+export function showPageWords(page) { shownPage = page ?? null; }
+
+export function korean(source, page = shownPage) {
   const key = source.trim();
   let translation = labels.get(key);
   if (translation === undefined) {
-    for (const [pattern, format] of patterns) {
+    for (const [pattern, format, only] of patterns) {
+      if (only && only !== page) continue;
       const match = pattern.exec(key);
       if (match) {
         translation = format(...match);
@@ -521,14 +527,15 @@ export function korean(source) {
 }
 
 /** Teach the language switch a page module's words: {key: English} and {key: Korean} with the same keys. A {name} stands
- * for any text and is carried over; a text that already has its Korean keeps it. */
-export function addWords(en, ko) {
+ * for any text and is carried over; a text that already has its Korean keeps it. Texts with a {name} belong to `page` and
+ * are read there only; a text without one is the same words on every page. */
+export function addWords(en, ko, page) {
   for (const [key, text] of Object.entries(en)) {
     const names = [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]);
     if (!names.length) { if (!labels.has(text)) labels.set(text, ko[key]); continue; }
     const escaped = text.split(/\{\w+\}/).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     patterns.push([new RegExp(`^${escaped.join('(.+?)')}$`), (_, ...found) =>
-      ko[key].replace(/\{(\w+)\}/g, (_match, name) => { const value = found[names.indexOf(name)]; return labels.get(value) ?? value; })]);
+      ko[key].replace(/\{(\w+)\}/g, (_match, name) => { const value = found[names.indexOf(name)]; return labels.get(value) ?? value; }), page]);
   }
 }
 

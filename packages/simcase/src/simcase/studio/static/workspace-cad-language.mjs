@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-import {korean} from './workspace-cad-ko.mjs';
+import {korean, showPageWords} from './workspace-cad-ko.mjs';
 import {model3dKorean} from './workspace-model3d-ko.mjs';
 
 /** A text's Korean: the CAD table's, else the 3D physics modules' own Korean (review), else the text. */
@@ -69,8 +69,11 @@ export function installCadLanguage(select) {
     }
   });
 
-  function show(active) {
+  // page: the page shown, whose own sentences are read (addWords)
+  let shownPage = null;
+  function show(active, page = null) {
     enabled = active;
+    showPageWords(shownPage = page);
     select.hidden = !active;
     const useKorean = active && language === 'ko';
     if (useKorean === translating) return;
@@ -91,7 +94,7 @@ export function installCadLanguage(select) {
     url.searchParams.set('lang', language);
     history.replaceState(history.state, '', url);
     try { localStorage.setItem(choiceKey, language); } catch { /* The URL still remembers. */ }
-    show(enabled);
+    show(enabled, shownPage);
   });
   return {show, cardUrl: url => supported(requested) || language === 'ko' ? url + (language === 'ko' ? '&lang=ko' : '&lang=en') : url};
 }
