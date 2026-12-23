@@ -168,6 +168,36 @@ def _voltages(name, value):
     return [finite_scalar(value, name)]
 
 
+def _frequencies(value):
+    """The small-signal frequencies (Hz): a positive finite number or a nonempty 1D sequence of them."""
+    refuse_text("frequencies", value)
+    refuse_live(value, "frequencies")
+    arr = np.asarray(value, dtype=object)
+    if arr.ndim > 1 or (arr.ndim == 1 and len(arr) == 0):
+        raise ValueError("frequencies must be a frequency (Hz) or a nonempty 1D sequence of frequencies")
+    out = [finite_scalar(v, "frequencies") for v in np.atleast_1d(arr).tolist()]
+    bad = [f for f in out if not f > 0]
+    if bad:
+        raise ValueError(f"frequencies must be positive (Hz); got {bad[0]!r}. The quasi-static limit is reported "
+                         f"as the zero-frequency capacitance without asking for frequency 0")
+    return tuple(out)
+
+
+def _small_signal_contacts(value, names):
+    """The contacts the small-signal voltage is applied to, one column of the admittance each (default: all)."""
+    if value is None:
+        return tuple(names)
+    if isinstance(value, (str, bytes)) or not isinstance(value, (Sequence, np.ndarray)) or len(value) == 0:
+        raise ValueError("small_signal_contacts must be a nonempty sequence of contact tags")
+    picked = list(value)
+    unknown = [c for c in picked if c not in names]
+    if unknown:
+        raise ValueError(f"small_signal_contacts: {unknown!r} are not contacts; the contacts are {list(names)}")
+    if len(set(picked)) != len(picked):
+        raise ValueError("small_signal_contacts: a contact is listed twice")
+    return tuple(picked)
+
+
 def _contact_nodes(mesh, tag, label):
     if not isinstance(tag, str) or tag not in mesh.boundary:
         raise ValueError(f"{label}: {tag!r} is not a boundary node tag of the mesh "
@@ -179,7 +209,8 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
                           electron_mobility, hole_mobility, ohmic_contacts, donor_concentration=None,
                           acceptor_concentration=None, electron_lifetime=None, hole_lifetime=None,
                           electron_auger_coefficient=None, hole_auger_coefficient=None, insulator_regions=(),
-                          gate_contacts=None, work_function_difference=None, method="newton", bias_step=None):
+                          gate_contacts=None, work_function_difference=None, method="newton", bias_step=None,
+                          frequencies=None, small_signal_contacts=None):
     """Steady drift–diffusion on a 2D Delaunay P1 mesh in metres, in SI, per metre of depth.
 
     relative_permittivity: eps_r, a positive scalar or a table over every region.
@@ -302,6 +333,12 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
         raise ValueError(f"the contacts' bias sequences have different lengths {sorted(lengths)}")
     count = lengths.pop() if lengths else 1
     biases = {k: (v * count if len(v) == 1 else v) for k, v in biases.items()}
+    if frequencies is None and small_signal_contacts is not None:
+        raise ValueError("small_signal_contacts needs frequencies")
+    if frequencies is not None:
+        frequencies = _frequencies(frequencies)
+        small_signal_contacts = _small_signal_contacts(small_signal_contacts, [c[0] for c in contacts])
+        raise NotImplementedError("small-signal analysis: inputs checked; the analysis is not implemented yet")
 
     device = _dd.build_device(
         mesh.nodes, mesh.triangles, semi_elements=semi, eps_r=eps_r, mu_n=np.nan_to_num(mu_n),
