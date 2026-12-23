@@ -100,7 +100,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "acoustics.thermoviscous2d",
             # fluid–structure documents are for the command line and the API (simcase.fsi2d)
             "fsi.steady2d", "fsi.transient2d",
-            # variably saturated flow documents are for the command line and the API (simcase.richards2d)
+            # variably saturated flow: the 2D physics page checks it through /api/physics2d/check, outside this round trip
             "flow.richards2d",
             # compressible flow documents are for the command line and the API (simcase.compressible_flow2d)
             "flow.compressible2d",
