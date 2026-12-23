@@ -998,9 +998,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # Seven warnings and I-FIRST-DAMAGE-AT-HOLE of mechanics.laminate_damage2d: 174, 88 and 29 until then.
     # W-MHD-HARTMANN-LAYER, W-MHD-SIDE-LAYER, W-MHD-TURBULENT, W-MHD-WALL and W-MHD-ENGINE of flow.mhd_duct2d and
     # flow.mhd2d: 182 and 95 until then.
-    assert len(codes) == 187
+    # W-AVALANCHE-BREAKDOWN of semiconductor.steady2d (a point past avalanche breakdown, after the solve): 187 and 100
+    # until then.
+    assert len(codes) == 188
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 100
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 101
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 30
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1689,7 +1691,10 @@ SEMICONDUCTOR_MENUS = {
     "hole_auger_coefficient": ("m^6/s", "cm^6/s"), "recombination_rate": ("1/(m^3 s)", "1/(cm^3 s)"),
     "electron_quasi_fermi_potential": ("mV", "V"), "hole_quasi_fermi_potential": ("mV", "V"),
     "work_function_difference": ("mV", "V"), "gate_work_function_from_midgap": ("mV", "V"), "bias_step": ("mV", "V"),
-    "electron_current_per_depth": ("A/m", "mA/mm"), "hole_current_per_depth": ("A/m", "mA/mm")}
+    "electron_current_per_depth": ("A/m", "mA/mm"), "hole_current_per_depth": ("A/m", "mA/mm"),
+    "electron_impact_ionisation_coefficient": ("1/m", "1/cm"), "hole_impact_ionisation_coefficient": ("1/m", "1/cm"),
+    "electron_impact_ionisation_critical_field": ("V/m", "kV/cm"),
+    "hole_impact_ionisation_critical_field": ("V/m", "kV/cm")}
 
 # The registry addition of galerkin.phase_field_fracture2d: the toughness, the regularisation length, the
 # residual stiffness and the staggered stopping rule (api), and the regularised surface energy (output).
@@ -2691,7 +2696,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.semiconductor's small-signal analysis adds the eight bases of SMALL_SIGNAL_MENUS and
     # SMALL_SIGNAL_OUTPUT_ONLY (all outputs): 798 and 1054 until then.
     assert units.quantity("corner_frequency").places == ("result",)
-    assert len(units._ENTRIES) == 806 and len(names) == 1062
+    # galerkin.semiconductor's impact ionisation adds the four Chynoweth coefficients (material, api): 806 and 1062
+    # until then.
+    assert units.quantity("electron_impact_ionisation_critical_field").places == ("material", "api")
+    assert units.q("1231 kV/cm", "electron_impact_ionisation_critical_field") == 1.231e8
+    assert len(units._ENTRIES) == 810 and len(names) == 1066
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

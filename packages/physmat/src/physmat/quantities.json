@@ -252,6 +252,7 @@
   "E-UNREAD": {"severity": "error", "en": "A value the physics would not read (a property of the wrong region or mechanism).", "ko": "물리가 읽지 않을 값(잘못된 영역이나 메커니즘의 속성).", "raised_by": ["simcase.semiconductor2d"]},
   "E-VALUE": {"severity": "error", "en": "The engine refused a value of the document.", "ko": "엔진이 문서의 값을 거부함.", "raised_by": ["simcase.semiconductor2d", "simcase.compressible_flow2d"]},
   "W-DEGENERATE": {"severity": "warning", "en": "Doping at or above 1e25 m^-3, where Boltzmann statistics are not valid in silicon near 300 K.", "ko": "1e25 m^-3 이상의 도핑. 300 K 근처의 실리콘에서 Boltzmann 통계가 맞지 않는 범위.", "raised_by": ["simcase.semiconductor2d"]},
+  "W-AVALANCHE-BREAKDOWN": {"severity": "warning", "en": "After the solve, a bias point's multiplication estimate from impact ionisation exceeds 1e3: the point is past avalanche breakdown, where the current is limited by the series resistance and space charge and Chynoweth's local model is outside its range.", "ko": "풀이 뒤, 어떤 바이어스 점에서 충돌 이온화의 증배 추정이 1e3을 넘음: 사태 항복을 넘은 점이며, 그곳의 전류는 직렬 저항과 공간 전하가 정하고 Chynoweth의 국소 모형은 적용 범위 밖임.", "raised_by": ["simcase.semiconductor2d"]},
   "W-DEBYE-MESH": {"severity": "warning", "en": "A semiconductor region's largest cell spacing exceeds the extrinsic Debye length of its doping, or, after the solve, the cells across an inversion or accumulation layer exceed a quarter of the local Debye length of the solved carrier density: the potential and the currents are not resolved.", "ko": "반도체 영역의 가장 큰 셀 간격이 도핑의 외인성 Debye 길이를 넘거나, 풀이 뒤 반전층이나 축적층을 가로지르는 셀이 해의 운반자 밀도로 정한 국소 Debye 길이의 4분의 1을 넘음: 전위와 전류가 해상되지 않음.", "raised_by": ["simcase.semiconductor2d"]},
   "I-EXPLICIT-COST": {"severity": "info", "en": "The estimated stable step, step count and work of an explicit run, before it starts.", "ko": "양해법 실행을 시작하기 전에 추정한 안정 시간 간격, 걸음 수와 작업량.", "raised_by": ["simcase.mechanics_explicit3d", "simcase.compressible_flow2d"]},
   "W-EXPLICIT-COST": {"severity": "warning", "en": "An explicit run whose estimated work is large (above 1e9 element-steps; for flow.compressible2d above 2e8 cell-steps or 2e5 steps).", "ko": "추정 작업량이 큰 양해법 실행(1e9 요소-걸음 초과; flow.compressible2d는 2e8 셀-걸음 또는 2e5 걸음 초과).", "raised_by": ["simcase.mechanics_explicit3d", "simcase.compressible_flow2d"]},
@@ -7068,6 +7069,50 @@
    "band": null,
    "places": ["material", "api"],
    "description": {"en": "Auger coefficient C_p in (C_n n + C_p p)(n p - ni^2).", "ko": "Auger 재결합 (C_n n + C_p p)(n p - ni^2)의 계수 C_p."}
+  },
+  "electron_impact_ionisation_coefficient": {
+   "dimension": {"L": -1},
+   "unit": "1/m",
+   "menu": ["1/m", "1/cm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "description": {"en": "Impact ionisation coefficient a_n in Chynoweth's alpha_n = a_n exp(-b_n / E) for electrons: ionising events per metre of travel at a very high field; 0 for none.", "ko": "전자의 Chynoweth 식 alpha_n = a_n exp(-b_n / E)의 충돌 이온화 계수 a_n: 매우 높은 전기장에서 1 m 이동당 이온화 횟수. 0이면 없음."}
+  },
+  "electron_impact_ionisation_critical_field": {
+   "dimension": {"M": 1, "L": 1, "T": -3, "I": -1},
+   "unit": "V/m",
+   "menu": ["V/m", "kV/cm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "description": {"en": "Critical field b_n in Chynoweth's alpha_n = a_n exp(-b_n / E) for electrons.", "ko": "전자의 Chynoweth 식 alpha_n = a_n exp(-b_n / E)의 임계 전기장 b_n."}
+  },
+  "hole_impact_ionisation_coefficient": {
+   "dimension": {"L": -1},
+   "unit": "1/m",
+   "menu": ["1/m", "1/cm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "description": {"en": "Impact ionisation coefficient a_p in Chynoweth's alpha_p = a_p exp(-b_p / E) for holes: ionising events per metre of travel at a very high field; 0 for none.", "ko": "정공의 Chynoweth 식 alpha_p = a_p exp(-b_p / E)의 충돌 이온화 계수 a_p: 매우 높은 전기장에서 1 m 이동당 이온화 횟수. 0이면 없음."}
+  },
+  "hole_impact_ionisation_critical_field": {
+   "dimension": {"M": 1, "L": 1, "T": -3, "I": -1},
+   "unit": "V/m",
+   "menu": ["V/m", "kV/cm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "description": {"en": "Critical field b_p in Chynoweth's alpha_p = a_p exp(-b_p / E) for holes.", "ko": "정공의 Chynoweth 식 alpha_p = a_p exp(-b_p / E)의 임계 전기장 b_p."}
   },
   "recombination_rate": {
    "dimension": {"L": -3, "T": -1},
