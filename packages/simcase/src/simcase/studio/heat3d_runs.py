@@ -191,6 +191,15 @@ def _child_kind(doc):
     return run_kinds.for_document(doc).answers or heat3d_transient
 
 
+def _over(doc, kept) -> str | None:
+    """Why a run's kept mesh is too large to solve here, or None: the kind's ``cost_refusal`` of the mesh when it has
+    one, else its ``size_refusal`` of the node count."""
+    kind = _child_kind(doc)
+    if hasattr(kind, "cost_refusal"):
+        return kind.cost_refusal(doc, kept)
+    return kind.size_refusal(doc, len(kept.nodes))
+
+
 def _heat(run) -> bool:
     """Whether the run's kind has a temperature: every kind but those whose answers module says
     ``HEAT = False`` (E1, M1: ``elasticity3d_runs``, ``modes3d_runs``)."""
@@ -260,7 +269,7 @@ class Heat3DRuns:
                       pm_per_unit=int(model_comp.pm_per_unit))
             kept = self.meshes.kept_for(doc, comp)
             if kept is not None and run_kinds.for_document(doc).child_solve:
-                over = _child_kind(doc).size_refusal(doc, len(kept.nodes))
+                over = _over(doc, kept)
                 if over:                                           # the mesh is kept: before any process
                     raise Refused(400, over, code="E-CONTRACT")
                 if self.meshes.child_running():                    # its solve child needs the one child slot
@@ -366,7 +375,7 @@ class Heat3DRuns:
         """A transient run's solve: after the size check, ``heat3d_transient.child`` in a spawn child that
         holds the one child slot; Cancel ends it. The child's files are read back and removed."""
         kept = run.kept
-        over = _child_kind(run.doc).size_refusal(run.doc, len(kept.nodes))
+        over = _over(run.doc, kept)
         if over:                                    # after the mesh step, before the solve child
             self._finish(run, error={"message": over, "code": "E-CONTRACT"})
             return
@@ -813,10 +822,11 @@ class Heat3DRuns:
 
     def export(self, run_id: str, name: str, axis=None, at=None, time=None, point=None,
                field=None, mode=None, step=None) -> tuple[bytes, str, str]:
-        run = self._mode(self.done(run_id, time), mode, time, step)
+        run = self.done(run_id, time)
+        if name in getattr(_answers(run), "EXPORTS", ()):   # M1: the kind's own exports (frequencies.csv), of the whole run
+            return _answers(run).export(run, name, lambda first: self._header(run, first))
+        run = self._mode(run, mode, time, step)
         transient = isinstance(run.result, heat3d_transient.Held)
-        if name in getattr(_answers(run), "EXPORTS", ()):   # M1: the kind's own exports (frequencies.csv)
-            return _answers(run).export(self.done(run_id), name, lambda first: self._header(run, first))
         chosen = self._field(run, field)
         if chosen != "temperature" and name in ("cut.csv", "surface.csv"):
             return self._export_field(run, name, chosen, axis, at)
