@@ -48,6 +48,7 @@
 // for Navier–Stokes, its mass density. The record keeps |u|, u_x, u_y, u_z and p per surface node; the values list
 // each boundary's flow rate and force, the mass balance and, for Stokes, the force balance.
 // The moisture kinds (moisture.transient3d, mechanics.hygrothermal3d) go to workspace-model3d-moisture.mjs.
+import {writtenNumber} from './workspace-number.mjs';
 import {perTriangle} from './workspace-model3d-fields.mjs';
 import {modesSurface} from './workspace-model3d-modes.mjs';
 import {MOISTURE,HYGROTHERMAL,MOISTURE_RECORD,HYGROTHERMAL_RECORD,MOISTURE_QUANTITIES,PACKED,TIME_WORD,isMoistureKind,isMoistureRecord,moistureName,
@@ -339,7 +340,7 @@ function quantity(raw,kind,what,{sign='positive',unit=null}={}){
  if(!(u in UNITS[kind]))fail(`${u} is not a unit of ${what.toLowerCase()} (${Object.keys(UNITS[kind]).join(', ')}).`);
  if(sign==='positive'&&!(v>0))fail(`${what} must be positive.`);
  if(sign==='nonnegative'&&v<0)fail(`${what} must not be negative.`);
- return {text:`${m[1]} ${u}`,si:v*UNITS[kind][u],value:v,unit:u};
+ return {text:`${writtenNumber(m[1])} ${u}`,si:v*UNITS[kind][u],value:v,unit:u};
 }
 const NAMES=/^[A-Za-z_][A-Za-z0-9_.\-]*$/;
 /** Boundary names, comma or space separated, each once. */
@@ -392,7 +393,7 @@ export function setFrequency(doc,raw){
   if(zero?x<0:!(x>0))fail(zero?'A frequency must not be negative.':'A frequency must be positive.');}
  if(values.length>1&&e.type!==PRESSURE&&e.type!==PIEZO_HARMONIC)fail(`${kindName(e.type)} takes one frequency.`);
  if(values.length>MAXIMUM_FREQUENCIES)fail(`At most ${MAXIMUM_FREQUENCIES} frequencies.`);
- e.frequency=values.length===1?`${values[0]} ${unit}`:{unit,values:values.map(Number)};
+ e.frequency=values.length===1?`${writtenNumber(values[0])} ${unit}`:{unit,values:values.map(Number)};
  return out;
 }
 /** The ports of a driven guide, in order: one or more boundary names, each once, none also absorbing. */

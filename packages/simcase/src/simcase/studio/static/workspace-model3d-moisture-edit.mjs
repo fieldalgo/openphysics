@@ -10,6 +10,7 @@
 // A setter refuses a value the document reader refuses, in named words, before the document changes, and changes its
 // own keys only: orthotropic records, material axes and keys this page does not know stay as the file has them.
 // workspace-model3d-wave.mjs adds and removes the kinds. The words are in STRINGS (English and Korean, equal keys).
+import {writtenNumber} from './workspace-number.mjs';
 import {usedMaterials} from './workspace-model3d-wave.mjs';
 import {MOISTURE,HYGROTHERMAL,isMoistureKind,moistureName,axesWords} from './workspace-model3d-moisture.mjs';
 
@@ -76,14 +77,14 @@ function quantity(raw,units,what,example){
  const value=finite(m[1]);if(m[2]===undefined)fail(`Give ${what} its unit (${units.join(', ')}), such as ${example}.`);
  const unit=SPELLINGS[m[2].trim()]??m[2].trim();
  if(!units.includes(unit))fail(`${unit} is not a unit of ${what} (${units.join(', ')}).`);
- return {text:`${m[1]} ${unit}`,value,unit};
+ return {text:`${writtenNumber(m[1])} ${unit}`,value,unit};
 }
 /** A relative humidity as the document writes it: "85 %" stays text, a fraction is a number. {value, si} */
 function humidity(raw,what){
  const m=QNUM.exec(String(raw??''));if(!m||(m[2]!==undefined&&m[2].trim()!=='%'))fail(`Enter ${what} as ${W.humidity_hint}, such as 85 %.`);
  const v=finite(m[1]),percent=m[2]!==undefined,si=percent?v/100:v;
  if(!(si>=0&&si<=1))fail(percent?`${what} must be from 0 % to 100 %.`:`${what} ${m[1]} is not from 0 to 1; write a percentage with its sign, such as 85 %.`);
- return {value:percent?`${m[1]} %`:v,si};
+ return {value:percent?`${writtenNumber(m[1])} %`:v,si};
 }
 /** The fraction of a humidity as a document gives it, or null for a form this page does not read. */
 export function humidityOf(value){
@@ -247,7 +248,7 @@ export function setLongestStep(doc,raw){
  if(empty(raw)){delete out.study.time.maximum_step;return out;}
  const t=time(raw,'the longest time step'),unit=written(t.unit),v=inUnit(t,unit);
  if(!(v>0))fail('The longest time step must be above zero.');
- out.study.time.maximum_step=t.unit==='d'?`${v} ${unit}`:`${QNUM.exec(String(raw))[1]} ${unit}`;return out;
+ out.study.time.maximum_step=t.unit==='d'?`${v} ${unit}`:`${writtenNumber(QNUM.exec(String(raw))[1])} ${unit}`;return out;
 }
 
 // ---- the swelling stress ---------------------------------------------------------------------------

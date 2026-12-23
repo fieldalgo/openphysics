@@ -172,6 +172,25 @@ def test_taking_the_stress_off_an_orthotropic_model_leaves_a_document_the_reader
     assert reads(answer["doc"])
 
 
+def test_a_number_without_a_digit_beside_its_point_is_written_as_the_reader_wants():
+    """The page takes ".5 %" and writes "0.5 %"; the reader refuses the first (found in review, 2026-12-23)."""
+    base = swelling()[1]
+    typed = [(call, text, path, want) for call, path, kind in (
+        (["setHumidity", "z1"], HELD, "%"), (["setMoistureMaterial", "compound", "youngs_modulus"], (*C, "youngs_modulus"), "GPa"),
+        (["setLongestStep"], ("study", "time", "maximum_step"), "h")) for text, want in (
+        (f".5 {kind}", f"0.5 {kind}"), (f"5. {kind}", f"5 {kind}"), (f"+.5e0 {kind}", f"+0.5e0 {kind}"))]
+    for (call, text, path, want), answer in zip(typed, page([{"doc": base, "steps": [[*c, t]]} for c, t, _p, _w in typed])):
+        at, raw = answer["doc"], copy.deepcopy(base)
+        for key in path:
+            at = at[key]
+        assert at == want and reads(answer["doc"]), text
+        holder = raw
+        for key in path[:-1]:
+            holder = holder[key]
+        holder[path[-1]] = text
+        assert not reads(raw), text
+
+
 def test_temperatures_come_together_and_above_absolute_zero():
     base = swelling()[1]
     given = [("85 degC", "448 K"), ("0 K", "448 K"), ("-273.15 degC", "448 K"), ("358 K", ""), ("358", "448 K"), ("", "")]
