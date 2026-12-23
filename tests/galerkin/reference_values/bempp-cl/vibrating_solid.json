@@ -1,0 +1,166 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "bempp_skfem_vibrating_solid",
+ "physics": "forced vibration of an elastic solid in an unbounded fluid, both ways coupled",
+ "comparison": "same-discretization",
+ "role": "code-to-code check of the solid, the fluid, their coupling and the solve on one mesh; the analytical gates are series of elastic spheres, not these values",
+ "references": [
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "lock": "tests/galerkin/reference_values/bempp-cl/requirements-vibrating-solid.txt",
+    "command": "python -m pip install --require-hashes --only-binary :all: -r requirements-vibrating-solid.txt"
+   },
+   "settings": {
+    "elements": "ElementVector(ElementTetP1), intorder 2"
+   },
+   "discretization": {
+    "kind": "P1 tetrahedra on the stored mesh"
+   },
+   "arrays": [
+    "nodes",
+    "tetrahedra",
+    "wet_nodes",
+    "displacement"
+   ],
+   "execution": "separate-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "no openphysics package imported; the two tools are joined with NumPy"
+   }
+  },
+  {
+   "tool": "bempp-cl",
+   "version": "0.4.2",
+   "build": "PyPI wheel bempp-cl-0.4.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "MIT",
+   "source": "https://github.com/bempp/bempp-cl",
+   "install": {
+    "kind": "pip",
+    "lock": "tests/galerkin/reference_values/bempp-cl/requirements-vibrating-solid.txt",
+    "command": "python -m pip install --require-hashes --only-binary :all: -r requirements-vibrating-solid.txt"
+   },
+   "settings": {
+    "operators": "helmholtz boundary and far-field operators, dense, numba",
+    "quadrature": "8 and 8"
+   },
+   "discretization": {
+    "kind": "continuous P1 pressure and piecewise constant dp/dn on the wet triangles"
+   },
+   "arrays": [
+    "pressure",
+    "radiated_power"
+   ],
+   "execution": "separate-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "no openphysics package imported; the two tools are joined with NumPy"
+   }
+  }
+ ],
+ "generator": {
+  "path": "tests/galerkin/reference_values/bempp-cl/generate_vibrating_solid.py",
+  "sha256": "2c484729d6d5bb95ee25d7d183bf7cad5ade639d5f8da1e0f988eb4727e573b4",
+  "command": "python generate_vibrating_solid.py OUTPUT.json --product-commit SHA",
+  "product_commit": "cad6e76cc684e025da1be66d98bbdc32b2695d91",
+  "clean": true
+ },
+ "generated_utc": "2026-12-23T06:15:33Z",
+ "environment": {
+  "python": "3.12.3",
+  "numpy": "2.5.5",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64/complex128",
+  "backend/device": "cpu"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 82.1,
+  "peak_rss_mb": null,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time",
+   "peak memory",
+   "thread count"
+  ]
+ },
+ "inputs": {
+  "case": "Free L-shaped polymer body in water under a uniform traction on its whole surface (P1 solid, P1 pressure, piecewise constant normal derivative)",
+  "frequency": 400.0,
+  "youngs_modulus": 3000000000.0,
+  "poisson_ratio": 0.35,
+  "mass_density": 1200.0,
+  "fluid_mass_density": 1000.0,
+  "speed_of_sound": 1500.0,
+  "traction_real": [
+   1.0,
+   0.0,
+   0.5
+  ],
+  "traction_imag": [
+   0.0,
+   2.0,
+   0.0
+  ],
+  "time_convention": "exp(-i omega t)"
+ },
+ "matched": [
+  "mesh, elements, coupling, far-field dissipation, material, load, frequency, exp(-i omega t)"
+ ],
+ "not_matched": [
+  "quadrature rules",
+  "dense direct solve against the product's iteration"
+ ],
+ "reference_self_check": [
+  "relative change of the displacement and the pressure between quadrature orders 6 and 8 = 3.688e-06, 1.225e-05",
+  "fed power over radiated power - 1 = 0.000e+00"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows"
+ ],
+ "payload": {
+  "file": "vibrating_solid.npz",
+  "format": "npz",
+  "file_sha256": "89dce44777acba7060bfe58b11b4ad98c11e6da7d1adf99d48d6f9da97992ba0",
+  "arrays": [
+   "displacement",
+   "nodes",
+   "pressure",
+   "radiated_power",
+   "tetrahedra",
+   "wet_nodes"
+  ]
+ },
+ "values_sha256": "1c145bb676484d214662f4cf44d4132ddcbeb71656242c1247d0b092d805499f",
+ "content_sha256": "de91ccd1ca96bbf21f8d194a2807407da8227475d7104c365d3b94e82e43927c",
+ "consumers": [
+  "tests/galerkin/test_reference_bempp_vibrating_solid.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "numba compile not timed; source: generator output",
+  "cost.compute_s": "not timed apart from the wall time; source: generator output",
+  "cost.peak_rss_mb": "not measured; source: generator output",
+  "cost.threads": "not logged; source: generator output"
+ },
+ "regeneration": []
+}
