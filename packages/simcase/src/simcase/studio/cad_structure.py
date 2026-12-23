@@ -761,6 +761,8 @@ def solve(volume_mesh, inputs, report, kept=None):
                 return volume_mesh                        # the refusal
         mesh = hmesh = emesh = study_runs.Mesh(volume_mesh, inputs)
     listed = inputs["study"].get("bodies")
+    if listed is not None and set(listed) >= set(hmesh.bodies):
+        listed = None                                     # section 18.1: a list of every body solves as without it
     if listed is not None:
         # cad_document_v16.md section 18.2: the elastic solve on the listed bodies' tetrahedra; the heat and the
         # electric part stay the whole model's
