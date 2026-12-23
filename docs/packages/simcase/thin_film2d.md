@@ -35,7 +35,7 @@ constant `dynamic_viscosity`. `mass_density`, the same in every region or in non
 | `wall_velocity` | liquid, gas | `{"lower": [x, y], "upper": [x, y]}`; a wall left out is at rest. The gap is fixed in space |
 | `cavitation` | liquid | `"mass-conserving"` (the default), `"reynolds"` or `"none"` |
 | `cavitation_pressure` | liquid | required except with `"none"`, on the scale of `prescribed_pressure` |
-| `prescribed_film_fraction` | liquid | `{boundary: 0 to 1}`, how full the oil is that the walls carry in; only with `"mass-conserving"` |
+| `prescribed_film_fraction` | liquid | `{boundary: 0 to 1}`, how full the oil is that the walls carry in; only with `"mass-conserving"`, and 1 where the pressure is above `cavitation_pressure` |
 | `absolute_pressure` | gas, squeeze | the ambient pressure; required |
 | `slip_model` | gas, squeeze | `"none"` (the default), `"first-order"` or `"veijola"` |
 | `mean_free_path`, `accommodation_coefficient` | gas, squeeze | with a slip model; the second only with `"first-order"` |
