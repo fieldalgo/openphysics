@@ -38,6 +38,9 @@ final. The rule (docs/packages/galerkin/thermal3d.md):
   gives ``RepeatedSolve`` a builder instead (``preconditioner=build``, ``build(matrix_exponent)``
   returning ``(apply, levels)`` for the block scaled by ``2^-matrix_exponent``), called once per
   operator. The default ``"diagonal"`` performs exactly the operations it did before the option existed.
+  ``RepeatedSolve(cap=...)`` gives the iteration another cap; the elastic solve passes
+  ``amg_iteration_cap(n)`` with its AMG builder (an AMG iteration costs far more than a diagonal one, so the
+  diagonal's cap would let a system that is not accepted run for half an hour before saying so).
 
 Not accepted: the cap reached (or, with ``stop_early``, the first solve's limit); a number that is not finite or a step of the recurrence that is
 not a descent (``p . K p`` or ``r . z`` not positive); a diagonal entry below the floor or not finite;
@@ -65,6 +68,18 @@ def iteration_cap(n: int) -> int:
     while m > 1 and (m - 1) ** 3 >= target:
         m -= 1
     return m
+
+
+#: The cap of the elastic solve's AMG iteration (``amg_iteration_cap``). Measured order 2 CAD solves accepted by
+#: it took at most 680 iterations in all, over two right-hand sides (a bimetal cantilever of 973,038 unknowns;
+#: 13 solves from 18,759 to 973,038 unknowns, 204 to 680; packages of about 210,000 unknowns 417 to 419). The
+#: first solve's limit under ``stop_early``, three fifths of this, 1,500, is at least twice that largest total.
+AMG_ITERATION_CAP = 2_500
+
+
+def amg_iteration_cap(n: int) -> int:
+    """The elastic AMG iteration's cap: ``iteration_cap(n)``, at most ``AMG_ITERATION_CAP``."""
+    return min(iteration_cap(n), AMG_ITERATION_CAP)
 
 
 def first_solve_limit(cap: int) -> int:
@@ -139,10 +154,11 @@ def _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target):
     return x, False, maxiter
 
 
-def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_early=False):
-    """The accepted solution of ``A x = b`` or None; ``counts`` receives what was done."""
+def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_early=False, cap=None):
+    """The accepted solution of ``A x = b`` or None; ``counts`` receives what was done. ``cap``: the
+    iterations of the call, ``iteration_cap(n)`` when None."""
     n = A.shape[0]
-    cap = iteration_cap(n)
+    cap = iteration_cap(n) if cap is None else int(cap)
     first = first_solve_limit(cap) if stop_early else cap
     counts.update(unknowns=n, cap=cap, iterations=0, corrections=0, last_correction=None)
     if preconditioner != "diagonal":
@@ -242,7 +258,8 @@ class RepeatedSolve:
     checked against ``RESIDUAL_LIMIT``. The caller's direct factorization, ``direct()`` (an object with
     ``solve``), is built once, at the first of: a right-hand side whose iteration is not accepted;
     the iterations summed over the right-hand sides exceeding ``budget`` =
-    ``iteration_cap(n) * n // ITERATIVE_ABOVE`` (checked before a solve starts); ``use_direct()``.
+    ``cap * n // ITERATIVE_ABOVE`` (checked before a solve starts); ``use_direct()``. ``cap`` is each
+    iteration's cap, ``iteration_cap(n)`` when None (the elastic AMG iteration: ``amg_iteration_cap(n)``).
     From then on every right-hand side is solved by that factorization and the iteration is not used
     again; if building it raises, every later solve raises the same exception without another attempt. ``factorizations`` (0 or 1), ``iterations`` and ``iterated`` (accepted iterative solves)
     say what was done; ``last`` holds the counts of the latest iteration.
@@ -255,12 +272,13 @@ class RepeatedSolve:
     there. A caller whose ``direct`` only refuses leaves it False: its iteration may use the whole cap.
     """
 
-    def __init__(self, matrix, direct, *, correction_limit, preconditioner=None, stop_early=False):
+    def __init__(self, matrix, direct, *, correction_limit, preconditioner=None, stop_early=False, cap=None):
         self._build, self._built = preconditioner, None
         self.setups = 0
         self.matrix = matrix.tocsr()
         self.unknowns = self.matrix.shape[0]
-        self.budget = iteration_cap(self.unknowns) * self.unknowns // ITERATIVE_ABOVE
+        self.cap = cap
+        self.budget = (iteration_cap(self.unknowns) if cap is None else int(cap)) * self.unknowns // ITERATIVE_ABOVE
         self.correction_limit = correction_limit
         self.stop_early = stop_early
         self._direct = direct
@@ -315,7 +333,8 @@ class RepeatedSolve:
             options = () if self._build is None else (self._setup,)
             if self.stop_early:
                 options = (options or ("diagonal",)) + (True,)
-            x = _iterate(self.matrix, b, self.correction_limit, self.last, *options)
+            x = (_iterate(self.matrix, b, self.correction_limit, self.last, *options) if self.cap is None
+                 else _iterate(self.matrix, b, self.correction_limit, self.last, *options, cap=self.cap))
             self.iterations += self.last.get("iterations", 0)
             if x is not None and residual_measure(self.matrix, x, b, np.arange(self.unknowns)) <= RESIDUAL_LIMIT:
                 self.iterated += 1
