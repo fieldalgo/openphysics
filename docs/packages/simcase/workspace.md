@@ -2766,6 +2766,10 @@ switch being megabytes; the other pages' body routes keep 1 MiB.
   the document as typed (a number and its unit) and `POST /api/frame/check` answers every edit. The page itself
   checks only that a field is filled and the structure it adds or removes: a node, a member, a section, a nodal or
   member load, a spring, a held list, a release, or a key the slot table offers there.
+- **Language.** The page follows the workspace's language choice (English or Korean) at once. A change keeps the
+  document, the runs, the shown diagram and its scale, the turned view, and a text typed into a field and not yet
+  applied. Numbers, units, the document's own keys and names, the reader's messages and the saved files are the same
+  in both languages.
 - **Edit.** The tree lists the document, the nodes, sections, members, supports (held components, springs and
   prescribed values), loads (static and buckling), the study values (length unit, subdivision, station count, mode
   count, torsional buckling) and the units. A refusal is shown in the kind's words at the field its path names, or
