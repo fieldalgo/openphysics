@@ -31,7 +31,7 @@ from galerkin.porous_flow import solve_darcy, solve_transient_darcy
 | `fluid_mass_density`, `gravitational_acceleration` | `rho_f` in kg/m³ (scalar or region table) and `g` as a `(2,)` vector in m/s². They make up the gravity part of the flux. Give both or neither. |
 | `element_order` | `1` (P1, the default) or `2` (P2). |
 | `storage_coefficient` | Transient only: `S` in 1/Pa, `>= 0`, a scalar or a region table. |
-| `time`, `time_integration` | Transient only: increasing instants in s (at least two). `"bdf2"` (the default) takes one backward-Euler step, then BDF2, and needs a uniform grid (relative spread at most 1e-12). `"backward_euler"` accepts any grid. Data are sampled at the end of every step. |
+| `time`, `time_integration` | Transient only: increasing instants in s (at least two). `"bdf2"` (the default) takes one backward-Euler step, then BDF2, and needs a uniform grid ([to rounding](transient_eddy_current.md#time-grid)). `"backward_euler"` accepts any grid. Data are sampled at the end of every step. |
 | `initial_pore_pressure` | Transient only: Pa, a scalar, or `(n,)` at the pressure dofs (`n = N`, or `N + E` with P2). |
 
 **Shared corners.** Two tags that meet at a node may both prescribe the pressure there only if their values agree
