@@ -52,6 +52,7 @@
 | `adiabatic_walls` | 열유속이 없는 점착 벽 |
 | `wall_model` | `"resolved"`(기본) 또는 `"boundary_layer"`, 아래 참조 |
 | `transmission` | `{"from": 구동 경계, "to": 임피던스 경계}` |
+| `porous_regions`, `absorption` | 영역에 넣는 폼이나 섬유 재료(`boundary_layer`에서만)와 경계의 흡음 계수: [다공성 흡음재](acoustics_porous_regions.md) |
 
 - 그 밖의 바깥 경계는 모두 주변 온도의 강체 점착 벽입니다(`I-DEFAULT-BOUNDARY`).
 - 기체의 재료는 `mass_density`, `speed_of_sound`, `dynamic_viscosity`, `thermal_conductivity`, `specific_heat_capacity`를 줍니다.
