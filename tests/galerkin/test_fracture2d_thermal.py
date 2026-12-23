@@ -39,6 +39,7 @@ import os
 import subprocess
 import sys
 import textwrap
+from functools import lru_cache
 
 import numpy as np
 import pytest
@@ -95,6 +96,7 @@ def test_c1_free_expansion_gives_zero(h, plane):
 
 
 # ---------------------------------------------------------------- T2
+@lru_cache(maxsize=None)
 def flux_plate(h_tip):
     """The registered T2 mesh (make_holdout.py): graded notch mesh of the square of side L."""
     from meshine import Domain, generate
@@ -135,7 +137,9 @@ def exact_theta(points):
     return np.real(1j * (Q0 / K_COND) * np.sqrt(z - A) * np.sqrt(z + A))
 
 
+@lru_cache(maxsize=None)
 def flux_solve(mesh, plane, thermal=True, shear=0.0):
+    """Solved once per mesh and load: the injections change only the integrals, which are never kept."""
     on = mesh.boundary["outer"]
     if thermal:
         heat = solve_steady_heat(mesh, thermal_conductivity=K_COND, prescribed_temperature={

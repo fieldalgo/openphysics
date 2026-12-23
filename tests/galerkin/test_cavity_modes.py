@@ -9,6 +9,8 @@ mode appears between the physical ones, and that the resonances converge at
 second order.
 """
 
+from functools import lru_cache
+
 import numpy as np
 import pytest
 import scipy.sparse as sp
@@ -164,6 +166,7 @@ needs_gmsh = pytest.mark.skipif(not _has_gmsh(),
                                 reason="the gmsh executable is not installed")
 
 
+@lru_cache(maxsize=None)
 def _unstructured_cavity(lc, nev=16, sigma=None):
     from gmshio import geo, generate, to_fem3d
     from galerkin import from_mesher
@@ -226,6 +229,7 @@ def test_unstructured_cavity_improves_under_refinement(refsol):
 meshine = pytest.importorskip("meshine")
 
 
+@lru_cache(maxsize=None)
 def _extruded_cavity(size, nev=16, sigma=None):
     from galerkin import from_mesher
     from meshine import Domain, box_sides, extrude, generate, rectangle
@@ -288,6 +292,7 @@ _CUBE = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 
 _FACES = [[[0, 3, 2, 1]], [[4, 5, 6, 7]], [[0, 1, 5, 4]], [[2, 3, 7, 6]], [[1, 2, 6, 5]], [[0, 4, 7, 3]]]
 
 
+@lru_cache(maxsize=None)
 def _meshloom_cavity(h, nev=16, sigma=None):
     from galerkin import from_mesher
 
