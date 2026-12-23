@@ -5,6 +5,8 @@
 `galerkin.core_loss`는 이미 구한 자속 밀도에서 철심의 자기 손실을 계산합니다. 자속 밀도는 2D나 축대칭 풀이
 ([와전류](eddy_current.md), [축대칭 와전류](eddy_current_axisymmetric.md), [과도 와전류](transient_eddy_current.md),
 [회전기](rotating_machine.md))의 결과입니다. SI 단위와 NumPy를 쓰는 사후 계산이며 풀이와 장을 바꾸지 않습니다.
+문서로는 [`em.eddy_current2d`](../simcase/em_eddy_current2d.md#철손)와 [`em.transient_eddy2d`](../simcase/em_transient_eddy2d.md#철손)의
+`core_loss` 블록을 씁니다.
 
 ```python
 import numpy as np
