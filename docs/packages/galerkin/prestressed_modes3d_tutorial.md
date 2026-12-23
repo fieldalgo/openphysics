@@ -2,7 +2,10 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/prestressed_modes3d_tutorial.md)
 
-Cool or warm a metal strip held between rigid walls, hear its pitch change, and find the temperature at which it buckles.
+Cool or warm a metal strip held between rigid walls, see its pitch change, and find the temperature at which it buckles.
+
+The pitch is the strip's lowest **natural frequency**, the one at which it keeps vibrating after a tap. **Buckling** is what a thin
+part does when it is squeezed too hard along its length: it suddenly gives way sideways.
 
 **You need** `galerkin` with its `figures` extra (Matplotlib). The full run took about 15 s and `--quick`
 about 3.5 s, on one thread of a Linux container. From the repository root:
@@ -70,6 +73,15 @@ Twice the thickness, or half the length, raises the buckling temperature four ti
 
 At 35 K of warming the original strip has already buckled. The solver then refuses with a message that the loads are at or above the
 buckling load. It does not return a frequency.
+
+**What can go wrong**
+
+- **First-order elements.** On the drawn mesh without `QuadraticMesh3D`, the frequency without stress is 758 Hz instead of 262 Hz.
+  Thin parts in bending need second-order elements.
+- **Too few temperatures near buckling.** The frequency drops steeply there. Extend its square, as in the right picture, not the
+  frequency itself.
+- **Forgetting the reference temperature.** The stress comes from the difference to `stress_free_temperature`. That is the temperature
+  at which the strip was fixed to the walls, not necessarily room temperature.
 
 ## 4. Know the limits
 

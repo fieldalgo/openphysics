@@ -108,6 +108,16 @@ def test_beam_pull_in(tmp_path):
     assert values["usable_voltage"] == pytest.approx(values["pull_in_voltage"], rel=1e-9)
 
 
+def test_beam_pull_in_mesh_follows_the_gap(monkeypatch):
+    """The beam keeps its thickness when a reader changes GAP: its surface must stay a mesh line."""
+    monkeypatch.syspath_prepend(str(ROOT / "examples" / "galerkin"))
+    import beam_pull_in as example
+    monkeypatch.setattr(example, "GAP", 0.5e-6)
+    mesh = example.beam_mesh(0)
+    beam = mesh.areas()[mesh.regions == mesh.region_names.index("solid")].sum()
+    assert beam == pytest.approx(example.LENGTH * example.THICKNESS, rel=1e-12)
+
+
 def test_graded_rod_lens(tmp_path):
     (values,) = quick("graded_rod_lens", tmp_path)
     assert values["lost"] == 0

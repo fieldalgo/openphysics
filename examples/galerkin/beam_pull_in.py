@@ -23,14 +23,18 @@ YOUNGS_MODULUS, POISSON_RATIO = 169e9, 0.06  # Pa, - (silicon, approximate)
 
 
 def beam_mesh(level):
-    """The gap (below) and the beam (above): 24 x 6 rectangles on level 0, halved on each level."""
+    """The gap (below) and the beam (above): 24 x (2 + 4) rectangles on level 0, halved on each level."""
     n = 2**level
-    grid = rectangle_mesh(LENGTH, GAP + THICKNESS, 24 * n, 6 * n)
-    beam = grid.nodes[grid.triangles].mean(axis=1)[:, 1] > GAP
+    grid = rectangle_mesh(LENGTH, 6 * n, 24 * n, 6 * n)  # rows of height 1: 2 n in the gap, 4 n in the beam
+    row = grid.nodes[:, 1]
+    # Give the rows their real heights, so that the surface of the beam is a mesh line for any gap and thickness.
+    height = np.where(row <= 2 * n, row / (2 * n) * GAP, GAP + (row - 2 * n) / (4 * n) * THICKNESS)
+    beam = row[grid.triangles].mean(axis=1) > 2 * n
     ends = np.concatenate([grid.boundary_edges["left"], grid.boundary_edges["right"]])
-    clamps, ground = ends[grid.nodes[ends].mean(axis=1)[:, 1] > GAP], grid.boundary_edges["bottom"]
-    return Mesh(grid.nodes, grid.triangles, {"clamps": np.unique(clamps), "ground": np.unique(ground)},
-                {"clamps": clamps, "ground": ground}, beam.astype(int), ["gap", "solid"])
+    clamps, ground = ends[row[ends].mean(axis=1) > 2 * n], grid.boundary_edges["bottom"]
+    return Mesh(np.column_stack([grid.nodes[:, 0], height]), grid.triangles,
+                {"clamps": np.unique(clamps), "ground": np.unique(ground)}, {"clamps": clamps, "ground": ground},
+                beam.astype(int), ["gap", "solid"])
 
 
 def solve(level):
