@@ -72,11 +72,11 @@ may act on different selections that overlap.
 | `materials.<m>` | as in [`mechanics.prestressed_modes3d`](mechanics_prestressed_modes3d.md#keys) |
 | `physics.<name>.supports`, `.prescribed_displacement` | as there: whole faces and single components that hold the vibrating body |
 | `physics.<name>.prestress_supports`, `.prestress_displacement` | as there: what holds the static solve instead |
-| `physics.<name>.element_order` | required: `1` or `2`, without a default |
+| `physics.<name>.element_order` | required: `1` or `2`, without a default. Linear tetrahedra lock in bending: use `2` for slender or thin parts |
 | `physics.<name>.frequency` | required: 1 to 100 different values, 0 or more |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); absent means none |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); absent means none |
-| `physics.<name>.accept` | `{"W-PRESTRESS-UNSTABLE": "reason"}` or `W-PRESTRESS-SUPPORT-RELEASED`: acknowledges a warning |
+| `physics.<name>.accept` | `{"W-PRESTRESS-UNSTABLE": "reason"}` or `W-PRESTRESS-SUPPORT-RELEASED`: acknowledges a warning; `W-P1-LOCKING` and `W-P2-THIN-PLATE`, of [too few elements in bending](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending), likewise |
 | `mesh.element_size` | required |
 
 **Damping.** α and β are the Rayleigh coefficients. A damping ratio ζ at the frequency f from α alone is α = 4πfζ: 0.5 % at
@@ -84,10 +84,14 @@ may act on different selections that overlap.
 loss inside the material comes from its strain. The summary says so in `damping_note`. A program that applies β to the whole
 tangent stiffness gives another damping for the same β. `modal_damping_ratio` is refused: this type solves without modes.
 
-**The two warnings** are those of [the modes](mechanics_prestressed_modes3d.md#keys), with the same meaning.
+**The two warnings of the prestress** are those of [the modes](mechanics_prestressed_modes3d.md#keys), with the same meaning.
 `W-PRESTRESS-UNSTABLE`: the static loads buckle the body on the static supports alone, and the response belongs to no real
 state. `W-PRESTRESS-SUPPORT-RELEASED`: the static solve holds something that the vibration does not. With `--strict` an
 unacknowledged one gives exit code 3.
+
+**A slender or thin body on linear tetrahedra** is too stiff, and its resonances move. With `element_order` 1 the example
+above answers 3.38e-6 m at 1300 Hz instead of 6.93e-5 m. The run gives `W-P1-LOCKING` before the solve, and at
+`element_order: 2` `W-P2-THIN-PLATE` for elements too long for a thin plate.
 
 Refused after the solve (`E-DOMAIN`): static loads at or above the buckling load, at `physics.<name>.static_load`, and an
 undamped frequency at which the system is numerically singular, at `physics.<name>.frequency`. Close to a resonance with
