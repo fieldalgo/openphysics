@@ -200,7 +200,8 @@ array round trip, both bitwise, on all three routes, and the three refusals.
 | `physics.<name>.heat_source_density` | one value, or `{key: value}`. A key is a region string of the [selector rules](geometry_document.md#selector-rules-frozen): a named region selection (meshloom route), a region name, or a feature id (the regions it owns; a `layers` id: all its layers). Every key names whole regions. To heat one layer, give it a `region` (`{"name": "top", "material": "Si", "region": "Si_top"}`). Absent: no source |
 | `physics.<name>.enclosure_radiation` | `{boundary name: {"emissivity": <number in [0, 1]>, "ambient_temperature": "<K>"}}`, the names as for `radiation`: the listed faces exchange radiation with each other and the surroundings ([radiation exchange between surfaces](thermal_enclosure_radiation.md)); at most 3000 listed faces. Absent or `{}`: none |
 | `physics.<name>.accept` | `{code: reason}`: acknowledges the `W-SOURCE-RESOLUTION` and `W-CONDUCTIVITY-RESOLUTION` warnings of the run, so that `run --strict` passes them |
-| `materials.<m>.thermal_conductivity` | the conductivity of every region whose material is `m`: one value, or a [temperature table](thermal_conductivity_table.md) (k(T), solved by Newton) |
+| `materials.<m>.thermal_conductivity` | the conductivity of every region whose material is `m`: one value, three [along the material axes](#conductivity-along-the-material-axes), or a [temperature table](thermal_conductivity_table.md) (k(T), solved by Newton) |
+| `physics.<name>.material_axes` | `{region: {"axis_1": [x, y, z], "axis_2": [x, y, z]}}` of regions with three conductivities; absent: the global axes |
 | `mesh.element_size` | required; `mesh.element_count_limit` on every route (default 600,000 tetrahedra; on the extrude route checked against the exact count after the footprint mesh and before extruding); on the meshloom route also `mesh.controls`, as [build_mesh3d](geometry_engine3d.md#use) takes them. A component that holds only a `layers` feature (the extrude route) takes no `mesh.controls` entry: each is refused by name (`E-CONTRACT` at `mesh.controls[i]`: "a 3d component that holds only a layers feature takes no mesh.controls entry; set mesh.element_size or the layers feature's element_size, or add a feature"; a distance grading in its own words with the same remedy) by `estimate_mesh3d`, `build_thermal3d_mesh` and the run |
 
 Every exterior face that neither `prescribed_temperature`, `convection`, `radiation` nor `natural_convection` names is insulated; each default tag
@@ -249,6 +250,28 @@ Refused by name:
 
 `"results": {"mesh_check": true}` solves the document again with every tetrahedron split in eight and says how much the temperature changed,
 and whether a finer mesh would settle the largest heat flux ([3D documents](mesh_check.md#3d-documents)).
+
+### Conductivity along the material axes
+
+A laminate, a winding or a fibre composite conducts differently along its three perpendicular axes 1, 2, 3. `thermal.steady3d`,
+[`thermal.transient3d`](thermal_transient3d.md) and [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md) take three
+values:
+
+```json
+"materials": {"laminate": {"thermal_conductivity": ["18 W/(m K)", "18 W/(m K)", "0.35 W/(m K)"]}},
+"physics": {"heat": {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"},
+  "material_axes": {"rib": {"axis_1": [0, 1, 0], "axis_2": [0, 0, 1]}}}}
+```
+
+- `material_axes` turns the values per region, by the [rules of orthotropic materials](mechanics_thermoelastic3d.md#orthotropic-materials):
+  two perpendicular global directions of any length, and axis 3 their cross product. A region without an entry has its axes
+  along x, y, z, noted once as `I-DEFAULT-AXES`. In `mechanics.thermoelastic3d` one entry turns the stiffness, the expansion
+  and the conductivity of its region together.
+- The heat flux is −K ∇T with the turned tensor K, so it is not along the temperature gradient in general. The summary lists
+  the axes used (`material_axes`), and its smallest and largest conductivity are principal values.
+- Regions with one value may stand beside them. Refused by name with three values: a temperature table in any region,
+  `radiation`, `natural_convection` and `enclosure_radiation`. Two values, axes for a region with one value and, at
+  `materials.<m>.thermal_conductivity` with `E-VALUE-FORM`, every other kind of physics are refused too.
 
 ## Results
 
@@ -557,6 +580,24 @@ Registered before the results;
 `tests/simcase/test_thermal_radiation_natural_convection.py` checks this kind and the three 2D routes
 together. The physics of the terms is validated in galerkin; the checks here are of the document route. See
 [the table on the 2D page](thermal_steady_boundary2d.md#validation-of-the-document-route).
+
+### Conductivity along the material axes (2026-12-23)
+
+`tests/simcase/test_anisotropic_conductivity_documents.py` and `test_crosscheck_skfem_anisotropic3d_documents.py`; the
+criteria were fixed before the implementation. Errors are relative to the largest rise over the reference temperature.
+
+| Case | Criterion | Measured |
+|---|---|---|
+| a document against galerkin called on its mesh: steady and transient on two mesh routes, thermal stress with both element orders, turned and not | identical bits | identical |
+| a 1 mm cube of k = (4, 1, 0.25) W/(m K), 1e9 W/m³, six faces at 300 K, against its triple series; an eighth with 16 cells a side, L2 | ≤ 1 % | 0.94 % |
+| the same cube with axes turned by 90° and the values reordered | ≤ 1e-11 | 0 |
+| transient heat with k = D C and capacity C against a moisture document of diffusion D (one solver: this checks the reading) | ≤ 1e-11 | 1.5e-16 |
+| scikit-fem on the same mesh: two turned regions, steady with convection, transient, and thermal stress with both element orders (no evidence of convergence) | ≤ 1e-9 | 3.9e-14 |
+| the [homogenized](homogenization.md) conductivity of a two-layer cell, written as three values, against the drawn layers and the laminate formulas, along and across layers stacked along x and along z | ≤ 1e-9 | 1.8e-14 |
+| swapped axes; ignored axes; a thermal stress whose heat step ignores the directions; a smallest conductivity read from tensor entries | each caught | caught |
+
+A heat document may not start with a jump at a fixed temperature, as a moisture document does, so the comparison with
+moisture gives that jump to the solver beside the inputs the document makes (changed after the registration).
 
 ## Limits
 

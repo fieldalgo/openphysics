@@ -177,7 +177,8 @@ result.save("out/")                               # summary.json, fields.npz, mo
 | `physics.<name>.heat_source_density` | 값 하나, 또는 `{키: 값}`. 키는 [선택자 규칙](geometry_document.md#선택자-규칙동결)의 영역 문자열입니다. 이름 붙인 영역 선택(meshloom 경로), 영역 이름, 또는 피처 id(그 피처가 가진 영역, `layers` id는 모든 층)입니다. 키는 언제나 영역 전체를 가리킵니다. 층 하나만 데우려면 그 층에 `region`을 줍니다(`{"name": "top", "material": "Si", "region": "Si_top"}`). 없으면 열원 없음 |
 | `physics.<name>.enclosure_radiation` | `{경계 이름: {"emissivity": <[0, 1]의 수>, "ambient_temperature": "<K>"}}`, 이름은 `radiation`과 같음: 나열한 면이 서로, 그리고 주변과 복사를 주고받음([면 사이 복사 교환](thermal_enclosure_radiation.md)); 나열 면 3000개 이하. 없거나 `{}`: 없음 |
 | `physics.<name>.accept` | `{코드: 까닭}`: 실행의 `W-SOURCE-RESOLUTION`과 `W-CONDUCTIVITY-RESOLUTION` 경고를 확인한 것으로 보아 `run --strict`가 통과함 |
-| `materials.<m>.thermal_conductivity` | 재료가 `m`인 모든 영역의 열전도율: 값 하나 또는 [온도 표](thermal_conductivity_table.md)(k(T), Newton으로 풂) |
+| `materials.<m>.thermal_conductivity` | 재료가 `m`인 모든 영역의 열전도율: 값 하나, [재료 축을 따른 값 셋](#재료-축을-따른-열전도율) 또는 [온도 표](thermal_conductivity_table.md)(k(T), Newton으로 풂) |
+| `physics.<name>.material_axes` | 열전도율이 값 셋인 영역의 `{region: {"axis_1": [x, y, z], "axis_2": [x, y, z]}}`. 없으면 전체 좌표축 |
 | `mesh.element_size` | 필수. `mesh.element_count_limit`은 모든 경로에서 받음(기본 사면체 600,000개; 압출 경로에서는 바닥 메시 뒤, 압출 전에 정확한 개수와 비교). meshloom 경로에서는 [build_mesh3d](geometry_engine3d.md#사용)처럼 `mesh.controls`도 받음. `layers` 피처 하나만 있는 구성 요소(압출 경로)는 `mesh.controls` 항목을 받지 않음: `estimate_mesh3d`, `build_thermal3d_mesh`, 실행이 항목마다 이름을 밝혀 거부함(`mesh.controls[i]`의 `E-CONTRACT`: "a 3d component that holds only a layers feature takes no mesh.controls entry; set mesh.element_size or the layers feature's element_size, or add a feature". 거리 등급은 자체 문구에 같은 해결 방법) |
 
 `prescribed_temperature`, `convection`, `radiation`, `natural_convection` 어느 것도 이름 짓지 않은 외부 면은 모두 단열입니다. 이름 없이 남은 기본 태그마다
@@ -221,6 +222,26 @@ result.save("out/")                               # summary.json, fields.npz, mo
 
 `"results": {"mesh_check": true}`는 모든 사면체를 여덟으로 나누어 문서를 다시 풀고, 온도가 얼마나 달라졌는지와 메시를 더 곱게 하면 최대
 열유속이 자리 잡을지 알려 줍니다([3D 문서](mesh_check.md#3d-문서)).
+
+### 재료 축을 따른 열전도율
+
+적층판, 권선, 섬유 복합재는 서로 수직인 세 축 1, 2, 3을 따라 열을 다르게 전합니다. `thermal.steady3d`,
+[`thermal.transient3d`](thermal_transient3d.md), [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)는 값 셋을 받습니다.
+
+```json
+"materials": {"laminate": {"thermal_conductivity": ["18 W/(m K)", "18 W/(m K)", "0.35 W/(m K)"]}},
+"physics": {"heat": {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"},
+  "material_axes": {"rib": {"axis_1": [0, 1, 0], "axis_2": [0, 0, 1]}}}}
+```
+
+- `material_axes`가 영역마다 값을 돌립니다. [직교이방성 재료의 규칙](mechanics_thermoelastic3d.md#직교이방성-재료)과 같습니다.
+  서로 수직인 전체 좌표 방향 둘을 주고(길이는 상관없음) 축 3은 둘의 외적입니다. 축을 주지 않은 영역은 전체 좌표 x, y, z를 쓰고
+  `I-DEFAULT-AXES`로 한 번 알립니다. `mechanics.thermoelastic3d`에서는 한 항목이 그 영역의 강성, 팽창, 열전도율을 함께 돌립니다.
+- 열유속은 돌린 텐서 K로 −K ∇T이므로 일반적으로 온도 기울기와 나란하지 않습니다. 요약은 쓴 축을 적고(`material_axes`), 최소와
+  최대 열전도율은 주값입니다.
+- 값이 하나인 영역과 함께 쓸 수 있습니다. 값 셋과 함께 주면 이름을 들어 거부하는 것: 어느 영역이든 온도 표, `radiation`,
+  `natural_convection`, `enclosure_radiation`. 값 둘과, 값이 하나인 영역의 축도 거부합니다. 그 밖의 물리 종류는
+  `materials.<m>.thermal_conductivity`에서 `E-VALUE-FORM`으로 거부합니다.
 
 ## 결과
 
@@ -504,6 +525,24 @@ L2는 L3보다 낮으므로, 이 쪽에서 L2에 대어 잰 모든 차이는 L3�
 `tests/simcase/test_thermal_radiation_natural_convection.py`가 이 종류와 2D 경로 셋을 함께 검사합니다. 항의 물리는
 galerkin에서 검증하며, 여기의 검사는 문서 경로입니다. [2D 페이지의 표](thermal_steady_boundary2d.md#문서-경로의-검증)를
 보세요.
+
+### 재료 축을 따른 열전도율(2026-12-23)
+
+`tests/simcase/test_anisotropic_conductivity_documents.py`와 `test_crosscheck_skfem_anisotropic3d_documents.py`입니다. 기준은 구현
+전에 정했습니다. 오차는 기준 온도에서 잰 가장 큰 온도 상승에 대한 비입니다.
+
+| 경우 | 기준 | 측정 |
+|---|---|---|
+| 문서와 그 메시에서 직접 부른 galerkin: 두 메시 경로의 정상과 과도, 두 요소 차수의 열응력, 축을 돌린 것과 돌리지 않은 것 | 비트 동일 | 동일 |
+| k = (4, 1, 0.25) W/(m K), 1e9 W/m³, 여섯 면이 300 K인 1 mm 정육면체와 삼중 급수. 1/8 모델, 한 변 16칸, L2 | ≤ 1 % | 0.94 % |
+| 같은 정육면체의 축을 90° 돌리고 값의 순서를 바꾼 것 | ≤ 1e-11 | 0 |
+| k = D C, 열용량 C인 과도 열과 확산 계수 D인 수분 문서(같은 풀이기이므로 읽기만 확인) | ≤ 1e-11 | 1.5e-16 |
+| 같은 메시의 scikit-fem: 축을 돌린 영역 둘, 대류가 있는 정상, 과도, 두 요소 차수의 열응력(수렴의 근거는 아님) | ≤ 1e-9 | 3.9e-14 |
+| 두 층 셀의 [균질화](homogenization.md) 열전도율을 값 셋으로 적은 문서와, 층을 모두 그린 문서 및 적층판 공식. x로 쌓은 층과 z로 쌓은 층, 층을 따르는 흐름과 가로지르는 흐름 | ≤ 1e-9 | 1.8e-14 |
+| 바뀐 축, 무시한 축, 열 단계가 방향을 무시한 열응력, 텐서 성분에서 읽은 최소 열전도율 | 각각 검출 | 검출 |
+
+열 문서는 수분 문서와 달리 고정 온도에서 불연속으로 시작할 수 없습니다. 그래서 수분과의 비교에서는 문서가 만든 입력에 그
+불연속만 더해 풀이기에 줍니다(등록 뒤에 바꿈).
 
 ## 한계
 

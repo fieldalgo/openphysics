@@ -32,6 +32,7 @@ from fractions import Fraction
 
 import numpy as np
 
+from . import anisotropic3d
 from .diagnostics import DocumentError
 from .mesh_limits import MESH_ORDER
 from .thermal_nonlinear import NATURAL_KEYS, anchoring, check_values, newton_refusal, nonlinear_inputs
@@ -45,7 +46,7 @@ RESULT_FORMAT_CONVECTION = "thermal.steady3d-result-v3"
 RESULT_FORMAT_NONLINEAR = "thermal.steady3d-result-v4"
 FIELD_LAYOUT_03 = "thermal3d-p1-node-tet-regions-v1"
 ALLOWED_KEYS = frozenset({"type", "prescribed_temperature", "convection", "radiation", "natural_convection",
-                          "enclosure_radiation", "heat_source_density"})
+                          "enclosure_radiation", "heat_source_density", "material_axes"})
 #: galerkin's limit on the faces enclosure_radiation lists (refused before any view factor)
 MAXIMUM_ENCLOSURE_FACES = 3000
 
@@ -121,7 +122,7 @@ def _slots():
         if ".inward_heat_flux" in e["pattern"]:
             continue
         keep.append(e)
-    return tuple(keep)
+    return tuple(keep + anisotropic3d.physics_slots("physics.*{" + PHYSICS + "}"))
 
 
 def _refuse_03(tree):
@@ -450,6 +451,8 @@ def validate_thermal3d(doc) -> None:
         if "thermal_conductivity" not in materials[mname]:
             _refuse(property_missing("thermal_conductivity", mname, region, PHYSICS), f"{where}.thermal_conductivity",
                     "E-PROPERTY-MISSING")
+    anisotropic3d.check_axes(doc, plan, path, directional=anisotropic3d.check_conductivity(doc, plan, path),
+                             records=False, turns="a thermal_conductivity of three values")
     prescribed = p.get("prescribed_temperature") or {}
     convection = p.get("convection") or {}
     radiation = p.get("radiation") or {}
@@ -926,10 +929,7 @@ def fixed_heat_rates(doc, mesh, built, by_key, reaction) -> dict:
 def solver_inputs(doc, mesh, built):
     """The keyword arguments of ``galerkin.solve_steady_heat_3d`` for this document."""
     name, p = next(iter(doc.si["physics"].items()))
-    materials = doc.si["materials"]
-    plan_regions = _region_materials(doc, mesh)
-    from .thermal_conductivity_table import conductivity_argument
-    kappa = {r: conductivity_argument(materials[m]["thermal_conductivity"]) for r, m in plan_regions.items()}
+    kappa = anisotropic3d.conductivities(doc, _region_materials(doc, mesh))
     source = p.get("heat_source_density")
     if isinstance(source, dict):
         source = source_density(doc, mesh, built, source, f"physics.{name}")
@@ -1410,7 +1410,7 @@ class Thermal3DRunResult:
             if key in self.inputs:
                 nonlinear[key] = (field, np.asarray(getattr(self.solution, field)))
                 scale = max(scale + float(np.abs(nonlinear[key][1]).sum()), np.finfo(float).tiny)
-        k = np.asarray(self.solution.thermal_conductivity)
+        lowest, highest = anisotropic3d.principal_range(self.solution.thermal_conductivity)
         result = {"name": doc.si["name"], "physics_name": name, "physics_type": PHYSICS,
                   **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
                                             timing_=results_common.timing(self.timings["mesh"],
@@ -1436,14 +1436,16 @@ class Thermal3DRunResult:
         result["prescribed_nodes"] = len(arrays["prescribed_node_ids"])
         result["reaction_heat_rate_by_boundary"] = {key: vo(v, "reaction_heat_rate")
                                                     for key, v in self.heat_rates_by_boundary().items()}
-        result["minimum_thermal_conductivity"] = vo(k.min(), "minimum_thermal_conductivity")
-        result["maximum_thermal_conductivity"] = vo(k.max(), "maximum_thermal_conductivity")
+        result["minimum_thermal_conductivity"] = vo(lowest, "minimum_thermal_conductivity")
+        result["maximum_thermal_conductivity"] = vo(highest, "maximum_thermal_conductivity")
         from .thermal_conductivity_table import describe, is_table
         tables = {m: describe(materials[m]["thermal_conductivity"]) for m in sorted(set(table.values()))
                   if is_table(materials[m].get("thermal_conductivity"))}
         if tables:
             result["thermal_conductivity_model"] = tables
             result["newton_residuals"] = [float(v) for v in (self.solution.newton_residuals or ())]
+        result.update(anisotropic3d.summary_entries(
+            doc, table, anisotropic3d.directional_regions(doc, table, "thermal_conductivity")))
         result["minimum_temperature"] = vo(self.solution.temperature.min(), "minimum_temperature")
         result["maximum_temperature"] = vo(self.solution.temperature.max(), "maximum_temperature")
         result["generated_heat_rate"] = vo(source_heat, "generated_heat_rate")
@@ -1522,6 +1524,7 @@ def summary_thermal3d(doc) -> str:
         out.append(f"  prescribed_temperature {temperatures}; other exterior faces insulated")
     source = p.get("heat_source_density")
     out.append("  no heat_source_density" if source is None else "  heat_source_density given")
+    out += anisotropic3d.conductivity_lines(doc)
     form = (RESULT_FORMAT_NONLINEAR if p.get("radiation") or p.get("natural_convection")
             else RESULT_FORMAT_CONVECTION if p.get("convection") else RESULT_FORMAT_03)
     out.append(f"  result: {form}; layout: {FIELD_LAYOUT_03}")
