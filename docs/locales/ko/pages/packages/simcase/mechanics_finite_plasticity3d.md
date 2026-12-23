@@ -120,7 +120,8 @@ result.save("out/")                                # summary.json, fields.npz, m
 `element_order: 1`에서 어떤 사면체의 등가 소성 변형률이 그 재료의 10 σ_y/E(항복 변형률의 10배)를 넘으면 풀이 뒤에
 `W-P1-LOCKING`(경고, `physics.<name>.element_order`)이 납니다. 개수와 비율을 줍니다: "384 of 384 tetrahedra
 (100 %) exceed 10 yield strains of equivalent plastic strain (largest 0.385, tetrahedron 153, material steel);
-linear tetrahedra lock under isochoric plastic flow …; use element_order 2". 차수 2에서는 나지 않습니다. `accept`로
+linear tetrahedra lock under isochoric plastic flow …; use element_order 2". 차수 2에서는 나지 않습니다. 메시가 잠기면 소성 변형률이
+이 한계보다 작게 묶이는데도 힘은 훨씬 크게 나옵니다. 그때는 [경로를 따른 추정](../galerkin/plastic_locking.md#문서에서)이 같은 코드를 냅니다. `accept`로
 인정하며, 인정하지 않으면 `simcase run --strict`가 종료 코드 3을 냅니다.
 
 ## 결과

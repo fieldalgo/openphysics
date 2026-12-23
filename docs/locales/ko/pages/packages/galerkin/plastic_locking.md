@@ -1,0 +1,71 @@
+# 소성 흐름에서 잠기는 선형 사면체
+
+[English](../../../../../packages/galerkin/plastic_locking.md) | **한국어**
+
+소성 흐름은 부피를 지키는데 선형 사면체는 이를 따라가지 못합니다. 거짓 압력으로 버티므로 힘이 훨씬 크게 나옵니다. 같은 오차가
+소성 변형률을 작게 묶어 두기 때문에 결과만 보아서는 이상한 곳이 없습니다. `galerkin.plastic_locking`은 하중 경로를 따라 그 정도를
+추정합니다. [`solve_j2_plasticity_3d`](plasticity3d.md)와
+[`solve_finite_strain_j2_plasticity_3d`](finite_strain_plasticity3d.md)에 씁니다. 결과를 바꾸지 않으며, 풀이 함수가 스스로 부르지 않습니다.
+
+```python
+import numpy as np
+from galerkin.mesh3d import box_mesh
+from galerkin.plastic_locking import estimate_plastic_locking
+from galerkin.plasticity3d import solve_j2_plasticity_3d
+
+mesh = box_mesh(0.02, 0.02, 0.0025, 4, 4, 1)                 # 거친 판 사이에서 0.02 mm 눌린 패드의 8분의 1
+sides = {"x0": {0: 0.0}, "y0": {1: 0.0}, "z0": {2: 0.0}, "z1": {0: 0.0, 1: 0.0, 2: -1e-5}}
+held = {(int(n), c): v for tag, cs in sides.items() for n in np.unique(mesh.tagged_faces[tag]) for c, v in cs.items()}
+steel = {"youngs_modulus": 200e9, "poisson_ratio": 0.3, "yield_stress": 250e6}
+result = solve_j2_plasticity_3d(mesh, prescribed_displacement=held, load_factors=[0.25, 0.5, 0.75, 1.0], **steel)
+found = estimate_plastic_locking(mesh, result.displacement_history, result.load_factor, prescribed_displacement=held,
+                                 applied_force=result.applied_force, **steel)
+found.ratio                                                  # 약 0.86: 10절점 사면체의 힘은 이 힘의 0.85배
+```
+
+`ratio`는 지정 변위에서는 참 힘 / 계산한 힘, 하중에서는 계산한 처짐 / 참 처짐입니다. `mildest`는 더 약하게 본 추정이고,
+`bound_volume`은 움직일 수 있는 절점이 없는 소성 셀의 부피 비율입니다(한계 참고).
+
+## 방법
+
+하중 배수를 묶습니다: 탄성 구간 하나와 소성 흐름이 있는 구간 셋쯤이며, 경로가 꺾이는 곳에서도 나눕니다. 구간마다 다음을 합니다.
+
+- **부피.** 셀마다 그 구간의 할선 전단 계수를 쓰고, 체적 변형률은 절점 둘레의 셀에 평균해 선형으로 한 번 풉니다(Bonet과 Burton,
+  1998). 이 꼴은 부피를 지키는 흐름에서 잠기지 않습니다. 그 에너지를 구간의 에너지로 나눈 값(하중이면 그 역수)이 V입니다.
+- **굽힘.** J = 1 − ∫ [Δσ]:[Δε] / ∫ Δσ:Δε. [·]는 절점 평균과의 차이로, [응력 회복](stress_recovery.md)과 같습니다.
+
+J V를 하중 배수당 일로 가중해 합한 것이 `ratio`이고, J와 V 하나만으로 구한 값 중 작은 쪽이 `mildest`입니다. 맞춘 상수는 없습니다.
+유한 변형에서는 작은 변형률 대신 로그 변형률을 씁니다.
+
+## 검증
+
+참값은 같은 메시의 10절점 사면체에서 얻었습니다(작은 변형).
+
+| 경우 | 참 | `ratio` |
+|---|---|---|
+| 위의 패드, 0.01 / 0.02 / 0.03 mm 누름 | 0.93 / 0.85 / 0.75 | 0.96 / 0.85 / 0.78 |
+| 같은 패드, 두께 절반에 셀 둘, 0.03 mm | 0.88 | 0.83 |
+| 롤러 위에서 30 % 당긴 막대 | 1.00 | 1.00 |
+| 양 끝을 고정하고 1 % 당긴 막대 | 0.93 | 0.91 |
+| 하중을 받는 외팔보, 두께에 셀 둘 | 0.47 | 0.52 |
+| 양 끝을 고정한 보, 붕괴 가까이, 비정렬 메시 | 0.11 | 0.63 |
+| 40 × 40 × 5 mm 패드, 비정렬 5 mm 메시, 0.02 / 0.03 mm, 유한 변형 | 0.73 / 0.60 | 0.87 / 0.80 |
+
+시험: `tests/galerkin/test_plastic_locking.py`, `tests/simcase/test_plastic_locking_diagnostic.py`. 하중 단계가 6개인 작은 변형 경로의 약
+30 %가 걸리고 단계가 많을수록 비율이 줄며, 유한 변형 경로에서는 6~12 %입니다.
+
+## 문서에서
+
+`element_order`가 1인 `mechanics.plasticity3d`와 `mechanics.finite_strain_plasticity3d`는 `ratio`가 0.9보다 작으면
+`physics.<name>.element_order`에 `W-P1-LOCKING`을 냅니다. 부피의 4분의 1 이상이 움직일 절점이 없는 소성 셀이면 0.97보다 작을 때 냅니다.
+`accept`가 이를 인정합니다. 유한 변형 형식은 항복 변형률 10배 규칙도 그대로 두며, 이 규칙은 고른 상태에서도 경고합니다.
+
+## 한계
+
+- **너무 약하게 볼 때가 많습니다.** 비정렬 메시(참 0.73에 0.87)와 붕괴 가까이(0.11에 0.63)에서 특히 그렇습니다. "적어도 이만큼"으로
+  읽고, 10절점 사면체로 다시 풀어 보십시오.
+- **거친 두 판 사이의 셀이 하나면** 평균한 문제에서도 움직일 절점이 없습니다. 23 % 틀린 띠가 0.92를 받았습니다. `bound_volume`이 그런
+  셀을 알려 줍니다.
+- 더 촘촘한 메시에서는 너무 엄격할 수 있습니다(0.88에 0.83).
+- 변위 미지수가 100,000개를 넘으면 추정하지 않으며(`ratio`는 `None`) 문서가 이를 알립니다.
+- von Mises 소성만 됩니다. Drucker–Prager, Chaboche, 크리프, 접촉은 다루지 않습니다.
