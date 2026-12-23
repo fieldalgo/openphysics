@@ -206,8 +206,9 @@ galerkin은 이제 이 항을 변마다 계산하고, 한 걸음 실행은 두 O
 - 시각마다: 절점의 `temperature`, `liquid_fraction`, `volumetric_enthalpy`; 삼각형마다 `heat_flux`. 영역이 공유하는
   절점에서는 혼합 값입니다: 거기의 모든 영역이 온도 하나를 나눕니다.
 - `triangle_regions`: 삼각형마다 영역 번호. 순서는 요약의 `mesh.regions`(feature 이름, 그다음 `background`)입니다.
-- 시각과 영역마다(영역마다 열 하나): `region_stored_heat_per_depth`, `latent_heat_per_depth` = Σᵢ wᵢʳ L_r f_r,ᵢ,
-  `sensible_heat_per_depth` = 나머지, `melted_area` = Σᵢ wᵢʳ f_r,ᵢ. `stored_heat_per_depth`는 합계입니다.
+- 시각과 영역마다(영역마다 열 하나): `latent_heat_per_depth` = Σᵢ wᵢʳ L_r f_r,ᵢ, `sensible_heat_per_depth` = 영역의
+  저장 열에서 그것을 뺀 나머지, `melted_area` = Σᵢ wᵢʳ f_r,ᵢ. 둘의 합이 영역의 저장 열이고, `stored_heat_per_depth`는
+  영역 전체의 합계입니다.
 - 요약의 `regions` 블록은 영역 이름을 키로 합니다: 재료, `kind`(`phase_change` 또는 `inert`), 마지막 시각의 잠열·현열과
   녹은 면적, 상변화 값.
 - 걸음의 열 흐름률, `heat_rate_imbalance_per_depth`, `iteration_count`는 직사각형 형식과 같습니다. 요약의 가장 큰
