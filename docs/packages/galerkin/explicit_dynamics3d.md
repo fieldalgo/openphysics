@@ -1067,6 +1067,92 @@ rigid block on a fixed frictionless edge (planar dynamics, stiff penalty, RK4). 
 - Next: fewer relaxation transits for D4 once the relaxation on its unlike meshes is measured; for D2, the mesh
   named in its note.
 
+## Bulk viscosity
+
+`solve_explicit_dynamics_3d(..., artificial_viscosity=ArtificialViscosity())` adds a bulk (artificial) viscosity for
+shocks. The default `None` leaves it off and the code path is not entered: every run without it is bit-identical to
+the engine before it (BV1).
+
+```python
+from galerkin.explicit_dynamics3d import ArtificialViscosity
+
+result = solve_explicit_dynamics_3d(mesh, ..., model=J2Plasticity(...),
+                                    artificial_viscosity=ArtificialViscosity())   # 0.06 and 1.2
+print(result.viscous_dissipated_energy[-1])
+```
+
+**When to use it.** For shocks: velocity steps, impacts faster than about 1 % of the bar speed sqrt(E/rho), and
+plastic fronts behind them. It is not for wave propagation: on a smooth elastic pulse it takes amplitude that the
+scheme keeps without it (BV4 below).
+
+- **Benefits.** Behind a 400 m/s shock in aluminium the plastic strain is +3.4 % off on 400 cells against +10.1 %
+  without the option, and +13.4 % against +29.7 % on 100 cells. At 1,000 m/s it is +13.1 % against +175 %.
+- **Costs.** The shock front is wider (7 cells against 5). A smooth pulse loses amplitude: over ten wavelengths
+  at 20 cells per wavelength, 0.829 of its peak remains against 0.905 without. The step is smaller by
+  `sqrt(1 + xi^2) - xi`, about 0.94 at rest and less in compression. A step costs up to 1.25 times as much with the
+  default law, 1.05 times with J2.
+
+### Method
+
+- **Pressure.** Per element, from the volumetric strain rate of the step `d = Delta ln J / Delta t`,
+  `q = rho0/J l (C_q^2 l d^2 - C_l c d)` in compression (`d < 0`) and `q = 0` otherwise. This is the
+  von Neumann-Richtmyer quadratic term with a linear term (Wilkins 1980).
+  - `l` is the element's smallest current height, `3 V / ` its largest face area (faces by Nanson's formula).
+  - `c = sqrt((lambda + 2 mu)/rho0)` is its dilatational speed at the reference state.
+  - `C_l = linear_bulk_viscosity_coefficient` (default 0.06) and `C_q = quadratic_bulk_viscosity_coefficient`
+    (default 1.2). Both are dimensionless, finite and >= 0; text and JAX or PyTorch values are refused.
+- **Force.** `-q J F^-T` is added to the first Piola stress. It is computed from the step that ends at a state and
+  used at that state's force evaluation, half a step behind the velocity, as for any velocity-dependent force in
+  central differences.
+- **Energy.** Its work, trapezoidal on each step's motion, is all dissipated: `viscous_dissipated_energy` (S) J, in
+  the balance beside the plastic and damping terms.
+- **Step.** The element bound is kept and the step is cut by the damping of the highest mode,
+  `dt <= (2/omega_max)(sqrt(1 + xi^2) - xi)` with `xi = max(C_l + 2 C_q^2 l |d| / c)` over the elements in
+  compression (`C_l` when none is).
+
+### Validation of bulk viscosity
+
+Registered before the code. The shock case: a bar 0.1 m long and 1 mm square, one cell across, its lateral
+displacements held (uniaxial strain); E = 70 GPa, nu = 0.33, rho = 2,700 kg/m^3, yield stress 300 MPa, linear
+hardening 0.7 GPa, nodal volume. At rest, its face x = 0 is driven at +V (prescribed velocity) to 9 us. Measured:
+the mean equivalent plastic strain of the elements between 0.1 L and 0.3 L, against
+`2 mu (e_f - e_Y)/(3 mu + H)` behind the plastic shock of the exact two-shock solution (0.046653 at 400 m/s,
+0.014843 at 150 m/s, 0.12000 at 1,000 m/s). The registration had the bar strike a rigid wall; a driven face gives
+the same velocity step in the wall's frame.
+
+| | Check | Bound | Result |
+|---|---|---|---|
+| BV1 | off is unchanged | digests bit-identical | met: elastic, rigid-contact, pair-contact and plastic runs |
+| BV2 | 400 m/s, 100, 200, 400 cells | within 3 % on 400 cells; errors decreasing | **registered, not met**: +13.4, +5.8, +3.44 % (decreasing); without the option +29.7, +17.0, +10.1 % |
+| BV2 | 1,000 m/s, 200 and 400 cells | reported | +20.4 and +13.1 %; without the option +174 and +175 % |
+| BV3 | width of the front, 400 cells, 400 m/s | 10-90 % rise over 3 to 5 cells | **registered, not met**: 7 cells (5 without the option) |
+| BV4 | smooth elastic pulse, 20 cells per wavelength, 10 wavelengths | amplitude loss < 1 %; arrival within 1 % | **registered, not met**: 0.829 of the peak, arrival +1.13 %; without the option 0.905 and +1.35 % |
+| BV5 | 150 m/s ramped over 10 element transits, 400 cells | no further off than without | met: +2.16 % against +4.76 % (100 and 200 cells: +4.08 and +3.79 % against +5.90 and +6.46 %) |
+| BV6 | energy balance, BV2 and BV4 | <= 1e-3 of the input | met: <= 2.8e-4 |
+| BV7 | the step at a compressed state | estimate <= true step and >= 0.4 of it | met with a deviation (below): 0.439 |
+| BV8 | refusals | negative, non-finite, text and live factors | met |
+| BV9 | cost of a step at 105,456 tetrahedra | <= 1.25 times without | met: 1.23 to 1.25 (default law), 1.05 (J2) |
+| BV10 | determinism | repeated runs bit-identical | met |
+
+- **BV4 is a fault of the registered case, not of the option alone.** Without the option the scheme keeps only
+  0.905 of the pulse (its dispersion at 20 cells per wavelength), so a 1 % bound cannot be met with any viscosity.
+  The option adds a further 8 % loss. Use it for shocks, not to carry waves.
+- **BV2 and BV3.** The error on 400 cells is 3.44 % against 3 %, and the front is 7 cells wide: the defaults widen
+  it more than registered. Both are left as measured; the factors are not tuned to the case.
+- **BV7, deviation (allowed before the run).** The true step was found as the spectral radius of the step map by
+  finite differences on an elastic state compressed at the BV2 rate, with the compression set of the elements held
+  (the set flips with rounding at a neutral mode and spoils the bisection): true 1.516e-7 s, estimate 6.66e-8 s,
+  0.439. One plastic run at the mapped true step stayed stable, with an energy error of 1.07e-3, just above BV6's
+  bound. A defect injected into the step factor (`C_q^2` instead of `2 C_q^2` in `xi`) gave 0.448 and was not
+  caught.
+- **BV9, method, post hoc.** Whole-run timings swung by a factor of two with the machine's load. The ratio is
+  measured inside each run: the run's time over the run's time less the time of the viscous step (three runs, 20
+  steps each, every element in compression).
+- Tests: refusals, the books, the step factor, determinism and the coarse shock (fast); the shock ladder, the ramped
+  load and the pulse (slow).
+- Sources: J. von Neumann and R. D. Richtmyer, J. Appl. Phys. 21 (1950) 232-237; M. L. Wilkins, J. Comput. Phys. 36
+  (1980) 281-303; D. J. Benson, Comput. Methods Appl. Mech. Eng. 99 (1992) 235-394 (the step with viscosity).
+
 ## Speed
 
 Post hoc, after the first review:
@@ -1107,12 +1193,11 @@ Post hoc, after the first review:
     hardening cannot, and no region can stay elastic.
   - There is no stress output: the results give `pressure`, `equivalent_plastic_strain` and the energies, not the
     stress tensor or the von Mises stress.
-- **No artificial viscosity.** Behind a strong shock the ringing of the central-difference scheme is locked into
-  `equivalent_plastic_strain`, and the energy balance does not show it. Measured in a review, inputs not kept
-  (the material and mesh data of that run were not recorded, so these numbers cannot be reproduced from this
-  page): aluminium in uniaxial strain under a velocity step of 400 m/s gave 0.0604, 0.0555 and 0.0526 on 100, 200 and 400 cells against 0.04665 of the
-  two-shock solution, and at 150 m/s +14 % and +8.5 %. With the velocity ramped instead of stepped the error was
-  +0.5 %: ramp strong impacts over a few transit times of an element.
+- **Bulk viscosity is optional and off by default.** Without it, the ringing behind a strong shock is locked into
+  `equivalent_plastic_strain` and the energy balance does not show it (+10.1 % on 400 cells at 400 m/s in the case
+  above, +175 % at 1,000 m/s). With it the shock is spread over about 7 cells and a smooth wave loses amplitude
+  ([Bulk viscosity](#bulk-viscosity)). For impacts without it, ramp the velocity over a few transit times of an
+  element. There is no hourglass or shear viscosity.
 - **A yielding start.** An `initial_displacement` beyond yield is returned at the start: its plastic strain is
   `equivalent_plastic_strain[0]` and the books start from the returned elastic energy. The plastic work of that
   return is done before `time[0]` and is not booked.

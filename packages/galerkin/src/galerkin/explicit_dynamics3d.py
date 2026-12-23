@@ -37,7 +37,7 @@ from . import _pair_contact
 from ._explicit_plasticity import J2Plasticity, LinearHardening, TabularHardening, VoceHardening
 from .mesh3d import Mesh3D
 
-__all__ = ["ContactResolutionWarning", "ContactStepWarning", "EnergyBalanceWarning", "ENERGY_BALANCE_LEVEL", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
+__all__ = ["ArtificialViscosity", "ContactResolutionWarning", "ContactStepWarning", "EnergyBalanceWarning", "ENERGY_BALANCE_LEVEL", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
            "LinearHardening", "RigidPlane3D", "RigidSphere3D", "SurfacePair3D", "TabularHardening", "VoceHardening",
            "PairResolutionWarning", "PlasticLockingWarning", "contact_step_cap", "solve_explicit_dynamics_3d"]
 
@@ -134,6 +134,7 @@ class ExplicitDynamics3DResult(ResultSurface):
     rigid_surface_work: np.ndarray
     minimum_gap: np.ndarray
     plastic_dissipated_energy: np.ndarray
+    viscous_dissipated_energy: np.ndarray
     equivalent_plastic_strain: np.ndarray
     pressure: np.ndarray
     contact_step_limited: np.ndarray
@@ -149,7 +150,8 @@ class ExplicitDynamics3DResult(ResultSurface):
         "linear_momentum": "kg m/s", "angular_momentum": "kg m^2/s", "impulse": "N s", "stable_time_step": "s",
         "time_step": "s", "reaction_force": "N", "contact_force": "N", "contact_energy": "J",
         "frictional_dissipated_energy": "J", "rigid_surface_work": "J", "minimum_gap": "m",
-        "plastic_dissipated_energy": "J", "equivalent_plastic_strain": "1", "pressure": "Pa",
+        "plastic_dissipated_energy": "J", "viscous_dissipated_energy": "J", "equivalent_plastic_strain": "1",
+        "pressure": "Pa",
         "contact_step_product": "1", "contact_frequency": "rad/s"})
 
 
@@ -280,6 +282,85 @@ class SurfacePair3D:
 
     def __post_init__(self):
         object.__setattr__(self, "friction_coefficient", _friction(self.friction_coefficient))
+
+
+@dataclass(frozen=True)
+class ArtificialViscosity:
+    """Bulk (artificial) viscosity for shocks, off unless given: solve_explicit_dynamics_3d(artificial_viscosity=
+    ArtificialViscosity()). Per element, from the volumetric strain rate of the step d = Delta ln J / Delta t, a
+    pressure q = rho0/J l (C_q^2 l d^2 - C_l c d) in compression (d < 0; q = 0 otherwise), l the element's smallest
+    current height and c its dilatational wave speed sqrt((lambda + 2 mu)/rho0), added as -q J F^-T to the first Piola
+    stress at the next force evaluation. Its work is dissipated (viscous_dissipated_energy). The step is cut by the
+    damping of the highest mode: (2/omega)(sqrt(1 + xi^2) - xi), xi = C_l + 2 C_q^2 l |d| / c. C_l =
+    linear_bulk_viscosity_coefficient (default 0.06), C_q = quadratic_bulk_viscosity_coefficient (default 1.2), both
+    dimensionless, finite and >= 0; text and live values are refused."""
+    _: KW_ONLY
+    linear_bulk_viscosity_coefficient: Any = 0.06
+    quadratic_bulk_viscosity_coefficient: Any = 1.2
+
+    def __post_init__(self):
+        for name in ("linear_bulk_viscosity_coefficient", "quadratic_bulk_viscosity_coefficient"):
+            value = getattr(self, name)
+            refuse_text(name, value)
+            refuse_live(value, name)
+            if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, float, np.integer, np.floating)) \
+                    or not np.isfinite(value) or value < 0:
+                raise ValueError(f"ArtificialViscosity {name} must be a finite number >= 0")
+            object.__setattr__(self, name, float(value))
+
+
+class _Viscosity:
+    """The bulk viscosity of a body: the viscous nodal force of a step and the damping ratio of the step bound."""
+
+    def __init__(self, body, record):
+        self.body = body
+        body.keep_kinematics = True
+        self.c_l = record.linear_bulk_viscosity_coefficient
+        self.c_q = record.quadratic_bulk_viscosity_coefficient
+        self.wave = np.sqrt((body.lame + 2.0*body.shear)/body.density)
+        # the reference area vectors A0 N0 of each element's four faces (T, 4, 3): the current ones are cof F A0 N0
+        x = body.nodes[body.tets]
+        faces = ((1, 2, 3), (0, 2, 3), (0, 1, 3), (0, 1, 2))
+        self.area0 = np.ascontiguousarray(np.stack(
+            [0.5*np.cross(x[:, q] - x[:, p], x[:, r] - x[:, p]) for p, q, r in faces]).transpose(0, 2, 1))  # (4, 3, T)
+        self._last = None
+
+    def step(self, u0, u1, dt):
+        """(nodal force (3 N,), xi) of the step u0 -> u1 (both (N, 3)): the force at u1 from the step's rate. Called
+        right after body.internal(u1), whose (cof F, J) it uses."""
+        b = self.body
+        cof, j1 = b.kinematics
+        if self._last is not None and np.array_equal(self._last[0], u0):
+            j0 = self._last[1]
+        else:
+            j0 = _cofactor(_EYE + np.matmul(np.swapaxes(u0[b.tets], 1, 2), b.gradients))[1]
+        self._last = (u1.copy(), j1)
+        d = (np.log(j1) - np.log(j0))/dt
+        compress = d < 0
+        if not compress.any():
+            return np.zeros(3*len(b.nodes)), self.c_l
+        # the smallest current height: 3 V / the largest face area, V = J V0 and the face areas cof F A0 N0 (Nanson),
+        # written out by components on T-long arrays
+        k = cof.reshape(-1, 9).T.copy()
+        largest = None
+        for ax, ay, az in self.area0:
+            square = 0.0
+            for i in range(3):
+                a = k[3*i]*ax + k[3*i + 1]*ay + k[3*i + 2]*az
+                square = square + a*a
+            largest = square if largest is None else np.maximum(largest, square)
+        length = 3.0*j1*b.volumes/np.maximum(np.sqrt(largest), 1e-300)
+        # only the elements in compression carry a pressure
+        d = np.where(compress, d, 0.0)
+        q = b.density/j1*length*(self.c_q**2*length*d*d - self.c_l*self.wave*d)
+        xi = float(np.max(self.c_l + 2.0*self.c_q**2*length*np.abs(d)/self.wave))
+        local = np.matmul(-(q*b.volumes)[:, None, None]*cof, b.gradients_t)     # V0 (-q J F^-T) g = -q V0 cof g
+        return (b.scatter @ np.swapaxes(local, 1, 2).reshape(-1, 3)).ravel(), xi
+
+
+def _viscous_factor(xi):
+    """The step factor of a highest mode damped at ratio xi: sqrt(1 + xi^2) - xi."""
+    return float(np.sqrt(1.0 + xi*xi) - xi)
 
 
 #: a curved contact patch with fewer formed nodes than this (about five across) is too coarse for its stiffness
@@ -695,6 +776,9 @@ def _stress_function(model):
 class _Body:
     """Reference geometry, material, lumped mass and the element force, energy and stable-step bound."""
 
+    #: set by the bulk viscosity: internal() then keeps (cof F, J) of its evaluation in self.kinematics
+    keep_kinematics = False
+
     def __init__(self, mesh, youngs_modulus, poisson_ratio, mass_density, model):
         self.gradients, self.volumes = _elasticity3d.element_geometry(mesh)
         _, poisson, shear, lame = _elasticity3d.elastic_moduli(mesh, youngs_modulus, poisson_ratio)
@@ -759,6 +843,11 @@ class _Body:
             if bad.size:
                 raise _Inverted(int(bad[0]))
             w, p = self.stress(f, self.shear, self.lame)
+            if self.keep_kinematics:
+                cof = _cofactor(f)[0]
+        if self.keep_kinematics:
+            # F, cof F and J of this evaluation, for the bulk viscosity
+            self.kinematics = (cof, j)
         energy = float(self.volumes @ w)
         local = np.matmul(p*self.volumes[:, None, None], self.gradients_t)      # (T, 3, 4): V P g_a
         return self.scatter @ np.swapaxes(local, 1, 2).reshape(-1, 3), energy
@@ -971,6 +1060,8 @@ class _PlasticBody(_Body):
         f_inv_t = np.swapaxes(np.linalg.inv(_EYE + h), 1, 2)
         p = (tau + kirchhoff_pressure[:, None, None]*_EYE) @ f_inv_t
         energy = float(self.volumes @ w_dev) + w_vol
+        if self.keep_kinematics:
+            self.kinematics = (j[:, None, None]*f_inv_t, j)
         if keep:
             self.pending = (deviation, ep)
         local = np.matmul(p*self.volumes[:, None, None], self.gradients_t)
@@ -1185,7 +1276,8 @@ def solve_explicit_dynamics_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
                                prescribed_displacement=None, prescribed_velocity=None, initial_displacement=None,
                                initial_velocity=None, body_force_density=None, traction=None,
                                mass_proportional_damping_coefficient=None, time_step=None, safety_factor=0.9,
-                               contact=None, contact_penalty_factor=1.0, contact_step_limit=0.5):
+                               contact=None, contact_penalty_factor=1.0, contact_step_limit=0.5,
+                               artificial_viscosity=None):
     """Explicit finite-strain dynamics on linear tetrahedra (Mesh3D), in SI units.
 
     youngs_modulus (Pa), poisson_ratio (-1 < nu <= 0.45; above is refused: linear tetrahedra lock) and
@@ -1226,13 +1318,14 @@ def solve_explicit_dynamics_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
                   initial_velocity=initial_velocity, body_force_density=body_force_density, traction=traction,
                   mass_proportional_damping_coefficient=mass_proportional_damping_coefficient, time_step=time_step,
                   safety_factor=safety_factor, contact=contact, contact_penalty_factor=contact_penalty_factor,
-                  contact_step_limit=contact_step_limit, check_step=True)
+                  contact_step_limit=contact_step_limit, artificial_viscosity=artificial_viscosity, check_step=True)
 
 
 def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=None, prescribed_displacement=None,
            prescribed_velocity=None, initial_displacement=None, initial_velocity=None, body_force_density=None,
            traction=None, mass_proportional_damping_coefficient=None, time_step=None, safety_factor=0.9,
-           contact=None, contact_penalty_factor=1.0, contact_step_limit=0.5, check_step=True, _hook=None):
+           contact=None, contact_penalty_factor=1.0, contact_step_limit=0.5, artificial_viscosity=None, check_step=True,
+           _hook=None):
     """The integrator; check_step=False (tests only) runs a fixed step without the stable-step check."""
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("mass_density", mass_density), ("time", time), ("initial_displacement", initial_displacement),
@@ -1242,6 +1335,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                         ("contact_penalty_factor", contact_penalty_factor), ("contact_step_limit", contact_step_limit)):
         refuse_text(name, value)
     refuse_live(contact_step_limit, "contact_step_limit")
+    if artificial_viscosity is not None and not isinstance(artificial_viscosity, ArtificialViscosity):
+        raise TypeError("artificial_viscosity must be None or ArtificialViscosity(...)")
     if contact_step_limit is not None and (
             isinstance(contact_step_limit, (bool, np.bool_))
             or not isinstance(contact_step_limit, (int, float, np.integer, np.floating))
@@ -1306,7 +1401,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             # time[0] (its equivalent_plastic_strain is reported there) and the books start from its elastic
             # energy; the plastic work of that return is done before time[0] and is not booked
             body.commit()
-        estimate = body.stable_step(u.reshape(-1, 3))
+        visc = None if artificial_viscosity is None else _Viscosity(body, artificial_viscosity)
+        # with bulk viscosity the highest mode is damped at xi >= C_l: the estimate is cut by that factor
+        visc_factor = 1.0 if visc is None else _viscous_factor(visc.c_l)
+        estimate = body.stable_step(u.reshape(-1, 3))*visc_factor
     except _InvertedNode as exc:
         raise ValueError(f"the initial state has a node with J_a <= 0 ({exc.node})") from None
     except _Inverted as exc:
@@ -1324,7 +1422,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         touch = _Contact(mesh, body, rigid, float(contact_penalty_factor), omega0_sq,
                          [k//3 for k in list(pd) + list(pv)])
         extra = touch.extra
-        estimate = body.stable_step(u.reshape(-1, 3), extra)
+        estimate = body.stable_step(u.reshape(-1, 3), extra)*visc_factor
         shift = touch.shift(t)
         try:
             gap0, _ = touch.geometry(u.reshape(-1, 3), shift)
@@ -1431,16 +1529,18 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     f_ext = loads(t, n).ravel()
     f_int = f_int.ravel()
     record = {k: [] for k in ("time", "u", "v", "k", "w", "ext", "damp", "err", "lin", "ang", "imp", "est", "dt",
-                              "reaction", "interp", "fc", "ec", "df", "ws", "gap", "dp", "ep", "p", "climit", "cprod",
+                              "reaction", "interp", "fc", "ec", "df", "ws", "gap", "dp", "dv", "ep", "p", "climit",
+                              "cprod",
                               "cfreq")}
     last_reaction = [np.zeros(3*n)]
-    acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3), fric=0.0, surf=0.0, plastic=0.0)
+    acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3), fric=0.0, surf=0.0, plastic=0.0, visc=0.0)
     # EnergyBalanceWarning: the largest |balance error| over the steps (and its time) and the largest energy scale;
     # kept in acc so that a step redone from the checkpoint drops its values
     acc.update(err_max=0.0, err_t=float(t), scale_max=0.0)
     # the contact state at the current step: nodal contact force, pair forces, stick forces, energy, smallest gap
     cs = dict(f_c=np.zeros(3*n), pair=None, stick=None, energy=0.0, gap=np.nan, pstate=pair_state,
-              pomega=float(np.sqrt(pair_omega_sq)), fsurf=face_force0, peaks={})
+              pomega=float(np.sqrt(pair_omega_sq)), fsurf=face_force0, peaks={}, f_q=np.zeros(3*n),
+              xi=0.0 if visc is None else visc.c_l)
     if touch is not None:
         cs.update(pair=pair_force, stick=stick, gap=min_gap)
     if pairs is not None:
@@ -1457,7 +1557,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     def balance(kin, energy, contact_energy):
         """K + W + E_c - W_ext - W_s + D + D_f - (K + W + E_c)(t0) of the current bookkeeping."""
         return (kin + energy + contact_energy - acc["ext"] - acc["surf"] + acc["damp"] + acc["fric"] + acc["plastic"]
-                - start_energy)
+                + acc["visc"] - start_energy)
 
     def store(t, u, v, energy, estimate, interpolated=False, books=None):
         """Append an output. books = (ext, damp, imp, err, reaction, contact force, contact energy, friction
@@ -1465,10 +1565,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         x = body.nodes + u.reshape(-1, 3)
         mv = (mass*v).reshape(-1, 3)
         kin = 0.5*float(mass @ (v*v))
-        ext, damp, imp, err, reaction, f_c, e_c, d_f, w_s, gap, d_p, ep, pressure = books if books is not None else (
+        ext, damp, imp, err, reaction, f_c, e_c, d_f, w_s, gap, d_p, ep, pressure, d_v = books if books is not None else (
             acc["ext"], acc["damp"], acc["imp"].copy(), balance(kin, energy, cs["energy"]), last_reaction[0],
             cs["f_c"], cs["energy"], acc["fric"], acc["surf"], cs["gap"], acc["plastic"],
-            body.ep.copy() if plastic else _NONE, body.pressure(u.reshape(-1, 3)) if plastic else _NONE)
+            body.ep.copy() if plastic else _NONE, body.pressure(u.reshape(-1, 3)) if plastic else _NONE, acc["visc"])
         record["time"].append(t)
         record["u"].append(u.reshape(-1, 3).copy())
         record["v"].append(v.reshape(-1, 3).copy())
@@ -1490,6 +1590,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         record["ws"].append(w_s)
         record["gap"].append(gap)
         record["dp"].append(d_p)
+        record["dv"].append(d_v)
         record["ep"].append(ep)
         record["p"].append(pressure)
         record["climit"].append(fixed_step is None and min(contact_cap, pair_cap[0]) < safety_factor*estimate)
@@ -1512,6 +1613,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             reaction_force=arrays["reaction"], interpolated=arrays["interp"].astype(bool),
             contact_force=arrays["fc"], contact_energy=arrays["ec"], frictional_dissipated_energy=arrays["df"],
             rigid_surface_work=arrays["ws"], minimum_gap=arrays["gap"], plastic_dissipated_energy=arrays["dp"],
+            viscous_dissipated_energy=arrays["dv"],
             equivalent_plastic_strain=arrays["ep"], pressure=arrays["p"],
             contact_step_limited=arrays["climit"].astype(bool), contact_step_product=arrays["cprod"],
             contact_frequency=arrays["cfreq"],
@@ -1521,7 +1623,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                      "dissipated_energy", "energy_balance_error", "linear_momentum", "angular_momentum",
                      "impulse", "stable_time_step", "time_step", "reaction_force", "interpolated", "contact_force",
                      "contact_energy", "frictional_dissipated_energy", "rigid_surface_work", "minimum_gap",
-                     "plastic_dissipated_energy", "equivalent_plastic_strain", "pressure",
+                     "plastic_dissipated_energy", "viscous_dissipated_energy", "equivalent_plastic_strain", "pressure",
                      "contact_step_limited", "contact_step_product", "contact_frequency"):
             getattr(out, name).flags.writeable = False
         return out
@@ -1614,6 +1716,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             v_half[k] = (u_new[k] - u[k])/dt
         try:
             f_int_new, energy_new = body.internal(u_new.reshape(-1, 3))
+            if visc is not None:
+                # the viscous force at u_new from the step's rate, taken with the internal force from here on
+                f_q_new, xi_new = visc.step(u.reshape(-1, 3), u_new.reshape(-1, 3), dt)
+                f_int_new = f_int_new + f_q_new.reshape(-1, 3)
         except _Inverted as exc:
             raise ExplicitDynamicsError(
                 f"{_inversion(exc)} in the step from t = {t:.9g} s",
@@ -1705,13 +1811,16 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             r1 = np.where(free, 0.0, mass*(v_half - v)/(0.5*dt) - (f_ext + cs["f_c"] - f_int))
             r2 = np.where(free, 0.0, mass*(v_new - v_half)/(0.5*dt) - (f_ext_new + f_c_new - f_int_new))
         before = (acc["ext"], acc["damp"], acc["imp"].copy(), balance(0.5*float(mass @ (v*v)), energy, cs["energy"]),
-                  last_reaction[0], cs["f_c"], cs["energy"], acc["fric"], acc["surf"], acc["plastic"])
+                  last_reaction[0], cs["f_c"], cs["energy"], acc["fric"], acc["surf"], acc["plastic"], acc["visc"])
         if plastic:
             # the plastic work of this step, booked with the step's other work (the state is committed below)
             ep_before = body.ep
             acc["plastic"] += body.step_work()
         du = u_new - u
         acc["ext"] += 0.5*float((f_ext + f_ext_new) @ du)
+        if visc is not None:
+            # the work of the viscous forces on the step's motion, trapezoidal as every other force: dissipated
+            acc["visc"] += 0.5*float((cs["f_q"] + f_q_new) @ du)
         acc["ext"] += 0.5*dt*float(r1 @ (0.5*(v + v_half)) + r2 @ (0.5*(v_half + v_new)))
         if alpha:
             m_free = np.where(free, mass, 0.0)
@@ -1760,7 +1869,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                      (1 - q)*before[7] + q*acc["fric"], (1 - q)*before[8] + q*acc["surf"], gap_i,
                      (1 - q)*before[9] + q*acc["plastic"],
                      (1 - q)*ep_before + q*body.pending[1] if plastic else _NONE,
-                     body.pressure(u_i.reshape(-1, 3)) if plastic else _NONE)
+                     body.pressure(u_i.reshape(-1, 3)) if plastic else _NONE,
+                     (1 - q)*before[10] + q*acc["visc"])
             last_dt[0] = dt
             store(tau, u_i, v_i, w_i, estimate, interpolated=True, books=books)
             output += 1
@@ -1778,6 +1888,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             cs.update(fsurf=fsurf_new)
         if pairs is not None or faces_on:
             cs.update(pomega=float(np.sqrt(omega_sq_new)))
+        if visc is not None:
+            cs.update(f_q=f_q_new, xi=xi_new)
         if contact_on:
             cs.update(peaks=_patch_peaks(cs["peaks"], touch, faces_on, pairs, pstate_new if pairs is not None else None,
                                          t_new))
@@ -1800,7 +1912,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         if since_check >= ESTIMATE_INTERVAL or reached or cut:
             since_check = 0
             try:
-                estimate = body.stable_step(u.reshape(-1, 3), extra)
+                estimate = body.stable_step(u.reshape(-1, 3), extra)*(
+                    1.0 if visc is None else _viscous_factor(cs["xi"]))
             except _Inverted as exc:
                 raise ExplicitDynamicsError(f"{_inversion(exc)} at t = {t:.9g} s",
                                             result=failed(t, u, v, energy, None),
