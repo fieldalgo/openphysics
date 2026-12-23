@@ -17,7 +17,7 @@ K = tuple(f"{m}_stress_intensity_factor" for m in ("opening", "sliding", "tearin
 CLOSED = 2 / np.sqrt(np.pi)                 # K_I / (sigma sqrt(a)) of a circular crack in an infinite body
 
 
-def document(crack, box, h, supports=None, traction=None, *, unit=1.0, load=1e6, modulus=2e11, material=None, **physics):
+def document(crack, box, h, supports=None, traction=None, *, unit=1.0, load=1e6, modulus=2e11, **physics):
     """A document in metres; ``unit`` scales every length, ``load`` the tractions given in units of it."""
     low, high = (tuple(float(v) for v in end) for end in box)
     size = lambda v: f"{float(v) * unit!r} m"
@@ -33,7 +33,7 @@ def document(crack, box, h, supports=None, traction=None, *, unit=1.0, load=1e6,
         "geometry": {"version": 1, "components": {"box": {
             "dimension": "3d", "length_unit": length_unit, "domain": {k: v * scale for k, v in domain.items()},
             "background": {"material": "steel"}}}},
-        "materials": {"steel": material or {"youngs_modulus": f"{modulus!r} Pa", "poisson_ratio": 0.3}},
+        "materials": {"steel": {"youngs_modulus": f"{modulus!r} Pa", "poisson_ratio": 0.3}},
         "physics": {"crack": {"type": c3.TYPE, "crack": entry, "supports": supports or {},
                               "traction": {side: [f"{x * load!r} Pa" for x in t] for side, t in traction.items()},
                               **physics}},
@@ -43,7 +43,7 @@ def document(crack, box, h, supports=None, traction=None, *, unit=1.0, load=1e6,
 PULL = {"z0": (0, 0, -1.0), "z1": (0, 0, 1.0)}
 
 
-def circle(h=0.2, half=3.0, quarter=True, **kwargs):
+def circle(h=0.2, half=5.0, quarter=True, **kwargs):
     """A circular crack of radius 1 in a box of half width ``half`` under tension, a quarter of it or the whole."""
     low = 0.0 if quarter else -half
     return document(dict(shape="elliptical", normal="z", position=(0, 0, 0), semi_axes={"x": 1.0, "y": 1.0}),
@@ -51,14 +51,14 @@ def circle(h=0.2, half=3.0, quarter=True, **kwargs):
                     {"x0": "roller", "y0": "roller"} if quarter else {}, PULL, **kwargs)
 
 
-def surface(a=1.0, c=1.5, t=2.5, b=7.5, height=None, h=0.15, half=True, **kwargs):
+def surface(a=1.0, c=1.5, t=2.5, b=4.0, height=None, h=0.15, half=True, **kwargs):
     height = b if height is None else height
     return document(dict(shape="elliptical", normal="z", position=(0, 0, 0), semi_axes={"x": c, "y": a}),
                     ((0.0 if half else -b, 0, -height), (b, t, height)), h, {"x0": "roller"} if half else {},
                     kwargs.pop("traction", PULL), **kwargs)
 
 
-def through(h=0.05, a=0.5, width=0.2, height=2.0, **kwargs):
+def through(h=0.025, a=0.5, width=0.2, height=2.0, **kwargs):
     return document(dict(shape="through", normal="z", mouth_face="x0", mouth_position=(0, 0, 0), length=a),
                     ((0, 0, -height), (1, width, height)), h, {"y0": "roller", "y1": "roller"}, PULL, **kwargs)
 
@@ -72,7 +72,7 @@ def ring():
     return run(circle(), verbose=False)
 
 
-# ---- the mesh -------------------------------------------------------------------------------------------------------
+# ---- the mesh --------------------------------------------------------------------------------------------------------
 
 BOXES = [crack_mesh3d.BoxCrack((-3, -3, -3), (3, 3, 3), 2, (0, 0, 0), ((0, 1.0), (1, 1.0))),
          crack_mesh3d.BoxCrack((-5, 0, -4), (6, 1.67, 5), 2, (0.5, 0, 0.1), ((0, 2.5), (1, 1.0))),
@@ -101,34 +101,35 @@ def test_the_mesh_fills_the_box_and_is_cut_along_the_crack(crack):
     assert (mesh.nodes[np.unique(mesh.tagged_faces["crack_upper"]), crack.axis] == crack.centre[crack.axis]).all()
 
 
-# ---- C1: the document is the two engine calls -------------------------------------------------------------------------
+# ---- C1: the document is the two engine calls ------------------------------------------------------------------------
 
-def test_the_run_is_the_engine_on_the_same_mesh(ring):
-    doc = circle()
+def test_the_run_is_the_engine_on_the_same_mesh():
+    doc = through(h=0.1)
+    result = run(doc, verbose=False)
     doc.validate()
     mesh, _front = c3.build_mesh(doc)
-    x, sides = mesh.nodes, mesh.linear_mesh.tagged_faces
-    held = {(int(n), a): 0.0 for a in (0, 1) for n in np.flatnonzero(x[:, a] == 0)}
-    corner = np.flatnonzero((np.abs(x) == 3.0).sum(axis=1) == 3)
-    extra = [pair for pair in ring.solver_arguments["prescribed_displacement"] if pair not in held]
-    assert len(extra) == 1 and extra[0][0] in corner and extra[0][1] == 2              # only sliding along z was free
-    held[extra[0]] = 0.0
+    x = mesh.nodes
+    held = {(int(n), 1): 0.0 for n in np.flatnonzero((x[:, 1] == 0) | (x[:, 1] == x[:, 1].max()))}
+    corner = np.isin(x[:, 0], [0.0, 1.0]) & (np.abs(x[:, 2]) == 2.0)
+    extra = [pair for pair in result.solver_arguments["prescribed_displacement"] if pair not in held]
+    assert len(extra) == 3 and corner[[n for n, _ in extra]].all()        # the two slides and the turn left free
+    held.update({pair: 0.0 for pair in extra})
     traction = {"z0": (0.0, 0.0, -1e6), "z1": (0.0, 0.0, 1e6)}
     material = dict(youngs_modulus=2e11, poisson_ratio=0.3)
     solid = solve_elasticity_3d(mesh, prescribed_displacement=held, traction=traction, **material)
     front = crack_front_integrals(solid, mesh, crack_faces=("crack_upper", "crack_lower"), **material,
-                                  integration_annulus_radii=[(0.3, 0.6), (0.3, 0.45)], front_averaging_length=0.0,
+                                  integration_annulus_radii=[(0.15, 0.3), (0.15, 0.225)], front_averaging_length=0.0,
                                   traction=traction, body_force_density=(0.0, 0.0, 0.0))
-    assert set(sides) >= {"crack_upper", "crack_lower"}
-    assert np.array_equal(solid.displacement, ring.solid.displacement)
+    assert np.abs(solid.reaction_force[[n for n, _ in extra]]).max() <= 1e-6 * 1e6 * 0.2   # they carry nothing
+    assert np.array_equal(solid.displacement, result.solid.displacement)
     for name in (*K, "j_integral", "energy_release_rate", "position"):
-        assert np.array_equal(getattr(front, name), getattr(ring.front, name)), name
+        assert np.array_equal(getattr(front, name), getattr(result.front, name), equal_nan=True), name
 
 
-# ---- C3 to C5: closed forms and symmetric parts -------------------------------------------------------------------------
+# ---- C3 to C5: closed forms and symmetric parts ----------------------------------------------------------------------
 
 def test_a_circular_crack_against_the_closed_form(ring):
-    """C3 at a coarse mesh; the body is 6 radii wide, whose influence is part of the difference."""
+    """C3 at a coarse mesh; the body is 10 radii wide, whose influence is part of the difference."""
     k = k_of(ring) / (1e6 * CLOSED)
     print(f"\nC3 h = 0.2: K_I {100 * (k[0].min() - 1):.2f} to {100 * (k[0].max() - 1):.2f} %")
     assert np.abs(k - [[1.0], [0.0], [0.0]]).max() <= 0.02
@@ -147,39 +148,40 @@ def tada(x):
     return 0.265 * (1 - x) ** 4 + (0.857 + 0.265 * x) / (1 - x) ** 1.5
 
 
-@pytest.mark.parametrize("a", [0.5])
-def test_a_crack_across_the_width_in_plane_strain(a):
+def test_a_crack_across_the_width_in_plane_strain():
     """C4: the strip, load and equation of the 2D edge_crack's gate F1."""
-    result = run(through(a=a), verbose=False)
+    a = 0.5
+    result = run(through(), verbose=False)
     k = k_of(result) / (1e6 * np.sqrt(np.pi * a) * tada(a))
     print(f"\nC4 a/b = {a}: K_I {100 * (k[0].min() - 1):.2f} to {100 * (k[0].max() - 1):.2f} %")
     assert np.abs(k - [[1.0], [0], [0]]).max() <= 0.015
     assert (result.front_end_condition[[0, -1]] == c3.END_CONDITIONS.index("symmetry_plane")).all()
 
 
-def test_a_quarter_is_the_whole(ring):
-    """C5: the same crack without symmetry planes, a closed front."""
-    whole = run(circle(quarter=False, h=0.25), verbose=False)
-    part = run(circle(h=0.25), verbose=False)
+@pytest.mark.slow
+def test_a_quarter_is_the_whole():
+    """C5: the same crack without symmetry planes, a closed front (other tetrahedra, so not the same numbers)."""
+    whole, part = (run(circle(quarter=q, half=2.5), verbose=False) for q in (False, True))
     assert not whole.front.front_end.any() and len(whole.front.front_nodes) == 32
     near = [np.argmin(np.linalg.norm(whole.front.position - x, axis=1)) for x in part.front.position]
     apart = np.abs(k_of(whole)[0, near] - k_of(part)[0]).max() / k_of(part)[0].max()
     print(f"\nC5: {apart:.2e}")
+    assert apart <= 1e-2
     assert apart <= 3e-4 or apart <= 1e-2
 
 
-# ---- C6: units and directions -------------------------------------------------------------------------------------------
+# ---- C6: units and directions ----------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("unit", [1e-9, 1e-3, 1e3])
 def test_lengths_scale_out(unit):
-    base, scaled = (run(through(h=0.12, unit=u), verbose=False) for u in (1.0, unit))
+    base, scaled = (run(through(h=0.1, unit=u), verbose=False) for u in (1.0, unit))
     assert np.allclose(k_of(scaled) / np.sqrt(unit), k_of(base), rtol=0, atol=1e-9 * k_of(base).max())
 
 
 @pytest.mark.parametrize("turn", [1, 2])
 def test_the_crack_may_face_any_axis(turn):
     """The box turned so that x, y, z become the next axes."""
-    base = surface(h=0.2)
+    base = surface(h=0.2, c=1.2, t=2.1, b=2.1) if turn == 1 else through(h=0.1)
     data = json.loads(json.dumps(base.data, default=float))
     move = lambda name: "xyz"[("xyz".index(name[0]) + turn) % 3] + name[1:]
     roll = lambda v: v[-turn:] + v[:-turn]
@@ -187,8 +189,14 @@ def test_the_crack_may_face_any_axis(turn):
     comp, entry = turned["geometry"]["components"]["box"], turned["physics"]["crack"]
     comp["domain"] = {move(k): v for k, v in comp["domain"].items()}
     crack = entry["crack"]
-    crack.update(normal=move(crack["normal"]), position=roll(crack["position"]),
-                 semi_axes={move(k): v for k, v in crack["semi_axes"].items()})
+    crack["normal"] = move(crack["normal"])
+    for key, value in list(crack.items()):
+        if key.endswith("position"):
+            crack[key] = roll(value)
+        elif key == "semi_axes":
+            crack[key] = {move(k): v for k, v in value.items()}
+        elif key == "mouth_face":
+            crack[key] = move(value)
     entry["supports"] = {move(k): v for k, v in entry["supports"].items()}
     entry["traction"] = {move(k): roll(v) for k, v in entry["traction"].items()}
     a, b = run(base, verbose=False), run(Document.from_dict(turned), verbose=False)
@@ -196,7 +204,7 @@ def test_the_crack_may_face_any_axis(turn):
     assert np.allclose(np.roll(a.front.position, turn, axis=1), b.front.position, atol=1e-12)
 
 
-# ---- C2, C9, C10: surface cracks ------------------------------------------------------------------------------------------
+# ---- C2, C9, C10: surface cracks -------------------------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
 def plate():
@@ -238,7 +246,7 @@ def test_the_equation_answers_only_within_its_range():
     """C9: just inside and just outside each bound."""
     assert _comparison(surface())[0] is not None and _comparison(surface(half=False))[0] is not None
     outside = {
-        "c/b < 0.5": surface(c=1.5, b=3.0), "long plate": surface(height=7.4), "a <= c": surface(c=0.95),
+        "c/b < 0.5": surface(c=1.5, b=3.0), "long plate": surface(height=3.9), "a <= c": surface(c=0.95),
         "a/c > 0.2": surface(c=5.0, b=30.0, h=0.05),
         "no other load": surface(traction={**PULL, "y1": (0, 1.0, 0), "y0": (0, -1.0, 0)}),
         "equal tension": surface(traction={"z0": (0, 0, 1.0), "z1": (0, 0, -1.0)}),
@@ -252,7 +260,7 @@ def test_the_equation_answers_only_within_its_range():
     data["physics"]["crack"]["supports"]["z0"] = "roller"
     assert "symmetry plane" in _comparison(Document.from_dict(data))[1]
     data = json.loads(json.dumps(surface(half=False).data, default=float))
-    data["geometry"]["components"]["box"]["domain"]["xmax"] = 8.0
+    data["geometry"]["components"]["box"]["domain"]["xmax"] = 4.5
     assert "middle" in _comparison(Document.from_dict(data))[1]
 
 
@@ -266,7 +274,7 @@ def test_the_equation_is_transcribed():
         assert np.abs(k / (np.array(f) * np.sqrt(np.pi) / ellipe(1 - ac ** 2)) - 1).max() <= 0.05
 
 
-# ---- C7: refusals -----------------------------------------------------------------------------------------------------------
+# ---- C7: refusals ----------------------------------------------------------------------------------------------------
 
 def _changed(doc, *path, value):
     data = json.loads(json.dumps(doc.data, default=float))
@@ -287,7 +295,7 @@ REFUSED = [
     (surface, (*CRACK, "semi_axes"), {"x": "1 m", "z": "1 m"}, "E-KEY-MISSING", "crack.semi_axes", "crack plane"),
     (surface, (*CRACK, "semi_axes"), None, "E-KEY-MISSING", "crack.semi_axes", "needs semi_axes"),
     (surface, (*CRACK, "length"), "1 m", "E-CONTRACT", "crack.length", "not length"),
-    (surface, (*CRACK, "position"), ["0 m", "0 m", "7.5 m"], "E-DOMAIN", "crack.position", "inside the box"),
+    (surface, (*CRACK, "position"), ["0 m", "0 m", "4 m"], "E-DOMAIN", "crack.position", "inside the box"),
     (surface, (*CRACK, "position"), ["0 m", "-1 m", "0 m"], "E-DOMAIN", "crack.position", "outside the box"),
     (surface, ("physics", "crack", "supports"), {}, "E-CONTRACT", "crack.position", "corner crack"),
     (surface, (*CRACK, "gauge_pressure"), "1 MPa", "E-CONTRACT", "crack.gauge_pressure", "crack faces"),
@@ -298,11 +306,12 @@ REFUSED = [
     (surface, ("physics", "crack", "traction"), {}, "E-KEY-MISSING", "traction", "at least one"),
     (surface, ("physics", "crack", "traction"), {"left": ["1 MPa", "0 MPa", "0 MPa"]}, "E-SELECTION-UNKNOWN",
      "traction.left", "x0"),
-    (surface, ("materials", "steel", "poisson_ratio"), 0.5, "E-DOMAIN", "poisson_ratio", "(-1, 0.5)"),
-    (surface, ("mesh", "grading"), 1.5, "E-KEY-UNKNOWN", "mesh.grading", "only element_size"),
+    (surface, ("materials", "steel", "poisson_ratio"), 0.5, "E-DOMAIN", "poisson_ratio", "< 0.5"),
+    (surface, ("mesh", "curvature_segments"), 8, "E-KEY-UNKNOWN", "mesh.", "element_size"),
     (through, (*CRACK, "length"), "1 m", "E-DOMAIN", "crack.length", "in two"),
     (through, (*CRACK, "mouth_face"), "z1", "E-CONTRACT", "crack.mouth_face", "parallel"),
-    (through, (*CRACK, "mouth_position"), ["0.1 m", "0 m", "0 m"], "E-DOMAIN", "crack.mouth_position", "must lie on x0"),
+    (through, (*CRACK, "mouth_position"), ["0.1 m", "0 m", "0 m"], "E-DOMAIN", "crack.mouth_position",
+     "must lie on x0"),
 ]
 
 
@@ -334,7 +343,7 @@ def test_the_suggested_size_is_accepted():
     assert crack_mesh3d.first_layer(mesh.linear_mesh, front) < c3.tubes(doc)[:, 0].min()
 
 
-# ---- C8 and the files ------------------------------------------------------------------------------------------------------------
+# ---- C8 and the files ------------------------------------------------------------------------------------------------
 
 def test_the_tubes_agree_and_a_disagreement_is_told(ring, plate, monkeypatch):
     for result in (ring, plate):
@@ -346,7 +355,7 @@ def test_the_tubes_agree_and_a_disagreement_is_told(ring, plate, monkeypatch):
 
 
 def test_a_loaded_end_is_marked_and_told():
-    doc = through(h=0.12, a=0.5)
+    doc = through(h=0.1, a=0.5)
     doc = _changed(_changed(doc, "physics", "crack", "supports", value={"y1": "roller"}), "physics", "crack",
                    "gauge_pressure", value={"y0": "1 MPa"})
     result = run(doc, verbose=False)

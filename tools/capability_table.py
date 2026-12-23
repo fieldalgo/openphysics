@@ -88,6 +88,7 @@ STUDIO_NAMED_NOT_RUN = {
     "mechanics.response_spectrum3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.homogenization3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.cohesive2d": "server.py refuses it as a headless kind (Python and the CLI only)",
+    "mechanics.crack3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "em.electrostatic_actuation2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.homogenization3d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermoelectric.steady3d": "server.py refuses it as a headless kind (Python and the CLI only)",

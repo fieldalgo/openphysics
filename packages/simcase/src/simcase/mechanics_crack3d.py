@@ -513,7 +513,12 @@ def _solve(doc, quadratic, mesh_seconds, verbose):
         solid = solve_elasticity_3d(quadratic, **solve)
     except ValueError as exc:
         if "direct_fallback is off" in str(exc):
-            m3._refuse_unsolved_p2(quadratic, exc)
+            count = 3 * int(quadratic.num_nodes)
+            raise DocumentError(
+                f"mesh.element_size: {count:,} displacement unknowns are above {m3.MAXIMUM_FACTORED_UNKNOWNS_P2:,}, "
+                "where the elastic system is solved by iteration alone, and the iteration did not solve this model. Use a "
+                "larger mesh.element_size, symmetry planes or a smaller box; thin boxes make the iteration slow",
+                path="mesh.element_size", code="E-MESH-COUNT") from exc
         raise DocumentError(f"{path}: the elastic solve failed: {exc}", path=path, code="E-CONTRACT") from exc
     if not (np.isfinite(solid.displacement).all() and np.isfinite(solid.stress).all()):
         _refuse(f"{path}: the elastic solve is not finite; check youngs_modulus and the loads", path, "E-DOMAIN")
