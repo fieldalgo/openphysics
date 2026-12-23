@@ -32,6 +32,7 @@ from ._tetra_materials import region_property
 from .adaptive import Assessment, adaptive_loop
 from .adaptive3d import bisector, face_geometry, face_table
 from .elasticity3d import solve_elasticity_3d
+from .slender_solid3d import slender_solids_reported, warn_slender_solids
 from .mesh3d import Mesh3D
 
 __all__ = ["AdaptiveElasticity3DResult", "solve_elasticity_adaptive_3d"]
@@ -204,10 +205,11 @@ def solve_elasticity_adaptive_3d(mesh, *, youngs_modulus, poisson_ratio, prescri
     def assess(current):
         young = region_property(current, youngs_modulus, "youngs_modulus", positive=True)
         poisson = region_property(current, poisson_ratio, "poisson_ratio", positive=False)
-        solved = solve_elasticity_3d(current, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
-                                     prescribed_displacement=_held(current, prescribed_displacement),
-                                     body_force_density=body_force_density, traction=traction,
-                                     preconditioner=preconditioner)
+        with slender_solids_reported():                     # the mesh that is returned is judged, once
+            solved = solve_elasticity_3d(current, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                                         prescribed_displacement=_held(current, prescribed_displacement),
+                                         body_force_density=body_force_density, traction=traction,
+                                         preconditioner=preconditioner)
         solved_at = time.perf_counter()
         eta2 = sum(_estimate(current, solved.stress, young, poisson, prescribed_displacement, traction,
                              body_force_density))
@@ -221,6 +223,8 @@ def solve_elasticity_adaptive_3d(mesh, *, youngs_modulus, poisson_ratio, prescri
                                               relative, tuple(history), reason)
         return Assessment(3 * len(current.nodes), eta2, energy, solved_at, result)
 
-    return adaptive_loop(bisector(mesh), assess, relative_tolerance=relative_tolerance,
-                         node_count_limit=node_count_limit, iteration_limit=iteration_limit,
-                         marking_fraction=marking_fraction, on_iteration=on_iteration)
+    result = adaptive_loop(bisector(mesh), assess, relative_tolerance=relative_tolerance,
+                           node_count_limit=node_count_limit, iteration_limit=iteration_limit,
+                           marking_fraction=marking_fraction, on_iteration=on_iteration)
+    warn_slender_solids(result.mesh, _held(result.mesh, prescribed_displacement))
+    return result

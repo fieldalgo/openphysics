@@ -390,7 +390,7 @@ INFRASTRUCTURE = {
     "interop": "export to other formats", "kernels": "element kernels", "materials": "material containers",
     "mesh": "2D meshes", "mesh3d": "3D meshes", "mode_coordinates": "mode post-processing",
     "mode_overlap": "mode post-processing", "pml": "perfectly matched layers", "postprocess": "post-processing",
-    "quadratic_mesh3d": "second-order 3D meshes", "section_convergence3d": "3D convergence helpers",
+    "quadratic_mesh3d": "second-order 3D meshes", "section_convergence3d": "3D convergence helpers", "slender_solid3d": "mesh check before a solve",
     "solver": "linear solvers",
 }
 INFRASTRUCTURE_PREFIXES = {"laplace_": "panel-electrostatics internals (see panel_electrostatics)"}
