@@ -23,6 +23,7 @@ its own tests check. Checks registered before the implementation (2026-12-22):
 """
 import hashlib
 import json
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -36,7 +37,7 @@ from physmat import units
 from simcase import Document, DocumentError, examples, run
 from simcase import mechanics_fracture2d as kind
 
-# the test's own engine calls see the example's coarse band; the document reports it as W-RESOLUTION
+# the registered S4 and coarse-step documents have a far field coarser than l/2 (W-RESOLUTION in the document)
 pytestmark = pytest.mark.filterwarnings("ignore::galerkin.phase_field_fracture2d.PhaseFieldResolutionWarning")
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "simcase" / "phase_field_edge_crack.json"
@@ -49,6 +50,18 @@ ARRAYS = ("load_factor", "displacement_history", "damage_history", "reaction_for
 
 def example():
     return json.loads(EXAMPLE.read_text(encoding="utf-8"))
+
+
+def gate_document():
+    """The registered S4 document (l/a = 0.2): the example at l = 0.06 mm with the mesh graded to 0.012 mm (l/5)
+    along the crack line and 0.1 mm elsewhere. The shipped example uses l = 0.1 mm on a uniform 0.04 mm mesh, so
+    that it runs without a resolution warning in seconds."""
+    data = example()
+    entry(data)["length_scale"] = "0.06 mm"
+    data["mesh"] = {"element_size": "0.1 mm",
+                    "controls": [{"select": {"provenance": "path.line"}, "near": "0.012 mm", "far": "0.1 mm",
+                                  "refinement_distance": "0.3 mm"}]}
+    return data
 
 
 def entry(data):
@@ -105,27 +118,45 @@ def engine_on(mesh, held, *, top=5e-6, factors=(0.4, 0.8, 1.6), model="AT2", spl
     prescribed.update({(int(n), 1): top for n in np.asarray(mesh.boundary["top"])})
     return solve_phase_field_fracture_2d(
         mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain", critical_energy_release_rate=GC,
-        length_scale=0.06 * MM, prescribed_displacement=prescribed, load_factors=list(factors), model=model,
+        length_scale=0.1 * MM, prescribed_displacement=prescribed, load_factors=list(factors), model=model,
         split=split, prescribed_damage={int(n): 1.0 for n in held}, **extra)
 
 
 # ------------------------------------------------------------------------------------------------ S1
 
 @pytest.fixture(scope="module")
-def shipped():
+def shipped_run():
     data = example()
     assert data == examples.EXAMPLES["phase_field_edge_crack"]
-    return run(Document.from_dict(data), verbose=False)
+    doc = Document.from_dict(data)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = run(doc, verbose=False)
+    return doc, result, caught
+
+
+@pytest.fixture(scope="module")
+def shipped(shipped_run):
+    return shipped_run[1]
+
+
+def test_s1_the_shipped_example_runs_without_a_warning(shipped_run):
+    doc, result, caught = shipped_run
+    assert not [(d.code, d.path) for d in doc.diagnostics if d.code.startswith("W-")]
+    assert not caught, [str(w.message) for w in caught]
+    longest = np.linalg.norm(np.diff(np.asarray(result.mesh.nodes)[np.asarray(result.mesh.triangles)][:, [0, 1, 2, 0]],
+                                     axis=1), axis=2).max()
+    assert longest <= 0.5 * 0.1 * MM
 
 
 def test_s1_the_example_equals_the_engine_called_with_the_tests_own_arguments(shipped):
     mesh = shipped.mesh
     held, crossed = independent_hold(mesh, np.array([0.0, 0.0]), np.array([0.3 * MM, 0.0]))
-    assert len(crossed) > 50 and len(held) > 50
+    assert len(crossed) > 20 and len(held) > 20          # the crack crosses 27 triangles of the 0.04 mm mesh
     assert np.array_equal(shipped.held_nodes(), held)
     args = shipped.solver_arguments
     assert args["split"] == "volumetric-deviatoric" and args["model"] == "AT2" and args["plane"] == "strain"
-    assert args["length_scale"] == 0.06 * MM and args["critical_energy_release_rate"] == GC
+    assert args["length_scale"] == 0.1 * MM and args["critical_energy_release_rate"] == GC
     assert args["load_factors"] == [0.4, 0.8, 1.6]
     mine = engine_on(mesh, held)
     for key in ARRAYS:
@@ -169,12 +200,10 @@ def small_plate(unit="mm"):
         comp["domain"] = {k: v * MM for k, v in comp["domain"].items()}
         comp["features"][0]["points"] = [[x * MM for x in p] for p in comp["features"][0]["points"]]
         p = entry(data)
-        p["length_scale"] = "6e-05 m"
+        p["length_scale"] = "0.0001 m"
         p["initial_cracks"] = [{"from": ["0 m", "0 m"], "to": ["0.0003 m", "0 m"]}]
         p["prescribed_displacement"]["top"]["y"] = "5e-06 m"
-        data["mesh"] = {"element_size": "0.0001 m",
-                        "controls": [{"select": {"provenance": "path.line"}, "near": "1.2e-05 m", "far": "0.0001 m",
-                                      "refinement_distance": "0.0003 m"}]}
+        data["mesh"] = {"element_size": "4e-05 m"}
     return data
 
 
@@ -186,7 +215,7 @@ def test_s2_millimetres_and_metres_give_the_same_solution():
         x, y = getattr(a.solid, key), getattr(b.solid, key)
         assert np.abs(x - y).max() <= 1e-10 * np.abs(x).max(), key
     assert np.abs(a.solid.damage_history - b.solid.damage_history).max() <= 1e-10
-    assert a.solver_arguments["length_scale"] == b.solver_arguments["length_scale"] == 6e-5
+    assert a.solver_arguments["length_scale"] == b.solver_arguments["length_scale"] == 1e-4
 
 
 # ------------------------------------------------------------------------------------------------ S3
@@ -287,7 +316,7 @@ def tip_advance(result):
 def test_s4_the_document_crack_runs_between_0_8_and_1_3_of_the_griffith_load(model, u_c):
     advance = {}
     for s in (0.8, 1.3):
-        data = example()
+        data = gate_document()
         p = entry(data)
         p.update(crack_density=model, split="none", load_factors={"values": [1.0]}, staggered_iteration_limit=20000)
         p["prescribed_displacement"]["top"]["y"] = f"{float(s * u_c / MM)!r} mm"
@@ -444,7 +473,7 @@ def test_s5_a_mesh_longer_than_half_the_length_scale_warns_and_one_with_no_fine_
 
 
 def test_s5_a_step_that_leaves_a_coarse_damaged_triangle_warns_at_the_load_factors():
-    data = example()
+    data = gate_document()
     entry(data)["load_factors"] = {"values": [0.8]}
     data["mesh"]["controls"][0]["near"] = "0.032 mm"
     doc = Document.from_dict(data)

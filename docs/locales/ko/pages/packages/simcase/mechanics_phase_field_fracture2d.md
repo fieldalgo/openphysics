@@ -22,20 +22,19 @@
   "materials": {"steel": {"youngs_modulus": "210 GPa", "poisson_ratio": 0.3,
                           "critical_energy_release_rate": "2.7 kJ/m^2"}},
   "physics": {"crack": {"type": "mechanics.phase_field_fracture2d", "plane": "strain",
-    "crack_density": "AT2", "split": "volumetric-deviatoric", "length_scale": "0.06 mm",
+    "crack_density": "AT2", "split": "volumetric-deviatoric", "length_scale": "0.1 mm",
     "prescribed_displacement": {"bottom": {"x": "0 mm", "y": "0 mm"}, "top": {"y": "5 um"}},
     "initial_cracks": [{"from": ["0 mm", "0 mm"], "to": ["0.3 mm", "0 mm"]}],
     "load_factors": {"values": [0.4, 0.8, 1.6]}}},
-  "mesh": {"element_size": "0.1 mm",
-           "controls": [{"select": {"provenance": "path.line"}, "near": "0.012 mm", "far": "0.1 mm",
-                         "refinement_distance": "0.3 mm"}]}
+  "mesh": {"element_size": "0.04 mm"}
 }
 ```
 
 이것이 `examples/simcase/phase_field_edge_crack.json`입니다. 길이 0.3 mm의 모서리 균열이 있는 1 × 2 mm 판을 위아래로
-당깁니다. y = 0을 따르는 `segment` 특징이 균열 선 위에 메시 변을 두고, 그 `mesh.controls` 거리 등급이 그곳 메시를
-0.012 mm(l/5)로 세분합니다. 하중계수 0.4와 0.8에서는 균열이 멈춰 있고, 1.6에서 리가먼트를 가로질러 달리며 위쪽 반력이
-347 kN/m에서 3.4 kN/m로 떨어집니다.
+당깁니다. y = 0을 따르는 `segment` 특징이 균열 선 위에 메시 변을 둡니다. 메시는 0.04 mm로 고르고 가장 긴 변이 0.45 l이라,
+균열이 어디로 달려도 손상 띠가 해상되고 실행은 경고를 내지 않습니다(삼각형 4,096개, 한 스레드 약 10초). 하중계수 0.4와
+0.8에서는 균열이 멈춰 있고(위쪽 반력 162, 304 kN/m), 1.6에서 리가먼트를 가로질러 달리며 위쪽 반력이 6.8 kN/m로
+떨어집니다.
 
 ```python
 from simcase import Document, run
@@ -99,8 +98,8 @@ Gc a = 0.81 J/m의 1.41배입니다.
 - 푼 뒤, 손상된 삼각형(절점에서 d ≥ 0.5)이 l/2보다 긴 하중 단계: `physics.<name>.load_factors`의 `W-RESOLUTION`
   (단계 번호는 0부터, 가장 큰 비율 포함). 균열이 너무 거친 메시로 들어갔으므로 그곳의 장은 해상되지 않았다는 뜻입니다.
 
-함께 배포되는 예제는 l = 0.06 mm라서 균열 근처에서 h_e ≤ 0.03 mm입니다. 제어가 삼각형을 경로를 따라 0.012 mm에서
-경로로부터 0.3 mm 너머 0.1 mm까지 키우며, 실행은 두 경고를 모두 냅니다.
+함께 배포되는 예제는 판 전체를 l/2 아래로 메시해 어느 경고도 내지 않습니다. l = 0.06 mm에 제어가 삼각형을 경로를 따라
+0.012 mm에서 경로로부터 0.3 mm 너머 0.1 mm까지 키우면(2026-12-23 전의 예제) 실행은 두 경고를 모두 냅니다.
 
 ```text
 W-RESOLUTION at mesh: the longest triangle edge is 1.51 length_scale (above 0.5): ...
@@ -108,7 +107,7 @@ W-RESOLUTION at physics.crack.load_factors: load steps [2] leave damaged triangl
   longer than 0.5 length_scale (largest 0.533); ...
 ```
 
-마지막 계수(1.6, 단계 2)에서 균열은 세분 영역 가장자리의 0.533 l 삼각형에 닿습니다. 그곳의 장을 믿으려면 두 번째
+마지막 계수(1.6, 단계 2)에서 그 균열은 세분 영역 가장자리의 0.533 l 삼각형에 닿습니다. 그곳의 장을 믿으려면 두 번째
 경고가 사라질 때까지 제어의 `refinement_distance`를 늘리거나 `far` 크기를 줄이세요.
 `refinement_distance` 0.6 mm에서 두 번째 경고는 사라지고 첫 번째만 남습니다(한 스레드 40초).
 
