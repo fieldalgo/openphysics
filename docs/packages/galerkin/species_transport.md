@@ -259,7 +259,7 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
     prescribed_concentration=None, inward_species_flux=None, mass_transfer=None, surface_reactions=None,
     species_source_density=None, initial_concentration=None, time=None, time_stepping="adaptive",
     relative_tolerance=None, concentration_tolerance=None, stabilization="none", time_step_limit=None,
-    breakpoint_times=None)
+    breakpoint_times=None, progress=None)
 ```
 
 - Records: `DilutedSpecies(name, diffusion_coefficient, elements=None)`, `MassActionReaction(stoichiometry,
@@ -277,6 +277,9 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
   time), `step_sizes`, `accepted_steps`, `rejected_steps`, `probe_cut_steps`, `time_step_limit` (s, per output interval),
   `step_error_estimates` (steps × species, mol/m³: the largest error over the nodes that TR-BDF2 estimates for each step; `"adaptive"` controls it, `"fixed"` only
   records it) and `balance` over the run.
+- `progress` (a run in time, optional): `progress(t, accepted, rejected)` is called after each accepted step with the
+  time reached (s) and the run's accepted and rejected step counts so far. It only reads them: the result's arrays are
+  the same with or without it (tested by SHA-256). A value that is not callable is a `ValueError`.
 - `InflowWithoutInletValueWarning` (a `UserWarning`) names inflow boundaries without an inlet value; see Limits.
 - `LoadResolutionWarning` (a `UserWarning`) names time-dependent data that the steps do not resolve; see the
   time-data probe above.

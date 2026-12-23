@@ -231,7 +231,7 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
     prescribed_concentration=None, inward_species_flux=None, mass_transfer=None, surface_reactions=None,
     species_source_density=None, initial_concentration=None, time=None, time_stepping="adaptive",
     relative_tolerance=None, concentration_tolerance=None, stabilization="none", time_step_limit=None,
-    breakpoint_times=None)
+    breakpoint_times=None, progress=None)
 ```
 
 - 레코드: `DilutedSpecies(name, diffusion_coefficient, elements=None)`, `MassActionReaction(stoichiometry,
@@ -248,6 +248,9 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
 - `time` 수열을 주면 `TransientSpeciesTransportResult`: `time`, `states`(출력 시각마다 정상형 결과 하나), `step_sizes`,
   `accepted_steps`, `rejected_steps`, `probe_cut_steps`, `time_step_limit`(s, 출력 구간마다),
   `step_error_estimates`(스텝 × 화학종, mol/m³: TR-BDF2가 스텝마다 어림한 오차의 절점 최댓값. `"adaptive"`는 이것을 제어하고 `"fixed"`는 기록만 합니다), 계산 전체의 `balance`.
+- `progress`(시간 해석, 선택): 받아들인 걸음마다 그 뒤에 도달한 시각(s)과 그때까지 받아들인 걸음 수, 버린 걸음 수로
+  `progress(t, accepted, rejected)`를 부릅니다. 읽기만 하므로 결과 배열은 있든 없든 같습니다(SHA-256으로 시험). 호출할 수
+  없는 값은 `ValueError`입니다.
 - `InflowWithoutInletValueWarning`(`UserWarning`)은 유입 값이 없는 유입 경계를 알립니다. 한계 절을 보십시오.
 - `LoadResolutionWarning`(`UserWarning`)은 스텝이 분해하지 못하는 시간 의존 자료의 이름을 댑니다. 위의 시간 자료
   탐침을 보십시오.
