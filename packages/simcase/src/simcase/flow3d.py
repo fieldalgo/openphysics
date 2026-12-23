@@ -37,6 +37,8 @@ from __future__ import annotations
 
 import copy
 import time
+import warnings
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -366,6 +368,26 @@ def requested_flow(mesh, prescribed) -> dict:
     return out
 
 
+@contextmanager
+def cells_across_noted(doc):
+    """Around a 3D flow solve: galerkin's ``CellsAcrossWarning`` becomes ``W-CELLS-ACROSS`` at ``mesh.element_size`` in
+    ``doc``'s diagnostics; any other warning goes on as it was."""
+    from galerkin.stokes3d import CellsAcrossWarning
+    from physmat.units import Diagnostic
+    caught = []
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", CellsAcrossWarning)
+            yield
+    finally:
+        for w in caught:
+            if issubclass(w.category, CellsAcrossWarning):
+                doc.diagnostics.append(Diagnostic("W-CELLS-ACROSS", "mesh.element_size",
+                                                  f"{w.message} (a smaller mesh.element_size)"))
+            else:
+                warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+
+
 def solve(doc, quadratic, kwargs):
     """galerkin's solve of the document's type with ``kwargs`` (``solver_arguments``)."""
     if _entry(doc)[1]["type"] == NAVIER_STOKES:
@@ -455,7 +477,8 @@ def _finish(doc, mesh, route, built, t0, verbose):
     start = time.perf_counter()
     from galerkin.navier_stokes import NavierStokesConvergenceError
     try:
-        solved = solve(doc, quadratic, kwargs)
+        with cells_across_noted(doc):
+            solved = solve(doc, quadratic, kwargs)
     except NavierStokesConvergenceError as exc:
         history = getattr(exc, "history", ())
         last = f"; last normalized residual {history[-1]:.3g}" if history else ""
