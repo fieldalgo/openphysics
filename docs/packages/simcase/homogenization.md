@@ -7,7 +7,8 @@
 Four document types compute the effective stiffness or thermal conductivity of a periodic microstructure from one unit
 cell: fibres, vias, layers, filled composites. They call
 [`galerkin.homogenization`](../galerkin/homogenization.md) on P1 triangles or tetrahedra. They run from Python and the
-command line; Studio opens the 2D ones on its [2D physics page](workspace.md#2d-physics-topology-optimization-and-periodic-cells).
+command line; Studio opens the 2D ones on its [2D physics page](workspace.md#2d-physics-topology-optimization-and-periodic-cells) and
+the 3D ones on the [3D model page](studio_3d.md#periodic-cells).
 
 | Type | Component | Result |
 |---|---|---|
@@ -132,6 +133,7 @@ results folders. An existing file is never overwritten.
   temperature is uniform it does not matter, and elsewhere the choice changes the answer.
 - **A conductivity** becomes one number, a third of the trace, because 3D heat documents take one per material. Most
   laminates are refused here.
+- **In Studio**, a 3D run is [kept as a material](studio_3d.md#periodic-cells) and added to the document opened next.
 - **How well it fits** is stated in `source`. The number is the largest relative error of the strain energy that any strain
   can meet with the record instead of the cell's tensor (for a conductivity, of ∇T·K∇T). Above 1 % the cell is refused. The
   message names the largest coupling, and gives the turned axes along which the cell is orthotropic, in the digits `material_axes` takes. If
