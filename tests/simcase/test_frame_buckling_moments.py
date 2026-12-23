@@ -45,6 +45,13 @@ def test_d1_the_document_is_the_engine_s_call():
         assert np.array_equal(getattr(result.solved, name), getattr(direct, name)), name
 
 
+def test_the_summaries_say_that_warping_is_left_out():
+    document = Document.from_dict(strip())
+    assert "warping is free at every clamp" in document.summary()
+    note = run(document, verbose=False).summary()["load_factor_note"]
+    assert "lower load" in note and "4.0 %" in note
+
+
 def test_studio_keeps_the_warnings_of_a_run():
     pytest.importorskip("fastapi")
     from simcase.studio import frame_runs, run_warnings
