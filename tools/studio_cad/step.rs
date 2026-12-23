@@ -688,6 +688,52 @@ fn record_validity(body: &kernel::Body) -> kernel::Validity {
     kernel::Validity { record: checked, smlib: None }
 }
 
+/// Set when a refusal of this request may not be the file's own answer: the time left cut a reading short, or
+/// the kernel failed inside. Such a refusal is not kept (`refused_once`).
+static UNSURE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Says that a refusal being made may come out otherwise another time.
+pub fn unsure() {
+    UNSURE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The file name a refusal is kept under: all that it follows from. That is the kernel and this worker's own
+/// sources (build.py), the text, the solid, and how it is read. `None`, and nothing is kept, for a worker built
+/// without the hash of its sources.
+fn refusal_name(text: &str, item: u64, occurrence: &[usize], analytic: bool, open_ok: bool) -> Option<String> {
+    let sources = option_env!("OPENPHYSICS_CAD_WORKER_SOURCES")?;
+    let key = json!([env!("SOLIDCRAFT_REVISION"), sources, PROTOCOL, sha256_hex(text.as_bytes()), item, occurrence, analytic, open_ok]);
+    Some(format!("{}.refusal.json", sha256_hex(key.to_string().as_bytes())))
+}
+
+/// Whether a refusal is a verdict on the solid, the same whenever it is asked for: `invalid` or `open`.
+fn verdict(e: &Error) -> bool {
+    let reason = e.params.as_ref().and_then(|p| p.get("reason")).and_then(Value::as_str);
+    e.code == "CAD_IMPORT" && e.path.is_none() && matches!(reason, Some("invalid" | "open")) && !e.message.contains("internal error")
+        && !UNSURE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// What `import` gives, or its refusal from the import cache when an earlier request was refused this solid.
+/// Checking a solid, repairing it and checking the result can take most of a request's time, only to refuse it
+/// each time it is asked for. Only a refusal is kept, and only a verdict on the solid.
+pub fn refused_once<T>(text: &str, item: u64, occurrence: &[usize], analytic: bool, open_ok: bool, import: impl FnOnce() -> Result<T, Error>) -> Result<T, Error> {
+    let (Some(dir), Some(name)) = (cache(), refusal_name(text, item, occurrence, analytic, open_ok)) else { return import() };
+    if let Some((message, params)) = cache_get(&dir, &name).and_then(|bytes| serde_json::from_slice::<(String, Value)>(&bytes).ok()) {
+        return Err(Error::coded("CAD_IMPORT", message).with_params(params));
+    }
+    let made = import();
+    if let Err(e) = &made {
+        if verdict(e) {
+            let kept = (e.message.clone(), e.params.clone().unwrap_or(Value::Null));
+            // kept only if reading it back gives every number to the bit
+            if let Some(bytes) = serde_json::to_vec(&kept).ok().filter(|b| serde_json::from_slice::<(String, Value)>(b).is_ok_and(|back| back == kept)) {
+                cache_put(&dir, &name, bytes);
+            }
+        }
+    }
+    made
+}
+
 /// One imported solid: the placed body, the STEP face of each of its faces, and what repair did.
 #[derive(Clone)]
 pub struct Imported {
@@ -873,7 +919,12 @@ pub fn import_with(text: &str, item: u64, occurrence: &[usize], open_ok: bool, s
     };
     // Repair once with the fixed options (section 4); a valid result is accepted.
     let options = kernel::RepairOptions { gap: GAP_MM, patch_holes: false, heal_first: true };
-    let (repaired_body, report) = kernel::repair(&body, &options).map_err(|_| invalid(failed.clone(), message.clone()))?;
+    let (repaired_body, report) = kernel::repair(&body, &options).map_err(|e| {
+        if matches!(e, kernel::KernelError::Internal(_)) {
+            unsure();
+        }
+        invalid(failed.clone(), message.clone())
+    })?;
     let (still, after) = checks(&repaired_body, false, "repair");
     if !still.is_empty() {
         return Err(invalid(still, after));
@@ -1214,6 +1265,20 @@ mod tests {
         for (text, made, calls) in [("one", Ok(3), 1), ("one", Ok(3), 1), ("", Err(()), 2), ("", Err(()), 3), ("three", Ok(5), 4), ("one", Ok(3), 4)] {
             assert_eq!((MADE.get(text, length).map(|n| *n), count.get()), (made, calls));
         }
+    }
+
+    #[test]
+    fn only_a_verdict_on_the_solid_is_kept() {
+        let refused = |reason: &str, message: &str| super::refused(reason, message, serde_json::json!({}));
+        assert!(super::verdict(&refused("invalid", "SMLib check: 1 failed tests")) && super::verdict(&refused("open", "not closed")));
+        for reason in ["read", "empty", "item", "units", "unmeasured", "nonmanifold"] {
+            assert!(!super::verdict(&refused(reason, "")), "{reason}");
+        }
+        assert!(!super::verdict(&refused("invalid", "kernel internal error: a panic")));
+        assert!(!super::verdict(&super::Error::new("CAD_WORKER", "", "stopped")));
+        super::unsure();
+        assert!(!super::verdict(&refused("invalid", "SMLib check: 1 failed tests")));
+        super::UNSURE.store(false, std::sync::atomic::Ordering::Relaxed);
     }
 
     #[test]
