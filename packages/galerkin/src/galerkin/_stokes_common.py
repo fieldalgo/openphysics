@@ -36,6 +36,32 @@ _ORDERING = "COLAMD"            # SuperLU column ordering of the saddle-point sy
 _REFINEMENT_STEPS = 2           # iterative-refinement steps after the LU solve
 
 
+class _EnclosedFactor:
+    """The LU of an enclosed flow's system [[K, c], [c^T, 0]], c the zero-mean pressure condition.
+
+    c couples every pressure, and that dense row and column makes the LU of the whole system several times larger
+    than that of K. With the velocity held on the whole boundary the constant pressure spans the null space of K and
+    of K^T (the sum of the continuity rows is the net flux of a velocity that vanishes there), so the condition is
+    solved exactly instead: the sum of the pressure rows gives the multiplier, K without its first pressure row and
+    column gives the fields with that pressure zero, and a constant shift gives the mean."""
+
+    def __init__(self, system, first_pressure, mean):
+        n = system.shape[0] - 1
+        self.first, self.mean, self.total = first_pressure, mean, float(np.sum(mean))
+        self.kept = np.delete(np.arange(n), first_pressure)
+        self.lu = splu(system[:, self.kept][self.kept], permc_spec=_ORDERING)
+
+    def solve(self, b):
+        x = np.zeros(len(b))
+        x[-1] = np.sum(b[self.first:-1]) / self.total
+        rhs = b[:-1].copy()
+        rhs[self.first:] -= x[-1] * self.mean
+        x[self.kept] = self.lu.solve(rhs[self.kept])
+        pressure = x[self.first:-1]
+        pressure += (b[-1] - self.mean @ pressure) / self.total
+        return x
+
+
 # -- element integrals -----------------------------------------------------------------------
 
 def _element_arrays(mesh, space):
@@ -332,7 +358,7 @@ class Stokes:
             rhs.append(np.zeros(1))
         system = sp.bmat(blocks, format="csc")
         b = np.concatenate(rhs)
-        lu = splu(system, permc_spec=_ORDERING)
+        lu = _EnclosedFactor(system, len(free), self.mean) if gauge else splu(system, permc_spec=_ORDERING)
         x = lu.solve(b)
         for _ in range(_REFINEMENT_STEPS):          # iterative refinement: removes the fill-reducing ordering's
             x += lu.solve(b - system @ x)           # round-off spread from the pressure (measured after results)
