@@ -786,6 +786,9 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 @media (max-width:520px){.frame-canvas{height:320px}}
 .p2d-time{display:inline-flex;align-items:center;gap:6px;min-width:0}
 .p2d-time input[type=range]{width:min(240px,50vw)}
+.shell-gradient.p2d-density{background:linear-gradient(to top,#fff,#000);border:1px solid #8794a8}
+.p2d-legend{list-style:none;margin:0;padding:0;overflow-wrap:anywhere}.p2d-legend li{margin:0 0 8px}
+.p2d-legend span{display:block;width:14px;height:14px;border:1px solid #8794a8}
 /* stage 8: a CAD request that waits on the worker (workspace-cad-task.mjs), with its seconds, its limit and Stop */
 .cad-task{position:fixed;right:16px;top:164px;z-index:60;max-width:min(640px,calc(100vw - 32px));display:flex;align-items:center;gap:10px;
  background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--radius);padding:8px 12px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
