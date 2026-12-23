@@ -418,6 +418,15 @@ _BUILTIN_MANIFEST = {
     "em.transient_eddy2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("magnetic_vector_potential", "magnetic_vector_potential", "Wb/m", "node"),
                                       _out("magnetic_flux_density", "magnetic_flux_density", "T", "element")]},
+    # 2D time-harmonic eddy currents: the potential at the nodes and the flux density per triangle, at every frequency
+    "em.eddy_current2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
+                          "ports": [_out("magnetic_vector_potential", "magnetic_vector_potential", "Wb/m", "node"),
+                                    _out("magnetic_flux_density", "magnetic_flux_density", "T", "element")]},
+    # axisymmetric induction heating: the loss density per triangle and the temperature
+    "em.induction_heating_axisymmetric": {
+        "field": "electromagnetics", "engine": "galerkin", "process": "in_process",
+        "ports": [_out("joule_power_density", "joule_power_density", "W/m^3", "element"),
+                  _out("temperature", "temperature", "K", "node")]},
     # 3D transient eddy currents: the flux density per tetrahedron at every instant
     "em.transient_eddy3d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("magnetic_flux_density", "magnetic_flux_density", "T", "element")]},
