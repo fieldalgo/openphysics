@@ -9,7 +9,8 @@ speed (the Campbell diagram), which way each mode whirls, whether it is stable, 
 stress of the centrifugal force, spin softening and the Coriolis force into account.
 [`galerkin.rotating_modes3d`](../galerkin/rotating_modes3d.md) holds the method and its limits. Geometry, mesh routes,
 boundary names, supports and mechanical loads are those of
-[`mechanics.prestressed_modes3d`](mechanics_prestressed_modes3d.md). Studio does not open this type.
+[`mechanics.prestressed_modes3d`](mechanics_prestressed_modes3d.md). [Studio](studio_3d.md#spinning-components)
+opens, edits and runs this type.
 
 The example [`rotating_overhung_rotor.json`](../../../examples/simcase/rotating_overhung_rotor.json) is a
 10 × 10 × 100 mm steel shaft held at one end, which spins about its own axis:
@@ -211,4 +212,4 @@ test file fail.
 - With `"large"`, a critical speed is only seen as a frequency that falls to zero between two listed speeds.
 - The size bound is 100,000 displacement unknowns, or 76,000 at `element_order: 2`. The matrices are assembled again for
   the critical speeds and for the shapes.
-- Constant isotropic materials, bonded at every interface. Headless only. Verified on Linux.
+- Constant isotropic materials, bonded at every interface. Studio has a smaller limit of its own. Verified on Linux.

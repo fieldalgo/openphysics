@@ -7,8 +7,8 @@
 `mechanics.rotating_modes3d`는 지지된 `3d` 구성 요소 하나의 고유진동수가 회전수에 따라 어떻게 바뀌는지(캠벨 선도), 각
 모드가 어느 쪽으로 선회하는지, 안정한지, 임계 회전수가 얼마인지를 구합니다. 원심력의 응력, 스핀 연화, 코리올리 힘을
 넣습니다. [`galerkin.rotating_modes3d`](../galerkin/rotating_modes3d.md)에 방법과 한계가 있습니다. 기하, 메시 경로, 경계
-이름, 지지, 역학 하중은 [`mechanics.prestressed_modes3d`](mechanics_prestressed_modes3d.md)와 같습니다. Studio는 이 유형을
-열지 않습니다.
+이름, 지지, 역학 하중은 [`mechanics.prestressed_modes3d`](mechanics_prestressed_modes3d.md)와 같습니다. [Studio](studio_3d.md#도는-구성-요소)에서
+이 유형을 열고, 고치고, 풉니다.
 
 예제 [`rotating_overhung_rotor.json`](../../../../../../examples/simcase/rotating_overhung_rotor.json)은 한쪽 끝을 고정하고
 자기 축으로 도는 10 × 10 × 100 mm 강철 축입니다.
@@ -203,4 +203,4 @@ RM12–RM18은 같은 날 정적 상태의 검사를 쓰기 전에 정했습니�
 - `"large"`에서 임계 회전수는 목록의 두 회전수 사이에서 진동수가 0으로 내려가는 것으로만 볼 수 있습니다.
 - 크기 한도는 변위 미지수 100,000개, `element_order: 2`에서는 76,000개입니다. 임계 회전수와 형상을 구할 때마다 행렬을 다시
   조립합니다.
-- 등방 상수 재료이며 모든 경계면은 붙어 있습니다. 화면 없이만 돕니다. Linux에서 검증했습니다.
+- 등방 상수 재료이며 모든 경계면은 붙어 있습니다. Studio에는 더 작은 한도가 따로 있습니다. Linux에서 검증했습니다.
