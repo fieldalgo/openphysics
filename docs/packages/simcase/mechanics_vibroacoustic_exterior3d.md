@@ -111,7 +111,7 @@ document to the solver; the physics has [its own](../galerkin/vibroacoustics3d_e
 | twice the load; the body in m and in mm | 1e-10; 1e-9 | 0; 0 |
 | a fluid of 1e-9 kg/m³ against `mechanics.harmonic3d` | 1e-6 | 5.4e-11 |
 | power balance of the example | 1e-8 | 2.3e-12 |
-| every kind of solver warning is a diagnostic, an unknown one too | all | all; the narrow gap and the unknown one raised by a stand-in |
+| every kind of solver warning is a diagnostic, an unknown one too | all | all; two close bodies and the unknown one raised by a stand-in |
 | a rubber block (1e7 Pa, 300 Hz) names its shear wavelength | warns | warns: 0.185 m |
 | the example: no warning; half the element size | displacement ≤ 5 %, power ≤ 2 % | 1.3 %, 0.2 % |
 | refusals before the solve, at the key | all | 16 of 16; the fluid's memory at the start of the solve |
