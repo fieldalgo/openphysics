@@ -117,6 +117,66 @@ def test_a_flow_run_keeps_the_warning_of_its_solve(client):
     assert "warnings" not in record(client, "physics2d", pipe(0.05))
 
 
+def heavy(doc) -> dict:
+    """The document with a material that nothing uses and whose density is outside the usual range."""
+    doc.setdefault("materials", {})["spare"] = {"mass_density": "1e6 kg/m^3"}
+    return doc
+
+
+def a_node_off_the_grid(doc):
+    doc["geometry"]["frame"]["nodes"]["A"][0] = 4.938e-13                  # m: 0.49 pm, stored as 0
+    return doc
+
+
+def a_strong_gravity(doc):
+    doc["physics"]["frame"]["gravitational_acceleration"] = ["0 m/s^2", "0 m/s^2", "-1000 m/s^2"]
+    return doc
+
+
+#: the two warnings a frame document can get, W-MAGNITUDE at each of its places (the solve's own is in test_frame_buckling_warning.py)
+FRAMES = {"material, static": ("frame_portal_lateral_load", heavy, "W-MAGNITUDE", "materials.spare.mass_density"),
+          "material, modes": ("frame_beam_modes", heavy, "W-MAGNITUDE", "materials.spare.mass_density"),
+          "material, buckling": ("frame_column_buckling", heavy, "W-MAGNITUDE", "materials.spare.mass_density"),
+          "gravity": ("frame_portal_lateral_load", a_strong_gravity, "W-MAGNITUDE", "physics.frame.gravitational_acceleration[2]"),
+          "node": ("frame_portal_lateral_load", a_node_off_the_grid, "W-PM-ROUNDING", "geometry.frame.nodes.A[0]")}
+
+
+@pytest.mark.parametrize("case", list(FRAMES))
+def test_a_frame_run_keeps_the_warnings_of_its_document(client, case):
+    name, change, code, path = FRAMES[case]
+    assert "warnings" not in record(client, "frame", example(name))
+    doc = change(example(name))
+    (said,) = [d for d in Document.from_dict(copy.deepcopy(doc)).diagnostics if d.severity == "warning"]
+    assert record(client, "frame", doc)["warnings"] == [{"code": code, "path": path, "message": said.message, "acknowledged": None}]
+
+
+def solved_in_a_child() -> dict:
+    """A document per kind of the 3D page that is solved in a process of its own, with the warnings of its run."""
+    from simcase.flow3d import NAVIER_STOKES, STOKES
+    from test_flow3d import ordered_duct
+    from test_moisture3d_documents import DIFFUSION, STRESS, package
+    heat = stack("thermal.transient3d")
+    inlet = ("W-PRESCRIBED-FLOW", "physics.f.prescribed_velocity.z0")
+    spare = ("W-MAGNITUDE", "materials.spare.mass_density")
+    return {"thermal.transient3d": (heavy(heat), [spare]),
+            STOKES: (heavy(ordered_duct("walls first", "2 mm")), [spare, inlet]),
+            NAVIER_STOKES: (heavy(ordered_duct("walls first", "2 mm", NAVIER_STOKES)), [spare, inlet]),
+            "moisture.transient3d": (heavy(package(DIFFUSION)), [spare]),
+            "mechanics.hygrothermal3d": (heavy(package(STRESS)), [spare]),
+            "mechanics.explicit_dynamics3d": (heavy(example("explicit_bar_impact")), [spare])}
+
+
+def test_a_run_solved_in_its_own_process_keeps_every_warning(client):
+    """Its result comes back without a document: until 2026-12-23 3D flow and moisture runs said nothing."""
+    if not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("the 3D page meshes with meshloom's kernel")
+    cases = solved_in_a_child()
+    assert set(cases) == {k for k, row in run_kinds.RUN_KINDS.items() if row.child_solve}
+    for kind, (doc, want) in cases.items():
+        assert next(iter(doc["physics"].values()))["type"] == kind
+        assert [(w["code"], w["path"]) for w in record(client, "model3d", doc)["warnings"]] == want, kind
+
+
 @pytest.mark.parametrize("name", ["thermal_slab", "joule_rectangle"])
 def test_the_summary_the_2d_heat_and_joule_pages_read_has_the_diagnostics(name):
     """Those pages show ``summary.diagnostics`` of the solver's reply; the server sent it before too."""
