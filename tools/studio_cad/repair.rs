@@ -540,6 +540,41 @@ mod tests {
         assert!(!excuse_holds(Some(&[]), Some(&[]), &e, &v, FLOORS, &[(0, 0.05)]));
     }
 
+    /// A cylinder of radius 5 and height 10 as an import handed it over (section 4.4), with the import's own
+    /// `invalid` params kept, and a repair of it at `gap_mm`.
+    fn repair_handed_over(gap_mm: f64) -> Result<(), crate::Error> {
+        use solidcraft_kernel::api::record::Vec3;
+        let body = solidcraft_kernel::cylinder(Vec3::new(0., 0., 0.), Vec3::new(0., 0., 1.), 5.0, 10.0).unwrap();
+        let sources = (0..body.face_count()).map(|f| vec![format!("import1/face/{f}")]).collect();
+        let params = serde_json::json!({"checks": ["smlib"], "message": "SmBrep::Test #5 Tolerance: Face tolerance relative to brep tolerance"});
+        let mut model = crate::features::Features::handed_over("body2", crate::faces::Solid { body, sources }, 0, params);
+        super::repair(&mut model, &mut std::collections::HashSet::new(), 1, "repair3".into(), "body2".into(), gap_mm, None, None, false, 1.0)
+    }
+
+    #[test]
+    fn a_handed_over_body_the_repair_finds_nothing_to_do_on_keeps_the_import_refusal() {
+        // the kernel's repair finds nothing to repair on a valid cylinder: the import's refusal stands, at the
+        // import's path, as without this repair
+        let refusal = repair_handed_over(1e-6).expect_err("the import's refusal stands");
+        assert_eq!(refusal.code, "CAD_IMPORT");
+        assert_eq!(refusal.path.as_deref(), Some("/commands/0"));
+        let params = refusal.params.expect("params");
+        assert_eq!(params["reason"], "invalid");
+        assert_eq!(params["checks"], serde_json::json!(["smlib"]));
+    }
+
+    #[test]
+    fn a_body_not_handed_over_the_repair_finds_nothing_to_do_on_is_kept() {
+        use solidcraft_kernel::api::record::Vec3;
+        let body = solidcraft_kernel::cylinder(Vec3::new(0., 0., 0.), Vec3::new(0., 0., 1.), 5.0, 10.0).unwrap();
+        let target = crate::faces::Solid { sources: (0..body.face_count()).map(|f| vec![format!("import1/face/{f}")]).collect(), body };
+        let (solid, made, reply) = super::repaired(&target, "repair3", "body2", 1e-6, None, None, false).expect("kept");
+        assert_eq!(reply["nothing"], true);
+        assert_eq!(reply["method"], "kernel");
+        assert!(made.is_empty());
+        assert_eq!(solid.sources, target.sources);
+    }
+
     /// The faces of a cylinder of radius 5 and height 10 (its side has a NURBS form), as its record holds them.
     fn cylinder_faces() -> Vec<solidcraft_kernel::api::record::brep::Face> {
         use solidcraft_kernel::api::record::Vec3;
@@ -893,15 +928,19 @@ pub fn repair(
         .ok_or_else(|| Error::new("CAD_ID_UNKNOWN", format!("{path}/body"), "Unknown body"))?
         .clone();
     // A closed solid handed over for its tolerance tests alone (section 4.4): a result that still fails
-    // the kernel's check is refused with the import's own `invalid`, as without this repair.
-    let deferred = model.take_deferred(&body);
+    // the kernel's check is refused with the import's own `invalid`, as without this repair; so is one the
+    // kernel finds nothing to repair on, which is the body the import refused.
+    let mut deferred = model.take_deferred(&body);
     let (solid, made, reply) = repaired(&target, &id, &body, gap_mm, short_edge_mm, sliver_mm, patch_holes).map_err(|e| {
         let invalid = e.code == "CAD_REPAIR" && e.params.as_ref().is_some_and(|p| p["reason"] == "invalid");
-        match deferred {
+        match deferred.take() {
             Some(import) if invalid => import,
             _ => at(&path, e),
         }
     })?;
+    if let Some(import) = deferred.filter(|_| reply["nothing"] == true) {
+        return Err(import);
+    }
     model.replace_solid(&body, solid);
     model.record_repair(id, &body, made, reply);
     Ok(())
