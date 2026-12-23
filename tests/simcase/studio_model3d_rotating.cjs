@@ -148,7 +148,7 @@ const COARSE={code:'W-P1-LOCKING',path:'mesh.element_size',message:'the body is 
 test('RS8: "complete" is for a run with nothing to check',()=>{
  const cases=[[record(),[]],[record({unstable:true}),[/^Unstable at 60000 rpm/]],[record({outside:1,warnings:[LARGE]}),[/^From 30000 rpm on, the static deformation is larger.*large\.$/]],
   [record({outside:1,warnings:[{...LARGE,acknowledged:'known'}]}),[/larger.*\(accepted in the document: known\)$/]],[record({unstable:true,outside:2,warnings:[LARGE,{code:'W-PRESTRESS-SUPPORT-RELEASED',path:'physics.rotor.prestress_supports',message:'prestress_supports hold z1: x and supports do not: the reaction stays on. And more.',acknowledged:null}]}),[/^Unstable/,/^From 60000 rpm/,/^prestress_supports hold z1: x and supports do not: the reaction stays on\.$/]],
-  [record({warnings:[COARSE]}),[/^About 1 elements across the thickness: .*a mesh element size of at most 2\.5 mm\.$/]],[record({warnings:[{...COARSE,acknowledged:'a trend'}]}),[/2\.5 mm\. \(accepted in the document: a trend\)$/]]];
+  [record({warnings:[COARSE]}),[/^About 1 element across the thickness: .*a mesh element size of at most 2\.5 mm\.$/]],[record({warnings:[{...COARSE,acknowledged:'a trend'}]}),[/2\.5 mm\. \(accepted in the document: a trend\)$/]]];
  assert.match(R.attention(record({warnings:[COARSE]}),'ko')[0],/1개.*2\.5 mm 이하로/);assert.match(R.attention(record({warnings:[{...COARSE,code:'W-P2-THIN-PLATE',message:'x'}]}),'ko')[0],/10절점 사면체가 너무 김/);
  for(const [r,want] of cases){
   const found=R.attention(r,'en');assert.equal(found.length,want.length);want.forEach((w,i)=>assert.match(found[i],w));

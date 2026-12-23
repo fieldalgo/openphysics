@@ -104,7 +104,7 @@ export function createShellView(ctx){
   field=null;component=null;scale=null;picked=null;visible=true;ctx.onShow?.();selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
-  try{doc=keeper.taken(fn(doc));message=announce;check();}
+  try{doc=keeper.edited(fn,doc);message=[announce,keeper.dropped()].filter(Boolean).join(' ');check();}
   catch(e){say(e.message,'error');render();}
  }
  /** A run belongs to the document it was started from (`opened`): when another is open at its end, its result is dropped.

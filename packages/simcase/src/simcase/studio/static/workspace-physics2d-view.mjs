@@ -68,7 +68,7 @@ export function createPhysics2dView(ctx){
   return left;
  }
  function edit(fn,announce=''){
-  try{const next=fn(doc);adapterFor(next);doc=keeper.taken(next);message=announce;check();}
+  try{const next=keeper.edited(fn,doc);adapterFor(next);doc=next;message=[announce,keeper.dropped()].filter(Boolean).join(' ');check();}
   catch(e){say(e.message,'error');render();}
  }
  const record=()=>viewed===null?null:records[viewed];
