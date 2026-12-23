@@ -139,7 +139,7 @@ by the factor of the canonical unit and rounded **once** to a double.
 
 - `"200 GPa"`, `"200000 MPa"` and `"2e11 Pa"` give the bit-identical double.
   `"25 degC"` gives the double nearest 298.15.
-- Factors are exact: `in` = 0.0254 m, `mil` = 25.4 µm,
+- Factors are exact, but for the roots in three stress intensity units (below): `in` = 0.0254 m, `mil` = 25.4 µm,
   `psi` = 44482216152605/6451600000 Pa, `atm` = 101325 Pa,
   `eV` = 1.602176634e-19 J. `deg` is π/180 with π rounded once to 40 digits,
   so `"180 deg"` gives `math.pi`. `dB/(180 deg)` is exactly half of `dB/(90 deg)`.
@@ -205,6 +205,13 @@ form, which tools write, is ASCII with factors separated by one space, at most o
 `W/(m K)`, `J/(kg K)`, `kg/m^3`, `S/m`, `1/K`, `Ohm m`, `dB/m`. Two output-only
 units have a half-integer power, written in parentheses: `1/m^(1/2)` and
 `1/m^(3/2)` (also read as `m^(-1/2)`, `m^(-3/2)`); they are on no input menu.
+The four input names of stress intensity (`stress_intensity_factor`,
+`reference_stress_intensity_range`, `threshold_stress_intensity_range`,
+`fracture_toughness`) take half powers too: `MPa m^(1/2)`, `N/mm^(3/2)`,
+`psi in^(1/2)` and `ksi in^(1/2)`. The roots in the last three are irrational and are
+kept to 40 digits, as π is; no other quantity may have such a unit. A half power is
+read in this form only: `MPa sqrt(m)`, `MPa m^0.5` and `MPa√m` are refused with a fix
+that writes `^(1/2)`.
 
 **Known-refused list.** The same generator writes the spellings that are recognised
 but refused, each with its code and reading:
@@ -478,7 +485,7 @@ Selected menus:
 | `ultimate_tensile_strength` (S_u > 0 of the Goodman and Gerber corrections) | Pa | `Pa kPa MPa GPa psi ksi` |
 | `particle_charge` (signed), `particle_mass`, `particle_diameter`, `particle_density` (of the traced particles of [particle tracing](../galerkin/particle_tracing.md); the last three > 0) | C, kg, m, kg/m^3 | `C`, `kg`, `pm nm Angstrom um mm cm m km in mil`, `kg/m^3 g/cm^3` |
 | `ray_direction` (a vector of any length), `step_length`, `path_length` (+ `maximum_`), `optical_path_length` (of [ray tracing](../galerkin/ray_tracing.md); the last is an output) | 1, m | `1`, `pm nm Angstrom um mm cm m km in mil`, `m` |
-| `stress_intensity_factor`, `reference_stress_intensity_range`, `threshold_stress_intensity_range`, `fracture_toughness` (of [crack growth](../galerkin/crack_growth.md); > 0) | N/m^(3/2) | `N/m^(3/2)` |
+| `stress_intensity_factor`, `reference_stress_intensity_range`, `threshold_stress_intensity_range`, `fracture_toughness` (of [crack growth](../galerkin/crack_growth.md); > 0) | N/m^(3/2) | `N/m^(3/2) MPa m^(1/2) N/mm^(3/2) psi in^(1/2) ksi in^(1/2)` |
 | `crack_length`, `reference_growth_rate` (growth per cycle; > 0) | m | `pm nm Angstrom um mm cm m km in mil` |
 | `front_averaging_length` (of [3D crack fronts](../galerkin/fracture3d.md); ≥ 0) | m | `pm nm Angstrom um mm cm m km in mil` |
 | `paris_exponent` (> 0), `walker_exponent` (in (0, 1]), `load_repeats` (at least 0), `load_factor` (a multiplier of the loads) | 1 | `1` |
