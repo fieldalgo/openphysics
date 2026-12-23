@@ -99,6 +99,7 @@ DOCUMENTS = {
     "em.electroquasistatic3d": lambda: examples.EXAMPLES["em_electrode_pair3d"],
     "cohesive3d": lambda: _short_cohesive3d(),
     "homogenization": lambda: examples.EXAMPLES["homogenization_layer_stack"],
+    "mechanics_shell_modes": lambda: examples.EXAMPLES["plate_modes_square"],
     "em.modes2d": lambda: examples.EXAMPLES["soi_strip"],
     "topology3d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
