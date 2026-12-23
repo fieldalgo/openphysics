@@ -223,7 +223,7 @@ class SpeciesTransportResult(ResultSurface):
     iteration_count: int
     relative_residual: float
     #: {species: {tag: {"requested", "actual"}}} of the tags with a prescribed concentration where the velocity
-    #: enters: the advective inflow of the tag's own values and of the solution, mol/(m s)
+    #: enters: int c max(0, -u . n) ds of the tag's own values and of the solution, mol/(m s)
     prescribed_inflow: Mapping = field(default_factory=dict)
     #: {species: {tag: {other tag: nodes}}}: the nodes of ``tag`` that hold the different value of ``other tag``
     shared_nodes: Mapping = field(default_factory=dict)
@@ -524,6 +524,13 @@ class _Velocity:
         return mid, cen, div
 
 
+def _entering(u, normal):
+    """``max(0, -u . n)`` at the edge quadrature points, 0 below 1e-12 of the largest speed."""
+    out = -_einsum("eqi,ei->eq", u, normal)
+    out[out <= 1e-12 * np.abs(u).max(initial=0.0)] = 0.0
+    return out
+
+
 # ---- the discrete problem --------------------------------------------------------------------------------
 
 class _Problem:
@@ -668,9 +675,10 @@ class _Problem:
         """The fixed dofs, their values and the tag each belongs to (``owner``, ``{dof: tag}``).
 
         Where tags meet with different values, the node takes that of the tag through whose edges at the node the
-        most fluid enters, summed over ``times``: the inlet beside a wall carries the concentration it prescribes
-        whatever the order of the tags. Equal inflows take the larger concentration. Without inflow at the node,
-        or where two tags share edges, the tag given last sets the value."""
+        most fluid enters, integrated over ``times``: the inlet beside a wall carries the concentration it prescribes
+        whatever the order of the tags. Equal inflows take the larger concentration; without inflow at the node, the
+        tag given last sets the value. Of tags that share an edge at the node (a selection laid over a side) the one
+        given last stands for all of them, with the largest of their inflows."""
         N = self.N
         self.fixed = np.zeros(N * self.S, dtype=bool)
         self.fixed_values = np.zeros(N * self.S)
@@ -683,22 +691,26 @@ class _Problem:
         # a node whose tags agree is counted at the first tag, sorted, so that corners are not counted twice
         self.owner = {dof: min((tag for tag, _ in held), key=str) for dof, held in given.items()}
         self.shared_nodes = {}
-        inflow = {}
+        inflow, beside = {}, {}
         for dof, held in given.items():
             values = [v for _, v in held]
             if len(held) == 1 or max(values) - min(values) <= _SAME_VALUE * max(map(abs, values)):
                 continue
-            tags = [tag for tag, _ in held]
+            node = dof % N
+            for tag, _ in held:
+                if tag not in inflow:
+                    inflow[tag], beside[tag] = self._node_inflow(tag, times), self._node_edges(tag)
+            groups = []                                             # (edges at the node, last index, inflow)
+            for k, (tag, _) in enumerate(held):
+                edges, last, entering = beside[tag].get(node, frozenset()), k, inflow[tag].get(node, 0.0)
+                for group in [g for g in groups if g[0] & edges]:
+                    groups.remove(group)
+                    edges, entering = edges | group[0], max(entering, group[2])
+                groups.append((edges, last, entering))
+            top = max(g[2] for g in groups)
             winner = len(held) - 1
-            if not self._share_edges(tags):
-                for tag in tags:
-                    if tag not in inflow:
-                        inflow[tag] = self._node_inflow(tag, times)
-                entering = [inflow[tag].get(dof % N, 0.0) for tag in tags]
-                top = max(entering)
-                if top > 0:
-                    winner = max((k for k, q in enumerate(entering) if q >= (1 - _SAME_INFLOW) * top),
-                                 key=lambda k: values[k])
+            if top > 0:
+                winner = max((g[1] for g in groups if g[2] >= (1 - _SAME_INFLOW) * top), key=lambda k: values[k])
             tag, value = held[winner]
             self.owner[dof], self.fixed_values[dof] = tag, value
             counts = self.shared_nodes.setdefault(self.names[dof // N], {})
@@ -707,35 +719,36 @@ class _Problem:
                     of = counts.setdefault(other, {})
                     of[tag] = of.get(tag, 0) + 1
 
-    def _share_edges(self, tags):
-        """Whether two of the tags hold a common edge (a selection laid over a side)."""
-        seen = set()
-        for tag in tags:
-            edges = np.asarray((self.mesh.boundary_edges or {}).get(tag, ()), dtype=np.int64).reshape(-1, 2)
-            keys = set(map(tuple, np.sort(edges, axis=1).tolist()))
-            if keys & seen:
-                return True
-            seen |= keys
-        return False
+    def _node_edges(self, tag):
+        """``{node: {(a, b), ...}}``: the tag's edges at each of its nodes."""
+        edges = np.asarray((self.mesh.boundary_edges or {}).get(tag, ()), dtype=np.int64).reshape(-1, 2)
+        out = {}
+        for edge in map(tuple, np.sort(edges, axis=1).tolist()):
+            for node in edge:
+                out.setdefault(node, set()).add(edge)
+        return out
 
     def _node_inflow(self, tag, times):
-        """``{node: int max(0, -u . n) phi ds}`` over the tag's edges, summed over ``times`` (once for a velocity
-        that is constant in time); an inflow below 1e-12 of the largest speed on the tag is left out."""
+        """``{node: int max(0, -u . n) phi ds}`` over the tag's edges; for a velocity callback in time, its integral
+        over ``times`` by the trapezoidal rule. An inflow below 1e-12 of the largest speed on the tag is left out."""
         edges = np.asarray((self.mesh.boundary_edges or {}).get(tag, ()), dtype=np.int64).reshape(-1, 2)
         if self.velocity.kind == "none" or not len(edges):
             return {}
         edges, pts, shape, wq, normal = self._edge_geo(tag)
         out = np.zeros(self.N)
-        for time in times if self.velocity.kind == "callback" and self.transient else times[:1]:
+        weights = [1.0]
+        if self.velocity.kind == "callback" and self.transient and len(times) > 1:
+            steps = np.diff(times)
+            weights = 0.5 * (np.append(steps, 0.0) + np.insert(steps, 0, 0.0))
+        for time, weight in zip(times, weights):
             u = self._boundary_velocity(edges, pts, shape, time)
-            entering = -_einsum("eqi,ei->eq", u, normal)
-            entering[entering <= 1e-12 * np.abs(u).max(initial=0.0)] = 0.0
-            np.add.at(out, edges.ravel(), _einsum("eq,qa,eq->ea", wq, shape, entering).ravel())
+            np.add.at(out, edges.ravel(), weight * _einsum("eq,qa,eq->ea", wq, shape, _entering(u, normal)).ravel())
         return {int(n): float(out[n]) for n in np.flatnonzero(out)}
 
     def prescribed_inflow(self, c, time):
-        """``{species: {tag: {"requested", "actual"}}}``: the advective inflow ``-int c u . n ds`` through each tag
-        with a prescribed concentration where the velocity enters, of the tag's own values and of ``c``."""
+        """``{species: {tag: {"requested", "actual"}}}``: ``int c max(0, -u . n) ds``, what the velocity carries in
+        through each tag with a prescribed concentration, of the tag's own values and of ``c``. What leaves through
+        the same tag is not subtracted."""
         out = {}
         if self.velocity.kind == "none":
             return out
@@ -743,14 +756,13 @@ class _Problem:
             if tag not in (self.mesh.boundary_edges or {}):
                 continue
             edges, pts, shape, wq, normal = self._edge_geo(tag)
-            u = self._boundary_velocity(edges, pts, shape, time)
-            un = _einsum("eqi,ei->eq", u, normal)
-            if not np.any(un < -1e-12 * np.abs(u).max(initial=0.0)):
+            entering = _entering(self._boundary_velocity(edges, pts, shape, time), normal)
+            if not np.any(entering):
                 continue
             asked = c[i * self.N:(i + 1) * self.N].copy()
-            actual = -float(_einsum("eq,qa,ea,eq->", wq, shape, asked[edges], un))
+            actual = float(_einsum("eq,qa,ea,eq->", wq, shape, asked[edges], entering))
             asked[nodes] = values
-            requested = -float(_einsum("eq,qa,ea,eq->", wq, shape, asked[edges], un))
+            requested = float(_einsum("eq,qa,ea,eq->", wq, shape, asked[edges], entering))
             out.setdefault(self.names[i], {})[tag] = {"requested": requested, "actual": actual}
         return out
 
@@ -1598,7 +1610,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     that does not settle under halving (noise) is not cut for; a fixed run is judged at its end and warns once with
     the count of such steps. A step-floor error names the datum the probe last found unresolved.
 A node where tags prescribe different concentrations takes that of the tag through which the most fluid enters
-    beside the node (over the output times, for a velocity callback); equal inflows take the larger concentration,
+    beside the node (integrated over the output times, for a velocity callback); equal inflows take the larger concentration,
     and without inflow the tag given last. ``shared_nodes`` of a result counts these nodes and ``prescribed_inflow``
     has the requested and the actual advective inflow of each inlet.
     """
