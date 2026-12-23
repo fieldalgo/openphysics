@@ -407,6 +407,15 @@ def timed(checked):
     return checked.get("heat") or checked["study"]
 
 
+def listed_of(checked):
+    """The bodies a checked structural study lists (cad_document_v16.md section 18), or None: without the key, or
+    with a list of every body, which solves as without it."""
+    listed = checked["study"].get("bodies")
+    if listed is None or set(listed) >= {b["id"] for b in checked["prepared"]["solid"]["bodies"]}:
+        return None
+    return list(listed)
+
+
 def solve_profile(checked):
     """``(kinds, steps)`` of a checked study run for the memory model (cad_limits)."""
     from . import cad_limits
@@ -419,6 +428,17 @@ def memory_refusal(checked, built, nodes, split=None):
     ``unknowns`` first, from the edges of ``split`` (the split mesh, cad_document_v16.md section 15.6)."""
     from . import cad_limits
     kinds, steps = solve_profile(checked)
+    listed = listed_of(checked)
+    if listed is not None and split is not None:
+        # cad_document_v16.md section 18.5, as on several meshes: the heat on the whole mesh, the elastic solve on
+        # the listed bodies' tetrahedra and nodes
+        heat, structure = cad_mesh.split_kinds(kinds)
+        index = [split["bodies"].index(b) for b in listed]
+        cells = split["tetrahedra"][np.isin(split["regions"], index)]
+        mine = int(len(np.unique(cells)))
+        edges = cad_mesh.edge_count(cells) if cad_limits.second_order(structure) else None
+        return (cad_limits.after_meshing_refusal(heat, built["stats"]["tetrahedra"], nodes, steps) if heat else None) \
+            or cad_limits.after_meshing_refusal(structure, len(cells), mine, steps, edges)
     edges = cad_mesh.edge_count(split["tetrahedra"]) if split is not None and cad_limits.second_order(kinds) else None
     return cad_limits.after_meshing_refusal(kinds, built["stats"]["tetrahedra"], nodes, steps, edges)
 
@@ -513,6 +533,8 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
         return checked["refusal"]
     if len(checked.get("meshes") or ()) > 1:
         return _estimate_meshes(checked, kinds, steps)
+    if study_id is not None and checked["study"]["kind"] in STRUCTURAL_KINDS and listed_of(checked) is not None:
+        return _estimate_listed(checked, kinds, steps)
     expected, refusal = cad_mesh.limits_before_meshing(dict(checked["prepared"], doc=checked["model"]),
                                                        (kinds, steps))
     if refusal:
@@ -540,6 +562,38 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm):
         # cad_document_v16.md section 15.6: the order 2 counts, and the unknowns' limit beside the others
         unknowns = cad_limits.unknowns_before_meshing(expected)
         out.update(element_order=2, quadratic_nodes=max(0, math.ceil(unknowns / 3 - nodes)), unknowns=math.ceil(unknowns))
+        out["limits"] = dict(_limits(), unknowns=cad_limits.MAXIMUM_UNKNOWNS_P2)
+        return out
+    out["limits"] = _limits()
+    return out
+
+
+def _estimate_listed(checked, kinds, steps):
+    """The estimate of a study that lists its bodies (cad_document_v16.md section 18.5), as on several meshes: the
+    element limit and ``tetrahedra``, ``nodes`` on the whole model, whose mesh it is; the heat's memory and time on
+    the whole model, the elastic solve's on the listed bodies' share; ``memory_mb`` the larger of the two parts',
+    ``memory_advice_mb`` over both (``cad_limits.advice_meshes``). Order 2's counts are the listed bodies'."""
+    from . import cad_limits
+    prepared = dict(checked["prepared"], doc=checked["model"])
+    listed = listed_of(checked)
+    expected, refusal = cad_mesh.limits_before_meshing(prepared, (kinds, steps), listed)
+    if refusal:
+        return refusal
+    share, _ = cad_mesh.listed_share(prepared, listed)
+    heat, structure = cad_mesh.split_kinds(kinds)
+    tetrahedra, nodes = cad_limits.before_meshing(expected)
+    parts = ([(heat, tetrahedra, nodes)] if heat else []) + [(structure, *cad_limits.before_meshing(share))]
+    out = dict(ok=True, tetrahedra=math.ceil(tetrahedra), nodes=math.ceil(nodes),
+               memory_mb=math.ceil(max(cad_limits.memory_mb(k, t, n, steps) for k, t, n in parts)),
+               memory_advice_mb=math.ceil(cad_limits.advice_meshes(parts, steps, kept=kept_profile(checked))))
+    _put_paths(out, cad_limits.advice_paths_meshes(parts, steps, kept=kept_profile(checked)))
+    out["time_s"] = _tenths(sum(cad_limits.time_s(k, t, steps) for k, t, _ in parts) -
+                            (len(parts) - 1) * cad_limits.TIME_BASE_S)
+    if cad_limits.second_order(kinds):
+        unknowns = cad_limits.unknowns_before_meshing(share)
+        _, part_nodes = cad_limits.before_meshing(share)
+        out.update(element_order=2, quadratic_nodes=max(0, math.ceil(unknowns / 3 - part_nodes)),
+                   unknowns=math.ceil(unknowns))
         out["limits"] = dict(_limits(), unknowns=cad_limits.MAXIMUM_UNKNOWNS_P2)
         return out
     out["limits"] = _limits()
@@ -1565,7 +1619,8 @@ def mesh_run(checked, jobs, fresh=False):
     prepared, bonded, model = checked["prepared"], checked["bonded"], checked["model"]
     meshes = checked.get("meshes") or []
     if len(meshes) <= 1:
-        built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, solve=solve_profile(checked), fresh=fresh)
+        built = cad_mesh.mesh(dict(prepared, doc=model), jobs=jobs, solve=solve_profile(checked), fresh=fresh,
+                              listed=listed_of(checked) if checked["study"]["kind"] in STRUCTURAL_KINDS else None)
         if not built["ok"]:
             return built
         # cad_document_v16.md section 11: a condition on a face the mesh gives no triangle, named before the solve
