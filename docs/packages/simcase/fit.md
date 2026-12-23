@@ -182,7 +182,8 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
   it lowers the cost (for a linear model the first reaches the constrained optimum). `starts` keeps each search's own
   cost.
 - **Converged means at the optimum.** At the end the Gauss–Newton step (parameters at a bound held) is compared
-  with the standard errors; when it is more than 0.1 standard error of any parameter, the status is
+  with the standard errors; when it is more than 0.1 standard error of a parameter and more than the difference
+  step (h × range, the output-noise level: with exact data every standard error is about 0), the status is
   `not_converged` ("the search stopped before the optimum: …").
 - **A fit that did not converge** gets no uncertainty and no goodness of fit.
 
