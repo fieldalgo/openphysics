@@ -155,7 +155,8 @@ From Python, `simcase.homogenized_material("stack")`, or of a run result, gives 
 `physics_type` and `deviation`. The entry holds the numbers, and its `source` names the cell; documents do not refer to
 results folders. An existing file is never overwritten. `simcase.material_of_files(summary, fields)` reads the folder's two
 files instead, the bytes of `summary.json` and an open `fields.npz`, and `simcase.add_material(document, name, material)`
-gives a copy of an authored document (a dict) with the entry added.
+gives `(copy, omitted)`: the authored document (a dict) with the entry added, and why three conductivities were left out of
+it, or `None`.
 
 - **A stiffness** becomes an [`orthotropic`](mechanics_thermoelastic3d.md#orthotropic-materials) record along the cell's
   x, y, z, for `mechanics.elasticity3d`. Where the part's axes differ, give `material_axes`.

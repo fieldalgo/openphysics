@@ -252,7 +252,12 @@ def test_hk8_a_document_that_reads_one_value(physics_type, tmp_path, capsys):
     assert f"principal values are {ACROSS:.6g}, {ALONG:.6g}, {ALONG:.6g} W/(m K)" in omitted
     assert "and a material takes one number (the limit is 1 %); give it yourself where a document needs it" in omitted
     assert f"Along x, y, z they are {ALONG:.6g}, {ALONG:.6g}, {ACROSS:.6g}; {physics_type} does not read" in omitted
-    Document.from_dict({**model, "materials": {**model.get("materials", {}), "board": entry}}).validate()
+    written = {**model, "materials": {**model.get("materials", {}), "board": entry}}
+    if physics_type == "mechanics.shell_buckling3d":    # its example is an isotropic shell, which takes no materials at all
+        with pytest.raises(DocumentError, match="gives its material on the physics entry"):
+            Document.from_dict(written).validate()
+    else:
+        Document.from_dict(written).validate()
     check_one_value(model, physics_type, k)
 
 
