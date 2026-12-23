@@ -116,6 +116,11 @@ export function createModel3dView(ctx){
     if(answer.reply.stage==='sketch'&&pendingDepth!==undefined)cadDrafts.set('new-depth',pendingDepth);
    }
    cadResult=answer.reply;
+   // stage 8 (the structural walk): Messages says what an edit did once it replays; a later, more specific notice
+   // (an import's, a run's) replaces it
+   const said=edit&&answer.status==='recorded'?answer.label:null;
+   if(typeof said?.en==='string'&&typeof ctx.notice==='function')
+    ctx.notice(document.documentElement.lang==='ko'?`${said.ko??said.en}: 적용했습니다.`:`${said.en}: done.`);
    // stage 7c section 1.5: a document opened (a new history) lists its inert entries again; a change's rows
    // flag its changed and ambiguous pairs; every answer reads the states again
    // the flags of each step live in its history entry: Undo and Redo restore them with the document
