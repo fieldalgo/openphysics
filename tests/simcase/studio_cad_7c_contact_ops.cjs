@@ -21,7 +21,7 @@ test('replaceCadFile: the entry keeps its ID and imports; name, sha256, bytes an
  const out=F.replaceCadFile(doc,'file1',{name:'b.step',text:next,listed:{before:SAME,after:SAME}});
  assert.deepEqual(out.files,[{id:'file1',name:'b.step',...S.fileDigest(next),text:next}]);
  // version 16 section 4.3: an import without a name (made before version 16) takes the new file's part name
- assert.deepEqual(out.commands,doc.commands.map(c=>({...c,surfaces:'analytic',name:'Slab'})));assert.equal(out.next_id,doc.next_id);
+ assert.deepEqual(out.commands,doc.commands.map(c=>({...c,name:'Slab'})));assert.equal(out.next_id,doc.next_id);
  assert.equal(F.replaceCadFile(doc,'file1',{name:'a.step',text}),doc,'the same text and name: unchanged');
  assert.throws(()=>F.replaceCadFile(doc,'file1',{name:'b.step',text:'bad\u0001'}),e=>e.code==='CAD_IMPORT'&&e.params.reason==='encoding');
  assert.throws(()=>F.replaceCadFile(doc,'file9',{name:'b.step',text}),e=>e.code==='CAD_ID_UNKNOWN'&&e.params.file==='file9');
@@ -38,7 +38,7 @@ test('replaceCadFile in an assembly goes through editCadPart; the file ID is the
  assert.throws(()=>F.replaceCadFile(doc,'file1',{name:'b.step',text:next}),e=>e.code==='CAD_SCHEMA');
  const out=A.editCadPart(doc,pid,d=>F.replaceCadFile(d,'file1',{name:'b.step',text:next,listed:{before:SAME,after:SAME}}));
  assert.deepEqual(out.parts[0].files,[{id:'file1',name:'b.step',...S.fileDigest(next),text:next}]);
- assert.deepEqual(out.parts[0].commands,doc.parts[0].commands.map(c=>({...c,surfaces:'analytic',name:'Slab'})));assert.deepEqual(out.instances,doc.instances);
+ assert.deepEqual(out.parts[0].commands,doc.parts[0].commands.map(c=>({...c,name:'Slab'})));assert.deepEqual(out.instances,doc.instances);
 });
 
 // ---- the record's unconfirmed_contacts (section 1.6) ------------------------------------------------------
@@ -159,7 +159,7 @@ test('a remap rewrites the import in the same edit, unresolves its faces and lis
   conditions:[{id:'bc4',kind:'fixed_temperature',kelvin:300,faces:['body3/import2/face/7'],unresolved:[]}],studies:[]});
  const listed={before:listing([1,['Slab'],6,1000,[5,5,5]]),after:listing([9,['Slab'],6,1000,[5,5,5]])};
  const out=F.replaceCadFile(doc,'file1',{name:'b.step',text:next,listed});
- assert.deepEqual(out.commands,[{op:'import',id:'import2',file:'file1',body:'body3',item:9,occurrence:[],surfaces:'analytic',name:'Slab'}]);
+ assert.deepEqual(out.commands,[{op:'import',id:'import2',file:'file1',body:'body3',item:9,occurrence:[],name:'Slab'}]);
  assert.deepEqual(out.conditions[0].faces,[]);
  assert.deepEqual(out.conditions[0].unresolved,[{face:'body3/import2/face/7',reason:'deleted',candidates:[]}]);
  assert.deepEqual(P.cadOperationNotice(out).remapped,[{import:'import2',from:1,to:9}]);
