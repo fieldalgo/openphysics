@@ -500,17 +500,19 @@ def _materials() -> list[dict]:
     out += phase_change_slots(f"{m}.phase_change")
     out += orthotropic_slots(f"{m}.orthotropic")
     from .mechanics_laminate import material_slots
-    out += material_slots(m, ORTHOTROPIC_PLY_TYPES)
+    out += material_slots(m, PLY_STRENGTH_TYPES)
     return out
 
 
-#: the plate, shell and laminate damage types, which read the ply strengths beside an ``orthotropic`` record
-ORTHOTROPIC_PLY_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.laminate_damage2d"]
+#: the plate, shell and laminate damage types that read the ply strengths beside an ``orthotropic`` record
+PLY_STRENGTH_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.laminate_damage2d"]
 
-#: the physics types that read a material's ``orthotropic`` record: the plies of plates and shells, and 3D solids
-ORTHOTROPIC_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.plate_modes2d", "mechanics.plate_buckling2d",
-                     "mechanics.shell_modes3d", "mechanics.shell_buckling3d", "mechanics.laminate_damage2d",
-                     "mechanics.elasticity3d", "mechanics.thermoelastic3d", "mechanics.hygrothermal3d"]
+#: the physics types that read a material's ``orthotropic`` record: as the ply of a plate or shell (two moduli), or as a
+#: 3D solid (three)
+ORTHOTROPIC_PLY_TYPES = ["mechanics.plate2d", "mechanics.shell3d", "mechanics.plate_modes2d", "mechanics.plate_buckling2d",
+                         "mechanics.shell_modes3d", "mechanics.shell_buckling3d", "mechanics.laminate_damage2d"]
+ORTHOTROPIC_SOLID_TYPES = ["mechanics.elasticity3d", "mechanics.thermoelastic3d", "mechanics.hygrothermal3d"]
+ORTHOTROPIC_TYPES = [*ORTHOTROPIC_PLY_TYPES, *ORTHOTROPIC_SOLID_TYPES]
 
 
 def orthotropic_slots(m: str) -> list[dict]:
