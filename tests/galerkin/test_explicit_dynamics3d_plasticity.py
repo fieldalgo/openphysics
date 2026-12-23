@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from galerkin import explicit_dynamics3d as ed
-from galerkin.mesh3d import box_mesh
+from galerkin.mesh3d import Mesh3D, box_mesh
 
 E, NU, RHO, SY = 200e3, 0.3, 1.0, 200.0
 C = np.sqrt(E*(1 - NU)/((1 + NU)*(1 - 2*NU))/RHO)
@@ -125,3 +125,52 @@ def test_elastic_runs_carry_empty_plastic_fields():
                                       time=np.linspace(0, 1/C, 3), initial_velocity=np.ones((m.num_nodes, 3)))
     assert r.plastic_dissipated_energy.shape == (3,) and not np.any(r.plastic_dissipated_energy)
     assert r.equivalent_plastic_strain.shape == r.pressure.shape == (3, 0)
+
+
+def _two_region_bar(n=4):
+    m = box_mesh(2.0, 1.0, 1.0, 2*n, n, n)
+    centre = m.nodes[m.tets].mean(axis=1)
+    regions = (centre[:, 0] > 1.0).astype(int)
+    return Mesh3D(m.nodes, m.tets, regions=regions, region_names=["soft", "stiff"], tagged_faces=m.tagged_faces)
+
+
+def _interface_residual(group_by_region=True):
+    # nu = 0: Hencky gives tau = 2 mu ln F per axis, so F = diag(lambda_r, 1, 1) is a uniaxial-strain state; the
+    # stretches are chosen so that the nominal stress E ln lambda / lambda is the same on both sides, which is an
+    # exact equilibrium of the bar (elastic: the yield stress is far away)
+    mesh = _two_region_bar()
+    E = {"soft": 1e9, "stiff": 4e9}
+    target = -E["soft"]*np.log(0.99)/0.99
+    lam = {"soft": 0.99}
+    lo, hi = 0.9, 1.0
+    for _ in range(200):
+        mid = 0.5*(lo + hi)
+        if -E["stiff"]*np.log(mid)/mid > target:
+            lo = mid
+        else:
+            hi = mid
+    lam["stiff"] = 0.5*(lo + hi)
+    x = mesh.nodes[:, 0]
+    u = np.zeros((mesh.num_nodes, 3))
+    u[:, 0] = np.where(x <= 1.0, (lam["soft"] - 1)*x, (lam["soft"] - 1) + (lam["stiff"] - 1)*(x - 1.0))
+    law = ed.J2Plasticity(yield_stress=1e15)
+    body = ed._PlasticBody(mesh, E, 0.0, 1000.0, law)
+    if not group_by_region:
+        # P9-g: the nodal volume ratio pooled over every region at a node
+        pooled = ed._PlasticBody(Mesh3D(mesh.nodes, mesh.tets), E["soft"], 0.0, 1000.0, law)
+        body.corner, body.group_node = pooled.corner, pooled.group_node
+        body.group_volume = pooled.group_volume
+        body.group_bulk = np.bincount(body.corner.ravel(), weights=np.repeat(body.volumes*body.bulk/4, 4),
+                                      minlength=len(body.group_volume))/body.group_volume
+    f, _ = body.internal(u, keep=False)
+    interior = ~(np.isclose(x, 0.0) | np.isclose(x, 2.0))
+    scale = target*(1.0/(2*4))**2            # the nominal stress times a face area of one cell
+    return float(np.max(np.abs(f[interior, 0]))/scale)
+
+
+def test_p10c_the_nodal_volume_keeps_regions_apart_at_an_interface():
+    # P10-c: the two-region bar in exact uniaxial equilibrium; with the nodal volume ratio per (node, region) the
+    # interior nodes, interface included, carry no force
+    assert _interface_residual() <= 1e-10
+    # P9-g: pooled over the regions, the interface nodes are out of balance
+    assert _interface_residual(group_by_region=False) > 1e-3
