@@ -39,7 +39,9 @@ python -m simcase uncertainty spec.json -o uq --resume     # continues an interr
 The command exits with:
 
 - 0 when every sample ran;
-- 3 when some samples failed (they are listed);
+- 3 when some samples failed (they are listed), or, with `--strict`, when the model or a run has an
+  unacknowledged warning ([the rule](document_format.md#diagnostics)); the report's `warnings` counts the samples
+  per code, and a sample that raised any lists its codes;
 - 2 for a refused spec.
 
 ## The spec

@@ -450,6 +450,7 @@ def estimate(doc):
 
 
 def run(doc, verbose=True):
+    from physmat.units import Diagnostic
     from galerkin import thin_film as tf
     doc.validate()
     _name, p, path = common.entry(doc)
@@ -483,6 +484,9 @@ def run(doc, verbose=True):
     result = FilmRunResult(doc, mesh, region_materials, kwargs, solved, {"mesh": mesh_seconds, "solve": seconds}, expected, [m for _code, m in found],
                            [code for code, _m in found])
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
+    for code, message in found:                       # after the log, whose result lines already name each warning
+        where = f"{path}.vented_boundaries" if code == "edge_layer" else path
+        doc.diagnostics.append(Diagnostic("W-THIN-FILM", where, f"{code}: {message.removeprefix(where + ': ')}"))
     if verbose:
         print("\n".join(result.log))
     return result

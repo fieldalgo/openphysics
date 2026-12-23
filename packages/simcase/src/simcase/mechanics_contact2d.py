@@ -101,7 +101,6 @@ def _slots():
            {"pattern": f"{p}.sliding", "kind": "enum", "values": list(SLIDINGS), "default": "small",
             "default_reason": "absent: small sliding (the surfaces are paired once, in the reference configuration)"},
            {"pattern": f"{p}.multipliers", "kind": "enum", "values": list(MULTIPLIERS)},
-           {"pattern": f"{p}.accept", "kind": "accept"},
            obj("prescribed_displacement", required=True),
            q("prescribed_displacement.*", "prescribed_displacement", ("CO",), components=list(COMPONENTS)),
            obj("traction"), q("traction.*", "traction", ("SL", "TA")),
@@ -933,14 +932,8 @@ def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_
             warnings.append({"code": NO_PAIRED_WARNING, "path": f"{path}.contact.{pair}",
                              "message": f"contact.{pair}: no slave node is paired with the master at any step, so the "
                                         "pair carries no force; check that the master faces the slave and overlaps it"})
-    # the run's warnings are also the document's diagnostics: --strict refuses them unless physics.<name>.accept names
-    # the code with a reason
     from physmat.units import Diagnostic
-    from .diagnostics import acknowledge
-    accepted = ((doc.data.get("physics") or {}).get(name, {}).get("accept")) or {}
-    for w in warnings:
-        found = Diagnostic(w["code"], w["path"], w["message"])
-        doc.diagnostics.append(found if accepted.get(w["code"]) is None else acknowledge(found, accepted[w["code"]]))
+    doc.diagnostics.extend(Diagnostic(w["code"], w["path"], w["message"]) for w in warnings)
     last = steps[-1]
     nu_t = np.zeros(len(mesh.triangles))
     materials = doc.si["materials"]

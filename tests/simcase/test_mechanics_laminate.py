@@ -368,8 +368,7 @@ def test_d8_warnings_reach_the_summary_the_files_and_the_text(tmp_path, capsys):
 
 
 def test_strict_stops_on_the_warnings_of_a_study_unless_they_are_accepted(tmp_path, capsys):
-    from simcase.cli import LATE_WARNINGS, main
-    assert {"W-ULTIMATE-LOAD-MESH", "W-DEFLECTION-LARGE", "W-STRENGTH-LOW", "W-LAMINATE-ENGINE"} <= LATE_WARNINGS
+    from simcase.cli import main
     doc = small()
     shipped = next(iter(doc["physics"].values())).pop("accept")
     raised = {d.code for d in run(Document.from_dict(doc), verbose=False).doc.diagnostics if d.severity == "warning"}

@@ -102,7 +102,7 @@ def _slots():
            leaf("held", "structural", forms=["OBJECT"]), leaf("held.*", "structural", forms=["LIST"]),
            leaf("held.*[]", "enum", values=["x", "y"]),
            leaf("symmetry", "structural", forms=["LIST"]), leaf("symmetry[]", "string"),
-           q("temperature_change", "temperature_change"), leaf("accept", "accept")]
+           q("temperature_change", "temperature_change")]
     for key in ("traction", "gauge_pressure", "point_forces", "body_force_density"):
         out.append(refused(key, f"{DAMAGE} is loaded by the displacement of one side (prescribed_displacement)"))
     for key in ("layers", "laminate"):

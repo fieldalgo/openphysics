@@ -45,7 +45,7 @@ from typing import Any
 
 from physmat import units
 
-from .diagnostics import DocumentError
+from .diagnostics import DocumentError, count_codes, summary_warnings
 
 __all__ = ["optimize", "OptimizationResult", "OptimizationError", "METHODS", "STATUSES"]
 
@@ -381,6 +381,11 @@ class OptimizationResult:
     def converged(self) -> bool:
         return self.status == "converged"
 
+    @property
+    def warnings(self) -> dict[str, int]:
+        """{code: how many evaluations raised it}: the runs' warnings nobody acknowledged."""
+        return count_codes(h.get("warnings", ()) for h in self.history)
+
     def as_dict(self) -> dict:
         out = {"status": self.status, "message": self.message, "method": self.method, "goal": self.goal,
                "evaluations": self.evaluations, "optimum": self.optimum, "history": self.history,
@@ -419,6 +424,8 @@ class OptimizationResult:
         for h in failed:
             where = f"start {h['start']} " if "start" in h else ""
             lines.append(f"  {where}evaluation {h['index']} failed: {h['error']}")
+        for code, count in self.warnings.items():
+            lines.append(f"  {code} (unacknowledged) in {count} evaluation(s)")
         if self.unrecorded_runs:
             lines.append(f"  {self.unrecorded_runs} run(s) of a gradient's points were made in the worker pool "
                          "and not asked for (not in the history or the budget)")
@@ -426,6 +433,18 @@ class OptimizationResult:
 
 
 # -- the driver -------------------------------------------------------------------------------------
+
+def model_of(spec) -> dict:
+    """The model document's tree of a spec file (an optimize or an uncertainty spec), as authored. Not public."""
+    try:
+        path = Path(spec)
+        model = json.loads(path.read_text(encoding="utf-8")).get("model")
+        if isinstance(model, str):
+            model = json.loads((path.parent / model).read_text(encoding="utf-8"))
+    except (OSError, ValueError, AttributeError) as exc:
+        raise DocumentError(f"cannot read the model of {str(spec)!r}: {exc}") from None
+    return model
+
 
 def _load(spec, model) -> tuple[dict, dict]:
     base = None
@@ -546,6 +565,9 @@ def _search(tree: dict, s: dict, start, workers=None) -> dict:
         else:
             record["status"], record["error"] = "failed", ran["error"]
             raise _Stop("run_failed", f"evaluation {record['index']} failed: {record['error']}")
+        open_codes = summary_warnings(summary)
+        if open_codes:
+            record["warnings"] = open_codes
         if not bound[0]:
             for m in [objective, *constraints]:
                 if m.result is not None:

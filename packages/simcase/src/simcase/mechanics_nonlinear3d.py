@@ -1861,8 +1861,7 @@ def _slots_finite():
                 {"pattern": f"{p}.mean_dilatation", "kind": "bool", "default": True,
                  "default_reason": "absent: the mean-dilatation element on ten-node tetrahedra"},
                 {"pattern": f"{p}.curved_faces", "kind": "bool", "default": None,
-                 "default_reason": "absent: curved at element_order 2 when the component has spherical cavities"},
-                {"pattern": f"{p}.accept", "kind": "accept"}]
+                 "default_reason": "absent: curved at element_order 2 when the component has spherical cavities"}]
     keys = FINITE_KEYS + ("kinematic_hardening_modulus",)
     return _rows(FINITE, extra, {key: f"{FINITE} takes it from materials.<m>" for key in keys}
                  | {"gauge_pressure": f"a pressure follows the deforming face, which {FINITE} does not model; give a "
@@ -2149,17 +2148,13 @@ def _locking(doc, result, path):
     k = int(np.argmax(ep))
     material = table[names[int(np.asarray(result.mesh.regions)[k])]]
     total = len(ep)
-    from .diagnostics import acknowledge
-    name = path.split(".", 1)[1]
-    reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get("W-P1-LOCKING")
-    found = (Diagnostic("W-P1-LOCKING", f"{path}.element_order", (
+    doc.diagnostics.append(Diagnostic("W-P1-LOCKING", f"{path}.element_order",
         f"{count} of {total} tetrahedra ({100.0 * count / total:.0f} %) exceed {LOCKING_YIELD_STRAINS:g} yield strains "
         f"of equivalent plastic strain (largest {float(ep[k]):.4g}, tetrahedron {k}, material {material}); linear "
         "tetrahedra lock under isochoric plastic flow (the engine measured 20 % to 232 % pressure error on a thick "
-        "sphere); use element_order 2")))
-    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+        "sphere); use element_order 2"))
     result.locking = {"tetrahedra": count, "of": total, "largest": float(ep[k]), "tetrahedron": k,
-                      "acknowledged": reason}
+                      "acknowledged": doc.diagnostics[-1].acknowledged}
 
 
 class FinitePlasticity3DRunResult(_NonlinearResult):

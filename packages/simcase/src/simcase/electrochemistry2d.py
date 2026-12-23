@@ -122,7 +122,6 @@ def _type_slots(type_name):
                                             "forms": ["BD", "AV"], **extra}
     pe = f"{p}.porous_electrodes.*"
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [type_name], "required": True},
-           {"pattern": f"{p}.accept", "kind": "accept"},
            q(f"{p}.temperature", "temperature", required=True),
            obj(f"{p}.electrodes"), obj(f"{p}.electrodes.*"),
            *_reaction_slots(f"{p}.electrodes.*", type_name, on_boundary=True),
