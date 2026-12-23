@@ -1,0 +1,203 @@
+# 2D 과도 부력 유동: 시간에 따른 층류 자연 대류(Boussinesq)
+
+[English](../../../../../packages/galerkin/transient_buoyant_flow.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+`galerkin.transient_buoyant_flow.solve_transient_buoyant_flow`는 자연 대류를 시간에 따라 풉니다: 온도가 무게를 바꾸어
+움직이는 유체와 고체 영역의 열전도를 초기 상태에서부터 풉니다. 같은 이산화 위에서 시간 미분을 더한
+[`galerkin.buoyant_flow`](buoyant_flow.md)입니다.
+
+깊이 1 m당, 미터 단위의 적합한 삼각형 메시 하나 위에서:
+
+    rho du/dt + rho (u . grad) u - div(2 mu eps(u)) + grad p = -rho beta (T - T_ref) g + f,   div u = 0   (유체)
+    rho_c dT/dt + rho_c u . grad T - div(k grad T) = Q                                                 (모든 영역)
+
+고체 안과 유체–고체 경계면에서 u = 0(점착)이고 T는 경계면에서 연속입니다. 고체의 rho_c는 0이어도 됩니다: 그
+영역은 열을 저장하지 않습니다(준정적 전도).
+
+```python
+import numpy as np
+from galerkin.transient_buoyant_flow import solve_transient_buoyant_flow
+
+result = solve_transient_buoyant_flow(
+    mesh, fluid_regions="air",                        # mesh: 이름 붙은 영역이 있는 galerkin.mesh.Mesh
+    mass_density=1.2, dynamic_viscosity=1.8e-5, isobaric_expansion_coefficient=1 / 300,
+    thermal_conductivity={"air": 0.026, "wall": 1.0}, volumetric_heat_capacity={"air": 1200.0, "wall": 2e6},
+    reference_temperature=300.0, gravitational_acceleration=(0.0, -9.81),
+    prescribed_velocity={"left": (0, 0), "right": (0, 0), "bottom": (0, 0), "top": (0, 0)},
+    prescribed_temperature={"left": lambda x, y, t: 300.0 + 10.0 * np.minimum(t / 60.0, 1.0), "right": 300.0},
+    time=np.linspace(0.0, 600.0, 601), initial_temperature=300.0,
+    probes={"centre": (0.5, 0.5)}, field_interval=100)
+result.time, result.field_steps           # (S+1,) s; 저장한 시간 수준(100번째마다와 마지막 둘)
+result.velocity, result.temperature       # 저장한 수준에서, BuoyantFlowResult의 필드와 같은 배치
+result.reaction_heat_rate_per_depth       # {태그: (S,)} W/m, 단계마다의 일관 반력
+result.probe_temperature["centre"]        # (S+1,) K
+result.fields_at(points, level=-1)        # 저장한 필드를 점 (P, 2)에서 계산
+```
+
+## 이산화와 풀이
+
+- **공간.** `galerkin.buoyant_flow`의 것 그대로입니다: 유체 부분 메시의 Taylor–Hood P2/P1(경계면 태그
+  `"interface"`, 점착), 전체 메시의 P2 온도, tau를 지연시킨 SUPG(`stabilization="supg"`가 기본, 또는 `"none"`),
+  유체 부분마다 유동 블록과 압력 기준 하나. 정상 엔진의 연성 계를 훅으로 다시 쓰며, 훅을 쓰지 않으면 계산이
+  그대로입니다(결과의 해시가 바꾸기 전과 비트 단위로 같습니다).
+- **질량.** 유체 부분마다의 운동량 질량 `M`은 rho로 가중합니다(`galerkin.transient_navier_stokes`의 것). 열 질량
+  `M_T = int rho_c phi_i phi_j`는 전체 메시에서 조립합니다(영역마다 rho_c).
+- **시간.** 균일한 격자(시간 간격이 1e-12 상대까지 같음). 첫 단계는 후진 Euler, 그 뒤 모든 단계는 BDF2
+  `(3 x^{n+1} - 4 x^n + x^{n-1}) / (2 dt)`이며 속도와 온도에 같이 씁니다. 경계값, 체적력, 열원은 새 시간 수준에서
+  계산합니다.
+- **단계마다 Newton.** 정상 Jacobian에 속도 블록의 `(alpha_0/dt) M`과 온도 블록의 `(alpha_0/dt) M_T`를 더합니다
+  (첫 단계 alpha_0 = 1, 그 뒤 3/2). 연성 블록은 정상 것 그대로입니다. 단계마다 `2 x^n - x^{n-1}`(첫 단계는 `x^0`)에
+  새 수준의 지정값과 마지막 압력을 넣어 시작하고, Newton 풀이를 적어도 한 번, 많아야 10번 하며, 정규화 잔차가
+  `newton_tolerance`(기본 1e-10)에 이르면 멈춥니다. 분해는 정상 엔진의 것(COLAMD를 쓰는 SuperLU, 개선 한 번)입니다.
+  `stabilization="none"`이면 Jacobian이 정확합니다(확인 T5).
+- **시간 속의 SUPG.** 강한 잔차에 단계의 이산 시간 미분이 들어가
+  `rho_c (D_t T + u . grad T) - k lap T - Q`가 되므로 기법이 일관성을 유지합니다. 이는
+  `(alpha_0/dt) tau rho_c (u . grad phi_i) phi_j`와 그 u 미분을 더합니다. tau는 1/dt 항이 없는 정상 공식입니다.
+- **단계 안의 이어 풀기는 없음.** 수렴하지 않은 단계는 단계 번호(`time_index`), 그 시각(`time`), 잔차(`history`)를
+  담은 `TransientBuoyantFlowConvergenceError`를 내고 더 작은 시간 간격을 권합니다. 결과는 돌려주지 않습니다.
+- **초기 상태.** `initial_temperature`(스칼라, 메시 P2 자유도의 (N + E,) 배열, 또는 호출 가능 객체 (x, y))와
+  `initial_velocity`(기본은 정지; 유체 부분 메시 P2 자유도의 (n_f + e_f, 2) 배열, 또는 호출 가능 객체 (x, y))를
+  지정 자유도까지 주어진 그대로 씁니다(사영하지 않으므로 초기 압력층이 생길 수 있습니다). 또는 `initial=`에
+  `BuoyantFlowResult`(한 수준: 첫 단계가 후진 Euler)나 `TransientBuoyantFlowResult`를 줍니다. 후자는 마지막 두 수준으로
+  BDF2를 이어 가며, `time[0]`은 그 마지막 시각이어야 하고 시간 간격은 그 `time_step`입니다. 그래서 결과에서 이어 간
+  풀이는 끊지 않은 풀이와 비트 단위로 같습니다(확인 T7).
+- **시간에 따른 입력.** `prescribed_velocity`, `traction`, `body_force_density`의 호출 가능 객체는 (x, y, t)를 받고,
+  `prescribed_temperature`는 태그마다 상수나 호출 가능 객체 (x, y, t)를 받으며(자유도 번호에는 상수),
+  `heat_source_density`는 호출 가능 객체 (점 (Q, 2), t)를 받습니다. (x, y, t)가 필요한 곳의 (x, y) 호출 가능 객체는
+  인수 이름을 알리며 거부합니다. 상수는 상수로 남습니다. `inward_heat_flux`, `convection`, 물성은 시간에 따라 바뀌지
+  않습니다. 닫힌 유체 부분의 지정 속도는 단계마다 알짜 유량이 0인지 확인합니다.
+
+## 결과
+
+`TransientBuoyantFlowResult`(배열은 읽기 전용):
+
+- `time` (S+1,) s와 `time_step`; `field_steps`(`field_interval`번째 수준마다와 마지막 둘)의 필드: `velocity`
+  (F, n_f + e_f, 2), `pressure` (F, n_f)(닫힌 부분마다 평균 0; `initial`이 압력을 주지 않으면 수준 0은 NaN),
+  `temperature` (F, N + E). 메모리: 48 × 192의 8:1 공동은 수준 하나에 약 0.9 MB이므로 20,000단계를 모두 저장하면
+  18 GB가 듭니다.
+- 시각마다 (S+1,): `stored_heat_per_depth` int rho_c T, `kinetic_energy_per_depth` 1/2 u^T M u.
+- 단계마다 (S,), 그 단계 자신의 계에서: `heat_storage_rate_per_depth`(1^T M_T D_t T),
+  `generated_heat_rate_per_depth`, `prescribed_heat_rate_per_depth`(질량 항을 포함한, 모든 지정 온도 자유도의 일관
+  반력 합), `reaction_heat_rate_per_depth` {태그: (S,)}(태그마다의 같은 합; 두 태그에 걸친 자유도는 둘 다에 셈),
+  `outward_prescribed_heat_rate_per_depth`, `outward_convective_heat_rate_per_depth`,
+  `advective_heat_rate_per_depth`(int rho_c u . grad T: Taylor–Hood의 발산 결함, 0이 아니며 보고만 함),
+  `residual_heat_rate_per_depth`(자유 온도 행 잔차의 합, Newton이 남긴 것), `heat_rate_imbalance_per_depth`와
+  `relative_energy_balance`(저장에서 다른 항을 뺀 것을 가장 큰 항이나 총 반력·총 저장으로 나눈 값. 알짜 항이
+  사라지는 대칭 문제를 그 반올림에 대어 재지 않으려는 것). 자유 행 잔차가 항의 하나이므로, 이 항등식은 Newton이
+  어디서 멈추든 반올림까지 성립합니다.
+- `probe_points`, `probe_velocity` (S+1, 2), `probe_temperature` (S+1,), `probe_pressure` (S,)(time[1:]에서)를
+  P2/P1 필드에서 계산합니다(유체 밖의 탐침은 속도 0, 압력 NaN). `fields_at(points, level)`은 저장한 수준을 같은
+  방식으로 계산합니다(상태를 다른 메시로 넘길 때 씀).
+- 단계마다의 `newton_residuals`(시작에서, 그리고 풀이마다), `newton_solves` (S,), 정상 결과와 같은 `rayleigh_number`,
+  `warnings`(마지막 수준에서).
+
+## 검증
+
+`tests/galerkin/test_transient_buoyant_flow.py`(T1–T7, 결함 주입)와
+`tests/galerkin/test_crosscheck_skfem_transient_buoyant_flow.py`(T8)에 확인이 있으며, 구현 전에 등록했습니다
+(2026-12-23, 같은 날 수정 하나). 정사각 문제는 정상 등록의 척도(L = 1, rho = k = rho_c = 1, mu = Pr = 0.71,
+beta = 1e-3, |g| = Ra Pr / beta, T_ref = 1/2; 시간 단위 L²/alpha)로, 유체의 모서리 삼각형을 나눈 `rectangle_mesh`
+위에서 풉니다. "범위"는 필드의 최댓값 − 최솟값입니다. Linux에서 2026-12-23에 측정했습니다. T1b의 참고값은
+[정상 문서](buoyant_flow.md#검증)의 것입니다.
+
+| 확인 | 문제 | 기준 | 측정 |
+|---|---|---|---|
+| T1a | 정사각 공동 Ra 1e4, 16 × 16, none; 정지 상태, 안쪽 T = 1/2(벽 1과 0), dt 0.02, t = 5까지 250단계 | 마지막 단계의 변화 ≤ 범위의 1e-9; 그 뒤 u, p(평균 제거), T와 두 벽의 Nu가 정상 엔진과 1e-8 안 | 변화 8.9e-16; u 3.4e-11, p 9.0e-11, T 1.0e-11, Nu 5.5e-12(Newton 풀이 278번) |
+| T1b | Ra 1e3, 32 × 32 (slow) | T1a와 같음; 뜨거운 벽 Nu가 1.118과 1e-2 안 | 변화 4.0e-15; u 3.9e-12, p 1.1e-11, T 6.5e-13, Nu 5.5e-13; Nu 1.1178(1.9e-4) |
+| T1b | Ra 1e5, 32 × 32 (slow) | T1a와 같음; 4.522와 5e-3 안 | 변화 1.4e-15; u 3.7e-12, p 3.4e-12, T 3.0e-12, Nu 3.4e-13; Nu 4.5214(1.4e-4) |
+| T1b | Ra 1e6, 32 × 32, dt 0.005, 1000단계 (slow) | T1a와 같음; 8.825와 5e-3 안 | 변화 7.8e-16; u, p, T 1.0e-14, Nu 5.1e-15; Nu 8.8217(3.7e-4) |
+| T1b | Ra 1e4, 32 × 32, SUPG (slow) | T1a와 같음 | 변화 1.0e-15; u 3.2e-11, p 8.4e-11, T 9.4e-12, Nu 5.2e-12 |
+| T1c | 이중 유리(공기층 둘과 유리판), Ra 1e4, 정지 상태에서 (slow) | 정상 부분 해에 대해 T1a와 같음; 단계마다 공기층마다 압력 평균 ≤ 그 범위의 1e-12 | 변화 1.0e-15; u 1.2e-10, p 6.3e-11, T 1.8e-11; 가장 큰 공기층 압력 평균 4.4e-17 |
+| T2 | 정상 Ra 1e4 해를 `initial=`로, 0.01씩 10단계, `newton_tolerance` 1e-13 | 1e-9 안에 머묾(u, T) | u 3.5e-11, T 1.1e-11 |
+| T3a | 정사각 Ra 1e5, 16 × 16, none, 정지 상태와 T = 1 − x에서 0.02까지, dt = T/16 … T/128 (slow, 아래 참고) | 자기 세분 차이(u, p, T의 L2)의 마지막 쌍의 차수 ≥ 1.8 | u 1.97, 2.06; p 2.13, 2.03; T 1.88, 1.91 |
+| T3b(i) | 공간에서 정확한 필드(u = a(t)(x² + y, −2xy − x), p = b(t)(x − y), T = c(t)(x² + xy) + 1/2; a, b, c는 t의 1차), 4 × 4, rho 2, rho_c 3; y < 1/4 고체층이 있는 경우(rho_c 1.5)도; none과 SUPG; 0.1씩 6단계, `newton_tolerance` 1e-13 | 모든 수준이 정확한 값과 1e-9 안 | 네 경우 모두 u ≤ 8.2e-16, p ≤ 2.3e-13, T ≤ 4.2e-16 |
+| T3b(ii) | 같은 문제에 a = sin 2πt, b = cos 2πt, c = 1 + sin 2πt, dt = 1/8 … 1/64로 t = 1까지 | 마지막 쌍의 L2 차수 ≥ 1.8 | 유체: u 1.95, p 1.99, T 1.85; 고체층: u 1.97, p 1.99, T 1.83(SUPG도 두 자리까지 같음) |
+| T4 | (a) 단계마다 열 수지, (b) 합한(망원) 수지, (c) 독립적으로 계산한 1/2 int rho \|u\|²에 대한 운동 에너지 | (a), (b) ≤ 1e-10; (c) ≤ 1e-12 | T1a: (a) 7.5e-15, (b) ≤ 1e-15, (c) 4.5e-16; T3b(i): (a) ≤ 4.3e-15, (b) ≤ 7.3e-16 |
+| T5 | T3a의 BDF2 한 단계: 단계 Jacobian 대 중심 차분(none); 정지 상태의 Ra 1e5 첫 단계 Newton, dt 1e-3 | 상대 차이 ≤ 1e-6; 마지막 세 잔차의 차수 ≥ 1.8 | 1.3e-13; 잔차 1.0, 1.1e-3, 3.4e-7, 2.5e-14(그 뒤 반올림 바닥의 1.9e-16), 차수 2.03 |
+| T6 | 시간에 따른 체적력과 beta = 0, 고체층, 8 × 8, 10단계: 유체 부분 메시의 `solve_transient_navier_stokes`에 대해 | u, p가 1e-8 상대 안 | u 1.7e-15, p 5.2e-16 |
+| T7 | T3a 문제(dt T/16) 20단계 대 10단계와 그 결과에서 이어 간 10단계 | 모든 필드와 계열이 1e-12 상대 안 | 0(비트 단위로 같음) |
+| T8 | scikit-fem 12.0.2, 같은 이산화, 이 엔진이 계산하기 전에 작성·저장: 공동 Ra 1e4, 16 × 16, 정지 상태, dt 0.01, 20단계 | 10번째와 20번째 단계의 u, p(평균 제거), T가 범위의 1e-9 안 | 10번째 ≤ 1.9e-14, 20번째 ≤ 8.8e-13 |
+| T9–T12 | 8:1 공동(아래) | 아래 참고 | 실행 안 함(연구 참고) |
+| T13 | 비용 | 기본 모음에 더한 시간 합계 ≤ 60 s, 기본 시험마다 ≤ 30 s, 그보다 긴 것은 `slow` | 이 문서의 기본 시험과 T8을 합쳐 56 s(가장 긴 것은 T1a의 풀이 23 s); slow: T1b 2.8(Ra 1e3), 2.6(1e5), 10.3(1e6), 3.7분(SUPG), T1c 18 s, T3a 40–52 s, 주입 (k) 18 s |
+
+T3a는 약 40 s(풀이 넷, 240단계)로 기본 시험이 쓸 수 있는 30 s(T13)를 넘으므로 `slow`입니다(측정 뒤에 정한 배치;
+등록은 기본으로 적었습니다). 차수는 등록대로 잽니다.
+
+T5의 차수는 1e-15보다 큰 잔차로 잽니다. 허용치를 1e-14로 두면 단계의 마지막 잔차가 반올림 바닥에 있어 그 비가 아무것도
+말하지 않습니다.
+
+**결함 주입**(각각 적은 확인이 잡아야 함):
+
+| 주입 | 잡는 확인 | 측정 |
+|---|---|---|
+| (a) 에너지 행에서 rho_c dT/dt를 뺌 | T3b(i), T4a | T 5.7e-2; T4a 1.0 |
+| (b) 속도 질량을 가중하지 않거나 rho 대신 rho_c | T3b(i) | u 4.8e-3; 4.2e-3 |
+| (c) 모든 단계에서 후진 Euler | T3b(ii)(T3a는 slow라 함께 돌리지 않음) | 차수 1.09, 1.32, 0.97 |
+| (d) T^n의 부력(명시적 연성) | T3b(i) | 3.3e-2 |
+| (e) D_t T가 없는 SUPG 강한 잔차 | SUPG의 T3b(i) | T 1.9e-4 |
+| (f) 온도 Jacobian 블록에 질량 항이 없음 | T5 | 첫 단계에서 Newton이 더는 수렴하지 않음(잔차 1.0, 8.5e-2, 0.12, …) |
+| (g) 경계값을 t^n에서 계산 | T3b(i) | T 4.8e-2 |
+| (h) 한 수준에서 다시 시작(다시 후진 Euler) | T7 | 2.6e-2 |
+| (i) 고체의 rho_c를 무시 | 고체층이 있는 T3b(i) | T 5.4e-3 |
+| (j) 질량 항이 없는 반력 | T3b(i)의 T4a(정지 상태에서 시작한 공동은 점대칭이라 알짜 열을 저장하지 않음) | 0.56 |
+| (k) 두 공기층에 압력 기준(평균 0) 하나 | T1c (slow) | 공기층의 압력 평균이 그 범위의 0.38 |
+| (l) 비대칭 구적이나 자유도 순서 | T11 | 실행 안 함(연구) |
+
+### 8:1 공동(T9–T12): 연구
+
+Christon, Gresho, Sutton(2002), Int. J. Numer. Meth. Fluids 40, 953–980(Xin과 Le Quéré의 벤치마크 해, 그 Table III
+No. 31): W = 1, H = 8, 점착, 옆벽 θ = ±1/2, 단열된 위아래, Pr 0.71, Ra 3.4e5; 엔진 단위로 rho = rho_c = 1,
+beta = 1e-3, |g| = 1e3, mu = (Pr/Ra)^(1/2), k = (Ra Pr)^(−1/2). 메시는 x = (W/2)(1 + tanh(γ(2ξ − 1))/tanh γ),
+γ = 1.5로(H 방향도 같게) 등급을 준 `rectangle_mesh(1, 8, n, 4n)`이며 모서리를 나눕니다. 판정 메시는 등급 32 × 128,
+그 아래 수준은 등급 24 × 96이고, 균일 48 × 192는 시간 안에 들면 보고합니다. 등급 24 × 96에서 정지 상태부터
+dt = τ_ref/100(τ_ref = 3.41150)으로 예열하고, 각 수준은 더 성긴 상태를 자기 자유도에서 계산해(`fields_at`) 시작하여
+τ_ref/200으로 정상 주기에 이를 때까지(연속한 세 주기의 길이가 1e-5, 진폭이 1e-4 안에서 같음) 돌린 뒤 세 주기를
+잽니다. Table III No. 31에 대한 기준: 주기 ≤ 1e-3, 평균 Nu ≤ 1e-3, 평균 u1 ≤ 5e-3, 평균 θ1 ≤ 2e-3, u1, θ1, Nu의
+최고–최저 진폭 ≤ 3e-2(T9); τ/50, /100, /200에서 주기 차이의 차수 ≥ 1.8(T10); 잰 주기 동안 비대칭 θ1 + θ2 ≤ 1e-6과
+Nu_hot = Nu_cold가 1e-6 안(T11); 수준마다 v1, ΔP14, û 보고(T12).
+
+구동 스크립트는 `tests/galerkin/transient_buoyant_study.py`이며 `OPENPHYSICS_BUOYANT_TRANSIENT_GATES=1`일 때만
+돌아갑니다(단계 `spinup`, `level --n N`, `dt --per-period M`, `timing`, `report`). 마지막 두 수준에서 BDF2를 이어 가는
+묶음 단위로 진행하고, 적어도 25분마다 재시작 파일(마지막 두 수준, 단계 번호, 시각, 계열을 담은 `.npz`, 임시 이름으로
+쓴 뒤 이름을 바꿈)을 쓰며, 시작할 때 그 파일에서 이어 갑니다.
+
+**상태: 연구는 아직 실행하지 않았습니다.** T9–T12는 등록했으며 아직 측정하지 않았습니다. 구동 스크립트를 등급
+24 × 96에서 몇 단계만 돌렸습니다(여섯 단계 뒤 멈추고 재시작 파일에서 아홉 단계까지 이어 감: 비대칭은 반올림 수준
+1e-16, 수지는 ≤ 1.5e-15에 머묾). 메시마다 한 단계, 스레드 하나:
+
+| 메시 | 미지수 | 정지 상태의 첫 단계 | BDF2 한 단계 | 단계마다 Newton 풀이 |
+|---|---|---|---|---|
+| 등급 24 × 96 | 29,475 | 2.5 s | 3.5 s(여러 단계를 잇는 풀이 안에서 2.2 s) | 2 |
+| 등급 32 × 128 | 52,603 | 6.8 s | 5.0 s | 2 |
+| 균일 48 × 192 | 118,827 | 19.1 s | 17.6 s | 2 |
+
+(계의 준비 포함; 셋을 통틀어 최대 상주 메모리 2.0 GB).
+
+구동 스크립트는 T12의 ψ1, ω1, ω̂를 아직 계산하지 않으므로 보고하지 않습니다.
+
+## 한계
+
+- **균일한 시간 간격만.** 적응도 시간 오차 추정도 없습니다. 결과에서 이어 간 풀이는 그 시간 간격을 지킵니다.
+- **단계마다 직접 분해로 하는 완전한 Newton 한 줄.** 비용은 대략 미지수^1.5–1.7로 자랍니다(8:1 계의 풀이 한 번:
+  16 × 64에서 0.3 s, 24 × 96에서 1.1 s, 32 × 128에서 3.4 s, 48 × 192에서 14.5 s, 64 × 256에서 46 s). 고정
+  Jacobian(chord) 선택지, 사영, 분할은 없습니다.
+- **SUPG의 tau에 1/dt 항이 없습니다.** 판정용 8:1 풀이는 `stabilization="none"`을 씁니다.
+- **층류이며 Boussinesq**이고, 정상 엔진의 다른 한계(열린 경계, 아래에서 데울 때의 정지 상태, 정지 상태의 가짜
+  유동)도 그대로입니다.
+- **초기 상태는 사영하지 않습니다.** 이산적으로 발산이 0이 아닌 초기 속도는 초기 압력층을 만들며, 수준 0의 지정값은
+  주어진 그대로 씁니다.
+- **필드는 `field_interval`단계마다**(와 마지막 두 수준에) 저장합니다. 계열은 모든 단계에 남깁니다.
+- **시간에 따라 바뀌지 않는 입력:** 물성, `inward_heat_flux`, `convection`.
+- **dt를 고르는 규칙**(주기당 N단계일 때 약한 진동의 BDF2 감쇠, 8:1 주기에서 시간 단위당, 그리고 주기 오차; 수정 1):
+
+  | 주기당 단계 | 시간 단위당 감쇠 | 주기 오차 |
+  |---|---|---|
+  | 34 | 2.7e-3 | +1.1e-2 |
+  | 50 | 8.8e-4 | +5.2e-3 |
+  | 100 | 1.1e-4 | +1.3e-3 |
+  | 200 | 1.4e-5 | +3.3e-4 |
+
+  약하게 자라는 진동에는 주기당 적어도 100단계(그러면 감쇠가 성장률 1e-2의 2 % 아래), 진폭이 중요하면 200단계를
+  쓰십시오.
