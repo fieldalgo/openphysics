@@ -62,7 +62,7 @@ def _relative(a, b):
     return float(np.max(np.abs(np.asarray(a) - np.asarray(b))) / np.max(np.abs(np.asarray(b))))
 
 
-# Registered criterion 1 takes about an hour on one core (n = 64 with 181 steps is almost all of it), so it is
+# Registered criterion 1 takes about seven minutes on one core (n = 64 with 181 steps is almost all of it), so it is
 # defined only with OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1: the main-only job galerkin-order-gates runs it on
 # main pushes and manual dispatch, inside the required tests gate; the pull request parts do not define it.
 if ORDER_GATES:

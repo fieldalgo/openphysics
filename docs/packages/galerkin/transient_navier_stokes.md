@@ -70,7 +70,7 @@ boundary.
 | Impulsively started lid-driven cavity, Re 100, `16 × 16`, 20 steps of `0.05`, against stored values of an independent scikit-fem solve on the same mesh (computed blind; Newton to `1e-12` on both sides; `tests/galerkin/test_crosscheck_skfem_transient_navier_stokes.py`) | velocity and vertex pressure at `t = 1` within `max(1e-10, 10 ×` the two round-off floors`)` = `1e-10` | velocity `5.22e-14`, pressure `9.11e-15` |
 | Refusals, Newton failure | named errors | pass |
 
-The spatial-order test takes about an hour on one core, almost all of it at `n = 64` with 181 steps. It is
+The spatial-order test takes about seven minutes on one core, almost all of it at `n = 64` with 181 steps. It is
 defined only with `OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1`, and the main-only job `galerkin-order-gates`
 runs it on every main push and on manual dispatch, inside the required `tests` check
 ([development guide](../../development.md)). Pull request CI does not run it; it runs the file's other tests.
