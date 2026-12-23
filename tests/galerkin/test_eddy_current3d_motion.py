@@ -172,6 +172,21 @@ def test_a_cube_does_not_rotate_about_its_axis():
         check_motion(cube, [Rotation("body", (0.5, 0.5, 0.5), (0, 0, 1), 10.0)], _sigma(cube))
 
 
+def test_the_coarsest_cube_does_not_rotate_either():
+    """Two triangles per face: |v_hat . n| = 0.71 at the corners, within 2 l_F/(2r) = 1.41, beyond the cap 0.3."""
+    cube = box_with(lambda c: np.all(np.abs(c - 0.5) < 1 / 6, axis=1), n=3)      # the middle cell of 3 x 3 x 3
+    with pytest.raises(ValueError, match="body of revolution about the axis"):
+        check_motion(cube, [Rotation("body", (0.5, 0.5, 0.5), (0, 0, 1), 10.0)], _sigma(cube))
+
+
+def test_a_magnetised_moving_body_warns_that_the_force_is_lorentz():
+    mesh, sigma, coil = plate_and_coil()
+    with pytest.warns(UserWarning, match="without the force on the magnetisation"):
+        solve_eddy_current_3d(mesh, angular_frequency=300.0, electrical_conductivity=sigma, flux_walls=WALLS,
+                              stranded_coils=[coil], relative_permeability=np.where(mesh.regions == 1, 50.0, 1.0),
+                              motion=[Translation("body", (0.01, 0.0, 0.0))])
+
+
 def test_a_sliding_contact_is_refused():
     mesh = box_with(lambda c: (c[:, 2] > 1 / 3) & (c[:, 2] < 2 / 3))
     sigma = np.where(centroids(mesh)[:, 2] < 2 / 3, 1e6, 0.0)       # a conductor at rest under the plate
