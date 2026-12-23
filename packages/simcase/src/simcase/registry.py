@@ -58,6 +58,7 @@ BUILTIN_MODULES = ("electric_joule", "mechanics", "transient_thermal", "thermal"
                    "mechanics_cohesive3d",
                    "em_electroquasistatic2d", "em_electroquasistatic3d",
                    "em_eddy2d", "em_induction_heating_axisymmetric",
+                   "vibroacoustic_exterior3d",
                    "runner")
 
 

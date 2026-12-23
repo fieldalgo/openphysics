@@ -57,6 +57,7 @@ def test_the_frozen_table_equals_its_generator():
                               "species_transport2d": ["species.transport2d"],
                               "participating_radiation2d": ["thermal.participating_radiation2d"],
                               "acoustics_thermoviscous2d": ["acoustics.thermoviscous2d"],
+                              "vibroacoustic_exterior3d": ["mechanics.vibroacoustic_exterior3d"],
                               "em.eddy_current_axisymmetric": ["em.eddy_current_axisymmetric"],
                               "em.tm0_axisymmetric": ["em.tm0_axisymmetric"],
                               "flow2d": ["flow.navier_stokes2d", "flow.stokes2d"],
