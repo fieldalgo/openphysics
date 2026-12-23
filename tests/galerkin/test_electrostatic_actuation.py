@@ -12,7 +12,7 @@ from scipy.optimize import minimize_scalar
 
 import galerkin._surface_waves as waves
 import galerkin.electrostatic_actuation as actuation
-from electrostatic_actuation_cases import cantilever, column, graded_beam, shared_path, uneven_layer
+from electrostatic_actuation_cases import (cantilever, column, graded_beam, shared_path, uneven_layer, plate_on_a_post)
 from galerkin.electrostatic_actuation import (ActuationConvergenceError, PullInError, electrostatic_actuation_path_2d,
                                               solve_electrostatic_actuation_2d)
 
@@ -491,6 +491,28 @@ def test_resolution_counts_the_elements_on_both_sides_of_the_surface():
         kept.append(model.resolved.shape[1])
     # u = sin(m pi x/2) for m >= 1 and v = cos(m pi x/2) for m >= 0, wavelengths 4/m of at least twice that edge (less 1 %)
     assert kept == [1 + 2*int(np.sqrt(1.02)*2/np.hypot(1/ny, 1/8)) for ny in (1, 8)]
+
+
+@pytest.mark.parametrize("post, n, volts", [(1.0, 1, 2.6805e9), (0.5, 2, 1.0624e9), (1.5, 1, 4.2204e9)])
+def test_g1_g2_a_tilt_is_a_motion_of_the_solid_and_not_an_error_of_the_mesh(post, n, volts):
+    """The limit had been the voltage maximum, up to 1.9 times too high. ``volts``: a slice of the same plate in the 3D engine, which counts all
+    motions, on a mesh of its own."""
+    mesh, conditions = plate_on_a_post(n=n, post=post)
+    with pytest.warns(RuntimeWarning, match="loses its stability"):
+        p = electrostatic_actuation_path_2d(mesh, maximum_travel=0.35, **conditions)
+    limit = p.stability_limit_electric_potential
+    print("G1", post, n, limit, limit/volts - 1)
+    assert limit == pytest.approx(p.mesh_stability_limit_electric_potential, rel=1e-6) and limit == pytest.approx(volts, rel=0.025)
+    assert p.stability_limit_reason == "resolved_motions" and p.symmetry_note is None
+    with pytest.raises(PullInError, match="such as a tilt"):
+        solve_electrostatic_actuation_2d(mesh, electric_potential=1.1*limit, **conditions)
+
+
+def test_g3_a_plane_of_symmetry_hides_the_tilt_and_the_result_says_so():
+    mesh, conditions = plate_on_a_post(half=True)
+    p = electrostatic_actuation_path_2d(mesh, maximum_travel=0.6, **conditions)
+    assert p.stability_limit_reason == "pull_in" and p.pull_in_electric_potential > 5e9
+    assert "stable within the symmetry" in p.symmetry_note and "tilting" in p.symmetry_note
 
 
 def test_parts_of_different_size_are_resolved_each_by_its_own_elements():

@@ -629,6 +629,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [electrostatic_actuation.md](../packages/galerkin/electrostatic_actuation.md)
 
+- **Item** ([Motions of the body](../packages/galerkin/electrostatic_actuation.md#motions-of-the-body)): Check: G1, change of the limit when the elements are halved; Registered: ≤ 2 %; Measured: post 2 wide 0.5 %, 3 wide 0.8 %, 1 wide 4.9 % (1.7 % on the next mesh); Verdict: **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Electrostatic actuation and pull-in (2D): not established: "change of the limit when the elements are halved"
 - **Item** ([The ripple limit](../packages/galerkin/electrostatic_actuation.md#the-ripple-limit)): Check: R8, added time of a run, clamped beam and g = H layer; Registered: ≤ 10 %; Measured: beams 3 to 11 %, layer 8 to 20 %, by run; Verdict: **registered, not met**
   - **Cause:** "a rippling layer takes longer because the limit over all motions of the mesh is located as well"
   - **Next action:** "No change is planned: seeing both limits is worth the time."
@@ -1966,17 +1970,14 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [homogenization.md](../packages/simcase/homogenization.md)
 
-- **Item** ([As three conductivities](../packages/simcase/homogenization.md#as-three-conductivities)): Check: HK8; Case: the written document is valid, or refused for the missing conductivity; Threshold: all; Measured: **not met in 40 of 42**: they refuse the `orthotropic` record instead
-  - **Cause:** "The 40 types do not read an orthotropic record at all, and refused the entry for that before there were three values."
-  - **Next action:** "Since then (post hoc) a stiffness result is refused for every type but the three that read a 3D solid's record, before a document is written."
-  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the written document is valid, or refused for the missing conductivity"
-
-### [homogenization.md](../packages/simcase/homogenization.md)
-
 - **Item** ([Paired sides](../packages/simcase/homogenization.md#paired-sides)): Check: PM5; Case: the same six between runs, where the unmoved cell pairs by itself and keeps its own mesh; Threshold: the same; Measured: **not met in one of 6**: 8.3e-5, 8.9e-5, 2.0e-5; at most 2.0e-5 at 0.01
   - **Cause:** "The difference is what is left when errors 8 to 27 times larger cancel."
   - **Next action:** not documented
   - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the same six between runs, where the unmoved cell pairs by itself and keeps its own mesh"
+- **Item** ([As three conductivities](../packages/simcase/homogenization.md#as-three-conductivities)): Check: HK8; Case: the written document is valid, or refused for the missing conductivity; Threshold: all; Measured: **not met in 40 of 42**: they refuse the `orthotropic` record instead
+  - **Cause:** "The 40 types do not read an orthotropic record at all, and refused the entry for that before there were three values."
+  - **Next action:** "Since then (post hoc) a stiffness result is refused for every type but the three that read a 3D solid's record, before a document is written."
+  - **Impact:** Effective properties of a periodic unit cell (homogenization documents): not established: "the written document is valid, or refused for the missing conductivity"
 
 ### [joule_steady3d.md](../packages/simcase/joule_steady3d.md)
 
@@ -2018,19 +2019,19 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "compare the sizes from 0.9 mm on under a criterion registered before a new run, with 0.0625 mm as a third size"
   - **Impact:** Delamination of a 2D interface (`mechanics.cohesive2d`): not established: "the error at 0.125 mm no larger than at 0.25 mm"
 
-### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
-
-- **Item** ([Validation](../packages/simcase/mechanics_shell.md#validation)): D3; Check: T1 and T2 of [the table](../packages/simcase/mechanics_shell.md#the-plates-grid), alternating; Criterion: 5e-3 at 64 cells, order ≥ 1.8; Measured: 3.3e-4 and 2.0e-3; T1 1.94 to 2.00; T2 1.89 and 1.95 from 16 cells on. **Registered, not met: order 1.75 for T2 from 8 to 16 cells.** The coarsest grid is not in the asymptotic range yet: the order rises with each refinement, and the default grid does the same (1.80, 1.91, 1.95)
-  - **Cause:** "The coarsest grid is not in the asymptotic range yet"
-  - **Next action:** not documented
-  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "order 1.75 for T2 from 8 to 16 cells"
-
 ### [mechanics_crack3d.md](../packages/simcase/mechanics_crack3d.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_crack3d.md#validation)): Check: C3; Case: the same, and falling with h; Threshold: falls; Measured: **registered, not met**: 0.45 % then 0.47 %
   - **Cause:** "the box explains only a part"
   - **Next action:** not documented
   - **Impact:** Stress intensity factors of a crack in a box (`mechanics.crack3d`): not established: "0.45 % then 0.47 %"
+
+### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_shell.md#validation)): D3; Check: T1 and T2 of [the table](../packages/simcase/mechanics_shell.md#the-plates-grid), alternating; Criterion: 5e-3 at 64 cells, order ≥ 1.8; Measured: 3.3e-4 and 2.0e-3; T1 1.94 to 2.00; T2 1.89 and 1.95 from 16 cells on. **Registered, not met: order 1.75 for T2 from 8 to 16 cells.** The coarsest grid is not in the asymptotic range yet: the order rises with each refinement, and the default grid does the same (1.80, 1.91, 1.95)
+  - **Cause:** "The coarsest grid is not in the asymptotic range yet"
+  - **Next action:** not documented
+  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "order 1.75 for T2 from 8 to 16 cells"
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
