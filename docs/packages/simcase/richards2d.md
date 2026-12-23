@@ -157,32 +157,56 @@ A failed run writes nothing.
 
 ## Validation
 
-`tests/simcase/test_richards2d.py`. The gates were registered before the code; nothing has been measured yet, so every
-value below is to be measured.
+`tests/simcase/test_richards2d.py` (default, 17 s on one thread; no test over 8 s). The gates were registered
+before the code; every one below is met, and no bound was changed. One test setup changed after its first run (K9c,
+below). Iteration counts are reported, never asserted.
 
 | Gate | Check | Bound | Measured |
 |---|---|---|---|
-| K1a | the example against a hand-written `solve_richards` on the same mesh | identical bytes, else 1e-12 of the largest magnitude | to be measured |
-| K1b | a region document with every key against the engine on the test's own region mesh | as K1a | to be measured |
-| K1c | the steady FD strip against `solve_steady_richards` | as K1a | to be measured |
-| K2a | rain R on a flat top against `inward_volumetric_flux` R | identical bytes | to be measured |
-| K2b | rain on a sloped top (a void cutting the corner): each name takes R times its horizontal extent | 1e-12 relative | to be measured |
-| K2c | rain in mm/h against the same rain in m/s | identical bytes | to be measured |
-| K3a | FD steady, nz = 10 and 40: `h = ln 0.5`; outflow = inflow | 1e-10 m; 1e-12 | to be measured |
-| K3b | FDT transient, nz = 40 | 1e-6 m; outflow/inflow − 1 ≤ 1e-6 | to be measured |
-| K4a, K4b | LAY and LAY-W through the region route at element_size 0.025 m | 1e-4 m; 1e-4 relative (a miss is registered, not met, and reported) | to be measured |
-| K5a | the summary's water balance read back against the engine | identical doubles | to be measured |
-| K5b | the step identity from the summary alone | 1e-12 | to be measured |
-| K5c | M1 and M2 on every transient document | 1e-9 | to be measured |
-| K5d | the signs of the example's cumulative inflows | at every instant | to be measured |
-| K6 | the example in cm, s and m/s | identical bytes and summary values | to be measured |
-| K7 | every refusal with its code and path | — | to be measured |
-| K8 | the example's stored check (written once by `tests/simcase/richards2d_example_values.py --write`) | its rules | to be measured |
-| K8e | the example's cumulative rain: 0.04 m² at 120 min, 49/1200 m² from 125 min on | 1e-12 relative | to be measured |
-| K9a-c | `I-DEFAULT-BOUNDARY` on exactly left and bottom; `W-RICHARDS-PONDING` on rain at 2 Ks into a closed column and silent on the example and on an upward flux through the bottom; `W-RICHARDS-FRONT` and `I-RICHARDS-SUBSTEPS` present exactly when their rules hold | — | to be measured |
-| G | the example and K1b twice in a process and in a fresh one | identical | to be measured |
+| K1a | the example against a hand-written `solve_richards` on the same mesh | identical bytes, else 1e-12 of the largest magnitude | identical bytes (every array) |
+| K1b | a region document with every key against the engine on the test's own region mesh | as K1a | identical bytes |
+| K1c | the steady FD strip against `solve_steady_richards` | as K1a | identical bytes |
+| K2a | rain R on a flat top against `inward_volumetric_flux` R | identical bytes | identical bytes |
+| K2b | rain on a sloped top (a void cutting the corner): each name takes R times its horizontal extent | 1e-12 relative | 2.2e-16 on `top` and on `outer`, steady and over one step |
+| K2c | rain in mm/h against the same rain in m/s | identical bytes | identical bytes |
+| K3a | FD steady, nz = 10 and 40: `h = ln 0.5`; outflow = inflow | 1e-10 m; 1e-12 | 4.7e-15 and 2.8e-14 m; 5.1e-15 and 2.2e-14 |
+| K3b | FDT transient, nz = 40 | 1e-6 m; outflow/inflow − 1 ≤ 1e-6 | 2.4e-14 m; 1.7e-14 |
+| K4a, K4b | LAY and LAY-W through the region route at element_size 0.025 m | 1e-4 m; 1e-4 relative (measured on structured strips only; a miss is recorded with its numbers and not asserted) | 3.7e-5 m (8.7e-5 m at 0.05 m; order 1.26, reported); 1.8e-5 |
+| K5a | the summary's water balance read back against the engine | identical doubles | identical doubles and ints |
+| K5b | the step identity from the summary alone | 1e-12 | 0 (the same doubles) |
+| K5c | M1 and M2 on every transient document (10 runs) | 1e-9 | M1 ≤ 6.8e-12 (the example), M2 ≤ 1.8e-12 |
+| K5d | the signs of the example's cumulative inflows | at every instant | hold |
+| K6 | the example in cm, s and m/s | identical bytes and summary values | identical |
+| K7 | every refusal R1–R50 with its code and path | — | all, the engine not called before the solve; a `RichardsConvergenceError` is `E-DOMAIN` and any other engine `ValueError` `E-CONTRACT` |
+| K8 | the example's stored check (`tests/simcase/richards2d_example_values.json`, written once by `tests/simcase/richards2d_example_values.py --write`) | its rules | holds; also under `OPENBLAS_CORETYPE` Haswell and SkylakeX |
+| K8e | the example's cumulative rain: 0.04 m² at 120 min, 49/1200 m² from 125 min on | 1e-12 relative | 3.3e-16; 3.3e-16 |
+| K9a | `I-DEFAULT-BOUNDARY` on the example | exactly left and bottom | exactly left and bottom |
+| K9b | `W-RICHARDS-PONDING` on rain at 2 Ks into a closed column; silent on the example and on an upward flux through the bottom | fires at its path; silent | fires on 8 of its steps (largest head 0.455 m) and says that the flux is still forced in, so the head there is not physical, and that nothing is estimated; silent on both |
+| K9c | `W-RICHARDS-FRONT` and `I-RICHARDS-SUBSTEPS` present exactly when their rules hold, on every transient document and on VG2D-D | presence ⇔ the rule | holds: the front note fires on the coarse dry column (`front_resolution` 0.572); VG2D-D (3651 triangles) halves its first step into 4 substeps and carries the substeps note |
+| G | the example and K1b twice in a process and in a fresh one | identical | identical |
 
-Fault injections (registration K10) have not been run.
+The example takes 72 steps of 300 s with no step halved; 5 seepage nodes on `right` start active, then 2, then 1
+from 25 min on; the largest `|fluid_balance_residual|` is 6.8e-12. **K9c, post hoc:** its front case first took 24
+steps of 1 h, the setup the engine's WF gate dropped after its own first run (the column fills within the first hour
+and leaves no front: `front_resolution` measured 0.0 and the note did not fire). It now is the engine's WF case,
+15 steps of 60 s, and measures 0.572; the threshold 0.5 is unchanged.
+
+### Fault injections (K10)
+
+Each fault was applied in a scratch copy of the kind and its target gates were run.
+
+| Id | Fault | Must fail | Result |
+|---|---|---|---|
+| F1 | rain factor `+(g_hat · n)` instead of `−(g_hat · n)` | K2a, K1a, K8e | caught by all three: K1a's heads differ by 0.38 of their largest magnitude (bound 1e-12); no rain enters (K8e: 0 against 0.04 m²); K2a's bytes differ |
+| F2 | a time table as a one-parameter `table(t)` | K1a | caught: K1a stops with the engine's refusal of a one-parameter flux callback (`E-CONTRACT`); K1b's head table fails on the points the engine passes |
+| F3 | the soils of two materials exchanged | K1b, K4a | caught: K1b's heads differ by 0.34 m; K4a 0.315 m (3.1e3 times its bound) and K4b 3.8e-3 (38 times) exceed their bounds |
+| F4 | `gravity_direction` reversed in the call | K3a, K4a | caught: K3a is refused (the free-drainage bottom faces against the reversed gravity); K4a 3.58 m, K4b 0.61 |
+| F5 | `cumulative_inflow_per_depth` with the sign reversed | K5a, K5d | caught by both |
+| F6 | `fluid_volume_per_depth` from the `water_content` field | K5a, K4b | K5a: caught (the bytes differ in the last bits); **K4b: not caught**, 1.8e-5 as without the fault. At an interface node `water_content` is the area-weighted mean over its soils, so the field's lumped sum equals the engine's stored water to rounding when no specific storage is given |
+| F7 | `seepage_face` names dropped from the call | K1a, K8 | caught: K1a's heads differ by 0.55 m; K8 finds no `right` entry |
+| F8 | `initial_water_table` as `g_hat · (p − x)` | K1a, K8 | caught: K1a 1.2 m; K8 differs in every series and in the active-node counts |
+| F9 | `I-DEFAULT-BOUNDARY` not emitted | K9a | caught |
+| F10 | rain without the projection | K2b | caught: `outer` takes 0.414 too much (sqrt 2 − 1), steady and over one step |
 
 ## Limitations
 
