@@ -1,9 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""galerkin.adaptive_elasticity at the registered sizes (OPENPHYSICS_GALERKIN_ADAPTIVE_HEAVY=1).
-
-The long runs are defined only with that variable, as in test_adaptive2d_rates.py: the installed-package run accepts no
-skipped test.
+"""galerkin.adaptive_elasticity at the registered sizes, and the corner problem at a small one.
 
 Registered before any result, with N the nodes and slopes fitted over N in [N_end/30, N_end]:
 - B: the traction-free 3 pi/2 corner to 5e4 nodes, adaptive slope <= -0.45, uniform in [-0.32, -0.22] and the
@@ -12,6 +9,8 @@ Registered before any result, with N the nodes and slopes fitted over N in [N_en
 - I: estimate over true error in [0.5, 20] for N >= 1000 and max/min <= 2 in the window, per problem;
 - S: plate with a hole to 3e4 nodes, |peak - 3| <= 0.09 and an error no larger than a uniform mesh with at least as
   many nodes.
+These rows are defined only when OPENPHYSICS_GALERKIN_ADAPTIVE_HEAVY=1. By default the corner problem runs to 5e3 nodes
+and is held to the bound [0.5, 20] of I.
 """
 import os
 
@@ -47,6 +46,12 @@ def test_the_window_and_the_slope_of_a_known_rate():
     assert [r["N"] for r in window(rows)] == [1_000, 5_000, 30_000]
     assert abs(slope(rows) + 0.5) < 1e-12
     assert abs(uniform_error_at(rows, 300)/(3.0*300**-0.5) - 1) < 1e-12
+
+
+def test_i_corner_small():
+    rows = [r for r in cases.run("L", 5_000) if r["N"] >= 1000]
+    assert len(rows) >= 2
+    assert all(0.5 <= r["index"] <= 20 for r in rows), rows
 
 
 if HEAVY:
