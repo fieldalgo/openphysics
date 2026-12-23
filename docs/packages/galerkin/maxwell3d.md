@@ -145,14 +145,14 @@ Integration:
 - **Face matrices, port load and projections:** a collapsed 6 × 6 Gauss–Legendre
   rule, exact to degree 10.
 
-The second-order matrix is denser per row, so it is factorized in SuperLU's symmetric
+The matrix of both orders is factorized in SuperLU's symmetric
 mode, which prefers diagonal pivots. The unknowns are eliminated in a nested-dissection order made
 from the mesh positions, which fills the factor less than SuperLU's minimum degree. With plain partial pivoting the
-fill-reducing ordering was lost. First order keeps its factorization and its results bit for bit. When the symmetric-mode factor meets an exact zero pivot, has a pivot at rounding level of the largest, or a
+fill-reducing ordering was lost. First order without a layer took this factorization on 2026-12-23: its results agree with the
+earlier ones within the registered 1e-10, not bit for bit (largest measured difference 1.7e-13). When the symmetric-mode factor meets an exact zero pivot, has a pivot at rounding level of the largest, or a
 check solve has a backward error above 1e-10 (measured 8e-16 to 6e-15), the matrix is factored again with
 partial pivoting in SuperLU's minimum-degree ordering: without pivoting, a matrix can meet a zero pivot under one platform's
-floating-point order and not another's. Without such a failure the factor and the results are unchanged bit for
-bit. The fallback is tested by injecting the failure; it has not been observed on Linux.
+floating-point order and not another's. The fallback is tested by injecting the failure; it has not been observed on Linux.
 
 The second-order criteria were registered before the second-order code.
 
@@ -384,8 +384,9 @@ layer is the anisotropic medium ε = μ = Λ, Λ = diag(s_y s_z/s_x, s_x s_z/s_y
   and the same order, with the partial-pivoting fallback of the second-order system.
 - The layer's tetrahedra must be vacuum, its outer faces are perfect conductors, and ports and
   absorbing faces must lie in the inner box. Otherwise the call is refused.
-- `pml=None` (the default) runs the unchanged code: its results are bit-identical to those before
-  the layer existed (sha256 of nine result sets, OpenBLAS Haswell and SkylakeX).
+- `pml=None` (the default) never runs the layer's code: when the layer was added its results stayed bit-identical
+  (sha256 of nine result sets, OpenBLAS Haswell and SkylakeX). Since the factorization of 2026-12-23 they agree with those
+  within the registered 1e-10.
 - Not offered: modal ports, `sweep_scattering_3d` (the layer is not affine in k0), media inside the
   layer, and `solver="gmres"`: the layer with GMRES is refused with a ValueError, because the
   auxiliary-space preconditioner is built from K + k0² M_|ε| without the layer and is not validated with it.

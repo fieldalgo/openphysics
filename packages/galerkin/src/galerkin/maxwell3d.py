@@ -65,7 +65,6 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
 
 from ._cavity_common import C0 as _C0
 from ._pivot_check import pivots_accepted as _pivots_accepted
@@ -301,21 +300,20 @@ def _pec_faces(mesh, ports, absorbing):
     return boundary[~np.isin(_face_keys(boundary, mesh.num_nodes), open_keys)]
 
 
-def _factor(system, free, placed=None):
-    """LU of the free block. placed (order 2, or a PML): (points, groups), the position of every unknown of ``system``
-    and None or one integer each, equal for the unknowns at one point: SuperLU's symmetric mode, diagonal pivots preferred, in a nested-dissection order, with partial pivoting as the fallback on a zero pivot or a failed check (``_maxwell3d_pml.symmetric_factor``).
+def _factor(system, free, placed):
+    """LU of the free block in SuperLU's symmetric mode, diagonal pivots preferred, in a nested-dissection order made
+    from ``placed`` = (points, groups): the position of every unknown of ``system``, and None or one integer each,
+    equal for the unknowns at one point; partial pivoting is the fallback on a zero pivot or a failed check
+    (``_maxwell3d_pml.symmetric_factor``).
 
-    The second-order matrix is denser per row; with plain partial pivoting the minimum-degree ordering
-    of A + A^T is lost to row exchanges (m = 4 of the guide: 59e6 factor entries, 40 s, against 8.4e6
-    and 1 s in symmetric mode with the same residual, ~1e-13).
+    With plain partial pivoting a fill-reducing ordering is lost to row exchanges (order 2, m = 4 of the guide: 59e6
+    factor entries, 40 s, against 8.4e6 and 1 s in symmetric mode, both minimum degree, with the same residual,
+    ~1e-13).
     """
     matrix = system.tocsr()[free][:, free].tocsc()
     try:
-        if placed is not None:
-            points, groups = placed
-            lu = _pml.symmetric_factor(matrix, points[free], None if groups is None else groups[free])
-        else:
-            lu = splu(matrix, permc_spec="MMD_AT_PLUS_A")     # the pattern is symmetric
+        points, groups = placed
+        lu = _pml.symmetric_factor(matrix, points[free], None if groups is None else groups[free])
     except RuntimeError as exc:
         raise ValueError("singular Maxwell system: the frequency is a resonance of the structure") from exc
     # a pivot at rounding level of the largest marks a singular system: the frequency is a resonance
@@ -349,8 +347,7 @@ def _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver="direct",
         from ._maxwell3d_iterative import IterativeFactor
         positive = curlcurl + k0 * k0 * _assemble_edge_mass_3d(space, np.abs(eps))
         return space.num_edges, modes, free, IterativeFactor(system, positive, free, space, tolerance)
-    placed = None if layer is None else (mesh.nodes[space.edges].mean(axis=1), None)
-    return space.num_edges, modes, free, _factor(system, free, placed)
+    return space.num_edges, modes, free, _factor(system, free, (mesh.nodes[space.edges].mean(axis=1), None))
 
 
 def _mode_vector_p2(space, port):
@@ -627,6 +624,7 @@ def solve_modal_ports_3d(mesh, *, frequency, relative_permittivity, port_faces, 
     free = np.flatnonzero(~fixed)
     count = len(ports)
     s_all = np.zeros((len(frequencies), count, count), dtype=complex)
+    midpoints = mesh.nodes[space.edges].mean(axis=1)
     fields = np.zeros((len(frequencies), space.num_edges, count), dtype=complex)
     residuals = np.zeros((len(frequencies), count))
     for n, f in enumerate(frequencies):
@@ -638,7 +636,7 @@ def solve_modal_ports_3d(mesh, *, frequency, relative_permittivity, port_faces, 
         for beta, b in zip(betas, loads):
             system = system - 1j * beta * b
         system = system.tocsr()
-        lu = _factor(system, free)
+        lu = _factor(system, free, (midpoints, None))
         for d in range(count):
             rhs = -2j * betas[d] * drives[d]
             x = np.zeros(space.num_edges, dtype=complex)
@@ -753,7 +751,7 @@ def _sweep_problem(mesh, frequencies, relative_permittivity, port_faces, modes, 
     mass = _assemble_edge_mass_3d(space, eps.real).astype(complex)
     if np.any(eps.imag != 0.0):
         mass = mass + 1j * _assemble_edge_mass_3d(space, eps.imag)
-    return dict(space=space, free=np.flatnonzero(~fixed), stiffness=stiffness, mass=mass.tocsr(),
+    return dict(space=space, midpoints=mesh.nodes[space.edges].mean(axis=1), free=np.flatnonzero(~fixed), stiffness=stiffness, mass=mass.tocsr(),
                 linear=None if linear is None else linear.tocsr(),
                 dispersive=[(m.tocsr(), c) for m, c in dispersive], loads=np.array(loads), outputs=np.array(outputs),
                 scales=scales, weight=weight, load_beta=load_beta)
@@ -787,7 +785,7 @@ def _snapshots(problem, k):
     system = terms[0][0] * terms[0][1]
     for matrix, coefficient, _ in terms[1:]:
         system = system + coefficient * matrix
-    lu = _factor(system.tocsr(), free)
+    lu = _factor(system.tocsr(), free, (problem["midpoints"], None))
     out = []
     for d, load in enumerate(problem["loads"]):
         beta, slope = _beta(problem["load_beta"][d], k), _beta_derivative(problem["load_beta"][d], k)
