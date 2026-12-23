@@ -133,7 +133,9 @@ result.relative_energy_balance, result.continuation, result.warnings
   example at a lower Rayleigh number. `result.continuation` lists every step tried (fraction of g, iterations,
   residual, converged) and `result.continuation_requested` the limit asked for.
 - **Failure.** When no path converges at full gravity, `BuoyantFlowConvergenceError` is raised: its message and its
-  `fraction`, `residual` and `path` say how far gravity got. No result is returned.
+  `fraction`, `residual` and `path` say how far gravity got. No result is returned. Its `last` holds the last
+  attempt's last iterate on the fluid sub-mesh (`velocity`, `velocity_edges`, `pressure`, `temperature`), for a
+  diagnosis of the failure; it is not a solution, and every result is unchanged by it.
 - **Separate fluid parts.** The fluid sub-mesh may fall into several parts that share no edge (two air gaps with a
   glass pane between them). Each part gets its own flow block in the one Newton system; the temperature stays one
   field on the whole mesh. `result.fluid_parts` lists the parts in the order of their first fluid triangle: each
