@@ -564,6 +564,31 @@ def test_adding_a_fast_run_extends_both_tables(tmp_path):
     assert (slow.read_text(encoding="utf-8"), durations.read_text(encoding="utf-8")) == before
 
 
+def test_the_mean_times_of_fast_runs_replace_the_old_ones(tmp_path):
+    for name in ("test_plain.py", "test_listed.py"):
+        (tmp_path / name).write_text("", encoding="utf-8")
+    slow, durations = tmp_path / "slow.json", tmp_path / "durations.json"
+    slow.write_text(json.dumps({"source": "s", "tests": {"test_listed.py::test_long": 90.0},
+                                "other_tests_seconds": {"test_listed.py": 40.0}}), encoding="utf-8")
+    durations.write_text(json.dumps({"source": "d", "seconds": {
+        "test_listed.py": 130.0, "test_plain.py": 100.0, "test_unseen.py": 7.0}}), encoding="utf-8")
+    for run, (plain, short, long) in enumerate([(10.0, 2.0, 0.0), (20.0, 4.0, 95.0)]):  # the second ran the listed test
+        (tmp_path / f"run{run}").mkdir()
+        cases = [("test_plain", "test_a", plain), ("test_listed", "test_short", short), ("test_not_here", "test_a", 9.0)]
+        cases += [("test_listed", "test_long", long)] if long else []
+        body = "".join(f'<testcase classname="{c}" name="{n}" time="{t}"/>' for c, n, t in cases)
+        (tmp_path / f"run{run}" / "source-tests-1.xml").write_text(f"<testsuite>{body}</testsuite>", encoding="utf-8")
+    runs = [tmp_path / "run0", tmp_path / "run1"]
+    changed = shard.set_fast_times(runs, "runs 1, 2", slow, durations, root=tmp_path)
+    assert changed == {"test_listed.py": (40.0, 3.0), "test_plain.py": (100.0, 15.0)}
+    assert json.loads(durations.read_text(encoding="utf-8"))["seconds"] == {
+        "test_listed.py": 130.0, "test_plain.py": 15.0, "test_unseen.py": 7.0}
+    assert json.loads(slow.read_text(encoding="utf-8"))["tests"] == {"test_listed.py::test_long": 90.0}
+    before = slow.read_text(encoding="utf-8"), durations.read_text(encoding="utf-8")
+    assert not shard.set_fast_times(runs, "runs 1, 2", slow, durations, root=tmp_path)
+    assert (slow.read_text(encoding="utf-8"), durations.read_text(encoding="utf-8")) == before
+
+
 def cad_suite(tree):
     """A suite in which test_cad.py runs the worker and test_hidden.py does too, unlisted."""
     plugin = tree / "plugin"
