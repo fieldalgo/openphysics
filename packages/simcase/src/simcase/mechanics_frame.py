@@ -421,6 +421,26 @@ def _check_names(doc, block, path_of):
         _refuse(f"node {unused[0]} belongs to no member", f"{BLOCK}.nodes.{unused[0]}")
 
 
+def library_needs(tree, path) -> tuple[str, ...]:
+    """What ``_check_materials`` needs of the material at ``path`` (``geometry.frame.members.<m>.material``), read
+    from the raw tree: the reader asks before the document is known to be valid."""
+    def table(value):
+        return value if isinstance(value, dict) else {}
+    member = path[-2] if len(path) > 1 else None
+    record = table(table(table(table(tree.get("geometry")).get("frame")).get("members")).get(member))
+    needs = ["youngs_modulus"]
+    if record.get("kind", "beam") == "beam":
+        needs.append("poisson_ratio")            # the library gives no shear modulus
+    for p in map(table, table(tree.get("physics")).values()):
+        if p.get("type") == MODES or "gravitational_acceleration" in p:
+            needs.append("mass_density")
+        loads = p.get("member_loads")
+        if any(load.get("member") == member and ("temperature_change" in load or "temperature_gradient" in load)
+               for load in map(table, loads if isinstance(loads, list) else ())):
+            needs.append("linear_expansion_coefficient")
+    return tuple(needs)
+
+
 def _check_materials(doc, block, kind, p, path):
     gravity = "gravitational_acceleration" in p
     thermal = {load["member"] for load in p.get("member_loads") or []
