@@ -68,7 +68,7 @@ its symmetry requires. That mesh is coarse: the peak converges to about 0.271 N 
 - **Region names.** They are unique across rotor and stator.
 - **Meshes.** Galerkin's `disk_mesh` (rotor) and `layered_annulus_mesh` (stator) with the same N, regions renamed
   per element. `simcase.machine_meshes(doc)` returns them, and `simcase.solve_rotating_machine2d(doc, meshes)`
-  solves on them.
+  solves on them. The divisions of `geometry.machine` set the meshes; a key in `mesh` is refused (`E-KEY-UNKNOWN`).
 - **Rotor disk only.** A rotor with a bore is not taken.
 
 ### Cell diagonals
