@@ -123,13 +123,15 @@ class StepSolver:
         full[self.free] = x
         return np.einsum("te,ted->td", full[self.space.tet_edges], self.curls)
 
-    def solve(self, rhs, x0=None, previous=None):
+    def solve(self, rhs, x0=None, previous=None, b_history=0.0):
         """(x, iterations, corrections, floor) of A_c x = rhs on the free edges; SolveFailed if not accepted.
         floor is None, or (when the solve stopped at the floor) the final residual over the full load's norm.
 
         previous (amendment 2): the previous step's solution; then the increment d = x - previous is solved,
         A_c d = rhs - A_c previous, with the absolute floor 2^-52 || |A_c| |previous| + |rhs| ||_2 on its residual;
-        floor is True when the solve stopped there (d = 0 when the increment's load is already below it)."""
+        floor is True when the solve stopped there (d = 0 when the increment's load is already below it).
+        b_history: the largest max |B| of the run's earlier solutions (physical units); the B acceptance is relative
+        to the largest of it, the previous step's and the new field's, so a source switched off stays accepted."""
         if previous is not None:
             full_load = rhs
             rhs = rhs - self.A @ np.ldexp(previous, self.matrix_exponent)
@@ -154,9 +156,11 @@ class StepSolver:
             if float(np.linalg.norm(projected)) <= floor:
                 full = float(np.linalg.norm(np.ldexp(full_load, -load_exponent)))
                 return previous.copy(), 0, 0, float(np.linalg.norm(projected)) / full if full > 0 else 0.0
-        # B acceptance against the larger of the new field and the previous step's: each step solves for its
-        # increment with a floor scaled to the previous field, so a drive passing through zero is not refused
+        # B acceptance against the largest of the new field, the previous step's and the run's largest so far: each
+        # step solves for its increment with a floor scaled to the previous field, so a drive passing through zero or
+        # switched off (and staying off) is not refused; the accuracy is then relative to the run's largest field
         b_previous = float(np.abs(self.curl_of(base)).max()) if previous is not None else 0.0
+        b_previous = max(b_previous, float(np.ldexp(b_history, self.matrix_exponent - load_exponent)))
         target = max(_curl_iterate.kernel_measure(self.G, b), _curl_iterate.EDDY_PROJECTION_FLOOR)
         A = _Timed(self.A, self.counts)
         at_floor = floor > _curl_iterate.CG_RTOL * float(np.linalg.norm(b))
@@ -222,6 +226,7 @@ class Stepper:
         self.c = None
         self.solver = None
         self.previous = None
+        self.b_max = 0.0                          # the largest max |B| of the a0 solutions so far
         self.info = {"path": "hx-pcg", "iterations": [], "corrections": [], "schur_iterations": [],
                      "setup_seconds": [], "levels": [], "solve_seconds": 0.0, "matvec_seconds": 0.0,
                      "precondition_seconds": 0.0, "projection_seconds": 0.0, "laplacian_iterations": 0,
@@ -268,7 +273,8 @@ class Stepper:
         self._coefficient(c)
         x0 = self.previous if WARM_START and not INCREMENT else None
         previous = self.previous if INCREMENT else None
-        a0, it, corr, at_floor = self.solver.solve(f, x0, previous)
+        a0, it, corr, at_floor = self.solver.solve(f, x0, previous, b_history=self.b_max)
+        self.b_max = max(self.b_max, float(np.abs(self.solver.curl_of(a0)).max()))
         if at_floor is not None:                  # stopped at the absolute floor: its residual over the full load
             self.info["floor_steps"].append(len(self.info["iterations"]) + 1)
             self.info["floor_residuals"].append(at_floor)
