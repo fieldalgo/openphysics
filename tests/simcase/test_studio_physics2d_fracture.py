@@ -217,10 +217,11 @@ def test_fr3_the_load_displacement_curve(client, name):
     assert "top in y" in h["title"] and "length_scale" in h["title"]
     # the marker of each kept step: the curve's x at that step (not its index)
     kept = kept_of(len(factors))
-    assert h["x"]["at"] == [h["x"]["values"][k] for k in kept]
+    assert h["x"]["at"] == [h["x"]["values"][k] for k in kept] and h["x"]["title"] == "top u_y"
     for j in range(len(kept)):
         tables = page({"action": "tables", "record": record, "instant": j})
         assert tables["axis"] == "path" and tables["words"].startswith(f"step {kept[j] + 1} of {len(factors)}: load factor")
+        assert tables["mark"] == [h["x"]["values"][kept[j]]]           # the page's marker: the curve's x at the step
 
 
 def test_fr3_a_document_loaded_by_traction_only_draws_the_supports_reaction_against_the_factor(client):
