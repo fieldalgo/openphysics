@@ -69,7 +69,7 @@ component. The reaction of a row prescribed by several tags is split equally amo
 - Every separate part of the mesh, and every part that meets the rest only at a point, must be held against its two shifts and its rotation. A part
   that is not is refused before the solve, with its region and place.
 - So is a separate part whose pressure level nothing sets: it has no prescribed pressure, `S = 0`, and no skeleton that a uniform pressure would
-  move (all its boundary is held, or `alpha = 0`).
+  move (all its boundary is held, or `alpha = 0`). A level that storage alone carries is checked in every step, [as in porous flow](porous_flow.md#refusals).
 - The step residual is refined in double-double arithmetic, the same on every platform. See
   [the note on the refinement](porous_flow.md#numerics).
 
