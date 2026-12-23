@@ -231,10 +231,27 @@ def test_a_core_in_the_tube_is_solved(state):
         assert overlap["max_overlap_mm"] > 0                              # the tube closes on a core that does not push
 
 
-def coarse_hole():
-    """A 60 x 40 x 5 mm plate with a hole of 8 mm cut in five pieces: a triangle beside it folds once curved."""
-    doc, _ = plate([(20, 20, 8, "through")], [], [])
+def coarse_hole(x=4.4):
+    """A 60 x 40 x 5 mm plate with a hole of 8 mm cut in five pieces, 0.4 mm of plate left beside it: less than the arcs rise
+    over their chords, so a triangle there folds once curved however the plate's face is cut."""
+    doc, _ = plate([(x, 20, 8, "through")], [], [])
     return doc, 15.0, 1.2
+
+
+def test_a_flat_face_cut_anew_keeps_the_round_edges_points_and_straight_new_edges():
+    """With the hole in the middle of the plate the mesher step cuts the folding triangles of the flat faces anew, and the
+    whole hole follows its cylinder."""
+    mesh = built(*coarse_hole(20))
+    assert mesh["curved_unfolded"]["flips"] + mesh["curved_unfolded"]["nodes"] > 0
+    placed = place(mesh)                                                  # raises when a given edge is not in the mesh
+    assert placed.straight_faces == []
+    given = mesh["edge_points"]
+    assert np.array_equal(placed.middles(given["edges"]), given["points_m"])
+    known = set(map(tuple, given["edges"].tolist()))
+    flat = [f for t, f in mesh["faces"].items() if t not in given["round_faces"]]
+    edges = np.unique(np.sort(np.concatenate(flat)[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
+    edges = np.array([e for e in edges.tolist() if tuple(e) not in known])
+    assert np.array_equal(placed.middles(edges), 0.5 * (placed.nodes[edges[:, 0]] + placed.nodes[edges[:, 1]]))
 
 
 def test_a_face_that_would_fold_goes_back_whole_with_its_rims_listed():
