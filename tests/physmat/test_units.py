@@ -1489,6 +1489,12 @@ FRAME_OUTPUT_ONLY = {"torsion_energy_fraction": "1", "mode_displacement": "1", "
 # (document).
 FRAME_DOCUMENT_MENUS = {"station_displacement": ("um", "mm", "m"), "station_rotation": ("rad", "mrad", "deg"),
                         "orientation_vector": ("1",), "station_count": ("1",)}
+# galerkin.structural_connections3d: point springs (the names of the frames' nodal springs), pretension sections
+# and point masses.
+CONNECTION_MENUS = {"translational_spring_stiffness": ("N/m", "N/mm", "kN/m", "kN/mm"),
+                    "rotational_spring_stiffness": ("N m", "kN m"), "axial_force": ("mN", "N", "kN"),
+                    "adjustment": ("pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"),
+                    "mass": ("kg",), "rotational_inertia": ("kg m^2",)}
 
 # The registry additions of galerkin.semiconductor (drift-diffusion inputs and outputs).
 SEMICONDUCTOR_MENUS = {
@@ -1674,7 +1680,7 @@ def test_r11_every_menu_equals_the_design_table():
               MOISTURE_OUTPUT_ONLY,
               STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY,
               DUCT_FLOW_MENUS, ORTHOTROPIC_DOCUMENT_MENUS, ACTUATION_MENUS, ROTATING_MODES_MENUS,
-              ROTATING_MODES_OUTPUT_ONLY)
+              ROTATING_MODES_OUTPUT_ONLY, CONNECTION_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1697,7 +1703,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
                        **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS,
                        **THERMOELECTRIC_MENUS,
-                       **MOISTURE_MENUS, **ORTHOTROPIC_DOCUMENT_MENUS, **ROTATING_MODES_MENUS}.items():
+                       **MOISTURE_MENUS, **ORTHOTROPIC_DOCUMENT_MENUS, **ROTATING_MODES_MENUS, **CONNECTION_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2335,7 +2341,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # free_charge_density: 656 and 906 until then.
     for name, unit in (("initial_electric_potential", "V"), ("initial_free_charge_density", "C/m^3")):
         assert units.quantity(name).unit == unit and "api" in units.quantity(name).places, name
-    assert len(units._ENTRIES) == 658 and len(names) == 910
+    # galerkin.structural_connections3d adds the six bases of CONNECTION_MENUS: 658 and 910 until then.
+    assert units.quantity("axial_force").places == units.quantity("adjustment").places == ("api", "result")
+    assert len(units._ENTRIES) == 664 and len(names) == 916
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
