@@ -19,10 +19,14 @@ Criteria HM1 to HM11, fixed on 2026-12-23 before the implementation (docs/packag
 - HM11: a refusal says when turned axes would do, with the axes (1e-6 rad), and never says so otherwise.
 """
 import copy
+import io
 import json
 import re
+import struct
 import subprocess
 import sys
+import tracemalloc
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -431,6 +435,31 @@ def test_a_damaged_fields_file_is_refused(saved, tmp_path, damage):
         (tmp_path / "fields.npz").write_bytes(b"nothing of the kind" if cut is None else whole[:cut])
         with pytest.raises(HomogenizedMaterialError, match="no elasticity_tensor in fields.npz"):
             homogenized_material(tmp_path)
+
+
+def test_a_fields_file_that_lies_about_its_size_is_not_unpacked(saved, tmp_path):
+    """300 MB of zeros in 300 kB, and an array file that claims 8 TB: refused, and neither unpacked nor allocated."""
+    _result, folder = saved
+    (tmp_path / "summary.json").write_bytes((folder / "summary.json").read_bytes())
+    data, claim = io.BytesIO(), io.BytesIO()
+    with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("elasticity_tensor.npy", bytes(300 * 2 ** 20))
+    honest = data.getvalue()
+    lying = bytearray(honest)
+    struct.pack_into("<L", lying, lying.rfind(b"PK\1\2") + 24, 416)                    # the directory says 416 bytes
+    np.lib.format.write_array_header_1_0(claim, {"descr": "<f8", "fortran_order": False, "shape": (10 ** 6, 10 ** 6)})
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as archive:
+        archive.writestr("elasticity_tensor.npy", claim.getvalue())
+    for content in (honest, bytes(lying), data.getvalue()):
+        (tmp_path / "fields.npz").write_bytes(content)
+        tracemalloc.start()
+        try:
+            with pytest.raises(HomogenizedMaterialError, match="no elasticity_tensor in fields.npz"):
+                homogenized_material(tmp_path)
+            assert tracemalloc.get_traced_memory()[1] < 20 * 2 ** 20
+        finally:
+            tracemalloc.stop()
 
 
 @pytest.mark.parametrize("key", ["name", "cell_size"])
