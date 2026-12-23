@@ -249,6 +249,24 @@ solve was made (always with a factorization, on linear tetrahedra and with a lar
 On chip packages and a disc the displacement moves by at most 2e-10 of the largest and the stress by at most 4e-12. The
 net force on a bonded interface that is 1e-8 of the thermal forces beside it is then right to 2e-5 of itself, not 2e-8.
 
+### AMG only where the diagonal does not converge (`"diagonal_then_amg"`)
+
+`preconditioner="diagonal_then_amg"` iterates with the diagonal first. Where that iteration does not converge within its
+cap, the right-hand side is solved once more from zero with the AMG preconditioner above, on the same terms and under
+AMG's cap, before the factorization is built. What the diagonal solves keeps its bits, and so does what the
+factorization solves after both; a correction refused with iterations left goes to the factorization as without the option. Later
+right-hand sides of the same operator start with AMG, except in `ThermoelasticOperator3D`, whose every solve starts
+as a new one would. The option needs PyAMG as `"amg"` does. `solver_path` names the preconditioner that solved, with
+the iterations of both.
+
+It can be slower on a small, nearly incompressible model, whose factorization is cheap: a cube of 45,000 unknowns took
+30 s against 21 s with the diagonal and a factorization at Poisson ratio 0.499, and 11 s against 18.5 s at 0.49 (one run
+each). It is also slower for one operator solved at many temperatures where the diagonal never converges: every solve
+then takes both iterations, and without the option all but the first reuse the factorization.
+
+Studio's first-order CAD structures use it where PyAMG loads and the run solves its structure once. A coupled
+thermo-elastic run, which solves it at every iterate, keeps the diagonal and one factorization.
+
 ### Which path a solve took (`solver_path`)
 
 Each `Elasticity3DResult` of `solve_elasticity_3d`, `solve_thermoelasticity_3d` and
