@@ -161,8 +161,8 @@ def test_a_rubber_block_names_its_shear_wavelength(tmp_path, capsys):
 
 
 def test_every_warning_of_the_engine_is_a_diagnostic(monkeypatch):
-    """R5: real warnings of the engine, their code and place, and the engine's own words. A narrow gap and an unknown
-    warning are raised here in the engine's place."""
+    """R5: real warnings of the engine, their code and place, and the engine's own words. Two bodies close to each other
+    and an unknown warning are raised here in the engine's place."""
     def of(data):
         spoken = []
         plain = warnings.showwarning
@@ -176,6 +176,11 @@ def test_every_warning_of_the_engine_is_a_diagnostic(monkeypatch):
     assert high["W-FLUID-WAVELENGTH-MESH"].path == "mesh.element_size"
     assert "of the wavelength" in high["W-FLUID-WAVELENGTH-MESH"].message
     assert high["W-POINT-NEAR-SURFACE"].path == "physics.response.observation_points"
+    plate = example(observation_points={}, frequency="50 Hz", stiffness_proportional_damping_coefficient="1e-4 s")
+    block = plate["geometry"]["components"]["block"]
+    block["domain"]["zmax"] = block["features"][0]["layers"][0]["thickness"] = 20
+    thin = of(plate)["W-NARROW-GAP-MESH"]
+    assert thin.path == "mesh.element_size" and "facing surfaces of one body are 0.02 m apart" in thin.message
     monkeypatch.setattr(engine, "LARGE_CORRECTION", 1e-9)
     monkeypatch.setattr(engine, "MANY_ITERATIONS", 1)
     forced = of(example())
@@ -185,7 +190,6 @@ def test_every_warning_of_the_engine_is_a_diagnostic(monkeypatch):
 
     solve = engine.solve_vibroacoustic_exterior_3d
     texts = {"two bodies are 0.01 m apart, closer than the longest edge there": "W-NARROW-GAP-MESH",
-             "facing surfaces of one body are 0.01 m apart": "W-NARROW-GAP-MESH",
              "a sentence that this module does not know": "W-EXTERIOR-ACOUSTICS"}
     for text, code in texts.items():
         def louder(*args, **kwargs):
