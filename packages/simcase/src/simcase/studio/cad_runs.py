@@ -295,10 +295,11 @@ class CadRuns:
             if time.monotonic() - run.started >= TIME_LIMIT_S:
                 return None, _refused("CAD_RUN_TIMEOUT", "The study run exceeded its time limit.")
             errors.seek(0)
-            failure = cad_memory.child_failure(proc.returncode, errors.read(), cad_limits.limit_mb())
+            stderr = errors.read()
+            failure = cad_memory.child_failure(proc.returncode, stderr, cad_limits.limit_mb())
             if failure is not None:
                 return failure, None
-            return None, _refused("CAD_HEAT", "The study worker did not finish.")
+            return None, cad_memory.worker_refusal(stderr)
         return answer, None
 
     # ---- sweeps (cad_document_v12.md sections 9 and 10) ------------------------------------------------
