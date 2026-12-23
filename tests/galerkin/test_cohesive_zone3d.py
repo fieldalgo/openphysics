@@ -240,6 +240,16 @@ def test_the_path_ends_where_a_part_that_nothing_holds_comes_off():
         pull_two_blocks(steps)
 
 
+@pytest.mark.parametrize("short", [0.0, 1e-15, 1e-12, 1e-9, 1e-7])
+def test_a_point_with_next_to_no_strength_left_holds_nothing(short):
+    """A step that ends within rounding of the separation (20 um), or short of it by less than 1e-6, separates the part.
+
+    Whether the damage of its points ends at 1 or just below depends on the order of the additions."""
+    with pytest.raises(CohesiveConvergenceError, match="separates") as caught:
+        pull_two_blocks([5e-6, 19e-6, 20e-6 * (1 - short), 21e-6], [("up_x0", 0), ("up_y0", 1)])
+    assert caught.value.separated and caught.value.step_index == 2
+
+
 def test_on_step_reports_each_converged_step_and_changes_nothing():
     steps, sides = np.array([2, 6, 12, 5, 14]) * 1e-6, [("up_x0", 0), ("up_y0", 1)]
     plain, calls = pull_two_blocks(steps, sides), []
