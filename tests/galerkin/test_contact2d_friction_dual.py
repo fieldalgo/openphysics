@@ -15,7 +15,8 @@ is the method's order separated from where the singular points fall, not the ord
 import numpy as np
 import pytest
 
-from galerkin.contact2d import (ContactLoadStep2D, ContactPair2D, ElasticBody2D, solve_frictional_contact_2d)
+from galerkin.contact2d import (ContactLoadStep2D, ContactPair2D, ElasticBody2D, RigidSurface2D,
+                               solve_frictional_contact_2d)
 from galerkin.mesh import Mesh, rectangle_mesh
 
 from test_contact2d_friction import MU, incline
@@ -82,3 +83,31 @@ def test_dual_inclined_line_exact(theta, sticks):
     if not sticks:
         assert ratio == pytest.approx(MU, rel=1e-10)
         assert np.abs(c.slip_increment + ex["s"]).max() <= 1e-9 * abs(ex["s"])
+
+
+def _cylinder_on_block(end, multipliers, h=1e-4, radius=0.05, depth=2e-6, half=2e-3):
+    """A rigid parabolic cylinder pressed into a block (slave top, element size h); its polyline ends at +-end."""
+    m = rectangle_mesh(2 * half, half, int(round(2 * half / h)), int(round(half / h)))
+    mesh = Mesh(m.nodes - np.array([half, half]), m.triangles, m.boundary, m.boundary_edges)
+    fixed = {(int(i), c): 0.0 for i in mesh.boundary["bottom"] for c in (0, 1)}
+    body = ElasticBody2D(mesh, youngs_modulus=1e9, poisson_ratio=0.3, prescribed_displacement=fixed)
+    x = np.linspace(-end, end, 401)
+    cylinder = RigidSurface2D(np.column_stack([x, x ** 2 / (2 * radius) - depth]))
+    step = ContactLoadStep2D([body], [ContactPair2D((0, "top"), cylinder)])
+    c = solve_frictional_contact_2d([step], plane="strain", friction_coefficient=0.0,
+                                    multipliers=multipliers).steps[0].contact[0]
+    return float(c.contact_force_per_depth[1]), int((c.state > 0).sum())
+
+
+def test_dual_master_ending_inside_a_slave_edge():
+    """The dual functions are built on the covered part of a partly covered slave edge: with the full-edge
+    functions the far node's weight was negative there, an open gap counted as closed and the force was wrong
+    (several times the standard one, extra active nodes). Ends on a node and at 0.5 and 0.25 of an edge."""
+    standard, n_standard = _cylinder_on_block(1.5e-3, "standard")
+    for end in (1.5e-3, 1.05e-3, 1.25e-3, 1.725e-3):
+        dual, n_dual = _cylinder_on_block(end, "dual")
+        assert n_dual == n_standard, (end, n_dual, n_standard)
+        assert abs(dual / standard - 1) <= 1e-2, (end, dual, standard)
+        if end == 1.5e-3:
+            on_node = dual
+        assert abs(dual / on_node - 1) <= 1e-4, (end, dual, on_node)     # the facets move with the end
