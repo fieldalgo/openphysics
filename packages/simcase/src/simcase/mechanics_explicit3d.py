@@ -1151,7 +1151,8 @@ def _initial_contact(doc, mesh, built, kwargs):
 def sphere_sizes(doc, mesh, built):
     """W-CONTACT-SPHERE-SIZE, before the solve: a rigid sphere whose radius is below SPHERE_EDGE_FACTOR times the
     median edge of its boundary's faces. Node-to-surface contact checks the nodes only, so such a sphere can sit
-    between face nodes and press through the faces with little or no force."""
+    between face nodes; the engine then checks it against the faces too, but on so coarse a face the force is far too
+    large (the engine's case: 2,693 N against 913 N on a resolved mesh)."""
     from physmat.units import Diagnostic
     _name, p, path = _entry(doc)
     for cname, entry in (p.get("contact") or {}).items():
@@ -1166,14 +1167,16 @@ def sphere_sizes(doc, mesh, built):
             doc.diagnostics.append(Diagnostic(
                 "W-CONTACT-SPHERE-SIZE", where,
                 f"the rigid sphere's radius {radius:.6g} m is below {SPHERE_EDGE_FACTOR:g} times the "
-                f"median edge {edge:.6g} m of the faces of {entry['boundary']!r}; node-to-surface "
-                "contact checks the face nodes only, so the sphere can sit between them and press "
-                "through the faces with little or no force. Give that boundary an element size below "
+                f"median edge {edge:.6g} m of the faces of {entry['boundary']!r}; the sphere can sit "
+                "between the face nodes, and the engine's check of the faces then gives a force far "
+                "too large on so coarse a face (about 3 times the resolved force in the engine's "
+                               "case). Give that boundary an element size below "
                 f"{radius / SPHERE_EDGE_FACTOR:.3g} m"))
 
 
 #: the engine's contact warnings, as the kind's codes
 _SPHERE_ON = re.compile(r"on contact\[(?P<tag>.+?)\] is below")
+_SURFACE_PATCH = re.compile(r"rigid surface (?P<k>[0-9]+) \((?P<kind>sphere|plane)\) on contact\[")
 _SURFACE_MOVES = re.compile(r"^rigid surface (?P<k>[0-9]+) moves ")
 
 
@@ -1194,11 +1197,23 @@ def engine_warnings(doc, caught, contact_tags, engine):
     for w in caught:
         words = str(w.message)
         if issubclass(w.category, engine.ContactResolutionWarning):
-            found = _SPHERE_ON.search(words)
-            tag = found.group("tag").strip("'\"") if found else None
-            names = [c for c in order if str(contact_tags[c]) == tag and contact[c].get("rigid_sphere") is not None]
+            # the engine names the surface by its index (the order above): only that entry, a sphere at its
+            # radius and a plane at its entry; an older message names the tag only, and then every sphere on it
+            indexed = _SURFACE_PATCH.search(words)
+            if indexed and int(indexed.group("k")) < len(order):
+                c = order[int(indexed.group("k"))]
+                names = [c]
+            else:
+                found = _SPHERE_ON.search(words)
+                tag = found.group("tag").strip("'\"") if found else None
+                names = [c for c in order if str(contact_tags[c]) == tag and contact[c].get("rigid_sphere") is not None]
             for c in names or [None]:
-                where = f"{path}.contact.{c}.rigid_sphere.radius" if c else f"{path}.contact"
+                if c is None:
+                    where = f"{path}.contact"
+                elif contact[c].get("rigid_sphere") is not None:
+                    where = f"{path}.contact.{c}.rigid_sphere.radius"
+                else:
+                    where = f"{path}.contact.{c}"
                 if where not in sized:
                     add("W-CONTACT-RESOLUTION", where, words)
         elif issubclass(w.category, engine.ContactStepWarning):
