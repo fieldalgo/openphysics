@@ -648,6 +648,7 @@ def run(doc: Document, verbose: bool = True, *, max_nodes: int | None = None, ma
                         "Document.load(path), or a dict with Document.from_dict(data)")
     limits = _mesh_limits(max_nodes=max_nodes, max_triangles=max_triangles, max_input_vertices=max_input_vertices)
     doc.validate()
+    doc = doc._for_run()
     kind = kind_of(doc.data)
     extra = {"on_event": on_event} if on_event is not None and kind.accepts_on_event else {}
     if limits is not None and not _is_region_document(doc.data):
