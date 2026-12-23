@@ -14,6 +14,7 @@ python -m simcase validate model.json
 python -m simcase run model.json                          # -> model_results/
 python -m simcase geometry model.json                     # 버전 1 형상 블록의 영역 복합체
 python -m simcase derive model_results requests.json      # 저장된 결과의 파생값
+python -m simcase material cell_results                   # 3D 셀을 재료로(homogenization.md)
 python -m simcase optimize spec.json                      # 설계 최적화(optimization.md)
 python -m simcase uncertainty spec.json -o uq             # 불확도와 민감도(uncertainty.md)
 ```

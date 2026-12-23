@@ -45,7 +45,8 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "frame_model", "frame_member_axes",
            "optimize", "OptimizationResult", "OptimizationError",
            "uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError",
-           "run_points", "RunPointsError"]
+           "run_points", "RunPointsError",
+           "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError"]
 
 
 _loading = False
@@ -148,6 +149,7 @@ def _import_runner() -> None:
     from .optimization import OptimizationError, OptimizationResult, optimize
     from .uncertainty_analysis import UncertaintyError, UncertaintyResult, uncertainty, uncertainty_plan
     from .points import RunPointsError, run_points
+    from .effective_material import HomogenizedMaterial, HomogenizedMaterialError, homogenized_material
     names = dict(locals())
     globals().update({k: names[k] for k in __all__ if k != "__version__"})
 
