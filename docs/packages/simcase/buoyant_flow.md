@@ -111,6 +111,11 @@ The summary holds:
 
 - the heat entering through each boundary (`inward_heat_rate_per_depth`), `relative_energy_balance` and
   `temperature_agreement`;
+- the heat carried by the fluid across each of its borders (`outward_enthalpy_flow_per_depth`, the integral of
+  rho c_p T u·n, as in `thermal.conjugate2d`), `volumetric_flow_rate_per_depth`, and `energy_balance` (source,
+  conductive heat in, enthalpy out). With an open side, the inward heat rates do not sum to zero: the
+  difference leaves with the fluid. On the cavity with an open top, in minus out is 7e-2, 7e-3 and 1.4e-4 of
+  the heat in at 12.5, 6.25 and 3.125 mm;
 - `rayleigh_number` per fluid region, the engine's estimate g beta dT L³ / (nu alpha), with dT the region's
   temperature range and L its extent along g (its height when g is vertical, not a gap's width);
 - `nusselt_number_by_part`, for layers in series across g between a hot and a cold prescribed-temperature wall:
