@@ -4563,6 +4563,7 @@
   "initial_relative_permeability": "initial_relative_permeability",
   "initial_solid_velocity": "solid_velocity",
   "initial_spalart_allmaras_working_variable": "spalart_allmaras_working_variable",
+  "initial_stress": "initial_stress",
   "initial_temperature": "temperature",
   "initial_time": "time",
   "initial_velocity": "velocity",
