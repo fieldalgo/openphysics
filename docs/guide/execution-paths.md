@@ -66,7 +66,8 @@ from simcase import Document, run
 ```
 
 It returns `True` when it set the number. After NumPy or SciPy is imported it is too
-late: it warns, changes nothing and returns `False`.
+late: it warns, changes nothing and returns `False`. In a notebook, restart the kernel
+and call it in the first cell, or set `OPENBLAS_NUM_THREADS=1` before you start it.
 
 Measured on one 4-core Linux computer, three runs each, idle and next to three other
 calculations. Other systems and computers with more cores were not measured.
