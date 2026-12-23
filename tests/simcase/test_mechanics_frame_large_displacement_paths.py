@@ -119,7 +119,8 @@ def test_l4_load_control_past_the_limit_jumps_as_the_engine_says():
     assert error is None             # measured: the engine converges past the limit here and warns of the jump
     if error is None:
         assert_bit_identical(result, engine)
-        jumps = [m for m in engine.warnings if "jumped to another branch" in m]
+        jumps = {m.split(":", 1)[0] for m in engine.warnings
+                 if "jumped to another branch" in m or "the path jumped" in m}      # one per load factor
         found = [d for d in result.doc.diagnostics if d.code == "W-PATH-JUMP"]
         assert len(found) == len(jumps) >= 1
         assert found[0].path == "physics.frame.path.load_factors[1]"
@@ -258,3 +259,35 @@ def test_l13_a_sideways_load_shows_the_buckled_path(columns):
     assert len(past) and ux[past[0]] > 0.1 * 2.0                    # past the critical load, sideways by > L/10
     assert ux[-1] >= 0.4 and lam[-1] > critical
     assert imperfect.summary()["complete"] is True
+
+
+# ------------------------------------------------------------------------------------------- the engine's refusals
+
+def test_a_mechanism_is_refused_before_the_path_starts():
+    """The engine's mechanism test (solve_frame_3d's) before the path: a refusal of the document, no partial."""
+    doc = truss(TRUSS_ARC)
+    doc["physics"]["frame"]["held"]["apex"] = ["ux"]          # the apex is free out of the plane of the bars
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(doc), verbose=False)
+    assert err.value.code == "E-CONTRACT" and getattr(err.value, "partial", None) is None
+    assert "the frame is a mechanism or not supported enough" in str(err.value)
+    assert "(apex)" in str(err.value)
+
+
+@pytest.mark.parametrize("parts,warned", [(2, True), (16, False)])
+def test_a_coarse_compressed_member_warns(parts, warned):
+    from galerkin.frame3d import BUCKLING_ELEMENTS_PER_MEMBER
+    path = {"control": "load", "load_factors": {"values": [10.0]}}
+    result = run(Document.from_dict(cases.column(path, parts=parts)), verbose=False)
+    found = [d for d in result.doc.diagnostics if d.code == "W-COARSE-COMPRESSED-MEMBER"]
+    assert bool(found) is warned and (parts < BUCKLING_ELEMENTS_PER_MEMBER) is warned
+    if warned:
+        assert found[0].path == "geometry.frame.members.column"
+        assert f"split into {parts} elements" in found[0].message
+
+
+def test_a_column_drawn_as_several_members_counts_its_whole_run():
+    """The example's legs are 20 document members of one element each, in straight runs: no warning."""
+    doc = cases.lee(path={"control": "load", "load_factors": {"values": [0.5]}})
+    result = run(Document.from_dict(doc), verbose=False)
+    assert not [d for d in result.doc.diagnostics if d.code == "W-COARSE-COMPRESSED-MEMBER"]

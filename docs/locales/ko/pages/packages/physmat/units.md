@@ -283,7 +283,8 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 
 `mechanics.frame_large_displacement3d`도 `E-PATH-STOPPED`(멈춘 하중 경로, 수렴한 부분은 오류와 함께 남음)를 내며,
 `W-LOAD-ABOVE-LIMIT`(전체 하중 아래의 극한점), `W-PATH-JUMP`(다른 가지로 건너뛰었을 수 있는 하중 제어 단계),
-`W-YIELD-EXCEEDED`(재료의 항복 응력을 넘은 탄성 섬유 응력)를 더합니다: 코드 127개.
+`W-YIELD-EXCEEDED`(재료의 항복 응력을 넘은 탄성 섬유 응력), `W-COARSE-COMPRESSED-MEMBER`(골조 엔진이 좌굴·극한 하중을
+1 % 안에서 얻는 데 필요한 수보다 요소가 적은 압축 보)를 더합니다: 코드 141개.
 
 **fix**는 닫힌 목록에서만 나옵니다: 복합 단위 안의 `degC`를 `K`로, 빠진 공백
 (`"2eV"` → `"2 eV"`, `"25℃"` → `"25 degC"`), `^` 없는 거듭제곱(`m2` → `m^2`), 무차원 물리량이나

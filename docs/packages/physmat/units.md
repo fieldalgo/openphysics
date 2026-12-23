@@ -318,7 +318,8 @@ and `W-CELLS-ACROSS` of the 3D flow documents (a passage that the mesh blocks or
 `mechanics.frame_large_displacement3d` raises `E-PATH-STOPPED` too (a stopped load path, the converged part kept
 with the error), and adds `W-LOAD-ABOVE-LIMIT` (a limit point below the full load), `W-PATH-JUMP` (a
 load-controlled step that may have jumped to another branch) and `W-YIELD-EXCEEDED` (an elastic fibre stress past
-the material's yield stress): 127 codes.
+the material's yield stress) and `W-COARSE-COMPRESSED-MEMBER` (a compressed beam in fewer elements than the frame
+engine needs for a buckling or limit load within 1 %): 141 codes.
 
 **Fixes** come only from a closed list: `degC` inside a compound written as `K`, a
 missing space (`"2eV"` → `"2 eV"`, `"25℃"` → `"25 degC"`), a power without `^`
