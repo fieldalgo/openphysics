@@ -183,7 +183,10 @@ import's path, the same as without the `repair`; the `repair`'s other refusals (
 listing gives such a solid, after the keys above, `"hand_over": "tolerance"`, `checks` (a list of the failing
 tests' names as the kernel's check reports them, not the categories of an `invalid` refusal's `checks`) and
 `hand_over_gap_mm` (a number: that largest gap rounded up to the next 1e-6 mm, as `repairable_at_mm`); on every
-other solid the three keys are absent, not `null`. A `repair` whose kernel repair did only the gap step gives its face
+other solid the three keys are absent, not `null`. Judging this repeats the import's repair and checks, so a
+listing judges a solid only while it has at least three times the time it has already taken left before the
+server's limit (version 7 section 10); after that the keys are absent, as on a solid that is not handed over, and the
+listing is otherwise complete. The import itself always judges. A `repair` whose kernel repair did only the gap step gives its face
 history as section 5.1 sets out. Measured on NIST FTC-11 (AP242 edition 2): gaps of 0.0025 to 0.00375 mm,
 `hand_over_gap_mm` 0.001876; a `repair` at 0.01, 0.004 or 0.002 mm is accepted, its 42 faces each its own STEP
 face in order (face 7 still a torus); at 0.0015 mm, below `hand_over_gap_mm`, the reply is the import's own
@@ -423,7 +426,8 @@ result of that document says so.
   the bound A × c; any other solid gives `null`. A test's `label` is the text the check prints after `#<n> `, its
   name and its message, values included. The listing judges this only for a closed solid whose import report says
   `needs_repair`, as the import reads it, and the solid's record must be valid; a solid the import's own repair
-  makes valid gives `null`, since the import does not refuse it. Studio shows the tests in words before the user
+  makes valid gives `null`, since the import does not refuse it. A solid the listing had no time to judge
+  (section 4.4) gives `null` too. Studio shows the tests in words before the user
   imports.
 - **Accepting.** An `import` may carry `"accept": "kernel_check"`, after `surfaces` and before `name`; any other
   value is refused with `CAD_SCHEMA` at `/commands/<i>/accept`. With it, a solid the listing calls acceptable is
