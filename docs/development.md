@@ -597,6 +597,9 @@ does that work itself there: a new one that was alone in this solved its file's 
 command without a run id, `python tools/shards/refresh_from_runs.py`: a test that would do the shared work
 alone joins the list, any other is recorded and gets its time from the next refresh. No time is typed by hand.
 
+A test below the limit can be kept off pull requests too, for instance one of several in a file that add up:
+give its time in `tests` and the reason in `listed_below_the_limit`. Rebuilding the list keeps these entries.
+
 It adds tests of 45 seconds or more (half again the limit, since one run may have used slow runners), and
 tests that share a solve as one group only when it takes 300 seconds or more. Until then a new test runs on
 every pull request, however slow it is.
