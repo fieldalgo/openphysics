@@ -628,7 +628,7 @@ def test_the_order_gates_run_tests_the_default_run_does_not_define():
     (step,) = [s for s in job["steps"] if "python -m pytest" in s.get("run", "")]
     nodes = order_gate_nodes(step)
     assert nodes and len(set(nodes)) == len(nodes), nodes
-    assert '"${NODES[@]}"' in step["run"] and COUNTS_LINE in assertion_lines(step["run"])
+    assert 'for i in "${!NODES[@]}"' in step["run"] and '"${NODES[@]}" <<' in step["run"] and COUNTS_LINE in assertion_lines(step["run"])
     names_line = 'assert names == sorted(node.split("::")[-1] for node in sys.argv[2:]), names'
     assert names_line in assertion_lines(step["run"])
     switches = set()
@@ -648,3 +648,48 @@ def test_the_order_gates_run_tests_the_default_run_does_not_define():
         collected = {line.strip() for line in out.stdout.splitlines() if "::" in line}
         assert out.returncode == 0 and collected, out.stdout + out.stderr
         assert {n for n in nodes if n in collected} == expected, (expected, sorted(collected))
+
+
+def test_the_order_gates_run_at_once_and_any_failure_counts(tmp_path):
+    # The step as written, with a stand-in for pytest: each node in its own process, all results checked.
+    if os.name == "nt":
+        pytest.skip("the step runs in bash on Linux")
+    (step,) = [s for s in load("main-only.yml")["jobs"][ORDER_GATES_JOB]["steps"] if "python -m pytest" in s.get("run", "")]
+    nodes = order_gate_nodes(step)
+    stub = tmp_path / "bin" / "python"
+    stub.parent.mkdir()
+    stub.write_text(f"""#!{sys.executable}
+import os, sys, time
+if sys.argv[1] == "-":
+    exec(sys.stdin.read()) if sys.argv.pop(0) else None
+    sys.exit()
+out = next(a.split("=", 1)[1] for a in sys.argv if a.startswith("--junitxml="))
+name = next(a for a in sys.argv if "::" in a).split("::")[-1]
+open(os.environ["RUNNER_TEMP"] + "/started-" + name, "w").close()
+for _ in range(200):  # each waits until all have started: one after another they would never all be there
+    if len([f for f in os.listdir(os.environ["RUNNER_TEMP"]) if f.startswith("started-")]) == {len(nodes)}:
+        break
+    time.sleep(0.05)
+else:
+    sys.exit("not at once")
+bad = os.environ.get("BAD") == name
+skipped = int(os.environ.get("SKIPPED") == name)
+open(out, "w").write(f'<testsuites><testsuite skipped="{{skipped}}" failures="{{int(bad)}}" errors="0" tests="1"><testcase name="{{name}}"/></testsuite></testsuites>')
+print("ran", name)
+sys.exit(int(bad))
+""", encoding="utf-8")
+    stub.chmod(0o755)
+    names = [node.split("::")[-1] for node in nodes]
+
+    def run(label, **extra):
+        folder = tmp_path / label
+        folder.mkdir()
+        env = dict(os.environ, RUNNER_TEMP=str(folder), PATH=f"{stub.parent}{os.pathsep}{os.environ['PATH']}", **extra)
+        return subprocess.run([BASH, "-e", "-c", step["run"]], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+
+    good = run("good")
+    assert good.returncode == 0, good.stdout + good.stderr
+    assert all(f"ran {name}" in good.stdout for name in names) and f"{len(names)} tests; the listed" in good.stdout
+    for name in names:
+        assert run(f"bad-{name}", BAD=name).returncode != 0
+        assert run(f"skipped-{name}", SKIPPED=name).returncode != 0
