@@ -1,0 +1,457 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Studio's 2D physics page, the electrochemistry adapter (``physics2d_electrochem`` and its page module):
+``electrochemistry.secondary2d`` and ``electrochemistry.tertiary2d``.
+
+Pre-registered (2026-12-23, before implementation, with amendment 1; thresholds never loosened). Cases: the three
+shipped examples (the secondary cell, the binary layer, the porous transient) and one edited document per type.
+
+- A: the adapter runs through the server shell unchanged; the types route names it.
+- N1: the record's ``result_sha256`` is the SHA-256 of every array of ``simcase.run(doc).arrays()``.
+- N2: every row, value and balance number is the summary's own (float equality) at every state; the fields are the
+  arrays in float32, 0 at the masked nodes of φ₁.
+- N3: the page shows them to six digits; the current's sign convention is in the column's title.
+- S9: Run asks first above the adapter's 30 s, and not below; the other adapters never ask.
+- W: the kind's warnings with their paths (a synthetic W-NEGATIVE-CONCENTRATION: no shipped or edited document
+  undershoots; registered, not met for a real one).
+- R: refusals at the check route; E-SOLVE-STOPPED through the route; the triangle and record bounds before any solve.
+- K: every unit the setters accept is the reader's; refusals in named words; a setter writes the row it names.
+- U: the words in English and Korean.
+"""
+from __future__ import annotations
+
+import base64
+import copy
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+
+from simcase import Document, run  # noqa: E402
+from simcase.studio import app, physics2d_electrochem as A, physics2d_runs  # noqa: E402
+
+RUNNER = HERE / "studio_physics2d_electrochem_runner.mjs"
+STATIC = Path(A.__file__).parent / "static"
+
+
+def page(request: dict):
+    out = subprocess.run(["node", str(RUNNER), STATIC.as_uri() + "/"], input=json.dumps(request), capture_output=True,
+                         text=True, timeout=120)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+def example(name) -> dict:
+    return json.loads((ROOT / "examples" / "simcase" / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def entry(doc) -> dict:
+    return next(iter(doc["physics"].values()))
+
+
+def secondary_edited() -> dict:
+    d = example("electrochemistry_secondary_cell")
+    entry(d)["electrodes"]["left"].update(kinetics="linear", exchange_current_density="0.2 mA/cm^2",
+                                          electrode_potential="80 mV")
+    d["mesh"]["element_size"] = "0.08 mm"
+    return d
+
+
+def transient_edited() -> dict:
+    d = example("electrochemistry_porous_transient")
+    entry(d)["prescribed_electrode_potential"]["right"] = "-80 mV"
+    d["study"]["time"]["values"] = [0, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2]
+    return d
+
+
+CASES = {"secondary": lambda: example("electrochemistry_secondary_cell"),
+         "binary": lambda: example("electrochemistry_binary_layer"),
+         "transient": lambda: example("electrochemistry_porous_transient"),
+         "secondary_edited": secondary_edited, "transient_edited": transient_edited}
+_ROUTED, _DIRECT = {}, {}
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app) as cl:
+        yield cl
+
+
+def route(client, doc, timeout=300.0):
+    start = time.monotonic()
+    reply = client.post("/api/physics2d/run", json={"doc": doc})
+    assert reply.status_code == 200, reply.text
+    run_id = reply.json()["run"]
+    while True:
+        status = client.get(f"/api/physics2d/runs/{run_id}").json()
+        if status["status"] != "running":
+            break
+        assert time.monotonic() - start < timeout, "the run did not finish"
+        time.sleep(0.02)
+    record = client.get(f"/api/physics2d/runs/{run_id}/record").json() if status["status"] == "done" else None
+    return status, record, time.monotonic() - start
+
+
+def routed(client, name):
+    if name not in _ROUTED:
+        doc = CASES[name]()
+        _ROUTED[name] = (doc, *route(client, doc))
+    return _ROUTED[name]
+
+
+def direct(name):
+    if name not in _DIRECT:
+        _DIRECT[name] = run(Document.from_dict(CASES[name]()), verbose=False)
+    return _DIRECT[name]
+
+
+def sha(a) -> str:
+    return hashlib.sha256(np.ascontiguousarray(a).tobytes()).hexdigest()
+
+
+def f32(b64):
+    return np.frombuffer(base64.b64decode(b64), dtype="<f4")
+
+
+def _six(v, digits=6) -> str:
+    """ECMAScript String(Number(v.toPrecision(digits))) for the numbers of these records."""
+    x = float(f"{v:.{digits}g}")
+    if x == int(x) and abs(x) < 1e21:
+        return str(int(x))
+    text = repr(x)
+    if "e" in text:
+        mantissa, exponent = text.split("e")
+        exponent = int(exponent)
+        if -7 < exponent < 21:
+            from decimal import Decimal
+            return format(Decimal(text), "f")
+        return f"{mantissa.removesuffix('.0')}e{'+' if exponent > 0 else '-'}{abs(exponent)}"
+    return text
+
+
+def solved_states(s):
+    """The summary's state at each record state: None at a transient run's initial state."""
+    return [None, *s["steps"]] if "steps" in s else [s]
+
+
+# --------------------------------------------------------------------------- A
+
+def test_the_types_route_names_the_electrochemistry_adapter(client):
+    got = client.get("/api/physics2d/types").json()["adapters"]
+    assert {"adapter": "electrochem2d", "title": A.TITLE, "types": list(A.TYPES), "max_triangles": A.MAX_TRIANGLES} in got
+    assert physics2d_runs.ADAPTERS["electrochem2d"] == "simcase.studio.physics2d_electrochem"
+
+
+def test_the_shipped_examples_are_the_example_files():
+    shipped = json.loads((STATIC / "physics2d-electrochem-examples.json").read_text(encoding="utf-8"))
+    assert [x["name"] for x in shipped] == ["electrochemistry_secondary_cell", "electrochemistry_binary_layer",
+                                            "electrochemistry_porous_transient"]
+    for x in shipped:
+        assert x["document"] == example(x["name"])
+
+
+# --------------------------------------------------------------------------- N1, N2
+
+@pytest.mark.parametrize("name", list(CASES))
+def test_n1_the_route_solves_what_simcase_run_solves(client, name):
+    _doc, status, record, _ = routed(client, name)
+    assert status["status"] == "done", status
+    assert record["result_sha256"] == {k: sha(v) for k, v in sorted(direct(name).arrays().items())}
+    assert record["adapter"] == "electrochem2d"
+
+
+@pytest.mark.parametrize("name", list(CASES))
+def test_n2_every_row_value_and_balance_is_the_summarys_at_every_state(client, name):
+    doc, _status, record, _ = routed(client, name)
+    s = direct(name).summary()
+    states = solved_states(s)
+    transient = "steps" in s
+    rows = record["steps"]["boundary_rows"] if transient else [record["boundary"]["rows"]]
+    values = record["steps"]["values"] if transient else [record["values"]]
+    balances = record["steps"]["balance"] if transient else [record["balance"]]
+    assert len(rows) == len(states)
+    species = s.get("species") or []
+    for k, state in enumerate(states):
+        if state is None:
+            assert all(set(r) == {"name", "condition"} for r in rows[k])
+            assert values[k][0] == ["State", "initial state: nothing solved yet", None] and balances[k] is None
+            continue
+        for r in rows[k]:
+            cur = state["inward_current_per_depth"].get(r["name"])
+            assert r["current"] == (None if cur is None else cur["value"])
+            if "inward_current" in s:
+                tot = state["inward_current"].get(r["name"])
+                assert r["total"] == (None if tot is None else tot["value"])
+            eta = (state.get("maximum_overpotential") or {}).get(r["name"])
+            assert r["overpotential"] == (None if eta is None else eta["value"])
+            for sp in species:
+                rate = (state.get("inward_species_rate_per_depth") or {}).get(r["name"], {}).get(sp)
+                assert r[f"rate_{sp}"] == (None if rate is None else rate["value"])
+        assert balances[k] == {"what": "charge", "ratio": state["relative_charge_balance"]["value"], "unit": "A/m",
+                               "sum": float(sum(v["value"] for v in state["inward_current_per_depth"].values()))}
+        got = {label: value for label, value, _u in values[k]}
+        assert got["Newton iterations"] == state["iteration_count"]
+        assert got["Final relative residual"] == state["relative_residual"]["value"]
+        assert got["Relative charge balance"] == state["relative_charge_balance"]["value"]
+        for sp in species:
+            if "minimum_concentration" in state:
+                assert got[f"Minimum concentration of {sp}"] == state["minimum_concentration"][sp]["value"]
+    assert [r["name"] for r in rows[-1]] == A.tagged(Document.from_dict(doc).si["physics"][next(iter(doc["physics"]))])
+    if transient:
+        h = record["history"]
+        assert h["x"]["values"] == [float(t) for t in direct(name).arrays()["time"][1:]]
+        for series in h["series"]:
+            assert series["values"] == [st["inward_current_per_depth"][series["name"]]["value"] for st in s["steps"]]
+
+
+@pytest.mark.parametrize("name", ["secondary", "binary", "transient"])
+def test_n2_the_fields_are_the_arrays_in_float32_masked_outside_the_porous_electrode(client, name):
+    _doc, _status, record, _ = routed(client, name)
+    a = direct(name).arrays()
+    transient = "time" in a
+    fields = {f["name"]: f for f in record["fields"]}
+    species = direct(name).summary().get("species") or []
+    assert list(fields) == ["electric_potential", *(["electrode_potential"] if "electrode_potential" in a else []),
+                            *[f"concentration_{sp}" for sp in species]]
+    if "electrode_potential" in a:
+        phi1 = np.asarray(a["electrode_potential"])
+        no_solid = ~np.isfinite(phi1).all(axis=0)
+        mask = np.frombuffer(base64.b64decode(record["masks"]["no_solid"]["nodes"]), dtype=np.uint8).astype(bool)
+        assert np.array_equal(mask, no_solid) and no_solid.sum() == 72 and fields["electrode_potential"]["mask"] == "no_solid"
+    for key, f in fields.items():
+        data = (np.asarray(a["concentration"])[..., species.index(key.split("_", 1)[1]), :] if key.startswith("concentration_")
+                else np.array(a[key], dtype=np.float64))
+        data = np.array(data, dtype=np.float64)
+        if key == "electrode_potential":
+            data[..., no_solid] = 0.0
+        stack = [f32(b) for b in record["steps"]["fields"][key]] if transient else [f32(f["values"])]
+        want = data if transient else data[None]
+        for k, got in enumerate(stack):
+            assert np.array_equal(got, want[k].astype(np.float32)), (key, k)
+
+
+# --------------------------------------------------------------------------- N3
+
+@pytest.mark.parametrize("name", ["secondary", "binary", "transient"])
+def test_n3_the_page_shows_the_records_numbers_and_the_sign_convention(client, name):
+    _doc, _status, record, _ = routed(client, name)
+    assert page({"action": "check", "record": record}) == {"ok": True}
+    count = len(record.get("time", {}).get("values", [None]))
+    for k in range(count):
+        got = page({"action": "tables", "record": record, **({"instant": k} if "time" in record else {})})
+        head = got["boundary"]["head"]
+        assert "inward current per depth (+ into the electrolyte) (A/m)" in head
+        rows = record["steps"]["boundary_rows"][k] if "time" in record else record["boundary"]["rows"]
+        for r, shown in zip(rows, got["boundary"]["rows"]):
+            cells = dict(zip(head[1:], shown[1:]))
+            want = r.get("current")
+            assert cells["inward current per depth (+ into the electrolyte) (A/m)"] == ("—" if want is None else _six(want))
+        b = record["steps"]["balance"][k] if "time" in record else record["balance"]
+        assert got["balance"] == ("" if b is None else
+                                  f"inward currents sum to {_six(b['sum'], 3)} A/m; relative charge balance {_six(b['ratio'], 3)}")
+
+
+def test_n3_the_probe_reads_no_solid_phase_outside_the_porous_electrode(client):
+    _doc, _status, record, _ = routed(client, "transient")
+    a = direct("transient").arrays()
+    x, t, reg = a["node_coordinates"], a["triangles"], a["triangle_regions"]
+    names = direct("transient").summary()["region_names"]
+    sep = int(np.flatnonzero(reg == names.index("separator"))[0])
+    ele = int(np.flatnonzero(np.array([(reg[i] == names.index("electrode")) for i in range(len(t))]))[len(t) // 4])
+    texts = page({"action": "probe", "record": record, "instant": 4, "field": "electrode_potential",
+                  "points": [x[t[sep]].mean(axis=0).tolist(), x[t[ele]].mean(axis=0).tolist()]})
+    assert texts[0].startswith("φ₁: no value (outside the porous electrodes: no solid phase)")
+    assert re.match(r"φ₁ = -?[\d.e+-]+ V at", texts[1]), texts[1]
+
+
+# --------------------------------------------------------------------------- S9
+
+@pytest.mark.parametrize("estimate, confirm, want", [(45.0, False, {"asked": True, "ran": 0, "records": 0}),
+                                                     (45.0, True, {"asked": True, "ran": 1, "records": 1}),
+                                                     (12.0, False, {"asked": False, "ran": 1, "records": 1})])
+def test_s9_a_run_estimated_over_30_s_asks_first(estimate, confirm, want):
+    doc = example("electrochemistry_porous_transient")
+    assert page({"action": "confirm", "doc": doc, "estimate": estimate, "confirm": confirm}) == want
+
+
+def test_s9_the_other_adapters_never_ask():
+    doc = example("semiconductor_mos_capacitor")
+    assert page({"action": "confirm", "doc": doc, "estimate": 500.0})["asked"] is False
+
+
+def test_s9_the_estimate_comes_from_the_check(client):
+    doc = example("electrochemistry_porous_transient")
+    doc["study"]["time"]["values"] = [k * 0.01 for k in range(401)]
+    doc["mesh"]["element_size"] = "0.01 mm"
+    got = client.post("/api/physics2d/check", json={"doc": doc}).json()
+    assert got["ok"] and got["estimated_seconds"] > 30 and got["estimated_triangles"] == 8000
+
+
+# --------------------------------------------------------------------------- W
+
+def test_w_a_real_warning_with_its_path():
+    d = example("electrochemistry_binary_layer")
+    d["mesh"]["element_size"] = "0.25 mm"
+    rec = A.record(run(Document.from_dict(d), verbose=False))
+    codes = {w["code"]: w["path"] for w in rec["warnings"]}
+    assert codes["W-GEOMETRY-SCALE"] == "geometry.components.layer"
+    assert codes["I-DEFAULT-BOUNDARY"].startswith("physics.layer.electrodes.")
+    assert page({"action": "paths", "doc": d, "paths": ["geometry.components.layer"]}) == ["mesh"]
+
+
+class _Patched:
+    def __init__(self, result, extra):
+        self.result, self.extra = result, extra
+
+    def __getattr__(self, name):
+        return getattr(self.result, name)
+
+    def summary(self):
+        s = self.result.summary()
+        s["diagnostics"] = list(s["diagnostics"]) + self.extra
+        return s
+
+
+def test_w_a_negative_concentration_marks_its_species_row():
+    extra = [{"code": "W-NEGATIVE-CONCENTRATION", "severity": "warning", "path": "physics.layer.species.M",
+              "message": "a synthetic undershoot", "fix": None, "suggestions": [], "acknowledged": None}]
+    rec = A.record(_Patched(direct("binary"), extra))
+    assert {"code": "W-NEGATIVE-CONCENTRATION", "path": "physics.layer.species.M", "message": "a synthetic undershoot"} \
+        in rec["warnings"]
+    assert page({"action": "paths", "doc": example("electrochemistry_binary_layer"),
+                 "paths": ["physics.layer.species.M"]}) == ["species.M"]
+
+
+# --------------------------------------------------------------------------- R
+
+def test_r_a_solve_that_does_not_converge_is_refused_through_the_route(client):
+    doc = example("electrochemistry_secondary_cell")
+    entry(doc)["electrodes"]["left"].update(electrode_potential="10 V", exchange_current_density="1e6 A/m^2")
+    status, record, _ = route(client, doc)
+    assert status["status"] == "failed" and record is None
+    assert status["error"]["code"] == "E-SOLVE-STOPPED" and status["error"]["path"] == "physics.cell"
+    assert "Newton did not reach 1e-10 in 50 iterations" in status["error"]["detail"]
+
+
+@pytest.mark.parametrize("edit, code", [
+    (lambda d: entry(d).pop("temperature"), "E-KEY-MISSING"),
+    (lambda d: entry(d)["prescribed_electric_potential"].update(nowhere="0 V"), "E-SELECTION-UNKNOWN"),
+])
+def test_r_the_kinds_refusals_at_the_check_route(client, edit, code):
+    doc = example("electrochemistry_secondary_cell")
+    edit(doc)
+    got = client.post("/api/physics2d/check", json={"doc": doc}).json()
+    if got["ok"]:              # a selection the reader cannot see before meshing is refused by the run
+        status, _record, _ = route(client, doc)
+        got = status["error"]
+    assert got["code"] == code, got
+
+
+def test_l_the_triangle_bound_refuses_after_meshing_and_before_solving(client):
+    doc = example("electrochemistry_secondary_cell")
+    doc["mesh"]["element_size"] = "0.006 mm"
+    status, record, _ = route(client, doc, timeout=120)
+    assert status["status"] == "failed" and record is None
+    assert status["error"]["code"] == "E-MESH-COUNT" and status["error"]["path"] == "mesh.element_size"
+    assert "Studio's 2D page solves at most 100000" in status["error"]["detail"]
+
+
+def test_l_the_record_bound_and_its_estimate(client, monkeypatch):
+    for name in ("secondary", "transient"):
+        _doc, _status, record, _ = routed(client, name)
+        size = len(physics2d_runs.text_of(record))
+        m = direct(name).mesh
+        e = direct(name).doc.si["physics"][next(iter(direct(name).doc.si["physics"]))]
+        states = len(record.get("time", {}).get("values", [None]))
+        estimate = A.record_bytes(len(m.nodes), len(m.triangles), A.field_count(e), states, len(A.tagged(e)))
+        assert size <= estimate <= 1.6 * size, (name, size, estimate)
+    doc = Document.from_dict(example("electrochemistry_porous_transient"))
+    doc.validate()
+    meshed = A.mesh(doc)
+    assert A.bound(doc, meshed) is None
+    monkeypatch.setattr(physics2d_runs, "RECORD_BYTES", 1000)
+    refusal = A.bound(doc, meshed)
+    assert refusal["code"] == "E-MESH-COUNT" and refusal["path"] == "study.time"
+    assert refusal["detail"].endswith("(fewer study times or a coarser mesh); the document still runs in full from "
+                                      "Python and the command line")
+
+
+# --------------------------------------------------------------------------- K, U
+
+def test_k_every_unit_the_setters_accept_is_the_readers():
+    units = page({"action": "units"})
+    base = example("electrochemistry_porous_transient")
+    probes = [("porous_electrode.electrode", "Exchange current density", "current_density"),
+              ("collector.right", "Value", "potential"), ("bulk.left", "c(M)", "concentration"),
+              ("species.M", "Diffusion coefficient", "diffusivity"),
+              ("porous_electrode.electrode", "Specific interfacial area", "area")]
+    for row, label, kind in probes:
+        for unit in units[kind]:
+            value = {"potential": "-50", "concentration": "100" if unit == "mol/m^3" else "0.1"}.get(kind, "1e-9" if kind == "diffusivity" else "10")
+            doc = page({"action": "edit", "doc": base, "ops": [["setRow", row, {label: f"{value} {unit}"}]]})
+            assert "doc" in doc, (row, unit, doc)
+            A.read(doc["doc"])
+    for unit in units["length"]:
+        size = {"mm": "0.05", "um": "50", "m": "5e-5"}[unit]
+        A.read(page({"action": "edit", "doc": base, "ops": [["setRow", "mesh", {"Element size": f"{size} {unit}"}]]})["doc"])
+
+
+@pytest.mark.parametrize("row, values, words", [
+    ("electrode.left", {"Exchange current density": "1 A/m2"}, "A/m2 is not a unit of the exchange current density"),
+    ("electrode.left", {"Kinetics": "tafel"}, "Kinetics is Butler–Volmer or Linear."),
+    ("electrode.left", {"Anodic transfer coefficient": "1.5"}, "is from 0 to 1"),
+    ("temperature", {"Temperature": "-3 K"}, "must be above 0"),
+    ("nowhere", {}, "No row nowhere."),
+])
+def test_k_the_setters_refuse_in_named_words(row, values, words):
+    got = page({"action": "edit", "doc": example("electrochemistry_secondary_cell"), "ops": [["setRow", row, values]]})
+    assert "error" in got and words in got["error"], got
+
+
+def test_k_a_setter_writes_the_row_it_names_as_typed():
+    doc = page({"action": "edit", "doc": example("electrochemistry_porous_transient"),
+                "ops": [["setRow", "porous_electrode.electrode", {"Exchange current density": "0.2 mA/cm^2",
+                                                                   "Porosity": "0.5"}],
+                        ["setStudyTimes", "2 s", 8]]})["doc"]
+    p = entry(doc)["porous_electrodes"]["electrode"]
+    assert p["reaction"]["exchange_current_density"] == "0.2 mA/cm^2" and p["porosity"] == 0.5
+    assert entry(doc)["prescribed_electrode_potential"] == entry(example("electrochemistry_porous_transient"))["prescribed_electrode_potential"]
+    assert doc["study"]["time"]["values"] == [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
+    A.read(doc)
+
+
+def test_k_the_tree_rows_and_paths():
+    doc = example("electrochemistry_porous_transient")
+    assert [k for k, *_ in page({"action": "rows", "doc": doc})] == [
+        "type", "temperature", "collector.right", "bulk.left", "porous_electrode.electrode", "porous_medium.separator",
+        "species.M", "species.A", "initial", "times", "mesh"]
+    paths = ["physics.cell.prescribed_electrode_potential.right", "physics.cell.porous_electrodes.electrode.reaction",
+             "physics.cell.species.A.charge_number", "study.time", "mesh.element_size", "physics.cell.temperature"]
+    assert page({"action": "paths", "doc": doc, "paths": paths}) == [
+        "collector.right", "porous_electrode.electrode", "species.A", "times", "mesh", "temperature"]
+
+
+def test_a_session_keeps_the_transient_record(client):
+    doc, _status, record, _ = routed(client, "transient")
+    text = page({"action": "session", "doc": doc, "runs": [record]})["text"]
+    back = page({"action": "read", "text": text})
+    assert back["document"] == doc and back["runs"] == [record]
+
+
+def test_u_the_words_in_english_and_korean():
+    for strings in page({"action": "strings"}):
+        assert sorted(strings["ko"]) == sorted(strings["en"])
+        for k, v in strings["ko"].items():
+            if re.search(r"[A-Za-z]{2,}", re.sub(r"\{\w+\}", "", strings["en"][k])):
+                assert any("\uac00" <= c <= "\ud7a3" for c in v), (k, v)
