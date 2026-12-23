@@ -328,6 +328,10 @@ across a 2 K mushy range stopped with "residual above 1e-8".
   balance moves (5.3e-14 to 6.9e-17).
 
 **Newton failures on nearly uniform strips (registered, not met).**
+
+These runs used the earlier cap of 50 Newton iterations. They have not been repeated with the present cap; the 2 K strip
+in 200 steps converges with it.
+
 - The case is a 0.1 × 0.01 m strip with k = 200, cs 2e6, cl 4e6 and L = 3e8, heated by a constant flux. The
   temperature spread across the strip is about 0.25 K, so nearly every node crosses the melting range in the same
   step. The smallest failing case is n = 50 cells and 50 steps with a 0.01 K mushy range.

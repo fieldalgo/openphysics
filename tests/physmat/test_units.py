@@ -944,16 +944,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # until then.
     # W-FSI-INTERFACE-POWER and I-FSI-THIN-SOLID of fsi.transient2d and fsi.steady2d (the two sides' interface powers
     # part; a solid one triangle thick): 102, 32 and 19 until then.
+    # W-CONTACT-SPHERE-SIZE of mechanics.explicit_dynamics3d (a rigid sphere smaller than twice its faces' median
+    # edge): 100 and 30 until then.
     assert len(codes) == 123
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 49
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 22
-    # W-CONTACT-SPHERE-SIZE of mechanics.explicit_dynamics3d (a rigid sphere smaller than twice its faces' median
-    # edge): 100 and 30 until then.
-    assert len(codes) == 101
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 51
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 31
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
