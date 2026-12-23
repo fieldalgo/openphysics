@@ -24,7 +24,7 @@ from galerkin.richards import (ExponentialGardner, VanGenuchtenMualem, solve_ric
 
 | 클래스 | 법칙(`h < 0`; `h >= 0`이면 포화) |
 |---|---|
-| `VanGenuchtenMualem(residual_water_content, saturated_water_content, van_genuchten_alpha, van_genuchten_exponent, saturated_hydraulic_conductivity, pore_connectivity=0.5)` | `Se = [1 + (alpha |h|)^n]^(-m)`, `m = 1 - 1/n`; `theta = theta_r + (theta_s - theta_r) Se`; `K = Ks Se^l [1 - (1 - Se^(1/m))^m]^2` (van Genuchten 1980, Mualem 1976) |
+| `VanGenuchtenMualem(residual_water_content, saturated_water_content, van_genuchten_alpha, van_genuchten_exponent, saturated_hydraulic_conductivity, pore_connectivity=0.5)` | `Se = [1 + (alpha |h|)^n]^(-m)`, `m = 1 - 1/n`; `theta = theta_r + (theta_s - theta_r) Se`; `K = Ks Se^l [1 - (1 - Se^(1/m))^m]^2` (van Genuchten 1980, Mualem 1976). `1 - Se^(1/m)`은 `a^n/(1 + a^n)`, `a = alpha |h|`로 계산합니다(정확; 수정 3) |
 | `ExponentialGardner(residual_water_content, saturated_water_content, gardner_alpha, saturated_hydraulic_conductivity)` | `K = Ks e^(alpha h)`, `theta = theta_r + (theta_s - theta_r) e^(alpha h)`: theta가 K에 선형인, Srivastava와 Yeh(1991), Tracy(2006)의 꼴 |
 
 모든 인수는 키워드 전용입니다. `0 <= theta_r < theta_s <= 1`, `alpha > 0`, `Ks > 0`(m/s), `n > 1`, 유한한 `l`이
@@ -40,12 +40,12 @@ from galerkin.richards import (ExponentialGardner, VanGenuchtenMualem, solve_ric
 | `time` | `solve_richards` 전용: s 단위로 증가하는 시각(두 개 이상). 각 구간이 후진 오일러 한 단계입니다. |
 | `initial_pressure_head` | m 단위의 스칼라, 절점의 `(N,)`, 또는 콜백 `(points)`. `solve_steady_richards`에서는 초기 추정값입니다(기본값: 지정 수두의 평균, 없으면 0). |
 | `prescribed_pressure_head` | `{mesh.boundary_edges의 태그: m 또는 콜백 (points[, t])}`. 각 단계 끝에 태그의 절점에 고정됩니다. |
-| `inward_volumetric_flux` | `{태그: m/s, 콜백 (points, outward_normals[, t]), 또는 integral(points, outward_normals, t0, t1)을 가진 객체}`, 몸체로 들어가는 쪽이 양수. 각 단계는 유속의 **단계 평균**을 씁니다. 객체에 `integral`이 있으면 정확하게, 없으면 `t`의 콜백을 시간 3점 Gauss–Legendre로(단계 안에서 5차 이하 다항식에 정확) 계산하며, 상수와 `t`가 없는 콜백은 그대로 씁니다. `h`가 어떻게 되든 그대로 적용되므로 담수(ponding)는 모형화하지 않습니다(아래의 침투 경고). `max_flux_tag_head`가 그런 태그마다 가장 큰 수두를 알려 줍니다. |
+| `inward_volumetric_flux` | `{태그: m/s, 콜백 (points, outward_normals[, t]), 또는 integral(points, outward_normals, t0, t1)을 가진 객체}`, 몸체로 들어가는 쪽이 양수. 밖으로 나가는 유속이 그 변의 절점을 `EVAPORATION_HEAD_LIMIT` = −150 m 아래로 끌어내리면 `RichardsConvergenceError`를 냅니다(토양이 그만큼 공급할 수 없음; 수정 3). 각 단계는 유속의 **단계 평균**을 씁니다. 객체에 `integral`이 있으면 정확하게, 없으면 `t`의 콜백을 시간 3점 Gauss–Legendre로(단계 안에서 5차 이하 다항식에 정확) 계산하며, 상수와 `t`가 없는 콜백은 그대로 씁니다. `h`가 어떻게 되든 그대로 적용되므로 담수(ponding)는 모형화하지 않습니다(아래의 침투 경고). `max_flux_tag_head`가 그런 태그마다 가장 큰 수두를 알려 줍니다. |
 | `free_drainage` | `grad h . n = 0`인 태그. 밖으로 나가는 유속은 `K(h) g_hat . n`이며 절점 `K`로 적분합니다. 중력을 거스르는 변이 있는 태그는 거부합니다. |
 | `seepage_face` | 침출하는 동안 절점이 `h = 0`에 고정되고, 아니면 흐름이 없는 태그(아래 규칙). 지정 수두 태그에도 속한 절점은 지정 수두를 따릅니다. |
 | `specific_storage` | 1/m 단위의 `S_s`(`>= 0`), 스칼라 또는 영역 표. `None`은 0입니다. |
 | `mass` | `"lumped"`(행 합, 기본값) 또는 `"consistent"`(단조가 아님; `porous_flow`와의 포화 일치용). |
-| `nonlinear_solver` | `"picard"`(수정 Picard, 기본값) 또는 `"newton"`(같은 잔차의 정확한 야코비안, 역추적 포함). 정상 해석기는 늘 Newton을 씁니다. |
+| `nonlinear_solver` | `"newton"`(같은 잔차의 정확한 야코비안, 역추적 포함; 수정 3부터 기본값) 또는 `"picard"`(수정 Picard). `dK/dh`가 유한하지 않은 곳에서는 0으로 둡니다. 정상 해석기는 늘 Newton을 씁니다. |
 | `head_tolerance`, `residual_tolerance` | 정지 규칙(아래). `None`은 1e-8 m이고 잔차 허용오차의 기본값은 1e-10입니다. |
 | `iteration_limit`, `step_halvings`, `seepage_passes` | 기본값 100, 8, 20. 수렴하지 않거나 침출면이 자리 잡지 않는 단계는 반 단계 둘로 다시 풀며, 재귀적으로 최대 `step_halvings`번까지 합니다. 그래도 안 되면 시각과 마지막 잔차를 밝히고 해석을 거부합니다. |
 | `continuation_steps` | 정상 해석 전용, 기본값 4: 유속과 `(h_data - h_guess)`를 같은 비율로 나눠 앞 단계의 해에서 Newton으로 풉니다. |
@@ -72,7 +72,8 @@ from galerkin.richards import (ExponentialGardner, VanGenuchtenMualem, solve_ric
 | `seepage_active`, `seepage_nodes` | `{태그: (n,)}` 절점에서의 `{태그: (S+1, n)}` 불리언 |
 | `max_flux_tag_head` | `{태그: (S+1,)}` m |
 | `infiltration_head` | `{태그: (S+1,)}` m: 그 단계에 위를 향하고(`n · (−g_hat) > 0`) 침투(> 0)를 받는 태그 변의 가장 큰 수두. 인덱스 0과 그런 변이 없는 단계는 NaN |
-| `front_resolution` | 요소 절점 `theta`의 범위를 그 토양의 `theta_s − theta_r`로 나눈 값의 요소와 단계에 걸친 최댓값 |
+| `front_resolution` | 요소 절점 `theta`의 범위를 그 토양의 `theta_s − theta_r`로 나눈 값의 요소와 단계에 걸친 최댓값(보고) |
+| `front_conductivity_ratio` | 요소의 세 절점에 걸친 `max K / min K`의 요소와 단계에 걸친 최댓값(전선 경고의 척도) |
 | `warnings` | 평문 문장의 튜플(아래) |
 
 `SteadyRichardsResult`는 시간 축 없이 같은 필드를 갖고, `balance_residual`(태그 유량의 합을 절댓값의 합으로 나눈
@@ -83,8 +84,8 @@ from galerkin.richards import (ExponentialGardner, VanGenuchtenMualem, solve_ric
 않다고(담수는 모형화하지 않음) 말합니다. 들어가지 못했을 물은 추정하지 않습니다. 그러려면 수두 조건으로 한 번 더
 풀어야 합니다. 검토의 예에서 2 Ks의 비는 윗면 수두 0.91 m로 0.2496 m를 넣었고, 윗면 `h = 0`은 0.139 m를 받습니다.
 아래에서 넣거나 우물 벽으로 넣는 유입은 물리적으로 `h > 0`일 수 있으므로 경고하지 않습니다. *해상되지 않은 전선*:
-`front_resolution`이 0.5를 넘습니다. 검토는 `h0 = −100` m에서 nz = 10일 때 침투량이 +29 %(모래), +26 %(롬) 어긋나고
-nz = 100에서 +3 %임을 측정했습니다.
+`front_conductivity_ratio`가 `FRONT_CONDUCTIVITY_RATIO_LIMIT` = 10^2.5를 넘습니다(수정 3). 이 한계값은 시험 표에
+맞춰 보정한 것이며 유도한 것이 아니고, 다른 토양에서는 빗나갑니다(아래 WF3). 오차의 한계가 아니라 힌트입니다.
 
 **침출면과 웅덩이.** 침출 태그와 지정 수두 태그가 함께 쓰는 절점에서는 다공성 유동의 나눔 규칙이 절점의 반력을
 모두 수두 태그에 주므로, 태그별 나눔은 메시에 따라 달라지고 합만 정확합니다. 검토의 댐(`alpha` 5 1/m)에서 침출면
@@ -104,7 +105,9 @@ nz = 100에서 +3 %임을 측정했습니다.
 수렴하지 않은 풀이는 `ValueError`의 하위 클래스인 `galerkin.richards.RichardsConvergenceError`를 냅니다. 그래서
 위의 거부를 잡는 코드는 이것도 잡습니다. `step_halvings`번 나눈 뒤에도 실패한 과도 단계(`solve_richards: the step
 to t = … s failed after … halvings: …`, 시각과 마지막 이유), 그리고 수렴한 해가 없는 정상 이어 풀기 단계
-(`solve_steady_richards: no converged solution at continuation step … of …: …`)입니다. 그 밖의 거부는 모두 그냥
+(`solve_steady_richards: no converged solution at continuation step … of …: …`), 그리고 밖으로 나가는 유속이 그 변을
+−150 m 아래로 끌어내리는 경우(`… the soil cannot supply that evaporation …`; 오류의 `evaporation_tag`가 태그를 밝히며,
+이 경우에는 단계를 나누지 않음)입니다. 그 밖의 거부는 모두 그냥
 `ValueError`입니다. Picard에서는 과도 해석의 메시지에 `nonlinear_solver="newton"`이면 수렴할 수
 있다는 말을 덧붙이며, 해석기를 자동으로 바꾸지는 않습니다.
 
@@ -117,6 +120,7 @@ to t = … s failed after … halvings: …`, 시각과 마지막 이유), 그�
   값을 곱해 더한 것입니다. 일관 질량은 날카로운 건조 전선에서 진동합니다(아래 결함 주입 I4).
 - **전도도.** `K_e`는 요소의 세 절점 `K`를 요소의 토양으로 계산한 평균입니다. 산술 평균은 성긴 격자에서 건조
   전선을 너무 빨리 밀어냅니다(Szymkiewicz 2009).
+- **Newton**(기본값). 같은 잔차의 정확한 야코비안과 역추적 선 탐색. `dK/dh`가 유한하지 않은 곳에서는 0입니다.
 - **수정 Picard.** 반복값에서 `K`를 고정하고, 저장 항을 `C = dW/dh`로 선형화하며, 혼합형 잔차 전체를 씁니다.
   자유 배수 항은 두 해석기 모두 도함수를 포함합니다.
 - **정지 규칙**(수정 2). 둘 다 성립해야 합니다. 가장 큰 수두 갱신량이 `head_tolerance` 이하이고, 자유 행의
@@ -229,6 +233,31 @@ WF의 조용함 조항은 **등록했으나 충족하지 못했습니다**: `fro
 0.546입니다. 둘째 단계부터는 척도가 0.5 아래입니다(0.481, 열 단계 뒤 0.262). 이 해석들은 TR3과 TR3s를 충족합니다.
 다음 조치: 등록하지 않았습니다. 한계값 0.5를 유지합니다(수정 2, 14.9).
 
+### 수정 3(두 번째 독립 검토 뒤)
+
+검토는 정지 상태, 자체 유한 체적 해석기와 비교한 층, 수지, 그리고 simcase kind와 엔진의 일치를 확인했습니다. 결함은
+네 가지를 찾았습니다. 시험 사례는 수정 전에 실행했고, 보류(held out)로 표시한 사례는 수정 뒤에 실행했습니다.
+
+| 기준 | 검사 | 한계 | 측정값 | 판정 |
+|---|---|---|---|---|
+| 15.1 | 검토의 침투: 2 m 기둥, 윗면 `h = 0`, 자유 배수, 12 h, Carsel–Parrish 롬(−10, −3, −1 m에서), 실트(−1 m에서), 점토(−3 m에서), 셀/단계 20/20, 40/20, 40/200, 기본 해석기 | 완료; M1 ≤ 1e-9; NumPy 메시지 없음 | 15개 중 14개 완료, 각각 M1 ≤ 1e-9; 40/200의 점토는 t = 12521 s에서 거부(잔차 4.2e-9 대 7.7e-16) | **등록했으나 충족하지 못함**(40/200의 점토) |
+| 15.2 WF2 | 시험 표에서 전선 경고(−5 m에서 실트, 10–640 셀; −1 m에서 롬, 5–320 셀; 480단계) | 참조해와 5 %보다 더 어긋나는 해석에서 정확히 나옴 | 5 %를 넘는 7개 해석 모두에서 나옴(비 ≥ 448), 5 % 이하 7개 모두에서 조용함(비 ≤ 255) | 충족(보정) |
+| 15.2 WF3 | 보류: −10 m에서 롬, −1 m에서 실트, −3 m에서 점토, 5–160 셀 | 5 %를 넘을 때 정확히 나옴 | 15.1의 첫 규칙에서 18개 중 9개 틀림: −1 m에서 실트는 +57, +29, +14, +7 %에서 놓침(그 비는 약 99를 넘을 수 없음); 5 % 이내인 80과 160 셀의 롬과 10–40 셀의 점토에서 나옴. 정확한 K에서는 끝난 14개 중 7개 틀림(같은 실트와 롬 해석, 그리고 10 셀의 점토); 20–160 셀의 점토는 거부 | **등록했으나 충족하지 못함** |
+| WF(nz = 100에서 조용함) | 새 척도 아래 수정 2의 WF 사례 | 조용함 | 나옴: 비 4.3e4(nz = 10에서 3.9e6) | **등록했으나 충족하지 못함** |
+| 15.3 EV | −1 m에서 0.5 m 실트 기둥, 윗면으로 하루 5 mm씩 5일 동안 내보냄; 하루 0.1 mm씩 1일 | 5일째 전에 태그를 밝히며 거부; 작은 쪽은 실행됨 | `top`을 밝히며 거부; 작은 쪽은 −150 m 위에서 실행됨 | 충족 |
+| 15.5 | 기본값으로 Newton; 검토 사례의 Picard | Picard는 계속 쓸 수 있고 그 거부는 Newton을 밝힘 | 15개 중 12개에서 Picard 거부(전체 단계에서 100번 반복 안에 수렴하지 않음) | 충족 |
+
+**바닥값, 그다음 정확한 K(사후).** 등록한 수정은 `Se`의 반올림 한 번에 대한 K의 반올림을 정지 바닥값에 더했습니다.
+그러자 모든 검토 사례가 완료되었지만 점토의 M1이 1e-9에 대해 3.2e-6이었으므로 이를 바꿨습니다. 원인은 계산에
+있었습니다. 포화 가까이에서 `1 − Se^(1/m)`이 상쇄되어, `n < 2`이면 계산한 K가 `Ks`에 머물다가 약 `eps^m`(점토에서
+5 %)만큼 뛰었습니다. 이제 `a^n/(1 + a^n)`으로 정확하게 계산하며, 수정 2의 바닥값은 바뀌지 않았습니다. 정확한 K에서는
+`n = 1.09`인 점토가 일부 해상도에서 거부됩니다. `h = 0`과 −1e-10 m 사이에서 K가 약 13 % 떨어지기 때문입니다. 모든
+거부는 드러나게 일어납니다. 480단계에서 점토는 5, 10, 320, 640 셀에서 완료되고 20에서 160 셀까지는 거부됩니다. 수정 2의
+전선 척도(`front_resolution` 0.5 초과)는 보고만 하고 더 이상 경고하지 않습니다. 기본 파일의 해석에서 새 척도는 최대
+22.6(VG2D)이고, 수정 2가 충족하지 못함으로 기록한 Tracy 해석은 이제 조용합니다. WF의 −100 m에서 시작한 모래에서는 K가 여러 자릿수에 걸치므로 nz = 100에서도 비가
+높게 남습니다. WF3과 WF의 다음 조치는 더 나은 지표이며, 먼저 시험해 본 뒤 수정 4로 등록하되 아직 정하지 않았습니다.
+점토의 다음 조치는 공기 유입형 법칙(Vogel 외 2001)이며, 따로 등록합니다.
+
 ### 결함 주입
 
 각 결함을 엔진의 작업용 사본에 넣고 그것을 겨냥한 기준을 실행했습니다. 이 결과는 수정 2 뒤 엔진의 것이며 첫 실행의
@@ -261,17 +290,20 @@ WF의 조용함 조항은 **등록했으나 충족하지 못했습니다**: `fro
 ## 한계
 
 - 2D 평면, 등방 스칼라 `K`, 이력 현상과 공기 유입 없음. `n < 2`이면 `h → 0−`에서 `dK/dh`가 유계가 아니므로
-  (Ippisch 외 2006) Newton에는 Picard 기본값이 필요할 수 있습니다.
+  (Ippisch 외 2006). `n = 1.09`인 점토에서는 일부 해상도에서 Newton이 거부됩니다(수정 3: 등록했으나 충족하지
+  못함). 제안된 해결책은 공기 유입형 법칙이며 제공하지 않습니다.
 - 탄성 저장은 `h > 0`인 곳에서만.
 - 요소 `K`의 산술 평균: 성긴 격자에서 건조 전선이 빨리 갑니다.
 - 단조성은 시험한 범위의 둔각 없는 메시에서 성립합니다. `alpha h_e`가 크면 중력 항이 이를 깰 수 있으며, 시험하지
   않았습니다.
 - 담수는 모형화하지 않습니다. 유속 태그는 주어진 유속을 강제하며, 위를 향한 침투 변의 수두가 `10 × head_tolerance`를
   넘으면 침투 경고가 그렇게 말합니다.
-- 너무 적은 요소로 해상한 전선은 경고합니다(`front_resolution` 0.5 초과).
+- 너무 적은 요소로 해상한 전선은 경고합니다(`front_conductivity_ratio` 10^2.5 초과). 해석 전체의 `K` 범위가 작은
+  곳(−1 m에서 실트)에서는 큰 오차를 놓치고, 해상된 해석에서도 나옵니다(WF3).
+- 밖으로 나가는 유속이 그 변을 −150 m 아래로 끌어내리면 거부합니다. 전환하는 대기 경계는 없습니다.
 - 침출 태그와 지정 수두 태그가 함께 쓰는 절점에서는 두 유량의 합만 정확합니다.
 - 침출 규칙은 절점 단위이고 유출점은 메시에 따라 달라집니다(SP2s).
-- 후진 오일러만, 시간 1차(SYt, TR4). 건조 토양으로 강한 유입이 있으면 수정 Picard가 수렴하지 못할 수 있으며
-  (VG2D), 그때는 단계를 나눕니다.
+- 후진 오일러만, 시간 1차(SYt, TR4). 건조 토양으로 강한 유입이 있으면 수정 Picard가 수렴하지 못할 수 있고
+  (VG2D), 롬, 실트, 점토로의 보통 침투에서도 그렇습니다(수정 3). 그때는 단계를 나눕니다.
 - Celia 비교는 코드 대 코드입니다(C2). 그 기록은 보통 보고만 하는 different-discretization 표시를 달지만, C2는
   실행 전에 기준을 등록했으므로 관문으로 둡니다.
