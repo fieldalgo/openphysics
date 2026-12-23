@@ -1,0 +1,95 @@
+# 구조물의 상태 공간 모델
+
+[English](../../../../../packages/galerkin/structural_state_space3d.md) | **한국어**
+
+`galerkin.structural_state_space3d.reduce_structure_3d`는 3D 고체의 작은 진동을 방정식 수십 개로 줄입니다. 들어가는 힘과 나오는 움직임에는 이름이 있습니다. `join_state_space`는 여러 부품의
+모델을 이어 붙입니다. 부품 하나가 바뀌면 그 부품만 다시 줄이면 됩니다.
+
+```python
+import numpy as np
+
+from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
+from galerkin.structural_state_space3d import RigidInterface, join_state_space, reduce_structure_3d
+
+
+def bar(start, length):                                           # quadratic elements: linear ones are far too stiff in bending
+    box = box_mesh(length, 0.03, 0.02, 6, 2, 1)
+    return QuadraticMesh3D(Mesh3D(box.nodes + [start, 0, 0], box.tets, tagged_faces=box.tagged_faces))
+
+
+steel = dict(youngs_modulus=200e9, poisson_ratio=0.3, mass_density=7850.0, stiffness_proportional_damping_coefficient=1e-6)
+root, tip = bar(0.0, 0.2), bar(0.2, 0.1)
+clamp = {(int(n), a): 0.0 for n in root.boundary["x0"] for a in range(3)}
+seam = (0.2, 0.015, 0.01)                                         # both parts name the same reference point
+
+first = reduce_structure_3d(root, interfaces={"seam": RigidInterface("x1", position=seam)}, mode_count=8,
+                            prescribed_displacement=clamp, **steel)
+second = reduce_structure_3d(tip, interfaces={"seam": RigidInterface("x0", position=seam), "end": RigidInterface("x1")},
+                             mode_count=8, **steel)
+arm = join_state_space({"root": first, "tip": second}, interfaces=[("root.seam", "tip.seam")])
+print(arm.natural_frequency[:3], arm.frequency_limit)             # Hz
+
+time = np.linspace(0.0, 0.05, 1001)
+force = {name: 0.0 for name in arm.input_names}
+force["tip.end.force_z"] = np.sin(2 * np.pi * 150.0 * time)       # N
+history = arm.simulate(time=time, inputs=force)
+deflection = history.output[:, arm.output_names.index("tip.end.displacement_z")]
+print(abs(deflection).max(), arm.rebuild(history.state[-1], body="tip").shape)
+```
+
+## 모델
+
+    q'' + damping_rate q' + (2 pi natural_frequency)^2 q = input_matrix u,    y = output_matrix q
+
+- **`RigidInterface`**는 한 태그의 면을 기준점(기본값은 면의 중심)과 함께 움직이는 강체로 만듭니다. 입력 `name.force_x` ... `name.moment_z`(N, N m) 6개와 출력
+  `name.displacement_x` ... `name.rotation_z`(m, rad) 6개가 생깁니다. **강체로 만든 면은 물체를 더 뻣뻣하게 합니다.** 단단한 플랜지나 볼트로 조인 블록이 있는 곳에 쓰십시오.
+- 다른 **입력**은 면의 `TractionInput`(Pa)과 `BodyForceInput`(N/m³)이며 방향을 정합니다. 다른 **출력**은 정한 방향의 `PointDisplacementOutput`(m)입니다.
+- **지지**는 값이 0인 `prescribed_displacement`입니다. 경계면이 있는 부품은 지지가 없어도 됩니다. 강체 운동이 맨 앞에 오며 진동수는 정확히 0입니다.
+- **감쇠**는 [조화 해석](structural_harmonic3d.md)과 같은 `mass_proportional_damping_coefficient`와 `stiffness_proportional_damping_coefficient`, 또는 모든 모드에 같은
+  `modal_damping_ratio`입니다.
+- **결합**하려면 두 기준점이 같아야 합니다. 모든 부품의 두 비례 계수가 같으면 감쇠가 그대로 남고, 아니면 `join_state_space`에 `modal_damping_ratio`를 주십시오.
+
+`simulate`는 정지 상태에서 시작하며, 주어진 시각 사이에서 선형으로 변하는 입력, 또는 `hold=True`이면 일정한 입력에 대해 정확합니다. `frequency_response`는 시간 인자 exp(−iωt)를
+씁니다. `rebuild(state)`는 모든 절점의 변위를 줍니다.
+
+## 범위와 정확도
+
+모델은 경계면 운동과 하중의 정적 형상, 그 형상의 첫 관성 보정, 경계면을 고정한 가장 낮은 모드 `mode_count`개로 이루어집니다. 정적 응답은 전체 메시와 같습니다.
+
+- `frequency_limit`은 빠진 모드 가운데 가장 낮은 진동수의 3분의 1입니다. 이를 넘는 요청과 더 빠르게 변하는 입력에는 `StateSpaceRangeWarning` 경고를 냅니다.
+- `estimated_relative_error`는 진동수 5개에서 전체 문제의 해와 비교한 값입니다. **그 진동수에서 잰 값이지 상한이 아닙니다.** 결합한 모델에는 없습니다.
+- 메시 자체의 오차는 들어 있지 않습니다.
+
+## 검증
+
+판정 기준은 첫 실행 전에 등록했습니다. "전체"는 같은 강체 면을 가진 전체 이산 문제로, 시험이 직접 조립합니다. 봉은 0.4 × 0.03 × 0.02 m의 2차 메시이고, 한쪽을 고정하거나 자유롭게
+두며, 모드 5, 10, 20개를 남깁니다. 시험은 `tests/galerkin/test_state_space_structure3d.py`입니다.
+
+| 경우 | 기준값 | 측정 | 판정 기준 |
+|---|---|---|---|
+| 한계까지의 고유진동수 | 전체 | 1.8e-7 | 5e-3, 반올림을 넘어 낮아지지 않을 것 |
+| 정적 응답, 조건수 4e7 | 전체 | 2.2e-10 | 1e-9 |
+| 끝에 0.1 kg과 1 kg 질량이 있는 외팔보, 20 / 40칸 | 보 이론 | 0.48 / 0.24 % | 0.5 %, 감소 |
+| 주파수 응답, 진동수 50개, 감쇠 2 % | 전체 | 4.5e-5 | 출력마다 가장 큰 응답의 1e-2 |
+| 같은 응답, 한쪽을 고정하고 당기는 봉 | 닫힌 형태 | 3.0e-5 | 1e-2 |
+| 같은 응답, 끝에 질량이 있는 보 | 보 이론 | 9 % | 1e-2: 충족하지 못함, 아래 참고 |
+| 다른 진동수 50개에서 본 오차 추정 | 전체 | 추정 이하 | 추정의 3배 |
+| 결합한 두 부품: 진동수 / 응답 | 강체 단면이 있는 한 메시의 전체 문제 | 1.6e-6 / 1.9e-7 | 5e-3 / 1e-2 |
+| 임의의 상자 20개: 저장된 에너지와 해 준 일 | 자기 자신 | 넘지 않음 | 1e-12 |
+| m와 mm, 이름 순서 바꿈 | 자기 자신 | 1.7e-11, 1.8e-11 | 1e-9 |
+
+첫 실행에서는 전체 문제와 비교한 주파수 응답이 최대 17 %까지 벗어나 기준을 넘었습니다. 정적 형상에 관성 보정이 없었기 때문입니다. 보정을 넣었고, 표는 두 번째 실행의 값입니다.
+
+**등록했으나 충족하지 못함:** 끝에 질량이 있는 보의 응답은 보 이론과 가장 큰 값의 1 % 이내로 같아야 했다. 첫 공진에서 40칸이면 9 %, 20칸이면 19 % 다르다. 보 이론은 전단과 고정된 단면을
+빼므로 첫 진동수가 0.24 % 다르고, 감쇠가 2 %인 공진은 그 차이를 여러 배로 키운다.
+
+코어 하나에서 잰 시간(기준 없음): 변위 성분 7,749개면 만드는 데 7 s, 28,431개면 28 s이고, 그 뒤 2,000단계에 0.03 s입니다.
+
+## 한계
+
+- 등방성 선형 탄성과 작은 운동만 다룹니다. 접촉, 초기 응력, 회전, 변하는 경계면은 없고 응력은 출력할 수 없습니다.
+- 경계면은 강체이며 절점을 공유할 수 없습니다. [Craig–Bampton 부분 구조](substructuring3d.md)는 경계면의 모든 절점을 탄성으로 남기지만 진동수만 줍니다.
+- 재료와 형상은 모델 안에 고정됩니다.
+
+[열 문제의 상태 공간 모델](state_space3d.md) · [구조 모드](structural_modes3d.md) · [조화 응답](structural_harmonic3d.md)

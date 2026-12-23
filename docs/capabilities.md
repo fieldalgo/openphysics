@@ -90,6 +90,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Response spectrum analysis | 3D | modal | linear | `response_spectrum3d` | `mechanics.response_spectrum3d` | no | [page](packages/simcase/mechanics_response_spectrum3d.md#validation) |
 | Assembly modes from reduced parts (Craig–Bampton) | 3D | modal | linear | `substructuring3d` | Python only | no | [page](packages/galerkin/substructuring3d.md#validation) |
 | Random base vibration | 3D | frequency | linear | `random_vibration3d` | `mechanics.random_vibration3d` | no | [page](packages/simcase/mechanics_random_vibration3d.md#validation) |
+| State-space model of a vibrating part, and joining of parts | 3D | transient, frequency | linear | `structural_state_space3d` | Python only | no | [page](packages/galerkin/structural_state_space3d.md#validation) |
 | Linear buckling | 3D | modal | linear | `buckling3d` | `mechanics.buckling3d` | no | [page](packages/simcase/mechanics_buckling3d.md#validation) |
 | Plasticity | 3D | steady (load steps) | nonlinear | `plasticity3d` | `mechanics.plasticity3d` | yes | [page](packages/simcase/mechanics_plasticity3d.md#validation) |
 | Cyclic plasticity of metals (Chaboche) | 3D | steady (load steps) | nonlinear | `chaboche_plasticity3d` | Python only | no | [page](packages/galerkin/chaboche_plasticity3d.md#validation) |
