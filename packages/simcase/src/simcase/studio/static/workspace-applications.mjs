@@ -225,14 +225,8 @@ export const CHOOSER_NOTES=Object.freeze([
  'Heated silicon waveguide: a multiphysics model of steady heat and optical modes on one mesh. Add or remove physics and couplings, check them before running, and run every physics in solve order. File › Save keeps the model with its runs, their names and pins, and the without-heater results.',
  'Transient magnetics: 2D planar or axisymmetric eddy currents in time, rotating machines turning in time or swept by rotor angle; shapes are edited in the document, the page edits values.',
  'Plates and shells: static rectangular plates and cylinder, sphere or plane shells, isotropic or ply stacks, with their edges and loads.',
-<<<<<<< ours
- '2D physics: steady Stokes or Navier–Stokes flow, planar or axisymmetric, with arrows, streamlines, per-boundary flow rates and forces, the mass balance and the convergence history; Cancel ends a run.',
+ '2D physics: steady Stokes or Navier–Stokes flow, planar or axisymmetric, with arrows, streamlines, per-boundary flow rates and forces; minimum-compliance topology optimization; the effective stiffness or conductivity of a periodic cell. Cancel ends a run.',
  'Particles and rays: charged particles, spheres carried by a flow and light rays through a 3D component, drawn up to each output time with the arrivals per boundary; up to 2,000 paths are drawn and all are counted. Documents are opened and run, not edited.'
-||||||| base
- '2D physics: steady Stokes or Navier–Stokes flow, planar or axisymmetric, with arrows, streamlines, per-boundary flow rates and forces, the mass balance and the convergence history; Cancel ends a run.'
-=======
- '2D physics: steady Stokes or Navier–Stokes flow, planar or axisymmetric, with arrows, streamlines, per-boundary flow rates and forces; minimum-compliance topology optimization; the effective stiffness or conductivity of a periodic cell. Cancel ends a run.'
->>>>>>> theirs
 ]);
 export const CHOOSER_CHOICE='Choosing a model sets which physics it solves. Dimensions you entered and runs you completed are kept, and Undo takes the choice back between the optical, steady heat and Joule heating models. The heated silicon waveguide has its own Undo for its edits: to leave it, choose another model here.';
 // The restore box waits until the stored records have been read: the latest record and the
