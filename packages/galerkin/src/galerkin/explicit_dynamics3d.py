@@ -37,9 +37,9 @@ from . import _pair_contact
 from ._explicit_plasticity import J2Plasticity, LinearHardening, TabularHardening, VoceHardening
 from .mesh3d import Mesh3D
 
-__all__ = ["ContactResolutionWarning", "ContactStepWarning", "ExplicitDynamics3DResult", "ExplicitDynamicsError",
-           "J2Plasticity", "LinearHardening", "RigidPlane3D", "RigidSphere3D", "SurfacePair3D", "TabularHardening",
-           "VoceHardening", "contact_step_cap", "solve_explicit_dynamics_3d"]
+__all__ = ["ContactStepWarning", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
+           "LinearHardening", "RigidPlane3D", "RigidSphere3D", "SurfacePair3D", "TabularHardening", "VoceHardening",
+           "contact_step_cap", "solve_explicit_dynamics_3d"]
 
 #: largest supported Poisson ratio (linear tetrahedra lock volumetrically as nu -> 0.5)
 MAX_POISSON_RATIO = 0.45
@@ -275,11 +275,6 @@ class SurfacePair3D:
         object.__setattr__(self, "friction_coefficient", _friction(self.friction_coefficient))
 
 
-class ContactResolutionWarning(UserWarning):
-    """A contact surface that the node-to-surface check cannot resolve: a rigid sphere whose radius is below twice
-    the largest edge of its contact faces can enter the body between the nodes with no force."""
-
-
 class ContactStepWarning(UserWarning):
     """A contact setting that the step does not resolve: a penalty factor far above its default (the contact step cap
     then shrinks the step by sqrt(kappa)), or a rigid surface that moves farther in one step than the shortest edge
@@ -301,6 +296,7 @@ class _Contact:
         nodes, surface_of, shortest = [], [], []
         self.surfaces = []
         self.jump_warned = False
+        self.face_checks = []
         for tag, value in contact.items():
             if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
                 raise ValueError(f"contact requires a nonempty exterior face tag, got {tag!r}")
@@ -316,11 +312,9 @@ class _Contact:
                 if not isinstance(surface, (RigidPlane3D, RigidSphere3D)):
                     raise TypeError(f"contact[{tag!r}] must hold RigidPlane3D or RigidSphere3D surfaces")
                 if isinstance(surface, RigidSphere3D) and surface.radius < 2*edge:
-                    warnings.warn(f"the RigidSphere3D of radius {surface.radius:.3g} m on contact[{tag!r}] is below "
-                                  f"twice the largest edge of those faces ({edge:.3g} m): the contact check is at "
-                                  "the nodes, so the sphere can enter the body between them with no force; refine "
-                                  f"the faces to edges of at most {surface.radius/2:.3g} m",
-                                  ContactResolutionWarning, stacklevel=4)
+                    # a sphere smaller than twice the largest edge can enter between the nodes: its faces are
+                    # checked too (the closest point of each triangle to the centre)
+                    self.face_checks.append((len(self.surfaces), faces))
                 nodes.append(on)
                 surface_of.append(np.full(len(on), len(self.surfaces)))
                 self.surfaces.append(surface)
@@ -341,6 +335,7 @@ class _Contact:
         self.k = kappa*body.mass[self.node]*omega0_sq
         self.extra = kappa*omega0_sq*self.multiplicity
         self.reference = body.nodes[self.node]
+        self.reference_nodes = body.nodes
         self.mu = np.array([s.friction_coefficient for s in self.surfaces])[self.surface]
         self.sphere = np.array([isinstance(s, RigidSphere3D) for s in self.surfaces])[self.surface]
         self.origin = np.array([s.center if isinstance(s, RigidSphere3D) else s.point
@@ -352,6 +347,74 @@ class _Contact:
         self.histories = [_displacement_history(s.displacement, f"contact surface {i} displacement")
                           for i, s in enumerate(self.surfaces)]
         self.n = body.n
+        # the face checks: per small sphere, its triangles, their edges and the spring of a face point,
+        # kappa omega_0^2 times the mean lumped mass of the triangle's nodes
+        self.faces = []
+        for index, faces in self.face_checks:
+            tri = np.asarray(faces, dtype=np.int64)
+            edges = np.sort(np.stack([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]], axis=1), axis=2).reshape(-1, 2)
+            _, edge_id = np.unique(edges, axis=0, return_inverse=True)
+            self.faces.append(dict(surface=index, tri=tri, edge_id=edge_id.reshape(-1, 3),
+                                   k=kappa*omega0_sq*body.mass[tri].mean(axis=1)))
+        self.mass = body.mass
+
+    def surface_shift(self, t):
+        """The translations of the surfaces at t, (S, 3)."""
+        return np.array([h(t) for h in self.histories])
+
+    def face_step(self, u, shift):
+        """Face points of the small spheres at the displacement u (N, 3) and surface translations shift (S, 3).
+
+        A triangle contributes a point where its closest point to the centre is inside the sphere, lies in its
+        interior or on an edge (a vertex is the node check's), and none of its vertices is inside (so the node
+        check does not hold it already); points on a shared edge count once (the lowest triangle). Frictionless.
+        Returns the nodal force (3 N,), the energy, the force on the body per surface (S, 3), the Gershgorin
+        omega^2 of the points and the smallest gap (inf if none)."""
+        from ._pair_contact import closest_points
+        nodal = np.zeros((self.n, 3))
+        per_surface = np.zeros((len(self.surfaces), 3))
+        energy, omega_sq, least = 0.0, 0.0, np.inf
+        x = self.reference_nodes + u
+        rows = np.zeros(self.n)
+        for item in self.faces:
+            sphere = self.surfaces[item["surface"]]
+            centre = sphere.center + shift[item["surface"]]
+            tri = item["tri"]
+            a, b, c = x[tri[:, 0]], x[tri[:, 1]], x[tri[:, 2]]
+            w, feature = closest_points(np.broadcast_to(centre, a.shape), a, b, c)
+            xc = w[:, :1]*a + w[:, 1:2]*b + w[:, 2:]*c
+            r = xc - centre
+            dist = np.linalg.norm(r, axis=1)
+            depth = sphere.radius - dist
+            vertex_in = np.any(np.linalg.norm(x[tri] - centre, axis=2) < sphere.radius, axis=1)
+            active = (depth > 0) & ((feature == 0) | (feature >= 4)) & ~vertex_in & (dist > 0)
+            if not active.any():
+                continue
+            # a point on an edge shared by two triangles counts once: the lowest triangle of that edge
+            on_edge = active & (feature >= 4)
+            if on_edge.any():
+                eid = item["edge_id"][np.arange(len(tri)), np.clip(feature - 4, 0, 2)]
+                ids = np.flatnonzero(on_edge)
+                order = np.lexsort((ids, eid[ids]))
+                first = np.concatenate([[True], eid[ids][order][1:] != eid[ids][order][:-1]])
+                drop = np.ones(len(ids), bool)
+                drop[order[first]] = False
+                active[ids[drop]] = False
+            ids = np.flatnonzero(active)
+            n = r[ids]/dist[ids, None]
+            k = item["k"][ids]
+            force = (k*depth[ids])[:, None]*n                       # on the body, away from the centre
+            np.add.at(nodal, tri[ids].ravel(), (w[ids][:, :, None]*force[:, None, :]).reshape(-1, 3))
+            per_surface[item["surface"]] += force.sum(axis=0)
+            energy += float(np.sum(0.5*k*depth[ids]**2))
+            least = min(least, float(-depth[ids].max()))
+            # Gershgorin of the rank-one springs k (phi phi^T) against the lumped masses
+            root = np.sqrt(self.mass[tri[ids]])
+            scaled = w[ids]/root
+            np.add.at(rows, tri[ids].ravel(), (k[:, None]*scaled*scaled.sum(axis=1)[:, None]).ravel())
+        if rows.any():
+            omega_sq = float(rows.max())
+        return nodal.ravel(), energy, per_surface, omega_sq, least
 
     def shift(self, t):
         """The surface translations at t, per pair (P, 3)."""
@@ -1073,6 +1136,11 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             raise ValueError(f"the initial state penetrates a rigid surface at contact node(s) {shown}, deepest by "
                              f"{-float(np.min(gap0)):.3g} m (rounding level {rounding:.3g} m): start with every "
                              "contact node on or outside its surfaces")
+        if touch.faces:
+            _, _, face_force0, face_omega_sq, face_gap = touch.face_step(u.reshape(-1, 3), touch.surface_shift(t))
+            if face_gap < -rounding:
+                raise ValueError(f"the initial state has a face {-face_gap:.3g} m inside a rigid sphere: start with "
+                                 "every contact face on or outside its surfaces")
         stick = np.zeros((len(touch.node), 3))
         pair_force = np.zeros((len(touch.node), 3))
         omega_c, contact_cap = contact_step_cap((2.0/body_estimate)**2, touch.multiplicity,
@@ -1083,29 +1151,32 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         min_gap = float(np.min(gap0))
     pair_state = None
     pair_omega_sq = 0.0
+    faces_on = touch is not None and bool(touch.faces)
+    if not faces_on:
+        face_force0, face_omega_sq = None, 0.0
     if declared:
         pairs = _pair_contact.PairContact(mesh, body.mass, declared, float(contact_penalty_factor), omega0_sq)
         u3 = u.reshape(-1, 3)
+        # the initial state is a first detection: searched to the largest edge, a node inside the other body within
+        # FIRST_DEPTH of its face's shortest edge forms a pair; deeper ones would be ignored, so they are refused
         try:
-            # a deep search for the check, then the state of the run from a normal one
-            deep = pairs.step(u3, u3, pairs.initial_state(pairs.initial_reach))[0]
-            pair_state, _, _, _, pair_gap, pair_omega_sq = pairs.step(u3, u3, pairs.initial_state())
+            pair_state, _, _, _, pair_gap, pair_omega_sq = pairs.step(u3, u3, pairs.initial_state(pairs.initial_reach))
         except _pair_contact.PairTooDeep as exc:
-            pair_state, pair_gap = None, -exc.depth
-        x0 = mesh.nodes + u3
-        rounding = 64*np.finfo(float).eps*max(float(np.max(np.abs(x0))), float(np.ptp(x0, axis=0).max()))
-        if pair_state is not None:
-            bad = np.flatnonzero((deep["status"] != _pair_contact.NONE) & (deep["gap"] < -rounding))
-            if bad.size:
-                pair_state = deep
-        if pair_state is None or bad.size:
-            shown = "" if pair_state is None else ", ".join(str(int(k)) for k in np.unique(pairs.node[bad])[:10])
-            if pair_state is not None:
-                pair_gap = float(np.min(pair_state["gap"][bad]))
-            raise ValueError(f"the initial state penetrates a paired surface{' at node(s) ' + shown if shown else ''}"
-                             f", deepest by {-float(pair_gap):.3g} m (rounding level {rounding:.3g} m): start with "
-                             "the paired bodies apart or touching")
+            raise ValueError(f"the initial state has node {exc.node} {exc.depth:.3g} m inside a paired surface: start "
+                             "with the paired bodies apart, touching or overlapping by less than "
+                             f"{_pair_contact.FIRST_DEPTH:g} of the shortest face edge") from None
+        # a rejection deeper than the face's reference length (its element's height on a thin body) lies beyond the
+        # body, on its other side, and is no penetration
+        bad = np.flatnonzero((pair_state["status"] == _pair_contact.REJECTED)
+                             & (-pair_state["gap"] < pair_state["reference"]))
+        if bad.size:
+            shown = ", ".join(str(int(k)) for k in np.unique(pairs.node[bad])[:10])
+            raise ValueError(f"the initial state penetrates a paired surface at node(s) {shown}, deepest by "
+                             f"{-float(np.min(pair_state['gap'][bad])):.3g} m, beyond {_pair_contact.FIRST_DEPTH:g} of "
+                             "the face's reference length (its shortest edge, or the element's height): start with "
+                             "the paired bodies apart, touching or overlapping by less")
     contact_on = touch is not None or pairs is not None
+    pair_omega_sq = pair_omega_sq + face_omega_sq
     pair_cap = [np.inf]
 
     def pair_allowed(omega_sq):
@@ -1134,7 +1205,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     acc = dict(ext=0.0, damp=0.0, imp=np.zeros(3), fric=0.0, surf=0.0, plastic=0.0)
     # the contact state at the current step: nodal contact force, pair forces, stick forces, energy, smallest gap
     cs = dict(f_c=np.zeros(3*n), pair=None, stick=None, energy=0.0, gap=np.nan, pstate=pair_state,
-              pomega=float(np.sqrt(pair_omega_sq)))
+              pomega=float(np.sqrt(pair_omega_sq)), fsurf=face_force0)
     if touch is not None:
         cs.update(pair=pair_force, stick=stick, gap=min_gap)
     if pairs is not None:
@@ -1182,7 +1253,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         record["ep"].append(ep)
         record["p"].append(pressure)
         record["climit"].append(fixed_step is None and min(contact_cap, pair_cap[0]) < safety_factor*estimate)
-        if pairs is None:
+        if pairs is None and not faces_on:
             record["cprod"].append(omega_c*last_dt[0])
         else:
             rigid_sq = 0.0 if touch is None else omega_c**2
@@ -1338,21 +1409,32 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                 f_c_new = touch.nodal(pair_new)
             else:
                 f_c_new = np.zeros(3*n)
+            omega_sq_new = 0.0
+            if faces_on:
+                f_f, e_f, fsurf_new, omega_f, g_f = touch.face_step(u_new.reshape(-1, 3), touch.surface_shift(t_new))
+                f_c_new = f_c_new + f_f
+                contact_energy_new += e_f
+                gap_new = _least_gap(gap_new, g_f)
+                omega_sq_new += omega_f
             if pairs is not None:
                 try:
-                    pstate_new, f_p, e_p, d_pair, g_p, omega_sq_new = pairs.step(u.reshape(-1, 3), u_new.reshape(-1, 3),
-                                                                              cs["pstate"])
+                    pstate_new, f_p, e_p, d_pair, g_p, omega_p = pairs.step(u.reshape(-1, 3), u_new.reshape(-1, 3),
+                                                                            cs["pstate"])
                 except _pair_contact.PairTooDeep as exc:
                     raise ExplicitDynamicsError(
                         f"contact node {exc.node} went {exc.depth:.3g} m into a paired surface in the step from "
-                        f"t = {t:.9g} s, beyond {_pair_contact.STOP_DEPTH:g} of the shortest edge of its face "
-                        f"({exc.edge:.3g} m): the bodies passed through each other; use a smaller time_step or a "
-                        "larger contact_penalty_factor", result=failed(t, u, v, energy, estimate)) from None
+                        f"t = {t:.9g} s, beyond {_pair_contact.STOP_DEPTH:g} of its face's reference length "
+                        f"({exc.edge:.3g} m: the shortest edge, or the element's height on a thin body): the bodies "
+                        "passed through each other; use a smaller time_step or a larger contact_penalty_factor",
+                        result=failed(t, u, v, energy, estimate)) from None
                 f_c_new = f_c_new + f_p
                 friction += d_pair
                 contact_energy_new += e_p
                 gap_new = _least_gap(gap_new, g_p)
-                # the pairs of this step may allow a smaller step than the one taken: cut it and redo from the check
+                omega_sq_new += omega_p
+            if pairs is not None or faces_on:
+                # the pairs and face points of this step may allow a smaller step than the one taken: cut it and
+                # redo from the check
                 allowed = pair_allowed(omega_sq_new)
                 if check_step and dt > allowed*(1 + 1e-12):
                     if fixed_step is not None:
@@ -1401,6 +1483,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         if touch is not None:
             # the work of the moving surfaces on the body: the pair forces along the surface translations
             acc["surf"] += 0.5*float(np.sum((cs["pair"] + pair_new)*(shift1 - shift0)))
+            if faces_on:
+                # the face points' forces on the body along their spheres' translations
+                acc["surf"] += 0.5*float(np.sum((cs["fsurf"] + fsurf_new)*(touch.surface_shift(t_new)
+                                                                          - touch.surface_shift(t))))
         if _hook is not None:
             _hook(t_new, u_new, v_new)
         # outputs strictly inside this step: cubic Hermite interpolation of the two states
@@ -1447,7 +1533,11 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         if touch is not None:
             cs.update(pair=pair_new, stick=stick_new)
         if pairs is not None:
-            cs.update(pstate=pstate_new, pomega=float(np.sqrt(omega_sq_new)))
+            cs.update(pstate=pstate_new)
+        if faces_on:
+            cs.update(fsurf=fsurf_new)
+        if pairs is not None or faces_on:
+            cs.update(pomega=float(np.sqrt(omega_sq_new)))
         steps[0] += 1
         last_dt[0] = dt
         max_used = max(max_used, dt)

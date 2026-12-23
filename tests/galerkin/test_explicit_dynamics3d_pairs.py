@@ -82,6 +82,11 @@ def test_bad_friction_and_initial_penetration_are_refused():
         ed.SurfacePair3D(friction_coefficient=-0.1)
     with pytest.raises(TypeError):
         ed.SurfacePair3D(friction_coefficient="0.3")
+    # an overlap within 0.25 of the shortest face edge (2.5 mm here) is a first detection and forms pairs; a deeper
+    # one would be ignored, so it is refused
     mesh, off = two_bars(cells=2, gap=-1e-4)
+    r = _run(mesh, {("a_x1", "b_x0"): ed.SurfacePair3D()}, 0.0, off, 1e-7, outputs=2)
+    assert r.minimum_gap[0] < -9e-5 and np.max(r.contact_energy) > 0
+    mesh, off = two_bars(cells=2, gap=-1e-3)
     with pytest.raises(ValueError, match="penetrates a paired surface"):
         _run(mesh, {("a_x1", "b_x0"): ed.SurfacePair3D()}, 1.0, off, 1e-7, outputs=2)
