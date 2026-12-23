@@ -308,6 +308,19 @@ def test_e1_half_the_period_of_a_table_is_refused():
     assert got[:2] == ("E-DOMAIN", f"{F}.core_loss.period") and "does not repeat after 0.0005 s" in got[2]
 
 
+def test_em5_a_run_of_one_period_says_that_a_table_s_period_was_not_checked():
+    doc = resistive(periodic_table(TRIANGLE, 40))                              # the table goes on for three periods
+    doc["study"]["time"]["values"] = doc["study"]["time"]["values"][:21]       # the run stops after half of one
+    doc["physics"]["field"]["core_loss"]["period"] = "0.5 ms"
+    (message,) = warnings_of(solve(doc))
+    assert "neither settling nor the period of conductors.a.current, conductors.b.current was checked" in message
+    sine = in_time(with_core({"core": STEINMETZ}), 1000, steps=40, periods=1)  # a sine's cycles are counted instead
+    for c in sine["physics"]["field"]["conductors"].values():
+        c["current"]["phase"] = "0 deg"                                        # from rest
+    (message,) = warnings_of(solve(resistive(sine)))
+    assert "settling was not checked: " in message and "neither" not in message
+
+
 def test_e2_a_periodic_drive_on_a_field_that_has_not_settled():
     doc = coil_document()
     drive = {"waveform": "sine", "amplitude": "0.1 V", "frequency": "1 kHz", "phase": "0 deg"}

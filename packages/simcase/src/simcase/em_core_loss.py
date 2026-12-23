@@ -324,7 +324,12 @@ def transient(doc, p, path, mesh, solved, axisymmetric, depth) -> CoreLoss:
     if gap > GAP_WARNING:
         found.append(f"the flux density at the two ends of the core-loss window differs by {gap:.3g} of its range")
     if change is None:
-        found.append(f"settling was not checked: {reason}")
+        tables = [drive for drive, spec in _drives(p) if isinstance(spec, dict) and spec["waveform"] == "table"]
+        what = "settling was not checked"
+        if tables and len(t) == n + 1:
+            what = (f"neither settling nor the period of {', '.join(tables)} was checked (a wrong period gives a wrong loss; "
+                    "two periods or more in the run check it)")
+        found.append(f"{what}: {reason}")
     elif change > SETTLED:
         found.append(f"the core loss changed by {change:.3g} from the period before")
     if moved is not None and moved > SETTLED_FIELD:
