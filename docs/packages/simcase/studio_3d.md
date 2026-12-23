@@ -1114,6 +1114,26 @@ shown values against `simcase run` of the same files, and Cancel during a solve 
 `tools/studio_browser/model3d_moisture_edit_browser.mjs` (uptake, drying and swelling models made from the blank model and
 run, Undo and Redo of 20 edits, recovery; 5 checks, about 2 minutes).
 
+### Materials from a periodic cell
+
+**Materials** has a section **From a periodic cell**. Choose `summary.json` and `fields.npz` of the results folder of a
+[3D homogenization document](homogenization.md#use-the-result-as-a-material): the entry is the one `simcase material` prints,
+and a cell it refuses is refused here in the same words, with "the result" in place of the folder's name. If the conductivity
+is left out, the reason is shown.
+
+- The material stays in the tab, up to eight of them, also when another document is opened. It is not saved in a project or
+  session; **Download as JSON** gives the entry as a file.
+- **Add to this document** adds it under the name you type, as one edit that Undo takes back. A name in use is refused and
+  the document stays as it is. No region uses the material until you name it in the feature.
+- `POST /api/model3d/material/files` takes a line `{"summary_bytes": n}`, the summary and the archive, at most 128 MB
+  together; `POST /api/model3d/material/add` takes `{doc, name, material}` and answers `{doc}`. The archive is not trusted:
+  its directory is bounded before it is opened, only the tensors are unpacked, and nothing is written to disk.
+
+Checks: `tests/simcase/test_studio_homogenized_material.py` (the entry and the document against the command line, letter for
+letter; the refusals; foreign and oversized archives), `studio_model3d_material.cjs` and
+`tools/studio_browser/homogenized_material_browser.mjs` (a local browser check: the reactions of a part with the added
+material are the command line's bit for bit, in Chromium at two sizes, English and Korean).
+
 ## Cylinders and spheres
 
 A `3d` component whose cylinders or spheres are in one of meshloom's builder shapes (C4 a via
