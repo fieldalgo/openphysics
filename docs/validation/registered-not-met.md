@@ -599,6 +599,38 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "its order miss is a property of the discretised winding shells (0.005 m thick, coarse against `h_f = 0.005 s`), not of the eddy currents"
   - **Next action:** not documented
   - **Impact:** 3D eddy currents and impedance: not established: "Last orders: **0.48, 1.13**"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Plate, v = 0.01, 0.03 w: drag; Criterion: finest ≤ 3e-2, order ≥ 0.8; Measured: 3.4e-4, 4.2e-4; orders erratic (the error changes sign); Verdict: finest met; **order not met**
+  - **Cause:** "orders erratic (the error changes sign)"
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "Plate, v = 0.01, 0.03 w: drag"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Plate, v = 0.01, 0.03 w: lift (0.8–2.3 % of the drag); Criterion: finest ≤ 3e-2; Measured: −71 %, −29 % (0.54, 0.66 % of the drag); Verdict: **not met**
+  - **Cause:** "is a second-order quantity (0.8–2.3 % of the drag)"
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "lift (0.8–2.3 % of the drag)"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Plate, v/w = 1.4–2.6 (Pe ≤ 0.96): lift/drag; the drag maximum; Criterion: ≤ 3e-2; ≤ 5e-2; Measured: −17 … −61 %; 1.59 w against 1.95 w; Verdict: **not met**
+  - **Cause:** "truncation and the mesh at Pe near 1 contribute; they were not separated."
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "Plate, v/w = 1.4–2.6"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Strip, steady (v = w): drag, lift, loss; B_z on a line; Criterion: finest ≤ 1e-2, order ≥ 0.8; Measured: +0.48, −0.85, +0.48 %; 2.2e-2; orders 0.10–0.27; Verdict: values met; **line and orders not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "Strip, steady (v = w)"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Strip, AC (d/δ = 1): lift, loss; drag (3 % of the lift); Criterion: finest ≤ 1e-2, order ≥ 0.8; Measured: −0.66, +0.78 %; +10.3 %; Verdict: lift, loss met; **drag and orders not met**
+  - **Cause:** "The same holds for the strip's AC drag."
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "Strip, AC (d/δ = 1)"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Sphere, a/δ = 0.5: loss; Criterion: finest ≤ 3e-2, order ≥ 0.8; Measured: +0.41, +0.27, +0.23 %; orders 2.11, 0.78; Verdict: finest met; **second order not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "Sphere, a/δ = 0.5"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Sphere, a/δ = 2 (Pe 0.66–0.95): loss; Criterion: finest ≤ 3e-2; Measured: +7.0, +6.0, +5.3 %; Verdict: **not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "Sphere, a/δ = 2"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: TEAM 9b: \|V(v)\|/\|V(0)\| and the phase change; Criterion: ≤ 5e-2, ≤ 3°; Measured: μr = 1: 0.90 … 0.21 against 1.10 … 10.45; μr = 50 (5, 10, 20 m/s): 0.66, 0.44, 0.20 against 1.37, 1.86, 3.38; Verdict: **not met**
+  - **Cause:** "so Fig. 2's direction was read the wrong way round"
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "TEAM 9b"
 
 ### [eddy_current_axisymmetric.md](../packages/galerkin/eddy_current_axisymmetric.md)
 
