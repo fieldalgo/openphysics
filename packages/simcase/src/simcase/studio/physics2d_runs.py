@@ -88,6 +88,8 @@ UNKNOWN = "No such run (finished runs are kept a short while; run again)."
 CANCELLED = "The run was cancelled; nothing was solved to the end and no result was kept."
 #: a done run whose arrays the server no longer has (or never had: an adapter without digests)
 NO_ARRAYS = "This run's full-precision arrays are not kept on the server; run again to export."
+#: a done run of a type whose adapter has no export table yet
+NO_TABLE = "The field export does not cover {kind} yet; export it from Python: simcase.run(document).arrays()"
 
 
 class Refused(Exception):
@@ -389,6 +391,8 @@ class Physics2DRuns:
             if run.status != "done":
                 raise physics2d_export.ExportRefused(409, f"run {run_id} is {run.status}; it has no result to export",
                                                      "status")
+            if run.record.get("kind") not in (getattr(adapter(run.adapter), "EXPORT", None) or {}):
+                raise physics2d_export.ExportRefused(409, NO_TABLE.format(kind=run.record.get("kind")), "type")
             if run.snapshot is not None and "refused" in run.snapshot:
                 body = run.snapshot["refused"]
                 raise physics2d_export.ExportRefused(409, body["detail"], body.get("reason", "size"), body.get("path"))

@@ -2036,6 +2036,19 @@ Joule 애플리케이션에서 기다립니다. 실행 취소는 진행 중인 �
 - **세션.** **Save session**은 실행 최대 넷과 함께 `{format: "openphysics-studio-session", version: 1, application:
   "physics2d", document, runs}`를 쓰고, **Open session**이 다시 읽습니다. 이 세션은 이번 릴리스에서 프로젝트 파일에
   들어가지 않습니다.
+- **내보내기.** 실행 이름표 아래의 **Export VTU**와 **Export CSV**는 실행의 전체 정밀도 배열, 곧 정확히
+  `simcase.run(document).arrays()`(float64, 화면의 float32 장이 아님)를 씁니다. 보이는 순간의 것, 또는 순간이 있는
+  실행이면 **all instants**(모든 순간: `fields_<k>.vtu`와 `fields.pvd`의 ZIP, 또는 순간마다 CSV 하나의 ZIP)입니다. VTU는
+  결과에 P2 장이 있으면 VTK 2차 삼각형을 쓰고, 경계 변마다 선 하나와 셀 데이터 `boundary`, `region`을 두며, 배열의 단위를
+  `units` 필드 데이터에 둡니다. CSV 표는 **nodes**(절점), **triangles**(삼각형), **values per instant**(순간마다의 값)이고
+  머리글은 `name [unit]`, 수는 Python의 `repr`입니다. 서버는 화면이 실행을 두는 동안 그 배열을 둡니다(실행마다 256 MB까지).
+  세션 파일에는 그 배열이 없으므로 다시 연 세션은 **Run** 뒤에 내보내고, 그때 Run이 연 실행과 결과가 같은지(모든 배열의
+  SHA-256) 말합니다. 내보내기는 유동(정상과 시간에 따른), 공액 열전달, 다공성 매질, 반도체, 화학종 수송, 위상장 파괴,
+  상변화를 다루며, 다른 종류는 아직 다루지 않는다고 답합니다. 그래프마다 아래의 **CSV of this graph**(이 그래프의 CSV)가
+  그린 수를 정확히 씁니다. 경로: `GET /api/physics2d/runs/{id}/export/vtu`와 `/export/csv?table=nodes|triangles|domain`,
+  둘 다 `time_index`; 거부는 `{detail, code: "E-EXPORT", reason, path}`입니다. 검사:
+  `tests/simcase/test_studio_physics2d_export.py`(다루는 종류마다 예제 하나의 모든 순간을 VTU 판독기 둘과 CSV로 비트까지),
+  `test_studio_physics2d_export_routes.py`, `studio_physics2d_export_page.cjs`, `studio_physics2d_plot_tables.cjs`.
 - **키보드.** 모든 컨트롤에 Tab으로 닿고, 화면을 다시 그릴 때(바꾼 뒤, Apply 뒤, 실행이 끝날 때) 초점은 그것을 가졌던
   컨트롤에 남습니다. 실행이 시작되는 동안 초점은 **Run**에서 **Cancel**로 옮겨 가고, 끝나면 돌아옵니다. 트리는 탭 정지
   하나입니다: 화살표, Home, End로 그 안에서 움직이고 Enter나 Space로 행을 엽니다. 초점이 있는 지도는 가운데에 십자를
