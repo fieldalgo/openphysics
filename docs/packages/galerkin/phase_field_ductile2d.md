@@ -108,6 +108,7 @@ registration.
 | D7 | energy and irreversibility: a notched plate (24 × 24 cells, AT1, l = 1.2 mm, σ_y = 0.35 σ_c), loading, unloading and reloading through a crack | every staggered half-step lowers E (≤ 1e-12 increase); d and p never decrease; the plastic dissipation of every step ≥ 0 | no increase (it would raise); d and p never decrease (smallest step change 0); dissipation ≥ 2.1e-3 J/m per step; d reaches 1 and p 0.21; also in D1, D3 and D4 | met |
 | D8 | six injections | each makes a test fail | b(d) = 1 (no coupling; with b′ = 0 in the driving): D3 (stress error 7.6); a(d) applied to the yield stress twice: D3 (the displacement Newton iteration does not converge: the yield radius no longer belongs to E); p allowed to decrease: D7 (no convergence in the first step); the out-of-plane strain dropped: D2b (no convergence); the hardening term left out of the damage driving: D3 (the energy rises in the damage half-step); the flow direction not deviatoric: D2b (σ_xx error 8 %, p 21 %) | met |
 | D9 | BLAS and test budget | the CI tests pass on OpenBLAS Haswell, SkylakeX and Haswell with AVX-512 off, one thread; the pull-request selection adds ≤ 60 s; tests over 30 s are slow; no test opens `studies/` or `packages/` | this file's 31 tests pass under each (2026-12-23, one thread); the pull-request selection (29 tests) took 17.8 s (Haswell), 13.8 s (SkylakeX) and 16.5 s (Haswell, AVX-512 off) of wall time; the two D1 runs on the G2b bar (about 60 s each) are marked slow; the brittle engine's 2D tests (103) pass unchanged under each; no test opens `studies/` or `packages/` | met |
+| cost | §6: one step of D4 at about 50,000 triangles with and without plasticity | expected 1.2 to 2 times the brittle engine per staggered iteration | 1.91 s against 0.62 s per iteration, **3.1 times** (profiled: 3.2 times; see [Cost](#cost)) | **registered, not met** |
 
 Ewing and Hill (1967) and Miller's review of limit loads (1988) are where the registration takes P_L from; the
 formula above is stated here from the plane-strain Prandtl field of deep sharp notches (applicable for
@@ -141,6 +142,22 @@ OpenBLAS, Linux, a four-core machine shared with other runs): 1.91 s per stagger
 brittle engine, **3.1 times** (registered expectation 1.2 to 2 times). The displacement half-step is a Newton iteration
 on the plastic state (several factorisations where the brittle `split="none"` needs one, the tangent changing at
 every iteration), with the return map and the tangent assembled per triangle (vectorised).
+
+Where the time goes (cProfile of the same step, `studies/phase_field_ductile2d_gates.py cost --factor 0.9 --profile`,
+2026-12-23; the wall times of the shared machine vary between runs: 26.6 s here, 32.4 s in the row below):
+
+| part | ductile (17 staggered iterations, 26.6 s) | brittle (20 iterations, 9.7 s) |
+|---|---|---|
+| displacement solves: sparse LU factorisation and solve | 59 factorisations (3.3 per displacement half-step), 16.8 s, 63 % | 21 (one per half-step), 5.4 s, 56 % |
+| assembly: energy, force and tangent evaluations | 137 evaluations (Newton and line search), 7.0 s, 26 %, of which the return map 0.59 s and the sparse matrix construction 2.1 s | 63, 2.0 s, 21 % |
+| damage QP (active set, interior-point start) | 1.7 s, 6 % | 1.7 s, 18 % |
+| displacement predictor | 0.25 s, 1 % | – |
+
+Per staggered iteration 1.56 s against 0.49 s (3.2 times). The ratio is the iteration count of the plastic
+displacement half-step: 3.3 Newton factorisations where the brittle `split="none"` needs one, each about as costly
+(0.28 s against 0.26 s), and about twice as many evaluations; the return map itself is 2 % of the time. A cheaper
+half-step would need fewer factorisations per half-step (for example reusing a factorisation across Newton
+iterations), not a faster return map.
 
 ### Measured runs
 
