@@ -4765,7 +4765,10 @@ written in the values-only form of `thermal-steady3d-run-v1` (`maps: "not kept"`
 {surface_nodes, surface_triangles}` from its map, `document`, `document_sha256`, `values` and `mesh`
 unchanged), as the run route's `/record?maps=not kept` writes it. It returns the names of the runs
 left out for the header (*kept for recovery in this browser without the maps of Run 1*). When even the
-values-only text is over the limit nothing is written (`recovery-over-limit`). A stored 3D record of
+values-only text is over the limit nothing is written (`recovery-over-limit`). A CAD run (steady heat, transient heat,
+electric, Joule or structural, at order 1 or 2) is written values-only as its run route's `maps: "not kept"`
+record: without `field` and `surface`, also on the other meshes of a run on several meshes, and with
+`analysis_adapter` 2 where its split surface gave 3. A stored 3D record of
 a newer session version (or one this Studio does not read) is not offered; the page does not adopt
 it, so no automatic save replaces it before a review. `recoveryReadGate` takes an optional list of
 further reads (`['model3d']`); without it the gate is the two reads as before.

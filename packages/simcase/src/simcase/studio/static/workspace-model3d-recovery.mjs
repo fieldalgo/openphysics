@@ -12,7 +12,7 @@
 // capture and the reader. R2: the tab writes the record (model3dRecoveryWanted, model3dStamp,
 // model3dRecordExtra) through a second NotebookAutosave, says so in the footer (model3dFooter) and
 // restores it from Workspace tools (restoredModel3dText).
-import {isCadHeatType} from './workspace-cad-heat-record.mjs';
+import {isCadHeatType,isCadStudyType,isCadStructureType} from './workspace-cad-heat-record.mjs';
 import {indexedNotebookStore} from './workspace-notebook-recovery.mjs';
 import {writeModel3dSession,readModel3dSession,isModel3dSession,sessionParts,RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD,
  ELASTIC_RECORD,MODES_RECORD,CONTACT_RECORD,PLASTIC_RECORD,HYPER_RECORD,FRICTION_RECORD,DRIVEN_RECORD,INDUCTION_RECORD,PRESSURE_RECORD,
@@ -39,8 +39,14 @@ const base64Bytes=text=>{const s=String(text).replace(/\s+/g,'');return Math.flo
  * record as well (its counts from the temperature, one per surface node). */
 export function valuesOnlyRecord(record){
  if(record?.maps==='not kept')return record;
- if(isCadHeatType(record?.result)){
-  const {field,surface,...summary}=record;return {...summary,maps:'not kept'};
+ // a CAD steady heat, study (transient heat, electric, Joule) or structural run (order 1 or 2): its values without
+ // the field and surface, its own and those of the other meshes of a run on several meshes (version 15 section 10),
+ // and analysis_adapter 3, which only a record holding its split surface writes, back to 2
+ if(isCadHeatType(record?.result)||isCadStudyType(record?.result)||isCadStructureType(record?.result)){
+  const {field,surface,...summary}=record,out={...summary,maps:'not kept'};
+  if(Array.isArray(out.meshes))out.meshes=out.meshes.map(m=>{const {field:f,surface:x,...rest}=m??{};return rest;});
+  if(out.versions?.analysis_adapter===3)out.versions={...out.versions,analysis_adapter:2};
+  return out;
  }
  const s=record?.surface,transient=record?.result===TRANSIENT_RECORD;
  if([ELASTIC_RECORD,MODES_RECORD,CONTACT_RECORD,PLASTIC_RECORD,HYPER_RECORD,FRICTION_RECORD,DRIVEN_RECORD,PRESSURE_RECORD,AMODES_RECORD,
