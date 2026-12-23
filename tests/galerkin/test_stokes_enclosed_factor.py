@@ -1,11 +1,11 @@
-"""The factorization of enclosed 2D flows (galerkin._stokes_common._EnclosedFactor): the zero-mean pressure condition
+"""The factorization of enclosed 2D flows (galerkin._saddle_point._EnclosedFactor): the zero-mean pressure condition
 is solved apart from the sparse LU. Each check compares it with the LU of the whole system, multiplier row included."""
 
 import numpy as np
 import pytest
 from scipy.sparse.linalg import splu
 
-import galerkin._stokes_common as common
+import galerkin._saddle_point as common
 import stokes_cases as sc
 from galerkin.navier_stokes import solve_navier_stokes
 from galerkin.stokes import solve_stokes
@@ -13,8 +13,8 @@ from galerkin.stokes import solve_stokes
 WALLS = ("bottom", "right", "top", "left")
 
 
-def _whole(system, first_pressure, mean):
-    return splu(system, permc_spec="COLAMD")
+def _whole(system, first_pressure, mean, ordering):
+    return splu(system, permc_spec=ordering)
 
 
 def _cavity(n=12, axisymmetric=False):
@@ -59,8 +59,8 @@ def test_one_application_solves_the_whole_system(monkeypatch):
     seen = []
 
     class Spy(common._EnclosedFactor):
-        def __init__(self, system, first_pressure, mean):
-            super().__init__(system, first_pressure, mean)
+        def __init__(self, system, first_pressure, mean, ordering):
+            super().__init__(system, first_pressure, mean, ordering)
             seen.append((system, self))
 
     monkeypatch.setattr(common, "_EnclosedFactor", Spy)
