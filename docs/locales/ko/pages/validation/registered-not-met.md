@@ -2088,6 +2088,13 @@
   - **다음 조치:** "새로 돌리기 전에 기준을 등록하고, 0.0625 mm를 셋째 크기로 더해 0.9 mm부터 비교합니다"
   - **영향:** 2D 계면의 박리(`mechanics.cohesive2d`): 확립되지 않음: "0.125 mm의 오차가 0.25 mm보다 크지 않음"
 
+### [mechanics_prestressed_harmonic3d.md](../packages/simcase/mechanics_prestressed_harmonic3d.md)
+
+- **항목** ([검증](../packages/simcase/mechanics_prestressed_harmonic3d.md#검증)): 검사: PH5; 경우: 좌굴 하중의 0.9배에서 0 Hz, 길이 200 mm 외팔보, 확장 정밀도로 푼 K + K_σ의 정적 처짐과 비교; 문턱: ≤ 1e-9; 측정: **미충족**: BLAS 커널 넷에서 5.4e-10, 7.8e-10, 1.2e-9, 1.7e-9
+  - **원인:** "이만큼 가는 봉이 이만큼 좌굴에 가까우면 배정밀도의 한계에 닿습니다."
+  - **다음 조치:** "이 결과를 본 뒤 시험의 봉을 100 mm로 바꾸었고, 거기서는 같은 커널 넷에서 차이가 1.7e-10 이하입니다."
+  - **영향:** 정적 하중을 받는 3D 구성 요소의 조화 응답 (`mechanics.prestressed_harmonic3d`): 확립되지 않음: "좌굴 하중의 0.9배에서 0 Hz, 길이 200 mm 외팔보"
+
 ### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
 
 - **항목** ([검증](../packages/simcase/mechanics_shell.md#검증)): D3; 검사: [표](../packages/simcase/mechanics_shell.md#판의-격자)의 T1과 T2, 번갈아; 기준: 64칸에서 5e-3, 차수 ≥ 1.8; 측정: 3.3e-4와 2.0e-3; T1 1.94~2.00; T2는 16칸부터 1.89, 1.95. **등록, 미충족: T2의 8칸에서 16칸 사이 차수 1.75.** 가장 거친 격자가 아직 점근 영역에 들지 않습니다. 차수는 메시를 줄일 때마다 오르고, 기본 격자도 같습니다(1.80, 1.91, 1.95)
