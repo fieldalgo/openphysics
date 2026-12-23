@@ -123,6 +123,9 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   somewhere): unlike the steady problem, the time step's heat mass fixes its level. An insulated air square
   with a uniform source heats as 300 K + Q t / rho_c to 3.8e-12 K, and with an initial gradient keeps its
   stored heat to 7.2e-14.
+  Two boundary tags that share edges are refused, both named, where a condition would be applied twice (two
+  `inward_heat_flux`, `convection` or `traction` tags) or ignored (a flux or convection under a prescribed
+  temperature, a traction under a prescribed velocity); the edge sets are compared, not only the names.
 
 ## Results
 

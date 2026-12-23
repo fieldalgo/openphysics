@@ -993,3 +993,36 @@ def test_a_fully_insulated_domain_is_well_posed_in_time():
           f"{float(np.ptp(mixed.temperature[-1])):.2e} K about {float(np.mean(mixed.temperature[-1])):.4f} K")
     assert np.max(np.abs(heat - heat[0])) <= 1e-12 * heat[0]
     assert np.ptp(mixed.temperature[-1]) < 1e-8 and abs(float(np.mean(mixed.temperature[-1])) - 305.0) < 1e-6
+
+
+# ------------------------------------------------------------------------------------------------- shared edges
+
+def test_two_conditions_on_the_same_edges_are_refused():
+    # a tag "hot" on the lower half of the left wall: a flux on "left" and on "hot" was applied twice there, and a
+    # flux or convection on "hot" under a prescribed "left", or a traction on "hot" under a prescribed velocity on
+    # "left", was ignored, all silently. Each is refused, naming both tags; conditions that share only a corner
+    # (a flux on "top" with "left" prescribed) are not
+    from galerkin.mesh import Mesh
+    base = cases.square(4)
+    left = np.asarray(base.boundary_edges["left"])
+    lower = left[base.nodes[left].mean(axis=1)[:, 1] < 0.5]
+    mesh = Mesh(base.nodes, base.triangles, {**base.boundary, "hot": np.unique(lower)},
+                {**base.boundary_edges, "hot": lower}, base.regions, base.region_names)
+    kwargs = dict(time=np.linspace(0.0, 0.02, 3), initial_temperature=0.5, **tc.cavity_data(1e3))
+    walls = kwargs.pop("prescribed_velocity")
+    cases_ = [
+        (dict(prescribed_temperature={"right": 0.0}, inward_heat_flux={"left": 1.0, "hot": 1.0}),
+         "'left' and inward_heat_flux tag 'hot'"),
+        (dict(prescribed_temperature={"right": 0.0}, convection={"left": (1.0, 1.0), "hot": (1.0, 1.0)}),
+         "'left' and convection tag 'hot'"),
+        (dict(inward_heat_flux={"hot": 1.0}), "prescribed_temperature tag 'left' and inward_heat_flux tag 'hot'"),
+        (dict(convection={"hot": (1.0, 1.0)}), "prescribed_temperature tag 'left' and convection tag 'hot'"),
+        (dict(traction={"hot": (0.0, 0.0)}), "prescribed_velocity tag 'left' and traction tag 'hot'"),
+    ]
+    for extra, named in cases_:
+        data = {**kwargs, "prescribed_velocity": walls, **extra}
+        with pytest.raises(ValueError, match=named.replace("(", r"\(")):
+            solve_transient_buoyant_flow(mesh, **data)
+    result = solve_transient_buoyant_flow(mesh, **{**kwargs, "prescribed_velocity": walls,
+                                                   "inward_heat_flux": {"top": 1.0}})
+    assert len(result.time) == 3

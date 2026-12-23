@@ -358,6 +358,43 @@ class _TransientCoupled(CoupledSystem):
                 (advective, defect))
 
 
+def _edge_set(mesh, tag):
+    edges = (mesh.boundary_edges or {}).get(tag) if isinstance(tag, str) else None
+    if edges is None:
+        return set()
+    return {(min(a, b), max(a, b)) for a, b in np.asarray(edges, dtype=int).reshape(-1, 2).tolist()}
+
+
+def _refuse_shared_edges(mesh, prescribed_velocity, traction, prescribed_temperature, inward_heat_flux, convection):
+    """Two boundary tags that share edges, where one condition would be lost or applied twice, are refused by edge
+    sets (refuse_two_conditions compares the names only): a flux or convection under a prescribed temperature and a
+    traction under a prescribed velocity would be ignored; two flux, convection or traction tags would add up."""
+    def tags(mapping):
+        return [t for t in (mapping or {}) if isinstance(t, str)]
+    sets = {}
+    for name, mapping in (("prescribed_velocity", prescribed_velocity), ("traction", traction),
+                          ("prescribed_temperature", prescribed_temperature), ("inward_heat_flux", inward_heat_flux),
+                          ("convection", convection)):
+        if isinstance(mapping, Mapping):
+            sets[name] = [(t, _edge_set(mesh, t)) for t in tags(mapping)]
+
+    def check(first, second, what):
+        for i, (a, edges_a) in enumerate(sets.get(first, [])):
+            for j, (b, edges_b) in enumerate(sets.get(second, [])):
+                if (first == second and j <= i) or (first != second and a == b):
+                    continue                               # the same tag, or names refuse_two_conditions compares
+                shared = edges_a & edges_b
+                if shared:
+                    raise ValueError(f"{first} tag {a!r} and {second} tag {b!r} share {len(shared)} edge(s): {what}; "
+                                     "give each edge one condition (split the tags)")
+    check("inward_heat_flux", "inward_heat_flux", "the flux would be applied twice there")
+    check("convection", "convection", "the convection would be applied twice there")
+    check("traction", "traction", "the traction would be applied twice there")
+    check("prescribed_temperature", "inward_heat_flux", "the flux would be ignored under the prescribed temperature")
+    check("prescribed_temperature", "convection", "the convection would be ignored under the prescribed temperature")
+    check("prescribed_velocity", "traction", "the traction would be ignored under the prescribed velocity")
+
+
 def _arity(value, count):
     """Whether a callback accepts ``count`` positional arguments (True when its signature cannot be read)."""
     try:
@@ -516,6 +553,7 @@ def solve_transient_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_v
         refuse_two_conditions("prescribed_temperature", prescribed_temperature, other, value)
     if not isinstance(stabilization, str) or stabilization not in ("supg", "none"):
         raise ValueError('stabilization must be "supg" or "none"')
+    _refuse_shared_edges(mesh, prescribed_velocity, traction, prescribed_temperature, inward_heat_flux, convection)
     for name, mapping in (("prescribed_velocity", prescribed_velocity), ("traction", traction)):
         for tag, value in (mapping or {}).items():
             _timed(f"{name}[{tag!r}]", value)
