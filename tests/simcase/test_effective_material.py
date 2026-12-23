@@ -573,3 +573,5 @@ def test_a_summary_without_its_cell_is_refused(saved, tmp_path, key):
 def test_the_public_names():
     assert simcase.homogenized_material is effective.homogenized_material
     assert simcase.HomogenizedMaterial is effective.HomogenizedMaterial
+    assert simcase.add_material is effective.add_material and simcase.material_of_files is effective.material_of_files
+    assert {"add_material", "material_of_files"} <= set(simcase.__all__)
