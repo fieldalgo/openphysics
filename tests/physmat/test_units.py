@@ -919,9 +919,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FATIGUE-UNBOUNDED of results.fatigue (an infinite Miner sum): 81 until then.
     # W-LAMINAR-LIMIT of flow.navier_stokes2d (a pipe or channel above the laminar range) and
     # W-PRESCRIBED-FLOW of the 2D flow kinds (the solved flow rate is off the prescribed one): 82 until then.
-    assert len(codes) == 84
+    # W-TRACE-LIMITED of simcase's tracing documents, a trace stopped at a limit or outside its model's range: 84 until
+    # then.
+    assert len(codes) == 85
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 25
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 26
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1355,9 +1357,11 @@ LEVEL_SET_MENUS = {"level_set": ("mm", "m"), "surface_tension": ("mN/m", "N/m"),
 # The registry additions of galerkin.particle_tracing (api inputs).
 PARTICLE_MENUS = {"particle_charge": ("C",), "particle_mass": ("kg",), "particle_diameter": L_MENU,
                   "particle_density": ("kg/m^3", "g/cm^3")}
+PARTICLE_OUTPUT_ONLY = {"particle_speed": "m/s", "end_time": "s", "step_rotation": "rad", "step_velocity_change": "m/s",
+                        "steps_per_relaxation_time": "1", "particle_reynolds_number": "1"}  # simcase's tracing documents
 # The registry additions of galerkin.ray_tracing (ray_direction and path_length are also results).
 RAY_MENUS = {"ray_direction": BARE, "step_length": L_MENU, "path_length": L_MENU}
-RAY_OUTPUT_ONLY = {"optical_path_length": "m"}
+RAY_OUTPUT_ONLY = {"optical_path_length": "m", "path_position": "m"}
 # The registry additions of galerkin.electrochemistry (api inputs; concentration is also a result, with initial_,
 # prescribed_ and reference_ roles; species_flux has the inward_ direction) and its output species_rate_per_depth.
 # simcase's electrochemistry2d kind adds a second unit to concentration (mmol/cm^3, which is mol/L), the diffusion
@@ -1623,7 +1627,8 @@ def test_r11_every_menu_equals_the_design_table():
               ELECTROCHEMISTRY_DOCUMENT_MENUS, ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, POROELASTICITY_MENUS,
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
-              FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, RAY_MENUS, RAY_OUTPUT_ONLY,
+              FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, PARTICLE_OUTPUT_ONLY, RAY_MENUS,
+              RAY_OUTPUT_ONLY,
               APPLIED_FIELD_MENUS, CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS,
               THERMOELECTRIC_MENUS,
               MOISTURE_MENUS,
@@ -2104,7 +2109,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # 475 and 628 until then.
     assert units.quantity("level_set").places == ("api", "result")
     assert units.quantity("surface_tension").places == ("api",)
-    assert units.quantity("advection_velocity").places == ("api",)
+    assert "api" in units.quantity("advection_velocity").places
     # galerkin.topology_optimization3d's MMA step adds optimality_residual (output) and optimality_tolerance
     # (api): 478 and 632 until then.
     # galerkin.electrochemistry adds concentration (api, result; initial_, prescribed_ and reference_ roles),
@@ -2197,10 +2202,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.particle_tracing adds particle_charge, particle_mass, particle_diameter and particle_density (api):
     # 581 and 762 until then.
     for name in PARTICLE_MENUS:
-        assert units.quantity(name).places == ("api",), name
+        assert "api" in units.quantity(name).places, name
     # galerkin.ray_tracing adds ray_direction, path_length (api, result; maximum_ statistic), step_length (api) and
     # optical_path_length (result): 585 and 766 until then.
-    assert units.quantity("maximum_path_length").places == ("api", "result")
+    assert "api" in units.quantity("maximum_path_length").places
     assert units.quantity("optical_path_length").places == ("result",)
     # galerkin's 2D and axisymmetric eddy currents add applied_magnetic_flux_density (api, complex vector): 589 and
     # 771 until then.
@@ -2246,7 +2251,15 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # flow.navier_stokes2d reports the Reynolds number of a pipe or channel: 606 and 792 until then.
     for name in ("hydraulic_diameter", "reynolds_number"):
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 625 and len(names) == 868
+    # simcase's tracing documents add PARTICLE_OUTPUT_ONLY and path_position (results) and document places for the
+    # particles' properties, advection_velocity, ray_direction and path_length: 625 and 868 until then.
+    for name in PARTICLE_MENUS:
+        assert units.quantity(name).places == ("document", "api"), name
+    for name in ("advection_velocity", "ray_direction", "maximum_path_length"):
+        assert units.quantity(name).places == ("document", "api", "result"), name
+    for name in PARTICLE_OUTPUT_ONLY:
+        assert units.quantity(name).places == ("result",), name
+    assert len(units._ENTRIES) == 632 and len(names) == 875
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
