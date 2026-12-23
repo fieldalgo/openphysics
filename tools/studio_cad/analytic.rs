@@ -153,6 +153,26 @@ pub struct Reading {
     faces: BTreeMap<u64, Option<&'static str>>,
     /// The faces of each solid of `text`, by the solid's number.
     solids: HashMap<u64, Vec<u64>>,
+    /// What the readings of this text's solids took in this request.
+    times: std::sync::Mutex<Times>,
+}
+
+/// What the readings of the solids of one text took. The first solid's reads the whole text, which is then
+/// kept: a later one's takes a fraction of it and says nothing of what the text as written would take.
+#[derive(Default)]
+struct Times {
+    /// The longest reading of the converted text.
+    longest: Duration,
+    /// Whether the text as written was read too, and is kept as well.
+    written: bool,
+}
+
+impl Times {
+    /// How long a second reading, of the text as written, may take after a first of `took`.
+    fn second(&mut self, took: Duration) -> Duration {
+        self.longest = self.longest.max(took);
+        if self.written { took } else { self.longest }
+    }
 }
 
 impl Reading {
@@ -492,7 +512,7 @@ pub fn read(text: &str) -> Option<Reading> {
         out.extend(c.faces.iter().map(|f| (*f, Some(c.read))));
     }
     if edits.is_empty() {
-        return Some(Reading { text: None, faces: out, solids });
+        return Some(Reading { text: None, faces: out, solids, times: Default::default() });
     }
     let end = text.rfind("ENDSEC")?;
     edits.push((end..end, writer.lines));
@@ -505,7 +525,7 @@ pub fn read(text: &str) -> Option<Reading> {
         from = r.end;
     }
     rewritten.push_str(&text[from..]);
-    Some(Reading { text: Some(rewritten), faces: out, solids })
+    Some(Reading { text: Some(rewritten), faces: out, solids, times: Default::default() })
 }
 
 /// When the server stops this request, once the replay has recorded it (`set_time_limit`).
@@ -541,11 +561,15 @@ pub fn import<T>(text: &str, item: u64, open_ok: bool, import: impl Fn(&str, boo
         return Ok((import(text, open_ok)?, json!({"read": "analytic", "converted": 0, "kept": kept})));
     };
     let started = Instant::now();
-    match import(new, false) {
+    let first = import(new, false);
+    let mut times = reading.expect("a converted text").times.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let second = times.second(started.elapsed());
+    match first {
         Ok(body) => Ok((body, json!({"read": "analytic", "converted": converted, "kept": kept}))),
-        Err(e) if !worth_a_second_read(started.elapsed(), DEADLINE.get().map(|d| d.saturating_duration_since(Instant::now()))) => Err(e),
+        Err(e) if !worth_a_second_read(second, DEADLINE.get().map(|d| d.saturating_duration_since(Instant::now()))) => Err(e),
         Err(e) => {
             let reason = e.params.as_ref().and_then(|p| p.get("reason")).cloned().unwrap_or(Value::Null);
+            times.written = true;
             let body = match import(text, open_ok) {
                 Ok(body) => body,
                 Err(w) => {
@@ -615,6 +639,16 @@ mod tests {
         let d = sub(b, a);
         let q = along(a, d, t);
         (q, unit(cross(cross(Z, [q[0], q[1], 0.0]), d)).unwrap())
+    }
+
+    #[test]
+    fn a_second_reading_is_judged_by_the_longest_first_one_until_the_text_as_written_is_kept() {
+        let ms = Duration::from_millis;
+        let mut times = super::Times::default();
+        assert_eq!(times.second(ms(8000)), ms(8000));   // the whole converted text
+        assert_eq!(times.second(ms(5)), ms(8000));      // another solid of it
+        times.written = true;
+        assert_eq!(times.second(ms(5)), ms(5));         // both texts are kept
     }
 
     #[test]
