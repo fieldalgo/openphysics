@@ -1,0 +1,159 @@
+{
+  "openphysics": "0.3",
+  "name": "Double glazing warming up: the inner side ramped by 10 K over 20 s (2D natural convection in time)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "glazing": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": "1 m",
+        "domain": {
+          "xmin": 0,
+          "xmax": 44,
+          "ymin": 0,
+          "ymax": 100
+        },
+        "background": {
+          "material": "air"
+        },
+        "features": [
+          {
+            "name": "inner_gap",
+            "type": "rect",
+            "x": 0,
+            "y": 0,
+            "w": 20,
+            "h": 100,
+            "material": "air"
+          },
+          {
+            "name": "pane",
+            "type": "rect",
+            "x": 20,
+            "y": 0,
+            "w": 4,
+            "h": 100,
+            "material": "physmat:fused_silica"
+          },
+          {
+            "name": "outer_gap",
+            "type": "rect",
+            "x": 24,
+            "y": 0,
+            "w": 20,
+            "h": 100,
+            "material": "air"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {
+      "mass_density": "physmat:dry_air_vs_temperature",
+      "dynamic_viscosity": "physmat:dry_air_vs_temperature",
+      "specific_heat_capacity": "physmat:dry_air_vs_temperature",
+      "thermal_conductivity": "0.0257 W/(m K)",
+      "isobaric_expansion_coefficient": "0.003532 1/K",
+      "source": "density, viscosity and specific heat: physmat dry air at 1 atm, evaluated at reference_temperature; thermal conductivity near 10 C and beta = 1/T_ref (an ideal gas): document values"
+    }
+  },
+  "physics": {
+    "convection": {
+      "type": "thermal.transient_buoyant2d",
+      "reference_temperature": "283.15 K",
+      "gravitational_acceleration": [
+        "0 m/s^2",
+        "-9.80665 m/s^2"
+      ],
+      "initial_temperature": "283.15 K",
+      "flow": {
+        "prescribed_velocity": {
+          "left": [
+            "0 m/s",
+            "0 m/s"
+          ],
+          "right": [
+            "0 m/s",
+            "0 m/s"
+          ],
+          "bottom": [
+            "0 m/s",
+            "0 m/s"
+          ],
+          "top": [
+            "0 m/s",
+            "0 m/s"
+          ]
+        }
+      },
+      "prescribed_temperature": {
+        "left": {
+          "unit": "K",
+          "values": [
+            283.15,
+            283.775,
+            284.4,
+            285.025,
+            285.65,
+            286.275,
+            286.9,
+            287.525,
+            288.15,
+            288.775,
+            289.4,
+            290.025,
+            290.65,
+            291.275,
+            291.9,
+            292.525,
+            293.15
+          ]
+        },
+        "right": "283.15 K"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "5 mm"
+  },
+  "study": {
+    "type": "transient",
+    "time": {
+      "unit": "s",
+      "values": [
+        0.0,
+        1.25,
+        2.5,
+        3.75,
+        5.0,
+        6.25,
+        7.5,
+        8.75,
+        10.0,
+        11.25,
+        12.5,
+        13.75,
+        15.0,
+        16.25,
+        17.5,
+        18.75,
+        20.0
+      ]
+    }
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false,
+    "output_times": {
+      "unit": "s",
+      "values": [
+        0,
+        5,
+        10,
+        20
+      ]
+    }
+  }
+}
