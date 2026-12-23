@@ -142,6 +142,8 @@ PRESTRESSED_FIELDS = {
     "mass_normalized_displacement": ("mass_normalized_displacement", "mass_normalized_displacement", "modes_nodes",
                                      _XYZ),
     "relative_residual": ("relative_residual", "relative_residual", "modes", None),
+    "static_displacement": ("static_displacement", "static_displacement", "nodes", _XYZ),
+    "static_stress": ("static_stress", "static_stress", "tetrahedra", _T),
 }
 #: the engine's arrays of a spinning body: the sweep over the speeds,
 ROTATING_FIELDS = {
@@ -1250,6 +1252,25 @@ class PrestressedModes3DRunResult(_PrestressResult):
             out["temperature"] = np.asarray(self.temperature, dtype=float)
         return out
 
+    @property
+    def static_von_mises_stress(self):
+        """(T,) Pa: the von Mises stress of the static solution in each tetrahedron."""
+        s = np.asarray(self.response.static_stress)
+        deviator = s - np.trace(s, axis1=1, axis2=2)[:, None, None] / 3 * np.eye(3)
+        return np.sqrt(1.5 * np.sum(deviator ** 2, axis=(1, 2)))
+
+    def static_state(self) -> dict:
+        """The summary's ``static_state``: where the static displacement and von Mises stress are largest."""
+        from .results_common import tagged_array as ta, value_object as vo
+        size, stress = np.linalg.norm(self.response.static_displacement, axis=1), self.static_von_mises_stress
+        n, t = int(size.argmax()), int(stress.argmax())
+        nodes = np.asarray(self.mesh.nodes)
+        return {"maximum_displacement": vo(size[n], "maximum_displacement"), "node": n,
+                "position": ta(np.asarray(self.nodal_mesh.nodes)[n], "position"),
+                "maximum_von_mises_stress": vo(stress[t], "maximum_von_mises_stress"), "tetrahedron": t,
+                "region": self.mesh.region_names[int(np.asarray(self.mesh.regions)[t])],
+                "centroid": ta(nodes[np.asarray(self.mesh.tets)[t]].mean(axis=0), "position")}
+
     def close_pairs(self) -> list:
         """1-based indices of consecutive modes whose frequencies agree within ``mechanics3d.CLOSE_PAIR``."""
         f = np.asarray(self.response.frequency, dtype=float)
@@ -1270,6 +1291,7 @@ class PrestressedModes3DRunResult(_PrestressResult):
                            for i, (f, e) in enumerate(zip(r.frequency, r.relative_residual))]
         result["maximum_relative_residual"] = float(np.max(r.relative_residual))
         result["close_pairs"] = self.close_pairs()
+        result["static_state"] = self.static_state()
         result["unstable_static_modes"] = int(r.unstable_static_modes)
         result["unloaded_frequencies"] = self.unloaded_note()
         results_common.dumps_summary(result)
