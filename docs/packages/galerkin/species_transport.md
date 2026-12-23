@@ -28,7 +28,7 @@ r_j = k_f,j Π_i c_i^a_ij − k_r,j Π_i c_i^b_ij.
 - **Rate constants:** a number, or `ArrheniusRateConstant`: `k = A T^β exp(−E_a/(R T))`, with
   R = `electrochemistry.MOLAR_GAS_CONSTANT`. The SI unit of a constant is `(mol/m³)^(1−n)/s` for a volume reaction
   and `(mol/m³)^(1−n) m/s` for a surface reaction, with n the sum of that direction's orders.
-- **Elements (optional):** a species may carry an element composition. Every reaction must then conserve every
+- **Elements (optional):** a species may carry an element composition. Every reaction, volume or surface, must then conserve every
   element, or it is refused by name, and the balance is also given per element.
 - **Boundary conditions,** per boundary tag:
   - `prescribed_concentration`;

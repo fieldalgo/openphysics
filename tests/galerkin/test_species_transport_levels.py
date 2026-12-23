@@ -175,3 +175,14 @@ def test_a_surface_reaction_enthalpy_is_refused_not_ignored():
     with pytest.raises(ValueError, match="reaction_enthalpy is taken on volume reactions only"):
         st.solve_species_transport(strip(0.01, 0.002, 4, 1), species=species("A"), surface_reactions={"top": [rx]},
                                    prescribed_concentration={"left": {"A": 1.0}})
+
+
+# ---- independent review, 2026-12-23, item 8: surface reactions are element-checked --------------------------------
+
+def test_a_surface_reaction_that_does_not_conserve_elements_is_refused():
+    elements = [st.DilutedSpecies(name="A", diffusion_coefficient=1e-9, elements={"X": 1}),
+                st.DilutedSpecies(name="B", diffusion_coefficient=1e-9, elements={"X": 2})]
+    rx = st.MassActionReaction(stoichiometry={"A": -1, "B": 1}, forward_rate_constant=1e-6)
+    with pytest.raises(ValueError, match="surface_reactions\\['top'\\]\\[0\\] does not conserve the elements"):
+        st.solve_species_transport(strip(0.01, 0.002, 4, 1), species=elements, surface_reactions={"top": [rx]},
+                                   prescribed_concentration={"left": {"A": 1.0, "B": 0.0}})

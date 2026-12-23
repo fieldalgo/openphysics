@@ -34,7 +34,7 @@ refused by name: the engine has no axisymmetric form.
 
 - `species: {name: {...}}`, each with `diffusion_coefficient` (one value) or `diffusion_coefficient_per_region`
   (`{region: value}`, every material region), and optional `elements: {element: count}`. With elements given for
-  every species, a reaction that does not conserve them is refused.
+  every species, a reaction (volume or surface) that does not conserve them is refused.
 - `reactions: [ ... ]` and `surface_reactions: {boundary: [ ... ]}`, each reaction with:
   - `stoichiometry: {species: ν}`, ν < 0 for reactants;
   - `forward_rate_constant`, or `forward_arrhenius: {pre_exponential_factor, activation_energy}`;

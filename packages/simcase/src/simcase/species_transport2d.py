@@ -366,7 +366,7 @@ def validate(doc) -> None:
         _refuse(f"{path}.advection_velocity: a constant vector of two entries [x, y]", f"{path}.advection_velocity",
                 "E-VALUE-FORM")
     volume, surface = read_reactions(doc)
-    _check_elements(p, path, species, volume)
+    _check_elements(p, path, species, volume, surface)
     if p.get("temperature") is not None and not any(
             isinstance(r.get(d), tuple) for r in volume + [s for v in surface.values() for s in v]
             for d in ("forward", "reverse")):
@@ -446,21 +446,25 @@ def _check_study(doc, p, path, species):
                 _refuse(f"{path}.{key}: {key} belongs to a transient study", f"{path}.{key}")
 
 
-def _check_elements(p, path, species, volume):
+def _check_elements(p, path, species, volume, surface=None):
     comps = {nm: sp.get("elements") for nm, sp in p["species"].items()}
     if all(c is None for c in comps.values()):
         return
     if any(c is None for c in comps.values()):
         _refuse(f"{path}.species: give elements for every species or for none", f"{path}.species", "E-KEY-MISSING")
     names = sorted({e for c in comps.values() for e in c})
-    for k, rx in enumerate(volume):
+    # surface reactions are checked as volume ones are (independent review, 2026-12-23)
+    checked = [(f"reactions[{k}]", rx) for k, rx in enumerate(volume)]
+    checked += [(f"surface_reactions.{tag}[{k}]", rx) for tag, rxs in (surface or {}).items()
+                for k, rx in enumerate(rxs)]
+    for label, rx in checked:
         imbalance = {e: sum(rx["stoichiometry"].get(nm, 0.0) * float(comps[nm].get(e, 0)) for nm in species)
                      for e in names}
         bad = {e: v for e, v in imbalance.items() if abs(v) > 1e-12}
         if bad:
-            _refuse(f"{path}.reactions[{k}].stoichiometry: the reaction does not conserve the elements ("
+            _refuse(f"{path}.{label}.stoichiometry: the reaction does not conserve the elements ("
                     + ", ".join(f"{e} {v:+g}" for e, v in bad.items()) + ")",
-                    f"{path}.reactions[{k}].stoichiometry")
+                    f"{path}.{label}.stoichiometry")
 
 
 #: outward normals of the domain sides, for the inflow check before meshing
