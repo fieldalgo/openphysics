@@ -118,8 +118,8 @@ Contract rules:
 - **No initial penetration.** A slave node more than 10⁻⁹ of the mesh extent behind a rigid surface is refused with
   `E-DOMAIN`: "the rigid surface starts … m inside the slave; place it on or outside the slave's surface and move it
   by its translation". Contact can start with a gap or touching.
-- **The end of a rigid surface.** When an active slave node is paired on the first or last segment of a rigid
-  polyline at any step, the run is refused with `E-DOMAIN`: "contact.<pair>: the contact reaches the end of the rigid
+- **The end of a rigid surface.** When an active slave node lies beyond the ends of a rigid line's polyline, or is
+  paired on the first or last facet of a rigid cylinder's arc, at any step, the run is refused with `E-DOMAIN`: "contact.<pair>: the contact reaches the end of the rigid
   surface at step k (slave node n); …". Small sliding pairs the reference slave with the reference polyline, large
   sliding the current slave with the translated one. A slave node with no master at a step is counted per pair and
   step as `unpaired_slave_nodes`; it carries no multiplier.
