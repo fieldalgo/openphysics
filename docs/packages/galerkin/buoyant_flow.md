@@ -180,7 +180,8 @@ result.relative_energy_balance, result.continuation, result.warnings
   point symmetry (1.6e-4 with a non-uniform wall temperature; see the P4 note). `rayleigh_number` is the estimate g beta dT L^3 / (nu alpha)
   per fluid region (dT its temperature range, L its extent along g).
 - **Warnings** (strings in `result.warnings`): temperature outside its data when it leaves the range of the prescribed and ambient
-  temperatures without a source for it (a layer is not resolved, see [conjugate heat](conjugate_heat.md#limits)); non-Boussinesq when beta · max|T − T_ref| over the fluid exceeds 0.1;
+  temperatures without a source for it (a layer is not resolved, see [conjugate heat](conjugate_heat.md#limits)); non-Boussinesq when beta · max|T − T_ref| over the fluid exceeds 0.1
+  (its text names [`solve_low_mach_buoyant_flow`](low_mach_buoyant_flow.md) for a gas);
   turbulence likely when a Rayleigh estimate exceeds 1e8; at rest above onset when a fluid region heated from below
   (its temperature rises along g) has a Rayleigh estimate above 1708 (the onset of an unbounded layer between rigid plates) and a flow at
   rest (max|u| L / alpha < 1).
@@ -429,7 +430,7 @@ Notes:
   variable-density benchmark (T2): for a gas at that ΔT the density effect is missing, not the property effect.
   What it means for a user: at ε 0.6 the Sutherland laws here give a mean Nu 1.49 % below the benchmark
   (8.557 against 8.6866), which is about the share of Nu that comes from the variable density; this level does not
-  model it yet. Without the laws the error is of the same order with the other sign: the constant-property engine
+  model it ([the low-Mach solver](low_mach_buoyant_flow.md) does; its column of this table is on that page). Without the laws the error is of the same order with the other sign: the constant-property engine
   gives 8.822 at 1/32, 1.56 % above T2, and with constant properties the variable density alone moves Nu from the
   Boussinesq 8.8252 to T1's 8.85978 (+0.39 %; 8.82175 at 1/32 here, +0.43 %). So for a gas at ε 0.6 expect an error
   of about 1.5 % in Nu from either model; the laws remove the property error, not the density error.
@@ -454,7 +455,8 @@ Notes:
 - **Boussinesq.** The density varies only in the buoyancy; mu and k may follow temperature laws, rho, beta and rho_c
   are constant. Large temperature differences are warned (beta dT > 0.1): for a gas the density change is then of the
   size of the property change and is not modelled (V14: at ε 0.6, Ra 1e6 the Sutherland laws give a mean Nu of 8.557,
-  the variable-density benchmark 8.6866). No turbulence model (a Rayleigh estimate above 1e8 is warned).
+  the variable-density benchmark 8.6866); for a gas in enclosed parts use
+  [`galerkin.low_mach_buoyant_flow`](low_mach_buoyant_flow.md). No turbulence model (a Rayleigh estimate above 1e8 is warned).
 - **Temperature laws.** A law answers only within its range, with no extrapolation, and refuses 0 K and below. The
   air constants are checked against the C564 table at 200–1000 K only. A table law's derivative jumps at its
   breakpoints, so Newton is not quadratic there. With SUPG the Jacobian lags tau and the second derivative of k.
