@@ -405,8 +405,9 @@ the nodes if the bodies touch. The results are the same with the warning ignored
 
 ## Factorization order
 
-Without motion the cotree block is complex symmetric. When it has at least about 7.5 edges across the mesh's shortest
-side and 240 in a section across the longest (a cube of 10 cells a side), the direct solve factors it
+Without motion the cotree block is complex symmetric. When the mesh has at least about 5 cells through its thinnest
+direction and 100 in the section of its two shorter ones (a cube of 10 cells a side; the cells are
+counted along each axis, whatever their shape), the direct solve factors it
 with diagonal pivots in a nested-dissection order made from the edge midpoints: for 102,731 unknowns in
 a cube, 60 instead of 145 million factor entries and 23 s instead of 136 s. A factor with a
 rounding-sized pivot, or with a backward error above 1e-10 on a check solve, is made again in SuperLU's

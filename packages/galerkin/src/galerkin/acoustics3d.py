@@ -60,7 +60,7 @@ from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_
 from ._thermal3d_p2 import basis as _p2_basis, basis_gradients as _p2_basis_gradients
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d, assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import refuse_live
-from .core.dissection import counts_across, dissected_factor, pivots_accepted
+from .core.dissection import cross_section, dissected_factor, pivots_accepted
 from .core.tets import tet_gradients as _tet_gradients
 
 __all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "AcousticTransient3DResult", "AcousticDispersionWarning",
@@ -457,15 +457,15 @@ def _p2_prolongation(linear, quad, free):
     return R[free][:, vertices].tocsr()
 
 
-#: Without a layer, a mesh with fewer nodes than this in a section across its longest side keeps SciPy's default
-#: ordering: making the nested-dissection order takes longer than it saves. Measured on P1 and P2 boxes: even at 225
-#: (a cube of 3,400 nodes), twice as fast at 290; at 17 (a duct of 43,000 nodes) 0.9 s against 0.06 s.
-DISSECTION_SECTION = 250
+#: Without a perfectly matched layer, a mesh with fewer couplings than this in a section (``core.dissection.
+#: cross_section``) keeps SciPy's default ordering: making the nested-dissection order takes longer than it saves. Set
+#: on 32 P1 and P2 meshes and judged on 28 others, flat, long and graded cells among them: none above lost more than
+#: 0.1 s, and none below would have gained 0.2 s.
+DISSECTION_COUPLINGS = 6200
 
 
-def _section_nodes(points):
-    """The nodes in a section across the longest side of the bounding box, as if they filled it evenly."""
-    return counts_across(points)[1]
+def _dissects(matrix, points):
+    return cross_section(matrix, points)[1] >= DISSECTION_COUPLINGS
 
 
 def _direct_factor(matrix, points, layered):
@@ -473,10 +473,10 @@ def _direct_factor(matrix, points, layered):
 
     points: the free nodes' positions; layered: whether the solve has a perfectly matched layer. The complex-symmetric
     matrix is factored in a nested-dissection order with diagonal pivots preferred (``core.dissection``); without a
-    layer on a small or slender mesh (``DISSECTION_SECTION``), and when that factor fails its checks, in SciPy's
+    layer on a small or slender mesh (``DISSECTION_COUPLINGS``), and when that factor fails its checks, in SciPy's
     default ordering with partial pivoting."""
     singular = "singular acoustic system: the frequency is a resonance of the cavity"
-    if layered or _section_nodes(points) >= DISSECTION_SECTION:
+    if layered or _dissects(matrix, points):
         lu = dissected_factor(splu, matrix, points, refine=True)
         if lu is not None:
             return lu

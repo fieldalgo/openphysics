@@ -57,7 +57,7 @@ from ._magnetostatics3d_common import reluctivity as _nu
 from ._magnetostatics3d_common import wall_faces as _wall_faces
 from .core.backend import is_live
 from .core.checks import real_array, uniform_step
-from .core.dissection import counts_across, dissected_factor, nested_dissection
+from .core.dissection import cross_section, dissected_factor, nested_dissection
 from .core.spaces import EdgeSpace3D
 from .core.tets import tet_gradients
 from .eddy_current3d import Conductor, StrandedCoil
@@ -70,16 +70,16 @@ __all__ = ["TransientEddyCurrent3DConvergenceError", "TransientEddyCurrent3DResu
 
 _SCHEMES = ("bdf2", "backward_euler")
 
-#: A symmetric step matrix is factored in a nested-dissection order when its unknown edges number at least this many
-#: across the shortest side of the mesh and in a section across the longest (``core.dissection.counts_across``).
-#: Below, making the order takes longer than it saves. On 28 boxes, bars and plates the limits kept every case that
-#: lost time (1.15 to 26 times one factorization) and passed every one that gained (0.12 to 0.90 times).
-DISSECTION_THICKNESS, DISSECTION_SECTION = 7.5, 240
+#: A symmetric step matrix is factored in a nested-dissection order when the mesh has at least this many layers of
+#: unknown edges and this many couplings in a section (``core.dissection.cross_section``). Below, making the order
+#: takes longer than it saves. Set on 20 meshes and judged on 14 others, flat, long and graded cells among them: none
+#: above lost time, and none below would have gained 0.4 s in one factorization.
+DISSECTION_LAYERS, DISSECTION_COUPLINGS = 14, 10500
 
 
-def _dissects(points):
-    thickness, section = counts_across(points)
-    return thickness >= DISSECTION_THICKNESS and section >= DISSECTION_SECTION
+def _dissects(matrix, points):
+    layers, couplings = cross_section(matrix, points)
+    return layers >= DISSECTION_LAYERS and couplings >= DISSECTION_COUPLINGS
 
 #: test hooks for the registered injection checks (never set outside tests)
 INJECT = {"mass": 1.0, "bdf2": 1.5, "current_sign": 1.0, "resistance": 1.0, "wall_time": True, "merge": True,
@@ -504,7 +504,7 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
         """The LU of a step or Newton matrix: in the nested-dissection order of ``core.dissection`` with diagonal
         pivots preferred when it is symmetric and the mesh large enough to gain by it, otherwise, and when that
         factor fails its checks, in SuperLU's minimum-degree order with partial pivoting."""
-        if symmetric and _dissects(midpoints):
+        if symmetric and _dissects(system, midpoints):
             if not order:
                 order.append(nested_dissection(system, midpoints))
             lu = dissected_factor(splu, system, midpoints, order=order[0])
