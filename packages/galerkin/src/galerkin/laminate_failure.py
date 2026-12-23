@@ -24,6 +24,7 @@ SI units, keyword-only registry names. JAX or PyTorch values raise TypeError.
 """
 from __future__ import annotations
 
+import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -103,7 +104,7 @@ class PlyStresses(ResultSurface):
     ``mechanical_stress`` is the part caused by the resultants and ``thermal_stress`` the part caused by the
     temperature change at zero resultants, both (..., plies, 3, 3): the last axis is the component and the one
     before it the height in the ply (bottom, middle, top). ``stress`` is their sum. ``position`` (plies, 3) is
-    z (m) from the middle surface.
+    z (m) from the middle surface; ``layers`` are the plies.
     """
     UNITS = MappingProxyType({"stress": "Pa", "mechanical_stress": "Pa", "thermal_stress": "Pa", "position": "m"})
     BASIS = "3d"
@@ -112,6 +113,7 @@ class PlyStresses(ResultSurface):
     mechanical_stress: np.ndarray
     thermal_stress: np.ndarray
     position: np.ndarray
+    layers: tuple = ()
 
 
 def _layers(layers):
@@ -187,7 +189,7 @@ def _points(layers, mech, ther, dt, dg):
         for j, z in enumerate(position[i]):
             mechanical[..., i, j, :] = (mech[0] - z * mech[1]) @ to_ply
             thermal[..., i, j, :] = (ther[0] - z * ther[1] - (dt + dg * z) * alpha) @ to_ply
-    return PlyStresses(mechanical + thermal, mechanical, thermal, position)
+    return PlyStresses(mechanical + thermal, mechanical, thermal, position, tuple(layers))
 
 
 def laminate_ply_stresses(layers, *, membrane_force_per_width=None, moment_per_width=None, temperature_change=None,
@@ -464,6 +466,22 @@ def _strengths(strengths, count):
     return tuple(strengths)
 
 
+#: a strength below this fraction of its modulus is taken for a unit mistake (real plies: 1e-3 to 1e-1)
+_LOW_STRENGTH = 1e-4
+
+
+def _warn_units(layers, strengths, stacklevel):
+    """UserWarning (at the caller) when a strength is implausibly small beside the ply's modulus, as when typed in MPa."""
+    for i, (ply, k) in enumerate(zip(layers, strengths)):
+        e1, e2, _, g12, *_ = _laminate_common.constants(ply)
+        for name, modulus in zip(_STRENGTHS, (e1, e1, e2, e2, g12)):
+            value = float(getattr(k, name))
+            if value < _LOW_STRENGTH * modulus:
+                warnings.warn(f"{name} = {value:g} Pa of ply {i} is below 1e-4 of its modulus ({modulus:g} Pa); "
+                              "strengths are in Pa, so check that it was not given in MPa", UserWarning, stacklevel=stacklevel)
+                return
+
+
 def ply_failure(stresses, strengths, *, criterion) -> PlyFailure:
     """Failure index, mechanical reserve factor and mode of every point of ``stresses`` (a PlyStresses).
 
@@ -472,6 +490,7 @@ def ply_failure(stresses, strengths, *, criterion) -> PlyFailure:
         raise ValueError("stresses must be a PlyStresses (laminate_ply_stresses or recover_ply_stresses)")
     count = len(stresses.position)
     strengths = _strengths(strengths, count)
+    _warn_units(stresses.layers, strengths, 3)
     shape = stresses.stress.shape[:-1]
     index, factor, angle = np.empty(shape), np.empty(shape), np.full(shape, np.nan)
     mode = np.empty(shape, dtype="<U18")
@@ -513,7 +532,8 @@ class DiscountStep(ResultSurface):
 @dataclass(frozen=True)
 class ProgressiveFailure(ResultSurface):
     """The discount path of one section: ``steps`` (DiscountStep), ``first_ply_load_factor``,
-    ``ultimate_load_factor`` (both multiply the resultants; the thermal part is held) and ``end``: "all_plies"
+    ``ultimate_load_factor`` (both multiply the resultants; the thermal part is held; 0 when the temperature alone
+    fails a ply) and ``end``: "all_plies"
     (every ply has ended), "collapse" (the unfailed stiffness can no longer carry the load) or "no_failure" (no
     remaining mode can fail)."""
     UNITS = MappingProxyType({"first_ply_load_factor": "1", "ultimate_load_factor": "1"})
@@ -560,6 +580,7 @@ def _rules(layers, strengths, criterion, matrix_stiffness_retention, fiber_stiff
     strengths = _strengths(strengths, len(layers))
     for k in strengths:
         _checked(criterion, k)
+    _warn_units(layers, strengths, 4)
     if discount not in ("mode", "ply"):
         raise ValueError('discount must be "mode" or "ply"')
     fiber = _retention("fiber_stiffness_retention", fiber_stiffness_retention)
@@ -604,7 +625,9 @@ def progressive_failure(layers, strengths, *, criterion, matrix_stiffness_retent
 
     A failed matrix multiplies E2, nu12 and the shear moduli of its ply by matrix_stiffness_retention; failed
     fibres multiply all moduli by fiber_stiffness_retention and end the ply. ``discount="ply"`` treats any
-    failure as a fibre failure. Both retentions are required. One failed point fails its whole ply.
+    failure as a fibre failure. Both retentions are required. One failed point fails its whole ply. The test for
+    collapse does not use them: it gives every failed part 1e-6 of its stiffness and looks for a compliance 1000
+    times the intact one.
 
     The method does not predict the higher transverse strength of thin constrained plies, gradual stiffness
     loss, delamination, non-linear shear or the path after the ultimate load; see the documentation."""
