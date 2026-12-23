@@ -129,7 +129,7 @@ the mesh. The case is a plate 12 × 2 on a post 9 long, 1 above the ground (E = 
 | Check | Registered | Measured | Verdict |
 |---|---|---|---|
 | G1, limit against that of all motions of the same mesh; posts 2, 1 and 3 wide | 1e-6 | below 1e-6 (before: 1.9 times too high for the post 2 wide) | met |
-| G1, change of the limit when the elements are halved | ≤ 2 % | post 2 wide 0.5 %, 3 wide 0.8 %, 1 wide 4.9 % (1.7 % on the next mesh) | **registered, not met** |
+| G1, change of the limit when the elements are halved | ≤ 2 % | post 2 wide 0.5 %, 3 wide 0.8 %, 1 wide 4.9 % (1.7 % on the next mesh; 2.4 % with `arc_step` 0.004) | **registered, not met** |
 | G2, post 2 wide, against a slice in the 3D engine, which counts all motions | ≤ 2 % | −0.8, −0.4, −0.2 % on three meshes | met |
 | G3, half of the plate | gives the voltage maximum, and says that tilting is not judged | as registered | met |
 | G4, all earlier rows of this page | each inside its own gate | as registered | met |
@@ -138,11 +138,27 @@ the mesh. The case is a plate 12 × 2 on a post 9 long, 1 above the ground (E = 
 | H2, their limit on the coarse mesh against that with the elements halved | at most 5 % higher | at most 2.7 %, but 5.2 % for a plate between two thin beams (5.0 % in the 3D engine too) | **registered, not met** |
 | H3, comb finger between two walls against a rigid bar on a cantilever | 10 % | −5.6 % (0.355 against 0.376 GV; its voltage maximum is 14.4 GV) | met |
 | H3, two plates over one ground against the weaker one alone | 1 % | +6.5 and +8.4 % | **registered, not met** |
+| J1, after a review: one air cell 2 to 60 long beside the plate, 63 nodes | counted or warned | counted, limit that of all motions (before: called stable at 1.8 times it) | met |
+| J2, no warning on the engine's earlier models, with the first bound, 0.9 | none | one, an uneven layer (0.70 to 0.81) | **registered, not met** |
+| J2, J6, J7 with the bound 0.5, chosen after that result: the earlier models, seven new tilts, twelve new layers | tilts counted or warned, no other warning | as registered | met |
 
 The models of H1: a plate on a post off its middle, on two and on three posts, at the end of a cantilever and between two thin beams; the comb finger; the two
 plates and the weaker one alone. As slices in the 3D engine, those it does not refuse as too soft agree within 2 % (the comb finger was not run there). That engine also gives the two plates 8.9 % more
 than the weaker one alone (1.055 and 0.969 GV; here 1.051 and 0.969): alone, with more air on one side, it leans from the start. So that miss is one of the
 comparison, not of the limit. Twisting has no counterpart in plane strain.
+
+**A mesh too coarse to judge.** Where a motion is first lost, an unresolved share up to 0.1 counts it, and from 0.5 on it is taken for one of single elements. Between the two an
+`UnjudgedMotionWarning` names the voltage, also in `unjudged_motion_electric_potential`: states above it are called stable, and the limit may be too high. It came
+up with one cell on each overhang beside air cells 30 and 100 long. Refine there first.
+
+**A true tilt can also have a share above 0.5, and then nothing warns.** An independent review found this on meshes with a single cell along each overhang: a plate that
+tilts at 2.99 GV on its 35-node mesh was called stable at 5.8 GV. In 14 such models, solved again on finer meshes, the share was 0.51 to 0.98 and every one did tilt.
+Put at least two cells along each overhang, and compare the limit on a finer mesh.
+
+**The limit depends on `arc_step` where a structure tilts**, on the safe side. The search can step over to the tilted branch and then gives a lower state that is
+stable all the same. With a post 1 wide and air 2 and 4 wide at the sides, the default step gives 0.786 GV and steps of 0.03 and less 0.985 GV: 20 % low, the most seen
+so far (18 % in a review). Smaller steps are not always better: the comb finger goes from 0.355 to 0.323 GV at 0.004. The highest limit
+found with several steps is the nearest one. This is also the larger part of the 4.9 % of G1.
 
 For a structure that leans slightly from the start, `stability_limit_reason` can read `resolved_motions` where the voltage has a maximum: the curve may step
 over the narrow gap to its other branch. The limit is the last stable state all the same.
