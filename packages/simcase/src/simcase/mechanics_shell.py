@@ -45,6 +45,10 @@ SURFACES = ("plane", "cylinder", "sphere")
 VERTEX_TOLERANCE = 1e-9
 #: the most triangles one document meshes
 MAX_TRIANGLES = 200_000
+#: a cylinder or sphere whose ends leave a gap below this fraction of the circumference is refused as a mistyped seam
+SEAM_GAP = 1e-3
+#: a document's lengths are whole picometres, so an end this close to +-pi R means +-pi R (m)
+SEAM_TOLERANCE = 1e-12
 ENTRY_KEYS = {
     PLATE: frozenset({"type", "youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor", "layers",
                       "supports", "membrane_supports", "gauge_pressure", "point_forces", "temperature_change",
@@ -308,15 +312,7 @@ def validate_shell(doc) -> None:
             radius = float(surface["radius"])
             if not radius > 0:
                 _refuse("must be positive", f"{path}.surface.radius", "E-DOMAIN")
-            grid = views.rectangle_mesh(doc, "corners")
-            (x0, y0), (x1, y1) = grid.origin, grid.upper
-            limit = np.pi * radius * (1 + 1e-12)
-            if stype == "cylinder" and (abs(y0) > limit or abs(y1) > limit):
-                _refuse(f"the cylinder's arc length v runs from -pi R to pi R ({limit:.6g} m): ymin and ymax must "
-                        "lie in it", f"{path}.surface.radius", "E-DOMAIN")
-            if stype == "sphere" and (x0 < -1e-12 * radius or x1 > limit or abs(y0) > limit or abs(y1) > limit):
-                _refuse(f"the sphere's u (colatitude arc) runs from 0 to pi R and v from -pi R to pi R "
-                        f"({limit:.6g} m)", f"{path}.surface.radius", "E-DOMAIN")
+            surface_ranges(doc)
         if layered and "material_axis" not in p:
             _refuse("a laminated shell needs material_axis (the direction the ply rotations are measured from)",
                     f"{path}.material_axis", "E-KEY-MISSING")
@@ -346,6 +342,67 @@ def validate_shell(doc) -> None:
 
 # ----------------------------------------------------------------------------- the solves
 
+def surface_ranges(doc):
+    """``(u range, v range, closed)`` of a shell document (m), refusing a range beyond its surface or a nearly closed
+    seam.
+
+    pi R is not a whole number of picometres, as every length of a rectangle is, so an end within ``SEAM_TOLERANCE``
+    of +-pi R is taken as +-pi R: the mesher then joins the two ends (``closed``). A gap larger than that and below
+    ``SEAM_GAP`` of the circumference would silently make a slit shell, and is refused."""
+    name, p, path, kind = _entry(doc)
+    grid = views.rectangle_mesh(doc, "corners")
+    (x0, y0), (x1, y1) = grid.origin, grid.upper
+    stype = p["surface"]["type"]
+    if stype == "plane":
+        return (x0, x1), (y0, y1), False
+    where = f"{path}.surface.radius"
+    limit = np.pi * float(p["surface"]["radius"])
+    tolerance = max(SEAM_TOLERANCE * (1 + 1e-9), 4 * np.finfo(float).eps * limit)
+
+    def end(value):
+        return float(np.copysign(limit, value)) if abs(abs(value) - limit) <= tolerance else value
+    y0, y1 = end(y0), end(y1)
+    if stype == "cylinder" and (abs(y0) > limit or abs(y1) > limit):
+        _refuse(f"the cylinder's arc length v runs from -pi R to pi R ({limit:.6g} m): ymin and ymax must "
+                f"lie in it{_full_circumference(doc, limit)}", where, "E-DOMAIN")
+    if stype == "sphere":
+        x1 = end(x1)
+        if x0 < 0 or x1 > limit or abs(y0) > limit or abs(y1) > limit:
+            _refuse(f"the sphere's u (colatitude arc) runs from 0 to pi R and v from -pi R to pi R "
+                    f"({limit:.6g} m){_full_circumference(doc, limit)}", where, "E-DOMAIN")
+    closed = y0 == -limit and y1 == limit
+    gap = 2 * limit - (y1 - y0)
+    if not closed and gap < SEAM_GAP * 2 * limit:
+        base, number, unit = _seam_text(doc, limit)
+        _refuse(f"the {stype} is almost closed: ymin and ymax leave a gap of {gap:.3g} m, so its seam would stay open "
+                f"and the shell would be solved as a slit one. To join the seam write the full circumference, "
+                f"\"ymin\": -{number}, \"ymax\": {number} (pi R in {unit}, to the picometre); for a slit shell leave "
+                f"a gap of at least {SEAM_GAP:g} of the circumference ({SEAM_GAP * 2 * limit:.3g} m)",
+                f"{base}.domain.ymax", "E-DOMAIN")
+    return (x0, x1), (y0, y1), closed
+
+
+def _seam_text(doc, limit):
+    """The rectangle's path and pi R as a number of its ``length_unit``, rounded to the picometre."""
+    from decimal import Decimal, localcontext
+
+    from .geometry_document import pm_per_length_unit
+    from .steady_boundary_contract import rect_geometry_03
+    base = rect_geometry_03(doc)[0]
+    block = doc.data["geometry"]
+    for key in base.split(".")[1:]:
+        block = block[key]
+    symbol, per_unit = pm_per_length_unit(block["length_unit"], f"{base}.length_unit")
+    with localcontext(prec=20):
+        number = Decimal(round(limit * 1e12)) * per_unit.denominator / per_unit.numerator
+    return base, format(number.normalize(), "f"), symbol
+
+
+def _full_circumference(doc, limit):
+    _base, number, unit = _seam_text(doc, limit)
+    return f'; the full circumference is "ymin": -{number}, "ymax": {number} in {unit}'
+
+
 def surface_map(surface):
     """``points (n, 2) -> (n, 3)`` of the parameter rectangle onto a surface (u, v lengths in m)."""
     stype = surface["type"]
@@ -366,10 +423,9 @@ def build_mesh(doc):
         from .mechanics import build_rectangle
         return build_rectangle(doc)
     from galerkin.mesh import parametric_shell_mesh
-    grid = views.rectangle_mesh(doc, "corners")
-    (x0, y0), (x1, y1) = grid.origin, grid.upper
-    nx, ny = grid.subdivisions
-    return parametric_shell_mesh(surface_map(p["surface"]), u_range=(x0, x1), v_range=(y0, y1), nx=nx, ny=ny)
+    u_range, v_range, _closed = surface_ranges(doc)
+    nx, ny = (int(n) for n in doc.si["mesh"]["subdivision_count"])
+    return parametric_shell_mesh(surface_map(p["surface"]), u_range=u_range, v_range=v_range, nx=nx, ny=ny)
 
 
 def _vertex(mesh, position, where):
@@ -533,6 +589,8 @@ class ShellRunResult:
                       np.sum(np.asarray(s.reaction_force), axis=0))]}
         if kind == SHELL:
             result["surface"] = dict(p["surface"])
+            if surface_ranges(doc)[2]:
+                result["mesh"]["closed"] = True
         stiffness = self.laminate()
         if stiffness is not None:
             result["layers"] = [{"material": layer["material"], "thickness": vo(float(layer["thickness"]), "thickness"),
