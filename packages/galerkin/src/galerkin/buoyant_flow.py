@@ -57,7 +57,8 @@ STALL_AFTER, STALL_DROP = 10, 1e-3  # a step stops early when, after 10 iteratio
 CONTINUATION_STEPS = 8            # default largest number of gravity steps
 NON_BOUSSINESQ = 0.1              # beta * max|T - T_ref| over the fluid above this: warned
 TURBULENT_RAYLEIGH = 1e8          # a Rayleigh estimate above this: warned
-ONSET_RAYLEIGH = 1708.0           # Rayleigh-Benard onset between rigid plates: a fluid heated from below at rest above it
+ONSET_RAYLEIGH = 1708.0           # onset of an unbounded layer between rigid plates (a closed cavity's is higher)
+START = "mean"                    # Newton's start: "mean" (prescribed mean per component) or "conduction"
 REST_PECLET = 1.0                 # ... with max|u| L / alpha below this is warned (the rest state is usually unstable)
 INTERFACE = "interface"
 
@@ -328,6 +329,7 @@ class _Coupled:
             local = -q_in * lengths(rows)[:, None] * (EDGE_WEIGHTS @ edge_shape)[None, :]
             self.G += np.bincount(edge_dofs(rows).ravel(), weights=local.ravel(), minlength=self.n_t)
         self.H = sp.csr_matrix((self.n_t, self.n_t))
+        self.ambient = []                                   # (dofs, ambient temperature) per convection tag
         self.Bc = np.zeros(self.n_t)
         mass = np.einsum("q,qi,qj->ij", EDGE_WEIGHTS, edge_shape, edge_shape)
         for tag, pair in (convection or {}).items():
@@ -339,6 +341,7 @@ class _Coupled:
                 raise ValueError(f"convection[{tag!r}] heat_transfer_coefficient must be >= 0")
             rows = tagged(tag, "convection")
             dofs = edge_dofs(rows)
+            self.ambient.append((np.unique(dofs), ambient))
             local = h * lengths(rows)[:, None, None] * mass[None]
             self.H = self.H + sp.csr_matrix((local.ravel(), (np.repeat(dofs, 3, axis=1).ravel(),
                                                              np.tile(dofs, (1, 3)).ravel())), (self.n_t, self.n_t))
@@ -348,6 +351,7 @@ class _Coupled:
         self.fixed_t = prescribed_temperatures(mesh, prescribed_temperature, 2, space, self.n_t,
                                                exterior_oriented[:, :2], tagged)
         dof_labels = _p2.labels(space, labels)
+        self.dof_labels = dof_labels
         supported = np.zeros(components, dtype=bool)
         for dof in self.fixed_t:
             supported[dof_labels[dof]] = True
@@ -488,7 +492,30 @@ class _Coupled:
         temperature = np.zeros(self.n_t)
         for dof, value in self.fixed_t.items():
             temperature[dof] = value
-        return u, np.zeros(self.n_p), 0.0, self.conduction(temperature)
+        return u, np.zeros(self.n_p), 0.0, (self.conduction(temperature) if START == "conduction"
+                                            else self.mean_start(temperature))
+
+    def mean_start(self, temperature):
+        """The prescribed temperatures, and every free temperature at the mean of the prescribed ones in its
+        connected component (with none there, the mean ambient temperature of its convection conditions): a start at
+        0 K would put a false layer of the full temperature scale next to every wall, and the conduction solution is a
+        poorer start for the flow than a uniform field (registered comparison in the docs)."""
+        out = temperature.copy()
+        labels = self.dof_labels
+        fixed = np.array(sorted(self.fixed_t), dtype=int)
+        for component in np.unique(labels):
+            members = labels == component
+            held = fixed[members[fixed]] if len(fixed) else fixed
+            if len(held):
+                level = float(np.mean(temperature[held]))
+            else:
+                ambient = [a for dofs, a in self.ambient if np.any(members[dofs])]
+                level = float(np.mean(ambient)) if ambient else 0.0
+            free = members.copy()
+            if len(fixed):
+                free[fixed] = False
+            out[free] = level
+        return out
 
     def conduction(self, temperature):
         """The conduction solution at rest (u = 0) with the prescribed temperatures, the start of Newton: a start at
@@ -865,7 +892,7 @@ def _warnings(system, temperature, velocity=None):
             along = float(np.einsum("tq,tqd,d->", system.w[parent], gradient, direction))
             if peclet < REST_PECLET and along > 0:
                 out.append(f"at rest above onset: fluid region {name!r} is heated from below (its temperature rises "
-                           f"along g) with a Rayleigh estimate of {ra:.3g}, above {ONSET_RAYLEIGH:g}, yet its flow is at "
+                           f"along g) with a Rayleigh estimate of {ra:.3g}, above {ONSET_RAYLEIGH:g} (the onset of an unbounded layer), yet its flow is at "
                            f"rest (max|u| L / alpha = {peclet:.2g}). The rest state solves the equations but is "
                            "usually unstable here, and Newton found it; to reach the convective state, solve once "
                            "with a body_force_density of the size of the buoyancy rho beta dT |g|, shaped as one roll, "
