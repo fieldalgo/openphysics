@@ -1,0 +1,283 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``results.crack_growth`` of mechanics.crack3d documents. The criteria L1 to L8 were registered before the results
+(docs/packages/simcase/crack_life.md, "Validation"); each test names its row and prints what it measured."""
+import copy
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from galerkin.crack_growth import crack_growth_life
+from simcase import Document, crack_life, mechanics_crack3d as c3, run
+from simcase.diagnostics import DocumentError
+from test_mechanics_crack3d import CLOSED, PULL, circle, surface, tada, through
+
+LAW = dict(reference_growth_rate="1e-11 m", reference_stress_intensity_range="1 MPa m^(1/2)", paris_exponent=3)
+RATE = dict(reference_growth_rate=1e-11, reference_stress_intensity_range=1e6, paris_exponent=3.0)
+HERE = "results.crack_growth"
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def grown(doc, final="0.6 m", count=3, load=(0, 1), periodic=True, law=LAW, **constants):
+    data = copy.deepcopy(doc.data)
+    data["materials"]["steel"].update({**law, **constants})
+    data["results"] = {"crack_growth": {"final_crack_length": final, "crack_length_count": count,
+                                        "load_factor": list(load), "periodic": periodic}}
+    return Document.from_dict(data)
+
+
+def strip(**kwargs):
+    """A crack across a strip, a/b = 0.5, on a coarse mesh."""
+    return through(**{"h": 0.1, "a": 0.5, **kwargs})
+
+
+def refused(make, code, path, *words):
+    with pytest.raises(DocumentError) as caught:
+        make()
+    assert caught.value.code == code and path in caught.value.path, (caught.value.code, caught.value.path)
+    assert all(w in str(caught.value) for w in words), str(caught.value)
+
+
+@pytest.fixture(scope="module")
+def grew():
+    return run(grown(strip()), verbose=False)
+
+
+@pytest.fixture(scope="module")
+def table(grew):
+    """The strip's three lengths, each a document of its own without ``results.crack_growth``."""
+    g = grew.growth
+    return g.crack_length, [run(strip(a=a, h=h), verbose=False) for a, h in zip(g.crack_length, g.element_size)]
+
+
+# ---- L1: the document is separate documents and one engine call ------------------------------------------------------
+
+def test_the_table_is_separate_documents_and_the_life_the_engine_call(grew, table):
+    """L1, bit for bit."""
+    a, runs = table
+    g = grew.growth
+    assert a == pytest.approx([0.5, 0.5 * 1.2 ** 0.5, 0.6], rel=1e-15) and (a[0], a[-1]) == (0.5, 0.6)
+    # the element size keeps its ratio to the distance ahead of the front, 1 - a, the smaller one here
+    assert g.element_size == pytest.approx(0.1 * (1 - a) / 0.5, rel=1e-14)
+    for i, r in enumerate(runs):
+        k, y = r.front.opening_stress_intensity_factor[0], r.front.position[:, 1]
+        assert g.mean_stress_intensity_factor[i] == crack_life.mean_opening(r.front, np.zeros(len(k), bool))[0]
+        assert g.mean_stress_intensity_factor[i] == pytest.approx(
+            np.sum((k[1:] + k[:-1]) / 2 * np.abs(np.diff(y))) / 0.2, rel=1e-13)
+        assert g.largest_stress_intensity_factor[i] == k.max()
+        assert g.variation[i] == pytest.approx(np.ptp(k) / g.mean_stress_intensity_factor[i], rel=1e-12)
+    for life, k in ((g.life, g.mean_stress_intensity_factor),
+                    (g.life_from_largest, g.largest_stress_intensity_factor)):
+        direct = crack_growth_life(crack_length=g.crack_length, stress_intensity_factor=k, load_factor=[0, 1], **RATE)
+        assert life.repeats_to_end == direct.repeats_to_end and life.status == direct.status == "final_length"
+        assert np.array_equal(life.repeats, direct.repeats)
+    half = crack_growth_life(crack_length=g.crack_length[::2], stress_intensity_factor=g.mean_stress_intensity_factor[
+        ::2], load_factor=[0, 1], **RATE)
+    assert g.interval_estimate == abs(half.repeats_to_end / g.life.repeats_to_end - 1) > 0
+    assert g.life_from_largest.repeats_to_end < g.life.repeats_to_end
+
+
+# ---- L2 to L4: closed forms and the spacing of the lengths -----------------------------------------------------------
+
+@pytest.mark.slow
+def test_a_circular_crack_against_the_closed_life():
+    """L2: K_I = 2 sigma sqrt(a / pi), m = 3: N = 2 (a0^-1/2 - a1^-1/2) / (C (2 sigma / sqrt(pi))^3)."""
+    g = run(grown(circle(0.2, 10.0), final="2 m", count=4), verbose=False).growth
+    exact = 2 * (1 - 2 ** -0.5) / (1e-11 * CLOSED ** 3)
+    error = g.life.repeats_to_end / exact - 1
+    print(f"\nL2 {100 * error:.2f} %; every other length left out {100 * g.interval_estimate:.2g} %")
+    assert abs(error) <= 0.061 and g.assumption == "the circular crack stays a circle"
+
+
+@pytest.mark.slow
+def test_a_crack_across_the_width_against_tada_and_the_spacing_of_the_lengths():
+    """L3 and L4."""
+    lives = [run(grown(through(h=0.015, a=0.3, width=0.05), count=n), verbose=False).growth for n in (6, 11)]
+    a = np.linspace(0.3, 0.6, 20001)
+    f = 1 / (1e-11 * (np.sqrt(np.pi * a) * tada(a)) ** 3)
+    exact = float(np.sum((f[1:] + f[:-1]) / 2 * np.diff(a)))
+    error = lives[0].life.repeats_to_end / exact - 1
+    change = abs(lives[1].life.repeats_to_end / lives[0].life.repeats_to_end - 1)
+    print(f"\nL3 {100 * error:.2f} %; L4 {100 * change:.2g} % against {100 * lives[0].interval_estimate:.2g} %")
+    assert abs(error) <= 0.046 and change <= lives[0].interval_estimate
+
+
+# ---- L5 and L8: how the growth ends, and loads below zero ------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def life_of(grew, table):
+    """The life of another history or material on the strip's own solves."""
+    runs = {round(a, 9): r for a, r in zip(*table)}
+
+    def life(**changes):
+        doc = grown(strip(), **changes)
+        lengths = crack_life.lengths(doc)[1:]
+        longer = [(crack_life.at_length(doc, a), (round(float(a), 9), None)) for a in lengths]
+        return crack_life.grow(doc, grew, longer, lambda _doc, a: runs[a])
+    return life
+
+
+def test_how_the_growth_ends(life_of, grew):
+    k = grew.growth.mean_stress_intensity_factor
+    text = lambda v: f"{float(v)!r} N/m^(3/2)"
+    level = float(np.sqrt(k[0] * k[1]))
+    broke = life_of(fracture_toughness=text(level))
+    assert broke.life.status == "fracture" and 0.5 < broke.life.final_crack_length < 0.5 * 1.2 ** 0.5
+    assert broke.life.repeats_to_end < grew.growth.life.repeats_to_end
+    assert "to fracture at" in broke.lines()[0]
+    # Delta K grows with the crack, so a crack that starts below the threshold does not start
+    stopped = life_of(threshold_stress_intensity_range=text(level))
+    assert stopped.life.status == "arrested" and stopped.life.final_crack_length == 0.5
+    assert np.isinf(stopped.life.repeats_to_end) and np.isnan(stopped.interval_estimate)
+    summary = stopped.summary()
+    assert summary["repeats_to_end"]["value"] is None and summary["status"] == "arrested"
+    assert "stops at 0.5 m" in stopped.lines()[0] and "no number" in stopped.lines()[-1]
+    direct = crack_growth_life(crack_length=grew.growth.crack_length, stress_intensity_factor=k, load_factor=[0.2, 1],
+                               walker_exponent=0.5, **RATE)
+    walker = life_of(load=(0.2, 1), walker_exponent=0.5).life
+    assert walker.repeats_to_end == pytest.approx(direct.repeats_to_end, rel=1e-9)
+
+
+def test_the_history(life_of):
+    """L8: a load below zero closes the crack, so [-1, 1] is [0, 1]; the history once is half a cycle of it."""
+    full = life_of().life.repeats_to_end
+    assert life_of(load=(-1, 1)).life.repeats_to_end == full
+    assert life_of(load=(-3, 1)).life.repeats_to_end == full
+    assert life_of(load=(0, 1), periodic=False).life.repeats_to_end == pytest.approx(2 * full, rel=1e-12)
+    assert life_of(load=(0, 2)).life.repeats_to_end == pytest.approx(full / 8, rel=1e-12)
+    assert life_of(load=(0.5, 1)).life.repeats_to_end == pytest.approx(8 * full, rel=1e-12)
+
+
+# ---- L6: what one length does not describe ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("make, code, path, words", [
+    (lambda: grown(surface(), "1.2 m"), "E-CONTRACT", HERE, ("surface crack", "Without results.crack_growth")),
+    (lambda: grown(surface(c=1.0), "1.2 m"), "E-CONTRACT", HERE, ("surface crack", "Without results.crack_growth")),
+    (lambda: grown(strip(), "0.4 m"), "E-DOMAIN", "final_crack_length", ("above the crack's own length",)),
+    (lambda: grown(strip(), "0.5 m"), "E-DOMAIN", "final_crack_length", ("above the crack's own length",)),
+    (lambda: grown(strip(), "1.1 m"), "E-DOMAIN", "final_crack_length", ("the box does not take",)),
+    (lambda: grown(circle(), "5 m"), "E-DOMAIN", "final_crack_length", ("the box does not take",)),
+    (lambda: grown(strip(), count=2), "E-DOMAIN", "crack_length_count", ("from 3 to 50",)),
+    (lambda: grown(strip(), load=(-1, 0)), "E-DOMAIN", "load_factor", ("below zero closes it",)),
+    (lambda: grown(strip(), load=(1, 1)), "E-DOMAIN", "load_factor", ("constant load",)),
+    (lambda: grown(strip(), law={"paris_exponent": 3}), "E-PROPERTY-MISSING", "reference_growth_rate", ("Paris law",)),
+])
+def test_refused_documents(make, code, path, words):
+    refused(make, code, path, *words)
+
+
+def test_an_ellipse_is_refused_and_a_circle_in_other_words_is_not():
+    data = copy.deepcopy(circle().data)
+    data["physics"]["crack"]["crack"]["semi_axes"] = {"x": "1 m", "y": "100 cm"}
+    grown(Document.from_dict(data), "2 m")
+    data["physics"]["crack"]["crack"]["semi_axes"]["y"] = "1.01 m"
+    refused(lambda: grown(Document.from_dict(data), "2 m"), "E-CONTRACT", HERE, "ellipse",
+            "Without results.crack_growth")
+
+
+def test_the_example_of_the_page_is_accepted():
+    pages = [(ROOT / "docs" / part / "packages" / "simcase" / "crack_life.md").read_text(encoding="utf-8")
+             for part in (".", "locales/ko/pages")]
+    examples = [page.split("```json\n")[1].split("```")[0] for page in pages]
+    assert examples[0] == examples[1]
+    doc = Document.from_dict(json.loads(examples[0]))
+    assert crack_life.lengths(doc)[[0, -1]].tolist() == [0.004, 0.01]
+
+
+def test_constants_without_the_request_and_tubes_with_it_are_refused():
+    data = grown(strip()).data
+    without = {k: v for k, v in data.items() if k != "results"}
+    refused(lambda: Document.from_dict(without), "E-CONTRACT", "materials.steel.reference_growth_rate", HERE)
+    given = copy.deepcopy(data)
+    given["physics"]["crack"]["crack"]["integration_annulus_radii"] = {"unit": "m", "values": [[0.15, 0.3]]}
+    refused(lambda: Document.from_dict(given), "E-CONTRACT", "integration_annulus_radii", "default tubes")
+
+
+def test_a_length_the_mesh_cannot_take_is_refused_before_the_first_solve(monkeypatch):
+    monkeypatch.setattr(c3, "_solved", lambda *a: pytest.fail("solved before every mesh was made"))
+    monkeypatch.setattr(c3.m3, "check_size", lambda mesh, quadratic: None if mesh.nodes[
+        mesh.tagged_faces["crack_upper"], 0].max() < 0.55 else c3._refuse("too many", "mesh.element_size", "E-MESH-COUNT"))
+    refused(lambda: run(grown(strip()), verbose=False), "E-MESH-COUNT", "final_crack_length", "at the crack length 0.6 m")
+
+
+@pytest.mark.parametrize("doc, words", [
+    (lambda: strip(traction={"z0": (0, 0, 1.0), "z1": (0, 0, -1.0)}), ("close the crack",)),
+    (lambda: strip(traction={**PULL, "z1": (0.2, 0, 1.0), "z0": (-0.2, 0, -1.0), "x1": (0, 0, 0.2),
+                             "x0": (0, 0, -0.2)}), ("K_II or K_III", "leave its plane")),
+])
+def test_refused_after_the_first_solve(doc, words):
+    refused(lambda: run(grown(doc()), verbose=False), "E-DOMAIN", HERE, "at the crack length 0.5 m", *words)
+
+
+def test_a_front_that_does_not_keep_its_shape_is_refused(grew):
+    """K_I of the strip's own front, raised at one inner vertex: 4.9 % is taken, 6 % is not."""
+    front = copy.copy(grew.front)
+    k = grew.front.opening_stress_intensity_factor
+
+    def raised(part):
+        object.__setattr__(front, "opening_stress_intensity_factor", np.full_like(k, k[0, 0]))
+        front.opening_stress_intensity_factor[0, 1] *= 1 + part
+        return crack_life._row(type("Run", (), {"front": front}), 0.5)
+    assert raised(0.049)[2] < crack_life.EVEN
+    refused(lambda: raised(0.06), "E-DOMAIN", HERE, "differs along the front", "Without results.crack_growth")
+
+
+def test_ends_at_a_free_surface_are_left_out():
+    """A strip with free sides: the ends have no K, and they and the vertices next to them count for nothing."""
+    data = copy.deepcopy(strip(width=1.6).data)
+    del data["physics"]["crack"]["supports"]
+    free = run(Document.from_dict(data), verbose=False).front
+    k, y = free.opening_stress_intensity_factor[0], free.position[:, 1]
+    mean, used = crack_life.mean_opening(free, np.isnan(k))
+    assert np.isnan(k[[0, -1]]).all() and used.tolist() == [False] * 2 + [True] * (len(k) - 4) + [False] * 2
+    inner = slice(2, -2)
+    assert mean == pytest.approx(np.sum((k[inner][1:] + k[inner][:-1]) / 2 * np.diff(y[inner]))
+                                 / np.ptp(y[inner]) * np.sign(y[-1] - y[0]), rel=1e-12)
+
+
+# ---- L7: units ---------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("unit", [1e-9, 1e3])
+def test_lengths_scale_out(unit, grew):
+    law = dict(reference_growth_rate=f"{1e-11 * unit!r} m", paris_exponent=3,
+               reference_stress_intensity_range=f"{1e6 * unit ** 0.5!r} N/m^(3/2)")
+    g = run(grown(strip(unit=unit), final=f"{0.6 * unit!r} m", law=law), verbose=False).growth
+    assert g.life.repeats_to_end == pytest.approx(grew.growth.life.repeats_to_end, rel=1e-9)
+
+
+@pytest.mark.parametrize("rate, stress_unit, scale", [
+    ("4.2e-8 m", "MPa m^(1/2)", 1.0), ("4.2e-5 mm", "N/mm^(3/2)", 1e6 / 1000 ** 1.5),
+    (f"{4.2e-8 / 0.0254!r} in", "ksi in^(1/2)", 1e6 / (6894757.293168 * 0.0254 ** 0.5)),
+    (f"{4.2e-8 / 0.0254!r} in", "psi in^(1/2)", 1e6 / (6894.757293168 * 0.0254 ** 0.5))])
+def test_the_law_may_be_given_in_the_units_of_its_source(life_of, rate, stress_unit, scale):
+    """L7: the same material, 4.2e-8 m a cycle at 20 MPa m^(1/2), m = 3.3, threshold 0.1, toughness 60."""
+    k = lambda value: f"{value * scale!r} {stress_unit}"
+    law = lambda r, k: dict(law=dict(reference_growth_rate=r, reference_stress_intensity_range=k(20.0),
+                                     paris_exponent=3.3),
+                            threshold_stress_intensity_range=k(0.1), fracture_toughness=k(60.0))
+    si = life_of(**law("4.2e-8 m", lambda v: f"{v * 1e6!r} N/m^(3/2)")).life
+    life = life_of(**law(rate, k)).life
+    assert life.status == si.status == "final_length"
+    assert life.repeats_to_end == pytest.approx(si.repeats_to_end, rel=1e-9)
+
+
+# ---- what the run tells and saves --------------------------------------------------------------------------------------
+
+def test_the_log_the_summary_and_the_files(grew, table, tmp_path):
+    grew.save(tmp_path / "out")
+    g, summary = grew.growth, json.loads((tmp_path / "out" / "summary.json").read_text())
+    s, log = summary["crack_growth"], "\n".join(grew.log)
+    assert s["repeats_to_end"]["value"] == g.life.repeats_to_end
+    assert s["from_the_largest_k_on_the_front"]["repeats_to_end"]["value"] == g.life_from_largest.repeats_to_end
+    assert s["assumption"] == "the crack across the whole width keeps a straight front" and s["assumption"] in log
+    assert s["largest_variation_along_front"] == g.variation.max() > 0 and "differs by" in log
+    assert "closes the crack" in s["load_below_zero"] and "with the largest K_I on the front" in log
+    with np.load(tmp_path / "out" / "fields.npz") as f:
+        assert np.array_equal(f["table_crack_length"], g.crack_length)
+        assert np.array_equal(f["life_load_repeats"], g.life.repeats)
+        added = set(f.files) - set(table[1][0].arrays()) - {"field_layout", "result_format", "metadata_json"}
+        assert added == set(crack_life.FIELDS)                 # and everything else is of the document's own length
+        for name, value in table[1][0].arrays().items():
+            assert np.array_equal(f[name], value, equal_nan=True), name
