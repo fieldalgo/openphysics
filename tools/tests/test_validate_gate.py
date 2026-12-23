@@ -218,12 +218,16 @@ def test_every_linux_check_runs_in_exactly_one_part():
     assert seen == {"checks": 16, "distributions": 1, "studio": 4}
 
 
+def action(name):
+    return load(ROOT / ".github" / "actions" / name / "action.yml")["runs"]["steps"]
+
+
 def test_the_solidcraft_cache_follows_the_pinned_build():
     # The checkout with its build is reused only for the same build.py (revision, flags) and toolchain, and
     # only when the worker itself has to be rebuilt.
     build = (ROOT / "tools" / "studio_cad" / "build.py").read_text(encoding="utf-8")
     pin = re.search(r'pin = "\+([\d.]+)"', build).group(1)
-    steps = load()["jobs"]["cad-worker"]["steps"]
+    steps = action("cad-worker")
     caches = {step["id"]: step for step in steps if step.get("uses", "").startswith("actions/cache@")}
     assert set(caches) == {"cache", "solidcraft"}
     for step in caches.values():
@@ -236,21 +240,47 @@ def test_the_solidcraft_cache_follows_the_pinned_build():
         if "studio_cad/build" in step.get("run", "") and "Fetch" not in step["name"]:
             assert step["if"] == rebuild, step["name"]
 
+
 def test_the_meshloom_build_is_reused_only_for_the_same_sources():
     # Its sources are dated back only after an exact hit: with restore-keys or without the condition, cargo
     # would take a build of other sources for a current one.
-    steps = load()["jobs"]["linux-py312-tests"]["steps"]
-    names = [step.get("id") or step.get("name") for step in steps]
-    cache = steps[names.index("meshloom")]["with"]
+    cache, date, install, check = action("meshloom")
     pin = re.search(r'channel = "([\d.]+)"', (ROOT / "packages/meshloom/rust-toolchain.toml").read_text()).group(1)
-    assert cache["path"] == "packages/meshloom/target" and "restore-keys" not in cache
-    assert f"-rust{pin}-" in cache["key"] and "hashFiles('packages/meshloom/**')" in cache["key"]
-    date = steps[names.index("meshloom") + 1]
+    assert cache["id"] == "meshloom" and cache["with"]["path"] == "packages/meshloom/target"
+    assert "restore-keys" not in cache["with"]
+    assert f"-rust{pin}-" in cache["with"]["key"] and "hashFiles('packages/meshloom/**')" in cache["with"]["key"]
     assert "touch -d" in date["run"] and date["if"] == "steps.meshloom.outputs.cache-hit == 'true'"
-    install = names.index("Install pinned validation environment")
-    assert names.index("meshloom") + 2 == install
-    # Without the kernel its tests would skip: the step after the install fails, whether it was cached or not.
-    assert "import meshloom._kernel" in steps[install + 1]["run"] and "if" not in steps[install + 1]
+    assert "pip install" in install["run"] and "if" not in install
+    # Without the kernel its tests would skip: the last step fails, whether the build was cached or not.
+    assert "import meshloom._kernel" in check["run"] and "if" not in check
+
+
+def test_the_caches_are_filled_on_main_with_the_keys_pull_requests_read():
+    # warm-caches.yml runs as soon as a change lands, while validate.yml's main runs wait for one another.
+    # Keys and paths are written once, in the two actions, which both workflows use.
+    warm = load(ROOT / ".github" / "workflows" / "warm-caches.yml")
+    validate = load()
+    uses = lambda job: [step.get("uses", "") for step in job["steps"]]  # noqa: E731
+    for name, job in (("cad-worker", "cad-worker"), ("meshloom", "linux-py312-tests")):
+        here = f"./.github/actions/{name}"
+        assert uses(warm["jobs"][name]).count(here) == 1 and uses(validate["jobs"][job]).count(here) == 1
+    for path in (VALIDATE, ROOT / ".github" / "workflows" / "warm-caches.yml"):
+        text = path.read_text(encoding="utf-8")
+        assert not re.search(r"key: (cad-worker|solidcraft|meshloom)", text), path
+    # every file the keys hash, and the actions themselves (a new key prefix empties the cache too)
+    assert set(warm["on"]) == {"push", "workflow_dispatch"} and warm["on"]["push"]["branches"] == ["main"]
+    assert {"tools/studio_cad/**", "packages/meshloom/**", ".github/actions/cad-worker/**",
+            ".github/actions/meshloom/**"} <= set(warm["on"]["push"]["paths"])
+    assert warm["concurrency"]["group"] != validate["concurrency"]["group"]
+    assert warm["concurrency"]["cancel-in-progress"] is False and warm["permissions"] == {"contents": "read"}
+    # the same runner image, Python and Rust, or the cached builds would not fit
+    parts = validate["jobs"]["linux-py312-tests"]
+    assert warm["jobs"]["meshloom"]["runs-on"] == parts["runs-on"]
+    assert warm["jobs"]["cad-worker"]["runs-on"] == validate["jobs"]["cad-worker"]["runs-on"]
+    for text in ("setup-python@", "rustup toolchain install"):
+        pick = lambda job: next((step.get("with"), step.get("run")) for step in job["steps"]  # noqa: E731
+                                if text in step.get("uses", "") + step.get("run", ""))
+        assert pick(warm["jobs"]["meshloom"]) == pick(parts), text
 
 
 def gate_regains_draft_term(workflow):

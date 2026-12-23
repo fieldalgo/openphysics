@@ -282,6 +282,13 @@ pushes and manual dispatch it also needs the job `main-only` to succeed: it call
 `pyodide-smoke` is not among the jobs `tests` needs: its result shows on the pull request and does
 not block it.
 
+**Caches filled on `main`.** `warm-caches.yml` builds the CAD worker, its SolidCraft build and meshloom's
+kernel as soon as a push to `main` changes their sources (or their cache keys), outside the queue of the
+full runs. A pull request reads only the caches `main` wrote and its own, and while a full run waited for
+the one before it, every new pull request compiled the worker again. The keys and paths are written once,
+in the actions under `.github/actions/`, which that workflow and `validate.yml` share. It is not a required
+check: when it fails or a cache was evicted, `validate.yml` builds what is missing.
+
 **Studio 3D faces browser check** (`studio-3d-faces-browser`). The job runs
 `tools/studio_browser/model3d_faces_browser.mjs` in Chromium against a Studio server it starts. It is
 the only guard of six call sites of the Studio 3D page: six mutations there pass every other check
