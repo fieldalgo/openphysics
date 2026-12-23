@@ -257,3 +257,30 @@ def test_torus_surface_triangles_are_about_equilateral(delta):
     area = 0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
     mean_ratio = 4 * math.sqrt(3) * area / (lengths ** 2).sum(1)      # 1 for an equilateral triangle
     assert mean_ratio.mean() >= 0.95 and (lengths.max(1) / lengths.min(1)).max() <= 1.6
+
+
+def _turned_one_by_one(xyz, tris, outward):
+    """The outward triangles as the builders first computed them, one triangle at a time."""
+    out = []
+    for t in tris:
+        x = [np.array(xyz[i]) for i in t]
+        normal = np.cross(x[1] - x[0], x[2] - x[0])
+        out.append(t if np.dot(normal, outward(x)) > 0 else (t[0], t[2], t[1]))
+    return out
+
+
+@pytest.mark.parametrize("center", [(0.0, 0.0, 0.0), (1.25, -3.7, 1e3)])
+def test_sphere_and_torus_triangles_point_outward_one_by_one(center):
+    # The builders turn all triangles of a surface at once; each must be as it was when turned alone.
+    c = np.array(center)
+    out = builder.sphere_patch(center, 0.3, frequency=5)
+    tris = [tuple(t) for t in out["triangles"].tolist()]
+    assert _turned_one_by_one(out["points"], tris, lambda x: sum(x) - 3 * c) == tris
+    out = builder.torus_patch(center, 1.0, 0.3, counts=(24, 16))
+    tris = [tuple(t) for t in out["triangles"].tolist()]
+
+    def from_circle(x):
+        mid = sum(x) / 3
+        flat = (mid - c) * (1.0, 1.0, 0.0)
+        return mid - (c + flat / np.linalg.norm(flat))
+    assert _turned_one_by_one(out["points"], tris, from_circle) == tris
