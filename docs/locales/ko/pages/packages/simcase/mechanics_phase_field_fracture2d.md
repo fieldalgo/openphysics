@@ -76,7 +76,7 @@ result.save("out/")                                         # summary.json, fiel
 선분은 묶인 손상이 됩니다. 선분이 양의 길이로 지나는 삼각형을 모두 찾고 그 가장 긴 변 r(지나는 삼각형 전체의 최댓값)을
 잡습니다. 선분에서 r 이내의 모든 절점에서 첫 하중계수부터 손상을 1로 묶습니다. 지나는 삼각형의 절점은 지나는 점에서 그
 삼각형의 가장 긴 변 이내에 있으므로, 지나는 삼각형은 모든 절점에서 부서집니다. 띠는 선분 양쪽에 요소 하나에서 둘
-폭입니다. 요약은 균열마다 `hold_radius`, `held_nodes`, `crossed_triangles`를, `fields.npz`는 `held_damage_nodes`를
+폭입니다. 요약은 균열마다 `hold_radius`, `held_nodes`, `crossed_triangles`를, `fields.npz`는 `initial_damage`(묶인 절점에서 1)를
 남깁니다.
 
 선분 끝은 영역의 경계 위에 있어도 됩니다(닫힌 영역을 안으로 칩니다). `physics.<name>.initial_cracks[i]`에서 `E-DOMAIN`으로
@@ -150,7 +150,7 @@ W-RESOLUTION at physics.crack.load_factors: load steps [2] leave damaged triangl
 | `damage` | (K, N) | 1 | 계수마다 |
 | `reaction_force_per_depth` | (K, N, 2) | N/m | 계수마다, 지정 성분 밖은 0 |
 | `stress` | (T, 3) | Pa | 끝에서의 xx, yy, xy: 열화 응력 g(d) σ⁺ + σ⁻ |
-| `held_damage_nodes` | (H,) | | 초기 균열이 묶는 절점 |
+| `initial_damage` | (N,) | 1 | 경로가 시작하는 손상: 초기 균열이 묶는 절점에서 1, 나머지 0 |
 
 요약은 정규화(`plane`, `crack_density`, `split`, `length_scale`, 선택 키), `initial_cracks`, `load_factors`, `complete`,
 `steps`를 더합니다. `steps`는 수렴한 계수마다 그 값, 엇갈림 반복 수, 마지막 손상 변화, 최대 손상, 지정 경계마다의 반력

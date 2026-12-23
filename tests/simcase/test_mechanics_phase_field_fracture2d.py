@@ -138,7 +138,8 @@ def test_s1_the_example_equals_the_engine_called_with_the_tests_own_arguments(sh
 def test_s1_the_saved_mesh_read_back_gives_the_same_arrays(shipped, tmp_path):
     shipped.save(tmp_path / "out")
     with np.load(tmp_path / "out" / "fields.npz", allow_pickle=False) as f:
-        nodes, triangles, held = f["node_coordinates"], f["triangles"], f["held_damage_nodes"]
+        nodes, triangles = f["node_coordinates"], f["triangles"]
+        held = np.flatnonzero(f["initial_damage"] == 1.0)
         saved = {k: f[k] for k in ("displacement", "damage", "reaction_force_per_depth")}
     boundary = {"bottom": np.flatnonzero(nodes[:, 1] == -1 * MM), "top": np.flatnonzero(nodes[:, 1] == 1 * MM)}
     assert np.array_equal(boundary["bottom"], np.sort(shipped.mesh.boundary["bottom"]))

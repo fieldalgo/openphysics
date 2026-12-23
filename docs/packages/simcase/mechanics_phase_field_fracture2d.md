@@ -82,7 +82,7 @@ longest edge r is taken (the largest over the crossed triangles). The damage is 
 factor, on every node within r of the segment. A node of a crossed triangle lies within that triangle's longest
 edge of the crossing point, so every crossed triangle is broken on all its nodes. The band is one to two elements
 on each side of the segment; the summary reports per crack its `hold_radius`, `held_nodes` and
-`crossed_triangles`, and `fields.npz` the `held_damage_nodes`.
+`crossed_triangles`, and `fields.npz` the `initial_damage` (1 on the held nodes).
 
 A segment's ends may lie on the boundary of the domain (the closed domain counts as inside). Refused with
 `E-DOMAIN` at `physics.<name>.initial_cracks[i]`:
@@ -163,7 +163,7 @@ Refusals of the solve:
 | `damage` | (K, N) | 1 | at every factor |
 | `reaction_force_per_depth` | (K, N, 2) | N/m | at every factor, zero off the prescribed components |
 | `stress` | (T, 3) | Pa | xx, yy, xy at the end: the degraded stress g(d) σ⁺ + σ⁻ |
-| `held_damage_nodes` | (H,) | | the nodes the initial cracks hold |
+| `initial_damage` | (N,) | 1 | the damage the path starts from: 1 on the nodes the initial cracks hold, 0 elsewhere |
 
 The summary adds the regularisation (`plane`, `crack_density`, `split`, `length_scale` and the optional keys),
 `initial_cracks`, `load_factors`, `complete` and `steps`: per converged factor its value, the staggered
