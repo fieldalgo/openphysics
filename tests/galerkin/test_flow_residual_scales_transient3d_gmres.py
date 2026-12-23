@@ -5,14 +5,11 @@ test_transient_navier_stokes3d_gmres with rho, mu and the tractions times k (the
 unit). No refusal; velocity and pressure / k within 1e-9 of k = 1 (gmres) and within the existing promise 1e-8 of
 the direct solve at the same k; the direct solve within 1e-12 of its k = 1 run with the same Newton solves.
 
-Before the change: k = 1e-4 gave u 3.1e-7 (promise 1e-8). k = 1e-7: registered, not met. The solve is refused
-before and after the change: GMRES stalls at a relative residual that grows as 1/k (after: 1.1e-11, 1.0e-10,
-3.5e-10, 2.0e-9 to 2.4e-9 at k = 1e-5, 1e-6, 3e-7, 1e-7; before: 6.5e-12 ... 9.0e-10), above its target.
-Correction (2026-12-22): the registration attributed the refusal to the forcing following the understated
-residual; the stall is there with the fix too. Cause measured with a scratch test: the linear solve's one relative
-2-norm over momentum and continuity rows; with the continuity rows scaled by k in that norm, k = 1e-5 and 1e-7
-converge in the reference's 14 Newton solves. The GMRES stopping norm is outside this registration. The test asserts
-the named refusal, not the stall level, so a later change shows.
+Before the change: k = 1e-4 gave u 3.1e-7 (promise 1e-8). k = 1e-7 was refused before and after the residual-scale
+change: GMRES stalled at a relative residual that grows as 1/k (2.0e-9 to 2.4e-9 at k = 1e-7), because the linear
+solve's one relative 2-norm over momentum and continuity rows was filled by the continuity rows. Met by amendment 3
+(the continuity rows scaled by max|F| / max|B| in GMRES, galerkin._navier_stokes3d_krylov): k = 1e-7 now takes the
+same GMRES iterations as k = 1e-4 and is within 1.3e-12 of k = 1.
 The bounds 1e-12 and 1e-9 were set after a prototype was seen.
 """
 import pytest
@@ -27,7 +24,7 @@ def references():
     return {solver: fc.channel_k(1.0, solver) for solver in ("direct", "gmres")}
 
 
-@pytest.mark.parametrize("k", [k for k in fc.MASS_UNITS[1:] if k != 1e-7], ids=str)
+@pytest.mark.parametrize("k", fc.MASS_UNITS[1:], ids=str)
 def test_s1_transient3d_gmres_does_not_depend_on_the_mass_unit(references, k, record_property):
     direct, gmres = fc.channel_k(k, "direct"), fc.channel_k(k, "gmres")
     unit = (1.0, 1.0, 1.0)
@@ -43,14 +40,3 @@ def test_s1_transient3d_gmres_does_not_depend_on_the_mass_unit(references, k, re
     assert max(d_gmres) <= fc.GMRES and max(d_promise) <= fc.PROMISE["transient"]
     assert max(direct.newton_residuals) <= 1e-10 and max(gmres.newton_residuals) <= 1e-10
 
-
-def test_s1_transient3d_gmres_mass_unit_1e_minus_7_registered_not_met(references, record_property):
-    from galerkin.transient_navier_stokes3d import TransientNavierStokes3DConvergenceError
-    direct = fc.channel_k(1e-7, "direct")
-    d_direct = fc.differences(direct, references["direct"], (1.0, 1.0, 1.0), (1.0, 1.0, 1.0), pressure_unit=(1e-7, 1.0))
-    record_property("direct_differences", d_direct)
-    assert direct.iteration_count == references["direct"].iteration_count and max(d_direct) <= fc.DIRECT
-    with pytest.raises(TransientNavierStokes3DConvergenceError, match="GMRES reached") as info:
-        fc.channel_k(1e-7, "gmres")
-    record_property("registered_not_met", str(info.value))
-    print("registered, not met:", info.value)
