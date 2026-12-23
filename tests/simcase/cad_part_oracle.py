@@ -691,11 +691,11 @@ def cone_bounds(r_small, r_large, height, h, tol=None, rims=None):
 
     Assumptions:
     1. Every triangle side of the face is at most h (v7 section 8: no edge longer than the size; the
-       sampler halves every curved side longer than the size, and the mesh track measured the longest
+       sampler halves every curved side longer than the size, and the mesher's measurements put the longest
        side at 1.000 h on frustums, necks and pins at h = 2 and 1, with and without a tolerance).
     2. Every sample point lies on the exact surface (locked facets, v6 section 8).
     3. A tolerance, when given, is met by the sampler: no triangle lies farther from the surface.
-    4. Every triangle's smallest angle is at least 15 degrees (the mesh track's sampler check; measured
+    4. Every triangle's smallest angle is at least 15 degrees (the mesher's sampler check; measured
        16.0 at the least). Used by the boundary term only.
     5. r_small > 0: a face that reaches the apex has rho_min = 0 and is sampled by the version 6 rules,
        outside these bounds (refused here).

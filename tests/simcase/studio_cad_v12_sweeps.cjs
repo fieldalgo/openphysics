@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // CAD document version 12 (docs/packages/simcase/cad_document_v12.md sections 3, 5 and 7): the study
-// kind sweep as track A's reader and editing operations take it. Each operation leaves its input
+// kind sweep as Studio's reader and editing operations take it. Each operation leaves its input
 // unchanged and is checked by the reader.
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');

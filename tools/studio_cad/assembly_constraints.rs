@@ -474,7 +474,7 @@ pub fn diagnostics(doc: &Document, geometry: &HashMap<String, Face>) -> Result<V
 }
 /// The refusal of section 5 when the assembly is not determined: `CAD_ASSEMBLY_CONSTRAINTS` with the
 /// diagnostics as `params`, or nothing.
-#[allow(dead_code)] // called in the worker flow by track B
+#[allow(dead_code)] // called in the worker flow
 pub fn check_determined(doc: &Document, geometry: &HashMap<String, Face>) -> Result<()> {
     let d = diagnostics(doc, geometry)?;
     let clear = d["degrees_of_freedom"] == 0

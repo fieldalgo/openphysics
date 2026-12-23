@@ -114,7 +114,7 @@ export function contactRows(session){
  * Mount the contact rows in host (section 1.5): each row's before and after tags, its status, the state a
  * run will use and both areas; a flagged row offers Keep separated and Make bonded (an `inert` one,
  * Remove), each a setInterfaceState through `apply(next, label)`, and confirms the row. `setState` is
- * track A's setInterfaceState (workspace-cad-physics.mjs). Returns the section, or null without rows.
+ * setInterfaceState (workspace-cad-physics.mjs). Returns the section, or null without rows.
  */
 export function mountContactRows(host,doc,{word,apply,setState,session=cadContacts}){
  const rows=contactRows(session);

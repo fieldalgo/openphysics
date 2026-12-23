@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Sweep points, record summaries and tables of Studio CAD runs (cad_document_v12.md sections 5 and 10).
 
-The server's twins of track A's Studio functions, which are the reference: ``sweep_point`` of
+The server's twins of Studio's functions, which are the reference: ``sweep_point`` of
 ``cadSweepPoint``, ``record_summary`` of ``cadRecordSummary``, and ``summary_csv``, ``sweep_csv`` and
 ``time_series_csv`` of ``cadSummaryCsv``, ``cadSweepCsv`` and ``cadTimeSeriesCsv``. Both are tested on the
 same registered fixtures; the rules that make them agree are those of section 10 (the order of names, the

@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// CAD stage 6c exports in Studio (cad_document_v12.md section 10), on track C's records: the choices a
-// record offers, the tables written in the browser with track A's functions under the contract's file
+// CAD stage 6c exports in Studio (cad_document_v12.md section 10), on the server's records: the choices a
+// record offers, the tables written in the browser with Studio's functions under the contract's file
 // name, the server routes and bodies, the file name from Content-Disposition, and a refusal worded.
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');

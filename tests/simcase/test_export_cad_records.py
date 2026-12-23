@@ -5,7 +5,7 @@ export_cad_time_series, with meshio) and Gmsh MSH 4.1 (write_cad_msh, with meshi
 
 The records (data/cad_records_small.json) are small runs of the version 10 and 11 studies,
 transient heat, electric conduction (one with an insulating body bonded to a conductor), structural
-and thermo-structural (one transient, one with a separated pair), saved by track C's solve. The VTU is
+and thermo-structural (one transient, one with a separated pair), saved by the server's solve. The VTU is
 read back with meshio and its FieldData with xml.etree; the MSH is read back with gmshio.read_msh, an
 independent reader: every array comes back exactly as the record holds it.
 """

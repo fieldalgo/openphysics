@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The server's sweep points, record summaries and CSV tables (cad_document_v12.md sections 5 and 10).
 
-Track A's Studio functions are the reference; the registered fixtures that both pass come with track E's
+Studio's functions are the reference; the registered fixtures that both pass come with the acceptance
 corpus. These tests hold the server's side to the contract's rules on the small records of
 data/cad_records_small.json: the order and units of the summary names, the closed forms the records
 carry (the plate's resistance L / (sigma A)), ``magnitude`` as sqrt(x*x + y*y + z*z), the CSV quoting, and

@@ -3,8 +3,8 @@
 // CAD document version 15 section 10: a run on several meshes writes `meshes` after `mesh` and
 // `transfers` after `versions`; the own mesh's field is that of version 14 plus what it receives, every
 // other mesh's entry holds its own field and surface, and each transfer entry names its parts, meshes,
-// totals and outside nodes. The records are real runs of track C's implementation (5b31bc562), recorded by
-// track E: TR3b scheme S's first level (a joule run, electric h 2 and heat h 1.4, one conservative
+// totals and outside nodes. The records are real runs of the server's implementation (5b31bc562), recorded for
+// the acceptance cases: TR3b scheme S's first level (a joule run, electric h 2 and heat h 1.4, one conservative
 // transfer) and TR4's first level (a coupled thermo-elastic run over transient heat, heat h 1 and
 // structure h 1.3, both transfers repeated), and TR1's run on one mesh (a version 15 document without
 // mesh settings), whose record has neither key.
