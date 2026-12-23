@@ -49,6 +49,46 @@ def test_winding_number_tells_inside_from_outside():
     assert np.array_equal(cad_mesh.winding_inside(pts, tri), truth)
 
 
+def _distance_by_rows(x, tri):
+    """The formula of cad_mesh.point_triangle_distance on (n, m, 3) arrays, as it was written until 2026-12-23."""
+    a, b, c = tri[:, 0], tri[:, 1], tri[:, 2]
+    ab, ac, p = b - a, c - a, x[:, None, :]
+    d1, d2 = (ab * (p - a)).sum(-1), (ac * (p - a)).sum(-1)
+    d3, d4 = (ab * (p - b)).sum(-1), (ac * (p - b)).sum(-1)
+    d5, d6 = (ab * (p - c)).sum(-1), (ac * (p - c)).sum(-1)
+    va, vb, vc = d3 * d6 - d5 * d4, d5 * d2 - d1 * d6, d1 * d4 - d3 * d2
+    denom = va + vb + vc
+    with np.errstate(divide="ignore", invalid="ignore"):
+        v, w = np.where(denom != 0, vb / denom, 0.0), np.where(denom != 0, vc / denom, 0.0)
+        q = a + v[..., None] * ab + w[..., None] * ac
+        t = np.clip(d1 / np.where(d1 - d3 != 0, d1 - d3, 1), 0, 1)[..., None]
+        q = np.where(((vc <= 0) & (d1 >= 0) & (d3 <= 0))[..., None], a + t * ab, q)
+        t = np.clip(d2 / np.where(d2 - d6 != 0, d2 - d6, 1), 0, 1)[..., None]
+        q = np.where(((vb <= 0) & (d2 >= 0) & (d6 <= 0))[..., None], a + t * ac, q)
+        s = (d4 - d3) + (d5 - d6)
+        t = np.clip((d4 - d3) / np.where(s != 0, s, 1), 0, 1)[..., None]
+        q = np.where(((va <= 0) & ((d4 - d3) >= 0) & ((d5 - d6) >= 0))[..., None], b + t * (c - b), q)
+    q = np.where(((d1 <= 0) & (d2 <= 0))[..., None], a, q)
+    q = np.where(((d3 >= 0) & (d4 <= d3))[..., None], b, q)
+    q = np.where(((d6 >= 0) & (d5 <= d6))[..., None], c, q)
+    return np.sqrt(((p - q) ** 2).sum(-1)).min(axis=1)
+
+
+@pytest.mark.parametrize("count", [1, 7, 300])
+def test_distances_by_component_are_bit_for_bit_those_by_rows(count, monkeypatch):
+    """Points in space, at corners and on edges, and triangles without area; the block size changes nothing."""
+    rng = np.random.default_rng(count)
+    tri = rng.normal(size=(count, 3, 3))
+    tri[-1, 2] = tri[-1, 1]
+    some = tri[rng.integers(0, count, 40)]
+    x = np.concatenate([rng.normal(size=(400, 3)) * 2, some[:, 0], (some[:, 0] + some[:, 1]) / 2, some.mean(axis=1)])
+    want = _distance_by_rows(x, tri)
+    assert np.array_equal(cad_mesh.point_triangle_distance(x, tri), want)
+    monkeypatch.setattr(cad_mesh, "_PAIRS", 1000)
+    assert np.array_equal(cad_mesh.point_triangle_distance(x, tri), want)
+    assert cad_mesh.point_triangle_distance(x[:0], tri).shape == (0,)
+
+
 def test_estimate_integrates_the_size_field(mesher):
     """A 10 x 10 x 5 box with a mesh_size condition on its left face (x = 0): size(x) = min(h, s + x/2),
     so the integral of dV / size³ is W H ((1/s² - 1/h²) + (L - 2 (h - s)) / h³) for 2 (h - s) < L."""
