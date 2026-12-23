@@ -6,7 +6,8 @@ A round face is meshed as flat triangles with their corners on it, so its meshed
 is a round body's volume. A condition given per area or per volume then gives less in total than the user asked: a heat flux
 on a round end cut in 8 pieces enters 90 % of its heat. The solve and its record are not changed: the table is worked out from
 the record (its document, its values' names, its saved mesh) and the exact areas and volumes of the document's replay, and
-is answered beside the record.
+is answered beside the record. Second-order elements with curved edges follow the round faces: there the area is that of the
+curved triangles, and little is lost.
 
 Not in the table: a total ``force``, which is spread over the meshed area and keeps its sum; values held at points (a
 temperature, a displacement, a potential); and a pressure on a curved face. What such a pressure pushes with is the area the
@@ -46,11 +47,35 @@ def _exact(solid):
     return areas, plane, {b["id"]: float(b["measure"]["volume"]) for b in solid["bodies"]}
 
 
+def _curved_areas(corners, middles):
+    """(F,) areas of six-node triangles: ``corners`` (F, 3, 3), ``middles`` (F, 3, 3) the nodes of the edges 01, 12 and 20;
+    a product of two four-point Gauss rules on the triangle."""
+    g, w = np.polynomial.legendre.leggauss(4)
+    g, w = (g + 1) / 2, w / 2
+    a, b = (q.ravel() for q in np.meshgrid(g, g, indexing="ij"))
+    s, t, weight = a, b * (1 - a), np.outer(w * (1 - g), w).ravel()
+    lam = np.column_stack((1 - s - t, s, t))
+    slope = np.array([[-1.0, -1.0], [1.0, 0.0], [0.0, 1.0]])
+    at_corner = (4 * lam - 1)[:, :, None] * slope                                        # (Q, 3, 2)
+    at_middle = np.stack([4 * (lam[:, i, None] * slope[j] + lam[:, j, None] * slope[i]) for i, j in ((0, 1), (1, 2), (2, 0))], axis=1)
+    tangent = np.einsum("fni,qnk->fqik", corners, at_corner) + np.einsum("fni,qnk->fqik", middles, at_middle)
+    return np.linalg.norm(np.cross(tangent[..., 0], tangent[..., 1]), axis=2) @ weight
+
+
 def _meshed(field):
-    """``{reference: mm²}`` of a record's saved mesh."""
+    """``{reference: mm²}`` of a record's saved mesh, over its curved faces where its edges are (version 16 section 17)."""
     arr = lambda e, d: np.frombuffer(base64.b64decode(e), dtype=d)
     x = arr(field["nodes_m"], "<f8").reshape(-1, 3) * 1e3
     out = {}
+    if "edge_nodes_m" in field:
+        middle = arr(field["edge_nodes_m"], "<f8").reshape(-1, 3) * 1e3
+        edges = arr(field["quadratic_edges"], "<u4").reshape(-1, 2).astype(np.int64)
+        code = edges[:, 0] * len(x) + edges[:, 1]
+        for ref, packed in field["boundary_faces"].items():
+            tri = arr(packed, "<u4").reshape(-1, 3).astype(np.int64)
+            pairs = np.sort(tri[:, [[0, 1], [1, 2], [2, 0]]], axis=2)
+            out[ref] = math.fsum(_curved_areas(x[tri], middle[np.searchsorted(code, pairs[..., 0] * len(x) + pairs[..., 1])]))
+        return out
     for ref, packed in field["boundary_faces"].items():
         p = x[arr(packed, "<u4").reshape(-1, 3)]
         out[ref] = 0.5 * float(np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1).sum())
