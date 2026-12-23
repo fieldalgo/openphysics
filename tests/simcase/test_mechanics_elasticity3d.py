@@ -512,8 +512,8 @@ def test_me6_force_balance_on_card1():
 
 @pytest.mark.parametrize("key, value, code, words", [
     ("prescribed_displacement", {"z0": {"x": "0 m"}}, "E-CONTRACT",
-     'mechanics.elasticity3d takes supports: {boundary: "fixed" | "roller"}; a prescribed nonzero displacement is not '
-     "taken yet"),
+     'mechanics.elasticity3d takes supports: {boundary: "fixed" | "roller"}; prescribed_displacement is not taken '
+     "yet, neither zero components nor a moving support"),
     ("gravitational_acceleration", ["0 m/s^2", "0 m/s^2", "-9.81 m/s^2"], "E-CONTRACT",
      'gravity needs mass_density, which this release does not read; give the weight as body_force_density (such as '
      '["0 N/m^3", "0 N/m^3", "-77000 N/m^3"])'),
