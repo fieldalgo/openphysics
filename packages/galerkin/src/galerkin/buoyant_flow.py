@@ -486,7 +486,18 @@ class _Coupled:
         temperature = np.zeros(self.n_t)
         for dof, value in self.fixed_t.items():
             temperature[dof] = value
-        return u, np.zeros(self.n_p), 0.0, temperature
+        return u, np.zeros(self.n_p), 0.0, self.conduction(temperature)
+
+    def conduction(self, temperature):
+        """The conduction solution at rest (u = 0) with the prescribed temperatures, the start of Newton: a start at
+        0 K would put a false layer of the full temperature scale next to every wall."""
+        A_T, rhs, _dT_du = self.heat_parts(np.zeros(self.n_u), temperature)
+        ft, fixed = self.free_t, self.fixed_tt
+        out = temperature.copy()
+        if len(ft):
+            load = rhs - A_T[:, fixed] @ temperature[fixed] if len(fixed) else rhs
+            out[ft] = splu(A_T[ft][:, ft].tocsc(), permc_spec="COLAMD").solve(load[ft])
+        return out
 
     # heat -----------------------------------------------------------------------------------
     def _velocity_local(self, u):

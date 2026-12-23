@@ -106,7 +106,7 @@ from secondary sources; reported, not judged).
 | B8b | the cavity at Ra 1e9, h = 1/64 (reported) | — | BuoyantFlowConvergenceError: no step converged, the first already stalls at g/128 (residual 0.23), 114 s |
 | B8c | Ra 1e6 with continuation_steps=1 and newton_iterations=4 | the error names the fraction reached and the residual; no result | as required; the defaults converge (8 steps from g/128) |
 | B9 | a cavity heated from above (exact u = 0), Ra 1e4 and 1e6, h = 1/32, 1/64, 1/128 | L2 order of the spurious velocity ≥ 2.5 | 4.00 and 4.00; max\|u\| below in the limits |
-| Injections | (a) buoyancy sign; (b) d(buoyancy)/dT left out of the Jacobian; (c) rho in place of rho_c; (d) T_ref ignored; (e) a free-slip interface | each caught | (a) B2 (1.98) and B1 (u L2 4.4); B3 cannot see it: Nu moves 1e-4, inside its tolerance; (b) B8a: Newton stalls (BuoyantFlowConvergenceError at 1/64 of g); (c) B6a (u 1.0); (d) B6d (the pressure no longer changes); (e) B1 (u L2 3.8e-2 against 9.8e-4) |
+| Injections | (a) buoyancy sign; (b) d(buoyancy)/dT left out of the Jacobian; (c) rho in place of rho_c; (d) T_ref ignored; (e) a free-slip interface | each caught | (a) B2 (1.98) and B1 (u L2 4.4); B3 cannot see it: Nu moves 1e-4, inside its tolerance; (b) B8a: Newton stalls (BuoyantFlowConvergenceError at 1/64 of g); (c) B6a (u 1.0; since Newton starts from the conduction solution the injected run no longer converges, so no result is returned); (d) B6d (the pressure no longer changes); (e) B1 (u L2 3.8e-2 against 9.8e-4) |
 | Warnings | non-Boussinesq at beta dT = 0.5; Ra estimate 2e8 (a stable stratification) | fire there, not on B3 | both |
 
 Notes:
