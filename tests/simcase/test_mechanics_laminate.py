@@ -14,7 +14,7 @@ import pytest
 from test_mechanics_shell import _refusal, _sha, _solved, cylinder
 
 from galerkin import rectangle_mesh
-from galerkin.laminate_failure import (PlyStrength, laminate_ply_stresses, ply_failure, recover_ply_stresses,
+from galerkin.laminate_failure import (PlyStrength, PlyStresses, laminate_ply_stresses, ply_failure, recover_ply_stresses,
                                        solve_progressive_shell)
 from galerkin.laminated_plate import OrthotropicPly, laminate_stiffness, solve_laminated_plate
 from galerkin.mesh import parametric_shell_mesh
@@ -73,10 +73,14 @@ def direct(name):
     """(engine result, governing fields, path or None) with every argument built here."""
     if name == "plate_laminate_reserve":
         layers = stack((0, 45, -45, 90, 90, -45, 45, 0), 0.125e-3)
-        r = solve_laminated_plate(rectangle_mesh(0.1, 0.1, 24, 24), layers=layers, gauge_pressure=20e3,
-                                  temperature_change=-100.0, supports={s: "clamped" for s in SIDES},
-                                  membrane_supports={s: "fixed" for s in SIDES})
-        f = ply_failure(recover_ply_stresses(r, layers, temperature_change=-100.0), STRENGTH, criterion="tsai_wu")
+        mesh = rectangle_mesh(0.1, 0.1, 24, 24)
+        kw = dict(layers=layers, supports={s: "clamped" for s in SIDES}, membrane_supports={s: "fixed" for s in SIDES})
+        r = solve_laminated_plate(mesh, gauge_pressure=20e3, temperature_change=-100.0, **kw)
+        loads = recover_ply_stresses(solve_laminated_plate(mesh, gauge_pressure=20e3, **kw), layers).stress
+        heat = recover_ply_stresses(solve_laminated_plate(mesh, temperature_change=-100.0, **kw), layers,
+                                    temperature_change=-100.0)
+        f = ply_failure(PlyStresses(loads + heat.stress, loads, heat.stress, heat.position, tuple(layers)), STRENGTH,
+                        criterion="tsai_wu")
         return r, governing(f), None
     held = {s: "clamped" for s in SIDES}
     if name == "shell_laminate_cylinder":
@@ -432,3 +436,22 @@ def test_d10_each_ply_takes_the_strengths_of_its_own_material():
     for key, want in governing(f).items():
         assert np.array_equal(a[key], want), key
     assert (a["governing_ply"] == 2).all() and r.summary()["failure"]["lowest"]["material"] == "weak"
+
+
+def test_d11_reactions_to_a_temperature_are_not_scaled():
+    """A clamped sheet heated by 60 K: the reserve factor is the load factor of the first failure on the path."""
+    doc = load("shell_ply_discount_panel")
+    entry(doc)["temperature_change"] = "60 K"
+    s = solve(doc).summary()["failure"]
+    first = s["ply_discount"]["first_ply_load_factor"]
+    assert abs(s["lowest"]["mechanical_reserve_factor"]["value"] / first - 1) <= 1e-9
+    assert "reactions to them are held" in s["scaled_load"]
+
+
+def test_d11_a_temperature_alone_has_no_reserve_factor():
+    doc = load("plate_laminate_reserve")
+    doc["mesh"]["subdivision_count"] = [4, 4]
+    del entry(doc)["gauge_pressure"]
+    r = solve(doc)
+    assert np.isinf(r.arrays()["mechanical_reserve_factor"]).all() and (r.arrays()["failure_index"] > 0).all()
+    assert r.summary()["failure"]["lowest"]["mechanical_reserve_factor"] is None
