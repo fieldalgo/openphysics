@@ -46,7 +46,9 @@ test('the refusals of the page are Korean in Korean, and those of the kind have 
  F.setLanguage('ko');for(const t of ops.map(said))assert.match(t,/[가-힣].*[.]?$/);
  for(const t of ops.map(said))assert.doesNotMatch(t,/the |Fill|There|Give/);
  const refusal={detail:'width must be > 0 m',korean:'값이 허용 범위를 벗어남.'};
- assert.equal(F.refusalText(refusal),'값이 허용 범위를 벗어남. width must be > 0 m');F.setLanguage('en');assert.equal(F.refusalText(refusal),refusal.detail);
+ assert.equal(F.refusalText(refusal),'값이 허용 범위를 벗어남. width must be > 0 m');
+ assert.equal(F.refusalText({code:'E-CONTRACT',korean:'단위·이름 코드가 다루지 않는 문서 종류별 거부.',detail:'node A belongs to no member'}),'이 골조는 이대로 풀 수 없습니다. node A belongs to no member');
+ F.setLanguage('en');assert.equal(F.refusalText(refusal),refusal.detail);
 });
 
 test('no Korean word of the page calls a station a support, and what is held is a support',()=>{
