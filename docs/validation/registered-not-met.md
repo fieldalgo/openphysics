@@ -2262,6 +2262,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Steady heat on a 3D component (`thermal.steady3d`): not established: "**registered, not met: 1.92e-3 > 1e-3 of the rise**"
 
+### [transient_buoyant_flow.md](../packages/simcase/transient_buoyant_flow.md)
+
+- **Item** ([Validation](../packages/simcase/transient_buoyant_flow.md#validation)): Check: U11; Case: the estimate: a document beyond 24 h (3000 steps on 0.25 mm) and one beyond 8 GB (1500 saved instants) are refused before any solve; on a 32 × 32 cavity of 50 steps the estimate against the measured time (slow); Threshold: refused before the engine is called; within a factor of 3; Measured: refused as required; registered, not met: measured 305 s and 295 s against 96.8 s estimated (ratios 3.15 and 3.05)
+  - **Cause:** "The model was measured with two Newton solves a step, and the test keeps the registered bound, so that slow test fails."
+  - **Next action:** not documented
+  - **Impact:** Natural convection in time in 2D documents (`thermal.transient_buoyant2d`): not established: "within a factor of 3"
+- **Item** ([Validation](../packages/simcase/transient_buoyant_flow.md#validation)): Injection: the initial temperature in °C taken as K; Check: U3; U10; Measured: U3: T 27; U10 does not see it (registered, not met): both documents move by the same 273.15 K, 9.3e-16 and 1.7e-15
+  - **Cause:** "both documents move by the same 273.15 K"
+  - **Next action:** not documented
+  - **Impact:** Natural convection in time in 2D documents (`thermal.transient_buoyant2d`): not established: "U10 does not see it"
+- **Item** ([Validation](../packages/simcase/transient_buoyant_flow.md#validation)): - U11's factor is not met: the 32 × 32 cavity took about 6 s per step, three times the model's 1.9 s. The model was measured with two Newton solves a step, and the test keeps the registered bound, so that slow test fails.
+  - **Cause:** "The model was measured with two Newton solves a step"
+  - **Next action:** not documented
+  - **Impact:** Natural convection in time in 2D documents (`thermal.transient_buoyant2d`): not established: "U11's factor is not met"
+
 ### [transient_flow.md](../packages/simcase/transient_flow.md)
 
 - **Item** ([Validation](../packages/simcase/transient_flow.md#validation)): Case: C5, momentum: −(total wall force) + ∫ f + Σ tractions − ρ ∫ (BDF2 difference of u) − ρ ∫ (u · ∇) u = 0 per step, integrals by an independent quadrature; Criterion: ≤ 1e-10 of the largest term; Measured: **registered, not met:** 1.91e-10 (2D), 3.16e-10 (3D)
