@@ -169,7 +169,8 @@ def test_resonance_of_the_solid_in_a_vacuum():
 
 
 def test_interior_resonance_of_the_surface(monkeypatch):
-    """A solid steel sphere: the shell's own resonances leave too large an error to tell the equations apart."""
+    """A solid steel sphere, chosen after the results. The registered case, the steel shell, was not decidable: its own
+    mesh error left the uncoupled equation only 3.3 times worse, where 5 times was needed. This is no substitute for it."""
     mesh, ka = setup.sphere_solid(4, 2, inner=0.0), 3.177803958165952         # the outer surface's own, as in stage one
 
     def error(ka):
