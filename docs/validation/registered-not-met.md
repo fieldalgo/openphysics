@@ -810,9 +810,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Hexahedral meshes: heat, elasticity, thermal stress and frequencies: not established: "1.86, 0.86 (**the stress order is registered, not met**)"
 - **Item** ([Limits](../packages/galerkin/hexahedra.md#limits)): - The rounding of static solves is corrected, reported and refused as for tetrahedra ([rounding in slender bodies](../packages/galerkin/elasticity3d.md#rounding-in-slender-bodies)): bars 5000 times as long as thick keep the ratio to beam theory they have at 1000 within 5e-5. At 10,000 double precision ends: the cantilever of 8-node cells was solved in metres, 2e-5 off, and refused in millimetres, against the criterion that metres and millimetres are decided alike (**registered, not met**); that of 27-node cells was refused in both.
-  - **Cause:** TODO
-  - **Next action:** TODO
-  - **Impact:** TODO
+  - **Cause:** "At 10,000 double precision ends"
+  - **Next action:** not documented
+  - **Impact:** Hexahedral meshes: heat, elasticity, thermal stress and frequencies: not established: "metres and millimetres are decided alike"
 
 ### [homogenization.md](../packages/galerkin/homogenization.md)
 
