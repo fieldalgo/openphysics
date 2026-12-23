@@ -46,6 +46,8 @@ result.dissipated_energy    # (S,) J
   are too stiff in the bending that drives most delaminations.
 - `cohesive_interface`: `(lower, upper)`, two exterior face tags whose triangles coincide one to one, with separate
   node numbers on each side. The normal points out of the lower body into the upper one.
+- `split_mesh_at_interface(mesh, lower_regions=, upper_regions=)` makes such a mesh from a `Mesh3D` with named regions whose layers share
+  faces, and returns it with the two tags: every node of a shared face gets a copy for the upper regions; regions of one group stay joined.
 - `cohesive_law`: a `CohesiveLaw3D`, with the fields of the 2D law.
 - `prescribed_displacement`: homogeneous supports, {(node or face tag, component): 0.0}, components 0, 1, 2.
 - `load_pattern` f and `control_pattern` c: {(node or face tag, component): weight}, dimensionless. A tag's weight is
@@ -70,7 +72,8 @@ of the interface carry no interface traction of their own; the bodies hold them.
   body and interface stiffness), then in halved substeps, then with the damage held fixed, then under dissipation control.
 - A dissipation-controlled substep counts only if its damage releases at least a tenth of the energy asked for and it does not
   pass the step's target, so the solution cannot unload to near the origin or come back from a more damaged state. If no
-  such substep is found the step ends in `CohesiveConvergenceError`, which names it.
+  such substep is found the step ends in `CohesiveConvergenceError`, which names it; its `partial` is the result of
+  the steps before it.
 - A state in which a part of the body is held by nothing is no solution: its position is undetermined, and any position balances with forces
   of rounding errors. The supports, the points with damage below 1 and the faces in contact are what holds a part. Newton can
   reach such a state from far below the separation, by turning the part away; the step is then halved, as after a divergence. When the

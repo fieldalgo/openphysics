@@ -44,6 +44,8 @@ result.dissipated_energy    # (S,) J
   너무 뻣뻣하기 때문입니다.
 - `cohesive_interface`: `(lower, upper)`. 삼각형이 하나씩 겹치고 양쪽의 절점 번호가 따로인 바깥 면 꼬리표 둘입니다.
   법선은 아래 물체에서 위 물체로 향합니다.
+- `split_mesh_at_interface(mesh, lower_regions=, upper_regions=)`는 층들이 면을 공유하는, 영역 이름이 있는 `Mesh3D`에서 그런 메시를 만들어 꼬리표
+  둘과 함께 돌려줍니다. 공유한 면의 절점마다 위쪽 영역이 쓸 사본을 만들고, 같은 묶음의 영역끼리는 붙어 있습니다.
 - `cohesive_law`: `CohesiveLaw3D`. 필드는 2D 법칙과 같습니다.
 - `prescribed_displacement`: 동차 지지, {(절점 또는 면 꼬리표, 성분): 0.0}, 성분은 0, 1, 2.
 - `load_pattern` f와 `control_pattern` c: {(절점 또는 면 꼬리표, 성분): 가중치}, 무차원. 꼬리표의 가중치는 균일한
@@ -68,7 +70,7 @@ result.dissipated_energy    # (S,) J
   하위 단계, 손상을 고정한 풀이, 소산 제어의 순서로 갑니다.
 - 소산 제어 하위 단계는 손상이 요구한 에너지의 10분의 1 이상을 소산하고 단계의 목표를 지나치지 않을 때만 받아들입니다. 그래서
   원점 근처로 제하하거나 더 손상된 상태에서 되돌아올 수 없습니다. 그런 하위 단계가 없으면 단계를 알려 주는
-  `CohesiveConvergenceError`로 끝납니다.
+  `CohesiveConvergenceError`로 끝나며, 그 앞 단계까지의 결과는 오류의 `partial`에 있습니다.
 - 물체의 한 부분을 아무것도 잡지 않는 상태는 풀이로 받아들이지 않습니다. 그 부분의 위치가 정해지지 않아, 어느 위치에서도 반올림 오차만 한 힘으로 균형이 맞기 때문입니다.
   부분을 잡는 것은 지지, 손상이 1보다 작은 점, 맞닿은 면입니다. Newton 방법은 분리에 한참 못 미친 곳에서도 그 부분을 돌려 이런 상태에 이를 수 있으므로, 발산했을 때처럼
   단계를 반으로 나눕니다. 실제로 분리되는 단계는 `separated`가 참인 `CohesiveConvergenceError`로 끝납니다. 그 뒤까지 풀려면 두 부분을 모두 지지하십시오.
