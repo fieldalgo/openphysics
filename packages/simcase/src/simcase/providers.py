@@ -443,6 +443,8 @@ _BUILTIN_MANIFEST = {
     "thermal.buoyant2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                           "ports": [_out("temperature", "temperature", "K", "node"),
                                     _out("velocity", "velocity", "m/s", "node")]},
+    # a state-space model: saved as files, no field to pass on
+    "thermal.state_space3d": {"field": "heat", "engine": "galerkin", "process": "in_process", "ports": []},
     # 2D contact: node displacement and element stress, as mechanics
     "mechanics_contact2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("displacement", "displacement", "m", "node"),

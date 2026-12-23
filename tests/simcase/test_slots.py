@@ -84,6 +84,7 @@ def test_the_frozen_table_equals_its_generator():
                               "thermoelectric3d": ["thermoelectric.steady3d", "thermoelectric.transient3d"],
                               "thermal.conjugate2d": ["thermal.conjugate2d"],
                               "thermal.buoyant2d": ["thermal.buoyant2d"],
+                              "thermal.state_space3d": ["thermal.state_space3d"],
                               "thermal.conjugate3d": ["thermal.conjugate3d"],
                               "transient_flow": ["flow.transient_navier_stokes2d", "flow.transient_navier_stokes3d"],
                               "semiconductor2d": ["semiconductor.steady2d"],
