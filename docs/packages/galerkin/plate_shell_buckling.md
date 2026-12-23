@@ -65,7 +65,8 @@ buckles the structure at least as early (a negative factor no larger in magnitud
 first positive one), that negative factor; otherwise nan. Check it for shear and mixed loads.
 `buckling_displacement` (mode, N + E, 3) with its largest component +1, `buckling_rotation` on
 that scale (1/m), `membrane_force_per_width` (T, 3) the prestress averaged over each triangle
-(shells: in the facet's `frame`), `edges`, `relative_residual`, and for shells `pressure_load`.
+(shells: in the facet's `frame`), `edges`, `relative_residual`, `rounding_error_estimate`
+([very thin structures](plate_shell_modes.md#very-thin-structures)), and for shells `pressure_load`.
 
 ## Method
 
@@ -84,7 +85,8 @@ between 0 and λ, and that count, taken just above the last factor returned, mus
 counted in the same way only when the solver moved beside the lowest factor; the first short run and the search below
 report the reversed factor that they find, without counting it. When a count cannot be confirmed, a search from zero load in growing sets, up to 256,
 accepts a positive θ above the smallest |θ| of its set, and is counted too. If factors are missing then, or cannot be
-counted, the model is refused rather than answered in part. A prestress that is nowhere compressive
+counted, the model is refused rather than answered in part, unless its strains give the answer:
+[very thin structures](plate_shell_modes.md#very-thin-structures) are solved again through them. A prestress that is nowhere compressive
 is refused at once. The model is scaled as for the [frequencies](plate_shell_modes.md#method).
 
 ## Speed

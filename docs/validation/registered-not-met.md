@@ -1909,6 +1909,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "whose in-plane modes shifted the order."
   - **Next action:** not documented
   - **Impact:** Natural frequencies of plates and shells: not established: "registered, not met: 0.15 for the shells at h/a = 0.1"
+- **Item** ([Validation](../packages/galerkin/plate_shell_modes.md#validation)): Case: T2 the same with 48 other shapes and an earlier version of the method; Reference: same; Criterion: same; Result: **registered, not met: 30 of 768 solves refused**, four of them by an unnamed error, now a named one; no wrong value (three could not be judged, their reference had not settled). The method was changed (when the iteration stops, how the count is trusted) and judged on the new shapes of T1. Two of the refusals remain, those of the twisted strip above
+  - **Cause:** not documented
+  - **Next action:** "The method was changed (when the iteration stops, how the count is trusted) and judged on the new shapes of T1"
+  - **Impact:** Natural frequencies of plates and shells: not established: "30 of 768 solves refused"
+- **Item** ([Validation](../packages/galerkin/plate_shell_modes.md#validation)): Case: T3 mode shapes of T1 on the coarser meshes, 576 solves, separate modes up to sign, close ones as a space; Reference: same; Criterion: 1e-5; Result: **registered, not met: 1.9e-5** in one solve, by the plain solve, which was not changed; 4.6e-9 through the strains
+  - **Cause:** "by the plain solve, which was not changed"
+  - **Next action:** not documented
+  - **Impact:** Natural frequencies of plates and shells: not established: "1.9e-5"
 
 ### [poroelasticity.md](../packages/galerkin/poroelasticity.md)
 
