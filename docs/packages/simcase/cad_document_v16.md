@@ -172,7 +172,8 @@ with `open` whatever follows, and no `repair` is offered for it. A face set with
 
 **A closed solid refused for its gaps.** A closed solid whose failures, after version 7's import repair
 (0.001 mm) or where that repair fails in the kernel, are only SmBrep's gap tests #0 to #3 ("Bad Gap") and its
-tolerance tests #5, #6, #59 and #82 (matched by class and number, the record valid, the faces kept), and whose
+tolerance tests #5, #6, #59 and #82 (matched by class, number and name as in section 4.9: the gap tests named
+"Bad Gap", the tolerance tests named "Tolerance"; the record valid, the faces kept), and whose
 largest gap the kernel's gap repair certifies when asked up to a `repair`'s largest `gap_mm` (1 mm), is handed to
 the `repair` that is the next command on its body, as an open solid is. The import keeps its `invalid` refusal
 for that body: when the `repair`'s result passes the kernel's whole check the model goes on, and when the
@@ -422,7 +423,11 @@ result of that document says so.
   FTC-11, AP242 edition 2, whose small fillets the display mesh cuts coarsely), and 0.008 to 0.040 on the others: the bound holds with a margin of more than ten times, and no finer mesh was needed.
 - **Listing.** Each solid that meets both gives `acceptable`:
   `{"tests", "volume_mm3", "mesh_volume_mm3", "bound_mm3"}`, `tests` a list of `{"class", "number", "label", "count"}` in the order above, the two volumes and
-  the bound A × c; any other solid gives `null`. Studio shows the tests in words before the user imports.
+  the bound A × c; any other solid gives `null`. A test's `label` is the text the check prints after `#<n> `, its
+  name and its message, values included. The listing judges this only for a closed solid whose import report says
+  `needs_repair`, as the import reads it, and the solid's record must be valid; a solid the import's own repair
+  makes valid gives `null`, since the import does not refuse it. Studio shows the tests in words before the user
+  imports.
 - **Accepting.** An `import` may carry `"accept": "kernel_check"`, after `surfaces` and before `name`; any other
   value is refused with `CAD_SCHEMA` at `/commands/<i>/accept`. With it, a solid the listing calls acceptable is
   imported as read; a solid that is neither valid nor acceptable is refused as without the key, naming that
@@ -430,6 +435,11 @@ result of that document says so.
   `accepted` and the record no entry for it. An `import` holds one solid, so the key is decided solid by solid;
   importing a file of several solids, Studio writes it only on the imports whose solids need it. The key is part of the document, so it is
   in every mesh key and every record of a run that uses the body, as the document holds it.
+- **Accepted, then repaired.** A `repair` (section 5.1) that follows an accepted body's import repairs the body as
+  read, not the result of version 7's import repair, and decides as it does for any body: its own refusals,
+  `invalid` included, are at its own path (the import, which accepted the body, holds no refusal back, unlike the
+  hand-over of section 4.4). The body keeps `accepted` in the reply and the records even where the repair leaves it
+  passing every test, since it came in accepted.
 - **Every result says so.** The replay's reply gives such a body `accepted` (its `tests`), and every record of a run
   in which a body was accepted gains `accepted_bodies`: a list of `{"body", "tests"}`, absent when no body was.
   It is the record's last top-level key, on every kind of CAD record (each sweep point's record when its own
@@ -527,7 +537,9 @@ A body that needs nothing is not refused: the feature is kept, changes nothing a
 
 The validity check of `invalid` is the kernel's whole check, with one excuse (the user's decision of
 2026-12-22, Q14). A sewn edge carries a tolerance a few times the gap it closed, so a result sewn at a gap
-above the body's own tolerance fails the kernel's tolerance-bound tests, SMLib tests #5, #6, #59 and #82.
+above the body's own tolerance fails the kernel's tolerance-bound tests, SmBrep's tests #5, #6, #59 and #82 named
+"Tolerance" (matched by class, number and name, as in section 4.9: SmBrep numbers its tests again in each table, so
+SmBrep #5 "Bad Gap" is another test).
 Those four tests are excused when every failure they report lies on an edge this `repair` sewed or on an
 end vertex of such an edge, and that edge's or vertex's tolerance is at most 4.1 times the gap the kernel
 reports it closed at that place. Where the kernel reports no gap for the place, or another test fails as
