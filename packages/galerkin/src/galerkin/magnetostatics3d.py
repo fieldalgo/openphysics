@@ -409,7 +409,7 @@ def _check_correction(space, curls, nu, a, step, tree):
     raise ValueError(f"the direct solve lost the flux density to rounding: the permeabilities span a factor of "
                      f"{nu.max() / nu.min():.3g}, and its correction was "
                      f"{np.max(correction / np.where(field > 0, field, 1.0)):.2g} of the largest B (limit "
-                     f"{CORRECTION_LIMIT:g}); lower the largest relative_permeability{other}")
+                     f"{CORRECTION_LIMIT:g}); bring closer together the values of relative_permeability{other}")
 
 
 def _named(loads):
