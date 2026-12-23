@@ -183,6 +183,10 @@ take water in (steady: their inward rates). It reports `resolution_check: {coars
 - A flux or rain prescribes its inflow, so it is not compared. A run whose inflow is all prescribed reports
   `not applicable` with the reason and solves once. The check cannot see a front under a prescribed flux, where the
   error is in where the water goes, not how much enters.
+- A steady run with one prescribed-head name and no free drainage or seepage face also reports `not applicable`
+  (post hoc, review 6): that name's inflow equals the given fluxes on any mesh. Before this rule, steady evaporation
+  near its limit reported a change of 3.5e-14 while the top head was 38 % off (see *Steady evaporation near its
+  limit* above).
 - A refined mesh that is not finer (fewer than 1.5 times the nodes, when the geometry sets the mesh) is refused with
   `E-DOMAIN` at the key.
 - These two rules came after the first run (post hoc). Before them, a narrow layered column compared a run with
@@ -243,6 +247,7 @@ below). Iteration counts are reported, never asserted.
 | K9b | `W-RICHARDS-PONDING` on rain at 2 Ks into a closed column; silent on the example and on an upward flux through the bottom | fires at its path; silent | fires on 8 of its steps (largest head 0.455 m) and says that the flux is still forced in, so the head there is not physical, and that nothing is estimated; silent on both |
 | K9c | `I-RICHARDS-SUBSTEPS` present exactly when its rule holds, and the front note in the summary text exactly when water enters unsaturated soil, on every transient document and on VG2D-D | presence ⇔ the rule | holds: the front note is on the coarse dry column and on the example; no `W-RICHARDS-FRONT`; VG2D-D (3651 triangles) halves its first step into 4 substeps and carries the substeps note |
 | FN, RS (post hoc, review 4) | `I-RICHARDS-FRONT-NOT-JUDGED` on the example and absent on a column at rest, whose `fluid_balance_residual` reads at most 1e-6 (it read −1.0 before the engine's scale floor); `I-RICHARDS-RAIN-SIDEWAYS` on rain on `left` | present ⇔ the rule; at the name | holds |
+| RC12, CV1 (post hoc, review 6) | steady evaporation with `resolution_check`; a round lens and a round void with the water table at the bottom, steady from `h = 0` and transient from `h = −y` | not applicable, no warning; `max |h + y|` ≤ 1e-8 m, no node in the void | holds; 1.0e-15 and 1.1e-16 m |
 | G | the example and K1b twice in a process and in a fresh one | identical | identical |
 
 The example takes 72 steps of 300 s with no step halved; 5 seepage nodes on `right` start active, then 2, then 1
