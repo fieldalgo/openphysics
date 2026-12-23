@@ -43,6 +43,11 @@ use crate::predicates::P3;
 /// Layers of tetrahedra a sector may grow by when no point near s sees it.
 const GROW_LAYERS: usize = 3;
 
+/// A new point nearer to s than this fraction of the distance to the sector's nearest vertex has
+/// not left the surface: every tetrahedron on it and the edges s was on is flat, and no later
+/// step can move it out. It is taken only when nothing else works.
+const NEAR: f64 = 1e-6;
+
 const STEPS: [f64; 9] = [0.5, 0.25, 0.1, 0.03, 1e-2, 1e-3, 1e-4, 1e-5, 1e-6];
 
 fn key(f: [u32; 3]) -> [u32; 3] {
@@ -181,12 +186,19 @@ pub fn relocate(points: &[P3], b: &mut Boundary, locked: &[u32]) -> Result<Locke
     // a point that cannot move yet waits until its neighbours have moved; the order is
     // fixed (increasing index, then the waiting points again), so the result is too
     let mut queue: Vec<u32> = bad.clone();
+    // whether a point may be moved by less than NEAR: only once no other move is left
+    let mut any = false;
     loop {
         let mut wait: Vec<u32> = Vec::new();
         let mut last = String::new();
+        let tried_any = any;
         for &s in &queue {
-            match relocate_one(&mut g, &mut m, &mut b.plc.subfacets, &mut sub_of, &mut b.plc.rec.chains, s, &mut stats) {
-                Ok(()) => stats.removed += 1,
+            match relocate_one(&mut g, &mut m, &mut b.plc.subfacets, &mut sub_of, &mut b.plc.rec.chains, s, any, &mut stats) {
+                Ok(()) => {
+                    stats.removed += 1;
+                    // one such move may make room for the others: they try to move properly again
+                    any = false;
+                }
                 Err(e) => {
                     last = format!("locked facets: moving S point {s}: {e}");
                     wait.push(s);
@@ -197,7 +209,10 @@ pub fn relocate(points: &[P3], b: &mut Boundary, locked: &[u32]) -> Result<Locke
             break;
         }
         if wait.len() == queue.len() {
-            return Err(format!("{last} ({} points could not move)", wait.len()));
+            if tried_any {
+                return Err(format!("{last} ({} points could not move)", wait.len()));
+            }
+            any = true;
         }
         queue = wait;
     }
@@ -208,7 +223,7 @@ pub fn relocate(points: &[P3], b: &mut Boundary, locked: &[u32]) -> Result<Locke
 }
 
 fn relocate_one(g: &mut MixedPoints, m: &mut Mesh, subfacets: &mut [Vec<[u32; 3]>], sub_of: &mut HashMap<[u32; 3], Vec<u32>>,
-                chains: &mut [Vec<u32>], s: u32, stats: &mut LockedStats) -> Result<(), String> {
+                chains: &mut [Vec<u32>], s: u32, any: bool, stats: &mut LockedStats) -> Result<(), String> {
     let star: Vec<usize> = m.star[&s].clone();
     if star.is_empty() {
         return Err("it is in no tetrahedron".into());
@@ -435,6 +450,21 @@ fn relocate_one(g: &mut MixedPoints, m: &mut Mesh, subfacets: &mut [Vec<[u32; 3]
                 }
             }
         }
+        // a sector whose boundary has faces in one plane with s (a flat tetrahedron beside it) can
+        // only be seen from within rounding of s: look further before taking such a point
+        let near = |g: &mut MixedPoints, sp: SPoint| {
+            let apex = g.push(sp);
+            let v = g.view();
+            let q = v.rounded(v.from_id(apex));
+            g.pop_s();
+            ((q[0] - p0[0]).powi(2) + (q[1] - p0[1]).powi(2) + (q[2] - p0[2]).powi(2)).sqrt() < NEAR * size
+        };
+        let mut last_resort = None;
+        if let Some(sp) = found {
+            if near(g, sp) {
+                last_resort = found.take();
+            }
+        }
         let mut extra: Vec<usize> = Vec::new();
         if found.is_none() {
             // grow the sector by layers of tetrahedra across faces that are neither through s
@@ -476,7 +506,7 @@ fn relocate_one(g: &mut MixedPoints, m: &mut Mesh, subfacets: &mut [Vec<[u32; 3]
                     let apex = g.push(SPoint::vol(p));
                     let ok = gb.iter().all(|f| g.orient3d([f[0], f[1], f[2], apex]) > 0);
                     let sp = g.pop_s().unwrap();
-                    if ok {
+                    if ok && !near(g, sp) {
                         found = Some(sp);
                         break;
                     }
@@ -489,11 +519,17 @@ fn relocate_one(g: &mut MixedPoints, m: &mut Mesh, subfacets: &mut [Vec<[u32; 3]
             }
         }
         let _ = &link_part;
-        let Some(sp) = found else {
-            // no point sees this sector (s lies within rounding of a face's plane): collapse
-            // s onto a neighbour instead, with no new point
-            return collapse(g, m, subfacets, sub_of, chains, s, &star, &fan_of, along, stats)
-                .map_err(|e| format!("no point near it sees a sector of {} tetrahedra, and {e}", members.len()));
+        let sp = match found {
+            Some(sp) => sp,
+            None => {
+                // no point sees this sector (s lies within rounding of a face's plane): collapse
+                // s onto a neighbour instead, with no new point
+                match (collapse(g, m, subfacets, sub_of, chains, s, &star, &fan_of, along, stats), last_resort) {
+                    (Ok(()), _) => return Ok(()),
+                    (Err(_), Some(sp)) if any => sp,
+                    (Err(e), _) => return Err(format!("no point near it sees a sector of {} tetrahedra, and {e}", members.len())),
+                }
+            }
         };
         let apex = (g.input.len() + g.s.len() + new_points.len()) as u32;
         new.extend(bnd.iter().map(|f| [f[0], f[1], f[2], apex]));
