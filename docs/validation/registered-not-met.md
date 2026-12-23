@@ -381,6 +381,33 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "a relaxed pressure outlet is the next registration (before any code)"
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "so 1.7933 (+5.4 %)"
 
+### [cohesive_zone3d.md](../packages/galerkin/cohesive_zone3d.md)
+
+- **Item** ([Double cantilever beam and end-notched flexure](../packages/galerkin/cohesive_zone3d.md#double-cantilever-beam-and-end-notched-flexure)): Criterion: D1 DCB first-step compliance against fracture mechanics, meshes A, B; Registered: ≤ 2 %, 1 % if undamaged; Result: the first step already damages 10 and 32 elements ahead of the crack; Verdict: registered, not decidable
+  - **Cause:** "the first step already damages 10 and 32 elements ahead of the crack"
+  - **Next action:** not documented
+  - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "D1 DCB first-step compliance against fracture mechanics, meshes A, B"
+- **Item** ([Double cantilever beam and end-notched flexure](../packages/galerkin/cohesive_zone3d.md#double-cantilever-beam-and-end-notched-flexure)): Criterion: D5 bow of the front between mid-width and 0.8 of the half width, mesh B, ν = 0.3, at three crack lengths, over the reference's 0.53–0.58 mm; Registered: [0.7, 1.3]; Result: 1.35 at each; Verdict: registered, not met
+  - **Cause:** "compares the mean over a strip of the interface with the reference at a point"
+  - **Next action:** not documented
+  - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "D5 bow of the front between mid-width and 0.8 of the half width"
+- **Item** ([Double cantilever beam and end-notched flexure](../packages/galerkin/cohesive_zone3d.md#double-cantilever-beam-and-end-notched-flexure)): Criterion: N1 ENF first-step compliance, meshes A, C; Registered: ≤ 1.5 %, 3 % if undamaged; Result: the first step already damages 20 and 6 elements; Verdict: registered, not decidable
+  - **Cause:** "the first step already damages 20 and 6 elements"
+  - **Next action:** not documented
+  - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "N1 ENF first-step compliance, meshes A, C"
+- **Item** ([Double cantilever beam and end-notched flexure](../packages/galerkin/cohesive_zone3d.md#double-cantilever-beam-and-end-notched-flexure)): Criterion: E1 the same, ENF mesh A; Registered: ≤ 0.5 %; Result: 0.53 %; Verdict: registered, not met
+  - **Cause:** "a trapezoidal sum over 0.05 mm steps"
+  - **Next action:** not documented
+  - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "E1 the same, ENF mesh A"
+- **Item** ([Double cantilever beam and end-notched flexure](../packages/galerkin/cohesive_zone3d.md#double-cantilever-beam-and-end-notched-flexure)): Criterion: E4 the same at 0.05 mm with a law that does not depend on the mode mixity; Registered: ≤ 0.5 %; Result: 0.61 %; Verdict: registered, not met
+  - **Cause:** "a trapezoidal sum over 0.05 mm steps"
+  - **Next action:** not documented
+  - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "E4 the same at 0.05 mm with a law that does not depend on the mode mixity"
+- **Item** ([Size and time](../packages/galerkin/cohesive_zone3d.md#size-and-time)): T2 (registered: reusing a factorization must leave load and damage within 1e-8) was measured and not adopted. GMRES preconditioned by an earlier factorization needed 54 factorizations instead of 148 on mesh B and 17 min instead of 27, but 1.8 GB instead of 1.1, and changed the damage by up to 2.6e-8 (registered, not met); on mesh A it saved no time.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Cohesive-zone delamination of 3D elastic bodies: not established: "reusing a factorization must leave load and damage within 1e-8"
+
 ### [conjugate_heat.md](../packages/galerkin/conjugate_heat.md)
 
 - **Item** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): Case: V2a uniform wall flux between plates, exact quartic profile, `ny = 8, 16, 32`; Criterion: nodal order P1 `>= 1.9`, P2 `>= 2.9`; Nusselt number at mid-length within `1e-3` (P1) / `1e-5` (P2) of 140/17; Measured: P1 none 1.97, P2 none 2.95, P2 SUPG 3.11; Nu `8.0e-4` (P1), `4.2e-6` (P2); **P1 SUPG order 1.22: not met**
