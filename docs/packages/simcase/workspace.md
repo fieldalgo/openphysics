@@ -632,6 +632,27 @@ order (4-node tetrahedra)* or *Second order (10-node tetrahedra)*; **Apply** wri
 At first order the panel says, in one line, that first-order elements can give much too small a bending deflection
 and recommends second order where the part bends; the
 default order stays first.
+
+How much smaller, measured on five public NIST STEP parts: aluminium (E 69 GPa, ν 0.33), one plane face fully fixed,
+100 N on the farthest other plane face at right angles to the line between them, a mesh size of a twentieth of the
+bounding box's diagonal, and the same straight-sided tetrahedra at both orders. The value is the mean deflection of
+the loaded face in the load's direction. First-order elements gave 6 to 73 % less deflection than second-order
+elements on the same mesh; the largest difference was on a plate 3 mm thick.
+
+| Part | Box (mm) | h (mm) | Tetrahedra | Load | First order (mm) | Second order (mm) | First order smaller by |
+|---|---|---|---|---|---|---|---|
+| 827-9999-907 | 5.56 × 5.56 × 25.27 | 1.32 | 2,649 | x | 0.239384 | 0.260018 | 7.9 % |
+| nist_ftc_11_asme1_rb | 63 × 63 × 3 | 4.46 | 10,387 | x (in the disc's plane) | 4.08069e-6 | 4.35857e-6 | 6.4 % |
+| nist_ftc_09_asme1_rd | 190.5 × 3.04 × 279.4 | 16.91 | 36,459 | y (through the plate) | 1.95171 | 7.31399 | 73.3 % |
+| nist_ftc_10_asme1_rb | 158 × 31 × 75 | 8.88 | 127,487 | y | 0.125087 | 0.163945 | 23.7 % |
+| nist_ctc_01_asme1_rd | 800 × 450 × 150 | 46.50 | 144,549 | z | 0.0900153 | 0.114204 | 21.2 % |
+
+These are the differences between the two orders, not errors against an exact solution: on 827-9999-907, for one,
+the second-order value is itself 2.8 % above the reference, because its circles are meshed as polygons. Studio's first-
+order values are shown. Studio refused second order on the last three meshes (the first by its iteration, the other
+two by the unknowns' limit before meshing), so their second-order values are from CalculiX 2.21 (C3D10) on the same
+nodes. Studio at second order on those meshes does not give them. ftc_11 is a thin disc pushed in its own plane, not a
+bending part.
 At second order the panel says what the study costs on the mesh shown: about how many unknowns instead of the
 first-order count (three per node; the edge nodes from Euler's relation, the mesh's nodes plus its tetrahedra plus
 half its boundary triangles less one, exact for one body), and, for a
