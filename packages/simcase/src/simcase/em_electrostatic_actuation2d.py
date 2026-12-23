@@ -20,6 +20,10 @@ mesh is given next to the usable one. A coarse mesh can still put the limit too 
 gap or the solid has few element layers or the elements at the surface are long (``RIPPLE_LAYERS``, ``SOLID_LAYERS``,
 ``SURFACE_EDGE``), whether or not ripples were found.
 
+With ``mode_count`` the natural frequencies of small vibration at each stable voltage are given too, with the voltage held
+(``solve_electrostatic_actuation_modes_2d``). A voltage at which the solid is stable but the mesh is not (single elements
+give way first) gets no frequency: its lowest modes would be errors of the mesh.
+
 See docs/packages/simcase/em_electrostatic_actuation2d.md.
 """
 
@@ -34,6 +38,7 @@ import numpy as np
 
 from . import em_axisymmetric as common
 from . import results_common
+from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 from .schema import Document
 
@@ -60,6 +65,13 @@ MESH_NOTE = ("{findings}; a coarse mesh can put this limit too high (on the unsa
              "stability. Refine the mesh and compare two meshes")
 ALL_MOTIONS_NOTE = ("the limit when single-element motions count too, which no mesh resolves: its distance from the usable "
                     "limit is a mesh error that refining need not reduce")
+#: the most natural frequencies a document may ask for
+MAXIMUM_MODES = 20
+#: the share of a mode in motions of single elements above which it is reported (galerkin's own bound)
+UNRESOLVED = 0.1
+VIBRATION_NOTE = ("small undamped vibration about the static state with the voltage held by the source; at a fixed charge the "
+                  "frequencies differ. No damping and no dynamic pull-in: a voltage applied at once can pull the electrode in "
+                  "below the static limit")
 RIPPLES_NOTE = ("short ripples are not judged on {edges} of {all} surface edges, which are near corners; the ripple limit was checked "
                 "against an independent reference in uniform states only")
 NO_RIPPLES_NOTE = "short ripples are not judged at all: all {all} surface edges are near corners"
@@ -96,11 +108,12 @@ def actuation_slots():
             "default_reason": "absent: the curve and the limit only, no state at a voltage"},
            {"pattern": f"{p}.maximum_travel", "kind": "quantity", "quantity": "maximum_travel", "forms": ["BD", "AV"],
             "default": MAXIMUM_TRAVEL,
-            "default_reason": "structural default: the curve ends when the surface has moved 0.6 of the gap"}]
+            "default_reason": "structural default: the curve ends when the surface has moved 0.6 of the gap"},
+           {"pattern": f"{p}.mode_count", "kind": "quantity", "quantity": "mode_count", "forms": ["BC"]}]
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
             for key, message in _REFUSED.items()]
     out += [{"pattern": "materials.*", "kind": "override", "library": "vacuum",
-             "reads": {TYPE: ["relative_permittivity", "youngs_modulus", "poisson_ratio"]}}]
+             "reads": {TYPE: ["relative_permittivity", "youngs_modulus", "poisson_ratio", "mass_density"]}}]
     return tuple(out + common.common_slots(TYPE, True))
 
 
@@ -144,7 +157,11 @@ def validate(doc) -> None:
     if h.background.get("material") is not None:
         regions["background"] = h.background["material"]
     solid = _solid_regions(p, path, regions)
-    _check_materials(doc, regions, solid, where)
+    count = p.get("mode_count")
+    if count is not None and not 1 <= count <= MAXIMUM_MODES:
+        common.refuse(f"{path}.mode_count: 1 to {MAXIMUM_MODES} natural frequencies (got {count})", f"{path}.mode_count",
+                      "E-DOMAIN")
+    _check_materials(doc, regions, solid, where, vibrates=count is not None)
     _check_boundaries(doc, h, p, path)
     volts = voltages(p)
     if any(not np.isfinite(v) or v < 0 for v in volts) or any(b <= a for a, b in zip(volts, volts[1:])):
@@ -179,8 +196,9 @@ def _solid_regions(p, path, regions):
     return set(names)
 
 
-def _check_materials(doc, regions, solid, where):
-    """The solid's regions share one local material with E and nu; the gap's share one real permittivity."""
+def _check_materials(doc, regions, solid, where, vibrates=False):
+    """The solid's regions share one local material with E and nu, and a density when it vibrates; the gap's share one real
+    permittivity."""
     materials = doc.si.get("materials") or {}
     for mname in dict.fromkeys(regions.values()):
         if mname != common.VACUUM and mname not in materials:
@@ -192,9 +210,10 @@ def _check_materials(doc, regions, solid, where):
         if mname == common.VACUUM:
             common.refuse(f"{where}: the solid region {region!r} is \"{common.VACUUM}\"; give it a material with "
                           "youngs_modulus and poisson_ratio", "materials", "E-PROPERTY-MISSING")
-        for key in ("youngs_modulus", "poisson_ratio"):
+        for key in ("youngs_modulus", "poisson_ratio", *(("mass_density",) if vibrates else ())):
             if materials[mname].get(key) is None:
-                common.refuse(f"materials.{mname}.{key}: the solid region {region!r} needs it", f"materials.{mname}.{key}",
+                common.refuse(f"materials.{mname}.{key}: the solid region {region!r} needs it"
+                              + (" for mode_count" if key == "mass_density" else ""), f"materials.{mname}.{key}",
                               "E-PROPERTY-MISSING")
         modulus, ratio = float(materials[mname]["youngs_modulus"]), float(materials[mname]["poisson_ratio"])
         if not modulus > 0:
@@ -202,10 +221,10 @@ def _check_materials(doc, regions, solid, where):
         if not -1.0 < ratio < 0.5:
             common.refuse(f"materials.{mname}.poisson_ratio: must lie in (-1, 0.5)", f"materials.{mname}.poisson_ratio",
                           "E-DOMAIN")
-        elastic.add((modulus, ratio))
+        elastic.add((modulus, ratio, float(materials[mname]["mass_density"]) if vibrates else None))
     if len(elastic) > 1:
-        common.refuse("materials: the solid regions need the same youngs_modulus and poisson_ratio (one uniform solid)",
-                      "materials")
+        common.refuse("materials: the solid regions need the same youngs_modulus and poisson_ratio"
+                      + (" and mass_density" if vibrates else "") + " (one uniform solid)", "materials")
     gap = set()
     for region in sorted(set(regions) - solid):
         mname = regions[region]
@@ -377,17 +396,42 @@ def run(doc, verbose=True):
         inside = [v for v in asked if v < end]
         wanted = sorted({v for v in inside} | {v*(1.0 - SENSITIVITY_STEP) for v in inside if v > 0})
         states = solve_electrostatic_actuation_2d(model, electric_potential=wanted, **kwargs) if wanted else None
+        modes, mode_index = _modes(doc, p, path, model, kwargs, region_materials, curve, inside)
+    except DocumentError:
+        raise
     except (ValueError, ActuationConvergenceError) as exc:
         common.solver_refusal(exc, path)
     result = ElectrostaticActuation2DRunResult(
         doc, mesh, model, region_materials, kwargs, *layers, curve, states,
         {v: wanted.index(v) for v in inside}, {v: wanted.index(v*(1.0 - SENSITIVITY_STEP)) for v in inside if v > 0},
-        {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, stopped=stopped)
+        {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, stopped=stopped,
+        modes=modes, mode_index=mode_index)
     result.flag()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
     return result
+
+
+def _modes(doc, p, path, model, kwargs, region_materials, curve, inside):
+    """(galerkin's modes or None, {volts: row}): for the voltages below both the usable limit and that of all mesh motions."""
+    from galerkin.electrostatic_actuation import solve_electrostatic_actuation_modes_2d
+    if p.get("mode_count") is None:
+        return None, {}
+    on_mesh = curve.mesh_stability_limit_electric_potential
+    asked = [v for v in inside if on_mesh is None or v < on_mesh]
+    density = float(doc.si["materials"][region_materials[p["solid_regions"][0]]]["mass_density"])
+    with warnings.catch_warnings():
+        # modes of single elements are reported by this kind's own diagnostic
+        warnings.filterwarnings("ignore", message=r"mode \d+ at .* moves single elements", category=RuntimeWarning)
+        try:
+            modes = solve_electrostatic_actuation_modes_2d(model, mass_density=density, electric_potential=asked or 0.0,
+                                                           mode_count=int(p["mode_count"]), **kwargs)
+        except ValueError as exc:
+            if "mode_count must not exceed" not in str(exc):
+                raise
+            common.refuse(f"{path}.mode_count: more modes than the mesh has motions: {exc}", f"{path}.mode_count", "E-DOMAIN")
+    return modes, {v: k for k, v in enumerate(asked)}
 
 
 # ----------------------------------------------------------------------------- results
@@ -418,6 +462,9 @@ class ElectrostaticActuation2DRunResult:
     log: list = field(default_factory=list)
     #: why the curve could not be followed to maximum_travel, when it stopped after the limit had been found
     stopped: str = None
+    #: with mode_count: galerkin's ElectrostaticActuationModes2DResult and {volts: its row there}
+    modes: object = None
+    mode_index: dict = field(default_factory=dict)
 
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
@@ -490,6 +537,13 @@ class ElectrostaticActuation2DRunResult:
             rows.append({"volts": v, "status": "stable", "index": i, "sensitivity": sensitivity})
         return rows
 
+    def frequency_row(self, row) -> tuple:
+        """(status, row of ``modes`` or None) of one of ``voltage_rows``."""
+        if row["index"] is None:
+            return row["status"], None
+        k = self.mode_index.get(row["volts"])
+        return ("mesh_unstable", None) if k is None else ("computed", k)
+
     def flag(self):
         """The run's own diagnostics, added to the document's."""
         from physmat.units import Diagnostic
@@ -526,6 +580,20 @@ class ElectrostaticActuation2DRunResult:
                                f"at {row['volts']:.6g} V a relative change of the voltage changes the displacement "
                                f"{row['sensitivity']:.3g} times as much; small errors of the mesh, the gap or the material "
                                "are amplified likewise"))
+            if self.modes is None:
+                continue
+            status, m = self.frequency_row(row)
+            if status == "mesh_unstable":
+                add(Diagnostic("W-ACTUATION-MESH-MODES", at,
+                               f"no natural frequencies at {row['volts']:.6g} V: the solid is stable, but single elements of "
+                               f"this mesh give way from {self.curve.mesh_stability_limit_electric_potential:.6g} V on, so its "
+                               "lowest modes would be errors of the mesh"))
+            elif m is not None and np.max(self.modes.unresolved_fraction[m]) > UNRESOLVED:
+                worst = int(np.argmax(self.modes.unresolved_fraction[m] > UNRESOLVED))
+                add(Diagnostic("W-ACTUATION-MESH-MODES", at,
+                               f"mode {worst + 1} at {row['volts']:.6g} V moves single elements of the surface "
+                               f"(unresolved_fraction {self.modes.unresolved_fraction[m][worst]:.2g}): its frequency is an "
+                               "error of the mesh"))
 
     # -- output
 
@@ -560,6 +628,13 @@ class ElectrostaticActuation2DRunResult:
             lines.append(f"{row['volts']:.8g} V: largest surface displacement {float(s.travel[i])*s.gap:.8g} m "
                          f"({float(s.travel[i]):.4g} of the gap), electric force ({fx:.6g}, {fy:.6g}) N/m, charge "
                          f"{float(s.charge_per_depth[i]):.6g} C/m")
+        if self.modes is not None:
+            lines.append("natural frequencies at 0 V: " + ", ".join(f"{f:.8g}" for f in self.modes.unbiased_frequency) + " Hz")
+            for row in self.voltage_rows():
+                status, k = self.frequency_row(row)
+                lines.append(f"natural frequencies at {row['volts']:.8g} V: " + (
+                    status.replace("_", " ") if k is None else
+                    ", ".join(f"{f:.8g}" for f in self.modes.frequency[k]) + " Hz"))
         return lines
 
     def arrays(self) -> dict:
@@ -576,6 +651,13 @@ class ElectrostaticActuation2DRunResult:
         if rows:
             out["electric_potential"] = np.array([r["volts"] for r in rows])
             out["displacement"] = np.stack([self.displacement(r["index"]) for r in rows])
+        if self.modes is not None:
+            out["unbiased_natural_frequency"] = np.asarray(self.modes.unbiased_frequency)
+            if self.mode_index:
+                n = len(self.mesh.nodes)
+                out["mode_electric_potential"] = np.array(list(self.mode_index))
+                out["natural_frequency"] = np.asarray(self.modes.frequency)
+                out["mode_shape"] = np.asarray(self.modes.mode_shapes)[:, :, :n]
         return out
 
     def field_specs(self) -> dict:
@@ -596,6 +678,13 @@ class ElectrostaticActuation2DRunResult:
             out["electric_potential"] = {"quantity": "electric_potential", "location": "states", "shape": [k]}
             out["displacement"] = {"quantity": "displacement", "location": "nodes", "shape": [k, n, 2],
                                    "components": ["x", "y"]}
+        if self.modes is not None:
+            c, k = len(self.modes.unbiased_frequency), len(self.mode_index)
+            out["unbiased_natural_frequency"] = {"quantity": "frequency", "location": "modes", "shape": [c]}
+            if k:
+                out["mode_electric_potential"] = {"quantity": "electric_potential", "location": "states", "shape": [k]}
+                out["natural_frequency"] = {"quantity": "frequency", "location": "states_modes", "shape": [k, c]}
+                out["mode_shape"] = {"quantity": None, "location": "nodes", "shape": [k, c, n, 2], "components": ["x", "y"]}
         return out
 
     def stability(self) -> dict:
@@ -648,7 +737,23 @@ class ElectrostaticActuation2DRunResult:
         if depth is not None:
             out["electric_force"] = {c: vo(None if f is None else f*depth, "force") for c, f in zip(COMPONENTS, force)}
             out["charge"] = vo(float(s.charge_per_depth[i])*depth if known else None, "charge")
+        if self.modes is not None:
+            status, k = self.frequency_row(row)
+            f = None if k is None else self.modes.frequency[k]
+            out["frequency_status"] = status
+            out["natural_frequencies"] = None if k is None else [vo(float(v), "frequency") for v in f]
+            out["frequency_over_unbiased"] = None if k is None else float(f[0]/self.modes.unbiased_frequency[0])
+            out["unresolved_fraction"] = None if k is None else [float(v) for v in self.modes.unresolved_fraction[k]]
         return out
+
+    def vibration(self) -> dict:
+        """The ``vibration`` block of the summary, only with ``mode_count``."""
+        if self.modes is None:
+            return {}
+        return {"vibration": {"mode_count": len(self.modes.unbiased_frequency), "electrical_condition": "fixed_voltage",
+                              "unbiased_natural_frequencies": [_value(float(f), "frequency")
+                                                               for f in self.modes.unbiased_frequency],
+                              "note": VIBRATION_NOTE}}
 
     def summary(self) -> dict:
         from .thermal_regions import depth_03
@@ -659,6 +764,7 @@ class ElectrostaticActuation2DRunResult:
         out = {"name": doc.si["name"], "physics_name": name, "physics_type": TYPE,
                "stability": self.stability(),
                "voltages": [self._state(row, depth) for row in self.voltage_rows()],
+               **self.vibration(),
                **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
                                          timing_=results_common.timing(self.timings["mesh"], self.timings["solve"])),
                **results_common.field_maps(self.field_specs()),
@@ -705,7 +811,8 @@ def summary_text(doc) -> str:
             f"  voltages: {asked}; the curve is followed to a travel of {float(p['maximum_travel']):g} of the gap\n"
             f"  element_size {common.shown(doc, 'mesh.element_size')}\n"
             "  output: the usable voltage limit and its reason; per voltage displacement (m), electric force (N/m) and "
-            "charge (C/m)")
+            "charge (C/m)"
+            + ("" if p.get("mode_count") is None else f", {p['mode_count']} natural frequencies (Hz) with the voltage held"))
 
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
