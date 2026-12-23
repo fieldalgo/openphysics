@@ -19,7 +19,6 @@ otherwise that many spread evenly, the first and the last among them; the last w
 
 from __future__ import annotations
 
-import copy
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,9 +26,9 @@ from pathlib import Path
 import numpy as np
 
 import simcase
-from simcase import Document, mesh3d_from_arrays
+from simcase import mesh3d_from_arrays
 
-from . import heat3d_transient, run_warnings, wave3d_common as w
+from . import heat3d_transient, wave3d_common as w
 from .joule3d_runs import triangle_tetrahedra  # noqa: F401  (the same surface triangle -> tetrahedron map)
 
 PHYSICS = "moisture.transient3d"
@@ -54,11 +53,6 @@ ARRAYS = ("time", "relative_humidity")
 
 read = w.read
 studio_words = w.studio_words
-
-
-def reading_warnings(doc: dict) -> list:
-    """The reader's warnings of the document, shown beside its inputs: a study without a longest step, above all."""
-    return run_warnings.of(None, Document.from_dict(copy.deepcopy(doc)))
 
 
 def check_on_mesh(doc: dict, mesh, refused) -> None:
