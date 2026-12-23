@@ -2157,7 +2157,8 @@ def _backstop(doc, path, solid, load_mesh, quadratic, traction, spheres, kwargs,
 LOCKING_RATIO = 0.9
 #: with this part of the volume in plastic tetrahedra without a free node, the estimate is far too mild and its limit stricter
 BOUND_VOLUME, BOUND_RATIO = 0.25, 0.97
-#: a state whose pressure differs from its node averages by less than this part of the yield stress is uniform: it does not lock
+#: a state is uniform, and does not lock, when the pressure of no cell above LOCKING_YIELD_STRAINS differs from its node averages
+#: by more than this part of the yield stress
 UNIFORM_PRESSURE = 0.05
 
 
@@ -2205,12 +2206,12 @@ def note_plastic_locking(doc, mesh, solid, inputs, path, *, finite_strain=False)
 
 
 def _pressure_jump(mesh, stress, scale):
-    """The root mean square over the volume of a cell's mean stress minus its average at the cell's nodes, over ``scale`` (T,)."""
+    """Each cell's mean stress minus its average at the cell's nodes, without sign, over ``scale`` (T,)."""
     tets, volume = np.asarray(mesh.tets), np.asarray(mesh.volumes())
     pressure = np.trace(np.asarray(stress, dtype=float), axis1=1, axis2=2)/3/scale
     weight = np.bincount(tets.ravel(), np.repeat(volume, 4), mesh.num_nodes)
     average = np.bincount(tets.ravel(), np.repeat(volume*pressure, 4), mesh.num_nodes)/np.where(weight > 0, weight, 1.0)
-    return float(np.sqrt(np.average((average[tets].mean(axis=1) - pressure)**2, weights=volume)))
+    return np.abs(average[tets].mean(axis=1) - pressure)
 
 
 def _plastic_strain_rule(doc, result, path):
@@ -2224,7 +2225,7 @@ def _plastic_strain_rule(doc, result, path):
     strength = np.array([float(materials[table[names[r]]]["yield_stress"]) for r in regions])
     over = ep > LOCKING_YIELD_STRAINS*strength/np.array([float(materials[table[names[r]]]["youngs_modulus"]) for r in regions])
     count, total = int(np.count_nonzero(over)), len(ep)
-    if not count or _pressure_jump(result.mesh, result.solid.cauchy_stress, strength) < UNIFORM_PRESSURE:
+    if not count or _pressure_jump(result.mesh, result.solid.cauchy_stress, strength)[over].max() < UNIFORM_PRESSURE:
         return None
     k = int(np.argmax(ep))
     return _report_locking(doc, path, (
