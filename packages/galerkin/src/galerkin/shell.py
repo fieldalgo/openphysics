@@ -312,8 +312,8 @@ def constraint_rows(mesh, geo, held, prescribed, held_vertices):
     return rows, fixed, npts
 
 
-def _rigid_modes(geo):
-    p2 = geo.p2_points()
+def _rigid_modes(p2):
+    """(6 n, 6) unknowns of the points ``p2`` in the three translations and the three rotations about the origin."""
     npts = len(p2)
     r = np.zeros((6 * npts, 6))
     for c in range(3):
@@ -333,9 +333,13 @@ def check_rigid(geo, fixed):
                         shape=(len(geo.tri), nn)).tocsr()
     count, label = connected_components(adj.T @ adj, directed=False)
     p2_label = np.concatenate([label, label[geo.edges[:, 0]]])
-    modes = _rigid_modes(geo)
+    points = geo.p2_points()
     held = np.fromiter(fixed.keys(), dtype=int, count=len(fixed))
     for comp in range(count):
+        # about the part's own middle and in units of its size: turning is then as large as shifting at any length and place
+        part = points[p2_label == comp]
+        low, high = part.min(axis=0), part.max(axis=0)
+        modes = _rigid_modes((points - (low + high) / 2) / np.max(high - low))
         mine = held[p2_label[held // 6] == comp]
         cmat = modes[mine]
         if cmat.size == 0 or np.linalg.matrix_rank(cmat, tol=1e-9 * max(np.max(np.abs(cmat)), 1e-300)) < 6:
