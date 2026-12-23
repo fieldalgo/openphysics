@@ -330,3 +330,32 @@ def test_a_sphere_smaller_than_the_contact_faces_warns():
         warnings.simplefilter("error", ed.ContactResolutionWarning)
         ed.solve_explicit_dynamics_3d(mesh, **_kwargs(time=[0.0, 1e-5],
                                                       contact={"z0": ed.RigidSphere3D([0.05, 0.05, -1.0], radius=1.0)}))
+
+
+def test_the_result_docstring_states_the_books_the_engine_keeps():
+    # review: the docstring's balance had no contact, surface-work or friction terms, and impulse did not say that it
+    # holds the contact impulse and leaves out damping
+    doc = " ".join(ed.ExplicitDynamics3DResult.__doc__.split())
+    assert "K + W + E_c - W_ext - W_s + D + D_f - (K + W + E_c)(t0)" in doc
+    assert "applied, reaction and contact forces, without the damping forces" in doc
+    # and the books: a frictional block pressed by a moving plane, with damping
+    mesh = box_mesh(0.1, 0.1, 0.1, 2, 2, 2)
+    v0 = np.zeros((mesh.num_nodes, 3))
+    v0[:, :] = [0.5, 0.0, -2.0]
+    plane = ed.RigidPlane3D([0.0, 0.0, -1e-6], [0.0, 0.0, 1.0], friction_coefficient=0.3,
+                            displacement=lambda t: np.array([0.2*t, 0.0, 0.0]))
+    r = ed.solve_explicit_dynamics_3d(mesh, youngs_modulus=1e6, poisson_ratio=0.3, mass_density=1000.0,
+                                      time=np.linspace(0.0, 4e-3, 9), initial_velocity=v0, contact={"z0": plane},
+                                      mass_proportional_damping_coefficient=20.0)
+    books = (r.kinetic_energy + r.strain_energy + r.contact_energy - r.external_work - r.rigid_surface_work
+             + r.dissipated_energy + r.frictional_dissipated_energy)
+    books = books - (r.kinetic_energy[0] + r.strain_energy[0] + r.contact_energy[0])
+    assert np.allclose(books, r.energy_balance_error, rtol=0, atol=1e-12*r.kinetic_energy[0])
+    assert np.max(r.frictional_dissipated_energy) > 0 and np.max(r.contact_energy) > 0
+    # impulse = momentum change + the damping impulse, which it leaves out (damping force -c M v)
+    m_total = 1000.0*0.1**3
+    damping_impulse = -20.0*m_total*np.concatenate([[0.0], np.cumsum(
+        0.5*np.diff(r.time)*(r.linear_momentum[1:, 2] + r.linear_momentum[:-1, 2])/m_total)])
+    change = r.linear_momentum[:, 2] - r.linear_momentum[0, 2]
+    # the damping impulse is 1.9 % of the change here; the books agree to 2.6e-4 (outputs trapezoidal in time)
+    assert np.max(np.abs(r.impulse[:, 2] + damping_impulse - change)) <= 2e-3*np.max(np.abs(change))

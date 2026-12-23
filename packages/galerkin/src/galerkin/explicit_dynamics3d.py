@@ -67,9 +67,11 @@ class ExplicitDynamics3DResult(ResultSurface):
 
     displacement and velocity are (S, N, 3). Energies (J) are (S,): kinetic_energy (1/2 v^T M v), strain_energy
     (sum V W(F)), external_work (applied loads and reactions on prescribed components, trapezoidal in time),
-    dissipated_energy and energy_balance_error = K + W - W_ext + D - (K + W)(t0). linear_momentum (kg m/s) and
+    dissipated_energy (mass-proportional damping), and energy_balance_error = K + W + E_c - W_ext - W_s + D + D_f -
+    (K + W + E_c)(t0) with the contact terms below (zero without contact). linear_momentum (kg m/s) and
     angular_momentum (kg m^2/s, about the origin, in the current configuration) are (S, 3); impulse (N s) is the
-    accumulated impulse of the applied and reaction forces. stable_time_step is the estimate at each output and
+    accumulated impulse of the applied, reaction and contact forces, without the damping forces, so it equals the
+    change of linear_momentum only without damping. stable_time_step is the estimate at each output and
     time_step the step of the last step before it (s). reaction_force (S, N, 3) holds the force (N) the
     prescribed components exert at each output time (zero elsewhere): M a - (f_ext - f_int) there, a from the
     last half-step. step_count counts the steps taken and rollback_count the returns to a checked state.
@@ -80,6 +82,13 @@ class ExplicitDynamics3DResult(ResultSurface):
     history); their kinetic and strain energies and momenta are those of that state, while external_work,
     dissipated_energy, impulse, reaction_force and energy_balance_error are interpolated linearly between the two
     steps, so energy_balance_error at an interpolated output lies between two values of the integrator's own.
+
+    With contact: contact_force (S, N, 3) is the force (N) of the rigid surfaces on each node, contact_energy E_c
+    (J) the energy of the closed penalty springs, frictional_dissipated_energy D_f (J) the work of the tangential
+    forces on the relative slip, rigid_surface_work W_s (J) the work of the moving surfaces on the body, and
+    minimum_gap (m) the smallest gap of the contact nodes (negative while one penetrates; NaN without contact).
+    contact_step_limited marks the outputs whose last step was set by the contact step cap, and
+    contact_step_product is omega_c dt of that step.
     """
 
     time: np.ndarray

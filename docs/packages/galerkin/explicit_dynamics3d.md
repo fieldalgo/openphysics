@@ -320,7 +320,10 @@ It prints `contact from 0.02 to 2.02 L/c, rebound 0.962 m/s, energy balance 1.4e
 - **Choosing and checking κ.** The penalty makes the contact compliant. A contact force or stress comes out too
   low by about the penetration (`-minimum_gap`) over the displacement that drives the contact (the imposed motion
   or the indentation).
-  - Check that ratio after a run. If it is above the accuracy you need, double κ and compare.
+  - Check that ratio after a run. If it is above the accuracy you need, double κ and compare the support reaction
+    (`reaction_force`) or a time average, not the instantaneous contact force: the face nodes chatter, so the
+    contact force at one output can be far off. In a review case at κ = 1, 2 and 4 the reactions were 22.44, 22.71
+    and 22.78 N, the contact forces at the same output 22.39, 22.68 and 18.07 N.
   - Each doubling about halves the force error. The stable step falls by up to √2 per doubling once the penalty
     dominates the bound: K13 takes 60, 70 and 90 steps at κ = 1, 2 and 4.
   - In the 30 % compression of K13, the default κ = 1 leaves the force 9 % low (below, after K13).
