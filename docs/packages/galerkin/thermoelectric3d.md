@@ -1,0 +1,114 @@
+# Steady 3D thermoelectric cooling and generation
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/thermoelectric3d.md)
+
+`galerkin.thermoelectric3d` couples steady DC conduction and heat conduction in both directions on a metre-based
+`Mesh3D` of P1 tetrahedra. It gives the temperature, potential, terminal currents and voltages, and the heat drawn
+from each side of a thermoelectric cooler or generator.
+
+```python
+from galerkin.thermoelectric3d import SeebeckModel, solve_steady_thermoelectric_3d
+
+result = solve_steady_thermoelectric_3d(
+    mesh, electrical_conductivity=1e5, thermal_conductivity=1.5, seebeck_coefficient=2e-4,
+    prescribed_temperature={**cold_nodes, **hot_nodes}, initial_temperature=300.0,
+    prescribed_electric_potential={"hot": 0.0}, inward_current={"cold": 0.5})
+result.reaction_heat_rate_on("cold")        # W drawn from the cold side
+```
+
+A runnable case is [`thermoelectric_cooler_3d.py`](../../../examples/galerkin/thermoelectric_cooler_3d.py): one leg
+between copper plates.
+
+## Equations
+
+    J = −σ (∇V + S ∇T),   q = −k ∇T + S T J,   ∇·J = 0,   ∇·q = −J·∇V
+
+S is the Seebeck coefficient and T the absolute temperature. The term S T J contains the Peltier heat of a junction
+(a jump of S) and the Thomson heat (T dS/dT along the current); neither is added again. The heat flux q includes S T J.
+Leads outside the body have S = 0, so the heat at a terminal includes the Peltier heat of its contact with the lead.
+
+## Inputs
+
+Every quantity is a keyword-only SI number; a `str` raises `TypeError`.
+
+- **Materials.** `electrical_conductivity` (S/m), `thermal_conductivity` (W/(m K)) and `seebeck_coefficient` (V/K, of
+  either sign). Each is a constant, a model of the temperature (`ConductivityModel`, `ThermalConductivityModel`,
+  `SeebeckModel`), or `{region name: either}`. A model is evaluated at each tetrahedron's mean nodal temperature, and
+  every node must lie in its range. No material values ship with this solver.
+- **Temperatures are absolute (K).** A value ≤ 0 is refused. A positive value in degrees Celsius cannot be recognized:
+  25 is read as 25 K.
+- **Heat.** `prescribed_temperature` maps exterior nodes to K, `convection` maps face tags to (h, ambient K), and
+  `inward_heat_flux` maps face tags to the total normal heat flux entering, its Peltier part included. Other faces pass
+  no heat. A terminal without a thermal condition is an insulated end.
+- **Terminals** are exterior face tags, each an equipotential: `prescribed_electric_potential` `{tag: V}`,
+  `inward_current` `{tag: total A}` (positive enters the body), and `external_resistor` `{(tag, tag): ohm}`, one
+  resistor outside the body. Other faces are insulated.
+- **References.** Each connected part needs a prescribed potential (the resistor connects parts) and a prescribed
+  temperature or convection. A part that floats is refused before the solve, named by its regions and terminals.
+  Currents alone, or a resistor alone, do not set the potential.
+- `initial_temperature` (K) is required. When several steady states exist, it selects the branch.
+
+## Iteration and failure
+
+Newton's method solves for V and T together, with one sparse direct solve of twice the nodes per step. A step is halved
+until the residual falls and every temperature stays positive and inside the material ranges. The solve returns only
+when the full step changes no temperature by more than `temperature_tolerance` (default 1e-9 of the largest
+temperature), every free residual is at most 1e-10 of its row's absolute terms, and the energy balance
+
+    heat entering through every boundary + Σ V I over the terminals = 0
+
+holds to 1e-10 of the sum of the absolute rates; the two last tests allow for rounding, as the heat solves do.
+
+Otherwise it raises `ThermoelectricConvergenceError` with `history` and `last_temperature`, never an intermediate state
+as a result. That covers currents with no steady state: thermal runaway, and currents whose only solution has a
+temperature below 0 K.
+
+## Result
+
+`SteadyThermoelectric3DResult` holds the nodal potential and temperature, current density and heat flux per
+tetrahedron, terminal potentials and currents, `reaction_heat_rate` (heat entering at each prescribed node, with
+`reaction_heat_rate_on(tags)` for the sum over faces), the convective and prescribed boundary rates,
+`inward_electric_power` (negative for a generator), `resistor_power`, the energy imbalance and the Newton records.
+`.units` gives the unit of each field.
+
+## Limits
+
+Steady and isotropic, P1 tetrahedra, NumPy only. Not covered: transients, electrical or thermal contact resistance,
+radiation, magnetic fields (Nernst, Hall), circuits beyond one resistor, 2D and axisymmetric models, simcase documents
+and Studio.
+
+## Validation
+
+The gates were registered before the solver ran. The constants (σ 1e5 S/m, k 1.5 W/(m K), S 2e-4 V/K) are illustrative.
+Bars are 1.6 × 0.4 × 0.4 mm with 8, 16 and 32 cells along the length, and orders use the last two meshes (gate 1.8).
+Errors are those of the finest mesh. The registration did not fix the cells across the bar. The table refines them with
+the length (2, 4, 8), chosen **post hoc** after two fixed cells gave an order near 1.
+
+| Id | Case and independent reference | Gate | Measured |
+|---|---|---|---|
+| A | One leg, 280/320 K, 0, 0.5 and 1 A: closed-form heat rates and voltage | 1e-3 | rounding (2e-16 W at most) |
+| B | Largest temperature difference, Z Tc²/2, insulated cold end at 229.6693 K | 0.05 K | 0.029 K |
+| C | Constant Thomson coefficient 3e-4 V/K, ±1 A: exponential solution | 0.1 K, order 1.8 | 0.052 K, order 1.99 |
+| D | Spherical sector, σ(T), k(T) and S(T), 0 and ±600 A/m: exact reduction to an ordinary differential equation; 4, 8 and 16 cells | heat rates and voltage 1e-2, temperature 0.3 K | heat rates 1.0e-3, order 1.99; voltage 4.5e-4, order 1.98; temperature 0.13 K |
+| E | Two materials in series, ±0.3 A: junction Peltier heat, closed form | junction 0.05 K, heat rates 1e-3 | 0.0052 K; 6.6e-7 |
+| L | Generator, 500/300 K, external resistor of 0.5, 1 and 2 times the leg's resistance: current, power, efficiency | 1e-3 | 5e-15 |
+| M | Leg between copper plates (σ 600 times, k 250 times the leg's), 280/320 K, 0 and ±0.5 A: closed form | junction 0.05 K, heat rates 1e-3 | 2.1e-4 K; 6.6e-9 |
+| N1 | Two materials at 3 A, where the closed form gives −6300 K | an error | an error |
+| N2 | Thermal runaway (Frank-Kamenetskii slab): δ = 0.5 and 0.8 against the closed form; δ = 1 has no steady state | peak 0.1 K; an error | 0.012 K at 0.5; an error at 1 |
+| G | Onsager reciprocity, T ∂I/∂T = ∂Q/∂V, in an unsymmetric two-material block | 1e-6 | 9.7e-11 |
+| I | The same discrete equations assembled by scikit-fem with its own iteration | 1e-8 | 4.5e-14 (V), 2.7e-15 (T) |
+| J | Length unit 1e-9 to 1e3 m; σ and k together 1e-6 and 1e6 times | 1e-9 | 9e-15 (length) |
+| K | Jacobian against central differences; last order of Newton | 1e-7; 1.8 | met; 2.2 |
+
+Two checks say nothing about accuracy. The energy balance (F, gate 1e-10, measured 9e-16) is an identity of the discrete
+equations, and at S = 0 the solver reproduces the [Joule heating solve](steady_joule_heat3d.md) (H, 1e-7 K and 1e-9).
+
+### Registered and not met
+
+- **Order of the largest nodal temperature error (B, D, E, M), gate 1.8: registered, not met.** 1.66 (B), 1.61 to 1.64 (D), 1.64 (E) and 1.61 (M). The main-branch heat solver shows the same 1.66 on the same meshes with a uniform source, so the cause is the P1 element at insulated ends, junctions and edges, not the coupling. Post hoc: the L2 errors fall at 1.95 (B), 1.93 to 1.94 (D), 1.96 (E) and 1.93 (M), and one mesh finer the largest errors of B and E fall at 1.72 and 1.71.
+- **Peak temperature at δ = 0.8 (N2), gate 0.1 K on 32 cells: registered, not met.** 0.113 K, order 1.96. Post hoc: 0.028 K on 64 cells.
+
+With two cells across on every mesh, B is 0.072 K, above its gate, and the orders of B, E and M are 1.0: refine across a
+leg as well as along it.
+
+Tests: `tests/galerkin/test_thermoelectric3d.py` and `tests/galerkin/test_thermoelectric3d_references.py`.
