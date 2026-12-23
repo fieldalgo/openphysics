@@ -24,6 +24,7 @@ P2 triangle (its vertices and edge midpoints), integrated exactly.
 
 See docs/packages/galerkin/level_set.md. NumPy and SciPy only.
 """
+import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -477,6 +478,19 @@ def _closest_p2(space, phi, band):
     return dist, int(np.count_nonzero(w > 0))
 
 
+def _warn_band_radius(space, phi):
+    """p2_closest: warn when the Newton band 3 eps exceeds the inside phase's equivalent radius 2 A / L (R for a
+    circle). The band then reaches the drop's centre, where the closest point is not unique, and the redistanced field
+    becomes sensitive to rounding in its input (stage 3, WB0: 1e-17 changes of the velocity gave O(1e-3) relative
+    differences of the spurious currents at 3 eps = 1.8 R; the interface itself moved by about 1e-6 h)."""
+    area, _c, _u, length = space.measures(phi)
+    band = _CLOSEST_BAND*_THICKNESS*space.h
+    if length > 0 and band > 2*area/length:
+        warnings.warn(f"redistancing=\"p2_closest\": the band 3 eps = {band:.3g} m exceeds the inside phase's radius "
+                      f"2A/L = {2*area/length:.3g} m; the redistanced field is then sensitive to rounding near the "
+                      "drop's centre: refine the mesh", RuntimeWarning, stacklevel=3)
+
+
 def _needs_redistancing(space, phi):
     """redistance_when="gradient": True when max | |grad phi| - 1 | over the band |phi| < eps exceeds 0.2."""
     eps = _THICKNESS*space.h
@@ -603,6 +617,8 @@ def advect_level_set(mesh, *, time, advection_velocity, initial_level_set, reini
     when = _choice(redistance_when, "redistance_when", _REDISTANCE_WHEN)
     space = _Space(mesh)
     phi = _initial_level_set(space, initial_level_set)
+    if method == "p2_closest" and every:
+        _warn_band_radius(space, phi)
     at = _velocity_callback(advection_velocity, space)
     target = space.measures(phi)[0]
     out, areas, fallbacks = [phi], [target], []
@@ -626,6 +642,8 @@ def redistance_level_set(mesh, *, level_set, redistancing="geometric") -> np.nda
     method = _choice(redistancing, "redistancing", _REDISTANCING)
     space = _Space(mesh)
     phi = _initial_level_set(space, level_set)
+    if method == "p2_closest":
+        _warn_band_radius(space, phi)
     return readonly_copy(_redistance(space, phi, method))
 
 
@@ -904,6 +922,8 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         raise ValueError(f"the interface thickness 1.5 h = {eps:.3g} m exceeds a tenth of the domain's smaller side; "
                          "refine the mesh")
     phi = _initial_level_set(space, initial_level_set)
+    if method == "p2_closest" and every:
+        _warn_band_radius(space, phi)
     flow = _TwoPhase(mesh, prescribed_velocity, slip_walls)
     n2 = space.n2
     if initial_velocity is None:
