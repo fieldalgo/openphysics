@@ -25,7 +25,7 @@ from galerkin.richards import (ExponentialGardner, VanGenuchtenMualem, solve_ric
 
 | Class | Law (`h < 0`; saturated for `h >= 0`) |
 |---|---|
-| `VanGenuchtenMualem(residual_water_content, saturated_water_content, van_genuchten_alpha, van_genuchten_exponent, saturated_hydraulic_conductivity, pore_connectivity=0.5)` | `Se = [1 + (alpha |h|)^n]^(-m)`, `m = 1 - 1/n`; `theta = theta_r + (theta_s - theta_r) Se`; `K = Ks Se^l [1 - (1 - Se^(1/m))^m]^2` (van Genuchten 1980, Mualem 1976) |
+| `VanGenuchtenMualem(residual_water_content, saturated_water_content, van_genuchten_alpha, van_genuchten_exponent, saturated_hydraulic_conductivity, pore_connectivity=0.5)` | `Se = [1 + (alpha |h|)^n]^(-m)`, `m = 1 - 1/n`; `theta = theta_r + (theta_s - theta_r) Se`; `K = Ks Se^l [1 - (1 - Se^(1/m))^m]^2` (van Genuchten 1980, Mualem 1976), with `1 - Se^(1/m)` evaluated as `a^n/(1 + a^n)`, `a = alpha |h|` (exact; amendment 3) |
 | `ExponentialGardner(residual_water_content, saturated_water_content, gardner_alpha, saturated_hydraulic_conductivity)` | `K = Ks e^(alpha h)`, `theta = theta_r + (theta_s - theta_r) e^(alpha h)`: theta linear in K, the form of Srivastava and Yeh (1991) and Tracy (2006) |
 
 All arguments are keyword-only. They need `0 <= theta_r < theta_s <= 1`, `alpha > 0`, `Ks > 0` (m/s), `n > 1` and a
@@ -41,12 +41,12 @@ finite `l`. Each class has `water_content(pressure_head=...)`, `conductivity(pre
 | `time` | `solve_richards` only: increasing instants in s (at least two). Each interval is one backward-Euler step. |
 | `initial_pressure_head` | m: a scalar, `(N,)` at the nodes, or a callback `(points)`. For `solve_steady_richards` it is the guess (default: the mean prescribed head, 0 without one). |
 | `prescribed_pressure_head` | `{tag of mesh.boundary_edges: m or callback (points[, t])}`, held at the tag's nodes at the end of every step. |
-| `inward_volumetric_flux` | `{tag: m/s, a callback (points, outward_normals[, t]), or an object with integral(points, outward_normals, t0, t1)}`, positive into the body. Each step takes the flux's **mean over the step**: exact through `integral` when the object has it, else 3-point Gauss–Legendre in time for a callback of `t` (exact for polynomials of degree 5 or less within a step); a constant or a callback without `t` is taken as it is. It is applied whatever `h` becomes: ponding is not modelled (the infiltration warning below). `max_flux_tag_head` reports the largest head on each such tag. |
+| `inward_volumetric_flux` | `{tag: m/s, a callback (points, outward_normals[, t]), or an object with integral(points, outward_normals, t0, t1)}`, positive into the body. An outward flux that drives a node of its edges below `EVAPORATION_HEAD_LIMIT` = −150 m raises `RichardsConvergenceError` (the soil cannot supply it; amendment 3). Each step takes the flux's **mean over the step**: exact through `integral` when the object has it, else 3-point Gauss–Legendre in time for a callback of `t` (exact for polynomials of degree 5 or less within a step); a constant or a callback without `t` is taken as it is. It is applied whatever `h` becomes: ponding is not modelled (the infiltration warning below). `max_flux_tag_head` reports the largest head on each such tag. |
 | `free_drainage` | Tags with `grad h . n = 0`: the outward flux is `K(h) g_hat . n`, integrated with the nodal `K`. A tag with an edge facing against gravity is refused. |
 | `seepage_face` | Tags whose nodes are held at `h = 0` while they seep and carry no flow otherwise (the rule below). A node that is also on a prescribed-head tag keeps the prescribed head. |
 | `specific_storage` | `S_s` in 1/m, `>= 0`, scalar or region table; `None` is 0. |
 | `mass` | `"lumped"` (row sums, the default) or `"consistent"` (not monotone; for the saturated equality with `porous_flow`). |
-| `nonlinear_solver` | `"picard"` (modified Picard, the default) or `"newton"` (the exact Jacobian of the same residual, with backtracking). The steady solver always uses Newton. |
+| `nonlinear_solver` | `"newton"` (the exact Jacobian of the same residual, with backtracking; the default from amendment 3) or `"picard"` (modified Picard). `dK/dh` is taken as 0 where it is not finite. The steady solver always uses Newton. |
 | `head_tolerance`, `residual_tolerance` | The stopping rule (below); `None` is 1e-8 m, and the default residual tolerance is 1e-10. |
 | `iteration_limit`, `step_halvings`, `seepage_passes` | 100, 8 and 20 by default: a step that does not converge, or whose seepage faces do not settle, is solved again as two half steps, recursively, at most `step_halvings` times; then the solve is refused with the time and the last residual. Each substep takes the flux mean over its own interval. |
 | `continuation_steps` | Steady only, 4 by default: equal fractions of the fluxes and of `(h_data - h_guess)`, each solved by Newton from the last. |
@@ -75,7 +75,8 @@ equally among the tags that prescribe it.
 | `seepage_active`, `seepage_nodes` | `{tag: (S+1, n)}` bool at `{tag: (n,)}` nodes |
 | `max_flux_tag_head` | `{tag: (S+1,)}` m |
 | `infiltration_head` | `{tag: (S+1,)}` m: the largest head on the tag's edges that face upwards (`n · (−g_hat) > 0`) and take an infiltration (> 0) at that step; NaN at index 0 and at steps without one |
-| `front_resolution` | the largest range of an element's nodal `theta` over `theta_s − theta_r` of its soil, over the elements and the steps |
+| `front_resolution` | the largest range of an element's nodal `theta` over `theta_s − theta_r` of its soil, over the elements and the steps (reported) |
+| `front_conductivity_ratio` | the largest `max K / min K` over an element's three nodes, over the elements and the steps (the front warning's measure) |
 | `warnings` | a tuple of plain sentences (below) |
 
 `SteadyRichardsResult` has the same fields without the time axis, plus `balance_residual` (the sum of the tag
@@ -87,9 +88,9 @@ edges take an infiltration, the head there exceeds `10 × head_tolerance`; the s
 and says that the flux is still forced in, so the head there is not physical (ponding is not modelled). It does not
 estimate the water that could not enter, which needs a second solve with a head condition: in the review's example,
 rain at 2 Ks put in 0.2496 m with a top head of 0.91 m, while `h = 0` on the top takes 0.139 m. An injection from
-below or through a well wall can have `h > 0` physically and is not warned. *Unresolved front*: `front_resolution`
-exceeds 0.5; the review measured infiltration off by +29 % (sand) and +26 % (loam) at nz = 10 from `h0 = −100` m,
-and +3 % at nz = 100.
+below or through a well wall can have `h > 0` physically and is not warned. *Unresolved front*: `front_conductivity_ratio`
+exceeds `FRONT_CONDUCTIVITY_RATIO_LIMIT` = 10^2.5 (amendment 3). The threshold is calibrated on a probe table, not
+derived, and it misses on other soils (WF3 below): it is a hint, not a bound on the error.
 
 **Seepage face and pool.** At a node shared by a seepage tag and a prescribed-head tag, the porous-flow sharing rule
 gives the node's whole reaction to the head tag, so the per-tag split is mesh dependent and only the total is
@@ -111,7 +112,8 @@ A solve that does not converge raises `galerkin.richards.RichardsConvergenceErro
 code that catches the refusals above still catches it: a transient step that still fails after `step_halvings`
 halvings (`solve_richards: the step to t = … s failed after … halvings: …`, with the time and the last reason), and a
 steady continuation step with no converged solution (`solve_steady_richards: no converged solution at continuation
-step … of …: …`). Under Picard the transient message adds that `nonlinear_solver="newton"` may converge; the solver
+step … of …: …`), and an outward flux that drives its edges below −150 m (`… the soil cannot supply that
+evaporation …`; the error's `evaporation_tag` names the tag, and the step is not halved for it). Under Picard the transient message adds that `nonlinear_solver="newton"` may converge; the solver
 is not switched automatically. Every other refusal is a plain `ValueError`.
 
 ## Numerics
@@ -123,6 +125,8 @@ is not switched automatically. Every other refusal is a plain `ValueError`.
   soil at `h_i`. Consistent mass oscillates at sharp dry fronts (fault injection I4 below).
 - **Conductivity.** `K_e` is the mean of the element's three nodal `K`, with the element's soil. Arithmetic means
   advance a dry front too fast on coarse grids (Szymkiewicz 2009).
+- **Newton** (the default). The exact Jacobian of the same residual with a backtracking line search; `dK/dh` is 0
+  where it is not finite.
 - **Modified Picard.** `K` lagged at the iterate, the storage linearized with `C = dW/dh`, the full mixed residual.
   The free-drainage term carries its derivative in both solvers.
 - **Stopping rule** (amendment 2). Both must hold: the largest head update is at most `head_tolerance`, and
@@ -241,6 +245,34 @@ the initial state holds the top nodes at their boundary head over soil at `h_r`,
 measure is below 0.5 (0.481, and 0.262 after ten steps). These runs meet TR3 and TR3s. Next action: none
 registered; the threshold 0.5 stays (amendment 2, 14.9).
 
+### Amendment 3 (after the second independent review)
+
+The review confirmed rest states, layers against its own finite-volume solver, the balances and the kind's equality
+with the engine. It found four defects. The probes ran before the amendment, and the cases marked held out ran after
+it.
+
+| Gate | Check | Bound | Measured | Verdict |
+|---|---|---|---|---|
+| 15.1 | the review's infiltration: 2 m column, `h = 0` on top, free drainage, 12 h, Carsel–Parrish loam from −10, −3 and −1 m, silt from −1 m, clay from −3 m, at 20/20, 40/20 and 40/200 cells/steps, default solver | completes; M1 ≤ 1e-9; no NumPy message | 14 of 15 complete, M1 ≤ 1e-9 each; clay at 40/200 refused at t = 12521 s (residual 4.2e-9 against 7.7e-16) | **registered, not met** (clay 40/200) |
+| 15.2 WF2 | the front warning on the probe table (silt from −5 m, 10–640 cells; loam from −1 m, 5–320 cells; 480 steps) | fires exactly on the runs more than 5 % off the reference | fires on all 7 runs above 5 % (ratios ≥ 448), silent on all 7 at or below (ratios ≤ 255) | met (calibration) |
+| 15.2 WF3 | held out: loam from −10 m, silt from −1 m, clay from −3 m, 5–160 cells | fires exactly above 5 % | 9 of 18 wrong under the first rule of 15.1: silt from −1 m missed at +57, +29, +14 and +7 % (its ratio cannot pass about 99); fires within 5 % on loam at 80 and 160 cells and clay at 10–40 cells. Under the exact K: 7 of the 14 completed runs wrong (the same silt and loam runs, and clay at 10 cells); clay at 20–160 cells refused | **registered, not met** |
+| WF (silence at nz = 100) | amendment 2's WF case under the new measure | silent | fires: ratio 4.3e4 (3.9e6 at nz = 10) | **registered, not met** |
+| 15.3 EV | silt column 0.5 m from −1 m, 5 mm/day out of the top for 5 days; 0.1 mm/day for 1 day | refused before day 5, naming the tag; the small one runs | refused, naming `top`; the small one runs above −150 m | met |
+| 15.5 | Newton as the default; Picard on the review's cases | Picard stays available and its refusal names Newton | Picard refused on 12 of 15 (no convergence in 100 iterations at the full step) | met |
+
+**The floor, then exact K (post hoc).** The registered fix added the rounding of K, over one rounding of `Se`, to the
+stopping floor. Under it every review case completed, but clay's M1 was 3.2e-6 against 1e-9, so it was replaced.
+The cause was in the evaluation: `1 − Se^(1/m)` cancelled near saturation, so for `n < 2` the computed K stayed at
+`Ks` and then jumped by about `eps^m` (5 % for clay). It is now evaluated exactly as `a^n/(1 + a^n)`, and the
+floor of amendment 2 is unchanged. Under the exact K the clay with `n = 1.09` is refused at some resolutions, because
+K falls by about 13 % between `h = 0` and −1e-10 m. Every refusal is loud. At 480 steps clay completes at 5, 10,
+320 and 640 cells and is refused at 20 to 160. The front measure of amendment 2 (`front_resolution` above 0.5) is
+reported, no longer warned on. On the runs of the default file the new measure is at most 22.6 (VG2D), and the
+Tracy runs that amendment 2 recorded as not met are now silent. On the sand from −100 m of WF, K spans many decades, so the ratio stays high even at
+nz = 100. For WF3 and WF the next action is a better
+indicator, probed first and registered as an amendment 4, which is not decided; for the clay it is an air-entry
+form of the law (Vogel et al. 2001), with its own registration.
+
 ### Fault injections
 
 Each fault was applied in a scratch copy of the engine and the gate it targets was run. These results are from the
@@ -274,17 +306,20 @@ refusal is now the named one.
 ## Limits
 
 - 2D planar, isotropic scalar `K`, no hysteresis and no air entry. For `n < 2`, `dK/dh` is unbounded as `h → 0−`
-  (Ippisch et al. 2006); Newton may then need the Picard default.
+  (Ippisch et al. 2006). For the clay with `n = 1.09`, Newton is refused at some resolutions (amendment 3:
+  registered, not met); an air-entry form of the law is the proposed remedy and is not offered.
 - Elastic storage only where `h > 0`.
 - Arithmetic-mean element `K`: dry fronts on coarse grids run fast.
 - Monotonicity holds on non-obtuse meshes in the tested regime; where `alpha h_e` is large the gravity term can
   break it, and that is not tested.
 - Ponding is not modelled: flux tags force the given flux, and the infiltration warning says so where a head rises
   above `10 × head_tolerance` on an upward-facing infiltrating edge.
-- A front resolved by too few elements is warned (`front_resolution` above 0.5).
+- A front resolved by too few elements is warned (`front_conductivity_ratio` above 10^2.5). The warning misses large
+  errors where the run's whole range of `K` is small (silt from −1 m) and fires on resolved runs (WF3).
+- An outward flux is refused where it drives its edges below −150 m: there is no switching atmospheric boundary.
 - At a node shared by a seepage tag and a prescribed-head tag only the total of the two rates is accurate.
 - The seepage rule is node by node and the exit point is mesh dependent (SP2s).
 - Backward Euler only, first order in time (SYt, TR4). Modified Picard can fail to converge for a strong flux into
-  dry soil (VG2D); the step is then halved.
+  dry soil (VG2D) and for ordinary infiltration into loam, silt and clay (amendment 3); the step is then halved.
 - The Celia comparison is code-to-code (C2). Its record is labelled different-discretization, which is usually
   report-only; C2 is gated because its bounds were registered before the run.

@@ -42,7 +42,8 @@ class RichardsConvergenceError(ValueError):
     """A solve that did not converge: a transient step that still fails after step_halvings halvings
     (``solve_richards``), or a continuation step of ``solve_steady_richards`` with no converged solution. The message
     names the time or the continuation step and the last reason (iterations, head update and relative residual, or
-    the seepage passes). A ValueError, so callers that catch the engine's refusals still catch it."""
+    the seepage passes). Also raised when an outward flux drives its edges below EVAPORATION_HEAD_LIMIT (the soil
+    cannot supply it). A ValueError, so callers that catch the engine's refusals still catch it."""
 
 
 # -- soils -------------------------------------------------------------------------------------------------------
@@ -163,18 +164,25 @@ def _vg_capacity(soil, h):
 
 
 def _vg_k(soil, h):
-    m = 1.0 - 1.0 / soil.van_genuchten_exponent
+    """(K, dK/dh). 1 - Se^(1/m) is a^n / (1 + a^n) exactly (Se = (1 + a^n)^-m), so it is evaluated from a = alpha |h|,
+    not from Se: through Se it cancels near saturation, and for n < 2 K then jumps by about eps^m between heads one
+    rounding apart (5 % for m = 0.083; amendment 3, 15.1)."""
+    n = soil.van_genuchten_exponent
+    m = 1.0 - 1.0 / n
     ell, ks = soil.pore_connectivity, soil.saturated_hydraulic_conductivity
-    se = _vg_se(soil, h)
     wet = h < 0
-    s = np.where(wet, se, 0.5)
-    x = s ** (1.0 / m)
-    bracket = -np.expm1(m * np.log1p(-x))                    # 1 - (1 - x)^m without cancellation
+    a = soil.van_genuchten_alpha * np.where(wet, -h, 1.0)
+    an = a ** n
+    s = (1.0 + an) ** (-m)                                   # Se
+    log_rest = n * np.log(a) - np.log1p(an)                  # log(1 - Se^(1/m)) = log(a^n / (1 + a^n))
+    bracket = -np.expm1(m * log_rest)                        # 1 - (1 - Se^(1/m))^m without cancellation
     k = np.where(wet, ks * s ** ell * bracket ** 2, ks)
-    dbracket = (1.0 - x) ** (m - 1.0) * s ** (1.0 / m - 1.0)
+    dbracket = np.exp((m - 1.0) * log_rest) * s ** (1.0 / m - 1.0)
     dk_dse = ks * (ell * s ** (ell - 1.0) * bracket ** 2 + 2.0 * s ** ell * bracket * dbracket)
     span = soil.saturated_water_content - soil.residual_water_content
-    return k, np.where(wet, dk_dse * _vg_capacity(soil, h) / span, 0.0)
+    dk = np.where(wet, dk_dse * _vg_capacity(soil, h) / span, 0.0)
+    # where a^n underflows below h = 0, dK/dh is not finite: Newton takes 0 there, as modified Picard does everywhere
+    return k, np.where(np.isfinite(dk), dk, 0.0)
 
 
 def _gardner_kr(soil, h):
@@ -198,19 +206,25 @@ def _gardner_k(soil, h):
 
 _LAWS = {VanGenuchtenMualem: (_vg_theta, _vg_capacity, _vg_k),
          ExponentialGardner: (_gardner_theta, _gardner_capacity, _gardner_k)}
+# the laws evaluate both branches of np.where: the discarded branch may divide by zero or overflow, so NumPy's
+# floating-point messages are silenced there (no value that is kept is non-finite: dK/dh is made finite above)
+_QUIET = dict(divide="ignore", over="ignore", invalid="ignore", under="ignore")
 
 
 def _theta(soil, h):
-    return _LAWS[type(soil)][0](soil, h)
+    with np.errstate(**_QUIET):
+        return _LAWS[type(soil)][0](soil, h)
 
 
 def _capacity(soil, h):
-    return _LAWS[type(soil)][1](soil, h)
+    with np.errstate(**_QUIET):
+        return _LAWS[type(soil)][1](soil, h)
 
 
 def _k_and_derivative(soil, h):
     """(K, dK/dh) at h."""
-    return _LAWS[type(soil)][2](soil, h)
+    with np.errstate(**_QUIET):
+        return _LAWS[type(soil)][2](soil, h)
 
 
 def _head_array(value):
@@ -239,9 +253,10 @@ class RichardsResult(ResultSurface):
     max_flux_tag_head {tag: (S+1,) m}, the largest head on each inward-flux tag; infiltration_head {tag: (S+1,) m},
     the largest head on the tag's edges that face upwards (n . (-g_hat) > 0) and take an infiltration (> 0) at that
     step, NaN at index 0 and at steps without one (the infiltration warning of 14.9); front_resolution, the largest
-    range of an element's nodal theta over theta_s - theta_r of its soil, over elements and steps (14.4); warnings,
-    plain sentences: infiltration above 10 x head_tolerance (the flux is still forced in, so the head there is not
-    physical) and front_resolution above 0.5. The outward rate of a flux tag at index n is its mean over the step
+    range of an element's nodal theta over theta_s - theta_r of its soil, over elements and steps (14.4, reported);
+    front_conductivity_ratio, the largest max K / min K over an element's three nodes, over elements and steps
+    (15.2); warnings, plain sentences: infiltration above 10 x head_tolerance (the flux is still forced in, so the
+    head there is not physical) and front_conductivity_ratio above FRONT_CONDUCTIVITY_RATIO_LIMIT (10^2.5). The outward rate of a flux tag at index n is its mean over the step
     (14.2). At a node shared by a seepage tag and a prescribed-head tag, the head tag takes the node's whole reaction:
     the split between the two is mesh dependent and only their total is accurate (14.3).
     """
@@ -263,6 +278,7 @@ class RichardsResult(ResultSurface):
     max_flux_tag_head: Mapping
     infiltration_head: Mapping
     front_resolution: float
+    front_conductivity_ratio: float
     warnings: tuple
 
     coordinate_system = "cartesian"
@@ -272,7 +288,8 @@ class RichardsResult(ResultSurface):
                               "darcy_flux": "m/s", "outward_flow_rate_per_depth": "m^2/s",
                               "cumulative_inflow_per_depth": "m^2", "stored_water_per_depth": "m^2",
                               "mass_balance_residual": "1", "mass_balance_step_residual": "1",
-                              "max_flux_tag_head": "m", "infiltration_head": "m", "front_resolution": "1"})
+                              "max_flux_tag_head": "m", "infiltration_head": "m", "front_resolution": "1",
+                              "front_conductivity_ratio": "1"})
 
 
 @dataclass(frozen=True)
@@ -298,6 +315,7 @@ class SteadyRichardsResult(ResultSurface):
     max_flux_tag_head: Mapping
     infiltration_head: Mapping
     front_resolution: float
+    front_conductivity_ratio: float
     warnings: tuple
 
     coordinate_system = "cartesian"
@@ -306,7 +324,7 @@ class SteadyRichardsResult(ResultSurface):
     UNITS = MappingProxyType({"pressure_head": "m", "water_content": "1", "saturation": "1", "darcy_flux": "m/s",
                               "outward_flow_rate_per_depth": "m^2/s", "stored_water_per_depth": "m^2",
                               "balance_residual": "1", "max_flux_tag_head": "m", "infiltration_head": "m",
-                              "front_resolution": "1"})
+                              "front_resolution": "1", "front_conductivity_ratio": "1"})
 
 
 # -- inputs ------------------------------------------------------------------------------------------------------
@@ -342,8 +360,13 @@ def _sampler(value, name, kinds, transient):
 _GAUSS_TIME = ((0.5 - math.sqrt(0.15), 5.0 / 18.0), (0.5, 8.0 / 18.0), (0.5 + math.sqrt(0.15), 5.0 / 18.0))
 #: the infiltration warning: a head above PONDING_FACTOR x head_tolerance (14.4, 14.9)
 PONDING_FACTOR = 10.0
-#: the front warning: front_resolution above this (14.4; registered, not tuned)
+#: the 14.4 threshold of front_resolution (reported; no longer a warning rule from 15.2)
 FRONT_RESOLUTION_LIMIT = 0.5
+#: the front warning: front_conductivity_ratio above this (15.2; calibrated on the amendment's probe, not derived)
+FRONT_CONDUCTIVITY_RATIO_LIMIT = 10.0 ** 2.5
+#: m, the most negative head an outward flux may drive its edges to (amendment 3, 15.3; an interim refusal until a
+#: switching atmospheric boundary exists): below it the soil cannot supply the forced evaporation
+EVAPORATION_HEAD_LIMIT = -150.0
 
 
 def _flux_mean(value, transient):
@@ -597,7 +620,8 @@ class _Problem:
         if self.ss is not None:
             sat = H > 0
             W += self.ss[:, None] * np.maximum(H, 0.0)
-            C += np.where(sat, self.ss[:, None], 0.0)
+            if need_derivatives:
+                C += np.where(sat, self.ss[:, None], 0.0)
         return W, C, K, dK
 
     def stored(self, h=None, W=None):
@@ -637,6 +661,23 @@ class _Problem:
             if np.any(wet):
                 out[tag] = float(np.max(h[np.unique(dofs[wet])]))
         return out
+
+    def refuse_evaporation(self, h, t1):
+        """Amendment 3 (15.3): a flux tag whose outward edges (inflow < 0 in the last flux load) reach a head below
+        EVAPORATION_HEAD_LIMIT raises RichardsConvergenceError: the soil cannot supply the forced outflow."""
+        for tag, (_fn, _points, _weights, _normals, dofs, _shapes, _nodes) in self.fluxes.items():
+            out = self.edge_inflow[tag] < 0
+            if not np.any(out):
+                continue
+            lowest = float(np.min(h[np.unique(dofs[out])]))
+            if lowest < EVAPORATION_HEAD_LIMIT:
+                error = RichardsConvergenceError(
+                    f"solve_richards: at t = {float(t1)!r} s the outward flux of inward_volumetric_flux tag {tag!r} "
+                    f"drives the pressure head on its edges to {lowest:.4g} m, below {EVAPORATION_HEAD_LIMIT:g} m: the "
+                    "soil cannot supply that evaporation, and a forced flux has no limit; lower the outward flux "
+                    "(a boundary that switches to a head condition is not offered yet)")
+                error.evaporation_tag = tag
+                raise error
 
     def drainage_terms(self, K, dK, h):
         """(N,) outward drainage, {tag: rate}, and the (rows, cols, values) of its Jacobian."""
@@ -860,7 +901,8 @@ def _refuse_text_all(**values):
 
 def _fields(problem, h):
     """water_content, saturation (area-weighted over the soils at a node), the Darcy flux and the front measure:
-    the largest range of an element's nodal theta over theta_s - theta_r of its soil (14.4)."""
+    the largest range of an element's nodal theta over theta_s - theta_r of its soil (14.4), and the largest
+    max K / min K over an element's nodes (15.2)."""
     p = problem
     H = h[p.tris]
     theta = np.empty_like(H)
@@ -879,13 +921,14 @@ def _fields(problem, h):
     grad = np.einsum("tid,ti->td", p.grad, H)
     flux = -K.mean(axis=1)[:, None] * (grad - p.g[None, :])
     front = float(np.max((theta.max(axis=1) - theta.min(axis=1)) / span)) if len(H) else 0.0
-    return wc / weight, sa / weight, flux, front
+    ratio = float(np.max(K.max(axis=1) / np.maximum(K.min(axis=1), np.finfo(float).tiny))) if len(H) else 1.0
+    return wc / weight, sa / weight, flux, front, ratio
 
 
-def _warnings(problem, infiltration, front, head_tol):
-    """The sentences of 14.4 and 14.9: an infiltration warning per inward-flux tag whose upward-facing, infiltrating
-    edges reach a head above PONDING_FACTOR x head_tolerance, and a front warning when front_resolution exceeds
-    FRONT_RESOLUTION_LIMIT. ``infiltration``: {tag: (S+1,) or () heads, NaN where the tag takes no infiltration}."""
+def _warnings(problem, infiltration, ratio, head_tol):
+    """The sentences of 14.9 and 15.2: an infiltration warning per inward-flux tag whose upward-facing, infiltrating
+    edges reach a head above PONDING_FACTOR x head_tolerance, and a front warning when front_conductivity_ratio
+    exceeds FRONT_CONDUCTIVITY_RATIO_LIMIT. ``infiltration``: {tag: (S+1,) or () heads, NaN where the tag takes no infiltration}."""
     out = []
     threshold = PONDING_FACTOR * head_tol
     for tag in problem.fluxes:
@@ -896,16 +939,16 @@ def _warnings(problem, infiltration, front, head_tol):
                        f"edges reaches {float(np.nanmax(heads[above])):.4g} m (above {threshold:g} m) while water is "
                        "forced in; ponding is not modelled, so the flux is still forced in and the head there is not "
                        "physical (it is not a ponding depth); the water that could not have entered is not estimated")
-    if front > FRONT_RESOLUTION_LIMIT:
-        out.append(f"unresolved front: front_resolution is {front:.3g} (above {FRONT_RESOLUTION_LIMIT:g}): an element "
-                   "spans more than half of a soil's water-content range, so the front is resolved by too few "
-                   "elements and the infiltration can be off by tens of percent; refine the mesh across the front")
+    if ratio > FRONT_CONDUCTIVITY_RATIO_LIMIT:
+        out.append(f"unresolved front: the conductivity across an element changes by a factor {ratio:.3g} (above "
+                   f"{FRONT_CONDUCTIVITY_RATIO_LIMIT:.3g}), so the front is resolved by too few elements and the "
+                   "infiltration can be off by tens of percent; refine the mesh across the front")
     return tuple(out)
 
 
 def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head, prescribed_pressure_head=None,
                    inward_volumetric_flux=None, free_drainage=(), seepage_face=(), specific_storage=None,
-                   mass="lumped", nonlinear_solver="picard", head_tolerance=None, residual_tolerance=1e-10,
+                   mass="lumped", nonlinear_solver="newton", head_tolerance=None, residual_tolerance=1e-10,
                    iteration_limit=100, step_halvings=8, seepage_passes=20, element_order=None,
                    time_integration=None):
     """Solve dW(h)/dt - div(K(h)(grad h - g_hat)) = 0 by backward Euler on ``time``; returns a RichardsResult.
@@ -925,13 +968,15 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
         tags may not hold one edge under flux, drainage or seepage data (nor a flux an edge of a prescribed head);
         untagged exterior edges carry no flow.
     specific_storage: S_s in 1/m >= 0 (scalar or region table), acting where h > 0; None is 0.
-    mass: "lumped" (row sums, the default) or "consistent". nonlinear_solver: "picard" (modified Picard, the
-        default) or "newton" (the exact Jacobian, with backtracking).
+    mass: "lumped" (row sums, the default) or "consistent". nonlinear_solver: "newton" (the exact Jacobian, with
+        backtracking; the default from amendment 3, 15.5) or "picard" (modified Picard). dK/dh is taken as 0 where it
+        is not finite. An outward flux that drives its edges below
+        EVAPORATION_HEAD_LIMIT (-150 m) raises RichardsConvergenceError (15.3).
     head_tolerance (m; None is 1e-8) and residual_tolerance: a step has converged when the largest head update is
         at most head_tolerance and dt x the sum of |residual| over the free rows is at most
         max(residual_tolerance x (|dW| + dt x sum of |tag rate|), 100 eps x A), A the absolute size of the free
         rows' terms, dt x (sum_e |K_e k_ij| |h_j| + |g_i|) + m_i |W_i| (the rows' own rounding, not multiplied by
-        the tolerance). A step that still fails after its halvings raises RichardsConvergenceError; under Picard
+        the tolerance). K is evaluated without cancellation near saturation (amendment 3, 15.1). A step that still fails after its halvings raises RichardsConvergenceError; under Picard
         its message adds that nonlinear_solver="newton" may converge.
     element_order and time_integration are refused: P1 and backward Euler only.
     """
@@ -985,6 +1030,7 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
                     "rates": {k: weight * a["rates"][k] + (1 - weight) * b["rates"][k] for k in a["rates"]},
                     "ponded": ponded}
         h1, R, store, active1, its, npass, given, drain_rates = out
+        problem.refuse_evaporation(h1, t1)
         return {"h": h1, "active": active1, "iterations": its, "substeps": 1, "passes": npass,
                 "rates": problem.rates(R, active1, given, drain_rates), "ponded": problem.infiltration_heads(h1)}
 
@@ -1017,6 +1063,7 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
     pressure = np.array(heads)
     fields = [_fields(problem, x) for x in pressure]
     front = max((f[3] for f in fields[1:]), default=0.0)
+    ratio = max((f[4] for f in fields[1:]), default=1.0)
     infiltration = {tag: _frozen([np.nan] + [p.get(tag, np.nan) for p in ponded]) for tag in problem.fluxes}
     cumulative = {tag: np.concatenate([[0.0], np.cumsum(-dts * np.array(rates[tag][1:]))]) for tag in tags}
     seep_active = {}
@@ -1035,7 +1082,8 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
         seepage_active=MappingProxyType(seep_active),
         seepage_nodes=MappingProxyType({t: _frozen(v) for t, v in problem.seepage_nodes.items()}),
         max_flux_tag_head=MappingProxyType(ponding), infiltration_head=MappingProxyType(infiltration),
-        front_resolution=front, warnings=_warnings(problem, infiltration, front, head_tol))
+        front_resolution=front, front_conductivity_ratio=ratio,
+        warnings=_warnings(problem, infiltration, ratio, head_tol))
 
 
 def _frozen(value):
@@ -1103,7 +1151,7 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
     rates = problem.rates(R, active, given, drain_rates)
     terms = list(rates.values())
     absolute = sum(abs(v) for v in terms)
-    wc, sat, flux, front = _fields(problem, h)
+    wc, sat, flux, front, ratio = _fields(problem, h)
     infiltration = problem.infiltration_heads(h)
     infiltration = {tag: infiltration.get(tag, np.nan) for tag in fluxes}
     seep_active = {}
@@ -1116,8 +1164,8 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
         seepage_passes=int(total_passes), seepage_active=MappingProxyType(seep_active),
         seepage_nodes=MappingProxyType({t: _frozen(v) for t, v in problem.seepage_nodes.items()}),
         max_flux_tag_head=MappingProxyType({tag: float(np.max(h[fluxes[tag][6]])) for tag in fluxes}),
-        infiltration_head=MappingProxyType(infiltration), front_resolution=front,
-        warnings=_warnings(problem, infiltration, front, head_tol))
+        infiltration_head=MappingProxyType(infiltration), front_resolution=front, front_conductivity_ratio=ratio,
+        warnings=_warnings(problem, infiltration, ratio, head_tol))
 
 
 def _scaled(fn, s):
