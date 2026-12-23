@@ -118,6 +118,7 @@ class Model:
     massless: int             # free unknowns without inertia (drilling where the surface is flat)
     section: tuple = ()       # shells: per-facet A, B, D, A_s (scaled) and the element stiffness
     strain: dict | None = None  # the section matrices of ``strain_forces`` (scaled)
+    thickness: float = np.inf   # the smallest one, over ``length``
 
     def assemble(self, element):
         d = self.element_dofs
@@ -227,7 +228,8 @@ def plate_model(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correct
     n = len(geo.nodes)
     basis = _basis(geo.ndof, fixed, [(n + i, n + geo.n_p2 + i, d) for i, d in rotated.items()])
     strain = dict(bending=d[:, None, None] * bending_matrix(nu), shear=s[:, None, None] * np.eye(2))
-    return Model("plate", geo, small, length, modulus, stiffness, basis, geo.dofs, None, False, 0, strain=strain), t / length
+    return Model("plate", geo, small, length, modulus, stiffness, basis, geo.dofs, None, False, 0, strain=strain,
+                 thickness=float(np.min(t)) / length), t / length
 
 
 def _held_plate(held, n):
@@ -276,7 +278,8 @@ def laminated_plate_model(mesh, *, layers, shear_correction_factor, supports, me
     strain = dict(bending=d[None], shear=s[None])
     if membrane:
         strain.update(membrane=a[None], coupling=b[None])
-    return Model("plate", geo, small, length, modulus, stiffness, basis, dofs, None, membrane, 0, strain=strain)
+    return Model("plate", geo, small, length, modulus, stiffness, basis, dofs, None, membrane, 0, strain=strain,
+                 thickness=h / length)
 
 
 def _shell_basis(geo, fixed):
@@ -366,7 +369,7 @@ def shell_model(mesh, *, held, held_vertices, isotropic=None, laminate=None):
         a_t, b_t, d_t, s_t = np.broadcast_to(a, (nt, 3, 3)), np.zeros((nt, 3, 3)), d[None], s[None]
     else:
         layers, axis, k = laminate
-        a, b, d, s, _, thermal = _sh.layer_section(layers, k)
+        a, b, d, s, h, thermal = _sh.layer_section(layers, k)
         modulus = largest_modulus(layers)
         section = (a / (modulus * length), b / (modulus * length ** 2), d / (modulus * length ** 3),
                    s / (modulus * length), None, thermal)
@@ -381,7 +384,7 @@ def shell_model(mesh, *, held, held_vertices, isotropic=None, laminate=None):
     _sh.check_rigid(geo, fixed)
     return Model("shell", geo, small, length, modulus, stiffness, _shell_basis(geo, fixed), dofs, local, True,
                  _flat_drilling(geo, fixed), (a_t, b_t, d_t, s_t, ke),
-                 dict(bending=d_t, shear=s_t, membrane=a_t, coupling=b_t, drilling=a_t[:, 2, 2]))
+                 dict(bending=d_t, shear=s_t, membrane=a_t, coupling=b_t, drilling=a_t[:, 2, 2]), float(h) / length)
 
 
 # -- mass and geometric stiffness ----------------------------------------------------------------------------
@@ -731,8 +734,8 @@ def lowest_load_factors(model, geometric, count):
 
 # The entries of the stored stiffness are rounded before the small strains of large deflections are formed, which moves its
 # eigenvalues by about 1e-16 (span/thickness)^2 and its residuals by more. ``frequencies`` and ``load_factors`` first solve
-# the stored pencil and return that answer as it is. Only when that refuses for rounding are the pairs computed anew with
-# the stiffness applied through the strains (``Model.strain_stiffness``).
+# the stored pencil and return that answer as it is. Only when that refuses for rounding, or rounding moved the values by more
+# than ``THIN_PLAIN``, are the pairs computed anew with the stiffness applied through the strains (``Model.strain_stiffness``).
 #
 # A block of vectors is improved by Rayleigh-Ritz steps on itself, on S (K x - lambda M x), with S the inverse of the stored
 # stiffness, and on its last change (LOBPCG), until the corrections settle. Their size r = |S (K x - lambda M x)| / |x| in
@@ -743,6 +746,10 @@ def lowest_load_factors(model, geometric, count):
 # as long as the difference of the two stiffnesses is small beside K - mu M. On a pair of unit energy that is |1 - mu/lambda|,
 # and the difference is measured on every pair found; eps is twice the largest ratio.
 
+#: thickness over length below which a refusal names the thickness, and below which it is the likely cause
+THIN, THIN_LIMIT = 1e-3, 3e-6
+#: the stored pencil's answer is kept when its rounding error estimates are at most this
+THIN_PLAIN = 1e-8
 #: the largest relative residual of a probe solve with which the factors of the stored stiffness serve as a guide
 THIN_GUIDE = 0.1
 #: the same for K - mu M. Beside an eigenvalue a probe is amplified without bound, which says nothing about the signs of
@@ -764,19 +771,20 @@ THIN_STALLED = 20
 
 def frequencies(model, mass, count):
     """``(omega^2, unknowns (count, dofs), residuals, rounding error estimates)``."""
-    try:
-        square, x, residual = lowest_frequencies(model, mass, count)
-    except RoundingError as refusal:
+    def again(refusal):
         square, x, residual, estimate, _ = _through_strains(model, mass, count, refusal)
         return square, x / np.sqrt(_dots(x.T, mass @ x.T))[:, None], residual, estimate
-    return square, x, residual, _estimate(model, mass, square, x)
+
+    def plain():
+        square, x, residual = lowest_frequencies(model, mass, count)
+        return square, x, residual, _estimate(model, mass, square, x)
+
+    return _plain_or_again(model, plain, again, 3)
 
 
 def load_factors(model, geometric, count):
     """``(factors, unknowns (count, dofs), residuals, the reversed factor, rounding error estimates)``."""
-    try:
-        factor, x, residual, reverse = lowest_load_factors(model, geometric, count)
-    except RoundingError as refusal:
+    def again(refusal):
         factor, x, residual, estimate, reversed_too = _through_strains(model, -geometric, count, refusal)
         reverse = np.nan
         if reversed_too:                                         # the reversed load buckles about as early: solve that too
@@ -784,7 +792,41 @@ def load_factors(model, geometric, count):
             if against * (1 - 1e-9) <= factor[0]:
                 reverse = -float(against)
         return factor, x, residual, reverse, estimate
-    return factor, x, residual, reverse, _estimate(model, -geometric, factor, x)
+
+    def plain():
+        factor, x, residual, reverse = lowest_load_factors(model, geometric, count)
+        return factor, x, residual, reverse, _estimate(model, -geometric, factor, x)
+
+    return _plain_or_again(model, plain, again, 4)
+
+
+def _plain_or_again(model, plain, again, estimate):
+    """The answer of the stored pencil when rounding hardly moved it (``answer[estimate]``), else the one through the strains."""
+    try:
+        answer = plain()
+    except RoundingError as refusal:
+        try:
+            return again(refusal)
+        except RoundingError as last:
+            raise _named(model, last) from None
+    if np.all(answer[estimate] <= THIN_PLAIN):
+        return answer
+    try:
+        return again(RoundingError("not better through the strains"))
+    except RoundingError:
+        return answer
+
+
+def _named(model, refusal):
+    """The refusal with the thickness as its cause where the structure is thin."""
+    if not model.thickness < THIN:
+        return refusal
+    what, ratio = str(refusal).split(";")[0], f"the thickness is {model.thickness:.1e} of the length"
+    if model.thickness < THIN_LIMIT:
+        return RoundingError(f"{what}: {ratio}, beyond the limit of double precision. Use a thickness above about 1e-6 of the "
+                             "length, or a membrane model that neglects bending; otherwise check the supports and the mesh")
+    return RoundingError(f"{what}: {ratio}, where rounding counts. A finer mesh or a smaller mode_count may help; otherwise "
+                         "check the supports and the mesh")
 
 
 def _estimate(model, other, value, x):
