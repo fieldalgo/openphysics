@@ -89,6 +89,10 @@ box.acoustic_pressure             # (7, N) 실수 모드, 각각 가장 큰 |p|�
 고체 키(`supports`, `traction`, `gauge_pressure`, `body_force_density`, `prescribed_displacement`, `force`,
 `gravitational_acceleration`), 항목에 적은 재료 키, `plane`, `pml`, `element_order`를 거부합니다.
 
+## 다공성 흡음재
+
+`physics.<name>.porous_regions`는 영역을 폼이나 섬유 재료로 채우고, `physics.<name>.absorption`은 구동 경계의 흡음 계수를 구합니다(압력 유형에서만). [다공성 흡음재](acoustics_porous_regions.md)를 보십시오.
+
 ## 좁은 관과 틈
 
 `physics.<name>.narrow_ducts`(압력 형식만)는 엔진의
