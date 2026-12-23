@@ -75,8 +75,8 @@ Published values, all in the β of this page:
 `computed_sharp_edge_end_resistance_factor(x)` = √(3.458² + (12.788/x)²) and `computed_sharp_edge_end_mass_factor(x, φ)` = 0.85ψ + 0.4708/[1 + (x/4.117)^1.502] fit the runs within 3 % and 2 %. They warn outside x = 0.3 to 30 and φ = 1 to 4 %; the runs had h/d = 0.5 to 2.
 The form registered beforehand, β∞ + c/x, was off by up to 17 % against 5 % (not met). The root form was found afterwards and then checked on six new cases (x 0.6 to 60, h/d 0.5 to 3, φ 0.5 to 8 %), where it is within 1.9 %.
 
-**An independent computation agrees.** Bolton and Kim's figure 4 shows their flow computation for d = h = 0.1016 mm, φ = 2 %, sharp edges. The flow resistance read from it by eye is 452, 454, 470 and 498 Pa s/m at 100, 2000, 5000 and 8000 Hz; the same hole here gives 450, 458, 479 and 504. Their fitted
-correlation is 13 to 17 % below their own computation for this plate. Their reactance is 15 to 20 % higher than here; the gas in their inlet and outlet channels may be the reason. **No measurement was compared.**
+**An independent computation agrees.** Bolton and Kim's figure 4 shows their flow computation for d = h = 0.1016 mm, φ = 2 %, sharp edges. Read from a figure, their flow resistance rises from about 450 to about 500 Pa s/m between 100 and 8000 Hz; the same hole here gives 450 to 504. Their fitted
+correlation lies below their own computed curve for this plate, and their reactance lies above the one here (both read from a figure); the gas in their inlet and outlet channels may be the reason. **No measurement was compared.**
 
 ## Interior impedances
 
