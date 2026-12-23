@@ -580,7 +580,7 @@ class _Problem:
         self.edge_geometry = {}
         self._refuse_doubled_edges()
         self._fix(times)
-                self.free = np.flatnonzero(~self.fixed)
+        self.free = np.flatnonzero(~self.fixed)
         self._pattern()
 
     # -- inputs
@@ -1556,7 +1556,8 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     interval the step lies in); with ``"fixed"`` it splits each interval into equal steps of at most ``time_step_limit``
     (default: one step per interval). No step crosses a time of ``breakpoint_times`` (s): a step ends exactly at
     each one inside the run, for sources or fluxes that switch on or off at known times.
-A node where tags prescribe different concentrations takes that of the tag through which the most fluid enters
+
+    A node where tags prescribe different concentrations takes that of the tag through which the most fluid enters
     beside the node (integrated over the output times, for a velocity callback); equal inflows take the larger concentration,
     and without inflow the tag given last. ``shared_nodes`` of a result counts these nodes and ``prescribed_inflow``
     has the requested and the actual advective inflow of each inlet.
