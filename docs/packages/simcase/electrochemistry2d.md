@@ -150,15 +150,21 @@ search finds no decrease, the run is refused with `E-SOLVE-STOPPED` at `physics.
 potentials nearer equilibrium (or smaller exchange current densities) and approach the wanted value over several runs. For a transient run the refusal says only that one of the study times failed: the engine
 does not name the step.
 
-The engine starts each porous electrode's solid potential at 0 V away from its collector (and the electrolyte at the
-first bulk potential, else 0 V), so an electrode with a large equilibrium potential starts far from its solution: in
-a cell of two porous electrodes at 0.1 V and 3.9 V, 0.5 V and more did not converge and 3 V and more ended in an
-exactly singular factorisation, which the engine raises as a bare `RuntimeError`. Both are refused with
-`E-SOLVE-STOPPED`, and when a porous electrode starts more than 0.3 V from equilibrium the refusal names it and its
-start overpotential and gives this next step: write that electrode's equilibrium potential as 0 V and lower its
-collector potential by the same amount. For an electrode whose solid touches no other, the overpotentials, currents
-and concentrations do not change (the same cell shifted to 0 V and to 0.05 V gives the same currents to 1e-9); its
-electrode potential is then measured from its equilibrium potential.
+**A porous solid far from 0 V.** A steady solve starts each porous electrode's solid potential at its collector's
+potential, or at U plus the electrolyte's start where it has none (galerkin's electrochemistry page). A transient run
+starts from the initial state, each porous solid at 0 V. If its first step stops there, the step is solved once more from
+the steady start; the concentrations stay at their initial state. The potentials are algebraic (no double-layer
+capacitance), so the start does not choose the step's answer. In a cell of two porous electrodes at 0.1 V and 3.9 V
+(collectors 0 and 3.6 V), the first step from 0 V ended in an exactly singular factorisation; it now converges from the
+restart, with the currents of the same cell shifted to 0 V to 1e-9. Only a stopped first step is retried, so a run that
+converged before is unchanged bit for bit.
+
+The summary gives `first_step_restarted` and the info note `I-FIRST-STEP-RESTARTED` at `physics.<entry>`. A first step
+that stops from both starts is refused with `E-SOLVE-STOPPED`, saying it stopped from both, so the start is not the
+cause. A singular factorisation, which the engine raises as a bare `RuntimeError`, is refused the same way. Shifting an
+electrode's equilibrium potential and its collector potential by one amount keeps its overpotentials, currents and
+concentrations (for an electrode whose solid touches no other); its electrode potential is then measured from its
+equilibrium potential.
 
 The currents, rates and Faradaic currents are the engine's own numbers, so the balances check what the engine
 reports. A `prescribed_concentration` boundary that meets a bulk boundary at a corner is one of the checked cases

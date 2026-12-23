@@ -270,9 +270,13 @@ class CurrentDistributionResult(ResultSurface):
 @dataclass(frozen=True, eq=False)
 class TransientCurrentDistributionResult(ResultSurface):
     """Backward-Euler history, per metre of depth: time (K,) s and one CurrentDistributionResult per time (index 0
-    is the initial state, with no currents)."""
+    is the initial state, with no currents). first_step_restarted: the first step stopped from the start at the
+    initial state (each porous solid at 0 V) and was solved from each porous solid at its collector's potential, or
+    else U plus the electrolyte's start (the steady start); the potentials are algebraic, so the start does not choose
+    the step's answer."""
     time: np.ndarray
     states: tuple
+    first_step_restarted: bool = False
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -1432,11 +1436,42 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
         inward_current_density=MappingProxyType({}), faradaic_current_per_depth=MappingProxyType({}),
         maximum_cell_peclet_number=pe0, volumetric_flow_rate_per_depth=div0, iteration_count=0,
         relative_residual=0.0)]
-    u = u0
+    u, restarted = u0, False
     for k in range(1, len(times)):
         dt = times[k] - times[k - 1]
         prev, _ = asm.split(u)
         prev = [p.copy() for p in prev]
-        u, it, rel = solver.solve(u, prev, dt)
+        if k == 1:
+            (u, it, rel), restarted = _first_step(asm, geo, solver, dirichlet, u0, prev, dt)
+        else:
+            u, it, rel = solver.solve(u, prev, dt)
         states.append(_result(asm, solver, u, it, rel, prev, dt, ptags, btags, ctags, stags))
-    return TransientCurrentDistributionResult(time=_ro(times), states=tuple(states))
+    return TransientCurrentDistributionResult(time=_ro(times), states=tuple(states), first_step_restarted=restarted)
+
+
+def _stopped_step(exc):
+    """Whether ``exc`` is a step that stopped: Newton's own error, or scipy's singular factorisation."""
+    return isinstance(exc, ElectrochemistryConvergenceError) or (
+        isinstance(exc, RuntimeError) and str(exc) == "Factor is exactly singular")
+
+
+def _first_step(asm, geo, solver, dirichlet, u0, prev, dt):
+    """``((u, iterations, residual), restarted)`` of the first time step. It is solved from ``u0`` (each porous solid at
+    0 V) as always; only if that stops is it solved once more from ``u0`` with each porous solid started as a steady
+    solve starts it (``_solid_start``), the concentrations at their initial state. The potentials are algebraic (no
+    double-layer capacitance), so the start decides only whether Newton reaches the step. A second stop is raised as
+    it is, with ``first_step_restarted = True`` on the error."""
+    try:
+        return solver.solve(u0, prev, dt), False
+    except (ElectrochemistryConvergenceError, RuntimeError) as first:
+        if not _stopped_step(first) or asm.solid is None or _SOLID_START == "zero":
+            raise
+        start = u0.copy()
+        _solid_start(asm, geo, start, dirichlet)
+        try:
+            return solver.solve(start, prev, dt), True
+        except (ElectrochemistryConvergenceError, RuntimeError) as second:
+            if _stopped_step(second):
+                second.first_step_restarted = True
+                second.first_attempt = str(first)
+            raise
