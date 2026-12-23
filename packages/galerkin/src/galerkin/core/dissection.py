@@ -131,15 +131,22 @@ def backward_error(matrix, lu):
     return float(np.abs(matrix @ x - b).max() / scale)
 
 
-def dissected_factor(factor, matrix, points, groups=None, tolerance=1e-10):
+def dissected_factor(factor, matrix, points, groups=None, tolerance=1e-10, refine=False):
     """The factor of a symmetric (real or complex) CSC ``matrix`` in SuperLU's symmetric mode, diagonal pivots
     preferred (threshold 0.01), in the order of ``nested_dissection``; None when it cannot be trusted: an exact
     zero pivot, a pivot at rounding level, or a check solve with a backward error above ``tolerance``. The caller
-    then factors with partial pivoting. ``factor`` is SciPy's ``splu``, as the calling module names it."""
+    then factors with partial pivoting. ``factor`` is SciPy's ``splu``, as the calling module names it.
+
+    refine: whether every solve takes one step of iterative refinement. At some frequencies small diagonal pivots
+    cost a solve two or three digits with a backward error the check accepts; the step gives them back for the time
+    of one more solve. The check solve is made without it, so that it does not hide a wrong factor."""
     order = nested_dissection(matrix, points, groups)
     try:
         lu = OrderedFactor(factor(matrix[order][:, order].tocsc(), permc_spec="NATURAL", diag_pivot_thresh=0.01,
                                   options={"SymmetricMode": True}), order)
     except RuntimeError:
         return None
-    return lu if pivots_accepted(lu) and backward_error(matrix, lu) <= tolerance else None
+    if not pivots_accepted(lu) or backward_error(matrix, lu) > tolerance:
+        return None
+    lu.refined = matrix if refine else None
+    return lu
