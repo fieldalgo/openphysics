@@ -4,6 +4,15 @@ import {allocateIds,cadSweepIsLength,conditionItems,withConditionItems,validateC
 import {changeRecord} from './workspace-cad-changes.mjs';
 import {applyChangeRecord,CadRefusal} from './workspace-cad-selection.mjs';
 export const CAD_CARD=Object.freeze({id:'cad-sketch',title:'Dimensioned sketch'});
+/** The session file a CAD model saves to, named after the model with the local date-time as other session files
+ * are (stage 8, the structural walk): lowercase letters and digits joined by hyphens, "NIST CTC-01 (rev. B)" →
+ * nist-ctc-01-rev-b-session-2026-12-23-0105.json; cad-sketch-session-… when no such character is left (a Korean
+ * name, or none). */
+export function cadSessionFile(doc,date=new Date()){
+ const s=String(doc?.name??'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40).replace(/-+$/,'');
+ const p=n=>String(n).padStart(2,'0');
+ return `${s||'cad-sketch'}-session-${date.getFullYear()}-${p(date.getMonth()+1)}-${p(date.getDate())}-${p(date.getHours())}${p(date.getMinutes())}.json`;
+}
 export const isCadDocument=doc=>doc?.format==='openphysics-cad';
 export const CAD_REPLAY='/api/model3d/cad/replay';
 
