@@ -299,3 +299,25 @@ def test_rc11_the_note_below_the_limit_never_says_resolved():
     note = result.front_note()
     assert note.startswith("front resolution check: the change stayed below 5 %: ")
     assert note.endswith(richards2d.RESOLUTION_ERROR_NOTE) and "resolved" not in note
+
+
+SILT_DOC = {"type": "van_genuchten_mualem", "residual_water_content": 0.034, "saturated_water_content": 0.46,
+            "van_genuchten_alpha": "1.6 1/m", "van_genuchten_exponent": 1.37,
+            "saturated_hydraulic_conductivity": "0.06 m/day"}
+
+
+def test_rc12_steady_evaporation_is_not_applicable(record_property):
+    """Review 6 (post hoc): steady evaporation over a water table. The head name's inflow equals the given outflow on
+    any mesh (first run: change 3.5e-14, reported as "stayed below 5 %" while the top head was 38 % off), so the
+    check reports not applicable and solves once."""
+    data = column("loam", -1, 10, 1, length=1.0)
+    data["physics"]["column"] = {"type": "flow.richards2d", "soil_model": dict(SILT_DOC), "gravity_direction": [0, -1],
+                                 "prescribed_pressure_head": {"bottom": "0 m"},
+                                 "inward_volumetric_flux": {"top": "-1 mm/day"}, "iteration_limit": 400,
+                                 "resolution_check": True}
+    data["study"] = {"type": "single"}
+    result = solved(data)
+    check = result.summary()["resolution_check"]
+    report(record_property, "rc12", check)
+    assert check["applicable"] is False and "head can still be far off" in check["reason"]
+    assert not [d for d in result.doc.diagnostics if d.code == "W-RICHARDS-RESOLUTION"]
