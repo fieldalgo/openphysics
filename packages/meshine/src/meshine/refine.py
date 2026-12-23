@@ -689,7 +689,8 @@ def _length2(delta: np.ndarray) -> float:
 
 def _treated_apices(P: np.ndarray, corners: dict[int, list[_Corner]], theta: float,
                     same: Mapping[int, set[int]] = MappingProxyType({}),
-                    images: Mapping[tuple[int, int], tuple[int, int]] = MappingProxyType({})) -> tuple[dict[tuple[int, int], dict[int, int]], dict[int, float]]:
+                    images: Mapping[tuple[int, int], tuple[int, int]] = MappingProxyType({})
+                    ) -> tuple[dict[tuple[int, int], dict[int, int]], dict[int, float]]:
     """The trigger of the small-angle rules: (apex tags, unit).
 
     A vertex is treated when one of its sharp corners is acute (opens into a region at
