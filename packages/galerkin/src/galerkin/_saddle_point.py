@@ -132,6 +132,7 @@ class Factored:
             blocks = [[A, blocks[0][1], None], [blocks[1][0], None, row.T], [None, row, None]]
         self.shape, self.gauge = B.shape, mean is not None
         self.correction = None                  # of the last accepted solution, see error()
+        self.at_rest = False                    # whether that solution was accepted as a fluid at rest
         self.system = sp.bmat(blocks, format="csc")
         try:
             self.lu = (splu(self.system, permc_spec=ordering) if mean is None else
@@ -196,7 +197,8 @@ class Factored:
         largest = rows[:, :n].max(axis=1).toarray().ravel()
         terms = rows @ np.abs(x) + np.abs(b[:n])
         rounding = np.divide(terms, largest, out=np.zeros(n), where=largest > 0)
-        return not speed <= _REST * np.finfo(float).eps * float(np.max(rounding))
+        self.at_rest = speed <= _REST * np.finfo(float).eps * float(np.max(rounding))
+        return not self.at_rest
 
 
 def solve(A, B, mean, momentum, continuity, aspect=1.0, ordering=None, refinement_steps=2, held=None, keep=None):
