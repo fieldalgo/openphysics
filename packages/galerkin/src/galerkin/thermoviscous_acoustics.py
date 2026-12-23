@@ -32,7 +32,8 @@ from ._interior_interfaces2d import cut as _cut
 from .mesh import Mesh
 from .perforated_plates import LARGEST_SPACING, PerforatedPlate, PerforatedPlateWarning, contact_impedance as _contact_impedance, spacing as _hole_spacing
 from .perforated_plates import LARGEST_THICKNESS, hole_wavelength as _hole_wavelength
-from .porous_acoustics import GAS_TOLERANCE, PorousMaterialWarning, region_fluids as _region_fluids
+from .porous_acoustics import (GAS_TOLERANCE, SHEET_RATIO, PorousMaterialWarning, lies_on as _lies_on,
+                               moving_wall_text as _moving_wall_text, region_fluids as _region_fluids, sheet_text as _sheet_text)
 
 __all__ = ["AxisymmetricBoundaryLayerAcousticResult", "AxisymmetricThermoviscousResult",
            "BoundaryLayerAcousticResult", "ThermoviscousResolutionWarning", "ThermoviscousResult",
@@ -392,6 +393,19 @@ def _touch_absorbers(given, interior, interfaces, triangles, porous, gas):
             interior[tag] += _contact_impedance(plate, gas.omega, gas.rho, total[0], int(sides[0]))
 
 
+def _check_frames(velocity, given, interfaces, boundary, porous):
+    """Warn where a frame that is rigid or limp would have to follow a wall or carry a sheet."""
+    triangles = np.asarray(boundary.mesh.triangles)
+    for name, (cells, _rho, _bulk) in porous.items():
+        for tag, v in velocity.items():
+            if v != 0 and np.isin(boundary.owner[boundary.groups["outward_normal_velocity", tag]], cells).any():
+                warnings.warn(f"outward_normal_velocity[{tag!r}]: {_moving_wall_text(name)}", PorousMaterialWarning, stacklevel=3)
+        for tag, z in _tag_mapping("interior_impedances", given).items():
+            if not isinstance(z, PerforatedPlate) and complex(z).imag < -SHEET_RATIO * complex(z).real and any(
+                    _lies_on(side, triangles[cells]) for side in interfaces[tag]):
+                warnings.warn(f"interior_impedances[{tag!r}]: {_sheet_text(name)}", PorousMaterialWarning, stacklevel=3)
+
+
 def _check_pore_gas(porous_regions, gas):
     """Warn where a material was made with another gas than the solver's, which fills the pores too."""
     for name, material in porous_regions.items():
@@ -449,6 +463,8 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
             boundary.back_with(cells)
     if interior:
         _touch_absorbers(interior_impedances, interior, interfaces, np.asarray(mesh.triangles), porous or {}, gas)
+    if porous:
+        _check_frames(velocity, interior_impedances, interfaces, boundary, porous)
     limit = LAYER_CLEARANCE * max(gas.delta_v, gas.delta_t)
     for what, size in (("distance between walls", boundary.least_wall_distance()),
                        ("radius of curvature of a wall", boundary.least_curvature_radius())):
