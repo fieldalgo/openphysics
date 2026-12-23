@@ -69,7 +69,8 @@ u는 0이라 풀지 않으며, 결과는 u = 0, ε⁰ = 0입니다.
 `LaminatedPlateResult`: `deflection` (N,) m; `rotation`과 `displacement` (N + E, 2): 꼭짓점, 이어서 `edges` 중점; 원소마다 무게중심의
 `curvature`, `strain` [xx, yy, xy](텐서 성분), `membrane_force_per_width` [N_xx, N_yy, N_xy] (N/m), `moment_per_width`
 [M_xx, M_yy, M_xy] (N m/m), `shear_force_per_width` (N/m), `transverse_shear_strain`; `applied_force`, `reaction_force` (N,) 수직, N;
-`strain_energy` = ½ uᵀKu (J), 역학 이차 형식(온도 하중이 있으면 열 항은 넣지 않음).
+`strain_energy` = ½ uᵀKu (J), 역학 이차 형식(온도 하중이 있으면 열 항은 넣지 않음); `rounding_error_estimate`, 반올림이 아직 남긴
+만큼([판](mindlin_plate.md#풀이와-반올림)).
 
 ## 방법
 

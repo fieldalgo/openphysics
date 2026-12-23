@@ -164,7 +164,8 @@ the moment about the origin for each held side. The array `reaction_force` holds
 `W-FORCE-BALANCE`.
 
 The summary adds the engine function, the mesh counts, the strain energy, the largest displacement, the summed
-reaction and, for a laminate, the plies and the laminate's A, B, D and A_s (`galerkin.laminated_plate.laminate_stiffness`).
+reaction, `rounding_error_estimate` (what rounding still leaves in the deflection and rotation, as a part of them:
+[plates](../galerkin/mindlin_plate.md#solving-and-rounding)) and, for a laminate, the plies and the laminate's A, B, D and A_s (`galerkin.laminated_plate.laminate_stiffness`).
 
 ## Is the mesh fine enough?
 
