@@ -179,7 +179,7 @@ undeformed state at λ = 0), N the nodes (document nodes first), M the galerkin 
   section points, and `largest_fibre_stress_not_available` lists the members without them;
 - `load_above_limit` when the path's first limit point lies below the full load, and `path_jumps` (see below);
 - `notes`: sentences in English and Korean (`en`, `ko`) for the elastic material, a limit point below the full
-  load, a bifurcation and a jump;
+  load, a bifurcation, a jump and a possible jump;
 - `engine_warnings`, the engine's own messages, and `reactions` at the last state.
 
 **When the full load lies beyond a limit point.** If the first limit point has λ < 1, the frame does not carry the
@@ -189,8 +189,13 @@ comes back to λ = 1. The summary names the largest load factor before the limit
 where λ = 1 is reached again after the limit (snap-through, on an arc-length path) or that it is not reached on the
 computed path. Under load control no limit point is placed: a step past the limit either stops the path or jumps,
 and the engine's jump warnings (an increment per unit load factor five times the previous one, or "the path
-jumped" from its secant check) become one `W-PATH-JUMP` per load factor at `physics.<e>.path.load_factors[k]`. The summary then says
-that the converged state at λ_k lies on another branch and advises arc length.
+jumped" from its secant check) become one `W-PATH-JUMP` per load factor at `physics.<e>.path.load_factors[k]`. Only
+the secant check's warning is a finding: then the warning and the summary's note (topic `jump`) say that the
+converged state at λ_k lies on another branch, and advise arc length. The increment ratio alone is a suspicion, as
+a path that softens fast near a critical point gives it too: the warning and the note (topic `possible_jump`) say
+that the step may have jumped and that the secant check found it continuous, and advise comparing with arc length.
+(A column at its Euler load with a sideways load of 1e-3, by load factors 0.5, 0.9 and 1, gives the ratio alone at
+0.9 and 1; its states equal those of arc length, and its path has no limit point.)
 
 **Every engine warning is a diagnostic,** with a code and a document path; `engine_warnings` keeps the engine's
 texts as well:
