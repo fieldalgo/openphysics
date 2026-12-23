@@ -29,8 +29,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
-from simcase import Document, DocumentError, run as simcase_run
-from simcase.mechanics_mesh_check import estimate as solve_estimate
+from simcase import Document, DocumentError, estimate_plate_shell_solve as solve_estimate, run as simcase_run
 
 from .bodies import RequestRefused, exact_json, read_envelope
 
