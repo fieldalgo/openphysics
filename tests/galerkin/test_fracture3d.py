@@ -389,7 +389,6 @@ def test_overlapping_faces_are_marked():
     (dict(poisson_ratio=0.31), "another material"),
     (dict(poisson_ratio=0.5), "poisson_ratio"),
     (dict(traction={"upper": (0.0, 1.0, 0.0)}), "acts on a crack face"),
-    (dict(traction={"z1": (0.0, 1.0, 0.0)}), "or an end face"),
     (dict(body_force_density=(0.0, 0.0, 1.0)), "without body force")])
 def test_refusals(straight, change, message):
     mesh, result = straight
@@ -408,7 +407,6 @@ def test_a_load_away_from_the_crack_is_accepted(straight):
 
 @pytest.mark.parametrize("quadratic", [False, True])
 @pytest.mark.parametrize("load, message", [
-    (dict(traction={"z1": (0.0, 0.0, 2.0)}), "carries a load"),
     (dict(traction={"upper": (0.0, -0.1, 0.0), "lower": (0.0, 0.1, 0.0)}), "carries a load"),
     (dict(body_force_density=(0.0, 1.0, 0.0)), "carries a load"),
     (dict(wedge=True), "holds the body inside"),
@@ -482,6 +480,49 @@ def test_an_end_held_at_a_varying_displacement_spoils_only_its_own_vertex(monkey
     nodes[:, 0] += 0.5 * nodes[:, 2]                                   # an oblique end: every vertex's q reaches it
     with pytest.raises(ValueError, match="right angle"):
         _front(_twisted(mesh_at(nodes)), mesh_at(nodes))
+
+
+def _loaded(mesh, traction):
+    held = {(int(n), axis): 0.0 for n in np.unique(mesh.tagged_faces["outer"]) for axis in range(3)}
+    return solve_elasticity_3d(mesh, prescribed_displacement=held, traction={"z1": traction}, **MATERIAL)
+
+
+@pytest.mark.parametrize("quadratic", [False, True])
+@pytest.mark.parametrize("traction", [(0.0, 0.0, 1.0), (0.5, 1.0, 0.0),
+                                      lambda p, n: np.column_stack([p[:, 1], 1 + p[:, 0], p[:, 0] ** 2])])
+def test_a_loaded_end_face_spoils_only_its_own_vertex(monkeypatch, traction, quadratic):
+    base = cylinder(0.25, 8, layers=2, growth=1.6)
+
+    def mesh_at(nodes):
+        mesh = Mesh3D(nodes, base.tets, tagged_faces=base.tagged_faces)
+        return QuadraticMesh3D.from_mesh(mesh) if quadratic else mesh
+    energy = lambda r: -0.5 * np.sum(r.applied_force * r.displacement)
+    mesh = mesh_at(base.nodes)
+    with pytest.warns(CrackEndWarning, match="carries a load") as caught:
+        front, seen = _recorded(monkeypatch, _loaded(mesh, traction), mesh, base.num_nodes)
+    assert sum(w.category is CrackEndWarning for w in caught) == 1
+    end = front.position[:, 2] == base.nodes[:, 2].max()
+    assert np.array_equal(front.end_loaded[0], end) and not front.end_held_unevenly.any()
+    assert np.array_equal(np.isnan(front.vertex_j_integral[0]), end) and np.isfinite(front.front_scatter).all()
+    step, errors = 2.5e-5, []
+    for value, field in seen:
+        ahead, behind = (energy(_loaded(mesh_at(base.nodes + s * field), traction)) for s in (step, -step))
+        errors.append(abs(value * 2 * step / (behind - ahead) - 1))
+    assert np.array_equal(np.array(errors) > 1e-6, end)
+
+
+def test_a_loaded_end_is_no_symmetry_plane_and_not_oblique(straight):
+    mesh, result = straight                                             # its ends are symmetry planes
+    with pytest.warns(CrackEndWarning, match="carries a load"):         # told, though the result has no such load
+        front = _front(result, mesh, traction={"z1": (0.0, 1.0, 0.0)})
+    end = front.end_loaded[0]
+    assert end.sum() == 1 and not front.on_symmetry_plane[end].any() and np.isnan(front.j_integral[0, end]).all()
+    base = cylinder(0.25, 8, layers=2, growth=1.6)
+    nodes = base.nodes.copy()
+    nodes[:, 0] += 0.5 * nodes[:, 2]
+    slanted = Mesh3D(nodes, base.tets, tagged_faces=base.tagged_faces)
+    with pytest.raises(ValueError, match="right angle"):
+        _front(_loaded(slanted, (0.0, 0.0, 1.0)), slanted)
 
 
 def test_the_ends_at_free_faces_against_a_closed_form():
