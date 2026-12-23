@@ -5,7 +5,7 @@
 Checks (fixed before the Studio route was written; never loosened):
 - S1: the route's arrays have the SHA-256 of ``simcase.solve_moving_conductor3d`` on the route's kept mesh read back
   and of ``simcase.run``;
-- S2: the values are the summary's, unchanged after the JSON round trip (the per-body motion block, the engine's
+- S2: (also for two translating plates, each with its own speed) the values are the summary's, unchanged after the JSON round trip (the per-body motion block, the engine's
   motion block, the conductor loss, the sources, the flux walls and the regions) and the warnings are its codes in its
   order, each with the engine's text and physmat's English and Korean sentence;
 - S3: each field at the surface equals numpy on the result arrays within float32 rounding (rel <= 1e-6), |B| first;
@@ -210,6 +210,37 @@ def test_s8_the_warnings_are_the_summary_s_with_the_engine_s_text_and_both_sente
     for w, d in zip(got, whole.warnings):
         assert (w["code"], w["path"], w["message"], w["acknowledged"]) == (d.code, d.path, d.message, d.acknowledged)
         assert (w["en"], w["ko"]) == (DIAGNOSTIC_CODES[d.code]["en"], DIAGNOSTIC_CODES[d.code]["ko"])
+
+
+def two_plates():
+    """The plate example with a second aluminium plate 5 mm below it (air between), each translating at its own speed:
+    the document of the registration's X2."""
+    doc = plate_doc()
+    layers = doc["geometry"]["components"]["stack"]["features"][0]["layers"]
+    layers[0:1] = [{"name": "below", "thickness": 5, "material": "air"},
+                   {"name": "lower", "thickness": 5, "material": "aluminium"},
+                   {"name": "between", "thickness": 5, "material": "air"}]
+    doc["physics"]["brake"]["motion"]["plate"]["region"] = "plate"            # the layer, not the material
+    doc["physics"]["brake"]["motion"]["lower"] = {"region": "lower",
+                                                  "translation": {"velocity": ["2 m/s", "0 m/s", "0 m/s"]}}
+    return doc
+
+
+@pytest.mark.slow                      # 15 s; slow to keep the default selection's addition under 60 s
+def test_s2_two_bodies_each_keep_their_own_force_torque_and_loss(client):
+    doc = two_plates()
+    run_id = started(client, copy.deepcopy(doc))
+    status = wait(client, run_id)
+    assert status["status"] == "done", status.get("error")
+    whole = run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
+    s, v = json.loads(json.dumps(whole.summary())), answer(client, run_id, "values")
+    assert list(v["motions"]) == list(s["motions"]) == ["plate", "lower"]
+    for name in ("plate", "lower"):
+        assert v["motions"][name] == s["motions"][name], name
+    a, b = (v["motions"][n]["lorentz_force"]["values"][0] for n in ("plate", "lower"))
+    print(f"drag: plate {a:.6g} N, lower {b:.6g} N")
+    assert a != b
+    assert shas(model3d_api.runs.get(run_id).result.arrays()) == shas(whole.arrays())
 
 
 def _change(doc, case):
