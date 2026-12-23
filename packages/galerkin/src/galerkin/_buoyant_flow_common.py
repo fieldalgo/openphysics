@@ -679,7 +679,10 @@ def flow_warnings(system, temperature, velocity=None):
     if beta_max * spread > NON_BOUSSINESQ:
         out.append(f"non-Boussinesq: beta * max|T - T_ref| over the fluid is {beta_max * spread:.3g} (above "
                    f"{NON_BOUSSINESQ:g}); the density changes too much for the Boussinesq model, whose results "
-                   "then lose accuracy")
+                   "then lose accuracy"
+                   + ("; the temperature laws for mu and k do not change that: the density is still constant "
+                      "(Boussinesq) except in the buoyancy, so the large-dT density effect is not modelled"
+                      if getattr(system, "variable", False) else ""))
     levels = list(system.fixed_t.values()) + [ambient for _dofs, ambient in system.ambient]
     driven = (len(levels) > 1 and float(np.ptp(levels)) > 0) or bool(np.any(system.G)) or bool(np.any(system.F))
     excess = float(getattr(system, "heat_floor_excess", 0.0))
