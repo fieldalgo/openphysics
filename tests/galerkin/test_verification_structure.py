@@ -7,12 +7,21 @@ docs/packages/galerkin/verification_collection.md. The code is the example itsel
 ladder (--quick) with the coarser bounds registered for the test suite.
 """
 import numpy as np
+import pytest
 
+import verification_assembled_beam as assembled_beam
+import verification_curved_beam as curved_beam
 import verification_deep_beam_vibration as deep_beam_vibration
+import verification_double_cross as double_cross
+import verification_incompressible_cylinder as incompressible_cylinder
+import verification_laminated_strip as laminated_strip
 import verification_plate_cracks as plate_cracks
 import verification_skew_plate as skew_plate
+import verification_strip_footing as strip_footing
+import verification_tension_shear_path as tension_shear_path
 import verification_thick_plate_modes as thick_plate_modes
 import verification_twisted_beam as twisted_beam
+import verification_wrapped_cylinder as wrapped_cylinder
 
 
 def test_centre_crack_short_ladder():
@@ -79,3 +88,82 @@ def test_deep_beam_vibration_short_ladder():
     assert fine["frequency"] < coarse["frequency"]
     for name in ("static", "harmonic peak", "step peak"):
         assert 0.7*deep_beam_vibration.REFERENCE[name][0] < coarse[name] < deep_beam_vibration.REFERENCE[name][0]
+
+
+@pytest.mark.filterwarnings("ignore::galerkin.hexahedra.HexDistortionWarning")
+def test_curved_beam_short_ladder():
+    """MacNeal-Harder curved beam: 27-node hexahedra within 2 % in the plane and 7 % across it on 12 cells."""
+    values = [curved_beam.solve(n, kinds=(27,)) for n in curved_beam.CI_LADDER]
+    print("curved beam:", values)
+    for load, allowed in (("in-plane", 0.02), ("out-of-plane", 0.07)):
+        assert abs(values[-1][f"{load}, 27-node"]/curved_beam.PUBLISHED[load] - 1) <= allowed
+
+
+@pytest.mark.filterwarnings("ignore::galerkin.hexahedra.HexDistortionWarning")
+def test_incompressible_cylinder_short_ladder():
+    """MacNeal-Harder thick cylinder: 1 % on ten cells; the error does not grow as Poisson's ratio nears 0.5."""
+    values = [incompressible_cylinder.solve(n) for n in incompressible_cylinder.CI_LADDER]
+    print("incompressible cylinder:", values)
+    for name, (published, _) in incompressible_cylinder.REFERENCE.items():
+        assert abs(values[-1][name]/published - 1) <= 0.01, name
+    for nodes in (27, 8):
+        ratio = [values[0][f"nu {nu}, {nodes}-node"]/incompressible_cylinder.PUBLISHED[nu] for nu in (0.49, 0.4999)]
+        assert abs(ratio[1]/ratio[0] - 1) <= 0.01
+
+
+def test_double_cross_ladder():
+    """NAFEMS FV2 as quoted: 1.5 %. The bound of 1 % is not met by the highest group; the documentation says why."""
+    values = [double_cross.solve(n) for n in double_cross.CI_LADDER]
+    print("double cross:", values)
+    for name, (published, _) in double_cross.REFERENCE.items():
+        assert abs(values[-1][name]/published - 1) <= 0.015, name
+
+
+def test_laminated_strip_short_ladder():
+    """NAFEMS R0031 test 1 as quoted: 5 %."""
+    values = laminated_strip.solve(laminated_strip.CI_LADDER[-1])
+    print("laminated strip:", values)
+    for name, (published, _) in laminated_strip.REFERENCE.items():
+        assert abs(values[name]/published - 1) <= 0.05, name
+
+
+def test_wrapped_cylinder_short_ladder():
+    """NAFEMS R0031 test 2 as quoted: 5 % on one cell a layer; the closed form of the example gives the quoted values to 1 %."""
+    values = wrapped_cylinder.solve(wrapped_cylinder.CI_LADDER[-1])
+    print("wrapped cylinder:", values)
+    for name, (published, _) in wrapped_cylinder.REFERENCE.items():
+        case, point = name.split(': ')
+        assert abs(wrapped_cylinder.exact(case)[point]/published - 1) <= 0.01, name
+        assert abs(values[name]/published - 1) <= 0.05, name
+
+
+def test_tension_shear_path_short_ladder():
+    """Bent stress path: 0.6 % of the published isotropic strains, and an error against the rate equations that falls with the steps."""
+    values = [tension_shear_path.solve(steps) for steps in tension_shear_path.CI_LADDER]
+    print("tension and shear:", values)
+    for name, (published, _) in tension_shear_path.REFERENCE.items():
+        if name.startswith("isotropic"):
+            assert abs(values[-1][name]/published - 1) <= 0.006, name
+    for law, corner in (("isotropic", "B"), ("kinematic", "C")):
+        for quantity in ("strain xx", "strain xy"):
+            name = f"{law}, {corner}: {quantity}"
+            coarse, fine = (abs(v[name] - tension_shear_path.exact(law)[name]) for v in values)
+            assert fine <= 0.6*coarse, name
+
+
+def test_strip_footing_short_ladder():
+    """Prandtl's bearing capacity from above, 10 % with four cells under the footing, and a settled plateau."""
+    values = strip_footing.solve(strip_footing.CI_LADDER[-1])
+    print("strip footing:", values)
+    top = values["bearing capacity"]
+    assert strip_footing.CAPACITY <= top <= 1.10*strip_footing.CAPACITY
+    assert abs(values["pressure at 80 % of the settlement"]/top - 1) <= 0.005
+
+
+def test_assembled_beam_short_ladder():
+    """NAFEMS test 5 as quoted: 4 % on four cells per metre; the assembled parts give the frequency of the whole mesh."""
+    for n in assembled_beam.CI_LADDER:
+        values = assembled_beam.solve(n)
+        print("assembled beam:", n, values)
+        assert abs(values["assembled"]/values["whole"] - 1) <= 1e-3
+    assert abs(values["assembled"]/42.650 - 1) <= 0.04
