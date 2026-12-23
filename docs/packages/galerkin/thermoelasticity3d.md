@@ -10,6 +10,9 @@ Both temperatures are finite and nonnegative. Each of
 `poisson_ratio` can be a scalar or a mapping over the material region names.
 The expansion coefficient may be signed.
 
+An anisotropic solid takes `elasticity_tensor` instead of the two moduli, and six expansion components
+([anisotropic solids](anisotropic_elasticity3d.md)).
+
 The P1 mean temperature on each tetrahedron is the average of its four nodal
 values. The local free strain is α(mean(T) − Tref) times the identity. The
 elastic solver computes stress from total strain minus this free strain.
