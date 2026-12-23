@@ -980,7 +980,13 @@ the face's surface than the curve tolerance, so no split brings it within; `dist
 such end's distance from the surface) and `edge_faces` (the faces of that edge, as face references) follow. They are
 absent with any other cause, in parts and assemblies alike.
 Studio and the Python side check protocol 11 and the pinned kernel, as before. Without a worker, a request is refused
-`CAD_WORKER` with `params` `{"reason": "missing"}`. A worker of another release is refused `CAD_VERSION` with `params`
+`CAD_WORKER` with `params` `{"reason": "missing"}`. A replay for meshing whose sampling needs another round when too
+little of the request's time is left for it (version 7 section 8, section 6.3's rounds) is refused `CAD_WORKER`
+with `params` `{"reason": "timeout", "during": "sampling"}`, the same refusal as a worker the server stops at its
+limit, rather than answered with an earlier sampling: which samplings run depends on their results only, never on
+the clock, so a request gives its one answer or this refusal. The refusal can differ between machines and their
+load, so neither the server nor Studio keeps or reuses it, and it never enters the cache of the meshing input; the
+same request asked again with time to spare meshes as any other. A worker of another release is refused `CAD_VERSION` with `params`
 `{"reason": "worker", "protocol", "kernel", "expected_protocol", "expected_kernel"}`: the worker's protocol and kernel
 commit as its reply gives them (`null` where it gives none), then this server's. A worker that answers but lacks the
 planar boundary adapter or the curved edges' points is refused `CAD_VERSION` with
