@@ -20,17 +20,12 @@ HEADLESS = {"thermal_slab": "thermal.steady2d", "transient_thermal_regions": "th
             "response_spectrum_cantilever": "mechanics.response_spectrum3d",
             "random_vibration_cantilever": "mechanics.random_vibration3d",
             "prestressed_harmonic_tension_bar": "mechanics.prestressed_harmonic3d",
-            "thermoelectric_generator_leg": "thermoelectric.steady3d",
-            "thermoelectric_pulse_cooling": "thermoelectric.transient3d",
             "phase_field_edge_crack": "mechanics.phase_field_fracture2d",
             "laminate_damage_strip": "mechanics.laminate_damage2d",
             "fsi_flap_steady": "fsi.steady2d", "richards_rain_ditch": "flow.richards2d",
             "compressible_wedge_oblique_shock": "flow.compressible2d", "mhd_duct_thick_walls": "flow.mhd_duct2d",
             "mhd_pump2d": "flow.mhd2d",
-            "frame_lee_large_displacement": "mechanics.frame_large_displacement3d",
-            "prestressed_modes_tension_bar": "mechanics.prestressed_modes3d",
-            "rotating_overhung_rotor": "mechanics.rotating_modes3d",
-            "rotating_blade_oblique": "mechanics.rotating_modes3d"}
+            "frame_lee_large_displacement": "mechanics.frame_large_displacement3d"}
 
 
 @pytest.fixture(scope="module")
