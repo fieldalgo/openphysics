@@ -217,3 +217,33 @@ def test_the_input_document_is_not_changed():
     before = copy.deepcopy(data)
     Document.from_dict(data).validate()
     assert data == before
+
+
+def test_the_energy_beside_iron_of_a_large_permeability_does_not_go_through_the_assembled_matrix():
+    """A wide thin plate of mu_r = 1e6 over a coil: 0.5 a K a was 2e-11 off, the sum over the tetrahedra's B is not."""
+    from types import SimpleNamespace
+
+    from scipy.constants import mu_0
+
+    from galerkin import Mesh3D, box_mesh
+    from galerkin.magnetostatics3d import curl_current_density
+    from simcase.em_magnetic3d import solve_magnetostatics
+    size, heights = 10e-3, np.array([0, 2, 4, 4.2, 4.4, 5.5, 6.7, 8.3, 10])*1e-3
+    box = box_mesh(size, size, size, 8, 8, 8)
+    nodes = box.nodes.copy()
+    nodes[:, 2] = heights[np.rint(nodes[:, 2]/size*8).astype(int)]
+    mesh = Mesh3D(nodes, box.tets, tagged_faces=box.tagged_faces)
+    centre = mesh.nodes[mesh.tets].mean(axis=1)
+    plate = (abs(centre[:, :2]/size - 0.5) < 0.38).all(axis=1) & (abs(centre[:, 2] - 4.2e-3) < 0.2e-3)
+
+    def winding(x):
+        """The current sheet of a coil about the box's axis: H along z, falling over 1 mm."""
+        r = np.hypot(x[..., 0] - size/2, x[..., 1] - size/2)
+        return 1000.0*np.clip((3e-3 - r)/1e-3, 0, 1)[..., None]*np.array([0.0, 0.0, 1.0])
+    for permeability, bound in ((1e6, 1e-13), (100.0, 1e-13)):
+        inputs = SimpleNamespace(mesh=mesh, currents=[1.5], unit_current_densities=[curl_current_density(mesh, winding)],
+                                 relative_permeability=np.where(plate, permeability, 1.0), curves={}, magnets={}, space=None,
+                                 flux_walls=("x0", "x1", "y0", "y1", "z0", "z1"), solver_info=None)
+        (B, _a, energy, *_rest), _inductance = solve_magnetostatics(inputs)
+        summed = 0.5*np.sum(mesh.volumes()*np.sum(B**2, axis=1)/(mu_0*inputs.relative_permeability))
+        assert energy == pytest.approx(summed, rel=bound, abs=0)
