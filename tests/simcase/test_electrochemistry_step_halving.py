@@ -315,3 +315,31 @@ def test_a_later_step_is_judged_against_the_last_judged_step_not_the_first():
         doc["study"]["time"]["values"] = times
         result = engine(doc)()
         assert result.halved_steps == judged and not halves_said(result.states), times
+
+
+def test_h3_the_halves_of_later_steps_cost_little_on_400_log_spaced_steps(monkeypatch):
+    """H3, the cost bound of (b) on the accelerating cell at U - 0.4 V with 400 log-spaced steps from 1e-3 to 10 s: at
+    most 10 later steps judged, and their halves take at most 10 % of the run's time. Measured: 7 steps (195 to 381,
+    from t = 0.088 s), 0.85 s of 25.2 s (3.4 %). With the reference step never updated after a judged step (injection
+    12), far more steps are judged and the bound fails. On the slow list (about 25 s)."""
+    import time
+    timed, original = [], ec._judge_halves
+
+    def judge(*args, **kwargs):
+        start = time.perf_counter()
+        try:
+            return original(*args, **kwargs)
+        finally:
+            timed.append((args[-1], time.perf_counter() - start))  # is_first, the halves' time
+    monkeypatch.setattr(ec, "_judge_halves", judge)
+    doc = accelerating(0.0, collector=-0.4, total=1.0)
+    doc["study"]["time"]["values"] = [0, *np.logspace(-3, 1, 400)]
+    start = time.perf_counter()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        result = engine(doc)()
+    run_time = time.perf_counter() - start
+    later = [seconds for is_first, seconds in timed if not is_first]
+    assert len(result.states) == 401 and len(later) == len([k for k in result.halved_steps if k > 1])
+    assert len(later) <= 10, result.halved_steps
+    assert sum(later) <= 0.10 * run_time, (sum(later), run_time, result.halved_steps)
