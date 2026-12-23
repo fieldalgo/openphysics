@@ -958,12 +958,15 @@ class _Walker:
         from .materials import datum_diagnostic, is_thermomechanical, resolve_reference
         policy = self.table.policy()
         local = self.tree.get("materials") if isinstance(self.tree.get("materials"), dict) else {}
+        frame_context = None
         for path, value in self.refs:
             where = display_path(path)
             keys = policy.get("library_properties") or ()
             if keys and self.form == "frame":           # a member needs fewer properties than the kind reads
-                from .mechanics_frame import library_needs
-                keys = library_needs(self.tree, path)
+                from .mechanics_frame import library_context, library_needs
+                if frame_context is None:               # the loads are read once per document, not per member
+                    frame_context = library_context(self.tree)
+                keys = library_needs(self.tree, path, frame_context)
             target, found = resolve_reference(value, local, where, policy.get("library", "none"), keys)
             self.extend(found, path)
             if target is None:
