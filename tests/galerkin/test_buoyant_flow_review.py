@@ -222,18 +222,31 @@ def _strong_air_square(level, difference, rayleigh=1e5):
 
 
 def test_review_a_difference_below_the_rounding_of_its_level_is_warned():
-    # Ra 1e5 at 300 K: against the same case at 0 K the velocity is off by 2.2e-6 at 1e-7 K, 1.1e-3 at 1e-8 K and
-    # 5.2e-2 at 1e-9 K, which was silent. Warned once the floor exceeds 1e6 times the heat rows' own scale (from
-    # about 1e-7 K at 300 K); 1e-4 and 1e-6 K stay quiet, and so does an isothermal room
+    # Ra 1e5 at 300 K: against the same case at 0 K the velocity is off by 2.1e-7 at 1e-7 K, 2.0e-6 at 1e-8 K and
+    # 2.4e-5 at 1e-9 K (2.2e-6, 1.1e-3 and 5.2e-2 while the floor could end a falling iteration), which was silent.
+    # Warned once the floor exceeds 1e6 times the heat rows' own scale (from about 1e-7 K at 300 K); 1e-4 and 1e-6 K
+    # stay quiet, and so does an isothermal room. The error's lower bound (1e-6, it was 1e-4 for the error of the
+    # earlier stopping rule) says only that the warned case is off by more than rounding; it is post hoc
     def codes(result):
         return [w.split(":")[0] for w in result.warnings]
     loud = _strong_air_square(300.0, 1e-8)
     quiet = _strong_air_square(0.0, 1e-8)
     error = np.abs(loud.velocity - quiet.velocity).max() / np.abs(quiet.velocity).max()
     print(f"review: 1e-8 K at 300 K, Ra 1e5: velocity off by {error:.1e}; warnings {codes(loud)}")
-    assert "rounding limits the resolution" in codes(loud) and error > 1e-4
+    assert "rounding limits the resolution" in codes(loud) and error > 1e-6
     assert "rounding limits the resolution" not in codes(quiet)
     for difference in (1e-4, 1e-6):
         assert "rounding limits the resolution" not in codes(_strong_air_square(300.0, difference))
     room = _air_square({t: 310.0 for t in ("left", "right", "top", "bottom")}, 300.0)
     assert "rounding limits the resolution" not in codes(room)
+
+
+def test_review_a_the_floor_never_ends_a_falling_iteration():
+    # Ra 1e5 at 300 K with 1e-6 K between the walls: the floored norm reached 1e-10 while Newton was still falling
+    # fast in the rows' own scale, and it stopped there; the velocity was 2.1e-6 off the same case at 0 K. The floor
+    # now accepts only a stalled iteration (galerkin._rounding_floor.rounding_stop): 2.3e-8, and the result says it
+    # stopped at rounding. The bound 1e-7 is post hoc; the same case at 0 K converges in its own scale
+    loud, quiet = _strong_air_square(300.0, 1e-6), _strong_air_square(0.0, 1e-6)
+    error = np.abs(loud.velocity - quiet.velocity).max() / np.abs(quiet.velocity).max()
+    print(f"review: 1e-6 K at 300 K, Ra 1e5: velocity off by {error:.1e}, {loud.continuation[-1][1]} iterations")
+    assert error <= 1e-7 and loud.stopped_at_rounding and not quiet.stopped_at_rounding

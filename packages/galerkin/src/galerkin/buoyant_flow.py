@@ -41,6 +41,7 @@ from ._buoyant_flow_common import (TOLERANCE, NavierStokes, flow_warnings as _wa
 # the shared pieces under the names this module had (the tests of the steady engine replace or reuse them here)
 from ._buoyant_flow_common import INTERFACE, Part as _Part, part_mesh as _part_mesh  # noqa: F401
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from ._rounding_floor import STOP_ROUNDING, rounding_stop
 from .conjugate_heat import ConjugateHeatResult
 from .conjugate_heat import solve_conjugate_heat as _solve_heat   # renamed: the conjugation scan matches the word
 from .core.checks import finite_scalar, readonly_copy
@@ -83,7 +84,9 @@ class BuoyantFlowResult(ResultSurface):
     the last continuation step; continuation: one entry per step tried, (fraction of g, Newton iterations,
     final residual, converged); continuation_requested: the step limit asked for. rayleigh_number: the estimate
     g beta dT L^3 / (nu alpha) per fluid region (dT the region's temperature range, L its extent along g);
-    warnings: strings.
+    warnings: strings. stopped_at_rounding: whether the last Newton stopped at the rounding level of its terms (its
+    residual in the rows' own scale still above the tolerance, the floored one below it, and stalled) rather than at
+    the tolerance itself.
     """
     mesh: Mesh
     fluid_mesh: Mesh
@@ -103,6 +106,7 @@ class BuoyantFlowResult(ResultSurface):
     rayleigh_number: Mapping
     peclet_number: np.ndarray
     warnings: tuple
+    stopped_at_rounding: bool
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -127,8 +131,11 @@ def _newton(system, state, s, iterations):
     history = []
     norm, vector, J = system.residual(u, pressure, multiplier, temperature, s, jacobian=True)
     history.append(norm)
+    own = [system.own_norm]                       # the same residuals in the rows' own scale (no rounding floor)
+    stop = None
     for it in range(iterations):
-        if norm <= TOLERANCE:
+        stop = rounding_stop(own, TOLERANCE, norm <= TOLERANCE)
+        if stop is not None:                      # the floor accepts a stalled iteration only, never a falling one
             break
         if it >= STALL_AFTER and norm > STALL_DROP * history[0]:
             break                                                  # stalled: the caller ramps gravity instead
@@ -143,7 +150,11 @@ def _newton(system, state, s, iterations):
         u, pressure, multiplier, temperature = system.update(u, pressure, multiplier, temperature, step)
         norm, vector, J = system.residual(u, pressure, multiplier, temperature, s, jacobian=True)
         history.append(norm)
-    return (u, pressure, multiplier, temperature), history, norm <= TOLERANCE
+        own.append(system.own_norm)
+    if stop is None:                              # no iteration left (or none possible): the floor's test decides
+        stop = rounding_stop(own, TOLERANCE, norm <= TOLERANCE, last=True)
+    system.stopped_at_rounding = stop == STOP_ROUNDING
+    return (u, pressure, multiplier, temperature), history, stop is not None
 
 
 def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, thermal_conductivity,
@@ -303,7 +314,8 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
         edges=readonly_copy(system.space.edges), heat=heat, temperature_agreement=agreement,
         relative_energy_balance=balance, newton_residuals=tuple(history), continuation=tuple(path),
         continuation_requested=int(steps_limit), rayleigh_number=MappingProxyType(rayleigh),
-        peclet_number=heat.peclet_number, warnings=tuple(warnings))
+        peclet_number=heat.peclet_number, warnings=tuple(warnings),
+        stopped_at_rounding=bool(getattr(system, "stopped_at_rounding", False)))
 
 
 def _heat_result(system, velocity_whole):

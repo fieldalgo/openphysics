@@ -20,8 +20,9 @@ FACTOR = 100.0
 #: a residual below AT_ROUNDING eps max(absolute) is rounding: a stalled Newton there is reported as such
 AT_ROUNDING = 1e3
 #: a floor above WARN_EXCESS times the rows' own scale is warned: the difference is then resolved to about
-#: eps T0 / dT without convection, and with strong convection the velocity can be wrong by percent (measured:
-#: 2e-4 at 1e-7 K, 2e-3 at 1e-8 K, 1-8 % at 1e-9 K at 300 K and Ra 1e5-1e6)
+#: eps T0 / dT, with or without convection, once the floor accepts only a stalled iteration (rounding_stop;
+#: measured at 300 K and Ra 1e5-1e6: the velocity 2e-7 to 5e-7 off at 1e-7 K, 2e-6 to 6e-6 at 1e-8 K, 2e-5 to 6e-5
+#: at 1e-9 K; while the floor could end a falling iteration, 2e-6 to 1e-4, 1e-3 to 5e-3 and 5 to 6 %)
 WARN_EXCESS = 1e6
 
 
@@ -49,3 +50,25 @@ def floor_excess(scale, absolute, tolerance):
         return 0.0
     floor = FACTOR * float(np.finfo(float).eps) / float(tolerance) * float(np.max(absolute))
     return floor / max(float(np.max(scale)), float(np.finfo(float).tiny))
+
+
+#: a Newton iteration whose own-scale residual falls by less than this factor per iteration has stalled
+STALL_RATIO = 0.5
+#: the outcomes of rounding_stop
+STOP_CONVERGED, STOP_ROUNDING = "converged", "rounding"
+
+
+def rounding_stop(own_history, tolerance, floored, last=False):
+    """Whether a Newton iteration stops: STOP_CONVERGED, STOP_ROUNDING or None (go on).
+
+    ``own_history`` holds the normalized residuals in the rows' own scale (no floor), the current one last;
+    ``floored`` whether the current residual passes the floor's test (the floored norm at or below the tolerance,
+    or a solver's own rounding test); ``last`` that no iteration is left. The floor accepts only a stalled
+    iteration, never ends a falling one: an iteration converges when its own residual reaches the tolerance, and
+    stops at rounding when it passes the floor's test and has stalled (the own residual above STALL_RATIO times the
+    previous one) or has no iteration left."""
+    own = float(own_history[-1])
+    if own <= tolerance:
+        return STOP_CONVERGED
+    stalled = last or (len(own_history) >= 2 and own > STALL_RATIO * float(own_history[-2]))
+    return STOP_ROUNDING if stalled and floored else None
