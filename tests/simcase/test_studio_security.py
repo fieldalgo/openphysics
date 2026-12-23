@@ -446,3 +446,39 @@ def test_host_option_warns_and_allows(client, monkeypatch, capsys, host, warns, 
         assert client.get("/api/examples", headers={"host": name}).status_code == expected
     finally:
         server._extra_hosts.intersection_update(before)
+
+
+# ---- the JSON body cap covers every page's body routes (review: frames and form conversion were outside it) ----
+
+#: POST routes outside the JSON body cap: the cancel and stop routes (they read no body), the CAD routes (files, under
+#: their own limits) and the classic heat and Joule heating routes. A new POST route is capped or added here.
+UNCAPPED_POST_ROUTES = frozenset({
+    "/api/frame/runs/{run_id}/cancel", "/api/model3d/cad/runs/{run_id}/cancel", "/api/model3d/cad/tasks/{task}/cancel",
+    "/api/model3d/jobs/{job_id}/cancel", "/api/model3d/runs/{run_id}/cancel", "/api/multiphysics/jobs/{job_id}/stop",
+    "/api/physics2d/runs/{run_id}/cancel",
+    "/api/model3d/cad/amounts", "/api/model3d/cad/estimate", "/api/model3d/cad/export/bundle",
+    "/api/model3d/cad/export/csv", "/api/model3d/cad/export/msh", "/api/model3d/cad/export/vtu",
+    "/api/model3d/cad/heat", "/api/model3d/cad/mesh", "/api/model3d/cad/replay", "/api/model3d/cad/runs",
+    "/api/model3d/cad/step-export", "/api/model3d/cad/step-list",
+    "/api/joule/run", "/api/joule/validate", "/api/thermal/run", "/api/thermal/transient/run",
+    "/api/thermal/transient/validate", "/api/thermal/validate",
+})
+
+
+def test_every_post_route_is_capped_or_listed():
+    posts = {r.path for r in server.app.routes if "POST" in (getattr(r, "methods", None) or set())}
+    uncapped = {p for p in posts if not security._capped(p)}
+    assert uncapped == UNCAPPED_POST_ROUTES, sorted(uncapped ^ UNCAPPED_POST_ROUTES)
+
+
+@pytest.mark.parametrize("path", sorted(security.FRAME_BODY_ROUTES))
+def test_frame_and_form_routes_take_only_capped_json(client, path):
+    r = client.post(path, content=b'{"doc": {}}', headers={"content-type": "text/plain"})
+    assert r.status_code == 415, r.text
+    # their own cap (a frame at the run bound and its unit switch are megabytes), checked by the declared length
+    big = {"content-type": "application/json", "content-length": str(security.FRAME_BODY_BYTES + 1)}
+    r = client.post(path, content=b"{}", headers=big)
+    assert r.status_code == 413 and str(security.FRAME_BODY_BYTES) in r.text, r.text
+    r = client.post(path, content=b" " * (security.OPTICAL_BODY_BYTES + 1), headers={"content-type": "application/json"})
+    assert r.status_code == 400, r.text                    # over the 1 MiB cap of the other routes, within theirs
+

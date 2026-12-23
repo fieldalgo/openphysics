@@ -2648,6 +2648,9 @@ and 390 pixels wide).
 Choose **Library → 3D frames** to build, load and run frames of straight beams and truss bars. The page runs the
 three document types of [3D frames](frame3d.md), `mechanics.frame3d` (statics), `mechanics.frame_modes3d` and
 `mechanics.frame_buckling3d`, through `/api/frame/run`. It opens with the portal frame under a lateral load.
+Its routes (`/api/frame/check`, `/api/frame/run` and the unit switch's `/api/form/convert`) take only
+`application/json` bodies (else 415) up to 32,000,000 bytes (else 413), a frame at the run bound and its unit
+switch being megabytes; the other pages' body routes keep 1 MiB.
 
 - **Open.** **Open example** lists the four shipped documents: the portal frame, the cantilever with a tip load, the
   beam's modes and the column's buckling. **Open document** reads a document file; **Open session** reads a session
