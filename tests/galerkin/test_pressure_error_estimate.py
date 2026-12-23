@@ -16,7 +16,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 import stokes_cases as cases
-from galerkin import _pressure_error, _saddle_point
+from galerkin import _flow_residual, _pressure_error, _saddle_point
 from galerkin.level_set import solve_two_phase_flow
 from galerkin.mesh import Mesh
 from galerkin.navier_stokes import solve_navier_stokes
@@ -221,9 +221,10 @@ def test_the_nonlinear_solves_estimate_it_too(h, reported):
 
 
 def test_the_nonlinear_estimate_holds_what_the_iteration_left(monkeypatch):
-    """Pushed through a channel, the flow stops with an error of its iteration, far above rounding. The estimate is
+    """Pushed through a channel and stopped at the residual alone, the flow holds an error of its iteration, far above rounding. The estimate is
     compared with four more Newton steps; the last linear solve's own correction would give 1e-15."""
     import galerkin.navier_stokes as steady
+    monkeypatch.setattr(_flow_residual, "VELOCITY", np.inf)            # stop at the residual alone, before the velocity converged
     mesh = bulk_with_channel(1e-3, 100.0)
     held = {"top": lambda x, y: np.stack([0*x, -4*x*(1 - x)], axis=-1), "wall": (0.0, 0.0)}
     problem, u, pressure, *_ = steady._solve(mesh, mass_density=1.0, dynamic_viscosity=1.0, prescribed_velocity=held)
