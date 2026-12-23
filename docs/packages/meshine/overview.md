@@ -181,7 +181,8 @@ pair by themselves) and 200 generated ones, whose seed was fixed before any was 
 
 After those results, 480 inputs with corners below 60° on both sides were tried. The first version did not finish 14 of
 the first 120; the two causes were corrected, and all 480 finish. There the paired mesh had up to 2.85 times the
-triangles of the plain one, because the small elements at a sharp corner are repeated on the opposite side.
+triangles of the plain one, because the small elements at a sharp corner are repeated on the opposite side. That is a
+measurement, not a bound: the independent review met 3.56 times.
 
 ## Small input angles
 
