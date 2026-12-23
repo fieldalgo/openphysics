@@ -1161,7 +1161,7 @@ DESIGN_MENUS = {
     **_menus("electrical_conductivity reference_conductivity", SIGMA),
     **_menus("electrical_resistivity reference_resistivity", RHO),
     **_menus("resistivity_temperature_coefficient conductivity_temperature_coefficient volumetric_expansion_coefficient "
-             "thermo_optic_coefficient", PER_K),
+             "isobaric_expansion_coefficient thermo_optic_coefficient", PER_K),
     **_menus("current axial_current", ("uA", "mA", "A", "kA")),
     "current_per_depth": ("A/m", "A/mm", "mA/mm"), "sheet_current_density": ("A/m", "A/mm"),
     "current_density": ("A/m^2", "A/mm^2", "A/cm^2", "A/um^2", "mA/um^2"),
@@ -2238,7 +2238,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("spectral_radius").unit == "1"
     # the contact step cap of explicit dynamics adds contact_step_limit (api) and contact_step_product (result):
     # 616 and 803 until then.
-    assert len(units._ENTRIES) == 618 and len(names) == 805
+    # the Boussinesq buoyancy of a fluid adds isobaric_expansion_coefficient (material, api, result): 618 and 805
+    # until then.
+    assert units.quantity("isobaric_expansion_coefficient").band["range"] == ("-1e-4", "2e-2")
+    assert len(units._ENTRIES) == 619 and len(names) == 806
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
