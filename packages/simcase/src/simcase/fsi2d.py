@@ -24,12 +24,18 @@ strain coupled with incompressible Navier–Stokes flow on a moving fluid mesh.
   (``spectral_radius``) are passed on only when the document gives them; absent, the engine's defaults apply and the
   summary records the values used.
 
+The interface counts as a wall written before every prescribed velocity: an inlet beside it keeps its flow rate, as
+beside any wall (``flow2d.boundary_values``), and a flow rate that is off by more than ``flow2d.FLOW_RATE_LIMIT`` adds
+``W-PRESCRIBED-FLOW``. In a plane channel the summary gives the Reynolds number (``duct_flow``), and one above
+``flow2d.LAMINAR_LIMIT`` adds ``W-LAMINAR-LIMIT``; the result is returned.
+
 A failed run is refused (``E-DOMAIN`` at the physics entry, with the step and time reached) and writes nothing. See
 docs/packages/simcase/fsi2d.md.
 """
 
 from __future__ import annotations
 
+import functools
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -530,14 +536,10 @@ def solver_arguments(doc, meshed):
     fmat = meshed.region_materials[next(n for n in meshed.region_materials if n not in meshed.solid_regions)]
     smat = meshed.region_materials[meshed.solid_regions[0]]
     mesh = meshed.mesh
-    if kind == STEADY:
-        prescribed = {b: tuple(float(c) for c in v) for b, v in p["prescribed_velocity"].items()}
-        velocity, taken, _flow = flow2d.boundary_values(mesh, prescribed)
-    else:
-        parts = {b: tf.parts_of(v, 2) for b, v in p["prescribed_velocity"].items()}
-        velocity, taken = tf.BoundaryVelocities(lambda values: flow2d.boundary_values(mesh, values),
-                                                parts).arguments(tf.study_times(doc)[0])
-    velocity = _interface_wins(doc, mesh, velocity, taken)
+    _refuse_moving_inlet_corner(doc, mesh)
+    velocity, taken = boundary_velocities(doc, mesh).arguments(0.0 if kind == STEADY else tf.study_times(doc)[0])
+    if kind == STEADY:                                   # the steady engine's callbacks take no time
+        velocity = {tag: _without_time(value) if callable(value) else value for tag, value in velocity.items()}
     kwargs = {"mass_density": float(materials[fmat]["mass_density"]),
               "dynamic_viscosity": float(materials[fmat]["dynamic_viscosity"]),
               "prescribed_velocity": velocity,
@@ -572,46 +574,136 @@ def _interface_edges(mesh):
     return {tuple(e) for e in edges[owner == 0].tolist()} & {tuple(e) for e in edges[owner == 1].tolist()}
 
 
-def _no_slip_at(value, points, transient):
-    """``value`` (a constant or a callback) with zero velocity at ``points``: the interface's no-slip value."""
-    def at(x, y, *t):
-        x, y = np.broadcast_arrays(np.asarray(x, dtype=float), np.asarray(y, dtype=float))
-        out = np.empty(x.shape + (2,))
-        out[...] = value(x, y, *t) if callable(value) else value
-        for index in np.ndindex(x.shape):
-            if (float(x[index]), float(y[index])) in points:
-                out[index] = 0.0
-        return out
-    if transient:
-        return lambda x, y, t: at(x, y, t)
-    return lambda x, y: at(x, y)
+def fluid_part(mesh):
+    """The engine's fluid mesh: the fluid triangles, the names on their exterior edges, and the tag ``interface``."""
+    from galerkin.fsi import region_submesh
+    return region_submesh(mesh, "fluid")[0]
 
 
-def _interface_wins(doc, mesh, velocity, taken):
-    """Where a prescribed-velocity name meets the interface, the interface's no-slip value wins: zero, at every
-    shared point when steady (the steady interface does not move) and, when transient, at the points a prescribed
-    displacement holds (a clamped corner does not move). A transient shared point the solid can move is refused:
-    a fixed velocity there contradicts the moving wall. The overridden points are counted in ``taken`` under
-    ``interface``."""
+def boundary_velocities(doc, mesh):
+    """The document's ``transient_flow.BoundaryVelocities`` on the fluid's edges, with the interface as a wall written
+    before every name: a point it shares with a name is at rest, and an inlet edge that ends there is changed so that it
+    carries its flow (``flow2d.boundary_values``). The points taken are counted under ``interface``. Right only where
+    the interface does not move (``_refuse_moving_inlet_corner``)."""
+    fluid = fluid_part(mesh)
+
+    def rule(values):
+        velocities, taken, flow = flow2d.boundary_values(fluid, {"interface": (0.0, 0.0), **values})
+        del velocities["interface"]
+        return velocities, taken, flow
+    return tf.BoundaryVelocities(rule, {b: tf.parts_of(v, 2) for b, v in _entry(doc)[1]["prescribed_velocity"].items()})
+
+
+def _without_time(value):
+    return lambda x, y: value(x, y, 0.0)
+
+
+def _refuse_moving_inlet_corner(doc, mesh):
+    """A prescribed velocity that meets the interface where the solid can move is refused: the wall moves with the solid
+    and the name's points do not. A point is held by a prescribed displacement of zero; one of another value moves it
+    once. Where the name's velocity is zero nothing contradicts a wall at rest, so a steady solid may slide along it, and
+    a transient one may be held there at any displacement."""
     _name, p, path, kind = _entry(doc)
     interface = _edge_points(mesh, _interface_edges(mesh))
-    held = set()
-    for bname in p["prescribed_displacement"]:
-        held |= _edge_points(mesh, _side_edges(mesh, bname, 1))
-    out = dict(velocity)
-    for tag, value in velocity.items():
+    fixed, held = set(), set()
+    for bname, value in p["prescribed_displacement"].items():
+        points = _edge_points(mesh, _side_edges(mesh, bname, 1))
+        held |= points
+        if not any(float(c) for c in value):
+            fixed |= points
+    for tag, value in p["prescribed_velocity"].items():
         shared = _edge_points(mesh, _side_edges(mesh, tag, 0)) & interface
-        if not shared:
-            continue
-        if kind == TRANSIENT and shared - held:
-            x, y = sorted(shared - held)[0]
+        if any(callable(c) or c for c in tf.parts_of(value, 2)):
+            loose = shared - fixed
+        else:
+            loose = shared - held if kind == TRANSIENT else set()
+        if loose:
+            x, y = sorted(loose)[0]
             at = f"{path}.prescribed_velocity.{tag}"
             _refuse(f"{at}: {tag!r} meets the solid at ({x:.6g}, {y:.6g}) m, where the solid can move; a fixed "
                     "velocity there contradicts the moving wall. End the name before the solid, or hold the solid "
-                    "there by a prescribed displacement", at)
-        out[tag] = _no_slip_at(value, shared, kind == TRANSIENT)
-        taken.setdefault(tag, {})["interface"] = len(shared)
-    return out
+                    "there by a prescribed displacement of zero", at)
+
+
+# ----------------------------------------------------------------------------- the channel
+
+def _at_rest(value, times) -> bool:
+    parts = tf.parts_of(value, 2)
+    return not any(np.any(tf.vector_at(parts, t)) for t in times)
+
+
+def channel_openings(doc, mesh):
+    """The openings of a plane channel, as lists of edges of ``fluid_part(mesh)``, or None for another domain.
+
+    A plane channel is a rectangle whose two opposite sides are walls over their whole length: fluid edges held at zero
+    velocity, or a solid. Voids and solids inside it do not matter: the Reynolds number is that of the channel they stand
+    in. An opening is a connected run of fluid edges on one of the other two sides that fluid can cross; both sides have
+    one."""
+    _name, p, _path, kind = _entry(doc)
+    times = tf.study_times(doc) if kind == TRANSIENT else [0.0]
+    fluid = fluid_part(mesh)
+    pairs, count = np.unique(_edges_of(np.asarray(mesh.triangles, int)), axis=0, return_counts=True)
+    exterior, nodes = pairs[count == 1], np.asarray(mesh.nodes, float)
+    low, high = nodes.min(axis=0), nodes.max(axis=0)
+    tolerance = 1e-9 * float(np.max(high - low))
+    points = np.asarray(fluid.nodes, float)
+    pairs, count = np.unique(_edges_of(np.asarray(fluid.triangles, int)), axis=0, return_counts=True)
+    interface = {tuple(e) for e in np.sort(fluid.boundary_edges["interface"], axis=1).tolist()}
+    mine = np.array([e for e in pairs[count == 1].tolist() if tuple(e) not in interface], dtype=int).reshape(-1, 2)
+    values = {}                                          # edge -> the first name that holds it
+    for tag, value in p["prescribed_velocity"].items():
+        for e in np.sort(np.asarray(fluid.boundary_edges[tag], int).reshape(-1, 2), axis=1).tolist():
+            values.setdefault(tuple(e), value)
+
+    def on(xy, edges, axis, at):
+        return edges[np.all(np.abs(xy[edges][:, :, axis] - at) <= tolerance, axis=1)]
+    sides = {}
+    for name, axis, at in (("left", 0, low[0]), ("right", 0, high[0]), ("bottom", 1, low[1]), ("top", 1, high[1])):
+        whole = on(nodes, exterior, axis, at)
+        length = float(np.sum(np.abs(np.diff(nodes[whole][:, :, 1 - axis], axis=1))))
+        if abs(length - float((high - low)[1 - axis])) > 1e3 * tolerance:
+            return None                                  # not a rectangle: a void cuts this side
+        sides[name] = on(points, mine, axis, at)
+
+    def wall(side):
+        return all((v := values.get(tuple(e))) is not None and _at_rest(v, times) for e in sides[side].tolist())
+
+    def crossed(side, normal):
+        out = []
+        for e in sides[side].tolist():
+            v = values.get(tuple(e))
+            if v is None or not _at_rest([v[c] if c == normal else 0.0 for c in (0, 1)] if not isinstance(v, dict)
+                                         else {**v, "xy"[1 - normal]: 0.0}, times):
+                out.append(e)
+        runs = []                                        # connected runs, in the side's order
+        for e in sorted(out, key=lambda e: float(points[e][:, 1 - normal].min())):
+            if runs and set(e) & set(runs[-1][-1]):
+                runs[-1].append(e)
+            else:
+                runs.append([e])
+        return runs
+    for walls, ends, normal in ((("bottom", "top"), ("left", "right"), 0), (("left", "right"), ("bottom", "top"), 1)):
+        if all(wall(s) for s in walls):
+            openings = [crossed(s, normal) for s in ends]
+            if all(openings):
+                return [run for side in openings for run in side]
+    return None
+
+
+def edge_flow(points, edges, velocity, chosen, reference):
+    """The outward flow rate (m^2/s) of a P2 velocity through exterior edges ``chosen`` of a fluid mesh ``reference``
+    whose vertices are at ``points``: Simpson's rule, exact for it."""
+    chosen = np.sort(np.asarray(chosen, int).reshape(-1, 2), axis=1)
+    index = {tuple(e): len(points) + k for k, e in enumerate(np.sort(np.asarray(edges), axis=1).tolist())}
+    middle = np.array([index[tuple(e)] for e in chosen.tolist()], dtype=int)
+
+    def across(xy):
+        d = xy[chosen[:, 1]] - xy[chosen[:, 0]]
+        return np.stack([d[:, 1], -d[:, 0]], axis=1)
+    sign = np.sign(np.einsum("ij,ij->i", across(np.asarray(reference.nodes, float)),
+                             flow2d._outward_normals(reference, chosen)))
+    u = (velocity[chosen[:, 0]] + 4.0 * velocity[middle] + velocity[chosen[:, 1]]) / 6.0
+    return float(np.sum(sign * np.einsum("ij,ij->i", u, across(np.asarray(points, float)))))
 
 
 def _probe_points(doc):
@@ -703,6 +795,8 @@ def run(doc, verbose=True):
         print(cost_line(meshed, kind, len(kwargs["time"]) - 1 if kind == TRANSIENT else 0))
     from galerkin.fsi import (FsiConvergenceError, SolidConvergenceError, solve_fsi_steady_2d,
                               solve_transient_fsi_2d)
+    from galerkin.navier_stokes import NavierStokesConvergenceError
+    from galerkin.transient_navier_stokes import TransientNavierStokesConvergenceError
     start = time.perf_counter()
     try:
         if kind == STEADY:
@@ -711,6 +805,10 @@ def run(doc, verbose=True):
             solved = solve_transient_fsi_2d(meshed.mesh, **kwargs)
     except (FsiConvergenceError, SolidConvergenceError) as exc:
         _failure(exc, path)
+    except (NavierStokesConvergenceError, TransientNavierStokesConvergenceError) as exc:
+        raise DocumentError(f"{path}: the fluid solve of the coupling did not converge: {exc}. The Reynolds number may be "
+                            "too high for this mesh: lower the velocity or the mass density, or raise the viscosity",
+                            path=path, code="E-DOMAIN") from exc
     except ValueError as exc:
         if "invert" in str(exc) or "collapse" in str(exc):
             _failure(exc, path)
@@ -720,6 +818,8 @@ def run(doc, verbose=True):
     result = Fsi2DRunResult(doc, meshed, kwargs, taken, solved,
                             {"mesh": meshed.seconds, "solve": time.perf_counter() - start}, [])
     result.check_interface_power()
+    result.flag_prescribed_flow()
+    result.flag_laminar_limit()
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
@@ -835,6 +935,102 @@ class Fsi2DRunResult:
                 self.doc.diagnostics.append(found)
         return e
 
+    def _states(self):
+        """``[(vertices, P2 velocity)]`` of the fluid: the steady state, or the transient ones at ``time[1:]``."""
+        flow = self.solved.flow
+        if not self.transient:
+            return [(np.asarray(flow.mesh.nodes, float), np.asarray(flow.velocity, float))]
+        return list(zip(np.asarray(flow.node_coordinates, float)[1:], np.asarray(flow.velocity, float)[1:]))
+
+    def _flow_through(self, chosen) -> np.ndarray:
+        """Outward m^2/s through fluid edges, one per state of ``_states``."""
+        flow = self.solved.flow
+        return np.array([edge_flow(x, flow.edges, u, chosen, self.fluid) for x, u in self._states()])
+
+    @functools.cached_property
+    def fluid(self):
+        return fluid_part(self.meshed.mesh)
+
+    @functools.cached_property
+    def prescribed_flow(self) -> dict:
+        """What each name whose prescribed velocity has a net flow at some time carries: ``requested`` and ``actual``
+        outward flow rates in m^2/s, one per state (the steady one, or ``time[1:]``), and the inlet edges beside a wall
+        that were changed for it (``corrected_points``) and those that were not (``uncorrected_points``)."""
+        velocities, out = boundary_velocities(self.doc, self.meshed.mesh), {}
+        times = self.solved.time[1:] if self.transient else [0.0]
+        for k, t in enumerate(times):
+            for tag, flow in velocities.at(t)[2].items():
+                entry = out.setdefault(tag, {"requested": np.zeros(len(times)), "corrected_points": 0,
+                                             "uncorrected_points": 0})
+                entry["requested"][k] = flow["requested"]
+                for key in ("corrected_points", "uncorrected_points"):
+                    entry[key] = max(entry[key], flow[key])
+        return {tag: {"requested": out[tag]["requested"], "actual": self._flow_through(self.fluid.boundary_edges[tag]),
+                      **{k: out[tag][k] for k in ("corrected_points", "uncorrected_points")}}
+                for tag in _entry(self.doc)[1]["prescribed_velocity"] if tag in out}
+
+    def _when(self, k) -> str:
+        return f" at {float(self.solved.time[1:][k]):.6g} s" if self.transient else ""
+
+    def _warn(self, code, path, message):
+        from physmat.units import Diagnostic
+        if not any(d.code == code and d.path == path for d in self.doc.diagnostics):     # the same document run again
+            self.doc.diagnostics.append(Diagnostic(code, path, message))
+
+    def flag_prescribed_flow(self):
+        """``W-PRESCRIBED-FLOW`` at a name whose solved flow rate is off the prescribed one by more than
+        ``flow2d.FLOW_RATE_LIMIT`` of the largest it prescribes, and at a wall that leaks more than that share of the
+        largest prescribed one (``flow2d.wall_leaks``); nothing is refused."""
+        _name, p, path, _kind = _entry(self.doc)
+        flows = self.prescribed_flow
+        for tag, flow in flows.items():
+            off = flow["actual"] - flow["requested"]
+            k = int(np.argmax(np.abs(off)))
+            share = abs(float(off[k])) / float(np.max(np.abs(flow["requested"])))
+            if share > flow2d.FLOW_RATE_LIMIT:
+                self._warn("W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{tag}",
+                           f"the solved flow rate through {tag!r}{self._when(k)} is {float(flow['actual'][k]):.6g} m^2/s, "
+                           f"not the {float(flow['requested'][k]):.6g} m^2/s of its prescribed velocity ({100 * share:.3g} "
+                           "% off): a corner point keeps the velocity of a wall, of the solid or of another name, and the "
+                           "boundary has too few elements to make up for it; use a smaller element_size there")
+        walls = {tag: self._flow_through(self.fluid.boundary_edges[tag]) for tag in p["prescribed_velocity"]
+                 if tag not in flows}
+        peak = {tag: int(np.argmax(np.abs(v))) for tag, v in walls.items()}
+        largest = {tag: {"requested": float(np.max(np.abs(f["requested"])))} for tag, f in flows.items()}
+        for tag, rate, share in flow2d.wall_leaks({t: float(walls[t][k]) for t, k in peak.items()}, largest):
+            self._warn("W-PRESCRIBED-FLOW", f"{path}.prescribed_velocity.{tag}",
+                       flow2d.leak_text(tag, f"{rate:.6g} m^2/s", share) + self._when(peak[tag]))
+
+    @functools.cached_property
+    def duct_flow(self):
+        """``{"shape", "hydraulic_diameter", "mean_speed", "reynolds_number"}`` in SI of a plane channel
+        (``channel_openings``), or None: at the opening and, when transient, the time of the largest flow rate q.
+        With the hydraulic diameter 2 H and the mean speed q / H, Re = 2 rho q / mu whatever the height, so it holds
+        along the whole channel, also where the solid has moved its wall."""
+        openings = channel_openings(self.doc, self.meshed.mesh)
+        if openings is None:
+            return None
+        rate, chosen = 0.0, openings[0]
+        for opening in openings:
+            most = float(np.max(np.abs(self._flow_through(opening))))
+            if most > rate:
+                rate, chosen = most, opening
+        nodes = np.asarray(self.fluid.nodes, float)
+        height = float(np.sum(np.hypot(*(nodes[[b for _a, b in chosen]] - nodes[[a for a, _b in chosen]]).T)))
+        return {"shape": "plane channel", "hydraulic_diameter": 2.0 * height, "mean_speed": rate / height,
+                "reynolds_number": self.fluid_properties["mass_density"] * rate * 2.0
+                / self.fluid_properties["dynamic_viscosity"]}
+
+    def flag_laminar_limit(self):
+        """``W-LAMINAR-LIMIT`` at the physics entry for a channel above ``flow2d.LAMINAR_LIMIT``; nothing is refused."""
+        duct = self.duct_flow
+        if duct is not None and duct["reynolds_number"] > flow2d.LAMINAR_LIMIT:
+            self._warn("W-LAMINAR-LIMIT", _entry(self.doc)[2],
+                       f"the Reynolds number of this {duct['shape']} is {duct['reynolds_number']:.4g} (mean speed "
+                       f"{duct['mean_speed']:.4g} m/s, hydraulic diameter {duct['hydraulic_diameter']:.4g} m), above "
+                       f"{flow2d.LAMINAR_LIMIT:g}, where the real flow is usually turbulent: the laminar flow solved here, "
+                       "its load on the solid and the solid's displacement may not be the real ones")
+
     def arrays(self) -> dict:
         """The saved arrays, named as the registry names them: the fluid's ``velocity`` and ``pressure``, the
         solid's ``displacement`` and ``solid_velocity``. ``node_coordinates`` are the vertices of the whole reference
@@ -929,6 +1125,18 @@ class Fsi2DRunResult:
                          f"{int(its.max())} at most; restarts {int(np.sum(s.coupling_restarts))}; {self.kept_note()}")
         else:
             lines.append(f"coupling: {len(s.coupling_history)} iterations, last change {s.coupling_history[-1]:.3g}")
+        for tag, flow in self.prescribed_flow.items():
+            if flow["corrected_points"] or flow["uncorrected_points"]:
+                lines.append(f"prescribed flow rate{' at the last time' if self.transient else ''}: {tag} "
+                             f"{float(flow['requested'][-1]):.8g} m^2/s, solved {float(flow['actual'][-1]):.8g} "
+                             f"({flow['corrected_points']} point(s) beside a corner changed, "
+                             f"{flow['uncorrected_points']} left)")
+        duct = self.duct_flow
+        if duct is not None:
+            lines.append(f"{duct['shape']}: Reynolds number {duct['reynolds_number']:.6g} (mean speed "
+                         f"{duct['mean_speed']:.6g} m/s, hydraulic diameter {duct['hydraulic_diameter']:.6g} m"
+                         f"{', at the time of the largest flow rate' if self.transient else ''}); laminar up to about "
+                         f"{flow2d.LAMINAR_LIMIT:g}")
         for pname, v in self.probes.items():
             last = np.asarray(v)[-1] if self.transient else np.asarray(v)
             lines.append(f"probe {pname}: displacement [{last[0]:.8g}, {last[1]:.8g}] m"
@@ -947,6 +1155,7 @@ class Fsi2DRunResult:
         doc, s = self.doc, self.solved
         name, p, _path, kind = _entry(doc)
         regions = np.asarray(self.meshed.mesh.regions)
+        rate = "volumetric_flow_rate_per_depth"
 
         def pairs(rows, quantity):
             return {"unit": ta([], quantity)["unit"], "values": [[float(a), float(b)] for a, b in np.asarray(rows).reshape(-1, 2)]}
@@ -963,10 +1172,21 @@ class Fsi2DRunResult:
                         "thin_solid_regions": list(self.meshed.thin)},
                "boundary_edges_used": self.meshed.edges_used,
                "corner_points_taken_from": self.corner_points_taken_from,
+               "prescribed_flow": {tag: {k: (ta(v, rate) if self.transient else vo(float(v[0]), rate))
+                                         if k in ("requested", "actual") else int(v) for k, v in flow.items()}
+                                   for tag, flow in self.prescribed_flow.items()},
                "other_fluid_boundaries": "stress free",
                "engine_options": self.engine_options()}
+        duct = self.duct_flow
+        if duct is not None:
+            out["duct_flow"] = {"shape": duct["shape"],
+                                "hydraulic_diameter": vo(duct["hydraulic_diameter"], "hydraulic_diameter"),
+                                "mean_speed": vo(duct["mean_speed"], "velocity"),
+                                "reynolds_number": vo(duct["reynolds_number"], "reynolds_number"),
+                                "laminar_limit": vo(flow2d.LAMINAR_LIMIT, "reynolds_number")}
         if self.transient:
             out["time"] = ta(s.time, "time")
+            out["prescribed_flow_time_axis"] = "row k belongs to time[k + 1]"
             out["steps"] = int(len(s.time) - 1)
             out["fields_kept"] = self.kept_note()
             out["displacement_probes"] = {n: pairs(v, "displacement") for n, v in self.probes.items()}
