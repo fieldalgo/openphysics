@@ -210,7 +210,7 @@ def test_a_triangle_without_a_region_gets_no_value():
         with pytest.raises(ValueError, match=r"4 of \d+ (cells|triangles) belong to no region.*physical group"):
             call()
     with pytest.raises(ValueError, match="outside mesh.region_names"):
-        solve_electrostatics(mesh, relative_permittivity=table, =edges)
+        solve_electrostatics(mesh, relative_permittivity=table, conductors=edges)
     solve_magnetostatics(mesh, relative_permeability=1.0, conductors={"wire": ("b", 1.0)}, prescribed_magnetic_vector_potential=edges)      # by name
 
 
