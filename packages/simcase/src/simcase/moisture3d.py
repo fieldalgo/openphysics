@@ -103,7 +103,8 @@ def _slots():
                             "heat_source_density")]
         if kind == DIFFUSION:
             out += [refused(key, f"{kind} solves the moisture alone; use {STRESS} for the stresses")
-                    for key in ("supports", "temperature", "stress_free_temperature", "material_axes")]
+                    for key in ("supports", "temperature", "stress_free_temperature")]
+            out += anisotropic3d.physics_slots(p)
             out.append(refused("element_order", f"{kind} solves on linear tetrahedra; element_order is not taken"))
             continue
         not_yet = f"{kind} does not take loads yet; the supports, the swelling and the temperature are its only data"
@@ -162,6 +163,12 @@ def impermeable_regions(doc, table) -> list:
     return [r for r, m in table.items() if materials[m].get("impermeable")]
 
 
+def directional_regions(doc, table) -> list:
+    """The regions of ``table`` whose material gives D along its three material axes, in its order."""
+    materials = doc.si["materials"]
+    return [r for r, m in table.items() if isinstance(materials[m].get("diffusion_coefficient"), (list, tuple))]
+
+
 def _check_materials(doc, plan, kind, thermal):
     materials = doc.si["materials"]
     if kind == STRESS:
@@ -183,6 +190,10 @@ def _check_materials(doc, plan, kind, thermal):
                 _refuse(f"{where}.{key}: {mname} gives no {key.replace('_', ' ')}; {kind} needs {key} for every "
                         "material that takes up moisture (a metal or a die gives impermeable: true)",
                         f"{where}.{key}", "E-PROPERTY-MISSING")
+        given = material["diffusion_coefficient"]
+        if isinstance(given, (list, tuple)) and len(given) != 3:
+            _refuse(f"{where}.diffusion_coefficient: one value, or three along the material axes (D1, D2, D3); got "
+                    f"{len(given)}", f"{where}.diffusion_coefficient")
         if not float(material["saturated_moisture_concentration"]) > 0:
             _refuse(f"{where}.saturated_moisture_concentration: must be > 0 kg/m^3; a material that takes up no "
                     "moisture gives impermeable: true", f"{where}.saturated_moisture_concentration", "E-DOMAIN")
@@ -238,7 +249,7 @@ def _warn_steps(doc, plan, comp, times):
     from physmat.units import Diagnostic
     materials = doc.si["materials"]
     thickness = region_thickness(plan, comp)
-    diffusion = {r: thickness[r] ** 2 / float(materials[m]["diffusion_coefficient"])
+    diffusion = {r: thickness[r] ** 2 / float(np.max(materials[m]["diffusion_coefficient"]))
                  for r, m in plan.regions.items() if not materials[m].get("impermeable")}
     region = min(diffusion, key=diffusion.get)
     longest = max(b - a for a, b in zip(times, times[1:]))
@@ -281,8 +292,10 @@ def validate_moisture3d(doc) -> None:
     plan = t3._plan(doc, kind)
     comp = doc.component
     _check_materials(doc, plan, kind, bool(thermal))
-    if kind == STRESS:
-        anisotropic3d.check_axes(doc, plan, path, expansion=bool(thermal))
+    anisotropic3d.check_axes(doc, plan, path, expansion=kind == DIFFUSION or bool(thermal),
+                             directional=directional_regions(doc, plan.regions), records=kind == STRESS,
+                             turns="a diffusion_coefficient of three values" + (
+                                 " and orthotropic materials" if kind == STRESS else ""))
     prescribed = p.get("prescribed_relative_humidity") or {}
     if not prescribed:
         _refuse(f"{path}.prescribed_relative_humidity: give the humidity of at least one outer face, such as "
@@ -353,7 +366,15 @@ def diffusion_inputs(doc, mesh, built) -> dict:
     materials = doc.si["materials"]
     table = t3._region_materials(doc, mesh)
     sealed = impermeable_regions(doc, table)
-    out = {key: {r: float(materials[m][key]) for r, m in table.items() if r not in sealed} for key in DIFFUSION_KEYS}
+    axes = anisotropic3d.region_axes(doc, table, directional_regions(doc, table))
+
+    def value(region, key):
+        given = materials[table[region]][key]
+        if key != "diffusion_coefficient" or region not in axes:
+            return float(given)
+        from galerkin.anisotropic_material import principal_tensor
+        return principal_tensor(principal_values=[float(v) for v in given], orientation=axes[region])
+    out = {key: {r: value(r, key) for r in table if r not in sealed} for key in DIFFUSION_KEYS}
     out["initial_relative_humidity"] = float(p["initial_relative_humidity"])
     out["prescribed_relative_humidity"] = humidity_nodes(doc, mesh, built, sealed)
     out["impermeable_regions"] = sealed or None
@@ -677,6 +698,15 @@ class Moisture3DRunResult:
                 "humidity_node_ids": np.array(list(d.prescribed), dtype=np.int64),
                 "prescribed_relative_humidity": np.array(list(d.prescribed.values()), dtype=float)}
 
+    def _axes_summary(self, table):
+        """The material axes used, when a diffusion coefficient is given along them (else the stress part's own)."""
+        turned = directional_regions(self.doc, table)
+        if not turned:
+            return {}
+        if _entry(self.doc)[2] == STRESS:
+            turned = list(dict.fromkeys(turned + anisotropic3d.orthotropic_regions(self.doc, table)))
+        return {"material_axes": anisotropic3d.axes_entry(anisotropic3d.region_axes(self.doc, table, turned))}
+
     def summary(self) -> dict:
         from . import results_common
         vo, ta = results_common.value_object, results_common.tagged_array
@@ -710,6 +740,7 @@ class Moisture3DRunResult:
                   "prescribed_relative_humidity": {t: vo(v, "prescribed_relative_humidity")
                                                    for t, v in p["prescribed_relative_humidity"].items()},
                   "impermeable_regions": impermeable_regions(doc, table),
+                  **self._axes_summary(table),
                   "minimum_relative_humidity": ta(w.min(axis=1).tolist(), "relative_humidity"),
                   "maximum_relative_humidity": ta(w.max(axis=1).tolist(), "relative_humidity"),
                   "maximum_moisture_concentration_by_region": {r: ta(v.tolist(), "moisture_concentration")
@@ -801,7 +832,7 @@ class Hygrothermal3DRunResult(Moisture3DRunResult):
         if self.quadratic is not None:
             result["mesh"]["quadratic_nodes"] = int(self.quadratic.num_nodes)
         result["supports"] = dict(p["supports"])
-        result.update(anisotropic3d.summary_entries(self.doc, table))
+        result.update({k: v for k, v in anisotropic3d.summary_entries(self.doc, table).items() if k not in result})
         result["prescribed_dofs"] = len(arrays["prescribed_components"])
         result["maximum_displacement"] = ta(np.linalg.norm(self.displacement, axis=2).max(axis=1).tolist(),
                                             "maximum_displacement")
@@ -848,6 +879,12 @@ def summary_moisture3d(doc) -> str:
            f"  {len(times)} study times from {times[0]:.6g} s to {times[-1]:.6g} s, "
            + (f"{step_count(times, step)} time steps of at most {step:.6g} s" if step is not None else
               "which are also the time steps (no maximum_step)")]
+    turned = directional_regions(doc, t3._plan(doc).regions)
+    if turned:
+        axes = p.get("material_axes") or {}
+        shown = {r: ({k: list(axes[r][k]) for k in ("axis_1", "axis_2")} if r in axes else "global x, y, z")
+                 for r in turned}
+        out.append(f"  regions with a diffusion coefficient along the material axes: {shown}")
     if kind == STRESS:
         if "temperature" in p:
             out.append(f"  temperature {_authored(doc, f'{where}.temperature')}; stress_free_temperature "

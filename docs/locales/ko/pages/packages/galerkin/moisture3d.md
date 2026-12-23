@@ -46,7 +46,10 @@ C_sat ∂w/∂t = ∇·(D C_sat ∇w)
 않습니다.
 
 - **재료.** D와 C_sat은 양의 스칼라 또는 투과 영역 이름별 사상입니다. 투과 영역은 `impermeable_regions`에 없는 메시의
-  모든 이름이며, 사면체가 없는 영역의 이름도 들어갑니다.
+  모든 이름이며, 사면체가 없는 영역의 이름도 들어갑니다. D는 전체 좌표축의 대칭 양의 정부호 (3, 3) 텐서(m²/s)일 수도
+  있고 스칼라와 섞어 쓸 수 있습니다. 적층판이나 섬유가 든 재료는 면 방향으로 수분을 더 잘 보냅니다. 재료 축을 따른
+  값에서 `galerkin.anisotropic_material.principal_tensor(principal_values=(D1, D2, D3), orientation=R)`로 만들며,
+  R의 열이 재료 축입니다.
 - **`impermeable_regions`** 는 수분을 흡수하지 않는 영역(금속, 다이)의 이름입니다. 이 요소는 확산에서 빠지고, 투과
   재료와 공유하는 절점이 습해도 역학에서 팽윤하지 않습니다. D나 C_sat에 0은 받지 않습니다.
 - **경계.** `prescribed_relative_humidity`는 외부 절점에 [0, 1]의 값을 주며 첫 시각부터 유지됩니다. 나머지 면은
@@ -86,7 +89,8 @@ C_sat ∂w/∂t = ∇·(D C_sat ∇w)
 
 기준은 구현 전에 정했습니다. 기준값은 [`refsol.moisture`](../galerkin-refsol/moisture.md)와
 `refsol.laminated_plate`입니다. 층 a는 D 1e-12 m²/s, C_sat 4 kg/m³, 1 mm이고 층 b는 3e-12, 10, 0.5 mm입니다. 오차는
-상대값입니다. 시험은 `tests/galerkin/test_moisture3d.py`와 `test_crosscheck_skfem_moisture3d.py`입니다.
+상대값입니다. 시험은 `tests/galerkin/test_moisture3d.py`, `test_moisture3d_anisotropic.py`(F4–F6),
+`test_crosscheck_skfem_moisture3d.py`입니다.
 
 | | 경우 | 기준 | 측정 |
 |---|---|---|---|
@@ -106,3 +110,6 @@ C_sat ∂w/∂t = ∇·(D C_sat ∇w)
 M9는 양쪽의 메시와 시간 간격이 같아 이산 방정식을 비교할 뿐 이산화 오차를 볼 수 없습니다. 수렴의 근거는 M1과
 M2입니다. M8의 등록은 메시를 정하지 않았고, 표의 사다리는 첫 시도가 한계를 넘은 뒤에 골랐습니다. 16층·160간격에서는 시간 오차가
 공간 오차를 상쇄합니다. 사다리는 그런 상쇄가 없도록 시간 간격을 충분히 줄였습니다. 한계는 바꾸지 않았습니다.
+| F4 | 변 1 mm 정육면체, x, y, z 방향 D (4, 2, 1)e-12 m²/s, 여섯 면 노출: 급수 셋의 곱, 1e4와 5e4 s, 1/8 모형 16³칸, 간격 250 s | L2 ≤ 1 % | 0.17 %, 0.035 % |
+| F5 | 같은 메시와 텐서를 함께 30°와 40° 돌린 것 | F4와 ≤ 1e-11 | 6.8e-15 |
+| F6 | 돌린 텐서를 가진 두 재료, 같은 메시와 간격의 scikit-fem 약형식(수렴의 근거는 아님) | ≤ 1e-9 | 충족 |
