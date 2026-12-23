@@ -276,7 +276,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 볼트로 조인 고체의 `W-JOINT-OPENS`, `W-BOLT-PUSHES`, `I-JOINT-UNCHECKED`,
 `mechanics.response_spectrum3d`와 `mechanics.random_vibration3d`의 `W-MODES-INCOMPLETE`,
 `results.fatigue`의 `W-FATIGUE-UNBOUNDED`, `mechanics.prestressed_modes3d`와 `mechanics.rotating_modes3d`의 `W-PRESTRESS-SUPPORT-RELEASED`와
-`W-PRESTRESS-UNSTABLE`(앞의 것은 `mechanics.shell_buckling3d`도), `mechanics.shell_buckling3d`의 `W-LOAD-ON-SUPPORT`, `mechanics.rotating_modes3d`의 `W-LARGE-STATIC-DEFORMATION`, `simcase validate`의 `W-MESHER-MISSING`, 유동 문서의 `W-LAMINAR-LIMIT`과 `W-PRESCRIBED-FLOW`, 직교이방성 3D 고체의 `I-DEFAULT-AXES`, 수분 문서의 `W-STEP-UNBOUNDED`,
+`W-PRESTRESS-UNSTABLE`(앞의 것은 `mechanics.shell_buckling3d`도), `mechanics.shell_buckling3d`의 `W-LOAD-ON-SUPPORT`, `mechanics.rotating_modes3d`의 `W-LARGE-STATIC-DEFORMATION`, `simcase validate`의 `W-MESHER-MISSING`, 유동 문서의 `W-LAMINAR-LIMIT`, `W-PRESCRIBED-FLOW`, `W-PRESSURE-UNCERTAIN`, 직교이방성 3D 고체의 `I-DEFAULT-AXES`, 수분 문서의 `W-STEP-UNBOUNDED`,
 위상 최적화 문서의 `W-FILTER-RADIUS`와 `W-ITERATION-LIMIT`,
 `em.electrostatic_actuation2d`의 `W-ACTUATION-EARLY-INSTABILITY`·`W-ACTUATION-CORNERS`·`W-ACTUATION-MESH-MODES`·`W-ACTUATION-ABOVE-LIMIT`·`W-ACTUATION-NEAR-LIMIT`, 추적 문서의 `W-TRACE-LIMITED`,
 `em.transient_eddy3d`의 `W-CURRENT-STEP`, `thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의

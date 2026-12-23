@@ -1001,9 +1001,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CELL-MEAN-STRESS of those grids (few cells across a body that bends): 103 until then.
     # W-JOINT-OPENS, W-BOLT-PUSHES and I-JOINT-UNCHECKED of the bolts and joints of mechanics.elasticity3d: 163 until then.
     # W-LOAD-ON-SUPPORT of mechanics.shell_buckling3d (an edge force on a component that its support holds): 166 until then.
-    assert len(codes) == 167
+    # W-PRESSURE-UNCERTAIN of the flow documents (rounding leaves the pressure or a force uncertain): 167 and 88 until then.
+    assert len(codes) == 168
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 53
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 88
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 89
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 26
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1690,7 +1691,7 @@ BUCKLING_OUTPUT_ONLY = {"critical_force": "N", "critical_force_per_length": "N/m
 STOKES_MENUS = {"dynamic_viscosity": ("Pa s",), "pressure_gradient": ("Pa/m",), "wall_velocity": ("mm/s", "m/s"),
                 "angular_velocity": ("deg/s", "rpm", "rad/s"), "characteristic_velocity": ("mm/s", "m/s")}
 STOKES_OUTPUT_ONLY = {"volumetric_flow_rate": "m^3/s", "volumetric_flow_rate_per_depth": "m^2/s",
-                      "wall_shear_stress": "Pa", "moment_per_depth": "N"}
+                      "wall_shear_stress": "Pa", "moment_per_depth": "N", "pressure_error_estimate": "Pa"}
 # The registry addition of galerkin.stokes: the viscous dissipation (output) and the prescribed_ role of velocity.
 GALERKIN_STOKES_OUTPUT_ONLY = {"viscous_dissipation_per_depth": "W/m"}
 # The registry addition of galerkin.acoustics3d: the complex acoustic pressure (input with the role prescribed,
@@ -2731,7 +2732,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("surface_growth_ratio").places == ("document",)
     # The static solution under a vibration (mechanics.prestressed_harmonic3d) is a role word, "static": 1055 names until then.
     assert units.quantity("static_displacement").unit == "m" and units.quantity("static_stress").unit == "Pa"
-    assert len(units._ENTRIES) == 794 and len(names) == 1070
+    # galerkin's flow solves add pressure_error_estimate (a result, with the maximum_ statistic): 794 and 1070 until then.
+    assert units.quantity("maximum_pressure_error_estimate").places == ("result",)
+    assert len(units._ENTRIES) == 795 and len(names) == 1072
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

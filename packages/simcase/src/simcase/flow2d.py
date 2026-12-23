@@ -42,6 +42,7 @@ returned. See docs/packages/simcase/flow2d.md.
 from __future__ import annotations
 
 import time
+import warnings
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -485,6 +486,23 @@ def engine_words(exc) -> str:
     return str(exc).replace("; a Reynolds-number continuation through initial_velocity may help", "")
 
 
+def solve_noting_pressure(doc, path, function, *args):
+    """``function(*args)``, a galerkin flow solve, with its warning that the computed pressure or a force is uncertain
+    as one ``W-PRESSURE-UNCERTAIN`` diagnostic at the physics entry; any other warning is given on."""
+    from physmat.units import Diagnostic
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        solved = function(*args)
+    for w in caught:
+        if issubclass(w.category, RuntimeWarning) and " uncertain" in str(w.message):
+            found = Diagnostic("W-PRESSURE-UNCERTAIN", path, str(w.message).split(": ", 1)[1])
+            if found not in list(doc.diagnostics):                               # the same document run again
+                doc.diagnostics.append(found)
+        else:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    return solved
+
+
 def convergence_refusal(exc, path):
     """galerkin's ``NavierStokesConvergenceError``: E-DOMAIN at the physics entry, with its steps."""
     from .diagnostics import DocumentError
@@ -534,7 +552,7 @@ def _finish(doc, region_mesh, region_materials, mesh_seconds, verbose):
     start = time.perf_counter()
     from galerkin.navier_stokes import NavierStokesConvergenceError
     try:
-        solved = solve(doc, mesh, kwargs)
+        solved = solve_noting_pressure(doc, path, solve, doc, mesh, kwargs)
     except NavierStokesConvergenceError as exc:
         convergence_refusal(exc, path)
     except ValueError as exc:
@@ -707,7 +725,8 @@ class FlowRunResult:
                 "triangles": np.asarray(self.mesh.triangles, dtype=np.int64),
                 "triangle_regions": np.asarray(self.mesh.regions, dtype=np.int64),
                 "edges": np.asarray(self.edges, dtype=np.int64),
-                "velocity": self.velocity, "pressure": self.pressure}
+                "velocity": self.velocity, "pressure": self.pressure,
+                "pressure_error_estimate": np.asarray(self.solved.pressure_error_estimate)}
 
     def field_specs(self) -> dict:
         comps = ["r", "z"] if self.axisymmetric else ["x", "y"]
@@ -719,7 +738,8 @@ class FlowRunResult:
                 "edges": {"quantity": None, "location": "edge_connectivity", "shape": [e, 2]},
                 "velocity": {"quantity": "velocity", "location": "p2_nodes_then_edge_midpoints", "shape": [n + e, 2],
                              "components": comps},
-                "pressure": {"quantity": "pressure", "location": "nodes", "shape": [n]}}
+                "pressure": {"quantity": "pressure", "location": "nodes", "shape": [n]},
+                "pressure_error_estimate": {"quantity": "pressure_error_estimate", "location": "nodes", "shape": [n]}}
 
     def summary(self) -> dict:
         from .thermal_regions import depth_03
@@ -748,7 +768,9 @@ class FlowRunResult:
                "split_corner_triangles": self.split_corner_triangles,
                "other_boundaries": "stress-free (traction 0)",
                "minimum_pressure": vo(float(self.pressure.min()), "pressure"),
-               "maximum_pressure": vo(float(self.pressure.max()), "pressure")}
+               "maximum_pressure": vo(float(self.pressure.max()), "pressure"),
+               "maximum_pressure_error_estimate": vo(float(np.max(np.abs(self.solved.pressure_error_estimate))),
+                                                     "pressure_error_estimate")}
         walls = {tag: {"minimum": vo(float(np.min(v)), "wall_shear_stress"),
                        "maximum": vo(float(np.max(v)), "wall_shear_stress")}
                  for tag, v in s.wall_shear_stress.items() if tag in p["prescribed_velocity"] and len(v)}

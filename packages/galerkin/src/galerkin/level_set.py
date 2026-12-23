@@ -34,7 +34,7 @@ from scipy.sparse.linalg import splu
 
 from . import _flow_residual
 from . import _navier_stokes_common as _ns_common
-from . import _saddle_point
+from . import _pressure_error, _saddle_point
 from . import _p2_geometry as _p2
 from . import _stokes_common as _stokes
 from .core.backend import is_live
@@ -88,8 +88,9 @@ class TwoPhaseFlowResult(ResultSurface):
     time (S+1,) s; velocity (S+1, N+E, 2) m/s at the P2 dofs; pressure (S, N) Pa at the nodes, where pressure[k]
     belongs to time[k+1]; level_set (S+1, N+E) m; edges (E, 2); for the inside phase (phi < 0): area (S+1,) m^2,
     centroid (S+1, 2) m, mean_velocity (S+1, 2) m/s (``int_inside u / area``) and circularity (S+1,) (the
-    perimeter of the circle of equal area over the length of the zero contour); newton_residuals (S,).
-    Arrays are read-only.
+    perimeter of the circle of equal area over the length of the zero contour); newton_residuals (S,);
+    pressure_error_estimate (S, N) Pa, the estimated error of the pressure, computed minus exact: within a factor of
+    about 10, not a bound. Arrays are read-only.
     """
 
     time: np.ndarray
@@ -102,12 +103,14 @@ class TwoPhaseFlowResult(ResultSurface):
     mean_velocity: np.ndarray
     circularity: np.ndarray
     newton_residuals: tuple
+    pressure_error_estimate: np.ndarray = None
 
     coordinate_system = "cartesian"
     BASIS = "planar"
     PER_DEPTH_KIND = "areas"
     UNITS = MappingProxyType({"time": "s", "velocity": "m/s", "pressure": "Pa", "level_set": "m", "area": "m^2",
-                              "centroid": "m", "mean_velocity": "m/s", "circularity": "1"})
+                              "centroid": "m", "mean_velocity": "m/s", "circularity": "1",
+                              "pressure_error_estimate": "Pa"})
 
 
 class TwoPhaseFlowConvergenceError(RuntimeError):
@@ -600,11 +603,20 @@ class _TwoPhase(_ns_common.NavierStokes):
         rows = np.arange(n1)[1:] if self.closed else np.arange(n1)
         bp = self.B[rows]
         pressure = np.zeros(n1)
+        self.factors.clear()
         u[free], pressure[rows], _ = _saddle_point.solve(matrix[free][:, free], bp[:, free], None,
-                                                         (rhs - matrix @ u)[free], -(bp @ u), self.aspect, held=u)
+                                                         (rhs - matrix @ u)[free], -(bp @ u), self.aspect, held=u,
+                                                         keep=self.factors)
         if self.closed:
             pressure -= (self.mean @ pressure)/self.mean.sum()
         return u, pressure, 0.0, free
+
+    def step_pressure_error(self):
+        """The estimated error of the pressure whose residual was evaluated last, by the last solve's factors."""
+        error = np.zeros(self.n1)
+        error[1 if self.closed else 0:] = self.factors[-1].error(self.defect)[1]
+        self.factors.clear()
+        return error - (self.mean @ error)/self.mean.sum() if self.closed else error
 
     def residual(self, u, pressure, multiplier, free, coefficient, load, history):
         """The normalized residual of one time step: momentum at the free velocity dofs, continuity and (closed)
@@ -618,6 +630,7 @@ class _TwoPhase(_ns_common.NavierStokes):
         if self.closed:
             parts.append(np.array([self.mean @ pressure]))
             scales.append(np.array([self.mean @ np.abs(pressure)]))
+        self.defect = (parts[0], parts[1][1:] if self.closed else parts[1], 0.0)
         return _flow_residual.normalized(parts, scales)
 
 
@@ -690,6 +703,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     target = space.measures(phi)[0]
     velocities = [np.concatenate([u0[:, 0], u0[:, 1]])]
     levels, pressures, finals = [phi], [], []
+    errors, uncertain = [], None
 
     def measure(phi_, u_):
         area, centroid, mean_u, length = space.measures(phi_, np.stack([u_[:n2], u_[n2:]], axis=1))
@@ -764,9 +778,18 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
                 f"residual {residuals[-1]:.3e}); a smaller time step may help", step, residuals)
         velocities.append(u)
         pressures.append(pressure)
+        errors.append(flow.step_pressure_error())
+        local = np.stack([u[:n2][flow.space.cells], u[n2:][flow.space.cells]], axis=-1)
+        scales = _pressure_error.element_scales(local, np.einsum("tqid,tic->tqcd", flow.gradients, local), mu_q)
+        found = _pressure_error.findings(pressure, errors[-1], flow.t, mesh.nodes, flow.weights.sum(axis=1), *scales,
+                                         (heavy.mean(axis=1) > 0.5).astype(int), ["inside", "outside"])
+        if found and (uncertain is None or max(f[1] for f in found) > max(f[1] for f in uncertain[1])):
+            uncertain = (step, found)
         levels.append(phi)
         finals.append(residuals[-1])
         stats.append(measure(phi, u))
+    if uncertain is not None:
+        _pressure_error.warn("solve_two_phase_flow", uncertain[1], where=f" (worst at time[{uncertain[0]}])", stacklevel=2)
     vel = np.array(velocities)
     area = np.array([s[0] for s in stats])
     centroid = np.array([s[1] for s in stats])
@@ -775,4 +798,5 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     frozen = readonly_copy
     return TwoPhaseFlowResult(frozen(t), frozen(np.stack([vel[:, :n2], vel[:, n2:]], axis=-1)),
                               frozen(np.array(pressures)), frozen(np.array(levels)), frozen(space.space.edges),
-                              frozen(area), frozen(centroid), frozen(mean_u), frozen(circ), tuple(finals))
+                              frozen(area), frozen(centroid), frozen(mean_u), frozen(circ), tuple(finals),
+                              frozen(np.array(errors)))

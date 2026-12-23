@@ -37,7 +37,7 @@ result.velocity, result.pressure, result.volumetric_flow_rate["x1"]
   적분합니다.
 - **결과.** `Stokes3DResult`에는 꼭짓점과 변 중점의 속도, 꼭짓점의 압력이 있습니다. 면 태그별 바깥 방향
   `volumetric_flow_rate`, 면 중심의 `wall_shear_stress`(`-sigma n`의 접선 성분), W 단위의
-  `viscous_dissipation`도 줍니다.
+  `viscous_dissipation`, 압력의 추정 오차 `pressure_error_estimate`(Pa, 반복 풀이에서는 `None`. [압력의 오차](stokes.md#압력의-오차))도 줍니다.
 - **풀이.** `solver="direct"`(기본값)는 안장점 계를 희소 LU(COLAMD 순서, 정밀화 2회)로 풉니다.
   `solver="minres"`는 LU가 메모리에 들지 않는 계를 위한 블록 전처리 MINRES입니다.
   - 전처리는 `diag(P_v, P_p)`입니다. `P_v`는 점도 가중 스칼라 P2 강성의 `L D L^T`로, 속도 성분마다 하나씩 두며

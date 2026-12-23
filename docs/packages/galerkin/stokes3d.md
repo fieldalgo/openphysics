@@ -39,7 +39,8 @@ result.velocity, result.pressure, result.volumetric_flow_rate["x1"]
   Gauss–Legendre rules (5 × 5 × 5 in volume, 6 × 6 on faces).
 - **Result.** `Stokes3DResult` holds the velocity at the vertices and edge midpoints and the pressure at the
   vertices. It also gives the outward `volumetric_flow_rate` per face tag, the `wall_shear_stress` (the
-  tangential part of `-sigma n` at each face centroid) and the `viscous_dissipation` in W.
+  tangential part of `-sigma n` at each face centroid), the `viscous_dissipation` in W and `pressure_error_estimate` (Pa, `None` from
+  the iterative solvers; [error of the pressure](stokes.md#error-of-the-pressure)).
 - **Solver.** `solver="direct"` (the default) is a sparse LU of the saddle-point system (COLAMD ordering, two
   refinement steps). `solver="minres"` is block-preconditioned MINRES for systems whose LU does not fit in memory:
   - The preconditioner is `diag(P_v, P_p)`. `P_v` is an `L D L^T` of the viscosity-weighted scalar P2 stiffness,
