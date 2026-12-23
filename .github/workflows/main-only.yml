@@ -1686,7 +1686,7 @@ jobs:
     # defined only when its switch is set, so the default run (the source and installed parts) does not
     # define them: the spatial orders of 2D transient Navier-Stokes
     # (tests/galerkin/test_transient_navier_stokes_solver.py, OPENPHYSICS_NAVIER_STOKES_ORDER_GATES=1;
-    # n = 8 ... 64 with 8 ... 181 steps, about 58 min on one core locally, 2026-12-15, n = 64 almost all
+    # n = 8 ... 64 with 8 ... 181 steps, about 7 min on one core locally, 2026-12-23, n = 64 almost all
     # of it), and the all-levels row of the registered B2' retry of transient 3D heat with k(T) and
     # radiation (tests/galerkin/test_thermal_radiation3d_transient_conductivity_model.py,
     # OPENPHYSICS_RADIATION3D_KT_GATES=1; the finest level, 6,561 nodes and 1280 steps, about 460 s on
@@ -1697,9 +1697,8 @@ jobs:
     # from the checkout: the
     # root conftest.py puts each package's src/ first on sys.path, and none of them needs meshloom.
     # Adding a test: its switch in the step's env and its node id in NODES; the JUnit check then
-    # requires exactly the listed tests to have run. The 180-minute limit is the one-core time of the
-    # tests listed (about 77 min with setup) times 2.3, the slowdown validate.yml records for some solves
-    # on an EPYC 7763 runner (linux-py312-tests); raise it with each test added.
+    # requires exactly the listed tests to have run. The 180-minute limit is from
+    # before 2026-12-23, when the tests ran in a row and took about 77 min on one core with setup.
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
