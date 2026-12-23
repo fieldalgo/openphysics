@@ -1045,6 +1045,8 @@ Post hoc, after the first review:
   self-contact, no edge-to-edge contact (two crossing edges with no node inside a face pass each other without
   force), no mortar formulation, no triangulated or rotating rigid surfaces, no free rigid impactor and no
   adhesion. Between unlike meshes the interface traction is not exact (up to 6.4 % in the patch test, above).
+  Only the declared tags are searched: a body that slides in sideways past the rim of the other tag is never
+  found (a review: no force, a final overlap of 8 × 6 mm). Tag every face that can touch.
   The contact pressure is nodal force over nodal area, not a continuous field. Steady frictional sliding is
   dynamically unstable in this model (above). The mean friction force is right to 1 to 3 %,
   but the local contact pressure history in long sliding is not.
