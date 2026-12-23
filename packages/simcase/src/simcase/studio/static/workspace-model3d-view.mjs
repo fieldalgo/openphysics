@@ -10,6 +10,7 @@
 // Heat transfer (3D) edits the document's thermal.steady3d block; Run solves it with the run routes
 // (/api/model3d/run, /api/model3d/runs/…), and each finished run is kept as its record (up to 10, saved
 // with the model); Results show a run's surface temperature, a cut plane, a probe and its values.
+import {warningsHtml} from './workspace-warnings.mjs';
 import {isCadDocument,cadSessionFile} from './workspace-cad-document.mjs';
 import {OPEN_LABEL,checkCadAt} from './workspace-cad-history.mjs';
 import {createCadPanel} from './workspace-cad-panel.mjs';
@@ -448,17 +449,17 @@ export function createModel3dView(ctx){
    `<p class="muted">Up to ${MAX_RUNS} runs are kept with the model and saved with it.</p>`;
   m=/^run:(\d+)$/.exec(selection);
   if(m){const i=+m[1]-1,r=heat.records[i];if(!r)return '';
-   if(isTransientRecord(r))return transientRunPage(i,r);
-   if(r.result===JOULE_RECORD)return jouleRunPage(i,r);
-   if(r.result===STRESS_RECORD)return stressRunPage(i,r);     // S1
-   if(r.result===ELASTIC_RECORD)return structureRunPage(i,r);     // E1
-   if(r.result===MODES_RECORD)return modesRunPage(i,r);     // M1
-   if(isNonlinearRecord(r))return nonlinearRunPage(i,r);     // N1
-   if(isWaveRecord(r))return waveRunPage(i,r);     // W1
+   const noted=warningsHtml(r.warnings);   if(isTransientRecord(r))return noted+transientRunPage(i,r);
+   if(r.result===JOULE_RECORD)return noted+jouleRunPage(i,r);
+   if(r.result===STRESS_RECORD)return noted+stressRunPage(i,r);     // S1
+   if(r.result===ELASTIC_RECORD)return noted+structureRunPage(i,r);     // E1
+   if(r.result===MODES_RECORD)return noted+modesRunPage(i,r);     // M1
+   if(isNonlinearRecord(r))return noted+nonlinearRunPage(i,r);     // N1
+   if(isWaveRecord(r))return noted+waveRunPage(i,r);     // W1
    if(isExplicitRecord(r))return explicitRunPage(i,r);     // X1
    const unit=runLengthUnit(r),live=heat.live[i],u=shownUnit(unit);
    const same=keptRunFor(doc,heat.records)===i;
-   return `<h3>Run ${i+1} · Temperature</h3>`+
+   return noted+`<h3>Run ${i+1} · Temperature</h3>`+
     `<table class="m3-values" id="m3-values"><tbody>${valuesRows(withExtremes(r.values,live&&heat.liveValues?.get(live)),unit,{document:r.document,expected:expectedHeatRate(r.document),sources:heatSourceRegions(r.document)}).map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`+
     `<p class="muted" id="m3-sign">${esc(HEAT_RATE_SIGN)}</p>`+
     `<p class="muted">Mesh: ${esc(Number(r.mesh.nodes).toLocaleString('en-US'))} nodes, ${esc(Number(r.mesh.tetrahedra).toLocaleString('en-US'))} tetrahedra (${esc(r.mesh.route)}).${same?' These are the current inputs.':' The inputs have changed since this run.'}</p>`+(otherMeshText(heat.records,i)?`<p class="m3-notice" id="m3-run-other-mesh" role="note">${esc(otherMeshText(heat.records,i))}</p>`:'')+
