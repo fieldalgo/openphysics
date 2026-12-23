@@ -410,8 +410,6 @@ interface involves only the cells next to it, which is why leaving it out is not
 alternates from step to step, and its amplitude rises over the first steps: the face acceleration goes 0.13, 0.25,
 −0.38, 0.82, −0.96, 1.39, … m/s² at p = 1. Over a longer run this is a slowly decaying beat, not a growing mode:
 Newmark's rule has spectral radius 1.
-- Generalized-α takes the internal forces between two configurations, so a step that rotates the solid by a large
-  angle shows a spurious stretch: at 0.08 rad per step, 1.98e-3 against 1.21e-3 with Newmark's rule.
 - The transient coupling's energy defect is about 2e-3 of the start energy on E and does not fall with Δt (see
   [Transient coupling](#transient-coupling)).
 - Light, thin structures in a dense fluid (a large added-mass ratio) are the hard case. At a ratio of about 100,
