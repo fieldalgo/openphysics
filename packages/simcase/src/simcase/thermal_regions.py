@@ -515,6 +515,13 @@ def region_mesh_settings_03(doc, label='a region document'):
                 'E-DOMAIN')
 
 
+def _sizes_a_mesh(rc, chosen):
+    """Whether an element size on these cells acts on the mesh: one of them has material, or an edge with a cell that has."""
+    void = {i for i, cell in enumerate(rc.cells) if cell.void}
+    return any(i not in void for i in chosen) or any(
+        a in chosen and b is not None and b not in void for k in rc.curves for a, b in ((k.left, k.right), (k.right, k.left)))
+
+
 def mesh_controls_03(doc, h):
     """Each ``mesh.controls`` entry selects something the component has (an empty selection is refused
     unless it is a named selection marked ``optional``); an element_size goes on a region (the reader has
@@ -533,6 +540,9 @@ def mesh_controls_03(doc, h):
             # as an empty named selection is refused: a control on nothing would grade nothing
             _refuse(f'{where}.select: select {written(select)} selects nothing in component {h.component.name!r}',
                     f'{where}.select', 'E-SELECTION-UNKNOWN')
+        if 'element_size' in entry and kind == 'region' and chosen and not _sizes_a_mesh(h.complex(), chosen):
+            _refuse(f'{where}: select {written(select)} is void and no meshed region touches it, so an element_size on it '
+                    'sizes nothing', f'{where}.select')
         if 'element_size' in entry and kind != 'region':
             _refuse(f"{where}: select {entry['select']!r} is a boundary selection; an element_size on a boundary is "
                     "not implemented yet (give it to a region)", f'{where}.select')

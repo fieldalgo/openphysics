@@ -7,14 +7,14 @@ Registered before the implementation (registration and amendment 1), never loose
 - K1: both types against hand-written engine calls on the test's own copy of the mesh (its own relabelling and its
   own corner split, the values typed in SI): every array and history identical bytes, else within 1e-12 of its
   largest magnitude. The transient case sets spectral_radius, consistent_start and save_every.
-- K2 (slow): FSI1 on a document mesh of B1 size (1,923 triangles after the corner split) against Turek, Hron, Razzaq, Wobker and Schäfer
+- K2 (slow): FSI1 on a document mesh of B1 size (2,096 triangles after the corner split) against Turek, Hron, Razzaq, Wobker and Schäfer
   (2010), Table 2: u_y(A) within 3 %, u_x(A) within 5 %, drag within 1.0 %, lift within 5 %. Not reachable from a
   document as a whole: FSI1's inflow is parabolic and a document's prescribed velocity is a constant, so the test
   builds the document's mesh and outputs with the kind and calls the engine on the parabola. Registered, not met
-  (measured 2026-12-23): u_y -4.21 % (u_x +0.92 %, drag -0.64 %, lift +3.11 % met; -8.56, +1.38, -0.62 and -0.40 % until
-  the cylinder's refined arc followed its circle); the measurements are asserted
-  against the bounds that hold and printed for u_y. On the registration's (now 5,105-triangle) mesh (post hoc, not a gate)
-  all four are inside: u_x +0.58 %, u_y +0.22 %, drag -0.60 %, lift +1.12 %.
+  (measured 2026-12-23): u_y +5.88 % (u_x -0.62 %, drag -0.08 %, lift -1.35 % met; -8.56, +1.38, -0.62 and -0.40 % while
+  the size on the void cylinder was ignored); the measurements are asserted
+  against the bounds that hold and printed for u_y. On the registration's (now 5,333-triangle) mesh (post hoc, not a gate)
+  all four are inside: u_x -0.16 %, u_y +1.33 %, drag -0.01 %, lift +0.35 %.
 - K3: the engine's plate-in-a-cavity case E (geometry and materials) as a document, started at rest with a uniform
   inflow through the top ramped linearly over the whole run, to 0.1 s: the energy defect max |delta| / E_ref
   <= 2e-2, E_ref the largest total energy reached, with the inflow's power -F . u and kinetic energy flux added to
@@ -614,12 +614,12 @@ def meshed_of(data):
 def test_k8_a_name_on_both_sides_is_split_by_side():
     _doc, meshed = meshed_of(turek_hron())
     mesh = meshed.mesh
-    assert len(mesh.triangles) - 2 * meshed.split == 5105 and meshed.interface_edges == 130
-    assert meshed.edges_used["prescribed_velocity"]["outer"] == 21
+    assert len(mesh.triangles) - 2 * meshed.split == 5327 and meshed.interface_edges == 130
+    assert meshed.edges_used["prescribed_velocity"]["outer"] == 59
     assert meshed.edges_used["prescribed_displacement"] == {"outer": 5}
     fluid, _f = engine.region_submesh(mesh, "fluid")
     solid, _s = engine.region_submesh(mesh, "solid")
-    assert len(fluid.boundary_edges["outer"]) == 21 and len(solid.boundary_edges["outer"]) == 5
+    assert len(fluid.boundary_edges["outer"]) == 59 and len(solid.boundary_edges["outer"]) == 5
 
 
 def test_k8_a_name_on_one_side_only():
@@ -666,14 +666,14 @@ BOUNDS = {"ux": 0.05, "uy": 0.03, "drag": 0.010, "lift": 0.05}
 @pytest.mark.slow
 def test_k2_fsi1_on_a_document_mesh_of_b1_size():
     r = fsi1(turek_hron(0.07, 0.01, 0.015))
-    assert len(r.meshed.mesh.triangles) == 1923                       # the engine's mesh, after the split
+    assert len(r.meshed.mesh.triangles) == 2096                       # the engine's mesh, after the split
     a, f = r.probes["A"], r.forces["body"]
     err = {"ux": a[0] / FSI1["ux"] - 1, "uy": a[1] / FSI1["uy"] - 1, "drag": f[0] / FSI1["drag"] - 1,
            "lift": f[1] / FSI1["lift"] - 1}
     print("K2 relative errors", err, "coupling iterations", len(r.solved.coupling_history))
     for key in ("ux", "drag", "lift"):
         assert abs(err[key]) <= BOUNDS[key], (key, err[key])
-    # u_y: registered, not met (-4.21 % measured 2026-12-23; bound 3 %); printed above, not asserted
+    # u_y: registered, not met (+5.88 % measured 2026-12-23; bound 3 %); printed above, not asserted
 
 
 # ----------------------------------------------------------------------------- G
