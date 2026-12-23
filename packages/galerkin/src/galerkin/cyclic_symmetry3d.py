@@ -14,7 +14,7 @@ from types import MappingProxyType
 import numpy as np
 from scipy import sparse
 
-from . import _cyclic3d, _elasticity3d, _pencil3d, _thermal3d
+from . import _cyclic3d, _elasticity3d, _pencil3d, _structural_eigen, _thermal3d
 from ._heat_balance import balance_decision
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk, applied_load
@@ -35,14 +35,9 @@ NO_LOAD = 1e-13
 IMBALANCE = 1e-9
 #: shift for a free wheel, relative to the Rayleigh quotient of a uniform dilatation
 SHIFT = 1e-4
-#: largest accepted bound on the relative change of an elastic frequency by rounding
-FREQUENCY_ROUNDING = 1e-2
-#: largest accepted eigenpair residual, relative to the forces |K| |v| from which it cancels
-RESIDUAL = 1e-10
 
 
-_INSEPARABLE = ("a mechanism, such as two parts that share only a line of nodes, or a wheel so slender that its lowest frequency "
-                "cannot be separated from zero")
+_INSEPARABLE = _structural_eigen.CAUSES.replace("a body so", "a wheel so")
 
 
 @dataclass(frozen=True, eq=False)
@@ -395,7 +390,8 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
 
     Geometry, materials and supports are those of ``solve_cyclic_elasticity_3d``; supports are zero and may be left out. Rigid
     motions of a free or partly held wheel count as modes and come first, with frequency exactly 0; more of them than a
-    connected wheel has, from parts that share no node, are refused. ``harmonic_indices``
+    connected wheel has, from parts that share no node, are refused. Very slender wheels give a
+    ``FrequencyRoundingWarning`` above a rounding bound of 1 % and are refused above 10 %. ``harmonic_indices``
     selects indices from 0 to N/2 (default: all). Every index other than 0 and N/2 stands for two wheel modes of equal
     frequency. The number of modes below the highest returned one is checked, so that no copy of a repeated one is missing.
     """
@@ -444,25 +440,23 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
             rigid = rigid.real
         try:
             eigenvalues, vectors, zeros = _cyclic3d.lowest_modes(k, m, rigid, count, shift)
-        except _pencil3d.Singular as exc:
-            raise ValueError(f"harmonic index {n} is singular beyond its rigid motions ({exc}): {_INSEPARABLE}") from None
+        except (_pencil3d.Singular, _pencil3d.Unresolved) as exc:
+            raise ValueError(f"harmonic index {n} cannot be told from singular beyond its rigid motions ({exc}): {_INSEPARABLE}") from None
         rigid_count[row] = zeros
-        # A slender wheel's restoring forces are small differences of the large forces |K| |v|: rounding in those moves
-        # an eigenvalue by up to eps |v|^H |K| |v|, whatever the solver does.
-        unbalanced = np.abs(k @ vectors - (m @ vectors) * eigenvalues)
-        size, forces = np.abs(vectors), abs(k) @ np.abs(vectors)
-        residual[row] = np.linalg.norm(unbalanced, axis=0) / np.linalg.norm(forces, axis=0)
-        if not np.all(residual[row] <= RESIDUAL):
-            raise ValueError(f"eigenpair residual exceeds {RESIDUAL:g} in harmonic index {n}; check supports and mesh conditioning")
-        elastic = eigenvalues[zeros:]
-        moved = np.sum(size * (np.finfo(float).eps * forces + unbalanced), axis=0)[zeros:]
-        if np.any(elastic <= 0) or np.any(moved > 2 * FREQUENCY_ROUNDING * elastic):
-            worst = int(np.argmax(moved - 2 * FREQUENCY_ROUNDING * elastic))
-            raise ValueError(f"harmonic index {n} has an elastic eigenvalue of {elastic[worst] * SHIFT / shift:.1e} of that of a uniform "
-                             f"dilatation, where rounding alone gives up to {moved[worst] * SHIFT / shift:.1e}: {_INSEPARABLE}")
-        rounding[row, zeros:] = moved / (2 * elastic)
+        residual[row], bound = _structural_eigen.rounding((k,), m, eigenvalues, vectors)
+        if not np.all(residual[row] <= _structural_eigen.RESIDUAL):
+            raise ValueError(f"eigenpair residual exceeds {_structural_eigen.RESIDUAL:g} in harmonic index {n}; check supports and mesh "
+                             "conditioning")
+        rounding[row, zeros:] = bound[zeros:]
+        if not np.all(bound[zeros:] <= _structural_eigen.ROUNDING_LIMIT):
+            worst = zeros + int(np.argmax(bound[zeros:]))
+            size = np.abs(vectors[:, worst])
+            moved = np.finfo(float).eps * float(size @ (abs(k) @ size))
+            raise ValueError(f"harmonic index {n} has an elastic eigenvalue of {eigenvalues[worst] * SHIFT / shift:.1e} of that of a "
+                             f"uniform dilatation, where rounding alone gives up to {moved * SHIFT / shift:.1e}: {_INSEPARABLE}")
         frequency[row] = np.sqrt(eigenvalues) / (2 * np.pi)
         shapes[row] = (basis @ vectors).T.reshape(count, mesh.num_nodes, 3)
+    _structural_eigen.warn_rounding(rounding)
     return CyclicModes3DResult(np.array(indices), np.array([1 if sector.is_real(n) else 2 for n in indices]), frequency, shapes,
                                rigid_count, residual, rounding, _sector=sector)
 
