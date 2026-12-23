@@ -680,3 +680,32 @@ def test_review_1_a_clamped_side_without_a_wall_velocity_is_stated():
     notes = notes_of(data)
     assert set(notes) == {"physics.fsi.traction.right", "physics.fsi.traction.bottom"}
     assert "fluid edges" in notes["physics.fsi.traction.bottom"]
+
+
+def wall_from_the_inlet(kind="fsi.steady2d", clamp=("bottom", "left"), order=("left", "bottom", "top")):
+    data = flap() if kind == "fsi.steady2d" else transient()
+    data["geometry"]["components"]["channel"]["features"] = [
+        {"name": "flap", "type": "rect", "x": 0, "y": 0, "w": 0.6, "h": 0.04, "material": "rubber"}]
+    values = {"left": ["0.1 m/s", "0 m/s"], "bottom": ["0 m/s", "0 m/s"], "top": ["0 m/s", "0 m/s"]}
+    p = data["physics"]["fsi"]
+    p["prescribed_velocity"] = {k: values[k] for k in order}
+    p["prescribed_displacement"] = {k: ["0 m", "0 m"] for k in clamp}
+    p["displacement_probes"] = {"tip": ["0.6 m", "0.04 m"]}
+    return data
+
+
+@pytest.mark.parametrize("order", [("left", "bottom", "top"), ("bottom", "top", "left")])
+def test_review_2_a_wall_from_the_inlet_side_runs(order):
+    """The interface's no-slip value wins where the inlet meets a clamped solid: the run is not refused, in either
+    order, and the overridden points are counted."""
+    r = solved(wall_from_the_inlet(order=order))
+    assert r.corner_points_taken_from["left"]["interface"] >= 1
+    assert np.all(np.isfinite(r.probes["tip"]))
+
+
+def test_review_2_a_transient_inlet_against_a_movable_solid_is_refused(monkeypatch):
+    monkeypatch.setattr(engine, "solve_transient_fsi_2d", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
+    data = wall_from_the_inlet("fsi.transient2d", clamp=("bottom",))
+    with pytest.raises(DocumentError) as info:
+        solved(data)
+    assert (info.value.code, info.value.path) == ("E-CONTRACT", "physics.fsi.prescribed_velocity.left")
