@@ -1617,7 +1617,12 @@ Refusals, in the reader, with S the path `/studies/<i>`:
 - **Exposed faces.** For the elastic solve, a face of a listed body counts as exposed wherever no other listed body
   lies behind it: its exposed part (version 13 section 7) gains the parts it shares with unlisted bodies. Supports,
   symmetry, pressure and force may be placed there. A face shared by two listed bodies is a contact as before,
-  bonded or separated as the document's `interfaces` say.
+  bonded or separated as the document's `interfaces` say. This needs the worker: today a contact is one PLC tag
+  per pair of bodies, its triangles and its one area for the whole pair (version 6 section 8), so the server cannot
+  tell which covered triangles belong to which face. The worker's PLC therefore gives each contact triangle its
+  pair of faces and each pair of faces its area (protocol words to be fixed with the worker). Every check that
+  reads a face's exposed area (the interface refusal, the anchor groups, the symmetry check and the area a total
+  force is spread over) then reads, for the study, the area exposed or covered only by unlisted bodies.
 - **Contacts with left-out bodies.** A contact between a listed and an unlisted body is a free surface for the
   elastic solve: the unlisted body neither holds nor pushes. A contact between two unlisted bodies plays no part.
 - **Rigid motion.** The listed bodies must be held as today: `CAD_STRUCTURE_ANCHOR` names a group of listed bodies,
@@ -1647,6 +1652,10 @@ conductivity.
   order, its first face on an unlisted body, and that face's body. A study left without any support keeps
   `CAD_STRUCTURE_ANCHOR` (section 18.2). A face of a listed body that other listed bodies cover wholly stays refused with
   `CAD_CONDITION_INTERFACE`, as today.
+- A study whose structure takes part in a two-way coupling (a `thermo_structural` study with
+  `coupling.thermoelastic`, version 14 section 5, or a structure inside a coupled Joule loop) is refused with
+  `CAD_STUDY_BODIES`, `params` `{"reason": "coupled"}`, before meshing: the heat would read a mechanical term that is
+  missing outside the listed bodies. A later version may allow it with that term zero there.
 - Thermal conditions belong to the heat solve and are checked on the whole model, as today. Section 11's
   `no_triangle` check takes the structural conditions of the listed bodies.
 
@@ -1660,10 +1669,12 @@ conductivity.
   bodies were solved. `mesh` keeps the whole mesh's figures and gains `solved_tetrahedra`, the listed bodies'
   tetrahedra, right after `tetrahedra`, only with the key. A thermo-structural record's temperature is on the same
   listed nodes. `accepted_bodies` (section 4.9) still names every accepted body of the run's model.
-- **Estimate.** Before meshing, `CAD_MESH_LIMIT` `elements` counts the whole model, since the mesh is the whole
-  model's. The elastic solve's unknowns and memory (version 12 section 8, section 15.6) count the listed bodies'
-  share of the expected tetrahedra, each body's part of version 12's count. After meshing, `CAD_RESULT_LIMIT` counts
-  the listed bodies' tetrahedra and nodes for the elastic part, and the whole mesh for the heat.
+- **Estimate.** The estimate and `CAD_RESULT_LIMIT` count as for a run on several meshes (version 15 sections 8
+  to 10): the heat on the whole mesh, the structure on the listed part of it. Before meshing, `CAD_MESH_LIMIT`
+  `elements` counts the whole model, since the mesh is the whole model's, and the elastic solve's unknowns and
+  memory (version 12 section 8, section 15.6) count the listed bodies' share of the expected tetrahedra, each body's
+  part of version 12's count, computed in full for each body. After meshing, the structure counts the listed
+  bodies' tetrahedra and the nodes they use.
 
 ### 18.6 Registered cases (proposed)
 
@@ -1677,7 +1688,7 @@ conductivity.
 - **SB4**: `bodies` naming every body gives the record of the same study without the key, apart from the embedded
   document.
 - **SB5**: the refusals in order: the reader's (kind, empty list, unknown body, repeated body, order), a structural
-  condition with faces on the part and on the air, a listed body without `young_modulus`; and an unlisted body without elastic values is
+  condition with faces on the part and on the air, the key on a coupled study, a listed body without `young_modulus`; and an unlisted body without elastic values is
   accepted.
 - **SB6**: two parts and two structural studies in one document, each study listing one part and the document
   holding each part's own support and load. Each study gives the result of its part solved alone on the same mesh,
@@ -1689,7 +1700,8 @@ conductivity.
 | Part | Changes |
 |---|---|
 | Readers (JavaScript, the worker's Rust reader, Python) | the key, its place and its refusals (section 18.1) |
-| Server | the elastic solve on the listed tetrahedra, the exposed faces, the refusals of section 18.4, the reuse key, the record and the estimate |
+| Worker | each contact triangle's pair of faces and each pair of faces' area in the PLC (section 18.2) |
+| Server | the elastic solve on the listed tetrahedra (its own numbering of their nodes, at order 1 and 2, curved included), the exposed faces, the refusals of section 18.4, the reuse key, the record and the estimate |
 | Studio | the study panel's list of bodies, the conditions a study leaves out (before the run and with the result), the record reader, the estimate |
 | Acceptance | the cases of section 18.6 |
 
