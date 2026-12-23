@@ -1,0 +1,46 @@
+/* Copyright 2026 Yongha Kim (FieldAlgo) · SPDX-License-Identifier: Apache-2.0 */
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI","Noto Sans KR",sans-serif;color:#1f2933;background:#f6f7f9}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:10px 16px;background:#1f2a37;color:#fff}
+header strong span{font-weight:400;opacity:.8}
+header label{margin-left:auto}
+.note{color:#52606d;margin:6px 16px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px}
+#refusal{margin:8px 16px;padding:8px 12px;border:1px solid #b42318;background:#fef3f2;color:#7a271a;overflow-wrap:anywhere}
+main{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:16px;padding:0 16px 24px}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+section.inputs,section.results{background:#fff;border:1px solid #d9dee5;border-radius:6px;padding:10px 12px;min-width:0}
+h2{font-size:15px;margin:10px 0 6px}
+label.wide{display:block;margin:6px 0}
+label.wide input,textarea{width:100%;font:13px ui-monospace,monospace}
+.leaves{display:grid;gap:6px}
+.leaf{border:1px solid #e4e7eb;border-radius:4px;padding:6px;overflow-wrap:anywhere}
+.leaf.refused{color:#9aa5b1}
+.leaf .bounds{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:4px;margin-top:4px}
+.leaf .bounds input{width:100%}
+.settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}
+.settings input{width:7em}
+.run-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.plot{width:100%}
+.fit-plot{width:100%;height:auto;max-height:520px}
+.fit-frame{fill:none;stroke:#cbd2d9}
+.fit-band{fill:#2f5f9e;fill-opacity:.18;stroke:none}
+.fit-curve{fill:none;stroke:#2f5f9e;stroke-width:1.6}
+.fit-point{fill:#b5452b}
+.fit-residual{fill:#b5452b}
+.fit-bar{stroke:#b5452b;stroke-width:1.2}
+.fit-zero{stroke:#7b8794;stroke-dasharray:4 3}
+.fit-tick,.fit-axis{font-size:11px;fill:#3e4c59}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;margin:8px 0;font-size:13px}
+th,td{border-bottom:1px solid #e4e7eb;padding:3px 6px;text-align:left;vertical-align:top}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+td.strong{background:#fff4e5}
+.flag{display:inline-block;margin:0 4px 2px 0;padding:0 4px;border-radius:3px;background:#eef2f6}
+.conditional{display:block;color:#7a4ea0}
+.status-converged{color:#1d6b38}.status-not_converged,.status-run_failed{color:#b42318}
+.message{white-space:pre-wrap;overflow-wrap:anywhere}
+.run-list{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.actions label{max-width:100%;display:inline-flex;gap:4px;align-items:center;min-width:0}
+select{max-width:100%;min-width:0}
+#example{flex:1 1 auto;width:14em}
