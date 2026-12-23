@@ -209,3 +209,75 @@ def test_m20_a_short_curve_without_sigma_is_judged_on_the_pooled_scale(n):
 @pytest.mark.parametrize("n", [5, 8, 20])
 def test_m20_longer_curves_stay_flagged(n):
     assert b_cases()[f"n{n}"].disagreeing == ["A", "B"]
+
+
+# -- M21, M22: held-out cases (fixed in amendment 4, run once after the code was final) ----------------------------
+
+def m21_counts(sigma, repeats):
+    """b.py's repeat loop with default_rng(1141): false alarms and coverage of b over ``repeats`` fits."""
+    rng = np.random.default_rng(1141)
+    f = decay_of(T20)
+    alarms = covered = 0
+    for lab in ("sigma", "none"):
+        for _ in range(repeats):
+            curves = [curve("A", f, _y(rng, 2, 1, 0.02), 0.02 if lab == "sigma" else None),
+                      curve("B", f, _y(rng, 2, 1, 0.02), 0.02 if lab == "sigma" else None)]
+            if (lab == "sigma") != sigma:
+                continue                                   # the draws are taken in b.py's order either way
+            result = fit({"parameters": PR, "curves": curves})
+            alarms += bool(result.disagreeing)
+            iv = result.parameters[1]["interval"]
+            covered += iv is not None and iv[0] <= 1 <= iv[1]
+    return alarms, covered
+
+
+@pytest.mark.parametrize("sigma", [True, False])
+def test_m21_one_held_out_draw_of_agreeing_curves(sigma):
+    alarms, covered = m21_counts(sigma, 1)
+    assert alarms == 0 and covered == 1
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("sigma", [True, False])
+def test_m21_agreeing_curves_on_held_out_draws(sigma):
+    alarms, covered = m21_counts(sigma, 150)
+    print(f"M21 sigma={sigma}: false alarms {alarms} of 150, coverage of b {covered} of 150")
+    assert alarms <= 5 and 135 <= covered <= 150
+
+
+@functools.lru_cache(maxsize=None)
+def m22_cases():
+    """M19 (a)-(c), (e) and M20 (n = 3) drawn from default_rng(1142), in this order."""
+    rng = np.random.default_rng(1142)
+    f = decay_of(T20)
+    out = {}
+    big, x3 = np.linspace(0, 2, 2000), np.linspace(0, 2, 3)
+    out["n3"] = fit({"parameters": PR, "curves": [curve("A", decay_of(big), _y(rng, 2, 1, 0.02, big)),
+                                                   curve("B", decay_of(x3), _y(rng, 2, 1.3, 0.02, x3))]})
+    out["bound"] = fit({"parameters": [P("a", 0, 10, 1.0), P("b", 0, 0.8, 0.5)],
+                        "curves": [curve("A", f, _y(rng, 2, 1, 0.02), 0.02), curve("B", f, _y(rng, 2, 1, 0.02), 0.02)]})
+    out["offset"] = fit({"parameters": PR, "curves": [curve("A", f, _y(rng, 2, 1, 0.02, o=0.2), 0.02),
+                                                      curve("B", f, _y(rng, 2, 1, 0.02, o=0.2), 0.02)]})
+    out["understated"] = fit({"parameters": PR, "curves": [curve("A", f, _y(rng, 2, 1, 0.03), 0.01),
+                                                           curve("B", f, _y(rng, 2, 1, 0.03), 0.01)]})
+    out["disagree"] = fit({"parameters": PR, "curves": [curve("A", f, _y(rng, 2, 1, 0.02), 0.02),
+                                                        curve("B", f, _y(rng, 2, 1.3, 0.02), 0.02)]})
+    out["disagree_no_sigma"] = fit({"parameters": PR, "curves": [curve("A", f, _y(rng, 2, 1, 0.02)),
+                                                                 curve("B", f, _y(rng, 2, 1.3, 0.02))]})
+    return out
+
+
+def test_m22_held_out_reproductions():
+    cases = m22_cases()
+    for name in ("bound", "understated"):
+        result = cases[name]
+        assert result.disagreeing == [] and blamed(result) == [], name
+        assert all(p < 0.01 for p in own_probabilities(result)), (name, own_probabilities(result))
+        assert result.misfit_all and NONE_FITS in result.report(), name
+    offset = cases["offset"]
+    assert offset.disagreeing == [] and blamed(offset) == []
+    print("M22 offset own probabilities:", own_probabilities(offset), "misfit_all:", offset.misfit_all)
+    for name in ("disagree", "disagree_no_sigma"):
+        assert cases[name].disagreeing == ["A", "B"], (name, cases[name].disagreeing)
+    b = next(c for c in cases["n3"].curves if c["name"] == "B")["disagreement"]
+    assert cases["n3"].disagreeing == ["A", "B"] and b["probability"] < 0.01, b["probability"]
