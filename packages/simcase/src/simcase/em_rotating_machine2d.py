@@ -70,8 +70,13 @@ SLIDING = 1e-12
 CELL_DIAGONALS = {"alternating": "alternating", "one_direction": "uniform"}
 TORQUE_NOTES = {
     "alternating": "Arkkio band torque as galerkin.rotating_machine computes it, on alternating cell diagonals; its "
-                   "peak still changes with refinement, so repeat it on a finer mesh "
+                   "peak still changes with refinement, so repeat it with twice the angular and twice the radial "
+                   "divisions; the static sweep's co-energy difference is a second route to it "
                    "(docs/packages/simcase/em_rotating_machine2d.md)",
+    "odd": "Arkkio band torque as galerkin.rotating_machine computes it; a sector or gap spans an odd number of cells "
+           "(W-SECTOR-ODD-CELLS), so it carries a false torque even on a symmetric machine; double angular_divisions, or "
+           "take the difference of the static sweep's co-energy, which is almost free of it "
+           "(docs/packages/simcase/em_rotating_machine2d.md)",
     "one_direction": "Arkkio band torque as galerkin.rotating_machine computes it; with cell_diagonals one_direction it "
                      "carries a mesh-orientation offset that falls with refinement "
                      "(docs/packages/galerkin/rotating_machine.md); the static sweep's co-energy has none"}
@@ -215,6 +220,48 @@ def _machine(doc):
 def cell_diagonals(doc) -> str:
     """How the machine's quadrilaterals are cut: ``"alternating"`` (default) or ``"one_direction"``."""
     return _machine(doc).get("cell_diagonals", "alternating")
+
+
+def odd_runs(doc) -> list:
+    """``[(side, layer index, [text])]``: the layers in which a sector, or a gap between two, spans an odd number of
+    cells. Alternating diagonals mirror the mesh about node lines only; the middle of such a sector is no node line, so a
+    machine symmetric about it is not solved on a symmetric mesh. Empty with one-direction diagonals."""
+    if cell_diagonals(doc) != "alternating":
+        return []
+    n = int(_machine(doc)["angular_divisions"])
+    pitch = 2 * math.pi / n
+    middle = (np.arange(n) + 0.5) * pitch
+    out = []
+    for side, i, layer, sectors in layer_table(doc):
+        label = np.full(n, -1)
+        for k, s in enumerate(sectors):
+            label[in_sector(middle, s.centre, s.width - 2 * ON_PITCH * pitch)] = k
+        starts = np.flatnonzero(label != np.roll(label, 1))
+        if not len(starts):
+            continue
+        found = {}
+        for a, count in zip(starts, np.diff(np.append(starts, starts[0] + n))):
+            if count % 2:
+                name = sectors[label[a]].base if label[a] >= 0 else layer.get("remainder", layer["name"])
+                found.setdefault((name, int(count)), 0)
+                found[name, int(count)] += 1
+        if found:
+            out.append((side, i, [f"{name!r} {count} cells" + (f" ({times} times)" if times > 1 else "")
+                                  for (name, count), times in found.items()]))
+    return out
+
+
+def _note_odd_runs(doc):
+    from physmat.units import Diagnostic
+    n = int(_machine(doc)["angular_divisions"])
+    for side, i, texts in odd_runs(doc):
+        found = Diagnostic("W-SECTOR-ODD-CELLS", f"geometry.machine.{side}.layers[{i}].sectors", (
+            f"an odd number of cells: {', '.join(texts)}. The mesh is symmetric about node lines only, and the middle of "
+            "an odd sector is not one, so even a symmetric machine gets a false torque. Double "
+            f"geometry.machine.angular_divisions (to {2 * n}), and the radial_divisions with it for accuracy; the static "
+            "sweep's co-energy difference has no false mean torque"))
+        if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+            doc.diagnostics.append(found)
 
 
 def layer_table(doc):
@@ -519,6 +566,7 @@ def validate(doc) -> None:
         if len(p["rotor_angles"]) > MAXIMUM_ANGLES:
             _refuse(f"{path}.rotor_angles: at most {MAXIMUM_ANGLES} angles", f"{path}.rotor_angles", "E-DOMAIN")
     rotor_angles(doc)
+    _note_odd_runs(doc)
     if doc.si["results"].get("plots"):
         _refuse("results.plots: the machine types are headless; set results.plots to false", "results.plots")
 
@@ -779,6 +827,7 @@ class RotatingMachine2DRunResult:
                     row[f"largest_{key}"] = vo(float(np.abs(series).max()), key)
             windings[w] = row
         torque = self.torque
+        odd = odd_runs(doc)
         out = {"name": doc.si["name"], "physics_name": name, "physics_type": self.physics_type,
                **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
                                          timing_=results_common.timing(self.timings["mesh"], self.timings["solve"])),
@@ -790,11 +839,12 @@ class RotatingMachine2DRunResult:
                "regions": {r: {"material": m, "side": region_sides(doc)[r]} for r, m in region_materials(doc).items()},
                "mesh": {"rotor_nodes": int(len(self.rotor.nodes)), "rotor_triangles": int(len(self.rotor.triangles)),
                         "nodes": int(len(self.node_coordinates)), "triangles": int(len(self.triangles)),
-                        "cell_diagonals": cell_diagonals(doc)},
+                        "cell_diagonals": cell_diagonals(doc),
+                        **({"odd_sector_layers": [f"{side}.layers[{i}]" for side, i, _ in odd]} if odd else {})},
                "windings": windings,
                "torque_at_end": vo(float(torque[-1]), "torque"),
                "largest_torque": vo(float(np.abs(torque).max()), "torque"),
-               "torque_note": TORQUE_NOTES[cell_diagonals(doc)],
+               "torque_note": TORQUE_NOTES["odd" if odd else cell_diagonals(doc)],
                "magnetic_energy_at_end": vo(float(np.asarray(self.solved.magnetic_energy)[-1]), "magnetic_energy"),
                "save_fields": doc.si["results"]["save_fields"]}
         if self.transient:

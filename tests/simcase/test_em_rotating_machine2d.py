@@ -376,6 +376,50 @@ def test_c3_one_direction_is_the_engine_on_uniform_meshes():
     assert default["mesh"]["cell_diagonals"] == "alternating" and "offset" not in default["torque_note"]
 
 
+def odd_sectors(doc, pole=True, slot=True):
+    """(m3) with magnets of 19 cells and slots of 7 at N = 192, their middles half a cell off the node lines: a machine
+    as symmetric as (m3). It is a reviewer's case (2026-12-23): the alternating mesh then still gave a false torque."""
+    machine = doc["geometry"]["machine"]
+    for on, layer, centre, width in ((pole, machine["rotor"]["layers"][1], 0.9375, 35.625),
+                                     (slot, machine["stator"]["layers"][1], 15.9375, 13.125)):
+        if on:
+            layer["sectors"][0].update(centre=f"{centre} deg", width=f"{width} deg")
+    return doc
+
+
+def odd_warnings(doc):
+    document = Document.from_dict(doc)
+    document.validate()
+    return [(d.path, d.message) for d in document.diagnostics if d.code == "W-SECTOR-ODD-CELLS"]
+
+
+def test_an_odd_sector_warns_and_twice_the_divisions_remove_the_false_torque():
+    odd = run(Document.from_dict(odd_sectors(example("machine_cogging_12s8p"))), verbose=False)
+    torque, summary = odd.torque, odd.summary()
+    print(f"odd sectors: torque at 0 deg {torque[0]:.4g} N m, peak {abs(torque).max():.4g}")
+    assert abs(torque[0]) > 0.1 * abs(torque).max()
+    assert summary["mesh"]["odd_sector_layers"] == ["rotor.layers[1]", "stator.layers[1]"]
+    assert "false torque" in summary["torque_note"] and "co-energy" in summary["torque_note"]
+    assert [d["code"] for d in summary["diagnostics"]].count("W-SECTOR-ODD-CELLS") == 2
+    finer = odd_sectors(cogging(2, [0.0, 3.75, 7.5]))
+    assert odd_warnings(finer) == []
+    torque = run(Document.from_dict(finer), verbose=False).torque
+    assert abs(torque[[0, 2]]).max() <= 1e-10 * abs(torque[1])
+
+
+def test_which_layers_warn():
+    pole, slot = "geometry.machine.rotor.layers[1].sectors", "geometry.machine.stator.layers[1].sectors"
+    base = lambda: example("machine_cogging_12s8p")  # noqa: E731
+    (found,) = odd_warnings(odd_sectors(base(), slot=False))
+    assert found[0] == pole and "'pole' 19 cells (8 times)" in found[1] and "'interpole' 5 cells" in found[1]
+    assert "(to 384)" in found[1] and "radial_divisions" in found[1] and "co-energy" in found[1]
+    assert [p for p, _ in odd_warnings(odd_sectors(base(), pole=False))] == [slot]
+    assert odd_warnings(base()) == [] and odd_warnings(example("machine_slotless_4pole")) == []
+    one = odd_sectors(base())
+    one["geometry"]["machine"]["cell_diagonals"] = "one_direction"      # its note tells of the larger offset
+    assert odd_warnings(one) == []
+
+
 def test_an_odd_number_of_divisions_needs_one_direction():
     d = static(scaled(example("machine_slotless_4pole"), 96), [0.0])
     d["geometry"]["machine"]["angular_divisions"] = 97
