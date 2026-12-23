@@ -1362,6 +1362,22 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The differences that remain are of the size the stopping tolerance allows"
   - **Next action:** "The next action is a stopping test and a step control that measure each block of the residual in its own units"
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "ρ = 998 and 1.2, the same ν"
+- **Item** ([Step control and linear solves in the units of each block (2026-12-22)](../packages/galerkin/rans.md#step-control-and-linear-solves-in-the-units-of-each-block-2026-12-22)): Check: U2; Case: L × 1e-3; Registered: as above; Measured (default kernel): 23 steps; velocity 1.56e-8, ν̃ 7.6e-8; Verdict: registered, not met
+  - **Cause:** "a decimal unit change perturbs the rounding of the iteration"
+  - **Next action:** not documented
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "L × 1e-3"
+- **Item** ([Step control and linear solves in the units of each block (2026-12-22)](../packages/galerkin/rans.md#step-control-and-linear-solves-in-the-units-of-each-block-2026-12-22)): Check: U2; Case: L × 1e3; Registered: as above; Measured (default kernel): 23 steps; velocity 1.54e-8, ν̃ 7.5e-8; Verdict: registered, not met
+  - **Cause:** "a decimal unit change perturbs the rounding of the iteration"
+  - **Next action:** not documented
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "L × 1e3"
+- **Item** ([Step control and linear solves in the units of each block (2026-12-22)](../packages/galerkin/rans.md#step-control-and-linear-solves-in-the-units-of-each-block-2026-12-22)): Check: U2; Case: T × 1e-3; Registered: as above; Measured (default kernel): 24 steps; velocity 1.52e-8, ν̃ 7.4e-8; Verdict: registered, not met
+  - **Cause:** "a decimal unit change perturbs the rounding of the iteration"
+  - **Next action:** not documented
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "T × 1e-3"
+- **Item** ([Step control and linear solves in the units of each block (2026-12-22)](../packages/galerkin/rans.md#step-control-and-linear-solves-in-the-units-of-each-block-2026-12-22)): Check: U2; Case: T × 1e3; Registered: as above; Measured (default kernel): 22 steps; velocity 1.39e-8, ν̃ 6.7e-8; Verdict: registered, not met
+  - **Cause:** "a decimal unit change perturbs the rounding of the iteration"
+  - **Next action:** not documented
+  - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "T × 1e3"
 - **Item** ([Second stage (2026-12-21)](../packages/galerkin/rans.md#second-stage-2026-12-21)): Check: V4, MS1 (Eça et al. 2007, Re = 1e6, n × 2n cells stretched to the wall y = 0, n = 8, 16, 32): L2 orders; Registered: u, v, ν̃ ≥ 2.0; errors fall; Measured: n = 16 does not converge from ν̃ = 0 (residual 0.46 after 400 steps); n = 8 converges; Verdict: registered, not met
   - **Cause:** "Neither registered signature (a second solution far from the exact one, or a stall above 1e-3) appears, so the cause is not decided beyond too few steps."
   - **Next action:** "Mesh sequencing, with V4 and V5 judged again under a new registration."
