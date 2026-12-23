@@ -666,7 +666,6 @@ def _headless_thermal_type(doc):
                                     "mechanics.topology2d",
                                     "thermoelectric.steady3d", "thermoelectric.transient3d",
                                     "thermal.phase_change2d",
-                                    "mechanics.explicit_dynamics3d",
                                     "species.transport2d",
                                     "mechanics.phase_field_fracture2d",
                                     "flow.thin_film2d",
