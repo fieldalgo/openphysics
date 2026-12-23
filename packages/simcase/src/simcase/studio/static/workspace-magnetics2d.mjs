@@ -10,6 +10,7 @@
 
 import {writtenNumber} from './workspace-number.mjs';
 import {unitsOf} from './workspace-units.mjs';
+import {writtenNumber} from './workspace-number.mjs';
 export const RECORD='studio-magnetics2d-run-v1';
 export const EDDY='em.transient_eddy2d',MACHINE='em.rotating_machine2d',STATIC='em.rotating_machine_static2d',HARMONIC='em.eddy_current2d',HEATING='em.induction_heating_axisymmetric';
 export const TYPES=Object.freeze([EDDY,MACHINE,STATIC,HARMONIC,HEATING]);

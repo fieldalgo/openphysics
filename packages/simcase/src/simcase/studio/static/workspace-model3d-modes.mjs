@@ -9,6 +9,7 @@
 // largest shape magnitude 5 % of the domain diagonal. The record (mechanics-modes3d-run-v1) keeps every
 // mode's shape at the surface nodes (mode_shapes: modes × nodes × 3, float32), so a run opened from a
 // file draws every mode.
+import {writtenNumber} from './workspace-number.mjs';
 import {keepElementOrder,recordKind} from './workspace-model3d-cells.mjs';
 import {writtenNumber} from './workspace-number.mjs';
 import {replacePhysics,solidOf,STRINGS} from './workspace-model3d-structure.mjs';
