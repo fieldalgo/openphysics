@@ -1599,6 +1599,12 @@ Writers write the list in the model's body order and leave the key out when it n
 list that names every body, which solves as without the key. A sweep (version 12) solves every point of a swept
 study that carries the key with the same list; `bodies` is not a swept parameter.
 
+An edit that removes a body (deleting the feature that makes it, a `defeature` or other feature that leaves fewer
+bodies, a file's replacement that drops it) drops that body's entries from every study's `bodies`, qualified
+entries of an assembly included, in Studio's editor as in any writer. Where that empties a list, the edit removes
+the key, so the study takes every body again, and its notice says so by the study's name. A document that still
+names a missing body is refused by the reader as below.
+
 Refusals, in the reader, with S the path `/studies/<i>`:
 
 1. `CAD_SCHEMA` at `S/bodies`: the key on another study kind (`steady_heat`, `transient_heat`, `electric`,
@@ -1684,12 +1690,21 @@ conductivity.
   when there are any. The embedded document carries the key, so the record says which
   bodies were solved. `mesh` keeps the whole mesh's figures and gains `solved_tetrahedra`, the listed bodies'
   tetrahedra, right after `tetrahedra`, only with the key. A thermo-structural record's temperature is on the same
-  listed nodes. `accepted_bodies` (section 4.9) still names every accepted body of the run's model.
+  listed nodes, also where the study solves its own heat on the whole model: the heat of the unlisted bodies is
+  kept in no record of the run, and a heat study gives it. `accepted_bodies` (section 4.9) still names every
+  accepted body of the run's model.
+- **What a reader checks.** A record reader may refuse a record of a study with or without the key unless:
+  `values.bodies` names the embedded study's `bodies` (every body of the model without the key) in the model's
+  order; `field.region_names` is that list; `mesh.solved_tetrahedra` is present exactly with the key and is at most
+  `mesh.tetrahedra`; and `values.unused_conditions` is present exactly with the key and a structural condition whose
+  faces all lie on unlisted bodies, and then lists exactly those conditions in the document's order.
 - **Estimate.** The estimate and `CAD_RESULT_LIMIT` count as for a run on several meshes (version 15 sections 8
   to 10): the heat on the whole mesh, the structure on the listed part of it. Before meshing, `CAD_MESH_LIMIT`
   `elements` counts the whole model, since the mesh is the whole model's, and the elastic solve's unknowns and
   memory (version 12 section 8, section 15.6) count the listed bodies' share of the expected tetrahedra, each body's
-  part of version 12's count, computed in full for each body. After meshing, the structure counts the listed
+  part of version 12's count, computed in full for each body. The estimate's reply gives that share as
+  `solved_tetrahedra`, right after its `tetrahedra`, only with the key, so that Studio can say why the structure's
+  figures are smaller than the mesh's. After meshing, the structure counts the listed
   bodies' tetrahedra and the nodes they use.
 
 ### 18.6 Registered cases (proposed)
