@@ -1,6 +1,13 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 import {korean} from './workspace-cad-ko.mjs';
+import {model3dKorean} from './workspace-model3d-ko.mjs';
+
+/** A text's Korean: the CAD table's, else the 3D physics modules' own Korean (review), else the text. */
+export function koreanOf(english) {
+  const cad = korean(english);
+  return cad !== english ? cad : (model3dKorean(english) ?? english);
+}
 
 const attributes = ['aria-label', 'aria-description', 'title', 'placeholder'];
 const choiceKey = 'openphysics-studio-cad-language';
@@ -24,7 +31,7 @@ export function installCadLanguage(select) {
     const english = prior?.translated === text ? prior.english : text;
     // CAD refusals and diagnostics carry their Korean, written from the code and params (cadText).
     const given = name ? null : node.parentElement?.getAttribute('data-cad-ko');
-    const translated = translating ? (given ?? korean(english)) : english;
+    const translated = translating ? (given ?? koreanOf(english)) : english;
     if (translated === text) return;
     if (translating) {
       const fields = record ?? new Map();
