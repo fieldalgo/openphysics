@@ -57,7 +57,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "mechanics.finite_strain_plasticity3d",
             # the 2D contact kind: the 2D physics page checks it through /api/physics2d/check
             "mechanics.contact2d",
-            "mechanics.vibroacoustic3d", "piezoelectric.static3d", "acoustics.pressure3d", "acoustics.modes3d",
+            "mechanics.vibroacoustic3d", "mechanics.vibroacoustic_exterior3d", "piezoelectric.static3d", "acoustics.pressure3d", "acoustics.modes3d",
             "em.induction_heating3d", "piezoelectric.modes3d",
             "piezoelectric.harmonic3d", "em.magnetostatics3d", "em.eddy_current3d",
             "em.driven3d", "mechanics.topology3d", "em.transient_eddy2d", "em.transient_eddy3d", "em.moving_conductor3d",

@@ -4,7 +4,8 @@
 
 `galerkin.vibroacoustics3d_exterior` computes the forced vibration of an elastic solid in air or water, and the sound it
 radiates or scatters, both ways coupled. It needs a tetrahedral mesh of the **solid only**. For a fluid inside a closed
-region, use [`galerkin.vibroacoustics3d`](vibroacoustics3d.md), which meshes the fluid.
+region, use [`galerkin.vibroacoustics3d`](vibroacoustics3d.md), which meshes the fluid. As a document:
+[`mechanics.vibroacoustic_exterior3d`](../simcase/mechanics_vibroacoustic_exterior3d.md).
 
 ## Example
 

@@ -327,6 +327,8 @@ EXAMPLES.update(response_spectrum_cantilever=RESPONSE_SPECTRUM_CANTILEVER,
 from .mechanics_cyclic3d_examples import CYCLIC_FAN_BLADE_FORCE, CYCLIC_FAN_MODES, CYCLIC_HEATED_RING_MODES
 EXAMPLES.update(cyclic_fan_modes=CYCLIC_FAN_MODES, cyclic_heated_ring_modes=CYCLIC_HEATED_RING_MODES,
                 cyclic_fan_blade_force=CYCLIC_FAN_BLADE_FORCE)
+from .vibroacoustic_exterior3d_examples import VIBRATING_BLOCK_IN_WATER
+EXAMPLES.update(vibrating_block_in_water=VIBRATING_BLOCK_IN_WATER)
 from .homogenization_examples import (HOMOGENIZATION_FIBER_COMPOSITE, HOMOGENIZATION_LAYER_STACK,
                                       HOMOGENIZATION_VIA_SHEET)
 EXAMPLES.update(homogenization_fiber_composite=HOMOGENIZATION_FIBER_COMPOSITE,
