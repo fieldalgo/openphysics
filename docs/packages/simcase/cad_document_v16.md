@@ -8,7 +8,7 @@
 the IGES listing and import, the listing's `issues`, per-solid keys and open-shell keys, and the `repair`,
 `defeature`, `enclosure` and `cavity` commands. Not built yet: the enclosure around an assembly (section 6.1,
 planned) and the import preview (section 10, planned, Q11). Second-order elements (section 15) are built apart from
-the parts that section names; curved second-order elements (section 17) are a draft. This page is the contract for stage 8 of Studio CAD, its
+the parts that section names; curved second-order elements (section 17) and a study's bodies (section 18) are drafts. This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The parts of section 13 implement it, and
@@ -1580,3 +1580,114 @@ A record of a run with the key gives, besides the fields of section 15.5:
 Key order: in `field`, `edge_nodes_m` comes right after `quadratic_edges`; in `mesh`, after the mesher's `stats` and
 section 15.5's `element_order` and `quadratic_nodes`, `moved` and then `straight_faces` (section 17.3), both always
 present with the key (`straight_faces` empty when every middle node is at its exact point).
+
+## 18. A study's bodies (draft)
+
+**Status: draft; nothing is built.** The coordinator's decision of 2026-12-23, from a customer walk: a model with
+an air box cannot run a structural study today. The air covers every face of the part, so the part's supports and
+loads no longer lie on exposed faces (`CAD_CONDITION_INTERFACE`), and the air has no elastic values
+(`CAD_MATERIAL_PROPERTY`). A structural study may therefore name the bodies that take part in its elastic solve. The
+mesh, and the heat of a thermo-structural study, stay the whole model's.
+
+### 18.1 The key
+
+A `structural` or `thermo_structural` study takes an optional `bodies`, a list of body identifiers of the model,
+after `element_order` and `element_shape` (sections 15.1 and 17.1) and before `mesh` (version 15 section 5).
+Absent, every body takes part, so every document of today means what it meant. In an assembly document each entry
+is a qualified body, `<instance>:<body>` (version 13 section 6); an instance's bodies are listed one by one.
+Writers write the list in the model's body order and leave the key out when it names every body; readers accept a
+list that names every body, which solves as without the key. A sweep (version 12) solves every point of a swept
+study that carries the key with the same list; `bodies` is not a swept parameter.
+
+Refusals, in the reader, with S the path `/studies/<i>`:
+
+1. `CAD_SCHEMA` at `S/bodies`: the key on another study kind (`steady_heat`, `transient_heat`, `electric`,
+   `joule`, `sweep`), on a document of version 15 or earlier (an unknown key there, as before), a value that is
+   not a list, an empty list, or the key out of order;
+2. `CAD_SCHEMA` at `S/bodies/<j>`: an entry that is not a string, that names no body of the model, or that repeats
+   an earlier entry.
+
+### 18.2 The mesh and the elastic solve
+
+- **The mesh is the whole model's.** The key is not in the mesh key (version 12 section 8), so a heat study and a
+  structural study of one model share their mesh. It is in the solve's reuse key (stage 7d2 section 5): two runs
+  that differ only in `bodies` share the mesh and the heat and solve the elastic part each.
+- **The elastic solve uses the listed bodies' tetrahedra only.** A node that no listed tetrahedron uses carries no
+  unknown; at element order 2 the edge nodes likewise (section 15.2).
+- **Exposed faces.** For the elastic solve, a face of a listed body counts as exposed wherever no other listed body
+  lies behind it: its exposed part (version 13 section 7) gains the parts it shares with unlisted bodies. Supports,
+  symmetry, pressure and force may be placed there. A face shared by two listed bodies is a contact as before,
+  bonded or separated as the document's `interfaces` say.
+- **Contacts with left-out bodies.** A contact between a listed and an unlisted body is a free surface for the
+  elastic solve: the unlisted body neither holds nor pushes. A contact between two unlisted bodies plays no part.
+- **Rigid motion.** The listed bodies must be held as today: `CAD_STRUCTURE_ANCHOR` names a group of listed bodies,
+  joined by bonded contacts between listed bodies only, that nothing holds.
+
+### 18.3 Thermal expansion
+
+A `thermo_structural` study takes its temperature from the heat solve of the whole model: its own steady heat
+(version 14 section 9) on every body, the air included, or the heat study it names in `heat`, also on every body.
+The elastic solve reads that temperature at the listed bodies' nodes (and edge nodes at element order 2). A node on
+a face that a listed body shares with an unlisted one takes the heat solve's value there. The heat solve's
+conditions, materials and refusals are the whole model's, as today: an unlisted body still needs its thermal
+conductivity.
+
+### 18.4 Conditions and materials
+
+- A listed body without `young_modulus` or `poisson_ratio`, or without `thermal_expansion` in a
+  `thermo_structural` study, is refused as today with `CAD_MATERIAL_PROPERTY`. An unlisted body needs none of them.
+- A structural condition (`fixed`, `displacement`, `symmetry`, `pressure`, `force`) with a face of an unlisted
+  body acts on nothing, so the run is refused before meshing with `CAD_STUDY_BODIES` (new),
+  `params` `{"reason": "condition", "condition", "face", "body"}`: the first such condition in the document's order, its first such
+  face, and that face's body. A face of a listed body that other listed bodies cover wholly stays refused with
+  `CAD_CONDITION_INTERFACE`, as today.
+- Thermal conditions belong to the heat solve and are checked on the whole model, as today. Section 11's
+  `no_triangle` check takes the structural conditions of the listed bodies.
+
+### 18.5 Records and the estimate
+
+- **Record.** A structural record's `field` and `surface` hold the listed bodies only: `region_names` the listed
+  bodies in the model's order, the nodes their tetrahedra use, and the faces exposed for the elastic solve (section
+  18.2). `values.bodies` has the listed bodies. The embedded document carries the key, so the record says which
+  bodies were solved. `mesh` keeps the whole mesh's figures and gains `solved_tetrahedra`, the listed bodies'
+  tetrahedra, right after `tetrahedra`, only with the key. A thermo-structural record's temperature is on the same
+  listed nodes. `accepted_bodies` (section 4.9) still names every accepted body of the run's model.
+- **Estimate.** Before meshing, `CAD_MESH_LIMIT` `elements` counts the whole model, since the mesh is the whole
+  model's. The elastic solve's unknowns and memory (version 12 section 8, section 15.6) count the listed bodies'
+  share of the expected tetrahedra, each body's part of version 12's count. After meshing, `CAD_RESULT_LIMIT` counts
+  the listed bodies' tetrahedra and nodes for the elastic part, and the whole mesh for the heat.
+
+### 18.6 Registered cases (proposed)
+
+- **SB1**: a bar in tension inside an air box, the bar listed and the air not. Its displacement is exact (a field
+  linear in space) at every node of the bar, at element order 1 and 2, and equals scikit-fem's elastic solve on the
+  bar's tetrahedra of that very mesh within 1e-9 of the largest value: the part's own result on the same mesh.
+- **SB2**: a cantilever inside an air box, against scikit-fem on the bar's tetrahedra of the same mesh, at element
+  order 1 and 2.
+- **SB3**: a uniformly heated free bar inside an air box (`thermo_structural`; the air with a conductivity and no
+  elastic values): the free thermal expansion is exact, with the heat solved on the whole model.
+- **SB4**: `bodies` naming every body gives the record of the same study without the key, apart from the embedded
+  document.
+- **SB5**: the refusals in order: the reader's (kind, empty list, unknown body, repeated body, order), a structural
+  condition on the air, a listed body without `young_modulus`; and an unlisted body without elastic values is
+  accepted.
+- A Studio scenario: the air box document of the customer walk runs with the part listed.
+
+### 18.7 Who changes what
+
+| Part | Changes |
+|---|---|
+| Readers (JavaScript, the worker's Rust reader, Python) | the key, its place and its refusals (section 18.1) |
+| Server | the elastic solve on the listed tetrahedra, the exposed faces, the refusals of section 18.4, the reuse key, the record and the estimate |
+| Studio | the study panel's list of bodies, the record reader, the estimate |
+| Acceptance | the cases of section 18.6 |
+
+### 18.8 Questions for review
+
+1. The record holds the listed bodies only. The other choice, the whole mesh with the left-out bodies at zero
+   displacement, would show the air as if it were held still; the draft does not take it.
+2. Heat and electric studies do not take the key. A later version may, for instance to leave a body out of a heat
+   solve; nothing here depends on it.
+3. `CAD_STUDY_BODIES` is a new code. The other choice is a new reason of `CAD_CONDITION_INTERFACE`, which today
+   speaks of contacts only.
+4. A sweep cannot sweep `bodies`. A study per list serves where several lists are wanted.
