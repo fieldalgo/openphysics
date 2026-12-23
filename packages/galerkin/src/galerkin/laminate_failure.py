@@ -432,7 +432,9 @@ class PlyFailure(ResultSurface):
     between criteria (1 for maximum stress and Puck, 2 for Tsai-Hill and most of Hashin, mixed for Tsai-Wu), so it
     is not a margin; Hashin's matrix compression value can be slightly negative.
     ``mechanical_reserve_factor`` R is the margin: the resultants times R, **with the thermal stress held
-    fixed**, reach the criterion first. It is inf where no multiple does, and 0 where the thermal stress alone
+    fixed**, reach the criterion first. In a structure whose supports restrain thermal expansion the resultants
+    contain the reactions to the temperature, and R multiplies those too, which can be unsafe: solve the loads and
+    the temperature apart and combine their stresses (see the documentation), or use ``solve_progressive_shell``. It is inf where no multiple does, and 0 where the thermal stress alone
     has failed. ``mode`` is the mode reached at R (the most exposed one where R is inf) and ``fracture_angle``
     (rad) Puck's mode C angle at R, zero in the other Puck modes and NaN for the other criteria. ``notes`` says
     what the chosen criterion leaves out.
