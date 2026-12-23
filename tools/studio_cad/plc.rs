@@ -270,10 +270,21 @@ pub fn face_points_normals(body: &kernel::Body, fast: bool) -> Result<Vec<Option
     // into a body of its own, as the sampling does (sample.rs `face_body`); the whole body is asked
     // where the kernel refuses the copy.
     let alone = body.face_count() >= sample::FACE_COPY_FACES;
-    face_samples(body)?
+    let timing = std::env::var_os("OPENPHYSICS_CAD_TIMING").is_some();
+    let ts = std::time::Instant::now();
+    let samples = face_samples(body)?;
+    if timing {
+        eprintln!("face points: face samples {:.3} s for {} faces (one-face copies: {alone})", ts.elapsed().as_secs_f64(), samples.len());
+    }
+    let slow = std::cell::RefCell::new(Vec::<(f64, usize, usize, String)>::new());
+    let out: Result<Vec<_>, String> = samples
         .into_iter()
         .enumerate()
         .map(|(f, (candidates, corners))| {
+            let tf = std::time::Instant::now();
+            let tried = std::cell::Cell::new(0usize);
+            let kind = format!("{:?}", kernel::face_surface_kind(body, f)).chars().take(40).collect::<String>();
+            let r = (|| -> Result<Option<(Vec3, Option<Vec3>)>, String> {
             let one = if alone { sample::face_alone(body, f) } else { None };
             let normal_at = |q: Vec3| match &one {
                 Some(one) => one.face_normal_at(0, q),
@@ -286,6 +297,7 @@ pub fn face_points_normals(body: &kernel::Body, fast: bool) -> Result<Vec<Option
             // failing all, the first as before.
             let mut first = None;
             for &p in &candidates {
+                tried.set(tried.get() + 1);
                 let q = match fast.then(|| onto_surface(body, f, p)).flatten() {
                     Some(q) => q,
                     None => onto_face(body, f, p)?,
@@ -304,8 +316,20 @@ pub fn face_points_normals(body: &kernel::Body, fast: bool) -> Result<Vec<Option
                 }
             }
             Ok(first.map(|q| (q, None)))
+            })();
+            if timing {
+                slow.borrow_mut().push((tf.elapsed().as_secs_f64(), f, tried.get(), kind));
+            }
+            r
         })
-        .collect()
+        .collect();
+    if timing {
+        let mut slow = slow.into_inner();
+        let total: f64 = slow.iter().map(|x| x.0).sum();
+        slow.sort_by(|a, b| b.0.total_cmp(&a.0));
+        eprintln!("face points: {total:.3} s over the faces; slowest {:?}", &slow[..slow.len().min(8)]);
+    }
+    out
 }
 
 /// The starting points of `face_points`, unmoved: `seed` moves only the ones it tries.

@@ -286,6 +286,20 @@ fn level(cut: &kernel::Body, face: usize) -> Option<(usize, f64)> {
 /// section 8's first `surface` cause).
 pub struct Unsampled(pub usize, pub usize, pub Option<&'static str>, pub Option<OffSurface>);
 
+/// Diagnostic only (not for landing): OPENPHYSICS_CAD_DIAG_REFUSE prints each refusal's place in this file.
+fn diag_refuse() -> bool {
+    std::env::var_os("OPENPHYSICS_CAD_DIAG_REFUSE").is_some()
+}
+
+#[track_caller]
+fn uns(k: usize, f: usize, cause: Option<&'static str>, off: Option<OffSurface>) -> Unsampled {
+    if diag_refuse() {
+        let at = std::panic::Location::caller();
+        eprintln!("diag refuse: sample.rs:{} body {k} face {f} cause {cause:?} distance {:?}", at.line(), off.as_ref().map(|o| o.distance));
+    }
+    Unsampled(k, f, cause, off)
+}
+
 /// A face refused because a sample of its boundary lies farther from its surface than the curve tolerance
 /// (contract version 6 section 8, `surface`, cause `off_surface`): the distance, and the faces (body, face) of
 /// the edge it lies on.
@@ -875,8 +889,11 @@ impl Sampler {
                 }
             }
             if self.triangles() > MAX_TRIANGLES {
+                if diag_refuse() {
+                    eprintln!("diag refuse: {} triangles, more than {MAX_TRIANGLES}", self.triangles());
+                }
                 let t = self.alive.iter().rposition(|&x| x).unwrap_or(0);
-                return Err(Unsampled(self.pieces[self.tri_piece[t]].face.0, self.pieces[self.tri_piece[t]].face.1, None, None));
+                return Err(uns(self.pieces[self.tri_piece[t]].face.0, self.pieces[self.tri_piece[t]].face.1, None, None));
             }
         }
     }
@@ -977,12 +994,17 @@ impl Sampler {
                 faces = self.line_faces[l].clone();
             }
         }
-        (far > 0.).then(|| Unsampled(piece.face.0, piece.face.1, Some("off_surface"), Some(OffSurface { distance: far, edge_faces: faces })))
+        (far > 0.).then(|| uns(piece.face.0, piece.face.1, Some("off_surface"), Some(OffSurface { distance: far, edge_faces: faces })))
     }
 
+    #[track_caller]
     fn unsampled(&self, a: u32, b: u32) -> Unsampled {
         let (body, face) = self.face_of(a, b);
-        Unsampled(body, face, None, None)
+        if diag_refuse() {
+            let (pa, pb) = (self.p(a), self.p(b));
+            eprintln!("diag refuse: side {a}-{b} ({:.6}, {:.6}, {:.6})-({:.6}, {:.6}, {:.6}) length {:.6e} mm, size there {:.6e}", pa.x, pa.y, pa.z, pb.x, pb.y, pb.z, len(pb - pa), self.sizing.at(mid(pa, pb)));
+        }
+        uns(body, face, None, None)
     }
 
     /// Replaces every pair of triangles of one curved piece (not a contact area) whose four points form a convex
@@ -1631,6 +1653,8 @@ fn cut_with_neighbours(bodies: &[&kernel::Body], meeting: &Meeting, i: usize, to
         .collect();
     // One tool after another: a run of neighbours joined into one tool cuts the same pieces, but the last bits of
     // some points, and with them some triangles, came out otherwise (a stack of 38 bodies with overhanging pads).
+    let timing = std::env::var_os("OPENPHYSICS_CAD_TIMING").is_some();
+    let t0 = std::time::Instant::now();
     let mut cut = body.clone();
     for &j in neighbours.iter().filter(|j| !whole.contains(j)) {
         let tool = bodies[j].smlib().map_err(|e| e.to_string())?;
@@ -1647,11 +1671,23 @@ fn cut_with_neighbours(bodies: &[&kernel::Body], meeting: &Meeting, i: usize, to
         .iter()
         .map(|&j| bodies[j].exact_bounds().ok().map(|b| b.inflated(tol.max(4. * bodies[j].tolerance()))))
         .collect();
+    let t1 = std::time::Instant::now();
     let found = super::face_points_normals(&cut, true)?;
+    let t2 = std::time::Instant::now();
     let points: Vec<Option<Vec3>> = found.iter().map(|p| p.map(|(q, _)| q)).collect();
     // Every piece's face of the original body in one query (`faces_at`, as `face_at` answers
     // each point; one call per point made the body's kernel form again each time).
     let originals = faces_at(body, &points, tol);
+    if timing {
+        eprintln!(
+            "cut body {i}: {} faces, {} neighbours; imprint {:.3} s, face points and normals {:.3} s, faces_at {:.3} s",
+            found.len(),
+            neighbours.len(),
+            (t1 - t0).as_secs_f64(),
+            (t2 - t1).as_secs_f64(),
+            t2.elapsed().as_secs_f64()
+        );
+    }
     // Which points lie on each neighbour's boundary: the points inside its box, asked in one call.
     let mut on_boundary: Vec<Vec<bool>> = vec![vec![false; points.len()]; neighbours.len()];
     for (k, &j) in neighbours.iter().enumerate() {
@@ -1803,6 +1839,18 @@ pub fn build(
                 relay.seed.len(),
                 at.elapsed().as_secs_f64()
             );
+            // diagnostic: the cone and sphere faces under the lattice's smallest angle, with their angles
+            if let Ok(Ok(plc)) = &out {
+                let flat = flat_lattice(plc);
+                let mut rows: Vec<(String, f64)> = plc["curved"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|c| c["tag"].as_str().filter(|t| flat.contains(*t)).map(|t| (t.to_string(), c["min_angle_deg"].as_f64().unwrap_or(f64::NAN))))
+                    .collect();
+                rows.sort_by(|a, b| a.1.total_cmp(&b.1));
+                eprintln!("sampling {tries}: {} faces under {LATTICE_MIN_ANGLE_DEG} degrees: {rows:?}", rows.len());
+            }
         }
         out
     };
@@ -1898,7 +1946,11 @@ impl Prepared {
         // the first failure in that order is the answer, as when the bodies were cut one after another.
         let tol = (size * 1e-6).max(1e-6);
         let cuts = super::each_at_once(bodies.len(), |i| cut_with_neighbours(bodies, meeting, i, tol));
+        let ta = std::time::Instant::now();
         let against = normals_against(bodies, &cuts, tol);
+        if std::env::var_os("OPENPHYSICS_CAD_TIMING").is_some() {
+            eprintln!("normals across contacts {:.3} s", ta.elapsed().as_secs_f64());
+        }
         Prepared { cuts, against }
     }
 }
@@ -2039,7 +2091,7 @@ fn build_with(
                 // named on the body itself, whose faces the imprint above may have renumbered.
                 let own = super::face_points_normals(body, true)?;
                 return match own.iter().position(|q| q.is_none()) {
-                    Some(g) => Ok(Err(Unsampled(i, g, Some("display"), None))),
+                    Some(g) => Ok(Err(uns(i, g, Some("display"), None))),
                     None => Err(format!("face {f} of {} has no interior point", ids[i]).into()),
                 };
             };
@@ -2099,7 +2151,7 @@ fn build_with(
             }
         }
         for (e, poly) in mesh.edges.iter().enumerate() {
-            let Some(curve) = cut.edge_curve(e) else { return Ok(Err(Unsampled(i, s.pieces[pieces[0]].face.1, None, None))) };
+            let Some(curve) = cut.edge_curve(e) else { return Ok(Err(uns(i, s.pieces[pieces[0]].face.1, None, None))) };
             let ends = topo.edge_vertices(e).ok_or("Missing CAD edge")?;
             let start = cut.vertex_point(ends[0] as usize).ok_or("Missing CAD vertex")?;
             let mut line: Vec<u32> = poly.iter().map(|q| s.pool.at(*q)).collect();
@@ -2109,7 +2161,7 @@ fn build_with(
             }
             let face = first_face.get(e).copied().flatten().map(|f| s.pieces[pieces[f]].face).unwrap_or((i, 0));
             if line.len() < 2 {
-                return Ok(Err(Unsampled(face.0, face.1, None, None)));
+                return Ok(Err(uns(face.0, face.1, None, None)));
             }
             let (kind, curved) = match curve.kind() {
                 kernel::EdgeCurveKind::Line => {
@@ -2508,7 +2560,7 @@ fn build_with(
             }
         }
         if let Some(f) = meshed.iter().position(|m| !m) {
-            return Ok(Err(Unsampled(i, s.pieces[pieces[f]].face.1, None, None)));
+            return Ok(Err(uns(i, s.pieces[pieces[f]].face.1, None, None)));
         }
         s.cuts.push(cut);
         body_points.push(points);
@@ -2679,18 +2731,24 @@ fn build_with(
             let Some(domain) = s.pieces[piece].lattice else { continue };
             let face = s.pieces[piece].face;
             let found = rings(&s, s.cuts[i].topology(), &body_lines[i], f);
-            let Some(rings) = found else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
+            let Some(rings) = found else { return Ok(Err(uns(face.0, face.1, None, None))) };
             let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
             let (h, tolerance) = (s.sizing.h, s.sizing.tolerance);
             let pool = &mut s.pool;
             let again = relay.faces.contains(&s.pieces[piece].tag);
-            let Ok(tris) = domain.fill(&loops, h, tolerance, size, again, &mut |q| pool.at(q)) else {
-                return Ok(Err(Unsampled(face.0, face.1, None, None)));
+            let tris = match domain.fill(&loops, h, tolerance, size, again, &mut |q| pool.at(q)) {
+                Ok(tris) => tris,
+                Err(e) => {
+                    if diag_refuse() {
+                        eprintln!("diag refuse: lattice fill of {} refused: {e:?} (loops {:?})", s.pieces[piece].tag, loops.iter().map(|l| l.len()).collect::<Vec<_>>());
+                    }
+                    return Ok(Err(uns(face.0, face.1, None, None)));
+                }
             };
             let (surf, sense) = (s.pieces[piece].surf.expect("a lattice piece is curved"), s.pieces[piece].sense);
             for [a, b, c] in tris {
                 let (pa, pb, pc) = (s.p(a), s.p(b), s.p(c));
-                let Some((_, normal)) = surf.project(&s.cuts, (pa + pb + pc) / 3.) else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
+                let Some((_, normal)) = surf.project(&s.cuts, (pa + pb + pc) / 3.) else { return Ok(Err(uns(face.0, face.1, None, None))) };
                 let turned = if dot(cross(pb - pa, pc - pa), normal * sense) >= 0. { [a, b, c] } else { [a, c, b] };
                 s.add_tri(turned, piece);
             }
@@ -2821,11 +2879,15 @@ fn build_with(
         let n = cross(b - a, c - a);
         let centroid = (a + b + c) / 3.;
         let Some((_, normal)) = piece.surf.and_then(|sf| s.chart_centroid(sf, *tri).or_else(|| sf.project(&s.cuts, centroid))) else {
-            refused.get_or_insert(Unsampled(piece.face.0, piece.face.1, None, None));
+            refused.get_or_insert(uns(piece.face.0, piece.face.1, None, None));
             continue;
         };
         if dot(n, normal * piece.sense) <= 0. {
-            refused.get_or_insert(Unsampled(piece.face.0, piece.face.1, None, None));
+            if diag_refuse() {
+                let c = dot(n, normal * piece.sense) / (len(n) * len(normal)).max(f64::MIN_POSITIVE);
+                eprintln!("diag refuse: turned triangle on {} at ({:.6}, {:.6}, {:.6}), area {:.3e} mm2, cos to the surface normal {c:.6}", piece.tag, centroid.x, centroid.y, centroid.z, len(n) / 2.);
+            }
+            refused.get_or_insert(uns(piece.face.0, piece.face.1, None, None));
             if matches!(piece.surf, Some(Surf::Sphere { .. })) {
                 relay.folded.borrow_mut().insert(piece.tag.clone());
             }
@@ -2856,7 +2918,7 @@ fn build_with(
                 let mut ring: Vec<u32> = Vec::new();
                 for (edge, forward) in uses {
                     let Some(l) = body_lines[i][edge as usize] else {
-                        return Ok(Err(Unsampled(pc.face.0, pc.face.1, None, None)));
+                        return Ok(Err(uns(pc.face.0, pc.face.1, None, None)));
                     };
                     let mut run = s.lines[l].clone();
                     if !forward {
@@ -2924,7 +2986,7 @@ fn build_with(
         let centroid = (a + b + c) / 3.;
         let mut d = match s.chart_centroid(surf, *tri).or_else(|| surf.project(&s.cuts, centroid)) {
             Some((q, _)) => len(q - centroid),
-            None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None))),
+            None => return Ok(Err(uns(piece.face.0, piece.face.1, None, None))),
         };
         // On a plane sampled into triangles (version 7 section 8): also each sample point's
         // distance from the exact plane, as written in the PLC.
@@ -2942,14 +3004,14 @@ fn build_with(
             let on_chart = s.chart_foot(surf, tri[k], tri[(k + 1) % 3]).map(|(_, q)| len(q - mid(x, y)));
             match on_chart.or_else(|| surf.sagitta(&s.cuts, x, y)) {
                 Some(e) => d = d.max(e),
-                None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None))),
+                None => return Ok(Err(uns(piece.face.0, piece.face.1, None, None))),
             }
             if let Some(&l) = s.segs.get(&key(tri[k], tri[(k + 1) % 3])).and_then(|v| v.first()) {
                 if s.curved_line[l] {
                     let m = mid(x, y);
                     match s.curves[l].project(&s.cuts, m) {
                         Some(q) => sag = sag.max(len(q - m)),
-                        None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None))),
+                        None => return Ok(Err(uns(piece.face.0, piece.face.1, None, None))),
                     }
                 }
             }
@@ -3013,14 +3075,14 @@ fn build_with(
         triangulated = true;
         let points = &s.pool.points;
         let outer: Vec<Vec3> = facets[f][0].iter().map(|&v| points[v as usize]).collect();
-        let Some(n) = unit(super::newell(&outer)) else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
+        let Some(n) = unit(super::newell(&outer)) else { return Ok(Err(uns(face.0, face.1, None, None))) };
         let seed = if n.x.abs() < 0.9 { Vec3::new(1., 0., 0.) } else { Vec3::new(0., 1., 0.) };
-        let Some(e1) = unit(seed - n * dot(seed, n)) else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
+        let Some(e1) = unit(seed - n * dot(seed, n)) else { return Ok(Err(uns(face.0, face.1, None, None))) };
         let e2 = cross(n, e1);
         let o = outer[0];
         let loops: Vec<Vec<(u32, (f64, f64))>> =
             facets[f].iter().map(|l| l.iter().map(|&v| (v, (dot(points[v as usize] - o, e1), dot(points[v as usize] - o, e2)))).collect()).collect();
-        let Some(tris) = lattice::polygon_triangles(&loops) else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
+        let Some(tris) = lattice::polygon_triangles(&loops) else { return Ok(Err(uns(face.0, face.1, None, None))) };
         let turned: Vec<[u32; 3]> = tris
             .into_iter()
             .map(|[a, b, c]| {
@@ -3031,7 +3093,7 @@ fn build_with(
         // Recorded as a plane sampled into triangles is (version 7 section 8): each vertex's distance from the exact
         // plane, which bounds its sides' and centroids', the smallest angle and the sag of its sides along a curved
         // edge, so that the mesh's checks read this face as they read a plane on its lattice.
-        let Some((point, normal)) = exact else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
+        let Some((point, normal)) = exact else { return Ok(Err(uns(face.0, face.1, None, None))) };
         let corner = |p: Vec3, q: Vec3, r: Vec3| {
             let (u, v) = (q - p, r - p);
             let c = dot(u, v) / (len(u) * len(v));
@@ -3050,7 +3112,7 @@ fn build_with(
                     let m = mid(points[t[k] as usize], points[t[(k + 1) % 3] as usize]);
                     match s.curves[l].project(&s.cuts, m) {
                         Some(q) => sag = sag.max(len(q - m)),
-                        None => return Ok(Err(Unsampled(face.0, face.1, None, None))),
+                        None => return Ok(Err(uns(face.0, face.1, None, None))),
                     }
                 }
             }
@@ -3543,7 +3605,7 @@ fn settle(s: &mut Sampler) -> Result<(), Unsampled> {
     }
     let t = (from..s.alive.len()).find(|&t| s.alive[t]).or_else(|| s.alive.iter().position(|&x| x)).unwrap_or(0);
     let face = s.pieces.get(s.tri_piece.get(t).copied().unwrap_or(0)).map(|p| p.face).unwrap_or((0, 0));
-    Err(Unsampled(face.0, face.1, None, None))
+    Err(uns(face.0, face.1, None, None))
 }
 
 /// The loops of face `f` as vertex rings, each edge's polyline in the loop's direction, chained;
