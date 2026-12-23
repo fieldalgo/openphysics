@@ -147,6 +147,8 @@ solid alone if the document imports fewer than half of the file's solids, and el
 A solid that is refused as `invalid` or `open` is refused from the cache the next time, in the same words, without
 being checked and repaired again. That refusal is kept under the text, the solid, how it is read, and the worker's
 own sources beside its kernel. A refusal that more time or another try might change is not kept.
+From version 16 the tests a solid was accepted with (`accept`, [version 16 section 4.9](cad_document_v16.md)) are kept in
+the same way, so that the next import that accepts it takes the solid as read without judging it again.
 The cache holds at most 1 GiB: the files written longest ago are removed first. A directory that cannot be
 written, or a full disk, only means reading again.
 From version 16 the cache also holds the results of `defeature` features
