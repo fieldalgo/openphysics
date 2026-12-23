@@ -400,6 +400,28 @@ def test_w_a_hold_of_the_static_solution_that_is_released_is_said():
     assert _warnings(Document.from_dict(eighth("buckling", 4))) == []
 
 
+def test_w_bottom_and_top_of_a_closed_tube_are_one_line():
+    """Post hoc (an independent review): the seam held as ``top`` and as ``bottom`` is the same hold."""
+    def said(held, prestress, force=None, closed=True):
+        data = _load("shell_cylinder_buckling")
+        p = _entry(data)
+        p["held"], p["prestress_held"] = {**p["held"], **held}, {**p["held"], **prestress}
+        if force:
+            p["line_force_density"][force] = ["1 kN/m", "0 N/m", "0 N/m"]
+        if not closed:
+            data["geometry"]["domain"].update(ymin=-300, ymax=300)
+        document = Document.from_dict(data)
+        return [(d.code, d.message) for d in document.diagnostics if d.code.startswith(("W-PRESTRESS", "W-LOAD"))]
+    assert said({"top": ["ux"]}, {"bottom": ["ux"]}) == []
+    assert said({"top": ["ux"], "bottom": ["uy"]}, {"bottom": ["ux", "uy"]}) == []
+    (code, text), = said({"top": ["ux"]}, {"bottom": ["ux", "uz"]})
+    assert code == "W-PRESTRESS-SUPPORT-RELEASED" and "holds bottom: uz and held" in text
+    (code, text), = said({"top": ["ux"]}, {"top": ["ux"]}, force="bottom")
+    assert code == "W-LOAD-ON-SUPPORT" and "(bottom: ux)" in text
+    assert [c for c, _ in said({"top": ["ux"]}, {"bottom": ["ux"]}, closed=False)] == ["W-PRESTRESS-SUPPORT-RELEASED"]
+    assert said({"top": ["ux"]}, {"top": ["ux"]}, force="bottom", closed=False) == []
+
+
 def test_w_an_edge_force_on_a_held_component_is_said():
     """Post hoc (an independent review): such a force goes into the support."""
     data = _load("shell_cylinder_buckling")
