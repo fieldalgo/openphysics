@@ -53,6 +53,31 @@ def _l2_error(result, exact, mesh):
     return float(np.sqrt(np.sum(area[:, None] * weights[None, :] * np.sum(e ** 2, axis=-1))))
 
 
+def _v1_errors(sizes):
+    E, nu = 1.0, 0.3
+    exact, body = _svk_body_force(s.Rational(1, 10) * s.sin(s.pi * X) * s.sin(s.pi * Y),
+                                  s.Rational(1, 10) * X ** 2 * Y * (1 - Y), E, nu)
+    errors = []
+    for n in sizes:
+        mesh = rectangle_mesh(1.0, 1.0, n, n)
+        r = solve_st_venant_kirchhoff_2d(mesh, youngs_modulus=E, poisson_ratio=nu,
+                                         prescribed_displacement={k: exact for k in SIDES}, body_force_density=body,
+                                         load_steps=8)   # one full step reaches another equilibrium at n = 16
+        errors.append(_l2_error(r, exact, mesh))
+    return errors
+
+
+def test_v1_manufactured_order_on_the_two_coarsest_meshes(record_property):
+    """V1 on n = 8 and 16 only, in the default run; the registered three-mesh check is the slow test below."""
+    errors = _v1_errors((8, 16))
+    order = float(np.log2(errors[0] / errors[1]))
+    record_property("errors", errors)
+    record_property("order", order)
+    assert errors[0] > errors[1], errors
+    assert order >= 2.7, order
+
+
+@pytest.mark.slow
 def test_v1_manufactured_orders(record_property):
     E, nu = 1.0, 0.3
     exact, body = _svk_body_force(s.Rational(1, 10) * s.sin(s.pi * X) * s.sin(s.pi * Y),
