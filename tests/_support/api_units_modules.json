@@ -62,6 +62,7 @@
       "galerkin.anisotropic_material",
       "galerkin.moisture3d",
       "galerkin.adaptive3d",
+      "galerkin.adaptive_elasticity",
       "galerkin.semiconductor",
       "galerkin.elasticity3d",
       "galerkin.section_convergence3d",

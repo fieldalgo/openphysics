@@ -61,7 +61,7 @@ class AdaptiveIteration:
 
     mesh_node_count: vertices of the mesh; degree_of_freedom_count: unknowns including the prescribed
     ones (P1: the vertices, P2: vertices and edges); relative_error_estimate: the estimate eta
-    over the energy norm ||k^1/2 grad T_h||; marked_element_count: elements marked for the next
+    over the energy norm of the solution, ||k^1/2 grad T_h||; marked_element_count: elements marked for the next
     mesh (0 on the last iteration); mesh_wall_time, solve_wall_time and estimate_wall_time in s.
     """
     mesh_node_count: int
@@ -326,7 +326,10 @@ def _estimate(space, k, T, q_values, dirichlet_edges):
     return element_part, eta2, energy, grad_t
 
 
-def _doerfler(eta2, fraction):
+# -- marking, remeshing and the loop, shared with galerkin.adaptive_elasticity -----------------------
+
+def doerfler_marking(eta2, fraction):
+    """The fewest elements whose squared indicators sum to ``fraction`` of the total, as a bool array."""
     order = np.argsort(-eta2, kind="stable")
     cumulative = np.cumsum(eta2[order])
     count = int(np.searchsorted(cumulative, fraction * cumulative[-1], side="left")) + 1
@@ -335,10 +338,9 @@ def _doerfler(eta2, fraction):
     return marked
 
 
-def _size_function(space, marked):
+def size_function(centroids, diameter, marked):
     """size_fn(x, y): the target of the old triangle whose centroid is nearest (lower index on a tie)."""
-    centroids = space.nodes[space.triangles].mean(axis=1)
-    target = np.where(marked, 0.5 * space.diameter, space.diameter)
+    target = np.where(marked, 0.5 * diameter, diameter)
     tree = cKDTree(centroids)
     two = min(2, len(centroids))
 
@@ -352,6 +354,63 @@ def _size_function(space, marked):
         return target[chosen]
 
     return size_fn
+
+
+@dataclass(frozen=True)
+class Assessment:
+    """One solve and its estimate for ``adaptive_loop``: unknowns including the prescribed ones, each triangle's
+    centroid, diameter and squared indicator, the squared energy norm of the solution, the time at which the solve
+    ended, and ``result(total, relative, history, reason)``."""
+    unknowns: int
+    centroids: np.ndarray
+    diameter: np.ndarray
+    eta2: np.ndarray
+    energy: float
+    solved_at: float
+    result: Callable
+
+
+def adaptive_loop(mesher, assess, *, relative_tolerance, node_count_limit, iteration_limit, marking_fraction,
+                  on_iteration):
+    """Mesh, ``assess(mesh)`` (an Assessment), stop or mark and remesh; the last result. Checks its own options."""
+    if on_iteration is not None and not callable(on_iteration):
+        raise ValueError("on_iteration must be None or a callable on_iteration(result)")
+    if not callable(mesher):
+        raise ValueError("mesher must be a callable mesher(size_fn) returning a mesh")
+    tolerance = positive_real(relative_tolerance, "relative_tolerance")
+    node_limit = positive_integer(node_count_limit, "node_count_limit")
+    iterations = positive_integer(iteration_limit, "iteration_limit")
+    fraction = positive_real(marking_fraction, "marking_fraction")
+    if fraction > 1.0:
+        raise ValueError("marking_fraction must be in (0, 1]")
+    history, size_fn = [], None
+    while True:
+        t0 = time.perf_counter()
+        mesh = from_mesher(mesher(size_fn))
+        if not isinstance(mesh, Mesh):
+            raise ValueError("mesher must return a planar triangle mesh")
+        t1 = time.perf_counter()
+        a = assess(mesh)
+        total = float(np.sum(a.eta2))
+        relative = float(np.sqrt(total / a.energy)) if a.energy > 0 else (0.0 if total == 0 else float("inf"))
+        reason = None
+        if relative <= tolerance:
+            reason = STOP_REASONS[0]
+        elif len(mesh.nodes) >= node_limit:
+            reason = STOP_REASONS[1]
+        elif len(history) + 1 >= iterations:
+            reason = STOP_REASONS[2]
+        marked = None if reason else doerfler_marking(a.eta2, fraction)
+        t3 = time.perf_counter()
+        history.append(AdaptiveIteration(len(mesh.nodes), a.unknowns, relative,
+                                         0 if marked is None else int(marked.sum()), t1 - t0, a.solved_at - t1,
+                                         t3 - a.solved_at))
+        result = a.result(total, relative, history, reason)
+        if on_iteration is not None:
+            on_iteration(result)
+        if reason:
+            return result
+        size_fn = size_function(a.centroids, a.diameter, marked)
 
 
 def solve_steady_heat_adaptive(mesher, *, thermal_conductivity, prescribed_temperature, heat_source_density=None,
@@ -386,53 +445,23 @@ def solve_steady_heat_adaptive(mesher, *, thermal_conductivity, prescribed_tempe
     if isinstance(prescribed_temperature, Mapping):
         for tag, value in prescribed_temperature.items():
             refuse_text(f"prescribed_temperature[{tag!r}]", value)
-    if on_iteration is not None and not callable(on_iteration):
-        raise ValueError("on_iteration must be None or a callable on_iteration(result)")
-    if not callable(mesher):
-        raise ValueError("mesher must be a callable mesher(size_fn) returning a mesh")
     if not isinstance(prescribed_temperature, Mapping) or not prescribed_temperature:
         raise ValueError("prescribed_temperature must map at least one boundary edge tag to a temperature")
     if element_order not in (1, 2) or isinstance(element_order, (bool, np.bool_)):
         raise ValueError("element_order must be 1 or 2")
-    tolerance = positive_real(relative_tolerance, "relative_tolerance")
-    node_limit = positive_integer(node_count_limit, "node_count_limit")
-    iterations = positive_integer(iteration_limit, "iteration_limit")
-    fraction = positive_real(marking_fraction, "marking_fraction")
-    if fraction > 1.0:
-        raise ValueError("marking_fraction must be in (0, 1]")
 
-    history, size_fn = [], None
-    while True:
-        t0 = time.perf_counter()
-        mesh = from_mesher(mesher(size_fn))
-        if not isinstance(mesh, Mesh):
-            raise ValueError("mesher must return a planar triangle mesh")
-        t1 = time.perf_counter()
+    def assess(mesh):
         space = _Space(mesh, element_order)
         k = _conductivity(mesh, thermal_conductivity)
         T, q_values, _, dirichlet_edges = _solve(space, k, heat_source_density, prescribed_temperature)
-        t2 = time.perf_counter()
+        solved_at = time.perf_counter()
         element_part, edge_part, energy, _ = _estimate(space, k, T, q_values, dirichlet_edges)
         eta2 = element_part + edge_part
-        total = float(np.sum(eta2))
-        relative = float(np.sqrt(total / energy)) if energy > 0 else (0.0 if total == 0 else float("inf"))
-        reason = None
-        if relative <= tolerance:
-            reason = STOP_REASONS[0]
-        elif len(mesh.nodes) >= node_limit:
-            reason = STOP_REASONS[1]
-        elif len(history) + 1 >= iterations:
-            reason = STOP_REASONS[2]
-        marked = None if reason else _doerfler(eta2, fraction)
-        t3 = time.perf_counter()
-        history.append(AdaptiveIteration(len(mesh.nodes), space.size, relative,
-                                         0 if marked is None else int(marked.sum()), t1 - t0, t2 - t1, t3 - t2))
-        result = _result(space, k, T, eta2, total, relative, history, reason)
-        if on_iteration is not None:
-            on_iteration(result)
-        if reason:
-            return result
-        size_fn = _size_function(space, marked)
+        return Assessment(space.size, space.nodes[space.triangles].mean(axis=1), space.diameter, eta2, energy, solved_at,
+                          lambda *outcome: _result(space, k, T, eta2, *outcome))
+
+    return adaptive_loop(mesher, assess, relative_tolerance=relative_tolerance, node_count_limit=node_count_limit,
+                         iteration_limit=iteration_limit, marking_fraction=marking_fraction, on_iteration=on_iteration)
 
 
 def _result(space, k, T, eta2, total, relative, history, reason):
