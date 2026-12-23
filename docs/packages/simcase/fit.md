@@ -129,6 +129,10 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
     given as a combination of parameters (unit-column and in SI). The parameters whose weight in it is
     above 1e-3 are flagged `not determined` and get no standard error and no interval. A parameter the data
     do not see at all (a zero column) is not determined alone.
+  - **The noise of a column.** A difference column carries the output noise of every row, ε |y_i / σ_i| / h in
+    the scaled coordinates, whatever the parameter does; under a large output (300 K) that noise can look like
+    a determined column. A parameter whose column norm is at most 3 ε ‖y / σ‖ / h (two runs per difference, and
+    the scatter of a norm) is not determined alone; `identifiability.column_noise` holds ε ‖y / σ‖ / h.
   - A parameter whose interval is wider than its bounds is flagged `not determined within the bounds`.
   - A pair with |ρ| > 0.99 is reported as strongly correlated.
   - These flags do not change the optimum.
@@ -248,6 +252,7 @@ gates were registered with their thresholds before the code.
 | F16 | y = a + b x, a ≥ 0 near its bound (truth 0.02), σ = 0.05, 200 draws | b covered in at least 92 %; at the bound exactly when active; the reaches flag where it applies | **91.5 % (183 of 200), registered, not met**: a at its bound in 57 draws, where b covered 47 (the conditional interval is narrow); the bound and flag rules hold in every draw (126 flagged) |
 | F13 | the F1-doc data fitted by the slab without its source; and F1-doc | the misfit's report says the residuals are larger than sigma explains; F1-doc's does not | misfit: reduced chi-square 4.6e4, probability 0, sentence shown (k and q also not determined: without a source only q/k shows); F1-doc: reduced chi-square 0.118, probability 0.949, no sentence |
 | F17 | y = a + b x, a ∈ [0, 10], b ∈ [0, 3], truth (−0.05, 2.98), σ = 0.05, 30 seeds | the optimum equal to `lsq_linear`'s within 1e-6; a at its lower bound; b, interior there, not at a bound and with an interval | each of the 30 seeds (before the fix b was called `at the upper bound` in 13) |
+| F19 | y = 300 + a x with an unused b, σ = 0.05, output noise 1e-5 stated | b not determined, no interval; a's interval holds the truth | as required (before the fix: b got a standard error and the fit ended `not_converged`) |
 | F18 | the bar, 20 readings of its largest displacement in mm with 0.2 % noise and no σ, start 150 GPa; and the F1 model with `tolerance` 0.5 | converged, within 0.5 %, truth inside; the early stop `not_converged` | E = 200.07 GPa (+0.04 %), interval [199.91, 200.24], 12 runs; `not_converged` (before the fix: E = 150 GPa after 2 runs, `converged`) |
 | F12 | the F1 model with a's upper bound at 10, 1e3, 1e6 and 1e8 | estimates, intervals and flags agree within 1 % | largest deviation 2.5e-9 (estimates and standard errors), 3.7e-10 (interval ends); no flag in any |
 
