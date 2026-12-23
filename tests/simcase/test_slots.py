@@ -70,6 +70,7 @@ def test_the_frozen_table_equals_its_generator():
                               "topology3d": ["mechanics.topology3d"],
                               "topology2d": ["mechanics.topology2d"],
                               "cohesive2d": ["mechanics.cohesive2d"],
+                              "em.electrostatic_actuation2d": ["em.electrostatic_actuation2d"],
                               "homogenization": ["mechanics.homogenization2d", "mechanics.homogenization3d",
                                                  "thermal.homogenization2d", "thermal.homogenization3d"],
                               "mechanics_shell": ["mechanics.plate2d", "mechanics.shell3d"],

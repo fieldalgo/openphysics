@@ -874,7 +874,7 @@ if (HARNESS / "compare.py").is_file():
     #: 174 until the three thermoviscous acoustics ones,
     #: 177 until the two buoyant flow ones,
     #: 179 until the phase-change region one and the delamination one
-    PHASE3_CORPUS_SIZE = 184
+    PHASE3_CORPUS_SIZE = 186
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

@@ -671,7 +671,8 @@ def _headless_thermal_type(doc):
                                     "mechanics.phase_field_fracture2d",
                                     "flow.thin_film2d",
                                     "thermal.participating_radiation2d",
-                                    "acoustics.thermoviscous2d")), None)
+                                    "acoustics.thermoviscous2d",
+                                    "em.electrostatic_actuation2d")), None)
 
 
 def _require_studio_physics(doc: Document):
