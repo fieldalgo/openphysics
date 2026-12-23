@@ -4465,10 +4465,11 @@ fn check_sketch(c: &Value, path: &str, scale: f64) -> Result<()> {
 /// and including that one, each as JSON with its keys in order. Two documents that agree on all of
 /// that make the same state after that command. No keys (an empty list) without a cache to keep
 /// results in (`OPENPHYSICS_CAD_STEP_CACHE`), for an assembly, or for a worker built without its
-/// sources' hash.
-pub fn read_keyed(raw: &[u8]) -> Result<(Document, Vec<String>)> {
+/// sources' hash. Then the key of the document's geometry (`mesh_input::geometry_key`).
+pub fn read_keyed(raw: &[u8]) -> Result<(Document, Vec<String>, Option<String>)> {
     let value = upgrade(raw)?;
     let keys = step_keys(&value);
+    let geometry = crate::mesh_input::geometry_key(&value);
     let doc = serde_json::from_value(value).map_err(|e| {
         Error::new(
             "CAD_SCHEMA",
@@ -4476,7 +4477,7 @@ pub fn read_keyed(raw: &[u8]) -> Result<(Document, Vec<String>)> {
             format!("The CAD document has a wrongly typed entry: {e}"),
         )
     })?;
-    Ok((doc, keys))
+    Ok((doc, keys, geometry))
 }
 
 fn step_keys(doc: &Value) -> Vec<String> {
