@@ -155,8 +155,8 @@ def test_injected_faults_break_the_beam_criterion(monkeypatch, fault):
         original = _pencil3d.scalar_mass
         monkeypatch.setattr(_pencil3d, "scalar_mass", lambda *a: 1.05 * original(*a))
     else:
-        factor, original = (1.05 if fault == "stress" else -1.0), buckling3d._geometric_stiffness
-        monkeypatch.setattr(buckling3d, "_geometric_stiffness", lambda *a: factor * original(*a))
+        factor, original = (1.05 if fault == "stress" else -1.0), buckling3d.geometric_stiffness
+        monkeypatch.setattr(buckling3d, "geometric_stiffness", lambda *a: factor * original(*a))
     assert np.max(np.abs(deviation(2, -0.5))) > 1e-2
 
 

@@ -25,8 +25,8 @@ __all__ = ["isotropic_elasticity_tensor", "orthotropic_elasticity_tensor", "rota
            "rotate_expansion_tensor"]
 
 COMPONENTS = ("xx", "yy", "zz", "yz", "xz", "xy")
-_FIRST = np.array([0, 1, 2, 1, 0, 0])
-_SECOND = np.array([0, 1, 2, 2, 2, 1])
+FIRST_INDEX = np.array([0, 1, 2, 1, 0, 0])
+SECOND_INDEX = np.array([0, 1, 2, 2, 2, 1])
 SYMMETRY_TOLERANCE = 1e-12
 _ROTATION_TOLERANCE = 1e-12
 
@@ -94,7 +94,7 @@ def _orientation(value):
 
 def _stress_rotation(r):
     """(6, 6) M with stress_global = M stress_material for the ordering above."""
-    a, b = _FIRST, _SECOND
+    a, b = FIRST_INDEX, SECOND_INDEX
     direct = r[np.ix_(a, a)] * r[np.ix_(b, b)]
     crossed = r[np.ix_(a, b)] * r[np.ix_(b, a)]
     return np.where(np.arange(6) < 3, direct, direct + crossed)

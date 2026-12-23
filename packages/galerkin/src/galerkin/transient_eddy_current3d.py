@@ -109,13 +109,13 @@ class TransientEddyCurrent3DResult:
 
 # -- inputs --------------------------------------------------------------------------------------------------------
 
-def _refuse_text(name, value):
+def refuse_text_value(name, value):
     if isinstance(value, (str, bytes)):
         raise TypeError(f"{name} must be a number, not text ({value!r})")
 
 
 def _times(time):
-    _refuse_text("time", time)
+    refuse_text_value("time", time)
     if is_live(time):
         raise TypeError("time: galerkin.transient_eddy_current3d takes NumPy values only")
     t = np.array(time, dtype=float)
@@ -126,7 +126,7 @@ def _times(time):
     return t, uniform_step(t)
 
 
-def _scheme(value):
+def scheme_name(value):
     if not isinstance(value, str) or value not in _SCHEMES:
         raise ValueError(f"time_integration must be one of {_SCHEMES}, not {value!r}")
     return value
@@ -142,7 +142,7 @@ def _signal(value, name):
                 raise ValueError(f"{name} must return a finite real number at t = {t:.6g} s")
             return float(out)
         return at
-    _refuse_text(name, value)
+    refuse_text_value(name, value)
     if is_live(value) or isinstance(value, (bool, np.bool_)) or np.ndim(value) != 0 \
             or np.asarray(value).dtype.kind not in "iuf" or not np.isfinite(value):
         raise ValueError(f"{name} must be a finite real number or a callback t -> number")
@@ -174,11 +174,11 @@ def _drives(count, current, voltage, what, current_name, voltage_name, default):
     return out
 
 
-def _conductivity(mesh, value):
+def checked_conductivity(mesh, value):
     if isinstance(value, Mapping):
         raise TypeError("electrical_conductivity: a scalar or a per-tetrahedron array "
                         "(galerkin.eddy_current3d.region_conductivity builds one from region names)")
-    _refuse_text("electrical_conductivity", value)
+    refuse_text_value("electrical_conductivity", value)
     sigma = real_array(value, "electrical_conductivity")
     if sigma.ndim == 0:
         sigma = np.full(mesh.num_tets, float(sigma))
@@ -189,7 +189,7 @@ def _conductivity(mesh, value):
     return sigma
 
 
-def _wall_dofs(space, edges, field, t):
+def wall_dof_values(space, edges, field, t):
     """Line integrals of field(points, t) along the given edges (6-point Gauss)."""
     p = space.mesh.nodes
     lo, hi = p[space.edges[edges, 0]], p[space.edges[edges, 1]]
@@ -239,9 +239,9 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
     if not isinstance(mesh, Mesh3D):
         raise TypeError("mesh must be a galerkin Mesh3D")
     t, dt = _times(time)
-    scheme = _scheme(time_integration)
-    sigma = _conductivity(mesh, electrical_conductivity)
-    _refuse_text("relative_permeability", relative_permeability)
+    scheme = scheme_name(time_integration)
+    sigma = checked_conductivity(mesh, electrical_conductivity)
+    refuse_text_value("relative_permeability", relative_permeability)
     mur, nu = _nu(mesh, relative_permeability)
     if magnetic_material is not None and (isinstance(iteration_limit, bool) or
                                           not isinstance(iteration_limit, (int, np.integer)) or iteration_limit < 1):
@@ -286,7 +286,7 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
             raise ValueError(f"a stranded coil's current_density must be ({mesh.num_tets}, 3)")
         if np.abs(J[conducting]).max(initial=0.0) > 1e-9 * np.abs(J).max(initial=0.0):
             raise ValueError("a stranded coil's current density must vanish where sigma > 0")
-        _refuse_text("resistance", c.resistance)
+        refuse_text_value("resistance", c.resistance)
         res[k] = float(real_array(c.resistance, "resistance"))
         if not np.isfinite(res[k]) or res[k] < 0:
             raise ValueError("a stranded coil's resistance must be finite and >= 0")
@@ -449,7 +449,7 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
         hist = w1 * a[k - 1] + (w2 * a[k - 2] if k >= 2 and w2 else 0.0)
         x = np.zeros(E)
         if wall_vector_potential is not None and len(we):
-            x[we] = _wall_dofs(space, we, wall_vector_potential, tk if INJECT["wall_time"] else t[1])
+            x[we] = wall_dof_values(space, we, wall_vector_potential, tk if INJECT["wall_time"] else t[1])
         for j in vc:
             V[k, j] = cdrive[j][1](tk)
         for j in cc:

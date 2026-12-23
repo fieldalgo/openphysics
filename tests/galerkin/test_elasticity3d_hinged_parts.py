@@ -83,7 +83,7 @@ def nothing_factored(monkeypatch):
 def without_the_check(call):
     """The same call with the parts check switched off: the solve of the parent commit for a model it accepts."""
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(e3, "_check_parts_held", lambda *args: None, raising=False)
+        patch.setattr(e3, "check_parts_held", lambda *args: None, raising=False)
         return call()
 
 

@@ -90,7 +90,7 @@ def _merge(parts):
     return parts[0]
 
 
-def _assembled(cells, blocks, components, num_nodes):
+def assembled_blocks(cells, blocks, components, num_nodes):
     dofs = (components * cells[:, :, None] + np.arange(components)).reshape(len(cells), -1)
     size = dofs.shape[1]
     return sparse.coo_matrix((blocks.ravel(), (np.repeat(dofs, size, axis=1).ravel(), np.tile(dofs, (1, size)).ravel())),
@@ -99,7 +99,7 @@ def _assembled(cells, blocks, components, num_nodes):
 
 def assemble(cells, corners, num_nodes, components, block):
     """CSR sum over the cells of ``block(cell slice, corner coordinates)``, a chunk of cells at a time."""
-    parts = [_assembled(cells[part], block(part, corners[part]), components, num_nodes)
+    parts = [assembled_blocks(cells[part], block(part, corners[part]), components, num_nodes)
              for part in chunks(len(cells), cells.shape[1], components)]
     return _merge(parts)
 
