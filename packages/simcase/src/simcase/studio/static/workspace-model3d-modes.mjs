@@ -9,6 +9,7 @@
 // largest shape magnitude 5 % of the domain diagonal. The record (mechanics-modes3d-run-v1) keeps every
 // mode's shape at the surface nodes (mode_shapes: modes × nodes × 3, float32), so a run opened from a
 // file draws every mode.
+import {keepElementOrder,recordKind} from './workspace-model3d-cells.mjs';
 import {writtenNumber} from './workspace-number.mjs';
 import {replacePhysics,solidOf,STRINGS} from './workspace-model3d-structure.mjs';
 import {domainDiagonal} from './workspace-model3d-stress.mjs';
@@ -29,14 +30,14 @@ const fail=m=>{throw new Error(m);};
 const sig=(v,n=6)=>Number(Number(v).toPrecision(n));
 const entryOf=doc=>{const list=isObject(doc?.physics)?Object.values(doc.physics).filter(isObject):[];return list.length===1?list[0]:null;};
 export const isModes=doc=>entryOf(doc)?.type===MODES;
-export const isModesRecord=r=>r?.result===MODES_RECORD;
+export const isModesRecord=r=>recordKind(r?.result)===MODES_RECORD;
 
 /** Add Natural frequencies: {doc, notice}; a document that is already Natural frequencies is returned. */
 export function addModes(doc){
  if(isModes(doc))return {doc,notice:null};
  const old=solidOf(doc);
  // the supports of a structure carry over (the same boundaries hold the body); loads do not
- return replacePhysics(doc,{type:MODES,supports:old?copy(old.supports||{}):{},mode_count:DEFAULT_MODE_COUNT});
+ return replacePhysics(doc,keepElementOrder(doc,{type:MODES,supports:old?copy(old.supports||{}):{},mode_count:DEFAULT_MODE_COUNT}));
 }
 /** Set the mode count: a whole number from 1 to 100; 0 and 101 in the engine's words. */
 export function setModeCount(doc,raw){

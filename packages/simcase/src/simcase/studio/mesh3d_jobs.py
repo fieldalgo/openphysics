@@ -46,7 +46,7 @@ import numpy as np
 
 from simcase import (GeometryError, Mesh3DResult, display_complex3d, estimate_mesh3d,
                      mesh3d_to_arrays, parse_geometry, reader)
-from . import limits, run_kinds
+from . import hexahedra3d_runs, limits, run_kinds
 
 _log = logging.getLogger("simcase.studio")
 
@@ -73,8 +73,11 @@ JOB_PREFIX = "m3d-"
 
 def reuse_key(doc: dict) -> str:
     """SHA-256 of the canonical ``geometry`` and ``mesh`` blocks: keys sorted, no spaces, ASCII,
-    numbers as written (``reader.dumps``), so a change of either block changes the key."""
+    numbers as written (``reader.dumps``), so a change of either block changes the key. On hexahedra ``element_order``
+    too: it decides the nodes of the mesh."""
     blocks = {"geometry": doc.get("geometry"), "mesh": doc.get("mesh")}
+    if hexahedra3d_runs.wanted(doc):
+        blocks["element_order"] = hexahedra3d_runs.order_of(doc)
     text = reader.dumps(blocks, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -94,6 +97,8 @@ def estimate(doc: dict, component: str | None = None) -> dict:
     diagnostics beside its own (``I-MESH-GRADING-CAPPED`` for a distance grading that is meshed with a
     longer distance): their messages are passed on in ``notes``, in order."""
     bound(doc)
+    if hexahedra3d_runs.wanted(doc):
+        return hexahedra3d_runs.estimate(doc, component)
     found = estimate_mesh3d(doc, component)
     info = next(d for d in found.diagnostics if d.code == "I-MESH-ESTIMATE")
     return {"code": info.code, "message": info.message, "component": found.component,
@@ -224,6 +229,13 @@ def child(doc: dict, component: str | None, outdir: str, conn) -> None:
         shapes = builder_shapes(model, component)          # cylinders or spheres in a builder shape
         cx = display_complex3d(model, component) if shapes is None else None
         conn.send(("step", "meshing"))
+        if hexahedra3d_runs.wanted(doc):
+            arrays, summary, whole = hexahedra3d_runs.mesh(doc, component, cx)
+            conn.send(("step", "checking"))
+            _write(out, arrays, summary)
+            np.savez(out / MESH, **whole)
+            conn.send(("done", None))
+            return
         built = run_kinds.mesher_for(doc)(doc, component)  # the kind's mesher (run_kinds), its route choice
         conn.send(("step", "checking"))
         if isinstance(built, Mesh3DResult):
@@ -578,6 +590,9 @@ def pack_surface_view(view: dict, arrays: dict, summary: dict, key: str) -> dict
     edges = np.sort(np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]]), axis=1)
     owner = np.concatenate([faces, faces, faces])
     edges, where = np.unique(edges, axis=0, return_index=True)
+    if "corner_nodes" in summary:                       # hexahedra: the edges of cells, not the cuts of their faces
+        shown = hexahedra3d_runs.cell_edges(nodes, edges, arrays["surface_nodes"], summary["corner_nodes"])
+        edges, where = edges[shown], where[shown]
     stats = summary["stats"]
     view.update({
         "mesh": True, "key": key, "region_names": summary["region_names"],
