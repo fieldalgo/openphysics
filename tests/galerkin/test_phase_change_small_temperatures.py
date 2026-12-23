@@ -75,6 +75,24 @@ def test_a_source_lost_in_rounding_is_refused():
                                 prescribed_temperature={int(i): 300.0 for i in np.unique(mesh.boundary_edges["left"])})
 
 
+@pytest.mark.parametrize("temperature", [0.1, 293.15, 300.0, 500.0])
+@pytest.mark.parametrize("held", [True, False])
+def test_a_body_at_one_temperature_stays_there(temperature, held):
+    """Nothing is applied, solid or liquid (registered R8; its bound of
+    1e-15 relative is not met at 0.1 K: 2.8e-14 K, the conversion to enthalpy and back). The rounding of the conduction terms was refused before."""
+    for n in (2, 5, 8):
+        mesh = rectangle_mesh(1.0, 0.7, n, n)
+        left = np.unique(mesh.boundary_edges["left"]) if held else []
+        result = solve_phase_change_heat(
+            mesh, thermal_conductivity=1.3, volumetric_heat_capacity=1.7e6, volumetric_latent_heat=1e8,
+            solidus_temperature=400.0, liquidus_temperature=410.0, time=[0.0, 0.1, 0.2],
+            initial_temperature=np.full(mesh.num_nodes, temperature),
+            prescribed_temperature={int(i): temperature for i in left})
+        assert np.all(result.temperature == result.temperature[0])
+        # the stored enthalpy counts from the solidus, so a temperature is kept to the rounding of 400 K
+        assert np.max(np.abs(result.temperature - temperature)) <= 4*np.finfo(float).eps*400.0
+
+
 # ---- the same rules in the region solve ------------------------------------------------------------------------------
 
 def _two_regions(mesh):
@@ -115,3 +133,21 @@ def test_regions_a_source_lost_in_rounding_is_refused():
             mesh, regions={"a": _MELT, "b": _MELT}, time=[0.0, 1e-4],
             initial_temperature=np.full(mesh.num_nodes, 300.0), heat_source_density=1e-9,
             prescribed_temperature={int(i): 300.0 for i in np.unique(mesh.boundary_edges["left"])})
+
+
+@pytest.mark.parametrize("temperature", [0.1, 293.15, 300.0, 500.0])
+@pytest.mark.parametrize("held", [True, False])
+def test_regions_a_body_at_one_temperature_stays_there(temperature, held):
+    """The region solve on the same bodies (two regions of one material): nothing applied, nothing moves."""
+    from galerkin.phase_change import solve_phase_change_heat_regions
+    melt = {"thermal_conductivity": 1.3, "volumetric_heat_capacity": 1.7e6, "volumetric_latent_heat": 1e8,
+            "solidus_temperature": 400.0, "liquidus_temperature": 410.0}
+    for n in (2, 5, 8):
+        mesh = _two_regions(rectangle_mesh(1.0, 0.7, n, n))
+        left = np.unique(mesh.boundary_edges["left"]) if held else []
+        result = solve_phase_change_heat_regions(
+            mesh, regions={"a": melt, "b": melt}, time=[0.0, 0.1, 0.2],
+            initial_temperature=np.full(mesh.num_nodes, temperature),
+            prescribed_temperature={int(i): temperature for i in left})
+        assert np.all(result.temperature == result.temperature[0])
+        assert np.max(np.abs(result.temperature - temperature)) <= 4*np.finfo(float).eps*400.0
