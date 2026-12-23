@@ -27,6 +27,9 @@ label.wide input,textarea{width:100%;font:13px ui-monospace,monospace}
 .fit-band{fill:#2f5f9e;fill-opacity:.18;stroke:none}
 .fit-curve{fill:none;stroke:#2f5f9e;stroke-width:1.6}
 .fit-point{fill:#b5452b}
+.fit-left-out{fill:none;stroke:#b5452b;stroke-width:1.5}
+.left-out-rows{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.2rem .6rem;align-items:center}
+.left-out-rows input[type=text]{width:100%;box-sizing:border-box}
 .fit-residual{fill:#b5452b}
 .fit-bar{stroke:#b5452b;stroke-width:1.2}
 .fit-zero{stroke:#7b8794;stroke-dasharray:4 3}
