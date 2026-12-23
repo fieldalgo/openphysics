@@ -1363,7 +1363,8 @@ REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s",)}
 # The registry additions of galerkin.compressible_flow (api inputs; pressure and mass_density gain the initial_ role).
 COMPRESSIBLE_FLOW_MENUS = {"heat_capacity_ratio": ("1",), "specific_gas_constant": ("J/(kg K)", "kJ/(kg K)"),
                            "total_pressure": ("Pa", "kPa"), "total_temperature": ("K", "mK", "degC"),
-                           "end_time": ("us", "ms", "s"), "courant_number": ("1",), "translation": ("mm", "m")}
+                           "end_time": ("us", "ms", "s"), "courant_number": ("1",), "translation": ("mm", "m"),
+                           "sutherland_temperature": ("K",), "prandtl_number": ("1",)}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -2151,7 +2152,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("api",), name
     assert units.quantity("initial_pressure").places == ("api", "result")
     assert "api" in units.quantity("initial_mass_density").places
-    assert len(units._ENTRIES) == 588 and len(names) == 771
+    # its viscous stage adds sutherland_temperature and prandtl_number (api): 588 and 771 until then.
+    assert len(units._ENTRIES) == 590 and len(names) == 773
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

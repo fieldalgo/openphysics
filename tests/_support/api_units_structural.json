@@ -352,6 +352,7 @@
     {"name": "reconstruction", "category": "enum", "source": "2D compressible flow (2026-12-22)", "scope": ["galerkin.compressible_flow"], "note": "\"linear\" (second order) or \"constant\" (first order)", "reviewer_note": "Selects an algorithm; carries no physical units."},
     {"name": "limiter", "category": "enum", "source": "2D compressible flow (2026-12-22)", "scope": ["galerkin.compressible_flow"], "note": "the gradient limiter: \"venkatakrishnan\", \"barth_jespersen\" or \"none\"", "reviewer_note": "Selects an algorithm; carries no physical units."},
     {"name": "carbuncle_remedy", "category": "flag", "source": "2D compressible flow (2026-12-22)", "scope": ["galerkin.compressible_flow"], "note": "HLLE on every edge of a cell next to a pressure ratio above 1.5", "reviewer_note": "A switch; carries no physical units."},
+    {"name": "transport_model", "category": "object", "source": "2D compressible flow, viscous (2026-12-22)", "scope": ["galerkin.compressible_flow"], "note": "None (Euler) or a ConstantTransport or SutherlandTransport (Navier-Stokes)", "reviewer_note": "An object holding registry quantities; carries no value itself."},
     {"name": "flow_direction", "category": "positional data", "source": "2D compressible flow (2026-12-22)", "scope": ["galerkin.compressible_flow"], "note": "the direction of a subsonic inflow, a vector normalized by the condition", "reviewer_note": "A direction is dimensionless; it is not an angle quantity of the registry."}
   ]
 }
