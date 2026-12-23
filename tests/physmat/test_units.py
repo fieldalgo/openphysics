@@ -1830,6 +1830,13 @@ PLATE_OUTPUT_ONLY = {"moment_per_width": "N", "transverse_shear_strain": "1", "e
 # (the other time menus keep the design's).
 DESIGN_AMENDMENTS = {"time": TIME + ("day",)}
 
+# The registry addition of the 2D semiconductor small-signal AC analysis (all outputs).
+SMALL_SIGNAL_MENUS = {"corner_frequency": ("Hz", "kHz", "MHz", "GHz", "THz")}
+SMALL_SIGNAL_OUTPUT_ONLY = {"admittance_per_depth": "S/m", "small_signal_conductance_per_depth": "S/m",
+                            "admittance_rounding_scale_per_depth": "S/m", "weighted_admittance_per_depth": "S/m",
+                            "weighted_admittance_rounding_scale_per_depth": "S/m",
+                            "quasi_static_conductance_per_depth": "S/m", "quasi_static_capacitance_per_depth": "F/m"}
+
 
 def test_r11_every_menu_equals_the_design_table():
     tables = (DESIGN_MENUS, OUTPUT_ONLY, PHASE2_MENUS, PHASE2_OUTPUT_ONLY, PHASE3_MENUS, PHASE3_OUTPUT_ONLY,
@@ -1872,7 +1879,8 @@ def test_r11_every_menu_equals_the_design_table():
               RICHARDS_DOCUMENT_OUTPUT_ONLY, COMPRESSIBLE_FLOW_DOCUMENT_MENUS,
               COMPRESSIBLE_FLOW_OUTPUT_ONLY, MOVING_CONDUCTOR3D_MENUS,
               MOVING_CONDUCTOR3D_OUTPUT_ONLY, MHD_DUCT_MENUS, MHD_DUCT_OUTPUT_ONLY,
-              MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY)
+              MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY,
+              SMALL_SIGNAL_MENUS, SMALL_SIGNAL_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1900,7 +1908,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRACTURE_ANGLE_MENUS,
                        **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
                        **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS, **RICHARDS_DOCUMENT_MENUS,
-                       **DESIGN_AMENDMENTS, **COMPRESSIBLE_FLOW_DOCUMENT_MENUS, **MOVING_CONDUCTOR3D_MENUS, **MHD_DUCT_MENUS, **MHD_FLOW_MENUS}.items():
+                       **DESIGN_AMENDMENTS, **COMPRESSIBLE_FLOW_DOCUMENT_MENUS, **MOVING_CONDUCTOR3D_MENUS, **MHD_DUCT_MENUS, **MHD_FLOW_MENUS,
+                       **SMALL_SIGNAL_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -1926,7 +1935,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **CRACK_BAND_OUTPUT_ONLY,
                        **FSI_DOCUMENT_OUTPUT_ONLY, **SHELL_SUPPORT_OUTPUT_ONLY,
                        **RICHARDS_DOCUMENT_OUTPUT_ONLY, **COMPRESSIBLE_FLOW_OUTPUT_ONLY,
-                       **MOVING_CONDUCTOR3D_OUTPUT_ONLY}.items():
+                       **MOVING_CONDUCTOR3D_OUTPUT_ONLY, **SMALL_SIGNAL_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2679,7 +2688,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("prandtl_number", "sutherland_temperature"):
         assert units.quantity(name).places == ("api",), name
     assert units.quantity("prandtl_number").unit == "1" and units.quantity("sutherland_temperature").unit == "K"
-    assert len(units._ENTRIES) == 798 and len(names) == 1054
+    # galerkin.semiconductor's small-signal analysis adds the eight bases of SMALL_SIGNAL_MENUS and
+    # SMALL_SIGNAL_OUTPUT_ONLY (all outputs): 798 and 1054 until then.
+    assert units.quantity("corner_frequency").places == ("result",)
+    assert len(units._ENTRIES) == 806 and len(names) == 1062
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
