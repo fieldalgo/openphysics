@@ -125,10 +125,3 @@ def test_a_small_or_slender_mesh_without_a_layer_keeps_the_default_ordering(monk
                                   speed_of_sound=C, outward_normal_velocity={"x0": -V0},
                                   specific_acoustic_impedance={"x1": RHO_C})
     assert seen == ["default"]*3
-
-
-@pytest.mark.parametrize("scale", [1e-6, 1.0, 1e3])
-def test_the_section_count_of_a_box(scale):
-    points = box_mesh(4.0, 1.0, 0.5, 40, 10, 5).nodes*scale
-    assert ac._section_nodes(points) == pytest.approx((41*11*6/2.0)**(2/3)*0.5, rel=1e-12)
-    assert ac._section_nodes(points[:0]) == ac._section_nodes(0*points) == 0

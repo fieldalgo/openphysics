@@ -140,3 +140,22 @@ def test_the_checked_factor_of_a_real_and_of_a_complex_matrix(phase):
         def solve(self, b, trans="N"):
             return factor.solve(b, trans) * (1.0 + 1e-6)
     assert 1e-8 < backward_error(matrix, Wrong()) < 1e-5
+
+
+@pytest.mark.parametrize("sides", [(1.0, 1.0, 1.0), (1e-6, 1e-6, 1e-6), (1.0, 100.0, 0.01), (1e3, 1.0, 1.0)])
+def test_the_layers_of_a_grid_do_not_depend_on_the_shape_of_its_cells(sides):
+    """A 9 x 7 x 5 grid coupled along its axes: 280, 270 and 252 couplings along x, y and z."""
+    from galerkin.core.dissection import cross_section
+    counts = (9, 7, 5)
+    line = [sp.diags([np.ones(n - 1), np.ones(n), np.ones(n - 1)], [-1, 0, 1]) for n in counts]
+    eye = [sp.eye(n) for n in counts]
+    matrix = sp.csc_matrix(sp.kron(sp.kron(line[0], eye[1]), eye[2]) + sp.kron(sp.kron(eye[0], line[1]), eye[2])
+                           + sp.kron(sp.kron(eye[0], eye[1]), line[2]))
+    axes = [np.linspace(0.0, side, n) for side, n in zip(sides, counts)]
+    points = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1).reshape(-1, 3)
+    layers, couplings = cross_section(matrix, points)
+    x, y, z = 8*802/280, 6*802/270, 4*802/252                                  # cells over the share of the couplings
+    assert layers == pytest.approx(z, rel=1e-12)
+    assert couplings == pytest.approx(z*y*(315 + 2*802)/315, rel=1e-12) and y < x
+    assert cross_section(matrix, points*[1, 1, 0]) == (0.0, 0.0)
+    assert cross_section(matrix[:0, :0], points[:0]) == cross_section(sp.eye(4, format="csc"), points[:4]) == (0.0, 0.0)
