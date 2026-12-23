@@ -31,8 +31,8 @@ never loosened:
 - K9: I-DEFAULT-BOUNDARY on exactly left and bottom of the example; W-RICHARDS-PONDING fires on rain above Ks into a
   column with a no-flow base, at its path, and says that the flux is still forced in, that the head there is not
   physical and that the water that could not enter is not estimated; silent on the example and for an upward flux
-  through the bottom of a column holding a water table; W-RICHARDS-FRONT is present exactly when front_resolution
-  exceeds 0.5 (and fires on a coarse dry column); I-RICHARDS-SUBSTEPS is present exactly when some interval has more
+  through the bottom of a column holding a water table; W-RICHARDS-FRONT is present exactly when front_conductivity_ratio
+  exceeds 10^2.5 (and fires on a coarse dry column); I-RICHARDS-SUBSTEPS is present exactly when some interval has more
   than one substep (every transient run here and VG2D-D).
 - G: determinism of the example and of K1b, twice in a process and once in a fresh process (one thread).
 
@@ -168,11 +168,11 @@ def assert_balances(summary, record_property, key):
 
 def assert_notes(result):
     """K9c: I-RICHARDS-SUBSTEPS is present exactly when some interval was solved in more than one substep, and
-    W-RICHARDS-FRONT exactly when front_resolution exceeds 0.5."""
+    W-RICHARDS-FRONT exactly when front_conductivity_ratio exceeds 10^2.5 (amendment 3 of the engine, 15.2)."""
     codes = {d.code for d in result.doc.diagnostics}
     halved = bool(np.any(np.asarray(result.solved.substeps) > 1)) if not result.steady else False
     assert ("I-RICHARDS-SUBSTEPS" in codes) == halved, halved
-    assert ("W-RICHARDS-FRONT" in codes) == (float(result.solved.front_resolution) > 0.5)
+    assert ("W-RICHARDS-FRONT" in codes) == (float(result.solved.front_conductivity_ratio) > 10.0 ** 2.5)
     return halved
 
 
@@ -837,8 +837,9 @@ def test_k7_r47_fields_above_the_limit(monkeypatch):
 
 
 def test_k7_r40_a_step_that_fails_after_its_halvings_is_e_domain(tmp_path):
+    # Picard named: the default is Newton from the engine's amendment 3 (15.5); the Picard refusal names Newton
     with pytest.raises(DocumentError) as info:
-        solved(g2_document())
+        solved(g2_document(nonlinear_solver="picard"))
     assert (info.value.code, info.value.path) == ("E-DOMAIN", "physics.column")
     message = str(info.value)
     assert "did not converge" in message and ("t = 1800.0 s" in message or "t = 3600.0 s" in message), message
@@ -939,13 +940,15 @@ def test_k9c_front_note_on_a_coarse_dry_column(record_property):
                      [60 * k for k in range(16)])
     result = solved(data)
     report(record_property, "k9c_front", float(result.solved.front_resolution))
+    report(record_property, "k9c_front_conductivity_ratio", float(result.solved.front_conductivity_ratio))
     assert [d.path for d in result.doc.diagnostics if d.code == "W-RICHARDS-FRONT"] == ["physics.column"]
     assert_notes(result)
 
 
 def vg2d_document():
     """The engine's VG2D case on the region route (VG2D-D): Celia sand 1 x 0.6 m from h = -2 m, 0.1 Ks on a patch
-    0.4 <= x <= 0.6 of the top, free drainage at the bottom, 24 steps of 300 s, Picard."""
+    0.4 <= x <= 0.6 of the top, free drainage at the bottom, 24 steps of 300 s, Picard (named in the document since Newton became the engine's
+    default, amendment 3, 15.5)."""
     return {"openphysics": "0.3", "name": "A patch of inflow into dry sand",
             "geometry": {"version": 1, "components": {"box": {
                 "dimension": "2d", "length_unit": "m", "depth": None,
@@ -955,7 +958,7 @@ def vg2d_document():
             "materials": {"sand": {"soil_model": dict(CELIA_DOC)}},
             "physics": {"box": {"type": "flow.richards2d", "gravity_direction": [0, -1],
                                 "inward_volumetric_flux": {"patch": "9.22e-6 m/s"}, "free_drainage": ["bottom"],
-                                "initial_pressure_head": "-2 m"}},
+                                "initial_pressure_head": "-2 m", "nonlinear_solver": "picard"}},
             "mesh": {"element_size": "0.025 m"},
             "study": {"type": "transient", "time": {"unit": "s", "values": [300 * k for k in range(25)]}},
             "results": {"save_fields": False, "plots": False}}
@@ -1037,4 +1040,68 @@ def test_fields_and_layout_of_the_example(example_run):
     assert counts == [int(np.sum(a["seepage_active"][k][right])) for k in range(73)]
     assert isinstance(example_run.solved, RichardsResult)
     assert s["front_resolution"] == float(example_run.solved.front_resolution)
+    assert s["front_conductivity_ratio"] == float(example_run.solved.front_conductivity_ratio)
     assert s["engine_warnings"] == list(example_run.solved.warnings)
+
+
+# ------------------------------------------------------------------------------------------------ amendment 3 of the engine
+def _cli(*args):
+    import contextlib
+    import io
+    from simcase.cli import main
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = main([str(a) for a in args])
+    return code, out.getvalue(), err.getvalue()
+
+
+@pytest.mark.parametrize("accepted", [False, True])
+def test_st_strict_refuses_an_unacknowledged_ponding_warning(accepted, tmp_path):
+    """15.4 ST: --strict exits 3 on the ponding case; with accept for W-RICHARDS-PONDING it exits 0 and the diagnostic
+    carries the reason."""
+    data = ponding_column()
+    if accepted:
+        data["physics"]["column"]["accept"] = {"W-RICHARDS-PONDING": "the head on top is not read"}
+    path = tmp_path / "ponding.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    code, _out, err = _cli("run", path, "--strict", "--out", tmp_path / "out")
+    assert code == (0 if accepted else 3), err
+    if not accepted:
+        assert "W-RICHARDS-PONDING" in err
+    result = solved(data)
+    found = [d for d in result.doc.diagnostics if d.code == "W-RICHARDS-PONDING"]
+    assert len(found) == 1 and found[0].acknowledged == ("the head on top is not read" if accepted else None)
+
+
+def head_on_side(gravity):
+    return rectangle("A head held on a side", 0.5, 1, (5, 10),
+                     {"soil_model": dict(CELIA_DOC), "gravity_direction": gravity, "initial_pressure_head": "-1 m",
+                      "prescribed_pressure_head": {"left": "-0.5 m", "top": "-0.5 m"}}, [0, 60])
+
+
+@pytest.mark.parametrize("gravity, expected, span", [([0, -1], ["physics.column.prescribed_pressure_head.left"], "1 m"),
+                                                     ([-1, 0], ["physics.column.prescribed_pressure_head.top"], "0.5 m"),
+                                                     ([0, 0], [], None)])
+def test_head_not_level_on_a_side_that_spans_a_height(gravity, expected, span):
+    """15.4: W-RICHARDS-HEAD-NOT-LEVEL at a prescribed head whose side spans a height along g_hat; silent on a level
+    side and without gravity."""
+    result = solved(head_on_side(gravity))
+    found = [d for d in result.doc.diagnostics if d.code == "W-RICHARDS-HEAD-NOT-LEVEL"]
+    assert [d.path for d in found] == expected
+    if expected:
+        assert f"spans {span}" in found[0].message and "not a pool" in found[0].message
+
+
+def test_ev_an_evaporation_the_soil_cannot_supply_is_e_domain_at_the_flux():
+    """15.3 EV through the document: 5 mm/day out of a silt column for 5 days is E-DOMAIN at the flux name."""
+    silt = {"type": "van_genuchten_mualem", "residual_water_content": 0.034, "saturated_water_content": 0.46,
+            "van_genuchten_alpha": "1.6 1/m", "van_genuchten_exponent": 1.37,
+            "saturated_hydraulic_conductivity": "6.944444444444445e-7 m/s", "pore_connectivity": 0.5}
+    data = rectangle("Evaporation from silt", 0.01, 0.5, (1, 50),
+                     {"soil_model": silt, "gravity_direction": [0, -1], "initial_pressure_head": "-1 m",
+                      "inward_volumetric_flux": {"top": "-5.787037037037037e-8 m/s"}},
+                     [5 * 86400 * k / 120 for k in range(121)])
+    with pytest.raises(DocumentError) as info:
+        solved(data)
+    assert (info.value.code, info.value.path) == ("E-DOMAIN", "physics.column.inward_volumetric_flux.top")
+    assert "cannot supply that evaporation" in str(info.value)

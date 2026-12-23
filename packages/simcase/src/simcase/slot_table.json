@@ -1135,6 +1135,7 @@
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{flow.navier_stokes3d}.traction", "physics_kind": "flow3d"},
 {"forms": ["SL", "TA"], "kind": "quantity", "pattern": "physics.*{flow.navier_stokes3d}.traction.*", "physics_kind": "flow3d", "quantity": "traction"},
 {"kind": "enum", "pattern": "physics.*{flow.navier_stokes3d}.type", "physics_kind": "flow3d", "required": true, "values": ["flow.navier_stokes3d"]},
+{"kind": "accept", "pattern": "physics.*{flow.richards2d}.accept", "physics_kind": "richards2d"},
 {"kind": "index", "pattern": "physics.*{flow.richards2d}.continuation_steps", "physics_kind": "richards2d"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "flow.richards2d is P1 only (row-sum lumping of P2 triangles gives zero vertex masses, and the monotonicity of the lumped scheme is a P1 property)", "pattern": "physics.*{flow.richards2d}.element_order", "physics_kind": "richards2d"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "the engine has no source term (no root uptake or wells)", "pattern": "physics.*{flow.richards2d}.fluid_source_density", "physics_kind": "richards2d"},
