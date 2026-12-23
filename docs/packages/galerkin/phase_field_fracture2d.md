@@ -161,7 +161,9 @@ node (h_e the longest edge).
   the compressive principal strains, not the shear and the lateral coupling across it), and it stays silent
   because it keeps the contact itself.
 - `PhaseFieldConvergenceError` when the displacement matrix is singular (with k = 0 a fully broken band carries no
-  stiffness): the message names `residual_stiffness`, and the converged steps are kept.
+  stiffness): the message names `residual_stiffness`, and the converged steps are kept. With split `"spectral"`
+  and k below 1e-4 a broken band can stall the displacement Newton iteration (its energy is only piecewise
+  smooth); the error then advises k = 1e-4, which converges on the shipped example and on an opened oblique crack.
 - TypeError: a mesh that is not a `galerkin.mesh.Mesh`, text quantities, JAX and PyTorch values.
 
 ## Validation

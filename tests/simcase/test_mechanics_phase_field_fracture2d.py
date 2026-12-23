@@ -675,3 +675,11 @@ def test_accept_acknowledges_the_run_warnings_for_strict(tmp_path):
     path = tmp_path / "accepted.json"
     path.write_text(json.dumps(data))
     assert main(["run", str(path), "-o", str(tmp_path / "accepted"), "--strict"]) == 0
+
+
+def test_a_spectral_newton_stall_passes_the_engines_advice_on():
+    """Review F1: the stop advice follows the engine's residual_stiffness advice rather than asking for a report."""
+    advice = kind.stop_advice("the displacement subproblem did not converge in 50 Newton iterations; with split "
+                              "'spectral' and residual_stiffness 1e-06 the broken band can stall Newton's method: "
+                              "residual_stiffness 1e-4 converges on the shipped example")
+    assert "1e-4" in advice and advice != kind.SOLVER_ADVICE

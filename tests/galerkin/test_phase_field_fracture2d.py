@@ -731,3 +731,20 @@ def test_a_free_sided_volumetric_deviatoric_band_names_why_the_displacement_solv
                                                          "keeps only volumetric compression"):
         solve_phase_field_fracture_2d(mesh, split="volumetric-deviatoric", traction={"top": (0.0, -7.53e7)},
                                       prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0}, **base)
+
+
+def test_a_spectral_newton_stall_advises_a_residual_stiffness_of_1e_4():
+    """Review F1: an opened oblique crack held broken stalls the spectral displacement solve with k = 1e-6; the error
+    advises residual_stiffness 1e-4, which converges."""
+    ell = 1e-3
+    mesh = rectangle_mesh(4 * ell, 4 * ell, 20, 20)
+    x, y = mesh.nodes.T
+    bottom = mesh.boundary["bottom"]
+    corner = int(bottom[np.argmin(x[bottom])])
+    held = {int(i): 1.0 for i in np.flatnonzero(np.abs(y - x) <= 0.75 * 4 * ell / 20)}
+    arguments = dict(youngs_modulus=210e9, poisson_ratio=0.3, plane="strain", critical_energy_release_rate=2.7e3,
+                     length_scale=ell, load_factors=[1.0], split="spectral", prescribed_damage=held,
+                     prescribed_displacement={("bottom", 1): 0.0, (corner, 0): 0.0, ("top", 1): 1e-7})
+    with pytest.raises(PhaseFieldConvergenceError, match="residual_stiffness 1e-4"):
+        solve_phase_field_fracture_2d(mesh, **arguments)
+    solve_phase_field_fracture_2d(mesh, residual_stiffness=1e-4, **arguments)
