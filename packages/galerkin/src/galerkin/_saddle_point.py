@@ -58,8 +58,8 @@ def unresolved(system, x, b, velocities, pressures):
 
 
 def refusal(part, solver="Stokes"):
-    """The error message for ``part`` of ``unresolved``; ``solver`` names the flow whose velocity is refused."""
-    message = "Stokes solve failed the normalized residual tolerance"
+    """The error message for ``part`` of ``unresolved``; ``solver`` names the flow that is refused."""
+    message = f"{solver} solve failed the normalized residual tolerance"
     if part == "system":
         return message + " (singular or ill-conditioned)"
     if part == "velocity":
@@ -130,9 +130,11 @@ class Factored:
     """The factors of the scaled system; ``mean`` None leaves the last row and column out.
 
     ``aspect`` is the ``thinness`` of the domain: along a thin gap the entries of B in the long direction are that
-    much smaller, and s grows with it so that they are not lost. Raises ValueError for a singular system."""
+    much smaller, and s grows with it so that they are not lost. Raises ValueError for a singular system.
+    ``solver`` names the flow in a refusal."""
 
-    def __init__(self, A, B, mean=None, aspect=1.0, ordering=None):
+    def __init__(self, A, B, mean=None, aspect=1.0, ordering=None, solver="Stokes"):
+        self.solver = solver
         A, B = A.tocsr(), B.tocsr()
         largest = _largest(A)
         self.s = s = _PRESSURE_SCALE * _power(largest * aspect / (_largest(B) or np.inf))
@@ -150,7 +152,7 @@ class Factored:
             self.lu = (splu(self.system, permc_spec=ordering) if mean is None else
                        _EnclosedFactor(self.system, B.shape[1], condition, ordering))
         except RuntimeError as error:
-            raise ValueError(refusal("system")) from error
+            raise ValueError(refusal("system", solver)) from error
 
     def solve(self, momentum, continuity, refinement_steps=2, accept=True, held=None):
         """The solution (velocity, pressure, multiplier of the mean pressure).
@@ -166,7 +168,7 @@ class Factored:
         if part is None and accept and self._uncertain(x, b, held):
             part = "velocity"
         if part is not None:
-            raise ValueError(refusal(part))
+            raise ValueError(refusal(part, self.solver))
         end = velocities + pressures
         return x[:velocities], self.s * x[velocities:end], self.g * float(x[-1]) if self.gauge else 0.0
 
@@ -234,10 +236,11 @@ class Factored:
         return not self.at_rest
 
 
-def solve(A, B, mean, momentum, continuity, aspect=1.0, ordering=None, refinement_steps=2, held=None, keep=None):
-    """``Factored(A, B, mean, aspect, ordering).solve(momentum, continuity, held=held)``; the factors are appended to
+def solve(A, B, mean, momentum, continuity, aspect=1.0, ordering=None, refinement_steps=2, held=None, keep=None,
+          solver="Stokes"):
+    """``Factored(A, B, mean, aspect, ordering, solver).solve(momentum, continuity, held=held)``; the factors are appended to
     the list ``keep``, if given."""
-    factors = Factored(A, B, mean, aspect, ordering)
+    factors = Factored(A, B, mean, aspect, ordering, solver)
     solution = factors.solve(momentum, continuity, refinement_steps, held=held)
     if keep is not None:
         keep.append(factors)

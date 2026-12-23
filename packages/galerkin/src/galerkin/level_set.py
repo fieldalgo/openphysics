@@ -454,6 +454,7 @@ def heaviside(phi, eps):
 
 class _TwoPhase(_ns_common.NavierStokes):
     """The Taylor–Hood system with quadrature-point density and viscosity, per-component walls and the loads."""
+    solver = "Two-phase flow"
 
     def __init__(self, mesh, walls, slips):
         super().__init__(mesh, 1.0, 1.0, None, None, None)
@@ -572,7 +573,8 @@ class _TwoPhase(_ns_common.NavierStokes):
         rows = np.arange(self.n1)[1:] if self.closed else np.arange(self.n1)
         bp = self.B[rows]
         self.factors.clear()
-        self.factors.append(_saddle_point.Factored(matrix[free][:, free], bp[:, free], None, self.aspect))
+        self.factors.append(_saddle_point.Factored(matrix[free][:, free], bp[:, free], None, self.aspect,
+                                                   solver=self.solver))
         return free, rows
 
     def correct(self, factored, u, pressure, coefficient, load, history):
@@ -606,7 +608,7 @@ class _TwoPhase(_ns_common.NavierStokes):
         self.factors.clear()
         u[free], pressure[rows], _ = _saddle_point.solve(matrix[free][:, free], bp[:, free], None,
                                                          (rhs - matrix @ u)[free], -(bp @ u), self.aspect, held=u,
-                                                         keep=self.factors)
+                                                         keep=self.factors, solver=self.solver)
         if self.closed:
             pressure -= (self.mean @ pressure)/self.mean.sum()
         return u, pressure, 0.0, free
