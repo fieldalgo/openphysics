@@ -114,7 +114,7 @@ Passed to the engine only when the document gives them; the summary's `engine_op
 | `seepage_passes` | both | 20 |
 | `continuation_steps` | steady | 4 |
 
-`accept` (`{code: reason}`) on the physics entry acknowledges `W-RICHARDS-PONDING`, `W-RICHARDS-FRONT` and
+`accept` (`{code: reason}`) on the physics entry acknowledges `W-RICHARDS-PONDING` and
 `W-RICHARDS-HEAD-NOT-LEVEL`. These warnings are raised during the run, and `simcase run --strict` exits 3 while one is
 unacknowledged. The results are still written.
 
@@ -134,7 +134,8 @@ unacknowledged. The results are still written.
 | `fluid_balance_residual`, `fluid_balance_step_residual` | each step's `(ΔW − dt × net inflow)` over the run's largest step scale, and over its own |
 | `maximum_pressure_head` | `{name: series}` the largest nodal head on each flux and rain name |
 | `seepage` | `{name: {nodes, active_nodes, first_active_time}}` |
-| `ponding`, `front_resolution`, `front_conductivity_ratio`, `engine_warnings` | the warnings below and their numbers |
+| `ponding`, `engine_warnings` | the warnings below and their numbers |
+| `front_resolution`, `front_conductivity_ratio`, `front_resolution_judged`, `front_resolution_note` | the engine's two front measures (reported, not judged); `front_resolution_judged` is `false`; the note is there when water enters unsaturated soil |
 | `engine_options` | the options as used |
 
 A steady summary has the same keys without the time axis, with `balance_residual`. The four water-balance rows are the
@@ -150,9 +151,14 @@ would exceed 2 GiB are refused before the solve.
 |---|---|---|
 | `I-DEFAULT-BOUNDARY` | a side or tag no key names | `physics.<n>.<side>` |
 | `W-RICHARDS-PONDING` | infiltration through a rain or flux name raises the head on its upward-facing edges above `10 × head_tolerance` (the engine's rule; never for a zero flux, an injection from below or a well wall) | `physics.<n>.rainfall_rate.<name>` or `….inward_volumetric_flux.<name>` |
-| `W-RICHARDS-FRONT` | `front_conductivity_ratio` above 10^2.5: K changes by more than that factor across one element (the engine's rule, calibrated, not derived; it misses on some soils) | `physics.<n>` |
 | `W-RICHARDS-HEAD-NOT-LEVEL` | a prescribed head on a name whose height along `g_hat` spans more than `10 × head_tolerance`: one value over a height is not a pool or a water table | `physics.<n>.prescribed_pressure_head.<name>` |
 | `I-RICHARDS-SUBSTEPS` | some step was solved in substeps | `physics.<n>` |
+
+**Front resolution is not judged.** A mesh or a time step too coarse across a wetting front can overestimate the
+infiltration by tens of percent, and no single-run measure tested judged it reliably (the engine's
+[amendment 3](../galerkin/richards.md#amendment-3-after-the-second-independent-review)). A run in which water enters
+unsaturated soil therefore says so in its summary text: "front resolution not judged: …; compare with the same
+document on a mesh refined across the front, with the time steps halved". That comparison is the recommended check.
 
 The ponding warning says plainly that the flux is still forced in, so the head there is not physical (it is not a
 ponding depth), and that the water that could not have entered is not estimated: that needs a second solve with a
@@ -190,15 +196,15 @@ below). Iteration counts are reported, never asserted.
 | K8e | the example's cumulative rain: 0.04 m² at 120 min, 49/1200 m² from 125 min on | 1e-12 relative | 3.3e-16; 3.3e-16 |
 | K9a | `I-DEFAULT-BOUNDARY` on the example | exactly left and bottom | exactly left and bottom |
 | K9b | `W-RICHARDS-PONDING` on rain at 2 Ks into a closed column; silent on the example and on an upward flux through the bottom | fires at its path; silent | fires on 8 of its steps (largest head 0.455 m) and says that the flux is still forced in, so the head there is not physical, and that nothing is estimated; silent on both |
-| K9c | `W-RICHARDS-FRONT` and `I-RICHARDS-SUBSTEPS` present exactly when their rules hold, on every transient document and on VG2D-D | presence ⇔ the rule | holds: the front note fires on the coarse dry column (`front_resolution` 0.572); VG2D-D (3651 triangles) halves its first step into 4 substeps and carries the substeps note |
+| K9c | `I-RICHARDS-SUBSTEPS` present exactly when its rule holds, and the front note in the summary text exactly when water enters unsaturated soil, on every transient document and on VG2D-D | presence ⇔ the rule | holds: the front note is on the coarse dry column and on the example; no `W-RICHARDS-FRONT`; VG2D-D (3651 triangles) halves its first step into 4 substeps and carries the substeps note |
 | G | the example and K1b twice in a process and in a fresh one | identical | identical |
 
 The example takes 72 steps of 300 s with no step halved; 5 seepage nodes on `right` start active, then 2, then 1
 from 25 min on; the largest `|fluid_balance_residual|` is 6.8e-12. **K9c, post hoc:** its front case first took 24
 steps of 1 h, the setup the engine's WF gate dropped after its own first run (the column fills within the first hour
 and leaves no front: `front_resolution` measured 0.0 and the note did not fire). It now is the engine's WF case,
-15 steps of 60 s, and measures 0.572; the threshold 0.5 is unchanged. From the engine's amendment 3 the note follows
-`front_conductivity_ratio` (3.9e6 on this case). The gates of that amendment that go through the document are:
+15 steps of 60 s, and measures 0.572. From the engine's amendment 3 no front warning is raised (`W-RICHARDS-FRONT`
+is withdrawn) and the summary carries the front note instead. The gates of that amendment that go through the document are:
 - ST: `--strict` exits 3 on the ponding column, and 0 with `accept`, whose reason is carried;
 - `W-RICHARDS-HEAD-NOT-LEVEL`: fires on a side that spans a height (1 m, and 0.5 m with gravity along −x), and is
   silent on a level side and without gravity;
