@@ -246,7 +246,8 @@ def warn_concentration_jump(doc, given, results):
             "W-CONCENTRATION-JUMP", path,
             f"{a!r} and {b!r} fix different concentrations ({'; '.join(values)}) and meet with no gap between them: near "
             f"the corner the diffusive flux grows without bound as the elements shrink, so {results} are values of this "
-            "mesh, not of the problem. Their sum is not affected: use it, or leave a gap between the two boundaries")
+            "mesh, not of the problem. Their sum and the concentration field are not affected and can be used as they "
+            "are; for a value of each boundary, leave a gap between the two")
         if not any(d.code == found.code and d.path == found.path and d.message == found.message
                    for d in doc.diagnostics):
             doc.diagnostics.append(found)
