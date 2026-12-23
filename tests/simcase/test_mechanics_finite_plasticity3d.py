@@ -395,9 +395,8 @@ def test_v1_uniaxial_stress_against_r2(path, order):
     entry = {"supports": {"left": "roller", "bottom": "roller", "z0": "roller"},
              "prescribed_displacement": {"right": {"x": f"{strain * 10} mm"}},
              "load_factors": {"values": factors}, **V1_ORDERS[order]}
-    if order == "P1":
-        entry["accept"] = {"W-P1-LOCKING": "a homogeneous state does not lock"}
     result = run(Document.from_dict(cube(entry)), verbose=False)
+    assert not _locking(result)                                         # a homogeneous state does not lock
     done = [float(f) for f in result.arrays()["load_factor"]]
     table = dict(zip(done, r2([1 + strain * f for f in done])))
     _homogeneous_check(result, lambda f: 1 + strain * f, lambda f: table[f][0], lambda f: table[f][1],
@@ -500,27 +499,32 @@ def _locking(result):
     return [d for d in result.doc.diagnostics if d.code == "W-P1-LOCKING"]
 
 
-def test_w1_the_p1_warning_fires_with_the_count(example_p1):
-    (found,) = _locking(example_p1)
-    ep = example_p1.arrays()["equivalent_plastic_strain"][-1]
-    count, total = int(np.count_nonzero(ep > 10 * EPS_Y)), len(ep)
-    assert count == total and ep.max() > 100 * EPS_Y
-    assert f"{count} of {total} tetrahedra ({100 * count / total:.0f} %)" in found.message
-    assert f"tetrahedron {int(np.argmax(ep))}" in found.message
-    assert found.severity == "warning" and found.path == "physics.stretch.element_order"
-    assert example_p1.summary()["p1_locking"]["tetrahedra"] == count
-
-
-def test_w1_the_count_on_a_partly_plastic_body():
+def _cavity_at_order_1(displacement, **entry):
     data = example(CAVITY)
-    physics(data)["element_order"] = 1
-    physics(data)["prescribed_displacement"] = {"x1": {"x": "0.5 mm"}}
-    result = run(Document.from_dict(data), verbose=False)
+    physics(data).update(element_order=1, prescribed_displacement={"x1": {"x": displacement}}, **entry)
+    return data
+
+
+def test_w1_a_uniform_state_does_not_lock(example_p1):
+    """Every tetrahedron is above 10 yield strains; the force equals that of ten-node ones."""
+    ep = example_p1.arrays()["equivalent_plastic_strain"][-1]
+    assert np.all(ep > 10 * EPS_Y) and ep.max() > 100 * EPS_Y
+    assert not _locking(example_p1) and "p1_locking" not in example_p1.summary()
+
+
+@pytest.mark.parametrize("displacement, whole", [("0.5 mm", False), ("2 mm", True)])
+def test_w1_the_count_around_a_cavity(displacement, whole):
+    """The force is within 2 % of the ten-node one, which no estimate from the force sees; the largest mean stress is 2.17 against
+    1.46 yield stresses at 0.5 mm and 4.55 against 2.80 at 2 mm."""
+    result = run(Document.from_dict(_cavity_at_order_1(displacement)), verbose=False)
     ep = result.arrays()["equivalent_plastic_strain"][-1]
     count = int(np.count_nonzero(ep > 10 * EPS_Y))
-    assert 0 < count < len(ep)
+    assert count == len(ep) if whole else 0 < count < len(ep)
     (found,) = _locking(result)
-    assert f"{count} of {len(ep)} tetrahedra" in found.message
+    assert f"{count} of {len(ep)} tetrahedra ({100 * count / len(ep):.0f} %)" in found.message
+    assert f"tetrahedron {int(np.argmax(ep))}" in found.message
+    assert found.severity == "warning" and found.path == "physics.pull.element_order"
+    assert result.summary()["p1_locking"]["tetrahedra"] == count
 
 
 def test_w1_it_does_not_fire_below_ten_yield_strains_nor_at_order_2(example_p2):
@@ -532,11 +536,11 @@ def test_w1_it_does_not_fire_below_ten_yield_strains_nor_at_order_2(example_p2):
 
 
 def test_w1_accept_silences_it_and_strict_exits_3_without(tmp_path):
-    plain = bar(element_order=1)
-    accepted = bar(element_order=1, accept={"W-P1-LOCKING": "the bar is homogeneous"})
+    plain = _cavity_at_order_1("0.5 mm")
+    accepted = _cavity_at_order_1("0.5 mm", accept={"W-P1-LOCKING": "only the force is wanted"})
     result = run(Document.from_dict(accepted), verbose=False)
     (found,) = _locking(result)
-    assert found.acknowledged == "the bar is homogeneous"
+    assert found.acknowledged == "only the force is wanted"
     for name, data, code in (("plain", plain, 3), ("accepted", accepted, 0)):
         path = tmp_path / f"{name}.json"
         path.write_text(json.dumps(data), encoding="utf-8")

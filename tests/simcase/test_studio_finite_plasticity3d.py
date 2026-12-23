@@ -466,6 +466,8 @@ def test_f1_the_curve_s_csv_is_the_kind_s_file(client, name, tmp_path):
 
 def test_w1_the_p1_warning_at_the_element_order(client):
     doc = DOCS["bar P1"]()
+    assert record(client, finished(client, copy.deepcopy(doc)))["values"]["warnings"] == []          # a uniform state
+    doc["physics"]["solid"]["supports"]["left"] = "fixed"
     rec = record(client, finished(client, copy.deepcopy(doc)))
     (warning,) = rec["values"]["warnings"]
     with_engine = run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
@@ -476,9 +478,9 @@ def test_w1_the_p1_warning_at_the_element_order(client):
     (order,) = [r for r in rows if r["key"] == "nl:order"]
     assert order["warning"]["message"] == theirs.message and "W-P1-LOCKING" in order["note"]
     accepted = copy.deepcopy(doc)
-    accepted["physics"]["solid"]["accept"] = {"W-P1-LOCKING": "homogeneous"}
+    accepted["physics"]["solid"]["accept"] = {"W-P1-LOCKING": "only the force is wanted"}
     rec2 = record(client, finished(client, accepted))
-    assert rec2["values"]["warnings"][0]["acknowledged"] == "homogeneous"
+    assert rec2["values"]["warnings"][0]["acknowledged"] == "only the force is wanted"
     rows2, = page(("M", "treeRows", rec2["document"], None, None, None, {"runs": [rec2]}))
     assert "(acknowledged)" in [r for r in rows2 if r["key"] == "nl:order"][0]["note"]
     assert record(client, finished(client, DOCS["bar"]()))["values"]["warnings"] == []
