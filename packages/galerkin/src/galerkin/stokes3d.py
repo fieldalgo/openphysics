@@ -70,7 +70,8 @@ class Stokes3DResult(ResultSurface):
     on the wall (n the fluid's outward normal) at the centroid of each face of the tag, in the order of
     mesh.tagged_faces[tag]; viscous_dissipation, int 2 mu eps(u):eps(u) in W; linear_iterations and
     linear_relative_residual, the MINRES iteration count and the true relative residual of solver="minres" and
-    "minres-amg" (None for "direct"). Arrays are read-only.
+    "minres-amg" (None for "direct"); pressure_error_estimate (N,) Pa, the estimated error of the pressure, computed
+    minus exact: within a factor of about 10, not a bound; None from the iterative solvers. Arrays are read-only.
     """
 
     mesh: QuadraticMesh3D
@@ -82,12 +83,13 @@ class Stokes3DResult(ResultSurface):
     viscous_dissipation: float
     linear_iterations: int | None = None
     linear_relative_residual: float | None = None
+    pressure_error_estimate: np.ndarray = None
 
     coordinate_system = "cartesian"
     BASIS = "3d"
     UNITS = MappingProxyType({"velocity": "m/s", "pressure": "Pa", "volumetric_flow_rate": "m^3/s",
                               "wall_shear_stress": "Pa", "viscous_dissipation": "W", "linear_iterations": "1",
-                              "linear_relative_residual": "1"})
+                              "linear_relative_residual": "1", "pressure_error_estimate": "Pa"})
 
 
 def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=None, body_force_density=None,
@@ -151,9 +153,12 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
                                                                  block)
         return _finish(problem, mesh, u, free, velocity_free, pressure, int(iterations), float(residual))
     aspect = _saddle_point.thinness(B, [slice(c, None, 3) for c in range(3)])
+    keep = []
     u[free], pressure, _ = _saddle_point.solve(A[free][:, free], B[:, free], problem.mean if enclosed else None, *rhs,
-                                               aspect, _ORDERING, _REFINEMENT_STEPS, held=u)
-    return _result(problem, mesh, u, pressure)
+                                               aspect, _ORDERING, _REFINEMENT_STEPS, held=u, keep=keep)
+    estimate = keep.pop().error()
+    error = common.pressure_error("solve_stokes_3d", problem, u, pressure, estimate and estimate[1])
+    return _result(problem, mesh, u, pressure, error=error)
 
 
 def _iterate(problem, mesh, blocks, rhs, free, enclosed, tolerance, velocity_block="ilu"):
@@ -181,9 +186,9 @@ def _finish(problem, mesh, u, free, velocity_free, pressure, iterations, residua
     return _result(problem, mesh, u, np.array(pressure), iterations, residual)
 
 
-def _result(problem, mesh, u, pressure, iterations=None, residual=None):
+def _result(problem, mesh, u, pressure, iterations=None, residual=None, error=None):
     velocity, flow, shear, dissipation = common.summaries(problem, mesh, u, pressure)
     for array in (velocity, pressure, *shear.values()):
         array.setflags(write=False)
     return Stokes3DResult(mesh, velocity, mesh.edges, pressure, MappingProxyType(flow), MappingProxyType(shear),
-                          dissipation, iterations, residual)
+                          dissipation, iterations, residual, error)

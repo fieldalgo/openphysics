@@ -84,4 +84,5 @@ class NavierStokes(_stokes.Stokes):
         if gauge:
             parts.append(np.array([self.mean @ pressure]))
             scales.append(np.array([self.mean @ np.abs(pressure)]))
+        self.defect = (parts[0], parts[1], float(parts[2][0]) if gauge else 0.0)
         return _flow_residual.normalized(parts, scales)
